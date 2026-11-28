@@ -102,13 +102,13 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
   const error = rep.error ?? cum.error;
 
   const secciones = [
+    { href: '/reportes/cartera', titulo: 'Cartera de pedidos', texto: 'Cuánto falta despachar a cada cliente, pedidos atrasados o en riesgo y las cargas de las próximas 2 semanas.' },
     { href: `/reportes/operacion?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Operación', texto: 'Entregas, toneladas, tiempos por tramo, frontera, incidencias y detalle por misión.' },
     { href: `/cumplimiento?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Cumplimiento', texto: 'OTIF por envío del programa, por cliente y por semana, y las causas de cada falla.' },
     ...(esComercial ? [] : [{ href: `/cumplimiento?vista=transportistas&desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Transportistas', texto: 'Una ficha por transportista: confirmación, presentación, viajes, señal GPS, rechazos y faltantes.' }]),
     { href: '/reportes/indicadores', titulo: 'Indicadores y metas', texto: 'Qué significa cada cifra, cómo se calcula y cuál es su meta.' },
   ];
   const proximas = [
-    { titulo: 'Cartera de pedidos', texto: 'Cuánto falta despachar a cada cliente y qué pedidos están atrasados.' },
     { titulo: 'Calidad de carga en fábrica', texto: 'Inspecciones, rechazos, tiempos de carga y salidas sin inspección o sin lotes.' },
     { titulo: 'Documentos', texto: 'Expedientes incompletos y el documento que más falta.' },
     { titulo: 'Tendencia y reporte del mes', texto: '12 meses de evolución y una página del mes lista para imprimir.' },
