@@ -1,5 +1,8 @@
 import { cargarCumplimiento, cargarTransportistas } from '@/lib/cumplimientoServidor';
-import { fichasCumplimiento, leerFiltrosCumplimiento, motivoFalla, textoCausa } from '@/lib/cumplimiento';
+import { cargarReporte } from '@/lib/reportesServidor';
+import { cargarMetas } from '@/lib/metasServidor';
+import { fichasTransportistas } from '@/lib/reportes';
+import { fichasUnicas, leerFiltrosCumplimiento, motivoFalla, textoCausa } from '@/lib/cumplimiento';
 import { formatoFecha } from '@/lib/pedidos';
 
 export const dynamic = 'force-dynamic';
@@ -29,14 +32,21 @@ export async function GET(peticion: Request) {
   const filtros = leerFiltrosCumplimiento(Object.fromEntries(new URL(peticion.url).searchParams.entries()));
 
   if (filtros.vista === 'transportistas') {
-    const { lista, error } = await cargarTransportistas(filtros);
+    const [{ lista, error }, viajes, { metas }] = await Promise.all([
+      cargarTransportistas(filtros), cargarReporte({ desde: filtros.desde, hasta: filtros.hasta }), cargarMetas(),
+    ]);
     if (error) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
     return csv(`transportistas-${filtros.desde}-a-${filtros.hasta}.csv`,
       ['Transportista', 'Camiones pedidos', 'Respondidos', 'Confirmados', 'Confirmación', 'Sin respuesta', 'Con placa', 'Llegaron',
-        'Presentación', 'Llegadas con hora', 'Puntuales', 'Puntualidad', 'Ausencias'],
-      fichasCumplimiento(lista).map((t) => [
+        'Presentación', 'Llegadas con hora', 'Puntuales', 'Puntualidad', 'Ausencias', 'Viajes entregados', 'Toneladas', 'Duración mediana (h)',
+        'Señal GPS', 'Viajes con señal baja', 'Viajes con incidencias', 'Etapas por el chofer', 'Etapas por el sistema', 'Etapas por despacho'],
+      fichasUnicas(lista, fichasTransportistas(viajes.filas, metas.senal_pct / 100)).map((t) => [
         t.transportista, t.pedidos, t.respondidos, t.confirmados, pct(t.pctConfirmacion), t.sin_respuesta, t.asignados, t.llegaron,
         pct(t.pctPresentacion), t.con_hora, t.puntuales, pct(t.pctPuntualidad), t.ausencias,
+        t.viaje?.viajes ?? 0, num(t.viaje ? Math.round(t.viaje.toneladas * 100) / 100 : null),
+        num(t.viaje?.duracionMediana == null ? null : Math.round(t.viaje.duracionMediana * 10) / 10),
+        pct(t.viaje?.pctSenal ?? null), t.viaje?.viajesSenalBaja ?? '', t.viaje?.conIncidencias ?? '',
+        t.viaje?.etapasChofer ?? '', t.viaje?.etapasSistema ?? '', t.viaje?.etapasDespacho ?? '',
       ]));
   }
 

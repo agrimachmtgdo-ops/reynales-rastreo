@@ -251,7 +251,7 @@ export interface FichaTransportista {
 export const SENAL_MINIMA = 0.8;
 
 /** Ficha por transportista: base para el incentivo y la penalidad. Un viaje = un camión en una misión. */
-export function fichasTransportistas(filas: FilaReporte[]): FichaTransportista[] {
+export function fichasTransportistas(filas: FilaReporte[], senalMinima = SENAL_MINIMA): FichaTransportista[] {
   const mapa = new Map<string, FichaTransportista & { minViaje: number; minSin: number; duraciones: number[]; misionesInc: Set<string> }>();
   for (const f of filas) {
     for (const c of f.camiones) {
@@ -266,7 +266,7 @@ export function fichasTransportistas(filas: FilaReporte[]): FichaTransportista[]
         x.minViaje += Number(c.minutos_viaje);
         x.minSin += Number(c.minutos_sin_senal) || 0;
         x.duraciones.push(Number(c.minutos_viaje) / 60);
-        if (1 - (Number(c.minutos_sin_senal) || 0) / Number(c.minutos_viaje) < SENAL_MINIMA) x.viajesSenalBaja++;
+        if (1 - (Number(c.minutos_sin_senal) || 0) / Number(c.minutos_viaje) < senalMinima) x.viajesSenalBaja++;
       }
       if (f.incidencias > 0) x.misionesInc.add(f.id);
       x.etapasChofer += c.etapas_chofer;
@@ -390,7 +390,9 @@ export function masAtrasadas(filas: FilaReporte[], maximo = 5) {
 }
 
 /** Frases cortas con lo más importante del período (para leer en 10 segundos). */
-export function hallazgos(filas: FilaReporte[], anteriores: FilaReporte[]): { tono: 'bien' | 'atencion' | 'neutro'; texto: string }[] {
+export function hallazgos(
+  filas: FilaReporte[], anteriores: FilaReporte[], metaPuntualidad = META_PUNTUALIDAD, senalMinima = SENAL_MINIMA,
+): { tono: 'bien' | 'atencion' | 'neutro'; texto: string }[] {
   const out: { tono: 'bien' | 'atencion' | 'neutro'; texto: string }[] = [];
   if (filas.length === 0) return out;
   const r = resumir(filas);
@@ -402,11 +404,11 @@ export function hallazgos(filas: FilaReporte[], anteriores: FilaReporte[]): { to
   }
   if (r.conCompromiso > 0) {
     const p = r.aTiempo / r.conCompromiso;
-    out.push({ tono: p >= META_PUNTUALIDAD ? 'bien' : 'atencion', texto: `Puntualidad ${formatoPct(p)} (meta ${formatoPct(META_PUNTUALIDAD)}): ${r.conCompromiso - r.aTiempo} de ${r.conCompromiso} entregas llegaron tarde.` });
+    out.push({ tono: p >= metaPuntualidad ? 'bien' : 'atencion', texto: `Puntualidad ${formatoPct(p)} (meta ${formatoPct(metaPuntualidad)}): ${r.conCompromiso - r.aTiempo} de ${r.conCompromiso} entregas llegaron tarde.` });
   } else {
     out.push({ tono: 'atencion', texto: 'Ninguna entrega tiene fecha comprometida: no se puede medir la puntualidad.' });
   }
-  const peorCliente = servicioPor(filas, 'cliente').filter((g) => g.conCompromiso >= 2 && g.aTiempo / g.conCompromiso < META_PUNTUALIDAD)
+  const peorCliente = servicioPor(filas, 'cliente').filter((g) => g.conCompromiso >= 2 && g.aTiempo / g.conCompromiso < metaPuntualidad)
     .sort((a, b) => a.aTiempo / a.conCompromiso - b.aTiempo / b.conCompromiso)[0];
   if (peorCliente) out.push({ tono: 'atencion', texto: `El cliente con menor puntualidad es ${peorCliente.nombre}: ${peorCliente.aTiempo} de ${peorCliente.conCompromiso} a tiempo.` });
   const motivo = incidenciasPorMotivo(filas)[0];
@@ -414,8 +416,8 @@ export function hallazgos(filas: FilaReporte[], anteriores: FilaReporte[]): { to
   if (cam.sinPeso > 0) out.push({ tono: 'atencion', texto: `Camiones sin peso de balanza: ${cam.sinPeso} de ${cam.camiones}. Las toneladas del reporte están incompletas hasta que se registre el peso.` });
   const docs = r.entregas - r.docsCompletos;
   if (docs > 0) out.push({ tono: 'atencion', texto: `${docs} de ${r.entregas} entregas tienen documentos incompletos (factura o DEX).` });
-  const senalBaja = fichasTransportistas(filas).filter((t) => t.pctSenal !== null && t.pctSenal < SENAL_MINIMA);
-  if (senalBaja.length) out.push({ tono: 'atencion', texto: `Señal GPS baja (menos de ${formatoPct(SENAL_MINIMA)}): ${senalBaja.map((t) => t.nombre).join(', ')}.` });
+  const senalBaja = fichasTransportistas(filas, senalMinima).filter((t) => t.pctSenal !== null && t.pctSenal < senalMinima);
+  if (senalBaja.length) out.push({ tono: 'atencion', texto: `Señal GPS baja (menos de ${formatoPct(senalMinima)}): ${senalBaja.map((t) => t.nombre).join(', ')}.` });
   if (out.every((h) => h.tono !== 'atencion')) out.push({ tono: 'bien', texto: 'Sin alertas en el período: documentos, peso y señal en orden.' });
   return out;
 }
