@@ -17,6 +17,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261219000100_requisitos_documentos.sql ]] && continue
   [[ "$f" == *20261220000100_prueba_entrega.sql ]] && continue
   [[ "$f" == *20261222000100_seguimiento_pedido.sql ]] && continue
+  [[ "$f" == *20261223000100_seguimiento_documentos.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -116,4 +117,10 @@ echo "→ ida y vuelta de la reversión de metas de reportes"
 echo "→ ida y vuelta de la reversión del seguimiento del pedido"
 "${PSQL[@]}" -d "$DB" -f revertir/20261222000100_seguimiento_pedido.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20261222000100_seguimiento_pedido.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20261223000100_seguimiento_documentos.sql
+"${PSQL[@]}" -d "$DB" -f tests/104_seguimiento_documentos.sql
+echo "→ ida y vuelta de la reversión de documentos del cliente"
+"${PSQL[@]}" -d "$DB" -f revertir/20261223000100_seguimiento_documentos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.documentos where nombre_original = 'Factura 104.pdf'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20261223000100_seguimiento_documentos.sql
 echo "✔ Todas las pruebas pasaron"

@@ -8,8 +8,10 @@ interface Props {
   nombreCliente: string | null;
   whatsappCliente: string | null;
   /** Enlace activo guardado (si ya se creó antes). */
-  vigente: { token: string; creado_en: string; visitas?: number; ultima_visita?: string | null } | null;
+  vigente: { token: string; creado_en: string; visitas?: number; ultima_visita?: string | null; pin_creado_en?: string | null } | null;
   generar: () => Promise<{ ok: true; token: string } | { ok: false; mensaje: string }>;
+  /** Genera el PIN con que el cliente VE (sin descargar) documentos y prueba de entrega. */
+  generarPin: () => Promise<{ ok: true; pin: string } | { ok: false; mensaje: string }>;
   anular: () => Promise<{ ok: true } | { ok: false; mensaje: string }>;
 }
 
@@ -17,13 +19,16 @@ interface Props {
  * Enlace que despacho envía al cliente para que vea el avance de su carga sin iniciar sesión.
  * El cliente ve etapa, hitos y posición con 15 min de retraso; nunca los datos del chofer.
  */
-export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCliente, vigente, generar, anular }: Props) {
+export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCliente, vigente, generar, anular, generarPin }: Props) {
   const [token, setToken] = useState<string | null>(vigente?.token ?? null);
   const [creado, setCreado] = useState<string | null>(vigente?.creado_en ?? null);
   const [origen, setOrigen] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [copiado, setCopiado] = useState(false);
+  // El PIN solo se conoce al generarlo (se guarda cifrado); luego solo se sabe que existe.
+  const [pin, setPin] = useState<string | null>(null);
+  const [hayPin, setHayPin] = useState<boolean>(!!vigente?.pin_creado_en);
 
   // La dirección del panel se toma del navegador (sirve igual en vista previa y en producción).
   useEffect(() => setOrigen(window.location.origin), []);
@@ -35,6 +40,7 @@ export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCli
         `Puede seguir el avance de su carga, misión ${codigoMision}, en este enlace:`,
         url,
         'La ubicación es aproximada y se muestra con 15 minutos de retraso. El enlace deja de funcionar 48 horas después de la entrega.',
+        ...(pin ? [`Para ver los documentos y la prueba de entrega, use el PIN: ${pin}`] : []),
       ].join('\n')
     : '';
   // Solo con código de país (Fase 1): sin él no se arma el enlace de WhatsApp.
@@ -50,6 +56,20 @@ export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCli
     if (!r.ok) return setError(r.mensaje);
     setToken(r.token);
     setCreado(new Date().toISOString());
+    // Un enlace nuevo no tiene PIN.
+    setPin(null);
+    setHayPin(false);
+  }
+
+  async function nuevoPin() {
+    if (hayPin && !window.confirm('El PIN anterior dejará de servir y deberá enviar el nuevo al cliente. ¿Continuar?')) return;
+    setCargando(true);
+    setError(null);
+    const r = await generarPin();
+    setCargando(false);
+    if (!r.ok) return setError(r.mensaje);
+    setPin(r.pin);
+    setHayPin(true);
   }
 
   async function quitar() {
@@ -104,6 +124,19 @@ export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCli
             {url && <a className="boton secundario" href={url} target="_blank" rel="noreferrer">Ver como cliente</a>}
             <button type="button" className="boton secundario" onClick={crear} disabled={cargando}>Nuevo enlace</button>
             <button type="button" className="boton secundario" onClick={quitar} disabled={cargando}>Anular</button>
+          </div>
+          <div className="bloque-pin">
+            <strong>Documentos para el cliente (solo ver)</strong>
+            {pin ? (
+              <p>PIN: <span className="pin-visible">{pin}</span> · ya va incluido en el mensaje. Anótelo: por seguridad no se vuelve a mostrar.</p>
+            ) : hayPin ? (
+              <p className="ayuda">El enlace ya tiene PIN. Si el cliente lo perdió, genere uno nuevo y envíe el mensaje otra vez.</p>
+            ) : (
+              <p className="ayuda">Sin PIN, el cliente no ve la factura, la guía, el DEX ni la prueba de entrega. Con PIN los ve sin poder descargarlos.</p>
+            )}
+            <button type="button" className="boton secundario" onClick={nuevoPin} disabled={cargando}>
+              {hayPin ? 'Generar PIN nuevo' : 'Generar PIN'}
+            </button>
           </div>
           {!enlaceWhatsapp && (
             <p className="alerta" style={{ marginTop: 8 }}>

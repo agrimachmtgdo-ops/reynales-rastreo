@@ -302,6 +302,15 @@ export async function crearEnlaceSeguimiento(misionId: string) {
   return { ok: true as const, token: data };
 }
 
+/** Genera (o cambia) el PIN de 6 dígitos con que el cliente ve los documentos. Se muestra una sola vez. */
+export async function generarPinEnlace(misionId: string) {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('generar_pin_enlace', { p_mision: misionId });
+  if (error || typeof data !== 'string') return { ok: false as const, mensaje: error?.message ?? 'No se pudo generar el PIN.' };
+  revalidatePath(`/misiones/${misionId}`);
+  return { ok: true as const, pin: data };
+}
+
 /** Anula el enlace del cliente: deja de funcionar de inmediato. */
 export async function anularEnlaceSeguimiento(misionId: string) {
   const supabase = await crearClienteServidor();
