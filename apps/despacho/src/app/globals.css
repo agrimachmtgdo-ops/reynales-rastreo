@@ -1261,3 +1261,19 @@ a.seccion-reporte:focus-visible { outline: 2px solid var(--dorado, #E2A900); out
 @media (max-width: 520px) { .clave-valor { font-size: 26px; } }
 @media print { .claves { grid-template-columns: repeat(2, 1fr); } .clave { box-shadow: none; } }
 .clave-informativo { border-top-color: var(--dorado, #E2A900); }
+
+/* ---- Cartera de pedidos (reportes · entrega R2) ---- */
+.lista-simple { margin: 4px 0 12px; padding-left: 20px; font-size: 14px; }
+.lista-simple li { margin: 4px 0; }
+.avance-cartera { display: flex; width: 100%; max-width: 220px; height: 6px; margin-top: 6px; border-radius: 3px; background: #ece7de; overflow: hidden; }
+.avance-cartera .parte { display: block; height: 100%; }
+.avance-cartera .entregado, .leyenda-cartera .entregado { background: var(--verde); }
+.avance-cartera .en-camino, .leyenda-cartera .en-camino { background: var(--dorado, #E2A900); }
+.leyenda-cartera .saldo { background: #ece7de; }
+.leyenda-cartera .muestra { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 8px; vertical-align: 0; }
+.leyenda-cartera .muestra:first-child { margin-left: 0; }
+.grupos-cartera > div + div { margin-top: 20px; }
+.grupos-cartera h2 { margin-top: 0; }
+.dias-carga { display: grid; gap: 4px; }
+.dia-carga h3 { margin: 12px 0 2px; font-size: 15px; text-transform: capitalize; }
+.dia-carga:first-child h3 { margin-top: 0; }

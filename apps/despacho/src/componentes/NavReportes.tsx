@@ -1,11 +1,12 @@
 import Link from 'next/link';
 
-export type SeccionReportes = 'resumen' | 'operacion' | 'cumplimiento' | 'transportistas' | 'indicadores';
+export type SeccionReportes = 'resumen' | 'cartera' | 'operacion' | 'cumplimiento' | 'transportistas' | 'indicadores';
 
 /** Pestañas del Centro de reportes: las mismas en todas sus pantallas. */
 export default function NavReportes({ activa, esComercial = false }: { activa: SeccionReportes; esComercial?: boolean }) {
   const pestanas: { id: SeccionReportes; href: string; texto: string }[] = [
     { id: 'resumen', href: '/reportes', texto: 'Resumen' },
+    { id: 'cartera', href: '/reportes/cartera', texto: 'Cartera' },
     { id: 'operacion', href: '/reportes/operacion', texto: 'Operación' },
     { id: 'cumplimiento', href: '/cumplimiento', texto: 'Cumplimiento' },
     ...(esComercial ? [] : [{ id: 'transportistas' as const, href: '/cumplimiento?vista=transportistas', texto: 'Transportistas' }]),
