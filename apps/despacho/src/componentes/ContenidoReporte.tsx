@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import {
-  aParametros, entregasPorSemana, fichasTransportistas, formatoHoras, formatoPct, formatoTn, hallazgos, incidenciasPorMotivo, masAtrasadas, mesAnterior,
-  META_PUNTUALIDAD, periodoAnterior, type FilaReporte, type FiltrosReporte, type GrupoServicio, resumenCamiones, resumir, SENAL_MINIMA, servicioPor,
+  aParametros, entregasPorSemana, formatoHoras, formatoPct, formatoTn, hallazgos, incidenciasPorMotivo, masAtrasadas, mesAnterior,
+  periodoAnterior, type FilaReporte, type FiltrosReporte, type GrupoServicio, resumenCamiones, resumir, servicioPor,
   tiempoPorTramo, tiempos, textoMotivo, toneladasPorCliente, variacion,
 } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
+import type { Metas } from '@/lib/metas';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import { BarraMeta, BarraPartes, GraficoBarras, GraficoColumnas } from '@/componentes/GraficosReporte';
@@ -28,8 +29,8 @@ function Cifra({ titulo, valor, detalle, cambio, ayuda, alerta, menosEsMejor }: 
 }
 
 /** Contenido del reporte (separado de la carga de datos). */
-export default function ContenidoReporte({ filtros, filas, filasAnteriores, clientes, transportistas, productos }: {
-  filtros: FiltrosReporte; filas: FilaReporte[]; filasAnteriores: FilaReporte[];
+export default function ContenidoReporte({ filtros, filas, filasAnteriores, metas, clientes, transportistas, productos }: {
+  filtros: FiltrosReporte; filas: FilaReporte[]; filasAnteriores: FilaReporte[]; metas: Metas;
   clientes: { id: string; razon_social: string }[]; transportistas: { id: string; razon_social: string }[];
   productos: { id: string; nombre: string }[];
 }) {
@@ -39,13 +40,14 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, clie
   const semanas = entregasPorSemana(filas, filtros);
   const porCliente = toneladasPorCliente(filas);
   const porTramo = tiempoPorTramo(filas);
-  const fichas = fichasTransportistas(filas);
+  const META_PUNTUALIDAD = metas.puntualidad_pct / 100;
+  const SENAL_MINIMA = metas.senal_pct / 100;
   const mes = mesAnterior();
   const parametros = aParametros(filtros);
   const hayFiltros = !!(filtros.cliente || filtros.pais || filtros.transportista || filtros.producto);
   const puntualidad = r.conCompromiso > 0 ? r.aTiempo / r.conCompromiso : null;
   const cam = resumenCamiones(filas);
-  const notas = hallazgos(filas, filasAnteriores);
+  const notas = hallazgos(filas, filasAnteriores, META_PUNTUALIDAD, SENAL_MINIMA);
   const motivos = incidenciasPorMotivo(filas);
   const atrasadas = masAtrasadas(filas);
   const porClienteServ = servicioPor(filas, 'cliente');
@@ -58,14 +60,14 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, clie
       <section className="tarjeta">
         <div className="titulo-reporte">
           <div>
-            <h1 style={{ margin: 0 }}>Reporte de entregas</h1>
+            <h1 style={{ margin: 0 }}>Operación: entregas</h1>
             <p className="ayuda" style={{ margin: '4px 0 0' }}>
               Misiones entregadas del {fechaCorta(filtros.desde)} al {fechaCorta(filtros.hasta)} (por fecha de entrega, hora de Bolivia).
               Se compara con el {fechaCorta(anterior.desde)} – {fechaCorta(anterior.hasta)}.
             </p>
           </div>
           <div className="acciones-reporte no-imprimir">
-            <Link className="boton secundario" href={`/reportes?desde=${mes.desde}&hasta=${mes.hasta}`}>Reporte del mes ({mes.nombre})</Link>
+            <Link className="boton secundario" href={`/reportes/operacion?desde=${mes.desde}&hasta=${mes.hasta}`}>Reporte del mes ({mes.nombre})</Link>
             <a className="boton secundario" href={`/reportes/exportar?${parametros}`}>Exportar a Excel (CSV)</a>
             <BotonImprimir />
           </div>
@@ -106,7 +108,7 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, clie
           </label>
           <div className="acciones-filtro">
             <button className="boton">Aplicar</button>
-            {hayFiltros && <Link href={`/reportes?desde=${filtros.desde}&hasta=${filtros.hasta}`} className="enlace-cancelar">Quitar filtros</Link>}
+            {hayFiltros && <Link href={`/reportes/operacion?desde=${filtros.desde}&hasta=${filtros.hasta}`} className="enlace-cancelar">Quitar filtros</Link>}
           </div>
         </FiltrosAutomaticos>
         <p className="ayuda no-imprimir" style={{ marginTop: 0 }}>
@@ -202,9 +204,9 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, clie
           </section>
 
           <section className="tarjeta rejilla-tablas">
-            <TablaServicio titulo="Servicio por cliente" columna="Cliente" grupos={porClienteServ} />
-            <TablaServicio titulo="Servicio por destino" columna="Destino" grupos={porDestino} />
-            <TablaServicio titulo="Servicio por producto" columna="Producto" grupos={porProducto} />
+            <TablaServicio titulo="Servicio por cliente" columna="Cliente" grupos={porClienteServ} meta={META_PUNTUALIDAD} />
+            <TablaServicio titulo="Servicio por destino" columna="Destino" grupos={porDestino} meta={META_PUNTUALIDAD} />
+            <TablaServicio titulo="Servicio por producto" columna="Producto" grupos={porProducto} meta={META_PUNTUALIDAD} />
           </section>
 
           {atrasadas.length > 0 && (
@@ -227,29 +229,12 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, clie
             </section>
           )}
 
-          <section className="tarjeta">
-            <h2>Por transportista</h2>
-            <p className="ayuda">
-              Base para el incentivo y la penalidad. Un viaje es un camión en una misión. «Señal» es el % del recorrido con GPS
-              (un corte de más de 15 minutos cuenta como sin señal); «señal baja» son los viajes con menos del {Math.round(SENAL_MINIMA * 100)} %.
+          <section className="tarjeta no-imprimir">
+            <h2>Transportistas</h2>
+            <p style={{ marginBottom: 0 }}>
+              La ficha de cada transportista (viajes, duración, señal GPS, incidencias, confirmación, presentación y rechazos) está en una sola
+              pantalla: <Link href={`/cumplimiento?vista=transportistas&desde=${filtros.desde}&hasta=${filtros.hasta}`}>ver Transportistas de estas fechas</Link>.
             </p>
-            <div className="tabla-desplazable"><table>
-              <thead><tr>
-                <th>Transportista</th><th>Viajes</th><th>Toneladas</th><th>Duración (mediana)</th><th>Con incidencias</th>
-                <th>Señal</th><th>Horas sin señal</th><th>Viajes con señal baja</th><th>Etapas: chofer / sistema / despacho</th>
-              </tr></thead>
-              <tbody>
-                {fichas.map((t) => (
-                  <tr key={t.id}>
-                    <td><Link href={`/reportes?${aParametros({ ...filtros, transportista: t.id })}`}>{t.nombre}</Link></td>
-                    <td>{t.viajes}</td><td>{formatoTn(t.toneladas)}</td><td>{formatoHoras(t.duracionMediana)}</td><td>{t.conIncidencias}</td>
-                    <td className={t.pctSenal !== null && t.pctSenal < SENAL_MINIMA ? 'docs-faltan' : undefined}>{formatoPct(t.pctSenal)}</td>
-                    <td>{formatoHoras(t.horasSinSenal)}</td><td>{t.viajesSenalBaja}</td>
-                    <td>{t.etapasChofer} / {t.etapasSistema} / {t.etapasDespacho}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table></div>
           </section>
 
           <section className="tarjeta">
@@ -290,7 +275,7 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, clie
 }
 
 /** Entregas, toneladas y puntualidad de un grupo (cliente o destino). */
-function TablaServicio({ titulo, columna, grupos }: { titulo: string; columna: string; grupos: GrupoServicio[] }) {
+function TablaServicio({ titulo, columna, grupos, meta }: { titulo: string; columna: string; grupos: GrupoServicio[]; meta: number }) {
   return (
     <div>
       <h2>{titulo}</h2>
@@ -303,7 +288,7 @@ function TablaServicio({ titulo, columna, grupos }: { titulo: string; columna: s
               <td>{g.nombre}</td>
               <td data-etiqueta="Entregas" className="numero">{g.entregas}</td>
               <td data-etiqueta="TN" className="numero">{formatoTn(g.toneladas)}</td>
-              <td data-etiqueta="A tiempo" className={`numero${p !== null && p < META_PUNTUALIDAD ? ' docs-faltan' : ''}`}>
+              <td data-etiqueta="A tiempo" className={`numero${p !== null && p < meta ? ' docs-faltan' : ''}`}>
                 {p === null ? '—' : `${formatoPct(p)} (${g.aTiempo}/${g.conCompromiso})`}
               </td>
               <td data-etiqueta="Atraso típico" className="numero">{g.retrasoMediano === null ? '—' : formatoHoras(g.retrasoMediano)}</td>

@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarCumplimiento, cargarTransportistas } from '@/lib/cumplimientoServidor';
 import { cargarReporte } from '@/lib/reportesServidor';
 import {
-  causasDeFalla, cumplimientoPorCliente, fichasCumplimiento, INCOTERMS, leerFiltrosCumplimiento, motivoFalla, otifPorSemana,
+  causasDeFalla, cumplimientoPorCliente, fichasUnicas, INCOTERMS, leerFiltrosCumplimiento, motivoFalla, otifPorSemana,
   parametrosCumplimiento, resumirCumplimiento, textoCausa, type EnvioCumplimiento, type FiltrosCumplimiento,
 } from '@/lib/cumplimiento';
 import { fichasTransportistas, formatoHoras, formatoPct, formatoTn } from '@/lib/reportes';
@@ -12,6 +12,8 @@ import BotonImprimir from '@/componentes/BotonImprimir';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { BarraMeta, GraficoBarras, GraficoColumnas } from '@/componentes/GraficosReporte';
+import NavReportes from '@/componentes/NavReportes';
+import { cargarMetas } from '@/lib/metasServidor';
 import { fijarAjustesCumplimiento } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -43,10 +45,11 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
 
   return (
     <>
+      <NavReportes activa={vista === 'transportistas' ? 'transportistas' : 'cumplimiento'} esComercial={esComercial} />
       <section className="tarjeta">
         <div className="titulo-reporte">
           <div>
-            <h1 style={{ margin: 0 }}>Cumplimiento</h1>
+            <h1 style={{ margin: 0 }}>{vista === 'transportistas' ? 'Transportistas' : 'Cumplimiento'}</h1>
             <p className="ayuda" style={{ margin: '4px 0 0' }}>
               {vista === 'envios'
                 ? `Envíos con entrega comprometida del ${fechaCorta(filtros.desde)} al ${fechaCorta(filtros.hasta)}: ¿llegaron a tiempo y completos (OTIF)?`
@@ -205,12 +208,13 @@ async function VistaEnvios({ filtros, esAdmin }: { filtros: FiltrosCumplimiento;
       {esAdmin && (
         <section className="tarjeta no-imprimir">
           <details>
-            <summary>Ajustes de cumplimiento (tolerancias y meta)</summary>
+            <summary>Ajustes de cumplimiento (tolerancias)</summary>
+            <p className="ayuda">La meta de OTIF se cambia en <Link href="/reportes/indicadores">Indicadores y metas</Link>.</p>
             <FormularioAccion accion={fijarAjustesCumplimiento} boton="Guardar ajustes">
+              <input type="hidden" name="meta" value={ajustes.meta_pct} />
               <div className="rejilla">
                 <label>Días de tolerancia para «a tiempo»<input name="dias" type="number" min={0} max={10} inputMode="numeric" defaultValue={ajustes.tolerancia_dias} required /></label>
                 <label>Tolerancia de toneladas (± %)<input name="pct" inputMode="decimal" defaultValue={ajustes.tolerancia_pct} required /></label>
-                <label>Meta de OTIF (%)<input name="meta" inputMode="decimal" defaultValue={ajustes.meta_pct} required /></label>
                 <label>Tolerancia de llegada a fábrica (min)<input name="min" type="number" min={0} max={600} inputMode="numeric" defaultValue={ajustes.tolerancia_min} required /></label>
               </div>
             </FormularioAccion>
@@ -250,12 +254,14 @@ function TablaEnvios({ envios }: { envios: EnvioCumplimiento[] }) {
 
 async function VistaTransportistas({ filtros }: { filtros: FiltrosCumplimiento }) {
   const supabase = await crearClienteServidor();
-  const [{ lista, toleranciaMin, error }, viajes, { data: rechazosData }, { data: mermasData, error: errorMermas }] = await Promise.all([
+  const [{ lista, toleranciaMin, error }, viajes, { data: rechazosData }, { data: mermasData, error: errorMermas }, { metas }] = await Promise.all([
     cargarTransportistas(filtros),
     cargarReporte({ desde: filtros.desde, hasta: filtros.hasta }),
     supabase.rpc('rechazos_inspeccion', { p_desde: filtros.desde, p_hasta: filtros.hasta }),
     supabase.rpc('mermas_entrega', { p_desde: filtros.desde, p_hasta: filtros.hasta }),
+    cargarMetas(),
   ]);
+  const senalMinima = metas.senal_pct / 100;
   // Faltantes en la entrega (null si la base aún no tiene la prueba de entrega).
   const mermas = errorMermas ? null : ((mermasData ?? []) as {
     transportista_id: string; transportista: string; destino: string; entregas: number; con_novedad: number;
@@ -264,8 +270,7 @@ async function VistaTransportistas({ filtros }: { filtros: FiltrosCumplimiento }
   const rechazos = new Map(((rechazosData ?? []) as { transportista_id: string; camiones_inspeccionados: number; camiones_rechazados: number; rechazos: number }[])
     .map((r) => [r.transportista_id, r]));
   if (error) return <section className="tarjeta mensaje-error">No se pudo calcular el cumplimiento de transportistas: {error}</section>;
-  const fichas = fichasCumplimiento(lista);
-  const porViaje = new Map(fichasTransportistas(viajes.filas).map((f) => [f.id, f]));
+  const fichas = fichasUnicas(lista, fichasTransportistas(viajes.filas, senalMinima));
 
   return (
     <section className="tarjeta">
@@ -273,18 +278,20 @@ async function VistaTransportistas({ filtros }: { filtros: FiltrosCumplimiento }
       <p className="ayuda">
         De peor a mejor presentación. Confirmación = camiones confirmados sobre los pedidos que respondieron. Presentación = camiones
         que llegaron a fábrica sobre los cargados con placa. Puntual = llegó hasta {toleranciaMin} min después de la hora de presentación.
-        Viajes y señal GPS: misiones entregadas en el período (de Reportes). Rechazos: camiones que almacén rechazó en la inspección
+        Viajes, señal GPS e incidencias: misiones entregadas en el período; «señal baja» = viajes con menos del {metas.senal_pct} % del recorrido con señal. Rechazos: camiones que almacén rechazó en la inspección
         (piso sucio, olores, lona rota…) sobre los inspeccionados en el período.
       </p>
-      {fichas.length === 0 ? <p>No se pidieron camiones para envíos con carga en este período.</p> : (
+      {fichas.length === 0 ? <p>No se pidieron camiones ni se entregaron viajes en este período.</p> : (
         <>
           <div className="tabla-desplazable"><table className="tabla-tarjetas">
             <thead><tr>
               <th>Transportista</th><th>Camiones pedidos</th><th>Confirmación</th><th>Sin respuesta</th><th>Presentación</th>
-              <th>Puntualidad</th><th>Ausencias</th><th>Viajes</th><th>Duración (mediana)</th><th>Señal GPS</th><th>Rechazos en inspección</th>
+              <th>Puntualidad</th><th>Ausencias</th><th>Viajes</th><th>Duración (mediana)</th><th>Señal GPS</th><th>Con incidencias</th>
+              <th>Etapas marcadas por el chofer</th><th>Rechazos en inspección</th>
             </tr></thead>
             <tbody>{fichas.map((t) => {
-              const v = porViaje.get(t.transportista_id);
+              const v = t.viaje;
+              const etapas = v ? v.etapasChofer + v.etapasSistema + v.etapasDespacho : 0;
               return (
                 <tr key={t.transportista_id}>
                   <td>{t.transportista}</td>
@@ -298,7 +305,16 @@ async function VistaTransportistas({ filtros }: { filtros: FiltrosCumplimiento }
                   <td data-etiqueta="Ausencias" className={t.ausencias > 0 ? 'docs-faltan' : undefined}>{t.ausencias}</td>
                   <td data-etiqueta="Viajes">{v?.viajes ?? 0}</td>
                   <td data-etiqueta="Duración (mediana)">{formatoHoras(v?.duracionMediana)}</td>
-                  <td data-etiqueta="Señal GPS">{formatoPct(v?.pctSenal)}</td>
+                  <td data-etiqueta="Señal GPS" className={v?.pctSenal != null && v.pctSenal < senalMinima ? 'docs-faltan' : undefined}>
+                    {formatoPct(v?.pctSenal)}
+                    {v && v.viajesSenalBaja > 0 && <span className="ayuda-campo" style={{ display: 'inline' }}> ({v.viajesSenalBaja} con señal baja)</span>}
+                  </td>
+                  <td data-etiqueta="Con incidencias" className={v && v.conIncidencias > 0 ? 'docs-faltan' : undefined}>
+                    {v ? <>{v.conIncidencias} <span className="ayuda-campo" style={{ display: 'inline' }}>de {v.viajes}</span></> : '—'}
+                  </td>
+                  <td data-etiqueta="Etapas marcadas por el chofer">
+                    {etapas > 0 ? <>{formatoPct(v!.etapasChofer / etapas)} <span className="ayuda-campo" style={{ display: 'inline' }}>({v!.etapasChofer} de {etapas})</span></> : '—'}
+                  </td>
                   {(() => {
                     const r = rechazos.get(t.transportista_id);
                     return (

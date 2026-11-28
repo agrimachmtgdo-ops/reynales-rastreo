@@ -3,7 +3,7 @@
  * (public.reporte_cumplimiento) y una por transportista (public.reporte_transportistas);
  * aquí se arman los porcentajes, la serie semanal, la tabla por cliente y las causas.
  */
-import { hoyBolivia } from './reportes';
+import { hoyBolivia, type FichaTransportista } from './reportes';
 import { nombreCausa } from './pedidos';
 
 export type Medicion = 'medido' | 'vencido' | 'cancelado';
@@ -221,4 +221,23 @@ export function fichasCumplimiento(lista: TransportistaCumplimiento[]): FichaCum
     || (a.pctConfirmacion ?? 2) - (b.pctConfirmacion ?? 2)
     || (a.pctPuntualidad ?? 2) - (b.pctPuntualidad ?? 2)
     || a.transportista.localeCompare(b.transportista));
+}
+
+/**
+ * Ficha única por transportista: lo pedido y presentado (cumplimiento) más sus viajes entregados
+ * (reporte de operación). Incluye a los transportistas que solo tienen viajes en el período.
+ */
+export interface FichaUnica extends FichaCumplimiento {
+  viaje: FichaTransportista | null;
+}
+export function fichasUnicas(lista: TransportistaCumplimiento[], viajes: FichaTransportista[]): FichaUnica[] {
+  const porId = new Map(viajes.map((v) => [v.id, v]));
+  const fichas = fichasCumplimiento(lista);
+  const conPedido = new Set(fichas.map((f) => f.transportista_id));
+  const soloViajes: FichaUnica[] = viajes.filter((v) => !conPedido.has(v.id)).map((v) => ({
+    transportista_id: v.id, transportista: v.nombre, pedidos: 0, respondidos: 0, confirmados: 0, sin_respuesta: 0,
+    asignados: 0, llegaron: 0, ausencias: 0, con_hora: 0, puntuales: 0, detalle_ausencias: [],
+    pctConfirmacion: null, pctPresentacion: null, pctPuntualidad: null, viaje: v,
+  }));
+  return [...fichas.map((f) => ({ ...f, viaje: porId.get(f.transportista_id) ?? null })), ...soloViajes];
 }

@@ -10,7 +10,6 @@ const ENLACES = [
   { href: '/almacen', texto: 'Almacén' },
   { href: '/lotes', texto: 'Lotes' },
   { href: '/reportes', texto: 'Reportes' },
-  { href: '/cumplimiento', texto: 'Cumplimiento' },
   { href: '/catalogos', texto: 'Catálogos' },
 ];
 
@@ -21,7 +20,8 @@ export default function Navegacion({ esAdmin = false }: { esAdmin?: boolean }) {
   return (
     <nav aria-label="Menú principal">
       {enlaces.map((e) => {
-        const activo = e.href === '/' ? ruta === '/' : ruta.startsWith(e.href);
+        // Cumplimiento es parte del Centro de reportes.
+        const activo = e.href === '/' ? ruta === '/' : ruta.startsWith(e.href) || (e.href === '/reportes' && ruta.startsWith('/cumplimiento'));
         return (
           <Link key={e.href} href={e.href} className={activo ? 'activo' : undefined} aria-current={activo ? 'page' : undefined}>
             {e.texto}

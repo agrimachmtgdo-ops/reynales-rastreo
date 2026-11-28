@@ -1,0 +1,23 @@
+import Link from 'next/link';
+
+export type SeccionReportes = 'resumen' | 'operacion' | 'cumplimiento' | 'transportistas' | 'indicadores';
+
+/** Pestañas del Centro de reportes: las mismas en todas sus pantallas. */
+export default function NavReportes({ activa, esComercial = false }: { activa: SeccionReportes; esComercial?: boolean }) {
+  const pestanas: { id: SeccionReportes; href: string; texto: string }[] = [
+    { id: 'resumen', href: '/reportes', texto: 'Resumen' },
+    { id: 'operacion', href: '/reportes/operacion', texto: 'Operación' },
+    { id: 'cumplimiento', href: '/cumplimiento', texto: 'Cumplimiento' },
+    ...(esComercial ? [] : [{ id: 'transportistas' as const, href: '/cumplimiento?vista=transportistas', texto: 'Transportistas' }]),
+    { id: 'indicadores', href: '/reportes/indicadores', texto: 'Indicadores y metas' },
+  ];
+  return (
+    <nav className="pestanas nav-reportes no-imprimir" aria-label="Secciones de reportes">
+      {pestanas.map((p) => (
+        <Link key={p.id} href={p.href} className={p.id === activa ? 'activa' : undefined} aria-current={p.id === activa ? 'page' : undefined}>
+          {p.texto}
+        </Link>
+      ))}
+    </nav>
+  );
+}
