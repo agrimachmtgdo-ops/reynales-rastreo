@@ -53,6 +53,29 @@ interface Seguimiento {
   consultado_en: string;
 }
 
+/** Datos del pedido del cliente (null si la misión no viene de un pedido). */
+interface PedidoPublico {
+  pedido: string;
+  orden_compra: string | null;
+  envio_numero: number;
+  envios_total: number;
+  envio_toneladas: number;
+  entrega_comprometida: string | null;
+  hito: 'carga' | 'entrega';
+  pedido_toneladas: number;
+  pedido_entregadas: number;
+}
+
+/** «Paso fronterizo Desaguadero (Desaguadero)» → «Paso fronterizo Desaguadero»: no repite la ciudad. */
+function sinCiudadRepetida(lugar: string): string {
+  const m = lugar.match(/^(.*) \((.*)\)$/);
+  const [, nombre = '', ciudad = ''] = m ?? [];
+  return m && nombre.toLowerCase().includes(ciudad.toLowerCase()) ? nombre : lugar;
+}
+const toneladas = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} t`;
+/** 2026-11-30 → 30/11/2026 */
+const fechaCorta = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
+
 // Rango de llegada: velocidad promedio optimista y prudente de un camión cargado (km/h).
 const VELOCIDAD_RAPIDA = 55;
 const VELOCIDAD_LENTA = 35;
@@ -71,14 +94,18 @@ function rangoLlegada(c: CamionPublico): { desde: string; hasta: string } | null
   };
 }
 
-async function consultar(token: string): Promise<Seguimiento | null> {
-  // Cliente anónimo sin sesión ni cookies: solo puede llamar a la consulta pública.
+async function consultar(token: string): Promise<{ s: Seguimiento; pedido: PedidoPublico | null } | null> {
+  // Cliente anónimo sin sesión ni cookies: solo puede llamar a las consultas públicas.
   const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data, error } = await supabase.rpc('seguimiento_publico', { p_token: token });
+  const [{ data, error }, ped] = await Promise.all([
+    supabase.rpc('seguimiento_publico', { p_token: token }),
+    // Si la función aún no existe en la base (migración pendiente), la página sigue sin estos datos.
+    supabase.rpc('seguimiento_pedido_publico', { p_token: token }),
+  ]);
   if (error || !data) return null;
-  return data as Seguimiento;
+  return { s: data as Seguimiento, pedido: ped.error ? null : ((ped.data as PedidoPublico | null) ?? null) };
 }
 
 function Encabezado() {
@@ -93,9 +120,9 @@ function Encabezado() {
 
 export default async function PaginaSeguimiento({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const s = await consultar(token);
+  const r = await consultar(token);
 
-  if (!s) {
+  if (!r) {
     return (
       <main className="seg-pagina">
         <Encabezado />
@@ -110,17 +137,25 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
     );
   }
 
+  const { s, pedido } = r;
   const zona = s.zona_horaria;
   const nombreZona = nombreZonaHoraria(zona);
   const horas: Partial<Record<Etapa, string>> = {};
   for (const h of s.hitos) horas[h.etapa] = h.hora;
+  const entregados = s.camiones.filter((c) => c.etapa === 'entregado').length;
+  const todosEntregados = s.camiones.length > 0 && entregados === s.camiones.length;
+  // El envío se entrega cuando llega el ÚLTIMO camión (el hito guarda el primero).
+  if (s.etapa === 'entregado' && todosEntregados) {
+    const ultima = s.camiones.map((c) => c.entregado_en).filter((x): x is string => !!x).sort().at(-1);
+    if (ultima) horas.entregado = ultima;
+  }
+  const parcial = s.etapa !== 'entregado' && entregados > 0;
   const enViaje = (e: Etapa) => e === 'cargado' || e === 'en_ruta' || e === 'en_frontera' || e === 'cruzo_frontera';
   const conMapa = s.camiones.some((c) => enViaje(c.etapa));
   const totalTn = s.toneladas_fabrica ?? s.camiones.reduce((t, c) => t + (c.toneladas ?? 0), 0);
-  const entregados = s.camiones.filter((c) => c.etapa === 'entregado').length;
   const whatsapp = enlaceWhatsApp(
     s.telefono_contacto,
-    `Hola, le escribo por el envío ${s.codigo}${s.cliente ? ` de ${s.cliente}` : ''}.`,
+    `Hola, le escribo por el envío ${s.codigo}${pedido?.orden_compra ? ` (orden de compra ${pedido.orden_compra})` : ''}${s.cliente ? ` de ${s.cliente}` : ''}.`,
   );
 
   return (
@@ -129,27 +164,51 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
       <Encabezado />
 
       <section className="tarjeta">
+        {s.cliente && <p className="seg-cliente">{s.cliente}</p>}
         <div className="seg-titulo">
-          <h1>Envío {s.codigo}</h1>
-          <span className={`etiqueta ${s.etapa}`}>{ETIQUETA_ETAPA[s.etapa]}</span>
+          <h1>
+            {pedido ? (pedido.orden_compra ? `Orden de compra ${pedido.orden_compra}` : `Pedido ${pedido.pedido}`) : `Envío ${s.codigo}`}
+          </h1>
+          <span className={`etiqueta ${parcial ? 'en_ruta' : s.etapa}`}>
+            {parcial ? `Entregado parcialmente (${entregados} de ${s.camiones.length})` : ETIQUETA_ETAPA[s.etapa]}
+          </span>
         </div>
-        <p className="seg-ruta">
-          {s.cliente && <><strong>{s.cliente}</strong><br /></>}
-          {s.origen} → {s.destino}
+        <p className="seg-referencia">
+          {pedido && <>Envío {pedido.envio_numero} de {pedido.envios_total}{pedido.orden_compra ? ` · Pedido ${pedido.pedido}` : ''} · </>}
+          <span className="sin-corte">Ref. {s.codigo}</span>
         </p>
+        <p className="seg-ruta">{sinCiudadRepetida(s.origen)} → {sinCiudadRepetida(s.destino)}</p>
+        {pedido?.entrega_comprometida && (
+          <p className="seg-compromiso">
+            {pedido.hito === 'carga' ? 'Carga comprometida' : 'Entrega comprometida'}: <strong>{fechaCorta(pedido.entrega_comprometida)}</strong>
+          </p>
+        )}
         <BarraEtapas etapa={s.etapa} destinoPais={s.destino_pais} horas={horas} zona={zona} />
+        <p className="seg-zona">Todas las horas están en {nombreZona}.</p>
         <dl className="seg-datos">
+          {s.tipo_carga && <><dt>Carga</dt><dd>{s.tipo_carga}</dd></>}
+          <dt>Este envío</dt>
+          <dd>
+            {totalTn > 0 ? `${toneladas(totalTn)} cargadas en fábrica` : 'Por pesar en fábrica'}
+            {' · '}{s.camiones.length} {s.camiones.length === 1 ? 'camión' : 'camiones'}
+            {(pedido?.envio_toneladas ?? s.tonelaje_objetivo) ? <span className="seg-nota"> (programadas {toneladas(Number(pedido?.envio_toneladas ?? s.tonelaje_objetivo))})</span> : null}
+          </dd>
+          {pedido && pedido.pedido_toneladas > 0 && (
+            <>
+              <dt>Su pedido</dt>
+              <dd>
+                {toneladas(pedido.pedido_entregadas)} de {toneladas(pedido.pedido_toneladas)} entregadas
+                {' '}({Math.min(100, Math.round((pedido.pedido_entregadas / pedido.pedido_toneladas) * 100))} %)
+                <span className="seg-progreso" role="img"
+                  aria-label={`${Math.min(100, Math.round((pedido.pedido_entregadas / pedido.pedido_toneladas) * 100))} % del pedido entregado`}>
+                  <span style={{ width: `${Math.min(100, (pedido.pedido_entregadas / pedido.pedido_toneladas) * 100)}%` }} />
+                </span>
+              </dd>
+            </>
+          )}
           {s.factura && <><dt>Factura</dt><dd>{s.factura}</dd></>}
           {s.guia && <><dt>Guía</dt><dd>{s.guia}</dd></>}
           {s.dex && <><dt>DEX</dt><dd>{s.dex}</dd></>}
-          {s.tipo_carga && <><dt>Carga</dt><dd>{s.tipo_carga}</dd></>}
-          <dt>Toneladas</dt>
-          <dd>
-            {totalTn > 0 ? `${totalTn.toLocaleString('es-BO')} TN cargadas` : 'Por pesar en fábrica'}
-            {s.tonelaje_objetivo ? ` de ${s.tonelaje_objetivo.toLocaleString('es-BO')} TN` : ''}
-          </dd>
-          <dt>Camiones</dt>
-          <dd>{s.camiones.length}{entregados > 0 && entregados < s.camiones.length ? ` (${entregados} ya entregados)` : ''}</dd>
         </dl>
       </section>
 
@@ -178,9 +237,9 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
                   <strong>{c.nombre}</strong>
                   <span className={`etiqueta ${c.etapa}`}>{ETIQUETA_ETAPA[c.etapa]}</span>
                 </div>
-                {c.toneladas !== null && <div>{c.toneladas.toLocaleString('es-BO')} TN cargadas</div>}
+                {c.toneladas !== null && <div>{toneladas(c.toneladas)} cargadas</div>}
                 {c.etapa === 'programado' && <div>Aún no inicia el viaje.</div>}
-                {c.etapa === 'entregado' && <div>Entregado el {formatoHora(c.entregado_en, zona)} ({nombreZona}).</div>}
+                {c.etapa === 'entregado' && <div>Entregado el {formatoHora(c.entregado_en, zona)}</div>}
                 {enViaje(c.etapa) && (
                   <>
                     {c.parado && c.zona && <div>Detenido {c.zona}.</div>}
@@ -189,8 +248,8 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
                       <div>La carga continuará su viaje en breve. La hora de llegada se mostrará cuando el camión reanude la marcha.</div>
                     ) : rango ? (
                       <div>
-                        Llegada estimada: <strong>entre {formatoHora(rango.desde, zona)} y {formatoHora(rango.hasta, zona)}</strong> ({nombreZona})
-                        {esInternacional(s.destino_pais) && (c.etapa === 'cargado' || c.etapa === 'en_ruta' || c.etapa === 'en_frontera') && ', sin contar la espera en frontera'}.
+                        Llegada estimada: <strong>entre {formatoHora(rango.desde, zona)} y {formatoHora(rango.hasta, zona)}</strong>
+                        {esInternacional(s.destino_pais) && (c.etapa === 'cargado' || c.etapa === 'en_ruta' || c.etapa === 'en_frontera') && ' (sin contar la espera en frontera)'}
                       </div>
                     ) : (
                       <div className="ayuda" style={{ margin: 0 }}>
