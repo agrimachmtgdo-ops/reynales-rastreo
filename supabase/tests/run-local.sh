@@ -16,7 +16,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261218000100_inspeccion_precinto.sql ]] && continue
   [[ "$f" == *20261219000100_requisitos_documentos.sql ]] && continue
   [[ "$f" == *20261220000100_prueba_entrega.sql ]] && continue
-  [[ "$f" == *20261221000100_seguimiento_pedido.sql ]] && continue
+  [[ "$f" == *20261222000100_seguimiento_pedido.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -104,9 +104,16 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20261220000100_prueba_entrega.sql 2>/dev/nu
 "${PSQL[@]}" -d "$DB" -f revertir/20261220000100_prueba_entrega.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'reporte_cumplimiento' and prosrc like '%recibido%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20261220000100_prueba_entrega.sql
-"${PSQL[@]}" -d "$DB" -f migrations/20261221000100_seguimiento_pedido.sql
-"${PSQL[@]}" -d "$DB" -f tests/102_seguimiento_pedido.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20261221000100_metas_reportes.sql
+"${PSQL[@]}" -d "$DB" -f tests/102_metas_reportes.sql
+echo "→ ida y vuelta de la reversión de metas de reportes"
+"${PSQL[@]}" -d "$DB" -f revertir/20261221000100_metas_reportes.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave like 'meta\_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave = 'otif_meta_pct'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20261221000100_metas_reportes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20261222000100_seguimiento_pedido.sql
+"${PSQL[@]}" -d "$DB" -f tests/103_seguimiento_pedido.sql
 echo "→ ida y vuelta de la reversión del seguimiento del pedido"
-"${PSQL[@]}" -d "$DB" -f revertir/20261221000100_seguimiento_pedido.sql
-"${PSQL[@]}" -d "$DB" -f migrations/20261221000100_seguimiento_pedido.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20261222000100_seguimiento_pedido.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20261222000100_seguimiento_pedido.sql
 echo "✔ Todas las pruebas pasaron"

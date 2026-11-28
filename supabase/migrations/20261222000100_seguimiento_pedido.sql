@@ -4,7 +4,7 @@
 -- mismas reglas: token válido, enlace activo y vigente, misión no cancelada y, si ya se
 -- entregó, solo durante 48 horas. No registra visitas (eso lo hace seguimiento_publico).
 -- Devuelve null si la misión no pertenece a un envío del programa de un pedido.
--- Reversión: supabase/revertir/20261221000100_seguimiento_pedido.sql (no toca datos).
+-- Reversión: supabase/revertir/20261222000100_seguimiento_pedido.sql (no toca datos).
 
 create or replace function public.seguimiento_pedido_publico(p_token text)
 returns jsonb language plpgsql stable security definer

@@ -1,0 +1,39 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+
+const numero = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return typeof v === 'string' && v.trim() !== '' ? Number(v.trim().replace(',', '.')) : NaN;
+};
+
+const CAMPOS = [
+  { campo: 'otif', nombre: 'OTIF' },
+  { campo: 'puntualidad', nombre: 'Puntualidad' },
+  { campo: 'expedientes', nombre: 'Expedientes completos' },
+  { campo: 'senal', nombre: 'Señal GPS' },
+] as const;
+
+/** Metas del Centro de reportes (solo el administrador). */
+export async function fijarMetas(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const v: Record<string, number> = {};
+  for (const c of CAMPOS) {
+    const n = numero(f, c.campo);
+    if (!Number.isFinite(n) || n < 50 || n > 100) {
+      return { ok: false, mensaje: `Meta de ${c.nombre}: entre 50 y 100 %.`, campo: c.campo, errorCampo: 'Entre 50 y 100.' };
+    }
+    v[c.campo] = n;
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_metas_reportes', {
+    p_otif: v.otif, p_puntualidad: v.puntualidad, p_expedientes: v.expedientes, p_senal: v.senal,
+  });
+  if (error) {
+    const falta = error.message.includes('Could not find the function');
+    return { ok: false, mensaje: falta ? 'Falta aplicar la migración de metas de reportes en Supabase.' : error.message };
+  }
+  revalidatePath('/reportes', 'layout');
+  revalidatePath('/cumplimiento');
+  return { ok: true, mensaje: 'Metas guardadas.' };
+}
