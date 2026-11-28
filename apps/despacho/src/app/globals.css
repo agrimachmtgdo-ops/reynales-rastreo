@@ -1214,7 +1214,6 @@ strong, b { font-weight: 600; }
 }
 @media print { .camion-tramo { box-shadow: none; break-inside: avoid; } }
 
-<<<<<<< HEAD
 /* ---- Seguimiento del cliente: pedido, compromiso y avance ---- */
 .seg-cliente { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: #6b5a4a; text-transform: uppercase; letter-spacing: .4px; }
 .seg-referencia { margin: 4px 0 0; font-size: 14px; color: #6b5a4a; }
@@ -1227,7 +1226,6 @@ strong, b { font-weight: 600; }
 .seg-datos dd + dt { margin-top: 4px; }
 .sin-corte { white-space: nowrap; }
 .seg-contacto .boton { height: auto; min-height: 48px; padding: 10px 16px; text-align: center; line-height: 1.3; }
-=======
 /* ---- Centro de reportes (reportes · entrega R1) ---- */
 .nav-reportes { margin-bottom: 16px; }
 .claves { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 16px 0 12px; }
@@ -1275,4 +1273,3 @@ a.seccion-reporte:focus-visible { outline: 2px solid var(--dorado, #E2A900); out
 @media (max-width: 520px) { .clave-valor { font-size: 26px; } }
 @media print { .claves { grid-template-columns: repeat(2, 1fr); } .clave { box-shadow: none; } }
 .clave-informativo { border-top-color: var(--dorado, #E2A900); }
->>>>>>> origin/main
