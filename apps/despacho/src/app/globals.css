@@ -1213,3 +1213,16 @@ strong, b { font-weight: 600; }
   .camiones-tramo { gap: 14px; }
 }
 @media print { .camion-tramo { box-shadow: none; break-inside: avoid; } }
+
+/* ---- Seguimiento del cliente: pedido, compromiso y avance ---- */
+.seg-cliente { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: #6b5a4a; text-transform: uppercase; letter-spacing: .4px; }
+.seg-referencia { margin: 4px 0 0; font-size: 14px; color: #6b5a4a; }
+.seg-ruta { font-size: 16px; }
+.seg-compromiso { display: inline-block; margin: 4px 0 8px; padding: 4px 12px; border-radius: 999px; background: #fff4d1; color: #5c4300; font-size: 14px; }
+.seg-zona { margin: 0 0 12px; font-size: 13px; color: #6b5a4a; text-align: center; }
+.seg-nota { color: #6b5a4a; }
+.seg-progreso { display: block; height: 8px; margin-top: 6px; max-width: 320px; border-radius: 999px; background: #ece7de; overflow: hidden; }
+.seg-progreso > span { display: block; height: 100%; background: var(--verde-oscuro); border-radius: 999px; }
+.seg-datos dd + dt { margin-top: 4px; }
+.sin-corte { white-space: nowrap; }
+.seg-contacto .boton { height: auto; min-height: 48px; padding: 10px 16px; text-align: center; line-height: 1.3; }
