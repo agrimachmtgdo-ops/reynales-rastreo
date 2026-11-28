@@ -35,7 +35,8 @@ export default function BarraEtapas({
   return (
     <ol className="barra-etapas" aria-label="Avance del viaje">
       {lista.map((p, i) => {
-        const estado = i < actual ? 'hecha' : i === actual ? 'actual' : 'pendiente';
+        // La última etapa alcanzada (Entregado) ya está completa: se marca con ✓, no con su número.
+        const estado = i < actual || (i === actual && etapa === 'entregado') ? 'hecha' : i === actual ? 'actual' : 'pendiente';
         return (
           <li key={p} className={estado} aria-current={estado === 'actual' ? 'step' : undefined}>
             <span className="marca" aria-hidden="true">{estado === 'hecha' ? '✓' : i + 1}</span>
