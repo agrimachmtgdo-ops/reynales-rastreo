@@ -4,6 +4,7 @@ import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import SelectorUbicacion from '@/componentes/SelectorUbicacion';
 import SeccionOperadores from '@/componentes/SeccionOperadores';
 import CamposProducto from '@/componentes/CamposProducto';
+import PestanasCatalogo, { PESTANAS_CATALOGO, type PestanaCatalogo } from '@/componentes/PestanasCatalogo';
 import { TIPO_DOCUMENTO } from '@/lib/documentos';
 import { ReglasGenerales, RequisitosCliente, type Requisito } from '@/componentes/RequisitosDocumentos';
 import {
@@ -19,15 +20,8 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-type Pestana = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos';
-const PESTANAS: { id: Pestana; titulo: string }[] = [
-  { id: 'clientes', titulo: 'Clientes' },
-  { id: 'transportistas', titulo: 'Transportistas' },
-  { id: 'conductores', titulo: 'Choferes' },
-  { id: 'vehiculos', titulo: 'Vehículos' },
-  { id: 'ubicaciones', titulo: 'Ubicaciones' },
-  { id: 'productos', titulo: 'Productos' },
-];
+type Pestana = Exclude<PestanaCatalogo, 'rutas'>;
+const PESTANAS = PESTANAS_CATALOGO.filter((p): p is (typeof p & { id: Pestana }) => p.id !== 'rutas');
 const TIPO_UBICACION: Record<string, string> = {
   fabrica: 'Fábrica',
   frontera: 'Frontera',
@@ -278,13 +272,7 @@ export default async function PaginaCatalogos({
           </ul>
         </div>
       )}
-      <nav className="pestanas" aria-label="Catálogos">
-        {PESTANAS.map((p) => (
-          <Link key={p.id} href={`/catalogos?pestana=${p.id}`} className={p.id === pestana ? 'activa' : undefined} aria-current={p.id === pestana ? 'page' : undefined}>
-            {p.titulo}
-          </Link>
-        ))}
-      </nav>
+      <PestanasCatalogo activa={pestana} />
 
       <section className="tarjeta">
         {sp.guardado && !editando && <div role="status" className="mensaje-ok">Cambios guardados.</div>}
