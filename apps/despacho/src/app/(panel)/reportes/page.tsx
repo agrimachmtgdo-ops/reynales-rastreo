@@ -107,10 +107,10 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
     { href: `/cumplimiento?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Cumplimiento', texto: 'OTIF por envío del programa, por cliente y por semana, y las causas de cada falla.' },
     ...(esComercial ? [] : [{ href: `/cumplimiento?vista=transportistas&desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Transportistas', texto: 'Una ficha por transportista: confirmación, presentación, viajes, señal GPS, rechazos y faltantes.' }]),
     ...(esComercial ? [] : [{ href: `/reportes/calidad?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Calidad de carga en fábrica', texto: 'Inspecciones y rechazos, salidas sin inspección, precinto o lotes, tiempos en fábrica y faltantes por lote.' }]),
+    { href: `/reportes/documentos?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Documentos', texto: 'Expedientes completos al salir de fábrica, el documento que más falta y las entregadas con documentos pendientes.' },
     { href: '/reportes/indicadores', titulo: 'Indicadores y metas', texto: 'Qué significa cada cifra, cómo se calcula y cuál es su meta.' },
   ];
   const proximas = [
-    { titulo: 'Documentos', texto: 'Expedientes incompletos y el documento que más falta.' },
     { titulo: 'Tendencia y reporte del mes', texto: '12 meses de evolución y una página del mes lista para imprimir.' },
   ];
 

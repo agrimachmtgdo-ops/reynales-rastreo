@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-export type SeccionReportes = 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'cumplimiento' | 'transportistas' | 'indicadores';
+export type SeccionReportes = 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores';
 
 /** Pestañas del Centro de reportes: las mismas en todas sus pantallas. */
 export default function NavReportes({ activa, esComercial = false }: { activa: SeccionReportes; esComercial?: boolean }) {
@@ -9,6 +9,7 @@ export default function NavReportes({ activa, esComercial = false }: { activa: S
     { id: 'cartera', href: '/reportes/cartera', texto: 'Cartera' },
     { id: 'operacion', href: '/reportes/operacion', texto: 'Operación' },
     { id: 'cumplimiento', href: '/cumplimiento', texto: 'Cumplimiento' },
+    { id: 'documentos', href: '/reportes/documentos', texto: 'Documentos' },
     ...(esComercial ? [] : [
       { id: 'transportistas' as const, href: '/cumplimiento?vista=transportistas', texto: 'Transportistas' },
       { id: 'calidad' as const, href: '/reportes/calidad', texto: 'Calidad de carga' },

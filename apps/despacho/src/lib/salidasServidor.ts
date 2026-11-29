@@ -1,0 +1,39 @@
+import 'server-only';
+import type { crearClienteServidor } from '@/lib/supabase/server';
+
+type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
+
+/** Etapas que significan que el camión ya salió de fábrica. */
+export const SALIO = ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera', 'entregado'];
+export const BLOQUE = 200;
+
+const sumarDia = (f: string) => new Date(Date.parse(`${f}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+/** Límites de un período de fechas de Bolivia (UTC-4), como instantes. */
+export const limitesPeriodo = (desde: string, hasta: string) => ({ ini: `${desde}T00:00:00-04:00`, fin: `${sumarDia(hasta)}T00:00:00-04:00` });
+
+/**
+ * Camiones del tramo 1 que salieron de fábrica en el período, con la hora de salida.
+ * Salida = primer avance del camión fuera de «programado» (igual que en Operación). Un camión que
+ * salió antes del período y cambió de etapa dentro de él no se cuenta.
+ */
+export async function salidasDeFabrica(supabase: Cliente, desde: string, hasta: string): Promise<{ salidas: Map<string, string>; error?: string }> {
+  const { ini, fin } = limitesPeriodo(desde, hasta);
+  const { data, error } = await supabase.from('eventos').select('asignacion_id, asignacion:asignaciones!inner(tramo)')
+    .eq('tipo', 'cambio_etapa').in('etapa_nueva', SALIO).eq('asignacion.tramo', 1)
+    .gte('ocurrido_en', ini).lt('ocurrido_en', fin).limit(5000);
+  if (error) return { salidas: new Map(), error: error.message };
+  const candidatos = [...new Set((data ?? []).map((e) => e.asignacion_id as string))];
+  const primera = new Map<string, string>();
+  for (let i = 0; i < candidatos.length; i += BLOQUE) {
+    const { data: ev, error: e } = await supabase.from('eventos').select('asignacion_id, ocurrido_en')
+      .eq('tipo', 'cambio_etapa').in('etapa_nueva', SALIO).in('asignacion_id', candidatos.slice(i, i + BLOQUE));
+    if (e) return { salidas: new Map(), error: e.message };
+    for (const x of ev ?? []) {
+      const prev = primera.get(x.asignacion_id);
+      if (!prev || x.ocurrido_en < prev) primera.set(x.asignacion_id, x.ocurrido_en);
+    }
+  }
+  const iniMs = Date.parse(ini);
+  const finMs = Date.parse(fin);
+  return { salidas: new Map([...primera].filter(([, s]) => Date.parse(s) >= iniMs && Date.parse(s) < finMs)) };
+}

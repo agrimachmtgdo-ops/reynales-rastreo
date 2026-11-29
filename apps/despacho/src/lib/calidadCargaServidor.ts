@@ -1,15 +1,8 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { TOLERANCIA_LOTES_PCT } from './lotes';
+import { BLOQUE, limitesPeriodo, salidasDeFabrica } from './salidasServidor';
 import type { CamionFabrica, EntregaFaltante, InspeccionPeriodo } from './calidadCarga';
-
-/** Etapas que significan que el camión ya salió de fábrica. */
-const SALIO = ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera', 'entregado'];
-const BLOQUE = 200;
-
-const sumarDia = (f: string) => new Date(Date.parse(`${f}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-/** Límites del período en hora de Bolivia (UTC-4). */
-const limites = (desde: string, hasta: string) => ({ ini: `${desde}T00:00:00-04:00`, fin: `${sumarDia(hasta)}T00:00:00-04:00` });
 
 type Uno<T> = T | T[] | null;
 const uno = <T,>(v: Uno<T>): T | null => (Array.isArray(v) ? v[0] ?? null : v);
@@ -36,14 +29,12 @@ export async function cargarCalidadCarga(desde: string, hasta: string): Promise<
   toleranciaLotes: number; toleranciaEntrega: number; inspeccionObligatoria: boolean; error?: string;
 }> {
   const supabase = await crearClienteServidor();
-  const { ini, fin } = limites(desde, hasta);
+  const { ini, fin } = limitesPeriodo(desde, hasta);
   const vacio = { camiones: [], inspecciones: [], entregas: [], toleranciaLotes: TOLERANCIA_LOTES_PCT, toleranciaEntrega: 0.5, inspeccionObligatoria: false };
 
-  const [conf, evPeriodo, insp, pruebas] = await Promise.all([
+  const [conf, sal, insp, pruebas] = await Promise.all([
     supabase.from('configuracion').select('clave, valor').in('clave', ['lotes_tolerancia_pct', 'entrega_tolerancia_pct', 'inspeccion_obligatoria']),
-    supabase.from('eventos').select('asignacion_id, asignacion:asignaciones!inner(tramo)')
-      .eq('tipo', 'cambio_etapa').in('etapa_nueva', SALIO).eq('asignacion.tramo', 1)
-      .gte('ocurrido_en', ini).lt('ocurrido_en', fin).limit(5000),
+    salidasDeFabrica(supabase, desde, hasta),
     supabase.from('inspecciones_camion')
       .select('id, asignacion_id, realizada_en, resultado, puntos, motivo, carga_anterior, inspector_nombre, asignacion:asignaciones(mision_id, transportista_id, vehiculo:vehiculos(placa), transportista:transportistas(razon_social), mision:misiones(codigo))')
       .gte('realizada_en', ini).lt('realizada_en', fin).order('realizada_en').limit(5000),
@@ -51,44 +42,35 @@ export async function cargarCalidadCarga(desde: string, hasta: string): Promise<
       .select('asignacion_id, registrada_en, novedad, kg_despachados, kg_recibidos, asignacion:asignaciones(mision_id, transportista:transportistas(razon_social), mision:misiones(codigo, cliente:clientes(razon_social)))')
       .gte('registrada_en', ini).lt('registrada_en', fin).limit(5000),
   ]);
-  const error = conf.error ?? evPeriodo.error ?? insp.error ?? pruebas.error;
-  if (error) return { ...vacio, error: error.message };
+  const error = conf.error?.message ?? sal.error ?? insp.error?.message ?? pruebas.error?.message;
+  if (error) return { ...vacio, error };
 
   const valor = (k: string) => (conf.data ?? []).find((c) => c.clave === k)?.valor;
   const toleranciaLotes = numero(valor('lotes_tolerancia_pct'), TOLERANCIA_LOTES_PCT) || TOLERANCIA_LOTES_PCT;
   const toleranciaEntrega = numero(valor('entrega_tolerancia_pct'), 0.5);
   const inspeccionObligatoria = String(valor('inspeccion_obligatoria')) === 'true';
 
-  // Salida = primer avance del camión fuera de «programado». Un camión que salió antes del período
-  // y cambió de etapa dentro de él no se cuenta.
-  const candidatos = [...new Set((evPeriodo.data ?? []).map((e) => e.asignacion_id as string))];
-  const salida = new Map<string, string>();
+  const salida = sal.salidas;
+  const candidatos = [...salida.keys()];
   const filas: FilaAsignacion[] = [];
   const inspDeCamion = new Map<string, { realizada_en: string; resultado: 'aprobado' | 'rechazado' }[]>();
   for (let i = 0; i < candidatos.length; i += BLOQUE) {
     const ids = candidatos.slice(i, i + BLOQUE);
-    const [ev, asig, ins] = await Promise.all([
-      supabase.from('eventos').select('asignacion_id, ocurrido_en').eq('tipo', 'cambio_etapa').in('etapa_nueva', SALIO).in('asignacion_id', ids),
+    const [asig, ins] = await Promise.all([
       supabase.from('asignaciones')
         .select('id, mision_id, etapa, transportista_id, llegada_fabrica, inicio_carga, fin_carga, precinto, liberado_en, liberado_motivo, kg_lotes, toneladas_cargadas, vehiculo:vehiculos(placa), transportista:transportistas(razon_social), mision:misiones(codigo, cliente:clientes(razon_social))')
         .in('id', ids).neq('etapa', 'cancelado'),
       supabase.from('inspecciones_camion').select('asignacion_id, realizada_en, resultado').in('asignacion_id', ids).order('realizada_en'),
     ]);
-    const e = ev.error ?? asig.error ?? ins.error;
+    const e = asig.error ?? ins.error;
     if (e) return { ...vacio, error: e.message };
-    for (const x of ev.data ?? []) {
-      const prev = salida.get(x.asignacion_id);
-      if (!prev || x.ocurrido_en < prev) salida.set(x.asignacion_id, x.ocurrido_en);
-    }
     filas.push(...((asig.data ?? []) as unknown as FilaAsignacion[]));
     for (const x of (ins.data ?? []) as { asignacion_id: string; realizada_en: string; resultado: 'aprobado' | 'rechazado' }[]) {
       inspDeCamion.set(x.asignacion_id, [...(inspDeCamion.get(x.asignacion_id) ?? []), { realizada_en: x.realizada_en, resultado: x.resultado }]);
     }
   }
-  const iniMs = Date.parse(ini);
-  const finMs = Date.parse(fin);
   const camiones: CamionFabrica[] = filas
-    .filter((a) => { const s = salida.get(a.id); return !!s && Date.parse(s) >= iniMs && Date.parse(s) < finMs; })
+    .filter((a) => salida.has(a.id))
     .map((a) => {
       const m = uno(a.mision);
       return {
