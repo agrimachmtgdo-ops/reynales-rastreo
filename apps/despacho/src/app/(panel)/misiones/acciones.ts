@@ -435,3 +435,29 @@ export async function registrarLlegadaDestino(asignacionId: string, misionId: st
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Llegada a destino guardada.' };
 }
+
+/** Aduana en un paso de frontera (ola 2, entrega 5): lo informa el agente de aduana. */
+export async function registrarPasoFrontera(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const frontera = f.get('frontera');
+  if (typeof frontera !== 'string' || !frontera) {
+    return { ok: false, mensaje: 'Elija el paso de frontera.', campo: 'frontera', errorCampo: 'Dato obligatorio.' };
+  }
+  const texto = (k: string) => {
+    const v = f.get(k);
+    return typeof v === 'string' && v.trim() ? v.trim() : null;
+  };
+  const hora = (k: string) => {
+    const v = texto(k);
+    return v && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? `${v}:00-04:00` : null;
+  };
+  const canal = texto('canal');
+  if (canal && !['verde', 'amarillo', 'rojo'].includes(canal)) return { ok: false, mensaje: 'El canal debe ser verde, amarillo o rojo.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('registrar_paso_frontera', {
+    p_asignacion: asignacionId, p_frontera: frontera, p_canal: canal, p_numero: texto('numero'), p_agente: texto('agente'),
+    p_llegada: hora('llegada'), p_canal_en: hora('canal_en'), p_levante: hora('levante'), p_salida: hora('salida'), p_notas: texto('notas'),
+  });
+  if (error) return { ok: false, mensaje: error.message.replace(/^.*?ERROR:\s*/, '') };
+  revalidatePath(`/misiones/${misionId}`);
+  return { ok: true, mensaje: 'Aduana guardada.' };
+}

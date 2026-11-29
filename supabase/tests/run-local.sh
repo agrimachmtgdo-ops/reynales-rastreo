@@ -22,6 +22,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261225000100_llegada_destino.sql ]] && continue
   [[ "$f" == *20261229000100_rutas_referencia.sql ]] && continue
   [[ "$f" == *20270101000100_alerta_desvio.sql ]] && continue
+  [[ "$f" == *20270101000200_aduana_frontera.sql ]] && continue
   [[ "$f" == *20261230000100_rutas_renovacion.sql ]] && continue
   [[ "$f" == *20261231000100_avance_ruta.sql ]] && continue
   [[ "$f" == *20261231000200_rutas_en_curso.sql ]] && continue
@@ -180,4 +181,10 @@ echo "→ ida y vuelta de la reversión de la alerta de desvío (las alertas reg
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'asignaciones' and column_name = 'desvio_desde'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) > 0 from public.eventos where detalle ->> 'motivo' = 'desvio_ruta'" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270101000100_alerta_desvio.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270101000200_aduana_frontera.sql
+"${PSQL[@]}" -d "$DB" -f tests/112_aduana_frontera.sql
+echo "→ ida y vuelta de la reversión de aduana y frontera"
+"${PSQL[@]}" -d "$DB" -f revertir/20270101000200_aduana_frontera.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'pasos_frontera'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270101000200_aduana_frontera.sql
 echo "✔ Todas las pruebas pasaron"
