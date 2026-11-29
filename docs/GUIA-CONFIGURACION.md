@@ -142,6 +142,21 @@ Los datos de OpenStreetMap que usa OpenRouteService marcan mal tramos andinos (T
 4. Opcional y recomendado: **Facturación → Presupuestos y alertas**, un presupuesto de US$5 con aviso por correo, y en *Routes API → Cuotas* un tope diario (por ejemplo 300 pedidos).
 5. Supabase → Project Settings → **Edge Functions** → **Secrets**: nombre `GOOGLE_ROUTES_API_KEY`, valor = la clave.
 
+### Mapa de Google y límite de 30 días (G1)
+
+Las condiciones de Google Maps Platform (Routes API, secc. 19) piden dos cosas: **mostrar sus rutas solo sobre un mapa de Google** y **no guardar sus coordenadas más de 30 días**.
+
+1. **Clave del mapa (navegador)**, distinta de la de rutas. En Google Cloud → APIs y servicios → Biblioteca, habilite **Maps JavaScript API**. Luego, en Credenciales → Crear credenciales → Clave de API:
+   - *Restricciones de aplicación* → **Sitios web**: `https://reynales-rastreo-despacho.netlify.app/*` y `https://*--reynales-rastreo-despacho.netlify.app/*` (vistas previas).
+   - *Restricciones de API* → solo **Maps JavaScript API**.
+2. En Netlify → Site configuration → Environment variables, agregue `NEXT_PUBLIC_GOOGLE_MAPS_KEY` con esa clave y vuelva a publicar (Deploys → Trigger deploy). Esta clave sí llega al navegador; por eso va limitada al dominio. Sin ella, Catálogos → Rutas usa OpenStreetMap y avisa que falta.
+3. **Aplicar la migración** `supabase/migrations/20261230000100_rutas_renovacion.sql` (reversión en `supabase/revertir/`). Crea un trabajo diario de pg_cron (03:00 La Paz) que:
+   - borra borradores y rutas reemplazadas de Google con más de 30 días;
+   - pide a la función `calcular-ruta` (modo `renovar`) recalcular las rutas **aprobadas** de Google con más de 25 días, con los mismos puntos;
+   - si una aprobada no se pudo renovar a tiempo, la deja en línea recta entre sus puntos y el panel pide recalcularla.
+
+Costo: el mapa tiene 10.000 aperturas gratis al mes (mover o acercar no cuenta; luego US$7 por 1.000). La renovación usa unas pocas consultas de Routes al mes.
+
 ### OpenRouteService (respaldo)
 
 
