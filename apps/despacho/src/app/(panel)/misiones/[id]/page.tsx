@@ -34,7 +34,7 @@ import ExpedienteEnvio, { ResumenExpediente } from '@/componentes/ExpedienteEnvi
 import { CLAVES_DESPACHO, claveDe, documentosFaltantes, nombreDocumento, TIPO_DOCUMENTO, type DocumentoVigente, type ItemExpediente } from '@/lib/documentos';
 import {
   agregarCamion, agregarTransbordo, anularEnlaceSeguimiento, generarPinEnlace, atenderEmergencia, cambiarEtapaManual, crearEnlaceSeguimiento, crearInvitacion,
-  editarMision, editarTramo, fijarToneladasDeclaradas, registrarDocumentoDespacho,
+  editarMision, editarTramo, fijarToneladasDeclaradas, registrarDocumentoDespacho, registrarLlegadaDestino,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -99,6 +99,11 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
   if (e.tipo === 'incidencia' && d.motivo === 'diferencia_carga_transbordo') {
     const kgT = (v: unknown) => `${Math.round(Number(v)).toLocaleString('es-BO')} kg`;
     return `Alerta: en el transbordo se cargaron ${kgT(d.kg_cargados)} en los camiones del tramo ${String(d.tramo)} y se habían recibido ${kgT(d.kg_recibidos)} (${Number(d.diferencia_kg) > 0 ? '+' : ''}${kgT(d.diferencia_kg)}). Revise los conteos con el operador.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'llegada_destino') {
+    return d.automatica
+      ? 'El sistema detectó que el camión llegó a 2 km del destino.'
+      : `Despacho anotó la llegada a destino${d.anterior ? ' (corrigió la detectada)' : ''}.`;
   }
   if (e.tipo === 'nota' && d.motivo === 'conteo_transbordo') {
     return `${String(d.operador ?? 'El operador')} (transbordo) contó la carga de este camión: ${Math.round(Number(d.kg)).toLocaleString('es-BO')} kg${d.unidades != null ? ` (${String(d.unidades)} unidades)` : ''}, precinto ${String(d.precinto ?? '—')}.`;
@@ -248,6 +253,12 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     supabase.from('configuracion').select('valor').eq('clave', 'entrega_tolerancia_pct').maybeSingle(),
     cargarTransbordo(supabase, idsTransbordo),
   ]);
+  // Llegada a destino (entrega 3 de la ola 2). Si la base aún no la tiene, no se muestra.
+  const { data: llegadasData, error: errorLlegadas } = ids.length
+    ? await supabase.from('asignaciones').select('id, llegada_destino').in('id', ids)
+    : { data: [], error: null };
+  const llegadaDestino = new Map(((llegadasData ?? []) as { id: string; llegada_destino: string | null }[]).map((x) => [x.id, x.llegada_destino]));
+  const conLlegadaDestino = !errorLlegadas;
   const toleranciaEntrega = Number((tolEntregaData as { valor: unknown } | null)?.valor ?? 0.5) || 0.5;
   // Lo que salió con cada camión: lotes (una sola presentación) o balanza; en tramos 2 y 3, lo declarado.
   const salidaDe = (a: AsignacionEnVivo): { presentacion: string | null; unidades: number | null; kg: number | null } => {
@@ -365,6 +376,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                   : (a.toneladas_cargadas ? <><strong>{a.toneladas_cargadas} TN</strong> cargadas</> : 'TN sin registrar')}
               </li>
               {a.precinto && <li>Precinto <strong>{a.precinto}</strong></li>}
+              {conLlegadaDestino && !intermedio(a.id) && llegadaDestino.get(a.id) && (
+                <li>Llegó a destino: <strong>{formatoHora(llegadaDestino.get(a.id)!)}</strong></li>
+              )}
               {!cerrada && (
                 <li className={inv?.usado_en ? 'app-ok' : 'app-pendiente'}>
                   App del chofer:{' '}
@@ -483,6 +497,15 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             <summary>Toneladas declaradas de este camión</summary>
             <FormularioAccion accion={fijarToneladasDeclaradas.bind(null, a.id, id)} boton="Guardar toneladas" claseBoton="boton secundario">
               <label>Toneladas declaradas en el transbordo<input name="toneladas_declaradas" inputMode="decimal" defaultValue={a.toneladas_declaradas ?? ''} /></label>
+            </FormularioAccion>
+          </details>
+        )}
+        {conLlegadaDestino && !intermedio(a.id) && a.etapa !== 'programado' && a.etapa !== 'cancelado' && editaCarga && perfil !== 'almacen' && (
+          <details className="agregar no-imprimir">
+            <summary>{llegadaDestino.get(a.id) ? 'Corregir la llegada a destino' : 'Anotar la llegada a destino'}</summary>
+            <p className="ayuda">Se anota sola cuando el camión llega a 2 km del destino. Anótela a mano si llegó sin señal.</p>
+            <FormularioAccion accion={registrarLlegadaDestino.bind(null, a.id, id)} boton="Guardar llegada" claseBoton="boton secundario">
+              <label>Fecha y hora de llegada (Bolivia)<input type="datetime-local" name="momento" required defaultValue={aFechaHoraBolivia(llegadaDestino.get(a.id) ?? null)} /></label>
             </FormularioAccion>
           </details>
         )}

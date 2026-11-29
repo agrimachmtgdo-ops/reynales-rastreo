@@ -120,6 +120,20 @@ export const INDICADORES: Indicador[] = [
     calculo: 'Misiones entregadas sin documentos pendientes ÷ misiones entregadas. Cuentan los documentos de salida de fábrica, del transbordo y de la entrega; el embarque (booking, BL) no se cuenta.',
     donde: 'Documentos',
   },
+  {
+    id: 'espera_destino',
+    nombre: 'Espera en destino',
+    definicion: 'Tiempo desde que el camión llega al cliente hasta que se marca la entrega: espera y descarga.',
+    calculo: 'Llegada a destino → entrega. La llegada es automática con la primera ubicación a 2 km o menos del destino, o la anota logística. Se muestra la mediana y el peor 10 %. Solo se registran las horas; no se calculan estadías.',
+    donde: 'Tiempos y esperas',
+  },
+  {
+    id: 'tiempo_frontera',
+    nombre: 'Tiempo en frontera',
+    definicion: 'Tiempo desde que el camión llega al paso de frontera hasta que cruza.',
+    calculo: 'Primera llegada a frontera → primer cruce, de cada camión. Mediana y peor 10 %, por transportista.',
+    donde: 'Tiempos y esperas',
+  },
 ];
 
 export const indicador = (id: string) => INDICADORES.find((i) => i.id === id);

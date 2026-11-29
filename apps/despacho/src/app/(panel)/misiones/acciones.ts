@@ -422,3 +422,16 @@ export async function registrarEntrega(asignacionId: string, misionId: string, p
   revalidatePath('/cumplimiento');
   return { ok: true, mensaje: 'Prueba de entrega registrada.' };
 }
+
+/** Llegada a destino anotada por logística (si el camión llegó sin señal o la automática no se registró). */
+export async function registrarLlegadaDestino(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const v = f.get('momento');
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) {
+    return { ok: false, mensaje: 'Escriba la fecha y hora de llegada.', campo: 'momento', errorCampo: 'Dato obligatorio.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('registrar_llegada_destino', { p_asignacion: asignacionId, p_momento: `${v}:00-04:00` });
+  if (error) return { ok: false, mensaje: error.message.replace(/^.*?ERROR:\s*/, '') };
+  revalidatePath(`/misiones/${misionId}`);
+  return { ok: true, mensaje: 'Llegada a destino guardada.' };
+}
