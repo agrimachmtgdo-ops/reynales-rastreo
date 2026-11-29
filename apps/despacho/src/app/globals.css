@@ -1477,3 +1477,10 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .ventana-cliente > legend { font-weight: 600; padding: 0 4px; }
 .ventana-cliente > .ayuda-campo { flex-basis: 100%; margin: 0 0 6px; }
 .ventana-cliente > label { flex: 1 1 140px; }
+
+/* Ubicaciones: enlace de Google Maps, «Usar mi ubicación» y avisos del punto. */
+.ubicacion-atajos { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin-bottom: 8px; }
+.ubicacion-atajos .ubicacion-enlace { flex: 1 1 320px; }
+.ubicacion-atajos .boton { min-height: 44px; }
+.aviso-ubicacion { background: #fff4d6; border-left: 4px solid var(--dorado); color: var(--tinta); padding: 8px 12px; border-radius: 6px; margin: 6px 0 10px; font-size: 14px; }
+.aviso-ubicacion.ok { background: #e6f4ea; border-left-color: var(--verde); }

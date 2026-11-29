@@ -172,7 +172,14 @@ export default async function PaginaCatalogos({
             {Object.entries(TIPO_UBICACION).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
           </select>
         </label>
-        <SelectorUbicacion lat={v(f, 'lat')} lon={v(f, 'lon')} radio={v(f, 'radio_m') ?? '500'} />
+        <SelectorUbicacion
+          lat={v(f, 'lat')}
+          lon={v(f, 'lon')}
+          radio={f ? (v(f, 'radio_m') ?? '500') : undefined}
+          otras={filas
+            .filter((u) => u.activo !== false && u.id !== f?.id && u.lat != null && u.lon != null)
+            .map((u) => ({ id: String(u.id), nombre: String(u.nombre), lat: Number(u.lat), lon: Number(u.lon), radio_m: Number(u.radio_m ?? 500) }))}
+        />
       </>
     ),
     productos: (f) => <CamposProducto f={f} />,

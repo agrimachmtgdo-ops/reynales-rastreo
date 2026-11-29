@@ -250,3 +250,37 @@ export async function alternarRequisitoGeneral(documento: string, alcance: strin
   await supabase.rpc('guardar_requisito_general', { p_documento: documento, p_alcance: alcance, p_pais: pais, p_activo: activo });
   revalidatePath('/catalogos');
 }
+
+// Solo se abren enlaces de Google Maps (evita que el servidor visite direcciones arbitrarias).
+const HOSTS_MAPA = new Set(['maps.app.goo.gl', 'goo.gl', 'maps.google.com', 'www.google.com', 'google.com', 'www.google.com.bo', 'maps.google.com.bo']);
+
+/**
+ * Abre un enlace corto de Google Maps (maps.app.goo.gl/…) y devuelve la dirección completa,
+ * que sí trae las coordenadas. Solo para personal con sesión.
+ */
+export async function resolverEnlaceMapa(enlace: string): Promise<{ ok: boolean; url?: string; mensaje?: string }> {
+  const supabase = await crearClienteServidor();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, mensaje: 'Sesión vencida: vuelva a entrar.' };
+  let actual: URL;
+  try {
+    actual = new URL(enlace.trim());
+  } catch {
+    return { ok: false, mensaje: 'No es un enlace válido.' };
+  }
+  for (let salto = 0; salto < 5; salto++) {
+    if (actual.protocol !== 'https:' || !HOSTS_MAPA.has(actual.hostname)) {
+      return { ok: false, mensaje: 'Solo se aceptan enlaces de Google Maps.' };
+    }
+    if (!['maps.app.goo.gl', 'goo.gl'].includes(actual.hostname)) return { ok: true, url: actual.toString() };
+    try {
+      const r = await fetch(actual, { redirect: 'manual', signal: AbortSignal.timeout(6000) });
+      const destino = r.headers.get('location');
+      if (!destino) break;
+      actual = new URL(destino, actual);
+    } catch {
+      return { ok: false, mensaje: 'No se pudo abrir el enlace. Pruebe con el enlace completo.' };
+    }
+  }
+  return { ok: true, url: actual.toString() };
+}
