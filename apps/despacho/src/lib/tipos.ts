@@ -217,3 +217,10 @@ export function estimarLlegada(
   const base = new Date(desde).getTime();
   return { kmRestantes, llegada: new Date(base + horas * 3600_000).toISOString() };
 }
+
+/** Hora estimada de llegada con los km que faltan por la ruta aprobada (M2). */
+export function llegadaPorRuta(kmRestantes: number, desde: string | null): { kmRestantes: number; llegada: string } | null {
+  if (!desde) return null;
+  const horas = kmRestantes / VELOCIDAD_PROMEDIO_KMH;
+  return { kmRestantes, llegada: new Date(new Date(desde).getTime() + horas * 3600_000).toISOString() };
+}
