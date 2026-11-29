@@ -5,6 +5,14 @@ import { activarRuta, aprobarRuta, borrarRuta, calcularRuta } from '@/app/(panel
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario } from './errorCampo';
 
 const MapaRutas = dynamic(() => import('./MapaRutas'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
+const MapaRutasGoogle = dynamic(() => import('./MapaRutasGoogle'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
+
+/**
+ * Clave del mapa de Google (navegador). Las condiciones de Google no permiten mostrar sus
+ * rutas sobre otro mapa: con esta clave el mapa es de Google; sin ella se usa OpenStreetMap
+ * (solo mientras se configura).
+ */
+const CLAVE_MAPA_GOOGLE = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY ?? '';
 
 export interface RutaMapa {
   id: string;
@@ -24,6 +32,10 @@ export interface RutaMapa {
   aprobada_por: string | null;
   /** Línea simplificada [[lon, lat], ...]. */
   coordenadas: [number, number][] | null;
+  /** «google-drive» (Google Routes) o «driving-hgv»/«driving-car» (OpenRouteService). */
+  perfil: string;
+  /** El trazado de Google venció sin renovarse (se muestra en línea recta). */
+  trazado_vencido: boolean;
 }
 
 export interface UbicacionRuta {
@@ -212,6 +224,9 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
                         {r.estado === 'aprobada' && r.aprobada_en ? `Aprobada el ${fecha(r.aprobada_en)}${r.aprobada_por ? ` por ${r.aprobada_por}` : ''}` : `Calculada el ${fecha(r.creado_en)}`}
                         {r.puntos_paso.length > 0 && ` · pasa por ${r.puntos_paso.map((id) => ubicaciones.find((u) => u.id === id)?.nombre ?? '¿?').join(', ')}`}
                       </span>
+                      {r.trazado_vencido && (
+                        <span className="aviso-trayecto">El trazado no se pudo renovar a tiempo y se muestra en línea recta. Calcule la ruta de nuevo y apruébela.</span>
+                      )}
                       {puedeEditar && (
                         <span className="ruta-acciones">
                           {r.estado !== 'aprobada' && r.activo && (
@@ -235,13 +250,19 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
         )}
       </div>
       <div className="mapa-rutas" ref={mapaRef}>
-        <MapaRutas rutas={enMapa} seleccion={seleccion} alSeleccionar={elegir} puntos={puntos} />
+        {CLAVE_MAPA_GOOGLE
+          ? <MapaRutasGoogle clave={CLAVE_MAPA_GOOGLE} rutas={enMapa} seleccion={seleccion} alSeleccionar={elegir} puntos={puntos} />
+          : <MapaRutas rutas={enMapa} seleccion={seleccion} alSeleccionar={elegir} puntos={puntos} />}
         <div className="leyenda" aria-label="Leyenda del mapa">
           <span><span className="linea-leyenda elegida" />Ruta elegida</span>
           <span><span className="linea-leyenda aprobada" />Otras aprobadas</span>
           <span><span className="linea-leyenda borrador" />Alternativas del trayecto</span>
         </div>
-        <p className="ayuda">Mapa © OpenStreetMap. Rutas calculadas con <a href="https://openrouteservice.org" target="_blank" rel="noreferrer">openrouteservice.org</a> (HeiGIT).</p>
+        {CLAVE_MAPA_GOOGLE ? (
+          <p className="ayuda">Mapa y rutas © Google. Las rutas de Google se renuevan solas cada 25 días, como piden sus condiciones.</p>
+        ) : (
+          <p className="ayuda">Mapa © OpenStreetMap. Falta la clave del mapa de Google (NEXT_PUBLIC_GOOGLE_MAPS_KEY en Netlify): las rutas de Google deben verse sobre el mapa de Google.</p>
+        )}
       </div>
     </div>
   );

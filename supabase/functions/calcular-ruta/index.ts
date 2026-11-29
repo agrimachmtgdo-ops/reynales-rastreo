@@ -16,6 +16,7 @@
 // Las claves viven solo aquí, como secretos de Supabase; nunca llegan al navegador.
 //
 // Entrada (JSON): { nombre, origen_id, destino_id, puntos_paso?: string[], alternativas?: boolean }
+//                 o { modo: 'renovar' } (trabajo diario; ver migración 20261230000100)
 // Salida (JSON):  { rutas: [{ id, nombre, distancia_km, duracion_min }] }  o  { error: "mensaje" }
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
@@ -64,6 +65,7 @@ interface Entrada {
   destino_id?: unknown;
   puntos_paso?: unknown;
   alternativas?: unknown;
+  modo?: unknown;
 }
 
 /** Traduce los errores de OpenRouteService a un mensaje claro. */
@@ -77,16 +79,108 @@ function mensajeOrs(estado: number, cuerpo: { error?: { code?: number; message?:
   return `OpenRouteService no pudo calcular la ruta (código ${codigo ?? estado}).`;
 }
 
+/** Clave de servicio (solo para el modo «renovar»): la antigua o la primera «secret». */
+function claveServicio(): string {
+  const antigua = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (antigua) return antigua;
+  try {
+    const claves = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>;
+    return claves.default ?? Object.values(claves)[0] ?? '';
+  } catch {
+    return '';
+  }
+}
+
+type Tramo = { geometry?: { coordinates?: [number, number][] }; properties?: { summary?: { distance?: number; duration?: number } } };
+
+/**
+ * Pide la ruta a Google Routes (modo auto, «Essentials»: sin tráfico, hasta 10 puntos de paso).
+ * Devuelve los caminos (el primero es el principal) o un mensaje de error.
+ */
+async function rutaGoogle(clave: string, coordenadas: [number, number][], alternativas: boolean): Promise<{ tramos: Tramo[] } | { error: string }> {
+  const punto = ([lon, lat]: [number, number]) => ({ location: { latLng: { latitude: lat, longitude: lon } } });
+  let r: Response;
+  let cg: { routes?: { distanceMeters?: number; duration?: string; polyline?: { geoJsonLinestring?: { coordinates?: [number, number][] } } }[]; error?: { status?: string; message?: string } };
+  try {
+    r = await fetch(GOOGLE_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': clave,
+        'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.geoJsonLinestring',
+      },
+      body: JSON.stringify({
+        origin: punto(coordenadas[0]!),
+        destination: punto(coordenadas[coordenadas.length - 1]!),
+        intermediates: coordenadas.slice(1, -1).map(punto),
+        travelMode: 'DRIVE',
+        routingPreference: 'TRAFFIC_UNAWARE',
+        computeAlternativeRoutes: alternativas,
+        polylineEncoding: 'GEO_JSON_LINESTRING',
+        languageCode: 'es',
+        units: 'METRIC',
+      }),
+      signal: AbortSignal.timeout(25_000),
+    });
+    cg = await r.json().catch(() => ({}));
+  } catch {
+    return { error: 'No se pudo conectar con Google. Intente de nuevo en unos minutos.' };
+  }
+  if (!r.ok) {
+    console.error('Google Routes', r.status, cg.error?.status, cg.error?.message);
+    if (r.status === 403 || r.status === 401) return { error: 'Google rechazó la clave. Revise que la API «Routes API» esté habilitada y el secreto GOOGLE_ROUTES_API_KEY en Supabase.' };
+    if (r.status === 429) return { error: 'Se superó el límite de consultas a Google. Intente más tarde.' };
+    return { error: `Google no pudo calcular la ruta (${cg.error?.status ?? r.status}).` };
+  }
+  const tramos = (cg.routes ?? [])
+    .filter((ruta) => (ruta.polyline?.geoJsonLinestring?.coordinates?.length ?? 0) >= 2)
+    .map((ruta) => ({
+      geometry: { coordinates: ruta.polyline!.geoJsonLinestring!.coordinates! },
+      properties: { summary: { distance: ruta.distanceMeters ?? 0, duration: parseFloat(ruta.duration ?? '0') || 0 } },
+    }));
+  if (tramos.length === 0) return { error: 'Google no encontró una ruta entre esos puntos. Revise las coordenadas en Catálogos.' };
+  return { tramos };
+}
+
+/**
+ * Modo «renovar» (lo llama el trabajo diario de pg_cron, sin sesión): vuelve a pedir a
+ * Google las rutas aprobadas con más de 25 días, con los mismos puntos. Las condiciones
+ * de Google permiten guardar las coordenadas como máximo 30 días. Es seguro dejarlo
+ * abierto: solo renueva lo que ya venció, así que repetir la llamada no gasta cupo.
+ */
+async function renovar(claveGoogle: string): Promise<Response> {
+  if (!claveGoogle) return responder({ renovadas: 0, motivo: 'sin clave de Google' });
+  const servicio = createClient(Deno.env.get('SUPABASE_URL')!, claveServicio(), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await servicio.rpc('rutas_por_renovar', { p_dias: 25, p_limite: 20 });
+  if (error) return fallo(`No se pudieron leer las rutas por renovar: ${error.message}`, 500);
+  let renovadas = 0;
+  const fallidas: string[] = [];
+  for (const fila of (data ?? []) as { id: string; coordenadas: [number, number][] | null }[]) {
+    const coords = fila.coordenadas ?? [];
+    if (coords.length < 2) { fallidas.push(fila.id); continue; }
+    const resultado = await rutaGoogle(claveGoogle, coords, false);
+    const tramo = 'tramos' in resultado ? resultado.tramos[0] : undefined;
+    if (!tramo) { fallidas.push(fila.id); continue; }
+    const { error: errorGuardar } = await servicio.rpc('renovar_trazado_ruta', {
+      p_id: fila.id,
+      p_coordenadas: tramo.geometry!.coordinates,
+      p_distancia_m: tramo.properties?.summary?.distance ?? 0,
+      p_duracion_s: tramo.properties?.summary?.duration ?? 0,
+    });
+    if (errorGuardar) fallidas.push(fila.id); else renovadas++;
+  }
+  if (fallidas.length) console.error('Rutas sin renovar', fallidas);
+  return responder({ renovadas, fallidas: fallidas.length });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return fallo('Método no permitido.', 405);
 
-  const autorizacion = req.headers.get('Authorization');
-  if (!autorizacion) return fallo('Inicie sesión en el panel.', 401);
-
   const claveGoogle = Deno.env.get('GOOGLE_ROUTES_API_KEY') ?? '';
   const claveOrs = Deno.env.get('ORS_API_KEY') ?? '';
-  if (!claveGoogle && !claveOrs) return fallo('Falta configurar la clave de rutas (secreto GOOGLE_ROUTES_API_KEY en Supabase).', 500);
 
   let entrada: Entrada;
   try {
@@ -94,6 +188,11 @@ Deno.serve(async (req) => {
   } catch {
     return fallo('La solicitud no es válida.', 400);
   }
+  if (entrada.modo === 'renovar') return renovar(claveGoogle);
+
+  const autorizacion = req.headers.get('Authorization');
+  if (!autorizacion) return fallo('Inicie sesión en el panel.', 401);
+  if (!claveGoogle && !claveOrs) return fallo('Falta configurar la clave de rutas (secreto GOOGLE_ROUTES_API_KEY en Supabase).', 500);
   const nombre = typeof entrada.nombre === 'string' ? entrada.nombre.trim().slice(0, 100) : '';
   const origen = typeof entrada.origen_id === 'string' ? entrada.origen_id : '';
   const destino = typeof entrada.destino_id === 'string' ? entrada.destino_id : '';
@@ -127,7 +226,6 @@ Deno.serve(async (req) => {
     coordenadas.push([u.lon, u.lat]);
   }
 
-  type Tramo = { geometry?: { coordinates?: [number, number][] }; properties?: { summary?: { distance?: number; duration?: number } } };
   const validos = (c: { features?: unknown[] }) => ((c.features ?? []) as Tramo[]).filter((f) => (f.geometry?.coordinates?.length ?? 0) >= 2);
 
   /** Guarda cada camino como borrador y responde con la lista. */
@@ -153,53 +251,11 @@ Deno.serve(async (req) => {
   };
 
   if (claveGoogle) {
-    const punto = ([lon, lat]: [number, number]) => ({ location: { latLng: { latitude: lat, longitude: lon } } });
-    const cuerpoGoogle = {
-      origin: punto(coordenadas[0]!),
-      destination: punto(coordenadas[coordenadas.length - 1]!),
-      intermediates: coordenadas.slice(1, -1).map(punto),
-      travelMode: 'DRIVE',
-      routingPreference: 'TRAFFIC_UNAWARE',
-      computeAlternativeRoutes: alternativas,
-      polylineEncoding: 'GEO_JSON_LINESTRING',
-      languageCode: 'es',
-      units: 'METRIC',
-    };
-    let r: Response;
-    let cg: { routes?: { distanceMeters?: number; duration?: string; polyline?: { geoJsonLinestring?: { coordinates?: [number, number][] } } }[]; error?: { code?: number; status?: string; message?: string } };
-    try {
-      r = await fetch(GOOGLE_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': claveGoogle,
-          'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.geoJsonLinestring',
-        },
-        body: JSON.stringify(cuerpoGoogle),
-        signal: AbortSignal.timeout(25_000),
-      });
-      cg = await r.json().catch(() => ({}));
-    } catch {
-      return fallo('No se pudo conectar con Google. Intente de nuevo en unos minutos.', 502);
-    }
-    if (!r.ok) {
-      console.error('Google Routes', r.status, cg.error?.status, cg.error?.message);
-      if (r.status === 403 || r.status === 401) return fallo('Google rechazó la clave. Revise que la API «Routes API» esté habilitada y el secreto GOOGLE_ROUTES_API_KEY en Supabase.', 502);
-      if (r.status === 429) return fallo('Se superó el límite de consultas a Google. Intente más tarde.', 502);
-      return fallo(`Google no pudo calcular la ruta (${cg.error?.status ?? r.status}).`, 502);
-    }
-    const caminos = (cg.routes ?? [])
-      .filter((ruta) => (ruta.polyline?.geoJsonLinestring?.coordinates?.length ?? 0) >= 2)
-      .map((ruta, i) => ({
-        f: {
-          geometry: { coordinates: ruta.polyline!.geoJsonLinestring!.coordinates! },
-          properties: { summary: { distance: ruta.distanceMeters ?? 0, duration: parseFloat(ruta.duration ?? '0') || 0 } },
-        } as Tramo,
-        nombre: i === 0 ? nombre : `${nombre} (alternativa ${i})`,
-        perfil: 'google-drive',
-      }));
-    if (caminos.length === 0) return fallo('Google no encontró una ruta entre esos puntos. Revise las coordenadas en Catálogos.', 502);
-    return guardarTodo(caminos, {});
+    const resultado = await rutaGoogle(claveGoogle, coordenadas, alternativas);
+    if ('error' in resultado) return fallo(resultado.error, 502);
+    return guardarTodo(resultado.tramos.map((f, i) => ({
+      f, nombre: i === 0 ? nombre : `${nombre} (alternativa ${i})`, perfil: 'google-drive',
+    })), {});
   }
 
   const pedido: Record<string, unknown> = {
