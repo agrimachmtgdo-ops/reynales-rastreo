@@ -105,3 +105,45 @@ export async function registrarDocumentoOperador(misionId: string, d: DatosDocum
   revalidatePath(`/transbordo/${misionId}`);
   return { ok: true, mensaje: 'Documento guardado. Despacho ya puede verlo.' };
 }
+
+export interface DatosRecepcion {
+  presentacion: string | null;
+  unidades: number | null;
+  kg: number | null;
+  novedad: string;
+  nota: string | null;
+  fotos: string[];
+}
+
+/** Recepción de un camión del tramo anterior: lo contado, novedad y fotos. Lo marca «Entregado en transbordo». */
+export async function registrarRecepcionOperador(asignacionId: string, misionId: string, d: DatosRecepcion): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('operador_registrar_recepcion', { p_asignacion: asignacionId, p_datos: d });
+  if (error) return { ok: false, mensaje: limpio(error.message) };
+  revalidatePath(`/transbordo/${misionId}`);
+  const r = data as { diferencia_pct: number | null } | null;
+  return {
+    ok: true,
+    mensaje: r?.diferencia_pct != null && Math.abs(r.diferencia_pct) > 0.5
+      ? 'Recepción guardada. Despacho recibió el aviso de la diferencia.'
+      : 'Recepción guardada: el camión quedó «Entregado en transbordo».',
+  };
+}
+
+export interface DatosConteo {
+  presentacion: string | null;
+  unidades: number | null;
+  kg: number | null;
+  precinto: string | null;
+  fotos: string[];
+  lotes: { producto_id: string; lote: string; unidades: number | null; kg: number | null }[];
+}
+
+/** Conteo de lo que se cargó en un camión propio: cantidad, precinto, fotos y lotes. */
+export async function registrarConteoOperador(asignacionId: string, misionId: string, d: DatosConteo): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('operador_registrar_conteo', { p_asignacion: asignacionId, p_datos: d });
+  if (error) return { ok: false, mensaje: limpio(error.message) };
+  revalidatePath(`/transbordo/${misionId}`);
+  return { ok: true, mensaje: 'Conteo guardado. Las toneladas y el precinto del camión se actualizaron.' };
+}

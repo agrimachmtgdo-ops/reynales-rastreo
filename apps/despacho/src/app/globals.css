@@ -1138,6 +1138,11 @@ a.boton-cancelar { display: inline-flex; align-items: center; text-decoration: n
 .lista-inspecciones li.rechazado { border-left-color: var(--rojo); }
 .fotos-enlaces { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .fotos-enlaces img { width: 72px; height: 72px; object-fit: cover; border-radius: 4px; border: 1px solid var(--borde); }
+/* Conteo en el transbordo: lotes que lleva cada camión. */
+.lotes-transbordo { display: grid; gap: 8px; margin: 10px 0; }
+.lote-transbordo { display: grid; grid-template-columns: 1fr 110px; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 6px; }
+.lote-transbordo input { width: 100%; }
+.recepcion-transbordo { margin-top: 8px; }
 .lista-almacen { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
 .lista-almacen a { display: grid; gap: 2px; grid-template-columns: 1fr auto; padding: 12px; border: 1px solid var(--borde); border-radius: 8px; background: var(--blanco); color: var(--tinta); text-decoration: none; }
 .lista-almacen a:hover { border-color: var(--dorado); }
