@@ -1,5 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
+import { CLAVE_MAPA_GOOGLE } from '@/lib/mapa-google';
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from 'react';
 import { activarRuta, aprobarRuta, borrarRuta, calcularRuta } from '@/app/(panel)/catalogos/rutas/acciones';
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario } from './errorCampo';
@@ -12,7 +13,6 @@ const MapaRutasGoogle = dynamic(() => import('./MapaRutasGoogle'), { ssr: false,
  * rutas sobre otro mapa: con esta clave el mapa es de Google; sin ella se usa OpenStreetMap
  * (solo mientras se configura).
  */
-const CLAVE_MAPA_GOOGLE = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY ?? '';
 
 export interface RutaMapa {
   id: string;

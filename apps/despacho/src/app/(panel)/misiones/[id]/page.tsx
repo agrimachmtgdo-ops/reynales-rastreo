@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarCatalogosCamion } from '@/lib/catalogos';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import {
-  enlaceWhatsApp, enTransbordo, estimarLlegada, formatoHora, kmRecorridos, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
+  enlaceWhatsApp, enTransbordo, estimarLlegada, llegadaPorRuta, formatoHora, kmRecorridos, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
   VELOCIDAD_PROMEDIO_KMH, type AsignacionEnVivo,
 } from '@/lib/tipos';
 import CamposCamion from '@/componentes/CamposCamion';
@@ -23,6 +23,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { registrarPeso } from '../../programa/acciones';
 import InvitacionChofer from '@/componentes/InvitacionChofer';
 import MapaMision from '@/componentes/MapaMision';
+import { KM_FUERA_DE_RUTA, type RutaMision } from '@/lib/mapa-google';
 import RefrescoEnVivo from '@/componentes/RefrescoEnVivo';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import BarraEtapas from '@/componentes/BarraEtapas';
@@ -290,6 +291,12 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   );
   const recorridoDe = (asigId: string) => recorridos[conSenal.findIndex((a) => a.id === asigId)] ?? [];
 
+  // M2: ruta aprobada de cada camión y su avance (vacío si aún no se aplicó la migración o no hay ruta).
+  const { data: rutaMisionData } = await supabase.rpc('ruta_mision', { p_mision: id });
+  const rutaMision = (rutaMisionData ?? { rutas: [], avance: [] }) as RutaMision;
+  const avanceDe = (asigId: string) => rutaMision.avance.find((x) => x.asignacion_id === asigId);
+  const rutaPorId = (rutaId: string | null | undefined) => rutaMision.rutas.find((r) => r.id === rutaId);
+
   // Primera vez que algún camión alcanzó cada etapa (para la barra de avance).
   const { data: hitosData } = ids.length
     ? await supabase.from('eventos').select('asignacion_id, etapa_nueva, ocurrido_en')
@@ -454,15 +461,38 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           const enViaje = ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'].includes(a.etapa);
           const posicion: [number, number] | null = a.ultima_lat !== null && a.ultima_lon !== null ? [a.ultima_lat, a.ultima_lon] : null;
           // Un tramo intermedio termina en el transbordo (lugar variable): sin estimación al destino final.
-          const estimacion = enViaje && !intermedio(a.id) ? estimarLlegada(posicion, puntoDestino, a.ultima_senal) : null;
-          if (recorrido.length < 2 && !estimacion) return null;
+          // M2: con ruta aprobada, lo que falta se mide sobre la ruta (también hasta el transbordo).
+          const av = avanceDe(a.id);
+          const ruta = rutaPorId(av?.ruta_id);
+          const porRuta = enViaje && av?.restante_km !== null && av?.restante_km !== undefined;
+          const estimacion = porRuta
+            ? llegadaPorRuta(av!.restante_km!, a.ultima_senal)
+            : enViaje && !intermedio(a.id) ? estimarLlegada(posicion, puntoDestino, a.ultima_senal) : null;
+          const fueraDeRuta = enViaje && (av?.fuera_ruta_km ?? 0) > KM_FUERA_DE_RUTA ? av!.fuera_ruta_km! : null;
+          if (recorrido.length < 2 && !estimacion && !ruta) return null;
           return (
             <div className="datos-viaje">
-              <span>Recorrido: <strong>{Math.round(km)} km</strong></span>
+              {recorrido.length > 1 && <span>Recorrido: <strong>{Math.round(km)} km</strong></span>}
+              {ruta && (
+                <span title={`Ruta aprobada de ${Math.round(ruta.distancia_km)} km`}>
+                  Ruta: <strong>{ruta.nombre}</strong>
+                </span>
+              )}
+              {ruta && av?.avance_pct !== null && av?.avance_pct !== undefined && (
+                <span className="avance-ruta">
+                  Avance: <strong>{av.avance_pct} %</strong>
+                  <progress max={100} value={av.avance_pct} aria-label={`Avance ${av.avance_pct} %`} />
+                </span>
+              )}
+              {fueraDeRuta !== null && (
+                <span className="fuera-ruta">A {fueraDeRuta.toLocaleString('es-BO', { maximumFractionDigits: 1 })} km de la ruta aprobada</span>
+              )}
               {estimacion && (
                 <>
-                  <span>Faltan aprox.: <strong>{Math.round(estimacion.kmRestantes)} km</strong></span>
-                  <span title={`Distancia en línea recta × 1,25 a ${VELOCIDAD_PROMEDIO_KMH} km/h promedio, desde la última señal`}>
+                  <span>{porRuta ? (intermedio(a.id) ? 'Faltan al transbordo: ' : 'Faltan por la ruta: ') : 'Faltan aprox.: '}<strong>{Math.round(estimacion.kmRestantes)} km</strong></span>
+                  <span title={porRuta
+                    ? `Km que faltan por la ruta aprobada a ${VELOCIDAD_PROMEDIO_KMH} km/h promedio, desde la última señal`
+                    : `Distancia en línea recta × 1,25 a ${VELOCIDAD_PROMEDIO_KMH} km/h promedio, desde la última señal`}>
                     Llegada estimada: <strong>{formatoHora(estimacion.llegada)}</strong>
                     {esInternacional(m.destino?.pais) && (a.etapa === 'cargado' || a.etapa === 'en_ruta' || a.etapa === 'en_frontera') && ' (sin contar la espera en frontera)'}
                   </span>
@@ -596,7 +626,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           </FormularioAccion>
         </details>
         <BarraEtapas etapa={m.etapa} destinoPais={m.destino?.pais} horas={horasEtapa} />
-        <MapaMision asignaciones={asignaciones} recorridos={recorridos} />
+        <MapaMision asignaciones={asignaciones} recorridos={recorridos} rutas={rutaMision.rutas} avance={rutaMision.avance} />
       </section>
 
 

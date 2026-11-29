@@ -22,6 +22,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261225000100_llegada_destino.sql ]] && continue
   [[ "$f" == *20261229000100_rutas_referencia.sql ]] && continue
   [[ "$f" == *20261230000100_rutas_renovacion.sql ]] && continue
+  [[ "$f" == *20261231000100_avance_ruta.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -154,4 +155,10 @@ echo "→ ida y vuelta de la reversión de la renovación de rutas"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'rutas' and column_name in ('trazado_en', 'trazado_vencido')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f tests/106_rutas_referencia.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20261230000100_rutas_renovacion.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20261231000100_avance_ruta.sql
+"${PSQL[@]}" -d "$DB" -f tests/109_avance_ruta.sql
+echo "→ ida y vuelta de la reversión del avance sobre la ruta"
+"${PSQL[@]}" -d "$DB" -f revertir/20261231000100_avance_ruta.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'ruta_mision'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20261231000100_avance_ruta.sql
 echo "✔ Todas las pruebas pasaron"
