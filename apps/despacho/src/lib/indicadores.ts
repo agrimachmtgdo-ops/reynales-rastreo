@@ -106,6 +106,20 @@ export const INDICADORES: Indicador[] = [
     calculo: '|kg de lotes − neto de balanza| ÷ neto de balanza, comparado con la tolerancia de lotes (0,5 % por defecto).',
     donde: 'Calidad de carga',
   },
+  {
+    id: 'expediente_salida',
+    nombre: 'Expediente completo al salir de fábrica',
+    definicion: 'Misiones que tenían subidos todos los documentos de salida de fábrica cuando salió el camión.',
+    calculo: 'Misiones con todos los documentos de salida de fábrica subidos antes de la salida del camión ÷ misiones que salieron en el período. Lo exigido sigue los requisitos de cada cliente y destino; un documento subido después de la salida no cuenta.',
+    donde: 'Documentos',
+  },
+  {
+    id: 'expediente_entrega',
+    nombre: 'Entregadas con expediente completo',
+    definicion: 'Misiones entregadas que tienen hoy todos los documentos exigidos.',
+    calculo: 'Misiones entregadas sin documentos pendientes ÷ misiones entregadas. Cuentan los documentos de salida de fábrica, del transbordo y de la entrega; el embarque (booking, BL) no se cuenta.',
+    donde: 'Documentos',
+  },
 ];
 
 export const indicador = (id: string) => INDICADORES.find((i) => i.id === id);
