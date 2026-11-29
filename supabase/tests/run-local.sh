@@ -19,6 +19,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261222000100_seguimiento_pedido.sql ]] && continue
   [[ "$f" == *20261223000100_seguimiento_documentos.sql ]] && continue
   [[ "$f" == *20261224000100_conteo_transbordo.sql ]] && continue
+  [[ "$f" == *20261225000100_llegada_destino.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -132,4 +133,10 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20261224000100_conteo_transbordo.sql 2>/dev
 "${PSQL[@]}" -d "$DB" -f revertir/20261224000100_conteo_transbordo.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'carga_esperada' and prosrc like '%conteos_transbordo%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20261224000100_conteo_transbordo.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20261225000100_llegada_destino.sql
+"${PSQL[@]}" -d "$DB" -f tests/106_llegada_destino.sql
+echo "→ ida y vuelta de la reversión de la llegada a destino (la llegada se recalcula de las ubicaciones)"
+"${PSQL[@]}" -d "$DB" -f revertir/20261225000100_llegada_destino.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20261225000100_llegada_destino.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.asignaciones a join public.vehiculos v on v.id = a.vehiculo_id where v.placa in ('1060ABC', '1062ABC') and a.llegada_destino is not null and a.llegada_destino > now() - interval '2 hours'" | grep -qx 2
 echo "✔ Todas las pruebas pasaron"
