@@ -1,7 +1,8 @@
 'use client';
 // Selector de ubicación sobre el mapa de Google (con vista satélite para marcar el portón exacto).
 import { useEffect } from 'react';
-import { APIProvider, Map, useMap } from '@vis.gl/react-google-maps';
+import { APIProvider, ControlPosition, Map, MapControl, useMap } from '@vis.gl/react-google-maps';
+import BuscadorLugar, { type LugarElegido } from './BuscadorLugar';
 import { MARCA } from '@reynales/shared';
 import type { UbicacionCercana } from '@/lib/ubicacion-avisos';
 
@@ -12,9 +13,11 @@ interface Props {
   radio: number;
   alElegir: (lat: number, lon: number) => void;
   otras: UbicacionCercana[];
+  /** Al elegir un lugar en el buscador (para completar ciudad y país). */
+  alElegirLugar?: (l: LugarElegido) => void;
 }
 
-function Capas({ punto, radio, alElegir, otras }: Props) {
+function Capas({ punto, radio, alElegir, otras }: Omit<Props, 'alElegirLugar'>) {
   const mapa = useMap();
 
   useEffect(() => {
@@ -68,7 +71,7 @@ function Capas({ punto, radio, alElegir, otras }: Props) {
 }
 
 export default function MapaSelectorGoogle(props: Props & { clave: string }) {
-  const { clave, ...resto } = props;
+  const { clave, alElegirLugar, ...resto } = props;
   return (
     <APIProvider apiKey={clave} language="es" region="BO">
       <Map
@@ -83,6 +86,9 @@ export default function MapaSelectorGoogle(props: Props & { clave: string }) {
         style={{ width: '100%', height: '100%' }}
       >
         <Capas {...resto} />
+        <MapControl position={ControlPosition.TOP_CENTER}>
+          <BuscadorLugar alElegirLugar={alElegirLugar} />
+        </MapControl>
       </Map>
     </APIProvider>
   );
