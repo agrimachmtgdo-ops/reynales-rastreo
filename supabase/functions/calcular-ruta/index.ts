@@ -12,7 +12,8 @@
 // Salida (JSON):  { rutas: [{ id, nombre, distancia_km, duracion_min }] }  o  { error: "mensaje" }
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
-const ORS_URL = 'https://api.openrouteservice.org/v2/directions/driving-hgv/geojson';
+// api.openrouteservice.org fue reemplazada por api.heigit.org (anuncio de HeiGIT, abril 2026).
+const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions/driving-hgv/geojson';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PUNTOS_PASO = 5;
 
