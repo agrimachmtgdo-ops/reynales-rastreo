@@ -1426,3 +1426,8 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 /* M3: estela de 2 h y flecha de marcha en la leyenda del tablero. */
 .linea-leyenda.estela { border-top: 3px solid var(--cafe); opacity: .6; }
 .flecha-leyenda { display: inline-block; margin-right: 5px; color: var(--cafe); font-size: 11px; transform: rotate(-90deg); }
+
+/* ---- Usuarios: casillas de perfiles (uno o más) ---- */
+.casillas-perfiles { display: flex; flex-wrap: wrap; column-gap: 20px; align-items: center; }
+.casillas-perfiles > legend, .casillas-perfiles > .ayuda-campo { flex-basis: 100%; }
+.casillas-perfiles .casilla { margin: 4px 0; }

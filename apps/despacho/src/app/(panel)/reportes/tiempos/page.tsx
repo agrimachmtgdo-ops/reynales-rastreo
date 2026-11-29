@@ -11,6 +11,7 @@ import NavReportes from '@/componentes/NavReportes';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import Definicion from '@/componentes/Definicion';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,9 +61,9 @@ function TablaGrupos({ titulo, grupos, columnas }: { titulo: string; grupos: Gru
 export default async function PaginaTiempos({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const filtros = leerFiltros(await searchParams);
   const supabase = await crearClienteServidor();
-  const [datos, { data: perfil }] = await Promise.all([cargarTiempos(filtros.desde, filtros.hasta), supabase.rpc('perfil_actual')]);
+  const [datos, { data: permisos }] = await Promise.all([cargarTiempos(filtros.desde, filtros.hasta), consultarPermisos(supabase)]);
   // Plan de la ola 2: lo usan logística y gerencia.
-  if (perfil === 'comercial') notFound();
+  if (permisos.soloClientesPropios) notFound();
   const r = resumirTiempos(datos.camiones);
   const largas = esperasLargas(datos.camiones);
   const m = r.medidas;

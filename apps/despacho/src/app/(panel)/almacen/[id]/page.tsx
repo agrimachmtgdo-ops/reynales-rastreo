@@ -7,6 +7,7 @@ import { cargarProductos } from '@/lib/productosServidor';
 import { TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
 import InspeccionCamion from '@/componentes/InspeccionCamion';
 import CargaCamion from '@/componentes/CargaCamion';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,15 +26,15 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     mision: { codigo: string; producto_id: string | null; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
   };
 
-  const [{ data: perfil }, { data: lotesData }, { data: tolData }, productos, carga] = await Promise.all([
-    supabase.rpc('perfil_actual'),
+  const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga] = await Promise.all([
+    consultarPermisos(supabase),
     supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, producto:productos(nombre)')
       .eq('asignacion_id', id).order('creado_en'),
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_tolerancia_pct').maybeSingle(),
     cargarProductos(),
     cargarInspecciones(supabase, [id]),
   ]);
-  const puedeCargar = perfil === 'administrador' || perfil === 'logistica' || perfil === 'almacen';
+  const puedeCargar = permisos.registraCarga;
   const tolerancia = Number((tolData as { valor: unknown } | null)?.valor ?? TOLERANCIA_LOTES_PCT) || TOLERANCIA_LOTES_PCT;
   const cierre = carga.cierres[0];
 
@@ -55,7 +56,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
           misionId={c.mision_id}
           inspecciones={carga.inspecciones}
           puedeCargar={puedeCargar}
-          esAdmin={perfil === 'administrador'}
+          esAdmin={permisos.esAdmin}
           obligatoria={carga.obligatoria}
           abierto
         />

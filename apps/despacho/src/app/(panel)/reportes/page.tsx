@@ -10,6 +10,7 @@ import { indicador } from '@/lib/indicadores';
 import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
 import NavReportes from '@/componentes/NavReportes';
 import Definicion from '@/componentes/Definicion';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,15 +80,15 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
   const previo = periodoMes(mesVecino(mes, -1), hoy);
 
   const supabase = await crearClienteServidor();
-  const [{ metas }, rep, repAnt, cum, cumAnt, { data: perfil }] = await Promise.all([
+  const [{ metas }, rep, repAnt, cum, cumAnt, { data: permisos }] = await Promise.all([
     cargarMetas(),
     cargarReporte({ desde: actual.desde, hasta: actual.hasta }),
     cargarReporte({ desde: previo.desde, hasta: previo.hasta }),
     cargarCumplimiento({ desde: actual.desde, hasta: actual.hasta, vista: 'envios' }),
     cargarCumplimiento({ desde: previo.desde, hasta: previo.hasta, vista: 'envios' }),
-    supabase.rpc('perfil_actual'),
+    consultarPermisos(supabase),
   ]);
-  const esComercial = perfil === 'comercial';
+  const esComercial = permisos.soloClientesPropios;
 
   const r = resumir(rep.filas);
   const ra = resumir(repAnt.filas);

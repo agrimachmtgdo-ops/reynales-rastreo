@@ -1,17 +1,18 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import PestanasCatalogo from '@/componentes/PestanasCatalogo';
 import PanelRutas, { type RutaMapa, type UbicacionRuta } from '@/componentes/PanelRutas';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
 export default async function PaginaRutas() {
   const supabase = await crearClienteServidor();
-  const [{ data: rutasData, error }, { data: ubicacionesData }, { data: perfil }] = await Promise.all([
+  const [{ data: rutasData, error }, { data: ubicacionesData }, { data: permisos }] = await Promise.all([
     supabase.rpc('rutas_para_mapa', { p_tolerancia_m: 60 }),
     supabase.from('ubicaciones').select('id, nombre, ciudad, pais, tipo, lat, lon, activo').order('activo', { ascending: false }).order('nombre'),
-    supabase.rpc('perfil_actual'),
+    consultarPermisos(supabase),
   ]);
-  const puedeEditar = perfil === 'administrador' || perfil === 'logistica';
+  const puedeEditar = permisos.editaOperacion;
   // Si la migración de rutas aún no se aplicó, la función no existe (PGRST202).
   const sinMigracion = error?.code === 'PGRST202' || error?.code === '42883';
 

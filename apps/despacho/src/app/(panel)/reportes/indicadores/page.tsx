@@ -5,19 +5,20 @@ import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
 import NavReportes from '@/componentes/NavReportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { fijarMetas } from './acciones';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
 /** Diccionario de indicadores y metas editables (las metas, solo el administrador). */
 export default async function PaginaIndicadores() {
   const supabase = await crearClienteServidor();
-  const [{ metas, editables }, { data: perfil }] = await Promise.all([cargarMetas(), supabase.rpc('perfil_actual')]);
-  const esAdmin = perfil === 'administrador';
+  const [{ metas, editables }, { data: permisos }] = await Promise.all([cargarMetas(), consultarPermisos(supabase)]);
+  const esAdmin = permisos.esAdmin;
   const pct = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} %`;
 
   return (
     <>
-      <NavReportes activa="indicadores" esComercial={perfil === 'comercial'} />
+      <NavReportes activa="indicadores" esComercial={permisos.soloClientesPropios} />
       <section className="tarjeta">
         <h1 style={{ marginTop: 0 }}>Indicadores y metas</h1>
         <p className="ayuda">

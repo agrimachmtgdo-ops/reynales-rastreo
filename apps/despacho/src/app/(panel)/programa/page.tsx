@@ -5,6 +5,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { ESTADO_ENVIO, formatoFecha, formatoToneladas, resumenDespacho, sumarDias, type CamionDespacho } from '@/lib/pedidos';
 import { fechaCarga, formatoCosto, horaBolivia, NOMBRE_SEMAFORO, semaforo, type FilaPrograma, type Semaforo } from '@/lib/programa';
 import { fijarDiasAnticipacion } from './acciones';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,10 +19,10 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const desde = esFecha(sp.desde) ? sp.desde : sumarDias(hoy, -2);
   const hasta = esFecha(sp.hasta) ? sp.hasta : sumarDias(hoy, 21);
   const supabase = await crearClienteServidor();
-  const [{ data, error }, { data: dias }, { data: perfil }] = await Promise.all([
+  const [{ data, error }, { data: dias }, { data: permisos }] = await Promise.all([
     supabase.rpc('resumen_programa', { p_desde: desde, p_hasta: hasta }),
     supabase.rpc('dias_anticipacion_camiones'),
-    supabase.rpc('perfil_actual'),
+    consultarPermisos(supabase),
   ]);
   if (error) {
     return (
@@ -51,7 +52,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     const k = fechaCarga(f);
     porFecha.set(k, [...(porFecha.get(k) ?? []), f]);
   }
-  const esLogistica = perfil === 'administrador' || perfil === 'logistica';
+  const esLogistica = permisos.editaOperacion;
 
   return (
     <>
@@ -131,7 +132,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
         </section>
       ))}
 
-      {perfil === 'administrador' && (
+      {permisos.esAdmin && (
         <section className="tarjeta">
           <details>
             <summary>Ajuste: días de anticipación para pedir camiones ({diasAnticipacion})</summary>
