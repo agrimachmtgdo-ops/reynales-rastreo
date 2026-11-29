@@ -13,13 +13,18 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
 // api.openrouteservice.org fue reemplazada por api.heigit.org (anuncio de HeiGIT, abril 2026).
-const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions/driving-hgv/geojson';
+const ORS_BASE = 'https://api.heigit.org/openrouteservice/v2/directions';
+const ORS_URL = `${ORS_BASE}/driving-hgv/geojson`;
+const ORS_URL_GENERAL = `${ORS_BASE}/driving-car/geojson`;
+// Si el camino general es al menos 15 % más corto que el de camión, se guarda también
+// como borrador «(vía general)» para que logística compare: en algunos tramos andinos
+// (por ejemplo Tambo Quemado → Arica) los datos del mapa cierran vías que los camiones sí usan.
+const UMBRAL_VIA_GENERAL = 0.85;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PUNTOS_PASO = 5;
 
-// Perfil camión pesado SIN límites de peso ni tamaño: con 45 t declaradas, la ruta
-// Tambo Quemado → Putre → Arica (Ruta 11, Chile), que los camiones sí usan, quedaba
-// excluida por límites cargados en OpenStreetMap y se desviaba por Colchane e Iquique.
+// Perfil camión pesado SIN límites de peso ni tamaño: los límites cargados en
+// OpenStreetMap para la región son incompletos y alargaban rutas sin motivo.
 // El perfil sigue respetando las vías marcadas como prohibidas para camiones.
 
 const CORS = {
@@ -124,8 +129,8 @@ Deno.serve(async (req) => {
   };
   if (alternativas) pedido.alternative_routes = { target_count: 3, share_factor: 0.6, weight_factor: 1.4 };
 
-  const pedirRuta = async (cuerpoPedido: Record<string, unknown>) => {
-    const r = await fetch(ORS_URL, {
+  const pedirRuta = async (cuerpoPedido: Record<string, unknown>, url = ORS_URL) => {
+    const r = await fetch(url, {
       method: 'POST',
       headers: { Authorization: claveOrs, 'Content-Type': 'application/json', Accept: 'application/geo+json, application/json' },
       body: JSON.stringify(cuerpoPedido),
@@ -153,12 +158,30 @@ Deno.serve(async (req) => {
   if (!respuesta.ok) return fallo(mensajeOrs(respuesta.status, cuerpo), 502);
 
   type Tramo = { geometry?: { coordinates?: [number, number][] }; properties?: { summary?: { distance?: number; duration?: number } } };
-  const caminos = ((cuerpo.features ?? []) as Tramo[]).filter((f) => (f.geometry?.coordinates?.length ?? 0) >= 2);
+  const validos = (c: { features?: unknown[] }) => ((c.features ?? []) as Tramo[]).filter((f) => (f.geometry?.coordinates?.length ?? 0) >= 2);
+  const caminos: { f: Tramo; nombre: string; perfil: string }[] = validos(cuerpo).map((f, i) => ({
+    f, nombre: i === 0 ? nombre : `${nombre} (alternativa ${i})`, perfil: 'driving-hgv',
+  }));
   if (caminos.length === 0) return fallo('OpenRouteService no devolvió ninguna ruta.', 502);
 
+  // Comparación con el camino general (sin reglas de camión). Si falla, se sigue solo con la de camión.
+  let viaGeneral = false;
+  try {
+    const general = { ...pedido };
+    delete general.options;
+    delete general.alternative_routes;
+    const { r, cuerpo: cuerpoGeneral } = await pedirRuta(general, ORS_URL_GENERAL);
+    const g = r.ok ? validos(cuerpoGeneral)[0] : undefined;
+    const kmCamion = caminos[0]!.f.properties?.summary?.distance ?? 0;
+    const kmGeneral = g?.properties?.summary?.distance ?? 0;
+    if (g && kmGeneral > 0 && kmCamion > 0 && kmGeneral <= kmCamion * UMBRAL_VIA_GENERAL) {
+      caminos.push({ f: g, nombre: `${nombre} (vía general)`, perfil: 'driving-car' });
+      viaGeneral = true;
+    }
+  } catch { /* sin comparación */ }
+
   const rutas: { id: string; nombre: string; distancia_km: number; duracion_min: number }[] = [];
-  for (const [i, f] of caminos.entries()) {
-    const nombreRuta = i === 0 ? nombre : `${nombre} (alternativa ${i})`;
+  for (const { f, nombre: nombreRuta, perfil: perfilRuta } of caminos) {
     const distancia = f.properties?.summary?.distance ?? 0;
     const duracion = f.properties?.summary?.duration ?? 0;
     const { data: id, error } = await supabase.rpc('guardar_ruta', {
@@ -169,10 +192,10 @@ Deno.serve(async (req) => {
       p_coordenadas: f.geometry!.coordinates,
       p_distancia_m: distancia,
       p_duracion_s: duracion,
-      p_perfil: 'driving-hgv',
+      p_perfil: perfilRuta,
     });
     if (error) return fallo(`No se pudo guardar la ruta: ${error.message}`, error.code === '42501' ? 403 : 500);
     rutas.push({ id: id as string, nombre: nombreRuta, distancia_km: Math.round(distancia / 100) / 10, duracion_min: Math.round(duracion / 60) });
   }
-  return responder({ rutas, sin_alternativas: sinAlternativas });
+  return responder({ rutas, sin_alternativas: sinAlternativas, via_general: viaGeneral });
 });
