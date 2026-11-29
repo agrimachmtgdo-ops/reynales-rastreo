@@ -1,3 +1,4 @@
+import { consultarPermisos } from '@/lib/permisosServidor';
 import { notFound } from 'next/navigation';
 import { ETAPAS, ETIQUETA_ETAPA, esInternacional, type Etapa } from '@reynales/shared';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -247,7 +248,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
 
   // Carga de los camiones del tramo 1: balanza y lotes. Solo administrador y logística los editan.
   const idsFabrica = asignaciones.filter((a) => (a.tramo ?? 1) === 1).map((a) => a.id);
-  const [{ data: lotesData }, { data: balanzaData }, { data: perfil }, { data: tolData }] = await Promise.all([
+  const [{ data: lotesData }, { data: balanzaData }, { data: permisos }, { data: tolData }] = await Promise.all([
     idsFabrica.length
       ? supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, producto:productos(nombre)')
           .in('asignacion_id', idsFabrica).order('creado_en')
@@ -255,14 +256,14 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     idsFabrica.length
       ? supabase.from('asignaciones').select('id, ticket_balanza, peso_bruto_kg, tara_kg').in('id', idsFabrica)
       : Promise.resolve({ data: [] }),
-    supabase.rpc('perfil_actual'),
+    consultarPermisos(supabase),
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_tolerancia_pct').maybeSingle(),
   ]);
   const lotesDe = (asigId: string) => ((lotesData ?? []) as unknown as LoteCamion[]).filter((l) => l.asignacion_id === asigId);
   const balanzaDe = (asigId: string) =>
     ((balanzaData ?? []) as { id: string; ticket_balanza: string | null; peso_bruto_kg: number | null; tara_kg: number | null }[])
       .find((b) => b.id === asigId) ?? { ticket_balanza: null, peso_bruto_kg: null, tara_kg: null };
-  const editaCarga = perfil === 'administrador' || perfil === 'logistica' || perfil === 'almacen';
+  const editaCarga = permisos.registraCarga;
   const { inspecciones, cierres, obligatoria } = await cargarInspecciones(supabase, idsFabrica);
   // Prueba de entrega de los camiones del último tramo (null si la base aún no la tiene).
   const idsFinales = asignaciones.filter((a) => !intermedio(a.id) && a.etapa === 'entregado').map((a) => a.id);
@@ -449,7 +450,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             misionId={id}
             inspecciones={inspecciones.filter((i) => i.asignacion_id === a.id)}
             puedeCargar={editaCarga}
-            esAdmin={perfil === 'administrador'}
+            esAdmin={permisos.esAdmin}
             obligatoria={obligatoria}
           />
         )}
@@ -471,7 +472,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
               prueba={pruebas.find((p) => p.asignacion_id === a.id) ?? null}
               asignacionId={a.id}
               misionId={id}
-              puedeEditar={perfil === 'administrador' || perfil === 'logistica'}
+              puedeEditar={permisos.editaOperacion}
               presentacion={salida.presentacion}
               unidadesSalida={salida.unidades}
               kgSalida={salida.kg}
@@ -584,7 +585,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                 ))}
               </ul>
             )}
-            {perfil === 'administrador' || perfil === 'logistica' ? (
+            {permisos.editaOperacion ? (
               <details className="agregar no-imprimir">
                 <summary>{pasosDe(a.id).length ? 'Completar o corregir la aduana' : 'Registrar la aduana'}</summary>
                 <p className="ayuda">Con lo que informa el agente de aduana. Un campo en blanco no borra lo ya registrado. La llegada y la salida se toman solas del recorrido si no las anota.</p>
@@ -615,7 +616,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             ) : null}
           </div>
         )}
-        {conLlegadaDestino && !intermedio(a.id) && a.etapa !== 'programado' && a.etapa !== 'cancelado' && editaCarga && perfil !== 'almacen' && (
+        {conLlegadaDestino && !intermedio(a.id) && a.etapa !== 'programado' && a.etapa !== 'cancelado' && permisos.editaOperacion && (
           <details className="agregar no-imprimir">
             <summary>{llegadaDestino.get(a.id) ? 'Corregir la llegada a destino' : 'Anotar la llegada a destino'}</summary>
             <p className="ayuda">Se anota sola cuando el camión llega a 2 km del destino. Anótela a mano si llegó sin señal.</p>

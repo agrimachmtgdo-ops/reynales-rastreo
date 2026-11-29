@@ -1,3 +1,4 @@
+import { consultarPermisos } from '@/lib/permisosServidor';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
@@ -52,14 +53,14 @@ export default async function PaginaCatalogos({
     ubicaciones: () => supabase.from('ubicaciones').select('*').order('activo', { ascending: false }).order('tipo').order('nombre'),
     productos: () => supabase.from('productos').select('*').order('activo', { ascending: false }).order('nombre'),
   };
-  const [{ data: filasData, error }, { data: transportistasData }, { data: porCorregirData }, { data: perfilActual }, { data: comercialesData }] = await Promise.all([
+  const [{ data: filasData, error }, { data: transportistasData }, { data: porCorregirData }, { data: permisos }, { data: comercialesData }] = await Promise.all([
     consultas[pestana](),
     supabase.from('transportistas').select('id, razon_social').order('razon_social'),
     supabase.rpc('telefonos_por_corregir'),
-    supabase.rpc('perfil_actual'),
+    consultarPermisos(supabase),
     supabase.rpc('comerciales'),
   ]);
-  const esAdmin = perfilActual === 'administrador';
+  const esAdmin = permisos.esAdmin;
   const comerciales = (comercialesData ?? []) as { id: string; nombre: string }[];
   const nombreComercial = (id: unknown) => comerciales.find((c) => c.id === id)?.nombre ?? '';
   // Teléfonos antiguos sin código de país que no se pudieron corregir solos.
@@ -89,7 +90,7 @@ export default async function PaginaCatalogos({
     : { data: null };
   const requisitos = (requisitosData ?? []) as Requisito[];
   const generales = requisitos.filter((r) => r.alcance !== 'cliente');
-  const editaRequisitos = esAdmin || perfilActual === 'logistica' || perfilActual === 'comercial';
+  const editaRequisitos = permisos.editaOperacion || permisos.esComercial;
   const activos = filas.filter((f) => f.activo !== false).length;
   const editando = sp.editar ? filas.find((f) => f.id === sp.editar) : undefined;
   const opcionesTransportista = (transportistasData ?? []).map((t) => (

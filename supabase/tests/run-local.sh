@@ -23,6 +23,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261229000100_rutas_referencia.sql ]] && continue
   [[ "$f" == *20270101000100_alerta_desvio.sql ]] && continue
   [[ "$f" == *20270101000200_aduana_frontera.sql ]] && continue
+  [[ "$f" == *20270102000100_varios_perfiles.sql ]] && continue
   [[ "$f" == *20261230000100_rutas_renovacion.sql ]] && continue
   [[ "$f" == *20261231000100_avance_ruta.sql ]] && continue
   [[ "$f" == *20261231000200_rutas_en_curso.sql ]] && continue
@@ -187,4 +188,11 @@ echo "→ ida y vuelta de la reversión de aduana y frontera"
 "${PSQL[@]}" -d "$DB" -f revertir/20270101000200_aduana_frontera.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'pasos_frontera'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270101000200_aduana_frontera.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270102000100_varios_perfiles.sql
+"${PSQL[@]}" -d "$DB" -f tests/113_varios_perfiles.sql
+echo "→ ida y vuelta de la reversión de varios perfiles (queda el perfil principal)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270102000100_varios_perfiles.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'usuarios' and column_name = 'perfiles'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select public.perfil_de(rol, area) from public.usuarios u join auth.users a on a.id = u.id where a.email = 'comalm12@reynales.test'" | grep -qx comercial
+"${PSQL[@]}" -d "$DB" -f migrations/20270102000100_varios_perfiles.sql
 echo "✔ Todas las pruebas pasaron"

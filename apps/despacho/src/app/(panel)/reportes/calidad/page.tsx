@@ -16,6 +16,7 @@ import BotonImprimir from '@/componentes/BotonImprimir';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import Definicion from '@/componentes/Definicion';
 import { GraficoBarras } from '@/componentes/GraficosReporte';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,13 +43,13 @@ export default async function PaginaCalidadCarga({ searchParams }: { searchParam
   const sp = await searchParams;
   const filtros = leerFiltros(sp);
   const supabase = await crearClienteServidor();
-  const [datos, { data: perfil }, { data: transportistas }] = await Promise.all([
+  const [datos, { data: permisos }, { data: transportistas }] = await Promise.all([
     cargarCalidadCarga(filtros.desde, filtros.hasta),
-    supabase.rpc('perfil_actual'),
+    consultarPermisos(supabase),
     supabase.from('transportistas').select('id, razon_social').order('razon_social'),
   ]);
   // Decisión 5 del plan: comercial no ve la calidad de carga.
-  if (perfil === 'comercial') notFound();
+  if (permisos.soloClientesPropios) notFound();
 
   const t = filtros.transportista;
   const nombreT = t ? (transportistas ?? []).find((x) => x.id === t)?.razon_social : undefined;

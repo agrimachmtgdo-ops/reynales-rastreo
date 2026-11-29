@@ -5,6 +5,7 @@ import { estadoCarga, TEXTO_ESTADO_CARGA, type EstadoCarga } from '@/lib/inspecc
 import { formatoKg } from '@/lib/lotes';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { fijarInspeccionObligatoria } from './acciones';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,8 +25,8 @@ const ORDEN: EstadoCarga[] = ['rechazado', 'sin_inspeccion', 'liberado', 'cargan
 /** Almacén (celular): camiones en fábrica por inspeccionar, cargando y listos para salir. */
 export default async function PaginaAlmacen() {
   const supabase = await crearClienteServidor();
-  const [{ data: perfil }, { data }] = await Promise.all([
-    supabase.rpc('perfil_actual'),
+  const [{ data: permisos }, { data }] = await Promise.all([
+    consultarPermisos(supabase),
     supabase.from('asignaciones')
       .select('id, mision_id, kg_lotes, toneladas_cargadas, mision:misiones(codigo, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre)), vehiculo:vehiculos(placa), conductor:conductores(nombre), transportista:transportistas(razon_social)')
       .eq('etapa', 'programado').eq('tramo', 1).order('creado_en').limit(200),
@@ -38,7 +39,7 @@ export default async function PaginaAlmacen() {
   };
   const precintoDe = (id: string) => cierres.find((x) => x.id === id)?.precinto ?? null;
   const ordenados = [...camiones].sort((a, b) => ORDEN.indexOf(estadoDe(a.id)) - ORDEN.indexOf(estadoDe(b.id)));
-  const puedeVer = perfil === 'administrador' || perfil === 'logistica' || perfil === 'almacen';
+  const puedeVer = permisos.registraCarga;
 
   return (
     <section className="tarjeta pagina-almacen">
@@ -51,7 +52,7 @@ export default async function PaginaAlmacen() {
           ? 'Bloqueo activo: sin inspección aprobada no se carga, y sin carga cerrada el chofer no puede iniciar el viaje.'
           : 'Modo alerta: el camión puede salir sin inspección, pero queda una alerta en la misión y en cumplimiento.'}
       </p>
-      {perfil === 'administrador' && (
+      {permisos.esAdmin && (
         <details className="agregar no-imprimir">
           <summary>{obligatoria ? 'Pasar a modo alerta' : 'Activar el bloqueo'}</summary>
           <p className="ayuda">

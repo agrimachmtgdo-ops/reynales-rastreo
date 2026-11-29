@@ -15,6 +15,7 @@ import { BarraMeta, GraficoBarras, GraficoColumnas } from '@/componentes/Grafico
 import NavReportes from '@/componentes/NavReportes';
 import { cargarMetas } from '@/lib/metasServidor';
 import { fijarAjustesCumplimiento } from './acciones';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,11 +36,11 @@ function Cifra({ titulo, valor, detalle }: { titulo: string; valor: string; deta
 export default async function PaginaCumplimiento({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const filtros = leerFiltrosCumplimiento(await searchParams);
   const supabase = await crearClienteServidor();
-  const [{ data: clientes }, { data: perfil }] = await Promise.all([
+  const [{ data: clientes }, { data: permisos }] = await Promise.all([
     supabase.from('clientes').select('id, razon_social').order('razon_social'),
-    supabase.rpc('perfil_actual'),
+    consultarPermisos(supabase),
   ]);
-  const esComercial = perfil === 'comercial';
+  const esComercial = permisos.soloClientesPropios;
   const vista = esComercial ? 'envios' : filtros.vista;
   const hayFiltros = !!(filtros.cliente || filtros.incoterm);
 
@@ -100,7 +101,7 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
         </FiltrosAutomaticos>
       </section>
 
-      {vista === 'envios' ? <VistaEnvios filtros={filtros} esAdmin={perfil === 'administrador'} /> : <VistaTransportistas filtros={filtros} />}
+      {vista === 'envios' ? <VistaEnvios filtros={filtros} esAdmin={permisos.esAdmin} /> : <VistaTransportistas filtros={filtros} />}
     </>
   );
 }

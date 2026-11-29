@@ -1433,3 +1433,8 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .canal-verde { background: #d8efdf; color: #00632a; }
 .canal-amarillo { background: #fbefc4; color: #7a5a00; }
 .canal-rojo { background: #f3d6d2; color: #9b1c12; }
+
+/* ---- Usuarios: casillas de perfiles (uno o más) ---- */
+.casillas-perfiles { display: flex; flex-wrap: wrap; column-gap: 20px; align-items: center; }
+.casillas-perfiles > legend, .casillas-perfiles > .ayuda-campo { flex-basis: 100%; }
+.casillas-perfiles .casilla { margin: 4px 0; }
