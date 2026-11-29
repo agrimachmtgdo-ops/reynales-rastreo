@@ -31,7 +31,7 @@ import IndicadorDocumentos from '@/componentes/IndicadorDocumentos';
 import ExpedienteEnvio, { ResumenExpediente } from '@/componentes/ExpedienteEnvio';
 import { CLAVES_DESPACHO, claveDe, documentosFaltantes, nombreDocumento, TIPO_DOCUMENTO, type DocumentoVigente, type ItemExpediente } from '@/lib/documentos';
 import {
-  agregarCamion, agregarTransbordo, anularEnlaceSeguimiento, atenderEmergencia, cambiarEtapaManual, crearEnlaceSeguimiento, crearInvitacion,
+  agregarCamion, agregarTransbordo, anularEnlaceSeguimiento, generarPinEnlace, atenderEmergencia, cambiarEtapaManual, crearEnlaceSeguimiento, crearInvitacion,
   editarMision, editarTramo, fijarToneladasDeclaradas, registrarDocumentoDespacho,
 } from '../acciones';
 
@@ -172,7 +172,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const [{ data: asigData }, catalogos, { data: enlaceData }, { data: tramosData }, productos] = await Promise.all([
     supabase.from('asignaciones').select(SELECT_ASIGNACION_EN_VIVO).eq('mision_id', id).order('creado_en'),
     cargarCatalogosCamion(),
-    supabase.from('enlaces_seguimiento').select('token, creado_en, visitas, ultima_visita')
+    supabase.from('enlaces_seguimiento').select('token, creado_en, visitas, ultima_visita, pin_creado_en')
       .eq('mision_id', id).eq('estado', 'activo').order('creado_en', { ascending: false }).limit(1).maybeSingle(),
     supabase.from('tramos').select('id, numero, lugar_inicio, transportista_id, transportista:transportistas(razon_social)')
       .eq('mision_id', id).order('numero'),
@@ -183,7 +183,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     .eq('mision_id', id).is('reemplazado_por', null).order('creado_en', { ascending: false });
   const tramos = (tramosData ?? []) as unknown as Tramo[];
   const ultimoTramo = Math.max(1, ...tramos.map((t) => t.numero));
-  const enlaceCliente = (enlaceData ?? null) as { token: string; creado_en: string; visitas: number; ultima_visita: string | null } | null;
+  const enlaceCliente = (enlaceData ?? null) as { token: string; creado_en: string; visitas: number; ultima_visita: string | null; pin_creado_en?: string | null } | null;
   const asignaciones = (asigData ?? []) as unknown as AsignacionEnVivo[];
   const ids = asignaciones.map((a) => a.id);
   const tramoDe = (asigId: string) => asignaciones.find((a) => a.id === asigId)?.tramo ?? 1;
@@ -694,6 +694,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             vigente={enlaceCliente}
             generar={crearEnlaceSeguimiento.bind(null, id)}
             anular={anularEnlaceSeguimiento.bind(null, id)}
+            generarPin={generarPinEnlace.bind(null, id)}
           />
         </section>
       )}

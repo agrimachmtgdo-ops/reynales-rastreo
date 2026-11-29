@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
 import { ETIQUETA_ETAPA, esInternacional, nombreZonaHoraria, type Etapa } from '@reynales/shared';
 import BarraEtapas from '@/componentes/BarraEtapas';
+import DocumentosCliente from '@/componentes/DocumentosCliente';
 import MapaSeguimiento from '@/componentes/MapaSeguimiento';
 import RefrescoPeriodico from '@/componentes/RefrescoPeriodico';
 import { enlaceWhatsApp, FACTOR_CARRETERA, formatoHora, haceCuanto } from '@/lib/tipos';
@@ -94,18 +95,32 @@ function rangoLlegada(c: CamionPublico): { desde: string; hasta: string } | null
   };
 }
 
-async function consultar(token: string): Promise<{ s: Seguimiento; pedido: PedidoPublico | null } | null> {
+/** Qué documentos hay para el cliente (los documentos en sí se piden con PIN). */
+interface ResumenDocumentos {
+  pin: boolean;
+  bloqueado_hasta: string | null;
+  documentos: number;
+  entregas: number;
+  presentacion: string | null;
+}
+
+async function consultar(token: string): Promise<{ s: Seguimiento; pedido: PedidoPublico | null; docs: ResumenDocumentos | null } | null> {
   // Cliente anónimo sin sesión ni cookies: solo puede llamar a las consultas públicas.
   const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const [{ data, error }, ped] = await Promise.all([
+  const [{ data, error }, ped, res] = await Promise.all([
     supabase.rpc('seguimiento_publico', { p_token: token }),
-    // Si la función aún no existe en la base (migración pendiente), la página sigue sin estos datos.
+    // Si una función aún no existe en la base (migración pendiente), la página sigue sin esos datos.
     supabase.rpc('seguimiento_pedido_publico', { p_token: token }),
+    supabase.rpc('seguimiento_documentos_resumen', { p_token: token }),
   ]);
   if (error || !data) return null;
-  return { s: data as Seguimiento, pedido: ped.error ? null : ((ped.data as PedidoPublico | null) ?? null) };
+  return {
+    s: data as Seguimiento,
+    pedido: ped.error ? null : ((ped.data as PedidoPublico | null) ?? null),
+    docs: res.error ? null : ((res.data as ResumenDocumentos | null) ?? null),
+  };
 }
 
 function Encabezado() {
@@ -137,7 +152,7 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
     );
   }
 
-  const { s, pedido } = r;
+  const { s, pedido, docs } = r;
   const zona = s.zona_horaria;
   const nombreZona = nombreZonaHoraria(zona);
   const horas: Partial<Record<Etapa, string>> = {};
@@ -186,7 +201,7 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
         <BarraEtapas etapa={s.etapa} destinoPais={s.destino_pais} horas={horas} zona={zona} />
         <p className="seg-zona">Todas las horas están en {nombreZona}.</p>
         <dl className="seg-datos">
-          {s.tipo_carga && <><dt>Carga</dt><dd>{s.tipo_carga}</dd></>}
+          {s.tipo_carga && <><dt>Carga</dt><dd>{s.tipo_carga}{docs?.presentacion ? ` · ${docs.presentacion}` : ''}</dd></>}
           <dt>Este envío</dt>
           <dd>
             {totalTn > 0 ? `${toneladas(totalTn)} cargadas en fábrica` : 'Por pesar en fábrica'}
@@ -266,6 +281,10 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
         </ul>
       </section>
 
+      {docs && (
+        <DocumentosCliente token={token} hayPin={docs.pin} cantidad={docs.documentos} entregas={docs.entregas} cliente={s.cliente} zona={zona} />
+      )}
+
       <section className="tarjeta seg-contacto">
         {whatsapp ? (
           <a className="boton" href={whatsapp} target="_blank" rel="noreferrer">Escribir al coordinador por WhatsApp</a>
@@ -276,6 +295,13 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
           Actualizado: {formatoHora(s.consultado_en, zona)} ({nombreZona}). Esta página se actualiza sola cada 2 minutos.
         </p>
       </section>
+
+      {/* En celular el contacto queda siempre a mano, abajo de la pantalla. */}
+      {whatsapp && (
+        <div className="seg-barra-whatsapp">
+          <a className="boton" href={whatsapp} target="_blank" rel="noreferrer">Escribir por WhatsApp</a>
+        </div>
+      )}
     </main>
   );
 }

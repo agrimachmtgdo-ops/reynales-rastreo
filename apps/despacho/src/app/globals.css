@@ -1305,3 +1305,46 @@ th { text-transform: none; letter-spacing: 0; font-size: 13px; color: #6b5a4a; }
 .etiqueta { font-weight: 600; font-size: 12.5px; }
 .boton, button { font-weight: 600; }
 input, select, textarea { font-family: inherit; font-size: 15px; }
+.bloque-pin { margin-top: 12px; padding: 12px; border: 1px dashed var(--borde-fuerte, #d3c8b6); border-radius: 8px; display: grid; gap: 6px; justify-items: start; }
+.bloque-pin p { margin: 0; }
+.pin-visible { font-family: ui-monospace, monospace; font-size: 20px; letter-spacing: 4px; font-weight: 700; color: var(--cafe); }
+
+/* ---- Seguimiento del cliente: entrega y documentos (solo ver, con PIN) ---- */
+.seg-documentos h2 { margin-top: 0; }
+.form-pin { display: grid; gap: 6px; }
+.form-pin .ayuda { margin: 0 0 4px; }
+.fila-pin { display: flex; gap: 8px; align-items: stretch; }
+.fila-pin input { width: 9.5em; min-height: 44px; font-size: 20px; letter-spacing: 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.fila-pin .boton { min-height: 44px; }
+.form-pin .mensaje-error { margin: 4px 0 0; }
+.seg-entregas, .seg-docs { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.seg-entregas li { border: 1px solid #e6dccd; border-radius: 8px; padding: 10px 12px; display: grid; gap: 2px; }
+.seg-entregas .enlace-boton { justify-self: start; margin-top: 4px; }
+.seg-docs li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid #eee5d8; }
+.seg-docs li:last-child { border-bottom: 0; }
+.seg-docs .boton { min-height: 40px; padding: 6px 16px; }
+.etiqueta.entrega-ok { background: #e3f4e9; color: #006b2d; }
+.etiqueta.novedad { background: #fdf0d2; color: #7a5200; }
+
+/* Visor a pantalla completa, sin barra de descarga y con marca de agua encima. */
+.visor-cliente { width: min(960px, 100vw); height: min(92vh, 100dvh); max-width: 100vw; max-height: 100dvh; padding: 0; border: 0; border-radius: 10px; overflow: hidden; }
+.visor-cliente[open] { display: flex; flex-direction: column; }
+.visor-cliente::backdrop { background: rgba(20, 14, 8, 0.75); }
+.visor-barra { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; background: var(--cafe); color: #fff; }
+.visor-barra .boton { min-height: 40px; }
+.visor-contenido { position: relative; flex: 1; min-height: 0; background: #f4f1ec; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.visor-hoja { position: absolute; inset: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+.visor-contenido img { display: block; max-width: 100%; margin: 0 auto; }
+.visor-contenido iframe { width: 100%; height: 100%; border: 0; display: block; }
+.marca-agua { position: absolute; inset: 0; pointer-events: none; overflow: hidden; display: flex; flex-wrap: wrap; align-content: space-around; justify-content: space-around; gap: 48px 24px; padding: 24px; transform: rotate(-24deg) scale(1.3); }
+.marca-agua span { color: rgba(90, 55, 27, 0.16); font-weight: 700; font-size: 22px; white-space: nowrap; }
+@media (max-width: 600px) { .visor-cliente { width: 100vw; height: 100dvh; border-radius: 0; } }
+
+/* Botón de WhatsApp fijo abajo, solo en celular. */
+.seg-barra-whatsapp { display: none; }
+@media (max-width: 600px) {
+  .seg-barra-whatsapp { display: block; position: sticky; bottom: 0; margin: 0 -12px -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, 0.96); border-top: 1px solid #e6dccd; z-index: 5; }
+  .seg-barra-whatsapp .boton { width: 100%; min-height: 48px; }
+  /* La barra fija reemplaza al botón de la tarjeta de contacto. */
+  .seg-contacto:has(+ .seg-barra-whatsapp) .boton { display: none; }
+}
