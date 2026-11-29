@@ -78,6 +78,20 @@ export default function SelectorUbicacion({
 
   const elegir = useCallback((a: number, b: number) => { setLat(a.toFixed(6)); setLon(b.toFixed(6)); }, []);
 
+  // Al elegir un lugar en el buscador del mapa: completa ciudad (si está vacía) y país (si es BO, PE o CL).
+  const alElegirLugar = useCallback(({ ciudad, pais: p }: { ciudad: string | null; pais: string | null }) => {
+    const formulario = ref.current?.form;
+    if (!formulario) return;
+    const campoCiudad = formulario.elements.namedItem('ciudad') as HTMLInputElement | null;
+    if (campoCiudad && ciudad && !campoCiudad.value.trim()) campoCiudad.value = ciudad;
+    const campoPais = formulario.elements.namedItem('pais') as HTMLSelectElement | null;
+    if (campoPais && p && ['BO', 'PE', 'CL'].includes(p) && campoPais.value !== p) {
+      campoPais.value = p;
+      campoPais.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    setAviso({ tipo: 'ok', texto: 'El mapa está en el lugar buscado. Haga clic en el punto exacto (portón o patio) para fijar las coordenadas.' });
+  }, []);
+
   async function usarEnlace() {
     const texto = enlace.trim();
     if (!texto) return;
@@ -180,7 +194,7 @@ export default function SelectorUbicacion({
       )}
       <div style={{ height: 360, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--borde)', marginBottom: 12 }}>
         {CLAVE_MAPA_GOOGLE ? (
-          <MapaSelectorGoogle clave={CLAVE_MAPA_GOOGLE} punto={punto} radio={radioM} alElegir={elegir} otras={otras} />
+          <MapaSelectorGoogle clave={CLAVE_MAPA_GOOGLE} punto={punto} radio={radioM} alElegir={elegir} otras={otras} alElegirLugar={alElegirLugar} />
         ) : (
           <MapaSelector punto={punto} radio={radioM} alElegir={elegir} otras={otras} />
         )}
