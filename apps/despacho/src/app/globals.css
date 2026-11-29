@@ -1426,3 +1426,10 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 /* M3: estela de 2 h y flecha de marcha en la leyenda del tablero. */
 .linea-leyenda.estela { border-top: 3px solid var(--cafe); opacity: .6; }
 .flecha-leyenda { display: inline-block; margin-right: 5px; color: var(--cafe); font-size: 11px; transform: rotate(-90deg); }
+
+/* Aduana y frontera (ola 2, entrega 5) */
+.aduana-camion { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--borde, #ddd); }
+.canal { display: inline-block; padding: 0 6px; border-radius: 4px; font-weight: 600; font-size: 0.85em; }
+.canal-verde { background: #d8efdf; color: #00632a; }
+.canal-amarillo { background: #fbefc4; color: #7a5a00; }
+.canal-rojo { background: #f3d6d2; color: #9b1c12; }

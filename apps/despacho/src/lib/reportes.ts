@@ -312,6 +312,7 @@ const MOTIVOS: Record<string, string> = {
   inicio_lejos_de_origen: 'Inició lejos de fábrica',
   desvio_ruta: 'Salió de la ruta',
   detencion_larga: 'Parada larga fuera de un lugar conocido',
+  canal_rojo: 'Canal rojo en aduana',
 };
 export const textoMotivo = (m: string) => MOTIVOS[m] ?? m.replace(/_/g, ' ');
 

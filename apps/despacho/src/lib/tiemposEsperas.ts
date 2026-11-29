@@ -18,6 +18,10 @@ export interface CamionTiempos {
   salida: string | null;
   llega_frontera: string | null;
   cruza_frontera: string | null;
+  /** Paso de frontera (nombre), canal y levante de aduana (entrega 5). */
+  frontera: string | null;
+  canal: string | null;
+  levante: string | null;
   llegada_destino: string | null;
   entrega: string | null;
 }
@@ -31,6 +35,8 @@ export interface Medidas {
   despacho: number | null;
   /** Llegada a frontera → cruce. */
   frontera: number | null;
+  /** Llegada a frontera → levante de aduana. */
+  aduana: number | null;
   /** Salida → llegada a destino (último tramo). */
   viaje: number | null;
   /** Llegada a destino → entrega (descarga y espera en el cliente). */
@@ -45,6 +51,7 @@ export function medir(c: CamionTiempos): Medidas {
     carga,
     despacho: fabrica ? horasEntre(c.fin_carga, c.salida) : null,
     frontera: horasEntre(c.llega_frontera, c.cruza_frontera),
+    aduana: horasEntre(c.llega_frontera, c.levante),
     viaje: c.ultimoTramo ? horasEntre(c.salida, c.llegada_destino) : null,
     esperaDestino: c.ultimoTramo ? horasEntre(c.llegada_destino, c.entrega) : null,
   };
@@ -56,6 +63,7 @@ export const MEDIDAS: { clave: ClaveMedida; nombre: string }[] = [
   { clave: 'carga', nombre: 'Carga' },
   { clave: 'despacho', nombre: 'Cierre → salida' },
   { clave: 'frontera', nombre: 'Frontera' },
+  { clave: 'aduana', nombre: 'Hasta el levante' },
   { clave: 'viaje', nombre: 'Viaje hasta destino' },
   { clave: 'esperaDestino', nombre: 'Espera en destino' },
 ];
@@ -66,19 +74,25 @@ const estad = (v: (number | null)[]): Estadistica => {
   return { n: x.length, mediana: mediana(x), peor10: peor10(x) };
 };
 
-export interface GrupoTiempos { id: string; nombre: string; camiones: number; medidas: Record<ClaveMedida, Estadistica> }
+export interface GrupoTiempos { id: string; nombre: string; camiones: number; medidas: Record<ClaveMedida, Estadistica>; canales: Record<'verde' | 'amarillo' | 'rojo', number> }
 
-export function agrupar(camiones: CamionTiempos[], por: 'transportista' | 'cliente'): GrupoTiempos[] {
+export function agrupar(camiones: CamionTiempos[], por: 'transportista' | 'cliente' | 'frontera'): GrupoTiempos[] {
   const grupos = new Map<string, { nombre: string; filas: { c: CamionTiempos; m: Medidas }[] }>();
   for (const c of camiones) {
-    const id = por === 'transportista' ? c.transportista_id : c.cliente_id;
-    const nombre = por === 'transportista' ? c.transportista : c.cliente;
+    if (por === 'frontera' && !c.frontera) continue;
+    const id = por === 'transportista' ? c.transportista_id : por === 'cliente' ? c.cliente_id : c.frontera!;
+    const nombre = por === 'transportista' ? c.transportista : por === 'cliente' ? c.cliente : c.frontera!;
     const g = grupos.get(id) ?? { nombre, filas: [] };
     g.filas.push({ c, m: medir(c) });
     grupos.set(id, g);
   }
   return [...grupos].map(([id, g]) => ({
     id, nombre: g.nombre, camiones: g.filas.length,
+    canales: {
+      verde: g.filas.filter((f) => f.c.canal === 'verde').length,
+      amarillo: g.filas.filter((f) => f.c.canal === 'amarillo').length,
+      rojo: g.filas.filter((f) => f.c.canal === 'rojo').length,
+    },
     medidas: Object.fromEntries(MEDIDAS.map(({ clave }) => [clave, estad(g.filas.map((f) => f.m[clave]))])) as Record<ClaveMedida, Estadistica>,
   })).sort((a, b) => b.camiones - a.camiones || a.nombre.localeCompare(b.nombre));
 }

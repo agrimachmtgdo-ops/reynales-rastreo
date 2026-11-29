@@ -35,7 +35,7 @@ import ExpedienteEnvio, { ResumenExpediente } from '@/componentes/ExpedienteEnvi
 import { CLAVES_DESPACHO, claveDe, documentosFaltantes, nombreDocumento, TIPO_DOCUMENTO, type DocumentoVigente, type ItemExpediente } from '@/lib/documentos';
 import {
   agregarCamion, agregarTransbordo, anularEnlaceSeguimiento, generarPinEnlace, atenderEmergencia, cambiarEtapaManual, crearEnlaceSeguimiento, crearInvitacion,
-  editarMision, editarTramo, fijarToneladasDeclaradas, registrarDocumentoDespacho, registrarLlegadaDestino,
+  editarMision, editarTramo, fijarToneladasDeclaradas, registrarDocumentoDespacho, registrarLlegadaDestino, registrarPasoFrontera,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -131,6 +131,14 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
   }
   if (e.tipo === 'incidencia' && d.motivo === 'detencion_larga') {
     return `Alerta: el camión lleva ${duracion(Number(d.minutos))} parado en el mismo lugar, fuera de una ubicación conocida (desde ${formatoHora(typeof d.desde === 'string' ? d.desde : null)}).`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'aduana') {
+    const partes = [d.canal ? `canal ${String(d.canal)}` : null, typeof d.levante === 'string' ? `levante ${formatoHora(d.levante)}` : null,
+      typeof d.salida === 'string' ? `salida ${formatoHora(d.salida)}` : null].filter(Boolean);
+    return `Despacho registró la aduana en ${String(d.frontera ?? 'la frontera')}${partes.length ? `: ${partes.join(', ')}` : ''}.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'canal_rojo') {
+    return `Alerta: canal rojo en ${String(d.frontera ?? 'la frontera')} (revisión física de la carga). Puede demorar el cruce.`;
   }
   if (e.tipo === 'incidencia' && d.motivo === 'ubicacion_simulada') {
     return `Alerta: el teléfono envió ${String(d.cantidad ?? 'algunas')} ubicaciones simuladas (posible GPS falso). Se descartaron.`;
@@ -271,6 +279,20 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     : { data: [], error: null };
   const llegadaDestino = new Map(((llegadasData ?? []) as { id: string; llegada_destino: string | null }[]).map((x) => [x.id, x.llegada_destino]));
   const conLlegadaDestino = !errorLlegadas;
+  // Aduana por paso de frontera (entrega 5 de la ola 2). Si la base aún no la tiene, no se muestra.
+  type Paso = { asignacion_id: string; frontera_id: string; canal: string | null; numero_declaracion: string | null; agente: string | null;
+    llegada_en: string | null; canal_en: string | null; levante_en: string | null; salida_en: string | null; notas: string | null; frontera: { nombre: string } | null };
+  const [{ data: pasosData, error: errorPasos }, { data: fronterasData }] = await Promise.all([
+    ids.length
+      ? supabase.from('pasos_frontera').select('asignacion_id, frontera_id, canal, numero_declaracion, agente, llegada_en, canal_en, levante_en, salida_en, notas, frontera:ubicaciones(nombre)').in('asignacion_id', ids).order('creado_en')
+      : Promise.resolve({ data: [], error: null }),
+    supabase.from('ubicaciones').select('id, nombre').eq('tipo', 'frontera').eq('activo', true).order('nombre'),
+  ]);
+  const conAduana = !errorPasos;
+  const pasosDe = (asigId: string) => ((pasosData ?? []) as unknown as Paso[]).filter((p) => p.asignacion_id === asigId);
+  const fronteras = (fronterasData ?? []) as { id: string; nombre: string }[];
+  const cruzaFrontera = (a: AsignacionEnVivo) =>
+    a.etapa !== 'programado' && a.etapa !== 'cancelado' && (pasosDe(a.id).length > 0 || (esInternacional(m.destino?.pais) && !intermedio(a.id)));
   const toleranciaEntrega = Number((tolEntregaData as { valor: unknown } | null)?.valor ?? 0.5) || 0.5;
   // Lo que salió con cada camión: lotes (una sola presentación) o balanza; en tramos 2 y 3, lo declarado.
   const salidaDe = (a: AsignacionEnVivo): { presentacion: string | null; unidades: number | null; kg: number | null } => {
@@ -540,6 +562,58 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
               <label>Toneladas declaradas en el transbordo<input name="toneladas_declaradas" inputMode="decimal" defaultValue={a.toneladas_declaradas ?? ''} /></label>
             </FormularioAccion>
           </details>
+        )}
+        {conAduana && cruzaFrontera(a) && (
+          <div className="aduana-camion">
+            <strong>Aduana y frontera</strong>
+            {pasosDe(a.id).length === 0 ? (
+              <p className="ayuda">Sin datos de aduana todavía.</p>
+            ) : (
+              <ul className="datos-camion">
+                {pasosDe(a.id).map((p) => (
+                  <li key={p.frontera_id}>
+                    {p.frontera?.nombre ?? 'Frontera'}:{' '}
+                    {p.canal ? <span className={`canal canal-${p.canal}`}>Canal {p.canal}</span> : 'canal sin registrar'}
+                    {p.numero_declaracion && <> · Declaración {p.numero_declaracion}</>}
+                    {p.agente && <> · {p.agente}</>}
+                    {p.llegada_en && <> · llegada {formatoHora(p.llegada_en)}</>}
+                    {p.levante_en && <> · levante <strong>{formatoHora(p.levante_en)}</strong></>}
+                    {p.salida_en && <> · salida {formatoHora(p.salida_en)}</>}
+                    {p.notas && <div className="detalle">{p.notas}</div>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {perfil === 'administrador' || perfil === 'logistica' ? (
+              <details className="agregar no-imprimir">
+                <summary>{pasosDe(a.id).length ? 'Completar o corregir la aduana' : 'Registrar la aduana'}</summary>
+                <p className="ayuda">Con lo que informa el agente de aduana. Un campo en blanco no borra lo ya registrado. La llegada y la salida se toman solas del recorrido si no las anota.</p>
+                <FormularioAccion accion={registrarPasoFrontera.bind(null, a.id, id)} boton="Guardar aduana" claseBoton="boton secundario">
+                  <label>Paso de frontera
+                    <select name="frontera" required defaultValue={pasosDe(a.id)[0]?.frontera_id ?? fronteras.find((f) => f.nombre.toLowerCase().includes(esInternacional(m.destino?.pais) && m.destino?.pais === 'CL' ? 'tambo' : 'desaguadero'))?.id ?? ''}>
+                      <option value="" disabled>Elija…</option>
+                      {fronteras.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Canal
+                    <select name="canal" defaultValue="">
+                      <option value="">Sin cambiar</option>
+                      <option value="verde">Verde</option>
+                      <option value="amarillo">Amarillo</option>
+                      <option value="rojo">Rojo</option>
+                    </select>
+                  </label>
+                  <label>N.º de declaración<input name="numero" maxLength={60} /></label>
+                  <label>Agente de aduana<input name="agente" maxLength={120} /></label>
+                  <label>Llegada a frontera (Bolivia)<input type="datetime-local" name="llegada" /></label>
+                  <label>Asignación de canal (Bolivia)<input type="datetime-local" name="canal_en" /></label>
+                  <label>Levante (Bolivia)<input type="datetime-local" name="levante" /></label>
+                  <label>Salida / cruce (Bolivia)<input type="datetime-local" name="salida" /></label>
+                  <label>Notas<input name="notas" maxLength={500} /></label>
+                </FormularioAccion>
+              </details>
+            ) : null}
+          </div>
         )}
         {conLlegadaDestino && !intermedio(a.id) && a.etapa !== 'programado' && a.etapa !== 'cancelado' && editaCarga && perfil !== 'almacen' && (
           <details className="agregar no-imprimir">
