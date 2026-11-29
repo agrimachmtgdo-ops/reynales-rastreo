@@ -27,7 +27,7 @@ async function mensajeFuncion(error: unknown): Promise<string> {
   return 'No se pudo calcular la ruta.';
 }
 
-/** Calcula con OpenRouteService (desde la función de Supabase) y guarda la ruta como borrador. */
+/** Calcula con Google Routes u OpenRouteService (desde la función de Supabase) y guarda la ruta como borrador. */
 export async function calcularRuta(_: Resultado | null, f: FormData): Promise<Resultado & { ids?: string[] }> {
   const nombre = texto(f, 'nombre');
   const origen = texto(f, 'origen_id');

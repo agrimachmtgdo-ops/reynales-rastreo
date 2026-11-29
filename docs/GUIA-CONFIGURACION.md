@@ -128,9 +128,22 @@ El rastreo con la pantalla apagada **no funciona en Expo Go**; hay que generar u
    **Tablero** del panel, y la etapa cambia a *En ruta* al salir de la geocerca de la fábrica.
 6. Toque **Entregado**: el GPS se apaga y el código deja de servir.
 
-## Rutas de referencia (OpenRouteService)
+## Rutas de referencia (Google Routes u OpenRouteService)
 
-Catálogos → **Rutas** calcula el camino recomendado para camión pesado entre dos ubicaciones. Necesita, una sola vez:
+Catálogos → **Rutas** calcula el camino recomendado entre dos ubicaciones. La función usa **Google Routes** si existe el secreto `GOOGLE_ROUTES_API_KEY`; si no, usa OpenRouteService (`ORS_API_KEY`).
+
+### Google Routes (recomendado desde 2026-11-29)
+
+Los datos de OpenStreetMap que usa OpenRouteService marcan mal tramos andinos (Tambo Quemado → Arica salía por Iquique). Google no tiene modo camión en Bolivia ni Chile (solo EE. UU. y Japón), así que la función pide la ruta en auto, que en la práctica sigue las troncales que usan los camiones. Cada cálculo es un pedido *Compute Routes Essentials* (sin tráfico, hasta 10 puntos de paso): 10.000 gratis al mes y luego US$5 por cada 1.000.
+
+1. En https://console.cloud.google.com cree un proyecto y active la **facturación** (Google la exige aunque el uso quede dentro de lo gratuito).
+2. **APIs y servicios → Biblioteca**: habilite **Routes API**.
+3. **APIs y servicios → Credenciales → Crear credenciales → Clave de API**. En la clave, *Restricciones de API* → solo **Routes API**.
+4. Opcional y recomendado: **Facturación → Presupuestos y alertas**, un presupuesto de US$5 con aviso por correo, y en *Routes API → Cuotas* un tope diario (por ejemplo 300 pedidos).
+5. Supabase → Project Settings → **Edge Functions** → **Secrets**: nombre `GOOGLE_ROUTES_API_KEY`, valor = la clave.
+
+### OpenRouteService (respaldo)
+
 
 1. **Clave gratuita de OpenRouteService**: cree una cuenta en https://openrouteservice.org/dev/#/signup, entre a «Dashboard» y copie la clave (plan *Standard*, gratis).
 2. **Guardarla en Supabase**: Project Settings → **Edge Functions** → **Secrets** → *Add new secret*, nombre `ORS_API_KEY`, valor = la clave. La clave no se guarda en el repositorio ni en Netlify.

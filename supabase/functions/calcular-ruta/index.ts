@@ -1,12 +1,19 @@
 // Función de Supabase «calcular-ruta» (M1: rutas de referencia).
 //
-// Pide a OpenRouteService la ruta para camión pesado entre dos ubicaciones del
-// catálogo (con puntos de paso opcionales) y la guarda como BORRADOR con la
+// Pide la ruta entre dos ubicaciones del catálogo (con puntos de paso opcionales)
+// y la guarda como BORRADOR con la
 // función SQL public.guardar_ruta, usando la sesión de quien la pidió (así se
 // aplican los mismos permisos que en el panel: solo administración y logística).
 //
-// La clave de OpenRouteService vive solo aquí, como secreto ORS_API_KEY de
-// Supabase; nunca llega al navegador.
+// Proveedor:
+//  * Google Routes (si existe el secreto GOOGLE_ROUTES_API_KEY): ruta en auto con los
+//    mapas de Google. Google no ofrece modo camión en Bolivia ni Chile (solo EE. UU. y
+//    Japón), pero sus datos sí siguen las vías troncales que usan los camiones
+//    (por ejemplo la Ruta 11 Tambo Quemado → Arica). Pedido «Essentials»: sin tráfico
+//    y con hasta 10 puntos de paso (10.000 gratis al mes).
+//  * OpenRouteService (secreto ORS_API_KEY), perfil camión, si no hay clave de Google.
+//
+// Las claves viven solo aquí, como secretos de Supabase; nunca llegan al navegador.
 //
 // Entrada (JSON): { nombre, origen_id, destino_id, puntos_paso?: string[], alternativas?: boolean }
 // Salida (JSON):  { rutas: [{ id, nombre, distancia_km, duracion_min }] }  o  { error: "mensaje" }
@@ -20,6 +27,7 @@ const ORS_URL_GENERAL = `${ORS_BASE}/driving-car/geojson`;
 // como borrador «(vía general)» para que logística compare: en algunos tramos andinos
 // (por ejemplo Tambo Quemado → Arica) los datos del mapa cierran vías que los camiones sí usan.
 const UMBRAL_VIA_GENERAL = 0.85;
+const GOOGLE_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PUNTOS_PASO = 5;
 
@@ -76,8 +84,9 @@ Deno.serve(async (req) => {
   const autorizacion = req.headers.get('Authorization');
   if (!autorizacion) return fallo('Inicie sesión en el panel.', 401);
 
-  const claveOrs = Deno.env.get('ORS_API_KEY');
-  if (!claveOrs) return fallo('Falta configurar la clave de OpenRouteService (secreto ORS_API_KEY en Supabase).', 500);
+  const claveGoogle = Deno.env.get('GOOGLE_ROUTES_API_KEY') ?? '';
+  const claveOrs = Deno.env.get('ORS_API_KEY') ?? '';
+  if (!claveGoogle && !claveOrs) return fallo('Falta configurar la clave de rutas (secreto GOOGLE_ROUTES_API_KEY en Supabase).', 500);
 
   let entrada: Entrada;
   try {
@@ -116,6 +125,81 @@ Deno.serve(async (req) => {
     const u = porId.get(id);
     if (!u) return fallo('Una de las ubicaciones elegidas no existe.', 400);
     coordenadas.push([u.lon, u.lat]);
+  }
+
+  type Tramo = { geometry?: { coordinates?: [number, number][] }; properties?: { summary?: { distance?: number; duration?: number } } };
+  const validos = (c: { features?: unknown[] }) => ((c.features ?? []) as Tramo[]).filter((f) => (f.geometry?.coordinates?.length ?? 0) >= 2);
+
+  /** Guarda cada camino como borrador y responde con la lista. */
+  const guardarTodo = async (caminos: { f: Tramo; nombre: string; perfil: string }[], extra: Record<string, unknown>) => {
+    const rutas: { id: string; nombre: string; distancia_km: number; duracion_min: number }[] = [];
+    for (const { f, nombre: nombreRuta, perfil: perfilRuta } of caminos) {
+      const distancia = f.properties?.summary?.distance ?? 0;
+      const duracion = f.properties?.summary?.duration ?? 0;
+      const { data: id, error } = await supabase.rpc('guardar_ruta', {
+        p_nombre: nombreRuta,
+        p_origen: origen,
+        p_destino: destino,
+        p_puntos_paso: pasos,
+        p_coordenadas: f.geometry!.coordinates,
+        p_distancia_m: distancia,
+        p_duracion_s: duracion,
+        p_perfil: perfilRuta,
+      });
+      if (error) return fallo(`No se pudo guardar la ruta: ${error.message}`, error.code === '42501' ? 403 : 500);
+      rutas.push({ id: id as string, nombre: nombreRuta, distancia_km: Math.round(distancia / 100) / 10, duracion_min: Math.round(duracion / 60) });
+    }
+    return responder({ rutas, sin_alternativas: false, via_general: false, ...extra });
+  };
+
+  if (claveGoogle) {
+    const punto = ([lon, lat]: [number, number]) => ({ location: { latLng: { latitude: lat, longitude: lon } } });
+    const cuerpoGoogle = {
+      origin: punto(coordenadas[0]!),
+      destination: punto(coordenadas[coordenadas.length - 1]!),
+      intermediates: coordenadas.slice(1, -1).map(punto),
+      travelMode: 'DRIVE',
+      routingPreference: 'TRAFFIC_UNAWARE',
+      computeAlternativeRoutes: alternativas,
+      polylineEncoding: 'GEO_JSON_LINESTRING',
+      languageCode: 'es',
+      units: 'METRIC',
+    };
+    let r: Response;
+    let cg: { routes?: { distanceMeters?: number; duration?: string; polyline?: { geoJsonLinestring?: { coordinates?: [number, number][] } } }[]; error?: { code?: number; status?: string; message?: string } };
+    try {
+      r = await fetch(GOOGLE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': claveGoogle,
+          'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.geoJsonLinestring',
+        },
+        body: JSON.stringify(cuerpoGoogle),
+        signal: AbortSignal.timeout(25_000),
+      });
+      cg = await r.json().catch(() => ({}));
+    } catch {
+      return fallo('No se pudo conectar con Google. Intente de nuevo en unos minutos.', 502);
+    }
+    if (!r.ok) {
+      console.error('Google Routes', r.status, cg.error?.status, cg.error?.message);
+      if (r.status === 403 || r.status === 401) return fallo('Google rechazó la clave. Revise que la API «Routes API» esté habilitada y el secreto GOOGLE_ROUTES_API_KEY en Supabase.', 502);
+      if (r.status === 429) return fallo('Se superó el límite de consultas a Google. Intente más tarde.', 502);
+      return fallo(`Google no pudo calcular la ruta (${cg.error?.status ?? r.status}).`, 502);
+    }
+    const caminos = (cg.routes ?? [])
+      .filter((ruta) => (ruta.polyline?.geoJsonLinestring?.coordinates?.length ?? 0) >= 2)
+      .map((ruta, i) => ({
+        f: {
+          geometry: { coordinates: ruta.polyline!.geoJsonLinestring!.coordinates! },
+          properties: { summary: { distance: ruta.distanceMeters ?? 0, duration: parseFloat(ruta.duration ?? '0') || 0 } },
+        } as Tramo,
+        nombre: i === 0 ? nombre : `${nombre} (alternativa ${i})`,
+        perfil: 'google-drive',
+      }));
+    if (caminos.length === 0) return fallo('Google no encontró una ruta entre esos puntos. Revise las coordenadas en Catálogos.', 502);
+    return guardarTodo(caminos, {});
   }
 
   const pedido: Record<string, unknown> = {
@@ -157,8 +241,6 @@ Deno.serve(async (req) => {
   }
   if (!respuesta.ok) return fallo(mensajeOrs(respuesta.status, cuerpo), 502);
 
-  type Tramo = { geometry?: { coordinates?: [number, number][] }; properties?: { summary?: { distance?: number; duration?: number } } };
-  const validos = (c: { features?: unknown[] }) => ((c.features ?? []) as Tramo[]).filter((f) => (f.geometry?.coordinates?.length ?? 0) >= 2);
   const caminos: { f: Tramo; nombre: string; perfil: string }[] = validos(cuerpo).map((f, i) => ({
     f, nombre: i === 0 ? nombre : `${nombre} (alternativa ${i})`, perfil: 'driving-hgv',
   }));
@@ -180,22 +262,5 @@ Deno.serve(async (req) => {
     }
   } catch { /* sin comparación */ }
 
-  const rutas: { id: string; nombre: string; distancia_km: number; duracion_min: number }[] = [];
-  for (const { f, nombre: nombreRuta, perfil: perfilRuta } of caminos) {
-    const distancia = f.properties?.summary?.distance ?? 0;
-    const duracion = f.properties?.summary?.duration ?? 0;
-    const { data: id, error } = await supabase.rpc('guardar_ruta', {
-      p_nombre: nombreRuta,
-      p_origen: origen,
-      p_destino: destino,
-      p_puntos_paso: pasos,
-      p_coordenadas: f.geometry!.coordinates,
-      p_distancia_m: distancia,
-      p_duracion_s: duracion,
-      p_perfil: perfilRuta,
-    });
-    if (error) return fallo(`No se pudo guardar la ruta: ${error.message}`, error.code === '42501' ? 403 : 500);
-    rutas.push({ id: id as string, nombre: nombreRuta, distancia_km: Math.round(distancia / 100) / 10, duracion_min: Math.round(duracion / 60) });
-  }
-  return responder({ rutas, sin_alternativas: sinAlternativas, via_general: viaGeneral });
+  return guardarTodo(caminos, { sin_alternativas: sinAlternativas, via_general: viaGeneral });
 });
