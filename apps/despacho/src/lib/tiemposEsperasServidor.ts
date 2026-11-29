@@ -4,6 +4,7 @@ import { BLOQUE, SALIO, salidasDeFabrica } from './salidasServidor';
 import type { CamionTiempos } from './tiemposEsperas';
 
 type Uno<T> = T | T[] | null;
+type PasoFrontera = { canal: string | null; llegada_en: string | null; levante_en: string | null; salida_en: string | null; frontera: string | null };
 const uno = <T,>(v: Uno<T>): T | null => (Array.isArray(v) ? v[0] ?? null : v);
 
 /**
@@ -49,15 +50,27 @@ export async function cargarTiempos(desde: string, hasta: string): Promise<{ cam
   // Solo misiones visibles (comercial ve solo sus clientes).
   const visibles = filas.filter((a) => uno(a.mision));
 
-  const eventos = new Map<string, { etapa: string; ocurrido_en: string }[]>();
+  const eventos = new Map<string, { etapa: string; ocurrido_en: string; frontera: string | null }[]>();
   const ids = visibles.map((a) => a.id);
   for (let i = 0; i < ids.length; i += BLOQUE) {
-    const { data, error } = await supabase.from('eventos').select('asignacion_id, etapa_nueva, ocurrido_en')
+    const { data, error } = await supabase.from('eventos').select('asignacion_id, etapa_nueva, ocurrido_en, detalle')
       .in('asignacion_id', ids.slice(i, i + BLOQUE)).eq('tipo', 'cambio_etapa').order('ocurrido_en');
     if (error) return { camiones: [], migracion, error: error.message };
-    for (const e of (data ?? []) as { asignacion_id: string; etapa_nueva: string | null; ocurrido_en: string }[]) {
+    for (const e of (data ?? []) as { asignacion_id: string; etapa_nueva: string | null; ocurrido_en: string; detalle: { frontera?: string } | null }[]) {
       if (!e.etapa_nueva) continue;
-      eventos.set(e.asignacion_id, [...(eventos.get(e.asignacion_id) ?? []), { etapa: e.etapa_nueva, ocurrido_en: e.ocurrido_en }]);
+      eventos.set(e.asignacion_id, [...(eventos.get(e.asignacion_id) ?? []), { etapa: e.etapa_nueva, ocurrido_en: e.ocurrido_en, frontera: e.detalle?.frontera ?? null }]);
+    }
+  }
+  // Aduana por paso de frontera (entrega 5). Sin la migración todavía, no se usa.
+  const pasos = new Map<string, PasoFrontera>();
+  for (let i = 0; i < ids.length; i += BLOQUE) {
+    const { data, error } = await supabase.from('pasos_frontera')
+      .select('asignacion_id, canal, llegada_en, levante_en, salida_en, frontera:ubicaciones(nombre)')
+      .in('asignacion_id', ids.slice(i, i + BLOQUE)).order('creado_en');
+    if (error) break;
+    for (const p of (data ?? []) as unknown as (Omit<PasoFrontera, 'frontera'> & { asignacion_id: string; frontera: Uno<{ nombre: string }> })[]) {
+      // Un camión cruza una sola frontera en su tramo: se usa el primer paso registrado.
+      if (!pasos.has(p.asignacion_id)) pasos.set(p.asignacion_id, { ...p, frontera: uno(p.frontera)?.nombre ?? null });
     }
   }
   const primero = (id: string, etapas: string[]) => eventos.get(id)?.find((e) => etapas.includes(e.etapa))?.ocurrido_en ?? null;
@@ -68,12 +81,16 @@ export async function cargarTiempos(desde: string, hasta: string): Promise<{ cam
     migracion,
     camiones: visibles.map((a) => {
       const m = uno(a.mision)!;
+      const paso = pasos.get(a.id);
+      const enFrontera = eventos.get(a.id)?.find((e) => e.etapa === 'en_frontera' || e.etapa === 'cruzo_frontera');
       return {
         id: a.id, mision_id: a.mision_id, mision: m.codigo, cliente_id: m.cliente_id, cliente: uno(m.cliente)?.razon_social ?? '—',
         transportista_id: a.transportista_id, transportista: uno(a.transportista)?.razon_social ?? '—', placa: uno(a.vehiculo)?.placa ?? '—',
         tramo: a.tramo ?? 1, ultimoTramo: (a.tramo ?? 1) === ultimoTramo.get(a.mision_id),
         llegada_fabrica: a.llegada_fabrica, inicio_carga: a.inicio_carga, fin_carga: a.fin_carga,
-        salida: primero(a.id, SALIO), llega_frontera: primero(a.id, ['en_frontera']), cruza_frontera: primero(a.id, ['cruzo_frontera']),
+        salida: primero(a.id, SALIO),
+        llega_frontera: paso?.llegada_en ?? primero(a.id, ['en_frontera']), cruza_frontera: paso?.salida_en ?? primero(a.id, ['cruzo_frontera']),
+        frontera: paso?.frontera ?? enFrontera?.frontera ?? null, canal: paso?.canal ?? null, levante: paso?.levante_en ?? null,
         llegada_destino: a.llegada_destino ?? null, entrega: primero(a.id, ['entregado']),
       };
     }),

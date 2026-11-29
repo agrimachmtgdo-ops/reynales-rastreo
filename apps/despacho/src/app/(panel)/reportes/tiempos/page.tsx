@@ -25,7 +25,7 @@ function Cifra({ titulo, valor, detalle, definicion, alerta }: { titulo: string;
   );
 }
 
-function TablaGrupos({ titulo, grupos, columnas }: { titulo: string; grupos: GrupoTiempos[]; columnas: (typeof MEDIDAS)[number]['clave'][] }) {
+function TablaGrupos({ titulo, grupos, columnas, canales }: { titulo: string; grupos: GrupoTiempos[]; columnas: (typeof MEDIDAS)[number]['clave'][]; canales?: boolean }) {
   if (grupos.length === 0) return null;
   const nombre = (c: string) => MEDIDAS.find((m) => m.clave === c)!.nombre;
   return (
@@ -34,7 +34,7 @@ function TablaGrupos({ titulo, grupos, columnas }: { titulo: string; grupos: Gru
       <p className="ayuda">Mediana y, entre paréntesis, el peor 10 %. Una celda vacía significa que no hay datos de ese paso.</p>
       <div className="tabla-desplazable">
         <table className="tabla-tarjetas">
-          <thead><tr><th>{titulo.includes('cliente') ? 'Cliente' : 'Transportista'}</th><th>Camiones</th>{columnas.map((c) => <th key={c}>{nombre(c)}</th>)}</tr></thead>
+          <thead><tr><th>{titulo.includes('cliente') ? 'Cliente' : titulo.includes('frontera') ? 'Paso' : 'Transportista'}</th><th>Camiones</th>{columnas.map((c) => <th key={c}>{nombre(c)}</th>)}{canales && <th>Canal (verde · amarillo · rojo)</th>}</tr></thead>
           <tbody>
             {grupos.map((g) => (
               <tr key={g.id}>
@@ -48,6 +48,11 @@ function TablaGrupos({ titulo, grupos, columnas }: { titulo: string; grupos: Gru
                     </td>
                   );
                 })}
+                {canales && (
+                  <td data-etiqueta="Canal">
+                    {g.canales.verde + g.canales.amarillo + g.canales.rojo === 0 ? '—' : `${g.canales.verde} · ${g.canales.amarillo} · ${g.canales.rojo}`}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -98,6 +103,8 @@ export default async function PaginaTiempos({ searchParams }: { searchParams: Pr
                 definicion="Desde el cierre de carga hasta que el camión sale de fábrica (documentos, balanza, despacho)." />
               <Cifra titulo="Frontera" valor={formatoHoras(m.frontera.mediana)} detalle={`mediana · peor 10 %: ${formatoHoras(m.frontera.peor10)} · ${m.frontera.n} cruces`}
                 definicion="Desde que el camión llega al paso de frontera hasta que cruza." />
+              <Cifra titulo="Hasta el levante" valor={formatoHoras(m.aduana.mediana)} detalle={`mediana · peor 10 %: ${formatoHoras(m.aduana.peor10)} · ${m.aduana.n} con levante`}
+                definicion="Desde que el camión llega al paso de frontera hasta el levante de aduana que anota logística." />
               <Cifra titulo="Viaje hasta destino" valor={formatoHoras(m.viaje.mediana)} detalle={`mediana · peor 10 %: ${formatoHoras(m.viaje.peor10)}`}
                 definicion="Desde la salida del camión que lleva la carga al cliente hasta su llegada a 2 km del destino." />
               <Cifra titulo="Espera en destino" valor={formatoHoras(m.esperaDestino.mediana)} detalle={`mediana · peor 10 %: ${formatoHoras(m.esperaDestino.peor10)} · ${m.esperaDestino.n} entregas`}
@@ -119,7 +126,8 @@ export default async function PaginaTiempos({ searchParams }: { searchParams: Pr
       {!datos.error && r.camiones === 0 && <section className="tarjeta"><p>No hay camiones que hayan salido de fábrica en este período.</p></section>}
       {!datos.error && r.camiones > 0 && (
         <>
-          <TablaGrupos titulo="Por transportista" grupos={agrupar(datos.camiones, 'transportista')} columnas={['esperaFabrica', 'carga', 'frontera', 'viaje', 'esperaDestino']} />
+          <TablaGrupos titulo="Por transportista" grupos={agrupar(datos.camiones, 'transportista')} columnas={['esperaFabrica', 'carga', 'frontera', 'aduana', 'viaje', 'esperaDestino']} />
+          <TablaGrupos titulo="Por paso de frontera" grupos={agrupar(datos.camiones, 'frontera')} columnas={['frontera', 'aduana']} canales />
           <TablaGrupos titulo="Por cliente (espera en destino)" grupos={agrupar(datos.camiones, 'cliente')} columnas={['viaje', 'esperaDestino']} />
           {largas.length > 0 && (
             <section className="tarjeta">
