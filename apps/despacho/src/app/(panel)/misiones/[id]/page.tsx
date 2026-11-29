@@ -564,58 +564,77 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             </FormularioAccion>
           </details>
         )}
-        {conAduana && cruzaFrontera(a) && (
-          <div className="aduana-camion">
-            <strong>Aduana y frontera</strong>
-            {pasosDe(a.id).length === 0 ? (
-              <p className="ayuda">Sin datos de aduana todavía.</p>
-            ) : (
-              <ul className="datos-camion">
-                {pasosDe(a.id).map((p) => (
-                  <li key={p.frontera_id}>
-                    {p.frontera?.nombre ?? 'Frontera'}:{' '}
-                    {p.canal ? <span className={`canal canal-${p.canal}`}>Canal {p.canal}</span> : 'canal sin registrar'}
-                    {p.numero_declaracion && <> · Declaración {p.numero_declaracion}</>}
-                    {p.agente && <> · {p.agente}</>}
-                    {p.llegada_en && <> · llegada {formatoHora(p.llegada_en)}</>}
-                    {p.levante_en && <> · levante <strong>{formatoHora(p.levante_en)}</strong></>}
-                    {p.salida_en && <> · salida {formatoHora(p.salida_en)}</>}
-                    {p.notas && <div className="detalle">{p.notas}</div>}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {permisos.editaOperacion ? (
-              <details className="agregar no-imprimir">
-                <summary>{pasosDe(a.id).length ? 'Completar o corregir la aduana' : 'Registrar la aduana'}</summary>
-                <p className="ayuda">Con lo que informa el agente de aduana. Un campo en blanco no borra lo ya registrado. La llegada y la salida se toman solas del recorrido si no las anota.</p>
-                <FormularioAccion accion={registrarPasoFrontera.bind(null, a.id, id)} boton="Guardar aduana" claseBoton="boton secundario">
-                  <label>Paso de frontera
-                    <select name="frontera" required defaultValue={pasosDe(a.id)[0]?.frontera_id ?? fronteras.find((f) => f.nombre.toLowerCase().includes(esInternacional(m.destino?.pais) && m.destino?.pais === 'CL' ? 'tambo' : 'desaguadero'))?.id ?? ''}>
-                      <option value="" disabled>Elija…</option>
-                      {fronteras.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
-                    </select>
-                  </label>
-                  <label>Canal
-                    <select name="canal" defaultValue="">
-                      <option value="">Sin cambiar</option>
-                      <option value="verde">Verde</option>
-                      <option value="amarillo">Amarillo</option>
-                      <option value="rojo">Rojo</option>
-                    </select>
-                  </label>
-                  <label>N.º de declaración<input name="numero" maxLength={60} /></label>
-                  <label>Agente de aduana<input name="agente" maxLength={120} /></label>
-                  <label>Llegada a frontera (Bolivia)<input type="datetime-local" name="llegada" /></label>
-                  <label>Asignación de canal (Bolivia)<input type="datetime-local" name="canal_en" /></label>
-                  <label>Levante (Bolivia)<input type="datetime-local" name="levante" /></label>
-                  <label>Salida / cruce (Bolivia)<input type="datetime-local" name="salida" /></label>
-                  <label>Notas<input name="notas" maxLength={500} /></label>
-                </FormularioAccion>
-              </details>
-            ) : null}
-          </div>
-        )}
+        {conAduana && cruzaFrontera(a) && (() => {
+          const pasos = pasosDe(a.id);
+          const puedeAduana = permisos.editaOperacion;
+          const ultimo = pasos[pasos.length - 1];
+          const hito = (titulo: string, valor: string | null) => (
+            <li className={valor ? 'hecho' : ''}><span className="hito-titulo">{titulo}</span><span className="hito-valor">{valor ? formatoHora(valor) : 'Pendiente'}</span></li>
+          );
+          return (
+            <section className="aduana-camion" aria-label="Aduana y frontera">
+              <div className="aduana-cabecera">
+                <h4>Aduana y frontera</h4>
+                {ultimo?.canal
+                  ? <span className={`canal canal-${ultimo.canal}`}>Canal {ultimo.canal}</span>
+                  : <span className="canal canal-pendiente">Sin registrar</span>}
+              </div>
+              {pasos.length === 0 ? (
+                <p className="ayuda" style={{ margin: '4px 0 0' }}>Todavía no hay datos de aduana para este camión.</p>
+              ) : pasos.map((p) => (
+                <div key={p.frontera_id} className="aduana-paso">
+                  <div className="aduana-paso-titulo">
+                    <strong>{p.frontera?.nombre ?? 'Frontera'}</strong>
+                    {p.numero_declaracion && <span> · Declaración {p.numero_declaracion}</span>}
+                    {p.agente && <span> · Agente: {p.agente}</span>}
+                  </div>
+                  <ol className="aduana-hitos">
+                    {hito('Llegada', p.llegada_en)}
+                    {hito('Canal', p.canal_en)}
+                    {hito('Levante', p.levante_en)}
+                    {hito('Salida', p.salida_en)}
+                  </ol>
+                  {p.notas && <p className="detalle" style={{ margin: '6px 0 0' }}>{p.notas}</p>}
+                </div>
+              ))}
+              {puedeAduana && (
+                <details className="aduana-registro no-imprimir" open={pasos.length === 0 && (a.etapa === 'en_frontera')}>
+                  <summary className="boton dorado">{pasos.length ? 'Completar o corregir la aduana' : 'Registrar la aduana'}</summary>
+                  <FormularioAccion accion={registrarPasoFrontera.bind(null, a.id, id)} boton="Guardar aduana">
+                    <p className="ayuda">Anote lo que informa el agente de aduana. Un campo en blanco no borra lo ya registrado. Si no anota la llegada o la salida, se toman del recorrido del camión.</p>
+                    <div className="aduana-grilla">
+                      <label>Paso de frontera
+                        <select name="frontera" required defaultValue={pasos[0]?.frontera_id ?? fronteras.find((f) => f.nombre.toLowerCase().includes(m.destino?.pais === 'CL' ? 'tambo' : 'desaguadero'))?.id ?? ''}>
+                          <option value="" disabled>Elija…</option>
+                          {fronteras.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
+                        </select>
+                      </label>
+                      <fieldset className="aduana-canales">
+                        <legend>Canal asignado</legend>
+                        {(['verde', 'amarillo', 'rojo'] as const).map((c) => (
+                          <label key={c} className={`opcion-canal canal-${c}`}>
+                            <input type="radio" name="canal" value={c} defaultChecked={ultimo?.canal === c} />
+                            {c.charAt(0).toUpperCase() + c.slice(1)}
+                          </label>
+                        ))}
+                      </fieldset>
+                      <label>N.º de declaración (DIM/DUA)<input name="numero" maxLength={60} placeholder="Ej.: 2026-211-C-1234" /></label>
+                      <label>Agente de aduana<input name="agente" maxLength={120} placeholder="Nombre de la agencia" /></label>
+                    </div>
+                    <fieldset className="aduana-horas">
+                      <legend>Horas (hora de Bolivia)</legend>
+                      <label>1. Llegada a frontera<input type="datetime-local" name="llegada" defaultValue={aFechaHoraBolivia(pasos[0]?.llegada_en ?? null)} /></label>
+                      <label>2. Asignación de canal<input type="datetime-local" name="canal_en" defaultValue={aFechaHoraBolivia(pasos[0]?.canal_en ?? null)} /></label>
+                      <label>3. Levante<input type="datetime-local" name="levante" defaultValue={aFechaHoraBolivia(pasos[0]?.levante_en ?? null)} /></label>
+                      <label>4. Salida / cruce<input type="datetime-local" name="salida" defaultValue={aFechaHoraBolivia(pasos[0]?.salida_en ?? null)} /></label>
+                    </fieldset>
+                    <label>Notas<textarea name="notas" maxLength={500} rows={2} placeholder="Ej.: aforo físico por revisión de etiquetas" defaultValue={pasos[0]?.notas ?? ''} /></label>
+                  </FormularioAccion>
+                </details>
+              )}
+            </section>
+          );
+        })()}
         {conLlegadaDestino && !intermedio(a.id) && a.etapa !== 'programado' && a.etapa !== 'cancelado' && permisos.editaOperacion && (
           <details className="agregar no-imprimir">
             <summary>{llegadaDestino.get(a.id) ? 'Corregir la llegada a destino' : 'Anotar la llegada a destino'}</summary>

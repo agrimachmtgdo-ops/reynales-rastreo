@@ -530,8 +530,7 @@ a.etiqueta.carga-pasada:hover { text-decoration: underline; }
   .tabla-tarjetas .boton { margin-top: 6px; }
 }
 
-/* =====================================================================
-   Diseño v2 — aspecto profesional en todo el panel.
+/* ==============================================================   Diseño v2 — aspecto profesional en todo el panel.
    Superficies neutras, sombras suaves, un solo color por estado
    (el mismo en indicadores, etiquetas, tarjetas y mapa), botones
    secundarios con borde, texto secundario con buen contraste.
@@ -1428,11 +1427,45 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .flecha-leyenda { display: inline-block; margin-right: 5px; color: var(--cafe); font-size: 11px; transform: rotate(-90deg); }
 
 /* Aduana y frontera (ola 2, entrega 5) */
-.aduana-camion { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--borde, #ddd); }
-.canal { display: inline-block; padding: 0 6px; border-radius: 4px; font-weight: 600; font-size: 0.85em; }
+.aduana-camion { margin: 12px 0 4px; padding: 14px 16px; background: #fbf7ef; border: 1px solid var(--borde); border-left: 4px solid var(--dorado); border-radius: 10px; }
+.aduana-cabecera { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.aduana-cabecera h4 { margin: 0; font-size: 16px; color: var(--cafe); }
+.canal { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 13px; text-transform: capitalize; }
 .canal-verde { background: #d8efdf; color: #00632a; }
-.canal-amarillo { background: #fbefc4; color: #7a5a00; }
+.canal-amarillo { background: #fbefc4; color: #6b4f00; }
 .canal-rojo { background: #f3d6d2; color: #9b1c12; }
+.canal-pendiente { background: #ece6db; color: #5a4a3a; text-transform: none; }
+.aduana-paso { margin-top: 10px; }
+.aduana-paso-titulo { font-size: 14px; }
+.aduana-hitos { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; padding: 0; }
+.aduana-hitos li { background: var(--blanco); border: 1px solid var(--borde); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; font-size: 13px; }
+.aduana-hitos li.hecho { border-color: #9fd3b0; }
+.aduana-hitos .hito-titulo { color: #6b5a48; font-size: 12px; }
+.aduana-hitos .hito-valor { font-weight: 600; }
+.aduana-hitos li:not(.hecho) .hito-valor { color: #8a7a68; font-weight: 400; }
+.aduana-registro { margin-top: 12px; }
+.aduana-registro > summary { list-style: none; display: inline-flex; align-items: center; min-height: 44px; }
+.aduana-registro > summary::-webkit-details-marker { display: none; }
+.aduana-registro > summary::before { content: '+'; margin-right: 8px; font-size: 18px; line-height: 1; }
+.aduana-registro[open] > summary::before { content: '–'; }
+.aduana-registro form { margin-top: 12px; padding: 14px; background: var(--blanco); border: 1px solid var(--borde); border-radius: 10px; }
+.aduana-grilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.aduana-registro fieldset { border: 0; padding: 0; margin: 0 0 10px; min-width: 0; }
+.aduana-registro legend { font-size: 13px; font-weight: 600; color: var(--cafe); margin-bottom: 6px; padding: 0; }
+.aduana-canales { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
+.aduana-canales legend { width: 100%; }
+.opcion-canal { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 2px solid transparent; cursor: pointer; margin: 0; }
+.opcion-canal input { width: auto; margin: 0; accent-color: currentColor; }
+.opcion-canal:has(input:checked) { border-color: currentColor; }
+.opcion-canal:has(input:focus-visible) { outline: 2px solid var(--cafe); outline-offset: 2px; }
+.aduana-horas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; }
+.aduana-horas legend { grid-column: 1 / -1; }
+@media (max-width: 900px) {
+  .aduana-horas, .aduana-hitos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .aduana-grilla { grid-template-columns: 1fr; }
+}
 
 /* ---- Usuarios: casillas de perfiles (uno o más) ---- */
 .casillas-perfiles { display: flex; flex-wrap: wrap; column-gap: 20px; align-items: center; }
