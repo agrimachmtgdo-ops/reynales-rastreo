@@ -18,7 +18,7 @@ export default async function PaginaIndicadores() {
 
   return (
     <>
-      <NavReportes activa="indicadores" esComercial={permisos.soloClientesPropios} />
+      <NavReportes activa="indicadores" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} />
       <section className="tarjeta">
         <h1 style={{ marginTop: 0 }}>Indicadores y metas</h1>
         <p className="ayuda">

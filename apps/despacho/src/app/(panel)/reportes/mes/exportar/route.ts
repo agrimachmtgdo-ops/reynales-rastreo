@@ -3,6 +3,9 @@ import { fichasTransportistas, hoyBolivia, servicioPor, tiempos } from '@/lib/re
 import { cumplimientoPorCliente, motivoFalla, textoCausa } from '@/lib/cumplimiento';
 import { formatoFecha } from '@/lib/pedidos';
 import { libroXlsx, type Hoja } from '@/lib/xlsx';
+import { cargarCostos } from '@/lib/costosServidor';
+import { hojaCamiones } from '@/lib/costosExcel';
+import { resumirCostos } from '@/lib/costos';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,6 +74,16 @@ export async function GET(req: Request) {
       filas: fichasTransportistas(d.filas, d.metas.senal_pct / 100).map((t) => [t.nombre, t.viajes, redondear(t.toneladas, 2), redondear(t.duracionMediana),
         porcentaje(t.pctSenal), t.viajesSenalBaja, t.conIncidencias, t.etapasChofer, t.etapasSistema, t.etapasDespacho]),
     });
+  }
+
+  // Reportes R6: hoja de costos para administración, logística y gerencia (si la migración ya está).
+  if (d.veCostos) {
+    const costos = await cargarCostos(d.actual.desde, d.actual.hasta);
+    if (!costos.error) {
+      const r = resumirCostos(costos.camiones);
+      const lineas = [...titulo, `Costo total Bs ${Math.round(r.total)} · costo por TN ${r.costoPorTn === null ? '—' : `Bs ${Math.round(r.costoPorTn)}`} · ${r.sinTarifa} de ${r.camiones} camiones sin tarifa · USD a ${costos.tipoCambio} Bs`];
+      hojas.push(hojaCamiones(costos.camiones, lineas, 'Costos'));
+    }
   }
 
   return new Response(new Uint8Array(libroXlsx(hojas)), {

@@ -47,6 +47,8 @@ export interface Permisos {
   soloClientesPropios: boolean;
   /** Inspección, lotes, balanza y cierre de carga: administrador, logística o almacén. */
   registraCarga: boolean;
+  /** Costo del flete: administrador, logística o gerencia (puede_ver_costos en la base). */
+  veCostos: boolean;
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
@@ -64,5 +66,6 @@ export function permisosDe(valor: unknown): Permisos {
     cargaPedidos: esAdmin || esComercial,
     soloClientesPropios: esComercial && !editaOperacion && !tiene('gerencia'),
     registraCarga: editaOperacion || tiene('almacen'),
+    veCostos: editaOperacion || tiene('gerencia'),
   };
 }

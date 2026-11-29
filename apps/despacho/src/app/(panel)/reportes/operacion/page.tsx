@@ -23,7 +23,7 @@ export default async function PaginaOperacion({ searchParams }: { searchParams: 
   ]);
   return (
     <>
-      <NavReportes activa="operacion" esComercial={permisos.soloClientesPropios} />
+      <NavReportes activa="operacion" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} />
       {actual.error
         ? <div className="tarjeta mensaje-error">No se pudo armar el reporte: {actual.error}</div>
         : <ContenidoReporte filtros={filtros} filas={actual.filas} filasAnteriores={previo.filas} metas={metas}

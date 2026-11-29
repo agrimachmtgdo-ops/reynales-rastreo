@@ -37,7 +37,7 @@ export default async function PaginaTendencia({ searchParams }: { searchParams: 
 
   return (
     <>
-      <NavReportes activa="tendencia" esComercial={permisos.soloClientesPropios} />
+      <NavReportes activa="tendencia" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} />
       <section className="tarjeta">
         <div className="titulo-reporte">
           <div>

@@ -461,3 +461,25 @@ export async function registrarPasoFrontera(asignacionId: string, misionId: stri
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Aduana guardada.' };
 }
+
+/** Reportes R6: ajuste al costo del flete de un camión (monto vacío = quitar el ajuste). */
+export async function fijarAjusteCosto(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const textoMonto = texto(f, 'monto');
+  // Acepta «1.250,50» y «1250.50».
+  const monto = textoMonto === null ? null : Number(/,\d{1,2}$/.test(textoMonto) ? textoMonto.replace(/\./g, '').replace(',', '.') : textoMonto.replace(/,/g, ''));
+  if (monto !== null && (!Number.isFinite(monto) || Math.abs(monto) > 1_000_000)) {
+    return { ok: false, mensaje: 'Escriba un monto, por ejemplo 350 o -200 para un descuento.', campo: 'monto', errorCampo: 'Monto no válido.' };
+  }
+  const moneda = texto(f, 'moneda') === 'USD' ? 'USD' : 'BOB';
+  const motivo = texto(f, 'motivo');
+  if (monto !== null && !motivo) return { ok: false, mensaje: 'Escriba el motivo del ajuste.', campo: 'motivo', errorCampo: 'Obligatorio con un monto.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_ajuste_costo', { p_asignacion: asignacionId, p_monto: monto, p_moneda: moneda, p_motivo: motivo });
+  if (error) {
+    const falta = error.message.includes('Could not find the function');
+    return { ok: false, mensaje: falta ? 'Falta aplicar la migración del costo del flete en Supabase.' : error.message };
+  }
+  revalidatePath(`/misiones/${misionId}`);
+  revalidatePath('/reportes/costos');
+  return { ok: true, mensaje: monto === null ? 'Ajuste quitado.' : 'Ajuste guardado.' };
+}

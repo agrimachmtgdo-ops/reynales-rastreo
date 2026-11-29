@@ -46,7 +46,7 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
 
   return (
     <>
-      <NavReportes activa={vista === 'transportistas' ? 'transportistas' : 'cumplimiento'} esComercial={esComercial} />
+      <NavReportes activa={vista === 'transportistas' ? 'transportistas' : 'cumplimiento'} esComercial={esComercial} veCostos={permisos.veCostos} />
       <section className="tarjeta">
         <div className="titulo-reporte">
           <div>

@@ -19,6 +19,8 @@ export interface DatosMes {
   enviosAnt: EnvioCumplimiento[];
   metas: Metas;
   esComercial: boolean;
+  /** Administración, logística o gerencia: el Excel del mes lleva la hoja de costos. */
+  veCostos: boolean;
   error?: string;
 }
 
@@ -46,7 +48,7 @@ export async function cargarDatosMes(mes: string): Promise<DatosMes> {
   return {
     mes, actual, previo, filas, filasAnt,
     envios: cum.datos?.envios ?? [], enviosAnt: cumAnt.datos?.envios ?? [],
-    metas, esComercial: permisos.soloClientesPropios,
+    metas, esComercial: permisos.soloClientesPropios, veCostos: permisos.veCostos,
     error: rep.error ?? cum.error,
   };
 }

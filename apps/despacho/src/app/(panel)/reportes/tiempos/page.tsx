@@ -75,7 +75,7 @@ export default async function PaginaTiempos({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <NavReportes activa="tiempos" esComercial={false} />
+      <NavReportes activa="tiempos" esComercial={false} veCostos={permisos.veCostos} />
       <section className="tarjeta">
         <div className="titulo-reporte">
           <div>

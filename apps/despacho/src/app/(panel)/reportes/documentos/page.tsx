@@ -82,7 +82,7 @@ export default async function PaginaDocumentos({ searchParams }: { searchParams:
 
   return (
     <>
-      <NavReportes activa="documentos" esComercial={esComercial} />
+      <NavReportes activa="documentos" esComercial={esComercial} veCostos={permisos.veCostos} />
       <section className="tarjeta">
         <div className="titulo-reporte">
           <div>

@@ -27,7 +27,7 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
 
   return (
     <>
-      <NavReportes activa="mes" esComercial={d.esComercial} />
+      <NavReportes activa="mes" esComercial={d.esComercial} veCostos={d.veCostos} />
       <section className="tarjeta reporte-mes">
         <div className="titulo-reporte">
           <div className="reporte-mes-cabeza">

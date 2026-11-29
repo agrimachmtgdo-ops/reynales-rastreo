@@ -72,7 +72,7 @@ export default async function PaginaCalidadCarga({ searchParams }: { searchParam
 
   return (
     <>
-      <NavReportes activa="calidad" esComercial={false} />
+      <NavReportes activa="calidad" esComercial={false} veCostos={permisos.veCostos} />
       <section className="tarjeta">
         <div className="titulo-reporte">
           <div>
