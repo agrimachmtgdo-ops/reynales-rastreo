@@ -1,8 +1,7 @@
 'use client';
 // Selector de ubicación sobre el mapa de Google (con vista satélite para marcar el portón exacto).
 import { useEffect } from 'react';
-import { APIProvider, ControlPosition, Map, MapControl, useMap } from '@vis.gl/react-google-maps';
-import BuscadorLugar, { type LugarElegido } from './BuscadorLugar';
+import { APIProvider, Map, useMap } from '@vis.gl/react-google-maps';
 import { MARCA } from '@reynales/shared';
 import type { UbicacionCercana } from '@/lib/ubicacion-avisos';
 
@@ -13,13 +12,33 @@ interface Props {
   radio: number;
   alElegir: (lat: number, lon: number) => void;
   otras: UbicacionCercana[];
-  /** Al elegir un lugar en el buscador (para completar ciudad y país). */
-  alElegirLugar?: (l: LugarElegido) => void;
-  /** Texto del campo Ciudad, para buscarlo en el mapa mientras se escribe. */
-  consulta?: string;
+  /** Lugar elegido en el buscador de Ciudad: el mapa va ahí y muestra un alfiler de referencia. */
+  destino?: DestinoMapa | null;
 }
 
-function Capas({ punto, radio, alElegir, otras }: Omit<Props, 'alElegirLugar' | 'consulta'>) {
+export interface DestinoMapa {
+  nombre: string;
+  centro: { lat: number; lng: number } | null;
+  vista: google.maps.LatLngBoundsLiteral | null;
+}
+
+function IrADestino({ destino }: { destino?: DestinoMapa | null }) {
+  const mapa = useMap();
+  useEffect(() => {
+    if (!mapa || !destino) return;
+    if (destino.vista) mapa.fitBounds(destino.vista);
+    else if (destino.centro) { mapa.panTo(destino.centro); mapa.setZoom(16); }
+    if (!destino.centro) return;
+    const alfiler = new google.maps.Marker({
+      map: mapa, position: destino.centro, zIndex: 5, clickable: false,
+      title: `${destino.nombre}: haga clic en el punto exacto para guardarlo`,
+    });
+    return () => alfiler.setMap(null);
+  }, [mapa, destino]);
+  return null;
+}
+
+function Capas({ punto, radio, alElegir, otras }: Omit<Props, 'destino'>) {
   const mapa = useMap();
 
   useEffect(() => {
@@ -73,7 +92,7 @@ function Capas({ punto, radio, alElegir, otras }: Omit<Props, 'alElegirLugar' | 
 }
 
 export default function MapaSelectorGoogle(props: Props & { clave: string }) {
-  const { clave, alElegirLugar, consulta, ...resto } = props;
+  const { clave, destino, ...resto } = props;
   return (
     <APIProvider apiKey={clave} language="es" region="BO">
       <Map
@@ -88,9 +107,7 @@ export default function MapaSelectorGoogle(props: Props & { clave: string }) {
         style={{ width: '100%', height: '100%' }}
       >
         <Capas {...resto} />
-        <MapControl position={ControlPosition.TOP_CENTER}>
-          <BuscadorLugar alElegirLugar={alElegirLugar} consulta={consulta} />
-        </MapControl>
+        <IrADestino destino={destino} />
       </Map>
     </APIProvider>
   );

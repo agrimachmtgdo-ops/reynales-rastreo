@@ -1,45 +1,53 @@
 'use client';
-// Buscador de lugares sobre el mapa de Ubicaciones (Google Places, sugerencias mientras se escribe).
+// Campo de texto con sugerencias de Google Places mientras se escribe (Bolivia, Perú y Chile).
 //
-// Solo mueve el mapa al lugar elegido y muestra un alfiler de referencia: las coordenadas que se
-// guardan son las del clic del usuario en el punto exacto (las de Google no se pueden guardar).
+// Se usa como campo «Ciudad» del formulario de Ubicaciones. Al elegir una sugerencia, avisa el lugar
+// para mover el mapa: las coordenadas que se guardan son las del clic del usuario en el punto exacto
+// (las de Google no se pueden guardar).
 import { useEffect, useRef, useState } from 'react';
-import { useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
+import { useMapsLibrary } from '@vis.gl/react-google-maps';
 
 export interface LugarElegido {
   nombre: string;
   ciudad: string | null;
   /** Código de país en mayúsculas (BO, PE, CL…). */
   pais: string | null;
+  /** true si es una ciudad o zona; false si es una empresa, calle o lugar concreto. */
+  esCiudad: boolean;
+  centro: { lat: number; lng: number } | null;
+  vista: google.maps.LatLngBoundsLiteral | null;
 }
 
 const PAISES = ['bo', 'pe', 'cl'];
 
-export default function BuscadorLugar({ alElegirLugar, consulta }: {
+export default function BuscadorLugar({ name, valorInicial = '', placeholder, alElegirLugar }: {
+  /** Nombre del campo en el formulario (el texto se guarda tal cual). */
+  name?: string;
+  valorInicial?: string;
+  placeholder?: string;
   alElegirLugar?: (l: LugarElegido) => void;
-  /** Texto escrito en otro campo (Ciudad) que también busca en el mapa. */
-  consulta?: string;
 }) {
   const places = useMapsLibrary('places');
-  const mapa = useMap();
-  const [texto, setTexto] = useState('');
+  const [texto, setTexto] = useState(valorInicial);
+  const [abierta, setAbierta] = useState(false);
   const [sugerencias, setSugerencias] = useState<google.maps.places.AutocompleteSuggestion[]>([]);
   const [activa, setActiva] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const token = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
-  const alfiler = useRef<google.maps.Marker | null>(null);
-  const ultimaElegida = useRef('');
+  const campo = useRef<HTMLInputElement>(null);
 
-  // Lo que se escribe en el campo Ciudad del formulario también busca aquí.
+  // Si el formulario se limpia después de guardar, vuelve al valor inicial.
   useEffect(() => {
-    if (consulta === undefined) return;
-    ultimaElegida.current = '';
-    setTexto(consulta);
-  }, [consulta]);
+    const formulario = campo.current?.form;
+    if (!formulario) return;
+    const limpiar = () => { setTexto(valorInicial); setSugerencias([]); setError(null); };
+    formulario.addEventListener('reset', limpiar);
+    return () => formulario.removeEventListener('reset', limpiar);
+  }, [valorInicial]);
 
   // Sugerencias con una pausa corta al escribir (menos consultas).
   useEffect(() => {
-    if (!places || texto.trim().length < 3 || texto === ultimaElegida.current) {
+    if (!places || !abierta || texto.trim().length < 3) {
       setSugerencias([]);
       return;
     }
@@ -52,7 +60,6 @@ export default function BuscadorLugar({ alElegirLugar, consulta }: {
         includedRegionCodes: PAISES,
         language: 'es',
         region: 'bo',
-        locationBias: mapa?.getBounds() ?? undefined,
       })
         .then(({ suggestions }) => {
           if (!vigente) return;
@@ -61,42 +68,35 @@ export default function BuscadorLugar({ alElegirLugar, consulta }: {
           setActiva(0);
         })
         .catch(() => {
-          if (vigente) setError('La búsqueda de lugares aún no está habilitada en Google Cloud (Places API). Mientras tanto, use el enlace de Google Maps o haga clic en el mapa.');
+          if (vigente) setError('Las sugerencias de Google no están disponibles ahora. Puede escribir la ciudad y marcar el punto en el mapa.');
         });
     }, 300);
     return () => { vigente = false; clearTimeout(t); };
-  }, [texto, places, mapa]);
-
-  // Quita el alfiler al cerrar el mapa.
-  useEffect(() => () => { alfiler.current?.setMap(null); }, []);
+  }, [texto, places, abierta]);
 
   async function elegir(s: google.maps.places.AutocompleteSuggestion) {
     const prediccion = s.placePrediction;
-    if (!prediccion || !mapa) return;
+    if (!prediccion) return;
     const titulo = prediccion.mainText?.text ?? prediccion.text.text;
-    ultimaElegida.current = titulo;
-    setTexto(titulo);
+    setAbierta(false);
     setSugerencias([]);
     try {
       const lugar = prediccion.toPlace();
-      await lugar.fetchFields({ fields: ['displayName', 'location', 'viewport', 'addressComponents'] });
+      await lugar.fetchFields({ fields: ['displayName', 'location', 'viewport', 'addressComponents', 'types'] });
       token.current = null; // la sesión termina con el detalle del lugar
-      if (lugar.viewport) mapa.fitBounds(lugar.viewport);
-      else if (lugar.location) { mapa.panTo(lugar.location); mapa.setZoom(16); }
-      if (lugar.location) {
-        alfiler.current?.setMap(null);
-        alfiler.current = new google.maps.Marker({
-          map: mapa, position: lugar.location, zIndex: 5, clickable: false,
-          title: `${lugar.displayName ?? titulo}: haga clic en el punto exacto para guardarlo`,
-        });
-      }
       const componentes = lugar.addressComponents ?? [];
       const de = (tipo: string) => componentes.find((c) => c.types.includes(tipo));
       const ciudad = de('locality') ?? de('administrative_area_level_3') ?? de('administrative_area_level_2');
+      const tipos = lugar.types ?? [];
+      const esCiudad = tipos.some((t) => t === 'locality' || t === 'political' || t.startsWith('administrative_area') || t === 'sublocality');
+      setTexto(ciudad?.longText ?? titulo);
       alElegirLugar?.({
         nombre: lugar.displayName ?? titulo,
         ciudad: ciudad?.longText ?? null,
         pais: de('country')?.shortText?.toUpperCase() ?? null,
+        esCiudad,
+        centro: lugar.location ? lugar.location.toJSON() : null,
+        vista: lugar.viewport ? lugar.viewport.toJSON() : null,
       });
     } catch {
       setError('No se pudo abrir ese lugar. Intente con otro nombre.');
@@ -106,17 +106,19 @@ export default function BuscadorLugar({ alElegirLugar, consulta }: {
   return (
     <div className="buscador-lugar">
       <input
-        type="search"
+        ref={campo}
+        name={name}
         value={texto}
-        onChange={(e) => { setTexto(e.target.value); ultimaElegida.current = ''; }}
+        autoComplete="off"
+        onChange={(e) => { setTexto(e.target.value); setAbierta(true); }}
+        onBlur={() => setTimeout(() => setSugerencias([]), 150)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') { e.preventDefault(); if (sugerencias[activa]) void elegir(sugerencias[activa]!); }
+          if (e.key === 'Enter' && sugerencias.length) { e.preventDefault(); if (sugerencias[activa]) void elegir(sugerencias[activa]!); }
           else if (e.key === 'ArrowDown') { e.preventDefault(); setActiva((i) => Math.min(i + 1, sugerencias.length - 1)); }
           else if (e.key === 'ArrowUp') { e.preventDefault(); setActiva((i) => Math.max(i - 1, 0)); }
           else if (e.key === 'Escape') setSugerencias([]);
         }}
-        placeholder="Buscar ciudad, empresa o lugar…"
-        aria-label="Buscar un lugar en el mapa"
+        placeholder={placeholder}
         aria-autocomplete="list"
         aria-expanded={sugerencias.length > 0}
         role="combobox"
