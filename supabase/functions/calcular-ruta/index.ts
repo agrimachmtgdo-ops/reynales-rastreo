@@ -32,6 +32,18 @@ function responder(cuerpo: unknown, estado = 200) {
 }
 const fallo = (mensaje: string, estado: number) => responder({ error: mensaje }, estado);
 
+/** Clave pública del proyecto: la antigua (anon) o, en proyectos nuevos, la primera «publishable». */
+function clavePublica(): string {
+  const anon = Deno.env.get('SUPABASE_ANON_KEY');
+  if (anon) return anon;
+  try {
+    const claves = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') ?? '{}') as Record<string, string>;
+    return claves.default ?? Object.values(claves)[0] ?? '';
+  } catch {
+    return '';
+  }
+}
+
 interface Entrada {
   nombre?: unknown;
   origen_id?: unknown;
@@ -78,7 +90,7 @@ Deno.serve(async (req) => {
   // Las alternativas solo existen para un trayecto sin puntos de paso (regla de OpenRouteService).
   const alternativas = entrada.alternativas === true && pasos.length === 0;
 
-  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, clavePublica(), {
     global: { headers: { Authorization: autorizacion } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
