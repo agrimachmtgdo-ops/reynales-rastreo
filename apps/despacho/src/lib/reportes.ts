@@ -310,6 +310,8 @@ const MOTIVOS: Record<string, string> = {
   salto_ubicacion: 'Saltos de GPS',
   ubicacion_simulada: 'GPS simulado',
   inicio_lejos_de_origen: 'Inició lejos de fábrica',
+  desvio_ruta: 'Salió de la ruta',
+  detencion_larga: 'Parada larga fuera de un lugar conocido',
 };
 export const textoMotivo = (m: string) => MOTIVOS[m] ?? m.replace(/_/g, ' ');
 

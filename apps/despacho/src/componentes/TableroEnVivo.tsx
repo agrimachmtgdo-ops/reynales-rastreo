@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ETIQUETA_ETAPA } from '@reynales/shared';
 import { crearClienteNavegador } from '@/lib/supabase/client';
+import { conDesvios } from '@/lib/desvios';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import { salioSinLotes } from '@/lib/lotes';
 import { CLAVE_MAPA_GOOGLE, type EstelaCamion, type RutaMision } from '@/lib/mapa-google';
@@ -141,7 +142,7 @@ export default function TableroEnVivo({
       .select(SELECT_ASIGNACION_EN_VIVO)
       .not('etapa', 'in', '(entregado,cancelado)')
       .order('ultima_senal', { ascending: false, nullsFirst: false });
-    if (data) setAsignaciones(data as unknown as AsignacionEnVivo[]);
+    if (data) setAsignaciones(await conDesvios(supabase, data as unknown as AsignacionEnVivo[]));
     setAhora(Date.now());
     if (CLAVE_MAPA_GOOGLE) void recargarRutas();
   }, []);
@@ -191,6 +192,7 @@ export default function TableroEnVivo({
                   ultima_velocidad_kmh: nueva.ultima_velocidad_kmh ?? a.ultima_velocidad_kmh,
                   ultima_senal: nueva.ultima_senal ?? a.ultima_senal,
                   detenido_desde: nueva.detenido_desde !== undefined ? nueva.detenido_desde : a.detenido_desde,
+                  desvio_desde: nueva.desvio_desde !== undefined ? nueva.desvio_desde : a.desvio_desde,
                 }
               : a,
           );
@@ -199,7 +201,7 @@ export default function TableroEnVivo({
         const { data } = await supabase.from('asignaciones').select(SELECT_ASIGNACION_EN_VIVO).eq('id', id).maybeSingle();
         setAsignaciones((previas) => {
           const resto = previas.filter((a) => a.id !== id);
-          const fila = data as unknown as AsignacionEnVivo | null;
+          const fila = data ? { ...(data as unknown as AsignacionEnVivo), desvio_desde: nueva?.desvio_desde ?? null } : null;
           if (!fila || fila.etapa === 'entregado' || fila.etapa === 'cancelado') return resto;
           return [fila, ...resto];
         });
@@ -239,6 +241,24 @@ export default function TableroEnVivo({
       new Notification('Camión sin señal', { body: `${placas}: más de 30 min sin enviar ubicación.` });
     }
   }, [asignaciones, ahora, avisos, minDetenido]);
+
+  // Desvíos: aviso cuando un camión sale del corredor de su ruta (una vez por salida).
+  const desviosVistos = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const claves = new Set(asignaciones.filter((a) => a.desvio_desde).map((a) => `${a.id}:${a.desvio_desde}`));
+    if (desviosVistos.current === null) {
+      desviosVistos.current = claves;
+      return;
+    }
+    const nuevos = asignaciones.filter((a) => a.desvio_desde && !desviosVistos.current!.has(`${a.id}:${a.desvio_desde}`));
+    desviosVistos.current = claves;
+    if (!avisos || nuevos.length === 0) return;
+    pitar();
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      const placas = nuevos.map((a) => a.vehiculo?.placa ?? 'sin placa').join(', ');
+      new Notification('Camión fuera de ruta', { body: `${placas}: salió del corredor de su ruta.` });
+    }
+  }, [asignaciones, avisos]);
 
   // Emergencias: pitido triple y notificación SIEMPRE (no depende del botón de avisos).
   // Las que ya estaban al abrir la página no suenan; se ven en la franja roja.
@@ -366,6 +386,11 @@ export default function TableroEnVivo({
                   <span className="etiqueta sin-peso">Sin peso de balanza</span>
                 )}
                 {salioSinLotes(a) && <span className="etiqueta sin-peso">Sin lotes</span>}
+                {a.desvio_desde && (
+                  <span className="etiqueta desvio" title={`Fuera del corredor de su ruta desde ${formatoHora(a.desvio_desde)}`}>
+                    Fuera de ruta · {haceCuanto(a.desvio_desde, ahora)}
+                  </span>
+                )}
                 {avanceDe.get(a.id)?.avance_pct != null && (
                   <span className="detalle">
                     Ruta: {avanceDe.get(a.id)!.avance_pct} % · faltan {Math.round(avanceDe.get(a.id)!.restante_km ?? 0)} km

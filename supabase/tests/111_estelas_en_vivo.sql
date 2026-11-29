@@ -25,18 +25,18 @@ create function pg_temp.punto(lat double precision, lon double precision) return
 $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text), pg_temp.como(uuid) to authenticated, anon;
 
-insert into auth.users (email) values ('log110@reynales.test') returning id as log \gset
-insert into auth.users (email) values ('nadie110@reynales.test') returning id as nadie \gset
+insert into auth.users (email) values ('log111@reynales.test') returning id as log \gset
+insert into auth.users (email) values ('nadie111@reynales.test') returning id as nadie \gset
 update public.usuarios set activo = true, rol = 'despacho' where id = :'log';
 select id as fab from public.ubicaciones where tipo = 'fabrica' order by nombre limit 1 \gset
 select id as lpz from public.ubicaciones where nombre = 'La Paz' \gset
-insert into public.clientes (razon_social, pais) values ('Cliente 110', 'BO') returning id as cli \gset
-insert into public.transportistas (razon_social) values ('Trans 110') returning id as t1 \gset
-insert into public.conductores (transportista_id, nombre) values (:'t1', 'Chofer 110') returning id as c1 \gset
-insert into public.vehiculos (transportista_id, placa) values (:'t1', '1100ABC') returning id as v1 \gset
-insert into public.vehiculos (transportista_id, placa) values (:'t1', '1101ABC') returning id as v2 \gset
-insert into public.vehiculos (transportista_id, placa) values (:'t1', '1102ABC') returning id as v3 \gset
-insert into public.misiones (cliente_id, origen_id, destino_id, factura) values (:'cli', :'fab', :'lpz', 'F-110') returning id as m1 \gset
+insert into public.clientes (razon_social, pais) values ('Cliente 111', 'BO') returning id as cli \gset
+insert into public.transportistas (razon_social) values ('Trans 111') returning id as t1 \gset
+insert into public.conductores (transportista_id, nombre) values (:'t1', 'Chofer 111') returning id as c1 \gset
+insert into public.vehiculos (transportista_id, placa) values (:'t1', '1110EST') returning id as v1 \gset
+insert into public.vehiculos (transportista_id, placa) values (:'t1', '1111EST') returning id as v2 \gset
+insert into public.vehiculos (transportista_id, placa) values (:'t1', '1112EST') returning id as v3 \gset
+insert into public.misiones (cliente_id, origen_id, destino_id, factura) values (:'cli', :'fab', :'lpz', 'F-111') returning id as m1 \gset
 insert into public.asignaciones (mision_id, transportista_id, conductor_id, vehiculo_id) values (:'m1', :'t1', :'c1', :'v1') returning id as a1 \gset
 insert into public.asignaciones (mision_id, transportista_id, conductor_id, vehiculo_id) values (:'m1', :'t1', :'c1', :'v2') returning id as a2 \gset
 insert into public.asignaciones (mision_id, transportista_id, conductor_id, vehiculo_id) values (:'m1', :'t1', :'c1', :'v3') returning id as a3 \gset

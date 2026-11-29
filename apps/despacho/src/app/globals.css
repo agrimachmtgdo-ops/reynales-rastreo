@@ -891,6 +891,8 @@ textarea { line-height: 1.5; }
 .boton.boton-chico { min-height: 40px; padding: 6px 12px; font-size: 14px; }
 .alerta-sin-peso { margin: 8px 0 12px; padding: 10px 12px; border-radius: 10px; background: #fdecea; border: 1px solid #f3c1bb; border-left: 4px solid var(--rojo); color: #7a1f14; font-size: 15px; }
 .camion .etiqueta.sin-peso { display: inline-block; margin-top: 4px; align-self: flex-start; }
+.etiqueta.desvio { background: #fbe3c4; color: #8a4b00; font-weight: 600; }
+.camion .etiqueta.desvio { display: inline-block; margin-top: 4px; align-self: flex-start; }
 
 /* ---- Lista de misiones ---- */
 .tabla-misiones td { vertical-align: top; }
