@@ -47,6 +47,9 @@ export default function SelectorUbicacion({
   const [enlace, setEnlace] = useState('');
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [buscando, setBuscando] = useState(false);
+  // Texto del campo Ciudad: se busca en el mapa mientras se escribe.
+  const [consultaCiudad, setConsultaCiudad] = useState<string | undefined>(undefined);
+  const buscoDesdeCiudad = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
 
   // Lee el tipo y el país del resto del formulario: el tipo sugiere el radio y el país se usa en el aviso.
@@ -64,15 +67,24 @@ export default function SelectorUbicacion({
     formulario.addEventListener('change', leer);
     // Si el formulario se limpia después de guardar, volver a los valores iniciales.
     const limpiar = () => {
-      setLat(latInicial); setLon(lonInicial); setEnlace(''); setAviso(null);
+      setLat(latInicial); setLon(lonInicial); setEnlace(''); setAviso(null); setConsultaCiudad('');
       radioTocado.current = !esNueva;
       setRadio(radioInicial ?? String(RADIO_POR_TIPO.destino));
       setTimeout(() => leer(), 0);
     };
     formulario.addEventListener('reset', limpiar);
+    // Al escribir en Ciudad, el buscador del mapa sugiere lugares con ese texto.
+    const alEscribir = (e: Event) => {
+      const campo = e.target as HTMLInputElement | null;
+      if (campo?.getAttribute('name') !== 'ciudad') return;
+      buscoDesdeCiudad.current = true;
+      setConsultaCiudad(campo.value);
+    };
+    formulario.addEventListener('input', alEscribir);
     return () => {
       formulario.removeEventListener('change', leer);
       formulario.removeEventListener('reset', limpiar);
+      formulario.removeEventListener('input', alEscribir);
     };
   }, [latInicial, lonInicial, radioInicial, esNueva]);
 
@@ -83,7 +95,9 @@ export default function SelectorUbicacion({
     const formulario = ref.current?.form;
     if (!formulario) return;
     const campoCiudad = formulario.elements.namedItem('ciudad') as HTMLInputElement | null;
-    if (campoCiudad && ciudad && !campoCiudad.value.trim()) campoCiudad.value = ciudad;
+    // Si se buscó escribiendo en Ciudad, se reemplaza lo escrito por la ciudad elegida.
+    if (campoCiudad && ciudad && (buscoDesdeCiudad.current || !campoCiudad.value.trim())) campoCiudad.value = ciudad;
+    buscoDesdeCiudad.current = false;
     const campoPais = formulario.elements.namedItem('pais') as HTMLSelectElement | null;
     if (campoPais && p && ['BO', 'PE', 'CL'].includes(p) && campoPais.value !== p) {
       campoPais.value = p;
@@ -194,7 +208,7 @@ export default function SelectorUbicacion({
       )}
       <div style={{ height: 360, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--borde)', marginBottom: 12 }}>
         {CLAVE_MAPA_GOOGLE ? (
-          <MapaSelectorGoogle clave={CLAVE_MAPA_GOOGLE} punto={punto} radio={radioM} alElegir={elegir} otras={otras} alElegirLugar={alElegirLugar} />
+          <MapaSelectorGoogle clave={CLAVE_MAPA_GOOGLE} punto={punto} radio={radioM} alElegir={elegir} otras={otras} alElegirLugar={alElegirLugar} consulta={consultaCiudad} />
         ) : (
           <MapaSelector punto={punto} radio={radioM} alElegir={elegir} otras={otras} />
         )}
