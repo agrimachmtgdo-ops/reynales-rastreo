@@ -1359,6 +1359,7 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .lista-rutas { min-width: 0; }
 .mapa-rutas { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 6px; scroll-margin-top: 12px; }
 .mapa-rutas > .leaflet-container { height: 560px !important; min-height: 0 !important; border-radius: 10px; border: 1px solid var(--borde); }
+.mapa-rutas > .mapa-google { position: relative; width: 100%; height: 560px; border-radius: 10px; border: 1px solid var(--borde); overflow: hidden; }
 .mapa-rutas .leyenda { position: static; }
 .trayecto { margin-bottom: 16px; }
 .trayecto h3 { margin: 0 0 6px; font-size: 16px; color: var(--cafe); }
@@ -1388,6 +1389,7 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
   .panel-rutas { grid-template-columns: 1fr; }
   .mapa-rutas { position: static; }
   .mapa-rutas > .leaflet-container { height: 380px !important; }
+  .mapa-rutas > .mapa-google { height: 380px; }
 }
 
 /* Ficha por lote (ola 2, entrega 2). */

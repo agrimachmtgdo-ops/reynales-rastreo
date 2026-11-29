@@ -116,7 +116,9 @@ export default function MapaRutasGoogle(props: Props & { clave: string }) {
         gestureHandling="cooperative"
         streetViewControl={false}
         mapTypeControl={false}
-        style={{ height: '100%', width: '100%', minHeight: 420 }}
+        // Alto fijo por CSS (.mapa-google): con «height: 100%» dentro de un contenedor
+        // sin alto, el mapa interno de Google queda en 0 px y no se ve.
+        className="mapa-google"
       >
         <Capas {...resto} />
       </Map>
