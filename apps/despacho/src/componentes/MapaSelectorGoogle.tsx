@@ -15,9 +15,11 @@ interface Props {
   otras: UbicacionCercana[];
   /** Al elegir un lugar en el buscador (para completar ciudad y país). */
   alElegirLugar?: (l: LugarElegido) => void;
+  /** Texto del campo Ciudad, para buscarlo en el mapa mientras se escribe. */
+  consulta?: string;
 }
 
-function Capas({ punto, radio, alElegir, otras }: Omit<Props, 'alElegirLugar'>) {
+function Capas({ punto, radio, alElegir, otras }: Omit<Props, 'alElegirLugar' | 'consulta'>) {
   const mapa = useMap();
 
   useEffect(() => {
@@ -71,7 +73,7 @@ function Capas({ punto, radio, alElegir, otras }: Omit<Props, 'alElegirLugar'>) 
 }
 
 export default function MapaSelectorGoogle(props: Props & { clave: string }) {
-  const { clave, alElegirLugar, ...resto } = props;
+  const { clave, alElegirLugar, consulta, ...resto } = props;
   return (
     <APIProvider apiKey={clave} language="es" region="BO">
       <Map
@@ -87,7 +89,7 @@ export default function MapaSelectorGoogle(props: Props & { clave: string }) {
       >
         <Capas {...resto} />
         <MapControl position={ControlPosition.TOP_CENTER}>
-          <BuscadorLugar alElegirLugar={alElegirLugar} />
+          <BuscadorLugar alElegirLugar={alElegirLugar} consulta={consulta} />
         </MapControl>
       </Map>
     </APIProvider>

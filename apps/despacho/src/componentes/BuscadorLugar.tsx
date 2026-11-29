@@ -15,7 +15,11 @@ export interface LugarElegido {
 
 const PAISES = ['bo', 'pe', 'cl'];
 
-export default function BuscadorLugar({ alElegirLugar }: { alElegirLugar?: (l: LugarElegido) => void }) {
+export default function BuscadorLugar({ alElegirLugar, consulta }: {
+  alElegirLugar?: (l: LugarElegido) => void;
+  /** Texto escrito en otro campo (Ciudad) que también busca en el mapa. */
+  consulta?: string;
+}) {
   const places = useMapsLibrary('places');
   const mapa = useMap();
   const [texto, setTexto] = useState('');
@@ -25,6 +29,13 @@ export default function BuscadorLugar({ alElegirLugar }: { alElegirLugar?: (l: L
   const token = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
   const alfiler = useRef<google.maps.Marker | null>(null);
   const ultimaElegida = useRef('');
+
+  // Lo que se escribe en el campo Ciudad del formulario también busca aquí.
+  useEffect(() => {
+    if (consulta === undefined) return;
+    ultimaElegida.current = '';
+    setTexto(consulta);
+  }, [consulta]);
 
   // Sugerencias con una pausa corta al escribir (menos consultas).
   useEffect(() => {
