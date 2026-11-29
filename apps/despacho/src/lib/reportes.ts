@@ -303,6 +303,8 @@ export const formatoPct = (p: number | null | undefined) => (p === null || p ===
 const MOTIVOS: Record<string, string> = {
   emergencia: 'Emergencia',
   diferencia_peso_transbordo: 'Diferencia de peso en transbordo',
+  diferencia_transbordo: 'Faltante o sobrante al recibir en transbordo',
+  diferencia_carga_transbordo: 'Lo cargado en transbordo no coincide con lo recibido',
   sin_documentos_transbordo: 'Salió de El Alto sin CRT/MIC',
   sin_documentos_carga: 'Salió de fábrica sin factura/DEX',
   salto_ubicacion: 'Saltos de GPS',

@@ -13,7 +13,7 @@
 --    ni dibuja rutas en el tablero (eso es M2).
 --
 -- No borra ni modifica datos existentes. Reversión:
--- supabase/revertir/20261224000100_rutas_referencia.sql
+-- supabase/revertir/20261229000100_rutas_referencia.sql
 -- =============================================================================
 set search_path = public, extensions;
 

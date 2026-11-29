@@ -30,7 +30,7 @@ export default async function PaginaRutas() {
           </div>
         </div>
         {sinMigracion ? (
-          <div className="mensaje-error">Falta aplicar en Supabase la migración de rutas de referencia (20261224000100_rutas_referencia.sql).</div>
+          <div className="mensaje-error">Falta aplicar en Supabase la migración de rutas de referencia (20261229000100_rutas_referencia.sql).</div>
         ) : error ? (
           <div className="mensaje-error">No se pudieron cargar las rutas: {error.message}</div>
         ) : (

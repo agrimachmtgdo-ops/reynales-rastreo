@@ -12,6 +12,8 @@ import CargaCamion from '@/componentes/CargaCamion';
 import InspeccionCamion from '@/componentes/InspeccionCamion';
 import PruebaEntrega from '@/componentes/PruebaEntrega';
 import { cargarPruebas } from '@/lib/entregaServidor';
+import { cargarTransbordo } from '@/lib/transbordoServidor';
+import { ConteoTransbordo, RecepcionTransbordo } from '@/componentes/TransbordoCamion';
 import { NOVEDAD, textoCantidad, type Novedad } from '@/lib/entrega';
 import { cargarInspecciones } from '@/lib/inspeccionServidor';
 import { cantidadLote, nombrePresentacion, TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
@@ -87,7 +89,19 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
     return `${String(d.operador ?? 'El operador')} (transbordo) subió el ${TIPO_DOCUMENTO[String(d.documento)] ?? String(d.documento)} N.º ${String(d.numero ?? '')}.`;
   }
   if (e.tipo === 'cambio_etapa' && e.etapa_nueva && d.motivo === 'recibido_en_transbordo') {
-    return `${String(d.operador ?? 'El operador')} (transbordo) confirmó que recibió la carga: «Entregado en transbordo»${d.nota ? `. Nota: ${String(d.nota)}` : ''}.`;
+    const kg = d.kg_recibidos != null ? ` (${Math.round(Number(d.kg_recibidos)).toLocaleString('es-BO')} kg contados)` : '';
+    return `${String(d.operador ?? 'El operador')} (transbordo) confirmó que recibió la carga${kg}: «Entregado en transbordo»${d.nota ? `. Nota: ${String(d.nota)}` : ''}.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'diferencia_transbordo') {
+    const kgT = (v: unknown) => `${Math.round(Number(v)).toLocaleString('es-BO')} kg`;
+    return `Alerta: en el transbordo se recibieron ${kgT(d.kg_recibidos)} de ${kgT(d.kg_esperados)} que salieron (${Number(d.diferencia_kg) > 0 ? '+' : ''}${kgT(d.diferencia_kg)}). Registró ${String(d.operador ?? 'el operador')}${d.nota ? `: ${String(d.nota)}` : ''}.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'diferencia_carga_transbordo') {
+    const kgT = (v: unknown) => `${Math.round(Number(v)).toLocaleString('es-BO')} kg`;
+    return `Alerta: en el transbordo se cargaron ${kgT(d.kg_cargados)} en los camiones del tramo ${String(d.tramo)} y se habían recibido ${kgT(d.kg_recibidos)} (${Number(d.diferencia_kg) > 0 ? '+' : ''}${kgT(d.diferencia_kg)}). Revise los conteos con el operador.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'conteo_transbordo') {
+    return `${String(d.operador ?? 'El operador')} (transbordo) contó la carga de este camión: ${Math.round(Number(d.kg)).toLocaleString('es-BO')} kg${d.unidades != null ? ` (${String(d.unidades)} unidades)` : ''}, precinto ${String(d.precinto ?? '—')}.`;
   }
   if (e.tipo === 'cambio_etapa' && e.etapa_nueva) {
     const etapa = entregaEnTransbordo && e.etapa_nueva === 'entregado' ? '«Entregado en transbordo»' : `«${nombreEtapa(e.etapa_nueva)}»`;
@@ -227,14 +241,19 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const { inspecciones, cierres, obligatoria } = await cargarInspecciones(supabase, idsFabrica);
   // Prueba de entrega de los camiones del último tramo (null si la base aún no la tiene).
   const idsFinales = asignaciones.filter((a) => !intermedio(a.id) && a.etapa === 'entregado').map((a) => a.id);
-  const [pruebas, { data: tolEntregaData }] = await Promise.all([
+  // Conteo en el transbordo: recepción (tramos intermedios) y conteo con lotes (tramos 2 y 3).
+  const idsTransbordo = ultimoTramo > 1 ? asignaciones.filter((a) => a.etapa !== 'cancelado').map((a) => a.id) : [];
+  const [pruebas, { data: tolEntregaData }, transbordo] = await Promise.all([
     cargarPruebas(supabase, idsFinales),
     supabase.from('configuracion').select('valor').eq('clave', 'entrega_tolerancia_pct').maybeSingle(),
+    cargarTransbordo(supabase, idsTransbordo),
   ]);
   const toleranciaEntrega = Number((tolEntregaData as { valor: unknown } | null)?.valor ?? 0.5) || 0.5;
   // Lo que salió con cada camión: lotes (una sola presentación) o balanza; en tramos 2 y 3, lo declarado.
   const salidaDe = (a: AsignacionEnVivo): { presentacion: string | null; unidades: number | null; kg: number | null } => {
     if ((a.tramo ?? 1) > 1) {
+      const conteo = transbordo?.conteos.get(a.id);
+      if (conteo) return { presentacion: conteo.presentacion, unidades: conteo.unidades, kg: Number(conteo.kg) };
       return { presentacion: null, unidades: null, kg: a.toneladas_declaradas != null ? Number(a.toneladas_declaradas) * 1000 : null };
     }
     const lotes = lotesDe(a.id);
@@ -406,6 +425,12 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             />
           );
         })()}
+        {transbordo && (a.tramo ?? 1) > 1 && a.etapa !== 'cancelado' && (
+          <ConteoTransbordo conteo={transbordo.conteos.get(a.id) ?? null} lotes={transbordo.lotes.get(a.id) ?? []} />
+        )}
+        {transbordo && intermedio(a.id) && a.etapa === 'entregado' && (
+          <RecepcionTransbordo recepcion={transbordo.recepciones.get(a.id) ?? null} tolerancia={toleranciaEntrega} />
+        )}
         {(a.tramo ?? 1) > 1 && (expediente || esInternacional(m.destino?.pais)) && a.etapa !== 'cancelado' && faltanDelCamion(a.id).length > 0 && (
           <p className="alerta">Falta {faltanDelCamion(a.id).map((t) => TIPO_DOCUMENTO[t] ?? t).join(' y ')} de este camión.</p>
         )}

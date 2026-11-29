@@ -25,6 +25,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
       </div>
       <p className="ayuda" style={{ marginTop: 0 }}>
         Escriba un número de lote (o su comienzo) para ver en qué camiones salió, a qué clientes fue y si ya se entregó.
+        Pulse el número de un lote para abrir su ficha completa (transbordo, entrega, documentos y novedades) y guardarla en PDF.
       </p>
       <form className="busqueda-lote" method="get">
         <label>
@@ -56,7 +57,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
               {filas.map((f) => (
                 <tr key={`${f.asignacion_id}-${f.lote}-${f.presentacion}`}>
                   <td data-etiqueta="Lote">
-                    <strong>{f.lote}</strong>
+                    <Link href={`/lotes/ficha?lote=${encodeURIComponent(f.lote)}`}><strong>{f.lote}</strong></Link>
                     {f.fecha_produccion && <div className="detalle">Prod. {new Date(`${f.fecha_produccion}T12:00:00`).toLocaleDateString('es-BO')}</div>}
                   </td>
                   <td data-etiqueta="Producto">{f.producto}</td>
