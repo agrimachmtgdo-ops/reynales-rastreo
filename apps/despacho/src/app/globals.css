@@ -1500,11 +1500,49 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 }
 
 /* Buscador de lugares sobre el mapa de Ubicaciones (Google Places). */
-.buscador-lugar { position: relative; margin-top: 10px; width: min(420px, calc(100vw - 140px)); font-family: inherit; }
-.buscador-lugar input { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--borde-fuerte, #b9ab98); border-radius: 8px; font: inherit; font-size: 15px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
-.buscador-lugar ul { list-style: none; margin: 4px 0 0; padding: 4px 0; background: #fff; border: 1px solid var(--borde); border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); max-height: 260px; overflow-y: auto; }
+.buscador-lugar { position: relative; width: 100%; font-family: inherit; }
+.buscador-lugar input { width: 100%; }
+.buscador-lugar ul { position: absolute; z-index: 30; left: 0; right: 0; list-style: none; margin: 4px 0 0; padding: 4px 0; background: #fff; border: 1px solid var(--borde); border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); max-height: 260px; overflow-y: auto; }
 .buscador-lugar li button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 8px 12px; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--tinta); }
 .buscador-lugar li button span { font-size: 12.5px; color: var(--gris); }
 .buscador-lugar li button:hover, .buscador-lugar li button.activa { background: var(--crema); }
 .buscador-lugar .atribucion-google { padding: 4px 12px 2px; font-size: 11px; color: var(--gris); text-align: right; }
 .buscador-lugar .error-buscador { margin: 4px 0 0; padding: 6px 10px; background: #fff4d6; border-radius: 6px; font-size: 13px; box-shadow: 0 1px 4px rgba(0, 0, 0, .15); }
+
+/* ---- Ubicaciones: formulario en dos columnas (datos | mapa) ---- */
+.ubic-diseno { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px; align-items: start; margin-bottom: 12px; }
+.ubic-datos { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ubic-paso { border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px 14px; background: #fff; }
+.ubic-paso h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 15px; color: var(--cafe, #5A371B); }
+.ubic-paso .ayuda { margin: 0 0 8px; }
+.ubic-num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--dorado); color: #3b2410; font-size: 13px; font-weight: 700; flex: none; }
+.ubic-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.ubic-campos .ubic-ancho { grid-column: 1 / -1; }
+.ubic-coordenadas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.ubic-radio { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.ubic-radio label { width: 110px; margin: 0; }
+.ubic-unidad { color: var(--gris); font-size: 14px; }
+.ubic-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ubic-chips .chip { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--borde); background: #fff; color: var(--tinta); font: inherit; font-size: 14px; cursor: pointer; }
+.ubic-chips .chip:hover { background: var(--crema); }
+.ubic-chips .chip.activo { background: var(--verde); border-color: var(--verde); color: #fff; font-weight: 600; }
+.ubic-mapa { position: sticky; top: 12px; min-width: 0; }
+.ubic-mapa-marco { height: clamp(420px, 70vh, 640px); border-radius: 10px; overflow: hidden; border: 1px solid var(--borde); }
+.ubic-leyenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 0; font-size: 13px; color: var(--gris); }
+.punto-leyenda { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-left: 6px; }
+.punto-leyenda:first-child { margin-left: 0; }
+.punto-leyenda.verde { background: rgba(0, 150, 63, .25); border: 2px solid var(--verde); }
+.punto-leyenda.cafe { background: rgba(90, 55, 27, .1); border: 1px solid #5A371B; }
+.tarjeta-aviso { margin: 0 0 8px; padding: 10px 12px; border-radius: 8px; font-size: 14px; border: 1px solid; }
+.tarjeta-aviso.ok { background: #e6f4ea; border-color: #9fd3b0; color: #0b4d26; }
+.tarjeta-aviso.alerta { background: #fff4d6; border-color: #f0d48a; color: #5a3d00; }
+.tarjeta-aviso.info { background: #f3efe8; border-color: var(--borde); color: var(--tinta); }
+@media (max-width: 900px) {
+  .ubic-diseno { grid-template-columns: 1fr; gap: 14px; }
+  .ubic-mapa { position: static; order: -1; }
+  .ubic-mapa-marco { height: 340px; }
+}
+@media (max-width: 480px) {
+  .ubic-campos, .ubic-coordenadas { grid-template-columns: 1fr; }
+}
+.ubic-paso .ubicacion-atajos .ubicacion-enlace { flex: 1 1 180px; }

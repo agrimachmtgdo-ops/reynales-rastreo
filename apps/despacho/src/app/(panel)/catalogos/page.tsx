@@ -163,24 +163,19 @@ export default async function PaginaCatalogos({
       </>
     ),
     ubicaciones: (f) => (
-      <>
-        <label>Nombre <Req /><input name="nombre" required defaultValue={v(f, 'nombre')} /></label>
-        <label>Ciudad<input name="ciudad" defaultValue={v(f, 'ciudad')} /></label>
-        <label>País<select name="pais" defaultValue={v(f, 'pais') ?? 'BO'}><option value="BO">Bolivia</option><option value="PE">Perú</option><option value="CL">Chile</option></select></label>
-        <label>Tipo <Req />
-          <select name="tipo" required defaultValue={v(f, 'tipo') ?? 'destino'}>
-            {Object.entries(TIPO_UBICACION).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-          </select>
-        </label>
-        <SelectorUbicacion
-          lat={v(f, 'lat')}
-          lon={v(f, 'lon')}
-          radio={f ? (v(f, 'radio_m') ?? '500') : undefined}
-          otras={filas
-            .filter((u) => u.activo !== false && u.id !== f?.id && u.lat != null && u.lon != null)
-            .map((u) => ({ id: String(u.id), nombre: String(u.nombre), lat: Number(u.lat), lon: Number(u.lon), radio_m: Number(u.radio_m ?? 500) }))}
-        />
-      </>
+      <SelectorUbicacion
+        nombre={v(f, 'nombre')}
+        ciudad={v(f, 'ciudad')}
+        pais={v(f, 'pais') ?? 'BO'}
+        tipo={v(f, 'tipo') ?? 'destino'}
+        tipos={TIPO_UBICACION}
+        lat={v(f, 'lat')}
+        lon={v(f, 'lon')}
+        radio={f ? (v(f, 'radio_m') ?? '500') : undefined}
+        otras={filas
+          .filter((u) => u.activo !== false && u.id !== f?.id && u.lat != null && u.lon != null)
+          .map((u) => ({ id: String(u.id), nombre: String(u.nombre), lat: Number(u.lat), lon: Number(u.lon), radio_m: Number(u.radio_m ?? 500) }))}
+      />
     ),
     productos: (f) => <CamposProducto f={f} />,
   };
@@ -343,9 +338,6 @@ export default async function PaginaCatalogos({
         ) : (
           <details className="agregar">
             <summary>+ Agregar {singular}</summary>
-            {pestana === 'ubicaciones' && (
-              <p className="ayuda">El radio define la geocerca (fábrica ~800 m, frontera ~1.500 m).</p>
-            )}
             <FormularioCatalogo accion={crear} boton={`Guardar ${singular}`}>
               {campos[pestana]()}
             </FormularioCatalogo>
