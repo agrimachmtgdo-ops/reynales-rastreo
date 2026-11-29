@@ -1,0 +1,22 @@
+import 'server-only';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { leerCamiones, type CamionCosto } from './costos';
+
+export const TIPO_CAMBIO_INICIAL = 6.96;
+
+/**
+ * Costo del flete de las misiones entregadas en el período (rpc reporte_costos).
+ * «falta» indica que la migración del costo del flete aún no está aplicada.
+ */
+export async function cargarCostos(desde: string, hasta: string): Promise<{
+  camiones: CamionCosto[]; tipoCambio: number; error?: string; falta?: boolean;
+}> {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('reporte_costos', { p_desde: desde, p_hasta: hasta });
+  if (error) {
+    const falta = error.message.includes('Could not find the function') || error.code === 'PGRST202';
+    return { camiones: [], tipoCambio: TIPO_CAMBIO_INICIAL, falta, error: falta ? 'Falta aplicar la migración del costo del flete en Supabase.' : error.message };
+  }
+  const d = (data ?? {}) as { tipo_cambio?: number; camiones?: unknown };
+  return { camiones: leerCamiones(d.camiones), tipoCambio: Number(d.tipo_cambio ?? TIPO_CAMBIO_INICIAL) || TIPO_CAMBIO_INICIAL };
+}

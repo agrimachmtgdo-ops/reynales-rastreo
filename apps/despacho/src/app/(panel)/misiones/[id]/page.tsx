@@ -20,6 +20,7 @@ import { cargarInspecciones } from '@/lib/inspeccionServidor';
 import { cantidadLote, nombrePresentacion, TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
 import SelectorProducto from '@/componentes/SelectorProducto';
 import { cargarProductos } from '@/lib/productosServidor';
+import { formatoBs, textoTarifa } from '@/lib/costos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { registrarPeso } from '../../programa/acciones';
 import InvitacionChofer from '@/componentes/InvitacionChofer';
@@ -36,7 +37,7 @@ import ExpedienteEnvio, { ResumenExpediente } from '@/componentes/ExpedienteEnvi
 import { CLAVES_DESPACHO, claveDe, documentosFaltantes, nombreDocumento, TIPO_DOCUMENTO, type DocumentoVigente, type ItemExpediente } from '@/lib/documentos';
 import {
   agregarCamion, agregarTransbordo, anularEnlaceSeguimiento, generarPinEnlace, atenderEmergencia, cambiarEtapaManual, crearEnlaceSeguimiento, crearInvitacion,
-  editarMision, editarTramo, fijarToneladasDeclaradas, registrarDocumentoDespacho, registrarLlegadaDestino, registrarPasoFrontera,
+  editarMision, editarTramo, fijarAjusteCosto, fijarToneladasDeclaradas, registrarDocumentoDespacho, registrarLlegadaDestino, registrarPasoFrontera,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -298,6 +299,31 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const cruzaFrontera = (a: AsignacionEnVivo) =>
     a.etapa !== 'programado' && a.etapa !== 'cancelado' && (pasosDe(a.id).length > 0 || (esInternacional(m.destino?.pais) && !intermedio(a.id)));
   const toleranciaEntrega = Number((tolEntregaData as { valor: unknown } | null)?.valor ?? 0.5) || 0.5;
+  // Reportes R6: tarifa de la solicitud y ajuste del costo del flete (solo administrador y logística; tolerante sin la migración).
+  type CostoCamion = { tarifa: number | null; tarifa_tipo: 'viaje' | 'tonelada' | null; moneda: 'BOB' | 'USD' | null; estado: string | null };
+  type AjusteCamion = { asignacion_id: string; monto: number; moneda: 'BOB' | 'USD'; motivo: string };
+  const [{ data: solicitudesData }, { data: ajustesData, error: errorAjustes }, { data: tcData }] = permisos.editaOperacion && ids.length
+    ? await Promise.all([
+        supabase.from('asignaciones').select('id, solicitud:solicitudes_camiones(tarifa, tarifa_tipo, moneda, estado)').in('id', ids),
+        supabase.from('costos_ajuste').select('asignacion_id, monto, moneda, motivo').in('asignacion_id', ids),
+        supabase.rpc('tipo_cambio_usd'),
+      ])
+    : [{ data: [] }, { data: [], error: { message: 'sin permiso' } }, { data: null }];
+  const conCostos = permisos.editaOperacion && !errorAjustes;
+  const tipoCambio = Number(tcData ?? 6.96) || 6.96;
+  const tarifaDe = (asigId: string) => {
+    const fila = ((solicitudesData ?? []) as unknown as { id: string; solicitud: CostoCamion | CostoCamion[] | null }[]).find((x) => x.id === asigId);
+    const s = Array.isArray(fila?.solicitud) ? fila.solicitud[0] ?? null : fila?.solicitud ?? null;
+    return s && s.estado === 'confirmado' && s.tarifa !== null ? s : null;
+  };
+  const ajusteDe = (asigId: string) => ((ajustesData ?? []) as AjusteCamion[]).find((x) => x.asignacion_id === asigId) ?? null;
+  const costoTarifaBs = (a: AsignacionEnVivo) => {
+    const t = tarifaDe(a.id);
+    if (!t || t.tarifa === null) return null;
+    const tn = a.toneladas_cargadas ?? a.toneladas_declaradas ?? null;
+    const base = t.tarifa_tipo === 'tonelada' ? (tn == null ? null : Number(t.tarifa) * Number(tn)) : Number(t.tarifa);
+    return base === null ? null : base * (t.moneda === 'USD' ? tipoCambio : 1);
+  };
   // Lo que salió con cada camión: lotes (una sola presentación) o balanza; en tramos 2 y 3, lo declarado.
   const salidaDe = (a: AsignacionEnVivo): { presentacion: string | null; unidades: number | null; kg: number | null } => {
     if ((a.tramo ?? 1) > 1) {
@@ -641,6 +667,36 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                 </details>
               )}
             </section>
+          );
+        })()}
+        {conCostos && a.etapa !== 'cancelado' && (() => {
+          const t = tarifaDe(a.id);
+          const aj = ajusteDe(a.id);
+          const base = costoTarifaBs(a);
+          const ajusteBs = aj ? Number(aj.monto) * (aj.moneda === 'USD' ? tipoCambio : 1) : null;
+          const total = base === null && ajusteBs === null ? null : (base ?? 0) + (ajusteBs ?? 0);
+          return (
+            <details className="agregar no-imprimir costo-camion">
+              <summary>Costo del flete: {total === null ? 'sin tarifa' : formatoBs(total, 2)}{aj ? ' (con ajuste)' : ''}</summary>
+              <p className="ayuda">
+                Tarifa de la solicitud: {t ? textoTarifa({ tarifa: Number(t.tarifa), tarifa_tipo: t.tarifa_tipo, moneda: t.moneda }) : 'este camión no tiene una solicitud confirmada con tarifa'}
+                {t?.tarifa_tipo === 'tonelada' && (a.toneladas_cargadas ?? a.toneladas_declaradas) == null ? ' (falta el peso para calcularla)' : ''}.
+                {' '}Use el ajuste para una estadía pagada, un flete extra, un viaje sin solicitud o un descuento (monto negativo). Lo ven administración, logística y gerencia.
+              </p>
+              <FormularioAccion accion={fijarAjusteCosto.bind(null, a.id, id)} boton="Guardar ajuste" claseBoton="boton secundario">
+                <div className="rejilla">
+                  <label>Monto del ajuste<input name="monto" inputMode="decimal" defaultValue={aj ? String(aj.monto) : ''} placeholder="Ej. 350 o -200" /></label>
+                  <label>Moneda
+                    <select name="moneda" defaultValue={aj?.moneda ?? 'BOB'}>
+                      <option value="BOB">Bolivianos</option>
+                      <option value="USD">Dólares (a {tipoCambio.toLocaleString('es-BO')} Bs)</option>
+                    </select>
+                  </label>
+                  <label>Motivo<input name="motivo" maxLength={200} defaultValue={aj?.motivo ?? ''} placeholder="Ej. estadía de 1 día en frontera" /></label>
+                </div>
+                <p className="ayuda">Deje el monto vacío y guarde para quitar el ajuste.</p>
+              </FormularioAccion>
+            </details>
           );
         })()}
         {conLlegadaDestino && !intermedio(a.id) && a.etapa !== 'programado' && a.etapa !== 'cancelado' && permisos.editaOperacion && (

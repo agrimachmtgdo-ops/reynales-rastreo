@@ -25,6 +25,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270101000200_aduana_frontera.sql ]] && continue
   [[ "$f" == *20270102000100_varios_perfiles.sql ]] && continue
   [[ "$f" == *20270101000300_eta_ventana.sql ]] && continue
+  [[ "$f" == *20270102000200_costo_flete.sql ]] && continue
   [[ "$f" == *20261230000100_rutas_renovacion.sql ]] && continue
   [[ "$f" == *20261231000100_avance_ruta.sql ]] && continue
   [[ "$f" == *20261231000200_rutas_en_curso.sql ]] && continue
@@ -204,4 +205,12 @@ echo "→ ida y vuelta de la reversión de llegada estimada y OTIF por hora"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('parametros_eta', 'seguimiento_eta_publico')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.reporte_cumplimiento(date, date, uuid, text)'::regprocedure))" | grep -qx 1d27121a443c2b6e9273c287426cf64b
 "${PSQL[@]}" -d "$DB" -f migrations/20270101000300_eta_ventana.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270102000200_costo_flete.sql
+"${PSQL[@]}" -d "$DB" -f tests/115_costo_flete.sql
+echo "→ ida y vuelta de la reversión del costo del flete"
+"${PSQL[@]}" -d "$DB" -f revertir/20270102000200_costo_flete.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.tables where table_name = 'costos_ajuste'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('reporte_costos', 'fijar_ajuste_costo', 'tipo_cambio_usd')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) > 0 from public.solicitudes_camiones where tarifa is not null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270102000200_costo_flete.sql
 echo "✔ Todas las pruebas pasaron"

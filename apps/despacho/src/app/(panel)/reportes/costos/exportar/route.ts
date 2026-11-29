@@ -1,0 +1,30 @@
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { cargarCostos } from '@/lib/costosServidor';
+import { hojasCostos } from '@/lib/costosExcel';
+import { hoyBolivia, leerFiltros } from '@/lib/reportes';
+import { formatoFecha } from '@/lib/pedidos';
+import { libroXlsx } from '@/lib/xlsx';
+
+export const dynamic = 'force-dynamic';
+
+/** Reportes R6: costo del flete del período en Excel (resumen, por ruta, transportista, cliente y camión). */
+export async function GET(peticion: Request) {
+  const supabase = await crearClienteServidor();
+  const { data: permisos } = await consultarPermisos(supabase);
+  if (!permisos.veCostos) return new Response('Sin permiso.', { status: 403 });
+  const filtros = leerFiltros(Object.fromEntries(new URL(peticion.url).searchParams.entries()));
+  const datos = await cargarCostos(filtros.desde, filtros.hasta);
+  if (datos.error) return new Response(`No se pudo exportar: ${datos.error}`, { status: 500 });
+  const titulo = [
+    'Industrias Reynales · Costo del flete',
+    `Misiones entregadas del ${formatoFecha(filtros.desde)} al ${formatoFecha(filtros.hasta)} · en bolivianos, USD a ${datos.tipoCambio} Bs · generado el ${formatoFecha(hoyBolivia())}`,
+  ];
+  return new Response(new Uint8Array(libroXlsx(hojasCostos(datos.camiones, titulo))), {
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="costo-flete-${filtros.desde}-a-${filtros.hasta}.xlsx"`,
+      'Cache-Control': 'no-store',
+    },
+  });
+}

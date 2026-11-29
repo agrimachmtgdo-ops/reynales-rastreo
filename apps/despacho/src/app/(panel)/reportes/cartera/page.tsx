@@ -92,7 +92,7 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <NavReportes activa="cartera" esComercial={permisos.soloClientesPropios} />
+      <NavReportes activa="cartera" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} />
       <section className="tarjeta">
         <div className="titulo-reporte">
           <div>

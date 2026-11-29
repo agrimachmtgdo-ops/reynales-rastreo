@@ -134,6 +134,13 @@ export const INDICADORES: Indicador[] = [
     calculo: 'Primera llegada a frontera → primer cruce, de cada camión. Mediana y peor 10 %, por transportista.',
     donde: 'Tiempos y esperas',
   },
+  {
+    id: 'costo_tn',
+    nombre: 'Costo del flete por tonelada',
+    definicion: 'Lo que cuesta llevar una tonelada hasta el cliente, en bolivianos. Lo ven administración, logística y gerencia.',
+    calculo: 'Costo de cada camión = tarifa de su solicitud (por viaje, o por tonelada × peso de balanza) + ajuste anotado en la misión; los dólares se pasan con el tipo de cambio del administrador. Se suman las misiones entregadas que tienen costo en todos sus camiones y se divide entre sus toneladas del tramo 1.',
+    donde: 'Costos',
+  },
 ];
 
 export const indicador = (id: string) => INDICADORES.find((i) => i.id === id);
