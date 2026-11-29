@@ -131,8 +131,8 @@ function FormularioCalcular({ ubicaciones, alCalcular }: { ubicaciones: Ubicacio
           </label>
         </div>
         <label className="casilla">
-          <input type="checkbox" name="alternativas" value="si" defaultChecked disabled={pasos.some(Boolean)} />
-          Buscar también rutas alternativas (solo sin puntos de paso)
+          <input type="checkbox" name="alternativas" value="si" disabled={pasos.some(Boolean)} />
+          Buscar también rutas alternativas (solo trayectos de hasta 100 km y sin puntos de paso)
         </label>
         <button className="boton" disabled={pendiente}>{pendiente ? 'Calculando…' : 'Calcular ruta'}</button>
       </form>

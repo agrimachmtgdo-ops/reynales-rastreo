@@ -123,18 +123,32 @@ Deno.serve(async (req) => {
   };
   if (alternativas) pedido.alternative_routes = { target_count: 3, share_factor: 0.6, weight_factor: 1.4 };
 
-  let respuesta: Response;
-  try {
-    respuesta = await fetch(ORS_URL, {
+  const pedirRuta = async (cuerpoPedido: Record<string, unknown>) => {
+    const r = await fetch(ORS_URL, {
       method: 'POST',
       headers: { Authorization: claveOrs, 'Content-Type': 'application/json', Accept: 'application/geo+json, application/json' },
-      body: JSON.stringify(pedido),
+      body: JSON.stringify(cuerpoPedido),
       signal: AbortSignal.timeout(25_000),
     });
+    return { r, cuerpo: await r.json().catch(() => ({})) };
+  };
+
+  let respuesta: Response;
+  let cuerpo: { features?: unknown[]; error?: { code?: number; message?: string } | string };
+  let sinAlternativas = false;
+  try {
+    ({ r: respuesta, cuerpo } = await pedirRuta(pedido));
+    // El plan gratuito solo da alternativas en trayectos de hasta 100 km (código 2004):
+    // en ese caso se pide solo la ruta principal.
+    const codigo = typeof cuerpo.error === 'object' ? cuerpo.error?.code : undefined;
+    if (!respuesta.ok && alternativas && codigo === 2004) {
+      delete pedido.alternative_routes;
+      sinAlternativas = true;
+      ({ r: respuesta, cuerpo } = await pedirRuta(pedido));
+    }
   } catch {
     return fallo('No se pudo conectar con OpenRouteService. Intente de nuevo en unos minutos.', 502);
   }
-  const cuerpo = await respuesta.json().catch(() => ({}));
   if (!respuesta.ok) return fallo(mensajeOrs(respuesta.status, cuerpo), 502);
 
   type Tramo = { geometry?: { coordinates?: [number, number][] }; properties?: { summary?: { distance?: number; duration?: number } } };
@@ -159,5 +173,5 @@ Deno.serve(async (req) => {
     if (error) return fallo(`No se pudo guardar la ruta: ${error.message}`, error.code === '42501' ? 403 : 500);
     rutas.push({ id: id as string, nombre: nombreRuta, distancia_km: Math.round(distancia / 100) / 10, duracion_min: Math.round(duracion / 60) });
   }
-  return responder({ rutas });
+  return responder({ rutas, sin_alternativas: sinAlternativas });
 });

@@ -40,7 +40,7 @@ export async function calcularRuta(_: Resultado | null, f: FormData): Promise<Re
   if (!nombre) return { ok: false, mensaje: 'Escriba un nombre para la ruta.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
 
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.functions.invoke<{ rutas?: { id: string }[]; error?: string }>('calcular-ruta', {
+  const { data, error } = await supabase.functions.invoke<{ rutas?: { id: string }[]; error?: string; sin_alternativas?: boolean }>('calcular-ruta', {
     body: { nombre, origen_id: origen, destino_id: destino, puntos_paso: pasos, alternativas: f.get('alternativas') === 'si' },
   });
   if (error) return { ok: false, mensaje: await mensajeFuncion(error) };
@@ -50,7 +50,9 @@ export async function calcularRuta(_: Resultado | null, f: FormData): Promise<Re
   return {
     ok: true,
     mensaje: n === 1
-      ? 'Ruta calculada y guardada como borrador. Revísela en el mapa y apruébela si es correcta.'
+      ? `Ruta calculada y guardada como borrador. Revísela en el mapa y apruébela si es correcta.${data.sin_alternativas
+          ? ' (OpenRouteService solo da alternativas en trayectos de hasta 100 km; para comparar otro camino, calcule de nuevo con un punto de paso.)'
+          : ''}`
       : `Se calcularon ${n} rutas (la recomendada y ${n - 1} alternativa${n - 1 === 1 ? '' : 's'}). Compárelas en el mapa y apruebe una.`,
     ids: data.rutas.map((r) => r.id),
   };
