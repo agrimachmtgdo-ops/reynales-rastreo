@@ -1,11 +1,13 @@
 import Link from 'next/link';
 
-export type SeccionReportes = 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores';
+export type SeccionReportes = 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes';
 
 /** Pestañas del Centro de reportes: las mismas en todas sus pantallas. */
 export default function NavReportes({ activa, esComercial = false }: { activa: SeccionReportes; esComercial?: boolean }) {
   const pestanas: { id: SeccionReportes; href: string; texto: string }[] = [
     { id: 'resumen', href: '/reportes', texto: 'Resumen' },
+    { id: 'mes', href: '/reportes/mes', texto: 'Reporte del mes' },
+    { id: 'tendencia', href: '/reportes/tendencia', texto: 'Tendencia' },
     { id: 'cartera', href: '/reportes/cartera', texto: 'Cartera' },
     { id: 'operacion', href: '/reportes/operacion', texto: 'Operación' },
     { id: 'cumplimiento', href: '/cumplimiento', texto: 'Cumplimiento' },
