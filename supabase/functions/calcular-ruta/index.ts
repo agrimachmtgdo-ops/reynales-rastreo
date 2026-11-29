@@ -17,9 +17,10 @@ const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions/driving-h
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PUNTOS_PASO = 5;
 
-// Camión típico de la operación: semirremolque con ~29 t de carga (~45 t en total).
-// Solo influye donde OpenStreetMap tiene marcadas restricciones de peso o tamaño.
-const RESTRICCIONES = { weight: 45, height: 4.1, width: 2.6, length: 18.5 };
+// Perfil camión pesado SIN límites de peso ni tamaño: con 45 t declaradas, la ruta
+// Tambo Quemado → Putre → Arica (Ruta 11, Chile), que los camiones sí usan, quedaba
+// excluida por límites cargados en OpenStreetMap y se desviaba por Colchane e Iquique.
+// El perfil sigue respetando las vías marcadas como prohibidas para camiones.
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -119,7 +120,7 @@ Deno.serve(async (req) => {
     preference: 'recommended',
     instructions: false,
     units: 'm',
-    options: { vehicle_type: 'hgv', profile_params: { restrictions: RESTRICCIONES } },
+    options: { vehicle_type: 'hgv' },
   };
   if (alternativas) pedido.alternative_routes = { target_count: 3, share_factor: 0.6, weight_factor: 1.4 };
 
