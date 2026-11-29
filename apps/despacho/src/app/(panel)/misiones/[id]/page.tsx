@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarCatalogosCamion } from '@/lib/catalogos';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import {
-  enlaceWhatsApp, enTransbordo, estimarLlegada, llegadaPorRuta, formatoHora, kmRecorridos, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
+  duracion, enlaceWhatsApp, enTransbordo, estimarLlegada, llegadaPorRuta, formatoHora, kmRecorridos, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
   VELOCIDAD_PROMEDIO_KMH, type AsignacionEnVivo,
 } from '@/lib/tipos';
 import CamposCamion from '@/componentes/CamposCamion';
@@ -120,6 +120,17 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
   }
   if (e.tipo === 'incidencia' && d.motivo === 'inicio_lejos_de_origen') {
     return `Alerta: al iniciar el viaje el teléfono estaba a ${String(d.km)} km de ${String(d.origen ?? 'la fábrica')}. Revise que el chofer esté en el camión y que el punto de la fábrica sea correcto.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'desvio_ruta') {
+    const km = d.km != null ? ` a ${Number(d.km).toLocaleString('es-BO')} km` : ' a más de 200 km';
+    const base = d.base === 'ruta' ? `de la ruta aprobada${d.ruta ? ` «${String(d.ruta)}»` : ''}` : 'del recorrido habitual de los viajes anteriores';
+    return `Alerta de desvío: el camión salió del corredor de ${String(d.corredor_km ?? 10)} km y está${km} ${base}. Llame al chofer para confirmar.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'volvio_a_ruta') {
+    return `El camión volvió a su ruta (estaba fuera desde ${formatoHora(typeof d.desde === 'string' ? d.desde : null)}).`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'detencion_larga') {
+    return `Alerta: el camión lleva ${duracion(Number(d.minutos))} parado en el mismo lugar, fuera de una ubicación conocida (desde ${formatoHora(typeof d.desde === 'string' ? d.desde : null)}).`;
   }
   if (e.tipo === 'incidencia' && d.motivo === 'ubicacion_simulada') {
     return `Alerta: el teléfono envió ${String(d.cantidad ?? 'algunas')} ubicaciones simuladas (posible GPS falso). Se descartaron.`;

@@ -26,6 +26,8 @@ export interface AsignacionEnVivo {
   emergencia_motivo: string | null;
   /** Desde cuándo el camión no se mueve más de 300 m (lo calcula la base de datos). */
   detenido_desde?: string | null;
+  /** Desde cuándo está fuera del corredor de su ruta (alerta de desvío). */
+  desvio_desde?: string | null;
   mision: { codigo: string; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
   conductor: { id?: string; nombre: string; telefono?: string | null } | null;
   vehiculo: { placa: string } | null;

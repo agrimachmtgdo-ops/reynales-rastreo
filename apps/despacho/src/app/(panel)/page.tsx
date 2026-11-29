@@ -6,6 +6,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { MINUTOS_DETENIDO } from '@/lib/tipos';
 import { CLAVE_MAPA_GOOGLE, type RutaMision } from '@/lib/mapa-google';
 import { fijarMinutosDetenido } from './misiones/acciones';
+import { conDesvios } from '@/lib/desvios';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,10 +31,11 @@ export default async function PaginaTablero() {
   }
 
   if (error) return <div className="mensaje-error">No se pudo cargar el tablero: {error.message}</div>;
+  const iniciales = await conDesvios(supabase, (data ?? []) as unknown as AsignacionEnVivo[]);
 
   return (
     <>
-      <TableroEnVivo iniciales={(data ?? []) as unknown as AsignacionEnVivo[]} minDetenido={minDetenido} rutasIniciales={rutas} />
+      <TableroEnVivo iniciales={iniciales} minDetenido={minDetenido} rutasIniciales={rutas} />
       {puedeEditar === true && (
         <details className="agregar tarjeta" style={{ marginTop: 16 }}>
           <summary>Ajustar aviso de «Detenido» (ahora: {minDetenido} min)</summary>
