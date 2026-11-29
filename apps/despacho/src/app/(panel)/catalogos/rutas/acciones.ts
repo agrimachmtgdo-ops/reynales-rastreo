@@ -27,7 +27,7 @@ async function mensajeFuncion(error: unknown): Promise<string> {
   return 'No se pudo calcular la ruta.';
 }
 
-/** Calcula con OpenRouteService (desde la función de Supabase) y guarda la ruta como borrador. */
+/** Calcula con Google Routes u OpenRouteService (desde la función de Supabase) y guarda la ruta como borrador. */
 export async function calcularRuta(_: Resultado | null, f: FormData): Promise<Resultado & { ids?: string[] }> {
   const nombre = texto(f, 'nombre');
   const origen = texto(f, 'origen_id');
@@ -40,13 +40,21 @@ export async function calcularRuta(_: Resultado | null, f: FormData): Promise<Re
   if (!nombre) return { ok: false, mensaje: 'Escriba un nombre para la ruta.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
 
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.functions.invoke<{ rutas?: { id: string }[]; error?: string; sin_alternativas?: boolean }>('calcular-ruta', {
+  const { data, error } = await supabase.functions.invoke<{ rutas?: { id: string }[]; error?: string; sin_alternativas?: boolean; via_general?: boolean }>('calcular-ruta', {
     body: { nombre, origen_id: origen, destino_id: destino, puntos_paso: pasos, alternativas: f.get('alternativas') === 'si' },
   });
   if (error) return { ok: false, mensaje: await mensajeFuncion(error) };
   if (!data?.rutas?.length) return { ok: false, mensaje: data?.error ?? 'No se recibió ninguna ruta.' };
   revalidatePath(RUTA);
   const n = data.rutas.length;
+  if (data.via_general) {
+    return {
+      ok: true,
+      mensaje: 'Se guardaron dos borradores: la ruta para camión y una «vía general» bastante más corta. '
+        + 'El mapa marca algún tramo de la vía corta como no apto para camiones; si sus camiones sí lo usan, apruebe la «vía general».',
+      ids: data.rutas.map((r) => r.id),
+    };
+  }
   return {
     ok: true,
     mensaje: n === 1

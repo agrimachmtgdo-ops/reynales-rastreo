@@ -24,7 +24,7 @@ export default async function PaginaRutas() {
           <div>
             <h2>Rutas de referencia</h2>
             <p>
-              El camino recomendado para cada trayecto (por ejemplo Fábrica → El Alto), calculado para camión pesado con OpenRouteService y
+              El camino recomendado para cada trayecto (por ejemplo Fábrica → El Alto), calculado con Google Maps (o con OpenRouteService si no hay clave de Google) y
               revisado por logística. Solo una ruta aprobada vale por trayecto; es la que luego se dibuja en el mapa de las misiones.
             </p>
           </div>
