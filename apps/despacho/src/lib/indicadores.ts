@@ -78,6 +78,34 @@ export const INDICADORES: Indicador[] = [
     calculo: 'Kg despachados − kg recibidos. Sin prueba de entrega se usa el peso de fábrica.',
     donde: 'Transportistas',
   },
+  {
+    id: 'salidas_completas',
+    nombre: 'Salidas completas de fábrica',
+    definicion: 'Camiones que salieron de fábrica con la inspección aprobada, la carga cerrada con precinto y los lotes registrados.',
+    calculo: 'Salidas con las tres cosas ÷ camiones del tramo 1 que salieron en el período. La salida es el primer avance del camión después de «programado». Un camión liberado por el administrador cuenta como completo en inspección y precinto.',
+    donde: 'Calidad de carga',
+  },
+  {
+    id: 'rechazo_inspeccion',
+    nombre: 'Camiones rechazados en la inspección',
+    definicion: 'Camiones que almacén rechazó al menos una vez antes de cargar (sucios, con olores, lona rota, carga anterior incompatible…).',
+    calculo: 'Camiones con al menos un rechazo ÷ camiones inspeccionados en el período. También se cuenta qué punto de la lista falló más.',
+    donde: 'Calidad de carga',
+  },
+  {
+    id: 'tiempos_fabrica',
+    nombre: 'Espera y duración de la carga',
+    definicion: 'Cuánto espera el camión en fábrica antes de cargar y cuánto dura la carga.',
+    calculo: 'Espera = llegada a fábrica → inspección aprobada (inicio de carga). Carga = inicio → cierre con precinto. Se muestra la mediana y el peor 10 % (percentil 90).',
+    donde: 'Calidad de carga',
+  },
+  {
+    id: 'lotes_balanza',
+    nombre: 'Lotes frente a balanza',
+    definicion: 'Camiones en los que la suma de los lotes no coincide con el neto de balanza.',
+    calculo: '|kg de lotes − neto de balanza| ÷ neto de balanza, comparado con la tolerancia de lotes (0,5 % por defecto).',
+    donde: 'Calidad de carga',
+  },
 ];
 
 export const indicador = (id: string) => INDICADORES.find((i) => i.id === id);
