@@ -9,8 +9,13 @@ import CamposCamionOperador from '@/componentes/CamposCamionOperador';
 import SubirDocumento from '@/componentes/SubirDocumento';
 import ListaDocumentos from '@/componentes/ListaDocumentos';
 import { NotaObligatorio } from '@/componentes/Obligatorio';
+import FormularioRecepcion from '@/componentes/FormularioRecepcion';
+import FormularioConteo from '@/componentes/FormularioConteo';
+import { NOVEDAD, textoCantidad, type Novedad } from '@/lib/entrega';
+import { diferenciaPct, unidadesRepartidas, type VistaConteos } from '@/lib/transbordo';
 import {
-  agregarCamionOperador, corregirCamionOperador, nuevaInvitacionOperador, recibiCarga, registrarDocumentoOperador,
+  agregarCamionOperador, corregirCamionOperador, nuevaInvitacionOperador, recibiCarga, registrarConteoOperador,
+  registrarDocumentoOperador, registrarRecepcionOperador,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -29,6 +34,7 @@ interface Carga {
 
 const EN_VIAJE: Etapa[] = ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'];
 const tn = (n: number | null | undefined) => (n ?? 0).toLocaleString('es-BO');
+const kgTexto = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
 /** Toneladas de un camión: «sin registrar» si todavía no se anotaron (no «0 TN»). */
 const tnCamion = (n: number | null | undefined) => (n === null || n === undefined ? 'toneladas sin registrar' : `${tn(n)} TN`);
 
@@ -36,10 +42,13 @@ const tnCamion = (n: number | null | undefined) => (n === null || n === undefine
 export default async function PaginaCargaTransbordo({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await crearClienteServidor();
-  const [{ data, error }, { data: catalogoData }] = await Promise.all([
+  const [{ data, error }, { data: catalogoData }, { data: conteosData }] = await Promise.all([
     supabase.rpc('operador_carga', { p_mision: id }),
     supabase.rpc('operador_catalogo'),
+    supabase.rpc('operador_conteos', { p_mision: id }),
   ]);
+  // null si la base aún no tiene el conteo en el transbordo: se usa el flujo anterior.
+  const vista = (conteosData ?? null) as VistaConteos | null;
   if (error || !data) {
     return (
       <div className="tarjeta">
@@ -57,6 +66,13 @@ export default async function PaginaCargaTransbordo({ params }: { params: Promis
   const fabrica = c.toneladas_fabrica ?? 0;
   const diferencia = fabrica > 0 && declaradas > 0 ? Math.abs(declaradas - fabrica) / fabrica : null;
   const internacional = esInternacional(c.destino_pais);
+  const tolerancia = vista?.tolerancia_pct ?? 0.5;
+  const recibidoKg = vista && c.llegan.length > 0 && c.llegan.every((a) => vista.recepciones[a.id] || a.etapa === 'cancelado')
+    ? c.llegan.reduce((t, a) => t + Number(vista.recepciones[a.id]?.kg ?? 0), 0) : null;
+  const camionesActivos = c.mis_camiones.filter((a) => a.etapa !== 'cancelado');
+  const contadoKg = vista ? camionesActivos.reduce((t, a) => t + Number(vista.conteos[a.id]?.kg ?? 0), 0) : 0;
+  const todosContados = !!vista && camionesActivos.length > 0 && camionesActivos.every((a) => vista.conteos[a.id]);
+  const difCarga = todosContados ? diferenciaPct(contadoKg, recibidoKg) : null;
   const etiqueta = (a: Camion, propio: boolean) =>
     !propio && a.etapa === 'entregado' ? 'Carga recibida' : ETIQUETA_ETAPA[a.etapa];
   const llamar = (tel: string | null) => (tel ? (
@@ -106,7 +122,29 @@ export default async function PaginaCargaTransbordo({ params }: { params: Promis
                 {a.chofer} · {llamar(a.telefono)} · {tnCamion(a.toneladas)}
                 {a.ultima_senal && <><br /><span className="ayuda">Última señal: {formatoHora(a.ultima_senal)}{min !== null ? ` (hace ${min} min)` : ''}</span></>}
               </p>
-              {EN_VIAJE.includes(a.etapa) && (
+              {vista?.recepciones[a.id] ? (() => {
+                const r = vista.recepciones[a.id]!;
+                const dif = diferenciaPct(r.kg, r.kg_esperados);
+                const fuera = dif != null && Math.abs(dif) > tolerancia;
+                return (
+                  <p className={fuera ? 'alerta' : 'mensaje-ok'} style={{ padding: 6 }}>
+                    Recibido: <strong>{textoCantidad(r.presentacion, r.unidades, Number(r.kg))}</strong>
+                    {r.kg_esperados != null && <> de {kgTexto(Number(r.kg_esperados))}</>}
+                    {fuera && <> · diferencia de {dif!.toFixed(1)} %</>}
+                    {r.novedad !== 'sin_novedad' && <> · {NOVEDAD[r.novedad as Novedad] ?? r.novedad}</>}
+                  </p>
+                );
+              })() : a.etapa === 'entregado' && vista ? (
+                <p className="ayuda">Se marcó recibido sin conteo.</p>
+              ) : null}
+              {EN_VIAJE.includes(a.etapa) && vista && !vista.recepciones[a.id] && (
+                <details className="agregar">
+                  <summary>Registrar la recepción de este camión</summary>
+                  <FormularioRecepcion asignacionId={a.id} misionId={c.id} esperado={vista.esperado[a.id] ?? null}
+                    tolerancia={tolerancia} registrar={registrarRecepcionOperador} />
+                </details>
+              )}
+              {EN_VIAJE.includes(a.etapa) && !vista && (
                 <details className="agregar">
                   <summary>Recibí la carga de este camión</summary>
                   <FormularioAccion accion={recibiCarga.bind(null, a.id, c.id)} boton="Confirmar: recibí la carga">
@@ -123,7 +161,13 @@ export default async function PaginaCargaTransbordo({ params }: { params: Promis
         <h2>2. Sus camiones hacia {c.destino}</h2>
         <p style={{ fontSize: 14 }}>
           Declarado: <strong>{tn(declaradas)} de {tn(fabrica)} TN</strong>
+          {vista && contadoKg > 0 && <> · Contado: <strong>{kgTexto(contadoKg)}{recibidoKg != null ? ` de ${kgTexto(recibidoKg)} recibidos` : ''}</strong></>}
         </p>
+        {difCarga != null && Math.abs(difCarga) > tolerancia && (
+          <p className="alerta" role="alert">
+            Lo cargado en sus camiones difiere {difCarga.toFixed(1)} % de lo recibido (máximo {tolerancia.toLocaleString('es-BO')} %). Despacho recibió el aviso; revise los conteos.
+          </p>
+        )}
         {diferencia !== null && diferencia > TOLERANCIA_PESO && (
           <p className="alerta" role="alert">
             La diferencia con lo pesado en fábrica es de {(diferencia * 100).toFixed(1)} % (máximo 0,5 %). Revise las toneladas o avise a despacho.
@@ -154,7 +198,25 @@ export default async function PaginaCargaTransbordo({ params }: { params: Promis
                   sinWhatsapp="Este chofer no tiene WhatsApp con código de país. Use «Copiar mensaje» o pida a despacho que corrija el número."
                 />
               )}
-              {(a.etapa === 'programado' || a.etapa === 'cargado') && (
+              {vista?.conteos[a.id] && (
+                <p className="mensaje-ok" style={{ padding: 6 }}>
+                  Contado: <strong>{textoCantidad(vista.conteos[a.id]!.presentacion, vista.conteos[a.id]!.unidades, Number(vista.conteos[a.id]!.kg))}</strong>
+                  {(vista.lotes_camion[a.id] ?? []).length > 0 && <> · Lotes {(vista.lotes_camion[a.id] ?? []).map((l) => l.lote).join(', ')}</>}
+                </p>
+              )}
+              {vista && (a.etapa === 'programado' || a.etapa === 'cargado') && (
+                <details className="agregar" style={{ marginTop: 8 }} open={!vista.conteos[a.id]}>
+                  <summary>{vista.conteos[a.id] ? 'Corregir el conteo' : 'Contar la carga de este camión'}</summary>
+                  <FormularioConteo
+                    asignacionId={a.id} misionId={c.id} camionesDelTramo={camionesActivos.length}
+                    disponibles={vista.lotes_disponibles}
+                    repartidas={Object.fromEntries(unidadesRepartidas(vista.lotes_camion, a.id))}
+                    actual={vista.conteos[a.id] ?? null} lotesActuales={vista.lotes_camion[a.id] ?? []}
+                    precinto={a.precinto} recibidoKg={recibidoKg} registrar={registrarConteoOperador}
+                  />
+                </details>
+              )}
+              {!vista && (a.etapa === 'programado' || a.etapa === 'cargado') && (
                 <details className="agregar" style={{ marginTop: 8 }}>
                   <summary>Corregir toneladas o precinto</summary>
                   <FormularioAccion accion={corregirCamionOperador.bind(null, a.id, c.id)} boton="Guardar" claseBoton="boton secundario">
