@@ -7,7 +7,7 @@ import { crearClienteNavegador } from '@/lib/supabase/client';
 import { conDesvios } from '@/lib/desvios';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import { salioSinLotes } from '@/lib/lotes';
-import { CLAVE_MAPA_GOOGLE, type RutaMision } from '@/lib/mapa-google';
+import { CLAVE_MAPA_GOOGLE, type EstelaCamion, type RutaMision } from '@/lib/mapa-google';
 import {
   duracion, enlaceWhatsApp, formatoHora, grupoDe, haceCuanto, minutosDetenido, MINUTOS_DETENIDO, prioridad, textoEmergencia,
   type AsignacionEnVivo, type Grupo,
@@ -90,6 +90,7 @@ export default function TableroEnVivo({
   const [seleccion, setSeleccion] = useState<string | null>(null);
   const [ruta, setRuta] = useState<[number, number][]>([]);
   const [rutasAprobadas, setRutasAprobadas] = useState<RutaMision>(rutasIniciales ?? { rutas: [], avance: [] });
+  const [estelas, setEstelas] = useState<EstelaCamion[]>([]);
   const [filtro, setFiltro] = useState<Grupo>('todos');
   const [ahora, setAhora] = useState(() => Date.now());
   const [conexion, setConexion] = useState<EstadoConexion>('conectando');
@@ -146,13 +147,17 @@ export default function TableroEnVivo({
     if (CLAVE_MAPA_GOOGLE) void recargarRutas();
   }, []);
 
-  // Avance por la ruta aprobada: se recalcula cada 5 minutos (y al recargar).
+  // Avance por la ruta aprobada y estela de las últimas 2 h (M3): se recalculan cada 5 minutos y al recargar.
   async function recargarRutas() {
-    const { data } = await crearClienteNavegador().rpc('rutas_en_curso');
-    if (data) setRutasAprobadas(data as RutaMision);
+    const supabase = crearClienteNavegador();
+    const [r, e] = await Promise.all([supabase.rpc('rutas_en_curso'), supabase.rpc('estelas_en_vivo')]);
+    if (r.data) setRutasAprobadas(r.data as RutaMision);
+    if (e.data) setEstelas(e.data as EstelaCamion[]);
   }
   useEffect(() => {
     if (!CLAVE_MAPA_GOOGLE) return;
+    // Al abrir: solo la estela (las rutas ya vienen del servidor).
+    void crearClienteNavegador().rpc('estelas_en_vivo').then(({ data }) => { if (data) setEstelas(data as EstelaCamion[]); });
     const t = setInterval(() => { if (document.visibilityState === 'visible') void recargarRutas(); }, 5 * 60_000);
     return () => clearInterval(t);
   }, []);
@@ -431,6 +436,8 @@ export default function TableroEnVivo({
               recorridos={ruta.length > 1 ? [ruta] : undefined}
               rutas={rutasAprobadas.rutas}
               avance={rutasAprobadas.avance}
+              estelas={estelas}
+              ahora={ahora}
             />
           ) : (
             <MapaFlota asignaciones={visibles} seleccion={seleccion} alSeleccionar={setSeleccion} minDetenido={minDetenido} recorridos={ruta.length > 1 ? [ruta] : undefined} />

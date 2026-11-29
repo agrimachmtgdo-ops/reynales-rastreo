@@ -33,7 +33,7 @@ export const LEYENDA_FLOTA = [
 ];
 
 /** Distancia aproximada en metros entre dos puntos [lat, lon] (suficiente para agrupar). */
-function metros(a: [number, number], b: [number, number]) {
+export function metros(a: [number, number], b: [number, number]) {
   const rad = Math.PI / 180;
   const x = (b[1] - a[1]) * rad * Math.cos(((a[0] + b[0]) / 2) * rad);
   const y = (b[0] - a[0]) * rad;

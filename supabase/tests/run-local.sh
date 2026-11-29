@@ -25,6 +25,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261230000100_rutas_renovacion.sql ]] && continue
   [[ "$f" == *20261231000100_avance_ruta.sql ]] && continue
   [[ "$f" == *20261231000200_rutas_en_curso.sql ]] && continue
+  [[ "$f" == *20261231000300_estelas_en_vivo.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -166,6 +167,12 @@ echo "→ ida y vuelta de la reversión del avance sobre la ruta y del tablero"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('ruta_mision', 'rutas_en_curso')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20261231000100_avance_ruta.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20261231000200_rutas_en_curso.sql
+echo "→ estela del tablero (M3) e ida y vuelta de su reversión"
+"${PSQL[@]}" -d "$DB" -f migrations/20261231000300_estelas_en_vivo.sql
+"${PSQL[@]}" -d "$DB" -f tests/111_estelas_en_vivo.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20261231000300_estelas_en_vivo.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'estelas_en_vivo'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20261231000300_estelas_en_vivo.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20270101000100_alerta_desvio.sql
 "${PSQL[@]}" -d "$DB" -f tests/110_alerta_desvio.sql
 echo "→ ida y vuelta de la reversión de la alerta de desvío (las alertas registradas se conservan)"

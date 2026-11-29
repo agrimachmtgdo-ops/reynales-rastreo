@@ -27,3 +27,9 @@ export interface RutaMision {
 
 /** Más de esta distancia a la ruta aprobada se muestra como aviso (solo informativo). */
 export const KM_FUERA_DE_RUTA = 3;
+
+/** Recorrido de las últimas 2 h de un camión en curso (función estelas_en_vivo). Puntos [lat, lon]. */
+export interface EstelaCamion {
+  asignacion_id: string;
+  puntos: [number, number][];
+}

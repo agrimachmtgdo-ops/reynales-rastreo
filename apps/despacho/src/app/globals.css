@@ -1423,3 +1423,6 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 /* Tablero en vivo con mapa de Google: ocupa toda la sección del mapa (alto fijado por la grilla). */
 .tablero .mapa { position: relative; }
 .mapa-flota-google, .mapa-flota-google > .mapa-google { position: absolute; inset: 0; }
+/* M3: estela de 2 h y flecha de marcha en la leyenda del tablero. */
+.linea-leyenda.estela { border-top: 3px solid var(--cafe); opacity: .6; }
+.flecha-leyenda { display: inline-block; margin-right: 5px; color: var(--cafe); font-size: 11px; transform: rotate(-90deg); }
