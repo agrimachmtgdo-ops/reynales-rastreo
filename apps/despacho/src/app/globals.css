@@ -1353,3 +1353,10 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
   /* La barra fija reemplaza al botón de la tarjeta de contacto. */
   .seg-contacto:has(+ .seg-barra-whatsapp) .boton { display: none; }
 }
+
+/* Ficha por lote (ola 2, entrega 2). */
+.ficha-mision h3 { margin: 18px 0 6px; font-size: 15px; }
+@media print {
+  .ficha-mision { break-inside: avoid-page; box-shadow: none; border: 1px solid #ccc; }
+  .ficha-mision a { color: inherit; text-decoration: none; }
+}
