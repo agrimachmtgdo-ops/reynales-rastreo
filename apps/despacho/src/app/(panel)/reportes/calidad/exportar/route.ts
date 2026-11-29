@@ -3,6 +3,7 @@ import { cargarCalidadCarga } from '@/lib/calidadCargaServidor';
 import { analizarCamion } from '@/lib/calidadCarga';
 import { leerFiltros } from '@/lib/reportes';
 import { fechaHoraBolivia } from '@/lib/programa';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +18,8 @@ const fh = (ts: string | null) => (ts ? fechaHoraBolivia(ts) : '');
 /** Exporta la calidad de carga: un renglón por camión que salió de fábrica en el período. */
 export async function GET(peticion: Request) {
   const supabase = await crearClienteServidor();
-  const { data: perfil } = await supabase.rpc('perfil_actual');
-  if (perfil === 'comercial') return new Response('Sin permiso.', { status: 403 });
+  const { data: permisos } = await consultarPermisos(supabase);
+  if (permisos.soloClientesPropios) return new Response('Sin permiso.', { status: 403 });
   const u = new URL(peticion.url).searchParams;
   const filtros = leerFiltros(Object.fromEntries(u.entries()));
   const datos = await cargarCalidadCarga(filtros.desde, filtros.hasta);

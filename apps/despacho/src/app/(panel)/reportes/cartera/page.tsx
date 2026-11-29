@@ -9,6 +9,7 @@ import { hoyBolivia } from '@/lib/reportes';
 import NavReportes from '@/componentes/NavReportes';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,11 +71,11 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const filtro = { cliente: uuid(sp.cliente), producto: uuid(sp.producto) };
   const supabase = await crearClienteServidor();
-  const [{ pedidos: datos, borradores, error }, { data: clientes }, { data: productos }, { data: perfil }] = await Promise.all([
+  const [{ pedidos: datos, borradores, error }, { data: clientes }, { data: productos }, { data: permisos }] = await Promise.all([
     cargarCartera(filtro),
     supabase.from('clientes').select('id, razon_social').order('razon_social'),
     supabase.from('productos').select('id, nombre').order('nombre'),
-    supabase.rpc('perfil_actual'),
+    consultarPermisos(supabase),
   ]);
   const hoy = hoyBolivia();
   const pedidos = datos.map((p) => calcularPedido(p, hoy)).sort((a, b) => Number(b.atrasado) - Number(a.atrasado) || b.saldo - a.saldo);
@@ -91,14 +92,14 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <NavReportes activa="cartera" esComercial={perfil === 'comercial'} />
+      <NavReportes activa="cartera" esComercial={permisos.soloClientesPropios} />
       <section className="tarjeta">
         <div className="titulo-reporte">
           <div>
             <h1 style={{ margin: 0 }}>Cartera de pedidos</h1>
             <p className="ayuda" style={{ margin: '4px 0 0' }}>
               Pedidos confirmados y en ejecución al {formatoFecha(hoy)}: cuánto pidió cada cliente, cuánto salió de fábrica y cuánto falta.
-              {perfil === 'comercial' && ' Ve solo los clientes a su cargo.'}
+              {permisos.soloClientesPropios && ' Ve solo los clientes a su cargo.'}
             </p>
           </div>
           <div className="acciones-reporte no-imprimir">

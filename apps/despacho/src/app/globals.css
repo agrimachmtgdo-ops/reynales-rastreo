@@ -530,8 +530,7 @@ a.etiqueta.carga-pasada:hover { text-decoration: underline; }
   .tabla-tarjetas .boton { margin-top: 6px; }
 }
 
-/* =====================================================================
-   Diseño v2 — aspecto profesional en todo el panel.
+/* ==============================================================   Diseño v2 — aspecto profesional en todo el panel.
    Superficies neutras, sombras suaves, un solo color por estado
    (el mismo en indicadores, etiquetas, tarjetas y mapa), botones
    secundarios con borde, texto secundario con buen contraste.
@@ -1467,3 +1466,8 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 @media (max-width: 600px) {
   .aduana-grilla { grid-template-columns: 1fr; }
 }
+
+/* ---- Usuarios: casillas de perfiles (uno o más) ---- */
+.casillas-perfiles { display: flex; flex-wrap: wrap; column-gap: 20px; align-items: center; }
+.casillas-perfiles > legend, .casillas-perfiles > .ayuda-campo { flex-basis: 100%; }
+.casillas-perfiles .casilla { margin: 4px 0; }

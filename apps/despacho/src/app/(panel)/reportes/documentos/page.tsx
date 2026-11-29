@@ -14,6 +14,7 @@ import NavReportes from '@/componentes/NavReportes';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import Definicion from '@/componentes/Definicion';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,12 +63,12 @@ export default async function PaginaDocumentos({ searchParams }: { searchParams:
   const sp = await searchParams;
   const filtros = leerFiltros(sp);
   const supabase = await crearClienteServidor();
-  const [datos, { data: perfil }, { data: clientes }] = await Promise.all([
+  const [datos, { data: permisos }, { data: clientes }] = await Promise.all([
     cargarDocumentosReporte(filtros.desde, filtros.hasta, { cliente: filtros.cliente, pais: filtros.pais }),
-    supabase.rpc('perfil_actual'),
+    consultarPermisos(supabase),
     supabase.from('clientes').select('id, razon_social').order('razon_social'),
   ]);
-  const esComercial = perfil === 'comercial';
+  const esComercial = permisos.soloClientesPropios;
   const misiones = datos.misiones.map(analizarMision);
   const r = resumirDocumentos(misiones);
   const documentos = porDocumento(misiones);

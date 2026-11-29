@@ -1,13 +1,14 @@
 /**
- * Perfiles del personal. «Logística» es el rol «despacho» de la base; «comercial» y «almacén»
- * son gerencia (solo lectura) + su área.
+ * Perfiles del personal. Una persona puede tener uno o más; los permisos se suman.
+ * «Logística» es el rol «despacho» de la base; «comercial» y «almacén» suman permisos
+ * puntuales a la lectura de todo.
  */
 export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen';
 
 export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'administrador', nombre: 'Administrador', descripcion: 'Todo, incluidos los usuarios.' },
   { id: 'logistica', nombre: 'Logística', descripcion: 'Misiones, camiones, choferes, transportistas y documentos.' },
-  { id: 'comercial', nombre: 'Comercial', descripcion: 'Clientes (y pedidos, próximamente). Ve el resto sin editar.' },
+  { id: 'comercial', nombre: 'Comercial', descripcion: 'Clientes y pedidos. Ve el resto sin editar.' },
   { id: 'almacen', nombre: 'Almacén', descripcion: 'Inspección del camión, lotes, balanza y cierre de carga con precinto. Ve el resto sin editar.' },
   { id: 'gerencia', nombre: 'Gerencia', descripcion: 'Ve todo y los reportes, sin editar.' },
 ];
@@ -18,4 +19,50 @@ export function nombrePerfil(perfil: string | null | undefined): string {
 
 export function esPerfil(valor: unknown): valor is Perfil {
   return PERFILES.some((p) => p.id === valor);
+}
+
+/** Lista válida, sin repetidos y en el orden de PERFILES. */
+export function normalizarPerfiles(valor: unknown): Perfil[] {
+  const lista = Array.isArray(valor) ? valor : typeof valor === 'string' ? [valor] : [];
+  return PERFILES.map((p) => p.id).filter((id) => lista.includes(id));
+}
+
+/** «Logística · Comercial», o «sin perfil». */
+export function nombrePerfiles(perfiles: unknown): string {
+  const lista = normalizarPerfiles(perfiles);
+  return lista.length ? lista.map(nombrePerfil).join(' · ') : 'sin perfil';
+}
+
+export interface Permisos {
+  perfiles: Perfil[];
+  /** Administrador: todo, incluidos los usuarios. */
+  esAdmin: boolean;
+  /** Administrador o logística: misiones, camiones, programa, rutas (puede_editar en la base). */
+  editaOperacion: boolean;
+  /** Tiene el perfil comercial. */
+  esComercial: boolean;
+  /** Crea y cambia pedidos: administrador o comercial. */
+  cargaPedidos: boolean;
+  /** Comercial sin un perfil que ya vea todo: ve solo sus clientes en los reportes. */
+  soloClientesPropios: boolean;
+  /** Inspección, lotes, balanza y cierre de carga: administrador, logística o almacén. */
+  registraCarga: boolean;
+}
+
+/** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
+export function permisosDe(valor: unknown): Permisos {
+  const perfiles = normalizarPerfiles(valor);
+  const tiene = (p: Perfil) => perfiles.includes(p);
+  const esAdmin = tiene('administrador');
+  const editaOperacion = esAdmin || tiene('logistica');
+  const esComercial = tiene('comercial');
+  return {
+    perfiles,
+    esAdmin,
+    editaOperacion,
+    esComercial,
+    cargaPedidos: esAdmin || esComercial,
+    soloClientesPropios: esComercial && !editaOperacion && !tiene('gerencia'),
+    registraCarga: editaOperacion || tiene('almacen'),
+  };
 }

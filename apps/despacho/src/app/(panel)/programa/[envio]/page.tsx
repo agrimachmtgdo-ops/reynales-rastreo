@@ -1,3 +1,4 @@
+import { consultarPermisos } from '@/lib/permisosServidor';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -33,16 +34,16 @@ const ETAPA_CAMION: Record<string, string> = {
 export default async function PaginaEnvio({ params }: { params: Promise<{ envio: string }> }) {
   const { envio } = await params;
   const supabase = await crearClienteServidor();
-  const [{ data: filas }, { data: dias }, { data: perfil }] = await Promise.all([
+  const [{ data: filas }, { data: dias }, { data: permisos }] = await Promise.all([
     supabase.rpc('resumen_programa', { p_desde: null, p_hasta: null, p_envio: envio }),
     supabase.rpc('dias_anticipacion_camiones'),
-    supabase.rpc('perfil_actual'),
+    consultarPermisos(supabase),
   ]);
   const f = ((filas ?? []) as FilaPrograma[])[0];
   if (!f) notFound();
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const luz = semaforo(f, hoy, Number(dias ?? 4));
-  const esLogistica = perfil === 'administrador' || perfil === 'logistica';
+  const esLogistica = permisos.editaOperacion;
   const abierto = f.estado === 'pendiente' || f.estado === 'en_curso';
   const gestiona = esLogistica && abierto;
 

@@ -1,13 +1,20 @@
 import 'server-only';
 import { cargarProductos } from '@/lib/productosServidor';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
 
-/** Perfil del usuario y si puede cargar pedidos (administrador o comercial). */
+/**
+ * Si el usuario puede cargar pedidos (administrador o comercial) y si solo puede hacerlo para
+ * sus clientes (comercial sin perfil de administrador; la base de datos aplica la misma regla).
+ */
 export async function permisosPedidos() {
   const supabase = await crearClienteServidor();
-  const [{ data: perfil }, { data: usuario }] = await Promise.all([supabase.rpc('perfil_actual'), supabase.auth.getUser()]);
-  const p = (perfil as string | null) ?? null;
-  return { perfil: p, usuarioId: usuario.user?.id ?? null, puedeCargar: p === 'administrador' || p === 'comercial' };
+  const [{ data: permisos }, { data: usuario }] = await Promise.all([consultarPermisos(supabase), supabase.auth.getUser()]);
+  return {
+    usuarioId: usuario.user?.id ?? null,
+    puedeCargar: permisos.cargaPedidos,
+    soloClientesPropios: permisos.esComercial && !permisos.esAdmin,
+  };
 }
 
 /**
@@ -16,14 +23,14 @@ export async function permisosPedidos() {
  */
 export async function opcionesPedido() {
   const supabase = await crearClienteServidor();
-  const [{ perfil, usuarioId }, { data: clientes }, { data: ubicaciones }] = await Promise.all([
+  const [{ soloClientesPropios, usuarioId }, { data: clientes }, { data: ubicaciones }] = await Promise.all([
     permisosPedidos(),
     supabase.from('clientes').select('id, razon_social, nit_ruc, comercial_id').order('razon_social'),
     supabase.from('ubicaciones').select('id, nombre, ciudad, pais').eq('activo', true).order('nombre'),
   ]);
   const productos = await cargarProductos(true);
   const todos = (clientes ?? []) as { id: string; razon_social: string; nit_ruc: string | null; comercial_id: string | null }[];
-  const propios = perfil === 'comercial' ? todos.filter((c) => !c.comercial_id || c.comercial_id === usuarioId) : todos;
+  const propios = soloClientesPropios ? todos.filter((c) => !c.comercial_id || c.comercial_id === usuarioId) : todos;
   return {
     clientes: propios.map(({ id, razon_social, nit_ruc }) => ({ id, razon_social, nit_ruc })),
     ubicaciones: (ubicaciones ?? []) as { id: string; nombre: string; ciudad: string | null; pais: string }[],
