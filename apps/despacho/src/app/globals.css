@@ -1417,3 +1417,7 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .avance-ruta { display: inline-flex; align-items: center; gap: 6px; }
 .avance-ruta progress { width: 90px; height: 8px; accent-color: var(--dorado); }
 .fuera-ruta { color: #8a5a00; font-weight: 600; }
+
+/* Tablero en vivo con mapa de Google: ocupa toda la sección del mapa (alto fijado por la grilla). */
+.tablero .mapa { position: relative; }
+.mapa-flota-google, .mapa-flota-google > .mapa-google { position: absolute; inset: 0; }

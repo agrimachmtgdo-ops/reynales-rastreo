@@ -5,8 +5,9 @@
 // (condiciones de Google Maps Platform, Routes API, secc. 19.2).
 import { useEffect } from 'react';
 import { APIProvider, Map, useMap } from '@vis.gl/react-google-maps';
-import { ETIQUETA_ETAPA, MARCA } from '@reynales/shared';
-import { formatoHora, MINUTOS_DETENIDO, textoEmergencia, type AsignacionEnVivo } from '@/lib/tipos';
+import { MARCA } from '@reynales/shared';
+import { MINUTOS_DETENIDO, type AsignacionEnVivo } from '@/lib/tipos';
+import { detalleCamion } from '@/lib/detalle-camion';
 import { colorCamion, COLORES_RECORRIDO, LEYENDA_FLOTA } from '@/lib/colores-flota';
 import type { AvanceCamion, RutaDeMision } from '@/lib/mapa-google';
 
@@ -18,27 +19,6 @@ interface Props {
   recorridos: [number, number][][];
   rutas: RutaDeMision[];
   avance: AvanceCamion[];
-}
-
-/** Texto (seguro) del globo de un camión. */
-function detalle(a: AsignacionEnVivo, av: AvanceCamion | undefined, ruta: RutaDeMision | undefined): HTMLElement {
-  const div = document.createElement('div');
-  div.style.fontSize = '13px';
-  const linea = (texto: string, negrita = false, color?: string) => {
-    const p = document.createElement(negrita ? 'strong' : 'span');
-    p.textContent = texto;
-    if (color) p.style.color = color;
-    div.appendChild(p);
-    div.appendChild(document.createElement('br'));
-  };
-  linea(`${a.vehiculo?.placa ?? '—'} · ${ETIQUETA_ETAPA[a.etapa]}`, true);
-  if (a.emergencia_en) linea(`EMERGENCIA: ${textoEmergencia(a.emergencia_motivo)}`, true, MARCA.rojo);
-  if (a.conductor?.nombre) linea(a.conductor.nombre);
-  linea(`${a.ultima_velocidad_kmh ?? 0} km/h · ${formatoHora(a.ultima_senal)}`);
-  if (ruta && av?.avance_pct !== null && av?.avance_pct !== undefined) {
-    linea(`${ruta.nombre}: ${av.avance_pct} % · faltan ${Math.round(av.restante_km ?? 0)} km`);
-  }
-  return div;
 }
 
 function Capas({ asignaciones, recorridos, rutas, avance }: Props) {
@@ -99,7 +79,7 @@ function Capas({ asignaciones, recorridos, rutas, avance }: Props) {
       const av = avance.find((x) => x.asignacion_id === a.id);
       const ruta = rutas.find((r) => r.id === av?.ruta_id);
       marcador.addListener('click', () => {
-        info.setContent(detalle(a, av, ruta));
+        info.setContent(detalleCamion([a], MINUTOS_DETENIDO, () => av, () => ruta));
         info.open({ map: mapa, anchor: marcador });
       });
       objetos.push(marcador);

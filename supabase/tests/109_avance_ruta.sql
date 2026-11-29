@@ -122,3 +122,17 @@ select pg_temp.verificar((select bool_and(x -> 'ruta_id' = 'null'::jsonb) and js
 select pg_temp.verificar(public.ruta_mision(gen_random_uuid()) is null, 'una misión inexistente devuelve vacío');
 reset role;
 update public.rutas set activo = true where id = :'r_puno';
+
+-- Tablero en vivo: rutas_en_curso junta las misiones en curso sin repetir rutas.
+select pg_temp.como(:'log');
+set role authenticated;
+select public.rutas_en_curso() as jt \gset
+select pg_temp.verificar((select count(*) = count(distinct x ->> 'id') from jsonb_array_elements(:'jt'::jsonb -> 'rutas') x), 'el tablero no repite rutas');
+select pg_temp.verificar((select count(*) >= 1 from jsonb_array_elements(:'jt'::jsonb -> 'avance') x where x ->> 'asignacion_id' = :'b2' and x ->> 'ruta_id' = :'r_lp'),
+  'el tablero trae el avance de cada camión en curso con su ruta');
+select pg_temp.verificar((select bool_and(x ->> 'id' in (:'r_puno', :'r_lpz', :'r_lp')) from jsonb_array_elements(:'jt'::jsonb -> 'rutas') x), 'solo rutas aprobadas');
+reset role;
+select pg_temp.como(:'nadie');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de('select public.rutas_en_curso()') like '%Sin permiso%', 'quien no es personal no ve las rutas del tablero');
+reset role;

@@ -6,6 +6,7 @@ import { ETIQUETA_ETAPA } from '@reynales/shared';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import { salioSinLotes } from '@/lib/lotes';
+import { CLAVE_MAPA_GOOGLE, type RutaMision } from '@/lib/mapa-google';
 import {
   duracion, enlaceWhatsApp, formatoHora, grupoDe, haceCuanto, minutosDetenido, MINUTOS_DETENIDO, prioridad, textoEmergencia,
   type AsignacionEnVivo, type Grupo,
@@ -13,6 +14,9 @@ import {
 
 // Leaflet usa "window": se carga solo en el navegador.
 const MapaFlota = dynamic(() => import('./MapaFlota'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
+// Con clave de Google: mapa de Google con la ruta aprobada de cada camión (las rutas de Google
+// solo pueden mostrarse sobre un mapa de Google).
+const MapaFlotaGoogle = dynamic(() => import('./MapaFlotaGoogle'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
 
 const resumen = (minDetenido: number): { grupo: Grupo; texto: string; clase: string }[] => [
   { grupo: 'todos', texto: 'Todos', clase: '' },
@@ -73,14 +77,18 @@ function IconoCampana({ activa }: { activa: boolean }) {
 export default function TableroEnVivo({
   iniciales,
   minDetenido = MINUTOS_DETENIDO,
+  rutasIniciales,
 }: {
   iniciales: AsignacionEnVivo[];
+  /** Rutas aprobadas y avance de los camiones en curso (M2). */
+  rutasIniciales?: RutaMision;
   /** Minutos sin moverse para marcar «Detenido» (configurable). */
   minDetenido?: number;
 }) {
   const [asignaciones, setAsignaciones] = useState(iniciales);
   const [seleccion, setSeleccion] = useState<string | null>(null);
   const [ruta, setRuta] = useState<[number, number][]>([]);
+  const [rutasAprobadas, setRutasAprobadas] = useState<RutaMision>(rutasIniciales ?? { rutas: [], avance: [] });
   const [filtro, setFiltro] = useState<Grupo>('todos');
   const [ahora, setAhora] = useState(() => Date.now());
   const [conexion, setConexion] = useState<EstadoConexion>('conectando');
@@ -134,7 +142,20 @@ export default function TableroEnVivo({
       .order('ultima_senal', { ascending: false, nullsFirst: false });
     if (data) setAsignaciones(data as unknown as AsignacionEnVivo[]);
     setAhora(Date.now());
+    if (CLAVE_MAPA_GOOGLE) void recargarRutas();
   }, []);
+
+  // Avance por la ruta aprobada: se recalcula cada 5 minutos (y al recargar).
+  async function recargarRutas() {
+    const { data } = await crearClienteNavegador().rpc('rutas_en_curso');
+    if (data) setRutasAprobadas(data as RutaMision);
+  }
+  useEffect(() => {
+    if (!CLAVE_MAPA_GOOGLE) return;
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void recargarRutas(); }, 5 * 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const avanceDe = useMemo(() => new Map(rutasAprobadas.avance.map((x) => [x.asignacion_id, x])), [rutasAprobadas]);
 
   // Tiempo real: las posiciones se aplican directo desde el evento; si cambia la etapa o aparece
   // un camión nuevo, se consulta la fila completa.
@@ -340,6 +361,11 @@ export default function TableroEnVivo({
                   <span className="etiqueta sin-peso">Sin peso de balanza</span>
                 )}
                 {salioSinLotes(a) && <span className="etiqueta sin-peso">Sin lotes</span>}
+                {avanceDe.get(a.id)?.avance_pct != null && (
+                  <span className="detalle">
+                    Ruta: {avanceDe.get(a.id)!.avance_pct} % · faltan {Math.round(avanceDe.get(a.id)!.restante_km ?? 0)} km
+                  </span>
+                )}
               </button>
                 <span className="acciones-camion">
                   <Link className="ver-mision accion-camion" href={`/misiones/${a.mision_id}`}>
@@ -370,7 +396,20 @@ export default function TableroEnVivo({
           })}
         </section>
         <section className="mapa">
-          <MapaFlota asignaciones={visibles} seleccion={seleccion} alSeleccionar={setSeleccion} minDetenido={minDetenido} recorridos={ruta.length > 1 ? [ruta] : undefined} />
+          {CLAVE_MAPA_GOOGLE ? (
+            <MapaFlotaGoogle
+              clave={CLAVE_MAPA_GOOGLE}
+              asignaciones={visibles}
+              seleccion={seleccion}
+              alSeleccionar={setSeleccion}
+              minDetenido={minDetenido}
+              recorridos={ruta.length > 1 ? [ruta] : undefined}
+              rutas={rutasAprobadas.rutas}
+              avance={rutasAprobadas.avance}
+            />
+          ) : (
+            <MapaFlota asignaciones={visibles} seleccion={seleccion} alSeleccionar={setSeleccion} minDetenido={minDetenido} recorridos={ruta.length > 1 ? [ruta] : undefined} />
+          )}
         </section>
       </div>
     </>

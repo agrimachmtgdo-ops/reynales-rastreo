@@ -5,7 +5,7 @@ import { MapContainer, CircleMarker, Popup, Polyline, Tooltip, useMap } from 're
 import CapaBase from './CapaBase';
 import { ETIQUETA_ETAPA, MARCA } from '@reynales/shared';
 import { estaDetenido, formatoHora, haceCuanto, MINUTOS_DETENIDO, textoEmergencia, type AsignacionEnVivo } from '@/lib/tipos';
-import { colorCamion, COLORES_RECORRIDO, LEYENDA_FLOTA, MORADO_DETENIDO } from '@/lib/colores-flota';
+import { agrupar, colorCamion, COLORES_RECORRIDO, LEYENDA_FLOTA, MORADO_DETENIDO } from '@/lib/colores-flota';
 
 // Centro inicial: entre Monteagudo y Desaguadero.
 const CENTRO: [number, number] = [-17.6, -66.5];
@@ -67,38 +67,6 @@ function Leyenda() {
       ))}
     </div>
   );
-}
-
-/** Distancia aproximada en metros entre dos puntos (suficiente para agrupar). */
-function metros(a: [number, number], b: [number, number]) {
-  const rad = Math.PI / 180;
-  const x = (b[1] - a[1]) * rad * Math.cos(((a[0] + b[0]) / 2) * rad);
-  const y = (b[0] - a[0]) * rad;
-  return Math.sqrt(x * x + y * y) * 6_371_000;
-}
-
-// Camiones a menos de esta distancia se muestran juntos (si no, un marcador tapa al otro).
-const RADIO_GRUPO_M = 500;
-
-interface Grupo {
-  centro: [number, number];
-  camiones: AsignacionEnVivo[];
-}
-
-function agrupar(lista: AsignacionEnVivo[]): Grupo[] {
-  const grupos: Grupo[] = [];
-  for (const a of lista) {
-    const p: [number, number] = [a.ultima_lat!, a.ultima_lon!];
-    const g = grupos.find((x) => metros(x.centro, p) <= RADIO_GRUPO_M);
-    if (g) {
-      g.camiones.push(a);
-      const n = g.camiones.length;
-      g.centro = [(g.centro[0] * (n - 1) + p[0]) / n, (g.centro[1] * (n - 1) + p[1]) / n];
-    } else {
-      grupos.push({ centro: p, camiones: [a] });
-    }
-  }
-  return grupos;
 }
 
 function DetalleCamion({ a, minDetenido }: { a: AsignacionEnVivo; minDetenido: number }) {

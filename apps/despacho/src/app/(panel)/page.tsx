@@ -4,6 +4,7 @@ import type { AsignacionEnVivo } from '@/lib/tipos';
 import TableroEnVivo from '@/componentes/TableroEnVivo';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { MINUTOS_DETENIDO } from '@/lib/tipos';
+import { CLAVE_MAPA_GOOGLE, type RutaMision } from '@/lib/mapa-google';
 import { fijarMinutosDetenido } from './misiones/acciones';
 
 export const dynamic = 'force-dynamic';
@@ -21,11 +22,18 @@ export default async function PaginaTablero() {
     .not('etapa', 'in', '(entregado,cancelado)')
     .order('ultima_senal', { ascending: false, nullsFirst: false });
 
+  // Rutas aprobadas de los camiones en curso: solo hacen falta con el mapa de Google.
+  let rutas: RutaMision = { rutas: [], avance: [] };
+  if (CLAVE_MAPA_GOOGLE) {
+    const { data: r } = await supabase.rpc('rutas_en_curso');
+    if (r) rutas = r as RutaMision;
+  }
+
   if (error) return <div className="mensaje-error">No se pudo cargar el tablero: {error.message}</div>;
 
   return (
     <>
-      <TableroEnVivo iniciales={(data ?? []) as unknown as AsignacionEnVivo[]} minDetenido={minDetenido} />
+      <TableroEnVivo iniciales={(data ?? []) as unknown as AsignacionEnVivo[]} minDetenido={minDetenido} rutasIniciales={rutas} />
       {puedeEditar === true && (
         <details className="agregar tarjeta" style={{ marginTop: 16 }}>
           <summary>Ajustar aviso de «Detenido» (ahora: {minDetenido} min)</summary>
