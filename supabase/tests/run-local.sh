@@ -19,6 +19,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261222000100_seguimiento_pedido.sql ]] && continue
   [[ "$f" == *20261223000100_seguimiento_documentos.sql ]] && continue
   [[ "$f" == *20261224000100_conteo_transbordo.sql ]] && continue
+  [[ "$f" == *20261229000100_rutas_referencia.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -132,4 +133,10 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20261224000100_conteo_transbordo.sql 2>/dev
 "${PSQL[@]}" -d "$DB" -f revertir/20261224000100_conteo_transbordo.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'carga_esperada' and prosrc like '%conteos_transbordo%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20261224000100_conteo_transbordo.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20261229000100_rutas_referencia.sql
+"${PSQL[@]}" -d "$DB" -f tests/106_rutas_referencia.sql
+echo "→ ida y vuelta de la reversión de rutas de referencia"
+"${PSQL[@]}" -d "$DB" -f revertir/20261229000100_rutas_referencia.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'rutas'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20261229000100_rutas_referencia.sql
 echo "✔ Todas las pruebas pasaron"

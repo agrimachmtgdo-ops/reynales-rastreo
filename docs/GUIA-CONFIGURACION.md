@@ -128,6 +128,17 @@ El rastreo con la pantalla apagada **no funciona en Expo Go**; hay que generar u
    **Tablero** del panel, y la etapa cambia a *En ruta* al salir de la geocerca de la fábrica.
 6. Toque **Entregado**: el GPS se apaga y el código deja de servir.
 
+## Rutas de referencia (OpenRouteService)
+
+Catálogos → **Rutas** calcula el camino recomendado para camión pesado entre dos ubicaciones. Necesita, una sola vez:
+
+1. **Clave gratuita de OpenRouteService**: cree una cuenta en https://openrouteservice.org/dev/#/signup, entre a «Dashboard» y copie la clave (plan *Standard*, gratis).
+2. **Guardarla en Supabase**: Project Settings → **Edge Functions** → **Secrets** → *Add new secret*, nombre `ORS_API_KEY`, valor = la clave. La clave no se guarda en el repositorio ni en Netlify.
+3. **Instalar la función** `supabase/functions/calcular-ruta` (con la CLI: `supabase functions deploy calcular-ruta --no-verify-jwt`, o pidiéndoselo a Claude con el conector de Supabase). La función revisa ella misma que quien la llama sea administración o logística.
+4. **Aplicar la migración** `supabase/migrations/20261229000100_rutas_referencia.sql` (reversión en `supabase/revertir/`).
+
+Antes de calcular, revise que existan en Catálogos → Ubicaciones los puntos del trayecto (por ejemplo **El Alto** y **Arica** si aún no están). Cada cálculo usa una consulta del cupo gratuito (unas 2.000 por día).
+
 ## Si algo falla
 
 | Síntoma | Qué revisar |

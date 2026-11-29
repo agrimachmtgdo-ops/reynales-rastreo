@@ -42,3 +42,8 @@ enable_confirmations = false
 [auth.mfa.totp]
 enroll_enabled = true
 verify_enabled = true
+
+# Calcula rutas con OpenRouteService (M1). La función verifica la sesión ella misma
+# (perfil_actual vía PostgREST), así funciona con las claves JWT nuevas y las antiguas.
+[functions.calcular-ruta]
+verify_jwt = false
