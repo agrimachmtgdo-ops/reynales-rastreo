@@ -54,6 +54,8 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     correo: texto(f, 'correo'),
     // Solo viene en el formulario del administrador; si no viene, no se toca.
     ...(f.has('comercial_id') ? { comercial_id: texto(f, 'comercial_id') } : {}),
+    // Ventana de recepción (entrega 6): solo viene si la base ya tiene las columnas.
+    ...(f.has('ventana_desde') ? { ventana_desde: texto(f, 'ventana_desde'), ventana_hasta: texto(f, 'ventana_hasta') } : {}),
   }),
   transportistas: (f) => ({
     razon_social: texto(f, 'razon_social'),
@@ -115,6 +117,7 @@ function mensajeError(error: { code?: string; message: string }): string {
   if (error.code === '23505') return 'Ya existe un registro con ese dato (por ejemplo, la misma placa o el mismo código).';
   if (error.code === '23514' && error.message.includes('partida_arancelaria')) return 'La partida arancelaria solo lleva números y puntos, por ejemplo 1101.00.00.';
   if (error.code === '23514' && error.message.startsWith('Teléfono no válido')) return error.message;
+  if (error.code === '23514' && error.message.includes('clientes_ventana_valida')) return 'La ventana de recepción lleva las dos horas y la de inicio debe ser antes que la de cierre.';
   if (error.code === '23514') return 'Algún dato no tiene el formato correcto (revise placa, coordenadas o radio).';
   if (error.code === '42501') return 'Su usuario no tiene permiso para modificar catálogos.';
   return `No se pudo guardar: ${error.message}`;

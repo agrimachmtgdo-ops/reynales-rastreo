@@ -220,6 +220,49 @@ export function estimarLlegada(
   return { kmRestantes, llegada: new Date(base + horas * 3600_000).toISOString() };
 }
 
+/**
+ * Entrega 6: velocidad real de los viajes anteriores al mismo destino y espera habitual en
+ * frontera (public.parametros_eta). Con menos de 3 viajes se usan velocidades fijas.
+ */
+export interface ParametrosEta {
+  base: 'viajes' | 'fijo';
+  viajes: number;
+  vel_rapida: number;
+  vel_lenta: number;
+  frontera_viajes: number;
+  frontera_p50_min: number | null;
+  frontera_p80_min: number | null;
+}
+export const ETA_FIJA: ParametrosEta = {
+  base: 'fijo', viajes: 0, vel_rapida: 55, vel_lenta: 35, frontera_viajes: 0, frontera_p50_min: null, frontera_p80_min: null,
+};
+
+/**
+ * Rango de llegada desde la última señal: km por carretera a la velocidad rápida y a la lenta,
+ * más la espera en frontera si el camión aún no cruzó («antes»: mediana a 80 %; «en_frontera»: 0 a 80 %).
+ * conFrontera es false si faltaba sumar la frontera y no hay viajes para estimarla.
+ */
+export function rangoEta(
+  kmRestantes: number, desde: string, p: ParametrosEta, frontera: 'antes' | 'en_frontera' | null,
+): { desde: string; hasta: string; conFrontera: boolean } {
+  const base = new Date(desde).getTime();
+  const hayFrontera = frontera !== null && p.frontera_p50_min !== null && p.frontera_p80_min !== null;
+  const extraMin = hayFrontera ? (frontera === 'antes' ? p.frontera_p50_min! : 0) : 0;
+  const extraMax = hayFrontera ? p.frontera_p80_min! : 0;
+  return {
+    desde: new Date(base + (kmRestantes / p.vel_rapida + extraMin / 60) * 3600_000).toISOString(),
+    hasta: new Date(base + (kmRestantes / p.vel_lenta + extraMax / 60) * 3600_000).toISOString(),
+    conFrontera: frontera === null || hayFrontera,
+  };
+}
+
+/** Qué falta de frontera según la etapa (null si no cruza o ya cruzó). */
+export function fronteraPendiente(pais: string | null | undefined, etapa: string): 'antes' | 'en_frontera' | null {
+  if (!pais || pais === 'BO') return null;
+  if (etapa === 'cargado' || etapa === 'en_ruta') return 'antes';
+  return etapa === 'en_frontera' ? 'en_frontera' : null;
+}
+
 /** Hora estimada de llegada con los km que faltan por la ruta aprobada (M2). */
 export function llegadaPorRuta(kmRestantes: number, desde: string | null): { kmRestantes: number; llegada: string } | null {
   if (!desde) return null;

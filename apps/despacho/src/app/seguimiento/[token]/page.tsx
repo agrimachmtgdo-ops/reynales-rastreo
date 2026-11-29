@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
-import { ETIQUETA_ETAPA, esInternacional, nombreZonaHoraria, type Etapa } from '@reynales/shared';
+import { ETIQUETA_ETAPA, nombreZonaHoraria, type Etapa } from '@reynales/shared';
 import BarraEtapas from '@/componentes/BarraEtapas';
 import DocumentosCliente from '@/componentes/DocumentosCliente';
 import MapaSeguimiento from '@/componentes/MapaSeguimiento';
 import RefrescoPeriodico from '@/componentes/RefrescoPeriodico';
-import { enlaceWhatsApp, FACTOR_CARRETERA, formatoHora, haceCuanto } from '@/lib/tipos';
+import { enlaceWhatsApp, ETA_FIJA, FACTOR_CARRETERA, formatoHora, fronteraPendiente, haceCuanto, rangoEta, type ParametrosEta } from '@/lib/tipos';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,22 +77,17 @@ const toneladas = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionD
 /** 2026-11-30 → 30/11/2026 */
 const fechaCorta = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 
-// Rango de llegada: velocidad promedio optimista y prudente de un camión cargado (km/h).
-const VELOCIDAD_RAPIDA = 55;
-const VELOCIDAD_LENTA = 35;
 // Con datos más viejos que esto no se estima la llegada.
 const MAX_HORAS_SIN_DATOS = 2;
 
-/** Rango estimado de llegada (o null si no hay datos recientes). */
-function rangoLlegada(c: CamionPublico): { desde: string; hasta: string } | null {
+/**
+ * Rango estimado de llegada (o null si no hay datos recientes). Usa la velocidad real de los
+ * viajes anteriores a este destino y la espera habitual en frontera (entrega 6).
+ */
+function rangoLlegada(c: CamionPublico, eta: ParametrosEta, pais: string) {
   if (c.km_al_destino === null || !c.hora_posicion) return null;
-  const base = new Date(c.hora_posicion).getTime();
-  if (Date.now() - base > MAX_HORAS_SIN_DATOS * 3600_000) return null;
-  const km = c.km_al_destino * FACTOR_CARRETERA;
-  return {
-    desde: new Date(base + (km / VELOCIDAD_RAPIDA) * 3600_000).toISOString(),
-    hasta: new Date(base + (km / VELOCIDAD_LENTA) * 3600_000).toISOString(),
-  };
+  if (Date.now() - new Date(c.hora_posicion).getTime() > MAX_HORAS_SIN_DATOS * 3600_000) return null;
+  return rangoEta(c.km_al_destino * FACTOR_CARRETERA, c.hora_posicion, eta, fronteraPendiente(pais, c.etapa));
 }
 
 /** Qué documentos hay para el cliente (los documentos en sí se piden con PIN). */
@@ -104,22 +99,24 @@ interface ResumenDocumentos {
   presentacion: string | null;
 }
 
-async function consultar(token: string): Promise<{ s: Seguimiento; pedido: PedidoPublico | null; docs: ResumenDocumentos | null } | null> {
+async function consultar(token: string): Promise<{ s: Seguimiento; pedido: PedidoPublico | null; docs: ResumenDocumentos | null; eta: ParametrosEta } | null> {
   // Cliente anónimo sin sesión ni cookies: solo puede llamar a las consultas públicas.
   const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const [{ data, error }, ped, res] = await Promise.all([
+  const [{ data, error }, ped, res, eta] = await Promise.all([
     supabase.rpc('seguimiento_publico', { p_token: token }),
     // Si una función aún no existe en la base (migración pendiente), la página sigue sin esos datos.
     supabase.rpc('seguimiento_pedido_publico', { p_token: token }),
     supabase.rpc('seguimiento_documentos_resumen', { p_token: token }),
+    supabase.rpc('seguimiento_eta_publico', { p_token: token }),
   ]);
   if (error || !data) return null;
   return {
     s: data as Seguimiento,
     pedido: ped.error ? null : ((ped.data as PedidoPublico | null) ?? null),
     docs: res.error ? null : ((res.data as ResumenDocumentos | null) ?? null),
+    eta: (!eta.error && (eta.data as ParametrosEta | null)) || ETA_FIJA,
   };
 }
 
@@ -245,7 +242,7 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
         <h2>Camiones</h2>
         <ul className="seg-camiones">
           {s.camiones.map((c, i) => {
-            const rango = enViaje(c.etapa) && !c.espera ? rangoLlegada(c) : null;
+            const rango = enViaje(c.etapa) && !c.espera ? rangoLlegada(c, r.eta, s.destino_pais) : null;
             return (
               <li key={`${c.nombre}-${i}`}>
                 <div className="seg-titulo">
@@ -264,7 +261,7 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
                     ) : rango ? (
                       <div>
                         Llegada estimada: <strong>entre {formatoHora(rango.desde, zona)} y {formatoHora(rango.hasta, zona)}</strong>
-                        {esInternacional(s.destino_pais) && (c.etapa === 'cargado' || c.etapa === 'en_ruta' || c.etapa === 'en_frontera') && ' (sin contar la espera en frontera)'}
+                        {!rango.conFrontera && ' (sin contar la espera en frontera)'}
                       </div>
                     ) : (
                       <div className="ayuda" style={{ margin: 0 }}>

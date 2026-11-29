@@ -1471,3 +1471,9 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .casillas-perfiles { display: flex; flex-wrap: wrap; column-gap: 20px; align-items: center; }
 .casillas-perfiles > legend, .casillas-perfiles > .ayuda-campo { flex-basis: 100%; }
 .casillas-perfiles .casilla { margin: 4px 0; }
+
+/* ---- Clientes: ventana de recepción (entrega 6) ---- */
+.ventana-cliente { display: flex; flex-wrap: wrap; column-gap: 16px; border: 1px solid var(--borde); border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; min-width: 0; }
+.ventana-cliente > legend { font-weight: 600; padding: 0 4px; }
+.ventana-cliente > .ayuda-campo { flex-basis: 100%; margin: 0 0 6px; }
+.ventana-cliente > label { flex: 1 1 140px; }

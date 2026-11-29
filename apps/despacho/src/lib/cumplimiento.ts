@@ -33,6 +33,14 @@ export interface EnvioCumplimiento {
   causa: string | null;
   mision_id: string | null;
   mision_codigo: string | null;
+  /** Entrega 6: cliente con ventana de recepción, «A tiempo» medido por hora (ausente si falta la migración). */
+  por_hora?: boolean;
+  /** «08:00–12:00», hora local del destino. */
+  ventana?: string | null;
+  llegada?: string | null;
+  limite?: string | null;
+  /** Minutos de la llegada después del cierre de la ventana (sin la tolerancia). */
+  minutos_atraso?: number | null;
 }
 
 export interface AjustesCumplimiento {
@@ -128,6 +136,8 @@ export interface ResumenCumplimiento {
   pctCompleto: number | null;
   diasAtrasoPromedio: number | null;
   toneladasFaltantes: number;
+  /** Envíos medidos por hora (clientes con ventana de recepción). */
+  porHora: number;
 }
 
 /** Totales: el OTIF se calcula sobre los envíos con resultado conocido (los que aún no tienen peso quedan fuera). */
@@ -137,6 +147,7 @@ export function resumirCumplimiento(envios: EnvioCumplimiento[]): ResumenCumplim
   const tarde = envios.filter((e) => !e.a_tiempo && e.medicion !== 'cancelado');
   return {
     medidos: envios.length,
+    porHora: envios.filter((e) => e.por_hora && e.medicion === 'medido').length,
     otif: conOtif.filter((e) => e.otif).length,
     conOtif: conOtif.length,
     aTiempo: envios.filter((e) => e.a_tiempo).length,
@@ -193,12 +204,20 @@ export function causasDeFalla(envios: EnvioCumplimiento[]) {
 
 export const textoCausa = (c: string | null) => (!c || c === 'sin_registrar' ? 'Sin causa registrada' : nombreCausa(c));
 
+/** 95 → «1 h 35 min»; 40 → «40 min». */
+export function textoMinutos(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+}
+
 /** Motivo legible de que un envío no sea OTIF. */
 export function motivoFalla(e: EnvioCumplimiento): string {
   if (e.medicion === 'cancelado') return 'Cancelado';
   if (e.medicion === 'vencido') return `Vencido sin ${e.hito === 'carga' ? 'cargar' : 'entregar'}`;
   const partes: string[] = [];
-  if (!e.a_tiempo) partes.push(`${e.dias_atraso} ${e.dias_atraso === 1 ? 'día' : 'días'} tarde`);
+  if (!e.a_tiempo && e.por_hora && e.minutos_atraso != null) partes.push(`${textoMinutos(e.minutos_atraso)} después de la ventana`);
+  else if (!e.a_tiempo) partes.push(`${e.dias_atraso} ${e.dias_atraso === 1 ? 'día' : 'días'} tarde`);
   if (e.completo === false) partes.push('Incompleto');
   return partes.join(' · ') || '—';
 }
