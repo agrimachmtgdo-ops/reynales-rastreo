@@ -151,3 +151,72 @@ export function BarraMeta({ titulo, valor, meta, detalle, rotulo = 'a tiempo' }:
     </figure>
   );
 }
+
+/**
+ * Línea de 12 meses (R5). Los meses sin dato cortan la línea (no se inventan ceros).
+ * La meta, si la hay, es una línea punteada con su rótulo. Cada punto lleva su valor al pasar el mouse.
+ */
+export function GraficoLinea({
+  titulo, datos, formato, meta, porcentaje = false,
+}: {
+  titulo: string;
+  datos: { etiqueta: string; valor: number | null; detalle?: string }[];
+  formato: (v: number) => string;
+  meta?: number;
+  porcentaje?: boolean;
+}) {
+  const ancho = 640, alto = 240, izq = 56, der = 16, abajo = 36, arriba = 24;
+  const valores = datos.map((d) => d.valor).filter((v): v is number => v !== null);
+  const maximo = porcentaje ? 1 : Math.max(meta ?? 0, ...valores, 0);
+  const { tope, marcas } = porcentaje ? { tope: 1, marcas: [0, 0.25, 0.5, 0.75, 1] } : escalaMaxima(maximo);
+  const paso = (ancho - izq - der) / Math.max(1, datos.length - 1);
+  const x = (i: number) => izq + (datos.length === 1 ? (ancho - izq - der) / 2 : paso * i);
+  const y = (v: number) => arriba + (alto - arriba - abajo) * (1 - v / tope);
+  // Tramos continuos (los meses sin dato cortan la línea).
+  const tramos: { i: number; v: number }[][] = [];
+  datos.forEach((d, i) => {
+    if (d.valor === null) return;
+    const ultimo = tramos[tramos.length - 1];
+    if (ultimo && ultimo[ultimo.length - 1]!.i === i - 1) ultimo.push({ i, v: d.valor });
+    else tramos.push([{ i, v: d.valor }]);
+  });
+  const ultimoConDato = [...datos.keys()].reverse().find((i) => datos[i]!.valor !== null);
+  return (
+    <figure className="grafico">
+      <figcaption>{titulo}</figcaption>
+      {valores.length === 0 ? <p className="ayuda">Todavía no hay datos para este gráfico.</p> : (
+        <svg viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label={`${titulo}. El detalle está en la tabla.`}>
+          {marcas.map((m) => (
+            <g key={m}>
+              <line x1={izq} x2={ancho - der} y1={y(m)} y2={y(m)} className="rejilla-grafico" />
+              <text x={izq - 6} y={y(m) + 5} textAnchor="end" className="eje">{porcentaje ? `${Math.round(m * 100)} %` : numero(m)}</text>
+            </g>
+          ))}
+          {meta !== undefined && meta <= tope && (
+            <g>
+              <line x1={izq} x2={ancho - der} y1={y(meta)} y2={y(meta)} stroke="#2b1d10" strokeWidth={1.5} strokeDasharray="5 4" />
+              <text x={izq + 6} y={y(meta) - 6} className="eje">meta {formato(meta)}</text>
+            </g>
+          )}
+          {tramos.map((t) => (
+            <path key={t[0]!.i} d={t.map((p, k) => `${k ? 'L' : 'M'}${x(p.i)},${y(p.v)}`).join(' ')}
+              fill="none" stroke={COLOR_SERIE[0]} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+          ))}
+          {datos.map((d, i) => (
+            <g key={d.etiqueta} className="marca">
+              <rect x={x(i) - paso / 2} y={arriba} width={paso} height={alto - arriba - abajo} fill="transparent" />
+              {d.valor !== null && <circle cx={x(i)} cy={y(d.valor)} r={4} fill="#fff" stroke={COLOR_SERIE[0]} strokeWidth={2.5} />}
+              {d.valor !== null && i === ultimoConDato && (
+                <text x={i === datos.length - 1 && datos.length > 1 ? x(i) - 8 : x(i)} y={y(d.valor) - 10} textAnchor={i === datos.length - 1 && datos.length > 1 ? 'end' : 'middle'} className="valor">{formato(d.valor)}</text>
+              )}
+              {(datos.length <= 6 || i % 2 === (datos.length - 1) % 2) && (
+                <text x={x(i)} y={alto - 12} textAnchor="middle" className="eje">{d.etiqueta}</text>
+              )}
+              <title>{`${d.etiqueta}: ${d.valor === null ? 'sin datos' : formato(d.valor)}${d.detalle ? ` · ${d.detalle}` : ''}`}</title>
+            </g>
+          ))}
+        </svg>
+      )}
+    </figure>
+  );
+}

@@ -103,6 +103,8 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
   const error = rep.error ?? cum.error;
 
   const secciones = [
+    { href: `/reportes/mes?mes=${mes}`, titulo: 'Reporte del mes', texto: 'El mes en una página lista para imprimir o guardar en PDF, con la comparación con el mes anterior y el Excel con una hoja por sección.' },
+    { href: '/reportes/tendencia', titulo: 'Tendencia de 12 meses', texto: 'Cómo evolucionan el OTIF, la puntualidad, las toneladas, el tiempo de viaje y la espera en frontera.' },
     { href: '/reportes/cartera', titulo: 'Cartera de pedidos', texto: 'Cuánto falta despachar a cada cliente, pedidos atrasados o en riesgo y las cargas de las próximas 2 semanas.' },
     { href: `/reportes/operacion?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Operación', texto: 'Entregas, toneladas, tiempos por tramo, frontera, incidencias y detalle por misión.' },
     { href: `/cumplimiento?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Cumplimiento', texto: 'OTIF por envío del programa, por cliente y por semana, y las causas de cada falla.' },
@@ -114,9 +116,7 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
     { href: `/reportes/documentos?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Documentos', texto: 'Expedientes completos al salir de fábrica, el documento que más falta y las entregadas con documentos pendientes.' },
     { href: '/reportes/indicadores', titulo: 'Indicadores y metas', texto: 'Qué significa cada cifra, cómo se calcula y cuál es su meta.' },
   ];
-  const proximas = [
-    { titulo: 'Tendencia y reporte del mes', texto: '12 meses de evolución y una página del mes lista para imprimir.' },
-  ];
+  const proximas: { titulo: string; texto: string }[] = [];
 
   return (
     <>
