@@ -123,7 +123,7 @@ async function VistaEnvios({ filtros, esAdmin }: { filtros: FiltrosCumplimiento;
         {datos.solo_propios && <p className="ayuda" style={{ marginTop: 0 }}>Ve solo los clientes a su cargo.</p>}
         <div className="cifras" style={{ marginTop: 0 }}>
           <Cifra titulo="OTIF" valor={formatoPct(r.pctOtif)} detalle={`${de(r.otif, r.conOtif)} envíos · meta ${ajustes.meta_pct} %`} />
-          <Cifra titulo="A tiempo" valor={formatoPct(r.pctATiempo)} detalle={`${de(r.aTiempo, r.medidos)} · tolerancia ${ajustes.tolerancia_dias} ${Number(ajustes.tolerancia_dias) === 1 ? 'día' : 'días'}`} />
+          <Cifra titulo="A tiempo" valor={formatoPct(r.pctATiempo)} detalle={`${de(r.aTiempo, r.medidos)} · tolerancia ${ajustes.tolerancia_dias} ${Number(ajustes.tolerancia_dias) === 1 ? 'día' : 'días'}${r.porHora ? ` · ${r.porHora} por hora (±${ajustes.tolerancia_min} min)` : ''}`} />
           <Cifra titulo="Completo" valor={formatoPct(r.pctCompleto)} detalle={`${de(r.completos, r.conPeso)} con peso · ±${ajustes.tolerancia_pct} %`} />
           <Cifra titulo="Envíos medidos" valor={String(r.medidos)}
             detalle={`${r.vencidos} ${r.vencidos === 1 ? 'vencido' : 'vencidos'} sin entregar · ${r.cancelados} ${r.cancelados === 1 ? 'cancelado' : 'cancelados'} por causa propia`} />
@@ -216,7 +216,7 @@ async function VistaEnvios({ filtros, esAdmin }: { filtros: FiltrosCumplimiento;
               <div className="rejilla">
                 <label>Días de tolerancia para «a tiempo»<input name="dias" type="number" min={0} max={10} inputMode="numeric" defaultValue={ajustes.tolerancia_dias} required /></label>
                 <label>Tolerancia de toneladas (± %)<input name="pct" inputMode="decimal" defaultValue={ajustes.tolerancia_pct} required /></label>
-                <label>Tolerancia de llegada a fábrica (min)<input name="min" type="number" min={0} max={600} inputMode="numeric" defaultValue={ajustes.tolerancia_min} required /></label>
+                <label>Tolerancia de puntualidad (min): llegada a fábrica y ventana del cliente<input name="min" type="number" min={0} max={600} inputMode="numeric" defaultValue={ajustes.tolerancia_min} required /></label>
               </div>
             </FormularioAccion>
           </details>
@@ -235,7 +235,7 @@ function TablaEnvios({ envios }: { envios: EnvioCumplimiento[] }) {
           <td><Link href={`/pedidos/${e.pedido_id}`}>{e.pedido_codigo}</Link> · envío {e.numero}</td>
           <td data-etiqueta="Cliente">{e.cliente}</td>
           <td data-etiqueta="Entrega">{e.incoterm} {e.destino ?? ''}{e.hito === 'carga' ? ' (se mide la carga)' : ''}</td>
-          <td data-etiqueta="Comprometida">{formatoFecha(e.comprometida)}</td>
+          <td data-etiqueta="Comprometida">{formatoFecha(e.comprometida)}{e.por_hora && e.ventana && <span className="ayuda-campo" style={{ display: 'block' }}>ventana {e.ventana} (hora local)</span>}</td>
           <td data-etiqueta="Real">{formatoFecha(e.fecha_real)}{e.embarque ? ` · embarque ${formatoFecha(e.embarque)}` : ''}</td>
           <td data-etiqueta="Resultado">{e.otif ? '✓ A tiempo y completo' : e.otif === null && e.a_tiempo ? 'A tiempo · falta el peso' : <span className="docs-faltan">{motivoFalla(e)}</span>}</td>
           <td data-etiqueta="TN comprometidas" className="numero">{formatoTn(Number(e.toneladas_comprometidas))}</td>

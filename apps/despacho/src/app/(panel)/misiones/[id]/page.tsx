@@ -6,7 +6,7 @@ import { cargarCatalogosCamion } from '@/lib/catalogos';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import {
   duracion, enlaceWhatsApp, enTransbordo, estimarLlegada, llegadaPorRuta, formatoHora, kmRecorridos, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
-  VELOCIDAD_PROMEDIO_KMH, type AsignacionEnVivo,
+  ETA_FIJA, fronteraPendiente, rangoEta, type AsignacionEnVivo, type ParametrosEta,
 } from '@/lib/tipos';
 import CamposCamion from '@/componentes/CamposCamion';
 import CargaCamion from '@/componentes/CargaCamion';
@@ -201,7 +201,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
 
   const { data: mision } = await supabase
     .from('misiones')
-    .select(`id, codigo, etapa, factura, guia, dex, tipo_carga, producto_id, tonelaje_objetivo, telefono_coordinador, notas, entrega_comprometida, envio_id,
+    .select(`id, codigo, etapa, factura, guia, dex, tipo_carga, producto_id, tonelaje_objetivo, telefono_coordinador, notas, entrega_comprometida, envio_id, destino_id,
              cliente:clientes(razon_social, pais, whatsapp),
              origen:ubicaciones!misiones_origen_id_fkey(nombre),
              destino:ubicaciones!misiones_destino_id_fkey(nombre, pais, lat, lon)`)
@@ -248,7 +248,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
 
   // Carga de los camiones del tramo 1: balanza y lotes. Solo administrador y logística los editan.
   const idsFabrica = asignaciones.filter((a) => (a.tramo ?? 1) === 1).map((a) => a.id);
-  const [{ data: lotesData }, { data: balanzaData }, { data: permisos }, { data: tolData }] = await Promise.all([
+  const [{ data: lotesData }, { data: balanzaData }, { data: permisos }, { data: tolData }, etaRes] = await Promise.all([
     idsFabrica.length
       ? supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, producto:productos(nombre)')
           .in('asignacion_id', idsFabrica).order('creado_en')
@@ -258,7 +258,10 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
       : Promise.resolve({ data: [] }),
     consultarPermisos(supabase),
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_tolerancia_pct').maybeSingle(),
+    // Entrega 6: velocidad real y espera en frontera hacia este destino (fijas si falta la migración).
+    supabase.rpc('parametros_eta', { p_destino: mision.destino_id }),
   ]);
+  const eta: ParametrosEta = (!etaRes.error && (etaRes.data as ParametrosEta | null)) || ETA_FIJA;
   const lotesDe = (asigId: string) => ((lotesData ?? []) as unknown as LoteCamion[]).filter((l) => l.asignacion_id === asigId);
   const balanzaDe = (asigId: string) =>
     ((balanzaData ?? []) as { id: string; ticket_balanza: string | null; peso_bruto_kg: number | null; tara_kg: number | null }[])
@@ -502,6 +505,11 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           const estimacion = porRuta
             ? llegadaPorRuta(av!.restante_km!, a.ultima_senal)
             : enViaje && !intermedio(a.id) ? estimarLlegada(posicion, puntoDestino, a.ultima_senal) : null;
+          // Rango de llegada: al destino con la velocidad real y la frontera; al transbordo, velocidades fijas.
+          const rango = estimacion && a.ultima_senal
+            ? rangoEta(estimacion.kmRestantes, a.ultima_senal, intermedio(a.id) ? ETA_FIJA : eta,
+                intermedio(a.id) ? null : fronteraPendiente(m.destino?.pais, a.etapa))
+            : null;
           const fueraDeRuta = enViaje && (av?.fuera_ruta_km ?? 0) > KM_FUERA_DE_RUTA ? av!.fuera_ruta_km! : null;
           if (recorrido.length < 2 && !estimacion && !ruta) return null;
           return (
@@ -524,12 +532,12 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
               {estimacion && (
                 <>
                   <span>{porRuta ? (intermedio(a.id) ? 'Faltan al transbordo: ' : 'Faltan por la ruta: ') : 'Faltan aprox.: '}<strong>{Math.round(estimacion.kmRestantes)} km</strong></span>
-                  <span title={porRuta
-                    ? `Km que faltan por la ruta aprobada a ${VELOCIDAD_PROMEDIO_KMH} km/h promedio, desde la última señal`
-                    : `Distancia en línea recta × 1,25 a ${VELOCIDAD_PROMEDIO_KMH} km/h promedio, desde la última señal`}>
-                    Llegada estimada: <strong>{formatoHora(estimacion.llegada)}</strong>
-                    {esInternacional(m.destino?.pais) && (a.etapa === 'cargado' || a.etapa === 'en_ruta' || a.etapa === 'en_frontera') && ' (sin contar la espera en frontera)'}
-                  </span>
+                  {rango && (
+                    <span title={`${porRuta ? 'Km que faltan por la ruta aprobada' : 'Distancia en línea recta × 1,25'}, desde la última señal, entre ${(intermedio(a.id) ? ETA_FIJA : eta).vel_rapida} y ${(intermedio(a.id) ? ETA_FIJA : eta).vel_lenta} km/h${!intermedio(a.id) && eta.base === 'viajes' ? ` (velocidad real de ${eta.viajes} viajes a este destino)` : ' (velocidad de referencia: aún no hay 3 viajes entregados a este destino)'}${rango.conFrontera && fronteraPendiente(m.destino?.pais, a.etapa) && !intermedio(a.id) ? `; incluye la espera habitual en frontera (${eta.frontera_viajes} viajes)` : ''}`}>
+                      Llegada estimada: <strong>entre {formatoHora(rango.desde)} y {formatoHora(rango.hasta)}</strong>
+                      {!rango.conFrontera && ' (sin contar la espera en frontera)'}
+                    </span>
+                  )}
                 </>
               )}
             </div>

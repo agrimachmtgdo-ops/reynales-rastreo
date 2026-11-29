@@ -61,6 +61,9 @@ export default async function PaginaCatalogos({
     supabase.rpc('comerciales'),
   ]);
   const esAdmin = permisos.esAdmin;
+  // Ventana de recepción por cliente (entrega 6); no se muestra si falta la migración.
+  const conVentana = pestana === 'clientes' && !(await supabase.from('clientes').select('ventana_desde').limit(1)).error;
+  const hora = (f: Fila, k: string) => v(f, k)?.slice(0, 5);
   const comerciales = (comercialesData ?? []) as { id: string; nombre: string }[];
   const nombreComercial = (id: unknown) => comerciales.find((c) => c.id === id)?.nombre ?? '';
   // Teléfonos antiguos sin código de país que no se pudieron corregir solos.
@@ -115,6 +118,14 @@ export default async function PaginaCatalogos({
         <label>Contacto<input name="contacto" defaultValue={v(f, 'contacto')} /></label>
         <label>WhatsApp<input name="whatsapp" inputMode="tel" placeholder="+51987654321" defaultValue={v(f, 'whatsapp')} /></label>
         <label>Correo<input name="correo" type="email" defaultValue={v(f, 'correo')} /></label>
+        {conVentana && (
+          <fieldset className="ventana-cliente">
+            <legend>Ventana de recepción (hora local del destino)</legend>
+            <p className="ayuda-campo">Solo si el cliente recibe en un horario fijo. Con ventana, el OTIF de este cliente se mide por hora; sin ventana, por día.</p>
+            <label>Desde<input name="ventana_desde" type="time" defaultValue={f ? hora(f, 'ventana_desde') : undefined} /></label>
+            <label>Hasta<input name="ventana_hasta" type="time" defaultValue={f ? hora(f, 'ventana_hasta') : undefined} /></label>
+          </fieldset>
+        )}
         {esAdmin && (
           <label>Comercial responsable
             <select name="comercial_id" defaultValue={v(f, 'comercial_id') ?? ''}>
@@ -174,11 +185,12 @@ export default async function PaginaCatalogos({
   const tablas: Record<Pestana, React.ReactNode> = {
     clientes: (
       <div className="tabla-desplazable"><table>
-        <thead><tr><th>Razón social</th><th>NIT/RUC</th><th>País</th><th>WhatsApp</th><th>Comercial</th><th>Documentos propios</th><th></th></tr></thead>
+        <thead><tr><th>Razón social</th><th>NIT/RUC</th><th>País</th><th>WhatsApp</th><th>Comercial</th>{conVentana && <th>Ventana</th>}<th>Documentos propios</th><th></th></tr></thead>
         <tbody>{filas.map((c) => {
           const propios = requisitos.filter((r) => r.cliente_id === c.id);
           return (
             <tr key={c.id}><td>{v(c, 'razon_social')}</td><td>{v(c, 'nit_ruc')}</td><td>{v(c, 'pais')}</td><td>{v(c, 'whatsapp')}</td><td>{nombreComercial(c.comercial_id)}</td>
+              {conVentana && <td>{c.ventana_desde ? `${hora(c, 'ventana_desde')}–${hora(c, 'ventana_hasta')}` : <span className="vacio">—</span>}</td>}
               <td>{propios.length ? propios.map((r) => `${r.requerido ? '' : 'sin '}${TIPO_DOCUMENTO[r.documento] ?? r.documento}`).join(', ') : <span className="vacio">—</span>}</td>
               <td className="acciones">{enlaceEditar(c)}</td></tr>
           );
