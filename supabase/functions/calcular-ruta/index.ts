@@ -1,0 +1,150 @@
+// Función de Supabase «calcular-ruta» (M1: rutas de referencia).
+//
+// Pide a OpenRouteService la ruta para camión pesado entre dos ubicaciones del
+// catálogo (con puntos de paso opcionales) y la guarda como BORRADOR con la
+// función SQL public.guardar_ruta, usando la sesión de quien la pidió (así se
+// aplican los mismos permisos que en el panel: solo administración y logística).
+//
+// La clave de OpenRouteService vive solo aquí, como secreto ORS_API_KEY de
+// Supabase; nunca llega al navegador.
+//
+// Entrada (JSON): { nombre, origen_id, destino_id, puntos_paso?: string[], alternativas?: boolean }
+// Salida (JSON):  { rutas: [{ id, nombre, distancia_km, duracion_min }] }  o  { error: "mensaje" }
+import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
+
+const ORS_URL = 'https://api.openrouteservice.org/v2/directions/driving-hgv/geojson';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_PUNTOS_PASO = 5;
+
+// Camión típico de la operación: semirremolque con ~29 t de carga (~45 t en total).
+// Solo influye donde OpenStreetMap tiene marcadas restricciones de peso o tamaño.
+const RESTRICCIONES = { weight: 45, height: 4.1, width: 2.6, length: 18.5 };
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+function responder(cuerpo: unknown, estado = 200) {
+  return new Response(JSON.stringify(cuerpo), { status: estado, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}
+const fallo = (mensaje: string, estado: number) => responder({ error: mensaje }, estado);
+
+interface Entrada {
+  nombre?: unknown;
+  origen_id?: unknown;
+  destino_id?: unknown;
+  puntos_paso?: unknown;
+  alternativas?: unknown;
+}
+
+/** Traduce los errores de OpenRouteService a un mensaje claro. */
+function mensajeOrs(estado: number, cuerpo: { error?: { code?: number; message?: string } | string }): string {
+  const codigo = typeof cuerpo.error === 'object' ? cuerpo.error?.code : undefined;
+  if (estado === 401 || estado === 403) return 'OpenRouteService rechazó la clave. Revise el secreto ORS_API_KEY en Supabase.';
+  if (estado === 429) return 'Se agotó el cupo gratuito de OpenRouteService por hoy. Intente de nuevo mañana.';
+  if (codigo === 2010) return 'Algún punto está lejos de una carretera. Revise las coordenadas de la ubicación en Catálogos.';
+  if (codigo === 2009) return 'OpenRouteService no encontró una ruta para camión entre esos puntos.';
+  if (codigo === 2004) return 'La ruta es demasiado larga para el servicio. Agregue un punto de paso intermedio.';
+  return `OpenRouteService no pudo calcular la ruta (código ${codigo ?? estado}).`;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return fallo('Método no permitido.', 405);
+
+  const autorizacion = req.headers.get('Authorization');
+  if (!autorizacion) return fallo('Inicie sesión en el panel.', 401);
+
+  const claveOrs = Deno.env.get('ORS_API_KEY');
+  if (!claveOrs) return fallo('Falta configurar la clave de OpenRouteService (secreto ORS_API_KEY en Supabase).', 500);
+
+  let entrada: Entrada;
+  try {
+    entrada = await req.json();
+  } catch {
+    return fallo('La solicitud no es válida.', 400);
+  }
+  const nombre = typeof entrada.nombre === 'string' ? entrada.nombre.trim().slice(0, 100) : '';
+  const origen = typeof entrada.origen_id === 'string' ? entrada.origen_id : '';
+  const destino = typeof entrada.destino_id === 'string' ? entrada.destino_id : '';
+  const pasos = Array.isArray(entrada.puntos_paso) ? entrada.puntos_paso.filter((p): p is string => typeof p === 'string' && p !== '') : [];
+  if (!nombre) return fallo('Escriba un nombre para la ruta.', 400);
+  if (!UUID.test(origen) || !UUID.test(destino) || pasos.some((p) => !UUID.test(p))) return fallo('Elija origen, destino y puntos de paso de la lista.', 400);
+  if (origen === destino) return fallo('Elija un origen y un destino distintos.', 400);
+  if (pasos.length > MAX_PUNTOS_PASO) return fallo(`Use como máximo ${MAX_PUNTOS_PASO} puntos de paso.`, 400);
+  // Las alternativas solo existen para un trayecto sin puntos de paso (regla de OpenRouteService).
+  const alternativas = entrada.alternativas === true && pasos.length === 0;
+
+  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: autorizacion } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  // Permiso antes de gastar cupo de OpenRouteService (guardar_ruta lo vuelve a revisar).
+  const { data: perfil, error: errorPerfil } = await supabase.rpc('perfil_actual');
+  if (errorPerfil) return fallo('No se pudo verificar su sesión. Vuelva a iniciar sesión.', 401);
+  if (perfil !== 'administrador' && perfil !== 'logistica') return fallo('Solo administración y logística pueden calcular rutas.', 403);
+
+  // Coordenadas de los puntos, en el orden origen → pasos → destino.
+  const ids = [origen, ...pasos, destino];
+  const { data: ubicaciones, error: errorUbic } = await supabase.from('ubicaciones').select('id, lat, lon').in('id', ids);
+  if (errorUbic) return fallo('No se pudieron leer las ubicaciones.', 500);
+  const porId = new Map((ubicaciones ?? []).map((u: { id: string; lat: number; lon: number }) => [u.id, u]));
+  const coordenadas: [number, number][] = [];
+  for (const id of ids) {
+    const u = porId.get(id);
+    if (!u) return fallo('Una de las ubicaciones elegidas no existe.', 400);
+    coordenadas.push([u.lon, u.lat]);
+  }
+
+  const pedido: Record<string, unknown> = {
+    coordinates: coordenadas,
+    // -1 = sin límite para acercar el punto a la carretera (la fábrica puede estar a cierta distancia).
+    radiuses: coordenadas.map(() => -1),
+    preference: 'recommended',
+    instructions: false,
+    units: 'm',
+    options: { vehicle_type: 'hgv', profile_params: { restrictions: RESTRICCIONES } },
+  };
+  if (alternativas) pedido.alternative_routes = { target_count: 3, share_factor: 0.6, weight_factor: 1.4 };
+
+  let respuesta: Response;
+  try {
+    respuesta = await fetch(ORS_URL, {
+      method: 'POST',
+      headers: { Authorization: claveOrs, 'Content-Type': 'application/json', Accept: 'application/geo+json, application/json' },
+      body: JSON.stringify(pedido),
+      signal: AbortSignal.timeout(25_000),
+    });
+  } catch {
+    return fallo('No se pudo conectar con OpenRouteService. Intente de nuevo en unos minutos.', 502);
+  }
+  const cuerpo = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) return fallo(mensajeOrs(respuesta.status, cuerpo), 502);
+
+  type Tramo = { geometry?: { coordinates?: [number, number][] }; properties?: { summary?: { distance?: number; duration?: number } } };
+  const caminos = ((cuerpo.features ?? []) as Tramo[]).filter((f) => (f.geometry?.coordinates?.length ?? 0) >= 2);
+  if (caminos.length === 0) return fallo('OpenRouteService no devolvió ninguna ruta.', 502);
+
+  const rutas: { id: string; nombre: string; distancia_km: number; duracion_min: number }[] = [];
+  for (const [i, f] of caminos.entries()) {
+    const nombreRuta = i === 0 ? nombre : `${nombre} (alternativa ${i})`;
+    const distancia = f.properties?.summary?.distance ?? 0;
+    const duracion = f.properties?.summary?.duration ?? 0;
+    const { data: id, error } = await supabase.rpc('guardar_ruta', {
+      p_nombre: nombreRuta,
+      p_origen: origen,
+      p_destino: destino,
+      p_puntos_paso: pasos,
+      p_coordenadas: f.geometry!.coordinates,
+      p_distancia_m: distancia,
+      p_duracion_s: duracion,
+      p_perfil: 'driving-hgv',
+    });
+    if (error) return fallo(`No se pudo guardar la ruta: ${error.message}`, error.code === '42501' ? 403 : 500);
+    rutas.push({ id: id as string, nombre: nombreRuta, distancia_km: Math.round(distancia / 100) / 10, duracion_min: Math.round(duracion / 60) });
+  }
+  return responder({ rutas });
+});
