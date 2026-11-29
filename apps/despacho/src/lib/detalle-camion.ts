@@ -29,7 +29,7 @@ export function detalleCamion(
     }
     if (a.emergencia_en) linea(`EMERGENCIA: ${textoEmergencia(a.emergencia_motivo)}`, true, MARCA.rojo);
     if (a.mision) linea(`${a.mision.codigo} → ${a.mision.destino?.nombre ?? ''}`);
-    linea(`${a.ultima_velocidad_kmh ?? 0} km/h · ${formatoHora(a.ultima_senal)}`);
+    linea(`${a.ultima_velocidad_kmh ?? 0} km/h · posición de ${haceCuanto(a.ultima_senal)} (${formatoHora(a.ultima_senal)})`);
     const av = avanceDe(a.id);
     const ruta = rutaDe(av?.ruta_id);
     if (ruta && av?.avance_pct !== null && av?.avance_pct !== undefined) {

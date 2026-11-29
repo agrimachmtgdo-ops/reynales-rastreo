@@ -6,10 +6,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { APIProvider, Map, useMap } from '@vis.gl/react-google-maps';
 import { MARCA } from '@reynales/shared';
-import { MINUTOS_DETENIDO, type AsignacionEnVivo } from '@/lib/tipos';
+import { estaDetenido, haceCuanto, MINUTOS_DETENIDO, type AsignacionEnVivo } from '@/lib/tipos';
 import { agrupar, colorCamion, LEYENDA_FLOTA } from '@/lib/colores-flota';
+import { deslizar, puntoAnterior, rumbo } from '@/lib/movimiento';
 import { detalleCamion } from '@/lib/detalle-camion';
-import type { AvanceCamion, RutaDeMision } from '@/lib/mapa-google';
+import type { AvanceCamion, EstelaCamion, RutaDeMision } from '@/lib/mapa-google';
 
 const CENTRO = { lat: -17.6, lng: -66.5 };
 const VERDE_RUTA = MARCA.verde;
@@ -23,6 +24,18 @@ interface Props {
   minDetenido?: number;
   rutas: RutaDeMision[];
   avance: AvanceCamion[];
+  /** Recorrido de las últimas 2 h de cada camión en curso (M3). */
+  estelas?: EstelaCamion[];
+  /** Hora actual (se renueva cada minuto) para la frescura de la señal. */
+  ahora?: number;
+}
+
+/** Desde esta velocidad se muestra la flecha de dirección en vez del círculo. */
+const KMH_EN_MARCHA = 5;
+
+interface MarcadorVivo {
+  marcador: google.maps.Marker;
+  cancelar: () => void;
 }
 
 const aGoogle = (c: [number, number][] | null) => (c ?? []).map(([lon, lat]) => ({ lat, lng: lon }));
@@ -40,7 +53,7 @@ function encuadrar(mapa: google.maps.Map, puntos: google.maps.LatLngLiteral[]) {
   mapa.fitBounds(limites, 50);
 }
 
-function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, minDetenido = MINUTOS_DETENIDO, rutas, avance }: Props) {
+function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, minDetenido = MINUTOS_DETENIDO, rutas, avance, estelas = [], ahora }: Props) {
   const mapa = useMap();
   const info = useRef<google.maps.InfoWindow | null>(null);
   /** Camiones (ids) cuyo globo está abierto: se actualiza con cada posición nueva. */
@@ -86,7 +99,35 @@ function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, minDetenido
     return () => objetos.forEach((o) => o.setMap(null));
   }, [mapa, rutas, recorridos, rutaElegida, asignaciones, avanceDe]);
 
-  // Camiones (se rehacen con cada posición nueva; son pocos).
+  // Estela de las últimas 2 h de cada camión visible (la del elegido ya se ve como recorrido completo).
+  const estelaDe = useMemo(() => {
+    const m = new globalThis.Map(estelas.map((e) => [e.asignacion_id, e.puntos]));
+    return (id: string) => m.get(id) ?? [];
+  }, [estelas]);
+  useEffect(() => {
+    if (!mapa) return;
+    const lineas: google.maps.Polyline[] = [];
+    for (const a of asignaciones) {
+      if (a.id === seleccion && (recorridos?.length ?? 0) > 0) continue;
+      const camino = estelaDe(a.id).map(([lat, lng]) => ({ lat, lng }));
+      if (a.ultima_lat !== null && a.ultima_lon !== null) camino.push({ lat: a.ultima_lat, lng: a.ultima_lon });
+      if (camino.length < 2) continue;
+      lineas.push(new google.maps.Polyline({
+        map: mapa, path: camino, strokeColor: MARCA.cafe, strokeWeight: 2.5, strokeOpacity: 0.55, zIndex: 4, clickable: false,
+      }));
+    }
+    return () => lineas.forEach((l) => l.setMap(null));
+  }, [mapa, asignaciones, estelaDe, seleccion, recorridos]);
+
+  // Dirección de marcha de cada camión: se recuerda la posición anterior para calcularla.
+  const previas = useRef(new globalThis.Map<string, [number, number]>());
+  const rumbos = useRef(new globalThis.Map<string, number>());
+
+  // Camiones: los marcadores se conservan y se deslizan a la posición nueva (sin saltos).
+  const vivos = useRef(new globalThis.Map<string, MarcadorVivo>());
+  const datosClic = useRef(new globalThis.Map<string, { ids: string[]; camiones: AsignacionEnVivo[]; posicion: google.maps.LatLngLiteral }>());
+  const ultimos = useRef({ seleccion, alSeleccionar, minDetenido, avanceDe, rutaDe });
+  ultimos.current = { seleccion, alSeleccionar, minDetenido, avanceDe, rutaDe };
   useEffect(() => {
     if (!mapa) return;
     if (!info.current) {
@@ -94,53 +135,99 @@ function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, minDetenido
       info.current.addListener('closeclick', () => { abiertos.current = []; });
     }
     const globo = info.current;
-    const marcadores: google.maps.Marker[] = [];
-    const grupos = agrupar(asignaciones);
-    for (const g of grupos) {
+    const momento = ahora ?? Date.now();
+
+    // Rumbo: desde la posición anterior (o el último punto de la estela) hasta la actual.
+    for (const a of asignaciones) {
+      if (a.ultima_lat === null || a.ultima_lon === null) continue;
+      const actual: [number, number] = [a.ultima_lat, a.ultima_lon];
+      const desde = puntoAnterior([...estelaDe(a.id), ...(previas.current.has(a.id) ? [previas.current.get(a.id)!] : [])], actual);
+      if (desde) {
+        rumbos.current.set(a.id, rumbo(desde, actual));
+        previas.current.set(a.id, actual);
+      } else if (!previas.current.has(a.id)) {
+        previas.current.set(a.id, actual);
+      }
+    }
+
+    const presentes = new Set<string>();
+    for (const g of agrupar(asignaciones)) {
       const ids = g.camiones.map((a) => a.id);
+      const clave = [...ids].sort().join('|');
+      presentes.add(clave);
       const elegido = seleccion ? ids.includes(seleccion) : false;
       const principal = g.camiones.find((a) => a.emergencia_en) ?? g.camiones.find((a) => a.id === seleccion) ?? g.camiones[0]!;
       const varios = g.camiones.length > 1;
       const posicion = { lat: g.centro[0], lng: g.centro[1] };
-      const marcador = new google.maps.Marker({
-        map: mapa,
-        position: posicion,
-        title: g.camiones.map((a) => a.vehiculo?.placa ?? '—').join(' · '),
+      const giro = rumbos.current.get(principal.id);
+      const enMarcha = !varios && giro !== undefined && (principal.ultima_velocidad_kmh ?? 0) >= KMH_EN_MARCHA
+        && !estaDetenido(principal, momento, minDetenido) && !principal.emergencia_en;
+      const color = colorCamion(principal, minDetenido);
+      const icono: google.maps.Symbol = enMarcha
+        ? {
+            path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, rotation: giro, scale: elegido ? 7 : 5.5,
+            strokeColor: MARCA.cafe, strokeWeight: elegido ? 2.5 : 1.5, fillColor: color, fillOpacity: 0.95,
+            labelOrigin: new google.maps.Point(0, -3.6),
+          }
+        : {
+            path: google.maps.SymbolPath.CIRCLE, scale: (elegido ? 11 : 8) + (varios ? 3 : 0),
+            strokeColor: MARCA.cafe, strokeWeight: elegido ? 3 : 2, fillColor: color, fillOpacity: 0.92,
+            labelOrigin: new google.maps.Point(0, -2.4),
+          };
+      const placas = g.camiones.map((a) => a.vehiculo?.placa ?? '—').join(' · ');
+      const opciones: google.maps.MarkerOptions = {
+        title: `${placas} · posición de ${haceCuanto(principal.ultima_senal, momento)}`,
         zIndex: principal.emergencia_en ? 8 : elegido ? 7 : 5,
-        icon: {
-          path: google.maps.SymbolPath.CIRCLE,
-          scale: (elegido ? 11 : 8) + (varios ? 3 : 0),
-          strokeColor: MARCA.cafe,
-          strokeWeight: elegido ? 3 : 2,
-          fillColor: colorCamion(principal, minDetenido),
-          fillOpacity: 0.92,
-          labelOrigin: new google.maps.Point(0, -2.4),
-        },
-        label: {
-          text: g.camiones.map((a) => a.vehiculo?.placa ?? '—').join(' · ') + (varios ? ` (${g.camiones.length})` : ''),
-          className: 'etiqueta-mapa-google', color: MARCA.cafe, fontSize: '12px', fontWeight: '600',
-        },
-      });
-      marcador.addListener('click', () => {
-        // Con varios camiones juntos, cada clic pasa al siguiente de la lista.
-        if (alSeleccionar) {
-          const i = seleccion ? ids.indexOf(seleccion) : -1;
-          alSeleccionar(ids[(i + 1) % ids.length]!);
-        }
-        abiertos.current = ids;
-        globo.setContent(detalleCamion(g.camiones, minDetenido, avanceDe, rutaDe));
-        globo.setPosition(posicion);
-        globo.open({ map: mapa });
-      });
+        icon: icono,
+        label: { text: placas + (varios ? ` (${g.camiones.length})` : ''), className: 'etiqueta-mapa-google', color: MARCA.cafe, fontSize: '12px', fontWeight: '600' },
+      };
+      datosClic.current.set(clave, { ids, camiones: g.camiones, posicion });
+
+      let vivo = vivos.current.get(clave);
+      if (vivo) {
+        vivo.marcador.setOptions(opciones);
+        vivo.cancelar();
+        vivo.cancelar = deslizar(vivo.marcador, posicion);
+      } else {
+        const marcador = new google.maps.Marker({ ...opciones, map: mapa, position: posicion });
+        marcador.addListener('click', () => {
+          const d = datosClic.current.get(clave);
+          if (!d) return;
+          const u = ultimos.current;
+          // Con varios camiones juntos, cada clic pasa al siguiente de la lista.
+          if (u.alSeleccionar) {
+            const i = u.seleccion ? d.ids.indexOf(u.seleccion) : -1;
+            u.alSeleccionar(d.ids[(i + 1) % d.ids.length]!);
+          }
+          abiertos.current = d.ids;
+          globo.setContent(detalleCamion(d.camiones, u.minDetenido, u.avanceDe, u.rutaDe));
+          globo.setPosition(d.posicion);
+          globo.open({ map: mapa });
+        });
+        vivo = { marcador, cancelar: () => undefined };
+        vivos.current.set(clave, vivo);
+      }
       // Globo abierto: se actualiza con los datos nuevos sin cerrarse.
       if (abiertos.current.length && abiertos.current.some((id) => ids.includes(id))) {
         globo.setContent(detalleCamion(g.camiones, minDetenido, avanceDe, rutaDe));
         globo.setPosition(posicion);
       }
-      marcadores.push(marcador);
     }
-    return () => marcadores.forEach((m) => m.setMap(null));
-  }, [mapa, asignaciones, seleccion, alSeleccionar, minDetenido, avanceDe, rutaDe]);
+    // Quita los marcadores de camiones que ya no están (o que cambiaron de grupo).
+    for (const [clave, vivo] of vivos.current) {
+      if (presentes.has(clave)) continue;
+      vivo.cancelar();
+      vivo.marcador.setMap(null);
+      vivos.current.delete(clave);
+      datosClic.current.delete(clave);
+    }
+  }, [mapa, asignaciones, seleccion, minDetenido, avanceDe, rutaDe, estelaDe, ahora]);
+
+  // Al desmontar el mapa, se quitan todos los marcadores.
+  useEffect(() => () => {
+    vivos.current.forEach((v) => { v.cancelar(); v.marcador.setMap(null); });
+    vivos.current.clear();
+  }, []);
 
   // Primer encuadre, cuando ya hay datos.
   useEffect(() => {
@@ -206,6 +293,8 @@ export default function MapaFlotaGoogle(props: Props & { clave: string }) {
             <span><span className="linea-leyenda aprobada" />Rutas aprobadas</span>
           </>
         )}
+        <span><span className="linea-leyenda estela" />Últimas 2 h</span>
+        <span><span className="flecha-leyenda" aria-hidden="true">➤</span>En marcha (dirección)</span>
         {LEYENDA_FLOTA.map((i) => (
           <span key={i.t}><span className="punto" style={{ background: i.c }} />{i.t}</span>
         ))}
