@@ -35,13 +35,13 @@ export interface PruebaEntrega {
   registrada_en: string;
   origen: 'chofer' | 'logistica';
   /** Las fotos se borraron al cumplir el plazo de conservación de la política de rastreo. */
-  fotos_borradas_en: string | null;
+  fotos_borradas_en?: string | null;
   /** Enlaces temporales a las fotos ya subidas (mismo orden: guía y novedades). */
   enlaceGuia?: string | null;
   enlacesNovedad?: (string | null)[];
 }
 
-export const SELECT_PRUEBA = 'id, asignacion_id, recibido_por, presentacion, unidades_recibidas, kg_recibidos, kg_despachados, novedad, nota, foto_guia, sin_guia, fotos_novedad, fotos_subidas, hora_dispositivo, registrada_en, origen, fotos_borradas_en';
+export const SELECT_PRUEBA = 'id, asignacion_id, recibido_por, presentacion, unidades_recibidas, kg_recibidos, kg_despachados, novedad, nota, foto_guia, sin_guia, fotos_novedad, fotos_subidas, hora_dispositivo, registrada_en, origen';
 
 const miles = (n: number) => n.toLocaleString('es-BO', { maximumFractionDigits: 1 });
 
