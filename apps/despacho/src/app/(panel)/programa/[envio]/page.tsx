@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import BotonCopiar from '@/componentes/BotonCopiar';
+import CamposPedirCamiones, { type TarifaAnterior } from '@/componentes/CamposPedirCamiones';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { enlaceWhatsApp } from '@/lib/tipos';
@@ -24,6 +25,8 @@ interface Camion {
   vehiculo: { placa: string } | null; conductor: { nombre: string; telefono: string | null } | null;
 }
 interface Opcion { id: string; transportista_id: string; nombre: string }
+
+const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 
 const ETAPA_CAMION: Record<string, string> = {
   programado: 'Programado', cargado: 'Cargado', en_ruta: 'En ruta', en_frontera: 'En frontera',
@@ -64,6 +67,33 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const { data: tramosData } = f.mision_id
     ? await supabase.from('tramos').select('numero, lugar_inicio, transportista:transportistas(razon_social)').eq('mision_id', f.mision_id).gt('numero', 1).order('numero')
     : { data: [] };
+  // Origen de la misión (si ya existe), destino del pedido, tipo de cambio y últimas tarifas por transportista.
+  const [{ data: misionData }, { data: pedidoData }, { data: tc }, { data: previas }] = await Promise.all([
+    f.mision_id ? supabase.from('misiones').select('origen:ubicaciones!misiones_origen_id_fkey(nombre)').eq('id', f.mision_id).maybeSingle() : Promise.resolve({ data: null }),
+    gestiona ? supabase.from('pedidos').select('destino_id').eq('id', f.pedido_id).maybeSingle() : Promise.resolve({ data: null }),
+    gestiona ? supabase.rpc('tipo_cambio_usd') : Promise.resolve({ data: null }),
+    gestiona
+      ? supabase.from('solicitudes_camiones')
+        .select('transportista_id, tarifa, tarifa_tipo, moneda, creado_en, envio:programa_envios(pedido:pedidos(destino_id))')
+        .not('tarifa', 'is', null).neq('estado', 'anulado').order('creado_en', { ascending: false }).limit(300)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const destinoId = (pedidoData as { destino_id: string } | null)?.destino_id ?? null;
+  const anteriores: Record<string, TarifaAnterior> = {};
+  for (const p of (previas ?? []) as unknown as {
+    transportista_id: string; tarifa: number; tarifa_tipo: string; moneda: string; creado_en: string;
+    envio: { pedido: { destino_id: string } | null } | null;
+  }[]) {
+    const mismoDestino = !!destinoId && p.envio?.pedido?.destino_id === destinoId;
+    const ya = anteriores[p.transportista_id];
+    // La lista viene de la más nueva a la más vieja: gana la primera al mismo destino; si no hay, la más nueva.
+    if (ya && (ya.mismoDestino || !mismoDestino)) continue;
+    anteriores[p.transportista_id] = {
+      tarifa: Number(p.tarifa), tarifa_tipo: p.tarifa_tipo, moneda: p.moneda, mismoDestino,
+      fecha: new Date(p.creado_en).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric' }),
+    };
+  }
+  const tipoCambio = Number(tc) > 0 ? Number(tc) : null;
   const tramosTransbordo = (tramosData ?? []) as unknown as { numero: number; lugar_inicio: string | null; transportista: { razon_social: string } | null }[];
   const solicitudes = (sol ?? []) as unknown as Solicitud[];
   const transportistas = (trans ?? []) as { id: string; razon_social: string }[];
@@ -71,7 +101,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const vehiculos = ((veh ?? []) as { id: string; transportista_id: string; placa: string }[]).map((v) => ({ ...v, nombre: v.placa }));
   const fabricas = (fab ?? []) as { id: string; nombre: string }[];
   const camiones = (cam ?? []) as unknown as Camion[];
-  const origen = fabricas.length === 1 ? fabricas[0]!.nombre : null;
+  const origenMision = (misionData as unknown as { origen: { nombre: string } | null } | null)?.origen?.nombre ?? null;
+  const origen = origenMision ?? (fabricas.length === 1 ? fabricas[0]!.nombre : null);
   const abiertas = new Set(solicitudes.filter((s) => s.estado === 'pedido' || s.estado === 'confirmado').map((s) => s.transportista_id));
   const faltan = Math.max(0, f.camiones_necesarios - f.camiones_confirmados);
   const sinPedir = Math.max(0, f.camiones_necesarios - f.camiones_pedidos);
@@ -347,40 +378,28 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
           {gestiona && (
             <details id="pedir" className="pedir-camiones" open={solicitudes.length === 0 || faltan > 0}>
               <summary>Pedir camiones a un transportista{sinPedir > 0 ? ` (faltan pedir ${sinPedir})` : ''}</summary>
-              <FormularioAccion accion={pedirCamiones.bind(null, envio)} boton="Registrar pedido">
-                <div className="rejilla">
-                  <label>Transportista <Req />
-                    <select name="transportista_id" required defaultValue="">
-                      <option value="">Seleccione…</option>
-                      {transportistas.map((t) => (
-                        <option key={t.id} value={t.id} disabled={abiertas.has(t.id)}>{t.razon_social}{abiertas.has(t.id) ? ' (ya tiene un pedido abierto)' : ''}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>Camiones <Req />
-                    <input name="camiones" type="number" min={1} max={60} inputMode="numeric" required defaultValue={Math.max(1, sinPedir || faltan)} />
-                  </label>
-                  <label>Presentación (si es distinta)
-                    <input name="presentacion" type="datetime-local" />
-                    <span className="ayuda-campo">Vacío = la del envío ({fechaHoraBolivia(f.presentacion)}).</span>
-                  </label>
-                  <label>Tarifa del flete
-                    <input name="tarifa" inputMode="decimal" placeholder="Ej. 1500" />
-                  </label>
-                  <label>Tarifa por
-                    <select name="tarifa_tipo" defaultValue="viaje">
-                      <option value="viaje">Viaje (cada camión)</option>
-                      <option value="tonelada">Tonelada</option>
-                    </select>
-                  </label>
-                  <label>Moneda
-                    <select name="moneda" defaultValue="BOB">
-                      <option value="BOB">Bolivianos (Bs)</option>
-                      <option value="USD">Dólares (US$)</option>
-                    </select>
-                  </label>
-                </div>
-                <label>Nota<input name="nota" maxLength={500} /></label>
+              <FormularioAccion accion={pedirCamiones.bind(null, envio)} boton="Registrar pedido" clase="form-pedir">
+                <p className="ruta-pedido">
+                  <span className="ruta-tramo">{origen ?? 'Fábrica'} <span aria-hidden="true">→</span> {f.destino} ({NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})</span>
+                  <span className="ruta-dato">{f.incoterm}</span>
+                  <span className="ruta-dato">Carga {formatoFecha(fechaCarga(f))}</span>
+                  <span className="ruta-dato">≈ {formatoToneladas(porCamion)} por camión</span>
+                </p>
+                {f.destino_pais === 'PE' && (
+                  <p className="aviso-transbordo-pedido">
+                    <strong>Envío a Perú:</strong> si este camión solo llega a El Alto para el transbordo, acuerde la tarifa hasta El Alto
+                    y anótelo en la nota. El camión del tramo 2 se registra luego en la misión.
+                  </p>
+                )}
+                <CamposPedirCamiones
+                  transportistas={transportistas}
+                  abiertas={[...abiertas]}
+                  camionesSugeridos={Math.max(1, sinPedir || faltan)}
+                  presentacionEnvio={fechaHoraBolivia(f.presentacion)}
+                  toneladasPorCamion={porCamion}
+                  tipoCambio={tipoCambio}
+                  anteriores={anteriores}
+                />
               </FormularioAccion>
             </details>
           )}

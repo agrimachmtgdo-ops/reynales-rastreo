@@ -1911,3 +1911,51 @@ tr.fila-elegida > td { background: #fbf3dc; }
   .form-respuesta > label { max-width: none; }
   .form-respuesta > .boton { flex-basis: 100%; margin-top: 4px; }
 }
+
+/* ---------- Programa: pedir camiones a un transportista (compacto) ---------- */
+.ruta-pedido { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--superficie); border: 1px solid var(--borde); font-size: 14px; }
+.ruta-tramo { font-weight: 700; color: var(--cafe); }
+.ruta-dato { color: var(--gris); }
+.ruta-dato::before { content: '·'; margin-right: 10px; color: var(--borde-fuerte); }
+.aviso-transbordo-pedido { margin: 0 0 12px; padding: 8px 12px; border-left: 4px solid var(--dorado); background: #fff8e1; border-radius: 0 8px 8px 0; font-size: 14px; line-height: 1.45; }
+.fila-pedir { display: grid; grid-template-columns: minmax(0, 2fr) minmax(90px, .7fr) minmax(0, 1.4fr); gap: 4px 16px; align-items: start; }
+.fila-pedir label { margin-bottom: 8px; }
+.fila-pedir input, .fila-pedir select { width: 100%; }
+.campo-presentacion .ayuda-campo { margin: 4px 0 0; }
+.fila-tarifa { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px 16px; align-items: stretch; margin-top: 4px; }
+.grupo-tarifa { border: 0; margin: 0; padding: 0; min-width: 0; }
+.grupo-tarifa > legend { padding: 0; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--tinta); }
+.tarifa-unida { display: flex; }
+.tarifa-unida > * { min-width: 0; border-radius: 0; margin: 0; }
+.tarifa-unida > input { flex: 1 1 120px; border-radius: 8px 0 0 8px; }
+.tarifa-unida > select { flex: 0 0 auto; width: auto; margin-left: -1px; }
+.tarifa-unida > select:last-child { border-radius: 0 8px 8px 0; }
+.tarifa-unida > :focus { position: relative; z-index: 1; }
+.sugerencia-tarifa { margin: 6px 0 0; font-size: 13px; color: var(--gris); display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
+.sugerencia-tarifa strong { color: var(--tinta); }
+.sugerencia-tarifa .boton-texto { min-height: 32px; padding: 0 2px; }
+.costo-estimado { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 14px; border-radius: 8px; background: #eef7f1; border: 1px solid #cfe7d8; }
+.costo-estimado.vacio { background: var(--superficie); border-style: dashed; border-color: var(--borde-fuerte); }
+.costo-estimado-titulo { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--gris); }
+.costo-estimado strong { font-size: 20px; color: var(--verde-oscuro); font-variant-numeric: tabular-nums; }
+.costo-estimado-detalle { font-size: 13px; color: var(--gris); font-variant-numeric: tabular-nums; }
+.nota-plegada { margin: 12px 0 4px; }
+.nota-plegada > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 36px; font-size: 14px; font-weight: 600; color: var(--verde-oscuro); }
+.nota-plegada > summary::before { content: '+'; display: inline-block; width: 18px; font-weight: 700; }
+.nota-plegada[open] > summary::before { content: '−'; }
+.nota-plegada label { margin: 4px 0 0; }
+.nota-plegada input { width: 100%; }
+.form-pedir > .boton { margin-top: 8px; }
+@media (max-width: 760px) {
+  .fila-pedir { grid-template-columns: minmax(0, 1fr) minmax(90px, .5fr); }
+  .campo-transportista { grid-column: 1 / -1; }
+  .campo-presentacion { grid-column: 1 / -1; }
+  .fila-tarifa { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .tarifa-unida { flex-wrap: wrap; }
+  .tarifa-unida > input { flex-basis: 100%; border-radius: 8px 8px 0 0; }
+  .tarifa-unida > select { flex: 1 1 0; margin: -1px 0 0; }
+  .tarifa-unida > select:first-of-type { border-radius: 0 0 0 8px; }
+  .tarifa-unida > select:last-child { border-radius: 0 0 8px 0; margin-left: -1px; }
+}
