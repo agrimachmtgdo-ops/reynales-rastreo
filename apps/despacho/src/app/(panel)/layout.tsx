@@ -1,4 +1,5 @@
 import Navegacion from '@/componentes/Navegacion';
+import InstalarApp from '@/componentes/InstalarApp';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { nombrePerfiles } from '@/lib/perfiles';
@@ -33,6 +34,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
         <img src="/logo.png" alt="Industrias Reynales" />
         <Navegacion esAdmin={permisos.esAdmin} />
         <div className="usuario">
+          <InstalarApp />
           <span className="avatar" aria-hidden="true">{iniciales(perfil?.nombre ?? user.email ?? '')}</span>
           <span className="usuario-texto">
             <span className="usuario-nombre">{perfil?.nombre ?? user.email}</span>

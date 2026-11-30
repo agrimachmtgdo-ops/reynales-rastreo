@@ -1,4 +1,5 @@
 'use client';
+import { mensajeFallo } from '@/lib/subir';
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { PRESENTACIONES } from '@/lib/lotes';
@@ -61,7 +62,7 @@ export default function FormularioRecepcion({
       setEstado({ tipo: r.ok ? 'ok' : 'error', texto: r.mensaje });
       if (r.ok) { fotos.limpiar(); router.refresh(); }
     } catch (err) {
-      setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo guardar la recepción.' });
+      setEstado({ tipo: 'error', texto: mensajeFallo(err, 'No se pudo guardar la recepción.') });
     } finally {
       setOcupado(false);
     }

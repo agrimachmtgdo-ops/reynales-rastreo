@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarTiposTarifa, montoPorCamion, nombreTipoTarifa, TIPOS_BASE, unidadesPorTonelada } from '@/lib/tarifas';
 import { notFound } from 'next/navigation';
@@ -839,6 +840,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
 
   return (
     <>
+      <p className="migas no-imprimir"><Link href="/misiones">Misiones</Link> › {m.codigo}</p>
       <section className="tarjeta">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>

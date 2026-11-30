@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import InstalarApp from '@/componentes/InstalarApp';
 
 export const metadata: Metadata = { title: 'Transbordo · Industrias Reynales' };
 
@@ -22,6 +23,7 @@ export default async function LayoutTransbordo({ children }: { children: React.R
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.png" alt="Industrias Reynales" />
         <span className="usuario">{op ? `${op.nombre} · ${op.empresa}` : 'Sin acceso'}</span>
+        <InstalarApp />
         <form action="/auth/salir" method="post">
           <button className="boton secundario">Salir</button>
         </form>
