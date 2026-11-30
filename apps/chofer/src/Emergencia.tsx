@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native'
 import * as Location from 'expo-location';
 import { MARCA } from '@reynales/shared';
 import { supabase } from './supabase';
-import { leerEstado } from './estado';
+import { guardarEstado, leerEstado } from './estado';
 import { e, F } from './estilos';
 import type { Viaje } from './tipos';
 
@@ -18,9 +18,10 @@ const MOTIVOS: { id: string; texto: string }[] = [
 ];
 
 // Números de emergencia de cada país.
-const NUMEROS = {
+const NUMEROS: Record<'BO' | 'PE' | 'CL', { texto: string; tel: string }[]> = {
   BO: [{ texto: 'Policía 110', tel: '110' }, { texto: 'Ambulancia 118', tel: '118' }],
   PE: [{ texto: 'Policía 105', tel: '105' }, { texto: 'Ambulancia 106', tel: '106' }],
+  CL: [{ texto: 'Carabineros 133', tel: '133' }, { texto: 'Ambulancia SAMU 131', tel: '131' }, { texto: 'Bomberos 132', tel: '132' }],
 };
 
 const REINTENTO_MS = 30_000;
@@ -59,7 +60,7 @@ function BotonLlamar({ texto, tel }: { texto: string; tel: string }) {
  * Botón rojo de emergencia, siempre visible durante el viaje (también en movimiento).
  * Dos toques: "Emergencia" y luego el motivo. Si no hay señal, reintenta solo y ofrece llamar.
  */
-export default function Emergencia({ viaje, enPeru }: { viaje: Viaje; enPeru: boolean }) {
+export default function Emergencia({ viaje, pais }: { viaje: Viaje; pais: 'BO' | 'PE' | 'CL' }) {
   const [paso, setPaso] = useState<Paso>('cerrado');
   const [motivo, setMotivo] = useState<string | null>(null);
   const reintentos = useRef(0);
@@ -81,9 +82,12 @@ export default function Emergencia({ viaje, enPeru }: { viaje: Viaje; enPeru: bo
     });
     if (!error) {
       reintentos.current = 0;
+      await guardarEstado({ emergenciaPendiente: null });
       setPaso('enviada');
       return;
     }
+    // Se guarda en el teléfono: si Android cierra la app, la tarea en segundo plano lo reenvía.
+    await guardarEstado({ emergenciaPendiente: { motivo: m, lat: donde?.lat ?? null, lon: donde?.lon ?? null, t: Date.now() } });
     setPaso('fallo');
     // Sin señal: se reintenta solo cada 30 s mientras la pantalla esté abierta.
     if (reintentos.current < MAX_REINTENTOS) {
@@ -94,12 +98,13 @@ export default function Emergencia({ viaje, enPeru }: { viaje: Viaje; enPeru: bo
 
   function cerrar() {
     if (reloj.current) clearTimeout(reloj.current);
+    if (paso === 'fallo') void guardarEstado({ emergenciaPendiente: null }); // el chofer canceló el aviso
     reintentos.current = 0;
     setPaso('cerrado');
     setMotivo(null);
   }
 
-  const numeros = enPeru ? NUMEROS.PE : NUMEROS.BO;
+  const numeros = NUMEROS[pais] ?? NUMEROS.BO;
   const llamadas = (
     <View style={{ gap: 8 }}>
       {viaje.telefono_coordinador && <BotonLlamar texto="Llamar a despacho" tel={viaje.telefono_coordinador.replace(/[^0-9+]/g, '')} />}
@@ -163,7 +168,7 @@ export default function Emergencia({ viaje, enPeru }: { viaje: Viaje; enPeru: bo
         <>
           <Text style={[e.titulo, { color: MARCA.rojo }]}>No hay señal para enviar el aviso</Text>
           <Text style={e.texto}>
-            La app lo reintentará sola cada 30 segundos. Las llamadas pueden funcionar aunque no haya internet:
+            La app lo reintentará sola, aunque cierre esta pantalla. Las llamadas pueden funcionar aunque no haya internet:
           </Text>
           {llamadas}
           {motivo && (

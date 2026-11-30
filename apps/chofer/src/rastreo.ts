@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import { INTERVALOS, MARCA } from '@reynales/shared';
 import { TAREA_UBICACION } from './tareaUbicacion';
+import { activarVigilancia, detenerVigilancia } from './vigilancia';
 
 export type ResultadoPermisos = 'ok' | 'sin_permiso' | 'sin_segundo_plano' | 'gps_apagado';
 
@@ -17,6 +18,7 @@ export async function pedirPermisos(): Promise<ResultadoPermisos> {
 export async function iniciarRastreo(): Promise<ResultadoPermisos> {
   const permisos = await pedirPermisos();
   if (permisos !== 'ok') return permisos;
+  await activarVigilancia();
   if (await Location.hasStartedLocationUpdatesAsync(TAREA_UBICACION)) return 'ok';
 
   await Location.startLocationUpdatesAsync(TAREA_UBICACION, {
@@ -37,6 +39,7 @@ export async function iniciarRastreo(): Promise<ResultadoPermisos> {
 }
 
 export async function detenerRastreo() {
+  await detenerVigilancia();
   if (await Location.hasStartedLocationUpdatesAsync(TAREA_UBICACION)) {
     await Location.stopLocationUpdatesAsync(TAREA_UBICACION);
   }

@@ -9,6 +9,7 @@ import { MARCA } from '@reynales/shared';
 import { Boton } from '../componentes';
 import { e, F } from '../estilos';
 import { pedirPermisos } from '../rastreo';
+import { versionApp } from '../telefono';
 
 // Consejos según la marca: muchas marcas cierran apps en segundo plano para ahorrar batería.
 const CONSEJOS: Record<string, string> = {
@@ -86,7 +87,16 @@ function Paso({
  * Revisión de los ajustes que hacen que el rastreo no se corte.
  * Con `alContinuar` es el paso obligatorio antes de "Iniciar viaje".
  */
-export default function AjustesTelefono({ alVolver, alContinuar }: { alVolver: () => void; alContinuar?: () => void }) {
+export default function AjustesTelefono({
+  alVolver,
+  alContinuar,
+  emergencia,
+}: {
+  alVolver: () => void;
+  alContinuar?: () => void;
+  /** Botón EMERGENCIA, visible también aquí durante el viaje. */
+  emergencia?: React.ReactNode;
+}) {
   const [r, setR] = useState<Revision | null>(null);
   const marca = (Device.manufacturer ?? '').toLowerCase();
   const consejo = Object.entries(CONSEJOS).find(([clave]) => marca.includes(clave))?.[1];
@@ -140,6 +150,7 @@ export default function AjustesTelefono({ alVolver, alContinuar }: { alVolver: (
 
   return (
     <ScrollView contentContainerStyle={e.contenido}>
+      {emergencia}
       <Text style={e.titulo}>{alContinuar ? 'Antes de iniciar el viaje' : 'Ajustes del teléfono'}</Text>
       <Text style={e.texto}>
         {alContinuar
@@ -169,7 +180,7 @@ export default function AjustesTelefono({ alVolver, alContinuar }: { alVolver: (
             boton="Quitar ahorro de batería"
             alTocar={() => void quitarAhorro()}
           />
-          {consejo && r.bateria === true && (
+          {consejo && r.bateria !== null && (
             <Text style={e.textoChico}>En {Device.manufacturer}, revise también: {consejo}</Text>
           )}
           {r.notificaciones !== null && (
@@ -181,7 +192,7 @@ export default function AjustesTelefono({ alVolver, alContinuar }: { alVolver: (
               alTocar={() => void permitirNotificaciones()}
             />
           )}
-          <Text style={e.textoChico}>Teléfono: {Device.manufacturer} {Device.modelName}</Text>
+          <Text style={e.textoChico}>Teléfono: {Device.manufacturer} {Device.modelName} · App {versionApp()}</Text>
         </>
       )}
 

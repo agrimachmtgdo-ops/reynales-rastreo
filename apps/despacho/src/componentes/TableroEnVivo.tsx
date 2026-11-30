@@ -9,7 +9,7 @@ import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import { salioSinLotes } from '@/lib/lotes';
 import { CLAVE_MAPA_GOOGLE, type EstelaCamion, type RutaMision } from '@/lib/mapa-google';
 import {
-  duracion, enlaceWhatsApp, formatoHora, grupoDe, haceCuanto, minutosDetenido, MINUTOS_DETENIDO, prioridad, textoEmergencia,
+  diagnosticoTelefono, duracion, enlaceWhatsApp, formatoHora, grupoDe, haceCuanto, minutosDetenido, MINUTOS_DETENIDO, prioridad, textoEmergencia,
   type AsignacionEnVivo, type Grupo,
 } from '@/lib/tipos';
 
@@ -381,6 +381,10 @@ export default function TableroEnVivo({
                 {(grupo === 'detenido' || (sinSenal && a.etapa !== 'programado')) && (
                   <span className="detalle">Etapa del viaje: {ETIQUETA_ETAPA[a.etapa]}</span>
                 )}
+                {sinSenal && a.etapa !== 'programado' && (() => {
+                  const d = diagnosticoTelefono(a);
+                  return d && <span className={d.grave ? 'detalle alerta' : 'detalle'}>{d.texto}</span>;
+                })()}
                 {a.emergencia_en && <span className="etiqueta emergencia">EMERGENCIA: {textoEmergencia(a.emergencia_motivo)}</span>}
                 {(a.tramo ?? 1) === 1 && a.toneladas_cargadas == null && a.etapa !== 'programado' && a.etapa !== 'cancelado' && (
                   <span className="etiqueta sin-peso">Sin peso de balanza</span>

@@ -6,7 +6,7 @@ import { cargarCatalogosCamion } from '@/lib/catalogos';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import {
   duracion, enlaceWhatsApp, enTransbordo, estimarLlegada, llegadaPorRuta, formatoHora, kmRecorridos, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
-  ETA_FIJA, fronteraPendiente, rangoEta, type AsignacionEnVivo, type ParametrosEta,
+  ETA_FIJA, fronteraPendiente, rangoEta, textoTelefono, diagnosticoTelefono, type AsignacionEnVivo, type ParametrosEta,
 } from '@/lib/tipos';
 import CamposCamion from '@/componentes/CamposCamion';
 import CargaCamion from '@/componentes/CargaCamion';
@@ -454,6 +454,11 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           return (
             <ul className="datos-camion">
               <li>{a.ultima_senal ? <>Señal: <strong>{formatoHora(a.ultima_senal)}</strong>{min !== null && ` (hace ${min} min)`} · {a.ultima_velocidad_kmh ?? 0} km/h</> : <>Señal: <strong>sin señal aún</strong></>}</li>
+              {a.etapa !== 'programado' && <li>Teléfono: {textoTelefono(a)}</li>}
+              {a.etapa !== 'programado' && a.etapa !== 'entregado' && a.etapa !== 'cancelado' && min !== null && min > 30 && (() => {
+                const d = diagnosticoTelefono(a);
+                return d && <li className={d.grave ? 'alerta' : undefined}>{d.texto}</li>;
+              })()}
               <li>
                 {(a.tramo ?? 1) > 1
                   ? (a.toneladas_declaradas != null ? <><strong>{a.toneladas_declaradas} TN</strong> declaradas</> : 'TN declaradas sin registrar')

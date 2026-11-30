@@ -21,6 +21,10 @@ export interface EstadoRastreo {
   sinAcceso: boolean;
   /** Copia del viaje para mostrarlo y seguir rastreando aunque la app abra sin señal. */
   viaje: Viaje | null;
+  /** El servidor pide bajar la actualización aunque sea con datos móviles (solo entre viajes). */
+  actualizacionCritica: boolean;
+  /** Aviso de emergencia que no se pudo enviar: lo reintenta también la tarea en segundo plano. */
+  emergenciaPendiente: { motivo: string; lat: number | null; lon: number | null; t: number } | null;
 }
 
 const CLAVE = 'estado_rastreo_v1';
@@ -36,6 +40,8 @@ const INICIAL: EstadoRastreo = {
   fallosSeguidos: 0,
   sinAcceso: false,
   viaje: null,
+  actualizacionCritica: false,
+  emergenciaPendiente: null,
 };
 
 export async function leerEstado(): Promise<EstadoRastreo> {
@@ -47,18 +53,32 @@ export async function leerEstado(): Promise<EstadoRastreo> {
   }
 }
 
-export async function guardarEstado(cambios: Partial<EstadoRastreo>): Promise<EstadoRastreo> {
-  const nuevo = { ...(await leerEstado()), ...cambios };
-  await Storage.setItem(CLAVE, JSON.stringify(nuevo));
-  return nuevo;
+// La pantalla y la tarea en segundo plano guardan a la vez: se hace de a uno para no
+// perder cambios (cada guardado lee, mezcla y escribe).
+let cola: Promise<unknown> = Promise.resolve();
+function enOrden<T>(trabajo: () => Promise<T>): Promise<T> {
+  const r = cola.then(trabajo, trabajo);
+  cola = r.catch(() => undefined);
+  return r;
+}
+
+export function guardarEstado(cambios: Partial<EstadoRastreo>): Promise<EstadoRastreo> {
+  return enOrden(async () => {
+    const nuevo = { ...(await leerEstado()), ...cambios };
+    await Storage.setItem(CLAVE, JSON.stringify(nuevo));
+    return nuevo;
+  });
 }
 
 /**
  * Empieza un viaje nuevo en este teléfono. Si es otro viaje, se borran los puntos
  * pendientes del anterior para que no se mezclen con el nuevo recorrido.
  */
-export async function reiniciarEstado(asignacionId: string | null, etapa: Etapa | null, viaje: Viaje | null = null) {
-  const actual = await leerEstado();
-  if (actual.asignacionId !== asignacionId) await vaciarCola();
-  await Storage.setItem(CLAVE, JSON.stringify({ ...INICIAL, asignacionId, etapa, viaje }));
+export function reiniciarEstado(asignacionId: string | null, etapa: Etapa | null, viaje: Viaje | null = null) {
+  return enOrden(async () => {
+    const actual = await leerEstado();
+    if (actual.asignacionId !== asignacionId) await vaciarCola();
+    // La actualización crítica pendiente se conserva entre viajes.
+    await Storage.setItem(CLAVE, JSON.stringify({ ...INICIAL, asignacionId, etapa, viaje, actualizacionCritica: actual.actualizacionCritica }));
+  });
 }

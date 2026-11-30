@@ -2,8 +2,14 @@ import 'react-native-url-polyfill/auto';
 import { createClient } from '@supabase/supabase-js';
 import Storage from 'expo-sqlite/kv-store';
 
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const clave = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+// Valores del proyecto de producción (públicos: la clave «publishable» está hecha para ir
+// dentro de la app). Se usan si una actualización a distancia se publica sin las variables
+// de entorno: así un descuido al publicar nunca deja a los choferes sin conexión.
+const URL_PRODUCCION = 'https://senprobwnznwtmhqcnry.supabase.co';
+const CLAVE_PRODUCCION = 'sb_publishable_xjWsUQCXxQFLkAGc_bxEtQ_MOskzxGU';
+
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL || (__DEV__ ? undefined : URL_PRODUCCION);
+const clave = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || (__DEV__ ? undefined : CLAVE_PRODUCCION);
 
 if (!url || !clave) {
   console.warn('Faltan EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY en apps/chofer/.env');
