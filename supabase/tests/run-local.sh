@@ -33,6 +33,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261231000300_estelas_en_vivo.sql ]] && continue
   [[ "$f" == *20270104000100_politica_v2.sql ]] && continue
   [[ "$f" == *20270105000100_salud_telefono.sql ]] && continue
+  [[ "$f" == *20270106000100_avisar_demora.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -247,4 +248,13 @@ echo "→ ida y vuelta de la reversión del estado del teléfono"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'asignaciones' and column_name like 'tel\_%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'registrar_posiciones_v2'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270105000100_salud_telefono.sql
+MD5_DESVIO=$("${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.trg_alerta_desvio()'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f migrations/20270106000100_avisar_demora.sql
+"${PSQL[@]}" -d "$DB" -f tests/119_avisar_demora.sql
+echo "→ ida y vuelta de la reversión de «Avisar demora»"
+"${PSQL[@]}" -d "$DB" -f revertir/20270106000100_avisar_demora.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'asignaciones' and column_name like 'demora\_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('avisar_demora', 'foto_demora_subida', 'fotos_demora_vencidas')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.trg_alerta_desvio()'::regprocedure))" | grep -qx "$MD5_DESVIO"
+"${PSQL[@]}" -d "$DB" -f migrations/20270106000100_avisar_demora.sql
 echo "✔ Todas las pruebas pasaron"

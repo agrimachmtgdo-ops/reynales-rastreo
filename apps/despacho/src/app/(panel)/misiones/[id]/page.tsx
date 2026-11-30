@@ -6,7 +6,7 @@ import { cargarCatalogosCamion } from '@/lib/catalogos';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import {
   duracion, enlaceWhatsApp, enTransbordo, estimarLlegada, llegadaPorRuta, formatoHora, kmRecorridos, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
-  ETA_FIJA, fronteraPendiente, rangoEta, textoTelefono, diagnosticoTelefono, type AsignacionEnVivo, type ParametrosEta,
+  ETA_FIJA, fronteraPendiente, rangoEta, textoTelefono, diagnosticoTelefono, demoraActiva, textoDemora, type AsignacionEnVivo, type ParametrosEta,
 } from '@/lib/tipos';
 import CamposCamion from '@/componentes/CamposCamion';
 import CargaCamion from '@/componentes/CargaCamion';
@@ -59,6 +59,7 @@ interface Evento {
   ocurrido_en: string;
   hora_dispositivo: string | null;
   detalle: Record<string, unknown>;
+  foto_ruta?: string | null;
 }
 
 /** ISO → «AAAA-MM-DDTHH:MM» en hora de Bolivia, para un campo datetime-local. */
@@ -130,6 +131,13 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
   }
   if (e.tipo === 'nota' && d.motivo === 'volvio_a_ruta') {
     return `El camión volvió a su ruta (estaba fuera desde ${formatoHora(typeof d.desde === 'string' ? d.desde : null)}).`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'demora_chofer') {
+    const pausa = d.pausa === 'pausa' || d.pausa === 'renovada'
+      ? ` La alerta de detenido queda en pausa hasta ${formatoHora(typeof d.pausa_hasta === 'string' ? d.pausa_hasta : null)}${d.pausa === 'renovada' ? ' (renovada; no se puede renovar otra vez)' : ''}.`
+      : d.pausa === 'limite' ? ' Ya había renovado la pausa en esta parada: la alerta de detenido sigue activa.'
+        : d.pausa === 'tarde' ? ' El aviso llegó con atraso (sin señal): no pausó la alerta.' : '';
+    return `${chofer} avisó una demora desde la app: ${textoDemora(typeof d.causa === 'string' ? d.causa : null)}${d.nota ? ` («${String(d.nota)}»)` : ''}.${pausa}`;
   }
   if (e.tipo === 'incidencia' && d.motivo === 'detencion_larga') {
     return `Alerta: el camión lleva ${duracion(Number(d.minutos))} parado en el mismo lugar, fuera de una ubicación conocida (desde ${formatoHora(typeof d.desde === 'string' ? d.desde : null)}).`;
@@ -242,10 +250,17 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
       .find((i) => i.asignacion_id === asigId) ?? null;
 
   const { data: eventosData } = ids.length
-    ? await supabase.from('eventos').select('id, asignacion_id, tipo, etapa_nueva, origen, ocurrido_en, hora_dispositivo, detalle')
+    ? await supabase.from('eventos').select('id, asignacion_id, tipo, etapa_nueva, origen, ocurrido_en, hora_dispositivo, detalle, foto_ruta')
         .in('asignacion_id', ids).order('ocurrido_en', { ascending: false }).order('creado_en', { ascending: false }).limit(50)
     : { data: [] };
   const eventos = (eventosData ?? []) as Evento[];
+  // Fotos de los avisos de demora (solo las que ya llegaron y no vencieron), firmadas por 30 min.
+  const rutasDemora = eventos.filter((e) => e.foto_ruta && e.detalle?.foto_subida === true && !e.detalle?.foto_borrada_en).map((e) => e.foto_ruta!);
+  const fotoDemora = new Map<string, string>();
+  if (rutasDemora.length) {
+    const { data: firmadas } = await supabase.storage.from('documentos').createSignedUrls(rutasDemora, 60 * 30);
+    for (const f of firmadas ?? []) if (f.path && f.signedUrl) fotoDemora.set(f.path, f.signedUrl);
+  }
 
   // Carga de los camiones del tramo 1: balanza y lotes. Solo administrador y logística los editan.
   const idsFabrica = asignaciones.filter((a) => (a.tramo ?? 1) === 1).map((a) => a.id);
@@ -455,6 +470,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             <ul className="datos-camion">
               <li>{a.ultima_senal ? <>Señal: <strong>{formatoHora(a.ultima_senal)}</strong>{min !== null && ` (hace ${min} min)`} · {a.ultima_velocidad_kmh ?? 0} km/h</> : <>Señal: <strong>sin señal aún</strong></>}</li>
               {a.etapa !== 'programado' && <li>Teléfono: {textoTelefono(a)}</li>}
+              {demoraActiva(a) && (
+                <li className="alerta">Demora avisada por el chofer: <strong>{textoDemora(a.demora_motivo)}</strong>. La alerta de detenido está en pausa hasta {formatoHora(a.demora_hasta ?? null)}.</li>
+              )}
               {a.etapa !== 'programado' && a.etapa !== 'entregado' && a.etapa !== 'cancelado' && min !== null && min > 30 && (() => {
                 const d = diagnosticoTelefono(a);
                 return d && <li className={d.grave ? 'alerta' : undefined}>{d.texto}</li>;
@@ -1045,6 +1063,12 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                 <td>{placaDe(e.asignacion_id)}</td>
                 <td>
                   {describirEvento(e, choferDe(e.asignacion_id), intermedio(e.asignacion_id))}
+                  {e.foto_ruta && fotoDemora.get(e.foto_ruta) && (
+                    <> <a href={fotoDemora.get(e.foto_ruta)} target="_blank" rel="noreferrer">Ver foto</a></>
+                  )}
+                  {e.foto_ruta && e.detalle?.foto_borrada_en != null && (
+                    <span className="ayuda" style={{ display: 'block', margin: 0 }}>La foto se borró al cumplir el plazo de conservación.</span>
+                  )}
                   {e.detalle?.hora_ajustada === true && e.hora_dispositivo && (
                     <span className="ayuda" style={{ display: 'block', margin: 0 }}>
                       Hora informada por el teléfono: {formatoHora(e.hora_dispositivo)} (anterior al paso previo; se ordenó después de él).

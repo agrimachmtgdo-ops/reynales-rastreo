@@ -38,6 +38,31 @@ export interface AsignacionEnVivo {
   tel_gps?: boolean | null;
   tel_permiso?: boolean | null;
   tel_estado_en?: string | null;
+  /** Último aviso de demora del chofer (app 0.2.x, entrega A2) y hasta cuándo pausa la alerta de «Detenido». */
+  demora_motivo?: string | null;
+  demora_desde?: string | null;
+  demora_hasta?: string | null;
+}
+
+/** Motivos de «Avisar demora» en la app del chofer. */
+export const MOTIVO_DEMORA: Record<string, string> = {
+  bloqueo: 'Bloqueo de ruta',
+  control: 'Control de policía o aduana',
+  falla: 'Falla del camión',
+  clima: 'Lluvia, nieve o camino cerrado',
+  otro: 'Otro motivo',
+};
+export const textoDemora = (motivo: string | null | undefined) => MOTIVO_DEMORA[motivo ?? ''] ?? 'Demora';
+
+type ConDemora = { detenido_desde?: string | null; demora_desde?: string | null; demora_hasta?: string | null };
+
+/**
+ * ¿El chofer avisó una demora que todavía pausa la alerta de «Detenido»? Solo vale para la
+ * parada en la que avisó: si el camión se movió más de 300 m después, la pausa termina sola.
+ */
+export function demoraActiva(a: ConDemora, ahora = Date.now()): boolean {
+  if (!a.demora_hasta || !a.demora_desde || Date.parse(a.demora_hasta) <= ahora) return false;
+  return !a.detenido_desde || Date.parse(a.demora_desde) >= Date.parse(a.detenido_desde);
 }
 
 /** Batería con la que se considera que el teléfono pudo apagarse. */
@@ -160,9 +185,9 @@ export function minutosDetenido(a: Pick<AsignacionEnVivo, 'detenido_desde'>, aho
   return minutosSinSenal(a.detenido_desde ?? null, ahora);
 }
 
-/** En ruta (o ya en Perú), con señal reciente, y sin moverse más de 300 m durante «minDetenido» minutos. */
+/** En ruta (o ya en Perú), con señal reciente, sin moverse más de 300 m durante «minDetenido» minutos y sin demora avisada vigente. */
 export function estaDetenido(
-  a: Pick<AsignacionEnVivo, 'etapa' | 'ultima_senal' | 'detenido_desde'>,
+  a: Pick<AsignacionEnVivo, 'etapa' | 'ultima_senal' | 'detenido_desde'> & ConDemora,
   ahora = Date.now(),
   minDetenido = MINUTOS_DETENIDO,
 ): boolean {
@@ -170,7 +195,8 @@ export function estaDetenido(
   const senal = minutosSinSenal(a.ultima_senal, ahora);
   if (senal === null || senal > 30) return false; // sin señal: es otra alerta
   const quieto = minutosDetenido(a, ahora);
-  return quieto !== null && quieto >= minDetenido;
+  // Un aviso de demora del chofer pausa esta alerta (2 h, renovable una vez); nunca las de desvío, sin señal o emergencia.
+  return quieto !== null && quieto >= minDetenido && !demoraActiva(a, ahora);
 }
 
 export function grupoDe(

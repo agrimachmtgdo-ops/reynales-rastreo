@@ -28,7 +28,7 @@ const REINTENTO_MS = 30_000;
 const MAX_REINTENTOS = 20;
 
 /** Ubicación lo más rápido posible: la última conocida o una nueva (máx. 8 s). */
-async function ubicacionRapida(): Promise<{ lat: number; lon: number } | null> {
+export async function ubicacionRapida(): Promise<{ lat: number; lon: number } | null> {
   try {
     const ultima = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 });
     if (ultima) return { lat: ultima.coords.latitude, lon: ultima.coords.longitude };
