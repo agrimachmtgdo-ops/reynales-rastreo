@@ -1897,19 +1897,40 @@ tr.fila-elegida > td { background: #fbf3dc; }
 .corregir-respuesta { margin-top: 4px; }
 .enlace-balanza { display: inline-flex; min-height: 32px; font-size: 14px; margin-left: 6px; }
 
-/* ===== Respuesta del transportista: campos cortos en una fila (se acomodan si no caben) ===== */
-.form-respuesta { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; }
-.form-respuesta > [role="status"] { flex-basis: 100%; }
-.form-respuesta > label { margin: 0; flex: 1 1 140px; max-width: 220px; }
-.form-respuesta input { width: 100%; }
-.form-respuesta > .boton { margin-top: 26px; }
+/* ===== Respuesta del transportista: camiones (con atajos), tarifa acordada completa, costo y nota ===== */
+.form-respuesta > [role="status"] { margin-bottom: 10px; }
+.form-respuesta > .boton { margin-top: 12px; }
+.campos-respuesta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; align-items: start; }
+.campos-respuesta > .fila-confirma, .campos-respuesta > .aviso-no-puede, .campos-respuesta > .campo-nota-respuesta { grid-column: 1 / -1; }
+.fila-confirma { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.campo-confirma { margin: 0; flex: 0 1 180px; }
+.campo-confirma input { width: 100%; }
+.atajos-confirma { display: flex; gap: 8px; }
+.atajo {
+  min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--borde-fuerte);
+  background: var(--superficie); color: var(--cafe); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.atajo:hover { border-color: var(--cafe); background: #f6f1e9; }
+.atajo.activo { background: #d9f0e2; border-color: #7fbf98; color: #006b2d; }
+.atajo-no.activo { background: #f3d6d2; border-color: #e0a39b; color: var(--rojo); }
+.aviso-no-puede { margin: 0; padding: 10px 12px; border-radius: 8px; background: #fbe4e1; color: #7a2318; font-size: 14px; }
+.comparar-tarifa { margin: 6px 0 0; font-size: 13px; color: var(--gris); }
+.comparar-tarifa.sube strong { color: #9a5b00; }
+.comparar-tarifa.baja strong { color: #006b2d; }
+.campos-respuesta .costo-estimado { align-self: stretch; }
+.campo-nota-respuesta { margin: 0; }
+.campo-nota-respuesta input { width: 100%; }
+.form-anular { margin-top: 8px; }
 .corregir-respuesta[open] { padding: 10px 12px 12px; border: 1px solid var(--borde); border-radius: 8px; background: #fcfaf6; }
 .corregir-respuesta > summary::before { content: '▸'; display: inline-block; margin-right: 6px; transition: transform .15s ease; }
 .corregir-respuesta[open] > summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .corregir-respuesta > summary::before { transition: none; } }
 @media (max-width: 560px) {
-  .form-respuesta > label { max-width: none; }
-  .form-respuesta > .boton { flex-basis: 100%; margin-top: 4px; }
+  .campos-respuesta { grid-template-columns: 1fr; }
+  .campo-confirma { flex-basis: 100%; }
+  .atajos-confirma { width: 100%; }
+  .atajo { flex: 1 1 0; }
+  .form-respuesta > .boton { width: 100%; }
 }
 
 /* ---------- Programa: pedir camiones a un transportista (compacto) ---------- */
