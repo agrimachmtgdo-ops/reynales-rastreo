@@ -20,6 +20,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/icono-frente.png",
+        "backgroundImage": "./assets/icono-fondo.png",
         "backgroundColor": "#00963F"
       },
       "package": "bo.reynales.chofer",
