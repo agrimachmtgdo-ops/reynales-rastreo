@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { MENSAJE_TELEFONO, normalizarTelefono } from '@/lib/tipos';
+import { revisarNumeros } from '@/lib/numeros';
 
 export interface Resultado {
   ok: boolean;
@@ -153,6 +154,8 @@ async function hayDuplicado(tabla: Tabla, fila: Record<string, unknown>, excepto
 
 async function crear(tabla: Tabla, f: FormData): Promise<Resultado> {
   const fila = DATOS[tabla](f);
+  const errorNumero = revisarNumeros(fila, { permitirNegativos: ['lat', 'lon'] });
+  if (errorNumero) return errorNumero;
   const errorTelefono = revisarTelefono(tabla, fila);
   if (errorTelefono) return errorTelefono;
   if (await hayDuplicado(tabla, fila)) {
@@ -167,6 +170,8 @@ async function crear(tabla: Tabla, f: FormData): Promise<Resultado> {
 
 async function actualizar(tabla: Tabla, id: string, f: FormData): Promise<Resultado> {
   const fila = DATOS[tabla](f);
+  const errorNumero = revisarNumeros(fila, { permitirNegativos: ['lat', 'lon'] });
+  if (errorNumero) return errorNumero;
   const errorTelefono = revisarTelefono(tabla, fila);
   if (errorTelefono) return errorTelefono;
   if (await hayDuplicado(tabla, fila, id)) {
@@ -193,7 +198,8 @@ export async function actualizarRegistro(tabla: Tabla, id: string, _: Resultado 
 /** Activa o desactiva un chofer, una ubicación o un producto (no se borran, para conservar el historial). */
 export async function alternarActivo(tabla: 'conductores' | 'ubicaciones' | 'productos', id: string, activo: boolean) {
   const supabase = await crearClienteServidor();
-  await supabase.from(tabla).update({ activo }).eq('id', id);
+  const { error } = await supabase.from(tabla).update({ activo }).eq('id', id);
+  if (error) throw new Error(`No se pudo ${activo ? 'activar' : 'desactivar'}: ${mensajeError(error)}`);
   revalidatePath('/catalogos');
 }
 
@@ -223,7 +229,8 @@ export async function registrarOperador(_: Resultado | null, f: FormData): Promi
 /** ADMINISTRADOR: activa o desactiva un operador (no se borra, para conservar el historial). */
 export async function alternarOperador(id: string, activo: boolean) {
   const supabase = await crearClienteServidor();
-  await supabase.from('operadores_transbordo').update({ activo }).eq('id', id);
+  const { error } = await supabase.from('operadores_transbordo').update({ activo }).eq('id', id);
+  if (error) throw new Error(`No se pudo ${activo ? 'activar' : 'desactivar'} el operador: ${error.message}`);
   revalidatePath('/catalogos');
 }
 
@@ -264,7 +271,8 @@ export async function guardarRequisitoGeneral(_: Resultado | null, f: FormData):
 /** ADMINISTRADOR: activa o desactiva una regla general. */
 export async function alternarRequisitoGeneral(documento: string, alcance: string, pais: string | null, activo: boolean) {
   const supabase = await crearClienteServidor();
-  await supabase.rpc('guardar_requisito_general', { p_documento: documento, p_alcance: alcance, p_pais: pais, p_activo: activo });
+  const { error } = await supabase.rpc('guardar_requisito_general', { p_documento: documento, p_alcance: alcance, p_pais: pais, p_activo: activo });
+  if (error) throw new Error(`No se pudo cambiar la regla: ${error.message}`);
   revalidatePath('/catalogos');
 }
 

@@ -1,5 +1,5 @@
 'use client';
-import { startTransition, useActionState, useEffect, useRef, type FormEvent } from 'react';
+import { startTransition, useActionState, useCallback, useEffect, useRef, type FormEvent } from 'react';
 
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resultado } from './errorCampo';
 
@@ -33,7 +33,24 @@ export default function FormularioAccion({
   /** Pregunta antes de enviar (por ejemplo, un paso que no se deshace). */
   confirmar?: string;
 }) {
-  const [estado, enviar, pendiente] = useActionState(accion, null);
+  // Si la acción falla sin responder (sin señal, servidor caído o error inesperado), se muestra
+  // un mensaje en el formulario en lugar de la pantalla de error, y los datos escritos se conservan.
+  const accionSegura = useCallback(async (previo: Resultado | null, datos: FormData): Promise<Resultado> => {
+    try {
+      return await accion(previo, datos);
+    } catch (err) {
+      // redirect() de Next se lanza como error: hay que dejarlo pasar.
+      if (err && typeof err === 'object' && 'digest' in err && String((err as { digest: unknown }).digest).startsWith('NEXT_REDIRECT')) throw err;
+      const sinSenal = typeof navigator !== 'undefined' && !navigator.onLine;
+      return {
+        ok: false,
+        mensaje: sinSenal
+          ? 'Sin conexión: no se guardó. Sus datos siguen en el formulario; vuelva a intentar cuando tenga señal.'
+          : 'No se pudo guardar por un error inesperado. Sus datos siguen en el formulario; intente de nuevo.',
+      };
+    }
+  }, [accion]);
+  const [estado, enviar, pendiente] = useActionState(accionSegura, null);
   const formulario = useRef<HTMLFormElement>(null);
 
   useEffect(() => {

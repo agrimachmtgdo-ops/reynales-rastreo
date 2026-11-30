@@ -5,6 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { MENSAJE_TELEFONO, normalizarTelefono } from '@/lib/tipos';
 import type { DatosDocumento } from '@/lib/documentos';
 import { leerKg, leerToneladas } from '@/lib/pesos';
+import { revisarNumeros } from '@/lib/numeros';
 
 export interface Resultado {
   ok: boolean;
@@ -126,6 +127,8 @@ export async function crearMision(_: Resultado | null, f: FormData): Promise<Res
   if (comprometida === undefined) {
     return { ok: false, mensaje: 'Revise la fecha de entrega comprometida.', campo: 'entrega_comprometida', errorCampo: 'Fecha y hora no válidas.' };
   }
+  const errorNumero = revisarNumeros({ tonelaje_objetivo: numero(f, 'tonelaje_objetivo'), ...datosAsignacion(f) });
+  if (errorNumero) return errorNumero;
   if (!texto(f, 'producto_id')) {
     return { ok: false, mensaje: 'Elija el producto que se transporta.', campo: 'producto_id', errorCampo: 'Dato obligatorio.' };
   }
@@ -205,6 +208,8 @@ export async function agregarCamion(misionId: string, tramo: number, _: Resultad
   if (tramo > 1 && !texto(f, 'precinto')) {
     return { ok: false, mensaje: 'Escriba el número de precinto del camión.', campo: 'precinto', errorCampo: 'Dato obligatorio.' };
   }
+  const errorNumero = revisarNumeros(datosAsignacion(f, tramo));
+  if (errorNumero) return errorNumero;
   const ocupado = await avisoOcupado(f);
   if (ocupado) return ocupado;
   const supabase = await crearClienteServidor();
