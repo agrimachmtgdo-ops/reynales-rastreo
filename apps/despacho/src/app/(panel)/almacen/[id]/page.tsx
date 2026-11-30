@@ -5,7 +5,9 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarInspecciones } from '@/lib/inspeccionServidor';
 import { cargarProductos } from '@/lib/productosServidor';
 import { TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
-import InspeccionCamion from '@/componentes/InspeccionCamion';
+import InspeccionCamion, { FormularioPrecinto, puedeCerrarCarga } from '@/componentes/InspeccionCamion';
+import { mismoNombre, pasosCarga, type CamionFabrica } from '@/componentes/TarjetaCamionAlmacen';
+import { estadoCarga, horaCorta, TEXTO_ESTADO_CARGA } from '@/lib/inspeccion';
 import CargaCamion from '@/componentes/CargaCamion';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
@@ -38,39 +40,101 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const tolerancia = Number((tolData as { valor: unknown } | null)?.valor ?? TOLERANCIA_LOTES_PCT) || TOLERANCIA_LOTES_PCT;
   const cierre = carga.cierres[0];
 
+  const estado = cierre ? estadoCarga(cierre, carga.inspecciones) : 'sin_inspeccion';
+  const { pasos, siguiente } = pasosCarga(c as unknown as CamionFabrica, estado, cierre);
+  const enFabrica = c.etapa === 'programado';
+  const cancelado = c.etapa === 'cancelado';
+  const chofer = c.conductor?.nombre;
+  const transportista = c.transportista?.razon_social;
+  const telefono = c.conductor?.telefono?.replace(/[^0-9+]/g, '');
+  const puedeCerrar = cierre ? puedeCerrarCarga(cierre, carga.inspecciones, puedeCargar) : false;
+
   return (
     <section className="tarjeta pagina-almacen">
-      <p className="no-imprimir"><Link href="/almacen">← Camiones en fábrica</Link></p>
-      <h1 style={{ marginTop: 0 }}>{c.vehiculo?.placa ?? 'Camión'} <span className={`etiqueta ${c.etapa}`}>{ETIQUETA_ETAPA[c.etapa]}</span></h1>
-      <p>
-        {c.conductor?.nombre ?? 'Sin chofer'}
-        {c.conductor?.telefono && <> · <a href={`tel:${c.conductor.telefono.replace(/[^0-9+]/g, '')}`}>Llamar</a></>}
-        {' '}· {c.transportista?.razon_social}<br />
-        Misión <Link href={`/misiones/${c.mision_id}`}>{c.mision?.codigo}</Link> · {c.mision?.cliente?.razon_social} → {c.mision?.destino?.nombre}
-      </p>
-      {c.etapa !== 'programado' && <p className="nota-estimado">Este camión ya salió de fábrica.</p>}
+      <p className="no-imprimir volver-almacen"><Link href="/almacen">← Camiones en fábrica</Link></p>
 
-      {cierre && c.etapa !== 'cancelado' && (
-        <InspeccionCamion
-          cierre={cierre}
-          misionId={c.mision_id}
-          inspecciones={carga.inspecciones}
-          puedeCargar={puedeCargar}
-          esAdmin={permisos.esAdmin}
-          obligatoria={carga.obligatoria}
-          abierto
-        />
+      <header className="cabecera-camion">
+        <div className="cabecera-camion-titulo">
+          <h1><span className="placa-tabla placa-almacen">{c.vehiculo?.placa ?? 'Sin placa'}</span></h1>
+          <span className={`etiqueta carga-${estado}`}>{TEXTO_ESTADO_CARGA[estado]}</span>
+          {!enFabrica && <span className={`etiqueta ${c.etapa}`}>{ETIQUETA_ETAPA[c.etapa]}</span>}
+        </div>
+        <dl className="datos-camion">
+          <div><dt>Cliente y destino</dt><dd><strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> → {c.mision?.destino?.nombre ?? '—'}</dd></div>
+          <div><dt>Misión</dt><dd><Link href={`/misiones/${c.mision_id}`}>{c.mision?.codigo}</Link></dd></div>
+          {mismoNombre(chofer, transportista)
+            ? <div><dt>Chofer y transportista</dt><dd>{chofer}</dd></div>
+            : <>
+                <div><dt>Chofer</dt><dd>{chofer ?? 'Sin asignar'}</dd></div>
+                <div><dt>Transportista</dt><dd>{transportista ?? '—'}</dd></div>
+              </>}
+          {c.toneladas_cargadas != null && (
+            <div><dt>{c.ticket_balanza || c.peso_bruto_kg ? 'Peso en balanza' : 'Peso previsto'}</dt><dd>{Number(c.toneladas_cargadas).toLocaleString('es-BO')} t</dd></div>
+          )}
+        </dl>
+        {telefono && <a className="boton secundario boton-llamar no-imprimir" href={`tel:${telefono}`}>Llamar al chofer</a>}
+      </header>
+
+      {!cancelado && (
+        <div className="progreso-carga">
+          <ol className="pasos-carga pasos-grandes" aria-label="Pasos de la carga">
+            {pasos.map((p, i) => (
+              <li key={p.texto} className={p.estado}>
+                <span className="punto-paso" />{i + 1}. {p.texto}
+                <span className="solo-lector"> ({p.estado === 'hecho' ? 'hecho' : p.estado === 'actual' ? 'paso actual' : p.estado === 'error' ? 'rechazado' : p.estado === 'omitido' ? 'liberado sin inspección' : 'pendiente'})</span>
+              </li>
+            ))}
+          </ol>
+          {enFabrica && (
+            <p className={`siguiente-paso ${estado === 'cerrada' ? 'listo' : ''}`} role="status">
+              {estado === 'cerrada' ? '' : 'Siguiente: '}{siguiente}
+            </p>
+          )}
+        </div>
       )}
-      {c.etapa !== 'cancelado' && (
-        <CargaCamion
-          camion={{ ...c, tramo: c.tramo ?? 1 }}
-          misionId={c.mision_id}
-          lotes={(lotesData ?? []) as unknown as LoteCamion[]}
-          productos={productos}
-          productoMision={c.mision?.producto_id ?? null}
-          puedeEditar={puedeCargar}
-          tolerancia={tolerancia}
-        />
+      {!enFabrica && !cancelado && <p className="nota-estimado">Este camión ya salió de fábrica.</p>}
+      {cancelado && <p className="nota-estimado">Este viaje está cancelado.</p>}
+
+      {cierre && !cancelado && (
+        <div className="paso-almacen">
+          <h2 className="titulo-paso"><span className="numero-paso">1</span>Inspección del camión</h2>
+          <InspeccionCamion
+            cierre={cierre}
+            misionId={c.mision_id}
+            inspecciones={carga.inspecciones}
+            puedeCargar={puedeCargar}
+            esAdmin={permisos.esAdmin}
+            obligatoria={carga.obligatoria}
+            abierto
+            sinCierre
+          />
+        </div>
+      )}
+      {!cancelado && (
+        <div className="paso-almacen">
+          <h2 className="titulo-paso"><span className="numero-paso">2–3</span>Lotes y balanza</h2>
+          <CargaCamion
+            camion={{ ...c, tramo: c.tramo ?? 1 }}
+            misionId={c.mision_id}
+            lotes={(lotesData ?? []) as unknown as LoteCamion[]}
+            productos={productos}
+            productoMision={c.mision?.producto_id ?? null}
+            puedeEditar={puedeCargar}
+            tolerancia={tolerancia}
+            abierto
+          />
+        </div>
+      )}
+      {cierre && !cancelado && (
+        <div className="paso-almacen">
+          <h2 className="titulo-paso"><span className="numero-paso">4</span>Cerrar la carga</h2>
+          {cierre.fin_carga
+            ? <p className="cierre-listo">Carga cerrada {horaCorta(cierre.fin_carga)} · precinto <strong>{cierre.precinto}</strong></p>
+            : !puedeCerrar && <p className="nota-estimado">Se habilita cuando la inspección está aprobada (o el camión fue liberado).</p>}
+          {puedeCerrar && (cierre.fin_carga
+            ? <details className="agregar no-imprimir"><summary>Corregir precinto</summary><FormularioPrecinto cierre={cierre} misionId={c.mision_id} cancelar /></details>
+            : <FormularioPrecinto cierre={cierre} misionId={c.mision_id} />)}
+        </div>
       )}
     </section>
   );

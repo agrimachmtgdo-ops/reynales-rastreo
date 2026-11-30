@@ -384,6 +384,9 @@ export async function registrarBalanza(asignacionId: string, misionId: string, _
   if ((bruto === null) !== (tara === null)) {
     return { ok: false, mensaje: 'Escriba el peso bruto y la tara, o solo el neto.', campo: bruto === null ? 'peso_bruto_kg' : 'tara_kg', errorCampo: 'Falta este dato.' };
   }
+  if (!texto(f, 'ticket_balanza')) {
+    return { ok: false, mensaje: 'Escriba el número del ticket de balanza.', campo: 'ticket_balanza', errorCampo: 'Dato obligatorio.' };
+  }
   if (bruto === null && neto === null) {
     return { ok: false, mensaje: 'Escriba el peso bruto y la tara del ticket (o el neto en toneladas).', campo: 'peso_bruto_kg', errorCampo: 'Dato obligatorio.' };
   }

@@ -15,10 +15,10 @@ export interface CamionFabrica {
   transportista: { razon_social: string } | null;
 }
 
-type Paso = { texto: string; estado: 'hecho' | 'actual' | 'pendiente' | 'error' | 'omitido' };
+export type Paso = { texto: string; estado: 'hecho' | 'actual' | 'pendiente' | 'error' | 'omitido' };
 
 /** Los cuatro pasos de la carga en fábrica y el siguiente que toca. */
-function pasosCarga(c: CamionFabrica, estado: EstadoCarga, cierre: CierreCarga | undefined): { pasos: Paso[]; siguiente: string } {
+export function pasosCarga(c: CamionFabrica, estado: EstadoCarga, cierre: CierreCarga | undefined): { pasos: Paso[]; siguiente: string } {
   const inspeccion = estado === 'cargando' || estado === 'cerrada';
   const lotes = Number(c.kg_lotes ?? 0) > 0;
   const balanza = Boolean(c.ticket_balanza || c.peso_bruto_kg);
@@ -42,7 +42,7 @@ function pasosCarga(c: CamionFabrica, estado: EstadoCarga, cierre: CierreCarga |
   return { pasos, siguiente };
 }
 
-const mismoNombre = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+export const mismoNombre = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Tarjeta de un camión en fábrica: estado, los cuatro pasos de la carga y el siguiente paso. */
 export default function TarjetaCamionAlmacen({ camion: c, estado, cierre }: { camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga }) {

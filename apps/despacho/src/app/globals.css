@@ -1776,3 +1776,54 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { .lista-almacen a { transition: none; } }
 .etiqueta.carga-sin_inspeccion { background: #f2ece2; color: var(--cafe); }
 .etiqueta.carga-cargando, .etiqueta.carga-liberado { background: #fcf1d3; color: #6b4e00; }
+
+/* ===== Almacén v2: ficha del camión ===== */
+.pagina-almacen { max-width: 980px; margin-left: auto; margin-right: auto; }
+.volver-almacen { margin: 0 0 8px; }
+.cabecera-camion { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; align-items: start; padding-bottom: 14px; border-bottom: 1px solid var(--borde); }
+.cabecera-camion-titulo { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cabecera-camion h1 { margin: 0; font-size: inherit; }
+.cabecera-camion .placa-almacen { font-size: 22px; padding: 4px 12px; }
+.datos-camion { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 20px; margin: 0; }
+.datos-camion dt { font-size: 12px; color: #6b5a4a; text-transform: uppercase; letter-spacing: .03em; }
+.datos-camion dd { margin: 2px 0 0; font-size: 15px; }
+.boton-llamar { align-self: center; white-space: nowrap; }
+.progreso-carga { display: grid; gap: 10px; padding: 16px 0; border-bottom: 1px solid var(--borde); }
+.pasos-grandes { max-width: 640px; }
+.pasos-grandes li { font-size: 13.5px; }
+.paso-almacen { padding-top: 16px; }
+.titulo-paso { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 17px; color: var(--cafe); }
+.numero-paso { min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; background: var(--cafe); color: #fff; font-size: 13px; display: inline-grid; place-items: center; }
+.pagina-almacen .carga-camion { border-top: 0; margin-top: 0; padding-top: 0; }
+.pagina-almacen .carga-camion > summary { color: #4a3a2c; }
+.pagina-almacen .inspeccion, .pagina-almacen .form-precinto { max-width: 720px; }
+.cierre-listo { padding: 10px 14px; border-radius: 8px; background: #e6f4ea; color: #0b4d26; }
+.form-precinto { display: grid; gap: 10px; }
+/* Puntos de inspección: botones Sí / No grandes, para usar con el dedo */
+.cabecera-puntos { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0 8px; border-bottom: 1px solid var(--borde); }
+.avance-puntos { font-size: 14px; font-weight: 600; color: #6b5a4a; }
+.avance-puntos.completo { color: #0b4d26; }
+.puntos-inspeccion .punto { padding: 8px 6px; border-radius: 6px; }
+.puntos-inspeccion .punto.cumple { background: #f3faf5; }
+.puntos-inspeccion .punto.falla { background: #fdf0ee; }
+.numero-punto { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; background: #f2ece2; color: var(--cafe); font-size: 12px; font-weight: 700; }
+.opciones-punto { display: inline-flex; border: 1px solid #cbbda9; border-radius: 8px; overflow: hidden; flex: none; }
+.puntos-inspeccion .punto .opciones-punto label { position: relative; min-width: 64px; min-height: 44px; justify-content: center; padding: 0 14px; cursor: pointer; background: #fff; color: #4a3a2c; }
+.puntos-inspeccion .punto .opciones-punto label + label { border-left: 1px solid #cbbda9; }
+.puntos-inspeccion .punto .opciones-punto input[type="radio"] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.opciones-punto label:hover { background: #faf6ef; }
+.opciones-punto label:has(input:focus-visible) { outline: 3px solid var(--dorado); outline-offset: -3px; }
+.puntos-inspeccion .punto .opciones-punto label.opcion-si:has(input:checked) { background: var(--verde, #00963F); color: #fff; }
+.puntos-inspeccion .punto .opciones-punto label.opcion-no:has(input:checked) { background: var(--rojo); color: #fff; }
+.cuenta-fotos { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #fcf1d3; color: #6b4e00; font-size: 12.5px; font-weight: 600; }
+.cuenta-fotos.completo { background: #e6f4ea; color: #0b4d26; }
+.falta-inspeccion { margin: 6px 0 0; font-size: 14px; color: #6b5a4a; text-align: center; }
+@media (max-width: 640px) {
+  .cabecera-camion { grid-template-columns: 1fr; }
+  .boton-llamar { width: 100%; text-align: center; }
+  .puntos-inspeccion .punto .opciones-punto { width: 100%; }
+  .puntos-inspeccion .punto .opciones-punto label { flex: 1; }
+}
+.puntos-inspeccion .punto > span.opciones-punto { flex: none; }
+.pagina-almacen .paso-almacen > .carga-camion > summary { display: none; }
+@media (max-width: 640px) { .puntos-inspeccion .punto > span.opciones-punto { flex: 1 1 100%; } }
