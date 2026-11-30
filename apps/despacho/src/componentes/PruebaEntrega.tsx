@@ -28,7 +28,7 @@ export default function PruebaEntrega({
   const dif = prueba ? diferenciaKg(prueba) : null;
   const falta = prueba && dif != null && prueba.kg_despachados != null && dif < -(Number(prueba.kg_despachados) * tolerancia) / 100;
   const conNovedad = prueba && (prueba.novedad !== 'sin_novedad' || falta);
-  const fotosPendientes = prueba
+  const fotosPendientes = prueba && !prueba.fotos_borradas_en
     ? [prueba.foto_guia, ...(prueba.fotos_novedad ?? [])].filter((r) => r && !(prueba.fotos_subidas ?? []).includes(r)).length
     : 0;
   const porUnidades = presentacion != null && KG_UNIDAD[presentacion] != null;
@@ -56,6 +56,11 @@ export default function PruebaEntrega({
             {prueba.novedad !== 'sin_novedad' && <li>Novedad: <strong>{NOVEDAD[prueba.novedad as Novedad] ?? prueba.novedad}</strong>{prueba.nota && <> · {prueba.nota}</>}</li>}
             {prueba.novedad === 'sin_novedad' && prueba.nota && <li>Nota: {prueba.nota}</li>}
             {prueba.sin_guia && <li className="alerta">El chofer indicó que no le dieron guía firmada.</li>}
+            {prueba.fotos_borradas_en && (
+              <li className="nota-estimado">
+                Las fotos se borraron el {new Date(prueba.fotos_borradas_en).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz' })} al cumplir el plazo de conservación de la política de rastreo.
+              </li>
+            )}
             {fotosPendientes > 0 && (
               <li className="nota-estimado">
                 {fotosPendientes === 1 ? '1 foto aún no llegó' : `${fotosPendientes} fotos aún no llegaron`}: el teléfono las envía al recuperar señal.

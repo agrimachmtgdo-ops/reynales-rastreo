@@ -18,6 +18,7 @@ export default function FormularioAccion({
   confirmarCierre = false,
   clase,
   cancelar = false,
+  confirmar,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   boton: string;
@@ -29,6 +30,8 @@ export default function FormularioAccion({
   clase?: string;
   /** Muestra «Cancelar», que limpia el formulario y cierra el panel plegable que lo contiene. */
   cancelar?: boolean;
+  /** Pregunta antes de enviar (por ejemplo, un paso que no se deshace). */
+  confirmar?: string;
 }) {
   const [estado, enviar, pendiente] = useActionState(accion, null);
   const formulario = useRef<HTMLFormElement>(null);
@@ -42,6 +45,7 @@ export default function FormularioAccion({
     e.preventDefault();
     if (!validarObligatorios(e.currentTarget)) return;
     const datos = new FormData(e.currentTarget);
+    if (confirmar && !window.confirm(confirmar)) return;
     if (confirmarCierre) {
       const final = ETAPAS_FINALES[String(datos.get('etapa') ?? '')];
       if (final) {

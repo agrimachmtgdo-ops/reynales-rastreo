@@ -34,6 +34,8 @@ export interface PruebaEntrega {
   hora_dispositivo: string | null;
   registrada_en: string;
   origen: 'chofer' | 'logistica';
+  /** Las fotos se borraron al cumplir el plazo de conservación de la política de rastreo. */
+  fotos_borradas_en?: string | null;
   /** Enlaces temporales a las fotos ya subidas (mismo orden: guía y novedades). */
   enlaceGuia?: string | null;
   enlacesNovedad?: (string | null)[];

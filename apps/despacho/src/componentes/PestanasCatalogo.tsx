@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-export type PestanaCatalogo = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos' | 'rutas';
+export type PestanaCatalogo = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos' | 'rutas' | 'politica';
 export const PESTANAS_CATALOGO: { id: PestanaCatalogo; titulo: string; href: string }[] = [
   { id: 'clientes', titulo: 'Clientes', href: '/catalogos?pestana=clientes' },
   { id: 'transportistas', titulo: 'Transportistas', href: '/catalogos?pestana=transportistas' },
@@ -10,6 +10,8 @@ export const PESTANAS_CATALOGO: { id: PestanaCatalogo; titulo: string; href: str
   { id: 'productos', titulo: 'Productos', href: '/catalogos?pestana=productos' },
   // Rutas de referencia tiene su propia página (mapa grande).
   { id: 'rutas', titulo: 'Rutas', href: '/catalogos/rutas' },
+  // Política de rastreo que aceptan los choferes (versiones y hoja para transportistas).
+  { id: 'politica', titulo: 'Política de rastreo', href: '/catalogos/politica' },
 ];
 
 /** Pestañas de Catálogos (compartidas por la página general y la de rutas). */

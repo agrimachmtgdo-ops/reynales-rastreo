@@ -31,6 +31,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261231000100_avance_ruta.sql ]] && continue
   [[ "$f" == *20261231000200_rutas_en_curso.sql ]] && continue
   [[ "$f" == *20261231000300_estelas_en_vivo.sql ]] && continue
+  [[ "$f" == *20270104000100_politica_v2.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -223,4 +224,19 @@ echo "→ ida y vuelta de la reversión del costo de cada viaje"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('viajes_costos', 'fijar_costo_viaje', 'costos_camiones')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.reporte_costos(date, date)'::regprocedure))" | grep -qx "$MD5_COSTOS"
 "${PSQL[@]}" -d "$DB" -f migrations/20270103000100_costo_viaje.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270104000100_politica_v2.sql
+"${PSQL[@]}" -d "$DB" -f tests/117_politica_v2.sql
+echo "→ la reversión de la política v2 se niega si la v2 ya está publicada"
+! "${PSQL[@]}" -d "$DB" -f revertir/20270104000100_politica_v2.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.politicas_rastreo where version = '2026-12-v2'" | grep -qx 1
+echo "→ ida y vuelta de la reversión de la política v2 (sin publicar)"
+"${PSQL[@]}" -d "$DB" -c "alter table public.politicas_rastreo disable trigger politicas_proteger" -c "delete from public.consentimientos where version_politica = '2026-12-v2'" -c "update public.politicas_rastreo set vigente = false where version = '2026-12-v2'" -c "update public.politicas_rastreo set vigente = true where version = '2026-11-v1'" -c "update public.politicas_rastreo set publicada_en = null where version = '2026-12-v2'" -c "alter table public.politicas_rastreo enable trigger politicas_proteger" >/dev/null
+MD5_VIAJE=$("${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.resumen_viaje(uuid)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f revertir/20270104000100_politica_v2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'politicas_rastreo' and column_name = 'resumen'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.politicas_rastreo where version = '2026-12-v2'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('publicar_politica', 'guardar_politica_borrador', 'fotos_entrega_vencidas')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select (public.resumen_viaje(id) -> 'politica' ->> 'version') from public.asignaciones limit 1" | grep -qx 2026-11-v1
+"${PSQL[@]}" -d "$DB" -f migrations/20270104000100_politica_v2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.resumen_viaje(uuid)'::regprocedure))" | grep -qx "$MD5_VIAJE"
 echo "✔ Todas las pruebas pasaron"
