@@ -1,21 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Req } from './Obligatorio';
+import CampoTelefono, { PREFIJO_PAIS, separarTelefono } from './CampoTelefono';
 
 type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
-
-/** Código de país del WhatsApp según el país del cliente. */
-export const PREFIJO_PAIS: Record<string, string> = { BO: '+591', PE: '+51', CL: '+56' };
-const EJEMPLO: Record<string, string> = { BO: '71234567', PE: '987654321', CL: '912345678' };
-
-/** Separa un número guardado en código de país y resto («+59171234567» → «+591», «71234567»). */
-function separar(numero: string | undefined, pais: string): { prefijo: string; resto: string } {
-  const n = (numero ?? '').trim();
-  const conocido = Object.values(PREFIJO_PAIS).sort((a, b) => b.length - a.length).find((p) => n.startsWith(p));
-  if (conocido) return { prefijo: conocido, resto: n.slice(conocido.length) };
-  return { prefijo: PREFIJO_PAIS[pais] ?? '+591', resto: n };
-}
 
 /**
  * Campos del cliente en tres secciones (Datos del cliente; Contacto; Entrega). Sirve para agregar y
@@ -29,7 +18,7 @@ export default function CamposCliente({ f, conVentana, comerciales }: {
 }) {
   const sufijo = f ? `-${f.id}` : '';
   const paisInicial = v(f, 'pais') ?? 'BO';
-  const inicial = separar(v(f, 'whatsapp'), paisInicial);
+  const inicial = separarTelefono(v(f, 'whatsapp'), PREFIJO_PAIS[paisInicial]);
   const desdeInicial = v(f, 'ventana_desde')?.slice(0, 5) ?? '';
   const hastaInicial = v(f, 'ventana_hasta')?.slice(0, 5) ?? '';
 
@@ -89,12 +78,7 @@ export default function CamposCliente({ f, conVentana, comerciales }: {
             <input name="contacto" autoComplete="off" placeholder="Nombre y cargo" defaultValue={v(f, 'contacto')} />
           </label>
           <label><span className="etiqueta-campo">WhatsApp</span>
-            <span className="campo-prefijo">
-              <span className="prefijo" aria-hidden="true">{prefijo}</span>
-              <input name="whatsapp" inputMode="tel" autoComplete="off" placeholder={EJEMPLO[pais] ?? EJEMPLO.BO}
-                defaultValue={inicial.resto} aria-describedby={`ayuda-wa${sufijo}`} aria-label={`WhatsApp (código ${prefijo})`} />
-            </span>
-            <input type="hidden" name="whatsapp_prefijo" value={prefijo} />
+            <CampoTelefono name="whatsapp" valor={v(f, 'whatsapp')} prefijo={prefijo} ayudaId={`ayuda-wa${sufijo}`} etiqueta="WhatsApp" />
             <span className="ayuda-campo" id={`ayuda-wa${sufijo}`}>Solo el número; el código {prefijo} se agrega solo. Para otro país, escriba el número completo con «+».</span>
           </label>
           <label><span className="etiqueta-campo">Correo</span>
