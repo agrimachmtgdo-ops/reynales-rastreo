@@ -2067,3 +2067,27 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
 .carga-camion h5 { margin: 10px 0 2px; }
 .carga-camion .nota-estimado { margin: 2px 0; padding: 6px 10px; font-size: 13px; }
 .carga-camion .agregar-carga > summary { min-height: 40px; }
+
+/* ---- Ingreso al panel ---- */
+.login { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-height: 100vh; min-height: 100dvh; padding: 24px 16px; }
+.login-tarjeta { width: 100%; max-width: 400px; border-top: 6px solid var(--dorado); padding: 28px 24px 24px; margin: 0; }
+.login-logo { display: block; width: 100%; max-width: 280px; height: auto; margin: 0 auto 20px; }
+.login-tarjeta h1 { font-size: 26px; margin-bottom: 4px; }
+.login-ayuda { margin: 0 0 16px; color: var(--gris); font-size: 15px; }
+.login-alerta:empty { display: none; }
+.login-campo { margin-bottom: 16px; }
+.login-campo label { font-size: 15px; margin-bottom: 6px; }
+.login-campo input { font-size: 16px; margin-top: 0; }
+.login-campo input::placeholder { color: #9a8f82; }
+.login-campo input[aria-invalid="true"] { border-color: var(--rojo); box-shadow: 0 0 0 3px rgba(192, 57, 43, .15); }
+.login-clave { position: relative; }
+.login-clave input { padding-right: 96px; }
+.login-ver { position: absolute; top: 0; right: 0; height: 100%; min-width: 88px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--verde-oscuro); cursor: pointer; border-radius: 0 6px 6px 0; }
+.login-ver:hover:not(:disabled) { text-decoration: underline; }
+.login-ver:focus-visible { outline: 3px solid var(--dorado); outline-offset: -3px; }
+.login-boton { width: 100%; min-height: 48px; font-size: 16px; margin-top: 4px; }
+.login-boton:disabled { opacity: .85; cursor: progress; }
+.login-giro { width: 18px; height: 18px; border: 2.5px solid rgba(255, 255, 255, .45); border-top-color: #fff; border-radius: 50%; animation: login-giro .8s linear infinite; }
+@keyframes login-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .login-giro { animation-duration: 2.4s; } }
+.login-pie { margin: 16px 0 0; font-size: 14px; color: var(--gris); text-align: center; }
