@@ -169,13 +169,13 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
         {envios.length > 0 && <h3>{programable ? `Envíos confirmados (${plural(envios.length, 'envío', 'envíos')})` : 'Envíos'}</h3>}
         {envios.length > 0 && <div className="tabla-desplazable">
           <table className="tabla-tarjetas">
-            <thead><tr><th>Envío</th><th className="numero">Toneladas</th><th>Carga</th><th>Entrega</th><th>Estado</th><th>Despachado</th><th><span className="solo-lector">Detalle</span></th>{cambiables && <th><span className="solo-lector">Acción</span></th>}</tr></thead>
+            <thead><tr><th>Envío</th><th className="numero">Toneladas</th><th>Carga</th><th>Entrega</th><th>Estado</th><th>Despachado</th><th><span className="solo-lector">Acciones</span></th></tr></thead>
             <tbody>{envios.map((e) => {
               const movido = !!e.entrega_comprometida && e.entrega_vigente !== e.entrega_comprometida;
               const cargaPasada = e.estado === 'pendiente' && !!e.fecha_carga_planificada && e.fecha_carga_planificada < hoy;
               return (
-                <tr key={e.id} className={e.estado === 'cancelado' ? 'inactivo' : undefined}>
-                  <td><span className="solo-movil">Envío </span>{e.numero}</td>
+                <tr key={e.id} className={[e.estado === 'cancelado' ? 'inactivo' : '', cambiar === e.id ? 'fila-elegida' : ''].join(' ').trim() || undefined}>
+                  <td><strong className="numero-envio">Envío {e.numero}</strong></td>
                   <td data-etiqueta="Toneladas" className="numero">{formatoToneladas(Number(e.toneladas))}</td>
                   <td data-etiqueta="Carga en fábrica">
                     {formatoFecha(e.fecha_carga_planificada)}
@@ -185,6 +185,10 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                   </td>
                   <td data-etiqueta="Entrega">
                     {formatoFecha(e.entrega_vigente)}
+                    {(e.estado === 'pendiente' || e.estado === 'en_curso' || e.estado === 'planificado') && (() => {
+                      const d = Math.round((Date.parse(`${e.entrega_vigente}T12:00:00Z`) - Date.parse(`${hoy}T12:00:00Z`)) / 86400000);
+                      return <span className={`sub-dato${d < 0 ? ' plazo-vencido' : d <= 3 ? ' plazo-cerca' : ''}`}>{d < 0 ? `vencida hace ${-d} ${-d === 1 ? 'día' : 'días'}` : d === 0 ? 'hoy' : d === 1 ? 'mañana' : `en ${d} días`}</span>;
+                    })()}
                     {movido && <span className="etiqueta reprogramado" title="La fecha de entrega es distinta de la comprometida">{e.entrega_vigente > e.entrega_comprometida! ? 'Atrasado' : 'Adelantado'}</span>}
                     {movido && <span className="sub-dato">Comprometida: {formatoFecha(e.entrega_comprometida)}</span>}
                   </td>
@@ -201,24 +205,28 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                       </div>
                     );
                   })()}</td>
-                  <td>{e.estado === 'planificado' || e.estado === 'cancelado' ? null : <Link className="enlace-secundario" href={`/programa/${e.id}`}>Camiones</Link>}</td>
-                  {cambiables && (
-                    <td>{(e.estado === 'pendiente' || e.estado === 'en_curso') && (
-                      <Link className="boton secundario" href={`/pedidos/${id}?cambiar=${e.id}#cambiar-${e.id}`}>Cambiar</Link>
-                    )}</td>
-                  )}
+                  <td className="acciones-fila-envio">
+                    {e.estado !== 'planificado' && e.estado !== 'cancelado' && <Link className="boton secundario boton-chico" href={`/programa/${e.id}`}>Ver camiones</Link>}
+                    {cambiables && (e.estado === 'pendiente' || e.estado === 'en_curso') && (
+                      cambiar === e.id
+                        ? <Link className="boton boton-chico" href={`/pedidos/${id}`} scroll={false}>Cerrar</Link>
+                        : <Link className="boton secundario boton-chico" href={`/pedidos/${id}?cambiar=${e.id}#cambiar-${e.id}`}>Cambiar</Link>
+                    )}
+                  </td>
                 </tr>
               );
             })}</tbody>
           </table>
         </div>}
 
-        {cambiables && (
-          <div className="acciones-envio">
-            <h3>Cambiar un envío</h3>
-            {envios.filter((e) => e.estado === 'pendiente' || e.estado === 'en_curso').map((e) => (
-              <details key={e.id} id={`cambiar-${e.id}`} className="agregar" open={cambiar === e.id}>
-                <summary>Envío {e.numero}: {formatoToneladas(Number(e.toneladas))}, entrega {formatoFecha(e.entrega_vigente)}</summary>
+        {cambiables && envios.some((e) => e.id === cambiar && (e.estado === 'pendiente' || e.estado === 'en_curso')) && (
+          <div className="acciones-envio panel-cambio">
+            {envios.filter((e) => e.id === cambiar && (e.estado === 'pendiente' || e.estado === 'en_curso')).map((e) => (
+              <div key={e.id} id={`cambiar-${e.id}`}>
+                <div className="cabecera-cambio">
+                  <h3>Cambiar el envío {e.numero} <span className="sub-dato">{formatoToneladas(Number(e.toneladas))} · entrega {formatoFecha(e.entrega_vigente)}</span></h3>
+                  <Link className="boton-cancelar" href={`/pedidos/${id}`} scroll={false}>Cerrar</Link>
+                </div>
                 <div className="rejilla-acciones">
                   <div>
                     <h4>Reprogramar</h4>
@@ -253,7 +261,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                     </FormularioAccion>
                   </div>
                 </div>
-              </details>
+              </div>
             ))}
           </div>
         )}

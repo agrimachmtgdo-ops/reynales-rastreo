@@ -37,8 +37,14 @@ export default function FormularioAccion({
   const formulario = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (estado?.ok) formulario.current?.reset();
-  }, [estado]);
+    if (!estado?.ok) return;
+    formulario.current?.reset();
+    // Con «Cancelar» el formulario vive en un panel plegable: se cierra solo tras mostrar el «guardado».
+    if (!cancelar) return;
+    const panel = formulario.current?.closest('details');
+    const t = window.setTimeout(() => panel?.removeAttribute('open'), 1500);
+    return () => window.clearTimeout(t);
+  }, [estado, cancelar]);
   useErrorCampo(formulario, estado);
 
   function alEnviar(e: FormEvent<HTMLFormElement>) {

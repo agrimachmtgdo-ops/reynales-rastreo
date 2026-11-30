@@ -15,27 +15,40 @@ export interface CamionFabrica {
   transportista: { razon_social: string } | null;
 }
 
-export type Paso = { texto: string; estado: 'hecho' | 'actual' | 'pendiente' | 'error' | 'omitido' };
+export type Paso = { texto: string; estado: 'hecho' | 'actual' | 'pendiente' | 'error' | 'omitido'; detalle?: string };
 
-/** Los cuatro pasos de la carga en fábrica y el siguiente que toca. */
-export function pasosCarga(c: CamionFabrica, estado: EstadoCarga, cierre: CierreCarga | undefined): { pasos: Paso[]; siguiente: string } {
-  const inspeccion = estado === 'cargando' || estado === 'cerrada';
+/**
+ * Los cuatro pasos de la carga en fábrica y el siguiente que toca.
+ * `aprobada`: hay una inspección aprobada (si no se pasa, se deduce del estado). Un camión liberado
+ * por el administrador sin inspección aprobada muestra la inspección como «omitida», aunque ya esté cerrado.
+ */
+export function pasosCarga(c: CamionFabrica, estado: EstadoCarga, cierre: CierreCarga | undefined, aprobada?: boolean): { pasos: Paso[]; siguiente: string } {
+  const liberado = Boolean(cierre?.liberado_en);
+  const inspeccion = aprobada ?? (estado === 'cargando' || (estado === 'cerrada' && !liberado));
+  const omitida = !inspeccion && liberado;
   const lotes = Number(c.kg_lotes ?? 0) > 0;
   const balanza = Boolean(c.ticket_balanza || c.peso_bruto_kg);
   const precinto = Boolean(cierre?.fin_carga);
-  const hechos = [inspeccion, lotes, balanza, precinto];
+  const hechos = [inspeccion || omitida, lotes, balanza, precinto];
   const textos = ['Inspección', 'Lotes', 'Balanza', 'Precinto'];
+  const detalles = [
+    inspeccion ? 'Aprobada' : omitida ? 'Liberado' : estado === 'rechazado' ? 'Rechazada' : undefined,
+    lotes ? formatoKg(Number(c.kg_lotes)) : undefined,
+    balanza ? (c.ticket_balanza ? `Ticket ${c.ticket_balanza}` : 'Pesado') : undefined,
+    precinto ? cierre?.precinto ?? 'Cerrado' : undefined,
+  ];
   const primero = hechos.findIndex((h) => !h);
   const pasos: Paso[] = textos.map((texto, i) => ({
     texto,
-    estado: hechos[i] ? 'hecho'
+    detalle: detalles[i],
+    estado: i === 0 && omitida ? 'omitido'
+      : hechos[i] ? 'hecho'
       : i === 0 && estado === 'rechazado' ? 'error'
-      : i === 0 && estado === 'liberado' ? 'omitido'
       : i === primero ? 'actual' : 'pendiente',
   }));
   const siguiente = estado === 'cerrada' ? 'Listo: el chofer ya puede iniciar el viaje'
     : estado === 'rechazado' ? 'Limpiar el camión e inspeccionar de nuevo'
-    : !inspeccion && estado !== 'liberado' ? 'Inspeccionar el camión'
+    : !inspeccion && !omitida ? 'Inspeccionar el camión'
     : !lotes ? 'Registrar los lotes cargados'
     : !balanza ? 'Registrar el peso de balanza'
     : 'Cerrar la carga con el precinto';
@@ -45,8 +58,8 @@ export function pasosCarga(c: CamionFabrica, estado: EstadoCarga, cierre: Cierre
 export const mismoNombre = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Tarjeta de un camión en fábrica: estado, los cuatro pasos de la carga y el siguiente paso. */
-export default function TarjetaCamionAlmacen({ camion: c, estado, cierre }: { camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga }) {
-  const { pasos, siguiente } = pasosCarga(c, estado, cierre);
+export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aprobada }: { camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga; aprobada?: boolean }) {
+  const { pasos, siguiente } = pasosCarga(c, estado, cierre, aprobada);
   const chofer = c.conductor?.nombre;
   const transportista = c.transportista?.razon_social;
   const pesado = Boolean(c.ticket_balanza || c.peso_bruto_kg);

@@ -102,7 +102,8 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
         <ul className="lista-almacen">
           {ordenados.map((c) => {
             const estado = estadoDe(c.id);
-            return <TarjetaCamionAlmacen key={c.id} camion={c} estado={estado} cierre={cierres.find((x) => x.id === c.id)} />;
+            return <TarjetaCamionAlmacen key={c.id} camion={c} estado={estado} cierre={cierres.find((x) => x.id === c.id)}
+              aprobada={inspecciones.some((i) => i.asignacion_id === c.id && i.resultado === 'aprobado')} />;
           })}
         </ul>
       )}
