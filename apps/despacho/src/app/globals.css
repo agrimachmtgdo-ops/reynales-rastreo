@@ -1867,3 +1867,16 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .resumen-pedido .etiqueta-resumen { display: block; font-size: 12px; color: #6b5a4a; text-transform: uppercase; letter-spacing: .03em; margin-bottom: 2px; }
 .pie-pedido { border-top: 1px solid var(--borde); }
 .pie-pedido .ayuda { flex: 1 1 320px; margin: 0; }
+
+/* ===== Ficha del pedido v2: acciones por envío y panel de cambio ===== */
+.numero-envio { white-space: nowrap; }
+.acciones-fila-envio { white-space: nowrap; text-align: right; }
+.acciones-fila-envio .boton + .boton { margin-left: 6px; }
+tr.fila-elegida > td { background: #fbf3dc; }
+.sub-dato.plazo-cerca { color: #8a5a00; font-weight: 600; }
+.sub-dato.plazo-vencido { color: var(--rojo); font-weight: 600; }
+.panel-cambio { margin-top: 12px; padding: 14px 16px; border: 1px solid #f0d68a; border-radius: 10px; background: #fffbf0; }
+.cabecera-cambio { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cabecera-cambio h3 { margin: 0; }
+.cabecera-cambio .sub-dato { display: inline; margin-left: 6px; font-weight: 400; }
+@media (max-width: 760px) { .acciones-fila-envio { text-align: left; white-space: normal; } }
