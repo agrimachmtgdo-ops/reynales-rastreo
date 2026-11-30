@@ -4,6 +4,7 @@ import { Req } from './Obligatorio';
 type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
 
+const COLORES = ['Blanco', 'Rojo', 'Azul', 'Negro', 'Gris', 'Plata', 'Amarillo', 'Verde', 'Naranja', 'Celeste', 'Guindo'];
 const MARCAS = ['Volvo', 'Scania', 'Mercedes-Benz', 'Renault', 'Volkswagen', 'International', 'Freightliner', 'Kenworth', 'Fuso', 'Hino', 'Iveco', 'Sinotruk', 'FAW', 'JAC'];
 
 /** Campos del vehículo en dos secciones (Camión; Transportista). Sirve para agregar y editar. */
@@ -23,9 +24,26 @@ export default function CamposVehiculo({ f, transportistas }: { f?: Fila; transp
               onInput={(e) => { const c = e.currentTarget; c.value = c.value.toUpperCase().replace(/[\s-]+/g, ''); }} />
             <span className="ayuda-campo" id={`ayuda-placa${sufijo}`}>Sin espacios ni guiones, por ejemplo 1234ABC.</span>
           </label>
+          <label><span className="etiqueta-campo">Tipo</span>
+            <select name="tipo" defaultValue={v(f, 'tipo') ?? ''} aria-describedby={`ayuda-tipo${sufijo}`}>
+              <option value="">Sin indicar</option>
+              <option value="camion">Camión</option>
+              <option value="trailer">Trailer (tracto con semirremolque)</option>
+              <option value="remolque">Remolque</option>
+            </select>
+            <span className="ayuda-campo" id={`ayuda-tipo${sufijo}`}>Remolque: sin motor, lo jala otro camión.</span>
+          </label>
           <label><span className="etiqueta-campo">Marca</span>
             <input name="marca" list={`marcas${sufijo}`} autoComplete="off" placeholder="Elija o escriba" defaultValue={v(f, 'marca')} />
             <datalist id={`marcas${sufijo}`}>{MARCAS.map((m) => <option key={m} value={m} />)}</datalist>
+          </label>
+          <label><span className="etiqueta-campo">Modelo</span>
+            <input name="modelo" autoComplete="off" maxLength={40} placeholder="Ej. 2018 o FH 440" defaultValue={v(f, 'modelo')} aria-describedby={`ayuda-modelo${sufijo}`} />
+            <span className="ayuda-campo" id={`ayuda-modelo${sufijo}`}>Como figura en el RUAT.</span>
+          </label>
+          <label><span className="etiqueta-campo">Color</span>
+            <input name="color" list={`colores${sufijo}`} autoComplete="off" maxLength={40} placeholder="Elija o escriba" defaultValue={v(f, 'color')} />
+            <datalist id={`colores${sufijo}`}>{COLORES.map((c) => <option key={c} value={c} />)}</datalist>
           </label>
           <label><span className="etiqueta-campo">Capacidad de carga</span>
             <span className="campo-unidad">

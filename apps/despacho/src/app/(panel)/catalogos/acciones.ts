@@ -90,6 +90,9 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     placa: texto(f, 'placa')?.toUpperCase().replace(/\s+/g, ''),
     marca: texto(f, 'marca'),
     capacidad_tn: numero(f, 'capacidad_tn'),
+    tipo: texto(f, 'tipo'),
+    color: texto(f, 'color'),
+    modelo: texto(f, 'modelo'),
   }),
   ubicaciones: (f) => ({
     nombre: texto(f, 'nombre'),

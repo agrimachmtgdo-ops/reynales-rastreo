@@ -247,4 +247,9 @@ echo "→ ida y vuelta de la reversión del estado del teléfono"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'asignaciones' and column_name like 'tel\_%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'registrar_posiciones_v2'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270105000100_salud_telefono.sql
+"${PSQL[@]}" -d "$DB" -f tests/120_vehiculo_datos.sql
+echo "→ ida y vuelta de la reversión de los datos del camión"
+"${PSQL[@]}" -d "$DB" -f revertir/20270107000100_vehiculo_datos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'vehiculos' and column_name in ('tipo', 'color', 'modelo')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270107000100_vehiculo_datos.sql
 echo "✔ Todas las pruebas pasaron"
