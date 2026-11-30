@@ -220,3 +220,54 @@ export function GraficoLinea({
     </figure>
   );
 }
+
+/**
+ * Barras horizontales ordenadas con una línea de referencia (meta o promedio). Cada barra lleva su
+ * valor y un texto (ej. el estado), para que el gráfico se lea sin depender del color.
+ */
+export function GraficoBarrasReferencia({
+  titulo, datos, referencia, maximo, formato,
+}: {
+  titulo: string;
+  datos: { etiqueta: string; valor: number; texto?: string; color?: string; detalle?: string }[];
+  referencia?: { valor: number; texto: string };
+  maximo?: number;
+  formato: (v: number) => string;
+}) {
+  const fila = 40, izq = 200, ancho = 640, der = 170, arriba = referencia ? 22 : 6;
+  const alto = Math.max(1, datos.length) * fila + arriba + 4;
+  const tope = maximo ?? Math.max(1e-9, referencia?.valor ?? 0, ...datos.map((d) => d.valor)) * 1.05;
+  const largo = (v: number) => ((ancho - izq - der) * Math.max(0, Math.min(v, tope))) / tope;
+  return (
+    <figure className="grafico">
+      <figcaption>{titulo}</figcaption>
+      {datos.length === 0 ? <p className="ayuda">Todavía no hay datos para este gráfico.</p> : (
+        <svg viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label={`${titulo}. El detalle está en la tabla.`}>
+          <line x1={izq} x2={izq} y1={arriba - 4} y2={alto} className="rejilla-grafico" />
+          {datos.map((d, i) => {
+            const w = largo(d.valor);
+            const yy = arriba + i * fila;
+            const color = d.color ?? COLOR_SERIE[0];
+            return (
+              <g key={`${d.etiqueta}-${i}`} className="marca">
+                <rect x={0} y={yy} width={ancho} height={fila} fill="transparent" />
+                <text x={izq - 10} y={yy + 24} textAnchor="end" className="eje-nombre">
+                  {d.etiqueta.length > 22 ? `${d.etiqueta.slice(0, 21)}…` : d.etiqueta}
+                </text>
+                {w > 0 && <path d={`M${izq},${yy + 8} h${Math.max(0, w - 6)} q6,0 6,6 v12 q0,6 -6,6 h${-Math.max(0, w - 6)} z`} fill={color} />}
+                <text x={izq + w + 8} y={yy + 24} className="valor">{formato(d.valor)}{d.texto ? ` · ${d.texto}` : ''}</text>
+                <title>{`${d.etiqueta}: ${formato(d.valor)}${d.texto ? ` · ${d.texto}` : ''}${d.detalle ? ` · ${d.detalle}` : ''}`}</title>
+              </g>
+            );
+          })}
+          {referencia && referencia.valor <= tope && (
+            <g>
+              <line x1={izq + largo(referencia.valor)} x2={izq + largo(referencia.valor)} y1={arriba - 4} y2={alto} stroke="#2b1d10" strokeWidth={1.5} strokeDasharray="5 4" />
+              <text x={izq + largo(referencia.valor)} y={12} textAnchor="middle" className="eje">{referencia.texto}</text>
+            </g>
+          )}
+        </svg>
+      )}
+    </figure>
+  );
+}

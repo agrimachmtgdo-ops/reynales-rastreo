@@ -108,7 +108,7 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
     { href: '/reportes/cartera', titulo: 'Cartera de pedidos', texto: 'Cuánto falta despachar a cada cliente, pedidos atrasados o en riesgo y las cargas de las próximas 2 semanas.' },
     { href: `/reportes/operacion?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Operación', texto: 'Entregas, toneladas, tiempos por tramo, frontera, incidencias y detalle por misión.' },
     { href: `/cumplimiento?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Cumplimiento', texto: 'OTIF por envío del programa, por cliente y por semana, y las causas de cada falla.' },
-    ...(esComercial ? [] : [{ href: `/cumplimiento?vista=transportistas&desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Transportistas', texto: 'Una ficha por transportista: confirmación, presentación, viajes, señal GPS, rechazos y faltantes.' }]),
+    ...(esComercial ? [] : [{ href: `/reportes/transportistas?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Transportistas', texto: 'Puntaje de servicio por tramo, riesgo y acción sugerida, con la ficha de cada transportista para la reunión mensual.' }]),
     ...(esComercial ? [] : [
       { href: `/reportes/calidad?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Calidad de carga en fábrica', texto: 'Inspecciones y rechazos, salidas sin inspección, precinto o lotes, tiempos en fábrica y faltantes por lote.' },
       { href: `/reportes/tiempos?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Tiempos y esperas', texto: 'Espera en fábrica, carga, frontera, viaje y espera en destino, por transportista y por cliente.' },
