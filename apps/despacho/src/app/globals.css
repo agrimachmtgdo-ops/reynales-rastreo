@@ -2017,3 +2017,43 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
   .tabla-tarjetas td.acciones-tarifa { display: block; text-align: left; }
   .editar-tarifa[open] { min-width: 0; }
 }
+
+/* ---- Carga del camión: agregar lote y ticket de balanza ---- */
+.carga-camion .agregar-carga > summary { color: var(--verde-oscuro); font-weight: 600; font-size: 15px; gap: 8px; }
+.carga-camion .agregar-carga > summary::before {
+  content: '+'; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  border-radius: 50%; border: 1px solid currentColor; font-weight: 700; line-height: 1;
+}
+.carga-camion .agregar-carga[open] > summary::before { content: '−'; }
+.carga-camion .agregar-carga[open] {
+  padding: 4px 14px 14px; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie-suave); margin-top: 6px;
+}
+.campos-balanza { display: grid; gap: 12px; }
+.campos-balanza label { margin: 0; }
+.campo-ticket { max-width: 280px; }
+.modo-balanza { border: 0; margin: 0; padding: 0; min-width: 0; }
+.modo-balanza legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--tinta); }
+.modo-balanza label.pastilla { position: relative; display: inline-flex; flex-direction: row; gap: 0; cursor: pointer; margin: 0; }
+.fila-pesos { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
+.fila-pesos > label { flex: 1 1 170px; max-width: 240px; }
+.signo-peso { align-self: center; margin-top: 6px; font-size: 22px; font-weight: 600; color: var(--gris); }
+.neto-calculado {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 150px; min-height: 64px;
+  padding: 8px 14px; border-radius: 8px; background: #eef7f1; border: 1px solid #cfe7d8;
+}
+.neto-calculado strong { font-size: 22px; color: var(--verde-oscuro); font-variant-numeric: tabular-nums; }
+.neto-calculado.vacio-neto { background: var(--superficie); border-style: dashed; border-color: var(--borde-fuerte); }
+.neto-calculado.vacio-neto strong { color: var(--gris); }
+.neto-calculado.con-error { background: #fbe4e1; border-color: #e0a39b; }
+.neto-calculado.con-error strong { color: var(--rojo); }
+.aviso-balanza {
+  margin: 0; padding: 10px 12px; border-radius: 8px; font-size: 14px;
+  background: #fff4e5; border: 1px solid #f0c27a; border-left: 4px solid var(--dorado); color: #6b4a00;
+}
+.aviso-balanza.error { background: #fbe4e1; border-color: #e0a39b; border-left-color: var(--rojo); color: #7a2318; }
+@media (max-width: 560px) {
+  .campo-ticket { max-width: none; }
+  .fila-pesos > label { max-width: none; flex-basis: 100%; }
+  .signo-peso { display: none; }
+  .neto-calculado { flex-basis: 100%; }
+}
