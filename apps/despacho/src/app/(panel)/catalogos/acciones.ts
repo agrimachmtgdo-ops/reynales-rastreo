@@ -43,6 +43,20 @@ const numero = (f: FormData, k: string) => {
   return v === null ? null : Number(v.replace(',', '.'));
 };
 
+/**
+ * Une el código de país que muestra el formulario («+591») con el número escrito («71234567»).
+ * Si el número ya trae «+», «00» o el código, se deja como está; la normalización lo revisa después.
+ */
+function conPrefijo(numero: string | null, prefijo: string | null): string | null {
+  if (!numero) return null;
+  const n = numero.trim();
+  if (!prefijo || n.startsWith('+') || n.startsWith('00')) return n;
+  const codigo = prefijo.replace(/\D/g, '');
+  const digitos = n.replace(/\D/g, '').replace(/^0+/, '');
+  if (!digitos) return null;
+  return digitos.startsWith(codigo) && digitos.length > codigo.length + 6 ? `+${digitos}` : `+${codigo}${digitos}`;
+}
+
 // ---- Lectura de cada formulario (la misma para crear y editar) ----
 const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
   clientes: (f) => ({
@@ -50,7 +64,7 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     nit_ruc: texto(f, 'nit_ruc'),
     pais: texto(f, 'pais') ?? 'BO',
     contacto: texto(f, 'contacto'),
-    whatsapp: texto(f, 'whatsapp'),
+    whatsapp: conPrefijo(texto(f, 'whatsapp'), texto(f, 'whatsapp_prefijo')),
     correo: texto(f, 'correo'),
     // Solo viene en el formulario del administrador; si no viene, no se toca.
     ...(f.has('comercial_id') ? { comercial_id: texto(f, 'comercial_id') } : {}),

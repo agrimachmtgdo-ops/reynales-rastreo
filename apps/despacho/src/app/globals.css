@@ -1555,3 +1555,23 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
   .grupo-viajes { break-inside: auto; }
   .tabla-viajes { font-size: 10px; }
 }
+
+/* ---- Clientes: formulario por secciones ---- */
+.rejilla-cliente { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-items: start; }
+.rejilla-cliente .campo-ancho { grid-column: 1 / -1; }
+@media (max-width: 720px) { .rejilla-cliente { grid-template-columns: 1fr; } }
+.campo-prefijo { display: flex; align-items: stretch; }
+.campo-prefijo .prefijo { display: inline-flex; align-items: center; padding: 0 10px; border: 1px solid var(--borde-fuerte, #b9ab98); border-right: 0; border-radius: 8px 0 0 8px; background: #f3efe8; color: var(--cafe); font-weight: 600; font-variant-numeric: tabular-nums; }
+.campo-prefijo input { flex: 1; min-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.form-secciones label.casilla { flex-direction: row; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; min-height: 44px; }
+.form-secciones label.casilla input { width: 20px; height: 20px; margin: 0; accent-color: var(--verde); }
+.ventana-recepcion { display: flex; flex-direction: column; gap: 8px; }
+.ventana-horas { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.ventana-horas[hidden] { display: none; }
+.ventana-horas label { width: 150px; }
+.ventana-guion { padding-bottom: 12px; color: var(--gris); }
+.etiquetas-doc { display: flex; flex-wrap: wrap; gap: 4px; }
+.etiqueta-doc { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #e6f4ea; color: #0b4d26; font-size: 12.5px; white-space: nowrap; }
+.etiqueta-doc.sin { background: #f3efe8; color: #6b5a4a; text-decoration: line-through; text-decoration-color: rgba(107, 90, 74, .5); }
+.etiqueta-doc.mas { background: #fff4d6; color: #5a3d00; cursor: help; }
+.celda-telefono { white-space: nowrap; font-variant-numeric: tabular-nums; }

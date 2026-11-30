@@ -5,6 +5,7 @@ import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import SelectorUbicacion from '@/componentes/SelectorUbicacion';
 import SeccionOperadores from '@/componentes/SeccionOperadores';
 import CamposProducto from '@/componentes/CamposProducto';
+import CamposCliente from '@/componentes/CamposCliente';
 import PestanasCatalogo, { PESTANAS_CATALOGO, type PestanaCatalogo } from '@/componentes/PestanasCatalogo';
 import { TIPO_DOCUMENTO } from '@/lib/documentos';
 import { ReglasGenerales, RequisitosCliente, type Requisito } from '@/componentes/RequisitosDocumentos';
@@ -33,6 +34,25 @@ const TIPO_UBICACION: Record<string, string> = {
 type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
 const nombreTransportista = (f: Fila) => (f.transportista as { razon_social: string } | null)?.razon_social ?? '';
+/** Documentos propios del cliente como etiquetas cortas: los tres primeros y «+N más». */
+function EtiquetasDocumentos({ docs }: { docs: { nombre: string; requerido: boolean }[] }) {
+  const ordenados = [...docs].sort((a, b) => Number(b.requerido) - Number(a.requerido));
+  const visibles = ordenados.slice(0, 3);
+  const resto = ordenados.slice(3);
+  return (
+    <span className="etiquetas-doc">
+      {visibles.map((d) => (
+        <span key={d.nombre} className={d.requerido ? 'etiqueta-doc' : 'etiqueta-doc sin'} title={d.requerido ? 'Se pide' : 'No se pide a este cliente'}>
+          {d.requerido ? d.nombre : `Sin ${d.nombre.toLowerCase()}`}
+        </span>
+      ))}
+      {resto.length > 0 && (
+        <span className="etiqueta-doc mas" title={resto.map((d) => (d.requerido ? d.nombre : `Sin ${d.nombre.toLowerCase()}`)).join(', ')}>+{resto.length} más</span>
+      )}
+    </span>
+  );
+}
+
 const Req = () => <span className="obligatorio" aria-hidden="true">*</span>;
 
 export default async function PaginaCatalogos({
@@ -110,32 +130,7 @@ export default async function PaginaCatalogos({
 
   // ---- Campos de cada formulario (sirven para agregar y para editar) ----
   const campos: Record<Pestana, (f?: Fila) => React.ReactNode> = {
-    clientes: (f) => (
-      <>
-        <label>Razón social <Req /><input name="razon_social" required defaultValue={v(f, 'razon_social')} /></label>
-        <label>NIT / RUC<input name="nit_ruc" defaultValue={v(f, 'nit_ruc')} /></label>
-        <label>País<select name="pais" defaultValue={v(f, 'pais') ?? 'BO'}><option value="BO">Bolivia</option><option value="PE">Perú</option><option value="CL">Chile</option></select></label>
-        <label>Contacto<input name="contacto" defaultValue={v(f, 'contacto')} /></label>
-        <label>WhatsApp<input name="whatsapp" inputMode="tel" placeholder="+51987654321" defaultValue={v(f, 'whatsapp')} /></label>
-        <label>Correo<input name="correo" type="email" defaultValue={v(f, 'correo')} /></label>
-        {conVentana && (
-          <fieldset className="ventana-cliente">
-            <legend>Ventana de recepción (hora local del destino)</legend>
-            <p className="ayuda-campo">Solo si el cliente recibe en un horario fijo. Con ventana, el OTIF de este cliente se mide por hora; sin ventana, por día.</p>
-            <label>Desde<input name="ventana_desde" type="time" defaultValue={f ? hora(f, 'ventana_desde') : undefined} /></label>
-            <label>Hasta<input name="ventana_hasta" type="time" defaultValue={f ? hora(f, 'ventana_hasta') : undefined} /></label>
-          </fieldset>
-        )}
-        {esAdmin && (
-          <label>Comercial responsable
-            <select name="comercial_id" defaultValue={v(f, 'comercial_id') ?? ''}>
-              <option value="">Sin asignar</option>
-              {comerciales.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-            </select>
-          </label>
-        )}
-      </>
-    ),
+    clientes: (f) => <CamposCliente f={f} conVentana={conVentana} comerciales={esAdmin ? comerciales : undefined} />,
     transportistas: (f) => (
       <>
         <label>Razón social o nombre del dueño <Req /><input name="razon_social" required defaultValue={v(f, 'razon_social')} /></label>
@@ -191,9 +186,9 @@ export default async function PaginaCatalogos({
         <tbody>{filas.map((c) => {
           const propios = requisitos.filter((r) => r.cliente_id === c.id);
           return (
-            <tr key={c.id}><td>{v(c, 'razon_social')}</td><td>{v(c, 'nit_ruc')}</td><td>{v(c, 'pais')}</td><td>{v(c, 'whatsapp')}</td><td>{nombreComercial(c.comercial_id)}</td>
-              {conVentana && <td>{c.ventana_desde ? `${hora(c, 'ventana_desde')}–${hora(c, 'ventana_hasta')}` : <span className="vacio">—</span>}</td>}
-              <td>{propios.length ? propios.map((r) => `${r.requerido ? '' : 'sin '}${TIPO_DOCUMENTO[r.documento] ?? r.documento}`).join(', ') : <span className="vacio">—</span>}</td>
+            <tr key={c.id}><td><strong>{v(c, 'razon_social')}</strong></td><td>{v(c, 'nit_ruc')}</td><td>{v(c, 'pais')}</td><td className="celda-telefono">{v(c, 'whatsapp')}</td><td>{nombreComercial(c.comercial_id)}</td>
+              {conVentana && <td className="celda-telefono">{c.ventana_desde ? `${hora(c, 'ventana_desde')}–${hora(c, 'ventana_hasta')}` : <span className="vacio">Todo el día</span>}</td>}
+              <td>{propios.length ? <EtiquetasDocumentos docs={propios.map((r) => ({ nombre: TIPO_DOCUMENTO[r.documento] ?? r.documento, requerido: r.requerido }))} /> : <span className="vacio">—</span>}</td>
               <td className="acciones">{enlaceEditar(c)}</td></tr>
           );
         })}</tbody>
@@ -302,14 +297,14 @@ export default async function PaginaCatalogos({
           </div>
         )}
         {editando ? (
-          <div className={pestana === 'productos' ? 'edicion panel-edicion' : 'edicion'}>
-            <h2>Editar {singular}{pestana === 'productos' ? ` · ${v(editando, 'nombre')}` : ''}</h2>
+          <div className={pestana === 'productos' || pestana === 'clientes' ? 'edicion panel-edicion' : 'edicion'}>
+            <h2>Editar {singular}{pestana === 'productos' ? ` · ${v(editando, 'nombre')}` : pestana === 'clientes' ? ` · ${v(editando, 'razon_social')}` : ''}</h2>
             <FormularioCatalogo
               key={editando.id}
               accion={actualizarRegistro.bind(null, pestana, editando.id)}
               boton="Guardar cambios"
               cancelar={url()}
-              secciones={pestana === 'productos'}
+              secciones={pestana === 'productos' || pestana === 'clientes'}
             >
               {campos[pestana](editando)}
             </FormularioCatalogo>
@@ -325,6 +320,16 @@ export default async function PaginaCatalogos({
               />
             )}
           </div>
+        ) : pestana === 'clientes' ? (
+          <details className="agregar panel-nuevo" open={filas.length === 0}>
+            <summary>
+              <span className="si-cerrado">+ Agregar cliente</span>
+              <span className="si-abierto"><strong>Nuevo cliente</strong><span>Los documentos propios del cliente se configuran después, al editarlo.</span></span>
+            </summary>
+            <FormularioCatalogo accion={crear} boton="Guardar cliente" secciones>
+              {campos.clientes()}
+            </FormularioCatalogo>
+          </details>
         ) : pestana === 'productos' ? (
           <details className="agregar panel-nuevo" open={filas.length === 0}>
             <summary>
@@ -343,7 +348,7 @@ export default async function PaginaCatalogos({
             </FormularioCatalogo>
           </details>
         )}
-        {pestana !== 'productos' && <p className="ayuda"><span className="obligatorio">*</span> Dato obligatorio.</p>}
+        {pestana !== 'productos' && pestana !== 'clientes' && <p className="ayuda"><span className="obligatorio">*</span> Dato obligatorio.</p>}
         {pestana === 'clientes' && esAdmin && requisitosData && !editando && <ReglasGenerales generales={generales} />}
 
         {filas.length === 0 ? <p className="vacio-catalogo">Todavía no hay registros. Use «Agregar {singular}».</p> : tablas[pestana]}
