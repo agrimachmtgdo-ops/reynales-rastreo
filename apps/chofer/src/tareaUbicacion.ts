@@ -4,6 +4,8 @@ import { compactar, type PosicionCompacta } from '@reynales/shared';
 import { encolar } from './cola';
 import { guardarEstado, leerEstado } from './estado';
 import { enviarPendientes } from './envio';
+import { distanciaM, estaLlegando, textoLlegada } from './llegada';
+import { avisar } from './notificaciones';
 
 export const TAREA_UBICACION = 'reynales-rastreo-ubicacion';
 
@@ -11,15 +13,6 @@ export const TAREA_UBICACION = 'reynales-rastreo-ubicacion';
 const INTERVALO_DETENIDO_MS = 5 * 60 * 1000;
 const VELOCIDAD_DETENIDO_KMH = 3;
 const DISTANCIA_MINIMA_M = 50;
-
-function distanciaM(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
-  const r = 6371000;
-  const rad = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * rad;
-  const dLon = (b.lon - a.lon) * rad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
-  return 2 * r * Math.asin(Math.sqrt(h));
-}
 
 TaskManager.defineTask<{ locations: LocationObject[] }>(TAREA_UBICACION, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
@@ -55,7 +48,13 @@ TaskManager.defineTask<{ locations: LocationObject[] }>(TAREA_UBICACION, async (
   }
 
   await encolar(aGuardar);
-  await guardarEstado({ ultimoGuardado: ultimo, ultimaVelocidadKmh: velocidad });
+  // A 2 km del destino (o del transbordo): una notificación por viaje.
+  const llega = estado.viaje && estado.avisoLlegada !== estado.asignacionId && estaLlegando(estado.viaje, estado.etapa, ultimo);
+  await guardarEstado({ ultimoGuardado: ultimo, ultimaVelocidadKmh: velocidad, ...(llega ? { avisoLlegada: estado.asignacionId } : {}) });
+  if (llega && estado.viaje) {
+    const t = textoLlegada(estado.viaje);
+    await avisar('llegada', t.titulo, t.cuerpo);
+  }
 
   const respuesta = await enviarPendientes();
   if (respuesta && !respuesta.rastrear) {

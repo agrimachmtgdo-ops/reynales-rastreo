@@ -46,6 +46,7 @@ interface Tramo {
   id: string;
   numero: number;
   lugar_inicio: string | null;
+  ubicacion_id?: string | null;
   transportista_id: string | null;
   transportista: { razon_social: string } | null;
 }
@@ -218,15 +219,18 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     .maybeSingle();
   if (!mision) notFound();
 
-  const [{ data: asigData }, catalogos, { data: enlaceData }, { data: tramosData }, productos] = await Promise.all([
+  const [{ data: asigData }, catalogos, { data: enlaceData }, { data: tramosData }, productos, { data: ubicacionesData }] = await Promise.all([
     supabase.from('asignaciones').select(SELECT_ASIGNACION_EN_VIVO).eq('mision_id', id).order('creado_en'),
     cargarCatalogosCamion(),
     supabase.from('enlaces_seguimiento').select('token, creado_en, visitas, ultima_visita, pin_creado_en')
       .eq('mision_id', id).eq('estado', 'activo').order('creado_en', { ascending: false }).limit(1).maybeSingle(),
-    supabase.from('tramos').select('id, numero, lugar_inicio, transportista_id, transportista:transportistas(razon_social)')
+    supabase.from('tramos').select('id, numero, lugar_inicio, ubicacion_id, transportista_id, transportista:transportistas(razon_social)')
       .eq('mision_id', id).order('numero'),
     cargarProductos(),
+    // Puntos del catálogo para el transbordo («Cómo llegar» y aviso a 2 km en la app del chofer).
+    supabase.from('ubicaciones').select('id, nombre, ciudad').eq('activo', true).not('punto', 'is', null).order('nombre'),
   ]);
+  const ubicaciones = (ubicacionesData ?? []) as { id: string; nombre: string; ciudad: string | null }[];
   const { data: documentosData } = await supabase.from('documentos')
     .select('id, tipo, etiqueta, numero, nombre_original, ruta_archivo, asignacion_id, tipo_mime, creado_en, operador:operadores_transbordo(nombre)')
     .eq('mision_id', id).is('reemplazado_por', null).order('creado_en', { ascending: false });
@@ -955,6 +959,14 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                                 </select>
                               </label>
                               <label>Lugar del transbordo<input name="lugar_tramo" defaultValue={tramo.lugar_inicio ?? ''} /></label>
+                              <label>
+                                Punto en el mapa (opcional)
+                                <select name="ubicacion_tramo" defaultValue={tramo.ubicacion_id ?? ''}>
+                                  <option value="">Sin punto: el chofer busca el texto</option>
+                                  {ubicaciones.map((u) => <option key={u.id} value={u.id}>{u.nombre}{u.ciudad ? ` (${u.ciudad})` : ''}</option>)}
+                                </select>
+                                <span className="ayuda-campo">Con un punto del catálogo, la app del chofer del tramo anterior muestra «Cómo llegar al transbordo» y avisa a 2 km.</span>
+                              </label>
                             </div>
                           </FormularioAccion>
                         </details>

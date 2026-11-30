@@ -230,7 +230,7 @@ export async function agregarTransbordo(misionId: string, numeroTramo: number, _
 export async function editarTramo(misionId: string, tramoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from('tramos')
-    .update({ transportista_id: texto(f, 'transportista_tramo'), lugar_inicio: texto(f, 'lugar_tramo') })
+    .update({ transportista_id: texto(f, 'transportista_tramo'), lugar_inicio: texto(f, 'lugar_tramo'), ubicacion_id: texto(f, 'ubicacion_tramo') })
     .eq('id', tramoId);
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath(`/misiones/${misionId}`);
