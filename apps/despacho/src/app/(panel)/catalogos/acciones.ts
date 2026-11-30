@@ -75,7 +75,7 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     razon_social: texto(f, 'razon_social'),
     nit: texto(f, 'nit'),
     contacto: texto(f, 'contacto'),
-    telefono: texto(f, 'telefono'),
+    telefono: conPrefijo(texto(f, 'telefono'), texto(f, 'telefono_prefijo')),
     clausula_rastreo_aceptada_en: texto(f, 'clausula_rastreo_aceptada_en'),
   }),
   conductores: (f) => ({

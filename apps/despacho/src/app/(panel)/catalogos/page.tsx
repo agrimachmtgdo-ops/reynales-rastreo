@@ -6,6 +6,7 @@ import SelectorUbicacion from '@/componentes/SelectorUbicacion';
 import SeccionOperadores from '@/componentes/SeccionOperadores';
 import CamposProducto from '@/componentes/CamposProducto';
 import CamposCliente from '@/componentes/CamposCliente';
+import CamposTransportista from '@/componentes/CamposTransportista';
 import PestanasCatalogo, { PESTANAS_CATALOGO, type PestanaCatalogo } from '@/componentes/PestanasCatalogo';
 import { TIPO_DOCUMENTO } from '@/lib/documentos';
 import { ReglasGenerales, RequisitosCliente, type Requisito } from '@/componentes/RequisitosDocumentos';
@@ -34,6 +35,9 @@ const TIPO_UBICACION: Record<string, string> = {
 type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
 const nombreTransportista = (f: Fila) => (f.transportista as { razon_social: string } | null)?.razon_social ?? '';
+/** «2026-11-28» → «28/11/2026». */
+const fechaCorta = (d?: string) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
+
 /** Documentos propios del cliente como etiquetas cortas: los tres primeros y «+N más». */
 function EtiquetasDocumentos({ docs }: { docs: { nombre: string; requerido: boolean }[] }) {
   const ordenados = [...docs].sort((a, b) => Number(b.requerido) - Number(a.requerido));
@@ -131,15 +135,7 @@ export default async function PaginaCatalogos({
   // ---- Campos de cada formulario (sirven para agregar y para editar) ----
   const campos: Record<Pestana, (f?: Fila) => React.ReactNode> = {
     clientes: (f) => <CamposCliente f={f} conVentana={conVentana} comerciales={esAdmin ? comerciales : undefined} />,
-    transportistas: (f) => (
-      <>
-        <label>Razón social o nombre del dueño <Req /><input name="razon_social" required defaultValue={v(f, 'razon_social')} /></label>
-        <label>NIT<input name="nit" defaultValue={v(f, 'nit')} /></label>
-        <label>Contacto<input name="contacto" defaultValue={v(f, 'contacto')} /></label>
-        <label>Teléfono<input name="telefono" inputMode="tel" placeholder="+59171234567" defaultValue={v(f, 'telefono')} /></label>
-        <label>Aceptó condiciones de rastreo el<input name="clausula_rastreo_aceptada_en" type="date" defaultValue={v(f, 'clausula_rastreo_aceptada_en')} /></label>
-      </>
-    ),
+    transportistas: (f) => <CamposTransportista f={f} />,
     conductores: (f) => (
       <>
         <label>Transportista <Req /><select name="transportista_id" required defaultValue={v(f, 'transportista_id')}>{opcionesTransportista}</select></label>
@@ -199,8 +195,12 @@ export default async function PaginaCatalogos({
         <thead><tr><th>Transportista</th><th>NIT</th><th>Teléfono</th><th>Condiciones aceptadas</th><th></th></tr></thead>
         <tbody>{filas.map((t) => (
           <tr key={t.id}>
-            <td>{v(t, 'razon_social')}</td><td>{v(t, 'nit')}</td><td>{v(t, 'telefono')}</td>
-            <td>{v(t, 'clausula_rastreo_aceptada_en') ?? <span className="alerta">Pendiente</span>}</td>
+            <td><strong>{v(t, 'razon_social')}</strong>{v(t, 'contacto') && <span className="sub-celda">{v(t, 'contacto')}</span>}</td>
+            <td>{v(t, 'nit') ?? <span className="vacio">—</span>}</td>
+            <td className="celda-telefono">{v(t, 'telefono') ?? <span className="etiqueta-estado alerta">Sin teléfono</span>}</td>
+            <td>{t.clausula_rastreo_aceptada_en
+              ? <span className="etiqueta-estado ok">Aceptó el {fechaCorta(v(t, 'clausula_rastreo_aceptada_en'))}</span>
+              : <span className="etiqueta-estado pendiente">Pendiente</span>}</td>
             <td className="acciones">{enlaceEditar(t)}</td>
           </tr>
         ))}</tbody>
@@ -297,14 +297,14 @@ export default async function PaginaCatalogos({
           </div>
         )}
         {editando ? (
-          <div className={pestana === 'productos' || pestana === 'clientes' ? 'edicion panel-edicion' : 'edicion'}>
-            <h2>Editar {singular}{pestana === 'productos' ? ` · ${v(editando, 'nombre')}` : pestana === 'clientes' ? ` · ${v(editando, 'razon_social')}` : ''}</h2>
+          <div className={pestana === 'productos' || pestana === 'clientes' || pestana === 'transportistas' ? 'edicion panel-edicion' : 'edicion'}>
+            <h2>Editar {singular}{pestana === 'productos' ? ` · ${v(editando, 'nombre')}` : pestana === 'clientes' || pestana === 'transportistas' ? ` · ${v(editando, 'razon_social')}` : ''}</h2>
             <FormularioCatalogo
               key={editando.id}
               accion={actualizarRegistro.bind(null, pestana, editando.id)}
               boton="Guardar cambios"
               cancelar={url()}
-              secciones={pestana === 'productos' || pestana === 'clientes'}
+              secciones={pestana === 'productos' || pestana === 'clientes' || pestana === 'transportistas'}
             >
               {campos[pestana](editando)}
             </FormularioCatalogo>
@@ -330,6 +330,16 @@ export default async function PaginaCatalogos({
               {campos.clientes()}
             </FormularioCatalogo>
           </details>
+        ) : pestana === 'transportistas' ? (
+          <details className="agregar panel-nuevo" open={filas.length === 0}>
+            <summary>
+              <span className="si-cerrado">+ Agregar transportista</span>
+              <span className="si-abierto"><strong>Nuevo transportista</strong><span>Sus choferes y camiones se registran después, en las pestañas Choferes y Vehículos.</span></span>
+            </summary>
+            <FormularioCatalogo accion={crear} boton="Guardar transportista" secciones>
+              {campos.transportistas()}
+            </FormularioCatalogo>
+          </details>
         ) : pestana === 'productos' ? (
           <details className="agregar panel-nuevo" open={filas.length === 0}>
             <summary>
@@ -348,7 +358,7 @@ export default async function PaginaCatalogos({
             </FormularioCatalogo>
           </details>
         )}
-        {pestana !== 'productos' && pestana !== 'clientes' && <p className="ayuda"><span className="obligatorio">*</span> Dato obligatorio.</p>}
+        {pestana !== 'productos' && pestana !== 'clientes' && pestana !== 'transportistas' && <p className="ayuda"><span className="obligatorio">*</span> Dato obligatorio.</p>}
         {pestana === 'clientes' && esAdmin && requisitosData && !editando && <ReglasGenerales generales={generales} />}
 
         {filas.length === 0 ? <p className="vacio-catalogo">Todavía no hay registros. Use «Agregar {singular}».</p> : tablas[pestana]}
