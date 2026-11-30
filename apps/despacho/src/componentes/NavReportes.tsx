@@ -13,7 +13,7 @@ export default function NavReportes({ activa, esComercial = false, veCostos = fa
     { id: 'cumplimiento', href: '/cumplimiento', texto: 'Cumplimiento' },
     { id: 'documentos', href: '/reportes/documentos', texto: 'Documentos' },
     ...(esComercial ? [] : [
-      { id: 'transportistas' as const, href: '/cumplimiento?vista=transportistas', texto: 'Transportistas' },
+      { id: 'transportistas' as const, href: '/reportes/transportistas', texto: 'Transportistas' },
       { id: 'calidad' as const, href: '/reportes/calidad', texto: 'Calidad de carga' },
       { id: 'tiempos' as const, href: '/reportes/tiempos', texto: 'Tiempos y esperas' },
     ]),
