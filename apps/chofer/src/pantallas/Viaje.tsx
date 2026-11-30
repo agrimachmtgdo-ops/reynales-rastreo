@@ -15,6 +15,7 @@ import { mensajeSimple } from '../mensajes';
 import Emergencia from '../Emergencia';
 import AjustesTelefono from './AjustesTelefono';
 import AvisarDemora from './AvisarDemora';
+import { abrirComoLlegar, estaLlegando, textoLlegada } from '../llegada';
 import Entrega from './Entrega';
 
 const VELOCIDAD_BLOQUEO_KMH = 10;
@@ -223,6 +224,7 @@ export default function Viaje({
   const paisActual = etapa === 'cruzo_frontera' || estado?.modoPeru ? viaje.destino_pais : 'BO';
   const viajeAbierto = etapa !== 'entregado' && etapa !== 'cancelado' && !estado?.sinAcceso;
   // «Avisar demora» solo con el viaje en camino (después de «Iniciar viaje» y antes de entregar).
+  const llegando = viajeAbierto && estaLlegando(viaje, etapa, estado?.ultimoGuardado ?? null);
   const puedeAvisarDemora = viajeAbierto && ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'].includes(etapa);
 
   async function entregaRegistrada({ quedan, fotos }: { quedan: number; fotos: number }) {
@@ -304,6 +306,13 @@ export default function Viaje({
           </View>
         )}
 
+        {llegando && (
+          <View style={[e.tarjeta, { borderColor: MARCA.verde, borderWidth: 3, gap: 6 }]} accessibilityRole="alert">
+            <Text style={e.titulo}>{textoLlegada(viaje).titulo}</Text>
+            <Text style={e.texto}>{textoLlegada(viaje).cuerpo}</Text>
+          </View>
+        )}
+
         {/* 2. Destino y etapa en letra grande. */}
         <View style={[e.tarjeta, { gap: 4 }]}>
           <Text style={e.etiqueta}>Destino</Text>
@@ -341,6 +350,9 @@ export default function Viaje({
                   <Pressable onPress={() => pedir('entregado')} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center', alignItems: 'center' }}>
                     <Text style={[e.texto, { fontFamily: F.semi, textDecorationLine: 'underline' }]}>Ya entregué la carga</Text>
                   </Pressable>
+                )}
+                {viaje.llegar && viajeAbierto && (
+                  <Boton texto={viaje.transbordo ? 'Cómo llegar al transbordo' : 'Cómo llegar al destino'} variante="cafe" onPress={() => abrirComoLlegar(viaje)} />
                 )}
                 {puedeAvisarDemora && (
                   <Boton texto="Avisar demora" variante="dorado" onPress={() => setAvisando(true)} />

@@ -34,6 +34,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270104000100_politica_v2.sql ]] && continue
   [[ "$f" == *20270105000100_salud_telefono.sql ]] && continue
   [[ "$f" == *20270106000100_avisar_demora.sql ]] && continue
+  [[ "$f" == *20270109000100_como_llegar.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -262,4 +263,12 @@ echo "→ ida y vuelta de la reversión de los datos del camión"
 "${PSQL[@]}" -d "$DB" -f revertir/20270107000100_vehiculo_datos.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'vehiculos' and column_name in ('tipo', 'color', 'modelo')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270107000100_vehiculo_datos.sql
+MD5_VIAJE2=$("${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.resumen_viaje(uuid)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f migrations/20270109000100_como_llegar.sql
+"${PSQL[@]}" -d "$DB" -f tests/122_como_llegar.sql
+echo "→ ida y vuelta de la reversión de «Cómo llegar»"
+"${PSQL[@]}" -d "$DB" -f revertir/20270109000100_como_llegar.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.resumen_viaje(uuid)'::regprocedure))" | grep -qx "$MD5_VIAJE2"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'tramos' and column_name = 'ubicacion_id'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270109000100_como_llegar.sql
 echo "✔ Todas las pruebas pasaron"

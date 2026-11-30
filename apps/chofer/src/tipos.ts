@@ -18,4 +18,8 @@ export interface Viaje {
   requiere_consentimiento: boolean;
   /** resumen: frases que se muestran antes del texto (desde la política v2; null en la v1). */
   politica: { version: string; texto: string; resumen?: string[] | null } | null;
+  /** A dónde lleva «Cómo llegar» (servidor con la entrega A3). Sin coordenadas: se busca el texto en Google Maps. */
+  llegar?: { lat: number | null; lon: number | null; texto: string } | null;
+  /** Distancia a la que se avisa «Está llegando» (metros). */
+  llegada_m?: number;
 }
