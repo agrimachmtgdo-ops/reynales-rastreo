@@ -4,6 +4,7 @@ import type { Etapa } from '@reynales/shared';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { MENSAJE_TELEFONO, normalizarTelefono } from '@/lib/tipos';
 import type { DatosDocumento } from '@/lib/documentos';
+import { leerKg, leerToneladas } from '@/lib/pesos';
 
 export interface Resultado {
   ok: boolean;
@@ -375,9 +376,10 @@ export async function quitarLote(loteId: string, misionId: string, _: Resultado 
 
 /** Ticket de balanza: con peso bruto y tara (kg), o solo el neto (t). */
 export async function registrarBalanza(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  const bruto = numero(f, 'peso_bruto_kg');
-  const tara = numero(f, 'tara_kg');
-  const neto = numero(f, 'neto_t');
+  // Pesos como se escriben en Bolivia: «45.650» kg (punto de miles) y «29,6» t (coma decimal).
+  const bruto = leerKg(texto(f, 'peso_bruto_kg') ?? '');
+  const tara = leerKg(texto(f, 'tara_kg') ?? '');
+  const neto = leerToneladas(texto(f, 'neto_t') ?? '');
   for (const [campo, v] of [['peso_bruto_kg', bruto], ['tara_kg', tara], ['neto_t', neto]] as const) {
     if (v !== null && (Number.isNaN(v) || v <= 0)) return { ok: false, mensaje: 'Revise los pesos: deben ser números positivos.', campo, errorCampo: 'Número no válido.' };
   }
@@ -394,6 +396,8 @@ export async function registrarBalanza(asignacionId: string, misionId: string, _
   const { data, error } = await supabase.rpc('registrar_balanza', {
     p_asignacion: asignacionId, p_ticket: texto(f, 'ticket_balanza'), p_bruto_kg: bruto, p_tara_kg: tara, p_neto_t: bruto === null ? neto : null,
   });
+  if (error?.message.includes('bruto debe ser mayor')) return { ok: false, mensaje: error.message, campo: 'peso_bruto_kg', errorCampo: 'Debe ser mayor que la tara.' };
+  if (error?.message.includes('entre 0 y 60')) return { ok: false, mensaje: error.message, campo: bruto === null ? 'neto_t' : 'peso_bruto_kg', errorCampo: 'Revise el peso.' };
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/almacen', 'layout');

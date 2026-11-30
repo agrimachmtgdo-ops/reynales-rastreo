@@ -2017,3 +2017,53 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
   .tabla-tarjetas td.acciones-tarifa { display: block; text-align: left; }
   .editar-tarifa[open] { min-width: 0; }
 }
+
+/* ---- Carga del camión: agregar lote y ticket de balanza ---- */
+.carga-camion .agregar-carga > summary { color: var(--verde-oscuro); font-weight: 600; font-size: 15px; gap: 8px; }
+.carga-camion .agregar-carga > summary::before {
+  content: '+'; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  border-radius: 50%; border: 1px solid currentColor; font-weight: 700; line-height: 1;
+}
+.carga-camion .agregar-carga[open] > summary::before { content: '−'; }
+.carga-camion .agregar-carga[open] {
+  padding: 2px 12px 10px; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie-suave); margin-top: 6px;
+}
+/* Balanza en una fila: ticket · bruto − tara = neto · botones (se acomoda en el celular). */
+.form-balanza { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 16px; }
+.form-balanza > [role="status"] { flex-basis: 100%; margin: 0; }
+.form-balanza > .campos-balanza { flex: 1 1 520px; min-width: 0; }
+.form-balanza > .pie-form { padding-top: 22px; gap: 8px; }
+.campos-balanza { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.fila-balanza { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; }
+.fila-balanza label { margin: 0; }
+.fila-balanza .etiqueta-campo { font-size: 13px; }
+.campo-ticket { width: 130px; }
+.campo-peso { width: 130px; }
+.fila-balanza input { margin-top: 2px; min-height: 44px; }
+.signo-peso { padding-bottom: 10px; font-size: 20px; font-weight: 600; color: var(--gris); }
+.neto-calculado {
+  display: flex; flex-direction: column; justify-content: center; min-width: 110px; min-height: 44px;
+  padding: 2px 12px; border-radius: 8px; background: #eef7f1; border: 1px solid #cfe7d8;
+}
+.neto-calculado .etiqueta-campo { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--gris); }
+.neto-calculado strong { font-size: 18px; line-height: 1.2; color: var(--verde-oscuro); font-variant-numeric: tabular-nums; }
+.neto-calculado.vacio-neto { background: var(--superficie); border-style: dashed; border-color: var(--borde-fuerte); }
+.neto-calculado.vacio-neto strong { color: var(--gris); }
+.neto-calculado.con-error { background: #fbe4e1; border-color: #e0a39b; }
+.neto-calculado.con-error strong { color: var(--rojo); }
+.cambiar-modo { min-height: 36px; padding: 0; font-size: 13px; }
+.aviso-balanza {
+  margin: 4px 0 0; padding: 8px 12px; border-radius: 8px; font-size: 14px;
+  background: #fff4e5; border: 1px solid #f0c27a; border-left: 4px solid var(--dorado); color: #6b4a00;
+}
+.aviso-balanza.error { background: #fbe4e1; border-color: #e0a39b; border-left-color: var(--rojo); color: #7a2318; }
+@media (max-width: 560px) {
+  .fila-balanza { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .campo-ticket, .campo-peso { width: auto; }
+  .campo-ticket, .neto-calculado { grid-column: 1 / -1; }
+  .signo-peso { display: none; }
+  .form-balanza > .pie-form { padding-top: 8px; width: 100%; }
+}
+.carga-camion h5 { margin: 10px 0 2px; }
+.carga-camion .nota-estimado { margin: 2px 0; padding: 6px 10px; font-size: 13px; }
+.carga-camion .agregar-carga > summary { min-height: 40px; }
