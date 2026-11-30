@@ -1546,3 +1546,12 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
   .ubic-campos, .ubic-coordenadas { grid-template-columns: 1fr; }
 }
 .ubic-paso .ubicacion-atajos .ubicacion-enlace { flex: 1 1 180px; }
+
+/* Reportes R7a: costo del viaje y detalle de viajes */
+.costo-camion .costo-titulo { margin: 14px 0 4px; font-size: 0.95rem; }
+.tabla-totales tfoot td, .tabla-viajes tfoot td { font-weight: 600; border-top: 2px solid var(--borde); }
+.fila-sin-costo td { background: color-mix(in srgb, var(--superficie) 70%, #f6e7b0); }
+@media print {
+  .grupo-viajes { break-inside: auto; }
+  .tabla-viajes { font-size: 10px; }
+}

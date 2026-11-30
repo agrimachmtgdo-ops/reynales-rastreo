@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarCostos } from '@/lib/costosServidor';
-import { costosPor, costosPorMes, formatoBs, resumirCostos, textoAjuste, textoTarifa, type GrupoCosto } from '@/lib/costos';
+import { costosPor, costosPorMes, formatoBs, formatoUsd, resumirCostos, textoAjuste, textoTarifa, type GrupoCosto } from '@/lib/costos';
 import { formatoPct, formatoTn, leerFiltros } from '@/lib/reportes';
 import { nombreMes, periodoMes, ultimosMeses } from '@/lib/tendencia';
 import { formatoFecha } from '@/lib/pedidos';
@@ -101,11 +101,11 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
         {datos.error ? <p className="mensaje-error">{datos.falta ? datos.error : `No se pudo armar el reporte: ${datos.error}`}</p> : (
           <>
             <div className="cifras">
-              <Cifra titulo="Costo total del flete" valor={formatoBs(r.total)} detalle={`${r.camiones} camiones · ${r.misiones} misiones`}
+              <Cifra titulo="Costo total del flete" valor={formatoBs(r.total)} detalle={`${r.totalUsd !== null ? `${formatoUsd(r.totalUsd)} · ` : ''}${r.camiones} camiones · ${r.misiones} misiones`}
                 definicion="Suma del costo de cada camión: la tarifa de su solicitud (por viaje, o por tonelada × peso de balanza) más el ajuste anotado en la misión." />
-              <Cifra titulo="Costo por tonelada" valor={formatoBs(r.costoPorTn)} detalle={r.misionesCompletas ? `${r.misionesCompletas} de ${r.misiones} misiones · ${formatoTn(r.toneladasCompletas)} TN` : 'sin misiones con todos sus camiones con costo'}
+              <Cifra titulo="Costo por tonelada" valor={formatoBs(r.costoPorTn)} detalle={r.misionesCompletas ? `${r.costoPorTnUsd !== null ? `${formatoUsd(r.costoPorTnUsd, 2)} · ` : ''}${r.misionesCompletas} de ${r.misiones} misiones · ${formatoTn(r.toneladasCompletas)} TN` : 'sin misiones con todos sus camiones con costo'}
                 definicion="Costo de las misiones que tienen costo en todos sus camiones ÷ sus toneladas de balanza en fábrica. Con transbordo se suman los dos tramos y las toneladas se cuentan una vez." />
-              <Cifra titulo="Costo promedio por camión" valor={formatoBs(r.costoPorViaje)} detalle="camiones con costo" />
+              <Cifra titulo="Costo promedio por camión" valor={formatoBs(r.costoPorViaje)} detalle={`${r.costoPorViajeUsd !== null ? `${formatoUsd(r.costoPorViajeUsd)} · ` : ''}camiones con costo`} />
               <Cifra titulo="Camiones sin tarifa" valor={formatoPct(r.pctSinTarifa)} detalle={`${r.sinTarifa} de ${r.camiones}`} alerta={r.sinTarifa > 0}
                 definicion="Camiones sin una solicitud confirmada con tarifa (o por tonelada sin peso de balanza). Su costo es solo el ajuste, si lo tiene." />
             </div>
@@ -147,7 +147,7 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
       {sinCosto.length > 0 && (
         <section className="tarjeta">
           <h2 style={{ marginTop: 0 }}>Camiones sin costo ({sinCosto.length})</h2>
-          <p className="ayuda">No tienen una solicitud confirmada con tarifa ni un ajuste. Anote la tarifa en la solicitud de camiones o un ajuste en la misión.</p>
+          <p className="ayuda">No tienen tarifa ni ajuste. Abra la misión y anote el «Costo del viaje» de cada camión.</p>
           <ul className="lista-simple">
             {sinCosto.map((c) => (
               <li key={c.asignacion_id}>
@@ -163,7 +163,7 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
         <section className="tarjeta">
           <h2 style={{ marginTop: 0 }}>Detalle por camión</h2>
           <div className="tabla-desplazable"><table className="tabla-tarjetas">
-            <thead><tr><th>Misión</th><th>Entrega</th><th>Ruta</th><th>Transportista</th><th>Placa</th><th className="numero">TN</th><th>Tarifa</th><th className="numero">Tarifa (Bs)</th><th>Ajuste</th><th className="numero">Costo (Bs)</th></tr></thead>
+            <thead><tr><th>Misión</th><th>Entrega</th><th>Ruta</th><th>Transportista</th><th>Placa</th><th className="numero">TN</th><th>Tarifa</th><th className="numero">Tarifa (Bs)</th><th>Ajuste</th><th className="numero">Costo (Bs)</th><th className="numero">Costo ($us)</th></tr></thead>
             <tbody>{camiones.map((c) => (
               <tr key={c.asignacion_id}>
                 <td><Link href={`/misiones/${c.mision_id}`}>{c.mision_codigo}</Link>{c.ultimo_tramo > 1 && <span className="ayuda-campo" style={{ display: 'block' }}>tramo {c.tramo}</span>}</td>
@@ -176,6 +176,7 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
                 <td data-etiqueta="Tarifa (Bs)" className="numero">{formatoBs(c.costo_tarifa_bs, 2)}</td>
                 <td data-etiqueta="Ajuste">{textoAjuste(c) ?? '—'}</td>
                 <td data-etiqueta="Costo (Bs)" className="numero"><strong>{formatoBs(c.costo_bs, 2)}</strong></td>
+                <td data-etiqueta="Costo ($us)" className="numero">{formatoUsd(c.costo_usd, 2)}</td>
               </tr>
             ))}</tbody>
           </table></div>

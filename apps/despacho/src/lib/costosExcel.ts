@@ -15,9 +15,10 @@ export function hojaCamiones(camiones: CamionCosto[], titulo: string[], nombre =
   return {
     nombre, titulo,
     encabezado: ['Misión', 'Tramo', 'Entrega', 'Cliente', 'Origen', 'Destino', 'Transportista', 'Placa', 'Toneladas', 'Tarifa',
-      'Tarifa (Bs)', 'Ajuste', 'Ajuste (Bs)', 'Costo (Bs)', 'Sin tarifa'],
+      'Origen de la tarifa', 'Tarifa (Bs)', 'Ajuste', 'Ajuste (Bs)', 'Costo (Bs)', 'Costo ($us)', 'Sin tarifa'],
     filas: camiones.map((c) => [c.mision_codigo, c.tramo, fechaHora(c.entrega), c.cliente, c.origen, c.destino, c.transportista, c.placa,
-      r2(c.toneladas), textoTarifa(c), r2(c.costo_tarifa_bs), textoAjuste(c), r2(c.ajuste_bs), r2(c.costo_bs), c.sin_tarifa]),
+      r2(c.toneladas), textoTarifa(c), c.origen_tarifa === 'directo' ? 'Camión' : c.origen_tarifa === 'solicitud' ? 'Solicitud' : null,
+      r2(c.costo_tarifa_bs), textoAjuste(c), r2(c.ajuste_bs), r2(c.costo_bs), r2(c.costo_usd), c.sin_tarifa]),
   };
 }
 
@@ -29,6 +30,8 @@ export function hojasCostos(camiones: CamionCosto[], titulo: string[]): Hoja[] {
       encabezado: ['Indicador', 'Valor', 'Sobre'],
       filas: [
         ['Costo total del flete (Bs)', r2(r.total), `${r.camiones} camiones de ${r.misiones} misiones`],
+        ['Costo total del flete ($us)', r2(r.totalUsd), 'mismo tipo de cambio'],
+        ['Costo por tonelada ($us)', r2(r.costoPorTnUsd), 'mismas misiones'],
         ['Costo por tonelada (Bs)', r2(r.costoPorTn), `${r.misionesCompletas} misiones con costo en todos sus camiones · ${r2(r.toneladasCompletas)} TN`],
         ['Costo promedio por camión (Bs)', r2(r.costoPorViaje), `${r.camiones - r.sinCosto} camiones con costo`],
         ['Camiones sin tarifa (%)', r.pctSinTarifa === null ? null : Math.round(r.pctSinTarifa * 1000) / 10, `${r.sinTarifa} de ${r.camiones}`],

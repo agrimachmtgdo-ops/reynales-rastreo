@@ -113,7 +113,8 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
       { href: `/reportes/calidad?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Calidad de carga en fábrica', texto: 'Inspecciones y rechazos, salidas sin inspección, precinto o lotes, tiempos en fábrica y faltantes por lote.' },
       { href: `/reportes/tiempos?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Tiempos y esperas', texto: 'Espera en fábrica, carga, frontera, viaje y espera en destino, por transportista y por cliente.' },
     ]),
-    ...(permisos.veCostos ? [{ href: `/reportes/costos?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Costo del flete', texto: 'Costo total y por tonelada, por ruta, transportista y cliente, la tendencia de 12 meses y los camiones sin tarifa.' }] : []),
+    ...(permisos.veCostos ? [{ href: `/reportes/costos?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Costo del flete', texto: 'Costo total y por tonelada, por ruta, transportista y cliente, la tendencia de 12 meses y los camiones sin tarifa.' },
+      { href: '/reportes/viajes', titulo: 'Viajes y costos', texto: 'Todos los viajes de un día o un rango, por transportista, con su costo por viaje y por tonelada en Bs y $us. Sirve para revisar facturas.' }] : []),
     { href: `/reportes/documentos?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Documentos', texto: 'Expedientes completos al salir de fábrica, el documento que más falta y las entregadas con documentos pendientes.' },
     { href: '/reportes/indicadores', titulo: 'Indicadores y metas', texto: 'Qué significa cada cifra, cómo se calcula y cuál es su meta.' },
   ];

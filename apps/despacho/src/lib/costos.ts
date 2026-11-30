@@ -28,11 +28,16 @@ export interface CamionCosto {
   tarifa_tipo: 'viaje' | 'tonelada' | null;
   moneda: 'BOB' | 'USD' | null;
   costo_tarifa_bs: number | null;
+  /** R7a: de dónde sale la tarifa (null sin la migración o sin tarifa). */
+  origen_tarifa?: 'directo' | 'solicitud' | null;
+  costo_tarifa_usd?: number | null;
   ajuste: number | null;
   ajuste_moneda: 'BOB' | 'USD';
   ajuste_motivo: string | null;
   ajuste_bs: number | null;
   costo_bs: number | null;
+  ajuste_usd?: number | null;
+  costo_usd?: number | null;
   sin_tarifa: boolean;
 }
 
@@ -62,6 +67,10 @@ export interface ResumenCostos {
   toneladasCompletas: number;
   costoPorTn: number | null;
   costoPorViaje: number | null;
+  /** En dólares (null si la base aún no los devuelve). */
+  totalUsd: number | null;
+  costoPorTnUsd: number | null;
+  costoPorViajeUsd: number | null;
 }
 
 export interface GrupoCosto {
@@ -87,6 +96,7 @@ export function leerCamiones(valor: unknown): CamionCosto[] {
       ultimo_tramo: Number(c.ultimo_tramo ?? 1),
       toneladas: n(c.toneladas), tarifa: n(c.tarifa), costo_tarifa_bs: n(c.costo_tarifa_bs),
       ajuste: n(c.ajuste), ajuste_bs: n(c.ajuste_bs), costo_bs: n(c.costo_bs),
+      costo_tarifa_usd: n(c.costo_tarifa_usd), ajuste_usd: n(c.ajuste_usd), costo_usd: n(c.costo_usd), origen_tarifa: c.origen_tarifa ?? null,
       ajuste_moneda: c.ajuste_moneda ?? 'BOB', sin_tarifa: !!c.sin_tarifa,
     };
   });
@@ -131,7 +141,20 @@ export function resumirCostos(camiones: CamionCosto[]): ResumenCostos {
     toneladasCompletas: tnCompletas,
     costoPorTn: porTn(costoCompletas, tnCompletas),
     costoPorViaje: conCosto.length ? conCosto.reduce((s, c) => s + c.costo_bs!, 0) / conCosto.length : null,
+    ...enDolares(camiones, completas.map((m) => m.id), tnCompletas),
   };
+}
+
+/** Las mismas cifras en dólares, con los montos en dólares que calcula la base. */
+function enDolares(camiones: CamionCosto[], misionesCompletas: string[], tnCompletas: number) {
+  if (camiones.length === 0) return { totalUsd: 0, costoPorTnUsd: null, costoPorViajeUsd: null };
+  // Sin la migración R7a la base no devuelve dólares.
+  if (camiones.some((c) => c.costo_bs !== null && c.costo_usd == null)) return { totalUsd: null, costoPorTnUsd: null, costoPorViajeUsd: null };
+  const conCosto = camiones.filter((c) => c.costo_usd != null);
+  const totalUsd = conCosto.reduce((s, c) => s + c.costo_usd!, 0);
+  const completas = new Set(misionesCompletas);
+  const usdCompletas = conCosto.filter((c) => completas.has(c.mision_id)).reduce((s, c) => s + c.costo_usd!, 0);
+  return { totalUsd, costoPorTnUsd: porTn(usdCompletas, tnCompletas), costoPorViajeUsd: conCosto.length ? totalUsd / conCosto.length : null };
 }
 
 /**
@@ -181,6 +204,12 @@ export function costosPorMes(camiones: CamionCosto[], meses: string[]): ({ mes: 
 export function formatoBs(v: number | null | undefined, decimales = 0): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
   return `Bs ${v.toLocaleString('es-BO', { minimumFractionDigits: decimales, maximumFractionDigits: decimales })}`;
+}
+
+/** «$us 431» o «$us 431,03». */
+export function formatoUsd(v: number | null | undefined, decimales = 0): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '—';
+  return `$us ${v.toLocaleString('es-BO', { minimumFractionDigits: decimales, maximumFractionDigits: decimales })}`;
 }
 
 /** «3.000 Bs por viaje», «20 USD por tonelada». */
