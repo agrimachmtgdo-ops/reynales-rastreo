@@ -25,8 +25,8 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-type Pestana = Exclude<PestanaCatalogo, 'rutas' | 'politica'>;
-const PESTANAS = PESTANAS_CATALOGO.filter((p): p is (typeof p & { id: Pestana }) => p.id !== 'rutas' && p.id !== 'politica');
+type Pestana = Exclude<PestanaCatalogo, 'rutas' | 'politica' | 'tarifas'>;
+const PESTANAS = PESTANAS_CATALOGO.filter((p): p is (typeof p & { id: Pestana }) => p.id !== 'rutas' && p.id !== 'politica' && p.id !== 'tarifas');
 const TIPO_UBICACION: Record<string, string> = {
   fabrica: 'Fábrica',
   frontera: 'Frontera',

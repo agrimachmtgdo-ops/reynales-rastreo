@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-export type PestanaCatalogo = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos' | 'rutas' | 'politica';
+export type PestanaCatalogo = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos' | 'rutas' | 'politica' | 'tarifas';
 type Pestana = { id: PestanaCatalogo; titulo: string; href: string };
 
 /** Pestañas agrupadas por tema: lo comercial, el transporte y los lugares. */
@@ -18,6 +18,8 @@ const GRUPOS: { titulo: string; pestanas: Pestana[] }[] = [
       { id: 'transportistas', titulo: 'Transportistas', href: '/catalogos?pestana=transportistas' },
       { id: 'conductores', titulo: 'Choferes', href: '/catalogos?pestana=conductores' },
       { id: 'vehiculos', titulo: 'Vehículos', href: '/catalogos?pestana=vehiculos' },
+      // Tarifario por ruta y formas de cobro del flete (página propia).
+      { id: 'tarifas', titulo: 'Tarifas', href: '/catalogos/tarifas' },
       // Política de rastreo que aceptan los choferes (versiones y hoja para transportistas).
       { id: 'politica', titulo: 'Política de rastreo', href: '/catalogos/politica' },
     ],
@@ -42,6 +44,7 @@ const ICONOS: Record<PestanaCatalogo, React.ReactNode> = {
   vehiculos: <><path d="M3 7h11v9H3z" /><path d="M14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></>,
   politica: <><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></>,
   ubicaciones: <><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" /><circle cx="12" cy="9" r="2.5" /></>,
+  tarifas: <><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,
   rutas: <><circle cx="6" cy="19" r="2" /><circle cx="18" cy="5" r="2" /><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16" /></>,
 };
 

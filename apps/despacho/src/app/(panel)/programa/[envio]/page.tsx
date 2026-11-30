@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import BotonCopiar from '@/componentes/BotonCopiar';
-import CamposPedirCamiones, { type TarifaAnterior, type VaHasta } from '@/componentes/CamposPedirCamiones';
+import CamposPedirCamiones, { type TarifaAnterior, type TarifaReferencia, type VaHasta } from '@/componentes/CamposPedirCamiones';
+import { cargarTiposTarifa, nombreTipoTarifa, TIPOS_BASE } from '@/lib/tarifas';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { enlaceWhatsApp } from '@/lib/tipos';
@@ -68,8 +69,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
     ? await supabase.from('tramos').select('numero, lugar_inicio, transportista:transportistas(razon_social)').eq('mision_id', f.mision_id).gt('numero', 1).order('numero')
     : { data: [] };
   // Origen de la misión (si ya existe), destino del pedido, tipo de cambio y últimas tarifas por transportista.
-  const [{ data: misionData }, { data: pedidoData }, { data: tc }, { data: previas }, { data: puntosData }] = await Promise.all([
-    f.mision_id ? supabase.from('misiones').select('origen:ubicaciones!misiones_origen_id_fkey(nombre)').eq('id', f.mision_id).maybeSingle() : Promise.resolve({ data: null }),
+  const [{ data: misionData }, { data: pedidoData }, { data: tc }, { data: previas }, { data: puntosData }, tipos, { data: tarifarioData }, { data: alertaData }] = await Promise.all([
+    f.mision_id ? supabase.from('misiones').select('origen_id, origen:ubicaciones!misiones_origen_id_fkey(nombre)').eq('id', f.mision_id).maybeSingle() : Promise.resolve({ data: null }),
     gestiona ? supabase.from('pedidos').select('destino_id').eq('id', f.pedido_id).maybeSingle() : Promise.resolve({ data: null }),
     gestiona ? supabase.rpc('tipo_cambio_usd') : Promise.resolve({ data: null }),
     gestiona
@@ -79,7 +80,16 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
       : Promise.resolve({ data: [] }),
     // Puntos de transbordo posibles: lugares de Bolivia del catálogo que no son fábrica.
     gestiona ? supabase.from('ubicaciones').select('id, nombre').neq('tipo', 'fabrica').eq('pais', 'BO').order('nombre') : Promise.resolve({ data: [] }),
+    esLogistica ? cargarTiposTarifa(supabase) : Promise.resolve(TIPOS_BASE),
+    // Tarifario vigente (si la migración aún no está, no hay referencias).
+    gestiona
+      ? supabase.from('tarifas_ruta').select('transportista_id, origen_id, hasta_id, tarifa, tarifa_tipo, moneda, vigente_desde')
+        .lte('vigente_desde', hoy).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoy}`)
+      : Promise.resolve({ data: [] }),
+    gestiona ? supabase.from('configuracion').select('valor').eq('clave', 'tarifa_alerta_pct').maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  const tarifario = ((tarifarioData ?? []) as TarifaReferencia[]).map((r) => ({ ...r, tarifa: Number(r.tarifa) }));
+  const alertaPct = Number((alertaData as { valor: unknown } | null)?.valor ?? 10);
   const destinoId = (pedidoData as { destino_id: string } | null)?.destino_id ?? null;
   const anteriores: Record<string, TarifaAnterior> = {};
   for (const p of (previas ?? []) as unknown as {
@@ -105,6 +115,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const camionesTodos = (cam ?? []) as unknown as Camion[];
   const camiones = camionesTodos.filter((c) => c.tramo === 1);
   const origenMision = (misionData as unknown as { origen: { nombre: string } | null } | null)?.origen?.nombre ?? null;
+  const origenId = (misionData as { origen_id: string } | null)?.origen_id ?? (fabricas.length === 1 ? fabricas[0]!.id : null);
   const origen = origenMision ?? (fabricas.length === 1 ? fabricas[0]!.nombre : null);
   // Pedidos vivos por tramo y punto de transbordo del envío (todos los del tramo 1 van al mismo lugar).
   const vivas = solicitudes.filter((s) => s.estado === 'pedido' || s.estado === 'confirmado');
@@ -119,10 +130,11 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const vaHasta: VaHasta = {
     puntos: puntos.filter((x) => x.nombre !== f.destino),
     defecto: vivas1.length > 0 ? (conTransbordo?.hasta_id ?? '') : f.destino_pais === 'PE' ? (elAlto?.id ?? '') : '',
+    fijo: vivas1.length > 0,
     ayuda: vivas1.length > 0
       ? (transbordoNombre
-        ? `Los otros camiones de este envío van hasta ${transbordoNombre}: todos los del tramo 1 van al mismo lugar.`
-        : 'Los otros camiones de este envío van directo al destino final.')
+        ? `Fijado: los otros camiones de este envío van hasta ${transbordoNombre} (transbordo). Todos los del tramo 1 van al mismo lugar.`
+        : `Fijado: los otros camiones de este envío van directo a ${f.destino}. Una misión tiene un solo lugar de transbordo: para usar transbordo, anule antes esos pedidos.`)
       : f.destino_pais === 'PE'
         ? 'Envío a Perú: lo común es el transbordo en El Alto. Elija «Destino final» si el camión va directo.'
         : null,
@@ -271,7 +283,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                 <dl className="datos-solicitud">
                   <div><dt>Pedidos</dt><dd>{plural(s.camiones_pedidos, 'camión', 'camiones')}</dd></div>
                   <div><dt>Confirmó</dt><dd>{s.camiones_confirmados != null ? s.camiones_confirmados : 'Sin respuesta'}</dd></div>
-                  <div><dt>Tarifa</dt><dd>{formatoTarifa(s)}</dd></div>
+                  <div><dt>Tarifa</dt><dd>{formatoTarifa(s, tipos)}</dd></div>
                   {s.presentacion && <div><dt>Presentación</dt><dd>{fechaHoraBolivia(s.presentacion)}</dd></div>}
                   {s.transportista?.telefono && (
                     <div><dt>Contacto</dt><dd>
@@ -287,11 +299,11 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                     {s.estado === 'pedido' && (
                       <div>
                         <h4>Mensaje para WhatsApp</h4>
-                        <pre className="mensaje-whatsapp">{textoWhatsApp(f, s, origen, transbordoNombre)}</pre>
+                        <pre className="mensaje-whatsapp">{textoWhatsApp(f, s, origen, transbordoNombre, tipos)}</pre>
                         <div className="botones-mensaje">
-                          <BotonCopiar texto={textoWhatsApp(f, s, origen, transbordoNombre)} />
+                          <BotonCopiar texto={textoWhatsApp(f, s, origen, transbordoNombre, tipos)} />
                           {(() => {
-                            const wa = enlaceWhatsApp(s.transportista?.telefono, textoWhatsApp(f, s, origen, transbordoNombre));
+                            const wa = enlaceWhatsApp(s.transportista?.telefono, textoWhatsApp(f, s, origen, transbordoNombre, tipos));
                             return wa
                               ? <a className="enlace-secundario" target="_blank" rel="noreferrer" href={wa}>Abrir WhatsApp</a>
                               : <span className="ayuda-campo">Sin teléfono con código de país: copie el mensaje.</span>;
@@ -307,7 +319,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                             defaultValue={s.camiones_confirmados ?? s.camiones_pedidos} />
                           <span className="ayuda-campo">0 si no puede.</span>
                         </label>
-                        <label>Tarifa acordada ({s.moneda} por {s.tarifa_tipo})
+                        <label>Tarifa acordada ({s.moneda === 'USD' ? 'US$' : 'Bs'} por {nombreTipoTarifa(s.tarifa_tipo, tipos)})
                           <input name="tarifa" inputMode="decimal" defaultValue={s.tarifa ?? ''} />
                         </label>
                       </FormularioAccion>
@@ -424,6 +436,10 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                   toneladasPorCamion={porCamion}
                   tipoCambio={tipoCambio}
                   anteriores={anteriores}
+                  tipos={tipos}
+                  tarifario={tarifario}
+                  lugares={{ origenId, destinoId }}
+                  alertaPct={alertaPct}
                 />
               </FormularioAccion>
             </details>
@@ -444,6 +460,10 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                   toneladasPorCamion={porCamion}
                   tipoCambio={tipoCambio}
                   anteriores={anteriores}
+                  tipos={tipos}
+                  tarifario={tarifario}
+                  lugares={{ origenId: conTransbordo?.hasta_id ?? null, destinoId }}
+                  alertaPct={alertaPct}
                 />
               </FormularioAccion>
             </details>

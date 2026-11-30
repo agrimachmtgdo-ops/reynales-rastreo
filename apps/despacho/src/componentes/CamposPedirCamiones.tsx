@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { Req } from './Obligatorio';
+import { nombreTipoTarifa, unidadesPorTonelada, type TipoTarifa } from '@/lib/tarifas';
 
 export interface RutaPedido {
   origen: string;
@@ -15,10 +16,36 @@ export interface VaHasta {
   /** Punto elegido al abrir ('' = destino final). */
   defecto: string;
   ayuda: string | null;
+  /** El envío ya tiene pedidos del tramo 1: todos van al mismo lugar, así que no se cambia aquí. */
+  fijo?: boolean;
 }
 
 export interface TarifaAnterior {
   tarifa: number; tarifa_tipo: string; moneda: string; fecha: string; mismoDestino: boolean;
+}
+
+/** Fila del tarifario por ruta (Catálogos → Tarifas). */
+export interface TarifaReferencia {
+  transportista_id: string | null;
+  origen_id: string | null;
+  hasta_id: string;
+  tarifa: number;
+  tarifa_tipo: string;
+  moneda: string;
+  vigente_desde: string;
+}
+
+/** Lugares del pedido para buscar en el tarifario. */
+export interface LugaresPedido {
+  /** Tramo 1: fábrica de la misión (si ya existe); tramo 2: el punto de transbordo. */
+  origenId: string | null;
+  destinoId: string | null;
+}
+
+/** «bolsa» → «bolsas», «quintal» → «quintales». */
+function pluralUnidad(nombre: string): string {
+  const n = nombre.trim();
+  return /[aeiouáéíóú]$/i.test(n) ? `${n}s` : `${n}es`;
 }
 
 function dinero(monto: number, moneda: string): string {
@@ -33,6 +60,7 @@ function dinero(monto: number, moneda: string): string {
 export default function CamposPedirCamiones({
   tramo = 1, ruta, vaHasta, transbordo = null,
   transportistas, abiertas, camionesSugeridos, presentacionEnvio, toneladasPorCamion, tipoCambio, anteriores,
+  tipos, tarifario = [], lugares, alertaPct = 10,
 }: {
   /** 1 = desde fábrica; 2 = desde el punto de transbordo. */
   tramo?: 1 | 2;
@@ -49,6 +77,13 @@ export default function CamposPedirCamiones({
   tipoCambio: number | null;
   /** Última tarifa anotada por transportista (de preferencia, al mismo destino). */
   anteriores: Record<string, TarifaAnterior>;
+  /** Formas de cobro del catálogo (las activas se ofrecen). */
+  tipos: TipoTarifa[];
+  /** Tarifario vigente (referencias por destino). */
+  tarifario?: TarifaReferencia[];
+  lugares: LugaresPedido;
+  /** Avisa si la tarifa supera la de referencia en más de este porcentaje. */
+  alertaPct?: number;
 }) {
   const caja = useRef<HTMLDivElement>(null);
   const [v, setV] = useState({
@@ -78,7 +113,7 @@ export default function CamposPedirCamiones({
     return () => form.removeEventListener('reset', alLimpiar);
   }, []);
 
-  function usarAnterior(a: TarifaAnterior) {
+  function usarAnterior(a: { tarifa: number; moneda: string; tarifa_tipo: string }) {
     const form = caja.current?.closest('form');
     if (!form) return;
     const campo = (n: string) => form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement | null;
@@ -91,11 +126,34 @@ export default function CamposPedirCamiones({
   const anterior = v.transportista ? anteriores[v.transportista] : undefined;
   const camiones = Number.isInteger(v.camiones) && v.camiones > 0 ? v.camiones : 0;
   const hayTarifa = Number.isFinite(v.tarifa) && v.tarifa > 0;
-  const porCamion = v.tipo === 'tonelada' ? v.tarifa * toneladasPorCamion : v.tarifa;
+  // Por camión, o por peso: tarifa × toneladas del camión × unidades por tonelada (bolsas, quintales…).
+  const porCamionDe = (tarifa: number, tipo: string) => {
+    const u = unidadesPorTonelada(tipo, tipos);
+    return u === null ? tarifa : tarifa * toneladasPorCamion * u;
+  };
+  const unidades = unidadesPorTonelada(v.tipo, tipos);
+  const porCamion = porCamionDe(v.tarifa, v.tipo);
   const total = hayTarifa && camiones > 0 ? porCamion * camiones : null;
   const otra = total != null && tipoCambio
     ? (v.moneda === 'USD' ? dinero(total * tipoCambio, 'BOB') : dinero(total / tipoCambio, 'USD'))
     : null;
+  const enBs = (monto: number, moneda: string) => (moneda === 'USD' ? monto * (tipoCambio ?? 6.96) : monto);
+
+  // Tarifa de referencia: al lugar donde termina el camión; gana la del mismo transportista y la del mismo origen.
+  const hastaId = v.hasta || lugares.destinoId;
+  const referencia = hastaId
+    ? tarifario
+      .filter((r) => r.hasta_id === hastaId
+        && (r.transportista_id === null || r.transportista_id === v.transportista)
+        && (r.origen_id === null || r.origen_id === lugares.origenId))
+      .sort((a, b) => Number(b.transportista_id !== null) - Number(a.transportista_id !== null)
+        || Number(b.origen_id !== null) - Number(a.origen_id !== null)
+        || b.vigente_desde.localeCompare(a.vigente_desde))[0] ?? null
+    : null;
+  const refPorCamionBs = referencia ? enBs(porCamionDe(Number(referencia.tarifa), referencia.tarifa_tipo), referencia.moneda) : null;
+  const escritaPorCamionBs = hayTarifa ? enBs(porCamion, v.moneda) : null;
+  const exceso = refPorCamionBs && escritaPorCamionBs ? (escritaPorCamionBs / refPorCamionBs - 1) * 100 : null;
+  const textoRef = referencia ? `${dinero(Number(referencia.tarifa), referencia.moneda)} por ${nombreTipoTarifa(referencia.tarifa_tipo, tipos)}` : '';
 
   const puntoHasta = vaHasta?.puntos.find((x) => x.id === v.hasta)?.nombre ?? null;
   const desde = tramo === 2 ? (transbordo ?? 'Transbordo') : ruta.origen;
@@ -132,7 +190,8 @@ export default function CamposPedirCamiones({
         </label>
         {vaHasta && (
           <label className="campo-hasta">Este camión va hasta <Req />
-            <select name="hasta_id" defaultValue={vaHasta.defecto}>
+            {vaHasta.fijo && <input type="hidden" name="hasta_id" value={vaHasta.defecto} />}
+            <select name={vaHasta.fijo ? undefined : 'hasta_id'} defaultValue={vaHasta.defecto} disabled={vaHasta.fijo}>
               <option value="">Destino final: {ruta.destinoFinal}</option>
               {vaHasta.puntos.length > 0 && (
                 <optgroup label="Transbordo en…">
@@ -155,14 +214,26 @@ export default function CamposPedirCamiones({
               <option value="USD">US$</option>
             </select>
             <select name="tarifa_tipo" defaultValue="viaje" aria-label="Tarifa por">
-              <option value="viaje">por viaje</option>
-              <option value="tonelada">por tonelada</option>
+              {tipos.filter((t) => t.activo).map((t) => (
+                <option key={t.clave} value={t.clave}>por {nombreTipoTarifa(t.clave, tipos)}</option>
+              ))}
             </select>
           </div>
-          {anterior && (
+          {referencia && (
+            <p className="sugerencia-tarifa">
+              Tarifario{referencia.transportista_id ? ' de este transportista' : ''}: <strong>{textoRef}</strong>.{' '}
+              <button type="button" className="boton-texto verde" onClick={() => usarAnterior(referencia)}>Usar esta tarifa</button>
+            </p>
+          )}
+          {exceso !== null && exceso > alertaPct && (
+            <p className="alerta-tarifa" role="alert">
+              Esta tarifa es {Math.round(exceso)} % más alta que la del tarifario ({textoRef}). Revise antes de registrar.
+            </p>
+          )}
+          {!referencia && anterior && (
             <p className="sugerencia-tarifa">
               Última tarifa {anterior.mismoDestino ? 'a este destino' : 'con este transportista'}:{' '}
-              <strong>{dinero(anterior.tarifa, anterior.moneda)} por {anterior.tarifa_tipo === 'viaje' ? 'viaje' : 'tonelada'}</strong>{' '}
+              <strong>{dinero(anterior.tarifa, anterior.moneda)} por {nombreTipoTarifa(anterior.tarifa_tipo, tipos)}</strong>{' '}
               ({anterior.fecha}).{' '}
               <button type="button" className="boton-texto verde" onClick={() => usarAnterior(anterior)}>Usar esta tarifa</button>
             </p>
@@ -177,7 +248,9 @@ export default function CamposPedirCamiones({
               <strong>{dinero(total, v.moneda)}</strong>
               <span className="costo-estimado-detalle">
                 {camiones} × {dinero(porCamion, v.moneda)}
-                {v.tipo === 'tonelada' ? ` (≈ ${toneladasPorCamion.toLocaleString('es-BO', { maximumFractionDigits: 1 })} t por camión)` : ''}
+                {unidades !== null
+                  ? ` (≈ ${(toneladasPorCamion * unidades).toLocaleString('es-BO', { maximumFractionDigits: 1 })} ${unidades === 1 ? 't' : pluralUnidad(tipos.find((t) => t.clave === v.tipo)?.nombre ?? 'unidad')} por camión)`
+                  : ''}
                 {otra ? ` · ≈ ${otra}` : ''}
               </span>
             </>

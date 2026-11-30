@@ -1,5 +1,6 @@
 /** Programa de despachos y requerimiento de camiones: tipos, semáforo y textos. */
 import { formatoFecha, formatoToneladas, plural } from './pedidos';
+import { nombreTipoTarifa, type TipoTarifa } from './tarifas';
 
 export interface FilaPrograma {
   envio_id: string;
@@ -38,7 +39,7 @@ export interface Solicitud {
   camiones_confirmados: number | null;
   presentacion: string | null;
   tarifa: number | null;
-  tarifa_tipo: 'viaje' | 'tonelada';
+  tarifa_tipo: string;
   moneda: 'BOB' | 'USD';
   estado: 'pedido' | 'confirmado' | 'rechazado' | 'anulado';
   nota: string | null;
@@ -115,9 +116,9 @@ export function formatoCosto(costo: Record<string, number> | null): string {
   if (!costo || Object.keys(costo).length === 0) return '—';
   return Object.entries(costo).map(([m, v]) => formatoDinero(Number(v), m)).join(' + ');
 }
-export function formatoTarifa(s: Pick<Solicitud, 'tarifa' | 'tarifa_tipo' | 'moneda'>): string {
+export function formatoTarifa(s: Pick<Solicitud, 'tarifa' | 'tarifa_tipo' | 'moneda'>, tipos?: TipoTarifa[]): string {
   if (s.tarifa == null) return 'Sin tarifa';
-  return `${formatoDinero(Number(s.tarifa), s.moneda)} por ${s.tarifa_tipo === 'viaje' ? 'viaje' : 'tonelada'}`;
+  return `${formatoDinero(Number(s.tarifa), s.moneda)} por ${nombreTipoTarifa(s.tarifa_tipo, tipos)}`;
 }
 
 /** Mensaje para copiar y enviar por WhatsApp al transportista (según el tramo y hasta dónde va). */
@@ -126,6 +127,7 @@ export function textoWhatsApp(
   s: Pick<Solicitud, 'camiones_pedidos' | 'presentacion' | 'tarifa' | 'tarifa_tipo' | 'moneda'> & Partial<Pick<Solicitud, 'tramo' | 'hasta'>>,
   origen: string | null,
   transbordo: string | null = null,
+  tipos?: TipoTarifa[],
 ): string {
   const destinoFinal = `${f.destino} (${f.destino_pais})`;
   const lineas = ['Buen día. Industrias Reynales solicita camiones:'];
@@ -146,7 +148,7 @@ export function textoWhatsApp(
         : `• Destino: ${destinoFinal}, entrega hasta el ${formatoFecha(f.entrega_vigente)}.`,
     );
   }
-  if (s.tarifa != null) lineas.push(`• Tarifa: ${formatoTarifa(s)}${s.hasta ? ` (hasta ${s.hasta.nombre})` : ''}.`);
+  if (s.tarifa != null) lineas.push(`• Tarifa: ${formatoTarifa(s, tipos)}${s.hasta ? ` (hasta ${s.hasta.nombre})` : ''}.`);
   lineas.push('Por favor confirme cuántos camiones puede enviar y mande placa, nombre, CI y celular de cada chofer.');
   return lineas.join('\n');
 }
