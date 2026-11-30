@@ -1,6 +1,6 @@
 import { INTERVALOS, MAX_POSICIONES_POR_LOTE } from '@reynales/shared';
 import { supabase } from './supabase';
-import { confirmarHasta, contarPendientes, tomarLote } from './cola';
+import { confirmar, contarPendientes, descartarViaje, tomarLote } from './cola';
 import { guardarEstado, leerEstado } from './estado';
 import type { Etapa } from '@reynales/shared';
 import { estadoTelefono } from './telefono';
@@ -91,23 +91,39 @@ async function enviar(forzar: boolean): Promise<RespuestaLote | null> {
   // Si el reloj del teléfono se atrasó (transcurrido negativo), se envía igual.
   if (!forzar && transcurrido >= 0 && transcurrido < esperaMs) return null;
 
+  // Solo la respuesta del viaje vigente decide etapa, modo Perú y si se apaga el GPS.
   let ultima: RespuestaLote | null = null;
   let bytes = 0;
+  const vigente = estado.asignacionId;
   try {
     if (estado.emergenciaPendiente) await enviarEmergenciaPendiente().catch(() => false);
     if (estado.demorasPendientes.length > 0) await enviarDemorasPendientes().catch(() => undefined);
     const meta = await estadoTelefono();
     for (;;) {
-      const lote = await tomarLote(MAX_POSICIONES_POR_LOTE);
-      if (lote.length === 0) break;
-      bytes += JSON.stringify(lote).length + JSON.stringify(meta).length + SOBRECARGA_POR_ENVIO;
-      const { data, error } = await registrar(estado.asignacionId, lote, meta);
-      if (error) throw error;
-      ultima = data as RespuestaLote;
-      await confirmarHasta(lote[lote.length - 1]![0]);
+      const lote = await tomarLote(MAX_POSICIONES_POR_LOTE, vigente);
+      if (!lote || lote.posiciones.length === 0) break;
+      const esVigente = lote.asignacion === vigente;
+      bytes += JSON.stringify(lote.posiciones).length + JSON.stringify(meta).length + SOBRECARGA_POR_ENVIO;
+      const { data, error } = await registrar(lote.asignacion, lote.posiciones, esVigente ? meta : {});
+      if (error) {
+        // Puntos de un viaje anterior al que este teléfono ya no tiene acceso: no se pueden enviar.
+        if (!esVigente && esErrorPermanente(error)) {
+          await descartarViaje(lote.asignacion, vigente);
+          continue;
+        }
+        throw error;
+      }
+      const respuesta = data as RespuestaLote;
+      await confirmar(lote.posiciones);
+      if (!esVigente) {
+        // Viaje anterior cerrado hace más de 48 h: el servidor ya no recibe sus puntos.
+        if (!respuesta.rastrear && respuesta.recibidas === 0) await descartarViaje(lote.asignacion, vigente);
+        continue;
+      }
+      ultima = respuesta;
       await recibirAvisos(ultima.avisos).catch(() => undefined);
       // recibidas = 0 con rastrear = false: viaje cerrado hace tiempo, no se sigue enviando.
-      if (lote.length < MAX_POSICIONES_POR_LOTE || (!ultima.rastrear && ultima.recibidas === 0)) break;
+      if (lote.posiciones.length < MAX_POSICIONES_POR_LOTE || (!ultima.rastrear && ultima.recibidas === 0)) break;
     }
     await guardarEstado({
       ultimoEnvio: Date.now(),

@@ -1,6 +1,5 @@
 import Storage from 'expo-sqlite/kv-store';
 import type { Etapa } from '@reynales/shared';
-import { vaciarCola } from './cola';
 import type { Viaje } from './tipos';
 
 /**
@@ -102,13 +101,12 @@ export function guardarEstado(cambios: Partial<EstadoRastreo>): Promise<EstadoRa
 }
 
 /**
- * Empieza un viaje nuevo en este teléfono. Si es otro viaje, se borran los puntos
- * pendientes del anterior para que no se mezclen con el nuevo recorrido.
+ * Empieza un viaje nuevo en este teléfono. Los puntos sin enviar del viaje anterior
+ * se conservan en la cola, marcados con su propio viaje, y se envían a ese viaje.
  */
 export function reiniciarEstado(asignacionId: string | null, etapa: Etapa | null, viaje: Viaje | null = null) {
   return enOrden(async () => {
     const actual = await leerEstado();
-    if (actual.asignacionId !== asignacionId) await vaciarCola();
     // La actualización crítica pendiente se conserva entre viajes.
     await Storage.setItem(CLAVE, JSON.stringify({ ...INICIAL, asignacionId, etapa, viaje, actualizacionCritica: actual.actualizacionCritica }));
   });

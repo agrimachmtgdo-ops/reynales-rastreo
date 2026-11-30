@@ -32,16 +32,27 @@ TaskManager.defineTask(TAREA_VIGILANCIA, async () => {
 });
 
 /** Revisa GPS y permiso; avisa o reenciende el rastreo. Devuelve el problema encontrado. */
-export async function revisarRastreo(): Promise<'gps' | 'permiso' | null> {
+export async function revisarRastreo(): Promise<'gps' | 'permiso' | 'detenido' | null> {
   const problema = await problemaRastreo();
   if (problema === 'gps') {
     await avisar(AVISO_GPS, 'El GPS está apagado', 'Despacho no ve su camión. Abra la app y toque «Encender GPS».');
   } else if (problema === 'permiso') {
     await avisar(AVISO_GPS, 'La app perdió el permiso de ubicación', 'Despacho no ve su camión. Abra la app y toque «Dar permiso».');
   } else {
-    await quitarAviso(AVISO_GPS);
     const { rastreoActivo, iniciarRastreo } = await import('./rastreo');
-    if (!(await rastreoActivo())) await iniciarRastreo();
+    if (await rastreoActivo()) {
+      await quitarAviso(AVISO_GPS);
+      return null;
+    }
+    // Android (12 o más) a veces no deja reencender el rastreo desde segundo plano:
+    // si no se pudo, se avisa al chofer para que abra la app (al abrirla se reenciende solo).
+    const resultado = await iniciarRastreo().catch(() => 'error' as const);
+    if (resultado === 'ok' && (await rastreoActivo())) {
+      await quitarAviso(AVISO_GPS);
+    } else {
+      await avisar(AVISO_GPS, 'El rastreo se detuvo', 'Despacho no ve su camión. Abra la app para reanudar el envío de ubicación.');
+      return 'detenido';
+    }
   }
   return problema;
 }
