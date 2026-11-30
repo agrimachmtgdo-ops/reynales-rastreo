@@ -20,7 +20,7 @@ export interface ViajeCosto {
   entrega: string | null;
   toneladas: number | null;
   tarifa: number | null;
-  tarifa_tipo: 'viaje' | 'tonelada' | null;
+  tarifa_tipo: string | null;
   moneda: 'BOB' | 'USD' | null;
   origen_tarifa: 'directo' | 'solicitud' | null;
   ajuste: number | null;

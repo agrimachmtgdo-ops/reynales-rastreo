@@ -1,4 +1,5 @@
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { cargarTiposTarifa, montoPorCamion, nombreTipoTarifa, TIPOS_BASE, unidadesPorTonelada } from '@/lib/tarifas';
 import { notFound } from 'next/navigation';
 import { ETAPAS, ETIQUETA_ETAPA, esInternacional, type Etapa } from '@reynales/shared';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -325,9 +326,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     a.etapa !== 'programado' && a.etapa !== 'cancelado' && (pasosDe(a.id).length > 0 || (esInternacional(m.destino?.pais) && !intermedio(a.id)));
   const toleranciaEntrega = Number((tolEntregaData as { valor: unknown } | null)?.valor ?? 0.5) || 0.5;
   // Reportes R6: tarifa de la solicitud y ajuste del costo del flete (solo administrador y logística; tolerante sin la migración).
-  type CostoCamion = { tarifa: number | null; tarifa_tipo: 'viaje' | 'tonelada' | null; moneda: 'BOB' | 'USD' | null; estado: string | null };
+  type CostoCamion = { tarifa: number | null; tarifa_tipo: string | null; moneda: 'BOB' | 'USD' | null; estado: string | null };
   type AjusteCamion = { asignacion_id: string; monto: number; moneda: 'BOB' | 'USD'; motivo: string };
-  type DirectoCamion = { asignacion_id: string; tarifa: number; tarifa_tipo: 'viaje' | 'tonelada'; moneda: 'BOB' | 'USD' };
+  type DirectoCamion = { asignacion_id: string; tarifa: number; tarifa_tipo: string; moneda: 'BOB' | 'USD' };
   const [{ data: solicitudesData }, { data: ajustesData, error: errorAjustes }, { data: tcData }, { data: directosData, error: errorDirectos }] = permisos.editaOperacion && ids.length
     ? await Promise.all([
         supabase.from('asignaciones').select('id, solicitud:solicitudes_camiones(tarifa, tarifa_tipo, moneda, estado)').in('id', ids),
@@ -337,6 +338,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
         supabase.from('costos_viaje').select('asignacion_id, tarifa, tarifa_tipo, moneda').in('asignacion_id', ids),
       ])
     : [{ data: [] }, { data: [], error: { message: 'sin permiso' } }, { data: null }, { data: [], error: { message: 'sin permiso' } }];
+  const tiposTarifa = permisos.editaOperacion && ids.length ? await cargarTiposTarifa(supabase) : TIPOS_BASE;
   const conCostos = permisos.editaOperacion && !errorAjustes;
   const conCostoDirecto = conCostos && !errorDirectos;
   const tipoCambio = Number(tcData ?? 6.96) || 6.96;
@@ -359,7 +361,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     const t = tarifaDe(a.id);
     if (!t || t.tarifa === null) return null;
     const tn = a.toneladas_cargadas ?? a.toneladas_declaradas ?? null;
-    return t.tarifa_tipo === 'tonelada' ? (tn == null ? null : Number(t.tarifa) * Number(tn)) : Number(t.tarifa);
+    return montoPorCamion(Number(t.tarifa), t.tarifa_tipo, tn == null ? null : Number(tn), tiposTarifa);
   };
   const enBs = (monto: number, moneda: string | null) => monto * (moneda === 'USD' ? tipoCambio : 1);
   const enUsd = (monto: number, moneda: string | null) => (moneda === 'USD' ? monto : monto / tipoCambio);
@@ -740,7 +742,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           const base = montoTarifa(a);
           const totalBs = base === null && !aj ? null : (base === null ? 0 : enBs(base, t?.moneda ?? null)) + (aj ? enBs(Number(aj.monto), aj.moneda) : 0);
           const totalUsd = base === null && !aj ? null : (base === null ? 0 : enUsd(base, t?.moneda ?? null)) + (aj ? enUsd(Number(aj.monto), aj.moneda) : 0);
-          const faltaPeso = t?.tarifa_tipo === 'tonelada' && (a.toneladas_cargadas ?? a.toneladas_declaradas) == null;
+          const faltaPeso = !!t && unidadesPorTonelada(t.tarifa_tipo, tiposTarifa) !== null && (a.toneladas_cargadas ?? a.toneladas_declaradas) == null;
           return (
             <details className="agregar no-imprimir costo-camion" open={conCostoDirecto && !t && a.etapa !== 'programado'}>
               <summary>
@@ -748,9 +750,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
               </summary>
               <p className="ayuda">
                 {t
-                  ? <>Tarifa {t.origen === 'directo' ? 'anotada en este camión' : 'de la solicitud'}: {textoTarifa({ tarifa: Number(t.tarifa), tarifa_tipo: t.tarifa_tipo, moneda: t.moneda })}{faltaPeso ? ' (falta el peso para calcularla)' : ''}.</>
+                  ? <>Tarifa {t.origen === 'directo' ? 'anotada en este camión' : 'de la solicitud'}: {textoTarifa({ tarifa: Number(t.tarifa), tarifa_tipo: t.tarifa_tipo, moneda: t.moneda }, tiposTarifa)}{faltaPeso ? ' (falta el peso para calcularla)' : ''}.</>
                   : 'Este camión no tiene tarifa: anótela abajo.'}
-                {t?.origen === 'directo' && sol ? ` Reemplaza la tarifa de la solicitud (${textoTarifa({ tarifa: Number(sol.tarifa), tarifa_tipo: sol.tarifa_tipo, moneda: sol.moneda })}).` : ''}
+                {t?.origen === 'directo' && sol ? ` Reemplaza la tarifa de la solicitud (${textoTarifa({ tarifa: Number(sol.tarifa), tarifa_tipo: sol.tarifa_tipo, moneda: sol.moneda }, tiposTarifa)}).` : ''}
                 {' '}Lo ven administración, logística y gerencia. Dólares a {tipoCambio.toLocaleString('es-BO')} Bs.
               </p>
               {conCostoDirecto && (
@@ -761,8 +763,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                       <label>Tarifa<input name="tarifa" inputMode="decimal" defaultValue={d ? String(d.tarifa) : ''} placeholder="Ej. 3500 o 20" /></label>
                       <label>Se paga
                         <select name="tarifa_tipo" defaultValue={d?.tarifa_tipo ?? 'viaje'}>
-                          <option value="viaje">Por viaje</option>
-                          <option value="tonelada">Por tonelada</option>
+                          {tiposTarifa.filter((x) => x.activo || x.clave === d?.tarifa_tipo).map((x) => (
+                            <option key={x.clave} value={x.clave}>Por {nombreTipoTarifa(x.clave, tiposTarifa)}</option>
+                          ))}
                         </select>
                       </label>
                       <label>Moneda

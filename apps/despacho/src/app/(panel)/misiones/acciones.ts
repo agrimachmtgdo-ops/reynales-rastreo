@@ -494,7 +494,7 @@ export async function fijarCostoViaje(asignacionId: string, misionId: string, _:
   if (tarifa !== null && (!Number.isFinite(tarifa) || tarifa <= 0 || tarifa > 1_000_000)) {
     return { ok: false, mensaje: 'Escriba la tarifa, por ejemplo 3500 o 20.', campo: 'tarifa', errorCampo: 'Tarifa no válida.' };
   }
-  const tipo = texto(f, 'tarifa_tipo') === 'tonelada' ? 'tonelada' : 'viaje';
+  const tipo = texto(f, 'tarifa_tipo') ?? 'viaje';
   const moneda = texto(f, 'moneda') === 'USD' ? 'USD' : 'BOB';
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_costo_viaje', { p_asignacion: asignacionId, p_tarifa: tarifa, p_tipo: tipo, p_moneda: moneda });

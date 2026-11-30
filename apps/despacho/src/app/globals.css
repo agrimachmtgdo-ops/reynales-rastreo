@@ -1966,3 +1966,33 @@ tr.fila-elegida > td { background: #fbf3dc; }
 .tramo-solicitud strong { color: var(--cafe); }
 @media (max-width: 760px) { .campo-hasta { grid-column: 1 / -1; } }
 .campo-hasta .ayuda-campo { margin: 4px 0 0; }
+
+/* ---- Tarifas: aviso al pedir camiones y catálogo de tarifas ---- */
+.alerta-tarifa {
+  margin: 8px 0 0; padding: 10px 12px; border-radius: 8px; font-size: 14px; line-height: 1.45;
+  background: #fff4e5; border: 1px solid #f0c27a; border-left: 4px solid var(--dorado); color: #6b4a00;
+}
+.alerta-tarifa strong { color: #5a3a00; }
+.rejilla-tarifario { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.rejilla-tarifario .grupo-tarifa { grid-column: span 2; }
+.etiqueta.vigencia-vigente { background: #d9f0e2; color: #006b2d; }
+.etiqueta.vigencia-futura { background: #d8e8f8; color: #1d4f80; }
+.etiqueta.vigencia-vencida { background: #ececec; color: #4a4a4a; }
+.tabla-tarifario td { vertical-align: top; }
+td.acciones-tarifa { text-align: right; min-width: 90px; }
+.editar-tarifa > summary {
+  cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 36px;
+  padding: 0 12px; border: 1px solid var(--borde-fuerte); border-radius: 6px; font-weight: 600; color: var(--cafe);
+}
+.editar-tarifa > summary::-webkit-details-marker { display: none; }
+.editar-tarifa[open] {
+  text-align: left; min-width: min(460px, 70vw); background: #fffaf0; border: 1px solid var(--dorado);
+  border-radius: 8px; padding: 10px 12px; margin-top: 4px;
+}
+.editar-tarifa[open] > summary { margin-bottom: 8px; }
+.editar-tarifa form + form { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--borde); }
+@media (max-width: 760px) {
+  .rejilla-tarifario .grupo-tarifa { grid-column: auto; }
+  .tabla-tarjetas td.acciones-tarifa { display: block; text-align: left; }
+  .editar-tarifa[open] { min-width: 0; }
+}

@@ -152,7 +152,7 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
             {sinCosto.map((c) => (
               <li key={c.asignacion_id}>
                 <Link href={`/misiones/${c.mision_id}`}>{c.mision_codigo}</Link> · {c.placa ?? 'sin placa'} · {c.transportista} · tramo {c.tramo}
-                {c.tarifa_tipo === 'tonelada' && c.tarifa !== null && c.toneladas === null ? ' · tarifa por tonelada sin peso de balanza' : ''}
+                {c.tarifa_tipo && c.tarifa_tipo !== 'viaje' && c.tarifa !== null && c.toneladas === null ? ' · tarifa por peso sin peso de balanza' : ''}
               </li>
             ))}
           </ul>

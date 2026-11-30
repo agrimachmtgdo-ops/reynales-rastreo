@@ -1,3 +1,4 @@
+import { nombreTipoTarifa, type TipoTarifa } from './tarifas';
 /**
  * Reportes R6: costo del flete. La base devuelve un camión por fila (public.reporte_costos),
  * ya en bolivianos; aquí se suma por misión, ruta, transportista, cliente y mes.
@@ -25,7 +26,7 @@ export interface CamionCosto {
   placa: string | null;
   toneladas: number | null;
   tarifa: number | null;
-  tarifa_tipo: 'viaje' | 'tonelada' | null;
+  tarifa_tipo: string | null;
   moneda: 'BOB' | 'USD' | null;
   costo_tarifa_bs: number | null;
   /** R7a: de dónde sale la tarifa (null sin la migración o sin tarifa). */
@@ -212,11 +213,11 @@ export function formatoUsd(v: number | null | undefined, decimales = 0): string 
   return `$us ${v.toLocaleString('es-BO', { minimumFractionDigits: decimales, maximumFractionDigits: decimales })}`;
 }
 
-/** «3.000 Bs por viaje», «20 USD por tonelada». */
-export function textoTarifa(c: Pick<CamionCosto, 'tarifa' | 'tarifa_tipo' | 'moneda'>): string {
+/** «3.000 Bs por viaje», «20 USD por tonelada», «5 Bs por bolsa de 50 kg». */
+export function textoTarifa(c: Pick<CamionCosto, 'tarifa' | 'tarifa_tipo' | 'moneda'>, tipos?: TipoTarifa[]): string {
   if (c.tarifa === null) return 'Sin tarifa';
   const monto = c.tarifa.toLocaleString('es-BO', { maximumFractionDigits: 2 });
-  return `${monto} ${c.moneda === 'USD' ? 'USD' : 'Bs'} por ${c.tarifa_tipo === 'tonelada' ? 'tonelada' : 'viaje'}`;
+  return `${monto} ${c.moneda === 'USD' ? 'USD' : 'Bs'} por ${nombreTipoTarifa(c.tarifa_tipo ?? 'viaje', tipos)}`;
 }
 
 /** Texto del ajuste: «+100 USD · Estadía de 1 día». */
