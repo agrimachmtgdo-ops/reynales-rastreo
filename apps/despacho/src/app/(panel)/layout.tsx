@@ -39,7 +39,12 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
             <span className="usuario-perfil">{nombrePerfiles(permisos.perfiles)}</span>
           </span>
           <form action="/auth/salir" method="post">
-            <button className="boton-salir">Salir</button>
+            <button className="boton-salir" title="Cerrar sesión">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />
+              </svg>
+              <span>Salir</span>
+            </button>
           </form>
         </div>
       </header>

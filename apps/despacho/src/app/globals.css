@@ -1629,3 +1629,44 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .ruta-datos { font-size: 15px; color: var(--tinta); }
 .ruta-datos b { color: var(--cafe); }
 .ruta-acciones { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--borde); }
+
+/* ---- Barra de navegación v3: íconos, grupos y estado activo claro ---- */
+.encabezado { gap: 16px; padding: 8px 20px; }
+.encabezado img { height: 40px; }
+.menu-principal { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.grupo-menu { display: flex; align-items: center; gap: 2px; }
+.grupo-menu + .grupo-menu { padding-left: 6px; margin-left: 2px; border-left: 1px solid var(--borde); }
+.encabezado .menu-principal a {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 11px; border-radius: 8px;
+  font-family: var(--fuente-texto), system-ui, sans-serif; font-size: 14.5px; font-weight: 600; color: #5d4a3a;
+  white-space: nowrap; box-shadow: none; transition: background-color .15s ease, color .15s ease;
+}
+.encabezado .menu-principal a:hover { background: #f6efe3; color: var(--cafe); }
+.encabezado .menu-principal a:focus-visible { outline: 3px solid var(--dorado); outline-offset: 1px; }
+.encabezado .menu-principal a.activo { background: #fcf1d3; color: var(--cafe); box-shadow: inset 0 0 0 1px #efd9a0; }
+.icono-menu { flex: none; color: #9a8672; transition: color .15s ease; }
+.menu-principal a:hover .icono-menu { color: var(--cafe); }
+.menu-principal a.activo .icono-menu { color: #b98a00; }
+.encabezado .usuario { gap: 10px; }
+.boton-salir { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; font-size: 13.5px; }
+.boton-salir:focus-visible { outline: 3px solid var(--dorado); outline-offset: 1px; }
+/* Laptop: sin íconos para que todo quepa en una sola línea. */
+@media (min-width: 901px) and (max-width: 1440px) {
+  .icono-menu { display: none; }
+  .encabezado .menu-principal a { padding: 0 9px; }
+}
+@media (min-width: 901px) and (max-width: 1180px) {
+  .usuario-texto { display: none; }
+  .encabezado .menu-principal a { padding: 0 7px; font-size: 14px; }
+  .grupo-menu + .grupo-menu { padding-left: 3px; }
+}
+/* Celular y tableta: una fila deslizable, con un degradado que avisa que hay más. */
+@media (max-width: 900px) {
+  .menu-principal { order: 3; flex-basis: 100%; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 2px 4px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+  .menu-principal::-webkit-scrollbar { display: none; }
+  .grupo-menu { flex: none; }
+  .encabezado .menu-principal a { min-height: 44px; }
+  .encabezado .usuario { justify-content: flex-end; }
+}
+@media (prefers-reduced-motion: reduce) { .encabezado .menu-principal a, .icono-menu { transition: none; } }
