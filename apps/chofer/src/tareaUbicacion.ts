@@ -47,7 +47,7 @@ TaskManager.defineTask<{ locations: LocationObject[] }>(TAREA_UBICACION, async (
     ultimo = punto;
   }
 
-  await encolar(aGuardar);
+  await encolar(aGuardar, estado.asignacionId);
   // A 2 km del destino (o del transbordo): una notificación por viaje.
   const llega = estado.viaje && estado.avisoLlegada !== estado.asignacionId && estaLlegando(estado.viaje, estado.etapa, ultimo);
   await guardarEstado({ ultimoGuardado: ultimo, ultimaVelocidadKmh: velocidad, ...(llega ? { avisoLlegada: estado.asignacionId } : {}) });

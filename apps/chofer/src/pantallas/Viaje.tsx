@@ -4,7 +4,7 @@ import { ETIQUETA_ETAPA, MARCA, type Etapa, type EtapaChofer } from '@reynales/s
 import { supabase } from '../supabase';
 import { Boton } from '../componentes';
 import { e, F } from '../estilos';
-import { contarPendientes, vaciarCola } from '../cola';
+import { contarPendientes, descartarViaje } from '../cola';
 import { guardarEstado, leerEstado, type EstadoRastreo } from '../estado';
 import { enviarTodo } from '../envio';
 import { detenerRastreo, iniciarRastreo, rastreoActivo, type ResultadoPermisos } from '../rastreo';
@@ -76,7 +76,7 @@ export default function Viaje({
     void (async () => {
       const s = await leerEstado();
       if (s.asignacionId !== viaje.asignacion_id) {
-        await vaciarCola();
+        // Los puntos pendientes del viaje anterior se quedan en la cola con su propio viaje.
         await guardarEstado({ asignacionId: viaje.asignacion_id, etapa: viaje.etapa, bytesUsados: 0, modoPeru: viaje.etapa === 'cruzo_frontera' });
       }
       if (!['programado', 'entregado', 'cancelado'].includes(viaje.etapa) && !s.sinAcceso) {
@@ -132,7 +132,7 @@ export default function Viaje({
       if (nueva === 'cargado') {
         // El viaje no se inició: se apaga el GPS y se borra lo capturado (privacidad del chofer).
         await detenerRastreo();
-        await vaciarCola();
+        await descartarViaje(viaje.asignacion_id, viaje.asignacion_id);
       }
       setError(mensajeSimple(err, 'No se pudo registrar. Intente de nuevo.'));
     } finally {
