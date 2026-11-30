@@ -26,6 +26,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270102000100_varios_perfiles.sql ]] && continue
   [[ "$f" == *20270101000300_eta_ventana.sql ]] && continue
   [[ "$f" == *20270102000200_costo_flete.sql ]] && continue
+  [[ "$f" == *20270103000100_costo_viaje.sql ]] && continue
   [[ "$f" == *20261230000100_rutas_renovacion.sql ]] && continue
   [[ "$f" == *20261231000100_avance_ruta.sql ]] && continue
   [[ "$f" == *20261231000200_rutas_en_curso.sql ]] && continue
@@ -213,4 +214,13 @@ echo "→ ida y vuelta de la reversión del costo del flete"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('reporte_costos', 'fijar_ajuste_costo', 'tipo_cambio_usd')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) > 0 from public.solicitudes_camiones where tarifa is not null" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270102000200_costo_flete.sql
+MD5_COSTOS=$("${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.reporte_costos(date, date)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f migrations/20270103000100_costo_viaje.sql
+"${PSQL[@]}" -d "$DB" -f tests/116_costo_viaje.sql
+echo "→ ida y vuelta de la reversión del costo de cada viaje"
+"${PSQL[@]}" -d "$DB" -f revertir/20270103000100_costo_viaje.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.tables where table_name = 'costos_viaje'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('viajes_costos', 'fijar_costo_viaje', 'costos_camiones')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.reporte_costos(date, date)'::regprocedure))" | grep -qx "$MD5_COSTOS"
+"${PSQL[@]}" -d "$DB" -f migrations/20270103000100_costo_viaje.sql
 echo "✔ Todas las pruebas pasaron"

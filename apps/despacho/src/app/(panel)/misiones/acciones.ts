@@ -483,3 +483,23 @@ export async function fijarAjusteCosto(asignacionId: string, misionId: string, _
   revalidatePath('/reportes/costos');
   return { ok: true, mensaje: monto === null ? 'Ajuste quitado.' : 'Ajuste guardado.' };
 }
+
+/** Reportes R7a: costo directo del viaje de un camión (tarifa vacía = quitarlo). */
+export async function fijarCostoViaje(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const textoTarifa = texto(f, 'tarifa');
+  const tarifa = textoTarifa === null ? null : Number(/,\d{1,2}$/.test(textoTarifa) ? textoTarifa.replace(/\./g, '').replace(',', '.') : textoTarifa.replace(/,/g, ''));
+  if (tarifa !== null && (!Number.isFinite(tarifa) || tarifa <= 0 || tarifa > 1_000_000)) {
+    return { ok: false, mensaje: 'Escriba la tarifa, por ejemplo 3500 o 20.', campo: 'tarifa', errorCampo: 'Tarifa no válida.' };
+  }
+  const tipo = texto(f, 'tarifa_tipo') === 'tonelada' ? 'tonelada' : 'viaje';
+  const moneda = texto(f, 'moneda') === 'USD' ? 'USD' : 'BOB';
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_costo_viaje', { p_asignacion: asignacionId, p_tarifa: tarifa, p_tipo: tipo, p_moneda: moneda });
+  if (error) {
+    const falta = error.message.includes('Could not find the function');
+    return { ok: false, mensaje: falta ? 'Falta aplicar la migración del costo de cada viaje en Supabase.' : error.message };
+  }
+  revalidatePath(`/misiones/${misionId}`);
+  revalidatePath('/reportes', 'layout');
+  return { ok: true, mensaje: tarifa === null ? 'Costo del viaje quitado.' : 'Costo del viaje guardado.' };
+}

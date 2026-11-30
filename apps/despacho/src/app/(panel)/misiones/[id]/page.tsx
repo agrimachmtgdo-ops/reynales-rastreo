@@ -20,7 +20,7 @@ import { cargarInspecciones } from '@/lib/inspeccionServidor';
 import { cantidadLote, nombrePresentacion, TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
 import SelectorProducto from '@/componentes/SelectorProducto';
 import { cargarProductos } from '@/lib/productosServidor';
-import { formatoBs, textoTarifa } from '@/lib/costos';
+import { formatoBs, formatoUsd, textoTarifa } from '@/lib/costos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { registrarPeso } from '../../programa/acciones';
 import InvitacionChofer from '@/componentes/InvitacionChofer';
@@ -37,7 +37,7 @@ import ExpedienteEnvio, { ResumenExpediente } from '@/componentes/ExpedienteEnvi
 import { CLAVES_DESPACHO, claveDe, documentosFaltantes, nombreDocumento, TIPO_DOCUMENTO, type DocumentoVigente, type ItemExpediente } from '@/lib/documentos';
 import {
   agregarCamion, agregarTransbordo, anularEnlaceSeguimiento, generarPinEnlace, atenderEmergencia, cambiarEtapaManual, crearEnlaceSeguimiento, crearInvitacion,
-  editarMision, editarTramo, fijarAjusteCosto, fijarToneladasDeclaradas, registrarDocumentoDespacho, registrarLlegadaDestino, registrarPasoFrontera,
+  editarMision, editarTramo, fijarAjusteCosto, fijarCostoViaje, fijarToneladasDeclaradas, registrarDocumentoDespacho, registrarLlegadaDestino, registrarPasoFrontera,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -302,28 +302,42 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   // Reportes R6: tarifa de la solicitud y ajuste del costo del flete (solo administrador y logística; tolerante sin la migración).
   type CostoCamion = { tarifa: number | null; tarifa_tipo: 'viaje' | 'tonelada' | null; moneda: 'BOB' | 'USD' | null; estado: string | null };
   type AjusteCamion = { asignacion_id: string; monto: number; moneda: 'BOB' | 'USD'; motivo: string };
-  const [{ data: solicitudesData }, { data: ajustesData, error: errorAjustes }, { data: tcData }] = permisos.editaOperacion && ids.length
+  type DirectoCamion = { asignacion_id: string; tarifa: number; tarifa_tipo: 'viaje' | 'tonelada'; moneda: 'BOB' | 'USD' };
+  const [{ data: solicitudesData }, { data: ajustesData, error: errorAjustes }, { data: tcData }, { data: directosData, error: errorDirectos }] = permisos.editaOperacion && ids.length
     ? await Promise.all([
         supabase.from('asignaciones').select('id, solicitud:solicitudes_camiones(tarifa, tarifa_tipo, moneda, estado)').in('id', ids),
         supabase.from('costos_ajuste').select('asignacion_id, monto, moneda, motivo').in('asignacion_id', ids),
         supabase.rpc('tipo_cambio_usd'),
+        // R7a: costo directo del camión (si la migración aún no está, no se muestra).
+        supabase.from('costos_viaje').select('asignacion_id, tarifa, tarifa_tipo, moneda').in('asignacion_id', ids),
       ])
-    : [{ data: [] }, { data: [], error: { message: 'sin permiso' } }, { data: null }];
+    : [{ data: [] }, { data: [], error: { message: 'sin permiso' } }, { data: null }, { data: [], error: { message: 'sin permiso' } }];
   const conCostos = permisos.editaOperacion && !errorAjustes;
+  const conCostoDirecto = conCostos && !errorDirectos;
   const tipoCambio = Number(tcData ?? 6.96) || 6.96;
-  const tarifaDe = (asigId: string) => {
+  const directoDe = (asigId: string) => ((directosData ?? []) as DirectoCamion[]).find((x) => x.asignacion_id === asigId) ?? null;
+  const solicitudDe = (asigId: string) => {
     const fila = ((solicitudesData ?? []) as unknown as { id: string; solicitud: CostoCamion | CostoCamion[] | null }[]).find((x) => x.id === asigId);
     const s = Array.isArray(fila?.solicitud) ? fila.solicitud[0] ?? null : fila?.solicitud ?? null;
     return s && s.estado === 'confirmado' && s.tarifa !== null ? s : null;
   };
+  /** Tarifa que vale para el camión: el costo directo manda sobre la solicitud. */
+  const tarifaDe = (asigId: string): (CostoCamion & { origen: 'directo' | 'solicitud' }) | null => {
+    const d = directoDe(asigId);
+    if (d) return { tarifa: Number(d.tarifa), tarifa_tipo: d.tarifa_tipo, moneda: d.moneda, estado: 'confirmado', origen: 'directo' };
+    const s = solicitudDe(asigId);
+    return s ? { ...s, origen: 'solicitud' } : null;
+  };
   const ajusteDe = (asigId: string) => ((ajustesData ?? []) as AjusteCamion[]).find((x) => x.asignacion_id === asigId) ?? null;
-  const costoTarifaBs = (a: AsignacionEnVivo) => {
+  /** Monto de la tarifa en su moneda (null si falta el peso en una tarifa por tonelada). */
+  const montoTarifa = (a: AsignacionEnVivo) => {
     const t = tarifaDe(a.id);
     if (!t || t.tarifa === null) return null;
     const tn = a.toneladas_cargadas ?? a.toneladas_declaradas ?? null;
-    const base = t.tarifa_tipo === 'tonelada' ? (tn == null ? null : Number(t.tarifa) * Number(tn)) : Number(t.tarifa);
-    return base === null ? null : base * (t.moneda === 'USD' ? tipoCambio : 1);
+    return t.tarifa_tipo === 'tonelada' ? (tn == null ? null : Number(t.tarifa) * Number(tn)) : Number(t.tarifa);
   };
+  const enBs = (monto: number, moneda: string | null) => monto * (moneda === 'USD' ? tipoCambio : 1);
+  const enUsd = (monto: number, moneda: string | null) => (moneda === 'USD' ? monto : monto / tipoCambio);
   // Lo que salió con cada camión: lotes (una sola presentación) o balanza; en tramos 2 y 3, lo declarado.
   const salidaDe = (a: AsignacionEnVivo): { presentacion: string | null; unidades: number | null; kg: number | null } => {
     if ((a.tramo ?? 1) > 1) {
@@ -671,30 +685,61 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
         })()}
         {conCostos && a.etapa !== 'cancelado' && (() => {
           const t = tarifaDe(a.id);
+          const d = directoDe(a.id);
+          const sol = solicitudDe(a.id);
           const aj = ajusteDe(a.id);
-          const base = costoTarifaBs(a);
-          const ajusteBs = aj ? Number(aj.monto) * (aj.moneda === 'USD' ? tipoCambio : 1) : null;
-          const total = base === null && ajusteBs === null ? null : (base ?? 0) + (ajusteBs ?? 0);
+          const base = montoTarifa(a);
+          const totalBs = base === null && !aj ? null : (base === null ? 0 : enBs(base, t?.moneda ?? null)) + (aj ? enBs(Number(aj.monto), aj.moneda) : 0);
+          const totalUsd = base === null && !aj ? null : (base === null ? 0 : enUsd(base, t?.moneda ?? null)) + (aj ? enUsd(Number(aj.monto), aj.moneda) : 0);
+          const faltaPeso = t?.tarifa_tipo === 'tonelada' && (a.toneladas_cargadas ?? a.toneladas_declaradas) == null;
           return (
-            <details className="agregar no-imprimir costo-camion">
-              <summary>Costo del flete: {total === null ? 'sin tarifa' : formatoBs(total, 2)}{aj ? ' (con ajuste)' : ''}</summary>
+            <details className="agregar no-imprimir costo-camion" open={conCostoDirecto && !t && a.etapa !== 'programado'}>
+              <summary>
+                Costo del flete: {totalBs === null ? 'sin costo' : `${formatoBs(totalBs, 2)} · ${formatoUsd(totalUsd, 2)}`}{aj ? ' (con ajuste)' : ''}
+              </summary>
               <p className="ayuda">
-                Tarifa de la solicitud: {t ? textoTarifa({ tarifa: Number(t.tarifa), tarifa_tipo: t.tarifa_tipo, moneda: t.moneda }) : 'este camión no tiene una solicitud confirmada con tarifa'}
-                {t?.tarifa_tipo === 'tonelada' && (a.toneladas_cargadas ?? a.toneladas_declaradas) == null ? ' (falta el peso para calcularla)' : ''}.
-                {' '}Use el ajuste para una estadía pagada, un flete extra, un viaje sin solicitud o un descuento (monto negativo). Lo ven administración, logística y gerencia.
+                {t
+                  ? <>Tarifa {t.origen === 'directo' ? 'anotada en este camión' : 'de la solicitud'}: {textoTarifa({ tarifa: Number(t.tarifa), tarifa_tipo: t.tarifa_tipo, moneda: t.moneda })}{faltaPeso ? ' (falta el peso para calcularla)' : ''}.</>
+                  : 'Este camión no tiene tarifa: anótela abajo.'}
+                {t?.origen === 'directo' && sol ? ` Reemplaza la tarifa de la solicitud (${textoTarifa({ tarifa: Number(sol.tarifa), tarifa_tipo: sol.tarifa_tipo, moneda: sol.moneda })}).` : ''}
+                {' '}Lo ven administración, logística y gerencia. Dólares a {tipoCambio.toLocaleString('es-BO')} Bs.
               </p>
+              {conCostoDirecto && (
+                <>
+                  <h4 className="costo-titulo">Costo del viaje</h4>
+                  <FormularioAccion accion={fijarCostoViaje.bind(null, a.id, id)} boton="Guardar costo del viaje" claseBoton="boton secundario">
+                    <div className="rejilla">
+                      <label>Tarifa<input name="tarifa" inputMode="decimal" defaultValue={d ? String(d.tarifa) : ''} placeholder="Ej. 3500 o 20" /></label>
+                      <label>Se paga
+                        <select name="tarifa_tipo" defaultValue={d?.tarifa_tipo ?? 'viaje'}>
+                          <option value="viaje">Por viaje</option>
+                          <option value="tonelada">Por tonelada</option>
+                        </select>
+                      </label>
+                      <label>Moneda
+                        <select name="moneda" defaultValue={d?.moneda ?? 'BOB'}>
+                          <option value="BOB">Bolivianos</option>
+                          <option value="USD">Dólares</option>
+                        </select>
+                      </label>
+                    </div>
+                    <p className="ayuda">Para un camión sin solicitud (por ejemplo, el del transbordo) o con otro precio. Si lo anota, manda sobre la tarifa de la solicitud. Deje la tarifa vacía y guarde para quitarlo.</p>
+                  </FormularioAccion>
+                </>
+              )}
+              <h4 className="costo-titulo">Ajuste</h4>
               <FormularioAccion accion={fijarAjusteCosto.bind(null, a.id, id)} boton="Guardar ajuste" claseBoton="boton secundario">
                 <div className="rejilla">
                   <label>Monto del ajuste<input name="monto" inputMode="decimal" defaultValue={aj ? String(aj.monto) : ''} placeholder="Ej. 350 o -200" /></label>
                   <label>Moneda
                     <select name="moneda" defaultValue={aj?.moneda ?? 'BOB'}>
                       <option value="BOB">Bolivianos</option>
-                      <option value="USD">Dólares (a {tipoCambio.toLocaleString('es-BO')} Bs)</option>
+                      <option value="USD">Dólares</option>
                     </select>
                   </label>
                   <label>Motivo<input name="motivo" maxLength={200} defaultValue={aj?.motivo ?? ''} placeholder="Ej. estadía de 1 día en frontera" /></label>
                 </div>
-                <p className="ayuda">Deje el monto vacío y guarde para quitar el ajuste.</p>
+                <p className="ayuda">Estadía pagada, flete extra o descuento (monto negativo). Se suma a la tarifa. Deje el monto vacío y guarde para quitarlo.</p>
               </FormularioAccion>
             </details>
           );
