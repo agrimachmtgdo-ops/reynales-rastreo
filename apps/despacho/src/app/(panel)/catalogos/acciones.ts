@@ -82,7 +82,7 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     transportista_id: texto(f, 'transportista_id'),
     nombre: texto(f, 'nombre'),
     ci: texto(f, 'ci'),
-    telefono: texto(f, 'telefono'),
+    telefono: conPrefijo(texto(f, 'telefono'), texto(f, 'telefono_prefijo')),
     licencia: texto(f, 'licencia'),
   }),
   vehiculos: (f) => ({

@@ -1586,3 +1586,8 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .etiqueta-estado.ok { background: #e6f4ea; color: #0b4d26; }
 .etiqueta-estado.pendiente { background: #fde8e6; color: #9b1c12; font-weight: 600; }
 .etiqueta-estado.alerta { background: #fff4d6; color: #5a3d00; }
+
+/* ---- Choferes y vehículos ---- */
+.etiqueta-estado.gris { background: #eeeae4; color: #6b5a4a; }
+.placa-tabla { display: inline-block; padding: 2px 8px; border: 1.5px solid var(--cafe); border-radius: 4px; background: #fff; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; letter-spacing: .06em; color: var(--cafe); }
+.campo-placa { text-transform: uppercase; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; }
