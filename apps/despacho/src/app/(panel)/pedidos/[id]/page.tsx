@@ -175,7 +175,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
               const cargaPasada = e.estado === 'pendiente' && !!e.fecha_carga_planificada && e.fecha_carga_planificada < hoy;
               return (
                 <tr key={e.id} className={[e.estado === 'cancelado' ? 'inactivo' : '', cambiar === e.id ? 'fila-elegida' : ''].join(' ').trim() || undefined}>
-                  <td><strong className="numero-envio">Envío {e.numero}</strong></td>
+                  <td><strong className="etiqueta-envio">Envío {e.numero}</strong></td>
                   <td data-etiqueta="Toneladas" className="numero">{formatoToneladas(Number(e.toneladas))}</td>
                   <td data-etiqueta="Carga en fábrica">
                     {formatoFecha(e.fecha_carga_planificada)}

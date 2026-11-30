@@ -1869,7 +1869,7 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .pie-pedido .ayuda { flex: 1 1 320px; margin: 0; }
 
 /* ===== Ficha del pedido v2: acciones por envío y panel de cambio ===== */
-.numero-envio { white-space: nowrap; }
+.etiqueta-envio { white-space: nowrap; }
 .acciones-fila-envio { white-space: nowrap; text-align: right; }
 .acciones-fila-envio .boton + .boton { margin-left: 6px; }
 tr.fila-elegida > td { background: #fbf3dc; }
