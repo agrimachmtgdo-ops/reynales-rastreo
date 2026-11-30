@@ -257,4 +257,9 @@ echo "→ ida y vuelta de la reversión de «Avisar demora»"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('avisar_demora', 'foto_demora_subida', 'fotos_demora_vencidas')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.trg_alerta_desvio()'::regprocedure))" | grep -qx "$MD5_DESVIO"
 "${PSQL[@]}" -d "$DB" -f migrations/20270106000100_avisar_demora.sql
+"${PSQL[@]}" -d "$DB" -f tests/120_vehiculo_datos.sql
+echo "→ ida y vuelta de la reversión de los datos del camión"
+"${PSQL[@]}" -d "$DB" -f revertir/20270107000100_vehiculo_datos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'vehiculos' and column_name in ('tipo', 'color', 'modelo')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270107000100_vehiculo_datos.sql
 echo "✔ Todas las pruebas pasaron"

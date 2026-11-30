@@ -33,6 +33,7 @@ const TIPO_UBICACION: Record<string, string> = {
   destino: 'Destino',
   punto_ruta: 'Punto de ruta',
 };
+const TIPO_VEHICULO: Record<string, string> = { camion: 'Camión', trailer: 'Trailer', remolque: 'Remolque' };
 const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 
 type Fila = Record<string, unknown> & { id: string };
@@ -225,10 +226,13 @@ export default async function PaginaCatalogos({
     ),
     vehiculos: (
       <div className="tabla-desplazable"><table>
-        <thead><tr><th>Placa</th><th>Marca</th><th>Capacidad</th><th>Transportista</th><th></th></tr></thead>
+        <thead><tr><th>Placa</th><th>Tipo</th><th>Marca y modelo</th><th>Color</th><th>Capacidad</th><th>Transportista</th><th><span className="solo-lector">Acciones</span></th></tr></thead>
         <tbody>{filas.map((x) => (
           <tr key={x.id}>
-            <td><span className="placa-tabla">{v(x, 'placa')}</span></td><td>{v(x, 'marca') ?? <span className="vacio">—</span>}</td>
+            <td><span className="placa-tabla">{v(x, 'placa')}</span></td>
+            <td>{x.tipo ? TIPO_VEHICULO[String(x.tipo)] ?? v(x, 'tipo') : <span className="vacio">—</span>}</td>
+            <td>{v(x, 'marca') || v(x, 'modelo') ? [v(x, 'marca'), v(x, 'modelo')].filter(Boolean).join(' · ') : <span className="vacio">—</span>}</td>
+            <td>{v(x, 'color') ?? <span className="vacio">—</span>}</td>
             <td className="celda-telefono">{x.capacidad_tn ? `${Number(x.capacidad_tn).toLocaleString('es-BO')} t` : <span className="vacio">—</span>}</td>
             <td>{nombreTransportista(x)}</td><td className="acciones">{enlaceEditar(x)}</td>
           </tr>

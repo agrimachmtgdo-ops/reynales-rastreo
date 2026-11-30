@@ -1699,3 +1699,15 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
   .pestanas-catalogo { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 }
 @media (prefers-reduced-motion: reduce) { .pestanas-catalogo a, .icono-pestana { transition: none; } }
+
+/* ---- Vehículos: tres campos cortos por fila y placa con aspecto de placa ---- */
+.rejilla-vehiculo { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; align-items: start; max-width: 960px; }
+.rejilla-vehiculo .campo-doble { grid-column: span 2; }
+.rejilla-vehiculo input.campo-placa {
+  font-size: 18px; font-weight: 700; letter-spacing: .14em; text-align: center; color: var(--cafe);
+  border: 2px solid var(--cafe); border-radius: 6px; background: #fff;
+}
+.rejilla-vehiculo input.campo-placa::placeholder { color: #c4b6a6; font-weight: 600; }
+.rejilla-vehiculo input.campo-placa:focus-visible { outline: 3px solid var(--dorado); outline-offset: 1px; }
+@media (max-width: 900px) { .rejilla-vehiculo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .rejilla-vehiculo { grid-template-columns: 1fr; } .rejilla-vehiculo .campo-doble { grid-column: auto; } }
