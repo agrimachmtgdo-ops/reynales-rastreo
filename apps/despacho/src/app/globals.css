@@ -2123,3 +2123,48 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
   .campos-tarifa .tarifa-unida > select[name="moneda"] { flex: 0 0 84px; }
   .campos-tarifa .tarifa-unida > select[name="tarifa_tipo"] { flex: 1 1 0; }
 }
+
+/* ===== Panel instalable (PWA): botón Instalar, aviso de versión, Sin conexión y pantalla completa ===== */
+.instalar-app { position: relative; }
+.boton-instalar {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px;
+  border: 1px solid #b98a00; border-radius: 8px; background: #fff7e0; color: var(--cafe);
+  font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.boton-instalar:hover { background: #ffefc2; }
+.boton-instalar:focus-visible { outline: 3px solid var(--dorado); outline-offset: 1px; }
+.ayuda-instalar {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 1200; width: min(280px, 80vw); margin: 0;
+  padding: 10px 12px; border: 1px solid var(--borde); border-radius: 8px; background: var(--blanco);
+  box-shadow: var(--sombra-1); color: var(--tinta); font-size: 13.5px; line-height: 1.4; text-align: left;
+}
+.aviso-version {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 2000;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center;
+  max-width: calc(100vw - 32px); padding: 10px 12px 10px 16px; border-radius: 12px;
+  background: var(--cafe); color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 6px 20px rgba(0, 0, 0, .25);
+}
+.aviso-version .boton { background: var(--dorado); color: var(--tinta); }
+.sin-conexion { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: var(--superficie-suave, #faf8f4); }
+.sin-conexion-tarjeta { max-width: 420px; width: 100%; text-align: center; border-top: 4px solid var(--dorado); }
+.sin-conexion-logo { width: 160px; height: auto; margin: 4px auto 12px; display: block; }
+.sin-conexion-icono { color: var(--cafe); display: block; margin: 0 auto 4px; }
+.sin-conexion h1 { margin: 4px 0 8px; color: var(--cafe); }
+.sin-conexion p { color: #5f574d; margin: 0 0 10px; }
+.sin-conexion .boton { margin-top: 8px; min-width: 160px; }
+
+/* Abierta como app: márgenes para la muesca y las barras del celular. */
+@media (display-mode: standalone) {
+  .encabezado {
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+  }
+  .contenido { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 640px) {
+  .boton-instalar span { display: none; }
+  .boton-instalar { padding: 0 10px; }
+  .boton-instalar::after { content: 'Instalar'; }
+}

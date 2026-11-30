@@ -51,5 +51,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|logo.png|.*\\.(?:svg|png|jpg|css)$).*)'],
+  // Fuera de la sesión: archivos fijos y lo que necesita el panel instalable (manifest, service worker,
+  // íconos y la página «Sin conexión»), que el navegador pide sin iniciar sesión.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|logo.png|sw.js|manifest.webmanifest|sin-conexion|iconos/|.*\\.(?:svg|png|jpg|css)$).*)'],
 };

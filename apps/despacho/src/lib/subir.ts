@@ -55,6 +55,18 @@ export type EstadoSubida =
   | { fase: 'listo'; mensaje: string }
   | { fase: 'error'; mensaje: string };
 
+/**
+ * Mensaje para un envío que falló. Sin señal (celular sin datos o red caída) se dice claro
+ * que nada se perdió: el formulario conserva los datos y las fotos para reintentar.
+ */
+export function mensajeFallo(err: unknown, porDefecto: string): string {
+  const sinRed = (typeof navigator !== 'undefined' && navigator.onLine === false)
+    || (err instanceof TypeError && /fetch|network|load failed/i.test(err.message))
+    || (err instanceof Error && /network|failed to fetch|load failed|sin conexi|cort[oó] la conexi/i.test(err.message));
+  if (sinRed) return 'No se envió: no hay señal. Sus datos y fotos siguen aquí; pulse de nuevo cuando tenga señal.';
+  return err instanceof Error && err.message ? err.message : porDefecto;
+}
+
 /** Texto corto de cada estado, para mostrar junto al documento. */
 export function textoEstado(e: EstadoSubida): string {
   switch (e.fase) {
@@ -102,7 +114,7 @@ export async function subirDocumento(opciones: {
     alCambiar(r.ok ? { fase: 'listo', mensaje: r.mensaje } : { fase: 'error', mensaje: r.mensaje });
     return r.ok;
   } catch (err) {
-    alCambiar({ fase: 'error', mensaje: err instanceof Error ? err.message : 'No se pudo subir el documento.' });
+    alCambiar({ fase: 'error', mensaje: mensajeFallo(err, 'No se pudo subir el documento.') });
     return false;
   }
 }
