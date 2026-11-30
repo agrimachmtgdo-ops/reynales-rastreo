@@ -503,3 +503,15 @@ export async function fijarCostoViaje(asignacionId: string, misionId: string, _:
   revalidatePath('/reportes', 'layout');
   return { ok: true, mensaje: tarifa === null ? 'Costo del viaje quitado.' : 'Costo del viaje guardado.' };
 }
+
+/** Aviso de despacho a la app del chofer (entrega A4): texto libre de hasta 200 caracteres o uno rápido. */
+export async function enviarAvisoChofer(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const aviso = (texto(f, 'aviso') ?? texto(f, 'aviso_rapido') ?? '').trim();
+  if (!aviso) return { ok: false, mensaje: 'Escriba el aviso o elija uno rápido.', campo: 'aviso', errorCampo: 'Falta el aviso.' };
+  if (aviso.length > 200) return { ok: false, mensaje: 'El aviso puede tener hasta 200 caracteres.', campo: 'aviso', errorCampo: 'Máximo 200 caracteres.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('enviar_aviso_chofer', { p_asignacion: asignacionId, p_texto: aviso });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath(`/misiones/${misionId}`);
+  return { ok: true, mensaje: 'Aviso enviado. Llega al teléfono con el siguiente envío de ubicaciones (unos 4 minutos en Bolivia).' };
+}

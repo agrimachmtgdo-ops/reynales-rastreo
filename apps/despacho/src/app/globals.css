@@ -1711,3 +1711,11 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .rejilla-vehiculo input.campo-placa:focus-visible { outline: 3px solid var(--dorado); outline-offset: 1px; }
 @media (max-width: 900px) { .rejilla-vehiculo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .rejilla-vehiculo { grid-template-columns: 1fr; } .rejilla-vehiculo .campo-doble { grid-column: auto; } }
+
+/* ---- Avisos al chofer (app de choferes A4) ---- */
+.avisos-chofer { margin: 8px 0; padding: 8px 12px; border: 1px solid #e6dccb; border-radius: 10px; }
+.avisos-chofer summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; gap: 4px; }
+.lista-avisos { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.aviso-ok { color: var(--verde, #00963f); font-weight: 600; }
+.aviso-espera { color: #6b4e00; }
+.aviso-alerta { color: var(--rojo, #b3261e); font-weight: 700; }
