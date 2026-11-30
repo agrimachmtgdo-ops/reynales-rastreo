@@ -11,12 +11,18 @@
       "android"
     ],
     "backgroundColor": "#FBF6EC",
+    "icon": "./assets/icono.png",
     "splash": {
       "image": "./assets/logo.png",
       "resizeMode": "contain",
       "backgroundColor": "#FBF6EC"
     },
     "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icono-frente.png",
+        "backgroundImage": "./assets/icono-fondo.png",
+        "backgroundColor": "#00963F"
+      },
       "package": "bo.reynales.chofer",
       "versionCode": 11,
       "permissions": [
@@ -57,6 +63,7 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/icono-notificacion.png",
           "color": "#E2A900",
           "defaultChannel": "avisos"
         }
