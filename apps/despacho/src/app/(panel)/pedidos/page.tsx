@@ -16,6 +16,10 @@ interface FilaPedido {
 }
 
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
+/** Días entre hoy y una fecha (AAAA-MM-DD); negativo si ya pasó. */
+const diasHasta = (fecha: string, desde: string) => Math.round((Date.parse(`${fecha}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 86400000);
+const textoPlazo = (d: number) => d < 0 ? `vencida hace ${-d} ${-d === 1 ? 'día' : 'días'}` : d === 0 ? 'vence hoy' : d === 1 ? 'mañana' : `en ${d} días`;
 
 /** Pedidos de clientes con su programa de envíos. */
 export default async function PaginaPedidos({ searchParams }: { searchParams: Promise<{ estado?: string; cliente?: string; q?: string }> }) {
@@ -48,6 +52,10 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   const pedidos = (data ?? []) as unknown as FilaPedido[];
   const fechaHoy = hoy();
   const hayFiltros = !!(sp.estado || sp.cliente || q);
+  const abiertos = pedidos.filter((p) => ['borrador', 'confirmado', 'en_ejecucion'].includes(p.estado));
+  const tnPedidas = abiertos.reduce((t, p) => t + Number(p.toneladas), 0);
+  const tnSinProgramar = abiertos.reduce((t, p) => t + Math.max(0, Number(p.toneladas) - toneladasVivas(p.envios)), 0);
+  const vencidos = abiertos.filter((p) => { const x = proximaEntrega(p.envios); return (x && x < fechaHoy) || p.entrega_hasta < fechaHoy; }).length;
 
   return (
     <section className="tarjeta">
@@ -83,8 +91,13 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
         </div>
       </FiltrosAutomaticos>
 
-      <p style={{ fontSize: 14, color: 'var(--gris)' }} role="status">
-        {pedidos.length === 0 ? 'Sin pedidos' : `${pedidos.length} ${pedidos.length === 1 ? 'pedido' : 'pedidos'}${pedidos.length === 200 ? ' (los 200 más nuevos)' : ''}`}
+      <p className="resumen-pedidos" role="status">
+        <span><strong>{pedidos.length === 0 ? 'Sin pedidos' : `${pedidos.length} ${pedidos.length === 1 ? 'pedido' : 'pedidos'}`}</strong>{pedidos.length === 200 ? ' (los 200 más nuevos)' : ''}</span>
+        {abiertos.length > 0 && <>
+          <span>Pedido abierto: <strong>{formatoToneladas(tnPedidas)}</strong></span>
+          <span className={tnSinProgramar > 0 ? 'resumen-atencion' : undefined}>Sin programar: <strong>{formatoToneladas(tnSinProgramar)}</strong></span>
+          {vencidos > 0 && <span className="resumen-alerta">Con fecha vencida: <strong>{vencidos}</strong></span>}
+        </>}
       </p>
       {pedidos.length === 0 && !hayFiltros && puedeCargar && (
         <p>Todavía no hay pedidos. Cree el primero con «Nuevo pedido» o importe su planilla con «Importar desde Excel».</p>
@@ -99,20 +112,31 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
               const pct = Math.round((programado / Number(p.toneladas)) * 100);
               const abierto = ['borrador', 'confirmado', 'en_ejecucion'].includes(p.estado);
               const atrasado = !!proxima && proxima < fechaHoy;
+              const plazo = diasHasta(p.entrega_hasta, fechaHoy);
               return (
                 <tr key={p.id}>
-                  <td><Link href={`/pedidos/${p.id}`}>{p.codigo}</Link></td>
-                  <td data-etiqueta="Cliente">{p.cliente?.razon_social}</td>
+                  <td><Link className="codigo-pedido" href={`/pedidos/${p.id}`}>{p.codigo}</Link></td>
+                  <td data-etiqueta="Cliente"><strong>{p.cliente?.razon_social}</strong></td>
                   <td data-etiqueta="Orden de compra">{p.orden_compra ?? '—'}</td>
                   <td data-etiqueta="Producto">{p.producto}</td>
-                  <td data-etiqueta="Destino">{p.incoterm} {p.destino?.nombre} ({p.destino?.pais})</td>
+                  <td data-etiqueta="Destino">
+                    <span className="incoterm" title="Incoterm">{p.incoterm}</span> {p.destino?.nombre}
+                    {p.destino?.pais && <span className="sub-celda">{NOMBRE_PAIS[p.destino.pais] ?? p.destino.pais}</span>}
+                  </td>
                   <td data-etiqueta="Pedido" className="numero">{formatoToneladas(Number(p.toneladas))}</td>
                   <td data-etiqueta="Programado" className="numero">
-                    {formatoToneladas(programado)} <span className={abierto && pct < 97 ? 'docs-faltan' : 'ayuda-campo'} style={{ display: 'inline' }}>({pct} %)</span>
+                    <span className="programado-celda">
+                      {formatoToneladas(programado)}
+                      <span className={`barra-programado${abierto && pct < 97 ? ' falta' : ''}`} aria-hidden="true"><span style={{ width: `${Math.min(100, pct)}%` }} /></span>
+                      <span className={abierto && pct < 97 ? 'docs-faltan' : 'ayuda-campo'}>{pct} %{abierto && pct < 97 ? ' · falta programar' : ''}</span>
+                    </span>
                   </td>
-                  <td data-etiqueta="Fecha límite" style={{ whiteSpace: 'nowrap' }}>{formatoFecha(p.entrega_hasta)}</td>
+                  <td data-etiqueta="Fecha límite" style={{ whiteSpace: 'nowrap' }}>
+                    {formatoFecha(p.entrega_hasta)}
+                    {abierto && <span className={`sub-celda${plazo < 0 ? ' plazo-vencido' : plazo <= 7 ? ' plazo-cerca' : ''}`}>{textoPlazo(plazo)}</span>}
+                  </td>
                   <td data-etiqueta="Próxima entrega" style={{ whiteSpace: 'nowrap' }}>
-                    {proxima ? <>{formatoFecha(proxima)}{atrasado && <span className="docs-faltan"> · vencida</span>}</> : '—'}
+                    {proxima ? <>{formatoFecha(proxima)}{atrasado && <span className="sub-celda plazo-vencido">vencida</span>}</> : <span className="ayuda-campo">{abierto ? 'sin envíos' : '—'}</span>}
                   </td>
                   <td data-etiqueta="Estado"><span className={`etiqueta pedido-${p.estado}`}>{ESTADO_PEDIDO[p.estado] ?? p.estado}</span></td>
                 </tr>
