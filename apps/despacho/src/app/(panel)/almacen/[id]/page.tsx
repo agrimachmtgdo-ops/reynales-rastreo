@@ -59,7 +59,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
           <span className={`etiqueta carga-${estado}`}>{TEXTO_ESTADO_CARGA[estado]}</span>
           {!enFabrica && <span className={`etiqueta ${c.etapa}`}>{ETIQUETA_ETAPA[c.etapa]}</span>}
         </div>
-        <dl className="datos-camion">
+        <dl className="ficha-datos">
           <div><dt>Cliente y destino</dt><dd><strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> → {c.mision?.destino?.nombre ?? '—'}</dd></div>
           <div><dt>Misión</dt><dd><Link href={`/misiones/${c.mision_id}`}>{c.mision?.codigo}</Link></dd></div>
           {mismoNombre(chofer, transportista)

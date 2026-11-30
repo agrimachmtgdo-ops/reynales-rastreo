@@ -41,10 +41,15 @@ export default function AvisosChofer({
   const ahora = Date.now();
   const sinLeer = avisos.some((av) => estado(av, ahora).clase === 'aviso-alerta');
   return (
-    <details className="avisos-chofer no-imprimir" open={sinLeer || undefined}>
+    <details className={`avisos-chofer no-imprimir${avisos.length === 0 ? ' vacio' : ''}`} open={sinLeer || undefined}>
       <summary>
         Avisos al chofer{avisos.length > 0 ? ` (${avisos.length})` : ''}
-        {sinLeer && <span className="aviso-alerta"> · sin «Entendido»</span>}
+        {sinLeer
+          ? <span className="aviso-alerta"> · sin «Entendido»</span>
+          : <span className="detalle-avisos">
+              {avisos.length === 0 ? '· ninguno enviado' : `· último ${formatoHora(avisos[0]?.creado_en ?? null)}`}
+              {abierto && puedeEnviar ? ' · toque para enviar uno' : ''}
+            </span>}
       </summary>
       {avisos.length > 0 && (
         <ul className="lista-avisos">

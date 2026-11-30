@@ -40,6 +40,7 @@ export default function CargaCamion({
   const sinLotes = salioSinLotes(camion);
   /** Hay pesaje real: ticket o peso bruto. Sin eso, toneladas_cargadas es lo previsto al armar la misión. */
   const pesado = Boolean(camion.ticket_balanza || camion.peso_bruto_kg);
+  const salioSinPesar = !pesado && camion.etapa !== 'programado' && camion.etapa !== 'cancelado' && (camion.tramo ?? 1) === 1;
   const productoBase = productos.find((p) => p.id === productoMision) ?? null;
   const sugerida = presentacionSugerida(productoBase?.presentacion) ?? 'saco_50';
   const resumen = [
@@ -48,7 +49,7 @@ export default function CargaCamion({
   ].filter(Boolean).join(' · ');
 
   return (
-    <details className="carga-camion agregar" open={abierto || (comparacion?.fuera ?? false)}>
+    <details id={`carga-${camion.id}`} className="carga-camion agregar" open={abierto || salioSinPesar || (comparacion?.fuera ?? false)}>
       <summary>
         Carga del camión: <strong>{resumen}</strong>
         {sinLotes && <span className="etiqueta sin-peso">Sin lotes</span>}
@@ -147,7 +148,7 @@ export default function CargaCamion({
         </p>
       )}
       {puedeEditar && camion.etapa !== 'cancelado' && (
-        <details className="agregar no-imprimir">
+        <details className="agregar no-imprimir" open={salioSinPesar || undefined}>
           <summary>{pesado ? 'Corregir balanza' : 'Registrar balanza'}</summary>
           <FormularioAccion accion={registrarBalanza.bind(null, camion.id, misionId)} boton="Guardar balanza" claseBoton="boton secundario" cancelar>
             <div className="rejilla">
