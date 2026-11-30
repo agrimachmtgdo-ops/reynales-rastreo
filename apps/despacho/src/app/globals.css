@@ -1613,3 +1613,19 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .etiqueta-estado.gris { background: #eeeae4; color: #6b5a4a; }
 .placa-tabla { display: inline-block; padding: 2px 8px; border: 1.5px solid var(--cafe); border-radius: 4px; background: #fff; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; letter-spacing: .06em; color: var(--cafe); }
 .campo-placa { text-transform: uppercase; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; }
+
+/* ---- Ubicaciones y Rutas (rediseño de la tabla y las tarjetas) ---- */
+.tipo-ubicacion { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
+.tipo-ubicacion::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #9a8f80; flex: none; }
+.tipo-ubicacion.fabrica::before { background: var(--verde, #00963F); }
+.tipo-ubicacion.frontera::before { background: var(--dorado, #E2A900); }
+.tipo-ubicacion.destino::before { background: #c0392b; }
+.tipo-ubicacion.punto_ruta::before { background: #1d4f80; }
+.resumen-rutas { font-weight: 600; color: var(--cafe) !important; }
+.lista-rutas > .panel-nuevo { margin-bottom: 16px; }
+.lista-rutas > .panel-nuevo[open] > form { padding: 8px 16px 16px; }
+.trayecto h3 { font-size: 15px; }
+.ruta { padding: 10px 12px; }
+.ruta-datos { font-size: 15px; color: var(--tinta); }
+.ruta-datos b { color: var(--cafe); }
+.ruta-acciones { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--borde); }

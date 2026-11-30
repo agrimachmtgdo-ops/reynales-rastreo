@@ -33,12 +33,28 @@ const TIPO_UBICACION: Record<string, string> = {
   destino: 'Destino',
   punto_ruta: 'Punto de ruta',
 };
+const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 
 type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
 const nombreTransportista = (f: Fila) => (f.transportista as { razon_social: string } | null)?.razon_social ?? '';
 /** Pestañas con formulario por secciones (título a la izquierda, campos a la derecha). */
 const CON_SECCIONES: string[] = ['productos', 'clientes', 'transportistas', 'conductores', 'vehiculos'];
+
+/** «9 activas: 2 fábricas, 4 fronteras y 3 destinos». */
+function resumenUbicaciones(filas: Fila[]) {
+  const activas = filas.filter((f) => f.activo !== false);
+  const plural: Record<string, [string, string]> = {
+    fabrica: ['fábrica', 'fábricas'], frontera: ['frontera', 'fronteras'], destino: ['destino', 'destinos'], punto_ruta: ['punto de ruta', 'puntos de ruta'],
+  };
+  const partes = Object.keys(plural)
+    .map((t) => [t, activas.filter((f) => f.tipo === t).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([t, n]) => `${n} ${plural[t]![n === 1 ? 0 : 1]}`);
+  const lista = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : partes[0] ?? '';
+  const inactivas = filas.length - activas.length;
+  return `${activas.length} ${activas.length === 1 ? 'activa' : 'activas'}${lista ? `: ${lista}` : ''}${inactivas ? ` · ${inactivas} ${inactivas === 1 ? 'inactiva' : 'inactivas'}` : ''}`;
+}
 
 /** «2026-11-28» → «28/11/2026». */
 const fechaCorta = (d?: string) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
@@ -221,11 +237,14 @@ export default async function PaginaCatalogos({
     ),
     ubicaciones: (
       <div className="tabla-desplazable"><table>
-        <thead><tr><th>Nombre</th><th>Tipo</th><th>Ciudad</th><th>País</th><th>Radio</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>Ubicación</th><th>Tipo</th><th>Ciudad</th><th>Radio de llegada</th><th>Estado</th><th><span className="solo-lector">Acciones</span></th></tr></thead>
         <tbody>{filas.map((u) => (
           <tr key={u.id} className={claseFila(u)}>
-            <td>{v(u, 'nombre')}</td><td>{TIPO_UBICACION[String(u.tipo)] ?? v(u, 'tipo')}</td><td>{v(u, 'ciudad')}</td><td>{v(u, 'pais')}</td>
-            <td>{v(u, 'radio_m')} m</td><td>{u.activo ? 'Activa' : 'Inactiva'}</td>
+            <td><strong>{v(u, 'nombre')}</strong>{(u.lat == null || u.lon == null) && <span className="sub-celda"><span className="etiqueta-estado alerta">Sin punto en el mapa</span></span>}</td>
+            <td><span className={`tipo-ubicacion ${String(u.tipo)}`}>{TIPO_UBICACION[String(u.tipo)] ?? v(u, 'tipo')}</span></td>
+            <td>{v(u, 'ciudad') ?? <span className="vacio">—</span>}<span className="sub-celda">{NOMBRE_PAIS[String(u.pais)] ?? v(u, 'pais')}</span></td>
+            <td className="celda-telefono">{u.radio_m != null ? `${Number(u.radio_m).toLocaleString('es-BO')} m` : <span className="vacio">—</span>}</td>
+            <td>{u.activo ? <span className="etiqueta-estado ok">Activa</span> : <span className="etiqueta-estado gris">Inactiva</span>}</td>
             <td className="acciones">{enlaceEditar(u)} {botonActivo('ubicaciones', u)}</td>
           </tr>
         ))}</tbody>
@@ -278,6 +297,14 @@ export default async function PaginaCatalogos({
         {sp.guardado && !editando && <div role="status" className="mensaje-ok">Cambios guardados.</div>}
         {error && <div className="mensaje-error">No se pudo cargar la lista: {error.message}</div>}
 
+        {pestana === 'ubicaciones' && !editando && (
+          <div className="cabecera-catalogo">
+            <div>
+              <h2>Ubicaciones</h2>
+              <p>{resumenUbicaciones(filas)}. Al entrar en el radio de llegada, el sistema marca la llegada del camión.</p>
+            </div>
+          </div>
+        )}
         {pestana === 'productos' && (
           <div className="cabecera-catalogo">
             <div>
@@ -288,7 +315,7 @@ export default async function PaginaCatalogos({
         )}
         {editando ? (
           <div className={CON_SECCIONES.includes(pestana) ? 'edicion panel-edicion' : 'edicion'}>
-            <h2>Editar {singular}{pestana === 'productos' ? ` · ${v(editando, 'nombre')}` : pestana === 'clientes' || pestana === 'transportistas' ? ` · ${v(editando, 'razon_social')}` : pestana === 'conductores' ? ` · ${v(editando, 'nombre')}` : pestana === 'vehiculos' ? ` · ${v(editando, 'placa')}` : ''}</h2>
+            <h2>Editar {singular}{pestana === 'productos' ? ` · ${v(editando, 'nombre')}` : pestana === 'clientes' || pestana === 'transportistas' ? ` · ${v(editando, 'razon_social')}` : pestana === 'conductores' ? ` · ${v(editando, 'nombre')}` : pestana === 'vehiculos' ? ` · ${v(editando, 'placa')}` : pestana === 'ubicaciones' ? ` · ${v(editando, 'nombre')}` : ''}</h2>
             <FormularioCatalogo
               key={editando.id}
               accion={actualizarRegistro.bind(null, pestana, editando.id)}
@@ -353,14 +380,16 @@ export default async function PaginaCatalogos({
             </FormularioCatalogo>
           </details>
         ) : (
-          <details className="agregar">
-            <summary>+ Agregar {singular}</summary>
-            <FormularioCatalogo accion={crear} boton={`Guardar ${singular}`}>
-              {campos[pestana]()}
+          <details className="agregar panel-nuevo" open={filas.length === 0}>
+            <summary>
+              <span className="si-cerrado">+ Agregar ubicación</span>
+              <span className="si-abierto"><strong>Nueva ubicación</strong><span>Busque el lugar, marque el punto exacto en el mapa y revise el radio de llegada.</span></span>
+            </summary>
+            <FormularioCatalogo accion={crear} boton="Guardar ubicación">
+              {campos.ubicaciones()}
             </FormularioCatalogo>
           </details>
         )}
-        {!CON_SECCIONES.includes(pestana) && <p className="ayuda"><span className="obligatorio">*</span> Dato obligatorio.</p>}
         {pestana === 'clientes' && esAdmin && requisitosData && !editando && <ReglasGenerales generales={generales} />}
 
         {filas.length === 0 ? <p className="vacio-catalogo">Todavía no hay registros. Use «Agregar {singular}».</p> : tablas[pestana]}
