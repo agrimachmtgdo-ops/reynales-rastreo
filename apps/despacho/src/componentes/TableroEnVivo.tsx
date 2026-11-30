@@ -9,7 +9,7 @@ import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import { salioSinLotes } from '@/lib/lotes';
 import { CLAVE_MAPA_GOOGLE, type EstelaCamion, type RutaMision } from '@/lib/mapa-google';
 import {
-  diagnosticoTelefono, duracion, enlaceWhatsApp, formatoHora, grupoDe, haceCuanto, minutosDetenido, MINUTOS_DETENIDO, prioridad, textoEmergencia,
+  demoraActiva, diagnosticoTelefono, duracion, enlaceWhatsApp, formatoHora, grupoDe, haceCuanto, minutosDetenido, MINUTOS_DETENIDO, prioridad, textoDemora, textoEmergencia,
   type AsignacionEnVivo, type Grupo,
 } from '@/lib/tipos';
 
@@ -193,6 +193,9 @@ export default function TableroEnVivo({
                   ultima_senal: nueva.ultima_senal ?? a.ultima_senal,
                   detenido_desde: nueva.detenido_desde !== undefined ? nueva.detenido_desde : a.detenido_desde,
                   desvio_desde: nueva.desvio_desde !== undefined ? nueva.desvio_desde : a.desvio_desde,
+                  demora_motivo: nueva.demora_motivo !== undefined ? nueva.demora_motivo : a.demora_motivo,
+                  demora_desde: nueva.demora_desde !== undefined ? nueva.demora_desde : a.demora_desde,
+                  demora_hasta: nueva.demora_hasta !== undefined ? nueva.demora_hasta : a.demora_hasta,
                 }
               : a,
           );
@@ -385,6 +388,11 @@ export default function TableroEnVivo({
                   const d = diagnosticoTelefono(a);
                   return d && <span className={d.grave ? 'detalle alerta' : 'detalle'}>{d.texto}</span>;
                 })()}
+                {demoraActiva(a, ahora) && (
+                  <span className="etiqueta demora" title={`Avisó el chofer a las ${formatoHora(a.demora_desde ?? null)}; la alerta de detención vuelve a las ${formatoHora(a.demora_hasta ?? null)}`}>
+                    Demora avisada: {textoDemora(a.demora_motivo)} · hasta {formatoHora(a.demora_hasta ?? null).split(' ').pop()}
+                  </span>
+                )}
                 {a.emergencia_en && <span className="etiqueta emergencia">EMERGENCIA: {textoEmergencia(a.emergencia_motivo)}</span>}
                 {(a.tramo ?? 1) === 1 && a.toneladas_cargadas == null && a.etapa !== 'programado' && a.etapa !== 'cancelado' && (
                   <span className="etiqueta sin-peso">Sin peso de balanza</span>

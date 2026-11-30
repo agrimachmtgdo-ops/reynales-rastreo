@@ -1,6 +1,6 @@
 // Contenido del globo de un camión en los mapas de Google (solo navegador; texto seguro, sin HTML).
 import { ETIQUETA_ETAPA, MARCA } from '@reynales/shared';
-import { estaDetenido, formatoHora, haceCuanto, textoEmergencia, type AsignacionEnVivo } from './tipos';
+import { demoraActiva, estaDetenido, formatoHora, haceCuanto, textoDemora, textoEmergencia, type AsignacionEnVivo } from './tipos';
 import { MORADO_DETENIDO } from './colores-flota';
 import type { AvanceCamion, RutaDeMision } from './mapa-google';
 
@@ -27,6 +27,7 @@ export function detalleCamion(
     if (estaDetenido(a, Date.now(), minDetenido)) {
       linea(`Detenido: sin moverse ${haceCuanto(a.detenido_desde ?? null).replace('hace ', 'desde hace ')}`, true, MORADO_DETENIDO);
     }
+    if (demoraActiva(a)) linea(`Demora avisada por el chofer: ${textoDemora(a.demora_motivo)} (hasta ${formatoHora(a.demora_hasta ?? null)})`, true);
     if (a.emergencia_en) linea(`EMERGENCIA: ${textoEmergencia(a.emergencia_motivo)}`, true, MARCA.rojo);
     if (a.mision) linea(`${a.mision.codigo} → ${a.mision.destino?.nombre ?? ''}`);
     linea(`${a.ultima_velocidad_kmh ?? 0} km/h · posición de ${haceCuanto(a.ultima_senal)} (${formatoHora(a.ultima_senal)})`);

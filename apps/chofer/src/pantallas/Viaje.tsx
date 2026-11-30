@@ -14,6 +14,7 @@ import type { Viaje as TViaje } from '../tipos';
 import { mensajeSimple } from '../mensajes';
 import Emergencia from '../Emergencia';
 import AjustesTelefono from './AjustesTelefono';
+import AvisarDemora from './AvisarDemora';
 import Entrega from './Entrega';
 
 const VELOCIDAD_BLOQUEO_KMH = 10;
@@ -49,10 +50,14 @@ export default function Viaje({
   // Mientras el chofer llena la entrega, la pantalla no se refresca sola.
   const entregandoRef = useRef(false);
   entregandoRef.current = entregando;
+  const avisandoRef = useRef(false);
   // El servidor aún no tiene la prueba de entrega: se usa la confirmación simple.
   const [sinPrueba, setSinPrueba] = useState(false);
   // GPS apagado o permiso quitado durante el viaje (se revisa cada 5 s con la pantalla abierta).
   const [problema, setProblema] = useState<'gps' | 'permiso' | null>(null);
+  // Pantalla «Avisar demora».
+  const [avisando, setAvisando] = useState(false);
+  avisandoRef.current = avisando;
 
   const refrescar = useCallback(async () => {
     const s = await leerEstado();
@@ -78,7 +83,7 @@ export default function Viaje({
       }
       await refrescar();
     })();
-    const reloj = setInterval(() => { if (!entregandoRef.current) void refrescar(); }, 5000);
+    const reloj = setInterval(() => { if (!entregandoRef.current && !avisandoRef.current) void refrescar(); }, 5000);
     return () => clearInterval(reloj);
   }, [viaje, refrescar]);
 
@@ -217,6 +222,8 @@ export default function Viaje({
   // País donde está el camión: Bolivia hasta cruzar la frontera; después, el del destino.
   const paisActual = etapa === 'cruzo_frontera' || estado?.modoPeru ? viaje.destino_pais : 'BO';
   const viajeAbierto = etapa !== 'entregado' && etapa !== 'cancelado' && !estado?.sinAcceso;
+  // «Avisar demora» solo con el viaje en camino (después de «Iniciar viaje» y antes de entregar).
+  const puedeAvisarDemora = viajeAbierto && ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'].includes(etapa);
 
   async function entregaRegistrada({ quedan, fotos }: { quedan: number; fotos: number }) {
     await guardarEstado({ etapa: 'entregado' });
@@ -252,6 +259,10 @@ export default function Viaje({
     );
   }
 
+  if (avisando) {
+    return <AvisarDemora viaje={viaje} emergencia={<Emergencia viaje={viaje} pais={paisActual} />} alVolver={() => { setAvisando(false); void refrescar(); }} />;
+  }
+
   if (revisando) {
     return (
       <AjustesTelefono
@@ -267,23 +278,7 @@ export default function Viaje({
   return (
     <View style={e.pantalla}>
       <ScrollView contentContainerStyle={e.contenido}>
-        <Image source={require('../../assets/logo.png')} style={[e.logo, { height: 50 }]} />
-        <View style={e.tarjeta}>
-          <Text style={e.etiqueta}>Misión {viaje.mision_codigo}</Text>
-          <Text style={e.titulo}>{viaje.destino}</Text>
-          <Text style={e.texto}>Placa {viaje.placa} · {viaje.conductor}</Text>
-          <Text style={[e.texto, { fontFamily: F.negrita, color: MARCA.verdeOscuro }]}>{ETIQUETA_ETAPA[etapa]}</Text>
-        </View>
-
-        <View style={[e.tarjeta, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
-          <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: estadoTexto.color }} />
-          <View style={{ flex: 1 }}>
-            <Text style={e.etiqueta}>{estadoTexto.texto}</Text>
-            {activo && <Text style={e.textoChico}>{textoUltimoEnvio}</Text>}
-            <Text style={e.textoChico}>Datos usados en este viaje: {mb} MB{estado?.modoPeru ? ' · modo exterior (ahorro de roaming)' : ''}</Text>
-          </View>
-        </View>
-
+        {/* 1. Lo urgente arriba: GPS o permiso, o teléfono sin acceso. */}
         {viajeAbierto && problema && (
           <View style={[e.tarjeta, { borderColor: MARCA.rojo, borderWidth: 3, gap: 10 }]} accessibilityRole="alert">
             <Text style={e.titulo}>{problema === 'gps' ? 'El GPS está apagado' : 'La app perdió el permiso de ubicación'}</Text>
@@ -300,12 +295,8 @@ export default function Viaje({
           </View>
         )}
 
-        {viajeAbierto && <Emergencia viaje={viaje} pais={paisActual} />}
-
-        {error && <Text style={e.error}>{error}</Text>}
-
         {estado?.sinAcceso && (
-          <View style={[e.tarjeta, { borderColor: MARCA.dorado, borderWidth: 2 }]}>
+          <View style={[e.tarjeta, { borderColor: MARCA.dorado, borderWidth: 2 }]} accessibilityRole="alert">
             <Text style={e.titulo}>Avise a despacho</Text>
             <Text style={e.texto}>
               Este teléfono perdió el acceso al viaje y el rastreo se detuvo. Pida a despacho un código nuevo y actívelo.
@@ -313,6 +304,20 @@ export default function Viaje({
           </View>
         )}
 
+        {/* 2. Destino y etapa en letra grande. */}
+        <View style={[e.tarjeta, { gap: 4 }]}>
+          <Text style={e.etiqueta}>Destino</Text>
+          <Text style={[e.titulo, { fontSize: 28, lineHeight: 34 }]}>{viaje.destino}</Text>
+          <Text style={[e.titulo, { fontSize: 20, color: MARCA.verdeOscuro }]}>{ETIQUETA_ETAPA[etapa]}</Text>
+          <Text style={e.texto}>Misión {viaje.mision_codigo} · Placa {viaje.placa}</Text>
+        </View>
+
+        {/* 3. EMERGENCIA siempre a mano. */}
+        {viajeAbierto && <Emergencia viaje={viaje} pais={paisActual} />}
+
+        {error && <Text style={e.error}>{error}</Text>}
+
+        {/* 4. El siguiente paso y los botones secundarios. */}
         {enMovimiento ? (
           <View style={[e.tarjeta, { backgroundColor: MARCA.cafe }]}>
             <Text style={[e.titulo, { color: MARCA.blanco }]}>Conduzca con seguridad</Text>
@@ -333,13 +338,16 @@ export default function Viaje({
                   <Boton texto={siguiente.texto} variante={siguiente.variante} onPress={() => pedir(siguiente.etapa)} cargando={cargando} />
                 )}
                 {entregaSecundaria && (
-                  <Pressable onPress={() => pedir('entregado')} accessibilityRole="button" style={{ paddingVertical: 14, alignItems: 'center' }}>
-                    <Text style={[e.etiqueta, { textDecorationLine: 'underline' }]}>Ya entregué la carga</Text>
+                  <Pressable onPress={() => pedir('entregado')} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center', alignItems: 'center' }}>
+                    <Text style={[e.texto, { fontFamily: F.semi, textDecorationLine: 'underline' }]}>Ya entregué la carga</Text>
                   </Pressable>
+                )}
+                {puedeAvisarDemora && (
+                  <Boton texto="Avisar demora" variante="dorado" onPress={() => setAvisando(true)} />
                 )}
                 {viaje.telefono_coordinador && (
                   <Boton
-                    texto="WhatsApp al coordinador"
+                    texto="WhatsApp a despacho"
                     variante="cafe"
                     onPress={() => Linking.openURL(`https://wa.me/${viaje.telefono_coordinador!.replace(/[^0-9]/g, '')}`)}
                   />
@@ -349,6 +357,20 @@ export default function Viaje({
             )}
           </View>
         )}
+
+        {/* 5. Estado del envío y datos usados, al final. */}
+        <View style={[e.tarjeta, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+          <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: estadoTexto.color }} />
+          <View style={{ flex: 1 }}>
+            <Text style={e.etiqueta}>{estadoTexto.texto}</Text>
+            {activo && <Text style={e.textoChico}>{textoUltimoEnvio}</Text>}
+            {(estado?.demorasPendientes.length ?? 0) > 0 && (
+              <Text style={e.textoChico}>Aviso de demora guardado: se enviará al tener señal.</Text>
+            )}
+            <Text style={e.textoChico}>Datos usados en este viaje: {mb} MB{estado?.modoPeru ? ' · modo exterior (ahorro de roaming)' : ''}</Text>
+          </View>
+        </View>
+        <Image source={require('../../assets/logo.png')} style={[e.logo, { height: 40 }]} />
         <Text style={e.textoChico}>
           La ubicación se registra solo entre “Iniciar viaje” y “Entregado”. Sin señal, se guarda en el teléfono y se envía al recuperarla.
         </Text>
