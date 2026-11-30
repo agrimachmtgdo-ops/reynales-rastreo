@@ -39,6 +39,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270111000100_pedir_hasta.sql ]] && continue
   [[ "$f" == *20270112000100_tipos_tarifa.sql ]] && continue
   [[ "$f" == *20270113000100_respuesta_tarifa.sql ]] && continue
+  [[ "$f" == *20270114000100_seguridad_datos.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -313,4 +314,13 @@ echo "→ ida y vuelta de la reversión de la respuesta con forma de cobro"
 "${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.responder_solicitud(uuid, integer, numeric, text)'::regprocedure))" | grep -qx "$MD5_RS"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'solicitudes_camiones' and column_name = 'nota_respuesta'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270113000100_respuesta_tarifa.sql
+MD5_SDP=$("${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.seguimiento_documentos_publico(text, text)'::regprocedure))")
+MD5_POL=$("${PSQL[@]}" -d "$DB" -tA -c "select md5(string_agg(policyname || coalesce(qual, '') || coalesce(with_check, ''), '|' order by schemaname, tablename, policyname)) from pg_policies")
+"${PSQL[@]}" -d "$DB" -f migrations/20270114000100_seguridad_datos.sql
+"${PSQL[@]}" -d "$DB" -f tests/127_seguridad_datos.sql
+echo "→ ida y vuelta de la reversión de seguridad de datos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270114000100_seguridad_datos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.seguimiento_documentos_publico(text, text)'::regprocedure))" | grep -qx "$MD5_SDP"
+"${PSQL[@]}" -d "$DB" -tA -c "select md5(string_agg(policyname || coalesce(qual, '') || coalesce(with_check, ''), '|' order by schemaname, tablename, policyname)) from pg_policies" | grep -qx "$MD5_POL"
+"${PSQL[@]}" -d "$DB" -f migrations/20270114000100_seguridad_datos.sql
 echo "✔ Todas las pruebas pasaron"
