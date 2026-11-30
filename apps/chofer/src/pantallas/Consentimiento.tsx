@@ -7,8 +7,9 @@ import { e, F } from '../estilos';
 import { mensajeSimple } from '../mensajes';
 import type { Viaje } from '../tipos';
 
-// Lo esencial de la política, en palabras simples (el texto completo va debajo).
-const RESUMEN = [
+// Lo esencial de la política v1, en palabras simples (el texto completo va debajo).
+// Desde la v2 el resumen viene del servidor junto con la versión, para que nunca quede desfasado.
+const RESUMEN_V1 = [
   'Su ubicación se registra SOLO entre «Iniciar viaje» y «Entregado».',
   'La ve el personal de despacho de Industrias Reynales. El cliente ve el camión, nunca su nombre ni su teléfono.',
   'No se leen sus contactos, fotos, mensajes ni llamadas. Gasta pocos datos (menos de 3 MB por día).',
@@ -66,7 +67,7 @@ export default function Consentimiento({ viaje, alAceptar }: { viaje: Viaje; alA
         {viaje.politica ? (
           <>
             <View style={[e.tarjeta, { gap: 10 }]}>
-              {RESUMEN.map((punto, i) => (
+              {(viaje.politica?.resumen?.length ? viaje.politica.resumen : RESUMEN_V1).map((punto, i) => (
                 <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
                   <Text style={{ fontFamily: F.negrita, fontSize: 16, color: MARCA.verdeOscuro }}>{i + 1}.</Text>
                   <Text style={[e.texto, { flex: 1 }]}>{punto}</Text>

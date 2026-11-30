@@ -13,7 +13,7 @@ export async function cargarPruebas(supabase: Cliente, ids: string[]): Promise<P
   const { data, error } = await supabase.from('pruebas_entrega').select(SELECT_PRUEBA).in('asignacion_id', ids);
   if (error) return null;
   const pruebas = (data ?? []) as unknown as PruebaEntrega[];
-  const rutas = pruebas.flatMap((p) => p.fotos_subidas ?? []);
+  const rutas = pruebas.filter((p) => !p.fotos_borradas_en).flatMap((p) => p.fotos_subidas ?? []);
   if (rutas.length) {
     const { data: firmadas } = await supabase.storage.from('documentos').createSignedUrls(rutas, 60 * 30);
     const enlace = new Map((firmadas ?? []).map((f) => [f.path, f.signedUrl]));

@@ -16,5 +16,6 @@ export interface Viaje {
   conductor: string;
   telefono_coordinador: string | null;
   requiere_consentimiento: boolean;
-  politica: { version: string; texto: string } | null;
+  /** resumen: frases que se muestran antes del texto (desde la política v2; null en la v1). */
+  politica: { version: string; texto: string; resumen?: string[] | null } | null;
 }
