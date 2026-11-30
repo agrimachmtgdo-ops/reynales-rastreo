@@ -7,6 +7,8 @@ import SeccionOperadores from '@/componentes/SeccionOperadores';
 import CamposProducto from '@/componentes/CamposProducto';
 import CamposCliente from '@/componentes/CamposCliente';
 import CamposTransportista from '@/componentes/CamposTransportista';
+import CamposChofer from '@/componentes/CamposChofer';
+import CamposVehiculo from '@/componentes/CamposVehiculo';
 import PestanasCatalogo, { PESTANAS_CATALOGO, type PestanaCatalogo } from '@/componentes/PestanasCatalogo';
 import { TIPO_DOCUMENTO } from '@/lib/documentos';
 import { ReglasGenerales, RequisitosCliente, type Requisito } from '@/componentes/RequisitosDocumentos';
@@ -35,6 +37,9 @@ const TIPO_UBICACION: Record<string, string> = {
 type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
 const nombreTransportista = (f: Fila) => (f.transportista as { razon_social: string } | null)?.razon_social ?? '';
+/** Pestañas con formulario por secciones (título a la izquierda, campos a la derecha). */
+const CON_SECCIONES: string[] = ['productos', 'clientes', 'transportistas', 'conductores', 'vehiculos'];
+
 /** «2026-11-28» → «28/11/2026». */
 const fechaCorta = (d?: string) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
 
@@ -120,9 +125,6 @@ export default async function PaginaCatalogos({
   const editaRequisitos = permisos.editaOperacion || permisos.esComercial;
   const activos = filas.filter((f) => f.activo !== false).length;
   const editando = sp.editar ? filas.find((f) => f.id === sp.editar) : undefined;
-  const opcionesTransportista = (transportistasData ?? []).map((t) => (
-    <option key={t.id} value={t.id}>{t.razon_social}</option>
-  ));
   const url = (extra = '') => `/catalogos?pestana=${pestana}${extra}`;
   const enlaceEditar = (f: Fila) => <Link href={url(`&editar=${f.id}`)} scroll>Editar</Link>;
   const botonActivo = (tabla: 'conductores' | 'ubicaciones' | 'productos', f: Fila) => (
@@ -136,23 +138,8 @@ export default async function PaginaCatalogos({
   const campos: Record<Pestana, (f?: Fila) => React.ReactNode> = {
     clientes: (f) => <CamposCliente f={f} conVentana={conVentana} comerciales={esAdmin ? comerciales : undefined} />,
     transportistas: (f) => <CamposTransportista f={f} />,
-    conductores: (f) => (
-      <>
-        <label>Transportista <Req /><select name="transportista_id" required defaultValue={v(f, 'transportista_id')}>{opcionesTransportista}</select></label>
-        <label>Nombre completo <Req /><input name="nombre" required defaultValue={v(f, 'nombre')} /></label>
-        <label>CI (uso interno)<input name="ci" defaultValue={v(f, 'ci')} /></label>
-        <label>WhatsApp del chofer<input name="telefono" inputMode="tel" placeholder="+59171234567" defaultValue={v(f, 'telefono')} /></label>
-        <label>Licencia<input name="licencia" defaultValue={v(f, 'licencia')} /></label>
-      </>
-    ),
-    vehiculos: (f) => (
-      <>
-        <label>Transportista <Req /><select name="transportista_id" required defaultValue={v(f, 'transportista_id')}>{opcionesTransportista}</select></label>
-        <label>Placa <Req /><input name="placa" required placeholder="1234ABC" defaultValue={v(f, 'placa')} /></label>
-        <label>Marca<input name="marca" defaultValue={v(f, 'marca')} /></label>
-        <label>Capacidad (TN)<input name="capacidad_tn" inputMode="decimal" defaultValue={v(f, 'capacidad_tn')} /></label>
-      </>
-    ),
+    conductores: (f) => <CamposChofer f={f} transportistas={(transportistasData ?? []) as { id: string; razon_social: string }[]} />,
+    vehiculos: (f) => <CamposVehiculo f={f} transportistas={(transportistasData ?? []) as { id: string; razon_social: string }[]} />,
     ubicaciones: (f) => (
       <SelectorUbicacion
         nombre={v(f, 'nombre')}
@@ -211,8 +198,10 @@ export default async function PaginaCatalogos({
         <thead><tr><th>Chofer</th><th>Transportista</th><th>Teléfono</th><th>Estado</th><th></th></tr></thead>
         <tbody>{filas.map((c) => (
           <tr key={c.id} className={claseFila(c)}>
-            <td>{v(c, 'nombre')}</td><td>{nombreTransportista(c)}</td><td>{v(c, 'telefono')}</td>
-            <td>{c.activo ? 'Activo' : 'Inactivo'}</td>
+            <td><strong>{v(c, 'nombre')}</strong>{v(c, 'licencia') && <span className="sub-celda">Licencia {v(c, 'licencia')}</span>}</td>
+            <td>{nombreTransportista(c)}</td>
+            <td className="celda-telefono">{v(c, 'telefono') ?? <span className="etiqueta-estado alerta" title="No se le puede enviar la invitación del viaje">Sin WhatsApp</span>}</td>
+            <td>{c.activo ? <span className="etiqueta-estado ok">Activo</span> : <span className="etiqueta-estado gris">Inactivo</span>}</td>
             <td className="acciones">{enlaceEditar(c)} {botonActivo('conductores', c)}</td>
           </tr>
         ))}</tbody>
@@ -223,7 +212,8 @@ export default async function PaginaCatalogos({
         <thead><tr><th>Placa</th><th>Marca</th><th>Capacidad</th><th>Transportista</th><th></th></tr></thead>
         <tbody>{filas.map((x) => (
           <tr key={x.id}>
-            <td>{v(x, 'placa')}</td><td>{v(x, 'marca')}</td><td>{x.capacidad_tn ? `${v(x, 'capacidad_tn')} TN` : ''}</td>
+            <td><span className="placa-tabla">{v(x, 'placa')}</span></td><td>{v(x, 'marca') ?? <span className="vacio">—</span>}</td>
+            <td className="celda-telefono">{x.capacidad_tn ? `${Number(x.capacidad_tn).toLocaleString('es-BO')} t` : <span className="vacio">—</span>}</td>
             <td>{nombreTransportista(x)}</td><td className="acciones">{enlaceEditar(x)}</td>
           </tr>
         ))}</tbody>
@@ -297,14 +287,14 @@ export default async function PaginaCatalogos({
           </div>
         )}
         {editando ? (
-          <div className={pestana === 'productos' || pestana === 'clientes' || pestana === 'transportistas' ? 'edicion panel-edicion' : 'edicion'}>
-            <h2>Editar {singular}{pestana === 'productos' ? ` · ${v(editando, 'nombre')}` : pestana === 'clientes' || pestana === 'transportistas' ? ` · ${v(editando, 'razon_social')}` : ''}</h2>
+          <div className={CON_SECCIONES.includes(pestana) ? 'edicion panel-edicion' : 'edicion'}>
+            <h2>Editar {singular}{pestana === 'productos' ? ` · ${v(editando, 'nombre')}` : pestana === 'clientes' || pestana === 'transportistas' ? ` · ${v(editando, 'razon_social')}` : pestana === 'conductores' ? ` · ${v(editando, 'nombre')}` : pestana === 'vehiculos' ? ` · ${v(editando, 'placa')}` : ''}</h2>
             <FormularioCatalogo
               key={editando.id}
               accion={actualizarRegistro.bind(null, pestana, editando.id)}
               boton="Guardar cambios"
               cancelar={url()}
-              secciones={pestana === 'productos' || pestana === 'clientes' || pestana === 'transportistas'}
+              secciones={CON_SECCIONES.includes(pestana)}
             >
               {campos[pestana](editando)}
             </FormularioCatalogo>
@@ -340,6 +330,18 @@ export default async function PaginaCatalogos({
               {campos.transportistas()}
             </FormularioCatalogo>
           </details>
+        ) : pestana === 'conductores' || pestana === 'vehiculos' ? (
+          <details className="agregar panel-nuevo" open={filas.length === 0}>
+            <summary>
+              <span className="si-cerrado">+ Agregar {singular}</span>
+              <span className="si-abierto"><strong>Nuevo {singular}</strong><span>{pestana === 'conductores'
+                ? 'Un chofer que ya hizo viajes no se borra: se desactiva y deja de ofrecerse al armar misiones.'
+                : 'Si el transportista aún no existe, regístrelo primero en la pestaña Transportistas.'}</span></span>
+            </summary>
+            <FormularioCatalogo accion={crear} boton={`Guardar ${singular}`} secciones>
+              {campos[pestana]()}
+            </FormularioCatalogo>
+          </details>
         ) : pestana === 'productos' ? (
           <details className="agregar panel-nuevo" open={filas.length === 0}>
             <summary>
@@ -358,7 +360,7 @@ export default async function PaginaCatalogos({
             </FormularioCatalogo>
           </details>
         )}
-        {pestana !== 'productos' && pestana !== 'clientes' && pestana !== 'transportistas' && <p className="ayuda"><span className="obligatorio">*</span> Dato obligatorio.</p>}
+        {!CON_SECCIONES.includes(pestana) && <p className="ayuda"><span className="obligatorio">*</span> Dato obligatorio.</p>}
         {pestana === 'clientes' && esAdmin && requisitosData && !editando && <ReglasGenerales generales={generales} />}
 
         {filas.length === 0 ? <p className="vacio-catalogo">Todavía no hay registros. Use «Agregar {singular}».</p> : tablas[pestana]}
