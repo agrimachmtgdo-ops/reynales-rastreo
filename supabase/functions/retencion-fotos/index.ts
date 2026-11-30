@@ -9,7 +9,11 @@
 // así que llamarla antes de tiempo no borra nada que no tocara. Por eso no exige sesión
 // (igual que la renovación diaria de rutas).
 //
-// Salida (JSON): { pruebas, archivos, errores }
+// Desde la entrega A2 también borra las fotos de los avisos de demora (mismo plazo):
+// fotos_demora_vencidas y marcar_fotos_demora_borradas (migración 20270106000100). Si esa
+// migración aún no está aplicada, se salta sin error.
+//
+// Salida (JSON): { pruebas, demoras, archivos, errores }
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
 const LOTE = 100;
@@ -57,7 +61,37 @@ Deno.serve(async () => {
     if (fallidas.size > 0) break;
   }
 
-  return json({ pruebas, archivos, errores }, errores.length ? 207 : 200);
+  // Fotos de los avisos de demora: una foto por aviso.
+  let demoras = 0;
+  for (let vuelta = 0; vuelta < 5; vuelta++) {
+    const { data, error } = await supabase.rpc('fotos_demora_vencidas', { p_limite: 200 });
+    if (error) {
+      if (!/fotos_demora_vencidas|PGRST202|42883/.test(`${error.code} ${error.message}`)) errores.push(error.message);
+      break;
+    }
+    const filas = (data ?? []) as { evento_id: string; ruta: string }[];
+    if (filas.length === 0) break;
+    const listos: string[] = [];
+    for (let i = 0; i < filas.length; i += LOTE) {
+      const grupo = filas.slice(i, i + LOTE);
+      const { error: errBorrar } = await supabase.storage.from('documentos').remove(grupo.map((f) => f.ruta));
+      if (errBorrar) errores.push(errBorrar.message);
+      else {
+        archivos += grupo.length;
+        listos.push(...grupo.map((f) => f.evento_id));
+      }
+    }
+    if (listos.length === 0) break;
+    const { data: marcadas, error: errMarcar } = await supabase.rpc('marcar_fotos_demora_borradas', { p_eventos: listos });
+    if (errMarcar) {
+      errores.push(errMarcar.message);
+      break;
+    }
+    demoras += Number(marcadas ?? 0);
+    if (listos.length < filas.length) break;
+  }
+
+  return json({ pruebas, demoras, archivos, errores }, errores.length ? 207 : 200);
 });
 
 function json(cuerpo: unknown, estado = 200) {

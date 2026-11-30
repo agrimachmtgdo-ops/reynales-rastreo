@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useCameraPermissions } from 'expo-camera';
 import { MARCA } from '@reynales/shared';
 import { supabase } from '../supabase';
 import { Boton } from '../componentes';
@@ -9,6 +9,7 @@ import { enviarTodo } from '../envio';
 import { mensajeSimple } from '../mensajes';
 import { borrarFotoLocal, encolarFotos, guardarFotoLocal, rutaFoto, subirFotosPendientes } from '../fotosEntrega';
 import type { Viaje } from '../tipos';
+import { Camara, Opcion, estiloCampo } from '../Camara';
 
 type Presentacion = 'saco_50' | 'saco_40' | 'big_bag_1200' | 'granel' | 'mixta' | null;
 type Novedad = 'sin_novedad' | 'faltante' | 'dano' | 'humedad' | 'otra';
@@ -36,8 +37,6 @@ const NOVEDADES: { id: Novedad; texto: string }[] = [
   { id: 'otra', texto: 'Otra' },
 ];
 const MAX_FOTOS_NOVEDAD = 2;
-// Lado mayor buscado para las fotos: la guía se lee bien y cada foto pesa poco (datos del chofer).
-const LADO_FOTO = 1600;
 
 const miles = (n: number) => n.toLocaleString('es-BO', { maximumFractionDigits: 1 });
 
@@ -49,68 +48,6 @@ function textoCarga(esp: Esperado) {
   }
   return kg ?? 'Sin peso registrado';
 }
-
-/** Cámara a pantalla completa para una foto (guía o novedad). */
-function Camara({ titulo, alTomar, alCancelar }: { titulo: string; alTomar: (uri: string) => void; alCancelar: () => void }) {
-  const camara = useRef<CameraView>(null);
-  const [tamano, setTamano] = useState<string | undefined>();
-  const [listo, setListo] = useState(false);
-  const [tomando, setTomando] = useState(false);
-
-  async function alEstarLista() {
-    try {
-      const tamanos = (await camara.current?.getAvailablePictureSizesAsync()) ?? [];
-      const medidos = tamanos
-        .map((t) => ({ t, lado: Math.max(...t.split('x').map(Number)) }))
-        .filter((m) => Number.isFinite(m.lado))
-        .sort((a, b) => a.lado - b.lado);
-      const elegido = medidos.find((m) => m.lado >= LADO_FOTO) ?? medidos[medidos.length - 1];
-      if (elegido) setTamano(elegido.t);
-    } catch { /* se usa el tamaño por defecto */ }
-    setListo(true);
-  }
-
-  async function tomar() {
-    if (!camara.current || tomando) return;
-    setTomando(true);
-    try {
-      const foto = await camara.current.takePictureAsync({ quality: 0.6, exif: false, shutterSound: false });
-      if (foto?.uri) alTomar(foto.uri);
-    } finally {
-      setTomando(false);
-    }
-  }
-
-  return (
-    <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <Text style={[e.etiqueta, { color: MARCA.blanco, padding: 12, fontSize: 16 }]}>{titulo}</Text>
-      <CameraView ref={camara} style={{ flex: 1 }} facing="back" pictureSize={tamano} onCameraReady={() => void alEstarLista()} />
-      <View style={{ padding: 16, gap: 12 }}>
-        <Boton texto="Tomar foto" onPress={() => void tomar()} cargando={tomando} deshabilitado={!listo} />
-        <Boton texto="Cancelar" variante="cafe" onPress={alCancelar} />
-      </View>
-    </View>
-  );
-}
-
-function Opcion({ texto, activa, onPress }: { texto: string; activa: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected: activa }}
-      style={{
-        paddingVertical: 12, paddingHorizontal: 16, borderRadius: 10, borderWidth: 2,
-        borderColor: activa ? MARCA.verdeOscuro : '#D8CCB6', backgroundColor: activa ? '#E3F3E8' : MARCA.blanco,
-      }}
-    >
-      <Text style={{ fontFamily: activa ? F.negrita : F.semi, fontSize: 16, color: MARCA.cafe }}>{texto}</Text>
-    </Pressable>
-  );
-}
-
-const estiloCampo = { backgroundColor: MARCA.blanco, borderWidth: 2, borderColor: '#D8CCB6', borderRadius: 10,
-  paddingVertical: 12, paddingHorizontal: 14, fontFamily: F.semi, fontSize: 17, color: MARCA.cafe } as const;
 
 /**
  * Prueba de entrega (último tramo): quién recibió, cuánto, novedad con fotos y la foto de la
@@ -337,7 +274,11 @@ export default function Entrega({
                     maxLength={300} multiline placeholder={novedad === 'otra' ? 'Describa la novedad' : 'Detalle (opcional)'} editable={!enviando} />
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     {fotosNovedad.map((f) => (
-                      <Pressable key={f} accessibilityLabel="Quitar foto" onPress={() => { borrarFotoLocal(f); setFotosNovedad((p) => p.filter((x) => x !== f)); }}>
+                      <Pressable key={f} accessibilityLabel="Quitar foto" style={{ minHeight: 48 }}
+                        onPress={() => Alert.alert('¿Quitar esta foto?', 'La foto se borra del teléfono.', [
+                          { text: 'No', style: 'cancel' },
+                          { text: 'Sí, quitar', style: 'destructive', onPress: () => { borrarFotoLocal(f); setFotosNovedad((p) => p.filter((x) => x !== f)); } },
+                        ])}>
                         <Image source={{ uri: f }} style={{ width: 90, height: 90, borderRadius: 8 }} />
                         <Text style={[e.textoChico, { textAlign: 'center' }]}>Quitar</Text>
                       </Pressable>

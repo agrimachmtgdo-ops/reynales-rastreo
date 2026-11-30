@@ -3,7 +3,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { supabase } from './supabase';
 
 /**
- * Fotos de la entrega (guía firmada y novedades). Se guardan primero en el teléfono
+ * Fotos de la entrega (guía firmada y novedades) y de los avisos de demora. Se guardan primero en el teléfono
  * y se suben cuando hay señal: la prueba de entrega no espera a las fotos. Cada foto
  * se borra del teléfono solo cuando el servidor confirma que la recibió.
  */
@@ -58,6 +58,11 @@ export function rutaFoto(misionId: string) {
   return `${misionId}/entrega-${idAleatorio()}.jpg`;
 }
 
+/** Nombre de archivo para la foto de un aviso de demora (el servidor le pone la carpeta de la misión). */
+export function nombreFotoDemora() {
+  return `demora-${idAleatorio()}.jpg`;
+}
+
 export async function encolarFotos(asignacion: string, fotos: { ruta: string; archivo: string }[]) {
   if (fotos.length === 0) return;
   const base = await abrir();
@@ -83,9 +88,9 @@ async function quitar(ruta: string, archivo: string) {
   borrarFotoLocal(archivo);
 }
 
-/** Errores que no se arreglan reintentando (la foto ya no corresponde a ninguna entrega). */
+/** Errores que no se arreglan reintentando (la foto ya no corresponde a ninguna entrega ni demora). */
 function esDefinitivo(mensaje: string) {
-  return /no es de esta entrega|no tiene prueba de entrega|Sin acceso/i.test(mensaje);
+  return /no es de esta (entrega|demora)|no tiene prueba de entrega|Sin acceso/i.test(mensaje);
 }
 
 let subiendo: Promise<number> | null = null;
@@ -121,7 +126,8 @@ async function subir(): Promise<number> {
         .upload(f.ruta, datos, { contentType: 'image/jpeg', upsert: false });
       // Si ya estaba subida (un intento anterior se cortó después de subir), se sigue.
       if (errorSubida && !/exists|duplicate/i.test(errorSubida.message)) throw errorSubida;
-      const { error } = await supabase.rpc('foto_entrega_subida', { p_asignacion: f.asignacion, p_ruta: f.ruta });
+      const confirmar = f.ruta.includes('/demora-') ? 'foto_demora_subida' : 'foto_entrega_subida';
+      const { error } = await supabase.rpc(confirmar, { p_asignacion: f.asignacion, p_ruta: f.ruta });
       if (error) {
         if (esDefinitivo(error.message)) {
           await quitar(f.ruta, f.archivo);

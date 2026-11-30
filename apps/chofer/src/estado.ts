@@ -25,6 +25,20 @@ export interface EstadoRastreo {
   actualizacionCritica: boolean;
   /** Aviso de emergencia que no se pudo enviar: lo reintenta también la tarea en segundo plano. */
   emergenciaPendiente: { motivo: string; lat: number | null; lon: number | null; t: number } | null;
+  /** Avisos de demora guardados sin señal (se envían con su hora original). */
+  demorasPendientes: DemoraPendiente[];
+}
+
+export type MotivoDemora = 'bloqueo' | 'control' | 'falla' | 'clima' | 'otro';
+
+export interface DemoraPendiente {
+  motivo: MotivoDemora;
+  nota: string | null;
+  lat: number | null;
+  lon: number | null;
+  /** Foto tomada con la cámara (nombre en el almacenamiento y copia local): se sube solo después de que el aviso llegue. */
+  foto: { nombre: string; archivo: string } | null;
+  t: number;
 }
 
 const CLAVE = 'estado_rastreo_v1';
@@ -42,6 +56,7 @@ const INICIAL: EstadoRastreo = {
   viaje: null,
   actualizacionCritica: false,
   emergenciaPendiente: null,
+  demorasPendientes: [],
 };
 
 export async function leerEstado(): Promise<EstadoRastreo> {

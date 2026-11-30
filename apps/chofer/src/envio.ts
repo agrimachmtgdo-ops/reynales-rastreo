@@ -4,6 +4,8 @@ import { confirmarHasta, contarPendientes, tomarLote } from './cola';
 import { guardarEstado, leerEstado } from './estado';
 import type { Etapa } from '@reynales/shared';
 import { estadoTelefono } from './telefono';
+import { enviarDemorasPendientes } from './demora';
+import { subirFotosPendientes } from './fotosEntrega';
 
 // Bytes aproximados de cabeceras HTTP + sesión + respuesta por cada envío.
 const SOBRECARGA_POR_ENVIO = 1800;
@@ -90,6 +92,7 @@ async function enviar(forzar: boolean): Promise<RespuestaLote | null> {
   let bytes = 0;
   try {
     if (estado.emergenciaPendiente) await enviarEmergenciaPendiente().catch(() => false);
+    if (estado.demorasPendientes.length > 0) await enviarDemorasPendientes().catch(() => undefined);
     const meta = await estadoTelefono();
     for (;;) {
       const lote = await tomarLote(MAX_POSICIONES_POR_LOTE);
@@ -110,6 +113,8 @@ async function enviar(forzar: boolean): Promise<RespuestaLote | null> {
       ...(ultima ? { etapa: ultima.etapa, modoPeru: ultima.modo_peru } : {}),
       ...(ultima?.actualizacion_critica !== undefined ? { actualizacionCritica: ultima.actualizacion_critica } : {}),
     });
+    // Fotos de demora pendientes: solo en Bolivia (en el exterior el roaming es caro; se suben al volver o al abrir la app).
+    if (!estado.modoPeru) void subirFotosPendientes().catch(() => 0);
     return ultima;
   } catch (err) {
     const error = (err ?? {}) as { code?: string; message?: string };
