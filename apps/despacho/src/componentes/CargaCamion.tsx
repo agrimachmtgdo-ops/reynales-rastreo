@@ -153,7 +153,7 @@ export default function CargaCamion({
       {puedeEditar && camion.etapa !== 'cancelado' && (
         <details className="agregar agregar-carga no-imprimir" open={salioSinPesar || undefined}>
           <summary>{pesado ? 'Corregir balanza' : 'Registrar balanza'}</summary>
-          <FormularioAccion accion={registrarBalanza.bind(null, camion.id, misionId)} boton={pesado ? 'Guardar corrección' : 'Guardar balanza'} cancelar>
+          <FormularioAccion accion={registrarBalanza.bind(null, camion.id, misionId)} boton={pesado ? 'Guardar corrección' : 'Guardar balanza'} cancelar clase="form-balanza">
             <CamposBalanza
               ticket={camion.ticket_balanza ?? null}
               bruto={camion.peso_bruto_kg != null ? Number(camion.peso_bruto_kg) : null}

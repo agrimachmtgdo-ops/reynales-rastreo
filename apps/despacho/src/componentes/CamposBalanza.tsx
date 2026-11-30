@@ -58,51 +58,34 @@ export default function CamposBalanza({
 
   return (
     <div ref={caja} onChange={leer} onInput={leer} className="campos-balanza">
-      <label className="campo-ticket"><span className="etiqueta-campo">N.º de ticket <Req /></span>
-        <input name="ticket_balanza" required defaultValue={ticket ?? ''} maxLength={40} autoComplete="off" placeholder="Ej. 004512" />
-      </label>
-
-      <fieldset className="modo-balanza">
-        <legend className="etiqueta-campo">¿Qué dice el ticket?</legend>
-        <div className="pastillas">
-          <label className="pastilla">
-            <input type="radio" name="modo_balanza" value="bruto" checked={modo === 'bruto'} onChange={() => setModo('bruto')} />
-            <span>Bruto y tara (kg)</span>
-          </label>
-          <label className="pastilla">
-            <input type="radio" name="modo_balanza" value="neto" checked={modo === 'neto'} onChange={() => setModo('neto')} />
-            <span>Solo el neto (t)</span>
-          </label>
-        </div>
-      </fieldset>
-
-      {modo === 'bruto' ? (
-        <div className="fila-pesos">
-          <label><span className="etiqueta-campo">Peso bruto (kg) <Req /></span>
-            <input name="peso_bruto_kg" inputMode="decimal" required defaultValue={bruto ?? ''} placeholder="Ej. 45.650" autoComplete="off" />
-            <span className="ayuda-campo">Camión con carga.</span>
-          </label>
-          <span className="signo-peso" aria-hidden="true">−</span>
-          <label><span className="etiqueta-campo">Tara (kg) <Req /></span>
-            <input name="tara_kg" inputMode="decimal" required defaultValue={tara ?? ''} placeholder="Ej. 16.050" autoComplete="off" />
-            <span className="ayuda-campo">Camión vacío.</span>
-          </label>
-          <span className="signo-peso" aria-hidden="true">=</span>
-          <div className={`neto-calculado${netoT == null ? ' vacio-neto' : ''}${error ? ' con-error' : ''}`} aria-live="polite">
-            <span className="etiqueta-campo">Neto</span>
-            <strong>{netoT == null ? '—' : `${t(netoT)} t`}</strong>
-            {netoT != null && !error && <span className="ayuda-campo">{Math.round(netoT * 1000).toLocaleString('es-BO')} kg</span>}
-          </div>
-        </div>
-      ) : (
-        <div className="fila-pesos">
-          <label><span className="etiqueta-campo">Neto (toneladas) <Req /></span>
+      <div className="fila-balanza">
+        <label className="campo-ticket"><span className="etiqueta-campo">Ticket <Req /></span>
+          <input name="ticket_balanza" required defaultValue={ticket ?? ''} maxLength={40} autoComplete="off" placeholder="Ej. 004512" />
+        </label>
+        {modo === 'bruto' ? (
+          <>
+            <label className="campo-peso"><span className="etiqueta-campo">Bruto, kg <Req /></span>
+              <input name="peso_bruto_kg" inputMode="decimal" required defaultValue={bruto ?? ''} placeholder="Ej. 45.650" autoComplete="off" title="Camión con carga" />
+            </label>
+            <span className="signo-peso" aria-hidden="true">−</span>
+            <label className="campo-peso"><span className="etiqueta-campo">Tara, kg <Req /></span>
+              <input name="tara_kg" inputMode="decimal" required defaultValue={tara ?? ''} placeholder="Ej. 16.050" autoComplete="off" title="Camión vacío" />
+            </label>
+            <span className="signo-peso" aria-hidden="true">=</span>
+            <div className={`neto-calculado${netoT == null ? ' vacio-neto' : ''}${error ? ' con-error' : ''}`} aria-live="polite">
+              <span className="etiqueta-campo">Neto</span>
+              <strong>{netoT == null ? '—' : `${t(netoT)} t`}</strong>
+            </div>
+          </>
+        ) : (
+          <label className="campo-peso"><span className="etiqueta-campo">Neto, t <Req /></span>
             <input name="neto_t" inputMode="decimal" required defaultValue={neto ?? ''} placeholder="Ej. 29,6" autoComplete="off" />
-            <span className="ayuda-campo">En toneladas: 29,6 t = 29.600 kg.</span>
           </label>
-        </div>
-      )}
-
+        )}
+      </div>
+      <button type="button" className="boton-texto verde cambiar-modo" onClick={() => setModo(modo === 'bruto' ? 'neto' : 'bruto')}>
+        {modo === 'bruto' ? 'El ticket solo trae el neto' : 'El ticket trae bruto y tara'}
+      </button>
       {error && <p className="aviso-balanza error" role="alert">{error}</p>}
       {!error && dif !== null && Math.abs(dif) > 5 && (
         <p className="aviso-balanza" role="status">
