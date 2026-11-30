@@ -278,6 +278,7 @@ export default async function PaginaCatalogos({
   return (
     <>
       <h1>Catálogos</h1>
+      <PestanasCatalogo activa={pestana} />
       {porCorregir.length > 0 && (
         <div className="lista-telefonos" role="status">
           <strong>Teléfonos para corregir ({porCorregir.length}):</strong> no tienen código de país y el sistema no puede deducirlo.
@@ -291,7 +292,6 @@ export default async function PaginaCatalogos({
           </ul>
         </div>
       )}
-      <PestanasCatalogo activa={pestana} />
 
       <section className="tarjeta">
         {sp.guardado && !editando && <div role="status" className="mensaje-ok">Cambios guardados.</div>}
