@@ -24,7 +24,7 @@ interface CamionCarga {
  * Solo administrador y logística ven los formularios; los demás perfiles ven los datos.
  */
 export default function CargaCamion({
-  camion, misionId, lotes, productos, productoMision, puedeEditar, tolerancia,
+  camion, misionId, lotes, productos, productoMision, puedeEditar, tolerancia, abierto = false,
 }: {
   camion: CamionCarga;
   misionId: string;
@@ -33,9 +33,13 @@ export default function CargaCamion({
   productoMision: string | null;
   puedeEditar: boolean;
   tolerancia: number;
+  /** Abre el bloque (pantalla de almacén). */
+  abierto?: boolean;
 }) {
   const comparacion = compararLotesBalanza(camion.kg_lotes, camion.toneladas_cargadas, tolerancia);
   const sinLotes = salioSinLotes(camion);
+  /** Hay pesaje real: ticket o peso bruto. Sin eso, toneladas_cargadas es lo previsto al armar la misión. */
+  const pesado = Boolean(camion.ticket_balanza || camion.peso_bruto_kg);
   const productoBase = productos.find((p) => p.id === productoMision) ?? null;
   const sugerida = presentacionSugerida(productoBase?.presentacion) ?? 'saco_50';
   const resumen = [
@@ -44,7 +48,7 @@ export default function CargaCamion({
   ].filter(Boolean).join(' · ');
 
   return (
-    <details className="carga-camion agregar" open={comparacion?.fuera ?? false}>
+    <details className="carga-camion agregar" open={abierto || (comparacion?.fuera ?? false)}>
       <summary>
         Carga del camión: <strong>{resumen}</strong>
         {sinLotes && <span className="etiqueta sin-peso">Sin lotes</span>}
@@ -55,37 +59,6 @@ export default function CargaCamion({
         <p className="alerta" role="alert">
           <strong>Salió sin lotes registrados.</strong> Anote los lotes que lleva para poder rastrearlos ante un reclamo.
         </p>
-      )}
-
-      <h5>Balanza</h5>
-      <p>
-        {camion.peso_bruto_kg != null && camion.tara_kg != null
-          ? <>Bruto <strong>{formatoKg(Number(camion.peso_bruto_kg))}</strong> − tara <strong>{formatoKg(Number(camion.tara_kg))}</strong> = neto </>
-          : 'Neto '}
-        <strong>{camion.toneladas_cargadas != null ? `${Number(camion.toneladas_cargadas).toLocaleString('es-BO', { maximumFractionDigits: 2 })} t` : 'sin registrar'}</strong>
-        {camion.ticket_balanza && <> · ticket <strong>{camion.ticket_balanza}</strong></>}
-      </p>
-      {puedeEditar && camion.etapa !== 'cancelado' && (
-        <details className="agregar no-imprimir">
-          <summary>{camion.toneladas_cargadas != null ? 'Corregir balanza' : 'Registrar balanza'}</summary>
-          <FormularioAccion accion={registrarBalanza.bind(null, camion.id, misionId)} boton="Guardar balanza" claseBoton="boton secundario" cancelar>
-            <div className="rejilla">
-              <label><span className="etiqueta-campo">N.º de ticket</span>
-                <input name="ticket_balanza" defaultValue={camion.ticket_balanza ?? ''} maxLength={40} autoComplete="off" />
-              </label>
-              <label><span className="etiqueta-campo">Peso bruto (kg)</span>
-                <input name="peso_bruto_kg" inputMode="decimal" defaultValue={camion.peso_bruto_kg ?? ''} placeholder="45650" />
-              </label>
-              <label><span className="etiqueta-campo">Tara (kg)</span>
-                <input name="tara_kg" inputMode="decimal" defaultValue={camion.tara_kg ?? ''} placeholder="16050" />
-              </label>
-              <label><span className="etiqueta-campo">o solo neto (t)</span>
-                <input name="neto_t" inputMode="decimal" placeholder="29,6" />
-                <span className="ayuda-campo">Si escribe bruto y tara, el neto se calcula solo.</span>
-              </label>
-            </div>
-          </FormularioAccion>
-        </details>
       )}
 
       <h5>Lotes</h5>
@@ -153,6 +126,43 @@ export default function CargaCamion({
               </label>
               <label><span className="etiqueta-campo">Kg (solo granel)</span>
                 <input name="kg" inputMode="decimal" placeholder="12500" />
+              </label>
+            </div>
+          </FormularioAccion>
+        </details>
+      )}
+
+      <h5>Balanza</h5>
+      {pesado ? (
+        <p>
+          {camion.peso_bruto_kg != null && camion.tara_kg != null
+            ? <>Bruto <strong>{formatoKg(Number(camion.peso_bruto_kg))}</strong> − tara <strong>{formatoKg(Number(camion.tara_kg))}</strong> = neto </>
+            : 'Neto '}
+          <strong>{camion.toneladas_cargadas != null ? `${Number(camion.toneladas_cargadas).toLocaleString('es-BO', { maximumFractionDigits: 2 })} t` : 'sin registrar'}</strong>
+          {camion.ticket_balanza && <> · ticket <strong>{camion.ticket_balanza}</strong></>}
+        </p>
+      ) : (
+        <p className="nota-estimado">
+          Aún sin pesar{camion.toneladas_cargadas != null && <> · previsto <strong>{Number(camion.toneladas_cargadas).toLocaleString('es-BO', { maximumFractionDigits: 2 })} t</strong></>}.
+        </p>
+      )}
+      {puedeEditar && camion.etapa !== 'cancelado' && (
+        <details className="agregar no-imprimir">
+          <summary>{pesado ? 'Corregir balanza' : 'Registrar balanza'}</summary>
+          <FormularioAccion accion={registrarBalanza.bind(null, camion.id, misionId)} boton="Guardar balanza" claseBoton="boton secundario" cancelar>
+            <div className="rejilla">
+              <label><span className="etiqueta-campo">N.º de ticket <Req /></span>
+                <input name="ticket_balanza" required defaultValue={camion.ticket_balanza ?? ''} maxLength={40} autoComplete="off" />
+              </label>
+              <label><span className="etiqueta-campo">Peso bruto (kg)</span>
+                <input name="peso_bruto_kg" inputMode="decimal" defaultValue={camion.peso_bruto_kg ?? ''} placeholder="45650" />
+              </label>
+              <label><span className="etiqueta-campo">Tara (kg)</span>
+                <input name="tara_kg" inputMode="decimal" defaultValue={camion.tara_kg ?? ''} placeholder="16050" />
+              </label>
+              <label><span className="etiqueta-campo">o solo neto (t)</span>
+                <input name="neto_t" inputMode="decimal" placeholder="29,6" />
+                <span className="ayuda-campo">Si escribe bruto y tara, el neto se calcula solo.</span>
               </label>
             </div>
           </FormularioAccion>

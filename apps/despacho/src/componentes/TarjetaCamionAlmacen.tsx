@@ -1,0 +1,85 @@
+import Link from 'next/link';
+import { TEXTO_ESTADO_CARGA, type CierreCarga, type EstadoCarga } from '@/lib/inspeccion';
+import { formatoKg } from '@/lib/lotes';
+
+export interface CamionFabrica {
+  id: string;
+  mision_id: string;
+  kg_lotes: number | null;
+  toneladas_cargadas: number | null;
+  ticket_balanza: string | null;
+  peso_bruto_kg: number | null;
+  mision: { codigo: string; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
+  vehiculo: { placa: string } | null;
+  conductor: { nombre: string } | null;
+  transportista: { razon_social: string } | null;
+}
+
+export type Paso = { texto: string; estado: 'hecho' | 'actual' | 'pendiente' | 'error' | 'omitido' };
+
+/** Los cuatro pasos de la carga en fábrica y el siguiente que toca. */
+export function pasosCarga(c: CamionFabrica, estado: EstadoCarga, cierre: CierreCarga | undefined): { pasos: Paso[]; siguiente: string } {
+  const inspeccion = estado === 'cargando' || estado === 'cerrada';
+  const lotes = Number(c.kg_lotes ?? 0) > 0;
+  const balanza = Boolean(c.ticket_balanza || c.peso_bruto_kg);
+  const precinto = Boolean(cierre?.fin_carga);
+  const hechos = [inspeccion, lotes, balanza, precinto];
+  const textos = ['Inspección', 'Lotes', 'Balanza', 'Precinto'];
+  const primero = hechos.findIndex((h) => !h);
+  const pasos: Paso[] = textos.map((texto, i) => ({
+    texto,
+    estado: hechos[i] ? 'hecho'
+      : i === 0 && estado === 'rechazado' ? 'error'
+      : i === 0 && estado === 'liberado' ? 'omitido'
+      : i === primero ? 'actual' : 'pendiente',
+  }));
+  const siguiente = estado === 'cerrada' ? 'Listo: el chofer ya puede iniciar el viaje'
+    : estado === 'rechazado' ? 'Limpiar el camión e inspeccionar de nuevo'
+    : !inspeccion && estado !== 'liberado' ? 'Inspeccionar el camión'
+    : !lotes ? 'Registrar los lotes cargados'
+    : !balanza ? 'Registrar el peso de balanza'
+    : 'Cerrar la carga con el precinto';
+  return { pasos, siguiente };
+}
+
+export const mismoNombre = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Tarjeta de un camión en fábrica: estado, los cuatro pasos de la carga y el siguiente paso. */
+export default function TarjetaCamionAlmacen({ camion: c, estado, cierre }: { camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga }) {
+  const { pasos, siguiente } = pasosCarga(c, estado, cierre);
+  const chofer = c.conductor?.nombre;
+  const transportista = c.transportista?.razon_social;
+  const pesado = Boolean(c.ticket_balanza || c.peso_bruto_kg);
+  return (
+    <li className={`estado-${estado}`}>
+      <Link href={`/almacen/${c.id}`} aria-label={`${c.vehiculo?.placa ?? 'Camión'}: ${TEXTO_ESTADO_CARGA[estado]}. Siguiente paso: ${siguiente}`}>
+        <span className="almacen-fila1">
+          <span className="placa-tabla placa-almacen">{c.vehiculo?.placa ?? 'Sin placa'}</span>
+          <span className={`etiqueta carga-${estado}`}>{TEXTO_ESTADO_CARGA[estado]}</span>
+        </span>
+        <span className="detalle">
+          <strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> → {c.mision?.destino?.nombre ?? '—'} · {c.mision?.codigo}
+        </span>
+        <span className="detalle">
+          {mismoNombre(chofer, transportista)
+            ? <>Chofer y transportista: {chofer}</>
+            : <>Chofer: {chofer ?? 'sin asignar'}{transportista && <> · Transportista: {transportista}</>}</>}
+        </span>
+        <ol className="pasos-carga" aria-hidden="true">
+          {pasos.map((p) => <li key={p.texto} className={p.estado}><span className="punto-paso" />{p.texto}</li>)}
+        </ol>
+        <span className="detalle cifras-carga">
+          {c.kg_lotes != null && Number(c.kg_lotes) > 0 && <>Lotes {formatoKg(Number(c.kg_lotes))}</>}
+          {c.toneladas_cargadas != null && (
+            <>{c.kg_lotes ? ' · ' : ''}{pesado ? 'Balanza' : 'Previsto'} {Number(c.toneladas_cargadas).toLocaleString('es-BO')} t{pesado && c.ticket_balanza ? ` (ticket ${c.ticket_balanza})` : ''}</>
+          )}
+          {cierre?.precinto && <> · Precinto {cierre.precinto}</>}
+        </span>
+        <span className={`siguiente-paso ${estado === 'cerrada' ? 'listo' : ''}`}>
+          {estado === 'cerrada' ? '' : 'Siguiente: '}{siguiente}
+          {estado !== 'cerrada' && <span aria-hidden="true"> →</span>}
+        </span>
+      </Link>
+    </li>
+  );
+}

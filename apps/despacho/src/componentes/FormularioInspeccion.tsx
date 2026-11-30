@@ -95,11 +95,22 @@ export default function FormularioInspeccion({
       )}
       <fieldset className="puntos-inspeccion" disabled={ocupado}>
         <legend>Revise cada punto</legend>
-        {PUNTOS_INSPECCION.map((p) => (
-          <div key={p.id} className={`punto${puntos[p.id] === false ? ' falla' : ''}`} role="radiogroup" aria-label={p.texto}>
-            <span>{p.texto}</span>
-            <label><input type="radio" name={p.id} checked={puntos[p.id] === true} onChange={() => setPuntos((x) => ({ ...x, [p.id]: true }))} /> Sí</label>
-            <label><input type="radio" name={p.id} checked={puntos[p.id] === false} onChange={() => setPuntos((x) => ({ ...x, [p.id]: false }))} /> No</label>
+        <div className="cabecera-puntos">
+          <span className={`avance-puntos${faltan.length === 0 ? ' completo' : ''}`} aria-live="polite">
+            Revisados {PUNTOS_INSPECCION.length - faltan.length} de {PUNTOS_INSPECCION.length}
+          </span>
+          <button type="button" className="boton boton-chico secundario"
+            onClick={() => setPuntos(Object.fromEntries(PUNTOS_INSPECCION.map((p) => [p.id, true])))}>
+            Marcar todo «Sí»
+          </button>
+        </div>
+        {PUNTOS_INSPECCION.map((p, n) => (
+          <div key={p.id} className={`punto${puntos[p.id] === false ? ' falla' : puntos[p.id] ? ' cumple' : ''}`} role="radiogroup" aria-label={p.texto}>
+            <span><span className="numero-punto" aria-hidden="true">{n + 1}</span>{p.texto}</span>
+            <span className="opciones-punto">
+              <label className="opcion-si"><input type="radio" name={p.id} checked={puntos[p.id] === true} onChange={() => setPuntos((x) => ({ ...x, [p.id]: true }))} /> Sí</label>
+              <label className="opcion-no"><input type="radio" name={p.id} checked={puntos[p.id] === false} onChange={() => setPuntos((x) => ({ ...x, [p.id]: false }))} /> No</label>
+            </span>
           </div>
         ))}
       </fieldset>
@@ -108,7 +119,11 @@ export default function FormularioInspeccion({
       </label>
 
       <div className="fotos-inspeccion">
-        <span className="etiqueta-campo">Fotos (mínimo 2: interior de la carrocería y lona)</span>
+        <span className="etiqueta-campo">
+          Fotos <span className="obligatorio" aria-hidden="true">*</span>{' '}
+          <span className={`cuenta-fotos${fotos.length >= 2 ? ' completo' : ''}`}>{fotos.length} de 2 mínimo</span>
+        </span>
+        <span className="ayuda-campo">Interior de la carrocería y lona. Hasta {MAXIMO_FOTOS} fotos.</span>
         <div className="botones-fotos">
           <button type="button" className="boton secundario" onClick={() => camara.current?.click()} disabled={ocupado || fotos.length >= MAXIMO_FOTOS}>Tomar foto</button>
           <button type="button" className="boton secundario" onClick={() => galeria.current?.click()} disabled={ocupado || fotos.length >= MAXIMO_FOTOS}>Elegir fotos</button>
@@ -143,6 +158,12 @@ export default function FormularioInspeccion({
           <button type="button" className="boton peligro" disabled={ocupado} onClick={() => enviar('rechazado')}>
             {ocupado ? 'Guardando…' : 'Rechazar el camión'}
           </button>
+        )}
+        {!ocupado && (faltan.length > 0 || fotos.length < 2) && (
+          <p className="falta-inspeccion">
+            Falta: {[faltan.length ? `${faltan.length} punto${faltan.length > 1 ? 's' : ''} por revisar` : null,
+              fotos.length < 2 ? `${2 - fotos.length} foto${2 - fotos.length > 1 ? 's' : ''}` : null].filter(Boolean).join(' y ')}.
+          </p>
         )}
       </div>
     </form>

@@ -11,7 +11,7 @@ import { cerrarCarga, liberarCamion, registrarInspeccion } from '@/app/(panel)/a
  * de inspección, «Cerrar carga» con precinto y la liberación por excepción del administrador.
  */
 export default function InspeccionCamion({
-  cierre, misionId, inspecciones, puedeCargar, esAdmin, obligatoria, abierto = false,
+  cierre, misionId, inspecciones, puedeCargar, esAdmin, obligatoria, abierto = false, sinCierre = false,
 }: {
   cierre: CierreCarga;
   misionId: string;
@@ -21,6 +21,8 @@ export default function InspeccionCamion({
   esAdmin: boolean;
   obligatoria: boolean;
   abierto?: boolean;
+  /** No muestra «Cerrar carga» (la pantalla de almacén lo pone al final, como paso 4). */
+  sinCierre?: boolean;
 }) {
   const estado = estadoCarga(cierre, inspecciones);
   const enFabrica = cierre.etapa === 'programado';
@@ -89,15 +91,10 @@ export default function InspeccionCamion({
         </details>
       )}
 
-      {puedeCerrar && (
+      {puedeCerrar && !sinCierre && (
         <details className="agregar no-imprimir" open={abierto && estado !== 'cerrada'}>
           <summary>{cierre.fin_carga ? 'Corregir precinto' : 'Cerrar carga'}</summary>
-          <p className="ayuda">Cuando el camión ya está cargado y precintado. Registre antes los lotes y la balanza.</p>
-          <FormularioAccion accion={cerrarCarga.bind(null, cierre.id, misionId)} boton={cierre.fin_carga ? 'Guardar precinto' : 'Cerrar carga'} cancelar>
-            <label><span className="etiqueta-campo">N.º de precinto <Req /></span>
-              <input name="precinto" required maxLength={60} autoComplete="off" defaultValue={cierre.precinto ?? ''} />
-            </label>
-          </FormularioAccion>
+          <FormularioPrecinto cierre={cierre} misionId={misionId} cancelar />
         </details>
       )}
 
@@ -118,4 +115,24 @@ export default function InspeccionCamion({
       )}
     </details>
   );
+}
+
+/** Formulario del precinto que cierra la carga (o lo corrige). */
+export function FormularioPrecinto({ cierre, misionId, cancelar = false }: { cierre: CierreCarga; misionId: string; cancelar?: boolean }) {
+  return (
+    <>
+      <p className="ayuda">Cuando el camión ya está cargado y precintado. Registre antes los lotes y la balanza.</p>
+      <FormularioAccion accion={cerrarCarga.bind(null, cierre.id, misionId)} boton={cierre.fin_carga ? 'Guardar precinto' : 'Cerrar carga'} clase="form-precinto" cancelar={cancelar}>
+        <label><span className="etiqueta-campo">N.º de precinto <Req /></span>
+          <input name="precinto" required maxLength={60} autoComplete="off" defaultValue={cierre.precinto ?? ''} placeholder="Ej. 004512" />
+        </label>
+      </FormularioAccion>
+    </>
+  );
+}
+
+/** ¿Se puede cerrar o corregir la carga? (misma regla que el bloque de inspección). */
+export function puedeCerrarCarga(cierre: CierreCarga, inspecciones: Inspeccion[], puedeCargar: boolean) {
+  const estado = estadoCarga(cierre, inspecciones);
+  return puedeCargar && cierre.etapa !== 'cancelado' && (estado === 'cargando' || estado === 'liberado' || estado === 'cerrada');
 }
