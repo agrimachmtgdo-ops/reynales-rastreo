@@ -1670,3 +1670,30 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
   .encabezado .usuario { justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) { .encabezado .menu-principal a, .icono-menu { transition: none; } }
+
+/* ---- Pestañas de Catálogos v2: grupos con título, íconos y estado activo ---- */
+.pestanas-catalogo { flex-wrap: nowrap; align-items: flex-end; gap: 0; overflow-x: auto; scrollbar-width: none; margin-bottom: 20px; }
+.pestanas-catalogo::-webkit-scrollbar { display: none; }
+.grupo-pestanas { display: flex; flex-direction: column; flex: none; }
+.grupo-pestanas + .grupo-pestanas { margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--borde); }
+.titulo-grupo-pestanas { padding: 0 12px 2px; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #9a8672; }
+.fila-pestanas { display: flex; gap: 2px; }
+.pestanas-catalogo a {
+  display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; min-height: 46px; white-space: nowrap;
+  font-family: var(--fuente-texto), system-ui, sans-serif; font-size: 15px; font-weight: 600; color: #5d4a3a;
+  border-radius: 8px 8px 0 0; transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.pestanas-catalogo a:hover { background: #f6efe3; color: var(--cafe); }
+.pestanas-catalogo a:focus-visible { outline: 3px solid var(--dorado); outline-offset: -3px; }
+.pestanas-catalogo a.activa { color: var(--cafe); background: #fff; border-bottom-color: var(--dorado); }
+.icono-pestana { flex: none; color: #9a8672; transition: color .15s ease; }
+.pestanas-catalogo a:hover .icono-pestana { color: var(--cafe); }
+.pestanas-catalogo a.activa .icono-pestana { color: #b98a00; }
+@media (max-width: 1100px) {
+  .pestanas-catalogo a { padding: 0 9px; font-size: 14.5px; }
+  .grupo-pestanas + .grupo-pestanas { margin-left: 6px; padding-left: 6px; }
+}
+@media (max-width: 700px) {
+  .pestanas-catalogo { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .pestanas-catalogo a, .icono-pestana { transition: none; } }
