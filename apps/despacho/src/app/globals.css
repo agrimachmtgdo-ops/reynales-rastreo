@@ -1880,3 +1880,19 @@ tr.fila-elegida > td { background: #fbf3dc; }
 .cabecera-cambio h3 { margin: 0; }
 .cabecera-cambio .sub-dato { display: inline; margin-left: 6px; font-weight: 400; }
 @media (max-width: 760px) { .acciones-fila-envio { text-align: left; white-space: normal; } }
+
+/* ===== Programa v2: atajos, cabecera por fecha, avance de camiones ===== */
+.atajos-rango { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.atajos-rango a { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--borde); font-size: 14px; font-weight: 600; color: #4a3a2c; text-decoration: none; min-height: 36px; display: inline-flex; align-items: center; }
+.atajos-rango a:hover { border-color: var(--cafe); }
+.atajos-rango a.activo { background: var(--cafe); border-color: var(--cafe); color: #fff; }
+.cabecera-fecha-carga { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.cabecera-fecha-carga h2 { margin: 0; }
+.cabecera-fecha-carga h2::first-letter { text-transform: uppercase; }
+.meta-fecha-carga { font-size: 14px; color: #6b5a4a; }
+.avance-camiones { position: relative; display: block; width: 140px; max-width: 100%; height: 6px; margin: 6px 0 2px; border-radius: 999px; background: #ece4d6; overflow: hidden; }
+.avance-camiones > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }
+.avance-confirmados { background: #9fd3b2; }
+.avance-placa { background: var(--verde, #00963F); z-index: 1; }
+.corregir-respuesta { margin-top: 4px; }
+.enlace-balanza { display: inline-flex; min-height: 32px; font-size: 14px; margin-left: 6px; }

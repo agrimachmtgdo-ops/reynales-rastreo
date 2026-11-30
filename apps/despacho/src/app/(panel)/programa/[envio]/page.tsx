@@ -13,7 +13,7 @@ import {
 } from '@/lib/programa';
 import {
   agregarCamion, anularSolicitud, crearMisionEnvio, guardarRequerimiento, pedirCamiones, registrarAusencia,
-  registrarEmbarque, registrarLlegada, registrarPeso, responderSolicitud,
+  registrarEmbarque, registrarLlegada, responderSolicitud,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -233,8 +233,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                         </div>
                       </div>
                     )}
-                    <div>
-                      <h4>{s.estado === 'pedido' ? 'Respuesta del transportista' : 'Corregir la respuesta'}</h4>
+                    {(() => {
+                      const formulario = (
                       <FormularioAccion accion={responderSolicitud.bind(null, s.id, envio)} boton="Registrar respuesta" claseBoton="boton secundario">
                         <label>Camiones que confirma <Req />
                           <input name="confirmados" type="number" min={0} max={s.camiones_pedidos} inputMode="numeric" required
@@ -245,10 +245,15 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                           <input name="tarifa" inputMode="decimal" defaultValue={s.tarifa ?? ''} />
                         </label>
                       </FormularioAccion>
-                      {vivos.length === 0 && (
+                      );
+                      const anular = vivos.length === 0 && (
                         <FormularioAccion accion={anularSolicitud.bind(null, s.id, envio)} boton="Anular este pedido" claseBoton="enlace-boton"><span /></FormularioAccion>
-                      )}
-                    </div>
+                      );
+                      // Con respuesta registrada, la corrección queda plegada para no ocupar la tarjeta.
+                      return s.estado === 'pedido'
+                        ? <div><h4>Respuesta del transportista</h4>{formulario}{anular}</div>
+                        : <details className="agregar corregir-respuesta"><summary>Corregir la respuesta</summary>{formulario}{anular}</details>;
+                    })()}
                   </div>
                 )}
 
@@ -273,13 +278,10 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                                   {c.toneladas_cargadas != null
                                     ? <strong>{formatoToneladas(Number(c.toneladas_cargadas))}</strong>
                                     : c.etapa !== 'programado' && <span className="etiqueta sin-peso">Salió sin peso</span>}
-                                  {esLogistica && (
-                                    <FormularioAccion accion={registrarPeso.bind(null, c.id, envio)} boton={c.toneladas_cargadas != null ? 'Corregir' : 'Guardar peso'}
-                                      claseBoton="boton secundario boton-chico" clase="peso-en-linea">
-                                      <label><span className="solo-lector">Peso de balanza en toneladas</span>
-                                        <input name="peso" inputMode="decimal" placeholder="t" defaultValue={c.toneladas_cargadas ?? ''} size={6} />
-                                      </label>
-                                    </FormularioAccion>
+                                  {esLogistica && f.mision_id && (
+                                    <Link className="enlace-secundario enlace-balanza" href={`/misiones/${f.mision_id}#carga-${c.id}`}>
+                                      {c.toneladas_cargadas != null ? 'Ver o corregir balanza' : 'Registrar balanza'}
+                                    </Link>
                                   )}
                                 </>
                               )}
