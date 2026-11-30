@@ -1838,3 +1838,11 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .datos-camion li.contacto-chofer { display: inline-flex; gap: 10px; }
 .alerta-sin-peso .boton { margin-top: 8px; }
 .meta-tramo .previsto-tramo { color: #6b5a4a; }
+
+/* ===== Almacén v3: detalle de cada paso, paso omitido, lotes que coinciden ===== */
+.detalle-paso { display: block; font-size: 12px; font-weight: 500; color: #6b5a4a; margin-top: 1px; overflow-wrap: anywhere; }
+.pasos-carga li.hecho .detalle-paso { color: #0b4d26; }
+.pasos-carga li.omitido { text-decoration: none; color: #6b4e00; }
+.pasos-carga li.omitido .punto-paso { border-color: var(--dorado); border-style: dashed; background: #fff8e1; }
+.pasos-carga li.omitido .detalle-paso { color: #6b4e00; }
+.coincide-balanza { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: #e6f4ea; color: #0b4d26; font-size: 13px; }

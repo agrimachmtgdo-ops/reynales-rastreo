@@ -53,7 +53,7 @@ export default function InspeccionCamion({
       )}
 
       {inspecciones.length === 0 ? (
-        <p className="nota-estimado">Aún no se inspeccionó este camión.</p>
+        !cierre.liberado_en && <p className="nota-estimado">Aún no se inspeccionó este camión.</p>
       ) : (
         <ul className="lista-inspecciones">
           {inspecciones.map((i) => {

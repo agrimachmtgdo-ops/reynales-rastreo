@@ -93,7 +93,7 @@ export default function CargaCamion({
               <td colSpan={puedeEditar ? 2 : 1}>
                 <strong>{formatoKg(Number(camion.kg_lotes ?? 0))}</strong>
                 {comparacion && (
-                  <span className={comparacion.fuera ? 'alerta' : 'nota-estimado'}>
+                  <span className={comparacion.fuera ? 'alerta' : 'coincide-balanza'}>
                     {' '}({comparacion.difKg >= 0 ? '+' : '−'}{formatoKg(Math.abs(comparacion.difKg))} frente a la balanza, {comparacion.pct.toFixed(1)} %
                     {comparacion.fuera ? `: supera el ${tolerancia.toLocaleString('es-BO')} % permitido` : ''})
                   </span>

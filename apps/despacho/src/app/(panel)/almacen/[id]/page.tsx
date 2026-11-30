@@ -41,7 +41,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const cierre = carga.cierres[0];
 
   const estado = cierre ? estadoCarga(cierre, carga.inspecciones) : 'sin_inspeccion';
-  const { pasos, siguiente } = pasosCarga(c as unknown as CamionFabrica, estado, cierre);
+  const { pasos, siguiente } = pasosCarga(c as unknown as CamionFabrica, estado, cierre, carga.inspecciones.some((i) => i.resultado === 'aprobado'));
   const enFabrica = c.etapa === 'programado';
   const cancelado = c.etapa === 'cancelado';
   const chofer = c.conductor?.nombre;
@@ -81,7 +81,8 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
             {pasos.map((p, i) => (
               <li key={p.texto} className={p.estado}>
                 <span className="punto-paso" />{i + 1}. {p.texto}
-                <span className="solo-lector"> ({p.estado === 'hecho' ? 'hecho' : p.estado === 'actual' ? 'paso actual' : p.estado === 'error' ? 'rechazado' : p.estado === 'omitido' ? 'liberado sin inspección' : 'pendiente'})</span>
+                {p.detalle && <span className="detalle-paso">{p.detalle}</span>}
+                <span className="solo-lector"> ({p.estado === 'hecho' ? 'hecho' : p.estado === 'actual' ? 'paso actual' : p.estado === 'error' ? 'rechazado' : p.estado === 'omitido' ? 'liberado sin inspección por el administrador' : 'pendiente'})</span>
               </li>
             ))}
           </ol>
