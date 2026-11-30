@@ -13,6 +13,13 @@ export default async function PaginaRutas() {
     consultarPermisos(supabase),
   ]);
   const puedeEditar = permisos.editaOperacion;
+  const activas = ((rutasData ?? []) as RutaMapa[]).filter((r) => r.activo);
+  const trayectos = new Set(activas.map((r) => `${r.origen_id}>${r.destino_id}`));
+  const conAprobada = new Set(activas.filter((r) => r.estado === 'aprobada').map((r) => `${r.origen_id}>${r.destino_id}`));
+  const sinAprobar = trayectos.size - conAprobada.size;
+  const resumen = trayectos.size
+    ? `${trayectos.size} ${trayectos.size === 1 ? 'trayecto' : 'trayectos'} · ${conAprobada.size} con ruta aprobada${sinAprobar ? ` · ${sinAprobar} por aprobar` : ''}`
+    : '';
   // Si la migración de rutas aún no se aplicó, la función no existe (PGRST202).
   const sinMigracion = error?.code === 'PGRST202' || error?.code === '42883';
 
@@ -25,9 +32,9 @@ export default async function PaginaRutas() {
           <div>
             <h2>Rutas de referencia</h2>
             <p>
-              El camino recomendado para cada trayecto (por ejemplo Fábrica → El Alto), calculado con Google Maps (o con OpenRouteService si no hay clave de Google) y
-              revisado por logística. Solo una ruta aprobada vale por trayecto; es la que luego se dibuja en el mapa de las misiones.
+              El camino aprobado de cada trayecto. Se dibuja en el mapa de las misiones y sirve para medir el avance y avisar desvíos.
             </p>
+            {resumen && <p className="resumen-rutas">{resumen}</p>}
           </div>
         </div>
         {sinMigracion ? (

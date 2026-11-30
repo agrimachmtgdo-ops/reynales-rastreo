@@ -101,8 +101,11 @@ function FormularioCalcular({ ubicaciones, alCalcular }: { ubicaciones: Ubicacio
     ));
 
   return (
-    <details className="agregar">
-      <summary>Calcular una ruta nueva</summary>
+    <details className="agregar panel-nuevo">
+      <summary>
+        <span className="si-cerrado">+ Calcular ruta nueva</span>
+        <span className="si-abierto"><strong>Nueva ruta</strong><span>Elija origen y destino. Google calcula el camino y usted lo aprueba.</span></span>
+      </summary>
       <form ref={formulario} onSubmit={alEnviar} noValidate className="form-ruta">
         {estado && <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
         <div className="rejilla">
@@ -198,7 +201,7 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
         {mensaje && <div role="status" className={mensaje.ok ? 'mensaje-ok' : 'mensaje-error'}>{mensaje.mensaje}</div>}
         {rutas.length === 0 ? (
           <p className="vacio">
-            Aún no hay rutas. {puedeEditar ? 'Use «Calcular una ruta nueva» para crear la primera (por ejemplo Fábrica → El Alto).' : 'Logística o administración pueden crearlas.'}
+            Aún no hay rutas. {puedeEditar ? 'Use «Calcular ruta nueva» para crear la primera (por ejemplo Fábrica → El Alto).' : 'Logística o administración pueden crearlas.'}
           </p>
         ) : (
           <>
@@ -209,7 +212,7 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
             )}
             {trayectos.map((grupo) => (
               <div key={`${grupo[0]!.origen_id}>${grupo[0]!.destino_id}`} className="trayecto">
-                <h3>{grupo[0]!.origen} → {grupo[0]!.destino}</h3>
+                <h3>{grupo[0]!.origen} <span aria-hidden="true">→</span><span className="solo-lector">a</span> {grupo[0]!.destino}</h3>
                 {!grupo.some((r) => r.estado === 'aprobada' && r.activo) && <p className="aviso-trayecto">Este trayecto aún no tiene una ruta aprobada.</p>}
                 <ul>
                   {grupo.map((r) => (
@@ -217,8 +220,8 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
                       <button type="button" className="ruta-titulo" onClick={() => elegir(r.id)} aria-pressed={r.id === seleccion}>
                         <span className={`etiqueta ruta-${r.estado}`}>{ETIQUETA_ESTADO[r.estado]}</span>
                         {!r.activo && <span className="etiqueta">Desactivada</span>}
-                        <strong>{r.nombre}</strong>
-                        <span className="ruta-datos">{km(r.distancia_km)} · {duracionTexto(r.duracion_min)} de manejo</span>
+                        {r.nombre !== `${r.origen} → ${r.destino}` && <strong>{r.nombre}</strong>}
+                        <span className="ruta-datos"><b>{km(r.distancia_km)}</b> · {duracionTexto(r.duracion_min)} de manejo</span>
                       </button>
                       <span className="ruta-pie">
                         {r.estado === 'aprobada' && r.aprobada_en ? `Aprobada el ${fecha(r.aprobada_en)}${r.aprobada_por ? ` por ${r.aprobada_por}` : ''}` : `Calculada el ${fecha(r.creado_en)}`}
