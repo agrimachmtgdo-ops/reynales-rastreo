@@ -235,7 +235,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                     )}
                     {(() => {
                       const formulario = (
-                      <FormularioAccion accion={responderSolicitud.bind(null, s.id, envio)} boton="Registrar respuesta" claseBoton="boton secundario">
+                      <FormularioAccion accion={responderSolicitud.bind(null, s.id, envio)} boton={s.estado === 'pedido' ? 'Registrar respuesta' : 'Guardar corrección'} claseBoton="boton secundario" clase="form-respuesta">
                         <label>Camiones que confirma <Req />
                           <input name="confirmados" type="number" min={0} max={s.camiones_pedidos} inputMode="numeric" required
                             defaultValue={s.camiones_confirmados ?? s.camiones_pedidos} />

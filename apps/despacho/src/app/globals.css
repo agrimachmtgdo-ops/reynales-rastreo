@@ -1896,3 +1896,18 @@ tr.fila-elegida > td { background: #fbf3dc; }
 .avance-placa { background: var(--verde, #00963F); z-index: 1; }
 .corregir-respuesta { margin-top: 4px; }
 .enlace-balanza { display: inline-flex; min-height: 32px; font-size: 14px; margin-left: 6px; }
+
+/* ===== Respuesta del transportista: campos cortos en una fila (se acomodan si no caben) ===== */
+.form-respuesta { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; }
+.form-respuesta > [role="status"] { flex-basis: 100%; }
+.form-respuesta > label { margin: 0; flex: 1 1 140px; max-width: 220px; }
+.form-respuesta input { width: 100%; }
+.form-respuesta > .boton { margin-top: 26px; }
+.corregir-respuesta[open] { padding: 10px 12px 12px; border: 1px solid var(--borde); border-radius: 8px; background: #fcfaf6; }
+.corregir-respuesta > summary::before { content: '▸'; display: inline-block; margin-right: 6px; transition: transform .15s ease; }
+.corregir-respuesta[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .corregir-respuesta > summary::before { transition: none; } }
+@media (max-width: 560px) {
+  .form-respuesta > label { max-width: none; }
+  .form-respuesta > .boton { flex-basis: 100%; margin-top: 4px; }
+}
