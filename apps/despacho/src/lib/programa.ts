@@ -45,6 +45,12 @@ export interface Solicitud {
   nota: string | null;
   creado_en: string;
   respondido_en: string | null;
+  /** Nota de la respuesta del transportista (la del pedido queda en «nota»). */
+  nota_respuesta?: string | null;
+  /** Tarifa con la que se pidió (se guarda al registrar la primera respuesta). */
+  tarifa_pedida?: number | null;
+  tarifa_tipo_pedida?: string | null;
+  moneda_pedida?: string | null;
   /** 1 sale de fábrica; 2 sale del punto de transbordo hacia el destino final. */
   tramo: 1 | 2;
   /** Tramo 1: punto de transbordo donde termina el camión (vacío = destino final). */

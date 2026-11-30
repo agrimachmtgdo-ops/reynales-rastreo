@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import BotonCopiar from '@/componentes/BotonCopiar';
+import CamposRespuesta from '@/componentes/CamposRespuesta';
 import CamposPedirCamiones, { type TarifaAnterior, type TarifaReferencia, type VaHasta } from '@/componentes/CamposPedirCamiones';
 import { cargarTiposTarifa, nombreTipoTarifa, TIPOS_BASE } from '@/lib/tarifas';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -283,7 +284,11 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                 <dl className="datos-solicitud">
                   <div><dt>Pedidos</dt><dd>{plural(s.camiones_pedidos, 'camión', 'camiones')}</dd></div>
                   <div><dt>Confirmó</dt><dd>{s.camiones_confirmados != null ? s.camiones_confirmados : 'Sin respuesta'}</dd></div>
-                  <div><dt>Tarifa</dt><dd>{formatoTarifa(s, tipos)}</dd></div>
+                  <div><dt>{s.respondido_en ? 'Tarifa acordada' : 'Tarifa'}</dt><dd>{formatoTarifa(s, tipos)}</dd></div>
+                  {s.respondido_en && s.tarifa_pedida != null
+                    && (Number(s.tarifa_pedida) !== Number(s.tarifa) || s.tarifa_tipo_pedida !== s.tarifa_tipo || s.moneda_pedida !== s.moneda) && (
+                    <div><dt>Se pidió</dt><dd>{formatoTarifa({ tarifa: s.tarifa_pedida, tarifa_tipo: s.tarifa_tipo_pedida ?? s.tarifa_tipo, moneda: (s.moneda_pedida ?? s.moneda) as 'BOB' | 'USD' }, tipos)}</dd></div>
+                  )}
                   {s.presentacion && <div><dt>Presentación</dt><dd>{fechaHoraBolivia(s.presentacion)}</dd></div>}
                   {s.transportista?.telefono && (
                     <div><dt>Contacto</dt><dd>
@@ -291,7 +296,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                       <a href={`tel:${s.transportista.telefono.replace(/[^0-9+]/g, '')}`}>{s.transportista.telefono}</a>
                     </dd></div>
                   )}
-                  {s.nota && <div className="dato-ancho"><dt>Nota</dt><dd>{s.nota}</dd></div>}
+                  {s.nota && <div className="dato-ancho"><dt>Nota del pedido</dt><dd>{s.nota}</dd></div>}
+                  {s.nota_respuesta && <div className="dato-ancho"><dt>Nota de la respuesta</dt><dd>{s.nota_respuesta}</dd></div>}
                 </dl>
 
                 {gestiona && s.estado !== 'anulado' && (
@@ -313,19 +319,24 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                     )}
                     {(() => {
                       const formulario = (
-                      <FormularioAccion accion={responderSolicitud.bind(null, s.id, envio)} boton={s.estado === 'pedido' ? 'Registrar respuesta' : 'Guardar corrección'} claseBoton="boton secundario" clase="form-respuesta">
-                        <label>Camiones que confirma <Req />
-                          <input name="confirmados" type="number" min={0} max={s.camiones_pedidos} inputMode="numeric" required
-                            defaultValue={s.camiones_confirmados ?? s.camiones_pedidos} />
-                          <span className="ayuda-campo">0 si no puede.</span>
-                        </label>
-                        <label>Tarifa acordada ({s.moneda === 'USD' ? 'US$' : 'Bs'} por {nombreTipoTarifa(s.tarifa_tipo, tipos)})
-                          <input name="tarifa" inputMode="decimal" defaultValue={s.tarifa ?? ''} />
-                        </label>
+                      <FormularioAccion accion={responderSolicitud.bind(null, s.id, envio)} boton={s.estado === 'pedido' ? 'Registrar respuesta' : 'Guardar corrección'} clase="form-respuesta">
+                        <CamposRespuesta
+                          pedidos={s.camiones_pedidos}
+                          confirmados={s.camiones_confirmados}
+                          actual={{ tarifa: s.tarifa == null ? null : Number(s.tarifa), tarifa_tipo: s.tarifa_tipo, moneda: s.moneda }}
+                          pedida={s.respondido_en && s.tarifa_pedida != null
+                            ? { tarifa: Number(s.tarifa_pedida), tarifa_tipo: s.tarifa_tipo_pedida ?? s.tarifa_tipo, moneda: s.moneda_pedida ?? s.moneda }
+                            : null}
+                          tipos={tipos}
+                          toneladasPorCamion={porCamion}
+                          tipoCambio={tipoCambio}
+                          nota={s.nota_respuesta ?? null}
+                        />
                       </FormularioAccion>
                       );
                       const anular = vivos.length === 0 && (
-                        <FormularioAccion accion={anularSolicitud.bind(null, s.id, envio)} boton="Anular este pedido" claseBoton="enlace-boton"><span /></FormularioAccion>
+                        <FormularioAccion accion={anularSolicitud.bind(null, s.id, envio)} boton="Anular este pedido" claseBoton="enlace-boton" clase="form-anular"
+                          confirmar={`¿Anular el pedido de ${plural(s.camiones_pedidos, 'camión', 'camiones')} a ${s.transportista?.razon_social ?? 'este transportista'}? Avísele también por WhatsApp.`}><span /></FormularioAccion>
                       );
                       // Con respuesta registrada, la corrección queda plegada para no ocupar la tarjeta.
                       return s.estado === 'pedido'

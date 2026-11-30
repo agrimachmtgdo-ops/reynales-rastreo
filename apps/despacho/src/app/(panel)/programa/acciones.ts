@@ -82,7 +82,17 @@ export async function responderSolicitud(solicitud: string, envio: string, _: Re
     return { ok: false, mensaje: 'La tarifa debe ser un número (0 o más).', campo: 'tarifa', errorCampo: 'Número no válido.' };
   }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('responder_solicitud', { p_solicitud: solicitud, p_confirmados: confirmados, p_tarifa: tarifa, p_nota: texto(f, 'nota') });
+  // Con 0 camiones no se tocan la tarifa ni la forma de cobro (los campos no se envían).
+  const args: Record<string, unknown> = { p_solicitud: solicitud, p_confirmados: confirmados, p_tarifa: tarifa, p_nota: texto(f, 'nota') };
+  const tipo = texto(f, 'tarifa_tipo');
+  const moneda = texto(f, 'moneda');
+  if (tipo) args.p_tarifa_tipo = tipo;
+  if (moneda) args.p_moneda = moneda;
+  let { error } = await supabase.rpc('responder_solicitud', args);
+  // Si la migración de la respuesta aún no está, se registra como antes (solo el monto).
+  if (error && /p_tarifa_tipo|p_moneda|function public\.responder_solicitud/.test(error.message) && (tipo || moneda)) {
+    ({ error } = await supabase.rpc('responder_solicitud', { p_solicitud: solicitud, p_confirmados: confirmados, p_tarifa: tarifa, p_nota: texto(f, 'nota') }));
+  }
   if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
   refrescar(envio);
   return { ok: true, mensaje: confirmados === 0 ? 'Registrado: el transportista no puede. Pida a otro.' : 'Respuesta registrada. Ahora cargue placas y choferes.' };

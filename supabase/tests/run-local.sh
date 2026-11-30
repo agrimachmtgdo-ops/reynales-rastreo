@@ -38,6 +38,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270110000100_avisos_despacho.sql ]] && continue
   [[ "$f" == *20270111000100_pedir_hasta.sql ]] && continue
   [[ "$f" == *20270112000100_tipos_tarifa.sql ]] && continue
+  [[ "$f" == *20270113000100_respuesta_tarifa.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -304,4 +305,12 @@ echo "→ ida y vuelta de la reversión de las formas de cobro"
 "${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.costos_camiones(numeric)'::regprocedure))" | grep -qx "$MD5_CC"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename in ('tipos_tarifa', 'tarifas_ruta')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270112000100_tipos_tarifa.sql
+MD5_RS=$("${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.responder_solicitud(uuid, integer, numeric, text)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f migrations/20270113000100_respuesta_tarifa.sql
+"${PSQL[@]}" -d "$DB" -f tests/126_respuesta_tarifa.sql
+echo "→ ida y vuelta de la reversión de la respuesta con forma de cobro"
+"${PSQL[@]}" -d "$DB" -f revertir/20270113000100_respuesta_tarifa.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.responder_solicitud(uuid, integer, numeric, text)'::regprocedure))" | grep -qx "$MD5_RS"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'solicitudes_camiones' and column_name = 'nota_respuesta'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270113000100_respuesta_tarifa.sql
 echo "✔ Todas las pruebas pasaron"
