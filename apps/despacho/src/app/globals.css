@@ -2091,3 +2091,35 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
 @keyframes login-giro { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .login-giro { animation-duration: 2.4s; } }
 .login-pie { margin: 16px 0 0; font-size: 14px; color: var(--gris); text-align: center; }
+
+/* ---- Catálogos → Tarifas: formulario por secciones, costo en vivo y renovación ---- */
+.campos-tarifa .grupo-tarifa > legend { font-size: 15px; }
+.campos-tarifa .tarifa-unida > input { font-size: 18px; font-weight: 600; }
+.costo-tarifa { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: #eef7f1; border: 1px solid #b9dfc7; font-size: 14px; color: #1f3d2b; }
+.costo-tarifa strong { font-size: 16px; color: #006b2d; }
+.costo-tarifa.vacio { background: var(--superficie-suave); border: 1px dashed var(--borde-fuerte); color: #6b5a4a; }
+.atajos-fecha { display: flex; flex-wrap: wrap; gap: 6px; }
+.pastilla-atajo { min-height: 36px; padding: 0 12px; border: 1px solid var(--borde-fuerte); border-radius: 999px; background: var(--superficie); color: var(--cafe); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.pastilla-atajo:hover { background: #f6f1e9; border-color: var(--cafe); }
+.pastilla-atajo[aria-pressed="true"] { background: #fff4d1; border-color: #b98a00; }
+.pastilla-atajo:focus-visible { outline: 3px solid var(--dorado); outline-offset: 1px; }
+.resumen-tarifa { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 16px; padding: 12px 14px; border-radius: 8px; background: #fbf8f2; border: 1px solid var(--borde); font-size: 14px; color: #6b5a4a; }
+.resumen-tarifa .resumen-ruta { font-weight: 700; font-size: 15px; color: var(--cafe); }
+.resumen-tarifa strong { margin-left: auto; color: var(--tinta); font-size: 15px; }
+.aviso-tarifa { margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: #fff7e0; border: 1px solid #ecc96a; font-size: 14px; color: #5a3a00; }
+.aviso-tarifa p { margin: 0; }
+.aviso-tarifa .casilla { margin: 8px 0 0; color: #5a3a00; font-weight: 600; }
+.botones-fila { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.botones-fila .boton { text-decoration: none; }
+.tabla-tarifario tr.fila-activa td { background: #fff7e0; }
+.quitar-tarifa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--borde); }
+.quitar-tarifa .ayuda { margin: 0; flex: 1 1 280px; }
+.quitar-tarifa form { margin: 0; }
+@media (max-width: 760px) {
+  .botones-fila { justify-content: flex-start; }
+  .resumen-tarifa strong { margin-left: 0; }
+}
+@media (max-width: 520px) {
+  .campos-tarifa .tarifa-unida > select[name="moneda"] { flex: 0 0 84px; }
+  .campos-tarifa .tarifa-unida > select[name="tarifa_tipo"] { flex: 1 1 0; }
+}

@@ -1,5 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
@@ -70,8 +71,25 @@ export async function guardarTarifaRuta(id: string | null, _: Resultado | null, 
     ? await supabase.from('tarifas_ruta').update(fila).eq('id', id)
     : await supabase.from('tarifas_ruta').insert(fila);
   if (error) return { ok: false, mensaje: mensaje(error) };
+
+  // Renovación: la tarifa anterior de la misma ruta se cierra el día antes de que empiece la nueva.
+  const anterior = id ? null : texto(f, 'cerrar_anterior');
+  let cerrada = false;
+  if (anterior) {
+    const inicio = desde ?? new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+    const dia = new Date(`${inicio}T12:00:00Z`);
+    dia.setUTCDate(dia.getUTCDate() - 1);
+    const fin = dia.toISOString().slice(0, 10);
+    const { data, error: e2 } = await supabase.from('tarifas_ruta').update({ vigente_hasta: fin })
+      .eq('id', anterior).lt('vigente_desde', inicio).or(`vigente_hasta.is.null,vigente_hasta.gte.${inicio}`)
+      .select('id');
+    if (e2) return { ok: false, mensaje: `La tarifa nueva se guardó, pero no se pudo cerrar la anterior: ${mensaje(e2)}` };
+    cerrada = (data ?? []).length > 0;
+  }
   refrescar();
-  return { ok: true, mensaje: id ? 'Tarifa corregida.' : 'Tarifa agregada al tarifario.' };
+  // Edición y renovación se abren desde la lista: al guardar se vuelve a ella.
+  if (id || f.get('volver') === '1') redirect(`/catalogos/tarifas?guardado=${id ? 'corregida' : cerrada ? 'renovada' : 'agregada'}`);
+  return { ok: true, mensaje: cerrada ? 'Tarifa agregada; la anterior quedó cerrada.' : 'Tarifa agregada al tarifario.' };
 }
 
 export async function borrarTarifaRuta(id: string, _: Resultado | null): Promise<Resultado> {
@@ -79,7 +97,7 @@ export async function borrarTarifaRuta(id: string, _: Resultado | null): Promise
   const { error } = await supabase.from('tarifas_ruta').delete().eq('id', id);
   if (error) return { ok: false, mensaje: mensaje(error) };
   refrescar();
-  return { ok: true, mensaje: 'Tarifa quitada del tarifario.' };
+  redirect('/catalogos/tarifas?guardado=quitada');
 }
 
 /** Porcentaje sobre el tarifario desde el que «Pedir camiones» avisa. */

@@ -1,9 +1,13 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import PestanasCatalogo from '@/componentes/PestanasCatalogo';
+import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import FormularioCatalogo from '@/componentes/FormularioCatalogo';
+import CamposTarifa from '@/componentes/CamposTarifa';
 import { Req } from '@/componentes/Obligatorio';
-import { nombreTipoTarifa, type TipoTarifa } from '@/lib/tarifas';
+import { montoPorCamion, nombreTipoTarifa, unidadesPorTonelada, type TipoTarifa } from '@/lib/tarifas';
+import { TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { borrarTarifaRuta, fijarAlertaTarifa, guardarTarifaRuta, guardarTipoTarifa } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +24,15 @@ const dinero = (monto: number, moneda: string) =>
   `${moneda === 'USD' ? 'US$' : 'Bs'} ${Number(monto).toLocaleString('es-BO', { maximumFractionDigits: 2 })}`;
 
 /** Catálogos → Tarifas: tarifario por ruta, formas de cobro y aviso de tarifa alta. */
-export default async function PaginaTarifas() {
+const GUARDADO: Record<string, string> = {
+  corregida: 'Tarifa corregida.',
+  renovada: 'Tarifa renovada: la nueva quedó en el tarifario y la anterior se cerró.',
+  agregada: 'Tarifa agregada al tarifario.',
+  quitada: 'Tarifa quitada del tarifario.',
+};
+
+export default async function PaginaTarifas({ searchParams }: { searchParams: Promise<{ editar?: string; renovar?: string; guardado?: string }> }) {
+  const sp = await searchParams;
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
@@ -47,52 +59,15 @@ export default async function PaginaTarifas() {
       : t.vigente_hasta && t.vigente_hasta < hoy ? { clase: 'vencida', texto: `Venció ${fecha(t.vigente_hasta)}` }
         : { clase: 'vigente', texto: t.vigente_hasta ? `Vigente hasta ${fecha(t.vigente_hasta)}` : 'Vigente' };
 
-  const camposTarifa = (t?: FilaTarifa) => (
-    <>
-      <div className="rejilla rejilla-tarifario">
-        <label>Destino o punto de transbordo <Req />
-          <select name="hasta_id" required defaultValue={t?.hasta_id ?? ''}>
-            <option value="">Seleccione…</option>
-            {destinos.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
-          </select>
-        </label>
-        <label>Origen
-          <select name="origen_id" defaultValue={t?.origen_id ?? ''}>
-            <option value="">Cualquier origen</option>
-            {origenes.map((l) => <option key={l.id} value={l.id}>{l.nombre}{l.tipo === 'fabrica' ? ' (fábrica)' : ''}</option>)}
-          </select>
-        </label>
-        <label>Transportista
-          <select name="transportista_id" defaultValue={t?.transportista_id ?? ''}>
-            <option value="">Cualquier transportista</option>
-            {transportistas.map((x) => <option key={x.id} value={x.id}>{x.razon_social}</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="rejilla rejilla-tarifario">
-        <fieldset className="grupo-tarifa">
-          <legend>Tarifa <Req /></legend>
-          <div className="tarifa-unida">
-            <input name="tarifa" inputMode="decimal" required placeholder="Ej. 1500" aria-label="Monto de la tarifa" defaultValue={t ? String(t.tarifa) : ''} />
-            <select name="moneda" defaultValue={t?.moneda ?? 'BOB'} aria-label="Moneda">
-              <option value="BOB">Bs</option>
-              <option value="USD">US$</option>
-            </select>
-            <select name="tarifa_tipo" defaultValue={t?.tarifa_tipo ?? 'viaje'} aria-label="Tarifa por">
-              {tipos.filter((x) => x.activo || x.clave === t?.tarifa_tipo).map((x) => (
-                <option key={x.clave} value={x.clave}>por {nombreTipoTarifa(x.clave, tipos)}</option>
-              ))}
-            </select>
-          </div>
-        </fieldset>
-        <label>Vigente desde<input name="vigente_desde" type="date" defaultValue={t?.vigente_desde ?? hoy} /></label>
-        <label>Vigente hasta<input name="vigente_hasta" type="date" defaultValue={t?.vigente_hasta ?? ''} />
-          <span className="ayuda-campo">Vacío = sin fecha de fin.</span>
-        </label>
-      </div>
-      <label>Nota<input name="nota" maxLength={300} defaultValue={t?.nota ?? ''} placeholder="Ej. acuerdo de noviembre, incluye estadía de 1 día" /></label>
-    </>
-  );
+  /** Para tarifas por peso: lo que cuesta un camión de 29 t. */
+  const porCamion = (t: FilaTarifa) => {
+    const m = montoPorCamion(Number(t.tarifa), t.tarifa_tipo, TONELADAS_POR_CAMION, tipos);
+    return m != null && unidadesPorTonelada(t.tarifa_tipo, tipos) !== null ? `≈ ${dinero(m, t.moneda)} por camión de ${TONELADAS_POR_CAMION} t` : null;
+  };
+  const editando = edita ? tarifas.find((t) => t.id === sp.editar) : undefined;
+  const renovando = edita && !editando ? tarifas.find((t) => t.id === sp.renovar) : undefined;
+  const ruta = (t: FilaTarifa) => `${t.origen?.nombre ?? 'Cualquier origen'} → ${t.hasta?.nombre ?? ''}`;
+  const propsCampos = { origenes, destinos, transportistas, tipos, tarifas };
 
   return (
     <>
@@ -115,12 +90,33 @@ export default async function PaginaTarifas() {
                 </p>
               </div>
             </div>
-            {edita && (
-              <details className="agregar" open={tarifas.length === 0}>
-                <summary>Agregar tarifa</summary>
-                <FormularioAccion accion={guardarTarifaRuta.bind(null, null)} boton="Agregar al tarifario" cancelar>
-                  {camposTarifa()}
-                </FormularioAccion>
+            {sp.guardado && GUARDADO[sp.guardado] && !editando && <div role="status" className="mensaje-ok">{GUARDADO[sp.guardado]}</div>}
+            {editando ? (
+              <div className="edicion panel-edicion" id="tarifa-form">
+                <h2>Editar tarifa · {ruta(editando)}</h2>
+                <FormularioCatalogo key={editando.id} accion={guardarTarifaRuta.bind(null, editando.id)} boton="Guardar cambios" cancelar="/catalogos/tarifas" secciones>
+                  <CamposTarifa t={editando} {...propsCampos} />
+                </FormularioCatalogo>
+                <div className="quitar-tarifa">
+                  <p className="ayuda">¿Ya no se usa? Quitarla no cambia los pedidos ya registrados. Para un precio nuevo, mejor use «Renovar»: guarda el historial.</p>
+                  <FormularioAccion accion={borrarTarifaRuta.bind(null, editando.id)} boton="Quitar del tarifario" claseBoton="boton-texto"
+                    confirmar="¿Quitar esta tarifa del tarifario? Los pedidos ya registrados no cambian."><span /></FormularioAccion>
+                </div>
+              </div>
+            ) : edita && (
+              <details className="agregar panel-nuevo" id="tarifa-form" open={tarifas.length === 0 || !!renovando} key={renovando?.id ?? 'nueva'}>
+                <summary>
+                  <span className="si-cerrado">+ Agregar tarifa</span>
+                  <span className="si-abierto">
+                    <strong>{renovando ? `Renovar tarifa · ${ruta(renovando)}` : 'Nueva tarifa'}</strong>
+                    <span>{renovando ? 'Escriba el precio nuevo y desde cuándo vale. La anterior se cierra sola el día antes.' : 'Elija la ruta, escriba el precio y desde cuándo vale.'}</span>
+                  </span>
+                </summary>
+                <FormularioCatalogo accion={guardarTarifaRuta.bind(null, null)} boton={renovando ? 'Guardar tarifa renovada' : 'Agregar al tarifario'}
+                  cancelar={renovando ? '/catalogos/tarifas' : undefined} secciones>
+                  {renovando && <input type="hidden" name="volver" value="1" />}
+                  <CamposTarifa base={renovando} {...propsCampos} />
+                </FormularioCatalogo>
               </details>
             )}
             {tarifas.length === 0 ? (
@@ -131,21 +127,20 @@ export default async function PaginaTarifas() {
                 <tbody>{tarifas.map((t) => {
                   const e = estado(t);
                   return (
-                    <tr key={t.id} className={e.clase === 'vencida' ? 'inactivo' : undefined}>
-                      <td><strong>{t.origen?.nombre ?? 'Cualquier origen'} → {t.hasta?.nombre}</strong>{t.nota && <div className="ayuda-campo">{t.nota}</div>}</td>
+                    <tr key={t.id} className={[e.clase === 'vencida' ? 'inactivo' : '', t.id === editando?.id || t.id === renovando?.id ? 'fila-activa' : ''].join(' ').trim() || undefined}>
+                      <td><strong>{ruta(t)}</strong>{t.nota && <div className="ayuda-campo">{t.nota}</div>}</td>
                       <td data-etiqueta="Transportista">{t.transportista?.razon_social ?? 'Cualquiera'}</td>
-                      <td data-etiqueta="Tarifa"><span><strong>{dinero(t.tarifa, t.moneda)}</strong> por {nombreTipoTarifa(t.tarifa_tipo, tipos)}</span></td>
+                      <td data-etiqueta="Tarifa"><span><strong>{dinero(t.tarifa, t.moneda)}</strong> por {nombreTipoTarifa(t.tarifa_tipo, tipos)}</span>
+                        {porCamion(t) && <div className="ayuda-campo">{porCamion(t)}</div>}</td>
                       <td data-etiqueta="Vigencia"><span className={`etiqueta vigencia-${e.clase}`}>{e.texto}</span></td>
                       {edita && (
                         <td className="acciones-tarifa">
-                          <details className="editar-tarifa">
-                            <summary>Editar</summary>
-                            <FormularioAccion accion={guardarTarifaRuta.bind(null, t.id)} boton="Guardar" cancelar>
-                              {camposTarifa(t)}
-                            </FormularioAccion>
-                            <FormularioAccion accion={borrarTarifaRuta.bind(null, t.id)} boton="Quitar del tarifario" claseBoton="enlace-boton"
-                              confirmar="¿Quitar esta tarifa del tarifario? Los pedidos ya registrados no cambian."><span /></FormularioAccion>
-                          </details>
+                          <span className="botones-fila">
+                            <Link href={`/catalogos/tarifas?editar=${t.id}#tarifa-form`} className="boton secundario boton-chico" aria-label={`Editar tarifa ${ruta(t)}`}>Editar</Link>
+                            {e.clase !== 'futura' && (
+                              <Link href={`/catalogos/tarifas?renovar=${t.id}#tarifa-form`} className="boton secundario boton-chico" aria-label={`Renovar tarifa ${ruta(t)} con un precio nuevo`}>Renovar</Link>
+                            )}
+                          </span>
                         </td>
                       )}
                     </tr>
