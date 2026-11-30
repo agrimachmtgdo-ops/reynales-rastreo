@@ -36,6 +36,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270106000100_avisar_demora.sql ]] && continue
   [[ "$f" == *20270109000100_como_llegar.sql ]] && continue
   [[ "$f" == *20270110000100_avisos_despacho.sql ]] && continue
+  [[ "$f" == *20270111000100_pedir_hasta.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -280,4 +281,15 @@ echo "→ ida y vuelta de la reversión de los avisos de despacho"
 "${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.registrar_posiciones_v2(uuid, jsonb, jsonb)'::regprocedure))" | grep -qx "$MD5_V2"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'avisos_chofer'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270110000100_avisos_despacho.sql
+MD5_RP=$("${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.resumen_programa(date, date, uuid)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f migrations/20270111000100_pedir_hasta.sql
+"${PSQL[@]}" -d "$DB" -f tests/124_pedir_hasta.sql
+echo "→ la reversión de «va hasta» se detiene con pedidos del tramo 2"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270111000100_pedir_hasta.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.asignaciones where solicitud_id in (select id from public.solicitudes_camiones where tramo = 2)" -c "delete from public.solicitudes_camiones where tramo = 2"
+echo "→ ida y vuelta de la reversión de «va hasta»"
+"${PSQL[@]}" -d "$DB" -f revertir/20270111000100_pedir_hasta.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.resumen_programa(date, date, uuid)'::regprocedure))" | grep -qx "$MD5_RP"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'solicitudes_camiones' and column_name in ('tramo', 'hasta_id')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270111000100_pedir_hasta.sql
 echo "✔ Todas las pruebas pasaron"
