@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
@@ -14,6 +14,9 @@ import { guardarEstado, leerEstado, reiniciarEstado } from './src/estado';
 import { enviarPendientes } from './src/envio';
 import { contarFotosPendientes, subirFotosPendientes } from './src/fotosEntrega';
 import { e } from './src/estilos';
+import { actualizarEntreViajes } from './src/actualizaciones';
+import { prepararNotificaciones } from './src/notificaciones';
+import Emergencia from './src/Emergencia';
 import Activar, { extraerCodigo } from './src/pantallas/Activar';
 import Consentimiento from './src/pantallas/Consentimiento';
 import Viaje from './src/pantallas/Viaje';
@@ -90,7 +93,17 @@ export default function App() {
 
   useEffect(() => {
     void cargar();
+    void prepararNotificaciones();
   }, [cargar]);
+
+  // Actualizaciones a distancia: solo sin viaje en curso (al abrir y al volver a la app).
+  const sinViajeEnCurso = pantalla === 'activar' || (pantalla === 'viaje' && viaje?.etapa === 'programado');
+  useEffect(() => {
+    if (!sinViajeEnCurso) return;
+    void actualizarEntreViajes();
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void actualizarEntreViajes(); });
+    return () => sub.remove();
+  }, [sinViajeEnCurso]);
 
   // Enlace "reynaleschofer://activar?codigo=XXXX" (desde el QR o un enlace).
   const url = Linking.useURL();
@@ -134,7 +147,14 @@ export default function App() {
         {pantalla === 'viaje' && viaje && (
           <Viaje viaje={viaje} alTerminar={() => { mostrarViaje(null); void contarFotosPendientes().then(setFotosPendientes).catch(() => {}); }} alAbrirAjustes={() => setPantalla('ajustes')} />
         )}
-        {pantalla === 'ajustes' && <AjustesTelefono alVolver={() => setPantalla('viaje')} />}
+        {pantalla === 'ajustes' && (
+          <AjustesTelefono
+            alVolver={() => setPantalla('viaje')}
+            emergencia={viaje && ETAPAS_ACTIVAS.includes(viaje.etapa)
+              ? <Emergencia viaje={viaje} pais={viaje.etapa === 'cruzo_frontera' ? viaje.destino_pais : 'BO'} />
+              : undefined}
+          />
+        )}
       </SafeAreaView>
     </SafeAreaProvider>
   );

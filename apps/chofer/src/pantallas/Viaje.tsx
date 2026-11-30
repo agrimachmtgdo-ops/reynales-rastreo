@@ -8,6 +8,8 @@ import { contarPendientes, vaciarCola } from '../cola';
 import { guardarEstado, leerEstado, type EstadoRastreo } from '../estado';
 import { enviarTodo } from '../envio';
 import { detenerRastreo, iniciarRastreo, rastreoActivo, type ResultadoPermisos } from '../rastreo';
+import { problemaRastreo, versionApp } from '../telefono';
+import * as IntentLauncher from 'expo-intent-launcher';
 import type { Viaje as TViaje } from '../tipos';
 import { mensajeSimple } from '../mensajes';
 import Emergencia from '../Emergencia';
@@ -49,6 +51,8 @@ export default function Viaje({
   entregandoRef.current = entregando;
   // El servidor aún no tiene la prueba de entrega: se usa la confirmación simple.
   const [sinPrueba, setSinPrueba] = useState(false);
+  // GPS apagado o permiso quitado durante el viaje (se revisa cada 5 s con la pantalla abierta).
+  const [problema, setProblema] = useState<'gps' | 'permiso' | null>(null);
 
   const refrescar = useCallback(async () => {
     const s = await leerEstado();
@@ -56,6 +60,8 @@ export default function Viaje({
     if (s.etapa) setEtapa(s.etapa);
     setPendientes(await contarPendientes());
     setActivo(await rastreoActivo());
+    const abierto = !!s.etapa && ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'].includes(s.etapa) && !s.sinAcceso;
+    setProblema(abierto ? await problemaRastreo() : null);
   }, []);
 
   // Al abrir: si el viaje ya estaba iniciado, se asegura que el GPS siga encendido.
@@ -208,6 +214,8 @@ export default function Viaje({
         ? { texto: 'Esperando enviar ubicación', color: MARCA.dorado }
         : { texto: 'Enviando ubicación', color: MARCA.verde };
   const mb = ((estado?.bytesUsados ?? 0) / (1024 * 1024)).toFixed(2);
+  // País donde está el camión: Bolivia hasta cruzar la frontera; después, el del destino.
+  const paisActual = etapa === 'cruzo_frontera' || estado?.modoPeru ? viaje.destino_pais : 'BO';
   const viajeAbierto = etapa !== 'entregado' && etapa !== 'cancelado' && !estado?.sinAcceso;
 
   async function entregaRegistrada({ quedan, fotos }: { quedan: number; fotos: number }) {
@@ -232,6 +240,7 @@ export default function Viaje({
     return (
       <Entrega
         viaje={viaje}
+        emergencia={<Emergencia viaje={viaje} pais={paisActual} />}
         alVolver={() => setEntregando(false)}
         alRegistrada={(r) => void entregaRegistrada(r)}
         alSinPrueba={() => {
@@ -275,7 +284,23 @@ export default function Viaje({
           </View>
         </View>
 
-        {viajeAbierto && <Emergencia viaje={viaje} enPeru={etapa === 'cruzo_frontera' || !!estado?.modoPeru} />}
+        {viajeAbierto && problema && (
+          <View style={[e.tarjeta, { borderColor: MARCA.rojo, borderWidth: 3, gap: 10 }]} accessibilityRole="alert">
+            <Text style={e.titulo}>{problema === 'gps' ? 'El GPS está apagado' : 'La app perdió el permiso de ubicación'}</Text>
+            <Text style={e.texto}>Despacho no ve su camión.</Text>
+            {!enMovimiento && (
+              <Boton
+                texto={problema === 'gps' ? 'Encender GPS' : 'Dar permiso'}
+                onPress={() => {
+                  if (problema === 'gps') void IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.LOCATION_SOURCE_SETTINGS).catch(() => Linking.openSettings());
+                  else void Linking.openSettings();
+                }}
+              />
+            )}
+          </View>
+        )}
+
+        {viajeAbierto && <Emergencia viaje={viaje} pais={paisActual} />}
 
         {error && <Text style={e.error}>{error}</Text>}
 
@@ -327,6 +352,7 @@ export default function Viaje({
         <Text style={e.textoChico}>
           La ubicación se registra solo entre “Iniciar viaje” y “Entregado”. Sin señal, se guarda en el teléfono y se envía al recuperarla.
         </Text>
+        <Text style={e.textoChico}>App {versionApp()}</Text>
       </ScrollView>
     </View>
   );

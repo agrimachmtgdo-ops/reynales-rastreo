@@ -31,6 +31,39 @@ export interface AsignacionEnVivo {
   mision: { codigo: string; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
   conductor: { id?: string; nombre: string; telefono?: string | null } | null;
   vehiculo: { placa: string } | null;
+  /** Último estado del teléfono del chofer (app 0.2.0 o posterior). */
+  tel_version?: string | null;
+  tel_bateria?: number | null;
+  tel_cargando?: boolean | null;
+  tel_gps?: boolean | null;
+  tel_permiso?: boolean | null;
+  tel_estado_en?: string | null;
+}
+
+/** Batería con la que se considera que el teléfono pudo apagarse. */
+export const BATERIA_BAJA = 15;
+
+/**
+ * Explica por qué un camión puede estar sin señal, con el último estado que envió el teléfono.
+ * null si el teléfono nunca lo envió (app anterior a 0.2.0).
+ */
+export function diagnosticoTelefono(a: Pick<AsignacionEnVivo, 'tel_version' | 'tel_bateria' | 'tel_cargando' | 'tel_gps' | 'tel_permiso' | 'tel_estado_en'>): { texto: string; grave: boolean } | null {
+  if (!a.tel_estado_en) return null;
+  if (a.tel_gps === false) return { texto: 'El chofer tenía el GPS apagado', grave: true };
+  if (a.tel_permiso === false) return { texto: 'La app no tenía permiso de ubicación', grave: true };
+  if (a.tel_bateria != null && a.tel_bateria <= BATERIA_BAJA && !a.tel_cargando) {
+    return { texto: `Batería baja (${a.tel_bateria} %): el teléfono pudo apagarse`, grave: true };
+  }
+  const bat = a.tel_bateria != null ? `batería ${a.tel_bateria} %${a.tel_cargando ? ' cargando' : ''}` : 'batería sin dato';
+  return { texto: `Último estado: ${bat}, GPS y permiso bien. Puede ser una zona sin señal o la app cerrada`, grave: false };
+}
+
+/** «App 0.2.0 · batería 54 %» para la ficha del camión. */
+export function textoTelefono(a: Pick<AsignacionEnVivo, 'tel_version' | 'tel_bateria' | 'tel_cargando' | 'tel_estado_en'>): string {
+  if (!a.tel_estado_en) return 'app anterior a 0.2.0 (sin estado del teléfono)';
+  const partes = [`app ${a.tel_version ?? '?'}`];
+  if (a.tel_bateria != null) partes.push(`batería ${a.tel_bateria} %${a.tel_cargando ? ' (cargando)' : ''}`);
+  return partes.join(' · ');
 }
 
 /** Diferencia máxima entre lo declarado en un transbordo y lo pesado en fábrica (0,5 %). */

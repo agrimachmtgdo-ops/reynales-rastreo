@@ -169,6 +169,20 @@ Costo: el mapa tiene 10.000 aperturas gratis al mes (mover o acercar no cuenta; 
 
 Antes de calcular, revise que existan en Catálogos → Ubicaciones los puntos del trayecto (por ejemplo **El Alto** y **Arica** si aún no están). Cada cálculo usa una consulta del cupo gratuito (unas 2.000 por día).
 
+## App del chofer: actualizaciones a distancia (desde la 0.2.0)
+
+Desde la APK 0.2.0 los cambios de pantallas y de lógica llegan solos a los teléfonos, sin reinstalar. La app busca la versión nueva **solo entre viajes** (nunca con el rastreo encendido) y **solo con Wi-Fi**, salvo que se marque una actualización crítica.
+
+1. Publicar a los teléfonos de prueba (canal `piloto`), desde `apps/chofer`:
+   `pnpm actualizar:piloto "Qué cambió, en una frase"`
+2. Abra la app en un teléfono de prueba con Wi-Fi, sin viaje en curso: se reinicia sola con la versión nueva. En Ajustes del teléfono se ve «App 0.2.0+xxxxxxxx».
+3. Si algo sale mal: en expo.dev → Updates, use «Republish» sobre la actualización anterior. Los teléfonos vuelven a ella la próxima vez que abran la app.
+4. Actualización crítica (se baja también con datos móviles), en el SQL Editor de Supabase:
+   `update configuracion set valor = 'true' where clave = 'app_chofer_actualizacion_critica';`
+   Vuelva a ponerla en `'false'` cuando todos los teléfonos la tengan (el panel muestra la versión de cada teléfono en la ficha del camión).
+
+**No cambie `version` en `app.json`** salvo para construir una APK nueva: las actualizaciones a distancia solo llegan a las APK con la misma versión. Los permisos, notificaciones y módulos nativos nuevos siempre requieren APK nueva.
+
 ## Si algo falla
 
 | Síntoma | Qué revisar |

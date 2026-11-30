@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { confirmarHasta, contarPendientes, tomarLote } from './cola';
 import { guardarEstado, leerEstado } from './estado';
 import type { Etapa } from '@reynales/shared';
+import { estadoTelefono } from './telefono';
 
 // Bytes aproximados de cabeceras HTTP + sesión + respuesta por cada envío.
 const SOBRECARGA_POR_ENVIO = 1800;
@@ -16,6 +17,37 @@ export interface RespuestaLote {
   etapa: Etapa;
   modo_peru: boolean;
   rastrear: boolean;
+  /** Desde la función v2 (servidor con la entrega A1). */
+  version_minima?: string;
+  actualizacion_critica?: boolean;
+}
+
+// Si el servidor aún no tiene registrar_posiciones_v2, se usa la función anterior.
+let sinV2 = false;
+
+async function registrar(asignacion: string, lote: unknown[], meta: object) {
+  if (!sinV2) {
+    const r = await supabase.rpc('registrar_posiciones_v2', { p_asignacion: asignacion, p_lote: lote, p_meta: meta });
+    if (!r.error || (r.error.code !== 'PGRST202' && r.error.code !== '42883')) return r;
+    sinV2 = true;
+  }
+  return supabase.rpc('registrar_posiciones', { p_asignacion: asignacion, p_lote: lote });
+}
+
+/** Reintenta el aviso de emergencia que quedó sin enviar (también desde la tarea en segundo plano). */
+export async function enviarEmergenciaPendiente(): Promise<boolean> {
+  const estado = await leerEstado();
+  const e = estado.emergenciaPendiente;
+  if (!e || !estado.asignacionId) return false;
+  const { error } = await supabase.rpc('reportar_emergencia', {
+    p_asignacion: estado.asignacionId,
+    p_motivo: e.motivo,
+    p_lat: e.lat,
+    p_lon: e.lon,
+  });
+  if (error) return false;
+  await guardarEstado({ emergenciaPendiente: null });
+  return true;
 }
 
 /** Errores que no se arreglan reintentando: este teléfono ya no tiene acceso al viaje. */
@@ -57,14 +89,13 @@ async function enviar(forzar: boolean): Promise<RespuestaLote | null> {
   let ultima: RespuestaLote | null = null;
   let bytes = 0;
   try {
+    if (estado.emergenciaPendiente) await enviarEmergenciaPendiente().catch(() => false);
+    const meta = await estadoTelefono();
     for (;;) {
       const lote = await tomarLote(MAX_POSICIONES_POR_LOTE);
       if (lote.length === 0) break;
-      bytes += JSON.stringify(lote).length + SOBRECARGA_POR_ENVIO;
-      const { data, error } = await supabase.rpc('registrar_posiciones', {
-        p_asignacion: estado.asignacionId,
-        p_lote: lote,
-      });
+      bytes += JSON.stringify(lote).length + JSON.stringify(meta).length + SOBRECARGA_POR_ENVIO;
+      const { data, error } = await registrar(estado.asignacionId, lote, meta);
       if (error) throw error;
       ultima = data as RespuestaLote;
       await confirmarHasta(lote[lote.length - 1]![0]);
@@ -77,6 +108,7 @@ async function enviar(forzar: boolean): Promise<RespuestaLote | null> {
       fallosSeguidos: 0,
       bytesUsados: estado.bytesUsados + bytes,
       ...(ultima ? { etapa: ultima.etapa, modoPeru: ultima.modo_peru } : {}),
+      ...(ultima?.actualizacion_critica !== undefined ? { actualizacionCritica: ultima.actualizacion_critica } : {}),
     });
     return ultima;
   } catch (err) {

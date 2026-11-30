@@ -118,9 +118,11 @@ const estiloCampo = { backgroundColor: MARCA.blanco, borderWidth: 2, borderColor
  * se suben después si no hay señal.
  */
 export default function Entrega({
-  viaje, alVolver, alRegistrada, alSinPrueba,
+  viaje, alVolver, alRegistrada, alSinPrueba, emergencia,
 }: {
   viaje: Viaje;
+  /** Botón EMERGENCIA, visible también mientras se registra la entrega. */
+  emergencia?: React.ReactNode;
   alVolver: () => void;
   /** La entrega quedó registrada. quedan = ubicaciones sin enviar; fotos = fotos por subir. */
   alRegistrada: (r: { quedan: number; fotos: number }) => void;
@@ -282,6 +284,7 @@ export default function Entrega({
   return (
     <View style={e.pantalla}>
       <ScrollView contentContainerStyle={e.contenido} keyboardShouldPersistTaps="handled">
+        {emergencia}
         <View style={e.tarjeta}>
           <Text style={e.etiqueta}>Entrega · Misión {viaje.mision_codigo}</Text>
           <Text style={e.titulo}>{viaje.destino}</Text>
