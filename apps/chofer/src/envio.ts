@@ -5,6 +5,7 @@ import { guardarEstado, leerEstado } from './estado';
 import type { Etapa } from '@reynales/shared';
 import { estadoTelefono } from './telefono';
 import { enviarDemorasPendientes } from './demora';
+import { confirmarAvisos, recibirAvisos, type AvisoServidor } from './avisos';
 import { subirFotosPendientes } from './fotosEntrega';
 
 // Bytes aproximados de cabeceras HTTP + sesión + respuesta por cada envío.
@@ -22,6 +23,8 @@ export interface RespuestaLote {
   /** Desde la función v2 (servidor con la entrega A1). */
   version_minima?: string;
   actualizacion_critica?: boolean;
+  /** Avisos de despacho sin confirmar (servidor con la entrega A4). */
+  avisos?: AvisoServidor[];
 }
 
 // Si el servidor aún no tiene registrar_posiciones_v2, se usa la función anterior.
@@ -102,6 +105,7 @@ async function enviar(forzar: boolean): Promise<RespuestaLote | null> {
       if (error) throw error;
       ultima = data as RespuestaLote;
       await confirmarHasta(lote[lote.length - 1]![0]);
+      await recibirAvisos(ultima.avisos).catch(() => undefined);
       // recibidas = 0 con rastrear = false: viaje cerrado hace tiempo, no se sigue enviando.
       if (lote.length < MAX_POSICIONES_POR_LOTE || (!ultima.rastrear && ultima.recibidas === 0)) break;
     }
@@ -113,6 +117,8 @@ async function enviar(forzar: boolean): Promise<RespuestaLote | null> {
       ...(ultima ? { etapa: ultima.etapa, modoPeru: ultima.modo_peru } : {}),
       ...(ultima?.actualizacion_critica !== undefined ? { actualizacionCritica: ultima.actualizacion_critica } : {}),
     });
+    // Avisos de despacho: se confirma «recibido» y «Entendido» (si quedó alguno sin enviar).
+    await confirmarAvisos().catch(() => undefined);
     // Fotos de demora pendientes: solo en Bolivia (en el exterior el roaming es caro; se suben al volver o al abrir la app).
     if (!estado.modoPeru) void subirFotosPendientes().catch(() => 0);
     return ultima;

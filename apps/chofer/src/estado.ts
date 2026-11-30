@@ -25,10 +25,21 @@ export interface EstadoRastreo {
   actualizacionCritica: boolean;
   /** Aviso de emergencia que no se pudo enviar: lo reintenta también la tarea en segundo plano. */
   emergenciaPendiente: { motivo: string; lat: number | null; lon: number | null; t: number } | null;
+  /** Avisos de despacho recibidos en este viaje (entrega A4). */
+  avisos: AvisoDespacho[];
+  /** Confirmaciones por enviar al servidor (sirven sin señal: se envían después). */
+  avisosPorConfirmar: { recibidos: string[]; entendidos: string[] };
   /** Viaje para el que ya se mostró la notificación «Está llegando» (una sola vez por viaje). */
   avisoLlegada: string | null;
   /** Avisos de demora guardados sin señal (se envían con su hora original). */
   demorasPendientes: DemoraPendiente[];
+}
+
+export interface AvisoDespacho {
+  id: string;
+  texto: string;
+  creado_en: string;
+  entendido: boolean;
 }
 
 export type MotivoDemora = 'bloqueo' | 'control' | 'falla' | 'clima' | 'otro';
@@ -60,6 +71,8 @@ const INICIAL: EstadoRastreo = {
   emergenciaPendiente: null,
   demorasPendientes: [],
   avisoLlegada: null,
+  avisos: [],
+  avisosPorConfirmar: { recibidos: [], entendidos: [] },
 };
 
 export async function leerEstado(): Promise<EstadoRastreo> {

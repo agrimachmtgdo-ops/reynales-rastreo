@@ -16,6 +16,7 @@ import Emergencia from '../Emergencia';
 import AjustesTelefono from './AjustesTelefono';
 import AvisarDemora from './AvisarDemora';
 import { abrirComoLlegar, estaLlegando, textoLlegada } from '../llegada';
+import { marcarEntendido } from '../avisos';
 import Entrega from './Entrega';
 
 const VELOCIDAD_BLOQUEO_KMH = 10;
@@ -224,6 +225,7 @@ export default function Viaje({
   const paisActual = etapa === 'cruzo_frontera' || estado?.modoPeru ? viaje.destino_pais : 'BO';
   const viajeAbierto = etapa !== 'entregado' && etapa !== 'cancelado' && !estado?.sinAcceso;
   // «Avisar demora» solo con el viaje en camino (después de «Iniciar viaje» y antes de entregar).
+  const avisosSinLeer = viajeAbierto ? (estado?.avisos ?? []).filter((a) => !a.entendido) : [];
   const llegando = viajeAbierto && estaLlegando(viaje, etapa, estado?.ultimoGuardado ?? null);
   const puedeAvisarDemora = viajeAbierto && ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'].includes(etapa);
 
@@ -305,6 +307,19 @@ export default function Viaje({
             </Text>
           </View>
         )}
+
+        {/* Avisos de despacho: en marcha solo una línea; detenido, el texto grande y «Entendido». */}
+        {avisosSinLeer.length > 0 && (enMovimiento ? (
+          <View style={[e.tarjeta, { borderColor: MARCA.dorado, borderWidth: 3 }]} accessibilityRole="alert">
+            <Text style={e.titulo}>Tiene un aviso de despacho. Léalo cuando se detenga.</Text>
+          </View>
+        ) : avisosSinLeer.map((av) => (
+          <View key={av.id} style={[e.tarjeta, { borderColor: MARCA.dorado, borderWidth: 3, gap: 10 }]} accessibilityRole="alert">
+            <Text style={e.etiqueta}>Aviso de despacho · {new Date(av.creado_en).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</Text>
+            <Text style={[e.titulo, { fontSize: 24, lineHeight: 30 }]}>{av.texto}</Text>
+            <Boton texto="Entendido" onPress={() => { void marcarEntendido(av.id).then(refrescar); }} />
+          </View>
+        )))}
 
         {llegando && (
           <View style={[e.tarjeta, { borderColor: MARCA.verde, borderWidth: 3, gap: 6 }]} accessibilityRole="alert">

@@ -35,6 +35,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270105000100_salud_telefono.sql ]] && continue
   [[ "$f" == *20270106000100_avisar_demora.sql ]] && continue
   [[ "$f" == *20270109000100_como_llegar.sql ]] && continue
+  [[ "$f" == *20270110000100_avisos_despacho.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -271,4 +272,12 @@ echo "→ ida y vuelta de la reversión de «Cómo llegar»"
 "${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.resumen_viaje(uuid)'::regprocedure))" | grep -qx "$MD5_VIAJE2"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'tramos' and column_name = 'ubicacion_id'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270109000100_como_llegar.sql
+MD5_V2=$("${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.registrar_posiciones_v2(uuid, jsonb, jsonb)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f migrations/20270110000100_avisos_despacho.sql
+"${PSQL[@]}" -d "$DB" -f tests/123_avisos_despacho.sql
+echo "→ ida y vuelta de la reversión de los avisos de despacho"
+"${PSQL[@]}" -d "$DB" -f revertir/20270110000100_avisos_despacho.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.registrar_posiciones_v2(uuid, jsonb, jsonb)'::regprocedure))" | grep -qx "$MD5_V2"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'avisos_chofer'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270110000100_avisos_despacho.sql
 echo "✔ Todas las pruebas pasaron"

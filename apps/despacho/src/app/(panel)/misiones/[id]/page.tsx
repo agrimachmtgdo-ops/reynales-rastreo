@@ -22,6 +22,7 @@ import SelectorProducto from '@/componentes/SelectorProducto';
 import { cargarProductos } from '@/lib/productosServidor';
 import { formatoBs, formatoUsd, textoTarifa } from '@/lib/costos';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import AvisosChofer, { type AvisoChofer } from '@/componentes/AvisosChofer';
 import { registrarPeso } from '../../programa/acciones';
 import InvitacionChofer from '@/componentes/InvitacionChofer';
 import MapaMision from '@/componentes/MapaMision';
@@ -258,6 +259,12 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
         .in('asignacion_id', ids).order('ocurrido_en', { ascending: false }).order('creado_en', { ascending: false }).limit(50)
     : { data: [] };
   const eventos = (eventosData ?? []) as Evento[];
+  // Avisos de despacho a la app del chofer (entrega A4).
+  const { data: avisosData } = ids.length
+    ? await supabase.from('avisos_chofer').select('id, asignacion_id, texto, origen, creado_en, recibido_en, entendido_en')
+        .in('asignacion_id', ids).order('creado_en', { ascending: false }).limit(100)
+    : { data: [] };
+  const avisos = (avisosData ?? []) as AvisoChofer[];
   // Fotos de los avisos de demora (solo las que ya llegaron y no vencieron), firmadas por 30 min.
   const rutasDemora = eventos.filter((e) => e.foto_ruta && e.detalle?.foto_subida === true && !e.detalle?.foto_borrada_en).map((e) => e.foto_ruta!);
   const fotoDemora = new Map<string, string>();
@@ -504,6 +511,14 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             </ul>
           );
         })()}
+        <AvisosChofer
+          asignacionId={a.id}
+          misionId={id}
+          avisos={avisos.filter((x) => x.asignacion_id === a.id)}
+          puedeEnviar={permisos.editaOperacion}
+          abierto={!cerrada && a.etapa !== 'programado'}
+          telefono={a.conductor?.telefono ?? null}
+        />
         {(a.tramo ?? 1) === 1 && a.toneladas_cargadas == null && a.etapa !== 'programado' && a.etapa !== 'cancelado' && (
           <div className="alerta-sin-peso" role="alert">
             <strong>Salió sin peso de balanza.</strong> Registre el peso del ticket de balanza para que el saldo y el cumplimiento sean exactos.
