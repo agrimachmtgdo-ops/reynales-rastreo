@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { ESTADO_ENVIO, formatoFecha, formatoToneladas, resumenDespacho, sumarDias, type CamionDespacho } from '@/lib/pedidos';
+import { ESTADO_ENVIO, formatoFecha, formatoToneladas, plural, resumenDespacho, sumarDias, type CamionDespacho } from '@/lib/pedidos';
 import { fechaCarga, formatoCosto, horaBolivia, NOMBRE_SEMAFORO, semaforo, type FilaPrograma, type Semaforo } from '@/lib/programa';
 import { fijarDiasAnticipacion } from './acciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -10,6 +10,10 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 export const dynamic = 'force-dynamic';
 
 const esFecha = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const diaSemana = (f: string) => DIAS[new Date(`${f}T12:00:00Z`).getUTCDay()];
+const diasEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
+const textoDias = (d: number) => d === 0 ? 'hoy' : d === 1 ? 'mañana' : d === -1 ? 'ayer' : d > 0 ? `en ${d} días` : `hace ${-d} días`;
 const ORDEN: Semaforo[] = ['rojo', 'parcial', 'amarillo', 'a_tiempo', 'listo', 'en_curso'];
 
 /** Programa de despachos: envíos confirmados por fecha de carga, con el semáforo de camiones. */
@@ -53,6 +57,9 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     porFecha.set(k, [...(porFecha.get(k) ?? []), f]);
   }
   const esLogistica = permisos.editaOperacion;
+  const activos = filas.filter((f) => f.estado !== 'cancelado');
+  const tnTotal = activos.reduce((t, f) => t + Number(f.toneladas), 0);
+  const faltanCamiones = activos.reduce((t, f) => t + Math.max(0, f.camiones_necesarios - f.camiones_confirmados), 0);
 
   return (
     <>
@@ -66,10 +73,22 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
           <label>Carga desde<input type="date" name="desde" defaultValue={desde} /></label>
           <label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label>
           <div className="acciones-filtro">
-            {(sp.desde || sp.hasta) && <Link href="/programa" className="enlace-cancelar">Próximas 3 semanas</Link>}
+  
           </div>
         </FiltrosAutomaticos>
-        <ul className="resumen-semaforo" role="status">
+        <div className="atajos-rango">
+          <Link className={!sp.desde && !sp.hasta ? 'activo' : undefined} href="/programa">Próximas 3 semanas</Link>
+          <Link href={`/programa?desde=${hoy}&hasta=${sumarDias(hoy, 6)}`}>Esta semana</Link>
+          <Link href={`/programa?desde=${sumarDias(hoy, -14)}&hasta=${hoy}`}>Últimas 2 semanas</Link>
+        </div>
+        {activos.length > 0 && (
+          <p className="resumen-pedidos" role="status">
+            <span><strong>{plural(activos.length, 'envío', 'envíos')}</strong></span>
+            <span>Toneladas: <strong>{formatoToneladas(tnTotal)}</strong></span>
+            <span className={faltanCamiones > 0 ? 'resumen-atencion' : undefined}>Camiones por confirmar: <strong>{faltanCamiones}</strong></span>
+          </p>
+        )}
+        <ul className="resumen-semaforo">
           {ORDEN.filter((s) => cuenta(s) > 0).map((s) => (
             <li key={s}><span className={`luz luz-${s}`} aria-hidden="true" /> {cuenta(s)} {NOMBRE_SEMAFORO[s].toLowerCase()}</li>
           ))}
@@ -79,11 +98,17 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
 
       {[...porFecha.entries()].map(([fecha, lista]) => (
         <section className="tarjeta" key={fecha}>
-          <h2>
-            Carga {formatoFecha(fecha)}
-            {fecha === hoy && <span className="etiqueta reprogramado">Hoy</span>}
-            {fecha < hoy && <span className="etiqueta cancelado" style={{ marginLeft: 6 }}>Pasada</span>}
-          </h2>
+          <div className="cabecera-fecha-carga">
+            <h2>
+              Carga {diaSemana(fecha)} {formatoFecha(fecha)}
+              {fecha === hoy && <span className="etiqueta reprogramado">Hoy</span>}
+              {fecha < hoy && <span className="etiqueta cancelado" style={{ marginLeft: 6 }}>Pasada</span>}
+            </h2>
+            <span className="meta-fecha-carga">
+              {fecha !== hoy && <>{textoDias(diasEntre(hoy, fecha))} · </>}
+              {plural(lista.length, 'envío', 'envíos')} · {formatoToneladas(lista.filter((f) => f.estado !== 'cancelado').reduce((t, f) => t + Number(f.toneladas), 0))}
+            </span>
+          </div>
           <div className="tabla-desplazable">
             <table className="tabla-programa">
               <thead><tr><th>Camiones</th><th>Envío</th><th>Cliente y destino</th><th className="numero">Toneladas</th><th className="numero">Saldo t</th><th>Presentación</th><th>Misión</th><th>Costo flete</th><th><span className="solo-lector">Acción</span></th></tr></thead>
@@ -91,8 +116,12 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
                 <tr key={f.envio_id}>
                   <td>
                     <span className={`semaforo luz-${f.luz}`}><span className={`luz luz-${f.luz}`} aria-hidden="true" />{NOMBRE_SEMAFORO[f.luz]}</span>
+                    <span className="avance-camiones" aria-hidden="true">
+                      <span className="avance-placa" style={{ width: `${Math.min(100, (f.camiones_asignados / Math.max(1, f.camiones_necesarios)) * 100)}%` }} />
+                      <span className="avance-confirmados" style={{ width: `${Math.min(100, (f.camiones_confirmados / Math.max(1, f.camiones_necesarios)) * 100)}%` }} />
+                    </span>
                     <div className="ayuda-campo">
-                      {f.camiones_confirmados}/{f.camiones_necesarios} confirmados
+                      <strong>{f.camiones_confirmados} de {f.camiones_necesarios}</strong> confirmados
                       {f.camiones_pedidos > f.camiones_confirmados && ` · ${f.camiones_pedidos - f.camiones_confirmados} sin respuesta`}
                       {f.camiones_asignados > 0 && ` · ${f.camiones_asignados} con placa`}
                       {f.camiones_en_fabrica > 0 && ` · ${f.camiones_en_fabrica} en fábrica`}
@@ -118,13 +147,13 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
                       </td>
                     );
                   })()}
-                  <td data-etiqueta="Presentación">{f.presentacion ? horaBolivia(f.presentacion) : '—'}</td>
+                  <td data-etiqueta="Presentación">{f.presentacion ? `${horaBolivia(f.presentacion)} h` : '—'}</td>
                   <td data-etiqueta="Misión">
                     {f.mision_id ? <Link href={`/misiones/${f.mision_id}`}>{f.mision_codigo}</Link> : '—'}
                     {f.estado !== 'pendiente' && <div><span className={`etiqueta envio-${f.estado}`}>{ESTADO_ENVIO[f.estado] ?? f.estado}</span></div>}
                   </td>
                   <td data-etiqueta="Costo flete">{formatoCosto(f.costo)}</td>
-                  <td><Link className="boton secundario" href={`/programa/${f.envio_id}`}>{esLogistica ? 'Gestionar camiones' : 'Ver detalle'}</Link></td>
+                  <td><Link className="boton secundario boton-chico" href={`/programa/${f.envio_id}`}>{esLogistica ? 'Gestionar camiones' : 'Ver detalle'}</Link></td>
                 </tr>
               ))}</tbody>
             </table>
