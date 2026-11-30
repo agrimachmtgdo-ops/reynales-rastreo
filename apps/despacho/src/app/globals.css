@@ -1713,8 +1713,11 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 @media (max-width: 560px) { .rejilla-vehiculo { grid-template-columns: 1fr; } .rejilla-vehiculo .campo-doble { grid-column: auto; } }
 
 /* ---- Avisos al chofer (app de choferes A4) ---- */
-.avisos-chofer { margin: 8px 0; padding: 8px 12px; border: 1px solid #e6dccb; border-radius: 10px; }
-.avisos-chofer summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; gap: 4px; }
+.avisos-chofer { margin: 8px 0; padding: 4px 12px; border: 1px solid #e6dccb; border-radius: 10px; }
+.avisos-chofer[open] { padding-bottom: 10px; }
+.avisos-chofer summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14.5px; }
+.avisos-chofer summary .detalle-avisos { font-weight: 400; color: #6b5a4a; font-size: 13.5px; }
+.avisos-chofer.vacio { border-style: dashed; background: #fcfaf6; }
 .lista-avisos { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
 .aviso-ok { color: var(--verde, #00963f); font-weight: 600; }
 .aviso-espera { color: #6b4e00; }
@@ -1784,9 +1787,9 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .cabecera-camion-titulo { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cabecera-camion h1 { margin: 0; font-size: inherit; }
 .cabecera-camion .placa-almacen { font-size: 22px; padding: 4px 12px; }
-.datos-camion { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 20px; margin: 0; }
-.datos-camion dt { font-size: 12px; color: #6b5a4a; text-transform: uppercase; letter-spacing: .03em; }
-.datos-camion dd { margin: 2px 0 0; font-size: 15px; }
+.ficha-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 20px; margin: 0; }
+.ficha-datos dt { font-size: 12px; color: #6b5a4a; text-transform: uppercase; letter-spacing: .03em; }
+.ficha-datos dd { margin: 2px 0 0; font-size: 15px; }
 .boton-llamar { align-self: center; white-space: nowrap; }
 .progreso-carga { display: grid; gap: 10px; padding: 16px 0; border-bottom: 1px solid var(--borde); }
 .pasos-grandes { max-width: 640px; }
@@ -1827,3 +1830,11 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .puntos-inspeccion .punto > span.opciones-punto { flex: none; }
 .pagina-almacen .paso-almacen > .carga-camion > summary { display: none; }
 @media (max-width: 640px) { .puntos-inspeccion .punto > span.opciones-punto { flex: 1 1 100%; } }
+
+/* ===== Misión: tarjeta del camión v2 ===== */
+.datos-camion li.peso-previsto { background: #fcf1d3; color: #6b4e00; }
+.datos-camion li.peso-sin { background: #fdecea; color: #7a1f14; }
+.datos-camion li.peso-ok { background: #e6f4ea; color: #0b4d26; }
+.datos-camion li.contacto-chofer { display: inline-flex; gap: 10px; }
+.alerta-sin-peso .boton { margin-top: 8px; }
+.meta-tramo .previsto-tramo { color: #6b5a4a; }

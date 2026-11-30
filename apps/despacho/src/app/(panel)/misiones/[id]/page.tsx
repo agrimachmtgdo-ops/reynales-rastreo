@@ -23,7 +23,6 @@ import { cargarProductos } from '@/lib/productosServidor';
 import { formatoBs, formatoUsd, textoTarifa } from '@/lib/costos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import AvisosChofer, { type AvisoChofer } from '@/componentes/AvisosChofer';
-import { registrarPeso } from '../../programa/acciones';
 import InvitacionChofer from '@/componentes/InvitacionChofer';
 import MapaMision from '@/componentes/MapaMision';
 import { KM_FUERA_DE_RUTA, type RutaMision } from '@/lib/mapa-google';
@@ -455,6 +454,11 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const tnFabrica = asignaciones
     .filter((a) => (a.tramo ?? 1) === 1 && a.etapa !== 'cancelado')
     .reduce((t, a) => t + (a.toneladas_cargadas ?? 0), 0);
+  /** Pesado de verdad: con ticket o peso bruto. Sin eso, toneladas_cargadas es lo previsto al armar la misión. */
+  const pesadoEnFabrica = (asigId: string) => { const b = balanzaDe(asigId); return Boolean(b.ticket_balanza || b.peso_bruto_kg); };
+  const fabricaActivos = asignaciones.filter((a) => (a.tramo ?? 1) === 1 && a.etapa !== 'cancelado');
+  const tnPesadas = fabricaActivos.filter((a) => pesadoEnFabrica(a.id)).reduce((t, a) => t + (a.toneladas_cargadas ?? 0), 0);
+  const camionesPesados = fabricaActivos.filter((a) => pesadoEnFabrica(a.id)).length;
   const puedeAgregarTransbordo = ultimoTramo < 3 && m.etapa !== 'entregado' && m.etapa !== 'cancelado'
     && !asignaciones.some((a) => (a.tramo ?? 1) === ultimoTramo && a.etapa === 'entregado');
   const sugerirTransbordo = puedeAgregarTransbordo && ultimoTramo === 1 && m.destino?.pais === 'PE';
@@ -488,11 +492,13 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                 const d = diagnosticoTelefono(a);
                 return d && <li className={d.grave ? 'alerta' : undefined}>{d.texto}</li>;
               })()}
-              <li>
-                {(a.tramo ?? 1) > 1
-                  ? (a.toneladas_declaradas != null ? <><strong>{a.toneladas_declaradas} TN</strong> declaradas</> : 'TN declaradas sin registrar')
-                  : (a.toneladas_cargadas ? <><strong>{a.toneladas_cargadas} TN</strong> cargadas</> : 'TN sin registrar')}
-              </li>
+              {(a.tramo ?? 1) > 1
+                ? <li>{a.toneladas_declaradas != null ? <><strong>{a.toneladas_declaradas} TN</strong> declaradas</> : 'TN declaradas sin registrar'}</li>
+                : pesadoEnFabrica(a.id)
+                  ? <li className="peso-ok">Balanza <strong>{a.toneladas_cargadas ?? '—'} TN</strong>{balanzaDe(a.id).ticket_balanza ? ` · ticket ${balanzaDe(a.id).ticket_balanza}` : ''}</li>
+                  : a.toneladas_cargadas != null
+                    ? <li className="peso-previsto">Previsto <strong>{a.toneladas_cargadas} TN</strong> · sin pesar</li>
+                    : <li className="peso-sin">Sin pesar</li>}
               {a.precinto && <li>Precinto <strong>{a.precinto}</strong></li>}
               {conLlegadaDestino && !intermedio(a.id) && llegadaDestino.get(a.id) && (
                 <li>Llegó a destino: <strong>{formatoHora(llegadaDestino.get(a.id)!)}</strong></li>
@@ -506,7 +512,10 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                 </li>
               )}
               {a.conductor?.telefono && (
-                <li className="no-imprimir"><a href={`tel:${a.conductor.telefono.replace(/[^0-9+]/g, '')}`}>Llamar al chofer</a></li>
+                <li className="no-imprimir contacto-chofer">
+                  <a href={`tel:${a.conductor.telefono.replace(/[^0-9+]/g, '')}`}>Llamar al chofer</a>
+                  {enlaceWhatsApp(a.conductor.telefono) && <a href={enlaceWhatsApp(a.conductor.telefono)!} target="_blank" rel="noreferrer">WhatsApp</a>}
+                </li>
               )}
             </ul>
           );
@@ -519,14 +528,12 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           abierto={!cerrada && a.etapa !== 'programado'}
           telefono={a.conductor?.telefono ?? null}
         />
-        {(a.tramo ?? 1) === 1 && a.toneladas_cargadas == null && a.etapa !== 'programado' && a.etapa !== 'cancelado' && (
+        {(a.tramo ?? 1) === 1 && !pesadoEnFabrica(a.id) && a.etapa !== 'programado' && a.etapa !== 'cancelado' && (
           <div className="alerta-sin-peso" role="alert">
-            <strong>Salió sin peso de balanza.</strong> Registre el peso del ticket de balanza para que el saldo y el cumplimiento sean exactos.
-            <FormularioAccion accion={registrarPeso.bind(null, a.id, m.envio_id ?? '')} boton="Guardar peso" claseBoton="boton boton-chico" clase="peso-en-linea">
-              <label><span className="solo-lector">Peso de balanza en toneladas</span>
-                <input name="peso" inputMode="decimal" placeholder="t" size={6} />
-              </label>
-            </FormularioAccion>
+            <strong>Salió sin ticket de balanza.</strong>{' '}
+            {a.toneladas_cargadas != null ? `Las ${a.toneladas_cargadas} t son las previstas, no las pesadas. ` : ''}
+            Registre el ticket y el peso para que el saldo y el cumplimiento sean exactos.
+            {editaCarga && <div><a className="boton boton-chico" href={`#carga-${a.id}`}>Registrar balanza</a></div>}
           </div>
         )}
         {(a.tramo ?? 1) === 1 && a.etapa !== 'cancelado' && cierres.find((c) => c.id === a.id) && (
@@ -930,7 +937,10 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                         {activos.length === 0 ? 'sin camiones aún' : `${activos.length} ${activos.length === 1 ? 'camión' : 'camiones'}`}
                         {' · '}
                         {n === 1
-                          ? <>Pesado en fábrica: <strong>{tnFabrica.toLocaleString('es-BO')} TN</strong></>
+                          ? camionesPesados === fabricaActivos.length && camionesPesados > 0
+                            ? <>Pesado en fábrica: <strong>{tnPesadas.toLocaleString('es-BO')} TN</strong></>
+                            : <>Pesado en fábrica: <strong>{tnPesadas.toLocaleString('es-BO')} TN</strong>{' '}
+                                <span className="previsto-tramo">({camionesPesados} de {fabricaActivos.length} camiones; previsto {tnFabrica.toLocaleString('es-BO')} TN)</span></>
                           : <>Declarado: <strong>{declaradas.toLocaleString('es-BO')} de {tnFabrica.toLocaleString('es-BO')} TN</strong></>}
                       </p>
                     </div>
