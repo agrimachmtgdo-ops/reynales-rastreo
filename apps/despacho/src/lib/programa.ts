@@ -44,6 +44,11 @@ export interface Solicitud {
   nota: string | null;
   creado_en: string;
   respondido_en: string | null;
+  /** 1 sale de fábrica; 2 sale del punto de transbordo hacia el destino final. */
+  tramo: 1 | 2;
+  /** Tramo 1: punto de transbordo donde termina el camión (vacío = destino final). */
+  hasta_id: string | null;
+  hasta: { nombre: string } | null;
   transportista: { razon_social: string; telefono: string | null; contacto: string | null } | null;
 }
 
@@ -115,16 +120,33 @@ export function formatoTarifa(s: Pick<Solicitud, 'tarifa' | 'tarifa_tipo' | 'mon
   return `${formatoDinero(Number(s.tarifa), s.moneda)} por ${s.tarifa_tipo === 'viaje' ? 'viaje' : 'tonelada'}`;
 }
 
-/** Mensaje para copiar y enviar por WhatsApp al transportista. */
-export function textoWhatsApp(f: FilaPrograma, s: Pick<Solicitud, 'camiones_pedidos' | 'presentacion' | 'tarifa' | 'tarifa_tipo' | 'moneda'>, origen: string | null): string {
-  const presentacion = s.presentacion ?? f.presentacion;
-  const lineas = [
-    'Buen día. Industrias Reynales solicita camiones:',
-    `• ${plural(s.camiones_pedidos, 'camión', 'camiones')} para ${f.producto} (${formatoToneladas(Number(f.toneladas))} en total).`,
-    `• Carga en ${origen ?? 'fábrica'} el ${formatoFecha(fechaCarga(f))}${presentacion ? `, presentarse a las ${horaBolivia(presentacion)}` : ''}.`,
-    `• Destino: ${f.destino} (${f.destino_pais}), entrega hasta el ${formatoFecha(f.entrega_vigente)}.`,
-  ];
-  if (s.tarifa != null) lineas.push(`• Tarifa: ${formatoTarifa(s)}.`);
+/** Mensaje para copiar y enviar por WhatsApp al transportista (según el tramo y hasta dónde va). */
+export function textoWhatsApp(
+  f: FilaPrograma,
+  s: Pick<Solicitud, 'camiones_pedidos' | 'presentacion' | 'tarifa' | 'tarifa_tipo' | 'moneda'> & Partial<Pick<Solicitud, 'tramo' | 'hasta'>>,
+  origen: string | null,
+  transbordo: string | null = null,
+): string {
+  const destinoFinal = `${f.destino} (${f.destino_pais})`;
+  const lineas = ['Buen día. Industrias Reynales solicita camiones:'];
+  if (s.tramo === 2) {
+    const lugar = transbordo ?? 'el punto de transbordo';
+    lineas.push(
+      `• ${plural(s.camiones_pedidos, 'camión', 'camiones')} para ${f.producto}: tramo desde el transbordo (${formatoToneladas(Number(f.toneladas))} en total).`,
+      `• Carga en ${lugar} (transbordo)${s.presentacion ? `, presentarse el ${fechaHoraBolivia(s.presentacion)}` : ': día y hora a coordinar con logística'}.`,
+      `• Destino: ${destinoFinal}, entrega hasta el ${formatoFecha(f.entrega_vigente)}.`,
+    );
+  } else {
+    const presentacion = s.presentacion ?? f.presentacion;
+    lineas.push(
+      `• ${plural(s.camiones_pedidos, 'camión', 'camiones')} para ${f.producto} (${formatoToneladas(Number(f.toneladas))} en total).`,
+      `• Carga en ${origen ?? 'fábrica'} el ${formatoFecha(fechaCarga(f))}${presentacion ? `, presentarse a las ${horaBolivia(presentacion)}` : ''}.`,
+      s.hasta
+        ? `• Destino: ${s.hasta.nombre} (transbordo). Allí la carga pasa a otro camión que sigue hasta ${destinoFinal}.`
+        : `• Destino: ${destinoFinal}, entrega hasta el ${formatoFecha(f.entrega_vigente)}.`,
+    );
+  }
+  if (s.tarifa != null) lineas.push(`• Tarifa: ${formatoTarifa(s)}${s.hasta ? ` (hasta ${s.hasta.nombre})` : ''}.`);
   lineas.push('Por favor confirme cuántos camiones puede enviar y mande placa, nombre, CI y celular de cada chofer.');
   return lineas.join('\n');
 }

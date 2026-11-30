@@ -81,7 +81,9 @@ insert into public.vehiculos (transportista_id, placa) values (:'t3', '1164DDD')
 insert into public.misiones (cliente_id, origen_id, destino_id) values (:'cli', :'fab', :'puno') returning id as m2 \gset
 insert into public.asignaciones (mision_id, transportista_id, conductor_id, vehiculo_id, toneladas_cargadas)
 values (:'m2', :'t3', :'c3', :'v4', 30) returning id as a4 \gset
-select public.aplicar_etapa(:'a4', 'en_ruta', 'despacho', now() - interval '10 minutes') \g /dev/null
+-- «Hoy» en hora de Bolivia: entre las 00:00 y las 00:10 de La Paz, hace 10 minutos sería ayer.
+select public.aplicar_etapa(:'a4', 'en_ruta', 'despacho',
+  greatest(now() - interval '10 minutes', (:'hoy'::date)::timestamp at time zone 'America/La_Paz')) \g /dev/null
 
 -- ---------------------------------------------------------------------------
 -- Costo directo

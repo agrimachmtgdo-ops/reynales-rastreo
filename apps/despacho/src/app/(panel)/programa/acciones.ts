@@ -64,8 +64,9 @@ export async function pedirCamiones(envio: string, _: Resultado | null, f: FormD
   const { error } = await supabase.rpc('pedir_camiones', {
     p_envio: envio, p_transportista: transportista, p_camiones: camiones, p_presentacion: presentacion,
     p_tarifa: tarifa, p_tarifa_tipo: texto(f, 'tarifa_tipo') ?? 'viaje', p_moneda: texto(f, 'moneda') ?? 'BOB', p_nota: texto(f, 'nota'),
+    p_tramo: texto(f, 'tramo') === '2' ? 2 : 1, p_hasta: texto(f, 'tramo') === '2' ? null : texto(f, 'hasta_id'),
   });
-  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message), campo: error.message.includes('van hasta') || error.message.includes('transbordo') ? 'hasta_id' : undefined };
   refrescar(envio);
   return { ok: true, mensaje: 'Pedido registrado. Copie el mensaje de WhatsApp de esa línea y envíelo al transportista.' };
 }

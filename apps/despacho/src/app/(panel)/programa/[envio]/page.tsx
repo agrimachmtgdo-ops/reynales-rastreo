@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import BotonCopiar from '@/componentes/BotonCopiar';
-import CamposPedirCamiones, { type TarifaAnterior } from '@/componentes/CamposPedirCamiones';
+import CamposPedirCamiones, { type TarifaAnterior, type VaHasta } from '@/componentes/CamposPedirCamiones';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { enlaceWhatsApp } from '@/lib/tipos';
@@ -21,7 +21,7 @@ export const dynamic = 'force-dynamic';
 
 interface Camion {
   id: string; etapa: string; solicitud_id: string | null; llegada_fabrica: string | null; ausencia_causa: string | null;
-  transportista_id: string; toneladas_cargadas: number | null;
+  transportista_id: string; toneladas_cargadas: number | null; toneladas_declaradas: number | null; tramo: number;
   vehiculo: { placa: string } | null; conductor: { nombre: string; telefono: string | null } | null;
 }
 interface Opcion { id: string; transportista_id: string; nombre: string }
@@ -52,7 +52,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
 
   const [{ data: sol }, { data: trans }, { data: cond }, { data: veh }, { data: fab }, { data: cam }] = await Promise.all([
     esLogistica
-      ? supabase.from('solicitudes_camiones').select('*, transportista:transportistas(razon_social, telefono, contacto)').eq('envio_id', envio).order('creado_en')
+      ? supabase.from('solicitudes_camiones').select('*, hasta:ubicaciones(nombre), transportista:transportistas(razon_social, telefono, contacto)').eq('envio_id', envio).order('tramo').order('creado_en')
       : Promise.resolve({ data: [] }),
     gestiona ? supabase.from('transportistas').select('id, razon_social').order('razon_social') : Promise.resolve({ data: [] }),
     gestiona ? supabase.from('conductores').select('id, transportista_id, nombre').eq('activo', true).order('nombre') : Promise.resolve({ data: [] }),
@@ -60,15 +60,15 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
     gestiona && !f.mision_id ? supabase.from('ubicaciones').select('id, nombre').eq('tipo', 'fabrica').order('nombre') : Promise.resolve({ data: [] }),
     f.mision_id
       ? supabase.from('asignaciones')
-        .select('id, etapa, solicitud_id, llegada_fabrica, ausencia_causa, transportista_id, toneladas_cargadas, vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono)')
-        .eq('mision_id', f.mision_id).eq('tramo', 1).order('creado_en')
+        .select('id, etapa, tramo, solicitud_id, llegada_fabrica, ausencia_causa, transportista_id, toneladas_cargadas, toneladas_declaradas, vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono)')
+        .eq('mision_id', f.mision_id).order('tramo').order('creado_en')
       : Promise.resolve({ data: [] }),
   ]);
   const { data: tramosData } = f.mision_id
     ? await supabase.from('tramos').select('numero, lugar_inicio, transportista:transportistas(razon_social)').eq('mision_id', f.mision_id).gt('numero', 1).order('numero')
     : { data: [] };
   // Origen de la misión (si ya existe), destino del pedido, tipo de cambio y últimas tarifas por transportista.
-  const [{ data: misionData }, { data: pedidoData }, { data: tc }, { data: previas }] = await Promise.all([
+  const [{ data: misionData }, { data: pedidoData }, { data: tc }, { data: previas }, { data: puntosData }] = await Promise.all([
     f.mision_id ? supabase.from('misiones').select('origen:ubicaciones!misiones_origen_id_fkey(nombre)').eq('id', f.mision_id).maybeSingle() : Promise.resolve({ data: null }),
     gestiona ? supabase.from('pedidos').select('destino_id').eq('id', f.pedido_id).maybeSingle() : Promise.resolve({ data: null }),
     gestiona ? supabase.rpc('tipo_cambio_usd') : Promise.resolve({ data: null }),
@@ -77,6 +77,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
         .select('transportista_id, tarifa, tarifa_tipo, moneda, creado_en, envio:programa_envios(pedido:pedidos(destino_id))')
         .not('tarifa', 'is', null).neq('estado', 'anulado').order('creado_en', { ascending: false }).limit(300)
       : Promise.resolve({ data: [] }),
+    // Puntos de transbordo posibles: lugares de Bolivia del catálogo que no son fábrica.
+    gestiona ? supabase.from('ubicaciones').select('id, nombre').neq('tipo', 'fabrica').eq('pais', 'BO').order('nombre') : Promise.resolve({ data: [] }),
   ]);
   const destinoId = (pedidoData as { destino_id: string } | null)?.destino_id ?? null;
   const anteriores: Record<string, TarifaAnterior> = {};
@@ -100,10 +102,34 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const conductores = (cond ?? []) as Opcion[];
   const vehiculos = ((veh ?? []) as { id: string; transportista_id: string; placa: string }[]).map((v) => ({ ...v, nombre: v.placa }));
   const fabricas = (fab ?? []) as { id: string; nombre: string }[];
-  const camiones = (cam ?? []) as unknown as Camion[];
+  const camionesTodos = (cam ?? []) as unknown as Camion[];
+  const camiones = camionesTodos.filter((c) => c.tramo === 1);
   const origenMision = (misionData as unknown as { origen: { nombre: string } | null } | null)?.origen?.nombre ?? null;
   const origen = origenMision ?? (fabricas.length === 1 ? fabricas[0]!.nombre : null);
-  const abiertas = new Set(solicitudes.filter((s) => s.estado === 'pedido' || s.estado === 'confirmado').map((s) => s.transportista_id));
+  // Pedidos vivos por tramo y punto de transbordo del envío (todos los del tramo 1 van al mismo lugar).
+  const vivas = solicitudes.filter((s) => s.estado === 'pedido' || s.estado === 'confirmado');
+  const vivas1 = vivas.filter((s) => s.tramo !== 2);
+  const vivas2 = vivas.filter((s) => s.tramo === 2);
+  const conTransbordo = vivas1.find((s) => s.hasta_id);
+  const transbordoNombre = conTransbordo?.hasta?.nombre ?? null;
+  const abiertas1 = vivas1.map((s) => s.transportista_id);
+  const abiertas2 = vivas2.map((s) => s.transportista_id);
+  const puntos = (puntosData ?? []) as { id: string; nombre: string }[];
+  const elAlto = puntos.find((x) => /el alto/i.test(x.nombre));
+  const vaHasta: VaHasta = {
+    puntos: puntos.filter((x) => x.nombre !== f.destino),
+    defecto: vivas1.length > 0 ? (conTransbordo?.hasta_id ?? '') : f.destino_pais === 'PE' ? (elAlto?.id ?? '') : '',
+    ayuda: vivas1.length > 0
+      ? (transbordoNombre
+        ? `Los otros camiones de este envío van hasta ${transbordoNombre}: todos los del tramo 1 van al mismo lugar.`
+        : 'Los otros camiones de este envío van directo al destino final.')
+      : f.destino_pais === 'PE'
+        ? 'Envío a Perú: lo común es el transbordo en El Alto. Elija «Destino final» si el camión va directo.'
+        : null,
+  };
+  const confirmados1 = vivas1.reduce((t, s) => t + (s.estado === 'confirmado' ? s.camiones_confirmados ?? 0 : 0), 0);
+  const pedidos2 = vivas2.reduce((t, s) => t + s.camiones_pedidos, 0);
+  const sinPedir2 = Math.max(0, (confirmados1 || f.camiones_necesarios) - pedidos2);
   const faltan = Math.max(0, f.camiones_necesarios - f.camiones_confirmados);
   const sinPedir = Math.max(0, f.camiones_necesarios - f.camiones_pedidos);
   const necesarios = Math.max(1, f.camiones_necesarios);
@@ -113,6 +139,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   // Toneladas: programadas, enviadas (salieron de fábrica), entregadas y saldo por despachar.
   const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, camionesSalidos } =
     resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camiones);
+  const rutaPedido = { origen: origen ?? 'Fábrica', destinoFinal: `${f.destino} (${NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})`, incoterm: f.incoterm, carga: formatoFecha(fechaCarga(f)), toneladasTexto: `≈ ${formatoToneladas(porCamion)} por camión` };
   const pct = (t: number) => (programadas > 0 ? Math.min(100, (t / programadas) * 100) : 0);
   const pctEntregadas = pct(entregadas);
   const pctEnCamino = Math.min(100 - pctEntregadas, pct(enCamino));
@@ -224,7 +251,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
           <h2>{gestiona ? '2. Pedidos a transportistas' : 'Pedidos a transportistas'}</h2>
           {solicitudes.length === 0 && <p>Todavía no se pidieron camiones para este envío.</p>}
           {solicitudes.map((s) => {
-            const propios = camiones.filter((c) => c.solicitud_id === s.id);
+            const propios = camionesTodos.filter((c) => c.solicitud_id === s.id);
+            const t2 = s.tramo === 2;
             const vivos = propios.filter((c) => c.etapa !== 'cancelado');
             const libres = s.estado === 'confirmado' ? (s.camiones_confirmados ?? 0) - vivos.length : 0;
             return (
@@ -233,6 +261,13 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                   <h3 style={{ margin: 0 }}>{s.transportista?.razon_social}</h3>
                   <span className={`etiqueta solicitud-${s.estado}`}>{ESTADO_SOLICITUD[s.estado]}</span>
                 </div>
+                {(s.tramo === 2 || s.hasta || transbordoNombre) && (
+                  <p className="tramo-solicitud">
+                    {s.tramo === 2
+                      ? <><strong>Tramo 2</strong> · {transbordoNombre ?? 'transbordo'} → {f.destino}</>
+                      : <><strong>Tramo 1</strong> · {origen ?? 'Fábrica'} → {s.hasta ? `${s.hasta.nombre} (transbordo)` : f.destino}</>}
+                  </p>
+                )}
                 <dl className="datos-solicitud">
                   <div><dt>Pedidos</dt><dd>{plural(s.camiones_pedidos, 'camión', 'camiones')}</dd></div>
                   <div><dt>Confirmó</dt><dd>{s.camiones_confirmados != null ? s.camiones_confirmados : 'Sin respuesta'}</dd></div>
@@ -252,11 +287,11 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                     {s.estado === 'pedido' && (
                       <div>
                         <h4>Mensaje para WhatsApp</h4>
-                        <pre className="mensaje-whatsapp">{textoWhatsApp(f, s, origen)}</pre>
+                        <pre className="mensaje-whatsapp">{textoWhatsApp(f, s, origen, transbordoNombre)}</pre>
                         <div className="botones-mensaje">
-                          <BotonCopiar texto={textoWhatsApp(f, s, origen)} />
+                          <BotonCopiar texto={textoWhatsApp(f, s, origen, transbordoNombre)} />
                           {(() => {
-                            const wa = enlaceWhatsApp(s.transportista?.telefono, textoWhatsApp(f, s, origen));
+                            const wa = enlaceWhatsApp(s.transportista?.telefono, textoWhatsApp(f, s, origen, transbordoNombre));
                             return wa
                               ? <a className="enlace-secundario" target="_blank" rel="noreferrer" href={wa}>Abrir WhatsApp</a>
                               : <span className="ayuda-campo">Sin teléfono con código de país: copie el mensaje.</span>;
@@ -293,7 +328,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                     <h4>Camiones ({vivos.length} de {s.camiones_confirmados ?? 0})</h4>
                     {propios.length > 0 && (
                       <div className="tabla-desplazable"><table className="tabla-tarjetas">
-                        <thead><tr><th>Placa</th><th>Chofer</th><th>Estado</th><th>Llegada a fábrica</th><th>Peso de balanza</th>{gestiona && <th><span className="solo-lector">Acciones</span></th>}</tr></thead>
+                        <thead><tr><th>Placa</th><th>Chofer</th><th>Estado</th><th>{t2 ? 'Sale de' : 'Llegada a fábrica'}</th><th>{t2 ? 'Toneladas declaradas' : 'Peso de balanza'}</th>{gestiona && <th><span className="solo-lector">Acciones</span></th>}</tr></thead>
                         <tbody>{propios.map((c) => (
                           <tr key={c.id} className={c.etapa === 'cancelado' ? 'inactivo' : undefined}>
                             <td>{c.vehiculo?.placa}</td>
@@ -302,9 +337,9 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                               <span className={`etiqueta ${c.etapa}`}>{c.ausencia_causa ? 'No se presentó' : ETAPA_CAMION[c.etapa] ?? c.etapa}</span>
                               {c.ausencia_causa && <div className="ayuda-campo">{c.ausencia_causa}</div>}
                             </td>
-                            <td data-etiqueta="Llegada a fábrica">{c.llegada_fabrica ? fechaHoraBolivia(c.llegada_fabrica) : '—'}</td>
-                            <td data-etiqueta="Peso de balanza">
-                              {c.etapa === 'cancelado' ? '—' : (
+                            <td data-etiqueta={t2 ? 'Sale de' : 'Llegada a fábrica'}>{t2 ? transbordoNombre ?? 'Transbordo' : c.llegada_fabrica ? fechaHoraBolivia(c.llegada_fabrica) : '—'}</td>
+                            <td data-etiqueta={t2 ? 'Toneladas declaradas' : 'Peso de balanza'}>
+                              {t2 ? (c.toneladas_declaradas != null ? formatoToneladas(Number(c.toneladas_declaradas)) : 'Se anotan en el transbordo') : c.etapa === 'cancelado' ? '—' : (
                                 <>
                                   {c.toneladas_cargadas != null
                                     ? <strong>{formatoToneladas(Number(c.toneladas_cargadas))}</strong>
@@ -319,7 +354,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                             </td>
                             {gestiona && (
                               <td>
-                                {c.etapa === 'programado' && !c.llegada_fabrica && (
+                                {!t2 && c.etapa === 'programado' && !c.llegada_fabrica && (
                                   <div className="acciones-camion">
                                     <FormularioAccion accion={registrarLlegada.bind(null, c.id, envio)} boton="Llegó a fábrica" claseBoton="boton secundario"><span /></FormularioAccion>
                                     <details>
@@ -379,22 +414,32 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
             <details id="pedir" className="pedir-camiones" open={solicitudes.length === 0 || faltan > 0}>
               <summary>Pedir camiones a un transportista{sinPedir > 0 ? ` (faltan pedir ${sinPedir})` : ''}</summary>
               <FormularioAccion accion={pedirCamiones.bind(null, envio)} boton="Registrar pedido" clase="form-pedir">
-                <p className="ruta-pedido">
-                  <span className="ruta-tramo">{origen ?? 'Fábrica'} <span aria-hidden="true">→</span> {f.destino} ({NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})</span>
-                  <span className="ruta-dato">{f.incoterm}</span>
-                  <span className="ruta-dato">Carga {formatoFecha(fechaCarga(f))}</span>
-                  <span className="ruta-dato">≈ {formatoToneladas(porCamion)} por camión</span>
-                </p>
-                {f.destino_pais === 'PE' && (
-                  <p className="aviso-transbordo-pedido">
-                    <strong>Envío a Perú:</strong> si este camión solo llega a El Alto para el transbordo, acuerde la tarifa hasta El Alto
-                    y anótelo en la nota. El camión del tramo 2 se registra luego en la misión.
-                  </p>
-                )}
                 <CamposPedirCamiones
+                  ruta={rutaPedido}
+                  vaHasta={vaHasta}
                   transportistas={transportistas}
-                  abiertas={[...abiertas]}
+                  abiertas={abiertas1}
                   camionesSugeridos={Math.max(1, sinPedir || faltan)}
+                  presentacionEnvio={fechaHoraBolivia(f.presentacion)}
+                  toneladasPorCamion={porCamion}
+                  tipoCambio={tipoCambio}
+                  anteriores={anteriores}
+                />
+              </FormularioAccion>
+            </details>
+          )}
+
+          {gestiona && transbordoNombre && (
+            <details id="pedir-tramo2" className="pedir-camiones" open={vivas2.length === 0 || sinPedir2 > 0}>
+              <summary>Pedir camiones para el tramo 2: {transbordoNombre} → {f.destino}{sinPedir2 > 0 ? ` (faltan pedir ${sinPedir2})` : ''}</summary>
+              <FormularioAccion accion={pedirCamiones.bind(null, envio)} boton="Registrar pedido del tramo 2" clase="form-pedir">
+                <CamposPedirCamiones
+                  tramo={2}
+                  transbordo={transbordoNombre}
+                  ruta={rutaPedido}
+                  transportistas={transportistas}
+                  abiertas={abiertas2}
+                  camionesSugeridos={Math.max(1, sinPedir2)}
                   presentacionEnvio={fechaHoraBolivia(f.presentacion)}
                   toneladasPorCamion={porCamion}
                   tipoCambio={tipoCambio}
