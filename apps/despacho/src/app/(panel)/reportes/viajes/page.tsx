@@ -84,23 +84,18 @@ export default async function PaginaViajes({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <NavReportes activa="viajes" esComercial={permisos.soloClientesPropios} veCostos />
+      <NavReportes activa="viajes" esComercial={permisos.soloClientesPropios} veCostos
+        titulo="Viajes y costos"
+        descripcion={<>
+          Camiones que salieron {periodo}{nombreT ? `, de ${nombreT}` : ''} (de fábrica o del transbordo, hora de Bolivia)
+          {f.estado === 'entregados' ? ', solo entregados' : f.estado === 'en_camino' ? ', solo en camino' : ', entregados y en camino'}.
+          Dólares a {datos.tipoCambio.toLocaleString('es-BO')} Bs.
+        </>}
+        acciones={<>
+          {!datos.error && <a className="boton secundario" href={`/reportes/viajes/exportar?${q}`}>Descargar Excel</a>}
+          <BotonImprimir principal />
+        </>} />
       <section className="tarjeta">
-        <div className="titulo-reporte">
-          <div>
-            <h1 style={{ margin: 0 }}>Viajes y costos</h1>
-            <p className="ayuda" style={{ margin: '4px 0 0' }}>
-              Camiones que salieron {periodo}{nombreT ? `, de ${nombreT}` : ''} (de fábrica o del transbordo, hora de Bolivia)
-              {f.estado === 'entregados' ? ', solo entregados' : f.estado === 'en_camino' ? ', solo en camino' : ', entregados y en camino'}.
-              Dólares a {datos.tipoCambio.toLocaleString('es-BO')} Bs.
-            </p>
-          </div>
-          <div className="acciones-reporte no-imprimir">
-            {!datos.error && <a className="boton secundario" href={`/reportes/viajes/exportar?${q}`}>Descargar Excel</a>}
-            <BotonImprimir />
-          </div>
-        </div>
-
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">
           <label>Desde<input type="date" name="desde" defaultValue={f.desde} /></label>
           <label>Hasta<input type="date" name="hasta" defaultValue={f.hasta} /></label>

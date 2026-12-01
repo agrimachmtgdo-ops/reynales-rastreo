@@ -92,22 +92,17 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <NavReportes activa="cartera" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} />
+      <NavReportes activa="cartera" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
+        titulo="Cartera de pedidos"
+        descripcion={<>
+          Pedidos confirmados y en ejecución al {formatoFecha(hoy)}: cuánto pidió cada cliente, cuánto salió de fábrica y cuánto falta.
+          {permisos.soloClientesPropios && ' Ve solo los clientes a su cargo.'}
+        </>}
+        acciones={<>
+          <a className="boton secundario" href={`/reportes/cartera/exportar?${q.toString()}`}>Exportar a Excel (CSV)</a>
+          <BotonImprimir principal />
+        </>} />
       <section className="tarjeta">
-        <div className="titulo-reporte">
-          <div>
-            <h1 style={{ margin: 0 }}>Cartera de pedidos</h1>
-            <p className="ayuda" style={{ margin: '4px 0 0' }}>
-              Pedidos confirmados y en ejecución al {formatoFecha(hoy)}: cuánto pidió cada cliente, cuánto salió de fábrica y cuánto falta.
-              {permisos.soloClientesPropios && ' Ve solo los clientes a su cargo.'}
-            </p>
-          </div>
-          <div className="acciones-reporte no-imprimir">
-            <a className="boton secundario" href={`/reportes/cartera/exportar?${q.toString()}`}>Exportar a Excel (CSV)</a>
-            <BotonImprimir />
-          </div>
-        </div>
-
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">
           <label>Cliente
             <select name="cliente" defaultValue={filtro.cliente ?? ''}>

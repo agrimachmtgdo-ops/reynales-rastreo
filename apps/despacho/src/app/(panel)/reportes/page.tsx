@@ -122,21 +122,15 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
 
   return (
     <>
-      <NavReportes activa="resumen" esComercial={esComercial} veCostos={permisos.veCostos} />
+      <NavReportes activa="resumen" esComercial={esComercial} veCostos={permisos.veCostos}
+        titulo="Resumen del mes"
+        descripcion={<>Indicadores clave de <strong>{actual.nombre}</strong>{actual.enCurso ? ' (hasta hoy)' : ''}, comparados con {previo.nombre}.</>}
+        acciones={<>
+          <Link className="boton secundario" href={`/reportes?mes=${mesVecino(mes, -1)}`}>← {previo.nombre}</Link>
+          {mes < mesHoy && <Link className="boton secundario" href={`/reportes?mes=${mesVecino(mes, 1)}`}>{periodoMes(mesVecino(mes, 1), hoy).nombre} →</Link>}
+          <Link className="boton" href={`/reportes/mes?mes=${mes}`}>Reporte del mes</Link>
+        </>} />
       <section className="tarjeta">
-        <div className="titulo-reporte">
-          <div>
-            <h1 style={{ margin: 0 }}>Centro de reportes</h1>
-            <p className="ayuda" style={{ margin: '4px 0 0' }}>
-              Indicadores clave de <strong>{actual.nombre}</strong>{actual.enCurso ? ' (hasta hoy)' : ''}, comparados con {previo.nombre}.
-            </p>
-          </div>
-          <nav className="acciones-reporte no-imprimir" aria-label="Cambiar de mes">
-            <Link className="boton secundario" href={`/reportes?mes=${mesVecino(mes, -1)}`}>← {previo.nombre}</Link>
-            {mes < mesHoy && <Link className="boton secundario" href={`/reportes?mes=${mesVecino(mes, 1)}`}>{periodoMes(mesVecino(mes, 1), hoy).nombre} →</Link>}
-          </nav>
-        </div>
-
         {error && <p className="mensaje-error">Algunas cifras no se pudieron calcular: {error}</p>}
 
         <div className="claves">

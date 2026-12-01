@@ -77,21 +77,14 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <NavReportes activa="costos" esComercial={permisos.soloClientesPropios} veCostos />
+      <NavReportes activa="costos" esComercial={permisos.soloClientesPropios} veCostos
+        titulo="Costo del flete"
+        descripcion={<>Misiones entregadas entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}. Todo en bolivianos; los dólares a {datos.tipoCambio.toLocaleString('es-BO')} Bs.</>}
+        acciones={<>
+          {!datos.error && <a className="boton secundario" href={`/reportes/costos/exportar?${q.toString()}`}>Descargar Excel</a>}
+          <BotonImprimir principal />
+        </>} />
       <section className="tarjeta">
-        <div className="titulo-reporte">
-          <div>
-            <h1 style={{ margin: 0 }}>Costo del flete</h1>
-            <p className="ayuda" style={{ margin: '4px 0 0' }}>
-              Misiones entregadas entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}. Todo en bolivianos; los dólares a {datos.tipoCambio.toLocaleString('es-BO')} Bs.
-            </p>
-          </div>
-          <div className="acciones-reporte no-imprimir">
-            {!datos.error && <a className="boton secundario" href={`/reportes/costos/exportar?${q.toString()}`}>Descargar Excel</a>}
-            <BotonImprimir />
-          </div>
-        </div>
-
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">
           <label>Desde<input type="date" name="desde" defaultValue={filtros.desde} /></label>
           <label>Hasta<input type="date" name="hasta" defaultValue={filtros.hasta} /></label>

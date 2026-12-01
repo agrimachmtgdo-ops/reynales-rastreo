@@ -37,24 +37,18 @@ export default async function PaginaTendencia({ searchParams }: { searchParams: 
 
   return (
     <>
-      <NavReportes activa="tendencia" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} />
-      <section className="tarjeta">
-        <div className="titulo-reporte">
-          <div>
-            <h1 style={{ margin: 0 }}>Tendencia de 12 meses</h1>
-            <p className="ayuda" style={{ margin: '4px 0 0' }}>
-              De {serie[0]!.nombre} a {serie[serie.length - 1]!.nombre}{hasta === mesHoy ? ' (el mes en curso llega hasta hoy)' : ''}.
-              Cada punto es un mes; un mes sin datos corta la línea.
-            </p>
-          </div>
-          <div className="acciones-reporte no-imprimir">
-            <Link className="boton secundario" href={`/reportes/tendencia?hasta=${mesVecino(hasta, -12)}`}>← 12 meses antes</Link>
-            {hasta < mesHoy && <Link className="boton secundario" href="/reportes/tendencia">Hasta hoy</Link>}
-            <BotonImprimir />
-          </div>
-        </div>
-        {error && <p className="mensaje-error">Algunas cifras no se pudieron calcular: {error}</p>}
-      </section>
+      <NavReportes activa="tendencia" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
+        titulo="Últimos 12 meses"
+        descripcion={<>
+          De {serie[0]!.nombre} a {serie[serie.length - 1]!.nombre}{hasta === mesHoy ? ' (el mes en curso llega hasta hoy)' : ''}.
+          Cada punto es un mes; un mes sin datos corta la línea.
+        </>}
+        acciones={<>
+          <Link className="boton secundario" href={`/reportes/tendencia?hasta=${mesVecino(hasta, -12)}`}>← 12 meses antes</Link>
+          {hasta < mesHoy && <Link className="boton secundario" href="/reportes/tendencia">Hasta hoy</Link>}
+          <BotonImprimir principal />
+        </>} />
+      {error && <p className="mensaje-error tarjeta">Algunas cifras no se pudieron calcular: {error}</p>}
 
       <section className="tarjeta rejilla-graficos">
         <GraficoLinea titulo="OTIF (a tiempo y completo)" porcentaje meta={metas.otif_pct / 100} formato={(v) => formatoPct(v)}

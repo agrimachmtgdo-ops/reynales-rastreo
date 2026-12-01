@@ -46,25 +46,18 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
 
   return (
     <>
-      <NavReportes activa={vista === 'transportistas' ? 'transportistas' : 'cumplimiento'} esComercial={esComercial} veCostos={permisos.veCostos} />
+      <NavReportes activa={vista === 'transportistas' ? 'transportistas' : 'cumplimiento'} esComercial={esComercial} veCostos={permisos.veCostos}
+        titulo={vista === 'transportistas' ? 'Transportistas' : 'Cumplimiento'}
+        descripcion={vista === 'envios'
+          ? `Envíos con entrega comprometida del ${fechaCorta(filtros.desde)} al ${fechaCorta(filtros.hasta)}: ¿llegaron a tiempo y completos (OTIF)?`
+          : `Camiones pedidos para envíos con carga del ${fechaCorta(filtros.desde)} al ${fechaCorta(filtros.hasta)}.`}
+        acciones={<>
+          <a className="boton secundario" href={`/cumplimiento/exportar?${parametrosCumplimiento({ ...filtros, vista })}`}>Exportar a Excel (CSV)</a>
+          <BotonImprimir principal />
+        </>} />
       <section className="tarjeta">
-        <div className="titulo-reporte">
-          <div>
-            <h1 style={{ margin: 0 }}>{vista === 'transportistas' ? 'Transportistas' : 'Cumplimiento'}</h1>
-            <p className="ayuda" style={{ margin: '4px 0 0' }}>
-              {vista === 'envios'
-                ? `Envíos con entrega comprometida del ${fechaCorta(filtros.desde)} al ${fechaCorta(filtros.hasta)}: ¿llegaron a tiempo y completos (OTIF)?`
-                : `Camiones pedidos para envíos con carga del ${fechaCorta(filtros.desde)} al ${fechaCorta(filtros.hasta)}.`}
-            </p>
-          </div>
-          <div className="acciones-reporte no-imprimir">
-            <a className="boton secundario" href={`/cumplimiento/exportar?${parametrosCumplimiento({ ...filtros, vista })}`}>Exportar a Excel (CSV)</a>
-            <BotonImprimir />
-          </div>
-        </div>
-
         {!esComercial && (
-          <nav className="pestanas no-imprimir" aria-label="Vistas de cumplimiento" style={{ marginTop: 12 }}>
+          <nav className="pestanas no-imprimir" aria-label="Vistas de cumplimiento">
             {(['envios', 'transportistas'] as const).map((v) => (
               <Link key={v} href={`/cumplimiento?${parametrosCumplimiento(filtros, { vista: v })}`}
                 className={v === vista ? 'activa' : undefined} aria-current={v === vista ? 'page' : undefined}>

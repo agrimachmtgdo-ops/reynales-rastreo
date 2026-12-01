@@ -1,12 +1,11 @@
 import Link from 'next/link';
 import {
-  aParametros, entregasPorSemana, formatoHoras, formatoPct, formatoTn, hallazgos, incidenciasPorMotivo, masAtrasadas, mesAnterior,
-  periodoAnterior, type FilaReporte, type FiltrosReporte, type GrupoServicio, resumenCamiones, resumir, servicioPor,
+  entregasPorSemana, formatoHoras, formatoPct, formatoTn, hallazgos, incidenciasPorMotivo, masAtrasadas,
+  type FilaReporte, type FiltrosReporte, type GrupoServicio, resumenCamiones, resumir, servicioPor,
   tiempoPorTramo, tiempos, textoMotivo, toneladasPorCliente, variacion,
 } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
 import type { Metas } from '@/lib/metas';
-import BotonImprimir from '@/componentes/BotonImprimir';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import { BarraMeta, BarraPartes, GraficoBarras, GraficoColumnas } from '@/componentes/GraficosReporte';
 
@@ -34,7 +33,6 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
   clientes: { id: string; razon_social: string }[]; transportistas: { id: string; razon_social: string }[];
   productos: { id: string; nombre: string }[];
 }) {
-  const anterior = periodoAnterior(filtros);
   const r = resumir(filas);
   const ra = resumir(filasAnteriores);
   const semanas = entregasPorSemana(filas, filtros);
@@ -42,8 +40,6 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
   const porTramo = tiempoPorTramo(filas);
   const META_PUNTUALIDAD = metas.puntualidad_pct / 100;
   const SENAL_MINIMA = metas.senal_pct / 100;
-  const mes = mesAnterior();
-  const parametros = aParametros(filtros);
   const hayFiltros = !!(filtros.cliente || filtros.pais || filtros.transportista || filtros.producto);
   const puntualidad = r.conCompromiso > 0 ? r.aTiempo / r.conCompromiso : null;
   const cam = resumenCamiones(filas);
@@ -58,21 +54,6 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
   return (
     <>
       <section className="tarjeta">
-        <div className="titulo-reporte">
-          <div>
-            <h1 style={{ margin: 0 }}>Operación: entregas</h1>
-            <p className="ayuda" style={{ margin: '4px 0 0' }}>
-              Misiones entregadas del {fechaCorta(filtros.desde)} al {fechaCorta(filtros.hasta)} (por fecha de entrega, hora de Bolivia).
-              Se compara con el {fechaCorta(anterior.desde)} – {fechaCorta(anterior.hasta)}.
-            </p>
-          </div>
-          <div className="acciones-reporte no-imprimir">
-            <Link className="boton secundario" href={`/reportes/operacion?desde=${mes.desde}&hasta=${mes.hasta}`}>Reporte del mes ({mes.nombre})</Link>
-            <a className="boton secundario" href={`/reportes/exportar?${parametros}`}>Exportar a Excel (CSV)</a>
-            <BotonImprimir />
-          </div>
-        </div>
-
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">
           <label>Entregadas desde<input type="date" name="desde" defaultValue={filtros.desde} /></label>
           <label>Hasta<input type="date" name="hasta" defaultValue={filtros.hasta} /></label>

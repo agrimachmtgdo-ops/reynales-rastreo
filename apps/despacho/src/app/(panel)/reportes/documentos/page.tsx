@@ -82,23 +82,18 @@ export default async function PaginaDocumentos({ searchParams }: { searchParams:
 
   return (
     <>
-      <NavReportes activa="documentos" esComercial={esComercial} veCostos={permisos.veCostos} />
+      <NavReportes activa="documentos" esComercial={esComercial} veCostos={permisos.veCostos}
+        titulo="Documentos y expediente"
+        descripcion={<>
+          Misiones cuyo primer camión salió de fábrica entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}.
+          Lo exigido sigue los requisitos de documentos de cada cliente y destino (Catálogos).
+          {esComercial && ' Ve solo los clientes a su cargo.'}
+        </>}
+        acciones={<>
+          <a className="boton secundario" href={`/reportes/documentos/exportar?${q.toString()}`}>Exportar a Excel (CSV)</a>
+          <BotonImprimir principal />
+        </>} />
       <section className="tarjeta">
-        <div className="titulo-reporte">
-          <div>
-            <h1 style={{ margin: 0 }}>Documentos y expediente</h1>
-            <p className="ayuda" style={{ margin: '4px 0 0' }}>
-              Misiones cuyo primer camión salió de fábrica entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}.
-              Lo exigido sigue los requisitos de documentos de cada cliente y destino (Catálogos).
-              {esComercial && ' Ve solo los clientes a su cargo.'}
-            </p>
-          </div>
-          <div className="acciones-reporte no-imprimir">
-            <a className="boton secundario" href={`/reportes/documentos/exportar?${q.toString()}`}>Exportar a Excel (CSV)</a>
-            <BotonImprimir />
-          </div>
-        </div>
-
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">
           <label>Desde<input type="date" name="desde" defaultValue={filtros.desde} /></label>
           <label>Hasta<input type="date" name="hasta" defaultValue={filtros.hasta} /></label>

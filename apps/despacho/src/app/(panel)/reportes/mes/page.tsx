@@ -27,27 +27,19 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
 
   return (
     <>
-      <NavReportes activa="mes" esComercial={d.esComercial} veCostos={d.veCostos} />
+      <NavReportes activa="mes" esComercial={d.esComercial} veCostos={d.veCostos} logo
+        titulo={`Reporte de ${d.actual.nombre}`}
+        descripcion={<>
+          Del {formatoFecha(d.actual.desde)} al {formatoFecha(d.actual.hasta)}{d.actual.enCurso ? ' (mes en curso, hasta hoy)' : ''}, comparado con {d.previo.nombre}.
+          Generado el {formatoFecha(hoy)}.{d.esComercial ? ' Incluye solo sus clientes.' : ''}
+        </>}
+        acciones={<>
+          <Link className="boton secundario" href={`/reportes/mes?mes=${mesVecino(mes, -1)}`}>← {nombreMes(mesVecino(mes, -1))}</Link>
+          {mes < mesHoy && <Link className="boton secundario" href={`/reportes/mes?mes=${mesVecino(mes, 1)}`}>{nombreMes(mesVecino(mes, 1))} →</Link>}
+          <a className="boton secundario" href={`/reportes/mes/exportar?mes=${mes}`}>Descargar Excel</a>
+          <BotonImprimir principal />
+        </>} />
       <section className="tarjeta reporte-mes">
-        <div className="titulo-reporte">
-          <div className="reporte-mes-cabeza">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Industrias Reynales" className="reporte-mes-logo" />
-            <div>
-              <h1 style={{ margin: 0 }}>Reporte de {d.actual.nombre}</h1>
-              <p className="ayuda" style={{ margin: '4px 0 0' }}>
-                Del {formatoFecha(d.actual.desde)} al {formatoFecha(d.actual.hasta)}{d.actual.enCurso ? ' (mes en curso, hasta hoy)' : ''}, comparado con {d.previo.nombre}.
-                Generado el {formatoFecha(hoy)}.{d.esComercial ? ' Incluye solo sus clientes.' : ''}
-              </p>
-            </div>
-          </div>
-          <div className="acciones-reporte no-imprimir">
-            <Link className="boton secundario" href={`/reportes/mes?mes=${mesVecino(mes, -1)}`}>← {nombreMes(mesVecino(mes, -1))}</Link>
-            {mes < mesHoy && <Link className="boton secundario" href={`/reportes/mes?mes=${mesVecino(mes, 1)}`}>{nombreMes(mesVecino(mes, 1))} →</Link>}
-            <a className="boton" href={`/reportes/mes/exportar?mes=${mes}`}>Descargar Excel</a>
-            <BotonImprimir />
-          </div>
-        </div>
         {d.error && <p className="mensaje-error">Algunas cifras no se pudieron calcular: {d.error}</p>}
 
         <h2 className="titulo-grupo">Cifras del mes</h2>
