@@ -49,9 +49,9 @@ function Capas({ rutas, seleccion, alSeleccionar, puntos }: Props) {
       const linea = new google.maps.Polyline({
         map: mapa,
         path: aGoogle(r.coordenadas),
-        strokeColor: mismaRuta ? GRIS : MARCA.verde,
-        strokeOpacity: mismaRuta ? 0 : 0.6,
-        strokeWeight: mismaRuta ? 4 : 3,
+        strokeColor: mismaRuta ? GRIS : '#1a73e8',
+        strokeOpacity: mismaRuta ? 0 : 0.75,
+        strokeWeight: mismaRuta ? 4 : 4,
         // Trazo discontinuo para las alternativas del mismo trayecto.
         icons: mismaRuta
           ? [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.9, strokeColor: GRIS, scale: 3 }, offset: '0', repeat: '14px' }]
@@ -65,9 +65,9 @@ function Capas({ rutas, seleccion, alSeleccionar, puntos }: Props) {
 
     const trazo = aGoogle(elegida?.coordenadas ?? null);
     if (elegida && trazo.length > 1) {
-      // Borde café y centro dorado: se distingue sobre cualquier fondo.
-      objetos.push(new google.maps.Polyline({ map: mapa, path: trazo, strokeColor: MARCA.cafe, strokeWeight: 8, strokeOpacity: 0.9, zIndex: 2, clickable: false }));
-      const centro = new google.maps.Polyline({ map: mapa, path: trazo, strokeColor: MARCA.dorado, strokeWeight: 4, strokeOpacity: 1, zIndex: 3 });
+      // Azul con borde blanco: se distingue sobre el verde del mapa y sobre el satélite.
+      objetos.push(new google.maps.Polyline({ map: mapa, path: trazo, strokeColor: '#ffffff', strokeWeight: 10, strokeOpacity: 0.9, zIndex: 2, clickable: false }));
+      const centro = new google.maps.Polyline({ map: mapa, path: trazo, strokeColor: '#0b57d0', strokeWeight: 6, strokeOpacity: 1, zIndex: 3 });
       conEtiqueta(centro, `${elegida.nombre} · ${Math.round(elegida.distancia_km)} km`);
       objetos.push(centro);
       const limites = new google.maps.LatLngBounds();
