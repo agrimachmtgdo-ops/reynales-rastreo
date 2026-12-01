@@ -13,7 +13,9 @@ import { detalleCamion } from '@/lib/detalle-camion';
 import type { AvanceCamion, EstelaCamion, RutaDeMision } from '@/lib/mapa-google';
 
 const CENTRO = { lat: -17.6, lng: -66.5 };
-const VERDE_RUTA = MARCA.verde;
+// Rutas en azul (como Google Maps) con borde blanco: se distinguen del verde del mapa.
+const AZUL_RUTA = '#1a73e8';
+const AZUL_ELEGIDA = '#0b57d0';
 
 interface Props {
   asignaciones: AsignacionEnVivo[];
@@ -69,7 +71,7 @@ function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, minDetenido
     return (id: string | null | undefined) => (id ? m.get(id) : undefined);
   }, [rutas]);
 
-  // Rutas: todas tenues; la del camión elegido, destacada (borde café y centro dorado).
+  // Rutas en azul con borde blanco; la del camión elegido, más gruesa y oscura.
   const rutaElegida = seleccion ? avanceDe(seleccion)?.ruta_id ?? null : null;
   useEffect(() => {
     if (!mapa) return;
@@ -80,14 +82,15 @@ function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, minDetenido
       const camino = aGoogle(r.coordenadas);
       if (camino.length < 2) continue;
       if (r.id === rutaElegida) {
-        objetos.push(new google.maps.Polyline({ map: mapa, path: camino, strokeColor: MARCA.cafe, strokeWeight: 8, strokeOpacity: 0.5, zIndex: 2, clickable: false }));
+        objetos.push(new google.maps.Polyline({ map: mapa, path: camino, strokeColor: '#ffffff', strokeWeight: 10, strokeOpacity: 0.9, zIndex: 2, clickable: false }));
         objetos.push(new google.maps.Polyline({
-          map: mapa, path: camino, strokeColor: MARCA.dorado, strokeWeight: 4, zIndex: 3, clickable: false,
-          strokeOpacity: r.trazado_vencido ? 0 : 0.95,
-          icons: r.trazado_vencido ? [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, strokeColor: MARCA.dorado, scale: 3 }, offset: '0', repeat: '14px' }] : undefined,
+          map: mapa, path: camino, strokeColor: AZUL_ELEGIDA, strokeWeight: 6, zIndex: 3, clickable: false,
+          strokeOpacity: r.trazado_vencido ? 0 : 1,
+          icons: r.trazado_vencido ? [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, strokeColor: AZUL_ELEGIDA, scale: 3 }, offset: '0', repeat: '14px' }] : undefined,
         }));
       } else {
-        objetos.push(new google.maps.Polyline({ map: mapa, path: camino, strokeColor: VERDE_RUTA, strokeWeight: 3, strokeOpacity: 0.45, zIndex: 1, clickable: false }));
+        objetos.push(new google.maps.Polyline({ map: mapa, path: camino, strokeColor: '#ffffff', strokeWeight: 8, strokeOpacity: 0.85, zIndex: 1, clickable: false }));
+        objetos.push(new google.maps.Polyline({ map: mapa, path: camino, strokeColor: AZUL_RUTA, strokeWeight: 5, strokeOpacity: 0.9, zIndex: 1, clickable: false }));
       }
     }
     for (const r of recorridos ?? []) {

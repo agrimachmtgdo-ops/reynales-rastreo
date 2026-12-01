@@ -31,17 +31,17 @@ function Capas({ asignaciones, recorridos, rutas, avance }: Props) {
     const limites = new google.maps.LatLngBounds();
     let hayLimites = false;
 
-    // Rutas aprobadas: borde café y centro dorado; punteada si el trazado de Google venció.
+    // Rutas aprobadas: azul con borde blanco (resalta sobre el mapa); punteada si el trazado de Google venció.
     for (const r of rutas) {
       const camino = (r.coordenadas ?? []).map(([lon, lat]) => ({ lat, lng: lon }));
       if (camino.length < 2) continue;
       camino.forEach((p) => limites.extend(p));
       hayLimites = true;
-      objetos.push(new google.maps.Polyline({ map: mapa, path: camino, strokeColor: MARCA.cafe, strokeWeight: 8, strokeOpacity: 0.35, zIndex: 1, clickable: false }));
+      objetos.push(new google.maps.Polyline({ map: mapa, path: camino, strokeColor: '#ffffff', strokeWeight: 10, strokeOpacity: 0.9, zIndex: 1, clickable: false }));
       objetos.push(new google.maps.Polyline({
-        map: mapa, path: camino, strokeColor: MARCA.dorado, strokeWeight: 4, zIndex: 2, clickable: false,
-        strokeOpacity: r.trazado_vencido ? 0 : 0.9,
-        icons: r.trazado_vencido ? [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, strokeColor: MARCA.dorado, scale: 3 }, offset: '0', repeat: '14px' }] : undefined,
+        map: mapa, path: camino, strokeColor: '#0b57d0', strokeWeight: 6, zIndex: 2, clickable: false,
+        strokeOpacity: r.trazado_vencido ? 0 : 1,
+        icons: r.trazado_vencido ? [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, strokeColor: '#0b57d0', scale: 3 }, offset: '0', repeat: '14px' }] : undefined,
       }));
     }
 
