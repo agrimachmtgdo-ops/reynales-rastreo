@@ -12,6 +12,15 @@ export interface OpcionUbicacion { id: string; nombre: string; ciudad: string | 
 interface ErrorForm { campo: string; mensaje: string }
 
 const INCOTERMS_FRECUENTES = ['CPT', 'FCA', 'FOB'];
+const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
+const textoPlazo = (d: number) => d < 0 ? `Vencida hace ${-d} ${-d === 1 ? 'día' : 'días'}` : d === 0 ? 'Vence hoy' : d === 1 ? 'Queda 1 día' : `Quedan ${d} días`;
+/** «Lun 7 dic 2026». */
+const fechaLarga = (f: string) => {
+  const d = new Date(`${f}T12:00:00Z`);
+  const t = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString('es-BO', { ...o, timeZone: 'UTC' }).replace('.', '');
+  const dia = t({ weekday: 'short' });
+  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${d.getUTCDate()} ${t({ month: 'short' })} ${d.getUTCFullYear()}`;
+};
 const hoyLaPaz = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 type Campos = 'cliente_id' | 'orden_compra' | 'producto' | 'toneladas' | 'entrega_desde' | 'entrega_hasta' | 'destino_id' | 'incoterm' | 'notas';
 
@@ -132,9 +141,14 @@ export default function FormularioPedido({
   const visibles = errores.filter((x) => tocados.has(x.campo));
   const hito = datos.incoterm ? hitoPorIncoterm(datos.incoterm) : null;
   const otrosIncoterms = INCOTERMS.filter((i) => !INCOTERMS_FRECUENTES.includes(i));
+  const nombreCliente = clientes.find((c) => c.id === datos.cliente_id)?.razon_social ?? '';
+  const destino = ubicaciones.find((u) => u.id === datos.destino_id);
+  const plazo = datos.entrega_hasta
+    ? Math.round((Date.parse(`${datos.entrega_hasta}T12:00:00Z`) - Date.parse(`${hoyLaPaz()}T12:00:00Z`)) / 86400000) : null;
 
   return (
     <form onSubmit={alEnviar} noValidate className="formulario-pedido">
+      <div className="campos-pedido">
       {mensaje && <div role="alert" className="mensaje-error">{mensaje}</div>}
       {visibles.length > 0 && (
         <div className="resumen-errores" ref={resumen} tabIndex={-1} role="alert" aria-labelledby="titulo-errores">
@@ -143,8 +157,11 @@ export default function FormularioPedido({
         </div>
       )}
 
-      <fieldset>
-        <legend>Qué pidió el cliente</legend>
+      <fieldset className="seccion-pedido">
+        <legend>
+          <span className="icono-seccion" aria-hidden="true"><Icono d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8" /></span>
+          <span><strong>Qué pidió el cliente</strong><small>Cliente, producto y cantidad acordada</small></span>
+        </legend>
         <div className="rejilla">
           <label>Cliente <Req />
             <select {...props('cliente_id')} onChange={(e) => elegirCliente(e.target.value)}>
@@ -186,8 +203,11 @@ export default function FormularioPedido({
         </div>
       </fieldset>
 
-      <fieldset>
-        <legend>Dónde y cuándo</legend>
+      <fieldset className="seccion-pedido">
+        <legend>
+          <span className="icono-seccion dorado" aria-hidden="true"><Icono d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" /></span>
+          <span><strong>Dónde y cuándo</strong><small>Lugar de entrega, condición de venta y plazo</small></span>
+        </legend>
         <div className="rejilla">
           <label>Destino <Req />
             <select {...props('destino_id')} onChange={(e) => cambiar('destino_id', e.target.value)}>
@@ -218,25 +238,42 @@ export default function FormularioPedido({
         </label>
       </fieldset>
 
-      {(datos.cliente_id || datos.producto || toneladas > 0) && (
-        <div className="resumen-pedido" aria-live="polite">
-          <span className="etiqueta-resumen">Resumen</span>
-          {[
-            clientes.find((c) => c.id === datos.cliente_id)?.razon_social,
-            datos.producto || null,
-            toneladas > 0 ? `${toneladas.toLocaleString('es-BO')} t (≈ ${plural(camiones, 'camión', 'camiones')})` : null,
-            datos.incoterm || datos.destino_id
-              ? `${datos.incoterm} ${ubicaciones.find((u) => u.id === datos.destino_id)?.nombre ?? ''}`.trim() : null,
-            datos.entrega_hasta ? `hasta el ${datos.entrega_hasta.split('-').reverse().join('/')}` : null,
-          ].filter(Boolean).join(' · ')}
-        </div>
-      )}
-
-      <div className="pie-form pie-pedido">
-        <p className="ayuda">Al guardar, el pedido queda en borrador y se abre su ficha para armar el programa de envíos (un envío = un lote que se entrega en una fecha).</p>
-        <Link href={id ? `/pedidos/${id}` : '/pedidos'} className="boton-cancelar">Cancelar</Link>
-        <button className="boton" disabled={pendiente}>{pendiente ? 'Guardando…' : id ? 'Guardar cambios' : 'Guardar pedido'}</button>
       </div>
+
+      <aside className="lateral-pedido" aria-label="Resumen del pedido">
+        <div className="tarjeta-resumen-pedido">
+          <div className="cabeza-resumen" aria-live="polite">
+            <span>Resumen del pedido</span>
+            <strong>{toneladas > 0 ? `${toneladas.toLocaleString('es-BO')} t${datos.producto ? ` de ${datos.producto}` : ''}` : datos.producto || 'Complete los datos'}</strong>
+            <small>{camiones > 0 ? `Unos ${plural(camiones, 'camión', 'camiones')} de ${TONELADAS_POR_CAMION} t` : 'Las toneladas definen los camiones'}</small>
+          </div>
+          <dl className="datos-resumen">
+            <div><dt>Cliente</dt><dd>{nombreCliente || '—'}</dd></div>
+            <div><dt>Orden de compra</dt><dd>{datos.orden_compra.trim() || '—'}</dd></div>
+            <div><dt>Entrega</dt><dd>{[[datos.incoterm, destino?.nombre].filter(Boolean).join(' '), destino ? NOMBRE_PAIS[destino.pais] ?? destino.pais : null].filter(Boolean).join(', ') || '—'}</dd></div>
+            <div><dt>Fecha límite</dt><dd>{datos.entrega_hasta ? fechaLarga(datos.entrega_hasta) : '—'}{plazo != null && <span className={plazo < 0 ? 'plazo-vencido' : plazo <= 7 ? 'plazo-cerca' : undefined}>{textoPlazo(plazo)}</span>}</dd></div>
+          </dl>
+          <p className="nota-resumen">
+            <Icono d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01" />
+            {id ? 'Los cambios se guardan en el borrador.' : 'Queda en borrador y se abre su ficha para armar el programa de envíos.'}
+          </p>
+          <div className="acciones-resumen">
+            <button className="boton" disabled={pendiente}>
+              <Icono d="M5 12l5 5L20 7" />{pendiente ? 'Guardando…' : id ? 'Guardar cambios' : 'Guardar pedido'}
+            </button>
+            <Link href={id ? `/pedidos/${id}` : '/pedidos'} className="boton-cancelar">Cancelar</Link>
+          </div>
+        </div>
+      </aside>
     </form>
+  );
+}
+
+/** Ícono de trazo (24×24) que acompaña a un texto; no se lee en voz alta. */
+function Icono({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={d} />
+    </svg>
   );
 }
