@@ -75,17 +75,11 @@ export default async function PaginaTiempos({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <NavReportes activa="tiempos" esComercial={false} veCostos={permisos.veCostos} />
+      <NavReportes activa="tiempos" esComercial={false} veCostos={permisos.veCostos}
+        titulo="Tiempos y esperas"
+        descripcion={<>Misiones que salieron de fábrica entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}. Solo se registran las horas; no se calculan estadías.</>}
+        acciones={<BotonImprimir principal />} />
       <section className="tarjeta">
-        <div className="titulo-reporte">
-          <div>
-            <h1 style={{ margin: 0 }}>Tiempos y esperas</h1>
-            <p className="ayuda" style={{ margin: '4px 0 0' }}>
-              Misiones que salieron de fábrica entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}. Solo se registran las horas; no se calculan estadías.
-            </p>
-          </div>
-          <div className="acciones-reporte no-imprimir"><BotonImprimir /></div>
-        </div>
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">
           <label>Desde<input type="date" name="desde" defaultValue={filtros.desde} /></label>
           <label>Hasta<input type="date" name="hasta" defaultValue={filtros.hasta} /></label>

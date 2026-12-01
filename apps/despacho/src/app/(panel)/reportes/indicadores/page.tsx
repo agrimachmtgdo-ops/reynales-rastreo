@@ -18,13 +18,13 @@ export default async function PaginaIndicadores() {
 
   return (
     <>
-      <NavReportes activa="indicadores" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} />
-      <section className="tarjeta">
-        <h1 style={{ marginTop: 0 }}>Indicadores y metas</h1>
-        <p className="ayuda">
+      <NavReportes activa="indicadores" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
+        titulo="Indicadores y metas"
+        descripcion={<>
           Una sola definición para cada cifra de los reportes. Con menos de {MINIMO_REPRESENTATIVO} envíos en el período, los porcentajes
           pueden cambiar mucho con cada envío: el Centro de reportes lo avisa.
-        </p>
+        </>} />
+      <section className="tarjeta">
         <div className="tabla-desplazable"><table className="tabla-tarjetas tabla-indicadores">
           <thead><tr><th>Indicador</th><th>Qué mide</th><th>Cómo se calcula</th><th>Dónde se ve</th><th className="numero">Meta</th></tr></thead>
           <tbody>{INDICADORES.map((i) => (

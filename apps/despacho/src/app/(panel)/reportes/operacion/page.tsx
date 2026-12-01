@@ -1,12 +1,16 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarReporte } from '@/lib/reportesServidor';
 import { cargarMetas } from '@/lib/metasServidor';
-import { leerFiltros, periodoAnterior } from '@/lib/reportes';
+import { aParametros, leerFiltros, mesAnterior, periodoAnterior } from '@/lib/reportes';
+import Link from 'next/link';
+import BotonImprimir from '@/componentes/BotonImprimir';
 import ContenidoReporte from '@/componentes/ContenidoReporte';
 import NavReportes from '@/componentes/NavReportes';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
+
+const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /** Reporte de operación: misiones entregadas, por fecha de entrega (hora de Bolivia). */
 export default async function PaginaOperacion({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -21,9 +25,21 @@ export default async function PaginaOperacion({ searchParams }: { searchParams: 
     supabase.from('productos').select('id, nombre').order('nombre'),
     consultarPermisos(supabase),
   ]);
+  const anterior = periodoAnterior(filtros);
+  const mes = mesAnterior();
   return (
     <>
-      <NavReportes activa="operacion" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} />
+      <NavReportes activa="operacion" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
+        titulo="Reporte de operación"
+        descripcion={<>
+          Misiones entregadas del {fechaCorta(filtros.desde)} al {fechaCorta(filtros.hasta)} (por fecha de entrega, hora de Bolivia).
+          Se compara con el {fechaCorta(anterior.desde)} – {fechaCorta(anterior.hasta)}.
+        </>}
+        acciones={<>
+          <Link className="boton secundario" href={`/reportes/operacion?desde=${mes.desde}&hasta=${mes.hasta}`}>Reporte del mes ({mes.nombre})</Link>
+          <a className="boton secundario" href={`/reportes/exportar?${aParametros(filtros)}`}>Exportar a Excel (CSV)</a>
+          <BotonImprimir principal />
+        </>} />
       {actual.error
         ? <div className="tarjeta mensaje-error">No se pudo armar el reporte: {actual.error}</div>
         : <ContenidoReporte filtros={filtros} filas={actual.filas} filasAnteriores={previo.filas} metas={metas}

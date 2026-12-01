@@ -101,22 +101,15 @@ export default async function PaginaTransportistas({ searchParams }: { searchPar
 
   return (
     <>
-      <NavReportes activa="transportistas" esComercial={permisos.soloClientesPropios} veCostos={veCostos} />
+      <NavReportes activa="transportistas" esComercial={permisos.soloClientesPropios} veCostos={veCostos}
+        titulo="Evaluación de transportistas"
+        descripcion={<>Período {periodo}. Servicio, costo y riesgo se muestran por separado; la acción sugerida es una guía para conversar, no una decisión automática.</>}
+        acciones={<>
+          {!r.error && !sinDatos && <a className="boton secundario" href={`/reportes/transportistas/exportar?${qFiltro}`}>Descargar Excel</a>}
+          {veCostos && <Link className="boton secundario" href={`/reportes/viajes?${q}`}>Detalle de viajes</Link>}
+          <BotonImprimir principal />
+        </>} />
       <section className="tarjeta">
-        <div className="titulo-reporte">
-          <div>
-            <h1 style={{ margin: 0 }}>Evaluación de transportistas</h1>
-            <p className="ayuda" style={{ margin: '4px 0 0' }}>
-              Período {periodo}. Servicio, costo y riesgo se muestran por separado; la acción sugerida es una guía para conversar, no una decisión automática.
-            </p>
-          </div>
-          <div className="acciones-reporte no-imprimir">
-            {!r.error && !sinDatos && <a className="boton secundario" href={`/reportes/transportistas/exportar?${qFiltro}`}>Descargar Excel</a>}
-            {veCostos && <Link className="boton secundario" href={`/reportes/viajes?${q}`}>Detalle de viajes</Link>}
-            <BotonImprimir />
-          </div>
-        </div>
-
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">
           <label>Desde<input type="date" name="desde" defaultValue={f.desde} /></label>
           <label>Hasta<input type="date" name="hasta" defaultValue={f.hasta} /></label>

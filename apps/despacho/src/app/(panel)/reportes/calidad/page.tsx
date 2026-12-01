@@ -72,22 +72,17 @@ export default async function PaginaCalidadCarga({ searchParams }: { searchParam
 
   return (
     <>
-      <NavReportes activa="calidad" esComercial={false} veCostos={permisos.veCostos} />
+      <NavReportes activa="calidad" esComercial={false} veCostos={permisos.veCostos}
+        titulo="Calidad de carga en fábrica"
+        descripcion={<>
+          Camiones que salieron de fábrica e inspecciones hechas entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}{nombreT ? `, de ${nombreT}` : ''}.
+          {!datos.inspeccionObligatoria && ' La inspección está en modo «solo alerta»: un camión puede salir sin ella.'}
+        </>}
+        acciones={<>
+          <a className="boton secundario" href={`/reportes/calidad/exportar?${q.toString()}`}>Exportar a Excel (CSV)</a>
+          <BotonImprimir principal />
+        </>} />
       <section className="tarjeta">
-        <div className="titulo-reporte">
-          <div>
-            <h1 style={{ margin: 0 }}>Calidad de carga en fábrica</h1>
-            <p className="ayuda" style={{ margin: '4px 0 0' }}>
-              Camiones que salieron de fábrica e inspecciones hechas entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}{nombreT ? `, de ${nombreT}` : ''}.
-              {!datos.inspeccionObligatoria && ' La inspección está en modo «solo alerta»: un camión puede salir sin ella.'}
-            </p>
-          </div>
-          <div className="acciones-reporte no-imprimir">
-            <a className="boton secundario" href={`/reportes/calidad/exportar?${q.toString()}`}>Exportar a Excel (CSV)</a>
-            <BotonImprimir />
-          </div>
-        </div>
-
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">
           <label>Desde<input type="date" name="desde" defaultValue={filtros.desde} /></label>
           <label>Hasta<input type="date" name="hasta" defaultValue={filtros.hasta} /></label>
