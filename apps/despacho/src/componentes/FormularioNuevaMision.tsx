@@ -63,7 +63,28 @@ export default function FormularioNuevaMision({
   const [avisoDocs, setAvisoDocs] = useState<string | null>(null);
   const [arrastrando, setArrastrando] = useState(false);
   const [pedirFacturaIgual, setPedirFacturaIgual] = useState(false);
+  const [resumen, setResumen] = useState<Resumen>(RESUMEN_VACIO);
   useErrorCampo(formulario, estado);
+
+  /** Lee el formulario para el resumen lateral (después de que React vuelva a dibujar los campos dependientes). */
+  function leerResumen() {
+    requestAnimationFrame(() => {
+      const f = formulario.current;
+      if (!f) return;
+      const texto = (n: string) => {
+        const c = f.elements.namedItem(n) as HTMLSelectElement | HTMLInputElement | null;
+        if (!c || !c.value) return '';
+        return c instanceof HTMLSelectElement ? (c.selectedOptions[0]?.text ?? '') : c.value.trim();
+      };
+      const transbordo = (f.elements.namedItem('con_transbordo') as HTMLInputElement | null)?.checked ?? false;
+      setResumen({
+        cliente: texto('cliente_id'), origen: texto('origen_id'), destino: texto('destino_id').replace(/ \((\w\w)\)$/, ''),
+        producto: texto('producto_id'), toneladas: texto('tonelaje_objetivo'), entrega: texto('entrega_comprometida'),
+        transbordo, chofer: texto('conductor_id'), placa: texto('vehiculo_id'), transportista: texto('transportista_id'),
+      });
+    });
+  }
+  useEffect(leerResumen, []);
 
   const cambiarFila = (id: string, cambios: Partial<Fila>) =>
     setFilas((lista) => lista.map((f) => (f.id === id ? { ...f, ...cambios } : f)));
@@ -129,7 +150,7 @@ export default function FormularioNuevaMision({
 
   function alEnviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (creada) return;
+    if (creada || pendiente || subiendo) return;
     const form = e.currentTarget;
     setAvisoDocs(null);
     if (!validarObligatorios(form)) return;
@@ -152,110 +173,194 @@ export default function FormularioNuevaMision({
   const listos = conArchivo.filter((f) => f.estado?.fase === 'listo').length;
   const bloqueado = pendiente || subiendo || creada !== null;
 
+  const faltanObligatorios = requeridos.filter((r) => r.obligatorio && !r.tiene);
+  const listoEnvio = !!(resumen.cliente && resumen.origen && resumen.destino);
+  const listoCamion = !!(resumen.chofer && resumen.placa);
+
   return (
     <form
       ref={formulario}
       onSubmit={alEnviar}
       noValidate
+      className="formulario-pedido formulario-mision"
       onChange={(e) => {
         const t = e.target as unknown as HTMLSelectElement;
         if (t.name === 'destino_id') setPais(destinos.find((d) => d.id === t.value)?.pais ?? null);
+        leerResumen();
       }}
     >
+      <div className="campos-pedido">
       {estado && !(estado.ok && creada) && (
         <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>
       )}
       {envio}
-      {pedirFacturaIgual && !creada && (
-        <label className="casilla"><input type="checkbox" name="factura_igual" /> Factura repetida: crear igual</label>
-      )}
 
-      <h2>Documentos</h2>
-      <p className="lista-requeridos" aria-live="polite">
-        {pais ? <>Para {nombrePais(pais)}: </> : <>Elija el destino para ver los requeridos: </>}
-        {requeridos.map((r, i) => (
-          <span key={r.clave} className={r.tiene ? 'requerido-listo' : ''}>
-            {i > 0 && ' · '}{r.nombre}{r.obligatorio ? '' : ' (opcional)'} {r.tiene ? '☑' : '☐'}
-          </span>
-        ))}
-      </p>
-      <p className="ayuda">Puede crear la misión sin documentos y subirlos después. Si el camión sale de fábrica sin ellos, se avisa a despacho.</p>
+      <fieldset className="seccion-pedido">
+        <CabezaSeccion numero={2} titulo="Documentos" detalle="Números y archivos de la factura, la guía y la DEX. Puede completarlos más tarde."
+          extra={pais ? (
+            faltanObligatorios.length === 0
+              ? <span className="chip-mision m-verde">✓ Completos</span>
+              : <span className="chip-mision m-dorado">Falta: {faltanObligatorios.map((r) => r.nombre).join(' y ')}</span>
+          ) : null} />
+        <div className="rejilla rejilla-3">
+          <label><span className="etiqueta-campo">N.º de factura</span><input name="factura" autoComplete="off" placeholder="Ej.: 001-4523" /></label>
+          <label><span className="etiqueta-campo">N.º de guía</span><input name="guia" autoComplete="off" /></label>
+          <label><span className="etiqueta-campo">N.º de DEX</span><input name="dex" autoComplete="off" /></label>
+        </div>
+        {pedirFacturaIgual && !creada && (
+          <label className="casilla"><input type="checkbox" name="factura_igual" /> Factura repetida: crear igual</label>
+        )}
 
-      <div
-        className={`zona-soltar${arrastrando ? ' activa' : ''}`}
-        onDragOver={(e) => { e.preventDefault(); setArrastrando(true); }}
-        onDragLeave={() => setArrastrando(false)}
-        onDrop={alSoltar}
-      >
-        <p style={{ margin: 0 }}>
-          Arrastre aquí varios archivos a la vez, o{' '}
-          <label className="enlace-archivo">
-            elíjalos
-            <input type="file" accept="image/*,application/pdf" multiple hidden disabled={bloqueado}
-              onChange={(e) => { agregarArchivosSueltos(e.target.files); e.target.value = ''; }} />
-          </label>
-          . El tipo se sugiere por el nombre del archivo; revíselo.
+        <p className="lista-requeridos" aria-live="polite">
+          {pais ? <>Archivos para {nombrePais(pais)}: </> : <>Elija el destino para ver los archivos requeridos: </>}
+          {requeridos.map((r) => (
+            <span key={r.clave} className={`requerido-chip${r.tiene ? ' listo' : ''}`}>
+              {r.tiene ? '✓ ' : ''}{r.nombre}{r.obligatorio ? '' : ' (opcional)'}
+            </span>
+          ))}
         </p>
-      </div>
 
-      {conArchivo.length > 0 && (subiendo || creada) && (
-        <p role="status"><strong>{listos} de {conArchivo.length} documentos subidos</strong></p>
-      )}
+        <div
+          className={`zona-soltar${arrastrando ? ' activa' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setArrastrando(true); }}
+          onDragLeave={() => setArrastrando(false)}
+          onDrop={alSoltar}
+        >
+          <p style={{ margin: 0 }}>
+            Arrastre aquí los archivos (PDF o fotos), o{' '}
+            <label className="enlace-archivo">
+              elíjalos
+              <input type="file" accept="image/*,application/pdf" multiple hidden disabled={bloqueado}
+                onChange={(e) => { agregarArchivosSueltos(e.target.files); e.target.value = ''; }} />
+            </label>
+            . El tipo se sugiere por el nombre del archivo; revíselo.
+          </p>
+        </div>
 
-      <ol className="filas-documento">
-        {filas.map((f, i) => (
-          <li key={f.id} className="fila-documento">
-            <div className="rejilla">
-              <label>
-                Documento {i + 1}
-                <select value={f.clave} onChange={(e) => elegirTipo(f, e.target.value as ClaveDocumento)}
-                  disabled={bloqueado || f.estado?.fase === 'listo'}>
-                  {CLAVES_DESPACHO.map((c) => <option key={c} value={c}>{TIPO_DOCUMENTO[c]}</option>)}
-                </select>
-              </label>
-              <label>
-                Número <span className="ayuda">(opcional)</span>
-                <input value={f.numero} onChange={(e) => cambiarFila(f.id, { numero: e.target.value })} autoComplete="off"
-                  disabled={bloqueado || f.estado?.fase === 'listo'} />
-              </label>
-            </div>
-            <SelectorArchivo archivos={f.archivos} alCambiar={(archivos) => cambiarFila(f.id, { archivos })}
-              deshabilitado={bloqueado || f.estado?.fase === 'listo'} />
-            <div className="fila-documento-pie">
-              {f.estado && (
-                <span role="status" className={`estado-subida ${f.estado.fase}`}>
-                  {textoEstado(f.estado)}
-                  {f.estado.fase === 'subiendo' && <progress max={100} value={f.estado.avance} className="avance" />}
-                </span>
-              )}
-              {!creada && filas.length > 1 && (
-                <button type="button" className="boton-texto" onClick={() => setFilas((l) => l.filter((x) => x.id !== f.id))}>
-                  Quitar documento {i + 1}
-                </button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ol>
-      {!creada && (
-        <button type="button" className="boton secundario" onClick={() => setFilas((l) => [...l, nuevaFila('dex')])} disabled={bloqueado}>
-          + Agregar otro documento
-        </button>
-      )}
-      {avisoDocs && <div role="alert" className="mensaje-error" style={{ marginTop: 12 }}>{avisoDocs}</div>}
+        {conArchivo.length > 0 && (subiendo || creada) && (
+          <p role="status"><strong>{listos} de {conArchivo.length} documentos subidos</strong></p>
+        )}
+
+        <ol className="filas-documento">
+          {filas.map((f, i) => (
+            <li key={f.id} className="fila-documento">
+              <div className="rejilla">
+                <label>
+                  Documento {i + 1}
+                  <select value={f.clave} onChange={(e) => elegirTipo(f, e.target.value as ClaveDocumento)}
+                    disabled={bloqueado || f.estado?.fase === 'listo'}>
+                    {CLAVES_DESPACHO.map((c) => <option key={c} value={c}>{TIPO_DOCUMENTO[c]}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Número <span className="ayuda">(opcional)</span>
+                  <input value={f.numero} onChange={(e) => cambiarFila(f.id, { numero: e.target.value })} autoComplete="off"
+                    disabled={bloqueado || f.estado?.fase === 'listo'} />
+                </label>
+              </div>
+              <SelectorArchivo archivos={f.archivos} alCambiar={(archivos) => cambiarFila(f.id, { archivos })}
+                deshabilitado={bloqueado || f.estado?.fase === 'listo'} />
+              <div className="fila-documento-pie">
+                {f.estado && (
+                  <span role="status" className={`estado-subida ${f.estado.fase}`}>
+                    {textoEstado(f.estado)}
+                    {f.estado.fase === 'subiendo' && <progress max={100} value={f.estado.avance} className="avance" />}
+                  </span>
+                )}
+                {!creada && filas.length > 1 && (
+                  <button type="button" className="boton-texto" onClick={() => setFilas((l) => l.filter((x) => x.id !== f.id))}>
+                    Quitar documento {i + 1}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+        {!creada && (
+          <button type="button" className="boton secundario boton-otro-documento" onClick={() => setFilas((l) => [...l, nuevaFila('dex')])} disabled={bloqueado}>
+            + Agregar otro documento
+          </button>
+        )}
+        {avisoDocs && <div role="alert" className="mensaje-error" style={{ marginTop: 12 }}>{avisoDocs}</div>}
+      </fieldset>
 
       {resto}
+      </div>
 
-      {creada ? (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
-          {!subiendo && conArchivo.some((f) => f.estado?.fase === 'error') && (
-            <button type="button" className="boton" onClick={() => void subirPendientes(creada.id, creada.codigo)}>Reintentar</button>
-          )}
-          <Link className="boton secundario" href={`/misiones/${creada.id}`}>Ir a la misión {creada.codigo}</Link>
+      <aside className="lateral-pedido" aria-label="Resumen de la misión">
+        <div className="tarjeta-resumen-pedido">
+          <div className="cabeza-resumen" aria-live="polite">
+            <span>Resumen de la misión</span>
+            <strong>{resumen.origen || resumen.destino ? `${resumen.origen || '…'} → ${resumen.destino || '…'}` : 'Complete los datos'}</strong>
+            <small>{resumen.cliente || 'Elija el cliente'}</small>
+          </div>
+          <dl className="datos-resumen">
+            <div><dt>Producto</dt><dd>{resumen.producto || '—'}</dd></div>
+            <div><dt>Toneladas previstas</dt><dd>{resumen.toneladas ? `${resumen.toneladas} t` : '—'}</dd></div>
+            <div><dt>Entrega comprometida</dt><dd>{resumen.entrega ? fechaHoraCorta(resumen.entrega) : '—'}</dd></div>
+            <div><dt>Transbordo</dt><dd>{resumen.transbordo ? 'Sí' : 'No'}</dd></div>
+            <div><dt>Camión</dt><dd>{listoCamion ? `${resumen.placa} · ${resumen.chofer}` : '—'}</dd></div>
+          </dl>
+          <div className="control-resumen">
+            <span className="titulo-control">Antes de crear</span>
+            <ul>
+              <li className={listoEnvio ? 'listo' : undefined}>Cliente, origen y destino</li>
+              <li className={resumen.producto ? 'listo' : undefined}>Producto</li>
+              <li className={listoCamion ? 'listo' : undefined}>Camión con chofer y placa</li>
+              <li className={pais && faltanObligatorios.length === 0 ? 'listo' : 'opcional'}>
+                {!pais ? 'Documentos (según el destino)' : faltanObligatorios.length === 0 ? 'Documentos obligatorios'
+                  : `${faltanObligatorios.map((r) => r.nombre).join(' y ')} pendiente (puede subirse después)`}
+              </li>
+            </ul>
+          </div>
+          <div className="acciones-resumen">
+            {creada ? (
+              <>
+                {!subiendo && conArchivo.some((f) => f.estado?.fase === 'error') && (
+                  <button type="button" className="boton" onClick={() => void subirPendientes(creada.id, creada.codigo)}>Reintentar</button>
+                )}
+                <Link className="boton secundario" href={`/misiones/${creada.id}`}>Ir a la misión {creada.codigo}</Link>
+              </>
+            ) : (
+              <>
+                <button className="boton" disabled={bloqueado}>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+                  {pendiente ? 'Creando la misión…' : subiendo ? 'Subiendo documentos…' : 'Crear misión'}
+                </button>
+                <Link href="/misiones" className="boton-cancelar">Cancelar</Link>
+              </>
+            )}
+          </div>
+          <p className="nota-resumen">Se enviará la invitación al chofer por WhatsApp.</p>
         </div>
-      ) : (
-        <button className="boton" disabled={bloqueado}>{pendiente ? 'Creando la misión…' : 'Crear misión'}</button>
-      )}
+      </aside>
     </form>
+  );
+}
+
+interface Resumen {
+  cliente: string; origen: string; destino: string; producto: string; toneladas: string; entrega: string;
+  transbordo: boolean; chofer: string; placa: string; transportista: string;
+}
+const RESUMEN_VACIO: Resumen = { cliente: '', origen: '', destino: '', producto: '', toneladas: '', entrega: '', transbordo: false, chofer: '', placa: '', transportista: '' };
+
+/** «2026-12-05T08:00» → «Sáb 5 dic · 08:00» (sin cambiar de zona horaria). */
+function fechaHoraCorta(v: string) {
+  const [f, h] = v.split('T');
+  if (!f) return v;
+  const d = new Date(`${f}T12:00:00Z`);
+  const dia = d.toLocaleDateString('es-BO', { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
+  const mes = d.toLocaleDateString('es-BO', { month: 'short', timeZone: 'UTC' }).replace('.', '');
+  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${d.getUTCDate()} ${mes}${h ? ` · ${h.slice(0, 5)}` : ''}`;
+}
+
+/** Cabecera numerada de cada sección del formulario de misión. */
+export function CabezaSeccion({ numero, titulo, detalle, extra }: { numero: number; titulo: string; detalle: string; extra?: ReactNode }) {
+  return (
+    <legend>
+      <span className="icono-seccion numero-seccion" aria-hidden="true">{numero}</span>
+      <span className="texto-seccion"><strong>{titulo}</strong><small>{detalle}</small></span>
+      {extra}
+    </legend>
   );
 }

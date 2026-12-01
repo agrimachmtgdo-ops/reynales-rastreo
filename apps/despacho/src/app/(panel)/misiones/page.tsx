@@ -220,7 +220,7 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
                       <td data-etiqueta="Documentos">
                         {faltan.length === 0
                           ? <span className="chip-mision m-verde" title="Documentos obligatorios completos">✓ Completos</span>
-                          : <span className="chip-mision m-dorado" title={`Faltan: ${faltan.join(' y ')}`}>Falta {faltan.join(' y ').toLowerCase()}</span>}
+                          : <span className="chip-mision m-dorado" title={`Faltan: ${faltan.join(' y ')}`}>Falta: {faltan.join(' y ')}</span>}
                         <span className="sub-celda">{m.factura ? `Factura ${m.factura}` : 'Sin factura'}</span>
                       </td>
                       <td data-etiqueta="Etapa" className="celda-estado">

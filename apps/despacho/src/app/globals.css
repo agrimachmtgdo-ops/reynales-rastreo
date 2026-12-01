@@ -2789,3 +2789,62 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .lista-misiones .celda-cliente { min-width: 0; gap: 10px; }
   .lista-misiones .inicial-cliente { width: 32px; height: 32px; font-size: 12px; }
 }
+
+/* ===== Nueva misión (Subframe «Nueva misión - v2 escritorio»): usa el armazón del formulario de Pedidos ===== */
+.formulario-mision .rejilla.rejilla-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.formulario-mision .rejilla + .rejilla { margin-top: 4px; }
+.formulario-mision .rejilla-contacto { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.formulario-mision textarea { min-height: 44px; }
+.numero-seccion { background: var(--verde-oscuro); color: #fff; border-radius: 50%; width: 34px; height: 34px; font-weight: 700; font-size: 15px; }
+.formulario-mision .seccion-pedido > legend .texto-seccion { flex: 1; min-width: 0; }
+.formulario-mision .seccion-pedido > legend .chip-mision { margin: 0; }
+.formulario-mision .lista-requeridos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 12px; font-size: 13.5px; color: var(--gris); }
+.requerido-chip { display: inline-flex; padding: 2px 10px; border-radius: 999px; background: var(--superficie-suave); border: 1px solid var(--borde); color: var(--cafe); font-weight: 600; font-size: 12.5px; }
+.requerido-chip.listo { background: #ecf7f0; border-color: #b7e0c6; color: #00692c; }
+.formulario-mision .zona-soltar { padding: 18px; border-radius: 10px; background: var(--superficie-suave); }
+.formulario-mision .filas-documento { margin: 12px 0 8px; }
+.formulario-mision .fila-documento { border-radius: 10px; background: var(--superficie); }
+.boton-otro-documento { margin-bottom: 8px; }
+.formulario-mision .seccion-transbordo { padding: 16px 24px; }
+.interruptor-transbordo { display: flex; align-items: center; gap: 14px; cursor: pointer; margin: 0; }
+.texto-interruptor { flex: 1; min-width: 0; }
+.texto-interruptor strong { display: block; font-size: 15.5px; color: var(--tinta); }
+.texto-interruptor small { display: block; font-size: 13px; color: var(--gris); font-weight: 400; }
+.interruptor-transbordo input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 46px; height: 26px; min-height: 0; margin: 0;
+  border-radius: 999px; background: #e4dccf; border: 0; cursor: pointer; transition: background-color .15s ease;
+}
+.interruptor-transbordo input[type="checkbox"]::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s ease;
+}
+.interruptor-transbordo input[type="checkbox"]:checked { background: var(--verde-oscuro); }
+.interruptor-transbordo input[type="checkbox"]:checked::after { transform: translateX(20px); }
+.interruptor-transbordo input[type="checkbox"]:focus-visible { outline: 3px solid var(--dorado); outline-offset: 2px; }
+.campos-transbordo { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--borde); }
+.formulario-mision .seccion-transbordo .ayuda { margin: 4px 0 0; }
+.formulario-mision .form-secciones .seccion-form { grid-template-columns: 1fr; padding: 0 0 8px; margin: 0; border: 0; border-radius: 0; background: transparent; }
+.formulario-mision .form-secciones .seccion-titulo { display: none; }
+.nota-camion { margin: 4px 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--superficie-suave); font-size: 13px; color: var(--cafe); }
+.control-resumen { padding: 14px 20px; border-top: 1px solid var(--borde); }
+.titulo-control { display: block; font-size: 13px; font-weight: 700; color: var(--cafe); margin-bottom: 8px; }
+.control-resumen ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.control-resumen li { position: relative; padding-left: 24px; font-size: 13.5px; color: var(--gris); }
+.control-resumen li::before {
+  content: ""; position: absolute; left: 0; top: 2px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--borde-fuerte, #cbbfae);
+}
+.control-resumen li.listo { color: var(--tinta); }
+.control-resumen li.listo::before { content: "✓"; border-color: var(--verde-oscuro); background: var(--verde-oscuro); color: #fff; font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; }
+.control-resumen li.opcional { color: #6b4e00; }
+.control-resumen li.opcional::before { border-color: var(--dorado); background: #fdf3d0; }
+.formulario-mision .acciones-resumen .boton.secundario { width: 100%; justify-content: center; }
+@media (max-width: 900px) {
+  .formulario-mision .rejilla.rejilla-3, .formulario-mision .rejilla-contacto { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .formulario-mision .rejilla.rejilla-3, .formulario-mision .rejilla-contacto { grid-template-columns: 1fr; }
+  .formulario-mision .seccion-transbordo { padding: 14px; }
+  .formulario-mision .seccion-pedido > legend { flex-wrap: wrap; }
+  .formulario-mision .seccion-pedido > legend .texto-seccion { flex-basis: calc(100% - 50px); }
+  .formulario-mision .seccion-pedido > legend .chip-mision { margin-left: 46px; }
+}
