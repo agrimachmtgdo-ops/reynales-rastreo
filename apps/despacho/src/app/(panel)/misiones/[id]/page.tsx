@@ -27,7 +27,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import AvisosChofer, { type AvisoChofer } from '@/componentes/AvisosChofer';
 import InvitacionChofer from '@/componentes/InvitacionChofer';
 import MapaMision from '@/componentes/MapaMision';
-import { KM_FUERA_DE_RUTA, type RutaMision } from '@/lib/mapa-google';
+import { KM_FUERA_DE_RUTA, type RutaMision, type TramoRecorrido } from '@/lib/mapa-google';
 import RefrescoEnVivo from '@/componentes/RefrescoEnVivo';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import BarraEtapas from '@/componentes/BarraEtapas';
@@ -395,6 +395,14 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     }),
   );
   const recorridoDe = (asigId: string) => recorridos[conSenal.findIndex((a) => a.id === asigId)] ?? [];
+  // Para el mapa: el mismo recorrido en tramos (sobre la ruta aprobada, GPS o sin señal punteado).
+  // Si la función aún no existe en la base, queda null y el mapa usa la línea de siempre.
+  const tramosMapa = await Promise.all(
+    conSenal.map(async (a) => {
+      const { data, error } = await supabase.rpc('recorrido_por_tramos', { p_asignacion: a.id, p_tolerancia_m: 25 });
+      return error ? null : ((data ?? []) as TramoRecorrido[]);
+    }),
+  );
 
   // M2: ruta aprobada de cada camión y su avance (vacío si aún no se aplicó la migración o no hay ruta).
   const { data: rutaMisionData } = await supabase.rpc('ruta_mision', { p_mision: id });
@@ -894,7 +902,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           </FormularioAccion>
         </details>
         <BarraEtapas etapa={m.etapa} destinoPais={m.destino?.pais} horas={horasEtapa} />
-        <MapaMision asignaciones={asignaciones} recorridos={recorridos} rutas={rutaMision.rutas} avance={rutaMision.avance} />
+        <MapaMision asignaciones={asignaciones} recorridos={recorridos} tramos={tramosMapa} rutas={rutaMision.rutas} avance={rutaMision.avance} />
       </section>
 
 

@@ -10,7 +10,8 @@ import { estaDetenido, haceCuanto, MINUTOS_DETENIDO, type AsignacionEnVivo } fro
 import { agrupar, colorCamion, LEYENDA_FLOTA } from '@/lib/colores-flota';
 import { deslizar, puntoAnterior, rumbo } from '@/lib/movimiento';
 import { detalleCamion } from '@/lib/detalle-camion';
-import type { AvanceCamion, EstelaCamion, RutaDeMision } from '@/lib/mapa-google';
+import type { AvanceCamion, EstelaCamion, RutaDeMision, TramoRecorrido } from '@/lib/mapa-google';
+import { dibujarTramos } from '@/lib/dibujo-recorrido';
 
 const CENTRO = { lat: -17.6, lng: -66.5 };
 // Rutas en azul (como Google Maps) con borde blanco: se distinguen del verde del mapa.
@@ -23,6 +24,8 @@ interface Props {
   alSeleccionar?: (id: string) => void;
   /** Recorrido GPS del camión elegido, [lat, lon]. */
   recorridos?: [number, number][][];
+  /** El recorrido del elegido en tramos (sobre la ruta, GPS, sin señal punteado); si viene, reemplaza a «recorridos». */
+  tramosElegido?: TramoRecorrido[] | null;
   minDetenido?: number;
   rutas: RutaDeMision[];
   avance: AvanceCamion[];
@@ -55,7 +58,7 @@ function encuadrar(mapa: google.maps.Map, puntos: google.maps.LatLngLiteral[]) {
   mapa.fitBounds(limites, 50);
 }
 
-function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, minDetenido = MINUTOS_DETENIDO, rutas, avance, estelas = [], ahora }: Props) {
+function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, tramosElegido, minDetenido = MINUTOS_DETENIDO, rutas, avance, estelas = [], ahora }: Props) {
   const mapa = useMap();
   const info = useRef<google.maps.InfoWindow | null>(null);
   /** Camiones (ids) cuyo globo está abierto: se actualiza con cada posición nueva. */
@@ -93,25 +96,43 @@ function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, minDetenido
         objetos.push(new google.maps.Polyline({ map: mapa, path: camino, strokeColor: AZUL_RUTA, strokeWeight: 5, strokeOpacity: 0.9, zIndex: 1, clickable: false }));
       }
     }
-    for (const r of recorridos ?? []) {
-      if (r.length < 2) continue;
-      objetos.push(new google.maps.Polyline({
-        map: mapa, path: r.map(([lat, lng]) => ({ lat, lng })), strokeColor: MARCA.cafe, strokeWeight: 3, strokeOpacity: 0.85, zIndex: 4, clickable: false,
-      }));
+    if (tramosElegido && tramosElegido.length > 0) {
+      objetos.push(...dibujarTramos(mapa, tramosElegido, { color: MARCA.cafe, peso: 3, opacidad: 0.85, zIndex: 4 }));
+    } else {
+      for (const r of recorridos ?? []) {
+        if (r.length < 2) continue;
+        objetos.push(new google.maps.Polyline({
+          map: mapa, path: r.map(([lat, lng]) => ({ lat, lng })), strokeColor: MARCA.cafe, strokeWeight: 3, strokeOpacity: 0.85, zIndex: 4, clickable: false,
+        }));
+      }
     }
     return () => objetos.forEach((o) => o.setMap(null));
-  }, [mapa, rutas, recorridos, rutaElegida, asignaciones, avanceDe]);
+  }, [mapa, rutas, recorridos, tramosElegido, rutaElegida, asignaciones, avanceDe]);
 
   // Estela de las últimas 2 h de cada camión visible (la del elegido ya se ve como recorrido completo).
   const estelaDe = useMemo(() => {
     const m = new globalThis.Map(estelas.map((e) => [e.asignacion_id, e.puntos]));
     return (id: string) => m.get(id) ?? [];
   }, [estelas]);
+  const tramosDe = useMemo(() => {
+    const m = new globalThis.Map(estelas.map((e) => [e.asignacion_id, e.tramos]));
+    return (id: string) => m.get(id);
+  }, [estelas]);
   useEffect(() => {
     if (!mapa) return;
     const lineas: google.maps.Polyline[] = [];
     for (const a of asignaciones) {
-      if (a.id === seleccion && (recorridos?.length ?? 0) > 0) continue;
+      if (a.id === seleccion && ((recorridos?.length ?? 0) > 0 || (tramosElegido?.length ?? 0) > 0)) continue;
+      // Con tramos: sobre la ruta donde iba por ella y punteado donde no hubo señal; se une a la posición actual.
+      const tramos = tramosDe(a.id);
+      if (tramos && tramos.length > 0) {
+        const ultimo = tramos[tramos.length - 1]!;
+        const conActual: TramoRecorrido[] = a.ultima_lat !== null && a.ultima_lon !== null
+          ? [...tramos.slice(0, -1), { ...ultimo, puntos: [...ultimo.puntos, [a.ultima_lat, a.ultima_lon]] }]
+          : tramos;
+        lineas.push(...dibujarTramos(mapa, conActual, { color: MARCA.cafe, peso: 2.5, opacidad: 0.55, zIndex: 4 }));
+        continue;
+      }
       const camino = estelaDe(a.id).map(([lat, lng]) => ({ lat, lng }));
       if (a.ultima_lat !== null && a.ultima_lon !== null) camino.push({ lat: a.ultima_lat, lng: a.ultima_lon });
       if (camino.length < 2) continue;
@@ -120,7 +141,7 @@ function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, minDetenido
       }));
     }
     return () => lineas.forEach((l) => l.setMap(null));
-  }, [mapa, asignaciones, estelaDe, seleccion, recorridos]);
+  }, [mapa, asignaciones, estelaDe, tramosDe, seleccion, recorridos, tramosElegido]);
 
   // Dirección de marcha de cada camión: se recuerda la posición anterior para calcularla.
   const previas = useRef(new globalThis.Map<string, [number, number]>());
@@ -297,6 +318,8 @@ export default function MapaFlotaGoogle(props: Props & { clave: string }) {
           </>
         )}
         <span><span className="linea-leyenda estela" />Últimas 2 h</span>
+        {(resto.estelas ?? []).some((e) => e.tramos?.some((t) => t.tipo === 'hueco')) || resto.tramosElegido?.some((t) => t.tipo === 'hueco')
+          ? <span><span className="linea-leyenda sin-senal" />Sin señal</span> : null}
         <span><span className="flecha-leyenda" aria-hidden="true">➤</span>En marcha (dirección)</span>
         {LEYENDA_FLOTA.map((i) => (
           <span key={i.t}><span className="punto" style={{ background: i.c }} />{i.t}</span>

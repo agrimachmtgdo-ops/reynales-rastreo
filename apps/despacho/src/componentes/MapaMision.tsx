@@ -1,7 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
 import type { AsignacionEnVivo } from '@/lib/tipos';
-import { CLAVE_MAPA_GOOGLE, type AvanceCamion, type RutaDeMision } from '@/lib/mapa-google';
+import { CLAVE_MAPA_GOOGLE, type AvanceCamion, type RutaDeMision, type TramoRecorrido } from '@/lib/mapa-google';
 
 const MapaFlota = dynamic(() => import('./MapaFlota'), { ssr: false, loading: () => <p>Cargando mapa…</p> });
 const MapaMisionGoogle = dynamic(() => import('./MapaMisionGoogle'), { ssr: false, loading: () => <p>Cargando mapa…</p> });
@@ -9,6 +9,8 @@ const MapaMisionGoogle = dynamic(() => import('./MapaMisionGoogle'), { ssr: fals
 export default function MapaMision(props: {
   asignaciones: AsignacionEnVivo[];
   recorridos: [number, number][][];
+  /** El mismo recorrido en tramos (null si la base aún no lo da). Solo el mapa de Google lo usa. */
+  tramos?: (TramoRecorrido[] | null)[];
   /** Ruta aprobada de la misión (M2); vacío si no hay. */
   rutas?: RutaDeMision[];
   avance?: AvanceCamion[];
@@ -21,6 +23,7 @@ export default function MapaMision(props: {
         clave={CLAVE_MAPA_GOOGLE}
         asignaciones={props.asignaciones}
         recorridos={props.recorridos}
+        tramos={props.tramos}
         rutas={props.rutas ?? []}
         avance={props.avance ?? []}
       />

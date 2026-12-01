@@ -351,4 +351,11 @@ echo "→ ida y vuelta de la reversión de fotos opcionales"
 "${PSQL[@]}" -d "$DB" -f revertir/20270118000100_fotos_inspeccion_opcionales.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select position('al menos 2 fotos' in pg_get_functiondef('public.registrar_inspeccion(uuid,jsonb,text,text,text,text[])'::regprocedure)) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270118000100_fotos_inspeccion_opcionales.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270119000100_recorrido_por_tramos.sql
+"${PSQL[@]}" -d "$DB" -f tests/132_recorrido_por_tramos.sql
+echo "→ ida y vuelta de la reversión del recorrido por tramos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270119000100_recorrido_por_tramos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('recorrido_por_tramos', 'tramo_recorrido_json')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select position('tramos' in pg_get_functiondef('public.estelas_en_vivo(numeric,numeric)'::regprocedure)) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270119000100_recorrido_por_tramos.sql
 echo "✔ Todas las pruebas pasaron"

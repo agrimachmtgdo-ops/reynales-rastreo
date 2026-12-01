@@ -9,7 +9,8 @@ import { MARCA } from '@reynales/shared';
 import { MINUTOS_DETENIDO, type AsignacionEnVivo } from '@/lib/tipos';
 import { detalleCamion } from '@/lib/detalle-camion';
 import { colorCamion, COLORES_RECORRIDO, LEYENDA_FLOTA } from '@/lib/colores-flota';
-import type { AvanceCamion, RutaDeMision } from '@/lib/mapa-google';
+import type { AvanceCamion, RutaDeMision, TramoRecorrido } from '@/lib/mapa-google';
+import { dibujarTramos, hayHuecos } from '@/lib/dibujo-recorrido';
 
 const CENTRO = { lat: -17.6, lng: -66.5 };
 
@@ -17,11 +18,13 @@ interface Props {
   asignaciones: AsignacionEnVivo[];
   /** Una línea por camión, [lat, lon]. */
   recorridos: [number, number][][];
+  /** El mismo recorrido en tramos, por camión (null: se dibuja la línea de siempre). */
+  tramos?: (TramoRecorrido[] | null)[];
   rutas: RutaDeMision[];
   avance: AvanceCamion[];
 }
 
-function Capas({ asignaciones, recorridos, rutas, avance }: Props) {
+function Capas({ asignaciones, recorridos, tramos, rutas, avance }: Props) {
   const mapa = useMap();
 
   useEffect(() => {
@@ -45,8 +48,15 @@ function Capas({ asignaciones, recorridos, rutas, avance }: Props) {
       }));
     }
 
-    // Recorrido GPS de cada camión, un color por camión.
+    // Recorrido GPS de cada camión, un color por camión: sobre la ruta donde iba por ella y
+    // punteado donde no hubo señal. Sin tramos (base sin la función nueva), la línea de siempre.
     recorridos.forEach((r, i) => {
+      const color = COLORES_RECORRIDO[i % COLORES_RECORRIDO.length]!;
+      const t = tramos?.[i];
+      if (t && t.length > 0) {
+        objetos.push(...dibujarTramos(mapa, t, { color, peso: 3, opacidad: 0.85, zIndex: 3 }));
+        return;
+      }
       if (r.length < 2) return;
       objetos.push(new google.maps.Polyline({
         map: mapa, path: r.map(([lat, lng]) => ({ lat, lng })),
@@ -91,7 +101,7 @@ function Capas({ asignaciones, recorridos, rutas, avance }: Props) {
       info.close();
       objetos.forEach((o) => o.setMap(null));
     };
-  }, [mapa, asignaciones, recorridos, rutas, avance]);
+  }, [mapa, asignaciones, recorridos, tramos, rutas, avance]);
 
   return null;
 }
@@ -115,6 +125,7 @@ export default function MapaMisionGoogle(props: Props & { clave: string }) {
       </APIProvider>
       <div className="leyenda" aria-label="Leyenda del mapa">
         {resto.rutas.length > 0 && <span><span className="linea-leyenda elegida" />Ruta aprobada</span>}
+        {hayHuecos(resto.tramos ?? []) && <span><span className="linea-leyenda sin-senal" />Sin señal</span>}
         {LEYENDA_FLOTA.map((i) => (
           <span key={i.t}><span className="punto" style={{ background: i.c }} />{i.t}</span>
         ))}
