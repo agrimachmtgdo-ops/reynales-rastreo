@@ -2572,3 +2572,164 @@ td:first-child > a.celda-cliente { font-weight: 400; }
   .cabeza-grupo h2 { font-size: 16px; }
   .rango-programa input { width: 124px; font-size: 14px; }
 }
+
+/* ===== Ficha del envío rediseñada (Subframe «Ficha del envío - v2») ===== */
+.contenido:has(.pagina-envio) { max-width: none; }
+.pagina-envio { display: flex; flex-direction: column; gap: 20px; }
+.pagina-envio .tarjeta { margin: 0; }
+.pagina-envio .cabecera-pagina .migas { margin: 0 0 6px; font-size: 13px; }
+.pagina-envio .cabecera-pagina h1 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pagina-envio .cabecera-pagina h1 .etiqueta { font-size: 12.5px; border-radius: 999px; padding: 4px 12px; }
+.chip-semaforo.grande { gap: 8px; min-height: 42px; padding: 0 16px; font-size: 14px; border: 1px solid transparent; }
+.chip-semaforo.grande.luz-rojo, .chip-semaforo.grande.luz-parcial { border-color: #ebb9b3; }
+
+.franja-envio {
+  display: flex; margin: 0; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio);
+  box-shadow: var(--sombra-1); overflow: hidden;
+}
+.franja-envio > div { flex: 1 1 0; min-width: 0; padding: 14px 20px; border-right: 1px solid var(--borde); }
+.franja-envio > div.ancho { flex-grow: 1.8; }
+.franja-envio > div:last-child { border-right: 0; }
+.franja-envio dt { font-size: 12.5px; color: var(--gris); }
+.franja-envio dd { margin: 3px 0 0; font-weight: 700; color: var(--tinta); font-size: 15px; }
+.franja-envio dd.sub-dato { font-weight: 400; font-size: 12px; }
+.franja-envio dd a { color: var(--verde-oscuro); }
+.franja-envio .incoterm { border: 1px solid var(--borde); margin: 0 4px 0 0; }
+.pagina-envio .sin-dato { color: var(--gris); }
+
+.columnas-envio { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.pasos-envio { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.avance-envio { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; }
+
+.tarjeta-paso { padding: 20px 24px; }
+.cabeza-paso { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; margin-bottom: 18px; border-bottom: 1px solid var(--borde); }
+.cabeza-paso > div { flex: 1; min-width: 0; }
+.cabeza-paso h2 { margin: 0; font-size: 18px; color: var(--tinta); }
+.cabeza-paso p { margin: 2px 0 0; font-size: 13px; color: var(--gris); }
+.icono-paso { flex: none; width: 38px; height: 38px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }
+.icono-paso svg { width: 20px; height: 20px; }
+.icono-verde { background: #ecf7f0; color: #007a33; }
+.icono-oro { background: #fdf6e0; color: var(--cafe); }
+.icono-cafe { background: #f2ece2; color: var(--cafe); }
+.chip-paso { flex: none; padding: 4px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.chip-bien { background: #dcf0e3; color: #00692c; }
+.chip-dorado { background: #fdf3d0; color: #7a5a00; }
+.chip-alerta { background: #fbecea; color: var(--rojo); }
+.chip-neutro { background: #efe8dc; color: var(--cafe); }
+
+.form-requerimiento { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; gap: 16px; align-items: end; }
+.form-requerimiento label { margin: 0; }
+.form-requerimiento > .boton { min-height: 44px; }
+.form-requerimiento > [role="status"] { grid-column: 1 / -1; }
+.tarjeta-paso > .ayuda-campo { margin: 10px 0 0; }
+
+.pagina-envio .solicitud { padding: 0; margin: 0 0 16px; overflow: hidden; box-shadow: none; }
+.cabeza-solicitud { display: flex; align-items: center; gap: 12px; padding: 14px 20px; }
+.cabeza-solicitud .inicial-cliente { background: var(--cafe); color: #fff; }
+.nombre-solicitud { flex: 1; min-width: 0; }
+.nombre-solicitud h3 { margin: 0; font-size: 15.5px; }
+.nombre-solicitud .sub-dato a { color: var(--verde-oscuro); font-weight: 600; }
+.cabeza-solicitud .etiqueta { border-radius: 999px; padding: 4px 12px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.pagina-envio .tramo-solicitud { margin: 0; padding: 0 20px 10px; }
+.pagina-envio .datos-solicitud {
+  display: flex; flex-wrap: wrap; gap: 0; margin: 0; background: var(--superficie-suave);
+  border-top: 1px solid var(--borde); border-bottom: 1px solid var(--borde);
+}
+.pagina-envio .datos-solicitud > div { flex: 1 1 140px; padding: 10px 20px; border: 0; border-right: 1px solid var(--borde); border-radius: 0; background: none; }
+.pagina-envio .datos-solicitud > div:last-child { border-right: 0; }
+.pagina-envio .datos-solicitud dt { font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--gris); }
+.pagina-envio .datos-solicitud dd { font-weight: 700; }
+.notas-solicitud { padding: 10px 20px; border-bottom: 1px solid var(--borde); font-size: 14px; }
+.notas-solicitud p { margin: 2px 0; }
+.notas-solicitud strong { color: var(--cafe); }
+.paso-solicitud { padding: 16px 20px; border-bottom: 1px solid var(--borde); }
+.paso-solicitud:last-child { border-bottom: 0; }
+.cabeza-paso-solicitud { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cabeza-paso-solicitud h4 { flex: 1; margin: 0; font-size: 15px; color: var(--tinta); text-transform: none; letter-spacing: 0; }
+.numero-paso { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--verde-oscuro); color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.boton.boton-chico { min-height: 36px; padding: 0 12px; font-size: 13.5px; }
+.paso-solicitud .boton.secundario { background: var(--superficie); color: var(--tinta); border: 1px solid var(--borde); }
+.paso-solicitud .boton.secundario:hover { border-color: var(--cafe); }
+.boton.boton-whatsapp { background: #128c4a; color: #fff; display: inline-flex; align-items: center; text-decoration: none; }
+.boton.boton-whatsapp:hover { background: #0e7a40; }
+.pagina-envio .mensaje-whatsapp { margin: 0; border-radius: 0 12px 12px 12px; background: #e7f6ec; border: 0; padding: 12px 16px; font-size: 14.5px; line-height: 1.6; max-height: none; }
+.paso-solicitud .form-respuesta { display: flex; flex-direction: column; }
+.paso-solicitud .form-respuesta > .boton { align-self: flex-end; min-height: 44px; margin-top: 16px; }
+.paso-solicitud .form-anular { margin-top: -40px; width: max-content; }
+.paso-solicitud .form-anular .enlace-boton { color: var(--rojo); font-weight: 600; font-size: 14px; }
+.pagina-envio .solicitud .corregir-respuesta { margin: 0; padding: 4px 20px 12px; }
+.pagina-envio .camiones-solicitud { margin: 0; padding: 12px 20px 16px; border-top: 1px solid var(--borde); }
+
+.pagina-envio .pedir-camiones { margin: 0 0 12px; padding: 0 20px; border-radius: 12px; }
+.pagina-envio .pedir-camiones:last-child { margin-bottom: 0; }
+.pagina-envio .pedir-camiones > summary { gap: 12px; padding: 12px 0; min-height: 56px; list-style: none; }
+.pagina-envio .pedir-camiones > summary::-webkit-details-marker { display: none; }
+.pagina-envio .pedir-camiones > summary svg { width: 22px; height: 22px; color: var(--verde-oscuro); flex: none; }
+.texto-pedir { display: flex; flex-direction: column; }
+.texto-pedir strong { color: var(--tinta); font-size: 15px; }
+.texto-pedir small { color: var(--gris); font-weight: 400; font-size: 13px; }
+.pagina-envio .pedir-camiones[open] { background: var(--superficie); border-color: var(--borde); }
+.pagina-envio .form-pedir > .boton { min-height: 44px; }
+.campo-nota-transportista { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 4px; }
+.cabeza-nota { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cabeza-nota .opcional { font-weight: 400; color: var(--gris); font-size: 12.5px; }
+.campo-nota-transportista textarea { width: 100%; resize: vertical; min-height: 72px; font: inherit; }
+
+.tarjeta-avance { padding: 18px 20px; }
+.cabeza-avance { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cabeza-avance h2 { margin: 0; font-size: 17px; color: var(--tinta); }
+.cabeza-avance span { font-size: 12.5px; font-weight: 700; }
+.texto-bien { color: #007a33; }
+.texto-dorado { color: #8a6500; }
+.texto-alerta { color: var(--rojo); }
+.cifra-avance { margin: 0 0 12px; color: var(--gris); font-size: 14px; }
+.cifra-avance strong { font-size: 30px; color: var(--tinta); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.segmentos-camiones { display: flex; gap: 4px; margin-bottom: 10px; }
+.segmentos-camiones span { flex: 1; height: 8px; border-radius: 999px; }
+.seg-placa { background: var(--verde); }
+.seg-confirmado { background: #8fd1a8; }
+.seg-pedido { background: var(--dorado); }
+.seg-falta { background: #ece4d6; }
+.leyenda-segmentos { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--gris); }
+.leyenda-segmentos li { display: inline-flex; align-items: center; gap: 6px; }
+.leyenda-segmentos span { width: 10px; height: 10px; border-radius: 3px; }
+.boton.boton-ancho { display: flex; width: 100%; justify-content: center; align-items: center; gap: 8px; min-height: 44px; text-decoration: none; }
+.tarjeta-avance .ayuda-campo { margin: 0; }
+.tarjeta-avance .barra-toneladas { margin: 0 0 14px; }
+.filas-toneladas { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.filas-toneladas > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
+.filas-toneladas dt { color: var(--gris); }
+.filas-toneladas dd { margin: 0; font-weight: 700; color: var(--tinta); text-align: right; font-variant-numeric: tabular-nums; }
+.filas-toneladas small { display: block; font-weight: 400; font-size: 12px; color: var(--gris); }
+.filas-toneladas .saldo-envio { padding: 10px 12px; border-radius: 8px; background: #fdf6e0; }
+.filas-toneladas .saldo-envio dt { color: var(--cafe); font-weight: 600; }
+.filas-toneladas .saldo-envio.completo { background: #ecf7f0; }
+.tarjeta-avance .nota-estimado { margin: 12px 0 0; }
+
+@media (max-width: 1180px) {
+  .columnas-envio { grid-template-columns: minmax(0, 1fr) 300px; }
+  .franja-envio { flex-wrap: wrap; }
+  .franja-envio > div { flex: 1 1 33%; border-bottom: 1px solid var(--borde); }
+}
+@media (max-width: 900px) {
+  .columnas-envio { grid-template-columns: 1fr; }
+  .avance-envio { order: -1; position: static; display: grid; grid-template-columns: 1fr 1fr; }
+  .avance-envio > .ayuda { grid-column: 1 / -1; }
+  .form-requerimiento { grid-template-columns: 1fr 1fr; }
+  .form-requerimiento > .boton { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .avance-envio { grid-template-columns: 1fr; }
+  .franja-envio > div { flex: 1 1 50%; padding: 10px 14px; }
+  .tarjeta-paso { padding: 16px; }
+  .cabeza-solicitud, .paso-solicitud, .notas-solicitud, .pagina-envio .camiones-solicitud { padding-left: 14px; padding-right: 14px; }
+  .pagina-envio .datos-solicitud > div { flex: 1 1 50%; padding: 8px 14px; border-bottom: 1px solid var(--borde); }
+  .cabeza-paso-solicitud { flex-wrap: wrap; }
+  .cabeza-solicitud { flex-wrap: wrap; align-items: flex-start; }
+  .nombre-solicitud { flex: 1 1 calc(100% - 56px); }
+  .cabeza-solicitud .etiqueta { margin-left: 52px; }
+  .cabeza-paso-solicitud h4 { flex: 1 1 calc(100% - 40px); }
+  .paso-solicitud .form-respuesta > .boton { align-self: stretch; width: 100%; }
+  .paso-solicitud .form-anular { margin-top: 8px; }
+  .pagina-envio .pedir-camiones { padding: 0 14px; }
+}

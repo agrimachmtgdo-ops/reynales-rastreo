@@ -130,7 +130,7 @@ export function formatoTarifa(s: Pick<Solicitud, 'tarifa' | 'tarifa_tipo' | 'mon
 /** Mensaje para copiar y enviar por WhatsApp al transportista (según el tramo y hasta dónde va). */
 export function textoWhatsApp(
   f: FilaPrograma,
-  s: Pick<Solicitud, 'camiones_pedidos' | 'presentacion' | 'tarifa' | 'tarifa_tipo' | 'moneda'> & Partial<Pick<Solicitud, 'tramo' | 'hasta'>>,
+  s: Pick<Solicitud, 'camiones_pedidos' | 'presentacion' | 'tarifa' | 'tarifa_tipo' | 'moneda'> & Partial<Pick<Solicitud, 'tramo' | 'hasta' | 'nota'>>,
   origen: string | null,
   transbordo: string | null = null,
   tipos?: TipoTarifa[],
@@ -155,6 +155,7 @@ export function textoWhatsApp(
     );
   }
   if (s.tarifa != null) lineas.push(`• Tarifa: ${formatoTarifa(s, tipos)}${s.hasta ? ` (hasta ${s.hasta.nombre})` : ''}.`);
+  if (s.nota?.trim()) lineas.push(`• Nota: ${s.nota.trim()}`);
   lineas.push('Por favor confirme cuántos camiones puede enviar y mande placa, nombre, CI y celular de cada chofer.');
   return lineas.join('\n');
 }
