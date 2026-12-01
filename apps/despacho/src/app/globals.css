@@ -2168,3 +2168,57 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
   .boton-instalar { padding: 0 10px; }
   .boton-instalar::after { content: 'Instalar'; }
 }
+
+/* ---- Tablero en vivo renovado (diseño aprobado en Subframe, 2026-12-01) ---- */
+.acciones-tablero { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.boton-crear-mision { text-decoration: none; }
+.indicador.sin_senal .numero { color: #3d3d3d; }
+
+/* Aviso «N camiones requieren atención». */
+.aviso-atencion {
+  display: flex; align-items: center; gap: 14px; margin: 0 0 16px; padding: 12px 16px;
+  background: #fdf1ef; border: 1px solid #f1c7c0; border-radius: var(--radio);
+}
+.aviso-atencion-icono {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 36px; height: 36px; border-radius: 8px; background: var(--rojo); color: #fff;
+}
+.aviso-atencion-texto { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; color: #7a2418; font-size: 13.5px; }
+.aviso-atencion-texto strong { font-size: 15px; }
+.aviso-atencion-texto a { color: #7a2418; font-weight: 600; }
+.boton.aviso-atencion-boton { background: var(--rojo); flex: none; }
+
+/* Mapa a la izquierda y lista a la derecha. */
+.tablero { grid-template-columns: minmax(0, 1fr) 400px; }
+.tablero .mapa.tarjeta-mapa { display: flex; flex-direction: column; background: var(--superficie); border: 1px solid var(--borde); }
+.titulo-mapa { margin: 0; padding: 14px 16px; font-size: 16px; border-bottom: 1px solid var(--borde); }
+.mapa-area { position: relative; flex: 1; min-height: 360px; }
+
+/* Cabecera de la lista con buscador. */
+.cabecera-lista { position: sticky; top: 0; z-index: 2; background: var(--superficie); border-bottom: 1px solid var(--borde); }
+.cabecera-lista .titulo-lista { position: static; border-bottom: 0; padding-bottom: 8px; }
+.buscar-camion { display: block; width: calc(100% - 32px); margin: 0 16px 12px; min-height: 40px; padding: 0 12px; font: inherit; background: #fbf8f2; }
+.camion .placa-chofer { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--gris); }
+
+/* Barra de avance por la ruta aprobada, del color del estado. */
+.avance-ruta { display: block; height: 6px; margin: 4px 0 2px; border-radius: 999px; background: #f1ece3; overflow: hidden; }
+.avance-ruta > span { display: block; height: 100%; border-radius: 999px; background: var(--st-en_ruta); }
+.camion.grupo-en_frontera .avance-ruta > span { background: var(--st-en_frontera); }
+.camion.grupo-cruzo_frontera .avance-ruta > span { background: var(--st-cruzo_frontera); }
+.camion.grupo-detenido .avance-ruta > span { background: var(--st-detenido); }
+.camion.grupo-sin_senal .avance-ruta > span { background: var(--st-sin_senal); }
+.camion.grupo-emergencia .avance-ruta > span { background: var(--st-emergencia); }
+.camion.grupo-detenido { background: #faf5fc; }
+.camion.grupo-sin_senal { background: #f8f8f7; }
+
+@media (max-width: 900px) {
+  .tablero { grid-template-columns: 1fr; }
+  .tablero .mapa.tarjeta-mapa { height: auto; }
+  .mapa-area { height: 380px; flex: none; }
+}
+@media (max-width: 600px) {
+  .aviso-atencion { flex-wrap: wrap; }
+  .boton.aviso-atencion-boton { width: 100%; }
+  .acciones-tablero { width: 100%; }
+  .acciones-tablero > * { flex: 1; justify-content: center; text-align: center; }
+}
