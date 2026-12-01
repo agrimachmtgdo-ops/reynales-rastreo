@@ -146,8 +146,8 @@ async function rutaGoogle(clave: string, coordenadas: [number, number][], altern
 /**
  * Modo «renovar» (lo llama el trabajo diario de pg_cron, sin sesión): vuelve a pedir a
  * Google las rutas aprobadas con más de 25 días, con los mismos puntos. Las condiciones
- * de Google permiten guardar las coordenadas como máximo 30 días. Es seguro dejarlo
- * abierto: solo renueva lo que ya venció, así que repetir la llamada no gasta cupo.
+ * de Google permiten guardar las coordenadas como máximo 30 días. Solo responde a quien
+ * envía la cabecera x-clave-tarea con la clave de Vault (Fase 0.4).
  */
 async function renovar(claveGoogle: string, claveTarea: string): Promise<Response> {
   const servicio = createClient(Deno.env.get('SUPABASE_URL')!, claveServicio(), {
