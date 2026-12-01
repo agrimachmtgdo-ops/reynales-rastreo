@@ -1890,10 +1890,6 @@ tr.fila-elegida > td { background: #fbf3dc; }
 .cabecera-fecha-carga h2 { margin: 0; }
 .cabecera-fecha-carga h2::first-letter { text-transform: uppercase; }
 .meta-fecha-carga { font-size: 14px; color: #6b5a4a; }
-.avance-camiones { position: relative; display: block; width: 140px; max-width: 100%; height: 6px; margin: 6px 0 2px; border-radius: 999px; background: #ece4d6; overflow: hidden; }
-.avance-camiones > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }
-.avance-confirmados { background: #9fd3b2; }
-.avance-placa { background: var(--verde, #00963F); z-index: 1; }
 .corregir-respuesta { margin-top: 4px; }
 .enlace-balanza { display: inline-flex; min-height: 32px; font-size: 14px; margin-left: 6px; }
 
@@ -2465,4 +2461,114 @@ td:first-child > a.celda-cliente { font-weight: 400; }
 @media (max-width: 640px) {
   .formulario-pedido .rejilla { grid-template-columns: 1fr; }
   .formulario-pedido fieldset.seccion-pedido { padding: 16px 14px 8px; }
+}
+
+/* ===== Programa de despachos rediseñado (Subframe «Programa - v2 escritorio») ===== */
+.contenido:has(.pagina-programa) { max-width: none; }
+.pagina-programa { display: flex; flex-direction: column; gap: 20px; }
+.pagina-programa > .tarjeta { margin: 0; }
+.controles-programa { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rango-programa {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 10px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; color: var(--cafe);
+}
+.rango-programa label { margin: 0; }
+.rango-programa input { border: 0; background: transparent; min-height: 38px; padding: 0 2px; font-weight: 600; color: var(--tinta); width: 140px; }
+
+.cifras-programa { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.8fr); gap: 16px; }
+.semaforo-programa ul { list-style: none; margin: 2px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.luz-chip { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; font-size: 13.5px; font-weight: 600; }
+.cifra-pedido .luz-chip strong { font-size: 20px; }
+.luz-chip.chip-rojo { background: #fbecea; color: var(--rojo); }
+.luz-chip.chip-rojo strong { color: var(--rojo); }
+.luz-chip.chip-amarillo { background: #fdf6e0; color: #7a5a00; }
+.luz-chip.chip-amarillo strong { color: #9a7300; }
+.luz-chip.chip-verde { background: #ecf7f0; color: #00692c; }
+.luz-chip.chip-verde strong { color: #007a33; }
+
+.grupo-carga { padding: 0; overflow: hidden; }
+.cabeza-grupo { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--borde); }
+.cabeza-grupo h2 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cabeza-grupo .meta-fecha-carga { font-size: 13px; color: var(--gris); }
+.dia-carga {
+  flex: none; width: 48px; height: 52px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 12px; color: var(--cafe); background: #efe6d8; line-height: 1.1;
+}
+.dia-carga strong { font-size: 19px; color: var(--tinta); }
+.dia-carga.dia-cerca { background: #fbefc7; }
+.dia-carga.dia-lejos { background: #ecf7f0; color: #00692c; }
+.chip-dia { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #efe8dc; color: var(--cafe); }
+.chip-dia.dia-cerca { background: #fdf3d0; color: #7a5a00; }
+.chip-dia.dia-lejos { background: #ecf7f0; color: #00692c; }
+
+.envios-programa { list-style: none; margin: 0; padding: 0; }
+.envio-prog {
+  display: grid; grid-template-columns: 200px minmax(0, 1fr) 80px 96px 120px 210px; gap: 8px 20px; align-items: center;
+  padding: 16px 20px 16px 16px; border-left: 4px solid transparent; border-top: 1px solid var(--borde); transition: background-color .15s ease;
+}
+.envio-prog:first-child { border-top: 0; }
+.envio-prog:hover { background: #fbf8f3; }
+.envio-prog.luz-borde-rojo, .envio-prog.luz-borde-parcial { border-left-color: var(--rojo); }
+.envio-prog.luz-borde-amarillo { border-left-color: var(--dorado); }
+.envio-prog.luz-borde-a_tiempo { border-left-color: #c9bba6; }
+.envio-prog.luz-borde-listo { border-left-color: var(--verde); }
+.envio-prog.luz-borde-en_curso { border-left-color: #1d4f80; }
+.envio-prog p { margin: 0; }
+.envio-prog .sub-dato { margin-top: 2px; }
+.envio-prog-camiones { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.chip-semaforo { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; background: #efe8dc; color: var(--cafe); }
+.chip-semaforo.luz-rojo, .chip-semaforo.luz-parcial { background: #fbecea; color: var(--rojo); }
+.chip-semaforo.luz-amarillo { background: #fdf3d0; color: #7a5a00; }
+.chip-semaforo.luz-a_tiempo { background: #f2ece2; color: var(--cafe); }
+.chip-semaforo.luz-listo { background: #dcf0e3; color: #00692c; }
+.chip-semaforo.luz-en_curso { background: #dfe9f5; color: #1d4f80; }
+.barra-camiones-prog { display: flex; align-items: center; gap: 10px; width: 100%; font-size: 13px; white-space: nowrap; }
+.barra-camiones-prog .pista { position: relative; flex: 1; height: 6px; border-radius: 999px; background: #ece4d6; overflow: hidden; }
+.barra-camiones-prog .pista > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }
+.barra-camiones-prog .tramo-confirmados { background: #9fd3b2; }
+.barra-camiones-prog .tramo-placa { background: var(--verde); }
+.envio-prog-cliente { min-width: 0; }
+.envio-prog-cliente strong { color: var(--tinta); font-size: 15px; }
+.envio-prog-cliente a { font-size: 13px; color: var(--gris); font-weight: 500; text-decoration: none; margin-left: 4px; }
+.envio-prog-cliente a:hover { color: var(--verde-oscuro); text-decoration: underline; }
+.destino-prog { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.destino-prog .incoterm { border: 1px solid var(--borde); margin: 0; }
+.envio-prog-dato { display: flex; flex-direction: column; min-width: 0; font-size: 14px; }
+.envio-prog-dato.numero { align-items: flex-end; text-align: right; }
+.envio-prog-dato strong { color: var(--tinta); font-variant-numeric: tabular-nums; }
+.envio-prog-dato .sin-dato { color: var(--gris); }
+.envio-prog-dato .etiqueta { align-self: flex-start; margin-top: 4px; border-radius: 999px; font-size: 12px; }
+.mision-prog { font-weight: 700; color: var(--verde-oscuro); text-decoration: none; }
+.mision-prog:hover { text-decoration: underline; }
+.envio-prog-accion { justify-self: end; }
+.envio-prog-accion .boton { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; white-space: nowrap; }
+.envio-prog-accion .boton.secundario { background: var(--superficie); color: var(--tinta); border: 1px solid var(--borde); }
+.envio-prog-accion .boton.secundario:hover { border-color: var(--cafe); }
+
+@media (max-width: 1280px) {
+  .envio-prog { grid-template-columns: 180px minmax(0, 1fr) 80px 96px 110px; }
+  .envio-prog-accion { grid-column: 1 / -1; justify-self: end; }
+}
+@media (max-width: 1100px) {
+  .cifras-programa { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .semaforo-programa { grid-column: 1 / -1; }
+}
+@media (max-width: 900px) {
+  .controles-programa { width: 100%; }
+  .controles-programa .segmento-estado { width: 100%; }
+  .controles-programa .segmento-estado a { flex: 1; justify-content: center; padding: 0 6px; text-align: center; }
+  .rango-programa { width: 100%; justify-content: center; }
+  .envio-prog { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 14px 16px 14px 12px; }
+  .envio-prog-camiones, .envio-prog-cliente { grid-column: 1 / -1; }
+  .envio-prog-dato.numero { align-items: flex-start; text-align: left; }
+  .envio-prog-accion { grid-column: 1 / -1; justify-self: stretch; }
+  .envio-prog-accion .boton { width: 100%; justify-content: center; }
+}
+@media (max-width: 640px) {
+  .cifras-programa { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .semaforo-programa ul { gap: 6px; }
+  .luz-chip { flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 10px; font-size: 12px; }
+  .cabeza-grupo { padding: 14px 16px; gap: 12px; }
+  .cabeza-grupo h2 { font-size: 16px; }
+  .rango-programa input { width: 124px; font-size: 14px; }
 }
