@@ -58,13 +58,15 @@ export default function InvitacionChofer({ nombreChofer, telefonoChofer, codigoM
     );
   }
 
-  const enlaceApp = process.env.NEXT_PUBLIC_ENLACE_APP_CHOFER ?? '';
+  // Página pública de instalación del propio panel (/instalar): botón de descarga, pasos y ayuda.
+  const [enlaceApp, setEnlaceApp] = useState('');
+  useEffect(() => setEnlaceApp(`${window.location.origin}/instalar`), []);
   const mensaje = codigo
     ? [
         `Hola ${nombreChofer}, le saluda despacho de Industrias Reynales.`,
         `Para la misión ${codigoMision}:`,
         enlaceApp
-          ? `1) Instale la app de rastreo desde este enlace: ${enlaceApp}`
+          ? `1) Instale la app de rastreo desde esta página (botón verde «Descargar la app»): ${enlaceApp}`
           : '1) Instale la app de rastreo que le enviaremos (archivo APK).',
         '   Si el teléfono dice "bloqueado por seguridad", toque Configuración y active "Permitir de esta fuente". Si aparece Play Protect, toque "Instalar de todas formas".',
         `2) Abra la app y escriba este código: ${codigo} (vence el ${formatoHora(vence)}).`,

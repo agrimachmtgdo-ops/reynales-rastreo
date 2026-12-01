@@ -5,7 +5,8 @@ import { Req } from '@/componentes/Obligatorio';
 import { formatoHora } from '@/lib/tipos';
 import { nombrePerfiles, PERFILES } from '@/lib/perfiles';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { guardarPersonal, registrarPersonal } from './acciones';
+import { obtenerEnlaceApp } from '@/lib/enlaceApp';
+import { fijarEnlaceApp, guardarPersonal, registrarPersonal } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +41,7 @@ export default async function PaginaUsuarios({ searchParams }: { searchParams: P
   if (!permisos.esAdmin) {
     return <div className="tarjeta"><h1>Usuarios</h1><p>Solo un administrador puede ver y cambiar los usuarios.</p></div>;
   }
-  const { data, error } = await supabase.rpc('listar_personal');
+  const [{ data, error }, app] = await Promise.all([supabase.rpc('listar_personal'), obtenerEnlaceApp()]);
   const personas = (data ?? []) as Persona[];
   const editando = sp.editar ? personas.find((p) => p.id === sp.editar) : undefined;
 
@@ -101,6 +102,20 @@ export default async function PaginaUsuarios({ searchParams }: { searchParams: P
           ))}</tbody>
         </table></div>
         <p className="ayuda">Una cuenta que alguien creó por su cuenta aparece como «Pendiente o inactivo» hasta que usted le dé uno o más perfiles y la active.</p>
+      </section>
+
+      <section className="tarjeta" id="app-choferes">
+        <h2>App de choferes</h2>
+        <p className="ayuda">
+          Los choferes instalan la app desde <Link href="/instalar" target="_blank">la página de instalación</Link>, que va en el mensaje de cada invitación.
+          Después de cada compilación nueva en Expo, copie aquí el enlace de descarga de la APK (botón «Install» o «Download» de la compilación).
+        </p>
+        <FormularioCatalogo accion={fijarEnlaceApp} boton="Guardar enlace">
+          <label>Enlace de descarga de la APK
+            <input name="enlace" type="url" inputMode="url" defaultValue={app.enlace ?? ''} placeholder="https://expo.dev/artifacts/eas/….apk" autoComplete="off" />
+          </label>
+        </FormularioCatalogo>
+        {app.actualizadoEn && <p className="ayuda">Último cambio: {formatoHora(app.actualizadoEn)}.</p>}
       </section>
     </>
   );
