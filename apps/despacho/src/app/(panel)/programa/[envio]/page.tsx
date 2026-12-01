@@ -11,7 +11,7 @@ import { Req } from '@/componentes/Obligatorio';
 import { enlaceWhatsApp } from '@/lib/tipos';
 import { ESTADO_ENVIO, formatoFecha, formatoToneladas, plural, resumenDespacho } from '@/lib/pedidos';
 import {
-  ESTADO_SOLICITUD, fechaCarga, fechaHoraBolivia, formatoCosto, formatoTarifa, NOMBRE_SEMAFORO, semaforo,
+  ESTADO_SOLICITUD, fechaCarga, fechaHoraBolivia, formatoCosto, formatoTarifa, horaBolivia, NOMBRE_SEMAFORO, semaforo,
   textoWhatsApp, valorFechaHora, type FilaPrograma, type Solicitud,
 } from '@/lib/programa';
 import {
@@ -146,8 +146,6 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const faltan = Math.max(0, f.camiones_necesarios - f.camiones_confirmados);
   const sinPedir = Math.max(0, f.camiones_necesarios - f.camiones_pedidos);
   const necesarios = Math.max(1, f.camiones_necesarios);
-  const pctConfirmados = Math.min(100, Math.round((f.camiones_confirmados / necesarios) * 100));
-  const pctPlaca = Math.min(100, Math.round((f.camiones_asignados / necesarios) * 100));
 
   // Toneladas: programadas, enviadas (salieron de fábrica), entregadas y saldo por despachar.
   const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, camionesSalidos } =
@@ -157,385 +155,463 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const pctEntregadas = pct(entregadas);
   const pctEnCamino = Math.min(100 - pctEntregadas, pct(enCamino));
 
+  const pedidosEspera = Math.max(0, f.camiones_pedidos - f.camiones_confirmados);
+  const segmentos = Array.from({ length: necesarios }, (_, i) =>
+    i < f.camiones_asignados ? 'placa' : i < f.camiones_confirmados ? 'confirmado' : i < f.camiones_pedidos ? 'pedido' : 'falta');
+  const enEspera = solicitudes.filter((s) => s.estado === 'pedido').length;
+  const chipPedidos = faltan === 0
+    ? { clase: 'chip-bien', texto: 'Completo' }
+    : enEspera > 0 ? { clase: 'chip-dorado', texto: `${enEspera} en espera` } : { clase: 'chip-alerta', texto: `Faltan ${faltan}` };
+
   return (
-    <>
-      <p className="migas"><Link href="/programa">Programa</Link> › {f.pedido_codigo} · envío {f.numero}</p>
-      <section className="tarjeta">
-        <div className="cabecera-seccion">
-          <h1 style={{ margin: 0 }}>
+    <div className="pagina-envio">
+      <div className="cabecera-pagina">
+        <div>
+          <p className="migas"><Link href="/programa">Programa</Link> › {f.pedido_codigo} · envío {f.numero}</p>
+          <h1>
             {f.pedido_codigo} · envío {f.numero} <span className={`etiqueta envio-${f.estado}`}>{ESTADO_ENVIO[f.estado] ?? f.estado}</span>
           </h1>
-          <span className={`semaforo luz-${luz}`}><span className={`luz luz-${luz}`} aria-hidden="true" />{NOMBRE_SEMAFORO[luz]}</span>
+          <p className="ayuda">{f.cliente} · {f.producto}{f.orden_compra ? ` · OC ${f.orden_compra}` : ''}</p>
         </div>
-        <dl className="datos-pedido">
-          <div><dt>Cliente</dt><dd>{f.cliente}</dd></div>
-          <div><dt>Producto</dt><dd>{f.producto}{f.orden_compra ? ` · OC ${f.orden_compra}` : ''}</dd></div>
-          <div><dt>Entrega</dt><dd>{f.incoterm} {f.destino} · {f.destino_pais}</dd></div>
-          <div><dt>Toneladas</dt><dd>{formatoToneladas(Number(f.toneladas))}</dd></div>
-          <div><dt>Carga en fábrica</dt><dd>{formatoFecha(fechaCarga(f))}{f.fecha_carga ? '' : ' (sin fecha de carga: se usa la de entrega)'}</dd></div>
-          <div><dt>Entrega vigente</dt><dd>{formatoFecha(f.entrega_vigente)}{f.entrega_comprometida && f.entrega_comprometida !== f.entrega_vigente ? ` (comprometida ${formatoFecha(f.entrega_comprometida)})` : ''}</dd></div>
-          <div><dt>Presentación en fábrica</dt><dd>{fechaHoraBolivia(f.presentacion)}</dd></div>
-          <div><dt>Costo del flete</dt><dd>{formatoCosto(f.costo)}</dd></div>
-          {f.incoterm === 'FOB' && <div><dt>Embarque (puerto)</dt><dd>{formatoFecha(f.embarque_fecha)}</dd></div>}
-          <div><dt>Misión</dt><dd>{f.mision_id ? <Link href={`/misiones/${f.mision_id}`}>{f.mision_codigo}</Link> : 'Aún no creada'}</dd></div>
-        </dl>
-
-        <div className="avance-camiones">
-          <div className="avance-cabecera">
-            <span className="avance-titulo">Camiones</span>
-            <span className="avance-cifra"><strong>{f.camiones_confirmados}</strong> de {f.camiones_necesarios} confirmados</span>
-          </div>
-          <div className="barra-avance" role="progressbar" aria-label="Camiones confirmados"
-            aria-valuemin={0} aria-valuemax={f.camiones_necesarios} aria-valuenow={f.camiones_confirmados}>
-            <span className="barra-confirmados" style={{ width: `${pctConfirmados}%` }} />
-            <span className="barra-placa" style={{ width: `${pctPlaca}%` }} />
-          </div>
-          <ul className="leyenda-avance">
-            <li><span className="muestra muestra-placa" aria-hidden="true" />{plural(f.camiones_asignados, 'camión', 'camiones')} con placa y chofer</li>
-            <li><span className="muestra muestra-confirmados" aria-hidden="true" />{plural(f.camiones_confirmados, 'confirmado', 'confirmados')} por transportistas</li>
-            <li><span className="muestra muestra-faltan" aria-hidden="true" />{faltan > 0 ? `faltan ${faltan}` : 'completo'}</li>
-          </ul>
+        <div className="botones">
+          <Link className="enlace-plantilla" href={`/pedidos/${f.pedido_id}`}>
+            <Icono d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 12h6M9 16h6" />Ver el pedido
+          </Link>
+          <span className={`chip-semaforo grande luz-${luz}`}>
+            {(luz === 'rojo' || luz === 'parcial') && <Icono d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01" />}
+            {NOMBRE_SEMAFORO[luz]}
+          </span>
         </div>
+      </div>
 
-        <div className="avance-toneladas">
-          <span className="avance-titulo">Toneladas</span>
-          <div className="cifras-toneladas">
-            <div><span>Programadas</span><strong>{formatoToneladas(programadas)}</strong></div>
-            <div><span>Enviadas</span><strong>{formatoToneladas(enviadas)}</strong><small>{plural(camionesSalidos, 'camión salió', 'camiones salieron')} de fábrica</small></div>
-            <div><span>Entregadas</span><strong>{formatoToneladas(entregadas)}</strong>{enCamino > 0 && <small>{formatoToneladas(enCamino)} en camino</small>}</div>
-            <div className={saldo > 0 ? 'cifra-saldo' : 'cifra-saldo completo'}>
-              <span>Saldo por despachar</span><strong>{formatoToneladas(saldo)}</strong>
-              <small>{saldo > 0 ? `≈ ${plural(camionesSaldo, 'camión', 'camiones')} más` : 'Todo despachado'}</small>
-            </div>
-          </div>
-          <div className="barra-avance barra-toneladas" role="img"
-            aria-label={`${formatoToneladas(entregadas)} entregadas, ${formatoToneladas(enCamino)} en camino y ${formatoToneladas(saldo)} por despachar de ${formatoToneladas(programadas)}`}>
-            <span className="barra-entregadas" style={{ width: `${pctEntregadas}%` }} />
-            <span className="barra-en-camino" style={{ left: `${pctEntregadas}%`, width: `${pctEnCamino}%` }} />
-          </div>
-          <ul className="leyenda-avance">
-            <li><span className="muestra muestra-entregadas" aria-hidden="true" />Entregadas</li>
-            <li><span className="muestra muestra-en-camino" aria-hidden="true" />En camino</li>
-            <li><span className="muestra muestra-faltan" aria-hidden="true" />Por despachar</li>
-          </ul>
-          {sinPeso > 0 && (
-            <p className="nota-estimado">
-              {sinPeso === 1 ? '1 camión no tiene' : `${sinPeso} camiones no tienen`} peso de balanza registrado: se {sinPeso === 1 ? `estima en ${formatoToneladas(porCamion)}` : `estiman en ${formatoToneladas(porCamion)} cada uno`}.
-              Registre el peso en la misión para que el saldo sea exacto.
-            </p>
+      <dl className="franja-envio">
+        <div><dt>Carga en fábrica</dt><dd>{fechaCorta(fechaCarga(f))}{f.presentacion ? ` · ${horaBolivia(f.presentacion)}` : ''}</dd>
+          {!f.fecha_carga && <dd className="sub-dato">Sin fecha de carga: se usa la de entrega</dd>}</div>
+        <div><dt>Entrega vigente</dt><dd>{fechaCorta(f.entrega_vigente)}</dd>
+          {f.entrega_comprometida && f.entrega_comprometida !== f.entrega_vigente && <dd className="sub-dato">Comprometida {formatoFecha(f.entrega_comprometida)}</dd>}</div>
+        <div className="ancho"><dt>Entrega</dt><dd><span className="incoterm">{f.incoterm}</span> {f.destino} ({NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})</dd></div>
+        <div><dt>Toneladas</dt><dd>{formatoToneladas(Number(f.toneladas))}</dd></div>
+        <div><dt>Costo del flete</dt><dd className={f.costo && Object.keys(f.costo).length ? undefined : 'sin-dato'}>{f.costo && Object.keys(f.costo).length ? formatoCosto(f.costo) : 'Sin tarifa'}</dd></div>
+        {f.incoterm === 'FOB' && <div><dt>Embarque (puerto)</dt><dd>{formatoFecha(f.embarque_fecha)}</dd></div>}
+        <div><dt>Misión</dt><dd>{f.mision_id ? <Link href={`/misiones/${f.mision_id}`}>{f.mision_codigo}</Link> : <span className="sin-dato">Aún no creada</span>}</dd></div>
+      </dl>
+
+      <div className="columnas-envio">
+        <div className="pasos-envio">
+          {gestiona && (
+            <section className="tarjeta tarjeta-paso">
+              <CabezaPaso icono="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2"
+                titulo="Requerimiento" detalle="Cuántos camiones hacen falta y a qué hora se presentan" chip={f.presentacion ? { clase: 'chip-bien', texto: 'Listo' } : null} />
+              <FormularioAccion accion={guardarRequerimiento.bind(null, envio)} boton="Guardar" claseBoton="boton secundario" clase="form-requerimiento">
+                <label>Camiones necesarios
+                  <input name="camiones" type="number" min={1} max={60} inputMode="numeric" defaultValue={f.camiones_necesarios} />
+                </label>
+                <label>Presentación en fábrica
+                  <input name="presentacion" type="datetime-local" defaultValue={valorFechaHora(f.presentacion) || `${fechaCarga(f)}T07:00`} />
+                </label>
+              </FormularioAccion>
+              <p className="ayuda-campo">Estimado con 29 t por camión. La hora es de Bolivia y cada pedido a un transportista puede cambiarla.</p>
+            </section>
           )}
-        </div>
 
-        {abierto && faltan > 0 && (
-          <div className="aviso-faltan" role="status">
-            <strong>Faltan {plural(faltan, 'camión', 'camiones')} por confirmar.</strong>{' '}
-            {gestiona
-              ? sinPedir > 0
-                ? <>Pida {plural(sinPedir, 'camión más', 'camiones más')} a un transportista. <a href="#pedir">Pedir camiones</a></>
-                : <>Ya se pidieron todos: registre la respuesta de cada transportista en el paso 2.</>
-              : <>Logística está gestionando los camiones que faltan.</>}
-          </div>
-        )}
-
-        <p className="pie-resumen"><Link className="enlace-secundario" href={`/pedidos/${f.pedido_id}`}>Ver el pedido completo</Link></p>
-        {!esLogistica && <p className="ayuda">Logística pide y asigna los camiones. Aquí ve el avance y el costo total del flete.</p>}
-      </section>
-
-      {gestiona && (
-        <section className="tarjeta">
-          <h2>1. Requerimiento</h2>
-          <FormularioAccion accion={guardarRequerimiento.bind(null, envio)} boton="Guardar requerimiento" claseBoton="boton secundario">
-            <div className="rejilla rejilla-corta">
-              <label>Camiones necesarios
-                <input name="camiones" type="number" min={1} max={60} inputMode="numeric" defaultValue={f.camiones_necesarios} />
-                <span className="ayuda-campo">Estimado: 29 t por camión. Cámbielo si hace falta.</span>
-              </label>
-              <label>Presentación en fábrica
-                <input name="presentacion" type="datetime-local" defaultValue={valorFechaHora(f.presentacion) || `${fechaCarga(f)}T07:00`} />
-                <span className="ayuda-campo">Día y hora (Bolivia). Cada pedido a un transportista la puede cambiar.</span>
-              </label>
-            </div>
-          </FormularioAccion>
-        </section>
-      )}
-
-      {esLogistica && (
-        <section className="tarjeta" id="pedidos">
-          <h2>{gestiona ? '2. Pedidos a transportistas' : 'Pedidos a transportistas'}</h2>
-          {solicitudes.length === 0 && <p>Todavía no se pidieron camiones para este envío.</p>}
-          {solicitudes.map((s) => {
-            const propios = camionesTodos.filter((c) => c.solicitud_id === s.id);
-            const t2 = s.tramo === 2;
-            const vivos = propios.filter((c) => c.etapa !== 'cancelado');
-            const libres = s.estado === 'confirmado' ? (s.camiones_confirmados ?? 0) - vivos.length : 0;
-            return (
-              <article key={s.id} className={`solicitud solicitud-${s.estado}`}>
-                <div className="cabecera-seccion">
-                  <h3 style={{ margin: 0 }}>{s.transportista?.razon_social}</h3>
-                  <span className={`etiqueta solicitud-${s.estado}`}>{ESTADO_SOLICITUD[s.estado]}</span>
-                </div>
-                {(s.tramo === 2 || s.hasta || transbordoNombre) && (
-                  <p className="tramo-solicitud">
-                    {s.tramo === 2
-                      ? <><strong>Tramo 2</strong> · {transbordoNombre ?? 'transbordo'} → {f.destino}</>
-                      : <><strong>Tramo 1</strong> · {origen ?? 'Fábrica'} → {s.hasta ? `${s.hasta.nombre} (transbordo)` : f.destino}</>}
-                  </p>
-                )}
-                <dl className="datos-solicitud">
-                  <div><dt>Pedidos</dt><dd>{plural(s.camiones_pedidos, 'camión', 'camiones')}</dd></div>
-                  <div><dt>Confirmó</dt><dd>{s.camiones_confirmados != null ? s.camiones_confirmados : 'Sin respuesta'}</dd></div>
-                  <div><dt>{s.respondido_en ? 'Tarifa acordada' : 'Tarifa'}</dt><dd>{formatoTarifa(s, tipos)}</dd></div>
-                  {s.respondido_en && s.tarifa_pedida != null
-                    && (Number(s.tarifa_pedida) !== Number(s.tarifa) || s.tarifa_tipo_pedida !== s.tarifa_tipo || s.moneda_pedida !== s.moneda) && (
-                    <div><dt>Se pidió</dt><dd>{formatoTarifa({ tarifa: s.tarifa_pedida, tarifa_tipo: s.tarifa_tipo_pedida ?? s.tarifa_tipo, moneda: (s.moneda_pedida ?? s.moneda) as 'BOB' | 'USD' }, tipos)}</dd></div>
-                  )}
-                  {s.presentacion && <div><dt>Presentación</dt><dd>{fechaHoraBolivia(s.presentacion)}</dd></div>}
-                  {s.transportista?.telefono && (
-                    <div><dt>Contacto</dt><dd>
-                      {s.transportista.contacto ? `${s.transportista.contacto} · ` : ''}
-                      <a href={`tel:${s.transportista.telefono.replace(/[^0-9+]/g, '')}`}>{s.transportista.telefono}</a>
-                    </dd></div>
-                  )}
-                  {s.nota && <div className="dato-ancho"><dt>Nota del pedido</dt><dd>{s.nota}</dd></div>}
-                  {s.nota_respuesta && <div className="dato-ancho"><dt>Nota de la respuesta</dt><dd>{s.nota_respuesta}</dd></div>}
-                </dl>
-
-                {gestiona && s.estado !== 'anulado' && (
-                  <div className="rejilla-acciones panel-acciones">
-                    {s.estado === 'pedido' && (
-                      <div>
-                        <h4>Mensaje para WhatsApp</h4>
-                        <pre className="mensaje-whatsapp">{textoWhatsApp(f, s, origen, transbordoNombre, tipos)}</pre>
-                        <div className="botones-mensaje">
-                          <BotonCopiar texto={textoWhatsApp(f, s, origen, transbordoNombre, tipos)} />
-                          {(() => {
-                            const wa = enlaceWhatsApp(s.transportista?.telefono, textoWhatsApp(f, s, origen, transbordoNombre, tipos));
-                            return wa
-                              ? <a className="enlace-secundario" target="_blank" rel="noreferrer" href={wa}>Abrir WhatsApp</a>
-                              : <span className="ayuda-campo">Sin teléfono con código de país: copie el mensaje.</span>;
-                          })()}
-                        </div>
+          {esLogistica && (
+            <section className="tarjeta tarjeta-paso" id="pedidos">
+              <CabezaPaso tono="oro" icono="M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"
+                titulo="Pedidos a transportistas"
+                detalle={solicitudes.length === 0
+                  ? 'Pida camiones y registre la respuesta de cada transportista'
+                  : [enEspera > 0 && `${plural(enEspera, 'pedido esperando', 'pedidos esperando')} respuesta`, sinPedir > 0 && `faltan ${plural(sinPedir, 'camión', 'camiones')} por pedir`].filter(Boolean).join(' · ') || 'Todos los camiones pedidos'}
+                chip={chipPedidos} />
+              {solicitudes.map((s) => {
+                const propios = camionesTodos.filter((c) => c.solicitud_id === s.id);
+                const t2 = s.tramo === 2;
+                const vivos = propios.filter((c) => c.etapa !== 'cancelado');
+                const libres = s.estado === 'confirmado' ? (s.camiones_confirmados ?? 0) - vivos.length : 0;
+                const mensaje = textoWhatsApp(f, s, origen, transbordoNombre, tipos);
+                const wa = enlaceWhatsApp(s.transportista?.telefono, mensaje);
+                const nombre = s.transportista?.razon_social ?? 'Transportista';
+                const formulario = (
+                  <FormularioAccion accion={responderSolicitud.bind(null, s.id, envio)} boton={s.estado === 'pedido' ? 'Registrar respuesta' : 'Guardar corrección'} clase="form-respuesta">
+                    <CamposRespuesta
+                      pedidos={s.camiones_pedidos}
+                      confirmados={s.camiones_confirmados}
+                      actual={{ tarifa: s.tarifa == null ? null : Number(s.tarifa), tarifa_tipo: s.tarifa_tipo, moneda: s.moneda }}
+                      pedida={s.respondido_en && s.tarifa_pedida != null
+                        ? { tarifa: Number(s.tarifa_pedida), tarifa_tipo: s.tarifa_tipo_pedida ?? s.tarifa_tipo, moneda: s.moneda_pedida ?? s.moneda }
+                        : null}
+                      tipos={tipos}
+                      toneladasPorCamion={porCamion}
+                      tipoCambio={tipoCambio}
+                      nota={s.nota_respuesta ?? null}
+                    />
+                  </FormularioAccion>
+                );
+                const anular = vivos.length === 0 && (
+                  <FormularioAccion accion={anularSolicitud.bind(null, s.id, envio)} boton="Anular este pedido" claseBoton="enlace-boton" clase="form-anular"
+                    confirmar={`¿Anular el pedido de ${plural(s.camiones_pedidos, 'camión', 'camiones')} a ${nombre}? Avísele también por WhatsApp.`}><span /></FormularioAccion>
+                );
+                return (
+                  <article key={s.id} className={`solicitud solicitud-${s.estado}`}>
+                    <header className="cabeza-solicitud">
+                      <span className="inicial-cliente tono-3" aria-hidden="true">{iniciales(nombre)}</span>
+                      <div className="nombre-solicitud">
+                        <h3>{nombre}</h3>
+                        <span className="sub-dato">
+                          {s.transportista?.contacto && s.transportista.contacto !== nombre ? `${s.transportista.contacto} · ` : ''}
+                          {s.transportista?.telefono
+                            ? <a href={`tel:${s.transportista.telefono.replace(/[^0-9+]/g, '')}`}>{s.transportista.telefono}</a>
+                            : 'Sin teléfono'}
+                          {' · '}pedido {fechaHoraBolivia(s.creado_en)}
+                        </span>
+                      </div>
+                      <span className={`etiqueta solicitud-${s.estado}`}>{ESTADO_SOLICITUD[s.estado]}</span>
+                    </header>
+                    {(s.tramo === 2 || s.hasta || transbordoNombre) && (
+                      <p className="tramo-solicitud">
+                        {s.tramo === 2
+                          ? <><strong>Tramo 2</strong> · {transbordoNombre ?? 'transbordo'} → {f.destino}</>
+                          : <><strong>Tramo 1</strong> · {origen ?? 'Fábrica'} → {s.hasta ? `${s.hasta.nombre} (transbordo)` : f.destino}</>}
+                      </p>
+                    )}
+                    <dl className="datos-solicitud">
+                      <div><dt>Pedidos</dt><dd>{plural(s.camiones_pedidos, 'camión', 'camiones')}</dd></div>
+                      <div><dt>Confirmados</dt><dd className={s.camiones_confirmados == null ? 'sin-dato' : undefined}>{s.camiones_confirmados != null ? s.camiones_confirmados : 'Sin respuesta'}</dd></div>
+                      <div><dt>{s.respondido_en ? 'Tarifa acordada' : 'Tarifa pedida'}</dt><dd>{formatoTarifa(s, tipos)}</dd></div>
+                      {s.respondido_en && s.tarifa_pedida != null
+                        && (Number(s.tarifa_pedida) !== Number(s.tarifa) || s.tarifa_tipo_pedida !== s.tarifa_tipo || s.moneda_pedida !== s.moneda) && (
+                        <div><dt>Se pidió</dt><dd>{formatoTarifa({ tarifa: s.tarifa_pedida, tarifa_tipo: s.tarifa_tipo_pedida ?? s.tarifa_tipo, moneda: (s.moneda_pedida ?? s.moneda) as 'BOB' | 'USD' }, tipos)}</dd></div>
+                      )}
+                      <div><dt>{t2 ? 'Presentación' : 'Presentación en fábrica'}</dt><dd>{s.presentacion ? fechaHoraBolivia(s.presentacion) : t2 ? 'A coordinar' : fechaHoraBolivia(f.presentacion)}</dd></div>
+                    </dl>
+                    {(s.nota || s.nota_respuesta) && (
+                      <div className="notas-solicitud">
+                        {s.nota && <p><strong>Nota del pedido:</strong> {s.nota}</p>}
+                        {s.nota_respuesta && <p><strong>Nota de la respuesta:</strong> {s.nota_respuesta}</p>}
                       </div>
                     )}
-                    {(() => {
-                      const formulario = (
-                      <FormularioAccion accion={responderSolicitud.bind(null, s.id, envio)} boton={s.estado === 'pedido' ? 'Registrar respuesta' : 'Guardar corrección'} clase="form-respuesta">
-                        <CamposRespuesta
-                          pedidos={s.camiones_pedidos}
-                          confirmados={s.camiones_confirmados}
-                          actual={{ tarifa: s.tarifa == null ? null : Number(s.tarifa), tarifa_tipo: s.tarifa_tipo, moneda: s.moneda }}
-                          pedida={s.respondido_en && s.tarifa_pedida != null
-                            ? { tarifa: Number(s.tarifa_pedida), tarifa_tipo: s.tarifa_tipo_pedida ?? s.tarifa_tipo, moneda: s.moneda_pedida ?? s.moneda }
-                            : null}
-                          tipos={tipos}
-                          toneladasPorCamion={porCamion}
-                          tipoCambio={tipoCambio}
-                          nota={s.nota_respuesta ?? null}
-                        />
-                      </FormularioAccion>
-                      );
-                      const anular = vivos.length === 0 && (
-                        <FormularioAccion accion={anularSolicitud.bind(null, s.id, envio)} boton="Anular este pedido" claseBoton="enlace-boton" clase="form-anular"
-                          confirmar={`¿Anular el pedido de ${plural(s.camiones_pedidos, 'camión', 'camiones')} a ${s.transportista?.razon_social ?? 'este transportista'}? Avísele también por WhatsApp.`}><span /></FormularioAccion>
-                      );
-                      // Con respuesta registrada, la corrección queda plegada para no ocupar la tarjeta.
-                      return s.estado === 'pedido'
-                        ? <div><h4>Respuesta del transportista</h4>{formulario}{anular}</div>
-                        : <details className="agregar corregir-respuesta"><summary>Corregir la respuesta</summary>{formulario}{anular}</details>;
-                    })()}
-                  </div>
-                )}
 
-                {(propios.length > 0 || (gestiona && s.estado === 'confirmado')) && (
-                  <div className="camiones-solicitud">
-                    <h4>Camiones ({vivos.length} de {s.camiones_confirmados ?? 0})</h4>
-                    {propios.length > 0 && (
-                      <div className="tabla-desplazable"><table className="tabla-tarjetas">
-                        <thead><tr><th>Placa</th><th>Chofer</th><th>Estado</th><th>{t2 ? 'Sale de' : 'Llegada a fábrica'}</th><th>{t2 ? 'Toneladas declaradas' : 'Peso de balanza'}</th>{gestiona && <th><span className="solo-lector">Acciones</span></th>}</tr></thead>
-                        <tbody>{propios.map((c) => (
-                          <tr key={c.id} className={c.etapa === 'cancelado' ? 'inactivo' : undefined}>
-                            <td>{c.vehiculo?.placa}</td>
-                            <td data-etiqueta="Chofer">{c.conductor?.nombre}</td>
-                            <td data-etiqueta="Estado">
-                              <span className={`etiqueta ${c.etapa}`}>{c.ausencia_causa ? 'No se presentó' : ETAPA_CAMION[c.etapa] ?? c.etapa}</span>
-                              {c.ausencia_causa && <div className="ayuda-campo">{c.ausencia_causa}</div>}
-                            </td>
-                            <td data-etiqueta={t2 ? 'Sale de' : 'Llegada a fábrica'}>{t2 ? transbordoNombre ?? 'Transbordo' : c.llegada_fabrica ? fechaHoraBolivia(c.llegada_fabrica) : '—'}</td>
-                            <td data-etiqueta={t2 ? 'Toneladas declaradas' : 'Peso de balanza'}>
-                              {t2 ? (c.toneladas_declaradas != null ? formatoToneladas(Number(c.toneladas_declaradas)) : 'Se anotan en el transbordo') : c.etapa === 'cancelado' ? '—' : (
-                                <>
-                                  {c.toneladas_cargadas != null
-                                    ? <strong>{formatoToneladas(Number(c.toneladas_cargadas))}</strong>
-                                    : c.etapa !== 'programado' && <span className="etiqueta sin-peso">Salió sin peso</span>}
-                                  {esLogistica && f.mision_id && (
-                                    <Link className="enlace-secundario enlace-balanza" href={`/misiones/${f.mision_id}#carga-${c.id}`}>
-                                      {c.toneladas_cargadas != null ? 'Ver o corregir balanza' : 'Registrar balanza'}
-                                    </Link>
-                                  )}
-                                </>
-                              )}
-                            </td>
-                            {gestiona && (
-                              <td>
-                                {!t2 && c.etapa === 'programado' && !c.llegada_fabrica && (
-                                  <div className="acciones-camion">
-                                    <FormularioAccion accion={registrarLlegada.bind(null, c.id, envio)} boton="Llegó a fábrica" claseBoton="boton secundario"><span /></FormularioAccion>
-                                    <details>
-                                      <summary>No se presentó</summary>
-                                      <FormularioAccion accion={registrarAusencia.bind(null, c.id, envio)} boton="Registrar ausencia" claseBoton="boton peligro">
-                                        <label>Causa <Req /><input name="causa" required maxLength={300} placeholder="No avisó, avería, otro viaje…" /></label>
-                                      </FormularioAccion>
-                                    </details>
-                                  </div>
-                                )}
-                              </td>
-                            )}
-                          </tr>
-                        ))}</tbody>
-                      </table></div>
-                    )}
-                    {gestiona && s.estado === 'confirmado' && libres > 0 && f.mision_id && (
-                      <FormularioAccion accion={agregarCamion.bind(null, s.id, envio)} boton="Agregar camión" claseBoton="boton secundario">
-                        <div className="rejilla">
-                          <label>Camión (placa) <Req />
-                            <select name="vehiculo_id" required defaultValue="">
-                              <option value="">Seleccione…</option>
-                              {vehiculos.filter((v) => v.transportista_id === s.transportista_id).map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
-                            </select>
-                          </label>
-                          <label>Chofer <Req />
-                            <select name="conductor_id" required defaultValue="">
-                              <option value="">Seleccione…</option>
-                              {conductores.filter((c) => c.transportista_id === s.transportista_id).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-                            </select>
-                          </label>
+                    {gestiona && s.estado === 'pedido' && (
+                      <>
+                        <div className="paso-solicitud">
+                          <div className="cabeza-paso-solicitud">
+                            <span className="numero-paso">1</span>
+                            <h4>Envíe el pedido por WhatsApp</h4>
+                            <BotonCopiar texto={mensaje} etiqueta="Copiar" clase="boton secundario boton-chico" />
+                            {wa && <a className="boton boton-whatsapp boton-chico" target="_blank" rel="noreferrer" href={wa}>Abrir WhatsApp</a>}
+                          </div>
+                          <pre className="mensaje-whatsapp">{mensaje}</pre>
+                          {!wa && <span className="ayuda-campo">Sin teléfono con código de país: copie el mensaje.</span>}
                         </div>
-                        <label className="casilla"><input type="checkbox" name="asignar_igual" /> Asignar igual si ya está en otro viaje</label>
-                        <p className="ayuda-campo">Faltan {plural(libres, 'camión', 'camiones')} de este transportista. ¿No aparece la placa o el chofer? Regístrelo en <Link href="/catalogos">Catálogos</Link>.</p>
-                      </FormularioAccion>
+                        <div className="paso-solicitud">
+                          <div className="cabeza-paso-solicitud">
+                            <span className="numero-paso">2</span>
+                            <h4>Registre la respuesta del transportista</h4>
+                          </div>
+                          {formulario}
+                          {anular}
+                        </div>
+                      </>
                     )}
-                    {gestiona && s.estado === 'confirmado' && libres > 0 && !f.mision_id && (
-                      <FormularioAccion accion={crearMisionEnvio.bind(null, envio, f.pedido_id)} boton="Crear misión" claseBoton="boton secundario">
-                        <p className="ayuda-campo" style={{ marginTop: 0 }}>Para cargar placas y choferes, primero cree la misión del envío (una sola por envío).</p>
-                        {fabricas.length > 1 && (
-                          <label>Fábrica de origen <Req />
-                            <select name="origen_id" required defaultValue="">
-                              <option value="">Seleccione…</option>
-                              {fabricas.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
-                            </select>
-                          </label>
+                    {gestiona && (s.estado === 'confirmado' || s.estado === 'rechazado') && (
+                      <details className="agregar corregir-respuesta"><summary>Corregir la respuesta</summary>{formulario}{anular}</details>
+                    )}
+
+                    {(propios.length > 0 || (gestiona && s.estado === 'confirmado')) && (
+                      <div className="camiones-solicitud">
+                        <h4>Camiones ({vivos.length} de {s.camiones_confirmados ?? 0})</h4>
+                        {propios.length > 0 && (
+                          <div className="tabla-desplazable"><table className="tabla-tarjetas">
+                            <thead><tr><th>Placa</th><th>Chofer</th><th>Estado</th><th>{t2 ? 'Sale de' : 'Llegada a fábrica'}</th><th>{t2 ? 'Toneladas declaradas' : 'Peso de balanza'}</th>{gestiona && <th><span className="solo-lector">Acciones</span></th>}</tr></thead>
+                            <tbody>{propios.map((c) => (
+                              <tr key={c.id} className={c.etapa === 'cancelado' ? 'inactivo' : undefined}>
+                                <td>{c.vehiculo?.placa}</td>
+                                <td data-etiqueta="Chofer">{c.conductor?.nombre}</td>
+                                <td data-etiqueta="Estado">
+                                  <span className={`etiqueta ${c.etapa}`}>{c.ausencia_causa ? 'No se presentó' : ETAPA_CAMION[c.etapa] ?? c.etapa}</span>
+                                  {c.ausencia_causa && <div className="ayuda-campo">{c.ausencia_causa}</div>}
+                                </td>
+                                <td data-etiqueta={t2 ? 'Sale de' : 'Llegada a fábrica'}>{t2 ? transbordoNombre ?? 'Transbordo' : c.llegada_fabrica ? fechaHoraBolivia(c.llegada_fabrica) : '—'}</td>
+                                <td data-etiqueta={t2 ? 'Toneladas declaradas' : 'Peso de balanza'}>
+                                  {t2 ? (c.toneladas_declaradas != null ? formatoToneladas(Number(c.toneladas_declaradas)) : 'Se anotan en el transbordo') : c.etapa === 'cancelado' ? '—' : (
+                                    <>
+                                      {c.toneladas_cargadas != null
+                                        ? <strong>{formatoToneladas(Number(c.toneladas_cargadas))}</strong>
+                                        : c.etapa !== 'programado' && <span className="etiqueta sin-peso">Salió sin peso</span>}
+                                      {esLogistica && f.mision_id && (
+                                        <Link className="enlace-secundario enlace-balanza" href={`/misiones/${f.mision_id}#carga-${c.id}`}>
+                                          {c.toneladas_cargadas != null ? 'Ver o corregir balanza' : 'Registrar balanza'}
+                                        </Link>
+                                      )}
+                                    </>
+                                  )}
+                                </td>
+                                {gestiona && (
+                                  <td>
+                                    {!t2 && c.etapa === 'programado' && !c.llegada_fabrica && (
+                                      <div className="acciones-camion">
+                                        <FormularioAccion accion={registrarLlegada.bind(null, c.id, envio)} boton="Llegó a fábrica" claseBoton="boton secundario"><span /></FormularioAccion>
+                                        <details>
+                                          <summary>No se presentó</summary>
+                                          <FormularioAccion accion={registrarAusencia.bind(null, c.id, envio)} boton="Registrar ausencia" claseBoton="boton peligro">
+                                            <label>Causa <Req /><input name="causa" required maxLength={300} placeholder="No avisó, avería, otro viaje…" /></label>
+                                          </FormularioAccion>
+                                        </details>
+                                      </div>
+                                    )}
+                                  </td>
+                                )}
+                              </tr>
+                            ))}</tbody>
+                          </table></div>
                         )}
-                      </FormularioAccion>
+                        {gestiona && s.estado === 'confirmado' && libres > 0 && f.mision_id && (
+                          <FormularioAccion accion={agregarCamion.bind(null, s.id, envio)} boton="Agregar camión" claseBoton="boton secundario">
+                            <div className="rejilla">
+                              <label>Camión (placa) <Req />
+                                <select name="vehiculo_id" required defaultValue="">
+                                  <option value="">Seleccione…</option>
+                                  {vehiculos.filter((v) => v.transportista_id === s.transportista_id).map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+                                </select>
+                              </label>
+                              <label>Chofer <Req />
+                                <select name="conductor_id" required defaultValue="">
+                                  <option value="">Seleccione…</option>
+                                  {conductores.filter((c) => c.transportista_id === s.transportista_id).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                                </select>
+                              </label>
+                            </div>
+                            <label className="casilla"><input type="checkbox" name="asignar_igual" /> Asignar igual si ya está en otro viaje</label>
+                            <p className="ayuda-campo">Faltan {plural(libres, 'camión', 'camiones')} de este transportista. ¿No aparece la placa o el chofer? Regístrelo en <Link href="/catalogos">Catálogos</Link>.</p>
+                          </FormularioAccion>
+                        )}
+                        {gestiona && s.estado === 'confirmado' && libres > 0 && !f.mision_id && (
+                          <FormularioAccion accion={crearMisionEnvio.bind(null, envio, f.pedido_id)} boton="Crear misión" claseBoton="boton secundario">
+                            <p className="ayuda-campo" style={{ marginTop: 0 }}>Para cargar placas y choferes, primero cree la misión del envío (una sola por envío).</p>
+                            {fabricas.length > 1 && (
+                              <label>Fábrica de origen <Req />
+                                <select name="origen_id" required defaultValue="">
+                                  <option value="">Seleccione…</option>
+                                  {fabricas.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
+                                </select>
+                              </label>
+                            )}
+                          </FormularioAccion>
+                        )}
+                      </div>
                     )}
-                  </div>
-                )}
-              </article>
-            );
-          })}
+                  </article>
+                );
+              })}
+
+              {gestiona && (
+                <details id="pedir" className="pedir-camiones" open={solicitudes.length === 0 || faltan > 0}>
+                  <summary>
+                    <Icono d="M12 8v8M8 12h8M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z" />
+                    <span className="texto-pedir">
+                      <strong>{vivas1.length > 0 ? 'Pedir camiones a otro transportista' : 'Pedir camiones a un transportista'}</strong>
+                      <small>{sinPedir > 0 ? `Faltan ${plural(sinPedir, 'camión', 'camiones')} por pedir para cubrir ${formatoToneladas(Number(f.toneladas))}` : 'Ya se pidieron todos los camiones necesarios'}</small>
+                    </span>
+                  </summary>
+                  <FormularioAccion accion={pedirCamiones.bind(null, envio)} boton="Registrar pedido" clase="form-pedir">
+                    <CamposPedirCamiones
+                      ruta={rutaPedido}
+                      vaHasta={vaHasta}
+                      transportistas={transportistas}
+                      abiertas={abiertas1}
+                      camionesSugeridos={Math.max(1, sinPedir || faltan)}
+                      presentacionEnvio={fechaHoraBolivia(f.presentacion)}
+                      toneladasPorCamion={porCamion}
+                      tipoCambio={tipoCambio}
+                      anteriores={anteriores}
+                      tipos={tipos}
+                      tarifario={tarifario}
+                      lugares={{ origenId, destinoId }}
+                      alertaPct={alertaPct}
+                    />
+                  </FormularioAccion>
+                </details>
+              )}
+
+              {gestiona && transbordoNombre && (
+                <details id="pedir-tramo2" className="pedir-camiones" open={vivas2.length === 0 || sinPedir2 > 0}>
+                  <summary>
+                    <Icono d="M12 8v8M8 12h8M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z" />
+                    <span className="texto-pedir">
+                      <strong>Pedir camiones para el tramo 2: {transbordoNombre} → {f.destino}</strong>
+                      <small>{sinPedir2 > 0 ? `Faltan ${plural(sinPedir2, 'camión', 'camiones')} por pedir` : 'Ya se pidieron todos los camiones del tramo 2'}</small>
+                    </span>
+                  </summary>
+                  <FormularioAccion accion={pedirCamiones.bind(null, envio)} boton="Registrar pedido del tramo 2" clase="form-pedir">
+                    <CamposPedirCamiones
+                      tramo={2}
+                      transbordo={transbordoNombre}
+                      ruta={rutaPedido}
+                      transportistas={transportistas}
+                      abiertas={abiertas2}
+                      camionesSugeridos={Math.max(1, sinPedir2)}
+                      presentacionEnvio={fechaHoraBolivia(f.presentacion)}
+                      toneladasPorCamion={porCamion}
+                      tipoCambio={tipoCambio}
+                      anteriores={anteriores}
+                      tipos={tipos}
+                      tarifario={tarifario}
+                      lugares={{ origenId: conTransbordo?.hasta_id ?? null, destinoId }}
+                      alertaPct={alertaPct}
+                    />
+                  </FormularioAccion>
+                </details>
+              )}
+            </section>
+          )}
 
           {gestiona && (
-            <details id="pedir" className="pedir-camiones" open={solicitudes.length === 0 || faltan > 0}>
-              <summary>Pedir camiones a un transportista{sinPedir > 0 ? ` (faltan pedir ${sinPedir})` : ''}</summary>
-              <FormularioAccion accion={pedirCamiones.bind(null, envio)} boton="Registrar pedido" clase="form-pedir">
-                <CamposPedirCamiones
-                  ruta={rutaPedido}
-                  vaHasta={vaHasta}
-                  transportistas={transportistas}
-                  abiertas={abiertas1}
-                  camionesSugeridos={Math.max(1, sinPedir || faltan)}
-                  presentacionEnvio={fechaHoraBolivia(f.presentacion)}
-                  toneladasPorCamion={porCamion}
-                  tipoCambio={tipoCambio}
-                  anteriores={anteriores}
-                  tipos={tipos}
-                  tarifario={tarifario}
-                  lugares={{ origenId, destinoId }}
-                  alertaPct={alertaPct}
-                />
-              </FormularioAccion>
-            </details>
-          )}
-
-          {gestiona && transbordoNombre && (
-            <details id="pedir-tramo2" className="pedir-camiones" open={vivas2.length === 0 || sinPedir2 > 0}>
-              <summary>Pedir camiones para el tramo 2: {transbordoNombre} → {f.destino}{sinPedir2 > 0 ? ` (faltan pedir ${sinPedir2})` : ''}</summary>
-              <FormularioAccion accion={pedirCamiones.bind(null, envio)} boton="Registrar pedido del tramo 2" clase="form-pedir">
-                <CamposPedirCamiones
-                  tramo={2}
-                  transbordo={transbordoNombre}
-                  ruta={rutaPedido}
-                  transportistas={transportistas}
-                  abiertas={abiertas2}
-                  camionesSugeridos={Math.max(1, sinPedir2)}
-                  presentacionEnvio={fechaHoraBolivia(f.presentacion)}
-                  toneladasPorCamion={porCamion}
-                  tipoCambio={tipoCambio}
-                  anteriores={anteriores}
-                  tipos={tipos}
-                  tarifario={tarifario}
-                  lugares={{ origenId: conTransbordo?.hasta_id ?? null, destinoId }}
-                  alertaPct={alertaPct}
-                />
-              </FormularioAccion>
-            </details>
-          )}
-        </section>
-      )}
-
-      {gestiona && (
-        <section className="tarjeta">
-          <h2>3. Misión del envío</h2>
-          {f.mision_id ? (
-            <p>
-              El envío se despacha con la misión <Link href={`/misiones/${f.mision_id}`}>{f.mision_codigo}</Link>.
-              Allí están el seguimiento, la invitación para cada chofer y los documentos.
-            </p>
-          ) : null}
-          {f.mision_id && (
-            tramosTransbordo.length > 0 ? (
-              <div className="estado-transbordo">
-                <strong>Con transbordo</strong>
-                <ul>{tramosTransbordo.map((t) => (
-                  <li key={t.numero}>Tramo {t.numero}: {t.transportista?.razon_social ?? 'empresa por definir'}{t.lugar_inicio ? ` · desde ${t.lugar_inicio}` : ''}</li>
-                ))}</ul>
-                <Link className="enlace-secundario" href={`/misiones/${f.mision_id}`}>Ver o agregar camiones del transbordo</Link>
-              </div>
-            ) : (
-              <div className={f.destino_pais === 'PE' ? 'aviso-transbordo' : 'estado-transbordo'}>
-                <div>
-                  <strong>{f.destino_pais === 'PE' ? '¿La carga pasa a otro camión en El Alto?' : 'Sin transbordo'}</strong>
-                  <span>Si la carga cambia de camión en el camino, registre el transbordo con la empresa del tramo 2 antes de que el camión llegue.</span>
-                </div>
-                <Link className="boton secundario" href={`/misiones/${f.mision_id}?transbordo=1#agregar-transbordo`}>Agregar transbordo</Link>
-              </div>
-            )
-          )}
-          {!f.mision_id && (
-            <FormularioAccion accion={crearMisionEnvio.bind(null, envio, f.pedido_id)} boton="Crear misión">
-              <p className="ayuda" style={{ marginTop: 0 }}>Toma el cliente, destino, producto, toneladas y fecha comprometida del envío. Se crea una sola misión por envío.</p>
-              {fabricas.length > 1 && (
-                <label>Fábrica de origen <Req />
-                  <select name="origen_id" required defaultValue="">
-                    <option value="">Seleccione…</option>
-                    {fabricas.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
-                  </select>
-                </label>
+            <section className="tarjeta tarjeta-paso">
+              <CabezaPaso tono="cafe" icono="M3 11l19-9-9 19-2-8-8-2z" titulo="Misión del envío"
+                detalle="Agrupa los camiones confirmados para seguirlos en el tablero"
+                chip={f.mision_id ? { clase: 'chip-bien', texto: f.mision_codigo ?? 'Creada' } : { clase: 'chip-neutro', texto: 'Pendiente' }} />
+              {f.mision_id ? (
+                <p>
+                  El envío se despacha con la misión <Link href={`/misiones/${f.mision_id}`}>{f.mision_codigo}</Link>.
+                  Allí están el seguimiento, la invitación para cada chofer y los documentos.
+                </p>
+              ) : null}
+              {f.mision_id && (
+                tramosTransbordo.length > 0 ? (
+                  <div className="estado-transbordo">
+                    <strong>Con transbordo</strong>
+                    <ul>{tramosTransbordo.map((t) => (
+                      <li key={t.numero}>Tramo {t.numero}: {t.transportista?.razon_social ?? 'empresa por definir'}{t.lugar_inicio ? ` · desde ${t.lugar_inicio}` : ''}</li>
+                    ))}</ul>
+                    <Link className="enlace-secundario" href={`/misiones/${f.mision_id}`}>Ver o agregar camiones del transbordo</Link>
+                  </div>
+                ) : (
+                  <div className={f.destino_pais === 'PE' ? 'aviso-transbordo' : 'estado-transbordo'}>
+                    <div>
+                      <strong>{f.destino_pais === 'PE' ? '¿La carga pasa a otro camión en El Alto?' : 'Sin transbordo'}</strong>
+                      <span>Si la carga cambia de camión en el camino, registre el transbordo con la empresa del tramo 2 antes de que el camión llegue.</span>
+                    </div>
+                    <Link className="boton secundario" href={`/misiones/${f.mision_id}?transbordo=1#agregar-transbordo`}>Agregar transbordo</Link>
+                  </div>
+                )
               )}
-            </FormularioAccion>
+              {!f.mision_id && (
+                <FormularioAccion accion={crearMisionEnvio.bind(null, envio, f.pedido_id)} boton="Crear misión">
+                  <p className="ayuda" style={{ marginTop: 0 }}>Toma el cliente, destino, producto, toneladas y fecha comprometida del envío. Se crea una sola misión por envío.</p>
+                  {fabricas.length > 1 && (
+                    <label>Fábrica de origen <Req />
+                      <select name="origen_id" required defaultValue="">
+                        <option value="">Seleccione…</option>
+                        {fabricas.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
+                      </select>
+                    </label>
+                  )}
+                </FormularioAccion>
+              )}
+            </section>
           )}
-        </section>
-      )}
 
-      {esLogistica && f.incoterm === 'FOB' && f.estado !== 'cancelado' && (
-        <section className="tarjeta">
-          <h2>Embarque en el puerto (FOB)</h2>
-          <FormularioAccion accion={registrarEmbarque.bind(null, envio)} boton="Guardar fecha de embarque" claseBoton="boton secundario">
-            <label>Fecha de embarque que informó el agente de carga
-              <input name="embarque" type="date" defaultValue={f.embarque_fecha ?? ''} style={{ maxWidth: 220 }} />
-            </label>
-          </FormularioAccion>
-        </section>
-      )}
-    </>
+          {esLogistica && f.incoterm === 'FOB' && f.estado !== 'cancelado' && (
+            <section className="tarjeta tarjeta-paso">
+              <h2>Embarque en el puerto (FOB)</h2>
+              <FormularioAccion accion={registrarEmbarque.bind(null, envio)} boton="Guardar fecha de embarque" claseBoton="boton secundario">
+                <label>Fecha de embarque que informó el agente de carga
+                  <input name="embarque" type="date" defaultValue={f.embarque_fecha ?? ''} style={{ maxWidth: 220 }} />
+                </label>
+              </FormularioAccion>
+            </section>
+          )}
+        </div>
+
+        <aside className="avance-envio">
+          <section className="tarjeta tarjeta-avance">
+            <div className="cabeza-avance">
+              <h2>Camiones</h2>
+              <span className={faltan === 0 ? 'texto-bien' : pedidosEspera > 0 ? 'texto-dorado' : 'texto-alerta'}>
+                {faltan === 0 ? 'Completo' : pedidosEspera > 0 ? `${pedidosEspera} pedido${pedidosEspera === 1 ? '' : 's'} · faltan ${faltan}` : `Faltan ${faltan}`}
+              </span>
+            </div>
+            <p className="cifra-avance"><strong>{f.camiones_confirmados}</strong> de {f.camiones_necesarios} confirmados</p>
+            <div className="segmentos-camiones" role="img"
+              aria-label={`${f.camiones_confirmados} de ${f.camiones_necesarios} camiones confirmados, ${f.camiones_asignados} con placa y chofer`}>
+              {segmentos.map((t, i) => <span key={i} className={`seg-${t}`} />)}
+            </div>
+            <ul className="leyenda-segmentos">
+              <li><span className="seg-placa" aria-hidden="true" />Con placa</li>
+              <li><span className="seg-confirmado" aria-hidden="true" />Confirmado</li>
+              <li><span className="seg-pedido" aria-hidden="true" />Pedido</li>
+              <li><span className="seg-falta" aria-hidden="true" />Falta</li>
+            </ul>
+            {abierto && faltan > 0 && (
+              gestiona
+                ? sinPedir > 0
+                  ? <a className="boton boton-ancho" href="#pedir">
+                      <Icono d="M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
+                      Pedir {plural(sinPedir, 'camión', 'camiones')}{f.camiones_pedidos > 0 ? ' más' : ''}
+                    </a>
+                  : <p className="ayuda-campo">Ya se pidieron todos: registre la respuesta de cada transportista.</p>
+                : <p className="ayuda-campo">Logística está gestionando los camiones que faltan.</p>
+            )}
+          </section>
+
+          <section className="tarjeta tarjeta-avance">
+            <div className="cabeza-avance"><h2>Toneladas</h2></div>
+            <div className="barra-avance barra-toneladas" role="img"
+              aria-label={`${formatoToneladas(entregadas)} entregadas, ${formatoToneladas(enCamino)} en camino y ${formatoToneladas(saldo)} por despachar de ${formatoToneladas(programadas)}`}>
+              <span className="barra-entregadas" style={{ width: `${pctEntregadas}%` }} />
+              <span className="barra-en-camino" style={{ left: `${pctEntregadas}%`, width: `${pctEnCamino}%` }} />
+            </div>
+            <dl className="filas-toneladas">
+              <div><dt>Programadas</dt><dd>{formatoToneladas(programadas)}</dd></div>
+              <div><dt>Enviadas</dt><dd>{formatoToneladas(enviadas)}{camionesSalidos > 0 && <small>{plural(camionesSalidos, 'camión salió', 'camiones salieron')}</small>}</dd></div>
+              <div><dt>Entregadas</dt><dd>{formatoToneladas(entregadas)}{enCamino > 0 && <small>{formatoToneladas(enCamino)} en camino</small>}</dd></div>
+              <div className={saldo > 0 ? 'saldo-envio' : 'saldo-envio completo'}>
+                <dt>Saldo por despachar</dt>
+                <dd>{formatoToneladas(saldo)}<small>{saldo > 0 ? `≈ ${plural(camionesSaldo, 'camión', 'camiones')} más` : 'Todo despachado'}</small></dd>
+              </div>
+            </dl>
+            {sinPeso > 0 && (
+              <p className="nota-estimado">
+                {sinPeso === 1 ? '1 camión no tiene' : `${sinPeso} camiones no tienen`} peso de balanza: se {sinPeso === 1 ? `estima en ${formatoToneladas(porCamion)}` : `estiman en ${formatoToneladas(porCamion)} cada uno`}.
+                Registre el peso en la misión para que el saldo sea exacto.
+              </p>
+            )}
+          </section>
+          {!esLogistica && <p className="ayuda">Logística pide y asigna los camiones. Aquí ve el avance y el costo total del flete.</p>}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+/** «Lun 30 nov» */
+function fechaCorta(f: string) {
+  const d = DIAS_CORTOS[new Date(`${f.slice(0, 10)}T12:00:00Z`).getUTCDay()]!;
+  return `${d.charAt(0).toUpperCase()}${d.slice(1)} ${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
+}
+function iniciales(nombre: string) {
+  const p = nombre.trim().split(/\s+/).filter((x) => /^[\p{L}\d]/u.test(x));
+  return ((p[0]?.[0] ?? '') + (p[1]?.[0] ?? '')).toUpperCase() || '?';
+}
+function Icono({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={d} />
+    </svg>
+  );
+}
+function CabezaPaso({ icono, titulo, detalle, chip, tono = 'verde' }: {
+  icono: string; titulo: string; detalle: string; chip: { clase: string; texto: string } | null; tono?: 'verde' | 'oro' | 'cafe';
+}) {
+  return (
+    <header className="cabeza-paso">
+      <span className={`icono-paso icono-${tono}`}><Icono d={icono} /></span>
+      <div>
+        <h2>{titulo}</h2>
+        <p>{detalle}</p>
+      </div>
+      {chip && <span className={`chip-paso ${chip.clase}`}>{chip.texto}</span>}
+    </header>
   );
 }

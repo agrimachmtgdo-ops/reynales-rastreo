@@ -258,10 +258,11 @@ export default function CamposPedirCamiones({
         </div>
       </div>
 
-      <details className="nota-plegada">
-        <summary>Agregar nota para el transportista</summary>
-        <label>Nota<input name="nota" maxLength={500} placeholder="Ej. llevar lona y cadenas" /></label>
-      </details>
+      <label className="campo-nota-transportista">
+        <span className="cabeza-nota">Nota para el transportista <span className="opcional">Opcional · va en el mensaje de WhatsApp</span></span>
+        <textarea name="nota" maxLength={500} rows={3}
+          placeholder="Ej.: carpa y lona en buen estado, carrocería limpia y seca, no apilar más de 20 bolsas." />
+      </label>
     </div>
   );
 }
