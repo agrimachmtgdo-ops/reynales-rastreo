@@ -201,7 +201,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
           {gestiona && (
             <section className="tarjeta tarjeta-paso">
               <CabezaPaso icono="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2"
-                titulo="Requerimiento" detalle="Cuántos camiones hacen falta y a qué hora se presentan" chip={f.presentacion ? { clase: 'chip-bien', texto: 'Listo' } : null} />
+                numero={1} titulo="Requerimiento" detalle="Cuántos camiones hacen falta y a qué hora se presentan" chip={f.presentacion ? { clase: 'chip-bien', texto: 'Listo' } : null} />
               <FormularioAccion accion={guardarRequerimiento.bind(null, envio)} boton="Guardar" claseBoton="boton secundario" clase="form-requerimiento">
                 <label>Camiones necesarios
                   <input name="camiones" type="number" min={1} max={60} inputMode="numeric" defaultValue={f.camiones_necesarios} />
@@ -216,7 +216,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
 
           {esLogistica && (
             <section className="tarjeta tarjeta-paso" id="pedidos">
-              <CabezaPaso tono="oro" icono="M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"
+              <CabezaPaso tono="oro" numero={2} icono="M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"
                 titulo="Pedidos a transportistas"
                 detalle={solicitudes.length === 0
                   ? 'Pida camiones y registre la respuesta de cada transportista'
@@ -466,7 +466,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
 
           {gestiona && (
             <section className="tarjeta tarjeta-paso">
-              <CabezaPaso tono="cafe" icono="M3 11l19-9-9 19-2-8-8-2z" titulo="Misión del envío"
+              <CabezaPaso tono="cafe" numero={3} icono="M3 11l19-9-9 19-2-8-8-2z" titulo="Misión del envío"
                 detalle="Agrupa los camiones confirmados para seguirlos en el tablero"
                 chip={f.mision_id ? { clase: 'chip-bien', texto: f.mision_codigo ?? 'Creada' } : { clase: 'chip-neutro', texto: 'Pendiente' }} />
               {f.mision_id ? (
@@ -523,9 +523,10 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
         </div>
 
         <aside className="avance-envio">
-          <section className="tarjeta tarjeta-avance">
+          <section className="tarjeta tarjeta-avance avance-camiones-fijo">
+            <div className="bloque-oscuro">
             <div className="cabeza-avance">
-              <h2>Camiones</h2>
+              <h2>Avance de camiones</h2>
               <span className={faltan === 0 ? 'texto-bien' : pedidosEspera > 0 ? 'texto-dorado' : 'texto-alerta'}>
                 {faltan === 0 ? 'Completo' : pedidosEspera > 0 ? `${pedidosEspera} pedido${pedidosEspera === 1 ? '' : 's'} · faltan ${faltan}` : `Faltan ${faltan}`}
               </span>
@@ -534,6 +535,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
             <div className="segmentos-camiones" role="img"
               aria-label={`${f.camiones_confirmados} de ${f.camiones_necesarios} camiones confirmados, ${f.camiones_asignados} con placa y chofer`}>
               {segmentos.map((t, i) => <span key={i} className={`seg-${t}`} />)}
+            </div>
             </div>
             <ul className="leyenda-segmentos">
               <li><span className="seg-placa" aria-hidden="true" />Con placa</li>
@@ -601,13 +603,16 @@ function Icono({ d }: { d: string }) {
     </svg>
   );
 }
-function CabezaPaso({ icono, titulo, detalle, chip, tono = 'verde' }: {
-  icono: string; titulo: string; detalle: string; chip: { clase: string; texto: string } | null; tono?: 'verde' | 'oro' | 'cafe';
+function CabezaPaso({ icono, titulo, detalle, chip, tono = 'verde', numero }: {
+  icono: string; titulo: string; detalle: string; chip: { clase: string; texto: string } | null; tono?: 'verde' | 'oro' | 'cafe'; numero?: number;
 }) {
   return (
     <header className="cabeza-paso">
-      <span className={`icono-paso icono-${tono}`}><Icono d={icono} /></span>
+      {numero
+        ? <span className={`icono-paso numero-paso-envio icono-${tono}`} aria-hidden="true">{numero}</span>
+        : <span className={`icono-paso icono-${tono}`}><Icono d={icono} /></span>}
       <div>
+        {numero && <span className="sobre-titulo">Paso {numero}</span>}
         <h2>{titulo}</h2>
         <p>{detalle}</p>
       </div>

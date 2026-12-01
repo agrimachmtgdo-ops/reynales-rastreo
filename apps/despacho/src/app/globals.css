@@ -239,7 +239,7 @@ input:not([type="checkbox"]):not([type="radio"]), select { min-height: 44px; }
 .paginacion a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; }
 
 /* 2.8 Teléfono (360-414 px): nada desborda la página; las tablas se desplazan dentro de su recuadro. */
-html, body { overflow-x: hidden; }
+html, body { overflow-x: clip; } /* clip (no hidden): hidden convierte a body en contenedor de desplazamiento y rompe position: sticky */
 img, svg, video { max-width: 100%; }
 .tabla-desplazable { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 @media (max-width: 480px) {
@@ -2847,4 +2847,53 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .formulario-mision .seccion-pedido > legend { flex-wrap: wrap; }
   .formulario-mision .seccion-pedido > legend .texto-seccion { flex-basis: calc(100% - 50px); }
   .formulario-mision .seccion-pedido > legend .chip-mision { margin-left: 46px; }
+}
+
+/* ===== Ficha del envío v3 (Subframe «Ficha del envío - v3 jerarquía»): jerarquía de títulos y tarjeta fija ===== */
+.franja-envio dt { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--gris); }
+.franja-envio dd { font-size: 18px; margin-top: 4px; line-height: 1.3; }
+.franja-envio dd .incoterm { font-size: 12px; vertical-align: 2px; }
+.numero-paso-envio { width: 42px; height: 42px; border-radius: 50%; font-size: 17px; font-weight: 800; }
+.numero-paso-envio.icono-verde { background: var(--verde-oscuro); color: #fff; }
+.numero-paso-envio.icono-oro { background: var(--dorado); color: var(--tinta); }
+.numero-paso-envio.icono-cafe { background: var(--cafe); color: #fff; }
+.sobre-titulo { display: block; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--verde-oscuro); }
+.pagina-envio .cabeza-paso { padding-bottom: 18px; margin-bottom: 20px; }
+.pagina-envio .cabeza-paso h2 { font-size: 22px; line-height: 1.25; }
+.pagina-envio .cabeza-paso p { font-size: 14px; margin-top: 2px; }
+.pagina-envio .tarjeta-paso label { font-weight: 700; color: var(--tinta); font-size: 14.5px; }
+.pagina-envio .tarjeta-paso label .ayuda-campo, .pagina-envio .tarjeta-paso label .opcional { font-weight: 400; }
+.pagina-envio .tarjeta-paso input:not([type="checkbox"]):not([type="radio"]), .pagina-envio .tarjeta-paso select { min-height: 44px; }
+.pagina-envio .tarjeta-paso .ayuda-campo { font-size: 13px; color: var(--gris); }
+.subtitulo-pedir {
+  display: flex; align-items: center; gap: 8px; margin: 18px 0 12px; font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .06em; color: var(--verde-oscuro);
+}
+.subtitulo-pedir::after { content: ""; flex: 1; height: 1px; background: var(--borde); }
+.subtitulo-pedir span {
+  flex: none; width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
+  background: #e3f4e9; color: var(--verde-oscuro); font-size: 12px;
+}
+.subtitulo-pedir small { font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--gris); }
+.campos-pedir > .ruta-pedido + .subtitulo-pedir { margin-top: 4px; }
+.pagina-envio .pedir-camiones > summary .texto-pedir strong { font-size: 17px; color: var(--tinta); }
+.pagina-envio .grupo-tarifa > legend { font-weight: 700; }
+.avance-envio { align-self: start; }
+.avance-camiones-fijo { padding: 0; overflow: hidden; box-shadow: var(--sombra-2); }
+.avance-camiones-fijo > :not(.bloque-oscuro) { margin-left: 20px; margin-right: 20px; width: auto; max-width: calc(100% - 40px); box-sizing: border-box; }
+.avance-camiones-fijo > :last-child { margin-bottom: 18px; }
+.bloque-oscuro { padding: 16px 20px 14px; margin-bottom: 14px; background: var(--cafe); color: #fff; }
+.bloque-oscuro .cabeza-avance { margin-bottom: 6px; }
+.bloque-oscuro .cabeza-avance h2 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #f6dc8c; }
+.bloque-oscuro .cabeza-avance span { padding: 2px 10px; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; }
+.bloque-oscuro .cifra-avance { color: #eadccb; margin-bottom: 12px; }
+.bloque-oscuro .cifra-avance strong { color: #fff; font-size: 34px; }
+.bloque-oscuro .segmentos-camiones { margin-bottom: 0; }
+.bloque-oscuro .seg-falta { background: rgba(255, 255, 255, .22); }
+@media (max-width: 900px) {
+  .avance-camiones-fijo { box-shadow: var(--sombra-1); }
+}
+@media (max-width: 640px) {
+  .pagina-envio .cabeza-paso h2 { font-size: 19px; }
+  .franja-envio dd { font-size: 16px; }
 }
