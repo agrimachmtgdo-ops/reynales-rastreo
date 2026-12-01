@@ -1,4 +1,4 @@
-import Navegacion from '@/componentes/Navegacion';
+import Navegacion, { BarraInferior } from '@/componentes/Navegacion';
 import InstalarApp from '@/componentes/InstalarApp';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -27,29 +27,45 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
     if (operador) redirect('/transbordo');
   }
 
+  const nombre = perfil?.nombre ?? user.email ?? '';
+  const salir = (
+    <form action="/auth/salir" method="post">
+      <button className="boton-salir" title="Cerrar sesión">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />
+        </svg>
+        <span>Salir</span>
+      </button>
+    </form>
+  );
+  const cuenta = (
+    <div className="cuenta-usuario">
+      <span className="avatar" aria-hidden="true">{iniciales(nombre)}</span>
+      <span className="usuario-texto">
+        <span className="usuario-nombre">{nombre}</span>
+        <span className="usuario-perfil">{nombrePerfiles(permisos.perfiles)}</span>
+      </span>
+      {salir}
+    </div>
+  );
+
   return (
-    <>
-      <header className="encabezado">
+    <div className="panel-con-menu">
+      <aside className="barra-lateral">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="logo-lateral" src="/logo.png" alt="Industrias Reynales" />
+        <Navegacion esAdmin={permisos.esAdmin} />
+        <div className="pie-lateral">
+          <InstalarApp />
+          {cuenta}
+        </div>
+      </aside>
+      <header className="encabezado-movil">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.png" alt="Industrias Reynales" />
-        <Navegacion esAdmin={permisos.esAdmin} />
-        <div className="usuario">
-          <InstalarApp />
-          <span className="avatar" aria-hidden="true">{iniciales(perfil?.nombre ?? user.email ?? '')}</span>
-          <span className="usuario-texto">
-            <span className="usuario-nombre">{perfil?.nombre ?? user.email}</span>
-            <span className="usuario-perfil">{nombrePerfiles(permisos.perfiles)}</span>
-          </span>
-          <form action="/auth/salir" method="post">
-            <button className="boton-salir" title="Cerrar sesión">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />
-              </svg>
-              <span>Salir</span>
-            </button>
-          </form>
-        </div>
+        <span className="avatar" aria-hidden="true">{iniciales(nombre)}</span>
       </header>
+      <div className="panel-cuerpo">
       <main className="contenido">
         {perfil?.activo ? (
           children
@@ -63,6 +79,13 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
           </div>
         )}
       </main>
-    </>
+      </div>
+      <BarraInferior esAdmin={permisos.esAdmin}>
+        <div className="hoja-mas-cuenta">
+          <InstalarApp />
+          {cuenta}
+        </div>
+      </BarraInferior>
+    </div>
   );
 }
