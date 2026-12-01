@@ -92,6 +92,7 @@ export default function TableroEnVivo({
   const [rutasAprobadas, setRutasAprobadas] = useState<RutaMision>(rutasIniciales ?? { rutas: [], avance: [] });
   const [estelas, setEstelas] = useState<EstelaCamion[]>([]);
   const [filtro, setFiltro] = useState<Grupo>('todos');
+  const [busqueda, setBusqueda] = useState('');
   const [ahora, setAhora] = useState(() => Date.now());
   const [conexion, setConexion] = useState<EstadoConexion>('conectando');
   const [avisos, setAvisos] = useState(false);
@@ -299,7 +300,23 @@ export default function TableroEnVivo({
     ordenadas.forEach((a) => c[grupoDe(a, ahora, minDetenido)]++);
     return c;
   }, [ordenadas, ahora, minDetenido]);
-  const visibles = filtro === 'todos' ? ordenadas : ordenadas.filter((a) => grupoDe(a, ahora, minDetenido) === filtro);
+  const texto = busqueda.trim().toLowerCase();
+  const visibles = ordenadas
+    .filter((a) => filtro === 'todos' || grupoDe(a, ahora, minDetenido) === filtro)
+    .filter((a) => !texto || [a.vehiculo?.placa, a.conductor?.nombre, a.mision?.cliente?.razon_social, a.mision?.codigo]
+      .some((v) => v?.toLowerCase().includes(texto)));
+  // Camiones que requieren atención (sin contar emergencias, que tienen su franja roja).
+  const atencion = ordenadas.filter((a) => {
+    if (a.emergencia_en || a.etapa === 'programado') return false;
+    const g = grupoDe(a, ahora, minDetenido);
+    return g === 'detenido' || g === 'sin_senal' || !!a.desvio_desde;
+  });
+  const motivoAtencion = (a: AsignacionEnVivo) => {
+    const g = grupoDe(a, ahora, minDetenido);
+    if (g === 'detenido') return `detenido hace ${duracion(minutosDetenido(a, ahora))}`;
+    if (g === 'sin_senal') return `sin señal ${haceCuanto(a.ultima_senal, ahora)}`;
+    return 'fuera de su ruta';
+  };
 
   return (
     <>
@@ -309,12 +326,16 @@ export default function TableroEnVivo({
           <span className={`conexion ${conexion}`} role="status">
             <span className="punto-estado" aria-hidden="true" />
             {conexion === 'conectado' ? 'En vivo' : conexion === 'reconectando' ? 'Reconectando… los datos pueden estar atrasados' : 'Conectando…'}
+            {conexion === 'conectado' && ` · ${ordenadas.length} ${ordenadas.length === 1 ? 'misión activa' : 'misiones activas'}`}
           </span>
         </div>
-        <button type="button" className={`boton-avisos ${avisos ? 'activos' : ''}`} onClick={() => void alternarAvisos()} aria-pressed={avisos}>
-          <IconoCampana activa={avisos} />
-          {avisos ? 'Avisos de sin señal activados' : 'Activar avisos de sin señal'}
-        </button>
+        <div className="acciones-tablero">
+          <button type="button" className={`boton-avisos ${avisos ? 'activos' : ''}`} onClick={() => void alternarAvisos()} aria-pressed={avisos}>
+            <IconoCampana activa={avisos} />
+            <span className="texto-avisos">{avisos ? 'Avisos de sin señal activados' : 'Activar avisos de sin señal'}</span>
+          </button>
+          <Link className="boton boton-crear-mision" href="/misiones/nueva">+ Crear misión</Link>
+        </div>
       </div>
       {emergencias.length > 0 && (
         <div className="franja-emergencia" role="alert">
@@ -342,16 +363,72 @@ export default function TableroEnVivo({
           </button>
         ))}
       </div>
+      {atencion.length > 0 && (
+        <div className="aviso-atencion" role="status">
+          <span className="aviso-atencion-icono" aria-hidden="true"><Icono d={ICONO_AVISO} /></span>
+          <div className="aviso-atencion-texto">
+            <strong>{atencion.length === 1 ? '1 camión requiere atención' : `${atencion.length} camiones requieren atención`}</strong>
+            <span>
+              {atencion.slice(0, 3).map((a, i) => (
+                <span key={a.id}>
+                  {i > 0 && ' · '}
+                  {a.vehiculo?.placa ?? 'Sin placa'} {motivoAtencion(a)}
+                  {a.conductor?.telefono && (
+                    <> (<a href={`tel:${a.conductor.telefono.replace(/[^0-9+]/g, '')}`}>llamar a {a.conductor.nombre?.split(' ')[0] ?? 'chofer'}</a>)</>
+                  )}
+                </span>
+              ))}
+              {atencion.length > 3 && ` · y ${atencion.length - 3} más`}
+            </span>
+          </div>
+          <button type="button" className="boton aviso-atencion-boton" onClick={() => { setFiltro('todos'); setBusqueda(''); setSeleccion(atencion[0]?.id ?? null); }}>
+            Ver en el mapa
+          </button>
+        </div>
+      )}
       <div className="tablero">
+        <section className="mapa tarjeta-mapa">
+          <h2 className="titulo-mapa">Mapa en vivo</h2>
+          <div className="mapa-area">
+          {CLAVE_MAPA_GOOGLE ? (
+            <MapaFlotaGoogle
+              clave={CLAVE_MAPA_GOOGLE}
+              asignaciones={visibles}
+              seleccion={seleccion}
+              alSeleccionar={setSeleccion}
+              minDetenido={minDetenido}
+              recorridos={ruta.length > 1 ? [ruta] : undefined}
+              rutas={rutasAprobadas.rutas}
+              avance={rutasAprobadas.avance}
+              estelas={estelas}
+              ahora={ahora}
+            />
+          ) : (
+            <MapaFlota asignaciones={visibles} seleccion={seleccion} alSeleccionar={setSeleccion} minDetenido={minDetenido} recorridos={ruta.length > 1 ? [ruta] : undefined} />
+          )}
+          </div>
+        </section>
         <section className="tarjeta lista" style={{ padding: 0 }}>
-          <h2 className="titulo-lista">Camiones en curso <span className="contador">{visibles.length}</span></h2>
+          <div className="cabecera-lista">
+            <h2 className="titulo-lista">Camiones en curso <span className="contador">{visibles.length}</span></h2>
+            {ordenadas.length > 0 && (
+              <input
+                type="search"
+                className="buscar-camion"
+                placeholder="Buscar placa, chofer o cliente"
+                aria-label="Buscar camión por placa, chofer o cliente"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+              />
+            )}
+          </div>
           {ordenadas.length === 0 && (
             <div style={{ padding: 12 }}>
               <p>No hay camiones en viaje.</p>
               <Link className="boton" href="/misiones/nueva">Crear misión</Link>
             </div>
           )}
-          {ordenadas.length > 0 && visibles.length === 0 && <p style={{ padding: 12 }}>Ningún camión en este grupo.</p>}
+          {ordenadas.length > 0 && visibles.length === 0 && <p style={{ padding: 12 }}>{texto ? 'Ningún camión coincide con la búsqueda.' : 'Ningún camión en este grupo.'}</p>}
           {visibles.map((a) => {
             const grupo = grupoDe(a, ahora, minDetenido);
             const sinSenal = grupo === 'sin_senal';
@@ -364,7 +441,7 @@ export default function TableroEnVivo({
                 aria-pressed={seleccion === a.id}
               >
                 <span className="fila">
-                  <span className="placa">{a.vehiculo?.placa ?? 'Sin placa'}</span>
+                  <span className="placa">{a.vehiculo?.placa ?? 'Sin placa'}{a.conductor?.nombre && <span className="placa-chofer"> · {a.conductor.nombre}</span>}</span>
                   {grupo === 'detenido' ? (
                     <span className="etiqueta detenido">Detenido · {duracion(minutosDetenido(a, ahora))}</span>
                   ) : sinSenal && a.etapa !== 'programado' ? (
@@ -377,7 +454,7 @@ export default function TableroEnVivo({
                   {a.mision?.codigo} · {a.mision?.cliente?.razon_social} → {a.mision?.destino?.nombre}
                 </span>
                 <span className="detalle">
-                  {a.conductor?.nombre} · última señal:{' '}
+                  Última señal:{' '}
                   <span title={formatoHora(a.ultima_senal)}>{haceCuanto(a.ultima_senal, ahora)}</span>
                   {sinSenal && a.etapa !== 'programado' && <span className="alerta"> · revisar</span>}
                 </span>
@@ -404,9 +481,14 @@ export default function TableroEnVivo({
                   </span>
                 )}
                 {avanceDe.get(a.id)?.avance_pct != null && (
-                  <span className="detalle">
-                    Ruta: {avanceDe.get(a.id)!.avance_pct} % · faltan {Math.round(avanceDe.get(a.id)!.restante_km ?? 0)} km
-                  </span>
+                  <>
+                    <span className="avance-ruta" aria-hidden="true">
+                      <span style={{ width: `${Math.min(100, Math.max(0, avanceDe.get(a.id)!.avance_pct!))}%` }} />
+                    </span>
+                    <span className="detalle">
+                      Ruta: {avanceDe.get(a.id)!.avance_pct} % · faltan {Math.round(avanceDe.get(a.id)!.restante_km ?? 0)} km
+                    </span>
+                  </>
                 )}
               </button>
                 <span className="acciones-camion">
@@ -436,24 +518,6 @@ export default function TableroEnVivo({
               </div>
             );
           })}
-        </section>
-        <section className="mapa">
-          {CLAVE_MAPA_GOOGLE ? (
-            <MapaFlotaGoogle
-              clave={CLAVE_MAPA_GOOGLE}
-              asignaciones={visibles}
-              seleccion={seleccion}
-              alSeleccionar={setSeleccion}
-              minDetenido={minDetenido}
-              recorridos={ruta.length > 1 ? [ruta] : undefined}
-              rutas={rutasAprobadas.rutas}
-              avance={rutasAprobadas.avance}
-              estelas={estelas}
-              ahora={ahora}
-            />
-          ) : (
-            <MapaFlota asignaciones={visibles} seleccion={seleccion} alSeleccionar={setSeleccion} minDetenido={minDetenido} recorridos={ruta.length > 1 ? [ruta] : undefined} />
-          )}
         </section>
       </div>
     </>
