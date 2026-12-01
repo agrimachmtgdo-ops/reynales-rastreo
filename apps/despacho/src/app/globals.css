@@ -2408,3 +2408,61 @@ td:first-child > a.celda-cliente { font-weight: 400; }
 @media print {
   .filtros-pedidos, .cabecera-pagina .botones { display: none; }
 }
+
+/* ===== Pedidos: formulario nuevo/editar (Subframe «Nuevo pedido - v2 escritorio») ===== */
+.contenido:has(.pagina-formulario-pedido) { max-width: 1280px; }
+.pagina-formulario-pedido { display: flex; flex-direction: column; gap: 20px; }
+.pagina-formulario-pedido .migas { margin: 0 0 6px; font-size: 13px; }
+.formulario-pedido { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.campos-pedido { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.campos-pedido > .mensaje-error, .campos-pedido > .resumen-errores { margin: 0; }
+.formulario-pedido fieldset.seccion-pedido {
+  margin: 0; padding: 20px 24px 12px; background: var(--superficie);
+  border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-1);
+}
+.seccion-pedido > legend {
+  float: left; width: 100%; display: flex; align-items: center; gap: 12px;
+  padding: 0 0 16px; margin: 0 0 16px; border-bottom: 1px solid var(--borde);
+}
+.seccion-pedido > legend + * { clear: both; }
+.seccion-pedido > legend strong { display: block; font-size: 17px; color: var(--tinta); }
+.seccion-pedido > legend small { display: block; font-size: 13px; font-weight: 400; color: var(--gris); }
+.icono-seccion {
+  flex: none; width: 38px; height: 38px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+  background: #e3f4e9; color: #007a33;
+}
+.icono-seccion.dorado { background: #fdf3d6; color: #8a5a00; }
+.formulario-pedido .rejilla { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; }
+.formulario-pedido input, .formulario-pedido select { min-height: 44px; }
+
+.lateral-pedido { position: sticky; top: 24px; }
+.tarjeta-resumen-pedido { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-2); overflow: hidden; }
+.cabeza-resumen { display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; background: var(--cafe); color: #fff; }
+.cabeza-resumen > span { font-size: 13px; font-weight: 600; color: #f6dc8c; }
+.cabeza-resumen strong { font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
+.cabeza-resumen small { font-size: 13px; color: #eadccb; }
+.datos-resumen { margin: 0; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; }
+.datos-resumen > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+.datos-resumen dt { color: var(--gris); flex: none; }
+.datos-resumen dd { margin: 0; text-align: right; font-weight: 600; color: var(--tinta); overflow-wrap: anywhere; }
+.datos-resumen dd > span { display: block; font-size: 12.5px; color: var(--gris); }
+.datos-resumen dd > .plazo-cerca { color: #8a5a00; }
+.datos-resumen dd > .plazo-vencido { color: var(--rojo); }
+.nota-resumen {
+  display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 12px 20px;
+  background: #fdf6e0; border-top: 1px solid var(--borde); font-size: 13px; color: var(--cafe);
+}
+.nota-resumen svg { flex: none; margin-top: 1px; color: #8a5a00; }
+.acciones-resumen { display: flex; flex-direction: column; gap: 8px; padding: 16px 20px; border-top: 1px solid var(--borde); }
+.acciones-resumen .boton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; margin: 0; }
+.acciones-resumen .boton-cancelar { justify-content: center; width: 100%; border-color: transparent; }
+.acciones-resumen .boton-cancelar:hover { background: var(--superficie-suave); }
+
+@media (max-width: 1000px) {
+  .formulario-pedido { grid-template-columns: 1fr; }
+  .lateral-pedido { position: static; }
+}
+@media (max-width: 640px) {
+  .formulario-pedido .rejilla { grid-template-columns: 1fr; }
+  .formulario-pedido fieldset.seccion-pedido { padding: 16px 14px 8px; }
+}

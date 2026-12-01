@@ -25,14 +25,19 @@ export default async function PaginaEditarPedido({ params }: { params: Promise<{
   const { clientes, ubicaciones, productos } = await opcionesPedido();
 
   return (
-    <section className="tarjeta">
-      <p className="migas"><Link href="/pedidos">Pedidos</Link> › <Link href={`/pedidos/${id}`}>{p.codigo}</Link> › Editar</p>
-      <h1>Editar {p.codigo}</h1>
+    <div className="pagina-formulario-pedido">
+      <div className="cabecera-pagina">
+        <div>
+          <p className="migas"><Link href="/pedidos">Pedidos</Link> › <Link href={`/pedidos/${id}`}>{p.codigo}</Link> › Editar</p>
+          <h1>Editar {p.codigo}</h1>
+          <p className="ayuda">El pedido sigue en borrador; puede cambiar cualquier dato.</p>
+        </div>
+      </div>
       <FormularioPedido id={id} clientes={clientes} ubicaciones={ubicaciones} productos={productos}
         inicial={{
           cliente_id: p.cliente_id, orden_compra: p.orden_compra, producto: p.producto, toneladas: Number(p.toneladas),
           entrega_desde: p.entrega_desde, entrega_hasta: p.entrega_hasta, destino_id: p.destino_id, incoterm: p.incoterm, notas: p.notas,
         }} />
-    </section>
+    </div>
   );
 }
