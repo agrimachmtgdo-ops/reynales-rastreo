@@ -5,9 +5,9 @@
 // y deja la fila marcada con fotos_borradas_en. La llama el trabajo mensual de pg_cron
 // (ver migración 20270104000100_politica_v2.sql).
 //
-// No recibe parámetros ni datos del llamador: solo borra lo que la base dice que venció,
-// así que llamarla antes de tiempo no borra nada que no tocara. Por eso no exige sesión
-// (igual que la renovación diaria de rutas).
+// No recibe parámetros ni datos del llamador: solo borra lo que la base dice que venció.
+// No exige sesión, pero desde la Fase 0.4 exige la cabecera x-clave-tarea con la clave
+// que pg_cron lee de Vault (migración 20270115000100_tareas_con_clave.sql).
 //
 // Desde la entrega A2 también borra las fotos de los avisos de demora (mismo plazo):
 // fotos_demora_vencidas y marcar_fotos_demora_borradas (migración 20270106000100). Si esa
@@ -18,11 +18,15 @@ import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
 const LOTE = 100;
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
   const url = Deno.env.get('SUPABASE_URL');
   const clave = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !clave) return json({ error: 'Falta la configuración del servidor.' }, 500);
   const supabase = createClient(url, clave, { auth: { persistSession: false } });
+
+  // Solo el trabajo programado (con la clave de Vault) puede ejecutarla.
+  const { data: valida } = await supabase.rpc('clave_tarea_valida', { p_clave: req.headers.get('x-clave-tarea') ?? '' });
+  if (valida !== true) return json({ error: 'No autorizado.' }, 401);
 
   let pruebas = 0;
   let archivos = 0;
