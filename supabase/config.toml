@@ -47,3 +47,8 @@ verify_enabled = true
 # (perfil_actual vía PostgREST), así funciona con las claves JWT nuevas y las antiguas.
 [functions.calcular-ruta]
 verify_jwt = false
+
+# Borra fotos vencidas (trabajo mensual de pg_cron). No usa sesión: comprueba la cabecera
+# x-clave-tarea contra Vault (clave_tarea_valida, migración 20270115000100).
+[functions.retencion-fotos]
+verify_jwt = false

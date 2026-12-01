@@ -40,6 +40,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270112000100_tipos_tarifa.sql ]] && continue
   [[ "$f" == *20270113000100_respuesta_tarifa.sql ]] && continue
   [[ "$f" == *20270114000100_seguridad_datos.sql ]] && continue
+  [[ "$f" == *20270115000100_tareas_con_clave.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -323,4 +324,10 @@ echo "→ ida y vuelta de la reversión de seguridad de datos"
 "${PSQL[@]}" -d "$DB" -tA -c "select md5(pg_get_functiondef('public.seguimiento_documentos_publico(text, text)'::regprocedure))" | grep -qx "$MD5_SDP"
 "${PSQL[@]}" -d "$DB" -tA -c "select md5(string_agg(policyname || coalesce(qual, '') || coalesce(with_check, ''), '|' order by schemaname, tablename, policyname)) from pg_policies" | grep -qx "$MD5_POL"
 "${PSQL[@]}" -d "$DB" -f migrations/20270114000100_seguridad_datos.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270115000100_tareas_con_clave.sql
+"${PSQL[@]}" -d "$DB" -f tests/128_tareas_con_clave.sql
+echo "→ ida y vuelta de la reversión de tareas con clave"
+"${PSQL[@]}" -d "$DB" -f revertir/20270115000100_tareas_con_clave.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'clave_tarea_valida'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270115000100_tareas_con_clave.sql
 echo "✔ Todas las pruebas pasaron"

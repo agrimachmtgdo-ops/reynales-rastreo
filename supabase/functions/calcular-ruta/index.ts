@@ -16,7 +16,8 @@
 // Las claves viven solo aquí, como secretos de Supabase; nunca llegan al navegador.
 //
 // Entrada (JSON): { nombre, origen_id, destino_id, puntos_paso?: string[], alternativas?: boolean }
-//                 o { modo: 'renovar' } (trabajo diario; ver migración 20261230000100)
+//                 o { modo: 'renovar' } (trabajo diario; ver migración 20261230000100;
+//                 desde la 20270115000100 exige la cabecera x-clave-tarea)
 // Salida (JSON):  { rutas: [{ id, nombre, distancia_km, duracion_min }] }  o  { error: "mensaje" }
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
@@ -145,14 +146,17 @@ async function rutaGoogle(clave: string, coordenadas: [number, number][], altern
 /**
  * Modo «renovar» (lo llama el trabajo diario de pg_cron, sin sesión): vuelve a pedir a
  * Google las rutas aprobadas con más de 25 días, con los mismos puntos. Las condiciones
- * de Google permiten guardar las coordenadas como máximo 30 días. Es seguro dejarlo
- * abierto: solo renueva lo que ya venció, así que repetir la llamada no gasta cupo.
+ * de Google permiten guardar las coordenadas como máximo 30 días. Solo responde a quien
+ * envía la cabecera x-clave-tarea con la clave de Vault (Fase 0.4).
  */
-async function renovar(claveGoogle: string): Promise<Response> {
-  if (!claveGoogle) return responder({ renovadas: 0, motivo: 'sin clave de Google' });
+async function renovar(claveGoogle: string, claveTarea: string): Promise<Response> {
   const servicio = createClient(Deno.env.get('SUPABASE_URL')!, claveServicio(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  // Solo el trabajo diario de pg_cron (con la clave de Vault) puede pedir renovaciones a Google.
+  const { data: valida } = await servicio.rpc('clave_tarea_valida', { p_clave: claveTarea });
+  if (valida !== true) return fallo('No autorizado.', 401);
+  if (!claveGoogle) return responder({ renovadas: 0, motivo: 'sin clave de Google' });
   const { data, error } = await servicio.rpc('rutas_por_renovar', { p_dias: 25, p_limite: 20 });
   if (error) return fallo(`No se pudieron leer las rutas por renovar: ${error.message}`, 500);
   let renovadas = 0;
@@ -188,7 +192,7 @@ Deno.serve(async (req) => {
   } catch {
     return fallo('La solicitud no es válida.', 400);
   }
-  if (entrada.modo === 'renovar') return renovar(claveGoogle);
+  if (entrada.modo === 'renovar') return renovar(claveGoogle, req.headers.get('x-clave-tarea') ?? '');
 
   const autorizacion = req.headers.get('Authorization');
   if (!autorizacion) return fallo('Inicie sesión en el panel.', 401);
