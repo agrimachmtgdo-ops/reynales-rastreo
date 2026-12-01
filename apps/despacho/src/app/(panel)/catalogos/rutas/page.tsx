@@ -1,5 +1,5 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
-import PestanasCatalogo from '@/componentes/PestanasCatalogo';
+import CabeceraCatalogo from '@/componentes/CabeceraCatalogo';
 import PanelRutas, { type RutaMapa, type UbicacionRuta } from '@/componentes/PanelRutas';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
@@ -25,15 +25,11 @@ export default async function PaginaRutas() {
 
   return (
     <>
-      <h1>Catálogos</h1>
-      <PestanasCatalogo activa="rutas" />
+      <CabeceraCatalogo activa="rutas" titulo="Rutas" descripcion="El camino aprobado de cada trayecto. Se dibuja en el mapa de las misiones y sirve para medir el avance y avisar desvíos." />
       <section className="tarjeta">
         <div className="cabecera-catalogo">
           <div>
             <h2>Rutas de referencia</h2>
-            <p>
-              El camino aprobado de cada trayecto. Se dibuja en el mapa de las misiones y sirve para medir el avance y avisar desvíos.
-            </p>
             {resumen && <p className="resumen-rutas">{resumen}</p>}
           </div>
         </div>

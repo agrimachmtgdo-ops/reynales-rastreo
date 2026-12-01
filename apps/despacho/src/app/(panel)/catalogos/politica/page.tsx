@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import PestanasCatalogo from '@/componentes/PestanasCatalogo';
+import CabeceraCatalogo from '@/componentes/CabeceraCatalogo';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { guardarBorrador, publicarPolitica } from './acciones';
 
@@ -33,8 +33,7 @@ export default async function PaginaPolitica() {
 
   return (
     <>
-      <h1>Catálogos</h1>
-      <PestanasCatalogo activa="politica" />
+      <CabeceraCatalogo activa="politica" titulo="Política de rastreo" descripcion="Texto que aceptan los choferes en la app antes de cada viaje, con sus versiones y la hoja para transportistas." />
 
       {sinMigracion ? (
         <div className="mensaje-error">Falta aplicar en Supabase la migración de la política v2 (20270104000100_politica_v2.sql).</div>
