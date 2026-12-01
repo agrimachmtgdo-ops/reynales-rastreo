@@ -2897,3 +2897,21 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .pagina-envio .cabeza-paso h2 { font-size: 19px; }
   .franja-envio dd { font-size: 16px; }
 }
+/* Página pública «Instalar la app de choferes» (/instalar): pensada para el celular del chofer. */
+.instalar { min-height: 100dvh; display: grid; place-items: start center; padding: 24px 16px 40px; background: var(--superficie-suave, #faf8f4); }
+.instalar-tarjeta { max-width: 480px; width: 100%; border-top: 4px solid var(--dorado); }
+.instalar-logo { width: 150px; height: auto; display: block; margin: 4px auto 12px; }
+.instalar h1 { text-align: center; color: var(--cafe); margin: 4px 0 8px; font-size: 1.4rem; }
+.instalar h2 { color: var(--cafe); font-size: 1.1rem; margin: 20px 0 8px; }
+.instalar-intro { text-align: center; color: #5f574d; margin: 0 0 16px; }
+.instalar-boton { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; font-size: 1.15rem; text-decoration: none; }
+.instalar-nota { text-align: center; margin: 8px 0 0; }
+.instalar-pasos { padding-left: 1.3em; margin: 0; line-height: 1.55; }
+.instalar-pasos li { margin-bottom: 10px; }
+.instalar-problemas { margin-top: 16px; border: 1px solid #e6dfd3; border-radius: 8px; padding: 10px 14px; }
+.instalar-problemas summary { cursor: pointer; font-weight: 600; color: var(--cafe); min-height: 32px; display: flex; align-items: center; }
+.instalar-problemas dt { font-weight: 600; margin-top: 10px; }
+.instalar-problemas dd { margin: 2px 0 0; color: #4a433b; }
+.instalar-qr { display: flex; gap: 14px; align-items: center; margin-top: 20px; padding-top: 16px; border-top: 1px solid #eee6da; }
+.instalar-qr p { margin: 0; }
+@media (max-width: 480px) { .instalar-qr { display: none; } }

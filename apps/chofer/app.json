@@ -24,7 +24,7 @@
         "backgroundColor": "#00963F"
       },
       "package": "bo.reynales.chofer",
-      "versionCode": 11,
+      "versionCode": 12,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
@@ -69,7 +69,8 @@
         }
       ],
       "expo-background-task",
-      "expo-updates"
+      "expo-updates",
+      "./plugins/arquitecturas"
     ],
     "extra": {
       "eas": {

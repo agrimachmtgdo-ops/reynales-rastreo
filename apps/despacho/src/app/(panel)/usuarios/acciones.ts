@@ -41,3 +41,22 @@ export async function guardarPersonal(id: string, _: Resultado | null, f: FormDa
   revalidatePath('/usuarios');
   return { ok: true, mensaje: `Guardado: ${nombre}, ${nombrePerfiles(perfiles)}${activo ? '' : ' (inactivo)'}.` };
 }
+
+/** ADMINISTRADOR: guarda el enlace de la última APK que abre la página pública /instalar. */
+export async function fijarEnlaceApp(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const enlace = texto(f, 'enlace') ?? '';
+  if (enlace && !/^https:\/\/\S+$/.test(enlace)) {
+    return { ok: false, mensaje: 'Revise el enlace.', campo: 'enlace', errorCampo: 'Debe empezar con https:// y no tener espacios.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_enlace_app_chofer', { p_enlace: enlace });
+  if (error) {
+    if (/fijar_enlace_app_chofer|PGRST202|42883/.test(`${error.code} ${error.message}`)) {
+      return { ok: false, mensaje: 'Falta aplicar la migración 20270117000100_enlace_app_chofer en Supabase.' };
+    }
+    return { ok: false, mensaje: error.message };
+  }
+  revalidatePath('/usuarios');
+  revalidatePath('/instalar');
+  return { ok: true, mensaje: enlace ? 'Listo: la página de instalación ya usa el enlace nuevo.' : 'Listo: se quitó el enlace de descarga.' };
+}
