@@ -13,7 +13,8 @@ const celda = (v: unknown) => {
 export async function GET(peticion: Request) {
   const p = new URL(peticion.url).searchParams;
   const { filas, error } = await buscarMisiones(
-    { q: p.get('q') ?? undefined, etapa: p.get('etapa') ?? undefined, desde: p.get('desde') ?? undefined, hasta: p.get('hasta') ?? undefined },
+    { q: p.get('q') ?? undefined, etapa: p.get('etapa') ?? undefined, desde: p.get('desde') ?? undefined, hasta: p.get('hasta') ?? undefined,
+      producto: p.get('producto') ?? undefined, vista: p.get('vista') ?? undefined },
     5000,
   );
   if (error) return new Response(`No se pudo exportar: ${error}`, { status: 500 });

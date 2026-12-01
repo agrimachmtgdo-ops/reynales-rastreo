@@ -8,8 +8,13 @@ export interface FiltrosMisiones {
   desde?: string;
   hasta?: string;
   producto?: string;
+  /** '' = activas (sin entregadas ni canceladas), 'entregadas' o 'todas'. Se ignora si se elige una etapa. */
+  vista?: string;
   pagina?: string;
 }
+
+/** Segmento de la lista: activas por defecto. */
+export const VISTAS_MISIONES: [string, string][] = [['', 'Activas'], ['entregadas', 'Entregadas'], ['todas', 'Todas']];
 
 /** Misiones por página en la lista. */
 export const POR_PAGINA = 50;
@@ -76,6 +81,8 @@ export async function buscarMisiones(
     consulta = consulta.or(condiciones.join(','));
   }
   if (filtros.etapa && (ETAPAS as readonly string[]).includes(filtros.etapa)) consulta = consulta.eq('etapa', filtros.etapa as Etapa);
+  else if (filtros.vista === 'entregadas') consulta = consulta.eq('etapa', 'entregado');
+  else if (filtros.vista !== 'todas') consulta = consulta.not('etapa', 'in', '(entregado,cancelado)');
   const desde = fechaValida(filtros.desde);
   const hasta = fechaValida(filtros.hasta);
   // Fechas en hora de Bolivia (UTC-4).
@@ -86,4 +93,22 @@ export async function buscarMisiones(
   const { data, error, count } = await consulta;
   if (error) return { filas: [], total: 0, error: error.message };
   return { filas: (data ?? []) as unknown as FilaMision[], total: count ?? (data ?? []).length };
+}
+
+export interface MisionActiva {
+  etapa: Etapa;
+  entrega_comprometida: string | null;
+  destino: { pais: string } | null;
+  documentos: { tipo: string; etiqueta: string | null; reemplazado_por: string | null }[];
+}
+
+/** Misiones abiertas (sin entregadas ni canceladas) con lo justo para las cifras de arriba de la lista. */
+export async function misionesActivas(): Promise<MisionActiva[]> {
+  const supabase = await crearClienteServidor();
+  const { data } = await supabase
+    .from('misiones')
+    .select('etapa, entrega_comprometida, destino:ubicaciones!misiones_destino_id_fkey(pais), documentos(tipo, etiqueta, reemplazado_por)')
+    .not('etapa', 'in', '(entregado,cancelado)')
+    .limit(1000);
+  return (data ?? []) as unknown as MisionActiva[];
 }

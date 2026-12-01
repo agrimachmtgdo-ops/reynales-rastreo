@@ -2733,3 +2733,59 @@ td:first-child > a.celda-cliente { font-weight: 400; }
   .paso-solicitud .form-anular { margin-top: 8px; }
   .pagina-envio .pedir-camiones { padding: 0 14px; }
 }
+
+/* ---- Lista de Misiones (rediseño 2026-12): reutiliza cabecera, cifras y tabla de Pedidos ---- */
+.contenido:has(.pagina-misiones) { max-width: none; }
+.pagina-misiones { display: flex; flex-direction: column; gap: 20px; }
+.filtros-mision .buscador-pedidos { flex: 1 1 180px; }
+.filtros-mision .filtro-cliente { flex: 0 1 150px; }
+.fechas-mision { display: inline-flex; align-items: center; gap: 6px; color: var(--gris); }
+.fechas-mision label { margin: 0; }
+.fechas-mision input { min-height: 42px; width: 136px; padding-left: 8px; padding-right: 6px; }
+.lista-misiones { min-width: 980px; }
+.lista-misiones .sub-celda { white-space: normal; }
+.lista-misiones td:first-child .sub-celda, td[data-etiqueta="Documentos"] .sub-celda { white-space: nowrap; }
+.lista-misiones td[data-etiqueta="Camiones y carga"] { min-width: 190px; }
+.lista-misiones td { vertical-align: top; }
+.lista-misiones td a.codigo-mision { font-weight: 700; color: var(--verde-oscuro); letter-spacing: 0; text-decoration: none; }
+.lista-misiones td a.codigo-mision:hover { text-decoration: underline; }
+.lista-misiones .sub-celda a { color: var(--gris); font-weight: 400; }
+.lista-misiones .sub-celda a:hover { color: var(--verde-oscuro); }
+.lista-misiones .celda-cliente { min-width: 240px; align-items: flex-start; }
+.lista-misiones .celda-cliente .sub-celda { white-space: normal; }
+.lista-misiones .celda-fecha strong { display: block; color: var(--tinta); }
+.lista-misiones .celda-fecha strong.texto-atrasado { color: var(--rojo); }
+.lista-misiones .dato-principal { font-weight: 700; }
+.lista-misiones .celda-estado .sub-celda { margin-top: 6px; }
+.chip-mision {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 2px 10px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 700; white-space: nowrap; line-height: 1.5;
+}
+.chip-mision.m-verde { background: #ecf7f0; color: #00692c; }
+.chip-mision.m-dorado { background: #fdf3d0; color: #6b4e00; }
+.chip-mision.m-rojo { background: #fbecea; color: var(--rojo); }
+td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
+.paginas-mision { display: flex; align-items: center; gap: 8px; }
+.paginas-mision .boton { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+.paginas-mision .deshabilitado { opacity: .5; pointer-events: none; }
+@media (max-width: 900px) {
+  .filtros-mision .filtro-cliente { flex: 1 1 45%; }
+  .fechas-mision { flex: 1 1 100%; }
+  .fechas-mision label { flex: 1; }
+  .fechas-mision input { width: 100%; }
+}
+@media (max-width: 640px) {
+  .lista-misiones { min-width: 0; }
+  .lista-misiones td[data-etiqueta] {
+    display: grid; grid-template-columns: 92px minmax(0, 1fr); column-gap: 12px; row-gap: 2px;
+    justify-items: start; align-items: start; text-align: left; padding: 6px 0;
+  }
+  .lista-misiones td[data-etiqueta]::before { grid-row: 1 / span 4; }
+  .lista-misiones .sub-celda, .lista-misiones td:first-child .sub-celda, .lista-misiones .celda-cliente .sub-celda { display: block; margin-left: 0; white-space: normal; }
+  .lista-misiones td:first-child a.codigo-mision { display: block; margin-bottom: 2px; }
+  .lista-misiones td:first-child .sub-celda { display: inline; margin-right: 10px; }
+  .lista-misiones td[data-etiqueta="Camiones y carga"] { min-width: 0; }
+  .lista-misiones .chip-mision, .lista-misiones .celda-estado .sub-celda { margin: 2px 0 0; }
+  .lista-misiones .celda-cliente { min-width: 0; gap: 10px; }
+  .lista-misiones .inicial-cliente { width: 32px; height: 32px; font-size: 12px; }
+}

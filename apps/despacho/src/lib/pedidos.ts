@@ -120,3 +120,11 @@ export function resumenDespacho(toneladas: number, camionesNecesarios: number | 
     camionesSaldo: porCamion > 0 ? Math.ceil(saldo / porCamion - 0.03) : 0,
   };
 }
+
+/** Dos letras del cliente para el círculo («Molinos Rosa Blanca» → MR). */
+export const inicialesCliente = (n: string) => {
+  const p = n.split(/\s+/).filter((x) => /\p{L}/u.test(x) && !/^(s\.?a\.?c?\.?|s\.?r\.?l\.?|ltda\.?)$/i.test(x));
+  return ((p[0]?.[0] ?? '') + (p[1]?.[0] ?? p[0]?.[1] ?? '')).toUpperCase() || '?';
+};
+/** Color fijo por cliente (cuatro tonos de la marca). */
+export const tono = (n: string) => [...n].reduce((s, c) => s + c.charCodeAt(0), 0) % 4;
