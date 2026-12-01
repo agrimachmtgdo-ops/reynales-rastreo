@@ -2296,3 +2296,115 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
 @media (min-width: 901px) and (max-width: 1200px) {
   .tablero { grid-template-columns: minmax(0, 1fr) 340px; }
 }
+
+/* ===== Pedidos: lista rediseñada (Subframe «Pedidos - v2 escritorio») ===== */
+.contenido:has(.pagina-pedidos) { max-width: none; }
+.pagina-pedidos { display: flex; flex-direction: column; gap: 20px; }
+.cabecera-pagina { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.cabecera-pagina h1 { margin: 0 0 4px; font-size: 28px; color: var(--tinta); }
+.cabecera-pagina .ayuda { margin: 0; }
+.cabecera-pagina .botones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cabecera-pagina .boton { display: inline-flex; align-items: center; min-height: 42px; }
+.enlace-plantilla {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 12px; border-radius: 10px;
+  font-weight: 600; font-size: 15px; text-decoration: none; color: var(--cafe); transition: background-color .15s ease;
+}
+.enlace-plantilla:hover { background: #efe8dc; }
+
+.cifras-pedidos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cifra-pedido {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 20px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio);
+}
+.cifra-pedido .cifra-titulo { font-size: 13px; font-weight: 600; color: var(--gris); }
+.cifra-pedido strong { font-size: 28px; line-height: 1.15; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.cifra-pedido .cifra-detalle { font-size: 13px; color: var(--gris); }
+.cifra-pedido.cifra-bien { background: #ecf7f0; border-color: #b7e0c6; }
+.cifra-pedido.cifra-bien .cifra-titulo, .cifra-pedido.cifra-bien .cifra-detalle { color: #00692c; }
+.cifra-pedido.cifra-bien strong { color: #007a33; }
+.cifra-pedido.cifra-atencion, .cifra-pedido.cifra-dorada { background: #fdf6e0; border-color: var(--dorado); }
+.cifra-pedido.cifra-atencion .cifra-titulo, .cifra-pedido.cifra-atencion .cifra-detalle,
+.cifra-pedido.cifra-dorada .cifra-titulo, .cifra-pedido.cifra-dorada .cifra-detalle { color: var(--cafe); }
+.cifra-pedido.cifra-alerta { background: #fbecea; border-color: #ebb9b3; }
+.cifra-pedido.cifra-alerta .cifra-detalle { color: var(--rojo); font-weight: 600; }
+
+.tarjeta-tabla-pedidos { padding: 0; margin: 0; overflow: hidden; }
+.filtros-pedidos { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 20px; border-bottom: 1px solid var(--borde); }
+.buscador-pedidos { position: relative; flex: 1 1 320px; margin: 0; }
+.buscador-pedidos svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--gris); pointer-events: none; }
+.buscador-pedidos input { width: 100%; min-height: 42px; padding-left: 38px; background: var(--superficie-suave); }
+.segmento-estado { display: inline-flex; padding: 3px; gap: 2px; background: var(--superficie-suave); border: 1px solid var(--borde); border-radius: 10px; }
+.segmento-estado a {
+  display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 8px;
+  font-size: 13.5px; font-weight: 600; color: var(--gris); text-decoration: none; transition: background-color .15s ease, color .15s ease;
+}
+.segmento-estado a:hover { color: var(--tinta); }
+.segmento-estado a.activo { background: var(--superficie); color: var(--tinta); box-shadow: var(--sombra-1); }
+.filtro-cliente { margin: 0; flex: 0 1 240px; }
+.filtro-cliente select { width: 100%; min-height: 42px; }
+.vacio-pedidos { margin: 0; padding: 28px 20px; color: var(--gris); text-align: center; }
+
+.tabla-pedidos { min-width: 980px; }
+.tabla-pedidos th { padding: 12px; font-size: 12.5px; text-transform: none; letter-spacing: 0; color: var(--cafe); background: var(--superficie-suave); }
+.tabla-pedidos td { padding: 14px 12px; vertical-align: middle; font-size: 14.5px; }
+.tabla-pedidos tbody tr { transition: background-color .15s ease; }
+.tabla-pedidos tbody tr:hover td { background: #fbf8f3; }
+.tabla-pedidos .sub-celda { display: block; font-size: 13px; color: var(--gris); white-space: nowrap; }
+.tabla-pedidos td:nth-child(2) { white-space: nowrap; }
+.tabla-pedidos .sub-celda.plazo-cerca { color: #8a5a00; }
+.tabla-pedidos .sub-celda.plazo-vencido { color: var(--rojo); }
+.celda-cliente { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--tinta); min-width: 220px; }
+.celda-cliente .sub-celda { white-space: normal; }
+.tabla-pedidos th:first-child, .tabla-pedidos td:first-child { padding-left: 20px; }
+.tabla-pedidos th:last-child, .tabla-pedidos td:last-child { padding-right: 20px; }
+.celda-cliente strong { display: block; color: var(--tinta); }
+.celda-cliente:hover strong { color: var(--verde-oscuro); text-decoration: underline; }
+td:first-child > a.celda-cliente { font-weight: 400; }
+.inicial-cliente {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; color: var(--cafe); background: #efe6d8;
+}
+.inicial-cliente.tono-1 { background: #fbefc7; }
+.inicial-cliente.tono-2 { background: #dcf0e3; color: #00692c; }
+.inicial-cliente.tono-3 { background: #ead9c6; }
+.celda-destino { display: inline-flex; align-items: center; gap: 8px; }
+.celda-destino .incoterm { border: 1px solid var(--borde); margin: 0; }
+.celda-programado { display: flex; flex-direction: column; gap: 6px; min-width: 140px; }
+.cifras-programado { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; white-space: nowrap; }
+.cifras-programado .pct-ok { color: #007a33; font-weight: 700; }
+.cifras-programado .pct-falta { color: #8a5a00; font-weight: 700; }
+.celda-programado .barra-programado { width: 100%; height: 6px; }
+.celda-fecha { white-space: nowrap; }
+.tabla-pedidos .celda-estado { text-align: right; }
+.tabla-pedidos .etiqueta { border-radius: 999px; padding: 4px 12px; font-size: 12.5px; font-weight: 700; }
+.pie-tabla-pedidos {
+  display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 20px;
+  background: var(--superficie-suave); border-top: 1px solid var(--borde); font-size: 13px; color: var(--gris);
+}
+.pie-tabla-pedidos strong { color: var(--tinta); }
+
+@media (max-width: 1100px) { .cifras-pedidos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) {
+  .cabecera-pagina .botones { width: 100%; }
+  .cabecera-pagina .boton { flex: 1 1 auto; justify-content: center; }
+  .filtro-cliente { flex: 1 1 100%; }
+}
+@media (max-width: 640px) {
+  .cifras-pedidos { gap: 10px; }
+  .cifra-pedido { padding: 12px 14px; }
+  .cifra-pedido strong { font-size: 22px; }
+  .segmento-estado { width: 100%; }
+  .segmento-estado a { flex: 1; justify-content: center; padding: 0 6px; }
+  .tarjeta-tabla-pedidos { background: transparent; border: 0; box-shadow: none; overflow: visible; }
+  .filtros-pedidos { padding: 0 0 12px; border: 0; }
+  .tabla-pedidos { min-width: 0; }
+  .tabla-pedidos td { padding: 4px 0; }
+  .tabla-pedidos td:first-child { padding-bottom: 8px; }
+  .tabla-pedidos .sub-celda { display: inline; margin-left: 6px; }
+  .celda-cliente .sub-celda { display: block; margin-left: 0; }
+  .celda-programado { min-width: 0; width: 60%; }
+  .pie-tabla-pedidos { border-radius: 10px; border: 1px solid var(--borde); }
+}
+@media print {
+  .filtros-pedidos, .cabecera-pagina .botones { display: none; }
+}
