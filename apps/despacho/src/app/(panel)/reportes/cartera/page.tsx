@@ -4,7 +4,7 @@ import { cargarCartera } from '@/lib/carteraServidor';
 import {
   calcularPedido, carteraPor, cargasVencidas, DIAS_RIESGO, proximasCargas, resumirCartera, type CalculoPedido, type GrupoCartera,
 } from '@/lib/cartera';
-import { ESTADO_PEDIDO, formatoFecha } from '@/lib/pedidos';
+import { ESTADO_PEDIDO, formatoFecha, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { hoyBolivia } from '@/lib/reportes';
 import NavReportes from '@/componentes/NavReportes';
 import BotonImprimir from '@/componentes/BotonImprimir';
@@ -17,52 +17,67 @@ const tn = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 
 const uuid = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined);
 const diaSemana = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 
-function Cifra({ titulo, valor, detalle, alerta }: { titulo: string; valor: string; detalle?: string; alerta?: boolean }) {
-  return (
-    <div className={alerta ? 'cifra cifra-alerta' : 'cifra'}>
-      <span className="cifra-titulo">{titulo}</span>
-      <span className="cifra-valor">{valor}</span>
-      {detalle && <span className="cifra-detalle">{detalle}</span>}
-    </div>
-  );
-}
-
 /** Barra de avance: entregado (verde), en camino (dorado) y saldo (gris). */
-function Avance({ pedidas, entregadas, enviadas }: { pedidas: number; entregadas: number; enviadas: number }) {
+function Avance({ pedidas, entregadas, enviadas, ancho = false }: { pedidas: number; entregadas: number; enviadas: number; ancho?: boolean }) {
   if (pedidas <= 0) return null;
   const pe = Math.min(100, (entregadas / pedidas) * 100);
   const pc = Math.min(100 - pe, ((enviadas - entregadas) / pedidas) * 100);
   return (
-    <span className="avance-cartera" role="img" aria-label={`${Math.round((enviadas / pedidas) * 100)} % despachado`}>
+    <span className={`avance-cartera${ancho ? ' ancho' : ''}`} role="img" aria-label={`${Math.round((enviadas / pedidas) * 100)} % despachado`}>
       <span className="parte entregado" style={{ width: `${pe}%` }} />
       <span className="parte en-camino" style={{ width: `${Math.max(0, pc)}%` }} />
     </span>
   );
 }
 
-function TablaGrupo({ titulo, columna, grupos }: { titulo: string; columna: string; grupos: GrupoCartera[] }) {
+const iniciales = (t: string) => {
+  const p = t.replace(/\b(S\.?A\.?|S\.?R\.?L\.?|LTDA\.?)(?=\s|$)/gi, '').trim().split(/\s+/).filter(Boolean);
+  return ((p.length > 1 ? (p[0]![0] ?? '') + (p[1]![0] ?? '') : (p[0] ?? '').slice(0, 2)) || '·').toUpperCase();
+};
+
+function TablaGrupo({ titulo, columna, grupos, enRiesgo, avatar = false }: { titulo: string; columna: string; grupos: GrupoCartera[]; enRiesgo: Set<string>; avatar?: boolean }) {
   return (
-    <div>
-      <h2>{titulo}</h2>
-      <div className="tabla-desplazable"><table className="tabla-tarjetas">
+    <section className="tarjeta tarjeta-tabla-reporte">
+      <div className="encabezado-bloque">
+        <div>
+          <p className="antetitulo-reportes">Detalle</p>
+          <h2>{titulo}</h2>
+        </div>
+        <p className="ayuda leyenda-cartera">
+          <span className="muestra entregado" /> Entregado <span className="muestra en-camino" /> En camino <span className="muestra saldo" /> Saldo
+        </p>
+      </div>
+      <div className="tabla-desplazable"><table className="tabla-tarjetas tabla-saldo">
         <thead><tr>
-          <th>{columna}</th><th className="numero">Pedidos</th><th className="numero">Pedido</th><th className="numero">Despachado</th>
-          <th className="numero">Entregado</th><th className="numero">Saldo</th><th className="numero">Sin programar</th><th className="numero">Atrasados</th>
+          <th>{columna}</th><th>Avance</th><th className="numero">Pedido</th><th className="numero">Despachado</th>
+          <th className="numero">Saldo</th><th className="numero">Sin programar</th><th>Estado</th>
         </tr></thead>
-        <tbody>{grupos.map((g) => (
-          <tr key={g.clave}>
-            <td>{g.nombre}<Avance pedidas={g.pedidas} entregadas={g.entregadas} enviadas={g.enviadas} /></td>
-            <td data-etiqueta="Pedidos" className="numero">{g.pedidos}</td>
-            <td data-etiqueta="Pedido" className="numero">{tn(g.pedidas)}</td>
-            <td data-etiqueta="Despachado" className="numero">{tn(g.enviadas)}</td>
-            <td data-etiqueta="Entregado" className="numero">{tn(g.entregadas)}</td>
-            <td data-etiqueta="Saldo" className="numero"><strong>{tn(g.saldo)}</strong></td>
-            <td data-etiqueta="Sin programar" className={`numero${g.sinProgramar > 0 ? ' docs-faltan' : ''}`}>{g.sinProgramar > 0 ? tn(g.sinProgramar) : '—'}</td>
-            <td data-etiqueta="Atrasados" className={`numero${g.atrasados > 0 ? ' docs-faltan' : ''}`}>{g.atrasados || '—'}</td>
-          </tr>
-        ))}</tbody>
+        <tbody>{grupos.map((g) => {
+          const estado = g.atrasados > 0 ? 'atrasado' : enRiesgo.has(g.clave) ? 'riesgo' : 'al-dia';
+          return (
+            <tr key={g.clave} className={estado === 'atrasado' ? 'fila-bajo' : undefined}>
+              <td>
+                <span className="celda-nombre">
+                  {avatar && <span className={`avatar-iniciales ${estado}`} aria-hidden="true">{iniciales(g.nombre)}</span>}
+                  <span><strong>{g.nombre}</strong><small>{g.pedidos} {g.pedidos === 1 ? 'pedido' : 'pedidos'}</small></span>
+                </span>
+              </td>
+              <td data-etiqueta="Avance" className="celda-avance">
+                <Avance pedidas={g.pedidas} entregadas={g.entregadas} enviadas={g.enviadas} ancho />
+                <small>{g.pedidas > 0 ? Math.round((g.enviadas / g.pedidas) * 100) : 0} % despachado</small>
+              </td>
+              <td data-etiqueta="Pedido" className="numero">{tn(g.pedidas)}</td>
+              <td data-etiqueta="Despachado" className="numero">{tn(g.enviadas)}</td>
+              <td data-etiqueta="Saldo" className={`numero${estado === 'atrasado' ? ' texto-bajo' : ''}`}><strong>{tn(g.saldo)}</strong></td>
+              <td data-etiqueta="Sin programar" className={`numero${g.sinProgramar > 0 ? ' docs-faltan' : ''}`}>{g.sinProgramar > 0 ? tn(g.sinProgramar) : '—'}</td>
+              <td data-etiqueta="Estado">
+                <span className={`ficha-estado-cartera ${estado}`}>{estado === 'atrasado' ? `${g.atrasados} atrasado${g.atrasados === 1 ? '' : 's'}` : estado === 'riesgo' ? 'En riesgo' : 'Al día'}</span>
+              </td>
+            </tr>
+          );
+        })}</tbody>
       </table></div>
-    </div>
+    </section>
   );
 }
 
@@ -86,6 +101,9 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
   const dias = proximasCargas(pedidos, hoy);
   const sinProgramar = pedidos.filter((p) => p.sinProgramar > 0);
   const hayFiltros = !!(filtro.cliente || filtro.producto);
+  const saldoAtrasado = atrasados.reduce((t, p) => t + p.saldo, 0);
+  const riesgoCliente = new Set(riesgo.map((e) => e.pedido.cliente_id));
+  const riesgoProducto = new Set(riesgo.map((e) => e.pedido.producto));
   const q = new URLSearchParams();
   if (filtro.cliente) q.set('cliente', filtro.cliente);
   if (filtro.producto) q.set('producto', filtro.producto);
@@ -99,41 +117,52 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
           {permisos.soloClientesPropios && ' Ve solo los clientes a su cargo.'}
         </>}
         acciones={<>
-          <a className="boton secundario" href={`/reportes/cartera/exportar?${q.toString()}`}>Exportar a Excel (CSV)</a>
-          <BotonImprimir principal />
+          <a className="boton secundario" href={`/reportes/cartera/exportar?${q.toString()}`}>Excel (CSV)</a>
+          <BotonImprimir principal texto="Imprimir" />
         </>} />
-      <section className="tarjeta">
-        <FiltrosAutomaticos className="filtros-reporte no-imprimir">
-          <label>Cliente
-            <select name="cliente" defaultValue={filtro.cliente ?? ''}>
-              <option value="">Todos</option>
-              {(clientes ?? []).map((c) => <option key={c.id} value={c.id}>{c.razon_social}</option>)}
-            </select>
-          </label>
-          <label>Producto
-            <select name="producto" defaultValue={filtro.producto ?? ''}>
-              <option value="">Todos</option>
-              {(productos ?? []).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-            </select>
-          </label>
-          <div className="acciones-filtro">
-            <button className="boton">Aplicar</button>
-            {hayFiltros && <Link href="/reportes/cartera" className="enlace-cancelar">Quitar filtros</Link>}
-          </div>
-        </FiltrosAutomaticos>
+      <FiltrosAutomaticos className="filtros-reporte barra-filtros no-imprimir">
+        <label>Cliente
+          <select name="cliente" defaultValue={filtro.cliente ?? ''}>
+            <option value="">Todos</option>
+            {(clientes ?? []).map((c) => <option key={c.id} value={c.id}>{c.razon_social}</option>)}
+          </select>
+        </label>
+        <label>Producto
+          <select name="producto" defaultValue={filtro.producto ?? ''}>
+            <option value="">Todos</option>
+            {(productos ?? []).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+          </select>
+        </label>
+        <div className="acciones-filtro">
+          <button className="boton">Aplicar</button>
+          {hayFiltros && <Link href="/reportes/cartera" className="enlace-cancelar">Quitar filtros</Link>}
+        </div>
+      </FiltrosAutomaticos>
 
-        {error ? <p className="mensaje-error">No se pudo armar la cartera: {error}</p> : (
-          <div className="cifras">
-            <Cifra titulo="Pedidos abiertos" valor={String(r.pedidos)} detalle={borradores ? `más ${borradores} en borrador (no se cuentan)` : undefined} />
-            <Cifra titulo="Pedido" valor={tn(r.pedidas)} />
-            <Cifra titulo="Despachado" valor={tn(r.enviadas)} detalle={`${tn(r.entregadas)} entregadas · ${tn(r.enCamino)} en camino`} />
-            <Cifra titulo="Saldo por despachar" valor={tn(r.saldo)} />
-            <Cifra titulo="Sin programar" valor={tn(r.sinProgramar)} detalle="pedido que aún no tiene envío" alerta={r.sinProgramar > 0} />
-            <Cifra titulo="Pedidos atrasados" valor={String(r.atrasados)} detalle="fecha vencida con saldo" alerta={r.atrasados > 0} />
-            <Cifra titulo="En riesgo" valor={String(r.enRiesgo)} detalle={`vencen en ${DIAS_RIESGO} días y no salió ningún camión`} alerta={r.enRiesgo > 0} />
+      {error ? <p className="mensaje-error tarjeta">No se pudo armar la cartera: {error}</p> : (
+        <>
+          <div className="franja-cifras">
+            <div><span>Pedidos abiertos</span><strong>{r.pedidos}</strong><small>{borradores ? `más ${borradores} en borrador` : 'confirmados y en ejecución'}</small></div>
+            <div><span>Pedido</span><strong>{tn(r.pedidas)}</strong><small>total de la cartera</small></div>
+            <div><span>Despachado</span><strong className="texto-cumple">{tn(r.enviadas)}</strong><small>{tn(r.entregadas)} entregadas · {tn(r.enCamino)} en camino</small></div>
+            <div className="destacada"><span>Saldo por despachar</span><strong>{tn(r.saldo)}</strong><small>≈ {Math.ceil(r.saldo / TONELADAS_POR_CAMION)} camiones de {TONELADAS_POR_CAMION} t</small></div>
           </div>
-        )}
-      </section>
+          <div className="avisos-cartera">
+            <a href="#atencion" className={`aviso-cartera atrasado${r.atrasados ? '' : ' vacio'}`}>
+              <b>{r.atrasados}</b>
+              <span><strong>Pedidos atrasados</strong><small>Fecha vencida con saldo{r.atrasados ? ` · ${tn(saldoAtrasado)}` : ''}</small></span>
+            </a>
+            <a href="#atencion" className={`aviso-cartera riesgo${r.enRiesgo ? '' : ' vacio'}`}>
+              <b>{r.enRiesgo}</b>
+              <span><strong>En riesgo</strong><small>Vencen en {DIAS_RIESGO} días y no salió ningún camión</small></span>
+            </a>
+            <a href="#atencion" className={`aviso-cartera sin-programar${r.sinProgramar ? '' : ' vacio'}`}>
+              <b>{tn(r.sinProgramar).replace(' t', '')}<small>t</small></b>
+              <span><strong>Sin programar</strong><small>Pedido que aún no tiene envío</small></span>
+            </a>
+          </div>
+        </>
+      )}
 
       {!error && pedidos.length === 0 && (
         <section className="tarjeta"><p>No hay pedidos confirmados ni en ejecución{hayFiltros ? ' con estos filtros' : ''}.</p></section>
@@ -142,7 +171,7 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
       {pedidos.length > 0 && (
         <>
           {(atrasados.length > 0 || riesgo.length > 0 || noSalieron.length > 0 || sinProgramar.length > 0) && (
-            <section className="tarjeta">
+            <section id="atencion" className="tarjeta">
               <h2 style={{ marginTop: 0 }}>Requieren atención</h2>
               {atrasados.length > 0 && (
                 <>
@@ -218,9 +247,9 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
             <h2 style={{ marginTop: 0 }}>Próximas 2 semanas en fábrica</h2>
             <p className="ayuda">Envíos con carga planificada desde hoy, con lo que falta despachar y los camiones que faltan salir.</p>
             {dias.length === 0 ? <p>No hay cargas planificadas en los próximos 14 días.</p> : (
-              <div className="dias-carga">
+              <div className="dias-cartera">
                 {dias.map((d) => (
-                  <div key={d.fecha} className="dia-carga">
+                  <div key={d.fecha} className="dia-cartera">
                     <h3>{diaSemana(d.fecha)} <span className="ayuda-campo" style={{ display: 'inline' }}>· {tn(d.toneladas)} · {d.camiones} {d.camiones === 1 ? 'camión' : 'camiones'}</span></h3>
                     <ul className="lista-simple">
                       {d.envios.map((e) => (
@@ -236,10 +265,8 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
             )}
           </section>
 
-          <section className="tarjeta grupos-cartera">
-            <TablaGrupo titulo="Por cliente" columna="Cliente" grupos={carteraPor(pedidos, 'cliente')} />
-            <TablaGrupo titulo="Por producto" columna="Producto" grupos={carteraPor(pedidos, 'producto')} />
-          </section>
+          <TablaGrupo titulo="Saldo por cliente" columna="Cliente" grupos={carteraPor(pedidos, 'cliente')} enRiesgo={riesgoCliente} avatar />
+          <TablaGrupo titulo="Saldo por producto" columna="Producto" grupos={carteraPor(pedidos, 'producto')} enRiesgo={riesgoProducto} />
 
           <section className="tarjeta">
             <h2 style={{ marginTop: 0 }}>Detalle por pedido ({pedidos.length})</h2>

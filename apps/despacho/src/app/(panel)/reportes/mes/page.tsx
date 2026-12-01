@@ -7,6 +7,7 @@ import { mesVecino, nombreMes } from '@/lib/tendencia';
 import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
 import NavReportes from '@/componentes/NavReportes';
 import BotonImprimir from '@/componentes/BotonImprimir';
+import SelectorMes from '@/componentes/SelectorMes';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +26,23 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
   const transportistas = d.esComercial ? [] : fichasTransportistas(d.filas, d.metas.senal_pct / 100);
   const mesHoy = hoy.slice(0, 7);
 
+  const secciones = [
+    { id: 'cifras', titulo: 'Cifras del mes' },
+    { id: 'cumplimiento', titulo: 'Cumplimiento por cliente' },
+    { id: 'entregas', titulo: 'Entregas por cliente' },
+    ...(transportistas.length > 0 ? [{ id: 'transportistas', titulo: 'Transportistas' }] : []),
+  ];
+  const n = (id: string) => secciones.findIndex((x) => x.id === id) + 1;
+  const tonoCambio = (i: (typeof indicadores)[number]) => (!i.meta || !i.cambio ? undefined : i.cambio.startsWith('+') ? 'texto-cumple' : i.cambio.startsWith('−') ? 'texto-bajo' : undefined);
+  const Encabezado = ({ id }: { id: string }) => (
+    <div className="encabezado-bloque">
+      <div>
+        <p className="antetitulo-reportes">Sección {n(id)}</p>
+        <h2>{secciones[n(id) - 1]!.titulo}</h2>
+      </div>
+    </div>
+  );
+
   return (
     <>
       <NavReportes activa="mes" esComercial={d.esComercial} veCostos={d.veCostos} logo
@@ -34,102 +52,112 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
           Generado el {formatoFecha(hoy)}.{d.esComercial ? ' Incluye solo sus clientes.' : ''}
         </>}
         acciones={<>
-          <Link className="boton secundario" href={`/reportes/mes?mes=${mesVecino(mes, -1)}`}>← {nombreMes(mesVecino(mes, -1))}</Link>
-          {mes < mesHoy && <Link className="boton secundario" href={`/reportes/mes?mes=${mesVecino(mes, 1)}`}>{nombreMes(mesVecino(mes, 1))} →</Link>}
-          <a className="boton secundario" href={`/reportes/mes/exportar?mes=${mes}`}>Descargar Excel</a>
-          <BotonImprimir principal />
+          <SelectorMes nombre={nombreMes(mes).replace(/^./, (c) => c.toUpperCase())} anterior={mesVecino(mes, -1)}
+            siguiente={mes < mesHoy ? mesVecino(mes, 1) : null} href={(m) => `/reportes/mes?mes=${m}`}
+            textoAnterior={nombreMes(mesVecino(mes, -1))} textoSiguiente={nombreMes(mesVecino(mes, 1))} />
+          <a className="boton secundario" href={`/reportes/mes/exportar?mes=${mes}`}>Excel</a>
+          <BotonImprimir principal texto="Imprimir o PDF" />
         </>} />
-      <section className="tarjeta reporte-mes">
-        {d.error && <p className="mensaje-error">Algunas cifras no se pudieron calcular: {d.error}</p>}
+      {d.error && <p className="mensaje-error tarjeta">Algunas cifras no se pudieron calcular: {d.error}</p>}
 
-        <h2 className="titulo-grupo">Cifras del mes</h2>
-        <div className="tabla-desplazable"><table className="tabla-indicadores">
-          <thead><tr><th>Indicador</th><th className="numero">{nombreMes(mes, true)}</th><th className="numero">{nombreMes(mesVecino(mes, -1), true)}</th><th className="numero">Cambio</th><th className="numero">Meta</th><th>Sobre</th></tr></thead>
-          <tbody>{indicadores.map((i) => (
-            <tr key={i.nombre}>
-              <td>{i.nombre}</td>
-              <td className="numero"><strong className={i.estado === 'bajo' ? 'texto-bajo' : i.estado === 'cumple' ? 'texto-cumple' : undefined}>{i.actual}</strong>
-                {i.estado && <span className="sr-only">{i.estado === 'cumple' ? ' (cumple la meta)' : ' (bajo la meta)'}</span>}</td>
-              <td className="numero">{i.anterior}</td>
-              <td className="numero">{i.cambio ?? '—'}</td>
-              <td className="numero">{i.meta ? `${i.meta} ${i.estado === 'cumple' ? '✓' : i.estado === 'bajo' ? '✗' : ''}` : '—'}</td>
-              <td className="ayuda-celda">{i.base}</td>
-            </tr>
-          ))}</tbody>
-        </table></div>
-        {d.filas.length > 0 && d.filas.length < MINIMO_REPRESENTATIVO && (
-          <p className="clave-aviso">Pocos datos todavía ({d.filas.length} entregas): los porcentajes pueden cambiar mucho con cada envío.</p>
-        )}
+      <div className="reporte-mes-rejilla">
+        <div className="reporte-mes-principal">
+          <section id="cifras" className="tarjeta reporte-mes tarjeta-tabla-reporte">
+            <Encabezado id="cifras" />
+            <div className="tabla-desplazable"><table className="tabla-cifras-mes">
+              <thead><tr><th>Indicador</th><th className="numero">{nombreMes(mes, true)}</th><th className="numero">{nombreMes(mesVecino(mes, -1), true)}</th><th className="numero">Cambio</th><th className="numero">Meta</th></tr></thead>
+              <tbody>{indicadores.map((i) => (
+                <tr key={i.nombre} className={i.estado === 'bajo' ? 'fila-bajo' : undefined}>
+                  <td><strong>{i.nombre}</strong><small>{i.base}</small></td>
+                  <td className="numero valor-mes"><strong className={i.estado === 'bajo' ? 'texto-bajo' : i.estado === 'cumple' ? 'texto-cumple' : undefined}>{i.actual}</strong>
+                    {i.estado && <span className="sr-only">{i.estado === 'cumple' ? ' (cumple la meta)' : ' (bajo la meta)'}</span>}</td>
+                  <td className="numero valor-anterior">{i.anterior}</td>
+                  <td className={`numero valor-cambio ${tonoCambio(i) ?? ''}`}>{i.cambio ?? '—'}</td>
+                  <td className="numero">{i.meta ? <span className={`ficha-meta ${i.estado ?? ''}`}>{i.estado === 'cumple' ? '✓ ' : i.estado === 'bajo' ? '✗ ' : ''}{i.meta}</span> : '—'}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+            {d.filas.length > 0 && d.filas.length < MINIMO_REPRESENTATIVO && (
+              <p className="clave-aviso">Pocos datos todavía ({d.filas.length} entregas): los porcentajes pueden cambiar mucho con cada envío.</p>
+            )}
+          </section>
 
-        {notas.length > 0 && (
-          <div className="hallazgos">
-            <h2 className="titulo-grupo">Lo más importante del mes</h2>
-            <ul>{notas.map((n) => <li key={n.texto} className={`hallazgo ${n.tono}`}>{n.texto}</li>)}</ul>
-          </div>
-        )}
-      </section>
+          <section id="cumplimiento" className="tarjeta reporte-mes">
+            <Encabezado id="cumplimiento" />
+            {porCliente.length === 0 ? <p className="ayuda">No hay envíos del programa con fecha comprometida en el mes.</p> : (
+              <div className="tabla-desplazable"><table>
+                <thead><tr><th>Cliente</th><th className="numero">Envíos</th><th className="numero">OTIF</th><th className="numero">A tiempo</th><th className="numero">Completo</th><th className="numero">TN faltantes</th></tr></thead>
+                <tbody>{porCliente.map((c) => (
+                  <tr key={c.cliente_id}>
+                    <td><strong>{c.cliente}</strong></td><td className="numero">{c.medidos}</td><td className="numero">{formatoPct(c.pctOtif)}</td>
+                    <td className="numero">{formatoPct(c.pctATiempo)}</td><td className="numero">{formatoPct(c.pctCompleto)}</td><td className="numero">{formatoTn(c.toneladasFaltantes)}</td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            )}
+            {fallas.length > 0 && (
+              <div className="rejilla-dos">
+                <div>
+                  <h3>Causas de las fallas</h3>
+                  <ul className="lista-simple">{causas.map((c) => <li key={c.causa}>{c.nombre}: <strong>{c.fallas}</strong> ({formatoPct(c.pct)})</li>)}</ul>
+                </div>
+                <div>
+                  <h3>Envíos fuera de OTIF</h3>
+                  <ul className="lista-simple">{fallas.slice(0, 10).map((e) => (
+                    <li key={e.envio_id}>{e.pedido_codigo} · envío {e.numero} · {e.cliente}: {motivoFalla(e)}{e.causa ? ` (${textoCausa(e.causa)})` : ''}</li>
+                  ))}{fallas.length > 10 && <li>… y {fallas.length - 10} más (ver Cumplimiento o el Excel).</li>}</ul>
+                </div>
+              </div>
+            )}
+          </section>
 
-      <section className="tarjeta reporte-mes">
-        <h2 style={{ marginTop: 0 }}>Cumplimiento por cliente</h2>
-        {porCliente.length === 0 ? <p className="ayuda">No hay envíos del programa con fecha comprometida en el mes.</p> : (
-          <div className="tabla-desplazable"><table>
-            <thead><tr><th>Cliente</th><th className="numero">Envíos</th><th className="numero">OTIF</th><th className="numero">A tiempo</th><th className="numero">Completo</th><th className="numero">TN faltantes</th></tr></thead>
-            <tbody>{porCliente.map((c) => (
-              <tr key={c.cliente_id}>
-                <td>{c.cliente}</td><td className="numero">{c.medidos}</td><td className="numero">{formatoPct(c.pctOtif)}</td>
-                <td className="numero">{formatoPct(c.pctATiempo)}</td><td className="numero">{formatoPct(c.pctCompleto)}</td><td className="numero">{formatoTn(c.toneladasFaltantes)}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        )}
-        {fallas.length > 0 && (
-          <div className="rejilla-dos">
-            <div>
-              <h3>Causas de las fallas</h3>
-              <ul className="lista-simple">{causas.map((c) => <li key={c.causa}>{c.nombre}: <strong>{c.fallas}</strong> ({formatoPct(c.pct)})</li>)}</ul>
-            </div>
-            <div>
-              <h3>Envíos fuera de OTIF</h3>
-              <ul className="lista-simple">{fallas.slice(0, 10).map((e) => (
-                <li key={e.envio_id}>{e.pedido_codigo} · envío {e.numero} · {e.cliente}: {motivoFalla(e)}{e.causa ? ` (${textoCausa(e.causa)})` : ''}</li>
-              ))}{fallas.length > 10 && <li>… y {fallas.length - 10} más (ver Cumplimiento o el Excel).</li>}</ul>
-            </div>
-          </div>
-        )}
-      </section>
+          <section id="entregas" className="tarjeta reporte-mes">
+            <Encabezado id="entregas" />
+            {toneladasCliente.length === 0 ? <p className="ayuda">No hay misiones entregadas en el mes.</p> : (
+              <div className="tabla-desplazable"><table>
+                <thead><tr><th>Cliente</th><th className="numero">Entregas</th><th className="numero">Toneladas</th><th className="numero">Puntualidad</th><th className="numero">Viaje (mediana)</th></tr></thead>
+                <tbody>{toneladasCliente.map((g) => (
+                  <tr key={g.clave}>
+                    <td><strong>{g.nombre}</strong></td><td className="numero">{g.entregas}</td><td className="numero">{formatoTn(g.toneladas)}</td>
+                    <td className="numero">{g.conCompromiso ? formatoPct(g.aTiempo / g.conCompromiso) : '—'}</td><td className="numero">{formatoHoras(g.duracionMediana)}</td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            )}
+          </section>
 
-      <section className="tarjeta reporte-mes">
-        <h2 style={{ marginTop: 0 }}>Entregas por cliente</h2>
-        {toneladasCliente.length === 0 ? <p className="ayuda">No hay misiones entregadas en el mes.</p> : (
-          <div className="tabla-desplazable"><table>
-            <thead><tr><th>Cliente</th><th className="numero">Entregas</th><th className="numero">Toneladas</th><th className="numero">Puntualidad</th><th className="numero">Viaje (mediana)</th></tr></thead>
-            <tbody>{toneladasCliente.map((g) => (
-              <tr key={g.clave}>
-                <td>{g.nombre}</td><td className="numero">{g.entregas}</td><td className="numero">{formatoTn(g.toneladas)}</td>
-                <td className="numero">{g.conCompromiso ? formatoPct(g.aTiempo / g.conCompromiso) : '—'}</td><td className="numero">{formatoHoras(g.duracionMediana)}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </section>
+          {transportistas.length > 0 && (
+            <section id="transportistas" className="tarjeta reporte-mes">
+              <Encabezado id="transportistas" />
+              <div className="tabla-desplazable"><table>
+                <thead><tr><th>Transportista</th><th className="numero">Viajes</th><th className="numero">Toneladas</th><th className="numero">Viaje (mediana)</th><th className="numero">Señal GPS</th><th className="numero">Con incidencias</th></tr></thead>
+                <tbody>{transportistas.map((t) => (
+                  <tr key={t.id}>
+                    <td><strong>{t.nombre}</strong></td><td className="numero">{t.viajes}</td><td className="numero">{formatoTn(t.toneladas)}</td>
+                    <td className="numero">{formatoHoras(t.duracionMediana)}</td><td className="numero">{formatoPct(t.pctSenal)}</td><td className="numero">{t.conIncidencias}</td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            </section>
+          )}
+        </div>
 
-      {transportistas.length > 0 && (
-        <section className="tarjeta reporte-mes">
-          <h2 style={{ marginTop: 0 }}>Transportistas</h2>
-          <div className="tabla-desplazable"><table>
-            <thead><tr><th>Transportista</th><th className="numero">Viajes</th><th className="numero">Toneladas</th><th className="numero">Viaje (mediana)</th><th className="numero">Señal GPS</th><th className="numero">Con incidencias</th></tr></thead>
-            <tbody>{transportistas.map((t) => (
-              <tr key={t.id}>
-                <td>{t.nombre}</td><td className="numero">{t.viajes}</td><td className="numero">{formatoTn(t.toneladas)}</td>
-                <td className="numero">{formatoHoras(t.duracionMediana)}</td><td className="numero">{formatoPct(t.pctSenal)}</td><td className="numero">{t.conIncidencias}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        </section>
-      )}
-      <p className="ayuda no-imprimir">
-        La evolución de los últimos 12 meses está en <Link href={`/reportes/tendencia?hasta=${mes}`}>Tendencia</Link>. Las definiciones de cada cifra, en <Link href="/reportes/indicadores">Indicadores y metas</Link>.
-      </p>
+        <aside className="reporte-mes-lateral">
+          {notas.length > 0 && (
+            <section className="tarjeta hallazgos-mes">
+              <p className="antetitulo-reportes">Lo más importante del mes</p>
+              <ul>{notas.map((n) => <li key={n.texto} className={`hallazgo ${n.tono}`}>{n.texto}</li>)}</ul>
+            </section>
+          )}
+          <nav className="tarjeta indice-reporte no-imprimir" aria-label="Contenido del reporte">
+            <p>Contenido del reporte</p>
+            <ol>{secciones.map((x, i) => <li key={x.id}><a href={`#${x.id}`}>{i + 1} · {x.titulo}</a></li>)}</ol>
+            <p className="ayuda">
+              La evolución de 12 meses está en <Link href={`/reportes/tendencia?hasta=${mes}`}>Tendencia</Link>; las definiciones, en <Link href="/reportes/indicadores">Indicadores y metas</Link>.
+            </p>
+          </nav>
+        </aside>
+      </div>
     </>
   );
 }

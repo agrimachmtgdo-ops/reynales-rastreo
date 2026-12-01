@@ -82,7 +82,7 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
         descripcion={<>Misiones entregadas entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}. Todo en bolivianos; los dólares a {datos.tipoCambio.toLocaleString('es-BO')} Bs.</>}
         acciones={<>
           {!datos.error && <a className="boton secundario" href={`/reportes/costos/exportar?${q.toString()}`}>Descargar Excel</a>}
-          <BotonImprimir principal />
+          <BotonImprimir principal texto="Imprimir" />
         </>} />
       <section className="tarjeta">
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">

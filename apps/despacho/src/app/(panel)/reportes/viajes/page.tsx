@@ -93,7 +93,7 @@ export default async function PaginaViajes({ searchParams }: { searchParams: Pro
         </>}
         acciones={<>
           {!datos.error && <a className="boton secundario" href={`/reportes/viajes/exportar?${q}`}>Descargar Excel</a>}
-          <BotonImprimir principal />
+          <BotonImprimir principal texto="Imprimir" />
         </>} />
       <section className="tarjeta">
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">

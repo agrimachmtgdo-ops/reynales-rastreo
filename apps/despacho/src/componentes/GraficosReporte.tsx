@@ -157,13 +157,17 @@ export function BarraMeta({ titulo, valor, meta, detalle, rotulo = 'a tiempo' }:
  * La meta, si la hay, es una línea punteada con su rótulo. Cada punto lleva su valor al pasar el mouse.
  */
 export function GraficoLinea({
-  titulo, datos, formato, meta, porcentaje = false,
+  titulo, datos, formato, meta, porcentaje = false, antetitulo, destacado,
 }: {
   titulo: string;
   datos: { etiqueta: string; valor: number | null; detalle?: string }[];
   formato: (v: number) => string;
   meta?: number;
   porcentaje?: boolean;
+  /** Rótulo corto sobre el título (ej. «Servicio al cliente»). */
+  antetitulo?: string;
+  /** Cifra del último mes a la derecha del título. */
+  destacado?: { valor: string; detalle: string; tono?: 'cumple' | 'bajo' };
 }) {
   const ancho = 640, alto = 240, izq = 56, der = 16, abajo = 36, arriba = 24;
   const valores = datos.map((d) => d.valor).filter((v): v is number => v !== null);
@@ -183,7 +187,12 @@ export function GraficoLinea({
   const ultimoConDato = [...datos.keys()].reverse().find((i) => datos[i]!.valor !== null);
   return (
     <figure className="grafico">
-      <figcaption>{titulo}</figcaption>
+      {antetitulo || destacado ? (
+        <figcaption className="grafico-cabeza">
+          <span>{antetitulo && <small className="antetitulo-reportes">{antetitulo}</small>}<strong>{titulo}</strong></span>
+          {destacado && <span className={`grafico-destacado ${destacado.tono ?? ''}`}><b>{destacado.valor}</b><small>{destacado.detalle}</small></span>}
+        </figcaption>
+      ) : <figcaption>{titulo}</figcaption>}
       {valores.length === 0 ? <p className="ayuda">Todavía no hay datos para este gráfico.</p> : (
         <svg viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label={`${titulo}. El detalle está en la tabla.`}>
           {marcas.map((m) => (

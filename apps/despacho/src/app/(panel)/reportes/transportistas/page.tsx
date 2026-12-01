@@ -107,7 +107,7 @@ export default async function PaginaTransportistas({ searchParams }: { searchPar
         acciones={<>
           {!r.error && !sinDatos && <a className="boton secundario" href={`/reportes/transportistas/exportar?${qFiltro}`}>Descargar Excel</a>}
           {veCostos && <Link className="boton secundario" href={`/reportes/viajes?${q}`}>Detalle de viajes</Link>}
-          <BotonImprimir principal />
+          <BotonImprimir principal texto="Imprimir" />
         </>} />
       <section className="tarjeta">
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">
