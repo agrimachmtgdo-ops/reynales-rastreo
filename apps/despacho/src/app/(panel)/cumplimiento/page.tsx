@@ -52,7 +52,7 @@ export default async function PaginaCumplimiento({ searchParams }: { searchParam
           ? `Envíos con entrega comprometida del ${fechaCorta(filtros.desde)} al ${fechaCorta(filtros.hasta)}: ¿llegaron a tiempo y completos (OTIF)?`
           : `Camiones pedidos para envíos con carga del ${fechaCorta(filtros.desde)} al ${fechaCorta(filtros.hasta)}.`}
         acciones={<>
-          <a className="boton secundario" href={`/cumplimiento/exportar?${parametrosCumplimiento({ ...filtros, vista })}`}>Exportar a Excel (CSV)</a>
+          <a className="boton secundario" href={`/cumplimiento/exportar?${parametrosCumplimiento({ ...filtros, vista })}`}>Excel</a>
           <BotonImprimir principal texto="Imprimir" />
         </>} />
       <section className="tarjeta">

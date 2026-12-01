@@ -105,7 +105,7 @@ export default async function PaginaTransportistas({ searchParams }: { searchPar
         titulo="Evaluación de transportistas"
         descripcion={<>Período {periodo}. Servicio, costo y riesgo se muestran por separado; la acción sugerida es una guía para conversar, no una decisión automática.</>}
         acciones={<>
-          {!r.error && !sinDatos && <a className="boton secundario" href={`/reportes/transportistas/exportar?${qFiltro}`}>Descargar Excel</a>}
+          {!r.error && !sinDatos && <a className="boton secundario" href={`/reportes/transportistas/exportar?${qFiltro}`}>Excel</a>}
           {veCostos && <Link className="boton secundario" href={`/reportes/viajes?${q}`}>Detalle de viajes</Link>}
           <BotonImprimir principal texto="Imprimir" />
         </>} />

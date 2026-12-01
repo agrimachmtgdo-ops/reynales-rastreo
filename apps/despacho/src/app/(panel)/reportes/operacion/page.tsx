@@ -36,8 +36,8 @@ export default async function PaginaOperacion({ searchParams }: { searchParams: 
           Se compara con el {fechaCorta(anterior.desde)} – {fechaCorta(anterior.hasta)}.
         </>}
         acciones={<>
-          <Link className="boton secundario" href={`/reportes/operacion?desde=${mes.desde}&hasta=${mes.hasta}`}>Reporte del mes ({mes.nombre})</Link>
-          <a className="boton secundario" href={`/reportes/exportar?${aParametros(filtros)}`}>Excel (CSV)</a>
+          <Link className="boton secundario" href={`/reportes/operacion?desde=${mes.desde}&hasta=${mes.hasta}`} title={`Ver ${mes.nombre}`}>Mes anterior</Link>
+          <a className="boton secundario" href={`/reportes/exportar?${aParametros(filtros)}`}>Excel</a>
           <BotonImprimir principal texto="Imprimir" />
         </>} />
       {actual.error
