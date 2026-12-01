@@ -43,6 +43,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270115000100_tareas_con_clave.sql ]] && continue
   [[ "$f" == *20270116000100_crear_mision_completa.sql ]] && continue
   [[ "$f" == *20270117000100_enlace_app_chofer.sql ]] && continue
+  [[ "$f" == *20270118000100_fotos_inspeccion_opcionales.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -344,4 +345,10 @@ echo "→ ida y vuelta de la reversión del enlace de la app"
 "${PSQL[@]}" -d "$DB" -f revertir/20270117000100_enlace_app_chofer.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('enlace_app_chofer', 'fijar_enlace_app_chofer')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270117000100_enlace_app_chofer.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270118000100_fotos_inspeccion_opcionales.sql
+"${PSQL[@]}" -d "$DB" -f tests/131_fotos_inspeccion_opcionales.sql
+echo "→ ida y vuelta de la reversión de fotos opcionales"
+"${PSQL[@]}" -d "$DB" -f revertir/20270118000100_fotos_inspeccion_opcionales.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select position('al menos 2 fotos' in pg_get_functiondef('public.registrar_inspeccion(uuid,jsonb,text,text,text,text[])'::regprocedure)) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270118000100_fotos_inspeccion_opcionales.sql
 echo "✔ Todas las pruebas pasaron"

@@ -10,7 +10,7 @@ const MAXIMO_FOTOS = 6;
 
 /**
  * Inspección del camión antes de cargar (almacén, desde el celular): 6 puntos con Sí / No,
- * carga anterior, al menos 2 fotos (interior y lona) y el resultado. Las fotos se achican y
+ * carga anterior, fotos opcionales (interior y lona) y el resultado. Las fotos se achican y
  * suben a la carpeta privada de la misión; después se registra la inspección.
  */
 export default function FormularioInspeccion({
@@ -50,7 +50,6 @@ export default function FormularioInspeccion({
     if (resultado === 'rechazado' && motivo.trim().length < 5) {
       return setEstado({ tipo: 'error', texto: 'Escriba el motivo del rechazo (qué hay que corregir).' });
     }
-    if (fotos.length < 2) return setEstado({ tipo: 'error', texto: 'Agregue al menos 2 fotos: interior de la carrocería y lona.' });
 
     setOcupado(true);
     try {
@@ -120,10 +119,10 @@ export default function FormularioInspeccion({
 
       <div className="fotos-inspeccion">
         <span className="etiqueta-campo">
-          Fotos <span className="obligatorio" aria-hidden="true">*</span>{' '}
-          <span className={`cuenta-fotos${fotos.length >= 2 ? ' completo' : ''}`}>{fotos.length} de 2 mínimo</span>
+          Fotos <span className="opcional">(opcional)</span>
+          {fotos.length > 0 && <>{' '}<span className="cuenta-fotos completo">{fotos.length} {fotos.length === 1 ? 'foto' : 'fotos'}</span></>}
         </span>
-        <span className="ayuda-campo">Interior de la carrocería y lona. Hasta {MAXIMO_FOTOS} fotos.</span>
+        <span className="ayuda-campo">Recomendado: interior de la carrocería y lona. Hasta {MAXIMO_FOTOS} fotos.</span>
         <div className="botones-fotos">
           <button type="button" className="boton secundario" onClick={() => camara.current?.click()} disabled={ocupado || fotos.length >= MAXIMO_FOTOS}>Tomar foto</button>
           <button type="button" className="boton secundario" onClick={() => galeria.current?.click()} disabled={ocupado || fotos.length >= MAXIMO_FOTOS}>Elegir fotos</button>
