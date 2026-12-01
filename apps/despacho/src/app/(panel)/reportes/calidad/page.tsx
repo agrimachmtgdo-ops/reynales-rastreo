@@ -79,7 +79,7 @@ export default async function PaginaCalidadCarga({ searchParams }: { searchParam
           {!datos.inspeccionObligatoria && ' La inspección está en modo «solo alerta»: un camión puede salir sin ella.'}
         </>}
         acciones={<>
-          <a className="boton secundario" href={`/reportes/calidad/exportar?${q.toString()}`}>Exportar a Excel (CSV)</a>
+          <a className="boton secundario" href={`/reportes/calidad/exportar?${q.toString()}`}>Excel</a>
           <BotonImprimir principal texto="Imprimir" />
         </>} />
       <section className="tarjeta">

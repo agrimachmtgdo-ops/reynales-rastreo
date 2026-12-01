@@ -3143,10 +3143,10 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .aviso-cartera.atrasado strong, .aviso-cartera.atrasado small { color: #b3261e; }
 .aviso-cartera.riesgo { background: #fff8e1; border-color: #ecd27a; }
 .aviso-cartera.riesgo > b { background: var(--dorado); color: #1a2420; }
-.aviso-cartera.vacio { background: #fff; border-color: #dfe5e2; }
-.aviso-cartera.vacio > b { background: #e3f4e9; color: #00632a; }
-.aviso-cartera.vacio strong { color: #1a2420; }
-.aviso-cartera.vacio small { color: #5f6b66; }
+.aviso-cartera.sin-casos { background: #fff; border-color: #dfe5e2; }
+.aviso-cartera.sin-casos > b { background: #e3f4e9; color: #00632a; }
+.aviso-cartera.sin-casos strong { color: #1a2420; }
+.aviso-cartera.sin-casos small { color: #5f6b66; }
 .tarjeta-tabla-reporte > .encabezado-bloque .leyenda-cartera { margin: 0; }
 .tabla-saldo th:first-child, .tabla-saldo td:first-child { padding-left: 24px; }
 .tabla-saldo th:last-child, .tabla-saldo td:last-child { padding-right: 24px; }
@@ -3190,3 +3190,10 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .claves + .ayuda { margin: 0 0 28px; }
 .tendencia-cabeza .grafico .eje { font-size: 14px; } .tendencia-cabeza .grafico .valor { font-size: 15px; }
 .tarjeta-tramos .grafico .valor-sobre-claro, .tarjeta-tramos .grafico .valor-sobre-oscuro { font-size: 11px; } .tarjeta-tramos .grafico svg { max-height: 64px; }
+
+/* Cabecera de reportes: botones siempre fijos arriba a la derecha, la descripción se ajusta debajo del título */
+@media (min-width: 901px) {
+  .cabecera-reportes-titulo { flex-wrap: nowrap; align-items: flex-start; }
+  .cabecera-reportes-titulo > div:first-child { flex: 1 1 0; min-width: 0; }
+  .cabecera-reportes .acciones-reporte { flex: none; flex-wrap: nowrap; justify-content: flex-end; margin-top: 18px; }
+}

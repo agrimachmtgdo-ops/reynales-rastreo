@@ -117,7 +117,7 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
           {permisos.soloClientesPropios && ' Ve solo los clientes a su cargo.'}
         </>}
         acciones={<>
-          <a className="boton secundario" href={`/reportes/cartera/exportar?${q.toString()}`}>Excel (CSV)</a>
+          <a className="boton secundario" href={`/reportes/cartera/exportar?${q.toString()}`}>Excel</a>
           <BotonImprimir principal texto="Imprimir" />
         </>} />
       <FiltrosAutomaticos className="filtros-reporte barra-filtros no-imprimir">
@@ -148,15 +148,15 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
             <div className="destacada"><span>Saldo por despachar</span><strong>{tn(r.saldo)}</strong><small>≈ {Math.ceil(r.saldo / TONELADAS_POR_CAMION)} camiones de {TONELADAS_POR_CAMION} t</small></div>
           </div>
           <div className="avisos-cartera">
-            <a href="#atencion" className={`aviso-cartera atrasado${r.atrasados ? '' : ' vacio'}`}>
+            <a href="#atencion" className={`aviso-cartera atrasado${r.atrasados ? '' : ' sin-casos'}`}>
               <b>{r.atrasados}</b>
               <span><strong>Pedidos atrasados</strong><small>Fecha vencida con saldo{r.atrasados ? ` · ${tn(saldoAtrasado)}` : ''}</small></span>
             </a>
-            <a href="#atencion" className={`aviso-cartera riesgo${r.enRiesgo ? '' : ' vacio'}`}>
+            <a href="#atencion" className={`aviso-cartera riesgo${r.enRiesgo ? '' : ' sin-casos'}`}>
               <b>{r.enRiesgo}</b>
               <span><strong>En riesgo</strong><small>Vencen en {DIAS_RIESGO} días y no salió ningún camión</small></span>
             </a>
-            <a href="#atencion" className={`aviso-cartera sin-programar${r.sinProgramar ? '' : ' vacio'}`}>
+            <a href="#atencion" className={`aviso-cartera sin-programar${r.sinProgramar ? '' : ' sin-casos'}`}>
               <b>{tn(r.sinProgramar).replace(' t', '')}<small>t</small></b>
               <span><strong>Sin programar</strong><small>Pedido que aún no tiene envío</small></span>
             </a>

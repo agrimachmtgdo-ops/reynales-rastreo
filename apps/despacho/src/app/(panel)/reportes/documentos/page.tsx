@@ -90,7 +90,7 @@ export default async function PaginaDocumentos({ searchParams }: { searchParams:
           {esComercial && ' Ve solo los clientes a su cargo.'}
         </>}
         acciones={<>
-          <a className="boton secundario" href={`/reportes/documentos/exportar?${q.toString()}`}>Exportar a Excel (CSV)</a>
+          <a className="boton secundario" href={`/reportes/documentos/exportar?${q.toString()}`}>Excel</a>
           <BotonImprimir principal texto="Imprimir" />
         </>} />
       <section className="tarjeta">

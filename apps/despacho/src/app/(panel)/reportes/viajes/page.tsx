@@ -92,7 +92,7 @@ export default async function PaginaViajes({ searchParams }: { searchParams: Pro
           Dólares a {datos.tipoCambio.toLocaleString('es-BO')} Bs.
         </>}
         acciones={<>
-          {!datos.error && <a className="boton secundario" href={`/reportes/viajes/exportar?${q}`}>Descargar Excel</a>}
+          {!datos.error && <a className="boton secundario" href={`/reportes/viajes/exportar?${q}`}>Excel</a>}
           <BotonImprimir principal texto="Imprimir" />
         </>} />
       <section className="tarjeta">
