@@ -1,6 +1,6 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import PestanasCatalogo from '@/componentes/PestanasCatalogo';
+import CabeceraCatalogo from '@/componentes/CabeceraCatalogo';
 import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
@@ -71,8 +71,7 @@ export default async function PaginaTarifas({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <h1>Catálogos</h1>
-      <PestanasCatalogo activa="tarifas" />
+      <CabeceraCatalogo activa="tarifas" titulo="Tarifas" descripcion="Tarifario de flete por ruta, formas de cobro y aviso de tarifa alta al pedir camiones." />
 
       {!permisos.veCostos ? (
         <div className="mensaje-error">Las tarifas las ven administración, logística y gerencia.</div>
