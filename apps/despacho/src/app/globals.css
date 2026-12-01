@@ -1386,8 +1386,8 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .paso-ruta { display: flex; gap: 12px; align-items: flex-end; max-width: 460px; }
 .paso-ruta label { flex: 1; }
 .linea-leyenda { display: inline-block; width: 22px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 4px solid var(--dorado); }
-.linea-leyenda.elegida { border-top-color: var(--dorado); outline: 2px solid var(--cafe); outline-offset: -1px; }
-.linea-leyenda.aprobada { border-top-color: var(--verde); opacity: .7; }
+.linea-leyenda.elegida { border-top: 6px solid #0b57d0; }
+.linea-leyenda.aprobada { border-top-color: #1a73e8; }
 .linea-leyenda.borrador { border-top: 4px dashed #9a8f80; }
 @media (max-width: 900px) {
   .panel-rutas { grid-template-columns: 1fr; }
