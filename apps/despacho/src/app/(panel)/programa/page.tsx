@@ -22,7 +22,7 @@ const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const fechaCorta = (f: string) => `${DIAS_CORTOS[new Date(`${f.slice(0, 10)}T12:00:00Z`).getUTCDay()]} ${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
 
 /** Programa de despachos: envíos confirmados por fecha de carga, con el semáforo de camiones. */
-export default async function PaginaPrograma({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string }> }) {
+export default async function PaginaPrograma({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; cliente?: string }> }) {
   const sp = await searchParams;
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const desde = esFecha(sp.desde) ? sp.desde : sumarDias(hoy, -2);
@@ -43,7 +43,11 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     );
   }
   const diasAnticipacion = Number(dias ?? 4);
-  const filas = ((data ?? []) as FilaPrograma[]).map((f) => ({ ...f, luz: semaforo(f, hoy, diasAnticipacion) }));
+  const todas = ((data ?? []) as FilaPrograma[]).map((f) => ({ ...f, luz: semaforo(f, hoy, diasAnticipacion) }));
+  // Filtro por empresa (cliente): las opciones salen de los envíos del período, sin filtrar.
+  const empresas = [...new Set(todas.map((f) => f.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const cliente = sp.cliente?.trim() || '';
+  const filas = cliente ? todas.filter((f) => f.cliente === cliente) : todas;
   // Toneladas que ya salieron de fábrica por envío (camiones del tramo 1 de cada misión).
   const misiones = filas.map((f) => f.mision_id).filter((m): m is string => !!m);
   const { data: camData } = misiones.length
@@ -66,10 +70,15 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const tnTotal = activos.reduce((t, f) => t + Number(f.toneladas), 0);
   const faltanCamiones = activos.reduce((t, f) => t + Math.max(0, f.camiones_necesarios - f.camiones_confirmados), 0);
 
+  // Los atajos de período conservan la empresa elegida.
+  const conCliente = (q: string) => {
+    const extra = cliente ? `cliente=${encodeURIComponent(cliente)}` : '';
+    return q && extra ? `/programa?${q}&${extra}` : q || extra ? `/programa?${q || extra}` : '/programa';
+  };
   const atajos = [
-    { texto: 'Próximas 3 semanas', href: '/programa', activo: !sp.desde && !sp.hasta },
-    { texto: 'Esta semana', href: `/programa?desde=${hoy}&hasta=${sumarDias(hoy, 6)}`, activo: desde === hoy && hasta === sumarDias(hoy, 6) },
-    { texto: 'Últimas 2 semanas', href: `/programa?desde=${sumarDias(hoy, -14)}&hasta=${hoy}`, activo: desde === sumarDias(hoy, -14) && hasta === hoy },
+    { texto: 'Próximas 3 semanas', href: conCliente(''), activo: !sp.desde && !sp.hasta },
+    { texto: 'Esta semana', href: conCliente(`desde=${hoy}&hasta=${sumarDias(hoy, 6)}`), activo: desde === hoy && hasta === sumarDias(hoy, 6) },
+    { texto: 'Últimas 2 semanas', href: conCliente(`desde=${sumarDias(hoy, -14)}&hasta=${hoy}`), activo: desde === sumarDias(hoy, -14) && hasta === hoy },
   ];
   const urgentes = cuenta('rojo') + cuenta('parcial');
   const enviosIncompletos = activos.filter((f) => f.camiones_confirmados < f.camiones_necesarios).length;
@@ -87,11 +96,22 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
               <Link key={a.texto} href={a.href} className={a.activo ? 'activo' : undefined} aria-current={a.activo ? 'page' : undefined}>{a.texto}</Link>
             ))}
           </nav>
-          <FiltrosAutomaticos className="rango-programa">
-            <Icono d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
-            <label><span className="solo-lector">Carga desde</span><input type="date" name="desde" defaultValue={desde} /></label>
-            <span aria-hidden="true">–</span>
-            <label><span className="solo-lector">Hasta</span><input type="date" name="hasta" defaultValue={hasta} /></label>
+          <FiltrosAutomaticos className="filtros-programa">
+            <label className="rango-programa filtro-empresa">
+              <Icono d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01" />
+              <span className="solo-lector">Empresa</span>
+              <select name="cliente" data-auto defaultValue={cliente}>
+                <option value="">Todas las empresas</option>
+                {cliente && !empresas.includes(cliente) && <option value={cliente}>{cliente}</option>}
+                {empresas.map((e) => <option key={e} value={e}>{e}</option>)}
+              </select>
+            </label>
+            <div className="rango-programa">
+              <Icono d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+              <label><span className="solo-lector">Carga desde</span><input type="date" name="desde" defaultValue={desde} /></label>
+              <span aria-hidden="true">–</span>
+              <label><span className="solo-lector">Hasta</span><input type="date" name="hasta" defaultValue={hasta} /></label>
+            </div>
           </FiltrosAutomaticos>
         </div>
       </div>
@@ -121,7 +141,10 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
       </div>
 
       {filas.length === 0 && (
-        <section className="tarjeta vacio-pedidos">No hay envíos confirmados con carga entre el {formatoFecha(desde)} y el {formatoFecha(hasta)}.</section>
+        <section className="tarjeta vacio-pedidos">
+          No hay envíos confirmados{cliente ? <> de <strong>{cliente}</strong></> : null} con carga entre el {formatoFecha(desde)} y el {formatoFecha(hasta)}.
+          {cliente && <> <Link href={`/programa?desde=${desde}&hasta=${hasta}`}>Ver todas las empresas</Link></>}
+        </section>
       )}
 
       {[...porFecha.entries()].map(([fecha, lista]) => {

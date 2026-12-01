@@ -2474,6 +2474,9 @@ td:first-child > a.celda-cliente { font-weight: 400; }
 }
 .rango-programa label { margin: 0; }
 .rango-programa input { border: 0; background: transparent; min-height: 38px; padding: 0 2px; font-weight: 600; color: var(--tinta); width: 140px; }
+.filtros-programa { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.filtro-empresa { margin: 0; }
+.filtro-empresa select { width: auto; font: inherit; font-weight: 600; border: 0; background: transparent; min-height: 38px; padding: 0 2px; color: var(--tinta); max-width: 240px; cursor: pointer; }
 
 .cifras-programa { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.8fr); gap: 16px; }
 .semaforo-programa ul { list-style: none; margin: 2px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -2558,6 +2561,8 @@ td:first-child > a.celda-cliente { font-weight: 400; }
   .controles-programa .segmento-estado { width: 100%; }
   .controles-programa .segmento-estado a { flex: 1; justify-content: center; padding: 0 6px; text-align: center; }
   .rango-programa { width: 100%; justify-content: center; }
+  .filtros-programa { width: 100%; }
+  .filtro-empresa select { max-width: none; flex: 1; }
   .envio-prog { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 14px 16px 14px 12px; }
   .envio-prog-camiones, .envio-prog-cliente { grid-column: 1 / -1; }
   .envio-prog-dato.numero { align-items: flex-start; text-align: left; }
