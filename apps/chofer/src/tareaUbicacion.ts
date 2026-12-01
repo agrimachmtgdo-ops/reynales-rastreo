@@ -14,6 +14,27 @@ const INTERVALO_DETENIDO_MS = 5 * 60 * 1000;
 const VELOCIDAD_DETENIDO_KMH = 3;
 const DISTANCIA_MINIMA_M = 50;
 
+/**
+ * Velocidad en km/h. Si el teléfono no la informa (o dice 0 aunque el camión se movió),
+ * se calcula con la distancia y el tiempo desde el punto anterior. Solo se confía en el
+ * cálculo si pasaron al menos 10 s y el movimiento supera 50 m y el doble de la precisión del GPS.
+ */
+export function velocidadKmh(
+  reportadaMs: number | null | undefined,
+  anterior: { t: number; lat: number; lon: number } | null,
+  punto: { t: number; lat: number; lon: number },
+  precisionM: number | null | undefined,
+): number {
+  const reportada = reportadaMs != null && reportadaMs >= 0 ? reportadaMs * 3.6 : null;
+  if (!anterior) return reportada ?? 0;
+  const segundos = (punto.t - anterior.t) / 1000;
+  const metros = distanciaM(anterior, punto);
+  const confiable = segundos >= 10 && metros > Math.max(2 * (precisionM ?? 20), DISTANCIA_MINIMA_M);
+  if (!confiable) return reportada ?? 0;
+  const calculada = Math.min((metros / segundos) * 3.6, 130);
+  return reportada === null || reportada < VELOCIDAD_DETENIDO_KMH ? Math.max(reportada ?? 0, calculada) : reportada;
+}
+
 TaskManager.defineTask<{ locations: LocationObject[] }>(TAREA_UBICACION, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
 
@@ -23,10 +44,13 @@ TaskManager.defineTask<{ locations: LocationObject[] }>(TAREA_UBICACION, async (
   let ultimo = estado.ultimoGuardado;
   let velocidad = estado.ultimaVelocidadKmh;
   const aGuardar: PosicionCompacta[] = [];
+  // Último punto recibido (guardado o no), para calcular la velocidad si el teléfono no la da.
+  let previo = ultimo;
 
   for (const l of data.locations) {
     const punto = { t: l.timestamp, lat: l.coords.latitude, lon: l.coords.longitude };
-    const kmh = l.coords.speed != null && l.coords.speed >= 0 ? l.coords.speed * 3.6 : 0;
+    const kmh = velocidadKmh(l.coords.speed, previo, punto, l.coords.accuracy);
+    if (!previo || punto.t - previo.t >= 10_000) previo = punto;
     velocidad = kmh;
 
     // Frecuencia adaptativa: si está detenido y casi no se movió, se omite el punto.
