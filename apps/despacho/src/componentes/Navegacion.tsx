@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
 /** Íconos de trazo (24×24), decorativos: el texto del enlace ya dice a dónde va. */
 const ICONOS: Record<string, React.ReactNode> = {
@@ -16,46 +17,122 @@ const ICONOS: Record<string, React.ReactNode> = {
 };
 
 type Enlace = { href: string; texto: string; icono: keyof typeof ICONOS };
-/** Grupos: operación diaria · carga en fábrica · análisis · configuración. */
-const GRUPOS: Enlace[][] = [
-  [
-    { href: '/', texto: 'Tablero', icono: 'tablero' },
-    { href: '/pedidos', texto: 'Pedidos', icono: 'pedidos' },
-    { href: '/programa', texto: 'Programa', icono: 'programa' },
-    { href: '/misiones', texto: 'Misiones', icono: 'misiones' },
-  ],
-  [
-    { href: '/almacen', texto: 'Almacén', icono: 'almacen' },
-    { href: '/lotes', texto: 'Lotes', icono: 'lotes' },
-  ],
-  [{ href: '/reportes', texto: 'Reportes', icono: 'reportes' }],
-  [{ href: '/catalogos', texto: 'Catálogos', icono: 'catalogos' }],
+type Grupo = { titulo: string; enlaces: Enlace[] };
+/** Grupos del menú lateral: operación diaria · carga en fábrica · análisis y configuración. */
+const GRUPOS: Grupo[] = [
+  {
+    titulo: 'Operación',
+    enlaces: [
+      { href: '/', texto: 'Tablero', icono: 'tablero' },
+      { href: '/pedidos', texto: 'Pedidos', icono: 'pedidos' },
+      { href: '/programa', texto: 'Programa', icono: 'programa' },
+      { href: '/misiones', texto: 'Misiones', icono: 'misiones' },
+    ],
+  },
+  {
+    titulo: 'Planta',
+    enlaces: [
+      { href: '/almacen', texto: 'Almacén', icono: 'almacen' },
+      { href: '/lotes', texto: 'Lotes', icono: 'lotes' },
+    ],
+  },
+  {
+    titulo: 'Gestión',
+    enlaces: [
+      { href: '/reportes', texto: 'Reportes', icono: 'reportes' },
+      { href: '/catalogos', texto: 'Catálogos', icono: 'catalogos' },
+    ],
+  },
 ];
+/** En el celular, la barra inferior muestra estos cuatro y «Más» para el resto. */
+const EN_BARRA = ['/', '/pedidos', '/programa', '/misiones'];
 
-/** Menú principal: marca la sección en la que está el usuario. */
+function gruposPara(esAdmin: boolean): Grupo[] {
+  if (!esAdmin) return GRUPOS;
+  const ultimo = GRUPOS.at(-1)!;
+  return [...GRUPOS.slice(0, -1), { ...ultimo, enlaces: [...ultimo.enlaces, { href: '/usuarios', texto: 'Usuarios', icono: 'usuarios' }] }];
+}
+
+function esActivo(ruta: string, href: string) {
+  // Cumplimiento es parte del Centro de reportes.
+  return href === '/' ? ruta === '/' : ruta.startsWith(href) || (href === '/reportes' && ruta.startsWith('/cumplimiento'));
+}
+
+function Icono({ nombre }: { nombre: keyof typeof ICONOS }) {
+  return (
+    <svg className="icono-menu" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {ICONOS[nombre]}
+    </svg>
+  );
+}
+
+/** Menú lateral (computadora): marca la sección en la que está el usuario. */
 export default function Navegacion({ esAdmin = false }: { esAdmin?: boolean }) {
   const ruta = usePathname();
-  const grupos = esAdmin
-    ? [...GRUPOS.slice(0, -1), [...GRUPOS.at(-1)!, { href: '/usuarios', texto: 'Usuarios', icono: 'usuarios' as const }]]
-    : GRUPOS;
   return (
-    <nav aria-label="Menú principal" className="menu-principal">
-      {grupos.map((grupo, i) => (
-        <span key={i} className="grupo-menu">
-          {grupo.map((e) => {
-            // Cumplimiento es parte del Centro de reportes.
-            const activo = e.href === '/' ? ruta === '/' : ruta.startsWith(e.href) || (e.href === '/reportes' && ruta.startsWith('/cumplimiento'));
+    <nav aria-label="Menú principal" className="menu-lateral">
+      {gruposPara(esAdmin).map((g) => (
+        <div key={g.titulo} className="grupo-lateral">
+          <span className="titulo-grupo">{g.titulo}</span>
+          {g.enlaces.map((e) => {
+            const activo = esActivo(ruta, e.href);
             return (
               <Link key={e.href} href={e.href} className={activo ? 'activo' : undefined} aria-current={activo ? 'page' : undefined}>
-                <svg className="icono-menu" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                  {ICONOS[e.icono]}
-                </svg>
+                <Icono nombre={e.icono} />
                 <span>{e.texto}</span>
               </Link>
             );
           })}
-        </span>
+        </div>
       ))}
     </nav>
+  );
+}
+
+/** Barra inferior (celular): cuatro secciones y «Más», que abre el resto del menú y la cuenta. */
+export function BarraInferior({ esAdmin = false, children }: { esAdmin?: boolean; children?: React.ReactNode }) {
+  const ruta = usePathname();
+  const [abierto, setAbierto] = useState(false);
+  useEffect(() => setAbierto(false), [ruta]);
+  const todos = gruposPara(esAdmin).flatMap((g) => g.enlaces);
+  const fijos = todos.filter((e) => EN_BARRA.includes(e.href));
+  const resto = todos.filter((e) => !EN_BARRA.includes(e.href));
+  const masActivo = resto.some((e) => esActivo(ruta, e.href));
+  return (
+    <>
+      {abierto && (
+        <div className="hoja-mas" role="dialog" aria-label="Más opciones">
+          <nav aria-label="Más secciones" className="hoja-mas-enlaces">
+            {resto.map((e) => {
+              const activo = esActivo(ruta, e.href);
+              return (
+                <Link key={e.href} href={e.href} className={activo ? 'activo' : undefined} aria-current={activo ? 'page' : undefined}>
+                  <Icono nombre={e.icono} />
+                  <span>{e.texto}</span>
+                </Link>
+              );
+            })}
+          </nav>
+          {children}
+        </div>
+      )}
+      <nav aria-label="Menú principal" className="barra-inferior">
+        {fijos.map((e) => {
+          const activo = esActivo(ruta, e.href);
+          return (
+            <Link key={e.href} href={e.href} className={activo ? 'activo' : undefined} aria-current={activo ? 'page' : undefined}>
+              <Icono nombre={e.icono} />
+              <span>{e.texto}</span>
+            </Link>
+          );
+        })}
+        <button type="button" className={abierto || masActivo ? 'activo' : undefined} aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
+          <svg className="icono-menu" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" focusable="false">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+          <span>Más</span>
+        </button>
+      </nav>
+    </>
   );
 }

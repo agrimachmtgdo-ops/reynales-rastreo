@@ -2222,3 +2222,77 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
   .acciones-tablero { width: 100%; }
   .acciones-tablero > * { flex: 1; justify-content: center; text-align: center; }
 }
+
+/* ---- Menú lateral (computadora) y barra inferior (celular). Diseño aprobado en Subframe, 2026-12-01 ---- */
+.panel-con-menu { display: flex; min-height: 100vh; min-height: 100dvh; }
+.barra-lateral {
+  position: sticky; top: 0; flex: none; width: 236px; height: 100vh; height: 100dvh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 18px; padding: 18px 14px 16px;
+  background: var(--superficie); border-right: 1px solid var(--borde);
+}
+.logo-lateral { height: 46px; width: auto; align-self: flex-start; margin: 0 6px 4px; }
+.menu-lateral { display: flex; flex-direction: column; gap: 16px; }
+.grupo-lateral { display: flex; flex-direction: column; gap: 2px; }
+.titulo-grupo { padding: 0 10px 4px; font-size: 12px; font-weight: 600; color: var(--gris); text-transform: none; letter-spacing: 0; }
+.menu-lateral a {
+  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 8px;
+  font-size: 14.5px; font-weight: 500; color: #4a3a2c; text-decoration: none; transition: background-color .15s ease, color .15s ease;
+}
+.menu-lateral a:hover { background: #f6efe3; color: var(--cafe); }
+.menu-lateral a.activo { background: #e6f4ec; color: #00612a; font-weight: 600; }
+.menu-lateral .icono-menu { display: inline-block; color: #8a7663; }
+.menu-lateral a:hover .icono-menu { color: var(--cafe); }
+.menu-lateral a.activo .icono-menu { color: var(--verde-oscuro); }
+.pie-lateral { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.pie-lateral .boton-instalar { width: 100%; justify-content: center; }
+.cuenta-usuario { display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--borde); }
+.cuenta-usuario .usuario-texto { display: flex; flex: 1; min-width: 0; }
+.cuenta-usuario .usuario-nombre, .cuenta-usuario .usuario-perfil { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barra-lateral .boton-salir { padding: 0 10px; }
+.barra-lateral .boton-salir span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.panel-cuerpo { flex: 1; min-width: 0; }
+.encabezado-movil, .barra-inferior, .hoja-mas { display: none; }
+
+@media (max-width: 900px) {
+  .panel-con-menu { display: block; }
+  .barra-lateral { display: none; }
+  .encabezado-movil {
+    position: sticky; top: 0; z-index: 1100; display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 14px; background: var(--superficie); border-bottom: 1px solid var(--borde);
+  }
+  .encabezado-movil img { height: 38px; width: auto; }
+  .panel-cuerpo { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .barra-inferior {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200; display: flex;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--superficie); border-top: 1px solid var(--borde);
+    box-shadow: 0 -2px 8px rgba(43, 29, 16, .06);
+  }
+  .barra-inferior a, .barra-inferior button {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 52px; padding: 4px 2px;
+    background: none; border: 0; border-radius: 8px; font: inherit; font-size: 12px; font-weight: 500; color: #6b5a4a; text-decoration: none; cursor: pointer;
+  }
+  .barra-inferior .icono-menu { display: inline-block; color: inherit; }
+  .barra-inferior .activo { color: var(--verde-oscuro); font-weight: 700; }
+  .hoja-mas {
+    position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1150; display: flex; flex-direction: column; gap: 12px;
+    padding: 14px 14px 16px; background: var(--superficie); border-top: 1px solid var(--borde); border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 24px rgba(43, 29, 16, .14);
+  }
+  .hoja-mas-enlaces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .hoja-mas-enlaces a {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 64px; justify-content: center;
+    border: 1px solid var(--borde); border-radius: 10px; font-size: 13px; font-weight: 600; color: #4a3a2c; text-decoration: none;
+  }
+  .hoja-mas-enlaces .icono-menu { display: inline-block; color: #8a7663; }
+  .hoja-mas-enlaces a.activo { background: #e6f4ec; border-color: #a3ddb9; color: #00612a; }
+  .hoja-mas-cuenta { display: flex; flex-direction: column; gap: 10px; }
+  .hoja-mas-cuenta .boton-instalar { width: 100%; justify-content: center; }
+}
+
+@media print {
+  .barra-lateral, .encabezado-movil, .barra-inferior, .hoja-mas { display: none !important; }
+  .panel-con-menu { display: block; }
+}
+@media (min-width: 901px) and (max-width: 1200px) {
+  .tablero { grid-template-columns: minmax(0, 1fr) 340px; }
+}
