@@ -34,13 +34,15 @@ export function RequisitosCliente({ clienteId, requisitos, generales, puedeEdita
   const clave = requisitos.map((r) => `${r.documento}:${r.requerido}`).sort().join('|');
   return (
     <section className="requisitos-cliente">
-      <h3>Documentos que exige este cliente</h3>
-      <p className="ayuda">
-        Lo que elija aquí se suma a las reglas generales (factura siempre, DEX fuera de Bolivia, CRT y MIC/DTA en el transbordo,
-        guía firmada en la entrega). Use «No lo requiere» para quitar una regla general solo para este cliente.
-      </p>
+      <div className="cabeza-requisitos">
+        <h3>Documentos que exige este cliente</h3>
+        <p className="ayuda">
+          Se suman a las reglas generales (factura siempre, DEX fuera de Bolivia, CRT y MIC/DTA en el transbordo,
+          guía firmada en la entrega). «No lo requiere» quita una regla general solo para este cliente.
+        </p>
+      </div>
       <FormularioAccion key={clave} accion={guardarRequisitosCliente.bind(null, clienteId)} boton="Guardar documentos" claseBoton="boton secundario">
-        <div className="tabla-desplazable"><table className="tabla-requisitos">
+        <div className="tabla-desplazable"><table className="tabla-requisitos tabla-tarjetas">
           <thead><tr><th>Documento</th><th>Cuándo</th><th>Regla general</th><th>Este cliente</th></tr></thead>
           <tbody>
             {CLAVES_REQUISITO.map((c) => {
@@ -51,11 +53,14 @@ export function RequisitosCliente({ clienteId, requisitos, generales, puedeEdita
                   <td data-etiqueta="Cuándo">{NOMBRE_MOMENTO[momentoDocumento(c)]}</td>
                   <td data-etiqueta="Regla general">{g.length ? g.map(textoAlcance).join(', ') : <span className="vacio">No se exige</span>}</td>
                   <td data-etiqueta="Este cliente">
-                    <select name={`req_${c}`} defaultValue={estado(c)} disabled={!puedeEditar} aria-label={`${TIPO_DOCUMENTO[c]} para este cliente`}>
-                      <option value="">Según la regla general</option>
-                      <option value="exige">Lo exige</option>
-                      <option value="no_requerido">No lo requiere</option>
-                    </select>
+                    <div className="segmento-opciones segmento-documento" role="radiogroup" aria-label={`${TIPO_DOCUMENTO[c]} para este cliente`}>
+                      {([['', 'Según regla'], ['exige', 'Lo exige'], ['no_requerido', 'No lo requiere']] as const).map(([valor, texto]) => (
+                        <label key={valor} className={`op-${valor || 'regla'}`}>
+                          <input type="radio" name={`req_${c}`} value={valor} defaultChecked={estado(c) === valor} disabled={!puedeEditar} />
+                          <span>{texto}</span>
+                        </label>
+                      ))}
+                    </div>
                   </td>
                 </tr>
               );

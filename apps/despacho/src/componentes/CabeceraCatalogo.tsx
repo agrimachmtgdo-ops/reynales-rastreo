@@ -55,8 +55,10 @@ const TABLA: Partial<Record<PestanaCatalogo, { tabla: string; activos?: boolean 
  * Cabecera común de Catálogos: título con su contexto y botones, los tres grupos y las
  * pestañas del grupo activo con cuántos registros tiene cada una.
  */
-export default async function CabeceraCatalogo({ activa, titulo, descripcion, acciones }: {
+export default async function CabeceraCatalogo({ activa, titulo, descripcion, acciones, paso }: {
   activa: PestanaCatalogo; titulo: React.ReactNode; descripcion?: React.ReactNode; acciones?: React.ReactNode;
+  /** Paso dentro de la pestaña (p. ej. «Editar»): se agrega a la ruta de arriba con un enlace a la lista. */
+  paso?: string;
 }) {
   const grupo = GRUPOS.find((g) => g.pestanas.some((p) => p.id === activa))!;
   const supabase = await crearClienteServidor();
@@ -72,7 +74,13 @@ export default async function CabeceraCatalogo({ activa, titulo, descripcion, ac
     <header className="cabecera-reportes cabecera-catalogos">
       <div className="cabecera-reportes-titulo">
         <div>
-          <p className="antetitulo-reportes">Catálogos · {grupo.titulo}</p>
+          <p className="antetitulo-reportes">
+            Catálogos · {grupo.titulo}
+            {paso && (() => {
+              const p = grupo.pestanas.find((x) => x.id === activa)!;
+              return <> · <Link href={p.href}>{p.titulo}</Link><span aria-hidden="true"> › </span><span className="paso-catalogo">{paso}</span></>;
+            })()}
+          </p>
           <h1>{titulo}</h1>
           {descripcion && <p className="descripcion-reportes">{descripcion}</p>}
         </div>

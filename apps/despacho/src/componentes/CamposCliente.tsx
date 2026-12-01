@@ -104,11 +104,16 @@ export default function CamposCliente({ f, conVentana, comerciales }: {
             )}
             {conVentana && (
               <div className="campo-ancho ventana-recepcion">
-                <label className="casilla">
-                  <input type="checkbox" checked={conHorario}
-                    onChange={(e) => { setConHorario(e.target.checked); if (!e.target.checked) { setDesde(''); setHasta(''); } }} />
-                  <span>Recibe solo en horario fijo <span className="opcional">(hora local del destino)</span></span>
-                </label>
+                <div className="grupo-segmento">
+                  <span className="etiqueta-campo" id={`et-horario${sufijo}`}>Horario de recepción</span>
+                  <div className="segmento-opciones" role="radiogroup" aria-labelledby={`et-horario${sufijo}`}>
+                    <label><input type="radio" name="horario_modo" value="todo" checked={!conHorario}
+                      onChange={() => { setConHorario(false); setDesde(''); setHasta(''); }} /><span>Todo el día</span></label>
+                    <label><input type="radio" name="horario_modo" value="fijo" checked={conHorario}
+                      onChange={() => setConHorario(true)} /><span>Horario fijo <span className="opcional">(hora local)</span></span></label>
+                  </div>
+                </div>
+                <input type="hidden" name="recepcion_resumen" value={conHorario ? (desde && hasta ? `${desde} – ${hasta}` : 'Horario fijo (falta la hora)') : 'Todo el día'} />
                 <div className="ventana-horas" hidden={!conHorario}>
                   <label><span className="etiqueta-campo">Desde</span>
                     <input name="ventana_desde" type="time" value={desde} onChange={(e) => setDesde(e.target.value)} required={conHorario} />
