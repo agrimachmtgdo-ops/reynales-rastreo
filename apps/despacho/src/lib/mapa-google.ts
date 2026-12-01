@@ -28,8 +28,20 @@ export interface RutaMision {
 /** Más de esta distancia a la ruta aprobada se muestra como aviso (solo informativo). */
 export const KM_FUERA_DE_RUTA = 3;
 
+/**
+ * Parte del recorrido GPS (función recorrido_por_tramos). Puntos [lat, lon].
+ * «ruta»: iba por la ruta aprobada y se dibuja sobre ella; «gps»: con los puntos GPS;
+ * «hueco»: sin datos (se dibuja punteado).
+ */
+export interface TramoRecorrido {
+  tipo: 'ruta' | 'gps' | 'hueco';
+  puntos: [number, number][];
+}
+
 /** Recorrido de las últimas 2 h de un camión en curso (función estelas_en_vivo). Puntos [lat, lon]. */
 export interface EstelaCamion {
   asignacion_id: string;
   puntos: [number, number][];
+  /** Lo mismo, en tramos (si la base ya tiene la función nueva). */
+  tramos?: TramoRecorrido[];
 }

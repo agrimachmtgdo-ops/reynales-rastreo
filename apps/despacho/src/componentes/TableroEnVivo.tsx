@@ -7,7 +7,7 @@ import { crearClienteNavegador } from '@/lib/supabase/client';
 import { conDesvios } from '@/lib/desvios';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import { salioSinLotes } from '@/lib/lotes';
-import { CLAVE_MAPA_GOOGLE, type EstelaCamion, type RutaMision } from '@/lib/mapa-google';
+import { CLAVE_MAPA_GOOGLE, type EstelaCamion, type RutaMision, type TramoRecorrido } from '@/lib/mapa-google';
 import {
   demoraActiva, diagnosticoTelefono, duracion, enlaceWhatsApp, formatoHora, grupoDe, haceCuanto, minutosDetenido, MINUTOS_DETENIDO, prioridad, textoDemora, textoEmergencia,
   type AsignacionEnVivo, type Grupo,
@@ -89,6 +89,8 @@ export default function TableroEnVivo({
   const [asignaciones, setAsignaciones] = useState(iniciales);
   const [seleccion, setSeleccion] = useState<string | null>(null);
   const [ruta, setRuta] = useState<[number, number][]>([]);
+  /** Recorrido del elegido en tramos (sobre la ruta / GPS / sin señal); null si la base no lo da. */
+  const [tramosElegido, setTramosElegido] = useState<TramoRecorrido[] | null>(null);
   const [rutasAprobadas, setRutasAprobadas] = useState<RutaMision>(rutasIniciales ?? { rutas: [], avance: [] });
   const [estelas, setEstelas] = useState<EstelaCamion[]>([]);
   const [filtro, setFiltro] = useState<Grupo>('todos');
@@ -125,13 +127,22 @@ export default function TableroEnVivo({
   // Recorrido del camión elegido (simplificado), para verlo sobre las carreteras.
   useEffect(() => {
     setRuta([]);
+    setTramosElegido(null);
     if (!seleccion) return;
     let vigente = true;
-    crearClienteNavegador()
+    const supabase = crearClienteNavegador();
+    supabase
       .rpc('recorrido_simplificado', { p_asignacion: seleccion, p_tolerancia_m: 50 })
       .then(({ data }) => {
         if (vigente) setRuta(((data ?? []) as { lat: number; lon: number }[]).map((p) => [p.lat, p.lon] as [number, number]));
       });
+    if (CLAVE_MAPA_GOOGLE) {
+      supabase
+        .rpc('recorrido_por_tramos', { p_asignacion: seleccion, p_tolerancia_m: 50 })
+        .then(({ data, error }) => {
+          if (vigente && !error) setTramosElegido((data ?? []) as TramoRecorrido[]);
+        });
+    }
     return () => { vigente = false; };
   }, [seleccion]);
 
@@ -398,6 +409,7 @@ export default function TableroEnVivo({
               alSeleccionar={setSeleccion}
               minDetenido={minDetenido}
               recorridos={ruta.length > 1 ? [ruta] : undefined}
+              tramosElegido={tramosElegido}
               rutas={rutasAprobadas.rutas}
               avance={rutasAprobadas.avance}
               estelas={estelas}
