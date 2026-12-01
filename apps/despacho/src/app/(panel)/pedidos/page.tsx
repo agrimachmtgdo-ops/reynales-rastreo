@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
-import { ESTADO_PEDIDO, formatoFecha, formatoToneladas, plural, proximaEntrega, TONELADAS_POR_CAMION, toneladasVivas } from '@/lib/pedidos';
+import { ESTADO_PEDIDO, formatoFecha, inicialesCliente, tono, formatoToneladas, plural, proximaEntrega, TONELADAS_POR_CAMION, toneladasVivas } from '@/lib/pedidos';
 
 import { permisosPedidos } from '@/lib/pedidosServidor';
 
@@ -30,13 +30,6 @@ const fechaCorta = (f: string) => {
   const mes = d.toLocaleDateString('es-BO', { month: 'short', timeZone: 'UTC' }).replace('.', '');
   return `${mayuscula(dia)} ${d.getUTCDate()} ${mes}`;
 };
-/** Dos letras del cliente para el círculo («Molinos Rosa Blanca» → MR). */
-const inicialesCliente = (n: string) => {
-  const p = n.split(/\s+/).filter((x) => /\p{L}/u.test(x) && !/^(s\.?a\.?c?\.?|s\.?r\.?l\.?|ltda\.?)$/i.test(x));
-  return ((p[0]?.[0] ?? '') + (p[1]?.[0] ?? p[0]?.[1] ?? '')).toUpperCase() || '?';
-};
-/** Color fijo por cliente (cuatro tonos de la marca). */
-const tono = (n: string) => [...n].reduce((s, c) => s + c.charCodeAt(0), 0) % 4;
 const textoPlazo = (d: number) => d < 0 ? `vencida hace ${-d} ${-d === 1 ? 'día' : 'días'}` : d === 0 ? 'vence hoy' : d === 1 ? 'mañana' : `en ${d} días`;
 
 /** Pedidos de clientes con su programa de envíos. */
