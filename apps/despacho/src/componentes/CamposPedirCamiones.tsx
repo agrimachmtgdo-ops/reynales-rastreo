@@ -170,6 +170,7 @@ export default function CamposPedirCamiones({
         {tramo === 1 && <span className="ruta-dato">Carga {ruta.carga}</span>}
         <span className="ruta-dato">{ruta.toneladasTexto}</span>
       </p>
+      <p className="subtitulo-pedir"><span aria-hidden="true">A</span>Quién y cuántos</p>
       <div className="fila-pedir">
         <label className="campo-transportista">Transportista <Req />
           <select name="transportista_id" required defaultValue="">
@@ -204,6 +205,7 @@ export default function CamposPedirCamiones({
         )}
       </div>
 
+      <p className="subtitulo-pedir"><span aria-hidden="true">B</span>Tarifa del flete <small>(opcional)</small></p>
       <div className="fila-tarifa">
         <fieldset className="grupo-tarifa">
           <legend>Tarifa del flete <span className="opcional">(opcional)</span></legend>
@@ -258,6 +260,7 @@ export default function CamposPedirCamiones({
         </div>
       </div>
 
+      <p className="subtitulo-pedir"><span aria-hidden="true">C</span>Nota para el transportista <small>(opcional · va en el WhatsApp)</small></p>
       <label className="campo-nota-transportista">
         <span className="cabeza-nota">Nota para el transportista <span className="opcional">Opcional · va en el mensaje de WhatsApp</span></span>
         <textarea name="nota" maxLength={500} rows={3}
