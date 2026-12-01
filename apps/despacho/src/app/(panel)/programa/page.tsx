@@ -14,7 +14,12 @@ const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', '
 const diaSemana = (f: string) => DIAS[new Date(`${f}T12:00:00Z`).getUTCDay()];
 const diasEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 const textoDias = (d: number) => d === 0 ? 'hoy' : d === 1 ? 'mañana' : d === -1 ? 'ayer' : d > 0 ? `en ${d} días` : `hace ${-d} días`;
-const ORDEN: Semaforo[] = ['rojo', 'parcial', 'amarillo', 'a_tiempo', 'listo', 'en_curso'];
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** «vie 4 dic» */
+const fechaCorta = (f: string) => `${DIAS_CORTOS[new Date(`${f.slice(0, 10)}T12:00:00Z`).getUTCDay()]} ${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
 
 /** Programa de despachos: envíos confirmados por fecha de carga, con el semáforo de camiones. */
 export default async function PaginaPrograma({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string }> }) {
@@ -61,105 +66,144 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const tnTotal = activos.reduce((t, f) => t + Number(f.toneladas), 0);
   const faltanCamiones = activos.reduce((t, f) => t + Math.max(0, f.camiones_necesarios - f.camiones_confirmados), 0);
 
-  return (
-    <>
-      <section className="tarjeta">
-        <h1>Programa de despachos</h1>
-        <p className="ayuda" style={{ marginTop: 0 }}>
-          Envíos confirmados por fecha de carga en fábrica. El semáforo avisa cuando faltan camiones confirmados:
-          <strong> amarillo</strong> a {diasAnticipacion} días o menos de la carga y <strong>rojo</strong> a 2 días o menos.
-        </p>
-        <FiltrosAutomaticos className="filtros-misiones">
-          <label>Carga desde<input type="date" name="desde" defaultValue={desde} /></label>
-          <label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label>
-          <div className="acciones-filtro">
-  
-          </div>
-        </FiltrosAutomaticos>
-        <div className="atajos-rango">
-          <Link className={!sp.desde && !sp.hasta ? 'activo' : undefined} href="/programa">Próximas 3 semanas</Link>
-          <Link href={`/programa?desde=${hoy}&hasta=${sumarDias(hoy, 6)}`}>Esta semana</Link>
-          <Link href={`/programa?desde=${sumarDias(hoy, -14)}&hasta=${hoy}`}>Últimas 2 semanas</Link>
-        </div>
-        {activos.length > 0 && (
-          <p className="resumen-pedidos" role="status">
-            <span><strong>{plural(activos.length, 'envío', 'envíos')}</strong></span>
-            <span>Toneladas: <strong>{formatoToneladas(tnTotal)}</strong></span>
-            <span className={faltanCamiones > 0 ? 'resumen-atencion' : undefined}>Camiones por confirmar: <strong>{faltanCamiones}</strong></span>
-          </p>
-        )}
-        <ul className="resumen-semaforo">
-          {ORDEN.filter((s) => cuenta(s) > 0).map((s) => (
-            <li key={s}><span className={`luz luz-${s}`} aria-hidden="true" /> {cuenta(s)} {NOMBRE_SEMAFORO[s].toLowerCase()}</li>
-          ))}
-          {filas.length === 0 && <li>No hay envíos confirmados con carga entre el {formatoFecha(desde)} y el {formatoFecha(hasta)}.</li>}
-        </ul>
-      </section>
+  const atajos = [
+    { texto: 'Próximas 3 semanas', href: '/programa', activo: !sp.desde && !sp.hasta },
+    { texto: 'Esta semana', href: `/programa?desde=${hoy}&hasta=${sumarDias(hoy, 6)}`, activo: desde === hoy && hasta === sumarDias(hoy, 6) },
+    { texto: 'Últimas 2 semanas', href: `/programa?desde=${sumarDias(hoy, -14)}&hasta=${hoy}`, activo: desde === sumarDias(hoy, -14) && hasta === hoy },
+  ];
+  const urgentes = cuenta('rojo') + cuenta('parcial');
+  const enviosIncompletos = activos.filter((f) => f.camiones_confirmados < f.camiones_necesarios).length;
 
-      {[...porFecha.entries()].map(([fecha, lista]) => (
-        <section className="tarjeta" key={fecha}>
-          <div className="cabecera-fecha-carga">
-            <h2>
-              Carga {diaSemana(fecha)} {formatoFecha(fecha)}
-              {fecha === hoy && <span className="etiqueta reprogramado">Hoy</span>}
-              {fecha < hoy && <span className="etiqueta cancelado" style={{ marginLeft: 6 }}>Pasada</span>}
-            </h2>
-            <span className="meta-fecha-carga">
-              {fecha !== hoy && <>{textoDias(diasEntre(hoy, fecha))} · </>}
-              {plural(lista.length, 'envío', 'envíos')} · {formatoToneladas(lista.filter((f) => f.estado !== 'cancelado').reduce((t, f) => t + Number(f.toneladas), 0))}
-            </span>
-          </div>
-          <div className="tabla-desplazable">
-            <table className="tabla-programa">
-              <thead><tr><th>Camiones</th><th>Envío</th><th>Cliente y destino</th><th className="numero">Toneladas</th><th className="numero">Saldo t</th><th>Presentación</th><th>Misión</th><th>Costo flete</th><th><span className="solo-lector">Acción</span></th></tr></thead>
-              <tbody>{lista.map((f) => (
-                <tr key={f.envio_id}>
-                  <td>
-                    <span className={`semaforo luz-${f.luz}`}><span className={`luz luz-${f.luz}`} aria-hidden="true" />{NOMBRE_SEMAFORO[f.luz]}</span>
-                    <span className="avance-camiones" aria-hidden="true">
-                      <span className="avance-placa" style={{ width: `${Math.min(100, (f.camiones_asignados / Math.max(1, f.camiones_necesarios)) * 100)}%` }} />
-                      <span className="avance-confirmados" style={{ width: `${Math.min(100, (f.camiones_confirmados / Math.max(1, f.camiones_necesarios)) * 100)}%` }} />
-                    </span>
-                    <div className="ayuda-campo">
-                      <strong>{f.camiones_confirmados} de {f.camiones_necesarios}</strong> confirmados
-                      {f.camiones_pedidos > f.camiones_confirmados && ` · ${f.camiones_pedidos - f.camiones_confirmados} sin respuesta`}
-                      {f.camiones_asignados > 0 && ` · ${f.camiones_asignados} con placa`}
-                      {f.camiones_en_fabrica > 0 && ` · ${f.camiones_en_fabrica} en fábrica`}
-                      {f.camiones_ausentes > 0 && ` · ${f.camiones_ausentes} no se presentó`}
+  return (
+    <div className="pagina-programa">
+      <div className="cabecera-pagina">
+        <div>
+          <h1>Programa de despachos</h1>
+          <p className="ayuda">Envíos confirmados por fecha de carga en fábrica.</p>
+        </div>
+        <div className="controles-programa">
+          <nav className="segmento-estado" aria-label="Período">
+            {atajos.map((a) => (
+              <Link key={a.texto} href={a.href} className={a.activo ? 'activo' : undefined} aria-current={a.activo ? 'page' : undefined}>{a.texto}</Link>
+            ))}
+          </nav>
+          <FiltrosAutomaticos className="rango-programa">
+            <Icono d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+            <label><span className="solo-lector">Carga desde</span><input type="date" name="desde" defaultValue={desde} /></label>
+            <span aria-hidden="true">–</span>
+            <label><span className="solo-lector">Hasta</span><input type="date" name="hasta" defaultValue={hasta} /></label>
+          </FiltrosAutomaticos>
+        </div>
+      </div>
+
+      <div className="cifras-programa">
+        <div className="cifra-pedido">
+          <span className="cifra-titulo">Envíos en el período</span>
+          <strong>{activos.length}</strong>
+          <span className="cifra-detalle">{formatoToneladas(tnTotal)} por cargar</span>
+        </div>
+        <div className={`cifra-pedido ${faltanCamiones > 0 ? 'cifra-dorada' : 'cifra-bien'}`}>
+          <span className="cifra-titulo">Camiones por confirmar</span>
+          <strong>{faltanCamiones}</strong>
+          <span className="cifra-detalle">
+            {faltanCamiones > 0 ? `${plural(enviosIncompletos, 'envío', 'envíos')} todavía sin todos sus camiones` : 'Todos los envíos tienen sus camiones'}
+          </span>
+        </div>
+        <div className="cifra-pedido semaforo-programa">
+          <span className="cifra-titulo">Semáforo de camiones</span>
+          <ul>
+            <li className="luz-chip chip-rojo"><strong>{urgentes}</strong> Urgentes</li>
+            <li className="luz-chip chip-amarillo"><strong>{cuenta('amarillo')}</strong> Pedir ya</li>
+            <li className="luz-chip chip-verde"><strong>{cuenta('a_tiempo') + cuenta('listo')}</strong> A tiempo</li>
+          </ul>
+          <span className="cifra-detalle">Rojo: carga en 2 días o menos y faltan camiones. Dorado: en {diasAnticipacion} días o menos.</span>
+        </div>
+      </div>
+
+      {filas.length === 0 && (
+        <section className="tarjeta vacio-pedidos">No hay envíos confirmados con carga entre el {formatoFecha(desde)} y el {formatoFecha(hasta)}.</section>
+      )}
+
+      {[...porFecha.entries()].map(([fecha, lista]) => {
+        const d = diasEntre(hoy, fecha);
+        const vivos = lista.filter((f) => f.estado !== 'cancelado');
+        const tono = d < 0 ? 'pasada' : d <= 2 ? 'cerca' : 'lejos';
+        return (
+          <section className="tarjeta grupo-carga" key={fecha}>
+            <header className="cabeza-grupo">
+              <span className={`dia-carga dia-${tono}`} aria-hidden="true">
+                <strong>{Number(fecha.slice(8, 10))}</strong>{MESES[Number(fecha.slice(5, 7)) - 1]}
+              </span>
+              <div>
+                <h2>
+                  Carga del {diaSemana(fecha)} {Number(fecha.slice(8, 10))} de {MESES_LARGOS[Number(fecha.slice(5, 7)) - 1]}
+                  <span className={`chip-dia dia-${tono}`}>{mayuscula(textoDias(d))}</span>
+                </h2>
+                <span className="meta-fecha-carga">
+                  {plural(lista.length, 'envío', 'envíos')} · {formatoToneladas(vivos.reduce((t, f) => t + Number(f.toneladas), 0))} · {plural(vivos.reduce((t, f) => t + f.camiones_necesarios, 0), 'camión', 'camiones')}
+                </span>
+              </div>
+            </header>
+            <ul className="envios-programa">
+              {lista.map((f) => {
+                const desp = despachoDe(f);
+                const pct = (n: number) => `${Math.min(100, (n / Math.max(1, f.camiones_necesarios)) * 100)}%`;
+                const detalle = [
+                  f.camiones_pedidos > f.camiones_confirmados && `${f.camiones_pedidos - f.camiones_confirmados} sin respuesta`,
+                  f.camiones_asignados > 0 && `${f.camiones_asignados} con placa`,
+                  f.camiones_en_fabrica > 0 && `${f.camiones_en_fabrica} en fábrica`,
+                  f.camiones_ausentes > 0 && `${f.camiones_ausentes} no se presentó`,
+                ].filter(Boolean).join(' · ');
+                return (
+                  <li key={f.envio_id} className={`envio-prog luz-borde-${f.luz}`}>
+                    <div className="envio-prog-camiones">
+                      <span className={`chip-semaforo luz-${f.luz}`}>{NOMBRE_SEMAFORO[f.luz]}</span>
+                      <div className="barra-camiones-prog">
+                        <span className="pista" role="img" aria-label={`${f.camiones_confirmados} de ${f.camiones_necesarios} camiones confirmados`}>
+                          <span className="tramo-confirmados" style={{ width: pct(f.camiones_confirmados) }} />
+                          <span className="tramo-placa" style={{ width: pct(f.camiones_asignados) }} />
+                        </span>
+                        <strong>{f.camiones_confirmados} de {f.camiones_necesarios}</strong>
+                      </div>
+                      {detalle && <span className="sub-dato">{detalle}</span>}
                     </div>
-                  </td>
-                  <td>
-                    <Link href={`/pedidos/${f.pedido_id}`}>{f.pedido_codigo}</Link> · envío {f.numero}
-                    <div className="ayuda-campo">{f.producto}{f.orden_compra ? ` · OC ${f.orden_compra}` : ''}</div>
-                  </td>
-                  <td>
-                    {f.cliente}
-                    <div className="ayuda-campo">{f.incoterm} {f.destino} · entrega {formatoFecha(f.entrega_vigente)}{f.embarque_fecha ? ` · embarque ${formatoFecha(f.embarque_fecha)}` : ''}</div>
-                  </td>
-                  <td data-etiqueta="Toneladas" className="numero">{formatoToneladas(Number(f.toneladas))}</td>
-                  {(() => {
-                    const d = despachoDe(f);
-                    if (f.estado === 'cancelado') return <td data-etiqueta="Saldo t" className="numero">—</td>;
-                    return (
-                      <td data-etiqueta="Saldo t" className="numero">
-                        <span className={d.saldo > 0 ? (d.enviadas > 0 ? 'saldo-parcial' : undefined) : 'saldo-cero'}>{formatoToneladas(d.saldo)}</span>
-                        {d.enviadas > 0 && <span className="sub-dato">salieron {formatoToneladas(d.enviadas)}{d.sinPeso > 0 ? ' (estim.)' : ''}</span>}
-                      </td>
-                    );
-                  })()}
-                  <td data-etiqueta="Presentación">{f.presentacion ? `${horaBolivia(f.presentacion)} h` : '—'}</td>
-                  <td data-etiqueta="Misión">
-                    {f.mision_id ? <Link href={`/misiones/${f.mision_id}`}>{f.mision_codigo}</Link> : '—'}
-                    {f.estado !== 'pendiente' && <div><span className={`etiqueta envio-${f.estado}`}>{ESTADO_ENVIO[f.estado] ?? f.estado}</span></div>}
-                  </td>
-                  <td data-etiqueta="Costo flete">{formatoCosto(f.costo)}</td>
-                  <td><Link className="boton secundario boton-chico" href={`/programa/${f.envio_id}`}>{esLogistica ? 'Gestionar camiones' : 'Ver detalle'}</Link></td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
-        </section>
-      ))}
+                    <div className="envio-prog-cliente">
+                      <p><strong>{f.cliente}</strong> <Link href={`/pedidos/${f.pedido_id}`}>{f.pedido_codigo} · envío {f.numero}</Link></p>
+                      <p className="sub-dato">{f.producto}{f.orden_compra ? ` · OC ${f.orden_compra}` : ' · sin orden de compra'}</p>
+                      <p className="sub-dato destino-prog">
+                        <span className="incoterm">{f.incoterm}</span>
+                        {f.destino} · entrega {fechaCorta(f.entrega_vigente)}{f.embarque_fecha ? ` · embarque ${fechaCorta(f.embarque_fecha)}` : ''}
+                      </p>
+                    </div>
+                    <div className="envio-prog-dato numero">
+                      <strong>{formatoToneladas(Number(f.toneladas))}</strong>
+                      <span className={`sub-dato ${f.estado === 'cancelado' ? '' : desp.saldo > 0 ? (desp.enviadas > 0 ? 'saldo-parcial' : '') : 'saldo-cero'}`}>
+                        {f.estado === 'cancelado' ? 'Cancelado' : <>Saldo {formatoToneladas(desp.saldo)}{desp.enviadas > 0 && desp.sinPeso > 0 ? ' (estim.)' : ''}</>}
+                      </span>
+                    </div>
+                    <div className="envio-prog-dato">
+                      <strong>{f.presentacion ? horaBolivia(f.presentacion) : '—'}</strong>
+                      <span className="sub-dato">Presentación</span>
+                    </div>
+                    <div className="envio-prog-dato">
+                      {f.mision_id
+                        ? <Link className="mision-prog" href={`/misiones/${f.mision_id}`}>{f.mision_codigo}</Link>
+                        : <span className="sin-dato">Sin misión</span>}
+                      <span className="sub-dato">{f.costo && Object.keys(f.costo).length ? `Flete ${formatoCosto(f.costo)}` : 'Flete sin tarifa'}</span>
+                      {f.estado !== 'pendiente' && f.estado !== 'cancelado' && <span className={`etiqueta envio-${f.estado}`}>{ESTADO_ENVIO[f.estado] ?? f.estado}</span>}
+                    </div>
+                    <div className="envio-prog-accion">
+                      {esLogistica && f.luz !== 'listo' && f.luz !== 'en_curso'
+                        ? <Link className="boton" href={`/programa/${f.envio_id}`}><Icono d="M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />Gestionar camiones</Link>
+                        : <Link className="boton secundario" href={`/programa/${f.envio_id}`}>Ver detalle</Link>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
 
       {permisos.esAdmin && (
         <section className="tarjeta">
@@ -173,6 +217,14 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
           </details>
         </section>
       )}
-    </>
+    </div>
+  );
+}
+
+function Icono({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={d} />
+    </svg>
   );
 }
