@@ -133,31 +133,46 @@ export async function crearMision(_: Resultado | null, f: FormData): Promise<Res
     return { ok: false, mensaje: 'Elija el producto que se transporta.', campo: 'producto_id', errorCampo: 'Dato obligatorio.' };
   }
   const supabase = await crearClienteServidor();
+  const datosMision = {
+    cliente_id: texto(f, 'cliente_id'),
+    origen_id: texto(f, 'origen_id'),
+    destino_id: texto(f, 'destino_id'),
+    factura: texto(f, 'factura'),
+    guia: texto(f, 'guia'),
+    dex: texto(f, 'dex'),
+    // El disparador completa tipo_carga con el nombre del producto.
+    producto_id: texto(f, 'producto_id'),
+    tonelaje_objetivo: numero(f, 'tonelaje_objetivo'),
+    telefono_coordinador: coordinador.valor,
+    notas: texto(f, 'notas'),
+    entrega_comprometida: comprometida,
+  };
+  const tramo2 = conTransbordo ? { transportista_id: texto(f, 'transportista_tramo2'), lugar_inicio: texto(f, 'lugar_tramo2') } : null;
+
+  // Todo en un solo paso: misión, tramo 2 y camión se crean juntos o no se crea nada.
+  const { data: unPaso, error: errorUnPaso } = await supabase.rpc('crear_mision_completa', {
+    p_mision: datosMision, p_asignacion: datosAsignacion(f), p_tramo2: tramo2,
+  });
+  if (!errorUnPaso) {
+    const r = unPaso as { id: string; codigo: string };
+    revalidatePath('/misiones');
+    return { ok: true, misionId: r.id, codigo: r.codigo, mensaje: `Misión ${r.codigo} creada.` };
+  }
+  // Si la base aún no tiene la función (migración 20270116000100 sin aplicar), se usa el camino anterior.
+  if (errorUnPaso.code !== 'PGRST202' && errorUnPaso.code !== '42883') {
+    return { ok: false, mensaje: `No se pudo crear la misión: ${errorUnPaso.message}. No se guardó nada; revise los datos e intente de nuevo.` };
+  }
+
   const { data: mision, error } = await supabase
     .from('misiones')
-    .insert({
-      cliente_id: texto(f, 'cliente_id'),
-      origen_id: texto(f, 'origen_id'),
-      destino_id: texto(f, 'destino_id'),
-      factura: texto(f, 'factura'),
-      guia: texto(f, 'guia'),
-      dex: texto(f, 'dex'),
-      // El disparador completa tipo_carga con el nombre del producto.
-      producto_id: texto(f, 'producto_id'),
-      tonelaje_objetivo: numero(f, 'tonelaje_objetivo'),
-      telefono_coordinador: coordinador.valor,
-      notas: texto(f, 'notas'),
-      entrega_comprometida: comprometida,
-    })
+    .insert(datosMision)
     .select('id, codigo')
     .single();
   if (error || !mision) return { ok: false, mensaje: `No se pudo crear la misión: ${error?.message}` };
   const creada = { misionId: mision.id as string, codigo: mision.codigo as string };
 
   if (conTransbordo) {
-    const { error: errorTramo } = await supabase.from('tramos').insert({
-      mision_id: mision.id, numero: 2, transportista_id: texto(f, 'transportista_tramo2'), lugar_inicio: texto(f, 'lugar_tramo2'),
-    });
+    const { error: errorTramo } = await supabase.from('tramos').insert({ mision_id: mision.id, numero: 2, ...tramo2 });
     if (errorTramo) {
       return { ok: false, ...creada, mensaje: `La misión ${creada.codigo} se creó, pero no el transbordo: ${errorTramo.message}. Agréguelo desde el detalle.` };
     }

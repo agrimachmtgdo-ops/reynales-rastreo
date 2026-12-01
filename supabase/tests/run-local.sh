@@ -41,6 +41,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270113000100_respuesta_tarifa.sql ]] && continue
   [[ "$f" == *20270114000100_seguridad_datos.sql ]] && continue
   [[ "$f" == *20270115000100_tareas_con_clave.sql ]] && continue
+  [[ "$f" == *20270116000100_crear_mision_completa.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -330,4 +331,10 @@ echo "→ ida y vuelta de la reversión de tareas con clave"
 "${PSQL[@]}" -d "$DB" -f revertir/20270115000100_tareas_con_clave.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'clave_tarea_valida'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270115000100_tareas_con_clave.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270116000100_crear_mision_completa.sql
+"${PSQL[@]}" -d "$DB" -f tests/129_crear_mision_completa.sql
+echo "→ ida y vuelta de la reversión de crear misión en un paso"
+"${PSQL[@]}" -d "$DB" -f revertir/20270116000100_crear_mision_completa.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'crear_mision_completa'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270116000100_crear_mision_completa.sql
 echo "✔ Todas las pruebas pasaron"
