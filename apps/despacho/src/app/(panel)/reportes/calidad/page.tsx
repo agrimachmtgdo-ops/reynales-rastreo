@@ -80,7 +80,7 @@ export default async function PaginaCalidadCarga({ searchParams }: { searchParam
         </>}
         acciones={<>
           <a className="boton secundario" href={`/reportes/calidad/exportar?${q.toString()}`}>Exportar a Excel (CSV)</a>
-          <BotonImprimir principal />
+          <BotonImprimir principal texto="Imprimir" />
         </>} />
       <section className="tarjeta">
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">

@@ -7,7 +7,7 @@ type Pestana = { id: SeccionReportes; href: string; texto: string };
 type Grupo = { id: GrupoReportes; texto: string; icono: React.ReactNode; pestanas: Pestana[] };
 
 const trazo = { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false } as const;
-const ICONOS: Record<GrupoReportes | 'indicadores', React.ReactNode> = {
+export const ICONOS_REPORTES: Record<GrupoReportes | 'indicadores', React.ReactNode> = {
   panorama: <svg {...trazo}><path d="M21 12a9 9 0 1 1-9-9v9z" /><path d="M15 3.5A9 9 0 0 1 20.5 9H15z" /></svg>,
   clientes: <svg {...trazo}><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18" /></svg>,
   operacion: <svg {...trazo}><path d="M3 7h11v9H3z" /><path d="M14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></svg>,
@@ -18,17 +18,17 @@ const ICONOS: Record<GrupoReportes | 'indicadores', React.ReactNode> = {
 /** Grupos del Centro de reportes y sus pestañas, según lo que puede ver cada usuario. */
 export function gruposReportes(esComercial: boolean, veCostos: boolean): Grupo[] {
   const grupos: Grupo[] = [
-    { id: 'panorama', texto: 'Panorama', icono: ICONOS.panorama, pestanas: [
+    { id: 'panorama', texto: 'Panorama', icono: ICONOS_REPORTES.panorama, pestanas: [
       { id: 'resumen', href: '/reportes', texto: 'Resumen' },
       { id: 'mes', href: '/reportes/mes', texto: 'Reporte del mes' },
       { id: 'tendencia', href: '/reportes/tendencia', texto: 'Tendencia de 12 meses' },
     ] },
-    { id: 'clientes', texto: 'Clientes', icono: ICONOS.clientes, pestanas: [
+    { id: 'clientes', texto: 'Clientes', icono: ICONOS_REPORTES.clientes, pestanas: [
       { id: 'cartera', href: '/reportes/cartera', texto: 'Cartera' },
       { id: 'cumplimiento', href: '/cumplimiento', texto: 'Cumplimiento' },
       { id: 'documentos', href: '/reportes/documentos', texto: 'Documentos' },
     ] },
-    { id: 'operacion', texto: 'Operación', icono: ICONOS.operacion, pestanas: [
+    { id: 'operacion', texto: 'Operación', icono: ICONOS_REPORTES.operacion, pestanas: [
       { id: 'operacion', href: '/reportes/operacion', texto: 'Entregas' },
       ...(esComercial ? [] : [
         { id: 'transportistas' as const, href: '/reportes/transportistas', texto: 'Transportistas' },
@@ -37,7 +37,7 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean): Grupo[]
       ]),
     ] },
   ];
-  if (veCostos) grupos.push({ id: 'costos', texto: 'Costos', icono: ICONOS.costos, pestanas: [
+  if (veCostos) grupos.push({ id: 'costos', texto: 'Costos', icono: ICONOS_REPORTES.costos, pestanas: [
     { id: 'costos', href: '/reportes/costos', texto: 'Costo del flete' },
     { id: 'viajes', href: '/reportes/viajes', texto: 'Viajes y costos' },
   ] });
@@ -83,7 +83,7 @@ export default function NavReportes({ activa, esComercial = false, veCostos = fa
           </Link>
         ))}
         <Link href="/reportes/indicadores" className={`enlace-indicadores${activa === 'indicadores' ? ' activo' : ''}`} aria-current={activa === 'indicadores' ? 'page' : undefined}>
-          {ICONOS.indicadores}<span>Indicadores y metas</span>
+          {ICONOS_REPORTES.indicadores}<span>Indicadores y metas</span>
         </Link>
       </nav>
       {grupo && (

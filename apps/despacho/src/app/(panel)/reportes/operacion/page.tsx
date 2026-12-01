@@ -37,8 +37,8 @@ export default async function PaginaOperacion({ searchParams }: { searchParams: 
         </>}
         acciones={<>
           <Link className="boton secundario" href={`/reportes/operacion?desde=${mes.desde}&hasta=${mes.hasta}`}>Reporte del mes ({mes.nombre})</Link>
-          <a className="boton secundario" href={`/reportes/exportar?${aParametros(filtros)}`}>Exportar a Excel (CSV)</a>
-          <BotonImprimir principal />
+          <a className="boton secundario" href={`/reportes/exportar?${aParametros(filtros)}`}>Excel (CSV)</a>
+          <BotonImprimir principal texto="Imprimir" />
         </>} />
       {actual.error
         ? <div className="tarjeta mensaje-error">No se pudo armar el reporte: {actual.error}</div>

@@ -34,6 +34,26 @@ export default async function PaginaTendencia({ searchParams }: { searchParams: 
   const serie = tendenciaMensual(filas, cum.datos?.envios ?? [], meses);
   const error = rep.error ?? cum.error;
   const pocos = (n: number) => (n > 0 && n < MINIMO_REPRESENTATIVO ? ' · pocos datos' : '');
+  const ult = serie[serie.length - 1]!;
+  const prev = serie.length > 1 ? serie[serie.length - 2]! : undefined;
+  const destacadoPct = (v: number | null, meta: number) => ({
+    valor: formatoPct(v), detalle: `${ult.nombre} · meta ${formatoPct(meta)}`, tono: v === null ? undefined : v >= meta ? 'cumple' as const : 'bajo' as const,
+  });
+  const puntBajo = ult.puntualidad !== null && ult.puntualidad < metas.puntualidad_pct / 100;
+  const pts = (a: number | null, b: number | null | undefined) => {
+    if (a === null || b === null || b === undefined) return null;
+    const d = Math.round((a - b) * 100);
+    return d === 0 ? null : `${d > 0 ? '+' : '−'}${Math.abs(d)} pts`;
+  };
+  const cambioPunt = pts(ult.puntualidad, prev?.puntualidad);
+  const mejorPunt = serie.filter((s) => s.puntualidad !== null).sort((a, b) => b.puntualidad! - a.puntualidad!)[0];
+  /** Cambio en horas frente al mes anterior: bajar es bueno. */
+  const cambioHoras = (a: number | null, b: number | null | undefined) => {
+    if (a === null || b === null || b === undefined) return null;
+    const d = a - b;
+    if (Math.abs(d) < 0.05) return null;
+    return <small className={d < 0 ? 'texto-cumple' : 'texto-bajo'}>{d > 0 ? '+' : '−'}{formatoHoras(Math.abs(d))}</small>;
+  };
 
   return (
     <>
@@ -46,22 +66,57 @@ export default async function PaginaTendencia({ searchParams }: { searchParams: 
         acciones={<>
           <Link className="boton secundario" href={`/reportes/tendencia?hasta=${mesVecino(hasta, -12)}`}>← 12 meses antes</Link>
           {hasta < mesHoy && <Link className="boton secundario" href="/reportes/tendencia">Hasta hoy</Link>}
-          <BotonImprimir principal />
+          <BotonImprimir principal texto="Imprimir" />
         </>} />
       {error && <p className="mensaje-error tarjeta">Algunas cifras no se pudieron calcular: {error}</p>}
 
-      <section className="tarjeta rejilla-graficos">
-        <GraficoLinea titulo="OTIF (a tiempo y completo)" porcentaje meta={metas.otif_pct / 100} formato={(v) => formatoPct(v)}
-          datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.pctOtif, detalle: `${s.otif} de ${s.conOtif} envíos${pocos(s.conOtif)}` }))} />
-        <GraficoLinea titulo="Puntualidad de las entregas" porcentaje meta={metas.puntualidad_pct / 100} formato={(v) => formatoPct(v)}
-          datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.puntualidad, detalle: `${s.aTiempo} de ${s.conCompromiso} entregas${pocos(s.conCompromiso)}` }))} />
-        <GraficoLinea titulo="Toneladas entregadas" formato={(v) => `${formatoTn(v)} TN`}
-          datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.entregas ? s.toneladas : null, detalle: `${s.entregas} entregas` }))} />
-        <GraficoLinea titulo="Tiempo de viaje (mediana)" formato={(v) => formatoHoras(v)}
-          datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.viajeMediana, detalle: `${s.entregas} entregas` }))} />
-        <GraficoLinea titulo="Espera en frontera (mediana)" formato={(v) => formatoHoras(v)}
-          datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.fronteraMediana, detalle: `${s.conFrontera} cruces` }))} />
-      </section>
+      <div className="tendencia-cabeza">
+        <section className="tarjeta tarjeta-grafico">
+          <GraficoLinea titulo="OTIF (a tiempo y completo)" antetitulo="Servicio al cliente" porcentaje meta={metas.otif_pct / 100} formato={(v) => formatoPct(v)}
+            destacado={destacadoPct(ult.pctOtif, metas.otif_pct / 100)}
+            datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.pctOtif, detalle: `${s.otif} de ${s.conOtif} envíos${pocos(s.conOtif)}` }))} />
+        </section>
+        <div className="tendencia-lateral">
+          <article className={`cifra-tendencia ${puntBajo ? 'bajo' : ''}`}>
+            <p className="antetitulo-reportes">Puntualidad</p>
+            <p className="cifra-tendencia-valor">{formatoPct(ult.puntualidad)}{cambioPunt && <small className={cambioPunt.startsWith('+') ? 'texto-cumple' : 'texto-bajo'}>{cambioPunt}</small>}</p>
+            <p className="ayuda">{mejorPunt ? `Mejor mes: ${mejorPunt.nombre} (${formatoPct(mejorPunt.puntualidad)})` : 'Sin entregas con fecha comprometida'}</p>
+          </article>
+          <article className="cifra-tendencia">
+            <p className="antetitulo-reportes">Tiempo de viaje</p>
+            <p className="cifra-tendencia-valor">{formatoHoras(ult.viajeMediana)}{cambioHoras(ult.viajeMediana, prev?.viajeMediana)}</p>
+            <p className="ayuda">Mediana de fábrica a destino · {ult.entregas} {ult.entregas === 1 ? "entrega" : "entregas"}</p>
+          </article>
+          <article className="cifra-tendencia">
+            <p className="antetitulo-reportes">Espera en frontera</p>
+            <p className="cifra-tendencia-valor">{formatoHoras(ult.fronteraMediana)}{cambioHoras(ult.fronteraMediana, prev?.fronteraMediana)}</p>
+            <p className="ayuda">Mediana de {ult.conFrontera} {ult.conFrontera === 1 ? "cruce" : "cruces"}</p>
+          </article>
+        </div>
+      </div>
+
+      <div className="rejilla-graficos">
+        <section className="tarjeta tarjeta-grafico">
+          <GraficoLinea titulo="Puntualidad de las entregas" antetitulo="Servicio al cliente" porcentaje meta={metas.puntualidad_pct / 100} formato={(v) => formatoPct(v)}
+            destacado={destacadoPct(ult.puntualidad, metas.puntualidad_pct / 100)}
+            datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.puntualidad, detalle: `${s.aTiempo} de ${s.conCompromiso} entregas${pocos(s.conCompromiso)}` }))} />
+        </section>
+        <section className="tarjeta tarjeta-grafico">
+          <GraficoLinea titulo="Toneladas entregadas" antetitulo="Volumen" formato={(v) => `${formatoTn(v)} TN`}
+            destacado={{ valor: `${formatoTn(ult.toneladas)} TN`, detalle: `${ult.nombre} · ${ult.entregas} entregas` }}
+            datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.entregas ? s.toneladas : null, detalle: `${s.entregas} entregas` }))} />
+        </section>
+        <section className="tarjeta tarjeta-grafico">
+          <GraficoLinea titulo="Tiempo de viaje (mediana)" antetitulo="Tiempos" formato={(v) => formatoHoras(v)}
+            destacado={{ valor: formatoHoras(ult.viajeMediana), detalle: ult.nombre }}
+            datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.viajeMediana, detalle: `${s.entregas} entregas` }))} />
+        </section>
+        <section className="tarjeta tarjeta-grafico">
+          <GraficoLinea titulo="Espera en frontera (mediana)" antetitulo="Tiempos" formato={(v) => formatoHoras(v)}
+            destacado={{ valor: formatoHoras(ult.fronteraMediana), detalle: ult.nombre }}
+            datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.fronteraMediana, detalle: `${s.conFrontera} cruces` }))} />
+        </section>
+      </div>
 
       <section className="tarjeta">
         <h2 style={{ marginTop: 0 }}>Tabla por mes</h2>

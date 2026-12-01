@@ -8,7 +8,9 @@ import { formatoPct, formatoTn, hoyBolivia, resumir, variacion } from '@/lib/rep
 import { resumirCumplimiento } from '@/lib/cumplimiento';
 import { indicador } from '@/lib/indicadores';
 import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
-import NavReportes from '@/componentes/NavReportes';
+import NavReportes, { ICONOS_REPORTES } from '@/componentes/NavReportes';
+import SelectorMes from '@/componentes/SelectorMes';
+import { nombreMes } from '@/lib/tendencia';
 import Definicion from '@/componentes/Definicion';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
@@ -32,27 +34,44 @@ const mesVecino = (mes: string, delta: number) => {
 };
 
 type Estado = 'cumple' | 'bajo' | 'sin-datos' | 'informativo';
+type Cambio = { texto: string; dir: 'sube' | 'baja' | 'igual'; bueno?: boolean };
 
-/** Indicador clave: valor del mes, meta, sobre cuántos se calcula y el mes anterior. */
-function Clave({ id, valor, base, unidadBase, meta, anterior, estado, nota }: {
-  id: string; valor: string; base: number; unidadBase: string; meta?: string; anterior?: string | null; estado: Estado; nota?: string;
+const flecha = (dir: Cambio['dir']) => dir === 'sube' ? <path d="M12 19V5M5 12l7-7 7 7" /> : dir === 'baja' ? <path d="M12 5v14M5 12l7 7 7-7" /> : null;
+
+/** Indicador clave: valor del mes, cambio, barra hacia la meta, sobre cuántos se calcula y el mes anterior. */
+function Clave({ id, valor, unidad, proporcion, base, unidadBase, meta, anterior, estado, cambio, nota }: {
+  id: string; valor: string; unidad?: string; proporcion?: number | null; base: number; unidadBase: string; meta?: string;
+  anterior?: string | null; estado: Estado; cambio?: Cambio | null; nota?: string;
 }) {
   const ind = indicador(id)!;
   return (
     <article className={`clave clave-${estado}`}>
       <div className="clave-cabeza">
-        <h2>{ind.nombre}</h2>
+        <h3>{ind.nombre}</h3>
         <Definicion texto={ind.definicion} />
       </div>
-      <p className="clave-valor">{valor}</p>
-      <p className="clave-estado">
-        {estado === 'cumple' && <span className="etiqueta clave-ok">Cumple la meta</span>}
-        {estado === 'bajo' && <span className="etiqueta clave-bajo">Bajo la meta</span>}
-        {estado === 'sin-datos' && <span className="etiqueta">Sin datos</span>}
-        {meta && <span className="clave-meta">Meta {meta}</span>}
+      <p className="clave-valor">
+        <span>{valor}</span>{unidad && <small>{unidad}</small>}
+        {cambio && (
+          <span className={`clave-cambio ${cambio.dir}${cambio.bueno === undefined ? '' : cambio.bueno ? ' bueno' : ' malo'}`}>
+            {flecha(cambio.dir) && <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{flecha(cambio.dir)}</svg>}
+            {cambio.texto}
+          </span>
+        )}
       </p>
+      {estado !== 'informativo' && (
+        <div className="clave-meta-fila">
+          <div className="clave-barra" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, (proporcion ?? 0) * 100))}%` }} /></div>
+          <p className="clave-estado">
+            {estado === 'cumple' && <strong className="clave-ok">Cumple la meta</strong>}
+            {estado === 'bajo' && <strong className="clave-bajo">Bajo la meta</strong>}
+            {estado === 'sin-datos' && <strong>Sin datos</strong>}
+            {meta && <span className="clave-meta">Meta {meta}</span>}
+          </p>
+        </div>
+      )}
       <p className="clave-detalle">
-        Sobre {base} {unidadBase}{anterior ? ` · mes anterior: ${anterior}` : ''}
+        {base > 0 || estado === 'informativo' ? `Sobre ${base} ${unidadBase}` : `Sin ${unidadBase} en el mes`}{anterior ? ` · ${anterior}` : ''}
         {nota && <><br />{nota}</>}
       </p>
       {base > 0 && base < MINIMO_REPRESENTATIVO && (
@@ -63,6 +82,16 @@ function Clave({ id, valor, base, unidadBase, meta, anterior, estado, nota }: {
 }
 
 const estadoDe = (valor: number | null, meta: number): Estado => (valor === null ? 'sin-datos' : valor >= meta ? 'cumple' : 'bajo');
+
+/** Diferencia en puntos porcentuales entre dos proporciones (0 a 1). */
+function cambioPts(actual: number | null | undefined, anterior: number | null | undefined): Cambio | null {
+  if (actual === null || actual === undefined || anterior === null || anterior === undefined) return null;
+  const d = Math.round((actual - anterior) * 100);
+  if (d === 0) return { texto: 'igual', dir: 'igual' };
+  return { texto: `${Math.abs(d)} pts`, dir: d > 0 ? 'sube' : 'baja', bueno: d > 0 };
+}
+
+const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** Centro de reportes: los 4 indicadores clave del mes y el acceso a cada sección. */
 export default async function PaginaCentroReportes({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -102,73 +131,92 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
   const cambioTn = variacion(r.toneladas, ra.toneladas);
   const error = rep.error ?? cum.error;
 
-  const secciones = [
-    { href: `/reportes/mes?mes=${mes}`, titulo: 'Reporte del mes', texto: 'El mes en una página lista para imprimir o guardar en PDF, con la comparación con el mes anterior y el Excel con una hoja por sección.' },
-    { href: '/reportes/tendencia', titulo: 'Tendencia de 12 meses', texto: 'Cómo evolucionan el OTIF, la puntualidad, las toneladas, el tiempo de viaje y la espera en frontera.' },
-    { href: '/reportes/cartera', titulo: 'Cartera de pedidos', texto: 'Cuánto falta despachar a cada cliente, pedidos atrasados o en riesgo y las cargas de las próximas 2 semanas.' },
-    { href: `/reportes/operacion?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Operación', texto: 'Entregas, toneladas, tiempos por tramo, frontera, incidencias y detalle por misión.' },
-    { href: `/cumplimiento?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Cumplimiento', texto: 'OTIF por envío del programa, por cliente y por semana, y las causas de cada falla.' },
-    ...(esComercial ? [] : [{ href: `/reportes/transportistas?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Transportistas', texto: 'Puntaje de servicio por tramo, riesgo y acción sugerida, con la ficha de cada transportista para la reunión mensual.' }]),
-    ...(esComercial ? [] : [
-      { href: `/reportes/calidad?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Calidad de carga en fábrica', texto: 'Inspecciones y rechazos, salidas sin inspección, precinto o lotes, tiempos en fábrica y faltantes por lote.' },
-      { href: `/reportes/tiempos?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Tiempos y esperas', texto: 'Espera en fábrica, carga, frontera, viaje y espera en destino, por transportista y por cliente.' },
-    ]),
-    ...(permisos.veCostos ? [{ href: `/reportes/costos?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Costo del flete', texto: 'Costo total y por tonelada, por ruta, transportista y cliente, la tendencia de 12 meses y los camiones sin tarifa.' },
-      { href: '/reportes/viajes', titulo: 'Viajes y costos', texto: 'Todos los viajes de un día o un rango, por transportista, con su costo por viaje y por tonelada en Bs y $us. Sirve para revisar facturas.' }] : []),
-    { href: `/reportes/documentos?desde=${actual.desde}&hasta=${actual.hasta}`, titulo: 'Documentos', texto: 'Expedientes completos al salir de fábrica, el documento que más falta y las entregadas con documentos pendientes.' },
-    { href: '/reportes/indicadores', titulo: 'Indicadores y metas', texto: 'Qué significa cada cifra, cómo se calcula y cuál es su meta.' },
+  const rango = `desde=${actual.desde}&hasta=${actual.hasta}`;
+  const grupos: { id: 'clientes' | 'operacion' | 'costos'; titulo: string; enlaces: { href: string; titulo: string; texto: string }[] }[] = [
+    { id: 'clientes', titulo: 'Clientes', enlaces: [
+      { href: '/reportes/cartera', titulo: 'Cartera de pedidos', texto: 'Saldo por cliente, atrasos y próximas cargas' },
+      { href: `/cumplimiento?${rango}`, titulo: 'Cumplimiento', texto: 'OTIF por envío, cliente y semana, con sus causas' },
+      { href: `/reportes/documentos?${rango}`, titulo: 'Documentos', texto: 'Expedientes completos y pendientes' },
+    ] },
+    { id: 'operacion', titulo: 'Operación', enlaces: [
+      { href: `/reportes/operacion?${rango}`, titulo: 'Entregas', texto: 'Entregas, tramos, frontera e incidencias' },
+      ...(esComercial ? [] : [
+        { href: `/reportes/transportistas?${rango}`, titulo: 'Transportistas', texto: 'Puntaje, riesgo y acción sugerida' },
+        { href: `/reportes/calidad?${rango}`, titulo: 'Calidad de carga', texto: 'Inspecciones, rechazos y faltantes en fábrica' },
+        { href: `/reportes/tiempos?${rango}`, titulo: 'Tiempos y esperas', texto: 'Esperas en fábrica, frontera y destino' },
+      ]),
+    ] },
+    ...(permisos.veCostos ? [{ id: 'costos' as const, titulo: 'Costos', enlaces: [
+      { href: `/reportes/costos?${rango}`, titulo: 'Costo del flete', texto: 'Total y por tonelada, ruta y transportista' },
+      { href: '/reportes/viajes', titulo: 'Viajes y costos', texto: 'Cada viaje con su costo, para revisar facturas' },
+    ] }] : []),
   ];
-  const proximas: { titulo: string; texto: string }[] = [];
+  const corto = (m: string) => nombreMes(m, true).split(' ')[0];
+  const ant = corto(mesVecino(mes, -1));
+  const siguiente = mes < mesHoy ? mesVecino(mes, 1) : null;
 
   return (
     <>
       <NavReportes activa="resumen" esComercial={esComercial} veCostos={permisos.veCostos}
         titulo="Resumen del mes"
-        descripcion={<>Indicadores clave de <strong>{actual.nombre}</strong>{actual.enCurso ? ' (hasta hoy)' : ''}, comparados con {previo.nombre}.</>}
+        descripcion={<>Indicadores clave de {actual.nombre}{actual.enCurso ? ' (hasta hoy)' : ''}, comparados con {previo.nombre}.</>}
         acciones={<>
-          <Link className="boton secundario" href={`/reportes?mes=${mesVecino(mes, -1)}`}>← {previo.nombre}</Link>
-          {mes < mesHoy && <Link className="boton secundario" href={`/reportes?mes=${mesVecino(mes, 1)}`}>{periodoMes(mesVecino(mes, 1), hoy).nombre} →</Link>}
-          <Link className="boton" href={`/reportes/mes?mes=${mes}`}>Reporte del mes</Link>
+          <SelectorMes nombre={mayuscula(actual.nombre)} anterior={mesVecino(mes, -1)} siguiente={siguiente} href={(m) => `/reportes?mes=${m}`}
+            textoAnterior={previo.nombre} textoSiguiente={siguiente ? periodoMes(siguiente, hoy).nombre : undefined} />
+          <Link className="boton" href={`/reportes/mes?mes=${mes}`}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
+            Reporte del mes
+          </Link>
         </>} />
-      <section className="tarjeta">
-        {error && <p className="mensaje-error">Algunas cifras no se pudieron calcular: {error}</p>}
 
-        <div className="claves">
-          <Clave id="otif" valor={formatoPct(c?.pctOtif)} base={c?.conOtif ?? 0} unidadBase="envíos con resultado"
-            meta={pct(metas.otif_pct)} estado={estadoDe(c?.pctOtif ?? null, metas.otif_pct / 100)}
-            anterior={ca && ca.pctOtif !== null ? formatoPct(ca.pctOtif) : null} />
-          <Clave id="puntualidad" valor={formatoPct(puntualidad)} base={r.conCompromiso} unidadBase="entregas con fecha comprometida"
-            meta={pct(metas.puntualidad_pct)} estado={estadoDe(puntualidad, metas.puntualidad_pct / 100)}
-            anterior={puntualidadAnt !== null ? formatoPct(puntualidadAnt) : null} />
-          <Clave id="expedientes" valor={formatoPct(expedientes)} base={r.entregas} unidadBase="misiones entregadas"
-            meta={pct(metas.expedientes_pct)} estado={estadoDe(expedientes, metas.expedientes_pct / 100)}
-            anterior={expedientesAnt !== null ? formatoPct(expedientesAnt) : null} />
-          <Clave id="toneladas" valor={`${formatoTn(r.toneladas)} TN`} base={r.entregas} unidadBase="misiones entregadas"
-            estado={r.entregas ? 'informativo' : 'sin-datos'} anterior={ra.entregas ? `${formatoTn(ra.toneladas)} TN` : null}
-            nota={cambioTn ? `${cambioTn} frente al mes anterior${actual.enCurso ? ' (el mes en curso aún no termina)' : ''}` : undefined} />
-        </div>
-        <p className="ayuda" style={{ marginBottom: 0 }}>
-          Toque «?» para ver qué mide cada cifra. Las metas las fija el administrador en <Link href="/reportes/indicadores">Indicadores y metas</Link>.
-        </p>
-      </section>
+      {error && <p className="mensaje-error tarjeta">Algunas cifras no se pudieron calcular: {error}</p>}
 
-      <section className="tarjeta">
-        <h2 style={{ marginTop: 0 }}>Secciones</h2>
-        <div className="secciones-reporte">
-          {secciones.map((s) => (
-            <Link key={s.titulo} href={s.href} className="seccion-reporte">
-              <strong>{s.titulo}</strong>
-              <span>{s.texto}</span>
-            </Link>
-          ))}
-          {proximas.map((s) => (
-            <div key={s.titulo} className="seccion-reporte proxima" aria-disabled="true">
-              <strong>{s.titulo} <span className="etiqueta">Próximamente</span></strong>
-              <span>{s.texto}</span>
-            </div>
-          ))}
+      <div className="encabezado-bloque">
+        <div>
+          <p className="antetitulo-reportes">Indicadores clave</p>
+          <h2>¿Cumplimos con el cliente este mes?</h2>
         </div>
-      </section>
+        <p className="ayuda">Toque «?» para ver qué mide cada cifra</p>
+      </div>
+      <div className="claves">
+        <Clave id="otif" valor={formatoPct(c?.pctOtif)} proporcion={c?.pctOtif} base={c?.conOtif ?? 0} unidadBase="envíos con resultado"
+          meta={pct(metas.otif_pct)} estado={estadoDe(c?.pctOtif ?? null, metas.otif_pct / 100)}
+          cambio={cambioPts(c?.pctOtif, ca?.pctOtif)} anterior={ca && ca.pctOtif !== null ? `${ant}: ${formatoPct(ca.pctOtif)}` : null} />
+        <Clave id="puntualidad" valor={formatoPct(puntualidad)} proporcion={puntualidad} base={r.conCompromiso} unidadBase="entregas con fecha comprometida"
+          meta={pct(metas.puntualidad_pct)} estado={estadoDe(puntualidad, metas.puntualidad_pct / 100)}
+          cambio={cambioPts(puntualidad, puntualidadAnt)} anterior={puntualidadAnt !== null ? `${ant}: ${formatoPct(puntualidadAnt)}` : null} />
+        <Clave id="expedientes" valor={formatoPct(expedientes)} proporcion={expedientes} base={r.entregas} unidadBase="misiones entregadas"
+          meta={pct(metas.expedientes_pct)} estado={estadoDe(expedientes, metas.expedientes_pct / 100)}
+          cambio={cambioPts(expedientes, expedientesAnt)} anterior={expedientesAnt !== null ? `${ant}: ${formatoPct(expedientesAnt)}` : null} />
+        <Clave id="toneladas" valor={formatoTn(r.toneladas)} unidad="TN" base={r.entregas} unidadBase="misiones entregadas"
+          estado={r.entregas ? 'informativo' : 'sin-datos'}
+          cambio={cambioTn ? { texto: `${cambioTn.replace(/^[+−±]/, '')} frente a ${ant}`, dir: cambioTn.startsWith('+') ? 'sube' : cambioTn.startsWith('−') ? 'baja' : 'igual' } : null}
+          anterior={ra.entregas ? `${ant}: ${formatoTn(ra.toneladas)} TN` : null}
+          nota={actual.enCurso ? 'El mes en curso aún no termina.' : undefined} />
+      </div>
+      <p className="ayuda no-imprimir">
+        Las metas las fija el administrador en <Link href="/reportes/indicadores">Indicadores y metas</Link>.
+      </p>
+
+      <div className="encabezado-bloque no-imprimir">
+        <div>
+          <p className="antetitulo-reportes">Ir a un reporte</p>
+          <h2>Secciones</h2>
+        </div>
+      </div>
+      <div className="grupos-secciones no-imprimir">
+        {grupos.map((g) => (
+          <nav key={g.id} className={`grupo-secciones grupo-${g.id}`} aria-label={g.titulo}>
+            <h3><span className="grupo-secciones-icono">{ICONOS_REPORTES[g.id]}</span>{g.titulo}</h3>
+            {g.enlaces.map((e) => (
+              <Link key={e.titulo} href={e.href}>
+                <span><strong>{e.titulo}</strong><small>{e.texto}</small></span>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+              </Link>
+            ))}
+          </nav>
+        ))}
+      </div>
     </>
   );
 }

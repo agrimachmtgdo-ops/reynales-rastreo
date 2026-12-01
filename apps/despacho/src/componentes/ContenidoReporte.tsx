@@ -11,6 +11,13 @@ import { BarraMeta, BarraPartes, GraficoBarras, GraficoColumnas } from '@/compon
 
 const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
+const trazo = { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', focusable: false } as const;
+const ICONO = {
+  volumen: <svg {...trazo}><path d="M21 8 12 3 3 8v8l9 5 9-5z" /><path d="m3 8 9 5 9-5M12 13v8" /></svg>,
+  servicio: <svg {...trazo}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg>,
+  control: <svg {...trazo}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>,
+};
+
 /** Número grande con su comparación contra el período anterior. */
 function Cifra({ titulo, valor, detalle, cambio, ayuda, alerta, menosEsMejor }: {
   titulo: string; valor: string; detalle?: string; cambio?: string | null; ayuda?: string; alerta?: boolean; menosEsMejor?: boolean;
@@ -53,8 +60,7 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
 
   return (
     <>
-      <section className="tarjeta">
-        <FiltrosAutomaticos className="filtros-reporte no-imprimir">
+      <FiltrosAutomaticos className="filtros-reporte barra-filtros no-imprimir">
           <label>Entregadas desde<input type="date" name="desde" defaultValue={filtros.desde} /></label>
           <label>Hasta<input type="date" name="hasta" defaultValue={filtros.hasta} /></label>
           <label>
@@ -91,15 +97,15 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
             <button className="boton">Aplicar</button>
             {hayFiltros && <Link href={`/reportes/operacion?desde=${filtros.desde}&hasta=${filtros.hasta}`} className="enlace-cancelar">Quitar filtros</Link>}
           </div>
-        </FiltrosAutomaticos>
-        <p className="ayuda no-imprimir" style={{ marginTop: 0 }}>
-          Las fechas se aplican al elegirlas; cliente, país, transportista y producto, con «Aplicar». El enlace de esta página guarda los filtros: puede copiarlo y compartirlo.
-        </p>
+      </FiltrosAutomaticos>
+      <p className="ayuda no-imprimir nota-filtros">
+        Las fechas se aplican al elegirlas; cliente, país, transportista y producto, con «Aplicar». El enlace de esta página guarda los filtros: puede copiarlo y compartirlo.
+        {ra.entregas === 0 && filas.length > 0 && ' No hubo entregas en el período anterior: por eso no se muestran comparaciones.'}
+      </p>
 
-        {ra.entregas === 0 && filas.length > 0 && (
-          <p className="ayuda" style={{ margin: '12px 0 0' }}>No hubo entregas en el período anterior: por eso no se muestran comparaciones.</p>
-        )}
-        <h2 className="titulo-grupo grupo-cifras">Volumen</h2>
+      <div className="grupos-cifras-op">
+      <section className="tarjeta grupo-cifras-op">
+        <h2><span className="grupo-secciones-icono" aria-hidden="true">{ICONO.volumen}</span>Volumen</h2>
         <div className="cifras">
           <Cifra titulo="Entregas" valor={String(r.entregas)} cambio={variacion(r.entregas, ra.entregas)} />
           <Cifra titulo="Toneladas despachadas" valor={`${formatoTn(r.toneladas)} TN`} detalle="pesadas en fábrica" cambio={variacion(r.toneladas, ra.toneladas)} />
@@ -107,7 +113,9 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
           <Cifra titulo="Carga por camión" valor={cam.tnPorCamion === null ? '—' : `${formatoTn(cam.tnPorCamion)} TN`}
             detalle={cam.tnPorCamion === null ? 'sin pesos registrados' : `promedio · referencia 29 TN`} />
         </div>
-        <h2 className="titulo-grupo grupo-cifras">Servicio al cliente</h2>
+      </section>
+      <section className="tarjeta grupo-cifras-op servicio">
+        <h2><span className="grupo-secciones-icono" aria-hidden="true">{ICONO.servicio}</span>Servicio al cliente</h2>
         <div className="cifras">
           <Cifra titulo="Entregas a tiempo" valor={formatoPct(puntualidad)} alerta={puntualidad !== null && puntualidad < META_PUNTUALIDAD}
             detalle={r.conCompromiso ? `${r.aTiempo} de ${r.conCompromiso} con fecha comprometida · meta ${formatoPct(META_PUNTUALIDAD)}` : 'ninguna misión tiene «Entrega comprometida»'} />
@@ -119,7 +127,9 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
             detalle={r.esperaTransbordoMediana === null ? undefined : `típica · los más lentos: ${formatoHoras(r.esperaTransbordoPeor10)}`}
             cambio={variacion(r.esperaTransbordoMediana, ra.esperaTransbordoMediana)} />
         </div>
-        <h2 className="titulo-grupo grupo-cifras">Control</h2>
+      </section>
+      <section className="tarjeta grupo-cifras-op control">
+        <h2><span className="grupo-secciones-icono" aria-hidden="true">{ICONO.control}</span>Control</h2>
         <div className="cifras">
           <Cifra titulo="Documentos completos" valor={`${r.docsCompletos} de ${r.entregas}`} ayuda="factura; y DEX si sale de Bolivia" alerta={r.docsCompletos < r.entregas} />
           <Cifra titulo="Con incidencias" valor={`${r.conIncidencias} de ${r.entregas}`} ayuda="alertas o emergencias en el viaje" alerta={r.conIncidencias > 0} />
@@ -127,19 +137,27 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
           <Cifra titulo="Señal GPS" valor={formatoPct(cam.pctSenal)} ayuda={`del recorrido con señal · mínimo ${formatoPct(SENAL_MINIMA)}`}
             alerta={cam.pctSenal !== null && cam.pctSenal < SENAL_MINIMA} />
         </div>
-
-        {notas.length > 0 && (
-          <div className="hallazgos">
-            <h2 className="titulo-grupo">Lo más importante del período</h2>
-            <ul>{notas.map((n) => <li key={n.texto} className={`hallazgo ${n.tono}`}>{n.texto}</li>)}</ul>
-          </div>
-        )}
       </section>
+      </div>
+
+      {notas.length > 0 && (
+        <section className="tarjeta hallazgos-mes hallazgos-periodo">
+          <p className="antetitulo-reportes">Lo más importante del período</p>
+          <ul>{notas.map((n) => <li key={n.texto} className={`hallazgo ${n.tono}`}>{n.texto}</li>)}</ul>
+        </section>
+      )}
 
       {filas.length === 0 ? (
         <section className="tarjeta"><p>No hay misiones entregadas en este período{hayFiltros ? ' con estos filtros' : ''}.</p></section>
       ) : (
         <>
+          {porTramo.viajes > 0 && (
+            <section className="tarjeta tarjeta-tramos">
+              <p className="antetitulo-reportes">Dónde se va el tiempo</p>
+              <BarraPartes titulo={`Tiempo por tramo en viajes con transbordo (mediana de ${porTramo.viajes} ${porTramo.viajes === 1 ? 'viaje' : 'viajes'})`} partes={porTramo.partes} />
+            </section>
+          )}
+
           <section className="tarjeta rejilla-graficos">
             <div>
               <GraficoColumnas titulo="Entregas por semana" unidad="entregas"
@@ -168,11 +186,6 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
                   <tbody>{porCliente.map((c) => <tr key={c.cliente}><td>{c.cliente}</td><td>{c.entregas}</td><td>{formatoTn(c.toneladas)}</td></tr>)}</tbody></table>
               </details>
             </div>
-            {porTramo.viajes > 0 && (
-              <div>
-                <BarraPartes titulo={`Tiempo por tramo en viajes con transbordo (mediana de ${porTramo.viajes} ${porTramo.viajes === 1 ? 'viaje' : 'viajes'})`} partes={porTramo.partes} />
-              </div>
-            )}
             <div>
               {motivos.length === 0
                 ? <figure className="grafico"><figcaption>Incidencias por motivo</figcaption><p className="ayuda">Sin incidencias en el período.</p></figure>

@@ -78,7 +78,7 @@ export default async function PaginaTiempos({ searchParams }: { searchParams: Pr
       <NavReportes activa="tiempos" esComercial={false} veCostos={permisos.veCostos}
         titulo="Tiempos y esperas"
         descripcion={<>Misiones que salieron de fábrica entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}. Solo se registran las horas; no se calculan estadías.</>}
-        acciones={<BotonImprimir principal />} />
+        acciones={<BotonImprimir principal texto="Imprimir" />} />
       <section className="tarjeta">
         <FiltrosAutomaticos className="filtros-reporte no-imprimir">
           <label>Desde<input type="date" name="desde" defaultValue={filtros.desde} /></label>
