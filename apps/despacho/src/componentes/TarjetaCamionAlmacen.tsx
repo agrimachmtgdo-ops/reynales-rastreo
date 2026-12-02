@@ -99,6 +99,9 @@ export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aproba
             ? <>Chofer y transportista: {chofer}</>
             : <>Chofer: {chofer ?? 'sin asignar'}{transportista && <> · Transportista: {transportista}</>}</>}
         </span>
+        {cierre?.identidad_coincide === false && (
+          <span className="falta-salir">En puerta: no coinciden la placa o el chofer{cierre.identidad_nota ? ` (${cierre.identidad_nota})` : ''}</span>
+        )}
         <ol className="pasos-carga" aria-hidden="true">
           {pasos.map((p) => <li key={p.texto} className={p.estado}><span className="punto-paso" />{p.texto}</li>)}
         </ol>

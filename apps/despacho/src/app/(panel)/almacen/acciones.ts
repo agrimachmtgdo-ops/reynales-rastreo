@@ -38,15 +38,105 @@ export async function registrarInspeccion(asignacionId: string, misionId: string
   };
 }
 
-/** ALMACÉN: cierra la carga con el número de precinto. */
-export async function cerrarCarga(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  const precinto = texto(f, 'precinto');
-  if (!precinto) return { ok: false, mensaje: 'Escriba el número de precinto.', campo: 'precinto', errorCampo: 'Dato obligatorio.' };
+export interface DatosCierre {
+  precintos: { numero: string; posicion: string }[];
+  muestra: string | null;
+  /** Rutas ya subidas en <misión>/cierre-…; se agregan a las que ya tenía el camión. */
+  fotosPrecinto: string[];
+  fotosCarga: string[];
+}
+
+/** ALMACÉN: cierra la carga (o corrige el cierre) con sus precintos, la muestra testigo y las fotos. */
+export async function cerrarCarga(asignacionId: string, misionId: string, d: DatosCierre): Promise<Resultado> {
+  const precintos = d.precintos.map((p) => ({ numero: p.numero.replace(/\s/g, '').toUpperCase(), posicion: p.posicion })).filter((p) => p.numero);
+  if (!precintos.length) return { ok: false, mensaje: 'Escriba el número de precinto.' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('cerrar_carga', { p_asignacion: asignacionId, p_precinto: precinto });
+  const { error } = await supabase.rpc('cerrar_carga', {
+    p_asignacion: asignacionId, p_precintos: precintos, p_muestra: d.muestra,
+    p_fotos_precinto: d.fotosPrecinto, p_fotos_carga: d.fotosCarga,
+  });
   if (error) return { ok: false, mensaje: error.message };
   refrescar(misionId);
-  return { ok: true, mensaje: `Carga cerrada con precinto ${precinto.toUpperCase()}. El chofer ya puede iniciar el viaje.` };
+  revalidatePath('/almacen/precintos');
+  const lista = precintos.map((p) => p.numero).join(', ');
+  return {
+    ok: true,
+    mensaje: `Carga cerrada con ${precintos.length === 1 ? 'el precinto' : 'los precintos'} ${lista}${d.muestra ? ` y la muestra ${d.muestra.toUpperCase()}` : ''}. El chofer ya puede iniciar el viaje.`,
+  };
+}
+
+/** ALMACÉN: comprobación en puerta (placa y chofer asignados). La foto ya está subida en <misión>/ident-…. */
+export async function verificarIdentidad(
+  asignacionId: string, misionId: string, d: { coincide: boolean; nota: string | null; foto: string | null },
+): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('verificar_identidad', {
+    p_asignacion: asignacionId, p_coincide: d.coincide, p_nota: d.nota, p_foto: d.foto,
+  });
+  if (error) return { ok: false, mensaje: error.message };
+  refrescar(misionId);
+  return {
+    ok: true,
+    mensaje: d.coincide ? 'Listo: placa y chofer coinciden.' : 'Queda la alerta en la misión para logística. Puede seguir con la inspección.',
+  };
+}
+
+/** ALMACÉN: anula un precinto roto o mal puesto (su número no vuelve a usarse). */
+export async function anularPrecinto(asignacionId: string | null, misionId: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const numero = texto(f, 'numero');
+  const motivo = texto(f, 'motivo');
+  if (!numero) return { ok: false, mensaje: 'Escriba el número del precinto.', campo: 'numero', errorCampo: 'Dato obligatorio.' };
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_precinto', { p_numero: numero, p_motivo: motivo, p_asignacion: asignacionId });
+  if (error) return { ok: false, mensaje: error.message };
+  if (misionId) refrescar(misionId);
+  revalidatePath('/almacen/precintos');
+  return { ok: true, mensaje: `Precinto ${numero.replace(/\s/g, '').toUpperCase()} anulado. Su número ya no se puede usar.` };
+}
+
+/** ALMACÉN: registra un talonario de precintos (prefijo y rango). */
+export async function registrarTalonario(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const desde = texto(f, 'desde');
+  const hasta = texto(f, 'hasta');
+  if (!desde) return { ok: false, mensaje: 'Escriba el primer número.', campo: 'desde', errorCampo: 'Dato obligatorio.' };
+  if (!hasta) return { ok: false, mensaje: 'Escriba el último número.', campo: 'hasta', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('registrar_talonario', {
+    p_prefijo: texto(f, 'prefijo') ?? '', p_desde: desde, p_hasta: hasta, p_recibido: texto(f, 'recibido'), p_nota: texto(f, 'nota'),
+  });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/precintos');
+  return { ok: true, mensaje: 'Talonario registrado.' };
+}
+
+/** ALMACÉN: oculta (terminado) o vuelve a mostrar un talonario. */
+export async function fijarTalonarioActivo(talonarioId: string, activo: boolean, _: Resultado | null, __: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_talonario_activo', { p_talonario: talonarioId, p_activo: activo });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/precintos');
+  return { ok: true, mensaje: activo ? 'Talonario activo.' : 'Talonario marcado como terminado.' };
+}
+
+/** ALMACÉN: la muestra testigo se descartó (pasado el plazo de guarda). */
+export async function descartarMuestra(asignacionId: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('descartar_muestra', { p_asignacion: asignacionId });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/precintos');
+  return { ok: true, mensaje: 'Muestra marcada como descartada.' };
+}
+
+/** ADMINISTRADOR: fotos del cierre obligatorias y días de guarda de la muestra testigo. */
+export async function fijarAjustesCierre(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const dias = Number(texto(f, 'dias'));
+  if (!Number.isInteger(dias)) return { ok: false, mensaje: 'Escriba los días de guarda.', campo: 'dias', errorCampo: 'Número entero.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_ajustes_cierre', { p_fotos_obligatorias: f.get('fotos') === 'on', p_retencion_dias: dias });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen', 'layout');
+  return { ok: true, mensaje: 'Ajustes del cierre guardados.' };
 }
 
 /** ADMINISTRADOR: libera un camión por excepción (sale sin inspección aprobada o sin carga cerrada). */

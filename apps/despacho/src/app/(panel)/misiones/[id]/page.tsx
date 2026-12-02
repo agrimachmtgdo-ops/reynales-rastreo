@@ -180,8 +180,24 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
     const falla = Array.isArray(d.falla) && d.falla.length ? ` No cumple: ${(d.falla as string[]).join(', ')}.` : '';
     return `Almacén RECHAZÓ el camión: ${String(d.motivo_rechazo ?? '')}.${falla}`;
   }
-  if (d.accion === 'carga_cerrada') return `Almacén cerró la carga con el precinto ${String(d.precinto)}.`;
-  if (d.accion === 'precinto_corregido') return `Se corrigió el precinto: ${String(d.precinto_anterior ?? '—')} → ${String(d.precinto)}.`;
+  if (d.accion === 'carga_cerrada') {
+    const varios = Array.isArray(d.precintos) && d.precintos.length > 1;
+    return `Almacén cerró la carga con ${varios ? 'los precintos' : 'el precinto'} ${String(d.precinto)}${d.muestra ? ` y la muestra testigo ${String(d.muestra)}` : ''}.`;
+  }
+  if (d.accion === 'precinto_corregido') {
+    const quitados = Array.isArray(d.quitados) && d.quitados.length ? ` Quedaron anulados: ${(d.quitados as string[]).join(', ')}.` : '';
+    return `Se corrigió el cierre: precintos ${String(d.precinto_anterior ?? '—')} → ${String(d.precinto)}.${quitados}`;
+  }
+  if (d.accion === 'precinto_anulado') return `Almacén anuló el precinto ${String(d.precinto)}: ${String(d.nota ?? '')}. Su número ya no se puede usar.`;
+  if (d.accion === 'identidad_verificada') return 'Almacén comprobó en puerta: la placa y el chofer coinciden con los asignados.';
+  if (e.tipo === 'incidencia' && d.motivo === 'identidad_no_coincide') {
+    return `Alerta: en puerta, la placa o el chofer no coinciden con los asignados: ${String(d.nota ?? '')}.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'precinto_fuera_talonario') {
+    const lista = Array.isArray(d.precintos) ? (d.precintos as string[]).join(', ') : '';
+    return `Alerta: el precinto ${lista} no está en ningún talonario registrado.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'sin_muestra_testigo') return 'Alerta: la carga se cerró sin muestra testigo.';
   if (e.tipo === 'incidencia' && d.motivo === 'liberado_por_excepcion') {
     return `El administrador liberó el camión por excepción (sin inspección o sin carga cerrada): ${String(d.nota ?? '')}.`;
   }

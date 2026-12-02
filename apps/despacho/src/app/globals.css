@@ -3629,3 +3629,40 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 @media (max-width: 640px) {
   .cobertura-programa li { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* ---------------------------------------------------------------------------
+   Almacén · Fase C1: puerta, cierre con precintos y muestra, talonarios
+   --------------------------------------------------------------------------- */
+.acciones-almacen { display: flex; flex-wrap: wrap; gap: 8px; }
+.comprobacion-puerta { display: grid; gap: 12px; margin-top: 8px; }
+.datos-puerta { margin: 0; }
+.sino-puerta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sino-puerta .boton { min-height: 56px; font-size: 16px; }
+.form-cierre { display: grid; gap: 14px; margin-top: 8px; }
+.grupo-cierre { border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px; display: grid; gap: 10px; margin: 0; }
+.grupo-cierre legend { font-weight: 700; padding: 0 6px; }
+.fila-precinto { display: grid; grid-template-columns: minmax(0, 1fr) 9.5em auto; gap: 8px; align-items: center; }
+.fila-precinto label { margin: 0; }
+.fila-precinto input { font-size: 18px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.grupo-cierre > .boton { justify-self: start; }
+.boton-cerrar-carga { min-height: 52px; font-size: 16px; }
+.resumen-cierre { display: grid; gap: 6px; }
+.resumen-cierre p { margin: 0; }
+.precintos-camion { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.precintos-camion li { background: #fff; border: 1px solid #00963F; border-radius: 999px; padding: 3px 12px; font-size: 14px; }
+.pagina-precintos .seccion-precintos { margin-top: 24px; }
+.lista-talonarios { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.lista-talonarios li { border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; }
+.lista-talonarios li.inactivo { opacity: .65; }
+.cabeza-talonario { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 16px; }
+.barra-talonario { height: 8px; border-radius: 4px; background: #eee6da; overflow: hidden; }
+.barra-talonario span { display: block; height: 100%; background: var(--verde); }
+.datos-talonario { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
+.datos-talonario dt { color: var(--gris); font-size: 12.5px; }
+.datos-talonario dd { margin: 0; }
+.lista-anulados { margin: 0 0 12px; padding-left: 18px; }
+.lista-anulados li { margin-bottom: 4px; }
+@media (max-width: 600px) {
+  .fila-precinto { grid-template-columns: minmax(0, 1fr) 7.5em; }
+  .fila-precinto .boton { grid-column: 1 / -1; justify-self: start; }
+}

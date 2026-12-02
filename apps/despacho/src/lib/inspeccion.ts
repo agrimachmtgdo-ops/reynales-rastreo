@@ -36,7 +36,44 @@ export interface CierreCarga {
   fin_carga: string | null;
   liberado_en: string | null;
   liberado_motivo: string | null;
+  /** Fase C1: comprobación en puerta (nulo = sin comprobar). */
+  identidad_coincide?: boolean | null;
+  identidad_nota?: string | null;
+  identidad_foto?: string | null;
+  identidad_en?: string | null;
+  muestra_codigo?: string | null;
+  muestra_descartada_en?: string | null;
+  fotos_precinto?: string[];
+  fotos_carga?: string[];
 }
+
+/** Precinto puesto o anulado (Fase C1). */
+export interface Precinto {
+  id: string;
+  numero: string;
+  asignacion_id: string | null;
+  posicion: Posicion;
+  estado: 'colocado' | 'anulado';
+  motivo_anulacion: string | null;
+  talonario_id: string | null;
+  creado_en: string;
+}
+
+export type Posicion = 'puerta' | 'lona' | 'tolva' | 'otro';
+export const POSICIONES: { id: Posicion; texto: string }[] = [
+  { id: 'puerta', texto: 'Puerta' },
+  { id: 'lona', texto: 'Lona' },
+  { id: 'tolva', texto: 'Tolva' },
+  { id: 'otro', texto: 'Otro' },
+];
+export const textoPosicion = (p: string) => POSICIONES.find((x) => x.id === p)?.texto ?? p;
+export const MAXIMO_PRECINTOS = 4;
+export const SELECT_PRECINTO = 'id, numero, asignacion_id, posicion, estado, motivo_anulacion, talonario_id, creado_en';
+
+/** Normaliza un número de precinto como la base: mayúsculas y sin espacios. */
+export const normalizarPrecinto = (n: string) => n.replace(/\s/g, '').toUpperCase();
+/** Mismo formato que acepta la base: letras, números, punto, barra y guion; hasta 14. */
+export const precintoValido = (n: string) => /^[A-Z0-9][A-Z0-9./-]{0,13}$/.test(n);
 
 export type EstadoCarga = 'sin_inspeccion' | 'rechazado' | 'cargando' | 'cerrada' | 'liberado';
 
@@ -59,7 +96,7 @@ export const TEXTO_ESTADO_CARGA: Record<EstadoCarga, string> = {
 };
 
 export const SELECT_INSPECCION = 'id, asignacion_id, realizada_en, puntos, carga_anterior, resultado, motivo, fotos, inspector_nombre';
-export const SELECT_CIERRE = 'id, etapa, tramo, precinto, inicio_carga, fin_carga, liberado_en, liberado_motivo';
+export const SELECT_CIERRE = 'id, etapa, tramo, precinto, inicio_carga, fin_carga, liberado_en, liberado_motivo, identidad_coincide, identidad_nota, identidad_foto, identidad_en, muestra_codigo, muestra_descartada_en, fotos_precinto, fotos_carga';
 
 /** Hora corta de Bolivia («28/11 14:05»). */
 export const horaCorta = (iso: string | null) =>
