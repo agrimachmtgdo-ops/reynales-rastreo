@@ -3741,3 +3741,150 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 }
 .pagina-estiba .form-ajuste label.casilla { flex-direction: row; align-items: flex-start; }
 .lista-cuadrillas details.agregar { margin: 6px 0 0; }
+
+/* ── Almacén · ficha del camión v2 (rediseño Subframe) ───────────────────────── */
+.pagina-almacen.ficha-camion { max-width: 1240px; display: flex; flex-direction: column; gap: 18px; }
+.migas-ficha { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--gris); }
+.migas-ficha a { color: var(--verde-oscuro); font-weight: 700; text-decoration: none; }
+.cabecera-ficha {
+  display: flex; align-items: center; gap: 20px; padding: 18px 24px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: 0 1px 2px rgba(43, 29, 16, .05);
+}
+.placa-ficha {
+  flex: none; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 6px 16px;
+  border: 2px solid var(--tinta); border-radius: 8px; background: #fdf6e0; color: var(--tinta); font-size: 24px; line-height: 1.1; letter-spacing: .02em;
+}
+.placa-ficha small { font-size: 11px; font-weight: 700; color: var(--cafe); letter-spacing: .08em; }
+.datos-cabecera-ficha { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ruta-ficha { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.ruta-ficha strong { font-size: 21px; color: var(--tinta); }
+.detalle-cabecera-ficha { margin: 0; color: var(--gris); font-size: 14.5px; }
+.cabecera-ficha .boton-llamar { flex: none; gap: 8px; }
+
+.pasos-ficha {
+  list-style: none; margin: 0; padding: 16px 24px; display: flex; align-items: center; gap: 12px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: 0 1px 2px rgba(43, 29, 16, .05);
+}
+.pasos-ficha li { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.pasos-ficha li:not(:last-child)::after { content: ''; flex: 1; height: 2px; min-width: 16px; background: var(--borde); border-radius: 2px; }
+.pasos-ficha li.hecho:not(:last-child)::after, .pasos-ficha li.omitido:not(:last-child)::after { background: var(--verde); }
+.pasos-ficha li:last-child { flex: none; }
+.punto-ficha {
+  flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px;
+  background: var(--superficie-suave); color: var(--gris); border: 2px solid var(--borde);
+}
+.pasos-ficha .hecho .punto-ficha { background: var(--verde); border-color: var(--verde); color: #fff; }
+.pasos-ficha .actual .punto-ficha { background: #fdf6e0; border-color: var(--dorado); color: #8a5a00; box-shadow: 0 0 0 3px rgba(226, 169, 0, .2); }
+.pasos-ficha .error .punto-ficha { background: #fde8e6; border-color: var(--rojo); color: var(--rojo); }
+.pasos-ficha .omitido .punto-ficha { background: #fff8e1; border: 2px dashed var(--dorado); color: #8a5a00; }
+.texto-paso-ficha { display: flex; flex-direction: column; min-width: 0; white-space: nowrap; }
+.texto-paso-ficha strong { font-size: 14.5px; color: var(--tinta); }
+.texto-paso-ficha small { font-size: 12.5px; color: var(--gris); overflow: hidden; text-overflow: ellipsis; }
+.pasos-ficha .actual strong { color: #8a5a00; }
+.pasos-ficha .error strong, .pasos-ficha .error small { color: var(--rojo); }
+.progreso-movil { display: none; }
+.ficha-camion > .siguiente-paso { margin: -6px 0 0; }
+
+.cuerpo-ficha { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.columna-pasos { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.bloque-paso {
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: 0 1px 2px rgba(43, 29, 16, .05);
+  padding: 20px 24px; scroll-margin-top: 80px;
+}
+.bloque-paso.actual { border: 2px solid var(--dorado); }
+.bloque-paso.error { border: 2px solid var(--rojo); }
+.bloque-paso.pendiente .cabeza-bloque { opacity: .7; }
+.cabeza-bloque { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--borde); }
+.cabeza-bloque > div { flex: 1; min-width: 0; }
+.cabeza-bloque h2 { margin: 0; font-size: 18px; color: var(--tinta); }
+.cabeza-bloque p { margin: 2px 0 0; font-size: 13px; color: var(--gris); }
+.numero-bloque { flex: none; width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; background: var(--superficie-suave); color: var(--gris); }
+.bloque-paso.actual .numero-bloque { background: #fdf6e0; color: #8a5a00; }
+.bloque-paso.hecho .numero-bloque { background: #e6f4ea; color: var(--verde-oscuro); }
+.bloque-paso.error .numero-bloque { background: #fde8e6; color: var(--rojo); }
+.etiqueta-bloque { flex: none; padding: 4px 12px; border-radius: 999px; background: #fdf6e0; color: #8a5a00; font-size: 12.5px; font-weight: 700; }
+.etiqueta-bloque.error { background: #fde8e6; color: var(--rojo); }
+
+.bloque-paso.plegado { padding: 0; }
+.bloque-paso.plegado > summary {
+  list-style: none; display: flex; align-items: center; gap: 14px; padding: 14px 20px; cursor: pointer; min-height: 52px;
+}
+.bloque-paso.plegado > summary::-webkit-details-marker { display: none; }
+.bloque-paso.plegado > summary strong { flex: none; width: 130px; color: var(--tinta); }
+.marca-bloque { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: #e6f4ea; color: var(--verde-oscuro); }
+.bloque-paso.omitido .marca-bloque { background: #fff8e1; color: #8a5a00; }
+.resumen-bloque { flex: 1; min-width: 0; color: var(--gris); font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.accion-bloque { flex: none; font-size: 13px; font-weight: 700; color: var(--verde-oscuro); }
+.bloque-paso.plegado[open] .accion-bloque { color: var(--gris); }
+.bloque-paso.plegado[open] > summary { border-bottom: 1px solid var(--borde); }
+.cuerpo-bloque { padding: 16px 20px 20px; }
+.bloque-paso.plegado:hover > summary .accion-bloque { text-decoration: underline; }
+.bloque-paso .carga-camion > summary { display: none; }
+.bloque-paso .control-peso { margin-top: 10px; }
+
+.chips-precintos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips-precintos li { background: #fff; border: 1px solid var(--verde); border-radius: 999px; padding: 3px 12px; font-size: 14px; color: #0b4d26; }
+
+.lateral-ficha { position: sticky; top: 24px; }
+.cabeza-resumen.cabeza-verde { background: var(--verde-oscuro); }
+.cabeza-resumen.cabeza-verde > span { color: #d6f0de; }
+.cabeza-resumen.cabeza-verde small { color: #eef8f1; }
+.cifras-resumen-ficha { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--borde); }
+.cifras-resumen-ficha > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 20px; }
+.cifras-resumen-ficha > div + div { border-left: 1px solid var(--borde); }
+.cifras-resumen-ficha span { font-size: 12.5px; color: var(--gris); }
+.cifras-resumen-ficha strong { font-size: 17px; color: var(--tinta); }
+.texto-ok { color: var(--verde-oscuro); }
+.nota-resumen.nota-ok { background: #e6f4ea; color: #0b4d26; }
+.nota-resumen.nota-ok svg { color: var(--verde-oscuro); }
+.alertas-ficha { background: #fdecea; color: #8c2a1f; }
+.alertas-ficha svg { color: var(--rojo); }
+.alertas-ficha ul { margin: 0; padding-left: 16px; display: grid; gap: 4px; }
+.barra-ficha-movil { display: none; }
+
+@media (max-width: 1100px) {
+  .cuerpo-ficha { grid-template-columns: minmax(0, 1fr) 290px; }
+  .texto-paso-ficha small { display: none; }
+}
+@media (max-width: 900px) {
+  .cuerpo-ficha { grid-template-columns: 1fr; }
+  .lateral-ficha { position: static; }
+  .pasos-ficha { display: none; }
+  .progreso-movil {
+    display: grid; gap: 6px; padding: 12px 16px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio);
+  }
+  .progreso-movil p { margin: 0; display: flex; justify-content: space-between; font-size: 14px; }
+  .progreso-movil p span { color: var(--gris); }
+  .barra-progreso-movil { display: block; height: 8px; border-radius: 999px; background: var(--borde); overflow: hidden; }
+  .barra-progreso-movil > span { display: block; height: 100%; border-radius: 999px; background: var(--verde); }
+  .barra-ficha-movil {
+    position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 20; display: grid; gap: 8px; padding: 12px 16px;
+    background: var(--superficie); border-top: 4px solid var(--dorado); border-radius: var(--radio); box-shadow: 0 -2px 14px rgba(43, 29, 16, .14);
+  }
+  .barra-ficha-movil p { margin: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+  .barra-ficha-movil .boton { width: 100%; min-height: 48px; gap: 8px; }
+}
+@media (max-width: 640px) {
+  .cabecera-ficha { flex-wrap: wrap; gap: 12px; padding: 14px 16px; }
+  .placa-ficha { font-size: 19px; padding: 4px 12px; }
+  .ruta-ficha strong { font-size: 17px; }
+  .cabecera-ficha .boton-llamar { width: 100%; }
+  .bloque-paso { padding: 16px; }
+  .bloque-paso.plegado > summary { padding: 12px 16px; gap: 10px; flex-wrap: wrap; }
+  .bloque-paso.plegado > summary strong { width: auto; flex: 1; }
+  .resumen-bloque { flex-basis: 100%; order: 3; white-space: normal; font-size: 13.5px; padding-left: 34px; }
+  .cuerpo-bloque { padding: 14px 16px 16px; }
+}
+@media print {
+  .lateral-ficha, .pasos-ficha, .progreso-movil { display: none; }
+  .cuerpo-ficha { display: block; }
+}
+.campo-contador { display: flex; flex-direction: column; gap: 6px; }
+.contador-sacos { display: flex; align-items: center; gap: 8px; }
+.contador-sacos input { flex: 1; min-width: 0; min-height: 52px; text-align: center; font-size: 22px; font-weight: 700; }
+.boton-contador {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--borde); background: var(--superficie-suave);
+  color: var(--cafe); font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer;
+}
+.boton-contador:hover:not(:disabled) { border-color: var(--cafe); }
+.boton-contador:disabled { opacity: .4; cursor: default; }
