@@ -1586,6 +1586,24 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .estado-servicio.estado-atencion { background: #fff4d6; color: #5a3d00; border-color: #f0d68a; }
 .estado-servicio.estado-no_cumple { background: #fbe9e7; color: #8c1d18; border-color: #f0b8b2; }
 .estado-servicio.estado-pocos_datos { background: #f3efe8; color: #5f574d; border-color: #e2dacd; }
+
+/* Versión 2.0 · 0.4: tablero de adopción del piloto */
+.semanas-adopcion { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.cifras-adopcion .cifra { gap: 4px; border-top-width: 4px; }
+.cifras-adopcion .cifra .estado-servicio { align-self: flex-start; margin-top: 4px; }
+.cifra-adopcion.estado-cumple { border-top-color: #00963F; }
+.cifra-adopcion.estado-atencion { border-top-color: #E2A900; }
+.cifra-adopcion.estado-no_cumple { border-top-color: #B3261E; }
+.cifra-adopcion.estado-no_cumple .cifra-valor { color: #8c1d18; }
+.cifra-adopcion.estado-pocos_datos { border-top-color: #c9c0b2; }
+.celda-adopcion.estado-cumple { background: #e6f4ea; color: #0b4d26; }
+.celda-adopcion.estado-atencion { background: #fff4d6; color: #5a3d00; }
+.celda-adopcion.estado-no_cumple { background: #fbe9e7; color: #8c1d18; }
+.celda-adopcion.estado-pocos_datos { color: #5f574d; }
+.celda-adopcion.semana-elegida { font-weight: 700; box-shadow: inset 0 0 0 2px #5A371B; }
+.proporcion-adopcion.estado-cumple { color: #0b4d26; }
+.proporcion-adopcion.estado-atencion { color: #5a3d00; }
+.proporcion-adopcion.estado-no_cumple { color: #8c1d18; font-weight: 600; }
 .cifra-valor .estado-servicio { font-size: 15px; padding: 4px 12px 4px 10px; }
 .marca-indicador { display: inline-flex; vertical-align: -2px; }
 .marca-indicador.ok { color: #007a33; }

@@ -37,3 +37,33 @@ export async function fijarMetas(_: Resultado | null, f: FormData): Promise<Resu
   revalidatePath('/cumplimiento');
   return { ok: true, mensaje: 'Metas guardadas.' };
 }
+
+const CAMPOS_PILOTO = [
+  { campo: 'viajes', nombre: 'Viajes por el sistema' },
+  { campo: 'gps', nombre: 'GPS útil' },
+  { campo: 'ticket', nombre: 'Ticket de balanza' },
+  { campo: 'prueba', nombre: 'Prueba de entrega' },
+  { campo: 'documentos', nombre: 'Documentos al salir' },
+] as const;
+
+/** Metas del tablero de adopción del piloto (solo el administrador). */
+export async function fijarMetasAdopcion(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const v: Record<string, number> = {};
+  for (const c of CAMPOS_PILOTO) {
+    const n = numero(f, c.campo);
+    if (!Number.isFinite(n) || n < 50 || n > 100) {
+      return { ok: false, mensaje: `Meta de ${c.nombre}: entre 50 y 100 %.`, campo: c.campo, errorCampo: 'Entre 50 y 100.' };
+    }
+    v[c.campo] = n;
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_metas_adopcion', {
+    p_viajes: v.viajes, p_gps: v.gps, p_ticket: v.ticket, p_prueba: v.prueba, p_documentos: v.documentos,
+  });
+  if (error) {
+    const falta = error.message.includes('Could not find the function');
+    return { ok: false, mensaje: falta ? 'Falta aplicar la migración del tablero de adopción en Supabase.' : error.message };
+  }
+  revalidatePath('/reportes', 'layout');
+  return { ok: true, mensaje: 'Metas del piloto guardadas.' };
+}

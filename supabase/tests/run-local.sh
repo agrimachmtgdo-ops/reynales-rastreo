@@ -11,6 +11,7 @@ for f in migrations/*.sql; do
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   [[ "$f" == *20270202000100_rutas_encadenadas.sql ]] && continue
+  [[ "$f" == *20270203000100_adopcion_piloto.sql ]] && continue
   # El catálogo de productos se aplica al final, junto con sus pruebas.
   [[ "$f" == *20261216000100_productos.sql ]] && continue
   [[ "$f" == *20261217000100_lotes_balanza.sql ]] && continue
@@ -453,4 +454,11 @@ echo "→ ida y vuelta de la reversión de rutas encadenadas"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'ruta_del_camion'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select position('ruta_del_camion' in pg_get_functiondef('public.ruta_mision(uuid,numeric)'::regprocedure)) = 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270202000100_rutas_encadenadas.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270203000100_adopcion_piloto.sql
+"${PSQL[@]}" -d "$DB" -f tests/145_adopcion_piloto.sql
+echo "→ ida y vuelta de la reversión del tablero de adopción"
+"${PSQL[@]}" -d "$DB" -f revertir/20270203000100_adopcion_piloto.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('adopcion_piloto', 'metas_adopcion', 'fijar_metas_adopcion')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave like 'meta_adopcion_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270203000100_adopcion_piloto.sql
 echo "✔ Todas las pruebas pasaron"
