@@ -64,9 +64,11 @@ export default function FormularioRojoFenol({
   return (
     <div className="form-calidad">
       {estado && <div role={estado.tipo === 'error' ? 'alert' : 'status'} className={estado.tipo === 'error' ? 'mensaje-error' : 'mensaje-ok'}>{estado.texto}</div>}
+      <span className="etiqueta-campo">1. Foto de la placa <span className="obligatorio" aria-hidden="true">*</span></span>
       <div className="botones-fotos">
         <button type="button" className="boton" onClick={() => camara.current?.click()} disabled={ocupado || fotos.length >= MAXIMO}>Sacar foto de la placa</button>
         <button type="button" className="boton secundario" onClick={() => galeria.current?.click()} disabled={ocupado || fotos.length >= MAXIMO}>Elegir foto</button>
+        <span className="detalle">Hasta {MAXIMO} fotos</span>
       </div>
       <input ref={camara} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { agregar(e.target.files); e.target.value = ''; }} />
       <input ref={galeria} type="file" accept="image/*" multiple hidden onChange={(e) => { agregar(e.target.files); e.target.value = ''; }} />
@@ -82,21 +84,23 @@ export default function FormularioRojoFenol({
         </ul>
       )}
       <fieldset className="resultado-calidad" disabled={ocupado}>
-        <legend className="etiqueta-campo">¿Qué se ve en la placa?</legend>
+        <legend className="etiqueta-campo">2. ¿Qué se ve en la placa? <span className="obligatorio" aria-hidden="true">*</span></legend>
         <div className="opciones-resultado">
           {RESULTADOS_ROJO_FENOL.map((r) => (
             <label key={r.id} className={`opcion-resultado ${r.clase}${resultado === r.id ? ' elegida' : ''}`}>
               <input type="radio" name="resultado" value={r.id} checked={resultado === r.id} onChange={() => setResultado(r.id)} />
-              <strong>{r.nombre}</strong>
+              <strong><i className="punto-resultado" aria-hidden="true" />{r.nombre}</strong>
               <span>{r.ayuda}</span>
             </label>
           ))}
         </div>
       </fieldset>
-      <label><span className="etiqueta-campo">Nota <span className="opcional">(opcional)</span></span>
-        <input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Ej. se subió la temperatura del tostador" disabled={ocupado} />
-      </label>
-      <button type="button" className="boton" onClick={guardar} disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar prueba'}</button>
+      <div className="fila-guardar-prueba">
+        <label><span className="etiqueta-campo">Nota <span className="opcional">(opcional)</span></span>
+          <input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Ej. se subió la temperatura del tostador" disabled={ocupado} />
+        </label>
+        <button type="button" className="boton" onClick={guardar} disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar prueba'}</button>
+      </div>
     </div>
   );
 }

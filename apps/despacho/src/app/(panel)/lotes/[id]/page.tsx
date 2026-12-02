@@ -11,7 +11,7 @@ import {
 } from '@/lib/lotesProducidos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import CalidadLote from '@/componentes/CalidadLote';
+import CalidadLote, { ResumenCalidad } from '@/componentes/CalidadLote';
 import { cargarCalidad } from '@/lib/calidadServidor';
 import { ajustarLote, corregirLote } from '../acciones';
 
@@ -48,31 +48,89 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
   const movimientos = (movs ?? []) as unknown as Movimiento[];
   const calidad = await cargarCalidad(supabase, l.id, l.producto_id);
 
+  const producidas = granel ? Number(l.kg_producidos) : Number(l.unidades_producidas ?? 0);
+  const enSaldo = granel ? Number(l.saldo_kg) : Number(l.saldo_unidades ?? 0);
+  const pctSaldo = producidas > 0 ? Math.max(0, Math.min(100, Math.round((enSaldo / producidas) * 100))) : 0;
+  const salio = Math.max(0, producidas - enSaldo);
+  const vida = Number(l.producto?.vida_util_dias) || 0;
+  const pctVida = v && vida > 0 ? Math.max(0, Math.min(100, Math.round(((vida - v.dias) / vida) * 100))) : 0;
+
   return (
     <section className="tarjeta pagina-ficha-lote">
       <p className="migas"><Link href="/lotes">Lotes</Link> / {l.codigo}</p>
       {nuevo && <div className="mensaje-ok" role="status">Lote {l.codigo} registrado. {l.estado === 'liberado' ? 'Entró liberado como inventario inicial.' : 'Queda «En producción» hasta que calidad lo libere: registre abajo los controles y el certificado.'}</div>}
-      <div className="ficha-lote-cabecera">
-        <h1>{l.codigo} · {l.producto?.nombre ?? '—'}</h1>
-        <span className={`etiqueta-estado ${claseEstadoLote(l.estado)}`}>{nombreEstadoLote(l.estado)}</span>
+      <div className="cabecera-lote">
+        <div className="titulo-lote">
+          <div className="ficha-lote-cabecera">
+            <h1>{l.codigo} · {l.producto?.nombre ?? '—'}</h1>
+            <span className={`etiqueta-estado ${claseEstadoLote(l.estado)}`}>{nombreEstadoLote(l.estado)}</span>
+          </div>
+          <p className="datos-lote">
+            Producido el {fecha(l.fecha_produccion)} · {nombrePresentacion(l.presentacion)}{l.nave && <> · Nave {l.nave}</>}
+            {' · '}{l.origen === 'inventario_inicial' ? 'Inventario inicial' : 'Producción'}
+            {' · '}Registró {l.registro?.nombre ?? '—'}, {formatoHora(l.creado_en)}
+          </p>
+          {l.observaciones && <p className="datos-lote">Observaciones: {l.observaciones}</p>}
+        </div>
+        {permisos.registraLotes && (
+          <div className="acciones-cabecera-lote no-imprimir">
+            <details className="agregar agregar-boton menu-accion-lote">
+              <summary>Ajustar saldo</summary>
+              <FormularioAccion accion={ajustarLote.bind(null, l.id, granel)} boton="Guardar ajuste" cancelar clase="form-ajuste">
+                <div className="pastillas" role="radiogroup" aria-label="Sentido del ajuste">
+                  <label className="pastilla"><input type="radio" name="sentido" value="sale" defaultChecked /><span>Sale del saldo</span></label>
+                  <label className="pastilla"><input type="radio" name="sentido" value="entra" /><span>Entra al saldo</span></label>
+                </div>
+                <label>Cantidad ({unidad}) <Req />
+                  <input name="cantidad" inputMode="decimal" required autoComplete="off" placeholder={granel ? 'Ej. 120,5' : 'Ej. 3'} />
+                </label>
+                <label>Tipo <Req />
+                  <select name="motivo_tipo" required defaultValue="">
+                    <option value="" disabled>Seleccione…</option>
+                    {MOTIVOS_AJUSTE.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                  </select>
+                </label>
+                <label>Motivo <Req />
+                  <input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. 3 sacos rotos al apilar" />
+                </label>
+              </FormularioAccion>
+            </details>
+            <details className="agregar agregar-boton menu-accion-lote">
+              <summary>Corregir datos</summary>
+              <FormularioAccion accion={corregirLote.bind(null, l.id)} boton="Guardar corrección" cancelar clase="form-ajuste">
+                <label>N.º de lote <input name="codigo" maxLength={40} defaultValue={l.codigo} style={{ textTransform: 'uppercase' }} /></label>
+                <label>Fecha de producción <input name="fecha_produccion" type="date" defaultValue={l.fecha_produccion} max={hoyBolivia()} /></label>
+                <label>Nave <input name="nave" maxLength={40} defaultValue={l.nave ?? ''} /></label>
+                <label>Observaciones <textarea name="observaciones" maxLength={500} rows={2} defaultValue={l.observaciones ?? ''} /></label>
+                <p className="ayuda">La cantidad no se corrige aquí: use «Ajustar saldo», que deja el motivo registrado.</p>
+              </FormularioAccion>
+            </details>
+          </div>
+        )}
       </div>
 
-      <dl className="resumen-dia resumen-inventario" aria-label="Saldo del lote">
-        <div><dt>Saldo</dt><dd>{saldoTexto(l.presentacion, l.saldo_unidades, Number(l.saldo_kg))}{!granel && <small> · {formatoKg(Number(l.saldo_kg))}</small>}</dd></div>
-        <div><dt>Producido</dt><dd>{saldoTexto(l.presentacion, l.unidades_producidas, Number(l.kg_producidos))}</dd></div>
-        <div><dt>Vence</dt><dd className={v?.tipo === 'vencido' ? 'cifra-roja' : v?.tipo === 'por_vencer' ? 'cifra-ambar' : undefined}>
-          {fecha(l.vence)}{v && <small> · {v.dias < 0 ? `vencido hace ${-v.dias} d` : v.dias === 0 ? 'hoy' : `en ${v.dias} d`}</small>}</dd></div>
-      </dl>
-
-      <dl className="ficha-datos">
-        <div><dt>Fecha de producción</dt><dd>{fecha(l.fecha_produccion)}</dd></div>
-        <div><dt>Presentación</dt><dd>{nombrePresentacion(l.presentacion)}</dd></div>
-        <div><dt>Nave</dt><dd>{l.nave ?? '—'}</dd></div>
-        <div><dt>Origen</dt><dd>{l.origen === 'inventario_inicial' ? 'Inventario inicial' : 'Producción'}</dd></div>
-        <div><dt>Registró</dt><dd>{l.registro?.nombre ?? '—'} · {formatoHora(l.creado_en)}</dd></div>
-        {!l.vence && <div><dt>Vida útil</dt><dd>Sin fijar. <Link href="/catalogos?pestana=productos">Fíjela en Catálogos → Productos</Link></dd></div>}
-        {l.observaciones && <div><dt>Observaciones</dt><dd>{l.observaciones}</dd></div>}
-      </dl>
+      <div className="resumen-ficha-lote" aria-label="Resumen del lote">
+        <div className="tarjeta-resumen-lote borde-verde">
+          <span className="etiqueta-tarjeta-lote">Saldo en almacén</span>
+          <strong>{saldoTexto(l.presentacion, l.saldo_unidades, Number(l.saldo_kg))}{!granel && <> · {formatoKg(Number(l.saldo_kg))}</>}</strong>
+          <span className="barra-lote" aria-hidden="true"><span style={{ width: `${pctSaldo}%` }} /></span>
+          <span className="nota-tarjeta-lote">
+            {granel ? formatoKg(enSaldo) : enSaldo} de {saldoTexto(l.presentacion, l.unidades_producidas, Number(l.kg_producidos))} producidos
+            {salio > 0 ? ` · salieron ${granel ? formatoKg(salio) : saldoTexto(l.presentacion, salio, 0)}` : ' · nada cargado aún'}
+          </span>
+        </div>
+        <div className={`tarjeta-resumen-lote${v?.tipo === 'vencido' ? ' borde-rojo' : v?.tipo === 'por_vencer' ? ' borde-dorado' : ''}`}>
+          <span className="etiqueta-tarjeta-lote">Vence</span>
+          <strong className={v?.tipo === 'vencido' ? 'cifra-roja' : v?.tipo === 'por_vencer' ? 'cifra-ambar' : undefined}>{fecha(l.vence)}</strong>
+          {v && vida > 0 && <span className={`barra-lote${v.tipo === 'vigente' ? '' : ' barra-ambar'}`} aria-hidden="true"><span style={{ width: `${pctVida}%` }} /></span>}
+          <span className="nota-tarjeta-lote">
+            {!v ? <>Vida útil sin fijar. <Link href="/catalogos?pestana=productos">Fíjela en Catálogos → Productos</Link></>
+              : v.dias < 0 ? `Vencido hace ${-v.dias} días` : v.dias === 0 ? 'Vence hoy' : `Faltan ${v.dias} días`}
+            {v && vida > 0 && ` · vida útil ${vida} días`}
+          </span>
+        </div>
+        <ResumenCalidad estado={l.estado} requisitos={calidad.requisitos} />
+      </div>
 
       <CalidadLote
         loteId={l.id}
@@ -84,63 +142,32 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
         calidad={calidad}
         puedeRegistrar={permisos.registraLotes}
         hoy={hoyBolivia()}
-      />
-
-      {permisos.registraLotes && (
-        <div className="acciones-ficha-lote no-imprimir">
-          <details className="agregar">
-            <summary>Ajustar saldo</summary>
-            <FormularioAccion accion={ajustarLote.bind(null, l.id, granel)} boton="Guardar ajuste" cancelar clase="form-ajuste">
-              <div className="pastillas" role="radiogroup" aria-label="Sentido del ajuste">
-                <label className="pastilla"><input type="radio" name="sentido" value="sale" defaultChecked /><span>Sale del saldo</span></label>
-                <label className="pastilla"><input type="radio" name="sentido" value="entra" /><span>Entra al saldo</span></label>
-              </div>
-              <label>Cantidad ({unidad}) <Req />
-                <input name="cantidad" inputMode="decimal" required autoComplete="off" placeholder={granel ? 'Ej. 120,5' : 'Ej. 3'} />
-              </label>
-              <label>Tipo <Req />
-                <select name="motivo_tipo" required defaultValue="">
-                  <option value="" disabled>Seleccione…</option>
-                  {MOTIVOS_AJUSTE.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
-                </select>
-              </label>
-              <label>Motivo <Req />
-                <input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. 3 sacos rotos al apilar" />
-              </label>
-            </FormularioAccion>
-          </details>
-          <details className="agregar">
-            <summary>Corregir datos</summary>
-            <FormularioAccion accion={corregirLote.bind(null, l.id)} boton="Guardar corrección" cancelar clase="form-ajuste">
-              <label>N.º de lote <input name="codigo" maxLength={40} defaultValue={l.codigo} style={{ textTransform: 'uppercase' }} /></label>
-              <label>Fecha de producción <input name="fecha_produccion" type="date" defaultValue={l.fecha_produccion} max={hoyBolivia()} /></label>
-              <label>Nave <input name="nave" maxLength={40} defaultValue={l.nave ?? ''} /></label>
-              <label>Observaciones <textarea name="observaciones" maxLength={500} rows={2} defaultValue={l.observaciones ?? ''} /></label>
-              <p className="ayuda">La cantidad no se corrige aquí: use «Ajustar saldo», que deja el motivo registrado.</p>
-            </FormularioAccion>
-          </details>
-        </div>
-      )}
-
-      <h2>Movimientos</h2>
-      <div className="tabla-desplazable">
-        <table className="tabla-tarjetas tabla-pedidos">
-          <thead><tr><th>Fecha</th><th>Movimiento</th><th className="num">Cantidad</th><th>Motivo</th><th>Registró</th></tr></thead>
-          <tbody>
-            {movimientos.map((m) => (
-              <tr key={m.id}>
-                <td data-etiqueta="Fecha">{formatoHora(m.creado_en)}</td>
-                <td data-etiqueta="Movimiento">{TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo}{m.motivo_tipo && <div className="detalle">{nombreMotivo(m.motivo_tipo)}</div>}</td>
-                <td data-etiqueta="Cantidad" className={`num ${Number(m.kg) < 0 ? 'texto-rojo' : ''}`}>
-                  {Number(m.kg) > 0 ? '+' : '−'}{saldoTexto(l.presentacion, m.unidades == null ? null : Math.abs(m.unidades), Math.abs(Number(m.kg)))}
-                </td>
-                <td data-etiqueta="Motivo">{m.motivo ?? '—'}</td>
-                <td data-etiqueta="Registró">{m.usuario?.nombre ?? '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      >
+        <section className="seccion-calidad movimientos-lote" aria-label="Movimientos">
+          <div className="cabeza-seccion-lote">
+            <h3>Movimientos</h3>
+            <span className="detalle">{movimientos.length} {movimientos.length === 1 ? 'movimiento' : 'movimientos'}</span>
+          </div>
+          <div className="tabla-desplazable">
+            <table className="tabla-tarjetas tabla-pedidos">
+              <thead><tr><th>Fecha</th><th>Movimiento</th><th className="num">Cantidad</th><th>Motivo</th><th>Registró</th></tr></thead>
+              <tbody>
+                {movimientos.map((m) => (
+                  <tr key={m.id}>
+                    <td data-etiqueta="Fecha">{formatoHora(m.creado_en)}</td>
+                    <td data-etiqueta="Movimiento">{TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo}{m.motivo_tipo && <div className="detalle">{nombreMotivo(m.motivo_tipo)}</div>}</td>
+                    <td data-etiqueta="Cantidad" className={`num ${Number(m.kg) < 0 ? 'texto-rojo' : 'texto-verde'}`}>
+                      {Number(m.kg) > 0 ? '+' : '−'}{saldoTexto(l.presentacion, m.unidades == null ? null : Math.abs(m.unidades), Math.abs(Number(m.kg)))}
+                    </td>
+                    <td data-etiqueta="Motivo">{m.motivo ?? '—'}</td>
+                    <td data-etiqueta="Registró">{m.usuario?.nombre ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </CalidadLote>
     </section>
   );
 }
