@@ -200,6 +200,10 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
   }
   if (e.tipo === 'incidencia' && d.motivo === 'sin_muestra_testigo') return 'Alerta: la carga se cerró sin muestra testigo.';
   if (e.tipo === 'incidencia' && d.motivo === 'sin_cuadrilla') return 'Alerta: la carga se cerró sin elegir la cuadrilla de estiba.';
+  if (d.accion === 'relevo_cuadrilla') {
+    return `Almacén anotó el relevo de cuadrilla: ${String(d.primera ?? '—')} cargó ${Number(d.sacos_primera ?? 0).toLocaleString('es-BO')} sacos y continuó ${String(d.cuadrilla)} (jefe ${String(d.jefe ?? '—')}).`;
+  }
+  if (d.accion === 'relevo_quitado') return `Almacén quitó el relevo de cuadrilla (${String(d.cuadrilla ?? '—')}).`;
   if (d.accion === 'cuadrilla_asignada') {
     return `Almacén anotó la cuadrilla de estiba: ${String(d.cuadrilla)} (jefe ${String(d.jefe ?? '—')})${d.anterior ? `, antes ${String(d.anterior)}` : ''}.`;
   }

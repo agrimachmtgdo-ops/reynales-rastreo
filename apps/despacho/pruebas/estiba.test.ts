@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lunesDe, montoEstiba, semanaTerminada, textoSemana, textoUnidades, unidadesEstiba } from '../src/lib/estiba.ts';
+import { lunesDe, montoCuadrilla, montoEstiba, repartoRelevo, semanaTerminada, textoSemana, textoUnidades, unidadesEstiba } from '../src/lib/estiba.ts';
 
 test('lunes de la semana', () => {
   assert.equal(lunesDe('2026-12-02'), '2026-11-30'); // miércoles
@@ -34,4 +34,26 @@ test('monto con tarifas; sin tarifa no hay monto', () => {
   assert.equal(montoEstiba({ saco_50: 582, big_bag_1200: 2 }, { saco_50: 0.5, big_bag_1200: 7 }), 305);
   assert.equal(montoEstiba({ granel: 26 }, { saco_50: 0.5 }), null);
   assert.equal(textoUnidades({ saco_50: 580, big_bag_1200: 1, granel: 26 }), '580 sacos de 50 kg · 1 big bag · 26 t a granel');
+});
+
+test('relevo: la primera cuadrilla se lleva sus sacos y la segunda el resto', () => {
+  assert.deepEqual(repartoRelevo({ saco_50: 580 }, 320), { primera: { saco_50: 320 }, segunda: { saco_50: 260 } });
+});
+
+test('relevo con dos presentaciones: proporción de los lotes y suma exacta', () => {
+  const r = repartoRelevo({ saco_50: 400, saco_40: 200 }, 301);
+  assert.deepEqual(r.primera, { saco_50: 201, saco_40: 100 });
+  assert.deepEqual(r.segunda, { saco_50: 199, saco_40: 100 });
+});
+
+test('relevo: el granel va entero a la segunda y el conteo se limita al total', () => {
+  assert.deepEqual(repartoRelevo({ saco_50: 100, granel: 5 }, 40), { primera: { saco_50: 40 }, segunda: { saco_50: 60, granel: 5 } });
+  assert.deepEqual(repartoRelevo({ saco_50: 100 }, 150), { primera: { saco_50: 100 }, segunda: {} });
+  assert.deepEqual(repartoRelevo({ granel: 26 }, 0), { primera: {}, segunda: { granel: 26 } });
+});
+
+test('la cuadrilla de planta no cobra estiba', () => {
+  assert.equal(montoCuadrilla({ saco_50: 320 }, { saco_50: 0.4 }, 'planta'), 0);
+  assert.equal(montoCuadrilla({ saco_50: 260 }, { saco_50: 0.4 }, 'externa'), 104);
+  assert.equal(montoCuadrilla({ saco_50: 260 }, {}, 'externa'), null);
 });

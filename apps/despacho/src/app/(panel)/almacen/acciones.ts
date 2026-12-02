@@ -48,6 +48,8 @@ export interface DatosCierre {
   sacos?: { contados: number; rotos: number; loteRepuesto: string | null } | null;
   /** D2: cuadrilla de estiba elegida (null = sin elegir). */
   cuadrilla?: string | null;
+  /** Relevo de cuadrilla: null = sin relevo (lo quita si había); undefined = no se toca. */
+  relevo?: { cuadrilla: string; sacos: number | null; hora: string | null } | null;
 }
 
 /** ALMACÉN: cierra la carga (o corrige el cierre) con sus precintos, la muestra testigo y las fotos. */
@@ -63,6 +65,12 @@ export async function cerrarCarga(asignacionId: string, misionId: string, d: Dat
   }
   if (d.cuadrilla) {
     const { error: e } = await supabase.rpc('asignar_cuadrilla', { p_asignacion: asignacionId, p_cuadrilla: d.cuadrilla });
+    if (e) return { ok: false, mensaje: e.message };
+  }
+  if (d.relevo !== undefined) {
+    const { error: e } = await supabase.rpc('registrar_relevo_estiba', {
+      p_asignacion: asignacionId, p_cuadrilla: d.relevo?.cuadrilla ?? null, p_sacos: d.relevo?.sacos ?? null, p_hora: d.relevo?.hora ?? null,
+    });
     if (e) return { ok: false, mensaje: e.message };
   }
   const { error } = await supabase.rpc('cerrar_carga', {
@@ -253,6 +261,7 @@ export async function guardarCuadrilla(id: string | null, _: Resultado | null, f
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_cuadrilla', {
     p_id: id, p_nombre: nombre, p_jefe: jefe, p_telefono: texto(f, 'telefono'), p_activa: id ? f.get('activa') === 'on' : true,
+    p_tipo: f.get('tipo') === 'planta' ? 'planta' : f.get('tipo') === 'externa' ? 'externa' : null,
   });
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath('/almacen/estiba');
