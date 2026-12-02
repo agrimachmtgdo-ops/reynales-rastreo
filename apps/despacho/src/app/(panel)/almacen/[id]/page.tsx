@@ -236,6 +236,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
               <p>Muestra testigo: {cierre.muestra_codigo
                 ? <strong>{cierre.muestra_codigo}{cierre.muestra_descartada_en ? ' (descartada)' : ''}</strong>
                 : <strong className="texto-alerta">no se tomó</strong>}</p>
+              <p className="no-imprimir"><Link className="boton secundario boton-chico" href={`/almacen/${c.id}/empaque`}>Lista de empaque</Link></p>
               {fotosCierre.length > 0 && (
                 <div className="fotos-enlaces">
                   {fotosCierre.map((r, n) => carga.enlaces[r]

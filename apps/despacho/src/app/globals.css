@@ -3671,3 +3671,31 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .control-peso { display: grid; gap: 0.4rem; margin-top: 0.75rem; }
 .control-peso .alerta { margin: 0; }
 .control-peso .detalle { margin: 0; }
+
+/* Almacén · Fase C2b: lista de empaque */
+.hoja-empaque { display: grid; gap: 0.9rem; }
+.cabeza-empaque h2 { margin: 0; }
+.cabeza-empaque p { margin: 0.2rem 0 0; color: var(--gris); }
+.datos-empaque { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.5rem 1rem; margin: 0; }
+.datos-empaque dt { font-size: 0.8rem; color: var(--gris); }
+.datos-empaque dd { margin: 0; font-weight: 600; }
+.tabla-empaque { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.tabla-empaque th, .tabla-empaque td { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--borde); text-align: left; }
+.tabla-empaque td:nth-child(2) { white-space: nowrap; }
+.producto-empaque { display: block; font-size: 0.82em; color: var(--gris); }
+@media (max-width: 560px) {
+  .tabla-empaque { font-size: 0.82rem; }
+  .tabla-empaque th, .tabla-empaque td { padding: 0.4rem 0.3rem; }
+}
+.tabla-empaque .cifra-tabla { text-align: right; font-variant-numeric: tabular-nums; }
+.tabla-empaque tfoot th, .tabla-empaque tfoot td { border-bottom: 0; border-top: 2px solid var(--borde); }
+.lista-empaques { display: grid; gap: 1.5rem; }
+.seg-empaques { display: grid; gap: 0.6rem; margin-top: 0.75rem; }
+.seg-empaques details { border: 1px solid var(--borde); border-radius: 10px; padding: 0.6rem 0.8rem; }
+.seg-empaques summary { cursor: pointer; font-weight: 600; }
+.seg-empaques .hoja-empaque { margin-top: 0.75rem; }
+@media print {
+  .lista-empaques .hoja-empaque { break-after: page; }
+  .lista-empaques .hoja-empaque:last-child { break-after: auto; }
+}
+.acciones-empaque { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }

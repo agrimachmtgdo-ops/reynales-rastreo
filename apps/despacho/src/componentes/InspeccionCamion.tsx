@@ -97,6 +97,7 @@ export default function InspeccionCamion({
           <Link className="boton secundario" href={`/almacen/${cierre.id}`}>
             {cierre.fin_carga ? 'Ver o corregir el cierre en Almacén' : 'Cerrar la carga en Almacén'}
           </Link>
+          {cierre.fin_carga && <>{' '}<Link className="boton secundario" href={`/almacen/${cierre.id}/empaque`}>Lista de empaque</Link></>}
         </p>
       )}
 
