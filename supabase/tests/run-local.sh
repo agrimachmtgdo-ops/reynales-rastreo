@@ -44,6 +44,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270116000100_crear_mision_completa.sql ]] && continue
   [[ "$f" == *20270117000100_enlace_app_chofer.sql ]] && continue
   [[ "$f" == *20270118000100_fotos_inspeccion_opcionales.sql ]] && continue
+  [[ "$f" == *20270120000100_almacen_patio.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -358,4 +359,11 @@ echo "→ ida y vuelta de la reversión del recorrido por tramos"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('recorrido_por_tramos', 'tramo_recorrido_json')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select position('tramos' in pg_get_functiondef('public.estelas_en_vivo(numeric,numeric)'::regprocedure)) = 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270119000100_recorrido_por_tramos.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270120000100_almacen_patio.sql
+"${PSQL[@]}" -d "$DB" -f tests/133_almacen_patio.sql
+echo "→ ida y vuelta de la reversión del patio de almacén"
+"${PSQL[@]}" -d "$DB" -f revertir/20270120000100_almacen_patio.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'fijar_espera_almacen'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select position('puede_editar' in pg_get_functiondef('public.registrar_llegada(uuid,timestamptz)'::regprocedure)) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270120000100_almacen_patio.sql
 echo "✔ Todas las pruebas pasaron"
