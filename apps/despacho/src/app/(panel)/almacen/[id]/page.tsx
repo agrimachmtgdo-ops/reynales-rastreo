@@ -9,6 +9,8 @@ import InspeccionCamion, { FormularioPrecinto, puedeCerrarCarga } from '@/compon
 import { mismoNombre, pasosCarga, type CamionFabrica } from '@/componentes/TarjetaCamionAlmacen';
 import { estadoCarga, horaCorta, TEXTO_ESTADO_CARGA } from '@/lib/inspeccion';
 import CargaCamion from '@/componentes/CargaCamion';
+import { cargarDisponibles } from '@/lib/inventarioServidor';
+import { hoyBolivia } from '@/lib/reportes';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +32,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
 
   const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, producto:productos(nombre)')
+    supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, lote_producido_id, producto:productos(nombre)')
       .eq('asignacion_id', id).order('creado_en'),
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_tolerancia_pct').maybeSingle(),
     cargarProductos(),
@@ -39,6 +41,10 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const puedeCargar = permisos.registraCarga;
   const tolerancia = Number((tolData as { valor: unknown } | null)?.valor ?? TOLERANCIA_LOTES_PCT) || TOLERANCIA_LOTES_PCT;
   const cierre = carga.cierres[0];
+  // B3: lotes con saldo del producto de la misión, primero el que vence antes.
+  const inventario = puedeCargar && c.etapa === 'programado'
+    ? { ...(await cargarDisponibles(supabase, c.mision?.producto_id ?? null)), hoy: hoyBolivia() }
+    : undefined;
 
   const estado = cierre ? estadoCarga(cierre, carga.inspecciones) : 'sin_inspeccion';
   const { pasos, siguiente } = pasosCarga(c as unknown as CamionFabrica, estado, cierre, carga.inspecciones.some((i) => i.resultado === 'aprobado'));
@@ -123,6 +129,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
             puedeEditar={puedeCargar}
             tolerancia={tolerancia}
             abierto
+            inventario={inventario}
           />
         </div>
       )}

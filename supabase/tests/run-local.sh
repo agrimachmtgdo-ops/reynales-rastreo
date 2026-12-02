@@ -47,6 +47,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270120000100_almacen_patio.sql ]] && continue
   [[ "$f" == *20270121000100_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270122000100_calidad_lotes.sql ]] && continue
+  [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -383,4 +384,10 @@ echo "→ ida y vuelta de la reversión de calidad de lotes"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('parametros_analisis', 'pruebas_rojo_fenol', 'analisis_lote', 'cambios_estado_lote')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'productos' and column_name like 'control_%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270122000100_calidad_lotes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270123000100_carga_lotes_producidos.sql
+"${PSQL[@]}" -d "$DB" -f tests/136_carga_lotes_producidos.sql
+echo "→ ida y vuelta de la reversión de carga desde el inventario"
+"${PSQL[@]}" -d "$DB" -f revertir/20270123000100_carga_lotes_producidos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'cargas_lote' and column_name = 'lote_producido_id'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270123000100_carga_lotes_producidos.sql
 echo "✔ Todas las pruebas pasaron"

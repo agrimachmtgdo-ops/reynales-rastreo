@@ -3611,3 +3611,21 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .mosaicos-presentacion { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ultimos-lotes li { grid-template-columns: 1fr 1fr; }
 }
+
+/* ===== Carga desde el inventario y Programa (Almacén, Fase B3) ===== */
+.form-carga-inventario { display: grid; gap: 12px; max-width: 40rem; margin-top: 8px; }
+.form-carga-inventario label { display: flex; flex-direction: column; gap: 6px; }
+.cobertura-programa { border: 1px solid var(--borde); border-radius: 10px; background: var(--blanco); padding: 12px 16px; margin: 0 0 14px; }
+.cobertura-programa h2 { font-size: 15px; margin: 0 0 8px; color: var(--cafe); }
+.cobertura-programa ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.cobertura-programa li { display: grid; grid-template-columns: minmax(8rem, 1fr) 2fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; border-left: 4px solid var(--verde); background: #eef8f2; }
+.cobertura-programa li.justo { border-left-color: #b98a00; background: #fff8e1; }
+.cobertura-programa li.falta { border-left-color: var(--rojo); background: #fdf0ee; }
+.cobertura-programa li em { font-style: normal; font-weight: 700; }
+.cobertura-programa li.falta em { color: var(--rojo); }
+.cobertura-programa li span { color: var(--gris); font-size: 14px; }
+.modo-lotes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+.modo-lotes form { margin: 0; }
+@media (max-width: 640px) {
+  .cobertura-programa li { grid-template-columns: 1fr; gap: 2px; }
+}
