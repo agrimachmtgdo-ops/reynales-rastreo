@@ -483,7 +483,8 @@ export default async function PaginaCatalogos({
                 <strong className="nombre-catalogo">{v(x, 'nombre')}</strong>
                 {x.codigo ? <span className="codigo-catalogo">{v(x, 'codigo')}</span> : null}
               </td>
-              <td data-etiqueta="Presentación">{v(x, 'presentacion') ?? <span className="vacio">Sin indicar</span>}</td>
+              <td data-etiqueta="Presentación">{v(x, 'presentacion') ?? <span className="vacio">Sin indicar</span>}
+                {x.vida_util_dias ? <span className="detalle"> · vence a los {v(x, 'vida_util_dias')} días</span> : null}</td>
               <td data-etiqueta="Partida" className="cifra-tabla">{v(x, 'partida_arancelaria') ?? <span className="etiqueta-estado alerta">Sin partida</span>}</td>
               <td data-etiqueta="Uso">{u
                 ? <span className="uso-producto">{[u.pedidos && `${u.pedidos} ${u.pedidos === 1 ? 'pedido' : 'pedidos'}`, u.misiones && `${u.misiones} ${u.misiones === 1 ? 'misión' : 'misiones'}`].filter(Boolean).join(' · ')}</span>

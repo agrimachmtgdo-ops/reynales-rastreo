@@ -58,6 +58,22 @@ export default function CamposProducto({ f }: { f?: Fila }) {
           </label>
         </div>
       </fieldset>
+      <fieldset className="seccion-form" aria-labelledby={`sec-lotes${sufijo}`}>
+        <div className="seccion-titulo">
+          <legend id={`sec-lotes${sufijo}`}>Lotes e inventario</legend>
+          <p>Para el vencimiento de cada lote y el número de lote sugerido.</p>
+        </div>
+        <div className="seccion-campos rejilla rejilla-2">
+          <label><span className="etiqueta-campo">Vida útil (días)</span>
+            <input name="vida_util_dias" type="number" inputMode="numeric" min={1} max={3650} step={1} placeholder="Ej. 90" defaultValue={v(f, 'vida_util_dias')} aria-describedby={`ayuda-vida${sufijo}`} />
+            <span className="ayuda-campo" id={`ayuda-vida${sufijo}`}>Días desde la producción hasta el vencimiento. Vacío: el lote no vence.</span>
+          </label>
+          <label><span className="etiqueta-campo">Prefijo del lote</span>
+            <input name="prefijo_lote" maxLength={6} pattern="[A-Za-z]{1,6}" placeholder="Ej. HI" autoComplete="off" defaultValue={v(f, 'prefijo_lote')} aria-describedby={`ayuda-prefijo${sufijo}`} />
+            <span className="ayuda-campo" id={`ayuda-prefijo${sufijo}`}>Letras con que empieza el número sugerido (HI-0112-01). Vacío: las iniciales del nombre.</span>
+          </label>
+        </div>
+      </fieldset>
     </>
   );
 }

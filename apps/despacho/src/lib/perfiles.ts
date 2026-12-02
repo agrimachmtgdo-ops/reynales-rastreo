@@ -3,13 +3,14 @@
  * «Logística» es el rol «despacho» de la base; «comercial» y «almacén» suman permisos
  * puntuales a la lectura de todo.
  */
-export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen';
+export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion';
 
 export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'administrador', nombre: 'Administrador', descripcion: 'Todo, incluidos los usuarios.' },
   { id: 'logistica', nombre: 'Logística', descripcion: 'Misiones, camiones, choferes, transportistas y documentos.' },
   { id: 'comercial', nombre: 'Comercial', descripcion: 'Clientes y pedidos. Ve el resto sin editar.' },
   { id: 'almacen', nombre: 'Almacén', descripcion: 'Inspección del camión, lotes, balanza y cierre de carga con precinto. Ve el resto sin editar.' },
+  { id: 'produccion', nombre: 'Producción', descripcion: 'Registra los lotes producidos y ve el inventario. Ve el resto sin editar.' },
   { id: 'gerencia', nombre: 'Gerencia', descripcion: 'Ve todo y los reportes, sin editar.' },
 ];
 
@@ -47,6 +48,8 @@ export interface Permisos {
   soloClientesPropios: boolean;
   /** Inspección, lotes, balanza y cierre de carga: administrador, logística o almacén. */
   registraCarga: boolean;
+  /** Registra lotes producidos y ajustes de inventario: producción, almacén, logística o administrador. */
+  registraLotes: boolean;
   /** Costo del flete: administrador, logística o gerencia (puede_ver_costos en la base). */
   veCostos: boolean;
 }
@@ -66,6 +69,7 @@ export function permisosDe(valor: unknown): Permisos {
     cargaPedidos: esAdmin || esComercial,
     soloClientesPropios: esComercial && !editaOperacion && !tiene('gerencia'),
     registraCarga: editaOperacion || tiene('almacen'),
+    registraLotes: editaOperacion || tiene('almacen') || tiene('produccion'),
     veCostos: editaOperacion || tiene('gerencia'),
   };
 }

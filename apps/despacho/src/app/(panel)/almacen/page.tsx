@@ -152,6 +152,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
           <h1>Almacén</h1>
           <p>Camiones de hoy en fábrica. Cada uno pasa por cuatro pasos: inspección, lotes, balanza y precinto.</p>
         </div>
+        <Link href="/lotes" className="boton secundario no-imprimir">Inventario de lotes</Link>
       </div>
 
       <div className={`modo-carga ${obligatoria ? 'bloqueo' : 'alerta'}`} role="status">

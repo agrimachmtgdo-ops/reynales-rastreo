@@ -3469,3 +3469,30 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .diferencia-peso.fuera { color: var(--rojo); }
 .falta-salir { font-size: 13.5px; color: var(--rojo); font-weight: 500; }
 .falta-salir.solo-docs { color: #9a7200; }
+
+/* ---------- Lotes producidos e inventario (Almacén, Fase B1) ---------- */
+.acciones-lotes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.resumen-inventario { grid-template-columns: repeat(auto-fit, minmax(10em, 1fr)); }
+.cifra-roja { color: #b3261e; }
+.cifra-ambar { color: #8a5a00; }
+.texto-rojo { color: #b3261e; }
+.texto-ambar { color: #8a5a00; }
+.filtros-lotes { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.filtros-lotes .filtro-almacen { margin: 0; }
+.filtro-producto { display: flex; gap: 8px; align-items: center; }
+.filtro-producto select { min-width: 12em; }
+.tabla-inventario .num, .pagina-ficha-lote .num { text-align: right; }
+.busqueda-destino { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--borde); }
+.form-lote textarea { width: 100%; }
+.ficha-lote-cabecera { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.ficha-lote-cabecera h1 { margin: 0; }
+.acciones-ficha-lote { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
+.form-ajuste { display: grid; gap: 10px; max-width: 32rem; }
+.form-ajuste label { display: flex; flex-direction: column; gap: 4px; }
+.form-ajuste .pastillas label.pastilla { flex-direction: row; }
+.pagina-ficha-lote h2 { margin-top: 24px; }
+@media (max-width: 640px) {
+  .tabla-inventario .num, .pagina-ficha-lote .num { text-align: left; }
+  .filtro-producto { width: 100%; }
+  .filtro-producto label, .filtro-producto select { flex: 1; }
+}
