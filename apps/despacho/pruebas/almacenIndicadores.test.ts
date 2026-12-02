@@ -48,7 +48,7 @@ test('alertas por motivo y transportista', () => {
   const a = (motivo: AlertaAlmacen['motivo'], tr: string): AlertaAlmacen => ({ motivo, ocurrido_en: '', asignacion_id: '', mision_id: '', mision: '', placa: '', transportista_id: tr, transportista: tr });
   const r = contarAlertas([a('sobrepeso', 'T1'), a('sobrepeso', 'T2'), a('tara_anomala', 'T1')]);
   assert.equal(r.porMotivo.find((x) => x.motivo === 'sobrepeso')!.veces, 2);
-  assert.equal(r.porMotivo.length, 7);
+  assert.equal(r.porMotivo.length, 8);
   assert.equal(r.porTransportista[0]!.transportista, 'T1');
   assert.equal(r.porTransportista[0]!.total, 2);
 });

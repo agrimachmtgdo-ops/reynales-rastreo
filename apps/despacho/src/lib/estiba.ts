@@ -1,0 +1,107 @@
+/**
+ * Estiba por saco (Fase D2): semanas de lunes a domingo, unidades que se pagan por camión y textos.
+ * Funciones puras (sin @reynales/shared) para poder probarlas con node --test.
+ */
+
+export type PresentacionEstiba = 'saco_50' | 'saco_40' | 'big_bag_1200' | 'granel';
+export type Unidades = Partial<Record<PresentacionEstiba, number>>;
+export type Tarifas = Partial<Record<PresentacionEstiba, number>>;
+
+export const PRESENTACIONES_ESTIBA: { id: PresentacionEstiba; nombre: string; unidad: string; uno: string; tarifa: string }[] = [
+  { id: 'saco_50', nombre: 'Saco de 50 kg', unidad: 'sacos de 50 kg', uno: 'saco de 50 kg', tarifa: 'Bs por saco' },
+  { id: 'saco_40', nombre: 'Saco de 40 kg', unidad: 'sacos de 40 kg', uno: 'saco de 40 kg', tarifa: 'Bs por saco' },
+  { id: 'big_bag_1200', nombre: 'Big bag', unidad: 'big bags', uno: 'big bag', tarifa: 'Bs por big bag' },
+  { id: 'granel', nombre: 'Granel', unidad: 't a granel', uno: 't a granel', tarifa: 'Bs por tonelada' },
+];
+
+export interface CamionEstiba {
+  asignacion_id: string; mision_id: string; mision: string; placa: string | null; fin_carga: string;
+  unidades: Unidades; monto?: number | null;
+}
+export interface AjusteEstiba { id: string; monto: number; motivo: string; creado_en: string }
+export interface CuadrillaLiquidacion {
+  cuadrilla_id: string; nombre: string; jefe: string; camiones: number; unidades: Unidades; sin_tarifa: boolean;
+  detalle: CamionEstiba[]; monto?: number | null; ajustes?: AjusteEstiba[] | null; total?: number | null;
+  pagada_en?: string | null; pagada_por?: string | null;
+}
+export interface Liquidacion {
+  semana: string; ve_montos: boolean; tarifas: Tarifas | null; obligatoria: boolean;
+  cuadrillas: CuadrillaLiquidacion[]; sin_cuadrilla: CamionEstiba[];
+}
+
+const DIA = 86_400_000;
+export const sumarDias = (f: string, d: number) => new Date(Date.parse(`${f}T00:00:00Z`) + d * DIA).toISOString().slice(0, 10);
+
+/** Lunes de la semana de una fecha (AAAA-MM-DD). */
+export function lunesDe(f: string): string {
+  const dow = new Date(`${f}T00:00:00Z`).getUTCDay(); // 0 = domingo
+  return sumarDias(f, -((dow + 6) % 7));
+}
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+/** «23 al 29 de noviembre», «30 de noviembre al 6 de diciembre», con el año si cambia. */
+export function textoSemana(lunes: string): string {
+  const fin = sumarDias(lunes, 6);
+  const [a1 = 0, m1 = 1, d1 = 1] = lunes.split('-').map(Number);
+  const [a2 = 0, m2 = 1, d2 = 1] = fin.split('-').map(Number);
+  if (a1 !== a2) return `${d1} de ${MESES[m1 - 1]} de ${a1} al ${d2} de ${MESES[m2 - 1]} de ${a2}`;
+  if (m1 !== m2) return `${d1} de ${MESES[m1 - 1]} al ${d2} de ${MESES[m2 - 1]}`;
+  return `${d1} al ${d2} de ${MESES[m2 - 1]}`;
+}
+
+/** ¿Se puede pagar? Solo cuando la semana ya terminó (desde el lunes siguiente). */
+export const semanaTerminada = (lunes: string, hoy: string) => sumarDias(lunes, 7) <= hoy;
+
+/**
+ * Unidades que se pagan por un camión (igual que unidades_estiba en la base): los sacos contados al
+ * cierre, repartidos según los lotes; la diferencia del conteo va a la presentación con más unidades.
+ * Granel en toneladas según los lotes.
+ */
+export function unidadesEstiba(lotes: { presentacion: string; unidades: number | null; kg: number }[], contados: number | null): Unidades {
+  const porP = new Map<PresentacionEstiba, { u: number; kg: number }>();
+  for (const l of lotes) {
+    const p = l.presentacion as PresentacionEstiba;
+    const x = porP.get(p) ?? { u: 0, kg: 0 };
+    x.u += Number(l.unidades ?? 0);
+    x.kg += Number(l.kg ?? 0);
+    porP.set(p, x);
+  }
+  const orden: PresentacionEstiba[] = ['saco_50', 'saco_40', 'big_bag_1200'];
+  const sacos = orden.filter((p) => porP.has(p)).sort((a, b) => porP.get(b)!.u - porP.get(a)!.u || orden.indexOf(a) - orden.indexOf(b));
+  const total = sacos.reduce((s, p) => s + porP.get(p)!.u, 0);
+  const r: Unidades = {};
+  sacos.forEach((p, i) => { r[p] = porP.get(p)!.u + (i === 0 ? (contados ?? total) - total : 0); });
+  if (porP.has('granel')) r.granel = Math.round(porP.get('granel')!.kg) / 1000;
+  return r;
+}
+
+/** Monto en Bs de unas unidades; null si falta la tarifa de alguna presentación con unidades. */
+export function montoEstiba(u: Unidades, t: Tarifas): number | null {
+  let s = 0;
+  for (const [p, n] of Object.entries(u) as [PresentacionEstiba, number][]) {
+    if (!n) continue;
+    const tarifa = t[p];
+    if (tarifa == null) return null;
+    s += n * tarifa;
+  }
+  return Math.round(s * 100) / 100;
+}
+
+export const cifra = (n: number, dec = 0) => n.toLocaleString('es-BO', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+export const bs = (n: number | null | undefined, dec = 2) => (n == null ? '—' : `Bs ${cifra(n, dec)}`);
+
+/** «580 sacos de 50 kg · 24 big bags · 26 t a granel». */
+export function textoUnidades(u: Unidades): string {
+  const partes = PRESENTACIONES_ESTIBA.filter((p) => u[p.id]).map((p) => {
+    const n = u[p.id]!;
+    return p.id === 'granel' ? `${cifra(n, n % 1 ? 1 : 0)} t a granel` : `${cifra(n)} ${n === 1 ? p.uno : p.unidad}`;
+  });
+  return partes.length ? partes.join(' · ') : 'sin lotes';
+}
+
+/** Suma unidades de varios camiones. */
+export function sumarUnidades(lista: Unidades[]): Unidades {
+  const r: Unidades = {};
+  for (const u of lista) for (const [p, n] of Object.entries(u) as [PresentacionEstiba, number][]) r[p] = (r[p] ?? 0) + Number(n);
+  return r;
+}

@@ -1,0 +1,276 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { hoyBolivia } from '@/lib/reportes';
+import { horaCorta } from '@/lib/inspeccion';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { Req } from '@/componentes/Obligatorio';
+import {
+  bs, cifra, lunesDe, PRESENTACIONES_ESTIBA, semanaTerminada, sumarDias, sumarUnidades, textoSemana, textoUnidades, type Liquidacion,
+} from '@/lib/estiba';
+import {
+  agregarAjusteEstiba, asignarCuadrilla, fijarEstibaObligatoria, fijarTarifasEstiba, guardarCuadrilla, pagarEstiba, quitarAjusteEstiba,
+} from '../acciones';
+
+export const dynamic = 'force-dynamic';
+
+interface Cuadrilla { id: string; nombre: string; jefe: string; telefono: string | null; activa: boolean }
+
+const valida = (f: unknown) => (typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f) && !Number.isNaN(Date.parse(f)) ? f : null);
+
+/** Almacén → Estiba (Fase D2): cuadrillas, tarifas y liquidación semanal por saco. */
+export default async function PaginaEstiba({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const hoy = hoyBolivia();
+  const semana = lunesDe(valida(sp.semana) ?? hoy);
+  const supabase = await crearClienteServidor();
+  const { data: permisos } = await consultarPermisos(supabase);
+  if (!permisos.registraCarga && !permisos.veCostos) notFound();
+  const ve = permisos.veCostos;
+  const edita = permisos.registraCarga;
+  const [{ data: liqData, error }, { data: cuadData }, { data: tarData }] = await Promise.all([
+    supabase.rpc('liquidacion_estiba', { p_semana: semana }),
+    supabase.from('cuadrillas').select('id, nombre, jefe, telefono, activa').order('activa', { ascending: false }).order('nombre'),
+    ve ? supabase.from('tarifas_estiba').select('presentacion, monto_bs') : Promise.resolve({ data: [] }),
+  ]);
+  const liq = liqData as Liquidacion | null;
+  const cuadrillas = (cuadData ?? []) as Cuadrilla[];
+  const activas = cuadrillas.filter((c) => c.activa);
+  const tarifas = Object.fromEntries(((tarData ?? []) as { presentacion: string; monto_bs: number }[]).map((t) => [t.presentacion, Number(t.monto_bs)]));
+  const filas = liq?.cuadrillas ?? [];
+  const sinCuadrilla = liq?.sin_cuadrilla ?? [];
+  const terminada = semanaTerminada(semana, hoy);
+  const enCurso = semana <= hoy && !terminada;
+  const unidades = sumarUnidades([...filas.map((f) => f.unidades), ...sinCuadrilla.map((c) => c.unidades)]);
+  const camiones = filas.reduce((s, f) => s + f.camiones, 0) + sinCuadrilla.length;
+  const total = filas.reduce((s, f) => s + Number(f.total ?? 0), 0);
+  const porPagar = filas.filter((f) => !f.pagada_en).reduce((s, f) => s + Number(f.total ?? 0), 0);
+  const sinTarifa = filas.some((f) => f.sin_tarifa && !f.pagada_en);
+
+  return (
+    <section className="tarjeta pagina-almacen pagina-estiba">
+      <p className="migas"><Link href="/almacen">Almacén</Link> / Estiba</p>
+      <div className="almacen-cabecera">
+        <div>
+          <h1>Estiba</h1>
+          <p>Qué cuadrilla cargó cada camión y cuánto se le paga por semana, de lunes a domingo, según los sacos contados al cerrar la carga.
+            {!ve && ' Los montos los ven administración, gerencia y logística.'}</p>
+        </div>
+        {ve && (
+          <div className="acciones-almacen no-imprimir">
+            <a className="boton secundario" href={`/almacen/estiba/exportar?semana=${semana}`}>Excel</a>
+          </div>
+        )}
+      </div>
+
+      <nav className="semana-estiba" aria-label="Semana">
+        <Link className="boton secundario boton-chico no-imprimir" href={`/almacen/estiba?semana=${sumarDias(semana, -7)}`}>← Anterior</Link>
+        <strong>Semana del {textoSemana(semana)}{enCurso ? ' (en curso)' : ''}</strong>
+        {sumarDias(semana, 7) <= hoy
+          ? <Link className="boton secundario boton-chico no-imprimir" href={`/almacen/estiba?semana=${sumarDias(semana, 7)}`}>Siguiente →</Link>
+          : <span />}
+      </nav>
+
+      {error ? <p className="mensaje-error">No se pudo armar la liquidación: {error.message}</p> : (
+        <>
+          <div className="cifras">
+            <div className="cifra"><span className="cifra-titulo">Camiones cargados</span><span className="cifra-valor">{camiones}</span>
+              <span className="cifra-detalle">{sinCuadrilla.length ? `${sinCuadrilla.length} sin cuadrilla` : 'todos con cuadrilla'}</span></div>
+            {PRESENTACIONES_ESTIBA.filter((p) => unidades[p.id]).map((p) => (
+              <div key={p.id} className="cifra"><span className="cifra-titulo">{p.nombre}</span>
+                <span className="cifra-valor">{cifra(unidades[p.id]!, p.id === 'granel' ? 1 : 0)}</span>
+                <span className="cifra-detalle">{p.id === 'granel' ? 'toneladas' : p.id === 'big_bag_1200' ? 'big bags' : 'sacos'}</span></div>
+            ))}
+            {ve && (
+              <div className={`cifra${porPagar > 0 && terminada ? ' cifra-alerta' : ''}`}><span className="cifra-titulo">Total de la semana</span>
+                <span className="cifra-valor">{bs(total, 0)}</span>
+                <span className="cifra-detalle">{porPagar > 0 ? `${bs(porPagar, 0)} por pagar` : filas.length ? 'todo pagado' : 'sin estiba'}</span></div>
+            )}
+          </div>
+          {ve && sinTarifa && (
+            <p className="clave-aviso">Falta la tarifa de alguna presentación cargada esta semana: {permisos.esAdmin ? 'cárguela abajo' : 'el administrador debe cargarla'} antes de pagar.</p>
+          )}
+
+          <section className="seccion-estiba" aria-labelledby="titulo-liquidacion">
+            <h2 id="titulo-liquidacion">Liquidación por cuadrilla</h2>
+            {filas.length === 0 ? <p className="nota-estimado">Ningún camión cargado por una cuadrilla esta semana.</p> : (
+              <div className="tabla-desplazable">
+                <table className="tabla-tarjetas tabla-estiba">
+                  <thead><tr>
+                    <th>Cuadrilla</th><th className="numero">Camiones</th><th>Cargó</th>
+                    {ve && <><th className="numero">Por carga</th><th className="numero">Ajustes</th><th className="numero">Total</th></>}
+                    <th>Estado</th>
+                  </tr></thead>
+                  <tbody>
+                    {filas.map((f) => {
+                      const ajustes = (f.ajustes ?? []).reduce((s, a) => s + Number(a.monto), 0);
+                      return (
+                        <tr key={f.cuadrilla_id}>
+                          <td data-etiqueta="Cuadrilla"><strong>{f.nombre}</strong><span className="detalle"> · {f.jefe}</span></td>
+                          <td data-etiqueta="Camiones" className="numero">{f.camiones}</td>
+                          <td data-etiqueta="Cargó">{textoUnidades(f.unidades)}</td>
+                          {ve && <>
+                            <td data-etiqueta="Por carga" className="numero">{f.sin_tarifa && !f.pagada_en ? <span className="texto-alerta">falta tarifa</span> : bs(f.monto)}</td>
+                            <td data-etiqueta="Ajustes" className="numero">{ajustes ? `${ajustes > 0 ? '+' : '−'}${cifra(Math.abs(ajustes), 2)}` : '—'}</td>
+                            <td data-etiqueta="Total" className="numero"><strong>{bs(f.total)}</strong></td>
+                          </>}
+                          <td data-etiqueta="Estado">{f.pagada_en
+                            ? <span className="etiqueta-estiba pagada">Pagada {horaCorta(f.pagada_en)}{f.pagada_por ? ` · ${f.pagada_por}` : ''}</span>
+                            : <span className="etiqueta-estiba">{terminada ? 'Por pagar' : 'Semana en curso'}</span>}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {filas.map((f) => (
+              <details key={f.cuadrilla_id} className="agregar detalle-estiba">
+                <summary>{f.nombre}: {f.camiones} {f.camiones === 1 ? 'camión' : 'camiones'}{ve && f.ajustes?.length ? ` y ${f.ajustes.length} ${f.ajustes.length === 1 ? 'ajuste' : 'ajustes'}` : ''}</summary>
+                {f.detalle.length > 0 && (
+                  <ul className="lista-simple">
+                    {f.detalle.map((c) => (
+                      <li key={c.asignacion_id}>{horaCorta(c.fin_carga)} · <Link href={`/almacen/${c.asignacion_id}`}>{c.placa ?? 'Camión'}</Link>
+                        {' '}· <Link href={`/misiones/${c.mision_id}`}>{c.mision}</Link> · {textoUnidades(c.unidades)}{ve && c.monto != null ? ` · ${bs(c.monto)}` : ''}</li>
+                    ))}
+                  </ul>
+                )}
+                {ve && (f.ajustes ?? []).length > 0 && (
+                  <ul className="lista-simple">
+                    {(f.ajustes ?? []).map((a) => (
+                      <li key={a.id} className="ajuste-estiba">
+                        <span>{a.monto > 0 ? 'Extra' : 'Descuento'} {bs(Math.abs(a.monto))}: {a.motivo}</span>
+                        {!f.pagada_en && (
+                          <FormularioAccion accion={quitarAjusteEstiba.bind(null, a.id)} boton="Quitar" claseBoton="boton boton-chico secundario"
+                            confirmar="¿Quitar este ajuste?"><></></FormularioAccion>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {ve && !f.pagada_en && (
+                  <>
+                    <FormularioAccion accion={agregarAjusteEstiba.bind(null, semana, f.cuadrilla_id)} boton="Agregar ajuste" claseBoton="boton secundario" clase="form-ajuste">
+                      <div className="rejilla rejilla-2">
+                        <label>Monto (Bs) <Req /><input name="monto" inputMode="decimal" required placeholder="Ej. 50 o -20" autoComplete="off" /></label>
+                        <label>Motivo <Req /><input name="motivo" required minLength={3} maxLength={200} placeholder="Ej. descarga de urea, sacos rotos" /></label>
+                      </div>
+                      <p className="ayuda-campo">Positivo si es un extra; con «-» si es un descuento.</p>
+                    </FormularioAccion>
+                    {terminada && (
+                      <FormularioAccion accion={pagarEstiba.bind(null, semana, f.cuadrilla_id)} boton={`Marcar pagada (${bs(f.total)})`}
+                        confirmar={`¿Ya se pagó ${bs(f.total)} a ${f.nombre}? La semana queda cerrada y no cambia más.`}><></></FormularioAccion>
+                    )}
+                  </>
+                )}
+              </details>
+            ))}
+          </section>
+
+          {sinCuadrilla.length > 0 && (
+            <section className="seccion-estiba" aria-labelledby="titulo-sin-cuadrilla">
+              <h2 id="titulo-sin-cuadrilla">Camiones sin cuadrilla ({sinCuadrilla.length})</h2>
+              <p className="detalle">Se cerró la carga sin elegir la cuadrilla. Hasta que la elija, no entran en la liquidación.</p>
+              <ul className="lista-sin-cuadrilla">
+                {sinCuadrilla.map((c) => (
+                  <li key={c.asignacion_id}>
+                    <span>{horaCorta(c.fin_carga)} · <Link href={`/almacen/${c.asignacion_id}`}>{c.placa ?? 'Camión'}</Link> · <Link href={`/misiones/${c.mision_id}`}>{c.mision}</Link> · {textoUnidades(c.unidades)}</span>
+                    {edita && activas.length > 0 && (
+                      <FormularioAccion accion={asignarCuadrilla.bind(null, c.asignacion_id, c.mision_id)} boton="Guardar" claseBoton="boton boton-chico" clase="form-cuadrilla-camion">
+                        <label><span className="solo-lector">Cuadrilla</span>
+                          <select name="cuadrilla" required defaultValue="" aria-label={`Cuadrilla del camión ${c.placa ?? ''}`}>
+                            <option value="" disabled>Elija la cuadrilla</option>
+                            {activas.map((q) => <option key={q.id} value={q.id}>{q.nombre} ({q.jefe})</option>)}
+                          </select>
+                        </label>
+                      </FormularioAccion>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+
+      <section className="seccion-estiba" aria-labelledby="titulo-cuadrillas">
+        <h2 id="titulo-cuadrillas">Cuadrillas</h2>
+        <p className="detalle">Se registra la cuadrilla con su jefe, que es a quien se paga. Una cuadrilla por camión.</p>
+        {cuadrillas.length === 0 ? <p className="nota-estimado">Aún no hay cuadrillas registradas.</p> : (
+          <ul className="lista-cuadrillas">
+            {cuadrillas.map((q) => (
+              <li key={q.id} className={q.activa ? undefined : 'inactivo'}>
+                <div><strong>{q.nombre}</strong>{!q.activa && <span className="etiqueta">Inactiva</span>}
+                  <span className="detalle"> · Jefe: {q.jefe}{q.telefono ? ` · ${q.telefono}` : ''}</span></div>
+                {edita && (
+                  <details className="agregar no-imprimir">
+                    <summary>Corregir</summary>
+                    <FormularioAccion accion={guardarCuadrilla.bind(null, q.id)} boton="Guardar" cancelar clase="form-ajuste">
+                      <div className="rejilla rejilla-3">
+                        <label>Nombre <Req /><input name="nombre" required maxLength={80} defaultValue={q.nombre} /></label>
+                        <label>Jefe <Req /><input name="jefe" required maxLength={80} defaultValue={q.jefe} /></label>
+                        <label>Teléfono <input name="telefono" inputMode="tel" maxLength={20} defaultValue={q.telefono ?? ''} /></label>
+                      </div>
+                      <label className="casilla casilla-secundaria"><input type="checkbox" name="activa" defaultChecked={q.activa} />
+                        <span>Activa<span className="ayuda-campo">Una cuadrilla inactiva no aparece al cerrar la carga.</span></span></label>
+                    </FormularioAccion>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {edita && (
+          <details className="agregar no-imprimir" open={cuadrillas.length === 0}>
+            <summary>Registrar cuadrilla</summary>
+            <FormularioAccion accion={guardarCuadrilla.bind(null, null)} boton="Registrar" cancelar clase="form-ajuste">
+              <div className="rejilla rejilla-3">
+                <label>Nombre <Req /><input name="nombre" required maxLength={80} placeholder="Ej. Cuadrilla Mamani" /></label>
+                <label>Jefe <Req /><input name="jefe" required maxLength={80} placeholder="Ej. Pedro Mamani" /></label>
+                <label>Teléfono <input name="telefono" inputMode="tel" maxLength={20} placeholder="Ej. 70012345" /></label>
+              </div>
+            </FormularioAccion>
+          </details>
+        )}
+      </section>
+
+      {ve && (
+        <section className="seccion-estiba" aria-labelledby="titulo-tarifas">
+          <h2 id="titulo-tarifas">Tarifas</h2>
+          <p className="detalle">Lo que se paga a la cuadrilla. Una semana ya pagada no cambia si se cambia la tarifa.</p>
+          {permisos.esAdmin ? (
+            <FormularioAccion accion={fijarTarifasEstiba} boton="Guardar tarifas" clase="form-ajuste">
+              <div className="rejilla rejilla-2">
+                {PRESENTACIONES_ESTIBA.map((p) => (
+                  <label key={p.id}>{p.nombre} ({p.tarifa})
+                    <input name={p.id} inputMode="decimal" defaultValue={tarifas[p.id] != null ? String(tarifas[p.id]).replace('.', ',') : ''} placeholder="Sin tarifa" autoComplete="off" />
+                  </label>
+                ))}
+              </div>
+              <p className="ayuda-campo">Deje vacío si no se usa. Ej. 0,50 por saco de 50 kg.</p>
+            </FormularioAccion>
+          ) : (
+            <ul className="lista-simple">
+              {PRESENTACIONES_ESTIBA.map((p) => <li key={p.id}>{p.nombre}: <strong>{tarifas[p.id] != null ? bs(tarifas[p.id]) : 'sin tarifa'}</strong> {tarifas[p.id] != null && <span className="detalle">({p.tarifa})</span>}</li>)}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {permisos.esAdmin && (
+        <section className="seccion-estiba" aria-labelledby="titulo-ajuste-estiba">
+          <h2 id="titulo-ajuste-estiba">Cuadrilla al cerrar la carga</h2>
+          <FormularioAccion accion={fijarEstibaObligatoria} boton="Guardar" clase="form-ajuste">
+            <label className="casilla casilla-secundaria">
+              <input type="checkbox" name="obligatoria" defaultChecked={liq?.obligatoria ?? false} />
+              <span>Obligatoria
+                <span className="ayuda-campo">Sin cuadrilla no se puede cerrar la carga. Hoy es {liq?.obligatoria ? 'obligatoria' : 'opcional: si falta, queda una alerta en la misión'}.</span></span>
+            </label>
+          </FormularioAccion>
+        </section>
+      )}
+    </section>
+  );
+}

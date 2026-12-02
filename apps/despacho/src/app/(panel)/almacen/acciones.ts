@@ -46,6 +46,8 @@ export interface DatosCierre {
   fotosCarga: string[];
   /** C2: sacos o big bags contados (solo si el camión lleva lotes en sacos). */
   sacos?: { contados: number; rotos: number; loteRepuesto: string | null } | null;
+  /** D2: cuadrilla de estiba elegida (null = sin elegir). */
+  cuadrilla?: string | null;
 }
 
 /** ALMACÉN: cierra la carga (o corrige el cierre) con sus precintos, la muestra testigo y las fotos. */
@@ -59,6 +61,10 @@ export async function cerrarCarga(asignacionId: string, misionId: string, d: Dat
     });
     if (e) return { ok: false, mensaje: e.message };
   }
+  if (d.cuadrilla) {
+    const { error: e } = await supabase.rpc('asignar_cuadrilla', { p_asignacion: asignacionId, p_cuadrilla: d.cuadrilla });
+    if (e) return { ok: false, mensaje: e.message };
+  }
   const { error } = await supabase.rpc('cerrar_carga', {
     p_asignacion: asignacionId, p_precintos: precintos, p_muestra: d.muestra,
     p_fotos_precinto: d.fotosPrecinto, p_fotos_carga: d.fotosCarga,
@@ -66,6 +72,7 @@ export async function cerrarCarga(asignacionId: string, misionId: string, d: Dat
   if (error) return { ok: false, mensaje: error.message };
   refrescar(misionId);
   revalidatePath('/almacen/precintos');
+  revalidatePath('/almacen/estiba');
   const lista = precintos.map((p) => p.numero).join(', ');
   return {
     ok: true,
@@ -230,4 +237,93 @@ export async function fijarEsperaAlmacen(_: Resultado | null, f: FormData): Prom
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: 'Semáforo actualizado.' };
+}
+
+// ---------------------------------------------------------------------------
+// Fase D2: estiba por saco
+// ---------------------------------------------------------------------------
+const numeroBs = (v: string | null) => (v == null ? NaN : Number(v.replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')));
+
+/** ALMACÉN: registra o corrige una cuadrilla (con su jefe). */
+export async function guardarCuadrilla(id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const nombre = texto(f, 'nombre');
+  const jefe = texto(f, 'jefe');
+  if (!nombre) return { ok: false, mensaje: 'Escriba el nombre de la cuadrilla.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
+  if (!jefe) return { ok: false, mensaje: 'Escriba el nombre del jefe.', campo: 'jefe', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_cuadrilla', {
+    p_id: id, p_nombre: nombre, p_jefe: jefe, p_telefono: texto(f, 'telefono'), p_activa: id ? f.get('activa') === 'on' : true,
+  });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba');
+  return { ok: true, mensaje: id ? 'Cuadrilla guardada.' : `Cuadrilla ${nombre} registrada.` };
+}
+
+/** ADMINISTRADOR: tarifas de estiba por presentación (vacío = sin tarifa). */
+export async function fijarTarifasEstiba(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  for (const p of ['saco_50', 'saco_40', 'big_bag_1200', 'granel']) {
+    const v = texto(f, p);
+    const monto = v == null ? null : numeroBs(v);
+    if (monto != null && (!Number.isFinite(monto) || monto < 0)) {
+      return { ok: false, mensaje: 'Las tarifas son montos en Bs (ej. 0,50).', campo: p, errorCampo: 'Un monto en Bs.' };
+    }
+    const { error } = await supabase.rpc('fijar_tarifa_estiba', { p_presentacion: p, p_monto: monto });
+    if (error) return { ok: false, mensaje: error.message };
+  }
+  revalidatePath('/almacen/estiba');
+  return { ok: true, mensaje: 'Tarifas guardadas. Se aplican a las semanas que aún no se pagaron.' };
+}
+
+/** ADMINISTRADOR: cuadrilla obligatoria (true) u opcional con alerta (false) al cerrar la carga. */
+export async function fijarEstibaObligatoria(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_estiba_obligatoria', { p_obligatoria: f.get('obligatoria') === 'on' });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen', 'layout');
+  return { ok: true, mensaje: f.get('obligatoria') === 'on' ? 'Desde ahora no se cierra la carga sin cuadrilla.' : 'La cuadrilla queda opcional (con alerta si falta).' };
+}
+
+/** ALMACÉN: cuadrilla de un camión ya cerrado al que le faltó. */
+export async function asignarCuadrilla(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const cuadrilla = texto(f, 'cuadrilla');
+  if (!cuadrilla) return { ok: false, mensaje: 'Elija la cuadrilla.', campo: 'cuadrilla', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('asignar_cuadrilla', { p_asignacion: asignacionId, p_cuadrilla: cuadrilla });
+  if (error) return { ok: false, mensaje: error.message };
+  refrescar(misionId);
+  revalidatePath('/almacen/estiba');
+  return { ok: true, mensaje: 'Cuadrilla guardada.' };
+}
+
+/** ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: extra (+) o descuento (−) de la semana, con motivo. */
+export async function agregarAjusteEstiba(semana: string, cuadrilla: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const monto = numeroBs(texto(f, 'monto'));
+  const motivo = texto(f, 'motivo');
+  if (!Number.isFinite(monto) || monto === 0) {
+    return { ok: false, mensaje: 'Escriba el monto: positivo si es extra, negativo (con «-») si es descuento.', campo: 'monto', errorCampo: 'Un monto en Bs.' };
+  }
+  if (!motivo || motivo.length < 3) return { ok: false, mensaje: 'Escriba el motivo.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('agregar_ajuste_estiba', { p_semana: semana, p_cuadrilla: cuadrilla, p_monto: monto, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba');
+  return { ok: true, mensaje: monto > 0 ? 'Extra agregado.' : 'Descuento agregado.' };
+}
+
+export async function quitarAjusteEstiba(id: string): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('quitar_ajuste_estiba', { p_id: id });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba');
+  return { ok: true, mensaje: 'Ajuste quitado.' };
+}
+
+/** ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: marca la semana pagada a la cuadrilla (queda cerrada). */
+export async function pagarEstiba(semana: string, cuadrilla: string): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('pagar_estiba', { p_semana: semana, p_cuadrilla: cuadrilla });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba');
+  return { ok: true, mensaje: 'Semana marcada como pagada. Ya no cambia.' };
 }
