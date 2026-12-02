@@ -28,6 +28,8 @@ export interface CamionFabrica {
   toneladas_cargadas: number | null;
   /** Inspecciones del camión (de cualquier fecha), de la más antigua a la más reciente. */
   inspecciones: { realizada_en: string; resultado: 'aprobado' | 'rechazado' }[];
+  /** Fecha de carga planificada del envío en el Programa (Fase D1: «salen el día programado»). */
+  fecha_programada?: string | null;
 }
 
 /** Una inspección hecha en el período. */

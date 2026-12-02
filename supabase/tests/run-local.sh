@@ -51,6 +51,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
   [[ "$f" == *20270126000100_lista_empaque_cliente.sql ]] && continue
+  [[ "$f" == *20270127000100_almacen_indicadores.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -413,4 +414,10 @@ echo "→ ida y vuelta de la reversión de la lista de empaque del cliente"
 "${PSQL[@]}" -d "$DB" -f revertir/20270126000100_lista_empaque_cliente.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'seguimiento_documentos_publico' and prosrc like '%empaques%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270126000100_lista_empaque_cliente.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270127000100_almacen_indicadores.sql
+"${PSQL[@]}" -d "$DB" -f tests/140_almacen_indicadores.sql
+echo "→ ida y vuelta de la reversión de los ajustes del reporte de almacén"
+"${PSQL[@]}" -d "$DB" -f revertir/20270127000100_almacen_indicadores.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave in ('almacen_metas', 'almacen_turnos')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270127000100_almacen_indicadores.sql
 echo "✔ Todas las pruebas pasaron"
