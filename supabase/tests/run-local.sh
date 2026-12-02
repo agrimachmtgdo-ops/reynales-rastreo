@@ -45,6 +45,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270117000100_enlace_app_chofer.sql ]] && continue
   [[ "$f" == *20270118000100_fotos_inspeccion_opcionales.sql ]] && continue
   [[ "$f" == *20270120000100_almacen_patio.sql ]] && continue
+  [[ "$f" == *20270121000100_lotes_producidos.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -366,4 +367,11 @@ echo "→ ida y vuelta de la reversión del patio de almacén"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'fijar_espera_almacen'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select position('puede_editar' in pg_get_functiondef('public.registrar_llegada(uuid,timestamptz)'::regprocedure)) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270120000100_almacen_patio.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270121000100_lotes_producidos.sql
+"${PSQL[@]}" -d "$DB" -f tests/134_lotes_producidos.sql
+echo "→ ida y vuelta de la reversión de lotes producidos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270121000100_lotes_producidos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('lotes_producidos', 'movimientos_lote')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select position('produccion' in pg_get_functiondef('public.guardar_personal(uuid,text,text[],boolean)'::regprocedure)) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270121000100_lotes_producidos.sql
 echo "✔ Todas las pruebas pasaron"
