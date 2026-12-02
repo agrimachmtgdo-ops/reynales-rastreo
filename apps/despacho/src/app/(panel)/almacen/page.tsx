@@ -9,6 +9,8 @@ import { hoyBolivia } from '@/lib/reportes';
 import { salidasDeFabrica } from '@/lib/salidasServidor';
 import { diaBo, ESPERA_AMARILLA_MIN, ESPERA_ROJA_MIN, formatoEspera, horaBo, llegadaEfectiva, minutosEntre } from '@/lib/patio';
 import RelojEspera from '@/componentes/RelojEspera';
+import { nombrePresentacion, TOLERANCIA_LOTES_PCT } from '@/lib/lotes';
+import { TIPO_DOCUMENTO, type ItemExpediente } from '@/lib/documentos';
 
 import TarjetaCamionAlmacen, { type CamionFabrica } from '@/componentes/TarjetaCamionAlmacen';
 
@@ -31,7 +33,7 @@ type FilaFabrica = CamionFabrica & {
   llegada_fabrica: string | null;
   conductor: { nombre: string; telefono?: string | null } | null;
   solicitud: Uno<{ presentacion: string | null }>;
-  mision: CamionFabrica['mision'] & { envio: Uno<{ presentacion: string | null; fecha_carga_planificada: string | null }> };
+  mision: CamionFabrica['mision'] & { envio: Uno<{ presentacion: string | null; fecha_carga_planificada: string | null }>; producto: Uno<{ nombre: string; presentacion: string | null }> };
 };
 
 type Salida = {
@@ -40,7 +42,7 @@ type Salida = {
   mision: { codigo: string; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
 };
 
-const SELECT_FABRICA = 'id, mision_id, kg_lotes, toneladas_cargadas, ticket_balanza, peso_bruto_kg, llegada_fabrica, solicitud:solicitudes_camiones(presentacion), mision:misiones(codigo, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre), envio:programa_envios(presentacion, fecha_carga_planificada)), vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono), transportista:transportistas(razon_social)';
+const SELECT_FABRICA = 'id, mision_id, kg_lotes, toneladas_cargadas, ticket_balanza, peso_bruto_kg, llegada_fabrica, solicitud:solicitudes_camiones(presentacion), mision:misiones(codigo, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre), envio:programa_envios(presentacion, fecha_carga_planificada), producto:productos(nombre, presentacion)), vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono), transportista:transportistas(razon_social)';
 
 /** Hora de presentación del camión (la de su pedido al transportista o la del envío). */
 function presentacionDe(c: FilaFabrica): string | null {
@@ -65,13 +67,42 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
     consultarPermisos(supabase),
     supabase.from('asignaciones').select(SELECT_FABRICA)
       .eq('etapa', 'programado').eq('tramo', 1).order('creado_en').limit(200),
-    supabase.from('configuracion').select('clave, valor').in('clave', ['almacen_espera_amarilla_min', 'almacen_espera_roja_min']),
+    supabase.from('configuracion').select('clave, valor').in('clave', ['almacen_espera_amarilla_min', 'almacen_espera_roja_min', 'lotes_tolerancia_pct']),
     salidasDeFabrica(supabase, hoy, hoy),
   ]);
   const amarilla = numeroConfig((config ?? []) as { clave: string; valor: unknown }[], 'almacen_espera_amarilla_min', ESPERA_AMARILLA_MIN);
   const roja = numeroConfig((config ?? []) as { clave: string; valor: unknown }[], 'almacen_espera_roja_min', ESPERA_ROJA_MIN);
+  const tolerancia = numeroConfig((config ?? []) as { clave: string; valor: unknown }[], 'lotes_tolerancia_pct', TOLERANCIA_LOTES_PCT);
   const camiones = (data ?? []) as unknown as FilaFabrica[];
-  const { inspecciones, cierres, obligatoria } = await cargarInspecciones(supabase, camiones.map((c) => c.id));
+  const ids = camiones.map((c) => c.id);
+  const idsMision = [...new Set(camiones.map((c) => c.mision_id))];
+  const [{ inspecciones, cierres, obligatoria }, { data: lotesData }, expedientes] = await Promise.all([
+    cargarInspecciones(supabase, ids),
+    ids.length ? supabase.from('cargas_lote').select('asignacion_id, presentacion, unidades, producto:productos(nombre)').in('asignacion_id', ids) : Promise.resolve({ data: [] }),
+    Promise.all(idsMision.map(async (m) => {
+      const { data: exp, error } = await supabase.rpc('expediente_mision', { p_mision: m });
+      return [m, error ? [] : ((exp ?? []) as ItemExpediente[])] as const;
+    })),
+  ]);
+  const expedienteDe = new Map(expedientes);
+  type LoteFila = { asignacion_id: string; presentacion: string; unidades: number | null; producto: Uno<{ nombre: string }> };
+  const lotes = (lotesData ?? []) as unknown as LoteFila[];
+  /** Producto y presentación (de los lotes cargados o, si aún no hay, de la misión) y sacos cargados. */
+  const cargaDe = (c: FilaFabrica) => {
+    const propios = lotes.filter((l) => l.asignacion_id === c.id);
+    const nombres = [...new Set(propios.map((l) => uno(l.producto)?.nombre).filter(Boolean))];
+    const presentaciones = [...new Set(propios.map((l) => nombrePresentacion(l.presentacion)))];
+    const prodMision = uno(c.mision?.producto ?? null);
+    const producto = nombres.length
+      ? `${nombres.join(', ')}${presentaciones.length === 1 ? ` · ${presentaciones[0]!.toLowerCase()}` : ''}`
+      : prodMision ? `${prodMision.nombre}${prodMision.presentacion ? ` · ${prodMision.presentacion.toLowerCase()}` : ''}` : null;
+    const conUnidades = propios.filter((l) => l.presentacion !== 'granel' && l.unidades != null);
+    const sacos = conUnidades.length ? conUnidades.reduce((t, l) => t + Number(l.unidades), 0) : null;
+    const faltanDocs = (expedienteDe.get(c.mision_id) ?? [])
+      .filter((e) => e.momento === 'salida_fabrica' && !e.tiene && (!e.asignacion_id || e.asignacion_id === c.id))
+      .map((e) => TIPO_DOCUMENTO[e.documento] ?? e.documento);
+    return { producto, sacos, faltanDocs: [...new Set(faltanDocs)], tolerancia };
+  };
   const estadoDe = (id: string) => {
     const c = cierres.find((x) => x.id === id);
     return c ? estadoCarga(c, inspecciones.filter((i) => i.asignacion_id === id)) : 'sin_inspeccion';
@@ -244,7 +275,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
             const estado = estadoDe(c.id);
             return <TarjetaCamionAlmacen key={c.id} camion={c} estado={estado} cierre={cierres.find((x) => x.id === c.id)}
               aprobada={inspecciones.some((i) => i.asignacion_id === c.id && i.resultado === 'aprobado')}
-              espera={{ ...llegadaDe.get(c.id)!, amarilla, roja }} />;
+              espera={{ ...llegadaDe.get(c.id)!, amarilla, roja }} carga={cargaDe(c)} />;
           })}
         </ul>
       )}
