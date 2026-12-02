@@ -667,8 +667,14 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             <div className="datos-viaje">
               {recorrido.length > 1 && <span>Recorrido: <strong>{Math.round(km)} km</strong></span>}
               {ruta && (
-                <span title={`Ruta aprobada de ${Math.round(ruta.distancia_km)} km`}>
+                <span title={ruta.tipo === 'encadenada'
+                  ? `Unión de ${ruta.partes?.length ?? 2} rutas aprobadas, ${Math.round(ruta.distancia_km)} km`
+                  : ruta.tipo === 'aproximada'
+                    ? `Ruta aprobada de ${Math.round(ruta.distancia_km)} km; su origen o destino está a menos de 30 km del de esta misión`
+                    : `Ruta aprobada de ${Math.round(ruta.distancia_km)} km`}>
                   Ruta: <strong>{ruta.nombre}</strong>
+                  {ruta.tipo === 'encadenada' && <> (unida)</>}
+                  {ruta.tipo === 'aproximada' && <> (aproximada)</>}
                 </span>
               )}
               {ruta && av?.avance_pct !== null && av?.avance_pct !== undefined && (
