@@ -4032,3 +4032,35 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .aviso-riesgo-pedido { margin-top: 12px; border-left: 4px solid var(--rojo); }
 .aviso-riesgo-pedido ul { margin: 6px 0 0; padding-left: 20px; }
 .aviso-riesgo-pedido li { margin: 2px 0; }
+
+/* Precintos y muestras · v2 corregido */
+.pagina-precintos .cabecera-estiba { align-items: flex-end; }
+.pagina-precintos .tarjeta-estiba .cabeza-tarjeta-estiba, .pagina-precintos .columna-estiba .cabeza-tarjeta-estiba { margin: 0 0 14px; padding: 0; border-bottom: 0; }
+.pagina-precintos .seccion-precintos { margin-top: 0; }
+.form-talonario .pie-form { padding-top: 4px; }
+.pagina-precintos .tarjeta-estiba .cabeza-tarjeta-estiba h2 { margin: 0; }
+.vacio-estiba { display: flex; align-items: center; gap: 14px; margin: 0 0 14px; padding: 14px 18px; border: 1px dashed var(--borde); border-radius: var(--radio); background: var(--superficie-suave); color: var(--gris); font-size: 14px; }
+.vacio-estiba strong { display: block; color: var(--tinta); font-size: 15px; }
+.vacio-estiba p { margin: 2px 0 0; }
+.vacio-estiba.vacio-chico { padding: 10px 14px; }
+.icono-vacio { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #e6f4ea; color: var(--verde-oscuro); font-weight: 700; font-size: 17px; }
+.formulario-talonario { margin-top: 4px; padding: 16px 20px; border: 1px solid var(--borde); border-top: 2px solid var(--dorado); border-radius: var(--radio); }
+.formulario-talonario > summary { color: var(--tinta); font-size: 15px; min-height: 0; margin-bottom: 12px; }
+.form-talonario { display: grid; gap: 12px; }
+.campos-talonario { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }
+.campos-talonario label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.campos-talonario .campo-doble { grid-column: span 2; }
+.campos-talonario input { width: 100%; }
+.form-talonario .ayuda-campo { margin: 0; padding-top: 10px; border-top: 1px solid var(--borde); }
+.agregar-boton > summary { justify-content: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); color: var(--tinta); font-size: 14px; }
+.agregar-boton > summary:hover { background: var(--superficie-suave); }
+.agregar-boton[open] > summary { margin-bottom: 12px; }
+.resumen-ajustes { display: grid; gap: 8px; margin: 10px 0 14px; padding-top: 10px; border-top: 1px solid var(--borde); }
+.resumen-ajustes div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.resumen-ajustes dt { color: var(--gris); }
+.resumen-ajustes dd { margin: 0; font-weight: 600; color: var(--tinta); text-align: right; }
+@media (max-width: 700px) {
+  .campos-talonario { grid-template-columns: 1fr; }
+  .campos-talonario .campo-doble { grid-column: auto; }
+  .pagina-precintos .cabecera-estiba { flex-direction: column; align-items: stretch; }
+}
