@@ -110,26 +110,76 @@ export function ordenarFefo<T extends Pick<LoteProducido, 'vence' | 'fecha_produ
 /** Toneladas con una decimal: «87,5 t». */
 export const toneladas = (kg: number) => `${(kg / 1000).toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} t`;
 
-export interface CoberturaProducto { producto_id: string; programaKg: number; liberadoKg: number; enProcesoKg: number; faltaKg: number }
+export interface CoberturaProducto {
+  producto_id: string;
+  /** Lo que falta cargar con fecha dentro del horizonte (incluye lo atrasado). */
+  programaKg: number;
+  /** Parte de programaKg cuya fecha de carga ya pasó. */
+  atrasadoKg: number;
+  /** Envíos del Programa sin fecha de carga (no entran en programaKg ni en el faltante). */
+  sinFechaKg: number;
+  /** Fecha límite más lejana de los pedidos con envíos sin fecha. */
+  sinFechaHasta: string | null;
+  liberadoKg: number;
+  enProcesoKg: number;
+  faltaKg: number;
+  /** Primer día en que lo acumulado por cargar supera lo liberado + en proceso, y cuánto falta ese día. */
+  quiebre: { fecha: string; faltaKg: number } | null;
+}
+
+export interface DemandaPrograma { producto_id: string | null; kg: number; fecha?: string | null; hasta?: string | null }
 
 /**
- * Stock contra el Programa de los próximos días (B3): lo que falta cargar de cada producto
- * frente al saldo liberado y al que está en producción o análisis. Vencidos y retenidos no cuentan.
- * faltaKg > 0: no alcanza ni contando lo que está en proceso.
+ * Stock contra el Programa de los próximos días (B3 + Plan de producción P0): lo que falta cargar de cada
+ * producto base frente al saldo liberado y al que está en producción o análisis. Vencidos y retenidos no cuentan.
+ * Las variantes (ej. Soya en grano C-1) se suman a su producto base con `baseDe`.
+ * faltaKg > 0: no alcanza ni contando lo que está en proceso; `quiebre` dice desde qué día.
  */
 export function coberturaPrograma(
-  demanda: { producto_id: string | null; kg: number }[],
+  demanda: DemandaPrograma[],
   lotes: Pick<LoteProducido, 'producto_id' | 'estado' | 'saldo_kg' | 'vence'>[],
   hoy: string,
+  baseDe: (productoId: string) => string = (id) => id,
 ): CoberturaProducto[] {
   const mapa = new Map<string, CoberturaProducto>();
-  const de = (id: string) => mapa.get(id) ?? mapa.set(id, { producto_id: id, programaKg: 0, liberadoKg: 0, enProcesoKg: 0, faltaKg: 0 }).get(id)!;
-  for (const d of demanda) if (d.producto_id && d.kg > 0) de(d.producto_id).programaKg += d.kg;
-  for (const l of lotes) {
-    if (!mapa.has(l.producto_id) || Number(l.saldo_kg) <= 0 || (l.vence && l.vence < hoy)) continue;
-    if (l.estado === 'liberado') de(l.producto_id).liberadoKg += Number(l.saldo_kg);
-    else if (l.estado === 'en_produccion' || l.estado === 'en_analisis') de(l.producto_id).enProcesoKg += Number(l.saldo_kg);
+  const fechas = new Map<string, { fecha: string; kg: number }[]>();
+  const de = (id: string) => mapa.get(id) ?? mapa.set(id, {
+    producto_id: id, programaKg: 0, atrasadoKg: 0, sinFechaKg: 0, sinFechaHasta: null, liberadoKg: 0, enProcesoKg: 0, faltaKg: 0, quiebre: null,
+  }).get(id)!;
+  for (const d of demanda) {
+    if (!d.producto_id || d.kg <= 0) continue;
+    const base = baseDe(d.producto_id);
+    const c = de(base);
+    if (d.fecha === null) {
+      c.sinFechaKg += d.kg;
+      if (d.hasta && (!c.sinFechaHasta || d.hasta > c.sinFechaHasta)) c.sinFechaHasta = d.hasta;
+      continue;
+    }
+    c.programaKg += d.kg;
+    const dia = !d.fecha || d.fecha < hoy ? hoy : d.fecha;
+    if (d.fecha && d.fecha < hoy) c.atrasadoKg += d.kg;
+    (fechas.get(base) ?? fechas.set(base, []).get(base)!).push({ fecha: dia, kg: d.kg });
   }
-  for (const c of mapa.values()) c.faltaKg = Math.max(0, c.programaKg - c.liberadoKg - c.enProcesoKg);
-  return [...mapa.values()];
+  for (const l of lotes) {
+    const base = baseDe(l.producto_id);
+    if (!mapa.has(base) || Number(l.saldo_kg) <= 0 || (l.vence && l.vence < hoy)) continue;
+    if (l.estado === 'liberado') de(base).liberadoKg += Number(l.saldo_kg);
+    else if (l.estado === 'en_produccion' || l.estado === 'en_analisis') de(base).enProcesoKg += Number(l.saldo_kg);
+  }
+  for (const c of mapa.values()) {
+    const disponible = c.liberadoKg + c.enProcesoKg;
+    c.faltaKg = Math.max(0, c.programaKg - disponible);
+    let acumulado = 0;
+    for (const f of (fechas.get(c.producto_id) ?? []).sort((x, y) => x.fecha.localeCompare(y.fecha))) {
+      acumulado += f.kg;
+      if (acumulado > disponible) { c.quiebre = { fecha: f.fecha, faltaKg: acumulado - disponible }; break; }
+    }
+  }
+  return [...mapa.values()].filter((c) => c.programaKg > 0 || c.sinFechaKg > 0);
+}
+
+/** Producto base de cada producto: el propio id si no es variante. */
+export function mapaBase(productos: { id: string; producto_base_id?: string | null }[]): (id: string) => string {
+  const m = new Map(productos.map((p) => [p.id, p.producto_base_id || p.id]));
+  return (id) => m.get(id) ?? id;
 }

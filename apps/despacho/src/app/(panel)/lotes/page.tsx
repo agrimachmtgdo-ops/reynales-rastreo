@@ -10,7 +10,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import {
-  AVISO_VENCIMIENTO_DIAS, claseEstadoLote, coberturaPrograma, nombreEstadoLote, ordenarFefo, resumenInventario, saldoTexto, situacionVencimiento,
+  AVISO_VENCIMIENTO_DIAS, claseEstadoLote, coberturaPrograma, mapaBase, nombreEstadoLote, ordenarFefo, resumenInventario, saldoTexto, situacionVencimiento,
   toneladas, type LoteProducido,
 } from '@/lib/lotesProducidos';
 
@@ -35,12 +35,15 @@ type Vista = keyof typeof VISTAS;
 const fecha = (d: string | null) => (d ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '—');
 
 /** Inventario de lotes producidos (Fase B1) y búsqueda de a dónde fue un lote. */
+/** «03/12» a partir de «2026-12-03». */
+const fechaCorta = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+
 export default async function PaginaLotes({ searchParams }: { searchParams: Promise<{ q?: string; ver?: string; producto?: string }> }) {
   const { q = '', ver: verTexto, producto } = await searchParams;
   const ver: Vista = verTexto && verTexto in VISTAS ? (verTexto as Vista) : 'disponibles';
   const supabase = await crearClienteServidor();
   const hasta = sumarDiasIso(hoyBolivia(), 7);
-  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }, { data: envios }, { data: cfgBloqueo }] = await Promise.all([
+  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }, { data: envios }, { data: cfgBloqueo }, { data: familias }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
       .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos, saldo_unidades, saldo_kg, observaciones, creado_en, producto:productos(nombre)')
@@ -51,9 +54,11 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
       .eq('lote.estado', 'en_produccion').order('creado_en', { ascending: false }).limit(2000),
     // B3: envíos del Programa que se cargan en los próximos 7 días, con lo ya cargado.
     supabase.from('programa_envios')
-      .select('id, toneladas, fecha_carga_planificada, pedido:pedidos!inner(producto_id), misiones(etapa, asignaciones(tramo, kg_lotes, etapa))')
-      .in('estado', ['pendiente', 'en_curso']).lte('fecha_carga_planificada', hasta).limit(500),
+      .select('id, toneladas, fecha_carga_planificada, pedido:pedidos!inner(producto_id, entrega_hasta), misiones(etapa, asignaciones(tramo, kg_lotes, etapa))')
+      .in('estado', ['pendiente', 'en_curso']).or(`fecha_carga_planificada.lte.${hasta},fecha_carga_planificada.is.null`).limit(500),
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_bloquear_no_liberado').maybeSingle(),
+    // Plan de producción P0: las variantes (Soya en grano C-1) cuentan para su producto base.
+    supabase.from('productos').select('id, producto_base_id'),
   ]);
   // Última prueba de rojo fenol por lote en producción, para avisar si pasó el intervalo (B2).
   const ultimaPrueba = new Map<string, string>();
@@ -65,18 +70,22 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
   };
   const aviso = Number(config?.valor) > 0 ? Number(config?.valor) : AVISO_VENCIMIENTO_DIAS;
   const hoy = hoyBolivia();
-  const todos = ((filas ?? []) as unknown as LoteProducido[]).filter((l) => !producto || l.producto_id === producto);
+  const todos = ((filas ?? []) as unknown as LoteProducido[]).filter((l) => !producto || l.producto_id === producto || (familias ?? []).some((f) => f.id === l.producto_id && f.producto_base_id === producto));
   const r = resumenInventario(todos, hoy, aviso);
-  type EnvioProg = { toneladas: number; pedido: { producto_id: string | null } | null;
+  const baseDe = mapaBase((familias ?? []) as { id: string; producto_base_id: string | null }[]);
+  type EnvioProg = { toneladas: number; fecha_carga_planificada: string | null; pedido: { producto_id: string | null; entrega_hasta: string | null } | null;
     misiones: { etapa: string; asignaciones: { tramo: number | null; kg_lotes: number | null; etapa: string }[] }[] };
   // Pendiente de cargar = toneladas del envío − kg de lotes ya subidos a sus camiones de fábrica.
   const demanda = ((envios ?? []) as unknown as EnvioProg[]).map((e) => {
     const cargado = e.misiones.filter((m) => m.etapa !== 'cancelado').flatMap((m) => m.asignaciones)
       .filter((a) => (a.tramo ?? 1) === 1 && a.etapa !== 'cancelado').reduce((t, a) => t + Number(a.kg_lotes ?? 0), 0);
-    return { producto_id: e.pedido?.producto_id ?? null, kg: Math.max(0, Number(e.toneladas) * 1000 - cargado) };
+    return {
+      producto_id: e.pedido?.producto_id ?? null, kg: Math.max(0, Number(e.toneladas) * 1000 - cargado),
+      fecha: e.fecha_carga_planificada, hasta: e.pedido?.entrega_hasta ?? null,
+    };
   });
-  const cobertura = coberturaPrograma(demanda, (filas ?? []) as unknown as LoteProducido[], hoy)
-    .filter((c) => !producto || c.producto_id === producto);
+  const cobertura = coberturaPrograma(demanda, (filas ?? []) as unknown as LoteProducido[], hoy, baseDe)
+    .filter((c) => !producto || c.producto_id === baseDe(producto));
   const nombreProducto = (id: string) => (productos ?? []).find((p) => p.id === id)?.nombre ?? 'Producto';
   const bloqueo = (cfgBloqueo as { valor: unknown } | null)?.valor === true;
   const conSaldo = todos.filter((l) => Number(l.saldo_kg) > 0);
@@ -129,8 +138,13 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
             {cobertura.map((c) => (
               <li key={c.producto_id} className={c.faltaKg > 0 ? 'falta' : c.liberadoKg < c.programaKg ? 'justo' : 'alcanza'}>
                 <strong>{nombreProducto(c.producto_id)}</strong>
-                <span>Por cargar {toneladas(c.programaKg)} · liberado {toneladas(c.liberadoKg)}{c.enProcesoKg > 0 ? ` · en proceso ${toneladas(c.enProcesoKg)}` : ''}</span>
-                <em>{c.faltaKg > 0 ? `Faltan ${toneladas(c.faltaKg)}` : c.liberadoKg < c.programaKg ? 'Alcanza si se libera lo que está en proceso' : 'Alcanza'}</em>
+                <span>
+                  {c.programaKg > 0 ? <>Por cargar {toneladas(c.programaKg)}{c.atrasadoKg > 0 && <> ({toneladas(c.atrasadoKg)} atrasado)</>}</> : 'Nada por cargar con fecha'}
+                  {' · '}liberado {toneladas(c.liberadoKg)}{c.enProcesoKg > 0 ? ` · en proceso ${toneladas(c.enProcesoKg)}` : ''}
+                  {c.sinFechaKg > 0 && <small className="sin-fecha-cobertura">Sin fecha de carga: {toneladas(c.sinFechaKg)}{c.sinFechaHasta && <> · pedido hasta el {fechaCorta(c.sinFechaHasta)}</>}</small>}
+                </span>
+                <em>{c.quiebre ? <>Faltan {toneladas(c.faltaKg)}<small>desde el {fechaCorta(c.quiebre.fecha)}</small></>
+                  : c.programaKg === 0 ? 'Solo sin fecha' : c.liberadoKg < c.programaKg ? 'Alcanza si se libera lo que está en proceso' : 'Alcanza'}</em>
               </li>
             ))}
           </ul>
