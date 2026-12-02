@@ -4096,6 +4096,106 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .pagina-precintos .cabecera-estiba { flex-direction: column; align-items: stretch; }
 }
 
+/* Ficha del lote · v2 corregido */
+.cabecera-lote { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px 24px; flex-wrap: wrap; margin-bottom: 18px; }
+.titulo-lote { min-width: 0; flex: 1 1 420px; }
+.titulo-lote .ficha-lote-cabecera { margin-bottom: 4px; }
+.datos-lote { margin: 2px 0 0; color: var(--gris); font-size: 15px; }
+.acciones-cabecera-lote { display: flex; gap: 8px; flex-wrap: wrap; }
+.menu-accion-lote { position: relative; margin: 0; }
+.menu-accion-lote[open] > summary { margin-bottom: 0; background: var(--superficie-suave); }
+.menu-accion-lote > form { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(380px, 90vw); display: grid; gap: 12px; padding: 16px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-2); }
+.menu-accion-lote > form label { display: flex; flex-direction: column; gap: 6px; }
+.resumen-ficha-lote { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 24px; }
+.tarjeta-resumen-lote { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px 18px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
+.tarjeta-resumen-lote.borde-verde { border-left: 4px solid var(--verde); }
+.tarjeta-resumen-lote.borde-dorado { border-left: 4px solid var(--dorado); }
+.tarjeta-resumen-lote.borde-rojo { border-left: 4px solid var(--rojo); }
+.etiqueta-tarjeta-lote { color: var(--gris); font-size: 13px; font-weight: 600; }
+.tarjeta-resumen-lote > strong { font: 700 26px/1.15 var(--fuente-montserrat), sans-serif; color: var(--tinta); }
+.nota-tarjeta-lote { color: var(--gris); font-size: 13px; }
+.nota-tarjeta-lote.nota-aviso { color: #7a5a00; font-weight: 600; }
+.barra-lote { display: block; height: 8px; border-radius: 999px; background: #efebe2; overflow: hidden; }
+.barra-lote > span { display: block; height: 100%; border-radius: 999px; background: var(--verde); }
+.barra-lote.barra-ambar > span { background: var(--dorado); }
+.barra-lote.barra-roja > span { background: var(--rojo); }
+.cuerpo-lote { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.columna-lote, .lateral-lote { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+.lateral-lote { position: sticky; top: 16px; }
+.pagina-ficha-lote .seccion-calidad { padding: 18px 22px; border-radius: var(--radio); }
+.pagina-ficha-lote .seccion-calidad h3 { margin: 0; font-size: 18px; color: var(--tinta); }
+.seccion-lote { scroll-margin-top: 16px; }
+.seccion-lote.borde-verde { border-left: 4px solid var(--verde); }
+.seccion-lote.borde-dorado { border-left: 4px solid var(--dorado); }
+.seccion-lote.borde-rojo { border-left: 4px solid var(--rojo); }
+.cabeza-seccion-lote { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.cabeza-seccion-lote .detalle { margin: 2px 0 0; }
+.registro-calidad { margin-top: 12px; }
+.registro-calidad > summary { display: inline-flex; align-items: center; min-height: 40px; color: var(--verde-oscuro); font-weight: 600; cursor: pointer; list-style: none; }
+.registro-calidad > summary::-webkit-details-marker { display: none; }
+.registro-calidad > summary::before { content: '+'; margin-right: 6px; font-size: 18px; }
+.registro-calidad[open] { padding: 16px 20px; border: 1px solid #efebe2; border-radius: var(--radio); background: var(--superficie-suave); }
+.registro-calidad[open] > summary { color: var(--tinta); min-height: 0; margin-bottom: 4px; }
+.registro-calidad[open] > summary::before { content: none; }
+.registro-calidad .form-calidad { margin-top: 8px; }
+.botones-fotos { align-items: center; }
+.opcion-resultado strong { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.opcion-resultado.alerta { color: inherit; font-weight: inherit; }
+.opcion-resultado.ok strong { color: var(--verde-oscuro); }
+.opcion-resultado.alerta strong { color: #7a5a00; }
+.opcion-resultado.pendiente strong { color: #b3261e; }
+.punto-resultado { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--verde); }
+.opcion-resultado.alerta .punto-resultado { background: var(--dorado); }
+.opcion-resultado.pendiente .punto-resultado { background: #b3261e; }
+.fila-guardar-prueba { display: flex; align-items: flex-end; gap: 12px; }
+.fila-guardar-prueba label { flex: 1; min-width: 0; }
+.fila-guardar-prueba .boton { flex: none; }
+.pagina-ficha-lote .decision-lote { border-left: 1px solid var(--borde); border-top: 4px solid var(--verde); }
+.decision-lote h3 { margin-bottom: 12px !important; }
+.veredicto-lote { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+.veredicto-lote > span { flex: none; font-weight: 700; }
+.veredicto-lote.ok { background: #e3f4ea; color: #0b4d26; }
+.veredicto-lote.aviso { background: #fff4d1; color: #5a4300; }
+.veredicto-lote.malo { background: #fbe4e1; color: #7a1f14; }
+.decision-lote .requisitos-liberar { gap: 10px; margin-bottom: 0; }
+.decision-lote .requisitos-liberar li { align-items: center; flex-wrap: nowrap; font-size: 14px; }
+.decision-lote .requisitos-liberar .falta > span { background: #fff4d1; color: #7a5a00; border: 1px solid var(--dorado); }
+.decision-lote .requisitos-liberar .falta .texto-requisito { font-weight: 600; }
+.texto-requisito { flex: 1; min-width: 0; }
+.texto-requisito small { display: block; }
+.ir-requisito { flex: none; color: var(--verde-oscuro); font-size: 13px; font-weight: 600; text-decoration: none; }
+.ir-requisito:hover { text-decoration: underline; }
+.botones-decision { display: grid; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #efebe2; }
+.botones-decision .detalle { margin: 0; font-size: 13px; }
+.boton-ancho { width: 100%; }
+.botones-decision .boton:disabled { background: #c9d8cd; color: #fff; opacity: 1; }
+.decision-liberar, .decision-retener { margin: 0; }
+.decision-liberar > summary, .decision-retener > summary { justify-content: center; min-height: 42px; padding: 0 14px; border-radius: 10px; font-weight: 600; }
+.decision-liberar > summary { background: var(--verde); color: #fff; }
+.decision-liberar > summary:hover { background: #00692c; }
+.decision-retener > summary { border: 1px solid #e8b4ad; background: var(--superficie); color: #b3261e; }
+.decision-retener > summary:hover { background: #fdf0ee; }
+.decision-liberar[open] > summary, .decision-retener[open] > summary { margin-bottom: 10px; }
+.historial-lote { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.historial-lote li { display: grid; gap: 2px; padding-left: 12px; border-left: 2px solid var(--borde-fuerte); font-size: 14px; }
+.historial-lote li.reciente { border-left-color: var(--dorado); }
+.historial-lote .detalle { font-size: 13px; }
+.motivo-historial { color: var(--tinta); font-size: 13px; }
+.texto-verde { color: var(--verde-oscuro); }
+.movimientos-lote .tabla-desplazable { margin: 0; }
+@media (max-width: 1100px) {
+  .cuerpo-lote { grid-template-columns: 1fr; }
+  .lateral-lote { position: static; order: -1; }
+}
+@media (max-width: 700px) {
+  .resumen-ficha-lote { grid-template-columns: 1fr; gap: 10px; }
+  .cabecera-lote { align-items: stretch; }
+  .acciones-cabecera-lote > details { flex: 1; }
+  .menu-accion-lote > form { position: static; width: auto; margin-top: 8px; box-shadow: none; }
+  .fila-guardar-prueba { flex-direction: column; align-items: stretch; }
+  .pagina-ficha-lote .seccion-calidad { padding: 14px 16px; }
+}
+.acciones-cabecera-lote summary { white-space: nowrap; }
 /* Prioridad de despacho del pedido (urgente → alta → normal) */
 .chip-prioridad { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.4; white-space: nowrap; vertical-align: middle; border: 1px solid transparent; }
 .chip-prioridad.prioridad-urgente { background: #fdecea; color: #a12a1f; border-color: #f3c2bc; }
