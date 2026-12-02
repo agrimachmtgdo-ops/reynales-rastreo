@@ -24,6 +24,7 @@ export const dynamic = 'force-dynamic';
 interface Camion {
   id: string; etapa: string; solicitud_id: string | null; llegada_fabrica: string | null; ausencia_causa: string | null;
   transportista_id: string; toneladas_cargadas: number | null; toneladas_declaradas: number | null; tramo: number;
+  ticket_balanza: string | null; peso_bruto_kg: number | null;
   vehiculo: { placa: string } | null; conductor: { nombre: string; telefono: string | null } | null;
 }
 interface Opcion { id: string; transportista_id: string; nombre: string }
@@ -62,7 +63,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
     gestiona && !f.mision_id ? supabase.from('ubicaciones').select('id, nombre').eq('tipo', 'fabrica').order('nombre') : Promise.resolve({ data: [] }),
     f.mision_id
       ? supabase.from('asignaciones')
-        .select('id, etapa, tramo, solicitud_id, llegada_fabrica, ausencia_causa, transportista_id, toneladas_cargadas, toneladas_declaradas, vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono)')
+        .select('id, etapa, tramo, solicitud_id, llegada_fabrica, ausencia_causa, transportista_id, toneladas_cargadas, toneladas_declaradas, ticket_balanza, peso_bruto_kg, vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono)')
         .eq('mision_id', f.mision_id).order('tramo').order('creado_en')
       : Promise.resolve({ data: [] }),
   ]);
@@ -114,7 +115,6 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const vehiculos = ((veh ?? []) as { id: string; transportista_id: string; placa: string }[]).map((v) => ({ ...v, nombre: v.placa }));
   const fabricas = (fab ?? []) as { id: string; nombre: string }[];
   const camionesTodos = (cam ?? []) as unknown as Camion[];
-  const camiones = camionesTodos.filter((c) => c.tramo === 1);
   const origenMision = (misionData as unknown as { origen: { nombre: string } | null } | null)?.origen?.nombre ?? null;
   const origenId = (misionData as { origen_id: string } | null)?.origen_id ?? (fabricas.length === 1 ? fabricas[0]!.id : null);
   const origen = origenMision ?? (fabricas.length === 1 ? fabricas[0]!.nombre : null);
@@ -148,8 +148,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const necesarios = Math.max(1, f.camiones_necesarios);
 
   // Toneladas: programadas, enviadas (salieron de fábrica), entregadas y saldo por despachar.
-  const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, camionesSalidos } =
-    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camiones);
+  const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, estimados, camionesSalidos } =
+    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camionesTodos);
   const rutaPedido = { origen: origen ?? 'Fábrica', destinoFinal: `${f.destino} (${NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})`, incoterm: f.incoterm, carga: formatoFecha(fechaCarga(f)), toneladasTexto: `≈ ${formatoToneladas(porCamion)} por camión` };
   const pct = (t: number) => (programadas > 0 ? Math.min(100, (t / programadas) * 100) : 0);
   const pctEntregadas = pct(entregadas);
@@ -571,9 +571,11 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                 <dd>{formatoToneladas(saldo)}<small>{saldo > 0 ? `≈ ${plural(camionesSaldo, 'camión', 'camiones')} más` : 'Todo despachado'}</small></dd>
               </div>
             </dl>
-            {sinPeso > 0 && (
+            {estimados > 0 && (
               <p className="nota-estimado">
-                {sinPeso === 1 ? '1 camión no tiene' : `${sinPeso} camiones no tienen`} peso de balanza: se {sinPeso === 1 ? `estima en ${formatoToneladas(porCamion)}` : `estiman en ${formatoToneladas(porCamion)} cada uno`}.
+                {sinPeso > 0
+                  ? <>{sinPeso === 1 ? '1 camión no tiene' : `${sinPeso} camiones no tienen`} peso: se {sinPeso === 1 ? `estima en ${formatoToneladas(porCamion)}` : `estiman en ${formatoToneladas(porCamion)} cada uno`}. </>
+                  : <>{estimados === 1 ? '1 camión salió' : `${estimados} camiones salieron`} con el peso previsto, sin ticket de balanza. </>}
                 Registre el peso en la misión para que el saldo sea exacto.
               </p>
             )}

@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { ESTADO_ENVIO, formatoFecha, formatoToneladas, plural, resumenDespacho, sumarDias, type CamionDespacho } from '@/lib/pedidos';
+import ChipPrioridad from '@/componentes/ChipPrioridad';
+import { COLUMNAS_DESPACHO, ESTADO_ENVIO, formatoFecha, formatoToneladas, plural, porPrioridad, resumenDespacho, sumarDias, type CamionDespacho } from '@/lib/pedidos';
 import { fechaCarga, formatoCosto, horaBolivia, NOMBRE_SEMAFORO, semaforo, type FilaPrograma, type Semaforo } from '@/lib/programa';
 import { fijarDiasAnticipacion } from './acciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -48,10 +49,10 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const empresas = [...new Set(todas.map((f) => f.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const cliente = sp.cliente?.trim() || '';
   const filas = cliente ? todas.filter((f) => f.cliente === cliente) : todas;
-  // Toneladas que ya salieron de fábrica por envío (camiones del tramo 1 de cada misión).
+  // Toneladas que ya salieron de fábrica y entregadas por envío (camiones de todos los tramos de cada misión).
   const misiones = filas.map((f) => f.mision_id).filter((m): m is string => !!m);
   const { data: camData } = misiones.length
-    ? await supabase.from('asignaciones').select('mision_id, etapa, toneladas_cargadas').eq('tramo', 1).in('mision_id', misiones)
+    ? await supabase.from('asignaciones').select(`mision_id, ${COLUMNAS_DESPACHO}`).in('mision_id', misiones)
     : { data: [] };
   const camionesPorMision = new Map<string, CamionDespacho[]>();
   for (const c of (camData ?? []) as (CamionDespacho & { mision_id: string })[]) {
@@ -59,11 +60,22 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   }
   const despachoDe = (f: FilaPrograma) =>
     resumenDespacho(Number(f.toneladas), f.camiones_necesarios, f.mision_id ? camionesPorMision.get(f.mision_id) ?? [] : []);
+  // Prioridad de despacho de cada pedido (urgente y alta van primero dentro de cada día de carga).
+  const idsPedido = [...new Set(filas.map((f) => f.pedido_id))];
+  const { data: prioData } = idsPedido.length
+    ? await supabase.from('pedidos').select('id, prioridad, prioridad_motivo').in('id', idsPedido)
+    : { data: [] };
+  const prioridadDe = new Map(((prioData ?? []) as { id: string; prioridad: string | null; prioridad_motivo: string | null }[]).map((x) => [x.id, x]));
   const cuenta = (s: Semaforo) => filas.filter((f) => f.luz === s).length;
   const porFecha = new Map<string, typeof filas>();
   for (const f of filas) {
     const k = fechaCarga(f);
     porFecha.set(k, [...(porFecha.get(k) ?? []), f]);
+  }
+  // Orden estable: dentro de cada día, primero por prioridad; si empatan, como venían.
+  for (const [k, lista] of porFecha) {
+    porFecha.set(k, lista.map((f, i) => ({ f, i }))
+      .sort(porPrioridad((x) => prioridadDe.get(x.f.pedido_id)?.prioridad, (a, b) => a.i - b.i)).map((x) => x.f));
   }
   const esLogistica = permisos.editaOperacion;
   const activos = filas.filter((f) => f.estado !== 'cancelado');
@@ -191,7 +203,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
                       {detalle && <span className="sub-dato">{detalle}</span>}
                     </div>
                     <div className="envio-prog-cliente">
-                      <p><strong>{f.cliente}</strong> <Link href={`/pedidos/${f.pedido_id}`}>{f.pedido_codigo} · envío {f.numero}</Link></p>
+                      <p><strong>{f.cliente}</strong> <ChipPrioridad prioridad={prioridadDe.get(f.pedido_id)?.prioridad} titulo={prioridadDe.get(f.pedido_id)?.prioridad_motivo} /> <Link href={`/pedidos/${f.pedido_id}`}>{f.pedido_codigo} · envío {f.numero}</Link></p>
                       <p className="sub-dato">{f.producto}{f.orden_compra ? ` · OC ${f.orden_compra}` : ' · sin orden de compra'}</p>
                       <p className="sub-dato destino-prog">
                         <span className="incoterm">{f.incoterm}</span>
@@ -201,7 +213,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
                     <div className="envio-prog-dato numero">
                       <strong>{formatoToneladas(Number(f.toneladas))}</strong>
                       <span className={`sub-dato ${f.estado === 'cancelado' ? '' : desp.saldo > 0 ? (desp.enviadas > 0 ? 'saldo-parcial' : '') : 'saldo-cero'}`}>
-                        {f.estado === 'cancelado' ? 'Cancelado' : <>Saldo {formatoToneladas(desp.saldo)}{desp.enviadas > 0 && desp.sinPeso > 0 ? ' (estim.)' : ''}</>}
+                        {f.estado === 'cancelado' ? 'Cancelado' : <>Saldo {formatoToneladas(desp.saldo)}{desp.enviadas > 0 && desp.estimados > 0 ? ' (estim.)' : ''}</>}
                       </span>
                     </div>
                     <div className="envio-prog-dato">

@@ -2282,7 +2282,7 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
 }
 .enlace-plantilla:hover { background: #efe8dc; }
 
-.cifras-pedidos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cifras-pedidos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .cifra-pedido {
   display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 20px;
   background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio);
@@ -2354,6 +2354,30 @@ td:first-child > a.celda-cliente { font-weight: 400; }
 }
 .pie-tabla-pedidos strong { color: var(--tinta); }
 
+/* Pedidos: avance real (entregado / en camino / por enviar), saldo y riesgo. */
+.cifra-pedido.cifra-saldo-pedidos { border-width: 2px; }
+.cifra-pedido .enlace-riesgo { color: var(--rojo); font-weight: 700; }
+.celda-avance-pedido { display: flex; flex-direction: column; gap: 6px; min-width: 210px; }
+.celda-avance-pedido .sub-celda { white-space: normal; }
+.cifras-programado .pct-cero { color: var(--gris); font-weight: 700; }
+.barra-avance-pedido { display: flex; width: 100%; height: 8px; border-radius: 999px; background: #ece4d6; overflow: hidden; }
+.barra-avance-pedido .parte { display: block; height: 100%; }
+.barra-avance-pedido .entregado, .leyenda-pedidos .muestra.entregado { background: var(--verde, #00963F); }
+.barra-avance-pedido .en-camino, .leyenda-pedidos .muestra.en-camino { background: #7fcb9f; }
+.leyenda-pedidos { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+.leyenda-pedidos > span { display: inline-flex; align-items: center; gap: 6px; }
+.leyenda-pedidos .muestra { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.leyenda-pedidos .muestra.por-enviar { background: #ece4d6; }
+.celda-saldo { display: flex; flex-direction: column; min-width: 120px; }
+.celda-saldo strong { font-size: 17px; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.celda-saldo.en-riesgo strong, .tabla-pedidos .sub-celda.motivo-riesgo { color: var(--rojo); }
+.tabla-pedidos .sub-celda.motivo-riesgo { white-space: normal; font-weight: 600; max-width: 220px; }
+.tabla-pedidos tbody tr.fila-riesgo td { background: #fdf1ef; }
+.tabla-pedidos tbody tr.fila-riesgo td:first-child { box-shadow: inset 4px 0 0 var(--rojo); }
+.tabla-pedidos tbody tr.fila-riesgo:hover td { background: #fbe7e4; }
+.segmento-estado a.con-riesgo { color: var(--rojo); }
+
+@media (max-width: 1280px) { .cifras-pedidos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1100px) { .cifras-pedidos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
   .cabecera-pagina .botones { width: 100%; }
@@ -2374,6 +2398,13 @@ td:first-child > a.celda-cliente { font-weight: 400; }
   .tabla-pedidos .sub-celda { display: inline; margin-left: 6px; }
   .celda-cliente .sub-celda { display: block; margin-left: 0; }
   .celda-programado { min-width: 0; width: 60%; }
+  .celda-avance-pedido { min-width: 0; width: 100%; }
+  .celda-saldo { min-width: 0; flex-direction: row; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .tabla-pedidos tbody tr.fila-riesgo { border-left: 4px solid var(--rojo); }
+  .tabla-pedidos tbody tr.fila-riesgo td:first-child { box-shadow: none; }
+  .segmento-estado { overflow-x: auto; }
+  .segmento-estado a { flex: 1 0 auto; white-space: nowrap; }
+  .leyenda-pedidos { gap: 4px 10px; }
   .pie-tabla-pedidos { border-radius: 10px; border: 1px solid var(--borde); }
 }
 @media print {
@@ -4028,6 +4059,11 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .cuadrilla-cierre .monto-estiba p { margin: 0 0 2px; }
 .datos-resumen .parte-estiba { display: block; }
 
+/* Ficha del pedido: motivos de riesgo (mismas reglas que Pedidos y Cartera). */
+.aviso-riesgo-pedido { margin-top: 12px; border-left: 4px solid var(--rojo); }
+.aviso-riesgo-pedido ul { margin: 6px 0 0; padding-left: 20px; }
+.aviso-riesgo-pedido li { margin: 2px 0; }
+
 /* Precintos y muestras · v2 corregido */
 .pagina-precintos .cabecera-estiba { align-items: flex-end; }
 .pagina-precintos .tarjeta-estiba .cabeza-tarjeta-estiba, .pagina-precintos .columna-estiba .cabeza-tarjeta-estiba { margin: 0 0 14px; padding: 0; border-bottom: 0; }
@@ -4160,3 +4196,30 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .pagina-ficha-lote .seccion-calidad { padding: 14px 16px; }
 }
 .acciones-cabecera-lote summary { white-space: nowrap; }
+/* Prioridad de despacho del pedido (urgente → alta → normal) */
+.chip-prioridad { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.4; white-space: nowrap; vertical-align: middle; border: 1px solid transparent; }
+.chip-prioridad.prioridad-urgente { background: #fdecea; color: #a12a1f; border-color: #f3c2bc; }
+.chip-prioridad.prioridad-alta { background: #fbf1d2; color: #6e5100; border-color: #f0d98a; }
+.chip-prioridad.prioridad-normal { background: var(--superficie-suave, #f6f1e7); color: var(--gris); border-color: var(--borde); }
+h1 .chip-prioridad { font-size: 13px; }
+.opciones-prioridad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; padding: 0; border: 0; }
+.opcion-prioridad { position: relative; display: grid; gap: 2px; margin: 0; padding: 10px 12px 10px 36px; border: 1px solid var(--borde); border-radius: var(--radio, 8px); background: var(--blanco); cursor: pointer; color: var(--tinta); }
+.opcion-prioridad input { position: absolute; left: 12px; top: 12px; width: 16px; height: 16px; margin: 0; accent-color: var(--verde-oscuro); }
+.opcion-prioridad small { color: var(--gris); font-weight: 500; font-size: 12px; }
+.opcion-prioridad:has(input:checked) { border-color: var(--verde-oscuro); box-shadow: 0 0 0 1px var(--verde-oscuro); }
+.opcion-prioridad.prioridad-urgente:has(input:checked) { border-color: var(--rojo); box-shadow: 0 0 0 1px var(--rojo); background: #fff8f7; }
+.opcion-prioridad.prioridad-alta:has(input:checked) { border-color: var(--dorado); box-shadow: 0 0 0 1px var(--dorado); background: #fffaf0; }
+.opcion-prioridad:focus-within { outline: 2px solid var(--dorado); outline-offset: 2px; }
+.tarjeta-prioridad.prioridad-urgente { border-left: 4px solid var(--rojo); }
+.tarjeta-prioridad.prioridad-alta { border-left: 4px solid var(--dorado); }
+.motivo-prioridad-actual { margin: 10px 0 0; }
+.motivo-prioridad-actual small { color: var(--gris); }
+.aviso-urgentes { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--dorado); background: #fffaf0; font-size: 13px; }
+.historial-prioridad { margin-top: 12px; }
+.historial-prioridad > summary { cursor: pointer; color: var(--cafe); font-weight: 600; font-size: 14px; }
+.historial-prioridad ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.historial-prioridad li { display: grid; grid-template-columns: 140px 220px 1fr auto; gap: 12px; padding: 6px 0; border-top: 1px solid var(--borde); font-size: 13px; }
+@media (max-width: 700px) {
+  .opciones-prioridad { grid-template-columns: 1fr; }
+  .historial-prioridad li { grid-template-columns: 1fr; gap: 2px; }
+}

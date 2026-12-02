@@ -13,6 +13,8 @@ import { nombrePresentacion, TOLERANCIA_LOTES_PCT } from '@/lib/lotes';
 import { TIPO_DOCUMENTO, type ItemExpediente } from '@/lib/documentos';
 
 import TarjetaCamionAlmacen, { type CamionFabrica } from '@/componentes/TarjetaCamionAlmacen';
+import ChipPrioridad from '@/componentes/ChipPrioridad';
+import { porPrioridad, rangoPrioridad } from '@/lib/pedidos';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +35,7 @@ type FilaFabrica = CamionFabrica & {
   llegada_fabrica: string | null;
   conductor: { nombre: string; telefono?: string | null } | null;
   solicitud: Uno<{ presentacion: string | null }>;
-  mision: CamionFabrica['mision'] & { envio: Uno<{ presentacion: string | null; fecha_carga_planificada: string | null }>; producto: Uno<{ nombre: string; presentacion: string | null }> };
+  mision: CamionFabrica['mision'] & { envio: Uno<{ pedido_id?: string | null; presentacion: string | null; fecha_carga_planificada: string | null }>; producto: Uno<{ nombre: string; presentacion: string | null }> };
 };
 
 type Salida = {
@@ -42,7 +44,7 @@ type Salida = {
   mision: { codigo: string; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
 };
 
-const SELECT_FABRICA = 'id, mision_id, kg_lotes, toneladas_cargadas, ticket_balanza, peso_bruto_kg, llegada_fabrica, solicitud:solicitudes_camiones(presentacion), mision:misiones(codigo, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre), envio:programa_envios(presentacion, fecha_carga_planificada), producto:productos(nombre, presentacion)), vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono), transportista:transportistas(razon_social)';
+const SELECT_FABRICA = 'id, mision_id, kg_lotes, toneladas_cargadas, ticket_balanza, peso_bruto_kg, llegada_fabrica, solicitud:solicitudes_camiones(presentacion), mision:misiones(codigo, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre), envio:programa_envios(pedido_id, presentacion, fecha_carga_planificada), producto:productos(nombre, presentacion)), vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono), transportista:transportistas(razon_social)';
 
 /** Hora de presentación del camión (la de su pedido al transportista o la del envío). */
 function presentacionDe(c: FilaFabrica): string | null {
@@ -115,8 +117,17 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
   )]));
   const enPlanta = camiones.filter((c) => llegadaDe.get(c.id));
   const sinLlegar = camiones.filter((c) => !llegadaDe.get(c.id));
+  // Prioridad del pedido de cada camión: urgente y alta se cargan primero (aprobado por Ronald el 2026-12-02).
+  const pedidoDe = (c: FilaFabrica) => uno(c.mision?.envio ?? null)?.pedido_id ?? null;
+  const idsPedido = [...new Set(camiones.map(pedidoDe).filter((x): x is string => !!x))];
+  const { data: prioData } = idsPedido.length
+    ? await supabase.from('pedidos').select('id, prioridad, prioridad_motivo').in('id', idsPedido)
+    : { data: [] };
+  const prioridades = new Map(((prioData ?? []) as { id: string; prioridad: string | null; prioridad_motivo: string | null }[])
+    .map((x) => [x.id, { prioridad: x.prioridad, motivo: x.prioridad_motivo }]));
+  const prioridadDe = (c: FilaFabrica) => { const id = pedidoDe(c); return id ? prioridades.get(id) : undefined; };
   const porLlegarHoy = sinLlegar.filter((c) => { const d = diaEsperado(c); return !d || d <= hoy; })
-    .sort((a, b) => (presentacionDe(a) ?? '9').localeCompare(presentacionDe(b) ?? '9'));
+    .sort(porPrioridad((c) => prioridadDe(c)?.prioridad, (a, b) => (presentacionDe(a) ?? '9').localeCompare(presentacionDe(b) ?? '9')));
   const proximos = sinLlegar.length - porLlegarHoy.length;
 
   // Camiones que salieron hoy de fábrica.
@@ -138,10 +149,12 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
   const cuenta = (g: Grupo) => enPlanta.filter((c) => GRUPOS[g].estados.includes(estadoDe(c.id))).length;
   const ahora = Date.now();
   const espera = (c: FilaFabrica) => minutosEntre(llegadaDe.get(c.id)!.hora, ahora);
-  // Primero el que más espera; los listos para salir al final.
+  // Los listos para salir al final; antes, por prioridad del pedido (urgente, alta, normal) y luego el que más espera.
   const ordenados = [...enPlanta]
     .filter((c) => !ver || GRUPOS[ver].estados.includes(estadoDe(c.id)))
-    .sort((a, b) => Number(estadoDe(a.id) === 'cerrada') - Number(estadoDe(b.id) === 'cerrada') || espera(b) - espera(a)
+    .sort((a, b) => Number(estadoDe(a.id) === 'cerrada') - Number(estadoDe(b.id) === 'cerrada')
+      || rangoPrioridad(prioridadDe(a)?.prioridad) - rangoPrioridad(prioridadDe(b)?.prioridad)
+      || espera(b) - espera(a)
       || ORDEN.indexOf(estadoDe(a.id)) - ORDEN.indexOf(estadoDe(b.id)));
   const puedeVer = permisos.registraCarga;
 
@@ -208,7 +221,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
                 <li key={c.id}>
                   <span className="placa-tabla placa-almacen">{c.vehiculo?.placa ?? 'Sin placa'}</span>
                   <span className="por-llegar-datos">
-                    <span><strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> → {c.mision?.destino?.nombre ?? '—'} · {c.conductor?.nombre ?? 'sin chofer'}</span>
+                    <span><strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> <ChipPrioridad prioridad={prioridadDe(c)?.prioridad} titulo={prioridadDe(c)?.motivo} /> → {c.mision?.destino?.nombre ?? '—'} · {c.conductor?.nombre ?? 'sin chofer'}</span>
                     <span className="por-llegar-hora">
                       {p ? <>Presentación {diaBo(p) === hoy ? horaBo(p) : `${diaBo(p).slice(8)}/${diaBo(p).slice(5, 7)} ${horaBo(p)}`}</> : 'Sin hora de presentación'}
                       {retraso > 0 && <strong className="retraso"> · {formatoEspera(retraso)} de retraso</strong>}
@@ -280,7 +293,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
             const estado = estadoDe(c.id);
             return <TarjetaCamionAlmacen key={c.id} camion={c} estado={estado} cierre={cierres.find((x) => x.id === c.id)}
               aprobada={inspecciones.some((i) => i.asignacion_id === c.id && i.resultado === 'aprobado')}
-              espera={{ ...llegadaDe.get(c.id)!, amarilla, roja }} carga={cargaDe(c)} />;
+              espera={{ ...llegadaDe.get(c.id)!, amarilla, roja }} carga={cargaDe(c)} prioridad={prioridadDe(c)} />;
           })}
         </ul>
       )}
