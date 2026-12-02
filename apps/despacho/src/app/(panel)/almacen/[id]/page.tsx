@@ -5,9 +5,14 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarInspecciones } from '@/lib/inspeccionServidor';
 import { cargarProductos } from '@/lib/productosServidor';
 import { TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
-import InspeccionCamion, { FormularioPrecinto, puedeCerrarCarga } from '@/componentes/InspeccionCamion';
+import InspeccionCamion, { puedeCerrarCarga } from '@/componentes/InspeccionCamion';
+import FormularioCierre from '@/componentes/FormularioCierre';
+import ComprobacionPuerta from '@/componentes/ComprobacionPuerta';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { Req } from '@/componentes/Obligatorio';
+import { anularPrecinto, cerrarCarga, verificarIdentidad } from '../acciones';
 import { mismoNombre, pasosCarga, type CamionFabrica } from '@/componentes/TarjetaCamionAlmacen';
-import { estadoCarga, horaCorta, TEXTO_ESTADO_CARGA } from '@/lib/inspeccion';
+import { estadoCarga, horaCorta, TEXTO_ESTADO_CARGA, textoPosicion, type Posicion } from '@/lib/inspeccion';
 import CargaCamion from '@/componentes/CargaCamion';
 import { cargarDisponibles } from '@/lib/inventarioServidor';
 import { hoyBolivia } from '@/lib/reportes';
@@ -20,24 +25,27 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const { id } = await params;
   const supabase = await crearClienteServidor();
   const { data } = await supabase.from('asignaciones')
-    .select('id, mision_id, etapa, tramo, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
+    .select('id, mision_id, etapa, tramo, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono, ci, licencia), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
     .eq('id', id).maybeSingle();
   if (!data || (data.tramo ?? 1) !== 1) notFound();
   const c = data as unknown as {
     id: string; mision_id: string; etapa: Etapa; tramo: number | null; toneladas_cargadas: number | null; kg_lotes: number | null;
     ticket_balanza: string | null; peso_bruto_kg: number | null; tara_kg: number | null;
-    vehiculo: { placa: string } | null; conductor: { nombre: string; telefono: string | null } | null; transportista: { razon_social: string } | null;
+    vehiculo: { placa: string } | null; conductor: { nombre: string; telefono: string | null; ci: string | null; licencia: string | null } | null; transportista: { razon_social: string } | null;
     mision: { codigo: string; producto_id: string | null; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
   };
 
-  const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga] = await Promise.all([
+  const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga, { data: fotosOblData }, { data: muestraSugerida }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, lote_producido_id, producto:productos(nombre)')
       .eq('asignacion_id', id).order('creado_en'),
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_tolerancia_pct').maybeSingle(),
     cargarProductos(),
     cargarInspecciones(supabase, [id]),
+    supabase.from('configuracion').select('valor').eq('clave', 'cierre_fotos_obligatorias').maybeSingle(),
+    supabase.rpc('sugerir_codigo_muestra'),
   ]);
+  const fotosObligatorias = String((fotosOblData as { valor: unknown } | null)?.valor) === 'true';
   const puedeCargar = permisos.registraCarga;
   const tolerancia = Number((tolData as { valor: unknown } | null)?.valor ?? TOLERANCIA_LOTES_PCT) || TOLERANCIA_LOTES_PCT;
   const cierre = carga.cierres[0];
@@ -54,6 +62,36 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const transportista = c.transportista?.razon_social;
   const telefono = c.conductor?.telefono?.replace(/[^0-9+]/g, '');
   const puedeCerrar = cierre ? puedeCerrarCarga(cierre, carga.inspecciones, puedeCargar) : false;
+  const precintos = carga.precintos.filter((p) => p.estado === 'colocado');
+  const anulados = carga.precintos.filter((p) => p.estado === 'anulado');
+  const fotosCierre = [...(cierre?.fotos_precinto ?? []), ...(cierre?.fotos_carga ?? [])];
+  const formularioCierre = cierre && (
+    <FormularioCierre
+      asignacionId={c.id}
+      misionId={c.mision_id}
+      precintos={precintos.map((p) => ({ numero: p.numero, posicion: p.posicion as Posicion }))}
+      muestra={cierre.muestra_codigo ?? null}
+      muestraSugerida={typeof muestraSugerida === 'string' ? muestraSugerida : null}
+      fotosPrevias={{ precinto: cierre.fotos_precinto?.length ?? 0, carga: cierre.fotos_carga?.length ?? 0 }}
+      obligatorias={fotosObligatorias}
+      corrigiendo={Boolean(cierre.fin_carga)}
+      cerrar={cerrarCarga}
+    />
+  );
+  const anular = enFabrica && puedeCargar && (
+    <details className="agregar no-imprimir">
+      <summary>Anular un precinto roto o mal puesto</summary>
+      <FormularioAccion accion={anularPrecinto.bind(null, c.id, c.mision_id)} boton="Anular precinto" claseBoton="boton peligro" cancelar
+        confirmar="El número anulado no se podrá volver a usar. ¿Anular?">
+        <label><span className="etiqueta-campo">N.º de precinto <Req /></span>
+          <input name="numero" required maxLength={20} autoComplete="off" placeholder="Ej. A-004513" />
+        </label>
+        <label><span className="etiqueta-campo">Motivo <Req /></span>
+          <input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. se rompió al ponerlo" />
+        </label>
+      </FormularioAccion>
+    </details>
+  );
 
   return (
     <section className="tarjeta pagina-almacen">
@@ -102,6 +140,27 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
       {!enFabrica && !cancelado && <p className="nota-estimado">Este camión ya salió de fábrica.</p>}
       {cancelado && <p className="nota-estimado">Este viaje está cancelado.</p>}
 
+      {cierre && !cancelado && (enFabrica || cierre.identidad_en) && (
+        <div className="paso-almacen">
+          <h2 className="titulo-paso"><span className="numero-paso" aria-hidden="true">✓</span>En puerta: placa y chofer</h2>
+          {cierre.identidad_en && (
+            <p className={cierre.identidad_coincide ? 'cierre-listo' : 'alerta'} role={cierre.identidad_coincide ? undefined : 'alert'}>
+              {cierre.identidad_coincide ? 'Placa y chofer coinciden' : <><strong>No coinciden:</strong> {cierre.identidad_nota}</>}
+              {' '}· comprobado {horaCorta(cierre.identidad_en)}
+              {cierre.identidad_foto && carga.enlaces[cierre.identidad_foto] && (
+                <> · <a href={carga.enlaces[cierre.identidad_foto]} target="_blank" rel="noreferrer">ver foto del carnet</a></>
+              )}
+            </p>
+          )}
+          {enFabrica && puedeCargar && (cierre.identidad_en
+            ? <details className="agregar no-imprimir"><summary>Corregir la comprobación</summary>
+                <ComprobacionPuerta asignacionId={c.id} misionId={c.mision_id} placa={c.vehiculo?.placa ?? null} chofer={chofer ?? null}
+                  ci={c.conductor?.ci ?? null} licencia={c.conductor?.licencia ?? null} verificar={verificarIdentidad} />
+              </details>
+            : <ComprobacionPuerta asignacionId={c.id} misionId={c.mision_id} placa={c.vehiculo?.placa ?? null} chofer={chofer ?? null}
+                ci={c.conductor?.ci ?? null} licencia={c.conductor?.licencia ?? null} verificar={verificarIdentidad} />)}
+        </div>
+      )}
       {cierre && !cancelado && (
         <div className="paso-almacen">
           <h2 className="titulo-paso"><span className="numero-paso">1</span>Inspección del camión</h2>
@@ -136,12 +195,36 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
       {cierre && !cancelado && (
         <div className="paso-almacen">
           <h2 className="titulo-paso"><span className="numero-paso">4</span>Cerrar la carga</h2>
-          {cierre.fin_carga
-            ? <p className="cierre-listo">Carga cerrada {horaCorta(cierre.fin_carga)} · precinto <strong>{cierre.precinto}</strong></p>
-            : !puedeCerrar && <p className="nota-estimado">Se habilita cuando la inspección está aprobada (o el camión fue liberado).</p>}
+          {cierre.fin_carga ? (
+            <div className="cierre-listo resumen-cierre">
+              <p>Carga cerrada {horaCorta(cierre.fin_carga)}</p>
+              <ul className="precintos-camion" aria-label="Precintos">
+                {precintos.length
+                  ? precintos.map((p) => <li key={p.id}><strong>{p.numero}</strong> · {textoPosicion(p.posicion)}</li>)
+                  : <li><strong>{cierre.precinto ?? 'Sin precinto'}</strong></li>}
+              </ul>
+              <p>Muestra testigo: {cierre.muestra_codigo
+                ? <strong>{cierre.muestra_codigo}{cierre.muestra_descartada_en ? ' (descartada)' : ''}</strong>
+                : <strong className="texto-alerta">no se tomó</strong>}</p>
+              {fotosCierre.length > 0 && (
+                <div className="fotos-enlaces">
+                  {fotosCierre.map((r, n) => carga.enlaces[r]
+                    ? <a key={r} href={carga.enlaces[r]} target="_blank" rel="noreferrer">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={carga.enlaces[r]} alt={`Foto ${n + 1} del cierre`} loading="lazy" />
+                      </a>
+                    : <span key={r}>Foto {n + 1}</span>)}
+                </div>
+              )}
+            </div>
+          ) : !puedeCerrar && <p className="nota-estimado">Se habilita cuando la inspección está aprobada (o el camión fue liberado).</p>}
+          {anulados.length > 0 && (
+            <p className="nota-estimado">Anulados en este camión: {anulados.map((p) => `${p.numero}${p.motivo_anulacion ? ` (${p.motivo_anulacion})` : ''}`).join(', ')}.</p>
+          )}
           {puedeCerrar && (cierre.fin_carga
-            ? <details className="agregar no-imprimir"><summary>Corregir precinto</summary><FormularioPrecinto cierre={cierre} misionId={c.mision_id} cancelar /></details>
-            : <FormularioPrecinto cierre={cierre} misionId={c.mision_id} />)}
+            ? <details className="agregar no-imprimir"><summary>Corregir el cierre</summary>{formularioCierre}</details>
+            : formularioCierre)}
+          {anular}
         </div>
       )}
     </section>

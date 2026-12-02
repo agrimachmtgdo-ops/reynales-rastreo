@@ -1,14 +1,15 @@
+import Link from 'next/link';
 import FormularioAccion from './FormularioAccion';
 import FormularioInspeccion from './FormularioInspeccion';
 import { Req } from './Obligatorio';
 import {
   estadoCarga, horaCorta, PUNTOS_INSPECCION, TEXTO_ESTADO_CARGA, textoPunto, type CierreCarga, type Inspeccion,
 } from '@/lib/inspeccion';
-import { cerrarCarga, liberarCamion, registrarInspeccion } from '@/app/(panel)/almacen/acciones';
+import { liberarCamion, registrarInspeccion } from '@/app/(panel)/almacen/acciones';
 
 /**
  * «Inspección y cierre de carga» del camión del tramo 1: inspecciones con sus fotos, formulario
- * de inspección, «Cerrar carga» con precinto y la liberación por excepción del administrador.
+ * de inspección, enlace al cierre de carga en Almacén y la liberación por excepción del administrador.
  */
 export default function InspeccionCamion({
   cierre, misionId, inspecciones, puedeCargar, esAdmin, obligatoria, abierto = false, sinCierre = false,
@@ -92,10 +93,11 @@ export default function InspeccionCamion({
       )}
 
       {puedeCerrar && !sinCierre && (
-        <details className="agregar no-imprimir" open={abierto && estado !== 'cerrada'}>
-          <summary>{cierre.fin_carga ? 'Corregir precinto' : 'Cerrar carga'}</summary>
-          <FormularioPrecinto cierre={cierre} misionId={misionId} cancelar />
-        </details>
+        <p className="no-imprimir">
+          <Link className="boton secundario" href={`/almacen/${cierre.id}`}>
+            {cierre.fin_carga ? 'Ver o corregir el cierre en Almacén' : 'Cerrar la carga en Almacén'}
+          </Link>
+        </p>
       )}
 
       {esAdmin && enFabrica && !cierre.fin_carga && !cierre.liberado_en && (
@@ -114,20 +116,6 @@ export default function InspeccionCamion({
         </details>
       )}
     </details>
-  );
-}
-
-/** Formulario del precinto que cierra la carga (o lo corrige). */
-export function FormularioPrecinto({ cierre, misionId, cancelar = false }: { cierre: CierreCarga; misionId: string; cancelar?: boolean }) {
-  return (
-    <>
-      <p className="ayuda">Cuando el camión ya está cargado y precintado. Registre antes los lotes y la balanza.</p>
-      <FormularioAccion accion={cerrarCarga.bind(null, cierre.id, misionId)} boton={cierre.fin_carga ? 'Guardar precinto' : 'Cerrar carga'} clase="form-precinto" cancelar={cancelar}>
-        <label><span className="etiqueta-campo">N.º de precinto <Req /></span>
-          <input name="precinto" required maxLength={60} autoComplete="off" defaultValue={cierre.precinto ?? ''} placeholder="Ej. 004512" />
-        </label>
-      </FormularioAccion>
-    </>
   );
 }
 
