@@ -22,7 +22,8 @@ const fecha = (d: string) => d.split('-').reverse().join('/');
 const numeroDe = (t: Talonario, n: number) => `${t.prefijo}${String(n).padStart(t.digitos, '0')}`;
 
 /** Almacén (Fase C1): talonarios de precintos, precintos anulados y muestras testigo guardadas. */
-export default async function PaginaPrecintos() {
+export default async function PaginaPrecintos({ searchParams }: { searchParams: Promise<{ nuevo?: string }> }) {
+  const { nuevo } = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: talData }, { data: anulData }, { data: muestrasData }, { data: config }] = await Promise.all([
     consultarPermisos(supabase),
@@ -56,17 +57,18 @@ export default async function PaginaPrecintos() {
         <div>
           <nav className="migas-ficha" aria-label="Ruta"><Link href="/almacen">Almacén</Link><span aria-hidden="true">›</span><span>Precintos y muestras</span></nav>
           <h1>Precintos y muestras</h1>
-          <p>Los talonarios de precintos y las muestras testigo que se guardan de cada camión. Un número de precinto no se usa dos veces.
+          <p>Talonarios de precintos y muestras testigo de cada camión. Un número de precinto no se usa dos veces.
             {!edita && ' Solo almacén, logística o el administrador hacen cambios.'}</p>
         </div>
+        {edita && <a className="boton" href="?nuevo=1#registrar-talonario">+ Registrar talonario</a>}
       </div>
 
       <div className="cifras-estiba">
         <div className="cifra-estiba principal"><span>Precintos libres</span><strong>{libres.toLocaleString('es-BO')}</strong>
-          <small>{siguiente ? `Siguiente: ${siguiente}` : 'Sin talonario activo'}</small></div>
+          <small>{siguiente ? `Siguiente: ${siguiente}` : talonarios.length ? 'Sin talonario activo' : 'Registre un talonario para contarlos'}</small></div>
         <div className="cifra-estiba"><span>Talonarios activos</span><strong>{talonarios.filter((t) => t.activo).length}</strong>
           <small>{talonarios.length} registrados</small></div>
-        <div className="cifra-estiba"><span>Muestras guardadas</span><strong>{guardadas}</strong><small>Plazo de {dias} días</small></div>
+        <div className="cifra-estiba"><span>Muestras guardadas</span><strong>{guardadas}</strong><small>Se guardan {dias} días</small></div>
         <div className={`cifra-estiba${vencidas.length ? ' aviso' : ''}`}><span>Por descartar</span><strong>{vencidas.length}</strong>
           <small>{vencidas.length ? 'Ya pasaron el plazo' : 'Ninguna vencida'}</small></div>
       </div>
@@ -74,10 +76,16 @@ export default async function PaginaPrecintos() {
       <div className="cuerpo-estiba">
       <div className="columna-estiba">
       <section className="tarjeta-estiba seccion-precintos" aria-labelledby="titulo-talonarios">
-        <h2 id="titulo-talonarios">Talonarios</h2>
+        <div className="cabeza-tarjeta-estiba">
+          <h2 id="titulo-talonarios">Talonarios</h2>
+          <span>{talonarios.length} {talonarios.length === 1 ? 'registrado' : 'registrados'}</span>
+        </div>
         {talonarios.length === 0 ? (
-          <p className="nota-estimado">Aún no hay talonarios. Mientras no registre ninguno, cualquier número se acepta (sin repetir).
-            Cuando registre el primero, un precinto fuera de los talonarios deja una alerta.</p>
+          <div className="vacio-estiba">
+            <span className="icono-vacio" aria-hidden="true">#</span>
+            <div><strong>Aún no hay talonarios</strong>
+              <p>Mientras no registre uno, se acepta cualquier número sin repetir. Con el primer talonario, un precinto fuera de rango deja una alerta.</p></div>
+          </div>
         ) : (
           <ul className="lista-talonarios">
             {talonarios.map((t) => {
@@ -108,28 +116,41 @@ export default async function PaginaPrecintos() {
           </ul>
         )}
         {edita && (
-          <details className="agregar no-imprimir" open={talonarios.length === 0}>
+          <details id="registrar-talonario" className="agregar formulario-talonario no-imprimir" open={talonarios.length === 0 || nuevo === '1'}>
             <summary>Registrar talonario</summary>
-            <FormularioAccion accion={registrarTalonario} boton="Registrar" cancelar clase="form-ajuste">
-              <div className="rejilla rejilla-3">
-                <label>Prefijo <input name="prefijo" maxLength={6} autoCapitalize="characters" placeholder="Ej. A- (vacío si no tiene)" /></label>
-                <label>Primer número <Req /><input name="desde" required inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10} placeholder="Ej. 004501" /></label>
-                <label>Último número <Req /><input name="hasta" required inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10} placeholder="Ej. 004600" /></label>
+            <FormularioAccion accion={registrarTalonario} boton="Registrar talonario" cancelar clase="form-talonario">
+              <div className="campos-talonario">
+                <label><span className="etiqueta-campo">Prefijo <span className="opcional">(opcional)</span></span>
+                  <input name="prefijo" maxLength={6} autoCapitalize="characters" placeholder="Ej. A-" /></label>
+                <label><span className="etiqueta-campo">Primer número <Req /></span>
+                  <input name="desde" required inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10} placeholder="Ej. 004501" /></label>
+                <label><span className="etiqueta-campo">Último número <Req /></span>
+                  <input name="hasta" required inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10} placeholder="Ej. 004600" /></label>
+                <label><span className="etiqueta-campo">Recibido el</span>
+                  <input name="recibido" type="date" defaultValue={hoy} /></label>
+                <label className="campo-doble"><span className="etiqueta-campo">Nota <span className="opcional">(opcional)</span></span>
+                  <input name="nota" maxLength={200} placeholder="Ej. caja 3, proveedor" /></label>
               </div>
-              <div className="rejilla rejilla-2">
-                <label>Recibido el <input name="recibido" type="date" defaultValue={hoy} /></label>
-                <label>Nota <input name="nota" maxLength={200} placeholder="Ej. caja 3, proveedor" /></label>
-              </div>
-              <p className="ayuda-campo">Escriba los números como vienen impresos, con los ceros de adelante.</p>
+              <p className="ayuda-campo">Escriba los números como vienen impresos, con los ceros de adelante. Ej.: A-004501 a A-004600 = 100 precintos.</p>
             </FormularioAccion>
           </details>
         )}
       </section>
 
       <section className="tarjeta-estiba seccion-precintos" aria-labelledby="titulo-muestras">
-        <h2 id="titulo-muestras">Muestras testigo</h2>
-        <p className="detalle">{guardadas} guardadas dentro del plazo de {dias} días.
-          {vencidas.length > 0 ? ` ${vencidas.length} ya pasaron el plazo y se pueden descartar.` : ' Ninguna para descartar.'}</p>
+        <div className="cabeza-tarjeta-estiba">
+          <h2 id="titulo-muestras">Muestras testigo</h2>
+          <span>{guardadas} {guardadas === 1 ? 'guardada' : 'guardadas'} · se guardan {dias} días</span>
+        </div>
+        {vencidas.length > 0 ? (
+          <p className="detalle">{vencidas.length} {vencidas.length === 1 ? 'ya pasó el plazo y se puede descartar' : 'ya pasaron el plazo y se pueden descartar'}.</p>
+        ) : (
+          <div className="vacio-estiba">
+            <span className="icono-vacio" aria-hidden="true">✓</span>
+            <div><strong>Ninguna muestra para descartar</strong>
+              <p>Cuando una muestra pase los {dias} días aparecerá aquí con su camión, cliente y el botón «Descartada».</p></div>
+          </div>
+        )}
         {vencidas.length > 0 && (
           <div className="tabla-desplazable">
             <table className="tabla-tarjetas tabla-pedidos">
@@ -162,7 +183,7 @@ export default async function PaginaPrecintos() {
       <section className="tarjeta-estiba seccion-precintos" aria-labelledby="titulo-anulados">
         <h2 id="titulo-anulados">Precintos anulados</h2>
         <p className="detalle">Rotos o mal puestos. Su número ya no se puede usar.</p>
-        {anulados.length === 0 ? <p className="nota-estimado">Ninguno.</p> : (
+        {anulados.length === 0 ? <p className="vacio-estiba vacio-chico">Ningún precinto anulado.</p> : (
           <ul className="lista-anulados">
             {anulados.map((p) => (
               <li key={p.id}><strong>{p.numero}</strong> · {p.motivo_anulacion ?? 'Sin motivo'}
@@ -171,7 +192,7 @@ export default async function PaginaPrecintos() {
           </ul>
         )}
         {edita && (
-          <details className="agregar no-imprimir">
+          <details className="agregar agregar-boton no-imprimir">
             <summary>Anular un precinto que no se usó</summary>
             <FormularioAccion accion={anularPrecinto.bind(null, null, null)} boton="Anular precinto" claseBoton="boton peligro" cancelar clase="form-ajuste"
               confirmar="El número anulado no se podrá volver a usar. ¿Anular?">
@@ -187,6 +208,14 @@ export default async function PaginaPrecintos() {
       {permisos.esAdmin && (
         <section className="tarjeta-estiba seccion-precintos" aria-labelledby="titulo-ajustes-cierre">
           <h2 id="titulo-ajustes-cierre">Ajustes del cierre y la balanza</h2>
+          <p className="detalle">Solo el administrador.</p>
+          <dl className="resumen-ajustes">
+            <div><dt>Fotos del cierre</dt><dd>{fotosObligatorias ? 'Obligatorias' : 'Opcionales'}</dd></div>
+            <div><dt>Días que se guarda la muestra</dt><dd>{dias}</dd></div>
+            <div><dt>Tolerancia de tara</dt><dd>{String(taraTol).replace('.', ',')} % · {taraViajes} {taraViajes === 1 ? 'viaje' : 'viajes'}</dd></div>
+          </dl>
+          <details className="agregar agregar-boton no-imprimir">
+          <summary>Cambiar ajustes</summary>
           <FormularioAccion accion={fijarAjustesCierre} boton="Guardar ajustes" clase="form-ajuste">
             <label className="casilla casilla-secundaria">
               <input type="checkbox" name="fotos" defaultChecked={fotosObligatorias} />
@@ -209,6 +238,7 @@ export default async function PaginaPrecintos() {
               </label>
             </div>
           </FormularioAccion>
+          </details>
         </section>
       )}
       </aside>
