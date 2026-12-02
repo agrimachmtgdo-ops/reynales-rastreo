@@ -3666,3 +3666,8 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .fila-precinto { grid-template-columns: minmax(0, 1fr) 7.5em; }
   .fila-precinto .boton { grid-column: 1 / -1; justify-self: start; }
 }
+
+/* Almacén · Fase C2: control de peso bajo la balanza */
+.control-peso { display: grid; gap: 0.4rem; margin-top: 0.75rem; }
+.control-peso .alerta { margin: 0; }
+.control-peso .detalle { margin: 0; }

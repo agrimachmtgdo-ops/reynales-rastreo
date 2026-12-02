@@ -49,6 +49,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270122000100_calidad_lotes.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
+  [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -398,4 +399,11 @@ echo "→ ida y vuelta de la reversión de precintos y muestra"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('precintos', 'talonarios_precinto')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'cerrar_carga'" | grep -qx 1
 "${PSQL[@]}" -d "$DB" -f migrations/20270124000100_precintos_muestra.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270125000100_peso_sacos.sql
+"${PSQL[@]}" -d "$DB" -f tests/138_peso_sacos.sql
+echo "→ ida y vuelta de la reversión de peso y sacos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270125000100_peso_sacos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('vehiculos', 'asignaciones') and column_name in ('configuracion', 'peso_bruto_max_kg', 'sacos_contados')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('tara_habitual', 'registrar_conteo_sacos', 'trg_alertas_balanza')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270125000100_peso_sacos.sql
 echo "✔ Todas las pruebas pasaron"

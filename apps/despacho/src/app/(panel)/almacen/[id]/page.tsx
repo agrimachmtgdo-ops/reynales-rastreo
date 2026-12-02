@@ -5,8 +5,9 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarInspecciones } from '@/lib/inspeccionServidor';
 import { cargarProductos } from '@/lib/productosServidor';
 import { TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
+import { controlPeso, textoConfiguracion } from '@/lib/pesos';
 import InspeccionCamion, { puedeCerrarCarga } from '@/componentes/InspeccionCamion';
-import FormularioCierre from '@/componentes/FormularioCierre';
+import FormularioCierre, { type SacosCamion } from '@/componentes/FormularioCierre';
 import ComprobacionPuerta from '@/componentes/ComprobacionPuerta';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
@@ -25,17 +26,18 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const { id } = await params;
   const supabase = await crearClienteServidor();
   const { data } = await supabase.from('asignaciones')
-    .select('id, mision_id, etapa, tramo, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono, ci, licencia), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
+    .select('id, mision_id, etapa, tramo, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo_id, sacos_contados, sacos_rotos, lote_repuesto, vehiculo:vehiculos(placa, configuracion, peso_bruto_max_kg), conductor:conductores(nombre, telefono, ci, licencia), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
     .eq('id', id).maybeSingle();
   if (!data || (data.tramo ?? 1) !== 1) notFound();
   const c = data as unknown as {
     id: string; mision_id: string; etapa: Etapa; tramo: number | null; toneladas_cargadas: number | null; kg_lotes: number | null;
     ticket_balanza: string | null; peso_bruto_kg: number | null; tara_kg: number | null;
-    vehiculo: { placa: string } | null; conductor: { nombre: string; telefono: string | null; ci: string | null; licencia: string | null } | null; transportista: { razon_social: string } | null;
+    vehiculo_id: string | null; sacos_contados: number | null; sacos_rotos: number | null; lote_repuesto: string | null;
+    vehiculo: { placa: string; configuracion: string | null; peso_bruto_max_kg: number | null } | null; conductor: { nombre: string; telefono: string | null; ci: string | null; licencia: string | null } | null; transportista: { razon_social: string } | null;
     mision: { codigo: string; producto_id: string | null; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
   };
 
-  const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga, { data: fotosOblData }, { data: muestraSugerida }] = await Promise.all([
+  const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga, { data: fotosOblData }, { data: muestraSugerida }, { data: taraData }, { data: taraTolData }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, lote_producido_id, producto:productos(nombre)')
       .eq('asignacion_id', id).order('creado_en'),
@@ -44,7 +46,20 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     cargarInspecciones(supabase, [id]),
     supabase.from('configuracion').select('valor').eq('clave', 'cierre_fotos_obligatorias').maybeSingle(),
     supabase.rpc('sugerir_codigo_muestra'),
+    c.vehiculo_id ? supabase.rpc('tara_habitual', { p_vehiculo: c.vehiculo_id, p_excluir: id }) : Promise.resolve({ data: null }),
+    supabase.from('configuracion').select('clave, valor').in('clave', ['tara_tolerancia_pct', 'tara_viajes_minimos']),
   ]);
+  const lotes = (lotesData ?? []) as unknown as LoteCamion[];
+  const enSacos = lotes.filter((l) => l.presentacion !== 'granel');
+  const sacos: SacosCamion | null = enSacos.length
+    ? { esperados: enSacos.reduce((s, l) => s + Number(l.unidades ?? 0), 0), lotes: [...new Set(enSacos.map((l) => l.lote))],
+        contados: c.sacos_contados, rotos: c.sacos_rotos, lote: c.lote_repuesto }
+    : null;
+  const peso = controlPeso({
+    taraKg: c.tara_kg, brutoKg: c.peso_bruto_kg, maximoKg: c.vehiculo?.peso_bruto_max_kg ?? null,
+    habitual: (taraData as { mediana: number | null; viajes: number }[] | null)?.[0] ?? null,
+    ajustes: (taraTolData ?? []) as { clave: string; valor: unknown }[],
+  });
   const fotosObligatorias = String((fotosOblData as { valor: unknown } | null)?.valor) === 'true';
   const puedeCargar = permisos.registraCarga;
   const tolerancia = Number((tolData as { valor: unknown } | null)?.valor ?? TOLERANCIA_LOTES_PCT) || TOLERANCIA_LOTES_PCT;
@@ -76,6 +91,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
       obligatorias={fotosObligatorias}
       corrigiendo={Boolean(cierre.fin_carga)}
       cerrar={cerrarCarga}
+      sacos={sacos}
     />
   );
   const anular = enFabrica && puedeCargar && (
@@ -182,7 +198,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
           <CargaCamion
             camion={{ ...c, tramo: c.tramo ?? 1 }}
             misionId={c.mision_id}
-            lotes={(lotesData ?? []) as unknown as LoteCamion[]}
+            lotes={lotes}
             productos={productos}
             productoMision={c.mision?.producto_id ?? null}
             puedeEditar={puedeCargar}
@@ -190,6 +206,15 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
             abierto
             inventario={inventario}
           />
+          {(peso.avisos.length > 0 || peso.datos.length > 0) && (
+            <div className="control-peso" aria-label="Control de peso">
+              {peso.datos.length > 0 && <p className="detalle">{peso.datos.join(' · ')}</p>}
+              {peso.avisos.map((a) => <p key={a} className="alerta" role="alert">{a}</p>)}
+            </div>
+          )}
+          {!c.vehiculo?.peso_bruto_max_kg && enFabrica && (
+            <p className="nota-estimado">Este camión no tiene peso bruto máximo: cárguelo en Catálogos → Vehículos{c.vehiculo?.configuracion ? ` (${textoConfiguracion(c.vehiculo.configuracion)})` : ''} para que la balanza avise el sobrepeso.</p>
+          )}
         </div>
       )}
       {cierre && !cancelado && (
@@ -203,6 +228,11 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
                   ? precintos.map((p) => <li key={p.id}><strong>{p.numero}</strong> · {textoPosicion(p.posicion)}</li>)
                   : <li><strong>{cierre.precinto ?? 'Sin precinto'}</strong></li>}
               </ul>
+              {c.sacos_contados != null && (
+                <p>Sacos contados: <strong>{c.sacos_contados.toLocaleString('es-BO')}</strong>
+                  {c.sacos_rotos ? ` · ${c.sacos_rotos} rotos repuestos del lote ${c.lote_repuesto}` : ''}
+                  {sacos && sacos.esperados !== c.sacos_contados && <strong className="texto-alerta"> · los lotes suman {sacos.esperados.toLocaleString('es-BO')}</strong>}</p>
+              )}
               <p>Muestra testigo: {cierre.muestra_codigo
                 ? <strong>{cierre.muestra_codigo}{cierre.muestra_descartada_en ? ' (descartada)' : ''}</strong>
                 : <strong className="texto-alerta">no se tomó</strong>}</p>
