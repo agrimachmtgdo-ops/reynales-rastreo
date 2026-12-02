@@ -3317,6 +3317,41 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .requisitos-cliente .tabla-tarjetas td[data-etiqueta="Este cliente"]::before { display: block; margin-bottom: 6px; }
   .segmento-documento label > span { padding: 0 6px; font-size: 13px; }
 
+/* Almacén · patio y tiempos en planta (Fase A1) */
+.resumen-dia { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); gap: 8px; margin: 0 0 16px; }
+.resumen-dia > div { background: #f7f3ea; border-radius: 10px; padding: 10px 12px; }
+.resumen-dia dt { font-size: 13px; color: #6b5a4a; }
+.resumen-dia dd { margin: 2px 0 0; font: 700 24px/1.15 var(--fuente-montserrat), sans-serif; color: var(--tinta); white-space: nowrap; }
+.resumen-dia dd small { font: 600 13px var(--fuente-texto), sans-serif; color: #6b5a4a; }
+.por-llegar { border: 1px dashed var(--dorado); background: #fdf7e6; border-radius: 12px; padding: 12px 14px; margin: 0 0 16px; }
+.por-llegar h2 { font-size: 16px; margin: 0 0 6px; }
+.por-llegar ul { list-style: none; margin: 0; padding: 0; }
+.por-llegar li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; border-top: 1px solid #efe3c2; }
+.por-llegar li:first-child { border-top: 0; }
+.por-llegar-datos { display: flex; flex-direction: column; flex: 1 1 260px; font-size: 14.5px; color: #4a3a2c; }
+.por-llegar-hora { font-size: 13.5px; color: #6b5a4a; }
+.por-llegar-hora .retraso { color: var(--rojo); }
+.por-llegar-acciones { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+.por-llegar-acciones .boton { min-height: 40px; }
+.form-llego { display: flex; flex-direction: column; gap: 4px; }
+.por-llegar .ayuda { margin: 8px 0 0; }
+.espera-camion { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.espera-camion small { font-size: 12.5px; color: #6b5a4a; }
+.reloj-espera { font: 800 22px/1.1 var(--fuente-montserrat), sans-serif; white-space: nowrap; }
+.espera-verde { color: var(--verde); }
+.espera-amarillo { color: #9a7200; }
+.espera-rojo { color: var(--rojo); }
+.ajuste-semaforo { margin-top: 18px; }
+.fila-semaforo { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.fila-semaforo label { display: flex; flex-direction: column; font-size: 14px; }
+.fila-semaforo input { width: 9em; }
+@media (max-width: 600px) {
+  .resumen-dia { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .resumen-dia > div { grid-column: span 2; }
+  .resumen-dia > div:nth-child(n+4) { grid-column: span 3; }
+  .resumen-dia dd { font-size: 20px; }
+  .espera-camion { margin-left: 0; align-items: flex-start; text-align: left; width: 100%; }
+  .reloj-espera { font-size: 20px; }
 /* ===== Seguimiento del cliente v2 (página pública /seguimiento/[token]) — prefijo sgc ===== */
 .sgc {
   --sgc-tinta: #1f2a24; --sgc-gris: #5b6b63; --sgc-borde: #dfe5e2; --sgc-suave: #f4f6f5; --sgc-verde-claro: #e8f5ee; --sgc-verde-texto: #00632a;

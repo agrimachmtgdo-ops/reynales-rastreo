@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { TEXTO_ESTADO_CARGA, type CierreCarga, type EstadoCarga } from '@/lib/inspeccion';
 import { formatoKg } from '@/lib/lotes';
+import { horaBo } from '@/lib/patio';
+import RelojEspera from './RelojEspera';
 
 export interface CamionFabrica {
   id: string;
@@ -57,8 +59,11 @@ export function pasosCarga(c: CamionFabrica, estado: EstadoCarga, cierre: Cierre
 
 export const mismoNombre = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Tarjeta de un camión en fábrica: estado, los cuatro pasos de la carga y el siguiente paso. */
-export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aprobada }: { camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga; aprobada?: boolean }) {
+/** Llegada a fábrica del camión y umbrales del semáforo (minutos). */
+export interface EsperaCamion { hora: string; registrada: boolean; amarilla: number; roja: number }
+
+/** Tarjeta de un camión en fábrica: estado, tiempo en planta, los cuatro pasos de la carga y el siguiente paso. */
+export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aprobada, espera }: { camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga; aprobada?: boolean; espera?: EsperaCamion }) {
   const { pasos, siguiente } = pasosCarga(c, estado, cierre, aprobada);
   const chofer = c.conductor?.nombre;
   const transportista = c.transportista?.razon_social;
@@ -69,6 +74,12 @@ export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aproba
         <span className="almacen-fila1">
           <span className="placa-tabla placa-almacen">{c.vehiculo?.placa ?? 'Sin placa'}</span>
           <span className={`etiqueta carga-${estado}`}>{TEXTO_ESTADO_CARGA[estado]}</span>
+          {espera && (
+            <span className="espera-camion" title={espera.registrada ? undefined : 'Nadie marcó la llegada: se cuenta desde la primera inspección o el inicio de carga.'}>
+              <RelojEspera desde={espera.hora} amarilla={espera.amarilla} roja={espera.roja} />
+              <small>en planta desde {horaBo(espera.hora)}{espera.registrada ? '' : ' (aprox.)'}{cierre?.inicio_carga ? ` · carga desde ${horaBo(cierre.inicio_carga)}` : ''}</small>
+            </span>
+          )}
         </span>
         <span className="detalle">
           <strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> → {c.mision?.destino?.nombre ?? '—'} · {c.mision?.codigo}

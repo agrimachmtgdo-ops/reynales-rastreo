@@ -74,3 +74,32 @@ export async function fijarInspeccionObligatoria(_: Resultado | null, f: FormDat
       : 'Modo alerta: los camiones salen igual y queda una alerta si faltó la inspección o el precinto.',
   };
 }
+
+/** ALMACÉN, LOGÍSTICA O ADMINISTRADOR: el camión llegó a fábrica (ahora, o a la hora indicada para corregir). */
+export async function registrarLlegadaFabrica(asignacionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const hora = texto(f, 'hora');
+  let momento = new Date().toISOString();
+  if (hora) {
+    if (!/^\d{2}:\d{2}$/.test(hora)) return { ok: false, mensaje: 'Escriba la hora como 07:30.', campo: 'hora', errorCampo: 'Formato HH:MM.' };
+    const hoy = new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 10);
+    momento = new Date(`${hoy}T${hora}:00-04:00`).toISOString();
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('registrar_llegada', { p_asignacion: asignacionId, p_momento: momento });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen', 'layout');
+  revalidatePath('/programa', 'layout');
+  return { ok: true, mensaje: hora ? `Llegada corregida a las ${hora}.` : 'Llegada registrada. El reloj de permanencia ya corre.' };
+}
+
+/** ADMINISTRADOR: umbrales del semáforo del tiempo en planta, en horas. */
+export async function fijarEsperaAlmacen(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const amarilla = Math.round(Number(String(f.get('amarilla') ?? '').replace(',', '.')) * 60);
+  const roja = Math.round(Number(String(f.get('roja') ?? '').replace(',', '.')) * 60);
+  if (!amarilla || !roja) return { ok: false, mensaje: 'Escriba las dos horas.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_espera_almacen', { p_amarilla: amarilla, p_roja: roja });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen', 'layout');
+  return { ok: true, mensaje: 'Semáforo actualizado.' };
+}
