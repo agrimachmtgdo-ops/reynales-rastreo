@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { minutosSinPrueba } from '@/lib/calidad';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { fijarBloqueoLotes } from './acciones';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { buscarLote } from '@/lib/lotesServidor';
 import { cantidadLote, formatoKg, nombrePresentacion } from '@/lib/lotes';
@@ -8,9 +10,15 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import {
-  AVISO_VENCIMIENTO_DIAS, claseEstadoLote, nombreEstadoLote, ordenarFefo, resumenInventario, saldoTexto, situacionVencimiento,
+  AVISO_VENCIMIENTO_DIAS, claseEstadoLote, coberturaPrograma, nombreEstadoLote, ordenarFefo, resumenInventario, saldoTexto, situacionVencimiento,
   toneladas, type LoteProducido,
 } from '@/lib/lotesProducidos';
+
+const sumarDiasIso = (d: string, n: number) => {
+  const f = new Date(`${d}T12:00:00Z`);
+  f.setUTCDate(f.getUTCDate() + n);
+  return f.toISOString().slice(0, 10);
+};
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +39,8 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
   const { q = '', ver: verTexto, producto } = await searchParams;
   const ver: Vista = verTexto && verTexto in VISTAS ? (verTexto as Vista) : 'disponibles';
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }] = await Promise.all([
+  const hasta = sumarDiasIso(hoyBolivia(), 7);
+  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }, { data: envios }, { data: cfgBloqueo }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
       .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos, saldo_unidades, saldo_kg, observaciones, creado_en, producto:productos(nombre)')
@@ -40,6 +49,11 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_aviso_vencimiento_dias').maybeSingle(),
     supabase.from('pruebas_rojo_fenol').select('lote_id, creado_en, lote:lotes_producidos!inner(estado)')
       .eq('lote.estado', 'en_produccion').order('creado_en', { ascending: false }).limit(2000),
+    // B3: envíos del Programa que se cargan en los próximos 7 días, con lo ya cargado.
+    supabase.from('programa_envios')
+      .select('id, toneladas, fecha_carga_planificada, pedido:pedidos!inner(producto_id), misiones(etapa, asignaciones(tramo, kg_lotes, etapa))')
+      .in('estado', ['pendiente', 'en_curso']).lte('fecha_carga_planificada', hasta).limit(500),
+    supabase.from('configuracion').select('valor').eq('clave', 'lotes_bloquear_no_liberado').maybeSingle(),
   ]);
   // Última prueba de rojo fenol por lote en producción, para avisar si pasó el intervalo (B2).
   const ultimaPrueba = new Map<string, string>();
@@ -53,6 +67,18 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
   const hoy = hoyBolivia();
   const todos = ((filas ?? []) as unknown as LoteProducido[]).filter((l) => !producto || l.producto_id === producto);
   const r = resumenInventario(todos, hoy, aviso);
+  type EnvioProg = { toneladas: number; pedido: { producto_id: string | null } | null;
+    misiones: { etapa: string; asignaciones: { tramo: number | null; kg_lotes: number | null; etapa: string }[] }[] };
+  // Pendiente de cargar = toneladas del envío − kg de lotes ya subidos a sus camiones de fábrica.
+  const demanda = ((envios ?? []) as unknown as EnvioProg[]).map((e) => {
+    const cargado = e.misiones.filter((m) => m.etapa !== 'cancelado').flatMap((m) => m.asignaciones)
+      .filter((a) => (a.tramo ?? 1) === 1 && a.etapa !== 'cancelado').reduce((t, a) => t + Number(a.kg_lotes ?? 0), 0);
+    return { producto_id: e.pedido?.producto_id ?? null, kg: Math.max(0, Number(e.toneladas) * 1000 - cargado) };
+  });
+  const cobertura = coberturaPrograma(demanda, (filas ?? []) as unknown as LoteProducido[], hoy)
+    .filter((c) => !producto || c.producto_id === producto);
+  const nombreProducto = (id: string) => (productos ?? []).find((p) => p.id === id)?.nombre ?? 'Producto';
+  const bloqueo = (cfgBloqueo as { valor: unknown } | null)?.valor === true;
   const conSaldo = todos.filter((l) => Number(l.saldo_kg) > 0);
   const filtro: Record<Vista, (l: LoteProducido) => boolean> = {
     disponibles: (l) => Number(l.saldo_kg) > 0,
@@ -95,6 +121,32 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
         <div><dt>Retenido</dt><dd className={r.retenidoKg > 0 ? 'cifra-roja' : undefined}>{toneladas(r.retenidoKg)}</dd></div>
         <div><dt>Por vencer ({aviso} días)</dt><dd className={r.porVencer + r.vencidos > 0 ? 'cifra-ambar' : undefined}>{r.porVencer}{r.vencidos > 0 && <small> · {r.vencidos} vencido{r.vencidos === 1 ? '' : 's'}</small>}</dd></div>
       </dl>
+
+      {cobertura.length > 0 && (
+        <section className="cobertura-programa" aria-label="Stock contra el Programa">
+          <h2>Programa de los próximos 7 días</h2>
+          <ul>
+            {cobertura.map((c) => (
+              <li key={c.producto_id} className={c.faltaKg > 0 ? 'falta' : c.liberadoKg < c.programaKg ? 'justo' : 'alcanza'}>
+                <strong>{nombreProducto(c.producto_id)}</strong>
+                <span>Por cargar {toneladas(c.programaKg)} · liberado {toneladas(c.liberadoKg)}{c.enProcesoKg > 0 ? ` · en proceso ${toneladas(c.enProcesoKg)}` : ''}</span>
+                <em>{c.faltaKg > 0 ? `Faltan ${toneladas(c.faltaKg)}` : c.liberadoKg < c.programaKg ? 'Alcanza si se libera lo que está en proceso' : 'Alcanza'}</em>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="modo-lotes no-imprimir">
+        <span className={`etiqueta-estado ${bloqueo ? 'pendiente' : 'alerta'}`}>{bloqueo ? 'Bloqueo activo' : 'Modo alerta'}</span>
+        <span className="detalle">{bloqueo ? 'Un lote no liberado o vencido no se puede cargar.' : 'Un lote no liberado o vencido se puede cargar, pero deja una alerta en la misión.'}</span>
+        {permisos.esAdmin && (
+          <FormularioAccion accion={fijarBloqueoLotes.bind(null, !bloqueo)} boton={bloqueo ? 'Pasar a modo alerta' : 'Activar el bloqueo'} claseBoton="boton boton-chico secundario"
+            confirmar={bloqueo ? '¿Pasar a modo alerta? Se podrán cargar lotes no liberados, con alerta.' : '¿Activar el bloqueo? Almacén no podrá cargar lotes no liberados ni vencidos.'}>
+            <></>
+          </FormularioAccion>
+        )}
+      </div>
 
       <div className="filtros-lotes no-imprimir">
         <nav className="filtro-almacen" aria-label="Filtrar lotes">

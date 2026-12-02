@@ -384,6 +384,24 @@ export async function guardarLote(asignacionId: string, misionId: string, loteId
   return { ok: true, mensaje: loteId ? 'Lote corregido.' : 'Lote agregado.' };
 }
 
+/** B3: carga un lote del inventario en el camión; el saldo del lote baja solo. */
+export async function cargarLoteInventario(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const lote = texto(f, 'lote_producido_id');
+  if (!lote) return { ok: false, mensaje: 'Elija el lote.', campo: 'lote_producido_id', errorCampo: 'Dato obligatorio.' };
+  // «580» sacos o «12.500» kg (punto de miles), como se escribe en Bolivia.
+  const cantidad = leerKg(texto(f, 'cantidad') ?? '');
+  if (cantidad === null || Number.isNaN(cantidad) || cantidad <= 0) {
+    return { ok: false, mensaje: 'Escriba cuánto sube al camión.', campo: 'cantidad', errorCampo: 'Un número mayor que cero.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cargar_lote_producido', { p_asignacion: asignacionId, p_lote: lote, p_cantidad: cantidad });
+  if (error) return { ok: false, mensaje: error.message, campo: /quedan|enteros/.test(error.message) ? 'cantidad' : undefined, errorCampo: /quedan|enteros/.test(error.message) ? error.message : undefined };
+  revalidatePath(`/misiones/${misionId}`);
+  revalidatePath('/almacen', 'layout');
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: 'Lote cargado. El saldo del inventario ya bajó.' };
+}
+
 /** Quita un lote cargado por error (queda en el historial del camión). */
 export async function quitarLote(loteId: string, misionId: string, _: Resultado | null, _f: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
@@ -391,7 +409,8 @@ export async function quitarLote(loteId: string, misionId: string, _: Resultado 
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/almacen', 'layout');
-  return { ok: true, mensaje: 'Lote quitado.' };
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: 'Lote quitado. Si venía del inventario, volvió al saldo.' };
 }
 
 /** Ticket de balanza: con peso bruto y tara (kg), o solo el neto (t). */

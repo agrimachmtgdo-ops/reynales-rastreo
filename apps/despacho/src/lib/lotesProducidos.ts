@@ -28,6 +28,8 @@ export const TIPOS_MOVIMIENTO: Record<string, string> = {
   produccion: 'Producción',
   inventario_inicial: 'Inventario inicial',
   ajuste: 'Ajuste',
+  carga: 'Carga a camión',
+  devolucion: 'Devuelto del camión',
 };
 
 /** Días de aviso antes del vencimiento, por defecto. */
@@ -107,3 +109,27 @@ export function ordenarFefo<T extends Pick<LoteProducido, 'vence' | 'fecha_produ
 
 /** Toneladas con una decimal: «87,5 t». */
 export const toneladas = (kg: number) => `${(kg / 1000).toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} t`;
+
+export interface CoberturaProducto { producto_id: string; programaKg: number; liberadoKg: number; enProcesoKg: number; faltaKg: number }
+
+/**
+ * Stock contra el Programa de los próximos días (B3): lo que falta cargar de cada producto
+ * frente al saldo liberado y al que está en producción o análisis. Vencidos y retenidos no cuentan.
+ * faltaKg > 0: no alcanza ni contando lo que está en proceso.
+ */
+export function coberturaPrograma(
+  demanda: { producto_id: string | null; kg: number }[],
+  lotes: Pick<LoteProducido, 'producto_id' | 'estado' | 'saldo_kg' | 'vence'>[],
+  hoy: string,
+): CoberturaProducto[] {
+  const mapa = new Map<string, CoberturaProducto>();
+  const de = (id: string) => mapa.get(id) ?? mapa.set(id, { producto_id: id, programaKg: 0, liberadoKg: 0, enProcesoKg: 0, faltaKg: 0 }).get(id)!;
+  for (const d of demanda) if (d.producto_id && d.kg > 0) de(d.producto_id).programaKg += d.kg;
+  for (const l of lotes) {
+    if (!mapa.has(l.producto_id) || Number(l.saldo_kg) <= 0 || (l.vence && l.vence < hoy)) continue;
+    if (l.estado === 'liberado') de(l.producto_id).liberadoKg += Number(l.saldo_kg);
+    else if (l.estado === 'en_produccion' || l.estado === 'en_analisis') de(l.producto_id).enProcesoKg += Number(l.saldo_kg);
+  }
+  for (const c of mapa.values()) c.faltaKg = Math.max(0, c.programaKg - c.liberadoKg - c.enProcesoKg);
+  return [...mapa.values()];
+}

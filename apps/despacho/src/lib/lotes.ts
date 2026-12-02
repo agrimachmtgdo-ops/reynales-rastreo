@@ -32,6 +32,8 @@ export interface LoteCamion {
   unidades: number | null;
   kg: number;
   producto: { nombre: string } | null;
+  /** Lote del inventario de donde salió (B3); nulo si se anotó a mano. */
+  lote_producido_id?: string | null;
 }
 
 /** «400 sacos (20.000 kg)» o «12.500 kg» en granel. */

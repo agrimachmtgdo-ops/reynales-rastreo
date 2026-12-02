@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diasEntre, ordenarFefo, resumenInventario, saldoTexto, situacionVencimiento, toneladas } from '../src/lib/lotesProducidos.ts';
+import { coberturaPrograma, diasEntre, ordenarFefo, resumenInventario, saldoTexto, situacionVencimiento, toneladas } from '../src/lib/lotesProducidos.ts';
 
 test('días entre fechas', () => {
   assert.equal(diasEntre('2026-12-01', '2027-03-01'), 90);
@@ -42,4 +42,21 @@ test('orden FEFO', () => {
 
 test('toneladas', () => {
   assert.equal(toneladas(87500), '87,5 t');
+});
+
+test('coberturaPrograma: liberado, en proceso y faltante por producto', () => {
+  const lotes = [
+    { producto_id: 'h', estado: 'liberado', saldo_kg: 20000, vence: '2027-03-01' },
+    { producto_id: 'h', estado: 'en_analisis', saldo_kg: 10000, vence: '2027-03-01' },
+    { producto_id: 'h', estado: 'retenido', saldo_kg: 50000, vence: '2027-03-01' },
+    { producto_id: 'h', estado: 'liberado', saldo_kg: 9000, vence: '2026-11-01' },
+    { producto_id: 's', estado: 'liberado', saldo_kg: 90000, vence: null },
+  ] as Parameters<typeof coberturaPrograma>[1];
+  const r = coberturaPrograma([{ producto_id: 'h', kg: 58000 }, { producto_id: 's', kg: 29000 }, { producto_id: null, kg: 1 }], lotes, '2026-12-01');
+  const h = r.find((x) => x.producto_id === 'h')!;
+  assert.equal(h.liberadoKg, 20000);
+  assert.equal(h.enProcesoKg, 10000);
+  assert.equal(h.faltaKg, 28000);
+  assert.equal(r.find((x) => x.producto_id === 's')!.faltaKg, 0);
+  assert.equal(r.length, 2);
 });

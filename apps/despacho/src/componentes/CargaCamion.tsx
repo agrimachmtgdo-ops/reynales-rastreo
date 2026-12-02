@@ -7,7 +7,8 @@ import {
   cantidadLote, compararLotesBalanza, formatoKg, nombrePresentacion, PRESENTACIONES, presentacionSugerida, salioSinLotes,
   type LoteCamion,
 } from '@/lib/lotes';
-import { guardarLote, quitarLote, registrarBalanza } from '@/app/(panel)/misiones/acciones';
+import { cargarLoteInventario, guardarLote, quitarLote, registrarBalanza } from '@/app/(panel)/misiones/acciones';
+import CargarDesdeInventario, { type LoteDisponible } from './CargarDesdeInventario';
 
 interface CamionCarga {
   id: string;
@@ -25,7 +26,7 @@ interface CamionCarga {
  * Solo administrador y logística ven los formularios; los demás perfiles ven los datos.
  */
 export default function CargaCamion({
-  camion, misionId, lotes, productos, productoMision, puedeEditar, tolerancia, abierto = false,
+  camion, misionId, lotes, productos, productoMision, puedeEditar, tolerancia, abierto = false, inventario,
 }: {
   camion: CamionCarga;
   misionId: string;
@@ -36,6 +37,8 @@ export default function CargaCamion({
   tolerancia: number;
   /** Abre el bloque (pantalla de almacén). */
   abierto?: boolean;
+  /** B3: lotes con saldo para cargar desde el inventario. */
+  inventario?: { lotes: LoteDisponible[]; bloqueo: boolean; hoy: string };
 }) {
   const comparacion = compararLotesBalanza(camion.kg_lotes, camion.toneladas_cargadas, tolerancia);
   const sinLotes = salioSinLotes(camion);
@@ -76,7 +79,7 @@ export default function CargaCamion({
           <tbody>
             {lotes.map((l) => (
               <tr key={l.id}>
-                <td data-etiqueta="Lote"><strong>{l.lote}</strong></td>
+                <td data-etiqueta="Lote"><strong>{l.lote}</strong>{l.lote_producido_id && <div className="detalle">Del inventario</div>}</td>
                 <td data-etiqueta="Producto">{l.producto?.nombre ?? '—'} · {nombrePresentacion(l.presentacion)}</td>
                 <td data-etiqueta="Producción">{l.fecha_produccion ? new Date(`${l.fecha_produccion}T12:00:00`).toLocaleDateString('es-BO') : '—'}</td>
                 <td data-etiqueta="Cantidad">{cantidadLote(l)}</td>
@@ -107,9 +110,16 @@ export default function CargaCamion({
         </table></div>
       )}
 
-      {puedeEditar && camion.etapa !== 'cancelado' && (
+      {puedeEditar && inventario && camion.etapa !== 'cancelado' && (
         <details className="agregar agregar-carga no-imprimir" open={lotes.length === 0 && camion.etapa === 'programado'}>
-          <summary>Agregar lote</summary>
+          <summary>Cargar lote del inventario</summary>
+          <CargarDesdeInventario lotes={inventario.lotes} bloqueo={inventario.bloqueo} hoy={inventario.hoy}
+            cargar={cargarLoteInventario.bind(null, camion.id, misionId)} />
+        </details>
+      )}
+      {puedeEditar && camion.etapa !== 'cancelado' && (
+        <details className="agregar agregar-carga no-imprimir" open={!inventario && lotes.length === 0 && camion.etapa === 'programado'}>
+          <summary>{inventario ? 'Anotar un lote a mano (no está en el inventario)' : 'Agregar lote'}</summary>
           <FormularioAccion accion={guardarLote.bind(null, camion.id, misionId, null)} boton="Agregar lote" cancelar>
             <div className="rejilla">
               <SelectorProducto productos={productos} actualId={productoMision} obligatorio />

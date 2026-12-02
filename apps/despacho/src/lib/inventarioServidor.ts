@@ -1,0 +1,23 @@
+import 'server-only';
+import type { crearClienteServidor } from '@/lib/supabase/server';
+import { ordenarFefo } from '@/lib/lotesProducidos';
+import type { LoteDisponible } from '@/componentes/CargarDesdeInventario';
+
+type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
+
+/** Lotes con saldo para cargar, primero el que vence antes (B3). Si se da el producto, solo los de ese producto. */
+export async function cargarDisponibles(supabase: Cliente, productoId: string | null): Promise<{ lotes: LoteDisponible[]; bloqueo: boolean }> {
+  let consulta = supabase.from('lotes_producidos')
+    .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, estado, saldo_unidades, saldo_kg, nave, producto:productos(nombre)')
+    .gt('saldo_kg', 0).limit(300);
+  if (productoId) consulta = consulta.eq('producto_id', productoId);
+  const [{ data }, { data: cfg }] = await Promise.all([
+    consulta,
+    supabase.from('configuracion').select('valor').eq('clave', 'lotes_bloquear_no_liberado').maybeSingle(),
+  ]);
+  const lotes = ordenarFefo(((data ?? []) as unknown as (LoteDisponible & { producto: { nombre: string } | null })[])
+    .map((l) => ({ ...l, producto_nombre: l.producto?.nombre ?? '' })));
+  // Liberados primero; dentro de cada grupo, por vencimiento.
+  lotes.sort((a, b) => Number(b.estado === 'liberado') - Number(a.estado === 'liberado'));
+  return { lotes, bloqueo: (cfg as { valor: unknown } | null)?.valor === true };
+}

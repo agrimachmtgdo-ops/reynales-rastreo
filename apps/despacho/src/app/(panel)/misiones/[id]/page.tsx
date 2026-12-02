@@ -12,6 +12,8 @@ import {
 } from '@/lib/tipos';
 import CamposCamion from '@/componentes/CamposCamion';
 import CargaCamion from '@/componentes/CargaCamion';
+import { cargarDisponibles } from '@/lib/inventarioServidor';
+import { hoyBolivia } from '@/lib/reportes';
 import InspeccionCamion from '@/componentes/InspeccionCamion';
 import PruebaEntrega from '@/componentes/PruebaEntrega';
 import { cargarPruebas } from '@/lib/entregaServidor';
@@ -168,7 +170,8 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
   if (e.tipo === 'nota' && typeof d.accion === 'string' && d.accion.startsWith('lote_')) {
     const que = d.accion === 'lote_agregado' ? 'agregó' : d.accion === 'lote_corregido' ? 'corrigió' : 'quitó';
     const cantidad = cantidadLote({ presentacion: String(d.presentacion) as LoteCamion['presentacion'], unidades: d.unidades == null ? null : Number(d.unidades), kg: Number(d.kg) });
-    return `Despacho ${que} el lote ${String(d.lote)} (${nombrePresentacion(String(d.presentacion))}): ${cantidad}.`;
+    const desde = d.inventario === true ? (d.accion === 'lote_quitado' ? ' (volvió al inventario)' : ' del inventario') : '';
+    return `Despacho ${que} el lote ${String(d.lote)}${desde} (${nombrePresentacion(String(d.presentacion))}): ${cantidad}.`;
   }
   if (d.accion === 'inspeccion_aprobado') {
     return `Almacén aprobó la inspección del camión${d.carga_anterior ? ` (carga anterior: ${String(d.carga_anterior)})` : ''}. Puede cargar.`;
@@ -181,6 +184,9 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
   if (d.accion === 'precinto_corregido') return `Se corrigió el precinto: ${String(d.precinto_anterior ?? '—')} → ${String(d.precinto)}.`;
   if (e.tipo === 'incidencia' && d.motivo === 'liberado_por_excepcion') {
     return `El administrador liberó el camión por excepción (sin inspección o sin carga cerrada): ${String(d.nota ?? '')}.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'lote_no_liberado') {
+    return `Alerta: se cargó el lote ${String(d.lote)} que está ${String(d.situacion ?? 'sin liberar')} (modo alerta).`;
   }
   if (e.tipo === 'incidencia' && d.motivo === 'salio_sin_inspeccion') {
     const faltan = Array.isArray(d.faltan) ? (d.faltan as string[]) : [];
@@ -278,7 +284,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const idsFabrica = asignaciones.filter((a) => (a.tramo ?? 1) === 1).map((a) => a.id);
   const [{ data: lotesData }, { data: balanzaData }, { data: permisos }, { data: tolData }, etaRes] = await Promise.all([
     idsFabrica.length
-      ? supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, producto:productos(nombre)')
+      ? supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, lote_producido_id, producto:productos(nombre)')
           .in('asignacion_id', idsFabrica).order('creado_en')
       : Promise.resolve({ data: [] }),
     idsFabrica.length
@@ -296,6 +302,11 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
       .find((b) => b.id === asigId) ?? { ticket_balanza: null, peso_bruto_kg: null, tara_kg: null };
   const editaCarga = permisos.registraCarga;
   const { inspecciones, cierres, obligatoria } = await cargarInspecciones(supabase, idsFabrica);
+  // B3: lotes con saldo del producto de la misión, para cargar desde el inventario.
+  const enFabricaAlguno = asignaciones.some((a) => (a.tramo ?? 1) === 1 && a.etapa === 'programado');
+  const inventario = editaCarga && enFabricaAlguno
+    ? { ...(await cargarDisponibles(supabase, mision.producto_id ?? null)), hoy: hoyBolivia() }
+    : undefined;
   // Prueba de entrega de los camiones del último tramo (null si la base aún no la tiene).
   const idsFinales = asignaciones.filter((a) => !intermedio(a.id) && a.etapa === 'entregado').map((a) => a.id);
   // Conteo en el transbordo: recepción (tramos intermedios) y conteo con lotes (tramos 2 y 3).
@@ -566,6 +577,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             productoMision={m.producto_id}
             puedeEditar={editaCarga}
             tolerancia={toleranciaLotes}
+            inventario={a.etapa === 'programado' ? inventario : undefined}
           />
         )}
         {pruebas && a.etapa === 'entregado' && !intermedio(a.id) && (() => {
