@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { verDocumentosCliente, type DocumentoCliente, type EntregaCliente } from '@/app/seguimiento/[token]/acciones';
 import { formatoHora } from '@/lib/tipos';
+import IconoSeguimiento from './IconoSeguimiento';
 
 const NOMBRE_DOC: Record<string, string> = {
   factura: 'Factura', guia: 'Guía de remisión', dex: 'DEX', certificado_origen: 'Certificado de origen',
@@ -76,23 +77,28 @@ export default function DocumentosCliente({
   const esImagen = (d: DocumentoCliente) => (d.mime ?? '').startsWith('image/');
 
   return (
-    <section className="tarjeta seg-documentos">
-      <h2>Entrega y documentos</h2>
+    <section className="tarjeta-sgc seg-documentos" aria-labelledby="titulo-documentos">
+      <div className="cabeza-documentos-sgc">
+        <span className={`icono-documentos-sgc${docs ? ' abierto' : ''}`}><IconoSeguimiento nombre={docs ? 'documento' : 'candado'} /></span>
+        <span>
+          <h2 id="titulo-documentos">Documentos y entrega</h2>
+          <small>
+            {[cantidadEntregas > 0 && `Prueba de entrega de ${cantidadEntregas} ${cantidadEntregas === 1 ? 'camión' : 'camiones'}`,
+              cantidad > 0 && `${cantidad} ${cantidad === 1 ? 'documento disponible' : 'documentos disponibles'}`].filter(Boolean).join(' · ') || 'Consulta con PIN'}
+          </small>
+        </span>
+      </div>
       {!docs ? (
         hayPin ? (
           <form onSubmit={alEnviar} className="form-pin" noValidate>
-            <p className="ayuda">
-              {[cantidadEntregas > 0 && `Prueba de entrega de ${cantidadEntregas} ${cantidadEntregas === 1 ? 'camión' : 'camiones'}`,
-                cantidad > 0 && `${cantidad} ${cantidad === 1 ? 'documento' : 'documentos'}`].filter(Boolean).join(' y ')}.
-              {' '}Escriba el PIN que le envió Industrias Reynales para verlos.
-            </p>
-            <label htmlFor="pin-cliente" className="etiqueta-campo">PIN</label>
+            <label htmlFor="pin-cliente" className="etiqueta-campo">PIN de 6 dígitos</label>
             <div className="fila-pin">
-              <input id="pin-cliente" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={pin}
+              <input id="pin-cliente" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={pin} placeholder="••••••"
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} aria-describedby="aviso-pin" />
-              <button className="boton" disabled={cargando}>{cargando ? 'Verificando…' : 'Ver'}</button>
+              <button className="boton" disabled={cargando}>{cargando ? 'Verificando…' : 'Ver documentos'}</button>
             </div>
             <p id="aviso-pin" role="status" className={aviso ? 'mensaje-error' : 'solo-lector'}>{aviso}</p>
+            <p className="ayuda">El PIN se lo envía su contacto en Industrias Reynales. Los documentos se muestran solo para consulta.</p>
           </form>
         ) : (
           <p className="ayuda">Su contacto en Industrias Reynales puede habilitar la consulta de documentos y de la prueba de entrega.</p>
