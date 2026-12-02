@@ -38,7 +38,8 @@ export async function registrarLote(_: Resultado | null, f: FormData): Promise<R
       presentacion,
       unidades: presentacion === 'granel' ? null : cantidad,
       kg: presentacion === 'granel' ? cantidad : null,
-      nave: texto(f, 'nave'),
+      // «Otra…» toma el texto escrito a mano.
+      nave: texto(f, 'nave') === '__otra' ? texto(f, 'nave_otra') : texto(f, 'nave'),
       observaciones: texto(f, 'observaciones'),
       inicial: f.get('inicial') === 'on',
     },
