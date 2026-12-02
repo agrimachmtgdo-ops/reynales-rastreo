@@ -210,10 +210,18 @@ export default function FormularioCierre({
           <legend>Sacos cargados <span className="obligatorio" aria-hidden="true">*</span></legend>
           <p className="ayuda-campo">Según los lotes del camión son <strong>{sacos.esperados.toLocaleString('es-BO')}</strong>. Cuéntelos en el camión.</p>
           <div className="rejilla rejilla-2">
-            <label><span className="etiqueta-campo">Sacos o big bags contados <span className="obligatorio" aria-hidden="true">*</span></span>
-              <input value={contados} onChange={(e) => setContados(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4}
-                required aria-required="true" autoComplete="off" placeholder={String(sacos.esperados)} />
-            </label>
+            <div className="campo-contador">
+              <label htmlFor="sacos-contados" className="etiqueta-campo">Sacos o big bags contados <span className="obligatorio" aria-hidden="true">*</span></label>
+              <div className="contador-sacos">
+                <button type="button" className="boton-contador" aria-label="Uno menos" disabled={!nContados}
+                  onClick={() => setContados(String(Math.max(0, (nContados ?? 0) - 1)))}>−</button>
+                <input id="sacos-contados" value={contados} onChange={(e) => setContados(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4}
+                  required aria-required="true" autoComplete="off" placeholder={String(sacos.esperados)} />
+                <button type="button" className="boton-contador" aria-label="Uno más"
+                  onClick={() => setContados(String(nContados == null ? sacos.esperados : Math.min(9999, nContados + 1)))}>+</button>
+              </div>
+              {nContados != null && diferencia === 0 && <span className="ayuda-campo texto-ok">✓ Coincide con los lotes</span>}
+            </div>
             <label><span className="etiqueta-campo">Rotos y repuestos <span className="opcional">(opcional)</span></span>
               <input value={rotos} onChange={(e) => setRotos(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4}
                 autoComplete="off" placeholder="0" />
