@@ -11,6 +11,8 @@ import {
 } from '@/lib/lotesProducidos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
+import CalidadLote from '@/componentes/CalidadLote';
+import { cargarCalidad } from '@/lib/calidadServidor';
 import { ajustarLote, corregirLote } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +32,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
   const [{ data: permisos }, { data: lote }, { data: movs }, { data: config }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
-      .select('*, producto:productos(nombre, vida_util_dias), registro:usuarios!lotes_producidos_registrado_por_fkey(nombre)')
+      .select('*, producto:productos(nombre, vida_util_dias, control_rojo_fenol, intervalo_rojo_fenol_min, control_fisico), registro:usuarios!lotes_producidos_registrado_por_fkey(nombre)')
       .eq('id', id).maybeSingle(),
     supabase.from('movimientos_lote')
       .select('id, tipo, motivo_tipo, unidades, kg, motivo, creado_en, usuario:usuarios!movimientos_lote_registrado_por_fkey(nombre)')
@@ -38,17 +40,18 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_aviso_vencimiento_dias').maybeSingle(),
   ]);
   if (!lote) notFound();
-  const l = lote as unknown as LoteProducido & { producto: { nombre: string; vida_util_dias: number | null } | null; registro: { nombre: string } | null };
+  const l = lote as unknown as LoteProducido & { producto: { nombre: string; vida_util_dias: number | null; control_rojo_fenol: boolean; intervalo_rojo_fenol_min: number | null; control_fisico: boolean } | null; registro: { nombre: string } | null };
   const aviso = Number(config?.valor) > 0 ? Number(config?.valor) : AVISO_VENCIMIENTO_DIAS;
   const v = situacionVencimiento(l.vence, hoyBolivia(), aviso);
   const granel = l.presentacion === 'granel';
   const unidad = granel ? 'kg' : l.presentacion === 'big_bag_1200' ? 'big bags' : 'sacos';
   const movimientos = (movs ?? []) as unknown as Movimiento[];
+  const calidad = await cargarCalidad(supabase, l.id, l.producto_id);
 
   return (
     <section className="tarjeta pagina-ficha-lote">
       <p className="migas"><Link href="/lotes">Lotes</Link> / {l.codigo}</p>
-      {nuevo && <div className="mensaje-ok" role="status">Lote {l.codigo} registrado. {l.estado === 'liberado' ? 'Entró liberado como inventario inicial.' : 'Queda «En producción» hasta que calidad lo libere.'}</div>}
+      {nuevo && <div className="mensaje-ok" role="status">Lote {l.codigo} registrado. {l.estado === 'liberado' ? 'Entró liberado como inventario inicial.' : 'Queda «En producción» hasta que calidad lo libere: registre abajo los controles y el certificado.'}</div>}
       <div className="ficha-lote-cabecera">
         <h1>{l.codigo} · {l.producto?.nombre ?? '—'}</h1>
         <span className={`etiqueta-estado ${claseEstadoLote(l.estado)}`}>{nombreEstadoLote(l.estado)}</span>
@@ -71,7 +74,17 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
         {l.observaciones && <div><dt>Observaciones</dt><dd>{l.observaciones}</dd></div>}
       </dl>
 
-      <p className="nota-estimado">Calidad (rojo fenol, control físico y certificado del laboratorio) y la carga de este lote a los camiones se agregan en las próximas entregas.</p>
+      <CalidadLote
+        loteId={l.id}
+        estado={l.estado}
+        registradoEn={l.creado_en}
+        controlRojoFenol={Boolean(l.producto?.control_rojo_fenol)}
+        intervaloMin={Number(l.producto?.intervalo_rojo_fenol_min) || 120}
+        controlFisico={Boolean(l.producto?.control_fisico)}
+        calidad={calidad}
+        puedeRegistrar={permisos.registraLotes}
+        hoy={hoyBolivia()}
+      />
 
       {permisos.registraLotes && (
         <div className="acciones-ficha-lote no-imprimir">

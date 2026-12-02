@@ -86,3 +86,96 @@ export async function ajustarLote(loteId: string, granel: boolean, _: Resultado 
   const que = granel ? `${cantidad.toLocaleString('es-BO')} kg` : `${cantidad.toLocaleString('es-BO')} ${cantidad === 1 ? 'unidad' : 'unidades'}`;
   return { ok: true, mensaje: `Ajuste guardado: ${signo > 0 ? 'entraron' : 'salieron'} ${que}.` };
 }
+
+/** Prueba de rojo fenol (las fotos ya están subidas en calidad/<lote>/). */
+export async function registrarRojoFenol(loteId: string, resultado: string, fotos: string[], nota: string | null): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('registrar_rojo_fenol', { p_lote: loteId, p_resultado: resultado, p_fotos: fotos, p_nota: nota });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/lotes', 'layout');
+  return {
+    ok: true,
+    mensaje: resultado === 'crudo' ? 'Prueba guardada. El lote quedó RETENIDO por «Crudo»; avise a calidad.'
+      : resultado === 'revisar' ? 'Prueba guardada con «Revisar»: el laboratorio lo confirma.'
+      : 'Prueba guardada: «Adecuado».',
+  };
+}
+
+export interface DatosAnalisis {
+  laboratorio: string | null;
+  numero_informe: string | null;
+  fecha_muestra: string | null;
+  valores: Record<string, string | boolean>;
+  archivos: string[];
+  nota: string | null;
+}
+
+/** Control en planta o informe de laboratorio (los archivos ya están subidos). */
+export async function registrarAnalisis(loteId: string, tipo: 'planta' | 'laboratorio', d: DatosAnalisis): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('registrar_analisis', { p_lote: loteId, p_tipo: tipo, p_datos: d });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/lotes', 'layout');
+  const [{ data: a }, { data: l }] = await Promise.all([
+    supabase.from('analisis_lote').select('fuera_limite').eq('id', data).maybeSingle(),
+    supabase.from('lotes_producidos').select('estado').eq('id', loteId).maybeSingle(),
+  ]);
+  const fuera = (a?.fuera_limite ?? []) as string[];
+  if (l?.estado === 'retenido' && fuera.length) return { ok: true, mensaje: `Guardado. El lote quedó RETENIDO: ${fuera.join(', ')} fuera de límite.` };
+  if (fuera.length) return { ok: true, mensaje: `Guardado. Fuera de límite: ${fuera.join(', ')}. Para liberar habrá que escribir el motivo.` };
+  return { ok: true, mensaje: 'Guardado: todos los valores están dentro de límite.' };
+}
+
+/** Liberar o retener el lote. */
+export async function decidirLote(loteId: string, decision: 'liberar' | 'retener', _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('decidir_lote', { p_lote: loteId, p_decision: decision, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: error.message, campo: /motivo/i.test(error.message) ? 'motivo' : undefined, errorCampo: /motivo/i.test(error.message) ? 'Escriba el motivo.' : undefined };
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: decision === 'liberar' ? 'Lote liberado: ya se puede cargar.' : 'Lote retenido. No se debe cargar hasta liberarlo.' };
+}
+
+/** LOGÍSTICA O ADMINISTRADOR: agrega o cambia un parámetro de la plantilla de análisis. */
+export async function guardarParametro(parametroId: string | null, productoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const nombre = texto(f, 'nombre');
+  if (!nombre) return { ok: false, mensaje: 'Escriba el nombre del parámetro.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
+  const tipo = texto(f, 'tipo') === 'si_no' ? 'si_no' : 'numero';
+  const minimo = tipo === 'numero' ? numero(f, 'minimo') : null;
+  const maximo = tipo === 'numero' ? numero(f, 'maximo') : null;
+  if (Number.isNaN(minimo) || Number.isNaN(maximo)) return { ok: false, mensaje: 'El mínimo y el máximo deben ser números.' };
+  if (minimo != null && maximo != null && minimo > maximo) return { ok: false, mensaje: 'El mínimo no puede ser mayor que el máximo.' };
+  const aceptadoTexto = texto(f, 'aceptado');
+  const fila = {
+    producto_id: productoId,
+    momento: texto(f, 'momento') === 'planta' ? 'planta' : 'laboratorio',
+    nombre,
+    unidad: tipo === 'numero' ? texto(f, 'unidad') : null,
+    tipo,
+    minimo,
+    maximo,
+    aceptado: tipo === 'si_no' && aceptadoTexto ? aceptadoTexto === 'si' : null,
+    referencia: texto(f, 'referencia'),
+    obligatorio: f.get('obligatorio') === 'on',
+    retiene: f.get('retiene') === 'on',
+    orden: numero(f, 'orden') ?? 0,
+  };
+  const supabase = await crearClienteServidor();
+  const { error } = parametroId
+    ? await supabase.from('parametros_analisis').update(fila).eq('id', parametroId)
+    : await supabase.from('parametros_analisis').insert(fila);
+  if (error) {
+    return { ok: false, mensaje: error.code === '23505' ? 'Ya hay un parámetro con ese nombre para este producto.' : error.code === '42501' ? 'Solo logística o el administrador cambian la plantilla.' : error.message };
+  }
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: parametroId ? 'Parámetro actualizado.' : 'Parámetro agregado a la plantilla.' };
+}
+
+/** Activa o quita un parámetro (no se borra: los análisis anteriores lo siguen mostrando). */
+export async function alternarParametro(parametroId: string, activo: boolean, _?: Resultado | null, __?: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.from('parametros_analisis').update({ activo }).eq('id', parametroId);
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: activo ? 'Parámetro activado.' : 'Parámetro quitado de la plantilla.' };
+}
