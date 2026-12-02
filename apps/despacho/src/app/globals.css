@@ -3463,3 +3463,9 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 @media print {
   .barra-whatsapp-sgc, .acciones-cabecera-sgc .boton, .contacto-sgc { display: none !important; }
 }
+
+/* Almacén · tarjeta del camión (Fase A2) */
+.diferencia-peso { color: var(--verde); font-weight: 600; }
+.diferencia-peso.fuera { color: var(--rojo); }
+.falta-salir { font-size: 13.5px; color: var(--rojo); font-weight: 500; }
+.falta-salir.solo-docs { color: #9a7200; }
