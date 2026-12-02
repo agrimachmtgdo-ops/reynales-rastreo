@@ -3,7 +3,7 @@
  * entregó, el saldo y lo atrasado. Se calcula con los mismos datos y reglas que la página del pedido
  * (resumenDespacho): un camión sin peso de balanza se estima con las toneladas del envío.
  */
-import { resumenDespacho, sumarDias, TOLERANCIA, TONELADAS_POR_CAMION, type CamionDespacho } from './pedidos';
+import { formatoFecha, resumenDespacho, sumarDias, TOLERANCIA, type CamionDespacho } from './pedidos';
 
 export interface EnvioCartera {
   id: string;
@@ -41,10 +41,15 @@ export interface CalculoEnvio {
   entregadas: number;
   saldo: number;
   camionesSalidos: number;
+  camionesAsignados: number;
   camionesNecesarios: number;
+  /** Camiones que salieron sin ticket de balanza (su peso es estimado). */
+  estimados: number;
   abierto: boolean;
   atrasado: boolean;
   diasAtraso: number;
+  /** Motivos de riesgo del envío (vacío si no está en riesgo). */
+  motivos: string[];
   enRiesgo: boolean;
 }
 
@@ -61,28 +66,60 @@ export interface CalculoPedido {
   atrasado: boolean;
   enviosAtrasados: number;
   proxima: string | null;
+  /** Próxima fecha de carga con camiones por salir. */
+  proximaCarga: string | null;
+  estimados: number;
+  /** Motivos de riesgo del pedido, con el envío al que se refieren. */
+  riesgos: string[];
+  enRiesgo: boolean;
   envios: CalculoEnvio[];
 }
 
 const dias = (desde: string, hasta: string) => Math.round((Date.parse(hasta) - Date.parse(desde)) / 86_400_000);
 
-/** Días de aviso para «en riesgo»: vence pronto y todavía no salió ningún camión. */
-export const DIAS_RIESGO = 7;
+/** Días de aviso antes de la carga: si faltan camiones asignados, el envío queda en riesgo. */
+export const DIAS_AVISO_CARGA = 2;
 
+const ddmm = (f: string) => formatoFecha(f).slice(0, 5);
+
+/**
+ * Envío en riesgo (con saldo y abierto) si:
+ *  (a) su fecha de carga ya pasó y faltan camiones por salir;
+ *  (b) carga dentro de DIAS_AVISO_CARGA días y le faltan camiones asignados;
+ *  (c) su entrega cae después de la fecha límite del pedido.
+ */
 export function calcularEnvio(e: EnvioCartera, pedido: PedidoCartera, hoy: string): CalculoEnvio {
   const r = resumenDespacho(Number(e.toneladas), e.camiones_necesarios, e.camiones);
   const abierto = ABIERTO.has(e.estado);
   const saldo = e.estado === 'cumplido' || e.estado === 'cancelado' ? 0 : r.saldo;
   const atrasado = abierto && saldo > r.programadas * TOLERANCIA && e.entrega_vigente < hoy;
+  const motivos: string[] = [];
+  const carga = e.fecha_carga_planificada;
+  if (abierto && saldo > r.programadas * TOLERANCIA) {
+    if (carga && carga < hoy && r.camionesSalidos < r.camionesNecesarios) {
+      motivos.push(`Carga del ${ddmm(carga)} atrasada: salieron ${r.camionesSalidos} de ${r.camionesNecesarios} camiones`);
+    } else if (carga && carga >= hoy && carga <= sumarDias(hoy, DIAS_AVISO_CARGA) && r.camionesAsignados < r.camionesNecesarios) {
+      const cuando = carga === hoy ? 'hoy' : carga === sumarDias(hoy, 1) ? 'mañana' : `el ${ddmm(carga)}`;
+      motivos.push(r.camionesAsignados === 0
+        ? `Carga ${cuando} sin camión asignado`
+        : `Carga ${cuando} con ${r.camionesAsignados} de ${r.camionesNecesarios} camiones asignados`);
+    }
+    if (pedido.entrega_hasta && e.entrega_vigente > pedido.entrega_hasta) {
+      motivos.push(`Entrega ${ddmm(e.entrega_vigente)}, después de la fecha límite (${ddmm(pedido.entrega_hasta)})`);
+    }
+  }
   return {
     envio: e, pedido,
     programadas: e.estado === 'cancelado' ? 0 : r.programadas,
     enviadas: r.enviadas, entregadas: r.entregadas, saldo,
     camionesSalidos: r.camionesSalidos,
-    camionesNecesarios: Math.max(1, e.camiones_necesarios || Math.ceil(r.programadas / TONELADAS_POR_CAMION) || 1),
+    camionesAsignados: r.camionesAsignados,
+    camionesNecesarios: r.camionesNecesarios,
+    estimados: r.estimados,
     abierto, atrasado,
     diasAtraso: atrasado ? dias(e.entrega_vigente, hoy) : 0,
-    enRiesgo: abierto && !atrasado && r.camionesSalidos === 0 && e.entrega_vigente <= sumarDias(hoy, DIAS_RIESGO),
+    motivos,
+    enRiesgo: motivos.length > 0,
   };
 }
 
@@ -95,6 +132,11 @@ export function calcularPedido(p: PedidoCartera, hoy: string): CalculoPedido {
   const saldo = Math.max(0, pedidas - enviadas);
   const enviosAtrasados = envios.filter((e) => e.atrasado).length;
   const vencido = !!p.entrega_hasta && p.entrega_hasta < hoy && saldo > pedidas * TOLERANCIA;
+  // (d) fecha límite vencida con saldo, más los motivos de cada envío.
+  const riesgos = [
+    ...(vencido ? [`Fecha límite vencida (${formatoFecha(p.entrega_hasta)}) con ${Math.round(saldo)} t por enviar`] : []),
+    ...envios.flatMap((e) => e.motivos.map((m) => `Envío ${e.envio.numero}: ${m}`)),
+  ];
   return {
     pedido: p, pedidas, programadas,
     sinProgramar: Math.max(0, pedidas - programadas) > pedidas * TOLERANCIA ? pedidas - programadas : 0,
@@ -103,6 +145,11 @@ export function calcularPedido(p: PedidoCartera, hoy: string): CalculoPedido {
     atrasado: enviosAtrasados > 0 || vencido,
     enviosAtrasados,
     proxima: envios.filter((e) => e.abierto && e.saldo > 0).map((e) => e.envio.entrega_vigente).sort().at(0) ?? null,
+    proximaCarga: envios.filter((e) => e.abierto && e.saldo > 0 && e.camionesSalidos < e.camionesNecesarios && e.envio.fecha_carga_planificada)
+      .map((e) => e.envio.fecha_carga_planificada!).sort().at(0) ?? null,
+    estimados: envios.reduce((t, e) => t + e.estimados, 0),
+    riesgos,
+    enRiesgo: riesgos.length > 0,
     envios,
   };
 }
@@ -170,6 +217,6 @@ export function resumirCartera(pedidos: CalculoPedido[]) {
     saldo: pedidos.reduce((t, p) => t + p.saldo, 0),
     sinProgramar: pedidos.reduce((t, p) => t + p.sinProgramar, 0),
     atrasados: pedidos.filter((p) => p.atrasado).length,
-    enRiesgo: pedidos.filter((p) => p.envios.some((e) => e.enRiesgo)).length,
+    enRiesgo: pedidos.filter((p) => p.enRiesgo).length,
   };
 }

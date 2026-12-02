@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarCartera } from '@/lib/carteraServidor';
 import {
-  calcularPedido, carteraPor, cargasVencidas, DIAS_RIESGO, proximasCargas, resumirCartera, type CalculoPedido, type GrupoCartera,
+  calcularPedido, carteraPor, cargasVencidas, DIAS_AVISO_CARGA, proximasCargas, resumirCartera, type CalculoPedido, type GrupoCartera,
 } from '@/lib/cartera';
 import { ESTADO_PEDIDO, formatoFecha, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { hoyBolivia } from '@/lib/reportes';
@@ -154,7 +154,7 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
             </a>
             <a href="#atencion" className={`aviso-cartera riesgo${r.enRiesgo ? '' : ' sin-casos'}`}>
               <b>{r.enRiesgo}</b>
-              <span><strong>En riesgo</strong><small>Vencen en {DIAS_RIESGO} días y no salió ningún camión</small></span>
+              <span><strong>En riesgo</strong><small>Carga atrasada, carga en {DIAS_AVISO_CARGA} días sin camiones o entrega después del límite</small></span>
             </a>
             <a href="#atencion" className={`aviso-cartera sin-programar${r.sinProgramar ? '' : ' sin-casos'}`}>
               <b>{tn(r.sinProgramar).replace(' t', '')}<small>t</small></b>
@@ -198,17 +198,18 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
               )}
               {riesgo.length > 0 && (
                 <>
-                  <h3>En riesgo: vencen en {DIAS_RIESGO} días y no salió ningún camión ({riesgo.length})</h3>
+                  <h3>Envíos en riesgo ({riesgo.length})</h3>
                   <div className="tabla-desplazable"><table className="tabla-tarjetas">
-                    <thead><tr><th>Envío</th><th>Cliente</th><th>Vence</th><th>Carga planificada</th><th className="numero">Toneladas</th><th className="numero">Camiones</th></tr></thead>
+                    <thead><tr><th>Envío</th><th>Cliente</th><th>Motivo</th><th>Vence</th><th>Carga planificada</th><th className="numero">Toneladas</th><th className="numero">Camiones asignados</th></tr></thead>
                     <tbody>{riesgo.map((e) => (
                       <tr key={e.envio.id}>
                         <td><Link href={`/programa/${e.envio.id}`}>{e.pedido.codigo} · envío {e.envio.numero}</Link></td>
                         <td data-etiqueta="Cliente">{e.pedido.cliente}</td>
+                        <td data-etiqueta="Motivo">{e.motivos.join(' · ')}</td>
                         <td data-etiqueta="Vence">{formatoFecha(e.envio.entrega_vigente)}</td>
                         <td data-etiqueta="Carga planificada">{formatoFecha(e.envio.fecha_carga_planificada)}</td>
                         <td data-etiqueta="Toneladas" className="numero">{tn(e.saldo)}</td>
-                        <td data-etiqueta="Camiones" className="numero">{e.camionesNecesarios}</td>
+                        <td data-etiqueta="Camiones asignados" className="numero">{e.camionesAsignados} de {e.camionesNecesarios}</td>
                       </tr>
                     ))}</tbody>
                   </table></div>

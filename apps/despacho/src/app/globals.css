@@ -4028,6 +4028,11 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .cuadrilla-cierre .monto-estiba p { margin: 0 0 2px; }
 .datos-resumen .parte-estiba { display: block; }
 
+/* Ficha del pedido: motivos de riesgo (mismas reglas que Pedidos y Cartera). */
+.aviso-riesgo-pedido { margin-top: 12px; border-left: 4px solid var(--rojo); }
+.aviso-riesgo-pedido ul { margin: 6px 0 0; padding-left: 20px; }
+.aviso-riesgo-pedido li { margin: 2px 0; }
+
 /* Precintos y muestras · v2 corregido */
 .pagina-precintos .cabecera-estiba { align-items: flex-end; }
 .pagina-precintos .tarjeta-estiba .cabeza-tarjeta-estiba, .pagina-precintos .columna-estiba .cabeza-tarjeta-estiba { margin: 0 0 14px; padding: 0; border-bottom: 0; }
