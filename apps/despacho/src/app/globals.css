@@ -2282,7 +2282,7 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
 }
 .enlace-plantilla:hover { background: #efe8dc; }
 
-.cifras-pedidos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cifras-pedidos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .cifra-pedido {
   display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 20px;
   background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio);
@@ -2354,6 +2354,30 @@ td:first-child > a.celda-cliente { font-weight: 400; }
 }
 .pie-tabla-pedidos strong { color: var(--tinta); }
 
+/* Pedidos: avance real (entregado / en camino / por enviar), saldo y riesgo. */
+.cifra-pedido.cifra-saldo-pedidos { border-width: 2px; }
+.cifra-pedido .enlace-riesgo { color: var(--rojo); font-weight: 700; }
+.celda-avance-pedido { display: flex; flex-direction: column; gap: 6px; min-width: 210px; }
+.celda-avance-pedido .sub-celda { white-space: normal; }
+.cifras-programado .pct-cero { color: var(--gris); font-weight: 700; }
+.barra-avance-pedido { display: flex; width: 100%; height: 8px; border-radius: 999px; background: #ece4d6; overflow: hidden; }
+.barra-avance-pedido .parte { display: block; height: 100%; }
+.barra-avance-pedido .entregado, .leyenda-pedidos .muestra.entregado { background: var(--verde, #00963F); }
+.barra-avance-pedido .en-camino, .leyenda-pedidos .muestra.en-camino { background: #7fcb9f; }
+.leyenda-pedidos { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+.leyenda-pedidos > span { display: inline-flex; align-items: center; gap: 6px; }
+.leyenda-pedidos .muestra { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.leyenda-pedidos .muestra.por-enviar { background: #ece4d6; }
+.celda-saldo { display: flex; flex-direction: column; min-width: 120px; }
+.celda-saldo strong { font-size: 17px; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.celda-saldo.en-riesgo strong, .tabla-pedidos .sub-celda.motivo-riesgo { color: var(--rojo); }
+.tabla-pedidos .sub-celda.motivo-riesgo { white-space: normal; font-weight: 600; max-width: 220px; }
+.tabla-pedidos tbody tr.fila-riesgo td { background: #fdf1ef; }
+.tabla-pedidos tbody tr.fila-riesgo td:first-child { box-shadow: inset 4px 0 0 var(--rojo); }
+.tabla-pedidos tbody tr.fila-riesgo:hover td { background: #fbe7e4; }
+.segmento-estado a.con-riesgo { color: var(--rojo); }
+
+@media (max-width: 1280px) { .cifras-pedidos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1100px) { .cifras-pedidos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
   .cabecera-pagina .botones { width: 100%; }
@@ -2374,6 +2398,13 @@ td:first-child > a.celda-cliente { font-weight: 400; }
   .tabla-pedidos .sub-celda { display: inline; margin-left: 6px; }
   .celda-cliente .sub-celda { display: block; margin-left: 0; }
   .celda-programado { min-width: 0; width: 60%; }
+  .celda-avance-pedido { min-width: 0; width: 100%; }
+  .celda-saldo { min-width: 0; flex-direction: row; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .tabla-pedidos tbody tr.fila-riesgo { border-left: 4px solid var(--rojo); }
+  .tabla-pedidos tbody tr.fila-riesgo td:first-child { box-shadow: none; }
+  .segmento-estado { overflow-x: auto; }
+  .segmento-estado a { flex: 1 0 auto; white-space: nowrap; }
+  .leyenda-pedidos { gap: 4px 10px; }
   .pie-tabla-pedidos { border-radius: 10px; border: 1px solid var(--borde); }
 }
 @media print {
