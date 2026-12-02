@@ -52,7 +52,7 @@ export const MAX_POSICIONES_POR_LOTE = 500;
  * Intervalos de captura y envío, en segundos (ver "Consumo mínimo de datos" en el plan).
  */
 export const INTERVALOS = {
-  capturaEnMovimientoS: 45,
+  capturaEnMovimientoS: 20,
   distanciaMinimaM: 75,
   envioNormalS: 150,
   envioPeruS: 300,
