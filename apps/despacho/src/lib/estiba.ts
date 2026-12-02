@@ -6,6 +6,9 @@
 export type PresentacionEstiba = 'saco_50' | 'saco_40' | 'big_bag_1200' | 'granel';
 export type Unidades = Partial<Record<PresentacionEstiba, number>>;
 export type Tarifas = Partial<Record<PresentacionEstiba, number>>;
+/** planta: personal propio en su horario, no cobra estiba. externa: cobra por saco. */
+export type TipoCuadrilla = 'planta' | 'externa';
+export const TEXTO_TIPO: Record<TipoCuadrilla, string> = { planta: 'Planta', externa: 'Externa' };
 
 export const PRESENTACIONES_ESTIBA: { id: PresentacionEstiba; nombre: string; unidad: string; uno: string; tarifa: string }[] = [
   { id: 'saco_50', nombre: 'Saco de 50 kg', unidad: 'sacos de 50 kg', uno: 'saco de 50 kg', tarifa: 'Bs por saco' },
@@ -17,10 +20,12 @@ export const PRESENTACIONES_ESTIBA: { id: PresentacionEstiba; nombre: string; un
 export interface CamionEstiba {
   asignacion_id: string; mision_id: string; mision: string; placa: string | null; fin_carga: string;
   unidades: Unidades; monto?: number | null;
+  /** Relevo: nombre de la otra cuadrilla que cargó el mismo camión. */
+  compartido_con?: string | null;
 }
 export interface AjusteEstiba { id: string; monto: number; motivo: string; creado_en: string }
 export interface CuadrillaLiquidacion {
-  cuadrilla_id: string; nombre: string; jefe: string; camiones: number; unidades: Unidades; sin_tarifa: boolean;
+  cuadrilla_id: string; nombre: string; jefe: string; tipo?: TipoCuadrilla; camiones: number; unidades: Unidades; sin_tarifa: boolean;
   detalle: CamionEstiba[]; monto?: number | null; ajustes?: AjusteEstiba[] | null; total?: number | null;
   pagada_en?: string | null; pagada_por?: string | null;
 }
@@ -105,3 +110,31 @@ export function sumarUnidades(lista: Unidades[]): Unidades {
   for (const u of lista) for (const [p, n] of Object.entries(u) as [PresentacionEstiba, number][]) r[p] = (r[p] ?? 0) + Number(n);
   return r;
 }
+
+/**
+ * Relevo de cuadrilla (igual que reparto_estiba en la base): la primera se lleva `sacosPrimera`
+ * repartidos entre presentaciones en la proporción de los lotes (la última presentación ajusta para
+ * que sumen justo); la segunda, el resto. El granel va entero a la segunda (la que cerró la carga).
+ */
+export function repartoRelevo(u: Unidades, sacosPrimera: number): { primera: Unidades; segunda: Unidades } {
+  const orden: PresentacionEstiba[] = ['saco_50', 'saco_40', 'big_bag_1200'];
+  const conSacos = orden.filter((p) => (u[p] ?? 0) > 0);
+  const total = conSacos.reduce((s, p) => s + (u[p] ?? 0), 0);
+  const k = Math.max(0, Math.min(sacosPrimera, total));
+  const primera: Unidades = {};
+  const segunda: Unidades = {};
+  let asignados = 0;
+  conSacos.forEach((p, i) => {
+    const n = u[p] ?? 0;
+    let q = i === conSacos.length - 1 ? k - asignados : Math.round((n * k) / total);
+    q = Math.max(0, Math.min(n, q));
+    asignados += q;
+    if (q > 0) primera[p] = q;
+    if (n - q > 0) segunda[p] = n - q;
+  });
+  if (u.granel) segunda.granel = u.granel;
+  return { primera, segunda };
+}
+
+/** Monto de una cuadrilla: las de planta no cobran estiba (Bs 0). */
+export const montoCuadrilla = (u: Unidades, t: Tarifas, tipo: TipoCuadrilla | null | undefined) => (tipo === 'planta' ? 0 : montoEstiba(u, t));

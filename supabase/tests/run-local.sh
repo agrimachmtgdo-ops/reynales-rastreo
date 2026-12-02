@@ -53,6 +53,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270126000100_lista_empaque_cliente.sql ]] && continue
   [[ "$f" == *20270127000100_almacen_indicadores.sql ]] && continue
   [[ "$f" == *20270128000100_estiba.sql ]] && continue
+  [[ "$f" == *20270129000100_estiba_relevo.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done

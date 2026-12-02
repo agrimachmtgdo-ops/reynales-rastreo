@@ -28,9 +28,9 @@ export async function GET(peticion: Request) {
   const filas: string[] = [
     linea([`Liquidación de estiba · semana del ${textoSemana(semana)}`]),
     '',
-    linea(['Cuadrilla', 'Jefe', 'Camiones', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Por carga (Bs)', 'Ajustes (Bs)', 'Total (Bs)', 'Estado', 'Pagada por']),
+    linea(['Cuadrilla', 'Tipo', 'Jefe', 'Camiones', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Por carga (Bs)', 'Ajustes (Bs)', 'Total (Bs)', 'Estado', 'Pagada por']),
     ...liq.cuadrillas.map((c) => linea([
-      c.nombre, c.jefe, c.camiones, ...u(c.unidades), num(c.monto), num((c.ajustes ?? []).reduce((s, a) => s + Number(a.monto), 0)), num(c.total),
+      c.nombre, c.tipo === 'planta' ? 'Planta (no cobra)' : 'Externa', c.jefe, c.camiones, ...u(c.unidades), num(c.monto), num((c.ajustes ?? []).reduce((s, a) => s + Number(a.monto), 0)), num(c.total),
       c.pagada_en ? `Pagada ${fechaHoraBolivia(c.pagada_en)}` : 'Por pagar', c.pagada_por ?? '',
     ])),
     '',
@@ -39,9 +39,9 @@ export async function GET(peticion: Request) {
     ...liq.cuadrillas.flatMap((c) => (c.ajustes ?? []).map((a) => linea([c.nombre, num(a.monto), a.motivo]))),
     '',
     linea(['Detalle por camión']),
-    linea(['Cuadrilla', 'Cierre de carga', 'Placa', 'Misión', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Monto (Bs)']),
-    ...liq.cuadrillas.flatMap((c) => c.detalle.map((d) => linea([c.nombre, fechaHoraBolivia(d.fin_carga), d.placa ?? '', d.mision, ...u(d.unidades), num(d.monto)]))),
-    ...liq.sin_cuadrilla.map((d) => linea(['(sin cuadrilla)', fechaHoraBolivia(d.fin_carga), d.placa ?? '', d.mision, ...u(d.unidades), ''])),
+    linea(['Cuadrilla', 'Cierre de carga', 'Placa', 'Misión', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Monto (Bs)', 'Compartido con']),
+    ...liq.cuadrillas.flatMap((c) => c.detalle.map((d) => linea([c.nombre, fechaHoraBolivia(d.fin_carga), d.placa ?? '', d.mision, ...u(d.unidades), num(d.monto), d.compartido_con ?? '']))),
+    ...liq.sin_cuadrilla.map((d) => linea(['(sin cuadrilla)', fechaHoraBolivia(d.fin_carga), d.placa ?? '', d.mision, ...u(d.unidades), '', ''])),
   ];
   return new Response('﻿' + filas.join('\r\n'), {
     headers: {

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
 import { MAXIMO_PRECINTOS, normalizarPrecinto, POSICIONES, precintoValido, type Posicion } from '@/lib/inspeccion';
 import type { DatosCierre } from '@/app/(panel)/almacen/acciones';
-import { bs, montoEstiba, textoUnidades, unidadesEstiba, type Tarifas } from '@/lib/estiba';
+import { bs, montoCuadrilla, repartoRelevo, textoUnidades, unidadesEstiba, type Tarifas, type TipoCuadrilla, type Unidades } from '@/lib/estiba';
 import type { Resultado } from '@/app/(panel)/misiones/acciones';
 
 const MAXIMO_FOTOS = 4;
@@ -14,11 +14,22 @@ interface Fila { numero: string; posicion: Posicion }
 export interface SacosCamion { esperados: number; lotes: string[]; contados: number | null; rotos: number | null; lote: string | null }
 /** D2: cuadrillas activas, la ya elegida, si es obligatoria, y (solo para quien ve costos) las tarifas. */
 export interface EstibaCierre {
-  cuadrillas: { id: string; nombre: string; jefe: string }[];
+  cuadrillas: { id: string; nombre: string; jefe: string; tipo: TipoCuadrilla }[];
   actual: string | null;
+  /** Relevo ya guardado: cuadrilla que continuó, sacos de la primera y hora (ISO). */
+  relevo?: { cuadrilla: string; sacos: number | null; hora: string | null } | null;
   obligatoria: boolean;
   tarifas: Tarifas | null;
   lotes: { presentacion: string; unidades: number | null; kg: number }[];
+}
+
+const ZONA = 'America/La_Paz';
+/** «14:30» en hora de Bolivia. */
+const horaBolivia = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: ZONA, hour: '2-digit', minute: '2-digit' });
+/** Fecha y hora de Bolivia (UTC−4, sin horario de verano) a ISO, en el día de `base` o de hoy. */
+function isoBolivia(hora: string, base: string | null): string {
+  const dia = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA }).format(base ? new Date(base) : new Date());
+  return `${dia}T${hora}:00-04:00`;
 }
 
 /** Elegir o tomar fotos de un tipo (precinto puesto o carga estibada), con miniaturas. */
@@ -98,11 +109,27 @@ export default function FormularioCierre({
   const nContados = contados.trim() === '' ? null : Number(contados);
   const nRotos = rotos.trim() === '' ? 0 : Number(rotos);
   const [cuadrilla, setCuadrilla] = useState(estiba?.actual ?? '');
+  const [conRelevo, setConRelevo] = useState(Boolean(estiba?.relevo));
+  const [relevo, setRelevo] = useState(estiba?.relevo?.cuadrilla ?? '');
+  const [sacosPrimera, setSacosPrimera] = useState(estiba?.relevo?.sacos ? String(estiba.relevo.sacos) : '');
+  const [horaRelevo, setHoraRelevo] = useState(estiba?.relevo?.hora ? horaBolivia(estiba.relevo.hora) : '');
+  const nPrimera = sacosPrimera.trim() === '' ? null : Number(sacosPrimera);
+  const totalSacos = sacos ? (nContados != null && Number.isInteger(nContados) ? nContados : sacos.esperados) : 0;
+  const tipoDe = (id: string) => estiba?.cuadrillas.find((q) => q.id === id)?.tipo;
+  const nombreDe = (id: string) => estiba?.cuadrillas.find((q) => q.id === id)?.nombre ?? 'Cuadrilla';
+  /** Lo que se paga a cada cuadrilla (montos solo para quien ve costos; la de planta no cobra). */
   const pago = useMemo(() => {
-    if (!estiba?.tarifas) return null;
+    if (!estiba || !cuadrilla) return [];
     const u = unidadesEstiba(estiba.lotes, sacos && nContados != null && Number.isInteger(nContados) ? nContados : null);
-    return { texto: textoUnidades(u), monto: montoEstiba(u, estiba.tarifas) };
-  }, [estiba, sacos, nContados]);
+    const partes: { id: string; u: Unidades }[] = conRelevo && relevo
+      ? (() => { const r = repartoRelevo(u, nPrimera ?? 0); return [{ id: cuadrilla, u: r.primera }, { id: relevo, u: r.segunda }]; })()
+      : [{ id: cuadrilla, u }];
+    return partes.map((x) => ({
+      nombre: nombreDe(x.id), planta: tipoDe(x.id) === 'planta', texto: textoUnidades(x.u),
+      monto: estiba.tarifas ? montoCuadrilla(x.u, estiba.tarifas, tipoDe(x.id)) : undefined,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estiba, sacos, nContados, cuadrilla, conRelevo, relevo, nPrimera]);
   const diferencia = sacos && nContados != null && Number.isInteger(nContados) ? nContados - sacos.esperados : 0;
 
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((f) => f.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
@@ -126,6 +153,14 @@ export default function FormularioCierre({
     }
     if (estiba?.obligatoria && !cuadrilla) {
       return setEstado({ tipo: 'error', texto: 'Elija la cuadrilla de estiba: es obligatoria.' });
+    }
+    if (conRelevo) {
+      if (!cuadrilla) return setEstado({ tipo: 'error', texto: 'Elija primero la cuadrilla que empezó a cargar.' });
+      if (!relevo) return setEstado({ tipo: 'error', texto: 'Elija la cuadrilla que continuó la carga.' });
+      if (relevo === cuadrilla) return setEstado({ tipo: 'error', texto: 'La cuadrilla del relevo debe ser otra que la que empezó.' });
+      if (totalSacos > 0 && (nPrimera == null || !Number.isInteger(nPrimera) || nPrimera < 1 || nPrimera >= totalSacos)) {
+        return setEstado({ tipo: 'error', texto: `Los sacos de la primera cuadrilla van de 1 a ${(totalSacos - 1).toLocaleString('es-BO')} (si cargó todo, no hubo relevo).` });
+      }
     }
     if (obligatorias && (fotosPrevias.precinto + fotosPrecinto.length === 0 || fotosPrevias.carga + fotosCarga.length === 0)) {
       return setEstado({ tipo: 'error', texto: 'Agregue la foto del precinto puesto y la de la carga estibada: son obligatorias.' });
@@ -155,6 +190,9 @@ export default function FormularioCierre({
         fotosCarga: rutasCarga,
         sacos: sacos && nContados != null ? { contados: nContados, rotos: nRotos, loteRepuesto: nRotos > 0 ? loteRepuesto || null : null } : null,
         cuadrilla: cuadrilla || null,
+        relevo: !estiba ? undefined : conRelevo && cuadrilla && relevo
+          ? { cuadrilla: relevo, sacos: totalSacos > 0 ? nPrimera : null, hora: horaRelevo ? isoBolivia(horaRelevo, estiba.relevo?.hora ?? null) : null }
+          : null,
       });
       setEstado({ tipo: r.ok ? 'ok' : 'error', texto: r.mensaje });
       if (r.ok) {
@@ -249,13 +287,57 @@ export default function FormularioCierre({
           <label><span className="solo-lector">Cuadrilla que cargó el camión</span>
             <select value={cuadrilla} onChange={(e) => setCuadrilla(e.target.value)} aria-label="Cuadrilla que cargó el camión">
               <option value="">{estiba.obligatoria ? 'Elija la cuadrilla' : 'Sin elegir (queda una alerta)'}</option>
-              {estiba.cuadrillas.map((q) => <option key={q.id} value={q.id}>{q.nombre} ({q.jefe})</option>)}
+              {estiba.cuadrillas.map((q) => <option key={q.id} value={q.id}>{q.nombre} ({q.jefe}){q.tipo === 'planta' ? ' · planta' : ''}</option>)}
             </select>
           </label>
+          {cuadrilla && estiba.cuadrillas.length > 1 && (
+            <label className="casilla casilla-secundaria">
+              <input type="checkbox" checked={conRelevo} onChange={(e) => setConRelevo(e.target.checked)} />
+              <span>Hubo relevo de cuadrilla
+                <span className="ayuda-campo">Otra cuadrilla continuó la carga (por ejemplo, la externa al terminar el horario de planta).</span></span>
+            </label>
+          )}
+          {cuadrilla && conRelevo && (
+            <div className="relevo-cierre">
+              <label><span className="etiqueta-campo">Cuadrilla que continuó <span className="obligatorio" aria-hidden="true">*</span></span>
+                <select value={relevo} onChange={(e) => setRelevo(e.target.value)}>
+                  <option value="">Elija la cuadrilla</option>
+                  {estiba.cuadrillas.filter((q) => q.id !== cuadrilla).map((q) => (
+                    <option key={q.id} value={q.id}>{q.nombre} ({q.jefe}){q.tipo === 'planta' ? ' · planta' : ''}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="rejilla rejilla-2">
+                {totalSacos > 0 && (
+                  <div className="campo-contador">
+                    <label htmlFor="sacos-primera" className="etiqueta-campo">Sacos que cargó la primera <span className="obligatorio" aria-hidden="true">*</span></label>
+                    <div className="contador-sacos">
+                      <button type="button" className="boton-contador" aria-label="Uno menos" disabled={!nPrimera}
+                        onClick={() => setSacosPrimera(String(Math.max(0, (nPrimera ?? 0) - 1)))}>−</button>
+                      <input id="sacos-primera" value={sacosPrimera} onChange={(e) => setSacosPrimera(e.target.value.replace(/[^0-9]/g, ''))}
+                        inputMode="numeric" maxLength={4} autoComplete="off" placeholder="0" />
+                      <button type="button" className="boton-contador" aria-label="Uno más"
+                        onClick={() => setSacosPrimera(String(Math.min(totalSacos - 1, (nPrimera ?? 0) + 1)))}>+</button>
+                    </div>
+                    {nPrimera != null && nPrimera > 0 && nPrimera < totalSacos && (
+                      <span className="ayuda-campo">La segunda cargó {(totalSacos - nPrimera).toLocaleString('es-BO')}.</span>
+                    )}
+                  </div>
+                )}
+                <label><span className="etiqueta-campo">Hora del relevo <span className="opcional">(opcional)</span></span>
+                  <input type="time" value={horaRelevo} onChange={(e) => setHoraRelevo(e.target.value)} />
+                </label>
+              </div>
+            </div>
+          )}
           {estiba.cuadrillas.length === 0 && <p className="ayuda-campo">No hay cuadrillas activas: regístrelas en Almacén → Estiba.</p>}
-          {cuadrilla && pago && (
-            <p className="monto-estiba">{pago.texto} · {pago.monto == null ? 'falta la tarifa' : <strong>{bs(pago.monto)}</strong>}
-              <span className="ayuda-campo">El monto lo ven administración, gerencia y logística. Almacén solo ve los sacos.</span></p>
+          {pago.length > 0 && pago[0]!.monto !== undefined && (
+            <div className="monto-estiba">
+              {pago.map((x) => (
+                <p key={x.nombre}>{pago.length > 1 && <>{x.nombre}: </>}{x.texto} · {x.planta ? 'planta, no cobra' : x.monto == null ? 'falta la tarifa' : <strong>{bs(x.monto)}</strong>}</p>
+              ))}
+              <span className="ayuda-campo">El monto lo ven administración, gerencia y logística. Almacén solo ve los sacos.</span>
+            </div>
           )}
         </fieldset>
       )}

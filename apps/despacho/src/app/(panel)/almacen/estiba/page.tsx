@@ -8,6 +8,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import {
   bs, lunesDe, PRESENTACIONES_ESTIBA, semanaTerminada, sumarDias, sumarUnidades, textoSemana, textoUnidades, type Liquidacion,
+  TEXTO_TIPO, type TipoCuadrilla,
 } from '@/lib/estiba';
 import {
   agregarAjusteEstiba, asignarCuadrilla, fijarEstibaObligatoria, fijarTarifasEstiba, guardarCuadrilla, pagarEstiba, quitarAjusteEstiba,
@@ -15,7 +16,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-interface Cuadrilla { id: string; nombre: string; jefe: string; telefono: string | null; activa: boolean }
+interface Cuadrilla { id: string; nombre: string; jefe: string; telefono: string | null; activa: boolean; tipo: TipoCuadrilla }
 
 const valida = (f: unknown) => (typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f) && !Number.isNaN(Date.parse(f)) ? f : null);
 
@@ -31,7 +32,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   const edita = permisos.registraCarga;
   const [{ data: liqData, error }, { data: cuadData }, { data: tarData }] = await Promise.all([
     supabase.rpc('liquidacion_estiba', { p_semana: semana }),
-    supabase.from('cuadrillas').select('id, nombre, jefe, telefono, activa').order('activa', { ascending: false }).order('nombre'),
+    supabase.from('cuadrillas').select('id, nombre, jefe, telefono, activa, tipo').order('activa', { ascending: false }).order('nombre'),
     ve ? supabase.from('tarifas_estiba').select('presentacion, monto_bs') : Promise.resolve({ data: [] }),
   ]);
   const liq = liqData as Liquidacion | null;
@@ -118,7 +119,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                         const ajustes = (f.ajustes ?? []).reduce((s, a) => s + Number(a.monto), 0);
                         return (
                           <tr key={f.cuadrilla_id} className={f.pagada_en ? 'pagada' : undefined}>
-                            <td data-etiqueta="Cuadrilla"><strong>{f.nombre}</strong><span className="detalle-celda">Jefe: {f.jefe}</span></td>
+                            <td data-etiqueta="Cuadrilla"><strong>{f.nombre}</strong>{f.tipo === 'planta' && <span className="etiqueta etiqueta-planta">Planta</span>}<span className="detalle-celda">Jefe: {f.jefe}{f.tipo === 'planta' ? ' · no cobra estiba' : ''}</span></td>
                             <td data-etiqueta="Camiones" className="numero">{f.camiones}</td>
                             <td data-etiqueta="Unidades" className="numero">{textoUnidades(f.unidades)}</td>
                             {ve && <>
@@ -156,7 +157,8 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                         <ul className="lista-simple">
                           {f.detalle.map((c) => (
                             <li key={c.asignacion_id}>{horaCorta(c.fin_carga)} · <Link href={`/almacen/${c.asignacion_id}`}>{c.placa ?? 'Camión'}</Link>
-                              {' '}· <Link href={`/misiones/${c.mision_id}`}>{c.mision}</Link> · {textoUnidades(c.unidades)}{ve && c.monto != null ? ` · ${bs(c.monto)}` : ''}</li>
+                              {' '}· <Link href={`/misiones/${c.mision_id}`}>{c.mision}</Link> · {textoUnidades(c.unidades)}{ve && c.monto != null ? ` · ${bs(c.monto)}` : ''}
+                              {c.compartido_con && <span className="etiqueta etiqueta-compartido" title={`Relevo con ${c.compartido_con}`}>Compartido con {c.compartido_con}</span>}</li>
                           ))}
                         </ul>
                       )}
@@ -257,12 +259,12 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
 
           <section className="tarjeta-estiba" aria-labelledby="titulo-cuadrillas">
             <header className="cabeza-tarjeta-estiba"><h2 id="titulo-cuadrillas">Cuadrillas ({activas.length} {activas.length === 1 ? 'activa' : 'activas'})</h2></header>
-            <p className="detalle">Cada cuadrilla con su jefe, que es a quien se paga. Una cuadrilla por camión.</p>
+            <p className="detalle">Cada cuadrilla con su jefe, que es a quien se paga. Hasta dos por camión (relevo); las de planta no cobran estiba.</p>
             {cuadrillas.length === 0 ? <p className="nota-estimado">Aún no hay cuadrillas registradas.</p> : (
               <ul className="lista-cuadrillas">
                 {cuadrillas.map((q) => (
                   <li key={q.id} className={q.activa ? undefined : 'inactivo'}>
-                    <div><strong>{q.nombre}</strong>{!q.activa && <span className="etiqueta">Inactiva</span>}
+                    <div><strong>{q.nombre}</strong><span className={`etiqueta${q.tipo === 'planta' ? ' etiqueta-planta' : ''}`}>{TEXTO_TIPO[q.tipo]}</span>{!q.activa && <span className="etiqueta">Inactiva</span>}
                       <span className="detalle">Jefe: {q.jefe}{q.telefono ? ` · ${q.telefono}` : ''}</span></div>
                     {edita && (
                       <details className="agregar no-imprimir">
@@ -271,6 +273,9 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                           <label>Nombre <Req /><input name="nombre" required maxLength={80} defaultValue={q.nombre} /></label>
                           <label>Jefe <Req /><input name="jefe" required maxLength={80} defaultValue={q.jefe} /></label>
                           <label>Teléfono <input name="telefono" inputMode="tel" maxLength={20} defaultValue={q.telefono ?? ''} /></label>
+                          <label>Tipo <select name="tipo" defaultValue={q.tipo}>
+                            <option value="externa">Externa (cobra por saco)</option><option value="planta">Planta (personal propio, no cobra)</option>
+                          </select></label>
                           <label className="casilla casilla-secundaria"><input type="checkbox" name="activa" defaultChecked={q.activa} />
                             <span>Activa<span className="ayuda-campo">Una cuadrilla inactiva no aparece al cerrar la carga.</span></span></label>
                         </FormularioAccion>
@@ -287,6 +292,9 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                   <label>Nombre <Req /><input name="nombre" required maxLength={80} placeholder="Ej. Cuadrilla Mamani" /></label>
                   <label>Jefe <Req /><input name="jefe" required maxLength={80} placeholder="Ej. Pedro Mamani" /></label>
                   <label>Teléfono <input name="telefono" inputMode="tel" maxLength={20} placeholder="Ej. 70012345" /></label>
+                  <label>Tipo <select name="tipo" defaultValue="externa">
+                            <option value="externa">Externa (cobra por saco)</option><option value="planta">Planta (personal propio, no cobra)</option>
+                          </select></label>
                 </FormularioAccion>
               </details>
             )}
