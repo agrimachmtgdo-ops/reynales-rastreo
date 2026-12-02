@@ -119,8 +119,20 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     intervalo_rojo_fenol_min: numero(f, 'intervalo_rojo_fenol_min') ?? 120,
     control_fisico: f.get('control_fisico') === 'on',
     ...(f.has('producto_base_id') ? { producto_base_id: texto(f, 'producto_base_id') } : {}),
+    // Plan de producción: el formulario pide toneladas; se guarda en kg.
+    ...(f.has('plan_campos') ? {
+      se_planifica: f.get('se_planifica') === 'on',
+      capacidad_kg_dia: kgDeToneladas(numero(f, 'capacidad_t_dia')),
+      dias_liberacion: numero(f, 'dias_liberacion') ?? 0,
+      stock_seguridad_kg: kgDeToneladas(numero(f, 'stock_seguridad_t')) ?? 0,
+    } : {}),
   }),
 };
+
+/** «145» t → 145000 kg; vacío → null. */
+function kgDeToneladas(t: number | null): number | null {
+  return t == null || Number.isNaN(t) ? null : Math.round(t * 1000 * 10) / 10;
+}
 
 const ETIQUETA: Record<Tabla, string> = {
   clientes: 'Cliente',

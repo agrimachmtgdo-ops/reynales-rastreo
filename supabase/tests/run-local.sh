@@ -56,6 +56,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270129000100_estiba_relevo.sql ]] && continue
   [[ "$f" == *20270130000100_prioridad_pedido.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
+  [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -437,4 +438,11 @@ echo "→ ida y vuelta de la reversión del producto base"
 "${PSQL[@]}" -d "$DB" -f revertir/20270131000100_producto_base.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'productos' and column_name = 'producto_base_id'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270131000100_producto_base.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270201000100_plan_produccion.sql
+"${PSQL[@]}" -d "$DB" -f tests/143_plan_produccion.sql
+echo "→ ida y vuelta de la reversión del plan de producción"
+"${PSQL[@]}" -d "$DB" -f revertir/20270201000100_plan_produccion.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'paradas_planta'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'productos' and column_name = 'capacidad_kg_dia'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270201000100_plan_produccion.sql
 echo "✔ Todas las pruebas pasaron"
