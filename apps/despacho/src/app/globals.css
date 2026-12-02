@@ -4095,3 +4095,31 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .campos-talonario .campo-doble { grid-column: auto; }
   .pagina-precintos .cabecera-estiba { flex-direction: column; align-items: stretch; }
 }
+
+/* Prioridad de despacho del pedido (urgente → alta → normal) */
+.chip-prioridad { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.4; white-space: nowrap; vertical-align: middle; border: 1px solid transparent; }
+.chip-prioridad.prioridad-urgente { background: #fdecea; color: #a12a1f; border-color: #f3c2bc; }
+.chip-prioridad.prioridad-alta { background: #fbf1d2; color: #6e5100; border-color: #f0d98a; }
+.chip-prioridad.prioridad-normal { background: var(--superficie-suave, #f6f1e7); color: var(--gris); border-color: var(--borde); }
+h1 .chip-prioridad { font-size: 13px; }
+.opciones-prioridad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; padding: 0; border: 0; }
+.opcion-prioridad { position: relative; display: grid; gap: 2px; margin: 0; padding: 10px 12px 10px 36px; border: 1px solid var(--borde); border-radius: var(--radio, 8px); background: var(--blanco); cursor: pointer; color: var(--tinta); }
+.opcion-prioridad input { position: absolute; left: 12px; top: 12px; width: 16px; height: 16px; margin: 0; accent-color: var(--verde-oscuro); }
+.opcion-prioridad small { color: var(--gris); font-weight: 500; font-size: 12px; }
+.opcion-prioridad:has(input:checked) { border-color: var(--verde-oscuro); box-shadow: 0 0 0 1px var(--verde-oscuro); }
+.opcion-prioridad.prioridad-urgente:has(input:checked) { border-color: var(--rojo); box-shadow: 0 0 0 1px var(--rojo); background: #fff8f7; }
+.opcion-prioridad.prioridad-alta:has(input:checked) { border-color: var(--dorado); box-shadow: 0 0 0 1px var(--dorado); background: #fffaf0; }
+.opcion-prioridad:focus-within { outline: 2px solid var(--dorado); outline-offset: 2px; }
+.tarjeta-prioridad.prioridad-urgente { border-left: 4px solid var(--rojo); }
+.tarjeta-prioridad.prioridad-alta { border-left: 4px solid var(--dorado); }
+.motivo-prioridad-actual { margin: 10px 0 0; }
+.motivo-prioridad-actual small { color: var(--gris); }
+.aviso-urgentes { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--dorado); background: #fffaf0; font-size: 13px; }
+.historial-prioridad { margin-top: 12px; }
+.historial-prioridad > summary { cursor: pointer; color: var(--cafe); font-weight: 600; font-size: 14px; }
+.historial-prioridad ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.historial-prioridad li { display: grid; grid-template-columns: 140px 220px 1fr auto; gap: 12px; padding: 6px 0; border-top: 1px solid var(--borde); font-size: 13px; }
+@media (max-width: 700px) {
+  .opciones-prioridad { grid-template-columns: 1fr; }
+  .historial-prioridad li { grid-template-columns: 1fr; gap: 2px; }
+}

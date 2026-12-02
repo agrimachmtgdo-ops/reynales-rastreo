@@ -1,7 +1,7 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { CAUSAS } from '@/lib/pedidos';
+import { CAUSAS, esPrioridad, NOMBRE_PRIORIDAD, type Prioridad } from '@/lib/pedidos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
 const texto = (f: FormData, k: string) => {
@@ -23,16 +23,48 @@ export interface DatosPedido {
   notas: string | null;
   origen?: 'manual' | 'excel';
 }
+/** Prioridad de despacho que se anota al crear el pedido (se guarda aparte, con su historial). */
+export interface PrioridadNueva { prioridad: Prioridad; motivo: string | null }
 export interface EnvioNuevo { toneladas: number; entrega: string; carga: string | null }
-export type ResultadoGuardar = { ok: true; id: string } | { ok: false; mensaje: string };
+export type ResultadoGuardar = { ok: true; id: string; aviso?: string } | { ok: false; mensaje: string };
 
 /** Crea (id = null) o cambia un pedido en borrador: lo que pidió el cliente, sin el programa. */
-export async function guardarPedido(id: string | null, datos: DatosPedido): Promise<ResultadoGuardar> {
+export async function guardarPedido(id: string | null, datos: DatosPedido, prioridad?: PrioridadNueva): Promise<ResultadoGuardar> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('guardar_pedido', { p_pedido: id, p_datos: datos });
   if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  const nuevo = data as string;
   revalidatePath('/pedidos');
-  return { ok: true, id: data as string };
+  if (prioridad && prioridad.prioridad !== 'normal') {
+    const { error: e2 } = await supabase.rpc('cambiar_prioridad_pedido', { p_pedido: nuevo, p_prioridad: prioridad.prioridad, p_motivo: prioridad.motivo });
+    // El pedido ya quedó guardado: se abre su ficha y desde ahí se puede volver a anotar la prioridad.
+    if (e2) return { ok: true, id: nuevo, aviso: `El pedido se guardó, pero no la prioridad. ${mensajePrioridad(e2.message)}` };
+  }
+  return { ok: true, id: nuevo };
+}
+
+/** Cambia la prioridad de despacho de un pedido (queda en su historial). */
+export async function cambiarPrioridad(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const prioridad = texto(f, 'prioridad');
+  const motivo = texto(f, 'motivo');
+  if (!esPrioridad(prioridad)) return { ok: false, mensaje: 'Elija la prioridad.', campo: 'prioridad', errorCampo: 'Dato obligatorio.' };
+  if (prioridad !== 'normal' && (!motivo || motivo.length < 3)) {
+    return { ok: false, mensaje: 'Escriba el motivo de la prioridad (por ejemplo, «cliente sin stock»).', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cambiar_prioridad_pedido', { p_pedido: pedido, p_prioridad: prioridad, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: mensajePrioridad(error.message) };
+  revalidatePath(`/pedidos/${pedido}`);
+  revalidatePath('/pedidos');
+  revalidatePath('/programa');
+  revalidatePath('/almacen');
+  return { ok: true, mensaje: prioridad === 'normal' ? 'El pedido volvió a prioridad normal.' : `Prioridad cambiada a «${NOMBRE_PRIORIDAD[prioridad]}». Programa y Almacén lo ponen primero.` };
+}
+
+function mensajePrioridad(m: string): string {
+  return m.includes('cambiar_prioridad_pedido') && m.includes('Could not find')
+    ? 'Falta aplicar en Supabase la migración de la prioridad del pedido.'
+    : mensajeAmable(m);
 }
 
 /** Guarda los envíos planificados del pedido (los confirmados no cambian aquí). */
@@ -57,16 +89,22 @@ export async function confirmarPrograma(pedido: string, _: Resultado | null): Pr
 }
 
 /** Importación desde Excel: crea cada pedido con su programa planificado y devuelve el resultado de cada uno. */
-export async function importarPedidos(lista: { clave: string; datos: DatosPedido; envios: EnvioNuevo[] }[]) {
+export async function importarPedidos(lista: { clave: string; datos: DatosPedido; envios: EnvioNuevo[]; prioridad?: Prioridad; motivoPrioridad?: string | null }[]) {
   const supabase = await crearClienteServidor();
   const resultados: { clave: string; ok: boolean; mensaje: string; id?: string }[] = [];
   for (const p of lista) {
     const { data, error } = await supabase.rpc('crear_pedido_con_programa', {
       p_datos: { ...p.datos, origen: 'excel' }, p_envios: p.envios,
     });
-    resultados.push(error
-      ? { clave: p.clave, ok: false, mensaje: mensajeAmable(error.message) }
-      : { clave: p.clave, ok: true, mensaje: 'Creado en borrador', id: data as string });
+    if (error) { resultados.push({ clave: p.clave, ok: false, mensaje: mensajeAmable(error.message) }); continue; }
+    let mensaje = 'Creado en borrador';
+    if (p.prioridad && esPrioridad(p.prioridad) && p.prioridad !== 'normal') {
+      const { error: e2 } = await supabase.rpc('cambiar_prioridad_pedido', {
+        p_pedido: data, p_prioridad: p.prioridad, p_motivo: p.motivoPrioridad || 'Indicada en el Excel importado',
+      });
+      mensaje = e2 ? `Creado en borrador, sin la prioridad (${mensajePrioridad(e2.message)})` : `Creado en borrador · ${NOMBRE_PRIORIDAD[p.prioridad]}`;
+    }
+    resultados.push({ clave: p.clave, ok: true, mensaje, id: data as string });
   }
   revalidatePath('/pedidos');
   return resultados;
