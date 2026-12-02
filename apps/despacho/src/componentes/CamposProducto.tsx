@@ -9,7 +9,7 @@ type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
 
 /** Campos del producto en dos secciones (Identificación; Presentación y aduana). Sirve para agregar y editar. */
-export default function CamposProducto({ f }: { f?: Fila }) {
+export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { id: string; nombre: string }[] }) {
   const pres = v(f, 'presentacion');
   const otra = pres && !PRESENTACIONES.includes(pres) ? pres : undefined;
   const sufijo = f ? `-${f.id}` : '';
@@ -28,6 +28,13 @@ export default function CamposProducto({ f }: { f?: Fila }) {
           <label><span className="etiqueta-campo">Código interno</span>
             <input name="codigo" maxLength={30} placeholder="Ej. HI-50" autoComplete="off" defaultValue={v(f, 'codigo')} aria-describedby={`ayuda-codigo${sufijo}`} />
             <span className="ayuda-campo" id={`ayuda-codigo${sufijo}`}>Opcional: el código de la planta o de ventas. También sirve para importar pedidos desde Excel.</span>
+          </label>
+          <label className="campo-ancho"><span className="etiqueta-campo">Es variante de</span>
+            <select name="producto_base_id" defaultValue={v(f, 'producto_base_id') ?? ''} aria-describedby={`ayuda-base${sufijo}`}>
+              <option value="">— Ninguno: es un producto principal —</option>
+              {bases.map((b) => <option key={b.id} value={b.id}>{b.nombre}</option>)}
+            </select>
+            <span className="ayuda-campo" id={`ayuda-base${sufijo}`}>Ej. «Soya en grano C-1» es variante de «Soya en grano»: sus lotes cuentan para los pedidos de Soya en grano en Lotes, en el plan de producción y al cargar en Almacén.</span>
           </label>
         </div>
       </fieldset>

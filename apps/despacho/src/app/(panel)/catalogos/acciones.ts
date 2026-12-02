@@ -118,6 +118,7 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     control_rojo_fenol: f.get('control_rojo_fenol') === 'on',
     intervalo_rojo_fenol_min: numero(f, 'intervalo_rojo_fenol_min') ?? 120,
     control_fisico: f.get('control_fisico') === 'on',
+    ...(f.has('producto_base_id') ? { producto_base_id: texto(f, 'producto_base_id') } : {}),
   }),
 };
 

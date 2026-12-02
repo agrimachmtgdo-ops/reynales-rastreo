@@ -336,7 +336,11 @@ export default async function PaginaCatalogos({
           .map((u) => ({ id: String(u.id), nombre: String(u.nombre), lat: Number(u.lat), lon: Number(u.lon), radio_m: Number(u.radio_m ?? 500) }))}
       />
     ),
-    productos: (f) => <CamposProducto f={f} />,
+    productos: (f) => (
+      <CamposProducto f={f} bases={filas
+        .filter((p) => p.id !== f?.id && !p.producto_base_id && (p.activo !== false || p.id === f?.producto_base_id))
+        .map((p) => ({ id: String(p.id), nombre: String(p.nombre) }))} />
+    ),
   };
   const ayudaNuevo: Record<Pestana, string> = {
     clientes: 'Los documentos propios del cliente se configuran después, al editarlo.',
@@ -482,6 +486,7 @@ export default async function PaginaCatalogos({
               <td data-etiqueta="Producto">
                 <strong className="nombre-catalogo">{v(x, 'nombre')}</strong>
                 {x.codigo ? <span className="codigo-catalogo">{v(x, 'codigo')}</span> : null}
+                {x.producto_base_id ? <span className="detalle variante-de">Variante de {String(filas.find((p) => p.id === x.producto_base_id)?.nombre ?? '—')}</span> : null}
               </td>
               <td data-etiqueta="Presentación">{v(x, 'presentacion') ?? <span className="vacio">Sin indicar</span>}
                 {x.vida_util_dias ? <span className="detalle"> · vence a los {v(x, 'vida_util_dias')} días</span> : null}</td>

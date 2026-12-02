@@ -5,12 +5,18 @@ import type { LoteDisponible } from '@/componentes/CargarDesdeInventario';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
-/** Lotes con saldo para cargar, primero el que vence antes (B3). Si se da el producto, solo los de ese producto. */
+/**
+ * Lotes con saldo para cargar, primero el que vence antes (B3). Si se da el producto, solo los de ese producto
+ * y, si es un producto base, también los de sus variantes (Plan de producción P0: Soya en grano → C-1, C-2, C-3).
+ */
 export async function cargarDisponibles(supabase: Cliente, productoId: string | null): Promise<{ lotes: LoteDisponible[]; bloqueo: boolean }> {
+  const { data: variantes } = productoId
+    ? await supabase.from('productos').select('id').eq('producto_base_id', productoId)
+    : { data: [] as { id: string }[] };
   let consulta = supabase.from('lotes_producidos')
     .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, estado, saldo_unidades, saldo_kg, nave, producto:productos(nombre)')
     .gt('saldo_kg', 0).limit(300);
-  if (productoId) consulta = consulta.eq('producto_id', productoId);
+  if (productoId) consulta = consulta.in('producto_id', [productoId, ...(variantes ?? []).map((v) => v.id)]);
   const [{ data }, { data: cfg }] = await Promise.all([
     consulta,
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_bloquear_no_liberado').maybeSingle(),

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coberturaPrograma, diasEntre, ordenarFefo, resumenInventario, saldoTexto, situacionVencimiento, toneladas } from '../src/lib/lotesProducidos.ts';
+import { coberturaPrograma, mapaBase, diasEntre, ordenarFefo, resumenInventario, saldoTexto, situacionVencimiento, toneladas } from '../src/lib/lotesProducidos.ts';
 
 test('días entre fechas', () => {
   assert.equal(diasEntre('2026-12-01', '2027-03-01'), 90);
@@ -59,4 +59,35 @@ test('coberturaPrograma: liberado, en proceso y faltante por producto', () => {
   assert.equal(h.faltaKg, 28000);
   assert.equal(r.find((x) => x.producto_id === 's')!.faltaKg, 0);
   assert.equal(r.length, 2);
+});
+
+test('coberturaPrograma: variantes suman a su producto base y el quiebre dice desde qué día falta', () => {
+  const baseDe = mapaBase([{ id: 's' }, { id: 's1', producto_base_id: 's' }, { id: 's2', producto_base_id: 's' }, { id: 'h' }]);
+  const lotes = [
+    { producto_id: 's1', estado: 'liberado', saldo_kg: 45000, vence: null },
+    { producto_id: 's2', estado: 'liberado', saldo_kg: 57000, vence: null },
+  ] as Parameters<typeof coberturaPrograma>[1];
+  const r = coberturaPrograma([
+    { producto_id: 's', kg: 60000, fecha: '2026-11-30' },
+    { producto_id: 's', kg: 59000, fecha: '2026-12-03' },
+    { producto_id: 's', kg: 29000, fecha: '2026-12-05' },
+    { producto_id: 's', kg: 290000, fecha: null, hasta: '2027-01-29' },
+  ], lotes, '2026-12-02', baseDe);
+  assert.equal(r.length, 1);
+  const s = r[0];
+  assert.equal(s.producto_id, 's');
+  assert.equal(s.liberadoKg, 102000);
+  assert.equal(s.programaKg, 148000);
+  assert.equal(s.atrasadoKg, 60000);
+  assert.equal(s.sinFechaKg, 290000);
+  assert.equal(s.sinFechaHasta, '2027-01-29');
+  assert.equal(s.faltaKg, 46000);
+  assert.deepEqual(s.quiebre, { fecha: '2026-12-03', faltaKg: 17000 });
+});
+
+test('coberturaPrograma: sin faltante no hay quiebre; solo sin fecha también se muestra', () => {
+  const r = coberturaPrograma([{ producto_id: 'h', kg: 10000, fecha: '2026-12-04' }, { producto_id: 'x', kg: 5000, fecha: null }],
+    [{ producto_id: 'h', estado: 'liberado', saldo_kg: 20000, vence: null }] as Parameters<typeof coberturaPrograma>[1], '2026-12-02');
+  assert.equal(r.find((c) => c.producto_id === 'h')!.quiebre, null);
+  assert.equal(r.find((c) => c.producto_id === 'x')!.sinFechaKg, 5000);
 });

@@ -4223,3 +4223,10 @@ h1 .chip-prioridad { font-size: 13px; }
   .opciones-prioridad { grid-template-columns: 1fr; }
   .historial-prioridad li { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* Plan de producción P0: cobertura por producto base */
+.cobertura-programa .sin-fecha-cobertura { display: block; margin-top: 2px; font-size: 13px; color: var(--gris); }
+.cobertura-programa li em small { display: block; font-size: 12px; font-weight: 600; text-align: right; }
+@media (max-width: 700px) { .cobertura-programa li em small { text-align: left; } }
+.seccion-campos.rejilla .campo-ancho { grid-column: 1 / -1; }
+.variante-de { display: block; font-size: 13px; }
