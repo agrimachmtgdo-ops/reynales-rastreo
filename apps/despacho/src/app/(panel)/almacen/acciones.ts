@@ -44,6 +44,8 @@ export interface DatosCierre {
   /** Rutas ya subidas en <misión>/cierre-…; se agregan a las que ya tenía el camión. */
   fotosPrecinto: string[];
   fotosCarga: string[];
+  /** C2: sacos o big bags contados (solo si el camión lleva lotes en sacos). */
+  sacos?: { contados: number; rotos: number; loteRepuesto: string | null } | null;
 }
 
 /** ALMACÉN: cierra la carga (o corrige el cierre) con sus precintos, la muestra testigo y las fotos. */
@@ -51,6 +53,12 @@ export async function cerrarCarga(asignacionId: string, misionId: string, d: Dat
   const precintos = d.precintos.map((p) => ({ numero: p.numero.replace(/\s/g, '').toUpperCase(), posicion: p.posicion })).filter((p) => p.numero);
   if (!precintos.length) return { ok: false, mensaje: 'Escriba el número de precinto.' };
   const supabase = await crearClienteServidor();
+  if (d.sacos) {
+    const { error: e } = await supabase.rpc('registrar_conteo_sacos', {
+      p_asignacion: asignacionId, p_contados: d.sacos.contados, p_rotos: d.sacos.rotos, p_lote_repuesto: d.sacos.loteRepuesto,
+    });
+    if (e) return { ok: false, mensaje: e.message };
+  }
   const { error } = await supabase.rpc('cerrar_carga', {
     p_asignacion: asignacionId, p_precintos: precintos, p_muestra: d.muestra,
     p_fotos_precinto: d.fotosPrecinto, p_fotos_carga: d.fotosCarga,
@@ -137,6 +145,19 @@ export async function fijarAjustesCierre(_: Resultado | null, f: FormData): Prom
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: 'Ajustes del cierre guardados.' };
+}
+
+/** ADMINISTRADOR: tolerancia de la tara habitual y viajes mínimos para compararla (C2). */
+export async function fijarAjustesTara(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const tol = Number(String(texto(f, 'tolerancia') ?? '').replace(',', '.'));
+  const viajes = Number(texto(f, 'viajes'));
+  if (!Number.isFinite(tol)) return { ok: false, mensaje: 'Escriba la tolerancia.', campo: 'tolerancia', errorCampo: 'Un número, por ejemplo 3.' };
+  if (!Number.isInteger(viajes)) return { ok: false, mensaje: 'Escriba los viajes mínimos.', campo: 'viajes', errorCampo: 'Número entero.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_ajustes_tara', { p_tolerancia_pct: tol, p_viajes_minimos: viajes });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen', 'layout');
+  return { ok: true, mensaje: 'Ajustes de la tara guardados.' };
 }
 
 /** ADMINISTRADOR: libera un camión por excepción (sale sin inspección aprobada o sin carga cerrada). */

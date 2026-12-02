@@ -5,7 +5,7 @@ import { horaCorta } from '@/lib/inspeccion';
 import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { anularPrecinto, descartarMuestra, fijarAjustesCierre, fijarTalonarioActivo, registrarTalonario } from '../acciones';
+import { anularPrecinto, descartarMuestra, fijarAjustesCierre, fijarAjustesTara, fijarTalonarioActivo, registrarTalonario } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +32,7 @@ export default async function PaginaPrecintos() {
     supabase.from('asignaciones')
       .select('id, muestra_codigo, fin_carga, muestra_descartada_en, vehiculo:vehiculos(placa), mision:misiones(id, codigo, cliente:clientes(razon_social))')
       .not('muestra_codigo', 'is', null).is('muestra_descartada_en', null).order('fin_carga', { ascending: true }).limit(300),
-    supabase.from('configuracion').select('clave, valor').in('clave', ['cierre_fotos_obligatorias', 'muestra_retencion_dias']),
+    supabase.from('configuracion').select('clave, valor').in('clave', ['cierre_fotos_obligatorias', 'muestra_retencion_dias', 'tara_tolerancia_pct', 'tara_viajes_minimos']),
   ]);
   const edita = permisos.registraCarga;
   const talonarios = (talData ?? []) as Talonario[];
@@ -40,6 +40,8 @@ export default async function PaginaPrecintos() {
   const valor = (k: string) => (config ?? []).find((c: { clave: string }) => c.clave === k)?.valor as unknown;
   const fotosObligatorias = String(valor('cierre_fotos_obligatorias')) === 'true';
   const dias = Number(valor('muestra_retencion_dias') ?? 90) || 90;
+  const taraTol = Number(valor('tara_tolerancia_pct') ?? 3) || 3;
+  const taraViajes = Number(valor('tara_viajes_minimos') ?? 3) || 3;
   const hoy = hoyBolivia();
   const limite = new Date(Date.now() - dias * 86_400_000).toISOString();
   const muestras = (muestrasData ?? []) as unknown as Muestra[];
@@ -164,7 +166,7 @@ export default async function PaginaPrecintos() {
 
       {permisos.esAdmin && (
         <section className="seccion-precintos" aria-labelledby="titulo-ajustes-cierre">
-          <h2 id="titulo-ajustes-cierre">Ajustes del cierre</h2>
+          <h2 id="titulo-ajustes-cierre">Ajustes del cierre y la balanza</h2>
           <FormularioAccion accion={fijarAjustesCierre} boton="Guardar ajustes" clase="form-ajuste">
             <label className="casilla casilla-secundaria">
               <input type="checkbox" name="fotos" defaultChecked={fotosObligatorias} />
@@ -174,6 +176,18 @@ export default async function PaginaPrecintos() {
             <label>Días que se guarda la muestra testigo
               <input name="dias" type="number" min={7} max={730} defaultValue={dias} required />
             </label>
+          </FormularioAccion>
+          <h3>Tara habitual</h3>
+          <p className="detalle">Si la tara de un camión se aparta de su mediana de los últimos 10 viajes más que este porcentaje, queda una alerta en la misión.</p>
+          <FormularioAccion accion={fijarAjustesTara} boton="Guardar ajustes de tara" clase="form-ajuste">
+            <div className="rejilla rejilla-2">
+              <label>Tolerancia (%)
+                <input name="tolerancia" inputMode="decimal" defaultValue={String(taraTol).replace('.', ',')} required />
+              </label>
+              <label>Viajes previos para comparar
+                <input name="viajes" type="number" min={1} max={10} defaultValue={taraViajes} required />
+              </label>
+            </div>
           </FormularioAccion>
         </section>
       )}

@@ -44,6 +44,7 @@ import {
   editarMision, editarTramo, fijarAjusteCosto, fijarCostoViaje, fijarToneladasDeclaradas, registrarDocumentoDespacho, registrarLlegadaDestino, registrarPasoFrontera,
 } from '../acciones';
 
+const cifraEs = (v: unknown) => Math.round(Number(v)).toLocaleString('es-BO');
 export const dynamic = 'force-dynamic';
 
 interface Tramo {
@@ -198,6 +199,20 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
     return `Alerta: el precinto ${lista} no está en ningún talonario registrado.`;
   }
   if (e.tipo === 'incidencia' && d.motivo === 'sin_muestra_testigo') return 'Alerta: la carga se cerró sin muestra testigo.';
+  if (d.accion === 'sacos_contados') {
+    const rotos = Number(d.rotos ?? 0) > 0 ? ` (${String(d.rotos)} rotos repuestos del lote ${String(d.lote_repuesto ?? '—')})` : '';
+    return `Almacén contó ${cifraEs(d.contados)} sacos o big bags cargados${rotos}.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'sacos_diferencia') {
+    return `Alerta: se contaron ${cifraEs(d.contados)} sacos, pero los lotes del camión suman ${cifraEs(d.lotes)}.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'tara_anomala') {
+    const pct = Number(d.diferencia_pct);
+    return `Alerta: la tara (${cifraEs(d.tara_kg)} kg) está ${String(Math.abs(pct)).replace('.', ',')} % ${pct > 0 ? 'por encima' : 'por debajo'} de la habitual de este camión (${cifraEs(d.habitual_kg)} kg, ${String(d.viajes)} viajes). Revise si lleva algo más o si cambió el semirremolque.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'sobrepeso') {
+    return `Alerta: el peso bruto (${cifraEs(d.bruto_kg)} kg) pasa el máximo del vehículo (${cifraEs(d.maximo_kg)} kg) por ${cifraEs(d.exceso_kg)} kg${d.dentro_tolerancia ? ', dentro de la tolerancia legal del 3 %' : ', fuera de la tolerancia legal del 3 %'}.`;
+  }
   if (e.tipo === 'incidencia' && d.motivo === 'liberado_por_excepcion') {
     return `El administrador liberó el camión por excepción (sin inspección o sin carga cerrada): ${String(d.nota ?? '')}.`;
   }

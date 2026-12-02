@@ -94,6 +94,8 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     tipo: texto(f, 'tipo'),
     color: texto(f, 'color'),
     modelo: texto(f, 'modelo'),
+    configuracion: texto(f, 'configuracion'),
+    peso_bruto_max_kg: ((t) => (t === null || Number.isNaN(t) ? null : Math.round(t > 100 ? t : t * 1000)))(numero(f, 'peso_bruto_max_t')),
   }),
   ubicaciones: (f) => ({
     nombre: texto(f, 'nombre'),

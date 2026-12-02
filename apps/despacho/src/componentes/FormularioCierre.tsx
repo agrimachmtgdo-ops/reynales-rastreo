@@ -9,6 +9,8 @@ import type { Resultado } from '@/app/(panel)/misiones/acciones';
 const MAXIMO_FOTOS = 4;
 
 interface Fila { numero: string; posicion: Posicion }
+/** Sacos o big bags del camión según sus lotes, y el conteo ya guardado (si lo hay). */
+export interface SacosCamion { esperados: number; lotes: string[]; contados: number | null; rotos: number | null; lote: string | null }
 
 /** Elegir o tomar fotos de un tipo (precinto puesto o carga estibada), con miniaturas. */
 function Fotos({ titulo, ayuda, fotos, setFotos, previas, obligatoria, ocupado }: {
@@ -58,7 +60,7 @@ function Fotos({ titulo, ayuda, fotos, setFotos, previas, obligatoria, ocupado }
  * de la misión; después se registra el cierre. Un número ya usado no se deja guardar.
  */
 export default function FormularioCierre({
-  asignacionId, misionId, precintos, muestra, muestraSugerida, fotosPrevias, obligatorias, corrigiendo, cerrar,
+  asignacionId, misionId, precintos, muestra, muestraSugerida, fotosPrevias, obligatorias, corrigiendo, cerrar, sacos = null,
 }: {
   asignacionId: string;
   misionId: string;
@@ -69,6 +71,8 @@ export default function FormularioCierre({
   obligatorias: boolean;
   corrigiendo: boolean;
   cerrar: (asignacionId: string, misionId: string, d: DatosCierre) => Promise<Resultado>;
+  /** null si el camión va a granel o aún no tiene lotes en sacos. */
+  sacos?: SacosCamion | null;
 }) {
   const router = useRouter();
   const [filas, setFilas] = useState<Fila[]>(precintos.length ? precintos : [{ numero: '', posicion: 'puerta' }]);
@@ -78,6 +82,12 @@ export default function FormularioCierre({
   const [fotosCarga, setFotosCarga] = useState<File[]>([]);
   const [estado, setEstado] = useState<{ tipo: 'ok' | 'error' | 'avance'; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [contados, setContados] = useState(sacos?.contados != null ? String(sacos.contados) : '');
+  const [rotos, setRotos] = useState(sacos?.rotos ? String(sacos.rotos) : '');
+  const [loteRepuesto, setLoteRepuesto] = useState(sacos?.lote ?? sacos?.lotes[0] ?? '');
+  const nContados = contados.trim() === '' ? null : Number(contados);
+  const nRotos = rotos.trim() === '' ? 0 : Number(rotos);
+  const diferencia = sacos && nContados != null && Number.isInteger(nContados) ? nContados - sacos.esperados : 0;
 
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((f) => f.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
 
@@ -90,6 +100,14 @@ export default function FormularioCierre({
     if (malo) return setEstado({ tipo: 'error', texto: `El precinto «${malo.numero}» no es válido: use letras, números y guiones, hasta 14 caracteres.` });
     const repetido = lista.find((f, i) => lista.findIndex((x) => x.numero === f.numero) !== i);
     if (repetido) return setEstado({ tipo: 'error', texto: `El precinto ${repetido.numero} está dos veces en la lista.` });
+    if (sacos) {
+      if (nContados == null || !Number.isInteger(nContados) || nContados < 0) {
+        return setEstado({ tipo: 'error', texto: 'Escriba cuántos sacos (o big bags) se cargaron: es obligatorio.' });
+      }
+      if (!Number.isInteger(nRotos) || nRotos < 0 || nRotos > nContados) {
+        return setEstado({ tipo: 'error', texto: 'Los sacos rotos repuestos van de 0 al total contado.' });
+      }
+    }
     if (obligatorias && (fotosPrevias.precinto + fotosPrecinto.length === 0 || fotosPrevias.carga + fotosCarga.length === 0)) {
       return setEstado({ tipo: 'error', texto: 'Agregue la foto del precinto puesto y la de la carga estibada: son obligatorias.' });
     }
@@ -116,6 +134,7 @@ export default function FormularioCierre({
         muestra: conMuestra ? codigoMuestra.trim() || null : null,
         fotosPrecinto: rutasPrecinto,
         fotosCarga: rutasCarga,
+        sacos: sacos && nContados != null ? { contados: nContados, rotos: nRotos, loteRepuesto: nRotos > 0 ? loteRepuesto || null : null } : null,
       });
       setEstado({ tipo: r.ok ? 'ok' : 'error', texto: r.mensaje });
       if (r.ok) {
@@ -165,6 +184,35 @@ export default function FormularioCierre({
           </button>
         )}
       </fieldset>
+
+      {sacos && (
+        <fieldset className="grupo-cierre" disabled={ocupado}>
+          <legend>Sacos cargados <span className="obligatorio" aria-hidden="true">*</span></legend>
+          <p className="ayuda-campo">Según los lotes del camión son <strong>{sacos.esperados.toLocaleString('es-BO')}</strong>. Cuéntelos en el camión.</p>
+          <div className="rejilla rejilla-2">
+            <label><span className="etiqueta-campo">Sacos o big bags contados <span className="obligatorio" aria-hidden="true">*</span></span>
+              <input value={contados} onChange={(e) => setContados(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4}
+                required aria-required="true" autoComplete="off" placeholder={String(sacos.esperados)} />
+            </label>
+            <label><span className="etiqueta-campo">Rotos y repuestos <span className="opcional">(opcional)</span></span>
+              <input value={rotos} onChange={(e) => setRotos(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4}
+                autoComplete="off" placeholder="0" />
+            </label>
+          </div>
+          {nRotos > 0 && (
+            <label><span className="etiqueta-campo">Lote de los sacos de repuesto</span>
+              <select value={loteRepuesto} onChange={(e) => setLoteRepuesto(e.target.value)}>
+                {sacos.lotes.map((l) => <option key={l} value={l}>{l}</option>)}
+              </select>
+            </label>
+          )}
+          {diferencia !== 0 && (
+            <p className="texto-alerta" role="status">
+              {diferencia > 0 ? `Sobran ${diferencia}` : `Faltan ${-diferencia}`} frente a los lotes. Se puede cerrar, pero queda una alerta en la misión: revise el conteo o los lotes.
+            </p>
+          )}
+        </fieldset>
+      )}
 
       <fieldset className="grupo-cierre" disabled={ocupado}>
         <legend>Muestra testigo</legend>
