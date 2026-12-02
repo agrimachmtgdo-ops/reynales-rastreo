@@ -3243,3 +3243,188 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .tabla-catalogo-v2 .celda-cliente { min-width: 0; }
   .pagina-catalogos .grupos-reportes { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
 }
+
+/* ===== Seguimiento del cliente v2 (página pública /seguimiento/[token]) — prefijo sgc ===== */
+.sgc {
+  --sgc-tinta: #1f2a24; --sgc-gris: #5b6b63; --sgc-borde: #dfe5e2; --sgc-suave: #f4f6f5; --sgc-verde-claro: #e8f5ee; --sgc-verde-texto: #00632a;
+  --sgc-oro-claro: #fff4d1; --sgc-oro-texto: #7a5a00;
+  min-height: 100vh; background: var(--sgc-suave); color: var(--sgc-tinta);
+}
+.sgc h1, .sgc h2 { color: var(--sgc-tinta); margin: 0; }
+.sgc h2 { font-size: 18px; }
+.sgc .ayuda { color: var(--sgc-gris); font-size: 13px; margin: 0; }
+.icono-sgc { width: 1em; height: 1em; flex: none; }
+
+.cabecera-sgc { background: #fff; border-top: 4px solid var(--dorado); border-bottom: 1px solid var(--sgc-borde); }
+.cabecera-sgc-interior { max-width: 1120px; margin: 0 auto; padding: 14px 32px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.marca-cabecera-sgc { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.marca-cabecera-sgc img { height: 44px; width: auto; }
+.separador-sgc { width: 1px; height: 32px; background: var(--sgc-borde); }
+.titulo-cabecera-sgc { display: grid; line-height: 1.3; }
+.titulo-cabecera-sgc strong { font-size: 16px; }
+.titulo-cabecera-sgc span { font-size: 13px; color: var(--sgc-gris); }
+.acciones-cabecera-sgc { display: flex; align-items: center; gap: 12px; }
+.pildora-actualizado { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--sgc-verde-claro); color: var(--sgc-verde-texto); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.punto-vivo { width: 8px; height: 8px; border-radius: 50%; background: var(--verde); }
+.sgc .boton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.sgc .boton .icono-sgc { font-size: 18px; }
+
+.contenido-sgc { max-width: 1120px; margin: 0 auto; padding: 28px 32px 32px; display: grid; gap: 24px; }
+.tarjeta-sgc { background: #fff; border: 1px solid var(--sgc-borde); border-radius: 12px; padding: 24px; box-shadow: 0 1px 2px rgba(16, 40, 30, .05), 0 4px 14px rgba(16, 40, 30, .05); display: grid; gap: 16px; min-width: 0; }
+.cabeza-tarjeta-sgc { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pildora-gris-sgc { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; background: var(--sgc-suave); color: var(--sgc-gris); font-size: 12px; font-weight: 600; }
+.resumen-sgc { font-size: 13px; font-weight: 600; color: var(--sgc-gris); }
+
+.estado-sgc { padding: 28px 32px; gap: 22px; }
+.titulo-estado-sgc { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.cliente-sgc { margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sgc-gris); }
+.estado-sgc h1 { font-size: 30px; line-height: 1.25; }
+.referencia-sgc { margin: 4px 0 0; font-size: 14px; color: var(--sgc-gris); }
+.estado-pildora-sgc { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; font-size: 14px; font-weight: 700; white-space: nowrap; background: var(--sgc-verde-claro); color: var(--sgc-verde-texto); }
+.estado-pildora-sgc.e-programado { background: var(--sgc-suave); color: var(--sgc-gris); }
+.estado-pildora-sgc.e-en_frontera { background: var(--sgc-oro-claro); color: var(--sgc-oro-texto); }
+.estado-pildora-sgc.e-entregado { background: var(--verde-oscuro); color: #fff; }
+.estado-pildora-sgc.e-cancelado { background: #f3d6d2; color: var(--rojo); }
+
+.franja-sgc { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px; background: var(--sgc-borde); border: 1px solid var(--sgc-borde); border-radius: 10px; overflow: hidden; }
+.dato-franja-sgc { padding: 16px 20px; display: grid; gap: 2px; align-content: start; background: #fff; }
+.dato-franja-sgc.principal { background: #f2faf5; }
+.dato-franja-sgc dt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--sgc-gris); }
+.dato-franja-sgc.principal dt, .dato-franja-sgc .nota.ok { color: var(--sgc-verde-texto); }
+.dato-franja-sgc dd { margin: 0; }
+.dato-franja-sgc .valor { font-size: 22px; font-weight: 700; line-height: 1.35; }
+.dato-franja-sgc .nota { font-size: 14px; font-weight: 600; color: var(--sgc-gris); display: inline-flex; align-items: center; gap: 6px; }
+.dato-franja-sgc.principal .nota { color: var(--sgc-verde-texto); }
+.dato-franja-sgc .nota.riesgo { color: #8a4b00; }
+
+.ruta-sgc { display: flex; align-items: center; gap: 16px; }
+.punto-ruta-sgc { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
+.punto-ruta-sgc > span { display: grid; }
+.punto-ruta-sgc small { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--sgc-gris); }
+.marca-origen-sgc { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--verde); background: #fff; flex: none; }
+.marca-destino-sgc { color: var(--dorado); font-size: 20px; }
+.linea-ruta-sgc { flex: 1; height: 2px; min-width: 24px; background: repeating-linear-gradient(90deg, var(--sgc-borde) 0 8px, transparent 8px 14px); }
+
+.etapas-sgc { list-style: none; margin: 4px 0 0; padding: 0; display: flex; }
+.etapas-sgc li { flex: 1; position: relative; display: grid; justify-items: center; gap: 8px; text-align: center; min-width: 0; }
+.etapas-sgc li::before { content: ''; position: absolute; top: 14px; right: 50%; width: 100%; height: 4px; background: var(--sgc-borde); }
+.etapas-sgc li:first-child::before { display: none; }
+.etapas-sgc li.hecha::before, .etapas-sgc li.actual::before { background: var(--verde); }
+.marca-sgc { position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #fff; border: 2px solid var(--sgc-borde); color: var(--sgc-gris); font-size: 13px; font-weight: 700; }
+.marca-sgc .icono-sgc { font-size: 16px; }
+.etapas-sgc li.hecha .marca-sgc { background: var(--verde); border-color: var(--verde); color: #fff; }
+.etapas-sgc li.actual .marca-sgc { background: var(--dorado); border-color: var(--dorado); color: #fff; box-shadow: 0 0 0 4px var(--sgc-oro-claro); }
+.texto-sgc { display: grid; gap: 2px; }
+.nombre-sgc { font-size: 14px; font-weight: 600; color: var(--sgc-gris); overflow-wrap: anywhere; }
+.etapas-sgc li.hecha .nombre-sgc { color: var(--sgc-tinta); font-weight: 700; }
+.etapas-sgc li.actual .nombre-sgc { color: var(--sgc-oro-texto); font-weight: 700; }
+.hora-sgc { font-size: 12px; color: var(--sgc-gris); font-variant-numeric: tabular-nums; }
+.etapas-sgc li.pendiente .hora-sgc { color: #8a9a92; }
+
+.columnas-sgc { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.columna-principal-sgc, .columna-lateral-sgc { display: grid; gap: 24px; min-width: 0; }
+.sgc .mapa-seguimiento { height: 380px; border-radius: 10px; border-color: var(--sgc-borde); }
+.leyenda-sgc { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12px; font-weight: 600; }
+.leyenda-sgc li { display: inline-flex; align-items: center; gap: 6px; }
+.punto-leyenda { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; }
+.punto-leyenda.carga, .punto-leyenda.entregado { background: var(--verde); }
+.punto-leyenda.zona { background: rgba(0, 150, 63, .18); border: 2px dashed var(--verde); }
+.punto-leyenda.destino, .punto-leyenda.camino { background: var(--dorado); }
+.punto-leyenda.falta { background: #e9eeeb; }
+
+.camiones-sgc { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.camiones-sgc li { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--sgc-borde); border-radius: 10px; }
+.icono-camion-sgc { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; background: var(--sgc-verde-claro); color: var(--verde); font-size: 22px; flex: none; }
+.icono-camion-sgc.e-programado { background: var(--sgc-suave); color: var(--sgc-gris); }
+.datos-camion-sgc { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13px; color: var(--sgc-gris); }
+.fila-nombre-sgc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fila-nombre-sgc strong { font-size: 15px; color: var(--sgc-tinta); }
+.estado-mini-sgc { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--sgc-oro-claro); color: var(--sgc-oro-texto); }
+.estado-mini-sgc.e-programado { background: var(--sgc-suave); color: var(--sgc-gris); }
+.estado-mini-sgc.e-entregado { background: var(--sgc-verde-claro); color: var(--sgc-verde-texto); }
+.aviso-senal-sgc { color: #8a4b00; }
+.llegada-camion-sgc { display: grid; justify-items: end; text-align: right; gap: 1px; font-size: 12px; color: var(--sgc-gris); }
+.llegada-camion-sgc small { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.llegada-camion-sgc strong { font-size: 15px; color: var(--sgc-verde-texto); }
+
+.cifra-pedido-sgc { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cifra-pedido-sgc strong { font-size: 26px; }
+.cifra-pedido-sgc span { font-size: 14px; font-weight: 700; color: var(--sgc-gris); }
+.barra-pedido-sgc { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: #e9eeeb; }
+.barra-pedido-sgc .entregado { background: var(--verde); }
+.barra-pedido-sgc .camino { background: var(--dorado); }
+.partes-pedido-sgc, .datos-sgc { margin: 0; display: grid; gap: 8px; }
+.partes-pedido-sgc div, .datos-sgc div { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
+.partes-pedido-sgc dt { display: inline-flex; align-items: center; gap: 8px; color: var(--sgc-gris); }
+.partes-pedido-sgc dd, .datos-sgc dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.datos-sgc div { padding-bottom: 8px; border-bottom: 1px solid #eef2f0; }
+.datos-sgc div:last-child { padding-bottom: 0; border-bottom: 0; }
+.datos-sgc dt { color: var(--sgc-gris); flex: none; }
+
+.cabeza-documentos-sgc { display: flex; align-items: center; gap: 12px; }
+.cabeza-documentos-sgc > span:last-child { display: grid; }
+.cabeza-documentos-sgc small { font-size: 13px; color: var(--sgc-gris); }
+.icono-documentos-sgc { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--sgc-oro-claro); color: var(--sgc-oro-texto); font-size: 20px; flex: none; }
+.icono-documentos-sgc.abierto { background: var(--sgc-verde-claro); color: var(--verde); }
+.sgc .seg-documentos .form-pin { display: grid; gap: 10px; }
+.sgc .seg-documentos .etiqueta-campo { font-size: 13px; font-weight: 700; }
+.sgc .seg-documentos .fila-pin { display: grid; gap: 10px; }
+.sgc .seg-documentos .fila-pin input { height: 52px; width: 100%; text-align: center; font-size: 22px; font-weight: 700; letter-spacing: .5em; border: 1px solid #c9d3ce; border-radius: 10px; font-variant-numeric: tabular-nums; }
+.sgc .seg-documentos .fila-pin input:focus { outline: none; border: 2px solid var(--verde); }
+.sgc .seg-documentos .fila-pin .boton { width: 100%; min-height: 46px; }
+.sgc .seg-documentos #aviso-pin:empty { display: none; }
+.sgc .seg-docs li, .sgc .seg-entregas li { border-color: #eef2f0; }
+.boton-contacto-sgc { width: 100%; min-height: 46px; }
+.boton-contacto-sgc .icono-sgc { font-size: 18px; }
+
+.pie-sgc { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 18px; border-top: 1px solid var(--sgc-borde); font-size: 12px; color: var(--sgc-gris); }
+.barra-whatsapp-sgc { display: none; }
+
+@media (max-width: 900px) {
+  .columnas-sgc { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .cabecera-sgc-interior { padding: 10px 16px; }
+  .marca-cabecera-sgc img { height: 36px; }
+  .separador-sgc, .titulo-cabecera-sgc, .sgc .boton-whatsapp-sgc { display: none; }
+  .contenido-sgc { padding: 0 0 88px; gap: 12px; }
+  .estado-sgc { border-radius: 0; border-width: 0 0 1px; box-shadow: none; padding: 20px 16px; gap: 16px; }
+  .columnas-sgc, .columna-principal-sgc, .columna-lateral-sgc { gap: 12px; padding: 0 16px; }
+  .columnas-sgc { padding: 0; }
+  .tarjeta-sgc { padding: 16px; gap: 12px; }
+  .estado-sgc h1 { font-size: 22px; }
+  .estado-pildora-sgc { padding: 4px 10px; font-size: 12px; }
+  .cliente-sgc { font-size: 11px; }
+  .referencia-sgc { font-size: 12px; }
+  .franja-sgc { grid-template-columns: 1fr 1fr; }
+  .dato-franja-sgc { padding: 12px 14px; }
+  .dato-franja-sgc.principal, .dato-franja-sgc:last-child:nth-child(even) { grid-column: 1 / -1; }
+  .dato-franja-sgc .valor { font-size: 17px; }
+  .dato-franja-sgc.principal .valor { font-size: 20px; }
+  .dato-franja-sgc .nota { font-size: 12px; }
+  .ruta-sgc { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .linea-ruta-sgc { display: none; }
+  .punto-ruta-sgc { font-size: 13px; }
+  /* Etapas en vertical */
+  .etapas-sgc { flex-direction: column; }
+  .etapas-sgc li { display: flex; align-items: flex-start; gap: 12px; text-align: left; padding-bottom: 14px; }
+  .etapas-sgc li:last-child { padding-bottom: 0; }
+  .etapas-sgc li::before { top: auto; bottom: -2px; right: auto; left: 12px; width: 3px; height: calc(100% - 26px); display: block; background: var(--sgc-borde); }
+  .etapas-sgc li:first-child::before { display: block; }
+  .etapas-sgc li:last-child::before { display: none; }
+  .etapas-sgc li.hecha::before { background: var(--verde); }
+  .etapas-sgc li.actual::before { background: var(--sgc-borde); }
+  .marca-sgc { width: 26px; height: 26px; font-size: 12px; }
+  .marca-sgc .icono-sgc { font-size: 13px; }
+  .texto-sgc { flex: 1; display: flex; justify-content: space-between; gap: 8px; padding-top: 2px; }
+  .sgc .mapa-seguimiento { height: 260px; }
+  .camiones-sgc li { flex-wrap: wrap; }
+  .llegada-camion-sgc { justify-items: start; text-align: left; flex-basis: 100%; padding-left: 58px; }
+  .pie-sgc { padding: 12px 16px 0; flex-direction: column; gap: 4px; }
+  .barra-whatsapp-sgc { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, .96); border-top: 1px solid var(--sgc-borde); }
+  .barra-whatsapp-sgc .boton { width: 100%; min-height: 50px; font-size: 15px; }
+  .contacto-sgc:has(.boton-contacto-sgc) { display: none; }
+}
+@media print {
+  .barra-whatsapp-sgc, .acciones-cabecera-sgc .boton, .contacto-sgc { display: none !important; }
+}

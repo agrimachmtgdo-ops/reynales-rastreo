@@ -46,18 +46,18 @@ export default function MapaSeguimientoInterno({
         <CapaBase selector={false} />
       <Encuadrar puntos={puntos} />
       {destino && (
-        <CircleMarker center={[destino.lat, destino.lon]} radius={9} pathOptions={{ color: MARCA.cafe, fillColor: MARCA.blanco, fillOpacity: 1, weight: 3 }}>
-          <Tooltip permanent direction="top" offset={[0, -8]} className="placa-mapa">Destino: {destino.nombre}</Tooltip>
+        <CircleMarker center={[destino.lat, destino.lon]} radius={9} pathOptions={{ color: MARCA.blanco, fillColor: MARCA.dorado, fillOpacity: 1, weight: 3 }}>
+          <Tooltip permanent direction="bottom" offset={[0, 8]} className="placa-mapa">Destino: {destino.nombre}</Tooltip>
         </CircleMarker>
       )}
       {conPosicion.map((c, i) => c.parado ? (
         <Circle key={`${c.nombre}-${i}`} center={[c.lat!, c.lon!]} radius={RADIO_ZONA_M}
-          pathOptions={{ color: MARCA.cafe, fillColor: MARCA.dorado, fillOpacity: 0.3, weight: 2, dashArray: '6 6' }}>
+          pathOptions={{ color: MARCA.verde, fillColor: MARCA.verde, fillOpacity: 0.18, weight: 2, dashArray: '6 6' }}>
           <Tooltip permanent direction="top" className="placa-mapa">{c.nombre} · Detenido (zona aproximada)</Tooltip>
         </Circle>
       ) : (
         <CircleMarker key={`${c.nombre}-${i}`} center={[c.lat!, c.lon!]} radius={10}
-          pathOptions={{ color: MARCA.cafe, fillColor: c.etapa === 'en_frontera' ? MARCA.dorado : MARCA.verde, fillOpacity: 0.9, weight: 2 }}>
+          pathOptions={{ color: MARCA.blanco, fillColor: MARCA.verde, fillOpacity: 1, weight: 3 }}>
           <Tooltip permanent direction="top" offset={[0, -8]} className="placa-mapa">{c.nombre} · {ETIQUETA_ETAPA[c.etapa]}</Tooltip>
         </CircleMarker>
       ))}
