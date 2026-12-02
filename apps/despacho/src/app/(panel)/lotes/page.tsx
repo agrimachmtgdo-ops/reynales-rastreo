@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { minutosSinPrueba } from '@/lib/calidad';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { buscarLote } from '@/lib/lotesServidor';
 import { cantidadLote, formatoKg, nombrePresentacion } from '@/lib/lotes';
@@ -30,14 +31,24 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
   const { q = '', ver: verTexto, producto } = await searchParams;
   const ver: Vista = verTexto && verTexto in VISTAS ? (verTexto as Vista) : 'disponibles';
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }] = await Promise.all([
+  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
       .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos, saldo_unidades, saldo_kg, observaciones, creado_en, producto:productos(nombre)')
       .order('fecha_produccion', { ascending: false }).limit(2000),
-    supabase.from('productos').select('id, nombre').eq('activo', true).order('nombre'),
+    supabase.from('productos').select('id, nombre, control_rojo_fenol, intervalo_rojo_fenol_min').eq('activo', true).order('nombre'),
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_aviso_vencimiento_dias').maybeSingle(),
+    supabase.from('pruebas_rojo_fenol').select('lote_id, creado_en, lote:lotes_producidos!inner(estado)')
+      .eq('lote.estado', 'en_produccion').order('creado_en', { ascending: false }).limit(2000),
   ]);
+  // Última prueba de rojo fenol por lote en producción, para avisar si pasó el intervalo (B2).
+  const ultimaPrueba = new Map<string, string>();
+  for (const p of (pruebasRf ?? []) as { lote_id: string; creado_en: string }[]) if (!ultimaPrueba.has(p.lote_id)) ultimaPrueba.set(p.lote_id, p.creado_en);
+  const intervaloRf = new Map((productos ?? []).filter((p) => p.control_rojo_fenol).map((p) => [p.id, Number(p.intervalo_rojo_fenol_min) || 120]));
+  const faltaRojoFenol = (l: LoteProducido) => {
+    const intervalo = intervaloRf.get(l.producto_id);
+    return intervalo != null && l.estado === 'en_produccion' && minutosSinPrueba(ultimaPrueba.get(l.id) ?? null, l.creado_en) > intervalo;
+  };
   const aviso = Number(config?.valor) > 0 ? Number(config?.valor) : AVISO_VENCIMIENTO_DIAS;
   const hoy = hoyBolivia();
   const todos = ((filas ?? []) as unknown as LoteProducido[]).filter((l) => !producto || l.producto_id === producto);
@@ -70,6 +81,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
           <p>Inventario de lotes producidos con su saldo. Primero el que vence antes.</p>
         </div>
         <div className="acciones-lotes no-imprimir">
+          <Link className="boton secundario" href="/lotes/plantillas">Plantillas de análisis</Link>
           {conSaldo.length > 0 && <a className="boton secundario" href={exportar}>Excel</a>}
           {permisos.registraLotes && <Link className="boton" href={`/lotes/nuevo${producto ? `?producto=${producto}` : ''}`}>Nuevo lote</Link>}
         </div>
@@ -128,7 +140,8 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
                       <div className="detalle">{l.producto?.nombre ?? '—'} · {nombrePresentacion(l.presentacion)}{l.nave ? ` · ${l.nave}` : ''}</div>
                     </td>
                     <td data-etiqueta="Calidad"><span className={`etiqueta-estado ${claseEstadoLote(l.estado)}`}>{nombreEstadoLote(l.estado)}</span>
-                      {l.origen === 'inventario_inicial' && <div className="detalle">Inventario inicial</div>}</td>
+                      {l.origen === 'inventario_inicial' && <div className="detalle">Inventario inicial</div>}
+                      {faltaRojoFenol(l) && <div className="detalle texto-ambar">Falta prueba de rojo fenol</div>}</td>
                     <td data-etiqueta="Producido">{fecha(l.fecha_produccion)}</td>
                     <td data-etiqueta="Vence">{fecha(l.vence)}
                       {v && v.tipo !== 'vigente' && <div className={`detalle ${v.tipo === 'vencido' ? 'texto-rojo' : 'texto-ambar'}`}>{v.tipo === 'vencido' ? `vencido hace ${-v.dias} d` : v.dias === 0 ? 'vence hoy' : `en ${v.dias} d`}</div>}</td>

@@ -112,6 +112,10 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     partida_arancelaria: texto(f, 'partida_arancelaria'),
     vida_util_dias: numero(f, 'vida_util_dias'),
     prefijo_lote: texto(f, 'prefijo_lote')?.toUpperCase().replace(/[^A-Z]/g, '') || null,
+    // Casillas: sin marcar no llegan en el formulario, así que se guarda false explícito.
+    control_rojo_fenol: f.get('control_rojo_fenol') === 'on',
+    intervalo_rojo_fenol_min: numero(f, 'intervalo_rojo_fenol_min') ?? 120,
+    control_fisico: f.get('control_fisico') === 'on',
   }),
 };
 

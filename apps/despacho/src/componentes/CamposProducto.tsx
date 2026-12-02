@@ -74,6 +74,30 @@ export default function CamposProducto({ f }: { f?: Fila }) {
           </label>
         </div>
       </fieldset>
+      <fieldset className="seccion-form" aria-labelledby={`sec-calidad${sufijo}`}>
+        <div className="seccion-titulo">
+          <legend id={`sec-calidad${sufijo}`}>Controles de calidad</legend>
+          <p>Qué se controla en planta antes de liberar un lote. Los valores del laboratorio se fijan en Lotes → Plantillas de análisis.</p>
+        </div>
+        <div className="seccion-campos rejilla rejilla-2">
+          <label className="casilla casilla-secundaria">
+            <input type="checkbox" name="control_rojo_fenol" defaultChecked={f?.control_rojo_fenol === true} />
+            <span>Prueba de rojo fenol (ureasa)
+              <span className="ayuda-campo">Para Harina Integral: foto de la placa y resultado Adecuado, Revisar o Crudo.</span>
+            </span>
+          </label>
+          <label><span className="etiqueta-campo">Cada cuántos minutos</span>
+            <input name="intervalo_rojo_fenol_min" type="number" inputMode="numeric" min={15} max={1440} step={5} placeholder="120" defaultValue={v(f, 'intervalo_rojo_fenol_min')} aria-describedby={`ayuda-intervalo${sufijo}`} />
+            <span className="ayuda-campo" id={`ayuda-intervalo${sufijo}`}>Pasado este tiempo sin prueba, el lote muestra un aviso.</span>
+          </label>
+          <label className="casilla casilla-secundaria">
+            <input type="checkbox" name="control_fisico" defaultChecked={f?.control_fisico === true} />
+            <span>Control físico en planta, con foto
+              <span className="ayuda-campo">Para Soya en grano: humedad, materias extrañas, dañados, insectos. Obligatorio para liberar.</span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
     </>
   );
 }

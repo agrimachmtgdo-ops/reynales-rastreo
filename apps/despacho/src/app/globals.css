@@ -3496,3 +3496,51 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .filtro-producto { width: 100%; }
   .filtro-producto label, .filtro-producto select { flex: 1; }
 }
+
+/* ===== Calidad del lote (Almacén, Fase B2) ===== */
+.calidad-lote { display: grid; gap: 14px; margin: 18px 0; }
+.calidad-lote > h2 { margin: 0; }
+.seccion-calidad { border: 1px solid var(--borde); border-radius: 10px; padding: 14px 16px; background: var(--blanco); }
+.seccion-calidad h3 { margin: 0 0 10px; font-size: 16px; color: var(--cafe); }
+.decision-lote { border-left: 4px solid var(--verde); }
+.requisitos-liberar { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 6px; }
+.requisitos-liberar li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.requisitos-liberar li > span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-weight: 700; font-size: 13px; flex: none; }
+.requisitos-liberar .cumple > span { background: #e3f4ea; color: var(--verde-oscuro); }
+.requisitos-liberar .falta > span { background: #f1ede6; color: var(--gris); }
+.requisitos-liberar .aviso > span { background: #fff4d1; color: #7a5a00; }
+.requisitos-liberar small { color: var(--gris); }
+.lista-calidad { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 12px; }
+.lista-calidad > li { border-top: 1px solid var(--borde); padding-top: 10px; }
+.lista-calidad > li:first-child { border-top: 0; padding-top: 0; }
+.fila-calidad { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tabla-valores { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+.tabla-valores th, .tabla-valores td { padding: 6px 8px; border-bottom: 1px solid var(--borde); text-align: left; }
+.tabla-valores .num { text-align: right; }
+.tabla-valores tr.fuera td { color: var(--rojo); background: #fdf0ee; font-weight: 600; }
+.aviso-fuera { background: #fbe4e1; color: var(--rojo); border-left: 4px solid var(--rojo); padding: 10px 12px; border-radius: 6px; font-weight: 600; margin: 8px 0; }
+.form-calidad { display: grid; gap: 12px; margin-top: 10px; }
+.form-calidad label { display: flex; flex-direction: column; gap: 6px; }
+.resultado-calidad { border: 0; padding: 0; margin: 0; }
+.opciones-resultado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+.opcion-resultado { position: relative; display: grid; gap: 4px; padding: 12px; min-height: 44px; border: 2px solid var(--borde); border-radius: 10px; cursor: pointer; background: var(--blanco); }
+.opcion-resultado input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.opcion-resultado span { font-size: 13px; color: var(--gris); }
+.opcion-resultado:focus-within { outline: 2px solid var(--verde); outline-offset: 2px; }
+.opcion-resultado.ok.elegida { border-color: var(--verde); background: #e3f4ea; }
+.opcion-resultado.alerta.elegida { border-color: #b98a00; background: #fff4d1; }
+.opcion-resultado.pendiente.elegida { border-color: var(--rojo); background: #fbe4e1; }
+.valores-analisis { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.valor-analisis { display: grid; gap: 4px; padding: 8px; border-radius: 8px; }
+.valor-analisis.fuera { background: #fdf0ee; }
+.valor-analisis.fuera input { border-color: var(--rojo); color: var(--rojo); font-weight: 700; }
+.valor-analisis.fuera .ayuda-campo strong { color: var(--rojo); }
+.historial-estados .detalle { display: block; }
+.pastillas a.pastilla { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--borde-fuerte, #cdbfa8); border-radius: 999px; background: var(--blanco); color: var(--cafe); font-weight: 600; font-size: 14px; text-decoration: none; }
+.pastillas a.pastilla.activa { background: #fff4d1; border-color: #b98a00; box-shadow: inset 0 0 0 1px #b98a00; }
+.pagina-plantillas .seccion-calidad { margin-top: 14px; }
+.pagina-plantillas td details.agregar { margin-bottom: 6px; }
+@media (max-width: 640px) {
+  .opciones-resultado { grid-template-columns: 1fr; }
+  .tabla-valores { font-size: 13px; }
+}

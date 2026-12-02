@@ -46,6 +46,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270118000100_fotos_inspeccion_opcionales.sql ]] && continue
   [[ "$f" == *20270120000100_almacen_patio.sql ]] && continue
   [[ "$f" == *20270121000100_lotes_producidos.sql ]] && continue
+  [[ "$f" == *20270122000100_calidad_lotes.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -374,4 +375,12 @@ echo "→ ida y vuelta de la reversión de lotes producidos"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('lotes_producidos', 'movimientos_lote')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select position('produccion' in pg_get_functiondef('public.guardar_personal(uuid,text,text[],boolean)'::regprocedure)) = 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270121000100_lotes_producidos.sql
+"${PSQL[@]}" -d "$DB" -c "insert into public.productos (nombre) values ('Soya en grano')"
+"${PSQL[@]}" -d "$DB" -f migrations/20270122000100_calidad_lotes.sql
+"${PSQL[@]}" -d "$DB" -f tests/135_calidad_lotes.sql
+echo "→ ida y vuelta de la reversión de calidad de lotes"
+"${PSQL[@]}" -d "$DB" -f revertir/20270122000100_calidad_lotes.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('parametros_analisis', 'pruebas_rojo_fenol', 'analisis_lote', 'cambios_estado_lote')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'productos' and column_name like 'control_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270122000100_calidad_lotes.sql
 echo "✔ Todas las pruebas pasaron"
