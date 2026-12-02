@@ -4202,18 +4202,37 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .chip-prioridad.prioridad-alta { background: #fbf1d2; color: #6e5100; border-color: #f0d98a; }
 .chip-prioridad.prioridad-normal { background: var(--superficie-suave, #f6f1e7); color: var(--gris); border-color: var(--borde); }
 h1 .chip-prioridad { font-size: 13px; }
-.opciones-prioridad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; padding: 0; border: 0; }
-.opcion-prioridad { position: relative; display: grid; gap: 2px; margin: 0; padding: 10px 12px 10px 36px; border: 1px solid var(--borde); border-radius: var(--radio, 8px); background: var(--blanco); cursor: pointer; color: var(--tinta); }
-.opcion-prioridad input { position: absolute; left: 12px; top: 12px; width: 16px; height: 16px; margin: 0; accent-color: var(--verde-oscuro); }
-.opcion-prioridad small { color: var(--gris); font-weight: 500; font-size: 12px; }
-.opcion-prioridad:has(input:checked) { border-color: var(--verde-oscuro); box-shadow: 0 0 0 1px var(--verde-oscuro); }
-.opcion-prioridad.prioridad-urgente:has(input:checked) { border-color: var(--rojo); box-shadow: 0 0 0 1px var(--rojo); background: #fff8f7; }
-.opcion-prioridad.prioridad-alta:has(input:checked) { border-color: var(--dorado); box-shadow: 0 0 0 1px var(--dorado); background: #fffaf0; }
-.opcion-prioridad:focus-within { outline: 2px solid var(--dorado); outline-offset: 2px; }
-.tarjeta-prioridad.prioridad-urgente { border-left: 4px solid var(--rojo); }
-.tarjeta-prioridad.prioridad-alta { border-left: 4px solid var(--dorado); }
-.motivo-prioridad-actual { margin: 10px 0 0; }
-.motivo-prioridad-actual small { color: var(--gris); }
+.opciones-prioridad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; padding: 0; border: 0; min-width: 0; }
+.opcion-prioridad { position: relative; display: grid; align-content: start; gap: 4px; margin: 0; padding: 14px 16px; min-height: 80px; border: 1px solid var(--borde); border-radius: 8px; background: var(--blanco); cursor: pointer; color: var(--tinta); font-weight: 400; }
+.opcion-prioridad input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.opcion-prioridad strong { font-size: 15px; font-weight: 700; }
+.opcion-prioridad small { color: var(--gris); font-weight: 500; font-size: 12.5px; line-height: 1.35; }
+.opcion-prioridad.prioridad-alta { background: #fdf6e3; border-color: #e9c96a; }
+.opcion-prioridad.prioridad-alta strong, .opcion-prioridad.prioridad-alta small { color: #5c4300; }
+.opcion-prioridad.prioridad-urgente { background: #fef3f2; border-color: #f1b8b2; }
+.opcion-prioridad.prioridad-urgente strong, .opcion-prioridad.prioridad-urgente small { color: #a12a1f; }
+.opcion-prioridad:hover { box-shadow: 0 1px 4px rgba(43, 29, 16, .08); }
+.opcion-prioridad:has(input:checked) { border-width: 2px; padding: 13px 15px; border-color: var(--verde-oscuro); }
+.opcion-prioridad.prioridad-alta:has(input:checked) { border-color: #c99700; }
+.opcion-prioridad.prioridad-urgente:has(input:checked) { border-color: var(--rojo); }
+.opcion-prioridad:has(input:checked)::after { content: '✓'; position: absolute; top: 10px; right: 12px; font-weight: 700; font-size: 13px; color: inherit; }
+.opcion-prioridad:has(input:focus-visible) { outline: 2px solid var(--dorado); outline-offset: 2px; }
+.tarjeta-prioridad h2 { margin: 2px 0 4px; }
+.antetitulo-prioridad { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--verde-oscuro); }
+.subtitulo-prioridad { margin: 0 0 18px; }
+.campo-motivo-prioridad { display: grid; gap: 6px; margin: 0 0 16px; color: var(--tinta); font-size: 14px; }
+.campo-motivo-prioridad input { width: 100%; font-weight: 400; }
+.form-prioridad { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
+.form-prioridad > * { grid-column: 1 / -1; }
+/* Banda final: «Último cambio» a la izquierda y el botón a la derecha, en la misma fila (fila fija 99; las filas vacías miden 0). */
+.form-prioridad > .ultimo-cambio-prioridad { grid-row: 99; grid-column: 1 / -1; display: flex; align-items: center; min-height: 64px; margin: 0; padding: 12px 200px 12px 16px; border-radius: 8px; background: #f5f0e8; color: var(--gris); font-size: 13px; }
+.form-prioridad > button { grid-row: 99; grid-column: 2; align-self: center; justify-self: end; margin: 0 12px 0 0; padding: 12px 22px; }
+@media (max-width: 700px) {
+  .form-prioridad > .ultimo-cambio-prioridad { padding-right: 16px; }
+  .form-prioridad > button { grid-row: 100; grid-column: 1 / -1; justify-self: stretch; margin: 10px 0 0; }
+}
+.prioridad-solo-lectura { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border-radius: 8px; background: #f5f0e8; }
+.prioridad-solo-lectura small { flex-basis: 100%; color: var(--gris); }
 .aviso-urgentes { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--dorado); background: #fffaf0; font-size: 13px; }
 .historial-prioridad { margin-top: 12px; }
 .historial-prioridad > summary { cursor: pointer; color: var(--cafe); font-weight: 600; font-size: 14px; }
