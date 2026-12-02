@@ -165,6 +165,30 @@ export function resumenDespacho(toneladas: number, camionesNecesarios: number | 
   };
 }
 
+/** Envío de un pedido con los camiones de sus misiones (todos los tramos), como lo entrega el seguimiento público. */
+export interface EnvioAvance {
+  numero: number;
+  toneladas: number;
+  camiones_necesarios: number | null;
+  camiones: (CamionDespacho & { balanza?: boolean })[];
+}
+
+/**
+ * Avance del pedido completo sumando todos sus envíos con resumenDespacho (mismas reglas que el panel).
+ * Por despachar = pedido − entregado − en camino (lo que aún no salió de fábrica).
+ */
+export function avancePedido(totalPedido: number, envios: EnvioAvance[]) {
+  const total = Math.max(0, Number(totalPedido) || 0);
+  const porEnvio = envios.map((e) => ({
+    numero: e.numero,
+    ...resumenDespacho(Number(e.toneladas), e.camiones_necesarios,
+      e.camiones.map((c) => ({ ...c, ticket_balanza: c.balanza ? 'si' : null, peso_bruto_kg: null }))),
+  }));
+  const entregado = Math.min(total, porEnvio.reduce((t, r) => t + r.entregadas, 0));
+  const enCamino = Math.min(Math.max(0, total - entregado), porEnvio.reduce((t, r) => t + r.enCamino, 0));
+  return { total, entregado, enCamino, porDespachar: Math.max(0, total - entregado - enCamino), porEnvio };
+}
+
 /** Dos letras del cliente para el círculo («Molinos Rosa Blanca» → MR). */
 export const inicialesCliente = (n: string) => {
   const p = n.split(/\s+/).filter((x) => /\p{L}/u.test(x) && !/^(s\.?a\.?c?\.?|s\.?r\.?l\.?|ltda\.?)$/i.test(x));

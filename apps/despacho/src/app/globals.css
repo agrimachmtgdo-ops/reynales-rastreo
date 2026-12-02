@@ -3442,6 +3442,8 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .partes-pedido-sgc div, .datos-sgc div { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
 .partes-pedido-sgc dt { display: inline-flex; align-items: center; gap: 8px; color: var(--sgc-gris); }
 .partes-pedido-sgc dd, .datos-sgc dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.partes-pedido-sgc .detalle-envio-sgc { margin-top: -4px; padding-left: 18px; font-size: 12px; }
+.partes-pedido-sgc .detalle-envio-sgc dt, .partes-pedido-sgc .detalle-envio-sgc dd { color: var(--sgc-gris); font-weight: 500; }
 .datos-sgc div { padding-bottom: 8px; border-bottom: 1px solid #eef2f0; }
 .datos-sgc div:last-child { padding-bottom: 0; border-bottom: 0; }
 .datos-sgc dt { color: var(--sgc-gris); flex: none; }
