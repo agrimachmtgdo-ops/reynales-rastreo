@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
-import { COLUMNAS_DESPACHO, ESTADO_PEDIDO, formatoFecha, inicialesCliente, tono, formatoToneladas, plural, TONELADAS_POR_CAMION, type CamionDespacho } from '@/lib/pedidos';
+import ChipPrioridad from '@/componentes/ChipPrioridad';
+import { COLUMNAS_DESPACHO, ESTADO_PEDIDO, formatoFecha, inicialesCliente, tono, formatoToneladas, plural, porPrioridad, TONELADAS_POR_CAMION, type CamionDespacho } from '@/lib/pedidos';
 import { calcularPedido, type CalculoPedido } from '@/lib/cartera';
 
 import { permisosPedidos } from '@/lib/pedidosServidor';
@@ -9,6 +10,7 @@ import { permisosPedidos } from '@/lib/pedidosServidor';
 export const dynamic = 'force-dynamic';
 
 interface FilaPedido {
+  prioridad?: string | null; prioridad_motivo?: string | null;
   id: string; codigo: string; orden_compra: string | null; producto: string; incoterm: string; estado: string; creado_en: string;
   toneladas: number; entrega_hasta: string;
   cliente: { razon_social: string } | null;
@@ -21,7 +23,7 @@ const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La
 const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 /** Días entre hoy y una fecha (AAAA-MM-DD); negativo si ya pasó. */
 const diasHasta = (fecha: string, desde: string) => Math.round((Date.parse(`${fecha}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 86400000);
-const ESTADOS_FILTRO: [string, string][] = [['', 'Abiertos'], ['riesgo', 'En riesgo'], ['borrador', 'Borradores'], ['cumplido', 'Cumplidos'], ['todos', 'Todos']];
+const ESTADOS_FILTRO: [string, string][] = [['', 'Abiertos'], ['riesgo', 'En riesgo'], ['prioridad', 'Prioritarios'], ['borrador', 'Borradores'], ['cumplido', 'Cumplidos'], ['todos', 'Todos']];
 const ABIERTOS = ['borrador', 'confirmado', 'en_ejecucion'];
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Día de la semana de una fecha AAAA-MM-DD («Viernes»). */
@@ -42,13 +44,15 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
   let consulta = supabase.from('pedidos')
-    .select('id, codigo, orden_compra, producto, incoterm, estado, creado_en, toneladas, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
+    .select('id, codigo, orden_compra, producto, incoterm, estado, prioridad, prioridad_motivo, creado_en, toneladas, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
     .order('creado_en', { ascending: false })
     .limit(200);
   // Por defecto se ven los abiertos («En riesgo» filtra los abiertos después); «Todos» incluye cumplidos y cancelados.
   const verRiesgo = sp.estado === 'riesgo';
-  if (sp.estado && sp.estado !== 'todos' && !verRiesgo) consulta = consulta.eq('estado', sp.estado);
-  else if (!sp.estado || verRiesgo) consulta = consulta.in('estado', ABIERTOS);
+  const verPrioridad = sp.estado === 'prioridad';
+  if (sp.estado && sp.estado !== 'todos' && !verRiesgo && !verPrioridad) consulta = consulta.eq('estado', sp.estado);
+  else if (!sp.estado || verRiesgo || verPrioridad) consulta = consulta.in('estado', ABIERTOS);
+  if (verPrioridad) consulta = consulta.in('prioridad', ['urgente', 'alta']);
   if (sp.cliente) consulta = consulta.eq('cliente_id', sp.cliente);
   const q = sp.q?.trim();
   const patron = q?.replace(/[%,()*]/g, '');
@@ -90,9 +94,12 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   }, fechaHoy)]));
   const calc = (p: FilaPedido) => calculos.get(p.id)!;
   const enRiesgo = (p: FilaPedido) => p.estado !== 'borrador' && calc(p).enRiesgo;
-  // En riesgo primero; luego como vienen (más nuevos primero).
+  // Los abiertos por prioridad (urgente, alta, normal); dentro de cada una, en riesgo primero; luego como vienen.
+  const prioridadAbierta = (p: FilaPedido) => (ABIERTOS.includes(p.estado) ? p.prioridad : 'normal');
   const pedidos = (verRiesgo ? filas.filter(enRiesgo) : filas)
-    .map((p, i) => ({ p, i })).sort((x, y) => Number(enRiesgo(y.p)) - Number(enRiesgo(x.p)) || x.i - y.i).map((x) => x.p);
+    .map((p, i) => ({ p, i }))
+    .sort(porPrioridad((x) => prioridadAbierta(x.p), (x, y) => Number(enRiesgo(y.p)) - Number(enRiesgo(x.p)) || x.i - y.i))
+    .map((x) => x.p);
 
   const hayFiltros = !!(sp.estado || sp.cliente || q);
   const abiertos = filas.filter((p) => ABIERTOS.includes(p.estado));
@@ -208,6 +215,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
         {pedidos.length === 0 && (
           <p className="vacio-pedidos">
             {verRiesgo ? 'Ningún pedido abierto está en riesgo.'
+              : verPrioridad ? 'Ningún pedido abierto tiene prioridad alta o urgente.'
               : hayFiltros ? 'Ningún pedido coincide con los filtros.'
               : puedeCargar ? 'Todavía no hay pedidos. Cree el primero con «Nuevo pedido» o importe su planilla con «Importar desde Excel».'
               : 'Todavía no hay pedidos.'}
@@ -239,7 +247,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
                       <Link className="celda-cliente" href={`/pedidos/${p.id}`}>
                         <span className={`inicial-cliente tono-${tono(nombre)}`} aria-hidden="true">{inicialesCliente(nombre)}</span>
                         <span>
-                          <strong>{nombre}</strong>
+                          <strong>{nombre}</strong>{abierto && <> <ChipPrioridad prioridad={p.prioridad} titulo={p.prioridad_motivo} /></>}
                           <span className="sub-celda">{p.codigo}{p.orden_compra ? ` · OC ${p.orden_compra}` : ''}</span>
                         </span>
                       </Link>

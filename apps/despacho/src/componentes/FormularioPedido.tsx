@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 import { Req } from './Obligatorio';
 import { guardarPedido, type DatosPedido } from '@/app/(panel)/pedidos/acciones';
-import { hitoPorIncoterm, INCOTERMS, NOMBRE_HITO, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
+import { hitoPorIncoterm, INCOTERMS, NOMBRE_HITO, NOMBRE_PRIORIDAD, plural, PRIORIDADES, TONELADAS_POR_CAMION, type Prioridad } from '@/lib/pedidos';
 import { etiquetaProducto, type Producto } from '@/lib/productos';
 
 export interface OpcionCliente { id: string; razon_social: string }
@@ -57,6 +57,9 @@ export default function FormularioPedido({
   const [tocados, setTocados] = useState<Set<string>>(new Set());
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [sugerido, setSugerido] = useState<string[]>([]);
+  // Prioridad de despacho: solo al crear; después se cambia en la ficha del pedido (con historial).
+  const [prioridad, setPrioridad] = useState<Prioridad>('normal');
+  const [motivoPrioridad, setMotivoPrioridad] = useState('');
   const [pendiente, iniciar] = useTransition();
   const resumen = useRef<HTMLDivElement>(null);
 
@@ -75,6 +78,9 @@ export default function FormularioPedido({
     }
     if (!d.destino_id) e.push({ campo: 'destino_id', mensaje: 'Elija el destino.' });
     if (!d.incoterm) e.push({ campo: 'incoterm', mensaje: 'Elija el Incoterm.' });
+    if (!id && prioridad !== 'normal' && motivoPrioridad.trim().length < 3) {
+      e.push({ campo: 'motivo_prioridad', mensaje: 'Escriba el motivo de la prioridad.' });
+    }
     return e;
   }
   const cambiar = (k: Campos, v: string) => {
@@ -132,8 +138,8 @@ export default function FormularioPedido({
       notas: datos.notas.trim() || null,
     };
     iniciar(async () => {
-      const r = await guardarPedido(id, enviar);
-      if (r.ok) router.push(`/pedidos/${r.id}`);
+      const r = await guardarPedido(id, enviar, id ? undefined : { prioridad, motivo: motivoPrioridad.trim() || null });
+      if (r.ok) router.push(`/pedidos/${r.id}${r.aviso ? '?aviso=prioridad' : ''}`);
       else setMensaje(r.mensaje);
     });
   }
@@ -238,6 +244,36 @@ export default function FormularioPedido({
         </label>
       </fieldset>
 
+      {!id && (
+        <fieldset className="seccion-pedido">
+          <legend>
+            <span className="icono-seccion" aria-hidden="true"><Icono d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" /></span>
+            <span><strong>Prioridad de despacho</strong><small>Ordena el Programa y la cola de carga en fábrica</small></span>
+          </legend>
+          <div className="opciones-prioridad" role="radiogroup" aria-label="Prioridad de despacho">
+            {PRIORIDADES.map((x) => (
+              <label key={x} className={`opcion-prioridad prioridad-${x}${prioridad === x ? ' elegida' : ''}`}>
+                <input type="radio" name="prioridad" value={x} checked={prioridad === x}
+                  onChange={() => setPrioridad(x)} />
+                <strong>{NOMBRE_PRIORIDAD[x]}</strong>
+                <small>{x === 'normal' ? 'Orden habitual de llegada' : x === 'alta' ? 'Pasa antes que los normales' : 'Primero en Programa y Almacén'}</small>
+              </label>
+            ))}
+          </div>
+          {prioridad !== 'normal' && (
+            <label>Motivo de la prioridad <Req />
+              <input id="motivo_prioridad" name="motivo_prioridad" value={motivoPrioridad} maxLength={300}
+                placeholder="Ej. cliente sin stock; barco con fecha de cierre"
+                onChange={(e) => setMotivoPrioridad(e.target.value)}
+                onBlur={() => { setTocados((t) => new Set(t).add('motivo_prioridad')); setErrores(validar()); }}
+                aria-invalid={errorDe('motivo_prioridad') ? true : undefined}
+                aria-describedby={errorDe('motivo_prioridad') ? 'error-motivo_prioridad' : undefined} />
+              {aviso('motivo_prioridad') ?? <span className="ayuda-campo">Queda en el historial del pedido. Use «Urgente» solo para lo que no puede esperar.</span>}
+            </label>
+          )}
+        </fieldset>
+      )}
+
       </div>
 
       <aside className="lateral-pedido" aria-label="Resumen del pedido">
@@ -251,6 +287,7 @@ export default function FormularioPedido({
             <div><dt>Cliente</dt><dd>{nombreCliente || '—'}</dd></div>
             <div><dt>Orden de compra</dt><dd>{datos.orden_compra.trim() || '—'}</dd></div>
             <div><dt>Entrega</dt><dd>{[[datos.incoterm, destino?.nombre].filter(Boolean).join(' '), destino ? NOMBRE_PAIS[destino.pais] ?? destino.pais : null].filter(Boolean).join(', ') || '—'}</dd></div>
+            {!id && prioridad !== 'normal' && <div><dt>Prioridad</dt><dd>{NOMBRE_PRIORIDAD[prioridad]}</dd></div>}
             <div><dt>Fecha límite</dt><dd>{datos.entrega_hasta ? fechaLarga(datos.entrega_hasta) : '—'}{plazo != null && <span className={plazo < 0 ? 'plazo-vencido' : plazo <= 7 ? 'plazo-cerca' : undefined}>{textoPlazo(plazo)}</span>}</dd></div>
           </dl>
           <p className="nota-resumen">

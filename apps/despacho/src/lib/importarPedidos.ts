@@ -4,13 +4,13 @@
  * agrupa en un pedido las filas con el mismo cliente y orden de compra (cada fila = un envío)
  * y devuelve, por pedido, los datos listos para guardar o los errores que hay que corregir.
  */
-import { INCOTERMS } from './pedidos';
+import { INCOTERMS, leerPrioridad, type Prioridad } from './pedidos';
 
 export type Celda = string | number | boolean | Date | null | undefined;
 export interface ClienteRef { id: string; razon_social: string; nit_ruc: string | null }
 export interface UbicacionRef { id: string; nombre: string; ciudad: string | null }
 
-export type Campo = 'orden_compra' | 'cliente' | 'nit' | 'producto' | 'destino' | 'incoterm' | 'toneladas' | 'entrega' | 'carga' | 'notas';
+export type Campo = 'orden_compra' | 'cliente' | 'nit' | 'producto' | 'destino' | 'incoterm' | 'toneladas' | 'entrega' | 'carga' | 'notas' | 'prioridad' | 'motivo_prioridad';
 
 const SINONIMOS: Record<Campo, string[]> = {
   orden_compra: ['orden de compra', 'oc', 'o c', 'n oc', 'n o c', 'no oc', 'no o c', 'nro oc', 'nro o c', 'numero de oc', 'orden', 'pedido cliente', 'po'],
@@ -23,10 +23,13 @@ const SINONIMOS: Record<Campo, string[]> = {
   entrega: ['fecha de entrega', 'entrega', 'fecha entrega', 'fecha comprometida', 'fecha'],
   carga: ['fecha de carga', 'carga', 'fecha carga'],
   notas: ['notas', 'observaciones', 'obs', 'comentarios'],
+  prioridad: ['prioridad', 'prioridad de despacho', 'urgencia'],
+  motivo_prioridad: ['motivo de prioridad', 'motivo prioridad', 'motivo de la prioridad', 'motivo'],
 };
 export const TITULOS: Record<Campo, string> = {
   orden_compra: 'Orden de compra', cliente: 'Cliente', nit: 'NIT/RUC', producto: 'Producto', destino: 'Destino',
   incoterm: 'Incoterm', toneladas: 'Toneladas', entrega: 'Fecha de entrega', carga: 'Fecha de carga', notas: 'Notas',
+  prioridad: 'Prioridad', motivo_prioridad: 'Motivo de prioridad',
 };
 
 /** Minúsculas, sin tildes ni signos: «N° O.C.» → «n oc». */
@@ -110,6 +113,9 @@ export interface PedidoImportado {
   destinoNombre: string;
   envios: EnvioImportado[];
   errores: string[];
+  /** Prioridad de despacho (columna opcional «Prioridad»; vacía = normal). */
+  prioridad: Prioridad;
+  motivoPrioridad: string | null;
 }
 export interface ResultadoLectura { pedidos: PedidoImportado[]; error: string | null; filasLeidas: number }
 
@@ -165,6 +171,11 @@ export function leerPedidos(filas: Celda[][], clientes: ClienteRef[], ubicacione
     if (cargaCelda != null && String(cargaCelda).trim() !== '' && !carga) errores.push(`Fila ${numFila}: la fecha de carga no es válida.`);
     if (carga && entrega && carga > entrega) errores.push(`Fila ${numFila}: la fecha de carga es posterior a la de entrega.`);
 
+    const prioridadTexto = texto(celda(fila, 'prioridad'));
+    const prioridad = leerPrioridad(prioridadTexto);
+    if (!prioridad) errores.push(`Fila ${numFila}: la prioridad «${prioridadTexto}» no es válida (use Normal, Alta o Urgente).`);
+    const motivoPrioridad = texto(celda(fila, 'motivo_prioridad')).slice(0, 300) || null;
+
     const oc = texto(celda(fila, 'orden_compra')) || null;
     // Sin orden de compra cada fila es un pedido aparte.
     const clave = oc && cliente ? `${cliente.id}|${normalizar(oc)}` : `fila-${numFila}`;
@@ -172,6 +183,7 @@ export function leerPedidos(filas: Celda[][], clientes: ClienteRef[], ubicacione
     if (!pedido) {
       pedido = {
         clave, filas: [], clienteNombre: cliente?.razon_social ?? nombreCliente, destinoNombre: destino?.nombre ?? lugar, envios: [], errores: [],
+        prioridad: 'normal', motivoPrioridad: null,
         datos: cliente && destino && incoterm && producto && (!productos.length || delCatalogo)
           ? { cliente_id: cliente.id, orden_compra: oc, producto, destino_id: destino.id, incoterm, notas: texto(celda(fila, 'notas')) || null, origen: 'excel' }
           : null,
@@ -180,6 +192,11 @@ export function leerPedidos(filas: Celda[][], clientes: ClienteRef[], ubicacione
     } else if (pedido.datos && (normalizar(producto) !== normalizar(pedido.datos.producto) || destino?.id !== pedido.datos.destino_id || incoterm !== pedido.datos.incoterm)) {
       errores.push(`Fila ${numFila}: la orden ${oc} ya tiene otro producto, destino o Incoterm en una fila anterior. Un pedido lleva un solo producto y destino.`);
     }
+    // La prioridad más alta escrita en cualquiera de las filas del pedido vale para todo el pedido.
+    if (prioridad && (prioridad === 'urgente' || (prioridad === 'alta' && pedido.prioridad === 'normal'))) {
+      pedido.prioridad = prioridad;
+      pedido.motivoPrioridad = motivoPrioridad ?? pedido.motivoPrioridad;
+    } else if (!pedido.motivoPrioridad && motivoPrioridad && prioridad === pedido.prioridad) pedido.motivoPrioridad = motivoPrioridad;
     pedido.filas.push(numFila);
     pedido.errores.push(...errores);
     if (!errores.length && toneladas && entrega) pedido.envios.push({ toneladas, entrega, carga, fila: numFila });

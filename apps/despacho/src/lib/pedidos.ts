@@ -172,3 +172,29 @@ export const inicialesCliente = (n: string) => {
 };
 /** Color fijo por cliente (cuatro tonos de la marca). */
 export const tono = (n: string) => [...n].reduce((s, c) => s + c.charCodeAt(0), 0) % 4;
+
+// ---------------------------------------------------------------------------
+// Prioridad de despacho en fábrica (urgente → alta → normal). Ordena el Programa y la cola de Almacén.
+// ---------------------------------------------------------------------------
+export const PRIORIDADES = ['normal', 'alta', 'urgente'] as const;
+export type Prioridad = (typeof PRIORIDADES)[number];
+export const esPrioridad = (v: unknown): v is Prioridad => typeof v === 'string' && (PRIORIDADES as readonly string[]).includes(v);
+export const NOMBRE_PRIORIDAD: Record<Prioridad, string> = { normal: 'Normal', alta: 'Prioridad alta', urgente: 'Urgente' };
+/** Más de estos pedidos urgentes a la vez es solo un aviso: si todo es urgente, nada lo es. */
+export const TOPE_URGENTES = 2;
+/** Orden de despacho: 0 urgente, 1 alta, 2 normal (o sin dato). */
+export function rangoPrioridad(p: string | null | undefined): number {
+  return p === 'urgente' ? 0 : p === 'alta' ? 1 : 2;
+}
+/** Compara por prioridad; si empatan, usa el desempate dado (la regla que ya tenía cada pantalla). */
+export function porPrioridad<T>(prio: (x: T) => string | null | undefined, desempate: (a: T, b: T) => number = () => 0) {
+  return (a: T, b: T) => rangoPrioridad(prio(a)) - rangoPrioridad(prio(b)) || desempate(a, b);
+}
+/** Lee la prioridad escrita en Excel o a mano («Urgente», «alta», «Normal», vacío). */
+export function leerPrioridad(v: unknown): Prioridad | null {
+  const t = String(v ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (!t || t === 'normal' || t === 'baja') return 'normal';
+  if (t === 'alta' || t === 'prioridad alta' || t === 'prioritario' || t === 'prioritaria') return 'alta';
+  if (t === 'urgente' || t === 'muy urgente') return 'urgente';
+  return null;
+}
