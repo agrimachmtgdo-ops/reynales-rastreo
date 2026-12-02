@@ -1,0 +1,53 @@
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { hoyBolivia } from '@/lib/reportes';
+import { fechaHoraBolivia } from '@/lib/programa';
+import { lunesDe, textoSemana, type Liquidacion, type Unidades } from '@/lib/estiba';
+
+export const dynamic = 'force-dynamic';
+
+// Excel en español usa ";" como separador; el BOM hace que lea bien las tildes.
+const celda = (v: unknown) => {
+  const t = v === null || v === undefined ? '' : String(v);
+  return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+const num = (n: number | null | undefined) => (n === null || n === undefined ? '' : (Math.round(Number(n) * 1000) / 1000).toString().replace('.', ','));
+const linea = (xs: unknown[]) => xs.map(celda).join(';');
+const u = (x: Unidades) => [num(x.saco_50 ?? 0), num(x.saco_40 ?? 0), num(x.big_bag_1200 ?? 0), num(x.granel ?? 0)];
+
+/** Liquidación semanal de estiba para pagar: resumen por cuadrilla y detalle por camión (solo quien ve costos). */
+export async function GET(peticion: Request) {
+  const supabase = await crearClienteServidor();
+  const { data: permisos } = await consultarPermisos(supabase);
+  if (!permisos.veCostos) return new Response('Sin permiso.', { status: 403 });
+  const pedida = new URL(peticion.url).searchParams.get('semana');
+  const semana = lunesDe(pedida && /^\d{4}-\d{2}-\d{2}$/.test(pedida) ? pedida : hoyBolivia());
+  const { data, error } = await supabase.rpc('liquidacion_estiba', { p_semana: semana });
+  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  const liq = data as Liquidacion;
+  const filas: string[] = [
+    linea([`Liquidación de estiba · semana del ${textoSemana(semana)}`]),
+    '',
+    linea(['Cuadrilla', 'Jefe', 'Camiones', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Por carga (Bs)', 'Ajustes (Bs)', 'Total (Bs)', 'Estado', 'Pagada por']),
+    ...liq.cuadrillas.map((c) => linea([
+      c.nombre, c.jefe, c.camiones, ...u(c.unidades), num(c.monto), num((c.ajustes ?? []).reduce((s, a) => s + Number(a.monto), 0)), num(c.total),
+      c.pagada_en ? `Pagada ${fechaHoraBolivia(c.pagada_en)}` : 'Por pagar', c.pagada_por ?? '',
+    ])),
+    '',
+    linea(['Ajustes']),
+    linea(['Cuadrilla', 'Monto (Bs)', 'Motivo']),
+    ...liq.cuadrillas.flatMap((c) => (c.ajustes ?? []).map((a) => linea([c.nombre, num(a.monto), a.motivo]))),
+    '',
+    linea(['Detalle por camión']),
+    linea(['Cuadrilla', 'Cierre de carga', 'Placa', 'Misión', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Monto (Bs)']),
+    ...liq.cuadrillas.flatMap((c) => c.detalle.map((d) => linea([c.nombre, fechaHoraBolivia(d.fin_carga), d.placa ?? '', d.mision, ...u(d.unidades), num(d.monto)]))),
+    ...liq.sin_cuadrilla.map((d) => linea(['(sin cuadrilla)', fechaHoraBolivia(d.fin_carga), d.placa ?? '', d.mision, ...u(d.unidades), ''])),
+  ];
+  return new Response('﻿' + filas.join('\r\n'), {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="estiba-${semana}.csv"`,
+      'Cache-Control': 'no-store',
+    },
+  });
+}

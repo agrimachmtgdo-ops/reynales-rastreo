@@ -88,6 +88,7 @@ export const ALERTAS_ALMACEN = [
   { motivo: 'identidad_no_coincide', texto: 'Chofer o placa distintos' },
   { motivo: 'precinto_fuera_talonario', texto: 'Precinto fuera de talonario' },
   { motivo: 'lote_no_liberado', texto: 'Lote sin liberar cargado' },
+  { motivo: 'sin_cuadrilla', texto: 'Cierre sin cuadrilla' },
 ] as const;
 export type MotivoAlerta = (typeof ALERTAS_ALMACEN)[number]['motivo'];
 

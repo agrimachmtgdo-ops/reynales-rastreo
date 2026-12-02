@@ -7,7 +7,7 @@ import { cargarProductos } from '@/lib/productosServidor';
 import { TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
 import { controlPeso, textoConfiguracion } from '@/lib/pesos';
 import InspeccionCamion, { puedeCerrarCarga } from '@/componentes/InspeccionCamion';
-import FormularioCierre, { type SacosCamion } from '@/componentes/FormularioCierre';
+import FormularioCierre, { type EstibaCierre, type SacosCamion } from '@/componentes/FormularioCierre';
 import ComprobacionPuerta from '@/componentes/ComprobacionPuerta';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
@@ -26,18 +26,19 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const { id } = await params;
   const supabase = await crearClienteServidor();
   const { data } = await supabase.from('asignaciones')
-    .select('id, mision_id, etapa, tramo, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo_id, sacos_contados, sacos_rotos, lote_repuesto, vehiculo:vehiculos(placa, configuracion, peso_bruto_max_kg), conductor:conductores(nombre, telefono, ci, licencia), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
+    .select('id, mision_id, etapa, tramo, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo_id, sacos_contados, sacos_rotos, lote_repuesto, cuadrilla_id, cuadrilla:cuadrillas(nombre, jefe), vehiculo:vehiculos(placa, configuracion, peso_bruto_max_kg), conductor:conductores(nombre, telefono, ci, licencia), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
     .eq('id', id).maybeSingle();
   if (!data || (data.tramo ?? 1) !== 1) notFound();
   const c = data as unknown as {
     id: string; mision_id: string; etapa: Etapa; tramo: number | null; toneladas_cargadas: number | null; kg_lotes: number | null;
     ticket_balanza: string | null; peso_bruto_kg: number | null; tara_kg: number | null;
     vehiculo_id: string | null; sacos_contados: number | null; sacos_rotos: number | null; lote_repuesto: string | null;
+    cuadrilla_id: string | null; cuadrilla: { nombre: string; jefe: string } | null;
     vehiculo: { placa: string; configuracion: string | null; peso_bruto_max_kg: number | null } | null; conductor: { nombre: string; telefono: string | null; ci: string | null; licencia: string | null } | null; transportista: { razon_social: string } | null;
     mision: { codigo: string; producto_id: string | null; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
   };
 
-  const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga, { data: fotosOblData }, { data: muestraSugerida }, { data: taraData }, { data: taraTolData }] = await Promise.all([
+  const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga, { data: fotosOblData }, { data: muestraSugerida }, { data: taraData }, { data: taraTolData }, { data: cuadData }, { data: estibaOblData }, { data: tarifasData }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, lote_producido_id, producto:productos(nombre)')
       .eq('asignacion_id', id).order('creado_en'),
@@ -48,6 +49,10 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     supabase.rpc('sugerir_codigo_muestra'),
     c.vehiculo_id ? supabase.rpc('tara_habitual', { p_vehiculo: c.vehiculo_id, p_excluir: id }) : Promise.resolve({ data: null }),
     supabase.from('configuracion').select('clave, valor').in('clave', ['tara_tolerancia_pct', 'tara_viajes_minimos']),
+    supabase.from('cuadrillas').select('id, nombre, jefe').eq('activa', true).order('nombre'),
+    supabase.rpc('estiba_cuadrilla_obligatoria'),
+    // RLS: solo quien ve costos lee las tarifas; para almacén vuelve vacío.
+    supabase.from('tarifas_estiba').select('presentacion, monto_bs'),
   ]);
   const lotes = (lotesData ?? []) as unknown as LoteCamion[];
   const enSacos = lotes.filter((l) => l.presentacion !== 'granel');
@@ -55,6 +60,15 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     ? { esperados: enSacos.reduce((s, l) => s + Number(l.unidades ?? 0), 0), lotes: [...new Set(enSacos.map((l) => l.lote))],
         contados: c.sacos_contados, rotos: c.sacos_rotos, lote: c.lote_repuesto }
     : null;
+  const estiba: EstibaCierre = {
+    cuadrillas: (cuadData ?? []) as { id: string; nombre: string; jefe: string }[],
+    actual: c.cuadrilla_id,
+    obligatoria: estibaOblData === true,
+    tarifas: permisos.veCostos
+      ? Object.fromEntries(((tarifasData ?? []) as { presentacion: string; monto_bs: number }[]).map((t) => [t.presentacion, Number(t.monto_bs)]))
+      : null,
+    lotes: lotes.map((l) => ({ presentacion: l.presentacion, unidades: l.unidades, kg: Number(l.kg) })),
+  };
   const peso = controlPeso({
     taraKg: c.tara_kg, brutoKg: c.peso_bruto_kg, maximoKg: c.vehiculo?.peso_bruto_max_kg ?? null,
     habitual: (taraData as { mediana: number | null; viajes: number }[] | null)?.[0] ?? null,
@@ -92,6 +106,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
       corrigiendo={Boolean(cierre.fin_carga)}
       cerrar={cerrarCarga}
       sacos={sacos}
+      estiba={estiba}
     />
   );
   const anular = enFabrica && puedeCargar && (
@@ -233,6 +248,9 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
                   {c.sacos_rotos ? ` · ${c.sacos_rotos} rotos repuestos del lote ${c.lote_repuesto}` : ''}
                   {sacos && sacos.esperados !== c.sacos_contados && <strong className="texto-alerta"> · los lotes suman {sacos.esperados.toLocaleString('es-BO')}</strong>}</p>
               )}
+              <p>Cuadrilla de estiba: {c.cuadrilla
+                ? <strong>{c.cuadrilla.nombre} ({c.cuadrilla.jefe})</strong>
+                : <><strong className="texto-alerta">sin elegir</strong>{puedeCerrar && ' · elíjala en «Corregir el cierre» o en Almacén → Estiba'}</>}</p>
               <p>Muestra testigo: {cierre.muestra_codigo
                 ? <strong>{cierre.muestra_codigo}{cierre.muestra_descartada_en ? ' (descartada)' : ''}</strong>
                 : <strong className="texto-alerta">no se tomó</strong>}</p>

@@ -199,6 +199,10 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
     return `Alerta: el precinto ${lista} no está en ningún talonario registrado.`;
   }
   if (e.tipo === 'incidencia' && d.motivo === 'sin_muestra_testigo') return 'Alerta: la carga se cerró sin muestra testigo.';
+  if (e.tipo === 'incidencia' && d.motivo === 'sin_cuadrilla') return 'Alerta: la carga se cerró sin elegir la cuadrilla de estiba.';
+  if (d.accion === 'cuadrilla_asignada') {
+    return `Almacén anotó la cuadrilla de estiba: ${String(d.cuadrilla)} (jefe ${String(d.jefe ?? '—')})${d.anterior ? `, antes ${String(d.anterior)}` : ''}.`;
+  }
   if (d.accion === 'sacos_contados') {
     const rotos = Number(d.rotos ?? 0) > 0 ? ` (${String(d.rotos)} rotos repuestos del lote ${String(d.lote_repuesto ?? '—')})` : '';
     return `Almacén contó ${cifraEs(d.contados)} sacos o big bags cargados${rotos}.`;

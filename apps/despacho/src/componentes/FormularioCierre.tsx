@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
 import { MAXIMO_PRECINTOS, normalizarPrecinto, POSICIONES, precintoValido, type Posicion } from '@/lib/inspeccion';
 import type { DatosCierre } from '@/app/(panel)/almacen/acciones';
+import { bs, montoEstiba, textoUnidades, unidadesEstiba, type Tarifas } from '@/lib/estiba';
 import type { Resultado } from '@/app/(panel)/misiones/acciones';
 
 const MAXIMO_FOTOS = 4;
@@ -11,6 +12,14 @@ const MAXIMO_FOTOS = 4;
 interface Fila { numero: string; posicion: Posicion }
 /** Sacos o big bags del camión según sus lotes, y el conteo ya guardado (si lo hay). */
 export interface SacosCamion { esperados: number; lotes: string[]; contados: number | null; rotos: number | null; lote: string | null }
+/** D2: cuadrillas activas, la ya elegida, si es obligatoria, y (solo para quien ve costos) las tarifas. */
+export interface EstibaCierre {
+  cuadrillas: { id: string; nombre: string; jefe: string }[];
+  actual: string | null;
+  obligatoria: boolean;
+  tarifas: Tarifas | null;
+  lotes: { presentacion: string; unidades: number | null; kg: number }[];
+}
 
 /** Elegir o tomar fotos de un tipo (precinto puesto o carga estibada), con miniaturas. */
 function Fotos({ titulo, ayuda, fotos, setFotos, previas, obligatoria, ocupado }: {
@@ -60,7 +69,7 @@ function Fotos({ titulo, ayuda, fotos, setFotos, previas, obligatoria, ocupado }
  * de la misión; después se registra el cierre. Un número ya usado no se deja guardar.
  */
 export default function FormularioCierre({
-  asignacionId, misionId, precintos, muestra, muestraSugerida, fotosPrevias, obligatorias, corrigiendo, cerrar, sacos = null,
+  asignacionId, misionId, precintos, muestra, muestraSugerida, fotosPrevias, obligatorias, corrigiendo, cerrar, sacos = null, estiba = null,
 }: {
   asignacionId: string;
   misionId: string;
@@ -73,6 +82,7 @@ export default function FormularioCierre({
   cerrar: (asignacionId: string, misionId: string, d: DatosCierre) => Promise<Resultado>;
   /** null si el camión va a granel o aún no tiene lotes en sacos. */
   sacos?: SacosCamion | null;
+  estiba?: EstibaCierre | null;
 }) {
   const router = useRouter();
   const [filas, setFilas] = useState<Fila[]>(precintos.length ? precintos : [{ numero: '', posicion: 'puerta' }]);
@@ -87,6 +97,12 @@ export default function FormularioCierre({
   const [loteRepuesto, setLoteRepuesto] = useState(sacos?.lote ?? sacos?.lotes[0] ?? '');
   const nContados = contados.trim() === '' ? null : Number(contados);
   const nRotos = rotos.trim() === '' ? 0 : Number(rotos);
+  const [cuadrilla, setCuadrilla] = useState(estiba?.actual ?? '');
+  const pago = useMemo(() => {
+    if (!estiba?.tarifas) return null;
+    const u = unidadesEstiba(estiba.lotes, sacos && nContados != null && Number.isInteger(nContados) ? nContados : null);
+    return { texto: textoUnidades(u), monto: montoEstiba(u, estiba.tarifas) };
+  }, [estiba, sacos, nContados]);
   const diferencia = sacos && nContados != null && Number.isInteger(nContados) ? nContados - sacos.esperados : 0;
 
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((f) => f.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
@@ -107,6 +123,9 @@ export default function FormularioCierre({
       if (!Number.isInteger(nRotos) || nRotos < 0 || nRotos > nContados) {
         return setEstado({ tipo: 'error', texto: 'Los sacos rotos repuestos van de 0 al total contado.' });
       }
+    }
+    if (estiba?.obligatoria && !cuadrilla) {
+      return setEstado({ tipo: 'error', texto: 'Elija la cuadrilla de estiba: es obligatoria.' });
     }
     if (obligatorias && (fotosPrevias.precinto + fotosPrecinto.length === 0 || fotosPrevias.carga + fotosCarga.length === 0)) {
       return setEstado({ tipo: 'error', texto: 'Agregue la foto del precinto puesto y la de la carga estibada: son obligatorias.' });
@@ -135,6 +154,7 @@ export default function FormularioCierre({
         fotosPrecinto: rutasPrecinto,
         fotosCarga: rutasCarga,
         sacos: sacos && nContados != null ? { contados: nContados, rotos: nRotos, loteRepuesto: nRotos > 0 ? loteRepuesto || null : null } : null,
+        cuadrilla: cuadrilla || null,
       });
       setEstado({ tipo: r.ok ? 'ok' : 'error', texto: r.mensaje });
       if (r.ok) {
@@ -210,6 +230,24 @@ export default function FormularioCierre({
             <p className="texto-alerta" role="status">
               {diferencia > 0 ? `Sobran ${diferencia}` : `Faltan ${-diferencia}`} frente a los lotes. Se puede cerrar, pero queda una alerta en la misión: revise el conteo o los lotes.
             </p>
+          )}
+        </fieldset>
+      )}
+
+      {estiba && (estiba.cuadrillas.length > 0 || estiba.obligatoria) && (
+        <fieldset className="grupo-cierre cuadrilla-cierre" disabled={ocupado}>
+          <legend>Cuadrilla de estiba {estiba.obligatoria
+            ? <span className="obligatorio" aria-hidden="true">*</span> : <span className="opcional">(opcional)</span>}</legend>
+          <label><span className="solo-lector">Cuadrilla que cargó el camión</span>
+            <select value={cuadrilla} onChange={(e) => setCuadrilla(e.target.value)} aria-label="Cuadrilla que cargó el camión">
+              <option value="">{estiba.obligatoria ? 'Elija la cuadrilla' : 'Sin elegir (queda una alerta)'}</option>
+              {estiba.cuadrillas.map((q) => <option key={q.id} value={q.id}>{q.nombre} ({q.jefe})</option>)}
+            </select>
+          </label>
+          {estiba.cuadrillas.length === 0 && <p className="ayuda-campo">No hay cuadrillas activas: regístrelas en Almacén → Estiba.</p>}
+          {cuadrilla && pago && (
+            <p className="monto-estiba">{pago.texto} · {pago.monto == null ? 'falta la tarifa' : <strong>{bs(pago.monto)}</strong>}
+              <span className="ayuda-campo">El monto lo ven administración, gerencia y logística. Almacén solo ve los sacos.</span></p>
           )}
         </fieldset>
       )}
