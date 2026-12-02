@@ -15,13 +15,15 @@ export default async function PaginaEmpaqueMision({ params }: { params: Promise<
   if (!hojas.length) notFound();
   const abiertas = hojas.filter((h) => !h.salida).length;
   return (
-    <section className="tarjeta pagina-empaque">
-      <p className="no-imprimir volver-almacen"><Link href={`/misiones/${id}`}>← Volver a la misión {hojas[0]?.mision ?? ""}</Link></p>
-      <div className="no-imprimir acciones-empaque"><BotonImprimir principal /></div>
+    <section className="pagina-empaque">
+      <div className="no-imprimir barra-empaque">
+        <Link className="volver-empaque" href={`/misiones/${id}`}>‹ Volver a la misión {hojas[0]?.mision ?? ''}</Link>
+        <div className="acciones-empaque"><BotonImprimir principal texto="Imprimir / PDF" /></div>
+      </div>
       {abiertas > 0 && (
         <p className="nota-estimado no-imprimir">{abiertas === 1 ? 'Un camión aún no cerró' : `${abiertas} camiones aún no cerraron`} la carga: su hoja puede cambiar.</p>
       )}
-      <div className="lista-empaques">{hojas.map((h) => <ListaEmpaque key={h.asignacion_id} h={h} />)}</div>
+      <div className="lista-empaques">{hojas.map((h) => <ListaEmpaque key={h.asignacion_id} h={h} firmas />)}</div>
     </section>
   );
 }

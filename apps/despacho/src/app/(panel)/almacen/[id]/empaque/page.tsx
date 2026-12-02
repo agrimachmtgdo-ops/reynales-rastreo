@@ -16,14 +16,16 @@ export default async function PaginaEmpaqueCamion({ params }: { params: Promise<
   const hoja = (await cargarHojasEmpaque(supabase, data.mision_id)).find((h) => h.asignacion_id === id);
   if (!hoja) notFound();
   return (
-    <section className="tarjeta pagina-empaque">
-      <p className="no-imprimir volver-almacen"><Link href={`/almacen/${id}`}>← Volver al camión</Link></p>
-      <div className="no-imprimir acciones-empaque">
-        <BotonImprimir principal />
-        <Link className="boton secundario" href={`/misiones/${data.mision_id}/empaque`}>Todos los camiones de la misión</Link>
+    <section className="pagina-empaque">
+      <div className="no-imprimir barra-empaque">
+        <Link className="volver-empaque" href={`/almacen/${id}`}>‹ Volver al camión</Link>
+        <div className="acciones-empaque">
+          <Link className="boton secundario" href={`/misiones/${data.mision_id}/empaque`}>Todos los camiones</Link>
+          <BotonImprimir principal texto="Imprimir / PDF" />
+        </div>
       </div>
       {!hoja.salida && <p className="alerta no-imprimir">La carga de este camión todavía no está cerrada: la hoja puede cambiar.</p>}
-      <ListaEmpaque h={hoja} />
+      <ListaEmpaque h={hoja} firmas />
     </section>
   );
 }
