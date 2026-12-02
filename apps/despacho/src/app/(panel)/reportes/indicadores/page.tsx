@@ -4,7 +4,8 @@ import { INDICADORES } from '@/lib/indicadores';
 import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
 import NavReportes from '@/componentes/NavReportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { fijarMetas } from './acciones';
+import { fijarMetas, fijarMetasAdopcion } from './acciones';
+import { cargarMetasAdopcion } from '@/lib/adopcionServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic';
 /** Diccionario de indicadores y metas editables (las metas, solo el administrador). */
 export default async function PaginaIndicadores() {
   const supabase = await crearClienteServidor();
-  const [{ metas, editables }, { data: permisos }] = await Promise.all([cargarMetas(), consultarPermisos(supabase)]);
+  const [{ metas, editables }, { data: permisos }, piloto] = await Promise.all([cargarMetas(), consultarPermisos(supabase), cargarMetasAdopcion()]);
   const esAdmin = permisos.esAdmin;
   const pct = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} %`;
 
@@ -54,6 +55,26 @@ export default async function PaginaIndicadores() {
             </FormularioAccion>
           ) : (
             <p className="mensaje-error">Falta aplicar la migración de metas en Supabase; mientras tanto se usan las metas de siempre.</p>
+          )}
+        </section>
+      )}
+
+      {esAdmin && (
+        <section className="tarjeta no-imprimir">
+          <h2 style={{ marginTop: 0 }}>Metas del piloto (Adopción del piloto)</h2>
+          {piloto.editables ? (
+            <FormularioAccion accion={fijarMetasAdopcion} boton="Guardar metas del piloto">
+              <div className="rejilla">
+                <label>Viajes por el sistema (%)<input name="viajes" inputMode="decimal" defaultValue={piloto.metas.viajes_pct} required /></label>
+                <label>GPS útil (% de viajes)<input name="gps" inputMode="decimal" defaultValue={piloto.metas.gps_pct} required /></label>
+                <label>Ticket de balanza (%)<input name="ticket" inputMode="decimal" defaultValue={piloto.metas.ticket_pct} required /></label>
+                <label>Prueba de entrega (%)<input name="prueba" inputMode="decimal" defaultValue={piloto.metas.prueba_pct} required /></label>
+                <label>Documentos al salir (%)<input name="documentos" inputMode="decimal" defaultValue={piloto.metas.documentos_pct} required /></label>
+              </div>
+              <p className="ayuda">Entre 50 y 100 %. Un viaje tiene «GPS útil» si alcanza la meta de «Señal GPS por viaje» de arriba ({pct(metas.senal_pct)}).</p>
+            </FormularioAccion>
+          ) : (
+            <p className="mensaje-error">Falta aplicar la migración del tablero de adopción en Supabase; mientras tanto se usan las metas iniciales.</p>
           )}
         </section>
       )}
