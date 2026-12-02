@@ -7,6 +7,8 @@ export const OTRA = '__otra';
 
 type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
+/** kg guardados → toneladas para el campo («145000» → «145»). */
+const tDeKg = (kg: unknown) => (kg == null || kg === '' ? undefined : String(Number(kg) / 1000));
 
 /** Campos del producto en dos secciones (Identificación; Presentación y aduana). Sirve para agregar y editar. */
 export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { id: string; nombre: string }[] }) {
@@ -80,6 +82,38 @@ export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { 
             <span className="ayuda-campo" id={`ayuda-prefijo${sufijo}`}>Letras con que empieza el número sugerido (HI-0112-01). Vacío: las iniciales del nombre.</span>
           </label>
         </div>
+      </fieldset>
+      <fieldset className="seccion-form" aria-labelledby={`sec-plan${sufijo}`}>
+        <div className="seccion-titulo">
+          <legend id={`sec-plan${sufijo}`}>Planificación de producción</legend>
+          <p>Con estos datos se calcula el Plan de producción. Las variantes usan los de su producto principal.</p>
+        </div>
+        {f?.producto_base_id ? (
+          <p className="ayuda-campo">Este producto es una variante: sus lotes se planifican con su producto principal.</p>
+        ) : (
+          <div className="seccion-campos rejilla rejilla-3">
+            <input type="hidden" name="plan_campos" value="1" />
+            <label className="casilla casilla-secundaria campo-ancho">
+              <input type="checkbox" name="se_planifica" defaultChecked={f?.se_planifica === true} />
+              <span>Se planifica
+                <span className="ayuda-campo">Aparece en Planta → Plan de producción.</span>
+              </span>
+            </label>
+            <label><span className="etiqueta-campo">Capacidad de planta (t por día)</span>
+              <input name="capacidad_t_dia" type="number" inputMode="decimal" min={0.1} step={0.1} placeholder="Ej. 145" defaultValue={tDeKg(f?.capacidad_kg_dia)} aria-describedby={`ayuda-cap${sufijo}`} />
+              <span className="ayuda-campo" id={`ayuda-cap${sufijo}`}>Lo máximo que se produce en un día. Vacío: sin límite.</span>
+            </label>
+            <label><span className="etiqueta-campo">Días hasta liberar</span>
+              <input name="dias_liberacion" type="number" inputMode="numeric" min={0} max={30} step={1} placeholder="Ej. 3" defaultValue={v(f, 'dias_liberacion')} aria-describedby={`ayuda-lib${sufijo}`} />
+              <span className="ayuda-campo" id={`ayuda-lib${sufijo}`}>Desde que se produce hasta que se puede cargar (análisis y liberación).</span>
+            </label>
+            <label><span className="etiqueta-campo">Stock de seguridad (t)</span>
+              <input name="stock_seguridad_t" type="number" inputMode="decimal" min={0} step={0.1} placeholder="Ej. 29" defaultValue={tDeKg(f?.stock_seguridad_kg)} aria-describedby={`ayuda-seg${sufijo}`} />
+              <span className="ayuda-campo" id={`ayuda-seg${sufijo}`}>Lo mínimo que debe quedar liberado. 29 t es un camión.</span>
+            </label>
+            <p className="ayuda-campo campo-ancho">La planta trabaja todos los días, salvo las paradas que se marcan en Plan de producción → Paradas de planta (por ejemplo, los domingos que para).</p>
+          </div>
+        )}
       </fieldset>
       <fieldset className="seccion-form" aria-labelledby={`sec-calidad${sufijo}`}>
         <div className="seccion-titulo">

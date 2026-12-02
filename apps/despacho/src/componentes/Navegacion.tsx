@@ -11,6 +11,7 @@ const ICONOS: Record<string, React.ReactNode> = {
   misiones: <><path d="M3 7h11v9H3z" /><path d="M14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></>,
   almacen: <><path d="M3 9l9-5 9 5v11H3z" /><path d="M7 20v-7h10v7M7 16h10" /></>,
   lotes: <><path d="M12 3l8 4-8 4-8-4z" /><path d="M4 12l8 4 8-4" /><path d="M4 17l8 4 8-4" /></>,
+  produccion: <><path d="M3 20V10l5 3v-3l5 3V6h3l1 4h4v10z" /><path d="M7 17h2M12 17h2M17 17h1" /></>,
   reportes: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
   catalogos: <><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5M8 7h7" /></>,
   usuarios: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.9 2.6 2.7 3 5.2" /></>,
@@ -34,6 +35,7 @@ const GRUPOS: Grupo[] = [
     enlaces: [
       { href: '/almacen', texto: 'Almacén', icono: 'almacen' },
       { href: '/lotes', texto: 'Lotes', icono: 'lotes' },
+      { href: '/produccion', texto: 'Plan de producción', icono: 'produccion' },
     ],
   },
   {
