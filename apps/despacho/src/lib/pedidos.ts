@@ -96,27 +96,71 @@ export function dividirEnCamiones(total: number, porCamion: number, primeraEntre
   }));
 }
 
-/** Camión (tramo 1) de un envío, para calcular lo despachado. */
-export interface CamionDespacho { etapa: string; toneladas_cargadas: number | null }
+/**
+ * Camión de la misión de un envío. El tramo 1 sale de fábrica; con transbordo, los camiones del último
+ * tramo son los que entregan al cliente (con sus toneladas declaradas).
+ * ticket_balanza / peso_bruto_kg dicen si el peso del tramo 1 salió de la balanza; sin ellos,
+ * toneladas_cargadas es lo previsto al armar la misión.
+ */
+export interface CamionDespacho {
+  etapa: string;
+  toneladas_cargadas: number | null;
+  tramo?: number | null;
+  toneladas_declaradas?: number | null;
+  ticket_balanza?: string | null;
+  peso_bruto_kg?: number | null;
+}
+
+/** Columnas de asignaciones que necesita resumenDespacho (todas las de los tramos de la misión). */
+export const COLUMNAS_DESPACHO = 'etapa, tramo, toneladas_cargadas, toneladas_declaradas, ticket_balanza, peso_bruto_kg';
+
+/** ¿El peso del camión viene de la balanza de fábrica? Sin datos de balanza, se toma por pesado si tiene toneladas. */
+export function pesadoEnBalanza(c: CamionDespacho): boolean {
+  if (c.ticket_balanza !== undefined || c.peso_bruto_kg !== undefined) return Boolean(c.ticket_balanza || c.peso_bruto_kg);
+  return c.toneladas_cargadas != null;
+}
+
+const SIN_SALIR = new Set(['programado', 'cancelado']);
 
 /**
- * Toneladas enviadas (salieron de fábrica), entregadas, en camino y saldo por despachar de un envío.
- * Un camión sin peso de balanza se estima con las toneladas del envío entre los camiones necesarios.
+ * Toneladas enviadas (salieron de fábrica), entregadas al cliente, en camino y saldo por despachar de un envío.
+ * - Enviadas: camiones del tramo 1 que salieron; peso de balanza o, si falta, lo previsto
+ *   (o las toneladas del envío entre los camiones necesarios). Lo que no salió de la balanza es «estimado».
+ * - Entregadas: sin transbordo, los camiones del tramo 1 entregados. Con transbordo, los del último tramo
+ *   entregados (sus toneladas declaradas); el camión del tramo 1 que llegó a El Alto sigue «en camino».
  */
 export function resumenDespacho(toneladas: number, camionesNecesarios: number | null | undefined, camiones: CamionDespacho[]) {
   const programadas = Number(toneladas) || 0;
   const necesarios = Math.max(1, camionesNecesarios || Math.ceil(programadas / TONELADAS_POR_CAMION) || 1);
   const porCamion = programadas / necesarios;
-  const salidos = camiones.filter((c) => c.etapa !== 'programado' && c.etapa !== 'cancelado');
+  const tramoDe = (c: CamionDespacho) => Number(c.tramo ?? 1) || 1;
+  const fabrica = camiones.filter((c) => tramoDe(c) === 1);
+  const ultimo = camiones.reduce((m, c) => (c.etapa === 'cancelado' ? m : Math.max(m, tramoDe(c))), 1);
+  const salidos = fabrica.filter((c) => !SIN_SALIR.has(c.etapa));
   const peso = (c: CamionDespacho) => (c.toneladas_cargadas != null ? Number(c.toneladas_cargadas) : porCamion);
   const enviadas = salidos.reduce((t, c) => t + peso(c), 0);
-  const entregadas = salidos.filter((c) => c.etapa === 'entregado').reduce((t, c) => t + peso(c), 0);
+  let entregadas: number;
+  if (ultimo === 1) {
+    entregadas = salidos.filter((c) => c.etapa === 'entregado').reduce((t, c) => t + peso(c), 0);
+  } else {
+    const finales = camiones.filter((c) => tramoDe(c) === ultimo && c.etapa !== 'cancelado');
+    const reparto = finales.length ? enviadas / finales.length : 0;
+    entregadas = Math.min(enviadas, finales.filter((c) => c.etapa === 'entregado')
+      .reduce((t, c) => t + (c.toneladas_declaradas != null ? Number(c.toneladas_declaradas) : reparto), 0));
+  }
+  const estimados = salidos.filter((c) => !pesadoEnBalanza(c));
   const saldo = Math.max(0, programadas - enviadas);
   return {
     programadas, porCamion, enviadas, entregadas, saldo,
     enCamino: Math.max(0, enviadas - entregadas),
+    camionesNecesarios: necesarios,
+    camionesAsignados: fabrica.filter((c) => c.etapa !== 'cancelado').length,
     camionesSalidos: salidos.length,
+    conTransbordo: ultimo > 1,
     sinPeso: salidos.filter((c) => c.toneladas_cargadas == null).length,
+    /** Camiones que salieron sin ticket de balanza (peso previsto o estimado). */
+    estimados: estimados.length,
+    tnEstimadas: estimados.reduce((t, c) => t + peso(c), 0),
     camionesSaldo: porCamion > 0 ? Math.ceil(saldo / porCamion - 0.03) : 0,
   };
 }

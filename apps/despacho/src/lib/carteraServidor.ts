@@ -1,6 +1,6 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import type { CamionDespacho } from './pedidos';
+import { COLUMNAS_DESPACHO, type CamionDespacho } from './pedidos';
 import type { EnvioCartera, PedidoCartera } from './cartera';
 
 interface FilaPedido {
@@ -31,16 +31,19 @@ export async function cargarCartera(filtro: { cliente?: string; producto?: strin
   if (error) return { pedidos: [], borradores: 0, error: error.message };
   const filas = (data ?? []) as unknown as FilaPedido[];
 
-  // Camiones del tramo 1 de cada envío (los que salen de fábrica).
+  // Camiones de todos los tramos de cada envío (el 1 sale de fábrica; el último entrega si hay transbordo).
   const idsEnvio = filas.flatMap((p) => p.envios.map((e) => e.id));
   const camiones = new Map<string, CamionDespacho[]>();
   for (let i = 0; i < idsEnvio.length; i += 200) {
     const { data: cam, error: errCam } = await supabase.from('asignaciones')
-      .select('etapa, toneladas_cargadas, mision:misiones!inner(envio_id)').eq('tramo', 1).in('mision.envio_id', idsEnvio.slice(i, i + 200));
+      .select(`${COLUMNAS_DESPACHO}, mision:misiones!inner(envio_id)`).in('mision.envio_id', idsEnvio.slice(i, i + 200));
     if (errCam) return { pedidos: [], borradores: 0, error: errCam.message };
     for (const c of (cam ?? []) as unknown as (CamionDespacho & { mision: { envio_id: string } | null })[]) {
       const k = c.mision?.envio_id;
-      if (k) camiones.set(k, [...(camiones.get(k) ?? []), { etapa: c.etapa, toneladas_cargadas: c.toneladas_cargadas }]);
+      if (k) {
+        const { mision: _m, ...camion } = c;
+        camiones.set(k, [...(camiones.get(k) ?? []), camion]);
+      }
     }
   }
 

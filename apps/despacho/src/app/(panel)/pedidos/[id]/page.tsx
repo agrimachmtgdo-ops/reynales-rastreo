@@ -6,10 +6,11 @@ import EditorPrograma from '@/componentes/EditorPrograma';
 import { Req } from '@/componentes/Obligatorio';
 import { formatoHora } from '@/lib/tipos';
 import {
-  CAUSAS, ESTADO_ENVIO, ESTADO_PEDIDO, formatoFecha, formatoToneladas, NOMBRE_HITO, nombreCausa, plural, resumenDespacho, sumarDias,
+  CAUSAS, COLUMNAS_DESPACHO, ESTADO_ENVIO, ESTADO_PEDIDO, formatoFecha, formatoToneladas, NOMBRE_HITO, nombreCausa, plural, resumenDespacho, sumarDias,
   toneladasVivas, type CamionDespacho, type EnvioPedido,
 } from '@/lib/pedidos';
 import { nombresComerciales } from '@/lib/pedidosServidor';
+import { calcularPedido } from '@/lib/cartera';
 import { cambiarFechaCarga, cancelarEnvio, cancelarPedido, confirmarPedido, reprogramarEnvio } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -53,10 +54,10 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const ultima = todos.filter((e) => e.estado !== 'cancelado').map((e) => e.entrega_vigente).sort().at(-1);
   const cambiables = !!programa && abierto && envios.some((e) => e.estado === 'pendiente' || e.estado === 'en_curso');
-  // Lo despachado por envío (camiones del tramo 1 de la misión de cada envío).
+  // Lo despachado por envío (camiones de todos los tramos de la misión de cada envío).
   const idsEnvio = todos.filter((e) => e.estado !== 'planificado' && e.estado !== 'cancelado').map((e) => e.id);
   const { data: camData } = idsEnvio.length
-    ? await supabase.from('asignaciones').select('etapa, toneladas_cargadas, mision:misiones!inner(envio_id)').eq('tramo', 1).in('mision.envio_id', idsEnvio)
+    ? await supabase.from('asignaciones').select(`${COLUMNAS_DESPACHO}, mision:misiones!inner(envio_id)`).in('mision.envio_id', idsEnvio)
     : { data: [] };
   const camionesPorEnvio = new Map<string, CamionDespacho[]>();
   for (const c of (camData ?? []) as unknown as (CamionDespacho & { mision: { envio_id: string } | null })[]) {
@@ -68,10 +69,21 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const pedidas = Number(p.toneladas);
   const enviadas = vivos.reduce((t, e) => t + (despacho.get(e.id)?.enviadas ?? 0), 0);
   const entregadas = vivos.reduce((t, e) => t + (despacho.get(e.id)?.entregadas ?? 0), 0);
-  const sinPeso = vivos.reduce((t, e) => t + (despacho.get(e.id)?.sinPeso ?? 0), 0);
+  const estimados = vivos.reduce((t, e) => t + (despacho.get(e.id)?.estimados ?? 0), 0);
   const saldoPedido = Math.max(0, pedidas - enviadas);
   const sinProgramar = Math.max(0, pedidas - confirmadas);
   const pctDe = (t: number) => (pedidas > 0 ? Math.min(100, (t / pedidas) * 100) : 0);
+  // Riesgo del pedido con las mismas reglas que la lista de Pedidos y Reportes → Cartera.
+  const { riesgos } = calcularPedido({
+    id: p.id, codigo: p.codigo, orden_compra: p.orden_compra, estado: p.estado, incoterm: p.incoterm,
+    toneladas: pedidas, entrega_hasta: p.entrega_hasta, cliente_id: p.cliente_id, cliente: p.cliente?.razon_social ?? '',
+    producto: p.producto, destino: p.destino?.nombre ?? '',
+    envios: todos.map((e) => ({
+      id: e.id, numero: e.numero, toneladas: Number(e.toneladas), fecha_carga_planificada: e.fecha_carga_planificada,
+      entrega_vigente: e.entrega_vigente, estado: e.estado, camiones_necesarios: e.camiones_necesarios ?? null,
+      camiones: camionesPorEnvio.get(e.id) ?? [],
+    })),
+  }, hoy);
   const sugerir = [hoy, p.entrega_desde, ultima && sumarDias(ultima, 1)].filter(Boolean).sort().at(-1) as string;
 
   return (
@@ -97,13 +109,19 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
           <span className="barra-entregadas" style={{ width: `${pctDe(entregadas)}%` }} />
           <span className="barra-en-camino" style={{ left: `${pctDe(entregadas)}%`, width: `${Math.min(100 - pctDe(entregadas), pctDe(Math.max(0, enviadas - entregadas)))}%` }} />
         </div>
+        {abierto && riesgos.length > 0 && (
+          <div className="mensaje-error aviso-riesgo-pedido" role="status">
+            <strong>Pedido en riesgo</strong>
+            <ul>{riesgos.map((r) => <li key={r}>{r}</li>)}</ul>
+          </div>
+        )}
         <ul className="leyenda-avance">
           <li><span className="muestra muestra-entregadas" aria-hidden="true" />Entregadas</li>
           <li><span className="muestra muestra-en-camino" aria-hidden="true" />En camino</li>
           <li><span className="muestra muestra-faltan" aria-hidden="true" />Por despachar</li>
         </ul>
-        {sinPeso > 0 && (
-          <p className="nota-estimado">{sinPeso === 1 ? '1 camión salió' : `${sinPeso} camiones salieron`} sin peso de balanza registrado: lo enviado es estimado hasta que se registre el peso.</p>
+        {estimados > 0 && (
+          <p className="nota-estimado">{estimados === 1 ? '1 camión salió' : `${estimados} camiones salieron`} sin ticket de balanza: lo enviado es estimado hasta que se registre el peso.</p>
         )}
 
         <div className="grupos-datos">
