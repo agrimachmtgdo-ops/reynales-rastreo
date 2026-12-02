@@ -160,6 +160,23 @@ export async function fijarAjustesTara(_: Resultado | null, f: FormData): Promis
   return { ok: true, mensaje: 'Ajustes de la tara guardados.' };
 }
 
+/** ADMINISTRADOR: metas y turnos del reporte de almacén (Fase D1). */
+export async function fijarAjustesAlmacen(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const n = (k: string) => Number(String(texto(f, k) ?? '').replace(',', '.'));
+  const valores = { puerta: n('puerta'), a_tiempo: n('a_tiempo'), lotes_fuera: n('lotes_fuera'), sin_liberar: n('sin_liberar'), sin_muestra: n('sin_muestra') };
+  const malo = Object.entries(valores).find(([, v]) => !Number.isFinite(v));
+  if (malo) return { ok: false, mensaje: 'Revise las metas: todas son números.', campo: malo[0], errorCampo: 'Un número.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_ajustes_almacen', {
+    p_puerta_horas: valores.puerta, p_a_tiempo_pct: valores.a_tiempo, p_lotes_fuera_pct: valores.lotes_fuera,
+    p_sin_liberar: Math.round(valores.sin_liberar), p_sin_muestra: Math.round(valores.sin_muestra),
+    p_turno_dia: texto(f, 'turno_dia'), p_turno_noche: texto(f, 'turno_noche'),
+  });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/reportes/calidad');
+  return { ok: true, mensaje: 'Metas y turnos guardados.' };
+}
+
 /** ADMINISTRADOR: libera un camión por excepción (sale sin inspección aprobada o sin carga cerrada). */
 export async function liberarCamion(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const motivo = texto(f, 'motivo');

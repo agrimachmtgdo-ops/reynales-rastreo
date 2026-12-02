@@ -32,7 +32,7 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean): Grupo[]
       { id: 'operacion', href: '/reportes/operacion', texto: 'Entregas' },
       ...(esComercial ? [] : [
         { id: 'transportistas' as const, href: '/reportes/transportistas', texto: 'Transportistas' },
-        { id: 'calidad' as const, href: '/reportes/calidad', texto: 'Calidad de carga' },
+        { id: 'calidad' as const, href: '/reportes/calidad', texto: 'Almacén' },
         { id: 'tiempos' as const, href: '/reportes/tiempos', texto: 'Tiempos y esperas' },
       ]),
     ] },

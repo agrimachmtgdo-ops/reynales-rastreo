@@ -3699,3 +3699,19 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .lista-empaques .hoja-empaque:last-child { break-after: auto; }
 }
 .acciones-empaque { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+
+/* Almacén · Fase D1: reporte de almacén */
+.cifra.cifra-cumple { border-color: #a9d8bb; background: #eef8f1; }
+.cifra.cifra-cumple .cifra-valor { color: var(--verde-oscuro); }
+.barras-turno { display: grid; gap: 6px; align-items: end; height: 190px; min-width: 100%; padding-top: 20px; }
+.dia-turno { position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: calc(100% - 22px); }
+.dia-turno .parte-dia { background: var(--verde); border-radius: 0 0 2px 2px; }
+.dia-turno .parte-noche { background: var(--cafe); border-radius: 2px 2px 0 0; }
+.dia-turno .valor-turno { position: absolute; top: -18px; left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 600; }
+.dia-turno .fecha-turno { position: absolute; bottom: -20px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--gris); white-space: nowrap; }
+.leyenda-turno { font-size: 13px; color: var(--gris); margin-top: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.item-leyenda-turno { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.muestra-dia, .muestra-noche { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
+.muestra-dia { background: var(--verde); }
+.muestra-noche { background: var(--cafe); }
+.grafico-alertas { max-width: 640px; }
