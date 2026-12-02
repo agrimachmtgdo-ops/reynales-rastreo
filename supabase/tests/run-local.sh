@@ -461,4 +461,10 @@ echo "→ ida y vuelta de la reversión del tablero de adopción"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('adopcion_piloto', 'metas_adopcion', 'fijar_metas_adopcion')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave like 'meta_adopcion_%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270203000100_adopcion_piloto.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270204000100_seguimiento_avance_pedido.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select position('camiones_necesarios' in pg_get_functiondef('public.seguimiento_pedido_publico(text)'::regprocedure)) > 0" | grep -qx t
+echo "→ ida y vuelta de la reversión del avance del pedido en seguimiento"
+"${PSQL[@]}" -d "$DB" -f revertir/20270204000100_seguimiento_avance_pedido.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select position('camiones_necesarios' in pg_get_functiondef('public.seguimiento_pedido_publico(text)'::regprocedure)) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270204000100_seguimiento_avance_pedido.sql
 echo "✔ Todas las pruebas pasaron"

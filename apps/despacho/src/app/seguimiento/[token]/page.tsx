@@ -6,6 +6,7 @@ import MapaSeguimiento from '@/componentes/MapaSeguimiento';
 import RefrescoPeriodico from '@/componentes/RefrescoPeriodico';
 import EtapasCliente, { fechaHoraCorta } from '@/componentes/EtapasCliente';
 import IconoSeguimiento from '@/componentes/IconoSeguimiento';
+import { avancePedido, type EnvioAvance } from '@/lib/pedidos';
 import { enlaceWhatsApp, ETA_FIJA, FACTOR_CARRETERA, fronteraPendiente, haceCuanto, rangoEta, type ParametrosEta } from '@/lib/tipos';
 
 export const dynamic = 'force-dynamic';
@@ -66,6 +67,8 @@ interface PedidoPublico {
   hito: 'carga' | 'entrega';
   pedido_toneladas: number;
   pedido_entregadas: number;
+  /** Envíos del pedido con sus camiones (desde 20270204000100); sin ellos se usa solo este envío. */
+  envios?: EnvioAvance[];
 }
 
 /** «Paso fronterizo Desaguadero (Desaguadero)» → «Paso fronterizo Desaguadero»: no repite la ciudad. */
@@ -249,12 +252,15 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
       ? diaIso(etaEnvio.hasta, zona) <= compromiso.slice(0, 10) ? 'a_tiempo' : 'en_riesgo'
       : null;
 
-  // Avance del pedido: entregado, en camino con este envío y por despachar.
+  // Avance del pedido completo (todos sus envíos), con el mismo cálculo que el panel.
   const enCamino = s.camiones.filter((c) => enViaje(c.etapa)).reduce((t, c) => t + (c.toneladas ?? 0), 0);
-  const pedTotal = pedido?.pedido_toneladas ?? 0;
-  const pedEntregado = Math.min(pedido?.pedido_entregadas ?? 0, pedTotal);
-  const pedCamino = Math.min(enCamino, Math.max(0, pedTotal - pedEntregado));
+  const pedTotal = Number(pedido?.pedido_toneladas ?? 0);
+  const avance = pedido?.envios?.length ? avancePedido(pedTotal, pedido.envios) : null;
+  const pedEntregado = avance ? avance.entregado : Math.min(Number(pedido?.pedido_entregadas ?? 0), pedTotal);
+  const pedCamino = avance ? avance.enCamino : Math.min(enCamino, Math.max(0, pedTotal - pedEntregado));
   const pedFalta = Math.max(0, pedTotal - pedEntregado - pedCamino);
+  const caminoEsteEnvio = avance?.porEnvio.find((e) => e.numero === pedido?.envio_numero)?.enCamino ?? null;
+  const variosEnvios = (pedido?.envios_total ?? 1) > 1;
   const pct = (n: number) => (pedTotal > 0 ? Math.min(100, (n / pedTotal) * 100) : 0);
 
   const titulo = pedido ? (pedido.orden_compra ? `Orden de compra ${pedido.orden_compra}` : `Pedido ${pedido.pedido}`) : `Envío ${s.codigo}`;
@@ -427,7 +433,10 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
                 </div>
                 <dl className="partes-pedido-sgc">
                   <div><dt><span className="punto-leyenda entregado" />Entregado</dt><dd>{toneladas(pedEntregado)}</dd></div>
-                  <div><dt><span className="punto-leyenda camino" />En camino (este envío)</dt><dd>{toneladas(pedCamino)}</dd></div>
+                  <div><dt><span className="punto-leyenda camino" />{avance ? 'En camino' : 'En camino (este envío)'}</dt><dd>{toneladas(pedCamino)}</dd></div>
+                  {avance && variosEnvios && caminoEsteEnvio != null && caminoEsteEnvio > 0 && caminoEsteEnvio < pedCamino && (
+                    <div className="detalle-envio-sgc"><dt>de este envío</dt><dd>{toneladas(caminoEsteEnvio)}</dd></div>
+                  )}
                   <div><dt><span className="punto-leyenda falta" />Por despachar</dt><dd>{toneladas(pedFalta)}</dd></div>
                 </dl>
               </section>
