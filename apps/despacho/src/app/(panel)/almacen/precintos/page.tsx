@@ -47,15 +47,33 @@ export default async function PaginaPrecintos() {
   const muestras = (muestrasData ?? []) as unknown as Muestra[];
   const vencidas = muestras.filter((m) => m.fin_carga && m.fin_carga < limite);
   const guardadas = muestras.length - vencidas.length;
+  const libres = talonarios.filter((t) => t.activo).reduce((x, t) => x + Math.max(0, t.total - t.usados - t.anulados), 0);
+  const siguiente = talonarios.find((t) => t.activo && t.siguiente)?.siguiente ?? null;
 
   return (
-    <section className="tarjeta pagina-almacen pagina-precintos">
-      <p className="migas"><Link href="/almacen">Almacén</Link> / Precintos y muestras</p>
-      <h1>Precintos y muestras</h1>
-      <p>Los talonarios de precintos y las muestras testigo que se guardan de cada camión. Un número de precinto no se usa dos veces.
-        {!edita && ' Solo almacén, logística o el administrador hacen cambios.'}</p>
+    <section className="pagina-almacen pagina-estiba pagina-precintos">
+      <div className="cabecera-estiba">
+        <div>
+          <nav className="migas-ficha" aria-label="Ruta"><Link href="/almacen">Almacén</Link><span aria-hidden="true">›</span><span>Precintos y muestras</span></nav>
+          <h1>Precintos y muestras</h1>
+          <p>Los talonarios de precintos y las muestras testigo que se guardan de cada camión. Un número de precinto no se usa dos veces.
+            {!edita && ' Solo almacén, logística o el administrador hacen cambios.'}</p>
+        </div>
+      </div>
 
-      <section className="seccion-precintos" aria-labelledby="titulo-talonarios">
+      <div className="cifras-estiba">
+        <div className="cifra-estiba principal"><span>Precintos libres</span><strong>{libres.toLocaleString('es-BO')}</strong>
+          <small>{siguiente ? `Siguiente: ${siguiente}` : 'Sin talonario activo'}</small></div>
+        <div className="cifra-estiba"><span>Talonarios activos</span><strong>{talonarios.filter((t) => t.activo).length}</strong>
+          <small>{talonarios.length} registrados</small></div>
+        <div className="cifra-estiba"><span>Muestras guardadas</span><strong>{guardadas}</strong><small>Plazo de {dias} días</small></div>
+        <div className={`cifra-estiba${vencidas.length ? ' aviso' : ''}`}><span>Por descartar</span><strong>{vencidas.length}</strong>
+          <small>{vencidas.length ? 'Ya pasaron el plazo' : 'Ninguna vencida'}</small></div>
+      </div>
+
+      <div className="cuerpo-estiba">
+      <div className="columna-estiba">
+      <section className="tarjeta-estiba seccion-precintos" aria-labelledby="titulo-talonarios">
         <h2 id="titulo-talonarios">Talonarios</h2>
         {talonarios.length === 0 ? (
           <p className="nota-estimado">Aún no hay talonarios. Mientras no registre ninguno, cualquier número se acepta (sin repetir).
@@ -108,32 +126,7 @@ export default async function PaginaPrecintos() {
         )}
       </section>
 
-      <section className="seccion-precintos" aria-labelledby="titulo-anulados">
-        <h2 id="titulo-anulados">Precintos anulados</h2>
-        <p className="detalle">Rotos o mal puestos. Su número ya no se puede usar.</p>
-        {anulados.length === 0 ? <p className="nota-estimado">Ninguno.</p> : (
-          <ul className="lista-anulados">
-            {anulados.map((p) => (
-              <li key={p.id}><strong>{p.numero}</strong> · {p.motivo_anulacion ?? 'Sin motivo'}
-                <span className="detalle"> · {horaCorta(p.anulado_en)}{p.asignacion?.vehiculo?.placa ? ` · ${p.asignacion.vehiculo.placa}` : ''}</span></li>
-            ))}
-          </ul>
-        )}
-        {edita && (
-          <details className="agregar no-imprimir">
-            <summary>Anular un precinto que no se usó</summary>
-            <FormularioAccion accion={anularPrecinto.bind(null, null, null)} boton="Anular precinto" claseBoton="boton peligro" cancelar clase="form-ajuste"
-              confirmar="El número anulado no se podrá volver a usar. ¿Anular?">
-              <div className="rejilla rejilla-2">
-                <label>N.º de precinto <Req /><input name="numero" required maxLength={20} autoComplete="off" placeholder="Ej. A-004520" /></label>
-                <label>Motivo <Req /><input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. se rompió al ponerlo" /></label>
-              </div>
-            </FormularioAccion>
-          </details>
-        )}
-      </section>
-
-      <section className="seccion-precintos" aria-labelledby="titulo-muestras">
+      <section className="tarjeta-estiba seccion-precintos" aria-labelledby="titulo-muestras">
         <h2 id="titulo-muestras">Muestras testigo</h2>
         <p className="detalle">{guardadas} guardadas dentro del plazo de {dias} días.
           {vencidas.length > 0 ? ` ${vencidas.length} ya pasaron el plazo y se pueden descartar.` : ' Ninguna para descartar.'}</p>
@@ -163,9 +156,36 @@ export default async function PaginaPrecintos() {
           </div>
         )}
       </section>
+      </div>
+
+      <aside className="lateral-estiba">
+      <section className="tarjeta-estiba seccion-precintos" aria-labelledby="titulo-anulados">
+        <h2 id="titulo-anulados">Precintos anulados</h2>
+        <p className="detalle">Rotos o mal puestos. Su número ya no se puede usar.</p>
+        {anulados.length === 0 ? <p className="nota-estimado">Ninguno.</p> : (
+          <ul className="lista-anulados">
+            {anulados.map((p) => (
+              <li key={p.id}><strong>{p.numero}</strong> · {p.motivo_anulacion ?? 'Sin motivo'}
+                <span className="detalle"> · {horaCorta(p.anulado_en)}{p.asignacion?.vehiculo?.placa ? ` · ${p.asignacion.vehiculo.placa}` : ''}</span></li>
+            ))}
+          </ul>
+        )}
+        {edita && (
+          <details className="agregar no-imprimir">
+            <summary>Anular un precinto que no se usó</summary>
+            <FormularioAccion accion={anularPrecinto.bind(null, null, null)} boton="Anular precinto" claseBoton="boton peligro" cancelar clase="form-ajuste"
+              confirmar="El número anulado no se podrá volver a usar. ¿Anular?">
+              <div className="rejilla rejilla-2">
+                <label>N.º de precinto <Req /><input name="numero" required maxLength={20} autoComplete="off" placeholder="Ej. A-004520" /></label>
+                <label>Motivo <Req /><input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. se rompió al ponerlo" /></label>
+              </div>
+            </FormularioAccion>
+          </details>
+        )}
+      </section>
 
       {permisos.esAdmin && (
-        <section className="seccion-precintos" aria-labelledby="titulo-ajustes-cierre">
+        <section className="tarjeta-estiba seccion-precintos" aria-labelledby="titulo-ajustes-cierre">
           <h2 id="titulo-ajustes-cierre">Ajustes del cierre y la balanza</h2>
           <FormularioAccion accion={fijarAjustesCierre} boton="Guardar ajustes" clase="form-ajuste">
             <label className="casilla casilla-secundaria">
@@ -191,6 +211,8 @@ export default async function PaginaPrecintos() {
           </FormularioAccion>
         </section>
       )}
+      </aside>
+      </div>
     </section>
   );
 }

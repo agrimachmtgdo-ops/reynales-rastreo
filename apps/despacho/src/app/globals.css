@@ -3672,33 +3672,66 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .control-peso .alerta { margin: 0; }
 .control-peso .detalle { margin: 0; }
 
-/* Almacén · Fase C2b: lista de empaque */
-.hoja-empaque { display: grid; gap: 0.9rem; }
-.cabeza-empaque h2 { margin: 0; }
-.cabeza-empaque p { margin: 0.2rem 0 0; color: var(--gris); }
-.datos-empaque { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.5rem 1rem; margin: 0; }
-.datos-empaque dt { font-size: 0.8rem; color: var(--gris); }
-.datos-empaque dd { margin: 0; font-weight: 600; }
-.tabla-empaque { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-.tabla-empaque th, .tabla-empaque td { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--borde); text-align: left; }
-.tabla-empaque td:nth-child(2) { white-space: nowrap; }
-.producto-empaque { display: block; font-size: 0.82em; color: var(--gris); }
-@media (max-width: 560px) {
-  .tabla-empaque { font-size: 0.82rem; }
-  .tabla-empaque th, .tabla-empaque td { padding: 0.4rem 0.3rem; }
-}
+/* Almacén · lista de empaque (rediseño v2: hoja con formato de documento) */
+.hoja-empaque { display: grid; gap: 20px; }
+.cabeza-empaque { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 2px solid var(--dorado); }
+.logo-empaque { height: 52px; width: auto; }
+.cabeza-empaque > div { text-align: right; }
+.cabeza-empaque h2 { margin: 0; font-size: 22px; color: var(--tinta); }
+.cabeza-empaque p { margin: 2px 0 0; color: var(--gris); font-size: 13px; }
+.cabeza-empaque .ref-empaque { color: var(--verde-oscuro); font-weight: 700; font-size: 14.5px; }
+.bandas-empaque { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.banda-empaque { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: 8px; font-size: 13px; color: var(--cafe); }
+.banda-empaque strong { font-size: 15px; color: var(--tinta); }
+.banda-cliente { background: #e9f6ee; }
+.banda-transporte { background: #f6f0e8; }
+.titulo-banda { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--verde-oscuro); }
+.banda-transporte .titulo-banda { color: var(--cafe); }
+.tabla-empaque { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tabla-empaque th, .tabla-empaque td { padding: 9px 10px; border-bottom: 1px solid var(--borde); text-align: left; }
+.tabla-empaque thead th { font-size: 12.5px; color: var(--tinta); border-bottom: 2px solid var(--tinta); }
+.tabla-empaque tbody tr:nth-child(even) { background: #fafbfa; }
+.tabla-empaque td:nth-child(3) { white-space: nowrap; }
 .tabla-empaque .cifra-tabla { text-align: right; font-variant-numeric: tabular-nums; }
-.tabla-empaque tfoot th, .tabla-empaque tfoot td { border-bottom: 0; border-top: 2px solid var(--borde); }
+.tabla-empaque tfoot th, .tabla-empaque tfoot td { border-bottom: 0; background: #e9f6ee; color: #0b4d26; font-weight: 700; }
+.producto-empaque { display: block; font-size: 0.82em; color: var(--gris); }
+.cifras-empaque { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cifras-empaque > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border: 1px solid var(--borde); border-radius: 8px; }
+.cifras-empaque span { font-size: 12.5px; color: var(--gris); }
+.cifras-empaque strong { font-size: 20px; color: var(--tinta); }
+.cifras-empaque small { font-size: 12.5px; color: var(--gris); }
+.firmas-empaque { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; padding-top: 44px; }
+.firmas-empaque > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 8px; border-top: 1px solid var(--tinta); font-size: 13px; }
+.firmas-empaque span { font-weight: 700; color: var(--tinta); }
+.firmas-empaque small { color: var(--gris); }
+.pie-hoja-empaque { display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--borde); font-size: 12px; color: var(--gris); }
+.pagina-empaque { max-width: 860px; margin: 0 auto; display: grid; gap: 16px; }
+.pagina-empaque .hoja-empaque { background: var(--superficie); border-top: 4px solid var(--verde-oscuro); border-radius: 8px; box-shadow: var(--sombra-2); padding: 40px 48px; }
+.barra-empaque { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.volver-empaque { font-weight: 700; color: var(--verde-oscuro); text-decoration: none; }
+.acciones-empaque { display: flex; flex-wrap: wrap; gap: 8px; }
 .lista-empaques { display: grid; gap: 1.5rem; }
 .seg-empaques { display: grid; gap: 0.6rem; margin-top: 0.75rem; }
 .seg-empaques details { border: 1px solid var(--borde); border-radius: 10px; padding: 0.6rem 0.8rem; }
 .seg-empaques summary { cursor: pointer; font-weight: 600; }
-.seg-empaques .hoja-empaque { margin-top: 0.75rem; }
+.seg-empaques .hoja-empaque { margin-top: 0.75rem; gap: 14px; }
+.seg-empaques .logo-empaque { height: 36px; }
+@media (max-width: 640px) {
+  .pagina-empaque .hoja-empaque { padding: 20px 16px; }
+  .cabeza-empaque { flex-direction: column; }
+  .cabeza-empaque > div { text-align: left; }
+  .bandas-empaque, .cifras-empaque { grid-template-columns: 1fr; }
+  .tabla-empaque { font-size: 13px; }
+  .tabla-empaque th, .tabla-empaque td { padding: 7px 5px; }
+  .firmas-empaque { gap: 14px; }
+}
 @media print {
+  .pagina-empaque { max-width: none; }
+  .pagina-empaque .hoja-empaque { box-shadow: none; border-radius: 0; padding: 0; }
   .lista-empaques .hoja-empaque { break-after: page; }
   .lista-empaques .hoja-empaque:last-child { break-after: auto; }
+  .banda-cliente, .banda-transporte, .tabla-empaque tfoot td, .tabla-empaque tfoot th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
-.acciones-empaque { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 
 /* Almacén · Fase D1: reporte de almacén */
 .cifra.cifra-cumple { border-color: #a9d8bb; background: #eef8f1; }
@@ -3888,3 +3921,101 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 }
 .boton-contador:hover:not(:disabled) { border-color: var(--cafe); }
 .boton-contador:disabled { opacity: .4; cursor: default; }
+
+/* ── Almacén · Estiba v2 (rediseño Subframe) ─────────────────────────────────── */
+.pagina-almacen.pagina-estiba { max-width: 1240px; display: flex; flex-direction: column; gap: 20px; }
+.cabecera-estiba { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.cabecera-estiba h1 { margin: 6px 0 4px; font-size: 28px; color: var(--tinta); }
+.cabecera-estiba p { margin: 0; color: var(--gris); max-width: 640px; }
+.acciones-estiba { display: flex; align-items: center; gap: 8px; }
+.selector-semana { display: flex; align-items: stretch; height: 44px; background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
+.selector-semana a, .selector-semana > span { width: 44px; display: grid; place-items: center; font-size: 20px; color: var(--cafe); text-decoration: none; }
+.selector-semana a:first-child { border-right: 1px solid var(--borde); }
+.selector-semana a:last-child, .selector-semana > span { border-left: 1px solid var(--borde); }
+.selector-semana > span.inactivo { color: var(--borde-fuerte); }
+.selector-semana a:hover { background: var(--superficie-suave); }
+.selector-semana strong { display: grid; place-items: center; padding: 0 16px; white-space: nowrap; color: var(--tinta); }
+.cifras-estiba { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.cifra-estiba {
+  display: flex; flex-direction: column; gap: 4px; padding: 16px 20px; background: var(--superficie);
+  border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: 0 1px 2px rgba(43, 29, 16, .05);
+}
+.cifra-estiba span { font-size: 13px; font-weight: 700; color: var(--gris); }
+.cifra-estiba strong { font-size: 28px; line-height: 1.15; color: var(--tinta); }
+.cifra-estiba small { font-size: 13px; color: var(--gris); }
+.cifra-estiba.principal strong { color: var(--verde-oscuro); }
+.cifra-estiba.aviso { border: 2px solid var(--dorado); background: #fdf6e0; }
+.cifra-estiba.aviso span { color: #8a5a00; }
+.cuerpo-estiba { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.columna-estiba, .lateral-estiba { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.tarjeta-estiba {
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: 0 1px 2px rgba(43, 29, 16, .05);
+  padding: 16px 20px; overflow: hidden;
+}
+.tarjeta-estiba > .detalle { margin: 0 0 8px; font-size: 13px; }
+.columna-estiba .tarjeta-estiba { padding: 0; }
+.cabeza-tarjeta-estiba { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.columna-estiba .cabeza-tarjeta-estiba { padding: 16px 24px; margin: 0; border-bottom: 1px solid var(--borde); }
+.cabeza-tarjeta-estiba h2 { margin: 0; font-size: 17px; color: var(--tinta); }
+.cabeza-tarjeta-estiba span { font-size: 12.5px; color: var(--gris); }
+.relleno-estiba { padding: 16px 24px; }
+.tabla-estiba { width: 100%; border-collapse: collapse; }
+.tabla-estiba thead th { background: var(--superficie-suave); font-size: 12.5px; color: var(--cafe); padding: 8px 16px; border-bottom: 1px solid var(--borde); text-align: left; }
+.tabla-estiba td, .tabla-estiba tfoot th { padding: 12px 16px; border-bottom: 1px solid var(--borde); vertical-align: middle; }
+.tabla-estiba th:first-child, .tabla-estiba td:first-child { padding-left: 24px; }
+.tabla-estiba .numero { text-align: right; }
+.tabla-estiba tr.pagada td { background: #fafbfa; }
+.detalle-celda { display: block; font-size: 12.5px; color: var(--gris); }
+.tabla-estiba tfoot th, .tabla-estiba tfoot td { background: #e9f6ee; color: #0b4d26; font-weight: 700; border-bottom: 0; text-align: left; }
+.tabla-estiba tfoot .numero { text-align: right; }
+.tabla-estiba td form { display: inline-flex; justify-content: flex-end; }
+.texto-descuento { color: #8a5a00; }
+.etiqueta-estiba { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.etiqueta-estiba small { font-weight: 400; font-size: 12px; color: var(--gris); }
+.detalles-estiba { display: flex; flex-direction: column; }
+.detalle-estiba { margin: 0; border-top: 1px solid var(--borde); }
+.detalle-estiba > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 24px; cursor: pointer; font-size: 14px; }
+.detalle-estiba > summary::-webkit-details-marker { display: none; }
+.detalle-estiba > summary > span:not(.accion-bloque) { flex: 1; color: var(--gris); }
+.detalle-estiba[open] > summary { background: var(--superficie-suave); }
+.detalle-estiba > :not(summary) { margin-left: 24px; margin-right: 24px; }
+.detalle-estiba > :last-child { margin-bottom: 16px; }
+.aviso-estiba { border: 2px solid var(--dorado); }
+.aviso-estiba h2 { margin: 0 0 4px; font-size: 15.5px; color: var(--tinta); }
+.aviso-estiba .lista-sin-cuadrilla li { flex-direction: column; align-items: stretch; }
+.aviso-estiba .form-cuadrilla-camion { flex-wrap: nowrap; }
+.aviso-estiba .form-cuadrilla-camion select { min-width: 0; flex: 1; }
+.lista-tarifas { margin: 0; display: grid; gap: 8px; flex: 1; }
+.lista-tarifas > div { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.lista-tarifas dt { color: var(--cafe); }
+.lista-tarifas dd { margin: 0; font-weight: 700; color: var(--tinta); }
+.editar-tarifas > summary { list-style: none; display: flex; flex-direction: column; gap: 10px; cursor: pointer; }
+.editar-tarifas > summary::-webkit-details-marker { display: none; }
+.editar-tarifas > summary .accion-bloque { align-self: flex-end; }
+.editar-tarifas[open] > summary .accion-bloque { display: none; }
+.editar-tarifas .form-ajuste { margin-top: 12px; }
+.obligatoria-estiba { margin: 14px -20px -16px; padding: 12px 20px; background: var(--superficie-suave); border-top: 1px solid var(--borde); }
+.lateral-estiba .lista-cuadrillas li { padding: 8px 10px; }
+.lateral-estiba .lista-cuadrillas .detalle { display: block; font-size: 12.5px; }
+@media (max-width: 1000px) {
+  .cuerpo-estiba { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .acciones-estiba { width: 100%; }
+  .selector-semana { flex: 1; }
+  .selector-semana strong { flex: 1; padding: 0 8px; font-size: 14px; }
+  .cifras-estiba { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .cifra-estiba { padding: 12px 14px; }
+  .cifra-estiba strong { font-size: 21px; }
+  .tabla-estiba th:first-child, .tabla-estiba td:first-child { padding-left: 16px; }
+  .detalle-estiba > summary { padding: 12px 16px; flex-wrap: wrap; }
+  .detalle-estiba > :not(summary) { margin-left: 16px; margin-right: 16px; }
+}
+.pagina-precintos .tarjeta-estiba > h2 { margin: 0 0 6px; font-size: 17px; color: var(--tinta); }
+.pagina-precintos .columna-estiba .tarjeta-estiba { padding: 16px 20px; }
+.pagina-precintos .tarjeta-estiba h3 { font-size: 15px; margin: 16px 0 4px; color: var(--tinta); }
+.pagina-precintos .lateral-estiba .rejilla-2, .pagina-precintos .lateral-estiba .rejilla-3 { grid-template-columns: 1fr; }
+.tabla-empaque td:first-child { white-space: nowrap; }
+@media (max-width: 700px) {
+  .tabla-estiba tfoot { display: none; }
+}
