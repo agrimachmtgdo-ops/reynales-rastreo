@@ -24,7 +24,7 @@ export async function GET(peticion: Request) {
   const datos = await cargarViajes(f.desde, f.hasta, f.transportista, f.estado);
   if (datos.error) return new Response(`No se pudo exportar: ${datos.error}`, { status: 500 });
   const periodo = f.desde === f.hasta ? `Viajes del ${formatoFecha(f.desde)}` : `Viajes del ${formatoFecha(f.desde)} al ${formatoFecha(f.hasta)}`;
-  const titulo = ['Industrias Reynales · Viajes y costos', `${periodo} (fecha de carga) · USD a ${datos.tipoCambio} Bs · generado el ${formatoFecha(hoyBolivia())}`];
+  const titulo = ['Industrias Reynales · Viajes y costos', `${periodo} (fecha de carga) · en bolivianos (USD solo referencia, al tipo de cambio del día de cada viaje) · generado el ${formatoFecha(hoyBolivia())}`];
   const encTotales = ['Transportista', 'Viajes', 'Con costo', 'Toneladas', 'Total Bs', 'Total $us', 'Por viaje Bs', 'Por viaje $us', 'Por TN Bs', 'Por TN $us'];
   const libro = libroXlsx([
     {

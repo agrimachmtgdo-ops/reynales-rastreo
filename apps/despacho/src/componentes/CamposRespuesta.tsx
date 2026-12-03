@@ -117,7 +117,6 @@ export default function CamposRespuesta({
                 defaultValue={actual.tarifa != null ? String(actual.tarifa) : ''} />
               <select name="moneda" defaultValue={actual.moneda} aria-label="Moneda">
                 <option value="BOB">Bs</option>
-                <option value="USD">US$</option>
               </select>
               <select name="tarifa_tipo" defaultValue={actual.tarifa_tipo} aria-label="Tarifa por">
                 {tipos.filter((t) => t.activo || t.clave === actual.tarifa_tipo).map((t) => (

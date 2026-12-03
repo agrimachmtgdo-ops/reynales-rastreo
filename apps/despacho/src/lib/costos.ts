@@ -39,6 +39,8 @@ export interface CamionCosto {
   costo_bs: number | null;
   ajuste_usd?: number | null;
   costo_usd?: number | null;
+  /** Bs por dólar del día del viaje (solo referencia; null sin la migración). */
+  tipo_cambio?: number | null;
   sin_tarifa: boolean;
 }
 
@@ -97,7 +99,7 @@ export function leerCamiones(valor: unknown): CamionCosto[] {
       ultimo_tramo: Number(c.ultimo_tramo ?? 1),
       toneladas: n(c.toneladas), tarifa: n(c.tarifa), costo_tarifa_bs: n(c.costo_tarifa_bs),
       ajuste: n(c.ajuste), ajuste_bs: n(c.ajuste_bs), costo_bs: n(c.costo_bs),
-      costo_tarifa_usd: n(c.costo_tarifa_usd), ajuste_usd: n(c.ajuste_usd), costo_usd: n(c.costo_usd), origen_tarifa: c.origen_tarifa ?? null,
+      costo_tarifa_usd: n(c.costo_tarifa_usd), ajuste_usd: n(c.ajuste_usd), costo_usd: n(c.costo_usd), tipo_cambio: n(c.tipo_cambio), origen_tarifa: c.origen_tarifa ?? null,
       ajuste_moneda: c.ajuste_moneda ?? 'BOB', sin_tarifa: !!c.sin_tarifa,
     };
   });

@@ -59,6 +59,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270130000100_prioridad_pedido.sql ]] && continue
   [[ "$f" == *20270205000100_estiba_trabajos.sql ]] && continue
   [[ "$f" == *20270206000100_estiba_cierre.sql ]] && continue
+  [[ "$f" == *20270207000100_tipo_cambio_diario.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -487,4 +488,14 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270206000100_estiba_cierre.sql 2>/dev/nul
 "${PSQL[@]}" -d "$DB" -f revertir/20270206000100_estiba_cierre.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('liquidaciones_estiba', 'lineas_estiba', 'diferencias_estiba')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270206000100_estiba_cierre.sql
+echo "→ fletes solo en Bs y tipo de cambio diario"
+# Las pruebas anteriores dejaron fletes en dólares: en producción solo existe el de Jordy Garzón.
+"${PSQL[@]}" -d "$DB" -c "delete from public.costos_ajuste where moneda = 'USD'; delete from public.costos_viaje where moneda = 'USD'; update public.solicitudes_camiones set moneda = 'BOB' where moneda = 'USD'; update public.tarifas_ruta set moneda = 'BOB' where moneda = 'USD'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f migrations/20270207000100_tipo_cambio_diario.sql
+"${PSQL[@]}" -d "$DB" -f tests/148_tipo_cambio_diario.sql
+echo "→ ida y vuelta de la reversión del tipo de cambio diario"
+"${PSQL[@]}" -d "$DB" -f revertir/20270207000100_tipo_cambio_diario.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'tipos_cambio'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select (valor #>> '{}')::numeric = 7 from public.configuracion where clave = 'tipo_cambio_usd'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270207000100_tipo_cambio_diario.sql
 echo "✔ Todas las pruebas pasaron"
