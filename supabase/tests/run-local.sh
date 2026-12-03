@@ -575,4 +575,10 @@ echo "→ ida y vuelta de la reversión de fichas técnicas"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.tables where table_name = 'fichas_especificacion'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('clientes', 'cotizaciones') and column_name in ('direccion', 'ficha_id')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270214000100_fichas_especificacion.sql
+echo "→ enlace de instalación para iPhone"
+"${PSQL[@]}" -d "$DB" -f tests/156_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270215000100_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('enlace_app_chofer_ios', 'fijar_enlace_app_chofer_ios')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'enlace_app_chofer'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270215000100_enlace_app_chofer_ios.sql
 echo "✔ Todas las pruebas pasaron"

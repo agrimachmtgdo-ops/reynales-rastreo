@@ -104,9 +104,9 @@ export function diagnosticoTelefono(a: EstadoTelefono): { texto: string; grave: 
   if (a.tel_gps === false) return { texto: 'El chofer tenía el GPS apagado', grave: true };
   if (a.tel_permiso === false) return { texto: 'La app no tenía permiso de ubicación', grave: true };
   if (a.tel_bateria != null && a.tel_bateria < BATERIA_BAJA && !a.tel_cargando) {
-    return { texto: `Causa probable: el teléfono se apagó (batería ${a.tel_bateria} % sin cargar)${a.tel_ahorro ? ' o Android cerró la app por ahorro de batería' : ''}`, grave: true };
+    return { texto: `Causa probable: el teléfono se apagó (batería ${a.tel_bateria} % sin cargar)${a.tel_ahorro ? ' o el ahorro de batería del teléfono cerró o frenó la app' : ''}`, grave: true };
   }
-  if (a.tel_ahorro) return { texto: 'Causa probable: Android cerró la app por el ahorro de batería', grave: true };
+  if (a.tel_ahorro) return { texto: 'Causa probable: el ahorro de batería del teléfono cerró o frenó la app', grave: true };
   if (a.tel_datos === false) return { texto: 'El teléfono no tenía datos móviles en el último contacto', grave: true };
   const atraso = atrasoUltimoEnvio(a);
   if (atraso) {

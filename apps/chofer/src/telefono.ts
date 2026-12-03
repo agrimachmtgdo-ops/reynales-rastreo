@@ -3,6 +3,7 @@ import * as Battery from 'expo-battery';
 import * as Location from 'expo-location';
 import * as Network from 'expo-network';
 import * as Updates from 'expo-updates';
+import { Platform } from 'react-native';
 
 /** Versión visible de la app: la instalada (APK) y, si llegó una actualización a distancia, su código corto. */
 export function versionApp(): string {
@@ -19,7 +20,7 @@ export interface EstadoTelefono {
   perm?: boolean;
   /** Puntos que quedaron sin enviar (incluido este envío, antes de confirmarse). */
   cola?: number;
-  /** true = el ahorro de batería de Android está activo para la app (puede cerrarla). */
+  /** true = el ahorro de batería está activo (Android: puede cerrar la app; iPhone: modo de bajo consumo). */
   ahorro?: boolean;
   /** false = el teléfono no tiene conexión a internet. */
   red?: boolean;
@@ -36,9 +37,14 @@ export async function hayInternet(): Promise<boolean | null> {
   }
 }
 
-/** ¿El ahorro de batería de Android está activo para la app? null = no se puede comprobar. */
+/**
+ * ¿El ahorro de batería está activo? En Android: la optimización de batería para la app.
+ * En iPhone: el «Modo de bajo consumo», que espacia la ubicación en segundo plano.
+ * null = no se puede comprobar.
+ */
 export async function ahorroActivo(): Promise<boolean | null> {
   try {
+    if (Platform.OS === 'ios') return await Battery.isLowPowerModeEnabledAsync();
     return await Battery.isBatteryOptimizationEnabledAsync();
   } catch {
     return null;
