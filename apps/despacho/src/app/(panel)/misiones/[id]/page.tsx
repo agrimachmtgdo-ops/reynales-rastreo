@@ -819,7 +819,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                   ? <>Tarifa {t.origen === 'directo' ? 'anotada en este camión' : 'de la solicitud'}: {textoTarifa({ tarifa: Number(t.tarifa), tarifa_tipo: t.tarifa_tipo, moneda: t.moneda }, tiposTarifa)}{faltaPeso ? ' (falta el peso para calcularla)' : ''}.</>
                   : 'Este camión no tiene tarifa: anótela abajo.'}
                 {t?.origen === 'directo' && sol ? ` Reemplaza la tarifa de la solicitud (${textoTarifa({ tarifa: Number(sol.tarifa), tarifa_tipo: sol.tarifa_tipo, moneda: sol.moneda }, tiposTarifa)}).` : ''}
-                {' '}Lo ven administración, logística y gerencia. Dólares a {tipoCambio.toLocaleString('es-BO')} Bs.
+                {' '}Lo ven administración, logística y gerencia. Se paga en bolivianos; los $us son referencia a {tipoCambio.toLocaleString('es-BO')} Bs por dólar (tipo de cambio de hoy).
               </p>
               {conCostoDirecto && (
                 <>
@@ -837,7 +837,6 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                       <label>Moneda
                         <select name="moneda" defaultValue={d?.moneda ?? 'BOB'}>
                           <option value="BOB">Bolivianos</option>
-                          <option value="USD">Dólares</option>
                         </select>
                       </label>
                     </div>
@@ -852,7 +851,6 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                   <label>Moneda
                     <select name="moneda" defaultValue={aj?.moneda ?? 'BOB'}>
                       <option value="BOB">Bolivianos</option>
-                      <option value="USD">Dólares</option>
                     </select>
                   </label>
                   <label>Motivo<input name="motivo" maxLength={200} defaultValue={aj?.motivo ?? ''} placeholder="Ej. estadía de 1 día en frontera" /></label>

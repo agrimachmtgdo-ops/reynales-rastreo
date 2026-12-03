@@ -213,7 +213,6 @@ export default function CamposPedirCamiones({
             <input name="tarifa" inputMode="decimal" placeholder="Ej. 1500" aria-label="Monto de la tarifa" />
             <select name="moneda" defaultValue="BOB" aria-label="Moneda">
               <option value="BOB">Bs</option>
-              <option value="USD">US$</option>
             </select>
             <select name="tarifa_tipo" defaultValue="viaje" aria-label="Tarifa por">
               {tipos.filter((t) => t.activo).map((t) => (

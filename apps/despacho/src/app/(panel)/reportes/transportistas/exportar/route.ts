@@ -40,7 +40,7 @@ export async function GET(peticion: Request) {
   if (permisos.veCostos && r.costos) {
     const costos = f.transportista ? r.costos.filter((c) => c.transportista_id === f.transportista) : r.costos;
     hojas.push({
-      nombre: 'Costos', titulo: [...titulo.slice(0, 1), `${titulo[1]} · USD a ${r.tipoCambio} Bs · viajes por fecha de salida`],
+      nombre: 'Costos', titulo: [...titulo.slice(0, 1), `${titulo[1]} · en bolivianos · viajes por fecha de salida`],
       encabezado: ['Transportista', 'Viajes', 'Con costo', 'Toneladas', 'Total Bs', 'Total $us', 'Por viaje Bs', 'Por viaje $us', 'Por TN Bs', 'Por TN $us', 'Vs. su ruta (%)'],
       filas: costos.map((c) => [c.transportista, c.viajes, c.conCosto, r2(c.toneladas), r2(c.costoBs), r2(c.costoUsd), r2(c.porViajeBs), r2(c.porViajeUsd), r2(c.porTnBs), r2(c.porTnUsd), pct(c.difRuta)]),
     });

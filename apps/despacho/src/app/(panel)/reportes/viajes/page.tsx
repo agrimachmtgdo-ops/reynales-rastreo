@@ -89,7 +89,7 @@ export default async function PaginaViajes({ searchParams }: { searchParams: Pro
         descripcion={<>
           Camiones que salieron {periodo}{nombreT ? `, de ${nombreT}` : ''} (de fábrica o del transbordo, hora de Bolivia)
           {f.estado === 'entregados' ? ', solo entregados' : f.estado === 'en_camino' ? ', solo en camino' : ', entregados y en camino'}.
-          Dólares a {datos.tipoCambio.toLocaleString('es-BO')} Bs.
+          Todo en bolivianos; los $us son referencia al tipo de cambio del día de cada viaje.
         </>}
         acciones={<>
           {!datos.error && <a className="boton secundario" href={`/reportes/viajes/exportar?${q}`}>Excel</a>}
