@@ -17,20 +17,29 @@ export const PRESENTACIONES_ESTIBA: { id: PresentacionEstiba; nombre: string; un
   { id: 'granel', nombre: 'Granel', unidad: 't a granel', uno: 't a granel', tarifa: 'Bs por tonelada' },
 ];
 
+/** P1b: trabajo adicional (etiquetado, cosido, paletizado…) cobrado por saco o por camión. */
+export type UnidadTrabajo = 'saco' | 'camion';
+export const TEXTO_UNIDAD_TRABAJO: Record<UnidadTrabajo, string> = { saco: 'por saco', camion: 'por camión' };
+export interface TrabajoHecho { nombre: string; unidad: UnidadTrabajo; cantidad: number; monto?: number | null }
+
 export interface CamionEstiba {
   asignacion_id: string; mision_id: string; mision: string; placa: string | null; fin_carga: string;
   unidades: Unidades; monto?: number | null;
+  /** P1b: trabajos adicionales de esta cuadrilla en el camión y los montos por separado (solo quien ve costos). */
+  trabajos?: TrabajoHecho[]; base?: number | null; monto_trabajos?: number | null;
   /** Relevo: nombre de la otra cuadrilla que cargó el mismo camión. */
   compartido_con?: string | null;
 }
 export interface AjusteEstiba { id: string; monto: number; motivo: string; creado_en: string }
 export interface CuadrillaLiquidacion {
   cuadrilla_id: string; nombre: string; jefe: string; tipo?: TipoCuadrilla; camiones: number; unidades: Unidades; sin_tarifa: boolean;
-  detalle: CamionEstiba[]; monto?: number | null; ajustes?: AjusteEstiba[] | null; total?: number | null;
+  detalle: CamionEstiba[]; monto?: number | null; monto_trabajos?: number | null; ajustes?: AjusteEstiba[] | null; total?: number | null;
   pagada_en?: string | null; pagada_por?: string | null;
 }
 export interface Liquidacion {
   semana: string; ve_montos: boolean; tarifas: Tarifas | null; obligatoria: boolean;
+  /** P1b: alguna tarifa cambió a mitad de semana (cada camión usa la del día de su cierre). */
+  tarifa_cambia?: boolean;
   cuadrillas: CuadrillaLiquidacion[]; sin_cuadrilla: CamionEstiba[];
 }
 
@@ -163,6 +172,36 @@ export function resumenSemana(cuadrillas: CuadrillaLiquidacion[], sinCuadrilla: 
     total: externas.reduce((s, c) => s + Number(c.total ?? 0), 0),
     porPagar: externas.filter((c) => !c.pagada_en).reduce((s, c) => s + Number(c.total ?? 0), 0),
     unidadesSinCuadrilla: unidadesSin,
-    estimadoSinCuadrilla: sinCuadrilla.length ? montoEstiba(unidadesSin, tarifas) : 0,
+    // La base calcula cada camión con la tarifa de su día y sus trabajos; si no vino, se estima con las tarifas dadas.
+    estimadoSinCuadrilla: !sinCuadrilla.length ? 0
+      : sinCuadrilla.every((c) => c.monto !== undefined)
+        ? (sinCuadrilla.some((c) => c.monto == null) ? null : Math.round(sinCuadrilla.reduce((s, c) => s + Number(c.monto), 0) * 100) / 100)
+        : montoEstiba(unidadesSin, tarifas),
   };
 }
+
+/** «Etiquetado 600 sacos · Paletizado». */
+export function textoTrabajos(t: TrabajoHecho[] | null | undefined): string {
+  return (t ?? []).map((x) => (x.unidad === 'saco' ? `${x.nombre} ${cifra(x.cantidad)} ${x.cantidad === 1 ? 'saco' : 'sacos'}` : x.nombre)).join(' · ');
+}
+
+/**
+ * Monto de trabajos adicionales (igual que calcular_estiba): cantidad × precio de cada trabajo; la planta
+ * no cobra. null si falta el precio de alguno.
+ */
+export function montoTrabajos(t: { trabajo_id: string; cantidad: number }[], precios: Record<string, number>, tipo?: TipoCuadrilla | null): number | null {
+  if (tipo === 'planta') return 0;
+  let s = 0;
+  for (const x of t) {
+    const p = precios[x.trabajo_id];
+    if (p == null) return null;
+    s += x.cantidad * p;
+  }
+  return Math.round(s * 100) / 100;
+}
+
+/** Fecha AAAA-MM-DD en Bolivia de un instante (el día con cuya tarifa se paga el camión). */
+export const fechaBolivia = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(new Date(iso));
+
+/** Tarifas vigentes en una fecha, como las devuelve tarifas_estiba_en. */
+export interface TarifasEn { presentaciones: Tarifas; trabajos: Record<string, number> }

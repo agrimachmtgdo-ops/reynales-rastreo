@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lunesDe, montoCuadrilla, montoEstiba, repartoRelevo, resumenSemana, semanaTerminada, textoSemana, textoUnidades, unidadesEstiba, type Unidades } from '../src/lib/estiba.ts';
+import { lunesDe, montoCuadrilla, montoEstiba, repartoRelevo, resumenSemana, semanaTerminada, textoSemana, textoUnidades, unidadesEstiba, type Unidades, montoTrabajos, textoTrabajos, fechaBolivia } from '../src/lib/estiba.ts';
 
 test('lunes de la semana', () => {
   assert.equal(lunesDe('2026-12-02'), '2026-11-30'); // miércoles
@@ -76,4 +76,30 @@ test('cifras de la semana: relevo cuenta una vez, la planta no entra en «Pagada
   assert.equal(r.unidadesSinCuadrilla.saco_50, 1780);
   assert.equal(r.estimadoSinCuadrilla, 1246);
   assert.equal(resumenSemana([], [cam('B', { big_bag_1200: 2 })], { saco_50: 0.7 }).estimadoSinCuadrilla, null);
+});
+
+test('P1b: monto de trabajos adicionales (por saco y por camión; planta no cobra; sin precio = null)', () => {
+  const precios = { et: 0.2, pa: 15 };
+  const hechos = [{ trabajo_id: 'et', cantidad: 600 }, { trabajo_id: 'pa', cantidad: 1 }];
+  assert.equal(montoTrabajos(hechos, precios), 135);
+  assert.equal(montoTrabajos(hechos, precios, 'planta'), 0);
+  assert.equal(montoTrabajos([{ trabajo_id: 'co', cantidad: 10 }], precios), null);
+  assert.equal(montoTrabajos([], precios), 0);
+});
+
+test('P1b: texto de trabajos', () => {
+  assert.equal(textoTrabajos([{ nombre: 'Etiquetado', unidad: 'saco', cantidad: 600 }, { nombre: 'Paletizado', unidad: 'camion', cantidad: 1 }]),
+    'Etiquetado 600 sacos · Paletizado');
+  assert.equal(textoTrabajos(undefined), '');
+});
+
+test('P1b: el estimado sin cuadrilla usa el monto de la base (tarifa del día y trabajos)', () => {
+  const cam = (id: string, monto: number | null) => ({ asignacion_id: id, mision_id: 'm', mision: 'M', placa: null, fin_carga: '2026-12-01T12:00:00Z', unidades: { saco_50: 400 }, monto });
+  assert.equal(resumenSemana([], [cam('A', 360), cam('B', 400)], { saco_50: 0.7 }).estimadoSinCuadrilla, 760);
+  assert.equal(resumenSemana([], [cam('A', 360), cam('B', null)], { saco_50: 0.7 }).estimadoSinCuadrilla, null);
+});
+
+test('P1b: fecha de Bolivia de un cierre (UTC−4)', () => {
+  assert.equal(fechaBolivia('2026-12-02T03:30:00Z'), '2026-12-01');
+  assert.equal(fechaBolivia('2026-12-02T04:30:00Z'), '2026-12-02');
 });

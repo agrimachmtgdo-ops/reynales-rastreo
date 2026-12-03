@@ -4404,3 +4404,14 @@ h1 .chip-prioridad { font-size: 13px; }
 .casilla-camion input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--verde, #00963f); flex: none; }
 .casilla-camion > span { display: flex; flex-direction: column; gap: 2px; }
 .enlaces-camion { font-size: 12.5px; padding-left: 28px; }
+
+/* Pago a cuadrillas P1b: trabajos adicionales al cerrar la carga e historial de tarifas */
+.trabajos-cierre { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.trabajo-cierre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--borde, #e6ddd3); border-radius: 8px; background: #fff; }
+.trabajo-cierre.marcado { border: 2px solid var(--verde, #00963F); background: #f1faf4; padding: 9px 11px; }
+.trabajo-cierre > .casilla { flex: 1 1 200px; margin: 0; }
+.cantidad-trabajo { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; color: var(--texto-suave, #6b5a4c); }
+.cantidad-trabajo input { width: 88px; text-align: right; }
+.cuadrilla-trabajo select { min-width: 180px; }
+.trabajos-camion { color: var(--cafe, #5A371B); }
+.historial-tarifas li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

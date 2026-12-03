@@ -4,7 +4,10 @@ import { useRouter } from 'next/navigation';
 import { subirConAvance } from '@/lib/subir';
 import { MAXIMO_PRECINTOS, normalizarPrecinto, POSICIONES, precintoValido, type Posicion } from '@/lib/inspeccion';
 import type { DatosCierre } from '@/app/(panel)/almacen/acciones';
-import { bs, montoCuadrilla, repartoRelevo, textoUnidades, unidadesEstiba, type Tarifas, type TipoCuadrilla, type Unidades } from '@/lib/estiba';
+import {
+  bs, montoCuadrilla, montoTrabajos, repartoRelevo, TEXTO_UNIDAD_TRABAJO, textoUnidades, unidadesEstiba, type Tarifas, type TipoCuadrilla, type Unidades,
+  type UnidadTrabajo,
+} from '@/lib/estiba';
 import type { Resultado } from '@/app/(panel)/misiones/acciones';
 
 const MAXIMO_FOTOS = 4;
@@ -21,7 +24,13 @@ export interface EstibaCierre {
   obligatoria: boolean;
   tarifas: Tarifas | null;
   lotes: { presentacion: string; unidades: number | null; kg: number }[];
+  /** P1b: catálogo de trabajos adicionales (activos y los ya marcados), los marcados y (solo quien ve costos) sus precios. */
+  trabajos?: { id: string; nombre: string; unidad: UnidadTrabajo; activo: boolean }[];
+  marcados?: { trabajo: string; cantidad: number; cuadrilla: string | null }[];
+  precios?: Record<string, number> | null;
 }
+
+interface Marca { on: boolean; cantidad: string; cuadrilla: string }
 
 const ZONA = 'America/La_Paz';
 /** «14:30» en hora de Bolivia. */
@@ -114,6 +123,11 @@ export default function FormularioCierre({
   const [sacosPrimera, setSacosPrimera] = useState(estiba?.relevo?.sacos ? String(estiba.relevo.sacos) : '');
   const [horaRelevo, setHoraRelevo] = useState(estiba?.relevo?.hora ? horaBolivia(estiba.relevo.hora) : '');
   const nPrimera = sacosPrimera.trim() === '' ? null : Number(sacosPrimera);
+  // P1b: trabajos adicionales (etiquetado, cosido…). cuadrilla '' = la que cerró la carga.
+  const [marcas, setMarcas] = useState<Record<string, Marca>>(() => Object.fromEntries((estiba?.marcados ?? []).map((m) => [m.trabajo,
+    { on: true, cantidad: String(m.cantidad), cuadrilla: m.cuadrilla ?? '' }])));
+  const trabajosVisibles = (estiba?.trabajos ?? []).filter((t) => t.activo || marcas[t.id]?.on);
+  const marcar = (id: string, cambio: Partial<Marca>) => setMarcas((m) => ({ ...m, [id]: { on: false, cantidad: '', cuadrilla: '', ...m[id], ...cambio } }));
   const totalSacos = sacos ? (nContados != null && Number.isInteger(nContados) ? nContados : sacos.esperados) : 0;
   const tipoDe = (id: string) => estiba?.cuadrillas.find((q) => q.id === id)?.tipo;
   const nombreDe = (id: string) => estiba?.cuadrillas.find((q) => q.id === id)?.nombre ?? 'Cuadrilla';
@@ -124,12 +138,24 @@ export default function FormularioCierre({
     const partes: { id: string; u: Unidades }[] = conRelevo && relevo
       ? (() => { const r = repartoRelevo(u, nPrimera ?? 0); return [{ id: cuadrilla, u: r.primera }, { id: relevo, u: r.segunda }]; })()
       : [{ id: cuadrilla, u }];
-    return partes.map((x) => ({
-      nombre: nombreDe(x.id), planta: tipoDe(x.id) === 'planta', texto: textoUnidades(x.u),
-      monto: estiba.tarifas ? montoCuadrilla(x.u, estiba.tarifas, tipoDe(x.id)) : undefined,
+    const cierra = conRelevo && relevo ? relevo : cuadrilla;
+    const hechos = (estiba.trabajos ?? []).filter((t) => marcas[t.id]?.on).map((t) => ({
+      trabajo_id: t.id, nombre: t.nombre,
+      cantidad: t.unidad === 'saco' ? Number(marcas[t.id]!.cantidad) || 0 : 1,
+      para: conRelevo && relevo && marcas[t.id]!.cuadrilla ? marcas[t.id]!.cuadrilla : cierra,
     }));
+    return partes.map((x) => {
+      const suyos = hechos.filter((h) => h.para === x.id);
+      const base = estiba.tarifas ? montoCuadrilla(x.u, estiba.tarifas, tipoDe(x.id)) : undefined;
+      const extra = estiba.tarifas ? montoTrabajos(suyos, estiba.precios ?? {}, tipoDe(x.id)) : undefined;
+      return {
+        nombre: nombreDe(x.id), planta: tipoDe(x.id) === 'planta',
+        texto: [textoUnidades(x.u), ...suyos.map((h) => `+ ${h.nombre}`)].join(' '),
+        monto: base === undefined ? undefined : base == null || extra == null ? null : Math.round((base + extra) * 100) / 100,
+      };
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estiba, sacos, nContados, cuadrilla, conRelevo, relevo, nPrimera]);
+  }, [estiba, sacos, nContados, cuadrilla, conRelevo, relevo, nPrimera, marcas]);
   const diferencia = sacos && nContados != null && Number.isInteger(nContados) ? nContados - sacos.esperados : 0;
 
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((f) => f.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
@@ -160,6 +186,15 @@ export default function FormularioCierre({
       if (relevo === cuadrilla) return setEstado({ tipo: 'error', texto: 'La cuadrilla del relevo debe ser otra que la que empezó.' });
       if (totalSacos > 0 && (nPrimera == null || !Number.isInteger(nPrimera) || nPrimera < 1 || nPrimera >= totalSacos)) {
         return setEstado({ tipo: 'error', texto: `Los sacos de la primera cuadrilla van de 1 a ${(totalSacos - 1).toLocaleString('es-BO')} (si cargó todo, no hubo relevo).` });
+      }
+    }
+    for (const t of estiba?.trabajos ?? []) {
+      const m = marcas[t.id];
+      if (!m?.on || t.unidad !== 'saco') continue;
+      const n = Number(m.cantidad);
+      if (totalSacos <= 0) return setEstado({ tipo: 'error', texto: `${t.nombre} es por saco y el camión no lleva sacos.` });
+      if (!Number.isInteger(n) || n < 1 || n > totalSacos) {
+        return setEstado({ tipo: 'error', texto: `Los sacos con ${t.nombre.toLowerCase()} van de 1 a ${totalSacos.toLocaleString('es-BO')}.` });
       }
     }
     if (obligatorias && (fotosPrevias.precinto + fotosPrecinto.length === 0 || fotosPrevias.carga + fotosCarga.length === 0)) {
@@ -193,6 +228,11 @@ export default function FormularioCierre({
         relevo: !estiba ? undefined : conRelevo && cuadrilla && relevo
           ? { cuadrilla: relevo, sacos: totalSacos > 0 ? nPrimera : null, hora: horaRelevo ? isoBolivia(horaRelevo, estiba.relevo?.hora ?? null) : null }
           : null,
+        trabajos: !estiba?.trabajos?.length ? undefined : estiba.trabajos.filter((t) => marcas[t.id]?.on).map((t) => ({
+          trabajo: t.id,
+          cantidad: t.unidad === 'saco' ? Number(marcas[t.id]!.cantidad) : 1,
+          cuadrilla: conRelevo && relevo && marcas[t.id]!.cuadrilla ? marcas[t.id]!.cuadrilla : null,
+        })),
       });
       setEstado({ tipo: r.ok ? 'ok' : 'error', texto: r.mensaje });
       if (r.ok) {
@@ -331,12 +371,42 @@ export default function FormularioCierre({
             </div>
           )}
           {estiba.cuadrillas.length === 0 && <p className="ayuda-campo">No hay cuadrillas activas: regístrelas en Almacén → Estiba.</p>}
+          {trabajosVisibles.length > 0 && (
+            <div className="trabajos-cierre">
+              <span className="etiqueta-campo">Trabajos adicionales hechos <span className="opcional">(si hubo)</span></span>
+              {trabajosVisibles.map((t) => {
+                const m = marcas[t.id];
+                const precio = estiba.precios?.[t.id];
+                return (
+                  <div key={t.id} className={`trabajo-cierre${m?.on ? ' marcado' : ''}`}>
+                    <label className="casilla">
+                      <input type="checkbox" checked={Boolean(m?.on)}
+                        onChange={(e) => marcar(t.id, { on: e.target.checked, ...(e.target.checked && !m?.cantidad && totalSacos > 0 ? { cantidad: String(totalSacos) } : {}) })} />
+                      <span>{t.nombre}{estiba.precios ? ` · ${precio != null ? bs(precio) : 'sin precio'} ${TEXTO_UNIDAD_TRABAJO[t.unidad].replace('por ', '/ ')}` : ` (${TEXTO_UNIDAD_TRABAJO[t.unidad]})`}</span>
+                    </label>
+                    {m?.on && t.unidad === 'saco' && (
+                      <label className="cantidad-trabajo"><input value={m.cantidad} onChange={(e) => marcar(t.id, { cantidad: e.target.value.replace(/[^0-9]/g, '') })}
+                        inputMode="numeric" maxLength={5} autoComplete="off" aria-label={`Sacos con ${t.nombre.toLowerCase()}`} /> sacos</label>
+                    )}
+                    {m?.on && conRelevo && relevo && cuadrilla && (
+                      <label className="cuadrilla-trabajo"><span className="solo-lector">Cuadrilla que hizo {t.nombre.toLowerCase()}</span>
+                        <select value={m.cuadrilla} onChange={(e) => marcar(t.id, { cuadrilla: e.target.value })}>
+                          <option value="">La que cerró ({nombreDe(relevo)})</option>
+                          <option value={cuadrilla}>{nombreDe(cuadrilla)}</option>
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {pago.length > 0 && pago[0]!.monto !== undefined && (
             <div className="monto-estiba">
               {pago.map((x) => (
                 <p key={x.nombre}>{pago.length > 1 && <>{x.nombre}: </>}{x.texto} · {x.planta ? 'planta, no cobra' : x.monto == null ? 'falta la tarifa' : <strong>{bs(x.monto)}</strong>}</p>
               ))}
-              <span className="ayuda-campo">El monto lo ven administración, gerencia y logística. Almacén solo ve los sacos.</span>
+              <span className="ayuda-campo">El monto lo ven administración, gerencia y logística. Almacén solo ve los sacos y los trabajos.</span>
             </div>
           )}
         </fieldset>
