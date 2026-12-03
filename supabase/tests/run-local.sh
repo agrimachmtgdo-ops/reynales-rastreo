@@ -57,6 +57,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270128000100_estiba.sql ]] && continue
   [[ "$f" == *20270129000100_estiba_relevo.sql ]] && continue
   [[ "$f" == *20270130000100_prioridad_pedido.sql ]] && continue
+  [[ "$f" == *20270205000100_estiba_trabajos.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -467,4 +468,14 @@ echo "→ ida y vuelta de la reversión del avance del pedido en seguimiento"
 "${PSQL[@]}" -d "$DB" -f revertir/20270204000100_seguimiento_avance_pedido.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select position('camiones_necesarios' in pg_get_functiondef('public.seguimiento_pedido_publico(text)'::regprocedure)) = 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270204000100_seguimiento_avance_pedido.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270129000100_estiba_relevo.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270205000100_estiba_trabajos.sql
+"${PSQL[@]}" -d "$DB" -f tests/146_estiba_trabajos.sql
+echo "→ ida y vuelta de la reversión de tarifas con fecha y trabajos adicionales (se detiene si hay trabajos)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270205000100_estiba_trabajos.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.trabajos_camion" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270205000100_estiba_trabajos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('trabajos_estiba', 'tarifas_estiba_vigencia', 'trabajos_camion')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select position('trabajos_camion' in pg_get_functiondef('public.calcular_estiba(date)'::regprocedure)) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270205000100_estiba_trabajos.sql
 echo "✔ Todas las pruebas pasaron"

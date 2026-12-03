@@ -50,6 +50,8 @@ export interface DatosCierre {
   cuadrilla?: string | null;
   /** Relevo de cuadrilla: null = sin relevo (lo quita si había); undefined = no se toca. */
   relevo?: { cuadrilla: string; sacos: number | null; hora: string | null } | null;
+  /** P1b: trabajos adicionales hechos (reemplaza la lista); undefined = no se toca. cuadrilla null = la que cerró. */
+  trabajos?: { trabajo: string; cantidad: number; cuadrilla: string | null }[];
 }
 
 /** ALMACÉN: cierra la carga (o corrige el cierre) con sus precintos, la muestra testigo y las fotos. */
@@ -70,6 +72,13 @@ export async function cerrarCarga(asignacionId: string, misionId: string, d: Dat
   if (d.relevo !== undefined) {
     const { error: e } = await supabase.rpc('registrar_relevo_estiba', {
       p_asignacion: asignacionId, p_cuadrilla: d.relevo?.cuadrilla ?? null, p_sacos: d.relevo?.sacos ?? null, p_hora: d.relevo?.hora ?? null,
+    });
+    if (e) return { ok: false, mensaje: e.message };
+  }
+  if (d.trabajos !== undefined) {
+    const { error: e } = await supabase.rpc('guardar_trabajos_camion', {
+      p_asignacion: asignacionId,
+      p_trabajos: d.trabajos.map((t) => ({ trabajo_id: t.trabajo, cantidad: t.cantidad, cuadrilla_id: t.cuadrilla })),
     });
     if (e) return { ok: false, mensaje: e.message };
   }
@@ -268,20 +277,62 @@ export async function guardarCuadrilla(id: string | null, _: Resultado | null, f
   return { ok: true, mensaje: id ? 'Cuadrilla guardada.' : `Cuadrilla ${nombre} registrada.` };
 }
 
-/** ADMINISTRADOR: tarifas de estiba por presentación (vacío = sin tarifa). */
-export async function fijarTarifasEstiba(_: Resultado | null, f: FormData): Promise<Resultado> {
+const PRESENTACIONES = ['saco_50', 'saco_40', 'big_bag_1200', 'granel'];
+const fechaValida = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
+
+/**
+ * ADMINISTRADOR (P1b): tarifa de una presentación o de un trabajo adicional desde una fecha.
+ * Campos: «que» = presentación (saco_50…) o «t:<id del trabajo>», «monto» y «desde».
+ */
+export async function fijarTarifaDesde(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const que = texto(f, 'que');
+  const monto = numeroBs(texto(f, 'monto'));
+  const desde = fechaValida(texto(f, 'desde'));
+  if (!que) return { ok: false, mensaje: 'Elija la presentación o el trabajo.', campo: 'que', errorCampo: 'Dato obligatorio.' };
+  if (!Number.isFinite(monto) || monto < 0) return { ok: false, mensaje: 'La tarifa es un monto en Bs (ej. 0,70).', campo: 'monto', errorCampo: 'Un monto en Bs.' };
+  if (!desde) return { ok: false, mensaje: 'Elija desde qué fecha rige.', campo: 'desde', errorCampo: 'Dato obligatorio.' };
+  const trabajo = que.startsWith('t:') ? que.slice(2) : null;
+  if (!trabajo && !PRESENTACIONES.includes(que)) return { ok: false, mensaje: 'Presentación no válida.', campo: 'que', errorCampo: 'Elija de la lista.' };
   const supabase = await crearClienteServidor();
-  for (const p of ['saco_50', 'saco_40', 'big_bag_1200', 'granel']) {
-    const v = texto(f, p);
-    const monto = v == null ? null : numeroBs(v);
-    if (monto != null && (!Number.isFinite(monto) || monto < 0)) {
-      return { ok: false, mensaje: 'Las tarifas son montos en Bs (ej. 0,50).', campo: p, errorCampo: 'Un monto en Bs.' };
-    }
-    const { error } = await supabase.rpc('fijar_tarifa_estiba', { p_presentacion: p, p_monto: monto });
-    if (error) return { ok: false, mensaje: error.message };
+  const { error } = await supabase.rpc('fijar_tarifa_estiba_desde', {
+    p_presentacion: trabajo ? null : que, p_trabajo: trabajo, p_monto: monto, p_desde: desde,
+  });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen', 'layout');
+  return { ok: true, mensaje: 'Tarifa guardada. Cada camión se paga con la tarifa vigente el día de su cierre de carga.' };
+}
+
+/** ADMINISTRADOR (P1b): quita una tarifa del historial (cargada por error); no si rige en una semana pagada. */
+export async function quitarTarifaEstiba(id: string): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('quitar_tarifa_estiba', { p_id: id });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen', 'layout');
+  return { ok: true, mensaje: 'Tarifa quitada. Rige la anterior.' };
+}
+
+/** ADMINISTRADOR (P1b): crea o corrige un trabajo adicional; al crearlo, puede cargar su precio desde una fecha. */
+export async function guardarTrabajoEstiba(id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const nombre = texto(f, 'nombre');
+  const unidad = texto(f, 'unidad');
+  if (!nombre) return { ok: false, mensaje: 'Escriba el nombre del trabajo.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
+  if (unidad !== 'saco' && unidad !== 'camion') return { ok: false, mensaje: 'Elija si se cobra por saco o por camión.', campo: 'unidad', errorCampo: 'Dato obligatorio.' };
+  const precio = texto(f, 'precio');
+  const monto = precio == null ? null : numeroBs(precio);
+  if (monto != null && (!Number.isFinite(monto) || monto < 0)) return { ok: false, mensaje: 'El precio es un monto en Bs (ej. 0,20).', campo: 'precio', errorCampo: 'Un monto en Bs.' };
+  const desde = fechaValida(texto(f, 'desde'));
+  if (monto != null && !desde) return { ok: false, mensaje: 'Elija desde qué fecha rige el precio.', campo: 'desde', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('guardar_trabajo_estiba', {
+    p_id: id, p_nombre: nombre, p_unidad: unidad, p_activo: id ? f.get('activo') === 'on' : true,
+  });
+  if (error) return { ok: false, mensaje: error.message };
+  if (monto != null) {
+    const { error: e } = await supabase.rpc('fijar_tarifa_estiba_desde', { p_presentacion: null, p_trabajo: data as string, p_monto: monto, p_desde: desde });
+    if (e) return { ok: false, mensaje: `Trabajo guardado, pero el precio no: ${e.message}` };
   }
-  revalidatePath('/almacen/estiba');
-  return { ok: true, mensaje: 'Tarifas guardadas. Se aplican a las semanas que aún no se pagaron.' };
+  revalidatePath('/almacen', 'layout');
+  return { ok: true, mensaje: id ? 'Trabajo guardado.' : `Trabajo ${nombre} creado${monto != null ? ' con su precio' : ''}.` };
 }
 
 /** ADMINISTRADOR: cuadrilla obligatoria (true) u opcional con alerta (false) al cerrar la carga. */

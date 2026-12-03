@@ -7,7 +7,10 @@ import { cargarInspecciones } from '@/lib/inspeccionServidor';
 import { cargarProductos } from '@/lib/productosServidor';
 import { compararLotesBalanza, TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
 import { avancePasos, pasosFicha, textoDiferencia, type EstadoPaso, type IdPaso, type PasoFicha } from '@/lib/fichaCamion';
-import { bs, montoCuadrilla, repartoRelevo, textoUnidades, unidadesEstiba, type TipoCuadrilla } from '@/lib/estiba';
+import {
+  bs, fechaBolivia, montoCuadrilla, montoTrabajos, repartoRelevo, textoTrabajos, textoUnidades, unidadesEstiba, type TarifasEn, type TipoCuadrilla,
+  type UnidadTrabajo,
+} from '@/lib/estiba';
 import { controlPeso, textoConfiguracion } from '@/lib/pesos';
 import InspeccionCamion, { puedeCerrarCarga } from '@/componentes/InspeccionCamion';
 import FormularioCierre, { type EstibaCierre, type SacosCamion } from '@/componentes/FormularioCierre';
@@ -31,11 +34,11 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const { id } = await params;
   const supabase = await crearClienteServidor();
   const { data } = await supabase.from('asignaciones')
-    .select('id, mision_id, etapa, tramo, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo_id, sacos_contados, sacos_rotos, lote_repuesto, cuadrilla_id, cuadrilla_relevo_id, sacos_antes_relevo, relevo_en, cuadrilla:cuadrillas!asignaciones_cuadrilla_id_fkey(nombre, jefe, tipo), relevo:cuadrillas!asignaciones_cuadrilla_relevo_id_fkey(nombre, jefe, tipo), vehiculo:vehiculos(placa, configuracion, peso_bruto_max_kg), conductor:conductores(nombre, telefono, ci, licencia), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
+    .select('id, mision_id, etapa, tramo, fin_carga, toneladas_cargadas, kg_lotes, ticket_balanza, peso_bruto_kg, tara_kg, vehiculo_id, sacos_contados, sacos_rotos, lote_repuesto, cuadrilla_id, cuadrilla_relevo_id, sacos_antes_relevo, relevo_en, cuadrilla:cuadrillas!asignaciones_cuadrilla_id_fkey(nombre, jefe, tipo), relevo:cuadrillas!asignaciones_cuadrilla_relevo_id_fkey(nombre, jefe, tipo), vehiculo:vehiculos(placa, configuracion, peso_bruto_max_kg), conductor:conductores(nombre, telefono, ci, licencia), transportista:transportistas(razon_social), mision:misiones(codigo, producto_id, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre))')
     .eq('id', id).maybeSingle();
   if (!data || (data.tramo ?? 1) !== 1) notFound();
   const c = data as unknown as {
-    id: string; mision_id: string; etapa: Etapa; tramo: number | null; toneladas_cargadas: number | null; kg_lotes: number | null;
+    id: string; mision_id: string; etapa: Etapa; tramo: number | null; fin_carga: string | null; toneladas_cargadas: number | null; kg_lotes: number | null;
     ticket_balanza: string | null; peso_bruto_kg: number | null; tara_kg: number | null;
     vehiculo_id: string | null; sacos_contados: number | null; sacos_rotos: number | null; lote_repuesto: string | null;
     cuadrilla_id: string | null; cuadrilla: CuadrillaFicha | null;
@@ -44,7 +47,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     mision: { codigo: string; producto_id: string | null; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
   };
 
-  const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga, { data: fotosOblData }, { data: muestraSugerida }, { data: taraData }, { data: taraTolData }, { data: cuadData }, { data: estibaOblData }, { data: tarifasData }] = await Promise.all([
+  const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga, { data: fotosOblData }, { data: muestraSugerida }, { data: taraData }, { data: taraTolData }, { data: cuadData }, { data: estibaOblData }, { data: tarifasData }, { data: trabData }, { data: marcadosData }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, lote_producido_id, producto:productos(nombre)')
       .eq('asignacion_id', id).order('creado_en'),
@@ -57,9 +60,15 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     supabase.from('configuracion').select('clave, valor').in('clave', ['tara_tolerancia_pct', 'tara_viajes_minimos']),
     supabase.from('cuadrillas').select('id, nombre, jefe, tipo').eq('activa', true).order('nombre'),
     supabase.rpc('estiba_cuadrilla_obligatoria'),
-    // RLS: solo quien ve costos lee las tarifas; para almacén vuelve vacío.
-    supabase.from('tarifas_estiba').select('presentacion, monto_bs'),
+    // Tarifas vigentes el día del cierre (o hoy); null para quien no ve costos.
+    supabase.rpc('tarifas_estiba_en', { p_fecha: c.fin_carga ? fechaBolivia(c.fin_carga) : hoyBolivia() }),
+    supabase.from('trabajos_estiba').select('id, nombre, unidad, activo').order('nombre'),
+    supabase.from('trabajos_camion').select('trabajo_id, cantidad, cuadrilla_id').eq('asignacion_id', id),
   ]);
+  const tarifasEn = tarifasData as TarifasEn | null;
+  const marcados = ((marcadosData ?? []) as { trabajo_id: string; cantidad: number; cuadrilla_id: string | null }[]);
+  const catalogo = ((trabData ?? []) as { id: string; nombre: string; unidad: UnidadTrabajo; activo: boolean }[])
+    .filter((t) => t.activo || marcados.some((m) => m.trabajo_id === t.id));
   const lotes = (lotesData ?? []) as unknown as LoteCamion[];
   // Prioridad del pedido (si la migración aún no está, la consulta falla y no se muestra).
   const { data: prioData } = await supabase.from('misiones')
@@ -77,9 +86,10 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     actual: c.cuadrilla_id,
     relevo: c.cuadrilla_relevo_id ? { cuadrilla: c.cuadrilla_relevo_id, sacos: c.sacos_antes_relevo, hora: c.relevo_en } : null,
     obligatoria: estibaOblData === true,
-    tarifas: permisos.veCostos
-      ? Object.fromEntries(((tarifasData ?? []) as { presentacion: string; monto_bs: number }[]).map((t) => [t.presentacion, Number(t.monto_bs)]))
-      : null,
+    tarifas: permisos.veCostos && tarifasEn ? tarifasEn.presentaciones : null,
+    trabajos: catalogo,
+    marcados: marcados.map((m) => ({ trabajo: m.trabajo_id, cantidad: m.cantidad, cuadrilla: m.cuadrilla_id })),
+    precios: permisos.veCostos && tarifasEn ? tarifasEn.trabajos : null,
     lotes: lotes.map((l) => ({ presentacion: l.presentacion, unidades: l.unidades, kg: Number(l.kg) })),
   };
   const peso = controlPeso({
@@ -157,10 +167,23 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const reparto = c.relevo ? repartoRelevo(unidades, c.sacos_antes_relevo ?? 0) : null;
   const partesEstiba = c.cuadrilla
     ? [{ q: c.cuadrilla, u: reparto ? reparto.primera : unidades }, ...(c.relevo && reparto ? [{ q: c.relevo, u: reparto.segunda }] : [])]
-        .map((x) => ({ ...x, monto: estiba.tarifas ? montoCuadrilla(x.u, estiba.tarifas, x.q.tipo) : null }))
+        .map((x, i) => {
+          // Trabajos adicionales: a la cuadrilla elegida o, por defecto, a la que cerró la carga (el relevo si lo hubo).
+          const idQ = i === 0 ? c.cuadrilla_id : c.cuadrilla_relevo_id;
+          const cierra = c.cuadrilla_relevo_id ?? c.cuadrilla_id;
+          const suyos = marcados.filter((m) => (m.cuadrilla_id && [c.cuadrilla_id, c.cuadrilla_relevo_id].includes(m.cuadrilla_id) ? m.cuadrilla_id : cierra) === idQ);
+          const base = estiba.tarifas ? montoCuadrilla(x.u, estiba.tarifas, x.q.tipo) : null;
+          const extra = estiba.precios ? montoTrabajos(suyos, estiba.precios, x.q.tipo) : null;
+          return {
+            ...x,
+            trabajos: suyos.map((m) => ({ nombre: catalogo.find((t) => t.id === m.trabajo_id)?.nombre ?? 'Trabajo',
+              unidad: catalogo.find((t) => t.id === m.trabajo_id)?.unidad ?? 'saco', cantidad: m.cantidad })),
+            monto: base == null || (suyos.length && extra == null) ? null : Math.round((base + (extra ?? 0)) * 100) / 100,
+          };
+        })
     : [];
   const textoParte = (x: (typeof partesEstiba)[number]) =>
-    `${x.q.nombre}${x.q.tipo === 'planta' ? ' (planta)' : ''}${reparto ? `: ${textoUnidades(x.u)}` : ''}${x.monto != null ? ` · ${bs(x.monto)}` : ''}`;
+    `${x.q.nombre}${x.q.tipo === 'planta' ? ' (planta)' : ''}${reparto ? `: ${textoUnidades(x.u)}` : ''}${x.trabajos.length ? ` + ${textoTrabajos(x.trabajos)}` : ''}${x.monto != null ? ` · ${bs(x.monto)}` : ''}`;
   const producto = lotes[0]?.producto?.nombre ?? null;
   const dif = compararLotesBalanza(kgLotes, pesado ? c.toneladas_cargadas : null, tolerancia);
   const alertas = [
@@ -279,6 +302,10 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
                     ? <><strong>{c.cuadrilla.nombre} ({c.cuadrilla.jefe})</strong>{c.relevo && <>, relevo de <strong>{c.relevo.nombre} ({c.relevo.jefe})</strong>
                         {' '}después de {(c.sacos_antes_relevo ?? 0).toLocaleString('es-BO')} sacos{c.relevo_en ? ` a las ${horaCorta(c.relevo_en)}` : ''}</>}</>
                     : <><strong className="texto-alerta">sin elegir</strong>{puedeCerrar && ' · elíjala en «Corregir el cierre» o en Almacén → Estiba'}</>}</p>
+                  {marcados.length > 0 && (
+                    <p>Trabajos adicionales: <strong>{textoTrabajos(marcados.map((m) => ({ nombre: catalogo.find((t) => t.id === m.trabajo_id)?.nombre ?? 'Trabajo',
+                      unidad: catalogo.find((t) => t.id === m.trabajo_id)?.unidad ?? 'saco', cantidad: m.cantidad })))}</strong></p>
+                  )}
                   <p>Muestra testigo: {cierre.muestra_codigo
                     ? <strong>{cierre.muestra_codigo}{cierre.muestra_descartada_en ? ' (descartada)' : ''}</strong>
                     : <strong className="texto-alerta">no se tomó</strong>}</p>
