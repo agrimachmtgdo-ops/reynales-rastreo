@@ -52,6 +52,10 @@ export interface Permisos {
   registraLotes: boolean;
   /** Costo del flete: administrador, logística o gerencia (puede_ver_costos en la base). */
   veCostos: boolean;
+  /** Precios y cotizaciones: administrador, gerencia o comercial (puede_ver_precio en la base; el comercial, de sus clientes). */
+  vePrecios: boolean;
+  /** Autoriza precios bajo el piso: administrador o gerencia. */
+  autorizaPrecios: boolean;
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
@@ -71,5 +75,7 @@ export function permisosDe(valor: unknown): Permisos {
     registraCarga: editaOperacion || tiene('almacen'),
     registraLotes: editaOperacion || tiene('almacen') || tiene('produccion'),
     veCostos: editaOperacion || tiene('gerencia'),
+    vePrecios: esAdmin || esComercial || tiene('gerencia'),
+    autorizaPrecios: esAdmin || tiene('gerencia'),
   };
 }

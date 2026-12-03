@@ -14,6 +14,7 @@ export async function permisosPedidos() {
     usuarioId: usuario.user?.id ?? null,
     puedeCargar: permisos.cargaPedidos,
     soloClientesPropios: permisos.esComercial && !permisos.esAdmin,
+    vePrecios: permisos.vePrecios,
   };
 }
 

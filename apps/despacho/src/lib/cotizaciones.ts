@@ -1,0 +1,121 @@
+/** Flujo comercial V1a: estados, nombres y cálculos de las cotizaciones (= proformas). */
+import type { TerminosPago } from './comercial';
+
+export const ESTADOS_COTIZACION = {
+  borrador: 'Borrador',
+  pendiente_aprobacion: 'Espera a gerencia',
+  enviada: 'Enviada',
+  vencida: 'Vencida',
+  aprobada: 'Aprobada',
+  perdida: 'Perdida',
+  reemplazada: 'Reemplazada',
+} as const;
+export type EstadoCotizacion = keyof typeof ESTADOS_COTIZACION;
+
+export const MOTIVOS_PERDIDA = [
+  { id: 'precio', nombre: 'Precio' },
+  { id: 'plazo', nombre: 'Plazo de entrega' },
+  { id: 'calidad', nombre: 'Calidad o especificación' },
+  { id: 'competidor', nombre: 'Eligió a un competidor' },
+  { id: 'no_compro', nombre: 'El cliente no compró' },
+  { id: 'flete', nombre: 'Flete' },
+  { id: 'pago', nombre: 'Condiciones de pago' },
+  { id: 'vencida', nombre: 'Venció sin respuesta' },
+  { id: 'otro', nombre: 'Otro' },
+] as const;
+
+export interface Descuento { concepto: string; tipo: 'monto_t' | 'pct'; valor: number }
+
+export interface Cotizacion {
+  id: string;
+  anio: number | null;
+  numero: number | null;
+  version: number;
+  anterior_id: string | null;
+  estado: Exclude<EstadoCotizacion, 'vencida'>;
+  cliente_id: string;
+  contacto: string | null;
+  comercial_id: string | null;
+  producto_id: string;
+  presentacion: string | null;
+  toneladas: number;
+  tolerancia_pct: number | null;
+  incoterm: string;
+  lugar_id: string;
+  despacho_desde: string | null;
+  despacho_hasta: string;
+  precio_base: number;
+  moneda: 'USD' | 'BOB';
+  tipo_cambio: number | null;
+  terminos_pago: TerminosPago;
+  anticipo_pct: number | null;
+  saldo_dias: number | null;
+  medio_pago: string;
+  seguro: string;
+  recargo_pct_semana: number | null;
+  recargo_tope_pct: number | null;
+  validez_dias: number;
+  proximo_seguimiento: string | null;
+  nota_interna: string | null;
+  emitida_en: string | null;
+  vence_el: string | null;
+  exportador: Record<string, string> | null;
+  precio_piso: number | null;
+  autorizada_en: string | null;
+  autorizada_por: string | null;
+  nota_autorizacion: string | null;
+  aprobada_en: string | null;
+  aprobacion_tipo: 'documento' | 'telefono' | null;
+  aprobacion_nota: string | null;
+  perdida_motivo: string | null;
+  perdida_detalle: string | null;
+  pedido_id: string | null;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+/** «138/26» (y «138/26 v2» con versión). */
+export function codigoCotizacion(c: Pick<Cotizacion, 'anio' | 'numero' | 'version'>, conVersion = true): string | null {
+  if (c.numero == null || c.anio == null) return null;
+  const base = `${String(c.numero).padStart(3, '0')}/${String(c.anio % 100).padStart(2, '0')}`;
+  return conVersion && c.version > 1 ? `${base} v${c.version}` : base;
+}
+
+/** Precio neto por tonelada: base menos montos por tonelada y menos porcentajes sobre la base (igual que la base de datos). */
+export function precioNeto(base: number, descuentos: Pick<Descuento, 'tipo' | 'valor'>[]): number {
+  const montos = descuentos.filter((d) => d.tipo === 'monto_t').reduce((t, d) => t + Number(d.valor), 0);
+  const pct = descuentos.filter((d) => d.tipo === 'pct').reduce((t, d) => t + Number(d.valor), 0);
+  return Math.round((base - montos - (base * pct) / 100) * 100) / 100;
+}
+
+/** Estado visible: «enviada» pasada su fecha de vencimiento se muestra como «vencida». */
+export function estadoVisible(c: Pick<Cotizacion, 'estado' | 'vence_el'>, hoy: string): EstadoCotizacion {
+  return c.estado === 'enviada' && c.vence_el && c.vence_el < hoy ? 'vencida' : c.estado;
+}
+
+export const hoyLaPaz = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+
+/** Días hábiles (lunes a viernes sin feriados) — para mostrar en pantalla; la base de datos fija el vencimiento real. */
+export function sumarDiasHabiles(desde: string, dias: number, feriados: Set<string>): string {
+  const d = new Date(`${desde}T12:00:00Z`);
+  let n = 0;
+  while (n < dias) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const iso = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6 && !feriados.has(iso)) n++;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
+/** Qué pasa con el riesgo y el flete según el Incoterm (texto de ayuda del formulario). */
+export function ayudaIncoterm(incoterm: string, lugar: string): string | null {
+  const l = lugar || 'el lugar acordado';
+  switch (incoterm) {
+    case 'FCA': return `En FCA ${l} el cliente recoge con su transporte y el riesgo pasa al cargar. El seguro y el flete siguiente son por su cuenta.`;
+    case 'CPT': return `En CPT ${l} Reynales paga el flete hasta ${l}, pero el riesgo pasa al cliente al entregar la carga al primer transportista.`;
+    case 'FOB': return `En FOB ${l} Reynales entrega la carga a bordo del buque; desde ahí el riesgo y el flete marítimo son del cliente.`;
+    case 'EXW': return 'En EXW el cliente retira en fábrica y asume carga, flete y trámites.';
+    case 'DAP': return `En DAP ${l} Reynales lleva la carga hasta ${l} y asume el riesgo del viaje; el cliente descarga y nacionaliza.`;
+    default: return null;
+  }
+}

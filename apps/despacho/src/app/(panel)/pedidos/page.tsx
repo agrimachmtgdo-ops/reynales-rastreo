@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
+import PestanasPedidos from '@/componentes/PestanasPedidos';
 import { COLUMNAS_DESPACHO, ESTADO_PEDIDO, formatoFecha, inicialesCliente, tono, formatoToneladas, plural, porPrioridad, TONELADAS_POR_CAMION, type CamionDespacho } from '@/lib/pedidos';
 import { calcularPedido, type CalculoPedido } from '@/lib/cartera';
 
@@ -58,7 +59,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   const patron = q?.replace(/[%,()*]/g, '');
   if (patron) consulta = consulta.or(`codigo.ilike.%${patron}%,orden_compra.ilike.%${patron}%,producto.ilike.%${patron}%`);
 
-  const [{ data, error }, { data: clientes }, { puedeCargar }] = await Promise.all([
+  const [{ data, error }, { data: clientes }, { puedeCargar, vePrecios }] = await Promise.all([
     consulta,
     supabase.from('clientes').select('id, razon_social').order('razon_social'),
     permisosPedidos(),
@@ -152,6 +153,8 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
           </div>
         )}
       </div>
+
+      {vePrecios && <PestanasPedidos activa="pedidos" />}
 
       <div className="cifras-pedidos" role="status">
         <div className="cifra-pedido">

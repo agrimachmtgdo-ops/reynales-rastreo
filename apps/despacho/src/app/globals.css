@@ -4661,3 +4661,126 @@ h1 .chip-prioridad { font-size: 13px; }
 .form-documento-comercial fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .form-documento-comercial label { display: flex; flex-direction: column; gap: 4px; }
 .nota-privada { font-size: 12px; margin: 0; }
+
+/* ===== Flujo comercial V1a · Cotizaciones (Subframe «Cotizaciones - v1 lista» y «Nueva cotización - v1») ===== */
+.pestanas-pedidos { display: flex; gap: 24px; margin: -4px 0 20px; border-bottom: 1px solid var(--borde); }
+.pestanas-pedidos a { display: inline-flex; align-items: center; gap: 8px; padding: 8px 0 10px; color: var(--gris); font-weight: 600; text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.pestanas-pedidos a[aria-current="page"] { color: var(--tinta); border-bottom-color: var(--dorado); }
+.pestanas-pedidos a:hover { color: var(--tinta); }
+.chip-abiertas { padding: 2px 8px; border-radius: 6px; background: #fdf0c4; color: #6b4a00; font-size: 12px; font-weight: 600; }
+.cifras-cotizaciones { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tabla-cotizaciones .fila-apagada td { color: var(--gris); }
+.tabla-cotizaciones .texto-vence strong, .tabla-cotizaciones .precio-bajo-piso, .tabla-cotizaciones .precio-bajo-piso .sub-celda { color: var(--rojo); }
+.tabla-cotizaciones .texto-aprobada strong { color: var(--verde-oscuro); font-weight: 600; }
+.tabla-cotizaciones td > span > strong { display: block; }
+.tabla-cotizaciones .celda-destino.sub-celda { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; }
+.tabla-cotizaciones .celda-estado form { display: inline-flex; margin: 0; }
+.tabla-cotizaciones .celda-estado form .mensaje-error { position: absolute; max-width: 260px; right: 16px; }
+.etiqueta.cot-borrador { background: var(--superficie); border: 1px solid var(--borde-fuerte); color: var(--tinta); }
+.etiqueta.cot-pendiente_aprobacion { background: #ece3d6; color: var(--cafe); }
+.etiqueta.cot-enviada { background: #fbe9b0; color: #6b4a00; }
+.etiqueta.cot-vencida { background: #f3d6d2; color: var(--rojo); }
+.etiqueta.cot-aprobada { background: #d9f0e2; color: #006b2d; text-decoration: none; }
+.etiqueta.cot-perdida { background: #fde8e6; color: var(--rojo); }
+.etiqueta.cot-reemplazada { background: #ece7de; color: var(--gris); }
+
+/* Formulario */
+.paso-cotizacion { flex: none; width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--verde); color: #fff; font-weight: 700; font-size: 15px; }
+.formulario-cotizacion .rejilla.rejilla-cot-1 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.formulario-cotizacion .rejilla.rejilla-cot-2 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+.formulario-cotizacion .rejilla.rejilla-cot-entrega { grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
+.formulario-cotizacion .rejilla.rejilla-cot-precio, .formulario-cotizacion .rejilla.rejilla-cot-pago { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.formulario-cotizacion .rejilla.rejilla-cot-seguro { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.formulario-cotizacion .rejilla.rejilla-cot-seguimiento { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.leyenda-con-nota { flex-wrap: wrap; }
+.leyenda-con-nota .referencia-precio { margin-left: auto; font-size: 13px; color: var(--gris); font-weight: 400; }
+.campo-incoterm { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
+.segmento-incoterm { display: inline-flex; align-items: center; gap: 2px; padding: 3px; background: var(--superficie-suave); border: 1px solid var(--borde); border-radius: 8px; min-height: 44px; }
+.segmento-incoterm button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--gris); font: inherit; font-weight: 600; cursor: pointer; }
+.segmento-incoterm button.activo { background: var(--superficie); color: var(--tinta); box-shadow: var(--sombra-1); }
+.formulario-cotizacion .segmento-incoterm select { min-height: 36px; width: auto; border: 0; background: transparent; font-weight: 600; color: var(--gris); padding: 0 6px; }
+.aviso-incoterm { margin: 4px 0 12px; padding: 10px 14px; background: #fdf6e0; border-radius: 8px; color: var(--cafe); font-size: 13.5px; }
+.campo-unidad.campo-prefijo input { padding-right: 12px; padding-left: 50px; }
+.campo-unidad.campo-prefijo > span { right: auto; left: 12px; font-size: 13px; }
+.solo-lectura, input[readonly].solo-lectura { background: #f1ece3; color: var(--tinta); }
+.descuentos-cotizacion { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.fila-descuento { display: grid; grid-template-columns: minmax(0, 1fr) 90px 92px 110px 36px; gap: 8px; align-items: center; }
+.fila-descuento input, .fila-descuento select { min-height: 44px; margin: 0; }
+.efecto-descuento { text-align: right; font-size: 13px; color: var(--gris); }
+.boton-quitar { width: 36px; height: 36px; border: 1px solid var(--borde); border-radius: 8px; background: var(--superficie); color: var(--gris); font-size: 18px; cursor: pointer; }
+.boton-quitar:hover { color: var(--rojo); border-color: var(--rojo); }
+.descuentos-cotizacion > .boton-enlace { align-self: flex-start; background: none; border: 0; padding: 4px 0; color: var(--verde-oscuro); font: inherit; font-weight: 600; cursor: pointer; }
+.campo-recargo { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
+.recargo-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.recargo-dos input { min-width: 0; }
+.campo-recargo .ayuda-campo { font-weight: 400; }
+
+.resumen-cotizacion .cabeza-total { display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; background: var(--verde); color: #fff; }
+.resumen-cotizacion .cabeza-total > span { font-size: 13px; font-weight: 600; color: #d9f0e2; }
+.resumen-cotizacion .cabeza-total strong { font-size: 26px; line-height: 1.2; overflow-wrap: anywhere; }
+.resumen-cotizacion .cabeza-total small { font-size: 13px; color: #e6f5ec; }
+.desglose-precio { margin: 0; padding: 14px 20px; display: flex; flex-direction: column; gap: 8px; }
+.desglose-precio > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.desglose-precio dt { color: var(--gris); }
+.desglose-precio dd { margin: 0; font-weight: 600; color: var(--tinta); text-align: right; white-space: nowrap; }
+.desglose-precio .linea-descuento dd { color: var(--rojo); }
+.desglose-precio .linea-neto { padding-top: 8px; border-top: 1px solid var(--borde); }
+.desglose-precio .linea-neto dt { color: var(--tinta); font-weight: 700; }
+.desglose-precio .linea-piso { font-size: 13px; }
+.desglose-precio .linea-piso dd { white-space: normal; }
+.desglose-precio .sobre-piso { color: var(--verde-oscuro); }
+.desglose-precio .bajo-piso { color: var(--rojo); }
+.desglose-precio.en-ficha { padding: 12px 0 0; max-width: 520px; }
+.adjuntos-resumen { padding: 14px 20px; border-top: 1px solid var(--borde); font-size: 13px; color: var(--tinta); }
+.adjuntos-resumen p { margin: 6px 0 0; }
+.acciones-cotizacion .boton.secundario { width: 100%; margin: 0; }
+.resumen-cotizacion > .nota-resumen { display: block; background: transparent; color: var(--gris); border-top: 0; padding-top: 0; }
+
+/* Ficha de la cotización */
+.version-cot { color: var(--gris); font-weight: 600; }
+.pagina-cotizacion .cabecera-pagina h1 .etiqueta { font-size: 12.5px; border-radius: 999px; padding: 4px 12px; vertical-align: middle; }
+.aviso-cotizacion { margin: 0 0 16px; padding: 12px 16px; border-radius: 10px; background: #fdf6e0; border: 1px solid #f1dd9c; color: var(--cafe); }
+.rejilla-cotizacion { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.columna-cotizacion, .columna-acciones-cot { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.columna-cotizacion > .tarjeta, .columna-acciones-cot > .tarjeta { margin: 0; }
+.acciones-cot h2 { font-size: 16px; margin: 0 0 6px; }
+.acciones-cot > summary { font-weight: 600; cursor: pointer; color: var(--cafe); }
+.acciones-destacadas { border-color: var(--verde); box-shadow: 0 0 0 1px var(--verde) inset; }
+.opciones-constancia { border: 0; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.opciones-constancia legend { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.opcion-radio { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; font-size: 14px; }
+.opcion-radio input { min-height: 0; width: auto; margin-top: 3px; }
+.lista-versiones { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lista-versiones li { display: grid; grid-template-columns: 36px auto 1fr; gap: 8px; align-items: center; font-size: 13.5px; }
+.lista-versiones li.actual > a { font-weight: 700; color: var(--tinta); }
+.lista-versiones small { color: var(--gris); text-align: right; }
+
+/* Configuración comercial */
+.rejilla-config-comercial { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-bottom: 20px; }
+.rejilla-config-comercial > .tarjeta, .columna-config > .tarjeta, .pagina-config-comercial > .tarjeta { margin: 0; }
+.columna-config { display: flex; flex-direction: column; gap: 20px; }
+.rejilla-config-comercial fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.lista-feriados { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-direction: column; }
+.lista-feriados li { display: grid; grid-template-columns: 96px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--borde); font-size: 14px; }
+.lista-feriados li.pasado { color: var(--gris); }
+.lista-feriados form { margin: 0; }
+.lista-feriados .boton-enlace { background: none; border: 0; color: var(--rojo); font: inherit; font-size: 13px; cursor: pointer; padding: 0; }
+.tabla-precios-ref td { vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--borde); }
+.tabla-precios-ref th { text-align: left; padding: 8px; font-size: 13px; color: var(--gris); border-bottom: 1px solid var(--borde); }
+.form-precio-ref { display: flex; gap: 6px; align-items: flex-start; flex-wrap: wrap; margin: 0; }
+.form-precio-ref input { width: 90px; min-height: 40px; margin: 0; }
+.form-precio-ref > .mensaje-ok, .form-precio-ref > .mensaje-error { flex-basis: 100%; margin: 0; }
+
+@media (max-width: 1100px) {
+  .cifras-cotizaciones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rejilla-cotizacion, .rejilla-config-comercial { grid-template-columns: 1fr; }
+  .formulario-cotizacion .rejilla.rejilla-cot-entrega { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .cifras-cotizaciones { grid-template-columns: 1fr; }
+  .formulario-cotizacion .rejilla[class*="rejilla-cot-"] { grid-template-columns: 1fr; }
+  .fila-descuento { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; }
+  .fila-descuento > input:first-child { grid-column: 1 / -1; }
+  .fila-descuento .efecto-descuento { display: none; }
+  .pestanas-pedidos { gap: 16px; }
+}
