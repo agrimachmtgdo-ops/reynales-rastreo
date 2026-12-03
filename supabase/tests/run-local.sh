@@ -59,6 +59,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270130000100_prioridad_pedido.sql ]] && continue
   [[ "$f" == *20270205000100_estiba_trabajos.sql ]] && continue
   [[ "$f" == *20270206000100_estiba_cierre.sql ]] && continue
+  [[ "$f" == *20270207000100_estiba_pago.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -487,4 +488,14 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270206000100_estiba_cierre.sql 2>/dev/nul
 "${PSQL[@]}" -d "$DB" -f revertir/20270206000100_estiba_cierre.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('liquidaciones_estiba', 'lineas_estiba', 'diferencias_estiba')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270206000100_estiba_cierre.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270207000100_estiba_pago.sql
+"${PSQL[@]}" -d "$DB" -f tests/148_estiba_pago.sql
+echo "→ ida y vuelta de la reversión del registro de pago (se detiene si hay pagos con recibo)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270207000100_estiba_pago.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.pagos_estiba; delete from public.historial_liquidacion_estiba where accion = 'anulada'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270207000100_estiba_pago.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'pagos_estiba' and column_name in ('numero', 'anulado_en')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_pago_estiba', 'anular_pago_estiba', 'pago_estiba_json')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'pagar_estiba'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270207000100_estiba_pago.sql
 echo "✔ Todas las pruebas pasaron"

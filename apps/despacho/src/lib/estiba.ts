@@ -49,7 +49,67 @@ export interface CuadrillaLiquidacion {
   diferencias?: DiferenciaEstiba[] | null;
   /** Con la semana cerrada: cambios posteriores que todavía no pasaron a otra semana. */
   cambios_despues?: number | null;
+  /** P3: pago vigente y pagos anulados (solo quien ve costos). */
+  pago?: PagoEstiba | null;
+  anulados?: PagoAnulado[] | null;
 }
+
+/** P3: medios de pago (decisión 2). */
+export type MedioPago = 'efectivo' | 'transferencia' | 'qr';
+export const MEDIOS_PAGO: { id: MedioPago; nombre: string }[] = [
+  { id: 'efectivo', nombre: 'Efectivo' },
+  { id: 'transferencia', nombre: 'Transferencia' },
+  { id: 'qr', nombre: 'QR' },
+];
+export const TEXTO_MEDIO: Record<MedioPago, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', qr: 'QR' };
+export interface PagoEstiba {
+  id: string; numero: string | null; fecha_pago: string | null; medio: MedioPago | null; referencia: string | null;
+  recibio: string | null; recibio_ci: string | null; comprobante: boolean; nota: string | null;
+  total: number; pagada_en: string; pagada_por: string | null;
+}
+export interface PagoAnulado { id: string; numero: string | null; total: number; anulado_en: string; anulado_por: string | null; motivo: string | null }
+
+const UNIDADES_L = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce',
+  'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco',
+  'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve'];
+const DECENAS_L = ['', '', '', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+const CENTENAS_L = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos', 'seiscientos', 'setecientos', 'ochocientos', 'novecientos'];
+
+function hasta999(n: number): string {
+  if (n === 0) return '';
+  if (n === 100) return 'cien';
+  const c = Math.floor(n / 100);
+  const r = n % 100;
+  const partes: string[] = [];
+  if (c) partes.push(CENTENAS_L[c]!);
+  if (r < 30) { if (r) partes.push(UNIDADES_L[r]!); }
+  else partes.push(DECENAS_L[Math.floor(r / 10)]! + (r % 10 ? ` y ${UNIDADES_L[r % 10]}` : ''));
+  return partes.join(' ');
+}
+
+/** Entero en letras (hasta 999.999.999): 852 → «ochocientos cincuenta y dos». */
+export function enLetras(n: number): string {
+  const e = Math.floor(Math.abs(n));
+  if (e === 0) return 'cero';
+  const millones = Math.floor(e / 1_000_000);
+  const miles = Math.floor((e % 1_000_000) / 1000);
+  const resto = e % 1000;
+  const partes: string[] = [];
+  if (millones) partes.push(millones === 1 ? 'un millón' : `${hasta999(millones).replace(/uno$/, 'un')} millones`);
+  if (miles) partes.push(miles === 1 ? 'mil' : `${hasta999(miles).replace(/uno$/, 'ún').replace(/veintiún$/, 'veintiún')} mil`);
+  if (resto) partes.push(hasta999(resto));
+  return partes.join(' ').replace(/ ún mil/, ' un mil');
+}
+
+/** «Son: ochocientos cincuenta y dos 00/100 bolivianos». */
+export function montoEnLetras(bsMonto: number): string {
+  const centavos = Math.round(Math.abs(bsMonto) * 100);
+  const entero = Math.floor(centavos / 100);
+  return `${enLetras(entero)} ${String(centavos % 100).padStart(2, '0')}/100 bolivianos`;
+}
+
+/** Sacos (no granel) de unas unidades, para el recibo. */
+export const sacosDe = (u: Unidades) => (u.saco_50 ?? 0) + (u.saco_40 ?? 0) + (u.big_bag_1200 ?? 0);
 
 /** Estado de una cuadrilla (las liquidaciones anteriores a P2 traen solo pagada_en). */
 export const estadoDe = (c: Pick<CuadrillaLiquidacion, 'estado' | 'pagada_en'>): EstadoEstiba => c.estado ?? (c.pagada_en ? 'pagada' : 'abierta');

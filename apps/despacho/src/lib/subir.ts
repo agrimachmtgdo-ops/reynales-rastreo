@@ -2,7 +2,7 @@
 import { crearClienteNavegador } from '@/lib/supabase/client';
 
 /**
- * Sube un archivo al almacenamiento privado «documentos» informando el avance (0 a 100).
+ * Sube un archivo al almacenamiento privado («documentos» u otro) informando el avance (0 a 100).
  * Usa la sesión de la persona: las reglas de la base de datos deciden si puede subirlo.
  */
 export async function subirConAvance(
@@ -10,11 +10,13 @@ export async function subirConAvance(
   blob: Blob,
   tipo: string,
   alAvanzar: (porcentaje: number) => void,
+  /** Almacenamiento privado: «documentos» (por defecto) o «estiba» (comprobantes de pago, solo costos). */
+  bucket: 'documentos' | 'estiba' = 'documentos',
 ): Promise<void> {
   const { data } = await crearClienteNavegador().auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('Su sesión venció. Vuelva a ingresar e intente de nuevo.');
-  const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/documentos/${ruta.split('/').map(encodeURIComponent).join('/')}`;
+  const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/${bucket}/${ruta.split('/').map(encodeURIComponent).join('/')}`;
 
   await new Promise<void>((resolver, rechazar) => {
     const xhr = new XMLHttpRequest();

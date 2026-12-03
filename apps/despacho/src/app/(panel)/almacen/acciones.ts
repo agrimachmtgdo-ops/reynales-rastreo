@@ -429,11 +429,31 @@ export async function reabrirEstiba(semana: string, cuadrilla: string, _: Result
   return { ok: true, mensaje: 'Semana reabierta: vuelve a calcularse en vivo.' };
 }
 
-/** ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: marca pagada la semana ya aprobada de la cuadrilla. */
-export async function pagarEstiba(semana: string, cuadrilla: string): Promise<Resultado> {
+export interface DatosPagoEstiba {
+  fecha: string; medio: string; referencia: string | null; recibio: string; ci: string; comprobante: string; nota: string | null;
+}
+
+/** P3 · ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: registra el pago de la semana aprobada (con comprobante ya subido). */
+export async function registrarPagoEstiba(semana: string, cuadrilla: string, d: DatosPagoEstiba): Promise<Resultado & { numero?: string }> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fecha)) return { ok: false, mensaje: 'Indique la fecha del pago.' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('pagar_estiba', { p_semana: semana, p_cuadrilla: cuadrilla });
+  const { data, error } = await supabase.rpc('registrar_pago_estiba', {
+    p_semana: semana, p_cuadrilla: cuadrilla, p_fecha: d.fecha, p_medio: d.medio, p_referencia: d.referencia,
+    p_recibio: d.recibio, p_ci: d.ci, p_comprobante: d.comprobante, p_nota: d.nota,
+  });
   if (error) return { ok: false, mensaje: error.message };
-  revalidatePath('/almacen/estiba');
-  return { ok: true, mensaje: 'Semana marcada como pagada. Ya no cambia.' };
+  revalidatePath('/almacen/estiba', 'layout');
+  const numero = (data as { numero?: string } | null)?.numero;
+  return { ok: true, mensaje: `Pago registrado${numero ? ` con el recibo ${numero}` : ''}. La semana quedó pagada.`, numero };
+}
+
+/** P3 · SOLO ADMINISTRADOR: anula un pago con motivo; la semana vuelve a «Aprobada». */
+export async function anularPagoEstiba(pago: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo de la anulación.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_pago_estiba', { p_pago: pago, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba', 'layout');
+  return { ok: true, mensaje: 'Pago anulado: la semana volvió a «Aprobada».' };
 }

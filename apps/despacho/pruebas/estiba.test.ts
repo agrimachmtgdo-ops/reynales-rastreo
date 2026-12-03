@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lunesDe, montoCuadrilla, montoEstiba, repartoRelevo, resumenSemana, semanaTerminada, textoSemana, textoUnidades, unidadesEstiba, type Unidades, montoTrabajos, textoTrabajos, fechaBolivia, estadoDe, motivoNoCierra, sumaDiferencias, type CuadrillaLiquidacion } from '../src/lib/estiba.ts';
+import { lunesDe, montoCuadrilla, montoEstiba, repartoRelevo, resumenSemana, semanaTerminada, textoSemana, textoUnidades, unidadesEstiba, type Unidades, montoTrabajos, textoTrabajos, fechaBolivia, estadoDe, motivoNoCierra, sumaDiferencias, type CuadrillaLiquidacion, enLetras, montoEnLetras, sacosDe } from '../src/lib/estiba.ts';
 
 test('lunes de la semana', () => {
   assert.equal(lunesDe('2026-12-02'), '2026-11-30'); // miércoles
@@ -136,4 +136,25 @@ test('resumenSemana cuenta por aprobar, listas para pagar y pagadas (planta fuer
 test('sumaDiferencias redondea a centavos', () => {
   assert.equal(sumaDiferencias({ diferencias: [{ semana_origen: '2026-11-23', placa: null, mision: null, monto: 14.006, motivo: null }, { semana_origen: '2026-11-23', placa: null, mision: null, monto: -4, motivo: null }] }), 10.01);
   assert.equal(sumaDiferencias({}), 0);
+});
+
+// P3: monto en letras para el recibo.
+test('enLetras: casos del español (cien, ciento, veintiún mil, un millón)', () => {
+  const casos: [number, string][] = [
+    [0, 'cero'], [1, 'uno'], [16, 'dieciséis'], [21, 'veintiuno'], [31, 'treinta y uno'], [100, 'cien'], [101, 'ciento uno'],
+    [852, 'ochocientos cincuenta y dos'], [1000, 'mil'], [1218, 'mil doscientos dieciocho'], [21000, 'veintiún mil'],
+    [31000, 'treinta y un mil'], [100000, 'cien mil'], [1000000, 'un millón'], [2500000, 'dos millones quinientos mil'],
+  ];
+  for (const [n, t] of casos) assert.equal(enLetras(n), t, String(n));
+});
+
+test('montoEnLetras con centavos', () => {
+  assert.equal(montoEnLetras(852), 'ochocientos cincuenta y dos 00/100 bolivianos');
+  assert.equal(montoEnLetras(1218.5), 'mil doscientos dieciocho 50/100 bolivianos');
+  assert.equal(montoEnLetras(0.07), 'cero 07/100 bolivianos');
+});
+
+test('sacosDe suma sacos y big bags, no granel', () => {
+  assert.equal(sacosDe({ saco_50: 600, saco_40: 20, big_bag_1200: 4, granel: 26 }), 624);
+  assert.equal(sacosDe({}), 0);
 });
