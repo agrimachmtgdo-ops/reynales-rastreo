@@ -154,6 +154,7 @@ export default async function PaginaCatalogos({
   const transportistas = (transportistasData ?? []) as { id: string; razon_social: string }[];
   // Ventana de recepción por cliente (entrega 6); no se muestra si falta la migración.
   const conVentana = pestana === 'clientes' && !(await supabase.from('clientes').select('ventana_desde').limit(1)).error;
+  const conDireccion = pestana === 'clientes' && !(await supabase.from('clientes').select('direccion').limit(1)).error;
   const hora = (f: Fila, k: string) => v(f, k)?.slice(0, 5);
   const comerciales = (comercialesData ?? []) as { id: string; nombre: string }[];
   const nombreComercial = (id: unknown) => comerciales.find((c) => c.id === id)?.nombre ?? '';
@@ -317,7 +318,7 @@ export default async function PaginaCatalogos({
 
   // ---- Campos de cada formulario (sirven para agregar y para editar) ----
   const campos: Record<Pestana, (f?: Fila) => React.ReactNode> = {
-    clientes: (f) => <CamposCliente f={f} conVentana={conVentana} comerciales={esAdmin ? comerciales : undefined} />,
+    clientes: (f) => <CamposCliente f={f} conVentana={conVentana} conDireccion={conDireccion} comerciales={esAdmin ? comerciales : undefined} />,
     transportistas: (f) => <CamposTransportista f={f} />,
     conductores: (f) => <CamposChofer f={f} transportistas={transportistas} />,
     vehiculos: (f) => <CamposVehiculo f={f} transportistas={transportistas} />,

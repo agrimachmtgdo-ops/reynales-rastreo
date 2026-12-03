@@ -36,7 +36,9 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const { data: versiones } = c.numero != null
     ? await supabase.from('cotizaciones').select('id, version, estado, emitida_en, creado_en').eq('anio', c.anio!).eq('numero', c.numero).order('version')
     : { data: [] };
-  const { data: ficha } = await supabase.from('fichas_tecnicas').select('id, version').eq('producto_id', c.producto_id).eq('vigente', true).maybeSingle();
+  const fichaId = (c as Cotizacion & { ficha_id?: string | null }).ficha_id;
+  const consultaFicha = supabase.from('fichas_especificacion').select('codigo, version');
+  const { data: ficha } = fichaId ? await consultaFicha.eq('id', fichaId).maybeSingle() : await consultaFicha.eq('producto_id', c.producto_id).eq('vigente', true).maybeSingle();
 
   const hoy = hoyLaPaz();
   const e = estadoVisible(c, hoy);
@@ -64,6 +66,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
         </div>
         <div className="botones">
           {e === 'borrador' && puede && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/editar`}>Editar borrador</Link>}
+          <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/proforma`}>{c.emitida_en ? 'Proforma (PDF)' : 'Vista previa de la proforma'}</Link>
+          {['enviada', 'aprobada'].includes(e) && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato`}>Contrato (PDF)</Link>}
           {c.pedido_id && <Link className="boton" href={`/pedidos/${c.pedido_id}`}>Ver pedido</Link>}
         </div>
       </div>
@@ -110,14 +114,18 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
             </dl>
           </section>
 
-          <section className="tarjeta bloque-documentos">
+          <section className="tarjeta bloque-documentos" id="documentos">
             <div className="cabecera-comercial">
               <h2>Documentos</h2>
               {puede && ['borrador', 'pendiente_aprobacion', 'enviada', 'vencida', 'aprobada'].includes(e) && (
                 <SubirDocumentoComercial pedido={id} carpeta={`cotizaciones/${id}`} tipos={TIPOS_CONSTANCIA} registrar={registrarDocumentoCotizacion} />
               )}
             </div>
-            {ficha && <p className="ayuda">Ficha técnica vigente del producto: {(ficha as { version: string }).version} (se adjunta a la proforma).</p>}
+            {ficha ? <p className="ayuda">Ficha técnica {(ficha as { codigo: string }).codigo} v{(ficha as { version: number }).version} (va como anexo de la proforma).</p>
+              : <p className="ayuda">El producto no tiene ficha técnica: la proforma sale sin anexo.</p>}
+            {e === 'aprobada' && !documentos.some((d) => d.tipo === 'contrato') && (
+              <p className="ayuda">Falta el contrato firmado: <Link href={`/pedidos/cotizaciones/${id}/contrato`}>genérelo</Link>, hágalo firmar y súbalo aquí como «Contrato».</p>
+            )}
             {documentos.length === 0 && <p className="ayuda">Sin documentos. Suba aquí la constancia del cliente: proforma firmada, correo o captura de WhatsApp.</p>}
             <ul className="lista-documentos-comerciales">
               {documentos.map((d) => (

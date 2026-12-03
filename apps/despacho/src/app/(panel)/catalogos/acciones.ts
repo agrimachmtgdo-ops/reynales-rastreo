@@ -70,6 +70,8 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     // Solo viene en el formulario del administrador; si no viene, no se toca.
     ...(f.has('comercial_id') ? { comercial_id: texto(f, 'comercial_id') } : {}),
     // Ventana de recepción (entrega 6): solo viene si la base ya tiene las columnas.
+    // Dirección (V1b, para la proforma): solo viene si la base ya tiene la columna.
+    ...(f.has('direccion') ? { direccion: texto(f, 'direccion') } : {}),
     ...(f.has('ventana_desde') ? { ventana_desde: texto(f, 'ventana_desde'), ventana_hasta: texto(f, 'ventana_hasta') } : {}),
   }),
   transportistas: (f) => ({

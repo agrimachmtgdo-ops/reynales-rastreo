@@ -4783,6 +4783,7 @@ h1 .chip-prioridad { font-size: 13px; }
   .fila-descuento > input:first-child { grid-column: 1 / -1; }
   .fila-descuento .efecto-descuento { display: none; }
   .pestanas-pedidos { gap: 16px; }
+}
 
 /* ---- Alertas de conexión del chofer (diseño aprobado en Subframe, 2026-12-03) ---- */
 .franja-sin-contacto {
@@ -4837,3 +4838,93 @@ h1 .chip-prioridad { font-size: 13px; }
 .acciones-precio { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
 .cerrar-precio summary { cursor: pointer; font-size: 13px; color: var(--verde, #00963F); }
 .cerrar-precio .form-precio-ref input { width: 150px; }
+
+/* V1b · documentos imprimibles: proforma, contrato y ficha técnica (diseños «Proforma PDF - v2», «Contrato PDF - v1», «Ficha técnica PDF - v1») */
+.pagina-documento { max-width: 880px; margin: 0 auto; }
+.hoja-documento { display: grid; gap: 18px; padding: 36px 44px; background: #fff; border: 1px solid var(--borde); border-radius: 8px; margin-top: 12px; font-size: 13px; color: #2b1d0f; }
+.hoja-documento p { margin: 0; }
+.cabeza-documento { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 14px; border-bottom: 2px solid var(--dorado); }
+.logo-documento { height: 60px; width: auto; object-fit: contain; }
+.titulo-documento { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.titulo-documento h1 { margin: 0; font-size: 21px; letter-spacing: .02em; }
+.subtitulo-verde { color: var(--verde-oscuro); font-weight: 700; }
+.subtitulo-gris { color: var(--gris); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; }
+.numero-documento { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; color: var(--gris); font-size: 12px; }
+.numero-documento > strong { color: var(--verde-oscuro); font-size: 18px; }
+.numero-documento > strong.titulo-contrato { color: var(--cafe); font-size: 14px; }
+.dos-columnas-doc { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.dos-columnas-doc > div { display: flex; flex-direction: column; gap: 2px; }
+.rotulo-doc { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--verde-oscuro); }
+.tabla-doc { width: 100%; border-collapse: collapse; border: 1px solid var(--borde); font-size: 12.5px; }
+.tabla-doc th, .tabla-doc td { padding: 6px 10px; text-align: left; vertical-align: top; border-top: 1px solid var(--borde); }
+.tabla-doc thead th { background: var(--verde); color: #fff; font-size: 12px; border-top: none; }
+.tabla-doc tbody tr:nth-child(even) td { background: #faf6ef; }
+.tabla-doc tfoot th { background: #f3ede2; color: var(--cafe); }
+.tabla-doc .numero { text-align: right; white-space: nowrap; }
+.tabla-doc .fuerte { font-weight: 700; }
+.tabla-doc .tenue { color: var(--gris); }
+.tablas-ficha { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.detalle-descuento { display: block; color: #8a6400; font-size: 11.5px; }
+.son-doc { font-size: 12.5px; }
+.condiciones-doc { display: grid; gap: 6px; margin: 0; padding: 14px 18px; background: #f7f2e9; border-radius: 6px; }
+.condiciones-doc > div { display: grid; grid-template-columns: 190px 1fr; gap: 12px; }
+.condiciones-doc dt { font-size: 11.5px; font-weight: 700; color: var(--cafe); }
+.condiciones-doc dd { margin: 0; }
+.banco-doc { background: #eef6f0; }
+.firma-unica-doc { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 40px auto 0; padding-top: 8px; min-width: 260px; border-top: 1px solid var(--cafe); }
+.firma-unica-doc span, .firmas-doc span { font-size: 11.5px; color: var(--gris); }
+.firmas-doc { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; padding-top: 48px; }
+.firmas-doc > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 8px; border-top: 1px solid var(--cafe); text-align: center; }
+.pie-documento { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--borde); color: var(--gris); font-size: 11.5px; }
+.introduccion-contrato { display: grid; gap: 4px; }
+.clausulas-contrato { display: grid; margin: 0; }
+.clausulas-contrato > div { display: grid; grid-template-columns: 180px 1fr; gap: 14px; padding: 6px 0; border-bottom: 1px solid #ece6dc; }
+.clausulas-contrato dt { font-size: 11.5px; font-weight: 700; color: var(--cafe); }
+.clausulas-contrato dd { margin: 0; }
+.ayuda-doc { color: var(--gris); }
+@media (max-width: 700px) {
+  .hoja-documento { padding: 20px 16px; }
+  .cabeza-documento { flex-wrap: wrap; }
+  .dos-columnas-doc, .tablas-ficha, .firmas-doc { grid-template-columns: 1fr; }
+  .condiciones-doc > div, .clausulas-contrato > div { grid-template-columns: 1fr; gap: 2px; }
+}
+@media print {
+  .pagina-documento { max-width: none; }
+  .hoja-documento { border: none; border-radius: 0; padding: 0; margin: 0; font-size: 11.5px; gap: 12px; }
+  .salto-pagina { break-before: page; }
+  .tabla-doc thead th, .tabla-doc tbody tr:nth-child(even) td, .condiciones-doc, .banco-doc { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .tabla-doc tr, .condiciones-doc > div, .clausulas-contrato > div { break-inside: avoid; }
+}
+
+/* V1b · editor de fichas técnicas (diseño «Especificaciones del producto - v1 editor») */
+.rejilla-fichas { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
+.lista-productos-ficha { display: flex; flex-direction: column; gap: 4px; padding: 12px; }
+.lista-productos-ficha .rotulo-lista { padding: 0 8px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--gris); text-transform: uppercase; }
+.lista-productos-ficha a { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 6px; border-left: 4px solid transparent; text-decoration: none; }
+.lista-productos-ficha a:hover { background: var(--crema); }
+.lista-productos-ficha a.activo { background: #e6f4ec; border-left-color: var(--verde); }
+.lista-productos-ficha small { color: var(--verde-oscuro); font-size: 12px; }
+.lista-productos-ficha small.sin-ficha { color: #8a6400; }
+.nota-ficha { margin: 6px 0 0; padding: 8px 10px; background: #fff6d6; border-radius: 6px; font-size: 12.5px; }
+.titulo-producto-ficha { margin: 0 0 10px; }
+.editor-ficha form { display: grid; gap: 16px; }
+.bloque-ficha { display: grid; gap: 10px; }
+.bloque-ficha h2 { margin: 0; }
+.cabecera-bloque-ficha { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rejilla-datos-ficha { display: grid; grid-template-columns: 160px 1fr 180px; gap: 12px; }
+.acciones-editor-ficha, .copiar-ficha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.copiar-ficha select { width: auto; }
+.tabla-parametros-ficha td { padding: 4px; vertical-align: middle; }
+.tabla-parametros-ficha input, .tabla-parametros-ficha select { margin: 0; min-width: 0; }
+.tabla-parametros-ficha input.corto { width: 80px; }
+.tabla-parametros-ficha tr.fila-cambiada td { background: #fff6d6; }
+.orden-ficha { white-space: nowrap; }
+.orden-ficha button { border: none; background: none; cursor: pointer; padding: 4px 6px; color: var(--gris); font-size: 14px; }
+.orden-ficha button:disabled { opacity: .3; cursor: default; }
+.antes-ficha { color: #8a6400; font-weight: 700; margin-right: 4px; }
+.textos-ficha { display: grid; gap: 4px; }
+.textos-ficha textarea { width: 100%; }
+.aviso-version-ficha { display: grid; gap: 4px; padding: 12px 16px; border: 1px solid var(--dorado); background: #fff6d6; border-radius: 8px; font-size: 13px; }
+@media (max-width: 900px) {
+  .rejilla-fichas, .rejilla-datos-ficha { grid-template-columns: 1fr; }
+}

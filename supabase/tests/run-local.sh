@@ -66,6 +66,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270210000100_comercial_pedido.sql ]] && continue
   [[ "$f" == *20270211000100_cotizaciones.sql ]] && continue
   [[ "$f" == *20270213000100_precios_vigencia.sql ]] && continue
+  [[ "$f" == *20270214000100_fichas_especificacion.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -566,4 +567,12 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270213000100_precios_vigencia.sql 2>/dev/
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'precios_referencia' and column_name = 'vigente_desde'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('precio_vigente', 'cerrar_precio_referencia', 'quitar_precio_referencia')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270213000100_precios_vigencia.sql
+echo "→ ficha técnica propia (especificaciones con versiones)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270214000100_fichas_especificacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/155_fichas_especificacion.sql
+echo "→ ida y vuelta de la reversión de fichas técnicas"
+"${PSQL[@]}" -d "$DB" -f revertir/20270214000100_fichas_especificacion.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.tables where table_name = 'fichas_especificacion'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('clientes', 'cotizaciones') and column_name in ('direccion', 'ficha_id')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270214000100_fichas_especificacion.sql
 echo "✔ Todas las pruebas pasaron"
