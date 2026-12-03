@@ -4512,3 +4512,15 @@ h1 .chip-prioridad { font-size: 13px; }
   .pagina-recibo-estiba { max-width: none; }
   .hoja-recibo-estiba { border: 0; padding: 0; margin: 0; }
 }
+
+/* P4 · anticipos de estiba y saldo en contra */
+.aviso-tope-anticipo { padding: 12px 14px; border: 1px solid #f0c36d; border-left: 4px solid var(--dorado); border-radius: 8px; background: #fdf6e3; }
+.aviso-tope-anticipo p { margin: 0 0 10px; }
+.etiqueta-tope { margin-left: 6px; background: #fdf3e0; color: #8a5a00; }
+.anticipo-estiba.anulado > span { color: var(--gris); text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, .25); }
+.anticipo-estiba.anulado .detalle-celda { text-decoration: none; display: block; }
+.lista-cuadrillas-anticipo { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.lista-cuadrillas-anticipo .boton { display: flex; flex-direction: column; align-items: flex-start; width: 100%; height: auto; padding: 12px 14px; }
+.lista-cuadrillas-anticipo small { font-weight: 400; color: var(--gris); }
+.recibo-anulado { position: relative; }
+.recibo-anulado::after { content: 'ANULADO'; position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%) rotate(-18deg); font-size: 72px; font-weight: 800; color: rgba(192, 57, 43, .18); pointer-events: none; }

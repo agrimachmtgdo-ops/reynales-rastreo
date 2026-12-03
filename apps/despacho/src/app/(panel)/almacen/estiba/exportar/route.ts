@@ -2,7 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { fechaHoraBolivia } from '@/lib/programa';
-import { estadoDe, lunesDe, sumaDiferencias, TEXTO_ESTADO, TEXTO_MEDIO, textoSemana, textoTrabajos, type CuadrillaLiquidacion, type Liquidacion, type Unidades } from '@/lib/estiba';
+import { estadoDe, lunesDe, sumaDiferencias, TEXTO_ESTADO, TEXTO_MEDIO, textoAjuste, textoSemana, textoTrabajos, type CuadrillaLiquidacion, type Liquidacion, type Unidades } from '@/lib/estiba';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,9 +36,9 @@ export async function GET(peticion: Request) {
   const filas: string[] = [
     linea([`Liquidación de estiba · semana del ${textoSemana(semana)}`]),
     '',
-    linea(['Cuadrilla', 'Tipo', 'Jefe', 'Camiones', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Carga y trabajos (Bs)', 'De ello trabajos (Bs)', 'Ajustes (Bs)', 'Diferencias semanas anteriores (Bs)', 'A pagar (Bs)', 'Estado', 'Pagada por', 'Cambios después del cierre (Bs)', 'Recibo N.º', 'Fecha de pago', 'Medio', 'Referencia', 'Recibió', 'C.I.']),
+    linea(['Cuadrilla', 'Tipo', 'Jefe', 'Camiones', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Carga y trabajos (Bs)', 'De ello trabajos (Bs)', 'Ajustes (Bs)', 'Diferencias semanas anteriores (Bs)', 'Saldo anterior (Bs)', 'Anticipos (Bs)', 'A pagar (Bs)', 'Saldo en contra (Bs)', 'Estado', 'Pagada por', 'Cambios después del cierre (Bs)', 'Recibo N.º', 'Fecha de pago', 'Medio', 'Referencia', 'Recibió', 'C.I.']),
     ...liq.cuadrillas.map((c) => linea([
-      c.nombre, c.tipo === 'planta' ? 'Planta (no cobra)' : 'Externa', c.jefe, c.camiones, ...u(c.unidades), num(c.monto), num(c.monto_trabajos ?? 0), num((c.ajustes ?? []).reduce((s, a) => s + Number(a.monto), 0)), num(sumaDiferencias(c)), num(c.total),
+      c.nombre, c.tipo === 'planta' ? 'Planta (no cobra)' : 'Externa', c.jefe, c.camiones, ...u(c.unidades), num(c.monto), num(c.monto_trabajos ?? 0), num((c.ajustes ?? []).reduce((s, a) => s + Number(a.monto), 0)), num(sumaDiferencias(c)), num(c.saldo_anterior ?? 0), num(c.anticipos_bs ?? 0), num(c.total), c.saldo ? num(c.saldo) : '',
       estado(c), c.pagada_por ?? '', c.cambios_despues ? num(c.cambios_despues) : '',
       c.pago?.numero ?? '', c.pago?.fecha_pago ? c.pago.fecha_pago.split('-').reverse().join('/') : '', c.pago?.medio ? TEXTO_MEDIO[c.pago.medio] : '',
       c.pago?.referencia ?? '', c.pago?.recibio ?? '', c.pago?.recibio_ci ?? '',
@@ -46,10 +46,15 @@ export async function GET(peticion: Request) {
     '',
     linea(['Ajustes']),
     linea(['Cuadrilla', 'Monto (Bs)', 'Motivo']),
-    ...liq.cuadrillas.flatMap((c) => (c.ajustes ?? []).map((a) => linea([c.nombre, num(a.monto), a.motivo]))),
+    ...liq.cuadrillas.flatMap((c) => (c.ajustes ?? []).map((a) => linea([c.nombre, num(a.monto), textoAjuste(a)]))),
     ...liq.cuadrillas.flatMap((c) => (c.diferencias ?? []).map((d) => linea([c.nombre, num(d.monto),
       `Diferencia de la semana del ${textoSemana(d.semana_origen)} · ${d.placa ?? 'camión'}${d.mision ? ` · ${d.mision}` : ''}`]))),
     ...liq.cuadrillas.flatMap((c) => (c.anulados ?? []).map((a) => linea([c.nombre, num(a.total), `Pago ${a.numero ?? ''} anulado ${fechaHoraBolivia(a.anulado_en)}${a.anulado_por ? ` por ${a.anulado_por}` : ''}: ${a.motivo ?? ''}`]))),
+    '',
+    linea(['Anticipos']),
+    linea(['Cuadrilla', 'Recibo N.º', 'Fecha', 'Monto (Bs)', 'Medio', 'Referencia', 'Recibió', 'C.I.', 'Sobre el tope', 'Estado']),
+    ...liq.cuadrillas.flatMap((c) => (c.anticipos ?? []).map((a) => linea([c.nombre, a.numero, a.fecha.split('-').reverse().join('/'), num(a.monto), TEXTO_MEDIO[a.medio],
+      a.referencia ?? '', a.recibio, a.recibio_ci, a.supera_tope ? 'Sí' : '', a.anulado_en ? `Anulado: ${a.motivo_anulacion ?? ''}` : 'Vigente']))),
     '',
     linea(['Detalle por camión']),
     linea(['Cuadrilla', 'Cierre de carga', 'Placa', 'Misión', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Base (Bs)', 'Trabajos adicionales', 'Trabajos (Bs)', 'Monto (Bs)', 'Compartido con']),

@@ -30,7 +30,38 @@ export interface CamionEstiba {
   /** Relevo: nombre de la otra cuadrilla que cargó el mismo camión. */
   compartido_con?: string | null;
 }
-export interface AjusteEstiba { id: string; monto: number; motivo: string; creado_en: string }
+export interface AjusteEstiba { id: string; monto: number; motivo: string; creado_en: string; tipo?: TipoAjuste | null }
+/** P4: tipo del ajuste. Los descuentos con tipo siempre restan; el extra siempre suma; «otro» lleva el signo que se escriba. */
+export type TipoAjuste = 'extra' | 'sacos_rotos' | 'faltante' | 'multa' | 'otro';
+export const TIPOS_AJUSTE: { id: TipoAjuste; nombre: string; ayuda: string }[] = [
+  { id: 'sacos_rotos', nombre: 'Descuento por sacos rotos', ayuda: 'Resta el monto.' },
+  { id: 'faltante', nombre: 'Descuento por faltante', ayuda: 'Resta el monto.' },
+  { id: 'multa', nombre: 'Multa', ayuda: 'Resta el monto.' },
+  { id: 'extra', nombre: 'Extra (suma)', ayuda: 'Suma el monto.' },
+  { id: 'otro', nombre: 'Otro', ayuda: 'Positivo suma; con «-» resta.' },
+];
+const NOMBRE_AJUSTE: Record<TipoAjuste, string> = { extra: 'Extra', sacos_rotos: 'Descuento por sacos rotos', faltante: 'Descuento por faltante', multa: 'Multa', otro: 'Otro' };
+/** «Multa: llegó tarde» · «Extra: descarga de urea» · «Descuento: …» (ajustes anteriores a P4 no tienen tipo). */
+export function textoAjuste(a: Pick<AjusteEstiba, 'monto' | 'motivo' | 'tipo'>): string {
+  const nombre = a.tipo && a.tipo !== 'otro' ? NOMBRE_AJUSTE[a.tipo] : Number(a.monto) > 0 ? 'Extra' : 'Descuento';
+  return `${nombre}: ${a.motivo}`;
+}
+/** Monto con el signo que tendrá según el tipo (el servidor aplica la misma regla). */
+export function montoConTipo(monto: number, tipo: TipoAjuste): number {
+  if (tipo === 'extra') return Math.abs(monto);
+  if (tipo === 'otro') return monto;
+  return -Math.abs(monto);
+}
+/** P4: anticipo entregado durante la semana; se descuenta en la liquidación de esa semana. */
+export interface AnticipoEstiba {
+  id: string; numero: string; fecha: string; monto: number; medio: MedioPago; referencia: string | null;
+  recibio: string; recibio_ci: string; nota: string | null; supera_tope: boolean; creado_por: string | null;
+  anulado_en: string | null; anulado_por: string | null; motivo_anulacion: string | null;
+}
+/** Decisión 5: los anticipos de la semana no deberían pasar el 80 % de lo ya cargado. */
+export const TOPE_ANTICIPO = 0.8;
+export const topeAnticipo = (cargado: number) => Math.round(Math.max(cargado, 0) * TOPE_ANTICIPO * 100) / 100;
+export const anticiposVigentes = (lista: AnticipoEstiba[] | null | undefined) => (lista ?? []).filter((a) => !a.anulado_en);
 /** P2: estado de la semana de una cuadrilla. Abierta → Cerrada (logística) → Aprobada (gerencia o admin) → Pagada. */
 export type EstadoEstiba = 'abierta' | 'cerrada' | 'aprobada' | 'pagada';
 export const TEXTO_ESTADO: Record<EstadoEstiba, string> = { abierta: 'Abierta', cerrada: 'Cerrada', aprobada: 'Aprobada', pagada: 'Pagada' };
@@ -52,6 +83,13 @@ export interface CuadrillaLiquidacion {
   /** P3: pago vigente y pagos anulados (solo quien ve costos). */
   pago?: PagoEstiba | null;
   anulados?: PagoAnulado[] | null;
+  /** P4: anticipos de la semana (vigentes y anulados), su suma vigente, saldo en contra que viene de semanas
+   *  anteriores (≤ 0) y saldo en contra que deja esta semana (≤ 0; pasa a la siguiente). Solo quien ve costos. */
+  anticipos?: AnticipoEstiba[] | null;
+  anticipos_bs?: number | null;
+  saldo_anterior?: number | null;
+  saldo?: number | null;
+  saldo_llevado?: boolean | null;
 }
 
 /** P3: medios de pago (decisión 2). */

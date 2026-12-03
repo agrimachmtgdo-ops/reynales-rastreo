@@ -377,19 +377,22 @@ export async function asignarCuadrillaVarios(_: Resultado | null, f: FormData): 
   return { ok: true, mensaje: hechos === 1 ? 'Cuadrilla asignada al camión.' : `Cuadrilla asignada a ${hechos} camiones.` };
 }
 
-/** ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: extra (+) o descuento (−) de la semana, con motivo. */
+/** ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: extra o descuento de la semana, con tipo (P4) y motivo. */
 export async function agregarAjusteEstiba(semana: string, cuadrilla: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const tipo = texto(f, 'tipo') || 'otro';
+  if (!['extra', 'sacos_rotos', 'faltante', 'multa', 'otro'].includes(tipo)) return { ok: false, mensaje: 'Elija el tipo de ajuste.', campo: 'tipo', errorCampo: 'Elija uno.' };
   const monto = numeroBs(texto(f, 'monto'));
   const motivo = texto(f, 'motivo');
   if (!Number.isFinite(monto) || monto === 0) {
-    return { ok: false, mensaje: 'Escriba el monto: positivo si es extra, negativo (con «-») si es descuento.', campo: 'monto', errorCampo: 'Un monto en Bs.' };
+    return { ok: false, mensaje: tipo === 'otro' ? 'Escriba el monto: positivo si suma, con «-» si resta.' : 'Escriba el monto en Bs.', campo: 'monto', errorCampo: 'Un monto en Bs.' };
   }
   if (!motivo || motivo.length < 3) return { ok: false, mensaje: 'Escriba el motivo.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('agregar_ajuste_estiba', { p_semana: semana, p_cuadrilla: cuadrilla, p_monto: monto, p_motivo: motivo });
+  const { error } = await supabase.rpc('agregar_ajuste_estiba', { p_semana: semana, p_cuadrilla: cuadrilla, p_monto: monto, p_motivo: motivo, p_tipo: tipo });
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath('/almacen/estiba');
-  return { ok: true, mensaje: monto > 0 ? 'Extra agregado.' : 'Descuento agregado.' };
+  const suma = tipo === 'extra' || (tipo === 'otro' && monto > 0);
+  return { ok: true, mensaje: suma ? 'Extra agregado.' : 'Descuento agregado.' };
 }
 
 export async function quitarAjusteEstiba(id: string): Promise<Resultado> {
@@ -430,11 +433,16 @@ export async function reabrirEstiba(semana: string, cuadrilla: string, _: Result
 }
 
 export interface DatosPagoEstiba {
-  fecha: string; medio: string; referencia: string | null; recibio: string; ci: string; comprobante: string; nota: string | null;
+  fecha: string; medio: string; referencia: string | null; recibio: string; ci: string;
+  /** Opcional solo si la semana se liquida en 0 (los anticipos la cubren). */
+  comprobante: string | null; nota: string | null;
+  /** P4 · anticipo: monto y confirmación cuando pasa el tope del 80 %. */
+  monto?: number; confirmar?: boolean;
 }
+export type ResultadoPagoEstiba = Resultado & { numero?: string; id?: string; tope?: boolean };
 
 /** P3 · ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: registra el pago de la semana aprobada (con comprobante ya subido). */
-export async function registrarPagoEstiba(semana: string, cuadrilla: string, d: DatosPagoEstiba): Promise<Resultado & { numero?: string }> {
+export async function registrarPagoEstiba(semana: string, cuadrilla: string, d: DatosPagoEstiba): Promise<ResultadoPagoEstiba> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fecha)) return { ok: false, mensaje: 'Indique la fecha del pago.' };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('registrar_pago_estiba', {
@@ -445,6 +453,38 @@ export async function registrarPagoEstiba(semana: string, cuadrilla: string, d: 
   revalidatePath('/almacen/estiba', 'layout');
   const numero = (data as { numero?: string } | null)?.numero;
   return { ok: true, mensaje: `Pago registrado${numero ? ` con el recibo ${numero}` : ''}. La semana quedó pagada.`, numero };
+}
+
+/**
+ * P4 · ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: anticipo a una cuadrilla (comprobante ya subido). Si pasa el tope
+ * del 80 % de lo cargado en la semana, devuelve tope: true para que el usuario confirme y se vuelva a llamar.
+ */
+export async function registrarAnticipoEstiba(cuadrilla: string, d: DatosPagoEstiba): Promise<ResultadoPagoEstiba> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fecha)) return { ok: false, mensaje: 'Indique la fecha del anticipo.' };
+  if (!d.monto || !Number.isFinite(d.monto) || d.monto <= 0) return { ok: false, mensaje: 'Escriba el monto del anticipo.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('registrar_anticipo_estiba', {
+    p_cuadrilla: cuadrilla, p_fecha: d.fecha, p_monto: d.monto, p_medio: d.medio, p_referencia: d.referencia,
+    p_recibio: d.recibio, p_ci: d.ci, p_comprobante: d.comprobante, p_nota: d.nota, p_confirmar: d.confirmar ?? false,
+  });
+  if (error) {
+    if (error.message.startsWith('TOPE:')) return { ok: false, tope: true, mensaje: error.message.slice(5).trim() };
+    return { ok: false, mensaje: error.message };
+  }
+  revalidatePath('/almacen/estiba', 'layout');
+  const r = data as { id: string; numero: string; supera_tope: boolean };
+  return { ok: true, id: r.id, numero: r.numero, mensaje: `Anticipo registrado con el recibo ${r.numero}.${r.supera_tope ? ' Quedó marcado como «sobre el tope».' : ''}` };
+}
+
+/** P4 · SOLO ADMINISTRADOR: anula un anticipo con motivo, mientras su semana siga abierta. */
+export async function anularAnticipoEstiba(anticipo: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo de la anulación.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_anticipo_estiba', { p_anticipo: anticipo, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba', 'layout');
+  return { ok: true, mensaje: 'Anticipo anulado: ya no se descuenta.' };
 }
 
 /** P3 · SOLO ADMINISTRADOR: anula un pago con motivo; la semana vuelve a «Aprobada». */

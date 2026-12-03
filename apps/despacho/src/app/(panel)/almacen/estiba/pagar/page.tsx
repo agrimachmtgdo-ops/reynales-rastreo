@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { horaCorta } from '@/lib/inspeccion';
-import { bs, cifra, sacosDe, sumaDiferencias, textoSemana, textoUnidades } from '@/lib/estiba';
+import { anticiposVigentes, bs, cifra, sacosDe, sumaDiferencias, textoAjuste, textoSemana, textoUnidades } from '@/lib/estiba';
 import { cargarLiquidacionCuadrilla, semanaYCuadrilla } from '@/lib/estibaServidor';
 import FormularioPagoEstiba from '@/componentes/FormularioPagoEstiba';
 import { registrarPagoEstiba } from '../../acciones';
@@ -48,6 +48,9 @@ export default async function PaginaPagarEstiba({ searchParams }: { searchParams
   const trabajos = Number(fila.monto_trabajos ?? 0);
   const base = Number(fila.monto ?? 0) - trabajos;
   const sacos = sacosDe(fila.unidades);
+  const anticipos = anticiposVigentes(fila.anticipos);
+  const saldoAnterior = Number(fila.saldo_anterior ?? 0);
+  const saldo = Number(fila.saldo ?? 0);
   return (
     <section className="pagina-almacen pagina-pago-estiba">
       {encabezado}
@@ -59,7 +62,7 @@ export default async function PaginaPagarEstiba({ searchParams }: { searchParams
         </header>
         <div className="cuerpo-pago-estiba">
           <FormularioPagoEstiba semana={semana} cuadrilla={cuadrilla} total={total} jefe={fila.jefe} ciSugerido={(ciData?.[0] as { recibio_ci: string } | undefined)?.recibio_ci ?? null}
-            hoy={hoy} reciboHref={reciboHref} registrar={registrarPagoEstiba} />
+            hoy={hoy} reciboHref={reciboHref} destino={reciboHref} registrar={registrarPagoEstiba.bind(null, semana, cuadrilla)} />
           <aside className="resumen-pago-estiba" aria-label="Resumen de la semana">
             <span className="titulo-resumen">Resumen de la semana</span>
             <dl>
@@ -70,11 +73,16 @@ export default async function PaginaPagarEstiba({ searchParams }: { searchParams
                   <dd className={d.monto >= 0 ? 'texto-ok' : 'texto-descuento'}>{d.monto >= 0 ? '+' : '−'} {bs(Math.abs(Number(d.monto)))}</dd></div>
               ))}
               {(fila.ajustes ?? []).map((a) => (
-                <div key={a.id}><dt>{a.monto > 0 ? 'Extra' : 'Descuento'}: {a.motivo}</dt>
+                <div key={a.id}><dt>{textoAjuste(a)}</dt>
                   <dd className={a.monto >= 0 ? 'texto-ok' : 'texto-descuento'}>{a.monto >= 0 ? '+' : '−'} {bs(Math.abs(Number(a.monto)))}</dd></div>
+              ))}
+              {saldoAnterior < 0 && <div><dt>Saldo en contra de semanas anteriores</dt><dd className="texto-descuento">− {bs(-saldoAnterior)}</dd></div>}
+              {anticipos.map((a) => (
+                <div key={a.id}><dt>Menos anticipo {a.numero} · {a.fecha.split('-').reverse().join('/')}</dt><dd className="texto-descuento">− {bs(Number(a.monto))}</dd></div>
               ))}
               <div className="total-resumen"><dt>A pagar</dt><dd>{bs(total)}</dd></div>
             </dl>
+            {saldo < 0 && <p className="clave-aviso">Los anticipos pasan lo ganado: queda un saldo en contra de {bs(-saldo)} que se descuenta en la próxima semana de {fila.nombre}.</p>}
             {sumaDiferencias(fila) !== 0 && <p className="ayuda-campo">Incluye cambios de semanas anteriores hechos después de su cierre.</p>}
             <div className="pasos-quien">
               <strong>Quién hizo cada paso</strong>
