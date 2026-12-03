@@ -7,6 +7,11 @@ import type { Resultado } from '@/app/(panel)/misiones/acciones';
 import type { DatosAnalisis } from '@/app/(panel)/lotes/acciones';
 
 const MAXIMO = 10;
+const ETAPAS = [
+  { id: 'inicio', nombre: 'Inicio' },
+  { id: 'medio', nombre: 'Medio' },
+  { id: 'final', nombre: 'Final' },
+] as const;
 
 /**
  * Control en planta (con foto de la muestra) o informe de laboratorio (con foto o PDF del
@@ -14,12 +19,16 @@ const MAXIMO = 10;
  * en rojo al salir del límite.
  */
 export default function FormularioAnalisis({
-  loteId, tipo, parametros, hoy, registrar,
+  loteId, tipo, parametros, hoy, etapas = false, hechas = [], registrar,
 }: {
   loteId: string;
   tipo: Momento;
   parametros: Parametro[];
   hoy: string;
+  /** El certificado pide la etapa de la muestra de aflatoxinas (inicio, medio o final). */
+  etapas?: boolean;
+  /** Etapas que ya tienen certificado (se marcan; elegir una de nuevo la reemplaza). */
+  hechas?: string[];
   registrar: (loteId: string, tipo: Momento, d: DatosAnalisis) => Promise<Resultado>;
 }) {
   const router = useRouter();
@@ -30,6 +39,8 @@ export default function FormularioAnalisis({
   const [informe, setInforme] = useState('');
   const [fecha, setFecha] = useState(hoy);
   const [nota, setNota] = useState('');
+  const pideEtapa = lab && etapas;
+  const [etapa, setEtapa] = useState<'inicio' | 'medio' | 'final' | ''>(() => (ETAPAS.find((e) => !hechas.includes(e.id))?.id ?? ''));
   const [estado, setEstado] = useState<{ tipo: 'ok' | 'error' | 'avance'; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const camara = useRef<HTMLInputElement>(null);
@@ -53,6 +64,7 @@ export default function FormularioAnalisis({
 
   async function guardar() {
     setEstado(null);
+    if (pideEtapa && !etapa) return setEstado({ tipo: 'error', texto: 'Elija la etapa de la muestra: inicio, medio o final del lote.' });
     const faltan = parametros.filter((p) => p.obligatorio && (valores[p.id] ?? '') === '');
     if (faltan.length) return setEstado({ tipo: 'error', texto: `Faltan: ${faltan.map((p) => p.nombre).join(', ')}.` });
     const malos = parametros.filter((p) => p.tipo === 'numero' && Number.isNaN(valorDe(p) as number));
@@ -74,6 +86,7 @@ export default function FormularioAnalisis({
         laboratorio: lab ? laboratorio.trim() || null : null,
         numero_informe: lab ? informe.trim() || null : null,
         fecha_muestra: fecha || null,
+        etapa: pideEtapa ? etapa || null : null,
         valores: Object.fromEntries(parametros.filter((p) => (valores[p.id] ?? '') !== '').map((p) => [p.id, p.tipo === 'si_no' ? valores[p.id] === 'si' : valores[p.id]!])),
         archivos: rutas,
         nota: nota.trim() || null,
@@ -84,6 +97,7 @@ export default function FormularioAnalisis({
         setArchivos([]);
         setInforme('');
         setNota('');
+        if (pideEtapa) setEtapa('');
         router.refresh();
       }
     } catch (err) {
@@ -103,6 +117,20 @@ export default function FormularioAnalisis({
           <label><span className="etiqueta-campo">N.º de informe</span>
             <input value={informe} onChange={(e) => setInforme(e.target.value)} maxLength={40} placeholder="Ej. LAB-4471" disabled={ocupado} /></label>
         </div>
+      )}
+      {pideEtapa && (
+        <fieldset className="etapa-muestra">
+          <legend className="etiqueta-campo">Etapa de la muestra <span className="obligatorio" aria-hidden="true">*</span></legend>
+          <div className="pastillas" role="radiogroup" aria-label="Etapa de la muestra">
+            {ETAPAS.map((e) => (
+              <label key={e.id} className="pastilla">
+                <input type="radio" name={`etapa-${loteId}`} checked={etapa === e.id} disabled={ocupado} onChange={() => setEtapa(e.id)} />
+                <span>{e.nombre}{hechas.includes(e.id) ? ' · ya cargada' : ''}</span>
+              </label>
+            ))}
+          </div>
+          <span className="ayuda-campo">Aflatoxinas se miden en 3 muestras: al inicio, al medio y al final del lote. Si repite una etapa, vale el último certificado.</span>
+        </fieldset>
       )}
       <label><span className="etiqueta-campo">Fecha de la muestra</span>
         <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} disabled={ocupado} /></label>
@@ -125,7 +153,7 @@ export default function FormularioAnalisis({
                   <input inputMode="decimal" value={valores[p.id] ?? ''} disabled={ocupado} aria-invalid={malo || undefined} aria-label={p.nombre}
                     onChange={(e) => setValores((x) => ({ ...x, [p.id]: e.target.value }))} />
                 )}
-                <span className="ayuda-campo">{textoLimite(p)}{malo && <strong> · fuera de límite{p.retiene ? ' (retiene el lote)' : ''}</strong>}</span>
+                <span className="ayuda-campo">{textoLimite(p)}{malo && <strong> · fuera de límite{p.retiene ? ' (rechazo: retiene el lote)' : ' (evaluación)'}</strong>}</span>
               </div>
             );
           })}

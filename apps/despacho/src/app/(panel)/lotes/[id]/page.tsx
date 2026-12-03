@@ -32,7 +32,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
   const [{ data: permisos }, { data: lote }, { data: movs }, { data: config }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
-      .select('*, producto:productos(nombre, vida_util_dias, control_rojo_fenol, intervalo_rojo_fenol_min, control_fisico), registro:usuarios!lotes_producidos_registrado_por_fkey(nombre)')
+      .select('*, producto:productos(nombre, vida_util_dias, control_rojo_fenol, intervalo_rojo_fenol_min, control_fisico, producto_base_id, muestreo_tres_etapas), registro:usuarios!lotes_producidos_registrado_por_fkey(nombre)')
       .eq('id', id).maybeSingle(),
     supabase.from('movimientos_lote')
       .select('id, tipo, motivo_tipo, unidades, kg, motivo, creado_en, usuario:usuarios!movimientos_lote_registrado_por_fkey(nombre)')
@@ -40,13 +40,19 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_aviso_vencimiento_dias').maybeSingle(),
   ]);
   if (!lote) notFound();
-  const l = lote as unknown as LoteProducido & { producto: { nombre: string; vida_util_dias: number | null; control_rojo_fenol: boolean; intervalo_rojo_fenol_min: number | null; control_fisico: boolean } | null; registro: { nombre: string } | null };
+  const l = lote as unknown as LoteProducido & { producto: { nombre: string; vida_util_dias: number | null; control_rojo_fenol: boolean; intervalo_rojo_fenol_min: number | null; control_fisico: boolean; producto_base_id: string | null; muestreo_tres_etapas: boolean } | null; registro: { nombre: string } | null };
   const aviso = Number(config?.valor) > 0 ? Number(config?.valor) : AVISO_VENCIMIENTO_DIAS;
   const v = situacionVencimiento(l.vence, hoyBolivia(), aviso);
   const granel = l.presentacion === 'granel';
   const unidad = granel ? 'kg' : l.presentacion === 'big_bag_1200' ? 'big bags' : 'sacos';
   const movimientos = (movs ?? []) as unknown as Movimiento[];
-  const calidad = await cargarCalidad(supabase, l.id, l.producto_id);
+  // Las variantes (C-1, C-2…) usan la plantilla y los controles de su producto base.
+  const baseId = l.producto?.producto_base_id ?? null;
+  const { data: base } = baseId
+    ? await supabase.from('productos').select('id, nombre, control_rojo_fenol, intervalo_rojo_fenol_min, control_fisico, muestreo_tres_etapas').eq('id', baseId).maybeSingle()
+    : { data: null };
+  const plantilla = (base ?? l.producto) as { nombre: string; control_rojo_fenol: boolean; intervalo_rojo_fenol_min: number | null; control_fisico: boolean; muestreo_tres_etapas: boolean } | null;
+  const calidad = await cargarCalidad(supabase, l.id, base?.id ?? l.producto_id);
 
   const producidas = granel ? Number(l.kg_producidos) : Number(l.unidades_producidas ?? 0);
   const enSaldo = granel ? Number(l.saldo_kg) : Number(l.saldo_unidades ?? 0);
@@ -70,6 +76,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
             {' · '}{l.origen === 'inventario_inicial' ? 'Inventario inicial' : 'Producción'}
             {' · '}Registró {l.registro?.nombre ?? '—'}, {formatoHora(l.creado_en)}
           </p>
+          {base && <p className="datos-lote">Calidad con la plantilla de <Link href={`/lotes/plantillas?producto=${base.id}`}>{base.nombre}</Link></p>}
           {l.observaciones && <p className="datos-lote">Observaciones: {l.observaciones}</p>}
         </div>
         {permisos.registraLotes && (
@@ -136,9 +143,10 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
         loteId={l.id}
         estado={l.estado}
         registradoEn={l.creado_en}
-        controlRojoFenol={Boolean(l.producto?.control_rojo_fenol)}
-        intervaloMin={Number(l.producto?.intervalo_rojo_fenol_min) || 120}
-        controlFisico={Boolean(l.producto?.control_fisico)}
+        controlRojoFenol={Boolean(plantilla?.control_rojo_fenol)}
+        intervaloMin={Number(plantilla?.intervalo_rojo_fenol_min) || 120}
+        controlFisico={Boolean(plantilla?.control_fisico)}
+        muestreoEtapas={Boolean(plantilla?.muestreo_tres_etapas)}
         calidad={calidad}
         puedeRegistrar={permisos.registraLotes}
         hoy={hoyBolivia()}
