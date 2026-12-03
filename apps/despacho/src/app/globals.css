@@ -4822,3 +4822,18 @@ h1 .chip-prioridad { font-size: 13px; }
   .franja-sin-contacto { flex-wrap: wrap; }
   .franja-sin-contacto-boton { width: 100%; text-align: left; }
 }
+
+/* Lista de precios con vigencia (producto e Incoterm) */
+.seccion-lista-precios .nuevo-precio { margin: 12px 0 16px; }
+.form-nuevo-precio .rejilla-3 > span:empty { display: block; }
+.lista-precios-productos { display: grid; gap: 18px; }
+.precios-producto h3 { font-size: 15px; margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.precios-producto h3 .sub-celda { font-weight: 400; }
+.chip-precio { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.chip-precio-vigente { background: #e6f4ec; color: #00632a; }
+.chip-precio-proximo { background: #fff6d6; color: #7a5a00; }
+.chip-precio-vencido { background: #eef0f2; color: #5b6570; }
+.fila-vencida td { color: var(--gris); }
+.acciones-precio { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.cerrar-precio summary { cursor: pointer; font-size: 13px; color: var(--verde, #00963F); }
+.cerrar-precio .form-precio-ref input { width: 150px; }

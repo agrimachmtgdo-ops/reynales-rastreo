@@ -4,22 +4,25 @@ import SubirDocumentoComercial from '@/componentes/SubirDocumentoComercial';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { formatoFecha } from '@/lib/pedidos';
-import { formatoHora } from '@/lib/tipos';
+import { formatoFecha, INCOTERMS } from '@/lib/pedidos';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import {
-  guardarExportador, guardarFeriado, guardarParametrosComerciales, guardarPrecioReferencia, quitarFeriado, registrarFichaTecnica,
+  cerrarPrecioReferencia, guardarExportador, guardarFeriado, guardarParametrosComerciales, guardarPrecioReferencia, quitarFeriado, quitarPrecioReferencia,
+  registrarFichaTecnica,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
 const CAMPOS: [string, string, string][] = [
-  ['razon_social', 'Razón social', 'Industrias Reynales S.R.L.'], ['nit', 'NIT', ''], ['direccion', 'Dirección', ''], ['ciudad', 'Ciudad', 'Santa Cruz de la Sierra'],
-  ['pais', 'País', 'Bolivia'], ['telefono', 'Teléfono', ''], ['correo', 'Correo', ''], ['banco', 'Banco', ''], ['cuenta', 'Cuenta en USD', ''],
-  ['swift', 'Código SWIFT', ''], ['firmante', 'Firma la proforma', ''], ['cargo', 'Cargo de quien firma', 'Gerente General'], ['lugar_emision', 'Lugar de emisión', 'Santa Cruz'],
+  ['razon_social', 'Razón social', 'Industrias Reynales'], ['titular', 'Titular (propietario)', ''], ['nit', 'NIT', ''], ['matricula', 'Matrícula de comercio', ''],
+  ['direccion', 'Dirección', ''], ['ciudad', 'Ciudad', 'Yacuiba, Tarija'], ['pais', 'País', 'Bolivia'], ['telefono', 'Teléfono', ''], ['correo', 'Correo', ''],
+  ['banco', 'Banco', ''], ['banco_direccion', 'Dirección del banco', ''], ['tipo_cuenta', 'Tipo de cuenta', 'Cuenta corriente'], ['cuenta', 'Cuenta en USD', ''],
+  ['swift', 'Código SWIFT', ''], ['banco_intermediario', 'Banco intermediario', ''], ['swift_intermediario', 'SWIFT del intermediario', ''],
+  ['firmante', 'Firma la proforma', ''], ['cargo', 'Cargo de quien firma', 'Representante Legal'], ['lugar_emision', 'Lugar de emisión', 'Yacuiba'],
 ];
 const FICHA = [{ id: 'otro', nombre: 'Ficha técnica' }] as const;
 const aTexto = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
+const usd = (n: number | null | undefined) => (n == null ? '—' : `USD ${Number(n).toLocaleString('es-BO', { minimumFractionDigits: 2 })}`);
 
 /** Configuración comercial (solo el administrador; precios también gerencia): datos que salen en las proformas. */
 export default async function PaginaConfiguracionComercial() {
@@ -37,7 +40,8 @@ export default async function PaginaConfiguracionComercial() {
     supabase.rpc('siguiente_numero_proforma'),
     supabase.from('feriados').select('fecha, nombre').gte('fecha', hoyLaPaz().slice(0, 4) + '-01-01').order('fecha'),
     supabase.from('productos').select('id, nombre, presentacion, partida_arancelaria').eq('activo', true).order('nombre'),
-    supabase.from('precios_referencia').select('producto_id, precio_lista, precio_piso, incoterm, nota, actualizado_en'),
+    supabase.from('precios_referencia').select('id, producto_id, incoterm, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, actualizado_en')
+      .order('incoterm').order('vigente_desde', { ascending: false }),
     supabase.from('fichas_tecnicas').select('id, producto_id, version, subida_en').eq('vigente', true),
   ]);
   if (exp == null && validez == null) {
@@ -46,9 +50,12 @@ export default async function PaginaConfiguracionComercial() {
   const e = (exp ?? {}) as Record<string, string>;
   const r = (recargo ?? {}) as { pct_semana?: number; tope_pct?: number };
   const ini = (inicial ?? {}) as { anio?: number; ultimo?: number };
-  const precio = new Map(((precios ?? []) as { producto_id: string; precio_lista: number | null; precio_piso: number | null; incoterm: string | null; nota: string | null; actualizado_en: string }[]).map((p) => [p.producto_id, p]));
+  type Precio = { id: string; producto_id: string; incoterm: string; precio_lista: number | null; precio_piso: number | null; vigente_desde: string; vigente_hasta: string | null; nota: string | null; actualizado_en: string };
+  const preciosDe = new Map<string, Precio[]>();
+  for (const p of (precios ?? []) as Precio[]) preciosDe.set(p.producto_id, [...(preciosDe.get(p.producto_id) ?? []), p]);
   const ficha = new Map(((fichas ?? []) as { id: string; producto_id: string; version: string; subida_en: string }[]).map((f) => [f.producto_id, f]));
   const hoy = hoyLaPaz();
+  const PRODUCTOS = ((productos ?? []) as { id: string; nombre: string; presentacion: string | null; partida_arancelaria: string | null }[]);
 
   return (
     <div className="pagina-config-comercial">
@@ -128,27 +135,89 @@ export default async function PaginaConfiguracionComercial() {
         </div>
       </div>
 
+      <section className="tarjeta seccion-lista-precios">
+        <h2>Lista de precios</h2>
+        <p className="ayuda">Precio de lista y piso en USD por tonelada, por producto e Incoterm, con su vigencia. La cotización toma el precio vigente el día que se emite; si el precio neto queda bajo el piso, espera la autorización de gerencia. Al cargar un precio nuevo, el anterior que seguía abierto se cierra solo el día antes.</p>
+        <details className="ayuda-plegable nuevo-precio" open={(precios ?? []).length === 0}>
+          <summary>+ Cargar precio</summary>
+          <FormularioAccion accion={guardarPrecioReferencia} boton="Guardar precio" clase="form-nuevo-precio">
+            <div className="rejilla rejilla-3">
+              <label>Producto<Req />
+                <select name="producto" required defaultValue="">
+                  <option value="">Elija…</option>
+                  {PRODUCTOS.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.presentacion ? ` · ${p.presentacion}` : ''}</option>)}
+                </select>
+              </label>
+              <label>Incoterm<Req />
+                <select name="incoterm" required defaultValue="FCA">{INCOTERMS.map((i) => <option key={i} value={i}>{i}</option>)}</select>
+              </label>
+              <label>Nota<input name="nota" maxLength={200} placeholder="Ej. lista de diciembre" /></label>
+              <label>Precio de lista (USD/t)<input name="lista" inputMode="decimal" placeholder="Ej. 420" autoComplete="off" /></label>
+              <label>Piso (USD/t)<input name="piso" inputMode="decimal" placeholder="Ej. 380" autoComplete="off" /></label>
+              <span />
+              <label>Vigente desde<Req /><input name="desde" type="date" required defaultValue={hoy} /></label>
+              <label>Vigente hasta<input name="hasta" type="date" /><small className="ayuda">Vacío = sin fecha de fin</small></label>
+            </div>
+          </FormularioAccion>
+        </details>
+        <div className="lista-precios-productos">
+          {PRODUCTOS.map((p) => {
+            const filas = preciosDe.get(p.id) ?? [];
+            return (
+              <div key={p.id} className="precios-producto">
+                <h3>{p.nombre}<span className="sub-celda">{[p.presentacion, p.partida_arancelaria ? `NANDINA ${p.partida_arancelaria}` : 'Sin NANDINA'].filter(Boolean).join(' · ')}</span></h3>
+                {filas.length === 0 ? <p className="sub-celda">Sin precios cargados.</p> : (
+                  <div className="tabla-desplazable">
+                    <table className="tabla tabla-precios-ref">
+                      <thead><tr><th>Incoterm</th><th>Lista</th><th>Piso</th><th>Vigencia</th><th>Estado</th><th /></tr></thead>
+                      <tbody>
+                        {filas.map((x) => {
+                          const estado = x.vigente_desde > hoy ? 'proximo' : x.vigente_hasta && x.vigente_hasta < hoy ? 'vencido' : 'vigente';
+                          return (
+                            <tr key={x.id} className={estado === 'vencido' ? 'fila-vencida' : undefined}>
+                              <td><strong>{x.incoterm}</strong></td>
+                              <td>{usd(x.precio_lista)}</td>
+                              <td>{usd(x.precio_piso)}</td>
+                              <td>{formatoFecha(x.vigente_desde)} → {x.vigente_hasta ? formatoFecha(x.vigente_hasta) : 'sin fin'}{x.nota && <span className="sub-celda">{x.nota}</span>}</td>
+                              <td><span className={`chip-precio chip-precio-${estado}`}>{estado === 'proximo' ? 'Próximo' : estado === 'vencido' ? 'Vencido' : 'Vigente'}</span></td>
+                              <td className="acciones-precio">
+                                {estado !== 'vencido' && (
+                                  <details className="cerrar-precio">
+                                    <summary>Fecha de fin</summary>
+                                    <FormularioAccion accion={cerrarPrecioReferencia.bind(null, x.id)} boton="Guardar" claseBoton="boton secundario boton-chico" clase="form-precio-ref">
+                                      <input name="hasta" type="date" aria-label="Vigente hasta" defaultValue={x.vigente_hasta ?? ''} min={x.vigente_desde} />
+                                    </FormularioAccion>
+                                  </details>
+                                )}
+                                {estado === 'proximo' && (
+                                  <FormularioAccion accion={quitarPrecioReferencia.bind(null, x.id)} boton="Quitar" claseBoton="boton-enlace" confirmar="¿Quitar este precio que todavía no rige?">{null}</FormularioAccion>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       <section className="tarjeta">
-        <h2>Precios de referencia y fichas técnicas</h2>
-        <p className="ayuda">Precio de lista en USD por tonelada y piso por producto. Una cotización con precio neto bajo el piso espera la autorización de gerencia. La ficha técnica vigente se adjunta sola a la proforma.</p>
+        <h2>Fichas técnicas</h2>
+        <p className="ayuda">La ficha técnica vigente de cada producto se adjunta sola a la proforma.</p>
         <div className="tabla-desplazable">
           <table className="tabla tabla-precios-ref">
-            <thead><tr><th>Producto</th><th>Precio de lista y piso (USD/t)</th><th>Ficha técnica</th></tr></thead>
+            <thead><tr><th>Producto</th><th>Ficha técnica</th></tr></thead>
             <tbody>
-              {((productos ?? []) as { id: string; nombre: string; presentacion: string | null; partida_arancelaria: string | null }[]).map((p) => {
-                const pr = precio.get(p.id);
+              {PRODUCTOS.map((p) => {
                 const f = ficha.get(p.id);
                 return (
                   <tr key={p.id}>
-                    <td><strong>{p.nombre}</strong><span className="sub-celda">{[p.presentacion, p.partida_arancelaria ? `NANDINA ${p.partida_arancelaria}` : 'Sin NANDINA'].filter(Boolean).join(' · ')}</span></td>
-                    <td>
-                      <FormularioAccion accion={guardarPrecioReferencia.bind(null, p.id)} boton="Guardar" claseBoton="boton secundario boton-chico" clase="form-precio-ref">
-                        <input name="lista" aria-label={`Precio de lista de ${p.nombre}`} inputMode="decimal" defaultValue={aTexto(pr?.precio_lista)} placeholder="Lista" />
-                        <input name="piso" aria-label={`Piso de ${p.nombre}`} inputMode="decimal" defaultValue={aTexto(pr?.precio_piso)} placeholder="Piso" />
-                        <input name="incoterm" aria-label={`Incoterm de referencia de ${p.nombre}`} defaultValue={pr?.incoterm ?? ''} placeholder="Ej. FCA" maxLength={20} />
-                      </FormularioAccion>
-                      {pr && <span className="sub-celda">Actualizado el {formatoHora(pr.actualizado_en)}</span>}
-                    </td>
+                    <td><strong>{p.nombre}</strong><span className="sub-celda">{p.presentacion}</span></td>
                     <td>
                       {f ? <a href={`/pedidos/cotizaciones/ficha/${f.id}`} target="_blank" rel="noopener noreferrer">{f.version}</a> : <span className="sub-celda">Sin ficha</span>}
                       {admin && <SubirDocumentoComercial pedido={p.id} carpeta={`productos/${p.id}`} tipos={FICHA} registrar={registrarFichaTecnica}

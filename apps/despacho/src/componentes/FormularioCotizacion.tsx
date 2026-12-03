@@ -10,7 +10,7 @@ import { dinero, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/com
 import { ayudaIncoterm, precioNeto, sumarDiasHabiles, hoyLaPaz, type Descuento } from '@/lib/cotizaciones';
 
 export interface ProductoCotizable { id: string; nombre: string; codigo: string | null; presentacion: string | null; partida_arancelaria: string | null; ficha: string | null }
-export interface PrecioReferencia { precio_lista: number | null; precio_piso: number | null; incoterm: string | null }
+export interface PrecioReferencia { precio_lista: number | null; precio_piso: number | null; incoterm: string | null; vigente_hasta?: string | null }
 interface Opcion { id: string; nombre: string }
 interface ErrorForm { campo: string; mensaje: string }
 
@@ -84,7 +84,8 @@ export default function FormularioCotizacion({
 
   const cambiar = (k: Campos, v: string) => setD((x) => ({ ...x, [k]: v }));
   const producto = productos.find((p) => p.id === d.producto_id);
-  const ref = d.producto_id ? precios[d.producto_id] : undefined;
+  /** Precio vigente hoy para el producto y el Incoterm elegidos. */
+  const ref = d.producto_id ? precios[`${d.producto_id}|${d.incoterm}`] : undefined;
   const lugar = lugares.find((l) => l.id === d.lugar_id);
   const ton = num(d.toneladas) ?? 0;
   const base = num(d.precio_base) ?? 0;
@@ -184,7 +185,7 @@ export default function FormularioCotizacion({
           </div>
           <div className="rejilla rejilla-cot-2">
             <label>Producto <Req />
-              <select {...p('producto_id')} onChange={(e) => { cambiar('producto_id', e.target.value); const r = precios[e.target.value]; if (r?.precio_lista && !d.precio_base) cambiar('precio_base', aTexto(r.precio_lista)); }}>
+              <select {...p('producto_id')} onChange={(e) => { cambiar('producto_id', e.target.value); const r = precios[`${e.target.value}|${d.incoterm}`]; if (r?.precio_lista && !d.precio_base) cambiar('precio_base', aTexto(r.precio_lista)); }}>
                 <option value="">Seleccione…</option>
                 {productos.map((x) => <option key={x.id} value={x.id}>{etiquetaProducto(x)}</option>)}
               </select>
@@ -243,7 +244,7 @@ export default function FormularioCotizacion({
           <legend className="leyenda-con-nota">
             <span className="paso-cotizacion" aria-hidden="true">3</span><span><strong>Precio y descuentos</strong></span>
             {ref && (ref.precio_lista || ref.precio_piso) && (
-              <small className="referencia-precio">Referencia de lista: {ref.precio_lista ? `USD ${Number(ref.precio_lista).toLocaleString('es-BO')} /t` : '—'}{ref.incoterm ? ` ${ref.incoterm}` : ''}{ref.precio_piso ? ` · piso USD ${Number(ref.precio_piso).toLocaleString('es-BO')}` : ''}</small>
+              <small className="referencia-precio">Referencia de lista: {ref.precio_lista ? `USD ${Number(ref.precio_lista).toLocaleString('es-BO')} /t` : '—'}{ref.incoterm ? ` ${ref.incoterm}` : ''}{ref.precio_piso ? ` · piso USD ${Number(ref.precio_piso).toLocaleString('es-BO')}` : ''}{ref.vigente_hasta ? ` · vigente hasta el ${ref.vigente_hasta.split('-').reverse().join('/')}` : ''}</small>
             )}
           </legend>
           <div className="rejilla rejilla-cot-precio">
@@ -359,7 +360,7 @@ export default function FormularioCotizacion({
             <div className="linea-neto"><dt>Precio neto</dt><dd>{neto > 0 ? `${dinero(neto, moneda, 2)} /t` : '—'}</dd></div>
             <div className="linea-piso"><dt>Frente a la lista</dt>
               <dd className={bajoPiso ? 'bajo-piso' : piso != null ? 'sobre-piso' : undefined}>
-                {piso == null ? 'Sin piso cargado' : bajoPiso ? `Bajo el piso (${piso.toLocaleString('es-BO')}): espera a gerencia` : 'Sobre el piso, no requiere aprobación'}
+                {piso == null ? `Sin precio vigente para ${d.incoterm || 'este Incoterm'}` : bajoPiso ? `Bajo el piso (${piso.toLocaleString('es-BO')}): espera a gerencia` : 'Sobre el piso, no requiere aprobación'}
               </dd></div>
           </dl>
           <div className="adjuntos-resumen">

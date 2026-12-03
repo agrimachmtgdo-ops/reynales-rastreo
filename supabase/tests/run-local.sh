@@ -65,6 +65,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270209000100_estiba_anticipos.sql ]] && continue
   [[ "$f" == *20270210000100_comercial_pedido.sql ]] && continue
   [[ "$f" == *20270211000100_cotizaciones.sql ]] && continue
+  [[ "$f" == *20270213000100_precios_vigencia.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -554,4 +555,15 @@ echo "→ ida y vuelta de la reversión de alertas de conexión"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'asignaciones' and column_name in ('tel_lote_puntos', 'tel_ahorro')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('revisar_sin_contacto', 'fijar_minutos_sin_contacto')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270212000100_conexion_chofer.sql
+echo "→ lista de precios con vigencia (producto e Incoterm)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270213000100_precios_vigencia.sql
+"${PSQL[@]}" -d "$DB" -f tests/154_precios_vigencia.sql
+echo "→ ida y vuelta de la reversión de precios con vigencia (se detiene si hay precios)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.precios_referencia (producto_id, incoterm, precio_lista, vigente_desde) select id, 'FCA', 1, current_date from public.productos limit 1" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20270213000100_precios_vigencia.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.precios_referencia" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270213000100_precios_vigencia.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'precios_referencia' and column_name = 'vigente_desde'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('precio_vigente', 'cerrar_precio_referencia', 'quitar_precio_referencia')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270213000100_precios_vigencia.sql
 echo "✔ Todas las pruebas pasaron"

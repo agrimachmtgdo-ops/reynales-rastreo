@@ -137,7 +137,10 @@ export async function registrarDocumentoCotizacion(cotizacion: string, d: { tipo
 // ---------------------------------------------------------------------------
 // Configuración comercial (solo el administrador; precios también gerencia)
 // ---------------------------------------------------------------------------
-const CAMPOS_EXPORTADOR = ['razon_social', 'nit', 'direccion', 'ciudad', 'pais', 'telefono', 'correo', 'banco', 'cuenta', 'swift', 'firmante', 'cargo', 'lugar_emision'] as const;
+const CAMPOS_EXPORTADOR = [
+  'razon_social', 'titular', 'nit', 'matricula', 'direccion', 'ciudad', 'pais', 'telefono', 'correo', 'banco', 'banco_direccion', 'tipo_cuenta', 'cuenta', 'swift',
+  'banco_intermediario', 'swift_intermediario', 'firmante', 'cargo', 'lugar_emision',
+] as const;
 
 export async function guardarExportador(_: Resultado | null, f: FormData): Promise<Resultado> {
   const exportador = Object.fromEntries(CAMPOS_EXPORTADOR.map((k) => [k, texto(f, k) ?? '']));
@@ -184,17 +187,44 @@ export async function quitarFeriado(fecha: string, _: Resultado | null, __: Form
   return { ok: true, mensaje: 'Feriado quitado.' };
 }
 
-export async function guardarPrecioReferencia(producto: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+/** Carga un precio de producto e Incoterm con vigencia. Si el anterior seguía abierto, la base lo cierra el día antes. */
+export async function guardarPrecioReferencia(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const producto = texto(f, 'producto');
+  const incoterm = texto(f, 'incoterm');
   const lista = numero(texto(f, 'lista'));
   const piso = numero(texto(f, 'piso'));
-  if (lista == null && piso == null) return { ok: false, mensaje: 'Anote el precio de lista o el piso.', campo: 'lista' };
+  const desde = texto(f, 'desde');
+  const hasta = texto(f, 'hasta');
+  if (!producto) return { ok: false, mensaje: 'Elija el producto.', campo: 'producto', errorCampo: 'Dato obligatorio.' };
+  if (!incoterm) return { ok: false, mensaje: 'Elija el Incoterm.', campo: 'incoterm', errorCampo: 'Dato obligatorio.' };
+  if (lista == null && piso == null) return { ok: false, mensaje: 'Anote el precio de lista o el piso.', campo: 'lista', errorCampo: 'Anote al menos uno.' };
+  if (!desde) return { ok: false, mensaje: 'Anote desde qué fecha rige.', campo: 'desde', errorCampo: 'Dato obligatorio.' };
+  if (hasta && hasta < desde) return { ok: false, mensaje: 'La fecha «hasta» no puede ser anterior a «desde».', campo: 'hasta' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_precio_referencia', {
-    p_producto: producto, p_lista: lista, p_piso: piso, p_incoterm: texto(f, 'incoterm'), p_nota: texto(f, 'nota'),
+    p_producto: producto, p_incoterm: incoterm, p_lista: lista, p_piso: piso, p_desde: desde, p_hasta: hasta, p_nota: texto(f, 'nota'),
   });
   if (error) return { ok: false, mensaje: amable(error.message) };
   revalidatePath('/pedidos/cotizaciones/configuracion');
-  return { ok: true, mensaje: 'Precio de referencia guardado.' };
+  return { ok: true, mensaje: 'Precio guardado. Las cotizaciones lo toman desde la fecha indicada.' };
+}
+
+/** Pone, cambia o quita (vacío) la fecha «hasta» de un precio. */
+export async function cerrarPrecioReferencia(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cerrar_precio_referencia', { p_id: id, p_hasta: texto(f, 'hasta') });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  revalidatePath('/pedidos/cotizaciones/configuracion');
+  return { ok: true, mensaje: 'Vigencia actualizada.' };
+}
+
+/** Quita un precio que todavía no empezó a regir. */
+export async function quitarPrecioReferencia(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('quitar_precio_referencia', { p_id: id });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  revalidatePath('/pedidos/cotizaciones/configuracion');
+  return { ok: true, mensaje: 'Precio quitado.' };
 }
 
 /** Ficha técnica ya subida a «comercial» (productos/<id>/…): huella calculada aquí. */
