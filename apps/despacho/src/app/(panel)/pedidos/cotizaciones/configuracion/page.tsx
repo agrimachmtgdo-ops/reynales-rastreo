@@ -14,9 +14,11 @@ import {
 export const dynamic = 'force-dynamic';
 
 const CAMPOS: [string, string, string][] = [
-  ['razon_social', 'Razón social', 'Industrias Reynales S.R.L.'], ['nit', 'NIT', ''], ['direccion', 'Dirección', ''], ['ciudad', 'Ciudad', 'Santa Cruz de la Sierra'],
-  ['pais', 'País', 'Bolivia'], ['telefono', 'Teléfono', ''], ['correo', 'Correo', ''], ['banco', 'Banco', ''], ['cuenta', 'Cuenta en USD', ''],
-  ['swift', 'Código SWIFT', ''], ['firmante', 'Firma la proforma', ''], ['cargo', 'Cargo de quien firma', 'Gerente General'], ['lugar_emision', 'Lugar de emisión', 'Santa Cruz'],
+  ['razon_social', 'Razón social', 'Industrias Reynales'], ['titular', 'Titular (propietario)', ''], ['nit', 'NIT', ''], ['matricula', 'Matrícula de comercio', ''],
+  ['direccion', 'Dirección', ''], ['ciudad', 'Ciudad', 'Yacuiba, Tarija'], ['pais', 'País', 'Bolivia'], ['telefono', 'Teléfono', ''], ['correo', 'Correo', ''],
+  ['banco', 'Banco', ''], ['banco_direccion', 'Dirección del banco', ''], ['tipo_cuenta', 'Tipo de cuenta', 'Cuenta corriente'], ['cuenta', 'Cuenta en USD', ''],
+  ['swift', 'Código SWIFT', ''], ['banco_intermediario', 'Banco intermediario', ''], ['swift_intermediario', 'SWIFT del intermediario', ''],
+  ['firmante', 'Firma la proforma', ''], ['cargo', 'Cargo de quien firma', 'Representante Legal'], ['lugar_emision', 'Lugar de emisión', 'Yacuiba'],
 ];
 const FICHA = [{ id: 'otro', nombre: 'Ficha técnica' }] as const;
 const aTexto = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));

@@ -137,7 +137,10 @@ export async function registrarDocumentoCotizacion(cotizacion: string, d: { tipo
 // ---------------------------------------------------------------------------
 // Configuración comercial (solo el administrador; precios también gerencia)
 // ---------------------------------------------------------------------------
-const CAMPOS_EXPORTADOR = ['razon_social', 'nit', 'direccion', 'ciudad', 'pais', 'telefono', 'correo', 'banco', 'cuenta', 'swift', 'firmante', 'cargo', 'lugar_emision'] as const;
+const CAMPOS_EXPORTADOR = [
+  'razon_social', 'titular', 'nit', 'matricula', 'direccion', 'ciudad', 'pais', 'telefono', 'correo', 'banco', 'banco_direccion', 'tipo_cuenta', 'cuenta', 'swift',
+  'banco_intermediario', 'swift_intermediario', 'firmante', 'cargo', 'lugar_emision',
+] as const;
 
 export async function guardarExportador(_: Resultado | null, f: FormData): Promise<Resultado> {
   const exportador = Object.fromEntries(CAMPOS_EXPORTADOR.map((k) => [k, texto(f, k) ?? '']));
