@@ -31,10 +31,42 @@ export interface CamionEstiba {
   compartido_con?: string | null;
 }
 export interface AjusteEstiba { id: string; monto: number; motivo: string; creado_en: string }
+/** P2: estado de la semana de una cuadrilla. Abierta → Cerrada (logística) → Aprobada (gerencia o admin) → Pagada. */
+export type EstadoEstiba = 'abierta' | 'cerrada' | 'aprobada' | 'pagada';
+export const TEXTO_ESTADO: Record<EstadoEstiba, string> = { abierta: 'Abierta', cerrada: 'Cerrada', aprobada: 'Aprobada', pagada: 'Pagada' };
+export const PASOS_ESTADO: EstadoEstiba[] = ['abierta', 'cerrada', 'aprobada', 'pagada'];
+/** P2: cambio hecho después de cerrar una semana, que se paga (o descuenta) en la siguiente. */
+export interface DiferenciaEstiba { semana_origen: string; placa: string | null; mision: string | null; monto: number; motivo: string | null }
 export interface CuadrillaLiquidacion {
   cuadrilla_id: string; nombre: string; jefe: string; tipo?: TipoCuadrilla; camiones: number; unidades: Unidades; sin_tarifa: boolean;
   detalle: CamionEstiba[]; monto?: number | null; monto_trabajos?: number | null; ajustes?: AjusteEstiba[] | null; total?: number | null;
   pagada_en?: string | null; pagada_por?: string | null;
+  /** P2: estado y quién cerró/aprobó; con la semana cerrada el detalle viene congelado. */
+  estado?: EstadoEstiba; congelada?: boolean;
+  cerrada_en?: string | null; cerrada_por?: string | null; aprobada_en?: string | null; aprobada_por?: string | null;
+  puede_aprobar?: boolean;
+  /** Diferencias de semanas anteriores que entran en esta (solo quien ve costos). */
+  diferencias?: DiferenciaEstiba[] | null;
+  /** Con la semana cerrada: cambios posteriores que todavía no pasaron a otra semana. */
+  cambios_despues?: number | null;
+}
+
+/** Estado de una cuadrilla (las liquidaciones anteriores a P2 traen solo pagada_en). */
+export const estadoDe = (c: Pick<CuadrillaLiquidacion, 'estado' | 'pagada_en'>): EstadoEstiba => c.estado ?? (c.pagada_en ? 'pagada' : 'abierta');
+export const sumaDiferencias = (c: Pick<CuadrillaLiquidacion, 'diferencias'>) =>
+  Math.round((c.diferencias ?? []).reduce((s, d) => s + Number(d.monto), 0) * 100) / 100;
+
+/**
+ * ¿Se puede cerrar la semana de esta cuadrilla? Solo quien ve costos, cuadrilla externa, semana terminada,
+ * todavía abierta, con todas las tarifas y sin camiones sin cuadrilla en la semana.
+ */
+export function motivoNoCierra(c: CuadrillaLiquidacion, terminada: boolean, sinCuadrilla: number): string | null {
+  if (c.tipo === 'planta') return 'La cuadrilla de planta no cobra estiba.';
+  if (estadoDe(c) !== 'abierta') return 'Ya está cerrada.';
+  if (!terminada) return 'La semana todavía no terminó (se cierra desde el lunes siguiente).';
+  if (sinCuadrilla > 0) return `Hay ${sinCuadrilla === 1 ? 'un camión' : `${sinCuadrilla} camiones`} sin cuadrilla esta semana: asígnela${sinCuadrilla === 1 ? '' : 's'} antes de cerrar.`;
+  if (c.sin_tarifa) return 'Falta una tarifa de esta semana.';
+  return null;
 }
 export interface Liquidacion {
   semana: string; ve_montos: boolean; tarifas: Tarifas | null; obligatoria: boolean;
@@ -161,7 +193,7 @@ export function resumenSemana(cuadrillas: CuadrillaLiquidacion[], sinCuadrilla: 
   // Unidades por camión, sin duplicar el relevo: se suman las partes de cada cuadrilla más los sin cuadrilla.
   const unidades = sumarUnidades([...cuadrillas.map((c) => c.unidades), ...sinCuadrilla.map((c) => c.unidades)]);
   const externas = cuadrillas.filter((c) => c.tipo !== 'planta');
-  const pagadas = externas.filter((c) => c.pagada_en);
+  const pagadas = externas.filter((c) => estadoDe(c) === 'pagada');
   const unidadesSin = sumarUnidades(sinCuadrilla.map((c) => c.unidades));
   return {
     camiones: ids.size,
@@ -170,7 +202,10 @@ export function resumenSemana(cuadrillas: CuadrillaLiquidacion[], sinCuadrilla: 
     pagadas: pagadas.length,
     pagado: pagadas.reduce((s, c) => s + Number(c.total ?? 0), 0),
     total: externas.reduce((s, c) => s + Number(c.total ?? 0), 0),
-    porPagar: externas.filter((c) => !c.pagada_en).reduce((s, c) => s + Number(c.total ?? 0), 0),
+    porPagar: externas.filter((c) => estadoDe(c) !== 'pagada').reduce((s, c) => s + Number(c.total ?? 0), 0),
+    porAprobar: externas.filter((c) => estadoDe(c) === 'cerrada').length,
+    listas: externas.filter((c) => estadoDe(c) === 'aprobada').length,
+    abiertas: externas.filter((c) => estadoDe(c) === 'abierta').length,
     unidadesSinCuadrilla: unidadesSin,
     // La base calcula cada camión con la tarifa de su día y sus trabajos; si no vino, se estima con las tarifas dadas.
     estimadoSinCuadrilla: !sinCuadrilla.length ? 0

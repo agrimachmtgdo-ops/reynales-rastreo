@@ -4415,3 +4415,21 @@ h1 .chip-prioridad { font-size: 13px; }
 .cuadrilla-trabajo select { min-width: 180px; }
 .trabajos-camion { color: var(--cafe, #5A371B); }
 .historial-tarifas li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* P2 · estados de la semana de estiba (abierta → cerrada → aprobada → pagada) */
+.etiqueta-estiba.abierta { background: var(--superficie-suave); color: var(--gris); }
+.etiqueta-estiba.cerrada { background: #fdf3e0; color: #8a5a00; }
+.etiqueta-estiba.aprobada { background: #e3f0fb; color: #1d5b8f; }
+.estado-estiba { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.estado-estiba .detalle-celda { max-width: 16rem; text-align: right; white-space: normal; }
+.pasos-estado-estiba { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin-top: 12px; }
+.pasos-estado-estiba li { padding: 3px 12px; border-radius: 999px; font-size: 13px; border: 1px solid var(--borde); color: var(--gris); }
+.pasos-estado-estiba li.hecho { background: #e6f4ea; border-color: #e6f4ea; color: var(--verde-oscuro); }
+.pasos-estado-estiba li.hecho::before { content: '✓ '; }
+.pasos-estado-estiba li.actual { border-color: var(--dorado, #E2A900); color: #5A371B; font-weight: 600; }
+.congelado-estiba { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--gris); margin-top: 10px; }
+.diferencia-estiba strong { font-weight: 600; }
+@media (max-width: 720px) {
+  .estado-estiba { align-items: flex-start; }
+  .estado-estiba .detalle-celda { text-align: left; }
+}

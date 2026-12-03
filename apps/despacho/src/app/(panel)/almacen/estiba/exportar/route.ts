@@ -2,7 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { fechaHoraBolivia } from '@/lib/programa';
-import { lunesDe, textoSemana, textoTrabajos, type Liquidacion, type Unidades } from '@/lib/estiba';
+import { estadoDe, lunesDe, sumaDiferencias, TEXTO_ESTADO, textoSemana, textoTrabajos, type CuadrillaLiquidacion, type Liquidacion, type Unidades } from '@/lib/estiba';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +13,14 @@ const celda = (v: unknown) => {
 };
 const num = (n: number | null | undefined) => (n === null || n === undefined ? '' : (Math.round(Number(n) * 1000) / 1000).toString().replace('.', ','));
 const linea = (xs: unknown[]) => xs.map(celda).join(';');
+const estado = (c: CuadrillaLiquidacion) => {
+  if (c.tipo === 'planta') return 'No cobra';
+  const e = estadoDe(c);
+  if (e === 'pagada') return c.pagada_en ? `Pagada ${fechaHoraBolivia(c.pagada_en)}` : 'Pagada';
+  if (e === 'aprobada') return `Aprobada${c.aprobada_por ? ` por ${c.aprobada_por}` : ''}`;
+  if (e === 'cerrada') return `Cerrada${c.cerrada_por ? ` por ${c.cerrada_por}` : ''} · falta aprobar`;
+  return TEXTO_ESTADO[e];
+};
 const u = (x: Unidades) => [num(x.saco_50 ?? 0), num(x.saco_40 ?? 0), num(x.big_bag_1200 ?? 0), num(x.granel ?? 0)];
 
 /** Liquidación semanal de estiba para pagar: resumen por cuadrilla y detalle por camión (solo quien ve costos). */
@@ -28,15 +36,17 @@ export async function GET(peticion: Request) {
   const filas: string[] = [
     linea([`Liquidación de estiba · semana del ${textoSemana(semana)}`]),
     '',
-    linea(['Cuadrilla', 'Tipo', 'Jefe', 'Camiones', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Carga y trabajos (Bs)', 'De ello trabajos (Bs)', 'Ajustes (Bs)', 'Total (Bs)', 'Estado', 'Pagada por']),
+    linea(['Cuadrilla', 'Tipo', 'Jefe', 'Camiones', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Carga y trabajos (Bs)', 'De ello trabajos (Bs)', 'Ajustes (Bs)', 'Diferencias semanas anteriores (Bs)', 'A pagar (Bs)', 'Estado', 'Pagada por', 'Cambios después del cierre (Bs)']),
     ...liq.cuadrillas.map((c) => linea([
-      c.nombre, c.tipo === 'planta' ? 'Planta (no cobra)' : 'Externa', c.jefe, c.camiones, ...u(c.unidades), num(c.monto), num(c.monto_trabajos ?? 0), num((c.ajustes ?? []).reduce((s, a) => s + Number(a.monto), 0)), num(c.total),
-      c.pagada_en ? `Pagada ${fechaHoraBolivia(c.pagada_en)}` : 'Por pagar', c.pagada_por ?? '',
+      c.nombre, c.tipo === 'planta' ? 'Planta (no cobra)' : 'Externa', c.jefe, c.camiones, ...u(c.unidades), num(c.monto), num(c.monto_trabajos ?? 0), num((c.ajustes ?? []).reduce((s, a) => s + Number(a.monto), 0)), num(sumaDiferencias(c)), num(c.total),
+      estado(c), c.pagada_por ?? '', c.cambios_despues ? num(c.cambios_despues) : '',
     ])),
     '',
     linea(['Ajustes']),
     linea(['Cuadrilla', 'Monto (Bs)', 'Motivo']),
     ...liq.cuadrillas.flatMap((c) => (c.ajustes ?? []).map((a) => linea([c.nombre, num(a.monto), a.motivo]))),
+    ...liq.cuadrillas.flatMap((c) => (c.diferencias ?? []).map((d) => linea([c.nombre, num(d.monto),
+      `Diferencia de la semana del ${textoSemana(d.semana_origen)} · ${d.placa ?? 'camión'}${d.mision ? ` · ${d.mision}` : ''}`]))),
     '',
     linea(['Detalle por camión']),
     linea(['Cuadrilla', 'Cierre de carga', 'Placa', 'Misión', 'Sacos 50 kg', 'Sacos 40 kg', 'Big bags', 'Granel (t)', 'Base (Bs)', 'Trabajos adicionales', 'Trabajos (Bs)', 'Monto (Bs)', 'Compartido con']),
