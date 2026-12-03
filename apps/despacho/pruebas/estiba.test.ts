@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lunesDe, montoCuadrilla, montoEstiba, repartoRelevo, resumenSemana, semanaTerminada, textoSemana, textoUnidades, unidadesEstiba, type Unidades, montoTrabajos, textoTrabajos, fechaBolivia, estadoDe, motivoNoCierra, sumaDiferencias, type CuadrillaLiquidacion, enLetras, montoEnLetras, sacosDe } from '../src/lib/estiba.ts';
+import { textoAjuste, montoConTipo, topeAnticipo, anticiposVigentes, type AnticipoEstiba } from '../src/lib/estiba.ts';
 
 test('lunes de la semana', () => {
   assert.equal(lunesDe('2026-12-02'), '2026-11-30'); // miércoles
@@ -157,4 +158,23 @@ test('montoEnLetras con centavos', () => {
 test('sacosDe suma sacos y big bags, no granel', () => {
   assert.equal(sacosDe({ saco_50: 600, saco_40: 20, big_bag_1200: 4, granel: 26 }), 624);
   assert.equal(sacosDe({}), 0);
+});
+
+test('P4: texto y signo de los ajustes con tipo', () => {
+  assert.equal(textoAjuste({ monto: -50, motivo: 'llegaron tarde', tipo: 'multa' }), 'Multa: llegaron tarde');
+  assert.equal(textoAjuste({ monto: 30, motivo: 'descarga de urea', tipo: 'extra' }), 'Extra: descarga de urea');
+  assert.equal(textoAjuste({ monto: -20, motivo: 'viejo', tipo: null }), 'Descuento: viejo');
+  assert.equal(textoAjuste({ monto: 10, motivo: 'otro', tipo: 'otro' }), 'Extra: otro');
+  assert.equal(montoConTipo(50, 'sacos_rotos'), -50);
+  assert.equal(montoConTipo(-15, 'extra'), 15);
+  assert.equal(montoConTipo(-5, 'otro'), -5);
+});
+
+test('P4: tope de anticipos del 80 % y anticipos vigentes', () => {
+  assert.equal(topeAnticipo(420), 336);
+  assert.equal(topeAnticipo(0), 0);
+  assert.equal(topeAnticipo(-10), 0);
+  const a = (id: string, anulado: string | null) => ({ id, anulado_en: anulado }) as AnticipoEstiba;
+  assert.deepEqual(anticiposVigentes([a('1', null), a('2', '2026-12-01T10:00:00Z')]).map((x) => x.id), ['1']);
+  assert.deepEqual(anticiposVigentes(null), []);
 });

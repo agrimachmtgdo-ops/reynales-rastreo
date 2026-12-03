@@ -61,6 +61,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270206000100_estiba_cierre.sql ]] && continue
   [[ "$f" == *20270207000100_tipo_cambio_diario.sql ]] && continue
   [[ "$f" == *20270208000100_estiba_pago.sql ]] && continue
+  [[ "$f" == *20270209000100_estiba_anticipos.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -509,4 +510,15 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270208000100_estiba_pago.sql 2>/dev/null;
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_pago_estiba', 'anular_pago_estiba', 'pago_estiba_json')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'pagar_estiba'" | grep -qx 1
 "${PSQL[@]}" -d "$DB" -f migrations/20270208000100_estiba_pago.sql
+echo "→ anticipos, descuentos por tipo y saldo de estiba"
+"${PSQL[@]}" -d "$DB" -f migrations/20270209000100_estiba_anticipos.sql
+"${PSQL[@]}" -d "$DB" -f tests/150_estiba_anticipos.sql
+echo "→ ida y vuelta de la reversión de anticipos (se detiene si hay anticipos o saldos)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270209000100_estiba_anticipos.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.pagos_estiba; delete from public.anticipos_estiba; update public.liquidaciones_estiba set saldo_llevado_a = null; delete from public.diferencias_estiba; delete from public.liquidaciones_estiba" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270209000100_estiba_anticipos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'anticipos_estiba'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('ajustes_estiba', 'liquidaciones_estiba') and column_name in ('tipo', 'saldo_bs', 'anticipos_bs')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select pronargs from pg_proc where proname = 'agregar_ajuste_estiba'" | grep -qx 4
+"${PSQL[@]}" -d "$DB" -f migrations/20270209000100_estiba_anticipos.sql
 echo "✔ Todas las pruebas pasaron"

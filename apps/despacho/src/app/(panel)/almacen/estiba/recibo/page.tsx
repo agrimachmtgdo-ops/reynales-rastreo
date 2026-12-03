@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import BotonImprimir from '@/componentes/BotonImprimir';
-import { bs, cifra, montoEnLetras, sacosDe, sumarUnidades, TEXTO_MEDIO, textoSemana, textoTrabajos, textoUnidades } from '@/lib/estiba';
+import { anticiposVigentes, bs, cifra, montoEnLetras, sacosDe, sumarUnidades, TEXTO_MEDIO, textoAjuste, textoSemana, textoTrabajos, textoUnidades } from '@/lib/estiba';
 import { cargarLiquidacionCuadrilla, semanaYCuadrilla } from '@/lib/estibaServidor';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +31,9 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
   const unidades = sumarUnidades(fila.detalle.map((d) => d.unidades));
   const recibio = pago?.recibio ?? fila.jefe;
   const ci = pago?.recibio_ci ?? null;
+  const anticipos = anticiposVigentes(fila.anticipos);
+  const saldoAnterior = Number(fila.saldo_anterior ?? 0);
+  const saldo = Number(fila.saldo ?? 0);
 
   return (
     <section className="pagina-recibo-estiba">
@@ -84,8 +87,17 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
             ))}
             {(fila.ajustes ?? []).map((a) => (
               <tr key={a.id} className="fila-extra">
-                <td colSpan={3}>{a.monto >= 0 ? 'Extra' : 'Descuento'}: {a.motivo}</td>
+                <td colSpan={3}>{textoAjuste(a)}</td>
                 <td className="numero">{a.monto >= 0 ? '+' : '−'} {bs(Math.abs(Number(a.monto)))}</td>
+              </tr>
+            ))}
+            {saldoAnterior < 0 && (
+              <tr className="fila-extra"><td colSpan={3}>Saldo en contra de semanas anteriores (anticipos mayores a lo ganado)</td><td className="numero">− {bs(-saldoAnterior)}</td></tr>
+            )}
+            {anticipos.map((a) => (
+              <tr key={a.id} className="fila-extra">
+                <td colSpan={3}>Menos anticipo {a.numero} del {a.fecha.split('-').reverse().join('/')}</td>
+                <td className="numero">− {bs(Number(a.monto))}</td>
               </tr>
             ))}
           </tbody>
@@ -93,7 +105,9 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
         </table>
 
         <p>Son: {montoEnLetras(total)}.</p>
-        <p className="declaracion-recibo">Recibo por mí y por mi cuadrilla el importe indicado por el servicio de estiba de la semana. Declaro que no queda saldo pendiente por esta semana.</p>
+        <p className="declaracion-recibo">Recibo por mí y por mi cuadrilla el importe indicado por el servicio de estiba de la semana. {saldo < 0
+          ? ` Los anticipos recibidos pasan lo ganado: queda un saldo en contra de ${bs(-saldo)} que se descontará en la próxima semana.`
+          : ' Declaro que no queda saldo pendiente por esta semana.'}</p>
         {pago?.nota && <p className="detalle">Nota: {pago.nota}</p>}
 
         <div className="firmas-recibo">
