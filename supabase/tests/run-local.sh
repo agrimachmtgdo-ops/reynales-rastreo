@@ -58,6 +58,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270129000100_estiba_relevo.sql ]] && continue
   [[ "$f" == *20270130000100_prioridad_pedido.sql ]] && continue
   [[ "$f" == *20270205000100_estiba_trabajos.sql ]] && continue
+  [[ "$f" == *20270206000100_estiba_cierre.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -478,4 +479,12 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270205000100_estiba_trabajos.sql 2>/dev/n
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('trabajos_estiba', 'tarifas_estiba_vigencia', 'trabajos_camion')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select position('trabajos_camion' in pg_get_functiondef('public.calcular_estiba(date)'::regprocedure)) = 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270205000100_estiba_trabajos.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270206000100_estiba_cierre.sql
+"${PSQL[@]}" -d "$DB" -f tests/147_estiba_cierre.sql
+echo "→ ida y vuelta de la reversión del cierre de semana (se detiene si hay semanas cerradas)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270206000100_estiba_cierre.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.diferencias_estiba; delete from public.liquidaciones_estiba" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270206000100_estiba_cierre.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('liquidaciones_estiba', 'lineas_estiba', 'diferencias_estiba')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270206000100_estiba_cierre.sql
 echo "✔ Todas las pruebas pasaron"

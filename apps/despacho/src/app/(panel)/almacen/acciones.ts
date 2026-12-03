@@ -400,7 +400,36 @@ export async function quitarAjusteEstiba(id: string): Promise<Resultado> {
   return { ok: true, mensaje: 'Ajuste quitado.' };
 }
 
-/** ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: marca la semana pagada a la cuadrilla (queda cerrada). */
+/** P2 · LOGÍSTICA (o quien ve costos): cierra la semana de una cuadrilla y congela el detalle por camión. */
+export async function cerrarEstiba(semana: string, cuadrilla: string): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cerrar_estiba', { p_semana: semana, p_cuadrilla: cuadrilla });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba');
+  return { ok: true, mensaje: 'Semana cerrada: el detalle quedó congelado y falta la aprobación.' };
+}
+
+/** P2 · GERENCIA O ADMINISTRADOR (no quien cerró): aprueba la semana cerrada para pagarla. */
+export async function aprobarEstiba(semana: string, cuadrilla: string): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('aprobar_estiba', { p_semana: semana, p_cuadrilla: cuadrilla });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba');
+  return { ok: true, mensaje: 'Semana aprobada: lista para pagar.' };
+}
+
+/** P2: reabre una semana cerrada o aprobada (no pagada), con motivo. */
+export async function reabrirEstiba(semana: string, cuadrilla: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo para reabrir.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reabrir_estiba', { p_semana: semana, p_cuadrilla: cuadrilla, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba');
+  return { ok: true, mensaje: 'Semana reabierta: vuelve a calcularse en vivo.' };
+}
+
+/** ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: marca pagada la semana ya aprobada de la cuadrilla. */
 export async function pagarEstiba(semana: string, cuadrilla: string): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('pagar_estiba', { p_semana: semana, p_cuadrilla: cuadrilla });

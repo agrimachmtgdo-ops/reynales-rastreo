@@ -7,11 +7,11 @@ import { horaCorta } from '@/lib/inspeccion';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import {
-  bs, lunesDe, PRESENTACIONES_ESTIBA, resumenSemana, semanaTerminada, sumarDias, sumarUnidades, textoSemana, textoTrabajos, textoUnidades,
+  bs, estadoDe, lunesDe, motivoNoCierra, PASOS_ESTADO, PRESENTACIONES_ESTIBA, sumaDiferencias, TEXTO_ESTADO, resumenSemana, semanaTerminada, sumarDias, sumarUnidades, textoSemana, textoTrabajos, textoUnidades,
   type Liquidacion, TEXTO_TIPO, TEXTO_UNIDAD_TRABAJO, type TarifasEn, type TipoCuadrilla, type UnidadTrabajo,
 } from '@/lib/estiba';
 import {
-  agregarAjusteEstiba, asignarCuadrillaVarios, fijarEstibaObligatoria, fijarTarifaDesde, guardarCuadrilla, guardarTrabajoEstiba, pagarEstiba,
+  agregarAjusteEstiba, aprobarEstiba, asignarCuadrillaVarios, cerrarEstiba, reabrirEstiba, fijarEstibaObligatoria, fijarTarifaDesde, guardarCuadrilla, guardarTrabajoEstiba, pagarEstiba,
   quitarAjusteEstiba, quitarTarifaEstiba,
 } from '../acciones';
 
@@ -68,8 +68,11 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   const enCurso = semana <= hoy && !terminada;
   const r = resumenSemana(filas, sinCuadrilla, tarifas);
   const { unidades, camiones, total, porPagar, pagado } = r;
-  const sinTarifa = filas.some((f) => f.sin_tarifa && !f.pagada_en);
-  const totalAjustes = filas.reduce((s, f) => s + (f.ajustes ?? []).reduce((x, a) => x + Number(a.monto), 0), 0);
+  const sinTarifa = filas.some((f) => f.sin_tarifa && estadoDe(f) === 'abierta');
+  // P2: «Ajustes» suma los ajustes de la semana y las diferencias que pasan de semanas anteriores.
+  const ajustesDe = (f: (typeof filas)[number]) => (f.ajustes ?? []).reduce((x, a) => x + Number(a.monto), 0) + sumaDiferencias(f);
+  const totalAjustes = filas.reduce((s, f) => s + ajustesDe(f), 0);
+  const cambiosDespues = filas.filter((f) => Number(f.cambios_despues ?? 0) !== 0);
   const signo = (n: number) => `${n > 0 ? '+' : '−'} ${bs(Math.abs(n))}`;
 
   return (
@@ -104,7 +107,11 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
               <small>{textoUnidades(unidades)}{filas.some((f) => f.detalle.some((d) => d.compartido_con)) ? ' · un camión con relevo cuenta 1 vez' : ''}</small></div>
             {ve && (
               <div className="cifra-estiba"><span>Pagadas</span><strong>{r.pagadas} de {r.externas}</strong>
-                <small>{pagado ? `${bs(pagado)} ya pagados` : porPagar ? `${bs(porPagar)} por pagar` : 'Sin pagos'}</small></div>
+                <small>{[
+                  r.porAprobar ? `${r.porAprobar} por aprobar` : '',
+                  r.listas ? `${r.listas} ${r.listas === 1 ? 'lista' : 'listas'} para pagar` : '',
+                  !r.porAprobar && !r.listas ? (pagado ? `${bs(pagado)} ya pagados` : porPagar ? `${bs(porPagar)} por pagar` : 'Sin pagos') : '',
+                ].filter(Boolean).join(' · ')}</small></div>
             )}
             <div className={`cifra-estiba${sinCuadrilla.length ? ' aviso' : ''}`}><span>Sin cuadrilla</span>
               <strong>{sinCuadrilla.length} {sinCuadrilla.length === 1 ? 'camión' : 'camiones'}</strong>
@@ -114,6 +121,13 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
           </div>
           {ve && sinTarifa && (
             <p className="clave-aviso">Falta la tarifa de alguna presentación o trabajo de esta semana: {permisos.esAdmin ? 'cárguela en «Tarifas»' : 'el administrador debe cargarla'} antes de pagar.</p>
+          )}
+          {ve && cambiosDespues.length > 0 && (
+            <p className="clave-aviso">Hubo cambios después de cerrar ({cambiosDespues.map((f) => `${f.nombre}: ${signo(Number(f.cambios_despues))}`).join(' · ')}).
+              No cambian lo congelado: pasan solos a la semana siguiente de cada cuadrilla.</p>
+          )}
+          {ve && terminada && sinCuadrilla.length > 0 && r.abiertas > 0 && (
+            <p className="clave-aviso">Para cerrar la semana, primero asigne la cuadrilla a {sinCuadrilla.length === 1 ? 'el camión' : `los ${sinCuadrilla.length} camiones`} sin cuadrilla.</p>
           )}
           {ve && liq?.tarifa_cambia && (
             <p className="nota-estimado">Una tarifa cambió a mitad de esta semana: cada camión se paga con la tarifa vigente el día de su cierre de carga.</p>
@@ -134,29 +148,44 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                   <table className="tabla-tarjetas tabla-estiba">
                     <thead><tr>
                       <th>Cuadrilla</th><th className="numero">Camiones</th><th className="numero">Unidades</th>
-                      {ve && <><th className="numero">Ajustes</th><th className="numero">Total</th></>}
+                      {ve && <><th className="numero">Ajustes y diferencias</th><th className="numero">A pagar</th></>}
                       <th className="numero">Estado</th>
                     </tr></thead>
                     <tbody>
                       {filas.map((f) => {
-                        const ajustes = (f.ajustes ?? []).reduce((s, a) => s + Number(a.monto), 0);
+                        const ajustes = ajustesDe(f);
+                        const estado = estadoDe(f);
+                        const noCierra = motivoNoCierra(f, terminada, sinCuadrilla.length);
                         return (
-                          <tr key={f.cuadrilla_id} className={f.pagada_en ? 'pagada' : undefined}>
+                          <tr key={f.cuadrilla_id} className={estado === 'pagada' ? 'pagada' : undefined}>
                             <td data-etiqueta="Cuadrilla"><strong>{f.nombre}</strong>{f.tipo === 'planta' && <span className="etiqueta etiqueta-planta">Planta</span>}<span className="detalle-celda">Jefe: {f.jefe}{f.tipo === 'planta' ? ' · no cobra estiba' : ''}</span></td>
                             <td data-etiqueta="Camiones" className="numero">{f.camiones}</td>
                             <td data-etiqueta="Unidades" className="numero">{textoUnidades(f.unidades)}</td>
                             {ve && <>
                               <td data-etiqueta="Ajustes" className={`numero ${ajustes > 0 ? 'texto-ok' : ajustes < 0 ? 'texto-descuento' : ''}`}>{ajustes ? signo(ajustes) : '—'}</td>
-                              <td data-etiqueta="Total" className="numero"><strong>{f.sin_tarifa && !f.pagada_en ? <span className="texto-alerta">Falta tarifa</span> : bs(f.total)}</strong></td>
+                              <td data-etiqueta="A pagar" className="numero"><strong>{f.sin_tarifa && estado === 'abierta' ? <span className="texto-alerta">Falta tarifa</span> : bs(f.total)}</strong></td>
                             </>}
                             <td data-etiqueta="Estado" className="numero">{f.tipo === 'planta'
                               ? <span className="etiqueta-estiba">No cobra estiba</span>
-                              : f.pagada_en
-                              ? <span className="etiqueta-estiba pagada">✓ Pagada<small>{horaCorta(f.pagada_en)}{f.pagada_por ? ` · ${f.pagada_por}` : ''}</small></span>
-                              : ve && terminada && !f.sin_tarifa
-                                ? <FormularioAccion accion={pagarEstiba.bind(null, semana, f.cuadrilla_id)} boton="✓ Pagar" claseBoton="boton boton-chico"
-                                    confirmar={`¿Ya se pagó ${bs(f.total)} a ${f.nombre}? La semana queda cerrada y no cambia más.`}><></></FormularioAccion>
-                                : <span className="etiqueta-estiba">{terminada ? 'Por pagar' : 'En curso'}</span>}</td>
+                              : <div className="estado-estiba">
+                                  <span className={`etiqueta-estiba ${estado}`}>{estado === 'pagada' ? '✓ ' : ''}{estado === 'abierta' && !terminada ? 'En curso' : TEXTO_ESTADO[estado]}
+                                    {estado === 'pagada' && f.pagada_en && <small>{horaCorta(f.pagada_en)}{f.pagada_por ? ` · ${f.pagada_por}` : ''}</small>}
+                                    {estado === 'aprobada' && f.aprobada_por && <small>por {f.aprobada_por}</small>}
+                                    {estado === 'cerrada' && f.cerrada_por && <small>por {f.cerrada_por}</small>}</span>
+                                  {ve && estado === 'abierta' && terminada && (noCierra
+                                    ? <small className="detalle-celda">{noCierra}</small>
+                                    : <FormularioAccion accion={cerrarEstiba.bind(null, semana, f.cuadrilla_id)} boton="Cerrar semana" claseBoton="boton boton-chico secundario"
+                                        confirmar={`¿Cerrar la semana de ${f.nombre} por ${bs(f.total)}? El detalle por camión queda congelado; los cambios posteriores pasan a la semana siguiente.`}><></></FormularioAccion>)}
+                                  {estado === 'cerrada' && f.puede_aprobar && (
+                                    <FormularioAccion accion={aprobarEstiba.bind(null, semana, f.cuadrilla_id)} boton="Aprobar" claseBoton="boton boton-chico"
+                                      confirmar={`¿Aprobar ${bs(f.total)} para ${f.nombre}?`}><></></FormularioAccion>
+                                  )}
+                                  {ve && estado === 'cerrada' && !f.puede_aprobar && <small className="detalle-celda">Falta aprobación (gerencia o administrador, no quien cerró)</small>}
+                                  {ve && estado === 'aprobada' && (
+                                    <FormularioAccion accion={pagarEstiba.bind(null, semana, f.cuadrilla_id)} boton="✓ Marcar pagada" claseBoton="boton boton-chico"
+                                      confirmar={`¿Ya se pagó ${bs(f.total)} a ${f.nombre}?`}><></></FormularioAccion>
+                                  )}
+                                </div>}</td>
                           </tr>
                         );
                       })}
@@ -175,9 +204,26 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
 
               {filas.length > 0 && (
                 <div className="detalles-estiba">
-                  {filas.map((f) => (
+                  {filas.map((f) => {
+                    const estado = estadoDe(f);
+                    const abierta = estado === 'abierta';
+                    return (
                     <details key={f.cuadrilla_id} className="detalle-estiba">
-                      <summary><strong>{f.nombre}</strong><span>{f.camiones} {f.camiones === 1 ? 'camión' : 'camiones'}{ve && f.ajustes?.length ? ` · ${f.ajustes.length} ${f.ajustes.length === 1 ? 'ajuste' : 'ajustes'}` : ''}</span><span className="accion-bloque">Ver detalle{ve && !f.pagada_en ? ' y ajustes' : ''}</span></summary>
+                      <summary><strong>{f.nombre}</strong><span>{f.camiones} {f.camiones === 1 ? 'camión' : 'camiones'}{ve && f.ajustes?.length ? ` · ${f.ajustes.length} ${f.ajustes.length === 1 ? 'ajuste' : 'ajustes'}` : ''}{ve && f.diferencias?.length ? ` · ${f.diferencias.length} ${f.diferencias.length === 1 ? 'diferencia' : 'diferencias'}` : ''}</span><span className="accion-bloque">Ver detalle{ve && abierta ? ' y ajustes' : ''}</span></summary>
+                      {f.tipo !== 'planta' && (
+                        <ol className="pasos-estado-estiba" aria-label="Estado de la semana">
+                          {PASOS_ESTADO.map((p, i) => (
+                            <li key={p} className={i < PASOS_ESTADO.indexOf(estado) ? 'hecho' : p === estado ? 'actual' : undefined}>{TEXTO_ESTADO[p]}</li>
+                          ))}
+                        </ol>
+                      )}
+                      {f.congelada && f.cerrada_en && (
+                        <p className="congelado-estiba">Detalle congelado al cerrar · {horaCorta(f.cerrada_en)}{f.cerrada_por ? ` · por ${f.cerrada_por}` : ''}
+                          {f.aprobada_en ? ` · aprobado ${horaCorta(f.aprobada_en)}${f.aprobada_por ? ` por ${f.aprobada_por}` : ''}` : ''}</p>
+                      )}
+                      {ve && Number(f.cambios_despues ?? 0) !== 0 && (
+                        <p className="nota-estimado">Cambios después del cierre: {signo(Number(f.cambios_despues))}. Se suman a la próxima semana de {f.nombre}.</p>
+                      )}
                       {f.detalle.length > 0 && (
                         <ul className="lista-simple">
                           {f.detalle.map((c) => (
@@ -194,7 +240,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                           {(f.ajustes ?? []).map((a) => (
                             <li key={a.id} className="ajuste-estiba">
                               <span>{a.monto > 0 ? 'Extra' : 'Descuento'} {bs(Math.abs(a.monto))}: {a.motivo}</span>
-                              {!f.pagada_en && (
+                              {abierta && (
                                 <FormularioAccion accion={quitarAjusteEstiba.bind(null, a.id)} boton="Quitar" claseBoton="boton boton-chico secundario"
                                   confirmar="¿Quitar este ajuste?"><></></FormularioAccion>
                               )}
@@ -202,7 +248,17 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                           ))}
                         </ul>
                       )}
-                      {ve && !f.pagada_en && (
+                      {ve && (f.diferencias ?? []).length > 0 && (
+                        <ul className="lista-simple">
+                          {(f.diferencias ?? []).map((d, i) => (
+                            <li key={i} className="ajuste-estiba diferencia-estiba">
+                              <span>Diferencia de la semana del {textoSemana(d.semana_origen)}: <strong className={d.monto > 0 ? 'texto-ok' : 'texto-descuento'}>{signo(Number(d.monto))}</strong>
+                                {' '}· {d.placa ?? 'Camión'}{d.mision ? ` · ${d.mision}` : ''}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {ve && abierta && (
                         <FormularioAccion accion={agregarAjusteEstiba.bind(null, semana, f.cuadrilla_id)} boton="Agregar ajuste" claseBoton="boton secundario" clase="form-ajuste">
                           <div className="rejilla rejilla-2">
                             <label>Monto (Bs) <Req /><input name="monto" inputMode="decimal" required placeholder="Ej. 50 o -20" autoComplete="off" /></label>
@@ -211,8 +267,15 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                           <p className="ayuda-campo">Positivo si es un extra; con «-» si es un descuento.</p>
                         </FormularioAccion>
                       )}
+                      {ve && (estado === 'cerrada' || estado === 'aprobada') && (
+                        <FormularioAccion accion={reabrirEstiba.bind(null, semana, f.cuadrilla_id)} boton="Reabrir semana" claseBoton="boton secundario" clase="form-ajuste">
+                          <label>Motivo para reabrir <Req /><input name="motivo" required minLength={5} maxLength={200} placeholder="Ej. faltaba un camión, conteo corregido" /></label>
+                          <p className="ayuda-campo">Vuelve a calcularse en vivo y habrá que cerrarla y aprobarla otra vez.</p>
+                        </FormularioAccion>
+                      )}
                     </details>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>

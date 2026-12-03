@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lunesDe, montoCuadrilla, montoEstiba, repartoRelevo, resumenSemana, semanaTerminada, textoSemana, textoUnidades, unidadesEstiba, type Unidades, montoTrabajos, textoTrabajos, fechaBolivia } from '../src/lib/estiba.ts';
+import { lunesDe, montoCuadrilla, montoEstiba, repartoRelevo, resumenSemana, semanaTerminada, textoSemana, textoUnidades, unidadesEstiba, type Unidades, montoTrabajos, textoTrabajos, fechaBolivia, estadoDe, motivoNoCierra, sumaDiferencias, type CuadrillaLiquidacion } from '../src/lib/estiba.ts';
 
 test('lunes de la semana', () => {
   assert.equal(lunesDe('2026-12-02'), '2026-11-30'); // miércoles
@@ -102,4 +102,38 @@ test('P1b: el estimado sin cuadrilla usa el monto de la base (tarifa del día y 
 test('P1b: fecha de Bolivia de un cierre (UTC−4)', () => {
   assert.equal(fechaBolivia('2026-12-02T03:30:00Z'), '2026-12-01');
   assert.equal(fechaBolivia('2026-12-02T04:30:00Z'), '2026-12-02');
+});
+
+// P2: estados de la semana y condiciones para cerrar.
+test('estadoDe: liquidaciones previas a P2 solo traen pagada_en', () => {
+  assert.equal(estadoDe({ pagada_en: '2026-12-01T12:00:00Z' }), 'pagada');
+  assert.equal(estadoDe({}), 'abierta');
+  assert.equal(estadoDe({ estado: 'aprobada', pagada_en: null }), 'aprobada');
+});
+
+test('motivoNoCierra: planta, en curso, sin cuadrilla, sin tarifa y lista para cerrar', () => {
+  const base: CuadrillaLiquidacion = { cuadrilla_id: 'q', nombre: 'Q', jefe: 'J', tipo: 'externa', camiones: 1, unidades: {}, sin_tarifa: false, detalle: [], estado: 'abierta' };
+  assert.match(motivoNoCierra({ ...base, tipo: 'planta' }, true, 0)!, /planta/);
+  assert.match(motivoNoCierra(base, false, 0)!, /no terminó/);
+  assert.match(motivoNoCierra(base, true, 2)!, /2 camiones sin cuadrilla/);
+  assert.match(motivoNoCierra({ ...base, sin_tarifa: true }, true, 0)!, /tarifa/);
+  assert.match(motivoNoCierra({ ...base, estado: 'cerrada' }, true, 0)!, /Ya está cerrada/);
+  assert.equal(motivoNoCierra(base, true, 0), null);
+});
+
+test('resumenSemana cuenta por aprobar, listas para pagar y pagadas (planta fuera)', () => {
+  const q = (id: string, estado: CuadrillaLiquidacion['estado'], total: number, tipo: 'externa' | 'planta' = 'externa'): CuadrillaLiquidacion =>
+    ({ cuadrilla_id: id, nombre: id, jefe: 'J', tipo, camiones: 1, unidades: {}, sin_tarifa: false, detalle: [], estado, total });
+  const r = resumenSemana([q('a', 'cerrada', 100), q('b', 'aprobada', 200), q('c', 'pagada', 50), q('d', 'abierta', 10), q('p', 'cerrada', 0, 'planta')], [], {});
+  assert.equal(r.porAprobar, 1);
+  assert.equal(r.listas, 1);
+  assert.equal(r.abiertas, 1);
+  assert.equal(r.pagadas, 1);
+  assert.equal(r.pagado, 50);
+  assert.equal(r.porPagar, 310);
+});
+
+test('sumaDiferencias redondea a centavos', () => {
+  assert.equal(sumaDiferencias({ diferencias: [{ semana_origen: '2026-11-23', placa: null, mision: null, monto: 14.006, motivo: null }, { semana_origen: '2026-11-23', placa: null, mision: null, monto: -4, motivo: null }] }), 10.01);
+  assert.equal(sumaDiferencias({}), 0);
 });
