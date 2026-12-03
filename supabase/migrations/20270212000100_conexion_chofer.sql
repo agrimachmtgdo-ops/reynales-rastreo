@@ -6,7 +6,7 @@
 --    activo y si el teléfono tenía datos móviles.
 --  * A las 4 h sin contacto (ajustable) se registra una incidencia «sin_contacto» en el
 --    historial del camión; una sola vez por cada silencio.
--- Reversión: supabase/revertir/20270211000100_conexion_chofer.sql
+-- Reversión: supabase/revertir/20270212000100_conexion_chofer.sql
 set search_path = public, extensions;
 
 alter table public.asignaciones

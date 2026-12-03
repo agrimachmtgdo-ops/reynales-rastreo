@@ -1,4 +1,4 @@
--- Reversión de 20270211000100_conexion_chofer.sql (alertas de conexión del chofer, E1).
+-- Reversión de 20270212000100_conexion_chofer.sql (alertas de conexión del chofer, E1).
 -- Vuelve registrar_posiciones_v2 como en A4 (20270110000100_avisos_despacho) y quita columnas, funciones, tarea y configuración.
 -- Las incidencias «sin_contacto» ya registradas quedan en el historial.
 set search_path = public, extensions;
