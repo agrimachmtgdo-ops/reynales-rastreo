@@ -4630,3 +4630,34 @@ h1 .chip-prioridad { font-size: 13px; }
 }
 .tabla-historial-cuadrilla tr.fila-semana-abierta td { background: #fbfaf6; }
 .pagina-cuadrilla-estiba > .clave-aviso { margin: 0; }
+
+/* ---------------------------------------------------------------------------
+   Flujo comercial V0 · condiciones y documentos del pedido (diseño «Ficha del pedido - V0»)
+   --------------------------------------------------------------------------- */
+.seccion-comercial { padding: 20px 24px; }
+.rejilla-comercial { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 24px; align-items: start; }
+@media (max-width: 900px) { .rejilla-comercial { grid-template-columns: 1fr; } }
+.bloque-comercial { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.bloque-documentos { border-left: 1px solid var(--borde); padding-left: 24px; }
+@media (max-width: 900px) { .bloque-documentos { border-left: 0; padding-left: 0; border-top: 1px solid var(--borde); padding-top: 16px; } }
+.cabecera-comercial { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cabecera-comercial h2 { margin: 0; font-size: 20px; }
+.chip-privado { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 10px; border-radius: 6px; background: #efe5d6; color: var(--cafe); font-size: 12px; font-weight: 600; }
+.cifras-comercial { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 720px) { .cifras-comercial { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cifras-comercial > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: var(--superficie-suave); border: 1px solid var(--borde); border-radius: 10px; min-width: 0; }
+.cifras-comercial span { font-size: 13px; color: var(--gris); }
+.cifras-comercial strong { font-size: 18px; color: var(--tinta); overflow-wrap: anywhere; }
+.cifras-comercial small { font-size: 12px; color: var(--gris); }
+.datos-comercial { margin: 0; }
+.editar-comercial .form-comercial { margin-top: 10px; }
+.lista-documentos-comerciales { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lista-documentos-comerciales > li { background: var(--superficie-suave); border: 1px solid var(--borde); border-radius: 10px; padding: 8px 12px; }
+.lista-documentos-comerciales a { display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: var(--tinta); }
+.lista-documentos-comerciales a:hover strong { text-decoration: underline; }
+.lista-documentos-comerciales small { font-size: 12px; color: var(--gris); }
+.lista-documentos-comerciales .huella { font-family: ui-monospace, monospace; }
+.anular-documento summary { font-size: 13px; color: var(--rojo); cursor: pointer; margin-top: 4px; }
+.form-documento-comercial fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.form-documento-comercial label { display: flex; flex-direction: column; gap: 4px; }
+.nota-privada { font-size: 12px; margin: 0; }

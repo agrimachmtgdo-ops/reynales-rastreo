@@ -1,0 +1,84 @@
+'use server';
+import { createHash } from 'node:crypto';
+import { revalidatePath } from 'next/cache';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { esTipoDocumento, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
+import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+
+/** Flujo comercial V0 · condiciones y documentos del pedido (solo administrador y comercial del cliente). */
+
+const texto = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+};
+/** Acepta «395», «395,50» o «1.395,50». */
+const numero = (v: string | null): number | null => {
+  if (!v) return null;
+  const n = Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v);
+  return Number.isFinite(n) ? n : null;
+};
+
+function mensajeComercial(m: string): string {
+  if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración del flujo comercial (V0).';
+  return m;
+}
+
+export async function guardarCondiciones(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const precio = numero(texto(f, 'precio_t'));
+  const terminos = texto(f, 'terminos_pago');
+  const medio = texto(f, 'medio_pago');
+  const seguro = texto(f, 'seguro');
+  if (!precio || precio <= 0) return { ok: false, mensaje: 'Anote el precio por tonelada.', campo: 'precio_t', errorCampo: 'Dato obligatorio.' };
+  if (!TERMINOS_PAGO.some((t) => t.id === terminos)) return { ok: false, mensaje: 'Elija los términos de pago.', campo: 'terminos_pago', errorCampo: 'Dato obligatorio.' };
+  if (!MEDIOS_PAGO_COMERCIAL.some((m) => m.id === medio)) return { ok: false, mensaje: 'Elija el medio de pago.', campo: 'medio_pago', errorCampo: 'Dato obligatorio.' };
+  if (seguro && !SEGUROS.some((s) => s.id === seguro)) return { ok: false, mensaje: 'Elija quién paga el seguro.', campo: 'seguro' };
+  const datos = {
+    precio_t: precio,
+    moneda: texto(f, 'moneda') === 'BOB' ? 'BOB' : 'USD',
+    tipo_cambio: numero(texto(f, 'tipo_cambio')),
+    terminos_pago: terminos,
+    anticipo_pct: numero(texto(f, 'anticipo_pct')),
+    saldo_dias: numero(texto(f, 'saldo_dias')),
+    medio_pago: medio,
+    seguro: seguro ?? 'comprador',
+    tolerancia_pct: numero(texto(f, 'tolerancia_pct')),
+    nota: texto(f, 'nota'),
+  };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_condiciones_pedido', { p_pedido: pedido, p_datos: datos });
+  if (error) return { ok: false, mensaje: mensajeComercial(error.message) };
+  revalidatePath(`/pedidos/${pedido}`);
+  return { ok: true, mensaje: 'Condiciones comerciales guardadas.' };
+}
+
+export interface DatosDocumentoComercial { tipo: string; descripcion: string | null; ruta: string; mime: string }
+
+/**
+ * Registra un documento ya subido al almacenamiento «comercial». La huella SHA-256 se calcula aquí, en el
+ * servidor, sobre el archivo tal como quedó guardado (no sobre lo que diga el navegador).
+ */
+export async function registrarDocumentoComercial(pedido: string, d: DatosDocumentoComercial): Promise<{ ok: boolean; mensaje: string }> {
+  if (!esTipoDocumento(d.tipo)) return { ok: false, mensaje: 'Elija qué documento es.' };
+  if (!d.ruta.startsWith(`pedidos/${pedido}/`)) return { ok: false, mensaje: 'La ruta del archivo no corresponde a este pedido.' };
+  const supabase = await crearClienteServidor();
+  const { data: archivo, error: e1 } = await supabase.storage.from('comercial').download(d.ruta);
+  if (e1 || !archivo) return { ok: false, mensaje: 'No se pudo leer el archivo subido. Vuelva a intentarlo.' };
+  const bytes = Buffer.from(await archivo.arrayBuffer());
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const { error } = await supabase.rpc('registrar_documento_comercial', {
+    p_pedido: pedido, p_tipo: d.tipo, p_descripcion: d.descripcion, p_ruta: d.ruta, p_sha256: sha256, p_bytes: bytes.length, p_mime: d.mime,
+  });
+  if (error) return { ok: false, mensaje: mensajeComercial(error.message) };
+  revalidatePath(`/pedidos/${pedido}`);
+  return { ok: true, mensaje: 'Documento guardado con su huella.' };
+}
+
+export async function anularDocumentoComercial(pedido: string, documento: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo de la anulación.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_documento_comercial', { p_id: documento, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: mensajeComercial(error.message) };
+  revalidatePath(`/pedidos/${pedido}`);
+  return { ok: true, mensaje: 'Documento anulado. Queda en el historial.' };
+}

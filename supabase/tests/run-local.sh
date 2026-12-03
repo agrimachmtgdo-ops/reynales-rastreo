@@ -62,6 +62,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270207000100_tipo_cambio_diario.sql ]] && continue
   [[ "$f" == *20270208000100_estiba_pago.sql ]] && continue
   [[ "$f" == *20270209000100_estiba_anticipos.sql ]] && continue
+  [[ "$f" == *20270210000100_comercial_pedido.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -521,4 +522,15 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270209000100_estiba_anticipos.sql 2>/dev/
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('ajustes_estiba', 'liquidaciones_estiba') and column_name in ('tipo', 'saldo_bs', 'anticipos_bs')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select pronargs from pg_proc where proname = 'agregar_ajuste_estiba'" | grep -qx 4
 "${PSQL[@]}" -d "$DB" -f migrations/20270209000100_estiba_anticipos.sql
+echo "→ flujo comercial V0: condiciones y documentos del pedido"
+"${PSQL[@]}" -d "$DB" -f migrations/20270210000100_comercial_pedido.sql
+"${PSQL[@]}" -d "$DB" -f tests/151_comercial_pedido.sql
+echo "→ ida y vuelta de la reversión de V0 (se detiene si hay datos)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.condiciones_pedido (pedido_id, precio_t, terminos_pago, medio_pago) select id, 1, 'anticipado', 'transferencia' from public.pedidos limit 1" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20270210000100_comercial_pedido.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.condiciones_pedido" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270210000100_comercial_pedido.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('condiciones_pedido', 'documentos_comerciales', 'historial_condiciones_pedido')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from storage.buckets where id = 'comercial'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270210000100_comercial_pedido.sql
 echo "✔ Todas las pruebas pasaron"
