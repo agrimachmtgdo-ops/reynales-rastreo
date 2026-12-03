@@ -47,7 +47,7 @@ function CamposParametro({ p, momento }: { p?: Parametro; momento: Momento }) {
       </label>
       <label className="casilla casilla-secundaria">
         <input type="checkbox" name="retiene" defaultChecked={p?.retiene ?? false} />
-        <span>Fuera de límite retiene el lote<span className="ayuda-campo">Ej. insectos vivos o semillas tóxicas. Si no se marca, solo pide el motivo para liberar.</span></span>
+        <span>Rechazo: fuera de límite retiene el lote<span className="ayuda-campo">Ej. humedad, aflatoxinas o insectos vivos. Si no se marca es «evaluación»: se libera escribiendo el motivo.</span></span>
       </label>
     </>
   );
@@ -59,10 +59,15 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: productos }] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('productos').select('id, nombre, control_rojo_fenol, control_fisico').eq('activo', true).order('nombre'),
+    supabase.from('productos').select('id, nombre, control_rojo_fenol, control_fisico, producto_base_id').eq('activo', true).order('nombre'),
   ]);
   const lista = productos ?? [];
-  const elegido = lista.find((p) => p.id === producto) ?? lista[0];
+  const pedido = lista.find((p) => p.id === producto) ?? lista.find((p) => !p.producto_base_id) ?? lista[0];
+  // Las variantes (C-1, C-2…) no tienen plantilla propia: usan la de su producto base.
+  const elegido = (pedido?.producto_base_id && lista.find((p) => p.id === pedido.producto_base_id)) || pedido;
+  const variante = pedido && pedido.id !== elegido?.id ? pedido : null;
+  const variantes = lista.filter((p) => p.producto_base_id && p.producto_base_id === elegido?.id);
+  const nombreDe = (id: string | null) => lista.find((p) => p.id === id)?.nombre ?? '';
   const { data: params } = elegido
     ? await supabase.from('parametros_analisis').select('*').eq('producto_id', elegido.id).order('orden').order('nombre')
     : { data: [] };
@@ -80,12 +85,26 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
       {lista.length > 1 && (
         <nav className="pastillas" aria-label="Producto">
           {lista.map((p) => (
-            <Link key={p.id} href={`/lotes/plantillas?producto=${p.id}`} className={`pastilla ${p.id === elegido?.id ? 'activa' : ''}`} aria-current={p.id === elegido?.id ? 'page' : undefined}>
-              {p.nombre}
+            <Link key={p.id} href={`/lotes/plantillas?producto=${p.id}`} className={`pastilla ${p.id === pedido?.id ? 'activa' : ''}`} aria-current={p.id === pedido?.id ? 'page' : undefined}>
+              {p.nombre}{p.producto_base_id && nombreDe(p.producto_base_id) ? <span className="detalle"> · usa {nombreDe(p.producto_base_id)}</span> : null}
             </Link>
           ))}
         </nav>
       )}
+
+      {elegido && (variante || variantes.length > 0) && (
+        <div className="aviso-plantilla" role="note">
+          <strong>Una sola plantilla para {elegido.nombre}{variantes.length ? " y todas sus clases" : ""}.</strong>{' '}
+          {variante ? `${variante.nombre} no tiene plantilla propia: sus lotes usan la de ${elegido.nombre}. ` : ''}
+          {variantes.length > 0 && `La usan también ${variantes.map((v) => v.nombre).join(', ')}. `}
+          Un cambio aquí vale para todas las clases.
+        </div>
+      )}
+
+      <p className="leyenda-reglas">
+        <span><span className="etiqueta-estado pendiente">Rechazo</span> fuera de límite retiene el lote y no se puede liberar.</span>
+        <span><span className="etiqueta-estado alerta">Evaluación</span> se puede liberar escribiendo el motivo.</span>
+      </p>
 
       {elegido && (
         <p className="detalle">
@@ -96,38 +115,49 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
 
       {elegido && momentos.map((m) => {
         const deMomento = parametros.filter((p) => p.momento === m);
+        const activos = deMomento.filter((p) => p.activo);
+        const inactivos = deMomento.filter((p) => !p.activo);
+        const filas = (ps: Parametro[]) => ps.map((p) => (
+          <tr key={p.id} className={p.activo ? undefined : 'inactivo'}>
+            <td data-etiqueta="Parámetro"><strong>{p.nombre}</strong>{p.referencia && <div className="detalle">{p.referencia}</div>}</td>
+            <td data-etiqueta="Límite">{textoLimite(p)}</td>
+            <td data-etiqueta="Si no cumple">
+              {p.retiene ? <span className="etiqueta-estado pendiente">Rechazo</span> : <span className="etiqueta-estado alerta">Evaluación</span>}
+              {p.obligatorio && <div className="detalle">Obligatorio</div>}
+            </td>
+            {edita && (
+              <td data-etiqueta="Acciones" className="no-imprimir">
+                <details className="agregar">
+                  <summary>Editar</summary>
+                  <FormularioAccion accion={guardarParametro.bind(null, p.id, elegido.id)} boton="Guardar" cancelar clase="form-ajuste">
+                    <CamposParametro p={p} momento={m} />
+                  </FormularioAccion>
+                </details>
+                <FormularioAccion accion={alternarParametro.bind(null, p.id, !p.activo)} boton={p.activo ? 'Quitar' : 'Activar'} claseBoton="boton secundario"
+                  confirmar={p.activo ? `¿Quitar «${p.nombre}» de la plantilla? Los análisis anteriores lo siguen mostrando.` : undefined}>
+                  <></>
+                </FormularioAccion>
+              </td>
+            )}
+          </tr>
+        ));
+        const tabla = (ps: Parametro[]) => (
+          <div className="tabla-desplazable">
+            <table className="tabla-tarjetas tabla-pedidos">
+              <thead><tr><th>Parámetro</th><th>Límite</th><th>Si no cumple</th>{edita && <th />}</tr></thead>
+              <tbody>{filas(ps)}</tbody>
+            </table>
+          </div>
+        );
         return (
           <section key={m} className="seccion-calidad">
-            <h2>{NOMBRE_MOMENTO[m]}</h2>
-            {deMomento.length === 0 ? <p className="detalle">Sin parámetros.</p> : (
-              <div className="tabla-desplazable">
-                <table className="tabla-tarjetas tabla-pedidos">
-                  <thead><tr><th>Parámetro</th><th>Límite</th><th>Regla</th>{edita && <th />}</tr></thead>
-                  <tbody>
-                    {deMomento.map((p) => (
-                      <tr key={p.id} className={p.activo ? undefined : 'inactivo'}>
-                        <td data-etiqueta="Parámetro"><strong>{p.nombre}</strong>{!p.activo && <div className="detalle">Quitado de la plantilla</div>}</td>
-                        <td data-etiqueta="Límite">{textoLimite(p)}</td>
-                        <td data-etiqueta="Regla">{[p.obligatorio && 'Obligatorio', p.retiene && 'Retiene el lote'].filter(Boolean).join(' · ') || '—'}</td>
-                        {edita && (
-                          <td data-etiqueta="Acciones" className="no-imprimir">
-                            <details className="agregar">
-                              <summary>Editar</summary>
-                              <FormularioAccion accion={guardarParametro.bind(null, p.id, elegido.id)} boton="Guardar" cancelar clase="form-ajuste">
-                                <CamposParametro p={p} momento={m} />
-                              </FormularioAccion>
-                            </details>
-                            <FormularioAccion accion={alternarParametro.bind(null, p.id, !p.activo)} boton={p.activo ? 'Quitar' : 'Activar'} claseBoton="boton secundario"
-                              confirmar={p.activo ? `¿Quitar «${p.nombre}» de la plantilla? Los análisis anteriores lo siguen mostrando.` : undefined}>
-                              <></>
-                            </FormularioAccion>
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            <h2>{NOMBRE_MOMENTO[m]} <span className="detalle">· {activos.length} {activos.length === 1 ? 'parámetro' : 'parámetros'}</span></h2>
+            {activos.length === 0 ? <p className="detalle">Sin parámetros.</p> : tabla(activos)}
+            {inactivos.length > 0 && (
+              <details className="agregar">
+                <summary>Quitados de la plantilla ({inactivos.length})</summary>
+                {tabla(inactivos)}
+              </details>
             )}
           </section>
         );

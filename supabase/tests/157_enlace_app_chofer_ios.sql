@@ -19,8 +19,8 @@ create function pg_temp.como(usuario uuid) returns void language sql as $$
 $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text), pg_temp.como(uuid) to authenticated, anon;
 
-insert into auth.users (email) values ('adm156@reynales.test') returning id as adm \gset
-insert into auth.users (email) values ('log156@reynales.test') returning id as log \gset
+insert into auth.users (email) values ('adm157@reynales.test') returning id as adm \gset
+insert into auth.users (email) values ('log157@reynales.test') returning id as log \gset
 update public.usuarios set activo = true, perfiles = '{administrador}' where id = :'adm';
 update public.usuarios set activo = true, perfiles = '{logistica}' where id = :'log';
 
@@ -63,4 +63,4 @@ select public.fijar_enlace_app_chofer_ios('');
 select pg_temp.verificar((select enlace from public.enlace_app_chofer_ios()) is null, 'vacío quita el enlace');
 reset role;
 
-delete from auth.users where email in ('adm156@reynales.test', 'log156@reynales.test');
+delete from auth.users where email in ('adm157@reynales.test', 'log157@reynales.test');

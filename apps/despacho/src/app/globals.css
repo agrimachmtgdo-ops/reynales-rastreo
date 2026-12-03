@@ -3571,6 +3571,20 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .tabla-valores .num { text-align: right; }
 .tabla-valores tr.fuera td { color: var(--rojo); background: #fdf0ee; font-weight: 600; }
 .aviso-fuera { background: #fbe4e1; color: var(--rojo); border-left: 4px solid var(--rojo); padding: 10px 12px; border-radius: 6px; font-weight: 600; margin: 8px 0; }
+/* Ficha IR-FT-001 (soya): rechazo / evaluación y aflatoxinas en 3 etapas */
+.tabla-valores tr.fuera-evaluacion td { color: #7a5a00; background: #fff8e1; font-weight: 600; }
+.etiquetas-calidad { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.etapa-muestra { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 6px; }
+.muestras-aflatoxinas { margin: 8px 0 4px; }
+.muestras-aflatoxinas ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.muestras-aflatoxinas li { display: grid; gap: 2px; align-content: start; padding: 10px 12px; border: 1px solid var(--borde); border-left-width: 4px; border-radius: 8px; background: var(--superficie); font-size: 13.5px; min-width: 0; }
+.muestras-aflatoxinas li.pendiente { border-left-color: var(--dorado); background: #fffaf0; }
+.muestras-aflatoxinas li.ok { border-left-color: var(--verde); }
+.muestras-aflatoxinas li.fuera { border-left-color: var(--rojo); background: #fdf0ee; }
+.muestras-aflatoxinas .nombre-etapa { font-weight: 700; color: var(--cafe); }
+@media (max-width: 560px) { .muestras-aflatoxinas ul { grid-template-columns: 1fr; } }
+.aviso-plantilla { background: #eef7f1; border-left: 4px solid var(--verde); padding: 10px 12px; border-radius: 6px; margin: 8px 0 12px; }
+.leyenda-reglas { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 4px 0 8px; font-size: 13.5px; }
 .form-calidad { display: grid; gap: 12px; margin-top: 10px; }
 .form-calidad label { display: flex; flex-direction: column; gap: 6px; }
 .resultado-calidad { border: 0; padding: 0; margin: 0; }

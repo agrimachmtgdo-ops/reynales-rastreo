@@ -32,19 +32,31 @@ function Archivos({ rutas, enlaces, texto }: { rutas: string[]; enlaces: Map<str
   );
 }
 
+/** Los valores se guardan con el id del parámetro; los registros antiguos pueden traer el nombre. */
+function valorDe(a: AnalisisLote, p: Parametro): unknown {
+  if (Object.prototype.hasOwnProperty.call(a.valores, p.id)) return a.valores[p.id];
+  if (Object.prototype.hasOwnProperty.call(a.valores, p.nombre)) return a.valores[p.nombre];
+  return undefined;
+}
+
+const NOMBRE_ETAPA: Record<string, string> = { inicio: 'Inicio', medio: 'Medio', final: 'Final' };
+const ETAPAS = ['inicio', 'medio', 'final'] as const;
+
 function TablaValores({ a, parametros }: { a: AnalisisLote; parametros: Parametro[] }) {
-  const usados = parametros.filter((p) => p.momento === a.tipo && Object.prototype.hasOwnProperty.call(a.valores, p.nombre));
-  const extra = Object.keys(a.valores).filter((n) => !usados.some((p) => p.nombre === n));
+  const usados = parametros.filter((p) => p.momento === a.tipo && valorDe(a, p) !== undefined);
+  const extra = Object.keys(a.valores).filter((k) => !usados.some((p) => p.id === k || p.nombre === k));
+  const rechazo = a.fuera_rechazo ?? [];
   return (
     <table className="tabla-valores">
       <thead><tr><th>Parámetro</th><th className="num">Valor</th><th>Límite</th></tr></thead>
       <tbody>
         {usados.map((p) => {
           const fuera = a.fuera_limite.includes(p.nombre);
+          const esRechazo = fuera && rechazo.includes(p.nombre);
           return (
-            <tr key={p.id} className={fuera ? 'fuera' : undefined}>
+            <tr key={p.id} className={fuera ? (esRechazo ? 'fuera' : 'fuera-evaluacion') : undefined}>
               <td>{p.nombre}</td>
-              <td className="num">{textoValor(p, a.valores[p.nombre])}{fuera && <strong> · fuera</strong>}</td>
+              <td className="num">{textoValor(p, valorDe(a, p))}{fuera && <strong> · {esRechazo ? 'rechazo' : 'evaluación'}</strong>}</td>
               <td>{textoLimite(p)}</td>
             </tr>
           );
@@ -57,6 +69,49 @@ function TablaValores({ a, parametros }: { a: AnalisisLote; parametros: Parametr
   );
 }
 
+/** Etiqueta del resultado de un análisis: rechazo (rojo), evaluación (ámbar) o dentro de límite. */
+function EtiquetaResultado({ a }: { a: AnalisisLote }) {
+  const rechazo = (a.fuera_rechazo ?? []).length;
+  const evaluacion = a.fuera_limite.length - rechazo;
+  if (!a.fuera_limite.length) return <span className="etiqueta-estado ok">Dentro de límite</span>;
+  return (
+    <>
+      {rechazo > 0 && <span className="etiqueta-estado pendiente">{rechazo} en rechazo</span>}
+      {evaluacion > 0 && <span className="etiqueta-estado alerta">{evaluacion} en evaluación</span>}
+    </>
+  );
+}
+
+/** Aflatoxinas en 3 muestras (inicio, medio y final del lote): la última de cada etapa. */
+function MuestrasAflatoxinas({ certificados, parametros }: { certificados: AnalisisLote[]; parametros: Parametro[] }) {
+  const aflatoxinas = parametros.filter((p) => p.momento === 'laboratorio' && /aflatoxina/i.test(p.nombre));
+  const hechas = ETAPAS.filter((e) => certificados.some((a) => a.etapa === e)).length;
+  return (
+    <div className="muestras-aflatoxinas" aria-label="Aflatoxinas por etapa">
+      <p className="detalle"><strong>Aflatoxinas: {hechas} de 3 muestras.</strong> La ficha pide una muestra al inicio, al medio y al final del lote; sin las 3 no se libera.</p>
+      <ul>
+        {ETAPAS.map((e) => {
+          const a = certificados.find((x) => x.etapa === e);
+          const fuera = a ? aflatoxinas.some((p) => a.fuera_limite.includes(p.nombre)) : false;
+          return (
+            <li key={e} className={!a ? 'pendiente' : fuera ? 'fuera' : 'ok'}>
+              <span className="nombre-etapa">{NOMBRE_ETAPA[e]}</span>
+              {!a ? <span className="detalle">Pendiente</span> : (
+                <>
+                  {aflatoxinas.map((p) => (
+                    <span key={p.id} className="valor-etapa">{p.nombre}: <strong>{valorDe(a, p) === undefined ? '—' : textoValor(p, valorDe(a, p))}</strong></span>
+                  ))}
+                  <span className="detalle">{formatoHora(a.creado_en)}</span>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function ListaAnalisis({ lista, parametros, enlaces }: { lista: AnalisisLote[]; parametros: Parametro[]; enlaces: Map<string, string> }) {
   if (!lista.length) return <p className="detalle">Todavía no hay registros.</p>;
   return (
@@ -64,9 +119,8 @@ function ListaAnalisis({ lista, parametros, enlaces }: { lista: AnalisisLote[]; 
       {lista.map((a) => (
         <li key={a.id}>
           <div className="fila-calidad">
-            <span className={`etiqueta-estado ${a.fuera_limite.length ? 'pendiente' : 'ok'}`}>
-              {a.fuera_limite.length ? `${a.fuera_limite.length} fuera de límite` : 'Dentro de límite'}
-            </span>
+            {a.etapa && <span className="etiqueta-estado gris">Muestra {(NOMBRE_ETAPA[a.etapa] ?? a.etapa).toLowerCase()}</span>}
+            <EtiquetaResultado a={a} />
             <span className="detalle">
               {formatoHora(a.creado_en)} · {a.usuario?.nombre ?? '—'}
               {a.laboratorio && <> · {a.laboratorio}</>}{a.numero_informe && <> · informe {a.numero_informe}</>}
@@ -83,10 +137,17 @@ function ListaAnalisis({ lista, parametros, enlaces }: { lista: AnalisisLote[]; 
 
 type Requisito = Calidad['requisitos'][number];
 
+/** Borde de la sección: dorado sin registro, rojo con rechazo, ámbar con solo evaluación, verde dentro de límite. */
+function tonoAnalisis(a: AnalisisLote | undefined): 'dorado' | 'rojo' | 'verde' {
+  if (!a) return 'dorado';
+  if ((a.fuera_rechazo ?? []).length) return 'rojo';
+  return a.fuera_limite.length ? 'dorado' : 'verde';
+}
+
 /** Ancla de la sección donde se completa cada requisito. */
 function anclaRequisito(texto: string): string | null {
   if (/rojo fenol|crudo/i.test(texto)) return '#rojo-fenol';
-  if (/laboratorio|certificado/i.test(texto)) return '#certificado';
+  if (/laboratorio|certificado|aflatoxina/i.test(texto)) return '#certificado';
   if (/planta|f[ií]sico/i.test(texto)) return '#control-fisico';
   return null;
 }
@@ -129,7 +190,7 @@ export function ResumenCalidad({ estado, requisitos }: { estado: string; requisi
  * Columna principal: controles y lo que llegue en children (movimientos). Columna lateral: decisión e historial.
  */
 export default function CalidadLote({
-  loteId, estado, registradoEn, controlRojoFenol, intervaloMin, controlFisico, calidad, puedeRegistrar, hoy, children,
+  loteId, estado, registradoEn, controlRojoFenol, intervaloMin, controlFisico, muestreoEtapas = false, calidad, puedeRegistrar, hoy, children,
 }: {
   loteId: string;
   estado: string;
@@ -137,6 +198,8 @@ export default function CalidadLote({
   controlRojoFenol: boolean;
   intervaloMin: number;
   controlFisico: boolean;
+  /** Aflatoxinas con 3 muestras (inicio, medio, final): cada certificado lleva su etapa. */
+  muestreoEtapas?: boolean;
   calidad: Calidad;
   puedeRegistrar: boolean;
   hoy: string;
@@ -202,11 +265,10 @@ export default function CalidadLote({
         )}
 
         {controlFisico && (
-          <section id="control-fisico" className={`seccion-calidad seccion-lote borde-${!ultimoControl ? 'dorado' : ultimoControl.fuera_limite.length ? 'rojo' : 'verde'}`} aria-label="Control en planta">
+          <section id="control-fisico" className={`seccion-calidad seccion-lote borde-${tonoAnalisis(ultimoControl)}`} aria-label="Control en planta">
             <div className="cabeza-seccion-lote">
               <h3>Control físico en planta</h3>
-              {!ultimoControl ? <span className="etiqueta-estado alerta">Pendiente</span>
-                : <span className={`etiqueta-estado ${ultimoControl.fuera_limite.length ? 'pendiente' : 'ok'}`}>{ultimoControl.fuera_limite.length ? `${ultimoControl.fuera_limite.length} fuera de límite` : 'Dentro de límite'}</span>}
+              {!ultimoControl ? <span className="etiqueta-estado alerta">Pendiente</span> : <span className="etiquetas-calidad"><EtiquetaResultado a={ultimoControl} /></span>}
             </div>
             {planta.length === 0 && <p className="detalle">El producto no tiene parámetros de planta. Agréguelos en Plantillas de análisis.</p>}
             {controles.length > 0 && <ListaAnalisis lista={controles} parametros={parametros} enlaces={enlaces} />}
@@ -220,17 +282,18 @@ export default function CalidadLote({
           </section>
         )}
 
-        <section id="certificado" className={`seccion-calidad seccion-lote borde-${!ultimoCert ? 'dorado' : ultimoCert.fuera_limite.length ? 'rojo' : 'verde'}`} aria-label="Laboratorio">
+        <section id="certificado" className={`seccion-calidad seccion-lote borde-${tonoAnalisis(ultimoCert)}`} aria-label="Laboratorio">
           <div className="cabeza-seccion-lote">
             <h3>Certificado del laboratorio</h3>
-            {!ultimoCert ? <span className="etiqueta-estado alerta">Pendiente</span>
-              : <span className={`etiqueta-estado ${ultimoCert.fuera_limite.length ? 'pendiente' : 'ok'}`}>{ultimoCert.fuera_limite.length ? `${ultimoCert.fuera_limite.length} fuera de límite` : 'Dentro de límite'}</span>}
+            {!ultimoCert ? <span className="etiqueta-estado alerta">Pendiente</span> : <span className="etiquetas-calidad"><EtiquetaResultado a={ultimoCert} /></span>}
           </div>
+          {muestreoEtapas && <MuestrasAflatoxinas certificados={certificados} parametros={parametros} />}
           {certificados.length > 0 && <ListaAnalisis lista={certificados} parametros={parametros} enlaces={enlaces} />}
           {puedeRegistrar && (
             <details className="registro-calidad" open={certificados.length === 0 && estado !== 'liberado'}>
               <summary>{certificados.length ? 'Subir otro certificado' : 'Subir certificado'}</summary>
-              <FormularioAnalisis loteId={loteId} tipo="laboratorio" parametros={laboratorio} hoy={hoy} registrar={registrarAnalisis} />
+              <FormularioAnalisis loteId={loteId} tipo="laboratorio" parametros={laboratorio} hoy={hoy} etapas={muestreoEtapas}
+                hechas={muestreoEtapas ? ETAPAS.filter((e) => certificados.some((a) => a.etapa === e)) : []} registrar={registrarAnalisis} />
             </details>
           )}
           {certificados.length === 0 && !puedeRegistrar && <p className="detalle">Todavía no hay certificado.</p>}
