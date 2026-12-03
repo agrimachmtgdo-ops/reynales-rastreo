@@ -4628,3 +4628,5 @@ h1 .chip-prioridad { font-size: 13px; }
   .enlace-historial { margin-left: 0; }
   .linea-planta > summary { padding: 10px 14px; flex-wrap: wrap; }
 }
+.tabla-historial-cuadrilla tr.fila-semana-abierta td { background: #fbfaf6; }
+.pagina-cuadrilla-estiba > .clave-aviso { margin: 0; }
