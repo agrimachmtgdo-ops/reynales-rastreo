@@ -4,7 +4,7 @@ import { ETAPAS_CON_RASTREO } from '@reynales/shared';
 import { leerEstado } from './estado';
 import { enviarPendientes } from './envio';
 import { avisar, quitarAviso } from './notificaciones';
-import { problemaRastreo } from './telefono';
+import { ahorroActivo, problemaRastreo, revisarBateria } from './telefono';
 
 /**
  * Revisión periódica en segundo plano (Android la corre cada 15 minutos o más, cuando
@@ -24,6 +24,8 @@ TaskManager.defineTask(TAREA_VIGILANCIA, async () => {
       return BackgroundTask.BackgroundTaskResult.Success;
     }
     await revisarRastreo();
+    await revisarBateria().catch(() => undefined);
+    await revisarAhorro().catch(() => undefined);
     await enviarPendientes(true);
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
@@ -55,6 +57,22 @@ export async function revisarRastreo(): Promise<'gps' | 'permiso' | 'detenido' |
     }
   }
   return problema;
+}
+
+export const AVISO_AHORRO = 'ahorro-bateria';
+
+/** Si Android volvió a activar el ahorro de batería durante el viaje, avisa una vez por viaje. */
+export async function revisarAhorro() {
+  const { guardarEstado } = await import('./estado');
+  const estado = await leerEstado();
+  if (await ahorroActivo()) {
+    if (estado.avisoAhorro) return;
+    await guardarEstado({ avisoAhorro: true });
+    await avisar(AVISO_AHORRO, 'El ahorro de batería está activo', 'Android puede cerrar la app y despacho dejaría de ver su camión. Abra la app y toque «Ajustes del teléfono».');
+  } else if (estado.avisoAhorro) {
+    await guardarEstado({ avisoAhorro: false });
+    await quitarAviso(AVISO_AHORRO);
+  }
 }
 
 export async function activarVigilancia() {

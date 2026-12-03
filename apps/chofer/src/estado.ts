@@ -32,6 +32,10 @@ export interface EstadoRastreo {
   avisoLlegada: string | null;
   /** Avisos de demora guardados sin señal (se envían con su hora original). */
   demorasPendientes: DemoraPendiente[];
+  /** Último aviso de batería baja mostrado en este viaje (30 o 15 %); se reinicia al cargar. */
+  avisoBateria: number | null;
+  /** Ya se avisó en este viaje que el ahorro de batería volvió a activarse. */
+  avisoAhorro: boolean;
 }
 
 export interface AvisoDespacho {
@@ -69,6 +73,8 @@ const INICIAL: EstadoRastreo = {
   actualizacionCritica: false,
   emergenciaPendiente: null,
   demorasPendientes: [],
+  avisoBateria: null,
+  avisoAhorro: false,
   avisoLlegada: null,
   avisos: [],
   avisosPorConfirmar: { recibidos: [], entendidos: [] },
