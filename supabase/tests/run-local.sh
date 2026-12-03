@@ -63,6 +63,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270208000100_estiba_pago.sql ]] && continue
   [[ "$f" == *20270209000100_estiba_anticipos.sql ]] && continue
   [[ "$f" == *20270210000100_comercial_pedido.sql ]] && continue
+  [[ "$f" == *20270211000100_cotizaciones.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -533,4 +534,15 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270210000100_comercial_pedido.sql 2>/dev/
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('condiciones_pedido', 'documentos_comerciales', 'historial_condiciones_pedido')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from storage.buckets where id = 'comercial'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270210000100_comercial_pedido.sql
+echo "→ flujo comercial V1a: cotizaciones"
+"${PSQL[@]}" -d "$DB" -f migrations/20270211000100_cotizaciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/152_cotizaciones.sql
+echo "→ ida y vuelta de la reversión de V1a (se detiene si hay cotizaciones)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.cotizaciones (cliente_id, producto_id, toneladas, incoterm, lugar_id, despacho_hasta, precio_base, terminos_pago, medio_pago) select (select id from public.clientes limit 1), (select id from public.productos limit 1), 1, 'FCA', (select id from public.ubicaciones limit 1), current_date, 1, 'anticipado', 'transferencia'" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20270211000100_cotizaciones.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cotizaciones" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270211000100_cotizaciones.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('cotizaciones', 'feriados', 'precios_referencia', 'fichas_tecnicas', 'plantillas_contrato')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('pedidos', 'documentos_comerciales') and column_name = 'cotizacion_id'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270211000100_cotizaciones.sql
 echo "✔ Todas las pruebas pasaron"
