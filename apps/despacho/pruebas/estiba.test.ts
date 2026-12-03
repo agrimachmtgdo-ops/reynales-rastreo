@@ -178,3 +178,55 @@ test('P4: tope de anticipos del 80 % y anticipos vigentes', () => {
   assert.deepEqual(anticiposVigentes([a('1', null), a('2', '2026-12-01T10:00:00Z')]).map((x) => x.id), ['1']);
   assert.deepEqual(anticiposVigentes(null), []);
 });
+
+import { movimientos, totalesMovimientos, saldoCuadrilla, cargaDelMes, rangoSemana, mesValido, type FilaPago, type FilaAnticipo, type FilaLiquidacion } from '../src/lib/estibaHistorial.ts';
+
+const pago = (x: Partial<FilaPago>): FilaPago => ({
+  id: 'p', semana: '2026-11-23', cuadrilla_id: 'q1', total_bs: 852, pagada_en: '2026-12-01T14:00:00Z', numero: 'EST-2026-0001',
+  fecha_pago: '2026-12-01', medio: 'efectivo', referencia: null, recibio: 'Robin', recibio_ci: '6482315', comprobante: 'r.jpg', nota: null,
+  anulado_en: null, motivo_anulacion: null, cuadrilla: { nombre: 'Los Valientes', jefe: 'Robin' }, ...x,
+});
+const ant = (x: Partial<FilaAnticipo>): FilaAnticipo => ({
+  id: 'a', numero: 'ANT-2026-0001', semana: '2026-11-30', cuadrilla_id: 'q1', fecha: '2026-12-02', monto_bs: 300, medio: 'qr', referencia: 'QR1',
+  recibio: 'Robin', recibio_ci: '6482315', comprobante: 'a.jpg', nota: null, supera_tope: false, creado_en: '2026-12-02T15:00:00Z',
+  anulado_en: null, motivo_anulacion: null, cuadrilla: { nombre: 'Los Valientes', jefe: 'Robin' }, ...x,
+});
+
+test('P5: movimientos ordenados y totales sin anulados', () => {
+  const lista = movimientos(
+    [pago({}), pago({ id: 'p2', numero: 'EST-2026-0002', total_bs: 100, anulado_en: '2026-12-02T10:00:00Z' }),
+      pago({ id: 'p3', numero: null, fecha_pago: null, pagada_en: '2026-11-25T02:00:00Z', comprobante: null, medio: null, total_bs: 500, cuadrilla_id: 'q2', cuadrilla: { nombre: 'Otra', jefe: 'Pedro' } })],
+    [ant({})],
+  );
+  assert.deepEqual(lista.map((m) => m.id), ['a', 'p2', 'p', 'p3']);
+  assert.equal(lista.at(-1)!.fecha, '2026-11-24', 'el pago antiguo usa el día de Bolivia en que se marcó');
+  const t = totalesMovimientos(lista);
+  assert.equal(t.total, 1652);
+  assert.equal(t.pagado, 1352);
+  assert.equal(t.semanas, 2);
+  assert.equal(t.anticipos, 300);
+  assert.equal(t.anulados, 1);
+  assert.equal(t.sinComprobante, 1);
+  assert.deepEqual(t.porMedio, { efectivo: 852, qr: 300, sin_medio: 500 });
+  assert.deepEqual(t.porCuadrilla.map((c) => [c.nombre, c.total, c.semanas]), [['Los Valientes', 1152, 1], ['Otra', 500, 1]]);
+});
+
+test('P5: saldo de la cuadrilla y carga del mes', () => {
+  const l = (x: Partial<FilaLiquidacion>): FilaLiquidacion => ({ id: 'l', semana: '2026-11-02', cuadrilla_id: 'q1', estado: 'pagada', camiones: 2, unidades: { saco_50: 1180 }, total_bs: 826, ...x });
+  const liqs = [l({}), l({ id: 'l2', semana: '2026-11-23', estado: 'aprobada', camiones: 3, unidades: { saco_50: 1740 }, total_bs: 852 }),
+    l({ id: 'l3', semana: '2026-11-16', estado: 'pagada', total_bs: 0, saldo_bs: -80 }), l({ id: 'l4', semana: '2026-11-09', saldo_bs: -20, saldo_llevado_a: 'l3' })];
+  const s = saldoCuadrilla(liqs);
+  assert.equal(s.porPagar, 852);
+  assert.equal(s.semanasPorPagar[0]!.semana, '2026-11-23');
+  assert.equal(s.enContra, -80);
+  assert.deepEqual(cargaDelMes(liqs, '2026-11'), { sacos: 1180 + 1740 + 1180 + 1180, camiones: 9, semanas: 4 });
+  assert.deepEqual(cargaDelMes(liqs, '2026-12'), { sacos: 0, camiones: 0, semanas: 0 });
+});
+
+test('P5: rango de la semana y mes válido', () => {
+  assert.equal(rangoSemana('2026-11-23'), '23 al 29 nov');
+  assert.equal(rangoSemana('2026-11-30'), '30 nov al 6 dic');
+  assert.equal(mesValido('2026-11', '2026-12-03'), '2026-11');
+  assert.equal(mesValido('2027-01', '2026-12-03'), '2026-12');
+  assert.equal(mesValido('nada', '2026-12-03'), '2026-12');
+});
