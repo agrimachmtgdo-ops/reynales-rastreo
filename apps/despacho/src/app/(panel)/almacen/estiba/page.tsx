@@ -7,11 +7,11 @@ import { horaCorta } from '@/lib/inspeccion';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import {
-  bs, lunesDe, PRESENTACIONES_ESTIBA, semanaTerminada, sumarDias, sumarUnidades, textoSemana, textoUnidades, type Liquidacion,
+  bs, lunesDe, PRESENTACIONES_ESTIBA, resumenSemana, semanaTerminada, sumarDias, sumarUnidades, textoSemana, textoUnidades, type Liquidacion,
   TEXTO_TIPO, type TipoCuadrilla,
 } from '@/lib/estiba';
 import {
-  agregarAjusteEstiba, asignarCuadrilla, fijarEstibaObligatoria, fijarTarifasEstiba, guardarCuadrilla, pagarEstiba, quitarAjusteEstiba,
+  agregarAjusteEstiba, asignarCuadrillaVarios, fijarEstibaObligatoria, fijarTarifasEstiba, guardarCuadrilla, pagarEstiba, quitarAjusteEstiba,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -43,14 +43,9 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   const sinCuadrilla = liq?.sin_cuadrilla ?? [];
   const terminada = semanaTerminada(semana, hoy);
   const enCurso = semana <= hoy && !terminada;
-  const unidades = sumarUnidades([...filas.map((f) => f.unidades), ...sinCuadrilla.map((c) => c.unidades)]);
-  const camiones = filas.reduce((s, f) => s + f.camiones, 0) + sinCuadrilla.length;
-  const total = filas.reduce((s, f) => s + Number(f.total ?? 0), 0);
-  const porPagar = filas.filter((f) => !f.pagada_en).reduce((s, f) => s + Number(f.total ?? 0), 0);
+  const r = resumenSemana(filas, sinCuadrilla, tarifas);
+  const { unidades, camiones, total, porPagar, pagado } = r;
   const sinTarifa = filas.some((f) => f.sin_tarifa && !f.pagada_en);
-
-  const pagadas = filas.filter((f) => f.pagada_en);
-  const pagado = pagadas.reduce((s, f) => s + Number(f.total ?? 0), 0);
   const totalAjustes = filas.reduce((s, f) => s + (f.ajustes ?? []).reduce((x, a) => x + Number(a.monto), 0), 0);
   const signo = (n: number) => `${n > 0 ? '+' : '−'} ${bs(Math.abs(n))}`;
 
@@ -80,17 +75,19 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
           <div className="cifras-estiba">
             {ve && (
               <div className="cifra-estiba principal"><span>Total {terminada ? 'a pagar' : 'acumulado'}</span><strong>{bs(total)}</strong>
-                <small>{filas.length} {filas.length === 1 ? 'cuadrilla' : 'cuadrillas'} · {terminada ? 'semana terminada' : enCurso ? 'semana en curso' : 'semana futura'}</small></div>
+                <small>{r.externas} {r.externas === 1 ? 'cuadrilla externa' : 'cuadrillas externas'} · {terminada ? 'semana terminada' : enCurso ? 'semana en curso' : 'semana futura'}</small></div>
             )}
             <div className="cifra-estiba"><span>Camiones cargados</span><strong>{camiones}</strong>
-              <small>{textoUnidades(unidades)}</small></div>
+              <small>{textoUnidades(unidades)}{filas.some((f) => f.detalle.some((d) => d.compartido_con)) ? ' · un camión con relevo cuenta 1 vez' : ''}</small></div>
             {ve && (
-              <div className="cifra-estiba"><span>Pagadas</span><strong>{pagadas.length} de {filas.length}</strong>
+              <div className="cifra-estiba"><span>Pagadas</span><strong>{r.pagadas} de {r.externas}</strong>
                 <small>{pagado ? `${bs(pagado)} ya pagados` : porPagar ? `${bs(porPagar)} por pagar` : 'Sin pagos'}</small></div>
             )}
             <div className={`cifra-estiba${sinCuadrilla.length ? ' aviso' : ''}`}><span>Sin cuadrilla</span>
               <strong>{sinCuadrilla.length} {sinCuadrilla.length === 1 ? 'camión' : 'camiones'}</strong>
-              <small>{sinCuadrilla.length ? 'Asígnela para poder pagar' : 'Todos con cuadrilla'}</small></div>
+              <small>{sinCuadrilla.length
+                ? `${textoUnidades(r.unidadesSinCuadrilla)}${ve && r.estimadoSinCuadrilla != null ? ` · ≈ ${bs(r.estimadoSinCuadrilla)} sin liquidar` : ''}`
+                : 'Todos con cuadrilla'}</small></div>
           </div>
           {ve && sinTarifa && (
             <p className="clave-aviso">Falta la tarifa de alguna presentación cargada esta semana: {permisos.esAdmin ? 'cárguela en «Tarifas por unidad»' : 'el administrador debe cargarla'} antes de pagar.</p>
@@ -126,7 +123,9 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                               <td data-etiqueta="Ajustes" className={`numero ${ajustes > 0 ? 'texto-ok' : ajustes < 0 ? 'texto-descuento' : ''}`}>{ajustes ? signo(ajustes) : '—'}</td>
                               <td data-etiqueta="Total" className="numero"><strong>{f.sin_tarifa && !f.pagada_en ? <span className="texto-alerta">Falta tarifa</span> : bs(f.total)}</strong></td>
                             </>}
-                            <td data-etiqueta="Estado" className="numero">{f.pagada_en
+                            <td data-etiqueta="Estado" className="numero">{f.tipo === 'planta'
+                              ? <span className="etiqueta-estiba">No cobra estiba</span>
+                              : f.pagada_en
                               ? <span className="etiqueta-estiba pagada">✓ Pagada<small>{horaCorta(f.pagada_en)}{f.pagada_por ? ` · ${f.pagada_por}` : ''}</small></span>
                               : ve && terminada && !f.sin_tarifa
                                 ? <FormularioAccion accion={pagarEstiba.bind(null, semana, f.cuadrilla_id)} boton="✓ Pagar" claseBoton="boton boton-chico"
@@ -138,7 +137,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                     </tbody>
                     {filas.length > 1 && (
                       <tfoot><tr>
-                        <th>Total semana</th><td className="numero">{filas.reduce((s, f) => s + f.camiones, 0)}</td>
+                        <th>Total semana</th><td className="numero">{camiones - sinCuadrilla.length}</td>
                         <td className="numero">{textoUnidades(sumarUnidades(filas.map((f) => f.unidades)))}</td>
                         {ve && <><td className="numero">{totalAjustes ? signo(totalAjustes) : '—'}</td><td className="numero">{bs(total)}</td></>}
                         <td />
@@ -196,25 +195,39 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
           {sinCuadrilla.length > 0 && (
             <section className="tarjeta-estiba aviso-estiba" aria-labelledby="titulo-sin-cuadrilla">
               <h2 id="titulo-sin-cuadrilla">⚠ {sinCuadrilla.length === 1 ? 'Camión sin cuadrilla' : `${sinCuadrilla.length} camiones sin cuadrilla`}</h2>
-              <p className="detalle">Hasta que la elija, no entran en la liquidación.</p>
-              <ul className="lista-sin-cuadrilla">
-                {sinCuadrilla.map((c) => (
-                  <li key={c.asignacion_id}>
-                    <strong><Link href={`/almacen/${c.asignacion_id}`}>{c.placa ?? 'Camión'}</Link> · <Link href={`/misiones/${c.mision_id}`}>{c.mision}</Link></strong>
-                    <span className="detalle">Cerrado {horaCorta(c.fin_carga)} · {textoUnidades(c.unidades)}</span>
-                    {edita && activas.length > 0 && (
-                      <FormularioAccion accion={asignarCuadrilla.bind(null, c.asignacion_id, c.mision_id)} boton="Asignar" claseBoton="boton boton-chico" clase="form-cuadrilla-camion">
-                        <label><span className="solo-lector">Cuadrilla</span>
-                          <select name="cuadrilla" required defaultValue="" aria-label={`Cuadrilla del camión ${c.placa ?? ''}`}>
-                            <option value="" disabled>Elegir cuadrilla</option>
-                            {activas.map((q) => <option key={q.id} value={q.id}>{q.nombre} ({q.jefe})</option>)}
-                          </select>
+              <p className="detalle">Hasta que la elija, no entran en la liquidación.
+                {ve && r.estimadoSinCuadrilla != null ? ` Estimado a la tarifa vigente: ${bs(r.estimadoSinCuadrilla)}.` : ''}</p>
+              {edita && activas.length > 0 ? (
+                <FormularioAccion accion={asignarCuadrillaVarios} boton={sinCuadrilla.length === 1 ? 'Asignar' : 'Asignar a los marcados'} claseBoton="boton boton-chico" clase="form-cuadrilla-lote">
+                  <ul className="lista-sin-cuadrilla">
+                    {sinCuadrilla.map((c) => (
+                      <li key={c.asignacion_id}>
+                        <label className="casilla casilla-camion">
+                          <input type="checkbox" name="camion" value={c.asignacion_id} defaultChecked />
+                          <span><strong>{c.placa ?? 'Camión'} · {c.mision}</strong>
+                            <span className="detalle">Cerrado {horaCorta(c.fin_carga)} · {textoUnidades(c.unidades)}</span></span>
                         </label>
-                      </FormularioAccion>
-                    )}
-                  </li>
-                ))}
-              </ul>
+                        <span className="enlaces-camion"><Link href={`/almacen/${c.asignacion_id}`}>Ficha</Link> · <Link href={`/misiones/${c.mision_id}`}>Misión</Link></span>
+                      </li>
+                    ))}
+                  </ul>
+                  <label><span className="solo-lector">Cuadrilla</span>
+                    <select name="cuadrilla" required defaultValue="" aria-label="Cuadrilla para los camiones marcados">
+                      <option value="" disabled>Elegir cuadrilla</option>
+                      {activas.map((q) => <option key={q.id} value={q.id}>{q.nombre} ({q.jefe})</option>)}
+                    </select>
+                  </label>
+                </FormularioAccion>
+              ) : (
+                <ul className="lista-sin-cuadrilla">
+                  {sinCuadrilla.map((c) => (
+                    <li key={c.asignacion_id}>
+                      <strong><Link href={`/almacen/${c.asignacion_id}`}>{c.placa ?? 'Camión'}</Link> · <Link href={`/misiones/${c.mision_id}`}>{c.mision}</Link></strong>
+                      <span className="detalle">Cerrado {horaCorta(c.fin_carga)} · {textoUnidades(c.unidades)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           )}
 

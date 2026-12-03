@@ -4394,3 +4394,13 @@ h1 .chip-prioridad { font-size: 13px; }
   .pagina-plan .desliza-plan { overflow: visible; }
   .tabla-plan { min-width: 0; }
 }
+
+/* ── Estiba · P1: asignar una cuadrilla a varios camiones ───────────────────── */
+.form-cuadrilla-lote { display: flex; flex-direction: column; gap: 10px; }
+.form-cuadrilla-lote select { width: 100%; }
+.aviso-estiba .form-cuadrilla-lote .lista-sin-cuadrilla { margin: 4px 0 0; }
+.aviso-estiba .form-cuadrilla-lote .lista-sin-cuadrilla li { gap: 4px; }
+.casilla-camion { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.casilla-camion input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--verde, #00963f); flex: none; }
+.casilla-camion > span { display: flex; flex-direction: column; gap: 2px; }
+.enlaces-camion { font-size: 12.5px; padding-left: 28px; }

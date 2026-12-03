@@ -305,6 +305,27 @@ export async function asignarCuadrilla(asignacionId: string, misionId: string, _
   return { ok: true, mensaje: 'Cuadrilla guardada.' };
 }
 
+/** ALMACÉN, LOGÍSTICA O ADMIN: una cuadrilla para varios camiones sin cuadrilla a la vez (casillas «camion»). */
+export async function asignarCuadrillaVarios(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const cuadrilla = texto(f, 'cuadrilla');
+  const camiones = [...new Set(f.getAll('camion').filter((v): v is string => typeof v === 'string' && v !== ''))];
+  if (!camiones.length) return { ok: false, mensaje: 'Marque al menos un camión.' };
+  if (!cuadrilla) return { ok: false, mensaje: 'Elija la cuadrilla.', campo: 'cuadrilla', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const fallos: string[] = [];
+  for (const id of camiones) {
+    const { error } = await supabase.rpc('asignar_cuadrilla', { p_asignacion: id, p_cuadrilla: cuadrilla });
+    if (error) fallos.push(error.message);
+  }
+  revalidatePath('/almacen', 'layout');
+  revalidatePath('/almacen/estiba');
+  const hechos = camiones.length - fallos.length;
+  if (fallos.length) {
+    return { ok: false, mensaje: `${hechos} de ${camiones.length} camiones asignados. No se pudo con ${fallos.length}: ${[...new Set(fallos)].join(' ')}` };
+  }
+  return { ok: true, mensaje: hechos === 1 ? 'Cuadrilla asignada al camión.' : `Cuadrilla asignada a ${hechos} camiones.` };
+}
+
 /** ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: extra (+) o descuento (−) de la semana, con motivo. */
 export async function agregarAjusteEstiba(semana: string, cuadrilla: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const monto = numeroBs(texto(f, 'monto'));
