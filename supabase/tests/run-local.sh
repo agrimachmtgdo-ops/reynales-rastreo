@@ -38,6 +38,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270106000100_avisar_demora.sql ]] && continue
   [[ "$f" == *20270109000100_como_llegar.sql ]] && continue
   [[ "$f" == *20270110000100_avisos_despacho.sql ]] && continue
+  [[ "$f" == *20270211000100_conexion_chofer.sql ]] && continue
   [[ "$f" == *20270111000100_pedir_hasta.sql ]] && continue
   [[ "$f" == *20270112000100_tipos_tarifa.sql ]] && continue
   [[ "$f" == *20270113000100_respuesta_tarifa.sql ]] && continue
@@ -521,4 +522,12 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270209000100_estiba_anticipos.sql 2>/dev/
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('ajustes_estiba', 'liquidaciones_estiba') and column_name in ('tipo', 'saldo_bs', 'anticipos_bs')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select pronargs from pg_proc where proname = 'agregar_ajuste_estiba'" | grep -qx 4
 "${PSQL[@]}" -d "$DB" -f migrations/20270209000100_estiba_anticipos.sql
+echo "→ alertas de conexión del chofer (puntos atrasados, sin contacto 4 h)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270211000100_conexion_chofer.sql
+"${PSQL[@]}" -d "$DB" -f tests/151_conexion_chofer.sql
+echo "→ ida y vuelta de la reversión de alertas de conexión"
+"${PSQL[@]}" -d "$DB" -f revertir/20270211000100_conexion_chofer.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'asignaciones' and column_name in ('tel_lote_puntos', 'tel_ahorro')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('revisar_sin_contacto', 'fijar_minutos_sin_contacto')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270211000100_conexion_chofer.sql
 echo "✔ Todas las pruebas pasaron"

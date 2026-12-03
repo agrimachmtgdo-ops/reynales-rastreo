@@ -4630,3 +4630,42 @@ h1 .chip-prioridad { font-size: 13px; }
 }
 .tabla-historial-cuadrilla tr.fila-semana-abierta td { background: #fbfaf6; }
 .pagina-cuadrilla-estiba > .clave-aviso { margin: 0; }
+
+/* ---- Alertas de conexión del chofer (diseño aprobado en Subframe, 2026-12-03) ---- */
+.franja-sin-contacto {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 12px 16px;
+  border: 1px solid #f0b4ab; border-radius: var(--radio); background: #fdf0ee; color: #8a1f12;
+}
+.franja-sin-contacto-icono { display: inline-flex; color: #b42318; }
+.franja-sin-contacto-texto { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; }
+.franja-sin-contacto-boton {
+  border: 0; background: none; color: #b42318; font: inherit; font-weight: 700; cursor: pointer; padding: 8px 4px; min-height: 44px;
+}
+.franja-sin-contacto-boton:hover { text-decoration: underline; }
+.camion.grupo-sin_senal.nivel-sin_contacto::before { background: #e2a900; }
+.camion.grupo-sin_senal.nivel-sin_contacto { background: #fffbef; }
+.camion.grupo-sin_senal.nivel-llamar::before { background: #c0392b; }
+.camion.grupo-sin_senal.nivel-llamar { background: #fdf4f2; }
+.etiqueta.sin_senal.nivel-sin_contacto { background: #fff4d1; color: #6b4e00; }
+.etiqueta.sin_senal.nivel-llamar { background: #c0392b; color: #fff; }
+.horas-contacto {
+  display: flex; flex-direction: column; gap: 2px; margin: 4px 0; padding: 6px 10px;
+  border-radius: 8px; background: var(--superficie-suave); font-size: 13px; color: var(--tinta);
+}
+.estado-telefono { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0; }
+.pildora-bateria { white-space: nowrap; border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 700; }
+.pildora-bateria.bateria-ok { background: #e8f5ee; color: #00632a; }
+.pildora-bateria.bateria-baja { background: #fff4d1; color: #6b4e00; }
+.pildora-bateria.bateria-critica { background: #fdf0ee; color: #a3261a; }
+.version-app { font-size: 12px; color: var(--gris); }
+.causa-sin-senal { display: block; margin: 4px 0; padding: 6px 10px; border-radius: 8px; font-size: 13px; background: #f1f1ef; color: #3d3d3d; }
+.causa-sin-senal.grave, .causa-sin-senal.nivel-sin_contacto { background: #fff4d1; color: #6b4e00; }
+.causa-sin-senal.nivel-llamar { background: #fdf0ee; color: #8a1f12; }
+.accion-sugerida { font-weight: 600; }
+.acciones-camion .llamar { border-color: #c9a227; }
+.acciones-camion .llamar.urgente { background: #c0392b; border-color: #c0392b; color: #fff; }
+.acciones-camion .llamar.urgente:hover { background: #a3261a; color: #fff; }
+@media (max-width: 600px) {
+  .franja-sin-contacto { flex-wrap: wrap; }
+  .franja-sin-contacto-boton { width: 100%; text-align: left; }
+}

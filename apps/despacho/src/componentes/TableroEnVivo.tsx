@@ -9,8 +9,9 @@ import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import { salioSinLotes } from '@/lib/lotes';
 import { CLAVE_MAPA_GOOGLE, type EstelaCamion, type RutaMision, type TramoRecorrido } from '@/lib/mapa-google';
 import {
-  demoraActiva, diagnosticoTelefono, duracion, enlaceWhatsApp, formatoHora, grupoDe, haceCuanto, minutosDetenido, MINUTOS_DETENIDO, prioridad, textoDemora, textoEmergencia,
-  type AsignacionEnVivo, type Grupo,
+  atrasoUltimoEnvio, demoraActiva, diagnosticoTelefono, duracion, enlaceWhatsApp, formatoHora, grupoDe, haceCuanto, minutosDetenido, MINUTOS_DETENIDO,
+  MINUTOS_SIN_CONTACTO, nivelBateria, nivelSinContacto, normalizarTelefono, prioridad, soloHora, textoDemora, textoEmergencia, ultimoContacto,
+  type AsignacionEnVivo, type Grupo, type MinutosSinContacto,
 } from '@/lib/tipos';
 
 // Leaflet usa "window": se carga solo en el navegador.
@@ -62,6 +63,7 @@ function Icono({ d }: { d: string }) {
 }
 const ICONO_MISION = 'M5 12h14M13 6l6 6-6 6';
 const ICONO_MENSAJE = 'M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.6A8.4 8.4 0 1 1 21 11.5z';
+const ICONO_TELEFONO = 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z';
 const ICONO_AVISO = 'M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z';
 
 function IconoCampana({ activa }: { activa: boolean }) {
@@ -79,12 +81,18 @@ export default function TableroEnVivo({
   iniciales,
   minDetenido = MINUTOS_DETENIDO,
   rutasIniciales,
+  minSinContacto = MINUTOS_SIN_CONTACTO,
+  veAlertaRoja = false,
 }: {
   iniciales: AsignacionEnVivo[];
   /** Rutas aprobadas y avance de los camiones en curso (M2). */
   rutasIniciales?: RutaMision;
   /** Minutos sin moverse para marcar «Detenido» (configurable). */
   minDetenido?: number;
+  /** Minutos sin contacto para el aviso amarillo y la alerta roja (configurables). */
+  minSinContacto?: MinutosSinContacto;
+  /** Muestra la franja roja «Llamar al chofer» (administrador, logística y gerencia). */
+  veAlertaRoja?: boolean;
 }) {
   const [asignaciones, setAsignaciones] = useState(iniciales);
   const [seleccion, setSeleccion] = useState<string | null>(null);
@@ -208,6 +216,18 @@ export default function TableroEnVivo({
                   demora_motivo: nueva.demora_motivo !== undefined ? nueva.demora_motivo : a.demora_motivo,
                   demora_desde: nueva.demora_desde !== undefined ? nueva.demora_desde : a.demora_desde,
                   demora_hasta: nueva.demora_hasta !== undefined ? nueva.demora_hasta : a.demora_hasta,
+                  // Estado del teléfono: llega con cada envío, aunque no traiga puntos nuevos.
+                  tel_version: nueva.tel_version !== undefined ? nueva.tel_version : a.tel_version,
+                  tel_bateria: nueva.tel_bateria !== undefined ? nueva.tel_bateria : a.tel_bateria,
+                  tel_cargando: nueva.tel_cargando !== undefined ? nueva.tel_cargando : a.tel_cargando,
+                  tel_gps: nueva.tel_gps !== undefined ? nueva.tel_gps : a.tel_gps,
+                  tel_permiso: nueva.tel_permiso !== undefined ? nueva.tel_permiso : a.tel_permiso,
+                  tel_estado_en: nueva.tel_estado_en !== undefined ? nueva.tel_estado_en : a.tel_estado_en,
+                  tel_lote_puntos: nueva.tel_lote_puntos !== undefined ? nueva.tel_lote_puntos : a.tel_lote_puntos,
+                  tel_lote_desde: nueva.tel_lote_desde !== undefined ? nueva.tel_lote_desde : a.tel_lote_desde,
+                  tel_pendientes: nueva.tel_pendientes !== undefined ? nueva.tel_pendientes : a.tel_pendientes,
+                  tel_ahorro: nueva.tel_ahorro !== undefined ? nueva.tel_ahorro : a.tel_ahorro,
+                  tel_datos: nueva.tel_datos !== undefined ? nueva.tel_datos : a.tel_datos,
                 }
               : a,
           );
@@ -322,10 +342,16 @@ export default function TableroEnVivo({
     const g = grupoDe(a, ahora, minDetenido);
     return g === 'detenido' || g === 'sin_senal' || !!a.desvio_desde;
   });
+  // Camiones en viaje sin contacto del teléfono más allá de la alerta roja: llamar al chofer.
+  const paraLlamar = ordenadas.filter((a) => !a.emergencia_en && a.etapa !== 'programado'
+    && grupoDe(a, ahora, minDetenido) === 'sin_senal' && nivelSinContacto(a, ahora, minSinContacto).nivel === 'llamar');
   const motivoAtencion = (a: AsignacionEnVivo) => {
     const g = grupoDe(a, ahora, minDetenido);
     if (g === 'detenido') return `detenido hace ${duracion(minutosDetenido(a, ahora))}`;
-    if (g === 'sin_senal') return `sin señal ${haceCuanto(a.ultima_senal, ahora)}`;
+    if (g === 'sin_senal') {
+      const n = nivelSinContacto(a, ahora, minSinContacto);
+      return n.nivel === 'sin_senal' ? `sin señal ${haceCuanto(a.ultima_senal, ahora)}` : `sin contacto hace ${duracion(n.minutos)}`;
+    }
     return 'fuera de su ruta';
   };
 
@@ -374,6 +400,19 @@ export default function TableroEnVivo({
           </button>
         ))}
       </div>
+      {veAlertaRoja && paraLlamar.length > 0 && (
+        <div className="franja-sin-contacto" role="alert">
+          <span className="franja-sin-contacto-icono" aria-hidden="true"><Icono d={ICONO_TELEFONO} /></span>
+          <span className="franja-sin-contacto-texto">
+            {paraLlamar.length === 1 ? '1 camión' : `${paraLlamar.length} camiones`} sin contacto hace más de {duracion(minSinContacto.alerta)}:{' '}
+            {paraLlamar.slice(0, 3).map((a) => `${a.vehiculo?.placa ?? 'Sin placa'}${a.conductor?.nombre ? ` (${a.conductor.nombre})` : ''}`).join(', ')}
+            {paraLlamar.length > 3 && ` y ${paraLlamar.length - 3} más`}. Llame al chofer o al transportista.
+          </span>
+          <button type="button" className="franja-sin-contacto-boton" onClick={() => { setFiltro('sin_senal'); setBusqueda(''); setSeleccion(paraLlamar[0]?.id ?? null); }}>
+            Ver camión
+          </button>
+        </div>
+      )}
       {atencion.length > 0 && (
         <div className="aviso-atencion" role="status">
           <span className="aviso-atencion-icono" aria-hidden="true"><Icono d={ICONO_AVISO} /></span>
@@ -444,8 +483,14 @@ export default function TableroEnVivo({
           {visibles.map((a) => {
             const grupo = grupoDe(a, ahora, minDetenido);
             const sinSenal = grupo === 'sin_senal';
+            const enViajeSinSenal = sinSenal && a.etapa !== 'programado';
+            const contacto = enViajeSinSenal ? nivelSinContacto(a, ahora, minSinContacto) : null;
+            const bateria = nivelBateria(a);
+            const atraso = atrasoUltimoEnvio(a);
+            const telChofer = normalizarTelefono(a.conductor?.telefono);
+            const telTransportista = normalizarTelefono(a.transportista?.telefono);
             return (
-              <div key={a.id} className={`camion grupo-${a.emergencia_en ? 'emergencia' : grupo === 'en_ruta' && a.etapa === 'cruzo_frontera' ? 'cruzo_frontera' : grupo} ${seleccion === a.id ? 'seleccionado' : ''}`}>
+              <div key={a.id} className={`camion grupo-${a.emergencia_en ? 'emergencia' : grupo === 'en_ruta' && a.etapa === 'cruzo_frontera' ? 'cruzo_frontera' : grupo}${contacto ? ` nivel-${contacto.nivel}` : ''} ${seleccion === a.id ? 'seleccionado' : ''}`}>
               <button
                 type="button"
                 className="camion-principal"
@@ -456,8 +501,11 @@ export default function TableroEnVivo({
                   <span className="placa">{a.vehiculo?.placa ?? 'Sin placa'}{a.conductor?.nombre && <span className="placa-chofer"> · {a.conductor.nombre}</span>}</span>
                   {grupo === 'detenido' ? (
                     <span className="etiqueta detenido">Detenido · {duracion(minutosDetenido(a, ahora))}</span>
-                  ) : sinSenal && a.etapa !== 'programado' ? (
-                    <span className="etiqueta sin_senal">Sin señal</span>
+                  ) : contacto ? (
+                    <span className={`etiqueta sin_senal nivel-${contacto.nivel}`}>
+                      {contacto.nivel === 'sin_senal' ? 'Sin señal' : contacto.nivel === 'sin_contacto' ? 'Sin contacto' : 'Llamar al chofer'}
+                      {contacto.minutos !== null && ` · ${duracion(contacto.minutos)}`}
+                    </span>
                   ) : (
                     <span className={`etiqueta ${a.etapa}`}>{ETIQUETA_ETAPA[a.etapa]}</span>
                   )}
@@ -465,18 +513,41 @@ export default function TableroEnVivo({
                 <span className="detalle">
                   {a.mision?.codigo} · {a.mision?.cliente?.razon_social} → {a.mision?.destino?.nombre}
                 </span>
-                <span className="detalle">
-                  Última señal:{' '}
-                  <span title={formatoHora(a.ultima_senal)}>{haceCuanto(a.ultima_senal, ahora)}</span>
-                  {sinSenal && a.etapa !== 'programado' && <span className="alerta"> · revisar</span>}
-                </span>
+                {enViajeSinSenal ? (
+                  <span className="horas-contacto">
+                    <span>Último punto GPS: <strong title={formatoHora(a.ultima_senal)}>{soloHora(a.ultima_senal)}</strong> · {haceCuanto(a.ultima_senal, ahora)}</span>
+                    <span>
+                      Último contacto: <strong title={formatoHora(ultimoContacto(a))}>{soloHora(ultimoContacto(a))}</strong>
+                      {atraso && ` · llegaron ${atraso.puntos} puntos atrasados`}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="detalle">
+                    Última señal:{' '}
+                    <span title={formatoHora(a.ultima_senal)}>{haceCuanto(a.ultima_senal, ahora)}</span>
+                  </span>
+                )}
+                {a.etapa !== 'programado' && a.tel_estado_en && (
+                  <span className="estado-telefono">
+                    {bateria && (
+                      <span className={`pildora-bateria bateria-${bateria}`}>
+                        Batería {a.tel_bateria} %{a.tel_cargando ? ' · cargando' : bateria !== 'ok' ? ' · sin cargar' : ''}
+                      </span>
+                    )}
+                    {a.tel_ahorro && <span className="pildora-bateria bateria-critica">Ahorro de batería activo</span>}
+                    {a.tel_datos === false && <span className="pildora-bateria bateria-critica">Sin datos móviles</span>}
+                    {a.tel_version && <span className="version-app">App {a.tel_version}</span>}
+                  </span>
+                )}
                 {(grupo === 'detenido' || (sinSenal && a.etapa !== 'programado')) && (
                   <span className="detalle">Etapa del viaje: {ETIQUETA_ETAPA[a.etapa]}</span>
                 )}
-                {sinSenal && a.etapa !== 'programado' && (() => {
+                {enViajeSinSenal && (() => {
                   const d = diagnosticoTelefono(a);
-                  return d && <span className={d.grave ? 'detalle alerta' : 'detalle'}>{d.texto}</span>;
+                  return d && <span className={`causa-sin-senal ${d.grave ? 'grave' : ''} nivel-${contacto?.nivel}`}>{d.texto}.</span>;
                 })()}
+                {contacto?.nivel === 'sin_senal' && <span className="detalle accion-sugerida">Acción: esperar.</span>}
+                {contacto?.nivel === 'llamar' && <span className="detalle accion-sugerida">Confirme por teléfono dónde está el camión.</span>}
                 {demoraActiva(a, ahora) && (
                   <span className="etiqueta demora" title={`Avisó el chofer a las ${formatoHora(a.demora_desde ?? null)}; la alerta de detención vuelve a las ${formatoHora(a.demora_hasta ?? null)}`}>
                     Demora avisada: {textoDemora(a.demora_motivo)} · hasta {formatoHora(a.demora_hasta ?? null).split(' ').pop()}
@@ -504,6 +575,16 @@ export default function TableroEnVivo({
                 )}
               </button>
                 <span className="acciones-camion">
+                  {contacto && contacto.nivel !== 'sin_senal' && telChofer && (
+                    <a className={`ver-mision accion-camion llamar ${contacto.nivel === 'llamar' ? 'urgente' : ''}`} href={`tel:${telChofer}`}>
+                      <Icono d={ICONO_TELEFONO} /> Llamar al chofer
+                    </a>
+                  )}
+                  {contacto?.nivel === 'llamar' && telTransportista && (
+                    <a className="ver-mision accion-camion" href={`tel:${telTransportista}`} title={a.transportista?.razon_social}>
+                      <Icono d={ICONO_TELEFONO} /> Llamar al transportista
+                    </a>
+                  )}
                   <Link className="ver-mision accion-camion" href={`/misiones/${a.mision_id}`}>
                     Ver misión <Icono d={ICONO_MISION} />
                   </Link>
