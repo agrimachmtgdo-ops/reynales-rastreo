@@ -6,7 +6,7 @@
 --  * Solo el administrador anula un pago, con motivo: la semana vuelve a «Aprobada» y el pago queda
 --    en el historial como anulado (no se borra).
 --  * Los comprobantes van al almacenamiento privado «estiba» (solo lo ven quienes ven costos).
--- Reversión: supabase/revertir/20270207000100_estiba_pago.sql
+-- Reversión: supabase/revertir/20270208000100_estiba_pago.sql
 set search_path = public, extensions;
 
 -- ---------------------------------------------------------------------------

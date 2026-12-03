@@ -1,4 +1,4 @@
--- Reversión de 20270207000100_estiba_pago.sql (P3: registro del pago y recibo).
+-- Reversión de 20270208000100_estiba_pago.sql (P3: registro del pago y recibo).
 -- Se detiene si ya hay pagos registrados con P3 o anulados (para no perder sus datos sin aviso).
 -- Vuelve pagar_estiba, estiba_pagada, ultimo_dia_pagado_estiba y las liquidaciones como estaban en P2.
 -- Ojo: el almacenamiento «estiba» y sus archivos quedan (bórrelos a mano desde Storage si hace falta).

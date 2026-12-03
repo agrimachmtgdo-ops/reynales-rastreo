@@ -81,7 +81,7 @@ export async function GET(req: Request) {
     const costos = await cargarCostos(d.actual.desde, d.actual.hasta);
     if (!costos.error) {
       const r = resumirCostos(costos.camiones);
-      const lineas = [...titulo, `Costo total Bs ${Math.round(r.total)} · costo por TN ${r.costoPorTn === null ? '—' : `Bs ${Math.round(r.costoPorTn)}`} · ${r.sinTarifa} de ${r.camiones} camiones sin tarifa · USD a ${costos.tipoCambio} Bs`];
+      const lineas = [...titulo, `Costo total Bs ${Math.round(r.total)} · costo por TN ${r.costoPorTn === null ? '—' : `Bs ${Math.round(r.costoPorTn)}`} · ${r.sinTarifa} de ${r.camiones} camiones sin tarifa · en bolivianos`];
       hojas.push(hojaCamiones(costos.camiones, lineas, 'Costos'));
     }
   }
