@@ -131,27 +131,27 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
     const descuentos = Number(f.anticipos_bs ?? 0);
     const movimientos = (f.ajustes?.length ?? 0) + (f.diferencias?.length ?? 0) + (f.anticipos?.length ?? 0);
     return (
-      <article key={f.cuadrilla_id} className={`cuadrilla-semana ${estado}`}>
-        <div className="cabeza-cuadrilla-semana">
-          <div className="nombre-cuadrilla-semana">
-            <strong>{ve ? <Link href={`/almacen/estiba/cuadrilla/${f.cuadrilla_id}`}>{f.nombre}</Link> : f.nombre}</strong>
-            <span>Jefe: {f.jefe} · {plural(f.camiones, 'camión', 'camiones')} · {textoUnidades(f.unidades)}
-              {ve && descuentos > 0 ? ` · menos ${anticipos.length === 1 ? 'anticipo' : 'anticipos'} ${bs(descuentos)}` : ''}</span>
-          </div>
-          <span className={`etiqueta-estiba ${estado}`}>{estado === 'pagada' ? '✓ ' : ''}{abierta && !terminada ? 'En curso' : TEXTO_ESTADO[estado]}</span>
-          {ve && (
-            <div className="monto-cuadrilla-semana">
-              <small>{estado === 'pagada' ? 'Pagado' : 'A pagar'}</small>
-              <strong>{f.sin_tarifa && abierta ? <span className="texto-alerta">Falta tarifa</span> : bs(f.total)}</strong>
-            </div>
-          )}
-          {ve && <div className="paso-cuadrilla-semana">{siguientePaso(f)}</div>}
-        </div>
-        {ve && Number(f.saldo ?? 0) < 0 && (
-          <p className="saldo-cuadrilla-semana">Saldo en contra {bs(-Number(f.saldo))}{f.saldo_llevado ? ': ya pasó a la semana siguiente.' : ': se descuenta la próxima semana.'}</p>
-        )}
+      <article key={f.cuadrilla_id} className={`cuadrilla-semana ${estado}${ve ? ' con-paso' : ''}`}>
         <details className="detalle-cuadrilla-semana">
-          <summary>Ver camiones{ve && movimientos ? ` y ${plural(movimientos, 'movimiento', 'movimientos')}` : ''}</summary>
+          <summary className="cabeza-cuadrilla-semana" aria-label={`${f.nombre}: ver camiones${ve && movimientos ? ` y ${plural(movimientos, 'movimiento', 'movimientos')}` : ''}`}>
+            <div className="nombre-cuadrilla-semana">
+              <strong>{f.nombre}</strong>
+              <span>Jefe: {f.jefe} · {plural(f.camiones, 'camión', 'camiones')} · {textoUnidades(f.unidades)}
+                {ve && descuentos > 0 ? ` · menos ${anticipos.length === 1 ? 'anticipo' : 'anticipos'} ${bs(descuentos)}` : ''}</span>
+              {ve && Number(f.saldo ?? 0) < 0 && (
+                <span className="saldo-cuadrilla-semana">Saldo en contra {bs(-Number(f.saldo))}{f.saldo_llevado ? ': ya pasó a la semana siguiente.' : ': se descuenta la próxima semana.'}</span>
+              )}
+            </div>
+            <span className={`etiqueta-estiba ${estado}`}>{estado === 'pagada' ? '✓ ' : ''}{abierta && !terminada ? 'En curso' : TEXTO_ESTADO[estado]}</span>
+            {ve && (
+              <div className="monto-cuadrilla-semana">
+                <small>{estado === 'pagada' ? 'Pagado' : 'A pagar'}</small>
+                <strong>{f.sin_tarifa && abierta ? <span className="texto-alerta">Falta tarifa</span> : bs(f.total)}</strong>
+              </div>
+            )}
+            {ve && <span className="hueco-paso" aria-hidden="true" />}
+            <span className="flecha-cuadrilla-semana" aria-hidden="true" />
+          </summary>
           <div className="cuerpo-cuadrilla-semana">
             {f.congelada && f.cerrada_en && (
               <p className="congelado-estiba">Cerrada {horaCorta(f.cerrada_en)}{f.cerrada_por ? ` por ${f.cerrada_por}` : ''}
@@ -255,6 +255,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
             )}
           </div>
         </details>
+        {ve && <div className="paso-cuadrilla-semana">{siguientePaso(f)}</div>}
       </article>
     );
   };
@@ -378,7 +379,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
           <section className="cuadrillas-semana" aria-labelledby="titulo-cuadrillas-semana">
             <header className="cabeza-cuadrillas-semana">
               <h2 id="titulo-cuadrillas-semana">Cuadrillas de esta semana</h2>
-              {externas.length > 0 && <span>Toque «Ver camiones» para el detalle</span>}
+              {externas.length > 0 && <span>Toque una cuadrilla para ver sus camiones</span>}
             </header>
             {filas.length === 0 && <p className="vacio-estiba">Ningún camión cargado por una cuadrilla esta semana.</p>}
             {externas.map(tarjetaCuadrilla)}
