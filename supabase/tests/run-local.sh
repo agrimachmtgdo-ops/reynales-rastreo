@@ -67,6 +67,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270211000100_cotizaciones.sql ]] && continue
   [[ "$f" == *20270213000100_precios_vigencia.sql ]] && continue
   [[ "$f" == *20270214000100_fichas_especificacion.sql ]] && continue
+  [[ "$f" == *20270215000100_calidad_soya_ficha.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -575,4 +576,11 @@ echo "→ ida y vuelta de la reversión de fichas técnicas"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.tables where table_name = 'fichas_especificacion'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('clientes', 'cotizaciones') and column_name in ('direccion', 'ficha_id')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270214000100_fichas_especificacion.sql
+echo "→ calidad de la soya según la ficha (plantilla del base, rechazo/evaluación, 3 muestras)"
+"${PSQL[@]}" -d "$DB" -f tests/156_calidad_soya_ficha.sql
+echo "→ ida y vuelta de la reversión de calidad de la soya"
+"${PSQL[@]}" -d "$DB" -f revertir/20270215000100_calidad_soya_ficha.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('analisis_lote', 'productos') and column_name in ('etapa', 'fuera_rechazo', 'muestreo_tres_etapas')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'producto_plantilla'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270215000100_calidad_soya_ficha.sql
 echo "✔ Todas las pruebas pasaron"

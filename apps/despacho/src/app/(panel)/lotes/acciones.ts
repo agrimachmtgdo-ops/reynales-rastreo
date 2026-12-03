@@ -106,6 +106,8 @@ export interface DatosAnalisis {
   laboratorio: string | null;
   numero_informe: string | null;
   fecha_muestra: string | null;
+  /** Muestra de aflatoxinas (inicio, medio o final) en productos con muestreo en 3 etapas. */
+  etapa?: 'inicio' | 'medio' | 'final' | null;
   valores: Record<string, string | boolean>;
   archivos: string[];
   nota: string | null;
@@ -118,12 +120,17 @@ export async function registrarAnalisis(loteId: string, tipo: 'planta' | 'labora
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath('/lotes', 'layout');
   const [{ data: a }, { data: l }] = await Promise.all([
-    supabase.from('analisis_lote').select('fuera_limite').eq('id', data).maybeSingle(),
+    supabase.from('analisis_lote').select('fuera_limite, fuera_rechazo').eq('id', data).maybeSingle(),
     supabase.from('lotes_producidos').select('estado').eq('id', loteId).maybeSingle(),
   ]);
   const fuera = (a?.fuera_limite ?? []) as string[];
+  const rechazo = (a?.fuera_rechazo ?? []) as string[];
+  const evaluacion = fuera.filter((n) => !rechazo.includes(n));
+  if (l?.estado === 'retenido' && rechazo.length) {
+    return { ok: true, mensaje: `Guardado. El lote quedó RETENIDO por rechazo: ${rechazo.join(', ')} fuera de límite.${evaluacion.length ? ` En evaluación: ${evaluacion.join(', ')}.` : ''}` };
+  }
   if (l?.estado === 'retenido' && fuera.length) return { ok: true, mensaje: `Guardado. El lote quedó RETENIDO: ${fuera.join(', ')} fuera de límite.` };
-  if (fuera.length) return { ok: true, mensaje: `Guardado. Fuera de límite: ${fuera.join(', ')}. Para liberar habrá que escribir el motivo.` };
+  if (fuera.length) return { ok: true, mensaje: `Guardado. Fuera de límite (evaluación): ${fuera.join(', ')}. Para liberar habrá que escribir el motivo.` };
   return { ok: true, mensaje: 'Guardado: todos los valores están dentro de límite.' };
 }
 
