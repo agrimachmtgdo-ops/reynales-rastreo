@@ -138,3 +138,31 @@ export function repartoRelevo(u: Unidades, sacosPrimera: number): { primera: Uni
 
 /** Monto de una cuadrilla: las de planta no cobran estiba (Bs 0). */
 export const montoCuadrilla = (u: Unidades, t: Tarifas, tipo: TipoCuadrilla | null | undefined) => (tipo === 'planta' ? 0 : montoEstiba(u, t));
+
+/**
+ * Cifras de la semana (P1 del plan de pago a cuadrillas):
+ *  - camiones distintos: un camión con relevo aparece en dos cuadrillas, pero cuenta una vez;
+ *  - «Pagadas» y «Por pagar» solo cuentan cuadrillas externas (la de planta no cobra);
+ *  - los camiones sin cuadrilla se estiman a la tarifa vigente (null si falta alguna tarifa).
+ */
+export function resumenSemana(cuadrillas: CuadrillaLiquidacion[], sinCuadrilla: CamionEstiba[], tarifas: Tarifas) {
+  const ids = new Set<string>();
+  for (const c of cuadrillas) for (const d of c.detalle) ids.add(d.asignacion_id);
+  for (const d of sinCuadrilla) ids.add(d.asignacion_id);
+  // Unidades por camión, sin duplicar el relevo: se suman las partes de cada cuadrilla más los sin cuadrilla.
+  const unidades = sumarUnidades([...cuadrillas.map((c) => c.unidades), ...sinCuadrilla.map((c) => c.unidades)]);
+  const externas = cuadrillas.filter((c) => c.tipo !== 'planta');
+  const pagadas = externas.filter((c) => c.pagada_en);
+  const unidadesSin = sumarUnidades(sinCuadrilla.map((c) => c.unidades));
+  return {
+    camiones: ids.size,
+    unidades,
+    externas: externas.length,
+    pagadas: pagadas.length,
+    pagado: pagadas.reduce((s, c) => s + Number(c.total ?? 0), 0),
+    total: externas.reduce((s, c) => s + Number(c.total ?? 0), 0),
+    porPagar: externas.filter((c) => !c.pagada_en).reduce((s, c) => s + Number(c.total ?? 0), 0),
+    unidadesSinCuadrilla: unidadesSin,
+    estimadoSinCuadrilla: sinCuadrilla.length ? montoEstiba(unidadesSin, tarifas) : 0,
+  };
+}

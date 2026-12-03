@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lunesDe, montoCuadrilla, montoEstiba, repartoRelevo, semanaTerminada, textoSemana, textoUnidades, unidadesEstiba } from '../src/lib/estiba.ts';
+import { lunesDe, montoCuadrilla, montoEstiba, repartoRelevo, resumenSemana, semanaTerminada, textoSemana, textoUnidades, unidadesEstiba, type Unidades } from '../src/lib/estiba.ts';
 
 test('lunes de la semana', () => {
   assert.equal(lunesDe('2026-12-02'), '2026-11-30'); // miércoles
@@ -56,4 +56,24 @@ test('la cuadrilla de planta no cobra estiba', () => {
   assert.equal(montoCuadrilla({ saco_50: 320 }, { saco_50: 0.4 }, 'planta'), 0);
   assert.equal(montoCuadrilla({ saco_50: 260 }, { saco_50: 0.4 }, 'externa'), 104);
   assert.equal(montoCuadrilla({ saco_50: 260 }, {}, 'externa'), null);
+});
+
+test('cifras de la semana: relevo cuenta una vez, la planta no entra en «Pagadas» y se estima lo sin cuadrilla', () => {
+  const cam = (id: string, u: Unidades) => ({ asignacion_id: id, mision_id: 'm', mision: 'MSN', placa: null, fin_carga: '2026-12-01T12:00:00Z', unidades: u });
+  const r = resumenSemana(
+    [
+      { cuadrilla_id: 'p', nombre: 'Planta', jefe: 'E', tipo: 'planta', camiones: 1, unidades: { saco_50: 300 }, sin_tarifa: false, detalle: [cam('A', { saco_50: 300 })], total: 0 },
+      { cuadrilla_id: 'v', nombre: 'Valientes', jefe: 'R', tipo: 'externa', camiones: 1, unidades: { saco_50: 300 }, sin_tarifa: false, detalle: [cam('A', { saco_50: 300 })], total: 210 },
+    ],
+    [cam('B', { saco_50: 580 }), cam('C', { saco_50: 600 }), cam('D', { saco_50: 600 })],
+    { saco_50: 0.7 },
+  );
+  assert.equal(r.camiones, 4);
+  assert.equal(r.unidades.saco_50, 2380);
+  assert.equal(r.externas, 1);
+  assert.equal(r.pagadas, 0);
+  assert.equal(r.porPagar, 210);
+  assert.equal(r.unidadesSinCuadrilla.saco_50, 1780);
+  assert.equal(r.estimadoSinCuadrilla, 1246);
+  assert.equal(resumenSemana([], [cam('B', { big_bag_1200: 2 })], { saco_50: 0.7 }).estimadoSinCuadrilla, null);
 });
