@@ -243,3 +243,24 @@ export async function registrarFichaTecnica(producto: string, d: { tipo: string;
   revalidatePath('/pedidos/cotizaciones/configuracion');
   return { ok: true, mensaje: 'Ficha técnica guardada. Se adjunta a las proformas de este producto.' };
 }
+
+/** V1b · guarda la ficha técnica propia de un producto como versión nueva (administrador o gerencia). */
+export async function guardarFichaEspecificacion(producto: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  let datos: unknown;
+  try {
+    datos = JSON.parse(String(f.get('datos') ?? ''));
+  } catch {
+    return { ok: false, mensaje: 'No se pudieron leer los datos de la ficha. Recargue la página e intente de nuevo.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('guardar_ficha_especificacion', { p_producto: producto, p_datos: datos });
+  if (error) {
+    if (error.message.includes('Could not find') || error.message.includes('does not exist')) {
+      return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de fichas técnicas (V1b).' };
+    }
+    return { ok: false, mensaje: error.message };
+  }
+  revalidatePath('/pedidos/cotizaciones/fichas');
+  revalidatePath('/pedidos/cotizaciones/configuracion');
+  return { ok: true, mensaje: `Ficha guardada como versión ${data}. Las proformas nuevas la llevan desde hoy.` };
+}

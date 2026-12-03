@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import SubirDocumentoComercial from '@/componentes/SubirDocumentoComercial';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -8,7 +7,6 @@ import { formatoFecha, INCOTERMS } from '@/lib/pedidos';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import {
   cerrarPrecioReferencia, guardarExportador, guardarFeriado, guardarParametrosComerciales, guardarPrecioReferencia, quitarFeriado, quitarPrecioReferencia,
-  registrarFichaTecnica,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +18,6 @@ const CAMPOS: [string, string, string][] = [
   ['swift', 'Código SWIFT', ''], ['banco_intermediario', 'Banco intermediario', ''], ['swift_intermediario', 'SWIFT del intermediario', ''],
   ['firmante', 'Firma la proforma', ''], ['cargo', 'Cargo de quien firma', 'Representante Legal'], ['lugar_emision', 'Lugar de emisión', 'Yacuiba'],
 ];
-const FICHA = [{ id: 'otro', nombre: 'Ficha técnica' }] as const;
 const aTexto = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
 const usd = (n: number | null | undefined) => (n == null ? '—' : `USD ${Number(n).toLocaleString('es-BO', { minimumFractionDigits: 2 })}`);
 
@@ -42,7 +39,7 @@ export default async function PaginaConfiguracionComercial() {
     supabase.from('productos').select('id, nombre, presentacion, partida_arancelaria').eq('activo', true).order('nombre'),
     supabase.from('precios_referencia').select('id, producto_id, incoterm, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, actualizado_en')
       .order('incoterm').order('vigente_desde', { ascending: false }),
-    supabase.from('fichas_tecnicas').select('id, producto_id, version, subida_en').eq('vigente', true),
+    supabase.from('fichas_especificacion').select('producto_id, codigo, version').eq('vigente', true),
   ]);
   if (exp == null && validez == null) {
     return <section className="tarjeta"><h1>Configuración comercial</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de cotizaciones (V1a).</div></section>;
@@ -53,7 +50,7 @@ export default async function PaginaConfiguracionComercial() {
   type Precio = { id: string; producto_id: string; incoterm: string; precio_lista: number | null; precio_piso: number | null; vigente_desde: string; vigente_hasta: string | null; nota: string | null; actualizado_en: string };
   const preciosDe = new Map<string, Precio[]>();
   for (const p of (precios ?? []) as Precio[]) preciosDe.set(p.producto_id, [...(preciosDe.get(p.producto_id) ?? []), p]);
-  const ficha = new Map(((fichas ?? []) as { id: string; producto_id: string; version: string; subida_en: string }[]).map((f) => [f.producto_id, f]));
+  const ficha = new Map(((fichas ?? []) as { producto_id: string; codigo: string; version: number }[]).map((f) => [f.producto_id, f]));
   const hoy = hoyLaPaz();
   const PRODUCTOS = ((productos ?? []) as { id: string; nombre: string; presentacion: string | null; partida_arancelaria: string | null }[]);
 
@@ -207,8 +204,11 @@ export default async function PaginaConfiguracionComercial() {
       </section>
 
       <section className="tarjeta">
-        <h2>Fichas técnicas</h2>
-        <p className="ayuda">La ficha técnica vigente de cada producto se adjunta sola a la proforma.</p>
+        <div className="cabecera-comercial">
+          <h2>Fichas técnicas</h2>
+          <Link className="boton secundario" href="/pedidos/cotizaciones/fichas">Editar fichas técnicas</Link>
+        </div>
+        <p className="ayuda">Ficha propia de Reynales por producto, con versiones. La vigente va como anexo de cada proforma.</p>
         <div className="tabla-desplazable">
           <table className="tabla tabla-precios-ref">
             <thead><tr><th>Producto</th><th>Ficha técnica</th></tr></thead>
@@ -219,9 +219,8 @@ export default async function PaginaConfiguracionComercial() {
                   <tr key={p.id}>
                     <td><strong>{p.nombre}</strong><span className="sub-celda">{p.presentacion}</span></td>
                     <td>
-                      {f ? <a href={`/pedidos/cotizaciones/ficha/${f.id}`} target="_blank" rel="noopener noreferrer">{f.version}</a> : <span className="sub-celda">Sin ficha</span>}
-                      {admin && <SubirDocumentoComercial pedido={p.id} carpeta={`productos/${p.id}`} tipos={FICHA} registrar={registrarFichaTecnica}
-                        textoBoton={f ? 'Reemplazar' : '+ Subir ficha'} etiquetaDetalle="Versión (ej. FT-HS-03 rev. 2026)" />}
+                      {f ? <Link href={`/pedidos/cotizaciones/fichas/${p.id}`}>{f.codigo} · versión {f.version}</Link> : <span className="sub-celda">Sin ficha</span>}
+                      {' '}<Link className="sub-celda" href={`/pedidos/cotizaciones/fichas?producto=${p.id}`}>{f ? 'Editar' : '+ Cargar'}</Link>
                     </td>
                   </tr>
                 );
