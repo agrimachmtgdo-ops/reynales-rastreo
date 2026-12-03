@@ -4433,3 +4433,82 @@ h1 .chip-prioridad { font-size: 13px; }
   .estado-estiba { align-items: flex-start; }
   .estado-estiba .detalle-celda { text-align: left; }
 }
+
+/* P3 · registrar pago de estiba y recibo imprimible */
+.enlaces-pago { font-size: 13px; }
+.pago-registrado { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--borde); border-radius: 8px; background: var(--superficie-suave); font-size: 14px; }
+.pago-registrado p { margin: 0; }
+.pago-anulado { color: var(--gris); text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, .25); }
+.pagina-pago-estiba h1 { font-size: 22px; margin: 4px 0; }
+.tarjeta-pago-estiba { margin-top: 12px; background: var(--blanco, #fff); border: 1px solid var(--borde); border-top: 4px solid var(--dorado); border-radius: 10px; overflow: hidden; }
+.cabeza-pago-estiba { padding: 20px 28px 12px; }
+.paso-pago { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--verde-oscuro); }
+.cuerpo-pago-estiba { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; padding: 0 28px 24px; align-items: start; }
+.form-pago-estiba { display: grid; gap: 16px; }
+.campos-pago-estiba { border: 0; padding: 0; margin: 0; display: grid; gap: 16px; min-width: 0; }
+.campos-pago-estiba label { display: flex; flex-direction: column; gap: 4px; }
+.monto-fijo-pago { display: flex; flex-direction: column; gap: 4px; }
+.monto-fijo-pago strong { min-height: 40px; display: flex; align-items: center; padding: 0 12px; border-radius: 6px; border: 1px solid var(--borde); background: var(--superficie-suave); font-size: 16px; }
+.medios-pago { display: grid; gap: 6px; }
+.opciones-medio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.campos-pago-estiba label.opcion-medio { flex-direction: row; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; font-weight: 600; }
+.opcion-medio input { position: absolute; opacity: 0; pointer-events: none; }
+.opcion-medio.elegida { border: 2px solid var(--verde); background: #e6f4ea; color: var(--verde-oscuro); }
+.opcion-medio:focus-within { outline: 2px solid var(--dorado); outline-offset: 2px; }
+.comprobante-pago { display: grid; gap: 6px; }
+.zona-comprobante { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 16px; border: 2px dashed var(--borde); border-radius: 8px; background: #fafbfa; }
+.zona-comprobante > div:first-of-type { display: flex; flex-direction: column; flex: 1; min-width: 12rem; }
+.icono-camara { font-size: 26px; }
+.archivo-elegido { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--borde); border-radius: 8px; }
+.archivo-elegido img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; }
+.archivo-elegido > span { flex: 1; overflow-wrap: anywhere; font-size: 14px; }
+.icono-pdf { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 6px; background: #fdecea; color: #b3261e; font-weight: 700; }
+.pie-pago-estiba { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; border-top: 1px solid var(--borde); }
+.pie-pago-estiba .acciones-pie { display: flex; flex-wrap: wrap; gap: 8px; }
+.resumen-pago-estiba { display: grid; gap: 10px; padding: 18px; border: 1px solid var(--borde); border-radius: 10px; background: #fafbfa; }
+.titulo-resumen { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--gris); }
+.resumen-pago-estiba dl { margin: 0; display: grid; gap: 8px; }
+.resumen-pago-estiba dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.resumen-pago-estiba dd { margin: 0; white-space: nowrap; }
+.resumen-pago-estiba .total-resumen { padding-top: 10px; border-top: 1px solid var(--borde); font-weight: 700; }
+.resumen-pago-estiba .total-resumen dd { font-size: 20px; color: var(--verde-oscuro); }
+.pasos-quien { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1px solid var(--borde); border-radius: 6px; background: var(--blanco, #fff); font-size: 12.5px; color: var(--gris); }
+.pasos-quien strong { color: var(--tinta, #2b1d12); }
+@media (max-width: 860px) {
+  .cuerpo-pago-estiba { grid-template-columns: 1fr; padding: 0 16px 20px; }
+  .cabeza-pago-estiba { padding: 16px 16px 8px; }
+}
+@media (max-width: 480px) {
+  .opciones-medio { grid-template-columns: 1fr; }
+}
+
+.pagina-recibo-estiba { max-width: 860px; margin: 0 auto; }
+.hoja-recibo-estiba { display: grid; gap: 18px; padding: 36px 44px; background: #fff; border: 1px solid var(--borde); border-radius: 8px; margin-top: 12px; }
+.cabeza-recibo { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 14px; border-bottom: 2px solid var(--dorado); }
+.cabeza-recibo > div { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.cabeza-recibo h1 { margin: 0; font-size: 22px; }
+.logo-recibo { height: 56px; width: auto; object-fit: contain; }
+.numero-recibo { color: var(--verde-oscuro); }
+.datos-recibo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.datos-recibo > div { display: flex; flex-direction: column; gap: 2px; }
+.datos-recibo .rotulo { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--gris); }
+.tabla-recibo { width: 100%; border-collapse: collapse; font-size: 14px; border: 1px solid var(--borde); }
+.tabla-recibo th, .tabla-recibo td { padding: 7px 12px; border-top: 1px solid var(--borde); text-align: left; }
+.tabla-recibo thead th { background: #e6f4ea; color: var(--verde-oscuro); font-size: 12px; }
+.tabla-recibo .numero { text-align: right; }
+.tabla-recibo tfoot th, .tabla-recibo tfoot td { background: #e6f4ea; color: var(--verde-oscuro); border-top: 2px solid var(--borde); font-size: 16px; }
+.declaracion-recibo { color: var(--gris); }
+.firmas-recibo { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; padding-top: 64px; }
+.firmas-recibo > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 8px; border-top: 1px solid #5a371b; text-align: center; }
+.firmas-recibo span { font-size: 12.5px; color: var(--gris); }
+.pie-recibo { font-size: 12px; color: var(--gris); }
+@media (max-width: 640px) {
+  .hoja-recibo-estiba { padding: 20px 16px; }
+  .datos-recibo, .firmas-recibo { grid-template-columns: 1fr; gap: 24px; }
+  .cabeza-recibo { flex-direction: column; }
+  .cabeza-recibo > div { align-items: flex-start; text-align: left; }
+}
+@media print {
+  .pagina-recibo-estiba { max-width: none; }
+  .hoja-recibo-estiba { border: 0; padding: 0; margin: 0; }
+}

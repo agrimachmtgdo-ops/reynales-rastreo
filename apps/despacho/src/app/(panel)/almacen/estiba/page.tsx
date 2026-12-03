@@ -7,11 +7,11 @@ import { horaCorta } from '@/lib/inspeccion';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import {
-  bs, estadoDe, lunesDe, motivoNoCierra, PASOS_ESTADO, PRESENTACIONES_ESTIBA, sumaDiferencias, TEXTO_ESTADO, resumenSemana, semanaTerminada, sumarDias, sumarUnidades, textoSemana, textoTrabajos, textoUnidades,
+  bs, estadoDe, lunesDe, motivoNoCierra, PASOS_ESTADO, PRESENTACIONES_ESTIBA, sumaDiferencias, TEXTO_ESTADO, TEXTO_MEDIO, resumenSemana, semanaTerminada, sumarDias, sumarUnidades, textoSemana, textoTrabajos, textoUnidades,
   type Liquidacion, TEXTO_TIPO, TEXTO_UNIDAD_TRABAJO, type TarifasEn, type TipoCuadrilla, type UnidadTrabajo,
 } from '@/lib/estiba';
 import {
-  agregarAjusteEstiba, aprobarEstiba, asignarCuadrillaVarios, cerrarEstiba, reabrirEstiba, fijarEstibaObligatoria, fijarTarifaDesde, guardarCuadrilla, guardarTrabajoEstiba, pagarEstiba,
+  agregarAjusteEstiba, aprobarEstiba, asignarCuadrillaVarios, cerrarEstiba, reabrirEstiba, fijarEstibaObligatoria, fijarTarifaDesde, guardarCuadrilla, guardarTrabajoEstiba, anularPagoEstiba,
   quitarAjusteEstiba, quitarTarifaEstiba,
 } from '../acciones';
 
@@ -43,7 +43,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
     supabase.from('trabajos_estiba').select('id, nombre, unidad, activo').order('activo', { ascending: false }).order('nombre'),
     ve ? supabase.from('tarifas_estiba_vigencia').select('id, presentacion, trabajo_id, monto_bs, vigente_desde').order('vigente_desde', { ascending: false })
       : Promise.resolve({ data: [] }),
-    ve ? supabase.from('pagos_estiba').select('semana').order('semana', { ascending: false }).limit(1) : Promise.resolve({ data: [] }),
+    ve ? supabase.from('pagos_estiba').select('semana').is('anulado_en', null).order('semana', { ascending: false }).limit(1) : Promise.resolve({ data: [] }),
   ]);
   const liq = liqData as Liquidacion | null;
   const cuadrillas = (cuadData ?? []) as Cuadrilla[];
@@ -182,8 +182,13 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                                   )}
                                   {ve && estado === 'cerrada' && !f.puede_aprobar && <small className="detalle-celda">Falta aprobación (gerencia o administrador, no quien cerró)</small>}
                                   {ve && estado === 'aprobada' && (
-                                    <FormularioAccion accion={pagarEstiba.bind(null, semana, f.cuadrilla_id)} boton="✓ Marcar pagada" claseBoton="boton boton-chico"
-                                      confirmar={`¿Ya se pagó ${bs(f.total)} a ${f.nombre}?`}><></></FormularioAccion>
+                                    <Link className="boton boton-chico" href={`/almacen/estiba/pagar?semana=${semana}&cuadrilla=${f.cuadrilla_id}`}>Registrar pago</Link>
+                                  )}
+                                  {ve && estado === 'pagada' && (
+                                    <span className="enlaces-pago">
+                                      <Link href={`/almacen/estiba/recibo?semana=${semana}&cuadrilla=${f.cuadrilla_id}`}>{f.pago?.numero ? `Recibo ${f.pago.numero}` : 'Recibo'}</Link>
+                                      {f.pago?.comprobante && <> · <a href={`/almacen/estiba/comprobante/${f.pago.id}`} target="_blank" rel="noreferrer">Comprobante</a></>}
+                                    </span>
                                   )}
                                 </div>}</td>
                           </tr>
@@ -266,6 +271,27 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                           </div>
                           <p className="ayuda-campo">Positivo si es un extra; con «-» si es un descuento.</p>
                         </FormularioAccion>
+                      )}
+                      {ve && f.pago && (
+                        <div className="pago-registrado">
+                          <p><strong>Pago {f.pago.numero ?? ''}</strong> · {bs(f.pago.total)} · {f.pago.medio ? TEXTO_MEDIO[f.pago.medio] : ''}{f.pago.referencia ? ` N.º ${f.pago.referencia}` : ''}
+                            {f.pago.fecha_pago ? ` · ${f.pago.fecha_pago.split('-').reverse().join('/')}` : ''}{f.pago.recibio ? ` · recibió ${f.pago.recibio}${f.pago.recibio_ci ? ` (C.I. ${f.pago.recibio_ci})` : ''}` : ''}
+                            {f.pago.pagada_por ? ` · registró ${f.pago.pagada_por}` : ''}</p>
+                          {permisos.esAdmin && (
+                            <FormularioAccion accion={anularPagoEstiba.bind(null, f.pago.id)} boton="Anular pago" claseBoton="boton secundario" clase="form-ajuste"
+                              confirmar={`¿Anular el pago ${f.pago.numero ?? ''} de ${bs(f.pago.total)}? La semana vuelve a «Aprobada».`}>
+                              <label>Motivo de la anulación <Req /><input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. se registró con el carnet equivocado" /></label>
+                              <p className="ayuda-campo">Solo el administrador. El pago queda en el historial como anulado; luego se registra de nuevo.</p>
+                            </FormularioAccion>
+                          )}
+                        </div>
+                      )}
+                      {ve && (f.anulados ?? []).length > 0 && (
+                        <ul className="lista-simple">
+                          {(f.anulados ?? []).map((a) => (
+                            <li key={a.id} className="pago-anulado">Pago {a.numero ?? ''} de {bs(a.total)} anulado {horaCorta(a.anulado_en)}{a.anulado_por ? ` por ${a.anulado_por}` : ''}: {a.motivo}</li>
+                          ))}
+                        </ul>
                       )}
                       {ve && (estado === 'cerrada' || estado === 'aprobada') && (
                         <FormularioAccion accion={reabrirEstiba.bind(null, semana, f.cuadrilla_id)} boton="Reabrir semana" claseBoton="boton secundario" clase="form-ajuste">
