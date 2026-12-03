@@ -161,7 +161,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                         const noCierra = motivoNoCierra(f, terminada, sinCuadrilla.length);
                         return (
                           <tr key={f.cuadrilla_id} className={estado === 'pagada' ? 'pagada' : undefined}>
-                            <td data-etiqueta="Cuadrilla"><strong>{f.nombre}</strong>{f.tipo === 'planta' && <span className="etiqueta etiqueta-planta">Planta</span>}<span className="detalle-celda">Jefe: {f.jefe}{f.tipo === 'planta' ? ' · no cobra estiba' : ''}</span></td>
+                            <td data-etiqueta="Cuadrilla"><strong>{ve ? <Link href={`/almacen/estiba/cuadrilla/${f.cuadrilla_id}`}>{f.nombre}</Link> : f.nombre}</strong>{f.tipo === 'planta' && <span className="etiqueta etiqueta-planta">Planta</span>}<span className="detalle-celda">Jefe: {f.jefe}{f.tipo === 'planta' ? ' · no cobra estiba' : ''}</span></td>
                             <td data-etiqueta="Camiones" className="numero">{f.camiones}</td>
                             <td data-etiqueta="Unidades" className="numero">{textoUnidades(f.unidades)}</td>
                             {ve && <>
@@ -505,7 +505,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
               <ul className="lista-cuadrillas">
                 {cuadrillas.map((q) => (
                   <li key={q.id} className={q.activa ? undefined : 'inactivo'}>
-                    <div><strong>{q.nombre}</strong><span className={`etiqueta${q.tipo === 'planta' ? ' etiqueta-planta' : ''}`}>{TEXTO_TIPO[q.tipo]}</span>{!q.activa && <span className="etiqueta">Inactiva</span>}
+                    <div><strong>{ve ? <Link href={`/almacen/estiba/cuadrilla/${q.id}`}>{q.nombre}</Link> : q.nombre}</strong><span className={`etiqueta${q.tipo === 'planta' ? ' etiqueta-planta' : ''}`}>{TEXTO_TIPO[q.tipo]}</span>{!q.activa && <span className="etiqueta">Inactiva</span>}
                       <span className="detalle">Jefe: {q.jefe}{q.telefono ? ` · ${q.telefono}` : ''}</span></div>
                     {edita && (
                       <details className="agregar no-imprimir">

@@ -4524,3 +4524,12 @@ h1 .chip-prioridad { font-size: 13px; }
 .lista-cuadrillas-anticipo small { font-weight: 400; color: var(--gris); }
 .recibo-anulado { position: relative; }
 .recibo-anulado::after { content: 'ANULADO'; position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%) rotate(-18deg); font-size: 72px; font-weight: 800; color: rgba(192, 57, 43, .18); pointer-events: none; }
+
+/* P5 · historial de la cuadrilla y reporte de pagos de estiba */
+.titulo-cuadrilla { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.titulo-cuadrilla h1 { margin: 4px 0; }
+.texto-oro { color: #8a5a00; font-weight: 600; }
+.tabla-historial-cuadrilla tr.fila-anticipo td { background: #fdf8ec; }
+.movimiento-anulado td { color: var(--gris); }
+.movimiento-anulado td strong, .movimiento-anulado td a { text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, .3); }
+.selector-mes { margin-bottom: 12px; display: inline-flex; }

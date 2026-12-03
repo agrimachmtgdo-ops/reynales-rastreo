@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-export type SeccionReportes = 'adopcion' | 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes';
+export type SeccionReportes = 'adopcion' | 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes' | 'estiba';
 
 type GrupoReportes = 'panorama' | 'clientes' | 'operacion' | 'costos';
 type Pestana = { id: SeccionReportes; href: string; texto: string };
@@ -42,6 +42,7 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean): Grupo[]
   if (veCostos) grupos.push({ id: 'costos', texto: 'Costos', icono: ICONOS_REPORTES.costos, pestanas: [
     { id: 'costos', href: '/reportes/costos', texto: 'Costo del flete' },
     { id: 'viajes', href: '/reportes/viajes', texto: 'Viajes y costos' },
+    { id: 'estiba', href: '/reportes/estiba', texto: 'Pagos de estiba' },
   ] });
   return grupos;
 }
