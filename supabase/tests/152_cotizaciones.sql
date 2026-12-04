@@ -154,7 +154,7 @@ select public.guardar_cotizacion(null, format('{"cliente_id": "%s", "producto_id
 select public.emitir_cotizacion(:'c3');
 select pg_temp.verificar((select numero from public.cotizaciones where id = :'c3') = 139, 'la siguiente cotización recibe el 139');
 reset role;
-update public.cotizaciones set vence_el = current_date - 1 where id = :'c3';
+update public.cotizaciones set vence_el = (now() at time zone 'America/La_Paz')::date - 1 where id = :'c3';
 select pg_temp.como(:'com');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format($q$select public.aprobar_cotizacion(%L, 'telefono', 'Juana Quispe por teléfono 05/12 10:30')$q$, :'c3')) like '%venció%',
