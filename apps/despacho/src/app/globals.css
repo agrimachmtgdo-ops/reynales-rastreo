@@ -5487,3 +5487,55 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
   .pagina-precios .segmento-estado { width: 100%; overflow-x: auto; }
   .tabla-precios td { min-width: 150px; }
 }
+
+/* Módulo Precios (fase 2): propuestas del comercial, aviso de vencimientos y cotizado frente a lista */
+.pestanas-precios { margin: 16px 0 20px; }
+.pestanas-precios .conteo-pestana {
+  display: inline-block; padding: 1px 8px; border-radius: 999px; background: #e3f4e9;
+  font-size: 12px; font-weight: 700; color: #00632a; font-variant-numeric: tabular-nums;
+}
+.segmento-estado a.filtro-por-aprobar { color: #00692c; }
+.chip-propuesta {
+  align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: #f7e7b0;
+  font-size: 12px; font-weight: 600; color: #5a3d00; white-space: nowrap;
+}
+.chip-propuesta-devuelta { background: #fbecea; color: var(--rojo); }
+.chip-propuesta-retirada { background: #eef0f2; color: #5b6570; }
+.aviso-precios-accion { flex: none; font-weight: 700; color: var(--verde-oscuro); }
+.propuesta-precio {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 10px;
+  border: 2px solid var(--dorado); background: #fdf9ea;
+}
+.propuesta-precio p { margin: 0; }
+.propuesta-precio-titulo { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.propuesta-precio-titulo h3 { margin: 0; font-size: 15px; color: var(--tinta); }
+.tabla-propuesta { width: 100%; border-collapse: collapse; background: var(--superficie); border-radius: 8px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.tabla-propuesta th, .tabla-propuesta td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--borde); }
+.tabla-propuesta tbody tr:last-child th, .tabla-propuesta tbody tr:last-child td { border-bottom: 0; }
+.tabla-propuesta thead th { font-weight: 600; color: var(--gris); font-size: 12.5px; }
+.cambio-sube { color: #00692c; font-weight: 600; }
+.cambio-baja { color: var(--rojo); font-weight: 600; }
+.propuesta-motivo { font-size: 13.5px; color: var(--tinta); }
+.respuesta-propuesta { display: flex; flex-direction: column; gap: 10px; }
+.respuesta-propuesta label { margin: 0; font-weight: 600; font-size: 13.5px; }
+.respuesta-propuesta .botones { display: flex; justify-content: flex-end; gap: 8px; }
+.respuesta-propuesta p { margin: 0; }
+.filtro-mes-precios { display: flex; }
+.filtro-mes-precios label { margin: 0; }
+.filtro-mes-precios input { min-height: 40px; }
+.tarjeta-cotizado { margin-top: 24px; }
+.tarjeta-cotizado h2 { margin: 0 0 12px; color: var(--tinta); font-size: 17px; }
+.tabla-cotizado { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.tabla-cotizado th, .tabla-cotizado td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+.tabla-cotizado thead th { font-size: 13px; font-weight: 600; color: var(--gris); }
+.tabla-cotizado tbody th { font-weight: 700; color: var(--tinta); }
+.tabla-cotizado tr.fila-bajo-piso { background: #fdf6e0; }
+.tarjeta-cotizado .pie-precios { padding: 12px 0 0; }
+@media (max-width: 720px) {
+  .pestanas-precios { overflow-x: auto; gap: 16px; }
+  .pestanas-precios a { white-space: nowrap; }
+  .aviso-precios { flex-wrap: wrap; }
+}
+.aviso-precios { margin: 16px 0 0; }
+.aviso-precios .aviso-atencion-texto { flex: 1 1 220px; }
+.propuesta-precio-titulo .sub-celda { white-space: nowrap; }
