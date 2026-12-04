@@ -75,3 +75,8 @@ verify_jwt = false
 # cabecera x-clave-tarea contra Vault (clave_tarea_valida). Necesita el secreto D360_API_KEY.
 [functions.whatsapp-media]
 verify_jwt = false
+
+# Envía desde la bandeja de WhatsApp (W2c). Verifica la sesión ella misma (wa_puede_enviar y wa_exigir);
+# el mensaje fuera de horario lo pide pg_cron con la cabecera x-clave-tarea. Necesita D360_API_KEY.
+[functions.whatsapp-enviar]
+verify_jwt = false
