@@ -5488,6 +5488,107 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
   .tabla-precios td { min-width: 150px; }
 }
 
+/* ---------------------------------------------------------------------------
+   Módulo Tipo de cambio (diseño Subframe «Tipo de cambio - v1 escritorio»).
+   --------------------------------------------------------------------------- */
+.pagina-tipo-cambio { display: flex; flex-direction: column; gap: 20px; }
+.pagina-tipo-cambio .cabecera-pagina .botones form { margin: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.pagina-tipo-cambio .cabecera-pagina .botones form .mensaje-ok,
+.pagina-tipo-cambio .cabecera-pagina .botones form .mensaje-error { max-width: 360px; font-size: 13px; }
+.tc-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.tc-cifra {
+  display: flex; flex-direction: column; gap: 4px; padding: 16px 20px; border-radius: var(--radio);
+  background: var(--superficie); border: 1px solid var(--borde); box-shadow: var(--sombra-1); min-width: 0;
+}
+.tc-cifra .cifra-titulo { font-size: 12.5px; font-weight: 700; color: var(--gris); text-transform: uppercase; letter-spacing: .02em; }
+.tc-cifra strong { font-size: 24px; line-height: 1.2; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.tc-cifra .cifra-detalle { font-size: 13px; color: var(--gris); overflow-wrap: anywhere; }
+.tc-cifra .tc-apagado { color: #a39a8e; }
+.tc-cifra .tc-lectura { display: inline-flex; align-items: center; gap: 8px; font-size: 20px; }
+.tc-cifra.tc-cifra-hoy { background: var(--verde-oscuro); border-color: var(--verde-oscuro); }
+.tc-cifra.tc-cifra-hoy .cifra-titulo, .tc-cifra.tc-cifra-hoy .cifra-detalle { color: #d9f0e2; }
+.tc-cifra.tc-cifra-hoy strong { color: #fff; font-size: 30px; }
+.tc-cifra.tc-cifra-hoy.tc-cifra-sin-hoy { background: #fdf6e0; border-color: var(--dorado); }
+.tc-cifra.tc-cifra-hoy.tc-cifra-sin-hoy .cifra-titulo, .tc-cifra.tc-cifra-hoy.tc-cifra-sin-hoy .cifra-detalle { color: var(--cafe); }
+.tc-cifra.tc-cifra-hoy.tc-cifra-sin-hoy strong { color: var(--tinta); }
+.tc-cifra.tc-cifra-error { background: #fbecea; border-color: #ebb9b3; }
+.tc-cifra.tc-cifra-error .cifra-detalle { color: var(--rojo); }
+
+.tc-aviso {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radio);
+  background: #fdf6e0; border: 1px solid var(--dorado); color: #7a5a00; margin: 0 0 12px;
+}
+.pagina-tipo-cambio .tc-aviso { margin: 0; }
+.tc-aviso > svg { flex: none; }
+.tc-aviso > div { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.tc-aviso strong { color: var(--tinta); }
+.tc-aviso span { font-size: 13.5px; color: var(--cafe); }
+.tc-aviso .boton { flex: none; display: inline-flex; align-items: center; min-height: 40px; text-decoration: none; }
+
+.tc-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 384px; gap: 24px; align-items: start; }
+.tc-principal, .tc-lateral { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.tc-principal > .tarjeta, .tc-lateral > .tarjeta { margin: 0; }
+.tc-titulo-tarjeta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.tc-titulo-tarjeta h2 { margin: 0; color: var(--tinta); }
+.tc-grafico { width: 100%; height: auto; display: block; }
+.tc-grafico .rejilla-grafico { stroke: #ece7de; stroke-width: 1; }
+.tc-grafico .eje { font-size: 12px; fill: var(--gris); }
+/* «Leer ahora»: borde verde, como en el diseño. */
+.pagina-tipo-cambio .tc-leer { color: var(--verde-oscuro); border-color: var(--verde); }
+.tc-grafico .marca:hover rect { fill: rgba(0, 150, 63, .06); }
+.tc-pie-grafico { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; color: var(--gris); }
+
+.tc-meses { display: inline-flex; align-items: center; gap: 6px; }
+.tc-meses .boton { min-height: 36px; padding: 0 12px; text-decoration: none; display: inline-flex; align-items: center; }
+.tc-meses [aria-disabled="true"] { opacity: .4; pointer-events: none; }
+.tc-mes { min-width: 130px; text-align: center; font-weight: 600; }
+.tc-tabla { width: 100%; }
+.tc-tabla th { background: #ecf7f0; color: #00692c; font-size: 12.5px; }
+.tc-tabla td { vertical-align: middle; font-variant-numeric: tabular-nums; }
+.tc-tabla .tc-nota { font-size: 13px; color: var(--gris); }
+.tc-tabla tr.tc-fila-manual td { background: #fdf6e0; }
+.tc-tabla tr.tc-fila-manual .tc-nota { color: var(--cafe); }
+.tc-tabla tr.tc-fila-hoy td:first-child, .tc-tabla tr.tc-fila-hoy td:nth-child(2) { font-weight: 700; }
+.tc-origen { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: #ecf7f0; color: #00692c; }
+.tc-origen.manual { background: var(--cafe); color: #fff; }
+
+.tc-lateral h2 { margin: 0 0 4px; color: var(--tinta); }
+.tc-lateral .ayuda { margin: 0 0 12px; font-size: 13px; }
+.tc-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tc-lateral label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.tc-lateral label input { min-height: 42px; }
+.tc-nota-form { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: var(--superficie-suave); font-size: 13px; color: var(--cafe); }
+.tc-revision { border: 2px solid var(--dorado); }
+.tc-chip-oro { padding: 2px 10px; border-radius: 999px; background: #fdf6e0; color: #7a5a00; font-size: 12.5px; font-weight: 700; }
+.tc-revision-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 8px; background: var(--superficie-suave); margin-top: 8px; }
+.tc-revision-fila > div:first-child { display: flex; flex-direction: column; }
+.tc-revision-fila small { color: #7a5a00; }
+.tc-revision-botones { display: flex; gap: 8px; align-items: flex-start; }
+.tc-revision-botones .boton { min-height: 36px; padding: 0 12px; display: inline-flex; align-items: center; text-decoration: none; }
+.tc-revision-botones form { margin: 0; }
+.tc-bitacora ul { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.tc-bitacora li { display: flex; flex-direction: column; font-size: 13px; }
+.tc-bitacora li strong { color: var(--tinta); }
+.tc-bitacora li span { color: var(--gris); overflow-wrap: anywhere; }
+.tc-bitacora li.tc-evento-error strong { color: var(--rojo); }
+.tc-bitacora > a { font-size: 13.5px; font-weight: 700; color: var(--verde-oscuro); }
+
+@media (max-width: 1280px) { .tc-cuerpo { grid-template-columns: minmax(0, 1fr) 340px; } }
+@media (max-width: 1100px) {
+  .tc-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tc-cuerpo { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .tc-cifras { gap: 10px; }
+  .tc-cifra { padding: 12px 14px; }
+  .tc-cifra strong { font-size: 20px; }
+  .tc-cifra.tc-cifra-hoy { grid-column: 1 / -1; }
+  .tc-cifra.tc-cifra-hoy strong { font-size: 26px; }
+  .tc-aviso { flex-wrap: wrap; }
+  .tc-aviso .boton { width: 100%; justify-content: center; }
+  .tc-grafico .eje { font-size: 24px; }
+  .tc-campos { grid-template-columns: 1fr; }
+}
 /* Módulo Precios (fase 2): propuestas del comercial, aviso de vencimientos y cotizado frente a lista */
 .pestanas-precios { margin: 16px 0 20px; }
 .pestanas-precios .conteo-pestana {

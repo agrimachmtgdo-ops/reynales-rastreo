@@ -2,6 +2,8 @@ import Link from 'next/link';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import FormularioPrecio from '@/componentes/FormularioPrecio';
+import AvisoTipoCambio from '@/componentes/AvisoTipoCambio';
+import { formatoTc, type EstadoTipoCambio } from '@/lib/tipoCambio';
 import { formatoFecha, INCOTERMS } from '@/lib/pedidos';
 import AvisoPrecios from '@/componentes/AvisoPrecios';
 import {
@@ -24,15 +26,16 @@ const pct = (n: number | null) => (n == null ? '—' : `${n > 0 ? '+' : n < 0 ? 
 export type Producto = { id: string; nombre: string; presentacion: string | null };
 
 /** Pantalla del módulo Precios con los datos ya leídos (la página los trae de Supabase). */
-export default function VistaPrecios({ productos, precios, propuestas = [], nombres, tc, edita, propone = false, veCostos, hoy, sp }: {
+export default function VistaPrecios({ productos, precios, propuestas = [], nombres, tc, edita, propone = false, esAdmin, hoy, sp }: {
   productos: Producto[];
   precios: PrecioRef[];
   /** Propuestas del comercial: todas para quien fija precios; las propias para el comercial. */
   propuestas?: PropuestaPrecio[];
   /** Nombre de quien cargó cada precio, por id de usuario. */
   nombres: Record<string, string>;
-  tc: { fecha: string; bs_por_usd: number } | null;
+  tc: EstadoTipoCambio | null;
   edita: boolean;
+  esAdmin: boolean;
   /** El comercial propone precios (no los carga directo). */
   propone?: boolean;
   veCostos: boolean;
@@ -126,15 +129,14 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
           <strong>{sinPrecio}</strong>
           <span className="cifra-detalle">{sinPrecio > 0 ? 'La cotización no muestra lista ni piso' : 'Todos tienen precio'}</span>
         </div>
-        {veCostos && (
-          <div className="cifra-pedido">
-            <span className="cifra-titulo">Tipo de cambio{tc && tc.fecha !== hoy ? ` del ${formatoFecha(tc.fecha)}` : ' de hoy'}</span>
-            <strong>{tc ? `${Number(tc.bs_por_usd).toLocaleString('es-BO')} Bs` : '—'}</strong>
-            <span className="cifra-detalle">{tc?.fecha === hoy ? 'Por cada dólar' : <Link href="/reportes/costos">Cargar el de hoy</Link>}</span>
-          </div>
-        )}
+        <div className={`cifra-pedido${tc?.alerta ? ' cifra-dorada' : ''}`}>
+          <span className="cifra-titulo">Tipo de cambio{tc && !tc.tiene_hoy && tc.fecha_valor ? ` del ${formatoFecha(tc.fecha_valor)}` : ' de hoy'}</span>
+          <strong>{tc?.valor_hoy ? `${formatoTc(tc.valor_hoy)} Bs` : '—'}</strong>
+          <span className="cifra-detalle"><Link href="/tipo-cambio">{tc?.tiene_hoy ? (tc.fuente_hoy === 'manual' ? 'Cargado a mano · ver historial' : 'Oficial BCB · ver historial') : 'Falta el de hoy · ver'}</Link></span>
+        </div>
       </div>
 
+      <AvisoTipoCambio estado={tc} esAdmin={esAdmin} />
       {(edita || propone) && <AvisoPrecios avisos={avisos} nombres={nombreProducto} accion={edita ? 'Cargar precio' : 'Proponer precio'} />}
 
       <div className="cuerpo-precios">
