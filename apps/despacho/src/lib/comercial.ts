@@ -27,6 +27,7 @@ export const TIPOS_DOCUMENTO_COMERCIAL = [
   { id: 'contrato', nombre: 'Contrato' },
   { id: 'orden_compra', nombre: 'Orden de compra' },
   { id: 'aceptacion', nombre: 'Aceptación del cliente' },
+  { id: 'anticipo', nombre: 'Comprobante de anticipo' },
   { id: 'otro', nombre: 'Otro documento' },
 ] as const;
 export type TipoDocumentoComercial = (typeof TIPOS_DOCUMENTO_COMERCIAL)[number]['id'];

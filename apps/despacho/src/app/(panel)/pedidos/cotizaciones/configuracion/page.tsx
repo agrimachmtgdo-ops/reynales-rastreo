@@ -6,7 +6,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { formatoFecha, INCOTERMS } from '@/lib/pedidos';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import {
-  cerrarPrecioReferencia, guardarExportador, guardarFeriado, guardarParametrosComerciales, guardarPrecioReferencia, quitarFeriado, quitarPrecioReferencia,
+  cerrarPrecioReferencia, guardarExigirContratoAnticipo, guardarExportador, guardarFeriado, guardarParametrosComerciales, guardarPrecioReferencia, quitarFeriado, quitarPrecioReferencia,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +30,8 @@ export default async function PaginaConfiguracionComercial() {
     return <section className="tarjeta"><h1>Configuración comercial</h1><p>Solo el administrador o gerencia la ven.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
   }
   const admin = permisos.esAdmin;
-  const [{ data: exp }, { data: validez }, { data: recargo }, { data: inicial }, { data: siguiente }, { data: feriados }, { data: productos }, { data: precios }, { data: fichas }] = await Promise.all([
+  const [{ data: exigir }, { data: exp }, { data: validez }, { data: recargo }, { data: inicial }, { data: siguiente }, { data: feriados }, { data: productos }, { data: precios }, { data: fichas }] = await Promise.all([
+    supabase.rpc('config_comercial', { p_clave: 'exigir_contrato_anticipo' }),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
     supabase.rpc('config_comercial', { p_clave: 'cotizacion_validez_dias_habiles' }),
     supabase.rpc('config_comercial', { p_clave: 'recargo_recojo' }),
@@ -42,6 +43,7 @@ export default async function PaginaConfiguracionComercial() {
       .order('incoterm').order('vigente_desde', { ascending: false }),
     supabase.from('fichas_especificacion').select('producto_id, codigo, version').eq('vigente', true),
   ]);
+  const exigeRequisitos = exigir === true;
   if (exp == null && validez == null) {
     return <section className="tarjeta"><h1>Configuración comercial</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de cotizaciones (V1a).</div></section>;
   }
@@ -103,6 +105,23 @@ export default async function PaginaConfiguracionComercial() {
                   </div>
                   <label className="opcion-radio"><input type="checkbox" name="cambiar_numero" value="si" /> Cambiar el número inicial al guardar</label>
                 </details>
+              </fieldset>
+            </FormularioAccion>
+          </section>
+
+          <section className="tarjeta">
+            <h2>Requisitos para generar el pedido</h2>
+            <FormularioAccion accion={guardarExigirContratoAnticipo} boton="Guardar">
+              <fieldset disabled={!admin}>
+                <div className="interruptor-config-cot">
+                  <div>
+                    <strong>Exigir contrato y anticipo para generar el pedido</strong>
+                    <p className="ayuda">Apagado: solo avisa y queda anotado quién generó el pedido con requisitos pendientes. Encendido: no se genera sin el contrato firmado ni, cuando los términos llevan anticipo, sin su comprobante.</p>
+                  </div>
+                </div>
+                <label className="opcion-radio"><input type="radio" name="activo" value="no" defaultChecked={!exigeRequisitos} /> Apagado: solo avisar</label>
+                <label className="opcion-radio"><input type="radio" name="activo" value="si" defaultChecked={exigeRequisitos} /> Encendido: bloquear</label>
+                {!admin && <p className="ayuda">Solo el administrador cambia esta regla.</p>}
               </fieldset>
             </FormularioAccion>
           </section>
