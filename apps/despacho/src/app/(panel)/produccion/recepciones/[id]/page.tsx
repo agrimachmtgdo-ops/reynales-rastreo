@@ -20,7 +20,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
   const [{ data: permisos }, { data }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('recepciones_planta')
-      .select('*, productor:productores(codigo, nombre, zona), producto:productos(nombre), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado), registro:usuarios!recepciones_planta_registrado_por_fkey(nombre), anulo:usuarios!recepciones_planta_anulada_por_fkey(nombre)')
+      .select('*, proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado), registro:usuarios!recepciones_planta_registrado_por_fkey(nombre), anulo:usuarios!recepciones_planta_anulada_por_fkey(nombre)')
       .eq('id', id).maybeSingle(),
   ]);
   if (!data) notFound();
@@ -41,7 +41,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
         <div>
           <p className="rp-migas"><Link href="/produccion/recepciones">Producción › Recepciones</Link> › <span>{r.lote?.codigo}</span></p>
           <h1>Recepción {r.lote?.codigo} {(anulada || aditivo) && <span className={`rp-pildora ${est.clase}`}>{est.texto}</span>}</h1>
-          <p className="rp-bajada">{r.producto?.nombre} · {aditivo ? r.proveedor : r.productor?.nombre} · {formatoHora(r.fecha)}</p>
+          <p className="rp-bajada">{r.producto?.nombre} · {r.proveedor?.nombre} · {formatoHora(r.fecha)}</p>
         </div>
         <div className="rp-acciones no-imprimir">
           {permisos.registraRecepciones && <Link className="boton secundario" href="/produccion/recepciones/nueva">+ Otra recepción</Link>}
@@ -55,9 +55,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
           <section className="rp-tarjeta">
             <h2 className="rp-paso"><span className="rp-num verde">1</span><span><strong>Quién trajo</strong></span></h2>
             <dl className="ficha-datos">
-              {aditivo
-                ? <div><dt>Proveedor</dt><dd>{r.proveedor}</dd></div>
-                : <div><dt>Productor</dt><dd>{r.productor?.codigo} · {r.productor?.nombre}{r.productor?.zona ? ` (${r.productor.zona})` : ''}</dd></div>}
+              <div><dt>Proveedor</dt><dd>{r.proveedor?.codigo} · {r.proveedor?.nombre}{r.proveedor?.zona ? ` (${r.proveedor.zona})` : ''}</dd></div>
               <div><dt>Fecha y hora</dt><dd>{formatoHora(r.fecha)}</dd></div>
               <div><dt>Placa</dt><dd>{r.placa}</dd></div>
               <div><dt>Guía</dt><dd>{r.guia ?? '—'}</dd></div>
@@ -125,7 +123,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
             ) : (
               <div className="rp-resumen-descuento">
                 <div><span>Descuento comercial</span><strong>{kg(r.descuento_kg)}</strong></div>
-                <small>Solo para liquidar al productor. No baja el saldo del lote.</small>
+                <small>Solo para liquidar al proveedor. No baja el saldo del lote.</small>
               </div>
             )}
           </div>

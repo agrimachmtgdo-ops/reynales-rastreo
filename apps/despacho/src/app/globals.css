@@ -5197,3 +5197,36 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
   .rp-encabezado { display: none; }
   .rp-buscar input { width: 100%; }
 }
+
+/* Catálogos → Planta → Proveedores (diseño «Proveedores - v1 escritorio») */
+.proveedores-planta { margin-top: 16px; }
+.proveedores-planta .rp-principal { flex: 1 1 0; min-width: 0; }
+.proveedores-planta .filtros-pedidos { flex-wrap: wrap; align-items: center; }
+.proveedores-planta .segmento-estado a { white-space: nowrap; }
+.chips-tipos { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.proveedores-planta .rp-resumen-cabeza small { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; opacity: .85; }
+.proveedores-planta .rp-resumen-cabeza strong { font-size: 17px; }
+.formulario-lateral { padding: 16px 20px; }
+.formulario-lateral .rejilla, .tipo-form .rejilla { grid-template-columns: 1fr 1fr; }
+.formulario-lateral form, .tipo-form form { margin-bottom: 0 !important; }
+.formulario-lateral .campo-ancho, .tipo-form .campo-ancho { grid-column: 1 / -1; }
+.tipos-proveedor { display: flex; flex-direction: column; gap: 8px; border: 0; padding: 0; margin: 0; }
+.tipos-proveedor legend { font-weight: 600; margin-bottom: 6px; }
+.tipos-proveedor legend small { font-weight: 400; color: var(--gris); }
+.opcion-tipo-proveedor { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; }
+.opcion-tipo-proveedor:has(input:checked) { border: 2px solid var(--verde); background: #edf8f1; padding: 8px 11px; }
+.opcion-tipo-proveedor input { width: auto; margin: 0; }
+.opcion-tipo-proveedor span { flex: 1; font-weight: 600; }
+.opcion-tipo-proveedor small { color: var(--gris); font-size: 12.5px; }
+.tipos-proveedor-lista .cabecera-seccion { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tipos-proveedor-lista h2 { font-size: 16px; margin: 0; }
+.tipos-proveedor-lista .cabecera-seccion a, .tipos-proveedor-lista > div > a { color: #00772f; font-weight: 700; font-size: 13px; text-decoration: none; white-space: nowrap; }
+.tipos-proveedor-lista > div:not(.cabecera-seccion) { align-items: center; border-top: 1px solid var(--borde); padding-top: 8px; }
+.tipos-proveedor-lista > div > span { display: flex; flex-direction: column; text-align: left !important; color: var(--tinta) !important; }
+.tipos-proveedor-lista > div > span small { color: var(--gris); font-size: 12.5px; }
+.tipos-proveedor-lista > div.inactivo > span { opacity: .6; }
+.tipos-proveedor-lista > .tipo-form { display: block !important; }
+@media (max-width: 900px) {
+  .proveedores-planta { flex-direction: column; }
+  .formulario-lateral .rejilla, .tipo-form .rejilla { grid-template-columns: 1fr; }
+}

@@ -2,7 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { libroXlsx } from '@/lib/xlsx';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
-import { estadoRecepcion, type Recepcion } from '@/lib/recepciones';
+import { SELECT_RECEPCION, estadoRecepcion, type Recepcion } from '@/lib/recepciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,18 +14,18 @@ export async function GET(peticion: Request) {
     ? pedido : new Date(Date.parse(`${hoy}T00:00:00Z`) - 29 * 86_400_000).toISOString().slice(0, 10);
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.from('recepciones_planta')
-    .select('*, productor:productores(codigo, nombre, zona), producto:productos(nombre), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado)')
+    .select(SELECT_RECEPCION)
     .gte('fecha', `${desde}T00:00:00-04:00`).order('fecha').limit(10000);
   if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
   const filas = (data ?? []) as unknown as Recepcion[];
   const libro = libroXlsx([{
     nombre: 'Recepciones',
     titulo: ['Industrias Reynales · Recepciones de soya y aditivos', `Desde ${desde.split('-').reverse().join('/')} · kg y %`],
-    encabezado: ['Fecha', 'Tipo', 'Producto', 'Lote', 'Productor o proveedor', 'Código', 'Zona', 'Placa', 'Guía', 'Bruto', 'Tara', 'Neto físico', 'Humedad', 'Impurezas',
+    encabezado: ['Fecha', 'Tipo', 'Producto', 'Lote', 'Proveedor', 'Código', 'Zona', 'Placa', 'Guía', 'Bruto', 'Tara', 'Neto físico', 'Humedad', 'Impurezas',
       'Dañado', 'Descuento comercial', 'Silo', 'Saldo del lote', 'Estado', 'Motivo de anulación'],
     anchos: [14, 9, 22, 13, 26, 10, 14, 11, 11, 10, 10, 12, 10, 10, 9, 14, 9, 12, 10, 28],
     filas: filas.map((r) => [
-      formatoHora(r.fecha), r.tipo === 'aditivo' ? 'Aditivo' : 'Soya', r.producto?.nombre, r.lote?.codigo, r.tipo === 'aditivo' ? r.proveedor : r.productor?.nombre, r.productor?.codigo, r.productor?.zona, r.placa, r.guia,
+      formatoHora(r.fecha), r.tipo === 'aditivo' ? 'Aditivo' : 'Soya', r.producto?.nombre, r.lote?.codigo, r.proveedor?.nombre, r.proveedor?.codigo, r.proveedor?.zona, r.placa, r.guia,
       Number(r.bruto_kg), Number(r.tara_kg), r.anulada_en ? 0 : Number(r.neto_kg), Number(r.humedad_pct), r.impurezas_pct == null ? null : Number(r.impurezas_pct),
       r.danado_pct == null ? null : Number(r.danado_pct), r.anulada_en ? 0 : Number(r.descuento_kg), r.silo?.codigo,
       Number(r.lote?.saldo_kg ?? 0), estadoRecepcion(r).texto, r.motivo_anulacion,

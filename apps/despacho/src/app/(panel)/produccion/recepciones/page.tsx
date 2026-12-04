@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { estadoRecepcion, fechaHora, kg, origenRecepcion, pct, type Recepcion } from '@/lib/recepciones';
+import { SELECT_RECEPCION, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, type Recepcion } from '@/lib/recepciones';
 import { basesDescuento, silosConSaldo } from '@/lib/recepcionesServidor';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
   const [{ data: permisos }, { data, error }, silos, bases] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('recepciones_planta')
-      .select('*, productor:productores(codigo, nombre, zona), producto:productos(nombre), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado)')
+      .select(SELECT_RECEPCION)
       .gte('fecha', `${desdeDias(hoy, 29)}T00:00:00-04:00`).order('fecha', { ascending: false }).limit(2000),
     silosConSaldo(supabase),
     basesDescuento(supabase),
@@ -58,7 +58,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
   const lista = todas
     .filter((r) => diaDe(r.fecha) >= desde)
     .filter((r) => (ver === 'anuladas' ? !!r.anulada_en : ver === 'soya' ? r.tipo === 'soya' && !r.anulada_en : ver === 'aditivos' ? r.tipo === 'aditivo' && !r.anulada_en : true))
-    .filter((r) => !q || [r.productor?.nombre, r.productor?.codigo, r.proveedor, r.producto?.nombre, r.placa, r.guia, r.lote?.codigo].some((x) => x?.toLowerCase().includes(q)));
+    .filter((r) => !q || [r.proveedor?.nombre, r.proveedor?.codigo, r.producto?.nombre, r.placa, r.guia, r.lote?.codigo].some((x) => x?.toLowerCase().includes(q)));
   const enlace = (cambios: Record<string, string>) => {
     const p = new URLSearchParams({ ...(ver !== 'todas' ? { ver } : {}), ...(periodo !== 'semana' ? { periodo } : {}), ...(q ? { q } : {}), ...cambios });
     for (const [k, v] of [...p]) if ((k === 'ver' && v === 'todas') || (k === 'periodo' && v === 'semana')) p.delete(k);
@@ -99,7 +99,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
             <div className="rp-filtros-derecha">
               {ver !== 'todas' && <input type="hidden" name="ver" value={ver} />}
               <label className="rp-buscar"><span className="solo-lector">Buscar</span>
-                <input type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Productor, proveedor, placa o lote" /></label>
+                <input type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Proveedor, placa o lote" /></label>
               <label><span className="solo-lector">Periodo</span>
                 <select name="periodo" defaultValue={periodo}>
                   {Object.entries(PERIODOS).map(([c, p]) => <option key={c} value={c}>{p.titulo}</option>)}
@@ -153,7 +153,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
                   );
                 })}
             </div>
-            <Link href="/produccion/materia-prima" className="rp-resumen-enlace">Ver por productor ›</Link>
+            <Link href="/produccion/materia-prima" className="rp-resumen-enlace">Ver por proveedor ›</Link>
           </div>
         </aside>
       </div>
