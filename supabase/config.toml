@@ -57,3 +57,8 @@ verify_jwt = false
 # x-clave-webhook (secreto WHATSAPP_WEBHOOK_CLAVE) o la firma de Meta (WHATSAPP_APP_SECRET).
 [functions.whatsapp-webhook]
 verify_jwt = false
+
+# Lee el tipo de cambio oficial del BCB (módulo Tipo de cambio, T1). La llama pg_cron con la
+# cabecera x-clave-tarea (Vault) o un administrador con su sesión; la función lo comprueba.
+[functions.tipo-cambio-bcb]
+verify_jwt = false

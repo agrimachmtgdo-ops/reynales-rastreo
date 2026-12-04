@@ -15,7 +15,8 @@ export async function opcionesCotizacion() {
       supabase.from('fichas_tecnicas').select('producto_id, version').eq('vigente', true),
       supabase.from('precios_referencia').select('producto_id, precio_lista, precio_piso, incoterm, vigente_desde, vigente_hasta')
         .lte('vigente_desde', hoyLaPaz()).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoyLaPaz()}`),
-      supabase.from('tipos_cambio').select('bs_por_usd').order('fecha', { ascending: false }).limit(1).maybeSingle(),
+      // Valor vigente HOY (la lectura del BCB de la noche ya trae el de mañana).
+      supabase.rpc('tipo_cambio_del_dia', { p_fecha: hoyLaPaz() }),
       supabase.rpc('config_comercial', { p_clave: 'cotizacion_validez_dias_habiles' }),
       supabase.rpc('config_comercial', { p_clave: 'recargo_recojo' }),
       supabase.rpc('siguiente_numero_proforma'),
@@ -41,7 +42,7 @@ export async function opcionesCotizacion() {
     lugares: ubicaciones.map((u) => ({ id: u.id, nombre: `${u.nombre}${u.ciudad && u.ciudad !== u.nombre ? ` (${u.ciudad})` : ''} · ${u.pais}` })),
     productos,
     precios: preciosPorProducto,
-    tipoCambio: tc ? Number((tc as { bs_por_usd: number }).bs_por_usd) : null,
+    tipoCambio: Number(tc) > 0 ? Number(tc) : null,
     validez: Number(validez ?? 2) || 2,
     recargo: { pct_semana: Number(r.pct_semana ?? 1), tope_pct: Number(r.tope_pct ?? 10) },
     siguienteNumero: (siguiente as string | null) ?? '—',

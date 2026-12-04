@@ -61,6 +61,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270205000100_estiba_trabajos.sql ]] && continue
   [[ "$f" == *20270206000100_estiba_cierre.sql ]] && continue
   [[ "$f" == *20270207000100_tipo_cambio_diario.sql ]] && continue
+  [[ "$f" == *20270321000100_tipo_cambio_bcb.sql ]] && continue
   [[ "$f" == *20270208000100_estiba_pago.sql ]] && continue
   [[ "$f" == *20270209000100_estiba_anticipos.sql ]] && continue
   [[ "$f" == *20270210000100_comercial_pedido.sql ]] && continue
@@ -712,4 +713,13 @@ echo "→ ida y vuelta de la reversión (se niega con varias líneas; sin ellas,
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'cotizacion_lineas'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'guardar_cotizacion' and pronargs = 3" | grep -qx 1
 "${PSQL[@]}" -d "$DB" -f migrations/20270320000100_cotizacion_lineas.sql
+echo "→ módulo de tipo de cambio: lectura automática del BCB"
+"${PSQL[@]}" -d "$DB" -f migrations/20270321000100_tipo_cambio_bcb.sql
+"${PSQL[@]}" -d "$DB" -f tests/192_tipo_cambio_bcb.sql
+echo "→ ida y vuelta de la reversión (los valores guardados se conservan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270321000100_tipo_cambio_bcb.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename in ('tipos_cambio_bitacora','tipos_cambio_lecturas','tipos_cambio_revision')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) > 0 from public.tipos_cambio" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'tipos_cambio' and column_name in ('fuente','valor_bcb')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270321000100_tipo_cambio_bcb.sql
 echo "✔ Todas las pruebas pasaron"
