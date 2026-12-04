@@ -14,7 +14,7 @@ import { PendientesTurno } from './PendientesTurno';
 export type TurnoConLinea = TurnoPlanta & { linea_producto: { producto_id: string | null; codigo: string } | null };
 export interface DatosTurno { t: TurnoConLinea; eventos: EventoTurno[]; turnosDia: number; meta: string | null; metaKg: number }
 /** Qué está abierto en «Registrar»: nada (inicio), un tipo de evento, envasado o transferir. */
-export type Activo = 'inicio' | (typeof BOTONES_EVENTO)[number]['id'] | 'envasado' | 'transferir';
+export type Activo = 'inicio' | (typeof BOTONES_EVENTO)[number]['id'] | 'envasado' | 'transferir' | 'limpieza';
 
 /** Turno, sus eventos y la meta del turno (la del día del plan repartida entre los turnos activos). */
 export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, id: string): Promise<DatosTurno> {
@@ -55,7 +55,7 @@ const Icono = ({ id }: { id: string }) => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{ICONO[id]}</svg>
 );
 
-const TITULO: Record<string, string> = { soya: 'Consumo de soya', aditivo: 'Aditivo', envasado: 'Envasado', merma: 'Merma', parada: 'Parada', humedad: 'Humedad', energia: 'Energía', nota: 'Nota', transferir: 'Transferir' };
+const TITULO: Record<string, string> = { soya: 'Consumo de soya', aditivo: 'Aditivo', envasado: 'Envasado', merma: 'Merma', parada: 'Parada', humedad: 'Humedad', energia: 'Energía', nota: 'Nota', transferir: 'Transferir', limpieza: 'Limpieza de alérgeno' };
 
 /**
  * Turno de una línea dentro del panel (diseño «Registro de turnos - v2»): cabecera, cifras, «Registrar en el turno»
