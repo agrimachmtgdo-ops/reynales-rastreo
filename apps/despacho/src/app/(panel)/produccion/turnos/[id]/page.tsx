@@ -5,11 +5,11 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import {
-  SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto, kwh, limiteRegistros,
+  SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto, kwh, limiteRegistros,
   resumenEventos, tituloTurno, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
 import ListaEventos from '@/app/planta/ListaEventos';
-import { aprobarTurno, reabrirTurno } from '@/app/planta/acciones';
+import { aprobarTurno, reabrirTurno, terminarCorreccion } from '@/app/planta/acciones';
 import type { Balance } from '@/lib/balance';
 import TarjetaBalance from '../TarjetaBalance';
 
@@ -32,7 +32,9 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
   const t = data as unknown as TurnoPlanta;
   const venc = vencimientoTurno(t);
   const vencido = venc.estado === 'vencido';
-  const est = vencido ? { texto: 'Sin cerrar', clase: 'rojo' } : ESTADO_TURNO[t.estado];
+  const correccion = enCorreccion(t);
+  const est = vencido ? { texto: 'Sin cerrar', clase: 'rojo' }
+    : correccion ? { texto: `En corrección hasta ${horaBolivia(t.correccion_hasta)}`, clase: 'oro' } : ESTADO_TURNO[t.estado];
   const eventos = (ev ?? []) as unknown as EventoTurno[];
   const r = resumenEventos(eventos);
   const admite = turnoAdmiteEventos(t);
@@ -55,7 +57,10 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
           <h1>{tituloTurno(t)} <span className={`rp-pildora ${est.clase}`}>{est.texto}</span></h1>
           <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())} · {t.turno?.hora_inicio.slice(0, 5)} a {venc.fin != null ? finTexto(venc.fin, t.fecha) : t.turno?.hora_fin.slice(0, 5)}</p>
         </div>
-        {t.estado === 'cerrado' && permisos.apruebaTurnos && (
+        {correccion && (
+          <FormularioAccion accion={terminarCorreccion.bind(null, t.id)} boton="Terminar corrección" claseBoton="boton secundario">{null}</FormularioAccion>
+        )}
+        {t.estado === 'cerrado' && !correccion && permisos.apruebaTurnos && (
           <details className="agregar panel-nuevo tr-aprobar">
             <summary><span className="si-cerrado">Aprobar turno</span><span className="si-abierto"><strong>¿Aprobar el turno?</strong>
               <span>{corrigeHasta != null && corrigeHasta > Date.now()
@@ -77,6 +82,15 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
         </div>
       )}
 
+      {correccion && (
+        <div role="status" className="tn-correccion">
+          <div>
+            <strong>Reabierto para corregir{t.reabierto_en ? ` · ${horaConDia(t.reabierto_en, t.fecha)}` : ''}{t.motivo_reapertura ? ` · «${t.motivo_reapertura}»` : ''}</strong>
+            <p>El turno sigue cerrado y la línea trabaja con normalidad. Hasta las {horaBolivia(t.correccion_hasta)} se pueden agregar o anular registros; después vuelve a «Por aprobar».</p>
+          </div>
+        </div>
+      )}
+
       <div className="rp-cifras">
         <div><small>Entró</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong><span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
         <div><small>Envasado</small><strong>{kgTexto(r.envasadoKg)}</strong><span>{[unidadesTexto(r), r.transferidoKg ? `subproducto a silo ${kgTexto(r.transferidoKg)}` : ''].filter(Boolean).join(' · ') || 'Sin envasado'}</span></div>
@@ -92,7 +106,8 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
             <h2>Firmas</h2>
             <dl className="ficha-datos">
               <div><dt>Abrió</dt><dd>{t.jefe_apertura?.nombre} · {horaConDia(t.abierto_en, t.fecha)}</dd></div>
-              <div><dt>Cerró</dt><dd>{t.jefe_cierre ? `${t.jefe_cierre.nombre} · ${horaConDia(t.cerrado_en, t.fecha)}` : 'Sigue abierto'}</dd></div>
+              <div><dt>Cerró y entregó</dt><dd>{t.jefe_cierre ? `${t.jefe_cierre.nombre} · ${horaConDia(t.cerrado_en, t.fecha)}` : 'Sigue abierto'}</dd></div>
+              {t.estado !== 'abierto' && <div><dt>Recibió</dt><dd>{t.jefe_recibio ? `${t.jefe_recibio.nombre}${t.recibido_en ? ` · ${horaConDia(t.recibido_en, t.fecha)}` : ''}` : 'Todavía nadie'}</dd></div>}
               <div><dt>Aprobó</dt><dd>{t.aprobado_en ? `${t.aprobador?.nombre ?? 'Producción'} · ${horaConDia(t.aprobado_en, t.fecha)}` : '—'}</dd></div>
               {t.motivo_reapertura && <div><dt>Reabierto</dt><dd>{t.motivo_reapertura}{t.reabierto_en ? ` · ${horaConDia(t.reabierto_en, t.fecha)}` : ''}</dd></div>}
             </dl>
@@ -115,10 +130,10 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
           </div>
         </div>
         <aside className="rp-lateral">
-          {permisos.reabreTurnos && t.estado !== 'abierto' && (
+          {permisos.reabreTurnos && t.estado !== 'abierto' && !correccion && (
             <details className="agregar panel-nuevo">
-              <summary><span className="si-cerrado">Reabrir turno</span><span className="si-abierto"><strong>Reabrir turno</strong><span>La línea vuelve a poder corregirlo; se borra la lectura final y la aprobación.</span></span></summary>
-              <FormularioAccion accion={reabrirTurno.bind(null, t.id)} boton="Reabrir" claseBoton="boton secundario" cancelar>
+              <summary><span className="si-cerrado">Reabrir para corregir</span><span className="si-abierto"><strong>Reabrir para corregir</strong><span>El turno sigue cerrado (con su firma y su lectura final) y acepta registros 2 horas, sin parar la línea. Si estaba aprobado, vuelve a «Por aprobar».</span></span></summary>
+              <FormularioAccion accion={reabrirTurno.bind(null, t.id)} boton="Reabrir para corregir" claseBoton="boton secundario" cancelar>
                 <label>Motivo <Req /><textarea name="motivo" required rows={3} maxLength={300} placeholder="Ej. Faltó registrar una merma" /></label>
               </FormularioAccion>
             </details>

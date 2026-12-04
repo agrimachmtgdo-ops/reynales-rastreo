@@ -3,9 +3,11 @@ import { notFound } from 'next/navigation';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarPlanPlanta } from '@/lib/planServidor';
 import {
-  BOTONES_EVENTO, ESTADO_TURNO, SELECT_EVENTO, SELECT_TURNO, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto,
+  BOTONES_EVENTO, ESTADO_TURNO, SELECT_EVENTO, SELECT_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto,
   limiteRegistros, resumenEventos, tituloTurno, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { terminarCorreccion } from './acciones';
 import ListaEventos from './ListaEventos';
 import { PendientesTurno } from './PendientesTurno';
 
@@ -87,7 +89,10 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
     ...BOTONES_EVENTO.filter((b) => !('grande' in b)).map((b) => ({ id: b.id as string, href: `${base}/registrar?tipo=${b.id}`, principal: false })),
     ...(t.linea_producto?.codigo === 'leche' ? [{ id: 'transferir', href: `${base}/transferir`, principal: false }] : []),
   ];
-  const pildora = vencido ? { texto: 'Vencido', clase: 'rojo' } : est;
+  // T2a: reabierto para corregir (sigue cerrado, la línea no se bloquea).
+  const correccion = enCorreccion(t);
+  const pildora = vencido ? { texto: 'Vencido', clase: 'rojo' }
+    : correccion ? { texto: `En corrección hasta ${horaBolivia(t.correccion_hasta)}`, clase: 'oro' } : est;
 
   return (
     <div className={`tn-turno${conForm ? ' con-form' : ''}`}>
@@ -128,7 +133,22 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
       {t.motivo_reapertura && abierto && (
         <div className="mensaje-error">Reabierto por administración: {t.motivo_reapertura}. Corrija lo necesario y vuelva a cerrar el turno.</div>
       )}
+      {correccion && (
+        <div role="status" className="tn-correccion">
+          <div>
+            <strong>Reabierto para corregir{t.reabierto_en ? ` · ${horaConDia(t.reabierto_en, t.fecha)}` : ''}{t.motivo_reapertura ? ` · «${t.motivo_reapertura}»` : ''}</strong>
+            <p>El turno sigue cerrado y la línea trabaja con normalidad. Hasta las {horaBolivia(t.correccion_hasta)} se pueden agregar o anular registros de este turno; después vuelve a «Por aprobar».</p>
+          </div>
+          <FormularioAccion accion={terminarCorreccion.bind(null, t.id)} boton="Terminar corrección" claseBoton="boton secundario" clase="tn-correccion-form">{null}</FormularioAccion>
+        </div>
+      )}
       {!abierto && (
+        <dl className="tn-entrega-fila">
+          <div><dt>Entregó</dt><dd>{t.jefe_cierre?.nombre ?? '—'}{t.cerrado_en ? ` · ${horaConDia(t.cerrado_en, t.fecha)}` : ''}</dd></div>
+          <div><dt>Recibió</dt><dd>{t.jefe_recibio?.nombre ? `${t.jefe_recibio.nombre}${t.recibido_en ? ` · ${horaConDia(t.recibido_en, t.fecha)}` : ''}` : 'Todavía nadie'}</dd></div>
+        </dl>
+      )}
+      {!abierto && !correccion && (
         <div role="status" className={admite ? 'mensaje-error' : 'mensaje-ok'}>
           Este turno ya se cerró{t.jefe_cierre ? ` (firmó ${t.jefe_cierre.nombre} a las ${horaBolivia(t.cerrado_en)})` : ''}.
           {admite ? ` Puede completar o anular registros hasta las ${horaBolivia(new Date(Math.min(Date.parse(t.cerrado_en!) + 2 * 3_600_000, limiteRegistros(t) ?? Infinity)).toISOString())}.` : ''} <Link href={turnos}>Volver a Turnos</Link>

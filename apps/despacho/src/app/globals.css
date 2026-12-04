@@ -6361,6 +6361,33 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
   .wa-mensajes { max-height: 70vh; }
 }
 
+/* ---------------------------------------------------------------------------
+   T2a · Entrega del turno, corrección y firma vigente (diseño «Turnos T2a»)
+   --------------------------------------------------------------------------- */
+.tn-entrega { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--borde); border-radius: 10px; background: #fff; }
+.tn-entrega legend { padding: 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--gris); }
+.tn-entrega-novedades { margin: 0; color: var(--tinta); }
+.tn-entrega dl { display: grid; gap: 6px; margin: 0; }
+.tn-entrega dl div { display: flex; justify-content: space-between; gap: 12px; }
+.tn-entrega dt { color: var(--gris); }
+.tn-entrega dd { margin: 0; font-weight: 700; color: var(--tinta); text-align: right; }
+.tn-recibo { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; color: var(--tinta); }
+.tn-recibo input { width: 20px; height: 20px; accent-color: var(--verde-oscuro); }
+.tn-correccion { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 18px;
+  border: 1px solid #f0d88a; border-left: 4px solid var(--dorado); border-radius: 10px; background: #fff8e6; color: #5c4300; }
+.tn-correccion strong { color: var(--tinta); }
+.tn-correccion p { margin: 4px 0 0; }
+.tn-correccion-form { margin: 0; }
+.tn-entrega-fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 0; padding: 12px 16px;
+  border: 1px solid var(--borde); border-radius: 10px; background: #fff; }
+.tn-entrega-fila dt { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--gris); }
+.tn-entrega-fila dd { margin: 2px 0 0; font-weight: 700; color: var(--tinta); }
+.pl-firma-vigente { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px;
+  border-radius: 10px; background: #e8f5ee; color: #00632a; font-weight: 600; }
+.tn-form .pl-teclado > .pl-firma-vigente { flex: 1 1 320px; }
+.pl-pin-bloqueado { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pl-pin-bloqueado form { margin: 0; }
+.rojo-texto { color: #a3261b; font-weight: 600; }
 /* ── WhatsApp · responder desde el panel (W2c) ─────────────────────────────────────────────── */
 .wa-modos a.wa-modo { text-decoration: none; color: var(--tinta); border: 1px solid var(--borde); min-height: 36px; display: inline-flex; align-items: center; }
 .wa-modo.responder.activo { background: var(--verde-oscuro); border-color: var(--verde-oscuro); color: var(--blanco); }

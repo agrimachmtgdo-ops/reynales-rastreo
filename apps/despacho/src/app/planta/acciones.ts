@@ -1,8 +1,10 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { COOKIE_FIRMA_JEFE, leerFirmaVigente } from '@/lib/firmaJefe';
 import { leerEnProceso, leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
 
 const texto = (f: FormData, k: string) => {
@@ -38,6 +40,8 @@ export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormDa
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('abrir_turno', {
     p_linea: lineaId, p_turno: turno, p_fecha: texto(f, 'fecha'), p_jefe: fir.jefe, p_pin: fir.pin, p_lecturas: lecturas,
+    // T2a: el jefe que abre recibe la línea del turno anterior (leyó las novedades).
+    p_recibe: f.get('recibe') === 'si',
   });
   if (error) return errorBase(error);
   const r = data as RespuestaPin;
@@ -110,7 +114,7 @@ export async function aprobarTurno(turnoId: string, _?: Resultado | null, _f?: F
   return { ok: true, mensaje: 'Turno aprobado.' };
 }
 
-/** ADMINISTRADOR o GERENCIA: reabre un turno cerrado o aprobado, con motivo. Vuelve a la tableta para corregir. */
+/** ADMINISTRADOR o GERENCIA: reabre un turno cerrado o aprobado para corregirlo 2 horas (T2a: sigue cerrado; la línea no se bloquea). */
 export async function reabrirTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const motivo = texto(f, 'motivo');
   if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba por qué se reabre el turno.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
@@ -118,8 +122,30 @@ export async function reabrirTurno(turnoId: string, _: Resultado | null, f: Form
   const { error } = await supabase.rpc('reabrir_turno', { p_turno: turnoId, p_motivo: motivo.slice(0, 300) });
   if (error) return errorBase(error);
   revalidatePath('/produccion/turnos');
+  revalidatePath(`/produccion/turnos/${turnoId}`);
   revalidatePath('/planta');
-  return { ok: true, mensaje: 'Turno reabierto. La línea puede corregirlo y cerrarlo de nuevo.' };
+  revalidatePath(`/planta/${turnoId}`);
+  return { ok: true, mensaje: 'Turno en corrección por 2 horas: se pueden agregar o anular registros. Después vuelve a «Por aprobar».' };
+}
+
+/** T2a: termina la corrección antes de las 2 horas; el turno queda «Por aprobar». */
+export async function terminarCorreccion(turnoId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('terminar_correccion', { p_turno: turnoId });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos');
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  revalidatePath(`/planta/${turnoId}`);
+  return { ok: true, mensaje: 'Corrección terminada. El turno queda «Por aprobar».' };
+}
+
+/** T2a: PRODUCCIÓN O ADMINISTRADOR desbloquean el PIN de un jefe de turno (queda quién y cuándo). */
+export async function desbloquearPin(jefeId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('desbloquear_pin_jefe', { p_jefe: jefeId });
+  if (error) return errorBase(error);
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: 'PIN desbloqueado.' };
 }
 
 /** Lo que la tableta manda al registrar un evento (lo arma la pantalla Registrar). */
@@ -156,7 +182,9 @@ export async function anularEvento(eventoId: string, turnoId: string, _: Resulta
 }
 
 export interface EnvasadoNuevo {
-  uid: string; producto_id: string; presentacion: string; unidades?: number | null; kg?: number | null; jefe_id: string; pin: string; nota?: string | null;
+  uid: string; producto_id: string; presentacion: string; unidades?: number | null; kg?: number | null; jefe_id: string;
+  /** Vacío si el jefe tiene una firma vigente en este navegador (T2a). */
+  pin: string; nota?: string | null;
   /** Big bag (T1b): peso de balanza; sin él queda «nominal». */
   kg_balanza?: number | null;
 }
@@ -168,16 +196,29 @@ const sinMigracionEnvasado = (error: { code?: string; message: string }) =>
     ? { ok: false as const, mensaje: 'Falta aplicar en Supabase la migración de envasado (20270314000100_envasado_turno.sql).' }
     : errorBase(error);
 
+/** «Cambiar jefe»: olvida la firma vigente de este navegador. */
+export async function olvidarFirma(): Promise<void> {
+  (await cookies()).delete(COOKIE_FIRMA_JEFE);
+}
+
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: envasa con la firma del jefe; suma al lote del turno o crea uno «en análisis». */
 export async function envasar(turnoId: string, datos: EnvasadoNuevo): Promise<ResultadoLote> {
   if (!/^[0-9a-f-]{36}$/i.test(datos.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
-  if (!/^[0-9]{4,6}$/.test(datos.pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).' };
+  const vigente = await leerFirmaVigente();
+  const firma = vigente && vigente.jefe === datos.jefe_id && !datos.pin ? vigente.firma : null;
+  if (!firma && !/^[0-9]{4,6}$/.test(datos.pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).' };
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('envasar_turno', { p_turno: turnoId, p_datos: datos });
+  const { data, error } = await supabase.rpc('envasar_turno', { p_turno: turnoId, p_datos: { ...datos, firma } });
   if (error) return sinMigracionEnvasado(error);
   const r = data as RespuestaPin & { codigo?: string };
   const aviso = mensajePin(r);
+  if (r.estado === 'firma_vencida') await olvidarFirma();
   if (aviso) return { ok: false, mensaje: aviso };
+  if (r.firma && r.vence) {
+    (await cookies()).set(COOKIE_FIRMA_JEFE, JSON.stringify({ jefe: datos.jefe_id, firma: r.firma, vence: r.vence }), {
+      httpOnly: true, secure: true, sameSite: 'lax', path: '/', expires: new Date(r.vence),
+    });
+  }
   revalidatePath(`/planta/${turnoId}`);
   revalidatePath('/produccion/turnos');
   revalidatePath('/lotes');

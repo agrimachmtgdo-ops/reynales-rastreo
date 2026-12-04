@@ -22,6 +22,31 @@ function turnoDeAhora(turnos: Plantilla[], ahora: number): Plantilla | undefined
 }
 
 /**
+ * T2a: el último turno cerrado de la línea que nadie recibió todavía (últimas 24 horas): sus novedades,
+ * el producto en proceso que dejó y el último producto envasado. Null si no hay nada que recibir.
+ */
+async function cargarEntrega(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, lineaId: string) {
+  const { data } = await supabase.from('turnos_planta')
+    .select('id, cerrado_en, novedades, recibido_en, turno:turnos_plantilla(nombre), jefe_cierre:jefes_turno!turnos_planta_jefe_cierre_id_fkey(nombre)')
+    .eq('linea_id', lineaId).neq('estado', 'abierto').order('cerrado_en', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  const u = data as unknown as { id: string; cerrado_en: string | null; novedades: string | null; recibido_en: string | null;
+    turno: { nombre: string } | null; jefe_cierre: { nombre: string } | null } | null;
+  if (!u || u.recibido_en || !u.cerrado_en || Date.parse(u.cerrado_en) < Date.now() - 86_400_000) return null;
+  const [{ data: pro }, { data: env }] = await Promise.all([
+    supabase.from('en_proceso_turno').select('kg').eq('turno_id', u.id).eq('momento', 'cierre'),
+    supabase.from('eventos_turno').select('detalle').eq('turno_id', u.id).eq('tipo', 'envasado').is('anulado_en', null)
+      .order('registrado_en', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const filas = (pro ?? []) as { kg: number }[];
+  const detalle = (env as { detalle: { producto?: string }[] } | null)?.detalle;
+  return {
+    turno: u.turno?.nombre ?? 'el turno anterior', jefe: u.jefe_cierre?.nombre ?? '', cerrado_en: u.cerrado_en, novedades: u.novedades,
+    enProcesoKg: filas.length ? filas.reduce((s, x) => s + Number(x.kg), 0) : null,
+    ultimoProducto: detalle?.[0]?.producto ?? null,
+  };
+}
+
+/**
  * «Líneas ahora» (diseño «Registro de turnos - v2 escritorio (líneas y abrir turno)»): una tarjeta por
  * línea con su turno abierto, vencido o el botón para abrir uno; el formulario de apertura se abre debajo.
  * base: la página donde se muestra (para los enlaces «Abrir turno»).
@@ -56,6 +81,7 @@ export default async function LineasAhora({ linea, cerrado, base }: { linea?: st
   const fechaSugerida = sugerido && minutos(sugerido.hora_fin) < minutos(sugerido.hora_inicio) && ahora < minutos(sugerido.hora_fin) ? ayer : hoy;
   const elegida = lineas.find((l) => l.id === linea && !abiertos.some((t) => t.linea_id === l.id));
   const turnoCerrado = turnos.find((t) => t.id === cerrado);
+  const entrega = elegida ? await cargarEntrega(supabase, elegida.id) : null;
 
   return (
     <section className="tn-lineas-ahora" aria-labelledby="tn-lineas-titulo">
@@ -107,7 +133,7 @@ export default async function LineasAhora({ linea, cerrado, base }: { linea?: st
             <h2 id="tn-abrir-titulo">Abrir turno · {elegida.nombre}</h2>
             <Link href={base} className="tn-cerrar-x" aria-label="Cancelar">×</Link>
           </div>
-          <FormularioAccion accion={abrirTurno.bind(null, elegida.id)} boton="Abrir turno y firmar" claseBoton="boton" clase="tn-abrir-form">
+          <FormularioAccion accion={abrirTurno.bind(null, elegida.id)} boton={entrega ? 'Abrir y recibir el turno' : 'Abrir turno y firmar'} claseBoton="boton" clase="tn-abrir-form">
             <div className="tn-abrir-campos">
               <fieldset className="tn-opciones">
                 <legend>Turno <Req /></legend>
@@ -135,8 +161,19 @@ export default async function LineasAhora({ linea, cerrado, base }: { linea?: st
                   ))}
                 </fieldset>
               )}
+              {entrega && (
+                <fieldset className="tn-entrega">
+                  <legend>Lo que le entrega {entrega.turno.toLowerCase()} · cerró {entrega.jefe} {horaBolivia(entrega.cerrado_en)}</legend>
+                  <p className="tn-entrega-novedades">{entrega.novedades ? `«${entrega.novedades}»` : 'Sin novedades escritas.'}</p>
+                  <dl>
+                    <div><dt>Producto en proceso al cerrar</dt><dd>{entrega.enProcesoKg != null ? kgTexto(entrega.enProcesoKg) : 'No se anotó'}</dd></div>
+                    {entrega.ultimoProducto && <div><dt>Último producto envasado</dt><dd>{entrega.ultimoProducto}</dd></div>}
+                  </dl>
+                  <label className="tn-recibo"><input type="checkbox" name="recibe" value="si" required /> Leí las novedades y recibo la línea <Req /></label>
+                </fieldset>
+              )}
               <fieldset className="tn-lecturas">
-                <legend>Firma del jefe de turno</legend>
+                <legend>{entrega ? 'Jefe que recibe' : 'Firma del jefe de turno'}</legend>
                 <CamposFirma jefes={jefes} />
               </fieldset>
             </div>

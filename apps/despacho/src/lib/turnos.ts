@@ -7,6 +7,11 @@ export interface TurnoPlanta {
   jefe_apertura_id: string; abierto_en: string; jefe_cierre_id: string | null; cerrado_en: string | null;
   novedades: string | null; aprobado_por: string | null; aprobado_en: string | null;
   reabierto_en: string | null; motivo_reapertura: string | null;
+  /** T2a: reabierto para corregir hasta esta hora (sigue cerrado). */
+  correccion_hasta?: string | null;
+  /** T2a: jefe del turno siguiente que recibió la línea. */
+  recibido_por?: string | null; recibido_en?: string | null;
+  jefe_recibio?: { nombre: string } | null;
   linea?: { nombre: string } | null;
   turno?: { nombre: string; hora_inicio: string; hora_fin: string } | null;
   jefe_apertura?: { nombre: string } | null;
@@ -16,7 +21,7 @@ export interface TurnoPlanta {
 
 export const SELECT_TURNO = '*, linea:lineas_planta(nombre), turno:turnos_plantilla(nombre, hora_inicio, hora_fin), '
   + 'jefe_apertura:jefes_turno!turnos_planta_jefe_apertura_id_fkey(nombre), jefe_cierre:jefes_turno!turnos_planta_jefe_cierre_id_fkey(nombre), '
-  + 'aprobador:usuarios!turnos_planta_aprobado_por_fkey(nombre)';
+  + 'aprobador:usuarios!turnos_planta_aprobado_por_fkey(nombre), jefe_recibio:jefes_turno!turnos_planta_recibido_por_fkey(nombre)';
 
 export const ESTADO_TURNO: Record<EstadoTurno, { texto: string; clase: string }> = {
   abierto: { texto: 'Abierto', clase: 'verde' },
@@ -34,8 +39,12 @@ export const fechaLarga = (dia: string) =>
 /** «Harina integral · Mañana». */
 export const tituloTurno = (t: TurnoPlanta) => [t.linea?.nombre, t.turno?.nombre].filter(Boolean).join(' · ');
 
-/** Respuesta de abrir_turno y cerrar_turno cuando el PIN no pasa. */
-export interface RespuestaPin { estado: 'ok' | 'pin_incorrecto' | 'bloqueado' | 'jefe_inactivo'; turno_id?: string; restantes?: number; hasta?: string }
+/** Respuesta de abrir_turno, cerrar_turno y envasar_turno cuando el PIN no pasa. «firma_vencida» (T2a): pedir el PIN. */
+export interface RespuestaPin {
+  estado: 'ok' | 'pin_incorrecto' | 'bloqueado' | 'jefe_inactivo' | 'firma_vencida'; turno_id?: string; restantes?: number; hasta?: string;
+  /** Envasar (T2a): firma vigente de 30 minutos y hasta cuándo vale. */
+  firma?: string | null; vence?: string | null;
+}
 
 /** Mensaje para el jefe de turno según lo que devolvió la base. Null si el PIN pasó. */
 export function mensajePin(r: RespuestaPin): string | null {
@@ -44,7 +53,9 @@ export function mensajePin(r: RespuestaPin): string | null {
     case 'pin_incorrecto':
       return `PIN incorrecto. ${r.restantes === 1 ? 'Le queda 1 intento' : `Le quedan ${r.restantes ?? 0} intentos`} antes de que se bloquee por 15 minutos.`;
     case 'bloqueado':
-      return `El PIN está bloqueado por intentos fallidos hasta las ${horaBolivia(r.hasta)}. Producción puede asignarle un PIN nuevo en Catálogos → Planta → Jefes de turno.`;
+      return `El PIN está bloqueado por intentos fallidos hasta las ${horaBolivia(r.hasta)}. Producción o el administrador pueden desbloquearlo en Catálogos → Planta → Jefes de turno.`;
+    case 'firma_vencida':
+      return 'La firma del jefe venció (dura 30 minutos): escriba su PIN.';
     case 'jefe_inactivo':
       return 'Ese jefe de turno no está activo. Elija otro o pida a producción que lo active.';
   }
@@ -256,11 +267,17 @@ export function limiteRegistros(t: Pick<TurnoPlanta, 'fecha' | 'turno'> & { reab
  * ¿El turno acepta registros y anulaciones? Abierto y no vencido, o cerrado hace menos de 2 horas y
  * todavía dentro de las 2 horas desde su fin (un turno cerrado tarde no abre otra ventana). Igual que la base.
  */
-export function turnoAdmiteEventos(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno' | 'cerrado_en'> & { reabierto_en?: string | null }, ahora = Date.now()): boolean {
+export function turnoAdmiteEventos(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno' | 'cerrado_en'> & { reabierto_en?: string | null; correccion_hasta?: string | null }, ahora = Date.now()): boolean {
+  if (enCorreccion(t, ahora)) return true;
   if (t.estado === 'abierto') return vencimientoTurno(t, ahora).estado !== 'vencido';
   if (t.estado !== 'cerrado' || !t.cerrado_en || Date.parse(t.cerrado_en) <= ahora - 2 * HORA) return false;
   const limite = limiteRegistros(t);
   return limite == null || ahora <= limite;
+}
+
+/** T2a: turno cerrado reabierto para corregir (acepta registros hasta correccion_hasta, sin bloquear la línea). */
+export function enCorreccion(t: { estado: EstadoTurno; correccion_hasta?: string | null }, ahora = Date.now()): boolean {
+  return t.estado === 'cerrado' && !!t.correccion_hasta && Date.parse(t.correccion_hasta) > ahora;
 }
 
 /** «hace 2 h 15 min» o «hace 40 min». */
