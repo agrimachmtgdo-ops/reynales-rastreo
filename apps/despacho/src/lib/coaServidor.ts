@@ -3,6 +3,7 @@ import type { crearClienteServidor } from '@/lib/supabase/server';
 import type { Parametro } from '@/lib/calidad';
 import { COLUMNAS_FICHA, type FichaEspecificacion } from '@/lib/fichas';
 import { armarCoa, type AnalisisCoa, type DatosHojaCoa } from '@/lib/coa';
+import { composicionCoa } from '@/lib/composicion';
 
 export type { DatosHojaCoa };
 
@@ -12,11 +13,11 @@ type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 /** Todo lo del certificado de análisis de un lote, o null si el lote no existe. */
 export async function cargarCoa(supabase: Cliente, loteId: string): Promise<DatosHojaCoa | null> {
   const { data: lote } = await supabase.from('lotes_producidos')
-    .select('id, codigo, fecha_produccion, vence, presentacion, estado, unidades_producidas, kg_producidos, producto:productos(id, nombre, partida_arancelaria, producto_base_id, muestreo_tres_etapas)')
+    .select('id, codigo, fecha_produccion, vence, presentacion, estado, unidades_producidas, kg_producidos, producto:productos(id, nombre, partida_arancelaria, producto_base_id, muestreo_tres_etapas, clase_tamano)')
     .eq('id', loteId).maybeSingle();
   if (!lote) return null;
   const l = lote as unknown as DatosHojaCoa['lote'] & {
-    producto: { id: string; nombre: string; partida_arancelaria: string | null; producto_base_id: string | null; muestreo_tres_etapas: boolean } | null;
+    producto: { id: string; nombre: string; partida_arancelaria: string | null; producto_base_id: string | null; muestreo_tres_etapas: boolean; clase_tamano: string | null } | null;
   };
   if (!l.producto) return null;
   // Las variantes (C-1, C-2…) usan la plantilla de su producto base.
@@ -46,7 +47,7 @@ export async function cargarCoa(supabase: Cliente, loteId: string): Promise<Dato
     numero: liberado ? ((numero as { numero: string } | null)?.numero ?? null) : null,
     emitidoEn: (numero as { emitido_en: string } | null)?.emitido_en ?? null,
     lote: l,
-    producto: { nombre: l.producto.nombre, partida_arancelaria: l.producto.partida_arancelaria },
+    producto: { nombre: l.producto.nombre, partida_arancelaria: l.producto.partida_arancelaria, clase_tamano: l.producto.clase_tamano },
     ficha: ficha ? { codigo: ficha.codigo, version: ficha.version, norma: ficha.norma, descripcion: ficha.descripcion } : null,
     liberacion,
     exportador: (exportador ?? {}) as Record<string, string>,
@@ -56,6 +57,7 @@ export async function cargarCoa(supabase: Cliente, loteId: string): Promise<Dato
       muestreoEtapas,
       liberado,
       motivoLiberacion: liberacion?.motivo ?? null,
+      composicion: composicionCoa((parametros ?? []) as Parametro[], (analisis ?? []) as AnalisisCoa[], l.producto.clase_tamano),
     }),
   };
 }

@@ -13,6 +13,8 @@ function CeldaDictamen({ d, nota }: { d: Dictamen; nota: number | null }) {
   return <td className={`dictamen-coa ${d}`}>{TEXTO_DICTAMEN[d]}{nota ? ` (${nota})` : ''}</td>;
 }
 
+const cifraPct = (n: number) => Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 });
+
 function Tabla({ titulo, filas }: { titulo: string; filas: FilaCoa[] }) {
   return (
     <table className="tabla-doc tabla-coa">
@@ -77,6 +79,23 @@ export default function HojaCoa({ datos }: { datos: DatosHojaCoa }) {
       </div>
 
       {coa.planta && <Tabla titulo={`Control físico en planta · muestra del ${fecha(coa.planta.fecha)}`} filas={coa.planta.filas} />}
+      {coa.composicion && (
+        <table className="tabla-doc tabla-coa">
+          <thead>
+            <tr><th>Composición por tamaño (%)</th><th className="numero">C-1</th><th className="numero">C-2</th><th className="numero">C-3</th><th className="numero">Fuera de calibre</th><th>Dictamen</th></tr>
+          </thead>
+          <tbody>
+            <tr className={coa.composicion.cumple === false ? 'fila-aceptado' : undefined}>
+              <td>{coa.composicion.clase ? `Presentación ${coa.composicion.clase}` : coa.composicion.clases.length ? `Cumple ${coa.composicion.clases.join(', ')}` : 'Sin presentación'}</td>
+              <td className="numero fuerte">{cifraPct(coa.composicion.c1)}</td>
+              <td className="numero fuerte">{cifraPct(coa.composicion.c2)}</td>
+              <td className="numero fuerte">{cifraPct(coa.composicion.c3)}</td>
+              <td className="numero">{cifraPct(coa.composicion.fuera)}</td>
+              <td>{coa.composicion.cumple === false ? 'No corresponde' : coa.composicion.cumple ? 'Conforme' : 'Informativo'}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
       {coa.laboratorio && <Tabla titulo={`Laboratorio${coa.laboratorio.fuente ? ` · ${coa.laboratorio.fuente}` : ''}`} filas={coa.laboratorio.filas} />}
       {coa.aflatoxinas && (
         <table className="tabla-doc tabla-coa">
@@ -94,7 +113,7 @@ export default function HojaCoa({ datos }: { datos: DatosHojaCoa }) {
           </tbody>
         </table>
       )}
-      {!coa.planta && !coa.laboratorio && !coa.aflatoxinas && <p className="tenue">El lote todavía no tiene análisis registrados.</p>}
+      {!coa.planta && !coa.laboratorio && !coa.aflatoxinas && !coa.composicion && <p className="tenue">El lote todavía no tiene análisis registrados.</p>}
 
       <div className={`dictamen-final-coa ${valido && coa.conforme ? 'ok' : 'pendiente'}`}>
         <div>
