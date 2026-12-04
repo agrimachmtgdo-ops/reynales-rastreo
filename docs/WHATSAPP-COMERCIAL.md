@@ -109,3 +109,17 @@ select * from wa_resumen_tiempos((now() at time zone 'America/La_Paz')::date - 7
 - Si la función responde 401, la cabecera `x-clave-webhook` no coincide con el secreto.
 - En coexistencia, la app del celular debe abrirse al menos cada 13 días y WhatsApp Web queda
   desvinculado.
+
+## Bandeja en el panel (W2b)
+
+- **Dónde:** Comercial → WhatsApp (`/comercial/whatsapp`). La ven administración, gerencia y comercial.
+- **Lista:** primero lo que espera respuesta (cronómetro en minutos de horario laboral: oro desde 15, rojo desde 45),
+  después lo más reciente. Filtros Sin responder, Mías, Sin asignar, Todas y Archivo (historial); buscador por nombre,
+  número o cliente. Proveedores, internos y «otro» aparecen apagados y no cuentan para la meta.
+- **Conversación:** mensajes y notas internas en orden; los adjuntos se abren con un enlace temporal (60 s) del
+  almacenamiento privado `whatsapp`. Acciones: Tomar conversación, Pasar a, tipo de contacto, unir a un cliente y
+  nota interna. **Responder desde el panel llega en W2c**: hasta entonces se responde desde el celular de la oficina.
+- **Turno y avisos:** la cabecera muestra quién está de turno y su respaldo, y el botón «Ausente». Los avisos 15/45
+  salen como franja en todo el panel, con un sonido y, si se permite, notificación del navegador (solo con el panel abierto).
+- **Migración `20270424000100_whatsapp_w2b`** (solo funciones de lectura, sin tablas): `wa_equipo()`,
+  `wa_estado_bandeja()`, `wa_esperas()` y `wa_ultimos_mensajes(ids)`. Reversión en `supabase/revertir/`.

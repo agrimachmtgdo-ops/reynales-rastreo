@@ -18,6 +18,7 @@ const ICONOS: Record<string, React.ReactNode> = {
   tipoCambio: <><circle cx="12" cy="12" r="9" /><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2.1 0 2.9 5.8 1.5 5.8 4.3 0 1.3-1.2 2.2-3 2.2-1.3 0-2.5-.6-3-1.6M12 6v1.8M12 16.2V18" /></>,
   reportes: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
   catalogos: <><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5M8 7h7" /></>,
+  whatsapp: <><path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 19z" /><path d="M9 9.5c0 2.5 2.5 5 5 5l1.2-1.2-1.8-.9-.8.6c-.9-.4-1.7-1.2-2.1-2.1l.6-.8-.9-1.8z" /></>,
   usuarios: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.9 2.6 2.7 3 5.2" /></>,
 };
 
@@ -63,14 +64,16 @@ function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false, ve
   if (soloPlanta) return [{ titulo: 'Planta', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }] }];
   // El parte diario es el balance del día: solo administrador, producción y gerencia (T1a).
   const grupos = veBalance ? GRUPOS : GRUPOS.map((g) => ({ ...g, enlaces: g.enlaces.filter((e) => e.href !== '/produccion/parte' && e.href !== '/produccion/balance') }));
-  const ultimo = grupos.at(-1)!;
+  // WhatsApp comercial (W2b): quien atiende clientes (administrador, gerencia, comercial).
+  const conComercial = vePrecios ? [{ titulo: 'Comercial', enlaces: [{ href: '/comercial/whatsapp', texto: 'WhatsApp', icono: 'whatsapp' } as Enlace] }, ...grupos] : grupos;
+  const ultimo = conComercial.at(-1)!;
   const enlaces: Enlace[] = [
     ...(vePrecios ? [{ href: '/precios', texto: 'Precios', icono: 'precios' } as Enlace] : []),
     { href: '/tipo-cambio', texto: 'Tipo de cambio', icono: 'tipoCambio' },
     ...ultimo.enlaces,
     ...(esAdmin ? [{ href: '/usuarios', texto: 'Usuarios', icono: 'usuarios' } as Enlace] : []),
   ];
-  return [...grupos.slice(0, -1), { ...ultimo, enlaces }];
+  return [...conComercial.slice(0, -1), { ...ultimo, enlaces }];
 }
 
 function esActivo(ruta: string, href: string) {

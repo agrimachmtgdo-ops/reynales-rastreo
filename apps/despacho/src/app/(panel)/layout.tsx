@@ -1,4 +1,5 @@
 import MarcoPanel from '@/componentes/MarcoPanel';
+import AvisosWhatsApp from '@/componentes/AvisosWhatsApp';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -23,7 +24,9 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
 
   const nombre = perfil?.nombre ?? user.email ?? '';
   return (
-    <MarcoPanel nombre={nombre} permisos={permisos}>
+    <MarcoPanel nombre={nombre} permisos={permisos}
+      // Avisos 15/45 de WhatsApp para quien atiende (administración, gerencia, comercial).
+      arriba={perfil?.activo && permisos.vePrecios ? <AvisosWhatsApp usuario={user.sub} /> : undefined}>
       {perfil?.activo ? (
         children
       ) : (
