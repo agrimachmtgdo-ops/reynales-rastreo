@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { startTransition, useActionState, useRef, useState, type FormEvent } from 'react';
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resultado } from './errorCampo';
 import { leerKg } from '@/lib/pesos';
-import { descuentoRecepcion, kg, limitesRecepcion, pct, textoRango, type TablaDescuento } from '@/lib/recepciones';
+import { descuentoRecepcion, kg, limitesRecepcion, pct, textoRango, type TablaDescuento, type TaraHabitual } from '@/lib/recepciones';
 
 export interface ProveedorOpcion { id: string; codigo: string; nombre: string; zona: string | null; entregasMes: number }
 export interface ProductoOpcion { id: string; nombre: string; alergeno: string; tabla: TablaDescuento }
@@ -19,18 +19,22 @@ const ALERGENO: Record<string, string> = { mani: 'maní', sesamo: 'sésamo' };
 const n1 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /**
- * Nueva recepción (diseño «Nueva recepción - v1», «v2 aditivo con proveedor» y «v3 tipo de producto»): soya o aditivo
- * de un proveedor del catálogo. Primero el tipo de producto (cada uno con su tabla de descuentos y sus silos), luego
- * tres tarjetas y resumen a la derecha. La soya entra disponible; el aditivo, en cuarentena.
+ * Entrada de camión, 1ª pesada (diseño «Recepción - v4 entrada (1ª pesada)»): soya o aditivo de un proveedor del
+ * catálogo, guía y ticket obligatorios, peso bruto con hora automática, análisis y silo. El camión queda «En planta»;
+ * el lote se crea al pesar la tara en la salida. El neto y el descuento se estiman con la tara habitual de la placa.
  */
 export default function FormularioRecepcionPlanta({
-  accion, tipo, productos, proveedores, silos, entregas, codigos, uid, placasHoy, guiasHoy, ahora, humedadBase, impurezasBase,
+  accion, tipo, productos, proveedores, silos, entregas, codigos, uid, placasHoy, guiasHoy, placasEnPlanta, taras, humedadBase, impurezasBase,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   tipo: 'soya' | 'aditivo';
   productos: ProductoOpcion[]; proveedores: ProveedorOpcion[]; silos: SiloOpcion[]; entregas: EntregaPrevia[];
   codigos: Record<string, string>; uid: string; placasHoy: string[]; guiasHoy: string[];
-  ahora: string; humedadBase: number; impurezasBase: number;
+  /** Placas que ya están en planta esperando la tara (no pueden entrar otra vez). */
+  placasEnPlanta: string[];
+  /** Tara habitual por placa (mediana de sus últimas 10 taras). */
+  taras: Record<string, TaraHabitual>;
+  humedadBase: number; impurezasBase: number;
 }) {
   const soya = tipo === 'soya';
   const [estado, enviar, pendiente] = useActionState(accion, null);
@@ -39,23 +43,24 @@ export default function FormularioRecepcionPlanta({
   const [proveedor, setProveedor] = useState('');
   const [producto, setProducto] = useState(productos.length === 1 ? productos[0]!.id : '');
   const [bruto, setBruto] = useState('');
-  const [tara, setTara] = useState('');
   const [humedad, setHumedad] = useState('');
   const [impurezas, setImpurezas] = useState('');
   const [silo, setSilo] = useState('');
-  const [codigo, setCodigo] = useState('');
   const [placa, setPlaca] = useState('');
   const [guia, setGuia] = useState('');
 
   const b = leerKg(bruto);
-  const t = leerKg(tara);
-  const neto = b != null && t != null && Number.isFinite(b) && Number.isFinite(t) && b > t ? Math.round(b * 10) / 10 - Math.round(t * 10) / 10 : null;
+  const placaMay = placa.trim().toUpperCase();
+  const habitual = placaMay ? taras[placaMay] : undefined;
+  const enPlanta = placaMay !== '' && placasEnPlanta.includes(placaMay);
+  // Neto y descuento estimados con la tara habitual de la placa (el real sale al pesar la tara).
+  const t = habitual?.mediana ?? null;
+  const neto = b != null && t != null && Number.isFinite(b) && b > t ? Math.round(b * 10) / 10 - t : null;
   const lim = limitesRecepcion(tipo);
-  // Errores al momento (antes de enviar): tara ≥ bruto y bruto fuera de rango.
-  const errorTara = b != null && t != null && Number.isFinite(b) && Number.isFinite(t) && t >= b ? 'La tara no puede ser igual o mayor que el bruto. Revise los dos pesos.' : null;
+  // Error al momento (antes de enviar): bruto fuera de rango.
   const errorBruto = b != null && Number.isFinite(b) && bruto.trim() !== '' && (b < lim.brutoMin || b > 60000)
     ? `El bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a 60.000 kg. ¿Escribió el punto de miles? (ej. 38.420)` : null;
-  const placaRepetida = placa.trim() !== '' && placasHoy.includes(placa.trim().toUpperCase());
+  const placaRepetida = !enPlanta && placaMay !== '' && placasHoy.includes(placaMay);
   const guiaRepetida = guia.trim() !== '' && guiasHoy.includes(guia.trim().toUpperCase());
   const h = num(humedad);
   const i = num(impurezas);
@@ -90,7 +95,13 @@ export default function FormularioRecepcionPlanta({
   const siloElegido = silosValidos.find((x) => x.id === silo) ?? (silosValidos.length === 1 ? silosValidos[0] : undefined);
   const origen = p?.nombre;
   const previas = p ? entregas.filter((e) => e.origen === p.id && (!producto || e.productoId === producto)).slice(0, 3) : [];
-  const llenado = (x: SiloOpcion) => (x.capacidadKg ? `${Math.round((x.saldoKg / x.capacidadKg) * 100)} % lleno` : x.saldoKg > 0 ? kg(x.saldoKg) : 'vacío');
+  const libre = (x: SiloOpcion) => (x.capacidadKg == null ? null : Math.max(0, x.capacidadKg - x.saldoKg));
+  const noEntra = (x: SiloOpcion) => { const l = libre(x); return l != null && neto != null && neto > l; };
+  const llenado = (x: SiloOpcion) => {
+    const l = libre(x);
+    if (l == null) return x.saldoKg > 0 ? kg(x.saldoKg) : 'vacío';
+    return noEntra(x) ? `Caben ${kg(l)} · no entra` : `Caben ${kg(l)}`;
+  };
   const vacioProductos = productos.length === 0;
 
   function alEnviar(e: FormEvent<HTMLFormElement>) {
@@ -160,39 +171,38 @@ export default function FormularioRecepcionPlanta({
               {p ? <small className="rp-ayuda verde">{[p.zona, `${p.entregasMes} ${p.entregasMes === 1 ? 'entrega' : 'entregas'} este mes`].filter(Boolean).join(' · ')}</small>
                 : <small className="rp-ayuda">¿No está? Agréguelo en <Link href="/catalogos/planta?seccion=proveedores">Catálogos → Planta → Proveedores</Link> con el tipo {soya ? '«Productor de soya»' : '«Aditivos»'}.</small>}
             </label>
-            <label className="rp-campo rp-fecha"><span>Fecha y hora <Req /></span>
-              <input type="datetime-local" name="fecha" required defaultValue={ahora} />
-              <small className="rp-ayuda">Hora de La Paz; hasta 7 días atrás.</small>
-            </label>
           </div>
           <div className="rp-fila">
-            <label className="rp-campo rp-crece"><span>N.º de guía</span><input name="guia" maxLength={30} autoComplete="off" value={guia} onChange={(e) => setGuia(e.target.value)} aria-describedby={guiaRepetida ? 'rp-guia-aviso' : undefined} />
+            <label className="rp-campo rp-crece"><span>N.º de guía <Req /></span><input name="guia" required maxLength={30} autoComplete="off" value={guia} onChange={(e) => setGuia(e.target.value)} aria-describedby={guiaRepetida ? 'rp-guia-aviso' : undefined} />
               {guiaRepetida && <small id="rp-guia-aviso" className="rp-ayuda oro" role="status">Esta guía ya se registró hoy. Revise que no sea el mismo camión.</small>}</label>
             <label className="rp-campo rp-crece"><span>Placa <Req /></span>
               <input name="placa" required maxLength={15} autoComplete="off" placeholder="Ej. 2847-KTR" style={{ textTransform: 'uppercase' }}
-                value={placa} onChange={(e) => setPlaca(e.target.value)} aria-describedby={placaRepetida ? 'rp-placa-aviso' : undefined} />
-              {placaRepetida && <small id="rp-placa-aviso" className="rp-ayuda oro" role="status">Esta placa ya entregó hoy. Si es un segundo viaje, continúe.</small>}</label>
+                value={placa} onChange={(e) => setPlaca(e.target.value)} aria-invalid={enPlanta ? true : undefined} aria-describedby="rp-placa-aviso" />
+              <small id="rp-placa-aviso" className={`rp-ayuda ${enPlanta ? 'rojo' : placaRepetida ? 'oro' : habitual ? 'verde' : ''}`} role={enPlanta ? 'alert' : undefined}>
+                {enPlanta ? 'Este camión ya está en planta esperando la tara. Registre su salida antes de otra entrada.'
+                  : placaRepetida ? 'Esta placa ya entregó hoy. Si es un segundo viaje, continúe.'
+                  : habitual ? `Tara habitual ${kg(habitual.mediana)} (${habitual.viajes} ${habitual.viajes === 1 ? 'viaje' : 'viajes'})`
+                  : placaMay ? 'Primera vez en planta: sin tara habitual' : 'La tara se pesa a la salida'}</small></label>
             <label className="rp-campo rp-crece"><span>Chofer</span><input name="chofer" maxLength={80} placeholder="Opcional" /></label>
           </div>
         </fieldset>
 
         <fieldset className="rp-tarjeta">
-          <legend className="rp-paso"><span className="rp-num oro">2</span><span><strong>Pesos de báscula</strong><small>El neto físico es el saldo del lote</small></span></legend>
+          <legend className="rp-paso"><span className="rp-num oro">2</span><span><strong>Peso de entrada</strong><small>Camión lleno en la báscula. La tara se pesa cuando sale vacío.</small></span></legend>
           <div className="rp-fila">
             <label className="rp-campo rp-crece"><span>Peso bruto <Req /></span>
               <span className="rp-peso"><input name="bruto_kg" required inputMode="decimal" placeholder={soya ? '38.420' : '1.250'} value={bruto} onChange={(e) => setBruto(e.target.value)}
                 aria-invalid={errorBruto ? true : undefined} aria-describedby="rp-bruto-ayuda" /><b>kg</b></span>
               <small id="rp-bruto-ayuda" className={`rp-ayuda ${errorBruto ? 'rojo' : ''}`} role={errorBruto ? 'alert' : undefined}>{errorBruto ?? 'Camión lleno'}</small>
             </label>
-            <label className="rp-campo rp-crece"><span>Tara <Req /></span>
-              <span className="rp-peso"><input name="tara_kg" required inputMode="decimal" placeholder={soya ? '14.180' : '650'} value={tara} onChange={(e) => setTara(e.target.value)}
-                aria-invalid={errorTara ? true : undefined} aria-describedby="rp-tara-ayuda" /><b>kg</b></span>
-              <small id="rp-tara-ayuda" className={`rp-ayuda ${errorTara ? 'rojo' : ''}`} role={errorTara ? 'alert' : undefined}>{errorTara ?? 'Camión vacío'}</small>
+            <label className="rp-campo rp-crece"><span>Ticket de balanza <Req /></span>
+              <input name="ticket" required maxLength={30} autoComplete="off" placeholder="Ej. 004512" />
+              <small className="rp-ayuda">Número impreso en el ticket de la 1ª pesada</small>
             </label>
             <div className="rp-campo rp-crece">
-              <span className="verde">Neto físico</span>
-              <span className="rp-peso rp-neto"><output>{neto == null ? '—' : neto.toLocaleString('es-BO')}</output><b>kg</b></span>
-              <small className="rp-ayuda verde"><strong>{neto == null ? 'Se calcula solo' : `= ${(neto / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t · calculado`}</strong></small>
+              <span>Hora de entrada</span>
+              <span className="rp-peso rp-neto"><output>Automática</output></span>
+              <small className="rp-ayuda">Se guarda la hora de La Paz al registrar</small>
             </div>
           </div>
         </fieldset>
@@ -223,7 +233,7 @@ export default function FormularioRecepcionPlanta({
             ) : (
               <div className="rp-silos">
                 {silosValidos.map((x) => (
-                  <label key={x.id} className={`rp-silo ${siloElegido?.id === x.id ? 'activo' : ''}`}>
+                  <label key={x.id} className={`rp-silo ${siloElegido?.id === x.id ? 'activo' : ''} ${noEntra(x) ? 'no-entra' : ''}`}>
                     <input type="radio" name="silo_id" value={x.id} checked={siloElegido?.id === x.id} onChange={() => setSilo(x.id)} required />
                     <strong>{x.codigo}</strong><small>{llenado(x)}</small>
                   </label>
@@ -235,10 +245,6 @@ export default function FormularioRecepcionPlanta({
           <div className="rp-fila">
             <label className="rp-campo rp-crece"><span>Observaciones</span>
               <textarea name="observaciones" rows={2} maxLength={500} placeholder={soya ? 'Ej. grano con vainas, llegó con lluvia' : 'Ej. sacos húmedos, olor extraño'} /></label>
-            <label className="rp-campo rp-fecha"><span>N.º de lote</span>
-              <input name="codigo" maxLength={40} autoComplete="off" placeholder={codigoSugerido} value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} />
-              <small className="rp-ayuda">Vacío: {codigoSugerido}</small>
-            </label>
           </div>
         </fieldset>
       </div>
@@ -246,15 +252,17 @@ export default function FormularioRecepcionPlanta({
       <aside className="rp-lateral">
         <div className="rp-resumen">
           <div className={`rp-resumen-cabeza ${soya ? '' : 'oro'}`}>
-            <small>{soya ? 'Lote de materia prima' : 'Lote de aditivo'}</small>
-            <strong>{codigo || codigoSugerido}</strong>
+            <small>Lote que se creará al cerrar</small>
+            <strong>{codigoSugerido}</strong>
             <span>{pr?.nombre ?? (soya ? 'Soya en grano' : 'Aditivo')}{origen ? ` · ${origen}` : ''}</span>
           </div>
-          <div className="rp-resumen-neto"><small>Entra al saldo (neto físico)</small><strong>{neto == null ? '—' : kg(neto)}</strong></div>
+          <div className="rp-resumen-neto"><small>Neto estimado</small><strong>{neto == null ? '—' : kg(neto)}</strong>
+            <span className="rp-ayuda">{habitual ? `Con la tara habitual de ${placaMay}. El real sale al pesar la tara.` : 'Sin tara habitual: el neto sale al pesar la tara.'}</span></div>
           <dl className="rp-resumen-datos">
             <div><dt>Silo</dt><dd>{siloElegido?.codigo ?? '—'}</dd></div>
             <div><dt>{soya ? 'Humedad · impurezas' : 'Humedad'}</dt><dd>{soya ? `${pct(h)} · ${pct(i)}` : pct(h)}</dd></div>
-            <div><dt>Queda como</dt><dd><span className={`rp-pildora ${soya ? 'verde' : 'oro'}`}>{soya ? 'Disponible' : 'En cuarentena'}</span></dd></div>
+            <div><dt>Queda como</dt><dd><span className="rp-pildora oro">En planta · falta la tara</span></dd></div>
+            <div><dt>Al cerrar</dt><dd><span className={`rp-pildora ${soya ? 'verde' : 'oro'}`}>{soya ? 'Disponible' : 'En cuarentena'}</span></dd></div>
           </dl>
           {(sobreTopeH || sobreTopeI) && (
             <div className="rp-resumen-alerta" role="status">
@@ -264,7 +272,7 @@ export default function FormularioRecepcionPlanta({
           )}
           {(soya || conTabla) && (
             <div className="rp-resumen-descuento">
-              <div><span>Descuento comercial</span><strong>{descuento == null ? '—' : kg(descuento)}</strong></div>
+              <div><span>Descuento estimado</span><strong>{descuento == null ? '—' : kg(descuento)}</strong></div>
               <small>{calc && (calc.pctHumedad != null || calc.pctImpurezas != null) && neto != null
                 ? `${[calc.pctHumedad != null ? `Humedad ${n1(calc.pctHumedad)} %` : '', calc.pctImpurezas != null ? `impurezas ${n1(calc.pctImpurezas)} %` : ''].filter(Boolean).join(' + ')}, según la tabla de este tipo. `
                 : ''}Solo para liquidar al proveedor. No baja el saldo del lote.</small>
@@ -277,7 +285,7 @@ export default function FormularioRecepcionPlanta({
             </div>
           )}
           <div className="rp-resumen-botones">
-            <button className="boton" disabled={pendiente || vacioProductos || silosValidos.length === 0 || !!errorTara}>{pendiente ? 'Registrando…' : 'Registrar recepción'}</button>
+            <button className="boton" disabled={pendiente || vacioProductos || silosValidos.length === 0 || enPlanta}>{pendiente ? 'Guardando…' : 'Guardar entrada'}</button>
             <Link href="/produccion/recepciones" className="boton-cancelar">Cancelar</Link>
           </div>
         </div>

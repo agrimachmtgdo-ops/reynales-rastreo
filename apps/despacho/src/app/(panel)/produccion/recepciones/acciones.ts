@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerKg } from '@/lib/pesos';
-import { isoDeLocal, limitesRecepcion } from '@/lib/recepciones';
+import { limitesRecepcion } from '@/lib/recepciones';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
 const texto = (f: FormData, k: string) => {
@@ -27,40 +27,51 @@ function mensaje(error: { code?: string; message: string }) {
   return error.message;
 }
 
-/** Registra un camión de soya o un aditivo: crea su lote con el neto físico y vuelve a la ficha. */
-export async function registrarRecepcion(_: Resultado | null, f: FormData): Promise<Resultado> {
+/** 1ª pesada: el camión llega lleno. Queda «En planta» esperando la tara (todavía sin lote). */
+export async function registrarEntrada(_: Resultado | null, f: FormData): Promise<Resultado> {
   const tipo = texto(f, 'tipo') === 'aditivo' ? 'aditivo' : 'soya';
   const bruto = leerKg(texto(f, 'bruto_kg') ?? '');
-  const tara = leerKg(texto(f, 'tara_kg') ?? '');
   const humedad = decimal(f, 'humedad_pct');
   const impurezas = decimal(f, 'impurezas_pct');
   const danado = decimal(f, 'danado_pct');
-  const fecha = texto(f, 'fecha');
   const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });
+  if (!texto(f, 'producto_id')) return falta('producto_id', 'Elija el tipo de producto.');
   if (!texto(f, 'proveedor_id')) return falta('proveedor_id', 'Elija el proveedor.');
-  if (!texto(f, 'producto_id')) return falta('producto_id', 'Elija el producto.');
-  if (!fecha) return falta('fecha', 'Escriba la fecha y hora.');
+  if (!texto(f, 'guia')) return falta('guia', 'Escriba el número de guía.');
   if (!texto(f, 'placa')) return falta('placa', 'Escriba la placa del camión.');
   const lim = limitesRecepcion(tipo);
   if (malo(bruto) || bruto! < lim.brutoMin || bruto! > 60000) return falta('bruto_kg', `El peso bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a 60.000 kg.`);
-  if (malo(tara) || tara! <= 0 || tara! >= bruto!) return falta('tara_kg', 'La tara debe ser menor que el bruto.');
+  if (!texto(f, 'ticket')) return falta('ticket', 'Escriba el número de ticket de la balanza.');
   if (malo(humedad) || humedad! < lim.humedadMin || humedad! > 30) return falta('humedad_pct', `La humedad va de ${lim.humedadMin} a 30 %.`);
   if ((tipo === 'soya' || impurezas !== null) && (malo(impurezas) || impurezas! < 0 || impurezas! > 20)) return falta('impurezas_pct', 'Las impurezas van de 0 a 20 %.');
   if (danado !== null && (!Number.isFinite(danado) || danado < 0 || danado > 100)) return falta('danado_pct', 'El grano dañado va de 0 a 100 %.');
   if (!texto(f, 'silo_id')) return falta('silo_id', 'Elija el silo de destino.');
 
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('registrar_recepcion', {
+  const { data, error } = await supabase.rpc('registrar_entrada_recepcion', {
     p_datos: {
-      uid: texto(f, 'uid'), tipo, proveedor_id: texto(f, 'proveedor_id'), producto_id: texto(f, 'producto_id'), fecha: isoDeLocal(fecha),
-      guia: texto(f, 'guia'), placa: texto(f, 'placa'), chofer: texto(f, 'chofer'), bruto_kg: bruto, tara_kg: tara,
-      humedad_pct: humedad, impurezas_pct: impurezas, danado_pct: danado, silo_id: texto(f, 'silo_id'),
-      codigo: texto(f, 'codigo'), observaciones: texto(f, 'observaciones'),
+      uid: texto(f, 'uid'), tipo, proveedor_id: texto(f, 'proveedor_id'), producto_id: texto(f, 'producto_id'),
+      guia: texto(f, 'guia'), placa: texto(f, 'placa'), chofer: texto(f, 'chofer'), ticket: texto(f, 'ticket'), bruto_kg: bruto,
+      humedad_pct: humedad, impurezas_pct: impurezas, danado_pct: danado, silo_id: texto(f, 'silo_id'), observaciones: texto(f, 'observaciones'),
     },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/produccion/recepciones');
-  redirect(`/produccion/recepciones/${data}?nueva=1`);
+  redirect(`/produccion/recepciones?entrada=${data}`);
+}
+
+/** 2ª pesada: tara y ticket de salida. Si hay alertas, el operador las confirma. Crea el lote con el neto. */
+export async function registrarSalida(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const tara = leerKg(texto(f, 'tara_kg') ?? '');
+  if (malo(tara) || tara! <= 0) return { ok: false, mensaje: 'Escriba la tara (camión vacío).', campo: 'tara_kg', errorCampo: 'Revise este dato.' };
+  if (!texto(f, 'ticket')) return { ok: false, mensaje: 'Escriba el número de ticket de la balanza.', campo: 'ticket', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('registrar_salida_recepcion', {
+    p_id: id, p_datos: { tara_kg: tara, ticket: texto(f, 'ticket'), confirmar_alertas: f.get('confirmar_alertas') === 'on' },
+  });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/produccion/recepciones');
+  redirect(`/produccion/recepciones/${id}?nueva=1`);
 }
 
 /** Anula una recepción con motivo: el lote queda en 0. */
@@ -72,7 +83,7 @@ export async function anularRecepcion(id: string, _: Resultado | null, f: FormDa
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/produccion/recepciones');
   revalidatePath(`/produccion/recepciones/${id}`);
-  return { ok: true, mensaje: 'Recepción anulada: el lote quedó en 0.' };
+  return { ok: true, mensaje: f.get('en_planta') === '1' ? 'Entrada anulada: el camión ya no figura en planta.' : 'Recepción anulada: el lote quedó en 0.' };
 }
 
 /** Rechaza un aditivo en cuarentena (no apto): el lote queda «Rechazado» y no se puede usar. */

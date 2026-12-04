@@ -66,6 +66,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270405000100_mercado_sunat.sql ]] && continue
   [[ "$f" == *20270406000100_balance_por_tipo.sql ]] && continue
   [[ "$f" == *20270407000100_recepcion_correcciones.sql ]] && continue
+  [[ "$f" == *20270408000100_recepcion_dos_pesadas.sql ]] && continue
   [[ "$f" == *20270208000100_estiba_pago.sql ]] && continue
   [[ "$f" == *20270209000100_estiba_anticipos.sql ]] && continue
   [[ "$f" == *20270210000100_comercial_pedido.sql ]] && continue
@@ -803,4 +804,15 @@ n_rec=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_pl
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.movimientos_lote where tipo = 'rechazo'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta" | grep -qx "$n_rec"
 "${PSQL[@]}" -d "$DB" -f migrations/20270407000100_recepcion_correcciones.sql
+echo "→ control de producción RC1: recepción en dos pesadas"
+"${PSQL[@]}" -d "$DB" -f migrations/20270408000100_recepcion_dos_pesadas.sql
+"${PSQL[@]}" -d "$DB" -f tests/196_recepcion_dos_pesadas.sql
+echo "→ ida y vuelta de la reversión (los camiones en planta se borran, las cerradas se conservan)"
+n_cer=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta where estado = 'cerrada'")
+"${PSQL[@]}" -d "$DB" -f revertir/20270408000100_recepcion_dos_pesadas.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_entrada_recepcion','registrar_salida_recepcion','alertas_salida_recepcion','tara_habitual_placa','guardar_ajustes_recepcion')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'recepciones_planta' and column_name in ('estado','ticket_entrada','alertas_salida')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta" | grep -qx "$n_cer"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave = 'recepcion_tara_tolerancia_pct'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270408000100_recepcion_dos_pesadas.sql
 echo "✔ Todas las pruebas pasaron"

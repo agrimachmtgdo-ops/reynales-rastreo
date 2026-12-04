@@ -1,6 +1,6 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { HUMEDAD_BASE, IMPUREZAS_BASE } from '@/lib/recepciones';
+import { HUMEDAD_BASE, IMPUREZAS_BASE, TOLERANCIA_TARA, tarasHabituales, type TaraHabitual } from '@/lib/recepciones';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -8,14 +8,23 @@ export interface SiloSaldo { id: string; codigo: string; nombre: string | null; 
   /** Tipos de producto con saldo dentro del silo (un silo guarda un solo tipo mientras tenga saldo). */
   productosDentro: string[] }
 
-/** Bases del descuento comercial guardadas en Configuración. */
+/** Bases del descuento comercial y tolerancia de la tara guardadas en Configuración. */
 export async function basesDescuento(supabase: Cliente) {
-  const { data } = await supabase.from('configuracion').select('clave, valor').in('clave', ['recepcion_humedad_base', 'recepcion_impurezas_base']);
+  const { data } = await supabase.from('configuracion').select('clave, valor')
+    .in('clave', ['recepcion_humedad_base', 'recepcion_impurezas_base', 'recepcion_tara_tolerancia_pct']);
   const v = (k: string, d: number) => {
     const n = Number((data ?? []).find((x) => x.clave === k)?.valor);
     return Number.isFinite(n) && n >= 0 ? n : d;
   };
-  return { humedad: v('recepcion_humedad_base', HUMEDAD_BASE), impurezas: v('recepcion_impurezas_base', IMPUREZAS_BASE) };
+  return { humedad: v('recepcion_humedad_base', HUMEDAD_BASE), impurezas: v('recepcion_impurezas_base', IMPUREZAS_BASE),
+    toleranciaTara: v('recepcion_tara_tolerancia_pct', TOLERANCIA_TARA) };
+}
+
+/** Tara habitual de cada placa (mediana de sus últimas 10 taras cerradas en el último año). */
+export async function tarasPorPlaca(supabase: Cliente, desdeIso: string): Promise<Record<string, TaraHabitual>> {
+  const { data } = await supabase.from('recepciones_planta').select('placa, tara_kg, estado, anulada_en')
+    .eq('estado', 'cerrada').is('anulada_en', null).gte('fecha', desdeIso).order('fecha', { ascending: false }).limit(5000);
+  return tarasHabituales((data ?? []) as { placa: string; tara_kg: number | null; estado: string; anulada_en: string | null }[]);
 }
 
 /** Silos activos con el saldo de materia prima que tienen hoy. */
