@@ -2,7 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { libroXlsx } from '@/lib/xlsx';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
-import type { Recepcion } from '@/lib/recepciones';
+import { estadoRecepcion, type Recepcion } from '@/lib/recepciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,15 +20,15 @@ export async function GET(peticion: Request) {
   const filas = (data ?? []) as unknown as Recepcion[];
   const libro = libroXlsx([{
     nombre: 'Recepciones',
-    titulo: ['Industrias Reynales · Recepciones de soya', `Desde ${desde.split('-').reverse().join('/')} · kg y %`],
-    encabezado: ['Fecha', 'Lote', 'Productor', 'Código', 'Zona', 'Placa', 'Guía', 'Bruto', 'Tara', 'Neto físico', 'Humedad', 'Impurezas',
+    titulo: ['Industrias Reynales · Recepciones de soya y aditivos', `Desde ${desde.split('-').reverse().join('/')} · kg y %`],
+    encabezado: ['Fecha', 'Tipo', 'Producto', 'Lote', 'Productor o proveedor', 'Código', 'Zona', 'Placa', 'Guía', 'Bruto', 'Tara', 'Neto físico', 'Humedad', 'Impurezas',
       'Dañado', 'Descuento comercial', 'Silo', 'Saldo del lote', 'Estado', 'Motivo de anulación'],
-    anchos: [14, 13, 26, 10, 14, 11, 11, 10, 10, 12, 10, 10, 9, 14, 9, 12, 10, 28],
+    anchos: [14, 9, 22, 13, 26, 10, 14, 11, 11, 10, 10, 12, 10, 10, 9, 14, 9, 12, 10, 28],
     filas: filas.map((r) => [
-      formatoHora(r.fecha), r.lote?.codigo, r.productor?.nombre, r.productor?.codigo, r.productor?.zona, r.placa, r.guia,
-      Number(r.bruto_kg), Number(r.tara_kg), r.anulada_en ? 0 : Number(r.neto_kg), Number(r.humedad_pct), Number(r.impurezas_pct),
+      formatoHora(r.fecha), r.tipo === 'aditivo' ? 'Aditivo' : 'Soya', r.producto?.nombre, r.lote?.codigo, r.tipo === 'aditivo' ? r.proveedor : r.productor?.nombre, r.productor?.codigo, r.productor?.zona, r.placa, r.guia,
+      Number(r.bruto_kg), Number(r.tara_kg), r.anulada_en ? 0 : Number(r.neto_kg), Number(r.humedad_pct), r.impurezas_pct == null ? null : Number(r.impurezas_pct),
       r.danado_pct == null ? null : Number(r.danado_pct), r.anulada_en ? 0 : Number(r.descuento_kg), r.silo?.codigo,
-      Number(r.lote?.saldo_kg ?? 0), r.anulada_en ? 'Anulada' : 'Disponible', r.motivo_anulacion,
+      Number(r.lote?.saldo_kg ?? 0), estadoRecepcion(r).texto, r.motivo_anulacion,
     ]),
   }]);
   return new Response(new Uint8Array(libro), {

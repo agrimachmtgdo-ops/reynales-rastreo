@@ -62,6 +62,8 @@ export interface Permisos {
   registraRecepciones: boolean;
   /** Anula una recepción con motivo: administrador o gerencia. */
   anulaRecepciones: boolean;
+  /** Rechaza aditivos en cuarentena y carga lotes de apertura: administrador o producción. */
+  controlaMateriaPrima: boolean;
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
@@ -86,5 +88,6 @@ export function permisosDe(valor: unknown): Permisos {
     editaPlanta: esAdmin || tiene('gerencia') || tiene('produccion'),
     registraRecepciones: esAdmin || tiene('produccion') || tiene('almacen'),
     anulaRecepciones: esAdmin || tiene('gerencia'),
+    controlaMateriaPrima: esAdmin || tiene('produccion'),
   };
 }

@@ -3,10 +3,10 @@ import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { formatoHora } from '@/lib/tipos';
-import { kg, pct, type Recepcion } from '@/lib/recepciones';
+import { estadoRecepcion, kg, pct, type Recepcion } from '@/lib/recepciones';
 import { TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { anularRecepcion } from '../acciones';
+import { anularRecepcion, rechazarAditivo } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,20 +31,23 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
   const movimientos = (movs ?? []) as unknown as Mov[];
   const anulada = !!r.anulada_en;
   const usado = !anulada && Number(r.lote?.saldo_kg) !== Number(r.neto_kg);
+  const aditivo = r.tipo === 'aditivo';
+  const est = estadoRecepcion(r);
+  const rechazado = est.texto === 'Rechazado';
 
   return (
     <section className="rp-pagina">
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
           <p className="rp-migas"><Link href="/produccion/recepciones">Producción › Recepciones</Link> › <span>{r.lote?.codigo}</span></p>
-          <h1>Recepción {r.lote?.codigo} {anulada && <span className="rp-pildora gris">Anulada</span>}</h1>
-          <p className="rp-bajada">{r.producto?.nombre} · {r.productor?.nombre} · {formatoHora(r.fecha)}</p>
+          <h1>Recepción {r.lote?.codigo} {(anulada || aditivo) && <span className={`rp-pildora ${est.clase}`}>{est.texto}</span>}</h1>
+          <p className="rp-bajada">{r.producto?.nombre} · {aditivo ? r.proveedor : r.productor?.nombre} · {formatoHora(r.fecha)}</p>
         </div>
         <div className="rp-acciones no-imprimir">
           {permisos.registraRecepciones && <Link className="boton secundario" href="/produccion/recepciones/nueva">+ Otra recepción</Link>}
         </div>
       </div>
-      {nueva && !anulada && <div role="status" className="mensaje-ok">Recepción registrada: el lote {r.lote?.codigo} entró con {kg(r.neto_kg)}.</div>}
+      {nueva && !anulada && <div role="status" className="mensaje-ok">Recepción registrada: el lote {r.lote?.codigo} entró con {kg(r.neto_kg)}{aditivo ? ' en cuarentena. Registre su análisis para liberarlo.' : '.'}</div>}
       {anulada && <div className="mensaje-error">Anulada el {formatoHora(r.anulada_en)}{r.anulo ? ` por ${r.anulo.nombre}` : ''}: {r.motivo_anulacion}</div>}
 
       <div className="rp-dos">
@@ -52,7 +55,9 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
           <section className="rp-tarjeta">
             <h2 className="rp-paso"><span className="rp-num verde">1</span><span><strong>Quién trajo</strong></span></h2>
             <dl className="ficha-datos">
-              <div><dt>Productor</dt><dd>{r.productor?.codigo} · {r.productor?.nombre}{r.productor?.zona ? ` (${r.productor.zona})` : ''}</dd></div>
+              {aditivo
+                ? <div><dt>Proveedor</dt><dd>{r.proveedor}</dd></div>
+                : <div><dt>Productor</dt><dd>{r.productor?.codigo} · {r.productor?.nombre}{r.productor?.zona ? ` (${r.productor.zona})` : ''}</dd></div>}
               <div><dt>Fecha y hora</dt><dd>{formatoHora(r.fecha)}</dd></div>
               <div><dt>Placa</dt><dd>{r.placa}</dd></div>
               <div><dt>Guía</dt><dd>{r.guia ?? '—'}</dd></div>
@@ -71,9 +76,9 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
           <section className="rp-tarjeta">
             <h2 className="rp-paso"><span className="rp-num cafe">3</span><span><strong>Calidad y destino</strong></span></h2>
             <dl className="ficha-datos">
-              <div><dt>Humedad</dt><dd>{pct(r.humedad_pct)} <small className="ayuda-campo">base {pct(r.humedad_base)}</small></dd></div>
-              <div><dt>Impurezas</dt><dd>{pct(r.impurezas_pct)} <small className="ayuda-campo">base {pct(r.impurezas_base)}</small></dd></div>
-              <div><dt>Grano dañado</dt><dd>{pct(r.danado_pct)}</dd></div>
+              <div><dt>Humedad</dt><dd>{pct(r.humedad_pct)}{!aditivo && <small className="ayuda-campo"> base {pct(r.humedad_base)}</small>}</dd></div>
+              <div><dt>Impurezas</dt><dd>{pct(r.impurezas_pct)}{!aditivo && <small className="ayuda-campo"> base {pct(r.impurezas_base)}</small>}</dd></div>
+              {!aditivo && <div><dt>Grano dañado</dt><dd>{pct(r.danado_pct)}</dd></div>}
               <div><dt>Silo</dt><dd>{r.silo?.codigo}{r.silo?.nombre ? ` · ${r.silo.nombre}` : ''}</dd></div>
               {r.observaciones && <div><dt>Observaciones</dt><dd>{r.observaciones}</dd></div>}
             </dl>
@@ -96,8 +101,8 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
 
         <aside className="rp-lateral">
           <div className="rp-resumen">
-            <div className={`rp-resumen-cabeza ${anulada ? 'gris' : ''}`}>
-              <small>Lote de materia prima</small>
+            <div className={`rp-resumen-cabeza ${anulada || rechazado ? 'gris' : est.clase === 'oro' ? 'oro' : ''}`}>
+              <small>{aditivo ? 'Lote de aditivo' : 'Lote de materia prima'}</small>
               <strong>{r.lote?.codigo}</strong>
               <span>{r.producto?.nombre}</span>
             </div>
@@ -105,14 +110,36 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
             <dl className="rp-resumen-datos">
               <div><dt>Entró (neto físico)</dt><dd>{kg(r.neto_kg)}</dd></div>
               <div><dt>Silo</dt><dd>{r.silo?.codigo}</dd></div>
-              <div><dt>Estado</dt><dd><span className={`rp-pildora ${anulada ? 'gris' : 'verde'}`}>{anulada ? 'Anulada' : 'Disponible'}</span></dd></div>
+              <div><dt>Estado</dt><dd><span className={`rp-pildora ${est.clase}`}>{est.texto}</span></dd></div>
             </dl>
-            <div className="rp-resumen-descuento">
-              <div><span>Descuento comercial</span><strong>{kg(r.descuento_kg)}</strong></div>
-              <small>Solo para liquidar al productor. No baja el saldo del lote.</small>
-            </div>
+            {aditivo ? (
+              !anulada && (
+                <div className="rp-resumen-descuento">
+                  <div><span>{est.texto === 'Cuarentena' ? 'Espera análisis' : est.texto === 'Liberado' ? 'Apto para producir' : 'No apto'}</span></div>
+                  <small>{est.texto === 'Cuarentena'
+                    ? 'No se puede usar en producción hasta que calidad registre el análisis y lo libere.'
+                    : est.texto === 'Liberado' ? 'Calidad lo liberó: ya se puede usar.' : 'Rechazado: devuélvalo al proveedor.'}</small>
+                  <Link href={`/lotes/${r.lote_id}`} className="rp-resumen-enlace">Análisis y liberación ›</Link>
+                </div>
+              )
+            ) : (
+              <div className="rp-resumen-descuento">
+                <div><span>Descuento comercial</span><strong>{kg(r.descuento_kg)}</strong></div>
+                <small>Solo para liquidar al productor. No baja el saldo del lote.</small>
+              </div>
+            )}
           </div>
-          {permisos.anulaRecepciones && !anulada && (
+          {aditivo && !anulada && est.texto === 'Cuarentena' && permisos.controlaMateriaPrima && !usado && (
+            <div className="rp-previas">
+              <small>Rechazar el aditivo</small>
+              <FormularioAccion accion={rechazarAditivo.bind(null, r.id, r.lote_id)} boton="Rechazar aditivo" claseBoton="boton secundario"
+                confirmar="¿Rechazar este aditivo? El lote quedará «Rechazado» y no se podrá usar.">
+                <label>Motivo <span className="obligatorio" aria-hidden="true">*</span>
+                  <textarea name="motivo" required rows={2} maxLength={300} placeholder="Ej. humedad alta, olor a moho" /></label>
+              </FormularioAccion>
+            </div>
+          )}
+          {permisos.anulaRecepciones && !anulada && !rechazado && (
             <div className="rp-previas">
               <small>Anular la recepción</small>
               {usado ? (

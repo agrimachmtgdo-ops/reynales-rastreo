@@ -2,12 +2,12 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { fechaHora, kg, pct, type Recepcion } from '@/lib/recepciones';
+import { estadoRecepcion, fechaHora, kg, origenRecepcion, pct, type Recepcion } from '@/lib/recepciones';
 import { basesDescuento, silosConSaldo } from '@/lib/recepcionesServidor';
 
 export const dynamic = 'force-dynamic';
 
-const FILTROS = [['todas', 'Todas'], ['soya', 'Soya'], ['anuladas', 'Anuladas']] as const;
+const FILTROS = [['todas', 'Todas'], ['soya', 'Soya'], ['aditivos', 'Aditivos'], ['anuladas', 'Anuladas']] as const;
 const PERIODOS: Record<string, { titulo: string; dias: number }> = {
   hoy: { titulo: 'Hoy', dias: 0 }, semana: { titulo: 'Últimos 7 días', dias: 6 }, mes: { titulo: 'Últimos 30 días', dias: 29 },
 };
@@ -36,7 +36,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
       <div>
         <p className="rp-migas"><Link href="/produccion">Producción</Link> › <span>Recepciones</span></p>
         <h1>Recepciones</h1>
-        <p className="rp-bajada">Soya que entra a la planta. Cada camión crea su lote con el peso neto de la báscula.</p>
+        <p className="rp-bajada">Soya y aditivos que entran a la planta. Cada camión crea su lote con el peso neto de la báscula; los aditivos esperan análisis en cuarentena.</p>
       </div>
       {acciones}
     </div>
@@ -47,16 +47,18 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
 
   const todas = (data ?? []) as unknown as Recepcion[];
   const diaDe = (iso: string) => new Date(Date.parse(iso) - 4 * 3_600_000).toISOString().slice(0, 10);
-  const deHoy = todas.filter((r) => diaDe(r.fecha) === hoy);
+  const soyaTodas = todas.filter((r) => r.tipo === 'soya');
+  const deHoy = soyaTodas.filter((r) => diaDe(r.fecha) === hoy);
   const validasHoy = deHoy.filter((r) => !r.anulada_en);
+  const enCuarentena = todas.filter((r) => r.tipo === 'aditivo' && estadoRecepcion(r).texto === 'Cuarentena');
   const netoHoy = validasHoy.reduce((s, r) => s + Number(r.neto_kg), 0);
   const humedadMedia = netoHoy > 0 ? validasHoy.reduce((s, r) => s + Number(r.humedad_pct) * Number(r.neto_kg), 0) / netoHoy : null;
   const descuentoHoy = validasHoy.reduce((s, r) => s + Number(r.descuento_kg), 0);
 
   const lista = todas
     .filter((r) => diaDe(r.fecha) >= desde)
-    .filter((r) => (ver === 'anuladas' ? !!r.anulada_en : ver === 'soya' ? r.tipo === 'soya' && !r.anulada_en : true))
-    .filter((r) => !q || [r.productor?.nombre, r.productor?.codigo, r.placa, r.guia, r.lote?.codigo].some((x) => x?.toLowerCase().includes(q)));
+    .filter((r) => (ver === 'anuladas' ? !!r.anulada_en : ver === 'soya' ? r.tipo === 'soya' && !r.anulada_en : ver === 'aditivos' ? r.tipo === 'aditivo' && !r.anulada_en : true))
+    .filter((r) => !q || [r.productor?.nombre, r.productor?.codigo, r.proveedor, r.producto?.nombre, r.placa, r.guia, r.lote?.codigo].some((x) => x?.toLowerCase().includes(q)));
   const enlace = (cambios: Record<string, string>) => {
     const p = new URLSearchParams({ ...(ver !== 'todas' ? { ver } : {}), ...(periodo !== 'semana' ? { periodo } : {}), ...(q ? { q } : {}), ...cambios });
     for (const [k, v] of [...p]) if ((k === 'ver' && v === 'todas') || (k === 'periodo' && v === 'semana')) p.delete(k);
@@ -82,8 +84,8 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
           <span>Neto físico · {(netoHoy / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t</span></div>
         <div><small>Humedad media</small><strong>{pct(humedadMedia)}</strong>
           <span className={descuentoHoy > 0 ? 'oro' : undefined}>Base {bases.humedad} % · descuento {kg(descuentoHoy)}</span></div>
-        <div><small>Materia prima en silos</small><strong>{kg(totalSilos)}</strong>
-          <span>En {silos.filter((x) => x.saldoKg > 0).length} silos o almacenes</span></div>
+        <div><small>Aditivos en cuarentena</small><strong className={enCuarentena.length > 0 ? 'oro' : undefined}>{enCuarentena.length}</strong>
+          <span>{enCuarentena.length > 0 ? `${kg(enCuarentena.reduce((s, r) => s + Number(r.neto_kg), 0))} esperan análisis` : 'Nada pendiente de liberar'}</span></div>
       </div>
 
       <div className="rp-dos">
@@ -97,7 +99,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
             <div className="rp-filtros-derecha">
               {ver !== 'todas' && <input type="hidden" name="ver" value={ver} />}
               <label className="rp-buscar"><span className="solo-lector">Buscar</span>
-                <input type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Productor, placa o lote" /></label>
+                <input type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Productor, proveedor, placa o lote" /></label>
               <label><span className="solo-lector">Periodo</span>
                 <select name="periodo" defaultValue={periodo}>
                   {Object.entries(PERIODOS).map(([c, p]) => <option key={c} value={c}>{p.titulo}</option>)}
@@ -115,16 +117,17 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
               <p className="vacio-catalogo">No hay recepciones en este periodo.{permisos.registraRecepciones ? ' Use «Nueva recepción» cuando llegue un camión.' : ''}</p>
             ) : lista.map((r) => {
               const anulada = !!r.anulada_en;
-              const sobre = Number(r.humedad_pct) > Number(r.humedad_base) || Number(r.impurezas_pct) > Number(r.impurezas_base);
+              const sobre = r.tipo === 'soya' && (Number(r.humedad_pct) > Number(r.humedad_base) || Number(r.impurezas_pct) > Number(r.impurezas_base));
+              const est = estadoRecepcion(r);
               return (
                 <Link key={r.id} href={`/produccion/recepciones/${r.id}`} className={`rp-fila-tabla ${anulada ? 'anulada' : ''}`} role="row">
                   <span role="cell" data-etiqueta="Lote"><strong>{r.lote?.codigo}</strong><small>{diaDe(r.fecha) === hoy ? `Hoy ${fechaHora(r.fecha).slice(6)}` : fechaHora(r.fecha)}</small></span>
-                  <span role="cell" data-etiqueta="Origen"><span>Soya · {r.productor?.nombre}</span>
+                  <span role="cell" data-etiqueta="Origen"><span>{origenRecepcion(r)}</span>
                     <small>{anulada ? `Anulada: ${r.motivo_anulacion}` : [`Placa ${r.placa}`, r.guia && `Guía ${r.guia}`].filter(Boolean).join(' · ')}</small></span>
                   <span role="cell" data-etiqueta="Neto físico"><strong>{anulada ? '0 kg' : kg(r.neto_kg)}</strong></span>
                   <span role="cell" data-etiqueta="Hum. · Imp." className={sobre && !anulada ? 'oro' : undefined}>{pct(r.humedad_pct)} · {pct(r.impurezas_pct)}</span>
                   <span role="cell" data-etiqueta="Silo">{r.silo?.codigo}</span>
-                  <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${anulada ? 'gris' : 'verde'}`}>{anulada ? 'Anulada' : 'Disponible'}</span></span>
+                  <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${est.clase}`}>{est.texto}</span></span>
                 </Link>
               );
             })}
