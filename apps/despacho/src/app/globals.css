@@ -5198,6 +5198,45 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
   .rp-buscar input { width: 100%; }
 }
 
+/* Cotización con varios productos (diseño «Nueva cotización - v3 varios productos») */
+.moneda-cot { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-weight: 400; }
+.moneda-cot select { width: auto; }
+.tabla-lineas-cot { border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
+.cabeza-lineas-cot, .linea-cot { display: grid; grid-template-columns: minmax(0, 1fr) 96px 96px 110px 104px 120px; gap: 8px; align-items: center; padding: 10px 14px; }
+.cabeza-lineas-cot { background: var(--crema); font-size: 12px; font-weight: 600; color: var(--gris); text-transform: uppercase; letter-spacing: .03em; }
+.cabeza-lineas-cot span:nth-child(n + 2) { text-align: right; }
+.linea-cot { border-top: 1px solid var(--borde); row-gap: 6px; }
+.linea-cot > select { grid-column: 1; grid-row: 1; }
+.numeros-linea-cot { display: contents; }
+.numeros-linea-cot > input, .numeros-linea-cot > strong { grid-row: 1; text-align: right; }
+.dato-linea-cot { grid-column: 1 / -1; grid-row: 2; font-size: 12.5px; color: var(--gris); }
+.linea-cot > *:not(select):not(.numeros-linea-cot) { grid-column: 1 / -1; }
+.cifra-linea-cot { font-variant-numeric: tabular-nums; color: var(--cafe); }
+.pie-linea-cot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; }
+.pie-linea-cot > :last-child:not(:only-child).boton-enlace { margin-left: auto; }
+.pie-tabla-lineas-cot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 14px; border-top: 1px solid var(--borde); background: var(--crema); }
+.pie-tabla-lineas-cot > span { color: var(--gris); font-size: 13px; }
+.pie-tabla-lineas-cot > strong { margin-left: auto; color: var(--cafe); font-size: 16px; }
+.boton-agregar-linea { background: var(--blanco); border: 1px dashed var(--verde); color: var(--verde-oscuro); border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+.boton-agregar-linea:hover { background: #eef7f0; }
+.texto-error { color: var(--rojo); }
+.ayuda-verde { color: var(--verde-oscuro); }
+.resumen-cotizacion .sin-precio { color: var(--gris); }
+.tabla-productos-cot { width: 100%; border-collapse: collapse; font-size: 14px; margin: 12px 0; }
+.tabla-productos-cot th { text-align: left; font-size: 12px; color: var(--gris); font-weight: 600; padding: 8px; border-bottom: 1px solid var(--borde); }
+.tabla-productos-cot td { padding: 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+.tabla-productos-cot td small { display: block; color: var(--gris); font-size: 12px; }
+.tabla-productos-cot .numero { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tabla-productos-cot tfoot th { color: var(--cafe); font-size: 14px; border-bottom: 0; }
+.tabla-productos-cot tr.bajo-piso td { background: #fdf1ef; }
+@media (max-width: 720px) {
+  .cabeza-lineas-cot, .linea-cot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cabeza-lineas-cot span:first-child, .linea-cot > select { grid-column: 1 / -1; }
+  .cabeza-lineas-cot span:nth-child(n + 5) { grid-row: 3; }
+  .numeros-linea-cot > input { grid-row: 2; }
+  .numeros-linea-cot > strong { grid-row: 3; }
+  .dato-linea-cot { grid-row: 4; }
+  .pie-tabla-lineas-cot > strong { margin-left: 0; width: 100%; }
 /* Catálogos → Planta → Proveedores (diseño «Proveedores - v1 escritorio») */
 .proveedores-planta { margin-top: 16px; }
 .proveedores-planta .rp-principal { flex: 1 1 0; min-width: 0; }

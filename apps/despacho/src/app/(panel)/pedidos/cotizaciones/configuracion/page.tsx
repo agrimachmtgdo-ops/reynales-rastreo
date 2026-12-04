@@ -155,7 +155,7 @@ export default async function PaginaConfiguracionComercial() {
         </div>
       </div>
 
-      <section className="tarjeta seccion-lista-precios">
+      <section className="tarjeta seccion-lista-precios" id="precios">
         <h2>Lista de precios</h2>
         <p className="ayuda">Precio de lista y piso en USD por tonelada, por producto e Incoterm, con su vigencia. La cotización toma el precio vigente el día que se emite; si el precio neto queda bajo el piso, espera la autorización de gerencia. Al cargar un precio nuevo, el anterior que seguía abierto se cierra solo el día antes.</p>
         <details className="ayuda-plegable nuevo-precio" open={(precios ?? []).length === 0}>

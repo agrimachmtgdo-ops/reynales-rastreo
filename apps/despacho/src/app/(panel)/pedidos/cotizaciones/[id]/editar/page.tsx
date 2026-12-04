@@ -3,16 +3,16 @@ import { notFound } from 'next/navigation';
 import FormularioCotizacion from '@/componentes/FormularioCotizacion';
 import { opcionesCotizacion } from '@/lib/cotizacionesServidor';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { codigoCotizacion, type Cotizacion, type Descuento } from '@/lib/cotizaciones';
+import { codigoCotizacion, COLUMNAS_LINEAS, normalizarLineas, type Cotizacion } from '@/lib/cotizaciones';
 
 export const dynamic = 'force-dynamic';
 
 export default async function PaginaEditarCotizacion({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await crearClienteServidor();
-  const [{ data }, { data: desc }, o] = await Promise.all([
+  const [{ data }, { data: filas }, o] = await Promise.all([
     supabase.from('cotizaciones').select('*').eq('id', id).maybeSingle(),
-    supabase.from('cotizacion_descuentos').select('concepto, tipo, valor').eq('cotizacion_id', id).order('orden'),
+    supabase.from('cotizacion_lineas').select(COLUMNAS_LINEAS).eq('cotizacion_id', id),
     opcionesCotizacion(),
   ]);
   const c = data as Cotizacion | null;
@@ -28,7 +28,7 @@ export default async function PaginaEditarCotizacion({ params }: { params: Promi
   }
   // Si el cliente ya no está entre los propios (por ejemplo, otro comercial), se muestra igual para no perderlo.
   const clientes = o.clientes.some((x) => x.id === c.cliente_id) ? o.clientes
-    : [...o.clientes, { id: c.cliente_id, nombre: (await supabase.from('clientes').select('razon_social').eq('id', c.cliente_id).maybeSingle()).data?.razon_social ?? 'Cliente' }];
+    : [...o.clientes, { id: c.cliente_id, contacto: null, nombre: (await supabase.from('clientes').select('razon_social').eq('id', c.cliente_id).maybeSingle()).data?.razon_social ?? 'Cliente' }];
   return (
     <div className="pagina-formulario-pedido">
       <div className="cabecera-pagina">
@@ -39,10 +39,10 @@ export default async function PaginaEditarCotizacion({ params }: { params: Promi
         </div>
       </div>
       <FormularioCotizacion id={id} {...o} clientes={clientes} numeroAnterior={codigo}
-        inicial={{ ...c, toneladas: Number(c.toneladas), precio_base: Number(c.precio_base), tolerancia_pct: c.tolerancia_pct != null ? Number(c.tolerancia_pct) : null,
+        inicial={{ ...c,
           anticipo_pct: c.anticipo_pct != null ? Number(c.anticipo_pct) : null, recargo_pct_semana: c.recargo_pct_semana != null ? Number(c.recargo_pct_semana) : null,
           recargo_tope_pct: c.recargo_tope_pct != null ? Number(c.recargo_tope_pct) : null }}
-        descuentosIniciales={((desc ?? []) as Descuento[]).map((x) => ({ ...x, valor: Number(x.valor) }))} />
+        lineasIniciales={normalizarLineas(filas)} />
     </div>
   );
 }
