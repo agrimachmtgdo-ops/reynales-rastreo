@@ -6,6 +6,7 @@ import { formatoFecha } from '@/lib/pedidos';
 import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion, estadoVisible, hoyLaPaz, precioNeto } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, fechaLarga, montoEnLetras, nombrePais } from '@/lib/cotizacionesImpresion';
+import { cantidadSacos, DOCUMENTOS_ENTREGA_DEFECTO, lugarCarga, lugarCompleto, plantaCorta, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,8 +29,11 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
   const moneda = c.moneda === 'USD' ? 'USD' : 'Bs';
   const pago = textoPago(c);
   const tol = c.tolerancia_pct != null ? Number(c.tolerancia_pct) : null;
-  const lugar = c.lugar ? `${c.lugar.nombre}${c.lugar.ciudad && !c.lugar.nombre.includes(c.lugar.ciudad) ? `, ${c.lugar.ciudad}` : ''}` : '';
-  const quien = c.incoterm === 'EXW' || c.incoterm === 'FCA' ? 'al cargar el camión en el lugar de entrega' : 'en el lugar de entrega convenido';
+  const lugar = lugarCompleto(c.lugar);
+  const planta = lugarCarga(e);
+  const envase = c.presentacion ?? c.producto?.presentacion ?? null;
+  const sacos = cantidadSacos(envase, ton);
+  const nombreProducto = c.producto?.nombre_documentos || c.producto?.nombre || '';
 
   return (
     <section className="pagina-documento">
@@ -85,12 +89,13 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
               <td>1</td>
               <td>{nandina(c.producto?.partida_arancelaria) || '—'}</td>
               <td>
-                <strong>{c.producto?.nombre}</strong>
+                <strong>{nombreProducto}</strong>
+                <span className="detalle-origen">Origen: Bolivia</span>
                 {descuentos.length > 0 && (
                   <span className="detalle-descuento">Precio base {moneda} {cifra(base)} · {descuentos.map((d) => `${d.concepto} ${d.tipo === 'pct' ? `${cifra(d.valor, 1)} %` : `${moneda} ${cifra(d.valor)}/TM`}`).join(' · ')}</span>
                 )}
               </td>
-              <td>{c.presentacion ?? c.producto?.presentacion ?? '—'}</td>
+              <td>{envase ?? '—'}{sacos != null && <span className="detalle-origen">{sacos.toLocaleString('es-BO')} sacos</span>}</td>
               <td>TM</td>
               <td className="numero">{cifra(ton)}</td>
               <td className="numero">{cifra(neto)}</td>
@@ -98,22 +103,24 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
             </tr>
           </tbody>
           <tfoot>
-            <tr><th colSpan={5}>Total · 1 producto</th><th className="numero">TM {cifra(ton)}</th><th colSpan={2} className="numero">TOTAL {moneda} {cifra(total)}</th></tr>
+            <tr><th colSpan={5}>Total · 1 producto{sacos != null ? ` · ${sacos.toLocaleString('es-BO')} sacos` : ''}</th><th className="numero">TM {cifra(ton)}</th><th colSpan={2} className="numero">TOTAL {moneda} {cifra(total)}</th></tr>
           </tfoot>
         </table>
         <p className="son-doc">Son: {montoEnLetras(total, c.moneda)}.</p>
 
         <dl className="condiciones-doc">
-          <div><dt>CONDICIONES DE VENTA</dt><dd>{c.incoterm} {lugar} (Incoterms® 2020). El riesgo pasa al comprador {quien}.</dd></div>
+          <div><dt>CONDICIONES DE VENTA</dt><dd>{c.incoterm} {lugar} — Incoterms® 2020. {textoRiesgo(c.incoterm, lugar, plantaCorta(e))}</dd></div>
+          <div><dt>LUGAR DE CARGA</dt><dd>{planta}</dd></div>
           <div><dt>PLAZO DE DESPACHO</dt><dd>{c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}. Embarques parciales permitidos.</dd></div>
-          {tol != null && <div><dt>TOLERANCIA</dt><dd>± {cifra(tol, 1)} % sobre la cantidad, a precio de contrato.</dd></div>}
+          <div><dt>CANTIDAD</dt><dd>{textoTolerancia(tol)}</dd></div>
           <div><dt>TÉRMINOS DE PAGO</dt><dd>{pago.principal}{pago.detalle ? ` · ${pago.detalle}` : ''}</dd></div>
           <div><dt>MEDIO DE PAGO</dt><dd>{nombreMedio(c.medio_pago)}</dd></div>
           <div><dt>VALIDEZ DE LA OFERTA</dt><dd>{c.validez_dias} {c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}{c.vence_el ? ` (hasta el ${formatoFecha(c.vence_el)})` : ' desde su emisión'}</dd></div>
           <div><dt>SEGURO</dt><dd>{nombreSeguro(c.seguro)}</dd></div>
-          {c.recargo_pct_semana != null && (
+          {c.recargo_pct_semana != null && recogeElComprador(c.incoterm) && (
             <div><dt>RETRASO EN EL RECOJO</dt><dd>Recargo de {cifra(Number(c.recargo_pct_semana), 1)} % del valor por semana de retraso del comprador, hasta un máximo de {cifra(Number(c.recargo_tope_pct ?? 0), 1)} %.</dd></div>
           )}
+          <div><dt>DOCUMENTOS QUE SE ENTREGAN</dt><dd>{e.documentos_entrega || DOCUMENTOS_ENTREGA_DEFECTO}</dd></div>
           <div><dt>CALIDAD</dt><dd>{ficha ? `Según ficha técnica adjunta ${ficha.codigo}, versión ${ficha.version}.` : 'Según especificación acordada entre las partes.'}</dd></div>
         </dl>
 
@@ -122,7 +129,7 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
             <div><dt>DATOS PARA EL PAGO</dt><dd>Beneficiario: {e.titular ?? e.razon_social}</dd></div>
             <div><dt>BANCO</dt><dd>{e.banco}{e.banco_direccion ? ` · ${e.banco_direccion}` : ''}</dd></div>
             <div><dt>CUENTA</dt><dd>{[e.tipo_cuenta, e.cuenta && `N.º ${e.cuenta}`].filter(Boolean).join(' ')}{e.swift ? ` · SWIFT ${e.swift}` : ''}</dd></div>
-            {e.banco_intermediario && <div><dt>BANCO INTERMEDIARIO</dt><dd>{e.banco_intermediario}{e.swift_intermediario ? ` · SWIFT ${e.swift_intermediario}` : ''}</dd></div>}
+            {e.banco_intermediario && <div><dt>BANCO INTERMEDIARIO</dt><dd>{e.banco_intermediario}{e.swift_intermediario ? ` · SWIFT ${e.swift_intermediario}` : ''}{e.aba_intermediario ? ` · ABA ${e.aba_intermediario}` : ''}</dd></div>}
           </dl>
         )}
 

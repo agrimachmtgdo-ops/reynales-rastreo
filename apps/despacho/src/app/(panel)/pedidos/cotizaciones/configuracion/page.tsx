@@ -5,6 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { formatoFecha, INCOTERMS } from '@/lib/pedidos';
 import { hoyLaPaz } from '@/lib/cotizaciones';
+import { DOCUMENTOS_ENTREGA_DEFECTO } from '@/lib/incoterms';
 import {
   cerrarPrecioReferencia, guardarExigirContratoAnticipo, guardarExportador, guardarFeriado, guardarParametrosComerciales, guardarPrecioReferencia, quitarFeriado, quitarPrecioReferencia,
 } from '../acciones';
@@ -16,6 +17,8 @@ const CAMPOS: [string, string, string][] = [
   ['direccion', 'Dirección', ''], ['ciudad', 'Ciudad', 'Yacuiba, Tarija'], ['pais', 'País', 'Bolivia'], ['telefono', 'Teléfono', ''], ['correo', 'Correo', ''],
   ['banco', 'Banco', ''], ['banco_direccion', 'Dirección del banco', ''], ['tipo_cuenta', 'Tipo de cuenta', 'Cuenta corriente'], ['cuenta', 'Cuenta en USD', ''],
   ['swift', 'Código SWIFT', ''], ['banco_intermediario', 'Banco intermediario', ''], ['swift_intermediario', 'SWIFT del intermediario', ''],
+  ['aba_intermediario', 'ABA del intermediario (routing number)', '026009593'],
+  ['documentos_entrega', 'Documentos que se entregan (proforma)', DOCUMENTOS_ENTREGA_DEFECTO],
   ['firmante', 'Firma la proforma', ''], ['cargo', 'Cargo de quien firma', 'Representante Legal'], ['lugar_emision', 'Lugar de emisión', 'Yacuiba'],
   ['calidad_nombre', 'Responsable de calidad (firma el COA)', ''], ['calidad_cargo', 'Cargo del responsable de calidad', 'Control de calidad'],
 ];
@@ -75,7 +78,7 @@ export default async function PaginaConfiguracionComercial() {
             <fieldset disabled={!admin} className="rejilla rejilla-2">
               {CAMPOS.map(([k, nombre, ejemplo]) => (
                 <label key={k}>{nombre}{k === 'razon_social' && <Req />}
-                  <input name={k} defaultValue={e[k] ?? ''} placeholder={ejemplo ? `Ej. ${ejemplo}` : undefined} maxLength={160} required={k === 'razon_social'} />
+                  <input name={k} defaultValue={e[k] ?? ''} placeholder={ejemplo ? `Ej. ${ejemplo}` : undefined} maxLength={k === 'documentos_entrega' ? 300 : 160} required={k === 'razon_social'} />
                 </label>
               ))}
             </fieldset>

@@ -80,6 +80,10 @@ export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { 
             <input name="presentacion_otra" className="campo-otra" maxLength={60} aria-label="Otra presentación"
               placeholder="Otra presentación (ej. Sacos de 25 kg)" defaultValue={otra} />
           </div>
+          <label><span className="etiqueta-campo">Nombre en documentos</span>
+            <input name="nombre_documentos" maxLength={120} placeholder="Ej. Harina integral de soya (Glycine max)" defaultValue={v(f, 'nombre_documentos')} aria-describedby={`ayuda-nombre-doc${sufijo}`} />
+            <span className="ayuda-campo" id={`ayuda-nombre-doc${sufijo}`}>Opcional: nombre completo en la proforma y el contrato. Vacío: sale el nombre corto.</span>
+          </label>
           <label className="campo-partida"><span className="etiqueta-campo">Partida arancelaria (NANDINA)</span>
             <input name="partida_arancelaria" inputMode="decimal" maxLength={14} placeholder="Ej. 1101.00.00" pattern="[0-9.]{4,14}" defaultValue={v(f, 'partida_arancelaria')} aria-describedby={`ayuda-partida${sufijo}`} />
             <span className="ayuda-campo" id={`ayuda-partida${sufijo}`}>Opcional: solo números y puntos. Se usa en el DEX y en la factura de exportación.</span>

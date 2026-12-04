@@ -114,6 +114,7 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     // «Otra» (o ninguna pastilla elegida) toma el texto escrito a mano.
     presentacion: [null, '__otra'].includes(texto(f, 'presentacion') ?? null) ? texto(f, 'presentacion_otra') : texto(f, 'presentacion'),
     partida_arancelaria: texto(f, 'partida_arancelaria'),
+    ...(f.has('nombre_documentos') ? { nombre_documentos: texto(f, 'nombre_documentos') } : {}),
     vida_util_dias: numero(f, 'vida_util_dias'),
     prefijo_lote: texto(f, 'prefijo_lote')?.toUpperCase().replace(/[^A-Z]/g, '') || null,
     // Casillas: sin marcar no llegan en el formulario, así que se guarda false explícito.
