@@ -5,6 +5,7 @@ import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, kgTexto, resumenEventos, turnoOlvidado, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { aprobarTurno } from '@/app/planta/acciones';
+import { SEMAFORO, pct, type Semaforo } from '@/lib/balance';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +40,9 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   const { data: ev } = turnos.length
     ? await supabase.from('eventos_turno').select('turno_id, tipo, kg, unidades, clase, minutos, estimada, anulado_en').in('turno_id', turnos.map((t) => t.id))
     : { data: [] };
+  const cerrados = turnos.filter((t) => t.estado !== 'abierto').map((t) => t.id);
+  const { data: sem } = cerrados.length ? await supabase.rpc('semaforo_turnos', { p_turnos: cerrados }) : { data: [] };
+  const semaforoDe = new Map(((sem ?? []) as { turno_id: string; semaforo: Semaforo; diferencia_pct: number | null; en_observacion: boolean }[]).map((x) => [x.turno_id, x]));
   const eventos = (ev ?? []) as unknown as (EventoTurno & { turno_id: string })[];
   const resumenDe = (id: string) => resumenEventos(eventos.filter((e) => e.turno_id === id));
   const olvidados = turnos.filter((t) => turnoOlvidado(t));
@@ -67,7 +71,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
         <div className="rp-fila-tabla rp-encabezado" role="row">
           <span role="columnheader">Línea y turno</span><span role="columnheader">Jefe</span><span role="columnheader">Consumido</span>
           <span role="columnheader">Envasado</span><span role="columnheader">Mermas</span><span role="columnheader">Paradas</span>
-          <span role="columnheader">Estado</span><span role="columnheader"><span className="solo-lector">Acciones</span></span>
+          <span role="columnheader">Balance</span><span role="columnheader">Estado</span><span role="columnheader"><span className="solo-lector">Acciones</span></span>
         </div>
         {turnos.length === 0 ? (
           <p className="vacio-catalogo">No hay turnos este día. Las líneas los abren desde la tableta.</p>
@@ -83,6 +87,12 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
               <span role="cell" data-etiqueta="Envasado">{kgTexto(r.envasadoKg)}{r.envasadoUnidades > 0 ? <small>{r.envasadoUnidades.toLocaleString('es-BO')} sacos o big bags</small> : null}</span>
               <span role="cell" data-etiqueta="Mermas">{kgTexto(r.mermaKg + r.mermaEstimadaKg)}{r.mermaEstimadaKg > 0 ? <small>{kgTexto(r.mermaEstimadaKg)} estimadas</small> : null}</span>
               <span role="cell" data-etiqueta="Paradas" className={r.paradaMin > 0 ? 'oro' : undefined}>{r.paradaMin} min</span>
+              <span role="cell" data-etiqueta="Balance">{(() => {
+                const b = semaforoDe.get(t.id);
+                if (!b) return <small>Al cerrar</small>;
+                return <span className={`rp-pildora ${SEMAFORO[b.semaforo].clase === 'amarillo' ? 'oro' : SEMAFORO[b.semaforo].clase}`} title={b.en_observacion ? 'En observación' : undefined}>
+                  {b.semaforo === 'sin_datos' ? 'Sin datos' : pct(b.diferencia_pct)}</span>;
+              })()}</span>
               <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${est.clase}`}>{est.texto}{t.estado === 'aprobado' && t.aprobador ? ` · ${t.aprobador.nombre}` : ''}</span>
                 {turnoOlvidado(t) && <small className="oro">Sin cerrar a tiempo</small>}</span>
               <span role="cell" className="rp-celda-accion">
@@ -94,7 +104,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
           );
         })}
       </div>
-      <p className="ayuda">El envasado de cada turno se suma aquí con la siguiente entrega.</p>
+      <p className="ayuda">Balance: diferencia no explicada del turno (en materia seca en la línea de harina). Es de referencia; el oficial es el del día.</p>
     </section>
   );
 }

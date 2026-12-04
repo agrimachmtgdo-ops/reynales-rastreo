@@ -4,15 +4,15 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import CabeceraCatalogo, { type PestanaCatalogo } from '@/componentes/CabeceraCatalogo';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import { Req } from '@/componentes/Obligatorio';
-import { guardarJefeTurno, guardarPlanta } from './acciones';
+import { guardarBalanceLinea, guardarJefeTurno, guardarPlanta } from './acciones';
 import { DESTINO_MERMA, MEDICION, TIPO_SILO, type SeccionPlanta } from './secciones';
 import SeccionProveedores, { type Proveedor, type TipoProveedor } from './Proveedores';
 
 export const dynamic = 'force-dynamic';
 
 type Fila = Record<string, unknown> & { id: string; nombre: string; activo: boolean };
-interface Linea extends Fila { codigo: string; orden: number }
-interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; tolerancia_pct: number | null }
+interface Linea extends Fila { codigo: string; orden: number; tolerancia_balance_pct?: number; observacion_hasta?: string | null; base_seca?: boolean }
+interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; tolerancia_pct: number | null; humedad_salida?: boolean }
 
 const SECCIONES: Exclude<SeccionPlanta, 'etapas' | 'tipos'>[] = ['proveedores', 'lineas', 'equipos', 'silos', 'motivos', 'turnos', 'jefes'];
 const TITULO: Record<string, { titulo: string; descripcion: string; singular: string }> = {
@@ -270,12 +270,28 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                       {l.producto_id ? <small className="ayuda-campo"> Produce {nombreProducto.get(String(l.producto_id)) ?? '—'}</small> : null}</h2>
                     {enlaceEditar(l)}
                   </div>
+                  {l.tolerancia_balance_pct != null && (
+                    <p className="ayuda bl-linea-param">
+                      Balance: ± {Number(l.tolerancia_balance_pct).toLocaleString('es-BO')} % de diferencia no explicada{l.base_seca ? ' en materia seca' : ''}
+                      {' · '}{l.observacion_hasta ? `en observación hasta el ${new Date(`${l.observacion_hasta}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'en observación 4 semanas desde el primer turno'}
+                    </p>
+                  )}
+                  {l.tolerancia_balance_pct != null && permisos.apruebaTurnos && (
+                    <details className="agregar">
+                      <summary>Tolerancia del balance de {l.nombre}</summary>
+                      <FormularioCatalogo accion={guardarBalanceLinea.bind(null, l.id)} boton="Guardar balance">
+                        <label>Tolerancia (± %) <Req /><input name="tolerancia_balance_pct" inputMode="decimal" required defaultValue={String(l.tolerancia_balance_pct).replace('.', ',')} /></label>
+                        <label>En observación hasta<input name="observacion_hasta" type="date" defaultValue={l.observacion_hasta ?? ''} />
+                          <small className="ayuda-campo">Vacío: 4 semanas desde el primer turno. Mientras dure, el semáforo se muestra sin alertas.</small></label>
+                      </FormularioCatalogo>
+                    </details>
+                  )}
                   <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">
                     <thead><tr><th>Etapa</th><th>Cómo se mide</th><th>Tolerancia</th><th>Estado</th>{edita && <th><span className="solo-lector">Acciones</span></th>}</tr></thead>
                     <tbody>{suyas.map((e) => (
                       <tr key={e.id} className={[e.activo ? '' : 'inactivo', e.id === editandoEtapa?.id ? 'fila-activa' : ''].join(' ').trim() || undefined}>
                         <td><strong>{e.orden}. {e.nombre}</strong></td>
-                        <td data-etiqueta="Cómo se mide">{MEDICION[e.medicion] ?? e.medicion}</td>
+                        <td data-etiqueta="Cómo se mide">{MEDICION[e.medicion] ?? e.medicion}{e.humedad_salida ? <small>Humedad de salida del balance</small> : null}</td>
                         <td data-etiqueta="Tolerancia">{e.tolerancia_pct == null ? '—' : `± ${Number(e.tolerancia_pct).toLocaleString('es-BO')} %`}</td>
                         <td data-etiqueta="Estado"><Estado activo={e.activo} /></td>
                         {edita && <td className="acciones-tarifa">{enlaceEditar(e)}</td>}

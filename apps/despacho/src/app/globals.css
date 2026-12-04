@@ -5640,3 +5640,44 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .aviso-precios { margin: 16px 0 0; }
 .aviso-precios .aviso-atencion-texto { flex: 1 1 220px; }
 .propuesta-precio-titulo .sub-celda { white-space: nowrap; }
+
+/* ── Fase 3a: balance del turno (diseño «Balance del turno - v1 escritorio») ─────── */
+.rp-tabla-turnos .rp-fila-tabla { grid-template-columns: minmax(170px, 1.3fr) 120px 110px 120px 100px 70px 90px 140px 100px; }
+@media (max-width: 900px) { .rp-tabla-turnos .rp-fila-tabla { grid-template-columns: 1fr 1fr; } }
+.bl-balance { display: flex; flex-direction: column; gap: 16px; margin-bottom: 20px; }
+.bl-resumen { display: flex; align-items: center; gap: 20px; padding: 18px 22px; background: #fff; border: 1px solid #b9e2c6; border-radius: 10px; box-shadow: 0 1px 2px rgba(16, 40, 30, .05); }
+.bl-resumen.bl-amarillo { border-color: #f0dc9a; }
+.bl-resumen.bl-rojo { border-color: #f0b9b3; }
+.bl-resumen.bl-gris { border-color: var(--borde); }
+.bl-icono { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; font-size: 22px; font-weight: 700; background: #d6f0de; color: #00632a; }
+.bl-amarillo .bl-icono { background: #fdf3d6; color: #8a5a00; }
+.bl-rojo .bl-icono { background: #fbe5e3; color: #a3261b; }
+.bl-gris .bl-icono { background: #eceff0; color: #5a5a5a; }
+.bl-resumen-texto { flex: 1; min-width: 0; }
+.bl-resumen-texto p { margin: 0; color: var(--gris); }
+.bl-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px !important; }
+.bl-titulo strong { font-size: 18px; color: var(--tinta); }
+.bl-obs { padding: 2px 9px; border-radius: 999px; background: #eceff0; color: #5a5a5a; font-size: 12px; font-weight: 700; }
+.bl-rendimiento { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.bl-rendimiento small { color: var(--gris); font-size: 12px; }
+.bl-rendimiento strong { font-size: 24px; color: var(--verde-oscuro, #00632a); }
+.bl-tabla-tarjeta { padding: 0; overflow: hidden; }
+.bl-tabla-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px; }
+.bl-tabla-cabeza h2 { margin: 0; }
+.bl-tabla-cabeza small { color: var(--gris); }
+.bl-tabla td small { display: block; color: var(--gris); font-size: 12px; font-weight: 400; }
+.bl-tabla .num { text-align: right; white-space: nowrap; }
+.bl-tabla td.oro { color: #8a5a00; }
+.bl-tabla td.verde { color: #00632a; }
+.bl-tabla tr.bl-total td { background: #f7f8f7; font-weight: 700; }
+.bl-tabla tr.bl-diferencia td { background: #eaf6ee; color: #00632a; border-top: 2px solid #00963f; }
+.bl-tabla tr.bl-diferencia.bl-amarillo td { background: #fdf3d6; color: #8a5a00; border-top-color: #e2a900; }
+.bl-tabla tr.bl-diferencia.bl-rojo td { background: #fbe5e3; color: #a3261b; border-top-color: #c0392b; }
+.bl-punto { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.bl-avisos { padding: 14px 20px; background: #fff8e6; border: 1px solid #f0dc9a; border-radius: 10px; }
+.bl-avisos ul { margin: 6px 0 0; padding-left: 18px; }
+.bl-linea-param { margin: 0 0 8px; }
+@media (max-width: 700px) {
+  .bl-resumen { flex-wrap: wrap; }
+  .bl-rendimiento { align-items: flex-start; }
+}
