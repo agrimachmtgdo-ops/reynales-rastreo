@@ -3,6 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import type { PrecioRef } from '@/lib/precios';
+import { leerEstado } from '@/lib/tipoCambio';
 import VistaPrecios, { type Producto } from './VistaPrecios';
 
 export const dynamic = 'force-dynamic';
@@ -22,10 +23,8 @@ export default async function PaginaPrecios({ searchParams }: { searchParams: Pr
     supabase.from('productos').select('id, nombre, presentacion').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
     supabase.from('precios_referencia')
       .select('id, producto_id, incoterm, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
-    // El tipo de cambio sale de la tabla diaria que ya existe (Reportes → Costos); la ven quienes ven costos.
-    permisos.veCostos
-      ? supabase.from('tipos_cambio').select('fecha, bs_por_usd').order('fecha', { ascending: false }).limit(1)
-      : Promise.resolve({ data: null }),
+    // Tipo de cambio del día (módulo Tipo de cambio, lectura automática del BCB).
+    supabase.rpc('estado_tipo_cambio'),
   ]);
   if (error) {
     return <section className="tarjeta"><h1>Precios</h1><div className="mensaje-error">No se pudo leer la lista de precios: {error.message}</div></section>;
@@ -36,7 +35,7 @@ export default async function PaginaPrecios({ searchParams }: { searchParams: Pr
   const ids = [...new Set(precios.map((p) => p.creado_por).filter(Boolean))] as string[];
   const { data: usData } = ids.length ? await supabase.from('usuarios').select('id, nombre').in('id', ids) : { data: [] };
   const nombres = Object.fromEntries(((usData ?? []) as { id: string; nombre: string | null }[]).map((u) => [u.id, u.nombre ?? '']));
-  const tc = ((tcData ?? []) as { fecha: string; bs_por_usd: number }[])[0] ?? null;
+  const tc = leerEstado(tcData);
 
-  return <VistaPrecios productos={productos} precios={precios} nombres={nombres} tc={tc} edita={edita} veCostos={permisos.veCostos} hoy={hoy} sp={sp} />;
+  return <VistaPrecios productos={productos} precios={precios} nombres={nombres} tc={tc} edita={edita} esAdmin={permisos.esAdmin} hoy={hoy} sp={sp} />;
 }

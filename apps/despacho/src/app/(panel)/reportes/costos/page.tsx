@@ -13,9 +13,9 @@ import NavReportes from '@/componentes/NavReportes';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import Definicion from '@/componentes/Definicion';
-import FormularioAccion from '@/componentes/FormularioAccion';
+import AvisoTipoCambio from '@/componentes/AvisoTipoCambio';
 import { GraficoBarras, GraficoLinea } from '@/componentes/GraficosReporte';
-import { fijarTipoCambio } from './acciones';
+import { formatoTc, leerEstado } from '@/lib/tipoCambio';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,12 +73,9 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
   const porCliente = costosPor(camiones, 'cliente');
   const tendencia = costosPorMes(serie12.camiones, meses);
   const sinCosto = camiones.filter((c) => c.costo_bs === null);
-  // Tipo de cambio diario (solo referencia); la tabla la leen quienes ven costos.
-  const { data: tcData } = await supabase.from('tipos_cambio').select('fecha, bs_por_usd').order('fecha', { ascending: false }).limit(10);
-  const tiposCambio = (tcData ?? []) as { fecha: string; bs_por_usd: number }[];
-  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
-  const ultimoTc = tiposCambio[0] ?? null;
-  const faltaHoy = ultimoTc !== null && ultimoTc.fecha !== hoy;
+  // Tipo de cambio: lo gestiona el módulo Tipo de cambio (BCB automático); aquí solo se muestra.
+  const { data: tcEstado } = await supabase.rpc('estado_tipo_cambio');
+  const estadoTc = leerEstado(tcEstado);
   const q = new URLSearchParams({ desde: filtros.desde, hasta: filtros.hasta });
 
   return (
@@ -187,29 +184,10 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
           <h2 style={{ marginTop: 0 }}>Tipo de cambio del dólar (referencia)</h2>
           <p className="ayuda">
             Los fletes se acuerdan y se pagan en bolivianos. El dólar solo se muestra como referencia: cada camión usa el tipo de cambio
-            del día de su viaje (o el último anterior que esté cargado). Cambiar el de hoy no cambia los viajes pasados.
+            oficial del BCB del día de su viaje. Hoy: <strong>Bs {formatoTc(estadoTc?.valor_hoy)}</strong> por dólar.
           </p>
-          {faltaHoy && <p className="clave-aviso">Falta el tipo de cambio de hoy: se usa el del {formatoFecha(ultimoTc?.fecha ?? hoy)}.</p>}
-          {tiposCambio.length > 0 && (
-            <div className="tabla-desplazable"><table className="tabla-tarjetas" style={{ maxWidth: 420 }}>
-              <thead><tr><th>Fecha</th><th className="numero">Bs por dólar</th></tr></thead>
-              <tbody>{tiposCambio.map((t) => (
-                <tr key={t.fecha}>
-                  <td data-etiqueta="Fecha">{formatoFecha(t.fecha)}</td>
-                  <td data-etiqueta="Bs por dólar" className="numero">{Number(t.bs_por_usd).toLocaleString('es-BO', { maximumFractionDigits: 4 })}</td>
-                </tr>
-              ))}</tbody>
-            </table></div>
-          )}
-          {permisos.esAdmin && (
-            <FormularioAccion accion={fijarTipoCambio} boton="Guardar tipo de cambio" claseBoton="boton secundario">
-              <div className="rejilla">
-                <label>Fecha<input type="date" name="fecha" defaultValue={hoy} max={hoy} required /></label>
-                <label>Bolivianos por dólar<input name="tipo_cambio" inputMode="decimal" defaultValue={ultimoTc ? Number(ultimoTc.bs_por_usd).toLocaleString('es-BO') : datos.tipoCambio.toLocaleString('es-BO')} required /></label>
-              </div>
-              <p className="ayuda">Anote el del día (por ejemplo, el referencial del Banco Central). Si ya hay uno en esa fecha, se corrige.</p>
-            </FormularioAccion>
-          )}
+          <AvisoTipoCambio estado={estadoTc} esAdmin={permisos.esAdmin} />
+          <Link className="boton secundario" href="/tipo-cambio">Abrir el módulo Tipo de cambio</Link>
         </section>
       )}
     </>
