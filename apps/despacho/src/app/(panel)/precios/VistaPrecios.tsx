@@ -6,6 +6,8 @@ import AvisoTipoCambio from '@/componentes/AvisoTipoCambio';
 import { formatoTc, type EstadoTipoCambio } from '@/lib/tipoCambio';
 import { formatoFecha, INCOTERMS } from '@/lib/pedidos';
 import AvisoPrecios from '@/componentes/AvisoPrecios';
+import AvisoMercado from '@/componentes/AvisoMercado';
+import type { EstadoMercado } from '@/lib/mercado';
 import {
   avisosPrecio, cambioPct, celdaPrecio, columnasIncoterm, DIAS_AVISO, diaMes, estaVigente, margen, montoUsd,
   type Celda, type PrecioRef, type PropuestaPrecio,
@@ -26,7 +28,7 @@ const pct = (n: number | null) => (n == null ? '—' : `${n > 0 ? '+' : n < 0 ? 
 export type Producto = { id: string; nombre: string; presentacion: string | null };
 
 /** Pantalla del módulo Precios con los datos ya leídos (la página los trae de Supabase). */
-export default function VistaPrecios({ productos, precios, propuestas = [], nombres, tc, edita, propone = false, esAdmin, hoy, sp }: {
+export default function VistaPrecios({ productos, precios, propuestas = [], nombres, tc, mercado = null, edita, propone = false, esAdmin, hoy, sp }: {
   productos: Producto[];
   precios: PrecioRef[];
   /** Propuestas del comercial: todas para quien fija precios; las propias para el comercial. */
@@ -34,6 +36,8 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
   /** Nombre de quien cargó cada precio, por id de usuario. */
   nombres: Record<string, string>;
   tc: EstadoTipoCambio | null;
+  /** Estado de la lectura semanal de la SUNAT (Mercado M1); aviso solo para quien fija precios. */
+  mercado?: EstadoMercado | null;
   edita: boolean;
   esAdmin: boolean;
   /** El comercial propone precios (no los carga directo). */
@@ -137,6 +141,7 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
       </div>
 
       <AvisoTipoCambio estado={tc} esAdmin={esAdmin} />
+      {(edita || esAdmin) && <AvisoMercado estado={mercado} />}
       {(edita || propone) && <AvisoPrecios avisos={avisos} nombres={nombreProducto} accion={edita ? 'Cargar precio' : 'Proponer precio'} />}
 
       <div className="cuerpo-precios">
