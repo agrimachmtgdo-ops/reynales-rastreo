@@ -42,6 +42,7 @@ const GRUPOS: Grupo[] = [
       { href: '/produccion', texto: 'Plan de producción', icono: 'produccion' },
       { href: '/produccion/recepciones', texto: 'Recepciones', icono: 'recepciones' },
       { href: '/produccion/turnos', texto: 'Turnos', icono: 'turnos' },
+      { href: '/produccion/parte', texto: 'Parte diario', icono: 'reportes' },
     ],
   },
   {
@@ -69,7 +70,7 @@ function gruposPara(esAdmin: boolean, vePrecios: boolean): Grupo[] {
 
 function esActivo(ruta: string, href: string) {
   // Cumplimiento es parte del Centro de reportes.
-  if (href === '/produccion' && (ruta.startsWith('/produccion/recepciones') || ruta.startsWith('/produccion/turnos'))) return false;
+  if (href === '/produccion' && (ruta.startsWith('/produccion/recepciones') || ruta.startsWith('/produccion/turnos') || ruta.startsWith('/produccion/parte'))) return false;
   return href === '/' ? ruta === '/' : ruta.startsWith(href) || (href === '/reportes' && ruta.startsWith('/cumplimiento'));
 }
 
