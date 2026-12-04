@@ -53,6 +53,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270416000100_mercado_lugar.sql ]] && continue
   [[ "$f" == *20270416000200_lugar_frontera.sql ]] && continue
   [[ "$f" == *20270417000100_turnos_t0.sql ]] && continue
+  [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -879,4 +880,17 @@ echo "→ ida y vuelta de la reversión (vuelven las funciones anteriores; los d
 "${PSQL[@]}" -d "$DB" -tA -c "select pg_get_functiondef('public.abrir_turno(uuid,uuid,date,uuid,text,jsonb)'::regprocedure) like '%no corresponde a esta hora%'" | grep -qx f
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.lotes_producidos where kg_producidos = 0" | grep -qx 1
 "${PSQL[@]}" -d "$DB" -f migrations/20270417000100_turnos_t0.sql
+echo "→ W1.1 WhatsApp: historial mal importado (con funciones de W1), migración y limpieza"
+"${PSQL[@]}" -d "$DB" -f tests/200a_whatsapp_w11_antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270420000100_whatsapp_w11.sql
+"${PSQL[@]}" -d "$DB" -f tests/200_whatsapp_w11.sql
+echo "→ ida y vuelta de la reversión de W1.1 (vuelven origen, espera y tiempos del respaldo)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270420000100_whatsapp_w11.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('wa_conversaciones', 'wa_mensajes') and column_name in ('bsuid', 'archivada', 'media_estado', 'edita_a')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_mensajes where wa_id in ('wamid.V4', 'wamid.V5', 'wamid.V8') and origen <> 'historial'" | grep -qx 3
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_tiempos t join public.wa_conversaciones w on w.id = t.conversacion_id where w.telefono = '59172222222'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -tA -c "select texto is null from public.wa_mensajes where wa_id = 'wamid.V3'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_guardar_seguro', 'wa_media_pendientes', 'wa_media_resultado')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270420000100_whatsapp_w11.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_mensajes where wa_id in ('wamid.V4', 'wamid.V5', 'wamid.V8') and origen = 'historial'" | grep -qx 3
 echo "✔ Todas las pruebas pasaron"
