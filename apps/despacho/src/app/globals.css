@@ -4896,17 +4896,34 @@ h1 .chip-prioridad { font-size: 13px; }
 .clausulas-contrato dt { font-size: 11.5px; font-weight: 700; color: var(--cafe); }
 .clausulas-contrato dd { margin: 0; }
 .ayuda-doc { color: var(--gris); }
+/* Certificado de análisis (COA) del lote */
+.tres-columnas-doc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.tres-columnas-doc > div { display: flex; flex-direction: column; gap: 2px; }
+.hoja-coa .fuerte { font-weight: 700; }
+.hoja-coa .tenue { color: var(--gris); }
+.tabla-coa .dictamen-coa { font-weight: 700; color: var(--verde-oscuro); white-space: nowrap; }
+.tabla-coa .dictamen-coa.aceptado, .tabla-coa .dictamen-coa.fuera { color: #7a5a00; }
+.tabla-coa .dictamen-coa.rechazo { color: var(--rojo); }
+.tabla-coa .dictamen-coa.sin_dato, .tabla-coa .dictamen-coa.informativo { color: var(--gris); font-weight: 600; }
+.tabla-coa tbody tr.fila-aceptado td, .tabla-coa tbody tr.fila-fuera td { background: #fff8e1; }
+.tabla-coa tbody tr.fila-rechazo td { background: #fdf0ee; }
+.aviso-borrador-coa { margin: 0; padding: 8px 12px; border-radius: 6px; background: #fbf3dc; color: #6b4e00; font-weight: 700; text-align: center; letter-spacing: .04em; }
+.dictamen-final-coa { display: grid; grid-template-columns: minmax(200px, auto) 1fr; gap: 20px; padding: 14px 18px; border-radius: 6px; border-left: 4px solid var(--dorado); background: #fffaf0; }
+.dictamen-final-coa.ok { border-left-color: var(--verde); background: #eef7f1; }
+.dictamen-final-coa > div { display: flex; flex-direction: column; gap: 3px; }
+.dictamen-final-coa strong { font-size: 16px; color: var(--cafe); }
+.dictamen-final-coa.ok strong { color: var(--verde-oscuro); }
 @media (max-width: 700px) {
   .hoja-documento { padding: 20px 16px; }
   .cabeza-documento { flex-wrap: wrap; }
-  .dos-columnas-doc, .tablas-ficha, .firmas-doc { grid-template-columns: 1fr; }
+  .dos-columnas-doc, .tres-columnas-doc, .tablas-ficha, .firmas-doc, .dictamen-final-coa { grid-template-columns: 1fr; }
   .condiciones-doc > div, .clausulas-contrato > div { grid-template-columns: 1fr; gap: 2px; }
 }
 @media print {
   .pagina-documento { max-width: none; }
   .hoja-documento { border: none; border-radius: 0; padding: 0; margin: 0; font-size: 11.5px; gap: 12px; }
   .salto-pagina { break-before: page; }
-  .tabla-doc thead th, .tabla-doc tbody tr:nth-child(even) td, .condiciones-doc, .banco-doc { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .tabla-doc thead th, .tabla-doc tbody tr:nth-child(even) td, .condiciones-doc, .banco-doc, .tabla-coa tbody td, .dictamen-final-coa, .aviso-borrador-coa { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .tabla-doc tr, .condiciones-doc > div, .clausulas-contrato > div { break-inside: avoid; }
 }
 
