@@ -3,7 +3,8 @@
  * calcular_balance_planta (balance_turno / balance_dia); aquí solo se arma lo que se muestra.
  */
 
-export type Semaforo = 'verde' | 'amarillo' | 'rojo' | 'sin_datos';
+/** incompleto: línea en base seca sin humedad de entrada o de salida (T0): no se juzga. */
+export type Semaforo = 'verde' | 'amarillo' | 'rojo' | 'sin_datos' | 'incompleto';
 
 export interface ConsumoBalance {
   clase: string; codigo: string | null; kg: number; humedad_pct: number | null; silo: string | null;
@@ -39,6 +40,7 @@ export const SEMAFORO: Record<Semaforo, { texto: string; clase: string }> = {
   amarillo: { texto: 'Cerca del límite', clase: 'amarillo' },
   rojo: { texto: 'Fuera de la tolerancia', clase: 'rojo' },
   sin_datos: { texto: 'Sin datos', clase: 'gris' },
+  incompleto: { texto: 'Incompleto: falta la humedad', clase: 'gris' },
 };
 
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
