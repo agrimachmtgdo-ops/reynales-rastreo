@@ -26,6 +26,7 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
     supabase.rpc('balance_turno', { p_turno: id }),
   ]);
+  // Si no es administrador, producción o gerencia, la base no devuelve el balance (T1a): no se muestra.
   const balance = bal as Balance | null;
   if (!data) notFound();
   const t = data as unknown as TurnoPlanta;
@@ -59,7 +60,7 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
             <summary><span className="si-cerrado">Aprobar turno</span><span className="si-abierto"><strong>¿Aprobar el turno?</strong>
               <span>{corrigeHasta != null && corrigeHasta > Date.now()
                 ? `La línea puede corregir este turno hasta las ${horaBolivia(new Date(corrigeHasta).toISOString())}. Si aprueba ahora, ya no podrá corregirse.`
-                : 'La línea ya no puede corregir este turno. Después de aprobar, solo administración puede reabrirlo, con motivo.'}</span></span></summary>
+                : 'La línea ya no puede corregir este turno. Después de aprobar, solo el administrador o gerencia pueden reabrirlo, con motivo.'}</span></span></summary>
             <FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton="Sí, aprobar" cancelar>{null}</FormularioAccion>
           </details>
         )}
@@ -114,7 +115,7 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
           </div>
         </div>
         <aside className="rp-lateral">
-          {permisos.esAdmin && t.estado !== 'abierto' && (
+          {permisos.reabreTurnos && t.estado !== 'abierto' && (
             <details className="agregar panel-nuevo">
               <summary><span className="si-cerrado">Reabrir turno</span><span className="si-abierto"><strong>Reabrir turno</strong><span>La línea vuelve a poder corregirlo; se borra la lectura final y la aprobación.</span></span></summary>
               <FormularioAccion accion={reabrirTurno.bind(null, t.id)} boton="Reabrir" claseBoton="boton secundario" cancelar>

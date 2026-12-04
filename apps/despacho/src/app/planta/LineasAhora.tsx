@@ -47,7 +47,7 @@ export default async function LineasAhora({ linea, cerrado, base }: { linea?: st
   const turnos = (tur.data ?? []) as unknown as TurnoPlanta[];
   const abiertos = turnos.filter((t) => t.estado === 'abierto');
   const { data: ev } = abiertos.length
-    ? await supabase.from('eventos_turno').select('turno_id, tipo, kg, unidades, presentacion, clase, minutos, estimada, anulado_en').in('turno_id', abiertos.map((t) => t.id))
+    ? await supabase.from('eventos_turno').select('turno_id, tipo, kg, unidades, presentacion, clase, minutos, estimada, destino, anulado_en').in('turno_id', abiertos.map((t) => t.id))
     : { data: [] };
   const eventos = (ev ?? []) as unknown as (EventoTurno & { turno_id: string })[];
   const ahora = (() => { const d = new Date(Date.now() - 4 * 3_600_000); return d.getUTCHours() * 60 + d.getUTCMinutes(); })();

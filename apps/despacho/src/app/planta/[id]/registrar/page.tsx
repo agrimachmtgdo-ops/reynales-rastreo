@@ -7,7 +7,7 @@ import MarcoTurno, { cargarTurno } from '../../MarcoTurno';
 
 export const dynamic = 'force-dynamic';
 
-type Opcion = { id: string; nombre: string };
+type Opcion = { id: string; nombre: string; destino?: string | null };
 
 /** Registrar un evento del turno (diseño «Registro de turnos - v2»: debajo de los tipos en la computadora, pantalla propia en el celular). */
 export default async function PaginaRegistrar({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tipo?: string }> }) {
@@ -28,8 +28,8 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
     silos = ((s ?? []) as SiloConsumo[]).filter((x) => x.lotes.some((l) => (tipo === 'aditivo' ? l.clase === 'aditivo' : l.clase !== 'aditivo')));
   }
   if (tipo === 'merma' || tipo === 'parada') {
-    const { data: m } = await supabase.from('motivos_planta').select('id, nombre').eq('tipo', tipo).eq('activo', true).order('orden').order('nombre');
-    motivos = (m ?? []) as Opcion[];
+    const { data: m } = await supabase.from('motivos_planta').select(tipo === 'merma' ? 'id, nombre, destino' : 'id, nombre').eq('tipo', tipo).eq('activo', true).order('orden').order('nombre');
+    motivos = (m ?? []) as unknown as Opcion[];
   }
   const qEquipos = supabase.from('equipos_planta').select('id, nombre').eq('linea_id', t.linea_id).eq('activo', true);
   const [{ data: etapas }, { data: equipos }] = await Promise.all([

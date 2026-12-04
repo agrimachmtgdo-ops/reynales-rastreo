@@ -3,8 +3,19 @@
  * calcular_balance_planta (balance_turno / balance_dia); aquí solo se arma lo que se muestra.
  */
 
-/** incompleto: línea en base seca sin humedad de entrada o de salida (T0): no se juzga. */
-export type Semaforo = 'verde' | 'amarillo' | 'rojo' | 'sin_datos' | 'incompleto';
+/**
+ * incompleto: línea en base seca sin humedad de entrada o de salida (T0): no se juzga.
+ * error_datos (T1a): salió más de lo que entró; falta un consumo o hay un registro duplicado. No se aprueba.
+ */
+export type Semaforo = 'verde' | 'amarillo' | 'rojo' | 'sin_datos' | 'incompleto' | 'error_datos';
+
+/** A dónde va la merma (T1a). Reproceso vuelve a la línea: no es pérdida. */
+export type DestinoMerma = 'descarte' | 'alimento_animal' | 'harina' | 'reproceso';
+export const DESTINOS_MERMA: { id: DestinoMerma; nombre: string; ayuda: string }[] = [
+  { id: 'descarte', nombre: 'Descarte', ayuda: 'Se bota: es pérdida.' },
+  { id: 'alimento_animal', nombre: 'Alimento animal', ayuda: 'Se vende o se aprovecha: sale de la línea, recuperado.' },
+  { id: 'reproceso', nombre: 'Reproceso', ayuda: 'Vuelve a la línea: no cuenta como merma.' },
+];
 
 export interface ConsumoBalance {
   clase: string; codigo: string | null; kg: number; humedad_pct: number | null; silo: string | null;
@@ -16,17 +27,28 @@ export interface TipoBalance {
   clase: string; producto_id: string | null; producto: string; kg: number; pct: number | null;
   humedad_pct: number | null; lotes: number; silos: string[]; no_marcado: boolean;
 }
-export interface MermaBalance { etapa: string; orden: number | null; estimada: boolean; kg: number; motivos: { motivo: string | null; kg: number }[] }
+export interface MermaBalance {
+  etapa: string; orden: number | null; estimada: boolean; kg: number; motivos: { motivo: string | null; kg: number }[];
+  /** T1a; los balances aprobados antes no lo traen (todo era descarte). */
+  destino?: DestinoMerma;
+}
 export interface EnvasadoBalance { producto: string; presentacion: string; kg: number; unidades: number | null; lotes: (string | null)[] }
 
 export interface Balance {
   linea_id: string; linea: string; codigo: string; base_seca: boolean;
+  /** Tolerancia del período (turno, día o semana desde T1a). */
   tolerancia_pct: number; observacion_hasta: string | null; en_observacion: boolean;
+  periodo?: 'turno' | 'dia' | 'semana';
+  tolerancias?: { turno: number; dia: number; semana: number };
   turnos: number; abiertos: number;
-  entradas: { soya_kg: number; aditivos_kg: number; subproducto_kg: number; total_kg: number; humedad_pct: number | null };
+  entradas: { soya_kg: number; aditivos_kg: number; subproducto_kg: number; total_kg: number; humedad_pct: number | null;
+    /** T1a: medida en la etapa de alimentación, o promedio de las recepciones de los lotes. */
+    humedad_origen?: 'medida' | 'recepcion' | null; humedad_medidas?: number | null };
   consumos: ConsumoBalance[]; por_tipo?: TipoBalance[]; mermas: MermaBalance[]; envasado: EnvasadoBalance[];
   merma_kg: number; merma_estimada_kg: number; envasado_kg: number; envasado_unidades: number; transferido_kg: number;
-  humedad_salida: { pct: number; origen: 'medida' | 'supuesta'; etapa: string; cuando: string } | null;
+  /** origen «supuesta» solo en balances aprobados antes de T1a (tomaba la última de la línea). */
+  humedad_salida: { pct: number; origen: 'medida' | 'supuesta'; ponderada?: boolean; medidas?: number; etapa: string; cuando: string } | null;
+  merma_destino?: { descarte_kg: number; recuperado_kg: number; reproceso_kg: number };
   agua_kg: number; diferencia_kg: number | null; diferencia_pct: number | null;
   diferencia_ms_kg: number | null; diferencia_ms_pct: number | null; materia_seca_entrada_kg: number | null;
   semaforo: Semaforo;
@@ -41,7 +63,38 @@ export const SEMAFORO: Record<Semaforo, { texto: string; clase: string }> = {
   rojo: { texto: 'Fuera de la tolerancia', clase: 'rojo' },
   sin_datos: { texto: 'Sin datos', clase: 'gris' },
   incompleto: { texto: 'Incompleto: falta la humedad', clase: 'gris' },
+  error_datos: { texto: 'Error de datos', clase: 'rojo' },
 };
+
+/** Título de la fila de merma según su destino. */
+export const TITULO_DESTINO: Record<DestinoMerma, string> = {
+  descarte: 'Merma · Descarte',
+  alimento_animal: 'Merma · Alimento animal (recuperado)',
+  harina: 'Merma · Pasa a harina (recuperado)',
+  reproceso: 'Reproceso · vuelve a la línea',
+};
+
+/** «medida en la alimentación (2 medidas)» o «de las recepciones de los lotes». */
+export function textoHumedadEntrada(b: Pick<Balance, 'entradas'>): string | null {
+  if (b.entradas.humedad_pct == null) return null;
+  if (b.entradas.humedad_origen === 'medida') {
+    const n = Number(b.entradas.humedad_medidas ?? 0);
+    return `medida en la alimentación${n > 1 ? ` (${n} medidas)` : ''}`;
+  }
+  return 'de las recepciones de los lotes';
+}
+
+/** «ponderada por kg con 3 medidas del turno», o la frase antigua de una copia anterior a T1a. */
+export function textoHumedadSalida(b: Pick<Balance, 'humedad_salida'>): string | null {
+  const h = b.humedad_salida;
+  if (!h) return null;
+  if (h.origen === 'supuesta') return 'salida supuesta: última de la línea';
+  if (h.ponderada) {
+    const n = Number(h.medidas ?? 0);
+    return `salida ponderada por kg con ${n === 1 ? '1 medida' : `${n} medidas`} del turno`;
+  }
+  return `salida medida en ${h.etapa}`;
+}
 
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
 export const pct = (n: number | null | undefined, dec = 2) =>
@@ -62,6 +115,8 @@ export const textoObservacion = (b: Pick<Balance, 'en_observacion' | 'observacio
 export interface FilaBalance {
   clave: string; titulo: string; detalle: string; medicion: 'Pesado' | 'Estimado' | 'Calculado' | '';
   kg: string; humedad: string; ms: string; total?: boolean; aviso?: boolean;
+  /** Fila que se muestra pero no entra en la cuenta (reproceso). */
+  informativa?: boolean;
 }
 
 const ms = (kg: number, h: number | null | undefined) => (h == null ? '—' : n0(kg * (1 - h / 100)));
@@ -133,9 +188,19 @@ export function filasBalance(b: Balance): FilaBalance[] {
   filas.push({ clave: 'e-total', titulo: 'Total entradas', detalle: resumenEntradas(b), medicion: '', kg: n0(b.entradas.total_kg),
     humedad: pct(hE, 1), ms: b.base_seca && b.materia_seca_entrada_kg != null ? n0(b.materia_seca_entrada_kg) : '', total: true });
   for (const m of b.mermas) {
+    const destino = m.destino ?? 'descarte';
+    // Copias anteriores a T1a no traen destino: se muestran como antes («Mermas · etapa»).
+    const titulo = m.destino ? TITULO_DESTINO[destino] : `Mermas · ${m.etapa}`;
+    const detalle = [m.destino ? m.etapa : '', agruparMotivos(m.motivos)].filter(Boolean).join(' · ');
+    if (destino === 'reproceso') {
+      // Vuelve a la línea: se informa, pero no se resta.
+      filas.push({ clave: `m-${m.etapa}-${m.estimada}-${destino}`, titulo, medicion: m.estimada ? 'Estimado' : 'Pesado',
+        detalle: `${detalle} · no se resta: vuelve a entrar`, kg: `(${n0(Number(m.kg))})`, humedad: b.base_seca ? '—' : '', ms: b.base_seca ? '—' : '', informativa: true });
+      continue;
+    }
     filas.push({
-      clave: `m-${m.etapa}-${m.estimada}`, titulo: `Mermas · ${m.etapa}`, medicion: m.estimada ? 'Estimado' : 'Pesado',
-      detalle: agruparMotivos(m.motivos), kg: conSigno(Number(m.kg)), humedad: pct(hE, 1),
+      clave: `m-${m.etapa}-${m.estimada}-${destino}`, titulo, medicion: m.estimada ? 'Estimado' : 'Pesado',
+      detalle, kg: conSigno(Number(m.kg)), humedad: pct(hE, 1),
       ms: b.base_seca ? (hE == null ? '—' : conSigno(Number(m.kg) * (1 - hE / 100))) : '',
     });
   }
@@ -143,7 +208,7 @@ export function filasBalance(b: Balance): FilaBalance[] {
     filas.push({
       clave: 'agua', titulo: 'Extrusado y enfriado · Agua evaporada', medicion: 'Calculado',
       detalle: hE != null && b.humedad_salida
-        ? `Humedad ${pct(hE, 1)} → ${pct(hS, 1)} (${b.humedad_salida.origen === 'supuesta' ? 'salida supuesta: última de la línea' : `salida medida en ${b.humedad_salida.etapa}`}) · sale como vapor, no lleva materia seca`
+        ? `Humedad ${pct(hE, 1)} (${textoHumedadEntrada(b)}) → ${pct(hS, 1)} (${textoHumedadSalida(b)}) · sale como vapor, no lleva materia seca`
         : 'Sin humedad de entrada o de salida: no se calcula',
       // El agua se va como vapor: no tiene humedad ni materia seca que mostrar.
       kg: b.agua_kg ? conSigno(Number(b.agua_kg)) : '—', humedad: '—', ms: '—',
@@ -178,6 +243,11 @@ export const humedadFaltante = (b: Pick<Balance, 'entradas' | 'humedad_salida'>)
 
 /** Frase corta para la cabecera: «208 kg · 0,71 %». */
 export function textoDiferencia(b: Balance): string {
+  if (b.semaforo === 'error_datos') {
+    const salidas = Number(b.envasado_kg) + Number(b.transferido_kg) + Number(b.merma_kg) + Number(b.merma_estimada_kg);
+    const entradas = Number(b.entradas.total_kg);
+    return entradas > 0 ? `salió ${n0(salidas - entradas)} kg más de lo que entró` : 'se envasó sin consumo registrado';
+  }
   if (b.semaforo === 'sin_datos' || b.diferencia_kg == null) return 'Sin consumos registrados';
   if (b.semaforo === 'incompleto') return `${n0(Number(b.diferencia_kg))} kg sin juzgar (falta la humedad)`;
   return `${n0(Number(b.diferencia_kg))} kg · ${pct(b.diferencia_pct)}`;

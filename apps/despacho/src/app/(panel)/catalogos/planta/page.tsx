@@ -11,8 +11,12 @@ import SeccionProveedores, { type Proveedor, type TipoProveedor } from './Provee
 export const dynamic = 'force-dynamic';
 
 type Fila = Record<string, unknown> & { id: string; nombre: string; activo: boolean };
-interface Linea extends Fila { codigo: string; orden: number; tolerancia_balance_pct?: number; observacion_hasta?: string | null; base_seca?: boolean }
-interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; tolerancia_pct: number | null; humedad_salida?: boolean }
+interface Linea extends Fila {
+  codigo: string; orden: number; observacion_hasta?: string | null; base_seca?: boolean;
+  /** Tolerancia de la semana; turno y día desde T1a. */
+  tolerancia_balance_pct?: number; tolerancia_turno_pct?: number; tolerancia_dia_pct?: number;
+}
+interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; tolerancia_pct: number | null; humedad_salida?: boolean; humedad_entrada?: boolean }
 
 const SECCIONES: Exclude<SeccionPlanta, 'etapas' | 'tipos'>[] = ['proveedores', 'lineas', 'equipos', 'silos', 'motivos', 'turnos', 'jefes'];
 const TITULO: Record<string, { titulo: string; descripcion: string; singular: string }> = {
@@ -187,6 +191,10 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       </select>
     </label>
     <label>Tolerancia del balance (%)<input name="tolerancia_pct" inputMode="decimal" placeholder="Ej. 3" defaultValue={f?.tolerancia_pct == null ? undefined : String(f.tolerancia_pct)} /></label>
+    <label className="casilla"><input type="checkbox" name="humedad_entrada" defaultChecked={f?.humedad_entrada ?? false} /> Humedad de entrada (alimentación de la extrusora)
+      <small className="ayuda-campo">El balance usa la humedad medida aquí en el turno. Si no hay medida, usa la de recepción de cada lote.</small></label>
+    <label className="casilla"><input type="checkbox" name="humedad_salida" defaultChecked={f?.humedad_salida ?? false} /> Humedad de salida (producto terminado)
+      <small className="ayuda-campo">Cada envasado toma la medida más cercana de su turno, ponderada por kg.</small></label>
     <CasillaActivo f={f} />
   </>);
 
@@ -272,15 +280,18 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                   </div>
                   {l.tolerancia_balance_pct != null && (
                     <p className="ayuda bl-linea-param">
-                      Balance: ± {Number(l.tolerancia_balance_pct).toLocaleString('es-BO')} % de diferencia no explicada{l.base_seca ? ' en materia seca' : ''}
+                      Balance: ± {Number(l.tolerancia_turno_pct ?? 2.5).toLocaleString('es-BO')} % turno (informativo) · ± {Number(l.tolerancia_dia_pct ?? 1.5).toLocaleString('es-BO')} % día · ± {Number(l.tolerancia_balance_pct).toLocaleString('es-BO')} % semana, de diferencia no explicada{l.base_seca ? ' en materia seca' : ''}
                       {' · '}{l.observacion_hasta ? `en observación hasta el ${new Date(`${l.observacion_hasta}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'en observación 4 semanas desde el primer turno'}
                     </p>
                   )}
                   {l.tolerancia_balance_pct != null && permisos.apruebaTurnos && (
                     <details className="agregar">
-                      <summary>Tolerancia del balance de {l.nombre}</summary>
+                      <summary>Tolerancias del balance de {l.nombre}</summary>
                       <FormularioCatalogo accion={guardarBalanceLinea.bind(null, l.id)} boton="Guardar balance">
-                        <label>Tolerancia (± %) <Req /><input name="tolerancia_balance_pct" inputMode="decimal" required defaultValue={String(l.tolerancia_balance_pct).replace('.', ',')} /></label>
+                        <label>Turno (± %) <Req /><input name="tolerancia_turno_pct" inputMode="decimal" required defaultValue={String(l.tolerancia_turno_pct ?? 2.5).replace('.', ',')} />
+                          <small className="ayuda-campo">Informativo: el producto en proceso pasa de un turno a otro.</small></label>
+                        <label>Día (± %) <Req /><input name="tolerancia_dia_pct" inputMode="decimal" required defaultValue={String(l.tolerancia_dia_pct ?? 1.5).replace('.', ',')} /></label>
+                        <label>Semana (± %) <Req /><input name="tolerancia_balance_pct" inputMode="decimal" required defaultValue={String(l.tolerancia_balance_pct).replace('.', ',')} /></label>
                         <label>En observación hasta<input name="observacion_hasta" type="date" defaultValue={l.observacion_hasta ?? ''} />
                           <small className="ayuda-campo">Vacío: 4 semanas desde el primer turno. Mientras dure, el semáforo se muestra sin alertas.</small></label>
                       </FormularioCatalogo>
@@ -291,7 +302,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                     <tbody>{suyas.map((e) => (
                       <tr key={e.id} className={[e.activo ? '' : 'inactivo', e.id === editandoEtapa?.id ? 'fila-activa' : ''].join(' ').trim() || undefined}>
                         <td><strong>{e.orden}. {e.nombre}</strong></td>
-                        <td data-etiqueta="Cómo se mide">{MEDICION[e.medicion] ?? e.medicion}{e.humedad_salida ? <small>Humedad de salida del balance</small> : null}</td>
+                        <td data-etiqueta="Cómo se mide">{MEDICION[e.medicion] ?? e.medicion}{e.humedad_entrada ? <small>Humedad de entrada del balance</small> : null}{e.humedad_salida ? <small>Humedad de salida del balance</small> : null}</td>
                         <td data-etiqueta="Tolerancia">{e.tolerancia_pct == null ? '—' : `± ${Number(e.tolerancia_pct).toLocaleString('es-BO')} %`}</td>
                         <td data-etiqueta="Estado"><Estado activo={e.activo} /></td>
                         {edita && <td className="acciones-tarifa">{enlaceEditar(e)}</td>}

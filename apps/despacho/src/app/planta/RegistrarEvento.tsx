@@ -7,10 +7,11 @@ import { encolar } from './cola';
 import { esFaltaDeSenal } from '@/lib/colaPlanta';
 import { BOTONES_EVENTO, type BotonEvento } from '@/lib/turnos';
 import Teclado from './Teclado';
+import { DESTINOS_MERMA, type DestinoMerma } from '@/lib/balance';
 
 export interface LoteSilo { id: string; codigo: string; clase: 'materia_prima' | 'aditivo' | 'subproducto'; estado: string; saldo_kg: number; producto: string; producto_id?: string; proveedor: string | null; lineas?: string[] }
 export interface SiloConsumo { id: string; codigo: string; nombre: string | null; lotes: LoteSilo[] }
-interface Opcion { id: string; nombre: string }
+interface Opcion { id: string; nombre: string; destino?: string | null }
 
 const UNIDAD: Record<BotonEvento, { etiqueta: string; sufijo: string; decimales: boolean }> = {
   soya: { etiqueta: 'Kilos', sufijo: 'kg', decimales: false },
@@ -44,7 +45,14 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
   const [valor, setValor] = useState('');
   const [siloId, setSiloId] = useState<string | null>(silos.length === 1 ? silos[0]!.id : null);
   const [loteId, setLoteId] = useState('');
-  const [motivoId, setMotivoId] = useState(motivos.length === 1 ? motivos[0]!.id : '');
+  const [motivoId, setMotivoIdBase] = useState(motivos.length === 1 ? motivos[0]!.id : '');
+  // T1a: a dónde va la merma. Al elegir el motivo se propone su destino; el jefe lo puede cambiar.
+  const destinoDe = (mid: string) => (motivos.find((m) => m.id === mid)?.destino ?? 'descarte') as DestinoMerma;
+  const [destino, setDestino] = useState<DestinoMerma>(destinoDe(motivoId));
+  const setMotivoId = (v: string) => { setMotivoIdBase(v); if (tipo === 'merma') setDestino(destinoDe(v)); };
+  const destinos = destinoDe(motivoId) === 'harina' || destino === 'harina'
+    ? [...DESTINOS_MERMA, { id: 'harina' as DestinoMerma, nombre: 'Pasa a harina', ayuda: 'Va a la línea de harina: sale de esta línea, recuperado.' }]
+    : DESTINOS_MERMA;
   const [etapaId, setEtapaId] = useState('');
   const [equipoId, setEquipoId] = useState(tipo === 'energia' && equipos.length === 1 ? equipos[0]!.id : '');
   const [estimada, setEstimada] = useState(false);
@@ -95,7 +103,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
     if (falta) return setError(falta);
     const evento: EventoNuevo = esConsumo
       ? { uid: id, tipo: 'consumo', kg: n, silo_id: silo!.id, lote_id: loteId || null, clase }
-      : tipo === 'merma' ? { uid: id, tipo: 'merma', kg: n, motivo_id: motivoId, etapa_id: etapaId || null, estimada }
+      : tipo === 'merma' ? { uid: id, tipo: 'merma', kg: n, motivo_id: motivoId, etapa_id: etapaId || null, estimada, destino }
       : tipo === 'parada' ? { uid: id, tipo: 'parada', minutos: n, motivo_id: motivoId, equipo_id: equipoId || null }
       : tipo === 'humedad' ? { uid: id, tipo: 'humedad', valor: n, etapa_id: etapaId }
       : tipo === 'energia' ? { uid: id, tipo: 'energia', valor: n, equipo_id: equipoId }
@@ -189,6 +197,14 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
         {tipo === 'merma' && (<>
           {opciones('1. Motivo de la merma', motivos, motivoId, setMotivoId)}
           {opciones('2. Etapa', etapas, etapaId, setEtapaId, true)}
+          <h2 className="pl-paso">3. ¿A dónde va?</h2>
+          <div className="pl-chips">
+            {destinos.map((d) => (
+              <button key={d.id} type="button" className={destino === d.id ? 'activo' : undefined} aria-pressed={destino === d.id}
+                onClick={() => { setError(null); setDestino(d.id); }}>{d.nombre}</button>
+            ))}
+          </div>
+          <p className="ayuda">{destinos.find((d) => d.id === destino)?.ayuda}</p>
           <label className="pl-casilla"><input type="checkbox" checked={estimada} onChange={(e) => setEstimada(e.target.checked)} /> No se pesó: es una estimación</label>
         </>)}
         {tipo === 'parada' && (<>

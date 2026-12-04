@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
@@ -31,6 +32,8 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
     supabase.from('lineas_planta').select('id, producto_id'),
   ]);
 
+  // T1a: el parte es el balance del día; lo ven administrador, producción y gerencia.
+  if (!permisos.veBalance) redirect('/produccion');
   const titulo = `Parte diario · ${fechaLarga(fecha).replace(/^./, (c) => c.toUpperCase())}`;
   const cabecera = (estado: string) => (
     <div className="rp-cabecera rp-cabecera-fila pd-cabecera">
@@ -114,7 +117,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
                 <div className="pd-linea-cabeza">
                   <h2>{b.linea}</h2>
                   <span className={`rp-pildora ${sem.clase === 'amarillo' ? 'oro' : sem.clase}`}>
-                    {b.semaforo === 'sin_datos' ? 'Balance sin datos' : `Balance ${pct(diferenciaReferencia(b))}`}
+                    {b.semaforo === 'sin_datos' ? 'Balance sin datos' : b.semaforo === 'error_datos' ? 'Error de datos' : b.semaforo === 'incompleto' ? 'Balance incompleto' : `Balance ${pct(diferenciaReferencia(b))}`}
                   </span>
                 </div>
                 <div className="pd-cifras">
@@ -138,7 +141,11 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
                   ))}
                   {b.transferido_kg > 0 && <div><dt>Subproducto a silo</dt><dd>{kg(b.transferido_kg)}</dd></div>}
                   <div><dt>Mermas{b.mermas.length ? ` · ${[...new Set(b.mermas.flatMap((m) => m.motivos.map((x) => x.motivo ?? '')))].filter(Boolean).slice(0, 3).join(', ').toLowerCase()}` : ''}</dt>
-                    <dd>{kg(Number(b.merma_kg) + Number(b.merma_estimada_kg))}{b.merma_pct != null ? ` · ${pct(b.merma_pct, 1)}` : ''}</dd></div>
+                    <dd>{kg(Number(b.merma_kg) + Number(b.merma_estimada_kg))}{b.merma_pct != null ? ` · ${pct(b.merma_pct, 1)}` : ''}
+                      {b.merma_destino && Number(b.merma_destino.recuperado_kg) > 0 ? ` · ${kg(b.merma_destino.recuperado_kg)} recuperado` : ''}</dd></div>
+                  {b.merma_destino && Number(b.merma_destino.reproceso_kg) > 0 && (
+                    <div><dt>Reproceso · vuelve a la línea</dt><dd>{kg(b.merma_destino.reproceso_kg)}</dd></div>
+                  )}
                   <div><dt>Energía</dt><dd>{b.kwh == null ? '—' : `${Math.round(Number(b.kwh)).toLocaleString('es-BO')} kWh${b.kwh_t != null ? ` · ${Number(b.kwh_t).toLocaleString('es-BO')} kWh/t` : ''}`}</dd></div>
                 </dl>
               </article>
