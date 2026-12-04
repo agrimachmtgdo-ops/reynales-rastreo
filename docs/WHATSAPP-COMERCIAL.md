@@ -1,0 +1,68 @@
+# WhatsApp comercial: conexión del número (W1)
+
+Plan aprobado: https://claude.ai/artifact/JLCkikgHEzc9harCe3wzkY
+
+El número comercial actual sigue funcionando en el celular (modo **coexistencia**) y, además,
+cada mensaje llega al sistema. Desde ese momento se mide cuánto se tarda en responder, aunque se
+conteste desde el celular. La bandeja del panel llega en W2.
+
+## Qué se instala
+
+| Pieza | Dónde |
+| --- | --- |
+| Tablas `wa_conversaciones`, `wa_mensajes`, `wa_tiempos`, `wa_eventos` | migración `20270217000100_whatsapp_conexion.sql` |
+| Horario laboral y alertas | `configuracion`: `whatsapp_horario`, `whatsapp_alerta_min` (15), `whatsapp_escalar_min` (30) |
+| Función que recibe los avisos | `supabase/functions/whatsapp-webhook` |
+| Reversión | `supabase/revertir/20270217000100_whatsapp_conexion.sql` (se detiene si ya hay conversaciones) |
+
+Quién ve las conversaciones: administración y gerencia, todas; cada comercial, las de sus
+clientes, las asignadas a él y los números nuevos sin asignar. Logística y almacén, ninguna.
+
+## Pasos de conexión (una sola vez)
+
+1. **Requisitos.** Portafolio de Meta Business de Industrias Reynales creado (la verificación
+   puede estar en curso). App WhatsApp Business del celular comercial actualizada y con al menos
+   7 días de uso.
+2. **Secreto del webhook.** En Supabase → Edge Functions → Secrets, crear
+   `WHATSAPP_WEBHOOK_CLAVE` con una clave larga al azar (32 caracteres o más).
+3. **Publicar la función** `whatsapp-webhook` (sin verificación JWT). Su dirección es
+   `https://senprobwnznwtmhqcnry.supabase.co/functions/v1/whatsapp-webhook`.
+4. **Cuenta 360dialog.** Registrarse en 360dialog (plan Regular) y elegir conectar un número
+   existente de la app WhatsApp Business (**coexistencia**). Se escanea un código QR con el celular
+   comercial y se acepta compartir el historial de chats (hasta 6 meses).
+5. **Clave de 360dialog.** En el panel de 360dialog, generar la API key del número. Guardarla en
+   Supabase como secreto `D360_API_KEY` (se usa desde W2 para responder desde el panel).
+6. **Registrar el webhook** con la dirección del paso 3 y la cabecera propia
+   `x-clave-webhook: <la clave del paso 2>`:
+
+   ```
+   POST https://waba-v2.360dialog.io/v1/configs/webhook
+   D360-API-KEY: <clave del paso 5>
+   {"url": "https://senprobwnznwtmhqcnry.supabase.co/functions/v1/whatsapp-webhook",
+    "headers": {"x-clave-webhook": "<clave del paso 2>"}}
+   ```
+7. **Probar.** Escribir al número comercial desde otro celular y responder desde el celular
+   comercial. En el SQL Editor:
+
+   ```sql
+   select telefono, nombre_perfil, pendiente_desde, ultimo_saliente_en from wa_conversaciones order by actualizado_en desc limit 5;
+   select * from wa_resumen_tiempos(current_date - 7, current_date);
+   select recibido_en, error from wa_eventos order by id desc limit 5;
+   ```
+
+## Qué se mide
+
+- `wa_tiempos`: una fila cada vez que un cliente esperó respuesta, con minutos de reloj y minutos
+  dentro del horario laboral (lunes a viernes 8:00–18:00, sábado 8:00–12:00, sin feriados).
+- `wa_resumen_tiempos(desde, hasta)`: respuestas, mediana y percentil 90 en minutos laborales,
+  porcentaje dentro de la meta de 15 min, conversaciones sin respuesta y la espera más antigua.
+- Una reacción del cliente (👍) no cuenta como mensaje que espera respuesta.
+- El historial importado se guarda pero no cuenta en los tiempos.
+
+## Si algo falla
+
+- `wa_eventos` guarda una copia de cada aviso por 30 días; si no se pudo procesar, la columna
+  `error` dice por qué. El proveedor reintenta y los mensajes no se duplican.
+- Si la función responde 401, la cabecera `x-clave-webhook` no coincide con el secreto.
+- En coexistencia, la app del celular debe abrirse al menos cada 13 días y WhatsApp Web queda
+  desvinculado.
