@@ -62,3 +62,8 @@ verify_jwt = false
 # cabecera x-clave-tarea (Vault) o un administrador con su sesión; la función lo comprueba.
 [functions.tipo-cambio-bcb]
 verify_jwt = false
+
+# Lee los archivos semanales de importaciones de la SUNAT (Precios → Mercado, M1). La llama pg_cron
+# con la cabecera x-clave-tarea (Vault), la clave de servicio o un administrador con su sesión.
+[functions.mercado-sunat]
+verify_jwt = false
