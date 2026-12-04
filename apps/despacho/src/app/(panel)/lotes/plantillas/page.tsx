@@ -10,6 +10,9 @@ export const dynamic = 'force-dynamic';
 
 const num = (n: number | null) => (n == null ? '' : String(n).replace('.', ','));
 
+/** Un número sin mínimo ni máximo, o un Sí / No sin valor correcto, solo se anota: nunca queda fuera de límite. */
+const tieneLimite = (p: Parametro) => (p.tipo === 'si_no' ? p.aceptado != null : p.minimo != null || p.maximo != null);
+
 /** Campos de un parámetro (agregar y editar). */
 function CamposParametro({ p, momento }: { p?: Parametro; momento: Momento }) {
   return (
@@ -67,7 +70,9 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
   const elegido = (pedido?.producto_base_id && lista.find((p) => p.id === pedido.producto_base_id)) || pedido;
   const variante = pedido && pedido.id !== elegido?.id ? pedido : null;
   const variantes = lista.filter((p) => p.producto_base_id && p.producto_base_id === elegido?.id);
-  const nombreDe = (id: string | null) => lista.find((p) => p.id === id)?.nombre ?? '';
+  // Las pastillas muestran solo los productos con plantilla propia; las clases se listan en el aviso.
+  const principales = lista.filter((p) => !p.producto_base_id);
+  const clasesDe = (id: string) => lista.filter((p) => p.producto_base_id === id).length;
   const { data: params } = elegido
     ? await supabase.from('parametros_analisis').select('*').eq('producto_id', elegido.id).order('orden').order('nombre')
     : { data: [] };
@@ -82,22 +87,23 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
       <p>Lo que se anota de cada producto en el control en planta y en el certificado del laboratorio. Los valores fuera de límite se marcan en rojo.
         {!edita && ' Solo logística o el administrador cambian las plantillas.'}</p>
 
-      {lista.length > 1 && (
+      {principales.length > 1 && (
         <nav className="pastillas" aria-label="Producto">
-          {lista.map((p) => (
-            <Link key={p.id} href={`/lotes/plantillas?producto=${p.id}`} className={`pastilla ${p.id === pedido?.id ? 'activa' : ''}`} aria-current={p.id === pedido?.id ? 'page' : undefined}>
-              {p.nombre}{p.producto_base_id && nombreDe(p.producto_base_id) ? <span className="detalle"> · usa {nombreDe(p.producto_base_id)}</span> : null}
+          {principales.map((p) => (
+            <Link key={p.id} href={`/lotes/plantillas?producto=${p.id}`} className={`pastilla ${p.id === elegido?.id ? 'activa' : ''}`} aria-current={p.id === elegido?.id ? 'page' : undefined}>
+              {p.nombre}{clasesDe(p.id) > 0 ? ` (${clasesDe(p.id)} clases)` : ''}
             </Link>
           ))}
         </nav>
       )}
 
-      {elegido && (variante || variantes.length > 0) && (
+      {elegido && variantes.length > 0 && (
         <div className="aviso-plantilla" role="note">
-          <strong>Una sola plantilla para {elegido.nombre}{variantes.length ? " y todas sus clases" : ""}.</strong>{' '}
-          {variante ? `${variante.nombre} no tiene plantilla propia: sus lotes usan la de ${elegido.nombre}. ` : ''}
-          {variantes.length > 0 && `La usan también ${variantes.map((v) => v.nombre).join(', ')}. `}
-          Un cambio aquí vale para todas las clases.
+          <strong>Una sola plantilla para {elegido.nombre} y sus {variantes.length} clases.</strong>{' '}
+          Los lotes de estas clases se analizan con ella; un cambio aquí vale para todas:
+          <span className="clases-plantilla">
+            {variantes.map((v) => <span key={v.id} className={v.id === variante?.id ? 'elegida' : undefined}>{v.nombre.replace(elegido.nombre, '').trim() || v.nombre}</span>)}
+          </span>
         </div>
       )}
 
@@ -119,10 +125,15 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
         const inactivos = deMomento.filter((p) => !p.activo);
         const filas = (ps: Parametro[]) => ps.map((p) => (
           <tr key={p.id} className={p.activo ? undefined : 'inactivo'}>
-            <td data-etiqueta="Parámetro"><strong>{p.nombre}</strong>{p.referencia && <div className="detalle">{p.referencia}</div>}</td>
-            <td data-etiqueta="Límite">{textoLimite(p)}</td>
+            <td data-etiqueta="Parámetro"><strong>{p.nombre}</strong>{p.referencia && tieneLimite(p) && <div className="detalle">{p.referencia}</div>}</td>
+            <td data-etiqueta="Límite">
+              {tieneLimite(p) ? textoLimite({ ...p, referencia: null }) : (
+                <div className="limite-pendiente"><span className="etiqueta-estado alerta">Sin límite cargado</span>{p.referencia && <span className="detalle">{p.referencia}</span>}</div>
+              )}
+            </td>
             <td data-etiqueta="Si no cumple">
-              {p.retiene ? <span className="etiqueta-estado pendiente">Rechazo</span> : <span className="etiqueta-estado alerta">Evaluación</span>}
+              {!tieneLimite(p) ? <span className="etiqueta-estado gris">Informativo</span>
+                : p.retiene ? <span className="etiqueta-estado pendiente">Rechazo</span> : <span className="etiqueta-estado alerta">Evaluación</span>}
               {p.obligatorio && <div className="detalle">Obligatorio</div>}
             </td>
             {edita && (
@@ -149,9 +160,16 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
             </table>
           </div>
         );
+        const sinLimite = activos.filter((p) => !tieneLimite(p));
         return (
           <section key={m} className="seccion-calidad">
             <h2>{NOMBRE_MOMENTO[m]} <span className="detalle">· {activos.length} {activos.length === 1 ? 'parámetro' : 'parámetros'}</span></h2>
+            {sinLimite.length > 0 && (
+              <p className="aviso-sin-limite" role="note">
+                <strong>{sinLimite.length === 1 ? '1 parámetro no tiene' : `${sinLimite.length} parámetros no tienen`} mínimo ni máximo</strong> ({sinLimite.map((p) => p.nombre).join(', ')}):
+                se anotan, pero nunca se marcan fuera de límite ni retienen el lote. Cargue el límite con «Editar».
+              </p>
+            )}
             {activos.length === 0 ? <p className="detalle">Sin parámetros.</p> : tabla(activos)}
             {inactivos.length > 0 && (
               <details className="agregar">
