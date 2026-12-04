@@ -17,7 +17,7 @@ export interface Recepcion {
   tara_kg: number;
   neto_kg: number;
   humedad_pct: number;
-  impurezas_pct: number;
+  impurezas_pct: number | null;
   danado_pct: number | null;
   humedad_base: number;
   impurezas_base: number;
@@ -32,6 +32,22 @@ export interface Recepcion {
   producto?: { nombre: string } | null;
   silo?: { codigo: string; nombre: string | null } | null;
   lote?: { codigo: string; saldo_kg: number; estado: string } | null;
+}
+
+/** Estado visible de una recepción: anulada, o el estado del lote (aditivos en cuarentena, liberados o rechazados). */
+export function estadoRecepcion(r: Pick<Recepcion, 'tipo' | 'anulada_en' | 'lote'>): { texto: string; clase: 'gris' | 'verde' | 'oro' | 'rojo' } {
+  if (r.anulada_en) return { texto: 'Anulada', clase: 'gris' };
+  if (r.tipo === 'aditivo') {
+    if (r.lote?.estado === 'rechazado') return { texto: 'Rechazado', clase: 'rojo' };
+    if (r.lote?.estado !== 'liberado') return { texto: 'Cuarentena', clase: 'oro' };
+    return { texto: 'Liberado', clase: 'verde' };
+  }
+  return { texto: 'Disponible', clase: 'verde' };
+}
+
+/** «Soya · Productor» o «Aditivo · Proveedor». */
+export function origenRecepcion(r: Pick<Recepcion, 'tipo' | 'proveedor' | 'productor' | 'producto'>): string {
+  return r.tipo === 'aditivo' ? `${r.producto?.nombre ?? 'Aditivo'} · ${r.proveedor ?? '—'}` : `Soya · ${r.productor?.nombre ?? '—'}`;
 }
 
 /** Descuento comercial: Neto × (H − Hb)/(100 − Hb) + Neto × (I − Ib)/100; cada término solo sobre su base. */

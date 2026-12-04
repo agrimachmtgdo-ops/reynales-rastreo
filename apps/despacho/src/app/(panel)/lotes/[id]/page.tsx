@@ -42,8 +42,8 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_aviso_vencimiento_dias').maybeSingle(),
   ]);
   if (!lote) notFound();
-  // Los lotes de planta (materia prima, aditivos) se ven en su recepción, no en Lotes.
-  if ((lote as { clase?: string }).clase && (lote as { clase?: string }).clase !== 'terminado') {
+  // La materia prima se ve en su recepción; los aditivos sí usan esta ficha para su análisis y liberación.
+  if ((lote as { clase?: string }).clase === 'materia_prima') {
     const { data: rec } = await supabase.from('recepciones_planta').select('id').eq('lote_id', id).maybeSingle();
     if (rec) redirect(`/produccion/recepciones/${rec.id}`);
   }
