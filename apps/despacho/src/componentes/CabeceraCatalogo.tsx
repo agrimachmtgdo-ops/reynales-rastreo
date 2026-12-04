@@ -1,14 +1,15 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 
-export type PestanaCatalogo = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos' | 'rutas' | 'politica' | 'tarifas';
-type GrupoCatalogo = 'comercial' | 'transporte' | 'lugares';
+export type PestanaCatalogo = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos' | 'rutas' | 'politica' | 'tarifas'
+  | 'productores' | 'lineas' | 'equipos' | 'silos' | 'motivos' | 'turnos';
+type GrupoCatalogo = 'comercial' | 'transporte' | 'lugares' | 'planta';
 type Pestana = { id: PestanaCatalogo; titulo: string; href: string };
 type Grupo = { id: GrupoCatalogo; titulo: string; icono: React.ReactNode; pestanas: Pestana[] };
 
 const trazo = { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false } as const;
 
-/** Grupos de Catálogos: lo comercial, el transporte y los lugares (mismo diseño que Reportes). */
+/** Grupos de Catálogos: lo comercial, el transporte, los lugares y la planta (mismo diseño que Reportes). */
 const GRUPOS: Grupo[] = [
   {
     id: 'comercial', titulo: 'Comercial',
@@ -37,6 +38,18 @@ const GRUPOS: Grupo[] = [
       { id: 'rutas', titulo: 'Rutas', href: '/catalogos/rutas' },
     ],
   },
+  {
+    id: 'planta', titulo: 'Planta',
+    icono: <svg {...trazo}><path d="M3 21V10l5 3V10l5 3V6l8 4v11z" /><path d="M7 17h2M12 17h2M17 17h1" /></svg>,
+    pestanas: [
+      { id: 'productores', titulo: 'Productores', href: '/catalogos/planta?seccion=productores' },
+      { id: 'lineas', titulo: 'Líneas y etapas', href: '/catalogos/planta?seccion=lineas' },
+      { id: 'equipos', titulo: 'Equipos', href: '/catalogos/planta?seccion=equipos' },
+      { id: 'silos', titulo: 'Silos', href: '/catalogos/planta?seccion=silos' },
+      { id: 'motivos', titulo: 'Motivos', href: '/catalogos/planta?seccion=motivos' },
+      { id: 'turnos', titulo: 'Turnos', href: '/catalogos/planta?seccion=turnos' },
+    ],
+  },
 ];
 export const PESTANAS_CATALOGO: Pestana[] = GRUPOS.flatMap((g) => g.pestanas);
 
@@ -49,10 +62,16 @@ const TABLA: Partial<Record<PestanaCatalogo, { tabla: string; activos?: boolean 
   vehiculos: { tabla: 'vehiculos' },
   ubicaciones: { tabla: 'ubicaciones', activos: true },
   rutas: { tabla: 'rutas', activos: true },
+  productores: { tabla: 'productores', activos: true },
+  lineas: { tabla: 'lineas_planta', activos: true },
+  equipos: { tabla: 'equipos_planta', activos: true },
+  silos: { tabla: 'silos', activos: true },
+  motivos: { tabla: 'motivos_planta', activos: true },
+  turnos: { tabla: 'turnos_plantilla', activos: true },
 };
 
 /**
- * Cabecera común de Catálogos: título con su contexto y botones, los tres grupos y las
+ * Cabecera común de Catálogos: título con su contexto y botones, los grupos y las
  * pestañas del grupo activo con cuántos registros tiene cada una.
  */
 export default async function CabeceraCatalogo({ activa, titulo, descripcion, acciones }: {

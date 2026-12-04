@@ -56,6 +56,8 @@ export interface Permisos {
   vePrecios: boolean;
   /** Autoriza precios bajo el piso: administrador o gerencia. */
   autorizaPrecios: boolean;
+  /** Catálogos de planta (productores, líneas, silos, motivos, turnos): administrador, gerencia o producción. */
+  editaPlanta: boolean;
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
@@ -77,5 +79,6 @@ export function permisosDe(valor: unknown): Permisos {
     veCostos: editaOperacion || tiene('gerencia'),
     vePrecios: esAdmin || esComercial || tiene('gerencia'),
     autorizaPrecios: esAdmin || tiene('gerencia'),
+    editaPlanta: esAdmin || tiene('gerencia') || tiene('produccion'),
   };
 }

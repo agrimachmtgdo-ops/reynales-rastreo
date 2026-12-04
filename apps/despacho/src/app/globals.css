@@ -5035,3 +5035,8 @@ h1 .chip-prioridad { font-size: 13px; }
 .bloqueo-pedido-cot p { margin: 0; font-size: 13px; }
 .bloqueo-pedido-cot .boton[disabled] { background: #eadfd6; border-color: #eadfd6; color: #7a6a5a; cursor: not-allowed; }
 .interruptor-config-cot { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+/* Catálogos → Planta: cada línea con su tabla de etapas */
+.bloque-linea-planta { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--borde); }
+.bloque-linea-planta:first-of-type { border-top: 0; }
+.bloque-linea-planta .cabecera-seccion { margin-bottom: 8px; }
+.bloque-linea-planta details.agregar { margin-top: 8px; }

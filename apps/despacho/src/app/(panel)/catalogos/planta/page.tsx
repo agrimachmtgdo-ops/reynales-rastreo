@@ -1,0 +1,278 @@
+import Link from 'next/link';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import CabeceraCatalogo, { type PestanaCatalogo } from '@/componentes/CabeceraCatalogo';
+import FormularioCatalogo from '@/componentes/FormularioCatalogo';
+import { Req } from '@/componentes/Obligatorio';
+import { guardarPlanta } from './acciones';
+import { DESTINO_MERMA, MEDICION, TIPO_SILO, type SeccionPlanta } from './secciones';
+
+export const dynamic = 'force-dynamic';
+
+type Fila = Record<string, unknown> & { id: string; nombre: string; activo: boolean };
+interface Linea extends Fila { codigo: string; orden: number }
+interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; tolerancia_pct: number | null }
+
+const SECCIONES: Exclude<SeccionPlanta, 'etapas'>[] = ['productores', 'lineas', 'equipos', 'silos', 'motivos', 'turnos'];
+const TITULO: Record<string, { titulo: string; descripcion: string; singular: string }> = {
+  productores: { titulo: 'Productores', singular: 'productor', descripcion: 'Quién entrega la soya en planta. Cada recepción se registra a nombre de un productor.' },
+  lineas: { titulo: 'Líneas y etapas', singular: 'línea', descripcion: 'Las líneas de la planta y sus etapas en orden, con cómo se mide cada una y cuánta diferencia se acepta en el balance.' },
+  equipos: { titulo: 'Equipos', singular: 'equipo', descripcion: 'Máquinas de cada línea, su etapa, capacidad y si tienen medidor de energía.' },
+  silos: { titulo: 'Silos', singular: 'silo o almacén', descripcion: 'Dónde se guarda el grano. Solo los marcados para alérgenos reciben productos con maní o sésamo.' },
+  motivos: { titulo: 'Motivos', singular: 'motivo', descripcion: 'Motivos de merma (con su destino) y de parada que el jefe de turno elige al registrar.' },
+  turnos: { titulo: 'Turnos', singular: 'turno', descripcion: 'Horario de los turnos de la planta. Un turno que pasa la medianoche termina al día siguiente.' },
+};
+
+const kg = (n: unknown) => (n == null ? '' : Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 }));
+const hora = (t: unknown) => (typeof t === 'string' ? t.slice(0, 5) : '');
+const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
+
+function Estado({ activo }: { activo: boolean }) {
+  return <span className={`etiqueta ${activo ? 'vigencia-vigente' : 'vigencia-vencida'}`}>{activo ? 'Activo' : 'Inactivo'}</span>;
+}
+function CasillaActivo({ f }: { f?: Fila }) {
+  return f ? <label className="casilla campo-ancho"><input type="checkbox" name="activo" defaultChecked={f.activo} /> Activo (se ofrece en las listas)</label> : null;
+}
+
+export default async function PaginaPlanta({ searchParams }: { searchParams: Promise<{ seccion?: string; editar?: string; guardado?: string }> }) {
+  const sp = await searchParams;
+  const seccion = (SECCIONES as string[]).includes(sp.seccion ?? '') ? (sp.seccion as (typeof SECCIONES)[number]) : 'productores';
+  const supabase = await crearClienteServidor();
+  const { data: permisos } = await consultarPermisos(supabase);
+  const edita = permisos.editaPlanta;
+
+  const [prod, lin, eta, equ, sil, mot, tur, prods] = await Promise.all([
+    supabase.from('productores').select('*').order('activo', { ascending: false }).order('nombre'),
+    supabase.from('lineas_planta').select('*').order('orden'),
+    supabase.from('etapas_planta').select('*').order('orden'),
+    supabase.from('equipos_planta').select('*').order('nombre'),
+    supabase.from('silos').select('*').order('codigo'),
+    supabase.from('motivos_planta').select('*').order('tipo').order('orden'),
+    supabase.from('turnos_plantilla').select('*').order('orden'),
+    supabase.from('productos').select('id, nombre').eq('activo', true).order('nombre'),
+  ]);
+  const sinMigracion = !!lin.error;
+  const productores = (prod.data ?? []) as Fila[];
+  const lineas = (lin.data ?? []) as Linea[];
+  const etapas = (eta.data ?? []) as Etapa[];
+  const equipos = (equ.data ?? []) as Fila[];
+  const silos = (sil.data ?? []) as Fila[];
+  const motivos = (mot.data ?? []) as Fila[];
+  const turnos = (tur.data ?? []) as Fila[];
+  const productos = (prods.data ?? []) as { id: string; nombre: string }[];
+  const nombreLinea = new Map(lineas.map((l) => [l.id, l.nombre]));
+  const nombreEtapa = new Map(etapas.map((e) => [e.id, e.nombre]));
+  const nombreProducto = new Map(productos.map((p) => [p.id, p.nombre]));
+
+  const filas: Record<typeof seccion, Fila[]> = { productores, lineas, equipos, silos, motivos, turnos };
+  const editandoEtapa = seccion === 'lineas' ? etapas.find((e) => e.id === sp.editar) : undefined;
+  const editando = edita && !editandoEtapa ? filas[seccion].find((x) => x.id === sp.editar) : undefined;
+  const url = (extra = '') => `/catalogos/planta?seccion=${seccion}${extra}`;
+  const enlaceEditar = (x: Fila) => edita && (
+    <Link href={url(`&editar=${x.id}#planta-form`)} className="boton secundario boton-chico" aria-label={`Editar ${x.nombre}`}>Editar</Link>
+  );
+
+  /** Campos de cada catálogo (los mismos para agregar y editar). */
+  const campos = (f?: Fila) => {
+    switch (seccion) {
+      case 'productores': return (<>
+        <label>Código <Req /><input name="codigo" required maxLength={20} placeholder="Ej. P-001" defaultValue={v(f, 'codigo')} autoComplete="off" /></label>
+        <label>Nombre o razón social <Req /><input name="nombre" required maxLength={120} defaultValue={v(f, 'nombre')} /></label>
+        <label>CI o NIT<input name="documento" maxLength={30} defaultValue={v(f, 'documento')} /></label>
+        <label>Zona<input name="zona" maxLength={80} placeholder="Ej. San Julián" defaultValue={v(f, 'zona')} /></label>
+        <label>Teléfono<input name="telefono" inputMode="tel" maxLength={20} placeholder="Ej. +591 70000000" defaultValue={v(f, 'telefono')} /></label>
+        <CasillaActivo f={f} />
+      </>);
+      case 'lineas': return (<>
+        <label>Nombre <Req /><input name="nombre" required maxLength={60} placeholder="Ej. Harina integral" defaultValue={v(f, 'nombre')} /></label>
+        <label>Orden<input name="orden" type="number" min={0} step={1} defaultValue={v(f, 'orden') ?? String(lineas.length + 1)} /></label>
+        <CasillaActivo f={f} />
+      </>);
+      case 'equipos': return (<>
+        <label>Nombre <Req /><input name="nombre" required maxLength={60} placeholder="Ej. Extrusora 1" defaultValue={v(f, 'nombre')} /></label>
+        <label>Línea <Req />
+          <select name="linea_id" required defaultValue={v(f, 'linea_id') ?? lineas[0]?.id}>
+            {lineas.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
+          </select>
+        </label>
+        <label>Etapa
+          <select name="etapa_id" defaultValue={v(f, 'etapa_id') ?? ''}>
+            <option value="">— Sin etapa —</option>
+            {lineas.map((l) => (
+              <optgroup key={l.id} label={l.nombre}>
+                {etapas.filter((e) => e.linea_id === l.id).map((e) => <option key={e.id} value={e.id}>{e.orden}. {e.nombre}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <label>Capacidad (kg por hora)<input name="capacidad_kg_h" inputMode="decimal" placeholder="Ej. 2.500" defaultValue={v(f, 'capacidad_kg_h')} /></label>
+        <label className="casilla"><input type="checkbox" name="medidor_energia" defaultChecked={f?.medidor_energia === true} /> Tiene medidor de energía propio</label>
+        <CasillaActivo f={f} />
+      </>);
+      case 'silos': return (<>
+        <label>Código <Req /><input name="codigo" required maxLength={20} placeholder="Ej. S-01" defaultValue={v(f, 'codigo')} autoComplete="off" /></label>
+        <label>Nombre <Req /><input name="nombre" required maxLength={60} placeholder="Ej. Silo de soya limpia" defaultValue={v(f, 'nombre')} /></label>
+        <label>Tipo
+          <select name="tipo" defaultValue={v(f, 'tipo') ?? 'silo'}>
+            {Object.entries(TIPO_SILO).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+          </select>
+        </label>
+        <label>Capacidad (t)<input name="capacidad_t" inputMode="decimal" placeholder="Ej. 500" defaultValue={f?.capacidad_kg == null ? undefined : String(Number(f.capacidad_kg) / 1000)} /></label>
+        <label>Producto habitual
+          <select name="producto_id" defaultValue={v(f, 'producto_id') ?? ''}>
+            <option value="">— Cualquiera —</option>
+            {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+          </select>
+        </label>
+        <label className="casilla"><input type="checkbox" name="admite_alergeno" defaultChecked={f?.admite_alergeno === true} /> Admite productos con alérgeno (maní, sésamo)</label>
+        <CasillaActivo f={f} />
+      </>);
+      case 'motivos': return (<>
+        <label>Tipo <Req />
+          <select name="tipo" defaultValue={v(f, 'tipo') ?? 'merma'} disabled={!!f}>
+            <option value="merma">Merma</option>
+            <option value="parada">Parada</option>
+          </select>
+          {f && <input type="hidden" name="tipo" value={v(f, 'tipo')} />}
+        </label>
+        <label>Nombre <Req /><input name="nombre" required maxLength={60} defaultValue={v(f, 'nombre')} /></label>
+        <label>Destino (solo merma)
+          <select name="destino" defaultValue={v(f, 'destino') ?? ''}>
+            <option value="">— Sin destino fijo —</option>
+            {Object.entries(DESTINO_MERMA).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+          </select>
+        </label>
+        <label>Orden<input name="orden" type="number" min={0} step={1} defaultValue={v(f, 'orden') ?? '0'} /></label>
+        <CasillaActivo f={f} />
+      </>);
+      case 'turnos': return (<>
+        <label>Nombre <Req /><input name="nombre" required maxLength={30} placeholder="Ej. Mañana" defaultValue={v(f, 'nombre')} /></label>
+        <label>Empieza <Req /><input name="hora_inicio" type="time" required defaultValue={hora(f?.hora_inicio)} /></label>
+        <label>Termina <Req /><input name="hora_fin" type="time" required defaultValue={hora(f?.hora_fin)} /></label>
+        <label>Orden<input name="orden" type="number" min={0} step={1} defaultValue={v(f, 'orden') ?? String(turnos.length + 1)} /></label>
+        <CasillaActivo f={f} />
+      </>);
+    }
+  };
+
+  const camposEtapa = (lineaId: string, f?: Etapa) => (<>
+    {!f && <input type="hidden" name="linea_id" value={lineaId} />}
+    <label>Orden <Req /><input name="orden" type="number" required min={1} max={50} step={1}
+      defaultValue={f ? String(f.orden) : String(Math.max(0, ...etapas.filter((e) => e.linea_id === lineaId).map((e) => e.orden)) + 1)} /></label>
+    <label>Etapa <Req /><input name="nombre" required maxLength={60} placeholder="Ej. Descascarado" defaultValue={f?.nombre} /></label>
+    <label>Cómo se mide
+      <select name="medicion" defaultValue={f?.medicion ?? 'estimado'}>
+        {Object.entries(MEDICION).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+      </select>
+    </label>
+    <label>Tolerancia del balance (%)<input name="tolerancia_pct" inputMode="decimal" placeholder="Ej. 3" defaultValue={f?.tolerancia_pct == null ? undefined : String(f.tolerancia_pct)} /></label>
+    <CasillaActivo f={f} />
+  </>);
+
+  const t = TITULO[seccion]!;
+  const lista = filas[seccion];
+  const encabezado: Record<typeof seccion, string[]> = {
+    productores: ['Productor', 'CI o NIT', 'Zona', 'Teléfono', 'Estado'],
+    lineas: [],
+    equipos: ['Equipo', 'Línea', 'Etapa', 'Capacidad', 'Estado'],
+    silos: ['Silo', 'Tipo', 'Capacidad', 'Producto', 'Estado'],
+    motivos: ['Motivo', 'Tipo', 'Destino', 'Estado'],
+    turnos: ['Turno', 'Horario', 'Estado'],
+  };
+  const celdas = (x: Fila): React.ReactNode[] => {
+    switch (seccion) {
+      case 'productores': return [<><strong>{x.nombre}</strong><div className="ayuda-campo">{v(x, 'codigo')}</div></>, v(x, 'documento') ?? '—', v(x, 'zona') ?? '—', v(x, 'telefono') ?? '—'];
+      case 'equipos': return [<><strong>{x.nombre}</strong>{x.medidor_energia === true && <div className="ayuda-campo">Con medidor de energía</div>}</>,
+        nombreLinea.get(String(x.linea_id)) ?? '—', x.etapa_id ? nombreEtapa.get(String(x.etapa_id)) ?? '—' : '—', x.capacidad_kg_h == null ? '—' : `${kg(x.capacidad_kg_h)} kg/h`];
+      case 'silos': return [<><strong>{v(x, 'codigo')}</strong>{x.nombre && <div className="ayuda-campo">{x.nombre}</div>}{x.admite_alergeno === true && <div className="ayuda-campo">Admite alérgenos</div>}</>,
+        TIPO_SILO[String(x.tipo)] ?? '—', x.capacidad_kg == null ? '—' : `${kg(Number(x.capacidad_kg) / 1000)} t`, x.producto_id ? nombreProducto.get(String(x.producto_id)) ?? '—' : 'Cualquiera'];
+      case 'motivos': return [<strong>{x.nombre}</strong>, x.tipo === 'parada' ? 'Parada' : 'Merma', x.destino ? DESTINO_MERMA[String(x.destino)] : '—'];
+      case 'turnos': return [<strong>{x.nombre}</strong>, `${hora(x.hora_inicio)} a ${hora(x.hora_fin)}${String(x.hora_fin) < String(x.hora_inicio) ? ' (día siguiente)' : ''}`];
+      default: return [];
+    }
+  };
+
+  return (
+    <>
+      <CabeceraCatalogo activa={seccion as PestanaCatalogo} titulo={t.titulo} descripcion={t.descripcion} />
+
+      {sinMigracion ? (
+        <div className="mensaje-error">Falta aplicar en Supabase la migración de catálogos de planta (20270301000100_planta_catalogos.sql).</div>
+      ) : (
+        <section className="tarjeta">
+          {!edita && <p className="ayuda">Los catálogos de planta los editan administración, gerencia y producción.</p>}
+          {sp.guardado && !editando && !editandoEtapa && <div role="status" className="mensaje-ok">Cambios guardados.</div>}
+
+          {editando ? (
+            <div className="edicion panel-edicion" id="planta-form">
+              <h2>Editar {t.singular} · {seccion === 'silos' ? v(editando, 'codigo') : editando.nombre}</h2>
+              <FormularioCatalogo key={editando.id} accion={guardarPlanta.bind(null, seccion, editando.id)} boton="Guardar cambios" cancelar={url()}>
+                {campos(editando)}
+              </FormularioCatalogo>
+            </div>
+          ) : editandoEtapa ? (
+            <div className="edicion panel-edicion" id="planta-form">
+              <h2>Editar etapa · {nombreLinea.get(editandoEtapa.linea_id)} · {editandoEtapa.nombre}</h2>
+              <FormularioCatalogo key={editandoEtapa.id} accion={guardarPlanta.bind(null, 'etapas', editandoEtapa.id)} boton="Guardar cambios" cancelar={url()}>
+                {camposEtapa(editandoEtapa.linea_id, editandoEtapa)}
+              </FormularioCatalogo>
+            </div>
+          ) : edita && (
+            <details className="agregar panel-nuevo" id="planta-form" open={lista.length === 0}>
+              <summary>
+                <span className="si-cerrado">+ Agregar {t.singular}</span>
+                <span className="si-abierto"><strong>Nuevo {t.singular}</strong><span>Los datos se pueden corregir después.</span></span>
+              </summary>
+              <FormularioCatalogo accion={guardarPlanta.bind(null, seccion, null)} boton="Agregar">{campos()}</FormularioCatalogo>
+            </details>
+          )}
+
+          {seccion === 'lineas' ? (
+            lineas.map((l) => {
+              const suyas = etapas.filter((e) => e.linea_id === l.id);
+              return (
+                <div key={l.id} className="bloque-linea-planta">
+                  <div className="cabecera-seccion">
+                    <h2>{l.nombre} {!l.activo && <Estado activo={false} />}</h2>
+                    {enlaceEditar(l)}
+                  </div>
+                  <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">
+                    <thead><tr><th>Etapa</th><th>Cómo se mide</th><th>Tolerancia</th><th>Estado</th>{edita && <th><span className="solo-lector">Acciones</span></th>}</tr></thead>
+                    <tbody>{suyas.map((e) => (
+                      <tr key={e.id} className={[e.activo ? '' : 'inactivo', e.id === editandoEtapa?.id ? 'fila-activa' : ''].join(' ').trim() || undefined}>
+                        <td><strong>{e.orden}. {e.nombre}</strong></td>
+                        <td data-etiqueta="Cómo se mide">{MEDICION[e.medicion] ?? e.medicion}</td>
+                        <td data-etiqueta="Tolerancia">{e.tolerancia_pct == null ? '—' : `± ${Number(e.tolerancia_pct).toLocaleString('es-BO')} %`}</td>
+                        <td data-etiqueta="Estado"><Estado activo={e.activo} /></td>
+                        {edita && <td className="acciones-tarifa">{enlaceEditar(e)}</td>}
+                      </tr>
+                    ))}</tbody>
+                  </table></div>
+                  {edita && (
+                    <details className="agregar">
+                      <summary>+ Agregar etapa a {l.nombre}</summary>
+                      <FormularioCatalogo accion={guardarPlanta.bind(null, 'etapas', null)} boton="Agregar etapa">{camposEtapa(l.id)}</FormularioCatalogo>
+                    </details>
+                  )}
+                </div>
+              );
+            })
+          ) : lista.length === 0 ? (
+            <p className="vacio-catalogo">Todavía no hay registros. {edita ? 'Use «Agregar» para cargar el primero.' : ''}</p>
+          ) : (
+            <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">
+              <thead><tr>{encabezado[seccion].map((h) => <th key={h}>{h}</th>)}{edita && <th><span className="solo-lector">Acciones</span></th>}</tr></thead>
+              <tbody>{lista.map((x) => (
+                <tr key={x.id} className={[x.activo ? '' : 'inactivo', x.id === editando?.id ? 'fila-activa' : ''].join(' ').trim() || undefined}>
+                  {celdas(x).map((c, i) => (i === 0 ? <td key={i}>{c}</td> : <td key={i} data-etiqueta={encabezado[seccion][i]}>{c}</td>))}
+                  <td data-etiqueta="Estado"><Estado activo={x.activo} /></td>
+                  {edita && <td className="acciones-tarifa">{enlaceEditar(x)}</td>}
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
