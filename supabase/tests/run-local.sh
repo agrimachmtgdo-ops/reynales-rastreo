@@ -78,6 +78,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   [[ "$f" == *20270301000100_planta_catalogos.sql ]] && continue
   [[ "$f" == *20270302000100_recepcion_soya.sql ]] && continue
+  [[ "$f" == *20270310000100_plantilla_contrato_v2.sql ]] && continue
   [[ "$f" == *20270303000100_recepcion_aditivos.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
@@ -667,4 +668,10 @@ echo "→ ida y vuelta de la reversión de aditivos y aperturas"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('rechazar_aditivo', 'registrar_lote_apertura')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'registrar_recepcion' and prosrc like '%aditivo activo%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270303000100_recepcion_aditivos.sql
+echo "→ plantilla del contrato v2 (entrega de documentos)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270310000100_plantilla_contrato_v2.sql
+"${PSQL[@]}" -d "$DB" -f tests/190_plantilla_contrato_v2.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270310000100_plantilla_contrato_v2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.plantillas_contrato where version = 2" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270310000100_plantilla_contrato_v2.sql
 echo "✔ Todas las pruebas pasaron"
