@@ -71,6 +71,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270217000100_whatsapp_conexion.sql ]] && continue
   [[ "$f" == *20270218000100_coa_lote.sql ]] && continue
   [[ "$f" == *20270219000100_coa_cliente.sql ]] && continue
+  [[ "$f" == *20270220000100_composicion_tamano.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -370,6 +371,12 @@ echo "→ ida y vuelta de la reversión de crear misión en un paso"
 "${PSQL[@]}" -d "$DB" -f migrations/20270116000100_crear_mision_completa.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20270117000100_enlace_app_chofer.sql
 "${PSQL[@]}" -d "$DB" -f tests/130_enlace_app_chofer.sql
+echo "→ enlace de instalación para iPhone"
+"${PSQL[@]}" -d "$DB" -f tests/170_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270225000100_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('enlace_app_chofer_ios', 'fijar_enlace_app_chofer_ios')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'enlace_app_chofer'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270225000100_enlace_app_chofer_ios.sql
 echo "→ ida y vuelta de la reversión del enlace de la app"
 "${PSQL[@]}" -d "$DB" -f revertir/20270117000100_enlace_app_chofer.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('enlace_app_chofer', 'fijar_enlace_app_chofer')" | grep -qx 0
@@ -613,10 +620,13 @@ echo "→ ida y vuelta de la reversión del COA del cliente"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'seguimiento_documentos_publico' and prosrc like '%coas%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'seguimiento_documentos_publico' and prosrc like '%empaques%'" | grep -qx 1
 "${PSQL[@]}" -d "$DB" -f migrations/20270219000100_coa_cliente.sql
-echo "→ enlace de instalación para iPhone"
-"${PSQL[@]}" -d "$DB" -f tests/170_enlace_app_chofer_ios.sql
-"${PSQL[@]}" -d "$DB" -f revertir/20270225000100_enlace_app_chofer_ios.sql
-"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('enlace_app_chofer_ios', 'fijar_enlace_app_chofer_ios')" | grep -qx 0
-"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'enlace_app_chofer'" | grep -qx 1
-"${PSQL[@]}" -d "$DB" -f migrations/20270225000100_enlace_app_chofer_ios.sql
+echo "→ composición por tamaño del lote y reclasificación (ficha de la soya, fase 2b)"
+"${PSQL[@]}" -d "$DB" -f tests/160_composicion_tamano.sql
+echo "→ ida y vuelta de la reversión de la composición por tamaño"
+"${PSQL[@]}" -d "$DB" -f revertir/20270220000100_composicion_tamano.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where column_name = 'clase_tamano'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('reclasificar_lote', 'clases_tamano', 'composicion_lote')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'seguimiento_documentos_publico' and prosrc like '%coas%'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270220000100_composicion_tamano.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.parametros_analisis where clase_tamano is not null and activo" | grep -qx 3
 echo "✔ Todas las pruebas pasaron"

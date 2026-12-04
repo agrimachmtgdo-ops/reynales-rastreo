@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { HojaEmpaque } from '@/lib/empaque';
 import type { Parametro } from '@/lib/calidad';
 import { armarCoa, type AnalisisCoa, type DatosHojaCoa } from '@/lib/coa';
+import { composicionCoa } from '@/lib/composicion';
 
 export interface DocumentoCliente { id: string; clave: string; nombre: string; mime: string | null; asignacion_id: string | null; url: string | null }
 export interface EntregaCliente {
@@ -45,7 +46,10 @@ export async function verDocumentosCliente(token: string, pin: string): Promise<
       ...c,
       emitidoEn: c.liberacion?.creado_en ?? null,
       exportador: c.exportador ?? {},
-      coa: armarCoa({ parametros: parametros ?? [], analisis: analisis ?? [], muestreoEtapas: Boolean(muestreo_tres_etapas), liberado: true, motivoLiberacion: c.liberacion?.motivo ?? null }),
+      coa: armarCoa({
+        parametros: parametros ?? [], analisis: analisis ?? [], muestreoEtapas: Boolean(muestreo_tres_etapas), liberado: true, motivoLiberacion: c.liberacion?.motivo ?? null,
+        composicion: composicionCoa(parametros ?? [], analisis ?? [], c.producto?.clase_tamano),
+      }),
     })),
     // La ruta interna no sale al navegador; solo la dirección firmada y temporal.
     documentos: docs.map((d, i) => ({ id: d.id, clave: d.clave, nombre: d.nombre, mime: d.mime, asignacion_id: d.asignacion_id, url: firmadas?.[i]?.signedUrl ?? null })),

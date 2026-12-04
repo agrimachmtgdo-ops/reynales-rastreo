@@ -27,6 +27,8 @@ export interface Parametro {
   retiene: boolean;
   orden: number;
   activo: boolean;
+  /** Fase 2b: % de grano de ese tamaño (C-1, C-2 o C-3); define la clase del lote. */
+  clase_tamano?: 'C-1' | 'C-2' | 'C-3' | null;
 }
 
 const num = (n: number) => Number(n).toLocaleString('es-BO', { maximumFractionDigits: 3 });

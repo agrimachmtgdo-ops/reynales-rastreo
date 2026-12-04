@@ -8,7 +8,7 @@ import FormularioAccion from './FormularioAccion';
 import FormularioRojoFenol from './FormularioRojoFenol';
 import FormularioAnalisis from './FormularioAnalisis';
 import { Req } from './Obligatorio';
-import { decidirLote, registrarAnalisis, registrarRojoFenol } from '@/app/(panel)/lotes/acciones';
+import { decidirLote, reclasificarLote, registrarAnalisis, registrarRojoFenol } from '@/app/(panel)/lotes/acciones';
 
 type Calidad = Awaited<ReturnType<typeof cargarCalidad>>;
 
@@ -146,11 +146,16 @@ function tonoAnalisis(a: AnalisisLote | undefined): 'dorado' | 'rojo' | 'verde' 
 
 /** Ancla de la sección donde se completa cada requisito. */
 function anclaRequisito(texto: string): string | null {
+  if (/composici[oó]n/i.test(texto)) return '#composicion';
   if (/rojo fenol|crudo/i.test(texto)) return '#rojo-fenol';
   if (/laboratorio|certificado|aflatoxina/i.test(texto)) return '#certificado';
   if (/planta|f[ií]sico/i.test(texto)) return '#control-fisico';
   return null;
 }
+
+/** Al reclasificar se cumple la composición; el motivo solo hace falta si queda otro requisito con motivo. */
+const pideOtroMotivo = (requisitos: Requisito[]) =>
+  requisitos.some((r) => !r.cumple && r.exige_motivo && !r.requisito.startsWith('Composición por tamaño'));
 
 /** Veredicto de «¿Se puede cargar?»: tono y texto. */
 function veredicto(estado: string, requisitos: Requisito[]): { tono: 'ok' | 'aviso' | 'malo'; texto: string } {
@@ -190,7 +195,8 @@ export function ResumenCalidad({ estado, requisitos }: { estado: string; requisi
  * Columna principal: controles y lo que llegue en children (movimientos). Columna lateral: decisión e historial.
  */
 export default function CalidadLote({
-  loteId, estado, registradoEn, controlRojoFenol, intervaloMin, controlFisico, muestreoEtapas = false, calidad, puedeRegistrar, hoy, children,
+  loteId, estado, registradoEn, controlRojoFenol, intervaloMin, controlFisico, muestreoEtapas = false, calidad, puedeRegistrar, hoy,
+  composicion, claseRegistrada = null, reclasificar = null, children,
 }: {
   loteId: string;
   estado: string;
@@ -203,6 +209,12 @@ export default function CalidadLote({
   calidad: Calidad;
   puedeRegistrar: boolean;
   hoy: string;
+  /** Fase 2b: tarjeta de composición por tamaño (va después del control en planta). */
+  composicion?: React.ReactNode;
+  /** Clase registrada del lote, para el formulario del control en planta. */
+  claseRegistrada?: string | null;
+  /** Fase 2b: la muestra corresponde a otra clase; se ofrece «Reclasificar y liberar». */
+  reclasificar?: { productoId: string; clase: string; registrada: string } | null;
   children?: React.ReactNode;
 }) {
   const { parametros, pruebas, analisis, cambios, requisitos, enlaces } = calidad;
@@ -275,12 +287,14 @@ export default function CalidadLote({
             {puedeRegistrar && planta.length > 0 && estado !== 'liberado' && (
               <details className="registro-calidad" open={controles.length === 0}>
                 <summary>{controles.length ? 'Registrar otro control' : 'Registrar control'}</summary>
-                <FormularioAnalisis loteId={loteId} tipo="planta" parametros={planta} hoy={hoy} registrar={registrarAnalisis} />
+                <FormularioAnalisis loteId={loteId} tipo="planta" parametros={planta} hoy={hoy} claseRegistrada={claseRegistrada} registrar={registrarAnalisis} />
               </details>
             )}
             {controles.length === 0 && (!puedeRegistrar || estado === 'liberado') && <p className="detalle">Todavía no hay registros.</p>}
           </section>
         )}
+
+        {composicion}
 
         <section id="certificado" className={`seccion-calidad seccion-lote borde-${tonoAnalisis(ultimoCert)}`} aria-label="Laboratorio">
           <div className="cabeza-seccion-lote">
@@ -326,9 +340,22 @@ export default function CalidadLote({
           </ul>
           {puedeRegistrar && (
             <div className="botones-decision no-imprimir">
+              {estado !== 'liberado' && puedeLiberar && reclasificar && (
+                <details className="agregar decision-liberar decision-reclasificar" open>
+                  <summary>Reclasificar a {reclasificar.clase} y liberar</summary>
+                  <p className="detalle">Recomendado: la muestra cumple {reclasificar.clase}. El lote conserva su número.</p>
+                  <FormularioAccion accion={reclasificarLote.bind(null, loteId, true)} boton="Reclasificar y liberar" cancelar clase="form-ajuste">
+                    <input type="hidden" name="producto_id" value={reclasificar.productoId} />
+                    <label>Motivo {pideOtroMotivo(requisitos) && <Req />}
+                      <input name="motivo" maxLength={300} required={pideOtroMotivo(requisitos)} minLength={pideOtroMotivo(requisitos) ? 5 : undefined}
+                        placeholder={pideOtroMotivo(requisitos) ? 'Hay otros valores fuera de límite: escriba el motivo' : 'Opcional'} />
+                    </label>
+                  </FormularioAccion>
+                </details>
+              )}
               {estado !== 'liberado' && (puedeLiberar ? (
                 <details className="agregar decision-liberar">
-                  <summary>Liberar lote</summary>
+                  <summary>{reclasificar ? `Liberar como ${reclasificar.registrada}` : 'Liberar lote'}</summary>
                   <FormularioAccion accion={decidirLote.bind(null, loteId, 'liberar')} boton="Liberar" cancelar clase="form-ajuste">
                     <label>Motivo {pideMotivo && <Req />}
                       <input name="motivo" maxLength={300} required={pideMotivo} minLength={pideMotivo ? 5 : undefined}
@@ -362,7 +389,9 @@ export default function CalidadLote({
             <ul className="historial-lote">
               {cambios.map((c, i) => (
                 <li key={c.id} className={i === 0 ? 'reciente' : undefined}>
-                  <strong>{nombreEstadoLote(c.estado_anterior)} → {nombreEstadoLote(c.estado_nuevo)}</strong>
+                  <strong>{c.tipo === 'reclasificacion'
+                    ? `Reclasificado: ${c.producto_anterior?.nombre ?? '—'} → ${c.producto_nuevo?.nombre ?? '—'}`
+                    : `${nombreEstadoLote(c.estado_anterior)} → ${nombreEstadoLote(c.estado_nuevo)}`}</strong>
                   <span className="detalle">{formatoHora(c.creado_en)} · {c.automatico ? 'Automático' : c.usuario?.nombre ?? '—'}</span>
                   {c.motivo && <span className="motivo-historial">{c.motivo}</span>}
                 </li>
