@@ -1,6 +1,10 @@
 /** Recepción de soya en planta: cálculo del neto físico y del descuento comercial (mismo que en la base). */
 
 export const HUMEDAD_BASE = 13;
+
+/** Límites de la báscula y del humedímetro por tipo (igual que registrar_recepcion). */
+export const limitesRecepcion = (tipo: 'soya' | 'aditivo') =>
+  (tipo === 'soya' ? { brutoMin: 1000, humedadMin: 5 } : { brutoMin: 100, humedadMin: 2 });
 export const IMPUREZAS_BASE = 1;
 
 export interface Recepcion {

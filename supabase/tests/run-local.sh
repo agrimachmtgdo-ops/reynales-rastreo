@@ -65,6 +65,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270325000100_precios_propuestas.sql ]] && continue
   [[ "$f" == *20270405000100_mercado_sunat.sql ]] && continue
   [[ "$f" == *20270406000100_balance_por_tipo.sql ]] && continue
+  [[ "$f" == *20270407000100_recepcion_correcciones.sql ]] && continue
   [[ "$f" == *20270208000100_estiba_pago.sql ]] && continue
   [[ "$f" == *20270209000100_estiba_anticipos.sql ]] && continue
   [[ "$f" == *20270210000100_comercial_pedido.sql ]] && continue
@@ -791,4 +792,15 @@ echo "→ ida y vuelta de la reversión (el balance vuelve a la versión por cla
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'calcular_balance_planta' and prosrc like '%por_tipo%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select public.calcular_balance_planta(linea_id, array[id]) ? 'consumos' and not public.calcular_balance_planta(linea_id, array[id]) ? 'por_tipo' from public.turnos_planta where fecha = '2030-02-10' limit 1" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270406000100_balance_por_tipo.sql
+echo "→ control de producción RC0: correcciones de la recepción"
+"${PSQL[@]}" -d "$DB" -f migrations/20270407000100_recepcion_correcciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/195_recepcion_correcciones.sql
+echo "→ ida y vuelta de la reversión (las recepciones se conservan)"
+n_rec=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta")
+"${PSQL[@]}" -d "$DB" -f revertir/20270407000100_recepcion_correcciones.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'descuentos_recepcion_versiones'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('silo_rechaza_producto','sugerir_codigo_recepcion','trg_silo_con_saldo')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.movimientos_lote where tipo = 'rechazo'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta" | grep -qx "$n_rec"
+"${PSQL[@]}" -d "$DB" -f migrations/20270407000100_recepcion_correcciones.sql
 echo "✔ Todas las pruebas pasaron"

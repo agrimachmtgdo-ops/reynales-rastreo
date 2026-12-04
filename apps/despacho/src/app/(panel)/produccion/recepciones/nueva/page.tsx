@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -20,7 +21,7 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
     supabase.from('productos').select('id, nombre, alergeno, prefijo_lote, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct)').eq('tipo_material', soya ? 'materia_prima' : 'aditivo').eq('activo', true).order('nombre'),
     supabase.from('proveedores').select('id, codigo, nombre, zona, proveedores_tipos!inner(tipos_proveedor!inner(recepcion, activo))')
       .eq('activo', true).eq('proveedores_tipos.tipos_proveedor.recepcion', tipo).eq('proveedores_tipos.tipos_proveedor.activo', true).order('nombre'),
-    supabase.from('recepciones_planta').select('proveedor_id, producto_id, neto_kg, humedad_pct, fecha, anulada_en, lote:lotes_producidos(codigo)')
+    supabase.from('recepciones_planta').select('proveedor_id, producto_id, placa, guia, neto_kg, humedad_pct, fecha, anulada_en, lote:lotes_producidos(codigo)')
       .eq('tipo', tipo).gte('fecha', `${soya ? hoy.slice(0, 7) + '-01' : `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4, 10)}`}T00:00:00-04:00`)
       .order('fecha', { ascending: false }).limit(1000),
     basesDescuento(supabase),
@@ -40,7 +41,7 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
     return <section className="rp-pagina">{cabecera}<div className="mensaje-error">Las recepciones las registran producción, almacén o el administrador.</div></section>;
   }
   if (error) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">Falta aplicar en Supabase la migración de tipos de producto en la recepción (20270328000100_tipos_recepcion.sql).</div></section>;
+    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">La recepción no está disponible en este momento. Avise al administrador del sistema.</div></section>;
   }
   type FilaProducto = { id: string; nombre: string; alergeno: string; prefijo_lote: string | null; recepcion_humedad_tope: number | null;
     recepcion_impurezas_tope: number | null; descuentos: { factor: string; desde: number; descuento_pct: number }[] | null };
@@ -59,22 +60,16 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
   }
 
   const validas = (recientes ?? []).filter((r) => !r.anulada_en);
-  // Número sugerido por tipo: con el prefijo del producto; aditivo sin prefijo → RA-DDMM-NN.
-  const base = `RA-${hoy.slice(8, 10)}${hoy.slice(5, 7)}-`;
-  let ra = '';
-  if (!soya && filasProd.some((x) => !x.prefijo_lote)) {
-    const { data: usados } = await supabase.from('lotes_producidos').select('codigo').eq('clase', 'aditivo').like('codigo', `${base}%`);
-    const tomados = new Set((usados ?? []).map((u) => u.codigo as string));
-    let n = 1;
-    while (tomados.has(`${base}${String(n).padStart(2, '0')}`)) n += 1;
-    ra = `${base}${String(n).padStart(2, '0')}`;
-  }
+  // Número sugerido con año (PREFIJO-DDMMAA-NN; aditivo sin prefijo propio: RA). Si dos llegan a la vez, la base asigna el siguiente.
   const codigos: Record<string, string> = {};
   await Promise.all(filasProd.map(async (x) => {
-    if (!soya && !x.prefijo_lote) { codigos[x.id] = ra; return; }
-    const { data: codigo } = await supabase.rpc('sugerir_codigo_lote', { p_producto: x.id, p_fecha: hoy });
+    const { data: codigo } = await supabase.rpc('sugerir_codigo_recepcion', { p_producto: x.id, p_fecha: hoy });
     codigos[x.id] = typeof codigo === 'string' ? codigo : '…';
   }));
+  // Placas y guías ya registradas hoy: aviso de camión repetido.
+  const deHoy = validas.filter((r) => new Date(r.fecha as string).toLocaleDateString('sv-SE', { timeZone: 'America/La_Paz' }) === hoy);
+  const placasHoy = [...new Set(deHoy.map((r) => String(r.placa ?? '').toUpperCase()).filter(Boolean))];
+  const guiasHoy = [...new Set(deHoy.map((r) => String(r.guia ?? '').toUpperCase()).filter(Boolean))];
   const entregasMes = new Map<string, number>();
   const inicioMes = `${hoy.slice(0, 7)}-01`;
   for (const r of validas) {
@@ -96,6 +91,9 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
           netoKg: Number(r.neto_kg), humedad: Number(r.humedad_pct),
         }))}
         codigos={codigos}
+        uid={randomUUID()}
+        placasHoy={placasHoy}
+        guiasHoy={guiasHoy}
         ahora={ahoraLocal()}
         humedadBase={bases.humedad}
         impurezasBase={bases.impurezas}
