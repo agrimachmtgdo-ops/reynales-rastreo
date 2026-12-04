@@ -206,9 +206,9 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                       </span>
                     </td>
                     <td data-etiqueta="Precio">
-                      <span className={bajoPiso && e === 'pendiente_aprobacion' ? 'precio-bajo-piso' : undefined}>
+                      <span className={bajoPiso ? 'precio-bajo-piso' : undefined}>
                         <strong>{dinero(n, c.moneda)} /t</strong>
-                        <span className="sub-celda">{bajoPiso && e === 'pendiente_aprobacion' ? `Bajo el piso (${Number(c.precio_piso).toLocaleString('es-BO')})`
+                        <span className="sub-celda">{bajoPiso ? `Bajo el piso (${Number(c.precio_piso).toLocaleString('es-BO')})${e !== 'pendiente_aprobacion' && c.autorizada_en ? ' · autorizado' : ''}`
                           : c.descuentos.length > 0 ? 'Neto con descuentos' : dinero(n * Number(c.toneladas), c.moneda)}</span>
                       </span>
                     </td>

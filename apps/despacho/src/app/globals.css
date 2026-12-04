@@ -4997,6 +4997,44 @@ h1 .chip-prioridad { font-size: 13px; }
   .reglas-composicion li .detalle { grid-column: 1 / -1; grid-row: 2; }
 }
 
+/* Cotización · avisos, piso, fechas y requisitos del pedido (diseño «Cotización - v2 avisos, piso y fechas») */
+.avisos-datos-cot { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; padding: 14px 18px; border-radius: 10px; background: #fdf6e0; border: 1px solid #e2a900; color: var(--cafe); }
+.avisos-datos-cot small { color: #7a6a5a; }
+.chips-avisos-cot { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips-avisos-cot > * { padding: 4px 12px; border-radius: 999px; border: 1px solid #e2a900; background: #fff; font-size: 13px; font-weight: 600; color: var(--cafe); text-decoration: none; }
+.chips-avisos-cot a:hover { background: #fff8e1; }
+.linea-fechas-cot { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 16px 0 0; padding: 0; }
+.linea-fechas-cot li { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 0 0; border-top: 4px solid #eadfd6; }
+.linea-fechas-cot li.hecho { border-top-color: #00963f; }
+.linea-fechas-cot li span { font-size: 12px; font-weight: 700; color: #7a6a5a; }
+.linea-fechas-cot li.hecho span { color: #00772f; }
+.linea-fechas-cot li strong { font-size: 14px; color: var(--cafe); }
+.linea-fechas-cot li small { font-size: 12px; color: #7a6a5a; }
+@media (max-width: 720px) { .linea-fechas-cot { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; } }
+.piso-cot { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.piso-cot > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 8px; background: #f7f2ee; }
+.piso-cot > div span { font-size: 12px; color: #7a6a5a; }
+.piso-cot .diferencia-piso { background: #fdf6e0; border: 1px solid #e2a900; }
+.piso-cot .diferencia-piso strong, .piso-cot .diferencia-piso span { color: #8a6500; }
+.piso-cot .solo-pantalla { grid-column: 1 / -1; color: #7a6a5a; }
+.registro-piso-cot { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding: 10px 14px; border-left: 4px solid #e2a900; border-radius: 6px; background: #fdf6e0; color: var(--cafe); }
+.registro-piso-cot span { font-size: 13px; }
+.aviso-piso-emitir { margin: 0 0 8px; font-weight: 600; color: var(--cafe); }
+.boton.boton-oro { background: #e2a900; color: #3b2410; border-color: #e2a900; }
+.boton.boton-oro:hover { background: #c99600; }
+.error-fechas-cot { margin: 0 0 8px; padding: 10px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fca5a5; color: #b91c1c; font-size: 14px; }
+.fecha-aprobacion-cot { display: grid; grid-template-columns: 1fr 110px; gap: 8px; }
+.requisitos-pedido-cot { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; padding: 0; }
+.requisitos-pedido-cot li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; font-size: 14px; }
+.requisitos-pedido-cot li.cumple { background: #e8f5ec; }
+.requisitos-pedido-cot li.cumple small { color: #00772f; }
+.requisitos-pedido-cot li.falta { background: #fdf6e0; }
+.requisitos-pedido-cot li.falta a { font-weight: 700; color: #8a6500; }
+.aviso-pedido-cot { margin: 0 0 8px; padding: 10px 12px; border-radius: 8px; background: #fdf6e0; border: 1px solid #e2a900; font-size: 13px; color: var(--cafe); }
+.bloqueo-pedido-cot { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #f7f2ee; border: 1px solid #eadfd6; }
+.bloqueo-pedido-cot p { margin: 0; font-size: 13px; }
+.bloqueo-pedido-cot .boton[disabled] { background: #eadfd6; border-color: #eadfd6; color: #7a6a5a; cursor: not-allowed; }
+.interruptor-config-cot { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 /* Catálogos → Planta: cada línea con su tabla de etapas */
 .bloque-linea-planta { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--borde); }
 .bloque-linea-planta:first-of-type { border-top: 0; }

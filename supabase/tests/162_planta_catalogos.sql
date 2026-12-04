@@ -16,8 +16,8 @@ exception when others then
 end $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text) to authenticated, anon;
 
-insert into auth.users (email) values ('pro161@reynales.test') returning id as pro \gset
-insert into auth.users (email) values ('com161@reynales.test') returning id as com \gset
+insert into auth.users (email) values ('pro162p@reynales.test') returning id as pro \gset
+insert into auth.users (email) values ('com162p@reynales.test') returning id as com \gset
 update public.usuarios set activo = true, perfiles = '{produccion}' where id = :'pro';
 update public.usuarios set activo = true, perfiles = '{comercial}' where id = :'com';
 
@@ -57,4 +57,4 @@ set role anon;
 select pg_temp.verificar(pg_temp.error_de($$select count(*) from public.productores$$) is not null, 'un visitante sin sesión no lee productores');
 reset role;
 delete from public.productores where id = :'p1';
-select 'ok - 161_planta_catalogos';
+select 'ok - 162_planta_catalogos';

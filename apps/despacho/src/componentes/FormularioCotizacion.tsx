@@ -98,7 +98,10 @@ export default function FormularioCotizacion({
   const bajoPiso = moneda === 'USD' && piso != null && base > 0 && neto < piso;
   const camiones = ton > 0 ? Math.max(1, Math.ceil(ton / (TONELADAS_POR_CAMION * 1.05))) : 0;
   const sacos = producto?.presentacion?.match(/(\d+)\s*kg/i) ? Math.round((ton * 1000) / Number(producto.presentacion.match(/(\d+)\s*kg/i)![1])) : null;
-  const vence = sumarDiasHabiles(hoyLaPaz(), Number(d.validez_dias) || validez, new Set(feriados));
+  const venceHabil = sumarDiasHabiles(hoyLaPaz(), Number(d.validez_dias) || validez, new Set(feriados));
+  // La validez no pasa del último día de despacho (la base de datos la corta igual al emitir).
+  const vence = d.despacho_hasta && d.despacho_hasta < venceHabil ? d.despacho_hasta : venceHabil;
+  const venceCortada = vence !== venceHabil;
 
   function validar(): ErrorForm[] {
     const e: ErrorForm[] = [];
@@ -108,6 +111,9 @@ export default function FormularioCotizacion({
     if (!d.lugar_id) e.push({ campo: 'lugar_id', mensaje: 'Elija el lugar de entrega.' });
     if (!d.despacho_hasta) e.push({ campo: 'despacho_hasta', mensaje: 'Anote hasta qué fecha se despacha.' });
     if (d.despacho_desde && d.despacho_hasta && d.despacho_desde > d.despacho_hasta) e.push({ campo: 'despacho_desde', mensaje: '«Desde» no puede ser posterior a «Hasta».' });
+    const hoy = hoyLaPaz();
+    if (d.despacho_desde && d.despacho_desde < hoy) e.push({ campo: 'despacho_desde', mensaje: 'El despacho no puede empezar antes de hoy (la proforma se emite con fecha de hoy o posterior).' });
+    if (d.despacho_hasta && d.despacho_hasta < hoy) e.push({ campo: 'despacho_hasta', mensaje: 'El despacho no puede terminar antes de hoy.' });
     if (!(base > 0)) e.push({ campo: 'precio_base', mensaje: 'Anote el precio base por tonelada.' });
     if (base > 0 && neto <= 0) e.push({ campo: 'precio_base', mensaje: 'Los descuentos dejan el precio en cero o menos.' });
     descuentos.forEach((x, i) => {
@@ -130,7 +136,7 @@ export default function FormularioCotizacion({
     setErrores(e);
     if (e.length) { setTimeout(() => resumen.current?.focus(), 0); return; }
     if (emitir && !window.confirm(bajoPiso
-      ? 'El precio neto queda bajo el piso: la cotización pasa a gerencia para su autorización. ¿Continuar?'
+      ? 'El precio neto queda bajo el piso: la cotización pasa a gerencia para su autorización (si usted es administrador o gerencia, se guarda y la emite desde la ficha anotando el motivo). ¿Continuar?'
       : 'Al emitir recibe su número y los datos quedan fijos (para cambiarlos se crea otra versión). ¿Emitir?')) return;
     const datos: DatosCotizacion = {
       cliente_id: d.cliente_id, contacto: d.contacto.trim() || null, producto_id: d.producto_id, presentacion: d.presentacion.trim() || null,
@@ -301,7 +307,7 @@ export default function FormularioCotizacion({
             </label>
             <label>Validez (días hábiles)
               <input {...p('validez_dias')} inputMode="numeric" onChange={(e) => cambiar('validez_dias', e.target.value)} />
-              <span className="ayuda-campo">Si se emite hoy, vence el {fechaCorta(vence)}.</span>
+              <span className="ayuda-campo">Si se emite hoy, vence el {fechaCorta(vence)}{venceCortada ? ', el último día de despacho (la oferta no vale más allá)' : ''}.</span>
             </label>
           </div>
           {(d.terminos_pago === 'anticipo_y_saldo' || d.terminos_pago === 'credito') && (
