@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { basesDescuento } from '@/lib/recepcionesServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import CabeceraCatalogo from '@/componentes/CabeceraCatalogo';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { armarTabla, type RangoDescuento } from '@/lib/recepciones';
-import { guardarDescuentos } from '../acciones';
+import { guardarAjustesRecepcion, guardarDescuentos } from '../acciones';
 import EditorDescuentos from './EditorDescuentos';
 
 export const dynamic = 'force-dynamic';
@@ -26,13 +27,14 @@ const resumen = (r: RangoDescuento[]) => (r.length
 export default async function PaginaMateriasPrimas({ searchParams }: { searchParams: Promise<{ editar?: string; guardado?: string }> }) {
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }, { data: lineas }, { data: silos }] = await Promise.all([
+  const [{ data: permisos }, { data, error }, { data: lineas }, { data: silos }, bases] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('productos')
       .select('id, nombre, codigo, tipo_material, alergeno, prefijo_lote, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct), lineas:lineas_materia_prima(linea_id)')
       .in('tipo_material', ['materia_prima', 'aditivo']).eq('activo', true).order('tipo_material', { ascending: false }).order('nombre'),
     supabase.from('lineas_planta').select('id, nombre').eq('activo', true).order('orden'),
     supabase.from('silos').select('codigo, producto_id').eq('activo', true).order('codigo'),
+    basesDescuento(supabase),
   ]);
   const edita = permisos.editaPlanta;
   const productos = (data ?? []) as unknown as Producto[];
@@ -67,6 +69,26 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
               </div>
             );
           })()}
+
+          <div className="edicion panel-edicion rp-ajustes-recepcion">
+            <h2>Ajustes de la recepción</h2>
+            <p className="ayuda">La tara del camión se compara con su tara habitual (mediana de sus últimos viajes): si se aleja más que la tolerancia, hay que confirmarla al cerrar.
+              Las bases se usan para el descuento de la soya que no tiene tabla propia.</p>
+            {edita ? (
+              <FormularioAccion accion={guardarAjustesRecepcion} boton="Guardar ajustes">
+                <div className="rp-fila">
+                  <label>Tolerancia de la tara (%) <span className="obligatorio" aria-hidden="true">*</span>
+                    <input name="tolerancia" required inputMode="decimal" defaultValue={String(bases.toleranciaTara).replace('.', ',')} /></label>
+                  <label>Humedad base (%) <span className="obligatorio" aria-hidden="true">*</span>
+                    <input name="humedad_base" required inputMode="decimal" defaultValue={String(bases.humedad).replace('.', ',')} /></label>
+                  <label>Impurezas base (%) <span className="obligatorio" aria-hidden="true">*</span>
+                    <input name="impurezas_base" required inputMode="decimal" defaultValue={String(bases.impurezas).replace('.', ',')} /></label>
+                </div>
+              </FormularioAccion>
+            ) : (
+              <p>Tolerancia de la tara ± {bases.toleranciaTara} % · humedad base {bases.humedad} % · impurezas base {bases.impurezas} %</p>
+            )}
+          </div>
 
           {productos.length === 0 ? (
             <p className="vacio-catalogo">Todavía no hay tipos de soya ni de aditivo. Créelos en Catálogos → Productos.</p>
