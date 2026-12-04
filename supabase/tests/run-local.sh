@@ -50,6 +50,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270120000100_almacen_patio.sql ]] && continue
   [[ "$f" == *20270121000100_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270122000100_calidad_lotes.sql ]] && continue
+  [[ "$f" == *20270416000100_mercado_lugar.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -838,4 +839,14 @@ n_pr=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.precios_referen
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.precios_referencia" | grep -qx "$n_pr"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.ubicaciones where nombre = 'Desaguadero (Perú)'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270415000100_precios_lugar.sql
+echo "→ precios → mercado M4b: mercado solo de Desaguadero y comparación por lugar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270416000100_mercado_lugar.sql
+"${PSQL[@]}" -d "$DB" -f tests/198_mercado_lugar.sql
+echo "→ ida y vuelta de la reversión (vuelve el análisis reemplazado; la SUNAT queda)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270416000100_mercado_lugar.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'mercado_analisis' and column_name in ('version','lecturas')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('mercado_flete_t','mercado_norm')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select estado from public.mercado_analisis where semana_hasta = '2031-03-11'" | grep -qx revisado
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.mercado_importaciones where anio = '31'" | grep -qx 7
+"${PSQL[@]}" -d "$DB" -f migrations/20270416000100_mercado_lugar.sql
 echo "✔ Todas las pruebas pasaron"
