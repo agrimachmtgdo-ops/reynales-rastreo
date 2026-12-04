@@ -16,7 +16,7 @@ const numero = (v: string | null): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'Falta aplicar en Supabase la migración de propuestas de precio (fase 2).'
+  ? 'Falta aplicar en Supabase la migración de precios por lugar (M4a).'
   : m);
 const refrescar = () => {
   revalidatePath('/precios');
@@ -27,6 +27,7 @@ const refrescar = () => {
 export async function proponerPrecio(_: Resultado | null, f: FormData): Promise<Resultado> {
   const producto = texto(f, 'producto');
   const incoterm = texto(f, 'incoterm');
+  const lugar = texto(f, 'lugar');
   const lista = numero(texto(f, 'lista'));
   const piso = numero(texto(f, 'piso'));
   const desde = texto(f, 'desde');
@@ -34,12 +35,13 @@ export async function proponerPrecio(_: Resultado | null, f: FormData): Promise<
   const motivo = texto(f, 'nota');
   if (!producto) return { ok: false, mensaje: 'Elija el producto.', campo: 'producto', errorCampo: 'Dato obligatorio.' };
   if (!incoterm) return { ok: false, mensaje: 'Elija el Incoterm.', campo: 'incoterm', errorCampo: 'Dato obligatorio.' };
+  if (!lugar) return { ok: false, mensaje: 'Elija el lugar de entrega.', campo: 'lugar', errorCampo: 'Dato obligatorio.' };
   if (lista == null && piso == null) return { ok: false, mensaje: 'Anote el precio de lista o el piso.', campo: 'lista', errorCampo: 'Anote al menos uno.' };
   if (!desde) return { ok: false, mensaje: 'Anote desde qué fecha regiría.', campo: 'desde', errorCampo: 'Dato obligatorio.' };
   if (!motivo) return { ok: false, mensaje: 'Anote el motivo de la propuesta.', campo: 'nota', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('proponer_precio', {
-    p_producto: producto, p_incoterm: incoterm, p_lista: lista, p_piso: piso, p_desde: desde, p_hasta: hasta, p_motivo: motivo,
+    p_producto: producto, p_incoterm: incoterm, p_lugar: lugar, p_lista: lista, p_piso: piso, p_desde: desde, p_hasta: hasta, p_motivo: motivo,
   });
   if (error) return { ok: false, mensaje: amable(error.message) };
   refrescar();

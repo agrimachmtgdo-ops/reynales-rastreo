@@ -9,8 +9,8 @@ import AvisoPrecios from '@/componentes/AvisoPrecios';
 import AvisoMercado from '@/componentes/AvisoMercado';
 import type { EstadoMercado } from '@/lib/mercado';
 import {
-  avisosPrecio, cambioPct, celdaPrecio, columnasIncoterm, DIAS_AVISO, diaMes, estaVigente, margen, montoUsd,
-  type Celda, type PrecioRef, type PropuestaPrecio,
+  avisosPrecio, cambioPct, etiquetaLugar, celdaPrecio, clavePrecio, columnasPrecio, deColumna, DIAS_AVISO, diaMes, estaVigente, lugaresHabituales, margen, montoUsd,
+  type Celda, type ColumnaPrecio, type Lugar, type PrecioRef, type PropuestaPrecio,
 } from '@/lib/precios';
 import { cerrarPrecioReferencia, guardarPrecioReferencia, quitarPrecioReferencia } from '../pedidos/cotizaciones/acciones';
 import { proponerPrecio, retirarPropuesta } from './acciones';
@@ -26,10 +26,13 @@ const momento = (t: string) => {
 };
 const pct = (n: number | null) => (n == null ? '—' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %`);
 export type Producto = { id: string; nombre: string; presentacion: string | null };
+export type { Lugar } from '@/lib/precios';
 
 /** Pantalla del módulo Precios con los datos ya leídos (la página los trae de Supabase). */
-export default function VistaPrecios({ productos, precios, propuestas = [], nombres, tc, mercado = null, edita, propone = false, esAdmin, hoy, sp }: {
+export default function VistaPrecios({ productos, lugares = [], precios, propuestas = [], nombres, tc, mercado = null, edita, propone = false, esAdmin, hoy, sp }: {
   productos: Producto[];
+  /** Ubicaciones de Catálogos: el precio es por Incoterm y lugar de entrega. */
+  lugares?: Lugar[];
   precios: PrecioRef[];
   /** Propuestas del comercial: todas para quien fija precios; las propias para el comercial. */
   propuestas?: PropuestaPrecio[];
@@ -46,23 +49,27 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
   hoy: string;
   sp: Record<string, string | undefined>;
 }) {
-  const columnas = columnasIncoterm(precios);
+  const lugarPorId = new Map(lugares.map((l) => [l.id, l]));
+  const nombreLugar = (id: string | null | undefined) => (id ? etiquetaLugar(lugarPorId.get(id)) : 'Sin lugar');
+  const columnas = columnasPrecio(precios, nombreLugar);
+  const habituales = lugaresHabituales(precios);
+  const opcionesLugar = lugares.filter((l) => l.activo).map((l) => ({ id: l.id, nombre: etiquetaLugar(l) }));
   const quien = new Map(Object.entries(nombres));
   const celdas = new Map<string, Celda>();
   for (const p of productos) {
-    for (const i of columnas) celdas.set(`${p.id}|${i}`, celdaPrecio(precios.filter((x) => x.producto_id === p.id && x.incoterm === i), hoy));
+    for (const c of columnas) celdas.set(`${p.id}|${c.clave}`, celdaPrecio(deColumna(precios.filter((x) => x.producto_id === p.id), c), hoy));
   }
-  const celdasDe = (p: Producto) => columnas.map((i) => celdas.get(`${p.id}|${i}`)!);
+  const celdasDe = (p: Producto) => columnas.map((c) => celdas.get(`${p.id}|${c.clave}`)!);
   const tieneVigente = (p: Producto) => celdasDe(p).some((c) => c.estado === 'vigente' || c.estado === 'vence');
   const conVigente = productos.filter(tieneVigente).length;
   const porVencer = [...celdas.values()].filter((c) => c.estado === 'vence').length;
   const sinPrecio = productos.length - conVigente;
-  // Una sola propuesta pendiente por producto e Incoterm (índice único en la base).
+  // Una sola propuesta pendiente por producto, Incoterm y lugar (índice único en la base).
   const pendientes = propuestas.filter((x) => x.estado === 'pendiente' && productos.some((p) => p.id === x.producto_id));
-  const pendienteDe = new Map(pendientes.map((x) => [`${x.producto_id}|${x.incoterm}`, x]));
+  const pendienteDe = new Map(pendientes.map((x) => [`${x.producto_id}|${clavePrecio(x.incoterm, x.lugar_id)}`, x]));
   const nombreProducto = new Map(productos.map((p) => [p.id, p.nombre]));
   const avisos = avisosPrecio(precios.filter((x) => nombreProducto.has(x.producto_id)), hoy)
-    .filter((a) => !pendienteDe.has(`${a.producto_id}|${a.incoterm}`) || edita);
+    .filter((a) => !pendienteDe.has(`${a.producto_id}|${clavePrecio(a.incoterm, a.lugar_id)}`) || edita);
 
   const ver = FILTROS.some(([v]) => v === sp.ver) ? sp.ver ?? '' : '';
   const q = (sp.q ?? '').trim().toLowerCase();
@@ -84,14 +91,19 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
   };
 
   const elegido = productos.find((p) => p.id === sp.p) ?? null;
-  const incotermElegido = elegido && sp.i && columnas.includes(sp.i) ? sp.i : null;
-  const celdaElegida = elegido && incotermElegido ? celdas.get(`${elegido.id}|${incotermElegido}`)! : null;
-  const propuestaElegida = elegido && incotermElegido ? pendienteDe.get(`${elegido.id}|${incotermElegido}`) ?? null : null;
+  // «i» es la columna «CPT@<lugar>»; un enlace antiguo con solo «CPT» abre la primera columna de ese Incoterm.
+  const columnaElegida: ColumnaPrecio | null = elegido && sp.i
+    ? columnas.find((c) => c.clave === sp.i) ?? (sp.i.includes('@') ? null : columnas.find((c) => c.incoterm === sp.i) ?? null)
+    : null;
+  const incotermElegido = columnaElegida?.incoterm ?? null;
+  const tituloColumna = (c: ColumnaPrecio) => `${c.incoterm} ${c.lugar_id ? nombreLugar(c.lugar_id) : ''}`.trim();
+  const celdaElegida = elegido && columnaElegida ? celdas.get(`${elegido.id}|${columnaElegida.clave}`)! : null;
+  const propuestaElegida = elegido && columnaElegida ? pendienteDe.get(`${elegido.id}|${columnaElegida.clave}`) ?? null : null;
   const vigenteElegido = celdaElegida && (celdaElegida.estado === 'vigente' || celdaElegida.estado === 'vence') ? celdaElegida.precio : null;
   // Historial de la celda: precios cargados y propuestas que no llegaron a la lista (devueltas o retiradas).
   const historial = !elegido || !incotermElegido || !celdaElegida ? [] : [
     ...celdaElegida.historial.map((x) => ({ fecha: x.vigente_desde, precio: x, propuesta: null })),
-    ...propuestas.filter((x) => x.producto_id === elegido.id && x.incoterm === incotermElegido && (x.estado === 'devuelta' || x.estado === 'retirada'))
+    ...propuestas.filter((x) => x.producto_id === elegido.id && clavePrecio(x.incoterm, x.lugar_id) === columnaElegida?.clave && (x.estado === 'devuelta' || x.estado === 'retirada'))
       .map((x) => ({ fecha: x.propuesto_en.slice(0, 10), precio: null, propuesta: x })),
   ].sort((a, b) => b.fecha.localeCompare(a.fecha));
   const filtrosVisibles = FILTROS.filter(([v]) => v !== 'aprobar' || pendientes.length > 0);
@@ -101,7 +113,7 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
       <div className="cabecera-pagina">
         <div>
           <h1>Precios</h1>
-          <p className="ayuda">Precio de lista y piso por producto e Incoterm, en USD por tonelada. La cotización toma el precio vigente el día que se emite.</p>
+          <p className="ayuda">Precio de lista y piso por producto, Incoterm y lugar de entrega, en USD por tonelada. La cotización toma el precio vigente de su mismo Incoterm y lugar el día que se emite.</p>
         </div>
         <div className="botones">
           <a className="boton secundario" href="/precios/exportar">Excel</a>
@@ -167,7 +179,9 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
             <div className="tabla-desplazable">
               <table className="tabla-precios">
                 <thead>
-                  <tr><th>Producto</th>{columnas.map((i) => <th key={i}>{i} · USD/t</th>)}</tr>
+                  <tr><th>Producto</th>{columnas.map((c) => (
+                    <th key={c.clave}>{c.incoterm} · USD/t<span className="sub-celda">{c.lugar_id ? nombreLugar(c.lugar_id) : 'Elija el lugar al cargar'}</span></th>
+                  ))}</tr>
                 </thead>
                 <tbody>
                   {filas.map((p) => {
@@ -178,13 +192,13 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
                           <strong>{p.nombre}</strong>
                           <span className="sub-celda">{sinNada ? 'Sin precio vigente' : p.presentacion ?? ''}</span>
                         </th>
-                        {columnas.map((i) => {
-                          const c = celdas.get(`${p.id}|${i}`)!;
-                          const activa = elegido?.id === p.id && incotermElegido === i;
-                          const prop = pendienteDe.get(`${p.id}|${i}`);
+                        {columnas.map((col) => {
+                          const c = celdas.get(`${p.id}|${col.clave}`)!;
+                          const activa = elegido?.id === p.id && columnaElegida?.clave === col.clave;
+                          const prop = pendienteDe.get(`${p.id}|${col.clave}`);
                           return (
-                            <td key={i}>
-                              <Link href={`${enlace({ p: p.id, i, nuevo: null })}#panel-precio`} scroll={false}
+                            <td key={col.clave}>
+                              <Link href={`${enlace({ p: p.id, i: col.clave, nuevo: null })}#panel-precio`} scroll={false}
                                 className={`celda-precio celda-precio-${c.estado}${activa ? ' activa' : ''}`} aria-current={activa ? 'true' : undefined}>
                                 {c.estado === 'sin' ? (
                                   <>
@@ -220,10 +234,10 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
         </section>
 
         <aside className="tarjeta panel-precio" id="panel-precio" aria-label="Detalle del precio">
-          {celdaElegida && elegido && incotermElegido ? (
+          {celdaElegida && elegido && columnaElegida && incotermElegido ? (
             <>
               <div className="panel-precio-titulo">
-                <span className="sub-celda">{incotermElegido}</span>
+                <span className="sub-celda">{tituloColumna(columnaElegida)}</span>
                 <h2>{elegido.nombre}</h2>
                 <Link className="boton-enlace" href={enlace({ p: null, i: null })} scroll={false}>Cerrar</Link>
               </div>
@@ -236,7 +250,7 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
               ) : (
                 <div className="precio-vigente sin-precio">
                   <span>{celdaElegida.estado === 'proximo' ? `Sin precio hoy; rige uno desde ${formatoFecha(celdaElegida.precio!.vigente_desde)}.` : 'Sin precio vigente.'}</span>
-                  <span>La cotización de este producto en {incotermElegido} no muestra lista ni piso.</span>
+                  <span>La cotización de este producto en {tituloColumna(columnaElegida)} no muestra lista ni piso.</span>
                 </div>
               )}
 
@@ -278,8 +292,8 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
                 <div className="panel-precio-bloque">
                   <h3>Proponer precio</h3>
                   <p className="ayuda">Administración o gerencia lo aprueban o lo devuelven con un comentario. Mientras tanto rige el precio actual.</p>
-                  <FormularioPrecio key={`${elegido.id}|${incotermElegido}|prop`} accion={proponerPrecio} hoy={hoy} boton="Enviar propuesta" propuesta
-                    fijo={{ producto: elegido.id, incoterm: incotermElegido }}
+                  <FormularioPrecio key={`${elegido.id}|${columnaElegida.clave}|prop`} accion={proponerPrecio} hoy={hoy} boton="Enviar propuesta" propuesta
+                    fijo={{ producto: elegido.id, incoterm: incotermElegido, lugar: columnaElegida.lugar_id }} lugares={opcionesLugar} habituales={habituales}
                     actual={vigenteElegido ? { lista: vigenteElegido.precio_lista, piso: vigenteElegido.precio_piso } : null} />
                 </div>
               )}
@@ -287,8 +301,8 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
               {edita && (
                 <div className="panel-precio-bloque">
                   <h3>{propuestaElegida ? 'O cargar otro precio' : 'Nuevo precio'}</h3>
-                  <FormularioPrecio key={`${elegido.id}|${incotermElegido}|${celdaElegida.historial[0]?.id ?? ''}`} accion={guardarPrecioReferencia} hoy={hoy}
-                    fijo={{ producto: elegido.id, incoterm: incotermElegido }}
+                  <FormularioPrecio key={`${elegido.id}|${columnaElegida.clave}|${celdaElegida.historial[0]?.id ?? ''}`} accion={guardarPrecioReferencia} hoy={hoy}
+                    fijo={{ producto: elegido.id, incoterm: incotermElegido, lugar: columnaElegida.lugar_id }} lugares={opcionesLugar} habituales={habituales}
                     actual={celdaElegida.estado === 'vigente' || celdaElegida.estado === 'vence' ? { lista: celdaElegida.precio!.precio_lista, piso: celdaElegida.precio!.precio_piso } : null} />
                 </div>
               )}
@@ -346,11 +360,11 @@ export default function VistaPrecios({ productos, precios, propuestas = [], nomb
             <>
               <div className="panel-precio-titulo"><h2>{edita ? 'Cargar precio' : 'Proponer precio'}</h2></div>
               <p className="ayuda">
-                {edita ? 'Elija el producto y el Incoterm. Si ya había un precio abierto, se cierra solo el día antes del nuevo.'
-                  : 'Elija el producto y el Incoterm. Administración o gerencia la aprueban o la devuelven con un comentario.'}
+                {edita ? 'Elija el producto, el Incoterm y el lugar de entrega. Si ya había un precio abierto en ese lugar, se cierra solo el día antes del nuevo.'
+                  : 'Elija el producto, el Incoterm y el lugar de entrega. Administración o gerencia la aprueban o la devuelven con un comentario.'}
               </p>
               <FormularioPrecio accion={edita ? guardarPrecioReferencia : proponerPrecio} hoy={hoy} productos={productos.map((p) => ({ id: p.id, nombre: p.nombre }))}
-                incoterms={[...INCOTERMS]} boton={edita ? 'Guardar precio' : 'Enviar propuesta'} propuesta={!edita} />
+                incoterms={[...INCOTERMS]} lugares={opcionesLugar} habituales={habituales} boton={edita ? 'Guardar precio' : 'Enviar propuesta'} propuesta={!edita} />
             </>
           ) : (
             <div className="panel-precio-vacio">

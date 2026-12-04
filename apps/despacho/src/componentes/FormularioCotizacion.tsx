@@ -10,7 +10,7 @@ import { dinero, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/com
 import { ayudaIncoterm, precioNeto, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
 export interface ProductoCotizable { id: string; nombre: string; codigo: string | null; presentacion: string | null; partida_arancelaria: string | null; ficha: string | null }
-export interface PrecioReferencia { precio_lista: number | null; precio_piso: number | null; incoterm: string | null; vigente_hasta?: string | null }
+export interface PrecioReferencia { precio_lista: number | null; precio_piso: number | null; incoterm: string | null; lugar_id?: string | null; vigente_hasta?: string | null }
 interface Opcion { id: string; nombre: string }
 interface ClienteCotizable extends Opcion { contacto?: string | null }
 interface ErrorForm { campo: string; mensaje: string }
@@ -121,7 +121,10 @@ export default function FormularioCotizacion({
   // Cálculo por línea.
   const calc = lineas.map((l) => {
     const producto = productos.find((p) => p.id === l.producto_id);
-    const ref = l.producto_id ? precios[`${l.producto_id}|${d.incoterm}`] : undefined;
+    const ref = l.producto_id ? precios[`${l.producto_id}|${d.incoterm}|${d.lugar_id}`] : undefined;
+    // Lugares donde este producto sí tiene lista en el Incoterm elegido (para avisar si se eligió otro).
+    const otrosLugares = l.producto_id ? Object.entries(precios).filter(([k]) => k.startsWith(`${l.producto_id}|${d.incoterm}|`) && k !== `${l.producto_id}|${d.incoterm}|${d.lugar_id}`)
+      .map(([, r]) => lugares.find((x) => x.id === r.lugar_id)?.nombre).filter(Boolean) as string[] : [];
     const ton = num(l.toneladas) ?? 0;
     const base = num(l.precio_base) ?? 0;
     const desc: Descuento[] = l.descuentos.map((x) => ({ concepto: x.concepto, tipo: x.tipo, valor: num(x.valor) ?? 0 })).filter((x) => x.valor > 0);
@@ -130,7 +133,7 @@ export default function FormularioCotizacion({
     const envase = l.presentacion || producto?.presentacion || null;
     const kg = kgEnvase(envase);
     return {
-      producto, ref, ton, base, desc, neto, piso, envase,
+      producto, ref, otrosLugares, ton, base, desc, neto, piso, envase,
       subtotal: Math.round(neto * ton * 100) / 100,
       bajoPiso: moneda === 'USD' && piso != null && base > 0 && neto < piso,
       camiones: ton > 0 ? Math.max(1, Math.ceil(ton / (TONELADAS_POR_CAMION * 1.05))) : 0,
@@ -302,7 +305,7 @@ export default function FormularioCotizacion({
                   <span className="numero-linea-cot" aria-hidden="true">{i + 1}</span>
                   <select id={`producto-${i}`} aria-label={`Producto${n}`} value={l.producto_id} {...inv(`producto-${i}`)}
                     onChange={(e) => {
-                      const r = precios[`${e.target.value}|${d.incoterm}`];
+                      const r = precios[`${e.target.value}|${d.incoterm}|${d.lugar_id}`];
                       cambiarLinea(i, { producto_id: e.target.value, presentacion: '', ...(r?.precio_lista && !l.precio_base ? { precio_base: aTexto(r.precio_lista) } : {}) });
                     }}>
                     <option value="">Elija el producto…</option>
@@ -353,7 +356,10 @@ export default function FormularioCotizacion({
                     )}
                     {!c.producto && <span className="ayuda-linea-cot">Precio de lista y piso: al elegir el producto</span>}
                     {c.producto && (c.piso == null
-                      ? <span className="texto-alerta">Sin precio vigente para {d.incoterm} · <Link href="/precios">Cargar en Precios</Link></span>
+                      ? <span className="texto-alerta">
+                        Sin precio de lista para {d.incoterm}{lugar ? ` en ${lugar.nombre}` : ''}
+                        {c.otrosLugares.length > 0 && ` (hay en ${c.otrosLugares.join(', ')})`} · <Link href="/precios">Ver Precios</Link>
+                      </span>
                       : <span className={c.bajoPiso ? 'texto-error' : 'texto-ok'}>
                         Lista {unidad} {c.ref?.precio_lista != null ? Number(c.ref.precio_lista).toLocaleString('es-BO') : '—'} · piso {unidad} {c.piso.toLocaleString('es-BO')} · {c.bajoPiso ? 'bajo el piso' : 'sobre el piso'}
                       </span>)}

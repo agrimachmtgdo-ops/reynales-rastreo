@@ -20,17 +20,22 @@ const diaAntes = (f: string) => {
 };
 
 /**
- * Carga de un precio nuevo (módulo Precios). Con `fijo` el producto y el Incoterm vienen de la celda elegida;
+ * Carga de un precio nuevo (módulo Precios). Con `fijo` el producto, el Incoterm y el lugar vienen de la celda elegida;
  * sin él, se eligen en el formulario. Muestra en vivo cuánto cambia frente al precio vigente.
  */
 export default function FormularioPrecio({
-  accion, hoy, fijo, productos, incoterms, actual, boton = 'Guardar precio', propuesta = false,
+  accion, hoy, fijo, productos, incoterms, lugares = [], habituales = {}, actual, boton = 'Guardar precio', propuesta = false,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   hoy: string;
-  fijo?: { producto: string; incoterm: string };
+  /** Celda elegida. Sin lugar (columna de un Incoterm que aún no tiene precio), el lugar se elige aquí. */
+  fijo?: { producto: string; incoterm: string; lugar?: string | null };
   productos?: { id: string; nombre: string }[];
   incoterms?: string[];
+  /** Lugares de entrega (Catálogos → Ubicaciones). */
+  lugares?: { id: string; nombre: string }[];
+  /** Lugar que se propone para cada Incoterm (el más usado en la lista). */
+  habituales?: Record<string, string>;
   actual?: { lista: number | null; piso: number | null } | null;
   boton?: string;
   /** Propuesta del comercial: el motivo es obligatorio y el aviso aclara que espera aprobación. */
@@ -39,6 +44,8 @@ export default function FormularioPrecio({
   const [lista, setLista] = useState('');
   const [piso, setPiso] = useState('');
   const [desde, setDesde] = useState(hoy);
+  const [incoterm, setIncoterm] = useState(fijo?.incoterm ?? 'FCA');
+  const [lugar, setLugar] = useState(fijo?.lugar ?? habituales[fijo?.incoterm ?? 'FCA'] ?? '');
   const l = leer(lista);
   const p = leer(piso);
 
@@ -59,6 +66,7 @@ export default function FormularioPrecio({
         <>
           <input type="hidden" name="producto" value={fijo.producto} />
           <input type="hidden" name="incoterm" value={fijo.incoterm} />
+          {fijo.lugar && <input type="hidden" name="lugar" value={fijo.lugar} />}
         </>
       ) : (
         <div className="rejilla rejilla-2">
@@ -69,9 +77,21 @@ export default function FormularioPrecio({
             </select>
           </label>
           <label>Incoterm<Req />
-            <select name="incoterm" required defaultValue="FCA">{(incoterms ?? []).map((i) => <option key={i} value={i}>{i}</option>)}</select>
+            <select name="incoterm" required value={incoterm}
+              onChange={(e) => { setIncoterm(e.target.value); setLugar(habituales[e.target.value] ?? ''); }}>
+              {(incoterms ?? []).map((i) => <option key={i} value={i}>{i}</option>)}
+            </select>
           </label>
         </div>
+      )}
+      {!fijo?.lugar && (
+        <label>Lugar de entrega ({incoterm})<Req />
+          <select name="lugar" required value={lugar} onChange={(e) => setLugar(e.target.value)}>
+            <option value="">Elija…</option>
+            {lugares.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
+          </select>
+          <span className="ayuda-campo">Ej. CPT Desaguadero (Perú), FCA Planta Yacuiba, FOB Desaguadero (Bolivia).</span>
+        </label>
       )}
       <div className="rejilla rejilla-2">
         <label>Lista USD/t<input name="lista" inputMode="decimal" autoComplete="off" placeholder={actual?.lista != null ? usd(actual.lista) : 'Ej. 520'} value={lista} onChange={(e) => setLista(e.target.value)} /></label>

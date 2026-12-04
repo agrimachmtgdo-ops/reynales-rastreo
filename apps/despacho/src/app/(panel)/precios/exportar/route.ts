@@ -2,7 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { formatoFecha } from '@/lib/pedidos';
-import { estaVigente, type PrecioRef } from '@/lib/precios';
+import { estaVigente, etiquetaLugar, type Lugar, type PrecioRef } from '@/lib/precios';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,19 +18,22 @@ export async function GET() {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) return new Response('Solo administración, gerencia y comercial ven los precios.', { status: 403 });
-  const [{ data: prod }, { data, error }] = await Promise.all([
+  const [{ data: prod }, { data, error }, { data: ubi }] = await Promise.all([
     supabase.from('productos').select('id, nombre, presentacion'),
-    supabase.from('precios_referencia').select('id, producto_id, incoterm, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
+    supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
+    supabase.from('ubicaciones').select('id, nombre, ciudad, pais, tipo, activo'),
   ]);
   if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
   const productos = new Map(((prod ?? []) as { id: string; nombre: string; presentacion: string | null }[]).map((p) => [p.id, p]));
+  const lugares = new Map(((ubi ?? []) as Lugar[]).map((u) => [u.id, etiquetaLugar(u)]));
+  const lugar = (p: PrecioRef) => (p.lugar_id ? lugares.get(p.lugar_id) ?? '' : '');
   const hoy = hoyLaPaz();
   const filas = ((data ?? []) as PrecioRef[])
     .map((p) => ({ p, prod: productos.get(p.producto_id) }))
-    .sort((a, b) => (a.prod?.nombre ?? '').localeCompare(b.prod?.nombre ?? '') || a.p.incoterm.localeCompare(b.p.incoterm) || b.p.vigente_desde.localeCompare(a.p.vigente_desde));
-  const encabezado = ['Producto', 'Presentación', 'Incoterm', 'Lista (USD/t)', 'Piso (USD/t)', 'Margen (USD/t)', 'Vigente desde', 'Vigente hasta', 'Estado', 'Motivo'];
+    .sort((a, b) => (a.prod?.nombre ?? '').localeCompare(b.prod?.nombre ?? '') || a.p.incoterm.localeCompare(b.p.incoterm) || lugar(a.p).localeCompare(lugar(b.p)) || b.p.vigente_desde.localeCompare(a.p.vigente_desde));
+  const encabezado = ['Producto', 'Presentación', 'Incoterm', 'Lugar de entrega', 'Lista (USD/t)', 'Piso (USD/t)', 'Margen (USD/t)', 'Vigente desde', 'Vigente hasta', 'Estado', 'Motivo'];
   const lineas = filas.map(({ p, prod: x }) => [
-    x?.nombre ?? '', x?.presentacion ?? '', p.incoterm, num(p.precio_lista), num(p.precio_piso),
+    x?.nombre ?? '', x?.presentacion ?? '', p.incoterm, lugar(p), num(p.precio_lista), num(p.precio_piso),
     num(p.precio_lista != null && p.precio_piso != null ? p.precio_lista - p.precio_piso : null),
     formatoFecha(p.vigente_desde), p.vigente_hasta ? formatoFecha(p.vigente_hasta) : 'Sin fin',
     p.vigente_desde > hoy ? 'Próximo' : estaVigente(p, hoy) ? 'Vigente' : 'Vencido', p.nota ?? '',

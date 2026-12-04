@@ -52,10 +52,10 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const tieneConstancia = documentos.some((d) => ['aceptacion', 'proforma', 'contrato'].includes(d.tipo));
   const tieneSiguiente = (versiones ?? []).some((v: { version: number }) => v.version > c.version);
 
-  // A · Piso de cada producto: el fijado al emitir o, en borrador, el vigente hoy (para pedir el motivo antes de emitir).
+  // A · Piso de cada producto: el fijado al emitir o, en borrador, el vigente hoy en su Incoterm y lugar (para pedir el motivo antes de emitir).
   const pisos = e === 'borrador' && c.moneda === 'USD'
     ? await Promise.all(lineasCargadas.map(async (l) => {
-      const { data: vigente } = await supabase.rpc('precio_vigente', { p_producto: l.producto_id, p_incoterm: c.incoterm, p_fecha: hoy }).maybeSingle();
+      const { data: vigente } = await supabase.rpc('precio_vigente', { p_producto: l.producto_id, p_incoterm: c.incoterm, p_lugar: c.lugar_id, p_fecha: hoy }).maybeSingle();
       const pv = (vigente as { precio_piso: number | null } | null)?.precio_piso;
       return pv != null ? Number(pv) : null;
     }))

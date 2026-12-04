@@ -50,7 +50,7 @@ export default async function PaginaTablero() {
   let avisoPrecios: React.ReactNode = null;
   if (permisos.autorizaPrecios) {
     const [{ data: prec }, { data: prods }, { count }] = await Promise.all([
-      supabase.from('precios_referencia').select('id, producto_id, incoterm, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
+      supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
       supabase.from('productos').select('id, nombre').eq('activo', true).eq('tipo_material', 'terminado'),
       // Si la migración de propuestas aún no está aplicada, count llega vacío y el aviso sale sin propuestas.
       supabase.from('precios_propuestas').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
