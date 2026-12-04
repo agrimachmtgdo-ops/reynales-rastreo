@@ -5,12 +5,16 @@ import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, kgTexto, resumenEventos, turnoOlvidado, unidadesTexto, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { aprobarTurno } from '@/app/planta/acciones';
+import LineasAhora from '@/app/planta/LineasAhora';
 import { SEMAFORO, pct, type Semaforo } from '@/lib/balance';
 
 export const dynamic = 'force-dynamic';
 
-/** Producción → Turnos (diseño Subframe «Turnos - v1 escritorio»): turnos del día por línea, para revisar y aprobar. */
-export default async function PaginaTurnos({ searchParams }: { searchParams: Promise<{ fecha?: string }> }) {
+/**
+ * Producción → Turnos (diseño Subframe «Turnos - v1 escritorio»): turnos del día por línea, para revisar y aprobar.
+ * Arriba, «Líneas ahora» para abrir y registrar (diseño «Registro de turnos - v2»), para quien opera la planta.
+ */
+export default async function PaginaTurnos({ searchParams }: { searchParams: Promise<{ fecha?: string; linea?: string; cerrado?: string }> }) {
   const sp = await searchParams;
   const hoy = hoyBolivia();
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha ?? '') && sp.fecha! <= hoy ? sp.fecha! : hoy;
@@ -26,13 +30,12 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
       <div>
         <p className="rp-migas"><Link href="/produccion">Producción</Link> › <span>Turnos</span></p>
         <h1>Turnos</h1>
-        <p className="rp-bajada">Cada línea abre su turno en la tableta con la firma del jefe de turno. Producción revisa y aprueba al cierre.</p>
+        <p className="rp-bajada">Abra el turno de su línea y registre desde la computadora o el celular, con la firma del jefe de turno. Producción revisa y aprueba al cierre.</p>
       </div>
       <form className="rp-acciones" action="/produccion/turnos">
         <label><span className="solo-lector">Fecha</span><input type="date" name="fecha" defaultValue={fecha} max={hoy} /></label>
         <button className="boton secundario boton-chico">Ver</button>
         <Link className="boton secundario" href={`/produccion/parte?fecha=${fecha}`}>Parte diario</Link>
-        {permisos.operaPlanta && <Link className="boton" href="/planta">Abrir la tableta</Link>}
       </form>
     </div>
   );
@@ -52,6 +55,8 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   return (
     <section className="rp-pagina">
       {cabecera}
+      {permisos.operaPlanta && <LineasAhora linea={sp.linea} cerrado={sp.cerrado} base="/produccion/turnos" />}
+      <h2 className="tn-subtitulo">Turnos del día</h2>
       <div className="rp-cifras rp-cifras-3">
         <div><small>Abiertos ahora</small><strong className="verde">{turnos.filter((t) => t.estado === 'abierto').length}</strong><span>En todas las líneas</span></div>
         <div><small>Por aprobar</small><strong className={porAprobar ? 'oro' : undefined}>{porAprobar ?? 0}</strong><span>Cerrados en cualquier fecha</span></div>
@@ -60,7 +65,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
       {olvidados.length > 0 && (
         <div className="mensaje-error">
           {olvidados.length === 1 ? 'Un turno sigue abierto' : `${olvidados.length} turnos siguen abiertos`} más de 2 horas después de su hora de fin:{' '}
-          {olvidados.map((t) => `${t.linea?.nombre} · ${t.turno?.nombre}`).join(', ')}. Pida al jefe de turno que lo cierre en la tableta.
+          {olvidados.map((t) => `${t.linea?.nombre} · ${t.turno?.nombre}`).join(', ')}. Pida al jefe de turno que lo cierre.
         </div>
       )}
       <p className="rp-dias">
@@ -75,7 +80,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
           <span role="columnheader">Balance</span><span role="columnheader">Estado</span><span role="columnheader"><span className="solo-lector">Acciones</span></span>
         </div>
         {turnos.length === 0 ? (
-          <p className="vacio-catalogo">No hay turnos este día. Las líneas los abren desde la tableta.</p>
+          <p className="vacio-catalogo">No hay turnos este día. Las líneas los abren arriba, en «Líneas ahora».</p>
         ) : turnos.map((t) => {
           const est = ESTADO_TURNO[t.estado];
           const r = resumenDe(t.id);

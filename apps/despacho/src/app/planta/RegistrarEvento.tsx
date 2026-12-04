@@ -6,6 +6,7 @@ import { registrarEvento, type EventoNuevo } from './acciones';
 import { encolar } from './cola';
 import { esFaltaDeSenal } from '@/lib/colaPlanta';
 import { BOTONES_EVENTO, type BotonEvento } from '@/lib/turnos';
+import Teclado from './Teclado';
 
 export interface LoteSilo { id: string; codigo: string; clase: 'materia_prima' | 'aditivo' | 'subproducto'; estado: string; saldo_kg: number; producto: string; producto_id?: string; proveedor: string | null; lineas?: string[] }
 export interface SiloConsumo { id: string; codigo: string; nombre: string | null; lotes: LoteSilo[] }
@@ -32,7 +33,7 @@ const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
 const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));
 
-/** Registrar un evento en la tableta (diseño «Registrar consumo - v1 tableta»): opciones grandes, teclado propio y el número en grande. */
+/** Registrar un evento del turno (diseño «Registro de turnos - v2»): opciones, campo numérico del equipo y lo que va a registrar. */
 export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, motivos, etapas, equipos }: {
   turnoId: string; tipo: BotonEvento; linea: string; lineaId?: string;
   silos: SiloConsumo[]; motivos: Opcion[]; etapas: Opcion[]; equipos: Opcion[];
@@ -76,19 +77,6 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
     return out;
   }, [esConsumo, n, loteId, usables]);
 
-  const tecla = (k: string) => {
-    setError(null);
-    setGuardado(null);
-    if (k === '⌫') return setValor((v) => v.slice(0, -1));
-    if (k === ',') return setValor((v) => (!u.decimales || v.includes(',') ? v : (v || '0') + ','));
-    setValor((v) => {
-      const nuevo = v === '0' ? k : v + k;
-      const [ent, dec] = nuevo.split(',');
-      if ((ent ?? '').length > 7 || (dec ?? '').length > 1) return v;
-      return nuevo;
-    });
-  };
-
   // Qué falta para poder registrar.
   const falta = (() => {
     if (tipo === 'nota') return nota.trim().length < 2 ? 'Escriba la nota.' : null;
@@ -98,7 +86,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
     if ((tipo === 'merma' || tipo === 'parada') && !motivoId) return 'Elija el motivo.';
     if (tipo === 'parada' && n < 10) return 'Se registran paradas de 10 minutos o más.';
     if (tipo === 'humedad' && !etapaId) return 'Elija la etapa.';
-    if (tipo === 'humedad' && (n < 5 || n > 30)) return 'La humedad va de 5 a 30 %.';
+    if (tipo === 'humedad' && (n < 2 || n > 30)) return 'La humedad va de 2 a 30 %.';
     if (tipo === 'energia' && !equipoId) return 'Elija el equipo.';
     return null;
   })();
@@ -122,9 +110,9 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
         : tipo === 'nota' ? nota.trim()
         : [motivos.find((m) => m.id === motivoId)?.nombre, etapas.find((x) => x.id === etapaId)?.nombre, equipos.find((x) => x.id === equipoId)?.nombre].filter(Boolean).join(' · ');
       if (!encolar({ turnoId, evento: { ...evento }, creado: new Date().toISOString(), titulo, detalle })) {
-        return setError('Sin señal y la tableta no pudo guardar el registro. Anótelo en papel y regístrelo cuando vuelva la señal.');
+        return setError('Sin señal y este equipo no pudo guardar el registro. Anótelo en papel y regístrelo cuando vuelva la señal.');
       }
-      setGuardado(`Sin señal: «${titulo}» quedó guardado en la tableta y se enviará solo cuando vuelva la señal. Puede registrar otro aquí.`);
+      setGuardado(`Sin señal: «${titulo}» quedó guardado en este equipo y se enviará solo cuando vuelva la señal. Puede registrar otro aquí.`);
       setValor(''); setNota(''); setLoteId(''); setEstimada(false); setId(uid());
     };
     if (typeof navigator !== 'undefined' && !navigator.onLine) return guardarSinSenal();
@@ -231,16 +219,10 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
       </div>
 
       <aside className="pl-panel pl-teclado">
-        {tipo !== 'nota' && (<>
-          <small className="pl-teclado-etiqueta">{u.etiqueta}</small>
-          <output className="pl-teclado-pantalla" aria-live="polite">{mostrar(valor)}</output>
-          <div className="pl-teclas">
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map((k) => (
-              <button key={k} type="button" onClick={() => tecla(k)} disabled={k === ',' && !u.decimales}
-                aria-label={k === '⌫' ? 'Borrar' : k === ',' ? 'Coma decimal' : k}>{k}</button>
-            ))}
-          </div>
-        </>)}
+        {tipo !== 'nota' && (
+          <Teclado etiqueta={tipo === 'parada' ? 'Minutos de parada' : tipo === 'humedad' ? 'Humedad medida' : tipo === 'energia' ? 'Lectura del medidor' : esConsumo ? 'Kilos consumidos' : 'Kilos'}
+            sufijo={u.sufijo} valor={valor} decimales={u.decimales} onCambio={(v) => { setError(null); setGuardado(null); setValor(v); }} />
+        )}
         {guardado && <div role="status" className="mensaje-ok pl-guardado-tableta">{guardado}</div>}
         {error && <div role="alert" className="mensaje-error">{error}</div>}
         <button type="button" className="boton pl-boton-grande" onClick={registrar} disabled={pendiente}>

@@ -12,7 +12,7 @@ export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'almacen', nombre: 'Almacén', descripcion: 'Inspección del camión, lotes, balanza y cierre de carga con precinto. Ve el resto sin editar.' },
   { id: 'produccion', nombre: 'Producción', descripcion: 'Registra los lotes producidos y ve el inventario. Ve el resto sin editar.' },
   { id: 'gerencia', nombre: 'Gerencia', descripcion: 'Ve todo y los reportes, sin editar.' },
-  { id: 'planta', nombre: 'Tableta de planta', descripcion: 'Cuenta de la tableta de una línea: solo abre y cierra turnos. Va sola, sin otros perfiles.' },
+  { id: 'planta', nombre: 'Planta (turnos)', descripcion: 'Cuenta de una línea de planta: solo abre, registra y cierra turnos, desde la computadora o el celular. Va sola, sin otros perfiles.' },
 ];
 
 export function nombrePerfil(perfil: string | null | undefined): string {

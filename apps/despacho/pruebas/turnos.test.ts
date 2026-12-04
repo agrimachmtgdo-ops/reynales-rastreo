@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  finTexto, haceTexto, horaConDia, leerLecturas, mensajePin, resumenEventos, textoEvento, turnoAdmiteEventos, turnoOlvidado, unidadesTexto, vencimientoTurno,
+  finTexto, haceTexto, horaConDia, leerLecturas, limpiarNumero, mensajePin, resumenEventos, textoEvento, turnoAdmiteEventos, turnoOlvidado, unidadesTexto, vencimientoTurno,
 } from '../src/lib/turnos.ts';
 
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.append(k, v); return f; };
@@ -106,4 +106,16 @@ test('T0: firmas con el día cuando no es el día del turno; sacos y big bags po
   ]);
   assert.equal(unidadesTexto(r), '10 sacos · 2 big bags');
   assert.equal(unidadesTexto({ sacos: 1, bigBags: 0 }), '1 saco');
+});
+
+test('limpiarNumero: campo numérico del registro (celular o computadora)', () => {
+  assert.equal(limpiarNumero('6.000', false), '6000');
+  assert.equal(limpiarNumero('6 000 kg', false), '6000');
+  assert.equal(limpiarNumero('123456789', false), '1234567');
+  assert.equal(limpiarNumero('12,5', true), '12,5');
+  assert.equal(limpiarNumero('12.5', true), '12,5');
+  assert.equal(limpiarNumero('12,55', true), '12,5');
+  assert.equal(limpiarNumero(',5', true), '0,5');
+  assert.equal(limpiarNumero('8,', true), '8,');
+  assert.equal(limpiarNumero('abc', true), '');
 });

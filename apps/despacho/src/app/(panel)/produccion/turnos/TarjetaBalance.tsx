@@ -25,7 +25,7 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
           <span className="bl-icono" aria-hidden="true">–</span>
           <div className="bl-resumen-texto">
             <p className="bl-titulo"><strong>Todavía no se registró consumo</strong></p>
-            <p>El balance aparece cuando la tableta registra el primer consumo{eventos != null ? `. ${eventos} evento${eventos === 1 ? '' : 's'} en este turno` : ''}.</p>
+            <p>El balance aparece cuando la línea registra el primer consumo{eventos != null ? `. ${eventos} evento${eventos === 1 ? '' : 's'} en este turno` : ''}.</p>
           </div>
         </div>
       </div>
@@ -51,11 +51,11 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
           </>) : b.semaforo === 'incompleto' ? (<>
             <p className="bl-titulo"><strong>Incompleto: falta la humedad de {falta ?? 'entrada o de salida'}</strong>{obs && <span className="bl-obs">{obs}</span>}</p>
             <p>Sin la humedad {falta === 'salida' ? 'del producto que sale' : 'de la soya que entra'} no se puede descontar el agua que se evapora en la extrusora, así que no se juzga la diferencia.
-              {falta === 'salida' ? ' Registre la humedad en la tableta, en la etapa de salida.' : ' La humedad de entrada viene de la recepción de cada lote.'}</p>
+              {falta === 'salida' ? ' Registre la humedad en el turno, en la etapa de salida.' : ' La humedad de entrada viene de la recepción de cada lote.'}</p>
           </>) : (<>
             <p className="bl-titulo"><strong>Diferencia no explicada: {textoDiferencia(b)}</strong>{obs && <span className="bl-obs">{obs}</span>}</p>
             <p>
-              {b.semaforo === 'sin_datos' ? 'El balance aparece cuando la tableta registra consumos.'
+              {b.semaforo === 'sin_datos' ? 'El balance aparece cuando la línea registra consumos.'
                 : `${sem.texto} de ± ${Number(b.tolerancia_pct).toLocaleString('es-BO')} %.`}
               {b.diferencia_ms_kg != null && ` En materia seca: ${n0(Number(b.diferencia_ms_kg))} kg · ${pct(b.diferencia_ms_pct)}.`}
               {referencia && ` ${referencia}`}

@@ -98,7 +98,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
       )}
 
       {lineas.length === 0 ? (
-        <p className="vacio-catalogo">No hay turnos registrados este día. Las líneas los abren desde la tableta.</p>
+        <p className="vacio-catalogo">No hay turnos registrados este día. Las líneas los abren en Producción → Turnos.</p>
       ) : (
         <div className="pd-lineas">
           {lineas.map((b) => {

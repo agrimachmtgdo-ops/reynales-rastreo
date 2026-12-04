@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { envasar } from './acciones';
-import Teclado, { aplicarTecla, leerNumero, mostrarNumero, nuevoUid } from './Teclado';
+import Teclado, { leerNumero, mostrarNumero, nuevoUid } from './Teclado';
 import { PRESENTACIONES, type Presentacion } from '@/lib/turnos';
 
 export interface ProductoEnvasado { id: string; nombre: string; codigo: string | null; clase_tamano: string | null }
@@ -12,7 +12,7 @@ interface Jefe { id: string; nombre: string }
 
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
 
-/** Envasado en la tableta (diseño «Envasado - v1 tableta»): producto, presentación, sacos y PIN del jefe. */
+/** Envasado del turno (diseño «Registro de turnos - v2»): producto, presentación, sacos y PIN del jefe. */
 export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeInicial }: {
   turnoId: string; linea: string; productos: ProductoEnvasado[]; lotes: LoteTurno[]; jefes: Jefe[]; jefeInicial: string;
 }) {
@@ -113,8 +113,8 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
       </div>
 
       <aside className="pl-panel pl-teclado">
-        <Teclado etiqueta={granel ? 'Kilos' : p.unidad} valor={valor} decimales={granel}
-          onTecla={(k) => { setError(null); setValor((v) => aplicarTecla(v, k, granel)); }} />
+        <Teclado etiqueta={granel ? 'Kilos' : `Cantidad de ${p.unidad}`} sufijo={granel ? 'kg' : p.unidad} valor={valor} decimales={granel}
+          onCambio={(v) => { setError(null); setValor(v); }} />
         <div className="pl-firma-envasado">
           <label>Jefe de turno que firma
             <select value={jefeId} onChange={(e) => { setJefeId(e.target.value); setError(null); }}>

@@ -22,7 +22,7 @@ const TITULO: Record<string, { titulo: string; descripcion: string; singular: st
   silos: { titulo: 'Silos', singular: 'silo o almacén', descripcion: 'Dónde se guarda el grano. Solo los marcados para alérgenos reciben productos con maní o sésamo.' },
   motivos: { titulo: 'Motivos', singular: 'motivo', descripcion: 'Motivos de merma (con su destino) y de parada que el jefe de turno elige al registrar.' },
   turnos: { titulo: 'Turnos', singular: 'turno', descripcion: 'Horario de los turnos de la planta. Un turno que pasa la medianoche termina al día siguiente.' },
-  jefes: { titulo: 'Jefes de turno', singular: 'jefe de turno', descripcion: 'Quién firma la apertura y el cierre del turno en la tableta, con su PIN personal de 4 a 6 números. El PIN no se muestra a nadie.' },
+  jefes: { titulo: 'Jefes de turno', singular: 'jefe de turno', descripcion: 'Quién firma la apertura y el cierre del turno, con su PIN personal de 4 a 6 números. El PIN no se muestra a nadie.' },
 };
 
 const kg = (n: unknown) => (n == null ? '' : Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 }));
@@ -95,7 +95,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
             <option value="">— Sin meta del día —</option>
             {productos.filter((p) => p.tipo_material === 'terminado').map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
           </select>
-          <small className="ayuda-campo">La tableta muestra la producción sugerida del día para este producto (Producción → Plan).</small>
+          <small className="ayuda-campo">El registro del turno muestra la producción sugerida del día para este producto (Producción → Plan).</small>
         </label>
         <CasillaActivo f={f} />
       </>);

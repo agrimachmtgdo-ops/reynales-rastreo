@@ -1,15 +1,16 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import MarcoPanel from '@/componentes/MarcoPanel';
 import ColaPlanta from './ColaPlanta';
 
-export const metadata: Metadata = { title: 'Planta · Industrias Reynales' };
+export const metadata: Metadata = { title: 'Turnos · Industrias Reynales' };
 
 /**
- * Sección de la tableta de cada línea (diseño Subframe «Turno en tableta - v1»): botones grandes,
- * sin menú del panel. La usan la cuenta «planta», producción y el administrador.
+ * Registro de turnos de cada línea, dentro del panel (diseño Subframe «Registro de turnos - v2»):
+ * menú lateral en la computadora y barra inferior en el celular. La usan la cuenta «planta»
+ * (solo ve Turnos), producción y el administrador.
  */
 export default async function LayoutPlanta({ children }: { children: React.ReactNode }) {
   const supabase = await crearClienteServidor();
@@ -21,17 +22,8 @@ export default async function LayoutPlanta({ children }: { children: React.React
   ]);
   if (!perfil?.activo || !permisos.operaPlanta) redirect('/');
   return (
-    <div className="pl-app">
-      <header className="pl-barra">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Industrias Reynales" />
-        <Link href="/planta" className="pl-barra-titulo">Turnos de planta</Link>
-        <ColaPlanta />
-        <span className="pl-barra-usuario">{perfil.nombre}</span>
-        {!permisos.soloPlanta && <Link href="/produccion/turnos" className="boton secundario boton-chico">Ir al panel</Link>}
-        <form action="/auth/salir" method="post"><button className="boton secundario boton-chico">Salir</button></form>
-      </header>
-      <main className="pl-contenido">{children}</main>
-    </div>
+    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} arriba={<ColaPlanta />}>
+      <div className="tn-pagina">{children}</div>
+    </MarcoPanel>
   );
 }
