@@ -3,7 +3,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { registrarEvento, type EventoNuevo } from './acciones';
-import type { BotonEvento } from '@/lib/turnos';
+import { encolar } from './cola';
+import { esFaltaDeSenal } from '@/lib/colaPlanta';
+import { BOTONES_EVENTO, type BotonEvento } from '@/lib/turnos';
 
 export interface LoteSilo { id: string; codigo: string; clase: 'materia_prima' | 'aditivo' | 'subproducto'; estado: string; saldo_kg: number; producto: string; proveedor: string | null }
 export interface SiloConsumo { id: string; codigo: string; nombre: string | null; lotes: LoteSilo[] }
@@ -36,7 +38,8 @@ export default function RegistrarEvento({ turnoId, tipo, linea, silos, motivos, 
   silos: SiloConsumo[]; motivos: Opcion[]; etapas: Opcion[]; equipos: Opcion[];
 }) {
   const router = useRouter();
-  const [id] = useState(uid);
+  const [id, setId] = useState(uid);
+  const [guardado, setGuardado] = useState<string | null>(null);
   const [valor, setValor] = useState('');
   const [siloId, setSiloId] = useState<string | null>(silos.length === 1 ? silos[0]!.id : null);
   const [loteId, setLoteId] = useState('');
@@ -73,6 +76,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, silos, motivos, 
 
   const tecla = (k: string) => {
     setError(null);
+    setGuardado(null);
     if (k === '⌫') return setValor((v) => v.slice(0, -1));
     if (k === ',') return setValor((v) => (!u.decimales || v.includes(',') ? v : (v || '0') + ','));
     setValor((v) => {
@@ -107,16 +111,29 @@ export default function RegistrarEvento({ turnoId, tipo, linea, silos, motivos, 
       : tipo === 'energia' ? { uid: id, tipo: 'energia', valor: n, equipo_id: equipoId }
       : { uid: id, tipo: 'nota', nota: nota.trim() };
     if (nota.trim() && tipo !== 'nota') evento.nota = nota.trim();
+    const resumen = tipo === 'nota' ? 'nota' : `${mostrar(valor)} ${u.sufijo}`;
+
+    // Sin señal: queda guardado en la tableta y se envía solo al volver (mismo uid, no se duplica).
+    const guardarSinSenal = () => {
+      const titulo = `${BOTONES_EVENTO.find((b) => b.id === tipo)?.titulo ?? 'Registro'}${tipo === 'nota' ? '' : ` · ${resumen}`}`;
+      const detalle = esConsumo ? silo?.codigo ?? ''
+        : tipo === 'nota' ? nota.trim()
+        : [motivos.find((m) => m.id === motivoId)?.nombre, etapas.find((x) => x.id === etapaId)?.nombre, equipos.find((x) => x.id === equipoId)?.nombre].filter(Boolean).join(' · ');
+      if (!encolar({ turnoId, evento: { ...evento }, creado: new Date().toISOString(), titulo, detalle })) {
+        return setError('Sin señal y la tableta no pudo guardar el registro. Anótelo en papel y regístrelo cuando vuelva la señal.');
+      }
+      setGuardado(`Sin señal: «${titulo}» quedó guardado en la tableta y se enviará solo cuando vuelva la señal. Puede registrar otro aquí.`);
+      setValor(''); setNota(''); setLoteId(''); setEstimada(false); setId(uid());
+    };
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return guardarSinSenal();
     iniciar(async () => {
       try {
         const r = await registrarEvento(turnoId, evento);
         if (!r.ok) return setError(r.mensaje);
-        const resumen = tipo === 'nota' ? 'nota' : `${mostrar(valor)} ${u.sufijo}`;
         router.push(`/planta/${turnoId}?ok=${encodeURIComponent(resumen)}`);
-      } catch {
-        setError(typeof navigator !== 'undefined' && !navigator.onLine
-          ? 'Sin conexión: no se registró. Vuelva a tocar «Registrar» cuando tenga señal; no se duplica.'
-          : 'No se pudo registrar. Vuelva a intentar; no se duplica.');
+      } catch (e) {
+        if (esFaltaDeSenal(e, typeof navigator === 'undefined' || navigator.onLine)) return guardarSinSenal();
+        setError('No se pudo registrar. Vuelva a intentar; no se duplica.');
       }
     });
   }
@@ -218,6 +235,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, silos, motivos, 
             ))}
           </div>
         </>)}
+        {guardado && <div role="status" className="mensaje-ok pl-guardado-tableta">{guardado}</div>}
         {error && <div role="alert" className="mensaje-error">{error}</div>}
         <button type="button" className="boton pl-boton-grande" onClick={registrar} disabled={pendiente}>
           {pendiente ? 'Registrando…' : tipo === 'nota' ? 'Registrar nota' : `Registrar ${n ? `${mostrar(valor)} ${u.sufijo}` : ''}`}

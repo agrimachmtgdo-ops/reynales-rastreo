@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import ColaPlanta from './ColaPlanta';
 
 export const metadata: Metadata = { title: 'Planta · Industrias Reynales' };
 
@@ -25,6 +26,7 @@ export default async function LayoutPlanta({ children }: { children: React.React
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.png" alt="Industrias Reynales" />
         <Link href="/planta" className="pl-barra-titulo">Turnos de planta</Link>
+        <ColaPlanta />
         <span className="pl-barra-usuario">{perfil.nombre}</span>
         {!permisos.soloPlanta && <Link href="/produccion/turnos" className="boton secundario boton-chico">Ir al panel</Link>}
         <form action="/auth/salir" method="post"><button className="boton secundario boton-chico">Salir</button></form>
