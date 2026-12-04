@@ -33,7 +33,7 @@ type Estado = {
   aviso_min: number; escalar_min: number; abierto: boolean; yo_ausente: boolean; puede_configurar: boolean;
 };
 
-const COLUMNAS = 'id, telefono, nombre_perfil, cliente_id, asignado_a, pendiente_desde, ultimo_entrante_en, ultimo_saliente_en, no_leidos, archivada, tipo_contacto, creado_en, clientes(nombre)';
+const COLUMNAS = 'id, telefono, nombre_perfil, cliente_id, asignado_a, pendiente_desde, ultimo_entrante_en, ultimo_saliente_en, no_leidos, archivada, tipo_contacto, creado_en, clientes(nombre:razon_social)';
 const NOMBRE_FILTRO: Record<Filtro, string> = { sin: 'Sin responder', mias: 'Mías', sinasignar: 'Sin asignar', todas: 'Todas', archivo: 'Archivo (historial)' };
 const MOTIVO: Record<string, string> = { automatica: 'por turno', cliente: 'por ser su cliente', tomar: 'la tomó', pasar: 'se la pasaron' };
 
@@ -142,7 +142,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       supabase.from('wa_asignaciones').select('id, de, a, motivo, por, momento').eq('conversacion_id', conv.id).order('momento', { ascending: false }).limit(20),
       supabase.from('wa_tiempos').select('entrante_en, respondido_en, util_en').eq('conversacion_id', conv.id).order('respondido_en', { ascending: false }).limit(1),
       supabase.from('wa_alertas').select('nivel, creado_en, destinatario, pendiente_desde').eq('conversacion_id', conv.id).order('creado_en', { ascending: false }).limit(10),
-      supabase.from('clientes').select('id, nombre').order('nombre').limit(1000),
+      supabase.from('clientes').select('id, nombre:razon_social').order('razon_social').limit(1000),
     ]);
     mensajes = ((m.data ?? []) as Mensaje[]).reverse();
     notas = (n.data ?? []) as Nota[];
