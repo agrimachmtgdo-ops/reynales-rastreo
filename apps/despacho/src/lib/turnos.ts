@@ -52,7 +52,7 @@ export function mensajePin(r: RespuestaPin): string | null {
 
 /**
  * Lecturas de energía escritas en el formulario (campos lectura_<equipo>), como en Bolivia:
- * «48.210» son 48 210 kWh (punto de miles) y «48210,5» lleva coma decimal.
+ * «48.210» y «48,210» son 48 210 kWh (separador de miles) y «48210,5» lleva coma decimal.
  */
 export function leerLecturas(f: FormData): { lecturas: { equipo_id: string; lectura: number }[]; error?: { campo: string } } {
   const lecturas: { equipo_id: string; lectura: number }[] = [];
@@ -60,7 +60,8 @@ export function leerLecturas(f: FormData): { lecturas: { equipo_id: string; lect
     if (!clave.startsWith('lectura_') || typeof valor !== 'string') continue;
     const v = valor.trim().replace(/\s*kwh$/i, '');
     if (!v) return { lecturas, error: { campo: clave } };
-    const n = /^\d{1,3}([.\s]\d{3})+$/.test(v) ? Number(v.replace(/[.\s]/g, ''))
+    // «48.210» y «48,210» (coma seguida de 3 cifras) son miles, igual que los kg; «48210,5» lleva decimal.
+    const n = /^\d{1,3}(?:(?:\.\d{3})+|(?:,\d{3})+|(?:\s\d{3})+)$/.test(v) ? Number(v.replace(/[.,\s]/g, ''))
       : /^\d{1,3}(\.\d{3})+,\d+$/.test(v) ? Number(v.replace(/\./g, '').replace(',', '.'))
       : Number(v.replace(',', '.'));
     if (!Number.isFinite(n) || n < 0) return { lecturas, error: { campo: clave } };
@@ -143,13 +144,13 @@ export function textoEvento(e: EventoTurno): { titulo: string; detalle: string }
 
 export interface ResumenTurno {
   soyaKg: number; aditivosKg: number; subproductoKg: number;
-  envasadoKg: number; envasadoUnidades: number; transferidoKg: number;
+  envasadoKg: number; envasadoUnidades: number; sacos: number; bigBags: number; transferidoKg: number;
   mermaKg: number; mermaEstimadaKg: number; paradaMin: number; paradas: number; eventos: number; anulados: number;
 }
 
-/** Totales del turno sin los eventos anulados (el balance con materia seca llega en la Fase 3). */
-export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clase' | 'minutos' | 'estimada' | 'anulado_en'> & { unidades?: number | null })[]): ResumenTurno {
-  const r: ResumenTurno = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, transferidoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0 };
+/** Totales del turno sin los eventos anulados. */
+export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clase' | 'minutos' | 'estimada' | 'anulado_en'> & { unidades?: number | null; presentacion?: Presentacion | null })[]): ResumenTurno {
+  const r: ResumenTurno = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0 };
   for (const e of eventos) {
     if (e.anulado_en) { r.anulados += 1; continue; }
     r.eventos += 1;
@@ -163,6 +164,8 @@ export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clas
     } else if (e.tipo === 'envasado') {
       r.envasadoKg += kg;
       r.envasadoUnidades += Number(e.unidades ?? 0);
+      if ((e as { presentacion?: Presentacion | null }).presentacion === 'big_bag_1200') r.bigBags += Number(e.unidades ?? 0);
+      else r.sacos += Number(e.unidades ?? 0);
     } else if (e.tipo === 'transferencia') {
       r.transferidoKg += kg;
     } else if (e.tipo === 'parada') {
@@ -175,13 +178,83 @@ export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clas
 
 export const kgTexto = (n: number) => `${n0(n)} kg`;
 
+/** «10 sacos · 2 big bags» (sin sumar sacos con big bags); vacío si no hay unidades. */
+export function unidadesTexto(r: Pick<ResumenTurno, 'sacos' | 'bigBags'>): string {
+  return [r.sacos ? `${r.sacos.toLocaleString('es-BO')} saco${r.sacos === 1 ? '' : 's'}` : '',
+          r.bigBags ? `${r.bigBags.toLocaleString('es-BO')} big bag${r.bigBags === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+}
+
+const HORA = 3_600_000;
+const minutosDe = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+
+/** Instante (ms) en que termina el turno según su horario, en hora de La Paz (UTC−4). La noche termina al día siguiente. */
+export function finTurno(t: Pick<TurnoPlanta, 'fecha' | 'turno'>): number | null {
+  if (!t.turno) return null;
+  const ini = minutosDe(t.turno.hora_inicio), fin = minutosDe(t.turno.hora_fin);
+  return Date.parse(`${t.fecha}T00:00:00Z`) + (fin <= ini ? 86_400_000 : 0) + fin * 60_000 + 4 * HORA;
+}
+
+export type Vencimiento = 'en_hora' | 'por_cerrar' | 'vencido';
+
+/**
+ * Turno abierto después de su hora de fin (T0): «por_cerrar» desde 15 minutos (aviso amarillo, todavía
+ * se registra) y «vencido» desde 2 horas (la base ya no acepta registros: solo se cierra). Tras una
+ * reapertura del administrador hay 2 horas para corregir. Misma regla que turno_rechaza_eventos.
+ */
+export function vencimientoTurno(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'> & { reabierto_en?: string | null },
+                                 ahora = Date.now()): { estado: Vencimiento; fin: number | null; pasadoMin: number } {
+  const fin = finTurno(t);
+  if (t.estado !== 'abierto' || fin == null) return { estado: 'en_hora', fin, pasadoMin: 0 };
+  const pasadoMin = Math.max(0, Math.floor((ahora - fin) / 60_000));
+  if (t.reabierto_en && ahora <= Date.parse(t.reabierto_en) + 2 * HORA) return { estado: 'en_hora', fin, pasadoMin };
+  if (ahora > fin + 2 * HORA) return { estado: 'vencido', fin, pasadoMin };
+  if (ahora >= fin + 15 * 60_000) return { estado: 'por_cerrar', fin, pasadoMin };
+  return { estado: 'en_hora', fin, pasadoMin };
+}
+
+/** Hasta cuándo (ms) el turno acepta registros: 2 horas después del fin o de la reapertura. */
+export function limiteRegistros(t: Pick<TurnoPlanta, 'fecha' | 'turno'> & { reabierto_en?: string | null }): number | null {
+  const fin = finTurno(t);
+  if (fin == null) return null;
+  return Math.max(fin + 2 * HORA, t.reabierto_en ? Date.parse(t.reabierto_en) + 2 * HORA : 0);
+}
+
+/**
+ * ¿El turno acepta registros y anulaciones? Abierto y no vencido, o cerrado hace menos de 2 horas y
+ * todavía dentro de las 2 horas desde su fin (un turno cerrado tarde no abre otra ventana). Igual que la base.
+ */
+export function turnoAdmiteEventos(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno' | 'cerrado_en'> & { reabierto_en?: string | null }, ahora = Date.now()): boolean {
+  if (t.estado === 'abierto') return vencimientoTurno(t, ahora).estado !== 'vencido';
+  if (t.estado !== 'cerrado' || !t.cerrado_en || Date.parse(t.cerrado_en) <= ahora - 2 * HORA) return false;
+  const limite = limiteRegistros(t);
+  return limite == null || ahora <= limite;
+}
+
+/** «hace 2 h 15 min» o «hace 40 min». */
+export function haceTexto(minutos: number): string {
+  const h = Math.floor(minutos / 60), m = minutos % 60;
+  return `hace ${h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`}`;
+}
+
+const diaBolivia = (ms: number) => new Date(ms - 4 * HORA).toISOString().slice(0, 10);
+const diaCorto = (ms: number) =>
+  new Date(ms).toLocaleDateString('es-BO', { weekday: 'short', day: 'numeric', timeZone: ZONA }).replace(/\./g, '').replace(',', '');
+
+/** Hora de una firma o evento; con el día («vie 4 · 04:07») cuando no es el día del turno. */
+export function horaConDia(iso: string | null | undefined, fechaTurno: string): string {
+  if (!iso) return '';
+  const ms = Date.parse(iso);
+  return diaBolivia(ms) === fechaTurno ? horaBolivia(iso) : `${diaCorto(ms)} · ${horaBolivia(iso)}`;
+}
+
+/** «06:00 del viernes 4» (o solo «06:00» si termina el mismo día del turno). */
+export function finTexto(fin: number, fechaTurno: string): string {
+  const hora = horaBolivia(new Date(fin).toISOString());
+  if (diaBolivia(fin) === fechaTurno) return hora;
+  return `${hora} del ${new Date(fin).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', timeZone: ZONA }).replace(',', '')}`;
+}
+
 /** Turno abierto que pasó 2 horas de su hora de fin (se olvidó cerrar). */
-export function turnoOlvidado(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'>, ahora = new Date()): boolean {
-  if (t.estado !== 'abierto' || !t.turno) return false;
-  const [hi, mi] = t.turno.hora_inicio.split(':').map(Number);
-  const [hf, mf] = t.turno.hora_fin.split(':').map(Number);
-  const cruza = hf! * 60 + mf! <= hi! * 60 + mi!;
-  // Hora de fin en La Paz (UTC−4) → instante UTC.
-  const fin = Date.parse(`${t.fecha}T00:00:00Z`) + (cruza ? 86_400_000 : 0) + (hf! * 60 + mf!) * 60_000 + 4 * 3_600_000;
-  return ahora.getTime() > fin + 2 * 3_600_000;
+export function turnoOlvidado(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'> & { reabierto_en?: string | null }, ahora = new Date()): boolean {
+  return vencimientoTurno(t, ahora.getTime()).estado === 'vencido';
 }

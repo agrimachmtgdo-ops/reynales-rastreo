@@ -10,6 +10,17 @@ import { anotarError, colaActual, sacarDeCola, useCola } from './cola';
  * señal, al abrir la pantalla y cada 20 segundos. Un evento que la base rechaza queda
  * marcado con su error (se ve en «Lo registrado» del turno) y no se reintenta.
  */
+const esVersionVieja = (e: unknown) => /server action/i.test(e instanceof Error ? e.message : String(e));
+function recargarUnaVez() {
+  try {
+    const clave = 'reynales.planta.recarga';
+    const antes = Number(window.sessionStorage.getItem(clave) ?? 0);
+    if (Date.now() - antes < 60_000) return;
+    window.sessionStorage.setItem(clave, String(Date.now()));
+  } catch { /* sin almacenamiento: se recarga igual */ }
+  window.location.reload();
+}
+
 export default function ColaPlanta() {
   const router = useRouter();
   const cola = useCola();
@@ -30,6 +41,9 @@ export default function ColaPlanta() {
           if (r.ok) { sacarDeCola(item.evento.uid); enviados += 1; } else anotarError(item.evento.uid, r.mensaje);
         } catch (e) {
           if (esFaltaDeSenal(e, navigator.onLine)) break; // sigue sin señal: se reintenta después
+          // Se publicó una versión nueva del panel: la acción vieja ya no existe. Se recarga la tableta
+          // (una vez por minuto como máximo) y el evento sigue en la cola para enviarse con la versión nueva.
+          if (esVersionVieja(e)) { recargarUnaVez(); break; }
           anotarError(item.evento.uid, 'No se pudo enviar. Revise el registro.');
         }
       }

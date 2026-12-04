@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { SELECT_EVENTO, SELECT_TURNO, horaBolivia, kgTexto, kwh, resumenEventos, tituloTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
+import { SELECT_EVENTO, SELECT_TURNO, horaConDia, kgTexto, kwh, resumenEventos, tituloTurno, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { cerrarTurno } from '../../acciones';
 import CamposFirma from '../../CamposFirma';
 import { SinPendientes } from '../../PendientesTurno';
@@ -28,13 +28,14 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   const equipos = (equ ?? []) as { id: string; nombre: string }[];
   const inicio = new Map(((lect ?? []) as { equipo_id: string; lectura: number }[]).map((l) => [l.equipo_id, Number(l.lectura)]));
   const jefes = (jef ?? []) as { id: string; nombre: string }[];
+  const vencido = vencimientoTurno(t).estado === 'vencido';
 
   return (
     <>
       <header className="pl-turno-cabeza oscuro">
-        <Link href={`/planta/${id}`} className="pl-boton-borde">‹ Seguir registrando</Link>
+        <Link href={`/planta/${id}`} className="pl-boton-borde">{vencido ? '‹ Volver' : '‹ Seguir registrando'}</Link>
         <div>
-          <small>{tituloTurno(t)} · desde {horaBolivia(t.abierto_en)}</small>
+          <small>{tituloTurno(t)} · desde {horaConDia(t.abierto_en, t.fecha)}</small>
           <h1>Cerrar y entregar el turno</h1>
         </div>
       </header>
@@ -47,13 +48,13 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
               <div><small>Entró</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong>
                 <span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
               <div><small>Envasado</small><strong>{kgTexto(r.envasadoKg)}</strong>
-                <span>{r.envasadoUnidades.toLocaleString('es-BO')} sacos o big bags{r.transferidoKg ? ` · subproducto a silo ${kgTexto(r.transferidoKg)}` : ''}</span></div>
+                <span>{[unidadesTexto(r), r.transferidoKg ? `subproducto a silo ${kgTexto(r.transferidoKg)}` : ''].filter(Boolean).join(' · ') || 'Sin envasado'}</span></div>
               <div><small>Mermas</small><strong>{kgTexto(r.mermaKg + r.mermaEstimadaKg)}</strong>
                 <span>{kgTexto(r.mermaKg)} pesadas · {kgTexto(r.mermaEstimadaKg)} estimadas</span></div>
               <div><small>Paradas</small><strong className={r.paradaMin ? 'oro' : undefined}>{r.paradaMin} min</strong>
                 <span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
             </div>
-            <p className="ayuda">El balance con materia seca y semáforo llega en la Fase 3. Aquí solo se muestran los totales registrados.</p>
+            <p className="ayuda">Producción revisa el balance (con materia seca y semáforo) en el panel después del cierre.</p>
             {equipos.length > 0 && (<>
               <h2>Lectura final de energía <Req /></h2>
               <div className="pl-lecturas-cierre">
@@ -72,7 +73,8 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
             </label>
             <h2>Firma del jefe de turno que entrega</h2>
             <CamposFirma jefes={jefes} jefe={jefes.some((j) => j.id === t.jefe_apertura_id) ? t.jefe_apertura_id : undefined} />
-            <p className="ayuda">Al cerrar quedan 2 horas para completar o anular registros. Luego lo aprueba producción; solo administración puede reabrirlo, con motivo.</p>
+            <p className="ayuda">{vencido ? 'El turno está vencido: al cerrarlo ya no se pueden agregar registros.'
+              : 'Hasta 2 horas después de la hora de fin del turno se pueden completar o anular registros.'} Luego lo aprueba producción; solo administración puede reabrirlo, con motivo.</p>
           </div>
       </FormularioAccion>
       </SinPendientes>
