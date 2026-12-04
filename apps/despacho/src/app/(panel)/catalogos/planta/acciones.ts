@@ -31,6 +31,7 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
   if (!nombre) return { mensaje: 'Escriba el nombre.', campo: 'nombre' };
   switch (seccion) {
     case 'proveedores': return { mensaje: 'Los proveedores se guardan con sus tipos.' };
+    case 'jefes': return { mensaje: 'Los jefes de turno se guardan con su PIN.' };
     case 'tipos': {
       const recepcion = texto(f, 'recepcion');
       if (!recepcion || !['soya', 'aditivo', 'otro'].includes(recepcion)) return { mensaje: 'Elija qué recepción usa este tipo.', campo: 'recepcion' };
@@ -136,4 +137,23 @@ export async function guardarProveedor(id: string | null, _: Resultado | null, f
   revalidatePath('/catalogos/planta');
   if (id) redirect('/catalogos/planta?seccion=proveedores&guardado=1');
   return { ok: true, mensaje: 'Proveedor agregado.' };
+}
+
+/** Agrega (id null) o corrige un jefe de turno. El PIN es obligatorio al crear; vacío al editar = no cambia. */
+export async function guardarJefeTurno(id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const nombre = texto(f, 'nombre');
+  if (!nombre || nombre.length < 2) return { ok: false, mensaje: 'Escriba el nombre del jefe de turno.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
+  const pin = texto(f, 'pin');
+  if (!id && !pin) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno.', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+  if (pin && !/^[0-9]{4,6}$/.test(pin)) return { ok: false, mensaje: 'El PIN lleva de 4 a 6 números.', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_jefe_turno', { p_id: id, p_nombre: nombre, p_pin: pin, p_activo: id ? casilla(f, 'activo') : true });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).' };
+    if (error.code === '23505') return { ok: false, mensaje: 'Ya hay un jefe de turno con ese nombre.', campo: 'nombre', errorCampo: 'Nombre repetido.' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta');
+  if (id) redirect('/catalogos/planta?seccion=jefes&guardado=1');
+  return { ok: true, mensaje: 'Jefe de turno agregado. Ya puede firmar en la tableta con su PIN.' };
 }
