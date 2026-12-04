@@ -76,6 +76,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   [[ "$f" == *20270301000100_planta_catalogos.sql ]] && continue
+  [[ "$f" == *20270302000100_recepcion_soya.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -642,4 +643,12 @@ echo "→ ida y vuelta de la reversión de los catálogos de planta"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename in ('productores','silos','lineas_planta','etapas_planta','equipos_planta','motivos_planta','turnos_plantilla')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'productos' and column_name in ('tipo_material','alergeno')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270301000100_planta_catalogos.sql
+echo "→ control de producción F1b: recepción de soya"
+"${PSQL[@]}" -d "$DB" -f migrations/20270302000100_recepcion_soya.sql
+"${PSQL[@]}" -d "$DB" -f tests/163_recepcion_soya.sql
+echo "→ ida y vuelta de la reversión de la recepción de soya"
+"${PSQL[@]}" -d "$DB" -f revertir/20270302000100_recepcion_soya.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'recepciones_planta'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'lotes_producidos' and column_name in ('clase','silo_id')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270302000100_recepcion_soya.sql
 echo "✔ Todas las pruebas pasaron"

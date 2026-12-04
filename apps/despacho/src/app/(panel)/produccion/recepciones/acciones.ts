@@ -1,0 +1,70 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { leerKg } from '@/lib/pesos';
+import { isoDeLocal } from '@/lib/recepciones';
+import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+
+const texto = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+};
+const decimal = (f: FormData, k: string) => {
+  const t = texto(f, k);
+  return t === null ? null : Number(t.replace(',', '.'));
+};
+const malo = (n: number | null) => n === null || !Number.isFinite(n);
+
+function mensaje(error: { code?: string; message: string }) {
+  if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
+    return 'Falta aplicar en Supabase la migración de recepción de soya (20270302000100_recepcion_soya.sql).';
+  }
+  if (error.code === '23505') return error.message.startsWith('Ya existe') ? error.message : 'Ese número de lote ya existe.';
+  return error.message;
+}
+
+/** Registra un camión de soya: crea su lote con el neto físico y vuelve a la ficha. */
+export async function registrarRecepcion(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const bruto = leerKg(texto(f, 'bruto_kg') ?? '');
+  const tara = leerKg(texto(f, 'tara_kg') ?? '');
+  const humedad = decimal(f, 'humedad_pct');
+  const impurezas = decimal(f, 'impurezas_pct');
+  const danado = decimal(f, 'danado_pct');
+  const fecha = texto(f, 'fecha');
+  const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });
+  if (!texto(f, 'productor_id')) return falta('productor_id', 'Elija el productor.');
+  if (!fecha) return falta('fecha', 'Escriba la fecha y hora.');
+  if (!texto(f, 'placa')) return falta('placa', 'Escriba la placa del camión.');
+  if (malo(bruto) || bruto! < 1000 || bruto! > 60000) return falta('bruto_kg', 'El peso bruto va de 1.000 a 60.000 kg.');
+  if (malo(tara) || tara! <= 0 || tara! >= bruto!) return falta('tara_kg', 'La tara debe ser menor que el bruto.');
+  if (malo(humedad) || humedad! < 5 || humedad! > 30) return falta('humedad_pct', 'La humedad va de 5 a 30 %.');
+  if (malo(impurezas) || impurezas! < 0 || impurezas! > 20) return falta('impurezas_pct', 'Las impurezas van de 0 a 20 %.');
+  if (danado !== null && (!Number.isFinite(danado) || danado < 0 || danado > 100)) return falta('danado_pct', 'El grano dañado va de 0 a 100 %.');
+  if (!texto(f, 'silo_id')) return falta('silo_id', 'Elija el silo de destino.');
+
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('registrar_recepcion', {
+    p_datos: {
+      tipo: 'soya', productor_id: texto(f, 'productor_id'), producto_id: texto(f, 'producto_id'), fecha: isoDeLocal(fecha),
+      guia: texto(f, 'guia'), placa: texto(f, 'placa'), chofer: texto(f, 'chofer'), bruto_kg: bruto, tara_kg: tara,
+      humedad_pct: humedad, impurezas_pct: impurezas, danado_pct: danado, silo_id: texto(f, 'silo_id'),
+      codigo: texto(f, 'codigo'), observaciones: texto(f, 'observaciones'),
+    },
+  });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/produccion/recepciones');
+  redirect(`/produccion/recepciones/${data}?nueva=1`);
+}
+
+/** Anula una recepción con motivo: el lote queda en 0. */
+export async function anularRecepcion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 3) return { ok: false, mensaje: 'Escriba el motivo de la anulación.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_recepcion', { p_id: id, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/produccion/recepciones');
+  revalidatePath(`/produccion/recepciones/${id}`);
+  return { ok: true, mensaje: 'Recepción anulada: el lote quedó en 0.' };
+}

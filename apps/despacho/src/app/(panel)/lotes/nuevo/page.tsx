@@ -17,9 +17,9 @@ export default async function NuevoLote({ searchParams }: { searchParams: Promis
   const hoy = hoyBolivia();
   const [{ data: permisos }, { data: productos }, { data: recientes }] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('productos').select('id, nombre, presentacion, vida_util_dias, control_rojo_fenol, control_fisico').eq('activo', true).order('nombre'),
+    supabase.from('productos').select('id, nombre, presentacion, vida_util_dias, control_rojo_fenol, control_fisico').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
     supabase.from('lotes_producidos')
-      .select('id, producto_id, codigo, fecha_produccion, presentacion, unidades_producidas, kg_producidos, nave, estado')
+      .select('id, producto_id, codigo, fecha_produccion, presentacion, unidades_producidas, kg_producidos, nave, estado').eq('clase', 'terminado')
       .order('creado_en', { ascending: false }).limit(100),
   ]);
 

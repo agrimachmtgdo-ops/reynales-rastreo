@@ -1,0 +1,41 @@
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { libroXlsx } from '@/lib/xlsx';
+import { hoyBolivia } from '@/lib/reportes';
+import { formatoHora } from '@/lib/tipos';
+import type { Recepcion } from '@/lib/recepciones';
+
+export const dynamic = 'force-dynamic';
+
+/** Recepciones en Excel desde una fecha (por defecto, los últimos 30 días). */
+export async function GET(peticion: Request) {
+  const hoy = hoyBolivia();
+  const pedido = new URL(peticion.url).searchParams.get('desde');
+  const desde = pedido && /^\d{4}-\d{2}-\d{2}$/.test(pedido)
+    ? pedido : new Date(Date.parse(`${hoy}T00:00:00Z`) - 29 * 86_400_000).toISOString().slice(0, 10);
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.from('recepciones_planta')
+    .select('*, productor:productores(codigo, nombre, zona), producto:productos(nombre), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado)')
+    .gte('fecha', `${desde}T00:00:00-04:00`).order('fecha').limit(10000);
+  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  const filas = (data ?? []) as unknown as Recepcion[];
+  const libro = libroXlsx([{
+    nombre: 'Recepciones',
+    titulo: ['Industrias Reynales · Recepciones de soya', `Desde ${desde.split('-').reverse().join('/')} · kg y %`],
+    encabezado: ['Fecha', 'Lote', 'Productor', 'Código', 'Zona', 'Placa', 'Guía', 'Bruto', 'Tara', 'Neto físico', 'Humedad', 'Impurezas',
+      'Dañado', 'Descuento comercial', 'Silo', 'Saldo del lote', 'Estado', 'Motivo de anulación'],
+    anchos: [14, 13, 26, 10, 14, 11, 11, 10, 10, 12, 10, 10, 9, 14, 9, 12, 10, 28],
+    filas: filas.map((r) => [
+      formatoHora(r.fecha), r.lote?.codigo, r.productor?.nombre, r.productor?.codigo, r.productor?.zona, r.placa, r.guia,
+      Number(r.bruto_kg), Number(r.tara_kg), r.anulada_en ? 0 : Number(r.neto_kg), Number(r.humedad_pct), Number(r.impurezas_pct),
+      r.danado_pct == null ? null : Number(r.danado_pct), r.anulada_en ? 0 : Number(r.descuento_kg), r.silo?.codigo,
+      Number(r.lote?.saldo_kg ?? 0), r.anulada_en ? 'Anulada' : 'Disponible', r.motivo_anulacion,
+    ]),
+  }]);
+  return new Response(new Uint8Array(libro), {
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="recepciones-${hoy}.xlsx"`,
+      'Cache-Control': 'no-store',
+    },
+  });
+}

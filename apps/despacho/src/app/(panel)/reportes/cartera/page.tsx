@@ -89,7 +89,7 @@ export default async function PaginaCartera({ searchParams }: { searchParams: Pr
   const [{ pedidos: datos, borradores, error }, { data: clientes }, { data: productos }, { data: permisos }] = await Promise.all([
     cargarCartera(filtro),
     supabase.from('clientes').select('id, razon_social').order('razon_social'),
-    supabase.from('productos').select('id, nombre').order('nombre'),
+    supabase.from('productos').select('id, nombre').eq('tipo_material', 'terminado').order('nombre'),
     consultarPermisos(supabase),
   ]);
   const hoy = hoyBolivia();

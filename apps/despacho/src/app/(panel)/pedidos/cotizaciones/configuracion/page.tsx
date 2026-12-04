@@ -38,7 +38,7 @@ export default async function PaginaConfiguracionComercial() {
     supabase.rpc('config_comercial', { p_clave: 'proforma_numero_inicial' }),
     supabase.rpc('siguiente_numero_proforma'),
     supabase.from('feriados').select('fecha, nombre').gte('fecha', hoyLaPaz().slice(0, 4) + '-01-01').order('fecha'),
-    supabase.from('productos').select('id, nombre, presentacion, partida_arancelaria').eq('activo', true).order('nombre'),
+    supabase.from('productos').select('id, nombre, presentacion, partida_arancelaria').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
     supabase.from('precios_referencia').select('id, producto_id, incoterm, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, actualizado_en')
       .order('incoterm').order('vigente_desde', { ascending: false }),
     supabase.from('fichas_especificacion').select('producto_id, codigo, version').eq('vigente', true),

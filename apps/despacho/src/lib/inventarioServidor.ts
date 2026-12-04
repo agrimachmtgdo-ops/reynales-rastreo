@@ -15,7 +15,7 @@ export async function cargarDisponibles(supabase: Cliente, productoId: string | 
     : { data: [] as { id: string }[] };
   let consulta = supabase.from('lotes_producidos')
     .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, estado, saldo_unidades, saldo_kg, nave, producto:productos(nombre)')
-    .gt('saldo_kg', 0).limit(300);
+    .eq('clase', 'terminado').gt('saldo_kg', 0).limit(300);
   if (productoId) consulta = consulta.in('producto_id', [productoId, ...(variantes ?? []).map((v) => v.id)]);
   const [{ data }, { data: cfg }] = await Promise.all([
     consulta,

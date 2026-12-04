@@ -58,6 +58,10 @@ export interface Permisos {
   autorizaPrecios: boolean;
   /** Catálogos de planta (productores, líneas, silos, motivos, turnos): administrador, gerencia o producción. */
   editaPlanta: boolean;
+  /** Registra recepciones de soya y aditivos en planta: administrador, producción o almacén. */
+  registraRecepciones: boolean;
+  /** Anula una recepción con motivo: administrador o gerencia. */
+  anulaRecepciones: boolean;
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
@@ -80,5 +84,7 @@ export function permisosDe(valor: unknown): Permisos {
     vePrecios: esAdmin || esComercial || tiene('gerencia'),
     autorizaPrecios: esAdmin || tiene('gerencia'),
     editaPlanta: esAdmin || tiene('gerencia') || tiene('produccion'),
+    registraRecepciones: esAdmin || tiene('produccion') || tiene('almacen'),
+    anulaRecepciones: esAdmin || tiene('gerencia'),
   };
 }
