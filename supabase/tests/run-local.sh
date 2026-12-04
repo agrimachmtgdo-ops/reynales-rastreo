@@ -58,6 +58,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
   [[ "$f" == *20270424000100_whatsapp_w2b.sql ]] && continue
   [[ "$f" == *20270425000100_whatsapp_w2c.sql ]] && continue
+  [[ "$f" == *20270427000100_whatsapp_w2d.sql ]] && continue
   [[ "$f" == *20270423000100_balance_t1b.sql ]] && continue
   [[ "$f" == *20270426000100_turnos_t2a.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
@@ -968,4 +969,12 @@ echo "→ ida y vuelta de la reversión de T2a (los turnos y lotes quedan)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270426000100_turnos_t2a.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno where turno_id = (select turno from public._prueba_t2a) and tipo = 'envasado'" | grep -qx 2
 "${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t2a"
+echo "→ W2d WhatsApp: respuestas rápidas, prospecto rápido y reglas de atención"
+"${PSQL[@]}" -d "$DB" -f migrations/20270427000100_whatsapp_w2d.sql
+"${PSQL[@]}" -d "$DB" -f tests/207_whatsapp_w2d.sql
+if "${PSQL[@]}" -d "$DB" -f revertir/20270427000100_whatsapp_w2d.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con prospectos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.wa_prospectos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270427000100_whatsapp_w2d.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('wa_prospectos', 'wa_respuestas_rapidas')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270427000100_whatsapp_w2d.sql
 echo "✔ Todas las pruebas pasaron"
