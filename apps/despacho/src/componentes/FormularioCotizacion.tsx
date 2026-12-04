@@ -3,18 +3,21 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 import { Req } from './Obligatorio';
-import { guardarCotizacion, type DatosCotizacion } from '@/app/(panel)/pedidos/cotizaciones/acciones';
+import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/app/(panel)/pedidos/cotizaciones/acciones';
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
 import { dinero, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
-import { ayudaIncoterm, precioNeto, sumarDiasHabiles, hoyLaPaz, type Descuento } from '@/lib/cotizaciones';
+import { ayudaIncoterm, precioNeto, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
 export interface ProductoCotizable { id: string; nombre: string; codigo: string | null; presentacion: string | null; partida_arancelaria: string | null; ficha: string | null }
 export interface PrecioReferencia { precio_lista: number | null; precio_piso: number | null; incoterm: string | null; vigente_hasta?: string | null }
 interface Opcion { id: string; nombre: string }
+interface ClienteCotizable extends Opcion { contacto?: string | null }
 interface ErrorForm { campo: string; mensaje: string }
 
 const FRECUENTES = ['CPT', 'FCA', 'FOB'];
+/** En estos Incoterms se entrega en planta: el lugar se propone solo. */
+const EN_PLANTA = ['EXW', 'FCA'];
 const num = (v: string) => {
   const t = v.trim();
   if (!t) return null;
@@ -23,24 +26,40 @@ const num = (v: string) => {
 };
 const aTexto = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
 const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+const kgEnvase = (envase: string | null | undefined) => {
+  const m = envase?.match(/(\d+(?:[.,]\d+)?)\s*kg/i);
+  return m ? Number(m[1]!.replace(',', '.')) : null;
+};
 
-type Campos = 'cliente_id' | 'contacto' | 'producto_id' | 'presentacion' | 'toneladas' | 'tolerancia_pct' | 'incoterm' | 'lugar_id' | 'despacho_desde'
-  | 'despacho_hasta' | 'precio_base' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'medio_pago' | 'seguro'
+type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'despacho_desde'
+  | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'medio_pago' | 'seguro'
   | 'recargo_pct_semana' | 'recargo_tope_pct' | 'validez_dias' | 'proximo_seguimiento' | 'nota_interna';
 
+interface LineaForm {
+  clave: number;
+  producto_id: string;
+  presentacion: string;
+  toneladas: string;
+  tolerancia_pct: string;
+  precio_base: string;
+  descuentos: { concepto: string; tipo: 'monto_t' | 'pct'; valor: string }[];
+}
+let siguienteClave = 1;
+const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, producto_id: '', presentacion: '', toneladas: '', tolerancia_pct: '', precio_base: '', descuentos: [] });
+
 /**
- * Cotización (= proforma), diseño «Nueva cotización - v1»: cuatro bloques y un resumen lateral con el total,
- * el precio neto frente al piso y lo que se adjunta. Guardar deja un borrador; «Emitir» le da número y la fija.
+ * Cotización (= proforma), diseño «Nueva cotización - v3 varios productos»: cliente, entrega, una tabla de productos
+ * (cada uno con toneladas, tolerancia, precio, descuentos y piso) y pago. Al aprobarla, cada producto genera su pedido.
  */
 export default function FormularioCotizacion({
-  id, inicial, descuentosIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados,
+  id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, plantaId,
 }: {
   id: string | null;
   inicial?: Partial<DatosCotizacion>;
-  descuentosIniciales?: Descuento[];
+  lineasIniciales?: LineaCotizacion[];
   /** «138/26» si es una nueva versión de una proforma ya numerada. */
   numeroAnterior?: string | null;
-  clientes: Opcion[];
+  clientes: ClienteCotizable[];
   productos: ProductoCotizable[];
   lugares: Opcion[];
   precios: Record<string, PrecioReferencia>;
@@ -49,20 +68,18 @@ export default function FormularioCotizacion({
   recargo: { pct_semana: number; tope_pct: number };
   siguienteNumero: string;
   feriados: string[];
+  /** Fábrica que se propone como lugar en EXW y FCA. */
+  plantaId?: string | null;
 }) {
   const router = useRouter();
+  const incotermInicial = inicial?.incoterm ?? 'FCA';
   const [d, setD] = useState<Record<Campos, string>>({
     cliente_id: inicial?.cliente_id ?? '',
     contacto: inicial?.contacto ?? '',
-    producto_id: inicial?.producto_id ?? '',
-    presentacion: inicial?.presentacion ?? '',
-    toneladas: aTexto(inicial?.toneladas),
-    tolerancia_pct: aTexto(inicial?.tolerancia_pct),
-    incoterm: inicial?.incoterm ?? 'FCA',
-    lugar_id: inicial?.lugar_id ?? '',
+    incoterm: incotermInicial,
+    lugar_id: inicial?.lugar_id ?? (EN_PLANTA.includes(incotermInicial) && plantaId ? plantaId : ''),
     despacho_desde: inicial?.despacho_desde ?? '',
     despacho_hasta: inicial?.despacho_hasta ?? '',
-    precio_base: aTexto(inicial?.precio_base),
     moneda: inicial?.moneda ?? 'USD',
     terminos_pago: inicial?.terminos_pago ?? 'anticipado',
     anticipo_pct: aTexto(inicial?.anticipo_pct),
@@ -75,52 +92,84 @@ export default function FormularioCotizacion({
     proximo_seguimiento: inicial?.proximo_seguimiento ? inicial.proximo_seguimiento.slice(0, 16) : '',
     nota_interna: inicial?.nota_interna ?? '',
   });
-  const [descuentos, setDescuentos] = useState<{ concepto: string; tipo: 'monto_t' | 'pct'; valor: string }[]>(
-    descuentosIniciales.map((x) => ({ concepto: x.concepto, tipo: x.tipo, valor: aTexto(x.valor) })));
+  const [lineas, setLineas] = useState<LineaForm[]>(() => lineasIniciales.length
+    ? lineasIniciales.map((l) => ({
+      clave: siguienteClave++, producto_id: l.producto_id, presentacion: l.presentacion ?? '', toneladas: aTexto(l.toneladas),
+      tolerancia_pct: aTexto(l.tolerancia_pct), precio_base: aTexto(l.precio_base),
+      descuentos: l.descuentos.map((x) => ({ concepto: x.concepto, tipo: x.tipo, valor: aTexto(x.valor) })),
+    }))
+    : [lineaVacia()]);
   const [errores, setErrores] = useState<ErrorForm[]>([]);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
   const resumen = useRef<HTMLDivElement>(null);
 
   const cambiar = (k: Campos, v: string) => setD((x) => ({ ...x, [k]: v }));
-  const producto = productos.find((p) => p.id === d.producto_id);
-  /** Precio vigente hoy para el producto y el Incoterm elegidos. */
-  const ref = d.producto_id ? precios[`${d.producto_id}|${d.incoterm}`] : undefined;
+  const cambiarLinea = (i: number, cambio: Partial<LineaForm>) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, ...cambio } : l)));
+  const elegirCliente = (v: string) => {
+    const c = clientes.find((x) => x.id === v);
+    // El contacto se toma del cliente si todavía no se escribió otro.
+    setD((x) => ({ ...x, cliente_id: v, contacto: !x.contacto.trim() || clientes.some((y) => y.contacto === x.contacto) ? (c?.contacto ?? '') : x.contacto }));
+  };
+  const elegirIncoterm = (v: string) => setD((x) => ({
+    ...x, incoterm: v,
+    lugar_id: EN_PLANTA.includes(v) && plantaId && !x.lugar_id ? plantaId : !EN_PLANTA.includes(v) && x.lugar_id === plantaId ? '' : x.lugar_id,
+  }));
   const lugar = lugares.find((l) => l.id === d.lugar_id);
-  const ton = num(d.toneladas) ?? 0;
-  const base = num(d.precio_base) ?? 0;
-  const tol = num(d.tolerancia_pct);
-  const desc: Descuento[] = descuentos.map((x) => ({ concepto: x.concepto, tipo: x.tipo, valor: num(x.valor) ?? 0 })).filter((x) => x.valor > 0);
-  const neto = precioNeto(base, desc);
-  const total = neto * ton;
   const moneda = d.moneda === 'BOB' ? 'BOB' : 'USD';
-  const piso = ref?.precio_piso != null ? Number(ref.precio_piso) : null;
-  const bajoPiso = moneda === 'USD' && piso != null && base > 0 && neto < piso;
-  const camiones = ton > 0 ? Math.max(1, Math.ceil(ton / (TONELADAS_POR_CAMION * 1.05))) : 0;
-  const sacos = producto?.presentacion?.match(/(\d+)\s*kg/i) ? Math.round((ton * 1000) / Number(producto.presentacion.match(/(\d+)\s*kg/i)![1])) : null;
+
+  // Cálculo por línea.
+  const calc = lineas.map((l) => {
+    const producto = productos.find((p) => p.id === l.producto_id);
+    const ref = l.producto_id ? precios[`${l.producto_id}|${d.incoterm}`] : undefined;
+    const ton = num(l.toneladas) ?? 0;
+    const base = num(l.precio_base) ?? 0;
+    const desc: Descuento[] = l.descuentos.map((x) => ({ concepto: x.concepto, tipo: x.tipo, valor: num(x.valor) ?? 0 })).filter((x) => x.valor > 0);
+    const neto = precioNeto(base, desc);
+    const piso = ref?.precio_piso != null ? Number(ref.precio_piso) : null;
+    const envase = l.presentacion || producto?.presentacion || null;
+    const kg = kgEnvase(envase);
+    return {
+      producto, ref, ton, base, desc, neto, piso, envase,
+      subtotal: Math.round(neto * ton * 100) / 100,
+      bajoPiso: moneda === 'USD' && piso != null && base > 0 && neto < piso,
+      camiones: ton > 0 ? Math.max(1, Math.ceil(ton / (TONELADAS_POR_CAMION * 1.05))) : 0,
+      sacos: kg ? Math.round((ton * 1000) / kg) : null,
+    };
+  });
+  const totalTon = calc.reduce((t, x) => t + x.ton, 0);
+  const total = Math.round(calc.reduce((t, x) => t + x.subtotal, 0) * 100) / 100;
+  const camionesTotal = calc.reduce((t, x) => t + x.camiones, 0);
+  const bajoPiso = calc.some((x) => x.bajoPiso);
+  const sinPrecio = calc.filter((x) => x.producto && x.piso == null).length;
   const venceHabil = sumarDiasHabiles(hoyLaPaz(), Number(d.validez_dias) || validez, new Set(feriados));
   // La validez no pasa del último día de despacho (la base de datos la corta igual al emitir).
   const vence = d.despacho_hasta && d.despacho_hasta < venceHabil ? d.despacho_hasta : venceHabil;
   const venceCortada = vence !== venceHabil;
+  const unidad = moneda === 'USD' ? 'USD' : 'Bs';
 
   function validar(): ErrorForm[] {
     const e: ErrorForm[] = [];
     if (!d.cliente_id) e.push({ campo: 'cliente_id', mensaje: 'Elija el cliente.' });
-    if (!d.producto_id) e.push({ campo: 'producto_id', mensaje: 'Elija el producto.' });
-    if (!(ton > 0)) e.push({ campo: 'toneladas', mensaje: 'Anote las toneladas.' });
+    lineas.forEach((l, i) => {
+      const n = lineas.length > 1 ? `Producto ${i + 1}: ` : '';
+      const c = calc[i]!;
+      if (!l.producto_id) e.push({ campo: `producto-${i}`, mensaje: `${n}elija el producto.` });
+      if (!(c.ton > 0)) e.push({ campo: `toneladas-${i}`, mensaje: `${n}anote las toneladas.` });
+      if (!(c.base > 0)) e.push({ campo: `precio-${i}`, mensaje: `${n}anote el precio base por tonelada.` });
+      if (c.base > 0 && c.neto <= 0) e.push({ campo: `precio-${i}`, mensaje: `${n}los descuentos dejan el precio en cero o menos.` });
+      l.descuentos.forEach((x, k) => {
+        if ((x.concepto.trim() || x.valor.trim()) && (x.concepto.trim().length < 2 || !((num(x.valor) ?? 0) > 0))) {
+          e.push({ campo: `descuento-${i}-${k}`, mensaje: `${n}descuento ${k + 1}: complete el concepto y el valor.` });
+        }
+      });
+    });
     if (!d.lugar_id) e.push({ campo: 'lugar_id', mensaje: 'Elija el lugar de entrega.' });
     if (!d.despacho_hasta) e.push({ campo: 'despacho_hasta', mensaje: 'Anote hasta qué fecha se despacha.' });
     if (d.despacho_desde && d.despacho_hasta && d.despacho_desde > d.despacho_hasta) e.push({ campo: 'despacho_desde', mensaje: '«Desde» no puede ser posterior a «Hasta».' });
     const hoy = hoyLaPaz();
     if (d.despacho_desde && d.despacho_desde < hoy) e.push({ campo: 'despacho_desde', mensaje: 'El despacho no puede empezar antes de hoy (la proforma se emite con fecha de hoy o posterior).' });
     if (d.despacho_hasta && d.despacho_hasta < hoy) e.push({ campo: 'despacho_hasta', mensaje: 'El despacho no puede terminar antes de hoy.' });
-    if (!(base > 0)) e.push({ campo: 'precio_base', mensaje: 'Anote el precio base por tonelada.' });
-    if (base > 0 && neto <= 0) e.push({ campo: 'precio_base', mensaje: 'Los descuentos dejan el precio en cero o menos.' });
-    descuentos.forEach((x, i) => {
-      if ((x.concepto.trim() || x.valor.trim()) && (x.concepto.trim().length < 2 || !((num(x.valor) ?? 0) > 0))) {
-        e.push({ campo: `descuento-${i}`, mensaje: `Descuento ${i + 1}: complete el concepto y el valor.` });
-      }
-    });
     if (d.terminos_pago === 'anticipo_y_saldo') {
       const a = num(d.anticipo_pct);
       if (a == null || a <= 0 || a >= 100) e.push({ campo: 'anticipo_pct', mensaje: 'El anticipo va entre 1 % y 99 %.' });
@@ -136,18 +185,21 @@ export default function FormularioCotizacion({
     setErrores(e);
     if (e.length) { setTimeout(() => resumen.current?.focus(), 0); return; }
     if (emitir && !window.confirm(bajoPiso
-      ? 'El precio neto queda bajo el piso: la cotización pasa a gerencia para su autorización (si usted es administrador o gerencia, se guarda y la emite desde la ficha anotando el motivo). ¿Continuar?'
+      ? 'Hay un producto con precio neto bajo el piso: la cotización pasa a gerencia para su autorización (si usted es administrador o gerencia, se guarda y la emite desde la ficha anotando el motivo). ¿Continuar?'
       : 'Al emitir recibe su número y los datos quedan fijos (para cambiarlos se crea otra versión). ¿Emitir?')) return;
     const datos: DatosCotizacion = {
-      cliente_id: d.cliente_id, contacto: d.contacto.trim() || null, producto_id: d.producto_id, presentacion: d.presentacion.trim() || null,
-      toneladas: ton, tolerancia_pct: tol, incoterm: d.incoterm, lugar_id: d.lugar_id, despacho_desde: d.despacho_desde || null,
-      despacho_hasta: d.despacho_hasta, precio_base: base, moneda, terminos_pago: d.terminos_pago, anticipo_pct: num(d.anticipo_pct),
-      saldo_dias: num(d.saldo_dias), medio_pago: d.medio_pago, seguro: d.seguro, recargo_pct_semana: num(d.recargo_pct_semana),
-      recargo_tope_pct: num(d.recargo_tope_pct), validez_dias: num(d.validez_dias),
+      cliente_id: d.cliente_id, contacto: d.contacto.trim() || null, incoterm: d.incoterm, lugar_id: d.lugar_id,
+      despacho_desde: d.despacho_desde || null, despacho_hasta: d.despacho_hasta, moneda, terminos_pago: d.terminos_pago,
+      anticipo_pct: num(d.anticipo_pct), saldo_dias: num(d.saldo_dias), medio_pago: d.medio_pago, seguro: d.seguro,
+      recargo_pct_semana: num(d.recargo_pct_semana), recargo_tope_pct: num(d.recargo_tope_pct), validez_dias: num(d.validez_dias),
       proximo_seguimiento: d.proximo_seguimiento ? new Date(d.proximo_seguimiento).toISOString() : null, nota_interna: d.nota_interna.trim() || null,
     };
+    const filas: LineaGuardar[] = lineas.map((l, i) => ({
+      producto_id: l.producto_id, presentacion: l.presentacion.trim() || null, toneladas: calc[i]!.ton,
+      tolerancia_pct: num(l.tolerancia_pct), precio_base: calc[i]!.base, descuentos: calc[i]!.desc,
+    }));
     iniciar(async () => {
-      const r = await guardarCotizacion(id, datos, desc, emitir);
+      const r = await guardarCotizacion(id, datos, filas, emitir);
       if (r.ok) router.push(`/pedidos/cotizaciones/${r.id}`);
       else {
         setMensaje(r.mensaje);
@@ -158,11 +210,10 @@ export default function FormularioCotizacion({
   const alEnviar = (ev: FormEvent<HTMLFormElement>) => { ev.preventDefault(); enviar(false); };
   const err = (campo: string) => errores.find((x) => x.campo === campo)?.mensaje;
   const aviso = (campo: string) => (err(campo) ? <span className="error-campo" id={`error-${campo}`}>{err(campo)}</span> : null);
-  const p = (campo: Campos) => ({
-    id: campo, name: campo, value: d[campo],
-    'aria-invalid': err(campo) ? true : undefined, 'aria-describedby': err(campo) ? `error-${campo}` : undefined,
-  });
+  const inv = (campo: string) => ({ 'aria-invalid': err(campo) ? true : undefined, 'aria-describedby': err(campo) ? `error-${campo}` : undefined });
+  const p = (campo: Campos) => ({ id: campo, name: campo, value: d[campo], ...inv(campo) });
   const ayuda = ayudaIncoterm(d.incoterm, lugar?.nombre ?? '');
+  const cifra = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return (
     <form onSubmit={alEnviar} noValidate className="formulario-pedido formulario-cotizacion">
@@ -176,10 +227,10 @@ export default function FormularioCotizacion({
         )}
 
         <fieldset className="seccion-pedido">
-          <legend><span className="paso-cotizacion" aria-hidden="true">1</span><span><strong>Cliente y producto</strong></span></legend>
+          <legend><span className="paso-cotizacion" aria-hidden="true">1</span><span><strong>Cliente</strong></span></legend>
           <div className="rejilla rejilla-cot-1">
             <label>Cliente <Req />
-              <select {...p('cliente_id')} onChange={(e) => cambiar('cliente_id', e.target.value)} disabled={!!numeroAnterior}>
+              <select {...p('cliente_id')} onChange={(e) => elegirCliente(e.target.value)} disabled={!!numeroAnterior}>
                 <option value="">Seleccione…</option>
                 {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
               </select>
@@ -187,27 +238,7 @@ export default function FormularioCotizacion({
             </label>
             <label>Contacto
               <input {...p('contacto')} maxLength={120} placeholder="Ej. Juana Quispe" onChange={(e) => cambiar('contacto', e.target.value)} />
-            </label>
-          </div>
-          <div className="rejilla rejilla-cot-2">
-            <label>Producto <Req />
-              <select {...p('producto_id')} onChange={(e) => { cambiar('producto_id', e.target.value); const r = precios[`${e.target.value}|${d.incoterm}`]; if (r?.precio_lista && !d.precio_base) cambiar('precio_base', aTexto(r.precio_lista)); }}>
-                <option value="">Seleccione…</option>
-                {productos.map((x) => <option key={x.id} value={x.id}>{etiquetaProducto(x)}</option>)}
-              </select>
-              {aviso('producto_id') ?? (producto && (
-                <span className="ayuda-campo">
-                  {producto.partida_arancelaria ? `NANDINA ${producto.partida_arancelaria}` : 'Sin partida NANDINA en Catálogos'}
-                  {' · '}{producto.ficha ? 'la ficha técnica se adjunta sola' : 'sin ficha técnica cargada'}
-                </span>
-              ))}
-            </label>
-            <label>Toneladas <Req />
-              <input {...p('toneladas')} inputMode="decimal" placeholder="Ej. 29" onChange={(e) => cambiar('toneladas', e.target.value)} />
-              {aviso('toneladas') ?? (camiones > 0 && <span className="ayuda-campo">{plural(camiones, 'camión', 'camiones')}{sacos ? ` · ${sacos.toLocaleString('es-BO')} sacos` : ''}</span>)}
-            </label>
-            <label>Tolerancia (± %)
-              <input {...p('tolerancia_pct')} inputMode="decimal" placeholder="Ej. 5" onChange={(e) => cambiar('tolerancia_pct', e.target.value)} />
+              <span className="ayuda-campo">{clientes.find((c) => c.id === d.cliente_id)?.contacto ? 'Tomado del cliente · puede cambiarlo' : 'El cliente no tiene contacto cargado en Catálogos'}</span>
             </label>
           </div>
         </fieldset>
@@ -219,9 +250,9 @@ export default function FormularioCotizacion({
               <span className="etiqueta-campo">Incoterm 2020</span>
               <div className="segmento-incoterm" role="radiogroup" aria-label="Incoterm">
                 {FRECUENTES.map((i) => (
-                  <button key={i} type="button" role="radio" aria-checked={d.incoterm === i} className={d.incoterm === i ? 'activo' : undefined} onClick={() => cambiar('incoterm', i)}>{i}</button>
+                  <button key={i} type="button" role="radio" aria-checked={d.incoterm === i} className={d.incoterm === i ? 'activo' : undefined} onClick={() => elegirIncoterm(i)}>{i}</button>
                 ))}
-                <select aria-label="Otro Incoterm" value={FRECUENTES.includes(d.incoterm) ? '' : d.incoterm} onChange={(e) => e.target.value && cambiar('incoterm', e.target.value)}>
+                <select aria-label="Otro Incoterm" value={FRECUENTES.includes(d.incoterm) ? '' : d.incoterm} onChange={(e) => e.target.value && elegirIncoterm(e.target.value)}>
                   <option value="">Otro…</option>
                   {INCOTERMS.filter((i) => !FRECUENTES.includes(i)).map((i) => <option key={i} value={i}>{i}</option>)}
                 </select>
@@ -232,7 +263,7 @@ export default function FormularioCotizacion({
                 <option value="">Seleccione…</option>
                 {lugares.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
               </select>
-              {aviso('lugar_id')}
+              {aviso('lugar_id') ?? (EN_PLANTA.includes(d.incoterm) && plantaId && d.lugar_id === plantaId && <span className="ayuda-campo ayuda-verde">En {d.incoterm} se elige sola la planta · puede cambiarla</span>)}
             </label>
             <label>Despacho desde
               <input {...p('despacho_desde')} type="date" onChange={(e) => cambiar('despacho_desde', e.target.value)} />
@@ -248,47 +279,88 @@ export default function FormularioCotizacion({
 
         <fieldset className="seccion-pedido">
           <legend className="leyenda-con-nota">
-            <span className="paso-cotizacion" aria-hidden="true">3</span><span><strong>Precio y descuentos</strong></span>
-            {ref && (ref.precio_lista || ref.precio_piso) && (
-              <small className="referencia-precio">Referencia de lista: {ref.precio_lista ? `USD ${Number(ref.precio_lista).toLocaleString('es-BO')} /t` : '—'}{ref.incoterm ? ` ${ref.incoterm}` : ''}{ref.precio_piso ? ` · piso USD ${Number(ref.precio_piso).toLocaleString('es-BO')}` : ''}{ref.vigente_hasta ? ` · vigente hasta el ${ref.vigente_hasta.split('-').reverse().join('/')}` : ''}</small>
-            )}
+            <span className="paso-cotizacion" aria-hidden="true">3</span><span><strong>Productos y precios</strong></span>
+            <span className="moneda-cot">
+              <select aria-label="Moneda" {...p('moneda')} onChange={(e) => cambiar('moneda', e.target.value)}><option value="USD">USD</option><option value="BOB">Bs</option></select>
+              <small className="referencia-precio">{tipoCambio ? `T/C ${tipoCambio.toLocaleString('es-BO', { minimumFractionDigits: 2 })} Bs (se congela al emitir)` : 'Sin tipo de cambio cargado'}</small>
+            </span>
           </legend>
-          <div className="rejilla rejilla-cot-precio">
-            <label>Precio base por tonelada <Req />
-              <span className="campo-unidad campo-prefijo"><span aria-hidden="true">{moneda === 'USD' ? 'USD' : 'Bs'}</span>
-                <input {...p('precio_base')} inputMode="decimal" placeholder="Ej. 400" onChange={(e) => cambiar('precio_base', e.target.value)} />
-              </span>
-              {aviso('precio_base')}
-            </label>
-            <label>Moneda
-              <select {...p('moneda')} onChange={(e) => cambiar('moneda', e.target.value)}><option value="USD">USD</option><option value="BOB">Bs</option></select>
-            </label>
-            <label>Tipo de cambio del día
-              <input readOnly value={tipoCambio ? `${tipoCambio.toLocaleString('es-BO', { minimumFractionDigits: 2 })} Bs por USD` : 'Sin cargar'} className="solo-lectura" />
-              <span className="ayuda-campo">Se congela al emitir.</span>
-            </label>
-          </div>
-          <div className="descuentos-cotizacion">
-            <span className="etiqueta-campo">Descuentos por calidad o humedad</span>
-            {descuentos.map((x, i) => (
-              <div className="fila-descuento" key={i} id={`descuento-${i}`}>
-                <input aria-label={`Concepto del descuento ${i + 1}`} value={x.concepto} maxLength={120} placeholder="Ej. Humedad sobre 12 % (pactado con el cliente)"
-                  onChange={(e) => setDescuentos((l) => l.map((y, j) => (j === i ? { ...y, concepto: e.target.value } : y)))} />
-                <input aria-label={`Valor del descuento ${i + 1}`} value={x.valor} inputMode="decimal" placeholder="5"
-                  onChange={(e) => setDescuentos((l) => l.map((y, j) => (j === i ? { ...y, valor: e.target.value } : y)))} />
-                <select aria-label={`Tipo del descuento ${i + 1}`} value={x.tipo}
-                  onChange={(e) => setDescuentos((l) => l.map((y, j) => (j === i ? { ...y, tipo: e.target.value as 'monto_t' | 'pct' } : y)))}>
-                  <option value="monto_t">{moneda === 'USD' ? 'USD' : 'Bs'} /t</option><option value="pct">%</option>
-                </select>
-                <span className="efecto-descuento">
-                  {(num(x.valor) ?? 0) > 0 && ton > 0 ? `− ${dinero((x.tipo === 'pct' ? (base * (num(x.valor) ?? 0)) / 100 : num(x.valor) ?? 0) * ton, moneda)}` : ''}
-                </span>
-                <button type="button" className="boton-quitar" aria-label={`Quitar descuento ${i + 1}`} onClick={() => setDescuentos((l) => l.filter((_, j) => j !== i))}>×</button>
-              </div>
-            ))}
-            {descuentos.length < 6 && (
-              <button type="button" className="boton-enlace" onClick={() => setDescuentos((l) => [...l, { concepto: '', tipo: 'monto_t', valor: '' }])}>+ Agregar descuento ({moneda === 'USD' ? 'USD' : 'Bs'} /t o %)</button>
-            )}
+          <div className="tabla-lineas-cot">
+            <div className="cabeza-lineas-cot" aria-hidden="true">
+              <span>Producto</span><span>Toneladas</span><span>Tolerancia ± %</span><span>Precio base /t</span><span>Neto /t</span><span>Subtotal</span>
+            </div>
+            {lineas.map((l, i) => {
+              const c = calc[i]!;
+              const n = lineas.length > 1 ? ` del producto ${i + 1}` : '';
+              return (
+                <div className="linea-cot" key={l.clave}>
+                  <select id={`producto-${i}`} aria-label={`Producto${n}`} value={l.producto_id} {...inv(`producto-${i}`)}
+                    onChange={(e) => {
+                      const r = precios[`${e.target.value}|${d.incoterm}`];
+                      cambiarLinea(i, { producto_id: e.target.value, presentacion: '', ...(r?.precio_lista && !l.precio_base ? { precio_base: aTexto(r.precio_lista) } : {}) });
+                    }}>
+                    <option value="">Elija el producto…</option>
+                    {productos.map((x) => <option key={x.id} value={x.id}>{etiquetaProducto(x)}</option>)}
+                  </select>
+                  {aviso(`producto-${i}`)}
+                  <div className="numeros-linea-cot">
+                    <span className="dato-linea-cot">
+                      {c.producto ? (
+                        <>
+                          {c.producto.partida_arancelaria ? `NANDINA ${c.producto.partida_arancelaria}` : 'Sin NANDINA'}
+                          {' · '}{c.producto.ficha ? `ficha v${c.producto.ficha}` : <span className="texto-alerta">sin ficha técnica</span>}
+                          {c.camiones > 0 && ` · ${plural(c.camiones, 'camión', 'camiones')}`}{c.sacos ? ` · ${c.sacos.toLocaleString('es-BO')} sacos` : ''}
+                        </>
+                      ) : 'Elija el producto para ver su precio de lista'}
+                    </span>
+                    <input id={`toneladas-${i}`} aria-label={`Toneladas${n}`} inputMode="decimal" placeholder="29" value={l.toneladas} {...inv(`toneladas-${i}`)}
+                      onChange={(e) => cambiarLinea(i, { toneladas: e.target.value })} />
+                    <input aria-label={`Tolerancia${n} (± %)`} inputMode="decimal" placeholder="5" value={l.tolerancia_pct}
+                      onChange={(e) => cambiarLinea(i, { tolerancia_pct: e.target.value })} />
+                    <input id={`precio-${i}`} aria-label={`Precio base por tonelada${n}`} inputMode="decimal" placeholder="400" value={l.precio_base} {...inv(`precio-${i}`)}
+                      onChange={(e) => cambiarLinea(i, { precio_base: e.target.value })} />
+                    <strong className="cifra-linea-cot">{c.neto > 0 ? cifra(c.neto) : '—'}</strong>
+                    <strong className="cifra-linea-cot">{c.subtotal > 0 ? cifra(c.subtotal) : '—'}</strong>
+                  </div>
+                  {aviso(`toneladas-${i}`)}{aviso(`precio-${i}`)}
+                  {l.descuentos.map((x, k) => (
+                    <div className="fila-descuento" key={k} id={`descuento-${i}-${k}`}>
+                      <input aria-label={`Concepto del descuento ${k + 1}${n}`} value={x.concepto} maxLength={120} placeholder="Ej. Humedad sobre 12 % (pactado con el cliente)"
+                        onChange={(e) => cambiarLinea(i, { descuentos: l.descuentos.map((y, j) => (j === k ? { ...y, concepto: e.target.value } : y)) })} />
+                      <input aria-label={`Valor del descuento ${k + 1}${n}`} value={x.valor} inputMode="decimal" placeholder="5"
+                        onChange={(e) => cambiarLinea(i, { descuentos: l.descuentos.map((y, j) => (j === k ? { ...y, valor: e.target.value } : y)) })} />
+                      <select aria-label={`Tipo del descuento ${k + 1}${n}`} value={x.tipo}
+                        onChange={(e) => cambiarLinea(i, { descuentos: l.descuentos.map((y, j) => (j === k ? { ...y, tipo: e.target.value as 'monto_t' | 'pct' } : y)) })}>
+                        <option value="monto_t">{unidad} /t</option><option value="pct">%</option>
+                      </select>
+                      <span className="efecto-descuento">
+                        {(num(x.valor) ?? 0) > 0 && c.ton > 0 ? `− ${dinero((x.tipo === 'pct' ? (c.base * (num(x.valor) ?? 0)) / 100 : num(x.valor) ?? 0) * c.ton, moneda)}` : ''}
+                      </span>
+                      <button type="button" className="boton-quitar" aria-label={`Quitar descuento ${k + 1}${n}`}
+                        onClick={() => cambiarLinea(i, { descuentos: l.descuentos.filter((_, j) => j !== k) })}>×</button>
+                    </div>
+                  ))}
+                  <div className="pie-linea-cot">
+                    {l.descuentos.length < 6 && (
+                      <button type="button" className="boton-enlace" onClick={() => cambiarLinea(i, { descuentos: [...l.descuentos, { concepto: '', tipo: 'monto_t', valor: '' }] })}>
+                        + Descuento por calidad o humedad
+                      </button>
+                    )}
+                    {c.producto && (c.piso == null
+                      ? <span className="texto-alerta">Sin precio vigente para {d.incoterm} · <Link href="/pedidos/cotizaciones/configuracion#precios">Cargar en lista de precios</Link></span>
+                      : <span className={c.bajoPiso ? 'texto-error' : 'texto-ok'}>
+                        Lista {c.ref?.precio_lista != null ? Number(c.ref.precio_lista).toLocaleString('es-BO') : '—'} · piso {c.piso.toLocaleString('es-BO')} · {c.bajoPiso ? 'bajo el piso' : 'sobre el piso'}
+                      </span>)}
+                    {lineas.length > 1 && <button type="button" className="boton-enlace texto-error" onClick={() => setLineas((ls) => ls.filter((_, j) => j !== i))}>Quitar</button>}
+                  </div>
+                </div>
+              );
+            })}
+            <div className="pie-tabla-lineas-cot">
+              {lineas.length < 20 && <button type="button" className="boton-agregar-linea" onClick={() => setLineas((ls) => [...ls, lineaVacia()])}>+ Agregar producto</button>}
+              <span>{plural(lineas.length, 'producto', 'productos')} · {totalTon.toLocaleString('es-BO')} t{camionesTotal ? ` · ${plural(camionesTotal, 'camión', 'camiones')}` : ''}</span>
+              <strong>Total {total > 0 ? dinero(total, moneda, 2) : '—'}</strong>
+            </div>
           </div>
         </fieldset>
 
@@ -355,24 +427,30 @@ export default function FormularioCotizacion({
           <div className="cabeza-total" aria-live="polite">
             <span>Total de la oferta</span>
             <strong>{total > 0 ? dinero(total, moneda, 2) : '—'}</strong>
-            <small>{ton > 0 && neto > 0 ? `${ton.toLocaleString('es-BO')} t × ${dinero(neto, moneda)} /t neto${moneda === 'USD' && tipoCambio ? ` · ${dinero(total * tipoCambio, 'BOB')} (referencia)` : ''}` : 'Complete toneladas y precio'}</small>
+            <small>{total > 0
+              ? `${plural(lineas.length, 'producto', 'productos')} · ${totalTon.toLocaleString('es-BO')} t${moneda === 'USD' && tipoCambio ? ` · ${dinero(total * tipoCambio, 'BOB')} (referencia)` : ''}`
+              : 'Complete toneladas y precio'}</small>
           </div>
           <dl className="desglose-precio">
-            <div><dt>Precio base</dt><dd>{base > 0 ? `${dinero(base, moneda, 2)} /t` : '—'}</dd></div>
-            {desc.map((x, i) => (
-              <div key={i} className="linea-descuento"><dt>{x.concepto || `Descuento ${i + 1}`}</dt>
-                <dd>− {x.tipo === 'pct' ? `${x.valor.toLocaleString('es-BO')} %` : `${dinero(x.valor, moneda, 2)} /t`}</dd></div>
+            {calc.map((c, i) => (
+              <div key={lineas[i]!.clave}><dt>{c.producto ? `${c.producto.nombre} · ${c.ton.toLocaleString('es-BO')} t` : `Producto ${i + 1}`}</dt>
+                <dd>{c.subtotal > 0 ? dinero(c.subtotal, moneda, 2) : '—'}</dd></div>
             ))}
-            <div className="linea-neto"><dt>Precio neto</dt><dd>{neto > 0 ? `${dinero(neto, moneda, 2)} /t` : '—'}</dd></div>
-            <div className="linea-piso"><dt>Frente a la lista</dt>
-              <dd className={bajoPiso ? 'bajo-piso' : piso != null ? 'sobre-piso' : undefined}>
-                {piso == null ? `Sin precio vigente para ${d.incoterm || 'este Incoterm'}` : bajoPiso ? `Bajo el piso (${piso.toLocaleString('es-BO')}): espera a gerencia` : 'Sobre el piso, no requiere aprobación'}
+            <div className="linea-piso linea-neto"><dt>Frente a la lista</dt>
+              <dd className={bajoPiso ? 'bajo-piso' : sinPrecio ? 'sin-precio' : 'sobre-piso'}>
+                {bajoPiso ? 'Un producto bajo el piso: espera a gerencia'
+                  : sinPrecio ? `${plural(sinPrecio, 'producto', 'productos')} sin precio de lista`
+                  : 'Sobre el piso, no requiere aprobación'}
               </dd></div>
           </dl>
           <div className="adjuntos-resumen">
             <strong>Se adjuntan a la proforma</strong>
-            <p>{producto ? (producto.ficha ? `Ficha técnica de ${producto.nombre.toLowerCase()} (${producto.ficha})` : `Sin ficha técnica de ${producto.nombre.toLowerCase()}`) : 'La ficha técnica del producto'}</p>
-            <p>Al aprobarla, el contrato N.º {numeroAnterior ?? siguienteNumero} se genera con estos mismos datos.</p>
+            {calc.filter((c) => c.producto).map((c, i) => (
+              <p key={i} className={c.producto!.ficha ? undefined : 'texto-alerta'}>
+                {c.producto!.ficha ? `Ficha técnica de ${c.producto!.nombre} (v${c.producto!.ficha})` : `${c.producto!.nombre} no tiene ficha técnica`}
+              </p>
+            ))}
+            <p>Al aprobarla, el contrato N.º {numeroAnterior ?? siguienteNumero} se genera con estos datos{lineas.length > 1 ? ` y «Generar pedidos» crea ${lineas.length} pedidos, uno por producto` : ''}.</p>
           </div>
           <div className="acciones-resumen acciones-cotizacion">
             <button type="button" className="boton" disabled={pendiente} onClick={() => enviar(true)}>

@@ -79,6 +79,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270301000100_planta_catalogos.sql ]] && continue
   [[ "$f" == *20270302000100_recepcion_soya.sql ]] && continue
   [[ "$f" == *20270310000100_plantilla_contrato_v2.sql ]] && continue
+  [[ "$f" == *20270320000100_cotizacion_lineas.sql ]] && continue
   [[ "$f" == *20270303000100_recepcion_aditivos.sql ]] && continue
   [[ "$f" == *20270311000100_proveedores_planta.sql ]] && continue
   [[ "$f" == *20270312000100_turnos_planta.sql ]] && continue
@@ -701,4 +702,14 @@ echo "→ ida y vuelta de la reversión de eventos"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'eventos_turno'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('movimientos_lote','lineas_planta') and column_name in ('evento_turno_id','producto_id')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270313000100_eventos_turno.sql
+echo "→ cotización con varios productos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270320000100_cotizacion_lineas.sql
+"${PSQL[@]}" -d "$DB" -f tests/191_cotizacion_lineas.sql
+echo "→ ida y vuelta de la reversión (se niega con varias líneas; sin ellas, vuelve)"
+! "${PSQL[@]}" -d "$DB" -f revertir/20270320000100_cotizacion_lineas.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "delete from public.cotizacion_lineas where orden > 1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270320000100_cotizacion_lineas.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'cotizacion_lineas'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'guardar_cotizacion' and pronargs = 3" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270320000100_cotizacion_lineas.sql
 echo "✔ Todas las pruebas pasaron"

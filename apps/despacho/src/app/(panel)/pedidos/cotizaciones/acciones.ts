@@ -29,19 +29,23 @@ const refrescar = (id?: string) => {
 };
 
 export interface DatosCotizacion {
-  cliente_id: string; contacto: string | null; producto_id: string; presentacion: string | null;
-  toneladas: number; tolerancia_pct: number | null; incoterm: string; lugar_id: string;
-  despacho_desde: string | null; despacho_hasta: string; precio_base: number; moneda: 'USD' | 'BOB';
+  cliente_id: string; contacto: string | null; incoterm: string; lugar_id: string;
+  despacho_desde: string | null; despacho_hasta: string; moneda: 'USD' | 'BOB';
   terminos_pago: string; anticipo_pct: number | null; saldo_dias: number | null; medio_pago: string; seguro: string;
   recargo_pct_semana: number | null; recargo_tope_pct: number | null; validez_dias: number | null;
   proximo_seguimiento: string | null; nota_interna: string | null;
 }
 
+/** Un producto de la cotización tal como se guarda. */
+export interface LineaGuardar {
+  producto_id: string; presentacion: string | null; toneladas: number; tolerancia_pct: number | null; precio_base: number; descuentos: Descuento[];
+}
+
 /** Guarda el borrador y, si se pide, lo emite (recibe número, o espera a gerencia si queda bajo el piso). */
-export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, descuentos: Descuento[], emitir: boolean):
+export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, lineas: LineaGuardar[], emitir: boolean):
   Promise<{ ok: true; id: string; estado: string } | { ok: false; mensaje: string; id?: string }> {
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('guardar_cotizacion', { p_id: id, p_datos: datos, p_descuentos: descuentos });
+  const { data, error } = await supabase.rpc('guardar_cotizacion', { p_id: id, p_datos: datos, p_descuentos: [], p_lineas: lineas });
   if (error) return { ok: false, mensaje: amable(error.message) };
   const nuevo = data as string;
   let estado = 'borrador';
@@ -127,7 +131,9 @@ export async function generarPedidoCotizacion(id: string, _: Resultado | null, _
   if (error) return { ok: false, mensaje: amable(error.message) };
   refrescar(id);
   revalidatePath('/pedidos');
-  redirect(`/pedidos/${data as string}`);
+  // Con varios productos se generan varios pedidos: se vuelve a la cotización, que los lista.
+  const { count } = await supabase.from('cotizacion_lineas').select('id', { count: 'exact', head: true }).eq('cotizacion_id', id);
+  redirect((count ?? 1) > 1 ? `/pedidos/cotizaciones/${id}` : `/pedidos/${data as string}`);
 }
 
 /** Interruptor: exigir contrato firmado y comprobante de anticipo para generar el pedido (solo el administrador). */

@@ -26,6 +26,37 @@ export const MOTIVOS_PERDIDA = [
 
 export interface Descuento { concepto: string; tipo: 'monto_t' | 'pct'; valor: number }
 
+/** Un producto de la cotización (tabla cotizacion_lineas); cada línea genera su propio pedido. */
+export interface LineaCotizacion {
+  id: string;
+  orden: number;
+  producto_id: string;
+  presentacion: string | null;
+  toneladas: number;
+  tolerancia_pct: number | null;
+  precio_base: number;
+  precio_piso: number | null;
+  ficha_id: string | null;
+  pedido_id: string | null;
+  descuentos: Descuento[];
+}
+
+/** Normaliza las filas de cotizacion_lineas (con sus descuentos) que devuelve Supabase. */
+export function normalizarLineas(filas: unknown[] | null | undefined): LineaCotizacion[] {
+  type Fila = Omit<LineaCotizacion, 'descuentos'> & { descuentos?: (Descuento & { orden?: number })[] | null };
+  return ((filas ?? []) as Fila[])
+    .map((l) => ({
+      ...l,
+      toneladas: Number(l.toneladas), precio_base: Number(l.precio_base),
+      tolerancia_pct: l.tolerancia_pct != null ? Number(l.tolerancia_pct) : null,
+      precio_piso: l.precio_piso != null ? Number(l.precio_piso) : null,
+      descuentos: [...(l.descuentos ?? [])].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))
+        .map((x) => ({ concepto: x.concepto, tipo: x.tipo, valor: Number(x.valor) })),
+    }))
+    .sort((a, b) => a.orden - b.orden);
+}
+export const COLUMNAS_LINEAS = 'id, orden, producto_id, presentacion, toneladas, tolerancia_pct, precio_base, precio_piso, ficha_id, pedido_id, descuentos:cotizacion_descuentos(concepto, tipo, valor, orden)';
+
 export interface Cotizacion {
   id: string;
   anio: number | null;
@@ -136,11 +167,19 @@ export interface RequisitosPedido {
 }
 
 /** Datos por revisar antes de enviar la proforma (solo avisos, no impiden emitir). */
-export function avisosCotizacion(c: Pick<Cotizacion, 'tolerancia_pct' | 'comercial_id'>, producto: string, tieneFicha: boolean): { id: string; texto: string }[] {
-  const a: { id: string; texto: string }[] = [];
-  const tol = c.tolerancia_pct != null ? Number(c.tolerancia_pct) : null;
-  if (tol == null || tol === 0) a.push({ id: 'tolerancia', texto: 'Tolerancia 0 %: no se admite ni 1 kg de más o de menos' });
+export function avisosCotizacion(
+  c: Pick<Cotizacion, 'comercial_id'>,
+  lineas: { producto_id: string; nombre: string; tolerancia_pct: number | null; tieneFicha: boolean }[],
+): { id: string; texto: string; producto_id?: string }[] {
+  const a: { id: string; texto: string; producto_id?: string }[] = [];
+  const varios = lineas.length > 1;
+  for (const l of lineas) {
+    const tol = l.tolerancia_pct != null ? Number(l.tolerancia_pct) : null;
+    if (tol == null || tol === 0) a.push({ id: `tolerancia-${l.producto_id}`, texto: `${varios ? `${l.nombre}: tolerancia` : 'Tolerancia'} 0 %: no se admite ni 1 kg de más o de menos` });
+  }
   if (!c.comercial_id) a.push({ id: 'comercial', texto: 'Sin comercial asignado' });
-  if (!tieneFicha) a.push({ id: 'ficha', texto: `${producto || 'El producto'} sin ficha técnica: la proforma sale sin anexo` });
+  for (const l of lineas) {
+    if (!l.tieneFicha) a.push({ id: `ficha-${l.producto_id}`, producto_id: l.producto_id, texto: `${l.nombre || 'El producto'} sin ficha técnica: la proforma sale sin ese anexo` });
+  }
   return a;
 }
