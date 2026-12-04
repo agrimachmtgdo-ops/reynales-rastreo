@@ -57,6 +57,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
   [[ "$f" == *20270424000100_whatsapp_w2b.sql ]] && continue
+  [[ "$f" == *20270425000100_whatsapp_w2c.sql ]] && continue
   [[ "$f" == *20270423000100_balance_t1b.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -929,6 +930,17 @@ echo "→ W2b WhatsApp: equipo, estado del turno y esperas para la bandeja"
 "${PSQL[@]}" -d "$DB" -f revertir/20270424000100_whatsapp_w2b.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_equipo', 'wa_estado_bandeja', 'wa_esperas', 'wa_ultimos_mensajes')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270424000100_whatsapp_w2b.sql
+echo "→ W2c WhatsApp: modo de envío, respuesta desde el panel y mensaje fuera de horario"
+"${PSQL[@]}" -d "$DB" -f migrations/20270425000100_whatsapp_w2c.sql
+"${PSQL[@]}" -d "$DB" -f tests/205_whatsapp_w2c.sql
+"${PSQL[@]}" -d "$DB" -c "update public.wa_mensajes set plantilla = 'x' where wa_id = 'wamid.W2C3'"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270425000100_whatsapp_w2c.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con plantillas"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "update public.wa_mensajes set plantilla = null where wa_id = 'wamid.W2C3'"
+"${PSQL[@]}" -d "$DB" -f revertir/20270425000100_whatsapp_w2c.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_puede_enviar', 'wa_registrar_envio', 'wa_fuera_horario_pendientes')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select public.wa_estado_bandeja() is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_mensajes where wa_id like 'wamid.W2C%'" | grep -qx 3
+"${PSQL[@]}" -d "$DB" -f migrations/20270425000100_whatsapp_w2c.sql
 echo "→ T1b balance: producto en proceso, peso real del envasado, muestra de 5 sacos, rendimiento en tres cifras, balance oficial"
 "${PSQL[@]}" -d "$DB" -f migrations/20270423000100_balance_t1b.sql
 "${PSQL[@]}" -d "$DB" -f tests/203_balance_t1b.sql
