@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { SELECT_RECEPCION, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, type Recepcion } from '@/lib/recepciones';
+import { SELECT_RECEPCION, espera, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, type Recepcion } from '@/lib/recepciones';
 import { basesDescuento, existenciasPorTipo, silosConSaldo } from '@/lib/recepcionesServidor';
 
 export const dynamic = 'force-dynamic';
@@ -13,8 +13,8 @@ const PERIODOS: Record<string, { titulo: string; dias: number }> = {
 };
 const desdeDias = (hoy: string, dias: number) => new Date(Date.parse(`${hoy}T00:00:00Z`) - dias * 86_400_000).toISOString().slice(0, 10);
 
-/** Producción → Recepciones (diseño Subframe «Recepciones - v1 escritorio»). */
-export default async function PaginaRecepciones({ searchParams }: { searchParams: Promise<{ ver?: string; periodo?: string; q?: string; producto?: string }> }) {
+/** Producción → Recepciones (diseño Subframe «Recepciones - v4 lista con camiones en planta»). */
+export default async function PaginaRecepciones({ searchParams }: { searchParams: Promise<{ ver?: string; periodo?: string; q?: string; producto?: string; entrada?: string }> }) {
   const sp = await searchParams;
   const ver = FILTROS.some(([c]) => c === sp.ver) ? sp.ver! : 'todas';
   const periodo = PERIODOS[sp.periodo ?? ''] ? sp.periodo! : 'semana';
@@ -23,13 +23,15 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
   const hoy = hoyBolivia();
   const desde = desdeDias(hoy, PERIODOS[periodo]!.dias);
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }, silos, bases] = await Promise.all([
+  const [{ data: permisos }, { data, error }, silos, bases, { data: planta }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('recepciones_planta')
       .select(SELECT_RECEPCION)
       .gte('fecha', `${desdeDias(hoy, 29)}T00:00:00-04:00`).order('fecha', { ascending: false }).limit(2000),
     silosConSaldo(supabase),
     basesDescuento(supabase),
+    // Camiones en planta: pesaron la entrada y esperan la tara (sin límite de fecha).
+    supabase.from('recepciones_planta').select(SELECT_RECEPCION).eq('estado', 'en_planta').is('anulada_en', null).order('fecha').limit(200),
   ]);
 
   const cabecera = (acciones?: React.ReactNode) => (
@@ -37,7 +39,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
       <div>
         <p className="rp-migas"><Link href="/produccion">Producción</Link> › <span>Recepciones</span></p>
         <h1>Recepciones</h1>
-        <p className="rp-bajada">Soya y aditivos que entran a la planta. Cada camión crea su lote con el peso neto de la báscula; los aditivos esperan análisis en cuarentena.</p>
+        <p className="rp-bajada">Soya y aditivos que entran a la planta en dos pesadas: el camión lleno al entrar y vacío al salir. Al pesar la tara se crea el lote con el neto; los aditivos esperan análisis en cuarentena.</p>
       </div>
       {acciones}
     </div>
@@ -46,7 +48,10 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
     return <section className="rp-pagina">{cabecera()}<div className="mensaje-error">La recepción no está disponible en este momento. Avise al administrador del sistema.</div></section>;
   }
 
-  const todas = (data ?? []) as unknown as Recepcion[];
+  // La lista y las cifras muestran solo recepciones cerradas (con neto y lote); las abiertas van en la cola de arriba.
+  const todas = ((data ?? []) as unknown as Recepcion[]).filter((r) => r.estado !== 'en_planta');
+  const enPlanta = (planta ?? []) as unknown as Recepcion[];
+  const nueva = sp.entrada ? enPlanta.find((r) => r.id === sp.entrada) : undefined;
   const diaDe = (iso: string) => new Date(Date.parse(iso) - 4 * 3_600_000).toISOString().slice(0, 10);
   const soyaTodas = todas.filter((r) => r.tipo === 'soya');
   const deHoy = soyaTodas.filter((r) => diaDe(r.fecha) === hoy);
@@ -83,8 +88,31 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
       {cabecera(
         <div className="rp-acciones">
           <a className="boton secundario" href={`/produccion/recepciones/exportar?desde=${desde}`}>Excel</a>
-          {permisos.registraRecepciones && <Link className="boton" href="/produccion/recepciones/nueva">+ Nueva recepción</Link>}
+          {permisos.registraRecepciones && <Link className="boton" href="/produccion/recepciones/nueva">+ Entrada de camión</Link>}
         </div>,
+      )}
+
+      {nueva && <div role="status" className="mensaje-ok">Entrada registrada: {nueva.placa} quedó en planta con {kg(nueva.bruto_kg)}. Cuando salga vacío, use «Pesar salida».</div>}
+      {enPlanta.length > 0 && (
+        <section className="rp-cola" aria-labelledby="rp-cola-titulo">
+          <h2 id="rp-cola-titulo">Camiones en planta · falta la tara <span className="rp-pildora oro">{enPlanta.length}</span></h2>
+          <ul>
+            {enPlanta.map((r) => {
+              const entrada = r.entrada_en ?? r.fecha;
+              return (
+                <li key={r.id}>
+                  <div><strong>{r.placa}</strong><small>{origenRecepcion(r)}</small></div>
+                  <div><small>Entró {fechaHora(entrada).slice(6)}</small><span>{kg(r.bruto_kg)} bruto · {r.silo?.codigo}</span></div>
+                  <div className="rp-cola-espera"><small>En planta</small><strong>{espera(entrada)}</strong></div>
+                  <div className="rp-cola-acciones">
+                    <Link href={`/produccion/recepciones/${r.id}`} className="boton secundario boton-chico">Ver</Link>
+                    {permisos.registraRecepciones && <Link href={`/produccion/recepciones/${r.id}/salida`} className="boton boton-chico">Pesar salida</Link>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       <div className="rp-cifras">
@@ -131,7 +159,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
               <span role="columnheader">Hum. · Imp.</span><span role="columnheader">Silo</span><span role="columnheader">Estado</span>
             </div>
             {lista.length === 0 ? (
-              <p className="vacio-catalogo">No hay recepciones en este periodo.{permisos.registraRecepciones ? ' Use «Nueva recepción» cuando llegue un camión.' : ''}</p>
+              <p className="vacio-catalogo">No hay recepciones cerradas en este periodo.{permisos.registraRecepciones ? ' Use «Entrada de camión» cuando llegue un camión.' : ''}</p>
             ) : lista.map((r) => {
               const anulada = !!r.anulada_en;
               const sobre = Number(r.descuento_kg) > 0;

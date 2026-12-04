@@ -199,3 +199,22 @@ export async function guardarDescuentos(productoId: string, _: Resultado | null,
   revalidatePath('/produccion/recepciones/nueva');
   redirect('/catalogos/planta/materias?guardado=1');
 }
+
+/** Ajustes de la recepción en dos pesadas: tolerancia de la tara y bases del descuento comercial (RC1). */
+export async function guardarAjustesRecepcion(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const tol = numero(f, 'tolerancia');
+  const hb = numero(f, 'humedad_base');
+  const ib = numero(f, 'impurezas_base');
+  if (tol === null || !Number.isFinite(tol) || tol < 1 || tol > 50) return { ok: false, mensaje: 'La tolerancia de la tara va de 1 a 50 %.', campo: 'tolerancia', errorCampo: 'Revise este dato.' };
+  if (hb === null || !Number.isFinite(hb) || hb < 5 || hb > 30) return { ok: false, mensaje: 'La humedad base va de 5 a 30 %.', campo: 'humedad_base', errorCampo: 'Revise este dato.' };
+  if (ib === null || !Number.isFinite(ib) || ib < 0 || ib > 20) return { ok: false, mensaje: 'Las impurezas base van de 0 a 20 %.', campo: 'impurezas_base', errorCampo: 'Revise este dato.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_ajustes_recepcion', { p_tolerancia: tol, p_humedad_base: hb, p_impurezas_base: ib });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Los ajustes de la recepción no están disponibles en este momento. Avise al administrador del sistema.' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta/materias');
+  revalidatePath('/produccion/recepciones/nueva');
+  return { ok: true, mensaje: 'Ajustes guardados. Las entradas nuevas ya los usan.' };
+}
