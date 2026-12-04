@@ -290,14 +290,15 @@ export default function FormularioCotizacion({
           </legend>
           <div className="tabla-lineas-cot">
             <div className="cabeza-lineas-cot" aria-hidden="true">
-              <span>Producto</span><span>Toneladas</span><span>Tolerancia</span><span>Precio base /t</span><span>Neto /t</span><span>Subtotal</span>
+              <span>N.º</span><span>Producto</span><span>Cantidad<small>t</small></span><span>Tolerancia<small>± %</small></span>
+              <span>Precio base<small>{unidad}/t</small></span><span>Neto<small>{unidad}/t</small></span><span>Subtotal<small>{unidad}</small></span>
             </div>
             {lineas.map((l, i) => {
               const c = calc[i]!;
               const n = lineas.length > 1 ? ` del producto ${i + 1}` : '';
               return (
                 <div className="linea-cot" key={l.clave}>
-                  <div className="eleccion-linea-cot">
+                  <div className="fila-linea-cot">
                   <span className="numero-linea-cot" aria-hidden="true">{i + 1}</span>
                   <select id={`producto-${i}`} aria-label={`Producto${n}`} value={l.producto_id} {...inv(`producto-${i}`)}
                     onChange={(e) => {
@@ -307,18 +308,6 @@ export default function FormularioCotizacion({
                     <option value="">Elija el producto…</option>
                     {productos.map((x) => <option key={x.id} value={x.id}>{etiquetaProducto(x)}</option>)}
                   </select>
-                  </div>
-                  {aviso(`producto-${i}`)}
-                  <div className="numeros-linea-cot">
-                    <span className="dato-linea-cot">
-                      {c.producto ? (
-                        <>
-                          {c.producto.partida_arancelaria ? `NANDINA ${c.producto.partida_arancelaria}` : 'Sin NANDINA'}
-                          {' · '}{c.producto.ficha ? `ficha v${c.producto.ficha}` : <span className="texto-alerta">sin ficha técnica</span>}
-                          {c.camiones > 0 && ` · ${plural(c.camiones, 'camión', 'camiones')}`}{c.sacos ? ` · ${c.sacos.toLocaleString('es-BO')} sacos` : ''}
-                        </>
-                      ) : 'Al elegirlo se ven NANDINA, ficha técnica y el precio de lista'}
-                    </span>
                     <input id={`toneladas-${i}`} aria-label={`Toneladas${n}`} inputMode="decimal" placeholder="t" value={l.toneladas} {...inv(`toneladas-${i}`)}
                       onChange={(e) => cambiarLinea(i, { toneladas: e.target.value })} />
                     <input aria-label={`Tolerancia${n} (± %)`} inputMode="decimal" placeholder="± %" value={l.tolerancia_pct}
@@ -328,6 +317,16 @@ export default function FormularioCotizacion({
                     <strong className="cifra-linea-cot">{c.neto > 0 ? cifra(c.neto) : '—'}</strong>
                     <strong className="cifra-linea-cot">{c.subtotal > 0 ? cifra(c.subtotal) : '—'}</strong>
                   </div>
+                  {aviso(`producto-${i}`)}
+                    <span className="dato-linea-cot">
+                      {c.producto ? (
+                        <>
+                          {c.producto.partida_arancelaria ? `NANDINA ${c.producto.partida_arancelaria}` : 'Sin NANDINA'}
+                          {' · '}{c.producto.ficha ? `ficha v${c.producto.ficha}` : <span className="texto-alerta">sin ficha técnica</span>}
+                          {c.camiones > 0 && ` · ${plural(c.camiones, 'camión', 'camiones')}`}{c.sacos ? ` · ${c.sacos.toLocaleString('es-BO')} sacos` : ''}
+                        </>
+                      ) : 'Al elegirlo se ven NANDINA, ficha técnica y el precio de lista'}
+                    </span>
                   {aviso(`toneladas-${i}`)}{aviso(`precio-${i}`)}
                   {l.descuentos.map((x, k) => (
                     <div className="fila-descuento" key={k} id={`descuento-${i}-${k}`}>
@@ -356,7 +355,7 @@ export default function FormularioCotizacion({
                     {c.producto && (c.piso == null
                       ? <span className="texto-alerta">Sin precio vigente para {d.incoterm} · <Link href="/pedidos/cotizaciones/configuracion#precios">Cargar en lista de precios</Link></span>
                       : <span className={c.bajoPiso ? 'texto-error' : 'texto-ok'}>
-                        Lista {c.ref?.precio_lista != null ? Number(c.ref.precio_lista).toLocaleString('es-BO') : '—'} · piso {c.piso.toLocaleString('es-BO')} · {c.bajoPiso ? 'bajo el piso' : 'sobre el piso'}
+                        Lista {unidad} {c.ref?.precio_lista != null ? Number(c.ref.precio_lista).toLocaleString('es-BO') : '—'} · piso {unidad} {c.piso.toLocaleString('es-BO')} · {c.bajoPiso ? 'bajo el piso' : 'sobre el piso'}
                       </span>)}
                     {lineas.length > 1 && <button type="button" className="boton-enlace texto-error" onClick={() => setLineas((ls) => ls.filter((_, j) => j !== i))}>Quitar</button>}
                   </div>
