@@ -1,5 +1,4 @@
-import { ETAPAS, NOMBRE_ETAPA, TEXTO_DICTAMEN, type Dictamen, type FilaCoa } from '@/lib/coa';
-import type { DatosHojaCoa } from '@/lib/coaServidor';
+import { ETAPAS, NOMBRE_ETAPA, TEXTO_DICTAMEN, type DatosHojaCoa, type Dictamen, type FilaCoa } from '@/lib/coa';
 import { nombrePresentacion, formatoKg } from '@/lib/lotes';
 import { saldoTexto } from '@/lib/lotesProducidos';
 import { nandina } from './HojaFicha';

@@ -2,23 +2,12 @@ import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import type { Parametro } from '@/lib/calidad';
 import { COLUMNAS_FICHA, type FichaEspecificacion } from '@/lib/fichas';
-import { armarCoa, type AnalisisCoa, type Coa } from '@/lib/coa';
+import { armarCoa, type AnalisisCoa, type DatosHojaCoa } from '@/lib/coa';
+
+export type { DatosHojaCoa };
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
-export interface DatosHojaCoa {
-  numero: string | null;
-  emitidoEn: string | null;
-  lote: {
-    id: string; codigo: string; fecha_produccion: string; vence: string | null; presentacion: string; estado: string;
-    unidades_producidas: number | null; kg_producidos: number;
-  };
-  producto: { nombre: string; partida_arancelaria: string | null };
-  ficha: Pick<FichaEspecificacion, 'codigo' | 'version' | 'norma' | 'descripcion'> | null;
-  liberacion: { creado_en: string; motivo: string | null; usuario: string | null } | null;
-  exportador: Record<string, string>;
-  coa: Coa;
-}
 
 /** Todo lo del certificado de análisis de un lote, o null si el lote no existe. */
 export async function cargarCoa(supabase: Cliente, loteId: string): Promise<DatosHojaCoa | null> {
