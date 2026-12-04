@@ -6,6 +6,7 @@ import { Req } from '@/componentes/Obligatorio';
 import { SELECT_EVENTO, SELECT_TURNO, horaBolivia, kgTexto, kwh, resumenEventos, tituloTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { cerrarTurno } from '../../acciones';
 import CamposFirma from '../../CamposFirma';
+import { SinPendientes } from '../../PendientesTurno';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +39,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
         </div>
       </header>
 
+      <SinPendientes turnoId={id}>
       <FormularioAccion accion={cerrarTurno.bind(null, id)} boton="Cerrar y firmar" claseBoton="boton pl-boton-grande" clase="pl-form-cierre">
           <div className="pl-cierre-datos">
             <h2>Resumen del turno</h2>
@@ -73,6 +75,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
             <p className="ayuda">Al cerrar quedan 2 horas para completar o anular registros. Luego lo aprueba producción; solo administración puede reabrirlo, con motivo.</p>
           </div>
       </FormularioAccion>
+      </SinPendientes>
     </>
   );
 }

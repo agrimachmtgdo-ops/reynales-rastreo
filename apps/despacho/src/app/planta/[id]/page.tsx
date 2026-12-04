@@ -7,6 +7,7 @@ import {
   type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
 import ListaEventos from '../ListaEventos';
+import { PendientesTurno } from '../PendientesTurno';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,7 +68,7 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
               {!productoId && <span>La línea no tiene producto asignado (Catálogos → Planta → Líneas).</span>}</div>
             <div><small>Envasado este turno</small>
               <strong className="pl-verde">{r.envasadoUnidades > 0 ? `${r.envasadoUnidades.toLocaleString('es-BO')} sacos · ` : ''}{(r.envasadoKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t</strong>
-              {metaKg > 0 && <span className="pl-barra" aria-label={`${Math.round((r.envasadoKg / metaKg) * 100)} % de la meta`}><i style={{ width: `${Math.min(100, (r.envasadoKg / metaKg) * 100)}%` }} /></span>}
+              {metaKg > 0 && <span className="pl-avance" aria-label={`${Math.round((r.envasadoKg / metaKg) * 100)} % de la meta`}><i style={{ width: `${Math.min(100, (r.envasadoKg / metaKg) * 100)}%` }} /></span>}
               {r.transferidoKg > 0 && <span>Subproducto a silo {kgTexto(r.transferidoKg)}</span>}</div>
             <div><small>Soya consumida</small><strong>{kgTexto(r.soyaKg + r.subproductoKg)}</strong>{r.subproductoKg > 0 && <span>Incluye {kgTexto(r.subproductoKg)} de subproducto</span>}</div>
             <div><small>Aditivos</small><strong>{kgTexto(r.aditivosKg)}</strong><span>Mermas {kgTexto(r.mermaKg + r.mermaEstimadaKg)} · paradas {r.paradaMin} min</span></div>
@@ -100,6 +101,7 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
         </div>
         <aside className="pl-panel">
           <div className="pl-panel-cabeza pl-panel-cabeza-clara"><strong>Lo registrado</strong><small>{r.eventos} evento{r.eventos === 1 ? '' : 's'}{r.anulados ? ` · ${r.anulados} anulado${r.anulados === 1 ? '' : 's'}` : ''}</small></div>
+          <PendientesTurno turnoId={t.id} />
           <ListaEventos eventos={eventos} turnoId={t.id} anula={admite} />
         </aside>
       </div>

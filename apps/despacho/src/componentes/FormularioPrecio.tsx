@@ -24,7 +24,7 @@ const diaAntes = (f: string) => {
  * sin él, se eligen en el formulario. Muestra en vivo cuánto cambia frente al precio vigente.
  */
 export default function FormularioPrecio({
-  accion, hoy, fijo, productos, incoterms, actual,
+  accion, hoy, fijo, productos, incoterms, actual, boton = 'Guardar precio', propuesta = false,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   hoy: string;
@@ -32,6 +32,9 @@ export default function FormularioPrecio({
   productos?: { id: string; nombre: string }[];
   incoterms?: string[];
   actual?: { lista: number | null; piso: number | null } | null;
+  boton?: string;
+  /** Propuesta del comercial: el motivo es obligatorio y el aviso aclara que espera aprobación. */
+  propuesta?: boolean;
 }) {
   const [lista, setLista] = useState('');
   const [piso, setPiso] = useState('');
@@ -46,11 +49,12 @@ export default function FormularioPrecio({
     : cambio === 0 ? 'Mantiene la lista actual.'
       : `${cambio > 0 ? 'Sube' : 'Baja'} USD ${usd(Math.abs(cambio))} sobre la lista actual (${cambio > 0 ? '+' : '−'}${(Math.abs(cambio) / actual!.lista! * 100).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %).`;
   const textoVigencia = actual && desde
-    ? (desde > hoy ? `El precio de hoy sigue hasta el ${fecha(diaAntes(desde))}.` : 'El precio de hoy se reemplaza desde hoy.')
+    ? (propuesta ? null : desde > hoy ? `El precio de hoy sigue hasta el ${fecha(diaAntes(desde))}.` : 'El precio de hoy se reemplaza desde hoy.')
     : null;
+  const cierre = propuesta ? 'Rige solo si administración o gerencia la aprueban.' : 'Las cotizaciones ya emitidas no cambian.';
 
   return (
-    <FormularioAccion accion={accion} boton="Guardar precio" clase="form-precio-nuevo">
+    <FormularioAccion accion={accion} boton={boton} clase="form-precio-nuevo">
       {fijo ? (
         <>
           <input type="hidden" name="producto" value={fijo.producto} />
@@ -75,9 +79,9 @@ export default function FormularioPrecio({
         <label>Vigente desde<Req /><input name="desde" type="date" required value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
         <label>Hasta (opcional)<input name="hasta" type="date" min={desde || undefined} /></label>
       </div>
-      <label>Motivo del cambio<input name="nota" maxLength={200} placeholder="Ej. Subió el trigo en diciembre" /></label>
+      <label>Motivo del cambio{propuesta && <Req />}<input name="nota" maxLength={200} required={propuesta} placeholder={propuesta ? 'Ej. Molinos acepta 535; subió el trigo' : 'Ej. Subió el trigo en diciembre'} /></label>
       {aviso ? <p className="aviso-precio aviso-precio-error" role="alert">{aviso}</p> : (textoCambio || textoVigencia) && (
-        <p className="aviso-precio">{[textoCambio, textoVigencia, 'Las cotizaciones ya emitidas no cambian.'].filter(Boolean).join(' ')}</p>
+        <p className="aviso-precio">{[textoCambio, textoVigencia, cierre].filter(Boolean).join(' ')}</p>
       )}
     </FormularioAccion>
   );
