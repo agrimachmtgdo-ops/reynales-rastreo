@@ -22,12 +22,14 @@ export async function GET(peticion: Request) {
     nombre: 'Recepciones',
     titulo: ['Industrias Reynales · Recepciones de soya y aditivos', `Desde ${desde.split('-').reverse().join('/')} · kg y %`],
     encabezado: ['Fecha', 'Tipo', 'Producto', 'Lote', 'Proveedor', 'Código', 'Zona', 'Placa', 'Guía', 'Bruto', 'Tara', 'Neto físico', 'Humedad', 'Impurezas',
-      'Dañado', 'Descuento comercial', 'Silo', 'Saldo del lote', 'Estado', 'Motivo de anulación'],
-    anchos: [14, 9, 22, 13, 26, 10, 14, 11, 11, 10, 10, 12, 10, 10, 9, 14, 9, 12, 10, 28],
+      'Dañado', 'Desc. humedad %', 'Desc. impurezas %', 'Descuento comercial', 'Silo', 'Saldo del lote', 'Estado', 'Motivo de anulación'],
+    anchos: [14, 9, 26, 13, 26, 10, 14, 11, 11, 10, 10, 12, 10, 10, 9, 12, 12, 14, 9, 12, 10, 28],
     filas: filas.map((r) => [
       formatoHora(r.fecha), r.tipo === 'aditivo' ? 'Aditivo' : 'Soya', r.producto?.nombre, r.lote?.codigo, r.proveedor?.nombre, r.proveedor?.codigo, r.proveedor?.zona, r.placa, r.guia,
       Number(r.bruto_kg), Number(r.tara_kg), r.anulada_en ? 0 : Number(r.neto_kg), Number(r.humedad_pct), r.impurezas_pct == null ? null : Number(r.impurezas_pct),
-      r.danado_pct == null ? null : Number(r.danado_pct), r.anulada_en ? 0 : Number(r.descuento_kg), r.silo?.codigo,
+      r.danado_pct == null ? null : Number(r.danado_pct),
+      r.descuento_humedad_pct == null ? null : Number(r.descuento_humedad_pct), r.descuento_impurezas_pct == null ? null : Number(r.descuento_impurezas_pct),
+      r.anulada_en ? 0 : Number(r.descuento_kg), r.silo?.codigo,
       Number(r.lote?.saldo_kg ?? 0), estadoRecepcion(r).texto, r.motivo_anulacion,
     ]),
   }]);

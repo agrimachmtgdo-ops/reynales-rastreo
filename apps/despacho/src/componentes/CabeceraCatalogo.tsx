@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 
 export type PestanaCatalogo = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos' | 'rutas' | 'politica' | 'tarifas'
-  | 'proveedores' | 'lineas' | 'equipos' | 'silos' | 'motivos' | 'turnos' | 'jefes';
+  | 'proveedores' | 'materias' | 'lineas' | 'equipos' | 'silos' | 'motivos' | 'turnos' | 'jefes';
 type GrupoCatalogo = 'comercial' | 'transporte' | 'lugares' | 'planta';
 type Pestana = { id: PestanaCatalogo; titulo: string; href: string };
 type Grupo = { id: GrupoCatalogo; titulo: string; icono: React.ReactNode; pestanas: Pestana[] };
@@ -43,6 +43,7 @@ const GRUPOS: Grupo[] = [
     icono: <svg {...trazo}><path d="M3 21V10l5 3V10l5 3V6l8 4v11z" /><path d="M7 17h2M12 17h2M17 17h1" /></svg>,
     pestanas: [
       { id: 'proveedores', titulo: 'Proveedores', href: '/catalogos/planta?seccion=proveedores' },
+      { id: 'materias', titulo: 'Materias primas', href: '/catalogos/planta/materias' },
       { id: 'lineas', titulo: 'Líneas y etapas', href: '/catalogos/planta?seccion=lineas' },
       { id: 'equipos', titulo: 'Equipos', href: '/catalogos/planta?seccion=equipos' },
       { id: 'silos', titulo: 'Silos', href: '/catalogos/planta?seccion=silos' },

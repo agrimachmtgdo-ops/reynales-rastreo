@@ -172,3 +172,30 @@ export async function guardarBalanceLinea(lineaId: string, _: Resultado | null, 
   revalidatePath('/catalogos/planta');
   return { ok: true, mensaje: 'Balance guardado.' };
 }
+
+/** Tabla de descuentos, topes de alerta y líneas que usan una materia prima o aditivo (R1). */
+export async function guardarDescuentos(productoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  let datos: { humedad_tope: number | null; impurezas_tope: number | null; humedad: { desde: number; pct: number }[]; impurezas: { desde: number; pct: number }[]; lineas: string[] };
+  try {
+    datos = JSON.parse(texto(f, 'datos') ?? '');
+  } catch {
+    return { ok: false, mensaje: 'No se pudieron leer los rangos. Recargue la página.' };
+  }
+  for (const [factor, nombre, max] of [['humedad', 'humedad', 30], ['impurezas', 'impurezas', 20]] as const) {
+    const rangos = datos[factor] ?? [];
+    for (const [k, r] of rangos.entries()) {
+      if (!Number.isFinite(r.desde) || r.desde < 0 || r.desde > max) return { ok: false, mensaje: `Revise el «desde» del rango ${k + 1} de ${nombre} (0 a ${max} %).` };
+      if (!Number.isFinite(r.pct) || r.pct < 0 || r.pct > 100) return { ok: false, mensaje: `Revise el descuento del rango ${k + 1} de ${nombre} (0 a 100 %).` };
+      if (k > 0 && r.desde <= rangos[k - 1]!.desde) return { ok: false, mensaje: `Los rangos de ${nombre} deben ir de menor a mayor y sin repetirse.` };
+    }
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_descuentos_recepcion', { p_producto: productoId, p_datos: datos });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de tipos de producto en la recepción (20270328000100_tipos_recepcion.sql).' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta/materias');
+  revalidatePath('/produccion/recepciones/nueva');
+  redirect('/catalogos/planta/materias?guardado=1');
+}

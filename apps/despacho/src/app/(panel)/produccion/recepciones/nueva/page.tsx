@@ -2,14 +2,14 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { ahoraLocal } from '@/lib/recepciones';
+import { ahoraLocal, armarTabla } from '@/lib/recepciones';
 import { basesDescuento, silosConSaldo } from '@/lib/recepcionesServidor';
 import FormularioRecepcionPlanta from '@/componentes/FormularioRecepcionPlanta';
 import { registrarRecepcion } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
-/** Nueva recepción: soya o aditivo de un proveedor del catálogo (diseño Subframe «Nueva recepción - v1» y «v2 aditivo con proveedor»). */
+/** Nueva recepción: soya o aditivo de un proveedor del catálogo (diseño Subframe «Nueva recepción - v1», «v2 aditivo con proveedor» y «v3 tipo de producto»). */
 export default async function PaginaNuevaRecepcion({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
   const tipo = (await searchParams).tipo === 'aditivo' ? 'aditivo' : 'soya';
   const soya = tipo === 'soya';
@@ -17,10 +17,10 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
   const hoy = hoyBolivia();
   const [{ data: permisos }, { data: productos, error }, { data: provs }, { data: recientes }, bases, silos] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('productos').select('id, nombre, alergeno').eq('tipo_material', soya ? 'materia_prima' : 'aditivo').eq('activo', true).order('nombre'),
+    supabase.from('productos').select('id, nombre, alergeno, prefijo_lote, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct)').eq('tipo_material', soya ? 'materia_prima' : 'aditivo').eq('activo', true).order('nombre'),
     supabase.from('proveedores').select('id, codigo, nombre, zona, proveedores_tipos!inner(tipos_proveedor!inner(recepcion, activo))')
       .eq('activo', true).eq('proveedores_tipos.tipos_proveedor.recepcion', tipo).eq('proveedores_tipos.tipos_proveedor.activo', true).order('nombre'),
-    supabase.from('recepciones_planta').select('proveedor_id, neto_kg, humedad_pct, fecha, anulada_en, lote:lotes_producidos(codigo)')
+    supabase.from('recepciones_planta').select('proveedor_id, producto_id, neto_kg, humedad_pct, fecha, anulada_en, lote:lotes_producidos(codigo)')
       .eq('tipo', tipo).gte('fecha', `${soya ? hoy.slice(0, 7) + '-01' : `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4, 10)}`}T00:00:00-04:00`)
       .order('fecha', { ascending: false }).limit(1000),
     basesDescuento(supabase),
@@ -40,9 +40,13 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
     return <section className="rp-pagina">{cabecera}<div className="mensaje-error">Las recepciones las registran producción, almacén o el administrador.</div></section>;
   }
   if (error) {
-    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">Falta aplicar en Supabase la migración de recepción de soya (20270302000100_recepcion_soya.sql).</div></section>;
+    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">Falta aplicar en Supabase la migración de tipos de producto en la recepción (20270328000100_tipos_recepcion.sql).</div></section>;
   }
-  const lista = (productos ?? []) as { id: string; nombre: string; alergeno: string }[];
+  type FilaProducto = { id: string; nombre: string; alergeno: string; prefijo_lote: string | null; recepcion_humedad_tope: number | null;
+    recepcion_impurezas_tope: number | null; descuentos: { factor: string; desde: number; descuento_pct: number }[] | null };
+  const filasProd = (productos ?? []) as unknown as FilaProducto[];
+  const lista = filasProd.map((x) => ({ id: x.id, nombre: x.nombre, alergeno: x.alergeno,
+    tabla: armarTabla(x.descuentos, x.recepcion_humedad_tope, x.recepcion_impurezas_tope) }));
   if (lista.length === 0) {
     return (
       <section className="rp-pagina">{cabecera}
@@ -55,18 +59,22 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
   }
 
   const validas = (recientes ?? []).filter((r) => !r.anulada_en);
-  let codigoSugerido = 'RA-…';
-  if (soya) {
-    const { data: codigo } = await supabase.rpc('sugerir_codigo_lote', { p_producto: lista[0]!.id, p_fecha: hoy });
-    codigoSugerido = typeof codigo === 'string' ? codigo : 'RS-…';
-  } else {
-    const base = `RA-${hoy.slice(8, 10)}${hoy.slice(5, 7)}-`;
+  // Número sugerido por tipo: con el prefijo del producto; aditivo sin prefijo → RA-DDMM-NN.
+  const base = `RA-${hoy.slice(8, 10)}${hoy.slice(5, 7)}-`;
+  let ra = '';
+  if (!soya && filasProd.some((x) => !x.prefijo_lote)) {
     const { data: usados } = await supabase.from('lotes_producidos').select('codigo').eq('clase', 'aditivo').like('codigo', `${base}%`);
     const tomados = new Set((usados ?? []).map((u) => u.codigo as string));
     let n = 1;
     while (tomados.has(`${base}${String(n).padStart(2, '0')}`)) n += 1;
-    codigoSugerido = `${base}${String(n).padStart(2, '0')}`;
+    ra = `${base}${String(n).padStart(2, '0')}`;
   }
+  const codigos: Record<string, string> = {};
+  await Promise.all(filasProd.map(async (x) => {
+    if (!soya && !x.prefijo_lote) { codigos[x.id] = ra; return; }
+    const { data: codigo } = await supabase.rpc('sugerir_codigo_lote', { p_producto: x.id, p_fecha: hoy });
+    codigos[x.id] = typeof codigo === 'string' ? codigo : '…';
+  }));
   const entregasMes = new Map<string, number>();
   const inicioMes = `${hoy.slice(0, 7)}-01`;
   for (const r of validas) {
@@ -84,10 +92,10 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
           .map(({ id, codigo, nombre, zona }) => ({ id, codigo, nombre, zona, entregasMes: entregasMes.get(id) ?? 0 }))}
         silos={silos}
         entregas={validas.map((r) => ({
-          origen: r.proveedor_id as string, lote: (r.lote as unknown as { codigo: string } | null)?.codigo ?? '',
+          origen: r.proveedor_id as string, productoId: r.producto_id as string, lote: (r.lote as unknown as { codigo: string } | null)?.codigo ?? '',
           netoKg: Number(r.neto_kg), humedad: Number(r.humedad_pct),
         }))}
-        codigoSugerido={codigoSugerido}
+        codigos={codigos}
         ahora={ahoraLocal()}
         humedadBase={bases.humedad}
         impurezasBase={bases.impurezas}

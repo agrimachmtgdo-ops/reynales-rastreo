@@ -7,7 +7,7 @@ import { encolar } from './cola';
 import { esFaltaDeSenal } from '@/lib/colaPlanta';
 import { BOTONES_EVENTO, type BotonEvento } from '@/lib/turnos';
 
-export interface LoteSilo { id: string; codigo: string; clase: 'materia_prima' | 'aditivo' | 'subproducto'; estado: string; saldo_kg: number; producto: string; proveedor: string | null }
+export interface LoteSilo { id: string; codigo: string; clase: 'materia_prima' | 'aditivo' | 'subproducto'; estado: string; saldo_kg: number; producto: string; producto_id?: string; proveedor: string | null; lineas?: string[] }
 export interface SiloConsumo { id: string; codigo: string; nombre: string | null; lotes: LoteSilo[] }
 interface Opcion { id: string; nombre: string }
 
@@ -33,8 +33,8 @@ const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? cry
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));
 
 /** Registrar un evento en la tableta (diseño «Registrar consumo - v1 tableta»): opciones grandes, teclado propio y el número en grande. */
-export default function RegistrarEvento({ turnoId, tipo, linea, silos, motivos, etapas, equipos }: {
-  turnoId: string; tipo: BotonEvento; linea: string;
+export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, motivos, etapas, equipos }: {
+  turnoId: string; tipo: BotonEvento; linea: string; lineaId?: string;
   silos: SiloConsumo[]; motivos: Opcion[]; etapas: Opcion[]; equipos: Opcion[];
 }) {
   const router = useRouter();
@@ -57,6 +57,8 @@ export default function RegistrarEvento({ turnoId, tipo, linea, silos, motivos, 
   const clase = claseDe(silo);
   const usables = (silo?.lotes ?? []).filter((l) => l.clase === clase && l.estado === 'liberado');
   const disponible = usables.reduce((t, l) => t + Number(l.saldo_kg), 0);
+  // Aviso (no bloquea): el tipo de este silo está marcado para otras líneas.
+  const ajenos = lineaId ? [...new Set(usables.filter((l) => l.lineas?.length && !l.lineas.includes(lineaId)).map((l) => l.producto))] : [];
   const n = numero(valor);
 
   // Qué lotes salen: el más antiguo primero, o el elegido a mano.
@@ -165,6 +167,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, silos, motivos, 
                 <button key={s.id} type="button" className={`pl-silo${siloId === s.id ? ' activo' : ''}`} aria-pressed={siloId === s.id}
                   onClick={() => { setSiloId(s.id); setLoteId(''); setError(null); }}>
                   <strong>{s.codigo}</strong>
+                  {libres[0] && <small className="pl-silo-tipo">{[...new Set(libres.map((l) => l.producto))].join(' · ')}</small>}
                   <span>{c === 'subproducto' ? 'Subproducto · ' : ''}{kg(libres.reduce((t, l) => t + Number(l.saldo_kg), 0))} · {libres.length} lote{libres.length === 1 ? '' : 's'}</span>
                   {cuarentena > 0 && <small>{cuarentena} en cuarentena</small>}
                 </button>
@@ -172,6 +175,9 @@ export default function RegistrarEvento({ turnoId, tipo, linea, silos, motivos, 
             })}
             {silos.length === 0 && <p className="ayuda">No hay silos con {tipo === 'aditivo' ? 'aditivos' : 'soya'} disponible. Registre primero la recepción.</p>}
           </div>
+          {silo && ajenos.length > 0 && (
+            <p className="pl-aviso-tipo" role="status">Aviso: {ajenos.join(' y ')} no está marcada para la línea {linea}. Puede registrarlo igual si el jefe lo indica.</p>
+          )}
           {silo && (<>
             <h2 className="pl-paso">2. Qué lotes salen {loteId ? '(elegido a mano)' : '(el más antiguo primero)'}</h2>
             <div className="pl-lotes">

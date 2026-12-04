@@ -3,30 +3,33 @@ import Link from 'next/link';
 import { startTransition, useActionState, useRef, useState, type FormEvent } from 'react';
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resultado } from './errorCampo';
 import { leerKg } from '@/lib/pesos';
-import { descuentoComercial, kg, pct } from '@/lib/recepciones';
+import { descuentoRecepcion, kg, pct, textoRango, type TablaDescuento } from '@/lib/recepciones';
 
 export interface ProveedorOpcion { id: string; codigo: string; nombre: string; zona: string | null; entregasMes: number }
-export interface ProductoOpcion { id: string; nombre: string; alergeno: string }
+export interface ProductoOpcion { id: string; nombre: string; alergeno: string; tabla: TablaDescuento }
 export interface SiloOpcion { id: string; codigo: string; nombre: string | null; capacidadKg: number | null; productoId: string | null; admiteAlergeno: boolean; saldoKg: number }
-export interface EntregaPrevia { origen: string; lote: string; netoKg: number; humedad: number }
+export interface EntregaPrevia { origen: string; productoId: string; lote: string; netoKg: number; humedad: number }
 
 const num = (t: string) => {
   const n = Number(t.replace(',', '.'));
   return t.trim() === '' || !Number.isFinite(n) ? null : n;
 };
 const Req = () => <span className="obligatorio" aria-hidden="true">*</span>;
+const ALERGENO: Record<string, string> = { mani: 'maní', sesamo: 'sésamo' };
+const n1 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /**
- * Nueva recepción (diseño «Nueva recepción - v1» y «v2 aditivo con proveedor»): soya o aditivo de un proveedor del catálogo,
+ * Nueva recepción (diseño «Nueva recepción - v1», «v2 aditivo con proveedor» y «v3 tipo de producto»): soya o aditivo
+ * de un proveedor del catálogo. Primero el tipo de producto (cada uno con su tabla de descuentos y sus silos), luego
  * tres tarjetas y resumen a la derecha. La soya entra disponible; el aditivo, en cuarentena.
  */
 export default function FormularioRecepcionPlanta({
-  accion, tipo, productos, proveedores, silos, entregas, codigoSugerido, ahora, humedadBase, impurezasBase,
+  accion, tipo, productos, proveedores, silos, entregas, codigos, ahora, humedadBase, impurezasBase,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   tipo: 'soya' | 'aditivo';
   productos: ProductoOpcion[]; proveedores: ProveedorOpcion[]; silos: SiloOpcion[]; entregas: EntregaPrevia[];
-  codigoSugerido: string; ahora: string; humedadBase: number; impurezasBase: number;
+  codigos: Record<string, string>; ahora: string; humedadBase: number; impurezasBase: number;
 }) {
   const soya = tipo === 'soya';
   const [estado, enviar, pendiente] = useActionState(accion, null);
@@ -46,14 +49,35 @@ export default function FormularioRecepcionPlanta({
   const neto = b != null && t != null && Number.isFinite(b) && Number.isFinite(t) && b > t ? b - t : null;
   const h = num(humedad);
   const i = num(impurezas);
-  const descuento = soya && neto != null && h != null && i != null ? descuentoComercial(neto, h, i, humedadBase, impurezasBase) : null;
   const pr = productos.find((x) => x.id === producto);
+  const tabla = pr?.tabla;
+  const conTabla = !!tabla && (tabla.humedad.length > 0 || tabla.impurezas.length > 0);
+  const calc = neto != null && h != null && (soya ? i != null : true) && tabla && (soya || conTabla)
+    ? descuentoRecepcion(neto, h, i, soya, tabla, humedadBase, impurezasBase) : null;
+  const descuento = calc?.kg ?? null;
+  const sobreTopeH = tabla?.humedadTope != null && h != null && h > tabla.humedadTope;
+  const sobreTopeI = tabla?.impurezasTope != null && i != null && i > tabla.impurezasTope;
+  const codigoSugerido = (producto && codigos[producto]) || (productos.length ? codigos[productos[0]!.id] ?? '…' : '…');
+  // Ayuda bajo humedad o impurezas: rango de la tabla del tipo, o la base de siempre (soya sin tabla).
+  const ayuda = (f: 'humedad' | 'impurezas', v: number | null, base: number) => {
+    const rangos = tabla?.[f] ?? [];
+    const tope = f === 'humedad' ? tabla?.humedadTope : tabla?.impurezasTope;
+    if (tope != null && v != null && v > tope) return { texto: `Sobre el tope de ${n1(tope)} %: rechazar o negociar`, clase: 'rojo' };
+    if (rangos.length) {
+      const t = textoRango(rangos, v);
+      return { texto: t, clase: t.startsWith('Sin') ? '' : 'oro' };
+    }
+    if (!soya) return null;
+    return v != null && v > base ? { texto: `Sobre la base de ${base} %`, clase: 'oro' } : { texto: `Base ${base} %`, clase: '' };
+  };
+  const ayudaH = ayuda('humedad', h, humedadBase);
+  const ayudaI = ayuda('impurezas', i, impurezasBase);
   const p = proveedores.find((x) => x.id === proveedor);
   // Silos libres o de este producto; con alérgeno, solo los que lo admiten.
-  const silosValidos = silos.filter((x) => (!x.productoId || x.productoId === producto) && (!pr || pr.alergeno === 'ninguno' || x.admiteAlergeno));
+  const silosValidos = pr ? silos.filter((x) => (!x.productoId || x.productoId === producto) && (pr.alergeno === 'ninguno' || x.admiteAlergeno)) : [];
   const siloElegido = silosValidos.find((x) => x.id === silo) ?? (silosValidos.length === 1 ? silosValidos[0] : undefined);
   const origen = p?.nombre;
-  const previas = p ? entregas.filter((e) => e.origen === p.id).slice(0, 3) : [];
+  const previas = p ? entregas.filter((e) => e.origen === p.id && (!producto || e.productoId === producto)).slice(0, 3) : [];
   const llenado = (x: SiloOpcion) => (x.capacidadKg ? `${Math.round((x.saldoKg / x.capacidadKg) * 100)} % lleno` : x.saldoKg > 0 ? kg(x.saldoKg) : 'vacío');
   const vacioProductos = productos.length === 0;
 
@@ -67,7 +91,6 @@ export default function FormularioRecepcionPlanta({
   return (
     <form ref={formulario} onSubmit={alEnviar} noValidate className="rp-form">
       <input type="hidden" name="tipo" value={tipo} />
-      {productos.length === 1 && <input type="hidden" name="producto_id" value={productos[0]!.id} />}
       <div className="rp-columna">
         <nav className="rp-tipos" aria-label="Qué llega">
           <Link href="/produccion/recepciones/nueva" className={`rp-tipo ${soya ? 'activo' : ''}`} aria-current={soya ? 'page' : undefined}>
@@ -80,7 +103,7 @@ export default function FormularioRecepcionPlanta({
             <span className="rp-tipo-icono oro" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3l8 4v10l-8 4-8-4V7z" /><path d="M4 7l8 4 8-4M12 11v10" /></svg>
             </span>
-            <span><strong>Aditivo</strong><small>Expeller de maní, sésamo, poroto. Entra en cuarentena.</small></span>
+            <span><strong>Aditivo</strong><small>Expeller de maní, poroto, sésamo y otros. Entra en cuarentena.</small></span>
           </Link>
         </nav>
 
@@ -89,6 +112,28 @@ export default function FormularioRecepcionPlanta({
           <div className="mensaje-error">{soya
             ? 'No hay un producto de materia prima activo. Márquelo en Catálogos → Productos (Tipo de material: Materia prima).'
             : 'No hay aditivos activos. Créelos en Catálogos → Productos con Tipo de material «Aditivo» y su alérgeno.'}</div>
+        )}
+
+        {!vacioProductos && (
+          <fieldset className="rp-tarjeta rp-tipo-producto">
+            <legend className="rp-tipo-producto-titulo"><strong>{soya ? 'Tipo de soya' : 'Tipo de aditivo'} <Req /></strong>
+              <small>Se configura en <Link href="/catalogos/planta/materias">Catálogos → Planta → Materias primas</Link></small></legend>
+            <div className="rp-opciones-producto" role="radiogroup" aria-label={soya ? 'Tipo de soya' : 'Tipo de aditivo'}>
+              {productos.map((x) => {
+                const tiene = x.tabla.humedad.length > 0 || x.tabla.impurezas.length > 0;
+                return (
+                  <label key={x.id} className={`rp-opcion-producto ${producto === x.id ? 'activo' : ''}`}>
+                    <input type="radio" name="producto_id" value={x.id} required checked={producto === x.id}
+                      onChange={() => { setProducto(x.id); setSilo(''); }} />
+                    <span><strong>{x.nombre}</strong>
+                      <small>{[`Lotes ${(codigos[x.id] ?? '').split('-')[0] || '—'}`,
+                        tiene ? 'su propia tabla de descuentos' : soya ? 'descuento sobre la base general' : 'sin descuento',
+                        x.alergeno !== 'ninguno' ? `contiene ${ALERGENO[x.alergeno] ?? x.alergeno}` : ''].filter(Boolean).join(' · ')}</small></span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
         )}
 
         <fieldset className="rp-tarjeta">
@@ -107,16 +152,6 @@ export default function FormularioRecepcionPlanta({
               <small className="rp-ayuda">Hora de La Paz; hasta 7 días atrás.</small>
             </label>
           </div>
-          {productos.length > 1 && (
-            <div className="rp-fila">
-              <label className="rp-campo rp-crece"><span>{soya ? 'Materia prima' : 'Aditivo'} <Req /></span>
-                <select name="producto_id" required value={producto} onChange={(e) => { setProducto(e.target.value); setSilo(''); }}>
-                  <option value="">— Elija —</option>
-                  {productos.map((x) => <option key={x.id} value={x.id}>{x.nombre}{x.alergeno !== 'ninguno' ? ` (contiene ${x.alergeno === 'mani' ? 'maní' : 'sésamo'})` : ''}</option>)}
-                </select>
-              </label>
-            </div>
-          )}
           <div className="rp-fila">
             <label className="rp-campo rp-crece"><span>N.º de guía</span><input name="guia" maxLength={30} autoComplete="off" /></label>
             <label className="rp-campo rp-crece"><span>Placa <Req /></span>
@@ -149,11 +184,11 @@ export default function FormularioRecepcionPlanta({
           <div className="rp-fila">
             <label className="rp-campo rp-crece"><span>Humedad <Req /></span>
               <span className="rp-unidad"><input name="humedad_pct" required inputMode="decimal" placeholder={soya ? '13,0' : '9,5'} value={humedad} onChange={(e) => setHumedad(e.target.value)} /><b>%</b></span>
-              {soya && <small className={`rp-ayuda ${h != null && h > humedadBase ? 'oro' : ''}`}>{h != null && h > humedadBase ? `Sobre la base de ${humedadBase} %` : `Base ${humedadBase} %`}</small>}
+              {ayudaH && <small className={`rp-ayuda ${ayudaH.clase}`}>{ayudaH.texto}</small>}
             </label>
             <label className="rp-campo rp-crece"><span>Impurezas {soya && <Req />}</span>
               <span className="rp-unidad"><input name="impurezas_pct" required={soya} inputMode="decimal" placeholder={soya ? '1,0' : 'Opcional'} value={impurezas} onChange={(e) => setImpurezas(e.target.value)} /><b>%</b></span>
-              {soya && <small className={`rp-ayuda ${i != null && i > impurezasBase ? 'oro' : ''}`}>{i != null && i > impurezasBase ? `Sobre la base de ${impurezasBase} %` : `Base ${impurezasBase} %`}</small>}
+              {ayudaI && <small className={`rp-ayuda ${ayudaI.clase}`}>{ayudaI.texto}</small>}
             </label>
             {soya && (
               <label className="rp-campo rp-crece"><span>Grano dañado</span>
@@ -163,7 +198,9 @@ export default function FormularioRecepcionPlanta({
           </div>
           <div className="rp-campo" role="radiogroup" aria-labelledby="rp-silo-titulo">
             <span id="rp-silo-titulo">{soya ? 'Silo de destino' : 'Almacén o silo'} <Req /></span>
-            {silosValidos.length === 0 ? (
+            {!pr ? (
+              <p className="rp-ayuda">Elija primero el {soya ? 'tipo de soya' : 'tipo de aditivo'}: cada silo guarda un solo tipo.</p>
+            ) : silosValidos.length === 0 ? (
               <p className="mensaje-error">No hay silos que acepten {pr ? pr.nombre.toLowerCase() : 'este producto'}{pr && pr.alergeno !== 'ninguno' ? ' (marcados para alérgenos)' : ''}. Agréguelos en <Link href="/catalogos/planta?seccion=silos">Catálogos → Planta → Silos</Link>.</p>
             ) : (
               <div className="rp-silos">
@@ -175,7 +212,7 @@ export default function FormularioRecepcionPlanta({
                 ))}
               </div>
             )}
-            <small className="rp-ayuda">{pr && pr.alergeno !== 'ninguno' ? 'Contiene alérgeno: solo aparecen los almacenes marcados para alérgenos.' : 'Solo aparecen los silos libres o reservados para este producto.'}</small>
+            <small className="rp-ayuda">{pr && pr.alergeno !== 'ninguno' ? 'Contiene alérgeno: solo aparecen los almacenes marcados para alérgenos.' : `Solo aparecen los silos libres o de ${pr ? pr.nombre : 'este producto'} (cada silo guarda un solo tipo).`}</small>
           </div>
           <div className="rp-fila">
             <label className="rp-campo rp-crece"><span>Observaciones</span>
@@ -201,12 +238,21 @@ export default function FormularioRecepcionPlanta({
             <div><dt>{soya ? 'Humedad · impurezas' : 'Humedad'}</dt><dd>{soya ? `${pct(h)} · ${pct(i)}` : pct(h)}</dd></div>
             <div><dt>Queda como</dt><dd><span className={`rp-pildora ${soya ? 'verde' : 'oro'}`}>{soya ? 'Disponible' : 'En cuarentena'}</span></dd></div>
           </dl>
-          {soya ? (
+          {(sobreTopeH || sobreTopeI) && (
+            <div className="rp-resumen-alerta" role="status">
+              {sobreTopeH ? `Humedad sobre el tope de ${n1(tabla!.humedadTope!)} %` : ''}{sobreTopeH && sobreTopeI ? ' · ' : ''}
+              {sobreTopeI ? `Impurezas sobre el tope de ${n1(tabla!.impurezasTope!)} %` : ''}: rechazar o negociar con el proveedor.
+            </div>
+          )}
+          {(soya || conTabla) && (
             <div className="rp-resumen-descuento">
               <div><span>Descuento comercial</span><strong>{descuento == null ? '—' : kg(descuento)}</strong></div>
-              <small>Solo para liquidar al proveedor. No baja el saldo del lote.</small>
+              <small>{calc && (calc.pctHumedad != null || calc.pctImpurezas != null) && neto != null
+                ? `${[calc.pctHumedad != null ? `Humedad ${n1(calc.pctHumedad)} %` : '', calc.pctImpurezas != null ? `impurezas ${n1(calc.pctImpurezas)} %` : ''].filter(Boolean).join(' + ')}, según la tabla de este tipo. `
+                : ''}Solo para liquidar al proveedor. No baja el saldo del lote.</small>
             </div>
-          ) : (
+          )}
+          {!soya && (
             <div className="rp-resumen-descuento">
               <div><span>Antes de usarlo</span></div>
               <small>Cargue su análisis (humedad y, si es maní, aflatoxinas) y libérelo, o recházelo con motivo.</small>
@@ -219,7 +265,7 @@ export default function FormularioRecepcionPlanta({
         </div>
         {previas.length > 0 && (
           <div className="rp-previas">
-            <small>Últimas entregas de este proveedor</small>
+            <small>Últimas entregas de este proveedor{pr ? ' (este tipo)' : ''}</small>
             {previas.map((e) => (
               <div key={e.lote}><strong>{e.lote}</strong><span>{kg(e.netoKg)} · {pct(e.humedad)}</span></div>
             ))}

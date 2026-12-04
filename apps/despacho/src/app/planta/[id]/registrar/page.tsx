@@ -48,7 +48,7 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
           <h1>{boton.titulo}</h1>
         </div>
       </header>
-      <RegistrarEvento turnoId={id} tipo={tipo} linea={t.linea?.nombre ?? ''} silos={silos} motivos={motivos}
+      <RegistrarEvento turnoId={id} tipo={tipo} linea={t.linea?.nombre ?? ''} lineaId={t.linea_id} silos={silos} motivos={motivos}
         etapas={(etapas ?? []) as Opcion[]} equipos={(equipos ?? []) as Opcion[]} />
     </>
   );
