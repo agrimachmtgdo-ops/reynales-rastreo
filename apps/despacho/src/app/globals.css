@@ -5402,3 +5402,63 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
   .pl-botones-chicos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .rp-tabla-turnos .rp-fila-tabla { grid-template-columns: 1fr 1fr; }
 }
+
+/* Módulo Precios (fase 1): tabla producto × Incoterm y panel lateral del precio */
+.cifras-precios { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.cuerpo-precios { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; margin-top: 24px; }
+.tabla-precios { width: 100%; border-collapse: collapse; }
+.tabla-precios th, .tabla-precios td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--borde); vertical-align: middle; }
+.tabla-precios thead th { font-size: 13px; font-weight: 600; color: var(--gris); white-space: nowrap; }
+.tabla-precios tbody th { font-weight: 400; min-width: 150px; }
+.tabla-precios tbody th strong { display: block; color: var(--tinta); }
+.tabla-precios td { min-width: 170px; }
+.fila-sin-precio { background: #fbecea; }
+.fila-sin-precio th .sub-celda { color: var(--rojo); }
+.celda-precio {
+  display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 8px; text-decoration: none;
+  border: 1px solid var(--borde); background: var(--superficie); transition: border-color .15s ease, background-color .15s ease;
+}
+.celda-precio:hover { border-color: var(--verde); }
+.celda-precio-monto { font-weight: 700; font-size: 14.5px; color: var(--tinta); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.celda-precio-estado { font-size: 12.5px; font-weight: 600; color: #00692c; }
+.celda-precio-vence .celda-precio-estado { color: #7a5a00; }
+.celda-precio-vence { border-color: var(--dorado); background: #fdf6e0; }
+.celda-precio-proximo .celda-precio-estado { color: var(--gris); }
+.celda-precio-sin { border-style: dashed; border-color: var(--borde-fuerte); }
+.celda-precio-sin .celda-precio-monto { font-weight: 400; color: var(--gris); }
+.celda-precio-sin .celda-precio-estado { color: var(--verde-oscuro); }
+.celda-precio.activa { border: 2px solid var(--verde); background: #ecf7f0; padding: 5px 9px; }
+.pie-precios { margin: 0; padding: 12px 20px; }
+.panel-precio { position: sticky; top: 16px; margin: 0; display: flex; flex-direction: column; gap: 16px; scroll-margin-top: 16px; }
+.panel-precio-titulo { position: relative; padding-right: 60px; }
+.panel-precio-titulo h2 { margin: 2px 0 0; color: var(--tinta); }
+.panel-precio-titulo .boton-enlace { position: absolute; top: 0; right: 0; font-size: 13.5px; }
+.precio-vigente { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 8px; background: #ecf7f0; font-size: 13.5px; color: #00692c; }
+.precio-vigente strong { font-size: 26px; line-height: 1.15; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.precio-vigente span:last-child { color: var(--cafe); }
+.precio-vigente.por-vencer { background: #fdf6e0; color: #7a5a00; }
+.precio-vigente.sin-precio { background: #fbecea; color: var(--rojo); }
+.panel-precio-bloque { border-top: 1px solid var(--borde); padding-top: 16px; }
+.panel-precio-bloque h3 { font-size: 15px; color: var(--tinta); margin: 0 0 10px; }
+.form-precio-nuevo { display: flex; flex-direction: column; gap: 12px; }
+.form-precio-nuevo .rejilla { gap: 12px; }
+.form-precio-nuevo label { margin: 0; }
+.aviso-precio { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--superficie-suave); border: 1px solid var(--borde); font-size: 13.5px; color: var(--cafe); }
+.aviso-precio-error { background: #fbecea; border-color: #ebb9b3; color: var(--rojo); font-weight: 600; }
+.historial-precios { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.historial-precios li { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 13.5px; }
+.historial-precios li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.historial-precios li.pasado strong { color: var(--gris); font-weight: 600; }
+.historial-precios .acciones-precio { margin-top: 4px; }
+.panel-precio-vacio h2 { color: var(--tinta); }
+@media (max-width: 1200px) {
+  .cuerpo-precios { grid-template-columns: minmax(0, 1fr); }
+  .panel-precio { position: static; }
+}
+@media (max-width: 720px) {
+  .cifras-precios { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .cifras-precios .cifra-pedido { padding: 12px 14px; }
+  .cifras-precios .cifra-pedido strong { font-size: 22px; }
+  .pagina-precios .segmento-estado { width: 100%; overflow-x: auto; }
+  .tabla-precios td { min-width: 150px; }
+}

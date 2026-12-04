@@ -1,0 +1,84 @@
+'use client';
+import { useState } from 'react';
+import FormularioAccion from './FormularioAccion';
+import { Req } from './Obligatorio';
+import type { ResultadoFormulario as Resultado } from './errorCampo';
+
+/** Acepta «395», «395,50» o «1.395,50». */
+const leer = (v: string): number | null => {
+  const t = v.trim();
+  if (!t) return null;
+  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+const usd = (n: number) => n.toLocaleString('es-BO', { maximumFractionDigits: 2 });
+const fecha = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
+const diaAntes = (f: string) => {
+  const d = new Date(`${f}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Carga de un precio nuevo (módulo Precios). Con `fijo` el producto y el Incoterm vienen de la celda elegida;
+ * sin él, se eligen en el formulario. Muestra en vivo cuánto cambia frente al precio vigente.
+ */
+export default function FormularioPrecio({
+  accion, hoy, fijo, productos, incoterms, actual,
+}: {
+  accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
+  hoy: string;
+  fijo?: { producto: string; incoterm: string };
+  productos?: { id: string; nombre: string }[];
+  incoterms?: string[];
+  actual?: { lista: number | null; piso: number | null } | null;
+}) {
+  const [lista, setLista] = useState('');
+  const [piso, setPiso] = useState('');
+  const [desde, setDesde] = useState(hoy);
+  const l = leer(lista);
+  const p = leer(piso);
+
+  let aviso: string | null = null;
+  if (l != null && p != null && p > l) aviso = 'El piso no puede ser mayor que el precio de lista.';
+  const cambio = l != null && actual?.lista != null ? l - actual.lista : null;
+  const textoCambio = cambio == null ? null
+    : cambio === 0 ? 'Mantiene la lista actual.'
+      : `${cambio > 0 ? 'Sube' : 'Baja'} USD ${usd(Math.abs(cambio))} sobre la lista actual (${cambio > 0 ? '+' : '−'}${(Math.abs(cambio) / actual!.lista! * 100).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %).`;
+  const textoVigencia = actual && desde
+    ? (desde > hoy ? `El precio de hoy sigue hasta el ${fecha(diaAntes(desde))}.` : 'El precio de hoy se reemplaza desde hoy.')
+    : null;
+
+  return (
+    <FormularioAccion accion={accion} boton="Guardar precio" clase="form-precio-nuevo">
+      {fijo ? (
+        <>
+          <input type="hidden" name="producto" value={fijo.producto} />
+          <input type="hidden" name="incoterm" value={fijo.incoterm} />
+        </>
+      ) : (
+        <div className="rejilla rejilla-2">
+          <label>Producto<Req />
+            <select name="producto" required defaultValue="">
+              <option value="">Elija…</option>
+              {(productos ?? []).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+            </select>
+          </label>
+          <label>Incoterm<Req />
+            <select name="incoterm" required defaultValue="FCA">{(incoterms ?? []).map((i) => <option key={i} value={i}>{i}</option>)}</select>
+          </label>
+        </div>
+      )}
+      <div className="rejilla rejilla-2">
+        <label>Lista USD/t<input name="lista" inputMode="decimal" autoComplete="off" placeholder={actual?.lista != null ? usd(actual.lista) : 'Ej. 520'} value={lista} onChange={(e) => setLista(e.target.value)} /></label>
+        <label>Piso USD/t<input name="piso" inputMode="decimal" autoComplete="off" placeholder={actual?.piso != null ? usd(actual.piso) : 'Ej. 505'} value={piso} onChange={(e) => setPiso(e.target.value)} /></label>
+        <label>Vigente desde<Req /><input name="desde" type="date" required value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
+        <label>Hasta (opcional)<input name="hasta" type="date" min={desde || undefined} /></label>
+      </div>
+      <label>Motivo del cambio<input name="nota" maxLength={200} placeholder="Ej. Subió el trigo en diciembre" /></label>
+      {aviso ? <p className="aviso-precio aviso-precio-error" role="alert">{aviso}</p> : (textoCambio || textoVigencia) && (
+        <p className="aviso-precio">{[textoCambio, textoVigencia, 'Las cotizaciones ya emitidas no cambian.'].filter(Boolean).join(' ')}</p>
+      )}
+    </FormularioAccion>
+  );
+}

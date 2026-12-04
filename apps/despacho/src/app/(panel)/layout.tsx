@@ -56,7 +56,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
       <aside className="barra-lateral">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="logo-lateral" src="/logo.png" alt="Industrias Reynales" />
-        <Navegacion esAdmin={permisos.esAdmin} />
+        <Navegacion esAdmin={permisos.esAdmin} vePrecios={permisos.vePrecios} />
         <div className="pie-lateral">
           <InstalarApp />
           {cuenta}
@@ -82,7 +82,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
         )}
       </main>
       </div>
-      <BarraInferior esAdmin={permisos.esAdmin}>
+      <BarraInferior esAdmin={permisos.esAdmin} vePrecios={permisos.vePrecios}>
         <div className="hoja-mas-cuenta">
           <InstalarApp />
           {cuenta}

@@ -353,7 +353,7 @@ export default function FormularioCotizacion({
                     )}
                     {!c.producto && <span className="ayuda-linea-cot">Precio de lista y piso: al elegir el producto</span>}
                     {c.producto && (c.piso == null
-                      ? <span className="texto-alerta">Sin precio vigente para {d.incoterm} · <Link href="/pedidos/cotizaciones/configuracion#precios">Cargar en lista de precios</Link></span>
+                      ? <span className="texto-alerta">Sin precio vigente para {d.incoterm} · <Link href="/precios">Cargar en Precios</Link></span>
                       : <span className={c.bajoPiso ? 'texto-error' : 'texto-ok'}>
                         Lista {unidad} {c.ref?.precio_lista != null ? Number(c.ref.precio_lista).toLocaleString('es-BO') : '—'} · piso {unidad} {c.piso.toLocaleString('es-BO')} · {c.bajoPiso ? 'bajo el piso' : 'sobre el piso'}
                       </span>)}
