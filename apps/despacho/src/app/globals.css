@@ -5400,8 +5400,8 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 /* F2c: envasado y transferencias */
 .pl-evento-boton-envasado { border-color: var(--verde); background: #eef8f2; }
 .pl-cifras strong.pl-verde { color: #00602a; }
-.pl-barra { display: block; height: 8px; border-radius: 99px; background: #f3efe7; overflow: hidden; }
-.pl-barra i { display: block; height: 100%; background: var(--verde); }
+.pl-avance { display: block; height: 8px; border-radius: 99px; background: #f3efe7; overflow: hidden; }
+.pl-avance i { display: block; height: 100%; background: var(--verde); }
 .pl-chips-anchos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .pl-chips-anchos button { text-align: center; }
 .pl-silo-texto { font-size: 19px !important; }
@@ -5413,6 +5413,15 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .pl-firma-envasado label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--gris); }
 .pl-firma-envasado select, .pl-firma-envasado input { min-height: 48px; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--tinta); padding: 6px 12px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; }
 .pl-firma-envasado input.pl-pin { letter-spacing: .4em; text-align: center; font-size: 24px; }
+/* F2d: cola sin conexión */
+.pl-cola { font-size: 14px; font-weight: 700; color: #8a5a00; background: #fdf3d8; border-radius: 8px; padding: 8px 12px; }
+.pl-cola.con-error { color: var(--rojo); background: #fdecea; }
+.pl-registro-cola { border-bottom: 1px solid var(--borde); }
+.pl-evento-cola { background: #fdf3d8; margin: 0 -20px; padding: 10px 20px; }
+.pl-evento-cola span { color: #8a5a00; }
+.pl-evento-cola.con-error { background: #fdecea; }
+.pl-evento-cola .boton { align-self: flex-start; margin-top: 6px; }
+.pl-bloqueo-cierre { margin-top: 16px; font-size: 17px; }
 @media (max-width: 900px) {
   .pl-cifras, .pl-cifras.pl-cifras-4, .pl-botones-grandes { grid-template-columns: 1fr 1fr; }
   .pl-botones-chicos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
