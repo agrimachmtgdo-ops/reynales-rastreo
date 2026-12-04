@@ -4,7 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import CabeceraCatalogo, { type PestanaCatalogo } from '@/componentes/CabeceraCatalogo';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import { Req } from '@/componentes/Obligatorio';
-import { guardarBalanceLinea, guardarJefeTurno, guardarPlanta } from './acciones';
+import { guardarBalanceLinea, guardarJefeTurno, guardarPlanta, guardarTeorico } from './acciones';
 import { DESTINO_MERMA, MEDICION, TIPO_SILO, type SeccionPlanta } from './secciones';
 import SeccionProveedores, { type Proveedor, type TipoProveedor } from './Proveedores';
 
@@ -61,6 +61,9 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
     supabase.from('productos').select('id, nombre, tipo_material').eq('activo', true).order('nombre'),
     supabase.from('jefes_turno').select('id, nombre, activo, pin_bloqueado_hasta').order('activo', { ascending: false }).order('nombre'),
   ]);
+  // T1b: rendimiento teórico por producto (consulta aparte: si falta la migración, el catálogo sigue andando).
+  const { data: teo, error: errTeo } = await supabase.from('productos').select('id, rendimiento_teorico_kg_t').not('rendimiento_teorico_kg_t', 'is', null);
+  const teorico = new Map(((teo ?? []) as { id: string; rendimiento_teorico_kg_t: number }[]).map((x) => [x.id, Number(x.rendimiento_teorico_kg_t)]));
   const sinMigracion = !!lin.error;
   const sinProveedores = !!prov.error || !!tip.error;
   const proveedores = ((prov.data ?? []) as (Proveedor & { proveedores_tipos: { tipo_id: string }[] })[])
@@ -297,6 +300,20 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                       </FormularioCatalogo>
                     </details>
                   )}
+                  {l.producto_id && !errTeo ? (
+                    <p className="ayuda bl-linea-param">Rendimiento teórico de {nombreProducto.get(String(l.producto_id)) ?? 'su producto'}: {teorico.has(String(l.producto_id))
+                      ? `${teorico.get(String(l.producto_id))!.toLocaleString('es-BO')} kg por tonelada de soya` : 'sin anotar (el balance no muestra «% del teórico»)'}</p>
+                  ) : null}
+                  {l.producto_id && !errTeo && permisos.veBalance ? (
+                    <details className="agregar">
+                      <summary>Rendimiento teórico de {nombreProducto.get(String(l.producto_id)) ?? 'su producto'}</summary>
+                      <FormularioCatalogo accion={guardarTeorico.bind(null, String(l.producto_id))} boton="Guardar teórico">
+                        <label>Kg de producto por tonelada de soya <Req /><input name="kg_t" inputMode="decimal" required placeholder="Ej. 950"
+                          defaultValue={teorico.has(String(l.producto_id)) ? String(teorico.get(String(l.producto_id))).replace('.', ',') : ''} />
+                          <small className="ayuda-campo">De 100 a 1.500. El balance compara lo envasado por tonelada con esta cifra («% del teórico»). Vale para todas las líneas que hacen este producto.</small></label>
+                      </FormularioCatalogo>
+                    </details>
+                  ) : null}
                   <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">
                     <thead><tr><th>Etapa</th><th>Cómo se mide</th><th>Tolerancia</th><th>Estado</th>{edita && <th><span className="solo-lector">Acciones</span></th>}</tr></thead>
                     <tbody>{suyas.map((e) => (

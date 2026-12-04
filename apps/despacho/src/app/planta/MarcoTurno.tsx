@@ -60,8 +60,13 @@ const TITULO: Record<string, string> = { soya: 'Consumo de soya', aditivo: 'Adit
  * con el formulario del tipo elegido debajo, y «Lo registrado» a la derecha. En el celular, cada registro ocupa
  * la pantalla con una ✕ para volver. T0: turno vencido en rojo, registro bloqueado, solo se cierra.
  */
-export default function MarcoTurno({ datos, activo, ok, soloPlanta, children }: {
-  datos: DatosTurno; activo: Activo; ok?: string; soloPlanta: boolean; children?: React.ReactNode;
+export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = false, extra, children }: {
+  datos: DatosTurno; activo: Activo; ok?: string; soloPlanta: boolean;
+  /** Administrador, producción o gerencia: enlace al balance (T1a). */
+  veBalance?: boolean;
+  /** Debajo de las cifras (p. ej. producto en proceso al abrir, T1b). */
+  extra?: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   const { t, eventos, turnosDia, meta, metaKg } = datos;
   const abierto = t.estado === 'abierto';
@@ -100,7 +105,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, children }: 
           <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())}{t.turno ? ` · ${t.turno.hora_inicio.slice(0, 5)} a ${t.turno.hora_fin.slice(0, 5)}` : ''} · Abrió {horaConDia(t.abierto_en, t.fecha)} · Jefe de turno: {t.jefe_apertura?.nombre}</p>
         </div>
         <div className="rp-acciones">
-          {!soloPlanta && <Link href={`/produccion/turnos/${t.id}`} className="boton secundario">Ver balance</Link>}
+          {!soloPlanta && veBalance && <Link href={`/produccion/turnos/${t.id}`} className="boton secundario">Ver balance</Link>}
           {abierto && <Link href={`${base}/cerrar`} className={vencido ? 'boton peligro' : 'boton'}>{vencido ? 'Cerrar turno y entregar' : 'Cerrar turno'}</Link>}
         </div>
       </div>
@@ -140,6 +145,8 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, children }: 
         <div><small>Soya consumida</small><strong>{kgTexto(r.soyaKg + r.subproductoKg)}</strong>{r.subproductoKg > 0 && <span>Incluye {kgTexto(r.subproductoKg)} de subproducto</span>}</div>
         <div><small>Aditivos · mermas · paradas</small><strong>{kgTexto(r.aditivosKg)}</strong><span>Mermas {kgTexto(r.mermaKg + r.mermaEstimadaKg)} · paradas {r.paradaMin} min</span></div>
       </div>
+
+      {extra}
 
       <div className="tn-cuerpo">
         <section className="tarjeta tn-registrar" aria-labelledby="tn-registrar-titulo">

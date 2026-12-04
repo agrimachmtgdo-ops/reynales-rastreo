@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
-import { leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
+import { leerEnProceso, leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -54,10 +54,17 @@ export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormD
   if (errLectura) return { ok: false, mensaje: 'Escriba la lectura final del medidor (solo números).', campo: errLectura.campo, errorCampo: 'Revise la lectura.' };
   const novedades = texto(f, 'novedades');
   if (novedades && novedades.length > 1000) return { ok: false, mensaje: 'Las novedades van hasta 1.000 letras.', campo: 'novedades', errorCampo: 'Demasiado largo.' };
+  const proceso = leerEnProceso(f);
+  if (proceso.error) return { ok: false, mensaje: 'Escriba los kg en proceso como número (de 0 a 100.000).', campo: proceso.error.campo, errorCampo: 'Revise los kg.' };
   const fir = firma(f);
   if ('ok' in fir) return fir;
 
   const supabase = await crearClienteServidor();
+  // T1b: lo que queda dentro de la línea pasa como «en proceso al abrir» del turno siguiente.
+  if (proceso.anotado) {
+    const { error: errProceso } = await supabase.rpc('guardar_en_proceso', { p_turno: turnoId, p_momento: 'cierre', p_items: proceso.items });
+    if (errProceso) return errorBase(errProceso);
+  }
   const { data, error } = await supabase.rpc('cerrar_turno', {
     p_turno: turnoId, p_jefe: fir.jefe, p_pin: fir.pin, p_novedades: novedades, p_lecturas: lecturas,
   });
@@ -68,6 +75,30 @@ export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormD
   revalidatePath('/planta');
   revalidatePath('/produccion/turnos');
   redirect(`/planta?cerrado=${turnoId}`);
+}
+
+/** Producto en proceso al abrir (T1b): reemplaza lo que dejó el turno anterior. */
+export async function guardarEnProcesoApertura(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const proceso = leerEnProceso(f);
+  if (proceso.error) return { ok: false, mensaje: 'Escriba los kg en proceso como número (de 0 a 100.000).', campo: proceso.error.campo, errorCampo: 'Revise los kg.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('guardar_en_proceso', { p_turno: turnoId, p_momento: 'apertura', p_items: proceso.items });
+  if (error) return errorBase(error);
+  revalidatePath(`/planta/${turnoId}`);
+  const total = Number((data as { total_kg?: number } | null)?.total_kg ?? 0);
+  return { ok: true, mensaje: `Guardado: ${Math.round(total).toLocaleString('es-BO')} kg en proceso al abrir.` };
+}
+
+/** Muestra de 5 sacos del turno (T1b): el promedio corrige los sacos de esa presentación en el balance. */
+export async function registrarMuestra(turnoId: string, datos: { uid: string; presentacion: string; pesos: number[] }): Promise<Resultado> {
+  if (!/^[0-9a-f-]{36}$/i.test(datos.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
+  if (datos.pesos.length !== 5 || datos.pesos.some((p) => !Number.isFinite(p))) return { ok: false, mensaje: 'Escriba el peso de los 5 sacos.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('registrar_muestra_sacos', { p_turno: turnoId, p_datos: datos });
+  if (error) return errorBase(error);
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath(`/planta/${turnoId}/envasar`);
+  return { ok: true, mensaje: 'Muestra registrada.' };
 }
 
 /** PRODUCCIÓN O ADMINISTRADOR: aprueba un turno cerrado. */
@@ -126,6 +157,8 @@ export async function anularEvento(eventoId: string, turnoId: string, _: Resulta
 
 export interface EnvasadoNuevo {
   uid: string; producto_id: string; presentacion: string; unidades?: number | null; kg?: number | null; jefe_id: string; pin: string; nota?: string | null;
+  /** Big bag (T1b): peso de balanza; sin él queda «nominal». */
+  kg_balanza?: number | null;
 }
 export interface TransferenciaNueva { uid: string; producto_id: string; silo_id: string; kg: number; nota?: string | null }
 export type ResultadoLote = Resultado & { codigo?: string };

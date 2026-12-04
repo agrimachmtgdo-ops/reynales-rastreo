@@ -38,7 +38,7 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
   ]);
 
   return (
-    <MarcoTurno datos={datos} activo={tipo} soloPlanta={permisos.soloPlanta}>
+    <MarcoTurno datos={datos} activo={tipo} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance}>
       <RegistrarEvento key={tipo} turnoId={id} tipo={tipo} linea={t.linea?.nombre ?? ''} lineaId={t.linea_id} silos={silos} motivos={motivos}
         etapas={(etapas ?? []) as Opcion[]} equipos={(equipos ?? []) as Opcion[]} />
     </MarcoTurno>

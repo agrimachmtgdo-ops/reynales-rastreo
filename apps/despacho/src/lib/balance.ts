@@ -32,7 +32,20 @@ export interface MermaBalance {
   /** T1a; los balances aprobados antes no lo traen (todo era descarte). */
   destino?: DestinoMerma;
 }
-export interface EnvasadoBalance { producto: string; presentacion: string; kg: number; unidades: number | null; lotes: (string | null)[] }
+/** Origen del peso del envasado (T1b): pesado en balanza, estimado con la muestra de 5 sacos, o nominal. */
+export type OrigenPeso = 'pesado' | 'estimado' | 'nominal';
+export interface EnvasadoBalance {
+  producto: string; presentacion: string; kg: number; unidades: number | null; lotes: (string | null)[];
+  /** T1b: kg ya corregidos por balanza o muestra; kg_registrado es lo anotado (nominal). */
+  origen?: OrigenPeso; kg_registrado?: number; muestra_kg?: number | null;
+}
+/** Producto en proceso dentro de la línea (T1b). disponible = entradas + inicio − fin. */
+export interface ProcesoBalance { inicio_kg: number | null; fin_kg: number | null; inicio_registrado: boolean; fin_registrado: boolean; disponible_kg: number | null }
+/** Rendimiento en tres cifras (T1b): materia seca, kg por tonelada de soya y % del teórico. */
+export interface RendimientoBalance {
+  ms_pct: number | null; ms_salida_kg: number | null; ms_entrada_kg: number | null;
+  kg_t: number | null; envasado_t: number | null; soya_t: number | null; teorico_kg_t: number | null; teorico_pct: number | null;
+}
 
 export interface Balance {
   linea_id: string; linea: string; codigo: string; base_seca: boolean;
@@ -46,6 +59,8 @@ export interface Balance {
     humedad_origen?: 'medida' | 'recepcion' | null; humedad_medidas?: number | null };
   consumos: ConsumoBalance[]; por_tipo?: TipoBalance[]; mermas: MermaBalance[]; envasado: EnvasadoBalance[];
   merma_kg: number; merma_estimada_kg: number; envasado_kg: number; envasado_unidades: number; transferido_kg: number;
+  /** T1b; los balances aprobados antes no lo traen. */
+  envasado_nominal_kg?: number; envasado_estimado_kg?: number; proceso?: ProcesoBalance; rendimiento?: RendimientoBalance;
   /** origen «supuesta» solo en balances aprobados antes de T1a (tomaba la última de la línea). */
   humedad_salida: { pct: number; origen: 'medida' | 'supuesta'; ponderada?: boolean; medidas?: number; etapa: string; cuando: string } | null;
   merma_destino?: { descarte_kg: number; recuperado_kg: number; reproceso_kg: number };
@@ -113,7 +128,7 @@ export const textoObservacion = (b: Pick<Balance, 'en_observacion' | 'observacio
   b.en_observacion ? `En observación${b.observacion_hasta ? ` hasta el ${fechaCorta(b.observacion_hasta)}` : ''}` : null;
 
 export interface FilaBalance {
-  clave: string; titulo: string; detalle: string; medicion: 'Pesado' | 'Estimado' | 'Calculado' | '';
+  clave: string; titulo: string; detalle: string; medicion: 'Pesado' | 'Estimado' | 'Calculado' | 'Nominal' | '';
   kg: string; humedad: string; ms: string; total?: boolean; aviso?: boolean;
   /** Fila que se muestra pero no entra en la cuenta (reproceso). */
   informativa?: boolean;
@@ -187,6 +202,12 @@ export function filasBalance(b: Balance): FilaBalance[] {
   }
   filas.push({ clave: 'e-total', titulo: 'Total entradas', detalle: resumenEntradas(b), medicion: '', kg: n0(b.entradas.total_kg),
     humedad: pct(hE, 1), ms: b.base_seca && b.materia_seca_entrada_kg != null ? n0(b.materia_seca_entrada_kg) : '', total: true });
+  const ini = Number(b.proceso?.inicio_kg ?? 0);
+  if (ini > 0) {
+    filas.push({ clave: 'p-ini', titulo: 'En proceso al inicio', medicion: 'Estimado',
+      detalle: b.proceso!.inicio_registrado ? 'Anotado al abrir · suma a lo disponible' : 'Lo que dejó el turno anterior al cerrar · suma a lo disponible',
+      kg: `+ ${n0(ini)}`, humedad: b.base_seca ? '—' : '', ms: b.base_seca ? '—' : '' });
+  }
   for (const m of b.mermas) {
     const destino = m.destino ?? 'descarte';
     // Copias anteriores a T1a no traen destino: se muestran como antes («Mermas · etapa»).
@@ -214,10 +235,17 @@ export function filasBalance(b: Balance): FilaBalance[] {
       kg: b.agua_kg ? conSigno(Number(b.agua_kg)) : '—', humedad: '—', ms: '—',
     });
   }
+  const fin = Number(b.proceso?.fin_kg ?? 0);
+  if (fin > 0) {
+    filas.push({ clave: 'p-fin', titulo: 'En proceso al final', medicion: 'Estimado',
+      detalle: 'Queda dentro de la línea · pasa al turno siguiente', kg: conSigno(fin), humedad: b.base_seca ? '—' : '', ms: b.base_seca ? '—' : '' });
+  }
   for (const e of b.envasado) {
     filas.push({
-      clave: `s-${e.producto}-${e.presentacion}`, titulo: `Salida · Envasado ${e.producto}`, medicion: 'Pesado',
+      clave: `s-${e.producto}-${e.presentacion}`, titulo: `Salida · Envasado ${e.producto}`, medicion: MEDICION_ORIGEN[e.origen ?? 'pesado'],
+      aviso: e.origen === 'nominal' || undefined,
       detalle: [e.unidades ? `${Number(e.unidades).toLocaleString('es-BO')} ${PRESENTACION[e.presentacion] ?? 'unidades'}` : 'A granel',
+                detalleOrigen(e),
                 e.lotes.filter(Boolean).length ? `lote ${e.lotes.filter(Boolean).join(', ')}` : ''].filter(Boolean).join(' · '),
       kg: conSigno(Number(e.kg)), humedad: b.base_seca ? pct(hS, 1) : '', ms: b.base_seca ? (hS == null ? '—' : conSigno(Number(e.kg) * (1 - hS / 100))) : '',
     });
@@ -227,6 +255,32 @@ export function filasBalance(b: Balance): FilaBalance[] {
       kg: conSigno(Number(b.transferido_kg)), humedad: b.base_seca ? pct(hS, 1) : '', ms: b.base_seca ? (hS == null ? '—' : conSigno(Number(b.transferido_kg) * (1 - hS / 100))) : '' });
   }
   return filas;
+}
+
+const MEDICION_ORIGEN: Record<OrigenPeso, FilaBalance['medicion']> = { pesado: 'Pesado', estimado: 'Estimado', nominal: 'Nominal' };
+
+/** «muestra de 5 sacos: 50,4 kg» o «peso nominal: falta muestra / balanza». */
+export function detalleOrigen(e: Pick<EnvasadoBalance, 'origen' | 'presentacion' | 'muestra_kg' | 'kg' | 'kg_registrado'>): string {
+  if (e.origen === 'estimado' && e.muestra_kg != null)
+    return `muestra de 5 sacos: ${Number(e.muestra_kg).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg por saco`;
+  if (e.origen === 'nominal') return e.presentacion === 'big_bag_1200' ? 'peso nominal: sin peso de balanza' : 'peso nominal: falta la muestra de 5 sacos';
+  if (e.origen === 'pesado' && e.presentacion === 'big_bag_1200' && e.kg_registrado != null) return 'peso de balanza';
+  return '';
+}
+
+/** Tres cifras de rendimiento (T1b) o null si el balance no las trae. */
+export function cifrasRendimiento(b: Pick<Balance, 'rendimiento'>) {
+  const r = b.rendimiento;
+  if (!r) return null;
+  const t = (n: number | null) => (n == null ? '—' : Number(n).toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+  return [
+    { clave: 'ms', titulo: 'Rendimiento en materia seca', valor: pct(r.ms_pct, 1),
+      detalle: r.ms_salida_kg != null && r.ms_entrada_kg != null ? `${n0(r.ms_salida_kg)} de ${n0(r.ms_entrada_kg)} kg MS` : 'Falta la humedad' },
+    { clave: 'kgt', titulo: 'Producto por tonelada de soya', valor: r.kg_t == null ? '—' : `${n0(r.kg_t)} kg/t`,
+      detalle: r.soya_t ? `${t(r.envasado_t)} t de ${t(r.soya_t)} t` : 'Sin consumo de soya' },
+    { clave: 'teo', titulo: 'Del teórico', valor: pct(r.teorico_pct, 1),
+      detalle: r.teorico_kg_t != null ? `Teórico ${n0(r.teorico_kg_t)} kg/t` : 'Sin teórico: anótelo en Catálogos → Planta' },
+  ];
 }
 
 const PRESENTACION: Record<string, string> = { saco_50: 'sacos de 50 kg', saco_40: 'sacos de 40 kg', big_bag_1200: 'big bags' };

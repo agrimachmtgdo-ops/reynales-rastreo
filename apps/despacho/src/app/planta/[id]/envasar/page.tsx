@@ -14,19 +14,21 @@ export default async function PaginaEnvasar({ params }: { params: Promise<{ id: 
   const [datos, { data: permisos }] = await Promise.all([cargarTurno(supabase, id), consultarPermisos(supabase)]);
   const { t } = datos;
   if (!turnoAdmiteEventos(t)) redirect(`/planta/${id}`);
-  const [{ data: op, error }, { data: jefes }] = await Promise.all([
+  const [{ data: op, error }, { data: jefes }, { data: mue }] = await Promise.all([
     supabase.rpc('opciones_envasado', { p_turno: id }),
     supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
+    supabase.from('eventos_turno').select('presentacion, valor').eq('turno_id', id).eq('tipo', 'muestra').is('anulado_en', null),
   ]);
+  const muestras = ((mue ?? []) as { presentacion: string; valor: number }[]).map((m) => ({ presentacion: m.presentacion, promedio: Number(m.valor) }));
   const o = (op ?? { productos: [], lotes: [] }) as { productos: ProductoEnvasado[]; lotes: LoteTurno[] };
 
   return (
-    <MarcoTurno datos={datos} activo="envasado" soloPlanta={permisos.soloPlanta}>
+    <MarcoTurno datos={datos} activo="envasado" soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance}>
       {error && <div role="alert" className="mensaje-error">
         {error.code === 'PGRST202' ? 'Falta aplicar en Supabase la migración de envasado (20270314000100_envasado_turno.sql).' : error.message}
       </div>}
       <Envasar turnoId={id} linea={t.linea?.nombre ?? ''} productos={o.productos} lotes={o.lotes}
-        jefes={(jefes ?? []) as { id: string; nombre: string }[]} jefeInicial={t.jefe_cierre_id ?? t.jefe_apertura_id} />
+        jefes={(jefes ?? []) as { id: string; nombre: string }[]} jefeInicial={t.jefe_cierre_id ?? t.jefe_apertura_id} muestras={muestras} />
     </MarcoTurno>
   );
 }

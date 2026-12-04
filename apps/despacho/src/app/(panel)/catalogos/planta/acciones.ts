@@ -185,6 +185,18 @@ export async function guardarBalanceLinea(lineaId: string, _: Resultado | null, 
   return { ok: true, mensaje: 'Balance guardado.' };
 }
 
+/** Rendimiento teórico de un producto en kg por tonelada de soya (T1b): base del «% del teórico» del balance. */
+export async function guardarTeorico(productoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const crudo = String(f.get('kg_t') ?? '').trim();
+  const v = Number(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(crudo) ? crudo.replace(/\./g, '').replace(',', '.') : crudo.replace(',', '.'));
+  if (!crudo || !Number.isFinite(v) || v < 100 || v > 1500) return { ok: false, mensaje: 'Escriba de 100 a 1.500 kg por tonelada.', campo: 'kg_t', errorCampo: 'De 100 a 1.500.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_teorico_producto', { p_producto: productoId, p_kg_t: v });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: 'Teórico guardado.' };
+}
+
 /** Tabla de descuentos, topes de alerta y líneas que usan una materia prima o aditivo (R1). */
 export async function guardarDescuentos(productoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   let datos: { humedad_tope: number | null; impurezas_tope: number | null; humedad: { desde: number; pct: number }[]; impurezas: { desde: number; pct: number }[]; lineas: string[] };

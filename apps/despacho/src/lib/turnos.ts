@@ -70,12 +70,31 @@ export function leerLecturas(f: FormData): { lecturas: { equipo_id: string; lect
   return { lecturas };
 }
 
+/**
+ * Producto en proceso por etapa (T1b): campos «proceso_<etapa>» en kg; vacío = no se anotó esa etapa.
+ * «1.200» son miles; «12,5» lleva decimal.
+ */
+export function leerEnProceso(f: FormData): { items: { etapa_id: string; kg: number }[]; anotado: boolean; error?: { campo: string } } {
+  const items: { etapa_id: string; kg: number }[] = [];
+  for (const [clave, valor] of f.entries()) {
+    if (!clave.startsWith('proceso_') || typeof valor !== 'string') continue;
+    const v = valor.trim().replace(/\s*kg$/i, '');
+    if (!v) continue;
+    const n = /^\d{1,3}(?:\.\d{3})+$/.test(v) ? Number(v.replace(/\./g, ''))
+      : /^\d{1,3}(\.\d{3})+,\d+$/.test(v) ? Number(v.replace(/\./g, '').replace(',', '.'))
+      : Number(v.replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0 || n > 100000) return { items, anotado: true, error: { campo: clave } };
+    items.push({ etapa_id: clave.slice('proceso_'.length), kg: n });
+  }
+  return { items, anotado: items.length > 0 };
+}
+
 export const kwh = (n: number | null | undefined) => (n == null ? '—' : `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kWh`);
 
 // ---------------------------------------------------------------------------
 // Eventos del turno (Fase 2b)
 // ---------------------------------------------------------------------------
-export type TipoEvento = 'consumo' | 'merma' | 'parada' | 'humedad' | 'energia' | 'nota' | 'envasado' | 'transferencia';
+export type TipoEvento = 'consumo' | 'merma' | 'parada' | 'humedad' | 'energia' | 'nota' | 'envasado' | 'transferencia' | 'muestra';
 export type Presentacion = 'saco_50' | 'saco_40' | 'big_bag_1200' | 'granel';
 export type ClaseConsumo = 'materia_prima' | 'aditivo' | 'subproducto';
 
@@ -84,8 +103,11 @@ export interface EventoTurno {
   minutos: number | null; valor: number | null; estimada: boolean; nota: string | null;
   /** Merma (T1a): descarte, alimento_animal, harina o reproceso. */
   destino?: string | null;
+  /** Envasado (T1b): «pesado» (balanza o granel) o «nominal». */
+  peso_origen?: 'pesado' | 'nominal' | null;
   /** Consumo: lotes que salieron. Envasado y transferencia: el lote que recibió, con su producto. */
   detalle: { lote_id: string; codigo: string; kg: number; saldo?: number; producto?: string }[];
+  // Muestra de 5 sacos (T1b): detalle trae los 5 pesos ({ kg }) y valor el promedio.
   registrado_en: string; anulado_en: string | null; motivo_anulacion: string | null;
   unidades: number | null; presentacion: Presentacion | null;
   silo?: { codigo: string } | null; etapa?: { nombre: string } | null; equipo?: { nombre: string } | null; motivo?: { nombre: string } | null;
@@ -137,7 +159,12 @@ export function textoEvento(e: EventoTurno): { titulo: string; detalle: string }
       titulo: e.presentacion === 'granel' || e.unidades == null
         ? `Envasado · ${n0(Number(e.kg))} kg a granel`
         : `Envasado · ${n0(e.unidades)} ${unidadTexto(e.presentacion, e.unidades)}${e.presentacion === 'big_bag_1200' ? '' : ` de ${PRESENTACIONES.find((x) => x.id === e.presentacion)?.kg} kg`}`,
-      detalle: [e.detalle[0]?.producto, e.detalle[0] ? `lote ${e.detalle[0].codigo}` : null].filter(Boolean).join(' · '),
+      detalle: [e.detalle[0]?.producto, e.detalle[0] ? `lote ${e.detalle[0].codigo}` : null,
+                e.presentacion === 'big_bag_1200' ? (e.peso_origen === 'pesado' ? `pesado ${n0(Number(e.kg))} kg` : 'peso nominal') : null].filter(Boolean).join(' · '),
+    };
+    case 'muestra': return {
+      titulo: `Muestra de 5 sacos · ${Number(e.valor).toLocaleString('es-BO')} kg promedio`,
+      detalle: [presentacionTexto(e.presentacion), (e.detalle as unknown as { kg: number }[]).map((d) => Number(d.kg).toLocaleString('es-BO')).join(' · ')].filter(Boolean).join(' · '),
     };
     case 'transferencia': return {
       titulo: `Transferencia · ${n0(Number(e.kg))} kg`,

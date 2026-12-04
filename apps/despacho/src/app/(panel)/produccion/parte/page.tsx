@@ -46,6 +46,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
       <form className="rp-acciones no-imprimir" action="/produccion/parte">
         <label><span className="solo-lector">Fecha</span><input type="date" name="fecha" defaultValue={fecha} max={hoy} /></label>
         <button className="boton secundario boton-chico">Ver</button>
+        <Link className="boton secundario" href={`/produccion/balance?fecha=${fecha}`}>Balance oficial</Link>
         <a className="boton secundario" href={`/produccion/parte/exportar?fecha=${fecha}`}>Excel</a>
         <BotonImprimir texto="Imprimir" />
       </form>
