@@ -62,6 +62,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270206000100_estiba_cierre.sql ]] && continue
   [[ "$f" == *20270207000100_tipo_cambio_diario.sql ]] && continue
   [[ "$f" == *20270321000100_tipo_cambio_bcb.sql ]] && continue
+  [[ "$f" == *20270325000100_precios_propuestas.sql ]] && continue
   [[ "$f" == *20270208000100_estiba_pago.sql ]] && continue
   [[ "$f" == *20270209000100_estiba_anticipos.sql ]] && continue
   [[ "$f" == *20270210000100_comercial_pedido.sql ]] && continue
@@ -731,4 +732,13 @@ echo "→ ida y vuelta de la reversión (los valores guardados se conservan)"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) > 0 from public.tipos_cambio" | grep -qx t
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'tipos_cambio' and column_name in ('fuente','valor_bcb')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270321000100_tipo_cambio_bcb.sql
+echo "→ precios fase 2: propuestas del comercial"
+"${PSQL[@]}" -d "$DB" -f migrations/20270325000100_precios_propuestas.sql
+"${PSQL[@]}" -d "$DB" -f tests/193_precios_propuestas.sql
+echo "→ ida y vuelta de la reversión (los precios aprobados quedan)"
+n_antes=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.precios_referencia")
+"${PSQL[@]}" -d "$DB" -f revertir/20270325000100_precios_propuestas.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'precios_propuestas'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.precios_referencia" | grep -qx "$n_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20270325000100_precios_propuestas.sql
 echo "✔ Todas las pruebas pasaron"

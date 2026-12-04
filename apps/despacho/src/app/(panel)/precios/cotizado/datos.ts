@@ -1,0 +1,76 @@
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { nombresComerciales } from '@/lib/pedidosServidor';
+import { hoyLaPaz, normalizarLineas, precioNeto } from '@/lib/cotizaciones';
+import { cotizadoFrenteALista, type GrupoCotizado, type LineaCotizada, type PrecioRef } from '@/lib/precios';
+
+export interface DatosCotizado {
+  mes: string;
+  total: GrupoCotizado | null;
+  /** USD cotizados (neto × toneladas). */
+  usd: number;
+  porProducto: (GrupoCotizado & { nombre: string })[];
+  porComercial: (GrupoCotizado & { nombre: string })[];
+  /** Cotizaciones en bolivianos del mes (no se comparan con la lista en USD). */
+  enBolivianos: number;
+  soloPropias: boolean;
+}
+
+/** «2026-11» válido o el mes actual (La Paz). */
+export const mesValido = (m: string | undefined) => (m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : hoyLaPaz().slice(0, 7));
+const mesSiguiente = (m: string) => {
+  const [a, mm] = m.split('-').map(Number) as [number, number];
+  return mm === 12 ? `${a + 1}-01` : `${a}-${String(mm + 1).padStart(2, '0')}`;
+};
+const diaLaPaz = (t: string) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+
+/**
+ * Cotizaciones emitidas en el mes (sin borradores ni versiones reemplazadas) frente a la lista vigente el día de emisión.
+ * El comercial ve solo las suyas. Devuelve null si el usuario no ve precios.
+ */
+export async function leerCotizado(mesPedido: string | undefined): Promise<DatosCotizado | { error: string } | null> {
+  const supabase = await crearClienteServidor();
+  const { data: permisos } = await consultarPermisos(supabase);
+  if (!permisos.vePrecios) return null;
+  const mes = mesValido(mesPedido);
+  const soloPropias = permisos.soloClientesPropios || (permisos.esComercial && !permisos.autorizaPrecios);
+  // La Paz es UTC−4 todo el año: el mes local empieza a las 04:00 UTC del día 1.
+  let consulta = supabase.from('cotizaciones')
+    .select('id, estado, incoterm, moneda, comercial_id, emitida_en, lineas:cotizacion_lineas(id, orden, producto_id, presentacion, toneladas, tolerancia_pct, precio_base, precio_piso, ficha_id, pedido_id, descuentos:cotizacion_descuentos(concepto, tipo, valor, orden))')
+    .gte('emitida_en', `${mes}-01T04:00:00Z`).lt('emitida_en', `${mesSiguiente(mes)}-01T04:00:00Z`)
+    .not('estado', 'in', '(borrador,reemplazada)');
+  if (soloPropias) {
+    const { data: { user } } = await supabase.auth.getUser();
+    consulta = consulta.eq('comercial_id', user?.id ?? '00000000-0000-0000-0000-000000000000');
+  }
+  const [{ data, error }, { data: prec }, { data: prods }, comerciales] = await Promise.all([
+    consulta,
+    supabase.from('precios_referencia').select('id, producto_id, incoterm, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
+    supabase.from('productos').select('id, nombre'),
+    nombresComerciales(),
+  ]);
+  if (error) return { error: error.message };
+  type Fila = { id: string; estado: string; incoterm: string; moneda: string; comercial_id: string | null; emitida_en: string; lineas: unknown[] };
+  const filas = (data ?? []) as unknown as Fila[];
+  const precios = (prec ?? []) as PrecioRef[];
+  const nombreProd = new Map(((prods ?? []) as { id: string; nombre: string }[]).map((p) => [p.id, p.nombre]));
+  const lineas: LineaCotizada[] = filas.filter((c) => c.moneda === 'USD').flatMap((c) => normalizarLineas(c.lineas).map((l) => ({
+    cotizacion_id: c.id, comercial_id: c.comercial_id, aprobada: c.estado === 'aprobada', incoterm: c.incoterm,
+    fecha: diaLaPaz(c.emitida_en), producto_id: l.producto_id, toneladas: l.toneladas,
+    neto: precioNeto(l.precio_base, l.descuentos), piso: l.precio_piso,
+  })));
+  const total = cotizadoFrenteALista(lineas, precios, () => 'total')[0] ?? null;
+  return {
+    mes,
+    total,
+    usd: lineas.reduce((t, l) => t + l.neto * l.toneladas, 0),
+    porProducto: cotizadoFrenteALista(lineas, precios, (l) => `${l.producto_id}|${l.incoterm}`)
+      .map((g) => { const [p, i] = g.clave.split('|'); return { ...g, nombre: `${nombreProd.get(p!) ?? 'Producto'} · ${i}` }; })
+      .sort((a, b) => b.toneladas - a.toneladas),
+    porComercial: cotizadoFrenteALista(lineas, precios, (l) => l.comercial_id ?? '')
+      .map((g) => ({ ...g, nombre: g.clave ? comerciales.get(g.clave) ?? 'Comercial' : 'Sin comercial' }))
+      .sort((a, b) => b.cotizaciones - a.cotizaciones),
+    enBolivianos: filas.filter((c) => c.moneda !== 'USD').length,
+    soloPropias,
+  };
+}
