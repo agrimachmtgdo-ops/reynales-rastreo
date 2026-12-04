@@ -1,0 +1,44 @@
+import Link from 'next/link';
+import { hoyLaPaz } from '@/lib/cotizaciones';
+import { COLUMNAS_ANALISIS, leerEstadoMercado, leerResumenMercado, SEMANAS_GRAFICO, type AnalisisMercado } from '@/lib/mercado';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import VistaMercado from './VistaMercado';
+
+export const dynamic = 'force-dynamic';
+
+/** Precios → Mercado (M3): precios de importación en el Perú (SUNAT) frente a nuestra lista, y el análisis semanal de la IA. */
+export default async function PaginaMercado({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+  const supabase = await crearClienteServidor();
+  const { data: permisos } = await consultarPermisos(supabase);
+  if (!permisos.vePrecios) {
+    return <section className="tarjeta"><h1>Precios</h1><p>El mercado lo ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+  }
+  const edita = permisos.autorizaPrecios;
+  const propone = permisos.esComercial && !edita;
+  const semanas = SEMANAS_GRAFICO.includes(Number(sp.semanas) as (typeof SEMANAS_GRAFICO)[number]) ? Number(sp.semanas) : 8;
+  const hoy = hoyLaPaz();
+
+  const [{ data: resData, error: resError }, { data: estData }, { data: anData }, { data: cliData }, { count: porAprobar }] = await Promise.all([
+    supabase.rpc('mercado_resumen', { p_semanas: semanas }),
+    supabase.rpc('estado_mercado'),
+    supabase.from('mercado_analisis').select(COLUMNAS_ANALISIS).order('semana_hasta', { ascending: false }).limit(8),
+    supabase.from('clientes').select('nit_ruc'),
+    edita
+      ? supabase.from('precios_propuestas').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente')
+      : Promise.resolve({ count: 0 }),
+  ]);
+  const resumen = leerResumenMercado(resData);
+  const estado = leerEstadoMercado(estData);
+  const analisisTodos = (anData ?? []) as AnalisisMercado[];
+  const revisores = [...new Set(analisisTodos.map((a) => a.revisado_por).filter(Boolean))] as string[];
+  const { data: usData } = revisores.length ? await supabase.from('usuarios').select('id, nombre').in('id', revisores) : { data: [] };
+  const nombres = Object.fromEntries(((usData ?? []) as { id: string; nombre: string | null }[]).map((u) => [u.id, u.nombre ?? '']));
+  const rucsClientes = new Set(((cliData ?? []) as { nit_ruc: string | null }[]).map((c) => (c.nit_ruc ?? '').replace(/\D/g, '')).filter(Boolean));
+
+  return (
+    <VistaMercado resumen={resumen} resError={resError?.message ?? null} estado={estado} analisisTodos={analisisTodos} nombres={nombres}
+      rucsClientes={rucsClientes} semanas={semanas} sp={sp} edita={edita} propone={propone} porAprobar={porAprobar ?? 0} hoy={hoy} />
+  );
+}
