@@ -88,6 +88,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270313000100_eventos_turno.sql ]] && continue
   [[ "$f" == *20270314000100_envasado_turno.sql ]] && continue
   [[ "$f" == *20270326000100_balance_planta.sql ]] && continue
+  [[ "$f" == *20270327000100_parte_diario.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -752,4 +753,13 @@ n_ev=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno")
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name = 'lineas_planta' and column_name in ('tolerancia_balance_pct','observacion_hasta','base_seca')) or (table_name = 'etapas_planta' and column_name = 'humedad_salida')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno" | grep -qx "$n_ev"
 "${PSQL[@]}" -d "$DB" -f migrations/20270326000100_balance_planta.sql
+echo "→ control de producción F3b: parte diario"
+"${PSQL[@]}" -d "$DB" -f migrations/20270327000100_parte_diario.sql
+"${PSQL[@]}" -d "$DB" -f tests/170_parte_diario.sql
+echo "→ ida y vuelta de la reversión (se niega con partes; sin ellos, vuelve)"
+! "${PSQL[@]}" -d "$DB" -f revertir/20270327000100_parte_diario.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "delete from public.partes_diarios"
+"${PSQL[@]}" -d "$DB" -f revertir/20270327000100_parte_diario.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'partes_diarios'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270327000100_parte_diario.sql
 echo "✔ Todas las pruebas pasaron"
