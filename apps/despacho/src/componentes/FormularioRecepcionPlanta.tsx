@@ -3,11 +3,11 @@ import Link from 'next/link';
 import { startTransition, useActionState, useRef, useState, type FormEvent } from 'react';
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resultado } from './errorCampo';
 import { leerKg } from '@/lib/pesos';
-import { descuentoRecepcion, kg, pct, textoRango, type TablaDescuento } from '@/lib/recepciones';
+import { descuentoRecepcion, kg, limitesRecepcion, pct, textoRango, type TablaDescuento } from '@/lib/recepciones';
 
 export interface ProveedorOpcion { id: string; codigo: string; nombre: string; zona: string | null; entregasMes: number }
 export interface ProductoOpcion { id: string; nombre: string; alergeno: string; tabla: TablaDescuento }
-export interface SiloOpcion { id: string; codigo: string; nombre: string | null; capacidadKg: number | null; productoId: string | null; admiteAlergeno: boolean; saldoKg: number }
+export interface SiloOpcion { id: string; codigo: string; nombre: string | null; tipo: string; capacidadKg: number | null; productoId: string | null; admiteAlergeno: boolean; saldoKg: number; productosDentro: string[] }
 export interface EntregaPrevia { origen: string; productoId: string; lote: string; netoKg: number; humedad: number }
 
 const num = (t: string) => {
@@ -24,12 +24,13 @@ const n1 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, 
  * tres tarjetas y resumen a la derecha. La soya entra disponible; el aditivo, en cuarentena.
  */
 export default function FormularioRecepcionPlanta({
-  accion, tipo, productos, proveedores, silos, entregas, codigos, ahora, humedadBase, impurezasBase,
+  accion, tipo, productos, proveedores, silos, entregas, codigos, uid, placasHoy, guiasHoy, ahora, humedadBase, impurezasBase,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   tipo: 'soya' | 'aditivo';
   productos: ProductoOpcion[]; proveedores: ProveedorOpcion[]; silos: SiloOpcion[]; entregas: EntregaPrevia[];
-  codigos: Record<string, string>; ahora: string; humedadBase: number; impurezasBase: number;
+  codigos: Record<string, string>; uid: string; placasHoy: string[]; guiasHoy: string[];
+  ahora: string; humedadBase: number; impurezasBase: number;
 }) {
   const soya = tipo === 'soya';
   const [estado, enviar, pendiente] = useActionState(accion, null);
@@ -43,10 +44,19 @@ export default function FormularioRecepcionPlanta({
   const [impurezas, setImpurezas] = useState('');
   const [silo, setSilo] = useState('');
   const [codigo, setCodigo] = useState('');
+  const [placa, setPlaca] = useState('');
+  const [guia, setGuia] = useState('');
 
   const b = leerKg(bruto);
   const t = leerKg(tara);
-  const neto = b != null && t != null && Number.isFinite(b) && Number.isFinite(t) && b > t ? b - t : null;
+  const neto = b != null && t != null && Number.isFinite(b) && Number.isFinite(t) && b > t ? Math.round(b * 10) / 10 - Math.round(t * 10) / 10 : null;
+  const lim = limitesRecepcion(tipo);
+  // Errores al momento (antes de enviar): tara ≥ bruto y bruto fuera de rango.
+  const errorTara = b != null && t != null && Number.isFinite(b) && Number.isFinite(t) && t >= b ? 'La tara no puede ser igual o mayor que el bruto. Revise los dos pesos.' : null;
+  const errorBruto = b != null && Number.isFinite(b) && bruto.trim() !== '' && (b < lim.brutoMin || b > 60000)
+    ? `El bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a 60.000 kg. ¿Escribió el punto de miles? (ej. 38.420)` : null;
+  const placaRepetida = placa.trim() !== '' && placasHoy.includes(placa.trim().toUpperCase());
+  const guiaRepetida = guia.trim() !== '' && guiasHoy.includes(guia.trim().toUpperCase());
   const h = num(humedad);
   const i = num(impurezas);
   const pr = productos.find((x) => x.id === producto);
@@ -74,7 +84,9 @@ export default function FormularioRecepcionPlanta({
   const ayudaI = ayuda('impurezas', i, impurezasBase);
   const p = proveedores.find((x) => x.id === proveedor);
   // Silos libres o de este producto; con alérgeno, solo los que lo admiten.
-  const silosValidos = pr ? silos.filter((x) => (!x.productoId || x.productoId === producto) && (pr.alergeno === 'ninguno' || x.admiteAlergeno)) : [];
+  // Un silo con saldo de otro tipo no se ofrece; el aditivo en cuarentena va a un silo vacío o a un almacén de sacos.
+  const silosValidos = pr ? silos.filter((x) => (!x.productoId || x.productoId === producto) && (pr.alergeno === 'ninguno' || x.admiteAlergeno)
+    && x.productosDentro.every((d) => d === producto) && (soya || x.tipo === 'almacen' || x.saldoKg <= 0)) : [];
   const siloElegido = silosValidos.find((x) => x.id === silo) ?? (silosValidos.length === 1 ? silosValidos[0] : undefined);
   const origen = p?.nombre;
   const previas = p ? entregas.filter((e) => e.origen === p.id && (!producto || e.productoId === producto)).slice(0, 3) : [];
@@ -91,6 +103,7 @@ export default function FormularioRecepcionPlanta({
   return (
     <form ref={formulario} onSubmit={alEnviar} noValidate className="rp-form">
       <input type="hidden" name="tipo" value={tipo} />
+      <input type="hidden" name="uid" value={uid} />
       <div className="rp-columna">
         <nav className="rp-tipos" aria-label="Qué llega">
           <Link href="/produccion/recepciones/nueva" className={`rp-tipo ${soya ? 'activo' : ''}`} aria-current={soya ? 'page' : undefined}>
@@ -153,9 +166,12 @@ export default function FormularioRecepcionPlanta({
             </label>
           </div>
           <div className="rp-fila">
-            <label className="rp-campo rp-crece"><span>N.º de guía</span><input name="guia" maxLength={30} autoComplete="off" /></label>
+            <label className="rp-campo rp-crece"><span>N.º de guía</span><input name="guia" maxLength={30} autoComplete="off" value={guia} onChange={(e) => setGuia(e.target.value)} aria-describedby={guiaRepetida ? 'rp-guia-aviso' : undefined} />
+              {guiaRepetida && <small id="rp-guia-aviso" className="rp-ayuda oro" role="status">Esta guía ya se registró hoy. Revise que no sea el mismo camión.</small>}</label>
             <label className="rp-campo rp-crece"><span>Placa <Req /></span>
-              <input name="placa" required maxLength={15} autoComplete="off" placeholder="Ej. 2847-KTR" style={{ textTransform: 'uppercase' }} /></label>
+              <input name="placa" required maxLength={15} autoComplete="off" placeholder="Ej. 2847-KTR" style={{ textTransform: 'uppercase' }}
+                value={placa} onChange={(e) => setPlaca(e.target.value)} aria-describedby={placaRepetida ? 'rp-placa-aviso' : undefined} />
+              {placaRepetida && <small id="rp-placa-aviso" className="rp-ayuda oro" role="status">Esta placa ya entregó hoy. Si es un segundo viaje, continúe.</small>}</label>
             <label className="rp-campo rp-crece"><span>Chofer</span><input name="chofer" maxLength={80} placeholder="Opcional" /></label>
           </div>
         </fieldset>
@@ -164,14 +180,16 @@ export default function FormularioRecepcionPlanta({
           <legend className="rp-paso"><span className="rp-num oro">2</span><span><strong>Pesos de báscula</strong><small>El neto físico es el saldo del lote</small></span></legend>
           <div className="rp-fila">
             <label className="rp-campo rp-crece"><span>Peso bruto <Req /></span>
-              <span className="rp-peso"><input name="bruto_kg" required inputMode="decimal" placeholder="38.420" value={bruto} onChange={(e) => setBruto(e.target.value)} /><b>kg</b></span>
-              <small className="rp-ayuda">Camión lleno</small>
+              <span className="rp-peso"><input name="bruto_kg" required inputMode="decimal" placeholder={soya ? '38.420' : '1.250'} value={bruto} onChange={(e) => setBruto(e.target.value)}
+                aria-invalid={errorBruto ? true : undefined} aria-describedby="rp-bruto-ayuda" /><b>kg</b></span>
+              <small id="rp-bruto-ayuda" className={`rp-ayuda ${errorBruto ? 'rojo' : ''}`} role={errorBruto ? 'alert' : undefined}>{errorBruto ?? 'Camión lleno'}</small>
             </label>
             <label className="rp-campo rp-crece"><span>Tara <Req /></span>
-              <span className="rp-peso"><input name="tara_kg" required inputMode="decimal" placeholder="14.180" value={tara} onChange={(e) => setTara(e.target.value)} /><b>kg</b></span>
-              <small className="rp-ayuda">Camión vacío</small>
+              <span className="rp-peso"><input name="tara_kg" required inputMode="decimal" placeholder={soya ? '14.180' : '650'} value={tara} onChange={(e) => setTara(e.target.value)}
+                aria-invalid={errorTara ? true : undefined} aria-describedby="rp-tara-ayuda" /><b>kg</b></span>
+              <small id="rp-tara-ayuda" className={`rp-ayuda ${errorTara ? 'rojo' : ''}`} role={errorTara ? 'alert' : undefined}>{errorTara ?? 'Camión vacío'}</small>
             </label>
-            <div className="rp-campo rp-crece" aria-live="polite">
+            <div className="rp-campo rp-crece">
               <span className="verde">Neto físico</span>
               <span className="rp-peso rp-neto"><output>{neto == null ? '—' : neto.toLocaleString('es-BO')}</output><b>kg</b></span>
               <small className="rp-ayuda verde"><strong>{neto == null ? 'Se calcula solo' : `= ${(neto / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t · calculado`}</strong></small>
@@ -201,7 +219,7 @@ export default function FormularioRecepcionPlanta({
             {!pr ? (
               <p className="rp-ayuda">Elija primero el {soya ? 'tipo de soya' : 'tipo de aditivo'}: cada silo guarda un solo tipo.</p>
             ) : silosValidos.length === 0 ? (
-              <p className="mensaje-error">No hay silos que acepten {pr ? pr.nombre.toLowerCase() : 'este producto'}{pr && pr.alergeno !== 'ninguno' ? ' (marcados para alérgenos)' : ''}. Agréguelos en <Link href="/catalogos/planta?seccion=silos">Catálogos → Planta → Silos</Link>.</p>
+              <p className="mensaje-error">No hay silos libres para {pr ? pr.nombre.toLowerCase() : 'este producto'}{pr && pr.alergeno !== 'ninguno' ? ' (marcados para alérgenos)' : ''}{soya ? '' : ' (en cuarentena va a un silo vacío o a un almacén de sacos)'}. Revíselos en <Link href="/catalogos/planta?seccion=silos">Catálogos → Planta → Silos</Link>.</p>
             ) : (
               <div className="rp-silos">
                 {silosValidos.map((x) => (
@@ -212,7 +230,7 @@ export default function FormularioRecepcionPlanta({
                 ))}
               </div>
             )}
-            <small className="rp-ayuda">{pr && pr.alergeno !== 'ninguno' ? 'Contiene alérgeno: solo aparecen los almacenes marcados para alérgenos.' : `Solo aparecen los silos libres o de ${pr ? pr.nombre : 'este producto'} (cada silo guarda un solo tipo).`}</small>
+            <small className="rp-ayuda">{pr && pr.alergeno !== 'ninguno' ? 'Contiene alérgeno: solo aparecen los almacenes marcados para alérgenos.' : soya ? `Solo aparecen los silos libres o de ${pr ? pr.nombre : 'este producto'} (cada silo guarda un solo tipo).` : 'En cuarentena: solo silos vacíos o almacenes de sacos, para no mezclarlo antes de liberarlo.'}</small>
           </div>
           <div className="rp-fila">
             <label className="rp-campo rp-crece"><span>Observaciones</span>
@@ -259,7 +277,7 @@ export default function FormularioRecepcionPlanta({
             </div>
           )}
           <div className="rp-resumen-botones">
-            <button className="boton" disabled={pendiente || vacioProductos || silosValidos.length === 0}>{pendiente ? 'Registrando…' : 'Registrar recepción'}</button>
+            <button className="boton" disabled={pendiente || vacioProductos || silosValidos.length === 0 || !!errorTara}>{pendiente ? 'Registrando…' : 'Registrar recepción'}</button>
             <Link href="/produccion/recepciones" className="boton-cancelar">Cancelar</Link>
           </div>
         </div>

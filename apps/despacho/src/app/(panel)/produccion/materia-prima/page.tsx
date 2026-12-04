@@ -53,7 +53,7 @@ export default async function PaginaMateriaPrima() {
         <p className="rp-bajada">Soya disponible en planta: {kg(total)} en {lotes.length} {lotes.length === 1 ? 'lote' : 'lotes'}. El saldo de cada lote es el neto físico recibido.{aditivos.length > 0 ? ` Aditivos: ${aditivos.length} ${aditivos.length === 1 ? 'lote' : 'lotes'}.` : ''}</p>
       </div>
       {error ? (
-        <div className="mensaje-error">Falta aplicar en Supabase la migración de recepción de soya (20270302000100_recepcion_soya.sql).</div>
+        <div className="mensaje-error">La recepción no está disponible en este momento. Avise al administrador del sistema.</div>
       ) : (
         <div className="rp-dos">
           <div className="rp-principal">

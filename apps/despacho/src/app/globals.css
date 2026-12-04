@@ -5184,7 +5184,7 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .rp-neto output { flex: 1; color: #00632a; }
 .rp-neto b { color: #00772f; }
 .rp-silos { display: flex; gap: 8px; flex-wrap: wrap; }
-.rp-silo { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 16px; border: 1px solid var(--borde); border-radius: 999px; background: #fff; cursor: pointer; }
+.rp-silo { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 0 16px; border: 1px solid var(--borde); border-radius: 999px; background: #fff; cursor: pointer; }
 .rp-silo input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .rp-silo small { font-size: 12.5px; color: var(--gris); }
 .rp-silo.activo { border: 2px solid var(--verde-oscuro); background: #eaf6ee; }

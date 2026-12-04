@@ -43,7 +43,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
     </div>
   );
   if (error) {
-    return <section className="rp-pagina">{cabecera()}<div className="mensaje-error">Falta aplicar en Supabase la migración de recepción de soya (20270302000100_recepcion_soya.sql).</div></section>;
+    return <section className="rp-pagina">{cabecera()}<div className="mensaje-error">La recepción no está disponible en este momento. Avise al administrador del sistema.</div></section>;
   }
 
   const todas = (data ?? []) as unknown as Recepcion[];

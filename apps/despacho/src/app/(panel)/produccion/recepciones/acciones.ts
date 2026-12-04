@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerKg } from '@/lib/pesos';
-import { isoDeLocal } from '@/lib/recepciones';
+import { isoDeLocal, limitesRecepcion } from '@/lib/recepciones';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
 const texto = (f: FormData, k: string) => {
@@ -16,13 +16,14 @@ const decimal = (f: FormData, k: string) => {
 };
 const malo = (n: number | null) => n === null || !Number.isFinite(n);
 
-function mensaje(error: { code?: string; message: string }, cual: 'soya' | 'aditivos' = 'soya') {
-  if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return cual === 'soya'
-      ? 'Falta aplicar en Supabase la migración de recepción de soya (20270302000100_recepcion_soya.sql).'
-      : 'Falta aplicar en Supabase la migración de aditivos (20270303000100_recepcion_aditivos.sql).';
+/** Mensaje claro para el operador: nunca detalles técnicos de la base de datos. */
+function mensaje(error: { code?: string; message: string }) {
+  if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01' || error.code === '42703') {
+    return 'La recepción no está disponible en este momento. Avise al administrador del sistema.';
   }
-  if (error.code === '23505') return error.message.startsWith('Ya existe') ? error.message : 'Ese número de lote ya existe.';
+  if (error.code === '23505') return error.message.startsWith('Ya existe') ? error.message : 'Ese número de lote ya existe. Deje el número vacío para que el sistema lo asigne.';
+  if (error.code === '42501') return error.message;
+  if (/violates|constraint|syntax|invalid input/i.test(error.message)) return 'No se pudo guardar. Revise los datos y vuelva a intentar.';
   return error.message;
 }
 
@@ -40,9 +41,10 @@ export async function registrarRecepcion(_: Resultado | null, f: FormData): Prom
   if (!texto(f, 'producto_id')) return falta('producto_id', 'Elija el producto.');
   if (!fecha) return falta('fecha', 'Escriba la fecha y hora.');
   if (!texto(f, 'placa')) return falta('placa', 'Escriba la placa del camión.');
-  if (malo(bruto) || bruto! < 1000 || bruto! > 60000) return falta('bruto_kg', 'El peso bruto va de 1.000 a 60.000 kg.');
+  const lim = limitesRecepcion(tipo);
+  if (malo(bruto) || bruto! < lim.brutoMin || bruto! > 60000) return falta('bruto_kg', `El peso bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a 60.000 kg.`);
   if (malo(tara) || tara! <= 0 || tara! >= bruto!) return falta('tara_kg', 'La tara debe ser menor que el bruto.');
-  if (malo(humedad) || humedad! < 5 || humedad! > 30) return falta('humedad_pct', 'La humedad va de 5 a 30 %.');
+  if (malo(humedad) || humedad! < lim.humedadMin || humedad! > 30) return falta('humedad_pct', `La humedad va de ${lim.humedadMin} a 30 %.`);
   if ((tipo === 'soya' || impurezas !== null) && (malo(impurezas) || impurezas! < 0 || impurezas! > 20)) return falta('impurezas_pct', 'Las impurezas van de 0 a 20 %.');
   if (danado !== null && (!Number.isFinite(danado) || danado < 0 || danado > 100)) return falta('danado_pct', 'El grano dañado va de 0 a 100 %.');
   if (!texto(f, 'silo_id')) return falta('silo_id', 'Elija el silo de destino.');
@@ -50,7 +52,7 @@ export async function registrarRecepcion(_: Resultado | null, f: FormData): Prom
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('registrar_recepcion', {
     p_datos: {
-      tipo, proveedor_id: texto(f, 'proveedor_id'), producto_id: texto(f, 'producto_id'), fecha: isoDeLocal(fecha),
+      uid: texto(f, 'uid'), tipo, proveedor_id: texto(f, 'proveedor_id'), producto_id: texto(f, 'producto_id'), fecha: isoDeLocal(fecha),
       guia: texto(f, 'guia'), placa: texto(f, 'placa'), chofer: texto(f, 'chofer'), bruto_kg: bruto, tara_kg: tara,
       humedad_pct: humedad, impurezas_pct: impurezas, danado_pct: danado, silo_id: texto(f, 'silo_id'),
       codigo: texto(f, 'codigo'), observaciones: texto(f, 'observaciones'),
@@ -79,10 +81,10 @@ export async function rechazarAditivo(recepcionId: string, loteId: string, _: Re
   if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba por qué se rechaza el aditivo.', campo: 'motivo', errorCampo: 'Mínimo 5 letras.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('rechazar_aditivo', { p_lote: loteId, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: mensaje(error, 'aditivos') };
+  if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/produccion/recepciones');
   revalidatePath(`/produccion/recepciones/${recepcionId}`);
-  return { ok: true, mensaje: 'Aditivo rechazado. Devuélvalo al proveedor y deje constancia.' };
+  return { ok: true, mensaje: 'Aditivo rechazado: su saldo quedó en 0. Devuélvalo al proveedor y deje constancia.' };
 }
 
 /** Lote de apertura: inventario físico de soya o aditivo que ya estaba en planta al arrancar. */
@@ -96,7 +98,7 @@ export async function registrarLoteApertura(_: Resultado | null, f: FormData): P
     p_datos: { producto_id: texto(f, 'producto_id'), silo_id: texto(f, 'silo_id'), kg: cantidad, fecha: texto(f, 'fecha'),
       codigo: texto(f, 'codigo'), observaciones: texto(f, 'observaciones') },
   });
-  if (error) return { ok: false, mensaje: mensaje(error, 'aditivos') };
+  if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/produccion/materia-prima');
   revalidatePath('/produccion/recepciones');
   return { ok: true, mensaje: `Lote de apertura registrado con ${cantidad!.toLocaleString('es-BO')} kg.` };
