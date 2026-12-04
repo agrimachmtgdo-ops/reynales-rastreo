@@ -1,0 +1,484 @@
+import Link from 'next/link';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import RefrescoPeriodico from '@/componentes/RefrescoPeriodico';
+import {
+  ETIQUETA_ADJUNTO, FILTROS, TIPOS_CONTACTO, cuentaMeta, diaLegible, fechaLaPaz, horaLaPaz, iniciales, minutosLegibles,
+  momentoCorto, nombreTipo, paisDe, resumenMensaje, tamanoLegible, telefonoLegible, type Filtro,
+} from '@/lib/whatsapp';
+import { agregarNota, cambiarAusente, pasar, ponerTipo, tomar, unirCliente } from './acciones';
+import { AlFinal, MarcarLeida } from './Cliente';
+
+export const dynamic = 'force-dynamic';
+
+type Conversacion = {
+  id: string; telefono: string | null; nombre_perfil: string | null; cliente_id: string | null; asignado_a: string | null;
+  pendiente_desde: string | null; ultimo_entrante_en: string | null; ultimo_saliente_en: string | null; no_leidos: number;
+  archivada: boolean; tipo_contacto: string | null; creado_en: string; clientes: { nombre: string } | null;
+};
+type Ultimo = { conversacion_id: string; direccion: string; tipo: string; texto: string | null; nombre_archivo: string | null; estado: string | null; momento: string };
+type Mensaje = {
+  id: string; direccion: string; origen: string; tipo: string; texto: string | null; nombre_archivo: string | null; media_mime: string | null;
+  media_estado: string | null; media_ruta: string | null; media_bytes: number | null; estado: string | null; editado_en: string | null;
+  borrado_en: string | null; momento: string; enviado_por: string | null;
+};
+type Nota = { id: string; autor: string | null; texto: string; creado_en: string };
+type Asignacion = { id: number; de: string | null; a: string | null; motivo: string; por: string | null; momento: string };
+type Tiempo = { entrante_en: string; respondido_en: string; util_en: string | null };
+type Alerta = { nivel: string; creado_en: string; destinatario: string; pendiente_desde: string };
+type Miembro = { id: string; nombre: string; perfiles: string[]; ausente: boolean };
+type Estado = {
+  responsable: string | null; respaldo: string | null; atiende_ahora: string | null; escalar_a: string | null; escalar_respaldo: string | null;
+  aviso_min: number; escalar_min: number; abierto: boolean; yo_ausente: boolean; puede_configurar: boolean;
+};
+
+const COLUMNAS = 'id, telefono, nombre_perfil, cliente_id, asignado_a, pendiente_desde, ultimo_entrante_en, ultimo_saliente_en, no_leidos, archivada, tipo_contacto, creado_en, clientes(nombre)';
+const NOMBRE_FILTRO: Record<Filtro, string> = { sin: 'Sin responder', mias: 'Mías', sinasignar: 'Sin asignar', todas: 'Todas', archivo: 'Archivo (historial)' };
+const MOTIVO: Record<string, string> = { automatica: 'por turno', cliente: 'por ser su cliente', tomar: 'la tomó', pasar: 'se la pasaron' };
+
+const primerNombre = (n: string | undefined) => (n ?? '').split(' ')[0] || 'quien atiende';
+
+/** Bandeja de WhatsApp comercial (W2b): leer y organizar. Responder desde el panel llega en W2c. */
+export default async function PaginaWhatsapp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+  const supabase = await crearClienteServidor();
+  const [{ data: permisos }, { data: claims }] = await Promise.all([consultarPermisos(supabase), supabase.auth.getClaims()]);
+  if (!permisos.vePrecios) {
+    return <section className="tarjeta"><h1>WhatsApp comercial</h1><p>La bandeja de WhatsApp solo la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
+  }
+  const yo = claims?.claims.sub ?? '';
+  const ver: Filtro = FILTROS.includes(sp.ver as Filtro) ? (sp.ver as Filtro) : 'sin';
+  const q = (sp.q ?? '').trim().toLowerCase();
+  const hoy = fechaLaPaz(new Date().toISOString());
+
+  const [{ data: activasData, error }, { data: estadoData, error: errEstado }, { data: equipoData }, { data: esperasData }, { data: resumenData }] = await Promise.all([
+    supabase.from('wa_conversaciones').select(COLUMNAS).eq('archivada', false).limit(1000),
+    supabase.rpc('wa_estado_bandeja'),
+    supabase.rpc('wa_equipo'),
+    supabase.rpc('wa_esperas'),
+    supabase.rpc('wa_resumen_tiempos', { p_desde: hoy, p_hasta: hoy }),
+  ]);
+  if (error) {
+    return <section className="tarjeta"><h1>WhatsApp comercial</h1><div className="mensaje-error">No se pudo leer la bandeja: {error.message}</div></section>;
+  }
+  if (errEstado) {
+    return <section className="tarjeta"><h1>WhatsApp comercial</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de la bandeja (W2b: 20270424000100_whatsapp_w2b).</div></section>;
+  }
+  const estado = estadoData as Estado | null;
+  const equipo = (equipoData ?? []) as Miembro[];
+  const nombre = (id: string | null) => (id ? equipo.find((m) => m.id === id)?.nombre : undefined);
+  const esperas = new Map(((esperasData ?? []) as { conversacion_id: string; minutos: number }[]).map((e) => [e.conversacion_id, Number(e.minutos)]));
+  const aviso = Number(estado?.aviso_min ?? 15);
+  const escalar = Number(estado?.escalar_min ?? 45);
+  const escalaA = nombre(estado?.escalar_a ?? null);
+  const escalaRespaldo = nombre(estado?.escalar_respaldo ?? null);
+  const activas = (activasData ?? []) as unknown as Conversacion[];
+
+  // Indicadores (solo lo que la persona puede ver).
+  const pendientes = activas.filter((c) => c.pendiente_desde && cuentaMeta(c.tipo_contacto));
+  const minDe = (c: Conversacion) => esperas.get(c.id) ?? 0;
+  const pasaron = pendientes.filter((c) => minDe(c) >= escalar).length;
+  const mas15 = pendientes.filter((c) => minDe(c) >= aviso && minDe(c) < escalar).length;
+  const deHoy = activas.filter((c) => c.ultimo_entrante_en && fechaLaPaz(c.ultimo_entrante_en) === hoy);
+  const nuevasHoy = deHoy.filter((c) => fechaLaPaz(c.creado_en) === hoy).length;
+  const noCuentanHoy = deHoy.filter((c) => !cuentaMeta(c.tipo_contacto)).length;
+  const resumen = ((resumenData ?? []) as { respuestas: number; dentro_meta_pct: number | null; mediana_util_laboral_min: number | null; util_pct: number | null }[])[0];
+
+  // Lista según el filtro.
+  let lista: Conversacion[];
+  if (ver === 'archivo') {
+    const { data } = await supabase.from('wa_conversaciones').select(COLUMNAS).eq('archivada', true)
+      .order('ultimo_entrante_en', { ascending: false, nullsFirst: false }).limit(500);
+    lista = (data ?? []) as unknown as Conversacion[];
+  } else {
+    lista = activas.filter((c) => (ver === 'sin' ? !!c.pendiente_desde : ver === 'mias' ? c.asignado_a === yo : ver === 'sinasignar' ? !c.asignado_a : true));
+  }
+  if (q) {
+    const digitos = q.replace(/\D/g, '');
+    lista = lista.filter((c) => (c.nombre_perfil ?? '').toLowerCase().includes(q) || (c.clientes?.nombre ?? '').toLowerCase().includes(q)
+      || (digitos.length >= 3 && (c.telefono ?? '').includes(digitos)));
+  }
+  const ultimaActividad = (c: Conversacion) => Math.max(Date.parse(c.ultimo_entrante_en ?? '') || 0, Date.parse(c.ultimo_saliente_en ?? '') || 0, Date.parse(c.creado_en));
+  lista.sort((a, b) => {
+    if (!!a.pendiente_desde !== !!b.pendiente_desde) return a.pendiente_desde ? -1 : 1;
+    if (a.pendiente_desde && b.pendiente_desde) {
+      if (cuentaMeta(a.tipo_contacto) !== cuentaMeta(b.tipo_contacto)) return cuentaMeta(a.tipo_contacto) ? -1 : 1;
+      return minDe(b) - minDe(a);
+    }
+    return ultimaActividad(b) - ultimaActividad(a);
+  });
+  const mostradas = lista.slice(0, 150);
+  const { data: ultimosData } = mostradas.length
+    ? await supabase.rpc('wa_ultimos_mensajes', { p_ids: mostradas.map((c) => c.id) })
+    : { data: [] };
+  const ultimos = new Map(((ultimosData ?? []) as Ultimo[]).map((u) => [u.conversacion_id, u]));
+  const cuenta: Record<Filtro, number | null> = {
+    sin: activas.filter((c) => c.pendiente_desde).length,
+    mias: activas.filter((c) => c.asignado_a === yo).length,
+    sinasignar: activas.filter((c) => !c.asignado_a).length,
+    todas: null,
+    archivo: null,
+  };
+
+  // Conversación abierta.
+  const id = sp.c ?? null;
+  let conv: Conversacion | null = id ? lista.find((c) => c.id === id) ?? activas.find((c) => c.id === id) ?? null : null;
+  if (id && !conv) {
+    const { data } = await supabase.from('wa_conversaciones').select(COLUMNAS).eq('id', id).maybeSingle();
+    conv = (data as unknown as Conversacion) ?? null;
+  }
+  let mensajes: Mensaje[] = [];
+  let notas: Nota[] = [];
+  let asignaciones: Asignacion[] = [];
+  let tiempo: Tiempo | null = null;
+  let alertas: Alerta[] = [];
+  let clientes: { id: string; nombre: string }[] = [];
+  if (conv) {
+    const [m, n, a, t, al, cl] = await Promise.all([
+      supabase.from('wa_mensajes').select('id, direccion, origen, tipo, texto, nombre_archivo, media_mime, media_estado, media_ruta, media_bytes, estado, editado_en, borrado_en, momento, enviado_por')
+        .eq('conversacion_id', conv.id).order('momento', { ascending: false }).limit(150),
+      supabase.from('wa_notas').select('id, autor, texto, creado_en').eq('conversacion_id', conv.id).order('creado_en'),
+      supabase.from('wa_asignaciones').select('id, de, a, motivo, por, momento').eq('conversacion_id', conv.id).order('momento', { ascending: false }).limit(20),
+      supabase.from('wa_tiempos').select('entrante_en, respondido_en, util_en').eq('conversacion_id', conv.id).order('respondido_en', { ascending: false }).limit(1),
+      supabase.from('wa_alertas').select('nivel, creado_en, destinatario, pendiente_desde').eq('conversacion_id', conv.id).order('creado_en', { ascending: false }).limit(10),
+      supabase.from('clientes').select('id, nombre').order('nombre').limit(1000),
+    ]);
+    mensajes = ((m.data ?? []) as Mensaje[]).reverse();
+    notas = (n.data ?? []) as Nota[];
+    asignaciones = (a.data ?? []) as Asignacion[];
+    tiempo = ((t.data ?? []) as Tiempo[])[0] ?? null;
+    alertas = (al.data ?? []) as Alerta[];
+    clientes = (cl.data ?? []) as { id: string; nombre: string }[];
+  }
+
+  const enlace = (cambios: Record<string, string | null>) => {
+    const p = new URLSearchParams();
+    const base: Record<string, string | null> = { ver, q: q || null, c: id, ...cambios };
+    for (const [k, v] of Object.entries(base)) if (v && !(k === 'ver' && v === 'sin')) p.set(k, v);
+    const s = p.toString();
+    return `/comercial/whatsapp${s ? `?${s}` : ''}`;
+  };
+  const titulo = (c: Conversacion) => c.clientes?.nombre ? `${c.nombre_perfil ? `${c.nombre_perfil} · ` : ''}${c.clientes.nombre}` : c.nombre_perfil || telefonoLegible(c.telefono);
+
+  // Línea de tiempo: mensajes y notas internas juntos.
+  type Item = { clave: string; momento: string; mensaje?: Mensaje; nota?: Nota };
+  const items: Item[] = [
+    ...mensajes.map((x) => ({ clave: `m${x.id}`, momento: x.momento, mensaje: x })),
+    ...notas.filter((x) => !mensajes.length || x.creado_en >= (mensajes[0]?.momento ?? '')).map((x) => ({ clave: `n${x.id}`, momento: x.creado_en, nota: x })),
+  ].sort((a, b) => Date.parse(a.momento) - Date.parse(b.momento));
+
+  const espera = conv?.pendiente_desde ? minDe(conv) : null;
+  const atiendeConv = conv ? nombre(conv.asignado_a) : undefined;
+  const ventanaMs = conv?.ultimo_entrante_en ? Date.parse(conv.ultimo_entrante_en) + 24 * 3600_000 - Date.now() : -1;
+
+  return (
+    <div className={`wa-bandeja${conv ? ' con-conversacion' : ''}`}>
+      <RefrescoPeriodico segundos={30} />
+      <header className="wa-cabecera">
+        <div>
+          <h1>WhatsApp comercial</h1>
+          <p className="wa-subtitulo">+591 633 65043 · Lun a vie 8–18, sáb 8–12 (Perú: 7–17, 7–11) · Ahora: {estado?.abierto ? 'abierto' : 'cerrado'}</p>
+        </div>
+        <div className="wa-cabecera-acciones">
+          <div className="wa-turno">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.5 3.6-5.5 7-5.5s6.2 2 7 5.5" /></svg>
+            <span>
+              <strong>De turno: {nombre(estado?.responsable ?? null) ?? 'sin turno hoy'}</strong>
+              <small>Respaldo: {nombre(estado?.respaldo ?? null) ?? '—'}{estado?.atiende_ahora && estado.atiende_ahora !== estado.responsable ? ` · Ahora recibe: ${nombre(estado.atiende_ahora)}` : ''}</small>
+            </span>
+          </div>
+          <form action={cambiarAusente}>
+            <input type="hidden" name="ausente" value={estado?.yo_ausente ? 'no' : 'si'} />
+            <button className={`wa-boton-ausente${estado?.yo_ausente ? ' activo' : ''}`} title={estado?.yo_ausente ? 'Lo nuevo y los avisos vuelven a usted' : 'Lo nuevo y los avisos van a su respaldo'}>
+              {estado?.yo_ausente ? 'Estoy de vuelta' : 'Ausente'}
+            </button>
+          </form>
+        </div>
+      </header>
+      {estado?.yo_ausente && <div className="wa-franja aviso">Usted está ausente: lo nuevo y los avisos van a su respaldo. Pulse «Estoy de vuelta» al regresar.</div>}
+
+      <div className="wa-indicadores">
+        <div className="wa-indicador rojo">
+          <span>Sin responder</span>
+          <strong>{pendientes.length}</strong>
+          <small>{pasaron ? `${pasaron} pasó los ${escalar} min · escalada a ${primerNombre(escalaA)}` : `Ninguna pasó los ${escalar} min`}</small>
+        </div>
+        <div className="wa-indicador oro">
+          <span>Más de {aviso} min</span>
+          <strong>{mas15}</strong>
+          <small>Aviso enviado a quien la atiende</small>
+        </div>
+        <div className="wa-indicador">
+          <span>Respuesta útil hoy (mediana)</span>
+          <strong className="verde">{resumen?.mediana_util_laboral_min != null ? `${Math.round(Number(resumen.mediana_util_laboral_min))} min` : '—'}</strong>
+          <small>Meta {aviso} min{resumen?.dentro_meta_pct != null ? ` · ${Math.round(Number(resumen.dentro_meta_pct))} % dentro` : ''} · solo clientes y prospectos</small>
+        </div>
+        <div className="wa-indicador">
+          <span>Conversaciones hoy</span>
+          <strong>{deHoy.length}</strong>
+          <small>{nuevasHoy} nueva{nuevasHoy === 1 ? '' : 's'}{noCuentanHoy ? ` · ${noCuentanHoy} proveedores e internos (no cuentan)` : ''}</small>
+        </div>
+      </div>
+
+      <div className="wa-columnas">
+        {/* Lista */}
+        <section className="wa-lista" aria-label="Conversaciones">
+          <div className="wa-lista-arriba">
+            <form className="wa-buscar" action="/comercial/whatsapp">
+              {ver !== 'sin' && <input type="hidden" name="ver" value={ver} />}
+              <input type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Buscar nombre, número o cliente" aria-label="Buscar" />
+            </form>
+            <nav className="wa-filtros" aria-label="Filtros">
+              {FILTROS.map((f) => (
+                <Link key={f} href={enlace({ ver: f, c: null })} className={f === ver ? 'activo' : undefined} aria-current={f === ver ? 'true' : undefined}>
+                  {NOMBRE_FILTRO[f]}{cuenta[f] != null ? ` · ${cuenta[f]}` : ''}
+                </Link>
+              ))}
+            </nav>
+          </div>
+          {mostradas.length === 0 && <p className="wa-vacio">{q ? 'No hay conversaciones con esa búsqueda.' : ver === 'sin' ? 'No hay conversaciones esperando respuesta.' : 'No hay conversaciones aquí.'}</p>}
+          <ul className="wa-filas">
+            {mostradas.map((c) => {
+              const u = ultimos.get(c.id);
+              const min = c.pendiente_desde ? minDe(c) : null;
+              const cuentaFila = cuentaMeta(c.tipo_contacto);
+              const nivel = min != null && cuentaFila ? (min >= escalar ? 'rojo' : min >= aviso ? 'oro' : 'verde') : null;
+              const nuevo = !c.cliente_id && !c.tipo_contacto;
+              const quien = nombre(c.asignado_a);
+              return (
+                <li key={c.id}>
+                  <Link href={enlace({ c: c.id })} className={`wa-fila${c.id === id ? ' activa' : ''}${nivel === 'rojo' ? ' borde-rojo' : nivel === 'oro' ? ' borde-oro' : ''}${cuentaFila ? '' : ' apagada'}`}>
+                    <span className="wa-avatar">{iniciales(c.clientes?.nombre ?? c.nombre_perfil, c.telefono)}</span>
+                    <span className="wa-fila-cuerpo">
+                      <span className="wa-fila-linea">
+                        <strong>{titulo(c)}</strong>
+                        {min != null && cuentaFila ? <span className={`wa-reloj ${nivel}`}>{minutosLegibles(min)}</span>
+                          : u ? <span className="wa-hora">{momentoCorto(u.momento, hoy)}</span> : null}
+                      </span>
+                      <span className={`wa-fila-texto${c.no_leidos > 0 ? ' sin-leer' : ''}`}>{u ? resumenMensaje(u) : 'Sin mensajes'}</span>
+                      <span className="wa-fila-pie">
+                        <span className={`wa-chip-tipo ${nuevo ? 'nuevo' : c.tipo_contacto ?? ''}`}>
+                          {nuevo ? `Nuevo${paisDe(c.telefono) ? ` · ${paisDe(c.telefono)}` : ''}` : `${nombreTipo(c.tipo_contacto)}${cuentaFila ? '' : ' · no cuenta'}`}
+                        </span>
+                        {nivel === 'rojo' ? <span className="wa-escalada">Escalada a {primerNombre(c.asignado_a === estado?.escalar_a ? escalaRespaldo : escalaA)}</span>
+                          : <span>{quien ?? (c.archivada ? 'Historial' : 'Sin asignar')}</span>}
+                        {c.no_leidos > 0 && <span className="wa-no-leidos" aria-label={`${c.no_leidos} sin leer`}>{c.no_leidos}</span>}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          {lista.length > mostradas.length && <p className="wa-vacio">Se muestran 150 de {lista.length}. Use el buscador para encontrar las demás.</p>}
+        </section>
+
+        {/* Conversación */}
+        <section className="wa-conversacion" aria-label="Conversación">
+          {!conv ? (
+            <div className="wa-sin-elegir">
+              <p>Elija una conversación de la lista.</p>
+              <p className="wa-ayuda">Por ahora se responde desde el celular de la oficina; aquí se ve todo, se toma, se pasa y se anotan notas internas.</p>
+            </div>
+          ) : (
+            <>
+              <MarcarLeida conversacion={conv.id} noLeidos={conv.no_leidos} />
+              <header className="wa-conv-cabecera">
+                <Link href={enlace({ c: null })} className="wa-volver" aria-label="Volver a la lista">‹</Link>
+                <div className="wa-conv-titulo">
+                  <strong>{titulo(conv)}</strong>
+                  <small>
+                    {[conv.clientes || conv.nombre_perfil ? telefonoLegible(conv.telefono) : null,
+                      !conv.cliente_id && !conv.tipo_contacto ? 'Número nuevo' : nombreTipo(conv.tipo_contacto),
+                      paisDe(conv.telefono),
+                      atiendeConv ? `atiende ${atiendeConv}` : conv.archivada ? 'historial' : 'sin asignar'].filter(Boolean).join(' · ')}
+                  </small>
+                </div>
+                <div className="wa-conv-acciones">
+                  {conv.asignado_a !== yo && (
+                    <form action={tomar}>
+                      <input type="hidden" name="conversacion" value={conv.id} />
+                      <button className="boton">Tomar conversación</button>
+                    </form>
+                  )}
+                  <details className="wa-pasar">
+                    <summary>Pasar a</summary>
+                    <FormularioAccion accion={pasar} boton="Pasar">
+                      <input type="hidden" name="conversacion" value={conv.id} />
+                      <label>
+                        A quién
+                        <select name="usuario" defaultValue="">
+                          <option value="" disabled>Elegir…</option>
+                          {equipo.filter((m) => m.id !== conv.asignado_a).map((m) => (
+                            <option key={m.id} value={m.id}>{m.nombre}{m.ausente ? ' (ausente)' : ''}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </FormularioAccion>
+                  </details>
+                </div>
+              </header>
+              {espera != null && cuentaMeta(conv.tipo_contacto) && (
+                <div className={`wa-franja ${espera >= aviso ? 'rojo' : 'aviso'}`}>
+                  {minutosLegibles(espera)} sin respuesta (horario laboral). {aviso} min: aviso a {primerNombre(atiendeConv)} · {escalar} min: se escala a {primerNombre(escalaA)} (si es suya o está de turno, a {primerNombre(escalaRespaldo)}).
+                </div>
+              )}
+              <div className="wa-mensajes">
+                {items.length === 0 && <p className="wa-vacio">Todavía no hay mensajes guardados de esta conversación.</p>}
+                {items.map((it, i) => {
+                  const dia = diaLegible(it.momento, hoy);
+                  const nuevoDia = i === 0 || diaLegible(items[i - 1]?.momento ?? '', hoy) !== dia;
+                  return (
+                    <div key={it.clave} className="wa-item">
+                      {nuevoDia && <div className="wa-dia">{dia}</div>}
+                      {it.nota ? (
+                        <div className="wa-nota">
+                          <strong>Nota interna · {nombre(it.nota.autor) ?? 'Equipo'} · {horaLaPaz(it.nota.creado_en)}</strong>
+                          <p>{it.nota.texto}</p>
+                        </div>
+                      ) : it.mensaje ? <Burbuja m={it.mensaje} nombre={nombre} /> : null}
+                    </div>
+                  );
+                })}
+                {conv.ultimo_entrante_en && (
+                  <div className={`wa-ventana${ventanaMs > 0 ? '' : ' cerrada'}`}>
+                    <span className="wa-aviso-punto" aria-hidden="true" />
+                    {ventanaMs > 0
+                      ? `Ventana de 24 h abierta: quedan ${Math.floor(ventanaMs / 3600_000)} h ${Math.floor((ventanaMs % 3600_000) / 60_000)} min de texto libre. Después, solo plantilla aprobada.`
+                      : 'Ventana de 24 h cerrada: para volver a escribir hará falta una plantilla aprobada por Meta.'}
+                  </div>
+                )}
+                <AlFinal clave={`${conv.id}-${items.length}`} />
+              </div>
+              <div className="wa-redactar">
+                <div className="wa-modos">
+                  <span className="wa-modo apagado" title="Llega en la siguiente entrega (W2c)">Responder al cliente</span>
+                  <span className="wa-modo nota">Nota interna (el cliente no la ve)</span>
+                </div>
+                <p className="wa-ayuda">Por ahora responda desde el celular de la oficina: la respuesta aparece aquí sola. Responder desde el panel llega en la siguiente entrega.</p>
+                <FormularioAccion accion={agregarNota} boton="Guardar nota" clase="wa-form-nota">
+                  <input type="hidden" name="conversacion" value={conv.id} />
+                  <textarea name="nota" rows={3} maxLength={2000} placeholder="Escriba una nota para el equipo (precio acordado, qué falta, a quién llamar)…" aria-label="Nota interna" />
+                </FormularioAccion>
+              </div>
+            </>
+          )}
+        </section>
+
+        {/* Contacto */}
+        {conv && (
+          <aside className="wa-contacto" aria-label="Contacto">
+            <h2>Contacto</h2>
+            <strong>{telefonoLegible(conv.telefono)}</strong>
+            <p className="wa-ayuda">Tipo de contacto (solo cliente y prospecto cuentan en la meta)</p>
+            <div className="wa-tipos">
+              {TIPOS_CONTACTO.map((t) => (
+                <form key={t.id} action={ponerTipo}>
+                  <input type="hidden" name="conversacion" value={conv.id} />
+                  <input type="hidden" name="tipo" value={conv.tipo_contacto === t.id ? 'ninguno' : t.id} />
+                  <button className={conv.tipo_contacto === t.id ? 'activo' : undefined} aria-pressed={conv.tipo_contacto === t.id}
+                    disabled={t.id === 'cliente' && !!conv.cliente_id} title={t.id === 'cliente' && conv.cliente_id ? 'Está unida a un cliente' : undefined}>
+                    {t.nombre}
+                  </button>
+                </form>
+              ))}
+            </div>
+
+            <div className="wa-caja">
+              <h3>Cliente del catálogo</h3>
+              {conv.clientes ? <p><strong>{conv.clientes.nombre}</strong></p> : <p className="wa-ayuda">No está unida a un cliente.</p>}
+              <FormularioAccion accion={unirCliente} boton={conv.cliente_id ? 'Cambiar' : 'Unir'}>
+                <input type="hidden" name="conversacion" value={conv.id} />
+                <select name="cliente" defaultValue={conv.cliente_id ?? ''} aria-label="Cliente">
+                  <option value="" disabled>Elegir cliente…</option>
+                  {conv.cliente_id && <option value="ninguno">— Separar del cliente —</option>}
+                  {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                </select>
+              </FormularioAccion>
+              <p className="wa-ayuda">Prospecto rápido y precio de lista llegan en la última entrega.</p>
+            </div>
+
+            <div className="wa-caja gris">
+              <h3>Tiempos de esta conversación</h3>
+              <dl className="wa-tiempos">
+                {conv.pendiente_desde ? (
+                  <>
+                    <dt>Espera desde</dt><dd>{horaLaPaz(conv.pendiente_desde)}</dd>
+                    {alertas.filter((a) => a.pendiente_desde === conv.pendiente_desde).sort((a, b) => a.nivel.localeCompare(b.nivel)).map((a) => (
+                      <AlertaFila key={a.nivel} a={a} nombre={nombre} aviso={aviso} escalar={escalar} />
+                    ))}
+                    <dt>Respuesta útil</dt><dd>Pendiente</dd>
+                  </>
+                ) : tiempo ? (
+                  <>
+                    <dt>Último mensaje del cliente</dt><dd>{horaLaPaz(tiempo.entrante_en)}</dd>
+                    <dt>Primera respuesta</dt><dd>{horaLaPaz(tiempo.respondido_en)}</dd>
+                    <dt>Respuesta útil</dt><dd>{tiempo.util_en ? horaLaPaz(tiempo.util_en) : 'Pendiente'}</dd>
+                  </>
+                ) : <><dt>Sin esperas medidas</dt><dd /></>}
+              </dl>
+            </div>
+
+            <h3>Historial</h3>
+            <ul className="wa-historial">
+              {asignaciones.length === 0 && <li className="wa-ayuda">Sin cambios de responsable.</li>}
+              {asignaciones.map((a) => (
+                <li key={a.id}>
+                  {momentoCorto(a.momento, hoy)} {a.a ? `Asignada a ${nombre(a.a) ?? 'otra persona'}` : 'Sin asignar'} ({MOTIVO[a.motivo] ?? a.motivo}
+                  {a.motivo === 'pasar' && a.por ? ` por ${primerNombre(nombre(a.por))}` : ''})
+                </li>
+              ))}
+              {notas.slice(-5).reverse().map((n) => <li key={n.id}>{momentoCorto(n.creado_en, hoy)} Nota interna de {nombre(n.autor) ?? 'el equipo'}</li>)}
+            </ul>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AlertaFila({ a, nombre, aviso, escalar }: { a: Alerta; nombre: (id: string | null) => string | undefined; aviso: number; escalar: number }) {
+  const esc = a.nivel === 'escalada';
+  return (
+    <>
+      <dt className={esc ? 'rojo' : undefined}>{esc ? `Escala a ${primerNombre(nombre(a.destinatario))} (${escalar} min)` : `Aviso a ${primerNombre(nombre(a.destinatario))} (${aviso} min)`}</dt>
+      <dd className={esc ? 'rojo' : undefined}>{horaLaPaz(a.creado_en)}</dd>
+    </>
+  );
+}
+
+function Burbuja({ m, nombre }: { m: Mensaje; nombre: (id: string | null) => string | undefined }) {
+  const sale = m.direccion === 'saliente';
+  const adjunto = ETIQUETA_ADJUNTO[m.tipo];
+  const disponible = m.media_estado === 'descargado' && !!m.media_ruta;
+  const marca = sale ? (m.estado === 'leido' ? '✓✓ leído' : m.estado === 'entregado' ? '✓✓ entregado' : m.estado === 'fallido' ? '⚠ no enviado' : '✓ enviado') : null;
+  const desde = sale ? (m.origen === 'panel' ? `panel${m.enviado_por ? ` · ${nombre(m.enviado_por) ?? ''}` : ''}` : m.origen === 'historial' ? 'historial' : 'celular') : null;
+  return (
+    <div className={`wa-burbuja ${sale ? 'sale' : 'entra'}${m.borrado_en ? ' borrada' : ''}`}>
+      {adjunto && (
+        (m.tipo === 'image' || m.tipo === 'sticker') && disponible ? (
+          <a href={`/comercial/whatsapp/adjunto/${m.id}`} target="_blank" rel="noopener">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/comercial/whatsapp/adjunto/${m.id}`} alt={m.texto ?? 'Foto recibida'} className="wa-foto" loading="lazy" />
+          </a>
+        ) : (
+          <div className="wa-adjunto">
+            <span className="wa-adjunto-icono" aria-hidden="true">▤</span>
+            <span className="wa-adjunto-texto">
+              <strong>{m.nombre_archivo ?? adjunto}</strong>
+              <small>{[adjunto, tamanoLegible(m.media_bytes),
+                disponible ? 'guardado' : m.media_estado === 'no_disponible' ? 'ya no disponible en WhatsApp' : m.media_estado === 'fallido' ? 'no se pudo bajar' : 'bajando…'].filter(Boolean).join(' · ')}</small>
+            </span>
+            {disponible && <a href={`/comercial/whatsapp/adjunto/${m.id}`} target="_blank" rel="noopener">Abrir</a>}
+          </div>
+        )
+      )}
+      {m.borrado_en ? <p className="wa-ayuda">Mensaje eliminado por quien lo envió.</p>
+        : m.texto ? <p>{m.texto}</p> : !adjunto ? <p className="wa-ayuda">({m.tipo === 'location' ? 'Ubicación' : m.tipo === 'contacts' ? 'Contacto' : 'Mensaje sin texto'})</p> : null}
+      <small className="wa-burbuja-pie">
+        {horaLaPaz(m.momento)}{m.editado_en ? ' · editado' : ''}{desde ? ` · ${desde}` : ''}{marca ? ` · ${marca}` : ''}
+      </small>
+    </div>
+  );
+}
