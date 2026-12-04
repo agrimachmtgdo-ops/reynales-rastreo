@@ -1,8 +1,8 @@
 import Link from 'next/link';
 
-/** Pestañas del módulo Precios: lista, propuestas por aprobar (solo quien fija precios) y cotizado frente a lista. */
+/** Pestañas del módulo Precios: lista, propuestas por aprobar (solo quien fija precios), cotizado frente a lista y mercado (SUNAT). */
 export default function PestanasPrecios({ activa, porAprobar, edita }: {
-  activa: 'lista' | 'aprobar' | 'cotizado';
+  activa: 'lista' | 'aprobar' | 'cotizado' | 'mercado';
   porAprobar: number;
   edita: boolean;
 }) {
@@ -14,6 +14,7 @@ export default function PestanasPrecios({ activa, porAprobar, edita }: {
       {pestana('lista', '/precios', 'Lista de precios')}
       {edita && pestana('aprobar', '/precios?ver=aprobar', <>Por aprobar{porAprobar > 0 && <span className="conteo-pestana">{porAprobar}</span>}</>)}
       {pestana('cotizado', '/precios/cotizado', 'Cotizado frente a lista')}
+      {pestana('mercado', '/precios/mercado', 'Mercado')}
     </nav>
   );
 }
