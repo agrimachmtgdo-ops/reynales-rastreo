@@ -55,6 +55,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270417000100_turnos_t0.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
+  [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -905,4 +906,19 @@ echo "→ ida y vuelta de la reversión de T1a (vuelve la tolerancia única; los
 "${PSQL[@]}" -d "$DB" -f migrations/20270421000100_balance_t1a.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno e join public._prueba_t1a p on p.turno = e.turno_id where e.tipo = 'merma' and e.destino is not null" | grep -qx 3
 "${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t1a"
+echo "→ W2a WhatsApp: turnos, asignación, notas, alertas 15/45 y respuesta útil"
+"${PSQL[@]}" -d "$DB" -f tests/202a_whatsapp_w2a_antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270422000100_whatsapp_w2a.sql
+"${PSQL[@]}" -d "$DB" -f tests/202_whatsapp_w2a.sql
+echo "→ ida y vuelta de la reversión de W2a"
+"${PSQL[@]}" -d "$DB" -c "insert into public.wa_notas (conversacion_id, texto) select id, 'nota' from public.wa_conversaciones limit 1"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270422000100_whatsapp_w2a.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con notas"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.wa_notas"
+"${PSQL[@]}" -d "$DB" -f revertir/20270422000100_whatsapp_w2a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('wa_conversaciones', 'wa_tiempos') and column_name in ('tipo_contacto', 'util_en')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_revisar_alertas', 'wa_tomar', 'wa_es_util')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select valor #>> '{}' from public.configuracion where clave = 'whatsapp_escalar_min'" | grep -qx 30
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_resumen_tiempos(current_date - 400, current_date + 400)" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270422000100_whatsapp_w2a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_turnos" | grep -qx 6
 echo "✔ Todas las pruebas pasaron"
