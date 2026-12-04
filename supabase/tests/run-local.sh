@@ -67,6 +67,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270406000100_balance_por_tipo.sql ]] && continue
   [[ "$f" == *20270407000100_recepcion_correcciones.sql ]] && continue
   [[ "$f" == *20270408000100_recepcion_dos_pesadas.sql ]] && continue
+  [[ "$f" == *20270410000100_mercado_analisis.sql ]] && continue
   [[ "$f" == *20270208000100_estiba_pago.sql ]] && continue
   [[ "$f" == *20270209000100_estiba_anticipos.sql ]] && continue
   [[ "$f" == *20270210000100_comercial_pedido.sql ]] && continue
@@ -815,4 +816,13 @@ n_cer=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_pl
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta" | grep -qx "$n_cer"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave = 'recepcion_tara_tolerancia_pct'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270408000100_recepcion_dos_pesadas.sql
+echo "→ precios → mercado M2: indicadores y análisis con IA"
+"${PSQL[@]}" -d "$DB" -f migrations/20270410000100_mercado_analisis.sql
+"${PSQL[@]}" -d "$DB" -f tests/196_mercado_analisis.sql
+echo "→ ida y vuelta de la reversión (los datos de la SUNAT quedan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270410000100_mercado_analisis.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'mercado_analisis'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'mercado_importaciones'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'mercado_subpartidas' and column_name = 'producto_id'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270410000100_mercado_analisis.sql
 echo "✔ Todas las pruebas pasaron"
