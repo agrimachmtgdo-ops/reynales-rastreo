@@ -38,7 +38,7 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
       return { tabla: 'tipos_proveedor', datos: { nombre, recepcion, orden: numero(f, 'orden') ?? 0, ...activo } };
     }
     case 'lineas':
-      return { tabla: 'lineas_planta', datos: { nombre, orden: numero(f, 'orden') ?? 0, ...(nuevo ? { codigo: codigoDe(nombre) } : activo) } };
+      return { tabla: 'lineas_planta', datos: { nombre, orden: numero(f, 'orden') ?? 0, producto_id: texto(f, 'producto_id'), ...(nuevo ? { codigo: codigoDe(nombre) } : activo) } };
     case 'etapas': {
       const orden = numero(f, 'orden');
       if (orden === null || !Number.isInteger(orden) || orden < 1 || orden > 50) return { mensaje: 'El orden va de 1 a 50.', campo: 'orden' };

@@ -70,3 +70,88 @@ export function leerLecturas(f: FormData): { lecturas: { equipo_id: string; lect
 }
 
 export const kwh = (n: number | null | undefined) => (n == null ? '—' : `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kWh`);
+
+// ---------------------------------------------------------------------------
+// Eventos del turno (Fase 2b)
+// ---------------------------------------------------------------------------
+export type TipoEvento = 'consumo' | 'merma' | 'parada' | 'humedad' | 'energia' | 'nota';
+export type ClaseConsumo = 'materia_prima' | 'aditivo' | 'subproducto';
+
+export interface EventoTurno {
+  id: string; turno_id: string; tipo: TipoEvento; kg: number | null; clase: ClaseConsumo | null;
+  minutos: number | null; valor: number | null; estimada: boolean; nota: string | null;
+  detalle: { lote_id: string; codigo: string; kg: number; saldo: number }[];
+  registrado_en: string; anulado_en: string | null; motivo_anulacion: string | null;
+  silo?: { codigo: string } | null; etapa?: { nombre: string } | null; equipo?: { nombre: string } | null; motivo?: { nombre: string } | null;
+}
+
+export const SELECT_EVENTO = '*, silo:silos(codigo), etapa:etapas_planta(nombre), equipo:equipos_planta(nombre), motivo:motivos_planta(nombre)';
+
+/** Qué se registra: el botón de la tableta y su texto. «aditivo» es un consumo de clase aditivo. */
+export const BOTONES_EVENTO = [
+  { id: 'soya', titulo: 'Consumo de soya', ayuda: 'Desde un silo, en kg', grande: true },
+  { id: 'aditivo', titulo: 'Carga de aditivo', ayuda: 'Solo lotes liberados', grande: true },
+  { id: 'merma', titulo: 'Merma', ayuda: 'Pesada, con motivo' },
+  { id: 'parada', titulo: 'Parada', ayuda: '10 min o más' },
+  { id: 'humedad', titulo: 'Humedad', ayuda: 'Por etapa' },
+  { id: 'energia', titulo: 'Energía', ayuda: 'Lectura del medidor' },
+  { id: 'nota', titulo: 'Nota', ayuda: 'Cambio de silo u otro' },
+] as const;
+export type BotonEvento = (typeof BOTONES_EVENTO)[number]['id'];
+export const esBotonEvento = (v: unknown): v is BotonEvento => BOTONES_EVENTO.some((b) => b.id === v);
+
+const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
+
+/** Título y detalle de un evento para la lista «Lo registrado». */
+export function textoEvento(e: EventoTurno): { titulo: string; detalle: string } {
+  switch (e.tipo) {
+    case 'consumo': return {
+      titulo: `${e.clase === 'aditivo' ? 'Carga de aditivo' : e.clase === 'subproducto' ? 'Consumo de subproducto' : 'Consumo de soya'} · ${n0(Number(e.kg))} kg`,
+      detalle: [e.silo?.codigo, e.detalle.length ? `lote${e.detalle.length > 1 ? 's' : ''} ${e.detalle.map((d) => d.codigo).join(' y ')}` : null].filter(Boolean).join(' · '),
+    };
+    case 'merma': return { titulo: `Merma · ${n0(Number(e.kg))} kg${e.estimada ? ' (estimada)' : ''}`, detalle: [e.motivo?.nombre, e.etapa?.nombre].filter(Boolean).join(' · ') };
+    case 'parada': return { titulo: `Parada · ${e.minutos} min`, detalle: [e.motivo?.nombre, e.equipo?.nombre].filter(Boolean).join(' · ') };
+    case 'humedad': return { titulo: `Humedad · ${Number(e.valor).toLocaleString('es-BO')} %`, detalle: e.etapa?.nombre ?? '' };
+    case 'energia': return { titulo: `Energía · ${kwh(e.valor)}`, detalle: e.equipo?.nombre ?? '' };
+    case 'nota': return { titulo: 'Nota', detalle: e.nota ?? '' };
+  }
+}
+
+export interface ResumenTurno {
+  soyaKg: number; aditivosKg: number; subproductoKg: number;
+  mermaKg: number; mermaEstimadaKg: number; paradaMin: number; paradas: number; eventos: number; anulados: number;
+}
+
+/** Totales del turno sin los eventos anulados (el balance con materia seca llega en la Fase 3). */
+export function resumenEventos(eventos: Pick<EventoTurno, 'tipo' | 'kg' | 'clase' | 'minutos' | 'estimada' | 'anulado_en'>[]): ResumenTurno {
+  const r: ResumenTurno = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0 };
+  for (const e of eventos) {
+    if (e.anulado_en) { r.anulados += 1; continue; }
+    r.eventos += 1;
+    const kg = Number(e.kg ?? 0);
+    if (e.tipo === 'consumo') {
+      if (e.clase === 'aditivo') r.aditivosKg += kg;
+      else if (e.clase === 'subproducto') r.subproductoKg += kg;
+      else r.soyaKg += kg;
+    } else if (e.tipo === 'merma') {
+      if (e.estimada) r.mermaEstimadaKg += kg; else r.mermaKg += kg;
+    } else if (e.tipo === 'parada') {
+      r.paradaMin += Number(e.minutos ?? 0);
+      r.paradas += 1;
+    }
+  }
+  return r;
+}
+
+export const kgTexto = (n: number) => `${n0(n)} kg`;
+
+/** Turno abierto que pasó 2 horas de su hora de fin (se olvidó cerrar). */
+export function turnoOlvidado(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'>, ahora = new Date()): boolean {
+  if (t.estado !== 'abierto' || !t.turno) return false;
+  const [hi, mi] = t.turno.hora_inicio.split(':').map(Number);
+  const [hf, mf] = t.turno.hora_fin.split(':').map(Number);
+  const cruza = hf! * 60 + mf! <= hi! * 60 + mi!;
+  // Hora de fin en La Paz (UTC−4) → instante UTC.
+  const fin = Date.parse(`${t.fecha}T00:00:00Z`) + (cruza ? 86_400_000 : 0) + (hf! * 60 + mf!) * 60_000 + 4 * 3_600_000;
+  return ahora.getTime() > fin + 2 * 3_600_000;
+}

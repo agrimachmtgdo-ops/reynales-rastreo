@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, type TurnoPlanta } from '@/lib/turnos';
+import { SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, kgTexto, resumenEventos, turnoOlvidado, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { aprobarTurno } from '@/app/planta/acciones';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +36,12 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   );
   if (error) return <section className="rp-pagina">{cabecera}<div className="mensaje-error">Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).</div></section>;
   const turnos = (data ?? []) as unknown as TurnoPlanta[];
+  const { data: ev } = turnos.length
+    ? await supabase.from('eventos_turno').select('turno_id, tipo, kg, clase, minutos, estimada, anulado_en').in('turno_id', turnos.map((t) => t.id))
+    : { data: [] };
+  const eventos = (ev ?? []) as unknown as (EventoTurno & { turno_id: string })[];
+  const resumenDe = (id: string) => resumenEventos(eventos.filter((e) => e.turno_id === id));
+  const olvidados = turnos.filter((t) => turnoOlvidado(t));
   const ayerDe = (f: string) => new Date(Date.parse(`${f}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
   return (
@@ -46,6 +52,12 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
         <div><small>Por aprobar</small><strong className={porAprobar ? 'oro' : undefined}>{porAprobar ?? 0}</strong><span>Cerrados en cualquier fecha</span></div>
         <div><small>Turnos del día</small><strong>{turnos.filter((t) => t.fecha === fecha).length}</strong><span>{fechaLarga(fecha)}</span></div>
       </div>
+      {olvidados.length > 0 && (
+        <div className="mensaje-error">
+          {olvidados.length === 1 ? 'Un turno sigue abierto' : `${olvidados.length} turnos siguen abiertos`} más de 2 horas después de su hora de fin:{' '}
+          {olvidados.map((t) => `${t.linea?.nombre} · ${t.turno?.nombre}`).join(', ')}. Pida al jefe de turno que lo cierre en la tableta.
+        </div>
+      )}
       <p className="rp-dias">
         <Link href={`/produccion/turnos?fecha=${ayerDe(fecha)}`}>‹ Día anterior</Link>
         {fecha !== hoy && <Link href="/produccion/turnos">Hoy</Link>}
@@ -53,20 +65,25 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
 
       <div className="rp-tabla rp-tabla-turnos" role="table" aria-label="Turnos">
         <div className="rp-fila-tabla rp-encabezado" role="row">
-          <span role="columnheader">Línea y turno</span><span role="columnheader">Jefe</span><span role="columnheader">Novedades</span>
+          <span role="columnheader">Línea y turno</span><span role="columnheader">Jefe</span><span role="columnheader">Consumido</span>
+          <span role="columnheader">Mermas</span><span role="columnheader">Paradas</span>
           <span role="columnheader">Estado</span><span role="columnheader"><span className="solo-lector">Acciones</span></span>
         </div>
         {turnos.length === 0 ? (
           <p className="vacio-catalogo">No hay turnos este día. Las líneas los abren desde la tableta.</p>
         ) : turnos.map((t) => {
           const est = ESTADO_TURNO[t.estado];
+          const r = resumenDe(t.id);
           return (
             <div key={t.id} className={`rp-fila-tabla${t.estado === 'cerrado' ? ' por-aprobar' : ''}`} role="row">
               <span role="cell" data-etiqueta="Línea y turno"><Link href={`/produccion/turnos/${t.id}`}><strong>{t.linea?.nombre} · {t.turno?.nombre}</strong></Link>
                 <small>{t.fecha !== fecha ? `${fechaLarga(t.fecha)} · ` : ''}{horaBolivia(t.abierto_en)}{t.cerrado_en ? ` a ${horaBolivia(t.cerrado_en)}` : ' · abierto'}</small></span>
               <span role="cell" data-etiqueta="Jefe">{t.jefe_apertura?.nombre}{t.jefe_cierre && t.jefe_cierre.nombre !== t.jefe_apertura?.nombre ? <small>Cerró {t.jefe_cierre.nombre}</small> : null}</span>
-              <span role="cell" data-etiqueta="Novedades">{t.novedades ?? '—'}</span>
-              <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${est.clase}`}>{est.texto}{t.estado === 'aprobado' && t.aprobador ? ` · ${t.aprobador.nombre}` : ''}</span></span>
+              <span role="cell" data-etiqueta="Consumido">{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}{r.aditivosKg > 0 ? <small>Aditivos {kgTexto(r.aditivosKg)}</small> : null}</span>
+              <span role="cell" data-etiqueta="Mermas">{kgTexto(r.mermaKg + r.mermaEstimadaKg)}{r.mermaEstimadaKg > 0 ? <small>{kgTexto(r.mermaEstimadaKg)} estimadas</small> : null}</span>
+              <span role="cell" data-etiqueta="Paradas" className={r.paradaMin > 0 ? 'oro' : undefined}>{r.paradaMin} min</span>
+              <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${est.clase}`}>{est.texto}{t.estado === 'aprobado' && t.aprobador ? ` · ${t.aprobador.nombre}` : ''}</span>
+                {turnoOlvidado(t) && <small className="oro">Sin cerrar a tiempo</small>}</span>
               <span role="cell" className="rp-celda-accion">
                 {t.estado === 'cerrado' && permisos.apruebaTurnos
                   ? <FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton="Aprobar" claseBoton="boton boton-chico">{null}</FormularioAccion>
@@ -76,7 +93,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
           );
         })}
       </div>
-      <p className="ayuda">El consumo, el envasado, las mermas y las paradas de cada turno se suman aquí cuando la tableta registre eventos (siguiente entrega).</p>
+      <p className="ayuda">El envasado de cada turno se suma aquí con la siguiente entrega.</p>
     </section>
   );
 }
