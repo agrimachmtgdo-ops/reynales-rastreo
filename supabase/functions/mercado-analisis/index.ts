@@ -1,4 +1,4 @@
-// Función de Supabase «mercado-analisis» (Precios → Mercado, M2b).
+// Función de Supabase «mercado-analisis» (Precios → Mercado, M2b; versión 2 del análisis desde M4b).
 //
 // Una vez por semana (martes 19:00 de La Paz, después de la lectura de la SUNAT) arma el resumen del
 // mercado con mercado_resumen(), se lo pasa a la IA (Claude) y guarda la respuesta como BORRADOR en
@@ -8,10 +8,11 @@
 // Sin la clave, anota el error en el borrador de la semana para que se vea en el panel.
 //
 // La llaman pg_cron (cabecera x-clave-tarea), un administrador con su sesión o la clave de servicio.
-// Salida (JSON): { ok, semana_hasta, id, modelo, tokens } o { ok: false, error }
+// Cuerpo opcional { "prueba": true }: guarda el análisis aparte (estado «prueba»), sin reemplazar el vigente.
+// Salida (JSON): { ok, semana_hasta, id, modelo, tokens, prueba } o { ok: false, error }
 import Anthropic from 'npm:@anthropic-ai/sdk@1.17.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
-import { ESQUEMA, MODELO, mensajeUsuario, revisarAnalisis, SISTEMA } from './analisis.ts';
+import { ESQUEMA, MODELO, mensajeUsuario, revisarAnalisis, SISTEMA, VERSION_ANALISIS } from './analisis.ts';
 
 // deno-lint-ignore no-explicit-any
 type Cliente = any;
@@ -22,6 +23,8 @@ Deno.serve(async (req) => {
   if (!url || !clave) return json({ ok: false, error: 'Falta la configuración del servidor.' }, 500);
   const supabase = createClient(url, clave, { auth: { persistSession: false } });
   if (!(await autorizado(req, supabase, url, clave))) return json({ ok: false, error: 'No autorizado.' }, 401);
+  const prueba = await esPrueba(req);
+  const base = { version: VERSION_ANALISIS, prueba };
 
   const { data: resumen, error: eRes } = await supabase.rpc('mercado_resumen', { p_semanas: 8 });
   if (eRes) return json({ ok: false, error: `No se pudo armar el resumen: ${eRes.message}` }, 500);
@@ -29,7 +32,7 @@ Deno.serve(async (req) => {
   const semana_hasta = resumen.hasta as string;
 
   const anotarError = async (mensaje: string, estado = 500) => {
-    await supabase.rpc('mercado_guardar_analisis', { p: { semana_hasta, modelo: MODELO, error: mensaje, datos: resumen } });
+    await supabase.rpc('mercado_guardar_analisis', { p: { ...base, semana_hasta, modelo: MODELO, error: mensaje, datos: resumen } });
     return json({ ok: false, semana_hasta, error: mensaje }, estado);
   };
 
@@ -63,17 +66,17 @@ Deno.serve(async (req) => {
   const textoIA = respuesta.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
   let analisis;
   try {
-    analisis = revisarAnalisis(JSON.parse(textoIA));
+    analisis = revisarAnalisis(JSON.parse(textoIA), resumen);
   } catch (e) {
     return await anotarError(`La respuesta de la IA no se pudo usar: ${mensaje(e)}`);
   }
 
   const tokens = { entrada: respuesta.usage.input_tokens, salida: respuesta.usage.output_tokens };
   const { data: id, error: eGuardar } = await supabase.rpc('mercado_guardar_analisis', {
-    p: { semana_hasta, modelo: respuesta.model, datos: resumen, ...analisis, tokens_entrada: tokens.entrada, tokens_salida: tokens.salida },
+    p: { ...base, semana_hasta, modelo: respuesta.model, datos: resumen, ...analisis, tokens_entrada: tokens.entrada, tokens_salida: tokens.salida },
   });
   if (eGuardar) return json({ ok: false, error: `No se pudo guardar el análisis: ${eGuardar.message}` }, 500);
-  return json({ ok: true, semana_hasta, id, modelo: respuesta.model, tokens });
+  return json({ ok: true, semana_hasta, id, modelo: respuesta.model, tokens, prueba });
 });
 
 // La tarea programada (clave de Vault), la clave de servicio o un administrador con sesión.
@@ -91,6 +94,15 @@ async function autorizado(req: Request, supabase: Cliente, url: string, claveSer
   const usuario = createClient(url, publica, { auth: { persistSession: false }, global: { headers: { Authorization: sesion } } });
   const { data } = await usuario.rpc('es_administrador');
   return data === true;
+}
+
+async function esPrueba(req: Request): Promise<boolean> {
+  try {
+    const cuerpo = await req.json();
+    return cuerpo?.prueba === true;
+  } catch {
+    return false;
+  }
 }
 
 function mensaje(e: unknown) {
