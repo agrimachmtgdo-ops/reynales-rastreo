@@ -3,7 +3,7 @@
  * «Logística» es el rol «despacho» de la base; «comercial» y «almacén» suman permisos
  * puntuales a la lectura de todo.
  */
-export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion';
+export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion' | 'planta';
 
 export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'administrador', nombre: 'Administrador', descripcion: 'Todo, incluidos los usuarios.' },
@@ -12,6 +12,7 @@ export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'almacen', nombre: 'Almacén', descripcion: 'Inspección del camión, lotes, balanza y cierre de carga con precinto. Ve el resto sin editar.' },
   { id: 'produccion', nombre: 'Producción', descripcion: 'Registra los lotes producidos y ve el inventario. Ve el resto sin editar.' },
   { id: 'gerencia', nombre: 'Gerencia', descripcion: 'Ve todo y los reportes, sin editar.' },
+  { id: 'planta', nombre: 'Tableta de planta', descripcion: 'Cuenta de la tableta de una línea: solo abre y cierra turnos. Va sola, sin otros perfiles.' },
 ];
 
 export function nombrePerfil(perfil: string | null | undefined): string {
@@ -64,6 +65,12 @@ export interface Permisos {
   anulaRecepciones: boolean;
   /** Rechaza aditivos en cuarentena y carga lotes de apertura: administrador o producción. */
   controlaMateriaPrima: boolean;
+  /** Abre y cierra turnos de planta: la tableta, producción o el administrador. */
+  operaPlanta: boolean;
+  /** Aprueba turnos cerrados: producción o el administrador. */
+  apruebaTurnos: boolean;
+  /** Solo la tableta de planta: no ve el panel. */
+  soloPlanta: boolean;
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
@@ -89,5 +96,8 @@ export function permisosDe(valor: unknown): Permisos {
     registraRecepciones: esAdmin || tiene('produccion') || tiene('almacen'),
     anulaRecepciones: esAdmin || tiene('gerencia'),
     controlaMateriaPrima: esAdmin || tiene('produccion'),
+    operaPlanta: esAdmin || tiene('produccion') || tiene('planta'),
+    apruebaTurnos: esAdmin || tiene('produccion'),
+    soloPlanta: perfiles.length === 1 && tiene('planta'),
   };
 }

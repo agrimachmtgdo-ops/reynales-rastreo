@@ -21,6 +21,8 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
     supabase.from('usuarios').select('nombre, activo').eq('id', user.sub).maybeSingle(),
     consultarPermisos(supabase),
   ]);
+  // La tableta de planta solo ve sus turnos.
+  if (perfil?.activo && permisos.soloPlanta) redirect('/planta');
   // El operador de transbordo (El Alto) tiene su propia sección para celular.
   if (!perfil?.activo) {
     const { data: operador } = await supabase.rpc('mi_operador');

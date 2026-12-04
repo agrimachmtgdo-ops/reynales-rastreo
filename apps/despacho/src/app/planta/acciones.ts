@@ -1,0 +1,92 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
+
+const texto = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+};
+
+function errorBase(error: { code?: string; message: string }): Resultado {
+  if (error.code === 'PGRST202' || error.code === '42883') {
+    return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).' };
+  }
+  return { ok: false, mensaje: error.message.replace(/^.*?ERROR:\s*/, '') };
+}
+
+/** Firma común: jefe y PIN. */
+function firma(f: FormData): { jefe: string; pin: string } | Resultado {
+  const jefe = texto(f, 'jefe_id');
+  if (!jefe) return { ok: false, mensaje: 'Elija el jefe de turno.', campo: 'jefe_id', errorCampo: 'Dato obligatorio.' };
+  const pin = texto(f, 'pin');
+  if (!pin || !/^[0-9]{4,6}$/.test(pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+  return { jefe, pin };
+}
+
+/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: abre el turno de una línea con la firma del jefe y las lecturas de energía. */
+export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const turno = texto(f, 'turno_id');
+  if (!turno) return { ok: false, mensaje: 'Elija el turno.', campo: 'turno_id', errorCampo: 'Dato obligatorio.' };
+  const { lecturas, error: errLectura } = leerLecturas(f);
+  if (errLectura) return { ok: false, mensaje: 'Escriba la lectura del medidor tal como aparece (solo números).', campo: errLectura.campo, errorCampo: 'Revise la lectura.' };
+  const fir = firma(f);
+  if ('ok' in fir) return fir;
+
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('abrir_turno', {
+    p_linea: lineaId, p_turno: turno, p_fecha: texto(f, 'fecha'), p_jefe: fir.jefe, p_pin: fir.pin, p_lecturas: lecturas,
+  });
+  if (error) return errorBase(error);
+  const r = data as RespuestaPin;
+  const m = mensajePin(r);
+  if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
+  revalidatePath('/planta');
+  revalidatePath('/produccion/turnos');
+  redirect(`/planta/${r.turno_id}`);
+}
+
+/** Cierra y entrega el turno: lecturas finales, novedades y firma del jefe que cierra. */
+export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const { lecturas, error: errLectura } = leerLecturas(f);
+  if (errLectura) return { ok: false, mensaje: 'Escriba la lectura final del medidor (solo números).', campo: errLectura.campo, errorCampo: 'Revise la lectura.' };
+  const novedades = texto(f, 'novedades');
+  if (novedades && novedades.length > 1000) return { ok: false, mensaje: 'Las novedades van hasta 1.000 letras.', campo: 'novedades', errorCampo: 'Demasiado largo.' };
+  const fir = firma(f);
+  if ('ok' in fir) return fir;
+
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('cerrar_turno', {
+    p_turno: turnoId, p_jefe: fir.jefe, p_pin: fir.pin, p_novedades: novedades, p_lecturas: lecturas,
+  });
+  if (error) return errorBase(error);
+  const r = data as RespuestaPin;
+  const m = mensajePin(r);
+  if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
+  revalidatePath('/planta');
+  revalidatePath('/produccion/turnos');
+  redirect(`/planta?cerrado=${turnoId}`);
+}
+
+/** PRODUCCIÓN O ADMINISTRADOR: aprueba un turno cerrado. */
+export async function aprobarTurno(turnoId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('aprobar_turno', { p_turno: turnoId });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Turno aprobado.' };
+}
+
+/** ADMINISTRADOR: reabre un turno cerrado o aprobado, con motivo. Vuelve a la tableta para corregir. */
+export async function reabrirTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba por qué se reabre el turno.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reabrir_turno', { p_turno: turnoId, p_motivo: motivo.slice(0, 300) });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos');
+  revalidatePath('/planta');
+  return { ok: true, mensaje: 'Turno reabierto. La tableta de la línea puede corregirlo y cerrarlo de nuevo.' };
+}

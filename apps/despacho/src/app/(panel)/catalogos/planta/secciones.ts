@@ -1,5 +1,5 @@
 /** Secciones de Catálogos → Planta («etapas» se edita dentro de Líneas y etapas; «tipos» dentro de Proveedores). */
-export type SeccionPlanta = 'proveedores' | 'tipos' | 'lineas' | 'etapas' | 'equipos' | 'silos' | 'motivos' | 'turnos';
+export type SeccionPlanta = 'proveedores' | 'tipos' | 'lineas' | 'etapas' | 'equipos' | 'silos' | 'motivos' | 'turnos' | 'jefes';
 
 export const MEDICION: Record<string, string> = { pesado: 'Pesado en báscula', calculado: 'Calculado', estimado: 'Estimado' };
 export const TIPO_SILO: Record<string, string> = { silo: 'Silo', almacen: 'Almacén', tolva: 'Tolva' };
