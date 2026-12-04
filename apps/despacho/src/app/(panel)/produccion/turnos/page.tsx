@@ -35,7 +35,8 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
       <form className="rp-acciones" action="/produccion/turnos">
         <label><span className="solo-lector">Fecha</span><input type="date" name="fecha" defaultValue={fecha} max={hoy} /></label>
         <button className="boton secundario boton-chico">Ver</button>
-        <Link className="boton secundario" href={`/produccion/parte?fecha=${fecha}`}>Parte diario</Link>
+        {permisos.veBalance && <Link className="boton secundario" href={`/produccion/parte?fecha=${fecha}`}>Parte diario</Link>}
+        {permisos.veBalance && <Link className="boton secundario" href={`/produccion/balance?fecha=${fecha}`}>Balance oficial</Link>}
       </form>
     </div>
   );

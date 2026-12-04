@@ -1,4 +1,4 @@
-import { SEMAFORO, filasBalance, humedadFaltante, pct, textoDiferencia, textoObservacion, type Balance } from '@/lib/balance';
+import { SEMAFORO, cifrasRendimiento, filasBalance, humedadFaltante, pct, textoDiferencia, textoObservacion, type Balance } from '@/lib/balance';
 
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
 
@@ -76,6 +76,14 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
         </div>
       </div>
 
+      {!enCurso && cifrasRendimiento(b) && (
+        <div className="bl-rendimientos">
+          {cifrasRendimiento(b)!.map((c) => (
+            <div key={c.clave} className="tarjeta"><small>{c.titulo}</small><strong>{juzga || c.clave !== 'ms' ? c.valor : '—'}</strong><span>{c.detalle}</span></div>
+          ))}
+        </div>
+      )}
+
       <div className="tarjeta bl-tabla-tarjeta">
         <div className="bl-tabla-cabeza"><h2>Balance por punto de control{informativo && !enCurso && <span className="bl-obs">Informativo</span>}</h2><small>{b.base_seca ? 'Pesado · Estimado · Calculado en materia seca' : 'Base húmeda: kg tal como se pesan'}</small></div>
         <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas bl-tabla">
@@ -84,7 +92,7 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
             {filas.map((f) => (
               <tr key={f.clave} className={f.total ? 'bl-total' : f.aviso ? 'bl-aviso' : f.informativa ? 'bl-informativa' : undefined}>
                 <td><strong>{f.titulo}</strong>{f.detalle && <small>{f.detalle}</small>}</td>
-                <td data-etiqueta="Medición" className={f.medicion === 'Estimado' ? 'oro' : f.medicion === 'Calculado' ? 'verde' : undefined}>{f.medicion}</td>
+                <td data-etiqueta="Medición" className={f.medicion === 'Estimado' || f.medicion === 'Nominal' ? 'oro' : f.medicion === 'Calculado' ? 'verde' : undefined}>{f.medicion}</td>
                 <td data-etiqueta="Kg" className="num">{f.kg}</td>
                 {b.base_seca && <><td data-etiqueta="Humedad" className="num">{f.humedad}</td><td data-etiqueta="Materia seca" className="num">{f.ms}</td></>}
               </tr>

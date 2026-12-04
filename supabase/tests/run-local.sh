@@ -56,6 +56,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
+  [[ "$f" == *20270423000100_balance_t1b.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -921,4 +922,17 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270422000100_whatsapp_w2a.sql 2>/dev/null
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_resumen_tiempos(current_date - 400, current_date + 400)" | grep -qx 1
 "${PSQL[@]}" -d "$DB" -f migrations/20270422000100_whatsapp_w2a.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_turnos" | grep -qx 6
+echo "→ T1b balance: producto en proceso, peso real del envasado, muestra de 5 sacos, rendimiento en tres cifras, balance oficial"
+"${PSQL[@]}" -d "$DB" -f migrations/20270423000100_balance_t1b.sql
+"${PSQL[@]}" -d "$DB" -f tests/203_balance_t1b.sql
+echo "→ ida y vuelta de la reversión de T1b (vuelve el balance de T1a; los envasados quedan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270423000100_balance_t1b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name, column_name) in (('eventos_turno', 'peso_origen'), ('productos', 'rendimiento_teorico_kg_t'))" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('balance_oficial', 'en_proceso_kg', 'envasado_balance', 'registrar_muestra_sacos', 'guardar_en_proceso', 'guardar_teorico_producto')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.en_proceso_turno') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select (public.calcular_balance_planta(t.linea_id, array[t.id], 'turno') ->> 'envasado_kg')::numeric from public.turnos_planta t where t.id = (select turno from public._prueba_t1b)" | grep -qx "7390.0"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno e join public._prueba_t1b p on p.turno = e.turno_id where e.tipo = 'envasado'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -f migrations/20270423000100_balance_t1b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno e join public._prueba_t1b p on p.turno = e.turno_id where e.tipo = 'envasado' and e.peso_origen = 'nominal'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t1b"
 echo "✔ Todas las pruebas pasaron"

@@ -6,6 +6,7 @@ import { Req } from '@/componentes/Obligatorio';
 import { SELECT_EVENTO, SELECT_TURNO, horaConDia, kgTexto, kwh, resumenEventos, tituloTurno, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { cerrarTurno } from '../../acciones';
 import CamposFirma from '../../CamposFirma';
+import CamposEnProceso from '../../CamposEnProceso';
 import { SinPendientes } from '../../PendientesTurno';
 
 export const dynamic = 'force-dynamic';
@@ -18,12 +19,16 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   if (!data) notFound();
   const t = data as unknown as TurnoPlanta;
   if (t.estado !== 'abierto') redirect(`/planta/${id}`);
-  const [{ data: equ }, { data: lect }, { data: jef }, { data: ev }] = await Promise.all([
+  const [{ data: equ }, { data: lect }, { data: jef }, { data: ev }, { data: eta }, { data: proc }] = await Promise.all([
     supabase.from('equipos_planta').select('id, nombre').eq('linea_id', t.linea_id).eq('activo', true).eq('medidor_energia', true).order('nombre'),
     supabase.from('lecturas_energia_turno').select('equipo_id, lectura').eq('turno_id', id).eq('momento', 'apertura'),
     supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id),
+    supabase.from('etapas_planta').select('id, nombre').eq('linea_id', t.linea_id).eq('activo', true).order('orden'),
+    supabase.from('en_proceso_turno').select('etapa_id, kg').eq('turno_id', id).eq('momento', 'cierre'),
   ]);
+  const etapas = (eta ?? []) as { id: string; nombre: string }[];
+  const procCierre = new Map(((proc ?? []) as { etapa_id: string; kg: number }[]).map((x) => [x.etapa_id, Number(x.kg)]));
   const r = resumenEventos((ev ?? []) as unknown as EventoTurno[]);
   const equipos = (equ ?? []) as { id: string; nombre: string }[];
   const inicio = new Map(((lect ?? []) as { equipo_id: string; lectura: number }[]).map((l) => [l.equipo_id, Number(l.lectura)]));
@@ -70,6 +75,8 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
                 ))}
               </div>
             </>)}
+            <CamposEnProceso etapas={etapas} valores={procCierre} titulo="Producto en proceso al cerrar"
+              ayuda="¿Cuánto producto queda dentro de la línea? Un cálculo a ojo basta; pasa como «en proceso al abrir» del turno siguiente." />
             <h2>Novedades para el turno siguiente</h2>
             <label className="pl-novedades"><span className="solo-lector">Novedades</span>
               <textarea name="novedades" rows={4} maxLength={1000} placeholder="Ej. Extrusora 1 con ruido en el rodamiento; mantenimiento avisado." />
