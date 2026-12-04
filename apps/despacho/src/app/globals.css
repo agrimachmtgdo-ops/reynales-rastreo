@@ -4996,3 +4996,9 @@ h1 .chip-prioridad { font-size: 13px; }
   .reglas-composicion li { grid-template-columns: 1fr auto; }
   .reglas-composicion li .detalle { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Catálogos → Planta: cada línea con su tabla de etapas */
+.bloque-linea-planta { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--borde); }
+.bloque-linea-planta:first-of-type { border-top: 0; }
+.bloque-linea-planta .cabecera-seccion { margin-bottom: 8px; }
+.bloque-linea-planta details.agregar { margin-top: 8px; }

@@ -1,5 +1,12 @@
 import { Req } from './Obligatorio';
 
+/** Clase de material (control de producción): solo los terminados se ofrecen en pedidos. */
+export const TIPOS_MATERIAL: [string, string][] = [
+  ['terminado', 'Producto terminado (se vende)'], ['materia_prima', 'Materia prima (soya que entra)'],
+  ['aditivo', 'Aditivo o insumo'], ['en_proceso', 'En proceso'], ['subproducto', 'Subproducto'], ['merma', 'Merma'],
+];
+export const ALERGENOS: [string, string][] = [['ninguno', 'Ninguno'], ['mani', 'Maní'], ['sesamo', 'Sésamo']];
+
 /** Presentaciones habituales de Reynales; «Otra» permite escribir una distinta. */
 export const PRESENTACIONES = ['Sacos de 50 kg', 'Sacos de 40 kg', 'Big bag de 1.200 kg', 'Granel'];
 /** Valor del botón «Otra»: la acción toma entonces el texto de presentacion_otra. */
@@ -37,6 +44,18 @@ export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { 
               {bases.map((b) => <option key={b.id} value={b.id}>{b.nombre}</option>)}
             </select>
             <span className="ayuda-campo" id={`ayuda-base${sufijo}`}>Ej. «Soya en grano C-1» es variante de «Soya en grano»: sus lotes cuentan para los pedidos de Soya en grano en Lotes, en el plan de producción y al cargar en Almacén.</span>
+          </label>
+          <label><span className="etiqueta-campo">Tipo de material</span>
+            <select name="tipo_material" defaultValue={v(f, 'tipo_material') ?? 'terminado'} aria-describedby={`ayuda-tipo${sufijo}`}>
+              {TIPOS_MATERIAL.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+            </select>
+            <span className="ayuda-campo" id={`ayuda-tipo${sufijo}`}>Para el control de producción. Lo que se vende es «Producto terminado».</span>
+          </label>
+          <label><span className="etiqueta-campo">Contiene alérgeno</span>
+            <select name="alergeno" defaultValue={v(f, 'alergeno') ?? 'ninguno'} aria-describedby={`ayuda-alergeno${sufijo}`}>
+              {ALERGENOS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+            </select>
+            <span className="ayuda-campo" id={`ayuda-alergeno${sufijo}`}>Un producto con maní o sésamo solo va a silos marcados para alérgenos.</span>
           </label>
         </div>
       </fieldset>
