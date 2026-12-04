@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { hoyLaPaz } from '@/lib/cotizaciones';
-import { COLUMNAS_ANALISIS, leerEstadoMercado, leerResumenMercado, SEMANAS_GRAFICO, type AnalisisMercado } from '@/lib/mercado';
+import { COLUMNAS_ANALISIS, ESTADOS_ANALISIS_VIGENTES, leerEstadoMercado, leerResumenMercado, SEMANAS_GRAFICO, type AnalisisMercado } from '@/lib/mercado';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import VistaMercado from './VistaMercado';
@@ -23,7 +23,8 @@ export default async function PaginaMercado({ searchParams }: { searchParams: Pr
   const [{ data: resData, error: resError }, { data: estData }, { data: anData }, { data: cliData }, { count: porAprobar }] = await Promise.all([
     supabase.rpc('mercado_resumen', { p_semanas: semanas }),
     supabase.rpc('estado_mercado'),
-    supabase.from('mercado_analisis').select(COLUMNAS_ANALISIS).order('semana_hasta', { ascending: false }).limit(8),
+    supabase.from('mercado_analisis').select(COLUMNAS_ANALISIS).in('estado', [...ESTADOS_ANALISIS_VIGENTES])
+      .order('semana_hasta', { ascending: false }).limit(8),
     supabase.from('clientes').select('nit_ruc'),
     edita
       ? supabase.from('precios_propuestas').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente')
@@ -32,6 +33,11 @@ export default async function PaginaMercado({ searchParams }: { searchParams: Pr
   const resumen = leerResumenMercado(resData);
   const estado = leerEstadoMercado(estData);
   const analisisTodos = (anData ?? []) as AnalisisMercado[];
+  // Un análisis de prueba o reemplazado se ve solo con su enlace (para compararlo con el vigente).
+  if (sp.analisis && /^[0-9a-f-]{36}$/.test(sp.analisis) && !analisisTodos.some((a) => a.id === sp.analisis)) {
+    const { data: extra } = await supabase.from('mercado_analisis').select(COLUMNAS_ANALISIS).eq('id', sp.analisis).maybeSingle();
+    if (extra) analisisTodos.push(extra as AnalisisMercado);
+  }
   const revisores = [...new Set(analisisTodos.map((a) => a.revisado_por).filter(Boolean))] as string[];
   const { data: usData } = revisores.length ? await supabase.from('usuarios').select('id, nombre').in('id', revisores) : { data: [] };
   const nombres = Object.fromEntries(((usData ?? []) as { id: string; nombre: string | null }[]).map((u) => [u.id, u.nombre ?? '']));
