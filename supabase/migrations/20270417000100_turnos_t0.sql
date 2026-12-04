@@ -2,9 +2,9 @@
 -- Control de producción · Turnos T0: datos confiables (plan y diseño aprobados por
 -- Ronald el 2026-12-04; informe de la prueba de punta a punta del módulo de turnos)
 --
---  1  Turno olvidado: desde 2 horas después de la hora de fin, el turno abierto ya no
---     acepta registros ni anulaciones; solo se cierra. Tras una reapertura del
---     administrador hay 2 horas para corregir.
+--  1  Turno olvidado: desde 2 horas después de la hora de fin, el turno ya no acepta
+--     registros ni anulaciones (abierto: solo se cierra; cerrado tarde: no se reabre la
+--     ventana de 2 horas). Tras una reapertura del administrador hay 2 horas para corregir.
 --  4  Consumo: se bloquean los lotes del silo antes de sumar el saldo; si al repartir
 --     falta, se rechaza (antes least() lo recortaba en silencio).
 --  5  abrir_turno: solo el turno de la hora actual, con 2 horas de margen antes del
@@ -54,19 +54,24 @@ returns text language plpgsql stable
 set search_path = public as $$
 declare
   v_fin timestamptz;
+  v_limite timestamptz;
 begin
   if t.estado = 'aprobado' then
     return case when p_anular then 'El turno ya está aprobado: no se anulan eventos.'
                 else 'El turno ya está aprobado: no admite más registros.' end;
   end if;
-  if t.estado = 'cerrado' then
-    if t.cerrado_en > now() - interval '2 hours' then return null; end if;
+  if t.estado = 'cerrado' and t.cerrado_en <= now() - interval '2 hours' then
     return 'Pasaron más de 2 horas desde el cierre: pida al administrador que reabra el turno.';
   end if;
+  -- Hasta 2 horas después de la hora de fin (o de la reapertura del administrador).
   v_fin := public.fin_turno_planta(t);
-  if v_fin is null or now() <= v_fin + interval '2 hours'
-     or (t.reabierto_en is not null and now() <= t.reabierto_en + interval '2 hours') then
+  v_limite := greatest(v_fin + interval '2 hours', t.reabierto_en + interval '2 hours');
+  if v_fin is null or now() <= v_limite then
     return null;
+  end if;
+  if t.estado = 'cerrado' then
+    return format('Este turno terminó a las %s: ya no admite registros. Si falta algo, pida al administrador que lo reabra.',
+                  to_char(v_fin at time zone 'America/La_Paz', 'HH24:MI'));
   end if;
   return format('Este turno terminó a las %s. Ciérrelo para abrir el siguiente.',
                 to_char(v_fin at time zone 'America/La_Paz', 'HH24:MI'));

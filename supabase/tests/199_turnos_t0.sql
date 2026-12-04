@@ -86,6 +86,8 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_event
 select pg_temp.verificar(pg_temp.error_de(format($$select public.transferir_subproducto('%s', '{"uid":"%s","producto_id":"%s","silo_id":"%s","kg":10}')$$, :'tv', gen_random_uuid(), :'sub', :'silo'))
   like 'Este turno terminó%', 'el turno vencido no acepta transferencias');
 select pg_temp.verificar((select public.cerrar_turno(:'tv', :'jefe', '4821', 'Cierre tardío', '[]') ->> 'estado') = 'ok', 'el turno vencido se puede cerrar');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_evento_turno('%s', '{"uid":"%s","tipo":"nota","nota":"hola"}')$$, :'tv', gen_random_uuid()))
+  like 'Este turno terminó a las __:__: ya no admite registros%', 'cerrado tarde no abre otra ventana de 2 horas');
 
 -- 28 · Datos mal escritos: mensaje claro
 select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_evento_turno('%s', '{"uid":"%s","tipo":"merma","kg":"abc"}')$$, :'t1', gen_random_uuid()))
