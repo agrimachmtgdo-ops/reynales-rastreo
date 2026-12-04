@@ -5199,24 +5199,30 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 }
 
 /* Cotización con varios productos (diseño «Nueva cotización - v3 varios productos») */
-.moneda-cot { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-weight: 400; }
-.moneda-cot select { width: auto; }
-.tabla-lineas-cot { border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
-.cabeza-lineas-cot, .linea-cot { display: grid; grid-template-columns: minmax(0, 1fr) 96px 96px 110px 104px 120px; gap: 8px; align-items: center; padding: 10px 14px; }
-.cabeza-lineas-cot { background: var(--crema); font-size: 12px; font-weight: 600; color: var(--gris); text-transform: uppercase; letter-spacing: .03em; }
+.moneda-cot { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-weight: 400; flex-wrap: wrap; }
+.moneda-cot select { width: auto; min-height: 36px; }
+.rotulo-moneda-cot { font-size: 13px; color: var(--gris); }
+.tabla-lineas-cot { display: flex; flex-direction: column; gap: 10px; }
+.cabeza-lineas-cot, .numeros-linea-cot { display: grid; grid-template-columns: minmax(0, 1fr) 92px 92px 112px 100px 120px; gap: 10px; align-items: center; }
+.cabeza-lineas-cot { padding: 0 14px 8px; border-bottom: 1px solid var(--borde); font-size: 12.5px; font-weight: 600; color: var(--gris); }
 .cabeza-lineas-cot span:nth-child(n + 2) { text-align: right; }
-.linea-cot { border-top: 1px solid var(--borde); row-gap: 6px; }
-.linea-cot > select { grid-column: 1; grid-row: 1; }
-.numeros-linea-cot { display: contents; }
-.numeros-linea-cot > input, .numeros-linea-cot > strong { grid-row: 1; text-align: right; }
-.dato-linea-cot { grid-column: 1 / -1; grid-row: 2; font-size: 12.5px; color: var(--gris); }
-.linea-cot > *:not(select):not(.numeros-linea-cot) { grid-column: 1 / -1; }
+.linea-cot { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--borde); border-radius: 10px; background: var(--blanco); transition: border-color .15s, background .15s; }
+.linea-cot:focus-within { border: 2px solid var(--verde); padding: 11px 13px; background: #f1f8f3; }
+.eleccion-linea-cot { display: flex; align-items: center; gap: 10px; }
+.eleccion-linea-cot select { flex: 1; min-width: 0; width: 100%; }
+.numero-linea-cot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #e7f3ea; color: var(--verde-oscuro); font-size: 12px; font-weight: 700; }
+.numeros-linea-cot > input { text-align: right; min-width: 0; }
+.numeros-linea-cot > input::placeholder { color: #b9b0a3; opacity: 1; }
+.numeros-linea-cot > strong { text-align: right; }
+.dato-linea-cot { font-size: 12.5px; color: var(--gris); line-height: 1.35; }
 .cifra-linea-cot { font-variant-numeric: tabular-nums; color: var(--cafe); }
 .pie-linea-cot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; }
-.pie-linea-cot > :last-child:not(:only-child).boton-enlace { margin-left: auto; }
-.pie-tabla-lineas-cot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 14px; border-top: 1px solid var(--borde); background: var(--crema); }
-.pie-tabla-lineas-cot > span { color: var(--gris); font-size: 13px; }
-.pie-tabla-lineas-cot > strong { margin-left: auto; color: var(--cafe); font-size: 16px; }
+.pie-linea-cot > .boton-enlace:first-child { margin-right: auto; }
+.ayuda-linea-cot { color: var(--gris); margin-left: auto; }
+.pie-tabla-lineas-cot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-top: 12px; border-top: 1px solid var(--borde); }
+.pie-tabla-lineas-cot > span { margin-left: auto; color: var(--gris); font-size: 14px; }
+.pie-tabla-lineas-cot > strong { color: var(--cafe); font-size: 17px; }
+.pie-tabla-lineas-cot > strong.vacio { color: var(--gris); }
 .boton-agregar-linea { background: var(--blanco); border: 1px dashed var(--verde); color: var(--verde-oscuro); border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
 .boton-agregar-linea:hover { background: #eef7f0; }
 .texto-error { color: var(--rojo); }
@@ -5229,46 +5235,19 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .tabla-productos-cot .numero { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tabla-productos-cot tfoot th { color: var(--cafe); font-size: 14px; border-bottom: 0; }
 .tabla-productos-cot tr.bajo-piso td { background: #fdf1ef; }
-@media (max-width: 720px) {
-  .cabeza-lineas-cot, .linea-cot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .cabeza-lineas-cot span:first-child, .linea-cot > select { grid-column: 1 / -1; }
-  .cabeza-lineas-cot span:nth-child(n + 5) { grid-row: 3; }
-  .numeros-linea-cot > input { grid-row: 2; }
-  .numeros-linea-cot > strong { grid-row: 3; }
-  .dato-linea-cot { grid-row: 4; }
-  .pie-tabla-lineas-cot > strong { margin-left: 0; width: 100%; }
-/* Catálogos → Planta → Proveedores (diseño «Proveedores - v1 escritorio») */
-.proveedores-planta { margin-top: 16px; }
-.proveedores-planta .rp-principal { flex: 1 1 0; min-width: 0; }
-.proveedores-planta .filtros-pedidos { flex-wrap: wrap; align-items: center; }
-.proveedores-planta .segmento-estado a { white-space: nowrap; }
-.chips-tipos { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-.proveedores-planta .rp-resumen-cabeza small { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; opacity: .85; }
-.proveedores-planta .rp-resumen-cabeza strong { font-size: 17px; }
-.formulario-lateral { padding: 16px 20px; }
-.formulario-lateral .rejilla, .tipo-form .rejilla { grid-template-columns: 1fr 1fr; }
-.formulario-lateral form, .tipo-form form { margin-bottom: 0 !important; }
-.formulario-lateral .campo-ancho, .tipo-form .campo-ancho { grid-column: 1 / -1; }
-.tipos-proveedor { display: flex; flex-direction: column; gap: 8px; border: 0; padding: 0; margin: 0; }
-.tipos-proveedor legend { font-weight: 600; margin-bottom: 6px; }
-.tipos-proveedor legend small { font-weight: 400; color: var(--gris); }
-.opcion-tipo-proveedor { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; }
-.opcion-tipo-proveedor:has(input:checked) { border: 2px solid var(--verde); background: #edf8f1; padding: 8px 11px; }
-.opcion-tipo-proveedor input { width: auto; margin: 0; }
-.opcion-tipo-proveedor span { flex: 1; font-weight: 600; }
-.opcion-tipo-proveedor small { color: var(--gris); font-size: 12.5px; }
-.tipos-proveedor-lista .cabecera-seccion { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.tipos-proveedor-lista h2 { font-size: 16px; margin: 0; }
-.tipos-proveedor-lista .cabecera-seccion a, .tipos-proveedor-lista > div > a { color: #00772f; font-weight: 700; font-size: 13px; text-decoration: none; white-space: nowrap; }
-.tipos-proveedor-lista > div:not(.cabecera-seccion) { align-items: center; border-top: 1px solid var(--borde); padding-top: 8px; }
-.tipos-proveedor-lista > div > span { display: flex; flex-direction: column; text-align: left !important; color: var(--tinta) !important; }
-.tipos-proveedor-lista > div > span small { color: var(--gris); font-size: 12.5px; }
-.tipos-proveedor-lista > div.inactivo > span { opacity: .6; }
-.tipos-proveedor-lista > .tipo-form { display: block !important; }
-@media (max-width: 900px) {
-  .proveedores-planta { flex-direction: column; }
-  .formulario-lateral .rejilla, .tipo-form .rejilla { grid-template-columns: 1fr; }
+@media (max-width: 1400px) and (min-width: 721px) {
+  .formulario-cotizacion .rejilla.rejilla-cot-entrega { grid-template-columns: auto minmax(0, 1fr); }
 }
+@media (max-width: 720px) {
+  .cabeza-lineas-cot { display: none; }
+  .formulario-cotizacion .rejilla.rejilla-cot-entrega { grid-template-columns: minmax(0, 1fr); }
+  .numeros-linea-cot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dato-linea-cot { grid-column: 1 / -1; }
+  .numeros-linea-cot > strong:last-child { grid-column: span 2; }
+  .pie-tabla-lineas-cot > span { margin-left: 0; }
+  .pie-tabla-lineas-cot > strong { width: 100%; }
+}
+
 
 /* ── Turnos de planta (Fase 2a): tableta y Producción → Turnos ─────────────────────── */
 .pl-app { min-height: 100vh; background: #f4f6f5; }
