@@ -7,7 +7,8 @@ import {
   ETIQUETA_ADJUNTO, FILTROS, TIPOS_CONTACTO, cuentaMeta, diaLegible, fechaLaPaz, horaLaPaz, iniciales, minutosLegibles,
   momentoCorto, nombreTipo, paisDe, resumenMensaje, tamanoLegible, telefonoLegible, type Filtro,
 } from '@/lib/whatsapp';
-import { agregarNota, cambiarAusente, pasar, ponerTipo, tomar, unirCliente } from './acciones';
+import { agregarNota, cambiarAusente, configurarEnvio, leerPlantillas, pasar, ponerTipo, reintentar, responder, tomar, unirCliente, type Plantilla } from './acciones';
+import SelectorPlantilla from './Plantillas';
 import { AlFinal, MarcarLeida } from './Cliente';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +22,7 @@ type Ultimo = { conversacion_id: string; direccion: string; tipo: string; texto:
 type Mensaje = {
   id: string; direccion: string; origen: string; tipo: string; texto: string | null; nombre_archivo: string | null; media_mime: string | null;
   media_estado: string | null; media_ruta: string | null; media_bytes: number | null; estado: string | null; editado_en: string | null;
-  borrado_en: string | null; momento: string; enviado_por: string | null;
+  borrado_en: string | null; momento: string; enviado_por: string | null; error: string | null; plantilla: string | null;
 };
 type Nota = { id: string; autor: string | null; texto: string; creado_en: string };
 type Asignacion = { id: number; de: string | null; a: string | null; motivo: string; por: string | null; momento: string };
@@ -31,7 +32,9 @@ type Miembro = { id: string; nombre: string; perfiles: string[]; ausente: boolea
 type Estado = {
   responsable: string | null; respaldo: string | null; atiende_ahora: string | null; escalar_a: string | null; escalar_respaldo: string | null;
   aviso_min: number; escalar_min: number; abierto: boolean; yo_ausente: boolean; puede_configurar: boolean;
+  es_admin?: boolean; puede_enviar?: boolean; envio_modo?: 'prueba' | 'activo' | 'apagado'; fuera_horario_activo?: boolean;
 };
+type Modo = 'responder' | 'plantilla' | 'nota';
 
 const COLUMNAS = 'id, telefono, nombre_perfil, cliente_id, asignado_a, pendiente_desde, ultimo_entrante_en, ultimo_saliente_en, no_leidos, archivada, tipo_contacto, creado_en, clientes(nombre:razon_social)';
 const NOMBRE_FILTRO: Record<Filtro, string> = { sin: 'Sin responder', mias: 'Mías', sinasignar: 'Sin asignar', todas: 'Todas', archivo: 'Archivo (historial)' };
@@ -136,7 +139,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   let clientes: { id: string; nombre: string }[] = [];
   if (conv) {
     const [m, n, a, t, al, cl] = await Promise.all([
-      supabase.from('wa_mensajes').select('id, direccion, origen, tipo, texto, nombre_archivo, media_mime, media_estado, media_ruta, media_bytes, estado, editado_en, borrado_en, momento, enviado_por')
+      supabase.from('wa_mensajes').select('id, direccion, origen, tipo, texto, nombre_archivo, media_mime, media_estado, media_ruta, media_bytes, estado, editado_en, borrado_en, momento, enviado_por, error, plantilla')
         .eq('conversacion_id', conv.id).order('momento', { ascending: false }).limit(150),
       supabase.from('wa_notas').select('id, autor, texto, creado_en').eq('conversacion_id', conv.id).order('creado_en'),
       supabase.from('wa_asignaciones').select('id, de, a, motivo, por, momento').eq('conversacion_id', conv.id).order('momento', { ascending: false }).limit(20),
@@ -144,7 +147,14 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       supabase.from('wa_alertas').select('nivel, creado_en, destinatario, pendiente_desde').eq('conversacion_id', conv.id).order('creado_en', { ascending: false }).limit(10),
       supabase.from('clientes').select('id, nombre:razon_social').order('razon_social').limit(1000),
     ]);
-    mensajes = ((m.data ?? []) as Mensaje[]).reverse();
+    let filas = m.data as Mensaje[] | null;
+    if (m.error) {
+      // Sin la migración W2c todavía no existe la columna «plantilla».
+      const r = await supabase.from('wa_mensajes').select('id, direccion, origen, tipo, texto, nombre_archivo, media_mime, media_estado, media_ruta, media_bytes, estado, editado_en, borrado_en, momento, enviado_por, error')
+        .eq('conversacion_id', conv.id).order('momento', { ascending: false }).limit(150);
+      filas = ((r.data ?? []) as Omit<Mensaje, 'plantilla'>[]).map((x) => ({ ...x, plantilla: null }));
+    }
+    mensajes = (filas ?? []).reverse();
     notas = (n.data ?? []) as Nota[];
     asignaciones = (a.data ?? []) as Asignacion[];
     tiempo = ((t.data ?? []) as Tiempo[])[0] ?? null;
@@ -154,7 +164,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
 
   const enlace = (cambios: Record<string, string | null>) => {
     const p = new URLSearchParams();
-    const base: Record<string, string | null> = { ver, q: q || null, c: id, ...cambios };
+    const base: Record<string, string | null> = { ver, q: q || null, c: id, modo: null, ...cambios };
     for (const [k, v] of Object.entries(base)) if (v && !(k === 'ver' && v === 'sin')) p.set(k, v);
     const s = p.toString();
     return `/comercial/whatsapp${s ? `?${s}` : ''}`;
@@ -171,6 +181,15 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   const espera = conv?.pendiente_desde ? minDe(conv) : null;
   const atiendeConv = conv ? nombre(conv.asignado_a) : undefined;
   const ventanaMs = conv?.ultimo_entrante_en ? Date.parse(conv.ultimo_entrante_en) + 24 * 3600_000 - Date.now() : -1;
+  // Redactar (W2c): responder (ventana abierta), plantilla (siempre) o nota interna.
+  const puedeEnviar = !!estado?.puede_enviar && !!conv?.telefono;
+  const modoPedido = sp.modo as Modo | undefined;
+  const modo: Modo = !puedeEnviar ? 'nota'
+    : modoPedido === 'nota' || modoPedido === 'plantilla' ? modoPedido
+    : ventanaMs > 0 ? 'responder' : 'plantilla';
+  let plantillas: Plantilla[] = [];
+  let errorPlantillas: string | undefined;
+  if (conv && modo === 'plantilla') ({ plantillas, error: errorPlantillas } = await leerPlantillas());
 
   return (
     <div className={`wa-bandeja${conv ? ' con-conversacion' : ''}`}>
@@ -181,6 +200,39 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
           <p className="wa-subtitulo">+591 633 65043 · Lun a vie 8–18, sáb 8–12 (Perú: 7–17, 7–11) · Ahora: {estado?.abierto ? 'abierto' : 'cerrado'}</p>
         </div>
         <div className="wa-cabecera-acciones">
+          {estado?.es_admin && (
+            <details className="wa-config">
+              <summary>Configurar</summary>
+              <div>
+                <h3>Responder desde el panel</h3>
+                <p className="wa-ayuda">
+                  {estado.envio_modo === 'activo' ? 'Activo para administración, gerencia y comercial.'
+                    : estado.envio_modo === 'apagado' ? 'Apagado: se responde solo desde el celular.'
+                    : 'En prueba: solo administración puede enviar. Pruebe escribiéndose desde su celular personal y respondiendo aquí.'}
+                </p>
+                <div className="wa-config-botones">
+                  {(['prueba', 'activo', 'apagado'] as const).filter((m) => m !== estado.envio_modo).map((m) => (
+                    <form key={m} action={configurarEnvio}>
+                      <input type="hidden" name="modo" value={m} />
+                      <button className={m === 'activo' ? 'boton' : 'boton secundario'}>
+                        {m === 'activo' ? 'Activar para el equipo' : m === 'prueba' ? 'Volver a prueba' : 'Apagar'}
+                      </button>
+                    </form>
+                  ))}
+                </div>
+                <h3>Mensaje fuera de horario</h3>
+                <p className="wa-ayuda">
+                  {estado.fuera_horario_activo
+                    ? 'Encendido: fuera de horario se responde solo, una vez cada 12 h por conversación.'
+                    : 'Apagado. Al encenderlo, apague el mensaje de ausencia de la app WhatsApp Business ese mismo día, para que el cliente no reciba dos.'}
+                </p>
+                <form action={configurarEnvio}>
+                  <input type="hidden" name="fuera_horario" value={estado.fuera_horario_activo ? 'no' : 'si'} />
+                  <button className="boton secundario">{estado.fuera_horario_activo ? 'Apagar mensaje automático' : 'Encender mensaje automático'}</button>
+                </form>
+              </div>
+            </details>
+          )}
           <div className="wa-turno">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.5 3.6-5.5 7-5.5s6.2 2 7 5.5" /></svg>
             <span>
@@ -351,16 +403,49 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 )}
                 <AlFinal clave={`${conv.id}-${items.length}`} />
               </div>
-              <div className="wa-redactar">
-                <div className="wa-modos">
-                  <span className="wa-modo apagado" title="Llega en la siguiente entrega (W2c)">Responder al cliente</span>
-                  <span className="wa-modo nota">Nota interna (el cliente no la ve)</span>
-                </div>
-                <p className="wa-ayuda">Por ahora responda desde el celular de la oficina: la respuesta aparece aquí sola. Responder desde el panel llega en la siguiente entrega.</p>
-                <FormularioAccion accion={agregarNota} boton="Guardar nota" clase="wa-form-nota">
-                  <input type="hidden" name="conversacion" value={conv.id} />
-                  <textarea name="nota" rows={3} maxLength={2000} placeholder="Escriba una nota para el equipo (precio acordado, qué falta, a quién llamar)…" aria-label="Nota interna" />
-                </FormularioAccion>
+              <div className={`wa-redactar ${modo}`}>
+                <nav className="wa-modos" aria-label="Qué escribir">
+                  {puedeEnviar ? (
+                    <>
+                      {ventanaMs > 0
+                        ? <Link href={enlace({ modo: 'responder' })} className={`wa-modo responder${modo === 'responder' ? ' activo' : ''}`}>Responder al cliente</Link>
+                        : <span className="wa-modo apagado" title="Pasaron más de 24 h: solo plantilla">Responder al cliente</span>}
+                      <Link href={enlace({ modo: 'plantilla' })} className={`wa-modo plantilla${modo === 'plantilla' ? ' activo' : ''}`}>Plantilla</Link>
+                    </>
+                  ) : <span className="wa-modo apagado">Responder al cliente</span>}
+                  <Link href={enlace({ modo: 'nota' })} className={`wa-modo nota${modo === 'nota' ? ' activo' : ''}`}>Nota interna (el cliente no la ve)</Link>
+                </nav>
+                {modo === 'responder' && (
+                  <>
+                    <p className="wa-ayuda verde">Modo respuesta: se envía por WhatsApp a {telefonoLegible(conv.telefono)} y queda también en el celular de la oficina.</p>
+                    <FormularioAccion accion={responder} boton="Enviar al cliente" clase="wa-form-responder">
+                      <input type="hidden" name="conversacion" value={conv.id} />
+                      <textarea name="texto" rows={3} maxLength={4096} placeholder="Escriba la respuesta al cliente…" aria-label="Respuesta al cliente" />
+                    </FormularioAccion>
+                  </>
+                )}
+                {modo === 'plantilla' && (
+                  <>
+                    <p className="wa-ayuda">{ventanaMs > 0 ? 'Plantilla aprobada por Meta.' : 'Pasaron más de 24 h desde el último mensaje del cliente: WhatsApp solo permite una plantilla aprobada por Meta.'}</p>
+                    {errorPlantillas ? <div className="mensaje-error">{errorPlantillas}</div>
+                      : <SelectorPlantilla conversacion={conv.id} plantillas={plantillas} nombreCliente={conv.nombre_perfil ?? conv.clientes?.nombre ?? ''} />}
+                  </>
+                )}
+                {modo === 'nota' && (
+                  <>
+                    {!puedeEnviar && (
+                      <p className="wa-ayuda">
+                        {!conv.telefono ? 'Esta conversación no tiene número: responda desde el celular de la oficina.'
+                          : estado?.envio_modo === 'prueba' ? 'Responder desde el panel está en prueba (solo administración). Por ahora responda desde el celular de la oficina: la respuesta aparece aquí sola.'
+                          : 'Responder desde el panel está apagado: responda desde el celular de la oficina.'}
+                      </p>
+                    )}
+                    <FormularioAccion accion={agregarNota} boton="Guardar nota" clase="wa-form-nota">
+                      <input type="hidden" name="conversacion" value={conv.id} />
+                      <textarea name="nota" rows={3} maxLength={2000} placeholder="Escriba una nota para el equipo (precio acordado, qué falta, a quién llamar)…" aria-label="Nota interna" />
+                    </FormularioAccion>
+                  </>
+                )}
               </div>
             </>
           )}
@@ -477,8 +562,19 @@ function Burbuja({ m, nombre }: { m: Mensaje; nombre: (id: string | null) => str
       {m.borrado_en ? <p className="wa-ayuda">Mensaje eliminado por quien lo envió.</p>
         : m.texto ? <p>{m.texto}</p> : !adjunto ? <p className="wa-ayuda">({m.tipo === 'location' ? 'Ubicación' : m.tipo === 'contacts' ? 'Contacto' : 'Mensaje sin texto'})</p> : null}
       <small className="wa-burbuja-pie">
-        {horaLaPaz(m.momento)}{m.editado_en ? ' · editado' : ''}{desde ? ` · ${desde}` : ''}{marca ? ` · ${marca}` : ''}
+        {horaLaPaz(m.momento)}{m.editado_en ? ' · editado' : ''}{m.plantilla ? ' · plantilla' : ''}{desde ? ` · ${desde}` : ''}{marca ? ` · ${marca}` : ''}
       </small>
+      {sale && m.estado === 'fallido' && (
+        <div className="wa-fallido">
+          <span>WhatsApp no lo entregó{m.error ? `: ${m.error}` : '.'}</span>
+          {m.tipo === 'text' && m.texto && m.origen === 'panel' && (
+            <form action={reintentar}>
+              <input type="hidden" name="mensaje" value={m.id} />
+              <button className="boton-texto">Reintentar</button>
+            </form>
+          )}
+        </div>
+      )}
     </div>
   );
 }

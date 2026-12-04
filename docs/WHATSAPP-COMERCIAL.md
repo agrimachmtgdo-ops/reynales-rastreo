@@ -123,3 +123,18 @@ select * from wa_resumen_tiempos((now() at time zone 'America/La_Paz')::date - 7
   salen como franja en todo el panel, con un sonido y, si se permite, notificación del navegador (solo con el panel abierto).
 - **Migración `20270424000100_whatsapp_w2b`** (solo funciones de lectura, sin tablas): `wa_equipo()`,
   `wa_estado_bandeja()`, `wa_esperas()` y `wa_ultimos_mensajes(ids)`. Reversión en `supabase/revertir/`.
+
+## Responder desde el panel (W2c)
+
+- **Función `whatsapp-enviar`** (360dialog, `POST https://waba-v2.360dialog.io/messages`, cabecera `D360-API-KEY`).
+  Acciones: `texto` (ventana de 24 h abierta), `plantilla` (aprobada por Meta, con datos `{{1}}…`), `plantillas`
+  (lista de aprobadas, `GET /message_templates`) y `fuera_horario` (pg_cron cada minuto, cabecera `x-clave-tarea`).
+  En coexistencia lo enviado aparece también en la app WhatsApp Business del celular de la oficina.
+- **Modo de envío** (`whatsapp_envio_modo`): `prueba` al aplicar (solo administración), `activo` (equipo) o `apagado`.
+  Lo cambia administración en la bandeja → Configurar.
+- **Mensaje fuera de horario** (`whatsapp_fuera_horario_activo`, apagado al aplicar): una vez cada 12 h por
+  conversación, solo en los 30 min después del mensaje del cliente; no cuenta como respuesta. Al encenderlo, apagar
+  ese mismo día el mensaje de ausencia de la app WhatsApp Business.
+- Lo enviado se guarda con `wa_registrar_envio` (origen `panel`, quién lo envió, plantilla). El estado llega por el
+  webhook; si WhatsApp no lo entrega, la burbuja dice por qué y ofrece «Reintentar».
+- **Migración `20270425000100_whatsapp_w2c`**; reversión en `supabase/revertir/` (no borra mensajes enviados).
