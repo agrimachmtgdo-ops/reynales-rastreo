@@ -58,6 +58,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
   [[ "$f" == *20270424000100_whatsapp_w2b.sql ]] && continue
   [[ "$f" == *20270423000100_balance_t1b.sql ]] && continue
+  [[ "$f" == *20270426000100_turnos_t2a.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -942,4 +943,17 @@ echo "→ ida y vuelta de la reversión de T1b (vuelve el balance de T1a; los en
 "${PSQL[@]}" -d "$DB" -f migrations/20270423000100_balance_t1b.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno e join public._prueba_t1b p on p.turno = e.turno_id where e.tipo = 'envasado' and e.peso_origen = 'nominal'" | grep -qx 2
 "${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t1b"
+echo "→ T2a turnos: recibir la línea, corrección de 2 horas, firma de 30 minutos, desbloqueo del PIN, lote con año"
+"${PSQL[@]}" -d "$DB" -f migrations/20270426000100_turnos_t2a.sql
+"${PSQL[@]}" -d "$DB" -f tests/206_turnos_t2a.sql
+echo "→ ida y vuelta de la reversión de T2a (los turnos y lotes quedan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270426000100_turnos_t2a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name, column_name) in (('turnos_planta', 'correccion_hasta'), ('turnos_planta', 'recibido_por'), ('jefes_turno', 'pin_desbloqueado_en'))" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('terminar_correccion', 'desbloquear_pin_jefe', 'verificar_firma_jefe', 'turno_por_recibir')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.firmas_jefe') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select pronargs from pg_proc where proname = 'abrir_turno'" | grep -qx 6
+"${PSQL[@]}" -d "$DB" -tA -c "select estado from public.turnos_planta where id = (select turno from public._prueba_t2a)" | grep -qx cerrado
+"${PSQL[@]}" -d "$DB" -f migrations/20270426000100_turnos_t2a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno where turno_id = (select turno from public._prueba_t2a) and tipo = 'envasado'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t2a"
 echo "✔ Todas las pruebas pasaron"

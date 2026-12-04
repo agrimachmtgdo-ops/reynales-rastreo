@@ -2,9 +2,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { envasar, registrarMuestra } from './acciones';
+import { envasar, olvidarFirma, registrarMuestra } from './acciones';
 import Teclado, { leerNumero, mostrarNumero, nuevoUid } from './Teclado';
-import { PRESENTACIONES, type Presentacion } from '@/lib/turnos';
+import { PRESENTACIONES, horaBolivia, type Presentacion } from '@/lib/turnos';
 
 export interface ProductoEnvasado { id: string; nombre: string; codigo: string | null; clase_tamano: string | null }
 export interface LoteTurno { id: string; codigo: string; producto_id: string; presentacion: Presentacion; estado: string; clase: string; silo_id: string | null; unidades: number | null; kg: number }
@@ -13,8 +13,10 @@ interface Jefe { id: string; nombre: string }
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
 
 /** Envasado del turno (diseño «Registro de turnos - v2»): producto, presentación, sacos y PIN del jefe. */
-export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeInicial, muestras = [] }: {
+export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeInicial, muestras = [], firma = null }: {
   turnoId: string; linea: string; productos: ProductoEnvasado[]; lotes: LoteTurno[]; jefes: Jefe[]; jefeInicial: string;
+  /** T2a: firma vigente del jefe en este navegador (30 minutos): no se pide el PIN. */
+  firma?: { jefeId: string; vence: string } | null;
   /** Muestras de 5 sacos ya registradas en el turno (T1b). */
   muestras?: { presentacion: string; promedio: number }[];
 }) {
@@ -25,6 +27,8 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
   const [valor, setValor] = useState('');
   const [jefeId, setJefeId] = useState(jefeInicial);
   const [pin, setPin] = useState('');
+  const [vigente, setVigente] = useState(firma);
+  const firmado = !!vigente && vigente.jefeId === jefeId && Date.parse(vigente.vence) > Date.now();
   const [nota, setNota] = useState('');
   const [balanza, setBalanza] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +51,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
     : !granel && !Number.isInteger(n) ? `Escriba ${p.unidad} enteros.`
     : bigBag && balanza.trim() && (kgBalanza == null || kgBalanza <= 0) ? 'Escriba el peso de balanza en kg, o déjelo vacío.'
     : !jefeId ? 'Elija el jefe de turno que firma.'
-    : !/^[0-9]{4,6}$/.test(pin) ? 'Escriba el PIN del jefe de turno (4 a 6 números).'
+    : !firmado && !/^[0-9]{4,6}$/.test(pin) ? 'Escriba el PIN del jefe de turno (4 a 6 números).'
     : null;
 
   function registrar() {
@@ -56,9 +60,13 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
       try {
         const r = await envasar(turnoId, {
           uid, producto_id: productoId, presentacion: pres, unidades: granel ? null : n, kg: granel ? n : null,
-          jefe_id: jefeId, pin, nota: nota.trim() || null, kg_balanza: bigBag ? kgBalanza : null,
+          jefe_id: jefeId, pin: firmado ? '' : pin, nota: nota.trim() || null, kg_balanza: bigBag ? kgBalanza : null,
         });
-        if (!r.ok) { setPin(''); return setError(r.mensaje); }
+        if (!r.ok) {
+          setPin('');
+          if (/firma del jefe venció/.test(r.mensaje)) setVigente(null);
+          return setError(r.mensaje);
+        }
         router.push(`/planta/${turnoId}?ok=${encodeURIComponent(`${cantidad(n!)} al lote ${r.codigo ?? ''}`.trim())}`);
       } catch {
         setError(typeof navigator !== 'undefined' && !navigator.onLine
@@ -126,17 +134,24 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
       <aside className="pl-panel pl-teclado">
         <Teclado etiqueta={granel ? 'Kilos' : `Cantidad de ${p.unidad}`} sufijo={granel ? 'kg' : p.unidad} valor={valor} decimales={granel}
           onCambio={(v) => { setError(null); setValor(v); }} />
-        <div className="pl-firma-envasado">
-          <label>Jefe de turno que firma
-            <select value={jefeId} onChange={(e) => { setJefeId(e.target.value); setError(null); }}>
-              {jefes.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>)}
-            </select>
-          </label>
-          <label>PIN
-            <input type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} className="pl-pin"
-              onChange={(e) => { setPin(e.target.value.replace(/\D/g, '')); setError(null); }} />
-          </label>
-        </div>
+        {firmado ? (
+          <div className="pl-firma-vigente" role="status">
+            <span>Firmado por {jefes.find((j) => j.id === jefeId)?.nombre} · vale hasta {horaBolivia(vigente!.vence)} en este navegador</span>
+            <button type="button" className="enlace-archivo" onClick={() => { setVigente(null); setPin(''); void olvidarFirma(); }}>Cambiar jefe</button>
+          </div>
+        ) : (
+          <div className="pl-firma-envasado">
+            <label>Jefe de turno que firma
+              <select value={jefeId} onChange={(e) => { setJefeId(e.target.value); setError(null); }}>
+                {jefes.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>)}
+              </select>
+            </label>
+            <label>PIN
+              <input type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} className="pl-pin"
+                onChange={(e) => { setPin(e.target.value.replace(/\D/g, '')); setError(null); }} />
+            </label>
+          </div>
+        )}
         {bigBag && (
           <label className="pl-balanza-bb">Peso de balanza (kg, opcional)
             <input inputMode="decimal" autoComplete="off" value={balanza} placeholder={n ? n0(n * p.kg!) : '0'}
@@ -148,7 +163,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
         <button type="button" className="boton pl-boton-grande" onClick={registrar} disabled={pendiente}>
           {pendiente ? 'Registrando…' : `Registrar ${n ? (granel ? `${mostrarNumero(valor)} kg` : `${mostrarNumero(valor)} ${p.unidad}`) : ''}`}
         </button>
-        <p className="ayuda">{granel ? 'A granel se anotan los kg.' : `Kilos = ${p.unidad} × ${n0(p.kg!)} kg.`} Envasar necesita conexión y el PIN del jefe. Un error se anula con motivo y se resta del lote.</p>
+        <p className="ayuda">{granel ? 'A granel se anotan los kg.' : `Kilos = ${p.unidad} × ${n0(p.kg!)} kg.`} Envasar necesita conexión y el PIN del jefe; la firma vale 30 minutos en este navegador. Un error se anula con motivo y se resta del lote.</p>
         <Link href={`/planta/${turnoId}`} className="enlace-cancelar">Cancelar</Link>
       </aside>
     </div>

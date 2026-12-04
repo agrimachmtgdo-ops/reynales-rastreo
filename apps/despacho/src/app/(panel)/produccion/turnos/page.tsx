@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, kgTexto, resumenEventos, turnoOlvidado, unidadesTexto, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
+import { SELECT_TURNO, ESTADO_TURNO, enCorreccion, fechaLarga, horaBolivia, kgTexto, resumenEventos, turnoOlvidado, unidadesTexto, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { aprobarTurno } from '@/app/planta/acciones';
 import LineasAhora from '@/app/planta/LineasAhora';
 import { SEMAFORO, pct, type Semaforo } from '@/lib/balance';
@@ -83,7 +83,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
         {turnos.length === 0 ? (
           <p className="vacio-catalogo">No hay turnos este día. Las líneas los abren arriba, en «Líneas ahora».</p>
         ) : turnos.map((t) => {
-          const est = ESTADO_TURNO[t.estado];
+          const est = enCorreccion(t) ? { texto: `En corrección hasta ${horaBolivia(t.correccion_hasta)}`, clase: 'oro' } : ESTADO_TURNO[t.estado];
           const r = resumenDe(t.id);
           return (
             <div key={t.id} className={`rp-fila-tabla${t.estado === 'cerrado' ? ' por-aprobar' : ''}`} role="row">

@@ -5,6 +5,8 @@ import CabeceraCatalogo, { type PestanaCatalogo } from '@/componentes/CabeceraCa
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import { Req } from '@/componentes/Obligatorio';
 import { guardarBalanceLinea, guardarJefeTurno, guardarPlanta, guardarTeorico } from './acciones';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { desbloquearPin } from '@/app/planta/acciones';
 import { DESTINO_MERMA, MEDICION, TIPO_SILO, type SeccionPlanta } from './secciones';
 import SeccionProveedores, { type Proveedor, type TipoProveedor } from './Proveedores';
 
@@ -223,7 +225,11 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       case 'jefes': {
         const bloqueado = typeof x.pin_bloqueado_hasta === 'string' && Date.parse(x.pin_bloqueado_hasta) > Date.now();
         return [<strong>{x.nombre}</strong>, bloqueado
-          ? <span className="oro">Bloqueado hasta las {new Date(String(x.pin_bloqueado_hasta)).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', timeZone: 'America/La_Paz' })}</span>
+          ? <div className="pl-pin-bloqueado">
+              <span className="rojo-texto">PIN bloqueado hasta las {new Date(String(x.pin_bloqueado_hasta)).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', timeZone: 'America/La_Paz' })} · 5 intentos fallidos</span>
+              {/* T2a: producción o el administrador lo desbloquean; queda quién y cuándo. */}
+              {permisos.apruebaTurnos && <FormularioAccion accion={desbloquearPin.bind(null, x.id)} boton="Desbloquear" claseBoton="boton secundario boton-chico">{null}</FormularioAccion>}
+            </div>
           : 'Asignado'];
       }
       default: return [];
