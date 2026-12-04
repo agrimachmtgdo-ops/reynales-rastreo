@@ -4,6 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { COLUMNAS_PROPUESTA, type PrecioRef, type PropuestaPrecio } from '@/lib/precios';
 import { leerEstado } from '@/lib/tipoCambio';
+import { leerEstadoMercado } from '@/lib/mercado';
 import VistaPrecios, { type Producto } from './VistaPrecios';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +20,7 @@ export default async function PaginaPrecios({ searchParams }: { searchParams: Pr
   const edita = permisos.autorizaPrecios;
   const hoy = hoyLaPaz();
 
-  const [{ data: prodData }, { data: precData, error }, { data: tcData }, { data: propData }] = await Promise.all([
+  const [{ data: prodData }, { data: precData, error }, { data: tcData }, { data: propData }, { data: mercadoData }] = await Promise.all([
     supabase.from('productos').select('id, nombre, presentacion').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
     supabase.from('precios_referencia')
       .select('id, producto_id, incoterm, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
@@ -27,6 +28,8 @@ export default async function PaginaPrecios({ searchParams }: { searchParams: Pr
     supabase.rpc('estado_tipo_cambio'),
     // Fase 2: si la migración de propuestas todavía no está aplicada, la consulta falla y la pantalla sigue sin propuestas.
     supabase.from('precios_propuestas').select(COLUMNAS_PROPUESTA).order('propuesto_en', { ascending: false }).limit(500),
+    // Mercado M1: estado de la lectura semanal de la SUNAT (sin la migración, falla y no hay aviso).
+    supabase.rpc('estado_mercado'),
   ]);
   if (error) {
     return <section className="tarjeta"><h1>Precios</h1><div className="mensaje-error">No se pudo leer la lista de precios: {error.message}</div></section>;
@@ -43,9 +46,10 @@ export default async function PaginaPrecios({ searchParams }: { searchParams: Pr
   const { data: usData } = ids.length ? await supabase.from('usuarios').select('id, nombre').in('id', ids) : { data: [] };
   const nombres = Object.fromEntries(((usData ?? []) as { id: string; nombre: string | null }[]).map((u) => [u.id, u.nombre ?? '']));
   const tc = leerEstado(tcData);
+  const mercado = leerEstadoMercado(mercadoData);
 
   return (
-    <VistaPrecios productos={productos} precios={precios} propuestas={propuestas} nombres={nombres} tc={tc} edita={edita}
+    <VistaPrecios productos={productos} precios={precios} propuestas={propuestas} nombres={nombres} tc={tc} mercado={mercado} edita={edita}
       propone={permisos.esComercial && !edita} esAdmin={permisos.esAdmin} veCostos={permisos.veCostos} hoy={hoy} sp={sp} />
   );
 }

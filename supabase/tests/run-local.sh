@@ -63,6 +63,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270207000100_tipo_cambio_diario.sql ]] && continue
   [[ "$f" == *20270321000100_tipo_cambio_bcb.sql ]] && continue
   [[ "$f" == *20270325000100_precios_propuestas.sql ]] && continue
+  [[ "$f" == *20270405000100_mercado_sunat.sql ]] && continue
   [[ "$f" == *20270208000100_estiba_pago.sql ]] && continue
   [[ "$f" == *20270209000100_estiba_anticipos.sql ]] && continue
   [[ "$f" == *20270210000100_comercial_pedido.sql ]] && continue
@@ -772,4 +773,12 @@ n_rec=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_pl
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename in ('descuentos_recepcion','lineas_materia_prima')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta" | grep -qx "$n_rec"
 "${PSQL[@]}" -d "$DB" -f migrations/20270328000100_tipos_recepcion.sql
+echo "→ precios → mercado M1: datos de importación de la SUNAT"
+"${PSQL[@]}" -d "$DB" -f migrations/20270405000100_mercado_sunat.sql
+"${PSQL[@]}" -d "$DB" -f tests/194_mercado_sunat.sql
+echo "→ ida y vuelta de la reversión"
+"${PSQL[@]}" -d "$DB" -f revertir/20270405000100_mercado_sunat.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename like 'mercado\_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave = 'mercado_aduanas'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270405000100_mercado_sunat.sql
 echo "✔ Todas las pruebas pasaron"
