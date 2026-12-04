@@ -74,8 +74,12 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
           <section className="rp-tarjeta">
             <h2 className="rp-paso"><span className="rp-num cafe">3</span><span><strong>Calidad y destino</strong></span></h2>
             <dl className="ficha-datos">
-              <div><dt>Humedad</dt><dd>{pct(r.humedad_pct)}{!aditivo && <small className="ayuda-campo"> base {pct(r.humedad_base)}</small>}</dd></div>
-              <div><dt>Impurezas</dt><dd>{pct(r.impurezas_pct)}{!aditivo && <small className="ayuda-campo"> base {pct(r.impurezas_base)}</small>}</dd></div>
+              <div><dt>Humedad</dt><dd>{pct(r.humedad_pct)}{r.descuento_humedad_pct != null
+                ? <small className="ayuda-campo"> descuento {pct(r.descuento_humedad_pct)} (tabla del tipo)</small>
+                : !aditivo && <small className="ayuda-campo"> base {pct(r.humedad_base)}</small>}</dd></div>
+              <div><dt>Impurezas</dt><dd>{pct(r.impurezas_pct)}{r.descuento_impurezas_pct != null
+                ? <small className="ayuda-campo"> descuento {pct(r.descuento_impurezas_pct)} (tabla del tipo)</small>
+                : !aditivo && <small className="ayuda-campo"> base {pct(r.impurezas_base)}</small>}</dd></div>
               {!aditivo && <div><dt>Grano dañado</dt><dd>{pct(r.danado_pct)}</dd></div>}
               <div><dt>Silo</dt><dd>{r.silo?.codigo}{r.silo?.nombre ? ` · ${r.silo.nombre}` : ''}</dd></div>
               {r.observaciones && <div><dt>Observaciones</dt><dd>{r.observaciones}</dd></div>}
@@ -110,6 +114,12 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
               <div><dt>Silo</dt><dd>{r.silo?.codigo}</dd></div>
               <div><dt>Estado</dt><dd><span className={`rp-pildora ${est.clase}`}>{est.texto}</span></dd></div>
             </dl>
+            {aditivo && Number(r.descuento_kg) > 0 && (
+              <div className="rp-resumen-descuento">
+                <div><span>Descuento comercial</span><strong>{kg(r.descuento_kg)}</strong></div>
+                <small>Según la tabla de este tipo. Solo para liquidar al proveedor.</small>
+              </div>
+            )}
             {aditivo ? (
               !anulada && (
                 <div className="rp-resumen-descuento">

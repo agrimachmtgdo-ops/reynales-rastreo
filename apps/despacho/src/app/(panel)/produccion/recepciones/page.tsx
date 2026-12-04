@@ -14,11 +14,12 @@ const PERIODOS: Record<string, { titulo: string; dias: number }> = {
 const desdeDias = (hoy: string, dias: number) => new Date(Date.parse(`${hoy}T00:00:00Z`) - dias * 86_400_000).toISOString().slice(0, 10);
 
 /** Producción → Recepciones (diseño Subframe «Recepciones - v1 escritorio»). */
-export default async function PaginaRecepciones({ searchParams }: { searchParams: Promise<{ ver?: string; periodo?: string; q?: string }> }) {
+export default async function PaginaRecepciones({ searchParams }: { searchParams: Promise<{ ver?: string; periodo?: string; q?: string; producto?: string }> }) {
   const sp = await searchParams;
   const ver = FILTROS.some(([c]) => c === sp.ver) ? sp.ver! : 'todas';
   const periodo = PERIODOS[sp.periodo ?? ''] ? sp.periodo! : 'semana';
   const q = (sp.q ?? '').trim().toLowerCase();
+  const productoSel = sp.producto ?? '';
   const hoy = hoyBolivia();
   const desde = desdeDias(hoy, PERIODOS[periodo]!.dias);
   const supabase = await crearClienteServidor();
@@ -58,13 +59,17 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
   const lista = todas
     .filter((r) => diaDe(r.fecha) >= desde)
     .filter((r) => (ver === 'anuladas' ? !!r.anulada_en : ver === 'soya' ? r.tipo === 'soya' && !r.anulada_en : ver === 'aditivos' ? r.tipo === 'aditivo' && !r.anulada_en : true))
+    .filter((r) => !productoSel || r.producto_id === productoSel)
     .filter((r) => !q || [r.proveedor?.nombre, r.proveedor?.codigo, r.producto?.nombre, r.placa, r.guia, r.lote?.codigo].some((x) => x?.toLowerCase().includes(q)));
   const enlace = (cambios: Record<string, string>) => {
-    const p = new URLSearchParams({ ...(ver !== 'todas' ? { ver } : {}), ...(periodo !== 'semana' ? { periodo } : {}), ...(q ? { q } : {}), ...cambios });
+    const p = new URLSearchParams({ ...(ver !== 'todas' ? { ver } : {}), ...(periodo !== 'semana' ? { periodo } : {}), ...(q ? { q } : {}),
+      ...(productoSel ? { producto: productoSel } : {}), ...cambios });
     for (const [k, v] of [...p]) if ((k === 'ver' && v === 'todas') || (k === 'periodo' && v === 'semana')) p.delete(k);
     const s = p.toString();
     return `/produccion/recepciones${s ? `?${s}` : ''}`;
   };
+  // Tipos de producto que llegaron en los últimos 30 días (para el filtro).
+  const tipos = [...new Map(todas.map((r) => [r.producto_id, r.producto?.nombre ?? '—'])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
   const totalSilos = silos.reduce((s, x) => s + x.saldoKg, 0);
   const conSaldo = silos.filter((x) => x.saldoKg > 0 || x.capacidadKg);
 
@@ -100,6 +105,13 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
               {ver !== 'todas' && <input type="hidden" name="ver" value={ver} />}
               <label className="rp-buscar"><span className="solo-lector">Buscar</span>
                 <input type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Proveedor, placa o lote" /></label>
+              {tipos.length > 1 && (
+                <label><span className="solo-lector">Tipo de producto</span>
+                  <select name="producto" defaultValue={productoSel}>
+                    <option value="">Todos los tipos</option>
+                    {tipos.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
+                  </select></label>
+              )}
               <label><span className="solo-lector">Periodo</span>
                 <select name="periodo" defaultValue={periodo}>
                   {Object.entries(PERIODOS).map(([c, p]) => <option key={c} value={c}>{p.titulo}</option>)}
@@ -117,7 +129,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
               <p className="vacio-catalogo">No hay recepciones en este periodo.{permisos.registraRecepciones ? ' Use «Nueva recepción» cuando llegue un camión.' : ''}</p>
             ) : lista.map((r) => {
               const anulada = !!r.anulada_en;
-              const sobre = r.tipo === 'soya' && (Number(r.humedad_pct) > Number(r.humedad_base) || Number(r.impurezas_pct) > Number(r.impurezas_base));
+              const sobre = Number(r.descuento_kg) > 0;
               const est = estadoRecepcion(r);
               return (
                 <Link key={r.id} href={`/produccion/recepciones/${r.id}`} className={`rp-fila-tabla ${anulada ? 'anulada' : ''}`} role="row">

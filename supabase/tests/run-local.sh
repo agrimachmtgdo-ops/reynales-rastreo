@@ -90,6 +90,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270314000100_envasado_turno.sql ]] && continue
   [[ "$f" == *20270326000100_balance_planta.sql ]] && continue
   [[ "$f" == *20270327000100_parte_diario.sql ]] && continue
+  [[ "$f" == *20270328000100_tipos_recepcion.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -763,6 +764,15 @@ echo "→ ida y vuelta de la reversión (se niega con partes; sin ellos, vuelve)
 "${PSQL[@]}" -d "$DB" -f revertir/20270327000100_parte_diario.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'partes_diarios'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270327000100_parte_diario.sql
+echo "→ control de producción R1: tipo de producto en la recepción"
+"${PSQL[@]}" -d "$DB" -f migrations/20270328000100_tipos_recepcion.sql
+"${PSQL[@]}" -d "$DB" -f tests/171_tipos_recepcion.sql
+echo "→ ida y vuelta de la reversión (las recepciones quedan con su descuento)"
+n_rec=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta")
+"${PSQL[@]}" -d "$DB" -f revertir/20270328000100_tipos_recepcion.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename in ('descuentos_recepcion','lineas_materia_prima')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta" | grep -qx "$n_rec"
+"${PSQL[@]}" -d "$DB" -f migrations/20270328000100_tipos_recepcion.sql
 echo "→ precios → mercado M1: datos de importación de la SUNAT"
 "${PSQL[@]}" -d "$DB" -f migrations/20270405000100_mercado_sunat.sql
 "${PSQL[@]}" -d "$DB" -f tests/194_mercado_sunat.sql

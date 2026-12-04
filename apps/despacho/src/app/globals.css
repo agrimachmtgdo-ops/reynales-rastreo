@@ -5181,6 +5181,22 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .rp-silo small { font-size: 12.5px; color: var(--gris); }
 .rp-silo.activo { border: 2px solid var(--verde-oscuro); background: #eaf6ee; }
 .rp-silo.activo strong { color: #00632a; }
+.rp-ayuda.rojo { color: #b42318; font-weight: 700; }
+/* R1 · Tipo de producto en la recepción */
+.rp-tipo-producto { gap: 12px; padding: 18px 24px; }
+.rp-tipo-producto-titulo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; width: 100%; padding: 0; float: left; }
+.rp-tipo-producto-titulo strong { font-size: 17px; color: var(--tinta); }
+.rp-tipo-producto-titulo small { font-size: 12.5px; color: var(--gris); }
+.rp-opciones-producto { clear: both; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.rp-opcion-producto { position: relative; display: flex; gap: 12px; align-items: center; padding: 12px 16px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; cursor: pointer; }
+.rp-opcion-producto input { width: 18px; height: 18px; flex: none; accent-color: var(--verde-oscuro); margin: 0; }
+.rp-opcion-producto > span { display: flex; flex-direction: column; gap: 2px; }
+.rp-opcion-producto small { font-size: 12.5px; color: var(--gris); }
+.rp-opcion-producto.activo { border: 2px solid var(--verde-oscuro); background: #eaf6ee; }
+.rp-opcion-producto.activo strong { color: #00632a; }
+.rp-opcion-producto.activo small { color: #00772f; }
+.rp-opcion-producto:focus-within { outline: 2px solid var(--dorado); outline-offset: 2px; }
+.rp-resumen-alerta { padding: 10px 20px; background: #fdecea; border-top: 1px solid #f3c1bb; color: #8a1c12; font-size: 13px; font-weight: 700; }
 .rp-silo:focus-within { outline: 3px solid var(--dorado); outline-offset: 2px; }
 
 @media (max-width: 1100px) {
@@ -5725,3 +5741,22 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
   .pd-cifra strong { font-size: 16px; }
   .pd-pie { grid-template-columns: 1fr; }
 }
+
+/* R1 · Catálogos → Planta → Materias primas: tabla de descuentos por tipo */
+.md-tablas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; width: 100%; }
+.md-tabla, .md-lineas { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 16px; border: 1px solid var(--borde); border-radius: 10px; background: #fff; min-width: 0; }
+.md-tabla legend, .md-lineas legend { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; width: 100%; padding: 0 0 8px; float: left; border-bottom: 1px solid var(--borde); }
+.md-tabla legend small, .md-lineas legend small { font-size: 12.5px; color: var(--gris); font-weight: 400; }
+.md-fila { clear: both; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.md-fila input { width: 100%; min-height: 40px; }
+.md-encabezado { font-size: 12.5px; font-weight: 700; color: var(--gris); }
+.md-hasta { color: var(--gris); font-size: 14px; }
+.md-agregar { align-self: flex-start; }
+.md-tope { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--tinta); }
+.md-tope .rp-unidad { max-width: 160px; }
+.md-lineas > div { clear: both; display: flex; gap: 8px; flex-wrap: wrap; }
+.md-linea { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--borde); border-radius: 999px; cursor: pointer; }
+.md-linea.activo { border: 2px solid var(--verde-oscuro); background: #eaf6ee; color: #00632a; font-weight: 700; }
+/* R1 · tableta: tipo del silo y aviso de línea */
+.pl-silo .pl-silo-tipo { color: #00632a; font-weight: 700; }
+.pl-aviso-tipo { margin: 0; padding: 12px 16px; border-radius: 10px; background: #fdf6e0; border: 1px solid #f0dc9a; color: #6b4600; font-weight: 700; }
