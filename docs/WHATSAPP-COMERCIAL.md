@@ -46,7 +46,7 @@ clientes, las asignadas a él y los números nuevos sin asignar. Logística y al
 
    ```sql
    select telefono, nombre_perfil, pendiente_desde, ultimo_saliente_en from wa_conversaciones order by actualizado_en desc limit 5;
-   select * from wa_resumen_tiempos(current_date - 7, current_date);
+   select * from wa_resumen_tiempos((now() at time zone 'America/La_Paz')::date - 7, (now() at time zone 'America/La_Paz')::date);
    select recibido_en, error from wa_eventos order by id desc limit 5;
    ```
 
@@ -57,7 +57,24 @@ clientes, las asignadas a él y los números nuevos sin asignar. Logística y al
 - `wa_resumen_tiempos(desde, hasta)`: respuestas, mediana y percentil 90 en minutos laborales,
   porcentaje dentro de la meta de 15 min, conversaciones sin respuesta y la espera más antigua.
 - Una reacción del cliente (👍) no cuenta como mensaje que espera respuesta.
-- El historial importado se guarda pero no cuenta en los tiempos.
+- El historial importado se guarda pero no cuenta en los tiempos. Desde W1.1, todo lo que llega en
+  el campo `history` (incluidos los adjuntos que llegan como `messages` o `message_echoes`) es
+  historial, y las conversaciones que solo tienen historial quedan `archivada` (el comercial no las ve
+  como «sin asignar»).
+- Ediciones y borrados (W1.1) se aplican al mensaje original (`editado_en`, `texto_original`,
+  `borrado_en`) y no abren espera.
+
+## Adjuntos (W1.1)
+
+- Cada adjunto entra con `media_estado = 'pendiente'`. La función `whatsapp-media` (pg_cron
+  `wa-adjuntos-5-min`) los baja con el secreto `D360_API_KEY` al almacenamiento privado `whatsapp`
+  (`<conversación>/<mensaje>.<ext>`). Meta los guarda solo 7 días: después quedan `no_disponible`.
+- Revisar la cola:
+
+  ```sql
+  select media_estado, count(*) from wa_mensajes where media_id is not null group by 1;
+  select momento, tipo, media_error from wa_mensajes where media_estado = 'fallido' order by momento desc limit 10;
+  ```
 
 ## Si algo falla
 
