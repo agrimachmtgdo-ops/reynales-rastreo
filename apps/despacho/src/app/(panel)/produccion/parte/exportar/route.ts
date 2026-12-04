@@ -1,11 +1,12 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { libroXlsx } from '@/lib/xlsx';
 import { hoyBolivia } from '@/lib/reportes';
-import type { Balance } from '@/lib/balance';
+import { entradasPorTipo, type Balance } from '@/lib/balance';
 import { SELECT_PARTE, disponibilidad, type ParteDiario } from '@/lib/parteDiario';
 
 export const dynamic = 'force-dynamic';
 
+const CLASE: Record<string, string> = { materia_prima: 'Materia prima', aditivo: 'Aditivo', subproducto: 'Subproducto' };
 const num = (n: unknown) => (n == null || n === '' ? null : Number(n));
 
 /** Parte diario en Excel: una hoja por día con las cifras por línea (las aprobadas, si el parte está aprobado). */
@@ -40,6 +41,14 @@ export async function GET(peticion: Request) {
         num(b.diferencia_kg), num(b.diferencia_pct), num(b.diferencia_ms_pct), b.semaforo.replace('_', ' '), num(b.rendimiento_pct),
         num(b.rendimiento_soya_pct), num(b.parada_min), disponibilidad(Number(b.parada_min), b.turnos), num(b.kwh), num(b.kwh_t),
       ]),
+    },
+    {
+      nombre: 'Entradas por tipo',
+      titulo: ['Entradas por tipo de producto', fechaTexto],
+      encabezado: ['Línea', 'Clase', 'Tipo', 'Kg', '% de las entradas', 'Humedad %', 'Lotes', 'Silos', 'Marcado para la línea'],
+      anchos: [18, 14, 28, 12, 12, 10, 8, 18, 12],
+      filas: lineas.flatMap((b) => entradasPorTipo(b).map((t) => [b.linea, CLASE[t.clase] ?? t.clase, t.producto, num(t.kg), num(t.pct),
+        num(t.humedad_pct), t.lotes, t.silos.join(', '), t.no_marcado ? 'No' : 'Sí'])),
     },
     {
       nombre: 'Envasado',

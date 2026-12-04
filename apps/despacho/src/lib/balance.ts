@@ -5,7 +5,16 @@
 
 export type Semaforo = 'verde' | 'amarillo' | 'rojo' | 'sin_datos';
 
-export interface ConsumoBalance { clase: string; codigo: string | null; kg: number; humedad_pct: number | null; silo: string | null }
+export interface ConsumoBalance {
+  clase: string; codigo: string | null; kg: number; humedad_pct: number | null; silo: string | null;
+  /** Tipo de producto del lote (R2); falta en balances aprobados antes de R2. */
+  producto?: string | null; producto_id?: string | null; no_marcado?: boolean;
+}
+/** Entradas de un tipo de producto (R2). no_marcado: el tipo tiene líneas marcadas y esta no es una. */
+export interface TipoBalance {
+  clase: string; producto_id: string | null; producto: string; kg: number; pct: number | null;
+  humedad_pct: number | null; lotes: number; silos: string[]; no_marcado: boolean;
+}
 export interface MermaBalance { etapa: string; orden: number | null; estimada: boolean; kg: number; motivos: { motivo: string | null; kg: number }[] }
 export interface EnvasadoBalance { producto: string; presentacion: string; kg: number; unidades: number | null; lotes: (string | null)[] }
 
@@ -14,7 +23,7 @@ export interface Balance {
   tolerancia_pct: number; observacion_hasta: string | null; en_observacion: boolean;
   turnos: number; abiertos: number;
   entradas: { soya_kg: number; aditivos_kg: number; subproducto_kg: number; total_kg: number; humedad_pct: number | null };
-  consumos: ConsumoBalance[]; mermas: MermaBalance[]; envasado: EnvasadoBalance[];
+  consumos: ConsumoBalance[]; por_tipo?: TipoBalance[]; mermas: MermaBalance[]; envasado: EnvasadoBalance[];
   merma_kg: number; merma_estimada_kg: number; envasado_kg: number; envasado_unidades: number; transferido_kg: number;
   humedad_salida: { pct: number; origen: 'medida' | 'supuesta'; etapa: string; cuando: string } | null;
   agua_kg: number; diferencia_kg: number | null; diferencia_pct: number | null;
@@ -50,32 +59,76 @@ export const textoObservacion = (b: Pick<Balance, 'en_observacion' | 'observacio
 
 export interface FilaBalance {
   clave: string; titulo: string; detalle: string; medicion: 'Pesado' | 'Estimado' | 'Calculado' | '';
-  kg: string; humedad: string; ms: string; total?: boolean;
+  kg: string; humedad: string; ms: string; total?: boolean; aviso?: boolean;
 }
 
 const ms = (kg: number, h: number | null | undefined) => (h == null ? '—' : n0(kg * (1 - h / 100)));
 const CLASE: Record<string, string> = { materia_prima: 'Soya consumida', aditivo: 'Aditivos', subproducto: 'Subproducto' };
+const ORDEN_CLASE = ['materia_prima', 'aditivo', 'subproducto'];
+const CLASE_CORTA: Record<string, string> = { materia_prima: 'Soya', aditivo: 'aditivos', subproducto: 'subproducto' };
+
+/** Entradas por tipo para mostrar (R2). Si el balance no trae por_tipo (aprobado antes de R2), lo arma por clase. */
+export function entradasPorTipo(b: Pick<Balance, 'consumos' | 'por_tipo' | 'entradas'>): TipoBalance[] {
+  if (b.por_tipo) return [...b.por_tipo].sort((a, z) => ORDEN_CLASE.indexOf(a.clase) - ORDEN_CLASE.indexOf(z.clase) || a.producto.localeCompare(z.producto, 'es'));
+  const total = Number(b.entradas.total_kg);
+  return ORDEN_CLASE.flatMap((clase) => {
+    const suyos = b.consumos.filter((c) => c.clase === clase);
+    if (!suyos.length) return [];
+    const kg = suyos.reduce((s, c) => s + Number(c.kg), 0);
+    const conH = suyos.filter((c) => c.humedad_pct != null);
+    const kgH = conH.reduce((s, c) => s + Number(c.kg), 0);
+    return [{
+      clase, producto_id: null, producto: CLASE[clase]!, kg, pct: total > 0 ? Math.round((kg / total) * 1000) / 10 : null,
+      humedad_pct: kgH ? Math.round((conH.reduce((s, c) => s + Number(c.kg) * Number(c.humedad_pct), 0) / kgH) * 100) / 100 : null,
+      lotes: new Set(suyos.map((c) => c.codigo).filter(Boolean)).size, silos: [...new Set(suyos.map((c) => c.silo).filter(Boolean) as string[])],
+      no_marcado: false,
+    }];
+  });
+}
+
+/** «Soya 20.000 kg (90 % industria · 10 % hilum blanco) · aditivos 600 kg» para la fila de total. */
+export function resumenEntradas(b: Pick<Balance, 'consumos' | 'por_tipo' | 'entradas'>): string {
+  const tipos = entradasPorTipo(b);
+  return ORDEN_CLASE.map((clase) => {
+    const suyos = tipos.filter((t) => t.clase === clase);
+    if (!suyos.length) return '';
+    const kg = suyos.reduce((s, t) => s + Number(t.kg), 0);
+    const reparto = suyos.length > 1 && kg > 0
+      ? ` (${suyos.map((t) => `${Math.round((Number(t.kg) / kg) * 100)} % ${nombreCorto(t.producto)}`).join(' · ')})` : '';
+    return `${CLASE_CORTA[clase]} ${n0(kg)} kg${reparto}`;
+  }).filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase());
+}
+
+/** «Soya en grano industria» → «industria» para el reparto dentro de la soya. */
+const nombreCorto = (nombre: string) => nombre.replace(/^soya en grano\s+/i, '').replace(/^soya\s+/i, '') || nombre;
 
 /** Filas de la tabla «Balance por punto de control», en el orden del proceso. */
 export function filasBalance(b: Balance): FilaBalance[] {
   const hE = b.entradas.humedad_pct;
   const hS = b.humedad_salida?.pct ?? null;
   const filas: FilaBalance[] = [];
-  for (const clase of ['materia_prima', 'aditivo', 'subproducto']) {
-    const suyos = b.consumos.filter((c) => c.clase === clase);
-    if (!suyos.length) continue;
-    const kg = suyos.reduce((s, c) => s + Number(c.kg), 0);
-    const conH = suyos.filter((c) => c.humedad_pct != null);
-    const h = conH.length ? conH.reduce((s, c) => s + Number(c.kg) * Number(c.humedad_pct), 0) / conH.reduce((s, c) => s + Number(c.kg), 0) : hE;
-    const lotes = suyos.map((c) => c.codigo).filter(Boolean);
-    const silos = [...new Set(suyos.map((c) => c.silo).filter(Boolean))];
-    filas.push({
-      clave: `e-${clase}`, titulo: `Entrada · ${CLASE[clase]}`, medicion: 'Pesado',
-      detalle: [lotes.length ? `${lotes.length === 1 ? 'Lote' : 'Lotes'} ${lotes.join(', ')}` : '', silos.length ? `${silos.length === 1 ? 'silo' : 'silos'} ${silos.join(', ')}` : ''].filter(Boolean).join(' · '),
-      kg: n0(kg), humedad: pct(h, 1), ms: b.base_seca ? ms(kg, h) : '',
-    });
+  for (const clase of ORDEN_CLASE) {
+    const deClase = b.consumos.filter((c) => c.clase === clase);
+    // Una fila por tipo de producto; un balance aprobado antes de R2 no trae el tipo: una fila por clase.
+    const tipos = [...new Set(deClase.map((c) => c.producto ?? ''))].sort((a, z) => a.localeCompare(z, 'es'));
+    for (const tipo of tipos) {
+      const suyos = deClase.filter((c) => (c.producto ?? '') === tipo);
+      const kg = suyos.reduce((s, c) => s + Number(c.kg), 0);
+      const conH = suyos.filter((c) => c.humedad_pct != null);
+      const h = conH.length ? conH.reduce((s, c) => s + Number(c.kg) * Number(c.humedad_pct), 0) / conH.reduce((s, c) => s + Number(c.kg), 0) : hE;
+      const lotes = [...new Set(suyos.map((c) => c.codigo).filter(Boolean))];
+      const silos = [...new Set(suyos.map((c) => c.silo).filter(Boolean))];
+      const noMarcado = suyos.some((c) => c.no_marcado);
+      filas.push({
+        clave: `e-${clase}-${tipo}`, titulo: `Entrada · ${tipo || CLASE[clase]}`, medicion: 'Pesado',
+        detalle: [lotes.length ? `${lotes.length === 1 ? 'Lote' : 'Lotes'} ${lotes.join(', ')}` : '',
+                  silos.length ? `${silos.length === 1 ? 'silo' : 'silos'} ${silos.join(', ')}` : '',
+                  noMarcado ? 'no marcado para esta línea' : ''].filter(Boolean).join(' · '),
+        kg: n0(kg), humedad: pct(h, 1), ms: b.base_seca ? ms(kg, h) : '', aviso: noMarcado || undefined,
+      });
+    }
   }
-  filas.push({ clave: 'e-total', titulo: 'Total entradas', detalle: '', medicion: '', kg: n0(b.entradas.total_kg),
+  filas.push({ clave: 'e-total', titulo: 'Total entradas', detalle: resumenEntradas(b), medicion: '', kg: n0(b.entradas.total_kg),
     humedad: pct(hE, 1), ms: b.base_seca && b.materia_seca_entrada_kg != null ? n0(b.materia_seca_entrada_kg) : '', total: true });
   for (const m of b.mermas) {
     filas.push({

@@ -5124,6 +5124,14 @@ h1 .chip-prioridad { font-size: 13px; }
 .rp-silos-barras { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px; }
 .rp-silo-barra > div { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 14px; }
 .rp-silo-barra small { color: var(--gris); font-size: 12.5px; }
+/* R2: existencias por tipo de producto en el panel de Recepciones. */
+.rp-existencias { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.rp-existencias li { padding: 8px 12px; border-radius: 8px; background: #eaf6ee; }
+.rp-existencias li strong { display: block; color: #00632a; font-size: 14px; }
+.rp-existencias li small { color: #00632a; font-size: 12.5px; }
+.rp-existencias li.oro { background: #fff8e6; }
+.rp-existencias li.oro strong, .rp-existencias li.oro small { color: #8a5a00; }
+.rp-silo-tipo { font-weight: 400; color: var(--gris); }
 .rp-barra { display: block; height: 8px; border-radius: 999px; background: #f2ece2; overflow: hidden; }
 .rp-barra > span { display: block; height: 100%; background: var(--verde-oscuro); }
 .rp-previas { display: flex; flex-direction: column; gap: 8px; padding: 16px 20px; background: #fff; border: 1px solid var(--borde); border-radius: 10px; }
@@ -5692,6 +5700,10 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .bl-punto { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: currentColor; }
 .bl-avisos { padding: 14px 20px; background: #fff8e6; border: 1px solid #f0dc9a; border-radius: 10px; }
 .bl-avisos ul { margin: 6px 0 0; padding-left: 18px; }
+/* R2: tipo de producto no marcado para la línea (solo aviso). */
+.bl-tabla tr.bl-aviso td { background: #fff8e6; }
+.bl-tabla tr.bl-aviso td small { color: #8a5a00; }
+.bl-avisos li.bl-aviso-tipo { color: #8a5a00; font-weight: 600; }
 .bl-linea-param { margin: 0 0 8px; }
 @media (max-width: 700px) {
   .bl-resumen { flex-wrap: wrap; }
@@ -5715,6 +5727,7 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .pd-filas > div:last-child { border-bottom: 0; }
 .pd-filas dt { color: var(--gris); }
 .pd-filas dd { margin: 0; font-weight: 700; color: var(--tinta); text-align: right; white-space: nowrap; }
+.pd-filas > div.pd-fila-aviso dt small, .pd-filas > div.pd-fila-aviso dd { color: #8a5a00; }
 .pd-pie { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; margin-top: 20px; }
 .pd-pie > :only-child { grid-column: 1 / -1; }
 .pd-novedades { margin: 0; }

@@ -6,7 +6,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarPlan } from '@/lib/planServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { SEMAFORO, diferenciaReferencia, pct, textoObservacion, type Balance } from '@/lib/balance';
+import { SEMAFORO, diferenciaReferencia, entradasPorTipo, pct, textoObservacion, type Balance } from '@/lib/balance';
 import { SELECT_PARTE, cambiosDespues, cumplimiento, disponibilidad, toneladasTexto, type ParteDiario } from '@/lib/parteDiario';
 import { SELECT_TURNO, fechaLarga, horaBolivia, presentacionTexto, type Presentacion, type TurnoPlanta } from '@/lib/turnos';
 import { aprobarParte, reabrirParte } from './acciones';
@@ -106,6 +106,9 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
             const meta = metas[b.linea_id];
             const cumple = cumplimiento(Number(b.envasado_kg), meta);
             const disp = disponibilidad(Number(b.parada_min), b.turnos);
+            const tipos = entradasPorTipo(b);
+            const soyas = tipos.filter((t) => t.clase === 'materia_prima');
+            const soyaKg = soyas.reduce((s, t) => s + Number(t.kg), 0);
             return (
               <article key={b.linea_id} className="tarjeta pd-linea">
                 <div className="pd-linea-cabeza">
@@ -123,9 +126,12 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
                     <span>{b.parada_min} min de parada</span></div>
                 </div>
                 <dl className="pd-filas">
-                  <div><dt>Soya consumida</dt><dd>{kg(b.entradas.soya_kg)}</dd></div>
-                  {b.entradas.aditivos_kg > 0 && <div><dt>Aditivos</dt><dd>{kg(b.entradas.aditivos_kg)}</dd></div>}
-                  {b.entradas.subproducto_kg > 0 && <div><dt>Subproducto recibido</dt><dd>{kg(b.entradas.subproducto_kg)}</dd></div>}
+                  {tipos.length === 0 && <div><dt>Soya consumida</dt><dd>{kg(0)}</dd></div>}
+                  {tipos.map((t) => (
+                    <div key={`${t.clase}-${t.producto}`} className={t.no_marcado ? 'pd-fila-aviso' : undefined}>
+                      <dt>{t.clase === 'subproducto' && !t.producto_id ? 'Subproducto recibido' : t.producto}{t.no_marcado && <small> · no marcado para esta línea</small>}</dt>
+                      <dd>{kg(t.kg)}{t.clase === 'materia_prima' && soyas.length > 1 && soyaKg > 0 ? ` · ${Math.round((Number(t.kg) / soyaKg) * 100)} %` : ''}</dd></div>
+                  ))}
                   {b.envasado.map((e) => (
                     <div key={`${e.producto}-${e.presentacion}`}><dt>{e.producto} · {presentacionTexto(e.presentacion as Presentacion)}</dt>
                       <dd>{e.unidades ? `${Number(e.unidades).toLocaleString('es-BO')} · ` : ''}{kg(e.kg)}</dd></div>

@@ -29,3 +29,34 @@ export async function silosConSaldo(supabase: Cliente): Promise<SiloSaldo[]> {
     capacidadKg: s.capacidad_kg == null ? null : Number(s.capacidad_kg), saldoKg: saldo.get(s.id) ?? 0,
   }));
 }
+
+export interface ExistenciaTipo {
+  productoId: string; nombre: string; aditivo: boolean; kg: number; cuarentenaKg: number;
+  silos: { codigo: string; kg: number; llenoPct: number | null }[];
+}
+
+/** Materia prima y aditivos disponibles por tipo de producto (R2), con el silo donde están. */
+export async function existenciasPorTipo(supabase: Cliente, silos: SiloSaldo[]): Promise<ExistenciaTipo[]> {
+  const { data } = await supabase.from('lotes_producidos')
+    .select('producto_id, silo_id, saldo_kg, estado, producto:productos(nombre, tipo_material)')
+    .in('clase', ['materia_prima', 'aditivo']).gt('saldo_kg', 0).limit(5000);
+  const porId = new Map(silos.map((x) => [x.id, x]));
+  const tipos = new Map<string, ExistenciaTipo & { porSilo: Map<string, number> }>();
+  for (const l of (data ?? []) as unknown as { producto_id: string; silo_id: string | null; saldo_kg: number; estado: string;
+    producto: { nombre: string; tipo_material: string } | null }[]) {
+    const t = tipos.get(l.producto_id) ?? { productoId: l.producto_id, nombre: l.producto?.nombre ?? '—', aditivo: l.producto?.tipo_material === 'aditivo',
+      kg: 0, cuarentenaKg: 0, silos: [], porSilo: new Map<string, number>() };
+    const kg = Number(l.saldo_kg);
+    t.kg += kg;
+    if (l.estado !== 'liberado') t.cuarentenaKg += kg;
+    if (l.silo_id) t.porSilo.set(l.silo_id, (t.porSilo.get(l.silo_id) ?? 0) + kg);
+    tipos.set(l.producto_id, t);
+  }
+  return [...tipos.values()].map(({ porSilo, ...t }) => ({
+    ...t,
+    silos: [...porSilo].map(([id, kg]) => {
+      const s = porId.get(id);
+      return { codigo: s?.codigo ?? '—', kg, llenoPct: s?.capacidadKg ? Math.min(100, Math.round((kg / s.capacidadKg) * 100)) : null };
+    }).sort((a, z) => a.codigo.localeCompare(z.codigo, 'es')),
+  })).sort((a, z) => Number(a.aditivo) - Number(z.aditivo) || z.kg - a.kg);
+}

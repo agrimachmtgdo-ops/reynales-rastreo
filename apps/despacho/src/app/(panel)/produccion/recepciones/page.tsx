@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { SELECT_RECEPCION, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, type Recepcion } from '@/lib/recepciones';
-import { basesDescuento, silosConSaldo } from '@/lib/recepcionesServidor';
+import { basesDescuento, existenciasPorTipo, silosConSaldo } from '@/lib/recepcionesServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,6 +72,11 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
   const tipos = [...new Map(todas.map((r) => [r.producto_id, r.producto?.nombre ?? '—'])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
   const totalSilos = silos.reduce((s, x) => s + x.saldoKg, 0);
   const conSaldo = silos.filter((x) => x.saldoKg > 0 || x.capacidadKg);
+  const [existencias, { data: tiposSilo }] = await Promise.all([
+    existenciasPorTipo(supabase, silos),
+    supabase.from('productos').select('id, nombre').in('tipo_material', ['materia_prima', 'aditivo']),
+  ]);
+  const nombreTipo = new Map((tiposSilo ?? []).map((p) => [p.id as string, p.nombre as string]));
 
   return (
     <section className="rp-pagina">
@@ -151,15 +156,26 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
             <div className="rp-resumen-cabeza">
               <small>Materia prima disponible</small>
               <strong>{kg(totalSilos)}</strong>
-              <span>Soya en grano en {silos.filter((x) => x.saldoKg > 0).length} silos o almacenes</span>
+              <span>{existencias.length ? `${existencias.length} ${existencias.length === 1 ? 'tipo' : 'tipos'} en` : 'En'} {silos.filter((x) => x.saldoKg > 0).length} silos o almacenes</span>
             </div>
+            {existencias.length > 0 && (
+              <ul className="rp-existencias">
+                {existencias.map((e) => (
+                  <li key={e.productoId} className={e.cuarentenaKg > 0 ? 'oro' : undefined}>
+                    <strong>{e.nombre} · {kg(e.kg)}</strong>
+                    <small>{[e.silos.map((x) => `${x.codigo}${x.llenoPct != null ? ` ${x.llenoPct} %` : ''}`).join(' · ') || 'sin silo',
+                      e.cuarentenaKg > 0 ? `${kg(e.cuarentenaKg)} en cuarentena` : ''].filter(Boolean).join(' · ')}</small>
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="rp-silos-barras">
               {conSaldo.length === 0 ? <p className="ayuda">Todavía no hay silos. Agréguelos en <Link href="/catalogos/planta?seccion=silos">Catálogos → Planta</Link>.</p>
                 : conSaldo.map((x) => {
                   const lleno = x.capacidadKg ? Math.min(100, Math.round((x.saldoKg / x.capacidadKg) * 100)) : null;
                   return (
                     <div key={x.id} className="rp-silo-barra">
-                      <div><strong>{x.codigo}</strong><small>{x.capacidadKg ? `${x.saldoKg.toLocaleString('es-BO')} de ${x.capacidadKg.toLocaleString('es-BO')} kg` : kg(x.saldoKg)}</small></div>
+                      <div><strong>{x.codigo}{x.productoId && nombreTipo.has(x.productoId) ? <span className="rp-silo-tipo"> · {nombreTipo.get(x.productoId)}</span> : null}</strong><small>{x.capacidadKg ? `${x.saldoKg.toLocaleString('es-BO')} de ${x.capacidadKg.toLocaleString('es-BO')} kg` : kg(x.saldoKg)}</small></div>
                       <span className="rp-barra" aria-label={lleno == null ? undefined : `${lleno} % lleno`}><span style={{ width: `${lleno ?? (x.saldoKg > 0 ? 100 : 0)}%` }} /></span>
                     </div>
                   );

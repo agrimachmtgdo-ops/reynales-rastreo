@@ -34,7 +34,7 @@ export default function TarjetaBalance({ b, referencia }: { b: Balance; referenc
           <thead><tr><th>Punto de control</th><th>Medición</th><th className="num">Kg</th>{b.base_seca && <><th className="num">Humedad</th><th className="num">Materia seca</th></>}</tr></thead>
           <tbody>
             {filas.map((f) => (
-              <tr key={f.clave} className={f.total ? 'bl-total' : undefined}>
+              <tr key={f.clave} className={f.total ? 'bl-total' : f.aviso ? 'bl-aviso' : undefined}>
                 <td><strong>{f.titulo}</strong>{f.detalle && <small>{f.detalle}</small>}</td>
                 <td data-etiqueta="Medición" className={f.medicion === 'Estimado' ? 'oro' : f.medicion === 'Calculado' ? 'verde' : undefined}>{f.medicion}</td>
                 <td data-etiqueta="Kg" className="num">{f.kg}</td>
@@ -55,7 +55,7 @@ export default function TarjetaBalance({ b, referencia }: { b: Balance; referenc
       {b.avisos.length > 0 && (
         <div className="bl-avisos">
           <strong>Datos a revisar</strong>
-          <ul>{b.avisos.map((a) => <li key={a.tipo}>{a.texto}</li>)}</ul>
+          <ul>{b.avisos.map((a, i) => <li key={`${a.tipo}-${i}`} className={a.tipo === 'tipo_no_marcado' ? 'bl-aviso-tipo' : undefined}>{a.texto}</li>)}</ul>
         </div>
       )}
     </div>
