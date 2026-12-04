@@ -121,3 +121,41 @@ export async function anularEvento(eventoId: string, turnoId: string, _: Resulta
   revalidatePath('/produccion/turnos');
   return { ok: true, mensaje: 'Anulado.' };
 }
+
+export interface EnvasadoNuevo {
+  uid: string; producto_id: string; presentacion: string; unidades?: number | null; kg?: number | null; jefe_id: string; pin: string; nota?: string | null;
+}
+export interface TransferenciaNueva { uid: string; producto_id: string; silo_id: string; kg: number; nota?: string | null }
+export type ResultadoLote = Resultado & { codigo?: string };
+
+const sinMigracionEnvasado = (error: { code?: string; message: string }) =>
+  error.code === 'PGRST202' || error.code === '42883'
+    ? { ok: false as const, mensaje: 'Falta aplicar en Supabase la migración de envasado (20270314000100_envasado_turno.sql).' }
+    : errorBase(error);
+
+/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: envasa con la firma del jefe; suma al lote del turno o crea uno «en análisis». */
+export async function envasar(turnoId: string, datos: EnvasadoNuevo): Promise<ResultadoLote> {
+  if (!/^[0-9a-f-]{36}$/i.test(datos.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
+  if (!/^[0-9]{4,6}$/.test(datos.pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('envasar_turno', { p_turno: turnoId, p_datos: datos });
+  if (error) return sinMigracionEnvasado(error);
+  const r = data as RespuestaPin & { codigo?: string };
+  const aviso = mensajePin(r);
+  if (aviso) return { ok: false, mensaje: aviso };
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  revalidatePath('/lotes');
+  return { ok: true, mensaje: 'Envasado registrado.', codigo: r.codigo };
+}
+
+/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: pasa subproducto de la línea a un silo (lote de clase subproducto). */
+export async function transferir(turnoId: string, datos: TransferenciaNueva): Promise<ResultadoLote> {
+  if (!/^[0-9a-f-]{36}$/i.test(datos.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('transferir_subproducto', { p_turno: turnoId, p_datos: datos });
+  if (error) return sinMigracionEnvasado(error);
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Transferencia registrada.', codigo: (data as { codigo?: string })?.codigo };
+}

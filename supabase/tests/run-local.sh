@@ -84,6 +84,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270311000100_proveedores_planta.sql ]] && continue
   [[ "$f" == *20270312000100_turnos_planta.sql ]] && continue
   [[ "$f" == *20270313000100_eventos_turno.sql ]] && continue
+  [[ "$f" == *20270314000100_envasado_turno.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -702,6 +703,14 @@ echo "→ ida y vuelta de la reversión de eventos"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'eventos_turno'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('movimientos_lote','lineas_planta') and column_name in ('evento_turno_id','producto_id')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270313000100_eventos_turno.sql
+echo "→ control de producción F2c: envasado y transferencias"
+"${PSQL[@]}" -d "$DB" -f migrations/20270314000100_envasado_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/168_envasado_turno.sql
+echo "→ ida y vuelta de la reversión de envasado"
+"${PSQL[@]}" -d "$DB" -f revertir/20270314000100_envasado_turno.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name = 'lotes_producidos' and column_name = 'turno_id') or (table_name = 'eventos_turno' and column_name in ('jefe_id','unidades'))" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.productos where codigo like 'SP-%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270314000100_envasado_turno.sql
 echo "→ cotización con varios productos"
 "${PSQL[@]}" -d "$DB" -f migrations/20270320000100_cotizacion_lineas.sql
 "${PSQL[@]}" -d "$DB" -f tests/191_cotizacion_lineas.sql

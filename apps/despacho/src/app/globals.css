@@ -5329,7 +5329,7 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 }
 
 /* ── Fase 2b: eventos del turno en la tableta ─────────────────────────────────────── */
-.rp-tabla-turnos .rp-fila-tabla { grid-template-columns: minmax(170px, 1.3fr) 130px 120px 110px 80px 150px 110px; }
+.rp-tabla-turnos .rp-fila-tabla { grid-template-columns: minmax(170px, 1.3fr) 130px 120px 120px 110px 80px 150px 110px; }
 .pl-columna { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .pl-cifras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .pl-cifras.pl-cifras-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -5341,7 +5341,7 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .pl-pregunta, .pl-paso { color: var(--tinta); font-size: 20px; margin: 4px 0 0; }
 .pl-paso small { font-weight: 400; color: var(--gris); font-size: 14px; }
 .pl-botones-grandes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.pl-botones-chicos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.pl-botones-chicos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .pl-evento-boton { display: flex; flex-direction: column; gap: 6px; min-height: 130px; justify-content: flex-end; padding: 18px 20px; border-radius: 14px; background: #fff; border: 2px solid #d9e6df; color: var(--tinta); text-decoration: none; box-shadow: 0 1px 3px rgba(16, 40, 30, .06); }
 .pl-evento-boton strong { font-size: 21px; }
 .pl-evento-boton span { color: var(--gris); }
@@ -5397,6 +5397,22 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .pl-teclas button { min-height: 64px; font: inherit; font-size: 26px; font-weight: 700; border: 0; border-radius: 10px; background: #f3efe7; color: var(--tinta); cursor: pointer; }
 .pl-teclas button:active { background: #e6dccb; }
 .pl-teclas button:disabled { opacity: .35; cursor: default; }
+/* F2c: envasado y transferencias */
+.pl-evento-boton-envasado { border-color: var(--verde); background: #eef8f2; }
+.pl-cifras strong.pl-verde { color: #00602a; }
+.pl-barra { display: block; height: 8px; border-radius: 99px; background: #f3efe7; overflow: hidden; }
+.pl-barra i { display: block; height: 100%; background: var(--verde); }
+.pl-chips-anchos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.pl-chips-anchos button { text-align: center; }
+.pl-silo-texto { font-size: 19px !important; }
+.pl-lote-turno { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; background: #fff; border: 1px solid #d9e6df; border-radius: 12px; }
+.pl-lote-turno span { display: flex; flex-direction: column; gap: 2px; }
+.pl-lote-turno small { color: var(--gris); }
+.pl-etiqueta-oro { flex: none; font-style: normal; font-size: 13px; font-weight: 700; color: #8a5a00; background: #fdf3d8; border-radius: 99px; padding: 4px 12px; }
+.pl-firma-envasado { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: #f3efe7; border-radius: 10px; }
+.pl-firma-envasado label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--gris); }
+.pl-firma-envasado select, .pl-firma-envasado input { min-height: 48px; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--tinta); padding: 6px 12px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; }
+.pl-firma-envasado input.pl-pin { letter-spacing: .4em; text-align: center; font-size: 24px; }
 @media (max-width: 900px) {
   .pl-cifras, .pl-cifras.pl-cifras-4, .pl-botones-grandes { grid-template-columns: 1fr 1fr; }
   .pl-botones-chicos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
