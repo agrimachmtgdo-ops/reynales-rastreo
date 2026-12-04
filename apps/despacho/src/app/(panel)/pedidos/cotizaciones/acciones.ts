@@ -20,8 +20,8 @@ const numero = (v: string | null): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 function amable(m: string): string {
-  if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración de cotizaciones (V1a).';
-  return m;
+  if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración de cotizaciones.';
+  return m.replace(/^BAJO_PISO:\s*/, '');
 }
 const refrescar = (id?: string) => {
   revalidatePath('/pedidos/cotizaciones');
@@ -47,17 +47,26 @@ export async function guardarCotizacion(id: string | null, datos: DatosCotizacio
   let estado = 'borrador';
   if (emitir) {
     const { data: e, error: e2 } = await supabase.rpc('emitir_cotizacion', { p_id: nuevo });
-    if (e2) { refrescar(nuevo); return { ok: false, mensaje: `Se guardó el borrador, pero no se emitió: ${amable(e2.message)}`, id: nuevo }; }
+    if (e2) {
+      refrescar(nuevo);
+      const bajoPiso = e2.message.startsWith('BAJO_PISO:');
+      return { ok: false, mensaje: `Se guardó el borrador, pero no se emitió: ${amable(e2.message)}${bajoPiso ? ' Emítalo desde la ficha de la cotización, con el motivo.' : ''}`, id: nuevo };
+    }
     estado = e as string;
   }
   refrescar(nuevo);
   return { ok: true, id: nuevo, estado };
 }
 
-export async function emitirCotizacion(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+export async function emitirCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('emitir_cotizacion', { p_id: id });
-  if (error) return { ok: false, mensaje: amable(error.message) };
+  const { data, error } = await supabase.rpc('emitir_cotizacion', { p_id: id, p_motivo: motivo });
+  if (error) {
+    return error.message.startsWith('BAJO_PISO:')
+      ? { ok: false, mensaje: amable(error.message), campo: 'motivo', errorCampo: 'Anote el motivo (al menos 5 letras).' }
+      : { ok: false, mensaje: amable(error.message) };
+  }
   refrescar(id);
   return data === 'pendiente_aprobacion'
     ? { ok: true, mensaje: 'El precio queda bajo el piso: la cotización espera la autorización de gerencia.' }
@@ -85,12 +94,17 @@ export async function nuevaVersionCotizacion(id: string, _: Resultado | null, __
 export async function aprobarCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const tipo = texto(f, 'tipo');
   const nota = texto(f, 'nota');
+  const fecha = texto(f, 'fecha');
+  const hora = texto(f, 'hora') ?? '12:00';
   if (tipo !== 'documento' && tipo !== 'telefono') return { ok: false, mensaje: 'Indique cómo aprobó el cliente.', campo: 'tipo' };
-  if (tipo === 'telefono' && (!nota || nota.length < 15)) {
-    return { ok: false, mensaje: 'Anote quién aprobó, cuándo y por qué medio.', campo: 'nota', errorCampo: 'Ej. «Juana Quispe por teléfono el 05/12 a las 10:30».' };
+  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { ok: false, mensaje: 'Anote la fecha en que aprobó el cliente.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
+  if (!/^\d{2}:\d{2}$/.test(hora)) return { ok: false, mensaje: 'La hora no es válida.', campo: 'hora' };
+  if (tipo === 'telefono' && (!nota || nota.length < 5)) {
+    return { ok: false, mensaje: 'Anote quién aprobó y por qué medio.', campo: 'nota', errorCampo: 'Ej. «Juana Quispe por teléfono».' };
   }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('aprobar_cotizacion', { p_id: id, p_tipo: tipo, p_nota: nota });
+  // Hora de La Paz (UTC−4, sin horario de verano).
+  const { error } = await supabase.rpc('aprobar_cotizacion', { p_id: id, p_tipo: tipo, p_nota: nota, p_fecha: `${fecha}T${hora}:00-04:00` });
   if (error) return { ok: false, mensaje: amable(error.message) };
   refrescar(id);
   return { ok: true, mensaje: 'Cotización aprobada. Ya puede generar el pedido.' };
@@ -114,6 +128,17 @@ export async function generarPedidoCotizacion(id: string, _: Resultado | null, _
   refrescar(id);
   revalidatePath('/pedidos');
   redirect(`/pedidos/${data as string}`);
+}
+
+/** Interruptor: exigir contrato firmado y comprobante de anticipo para generar el pedido (solo el administrador). */
+export async function guardarExigirContratoAnticipo(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const activo = f.get('activo') === 'si';
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_exigir_contrato_anticipo', { p_activo: activo });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  revalidatePath('/pedidos/cotizaciones/configuracion');
+  revalidatePath('/pedidos/cotizaciones', 'layout');
+  return { ok: true, mensaje: activo ? 'Encendido: sin contrato firmado y anticipo no se genera el pedido.' : 'Apagado: solo se avisa.' };
 }
 
 /** Registra un documento ya subido a «comercial» (cotizaciones/<id>/…) con su huella calculada en el servidor. */

@@ -72,6 +72,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270218000100_coa_lote.sql ]] && continue
   [[ "$f" == *20270219000100_coa_cliente.sql ]] && continue
   [[ "$f" == *20270220000100_composicion_tamano.sql ]] && continue
+  [[ "$f" == *20270226000100_cotizaciones_controles.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -623,4 +624,13 @@ echo "→ ida y vuelta de la reversión de la composición por tamaño"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'seguimiento_documentos_publico' and prosrc like '%coas%'" | grep -qx 1
 "${PSQL[@]}" -d "$DB" -f migrations/20270220000100_composicion_tamano.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.parametros_analisis where clase_tamano is not null and activo" | grep -qx 3
+echo "→ controles de la cotización: piso, fechas, aprobación real, requisitos del pedido"
+"${PSQL[@]}" -d "$DB" -f migrations/20270226000100_cotizaciones_controles.sql
+"${PSQL[@]}" -d "$DB" -f tests/161_cotizaciones_controles.sql
+echo "→ ida y vuelta de la reversión de los controles de la cotización"
+"${PSQL[@]}" -d "$DB" -f revertir/20270226000100_cotizaciones_controles.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'cotizacion_eventos'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'aprobar_cotizacion' and pronargs = 3" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'cotizaciones' and column_name = 'autorizacion_origen'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270226000100_cotizaciones_controles.sql
 echo "✔ Todas las pruebas pasaron"

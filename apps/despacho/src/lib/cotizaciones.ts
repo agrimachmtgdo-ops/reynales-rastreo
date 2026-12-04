@@ -64,7 +64,12 @@ export interface Cotizacion {
   autorizada_en: string | null;
   autorizada_por: string | null;
   nota_autorizacion: string | null;
+  /** null = la revisó gerencia; emision = la emitió el administrador o gerencia con motivo; registro_posterior = anotada después. */
+  autorizacion_origen?: 'emision' | 'registro_posterior' | null;
+  /** Fecha real en que aprobó el cliente. */
   aprobada_en: string | null;
+  /** Cuándo se registró la aprobación en el sistema. */
+  aprobada_registrada_en?: string | null;
   aprobacion_tipo: 'documento' | 'telefono' | null;
   aprobacion_nota: string | null;
   perdida_motivo: string | null;
@@ -118,4 +123,24 @@ export function ayudaIncoterm(incoterm: string, lugar: string): string | null {
     case 'DAP': return `En DAP ${l} Reynales lleva la carga hasta ${l} y asume el riesgo del viaje; el cliente descarga y nacionaliza.`;
     default: return null;
   }
+}
+
+/** Requisitos para generar el pedido (función cotizacion_requisitos_pedido). */
+export interface RequisitosPedido {
+  hay_contrato: boolean;
+  anticipo_exigido: boolean;
+  anticipo_pct: number | null;
+  hay_anticipo: boolean;
+  modo: 'aviso' | 'bloqueo';
+  pendientes: ('contrato' | 'anticipo')[];
+}
+
+/** Datos por revisar antes de enviar la proforma (solo avisos, no impiden emitir). */
+export function avisosCotizacion(c: Pick<Cotizacion, 'tolerancia_pct' | 'comercial_id'>, producto: string, tieneFicha: boolean): { id: string; texto: string }[] {
+  const a: { id: string; texto: string }[] = [];
+  const tol = c.tolerancia_pct != null ? Number(c.tolerancia_pct) : null;
+  if (tol == null || tol === 0) a.push({ id: 'tolerancia', texto: 'Tolerancia 0 %: no se admite ni 1 kg de más o de menos' });
+  if (!c.comercial_id) a.push({ id: 'comercial', texto: 'Sin comercial asignado' });
+  if (!tieneFicha) a.push({ id: 'ficha', texto: `${producto || 'El producto'} sin ficha técnica: la proforma sale sin anexo` });
+  return a;
 }
