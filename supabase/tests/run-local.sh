@@ -83,6 +83,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270303000100_recepcion_aditivos.sql ]] && continue
   [[ "$f" == *20270311000100_proveedores_planta.sql ]] && continue
   [[ "$f" == *20270312000100_turnos_planta.sql ]] && continue
+  [[ "$f" == *20270313000100_eventos_turno.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -693,6 +694,14 @@ echo "→ ida y vuelta de la reversión de turnos"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename in ('turnos_planta','jefes_turno','lecturas_energia_turno')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('abrir_turno','opera_planta','lee_planta')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270312000100_turnos_planta.sql
+echo "→ control de producción F2b: registro por evento"
+"${PSQL[@]}" -d "$DB" -f migrations/20270313000100_eventos_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/167_eventos_turno.sql
+echo "→ ida y vuelta de la reversión de eventos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270313000100_eventos_turno.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'eventos_turno'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('movimientos_lote','lineas_planta') and column_name in ('evento_turno_id','producto_id')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270313000100_eventos_turno.sql
 echo "→ cotización con varios productos"
 "${PSQL[@]}" -d "$DB" -f migrations/20270320000100_cotizacion_lineas.sql
 "${PSQL[@]}" -d "$DB" -f tests/191_cotizacion_lineas.sql

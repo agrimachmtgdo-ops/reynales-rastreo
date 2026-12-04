@@ -1,0 +1,31 @@
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { Req } from '@/componentes/Obligatorio';
+import { horaBolivia, textoEvento, type EventoTurno } from '@/lib/turnos';
+import { anularEvento } from './acciones';
+
+/** «Lo registrado» del turno, lo más nuevo arriba. Con anular cuando el turno todavía admite cambios. */
+export default function ListaEventos({ eventos, turnoId, anula }: { eventos: EventoTurno[]; turnoId: string; anula: boolean }) {
+  if (eventos.length === 0) return <p className="ayuda pl-vacio">Todavía no hay registros en este turno.</p>;
+  return (
+    <ul className="pl-registro">
+      {[...eventos].sort((a, b) => b.registrado_en.localeCompare(a.registrado_en)).map((e) => {
+        const t = textoEvento(e);
+        return (
+          <li key={e.id} className={`pl-evento pl-evento-${e.tipo}${e.anulado_en ? ' anulado' : ''}`}>
+            <strong>{t.titulo}</strong>
+            <span>{[t.detalle, horaBolivia(e.registrado_en)].filter(Boolean).join(' · ')}</span>
+            {e.anulado_en && <span className="pl-evento-anulado">Anulado: {e.motivo_anulacion}</span>}
+            {anula && !e.anulado_en && (
+              <details className="pl-anular">
+                <summary>Anular</summary>
+                <FormularioAccion accion={anularEvento.bind(null, e.id, turnoId)} boton="Anular registro" claseBoton="boton secundario boton-chico" cancelar>
+                  <label>Por qué se anula <Req /><input name="motivo" required maxLength={300} placeholder="Ej. Un cero de más" autoComplete="off" /></label>
+                </FormularioAccion>
+              </details>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

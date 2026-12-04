@@ -4,7 +4,8 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, kwh, tituloTurno, type TurnoPlanta } from '@/lib/turnos';
+import { SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, kgTexto, kwh, resumenEventos, tituloTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
+import ListaEventos from '@/app/planta/ListaEventos';
 import { aprobarTurno, reabrirTurno } from '@/app/planta/acciones';
 
 export const dynamic = 'force-dynamic';
@@ -13,14 +14,18 @@ export const dynamic = 'force-dynamic';
 export default async function PaginaFichaTurno({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }, { data: lect }] = await Promise.all([
+  const [{ data: permisos }, { data }, { data: lect }, { data: ev }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', id).maybeSingle(),
     supabase.from('lecturas_energia_turno').select('equipo_id, lectura, momento, equipo:equipos_planta(nombre)').eq('turno_id', id),
+    supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
   ]);
   if (!data) notFound();
   const t = data as unknown as TurnoPlanta;
   const est = ESTADO_TURNO[t.estado];
+  const eventos = (ev ?? []) as unknown as EventoTurno[];
+  const r = resumenEventos(eventos);
+  const admite = t.estado === 'abierto' || (t.estado === 'cerrado' && !!t.cerrado_en && Date.parse(t.cerrado_en) > Date.now() - 2 * 3_600_000);
   const lecturas = (lect ?? []) as unknown as { equipo_id: string; lectura: number; momento: string; equipo: { nombre: string } | null }[];
   const porEquipo = [...new Set(lecturas.map((l) => l.equipo_id))].map((eq) => {
     const a = lecturas.find((l) => l.equipo_id === eq && l.momento === 'apertura');
@@ -39,6 +44,13 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
         {t.estado === 'cerrado' && permisos.apruebaTurnos && (
           <div className="rp-acciones"><FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton="Aprobar turno">{null}</FormularioAccion></div>
         )}
+      </div>
+
+      <div className="rp-cifras">
+        <div><small>Entró</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong><span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
+        <div><small>Envasado</small><strong>—</strong><span>Siguiente entrega</span></div>
+        <div><small>Mermas</small><strong>{kgTexto(r.mermaKg + r.mermaEstimadaKg)}</strong><span>{kgTexto(r.mermaKg)} pesadas · {kgTexto(r.mermaEstimadaKg)} estimadas</span></div>
+        <div><small>Paradas</small><strong className={r.paradaMin ? 'oro' : undefined}>{r.paradaMin} min</strong><span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
       </div>
 
       <div className="rp-dos">
@@ -78,7 +90,10 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
               </FormularioAccion>
             </details>
           )}
-          <p className="ayuda">El balance del turno (entradas, envasado, mermas y paradas) se completa con los eventos de la tableta en la siguiente entrega.</p>
+          <div className="pl-panel">
+            <div className="pl-panel-cabeza pl-panel-cabeza-clara"><strong>Lo registrado</strong><small>{r.eventos} evento{r.eventos === 1 ? '' : 's'}{r.anulados ? ` · ${r.anulados} anulado${r.anulados === 1 ? '' : 's'}` : ''}</small></div>
+            <ListaEventos eventos={eventos} turnoId={t.id} anula={admite && permisos.operaPlanta} />
+          </div>
         </aside>
       </div>
     </section>

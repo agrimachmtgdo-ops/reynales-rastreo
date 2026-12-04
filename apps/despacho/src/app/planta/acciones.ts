@@ -90,3 +90,34 @@ export async function reabrirTurno(turnoId: string, _: Resultado | null, f: Form
   revalidatePath('/planta');
   return { ok: true, mensaje: 'Turno reabierto. La tableta de la línea puede corregirlo y cerrarlo de nuevo.' };
 }
+
+/** Lo que la tableta manda al registrar un evento (lo arma la pantalla Registrar). */
+export interface EventoNuevo {
+  uid: string; tipo: 'consumo' | 'merma' | 'parada' | 'humedad' | 'energia' | 'nota';
+  kg?: number | null; silo_id?: string | null; lote_id?: string | null; clase?: string | null; etapa_id?: string | null;
+  equipo_id?: string | null; motivo_id?: string | null; minutos?: number | null; valor?: number | null; estimada?: boolean; nota?: string | null;
+}
+
+/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: registra un evento del turno. Un envío repetido (mismo uid) no se duplica. */
+export async function registrarEvento(turnoId: string, evento: EventoNuevo): Promise<Resultado> {
+  if (!/^[0-9a-f-]{36}$/i.test(evento.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('registrar_evento_turno', { p_turno: turnoId, p_evento: evento });
+  if (error) return errorBase(error);
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Registrado.' };
+}
+
+/** Anula un evento con motivo (un consumo devuelve los kg a sus lotes). */
+export async function anularEvento(eventoId: string, turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 3) return { ok: false, mensaje: 'Escriba por qué se anula (ej. un cero de más).', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_evento_turno', { p_evento: eventoId, p_motivo: motivo.slice(0, 300) });
+  if (error) return errorBase(error);
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Anulado.' };
+}

@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { SELECT_TURNO, horaBolivia, kwh, tituloTurno, type TurnoPlanta } from '@/lib/turnos';
+import { SELECT_EVENTO, SELECT_TURNO, horaBolivia, kgTexto, kwh, resumenEventos, tituloTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { cerrarTurno } from '../../acciones';
 import CamposFirma from '../../CamposFirma';
 
@@ -17,11 +17,13 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   if (!data) notFound();
   const t = data as unknown as TurnoPlanta;
   if (t.estado !== 'abierto') redirect(`/planta/${id}`);
-  const [{ data: equ }, { data: lect }, { data: jef }] = await Promise.all([
+  const [{ data: equ }, { data: lect }, { data: jef }, { data: ev }] = await Promise.all([
     supabase.from('equipos_planta').select('id, nombre').eq('linea_id', t.linea_id).eq('activo', true).eq('medidor_energia', true).order('nombre'),
     supabase.from('lecturas_energia_turno').select('equipo_id, lectura').eq('turno_id', id).eq('momento', 'apertura'),
     supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
+    supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id),
   ]);
+  const r = resumenEventos((ev ?? []) as unknown as EventoTurno[]);
   const equipos = (equ ?? []) as { id: string; nombre: string }[];
   const inicio = new Map(((lect ?? []) as { equipo_id: string; lectura: number }[]).map((l) => [l.equipo_id, Number(l.lectura)]));
   const jefes = (jef ?? []) as { id: string; nombre: string }[];
@@ -38,6 +40,17 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
 
       <FormularioAccion accion={cerrarTurno.bind(null, id)} boton="Cerrar y firmar" claseBoton="boton pl-boton-grande" clase="pl-form-cierre">
           <div className="pl-cierre-datos">
+            <h2>Resumen del turno</h2>
+            <div className="pl-cifras pl-cifras-4">
+              <div><small>Entró</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong>
+                <span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
+              <div><small>Envasado</small><strong>—</strong><span>Llega en la siguiente entrega</span></div>
+              <div><small>Mermas</small><strong>{kgTexto(r.mermaKg + r.mermaEstimadaKg)}</strong>
+                <span>{kgTexto(r.mermaKg)} pesadas · {kgTexto(r.mermaEstimadaKg)} estimadas</span></div>
+              <div><small>Paradas</small><strong className={r.paradaMin ? 'oro' : undefined}>{r.paradaMin} min</strong>
+                <span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
+            </div>
+            <p className="ayuda">El balance con materia seca y semáforo llega en la Fase 3. Aquí solo se muestran los totales registrados.</p>
             {equipos.length > 0 && (<>
               <h2>Lectura final de energía <Req /></h2>
               <div className="pl-lecturas-cierre">
@@ -54,10 +67,9 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
             <label className="pl-novedades"><span className="solo-lector">Novedades</span>
               <textarea name="novedades" rows={4} maxLength={1000} placeholder="Ej. Extrusora 1 con ruido en el rodamiento; mantenimiento avisado." />
             </label>
-            <p className="ayuda">El resumen del turno (consumo, envasado, mermas y paradas) aparece aquí cuando se registren los eventos, en la siguiente entrega.</p>
             <h2>Firma del jefe de turno que entrega</h2>
             <CamposFirma jefes={jefes} jefe={jefes.some((j) => j.id === t.jefe_apertura_id) ? t.jefe_apertura_id : undefined} />
-            <p className="ayuda">Al cerrar, producción revisa y aprueba el turno. Solo administración puede reabrirlo, con motivo.</p>
+            <p className="ayuda">Al cerrar quedan 2 horas para completar o anular registros. Luego lo aprueba producción; solo administración puede reabrirlo, con motivo.</p>
           </div>
       </FormularioAccion>
     </>

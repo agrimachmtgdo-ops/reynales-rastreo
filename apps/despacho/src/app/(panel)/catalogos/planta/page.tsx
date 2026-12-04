@@ -54,7 +54,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
     supabase.from('silos').select('*').order('codigo'),
     supabase.from('motivos_planta').select('*').order('tipo').order('orden'),
     supabase.from('turnos_plantilla').select('*').order('orden'),
-    supabase.from('productos').select('id, nombre').eq('activo', true).order('nombre'),
+    supabase.from('productos').select('id, nombre, tipo_material').eq('activo', true).order('nombre'),
     supabase.from('jefes_turno').select('id, nombre, activo, pin_bloqueado_hasta').order('activo', { ascending: false }).order('nombre'),
   ]);
   const sinMigracion = !!lin.error;
@@ -70,7 +70,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
   const turnos = (tur.data ?? []) as Fila[];
   const jefes = (jef.data ?? []) as Fila[];
   const sinTurnos = seccion === 'jefes' && !!jef.error;
-  const productos = (prods.data ?? []) as { id: string; nombre: string }[];
+  const productos = (prods.data ?? []) as { id: string; nombre: string; tipo_material?: string }[];
   const nombreLinea = new Map(lineas.map((l) => [l.id, l.nombre]));
   const nombreEtapa = new Map(etapas.map((e) => [e.id, e.nombre]));
   const nombreProducto = new Map(productos.map((p) => [p.id, p.nombre]));
@@ -90,6 +90,13 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       case 'lineas': return (<>
         <label>Nombre <Req /><input name="nombre" required maxLength={60} placeholder="Ej. Harina integral" defaultValue={v(f, 'nombre')} /></label>
         <label>Orden<input name="orden" type="number" min={0} step={1} defaultValue={v(f, 'orden') ?? String(lineas.length + 1)} /></label>
+        <label className="campo-ancho">Producto que sale de la línea
+          <select name="producto_id" defaultValue={v(f, 'producto_id') ?? ''}>
+            <option value="">— Sin meta del día —</option>
+            {productos.filter((p) => p.tipo_material === 'terminado').map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+          </select>
+          <small className="ayuda-campo">La tableta muestra la producción sugerida del día para este producto (Producción → Plan).</small>
+        </label>
         <CasillaActivo f={f} />
       </>);
       case 'equipos': return (<>
@@ -259,7 +266,8 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
               return (
                 <div key={l.id} className="bloque-linea-planta">
                   <div className="cabecera-seccion">
-                    <h2>{l.nombre} {!l.activo && <Estado activo={false} />}</h2>
+                    <h2>{l.nombre} {!l.activo && <Estado activo={false} />}
+                      {l.producto_id ? <small className="ayuda-campo"> Produce {nombreProducto.get(String(l.producto_id)) ?? '—'}</small> : null}</h2>
                     {enlaceEditar(l)}
                   </div>
                   <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">
