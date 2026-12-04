@@ -2,7 +2,47 @@ import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { COLUMNAS_FICHA, type FichaEspecificacion } from '@/lib/fichas';
 import { enLetras } from '@/lib/estiba';
-import type { Cotizacion, Descuento } from '@/lib/cotizaciones';
+import { COLUMNAS_LINEAS, normalizarLineas, precioNeto, type Cotizacion, type LineaCotizacion } from '@/lib/cotizaciones';
+
+type Supabase = Awaited<ReturnType<typeof crearClienteServidor>>;
+
+export interface ProductoLinea { nombre: string; nombre_documentos: string | null; partida_arancelaria: string | null; presentacion: string | null }
+
+/** Un producto de la cotización con su precio neto, subtotal y la ficha técnica que lo acompaña. */
+export interface LineaImpresa extends LineaCotizacion {
+  producto: ProductoLinea | null;
+  neto: number;
+  subtotal: number;
+  ficha: FichaEspecificacion | null;
+}
+
+/** Productos de una cotización: la ficha que se guardó al emitir o, en borrador, la vigente de cada producto. */
+export async function cargarLineasCotizacion(supabase: Supabase, id: string): Promise<LineaImpresa[]> {
+  const { data } = await supabase.from('cotizacion_lineas')
+    .select(`${COLUMNAS_LINEAS}, producto:productos(nombre, nombre_documentos, partida_arancelaria, presentacion)`)
+    .eq('cotizacion_id', id).order('orden');
+  const filas = (data ?? []) as unknown as (LineaCotizacion & { producto: ProductoLinea | null })[];
+  const productos = new Map(filas.map((f) => [f.id, f.producto]));
+  const lineas = normalizarLineas(filas);
+  const fijas = lineas.map((l) => l.ficha_id).filter((x): x is string => !!x);
+  const sinFicha = lineas.filter((l) => !l.ficha_id).map((l) => l.producto_id);
+  const [{ data: porId }, { data: vigentes }] = await Promise.all([
+    fijas.length ? supabase.from('fichas_especificacion').select(COLUMNAS_FICHA).in('id', fijas) : Promise.resolve({ data: [] }),
+    sinFicha.length ? supabase.from('fichas_especificacion').select(COLUMNAS_FICHA).in('producto_id', sinFicha).eq('vigente', true) : Promise.resolve({ data: [] }),
+  ]);
+  const fichas = (porId ?? []) as FichaEspecificacion[];
+  const fichasVigentes = (vigentes ?? []) as FichaEspecificacion[];
+  return lineas.map((l) => {
+    const neto = precioNeto(l.precio_base, l.descuentos);
+    return {
+      ...l,
+      producto: productos.get(l.id) ?? null,
+      neto,
+      subtotal: neto * l.toneladas,
+      ficha: (l.ficha_id ? fichas.find((f) => f.id === l.ficha_id) : fichasVigentes.find((f) => f.producto_id === l.producto_id)) ?? null,
+    };
+  });
+}
 
 export interface CotizacionImpresa extends Cotizacion {
   ficha_id: string | null;
@@ -30,23 +70,40 @@ export function montoEnLetras(monto: number, moneda: 'USD' | 'BOB'): string {
 /** Cotización con todo lo que necesitan la proforma y el contrato impresos (respeta quién ve precios). */
 export async function cargarCotizacionImpresa(id: string) {
   const supabase = await crearClienteServidor();
-  const [{ data }, { data: desc }, { data: exportadorActual }] = await Promise.all([
+  const [{ data }, lineas, { data: exportadorActual }] = await Promise.all([
     supabase.from('cotizaciones')
       .select('*, cliente:clientes(razon_social, nit_ruc, pais, direccion), producto:productos(nombre, nombre_documentos, partida_arancelaria, presentacion), lugar:ubicaciones(nombre, ciudad, pais, tipo)')
       .eq('id', id).maybeSingle(),
-    supabase.from('cotizacion_descuentos').select('concepto, tipo, valor').eq('cotizacion_id', id).order('orden'),
+    cargarLineasCotizacion(supabase, id),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
   ]);
   const c = data as CotizacionImpresa | null;
   if (!c) return null;
-  // La ficha que se guardó al emitir; en un borrador (o una proforma anterior a V1b), la vigente del producto.
-  const consulta = supabase.from('fichas_especificacion').select(COLUMNAS_FICHA);
-  const { data: ficha } = c.ficha_id ? await consulta.eq('id', c.ficha_id).maybeSingle() : await consulta.eq('producto_id', c.producto_id).eq('vigente', true).maybeSingle();
   return {
     c,
-    descuentos: ((desc ?? []) as Descuento[]).map((d) => ({ ...d, valor: Number(d.valor) })),
+    lineas,
+    total: lineas.reduce((s, l) => s + l.subtotal, 0),
+    toneladas: lineas.reduce((s, l) => s + l.toneladas, 0),
     // Los datos congelados al emitir mandan; los campos que se agregaron después (ABA, documentos) salen de la configuración actual.
     exportador: { ...((exportadorActual ?? {}) as Record<string, string>), ...((c.exportador ?? {}) as Record<string, string>) },
-    ficha: (ficha ?? null) as FichaEspecificacion | null,
   };
+}
+
+const nombreLinea = (l: LineaImpresa) => l.producto?.nombre_documentos || l.producto?.nombre || 'Producto';
+
+/** Nombre del producto para documentos (el de documentos si lo tiene). */
+export { nombreLinea };
+
+/** Cláusula de cantidad: una sola si todos los productos tienen la misma tolerancia; si no, una por producto. */
+export function toleranciaLineas(lineas: LineaImpresa[], texto: (tol: number | null) => string): string {
+  const tol = (l: LineaImpresa) => l.tolerancia_pct ?? 0;
+  if (lineas.length <= 1 || lineas.every((l) => tol(l) === tol(lineas[0]!))) return texto(lineas[0]?.tolerancia_pct ?? null);
+  return lineas.map((l) => `${nombreLinea(l)}: ${texto(l.tolerancia_pct)}`).join(' ');
+}
+
+/** Fichas técnicas distintas de la cotización, con el producto al que pertenecen (para los anexos). */
+export function fichasDeLineas(lineas: LineaImpresa[]) {
+  const vistas = new Set<string>();
+  return lineas.filter((l) => l.ficha && l.producto && !vistas.has(l.ficha.id) && vistas.add(l.ficha.id))
+    .map((l) => ({ ficha: l.ficha!, producto: l.producto! }));
 }

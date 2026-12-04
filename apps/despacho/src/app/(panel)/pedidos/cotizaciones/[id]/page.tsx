@@ -10,8 +10,9 @@ import { formatoHora } from '@/lib/tipos';
 import { formatoFecha, formatoToneladas } from '@/lib/pedidos';
 import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, textoPago, TIPOS_DOCUMENTO_COMERCIAL, type DocumentoComercial } from '@/lib/comercial';
 import {
-  avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MOTIVOS_PERDIDA, precioNeto, type Cotizacion, type Descuento, type RequisitosPedido,
+  avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MOTIVOS_PERDIDA, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
+import { cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
 import {
   aprobarCotizacion, autorizarCotizacion, emitirCotizacion, generarPedidoCotizacion, nuevaVersionCotizacion, perderCotizacion, registrarDocumentoCotizacion,
 } from '../acciones';
@@ -28,9 +29,9 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
-  const [{ data }, { data: desc }, { data: docs }, { data: permisos }, comerciales] = await Promise.all([
+  const [{ data }, lineasCargadas, { data: docs }, { data: permisos }, comerciales] = await Promise.all([
     supabase.from('cotizaciones').select('*, cliente:clientes(razon_social), producto:productos(nombre, partida_arancelaria), lugar:ubicaciones(nombre)').eq('id', id).maybeSingle(),
-    supabase.from('cotizacion_descuentos').select('concepto, tipo, valor').eq('cotizacion_id', id).order('orden'),
+    cargarLineasCotizacion(supabase, id),
     supabase.from('documentos_comerciales').select('id, tipo, descripcion, sha256, bytes, mime, subido_en, subido_por, anulado_en, motivo_anulacion')
       .eq('cotizacion_id', id).order('subido_en', { ascending: false }),
     consultarPermisos(supabase),
@@ -41,33 +42,36 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const { data: versiones } = c.numero != null
     ? await supabase.from('cotizaciones').select('id, version, estado, emitida_en, creado_en').eq('anio', c.anio!).eq('numero', c.numero).order('version')
     : { data: [] };
-  const fichaId = (c as Cotizacion & { ficha_id?: string | null }).ficha_id;
-  const consultaFicha = supabase.from('fichas_especificacion').select('codigo, version');
-  const { data: ficha } = fichaId ? await consultaFicha.eq('id', fichaId).maybeSingle() : await consultaFicha.eq('producto_id', c.producto_id).eq('vigente', true).maybeSingle();
 
   const hoy = hoyLaPaz();
   const e = estadoVisible(c, hoy);
-  const descuentos = ((desc ?? []) as Descuento[]).map((x) => ({ ...x, valor: Number(x.valor) }));
-  const base = Number(c.precio_base);
-  const neto = precioNeto(base, descuentos);
-  const ton = Number(c.toneladas);
-  const total = neto * ton;
   const pago = textoPago(c);
-  const tol = c.tolerancia_pct != null ? Number(c.tolerancia_pct) : null;
   const codigo = codigoCotizacion(c, false);
   const documentos = ((docs ?? []) as DocumentoComercial[]).filter((d) => !d.anulado_en);
   const puede = permisos.cargaPedidos; // la base de datos confirma que sea el comercial del cliente o el administrador
   const tieneConstancia = documentos.some((d) => ['aceptacion', 'proforma', 'contrato'].includes(d.tipo));
   const tieneSiguiente = (versiones ?? []).some((v: { version: number }) => v.version > c.version);
 
-  // A · Piso: el fijado al emitir o, en borrador, el vigente hoy (para pedir el motivo antes de emitir).
-  let piso = c.precio_piso != null ? Number(c.precio_piso) : null;
-  if (e === 'borrador' && c.moneda === 'USD') {
-    const { data: vigente } = await supabase.rpc('precio_vigente', { p_producto: c.producto_id, p_incoterm: c.incoterm, p_fecha: hoy }).maybeSingle();
-    const pv = (vigente as { precio_piso: number | null } | null)?.precio_piso;
-    piso = pv != null ? Number(pv) : null;
-  }
-  const bajoPiso = c.moneda === 'USD' && piso != null && neto < piso;
+  // A · Piso de cada producto: el fijado al emitir o, en borrador, el vigente hoy (para pedir el motivo antes de emitir).
+  const pisos = e === 'borrador' && c.moneda === 'USD'
+    ? await Promise.all(lineasCargadas.map(async (l) => {
+      const { data: vigente } = await supabase.rpc('precio_vigente', { p_producto: l.producto_id, p_incoterm: c.incoterm, p_fecha: hoy }).maybeSingle();
+      const pv = (vigente as { precio_piso: number | null } | null)?.precio_piso;
+      return pv != null ? Number(pv) : null;
+    }))
+    : lineasCargadas.map((l) => l.precio_piso);
+  const lineas = lineasCargadas.map((l, i) => {
+    const piso = pisos[i] ?? null;
+    return { ...l, nombre: l.producto?.nombre ?? 'Producto', piso, bajoPiso: c.moneda === 'USD' && piso != null && l.neto < piso };
+  });
+  const varios = lineas.length > 1;
+  const primera = lineas[0];
+  const ton = lineas.reduce((s, l) => s + l.toneladas, 0);
+  const total = lineas.reduce((s, l) => s + l.subtotal, 0);
+  const bajo = lineas.filter((l) => l.bajoPiso);
+  const bajoPiso = bajo.length > 0;
+  const textoBajo = bajo.map((l) => `${varios ? `${l.nombre}: ` : ''}${dinero(l.neto, 'USD', 2)} (piso ${dinero(l.piso!, 'USD', 2)})`).join(' · ');
+  const pedidos = lineas.filter((l) => l.pedido_id);
   const { data: quien } = c.autorizada_por ? await supabase.from('usuarios').select('nombre').eq('id', c.autorizada_por).maybeSingle() : { data: null };
   const autorizadoPor = (quien as { nombre: string | null } | null)?.nombre ?? null;
   const origen = c.autorizacion_origen ?? null;
@@ -78,7 +82,10 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const requisitos = req as RequisitosPedido | null;
   const pendientes = requisitos?.pendientes ?? [];
   // D · Avisos de datos incompletos (antes de enviar)
-  const avisos = ['borrador', 'pendiente_aprobacion', 'enviada'].includes(e) ? avisosCotizacion(c, c.producto?.nombre ?? '', !!ficha) : [];
+  const avisos = ['borrador', 'pendiente_aprobacion', 'enviada'].includes(e)
+    ? avisosCotizacion(c, lineas.map((l) => ({ producto_id: l.producto_id, nombre: l.nombre, tolerancia_pct: l.tolerancia_pct, tieneFicha: !!l.ficha })))
+    : [];
+  const nombres = lineas.map((l) => l.nombre).join(', ');
 
   return (
     <div className="pagina-cotizacion">
@@ -87,13 +94,14 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
           <p className="migas"><Link href="/pedidos">Pedidos</Link> › <Link href="/pedidos/cotizaciones">Cotizaciones</Link></p>
           <h1>{codigo ? `Proforma ${codigo}` : 'Cotización en borrador'}{c.version > 1 && <span className="version-cot"> v{c.version}</span>}
             {' '}<span className={`etiqueta cot-${e}`}>{ESTADOS_COTIZACION[e]}</span></h1>
-          <p className="ayuda">{c.cliente?.razon_social} · {c.producto?.nombre} · {formatoToneladas(ton)}{c.contacto ? ` · Contacto: ${c.contacto}` : ''}</p>
+          <p className="ayuda">{c.cliente?.razon_social} · {nombres} · {formatoToneladas(ton)}{c.contacto ? ` · Contacto: ${c.contacto}` : ''}</p>
         </div>
         <div className="botones">
           {e === 'borrador' && puede && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/editar`}>Editar borrador</Link>}
           <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/proforma`}>{c.emitida_en ? 'Proforma (PDF)' : 'Vista previa de la proforma'}</Link>
           {['enviada', 'aprobada'].includes(e) && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato`}>Contrato (PDF)</Link>}
-          {c.pedido_id && <Link className="boton" href={`/pedidos/${c.pedido_id}`}>Ver pedido</Link>}
+          {pedidos.length === 1 && <Link className="boton" href={`/pedidos/${pedidos[0]!.pedido_id}`}>Ver pedido</Link>}
+          {pedidos.length > 1 && <a className="boton" href="#productos">Ver los {pedidos.length} pedidos</a>}
         </div>
       </div>
 
@@ -101,15 +109,15 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
         <p className="aviso-cotizacion">Esta versión fue reemplazada. {(versiones ?? []).length > 0 && <Link href={`/pedidos/cotizaciones/${(versiones as { id: string }[]).at(-1)!.id}`}>Ver la versión vigente</Link>}</p>
       )}
       {e === 'pendiente_aprobacion' && (
-        <p className="aviso-cotizacion">El precio neto ({dinero(neto, c.moneda, 2)}) queda bajo el piso ({c.precio_piso != null ? dinero(Number(c.precio_piso), 'USD', 2) : '—'}). Gerencia o el administrador deben autorizarla antes de enviarla al cliente.</p>
+        <p className="aviso-cotizacion">{bajo.length === 1 && !varios ? 'El precio neto queda' : bajo.length === 1 ? 'Un producto queda' : `${bajo.length} productos quedan`} bajo el piso: {textoBajo || '—'}. Gerencia o el administrador deben autorizarla antes de enviarla al cliente.</p>
       )}
       {c.nota_autorizacion && !c.autorizada_en && <p className="aviso-cotizacion">Devuelta por gerencia: {c.nota_autorizacion}</p>}
       {avisos.length > 0 && (
         <div className="avisos-datos-cot">
           <strong>{avisos.length === 1 ? '1 dato por revisar' : `${avisos.length} datos por revisar`} antes de enviar al cliente</strong>
           <div className="chips-avisos-cot">
-            {avisos.map((a) => a.id === 'ficha'
-              ? <Link key={a.id} href={`/pedidos/cotizaciones/fichas?producto=${c.producto_id}`}>{a.texto}</Link>
+            {avisos.map((a) => a.producto_id
+              ? <Link key={a.id} href={`/pedidos/cotizaciones/fichas?producto=${a.producto_id}`}>{a.texto}</Link>
               : a.id === 'comercial'
                 ? <Link key={a.id} href={`/catalogos?pestana=clientes`}>{a.texto}</Link>
                 : e === 'borrador' ? <Link key={a.id} href={`/pedidos/cotizaciones/${id}/editar`}>{a.texto}</Link> : <span key={a.id}>{a.texto}</span>)}
@@ -122,12 +130,19 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
         <div className="columna-cotizacion">
           <section className="tarjeta seccion-comercial">
             <div className="cifras-comercial">
-              <div><span>Precio neto</span><strong>{dinero(neto, c.moneda, 2)}</strong><small>Por tonelada{descuentos.length ? ` · base ${dinero(base, c.moneda, 2)}` : ''}</small></div>
+              {varios
+                ? <div><span>Productos</span><strong>{lineas.length}</strong><small>{lineas.length} pedidos al generar, uno por producto</small></div>
+                : <div><span>Precio neto</span><strong>{dinero(primera?.neto ?? 0, c.moneda, 2)}</strong><small>Por tonelada{primera?.descuentos.length ? ` · base ${dinero(primera.precio_base, c.moneda, 2)}` : ''}</small></div>}
               <div><span>Total de la oferta</span><strong>{dinero(total, c.moneda)}</strong>
                 <small>{c.moneda === 'USD' && c.tipo_cambio ? `${dinero(total * Number(c.tipo_cambio), 'BOB')} a ${Number(c.tipo_cambio).toLocaleString('es-BO', { minimumFractionDigits: 2 })}` : formatoToneladas(ton)}</small></div>
               <div><span>Forma de pago</span><strong>{pago.principal}</strong><small>{pago.detalle ?? nombreMedio(c.medio_pago)}</small></div>
-              <div><span>Tolerancia</span><strong>{tol != null ? `± ${tol.toLocaleString('es-BO')} %` : 'Sin indicar'}</strong>
-                <small>{tol != null ? `${formatoToneladas(ton * (1 - tol / 100))} a ${formatoToneladas(ton * (1 + tol / 100))}` : 'Cantidad exacta'}</small></div>
+              {varios
+                ? <div><span>Cantidad</span><strong>{formatoToneladas(ton)}</strong><small>Tolerancia por producto</small></div>
+                : (() => {
+                  const tol = primera?.tolerancia_pct ?? null;
+                  return <div><span>Tolerancia</span><strong>{tol != null ? `± ${tol.toLocaleString('es-BO')} %` : 'Sin indicar'}</strong>
+                    <small>{tol != null ? `${formatoToneladas(ton * (1 - tol / 100))} a ${formatoToneladas(ton * (1 + tol / 100))}` : 'Cantidad exacta'}</small></div>;
+                })()}
             </div>
             <ol className="linea-fechas-cot">
               <li className={c.emitida_en ? 'hecho' : undefined}><span>Emitida</span><strong>{c.emitida_en ? formatoFecha(diaLaPaz(c.emitida_en)) : 'Sin emitir'}</strong></li>
@@ -137,14 +152,14 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 {c.aprobada_en && c.aprobada_registrada_en && diaLaPaz(c.aprobada_registrada_en) !== diaLaPaz(c.aprobada_en) && <small>registrada el {formatoHora(c.aprobada_registrada_en)}</small>}</li>
               <li><span>Despacho</span><strong>{c.despacho_desde ? `${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `hasta el ${formatoFecha(c.despacho_hasta)}`}</strong></li>
             </ol>
-            {bajoPiso && piso != null && (
-              <div className="piso-cot">
-                <div><span>Piso {c.emitida_en ? 'vigente al emitir' : 'vigente hoy'}</span><strong>{dinero(piso, 'USD', 2)} /t</strong></div>
-                <div className="diferencia-piso"><span>Diferencia</span><strong>− {dinero(piso - neto, 'USD', 2)} /t ({((piso - neto) / piso * 100).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %)</strong>
-                  <small>− {dinero((piso - neto) * ton, 'USD', 2)} en {formatoToneladas(ton)}</small></div>
+            {bajo.map((l) => (
+              <div key={l.id} className="piso-cot">
+                <div><span>{varios ? `${l.nombre} · piso` : 'Piso'} {c.emitida_en ? 'vigente al emitir' : 'vigente hoy'}</span><strong>{dinero(l.piso!, 'USD', 2)} /t</strong></div>
+                <div className="diferencia-piso"><span>Diferencia</span><strong>− {dinero(l.piso! - l.neto, 'USD', 2)} /t ({((l.piso! - l.neto) / l.piso! * 100).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %)</strong>
+                  <small>− {dinero((l.piso! - l.neto) * l.toneladas, 'USD', 2)} en {formatoToneladas(l.toneladas)}</small></div>
                 <small className="solo-pantalla">Solo en pantalla: el cliente no ve el piso.</small>
               </div>
-            )}
+            ))}
             {bajoPiso && c.autorizada_en && (
               <div className="registro-piso-cot">
                 <strong>{origen === 'emision' ? 'Emitida bajo el piso' : origen === 'registro_posterior' ? 'Emitida bajo el piso (registro posterior)' : 'Precio bajo el piso autorizado'}
@@ -152,15 +167,37 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 {c.nota_autorizacion && <span>{origen === 'registro_posterior' ? c.nota_autorizacion : `Motivo: «${c.nota_autorizacion}».`}</span>}
               </div>
             )}
-            {descuentos.length > 0 && (
-              <dl className="desglose-precio en-ficha">
-                <div><dt>Precio base</dt><dd>{dinero(base, c.moneda, 2)} /t</dd></div>
-                {descuentos.map((x, i) => <div key={i} className="linea-descuento"><dt>{x.concepto}</dt><dd>− {x.tipo === 'pct' ? `${x.valor.toLocaleString('es-BO')} %` : `${dinero(x.valor, c.moneda, 2)} /t`}</dd></div>)}
-                <div className="linea-neto"><dt>Precio neto</dt><dd>{dinero(neto, c.moneda, 2)} /t</dd></div>
-              </dl>
-            )}
+            <div className="tabla-desplazable" id="productos">
+              <table className="tabla-productos-cot">
+                <thead>
+                  <tr><th>Producto</th><th className="numero">Toneladas</th><th className="numero">Tolerancia</th><th className="numero">Base</th><th>Descuentos</th>
+                    <th className="numero">Neto /t</th><th className="numero">Subtotal</th>{c.moneda === 'USD' && <th className="numero">Piso</th>}{pedidos.length > 0 && <th>Pedido</th>}</tr>
+                </thead>
+                <tbody>
+                  {lineas.map((l) => (
+                    <tr key={l.id} className={l.bajoPiso ? 'bajo-piso' : undefined}>
+                      <td><strong>{l.nombre}</strong>
+                        <small>{[l.presentacion ?? l.producto?.presentacion, l.producto?.partida_arancelaria && `NANDINA ${l.producto.partida_arancelaria}`, l.ficha ? `Ficha ${l.ficha.codigo} v${l.ficha.version}` : 'Sin ficha técnica'].filter(Boolean).join(' · ')}</small></td>
+                      <td className="numero">{formatoToneladas(l.toneladas)}</td>
+                      <td className="numero">{l.tolerancia_pct != null && l.tolerancia_pct > 0 ? `± ${l.tolerancia_pct.toLocaleString('es-BO')} %` : 'Exacta'}</td>
+                      <td className="numero">{dinero(l.precio_base, c.moneda, 2)}</td>
+                      <td>{l.descuentos.length ? l.descuentos.map((x) => `${x.concepto} − ${x.tipo === 'pct' ? `${x.valor.toLocaleString('es-BO')} %` : dinero(x.valor, c.moneda, 2)}`).join(' · ') : '—'}</td>
+                      <td className="numero"><strong>{dinero(l.neto, c.moneda, 2)}</strong></td>
+                      <td className="numero">{dinero(l.subtotal, c.moneda)}</td>
+                      {c.moneda === 'USD' && <td className="numero">{l.piso != null ? dinero(l.piso, 'USD', 2) : <small>Sin lista</small>}</td>}
+                      {pedidos.length > 0 && <td>{l.pedido_id ? <Link href={`/pedidos/${l.pedido_id}`}>Ver pedido</Link> : '—'}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+                {varios && (
+                  <tfoot>
+                    <tr><th>Total</th><th className="numero">{formatoToneladas(ton)}</th><th colSpan={4}></th><th className="numero">{dinero(total, c.moneda)}</th>
+                      {c.moneda === 'USD' && <th></th>}{pedidos.length > 0 && <th></th>}</tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
             <dl className="lista-datos datos-comercial">
-              <div><dt>Producto</dt><dd>{c.producto?.nombre}{c.presentacion ? ` · ${c.presentacion}` : ''}{c.producto?.partida_arancelaria ? ` · NANDINA ${c.producto.partida_arancelaria}` : ''}</dd></div>
               <div><dt>Entrega</dt><dd>{c.incoterm} {c.lugar?.nombre} · {c.despacho_desde ? `${formatoFecha(c.despacho_desde)} al ` : 'hasta el '}{formatoFecha(c.despacho_hasta)}</dd></div>
               <div><dt>Medio de pago</dt><dd>{nombreMedio(c.medio_pago)}</dd></div>
               <div><dt>Seguro</dt><dd>{nombreSeguro(c.seguro)}</dd></div>
@@ -183,8 +220,10 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 <SubirDocumentoComercial pedido={id} carpeta={`cotizaciones/${id}`} tipos={TIPOS_CONSTANCIA} registrar={registrarDocumentoCotizacion} />
               )}
             </div>
-            {ficha ? <p className="ayuda">Ficha técnica {(ficha as { codigo: string }).codigo} v{(ficha as { version: number }).version} (va como anexo de la proforma).</p>
-              : <p className="ayuda">El producto no tiene ficha técnica: la proforma sale sin anexo.</p>}
+            {lineas.filter((l) => l.ficha).length > 0 && (
+              <p className="ayuda">Anexos de la proforma: {lineas.filter((l) => l.ficha).map((l) => `ficha ${l.ficha!.codigo} v${l.ficha!.version}${varios ? ` (${l.nombre})` : ''}`).join(', ')}.</p>
+            )}
+            {lineas.some((l) => !l.ficha) && <p className="ayuda">{varios ? `${lineas.filter((l) => !l.ficha).map((l) => l.nombre).join(', ')} sin ficha técnica: sale sin ese anexo.` : 'El producto no tiene ficha técnica: la proforma sale sin anexo.'}</p>}
             {e === 'aprobada' && !documentos.some((d) => d.tipo === 'contrato') && (
               <p className="ayuda">Falta el contrato firmado: <Link href={`/pedidos/cotizaciones/${id}/contrato`}>genérelo</Link>, hágalo firmar y súbalo aquí como «Contrato».</p>
             )}
@@ -211,15 +250,15 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               {despachoAntes && (
                 <p className="error-fechas-cot">El despacho {c.despacho_desde != null && c.despacho_desde < hoy ? `empieza el ${formatoFecha(c.despacho_desde)}` : `termina el ${formatoFecha(c.despacho_hasta)}`}, antes de hoy: no se puede emitir. <Link href={`/pedidos/cotizaciones/${id}/editar`}>Corrija las fechas</Link>.</p>
               )}
-              {bajoPiso && piso != null && permisos.autorizaPrecios ? (
+              {bajoPiso && permisos.autorizaPrecios ? (
                 <FormularioAccion accion={emitirCotizacion.bind(null, id)} boton="Emitir bajo el piso" claseBoton="boton boton-oro"
                   confirmar="Queda registrado que la emitió bajo el piso, con su nombre y el motivo. ¿Emitir?">
-                  <p className="aviso-piso-emitir">El precio neto ({dinero(neto, 'USD', 2)}) está {dinero(piso - neto, 'USD', 2)} bajo el piso ({dinero(piso, 'USD', 2)}).</p>
+                  <p className="aviso-piso-emitir">{varios ? 'Bajo el piso' : 'El precio neto está bajo el piso'}: {textoBajo}.</p>
                   <label>Motivo<Req /><input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. cliente nuevo, volumen, competencia…" /></label>
                 </FormularioAccion>
               ) : (
                 <>
-                  {bajoPiso && <p className="ayuda">El precio queda bajo el piso: al emitir pasa a gerencia para su autorización.</p>}
+                  {bajoPiso && <p className="ayuda">{varios ? `${bajo.map((l) => l.nombre).join(', ')} ${bajo.length === 1 ? 'queda' : 'quedan'}` : 'El precio queda'} bajo el piso: al emitir pasa a gerencia para su autorización.</p>}
                   <FormularioAccion accion={emitirCotizacion.bind(null, id)} boton="Emitir proforma" confirmar="Al emitir, los datos quedan fijos. ¿Emitir?">{null}</FormularioAccion>
                 </>
               )}
@@ -268,7 +307,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
           )}
           {puede && e === 'aprobada' && !c.pedido_id && (
             <section className="tarjeta acciones-cot acciones-destacadas">
-              <h2>Generar el pedido</h2>
+              <h2>{varios ? `Generar ${lineas.length} pedidos` : 'Generar el pedido'}</h2>
               <ul className="requisitos-pedido-cot">
                 <li className="cumple"><span>✓ Aprobada por el cliente</span><small>{c.aprobada_en ? formatoHora(c.aprobada_en) : ''}</small></li>
                 <li className={requisitos?.hay_contrato ? 'cumple' : 'falta'}><span>{requisitos?.hay_contrato ? '✓' : '✗'} Contrato firmado por ambas partes</span>
@@ -287,9 +326,11 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 <>
                   {pendientes.length > 0
                     ? <p className="aviso-pedido-cot">Falta {pendientes.map((x) => NOMBRE_PENDIENTE[x]).join(' y ')}. Puede generar el pedido igual; queda anotado quién lo generó con requisitos pendientes.</p>
-                    : <p className="ayuda">Crea el pedido con el cliente, producto, toneladas, entrega y precio neto de esta proforma, y le pasa los documentos.</p>}
-                  <FormularioAccion accion={generarPedidoCotizacion.bind(null, id)} boton={pendientes.length > 0 ? '+ Generar pedido igual' : '+ Generar pedido'}
-                    confirmar={pendientes.length > 0 ? `Falta ${pendientes.map((x) => NOMBRE_PENDIENTE[x]).join(' y ')}. ¿Generar el pedido igual?` : 'Se crea el pedido con estos datos. ¿Continuar?'}>{null}</FormularioAccion>
+                    : <p className="ayuda">{varios
+                      ? `Crea ${lineas.length} pedidos, uno por producto, cada uno con sus toneladas, tolerancia y precio neto; los documentos quedan en el primero.`
+                      : 'Crea el pedido con el cliente, producto, toneladas, entrega y precio neto de esta proforma, y le pasa los documentos.'}</p>}
+                  <FormularioAccion accion={generarPedidoCotizacion.bind(null, id)} boton={`+ Generar ${varios ? `${lineas.length} pedidos` : 'pedido'}${pendientes.length > 0 ? ' igual' : ''}`}
+                    confirmar={pendientes.length > 0 ? `Falta ${pendientes.map((x) => NOMBRE_PENDIENTE[x]).join(' y ')}. ¿Generar ${varios ? 'los pedidos' : 'el pedido'} igual?` : varios ? `Se crean ${lineas.length} pedidos, uno por producto. ¿Continuar?` : 'Se crea el pedido con estos datos. ¿Continuar?'}>{null}</FormularioAccion>
                 </>
               )}
             </section>
