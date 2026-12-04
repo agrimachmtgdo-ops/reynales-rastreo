@@ -150,3 +150,18 @@ export function armarCoa({ parametros, analisis, muestreoEtapas, liberado, motiv
 
   return { planta, laboratorio, aflatoxinas, observaciones, conforme };
 }
+
+/** Lo que necesita la hoja impresa del COA (panel y cliente). */
+export interface DatosHojaCoa {
+  numero: string | null;
+  emitidoEn: string | null;
+  lote: {
+    id: string; codigo: string; fecha_produccion: string; vence: string | null; presentacion: string; estado: string;
+    unidades_producidas: number | null; kg_producidos: number;
+  };
+  producto: { nombre: string; partida_arancelaria: string | null };
+  ficha: { codigo: string; version: number; norma: string | null; descripcion: string | null } | null;
+  liberacion: { creado_en: string; motivo: string | null; usuario: string | null } | null;
+  exportador: Record<string, string>;
+  coa: Coa;
+}

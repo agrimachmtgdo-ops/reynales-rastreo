@@ -70,6 +70,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270215000100_calidad_soya_ficha.sql ]] && continue
   [[ "$f" == *20270217000100_whatsapp_conexion.sql ]] && continue
   [[ "$f" == *20270218000100_coa_lote.sql ]] && continue
+  [[ "$f" == *20270219000100_coa_cliente.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -604,4 +605,12 @@ echo "→ ida y vuelta de la reversión del número del COA"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'coa_lotes'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('asignar_coa', 'coa_al_liberar')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270218000100_coa_lote.sql
+echo "→ el cliente ve el COA con su PIN"
+"${PSQL[@]}" -d "$DB" -f migrations/20270219000100_coa_cliente.sql
+"${PSQL[@]}" -d "$DB" -f tests/159_coa_cliente.sql
+echo "→ ida y vuelta de la reversión del COA del cliente"
+"${PSQL[@]}" -d "$DB" -f revertir/20270219000100_coa_cliente.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'seguimiento_documentos_publico' and prosrc like '%coas%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'seguimiento_documentos_publico' and prosrc like '%empaques%'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270219000100_coa_cliente.sql
 echo "✔ Todas las pruebas pasaron"
