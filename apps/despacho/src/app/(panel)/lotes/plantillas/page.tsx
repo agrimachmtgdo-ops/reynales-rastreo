@@ -62,7 +62,7 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: productos }] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('productos').select('id, nombre, control_rojo_fenol, control_fisico, producto_base_id').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
+    supabase.from('productos').select('id, nombre, control_rojo_fenol, control_fisico, producto_base_id').eq('activo', true).in('tipo_material', ['terminado', 'aditivo']).order('nombre'),
   ]);
   const lista = productos ?? [];
   const pedido = lista.find((p) => p.id === producto) ?? lista.find((p) => !p.producto_base_id) ?? lista[0];

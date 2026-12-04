@@ -5097,6 +5097,13 @@ h1 .chip-prioridad { font-size: 13px; }
 .rp-resumen { background: #fff; border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(16, 40, 30, .05), 0 4px 14px rgba(16, 40, 30, .06); }
 .rp-resumen-cabeza { display: flex; flex-direction: column; gap: 2px; padding: 16px 20px; background: var(--verde-oscuro); color: #fff; }
 .rp-resumen-cabeza.gris { background: #6b6b6b; }
+.rp-resumen-cabeza.oro { background: #8a5a00; color: #fff; }
+.rp-resumen-cabeza.oro small { color: #fdf3d6; }
+.rp-resumen-descuento .rp-resumen-enlace { padding: 6px 0 0; border-top: 0; }
+.rp-pildora.rojo { background: #fbe5e3; color: #a3261b; }
+.rp-apertura { display: flex; flex-direction: column; gap: 10px; }
+.rp-apertura label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--tinta); }
+.rp-apertura input, .rp-apertura select, .rp-apertura textarea { width: 100%; }
 .rp-resumen-cabeza small { font-size: 12.5px; font-weight: 700; color: #cdeedb; }
 .rp-resumen-cabeza strong { font-size: 24px; }
 .rp-resumen-neto { display: flex; flex-direction: column; gap: 2px; padding: 16px 20px; border-bottom: 1px solid var(--borde); }
@@ -5131,6 +5138,10 @@ h1 .chip-prioridad { font-size: 13px; }
 .rp-tipo { flex: 1 1 0; display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 10px; border: 1px solid var(--borde); background: #fff; }
 .rp-tipo.activo { border: 2px solid var(--verde-oscuro); background: #eaf6ee; }
 .rp-tipo.inactivo { opacity: .65; }
+.rp-tipo.oro.activo { border-color: #c9a227; background: #fdf6e0; color: inherit; }
+a.rp-tipo { color: inherit; text-decoration: none; }
+a.rp-tipo:hover { border-color: var(--verde-oscuro); }
+a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px; }
 .rp-tipo > span:last-child { display: flex; flex-direction: column; gap: 2px; }
 .rp-tipo small { font-size: 12.5px; color: var(--gris); }
 .rp-tipo-icono { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--verde-oscuro); color: #fff; }
