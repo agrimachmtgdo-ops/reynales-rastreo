@@ -36,8 +36,7 @@ export async function registrarRecepcion(_: Resultado | null, f: FormData): Prom
   const danado = decimal(f, 'danado_pct');
   const fecha = texto(f, 'fecha');
   const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });
-  if (tipo === 'soya' && !texto(f, 'productor_id')) return falta('productor_id', 'Elija el productor.');
-  if (tipo === 'aditivo' && (texto(f, 'proveedor')?.length ?? 0) < 2) return falta('proveedor', 'Escriba el proveedor.');
+  if (!texto(f, 'proveedor_id')) return falta('proveedor_id', 'Elija el proveedor.');
   if (!texto(f, 'producto_id')) return falta('producto_id', 'Elija el producto.');
   if (!fecha) return falta('fecha', 'Escriba la fecha y hora.');
   if (!texto(f, 'placa')) return falta('placa', 'Escriba la placa del camión.');
@@ -51,7 +50,7 @@ export async function registrarRecepcion(_: Resultado | null, f: FormData): Prom
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('registrar_recepcion', {
     p_datos: {
-      tipo, productor_id: tipo === 'soya' ? texto(f, 'productor_id') : null, proveedor: tipo === 'aditivo' ? texto(f, 'proveedor') : null, producto_id: texto(f, 'producto_id'), fecha: isoDeLocal(fecha),
+      tipo, proveedor_id: texto(f, 'proveedor_id'), producto_id: texto(f, 'producto_id'), fecha: isoDeLocal(fecha),
       guia: texto(f, 'guia'), placa: texto(f, 'placa'), chofer: texto(f, 'chofer'), bruto_kg: bruto, tara_kg: tara,
       humedad_pct: humedad, impurezas_pct: impurezas, danado_pct: danado, silo_id: texto(f, 'silo_id'),
       codigo: texto(f, 'codigo'), observaciones: texto(f, 'observaciones'),

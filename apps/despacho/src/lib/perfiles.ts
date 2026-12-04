@@ -56,7 +56,7 @@ export interface Permisos {
   vePrecios: boolean;
   /** Autoriza precios bajo el piso: administrador o gerencia. */
   autorizaPrecios: boolean;
-  /** Catálogos de planta (productores, líneas, silos, motivos, turnos): administrador, gerencia o producción. */
+  /** Catálogos de planta (proveedores, líneas, silos, motivos, turnos): administrador, gerencia o producción. */
   editaPlanta: boolean;
   /** Registra recepciones de soya y aditivos en planta: administrador, producción o almacén. */
   registraRecepciones: boolean;

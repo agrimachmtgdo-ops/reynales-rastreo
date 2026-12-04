@@ -5,7 +5,7 @@ import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resulta
 import { leerKg } from '@/lib/pesos';
 import { descuentoComercial, kg, pct } from '@/lib/recepciones';
 
-export interface ProductorOpcion { id: string; codigo: string; nombre: string; zona: string | null; entregasMes: number }
+export interface ProveedorOpcion { id: string; codigo: string; nombre: string; zona: string | null; entregasMes: number }
 export interface ProductoOpcion { id: string; nombre: string; alergeno: string }
 export interface SiloOpcion { id: string; codigo: string; nombre: string | null; capacidadKg: number | null; productoId: string | null; admiteAlergeno: boolean; saldoKg: number }
 export interface EntregaPrevia { origen: string; lote: string; netoKg: number; humedad: number }
@@ -17,22 +17,21 @@ const num = (t: string) => {
 const Req = () => <span className="obligatorio" aria-hidden="true">*</span>;
 
 /**
- * Nueva recepción (diseño «Nueva recepción - v1»): soya de un productor o aditivo de un proveedor,
+ * Nueva recepción (diseño «Nueva recepción - v1» y «v2 aditivo con proveedor»): soya o aditivo de un proveedor del catálogo,
  * tres tarjetas y resumen a la derecha. La soya entra disponible; el aditivo, en cuarentena.
  */
 export default function FormularioRecepcionPlanta({
-  accion, tipo, productos, productores, proveedores, silos, entregas, codigoSugerido, ahora, humedadBase, impurezasBase,
+  accion, tipo, productos, proveedores, silos, entregas, codigoSugerido, ahora, humedadBase, impurezasBase,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   tipo: 'soya' | 'aditivo';
-  productos: ProductoOpcion[]; productores: ProductorOpcion[]; proveedores: string[]; silos: SiloOpcion[]; entregas: EntregaPrevia[];
+  productos: ProductoOpcion[]; proveedores: ProveedorOpcion[]; silos: SiloOpcion[]; entregas: EntregaPrevia[];
   codigoSugerido: string; ahora: string; humedadBase: number; impurezasBase: number;
 }) {
   const soya = tipo === 'soya';
   const [estado, enviar, pendiente] = useActionState(accion, null);
   const formulario = useRef<HTMLFormElement>(null);
   useErrorCampo(formulario, estado);
-  const [productor, setProductor] = useState('');
   const [proveedor, setProveedor] = useState('');
   const [producto, setProducto] = useState(productos.length === 1 ? productos[0]!.id : '');
   const [bruto, setBruto] = useState('');
@@ -49,12 +48,12 @@ export default function FormularioRecepcionPlanta({
   const i = num(impurezas);
   const descuento = soya && neto != null && h != null && i != null ? descuentoComercial(neto, h, i, humedadBase, impurezasBase) : null;
   const pr = productos.find((x) => x.id === producto);
-  const p = productores.find((x) => x.id === productor);
+  const p = proveedores.find((x) => x.id === proveedor);
   // Silos libres o de este producto; con alérgeno, solo los que lo admiten.
   const silosValidos = silos.filter((x) => (!x.productoId || x.productoId === producto) && (!pr || pr.alergeno === 'ninguno' || x.admiteAlergeno));
   const siloElegido = silosValidos.find((x) => x.id === silo) ?? (silosValidos.length === 1 ? silosValidos[0] : undefined);
-  const origen = soya ? p?.nombre : proveedor.trim();
-  const previas = origen ? entregas.filter((e) => e.origen === (soya ? productor : origen)).slice(0, 3) : [];
+  const origen = p?.nombre;
+  const previas = p ? entregas.filter((e) => e.origen === p.id).slice(0, 3) : [];
   const llenado = (x: SiloOpcion) => (x.capacidadKg ? `${Math.round((x.saldoKg / x.capacidadKg) * 100)} % lleno` : x.saldoKg > 0 ? kg(x.saldoKg) : 'vacío');
   const vacioProductos = productos.length === 0;
 
@@ -75,7 +74,7 @@ export default function FormularioRecepcionPlanta({
             <span className="rp-tipo-icono" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 7h11v9H3z" /><path d="M14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></svg>
             </span>
-            <span><strong>Soya en grano</strong><small>De un productor. Entra como materia prima disponible.</small></span>
+            <span><strong>Soya en grano</strong><small>De un proveedor de soya. Entra como materia prima disponible.</small></span>
           </Link>
           <Link href="/produccion/recepciones/nueva?tipo=aditivo" className={`rp-tipo ${soya ? '' : 'activo oro'}`} aria-current={soya ? undefined : 'page'}>
             <span className="rp-tipo-icono oro" aria-hidden="true">
@@ -93,23 +92,16 @@ export default function FormularioRecepcionPlanta({
         )}
 
         <fieldset className="rp-tarjeta">
-          <legend className="rp-paso"><span className="rp-num verde">1</span><span><strong>Quién trae</strong><small>{soya ? 'Productor, guía y camión' : 'Proveedor, aditivo y camión'}</small></span></legend>
+          <legend className="rp-paso"><span className="rp-num verde">1</span><span><strong>Quién trae</strong><small>{soya ? 'Proveedor del catálogo, guía y camión' : 'Proveedor del catálogo, aditivo y camión'}</small></span></legend>
           <div className="rp-fila">
-            {soya ? (
-              <label className="rp-campo rp-crece"><span>Productor <Req /></span>
-                <select name="productor_id" required value={productor} onChange={(e) => setProductor(e.target.value)}>
-                  <option value="">— Elija el productor —</option>
-                  {productores.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.nombre}</option>)}
-                </select>
-                {p ? <small className="rp-ayuda verde">{[p.zona, `${p.entregasMes} ${p.entregasMes === 1 ? 'entrega' : 'entregas'} este mes`].filter(Boolean).join(' · ')}</small>
-                  : <small className="rp-ayuda">¿No está? Agréguelo en <Link href="/catalogos/planta?seccion=productores">Catálogos → Planta</Link>.</small>}
-              </label>
-            ) : (
-              <label className="rp-campo rp-crece"><span>Proveedor <Req /></span>
-                <input name="proveedor" required maxLength={120} list="rp-proveedores" placeholder="Ej. Aceitera El Sol" value={proveedor} onChange={(e) => setProveedor(e.target.value)} />
-                <datalist id="rp-proveedores">{proveedores.map((x) => <option key={x} value={x} />)}</datalist>
-              </label>
-            )}
+            <label className="rp-campo rp-crece"><span>Proveedor <Req /></span>
+              <select name="proveedor_id" required value={proveedor} onChange={(e) => setProveedor(e.target.value)}>
+                <option value="">{proveedores.length ? '— Elija el proveedor —' : '— No hay proveedores de este tipo —'}</option>
+                {proveedores.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.nombre}</option>)}
+              </select>
+              {p ? <small className="rp-ayuda verde">{[p.zona, `${p.entregasMes} ${p.entregasMes === 1 ? 'entrega' : 'entregas'} este mes`].filter(Boolean).join(' · ')}</small>
+                : <small className="rp-ayuda">¿No está? Agréguelo en <Link href="/catalogos/planta?seccion=proveedores">Catálogos → Planta → Proveedores</Link> con el tipo {soya ? '«Productor de soya»' : '«Aditivos»'}.</small>}
+            </label>
             <label className="rp-campo rp-fecha"><span>Fecha y hora <Req /></span>
               <input type="datetime-local" name="fecha" required defaultValue={ahora} />
               <small className="rp-ayuda">Hora de La Paz; hasta 7 días atrás.</small>
@@ -212,7 +204,7 @@ export default function FormularioRecepcionPlanta({
           {soya ? (
             <div className="rp-resumen-descuento">
               <div><span>Descuento comercial</span><strong>{descuento == null ? '—' : kg(descuento)}</strong></div>
-              <small>Solo para liquidar al productor. No baja el saldo del lote.</small>
+              <small>Solo para liquidar al proveedor. No baja el saldo del lote.</small>
             </div>
           ) : (
             <div className="rp-resumen-descuento">
@@ -227,7 +219,7 @@ export default function FormularioRecepcionPlanta({
         </div>
         {previas.length > 0 && (
           <div className="rp-previas">
-            <small>Últimas entregas de este {soya ? 'productor' : 'proveedor'}</small>
+            <small>Últimas entregas de este proveedor</small>
             {previas.map((e) => (
               <div key={e.lote}><strong>{e.lote}</strong><span>{kg(e.netoKg)} · {pct(e.humedad)}</span></div>
             ))}

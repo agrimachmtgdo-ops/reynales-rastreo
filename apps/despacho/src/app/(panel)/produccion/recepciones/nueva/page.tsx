@@ -9,17 +9,18 @@ import { registrarRecepcion } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
-/** Nueva recepción: soya de un productor o aditivo de un proveedor (diseño Subframe «Nueva recepción - v1»). */
+/** Nueva recepción: soya o aditivo de un proveedor del catálogo (diseño Subframe «Nueva recepción - v1» y «v2 aditivo con proveedor»). */
 export default async function PaginaNuevaRecepcion({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
   const tipo = (await searchParams).tipo === 'aditivo' ? 'aditivo' : 'soya';
   const soya = tipo === 'soya';
   const supabase = await crearClienteServidor();
   const hoy = hoyBolivia();
-  const [{ data: permisos }, { data: productos, error }, { data: prods }, { data: recientes }, bases, silos] = await Promise.all([
+  const [{ data: permisos }, { data: productos, error }, { data: provs }, { data: recientes }, bases, silos] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('productos').select('id, nombre, alergeno').eq('tipo_material', soya ? 'materia_prima' : 'aditivo').eq('activo', true).order('nombre'),
-    soya ? supabase.from('productores').select('id, codigo, nombre, zona').eq('activo', true).order('nombre') : Promise.resolve({ data: [] }),
-    supabase.from('recepciones_planta').select('productor_id, proveedor, neto_kg, humedad_pct, fecha, anulada_en, lote:lotes_producidos(codigo)')
+    supabase.from('proveedores').select('id, codigo, nombre, zona, proveedores_tipos!inner(tipos_proveedor!inner(recepcion, activo))')
+      .eq('activo', true).eq('proveedores_tipos.tipos_proveedor.recepcion', tipo).eq('proveedores_tipos.tipos_proveedor.activo', true).order('nombre'),
+    supabase.from('recepciones_planta').select('proveedor_id, neto_kg, humedad_pct, fecha, anulada_en, lote:lotes_producidos(codigo)')
       .eq('tipo', tipo).gte('fecha', `${soya ? hoy.slice(0, 7) + '-01' : `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4, 10)}`}T00:00:00-04:00`)
       .order('fecha', { ascending: false }).limit(1000),
     basesDescuento(supabase),
@@ -67,8 +68,10 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
     codigoSugerido = `${base}${String(n).padStart(2, '0')}`;
   }
   const entregasMes = new Map<string, number>();
-  for (const r of validas) if (r.productor_id) entregasMes.set(r.productor_id as string, (entregasMes.get(r.productor_id as string) ?? 0) + 1);
-  const proveedores = [...new Set(validas.map((r) => r.proveedor as string | null).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'es'));
+  const inicioMes = `${hoy.slice(0, 7)}-01`;
+  for (const r of validas) {
+    if ((r.fecha as string).slice(0, 10) >= inicioMes) entregasMes.set(r.proveedor_id as string, (entregasMes.get(r.proveedor_id as string) ?? 0) + 1);
+  }
 
   return (
     <section className="rp-pagina">
@@ -77,11 +80,11 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
         accion={registrarRecepcion}
         tipo={tipo}
         productos={lista}
-        productores={((prods ?? []) as { id: string; codigo: string; nombre: string; zona: string | null }[]).map((p) => ({ ...p, entregasMes: entregasMes.get(p.id) ?? 0 }))}
-        proveedores={proveedores}
+        proveedores={((provs ?? []) as { id: string; codigo: string; nombre: string; zona: string | null }[])
+          .map(({ id, codigo, nombre, zona }) => ({ id, codigo, nombre, zona, entregasMes: entregasMes.get(id) ?? 0 }))}
         silos={silos}
         entregas={validas.map((r) => ({
-          origen: (soya ? r.productor_id : r.proveedor) as string, lote: (r.lote as unknown as { codigo: string } | null)?.codigo ?? '',
+          origen: r.proveedor_id as string, lote: (r.lote as unknown as { codigo: string } | null)?.codigo ?? '',
           netoKg: Number(r.neto_kg), humedad: Number(r.humedad_pct),
         }))}
         codigoSugerido={codigoSugerido}
