@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
-  barrasSemanas, filasMarcas, leerEstadoMercado, leerResumenMercado, nombreMarca, normalizarLugar, ordenIncoterm, parrafos, textoAvisoMercado, textoPct, textoSemana,
+  barrasSemanas, comparacionDeSugerencia, detalleComparacion, filasMarcas, leerEstadoMercado, leerResumenMercado, nombreMarca, normalizarLugar,
+  ordenIncoterm, parrafos, textoAvisoMercado, textoPct, textoSemana, tituloComparacion,
 } from '../src/lib/mercado.ts';
 
 test('lee el estado que devuelve estado_mercado()', () => {
@@ -108,4 +109,75 @@ test('textos de apoyo', () => {
   assert.deepEqual(['FCA', 'XYZ', 'CPT', 'FOB'].sort(ordenIncoterm), ['CPT', 'FOB', 'FCA', 'XYZ']);
   assert.equal(parrafos('Uno. Dos. Tres. Cuatro.').length, 2);
   assert.deepEqual(parrafos(null), []);
+});
+
+const crudoV2 = {
+  hay_datos: true, version: 2, desde: '2026-10-05', hasta: '2026-11-28', ventana_desde: '2026-11-02',
+  parametros: { ventana_semanas: 4, umbral_aviso: 5, atipico_pct: 20, desfase: 'Las declaraciones de la SUNAT reflejan precios pactados 2 a 6 semanas antes.' },
+  subpartidas: [{ subpartida: '1208100000', nombre: 'Harina de soya', producto_id: 'p1' }],
+  semanas: [], importadores: [],
+  ventana: [{ subpartida: '1208100000', toneladas: 3742, fob_t: 488, cif_t: 497, fob_mediana: 490, propia_toneladas: 261, propia_fob_t: 483, propia_cif_t: 493 }],
+  marcas: [
+    { subpartida: '1208100000', marca: 'CAICO', incoterm: 'FCA', lugar: 'SANTA CRUZ', grupo: 'competencia', propia: false, items: 3, toneladas: 300, precio_t: 495, ultima_fecha: '2026-11-26' },
+    { subpartida: '1208100000', marca: 'SIN MARCA', incoterm: 'FCA', lugar: 'SANTA CRUZ', grupo: 'competencia', propia: false, items: 3, toneladas: 300, precio_t: 440, ultima_fecha: '2026-11-25' },
+    { subpartida: '1208100000', marca: 'R TRADING', incoterm: 'CPT', lugar: 'LIMA', grupo: 'otro_destino', propia: false, items: 3, toneladas: 390, precio_t: 404, ultima_fecha: '2026-11-23' },
+    { subpartida: '1208100000', marca: 'XYZ', incoterm: 'FCA', lugar: 'SANTA CRUZ', grupo: 'atipico', propia: false, items: 1, toneladas: 150, precio_t: 700, ultima_fecha: '2026-11-23' },
+  ],
+  comparacion: [
+    { subpartida: '1208100000', producto: 'Harina', incoterm: 'CPT', lugar_id: 'pe', lugar: 'Desaguadero (Perú)', pais: 'PE', nuestro_precio: 510, precio_piso: 500,
+      punto_comparacion: 'CIF', frente_a: 'CIF', flete: null, comparable: 510, mercado: 497, mercado_mediana: 499, diferencia_pct: 2.6, estado: 'ok', aviso: false },
+    { subpartida: '1208100000', producto: 'Harina', incoterm: 'FCA', lugar_id: 'fab', lugar: 'Planta Yacuiba', pais: 'BO', nuestro_precio: 400, precio_piso: 395,
+      punto_comparacion: 'FOB_FLETE', frente_a: 'FOB', flete: { usd_t: 80.53, tarifa: 48.6, tarifa_tipo: 'bolsa', tipo_cambio: 12.07 }, comparable: 480.53,
+      mercado: 488, diferencia_pct: -1.5, estado: 'ok', aviso: false },
+    { subpartida: '1208100000', producto: 'Harina', incoterm: 'FCA', lugar_id: 'puno', lugar: 'Puno', nuestro_precio: 420,
+      punto_comparacion: 'FOB_FLETE', flete: null, comparable: null, mercado: 488, estado: 'falta_tarifa', aviso: false },
+  ],
+  exclusiones: [{ subpartida: '1208100000', motivo: 'otro_destino', declaraciones: 12, toneladas: 561, fob_prom: 408, importadores: 'R. TRADING S.A.' }],
+  tendencia: [{ subpartida: '1208100000', ultima_semana: '2026-11-23', fob_ultima: 480, fob_anteriores: 490, cambio_pct: -2, sugerida: 'estable' }],
+  lecturas: [{ subpartida: '1208100000', a: [{ incoterm: 'CPT', lugar: 'Desaguadero (Perú)', lista: 510, cif_competencia: 497, diferencia_pct: 2.6 }],
+    b: { declaraciones_reynales: 3, toneladas_reynales: 261, fob_reynales: 483, fob_competencia: 488, fob_diferencia_pct: -1, cif_reynales: 493, cif_competencia: 497, cif_diferencia_pct: -0.8 } }],
+  dudosos: { series: 0, items: 0 },
+};
+
+test('resumen versión 2: comparación por lugar, exclusiones, tendencia y lecturas', () => {
+  const r = leerResumenMercado(crudoV2)!;
+  assert.equal(r.version, 2);
+  assert.equal(r.atipicoPct, 20);
+  assert.match(r.desfase!, /2 a 6 semanas/);
+  const fca = r.comparacion.find((c) => c.lugar_id === 'fab')!;
+  assert.equal(fca.punto_comparacion, 'FOB_FLETE');
+  assert.equal(fca.flete!.usd_t, 80.53);
+  assert.equal(r.comparacion.find((c) => c.lugar_id === 'puno')!.estado, 'falta_tarifa');
+  assert.equal(r.exclusiones[0].motivo, 'otro_destino');
+  assert.equal(r.tendencia[0].sugerida, 'estable');
+  assert.equal(r.lecturas[0].b!.cif_diferencia_pct, -0.8);
+  assert.equal(r.ventana[0].propia_cif_t, 493);
+});
+
+test('versión 1: la comparación sin estado se deduce', () => {
+  const c = leerResumenMercado(crudo)!.comparacion[0];
+  assert.equal(c.estado, 'ok');
+  assert.equal(c.comparable, 505, 'en la versión 1 se compara la lista directa');
+});
+
+test('marcas versión 2: el grupo manda; vigilar frente al FOB de la competencia', () => {
+  const f = filasMarcas(leerResumenMercado(crudoV2)!, '1208100000');
+  assert.equal(f.find((x) => x.marca === 'R TRADING')!.otroDestino, true);
+  const xyz = f.find((x) => x.marca === 'XYZ')!;
+  assert.equal(xyz.excluida, 'atipico');
+  assert.equal(xyz.vigilar, false, 'un atípico no se vigila');
+  assert.equal(f.find((x) => x.marca === 'SIN MARCA')!.vigilar, true, '440 frente al FOB 488');
+  assert.equal(f.find((x) => x.marca === 'CAICO')!.vigilar, false);
+});
+
+test('tarjetas y sugerencias por lugar', () => {
+  const r = leerResumenMercado(crudoV2)!;
+  const [cpt, fca, puno] = [r.comparacion[0]!, r.comparacion[1]!, r.comparacion[2]!];
+  assert.equal(tituloComparacion(cpt), 'CPT Desaguadero (Perú) frente al CIF');
+  assert.equal(tituloComparacion(fca), 'FCA Planta Yacuiba + flete frente al FOB');
+  assert.match(detalleComparacion(puno, 5), /Falta tarifa de flete de Puno/);
+  assert.equal(detalleComparacion(cpt, 5), 'Dentro del margen del 5 %');
+  assert.equal(comparacionDeSugerencia({ incoterm: 'FCA', lugar_id: 'fab', precio_minimo: 400, precio_maximo: 405, justificacion: '' }, r.comparacion), fca);
+  assert.equal(comparacionDeSugerencia({ incoterm: 'FCA', lugar: 'puno', precio_minimo: 400, precio_maximo: 405, justificacion: '' }, r.comparacion), puno);
+  assert.equal(comparacionDeSugerencia({ incoterm: 'CPT', precio_minimo: 500, precio_maximo: 505, justificacion: '' }, r.comparacion), cpt, 'versión 1: por Incoterm');
 });

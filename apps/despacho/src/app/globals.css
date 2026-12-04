@@ -5819,6 +5819,14 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
   background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio);
 }
 .mer-tarjeta-comp.mer-aviso { background: #fdf6e0; border-color: var(--dorado); }
+.mer-tarjeta-comp.mer-sin-comp { background: var(--fondo); }
+.mer-sin-comp .mer-comp-cifras b { color: var(--gris); }
+.mer-sin-comp .mer-comp-detalle { color: var(--cafe); }
+.mer-lecturas { margin-bottom: 24px; }
+.mer-lecturas h3 { margin: 0 0 6px; font-size: 13.5px; color: var(--verde-oscuro); }
+.mer-lecturas p { margin: 0 0 6px; font-size: 14px; line-height: 1.5; }
+.mer-lecturas-cuerpo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+@media (max-width: 720px) { .mer-lecturas-cuerpo { grid-template-columns: 1fr; gap: 12px; } }
 .mer-comp-titulo { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--gris); text-transform: uppercase; letter-spacing: .02em; }
 .mer-aviso .mer-comp-titulo { color: var(--cafe); }
 .mer-chip-pct { flex: none; padding: 2px 8px; border-radius: 999px; background: #e3f4e9; color: #00632a; font-size: 12.5px; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
