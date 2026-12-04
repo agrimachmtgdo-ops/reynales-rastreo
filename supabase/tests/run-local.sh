@@ -51,6 +51,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270121000100_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270122000100_calidad_lotes.sql ]] && continue
   [[ "$f" == *20270416000100_mercado_lugar.sql ]] && continue
+  [[ "$f" == *20270416000200_lugar_frontera.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -849,4 +850,9 @@ echo "→ ida y vuelta de la reversión (vuelve el análisis reemplazado; la SUN
 "${PSQL[@]}" -d "$DB" -tA -c "select estado from public.mercado_analisis where semana_hasta = '2031-03-11'" | grep -qx revisado
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.mercado_importaciones where anio = '31'" | grep -qx 7
 "${PSQL[@]}" -d "$DB" -f migrations/20270416000100_mercado_lugar.sql
+echo "→ M4b corrección: la frontera de Desaguadero se encuentra aunque esté cargada con país PE"
+"${PSQL[@]}" -d "$DB" -f migrations/20270416000200_lugar_frontera.sql
+"${PSQL[@]}" -d "$DB" -tA -c "begin; update public.ubicaciones set pais = 'PE' where tipo = 'frontera' and nombre ilike '%desaguadero%'; select public.lugar_precio_habitual('FOB') is not null; rollback;" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f revertir/20270416000200_lugar_frontera.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270416000200_lugar_frontera.sql
 echo "✔ Todas las pruebas pasaron"
