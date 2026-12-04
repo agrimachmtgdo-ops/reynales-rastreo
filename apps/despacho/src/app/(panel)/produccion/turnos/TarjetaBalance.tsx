@@ -9,7 +9,7 @@ export default function TarjetaBalance({ b, referencia }: { b: Balance; referenc
   return (
     <div className="bl-balance">
       <div className={`bl-resumen bl-${sem.clase}`}>
-        <span className="bl-icono" aria-hidden="true">{b.semaforo === 'verde' ? '✓' : b.semaforo === 'sin_datos' ? '–' : '!'}</span>
+        <span className="bl-icono" aria-hidden="true">{b.semaforo === 'verde' ? '✓' : b.semaforo === 'sin_datos' || b.semaforo === 'incompleto' ? '–' : '!'}</span>
         <div className="bl-resumen-texto">
           <p className="bl-titulo"><strong>Diferencia no explicada: {textoDiferencia(b)}</strong>
             {obs && <span className="bl-obs">{obs}</span>}</p>

@@ -92,7 +92,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
                 const b = semaforoDe.get(t.id);
                 if (!b) return <small>Al cerrar</small>;
                 return <span className={`rp-pildora ${SEMAFORO[b.semaforo].clase === 'amarillo' ? 'oro' : SEMAFORO[b.semaforo].clase}`} title={b.en_observacion ? 'En observación' : undefined}>
-                  {b.semaforo === 'sin_datos' ? 'Sin datos' : pct(b.diferencia_pct)}</span>;
+                  {b.semaforo === 'sin_datos' ? 'Sin datos' : b.semaforo === 'incompleto' ? 'Incompleto' : pct(b.diferencia_pct)}</span>;
               })()}</span>
               <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${est.clase}`}>{est.texto}{t.estado === 'aprobado' && t.aprobador ? ` · ${t.aprobador.nombre}` : ''}</span>
                 {turnoOlvidado(t) && <small className="oro">Sin cerrar a tiempo</small>}</span>

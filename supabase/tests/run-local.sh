@@ -52,6 +52,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270122000100_calidad_lotes.sql ]] && continue
   [[ "$f" == *20270416000100_mercado_lugar.sql ]] && continue
   [[ "$f" == *20270416000200_lugar_frontera.sql ]] && continue
+  [[ "$f" == *20270417000100_turnos_t0.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -855,4 +856,27 @@ echo "→ M4b corrección: la frontera de Desaguadero se encuentra aunque esté 
 "${PSQL[@]}" -d "$DB" -tA -c "begin; update public.ubicaciones set pais = 'PE' where tipo = 'frontera' and nombre ilike '%desaguadero%'; select public.lugar_precio_habitual('FOB') is not null; rollback;" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f revertir/20270416000200_lugar_frontera.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20270416000200_lugar_frontera.sql
+echo "→ turnos T0: datos confiables (turno vencido, abrir en hora, consumo sin pasarse, balance incompleto)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270417000100_turnos_t0.sql
+"${PSQL[@]}" -d "$DB" -f tests/199_turnos_t0.sql
+echo "→ dos consumos del mismo silo a la vez: el segundo espera y se rechaza (no se recorta en silencio)"
+T0_CLAIMS=$("${PSQL[@]}" -d "$DB" -tA -c "select json_build_object('sub', tab, 'role', 'authenticated') from public._prueba_t0")
+T0_TURNO=$("${PSQL[@]}" -d "$DB" -tA -c "select turno from public._prueba_t0")
+T0_SILO=$("${PSQL[@]}" -d "$DB" -tA -c "select silo from public._prueba_t0")
+T0_SQL="select set_config('request.jwt.claims', '$T0_CLAIMS', true); set local role authenticated; select public.registrar_evento_turno('$T0_TURNO', jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'consumo', 'kg', 3000, 'silo_id', '$T0_SILO', 'clase', 'materia_prima')) ->> 'estado'"
+"${PSQL[@]}" -d "$DB" -tA -c "begin; $T0_SQL; select pg_sleep(2); commit;" > /tmp/t0_a.txt 2>&1 &
+T0_PID=$!
+sleep 0.7
+if "${PSQL[@]}" -d "$DB" -tA -c "begin; $T0_SQL; commit;" > /tmp/t0_b.txt 2>&1; then echo "FALLÓ: el segundo consumo pasó"; cat /tmp/t0_b.txt; exit 1; fi
+wait $T0_PID
+grep -q "ok" /tmp/t0_a.txt
+grep -q "tiene 1.000 kg disponibles" /tmp/t0_b.txt
+"${PSQL[@]}" -d "$DB" -tA -c "select saldo_kg from public.lotes_producidos where id = (select lote from public._prueba_t0)" | grep -qx "1000.0"
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t0"
+echo "→ ida y vuelta de la reversión (vuelven las funciones anteriores; los datos quedan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270417000100_turnos_t0.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('turno_rechaza_eventos','fin_turno_planta')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select pg_get_functiondef('public.abrir_turno(uuid,uuid,date,uuid,text,jsonb)'::regprocedure) like '%no corresponde a esta hora%'" | grep -qx f
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.lotes_producidos where kg_producidos = 0" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270417000100_turnos_t0.sql
 echo "✔ Todas las pruebas pasaron"
