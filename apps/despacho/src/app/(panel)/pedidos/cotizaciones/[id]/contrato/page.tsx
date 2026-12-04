@@ -80,14 +80,14 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
 
   if (!c.emitida_en) {
     return (
-      <section className="pagina-documento">
+      <section className="pagina-documento carta">
         <p className="clave-aviso">El contrato se genera desde una proforma emitida. <Link href={`/pedidos/cotizaciones/${id}`}>Volver a la cotización</Link></p>
       </section>
     );
   }
 
   return (
-    <section className="pagina-documento">
+    <section className="pagina-documento carta">
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/pedidos/cotizaciones/${id}`}>‹ Volver a la cotización</Link>
         <div className="acciones-empaque">
