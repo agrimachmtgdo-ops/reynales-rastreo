@@ -5962,3 +5962,24 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
   .mer-compradores li { grid-template-columns: minmax(0, 1fr) 70px 48px; }
   .mer-barra-h { display: none; }
 }
+
+/* Turnos T0: turno vencido (diseño «Turnos T0 - tableta con turno vencido» y «ficha del turno») */
+.pl-turno-cabeza.vencido { background: #b42318; }
+.pl-turno-cabeza.vencido small, .pl-turno-cabeza.vencido span { color: #fde2df; }
+.pl-boton-borde.blanco { background: #fff; color: #b42318; border-color: #fff; }
+.pl-vencido { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 18px 22px; border: 2px solid #b42318; border-radius: 12px; background: #fdecea; color: #7a1f14; }
+.pl-vencido strong { font-size: 18px; }
+.pl-vencido p { margin: 4px 0 0; }
+.pl-por-cerrar { padding: 12px 18px; border: 1px solid #e2a900; border-radius: 10px; background: #fff8e6; color: #7a5200; font-weight: 600; }
+.pl-bloqueado-titulo { color: var(--gris); }
+.pl-bloqueado { opacity: .45; pointer-events: none; filter: grayscale(.3); }
+.pl-linea.vencida { background: #fdecea; border-color: #b42318; }
+.pl-linea.vencida small, .pl-linea.vencida .pl-linea-accion { color: #b42318; }
+.pl-errores-cola { margin-bottom: 16px; padding: 14px 18px; border: 1px solid #f3c1bb; border-left: 4px solid #b42318; border-radius: 10px; background: #fff; }
+.pl-errores-cola p { margin: 4px 0 8px; color: var(--gris); }
+.tr-sin-cerrar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; padding: 16px 20px; border: 2px solid #b42318; border-radius: 10px; background: #fdecea; color: #7a1f14; }
+.tr-sin-cerrar > div { flex: 1; min-width: 220px; }
+.tr-sin-cerrar p { margin: 4px 0 0; }
+.tr-sin-cerrar-icono { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #b42318; color: #fff; font-weight: 700; font-size: 20px; }
+.tr-aprobar { margin-bottom: 0; max-width: 340px; }
+.bl-tabla tr.bl-diferencia.bl-gris td { background: #f3f4f3; color: #4a4a4a; border-top-color: #bfc5c2; }

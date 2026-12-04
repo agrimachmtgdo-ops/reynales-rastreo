@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { leerLecturas, mensajePin, resumenEventos, textoEvento, turnoOlvidado } from '../src/lib/turnos.ts';
+import {
+  finTexto, haceTexto, horaConDia, leerLecturas, mensajePin, resumenEventos, textoEvento, turnoAdmiteEventos, turnoOlvidado, unidadesTexto, vencimientoTurno,
+} from '../src/lib/turnos.ts';
 
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.append(k, v); return f; };
 
@@ -34,7 +36,7 @@ test('resumen sin anulados, mermas estimadas aparte', () => {
     { tipo: 'parada', kg: null, clase: null, minutos: 25, estimada: false, anulado_en: null },
     { tipo: 'parada', kg: null, clase: null, minutos: 15, estimada: false, anulado_en: null },
   ]);
-  assert.deepEqual(r, { soyaKg: 6000, aditivosKg: 500, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, transferidoKg: 0, mermaKg: 38, mermaEstimadaKg: 12, paradaMin: 40, paradas: 2, eventos: 6, anulados: 1 });
+  assert.deepEqual(r, { soyaKg: 6000, aditivosKg: 500, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 38, mermaEstimadaKg: 12, paradaMin: 40, paradas: 2, eventos: 6, anulados: 1 });
 });
 
 test('turno olvidado: 2 horas después de su fin', () => {
@@ -69,4 +71,39 @@ test('resumen y texto del envasado y la transferencia (F2c)', () => {
   assert.deepEqual(textoEvento(ev), { titulo: 'Envasado · 120 sacos de 50 kg', detalle: 'Soya en grano C-1 · lote SG-0501-01' });
   assert.equal(textoEvento({ ...ev, presentacion: 'granel', unidades: null, kg: 3500 }).titulo, 'Envasado · 3.500 kg a granel');
   assert.equal(textoEvento({ ...ev, presentacion: 'big_bag_1200', unidades: 1 }).titulo, 'Envasado · 1 big bag');
+});
+
+test('T0: coma seguida de 3 cifras es separador de miles en la lectura', () => {
+  const { lecturas } = leerLecturas(form({ lectura_a: '48,210', lectura_b: '48,2', lectura_c: '1.048,210' }));
+  assert.deepEqual(lecturas.map((l) => l.lectura), [48210, 48.2, 1048.21]);
+});
+
+test('T0: aviso amarillo desde 15 min y vencido desde 2 h del fin; la reapertura da 2 h', () => {
+  const noche = { estado: 'abierto' as const, fecha: '2026-12-03', turno: { nombre: 'Noche', hora_inicio: '22:00:00', hora_fin: '06:00:00' } };
+  // Fin 06:00 del 4 en La Paz = 10:00 UTC.
+  assert.equal(vencimientoTurno(noche, Date.parse('2026-12-04T10:10:00Z')).estado, 'en_hora');
+  assert.equal(vencimientoTurno(noche, Date.parse('2026-12-04T10:20:00Z')).estado, 'por_cerrar');
+  const v = vencimientoTurno(noche, Date.parse('2026-12-04T12:15:00Z'));
+  assert.equal(v.estado, 'vencido');
+  assert.equal(v.pasadoMin, 135);
+  assert.equal(haceTexto(v.pasadoMin), 'hace 2 h 15 min');
+  assert.equal(haceTexto(40), 'hace 40 min');
+  assert.equal(finTexto(v.fin!, noche.fecha), '06:00 del viernes 4');
+  assert.equal(vencimientoTurno({ ...noche, reabierto_en: '2026-12-04T15:00:00Z' }, Date.parse('2026-12-04T16:00:00Z')).estado, 'en_hora');
+  assert.equal(turnoAdmiteEventos({ ...noche, cerrado_en: null }, Date.parse('2026-12-04T12:15:00Z')), false);
+  assert.equal(turnoAdmiteEventos({ ...noche, estado: 'cerrado', cerrado_en: '2026-12-04T10:30:00Z' }, Date.parse('2026-12-04T11:30:00Z')), true);
+  // Cerrado tarde (vencido): no abre otra ventana de 2 horas.
+  assert.equal(turnoAdmiteEventos({ ...noche, estado: 'cerrado', cerrado_en: '2026-12-04T12:30:00Z' }, Date.parse('2026-12-04T13:00:00Z')), false);
+});
+
+test('T0: firmas con el día cuando no es el día del turno; sacos y big bags por separado', () => {
+  assert.equal(horaConDia('2026-12-04T02:04:00Z', '2026-12-03'), '22:04');
+  assert.equal(horaConDia('2026-12-04T10:10:00Z', '2026-12-03'), 'vie 4 · 06:10');
+  const base = { clase: null, minutos: null, estimada: false, anulado_en: null };
+  const r = resumenEventos([
+    { ...base, tipo: 'envasado', kg: 500, unidades: 10, presentacion: 'saco_50' },
+    { ...base, tipo: 'envasado', kg: 2400, unidades: 2, presentacion: 'big_bag_1200' },
+  ]);
+  assert.equal(unidadesTexto(r), '10 sacos · 2 big bags');
+  assert.equal(unidadesTexto({ sacos: 1, bigBags: 0 }), '1 saco');
 });

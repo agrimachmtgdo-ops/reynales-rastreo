@@ -38,3 +38,28 @@ export function SinPendientes({ turnoId, children }: { turnoId: string; children
     </div>
   );
 }
+
+/**
+ * Pantalla de inicio de la tableta (T0): los registros que la base rechazó, de cualquier turno, con
+ * «Descartar». Así un registro de un turno ya cerrado o vencido no queda trabado en la tableta.
+ */
+export function ErroresCola() {
+  const items = useCola().filter((x) => x.error);
+  if (!items.length) return null;
+  return (
+    <section className="pl-errores-cola" role="alert">
+      <strong>{items.length === 1 ? 'Un registro no se guardó' : `${items.length} registros no se guardaron`}</strong>
+      <p>La base los rechazó (no es falta de señal). Anótelos de nuevo en el turno que corresponde si hace falta, y descártelos aquí.</p>
+      <ul className="pl-registro pl-registro-cola">
+        {items.map((x) => (
+          <li key={x.evento.uid} className="pl-evento pl-evento-cola con-error">
+            <strong>{x.titulo}</strong>
+            <span>{[x.detalle, horaBolivia(x.creado)].filter(Boolean).join(' · ')}</span>
+            <span className="pl-evento-anulado">{x.error}</span>
+            <button type="button" className="boton secundario boton-chico" onClick={() => sacarDeCola(x.evento.uid)}>Descartar</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

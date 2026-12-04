@@ -143,9 +143,10 @@ export function filasBalance(b: Balance): FilaBalance[] {
     filas.push({
       clave: 'agua', titulo: 'Extrusado y enfriado · Agua evaporada', medicion: 'Calculado',
       detalle: hE != null && b.humedad_salida
-        ? `Humedad de entrada ${pct(hE, 1)} → salida ${pct(hS, 1)} (${b.humedad_salida.origen === 'supuesta' ? 'supuesta: última de la línea' : `medida en ${b.humedad_salida.etapa}`})`
+        ? `Humedad ${pct(hE, 1)} → ${pct(hS, 1)} (${b.humedad_salida.origen === 'supuesta' ? 'salida supuesta: última de la línea' : `salida medida en ${b.humedad_salida.etapa}`}) · sale como vapor, no lleva materia seca`
         : 'Sin humedad de entrada o de salida: no se calcula',
-      kg: b.agua_kg ? conSigno(Number(b.agua_kg)) : '—', humedad: 'agua', ms: '0',
+      // El agua se va como vapor: no tiene humedad ni materia seca que mostrar.
+      kg: b.agua_kg ? conSigno(Number(b.agua_kg)) : '—', humedad: '—', ms: '—',
     });
   }
   for (const e of b.envasado) {
@@ -171,8 +172,13 @@ function agruparMotivos(motivos: { motivo: string | null; kg: number }[]): strin
   return [...suma].map(([m, kg]) => `${m} ${n0(kg)} kg`).join(' · ');
 }
 
+/** ¿Qué humedad falta para juzgar el balance en base seca? */
+export const humedadFaltante = (b: Pick<Balance, 'entradas' | 'humedad_salida'>): 'entrada' | 'salida' | null =>
+  b.entradas.humedad_pct == null ? 'entrada' : b.humedad_salida == null ? 'salida' : null;
+
 /** Frase corta para la cabecera: «208 kg · 0,71 %». */
 export function textoDiferencia(b: Balance): string {
   if (b.semaforo === 'sin_datos' || b.diferencia_kg == null) return 'Sin consumos registrados';
+  if (b.semaforo === 'incompleto') return `${n0(Number(b.diferencia_kg))} kg sin juzgar (falta la humedad)`;
   return `${n0(Number(b.diferencia_kg))} kg · ${pct(b.diferencia_pct)}`;
 }

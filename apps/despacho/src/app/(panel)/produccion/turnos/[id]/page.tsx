@@ -4,7 +4,10 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, kgTexto, kwh, resumenEventos, tituloTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
+import {
+  SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto, kwh, limiteRegistros,
+  resumenEventos, tituloTurno, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
+} from '@/lib/turnos';
 import ListaEventos from '@/app/planta/ListaEventos';
 import { aprobarTurno, reabrirTurno } from '@/app/planta/acciones';
 import type { Balance } from '@/lib/balance';
@@ -26,10 +29,16 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
   const balance = bal as Balance | null;
   if (!data) notFound();
   const t = data as unknown as TurnoPlanta;
-  const est = ESTADO_TURNO[t.estado];
+  const venc = vencimientoTurno(t);
+  const vencido = venc.estado === 'vencido';
+  const est = vencido ? { texto: 'Sin cerrar', clase: 'rojo' } : ESTADO_TURNO[t.estado];
   const eventos = (ev ?? []) as unknown as EventoTurno[];
   const r = resumenEventos(eventos);
-  const admite = t.estado === 'abierto' || (t.estado === 'cerrado' && !!t.cerrado_en && Date.parse(t.cerrado_en) > Date.now() - 2 * 3_600_000);
+  const admite = turnoAdmiteEventos(t);
+  // Hasta cuándo la tableta puede corregir un turno cerrado (para confirmar la aprobación).
+  const limite = limiteRegistros(t);
+  const corrigeHasta = t.estado === 'cerrado' && t.cerrado_en && limite != null
+    ? Math.min(Date.parse(t.cerrado_en) + 2 * 3_600_000, limite) : null;
   const lecturas = (lect ?? []) as unknown as { equipo_id: string; lectura: number; momento: string; equipo: { nombre: string } | null }[];
   const porEquipo = [...new Set(lecturas.map((l) => l.equipo_id))].map((eq) => {
     const a = lecturas.find((l) => l.equipo_id === eq && l.momento === 'apertura');
@@ -43,31 +52,48 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
         <div>
           <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href={`/produccion/turnos?fecha=${t.fecha}`}>Turnos</Link> › <span>{tituloTurno(t)}</span></p>
           <h1>{tituloTurno(t)} <span className={`rp-pildora ${est.clase}`}>{est.texto}</span></h1>
-          <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())} · {t.turno?.hora_inicio.slice(0, 5)} a {t.turno?.hora_fin.slice(0, 5)}</p>
+          <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())} · {t.turno?.hora_inicio.slice(0, 5)} a {venc.fin != null ? finTexto(venc.fin, t.fecha) : t.turno?.hora_fin.slice(0, 5)}</p>
         </div>
         {t.estado === 'cerrado' && permisos.apruebaTurnos && (
-          <div className="rp-acciones"><FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton="Aprobar turno">{null}</FormularioAccion></div>
+          <details className="agregar panel-nuevo tr-aprobar">
+            <summary><span className="si-cerrado">Aprobar turno</span><span className="si-abierto"><strong>¿Aprobar el turno?</strong>
+              <span>{corrigeHasta != null && corrigeHasta > Date.now()
+                ? `La tableta puede corregir este turno hasta las ${horaBolivia(new Date(corrigeHasta).toISOString())}. Si aprueba ahora, ya no podrá corregirse.`
+                : 'La tableta ya no puede corregir este turno. Después de aprobar, solo administración puede reabrirlo, con motivo.'}</span></span></summary>
+            <FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton="Sí, aprobar" cancelar>{null}</FormularioAccion>
+          </details>
         )}
       </div>
 
+      {vencido && venc.fin != null && (
+        <div role="alert" className="tr-sin-cerrar">
+          <span className="tr-sin-cerrar-icono" aria-hidden="true">!</span>
+          <div>
+            <strong>Sin cerrar: terminó a las {finTexto(venc.fin, t.fecha)} ({haceTexto(venc.pasadoMin)})</strong>
+            <p>La tableta ya no acepta registros en este turno y la línea no puede abrir el siguiente. El jefe debe cerrarlo con su PIN.</p>
+          </div>
+          <Link href={`/planta/${t.id}/cerrar`} className="boton peligro">Cerrar en la tableta</Link>
+        </div>
+      )}
+
       <div className="rp-cifras">
         <div><small>Entró</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong><span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
-        <div><small>Envasado</small><strong>{kgTexto(r.envasadoKg)}</strong><span>{r.envasadoUnidades.toLocaleString('es-BO')} sacos o big bags{r.transferidoKg ? ` · subproducto a silo ${kgTexto(r.transferidoKg)}` : ''}</span></div>
+        <div><small>Envasado</small><strong>{kgTexto(r.envasadoKg)}</strong><span>{[unidadesTexto(r), r.transferidoKg ? `subproducto a silo ${kgTexto(r.transferidoKg)}` : ''].filter(Boolean).join(' · ') || 'Sin envasado'}</span></div>
         <div><small>Mermas</small><strong>{kgTexto(r.mermaKg + r.mermaEstimadaKg)}</strong><span>{kgTexto(r.mermaKg)} pesadas · {kgTexto(r.mermaEstimadaKg)} estimadas</span></div>
         <div><small>Paradas</small><strong className={r.paradaMin ? 'oro' : undefined}>{r.paradaMin} min</strong><span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
       </div>
 
-      {balance && <TarjetaBalance b={balance} referencia="Referencia: el balance oficial es el del día." />}
+      {balance && <TarjetaBalance b={balance} referencia="Referencia: el balance oficial es el del día." enCurso={t.estado === 'abierto'} eventos={r.eventos} />}
 
       <div className="rp-dos">
         <div className="rp-principal">
           <div className="tarjeta">
             <h2>Firmas</h2>
             <dl className="ficha-datos">
-              <div><dt>Abrió</dt><dd>{t.jefe_apertura?.nombre} · {horaBolivia(t.abierto_en)}</dd></div>
-              <div><dt>Cerró</dt><dd>{t.jefe_cierre ? `${t.jefe_cierre.nombre} · ${horaBolivia(t.cerrado_en)}` : 'Sigue abierto'}</dd></div>
-              <div><dt>Aprobó</dt><dd>{t.aprobado_en ? `${t.aprobador?.nombre ?? 'Producción'} · ${horaBolivia(t.aprobado_en)}` : '—'}</dd></div>
-              {t.motivo_reapertura && <div><dt>Reabierto</dt><dd>{t.motivo_reapertura}{t.reabierto_en ? ` · ${horaBolivia(t.reabierto_en)}` : ''}</dd></div>}
+              <div><dt>Abrió</dt><dd>{t.jefe_apertura?.nombre} · {horaConDia(t.abierto_en, t.fecha)}</dd></div>
+              <div><dt>Cerró</dt><dd>{t.jefe_cierre ? `${t.jefe_cierre.nombre} · ${horaConDia(t.cerrado_en, t.fecha)}` : 'Sigue abierto'}</dd></div>
+              <div><dt>Aprobó</dt><dd>{t.aprobado_en ? `${t.aprobador?.nombre ?? 'Producción'} · ${horaConDia(t.aprobado_en, t.fecha)}` : '—'}</dd></div>
+              {t.motivo_reapertura && <div><dt>Reabierto</dt><dd>{t.motivo_reapertura}{t.reabierto_en ? ` · ${horaConDia(t.reabierto_en, t.fecha)}` : ''}</dd></div>}
             </dl>
           </div>
           <div className="tarjeta">
@@ -98,7 +124,7 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
           )}
           <div className="pl-panel">
             <div className="pl-panel-cabeza pl-panel-cabeza-clara"><strong>Lo registrado</strong><small>{r.eventos} evento{r.eventos === 1 ? '' : 's'}{r.anulados ? ` · ${r.anulados} anulado${r.anulados === 1 ? '' : 's'}` : ''}</small></div>
-            <ListaEventos eventos={eventos} turnoId={t.id} anula={admite && permisos.operaPlanta} />
+            <ListaEventos eventos={eventos} turnoId={t.id} anula={admite && permisos.operaPlanta} fecha={t.fecha} />
           </div>
         </aside>
       </div>

@@ -3,9 +3,10 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, type TurnoPlanta } from '@/lib/turnos';
+import { SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, horaConDia, vencimientoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { abrirTurno } from './acciones';
 import CamposFirma from './CamposFirma';
+import { ErroresCola } from './PendientesTurno';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +37,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
     supabase.from('turnos_planta').select(SELECT_TURNO).or(`estado.eq.abierto,fecha.gte.${ayer}`).order('abierto_en', { ascending: false }),
   ]);
   if (tur.error || jef.error) {
-    return <div className="mensaje-error">Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).</div>;
+    return <div className="mensaje-error">No se pudieron cargar los turnos: {(tur.error ?? jef.error)!.message}. Avise a producción.</div>;
   }
   const lineas = (lin.data ?? []) as Linea[];
   const plantillas = (pla.data ?? []) as Plantilla[];
@@ -57,6 +58,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
         <p>{fechaLarga(hoy).replace(/^./, (c) => c.toUpperCase())} · Cada línea tiene un solo turno abierto a la vez.</p>
       </div>
       {cerrado && <div role="status" className="mensaje-ok">Turno {cerrado.linea?.nombre} · {cerrado.turno?.nombre} cerrado y entregado. Producción lo revisa y aprueba.</div>}
+      <ErroresCola />
       {jefes.length === 0 && <div className="mensaje-error">Todavía no hay jefes de turno. Producción los carga en Catálogos → Planta → Jefes de turno, con su PIN.</div>}
 
       <div className={elegida ? 'pl-dos' : undefined}>
@@ -66,7 +68,14 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
             const ultimo = turnos.find((t) => t.linea_id === l.id && t.estado !== 'abierto');
             return (
               <li key={l.id}>
-                {abierto ? (
+                {abierto && vencimientoTurno(abierto).estado === 'vencido' ? (
+                  <Link href={`/planta/${abierto.id}/cerrar`} className="pl-linea vencida">
+                    <small>Turno vencido · terminó a las {horaBolivia(new Date(vencimientoTurno(abierto).fin!).toISOString())}</small>
+                    <strong>{l.nombre}</strong>
+                    <span>{abierto.turno?.nombre} · abrió {horaConDia(abierto.abierto_en, abierto.fecha)} · Jefe: {abierto.jefe_apertura?.nombre}</span>
+                    <span className="pl-linea-accion">Cerrar turno ›</span>
+                  </Link>
+                ) : abierto ? (
                   <Link href={`/planta/${abierto.id}`} className="pl-linea abierta">
                     <small>Turno abierto · desde {horaBolivia(abierto.abierto_en)}</small>
                     <strong>{l.nombre}</strong>
