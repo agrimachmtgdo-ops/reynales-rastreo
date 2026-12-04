@@ -157,3 +157,18 @@ export async function guardarJefeTurno(id: string | null, _: Resultado | null, f
   if (id) redirect('/catalogos/planta?seccion=jefes&guardado=1');
   return { ok: true, mensaje: 'Jefe de turno agregado. Ya puede firmar en la tableta con su PIN.' };
 }
+
+/** Tolerancia del balance y fin de la observación de una línea (Fase 3a). */
+export async function guardarBalanceLinea(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const tol = numero(f, 'tolerancia_balance_pct');
+  if (tol === null || Number.isNaN(tol) || tol < 0.1 || tol > 10) {
+    return { ok: false, mensaje: 'La tolerancia va de 0,1 a 10 %.', campo: 'tolerancia_balance_pct', errorCampo: 'De 0,1 a 10.' };
+  }
+  const hasta = texto(f, 'observacion_hasta');
+  if (hasta && !/^\d{4}-\d{2}-\d{2}$/.test(hasta)) return { ok: false, mensaje: 'Revise la fecha.', campo: 'observacion_hasta' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_balance_linea', { p_linea: lineaId, p_tolerancia: tol, p_observacion_hasta: hasta });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: 'Balance guardado.' };
+}

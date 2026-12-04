@@ -7,19 +7,23 @@ import { Req } from '@/componentes/Obligatorio';
 import { SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, kgTexto, kwh, resumenEventos, tituloTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import ListaEventos from '@/app/planta/ListaEventos';
 import { aprobarTurno, reabrirTurno } from '@/app/planta/acciones';
+import type { Balance } from '@/lib/balance';
+import TarjetaBalance from '../TarjetaBalance';
 
 export const dynamic = 'force-dynamic';
 
-/** Ficha de un turno: firmas, energía, novedades, aprobación y reapertura. */
+/** Ficha de un turno: balance, firmas, energía, novedades, aprobación y reapertura. */
 export default async function PaginaFichaTurno({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }, { data: lect }, { data: ev }] = await Promise.all([
+  const [{ data: permisos }, { data }, { data: lect }, { data: ev }, { data: bal }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', id).maybeSingle(),
     supabase.from('lecturas_energia_turno').select('equipo_id, lectura, momento, equipo:equipos_planta(nombre)').eq('turno_id', id),
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
+    supabase.rpc('balance_turno', { p_turno: id }),
   ]);
+  const balance = bal as Balance | null;
   if (!data) notFound();
   const t = data as unknown as TurnoPlanta;
   const est = ESTADO_TURNO[t.estado];
@@ -52,6 +56,8 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
         <div><small>Mermas</small><strong>{kgTexto(r.mermaKg + r.mermaEstimadaKg)}</strong><span>{kgTexto(r.mermaKg)} pesadas · {kgTexto(r.mermaEstimadaKg)} estimadas</span></div>
         <div><small>Paradas</small><strong className={r.paradaMin ? 'oro' : undefined}>{r.paradaMin} min</strong><span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
       </div>
+
+      {balance && <TarjetaBalance b={balance} referencia="Referencia: el balance oficial es el del día." />}
 
       <div className="rp-dos">
         <div className="rp-principal">

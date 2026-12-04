@@ -87,6 +87,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270312000100_turnos_planta.sql ]] && continue
   [[ "$f" == *20270313000100_eventos_turno.sql ]] && continue
   [[ "$f" == *20270314000100_envasado_turno.sql ]] && continue
+  [[ "$f" == *20270326000100_balance_planta.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -741,4 +742,14 @@ n_antes=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.precios_refe
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'precios_propuestas'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.precios_referencia" | grep -qx "$n_antes"
 "${PSQL[@]}" -d "$DB" -f migrations/20270325000100_precios_propuestas.sql
+echo "→ control de producción F3a: balance del turno y del día"
+"${PSQL[@]}" -d "$DB" -f migrations/20270326000100_balance_planta.sql
+"${PSQL[@]}" -d "$DB" -f tests/169_balance_planta.sql
+echo "→ ida y vuelta de la reversión del balance (turnos y eventos quedan)"
+n_ev=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno")
+"${PSQL[@]}" -d "$DB" -f revertir/20270326000100_balance_planta.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('balance_turno','balance_dia','calcular_balance_planta','semaforo_turnos','guardar_balance_linea')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name = 'lineas_planta' and column_name in ('tolerancia_balance_pct','observacion_hasta','base_seca')) or (table_name = 'etapas_planta' and column_name = 'humedad_salida')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno" | grep -qx "$n_ev"
+"${PSQL[@]}" -d "$DB" -f migrations/20270326000100_balance_planta.sql
 echo "✔ Todas las pruebas pasaron"
