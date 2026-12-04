@@ -67,3 +67,6 @@ verify_jwt = false
 # con la cabecera x-clave-tarea (Vault), la clave de servicio o un administrador con su sesión.
 [functions.mercado-sunat]
 verify_jwt = false
+
+[functions.mercado-analisis]
+verify_jwt = false
