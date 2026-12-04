@@ -17,6 +17,7 @@ const CAMPOS: [string, string, string][] = [
   ['banco', 'Banco', ''], ['banco_direccion', 'Dirección del banco', ''], ['tipo_cuenta', 'Tipo de cuenta', 'Cuenta corriente'], ['cuenta', 'Cuenta en USD', ''],
   ['swift', 'Código SWIFT', ''], ['banco_intermediario', 'Banco intermediario', ''], ['swift_intermediario', 'SWIFT del intermediario', ''],
   ['firmante', 'Firma la proforma', ''], ['cargo', 'Cargo de quien firma', 'Representante Legal'], ['lugar_emision', 'Lugar de emisión', 'Yacuiba'],
+  ['calidad_nombre', 'Responsable de calidad (firma el COA)', ''], ['calidad_cargo', 'Cargo del responsable de calidad', 'Control de calidad'],
 ];
 const aTexto = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
 const usd = (n: number | null | undefined) => (n == null ? '—' : `USD ${Number(n).toLocaleString('es-BO', { minimumFractionDigits: 2 })}`);

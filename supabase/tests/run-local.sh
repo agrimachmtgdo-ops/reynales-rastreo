@@ -68,6 +68,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270213000100_precios_vigencia.sql ]] && continue
   [[ "$f" == *20270214000100_fichas_especificacion.sql ]] && continue
   [[ "$f" == *20270215000100_calidad_soya_ficha.sql ]] && continue
+  [[ "$f" == *20270218000100_coa_lote.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -583,4 +584,12 @@ echo "→ ida y vuelta de la reversión de calidad de la soya"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('analisis_lote', 'productos') and column_name in ('etapa', 'fuera_rechazo', 'muestreo_tres_etapas')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'producto_plantilla'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270215000100_calidad_soya_ficha.sql
+echo "→ número del certificado de análisis (COA) al liberar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270218000100_coa_lote.sql
+"${PSQL[@]}" -d "$DB" -f tests/158_coa_lote.sql
+echo "→ ida y vuelta de la reversión del número del COA"
+"${PSQL[@]}" -d "$DB" -f revertir/20270218000100_coa_lote.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'coa_lotes'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('asignar_coa', 'coa_al_liberar')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270218000100_coa_lote.sql
 echo "✔ Todas las pruebas pasaron"

@@ -79,8 +79,10 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
           {base && <p className="datos-lote">Calidad con la plantilla de <Link href={`/lotes/plantillas?producto=${base.id}`}>{base.nombre}</Link></p>}
           {l.observaciones && <p className="datos-lote">Observaciones: {l.observaciones}</p>}
         </div>
+        <div className="acciones-cabecera-lote no-imprimir">
+          <Link className="boton secundario" href={`/lotes/${l.id}/coa`}>{l.estado === 'liberado' ? 'Certificado (COA)' : 'Certificado (borrador)'}</Link>
         {permisos.registraLotes && (
-          <div className="acciones-cabecera-lote no-imprimir">
+          <>
             <details className="agregar agregar-boton menu-accion-lote">
               <summary>Ajustar saldo</summary>
               <FormularioAccion accion={ajustarLote.bind(null, l.id, granel)} boton="Guardar ajuste" cancelar clase="form-ajuste">
@@ -112,8 +114,9 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
                 <p className="ayuda">La cantidad no se corrige aquí: use «Ajustar saldo», que deja el motivo registrado.</p>
               </FormularioAccion>
             </details>
-          </div>
+          </>
         )}
+        </div>
       </div>
 
       <div className="resumen-ficha-lote" aria-label="Resumen del lote">
