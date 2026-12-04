@@ -122,6 +122,8 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     intervalo_rojo_fenol_min: numero(f, 'intervalo_rojo_fenol_min') ?? 120,
     control_fisico: f.get('control_fisico') === 'on',
     ...(f.has('producto_base_id') ? { producto_base_id: texto(f, 'producto_base_id') } : {}),
+    // Control de producción (migración 20270301000100_planta_catalogos).
+    ...(f.has('tipo_material') ? { tipo_material: texto(f, 'tipo_material') ?? 'terminado', alergeno: texto(f, 'alergeno') ?? 'ninguno' } : {}),
     // Plan de producción: el formulario pide toneladas; se guarda en kg.
     ...(f.has('plan_campos') ? {
       se_planifica: f.get('se_planifica') === 'on',
