@@ -7,8 +7,8 @@ import type { Cotizacion, Descuento } from '@/lib/cotizaciones';
 export interface CotizacionImpresa extends Cotizacion {
   ficha_id: string | null;
   cliente: { razon_social: string; nit_ruc: string | null; pais: string | null; direccion: string | null } | null;
-  producto: { nombre: string; partida_arancelaria: string | null; presentacion: string | null } | null;
-  lugar: { nombre: string; ciudad: string | null; pais: string | null } | null;
+  producto: { nombre: string; nombre_documentos: string | null; partida_arancelaria: string | null; presentacion: string | null } | null;
+  lugar: { nombre: string; ciudad: string | null; pais: string | null; tipo: string | null } | null;
 }
 
 const PAISES: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile', AR: 'Argentina', BR: 'Brasil', PY: 'Paraguay' };
@@ -32,7 +32,7 @@ export async function cargarCotizacionImpresa(id: string) {
   const supabase = await crearClienteServidor();
   const [{ data }, { data: desc }, { data: exportadorActual }] = await Promise.all([
     supabase.from('cotizaciones')
-      .select('*, cliente:clientes(razon_social, nit_ruc, pais, direccion), producto:productos(nombre, partida_arancelaria, presentacion), lugar:ubicaciones(nombre, ciudad, pais)')
+      .select('*, cliente:clientes(razon_social, nit_ruc, pais, direccion), producto:productos(nombre, nombre_documentos, partida_arancelaria, presentacion), lugar:ubicaciones(nombre, ciudad, pais, tipo)')
       .eq('id', id).maybeSingle(),
     supabase.from('cotizacion_descuentos').select('concepto, tipo, valor').eq('cotizacion_id', id).order('orden'),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
@@ -45,7 +45,8 @@ export async function cargarCotizacionImpresa(id: string) {
   return {
     c,
     descuentos: ((desc ?? []) as Descuento[]).map((d) => ({ ...d, valor: Number(d.valor) })),
-    exportador: (c.exportador ?? exportadorActual ?? {}) as Record<string, string>,
+    // Los datos congelados al emitir mandan; los campos que se agregaron después (ABA, documentos) salen de la configuración actual.
+    exportador: { ...((exportadorActual ?? {}) as Record<string, string>), ...((c.exportador ?? {}) as Record<string, string>) },
     ficha: (ficha ?? null) as FichaEspecificacion | null,
   };
 }

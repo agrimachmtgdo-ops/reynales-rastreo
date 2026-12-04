@@ -7,6 +7,7 @@ import { formatoFecha } from '@/lib/pedidos';
 import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion, estadoVisible, hoyLaPaz, precioNeto } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, fechaLarga, montoEnLetras, nombrePais } from '@/lib/cotizacionesImpresion';
+import { cantidadSacos, DOCUMENTOS_ENTREGA_DEFECTO, lugarCarga, lugarCompleto, plantaCorta, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,15 +35,22 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
   const simbolo = c.moneda === 'USD' ? 'US$' : 'Bs';
   const pago = textoPago(c);
   const tol = c.tolerancia_pct != null ? Number(c.tolerancia_pct) : null;
-  const producto = c.producto?.nombre ?? '';
+  const producto = c.producto?.nombre_documentos || c.producto?.nombre || '';
+  const nombreCorto = c.producto?.nombre ?? producto;
+  const recoge = recogeElComprador(c.incoterm);
+  const envase = c.presentacion ?? c.producto?.presentacion ?? null;
+  const sacos = cantidadSacos(envase, ton);
   const valores: Record<string, string> = {
     recargo_pct_semana: c.recargo_pct_semana != null ? cifra(Number(c.recargo_pct_semana), 1) : '—',
     recargo_tope_pct: c.recargo_tope_pct != null ? cifra(Number(c.recargo_tope_pct), 1) : '—',
     producto, incoterm: c.incoterm, cliente: c.cliente?.razon_social ?? '',
   };
-  const llenar = (t: string) => t.replace(/\{(\w+)\}/g, (m, k: string) => valores[k] ?? m);
-  const lugar = c.lugar ? `${c.lugar.nombre}${c.lugar.ciudad && !c.lugar.nombre.includes(c.lugar.ciudad) ? `, ${c.lugar.ciudad}` : ''}` : '';
-  const clausulas = plantilla?.clausulas ?? [];
+  // El recargo por retraso en el recojo solo corre cuando el comprador recoge (EXW, FCA): si no, se quita esa frase de la cláusula.
+  const sinRecargo = (t: string) => (recoge ? t : t.split(/(?<=\.)\s+/).filter((f) => !f.includes('{recargo_')).join(' '));
+  const llenar = (t: string) => sinRecargo(t).replace(/\{(\w+)\}/g, (m, k: string) => valores[k] ?? m);
+  const lugar = lugarCompleto(c.lugar);
+  const planta = lugarCarga(e);
+  const clausulas = (plantilla?.clausulas ?? []).filter((x) => sinRecargo(x.texto).trim() !== '');
   const tieneClausula = (t: string) => clausulas.some((x) => x.titulo.toLowerCase() === t);
   const fecha = c.aprobada_en ?? new Date().toISOString();
 
@@ -75,14 +83,14 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
           <img src="/logo.png" alt="Industrias Reynales" className="logo-documento" />
           <div className="numero-documento">
             <strong className="titulo-contrato">CONTRATO DE COMPRAVENTA INTERNACIONAL</strong>
-            <strong className="titulo-contrato">DE {producto.toUpperCase()} N.º {numero}</strong>
+            <strong className="titulo-contrato">DE {nombreCorto.toUpperCase()} N.º {numero}</strong>
             <span>{e.lugar_emision ? `${e.lugar_emision}, ` : ''}{fechaLarga(fecha)}</span>
           </div>
         </header>
 
         <div className="introduccion-contrato">
           <p>Señores: {[c.cliente?.razon_social, c.cliente?.direccion, nombrePais(c.cliente?.pais)].filter(Boolean).join(' · ')}</p>
-          <p>Conforme a nuestro cierre de negocio, confirmamos la venta de {producto.toLowerCase()} según factura proforma N.º {codigo}
+          <p>Conforme a nuestro cierre de negocio, confirmamos la venta de {producto.charAt(0).toLowerCase() + producto.slice(1)} según factura proforma N.º {codigo}
             {c.version > 1 ? ` v${c.version}` : ''} de fecha {formatoFecha(c.emitida_en.slice(0, 10))}, conforme a Incoterms® 2020 y las siguientes condiciones:</p>
         </div>
 
@@ -93,13 +101,15 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
           {!tieneClausula('características') && (
             <div><dt>CARACTERÍSTICAS</dt><dd>{ficha ? `Según ficha técnica adjunta ${ficha.codigo}, versión ${ficha.version}.` : 'Según especificación acordada entre las partes.'}</dd></div>
           )}
-          <div><dt>ENVASES</dt><dd>{c.presentacion ?? c.producto?.presentacion ?? '—'}</dd></div>
-          <div><dt>CANTIDAD</dt><dd>{cifra(ton)} TM{tol != null ? ` (tolerancia ± ${cifra(tol, 1)} %)` : ''}</dd></div>
-          <div><dt>TÉRMINO DE VENTA</dt><dd>{c.incoterm} {lugar}, Incoterms® 2020</dd></div>
+          <div><dt>ENVASES</dt><dd>{envase ?? '—'}{sacos != null ? ` · ${sacos.toLocaleString('es-BO')} sacos` : ''}</dd></div>
+          <div><dt>CANTIDAD</dt><dd>{cifra(ton)} TM · {textoTolerancia(tol)}</dd></div>
+          <div><dt>TÉRMINO DE VENTA</dt><dd>{c.incoterm} {lugar}, Incoterms® 2020. {textoRiesgo(c.incoterm, lugar, plantaCorta(e))}</dd></div>
+          <div><dt>LUGAR DE CARGA</dt><dd>{planta}</dd></div>
           <div><dt>PLAZO DE DESPACHO</dt><dd>{c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}</dd></div>
           <div><dt>PRECIO Y VALOR</dt><dd>{simbolo} {cifra(neto)} por TM · Valor total {simbolo} {cifra(total)} ({montoEnLetras(total, c.moneda)})</dd></div>
           <div><dt>FORMA Y CONDICIÓN DE PAGO</dt><dd>{nombreMedio(c.medio_pago)} · {pago.principal}{pago.detalle ? ` · ${pago.detalle}` : ''}</dd></div>
           <div><dt>SEGURO</dt><dd>{nombreSeguro(c.seguro)}</dd></div>
+          {!tieneClausula('documentos que se entregan') && <div><dt>DOCUMENTOS QUE SE ENTREGAN</dt><dd>{e.documentos_entrega || DOCUMENTOS_ENTREGA_DEFECTO}</dd></div>}
           {clausulas.map((x, i) => (
             <div key={i}><dt>{x.titulo.toUpperCase()}</dt>
               <dd>{x.titulo.toLowerCase() === 'características' && ficha ? llenar(x.texto).replace('Según ficha técnica adjunta', `Según ficha técnica adjunta ${ficha.codigo}, versión ${ficha.version}`) : llenar(x.texto)}</dd></div>

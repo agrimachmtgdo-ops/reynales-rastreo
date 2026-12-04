@@ -5035,3 +5035,5 @@ h1 .chip-prioridad { font-size: 13px; }
 .bloqueo-pedido-cot p { margin: 0; font-size: 13px; }
 .bloqueo-pedido-cot .boton[disabled] { background: #eadfd6; border-color: #eadfd6; color: #7a6a5a; cursor: not-allowed; }
 .interruptor-config-cot { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+/* Proforma v3: origen y sacos bajo la descripción y el envase */
+.detalle-origen { display: block; color: #7a6a5a; font-size: 11.5px; }

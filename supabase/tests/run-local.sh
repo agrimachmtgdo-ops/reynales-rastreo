@@ -73,6 +73,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270219000100_coa_cliente.sql ]] && continue
   [[ "$f" == *20270220000100_composicion_tamano.sql ]] && continue
   [[ "$f" == *20270226000100_cotizaciones_controles.sql ]] && continue
+  [[ "$f" == *20270227000100_producto_nombre_documentos.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -633,4 +634,10 @@ echo "→ ida y vuelta de la reversión de los controles de la cotización"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'aprobar_cotizacion' and pronargs = 3" | grep -qx 1
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'cotizaciones' and column_name = 'autorizacion_origen'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270226000100_cotizaciones_controles.sql
+echo "→ nombre del producto en documentos (proforma v3)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270227000100_producto_nombre_documentos.sql
+"${PSQL[@]}" -d "$DB" -f tests/162_producto_nombre_documentos.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270227000100_producto_nombre_documentos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'productos' and column_name = 'nombre_documentos'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270227000100_producto_nombre_documentos.sql
 echo "✔ Todas las pruebas pasaron"
