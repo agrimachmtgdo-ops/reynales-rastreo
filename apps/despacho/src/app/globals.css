@@ -3584,6 +3584,11 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .muestras-aflatoxinas .nombre-etapa { font-weight: 700; color: var(--cafe); }
 @media (max-width: 560px) { .muestras-aflatoxinas ul { grid-template-columns: 1fr; } }
 .aviso-plantilla { background: #eef7f1; border-left: 4px solid var(--verde); padding: 10px 12px; border-radius: 6px; margin: 8px 0 12px; }
+.clases-plantilla { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.clases-plantilla span { padding: 2px 10px; border: 1px solid #b7dcc4; border-radius: 999px; background: var(--blanco); color: #0b4d26; font-size: 13px; font-weight: 600; }
+.clases-plantilla span.elegida { background: #fff4d1; border-color: #b98a00; color: #5a3d00; }
+.limite-pendiente { display: grid; justify-items: start; gap: 2px; }
+.aviso-sin-limite { background: #fff8e1; border-left: 4px solid var(--dorado); padding: 8px 12px; border-radius: 6px; margin: 6px 0 10px; font-size: 14px; }
 .leyenda-reglas { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 4px 0 8px; font-size: 13.5px; }
 .form-calidad { display: grid; gap: 12px; margin-top: 10px; }
 .form-calidad label { display: flex; flex-direction: column; gap: 6px; }
