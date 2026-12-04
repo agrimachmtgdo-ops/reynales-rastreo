@@ -1,0 +1,249 @@
+import Link from 'next/link';
+import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import FormularioPrecio from '@/componentes/FormularioPrecio';
+import { formatoFecha, INCOTERMS } from '@/lib/pedidos';
+import { celdaPrecio, columnasIncoterm, DIAS_AVISO, diaMes, estaVigente, margen, montoUsd, type Celda, type PrecioRef } from '@/lib/precios';
+import { cerrarPrecioReferencia, guardarPrecioReferencia, quitarPrecioReferencia } from '../pedidos/cotizaciones/acciones';
+
+const FILTROS = [['', 'Todos'], ['vigentes', 'Vigentes'], ['vencer', 'Por vencer'], ['sin', 'Sin precio']] as const;
+export type Producto = { id: string; nombre: string; presentacion: string | null };
+
+/** Pantalla del módulo Precios con los datos ya leídos (la página los trae de Supabase). */
+export default function VistaPrecios({ productos, precios, nombres, tc, edita, veCostos, hoy, sp }: {
+  productos: Producto[];
+  precios: PrecioRef[];
+  /** Nombre de quien cargó cada precio, por id de usuario. */
+  nombres: Record<string, string>;
+  tc: { fecha: string; bs_por_usd: number } | null;
+  edita: boolean;
+  veCostos: boolean;
+  hoy: string;
+  sp: Record<string, string | undefined>;
+}) {
+  const columnas = columnasIncoterm(precios);
+  const quien = new Map(Object.entries(nombres));
+  const celdas = new Map<string, Celda>();
+  for (const p of productos) {
+    for (const i of columnas) celdas.set(`${p.id}|${i}`, celdaPrecio(precios.filter((x) => x.producto_id === p.id && x.incoterm === i), hoy));
+  }
+  const celdasDe = (p: Producto) => columnas.map((i) => celdas.get(`${p.id}|${i}`)!);
+  const tieneVigente = (p: Producto) => celdasDe(p).some((c) => c.estado === 'vigente' || c.estado === 'vence');
+  const conVigente = productos.filter(tieneVigente).length;
+  const porVencer = [...celdas.values()].filter((c) => c.estado === 'vence').length;
+  const sinPrecio = productos.length - conVigente;
+
+  const ver = FILTROS.some(([v]) => v === sp.ver) ? sp.ver ?? '' : '';
+  const q = (sp.q ?? '').trim().toLowerCase();
+  const filas = productos.filter((p) => {
+    if (q && !`${p.nombre} ${p.presentacion ?? ''}`.toLowerCase().includes(q)) return false;
+    if (ver === 'vigentes') return tieneVigente(p);
+    if (ver === 'vencer') return celdasDe(p).some((c) => c.estado === 'vence');
+    if (ver === 'sin') return !tieneVigente(p);
+    return true;
+  });
+
+  const enlace = (cambios: Record<string, string | null>) => {
+    const u = new URLSearchParams();
+    const base: Record<string, string | undefined> = { q: sp.q, ver, p: sp.p, i: sp.i, nuevo: sp.nuevo };
+    for (const [k, v] of Object.entries({ ...base, ...cambios })) if (v) u.set(k, v);
+    const t = u.toString();
+    return t ? `/precios?${t}` : '/precios';
+  };
+
+  const elegido = productos.find((p) => p.id === sp.p) ?? null;
+  const incotermElegido = elegido && sp.i && columnas.includes(sp.i) ? sp.i : null;
+  const celdaElegida = elegido && incotermElegido ? celdas.get(`${elegido.id}|${incotermElegido}`)! : null;
+
+  return (
+    <div className="pagina-pedidos pagina-precios">
+      <div className="cabecera-pagina">
+        <div>
+          <h1>Precios</h1>
+          <p className="ayuda">Precio de lista y piso por producto e Incoterm, en USD por tonelada. La cotización toma el precio vigente el día que se emite.</p>
+        </div>
+        <div className="botones">
+          <a className="boton secundario" href="/precios/exportar">Excel</a>
+          {edita && <Link className="boton" href={`${enlace({ p: null, i: null, nuevo: '1' })}#panel-precio`}>+ Cargar precio</Link>}
+        </div>
+      </div>
+
+      <div className="cifras-pedidos cifras-precios" role="status">
+        <div className="cifra-pedido">
+          <span className="cifra-titulo">Productos con precio vigente</span>
+          <strong>{conVigente} de {productos.length}</strong>
+          <span className="cifra-detalle">En al menos un Incoterm</span>
+        </div>
+        <div className={`cifra-pedido${porVencer > 0 ? ' cifra-dorada' : ''}`}>
+          <span className="cifra-titulo">Vencen en {DIAS_AVISO} días</span>
+          <strong>{porVencer}</strong>
+          <span className="cifra-detalle">{porVencer > 0 ? <Link href={enlace({ ver: 'vencer' })}>Ver cuáles</Link> : 'Ninguno por vencer'}</span>
+        </div>
+        <div className={`cifra-pedido${sinPrecio > 0 ? ' cifra-alerta' : ' cifra-bien'}`}>
+          <span className="cifra-titulo">Sin precio</span>
+          <strong>{sinPrecio}</strong>
+          <span className="cifra-detalle">{sinPrecio > 0 ? 'La cotización no muestra lista ni piso' : 'Todos tienen precio'}</span>
+        </div>
+        {veCostos && (
+          <div className="cifra-pedido">
+            <span className="cifra-titulo">Tipo de cambio{tc && tc.fecha !== hoy ? ` del ${formatoFecha(tc.fecha)}` : ' de hoy'}</span>
+            <strong>{tc ? `${Number(tc.bs_por_usd).toLocaleString('es-BO')} Bs` : '—'}</strong>
+            <span className="cifra-detalle">{tc?.fecha === hoy ? 'Por cada dólar' : <Link href="/reportes/costos">Cargar el de hoy</Link>}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="cuerpo-precios">
+        <section className="tarjeta tarjeta-tabla-pedidos">
+          <FiltrosAutomaticos className="filtros-pedidos">
+            <label className="buscador-pedidos">
+              <span className="solo-lector">Buscar</span>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3" /></svg>
+              <input name="q" type="search" defaultValue={sp.q ?? ''} placeholder="Buscar producto…" />
+            </label>
+            {ver && <input type="hidden" name="ver" value={ver} />}
+            <nav className="segmento-estado" aria-label="Estado de los precios">
+              {FILTROS.map(([v, nombre]) => (
+                <Link key={v} href={enlace({ ver: v || null })} className={ver === v ? 'activo' : undefined} aria-current={ver === v ? 'true' : undefined}>{nombre}</Link>
+              ))}
+            </nav>
+          </FiltrosAutomaticos>
+
+          {filas.length === 0 ? (
+            <p className="vacio-pedidos">{productos.length === 0 ? 'No hay productos terminados activos en Catálogos.' : 'Ningún producto coincide con los filtros.'}</p>
+          ) : (
+            <div className="tabla-desplazable">
+              <table className="tabla-precios">
+                <thead>
+                  <tr><th>Producto</th>{columnas.map((i) => <th key={i}>{i} · USD/t</th>)}</tr>
+                </thead>
+                <tbody>
+                  {filas.map((p) => {
+                    const sinNada = !tieneVigente(p);
+                    return (
+                      <tr key={p.id} className={sinNada ? 'fila-sin-precio' : undefined}>
+                        <th scope="row">
+                          <strong>{p.nombre}</strong>
+                          <span className="sub-celda">{sinNada ? 'Sin precio vigente' : p.presentacion ?? ''}</span>
+                        </th>
+                        {columnas.map((i) => {
+                          const c = celdas.get(`${p.id}|${i}`)!;
+                          const activa = elegido?.id === p.id && incotermElegido === i;
+                          return (
+                            <td key={i}>
+                              <Link href={`${enlace({ p: p.id, i, nuevo: null })}#panel-precio`} scroll={false}
+                                className={`celda-precio celda-precio-${c.estado}${activa ? ' activa' : ''}`} aria-current={activa ? 'true' : undefined}>
+                                {c.estado === 'sin' ? (
+                                  <>
+                                    <span className="celda-precio-monto">Sin precio</span>
+                                    <span className="celda-precio-estado">{edita ? '+ Cargar' : 'Consultar a gerencia'}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span className="celda-precio-monto">Lista {montoUsd(c.precio!.precio_lista)} · Piso {montoUsd(c.precio!.precio_piso)}</span>
+                                    <span className="celda-precio-estado">
+                                      {c.estado === 'vence' ? `Vence ${diaMes(c.precio!.vigente_hasta!)}`
+                                        : c.estado === 'proximo' ? `Rige desde ${diaMes(c.precio!.vigente_desde)}`
+                                          : `Vigente desde ${diaMes(c.precio!.vigente_desde)}`}
+                                    </span>
+                                  </>
+                                )}
+                              </Link>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="ayuda pie-precios">
+            Haga clic en una celda para ver su historial{edita ? ' o cargar un precio nuevo' : ''}.
+            {!edita && ' Solo administración y gerencia cambian los precios.'}
+          </p>
+        </section>
+
+        <aside className="tarjeta panel-precio" id="panel-precio" aria-label="Detalle del precio">
+          {celdaElegida && elegido && incotermElegido ? (
+            <>
+              <div className="panel-precio-titulo">
+                <span className="sub-celda">{incotermElegido}</span>
+                <h2>{elegido.nombre}</h2>
+                <Link className="boton-enlace" href={enlace({ p: null, i: null })} scroll={false}>Cerrar</Link>
+              </div>
+              {celdaElegida.estado === 'vigente' || celdaElegida.estado === 'vence' ? (
+                <div className={`precio-vigente${celdaElegida.estado === 'vence' ? ' por-vencer' : ''}`}>
+                  <span>Precio vigente desde {formatoFecha(celdaElegida.precio!.vigente_desde)}{celdaElegida.precio!.vigente_hasta ? ` hasta ${formatoFecha(celdaElegida.precio!.vigente_hasta)}` : ''}</span>
+                  <strong>USD {montoUsd(celdaElegida.precio!.precio_lista)} /t</strong>
+                  <span>Piso USD {montoUsd(celdaElegida.precio!.precio_piso)} /t{margen(celdaElegida.precio) != null && ` · margen para negociar USD ${montoUsd(margen(celdaElegida.precio))} /t`}</span>
+                </div>
+              ) : (
+                <div className="precio-vigente sin-precio">
+                  <span>{celdaElegida.estado === 'proximo' ? `Sin precio hoy; rige uno desde ${formatoFecha(celdaElegida.precio!.vigente_desde)}.` : 'Sin precio vigente.'}</span>
+                  <span>La cotización de este producto en {incotermElegido} no muestra lista ni piso.</span>
+                </div>
+              )}
+
+              {edita && (
+                <div className="panel-precio-bloque">
+                  <h3>Nuevo precio</h3>
+                  <FormularioPrecio key={`${elegido.id}|${incotermElegido}|${celdaElegida.historial[0]?.id ?? ''}`} accion={guardarPrecioReferencia} hoy={hoy}
+                    fijo={{ producto: elegido.id, incoterm: incotermElegido }}
+                    actual={celdaElegida.estado === 'vigente' || celdaElegida.estado === 'vence' ? { lista: celdaElegida.precio!.precio_lista, piso: celdaElegida.precio!.precio_piso } : null} />
+                </div>
+              )}
+
+              <div className="panel-precio-bloque">
+                <h3>Historial</h3>
+                {celdaElegida.historial.length === 0 ? <p className="sub-celda">Todavía no se cargó ningún precio.</p> : (
+                  <ul className="historial-precios">
+                    {celdaElegida.historial.map((x) => {
+                      const estado = x.vigente_desde > hoy ? 'proximo' : estaVigente(x, hoy) ? 'vigente' : 'vencido';
+                      return (
+                        <li key={x.id} className={estado === 'vencido' ? 'pasado' : undefined}>
+                          <div>
+                            <strong>{formatoFecha(x.vigente_desde)} · Lista {montoUsd(x.precio_lista)} · Piso {montoUsd(x.precio_piso)}</strong>
+                            <span className="sub-celda">{[x.creado_por ? quien.get(x.creado_por) || 'Usuario' : null, x.nota].filter(Boolean).join(' · ') || 'Sin motivo anotado'}</span>
+                            {edita && estado !== 'vencido' && (
+                              <div className="acciones-precio">
+                                <details className="cerrar-precio">
+                                  <summary>{x.vigente_hasta ? 'Cambiar fecha de fin' : 'Poner fecha de fin'}</summary>
+                                  <FormularioAccion accion={cerrarPrecioReferencia.bind(null, x.id)} boton="Guardar" claseBoton="boton secundario boton-chico" clase="form-precio-ref">
+                                    <input name="hasta" type="date" aria-label="Vigente hasta" defaultValue={x.vigente_hasta ?? ''} min={x.vigente_desde} />
+                                  </FormularioAccion>
+                                </details>
+                                {estado === 'proximo' && (
+                                  <FormularioAccion accion={quitarPrecioReferencia.bind(null, x.id)} boton="Quitar" claseBoton="boton-enlace" confirmar="¿Quitar este precio que todavía no rige?">{null}</FormularioAccion>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          <span className={`chip-precio chip-precio-${estado}`}>
+                            {estado === 'vigente' ? 'Vigente' : estado === 'proximo' ? 'Próximo' : x.vigente_hasta ? `hasta ${diaMes(x.vigente_hasta)}` : 'Vencido'}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </>
+          ) : edita && sp.nuevo ? (
+            <>
+              <div className="panel-precio-titulo"><h2>Cargar precio</h2></div>
+              <p className="ayuda">Elija el producto y el Incoterm. Si ya había un precio abierto, se cierra solo el día antes del nuevo.</p>
+              <FormularioPrecio accion={guardarPrecioReferencia} hoy={hoy} productos={productos.map((p) => ({ id: p.id, nombre: p.nombre }))} incoterms={[...INCOTERMS]} />
+            </>
+          ) : (
+            <div className="panel-precio-vacio">
+              <h2>Detalle del precio</h2>
+              <p className="ayuda">Haga clic en una celda de la tabla para ver el precio vigente, el margen para negociar y su historial{edita ? ', o para cargar un precio nuevo' : ''}.</p>
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

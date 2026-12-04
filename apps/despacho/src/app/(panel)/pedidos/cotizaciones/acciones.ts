@@ -236,7 +236,7 @@ export async function guardarPrecioReferencia(_: Resultado | null, f: FormData):
     p_producto: producto, p_incoterm: incoterm, p_lista: lista, p_piso: piso, p_desde: desde, p_hasta: hasta, p_nota: texto(f, 'nota'),
   });
   if (error) return { ok: false, mensaje: amable(error.message) };
-  revalidatePath('/pedidos/cotizaciones/configuracion');
+  revalidatePath('/precios');
   return { ok: true, mensaje: 'Precio guardado. Las cotizaciones lo toman desde la fecha indicada.' };
 }
 
@@ -245,7 +245,7 @@ export async function cerrarPrecioReferencia(id: string, _: Resultado | null, f:
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('cerrar_precio_referencia', { p_id: id, p_hasta: texto(f, 'hasta') });
   if (error) return { ok: false, mensaje: amable(error.message) };
-  revalidatePath('/pedidos/cotizaciones/configuracion');
+  revalidatePath('/precios');
   return { ok: true, mensaje: 'Vigencia actualizada.' };
 }
 
@@ -254,7 +254,7 @@ export async function quitarPrecioReferencia(id: string, _: Resultado | null, __
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('quitar_precio_referencia', { p_id: id });
   if (error) return { ok: false, mensaje: amable(error.message) };
-  revalidatePath('/pedidos/cotizaciones/configuracion');
+  revalidatePath('/precios');
   return { ok: true, mensaje: 'Precio quitado.' };
 }
 

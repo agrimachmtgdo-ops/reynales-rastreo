@@ -14,6 +14,7 @@ const ICONOS: Record<string, React.ReactNode> = {
   recepciones: <><path d="M2 7h11v9H2z" /><path d="M13 10h4l3 3v3h-7" /><circle cx="6" cy="17.5" r="1.8" /><circle cx="16" cy="17.5" r="1.8" /><path d="M7.5 4v5M5.5 7l2 2 2-2" /></>,
   turnos: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l3 2M9 2h6" /></>,
   produccion: <><path d="M3 20V10l5 3v-3l5 3V6h3l1 4h4v10z" /><path d="M7 17h2M12 17h2M17 17h1" /></>,
+  precios: <><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,
   reportes: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
   catalogos: <><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5M8 7h7" /></>,
   usuarios: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.9 2.6 2.7 3 5.2" /></>,
@@ -53,10 +54,15 @@ const GRUPOS: Grupo[] = [
 /** En el celular, la barra inferior muestra estos cuatro y «Más» para el resto. */
 const EN_BARRA = ['/', '/pedidos', '/programa', '/misiones'];
 
-function gruposPara(esAdmin: boolean): Grupo[] {
-  if (!esAdmin) return GRUPOS;
+/** Opciones según el perfil: «Precios» para quien ve precios (administrador, gerencia, comercial) y «Usuarios» solo para el administrador. */
+function gruposPara(esAdmin: boolean, vePrecios: boolean): Grupo[] {
   const ultimo = GRUPOS.at(-1)!;
-  return [...GRUPOS.slice(0, -1), { ...ultimo, enlaces: [...ultimo.enlaces, { href: '/usuarios', texto: 'Usuarios', icono: 'usuarios' }] }];
+  const enlaces: Enlace[] = [
+    ...(vePrecios ? [{ href: '/precios', texto: 'Precios', icono: 'precios' } as Enlace] : []),
+    ...ultimo.enlaces,
+    ...(esAdmin ? [{ href: '/usuarios', texto: 'Usuarios', icono: 'usuarios' } as Enlace] : []),
+  ];
+  return [...GRUPOS.slice(0, -1), { ...ultimo, enlaces }];
 }
 
 function esActivo(ruta: string, href: string) {
@@ -74,11 +80,11 @@ function Icono({ nombre }: { nombre: keyof typeof ICONOS }) {
 }
 
 /** Menú lateral (computadora): marca la sección en la que está el usuario. */
-export default function Navegacion({ esAdmin = false }: { esAdmin?: boolean }) {
+export default function Navegacion({ esAdmin = false, vePrecios = false }: { esAdmin?: boolean; vePrecios?: boolean }) {
   const ruta = usePathname();
   return (
     <nav aria-label="Menú principal" className="menu-lateral">
-      {gruposPara(esAdmin).map((g) => (
+      {gruposPara(esAdmin, vePrecios).map((g) => (
         <div key={g.titulo} className="grupo-lateral">
           <span className="titulo-grupo">{g.titulo}</span>
           {g.enlaces.map((e) => {
@@ -97,11 +103,11 @@ export default function Navegacion({ esAdmin = false }: { esAdmin?: boolean }) {
 }
 
 /** Barra inferior (celular): cuatro secciones y «Más», que abre el resto del menú y la cuenta. */
-export function BarraInferior({ esAdmin = false, children }: { esAdmin?: boolean; children?: React.ReactNode }) {
+export function BarraInferior({ esAdmin = false, vePrecios = false, children }: { esAdmin?: boolean; vePrecios?: boolean; children?: React.ReactNode }) {
   const ruta = usePathname();
   const [abierto, setAbierto] = useState(false);
   useEffect(() => setAbierto(false), [ruta]);
-  const todos = gruposPara(esAdmin).flatMap((g) => g.enlaces);
+  const todos = gruposPara(esAdmin, vePrecios).flatMap((g) => g.enlaces);
   const fijos = todos.filter((e) => EN_BARRA.includes(e.href));
   const resto = todos.filter((e) => !EN_BARRA.includes(e.href));
   const masActivo = resto.some((e) => esActivo(ruta, e.href));
