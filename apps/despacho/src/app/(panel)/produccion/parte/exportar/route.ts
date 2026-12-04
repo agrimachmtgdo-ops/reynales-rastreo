@@ -19,7 +19,7 @@ export async function GET(peticion: Request) {
     supabase.rpc('balance_dia', { p_fecha: fecha }),
     supabase.from('partes_diarios').select(SELECT_PARTE).eq('fecha', fecha).maybeSingle(),
   ]);
-  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
+  if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: error.code === '42501' ? 403 : 500 });
   const parte = fila as unknown as ParteDiario | null;
   const aprobado = parte?.estado === 'aprobado';
   const lineas = (aprobado ? parte!.copia.lineas : (bal ?? [])) as Balance[];

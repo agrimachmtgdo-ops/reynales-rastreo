@@ -57,17 +57,19 @@ const GRUPOS: Grupo[] = [
 const EN_BARRA = ['/', '/pedidos', '/programa', '/misiones'];
 
 /** Opciones según el perfil: «Precios» para quien ve precios (administrador, gerencia, comercial), «Tipo de cambio» para todos y «Usuarios» solo para el administrador. */
-function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false): Grupo[] {
+function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false, veBalance = true): Grupo[] {
   // La cuenta «planta» (de las líneas) solo registra turnos.
   if (soloPlanta) return [{ titulo: 'Planta', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }] }];
-  const ultimo = GRUPOS.at(-1)!;
+  // El parte diario es el balance del día: solo administrador, producción y gerencia (T1a).
+  const grupos = veBalance ? GRUPOS : GRUPOS.map((g) => ({ ...g, enlaces: g.enlaces.filter((e) => e.href !== '/produccion/parte') }));
+  const ultimo = grupos.at(-1)!;
   const enlaces: Enlace[] = [
     ...(vePrecios ? [{ href: '/precios', texto: 'Precios', icono: 'precios' } as Enlace] : []),
     { href: '/tipo-cambio', texto: 'Tipo de cambio', icono: 'tipoCambio' },
     ...ultimo.enlaces,
     ...(esAdmin ? [{ href: '/usuarios', texto: 'Usuarios', icono: 'usuarios' } as Enlace] : []),
   ];
-  return [...GRUPOS.slice(0, -1), { ...ultimo, enlaces }];
+  return [...grupos.slice(0, -1), { ...ultimo, enlaces }];
 }
 
 function esActivo(ruta: string, href: string) {
@@ -87,11 +89,11 @@ function Icono({ nombre }: { nombre: keyof typeof ICONOS }) {
 }
 
 /** Menú lateral (computadora): marca la sección en la que está el usuario. */
-export default function Navegacion({ esAdmin = false, vePrecios = false, soloPlanta = false }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean }) {
+export default function Navegacion({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean }) {
   const ruta = usePathname();
   return (
     <nav aria-label="Menú principal" className="menu-lateral">
-      {gruposPara(esAdmin, vePrecios, soloPlanta).map((g) => (
+      {gruposPara(esAdmin, vePrecios, soloPlanta, veBalance).map((g) => (
         <div key={g.titulo} className="grupo-lateral">
           <span className="titulo-grupo">{g.titulo}</span>
           {g.enlaces.map((e) => {
@@ -110,11 +112,11 @@ export default function Navegacion({ esAdmin = false, vePrecios = false, soloPla
 }
 
 /** Barra inferior (celular): cuatro secciones y «Más», que abre el resto del menú y la cuenta. */
-export function BarraInferior({ esAdmin = false, vePrecios = false, soloPlanta = false, children }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; children?: React.ReactNode }) {
+export function BarraInferior({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true, children }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean; children?: React.ReactNode }) {
   const ruta = usePathname();
   const [abierto, setAbierto] = useState(false);
   useEffect(() => setAbierto(false), [ruta]);
-  const todos = gruposPara(esAdmin, vePrecios, soloPlanta).flatMap((g) => g.enlaces);
+  const todos = gruposPara(esAdmin, vePrecios, soloPlanta, veBalance).flatMap((g) => g.enlaces);
   const enBarra = soloPlanta ? ['/planta'] : EN_BARRA;
   const fijos = todos.filter((e) => enBarra.includes(e.href));
   const resto = todos.filter((e) => !enBarra.includes(e.href));

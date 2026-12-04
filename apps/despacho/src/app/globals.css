@@ -5733,6 +5733,9 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .bl-tabla tr.bl-aviso td { background: #fff8e6; }
 .bl-tabla tr.bl-aviso td small { color: #8a5a00; }
 .bl-avisos li.bl-aviso-tipo { color: #8a5a00; font-weight: 600; }
+.bl-avisos li.bl-aviso-error { color: #b3261e; font-weight: 700; }
+.bl-tabla tr.bl-informativa td { color: #7a7a7a; }
+.bl-tabla-cabeza h2 .bl-obs { margin-left: 8px; vertical-align: middle; }
 .bl-linea-param { margin: 0 0 8px; }
 @media (max-width: 700px) {
   .bl-resumen { flex-wrap: wrap; }

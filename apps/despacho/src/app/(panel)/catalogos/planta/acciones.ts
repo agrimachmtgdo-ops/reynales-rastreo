@@ -46,7 +46,12 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
       if (tol !== null && (Number.isNaN(tol) || tol < 0 || tol > 20)) return { mensaje: 'La tolerancia va de 0 a 20 %.', campo: 'tolerancia_pct' };
       return {
         tabla: 'etapas_planta',
-        datos: { orden, nombre, medicion: texto(f, 'medicion') ?? 'estimado', tolerancia_pct: tol, ...(nuevo ? { linea_id: texto(f, 'linea_id') } : activo) },
+        datos: {
+          orden, nombre, medicion: texto(f, 'medicion') ?? 'estimado', tolerancia_pct: tol,
+          // T1a: dónde se mide la humedad que usa el balance en base seca.
+          humedad_entrada: casilla(f, 'humedad_entrada'), humedad_salida: casilla(f, 'humedad_salida'),
+          ...(nuevo ? { linea_id: texto(f, 'linea_id') } : activo),
+        },
       };
     }
     case 'equipos': {
@@ -158,16 +163,23 @@ export async function guardarJefeTurno(id: string | null, _: Resultado | null, f
   return { ok: true, mensaje: 'Jefe de turno agregado. Ya puede firmar los turnos con su PIN.' };
 }
 
-/** Tolerancia del balance y fin de la observación de una línea (Fase 3a). */
+/** Tolerancias del balance (turno, día y semana, T1a) y fin de la observación de una línea. */
 export async function guardarBalanceLinea(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  const tol = numero(f, 'tolerancia_balance_pct');
-  if (tol === null || Number.isNaN(tol) || tol < 0.1 || tol > 10) {
-    return { ok: false, mensaje: 'La tolerancia va de 0,1 a 10 %.', campo: 'tolerancia_balance_pct', errorCampo: 'De 0,1 a 10.' };
+  const tols: Record<string, number> = {};
+  for (const campo of ['tolerancia_turno_pct', 'tolerancia_dia_pct', 'tolerancia_balance_pct']) {
+    const v = numero(f, campo);
+    if (v === null || Number.isNaN(v) || v < 0.1 || v > 10) {
+      return { ok: false, mensaje: 'Cada tolerancia va de 0,1 a 10 %.', campo, errorCampo: 'De 0,1 a 10.' };
+    }
+    tols[campo] = v;
   }
   const hasta = texto(f, 'observacion_hasta');
   if (hasta && !/^\d{4}-\d{2}-\d{2}$/.test(hasta)) return { ok: false, mensaje: 'Revise la fecha.', campo: 'observacion_hasta' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('guardar_balance_linea', { p_linea: lineaId, p_tolerancia: tol, p_observacion_hasta: hasta });
+  const { error } = await supabase.rpc('guardar_balance_linea', {
+    p_linea: lineaId, p_tol_turno: tols.tolerancia_turno_pct, p_tol_dia: tols.tolerancia_dia_pct,
+    p_tol_semana: tols.tolerancia_balance_pct, p_observacion_hasta: hasta,
+  });
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/catalogos/planta');
   return { ok: true, mensaje: 'Balance guardado.' };

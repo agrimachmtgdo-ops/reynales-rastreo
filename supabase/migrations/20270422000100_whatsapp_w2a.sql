@@ -14,7 +14,7 @@
 --   6. Respuesta útil: la primera respuesta que no sea el mensaje fuera de horario ni una frase de
 --      espera corta («un momento», «ya le aviso»…). Lista editable en configuracion.
 -- Las respuestas del celular siguen contando igual. No borra ni cambia mensajes.
--- Reversión: supabase/revertir/20270421000100_whatsapp_w2a.sql
+-- Reversión: supabase/revertir/20270422000100_whatsapp_w2a.sql
 
 -- ── Configuración ───────────────────────────────────────────────────────────────────────────
 update public.configuracion set valor = '45'::jsonb, actualizado_en = now() where clave = 'whatsapp_escalar_min';

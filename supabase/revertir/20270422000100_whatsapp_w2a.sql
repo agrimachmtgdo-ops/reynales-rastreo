@@ -1,4 +1,4 @@
--- Reversión de 20270421000100_whatsapp_w2a.sql (W2a WhatsApp: turnos, asignación, notas, alertas).
+-- Reversión de 20270422000100_whatsapp_w2a.sql (W2a WhatsApp: turnos, asignación, notas, alertas).
 -- Quita turnos, ausencias, notas, historial de asignaciones, alertas, tipo de contacto y respuesta
 -- útil. Las asignaciones ya hechas en wa_conversaciones se conservan. Se detiene si hay notas
 -- internas, para no perder lo que escribió el equipo (respáldelas y bórrelas antes).

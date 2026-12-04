@@ -42,10 +42,10 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   if (error) return <section className="rp-pagina">{cabecera}<div className="mensaje-error">Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).</div></section>;
   const turnos = (data ?? []) as unknown as TurnoPlanta[];
   const { data: ev } = turnos.length
-    ? await supabase.from('eventos_turno').select('turno_id, tipo, kg, unidades, presentacion, clase, minutos, estimada, anulado_en').in('turno_id', turnos.map((t) => t.id))
+    ? await supabase.from('eventos_turno').select('turno_id, tipo, kg, unidades, presentacion, clase, minutos, estimada, destino, anulado_en').in('turno_id', turnos.map((t) => t.id))
     : { data: [] };
   const cerrados = turnos.filter((t) => t.estado !== 'abierto').map((t) => t.id);
-  const { data: sem } = cerrados.length ? await supabase.rpc('semaforo_turnos', { p_turnos: cerrados }) : { data: [] };
+  const { data: sem } = cerrados.length && permisos.veBalance ? await supabase.rpc('semaforo_turnos', { p_turnos: cerrados }) : { data: [] };
   const semaforoDe = new Map(((sem ?? []) as { turno_id: string; semaforo: Semaforo; diferencia_pct: number | null; en_observacion: boolean }[]).map((x) => [x.turno_id, x]));
   const eventos = (ev ?? []) as unknown as (EventoTurno & { turno_id: string })[];
   const resumenDe = (id: string) => resumenEventos(eventos.filter((e) => e.turno_id === id));
@@ -97,7 +97,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
                 const b = semaforoDe.get(t.id);
                 if (!b) return <small>Al cerrar</small>;
                 return <span className={`rp-pildora ${SEMAFORO[b.semaforo].clase === 'amarillo' ? 'oro' : SEMAFORO[b.semaforo].clase}`} title={b.en_observacion ? 'En observación' : undefined}>
-                  {b.semaforo === 'sin_datos' ? 'Sin datos' : b.semaforo === 'incompleto' ? 'Incompleto' : pct(b.diferencia_pct)}</span>;
+                  {b.semaforo === 'sin_datos' ? 'Sin datos' : b.semaforo === 'incompleto' ? 'Incompleto' : b.semaforo === 'error_datos' ? 'Error de datos' : pct(b.diferencia_pct)}</span>;
               })()}</span>
               <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${est.clase}`}>{est.texto}{t.estado === 'aprobado' && t.aprobador ? ` · ${t.aprobador.nombre}` : ''}</span>
                 {turnoOlvidado(t) && <small className="oro">Sin cerrar a tiempo</small>}</span>

@@ -79,7 +79,7 @@ clientes, las asignadas a él y los números nuevos sin asignar. Logística y al
 ## Reglas de atención (W2a)
 
 Plan de entregas W2: https://claude.ai/artifact/UHGbDg9R4Lgou3UThHF7RL. Migración
-`20270421000100_whatsapp_w2a.sql` (reversión en `supabase/revertir/`). Sin pantallas: la bandeja
+`20270422000100_whatsapp_w2a.sql` (reversión en `supabase/revertir/`). Sin pantallas: la bandeja
 llega en W2b.
 
 | Regla | Dónde |

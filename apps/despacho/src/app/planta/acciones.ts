@@ -79,7 +79,7 @@ export async function aprobarTurno(turnoId: string, _?: Resultado | null, _f?: F
   return { ok: true, mensaje: 'Turno aprobado.' };
 }
 
-/** ADMINISTRADOR: reabre un turno cerrado o aprobado, con motivo. Vuelve a la tableta para corregir. */
+/** ADMINISTRADOR o GERENCIA: reabre un turno cerrado o aprobado, con motivo. Vuelve a la tableta para corregir. */
 export async function reabrirTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const motivo = texto(f, 'motivo');
   if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba por qué se reabre el turno.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
@@ -96,6 +96,8 @@ export interface EventoNuevo {
   uid: string; tipo: 'consumo' | 'merma' | 'parada' | 'humedad' | 'energia' | 'nota';
   kg?: number | null; silo_id?: string | null; lote_id?: string | null; clase?: string | null; etapa_id?: string | null;
   equipo_id?: string | null; motivo_id?: string | null; minutos?: number | null; valor?: number | null; estimada?: boolean; nota?: string | null;
+  /** Merma (T1a): descarte, alimento_animal, harina o reproceso. Sin destino, la base toma el del motivo. */
+  destino?: string | null;
 }
 
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: registra un evento del turno. Un envío repetido (mismo uid) no se duplica. */
