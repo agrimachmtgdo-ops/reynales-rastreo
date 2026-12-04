@@ -37,7 +37,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   if (error) return <section className="rp-pagina">{cabecera}<div className="mensaje-error">Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).</div></section>;
   const turnos = (data ?? []) as unknown as TurnoPlanta[];
   const { data: ev } = turnos.length
-    ? await supabase.from('eventos_turno').select('turno_id, tipo, kg, clase, minutos, estimada, anulado_en').in('turno_id', turnos.map((t) => t.id))
+    ? await supabase.from('eventos_turno').select('turno_id, tipo, kg, unidades, clase, minutos, estimada, anulado_en').in('turno_id', turnos.map((t) => t.id))
     : { data: [] };
   const eventos = (ev ?? []) as unknown as (EventoTurno & { turno_id: string })[];
   const resumenDe = (id: string) => resumenEventos(eventos.filter((e) => e.turno_id === id));
@@ -66,7 +66,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
       <div className="rp-tabla rp-tabla-turnos" role="table" aria-label="Turnos">
         <div className="rp-fila-tabla rp-encabezado" role="row">
           <span role="columnheader">Línea y turno</span><span role="columnheader">Jefe</span><span role="columnheader">Consumido</span>
-          <span role="columnheader">Mermas</span><span role="columnheader">Paradas</span>
+          <span role="columnheader">Envasado</span><span role="columnheader">Mermas</span><span role="columnheader">Paradas</span>
           <span role="columnheader">Estado</span><span role="columnheader"><span className="solo-lector">Acciones</span></span>
         </div>
         {turnos.length === 0 ? (
@@ -80,6 +80,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
                 <small>{t.fecha !== fecha ? `${fechaLarga(t.fecha)} · ` : ''}{horaBolivia(t.abierto_en)}{t.cerrado_en ? ` a ${horaBolivia(t.cerrado_en)}` : ' · abierto'}</small></span>
               <span role="cell" data-etiqueta="Jefe">{t.jefe_apertura?.nombre}{t.jefe_cierre && t.jefe_cierre.nombre !== t.jefe_apertura?.nombre ? <small>Cerró {t.jefe_cierre.nombre}</small> : null}</span>
               <span role="cell" data-etiqueta="Consumido">{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}{r.aditivosKg > 0 ? <small>Aditivos {kgTexto(r.aditivosKg)}</small> : null}</span>
+              <span role="cell" data-etiqueta="Envasado">{kgTexto(r.envasadoKg)}{r.envasadoUnidades > 0 ? <small>{r.envasadoUnidades.toLocaleString('es-BO')} sacos o big bags</small> : null}</span>
               <span role="cell" data-etiqueta="Mermas">{kgTexto(r.mermaKg + r.mermaEstimadaKg)}{r.mermaEstimadaKg > 0 ? <small>{kgTexto(r.mermaEstimadaKg)} estimadas</small> : null}</span>
               <span role="cell" data-etiqueta="Paradas" className={r.paradaMin > 0 ? 'oro' : undefined}>{r.paradaMin} min</span>
               <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${est.clase}`}>{est.texto}{t.estado === 'aprobado' && t.aprobador ? ` · ${t.aprobador.nombre}` : ''}</span>

@@ -74,18 +74,32 @@ export const kwh = (n: number | null | undefined) => (n == null ? '—' : `${Num
 // ---------------------------------------------------------------------------
 // Eventos del turno (Fase 2b)
 // ---------------------------------------------------------------------------
-export type TipoEvento = 'consumo' | 'merma' | 'parada' | 'humedad' | 'energia' | 'nota';
+export type TipoEvento = 'consumo' | 'merma' | 'parada' | 'humedad' | 'energia' | 'nota' | 'envasado' | 'transferencia';
+export type Presentacion = 'saco_50' | 'saco_40' | 'big_bag_1200' | 'granel';
 export type ClaseConsumo = 'materia_prima' | 'aditivo' | 'subproducto';
 
 export interface EventoTurno {
   id: string; turno_id: string; tipo: TipoEvento; kg: number | null; clase: ClaseConsumo | null;
   minutos: number | null; valor: number | null; estimada: boolean; nota: string | null;
-  detalle: { lote_id: string; codigo: string; kg: number; saldo: number }[];
+  /** Consumo: lotes que salieron. Envasado y transferencia: el lote que recibió, con su producto. */
+  detalle: { lote_id: string; codigo: string; kg: number; saldo?: number; producto?: string }[];
   registrado_en: string; anulado_en: string | null; motivo_anulacion: string | null;
+  unidades: number | null; presentacion: Presentacion | null;
   silo?: { codigo: string } | null; etapa?: { nombre: string } | null; equipo?: { nombre: string } | null; motivo?: { nombre: string } | null;
 }
 
 export const SELECT_EVENTO = '*, silo:silos(codigo), etapa:etapas_planta(nombre), equipo:equipos_planta(nombre), motivo:motivos_planta(nombre)';
+
+/** Presentaciones del envasado (kg por saco o big bag; granel se anota en kg). */
+export const PRESENTACIONES: { id: Presentacion; texto: string; kg: number | null; unidad: string }[] = [
+  { id: 'saco_50', texto: 'Saco 50 kg', kg: 50, unidad: 'sacos' },
+  { id: 'saco_40', texto: 'Saco 40 kg', kg: 40, unidad: 'sacos' },
+  { id: 'big_bag_1200', texto: 'Big bag 1.200 kg', kg: 1200, unidad: 'big bags' },
+  { id: 'granel', texto: 'Granel', kg: null, unidad: 'kg' },
+];
+export const presentacionTexto = (p: Presentacion | null | undefined) => PRESENTACIONES.find((x) => x.id === p)?.texto ?? '';
+const unidadTexto = (p: Presentacion | null | undefined, n: number) =>
+  p === 'big_bag_1200' ? (n === 1 ? 'big bag' : 'big bags') : n === 1 ? 'saco' : 'sacos';
 
 /** Qué se registra: el botón de la tableta y su texto. «aditivo» es un consumo de clase aditivo. */
 export const BOTONES_EVENTO = [
@@ -114,17 +128,28 @@ export function textoEvento(e: EventoTurno): { titulo: string; detalle: string }
     case 'humedad': return { titulo: `Humedad · ${Number(e.valor).toLocaleString('es-BO')} %`, detalle: e.etapa?.nombre ?? '' };
     case 'energia': return { titulo: `Energía · ${kwh(e.valor)}`, detalle: e.equipo?.nombre ?? '' };
     case 'nota': return { titulo: 'Nota', detalle: e.nota ?? '' };
+    case 'envasado': return {
+      titulo: e.presentacion === 'granel' || e.unidades == null
+        ? `Envasado · ${n0(Number(e.kg))} kg a granel`
+        : `Envasado · ${n0(e.unidades)} ${unidadTexto(e.presentacion, e.unidades)}${e.presentacion === 'big_bag_1200' ? '' : ` de ${PRESENTACIONES.find((x) => x.id === e.presentacion)?.kg} kg`}`,
+      detalle: [e.detalle[0]?.producto, e.detalle[0] ? `lote ${e.detalle[0].codigo}` : null].filter(Boolean).join(' · '),
+    };
+    case 'transferencia': return {
+      titulo: `Transferencia · ${n0(Number(e.kg))} kg`,
+      detalle: [e.detalle[0]?.producto, e.silo?.codigo, e.detalle[0] ? `lote ${e.detalle[0].codigo}` : null].filter(Boolean).join(' · '),
+    };
   }
 }
 
 export interface ResumenTurno {
   soyaKg: number; aditivosKg: number; subproductoKg: number;
+  envasadoKg: number; envasadoUnidades: number; transferidoKg: number;
   mermaKg: number; mermaEstimadaKg: number; paradaMin: number; paradas: number; eventos: number; anulados: number;
 }
 
 /** Totales del turno sin los eventos anulados (el balance con materia seca llega en la Fase 3). */
-export function resumenEventos(eventos: Pick<EventoTurno, 'tipo' | 'kg' | 'clase' | 'minutos' | 'estimada' | 'anulado_en'>[]): ResumenTurno {
-  const r: ResumenTurno = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0 };
+export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clase' | 'minutos' | 'estimada' | 'anulado_en'> & { unidades?: number | null })[]): ResumenTurno {
+  const r: ResumenTurno = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, transferidoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0 };
   for (const e of eventos) {
     if (e.anulado_en) { r.anulados += 1; continue; }
     r.eventos += 1;
@@ -135,6 +160,11 @@ export function resumenEventos(eventos: Pick<EventoTurno, 'tipo' | 'kg' | 'clase
       else r.soyaKg += kg;
     } else if (e.tipo === 'merma') {
       if (e.estimada) r.mermaEstimadaKg += kg; else r.mermaKg += kg;
+    } else if (e.tipo === 'envasado') {
+      r.envasadoKg += kg;
+      r.envasadoUnidades += Number(e.unidades ?? 0);
+    } else if (e.tipo === 'transferencia') {
+      r.transferidoKg += kg;
     } else if (e.tipo === 'parada') {
       r.paradaMin += Number(e.minutos ?? 0);
       r.paradas += 1;

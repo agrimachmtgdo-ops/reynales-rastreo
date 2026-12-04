@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { leerLecturas, mensajePin, resumenEventos, turnoOlvidado } from '../src/lib/turnos.ts';
+import { leerLecturas, mensajePin, resumenEventos, textoEvento, turnoOlvidado } from '../src/lib/turnos.ts';
 
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.append(k, v); return f; };
 
@@ -34,7 +34,7 @@ test('resumen sin anulados, mermas estimadas aparte', () => {
     { tipo: 'parada', kg: null, clase: null, minutos: 25, estimada: false, anulado_en: null },
     { tipo: 'parada', kg: null, clase: null, minutos: 15, estimada: false, anulado_en: null },
   ]);
-  assert.deepEqual(r, { soyaKg: 6000, aditivosKg: 500, subproductoKg: 0, mermaKg: 38, mermaEstimadaKg: 12, paradaMin: 40, paradas: 2, eventos: 6, anulados: 1 });
+  assert.deepEqual(r, { soyaKg: 6000, aditivosKg: 500, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, transferidoKg: 0, mermaKg: 38, mermaEstimadaKg: 12, paradaMin: 40, paradas: 2, eventos: 6, anulados: 1 });
 });
 
 test('turno olvidado: 2 horas después de su fin', () => {
@@ -47,4 +47,26 @@ test('turno olvidado: 2 horas después de su fin', () => {
   assert.equal(turnoOlvidado(noche, new Date('2027-01-06T11:00:00Z')), false);
   assert.equal(turnoOlvidado(noche, new Date('2027-01-06T12:30:00Z')), true);
   assert.equal(turnoOlvidado({ ...t, estado: 'cerrado' }, new Date('2027-01-09T00:00:00Z')), false);
+});
+
+test('resumen y texto del envasado y la transferencia (F2c)', () => {
+  const base = { clase: null, minutos: null, estimada: false, anulado_en: null };
+  const r = resumenEventos([
+    { ...base, tipo: 'envasado', kg: 6000, unidades: 120 },
+    { ...base, tipo: 'envasado', kg: 3500.5, unidades: null },
+    { ...base, tipo: 'envasado', kg: 2000, unidades: 40, anulado_en: '2027-01-05T10:00:00Z' },
+    { ...base, tipo: 'transferencia', kg: 1850, clase: 'subproducto' },
+  ]);
+  assert.equal(r.envasadoKg, 9500.5);
+  assert.equal(r.envasadoUnidades, 120);
+  assert.equal(r.transferidoKg, 1850);
+  assert.equal(r.anulados, 1);
+  const ev = {
+    id: 'e', turno_id: 't', tipo: 'envasado' as const, kg: 6000, clase: null, minutos: null, valor: null, estimada: false, nota: null,
+    detalle: [{ lote_id: 'l', codigo: 'SG-0501-01', kg: 6000, producto: 'Soya en grano C-1' }],
+    registrado_en: '', anulado_en: null, motivo_anulacion: null, unidades: 120, presentacion: 'saco_50' as const,
+  };
+  assert.deepEqual(textoEvento(ev), { titulo: 'Envasado · 120 sacos de 50 kg', detalle: 'Soya en grano C-1 · lote SG-0501-01' });
+  assert.equal(textoEvento({ ...ev, presentacion: 'granel', unidades: null, kg: 3500 }).titulo, 'Envasado · 3.500 kg a granel');
+  assert.equal(textoEvento({ ...ev, presentacion: 'big_bag_1200', unidades: 1 }).titulo, 'Envasado · 1 big bag');
 });

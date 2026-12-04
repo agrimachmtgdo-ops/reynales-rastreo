@@ -44,7 +44,8 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
             <div className="pl-cifras pl-cifras-4">
               <div><small>Entró</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong>
                 <span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
-              <div><small>Envasado</small><strong>—</strong><span>Llega en la siguiente entrega</span></div>
+              <div><small>Envasado</small><strong>{kgTexto(r.envasadoKg)}</strong>
+                <span>{r.envasadoUnidades.toLocaleString('es-BO')} sacos o big bags{r.transferidoKg ? ` · subproducto a silo ${kgTexto(r.transferidoKg)}` : ''}</span></div>
               <div><small>Mermas</small><strong>{kgTexto(r.mermaKg + r.mermaEstimadaKg)}</strong>
                 <span>{kgTexto(r.mermaKg)} pesadas · {kgTexto(r.mermaEstimadaKg)} estimadas</span></div>
               <div><small>Paradas</small><strong className={r.paradaMin ? 'oro' : undefined}>{r.paradaMin} min</strong>
