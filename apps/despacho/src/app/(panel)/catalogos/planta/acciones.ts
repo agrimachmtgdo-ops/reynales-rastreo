@@ -30,12 +30,12 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
   const nombre = texto(f, 'nombre');
   if (!nombre) return { mensaje: 'Escriba el nombre.', campo: 'nombre' };
   switch (seccion) {
-    case 'productores': {
-      const codigo = texto(f, 'codigo')?.toUpperCase().replace(/\s+/g, '-') ?? null;
-      if (!codigo || !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(codigo)) return { mensaje: 'El código lleva letras, números o guiones (hasta 20). Ej. P-001.', campo: 'codigo' };
-      const telefono = texto(f, 'telefono');
-      if (telefono && !/^\+?[0-9 ]{6,20}$/.test(telefono)) return { mensaje: 'El teléfono lleva solo números (y + al inicio).', campo: 'telefono' };
-      return { tabla: 'productores', datos: { codigo, nombre, documento: texto(f, 'documento'), zona: texto(f, 'zona'), telefono, ...activo } };
+    case 'proveedores': return { mensaje: 'Los proveedores se guardan con sus tipos.' };
+    case 'jefes': return { mensaje: 'Los jefes de turno se guardan con su PIN.' };
+    case 'tipos': {
+      const recepcion = texto(f, 'recepcion');
+      if (!recepcion || !['soya', 'aditivo', 'otro'].includes(recepcion)) return { mensaje: 'Elija qué recepción usa este tipo.', campo: 'recepcion' };
+      return { tabla: 'tipos_proveedor', datos: { nombre, recepcion, orden: numero(f, 'orden') ?? 0, ...activo } };
     }
     case 'lineas':
       return { tabla: 'lineas_planta', datos: { nombre, orden: numero(f, 'orden') ?? 0, ...(nuevo ? { codigo: codigoDe(nombre) } : activo) } };
@@ -93,6 +93,7 @@ function mensaje(error: { code?: string; message: string }) {
   }
   if (error.code === '42501') return 'Solo el administrador, gerencia o producción editan los catálogos de planta.';
   if (error.code === '23505') return 'Ya existe un registro con ese código o nombre.';
+  if (error.code === 'P0001') return error.message;
   if (error.code === '23514') return 'Algún dato está fuera de lo permitido. Revise códigos, números y horas.';
   return error.message;
 }
@@ -105,7 +106,54 @@ export async function guardarPlanta(seccion: SeccionPlanta, id: string | null, _
   const { error } = await supabase.rpc('guardar_catalogo_planta', { p_tabla: armado.tabla, p_id: id, p_datos: armado.datos });
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/catalogos/planta');
-  const volver = seccion === 'etapas' ? 'lineas' : seccion;
+  const volver = seccion === 'etapas' ? 'lineas' : seccion === 'tipos' ? 'proveedores' : seccion;
   if (id) redirect(`/catalogos/planta?seccion=${volver}&guardado=1`);
   return { ok: true, mensaje: 'Agregado.' };
+}
+
+/** Agrega (id null) o corrige un proveedor con sus tipos (uno o más). */
+export async function guardarProveedor(id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });
+  const nombre = texto(f, 'nombre');
+  if (!nombre || nombre.length < 2) return falta('nombre', 'Escriba el nombre o razón social.');
+  const codigo = texto(f, 'codigo')?.toUpperCase().replace(/\s+/g, '-') ?? null;
+  if (!codigo || !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(codigo)) return falta('codigo', 'El código lleva letras, números o guiones (hasta 20). Ej. PR-001.');
+  const telefono = texto(f, 'telefono');
+  if (telefono && !/^\+?[0-9 ]{6,20}$/.test(telefono)) return falta('telefono', 'El teléfono lleva solo números (y + al inicio).');
+  const correo = texto(f, 'correo');
+  if (correo && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) return falta('correo', 'Revise el correo (ej. ventas@empresa.bo).');
+  const tipos = f.getAll('tipos').filter((x): x is string => typeof x === 'string' && x !== '');
+  if (tipos.length === 0) return { ok: false, mensaje: 'Marque al menos un tipo: qué entrega el proveedor.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_proveedor', {
+    p_id: id,
+    p_datos: { codigo, nombre, documento: texto(f, 'documento'), zona: texto(f, 'zona'), telefono, correo, ...(id ? { activo: casilla(f, 'activo') } : {}) },
+    p_tipos: tipos,
+  });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de proveedores (20270311000100_proveedores_planta.sql).' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta');
+  if (id) redirect('/catalogos/planta?seccion=proveedores&guardado=1');
+  return { ok: true, mensaje: 'Proveedor agregado.' };
+}
+
+/** Agrega (id null) o corrige un jefe de turno. El PIN es obligatorio al crear; vacío al editar = no cambia. */
+export async function guardarJefeTurno(id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const nombre = texto(f, 'nombre');
+  if (!nombre || nombre.length < 2) return { ok: false, mensaje: 'Escriba el nombre del jefe de turno.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
+  const pin = texto(f, 'pin');
+  if (!id && !pin) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno.', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+  if (pin && !/^[0-9]{4,6}$/.test(pin)) return { ok: false, mensaje: 'El PIN lleva de 4 a 6 números.', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_jefe_turno', { p_id: id, p_nombre: nombre, p_pin: pin, p_activo: id ? casilla(f, 'activo') : true });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).' };
+    if (error.code === '23505') return { ok: false, mensaje: 'Ya hay un jefe de turno con ese nombre.', campo: 'nombre', errorCampo: 'Nombre repetido.' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta');
+  if (id) redirect('/catalogos/planta?seccion=jefes&guardado=1');
+  return { ok: true, mensaje: 'Jefe de turno agregado. Ya puede firmar en la tableta con su PIN.' };
 }

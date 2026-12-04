@@ -7,8 +7,7 @@ export interface Recepcion {
   id: string;
   tipo: 'soya' | 'aditivo';
   fecha: string;
-  productor_id: string | null;
-  proveedor: string | null;
+  proveedor_id: string;
   producto_id: string;
   guia: string | null;
   placa: string;
@@ -28,7 +27,7 @@ export interface Recepcion {
   anulada_en: string | null;
   motivo_anulacion: string | null;
   creado_en: string;
-  productor?: { codigo: string; nombre: string; zona: string | null } | null;
+  proveedor?: { codigo: string; nombre: string; zona: string | null } | null;
   producto?: { nombre: string } | null;
   silo?: { codigo: string; nombre: string | null } | null;
   lote?: { codigo: string; saldo_kg: number; estado: string } | null;
@@ -45,9 +44,9 @@ export function estadoRecepcion(r: Pick<Recepcion, 'tipo' | 'anulada_en' | 'lote
   return { texto: 'Disponible', clase: 'verde' };
 }
 
-/** «Soya · Productor» o «Aditivo · Proveedor». */
-export function origenRecepcion(r: Pick<Recepcion, 'tipo' | 'proveedor' | 'productor' | 'producto'>): string {
-  return r.tipo === 'aditivo' ? `${r.producto?.nombre ?? 'Aditivo'} · ${r.proveedor ?? '—'}` : `Soya · ${r.productor?.nombre ?? '—'}`;
+/** «Soya · Proveedor» o «Aditivo · Proveedor». */
+export function origenRecepcion(r: Pick<Recepcion, 'tipo' | 'proveedor' | 'producto'>): string {
+  return `${r.tipo === 'aditivo' ? r.producto?.nombre ?? 'Aditivo' : 'Soya'} · ${r.proveedor?.nombre ?? '—'}`;
 }
 
 /** Descuento comercial: Neto × (H − Hb)/(100 − Hb) + Neto × (I − Ib)/100; cada término solo sobre su base. */
@@ -76,3 +75,6 @@ export function ahoraLocal(ahora = new Date()): string {
 
 /** Lo que escribe el usuario en datetime-local (hora de La Paz) → ISO con zona. */
 export const isoDeLocal = (local: string) => `${local}:00-04:00`;
+
+/** Select de la recepción con el proveedor del catálogo. */
+export const SELECT_RECEPCION = '*, proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado)';

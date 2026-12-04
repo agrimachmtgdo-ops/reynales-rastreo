@@ -4,8 +4,9 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import CabeceraCatalogo, { type PestanaCatalogo } from '@/componentes/CabeceraCatalogo';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import { Req } from '@/componentes/Obligatorio';
-import { guardarPlanta } from './acciones';
+import { guardarJefeTurno, guardarPlanta } from './acciones';
 import { DESTINO_MERMA, MEDICION, TIPO_SILO, type SeccionPlanta } from './secciones';
+import SeccionProveedores, { type Proveedor, type TipoProveedor } from './Proveedores';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,14 +14,15 @@ type Fila = Record<string, unknown> & { id: string; nombre: string; activo: bool
 interface Linea extends Fila { codigo: string; orden: number }
 interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; tolerancia_pct: number | null }
 
-const SECCIONES: Exclude<SeccionPlanta, 'etapas'>[] = ['productores', 'lineas', 'equipos', 'silos', 'motivos', 'turnos'];
+const SECCIONES: Exclude<SeccionPlanta, 'etapas' | 'tipos'>[] = ['proveedores', 'lineas', 'equipos', 'silos', 'motivos', 'turnos', 'jefes'];
 const TITULO: Record<string, { titulo: string; descripcion: string; singular: string }> = {
-  productores: { titulo: 'Productores', singular: 'productor', descripcion: 'Quién entrega la soya en planta. Cada recepción se registra a nombre de un productor.' },
+  proveedores: { titulo: 'Proveedores', singular: 'proveedor', descripcion: 'Quién entrega en planta: productores de soya, proveedores de aditivos y otros. Usted define los tipos.' },
   lineas: { titulo: 'Líneas y etapas', singular: 'línea', descripcion: 'Las líneas de la planta y sus etapas en orden, con cómo se mide cada una y cuánta diferencia se acepta en el balance.' },
   equipos: { titulo: 'Equipos', singular: 'equipo', descripcion: 'Máquinas de cada línea, su etapa, capacidad y si tienen medidor de energía.' },
   silos: { titulo: 'Silos', singular: 'silo o almacén', descripcion: 'Dónde se guarda el grano. Solo los marcados para alérgenos reciben productos con maní o sésamo.' },
   motivos: { titulo: 'Motivos', singular: 'motivo', descripcion: 'Motivos de merma (con su destino) y de parada que el jefe de turno elige al registrar.' },
   turnos: { titulo: 'Turnos', singular: 'turno', descripcion: 'Horario de los turnos de la planta. Un turno que pasa la medianoche termina al día siguiente.' },
+  jefes: { titulo: 'Jefes de turno', singular: 'jefe de turno', descripcion: 'Quién firma la apertura y el cierre del turno en la tableta, con su PIN personal de 4 a 6 números. El PIN no se muestra a nadie.' },
 };
 
 const kg = (n: unknown) => (n == null ? '' : Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 }));
@@ -34,15 +36,18 @@ function CasillaActivo({ f }: { f?: Fila }) {
   return f ? <label className="casilla campo-ancho"><input type="checkbox" name="activo" defaultChecked={f.activo} /> Activo (se ofrece en las listas)</label> : null;
 }
 
-export default async function PaginaPlanta({ searchParams }: { searchParams: Promise<{ seccion?: string; editar?: string; guardado?: string }> }) {
+export default async function PaginaPlanta({ searchParams }: { searchParams: Promise<{ seccion?: string; editar?: string; guardado?: string; tipo?: string; q?: string; nuevo?: string; tipo_editar?: string; tipo_nuevo?: string }> }) {
   const sp = await searchParams;
-  const seccion = (SECCIONES as string[]).includes(sp.seccion ?? '') ? (sp.seccion as (typeof SECCIONES)[number]) : 'productores';
+  // «productores» era el nombre anterior de Proveedores.
+  const pedida = sp.seccion === 'productores' ? 'proveedores' : sp.seccion ?? '';
+  const seccion = (SECCIONES as string[]).includes(pedida) ? (pedida as (typeof SECCIONES)[number]) : 'proveedores';
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   const edita = permisos.editaPlanta;
 
-  const [prod, lin, eta, equ, sil, mot, tur, prods] = await Promise.all([
-    supabase.from('productores').select('*').order('activo', { ascending: false }).order('nombre'),
+  const [prov, tip, lin, eta, equ, sil, mot, tur, prods, jef] = await Promise.all([
+    supabase.from('proveedores').select('*, proveedores_tipos(tipo_id)').order('activo', { ascending: false }).order('nombre'),
+    supabase.from('tipos_proveedor').select('*').order('orden').order('nombre'),
     supabase.from('lineas_planta').select('*').order('orden'),
     supabase.from('etapas_planta').select('*').order('orden'),
     supabase.from('equipos_planta').select('*').order('nombre'),
@@ -50,21 +55,27 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
     supabase.from('motivos_planta').select('*').order('tipo').order('orden'),
     supabase.from('turnos_plantilla').select('*').order('orden'),
     supabase.from('productos').select('id, nombre').eq('activo', true).order('nombre'),
+    supabase.from('jefes_turno').select('id, nombre, activo, pin_bloqueado_hasta').order('activo', { ascending: false }).order('nombre'),
   ]);
   const sinMigracion = !!lin.error;
-  const productores = (prod.data ?? []) as Fila[];
+  const sinProveedores = !!prov.error || !!tip.error;
+  const proveedores = ((prov.data ?? []) as (Proveedor & { proveedores_tipos: { tipo_id: string }[] })[])
+    .map(({ proveedores_tipos, ...p }) => ({ ...p, tipos: proveedores_tipos.map((x) => x.tipo_id) }));
+  const tiposProveedor = (tip.data ?? []) as TipoProveedor[];
   const lineas = (lin.data ?? []) as Linea[];
   const etapas = (eta.data ?? []) as Etapa[];
   const equipos = (equ.data ?? []) as Fila[];
   const silos = (sil.data ?? []) as Fila[];
   const motivos = (mot.data ?? []) as Fila[];
   const turnos = (tur.data ?? []) as Fila[];
+  const jefes = (jef.data ?? []) as Fila[];
+  const sinTurnos = seccion === 'jefes' && !!jef.error;
   const productos = (prods.data ?? []) as { id: string; nombre: string }[];
   const nombreLinea = new Map(lineas.map((l) => [l.id, l.nombre]));
   const nombreEtapa = new Map(etapas.map((e) => [e.id, e.nombre]));
   const nombreProducto = new Map(productos.map((p) => [p.id, p.nombre]));
 
-  const filas: Record<typeof seccion, Fila[]> = { productores, lineas, equipos, silos, motivos, turnos };
+  const filas: Record<typeof seccion, Fila[]> = { proveedores: [], lineas, equipos, silos, motivos, turnos, jefes };
   const editandoEtapa = seccion === 'lineas' ? etapas.find((e) => e.id === sp.editar) : undefined;
   const editando = edita && !editandoEtapa ? filas[seccion].find((x) => x.id === sp.editar) : undefined;
   const url = (extra = '') => `/catalogos/planta?seccion=${seccion}${extra}`;
@@ -75,14 +86,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
   /** Campos de cada catálogo (los mismos para agregar y editar). */
   const campos = (f?: Fila) => {
     switch (seccion) {
-      case 'productores': return (<>
-        <label>Código <Req /><input name="codigo" required maxLength={20} placeholder="Ej. P-001" defaultValue={v(f, 'codigo')} autoComplete="off" /></label>
-        <label>Nombre o razón social <Req /><input name="nombre" required maxLength={120} defaultValue={v(f, 'nombre')} /></label>
-        <label>CI o NIT<input name="documento" maxLength={30} defaultValue={v(f, 'documento')} /></label>
-        <label>Zona<input name="zona" maxLength={80} placeholder="Ej. San Julián" defaultValue={v(f, 'zona')} /></label>
-        <label>Teléfono<input name="telefono" inputMode="tel" maxLength={20} placeholder="Ej. +591 70000000" defaultValue={v(f, 'telefono')} /></label>
-        <CasillaActivo f={f} />
-      </>);
+      case 'proveedores': return null;
       case 'lineas': return (<>
         <label>Nombre <Req /><input name="nombre" required maxLength={60} placeholder="Ej. Harina integral" defaultValue={v(f, 'nombre')} /></label>
         <label>Orden<input name="orden" type="number" min={0} step={1} defaultValue={v(f, 'orden') ?? String(lineas.length + 1)} /></label>
@@ -152,8 +156,18 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
         <label>Orden<input name="orden" type="number" min={0} step={1} defaultValue={v(f, 'orden') ?? String(turnos.length + 1)} /></label>
         <CasillaActivo f={f} />
       </>);
+      case 'jefes': return (<>
+        <label>Nombre <Req /><input name="nombre" required maxLength={80} placeholder="Ej. Marco Flores" defaultValue={v(f, 'nombre')} autoComplete="off" /></label>
+        <label>{f ? 'PIN nuevo' : <>PIN <Req /></>}
+          <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4,6}" minLength={4} maxLength={6} required={!f} autoComplete="new-password"
+            placeholder={f ? 'Vacío = no cambia' : '4 a 6 números'} />
+        </label>
+        {f && <p className="ayuda campo-ancho">Cambiar el PIN también quita el bloqueo por intentos fallidos.</p>}
+        <CasillaActivo f={f} />
+      </>);
     }
   };
+  const accion = (id: string | null) => (seccion === 'jefes' ? guardarJefeTurno.bind(null, id) : guardarPlanta.bind(null, seccion, id));
 
   const camposEtapa = (lineaId: string, f?: Etapa) => (<>
     {!f && <input type="hidden" name="linea_id" value={lineaId} />}
@@ -172,22 +186,28 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
   const t = TITULO[seccion]!;
   const lista = filas[seccion];
   const encabezado: Record<typeof seccion, string[]> = {
-    productores: ['Productor', 'CI o NIT', 'Zona', 'Teléfono', 'Estado'],
+    proveedores: [],
     lineas: [],
     equipos: ['Equipo', 'Línea', 'Etapa', 'Capacidad', 'Estado'],
     silos: ['Silo', 'Tipo', 'Capacidad', 'Producto', 'Estado'],
     motivos: ['Motivo', 'Tipo', 'Destino', 'Estado'],
     turnos: ['Turno', 'Horario', 'Estado'],
+    jefes: ['Jefe de turno', 'PIN', 'Estado'],
   };
   const celdas = (x: Fila): React.ReactNode[] => {
     switch (seccion) {
-      case 'productores': return [<><strong>{x.nombre}</strong><div className="ayuda-campo">{v(x, 'codigo')}</div></>, v(x, 'documento') ?? '—', v(x, 'zona') ?? '—', v(x, 'telefono') ?? '—'];
       case 'equipos': return [<><strong>{x.nombre}</strong>{x.medidor_energia === true && <div className="ayuda-campo">Con medidor de energía</div>}</>,
         nombreLinea.get(String(x.linea_id)) ?? '—', x.etapa_id ? nombreEtapa.get(String(x.etapa_id)) ?? '—' : '—', x.capacidad_kg_h == null ? '—' : `${kg(x.capacidad_kg_h)} kg/h`];
       case 'silos': return [<><strong>{v(x, 'codigo')}</strong>{x.nombre && <div className="ayuda-campo">{x.nombre}</div>}{x.admite_alergeno === true && <div className="ayuda-campo">Admite alérgenos</div>}</>,
         TIPO_SILO[String(x.tipo)] ?? '—', x.capacidad_kg == null ? '—' : `${kg(Number(x.capacidad_kg) / 1000)} t`, x.producto_id ? nombreProducto.get(String(x.producto_id)) ?? '—' : 'Cualquiera'];
       case 'motivos': return [<strong>{x.nombre}</strong>, x.tipo === 'parada' ? 'Parada' : 'Merma', x.destino ? DESTINO_MERMA[String(x.destino)] : '—'];
       case 'turnos': return [<strong>{x.nombre}</strong>, `${hora(x.hora_inicio)} a ${hora(x.hora_fin)}${String(x.hora_fin) < String(x.hora_inicio) ? ' (día siguiente)' : ''}`];
+      case 'jefes': {
+        const bloqueado = typeof x.pin_bloqueado_hasta === 'string' && Date.parse(x.pin_bloqueado_hasta) > Date.now();
+        return [<strong>{x.nombre}</strong>, bloqueado
+          ? <span className="oro">Bloqueado hasta las {new Date(String(x.pin_bloqueado_hasta)).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', timeZone: 'America/La_Paz' })}</span>
+          : 'Asignado'];
+      }
       default: return [];
     }
   };
@@ -198,6 +218,12 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
 
       {sinMigracion ? (
         <div className="mensaje-error">Falta aplicar en Supabase la migración de catálogos de planta (20270301000100_planta_catalogos.sql).</div>
+      ) : sinTurnos ? (
+        <div className="mensaje-error">Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).</div>
+      ) : seccion === 'proveedores' ? (
+        sinProveedores
+          ? <div className="mensaje-error">Falta aplicar en Supabase la migración de proveedores (20270311000100_proveedores_planta.sql).</div>
+          : <SeccionProveedores proveedores={proveedores} tipos={tiposProveedor} edita={edita} sp={sp} />
       ) : (
         <section className="tarjeta">
           {!edita && <p className="ayuda">Los catálogos de planta los editan administración, gerencia y producción.</p>}
@@ -206,7 +232,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
           {editando ? (
             <div className="edicion panel-edicion" id="planta-form">
               <h2>Editar {t.singular} · {seccion === 'silos' ? v(editando, 'codigo') : editando.nombre}</h2>
-              <FormularioCatalogo key={editando.id} accion={guardarPlanta.bind(null, seccion, editando.id)} boton="Guardar cambios" cancelar={url()}>
+              <FormularioCatalogo key={editando.id} accion={accion(editando.id)} boton="Guardar cambios" cancelar={url()}>
                 {campos(editando)}
               </FormularioCatalogo>
             </div>
@@ -223,7 +249,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                 <span className="si-cerrado">+ Agregar {t.singular}</span>
                 <span className="si-abierto"><strong>Nuevo {t.singular}</strong><span>Los datos se pueden corregir después.</span></span>
               </summary>
-              <FormularioCatalogo accion={guardarPlanta.bind(null, seccion, null)} boton="Agregar">{campos()}</FormularioCatalogo>
+              <FormularioCatalogo accion={accion(null)} boton="Agregar">{campos()}</FormularioCatalogo>
             </details>
           )}
 

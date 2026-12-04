@@ -15,18 +15,18 @@ interface LotePlanta {
   producto: { nombre: string } | null;
   recepcion: Rec | Rec[] | null;
 }
-type Rec = { id: string; proveedor: string | null; productor: { codigo: string; nombre: string } | null };
+type Rec = { id: string; proveedor: { codigo: string; nombre: string } | null };
 /** La recepción de un lote (PostgREST la devuelve como objeto o lista según la relación). */
 const recDe = (l: LotePlanta): Rec | null => (Array.isArray(l.recepcion) ? l.recepcion[0] ?? null : l.recepcion);
 
-/** Materia prima: saldo de soya por silo y por productor, aditivos con su estado y lotes de apertura. */
+/** Materia prima: saldo de soya por silo y por proveedor, aditivos con su estado y lotes de apertura. */
 export default async function PaginaMateriaPrima() {
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, silos, { data, error }, { data: prods }] = await Promise.all([
     consultarPermisos(supabase),
     silosConSaldo(supabase),
     supabase.from('lotes_producidos')
-      .select('id, codigo, clase, estado, origen, fecha_produccion, kg_producidos, saldo_kg, silo_id, producto:productos(nombre), recepcion:recepciones_planta(id, proveedor, productor:productores(codigo, nombre))')
+      .select('id, codigo, clase, estado, origen, fecha_produccion, kg_producidos, saldo_kg, silo_id, producto:productos(nombre), recepcion:recepciones_planta(id, proveedor:proveedores(codigo, nombre))')
       .in('clase', ['materia_prima', 'aditivo']).gt('saldo_kg', 0).order('fecha_produccion').limit(2000),
     supabase.from('productos').select('id, nombre, tipo_material').in('tipo_material', ['materia_prima', 'aditivo']).eq('activo', true).order('nombre'),
   ]);
@@ -36,13 +36,13 @@ export default async function PaginaMateriaPrima() {
   const productosApertura = (prods ?? []) as { id: string; nombre: string; tipo_material: string }[];
   const nombreSilo = new Map(silos.map((s) => [s.id, s.codigo]));
   const total = lotes.reduce((s, l) => s + Number(l.saldo_kg), 0);
-  const porProductor = new Map<string, { nombre: string; kg: number; lotes: number }>();
+  const porProveedor = new Map<string, { nombre: string; kg: number; lotes: number }>();
   for (const l of lotes) {
-    const p = recDe(l)?.productor;
+    const p = recDe(l)?.proveedor;
     const clave = p ? `${p.codigo} · ${p.nombre}` : 'Sin recepción (apertura)';
-    const v = porProductor.get(clave) ?? { nombre: clave, kg: 0, lotes: 0 };
+    const v = porProveedor.get(clave) ?? { nombre: clave, kg: 0, lotes: 0 };
     v.kg += Number(l.saldo_kg); v.lotes += 1;
-    porProductor.set(clave, v);
+    porProveedor.set(clave, v);
   }
 
   return (
@@ -61,13 +61,13 @@ export default async function PaginaMateriaPrima() {
               <h2>Lotes con saldo</h2>
               {lotes.length === 0 ? <p className="vacio-catalogo">No hay materia prima con saldo.</p> : (
                 <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">
-                  <thead><tr><th>Lote</th><th>Productor</th><th>Recibido</th><th>Entró</th><th>Saldo</th><th>Silo</th></tr></thead>
+                  <thead><tr><th>Lote</th><th>Proveedor</th><th>Recibido</th><th>Entró</th><th>Saldo</th><th>Silo</th></tr></thead>
                   <tbody>{lotes.map((l) => {
                     const rec = recDe(l);
                     return (
                       <tr key={l.id}>
                         <td><strong>{rec ? <Link href={`/produccion/recepciones/${rec.id}`}>{l.codigo}</Link> : l.codigo}</strong></td>
-                        <td data-etiqueta="Productor">{rec?.productor?.nombre ?? '—'}</td>
+                        <td data-etiqueta="Proveedor">{rec?.proveedor?.nombre ?? '—'}</td>
                         <td data-etiqueta="Recibido">{formatoFecha(l.fecha_produccion)}</td>
                         <td data-etiqueta="Entró">{kg(l.kg_producidos)}</td>
                         <td data-etiqueta="Saldo"><strong>{kg(l.saldo_kg)}</strong></td>
@@ -90,7 +90,7 @@ export default async function PaginaMateriaPrima() {
                       <tr key={l.id}>
                         <td><strong><Link href={rec ? `/produccion/recepciones/${rec.id}` : `/lotes/${l.id}`}>{l.codigo}</Link></strong></td>
                         <td data-etiqueta="Aditivo">{l.producto?.nombre ?? '—'}</td>
-                        <td data-etiqueta="Proveedor">{rec?.proveedor ?? (l.origen === 'inventario_inicial' ? 'Apertura' : '—')}</td>
+                        <td data-etiqueta="Proveedor">{rec?.proveedor?.nombre ?? (l.origen === 'inventario_inicial' ? 'Apertura' : '—')}</td>
                         <td data-etiqueta="Saldo"><strong>{kg(l.saldo_kg)}</strong></td>
                         <td data-etiqueta="Silo">{l.silo_id ? nombreSilo.get(l.silo_id) ?? '—' : '—'}</td>
                         <td data-etiqueta="Estado"><span className={`rp-pildora ${libre ? 'verde' : 'oro'}`}>{libre ? 'Liberado' : 'Cuarentena'}</span>
@@ -136,11 +136,11 @@ export default async function PaginaMateriaPrima() {
               {silos.every((s) => s.saldoKg === 0) && <span className="ayuda">Sin saldo.</span>}
             </div>
             <div className="rp-previas">
-              <small>Por productor</small>
-              {[...porProductor.values()].sort((a, b) => b.kg - a.kg).map((p) => (
+              <small>Por proveedor</small>
+              {[...porProveedor.values()].sort((a, b) => b.kg - a.kg).map((p) => (
                 <div key={p.nombre}><strong>{p.nombre}</strong><span>{kg(p.kg)} · {p.lotes} {p.lotes === 1 ? 'lote' : 'lotes'}</span></div>
               ))}
-              {porProductor.size === 0 && <span className="ayuda">Sin saldo.</span>}
+              {porProveedor.size === 0 && <span className="ayuda">Sin saldo.</span>}
             </div>
           </aside>
         </div>
