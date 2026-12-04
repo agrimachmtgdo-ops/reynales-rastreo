@@ -53,6 +53,21 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
   const clausulas = (plantilla?.clausulas ?? []).filter((x) => sinRecargo(x.texto).trim() !== '');
   const tieneClausula = (t: string) => clausulas.some((x) => x.titulo.toLowerCase() === t);
   const fecha = c.aprobada_en ?? new Date().toISOString();
+  // Sin ficha cargada no se promete un anexo que no existe.
+  const textoClausula = (x: { titulo: string; texto: string }) => {
+    const t = llenar(x.texto);
+    if (x.titulo.toLowerCase() !== 'características') return t;
+    return ficha
+      ? t.replace('Según ficha técnica adjunta', `Según ficha técnica adjunta ${ficha.codigo}, versión ${ficha.version}`)
+      : t.replace(/Según ficha técnica adjunta\.?/, 'Según especificación acordada entre las partes.');
+  };
+  // La transferencia remite a la cuenta de la proforma; el seguro del comprador corre desde que asume el riesgo.
+  const medio = c.medio_pago === 'transferencia'
+    ? `${nombreMedio(c.medio_pago)} a la cuenta del vendedor${e.banco ? ` en ${e.banco}` : ''} indicada en la proforma N.º ${codigo}`
+    : nombreMedio(c.medio_pago);
+  const seguro = c.seguro === 'comprador' && !['CIP', 'CIF', 'DAP', 'DPU', 'DDP'].includes(c.incoterm.toUpperCase())
+    ? `${nombreSeguro(c.seguro)}, desde que el riesgo pasa a él según el término de venta.`
+    : nombreSeguro(c.seguro);
 
   if (!c.emitida_en) {
     return (
@@ -75,6 +90,8 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
       {plantilla?.estado === 'borrador' && (
         <p className="nota-estimado no-imprimir">Las cláusulas son la plantilla v{plantilla.version} en borrador (tomada del contrato modelo 420/2026), pendiente de la revisión del abogado.</p>
       )}
+      {!ficha && <p className="clave-aviso no-imprimir">{nombreCorto} no tiene ficha técnica vigente: el contrato dice «según especificación acordada». Cárguela en Cotizaciones → Configuración → Fichas técnicas para anexarla.</p>}
+      {!c.cliente?.direccion && <p className="clave-aviso no-imprimir">El cliente no tiene dirección cargada: complétela en Catálogos → Clientes para que figure en el contrato.</p>}
       <p className="ayuda no-imprimir">Para revisar, imprimir y firmar. Luego suba el PDF firmado por ambas partes en Documentos de la cotización: se guarda con su huella.</p>
 
       <article className="hoja-documento hoja-contrato">
@@ -107,19 +124,19 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
           <div><dt>LUGAR DE CARGA</dt><dd>{planta}</dd></div>
           <div><dt>PLAZO DE DESPACHO</dt><dd>{c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}</dd></div>
           <div><dt>PRECIO Y VALOR</dt><dd>{simbolo} {cifra(neto)} por TM · Valor total {simbolo} {cifra(total)} ({montoEnLetras(total, c.moneda)})</dd></div>
-          <div><dt>FORMA Y CONDICIÓN DE PAGO</dt><dd>{nombreMedio(c.medio_pago)} · {pago.principal}{pago.detalle ? ` · ${pago.detalle}` : ''}</dd></div>
-          <div><dt>SEGURO</dt><dd>{nombreSeguro(c.seguro)}</dd></div>
+          <div><dt>FORMA Y CONDICIÓN DE PAGO</dt><dd>{medio} · {pago.principal}{pago.detalle ? ` · ${pago.detalle}` : ''}</dd></div>
+          <div><dt>SEGURO</dt><dd>{seguro}</dd></div>
           {!tieneClausula('documentos que se entregan') && <div><dt>DOCUMENTOS QUE SE ENTREGAN</dt><dd>{e.documentos_entrega || DOCUMENTOS_ENTREGA_DEFECTO}</dd></div>}
           {clausulas.map((x, i) => (
             <div key={i}><dt>{x.titulo.toUpperCase()}</dt>
-              <dd>{x.titulo.toLowerCase() === 'características' && ficha ? llenar(x.texto).replace('Según ficha técnica adjunta', `Según ficha técnica adjunta ${ficha.codigo}, versión ${ficha.version}`) : llenar(x.texto)}</dd></div>
+              <dd>{textoClausula(x)}</dd></div>
           ))}
         </dl>
 
         <p className="ayuda-doc">En señal de conformidad, las partes firman el presente contrato en dos ejemplares de igual valor.</p>
         <div className="firmas-doc">
-          <div><strong>{e.firmante ?? e.titular}</strong><span>{(e.cargo ?? '').toUpperCase()} · EL VENDEDOR</span></div>
-          <div><strong>{c.cliente?.razon_social}</strong><span>REPRESENTANTE LEGAL · EL COMPRADOR</span></div>
+          <div><strong>{e.firmante ?? e.titular}</strong><span>{(e.cargo ?? '').toUpperCase()} · EL VENDEDOR</span><span className="linea-dato-firma">C.I.: ____________________</span></div>
+          <div><strong>{c.cliente?.razon_social}</strong><span>REPRESENTANTE LEGAL · EL COMPRADOR</span><span className="linea-dato-firma">Nombre: ____________________</span><span className="linea-dato-firma">DNI / C.I.: ____________________</span></div>
         </div>
         <footer className="pie-documento">
           <span>Generado desde la proforma N.º {codigo}{plantilla ? ` · plantilla v${plantilla.version}` : ''}</span>
