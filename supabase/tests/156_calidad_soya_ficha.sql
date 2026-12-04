@@ -19,7 +19,7 @@ create function pg_temp.como(usuario uuid) returns void language sql as $$
 $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text), pg_temp.como(uuid) to authenticated, anon;
 
-insert into auth.users (email) values ('pro157@reynales.test') returning id as pro \gset
+insert into auth.users (email) values ('pro158@reynales.test') returning id as pro \gset
 update public.usuarios set activo = true, perfiles = '{produccion}' where id = :'pro';
 
 select id as soy from public.productos where nombre = 'Soya en grano' \gset

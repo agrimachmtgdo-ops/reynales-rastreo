@@ -68,6 +68,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270213000100_precios_vigencia.sql ]] && continue
   [[ "$f" == *20270214000100_fichas_especificacion.sql ]] && continue
   [[ "$f" == *20270215000100_calidad_soya_ficha.sql ]] && continue
+  [[ "$f" == *20270217000100_whatsapp_conexion.sql ]] && continue
   [[ "$f" == *20270131000100_producto_base.sql ]] && continue
   [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
   echo "→ $f"
@@ -583,10 +584,21 @@ echo "→ ida y vuelta de la reversión de calidad de la soya"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('analisis_lote', 'productos') and column_name in ('etapa', 'fuera_rechazo', 'muestreo_tres_etapas')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'producto_plantilla'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270215000100_calidad_soya_ficha.sql
+echo "→ WhatsApp comercial W1 (avisos, tiempos de respuesta, visibilidad)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270217000100_whatsapp_conexion.sql
+"${PSQL[@]}" -d "$DB" -f tests/157_whatsapp_conexion.sql
+echo "→ ida y vuelta de la reversión de WhatsApp (se detiene si hay conversaciones)"
+"${PSQL[@]}" -d "$DB" -c "select public.wa_registrar_evento('{\"entry\":[{\"changes\":[{\"value\":{\"messages\":[{\"id\":\"x1\",\"from\":\"59170000001\",\"type\":\"text\",\"text\":{\"body\":\"hola\"}}]}}]}]}'::jsonb)" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20270217000100_whatsapp_conexion.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.wa_conversaciones" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270217000100_whatsapp_conexion.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.tables where table_name like 'wa\_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave like 'whatsapp\_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270217000100_whatsapp_conexion.sql
 echo "→ enlace de instalación para iPhone"
-"${PSQL[@]}" -d "$DB" -f tests/157_enlace_app_chofer_ios.sql
-"${PSQL[@]}" -d "$DB" -f revertir/20270216000100_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -f tests/158_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270218000100_enlace_app_chofer_ios.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('enlace_app_chofer_ios', 'fijar_enlace_app_chofer_ios')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'enlace_app_chofer'" | grep -qx 1
-"${PSQL[@]}" -d "$DB" -f migrations/20270216000100_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270218000100_enlace_app_chofer_ios.sql
 echo "✔ Todas las pruebas pasaron"

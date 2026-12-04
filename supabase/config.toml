@@ -52,3 +52,8 @@ verify_jwt = false
 # x-clave-tarea contra Vault (clave_tarea_valida, migración 20270115000100).
 [functions.retencion-fotos]
 verify_jwt = false
+
+# Recibe los avisos de WhatsApp comercial (W1). No usa sesión: exige la cabecera
+# x-clave-webhook (secreto WHATSAPP_WEBHOOK_CLAVE) o la firma de Meta (WHATSAPP_APP_SECRET).
+[functions.whatsapp-webhook]
+verify_jwt = false
