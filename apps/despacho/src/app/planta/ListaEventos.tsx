@@ -13,8 +13,9 @@ export default function ListaEventos({ eventos, turnoId, anula, fecha }: { event
         const t = textoEvento(e);
         return (
           <li key={e.id} className={`pl-evento pl-evento-${e.tipo}${e.anulado_en ? ' anulado' : ''}`}>
+            <time className="pl-evento-hora" dateTime={e.registrado_en}>{horaConDia(e.registrado_en, fecha)}</time>
             <strong>{t.titulo}</strong>
-            <span>{[t.detalle, horaConDia(e.registrado_en, fecha)].filter(Boolean).join(' · ')}</span>
+            {t.detalle && <span>{t.detalle}</span>}
             {e.anulado_en && <span className="pl-evento-anulado">Anulado: {e.motivo_anulacion}</span>}
             {anula && !e.anulado_en && (
               <details className="pl-anular">

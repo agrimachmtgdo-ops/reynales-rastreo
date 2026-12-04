@@ -1,0 +1,148 @@
+import Link from 'next/link';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { hoyBolivia } from '@/lib/reportes';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { Req } from '@/componentes/Obligatorio';
+import { SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, horaConDia, kgTexto, resumenEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
+import { abrirTurno } from './acciones';
+import CamposFirma from './CamposFirma';
+import { ErroresCola } from './PendientesTurno';
+
+interface Linea { id: string; nombre: string }
+interface Plantilla { id: string; nombre: string; hora_inicio: string; hora_fin: string }
+interface Equipo { id: string; nombre: string; linea_id: string }
+
+const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+/** El turno que corresponde a esta hora (un turno que pasa la medianoche cuenta ambos lados). */
+function turnoDeAhora(turnos: Plantilla[], ahora: number): Plantilla | undefined {
+  return turnos.find((t) => {
+    const a = minutos(t.hora_inicio), b = minutos(t.hora_fin);
+    return a < b ? ahora >= a && ahora < b : ahora >= a || ahora < b;
+  });
+}
+
+/**
+ * «Líneas ahora» (diseño «Registro de turnos - v2 escritorio (líneas y abrir turno)»): una tarjeta por
+ * línea con su turno abierto, vencido o el botón para abrir uno; el formulario de apertura se abre debajo.
+ * base: la página donde se muestra (para los enlaces «Abrir turno»).
+ */
+export default async function LineasAhora({ linea, cerrado, base }: { linea?: string; cerrado?: string; base: string }) {
+  const hoy = hoyBolivia();
+  const ayer = new Date(Date.parse(`${hoy}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const supabase = await crearClienteServidor();
+  const [lin, pla, jef, equ, tur] = await Promise.all([
+    supabase.from('lineas_planta').select('id, nombre').eq('activo', true).order('orden'),
+    supabase.from('turnos_plantilla').select('id, nombre, hora_inicio, hora_fin').eq('activo', true).order('orden'),
+    supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
+    supabase.from('equipos_planta').select('id, nombre, linea_id').eq('activo', true).eq('medidor_energia', true).order('nombre'),
+    supabase.from('turnos_planta').select(SELECT_TURNO).or(`estado.eq.abierto,fecha.gte.${ayer}`).order('abierto_en', { ascending: false }),
+  ]);
+  if (tur.error || jef.error) {
+    return <div className="mensaje-error">No se pudieron cargar los turnos: {(tur.error ?? jef.error)!.message}. Avise a producción.</div>;
+  }
+  const lineas = (lin.data ?? []) as Linea[];
+  const plantillas = (pla.data ?? []) as Plantilla[];
+  const jefes = (jef.data ?? []) as { id: string; nombre: string }[];
+  const equipos = (equ.data ?? []) as Equipo[];
+  const turnos = (tur.data ?? []) as unknown as TurnoPlanta[];
+  const abiertos = turnos.filter((t) => t.estado === 'abierto');
+  const { data: ev } = abiertos.length
+    ? await supabase.from('eventos_turno').select('turno_id, tipo, kg, unidades, presentacion, clase, minutos, estimada, anulado_en').in('turno_id', abiertos.map((t) => t.id))
+    : { data: [] };
+  const eventos = (ev ?? []) as unknown as (EventoTurno & { turno_id: string })[];
+  const ahora = (() => { const d = new Date(Date.now() - 4 * 3_600_000); return d.getUTCHours() * 60 + d.getUTCMinutes(); })();
+  const sugerido = turnoDeAhora(plantillas, ahora);
+  // Antes de la hora de fin del turno de noche, el turno suele ser de ayer.
+  const fechaSugerida = sugerido && minutos(sugerido.hora_fin) < minutos(sugerido.hora_inicio) && ahora < minutos(sugerido.hora_fin) ? ayer : hoy;
+  const elegida = lineas.find((l) => l.id === linea && !abiertos.some((t) => t.linea_id === l.id));
+  const turnoCerrado = turnos.find((t) => t.id === cerrado);
+
+  return (
+    <section className="tn-lineas-ahora" aria-labelledby="tn-lineas-titulo">
+      {turnoCerrado && <div role="status" className="mensaje-ok">Turno {turnoCerrado.linea?.nombre} · {turnoCerrado.turno?.nombre} cerrado y entregado. Producción lo revisa y aprueba.</div>}
+      <ErroresCola />
+      {jefes.length === 0 && <div className="mensaje-error">Todavía no hay jefes de turno. Producción los carga en Catálogos → Planta → Jefes de turno, con su PIN.</div>}
+      <h2 id="tn-lineas-titulo" className="tn-subtitulo">Líneas ahora</h2>
+      <ul className="tn-lineas">
+        {lineas.map((l) => {
+          const abierto = abiertos.find((t) => t.linea_id === l.id);
+          const ultimo = turnos.find((t) => t.linea_id === l.id && t.estado !== 'abierto');
+          const venc = abierto ? vencimientoTurno(abierto) : null;
+          if (abierto && venc?.estado === 'vencido') {
+            return (
+              <li key={l.id} className="tn-linea vencida">
+                <small>Turno vencido · terminó a las {horaBolivia(new Date(venc.fin!).toISOString())}</small>
+                <strong>{l.nombre}</strong>
+                <span>{abierto.turno?.nombre} · abrió {horaConDia(abierto.abierto_en, abierto.fecha)} · Jefe: {abierto.jefe_apertura?.nombre}</span>
+                <Link href={`/planta/${abierto.id}/cerrar`} className="boton peligro boton-chico">Cerrar turno</Link>
+              </li>
+            );
+          }
+          if (abierto) {
+            const r = resumenEventos(eventos.filter((e) => e.turno_id === abierto.id));
+            return (
+              <li key={l.id} className="tn-linea abierta">
+                <small>Turno abierto · desde {horaBolivia(abierto.abierto_en)}</small>
+                <strong>{l.nombre}</strong>
+                <span>{abierto.turno?.nombre} · Jefe: {abierto.jefe_apertura?.nombre}{r.envasadoKg > 0 ? ` · ${unidadesTexto(r) || kgTexto(r.envasadoKg)}` : ''}</span>
+                <Link href={`/planta/${abierto.id}`} className="boton boton-chico">Registrar</Link>
+              </li>
+            );
+          }
+          return (
+            <li key={l.id} className={`tn-linea${elegida?.id === l.id ? ' elegida' : ''}`}>
+              <small>Sin turno abierto</small>
+              <strong>{l.nombre}</strong>
+              <span>{ultimo ? `Último: ${ultimo.turno?.nombre} · ${ESTADO_TURNO[ultimo.estado].texto.toLowerCase()}` : 'Sin turnos recientes'}</span>
+              <Link href={`${base}?linea=${l.id}#abrir`} className="boton secundario boton-chico">+ Abrir turno</Link>
+            </li>
+          );
+        })}
+        {lineas.length === 0 && <li className="ayuda">No hay líneas activas. Producción las agrega en Catálogos → Planta.</li>}
+      </ul>
+
+      {elegida && (
+        <section className="tarjeta tn-abrir" id="abrir" aria-labelledby="tn-abrir-titulo">
+          <div className="tn-tarjeta-cabeza">
+            <h2 id="tn-abrir-titulo">Abrir turno · {elegida.nombre}</h2>
+            <Link href={base} className="tn-cerrar-x" aria-label="Cancelar">×</Link>
+          </div>
+          <FormularioAccion accion={abrirTurno.bind(null, elegida.id)} boton="Abrir turno y firmar" claseBoton="boton" clase="tn-abrir-form">
+            <div className="tn-abrir-campos">
+              <fieldset className="tn-opciones">
+                <legend>Turno <Req /></legend>
+                <div>
+                  {plantillas.map((t) => (
+                    <label key={t.id}><input type="radio" name="turno_id" value={t.id} required defaultChecked={t.id === sugerido?.id} />
+                      <span><strong>{t.nombre}</strong><small>{t.hora_inicio.slice(0, 5)} a {t.hora_fin.slice(0, 5)}</small></span></label>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset className="tn-opciones">
+                <legend>Fecha del turno</legend>
+                <div>
+                  <label><input type="radio" name="fecha" value={hoy} defaultChecked={fechaSugerida === hoy} /><span><strong>Hoy</strong><small>{fechaLarga(hoy)}</small></span></label>
+                  <label><input type="radio" name="fecha" value={ayer} defaultChecked={fechaSugerida === ayer} /><span><strong>Ayer</strong><small>Turno de noche que empezó ayer</small></span></label>
+                </div>
+              </fieldset>
+              {equipos.some((e) => e.linea_id === elegida.id) && (
+                <fieldset className="tn-lecturas">
+                  <legend>Lectura inicial de energía <Req /></legend>
+                  {equipos.filter((e) => e.linea_id === elegida.id).map((e) => (
+                    <label key={e.id}>{e.nombre}
+                      <input name={`lectura_${e.id}`} inputMode="decimal" required autoComplete="off" placeholder="kWh del medidor" />
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              <fieldset className="tn-lecturas">
+                <legend>Firma del jefe de turno</legend>
+                <CamposFirma jefes={jefes} />
+              </fieldset>
+            </div>
+          </FormularioAccion>
+        </section>
+      )}
+    </section>
+  );
+}

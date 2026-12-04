@@ -258,3 +258,17 @@ export function finTexto(fin: number, fechaTurno: string): string {
 export function turnoOlvidado(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'> & { reabierto_en?: string | null }, ahora = new Date()): boolean {
   return vencimientoTurno(t, ahora.getTime()).estado === 'vencido';
 }
+
+/**
+ * Lo que se escribe en el campo numérico del registro (teclado del celular o de la computadora):
+ * solo números y, si admite decimales, una coma (el punto cuenta como coma); hasta 7 enteros y 1 decimal.
+ * Sin decimales, los puntos se descartan: «6.000» queda «6000».
+ */
+export function limpiarNumero(texto: string, decimales: boolean): string {
+  const t = texto.replace(/\s/g, '');
+  if (!decimales) return t.replace(/\D/g, '').slice(0, 7);
+  const [ent = '', ...resto] = t.replace(/\./g, ',').replace(/[^\d,]/g, '').split(',');
+  const e = ent.slice(0, 7);
+  if (!resto.length) return e;
+  return `${e || '0'},${resto.join('').slice(0, 1)}`;
+}

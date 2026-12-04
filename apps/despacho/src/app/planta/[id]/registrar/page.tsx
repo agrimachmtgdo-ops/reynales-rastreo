@@ -1,25 +1,24 @@
-import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { BOTONES_EVENTO, SELECT_TURNO, esBotonEvento, tituloTurno, type TurnoPlanta } from '@/lib/turnos';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { esBotonEvento, turnoAdmiteEventos } from '@/lib/turnos';
 import RegistrarEvento, { type SiloConsumo } from '../../RegistrarEvento';
+import MarcoTurno, { cargarTurno } from '../../MarcoTurno';
 
 export const dynamic = 'force-dynamic';
 
 type Opcion = { id: string; nombre: string };
 
-/** Registrar un evento del turno (diseño «Registrar consumo - v1 tableta»). */
+/** Registrar un evento del turno (diseño «Registro de turnos - v2»: debajo de los tipos en la computadora, pantalla propia en el celular). */
 export default async function PaginaRegistrar({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tipo?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   if (!esBotonEvento(sp.tipo)) redirect(`/planta/${id}`);
   const tipo = sp.tipo;
   const supabase = await crearClienteServidor();
-  const { data } = await supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', id).maybeSingle();
-  if (!data) notFound();
-  const t = data as unknown as TurnoPlanta;
-  const admite = t.estado === 'abierto' || (t.estado === 'cerrado' && !!t.cerrado_en && Date.parse(t.cerrado_en) > Date.now() - 2 * 3_600_000);
-  if (!admite) redirect(`/planta/${id}`);
+  const [datos, { data: permisos }] = await Promise.all([cargarTurno(supabase, id), consultarPermisos(supabase)]);
+  const { t } = datos;
+  if (!turnoAdmiteEventos(t)) redirect(`/planta/${id}`);
 
   const consumo = tipo === 'soya' || tipo === 'aditivo';
   let silos: SiloConsumo[] = [];
@@ -37,19 +36,11 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
     supabase.from('etapas_planta').select('id, nombre').eq('linea_id', t.linea_id).eq('activo', true).order('orden'),
     (tipo === 'energia' ? qEquipos.eq('medidor_energia', true) : qEquipos).order('nombre'),
   ]);
-  const boton = BOTONES_EVENTO.find((b) => b.id === tipo)!;
 
   return (
-    <>
-      <header className="pl-turno-cabeza">
-        <Link href={`/planta/${id}`} className="pl-boton-borde">‹ Volver</Link>
-        <div>
-          <small>{tituloTurno(t)} · {t.jefe_apertura?.nombre}</small>
-          <h1>{boton.titulo}</h1>
-        </div>
-      </header>
-      <RegistrarEvento turnoId={id} tipo={tipo} linea={t.linea?.nombre ?? ''} lineaId={t.linea_id} silos={silos} motivos={motivos}
+    <MarcoTurno datos={datos} activo={tipo} soloPlanta={permisos.soloPlanta}>
+      <RegistrarEvento key={tipo} turnoId={id} tipo={tipo} linea={t.linea?.nombre ?? ''} lineaId={t.linea_id} silos={silos} motivos={motivos}
         etapas={(etapas ?? []) as Opcion[]} equipos={(equipos ?? []) as Opcion[]} />
-    </>
+    </MarcoTurno>
   );
 }

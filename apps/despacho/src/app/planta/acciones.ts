@@ -88,7 +88,7 @@ export async function reabrirTurno(turnoId: string, _: Resultado | null, f: Form
   if (error) return errorBase(error);
   revalidatePath('/produccion/turnos');
   revalidatePath('/planta');
-  return { ok: true, mensaje: 'Turno reabierto. La tableta de la línea puede corregirlo y cerrarlo de nuevo.' };
+  return { ok: true, mensaje: 'Turno reabierto. La línea puede corregirlo y cerrarlo de nuevo.' };
 }
 
 /** Lo que la tableta manda al registrar un evento (lo arma la pantalla Registrar). */

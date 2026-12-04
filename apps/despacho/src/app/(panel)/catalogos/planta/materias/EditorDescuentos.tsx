@@ -73,7 +73,7 @@ export default function EditorDescuentos({ tabla, lineas, marcadas, soya }: {
       <p className="ayuda campo-ancho">Se aplica el rango con el «desde» más alto que no pase lo medido; sobre el último rango se aplica el último descuento.
         Ejemplo: 14,2 % de humedad con rangos 13,1 y 14,1 → descuento del rango 14,1.</p>
       <fieldset className="md-lineas campo-ancho">
-        <legend><strong>Líneas que lo usan</strong><small>Si otra línea lo consume, la tableta solo avisa. Ninguna marcada: lo puede usar cualquiera.</small></legend>
+        <legend><strong>Líneas que lo usan</strong><small>Si otra línea lo consume, el registro del turno solo avisa. Ninguna marcada: lo puede usar cualquiera.</small></legend>
         <div>
           {lineas.map((l) => (
             <label key={l.id} className={`md-linea ${lin.includes(l.id) ? 'activo' : ''}`}>

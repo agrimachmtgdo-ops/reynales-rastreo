@@ -1,4 +1,5 @@
 'use client';
+import { limpiarNumero } from '@/lib/turnos';
 
 /** «6000» → «6.000»; «12,5» se queda. */
 export const mostrarNumero = (t: string) => {
@@ -10,28 +11,22 @@ export const leerNumero = (t: string) => (t === '' ? null : Number(t.replace(','
 export const nuevoUid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));
 
-/** Aplica una tecla al texto del número (hasta 7 enteros y 1 decimal). */
-export function aplicarTecla(v: string, k: string, decimales: boolean): string {
-  if (k === '⌫') return v.slice(0, -1);
-  if (k === ',') return !decimales || v.includes(',') ? v : (v || '0') + ',';
-  const nuevo = v === '0' ? k : v + k;
-  const [ent, dec] = nuevo.split(',');
-  if ((ent ?? '').length > 7 || (dec ?? '').length > 1) return v;
-  return nuevo;
-}
-
-/** Teclado numérico grande de la tableta (mismo diseño que «Registrar consumo»). */
-export default function Teclado({ etiqueta, valor, decimales, onTecla }: {
-  etiqueta: string; valor: string; decimales: boolean; onTecla: (k: string) => void;
+/**
+ * Campo numérico del registro (diseño «Registro de turnos - v2»): en el celular abre el teclado numérico
+ * y en la computadora se escribe directo. Muestra la unidad a la derecha.
+ */
+export default function Teclado({ etiqueta, valor, decimales, sufijo, onCambio, id = 'tn-numero' }: {
+  etiqueta: string; valor: string; decimales: boolean; sufijo: string; onCambio: (v: string) => void; id?: string;
 }) {
-  return (<>
-    <small className="pl-teclado-etiqueta">{etiqueta}</small>
-    <output className="pl-teclado-pantalla" aria-live="polite">{mostrarNumero(valor)}</output>
-    <div className="pl-teclas">
-      {['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map((k) => (
-        <button key={k} type="button" onClick={() => onTecla(k)} disabled={k === ',' && !decimales}
-          aria-label={k === '⌫' ? 'Borrar' : k === ',' ? 'Coma decimal' : k}>{k}</button>
-      ))}
+  return (
+    <div className="tn-numero">
+      <label htmlFor={id}>{etiqueta}</label>
+      <div className="tn-numero-caja">
+        <input id={id} type="text" inputMode={decimales ? 'decimal' : 'numeric'} autoComplete="off" enterKeyHint="done"
+          value={valor} placeholder="0" onChange={(e) => onCambio(limpiarNumero(e.target.value, decimales))} />
+        <span aria-hidden="true">{sufijo}</span>
+      </div>
+      {valor && Number(valor.split(',')[0]) >= 1000 && <small>{mostrarNumero(valor)} {sufijo}</small>}
     </div>
-  </>);
+  );
 }

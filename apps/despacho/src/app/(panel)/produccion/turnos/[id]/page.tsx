@@ -58,8 +58,8 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
           <details className="agregar panel-nuevo tr-aprobar">
             <summary><span className="si-cerrado">Aprobar turno</span><span className="si-abierto"><strong>¿Aprobar el turno?</strong>
               <span>{corrigeHasta != null && corrigeHasta > Date.now()
-                ? `La tableta puede corregir este turno hasta las ${horaBolivia(new Date(corrigeHasta).toISOString())}. Si aprueba ahora, ya no podrá corregirse.`
-                : 'La tableta ya no puede corregir este turno. Después de aprobar, solo administración puede reabrirlo, con motivo.'}</span></span></summary>
+                ? `La línea puede corregir este turno hasta las ${horaBolivia(new Date(corrigeHasta).toISOString())}. Si aprueba ahora, ya no podrá corregirse.`
+                : 'La línea ya no puede corregir este turno. Después de aprobar, solo administración puede reabrirlo, con motivo.'}</span></span></summary>
             <FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton="Sí, aprobar" cancelar>{null}</FormularioAccion>
           </details>
         )}
@@ -70,9 +70,9 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
           <span className="tr-sin-cerrar-icono" aria-hidden="true">!</span>
           <div>
             <strong>Sin cerrar: terminó a las {finTexto(venc.fin, t.fecha)} ({haceTexto(venc.pasadoMin)})</strong>
-            <p>La tableta ya no acepta registros en este turno y la línea no puede abrir el siguiente. El jefe debe cerrarlo con su PIN.</p>
+            <p>El turno ya no acepta registros y la línea no puede abrir el siguiente. El jefe debe cerrarlo con su PIN.</p>
           </div>
-          <Link href={`/planta/${t.id}/cerrar`} className="boton peligro">Cerrar en la tableta</Link>
+          <Link href={`/planta/${t.id}/cerrar`} className="boton peligro">Cerrar turno</Link>
         </div>
       )}
 
@@ -116,7 +116,7 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
         <aside className="rp-lateral">
           {permisos.esAdmin && t.estado !== 'abierto' && (
             <details className="agregar panel-nuevo">
-              <summary><span className="si-cerrado">Reabrir turno</span><span className="si-abierto"><strong>Reabrir turno</strong><span>Vuelve a la tableta para corregir; se borra la lectura final y la aprobación.</span></span></summary>
+              <summary><span className="si-cerrado">Reabrir turno</span><span className="si-abierto"><strong>Reabrir turno</strong><span>La línea vuelve a poder corregirlo; se borra la lectura final y la aprobación.</span></span></summary>
               <FormularioAccion accion={reabrirTurno.bind(null, t.id)} boton="Reabrir" claseBoton="boton secundario" cancelar>
                 <label>Motivo <Req /><textarea name="motivo" required rows={3} maxLength={300} placeholder="Ej. Faltó registrar una merma" /></label>
               </FormularioAccion>

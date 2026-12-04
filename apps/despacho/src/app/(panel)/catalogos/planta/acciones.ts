@@ -155,7 +155,7 @@ export async function guardarJefeTurno(id: string | null, _: Resultado | null, f
   }
   revalidatePath('/catalogos/planta');
   if (id) redirect('/catalogos/planta?seccion=jefes&guardado=1');
-  return { ok: true, mensaje: 'Jefe de turno agregado. Ya puede firmar en la tableta con su PIN.' };
+  return { ok: true, mensaje: 'Jefe de turno agregado. Ya puede firmar los turnos con su PIN.' };
 }
 
 /** Tolerancia del balance y fin de la observación de una línea (Fase 3a). */

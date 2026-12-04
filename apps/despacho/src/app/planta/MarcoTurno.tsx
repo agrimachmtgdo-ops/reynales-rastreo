@@ -1,0 +1,179 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import type { crearClienteServidor } from '@/lib/supabase/server';
+import { cargarPlanPlanta } from '@/lib/planServidor';
+import {
+  BOTONES_EVENTO, ESTADO_TURNO, SELECT_EVENTO, SELECT_TURNO, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto,
+  limiteRegistros, resumenEventos, tituloTurno, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
+} from '@/lib/turnos';
+import ListaEventos from './ListaEventos';
+import { PendientesTurno } from './PendientesTurno';
+
+export type TurnoConLinea = TurnoPlanta & { linea_producto: { producto_id: string | null; codigo: string } | null };
+export interface DatosTurno { t: TurnoConLinea; eventos: EventoTurno[]; turnosDia: number; meta: string | null; metaKg: number }
+/** Qué está abierto en «Registrar»: nada (inicio), un tipo de evento, envasado o transferir. */
+export type Activo = 'inicio' | (typeof BOTONES_EVENTO)[number]['id'] | 'envasado' | 'transferir';
+
+/** Turno, sus eventos y la meta del turno (la del día del plan repartida entre los turnos activos). */
+export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, id: string): Promise<DatosTurno> {
+  const [{ data }, { data: ev }, { count: nTurnos }] = await Promise.all([
+    supabase.from('turnos_planta').select(`${SELECT_TURNO}, linea_producto:lineas_planta(producto_id, codigo)`).eq('id', id).maybeSingle(),
+    supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
+    supabase.from('turnos_plantilla').select('id', { count: 'exact', head: true }).eq('activo', true),
+  ]);
+  if (!data) notFound();
+  const t = data as unknown as TurnoConLinea;
+  const turnosDia = Math.max(1, nTurnos ?? 3);
+  let meta: string | null = null;
+  let metaKg = 0;
+  const productoId = t.linea_producto?.producto_id;
+  if (productoId) {
+    const plan = await cargarPlanPlanta(supabase);
+    const p = plan.planes.find((x) => x.producto.producto_id === productoId);
+    const dia = p?.dias.find((d) => d.fecha === t.fecha);
+    metaKg = dia?.parada ? 0 : (dia?.producirKg ?? 0) / turnosDia;
+    if (p) meta = dia?.parada ? 'Día de parada' : `${(metaKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t`;
+  }
+  return { t, eventos: (ev ?? []) as unknown as EventoTurno[], turnosDia, meta, metaKg };
+}
+
+/** Íconos de los tipos de registro (trazo de 24 px, como el menú). */
+const ICONO: Record<string, React.ReactNode> = {
+  soya: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" /></>,
+  aditivo: <><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3" /></>,
+  envasado: <><path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" /></>,
+  merma: <><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></>,
+  parada: <><circle cx="12" cy="12" r="9" /><path d="M10 9v6M14 9v6" /></>,
+  humedad: <><path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z" /></>,
+  energia: <><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></>,
+  nota: <><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></>,
+  transferir: <><path d="M4 12h14M13 6l6 6-6 6" /></>,
+};
+const Icono = ({ id }: { id: string }) => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{ICONO[id]}</svg>
+);
+
+const TITULO: Record<string, string> = { soya: 'Consumo de soya', aditivo: 'Aditivo', envasado: 'Envasado', merma: 'Merma', parada: 'Parada', humedad: 'Humedad', energia: 'Energía', nota: 'Nota', transferir: 'Transferir' };
+
+/**
+ * Turno de una línea dentro del panel (diseño «Registro de turnos - v2»): cabecera, cifras, «Registrar en el turno»
+ * con el formulario del tipo elegido debajo, y «Lo registrado» a la derecha. En el celular, cada registro ocupa
+ * la pantalla con una ✕ para volver. T0: turno vencido en rojo, registro bloqueado, solo se cierra.
+ */
+export default function MarcoTurno({ datos, activo, ok, soloPlanta, children }: {
+  datos: DatosTurno; activo: Activo; ok?: string; soloPlanta: boolean; children?: React.ReactNode;
+}) {
+  const { t, eventos, turnosDia, meta, metaKg } = datos;
+  const abierto = t.estado === 'abierto';
+  const venc = vencimientoTurno(t);
+  const vencido = venc.estado === 'vencido';
+  const admite = turnoAdmiteEventos(t);
+  const fin = venc.fin != null ? finTexto(venc.fin, t.fecha) : '';
+  const horaFin = venc.fin != null ? horaBolivia(new Date(venc.fin).toISOString()) : '';
+  const limite = venc.fin != null ? horaBolivia(new Date(venc.fin + 2 * 3_600_000).toISOString()) : '';
+  const r = resumenEventos(eventos);
+  const est = ESTADO_TURNO[t.estado];
+  const base = `/planta/${t.id}`;
+  const turnos = soloPlanta ? '/planta' : '/produccion/turnos';
+  const conForm = activo !== 'inicio';
+  const tipos = [
+    ...BOTONES_EVENTO.filter((b) => 'grande' in b).map((b) => ({ id: b.id as string, href: `${base}/registrar?tipo=${b.id}`, principal: b.id === 'soya' })),
+    { id: 'envasado', href: `${base}/envasar`, principal: true },
+    ...BOTONES_EVENTO.filter((b) => !('grande' in b)).map((b) => ({ id: b.id as string, href: `${base}/registrar?tipo=${b.id}`, principal: false })),
+    ...(t.linea_producto?.codigo === 'leche' ? [{ id: 'transferir', href: `${base}/transferir`, principal: false }] : []),
+  ];
+  const pildora = vencido ? { texto: 'Vencido', clase: 'rojo' } : est;
+
+  return (
+    <div className={`tn-turno${conForm ? ' con-form' : ''}`}>
+      {conForm && (
+        <div className="tn-movil-form">
+          <Link href={base} className="tn-cerrar-x" aria-label="Volver al turno">×</Link>
+          <div><strong>{TITULO[activo]}</strong><small>{tituloTurno(t)}</small></div>
+        </div>
+      )}
+
+      <div className="rp-cabecera rp-cabecera-fila tn-cabeza">
+        <div>
+          <p className="rp-migas"><Link href={turnos}>Turnos</Link> › <span>{tituloTurno(t)}</span></p>
+          <div className="tn-titulo"><h1>{tituloTurno(t)}</h1><span className={`rp-pildora ${pildora.clase}`}>{pildora.texto}</span></div>
+          <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())}{t.turno ? ` · ${t.turno.hora_inicio.slice(0, 5)} a ${t.turno.hora_fin.slice(0, 5)}` : ''} · Abrió {horaConDia(t.abierto_en, t.fecha)} · Jefe de turno: {t.jefe_apertura?.nombre}</p>
+        </div>
+        <div className="rp-acciones">
+          {!soloPlanta && <Link href={`/produccion/turnos/${t.id}`} className="boton secundario">Ver balance</Link>}
+          {abierto && <Link href={`${base}/cerrar`} className={vencido ? 'boton peligro' : 'boton'}>{vencido ? 'Cerrar turno y entregar' : 'Cerrar turno'}</Link>}
+        </div>
+      </div>
+
+      {vencido && (
+        <div role="alert" className="tn-vencido">
+          <div>
+            <strong>Este turno terminó a las {fin} ({haceTexto(venc.pasadoMin)}). Ya no se pueden registrar consumos ni envasados.</strong>
+            <p>Lo que se haga ahora no debe quedar en este turno. Cierre el turno con el PIN del jefe y abra el siguiente.</p>
+          </div>
+          <Link href={`${base}/cerrar`} className="boton peligro">Cerrar turno</Link>
+        </div>
+      )}
+      {abierto && venc.estado === 'por_cerrar' && (
+        <div role="status" className="tn-por-cerrar">
+          Su turno terminó a las {horaFin}: entregue y cierre. Todavía puede registrar lo que falte hasta las {limite}.
+        </div>
+      )}
+      {ok && <div role="status" className="mensaje-ok">Registrado: {ok}.</div>}
+      {t.motivo_reapertura && abierto && (
+        <div className="mensaje-error">Reabierto por administración: {t.motivo_reapertura}. Corrija lo necesario y vuelva a cerrar el turno.</div>
+      )}
+      {!abierto && (
+        <div role="status" className={admite ? 'mensaje-error' : 'mensaje-ok'}>
+          Este turno ya se cerró{t.jefe_cierre ? ` (firmó ${t.jefe_cierre.nombre} a las ${horaBolivia(t.cerrado_en)})` : ''}.
+          {admite ? ` Puede completar o anular registros hasta las ${horaBolivia(new Date(Math.min(Date.parse(t.cerrado_en!) + 2 * 3_600_000, limiteRegistros(t) ?? Infinity)).toISOString())}.` : ''} <Link href={turnos}>Volver a Turnos</Link>
+        </div>
+      )}
+
+      <div className="tn-cifras">
+        <div><small>Meta del turno (plan ÷ {turnosDia})</small><strong>{meta ?? '—'}</strong>
+          <span>{t.linea_producto?.producto_id ? t.linea?.nombre : 'La línea no tiene producto asignado (Catálogos → Planta → Líneas).'}</span></div>
+        <div><small>Envasado</small>
+          <strong className="verde">{unidadesTexto(r) ? `${unidadesTexto(r)} · ` : ''}{(r.envasadoKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t</strong>
+          {metaKg > 0 && <span className="tn-avance" aria-label={`${Math.round((r.envasadoKg / metaKg) * 100)} % de la meta`}><i style={{ width: `${Math.min(100, (r.envasadoKg / metaKg) * 100)}%` }} /></span>}
+          {r.transferidoKg > 0 && <span>Subproducto a silo {kgTexto(r.transferidoKg)}</span>}</div>
+        <div><small>Soya consumida</small><strong>{kgTexto(r.soyaKg + r.subproductoKg)}</strong>{r.subproductoKg > 0 && <span>Incluye {kgTexto(r.subproductoKg)} de subproducto</span>}</div>
+        <div><small>Aditivos · mermas · paradas</small><strong>{kgTexto(r.aditivosKg)}</strong><span>Mermas {kgTexto(r.mermaKg + r.mermaEstimadaKg)} · paradas {r.paradaMin} min</span></div>
+      </div>
+
+      <div className="tn-cuerpo">
+        <section className="tarjeta tn-registrar" aria-labelledby="tn-registrar-titulo">
+          <div className="tn-tarjeta-cabeza">
+            <h2 id="tn-registrar-titulo">{vencido ? 'Registro bloqueado: cierre el turno vencido' : 'Registrar en el turno'}</h2>
+            {admite && <small>Elija qué pasó y anote el número</small>}
+          </div>
+          {admite || vencido ? (
+            <nav className={`tn-tipos${vencido ? ' bloqueado' : ''}`} aria-label="Tipo de registro" aria-hidden={vencido || undefined}>
+              {tipos.map((x) => vencido || !admite ? (
+                <span key={x.id} className={`tn-tipo${x.principal ? ' principal' : ''}`}><Icono id={x.id} />{TITULO[x.id]}</span>
+              ) : (
+                <Link key={x.id} href={x.href} className={`tn-tipo${x.principal ? ' principal' : ''}${activo === x.id ? ' activo' : ''}`} aria-current={activo === x.id ? 'page' : undefined}>
+                  <Icono id={x.id} />{TITULO[x.id]}
+                </Link>
+              ))}
+            </nav>
+          ) : (
+            <p className="ayuda tn-sin-registro">Este turno ya no admite registros.</p>
+          )}
+          {conForm ? <div className="tn-form">{children}</div>
+            : admite && <p className="ayuda tn-elija">Elija arriba qué pasó. El formulario se abre aquí mismo; lo registrado aparece a la derecha.</p>}
+        </section>
+
+        <aside className="tarjeta tn-registrado" aria-labelledby="tn-registrado-titulo">
+          <div className="tn-tarjeta-cabeza">
+            <h2 id="tn-registrado-titulo">Lo registrado</h2>
+            <small>{r.eventos} evento{r.eventos === 1 ? '' : 's'}{r.anulados ? ` · ${r.anulados} anulado${r.anulados === 1 ? '' : 's'}` : ''}</small>
+          </div>
+          <PendientesTurno turnoId={t.id} />
+          <ListaEventos eventos={eventos} turnoId={t.id} anula={admite} fecha={t.fecha} />
+        </aside>
+      </div>
+      {abierto && <Link href={`${base}/cerrar`} className={`boton ${vencido ? 'peligro' : 'secundario'} tn-cerrar-movil`}>Cerrar turno y entregar</Link>}
+    </div>
+  );
+}

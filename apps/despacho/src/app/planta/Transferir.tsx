@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { transferir } from './acciones';
-import Teclado, { aplicarTecla, leerNumero, mostrarNumero, nuevoUid } from './Teclado';
+import Teclado, { leerNumero, mostrarNumero, nuevoUid } from './Teclado';
 import type { LoteTurno } from './Envasar';
 
 export interface SiloDestino { id: string; codigo: string; nombre: string | null; subproducto_kg: number; otro_kg: number }
@@ -99,7 +99,7 @@ export default function Transferir({ turnoId, linea, subproductos, silos, lotes 
       </div>
 
       <aside className="pl-panel pl-teclado">
-        <Teclado etiqueta="Kilos" valor={valor} decimales onTecla={(k) => { setError(null); setValor((v) => aplicarTecla(v, k, true)); }} />
+        <Teclado etiqueta="Kilos" sufijo="kg" valor={valor} decimales onCambio={(v) => { setError(null); setValor(v); }} />
         {error && <div role="alert" className="mensaje-error">{error}</div>}
         <button type="button" className="boton pl-boton-grande" onClick={registrar} disabled={pendiente}>
           {pendiente ? 'Registrando…' : `Registrar ${n ? `${mostrarNumero(valor)} kg` : ''}`}

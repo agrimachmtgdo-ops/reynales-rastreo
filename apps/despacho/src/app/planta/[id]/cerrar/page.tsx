@@ -10,7 +10,7 @@ import { SinPendientes } from '../../PendientesTurno';
 
 export const dynamic = 'force-dynamic';
 
-/** Cerrar y entregar el turno (diseño «Cerrar turno - v1 tableta»). */
+/** Cerrar y entregar el turno, con el estilo del panel (diseño «Registro de turnos - v2»). */
 export default async function PaginaCerrarTurno({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await crearClienteServidor();
@@ -32,19 +32,22 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
 
   return (
     <>
-      <header className="pl-turno-cabeza oscuro">
-        <Link href={`/planta/${id}`} className="pl-boton-borde">{vencido ? '‹ Volver' : '‹ Seguir registrando'}</Link>
+      <div className="rp-cabecera rp-cabecera-fila tn-cabeza">
         <div>
-          <small>{tituloTurno(t)} · desde {horaConDia(t.abierto_en, t.fecha)}</small>
+          <p className="rp-migas"><Link href={`/planta/${id}`}>{tituloTurno(t)}</Link> › <span>Cerrar turno</span></p>
           <h1>Cerrar y entregar el turno</h1>
+          <p className="rp-bajada">{tituloTurno(t)} · desde {horaConDia(t.abierto_en, t.fecha)}{vencido ? ' · turno vencido' : ''}</p>
         </div>
-      </header>
+        <div className="rp-acciones">
+          <Link href={`/planta/${id}`} className="boton secundario">{vencido ? 'Volver' : 'Seguir registrando'}</Link>
+        </div>
+      </div>
 
       <SinPendientes turnoId={id}>
-      <FormularioAccion accion={cerrarTurno.bind(null, id)} boton="Cerrar y firmar" claseBoton="boton pl-boton-grande" clase="pl-form-cierre">
+      <FormularioAccion accion={cerrarTurno.bind(null, id)} boton="Cerrar y firmar" claseBoton="boton" clase="tarjeta tn-form-cierre">
           <div className="pl-cierre-datos">
             <h2>Resumen del turno</h2>
-            <div className="pl-cifras pl-cifras-4">
+            <div className="tn-cifras">
               <div><small>Entró</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong>
                 <span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
               <div><small>Envasado</small><strong>{kgTexto(r.envasadoKg)}</strong>
@@ -54,7 +57,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
               <div><small>Paradas</small><strong className={r.paradaMin ? 'oro' : undefined}>{r.paradaMin} min</strong>
                 <span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
             </div>
-            <p className="ayuda">Producción revisa el balance (con materia seca y semáforo) en el panel después del cierre.</p>
+            <p className="ayuda">Producción revisa el balance (con materia seca y semáforo) en Producción → Turnos después del cierre.</p>
             {equipos.length > 0 && (<>
               <h2>Lectura final de energía <Req /></h2>
               <div className="pl-lecturas-cierre">
