@@ -76,6 +76,32 @@ clientes, las asignadas a él y los números nuevos sin asignar. Logística y al
   select momento, tipo, media_error from wa_mensajes where media_estado = 'fallido' order by momento desc limit 10;
   ```
 
+## Reglas de atención (W2a)
+
+Plan de entregas W2: https://claude.ai/artifact/UHGbDg9R4Lgou3UThHF7RL. Migración
+`20270421000100_whatsapp_w2a.sql` (reversión en `supabase/revertir/`). Sin pantallas: la bandeja
+llega en W2b.
+
+| Regla | Dónde |
+| --- | --- |
+| Turno por día (responsable y respaldo): Isabel lun/mié/vie, Rosalia mar/jue/sáb | `wa_turnos`, `wa_guardar_turno` |
+| Cambio de turno por un día | `wa_turno_cambios`, `wa_guardar_cambio_turno` |
+| Botón «Ausente»: lo nuevo y las alertas pasan al respaldo | `wa_ausencias`, `wa_marcar_ausente` |
+| Número nuevo (o archivado que vuelve) va a quien está de turno; el de un cliente, a su comercial | disparador `wa_conversacion_antes` |
+| Historial de asignaciones (automática, cliente, tomar, pasar) | `wa_asignaciones` |
+| Tipo de contacto; proveedor, interno y otro no cuentan ni avisan | `wa_conversaciones.tipo_contacto` |
+| Notas internas (nunca se envían) | `wa_notas`, `wa_agregar_nota` |
+| Aviso a los 15 min a quien atiende; escalada a los 45 min a Rosalia, o a Ronald si es de ella, si ella está de turno o ausente | `wa_alertas`, `wa_revisar_alertas` (pg_cron `wa-alertas-1-min`) |
+| Respuesta útil: ni el mensaje fuera de horario ni solo frases de espera | `wa_es_util`, `wa_tiempos.util_en`; frases en `configuracion.whatsapp_frases_espera` |
+
+Revisar:
+
+```sql
+select dia, responsable, respaldo from wa_turnos order by dia;
+select nivel, destinatario, creado_en, resuelta_en from wa_alertas order by id desc limit 10;
+select * from wa_resumen_tiempos((now() at time zone 'America/La_Paz')::date - 7, (now() at time zone 'America/La_Paz')::date);
+```
+
 ## Si algo falla
 
 - `wa_eventos` guarda una copia de cada aviso por 30 días; si no se pudo procesar, la columna
