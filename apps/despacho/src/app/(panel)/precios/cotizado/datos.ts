@@ -36,7 +36,7 @@ export async function leerCotizado(mesPedido: string | undefined): Promise<Datos
   const soloPropias = permisos.soloClientesPropios || (permisos.esComercial && !permisos.autorizaPrecios);
   // La Paz es UTC−4 todo el año: el mes local empieza a las 04:00 UTC del día 1.
   let consulta = supabase.from('cotizaciones')
-    .select('id, estado, incoterm, moneda, comercial_id, emitida_en, lineas:cotizacion_lineas(id, orden, producto_id, presentacion, toneladas, tolerancia_pct, precio_base, precio_piso, ficha_id, pedido_id, descuentos:cotizacion_descuentos(concepto, tipo, valor, orden))')
+    .select('id, estado, incoterm, lugar_id, moneda, comercial_id, emitida_en, lineas:cotizacion_lineas(id, orden, producto_id, presentacion, toneladas, tolerancia_pct, precio_base, precio_piso, ficha_id, pedido_id, descuentos:cotizacion_descuentos(concepto, tipo, valor, orden))')
     .gte('emitida_en', `${mes}-01T04:00:00Z`).lt('emitida_en', `${mesSiguiente(mes)}-01T04:00:00Z`)
     .not('estado', 'in', '(borrador,reemplazada)');
   if (soloPropias) {
@@ -45,17 +45,17 @@ export async function leerCotizado(mesPedido: string | undefined): Promise<Datos
   }
   const [{ data, error }, { data: prec }, { data: prods }, comerciales] = await Promise.all([
     consulta,
-    supabase.from('precios_referencia').select('id, producto_id, incoterm, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
+    supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
     supabase.from('productos').select('id, nombre'),
     nombresComerciales(),
   ]);
   if (error) return { error: error.message };
-  type Fila = { id: string; estado: string; incoterm: string; moneda: string; comercial_id: string | null; emitida_en: string; lineas: unknown[] };
+  type Fila = { id: string; estado: string; incoterm: string; lugar_id: string | null; moneda: string; comercial_id: string | null; emitida_en: string; lineas: unknown[] };
   const filas = (data ?? []) as unknown as Fila[];
   const precios = (prec ?? []) as PrecioRef[];
   const nombreProd = new Map(((prods ?? []) as { id: string; nombre: string }[]).map((p) => [p.id, p.nombre]));
   const lineas: LineaCotizada[] = filas.filter((c) => c.moneda === 'USD').flatMap((c) => normalizarLineas(c.lineas).map((l) => ({
-    cotizacion_id: c.id, comercial_id: c.comercial_id, aprobada: c.estado === 'aprobada', incoterm: c.incoterm,
+    cotizacion_id: c.id, comercial_id: c.comercial_id, aprobada: c.estado === 'aprobada', incoterm: c.incoterm, lugar_id: c.lugar_id,
     fecha: diaLaPaz(c.emitida_en), producto_id: l.producto_id, toneladas: l.toneladas,
     neto: precioNeto(l.precio_base, l.descuentos), piso: l.precio_piso,
   })));

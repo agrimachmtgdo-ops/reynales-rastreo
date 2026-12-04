@@ -78,3 +78,35 @@ test('cotizado frente a lista: lista del día de emisión, descuento ponderado y
   // (510·100 + 494·100 − 510·100 − 520·100) / (510·100 + 520·100) = −2,52 %
   assert.ok(Math.abs(g!.descuentoPct! - (-2600 / 103000) * 100) < 1e-9);
 });
+
+test('M4a · columnas por Incoterm y lugar; los de uso diario sin precio salen sin lugar', async () => {
+  const { columnasPrecio, deColumna, clavePrecio, leerClavePrecio } = await import('../src/lib/precios.ts');
+  const nombres: Record<string, string> = { pe: 'Desaguadero (Perú)', yac: 'Planta Yacuiba', puno: 'Puno' };
+  const precios = [
+    P({ id: '1', incoterm: 'CPT', lugar_id: 'puno' }), P({ id: '2', incoterm: 'CPT', lugar_id: 'pe' }),
+    P({ id: '3', incoterm: 'FCA', lugar_id: 'yac' }), P({ id: '4', incoterm: 'CPT', lugar_id: 'pe', vigente_desde: '2026-11-01' }),
+  ];
+  const cols = columnasPrecio(precios, (id) => nombres[id] ?? id);
+  assert.deepEqual(cols.map((c) => c.clave), ['FCA@yac', 'CPT@pe', 'CPT@puno', 'FOB@']);
+  assert.deepEqual(deColumna(precios, cols[1]!).map((p) => p.id), ['2', '4']);
+  assert.equal(clavePrecio('FOB', null), 'FOB@');
+  assert.deepEqual(leerClavePrecio('CPT@pe'), { incoterm: 'CPT', lugar_id: 'pe' });
+  assert.deepEqual(leerClavePrecio('FOB@'), { incoterm: 'FOB', lugar_id: null });
+});
+
+test('M4a · lugar habitual por Incoterm, avisos por lugar y lista del lugar de la cotización', async () => {
+  const { lugaresHabituales, avisosPrecio, listaEnFecha, etiquetaLugar } = await import('../src/lib/precios.ts');
+  const precios = [
+    P({ id: '1', incoterm: 'CPT', lugar_id: 'pe', precio_lista: 510 }), P({ id: '2', producto_id: 'b', incoterm: 'CPT', lugar_id: 'pe' }),
+    P({ id: '3', incoterm: 'CPT', lugar_id: 'puno', precio_lista: 560, vigente_hasta: '2026-12-10' }),
+  ];
+  assert.deepEqual(lugaresHabituales(precios), { CPT: 'pe' });
+  const avisos = avisosPrecio(precios, HOY);
+  assert.equal(avisos.length, 1);
+  assert.equal(avisos[0]!.lugar_id, 'puno');
+  assert.equal(listaEnFecha(precios, 'a', 'CPT', HOY, 'pe'), 510);
+  assert.equal(listaEnFecha(precios, 'a', 'CPT', HOY, 'puno'), 560);
+  assert.equal(listaEnFecha(precios, 'a', 'CPT', HOY, 'bo'), null);
+  assert.equal(etiquetaLugar({ nombre: 'Paso fronterizo Desaguadero', pais: 'BO', tipo: 'frontera' }), 'Paso fronterizo Desaguadero (Bolivia)');
+  assert.equal(etiquetaLugar({ nombre: 'Desaguadero (Perú)', pais: 'PE', tipo: 'destino' }), 'Desaguadero (Perú)');
+});

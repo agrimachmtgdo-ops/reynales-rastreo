@@ -13,7 +13,7 @@ export async function opcionesCotizacion() {
       opcionesPedido(),
       supabase.from('productos').select('id, nombre, codigo, presentacion, partida_arancelaria').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
       supabase.from('fichas_tecnicas').select('producto_id, version').eq('vigente', true),
-      supabase.from('precios_referencia').select('producto_id, precio_lista, precio_piso, incoterm, vigente_desde, vigente_hasta')
+      supabase.from('precios_referencia').select('producto_id, precio_lista, precio_piso, incoterm, lugar_id, vigente_desde, vigente_hasta')
         .lte('vigente_desde', hoyLaPaz()).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoyLaPaz()}`),
       // Valor vigente HOY (la lectura del BCB de la noche ya trae el de mañana).
       supabase.rpc('tipo_cambio_del_dia', { p_fecha: hoyLaPaz() }),
@@ -32,9 +32,11 @@ export async function opcionesCotizacion() {
   const plantaId = (fabricas.find((u) => ciudad && u.ciudad?.trim().toLowerCase() === ciudad) ?? fabricas[0])?.id ?? null;
   const ficha = new Map(((fichas ?? []) as { producto_id: string; version: string }[]).map((f) => [f.producto_id, f.version]));
   const productos: ProductoCotizable[] = ((prods ?? []) as Omit<ProductoCotizable, 'ficha'>[]).map((p) => ({ ...p, ficha: ficha.get(p.id) ?? null }));
-  // Precio vigente hoy por producto e Incoterm (clave «producto|INCOTERM»).
+  // Precio vigente hoy por producto, Incoterm y lugar de entrega (clave «producto|INCOTERM|lugar»).
   const preciosPorProducto: Record<string, PrecioReferencia> = {};
-  for (const p of (precios ?? []) as (PrecioReferencia & { producto_id: string })[]) preciosPorProducto[`${p.producto_id}|${p.incoterm}`] = p;
+  for (const p of (precios ?? []) as (PrecioReferencia & { producto_id: string; lugar_id: string | null })[]) {
+    preciosPorProducto[`${p.producto_id}|${p.incoterm}|${p.lugar_id ?? ''}`] = p;
+  }
   const r = (recargo ?? {}) as { pct_semana?: number; tope_pct?: number };
   return {
     clientes: clientes.map((c) => ({ id: c.id, nombre: c.razon_social, contacto: contacto.get(c.id) ?? null })),

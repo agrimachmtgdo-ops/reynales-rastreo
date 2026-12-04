@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { diaMes, sumarDias, type AvisoPrecio } from '@/lib/precios';
+import { clavePrecio, diaMes, sumarDias, type AvisoPrecio } from '@/lib/precios';
 
 const ICONO = 'M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z';
 
@@ -17,7 +17,7 @@ export default function AvisoPrecios({ avisos, nombres, porAprobar = 0, accion, 
   tablero?: boolean;
 }) {
   if (avisos.length === 0 && porAprobar === 0) return null;
-  const celda = (a: AvisoPrecio) => `/precios?p=${a.producto_id}&i=${a.incoterm}#panel-precio`;
+  const celda = (a: AvisoPrecio) => `/precios?p=${a.producto_id}&i=${encodeURIComponent(clavePrecio(a.incoterm, a.lugar_id))}#panel-precio`;
   const texto = (a: AvisoPrecio) => `${nombres.get(a.producto_id) ?? 'Producto'} ${a.incoterm} ${a.tipo === 'vence' ? 'vence el' : 'venció el'} ${diaMes(a.fecha)}`;
   const primero = avisos[0]!;
   const titulo = avisos.length === 1
@@ -35,7 +35,7 @@ export default function AvisoPrecios({ avisos, nombres, porAprobar = 0, accion, 
           {avisos.length === 1 && (primero.tipo === 'vence'
             ? `Desde el ${diaMes(sumarDias(primero.fecha, 1))} sus cotizaciones irían sin lista ni piso.`
             : 'Las cotizaciones de este producto salen sin lista ni piso.')}
-          {avisos.length > 1 && avisos.slice(0, 3).map((a, i) => <span key={`${a.producto_id}|${a.incoterm}`}>{i > 0 && ' · '}<Link href={celda(a)}>{texto(a)}</Link></span>)}
+          {avisos.length > 1 && avisos.slice(0, 3).map((a, i) => <span key={`${a.producto_id}|${clavePrecio(a.incoterm, a.lugar_id)}`}>{i > 0 && ' · '}<Link href={celda(a)}>{texto(a)}</Link></span>)}
           {avisos.length > 3 && ` y ${avisos.length - 3} más`}
           {avisos.length > 0 && porAprobar > 0 && ' · '}
           {porAprobar > 0 && avisos.length > 0 && <Link href="/precios?ver=aprobar">{porAprobar === 1 ? '1 propuesta por aprobar' : `${porAprobar} propuestas por aprobar`}</Link>}

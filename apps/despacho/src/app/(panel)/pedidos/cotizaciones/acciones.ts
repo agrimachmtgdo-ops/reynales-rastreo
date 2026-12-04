@@ -218,22 +218,24 @@ export async function quitarFeriado(fecha: string, _: Resultado | null, __: Form
   return { ok: true, mensaje: 'Feriado quitado.' };
 }
 
-/** Carga un precio de producto e Incoterm con vigencia. Si el anterior seguía abierto, la base lo cierra el día antes. */
+/** Carga un precio de producto, Incoterm y lugar con vigencia. Si el anterior seguía abierto, la base lo cierra el día antes. */
 export async function guardarPrecioReferencia(_: Resultado | null, f: FormData): Promise<Resultado> {
   const producto = texto(f, 'producto');
   const incoterm = texto(f, 'incoterm');
+  const lugar = texto(f, 'lugar');
   const lista = numero(texto(f, 'lista'));
   const piso = numero(texto(f, 'piso'));
   const desde = texto(f, 'desde');
   const hasta = texto(f, 'hasta');
   if (!producto) return { ok: false, mensaje: 'Elija el producto.', campo: 'producto', errorCampo: 'Dato obligatorio.' };
   if (!incoterm) return { ok: false, mensaje: 'Elija el Incoterm.', campo: 'incoterm', errorCampo: 'Dato obligatorio.' };
+  if (!lugar) return { ok: false, mensaje: 'Elija el lugar de entrega.', campo: 'lugar', errorCampo: 'Dato obligatorio.' };
   if (lista == null && piso == null) return { ok: false, mensaje: 'Anote el precio de lista o el piso.', campo: 'lista', errorCampo: 'Anote al menos uno.' };
   if (!desde) return { ok: false, mensaje: 'Anote desde qué fecha rige.', campo: 'desde', errorCampo: 'Dato obligatorio.' };
   if (hasta && hasta < desde) return { ok: false, mensaje: 'La fecha «hasta» no puede ser anterior a «desde».', campo: 'hasta' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_precio_referencia', {
-    p_producto: producto, p_incoterm: incoterm, p_lista: lista, p_piso: piso, p_desde: desde, p_hasta: hasta, p_nota: texto(f, 'nota'),
+    p_producto: producto, p_incoterm: incoterm, p_lugar: lugar, p_lista: lista, p_piso: piso, p_desde: desde, p_hasta: hasta, p_nota: texto(f, 'nota'),
   });
   if (error) return { ok: false, mensaje: amable(error.message) };
   revalidatePath('/precios');
