@@ -4964,3 +4964,35 @@ h1 .chip-prioridad { font-size: 13px; }
 @media (max-width: 900px) {
   .rejilla-fichas, .rejilla-datos-ficha { grid-template-columns: 1fr; }
 }
+
+/* Ficha técnica de la soya · Fase 2b: composición por tamaño del lote */
+.tam-c1 { background: var(--verde); }
+.tam-c2 { background: var(--dorado); }
+.tam-c3 { background: var(--cafe); }
+.tam-fuera { background: #cfc6b8; }
+.barra-composicion { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: #efe9df; margin: 10px 0 8px; }
+.barra-composicion > span { display: block; height: 100%; min-width: 0; }
+.cifras-composicion { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.cifras-composicion > div { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 6px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; font-size: .85rem; color: var(--gris); }
+.cifras-composicion strong { grid-column: 1 / -1; font-size: 1.15rem; color: var(--tinta); }
+.punto-tam { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.aviso-composicion { background: #fff4d1; color: #7a5a00; border-left: 4px solid var(--dorado); padding: 10px 12px; border-radius: 6px; margin: 8px 0; }
+.reglas-composicion { list-style: none; margin: 8px 0 4px; padding: 0; display: grid; gap: 6px; }
+.reglas-composicion li { display: grid; grid-template-columns: 72px 1fr auto; gap: 10px; align-items: center; padding: 7px 10px; border: 1px solid var(--borde); border-radius: 8px; }
+.reglas-composicion li.cumple { border-color: var(--verde); background: #eef7f1; }
+.reglas-composicion li.registrada { box-shadow: inset 4px 0 0 var(--cafe); }
+.reglas-composicion li .detalle { margin: 0; }
+.composicion-form { border: 1px solid var(--borde); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.composicion-form legend { padding: 0 4px; }
+.campos-composicion { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.campos-composicion input { width: 100%; }
+.suma-composicion { margin: 8px 0 0; font-weight: 600; color: var(--gris); }
+.suma-composicion.buena { color: var(--verde-oscuro); }
+.suma-composicion.aviso { color: #7a5a00; }
+.suma-composicion.mala { color: var(--rojo); }
+.decision-reclasificar > summary { font-weight: 700; }
+@media (max-width: 640px) {
+  .cifras-composicion { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reglas-composicion li { grid-template-columns: 1fr auto; }
+  .reglas-composicion li .detalle { grid-column: 1 / -1; grid-row: 2; }
+}

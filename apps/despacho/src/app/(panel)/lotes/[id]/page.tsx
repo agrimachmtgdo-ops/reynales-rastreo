@@ -13,6 +13,8 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import CalidadLote, { ResumenCalidad } from '@/componentes/CalidadLote';
 import { cargarCalidad } from '@/lib/calidadServidor';
+import ComposicionLote, { type ClaseHermana } from '@/componentes/ComposicionLote';
+import { composicionDe, evaluarComposicion, type ClaseTamano } from '@/lib/composicion';
 import { ajustarLote, corregirLote } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -32,7 +34,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
   const [{ data: permisos }, { data: lote }, { data: movs }, { data: config }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
-      .select('*, producto:productos(nombre, vida_util_dias, control_rojo_fenol, intervalo_rojo_fenol_min, control_fisico, producto_base_id, muestreo_tres_etapas), registro:usuarios!lotes_producidos_registrado_por_fkey(nombre)')
+      .select('*, producto:productos(nombre, vida_util_dias, control_rojo_fenol, intervalo_rojo_fenol_min, control_fisico, producto_base_id, muestreo_tres_etapas, clase_tamano), registro:usuarios!lotes_producidos_registrado_por_fkey(nombre)')
       .eq('id', id).maybeSingle(),
     supabase.from('movimientos_lote')
       .select('id, tipo, motivo_tipo, unidades, kg, motivo, creado_en, usuario:usuarios!movimientos_lote_registrado_por_fkey(nombre)')
@@ -40,7 +42,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_aviso_vencimiento_dias').maybeSingle(),
   ]);
   if (!lote) notFound();
-  const l = lote as unknown as LoteProducido & { producto: { nombre: string; vida_util_dias: number | null; control_rojo_fenol: boolean; intervalo_rojo_fenol_min: number | null; control_fisico: boolean; producto_base_id: string | null; muestreo_tres_etapas: boolean } | null; registro: { nombre: string } | null };
+  const l = lote as unknown as LoteProducido & { producto: { nombre: string; vida_util_dias: number | null; control_rojo_fenol: boolean; intervalo_rojo_fenol_min: number | null; control_fisico: boolean; producto_base_id: string | null; muestreo_tres_etapas: boolean; clase_tamano: ClaseTamano | null } | null; registro: { nombre: string } | null };
   const aviso = Number(config?.valor) > 0 ? Number(config?.valor) : AVISO_VENCIMIENTO_DIAS;
   const v = situacionVencimiento(l.vence, hoyBolivia(), aviso);
   const granel = l.presentacion === 'granel';
@@ -52,7 +54,22 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
     ? await supabase.from('productos').select('id, nombre, control_rojo_fenol, intervalo_rojo_fenol_min, control_fisico, muestreo_tres_etapas').eq('id', baseId).maybeSingle()
     : { data: null };
   const plantilla = (base ?? l.producto) as { nombre: string; control_rojo_fenol: boolean; intervalo_rojo_fenol_min: number | null; control_fisico: boolean; muestreo_tres_etapas: boolean } | null;
-  const calidad = await cargarCalidad(supabase, l.id, base?.id ?? l.producto_id);
+  const familia = base?.id ?? l.producto_id;
+  const [calidad, { data: clases }, { count: cargas }] = await Promise.all([
+    cargarCalidad(supabase, l.id, familia),
+    // Fase 2b: clases de tamaño de la misma familia y si el lote ya cargó algún camión.
+    supabase.from('productos').select('id, nombre, clase_tamano').eq('producto_base_id', familia).eq('activo', true)
+      .not('clase_tamano', 'is', null).order('nombre'),
+    supabase.from('cargas_lote').select('id', { count: 'exact', head: true }).eq('lote_producido_id', l.id),
+  ]);
+  const claseLote = l.producto?.clase_tamano ?? null;
+  const hermanas = ((clases ?? []) as { id: string; nombre: string; clase_tamano: ClaseTamano }[])
+    .filter((h) => h.id !== l.producto_id).map((h): ClaseHermana => ({ id: h.id, nombre: h.nombre, clase: h.clase_tamano }));
+  const conComposicion = calidad.parametros.some((p) => p.activo && p.clase_tamano);
+  const composicion = composicionDe(calidad.parametros, calidad.analisis);
+  const evalComp = composicion ? evaluarComposicion(composicion, claseLote) : null;
+  const cargado = (cargas ?? 0) > 0;
+  const destino = evalComp?.cumple === false && evalComp.sugerida && !cargado ? hermanas.find((h) => h.clase === evalComp.sugerida) : undefined;
 
   const producidas = granel ? Number(l.kg_producidos) : Number(l.unidades_producidas ?? 0);
   const enSaldo = granel ? Number(l.saldo_kg) : Number(l.saldo_unidades ?? 0);
@@ -153,6 +170,12 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
         calidad={calidad}
         puedeRegistrar={permisos.registraLotes}
         hoy={hoyBolivia()}
+        claseRegistrada={claseLote}
+        reclasificar={destino && claseLote ? { productoId: destino.id, clase: destino.clase, registrada: claseLote } : null}
+        composicion={conComposicion ? (
+          <ComposicionLote loteId={l.id} estado={l.estado} composicion={composicion} clase={claseLote} nombreProducto={l.producto?.nombre ?? '—'}
+            hermanas={hermanas} cargado={cargado} puedeRegistrar={permisos.registraLotes} />
+        ) : null}
       >
         <section className="seccion-calidad movimientos-lote" aria-label="Movimientos">
           <div className="cabeza-seccion-lote">

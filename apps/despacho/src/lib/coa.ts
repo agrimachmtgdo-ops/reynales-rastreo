@@ -5,6 +5,7 @@
  * Sin dependencias del servidor: lo usa la hoja del panel y, más adelante, la del cliente.
  */
 import type { Parametro } from './calidad';
+import type { ComposicionCoa } from './composicion';
 
 /** Igual que fueraDeLimite de calidad.ts (copiado para que este archivo no tenga dependencias en las pruebas). */
 function fueraDeLimite(p: Pick<Parametro, 'tipo' | 'minimo' | 'maximo' | 'aceptado'>, valor: number | boolean | null | undefined): boolean | null {
@@ -42,6 +43,8 @@ export interface Coa {
   laboratorio: { fuente: string; filas: FilaCoa[] } | null;
   aflatoxinas: { filas: FilaEtapas[]; completas: boolean } | null;
   observaciones: string[];
+  /** Fase 2b: % de grano C-1, C-2, C-3 del control en planta y la clase que cumplen. */
+  composicion: ComposicionCoa | null;
   /** Ningún valor fuera de límite sin aceptar. */
   conforme: boolean;
 }
@@ -88,12 +91,14 @@ const masReciente = (lista: AnalisisCoa[]) => [...lista].sort((a, b) => b.creado
  * Arma el certificado. Vale el último control en planta y, del laboratorio, el último informe
  * que trae cada parámetro (las aflatoxinas, por etapa si el producto lleva 3 muestras).
  */
-export function armarCoa({ parametros, analisis, muestreoEtapas, liberado, motivoLiberacion }: {
+export function armarCoa({ parametros, analisis, muestreoEtapas, liberado, motivoLiberacion, composicion = null }: {
   parametros: Parametro[];
   analisis: AnalisisCoa[];
   muestreoEtapas: boolean;
   liberado: boolean;
   motivoLiberacion: string | null;
+  /** Composición por tamaño ya calculada (composicionCoa de composicion.ts). */
+  composicion?: ComposicionCoa | null;
 }): Coa {
   const activos = parametros.filter((p) => p.activo).sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
   const observaciones: string[] = [];
@@ -113,7 +118,7 @@ export function armarCoa({ parametros, analisis, muestreoEtapas, liberado, motiv
   };
 
   // Control en planta: el último.
-  const deplanta = activos.filter((p) => p.momento === 'planta');
+  const deplanta = activos.filter((p) => p.momento === 'planta' && !p.clase_tamano);
   const ultimoPlanta = masReciente(analisis.filter((a) => a.tipo === 'planta'))[0];
   const planta = deplanta.length && ultimoPlanta
     ? { fecha: ultimoPlanta.fecha_muestra ?? ultimoPlanta.creado_en.slice(0, 10), filas: deplanta.map((p) => fila(p, ultimoPlanta)) }
@@ -148,7 +153,16 @@ export function armarCoa({ parametros, analisis, muestreoEtapas, liberado, motiv
     aflatoxinas = filas.length ? { filas, completas: ETAPAS.every((e) => porEtapa[e]) } : null;
   }
 
-  return { planta, laboratorio, aflatoxinas, observaciones, conforme };
+  // Composición por tamaño: va aparte. Si no corresponde a la clase del lote, al liberar queda la observación.
+  if (composicion?.cumple === false) {
+    if (liberado) {
+      observaciones.push(`Composición por tamaño ${composicion.clases.length ? `cumple ${composicion.clases.join(', ')}` : 'fuera de las presentaciones de la ficha'}; liberado como ${composicion.clase}${motivoLiberacion ? ` («${motivoLiberacion}»)` : ''}.`);
+    } else {
+      conforme = false;
+    }
+  }
+
+  return { planta, laboratorio, aflatoxinas, composicion, observaciones, conforme };
 }
 
 /** Lo que necesita la hoja impresa del COA (panel y cliente). */
@@ -159,7 +173,7 @@ export interface DatosHojaCoa {
     id: string; codigo: string; fecha_produccion: string; vence: string | null; presentacion: string; estado: string;
     unidades_producidas: number | null; kg_producidos: number;
   };
-  producto: { nombre: string; partida_arancelaria: string | null };
+  producto: { nombre: string; partida_arancelaria: string | null; clase_tamano?: string | null };
   ficha: { codigo: string; version: number; norma: string | null; descripcion: string | null } | null;
   liberacion: { creado_en: string; motivo: string | null; usuario: string | null } | null;
   exportador: Record<string, string>;

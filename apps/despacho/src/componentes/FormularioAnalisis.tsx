@@ -5,6 +5,7 @@ import { fueraDeLimite, leerValor, textoLimite, type Momento, type Parametro } f
 import { subirConAvance } from '@/lib/subir';
 import type { Resultado } from '@/app/(panel)/misiones/acciones';
 import type { DatosAnalisis } from '@/app/(panel)/lotes/acciones';
+import { evaluarComposicion, pct, sumaComposicion } from '@/lib/composicion';
 
 const MAXIMO = 10;
 const ETAPAS = [
@@ -19,7 +20,7 @@ const ETAPAS = [
  * en rojo al salir del límite.
  */
 export default function FormularioAnalisis({
-  loteId, tipo, parametros, hoy, etapas = false, hechas = [], registrar,
+  loteId, tipo, parametros, hoy, etapas = false, hechas = [], claseRegistrada = null, registrar,
 }: {
   loteId: string;
   tipo: Momento;
@@ -29,6 +30,8 @@ export default function FormularioAnalisis({
   etapas?: boolean;
   /** Etapas que ya tienen certificado (se marcan; elegir una de nuevo la reemplaza). */
   hechas?: string[];
+  /** Clase de tamaño del lote: con los % de C-1, C-2 y C-3 se muestra si corresponde (fase 2b). */
+  claseRegistrada?: string | null;
   registrar: (loteId: string, tipo: Momento, d: DatosAnalisis) => Promise<Resultado>;
 }) {
   const router = useRouter();
@@ -55,6 +58,14 @@ export default function FormularioAnalisis({
     return leerValor(v);
   };
   const fuera = parametros.filter((p) => fueraDeLimite(p, valorDe(p)) === true);
+  // Fase 2b: los % de grano C-1, C-2 y C-3 van juntos, con la suma y la clase que cumplen.
+  const otros = parametros.filter((p) => !p.clase_tamano);
+  const deComposicion = parametros.filter((p) => p.clase_tamano);
+  const porTamano = (t: string) => { const p = deComposicion.find((x) => x.clase_tamano === t); const v = p ? valorDe(p) : null; return typeof v === 'number' && Number.isFinite(v) ? v : null; };
+  const comp = { c1: porTamano('C-1'), c2: porTamano('C-2'), c3: porTamano('C-3') };
+  const suma = Math.round(sumaComposicion({ c1: comp.c1 ?? 0, c2: comp.c2 ?? 0, c3: comp.c3 ?? 0 }) * 10) / 10;
+  const completa = comp.c1 != null && comp.c2 != null && comp.c3 != null;
+  const evaluacion = completa ? evaluarComposicion({ c1: comp.c1!, c2: comp.c2!, c3: comp.c3! }, claseRegistrada) : null;
 
   const agregar = (lista: FileList | null) => {
     if (!lista) return;
@@ -69,6 +80,7 @@ export default function FormularioAnalisis({
     if (faltan.length) return setEstado({ tipo: 'error', texto: `Faltan: ${faltan.map((p) => p.nombre).join(', ')}.` });
     const malos = parametros.filter((p) => p.tipo === 'numero' && Number.isNaN(valorDe(p) as number));
     if (malos.length) return setEstado({ tipo: 'error', texto: `Revise el número de: ${malos.map((p) => p.nombre).join(', ')}.` });
+    if (suma > 100) return setEstado({ tipo: 'error', texto: `La composición por tamaño suma ${pct(suma)}: no puede pasar de 100 %.` });
     if (archivos.length === 0) return setEstado({ tipo: 'error', texto: lab ? 'Adjunte la foto o el PDF del certificado.' : 'Saque la foto de la muestra.' });
     setOcupado(true);
     try {
@@ -139,7 +151,7 @@ export default function FormularioAnalisis({
         <p className="nota-estimado">Este producto aún no tiene parámetros de {lab ? 'laboratorio' : 'planta'}. Agréguelos en Lotes → Plantillas de análisis.</p>
       ) : (
         <div className="valores-analisis">
-          {parametros.map((p) => {
+          {otros.map((p) => {
             const malo = fueraDeLimite(p, valorDe(p)) === true;
             return (
               <div key={p.id} className={`valor-analisis${malo ? ' fuera' : ''}`}>
@@ -158,6 +170,30 @@ export default function FormularioAnalisis({
             );
           })}
         </div>
+      )}
+      {deComposicion.length > 0 && (
+        <fieldset className="composicion-form">
+          <legend className="etiqueta-campo">Composición por tamaño <span className="opcional">(% del peso)</span></legend>
+          <div className="campos-composicion">
+            {deComposicion.map((p) => (
+              <label key={p.id}>
+                <span className="etiqueta-campo">{p.clase_tamano}{p.obligatorio && <span className="obligatorio" aria-hidden="true"> *</span>}</span>
+                <input inputMode="decimal" value={valores[p.id] ?? ''} disabled={ocupado} aria-label={p.nombre} placeholder="%"
+                  aria-invalid={suma > 100 || undefined} onChange={(e) => setValores((x) => ({ ...x, [p.id]: e.target.value }))} />
+              </label>
+            ))}
+          </div>
+          <p className={`suma-composicion${suma > 100 ? ' mala' : evaluacion?.cumple === false || (evaluacion && !evaluacion.sugerida) ? ' aviso' : evaluacion ? ' buena' : ''}`} role="status">
+            Suma {pct(suma)}
+            {suma > 100 ? ' · no puede pasar de 100 %'
+              : completa ? <>
+                {` · fuera de calibre ${pct(Math.max(0, 100 - suma))}`}
+                {evaluacion?.cumple === false ? ` · no corresponde a ${claseRegistrada}${evaluacion.sugerida ? `: cumple ${evaluacion.sugerida}` : ''}`
+                  : evaluacion?.cumple ? ` · cumple ${claseRegistrada}`
+                  : evaluacion?.sugerida ? ` · cumple ${evaluacion.sugerida}` : ' · no cumple ninguna presentación'}
+              </> : ' · anote los tres tamaños'}
+          </p>
+        </fieldset>
       )}
       {fuera.length > 0 && <div className="aviso-fuera" role="status">Fuera de límite: {fuera.map((p) => p.nombre).join(', ')}. {fuera.some((p) => p.retiene) ? 'El lote quedará retenido al guardar.' : 'Para liberar habrá que escribir el motivo.'}</div>}
 

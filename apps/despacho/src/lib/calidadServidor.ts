@@ -11,7 +11,13 @@ export interface AnalisisLote {
   etapa: 'inicio' | 'medio' | 'final' | null; archivos: string[]; nota: string | null; creado_en: string;
   usuario: { nombre: string } | null;
 }
-export interface CambioEstado { id: string; estado_anterior: string; estado_nuevo: string; motivo: string | null; automatico: boolean; creado_en: string; usuario: { nombre: string } | null }
+export interface CambioEstado {
+  id: string; estado_anterior: string; estado_nuevo: string; motivo: string | null; automatico: boolean; creado_en: string; usuario: { nombre: string } | null;
+  /** Fase 2b: «reclasificacion» cuando el lote pasó a otra clase de tamaño. */
+  tipo?: 'estado' | 'reclasificacion';
+  producto_anterior?: { nombre: string } | null;
+  producto_nuevo?: { nombre: string } | null;
+}
 export interface Requisito { requisito: string; cumple: boolean; exige_motivo: boolean }
 
 /**
@@ -25,7 +31,7 @@ export async function cargarCalidad(supabase: Cliente, loteId: string, productoI
       .eq('lote_id', loteId).order('creado_en', { ascending: false }),
     supabase.from('analisis_lote').select('id, tipo, etapa, laboratorio, numero_informe, fecha_muestra, valores, fuera_limite, fuera_rechazo, archivos, nota, creado_en, usuario:usuarios!analisis_lote_registrado_por_fkey(nombre)')
       .eq('lote_id', loteId).order('creado_en', { ascending: false }),
-    supabase.from('cambios_estado_lote').select('id, estado_anterior, estado_nuevo, motivo, automatico, creado_en, usuario:usuarios!cambios_estado_lote_registrado_por_fkey(nombre)')
+    supabase.from('cambios_estado_lote').select('id, estado_anterior, estado_nuevo, motivo, automatico, creado_en, tipo, usuario:usuarios!cambios_estado_lote_registrado_por_fkey(nombre), producto_anterior:productos!cambios_estado_lote_producto_anterior_id_fkey(nombre), producto_nuevo:productos!cambios_estado_lote_producto_nuevo_id_fkey(nombre)')
       .eq('lote_id', loteId).order('creado_en', { ascending: false }),
     supabase.rpc('requisitos_liberar', { p_lote: loteId }),
   ]);

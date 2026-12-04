@@ -144,6 +144,17 @@ export async function decidirLote(loteId: string, decision: 'liberar' | 'retener
   return { ok: true, mensaje: decision === 'liberar' ? 'Lote liberado: ya se puede cargar.' : 'Lote retenido. No se debe cargar hasta liberarlo.' };
 }
 
+/** Fase 2b: pasa el lote a otra clase de tamaño de su familia (y, si se pide, lo libera en el mismo paso). */
+export async function reclasificarLote(loteId: string, liberar: boolean, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const productoId = texto(f, 'producto_id');
+  if (!productoId) return { ok: false, mensaje: 'Elija la clase a la que pasa el lote.', campo: 'producto_id', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reclasificar_lote', { p_lote: loteId, p_producto: productoId, p_motivo: texto(f, 'motivo'), p_liberar: liberar });
+  if (error) return { ok: false, mensaje: error.message, campo: /motivo/i.test(error.message) ? 'motivo' : undefined, errorCampo: /motivo/i.test(error.message) ? 'Escriba el motivo.' : undefined };
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: liberar ? 'Lote reclasificado y liberado: ya se puede cargar.' : 'Lote reclasificado. El número de lote no cambia.' };
+}
+
 /** LOGÍSTICA O ADMINISTRADOR: agrega o cambia un parámetro de la plantilla de análisis. */
 export async function guardarParametro(parametroId: string | null, productoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const nombre = texto(f, 'nombre');
