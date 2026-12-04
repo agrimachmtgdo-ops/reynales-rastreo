@@ -19,7 +19,7 @@ export default async function PaginaFichas({ searchParams }: { searchParams: Pro
     return <section className="tarjeta"><h1>Fichas técnicas</h1><p>Solo el administrador, gerencia y comercial las ven.</p></section>;
   }
   const [{ data: prods }, { data: fichas, error }] = await Promise.all([
-    supabase.from('productos').select('id, nombre, partida_arancelaria, producto_base_id').eq('activo', true).order('nombre'),
+    supabase.from('productos').select('id, nombre, partida_arancelaria, producto_base_id').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
     supabase.from('fichas_especificacion').select(COLUMNAS_FICHA).order('version', { ascending: false }),
   ]);
   if (error) {

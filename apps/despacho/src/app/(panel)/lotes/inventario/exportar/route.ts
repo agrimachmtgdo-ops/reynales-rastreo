@@ -13,7 +13,7 @@ export async function GET(peticion: Request) {
   const supabase = await crearClienteServidor();
   let consulta = supabase.from('lotes_producidos')
     .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos, saldo_unidades, saldo_kg, observaciones, creado_en, producto:productos(nombre)')
-    .limit(5000);
+    .eq('clase', 'terminado').limit(5000);
   if (producto && /^[0-9a-f-]{36}$/i.test(producto)) consulta = consulta.eq('producto_id', producto);
   const { data, error } = await consulta;
   if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });

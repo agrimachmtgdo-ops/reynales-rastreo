@@ -34,7 +34,7 @@ export async function cargarExtrasAlmacen(supabase: Cliente, desde: string, hast
     supabase.from('precintos').select('id', { count: 'exact', head: true }).gte('creado_en', ini).lt('creado_en', fin),
     supabase.from('precintos').select('id', { count: 'exact', head: true }).eq('estado', 'anulado').gte('anulado_en', ini).lt('anulado_en', fin),
     supabase.rpc('resumen_talonarios'),
-    supabase.from('lotes_producidos').select('estado, vence, saldo_kg').gt('saldo_kg', 0).limit(5000),
+    supabase.from('lotes_producidos').select('estado, vence, saldo_kg').eq('clase', 'terminado').gt('saldo_kg', 0).limit(5000),
     supabase.from('pruebas_rojo_fenol').select('id', { count: 'exact', head: true }).eq('resultado', 'crudo').gte('creado_en', ini).lt('creado_en', fin),
   ]);
   const error = conf.error?.message ?? ev.error?.message ?? usados.error?.message ?? anulados.error?.message ?? tal.error?.message

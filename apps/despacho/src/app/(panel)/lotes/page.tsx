@@ -46,9 +46,9 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
   const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }, { data: envios }, { data: cfgBloqueo }, { data: familias }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
-      .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos, saldo_unidades, saldo_kg, observaciones, creado_en, producto:productos(nombre)')
+      .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos, saldo_unidades, saldo_kg, observaciones, creado_en, producto:productos(nombre)').eq('clase', 'terminado')
       .order('fecha_produccion', { ascending: false }).limit(2000),
-    supabase.from('productos').select('id, nombre, control_rojo_fenol, intervalo_rojo_fenol_min').eq('activo', true).order('nombre'),
+    supabase.from('productos').select('id, nombre, control_rojo_fenol, intervalo_rojo_fenol_min').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_aviso_vencimiento_dias').maybeSingle(),
     supabase.from('pruebas_rojo_fenol').select('lote_id, creado_en, lote:lotes_producidos!inner(estado)')
       .eq('lote.estado', 'en_produccion').order('creado_en', { ascending: false }).limit(2000),

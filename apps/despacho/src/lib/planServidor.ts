@@ -27,7 +27,7 @@ export async function cargarPlan(supabase?: ClienteServidor): Promise<DatosPlan>
   const hasta = sumarDias(hoy, DIAS_PLAN + SEMANAS_PLAN * 7);
   const [{ data: productos, error: e1 }, { data: lotes, error: e2 }, { data: envios, error: e3 }, { data: paradas, error: e4 }] = await Promise.all([
     cliente.from('productos').select('id, nombre, producto_base_id, activo, se_planifica, capacidad_kg_dia, dias_liberacion, stock_seguridad_kg').order('nombre'),
-    cliente.from('lotes_producidos').select('producto_id, estado, saldo_kg, vence').gt('saldo_kg', 0).limit(5000),
+    cliente.from('lotes_producidos').select('producto_id, estado, saldo_kg, vence').eq('clase', 'terminado').gt('saldo_kg', 0).limit(5000),
     cliente.from('programa_envios')
       .select('toneladas, fecha_carga_planificada, pedido:pedidos!inner(producto_id, entrega_hasta), misiones(etapa, asignaciones(tramo, kg_lotes, etapa))')
       .in('estado', ['pendiente', 'en_curso']).or(`fecha_carga_planificada.lt.${hasta},fecha_carga_planificada.is.null`).limit(2000),

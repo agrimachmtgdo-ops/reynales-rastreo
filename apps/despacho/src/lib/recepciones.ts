@@ -1,0 +1,62 @@
+/** Recepción de soya en planta: cálculo del neto físico y del descuento comercial (mismo que en la base). */
+
+export const HUMEDAD_BASE = 13;
+export const IMPUREZAS_BASE = 1;
+
+export interface Recepcion {
+  id: string;
+  tipo: 'soya' | 'aditivo';
+  fecha: string;
+  productor_id: string | null;
+  proveedor: string | null;
+  producto_id: string;
+  guia: string | null;
+  placa: string;
+  chofer: string | null;
+  bruto_kg: number;
+  tara_kg: number;
+  neto_kg: number;
+  humedad_pct: number;
+  impurezas_pct: number;
+  danado_pct: number | null;
+  humedad_base: number;
+  impurezas_base: number;
+  descuento_kg: number;
+  silo_id: string;
+  lote_id: string;
+  observaciones: string | null;
+  anulada_en: string | null;
+  motivo_anulacion: string | null;
+  creado_en: string;
+  productor?: { codigo: string; nombre: string; zona: string | null } | null;
+  producto?: { nombre: string } | null;
+  silo?: { codigo: string; nombre: string | null } | null;
+  lote?: { codigo: string; saldo_kg: number; estado: string } | null;
+}
+
+/** Descuento comercial: Neto × (H − Hb)/(100 − Hb) + Neto × (I − Ib)/100; cada término solo sobre su base. */
+export function descuentoComercial(netoKg: number, humedad: number, impurezas: number, hb = HUMEDAD_BASE, ib = IMPUREZAS_BASE): number {
+  if (!(netoKg > 0)) return 0;
+  const h = humedad > hb ? (netoKg * (humedad - hb)) / (100 - hb) : 0;
+  const i = impurezas > ib ? (netoKg * (impurezas - ib)) / 100 : 0;
+  return Math.round((h + i) * 10) / 10;
+}
+
+export const kg = (n: number | null | undefined) =>
+  n == null || !Number.isFinite(n) ? '—' : `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`;
+export const pct = (n: number | null | undefined) =>
+  n == null || !Number.isFinite(Number(n)) ? '—' : `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %`;
+
+/** «04/12 08:40» en hora de La Paz. */
+export function fechaHora(iso: string): string {
+  return new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' })
+    .format(new Date(iso)).replace(',', '');
+}
+
+/** Fecha y hora de La Paz para un campo datetime-local («2026-12-04T08:40»). */
+export function ahoraLocal(ahora = new Date()): string {
+  return new Date(ahora.getTime() - 4 * 3_600_000).toISOString().slice(0, 16);
+}
+
+/** Lo que escribe el usuario en datetime-local (hora de La Paz) → ISO con zona. */
+export const isoDeLocal = (local: string) => `${local}:00-04:00`;

@@ -10,7 +10,7 @@ export async function opcionesCotizacion() {
   const [{ clientes, ubicaciones }, { data: prods }, { data: fichas }, { data: precios }, { data: tc }, { data: validez }, { data: recargo }, { data: siguiente }, { data: feriados }] =
     await Promise.all([
       opcionesPedido(),
-      supabase.from('productos').select('id, nombre, codigo, presentacion, partida_arancelaria').eq('activo', true).order('nombre'),
+      supabase.from('productos').select('id, nombre, codigo, presentacion, partida_arancelaria').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
       supabase.from('fichas_tecnicas').select('producto_id, version').eq('vigente', true),
       supabase.from('precios_referencia').select('producto_id, precio_lista, precio_piso, incoterm, vigente_desde, vigente_hasta')
         .lte('vigente_desde', hoyLaPaz()).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoyLaPaz()}`),

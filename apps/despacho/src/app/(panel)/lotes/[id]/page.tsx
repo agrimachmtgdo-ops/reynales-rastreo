@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
@@ -42,6 +42,11 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_aviso_vencimiento_dias').maybeSingle(),
   ]);
   if (!lote) notFound();
+  // Los lotes de planta (materia prima, aditivos) se ven en su recepción, no en Lotes.
+  if ((lote as { clase?: string }).clase && (lote as { clase?: string }).clase !== 'terminado') {
+    const { data: rec } = await supabase.from('recepciones_planta').select('id').eq('lote_id', id).maybeSingle();
+    if (rec) redirect(`/produccion/recepciones/${rec.id}`);
+  }
   const l = lote as unknown as LoteProducido & { producto: { nombre: string; vida_util_dias: number | null; control_rojo_fenol: boolean; intervalo_rojo_fenol_min: number | null; control_fisico: boolean; producto_base_id: string | null; muestreo_tres_etapas: boolean; clase_tamano: ClaseTamano | null } | null; registro: { nombre: string } | null };
   const aviso = Number(config?.valor) > 0 ? Number(config?.valor) : AVISO_VENCIMIENTO_DIAS;
   const v = situacionVencimiento(l.vence, hoyBolivia(), aviso);
