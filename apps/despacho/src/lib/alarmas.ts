@@ -1,5 +1,5 @@
 /**
- * Centro de alarmas (E1): tipos y textos compartidos por «Pendientes» y la campana.
+ * Centro de alarmas (E1–E2): tipos y textos compartidos por «Pendientes» y la campana.
  * Las alarmas nacen y se cierran solas en la base (alarmas_sincronizar, cada minuto).
  */
 export type NivelAlarma = 'urgente' | 'decidir' | 'escalada' | 'resumen';
@@ -24,10 +24,12 @@ export interface Alarma {
   pospuesta_hasta: string | null;
   resuelta_en: string | null;
   resuelta_como: string | null;
+  escalada_en: string | null;
+  nivel_origen: NivelAlarma | null;
 }
 
 export const CAMPOS_ALARMA =
-  'id, tipo, ref_id, nivel, area, titulo, detalle, quien, enlace, estado, desde, creada_en, tomada_por, tomada_en, tomada_nombre, pospuesta_hasta, resuelta_en, resuelta_como';
+  'id, tipo, ref_id, nivel, area, titulo, detalle, quien, enlace, estado, desde, creada_en, tomada_por, tomada_en, tomada_nombre, pospuesta_hasta, resuelta_en, resuelta_como, escalada_en, nivel_origen';
 
 export const NIVELES: { id: NivelAlarma; titulo: string; ayuda: string }[] = [
   { id: 'urgente', titulo: 'Urgente', ayuda: 'Suena a cualquier hora' },
@@ -40,6 +42,26 @@ export const AREAS: Record<string, string> = {
   produccion: 'Producción', administracion: 'Administración',
 };
 
+/** Nombre de cada nivel para las reglas (Catálogos → Alarmas). */
+export const NOMBRE_NIVEL: Record<NivelAlarma, string> = {
+  urgente: 'Urgente', decidir: 'Por decidir', escalada: 'Escalada', resumen: 'Resumen',
+};
+
+/** «2 h», «30 min», «1 h 30 min» (plazos en minutos laborales). */
+export function plazoTexto(min: number | null): string {
+  if (min == null) return 'Sin escalada';
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/** Resumen diario guardado (alarma_resumenes.datos). */
+export interface ResumenDiario {
+  abiertas: { urgente: number; decidir: number; escalada: number; resumen: number };
+  ayer: { creadas: number; resueltas: number; escaladas: number; urgentes: number };
+  tipos: { tipo: string; nombre: string; area: string; cantidad: number; escaladas: number; desde: string; ejemplos: { titulo: string; enlace: string | null }[] }[];
+}
+
 /** Tipos que se resuelven aquí mismo con un botón (el resto, en su pantalla). */
 export const ACCION_DIRECTA: Record<string, string> = {
   cotizacion_bajo_piso: 'Autorizar',
@@ -47,7 +69,7 @@ export const ACCION_DIRECTA: Record<string, string> = {
 };
 
 /** Tipos de cierre manual: se marcan vistos desde «Pendientes». */
-export const CIERRE_MANUAL = new Set(['recepcion_rechazada']);
+export const CIERRE_MANUAL = new Set(['recepcion_rechazada', 'liberado_sin_inspeccion']);
 
 /** «hace 6 min», «hace 2 h 35 min», «hace 3 días». */
 export function hace(fecha: string, ahora = Date.now()): string {

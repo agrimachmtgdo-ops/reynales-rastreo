@@ -78,6 +78,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
   [[ "$f" == *20270519000100_contrato_w5b.sql ]] && continue
   [[ "$f" == *20270520000100_centro_alarmas.sql ]] && continue
+  [[ "$f" == *20270521000100_centro_alarmas_e2.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1173,4 +1174,11 @@ echo "→ ida y vuelta de la reversión del centro de alarmas"
 "${PSQL[@]}" -d "$DB" -f revertir/20270520000100_centro_alarmas.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.alarmas') is null and to_regclass('public.alarma_tipos') is null and not exists (select 1 from pg_proc where proname like 'alarma%')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270520000100_centro_alarmas.sql
+echo "→ Centro de alarmas E2 (escalada, resumen, fuera de oficina, reglas)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270521000100_centro_alarmas_e2.sql
+"${PSQL[@]}" -d "$DB" -f tests/234_centro_alarmas_e2.sql
+echo "→ ida y vuelta de la reversión de E2 (vuelve a E1)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270521000100_centro_alarmas_e2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select (select count(*) from public.alarma_tipos) = 8 and to_regclass('public.alarma_resumenes') is null and exists (select 1 from pg_proc where proname = 'alarmas_sincronizar' and pronargs = 0)" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270521000100_centro_alarmas_e2.sql
 echo "✔ Todas las pruebas pasaron"

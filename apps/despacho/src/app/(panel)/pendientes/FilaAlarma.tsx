@@ -22,6 +22,7 @@ export default function FilaAlarma({ alarma: a, tomadaPor, soloLectura = false }
         {a.detalle && <span className="alr-detalle">{a.detalle}</span>}
         <span className="alr-quien">
           {[a.quien,
+            a.escalada_en ? `Escaló a las ${horaLaPaz(a.escalada_en)}: su área no la resolvió a tiempo` : null,
             a.estado === 'en_atencion' && tomadaPor ? `En atención por ${tomadaPor} desde ${horaLaPaz(a.tomada_en ?? a.desde)}` : null,
             a.estado === 'pospuesta' && a.pospuesta_hasta ? `Pospuesta hasta las ${horaLaPaz(a.pospuesta_hasta)}` : null,
             soloLectura ? (a.resuelta_como === 'origen' ? 'Se resolvió en su pantalla' : a.resuelta_como === 'vencida' ? 'Cerrada sola a las 24 h' : 'Marcada como vista') : null,
