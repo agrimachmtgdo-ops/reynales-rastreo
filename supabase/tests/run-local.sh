@@ -66,6 +66,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270430000100_prospectos_w3a.sql ]] && continue
   [[ "$f" == *20270501000100_conteo_silos_t3a.sql ]] && continue
   [[ "$f" == *20270502000100_mantenimiento_t3b.sql ]] && continue
+  [[ "$f" == *20270503000100_arreglos_t3c.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1036,4 +1037,14 @@ echo "→ ida y vuelta de la reversión de T3b"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('tareas_mantenimiento', 'mantenimientos_hechos')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('minutos_marcha_linea', 'estado_tarea_mantenimiento', 'mantenimiento_planta', 'mantenimiento_vencido_linea', 'historial_mantenimiento', 'paradas_planificadas_equipo', 'guardar_tarea_mantenimiento', 'registrar_mantenimiento')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270502000100_mantenimiento_t3b.sql
+echo "→ T3c arreglos: tolerancia por etapa fuera, retenido al anular, aviso de PIN desbloqueado"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.etapas_planta where tolerancia_pct is not null" > /tmp/t3c_tol
+"${PSQL[@]}" -d "$DB" -f migrations/20270503000100_arreglos_t3c.sql
+"${PSQL[@]}" -d "$DB" -f tests/213_arreglos_t3c.sql
+echo "→ ida y vuelta de la reversión de T3c (vuelve la columna con sus valores)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270503000100_arreglos_t3c.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.etapas_planta where tolerancia_pct is not null" | grep -qx "$(cat /tmp/t3c_tol)"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('pin_desbloqueado_turno', 'trg_retenido_al_anular')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270503000100_arreglos_t3c.sql
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t3c"
 echo "✔ Todas las pruebas pasaron"
