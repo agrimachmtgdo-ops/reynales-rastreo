@@ -77,6 +77,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
   [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
   [[ "$f" == *20270519000100_contrato_w5b.sql ]] && continue
+  [[ "$f" == *20270520000100_centro_alarmas.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1165,4 +1166,11 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270519000100_contrato_w5b.sql 2>/dev/null
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.contrato_enlaces') is null and not exists (select 1 from information_schema.columns where table_name = 'contratos' and column_name = 'firma_cliente_en')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -tA -c "select prosrc not like '%from public.contratos%' from pg_proc where proname = 'cotizacion_requisitos_pedido'" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270519000100_contrato_w5b.sql
+echo "→ Centro de alarmas E1"
+"${PSQL[@]}" -d "$DB" -f migrations/20270520000100_centro_alarmas.sql
+"${PSQL[@]}" -d "$DB" -f tests/233_centro_alarmas.sql
+echo "→ ida y vuelta de la reversión del centro de alarmas"
+"${PSQL[@]}" -d "$DB" -f revertir/20270520000100_centro_alarmas.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.alarmas') is null and to_regclass('public.alarma_tipos') is null and not exists (select 1 from pg_proc where proname like 'alarma%')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270520000100_centro_alarmas.sql
 echo "✔ Todas las pruebas pasaron"

@@ -7137,3 +7137,63 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .rp-fila-camion .rp-placa, .rp-fila-camion .rp-corto, .rp-fila-camion .rp-crece { flex: 1 1 auto; width: 100%; }
   .rp-silos-tarjetas { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- Centro de alarmas (E1): «Pendientes» y campana ---------- */
+.alr-pagina { display: flex; flex-direction: column; gap: 16px; }
+.alr-cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.alr-cabecera h1 { margin: 0; font-size: 28px; color: var(--tinta); }
+.alr-subtitulo { margin: 4px 0 0; color: var(--gris); font-size: 14px; }
+.alr-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.alr-cifra { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); }
+.alr-cifra.activa { border: 2px solid var(--rojo); }
+.alr-numero { font-size: 30px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.alr-cifra.urgente .alr-numero { color: var(--rojo); }
+.alr-cifra.decidir .alr-numero { color: var(--verde-oscuro); }
+.alr-cifra.escalada .alr-numero { color: #8a6500; }
+.alr-cifra.resueltas .alr-numero { color: #2f5d8a; }
+.alr-nombre { font-weight: 700; color: var(--tinta); }
+.alr-ayuda { font-size: 12px; color: var(--gris); }
+.alr-filtros { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }
+.alr-segmento, .alr-areas { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; }
+.alr-segmento a, .alr-areas a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--cafe); text-decoration: none; }
+.alr-segmento a.activo, .alr-areas a.activo { background: var(--verde-oscuro); color: #fff; }
+.alr-grupo { display: flex; flex-direction: column; gap: 8px; }
+.alr-titulo-grupo { margin: 4px 0 0; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--rojo); }
+.alr-grupo.decidir .alr-titulo-grupo { color: var(--verde-oscuro); }
+.alr-grupo.escalada .alr-titulo-grupo { color: #8a6500; }
+.alr-lista { display: flex; flex-direction: column; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; }
+.alr-grupo.escalada .alr-lista { border-color: #efd78f; }
+.alr-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 16px; border-top: 1px solid var(--borde); }
+.alr-fila:first-child { border-top: 0; }
+.alr-fila.urgente { background: #fdeeec; border-left: 4px solid var(--rojo); }
+.alr-texto { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.alr-linea { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.alr-linea strong { color: var(--tinta); }
+.alr-fila.urgente .alr-linea strong { color: #8f2a1f; }
+.alr-tiempo { font-size: 13px; font-weight: 600; color: var(--gris); white-space: nowrap; }
+.alr-fila.urgente .alr-tiempo { color: var(--rojo); }
+.alr-detalle { color: var(--gris); font-size: 14px; overflow-wrap: anywhere; }
+.alr-quien { color: var(--cafe); font-size: 13px; }
+.alr-fila.en-atencion .alr-quien { color: var(--verde-oscuro); font-weight: 600; }
+.alr-ok { color: var(--verde-oscuro); font-size: 13px; font-weight: 600; }
+.alr-error { color: var(--rojo); font-size: 13px; font-weight: 600; }
+.alr-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.alr-acciones .boton { min-height: 40px; }
+.alr-posponer-texto { font-size: 13px; font-weight: 600; color: var(--gris); }
+.alr-vacio { display: flex; flex-direction: column; gap: 4px; padding: 28px 20px; text-align: center; background: var(--superficie); border: 1px dashed var(--borde-fuerte); border-radius: var(--radio); color: var(--gris); }
+.alr-vacio strong { color: var(--tinta); font-size: 17px; }
+.alr-nota { margin: 0; font-size: 13px; color: var(--gris); max-width: 80ch; }
+.alr-campana { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; border: 1px solid #b9dcc6; background: #eef8f1; color: #0b5a2c; font-size: 14px; }
+.alr-campana.urgente { border-color: #e8a59d; background: #fdeceA; color: var(--rojo); }
+.alr-campana svg { flex: none; }
+.alr-campana-numero { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; font-size: 12px; font-weight: 700; }
+.alr-campana-numero { color: #fff; background: var(--verde-oscuro); }
+.alr-campana.urgente .alr-campana-numero { background: var(--rojo); }
+.alr-campana-texto { flex: 1 1 260px; min-width: 0; }
+.alr-campana a { font-weight: 600; }
+.alr-campana + .wa-aviso-global, .alr-campana + .tar-aviso { margin-top: -4px; }
+@media (max-width: 900px) {
+  .alr-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .alr-acciones { width: 100%; justify-content: stretch; }
+  .alr-acciones .boton { flex: 1 1 0; }
+}

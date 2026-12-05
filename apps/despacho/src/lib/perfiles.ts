@@ -75,6 +75,8 @@ export interface Permisos {
   reabreTurnos: boolean;
   /** Solo la tableta de planta: no ve el panel. */
   soloPlanta: boolean;
+  /** Centro de alarmas «Pendientes» (lo que requiere intervención de gerencia): administrador o gerencia. */
+  vePendientes: boolean;
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
@@ -105,5 +107,6 @@ export function permisosDe(valor: unknown): Permisos {
     veBalance: esAdmin || tiene('produccion') || tiene('gerencia'),
     reabreTurnos: esAdmin || tiene('gerencia'),
     soloPlanta: perfiles.length === 1 && tiene('planta'),
+    vePendientes: esAdmin || tiene('gerencia'),
   };
 }
