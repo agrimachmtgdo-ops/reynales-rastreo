@@ -21,9 +21,14 @@ export async function plantillaContrato(supabase: Supabase): Promise<PlantillaCo
 /** Contrato vigente de una cotización (null si no hay o si falta la migración). */
 export async function contratoVigente(cotizacion: string): Promise<Contrato | null> {
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.from('contratos').select(COLUMNAS_CONTRATO).eq('cotizacion_id', cotizacion).is('anulado_en', null).maybeSingle();
-  if (error) return null;
-  return (data as Contrato | null) ?? null;
+  // Justo después de crear el contrato la lectura puede fallar por un instante: se reintenta dos veces.
+  for (let intento = 0; intento < 3; intento++) {
+    const { data, error } = await supabase.from('contratos').select(COLUMNAS_CONTRATO).eq('cotizacion_id', cotizacion).is('anulado_en', null).maybeSingle();
+    if (!error) return (data as Contrato | null) ?? null;
+    console.error('contratoVigente', error.message);
+    await new Promise((r) => setTimeout(r, 400 * (intento + 1)));
+  }
+  return null;
 }
 
 /** Dirección pública de la verificación (la del panel que atiende el pedido). */

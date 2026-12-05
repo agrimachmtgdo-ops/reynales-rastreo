@@ -49,7 +49,7 @@ export const unir = (x: string[]) => (x.length <= 1 ? x.join('') : `${x.slice(0,
 export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato | null): ContenidoContrato {
   const { c, lineas, exportador: e } = datos;
   const codigo = codigoCotizacion(c, false) ?? '';
-  const numero = c.numero != null && c.anio != null ? `${String(c.numero).padStart(3, '0')}/${c.anio}` : '';
+  const numero = c.numero != null && c.anio != null ? `${String(c.numero).padStart(3, '0')}/${String(c.anio % 100).padStart(2, '0')}` : '';
   const ton = datos.toneladas;
   const total = Math.round(datos.total * 100) / 100;
   const varios = lineas.length > 1;
