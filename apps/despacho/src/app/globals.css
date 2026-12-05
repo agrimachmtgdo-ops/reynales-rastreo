@@ -6762,6 +6762,35 @@ button.pros-paso-item:hover { background: var(--crema); }
   .cs-kg { width: 100%; }
 }
 
+/* T3b — mantenimiento preventivo (diseño «Turnos T3b - mantenimiento preventivo») */
+.mt-pildoras { display: flex; gap: 8px; align-self: center; }
+.mt-pildoras .rp-pildora { font-size: 13px; padding: 6px 14px; }
+.mt-cabeza-tabla { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.mt-nueva { padding: 14px 16px; border-radius: 10px; background: #f4f6f5; }
+.mt-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.mt-campos label, .mt-registrar label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.mt-tabla td small { display: block; color: var(--gris); font-size: 12.5px; margin-top: 3px; }
+.mt-tabla tr.mt-elegida { background: #f4f9f6; }
+.mt-barra { display: block; width: 100%; max-width: 180px; height: 6px; border-radius: 999px; background: #e8e0d8; overflow: hidden; }
+.mt-barra > span { display: block; height: 100%; border-radius: 999px; background: #00963f; }
+.mt-barra > span.rojo { background: #a3261b; }
+.mt-barra > span.oro { background: #e2a900; }
+.mt-registrar, .mt-historial { display: flex; flex-direction: column; gap: 12px; }
+.mt-registrar form { display: flex; flex-direction: column; gap: 12px; }
+.mt-tarea-elegida { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 8px; background: #f4f6f5; }
+.mt-tarea-elegida small { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; color: var(--gris); }
+.mt-tarea-elegida span { font-size: 12.5px; color: var(--gris); }
+.mt-historial ul { list-style: none; margin: 0; padding: 0; }
+.mt-historial li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--borde); }
+.mt-historial li:last-child { border-bottom: 0; }
+.mt-historial li small { color: var(--gris); font-size: 12.5px; text-align: right; }
+.mt-historial li span small { display: block; text-align: left; }
+.mt-editar summary { cursor: pointer; font-weight: 700; }
+.mt-editar form { margin-top: 12px; display: flex; flex-direction: column; gap: 12px; }
+.mt-aviso-turno { margin-bottom: 4px; }
+@media (max-width: 900px) {
+  .mt-campos { grid-template-columns: 1fr; }
+  .mt-barra { max-width: none; }
 /* ── W3b · Clasificar conversaciones (diseño «W3 - clasificar conversaciones») y contactos del cliente ── */
 .cla-pagina { display: flex; flex-direction: column; gap: 16px; }
 .cla-pagina h1 { margin: 0; font-size: 26px; color: var(--tinta); }

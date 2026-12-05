@@ -11,7 +11,7 @@
 --   wa_archivar (una) y wa_archivar_inactivas (las que no tienen mensajes hace más de 6 meses; solo
 --   administración y gerencia, con confirmación en pantalla). Archivar no borra nada.
 --
--- No borra datos. Reversión: supabase/revertir/20270502000100_whatsapp_w3b.sql
+-- No borra datos. Reversión: supabase/revertir/20270503000100_whatsapp_w3b.sql
 set search_path = public, extensions;
 
 -- ── Contactos del cliente ───────────────────────────────────────────────────────────────────

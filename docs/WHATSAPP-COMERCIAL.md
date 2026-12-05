@@ -200,5 +200,5 @@ Diseño «W3 - clasificar conversaciones» (lienzo «WhatsApp comercial» en Sub
 - **Archivar en bloque** (`wa_inactivas`, `wa_archivar_inactivas`): solo administración y gerencia, con confirmación;
   conversaciones sin mensajes hace más de 6 meses y sin mensaje pendiente. No se borra nada y vuelven solas a la
   bandeja si escriben de nuevo.
-- **Migración `20270502000100_whatsapp_w3b`**; reversión en `supabase/revertir/` (se detiene si hay contactos cargados por
-  el equipo; las uniones y archivos se quedan). Prueba `supabase/tests/212_whatsapp_w3b.sql`.
+- **Migración `20270503000100_whatsapp_w3b`**; reversión en `supabase/revertir/` (se detiene si hay contactos cargados por
+  el equipo; las uniones y archivos se quedan). Prueba `supabase/tests/213_whatsapp_w3b.sql`.

@@ -1,4 +1,4 @@
--- Reversión de 20270502000100_whatsapp_w3b.sql.
+-- Reversión de 20270503000100_whatsapp_w3b.sql.
 -- Se detiene si ya hay contactos cargados por el equipo (manual, desde WhatsApp o desde un prospecto): los
 -- copiados del catálogo de clientes se pueden quitar porque siguen en Catálogos → Clientes.
 -- Las conversaciones que se unieron a un cliente y las archivadas se quedan como están.

@@ -37,7 +37,7 @@ export default async function PaginaClasificar({ searchParams }: { searchParams:
   if (error || errInactivas) {
     const m = (error ?? errInactivas)!.message;
     const falta = m.includes('does not exist') || m.includes('Could not find');
-    return <section className="tarjeta"><h1>Clasificar conversaciones</h1><div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración W3b (20270502000100_whatsapp_w3b).' : `No se pudo leer: ${m}`}</div></section>;
+    return <section className="tarjeta"><h1>Clasificar conversaciones</h1><div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración W3b (20270503000100_whatsapp_w3b).' : `No se pudo leer: ${m}`}</div></section>;
   }
   const conv = ((convData ?? []) as Conv[])[0] ?? null;
   const t = total ?? 0;

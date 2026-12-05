@@ -12,7 +12,7 @@ const texto = (f: FormData, k: string) => {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 };
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
-  ? 'Falta aplicar en Supabase la migración W3b (20270502000100_whatsapp_w3b).'
+  ? 'Falta aplicar en Supabase la migración W3b (20270503000100_whatsapp_w3b).'
   : m);
 
 /** Vuelve a Clasificar conservando las saltadas; con error, lo muestra arriba. */
