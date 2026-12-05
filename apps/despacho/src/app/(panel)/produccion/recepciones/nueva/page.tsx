@@ -63,7 +63,7 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
   }
 
   const validas = (recientes ?? []).filter((r) => !r.anulada_en);
-  // Número sugerido con año (PREFIJO-DDMMAA-NN; aditivo sin prefijo propio: RA). Si dos llegan a la vez, la base asigna el siguiente.
+  // Número sugerido con año (PREFIJO-AAMMDD-NN; aditivo sin prefijo propio: RA). Si dos llegan a la vez, la base asigna el siguiente.
   const codigos: Record<string, string> = {};
   await Promise.all(filasProd.map(async (x) => {
     const { data: codigo } = await supabase.rpc('sugerir_codigo_recepcion', { p_producto: x.id, p_fecha: hoy });

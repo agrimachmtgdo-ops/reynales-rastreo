@@ -95,7 +95,7 @@ export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { 
           </label>
           <label><span className="etiqueta-campo">Prefijo del lote</span>
             <input name="prefijo_lote" maxLength={6} pattern="[A-Za-z]{1,6}" placeholder="Ej. HI" autoComplete="off" defaultValue={v(f, 'prefijo_lote')} aria-describedby={`ayuda-prefijo${sufijo}`} />
-            <span className="ayuda-campo" id={`ayuda-prefijo${sufijo}`}>Letras con que empieza el número sugerido (HI-0112-01). Vacío: las iniciales del nombre.</span>
+            <span className="ayuda-campo" id={`ayuda-prefijo${sufijo}`}>Letras con que empieza el número sugerido (HI-261201-01: año, mes y día). Vacío: las iniciales del nombre.</span>
           </label>
         </div>
       </fieldset>
