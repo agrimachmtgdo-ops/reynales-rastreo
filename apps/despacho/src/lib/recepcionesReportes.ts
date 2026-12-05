@@ -319,3 +319,147 @@ export function baseProveedores(filas: Recepcion[], f: Pick<FiltrosRecepcion, 'p
   const soloAditivos = f.productos.length > 0 && f.productos.every((id) => productos.find((x) => x.id === id)?.tipo === 'aditivo');
   return filas.filter((r) => (soloAditivos ? r.tipo === 'aditivo' : r.tipo === 'soya'));
 }
+
+// ---------------------------------------------------------------------------
+// RR3 · Calidad y castigos
+// ---------------------------------------------------------------------------
+/** Recepción con quién decidió, anuló y pesó la salida (select de los reportes). */
+export type RecepcionReporte = Recepcion & {
+  autorizo?: { nombre: string } | null;
+  anulo?: { nombre: string } | null;
+  salio?: { nombre: string } | null;
+};
+
+/** Soya que llegó y se decidió (recibida o rechazada), sin anuladas ni camiones en planta. */
+const decididas = (filas: Recepcion[]) => filas.filter((r) => !r.anulada_en && r.estado !== 'en_planta');
+
+export const TRAMOS_HUMEDAD = [
+  { id: 'base', texto: 'Hasta 13 %', hasta: 13 },
+  { id: 't1', texto: '13,1 – 14 %', hasta: 14 },
+  { id: 't2', texto: '14,1 – 16 %', hasta: 16 },
+  { id: 't3', texto: '16,1 – 25 %', hasta: 25 },
+  { id: 'sobre', texto: 'Sobre 25 %', hasta: Infinity },
+] as const;
+
+/** Camiones por tramo de humedad al llegar, y cuántos llegaron sobre la tolerancia (aviso «Sin secadora»). */
+export function humedadPorTramo(filas: Recepcion[]): { tramos: { id: string; texto: string; camiones: number }[]; sinSecadora: number; total: number } {
+  const rs = decididas(filas).filter((r) => r.humedad_pct != null);
+  const tramos = TRAMOS_HUMEDAD.map((t) => ({ id: t.id, texto: t.texto, camiones: 0 }));
+  for (const r of rs) {
+    const h = Number(r.humedad_pct);
+    const i = TRAMOS_HUMEDAD.findIndex((t) => h <= t.hasta + 1e-9);
+    tramos[i < 0 ? tramos.length - 1 : i]!.camiones += 1;
+  }
+  return { tramos, sinSecadora: rs.filter((r) => Number(r.humedad_pct) > 13).length, total: rs.length };
+}
+
+const COLUMNA: Record<Rubro, keyof Recepcion> = {
+  humedad: 'humedad_pct', impurezas: 'impurezas_pct', danado: 'danado_pct', inmaduro: 'inmaduro_pct', partido: 'partido_pct',
+  calor: 'calor_pct', otros_colores: 'otros_colores_pct', enfermedades: 'enfermedades_pct',
+};
+
+/** «Dañado 27 %», «Insectos vivos», «Olor a moho»: lo que impidió aceptar sin condición. */
+export function problemasTexto(r: Recepcion): { texto: string; grave: boolean }[] {
+  const out: { texto: string; grave: boolean }[] = [];
+  for (const p of r.problemas ?? []) {
+    if (p.tipo === 'maximo' && p.rubro && (RUBROS as readonly string[]).includes(p.rubro)) {
+      const rubro = p.rubro as Rubro;
+      const v = r[COLUMNA[rubro]];
+      out.push({ texto: `${NOMBRE_RUBRO[rubro]}${v == null ? '' : ` ${dec1(Number(v))} %`} sobre el máximo`, grave: false });
+    } else if (p.tipo === 'insectos') out.push({ texto: 'Insectos vivos', grave: true });
+    else if (p.tipo === 'olor') out.push({ texto: p.olor === 'moho' ? 'Olor a moho' : 'Olor anormal', grave: true });
+  }
+  if (!out.length && r.insectos_vivos) out.push({ texto: 'Insectos vivos', grave: true });
+  if (!out.length && r.olor && r.olor !== 'normal') out.push({ texto: r.olor === 'moho' ? 'Olor a moho' : 'Olor anormal', grave: true });
+  return out;
+}
+
+/** Camiones aceptados con condición o rechazados (los más nuevos primero). */
+export function condicionesYRechazos(filas: RecepcionReporte[]) {
+  const lista = decididas(filas).filter((r) => r.decision === 'condicion' || r.decision === 'rechazada' || r.estado === 'rechazada') as RecepcionReporte[];
+  return {
+    filas: [...lista].sort((a, b) => b.fecha.localeCompare(a.fecha)),
+    condicion: lista.filter((r) => r.decision === 'condicion' && r.estado !== 'rechazada').length,
+    rechazados: lista.filter((r) => r.estado === 'rechazada' || r.decision === 'rechazada').length,
+    moho: decididas(filas).filter((r) => r.olor === 'moho').length,
+    insectos: decididas(filas).filter((r) => r.insectos_vivos).length,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// RR4 · Tiempos y control
+// ---------------------------------------------------------------------------
+export const ESPERA_LARGA_MIN = 120;
+
+/** Minutos entre la pesada de entrada y la de salida (null si falta una o está anulada). */
+export function minutosEnPlanta(r: Recepcion): number | null {
+  if (r.anulada_en || !r.entrada_en || !r.salida_en) return null;
+  const m = (Date.parse(r.salida_en) - Date.parse(r.entrada_en)) / 60_000;
+  return Number.isFinite(m) && m >= 0 ? m : null;
+}
+
+export const textoMinutos = (m: number | null | undefined) => {
+  if (m == null) return '—';
+  const t = Math.round(m);
+  return t < 60 ? `${t} min` : `${Math.floor(t / 60)} h${t % 60 ? ` ${t % 60} min` : ''}`;
+};
+
+const ALERTAS_TARA = new Set(['tara_habitual', 'tara_baja']);
+export const alertasTara = (r: Recepcion) => (r.anulada_en ? [] : (r.alertas_salida ?? []).filter((a) => ALERTAS_TARA.has(a.tipo)));
+
+/** Cifras de tiempos y control del período. */
+export function tiempos(filas: Recepcion[]) {
+  const conTiempo = filas.map((r) => ({ r, m: minutosEnPlanta(r) })).filter((x): x is { r: Recepcion; m: number } => x.m != null);
+  const orden = [...conTiempo].sort((a, b) => a.m - b.m);
+  const n = orden.length;
+  const mediana = n ? (n % 2 ? orden[(n - 1) / 2]!.m : (orden[n / 2 - 1]!.m + orden[n / 2]!.m) / 2) : null;
+  const largas = conTiempo.filter((x) => x.m > ESPERA_LARGA_MIN);
+  const peor = orden.at(-1) ?? null;
+  return {
+    medidos: n,
+    mediana,
+    largas: largas.length,
+    peor: peor && peor.m > ESPERA_LARGA_MIN ? peor : null,
+    alertas: filas.filter((r) => alertasTara(r).length > 0).length,
+    anuladas: filas.filter((r) => !!r.anulada_en).length,
+    enPlanta: filas.filter((r) => !r.anulada_en && r.estado === 'en_planta').length,
+  };
+}
+
+/** Camiones por hora de llegada (entrada en la báscula, hora de Bolivia), de la primera a la última hora con llegadas. */
+export function porHoraLlegada(filas: Recepcion[]): { hora: number; camiones: number }[] {
+  const cuenta = new Map<number, number>();
+  for (const r of filas) {
+    if (r.anulada_en) continue;
+    const iso = r.entrada_en ?? r.fecha;
+    const h = new Date(Date.parse(iso) - 4 * 3_600_000).getUTCHours();
+    cuenta.set(h, (cuenta.get(h) ?? 0) + 1);
+  }
+  if (!cuenta.size) return [];
+  const horas = [...cuenta.keys()];
+  const out = [];
+  for (let h = Math.min(...horas); h <= Math.max(...horas); h++) out.push({ hora: h, camiones: cuenta.get(h) ?? 0 });
+  return out;
+}
+
+export interface EventoControl { fecha: string; tipo: 'anulada' | 'tara' | 'espera'; camion: string; detalle: string; responsable: string | null; id: string }
+
+/** Registro de control: anulaciones, alertas de tara y esperas largas (lo más nuevo primero). */
+export function registroControl(filas: RecepcionReporte[]): EventoControl[] {
+  const out: EventoControl[] = [];
+  for (const r of filas) {
+    const camion = `${r.placa} · ${r.proveedor?.nombre ?? '—'}`;
+    if (r.anulada_en) out.push({ id: `${r.id}-a`, fecha: r.anulada_en, tipo: 'anulada', camion, detalle: r.motivo_anulacion ?? 'Sin motivo', responsable: r.anulo?.nombre ?? null });
+    for (const a of alertasTara(r)) out.push({ id: `${r.id}-t-${a.tipo}`, fecha: r.salida_en ?? r.fecha, tipo: 'tara', camion, detalle: a.texto, responsable: r.salio?.nombre ?? null });
+    const m = minutosEnPlanta(r);
+    if (m != null && m > ESPERA_LARGA_MIN) out.push({ id: `${r.id}-e`, fecha: r.entrada_en ?? r.fecha, tipo: 'espera', camion, detalle: `${textoMinutos(m)} entre entrada y salida`, responsable: null });
+  }
+  return out.sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
+
+export const NOMBRE_EVENTO: Record<EventoControl['tipo'], { texto: string; clase: 'rojo' | 'oro' | 'gris' }> = {
+  anulada: { texto: 'Anulada', clase: 'rojo' }, tara: { texto: 'Alerta de tara', clase: 'oro' }, espera: { texto: 'Espera larga', clase: 'gris' },
+};
+
+/** Días entre dos fechas con hora (redondeado a 0,1). */
+export const diasEntreFechas = (desde: string, hasta: string) => Math.max(0, Math.round(((Date.parse(hasta) - Date.parse(desde)) / 86_400_000) * 10) / 10);

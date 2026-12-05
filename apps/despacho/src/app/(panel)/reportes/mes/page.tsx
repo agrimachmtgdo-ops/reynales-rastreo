@@ -8,6 +8,10 @@ import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
 import NavReportes from '@/componentes/NavReportes';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import SelectorMes from '@/componentes/SelectorMes';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { leerFiltros, pct1, textoMinutos, tiempos, toneladas, totales } from '@/lib/recepcionesReportes';
+import { cargarMetasRecepcion, cargarRecepciones } from '@/lib/recepcionesReportesServidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,11 +30,24 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
   const transportistas = d.esComercial ? [] : fichasTransportistas(d.filas, d.metas.senal_pct / 100);
   const mesHoy = hoy.slice(0, 7);
 
+  // RR4 · Recepciones de planta en el reporte del mes (solo quien ve los reportes de planta).
+  const supabase = await crearClienteServidor();
+  const { data: permisos } = await consultarPermisos(supabase);
+  const planta = permisos.veReportesPlanta ? await (async () => {
+    const f = leerFiltros({ desde: d.actual.desde, hasta: d.actual.hasta }, hoy);
+    const [a, b, { metas }] = await Promise.all([
+      cargarRecepciones(supabase, f), cargarRecepciones(supabase, f, { desde: d.previo.desde, hasta: d.previo.hasta }), cargarMetasRecepcion(supabase),
+    ]);
+    const soya = (rs: typeof a.filas) => rs.filter((r) => r.tipo === 'soya');
+    return { t: totales(soya(a.filas)), ta: totales(soya(b.filas)), ti: tiempos(a.filas), tia: tiempos(b.filas), metas, error: a.error ?? b.error };
+  })() : null;
+
   const secciones = [
     { id: 'cifras', titulo: 'Cifras del mes' },
     { id: 'cumplimiento', titulo: 'Cumplimiento por cliente' },
     { id: 'entregas', titulo: 'Entregas por cliente' },
     ...(transportistas.length > 0 ? [{ id: 'transportistas', titulo: 'Transportistas' }] : []),
+    ...(planta ? [{ id: 'recepciones', titulo: 'Recepciones de planta' }] : []),
   ];
   const n = (id: string) => secciones.findIndex((x) => x.id === id) + 1;
   const tonoCambio = (i: (typeof indicadores)[number]) => (!i.meta || !i.cambio ? undefined : i.cambio.startsWith('+') ? 'texto-cumple' : i.cambio.startsWith('−') ? 'texto-bajo' : undefined);
@@ -45,7 +62,7 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
 
   return (
     <>
-      <NavReportes activa="mes" esComercial={d.esComercial} veCostos={d.veCostos} logo
+      <NavReportes activa="mes" esComercial={d.esComercial} veCostos={d.veCostos} vePlanta={permisos.veReportesPlanta} logo
         titulo={`Reporte de ${d.actual.nombre}`}
         descripcion={<>
           Del {formatoFecha(d.actual.desde)} al {formatoFecha(d.actual.hasta)}{d.actual.enCurso ? ' (mes en curso, hasta hoy)' : ''}, comparado con {d.previo.nombre}.
@@ -138,6 +155,30 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
                   </tr>
                 ))}</tbody>
               </table></div>
+            </section>
+          )}
+          {planta && (
+            <section id="recepciones" className="tarjeta reporte-mes">
+              <Encabezado id="recepciones" />
+              {planta.error && <p className="mensaje-error">No se pudieron leer las recepciones: {planta.error}</p>}
+              {planta.t.camiones + planta.ta.camiones === 0 ? <p className="ayuda">No hubo recepciones de soya en el mes ni en el anterior.</p> : (
+                <div className="tabla-desplazable"><table>
+                  <thead><tr><th>Soya recibida</th><th className="numero">{nombreMes(mes, true)}</th><th className="numero">{nombreMes(mesVecino(mes, -1), true)}</th><th className="numero">Meta</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>Camiones recibidos</strong></td><td className="numero">{planta.t.recibidos}</td><td className="numero">{planta.ta.recibidos}</td><td className="numero">—</td></tr>
+                    <tr><td><strong>Neto físico (t)</strong></td><td className="numero">{toneladas(planta.t.netoKg)}</td><td className="numero">{toneladas(planta.ta.netoKg)}</td><td className="numero">—</td></tr>
+                    <tr><td><strong>Peso líquido (t)</strong></td><td className="numero">{toneladas(planta.t.liquidoKg)}</td><td className="numero">{toneladas(planta.ta.liquidoKg)}</td><td className="numero">—</td></tr>
+                    <tr className={planta.t.grado != null && planta.t.grado < planta.metas.grado ? 'fila-bajo' : undefined}><td><strong>Grado promedio</strong></td>
+                      <td className="numero">{planta.t.grado == null ? '—' : planta.t.grado.toLocaleString('es-BO', { maximumFractionDigits: 2 })}</td>
+                      <td className="numero">{planta.ta.grado == null ? '—' : planta.ta.grado.toLocaleString('es-BO', { maximumFractionDigits: 2 })}</td><td className="numero">≥ {planta.metas.grado}</td></tr>
+                    <tr><td><strong>Rechazos (% de camiones)</strong></td><td className="numero">{pct1(planta.t.pctRechazos)}</td><td className="numero">{pct1(planta.ta.pctRechazos)}</td><td className="numero">≤ {planta.metas.rechazos_pct} %</td></tr>
+                    <tr><td><strong>Aceptados con condición</strong></td><td className="numero">{pct1(planta.t.pctCondicion)}</td><td className="numero">{pct1(planta.ta.pctCondicion)}</td><td className="numero">≤ {planta.metas.condicion_pct} %</td></tr>
+                    <tr><td><strong>Tiempo en planta (mediana)</strong></td><td className="numero">{textoMinutos(planta.ti.mediana)}</td><td className="numero">{textoMinutos(planta.tia.mediana)}</td><td className="numero">≤ {planta.metas.planta_min} min</td></tr>
+                    <tr><td><strong>Anuladas</strong></td><td className="numero">{planta.ti.anuladas}</td><td className="numero">{planta.tia.anuladas}</td><td className="numero">—</td></tr>
+                  </tbody>
+                </table></div>
+              )}
+              <p className="ayuda no-imprimir">Detalle en <Link href={`/reportes/recepciones?desde=${d.actual.desde}&hasta=${d.actual.hasta}`}>Planta · Recepciones</Link>.</p>
             </section>
           )}
         </div>

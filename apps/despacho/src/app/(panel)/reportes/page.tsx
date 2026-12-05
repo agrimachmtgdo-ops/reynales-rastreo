@@ -149,6 +149,8 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
     ...(permisos.veReportesPlanta ? [{ id: 'planta' as const, titulo: 'Planta', enlaces: [
       { href: '/reportes/recepciones', titulo: 'Recepciones', texto: 'Soya y aditivos recibidos: neto, líquido, grado y rechazos' },
       { href: '/reportes/recepciones/proveedores', titulo: 'Proveedores', texto: 'Ranking por peso líquido y resumen imprimible por proveedor' },
+      { href: '/reportes/recepciones/calidad', titulo: 'Calidad y castigos', texto: 'Kilos descontados por rubro, humedad, condiciones y rechazos' },
+      { href: '/reportes/recepciones/tiempos', titulo: 'Tiempos y control', texto: 'Tiempo en planta, alertas de tara, anulaciones y cuarentena' },
     ] }] : []),
     ...(permisos.veCostos ? [{ id: 'costos' as const, titulo: 'Costos', enlaces: [
       { href: `/reportes/costos?${rango}`, titulo: 'Costo del flete', texto: 'Total y por tonelada, ruta y transportista' },
