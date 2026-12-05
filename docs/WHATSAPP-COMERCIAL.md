@@ -138,3 +138,20 @@ select * from wa_resumen_tiempos((now() at time zone 'America/La_Paz')::date - 7
 - Lo enviado se guarda con `wa_registrar_envio` (origen `panel`, quién lo envió, plantilla). El estado llega por el
   webhook; si WhatsApp no lo entrega, la burbuja dice por qué y ofrece «Reintentar».
 - **Migración `20270425000100_whatsapp_w2c`**; reversión en `supabase/revertir/` (no borra mensajes enviados).
+
+## Celular, Reglas de atención, respuestas rápidas y prospecto (W2d)
+
+- **Reglas de atención** (`/comercial/whatsapp/reglas`): horario por día, responsable y respaldo de turno, minutos de
+  aviso y escalada, a quién se escala, texto y encendido del mensaje fuera de horario, cambios de turno por un día,
+  tipos de contacto, plantillas de Meta con su estado (aprobada, en revisión, rechazada) y respuestas rápidas.
+  Cambian administración y gerencia (`wa_guardar_reglas`, `wa_guardar_turno`, `wa_guardar_respuesta`); el resto lo ve.
+- **Respuestas rápidas** (`wa_respuestas_rapidas`): se insertan con un clic al responder y se pueden editar antes de
+  enviar; `{nombre}` y `{yo}` se reemplazan. «+ Precio de lista» inserta el precio vigente de Precios (por producto,
+  Incoterm y lugar), nunca escrito a mano.
+- **Prospecto rápido** (`wa_prospectos`, `wa_guardar_prospecto`): empresa, país, camiones al mes, producto,
+  temperatura (caliente, calificado, por aclarar) y nota. Guardarlo marca la conversación como prospecto si no tiene
+  cliente. W3 (prospectos) lo amplía.
+- **Celular:** cabecera corta con «Abierto · turno», franja con la conversación que más espera, sin indicadores;
+  conversación a pantalla completa con «Mía» y franja verde «Respondida a las…» al responder.
+- La función `whatsapp-enviar` deja ver todas las plantillas (con su estado) a quien atiende, aunque el envío siga en prueba.
+- **Migración `20270427000100_whatsapp_w2d`**; reversión en `supabase/revertir/` (se detiene si ya hay prospectos guardados).

@@ -7,7 +7,8 @@ import {
   ETIQUETA_ADJUNTO, FILTROS, TIPOS_CONTACTO, cuentaMeta, diaLegible, fechaLaPaz, horaLaPaz, iniciales, minutosLegibles,
   momentoCorto, nombreTipo, paisDe, resumenMensaje, tamanoLegible, telefonoLegible, type Filtro,
 } from '@/lib/whatsapp';
-import { agregarNota, cambiarAusente, configurarEnvio, leerPlantillas, pasar, ponerTipo, reintentar, responder, tomar, unirCliente, type Plantilla } from './acciones';
+import { agregarNota, cambiarAusente, configurarEnvio, guardarProspecto, leerPlantillas, pasar, ponerTipo, reintentar, tomar, unirCliente, type Plantilla } from './acciones';
+import Redactor, { type PrecioLista, type RespuestaRapida } from './Redactor';
 import SelectorPlantilla from './Plantillas';
 import { AlFinal, MarcarLeida } from './Cliente';
 
@@ -35,6 +36,13 @@ type Estado = {
   es_admin?: boolean; puede_enviar?: boolean; envio_modo?: 'prueba' | 'activo' | 'apagado'; fuera_horario_activo?: boolean;
 };
 type Modo = 'responder' | 'plantilla' | 'nota';
+type Prospecto = { empresa: string | null; pais: string | null; camiones_mes: number | null; producto_id: string | null; temperatura: string; nota: string | null };
+type PrecioFila = { id: string; producto_id: string; incoterm: string; lugar_id: string | null; precio_lista: number | null; vigente_desde: string; vigente_hasta: string | null };
+const TEMPERATURAS = [
+  { id: 'caliente', nombre: 'Caliente' }, { id: 'calificado', nombre: 'Calificado' }, { id: 'por_aclarar', nombre: 'Por aclarar' },
+] as const;
+const usd = (n: number) => `USD ${n.toLocaleString('es-BO', { maximumFractionDigits: 2 })}`;
+const fechaCorta = (f: string) => { const [a, m, d] = f.split('-'); return `${d}/${m}/${a?.slice(2)}`; };
 
 const COLUMNAS = 'id, telefono, nombre_perfil, cliente_id, asignado_a, pendiente_desde, ultimo_entrante_en, ultimo_saliente_en, no_leidos, archivada, tipo_contacto, creado_en, clientes(nombre:razon_social)';
 const NOMBRE_FILTRO: Record<Filtro, string> = { sin: 'Sin responder', mias: 'Mías', sinasignar: 'Sin asignar', todas: 'Todas', archivo: 'Archivo (historial)' };
@@ -137,8 +145,12 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   let tiempo: Tiempo | null = null;
   let alertas: Alerta[] = [];
   let clientes: { id: string; nombre: string }[] = [];
+  let respuestas: RespuestaRapida[] = [];
+  let precios: (PrecioLista & { producto_id: string })[] = [];
+  let productos: { id: string; nombre: string }[] = [];
+  let prospecto: Prospecto | null = null;
   if (conv) {
-    const [m, n, a, t, al, cl] = await Promise.all([
+    const [m, n, a, t, al, cl, rr, pr, pd, pp, ub] = await Promise.all([
       supabase.from('wa_mensajes').select('id, direccion, origen, tipo, texto, nombre_archivo, media_mime, media_estado, media_ruta, media_bytes, estado, editado_en, borrado_en, momento, enviado_por, error, plantilla')
         .eq('conversacion_id', conv.id).order('momento', { ascending: false }).limit(150),
       supabase.from('wa_notas').select('id, autor, texto, creado_en').eq('conversacion_id', conv.id).order('creado_en'),
@@ -146,6 +158,13 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       supabase.from('wa_tiempos').select('entrante_en, respondido_en, util_en').eq('conversacion_id', conv.id).order('respondido_en', { ascending: false }).limit(1),
       supabase.from('wa_alertas').select('nivel, creado_en, destinatario, pendiente_desde').eq('conversacion_id', conv.id).order('creado_en', { ascending: false }).limit(10),
       supabase.from('clientes').select('id, nombre:razon_social').order('razon_social').limit(1000),
+      // W2d: respuestas rápidas, precio de lista vigente y prospecto rápido (sin la migración, fallan y no se muestran).
+      supabase.from('wa_respuestas_rapidas').select('id, titulo, texto').eq('activo', true).order('orden').order('titulo'),
+      supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, vigente_desde, vigente_hasta')
+        .lte('vigente_desde', hoy).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoy}`).not('precio_lista', 'is', null),
+      supabase.from('productos').select('id, nombre').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
+      supabase.from('wa_prospectos').select('empresa, pais, camiones_mes, producto_id, temperatura, nota').eq('conversacion_id', conv.id).maybeSingle(),
+      supabase.from('ubicaciones').select('id, nombre').limit(1000),
     ]);
     let filas = m.data as Mensaje[] | null;
     if (m.error) {
@@ -160,6 +179,21 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
     tiempo = ((t.data ?? []) as Tiempo[])[0] ?? null;
     alertas = (al.data ?? []) as Alerta[];
     clientes = (cl.data ?? []) as { id: string; nombre: string }[];
+    respuestas = (rr.data ?? []) as RespuestaRapida[];
+    productos = (pd.data ?? []) as { id: string; nombre: string }[];
+    prospecto = (pp.data ?? null) as Prospecto | null;
+    const nombreProducto = new Map(productos.map((x) => [x.id, x.nombre]));
+    const nombreLugar = new Map(((ub.data ?? []) as { id: string; nombre: string }[]).map((x) => [x.id, x.nombre]));
+    precios = ((pr.data ?? []) as PrecioFila[])
+      .filter((x) => x.precio_lista != null && nombreProducto.has(x.producto_id))
+      .map((x) => {
+        const producto = nombreProducto.get(x.producto_id) ?? '';
+        const donde = `${x.incoterm}${x.lugar_id && nombreLugar.get(x.lugar_id) ? ` ${nombreLugar.get(x.lugar_id)}` : ''}`;
+        const vence = x.vigente_hasta ? ` (vigente hasta el ${fechaCorta(x.vigente_hasta)})` : '';
+        const precio = `${usd(Number(x.precio_lista))}/t`;
+        return { id: x.id, producto_id: x.producto_id, etiqueta: `${producto} · ${donde}: ${precio}`, texto: `${producto}, ${donde}: ${precio}${vence}.` };
+      })
+      .sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es'));
   }
 
   const enlace = (cambios: Record<string, string | null>) => {
@@ -179,6 +213,12 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   ].sort((a, b) => Date.parse(a.momento) - Date.parse(b.momento));
 
   const espera = conv?.pendiente_desde ? minDe(conv) : null;
+  // Celular: la que más espera (pasó el aviso) va arriba en rojo o dorado.
+  const masAntigua = [...pendientes].filter((c) => minDe(c) >= aviso).sort((a, b) => minDe(b) - minDe(a))[0] ?? null;
+  // Recién respondida (hoy): franja verde «ya no está pendiente».
+  const respondida = conv && !conv.pendiente_desde && tiempo && fechaLaPaz(tiempo.respondido_en) === hoy
+    ? { hora: horaLaPaz(tiempo.respondido_en), min: Math.max(0, Math.round((Date.parse(tiempo.respondido_en) - Date.parse(tiempo.entrante_en)) / 60_000)) }
+    : null;
   const atiendeConv = conv ? nombre(conv.asignado_a) : undefined;
   const ventanaMs = conv?.ultimo_entrante_en ? Date.parse(conv.ultimo_entrante_en) + 24 * 3600_000 - Date.now() : -1;
   // Redactar (W2c): responder (ventana abierta), plantilla (siempre) o nota interna.
@@ -197,9 +237,11 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       <header className="wa-cabecera">
         <div>
           <h1>WhatsApp comercial</h1>
+          <p className="wa-pildora-celular">{estado?.abierto ? 'Abierto' : 'Cerrado'} · turno {primerNombre(nombre(estado?.atiende_ahora ?? estado?.responsable ?? null))}</p>
           <p className="wa-subtitulo">+591 633 65043 · Lun a vie 8–18, sáb 8–12 (Perú: 7–17, 7–11) · Ahora: {estado?.abierto ? 'abierto' : 'cerrado'}</p>
         </div>
         <div className="wa-cabecera-acciones">
+          <Link href="/comercial/whatsapp/reglas" className="boton secundario wa-enlace-reglas">Reglas de atención</Link>
           {estado?.es_admin && (
             <details className="wa-config">
               <summary>Configurar</summary>
@@ -248,6 +290,12 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
           </form>
         </div>
       </header>
+      {!conv && masAntigua && (
+        <Link href={enlace({ c: masAntigua.id })} className={`wa-alerta-celular ${minDe(masAntigua) >= escalar ? 'rojo' : 'oro'}`}>
+          <strong>{titulo(masAntigua)} espera hace {minutosLegibles(minDe(masAntigua))}</strong>
+          <small>{minDe(masAntigua) >= escalar ? `Escalada a ${primerNombre(escalaA)}` : `Aviso enviado a ${primerNombre(nombre(masAntigua.asignado_a))}`} · tocar para responder</small>
+        </Link>
+      )}
       {estado?.yo_ausente && <div className="wa-franja aviso">Usted está ausente: lo nuevo y los avisos van a su respaldo. Pulse «Estoy de vuelta» al regresar.</div>}
 
       <div className="wa-indicadores">
@@ -351,7 +399,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                   {conv.asignado_a !== yo && (
                     <form action={tomar}>
                       <input type="hidden" name="conversacion" value={conv.id} />
-                      <button className="boton">Tomar conversación</button>
+                      <button className="boton"><span className="wa-texto-largo">Tomar conversación</span><span className="wa-texto-corto">Mía</span></button>
                     </form>
                   )}
                   <details className="wa-pasar">
@@ -375,6 +423,9 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 <div className={`wa-franja ${espera >= aviso ? 'rojo' : 'aviso'}`}>
                   {minutosLegibles(espera)} sin respuesta (horario laboral). {aviso} min: aviso a {primerNombre(atiendeConv)} · {escalar} min: se escala a {primerNombre(escalaA)} (si es suya o está de turno, a {primerNombre(escalaRespaldo)}).
                 </div>
+              )}
+              {respondida && (
+                <div className="wa-franja verde">Respondida a las {respondida.hora} ({minutosLegibles(respondida.min)}) · ya no está pendiente.</div>
               )}
               <div className="wa-mensajes">
                 {items.length === 0 && <p className="wa-vacio">Todavía no hay mensajes guardados de esta conversación.</p>}
@@ -418,10 +469,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 {modo === 'responder' && (
                   <>
                     <p className="wa-ayuda verde">Modo respuesta: se envía por WhatsApp a {telefonoLegible(conv.telefono)} y queda también en el celular de la oficina.</p>
-                    <FormularioAccion accion={responder} boton="Enviar al cliente" clase="wa-form-responder">
-                      <input type="hidden" name="conversacion" value={conv.id} />
-                      <textarea name="texto" rows={3} maxLength={4096} placeholder="Escriba la respuesta al cliente…" aria-label="Respuesta al cliente" />
-                    </FormularioAccion>
+                    <Redactor conversacion={conv.id} respuestas={respuestas} precios={precios}
+                      nombreContacto={(conv.nombre_perfil ?? '').split(' ')[0] ?? ''} yo={(nombre(yo) ?? '').split(' ')[0] ?? ''} />
                   </>
                 )}
                 {modo === 'plantilla' && (
@@ -481,8 +530,50 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                   {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 </select>
               </FormularioAccion>
-              <p className="wa-ayuda">Prospecto rápido y precio de lista llegan en la última entrega.</p>
             </div>
+
+            {!conv.cliente_id && (
+              <div className="wa-caja oro">
+                <h3>Prospecto rápido</h3>
+                <p className="wa-ayuda">Lo mínimo para no perderlo. Se completa después en Prospectos.</p>
+                <FormularioAccion accion={guardarProspecto} boton={prospecto ? 'Guardar cambios' : 'Guardar prospecto'} clase="wa-form-prospecto">
+                  <input type="hidden" name="conversacion" value={conv.id} />
+                  <label>Empresa o nombre<input name="empresa" maxLength={120} defaultValue={prospecto?.empresa ?? conv.nombre_perfil ?? ''} /></label>
+                  <div className="wa-dos">
+                    <label>País<input name="pais" maxLength={40} defaultValue={prospecto?.pais ?? paisDe(conv.telefono) ?? ''} /></label>
+                    <label>Camiones al mes<input name="camiones" inputMode="decimal" defaultValue={prospecto?.camiones_mes != null ? String(prospecto.camiones_mes) : ''} /></label>
+                  </div>
+                  <label>
+                    Producto de interés
+                    <select name="producto" defaultValue={prospecto?.producto_id ?? ''}>
+                      <option value="">— Sin definir —</option>
+                      {productos.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                    </select>
+                  </label>
+                  <fieldset className="wa-temperatura">
+                    <legend>Temperatura</legend>
+                    {TEMPERATURAS.map((t) => (
+                      <label key={t.id} className={`wa-temp ${t.id}`}>
+                        <input type="radio" name="temperatura" value={t.id} defaultChecked={(prospecto?.temperatura ?? 'por_aclarar') === t.id} />
+                        {t.nombre}
+                      </label>
+                    ))}
+                  </fieldset>
+                  <label>Nota<textarea name="nota" rows={2} maxLength={500} defaultValue={prospecto?.nota ?? ''} /></label>
+                </FormularioAccion>
+              </div>
+            )}
+
+            {precios.length > 0 && (
+              <div className="wa-caja">
+                <h3>Precio de lista vigente</h3>
+                <ul className="wa-precios">
+                  {(prospecto?.producto_id && precios.some((x) => x.producto_id === prospecto?.producto_id)
+                    ? precios.filter((x) => x.producto_id === prospecto?.producto_id) : precios).slice(0, 6).map((x) => <li key={x.id}>{x.etiqueta}</li>)}
+                </ul>
+                <p className="wa-ayuda">Solo lectura. Para responder, use «+ Precio de lista» al escribir. El precio lo fija gerencia en Precios.</p>
+              </div>
+            )}
 
             <div className="wa-caja gris">
               <h3>Tiempos de esta conversación</h3>

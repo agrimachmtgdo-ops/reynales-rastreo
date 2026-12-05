@@ -85,7 +85,7 @@ export async function alertaVista(id: number): Promise<void> {
 
 // ── W2c: responder desde el panel (función «whatsapp-enviar», 360dialog) ─────────────────────
 
-export type Plantilla = { name: string; language: string; category: string; components?: { type: string; text?: string; format?: string }[] };
+export type Plantilla = { name: string; language: string; category: string; status?: string; components?: { type: string; text?: string; format?: string }[] };
 
 async function mensajeFuncion(error: unknown): Promise<string> {
   if (error instanceof FunctionsHttpError) {
@@ -141,9 +141,9 @@ export async function enviarPlantilla(_: Resultado | null, datos: FormData): Pro
 }
 
 /** Lista de plantillas aprobadas (para el selector). */
-export async function leerPlantillas(): Promise<{ plantillas: Plantilla[]; error?: string }> {
+export async function leerPlantillas(todas = false): Promise<{ plantillas: Plantilla[]; error?: string }> {
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.functions.invoke<{ plantillas?: Plantilla[] }>('whatsapp-enviar', { body: { accion: 'plantillas' } });
+  const { data, error } = await supabase.functions.invoke<{ plantillas?: Plantilla[] }>('whatsapp-enviar', { body: { accion: 'plantillas', todas } });
   if (error) return { plantillas: [], error: await mensajeFuncion(error) };
   return { plantillas: data?.plantillas ?? [] };
 }
@@ -164,4 +164,104 @@ export async function configurarEnvio(datos: FormData): Promise<void> {
   const modo = texto(datos, 'modo');
   const fuera = texto(datos, 'fuera_horario');
   await llamar('wa_configurar_envio', { p_modo: modo, p_fuera_horario: fuera == null ? null : fuera === 'si' });
+}
+
+// ── W2d: prospecto rápido, reglas de atención y respuestas rápidas ───────────────────────────
+
+const numeroDe = (v: string | null): number | null => {
+  if (!v) return null;
+  const n = Number(v.replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
+
+/** Prospecto rápido desde la conversación: la conversación pasa a «prospecto». */
+export async function guardarProspecto(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const conv = texto(datos, 'conversacion');
+  if (!conv) return { ok: false, mensaje: 'Falta la conversación.' };
+  const empresa = texto(datos, 'empresa');
+  if (!empresa) return { ok: false, mensaje: 'Anote la empresa o el nombre del prospecto.', campo: 'empresa', errorCampo: 'Dato obligatorio.' };
+  const camiones = numeroDe(texto(datos, 'camiones'));
+  if (texto(datos, 'camiones') && (camiones == null || camiones < 0)) return { ok: false, mensaje: 'Camiones al mes: anote un número.', campo: 'camiones', errorCampo: 'Número no válido.' };
+  const r = await llamar('wa_guardar_prospecto', {
+    p_conversacion: conv, p_empresa: empresa, p_pais: texto(datos, 'pais'), p_camiones_mes: camiones,
+    p_producto: texto(datos, 'producto'), p_temperatura: texto(datos, 'temperatura') ?? 'por_aclarar', p_nota: texto(datos, 'nota'),
+  });
+  return r.ok ? { ok: true, mensaje: 'Prospecto guardado.' } : r;
+}
+
+const HORA = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+/** «Guardar cambios» de Reglas de atención: horario, turnos, alertas y mensaje fuera de horario. */
+export async function guardarReglas(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const horario: Record<string, [string, string]> = {};
+  for (let d = 1; d <= 7; d++) {
+    if (datos.get(`cerrado_${d}`) === 'si') continue;
+    const abre = texto(datos, `abre_${d}`);
+    const cierra = texto(datos, `cierra_${d}`);
+    if (!abre || !cierra || !HORA.test(abre) || !HORA.test(cierra)) return { ok: false, mensaje: 'Complete las horas de apertura y cierre (o marque «Cerrado»).', campo: `abre_${d}`, errorCampo: 'Hora no válida.' };
+    if (abre >= cierra) return { ok: false, mensaje: 'La hora de cierre debe ser después de la de apertura.', campo: `cierra_${d}`, errorCampo: 'Revise la hora.' };
+    horario[String(d)] = [abre, cierra];
+  }
+  const aviso = numeroDe(texto(datos, 'aviso'));
+  const escalar = numeroDe(texto(datos, 'escalar'));
+  if (aviso == null || escalar == null || !Number.isInteger(aviso) || !Number.isInteger(escalar)) return { ok: false, mensaje: 'Anote los minutos de aviso y de escalada en números enteros.', campo: 'aviso', errorCampo: 'Número entero.' };
+  if (escalar <= aviso) return { ok: false, mensaje: 'La escalada debe ser después del aviso.', campo: 'escalar', errorCampo: 'Más minutos que el aviso.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('wa_guardar_reglas', {
+    p_horario: horario, p_aviso_min: aviso, p_escalar_min: escalar, p_escalar_a: texto(datos, 'escalar_a'),
+    p_fuera_texto: texto(datos, 'fuera_texto'), p_fuera_activo: datos.get('fuera_activo') === 'si',
+  });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  for (let d = 1; d <= 7; d++) {
+    const resp = texto(datos, `resp_${d}`);
+    const resp2 = texto(datos, `resp2_${d}`);
+    if (resp && resp === resp2) return { ok: false, mensaje: 'El respaldo debe ser otra persona.', campo: `resp2_${d}`, errorCampo: 'Elija a otra persona.' };
+    const { error: e } = await supabase.rpc('wa_guardar_turno', { p_dia: d, p_responsable: resp, p_respaldo: resp2 });
+    if (e) return { ok: false, mensaje: amable(e.message) };
+  }
+  revalidatePath('/comercial/whatsapp/reglas');
+  refrescar();
+  return { ok: true, mensaje: 'Reglas guardadas.' };
+}
+
+/** Cambio de turno por un día (o quitarlo). */
+export async function guardarCambioTurno(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const fecha = texto(datos, 'fecha');
+  const resp = texto(datos, 'responsable');
+  if (!fecha) return { ok: false, mensaje: 'Elija el día.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
+  if (!resp) return { ok: false, mensaje: 'Elija quién atiende ese día.', campo: 'responsable', errorCampo: 'Dato obligatorio.' };
+  const resp2 = texto(datos, 'respaldo');
+  if (resp2 === resp) return { ok: false, mensaje: 'El respaldo debe ser otra persona.', campo: 'respaldo', errorCampo: 'Elija a otra persona.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('wa_guardar_cambio_turno', { p_fecha: fecha, p_responsable: resp, p_respaldo: resp2, p_motivo: texto(datos, 'motivo') });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  revalidatePath('/comercial/whatsapp/reglas');
+  refrescar();
+  return { ok: true, mensaje: 'Cambio de turno guardado.' };
+}
+
+export async function quitarCambioTurno(datos: FormData): Promise<void> {
+  const fecha = texto(datos, 'fecha');
+  if (!fecha) return;
+  const supabase = await crearClienteServidor();
+  await supabase.rpc('wa_guardar_cambio_turno', { p_fecha: fecha, p_responsable: null, p_respaldo: null, p_motivo: null });
+  revalidatePath('/comercial/whatsapp/reglas');
+  refrescar();
+}
+
+/** Respuesta rápida nueva o editada. */
+export async function guardarRespuesta(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const titulo = texto(datos, 'titulo');
+  const cuerpo = texto(datos, 'texto');
+  if (!titulo) return { ok: false, mensaje: 'Anote un título corto.', campo: 'titulo', errorCampo: 'Dato obligatorio.' };
+  if (!cuerpo) return { ok: false, mensaje: 'Escriba el texto.', campo: 'texto', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('wa_guardar_respuesta', {
+    p_id: texto(datos, 'id'), p_titulo: titulo, p_texto: cuerpo, p_orden: numeroDe(texto(datos, 'orden')) ?? 100,
+    p_activo: datos.get('activo') !== 'no',
+  });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  revalidatePath('/comercial/whatsapp/reglas');
+  refrescar();
+  return { ok: true, mensaje: 'Respuesta guardada.' };
 }

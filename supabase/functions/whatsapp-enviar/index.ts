@@ -4,7 +4,7 @@
 // WhatsApp Business del celular de la oficina). Acciones (POST JSON { accion, ... }):
 //   «texto»        { conversacion, texto }                       respuesta libre (ventana de 24 h abierta)
 //   «plantilla»    { conversacion, nombre, idioma, parametros[] } plantilla aprobada por Meta (siempre se puede)
-//   «plantillas»   {}                                            lista de plantillas aprobadas
+//   «plantillas»   { todas? }                                    plantillas aprobadas (o todas, con su estado)
 //   «fuera_horario» {}                                           mensaje automático (pg_cron, cabecera x-clave-tarea)
 //
 // Las tres primeras exigen la sesión del panel (cabecera Authorization): la función revisa que la
@@ -58,14 +58,14 @@ async function enviar(apiKey: string, cuerpo: Record<string, unknown>): Promise<
   }
 }
 
-async function listarPlantillas(apiKey: string): Promise<{ plantillas?: Plantilla[]; error?: string }> {
+async function listarPlantillas(apiKey: string, todas = false): Promise<{ plantillas?: Plantilla[]; error?: string }> {
   try {
     const r = await fetch(`${BASE}/message_templates?limit=200&fields=name,language,status,category,components`, {
       headers: { 'D360-API-KEY': apiKey },
     });
     if (!r.ok) return { error: `360dialog respondió ${r.status} al leer las plantillas.` };
     const datos = await r.json() as { data?: Plantilla[]; waba_templates?: Plantilla[] };
-    const lista = (datos.data ?? datos.waba_templates ?? []).filter((p) => String(p.status).toUpperCase() === 'APPROVED');
+    const lista = (datos.data ?? datos.waba_templates ?? []).filter((p) => todas || String(p.status).toUpperCase() === 'APPROVED');
     return { plantillas: lista.map((p) => ({ name: p.name, language: p.language, status: p.status, category: p.category, components: p.components })) };
   } catch (e) {
     return { error: `No se pudo leer las plantillas: ${(e as Error).message}` };
@@ -123,13 +123,16 @@ Deno.serve(async (req) => {
   });
   const { data: sesion, error: errSesion } = await usuario.auth.getUser(autorizacion.slice(7));
   if (errSesion || !sesion.user) return fallo('No se pudo verificar su sesión. Vuelva a iniciar sesión.', 401);
-  const { data: puede } = await usuario.rpc('wa_puede_enviar');
-  if (puede !== true) return fallo('Enviar desde el panel todavía no está habilitado para usted (modo de prueba).', 403);
-
+  // Ver las plantillas (y su estado de aprobación) puede quien atiende, aunque el envío esté en prueba.
   if (entrada.accion === 'plantillas') {
-    const r = await listarPlantillas(apiKey);
+    const { data: atiende } = await usuario.rpc('wa_puede_atender');
+    if (atiende !== true) return fallo('Sin permiso.', 403);
+    const r = await listarPlantillas(apiKey, entrada.todas === true);
     return r.error ? fallo(r.error, 502) : json({ plantillas: r.plantillas });
   }
+
+  const { data: puede } = await usuario.rpc('wa_puede_enviar');
+  if (puede !== true) return fallo('Enviar desde el panel todavía no está habilitado para usted (modo de prueba).', 403);
 
   const conversacion = typeof entrada.conversacion === 'string' && UUID.test(entrada.conversacion) ? entrada.conversacion : '';
   if (!conversacion) return fallo('Falta la conversación.');

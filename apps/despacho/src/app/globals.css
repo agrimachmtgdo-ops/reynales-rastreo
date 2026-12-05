@@ -6418,6 +6418,105 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .wa-config h3 { font-size: 14px; margin: 4px 0 0; }
 .wa-config-botones { display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* ── WhatsApp · W2d: respuestas rápidas, prospecto, Reglas de atención y celular ────────────── */
+.wa-franja.verde { background: #e6f4ea; color: var(--verde-oscuro); border: 1px solid #c9e6d2; }
+.wa-rapidas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wa-rapidas-titulo { font-size: 12px; color: var(--gris, #6b6b6b); }
+.wa-chip-rapida {
+  min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--borde); background: var(--blanco);
+  font: inherit; font-size: 13px; cursor: pointer;
+}
+.wa-chip-rapida:hover { border-color: var(--verde); }
+.wa-chip-rapida.precio { border-color: var(--dorado); background: #fff8e1; font-weight: 600; }
+.wa-lista-precios { list-style: none; margin: 0; padding: 6px; border: 1px solid var(--borde); border-radius: 8px; background: var(--blanco); display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
+.wa-lista-precios button { width: 100%; text-align: left; min-height: 36px; padding: 0 10px; border: 0; background: none; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; }
+.wa-lista-precios button:hover { background: #f4f1ec; }
+.wa-caja.oro { border-color: var(--dorado); background: #fffdf5; }
+.wa-form-prospecto { display: flex; flex-direction: column; gap: 8px; }
+.wa-form-prospecto label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.wa-form-prospecto input:not([type="radio"]), .wa-form-prospecto select, .wa-form-prospecto textarea { min-height: 38px; padding: 6px 10px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; width: 100%; }
+.wa-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wa-temperatura { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.wa-temperatura legend { font-size: 13px; margin-bottom: 4px; }
+.wa-temperatura .wa-temp { flex-direction: row; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--borde); border-radius: 999px; cursor: pointer; }
+.wa-temp.caliente:has(input:checked) { background: #fdeceA; border-color: #f3c4be; color: var(--rojo); }
+.wa-temp.calificado:has(input:checked) { background: #e6f4ea; border-color: #c9e6d2; color: var(--verde-oscuro); }
+.wa-temp.por_aclarar:has(input:checked) { background: #fff8e1; border-color: #f0d27a; }
+.wa-precios { list-style: none; margin: 0; padding: 0; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.wa-enlace-reglas { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+.wa-texto-corto, .wa-pildora-celular, .wa-alerta-celular { display: none; }
+
+/* Reglas de atención */
+.wa-reglas { display: flex; flex-direction: column; gap: 16px; }
+.wa-reglas h1 { margin: 0; }
+.wa-migas { margin: 0; font-size: 13px; color: var(--gris, #6b6b6b); }
+.wa-reglas-form { display: flex; flex-direction: column; gap: 12px; }
+.wa-reglas-grilla { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.wa-reglas-lado { display: flex; flex-direction: column; gap: 16px; }
+.wa-reglas .tarjeta { display: flex; flex-direction: column; gap: 10px; }
+.wa-reglas .tarjeta h2 { font-size: 16px; margin: 0; }
+.wa-reglas .tarjeta h3 { font-size: 14px; margin: 6px 0 0; }
+.wa-reglas textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; resize: vertical; }
+.wa-tabla-turnos { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wa-tabla-turnos th, .wa-tabla-turnos td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--borde); vertical-align: middle; }
+.wa-tabla-turnos thead th { font-size: 12px; color: var(--gris, #6b6b6b); font-weight: 600; }
+.wa-tabla-turnos select { min-height: 36px; width: 100%; }
+.wa-horas { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wa-horas input[type="time"] { min-height: 36px; padding: 0 6px; border: 1px solid var(--borde); border-radius: 6px; font: inherit; }
+.wa-cerrado { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.wa-fila-min { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.wa-fila-min input[type="number"] { width: 72px; min-height: 38px; padding: 0 8px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; font-weight: 700; }
+.wa-fila-min.oro input { border-color: var(--dorado); }
+.wa-nota-gris, .wa-nota-oro, .wa-nota-rojo { margin: 0; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.wa-nota-gris { background: #f4f1ec; }
+.wa-nota-oro { background: #fff8e1; border: 1px solid #f0d27a; color: #6b4e00; }
+.wa-nota-rojo { background: #fdeceA; border: 1px solid #f3c4be; color: var(--rojo); }
+.wa-titulo-interruptor { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.wa-interruptor { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.wa-interruptor input { width: 20px; height: 20px; accent-color: var(--verde); }
+.wa-cambios { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.wa-cambios li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wa-form-cambio, .wa-form-respuesta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wa-form-cambio label, .wa-form-respuesta label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.wa-form-cambio input, .wa-form-cambio select, .wa-form-respuesta input, .wa-form-respuesta select { min-height: 38px; padding: 0 10px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; }
+.wa-form-respuesta label:has(textarea) { grid-column: 1 / -1; }
+.wa-tipos-fijos { display: flex; flex-wrap: wrap; gap: 6px; }
+.wa-tipos-fijos span { padding: 4px 10px; border-radius: 999px; background: #f4f1ec; font-size: 13px; }
+.wa-tipos-fijos span.cuenta { background: #e6f4ea; color: var(--verde-oscuro); font-weight: 600; }
+.wa-plantillas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.wa-plantillas li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--borde); }
+.wa-estado-plantilla { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.wa-estado-plantilla.aprobada { background: #e6f4ea; color: var(--verde-oscuro); }
+.wa-estado-plantilla.revision { background: #fff8e1; color: #6b4e00; }
+.wa-estado-plantilla.rechazada { background: #fdeceA; color: var(--rojo); }
+.wa-respuestas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wa-respuestas li { border: 1px solid var(--borde); border-radius: 8px; padding: 8px 12px; }
+.wa-respuestas li.apagada { opacity: .6; }
+.wa-respuestas summary, .wa-respuesta-fila { display: flex; flex-direction: column; gap: 2px; cursor: pointer; font-size: 13px; }
+.wa-respuestas summary span, .wa-respuesta-fila span { color: var(--gris, #6b6b6b); white-space: pre-wrap; }
+.wa-respuestas details[open] summary { margin-bottom: 8px; }
+.wa-nueva-respuesta > summary { cursor: pointer; font-weight: 600; color: var(--verde-oscuro); min-height: 36px; display: flex; align-items: center; }
+
+@media (max-width: 900px) {
+  .wa-reglas-grilla, .wa-form-cambio, .wa-form-respuesta { grid-template-columns: minmax(0, 1fr); }
+  .wa-tabla-turnos thead { display: none; }
+  .wa-tabla-turnos tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--borde); }
+  .wa-tabla-turnos th, .wa-tabla-turnos td { border: 0; padding: 0; }
+  .wa-tabla-turnos tr > :nth-child(1), .wa-tabla-turnos tr > :nth-child(2) { grid-column: 1 / -1; }
+  /* Bandeja en el celular (diseño «WhatsApp - v2 celular»). */
+  .wa-subtitulo, .wa-indicadores, .wa-turno, .wa-enlace-reglas, .wa-config { display: none; }
+  .wa-pildora-celular { display: inline-block; margin: 4px 0 0; padding: 2px 10px; border-radius: 999px; background: #e6f4ea; color: var(--verde-oscuro); font-size: 12px; font-weight: 600; }
+  .wa-cabecera h1 { font-size: 20px; }
+  .wa-alerta-celular { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 8px; text-decoration: none; }
+  .wa-alerta-celular.rojo { background: #fdeceA; color: var(--rojo); border: 1px solid #f3c4be; }
+  .wa-alerta-celular.oro { background: #fff8e1; color: #6b4e00; border: 1px solid #f0d27a; }
+  .wa-filtros a:nth-child(n + 4) { display: none; }
+  .wa-texto-largo { display: none; }
+  .wa-texto-corto { display: inline; }
+  .wa-bandeja.con-conversacion .wa-cabecera, .wa-bandeja.con-conversacion > .wa-franja { display: none; }
+  .wa-modos .wa-modo.plantilla { order: 2; }
+  .wa-pasar > summary { min-height: 40px; }
+}
 /* T2b — limpieza de alérgenos (diseño «Turnos T2b - alérgenos») */
 .pl-etiqueta-rojo { flex: none; font-style: normal; font-size: 13px; font-weight: 700; color: #9b1c1c; background: #fdecec; border-radius: 99px; padding: 4px 12px; }
 .pl-alergeno-bloqueo { display: grid; gap: 8px; justify-items: start; padding: 14px 18px; border-radius: 12px; background: #fdecec; border: 1px solid #f3b4b4; color: #7a1616; }
