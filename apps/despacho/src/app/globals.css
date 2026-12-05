@@ -6517,3 +6517,23 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
   .wa-modos .wa-modo.plantilla { order: 2; }
   .wa-pasar > summary { min-height: 40px; }
 }
+/* T2b — limpieza de alérgenos (diseño «Turnos T2b - alérgenos») */
+.pl-etiqueta-rojo { flex: none; font-style: normal; font-size: 13px; font-weight: 700; color: #9b1c1c; background: #fdecec; border-radius: 99px; padding: 4px 12px; }
+.pl-alergeno-bloqueo { display: grid; gap: 8px; justify-items: start; padding: 14px 18px; border-radius: 12px; background: #fdecec; border: 1px solid #f3b4b4; color: #7a1616; }
+.pl-alergeno-bloqueo strong { font-size: 16px; }
+.pl-alergeno-bloqueo p { margin: 0; color: #5c1a1a; }
+.pl-retenido-info { padding: 12px 16px; border-radius: 12px; background: #fdf6e0; border: 1px solid #f0dc9a; color: #6b4600; }
+.pl-retenido-info p { margin: 4px 0 0; }
+.pl-limpieza { display: grid; gap: 16px; max-width: 760px; }
+.pl-limpieza form { display: grid; gap: 12px; }
+.pl-pasos-check { display: grid; gap: 8px; }
+.pl-pasos-check label { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--borde, #e3e0d8); border-radius: 10px; background: #fff; cursor: pointer; font-weight: 400; }
+.pl-pasos-check label:has(input:checked) { border-color: var(--verde, #00963F); background: #eef8f2; }
+.pl-pasos-check input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--verde, #00963F); }
+.pl-purga { display: grid; gap: 6px; max-width: 360px; }
+.pl-limpieza-catalogo { display: grid; gap: 14px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--borde, #e3e0d8); }
+.pl-pasos-limpieza { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pl-pasos-limpieza > li { display: grid; gap: 6px; padding: 10px 14px; border: 1px solid var(--borde, #e3e0d8); border-radius: 10px; background: #fff; }
+.pl-pasos-limpieza > li.inactivo { opacity: .6; }
+.pl-sacos-titulo { margin: 8px 0 0; font-size: 15px; }
+.pl-sacos-lineas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }

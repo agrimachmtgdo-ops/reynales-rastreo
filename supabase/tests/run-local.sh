@@ -61,6 +61,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270427000100_whatsapp_w2d.sql ]] && continue
   [[ "$f" == *20270423000100_balance_t1b.sql ]] && continue
   [[ "$f" == *20270426000100_turnos_t2a.sql ]] && continue
+  [[ "$f" == *20270428000100_alergenos_t2b.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -977,4 +978,16 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270427000100_whatsapp_w2d.sql 2>/dev/null
 "${PSQL[@]}" -d "$DB" -f revertir/20270427000100_whatsapp_w2d.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('wa_prospectos', 'wa_respuestas_rapidas')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270427000100_whatsapp_w2d.sql
+echo "→ T2b alérgenos: bloqueo sin limpieza, purga, lote retenido y pasos en catálogos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270428000100_alergenos_t2b.sql
+"${PSQL[@]}" -d "$DB" -f tests/208_alergenos_t2b.sql
+echo "→ ida y vuelta de la reversión de T2b (los lotes y la merma quedan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270428000100_alergenos_t2b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.limpiezas_alergeno') is null and to_regclass('public.pasos_limpieza_alergeno') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('alergeno_pendiente_linea', 'limpieza_alergeno_turno', 'registrar_limpieza_alergeno', 'guardar_paso_limpieza', 'guardar_sacos_retenidos')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'lineas_planta' and column_name = 'sacos_retenidos_alergeno'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.motivos_planta where nombre = 'Purga de alérgeno'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270428000100_alergenos_t2b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno where turno_id = (select turno from public._prueba_t2b) and tipo = 'envasado'" | grep -qx 7
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t2b"
 echo "✔ Todas las pruebas pasaron"
