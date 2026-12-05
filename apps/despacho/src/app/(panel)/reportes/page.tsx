@@ -132,7 +132,7 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
   const error = rep.error ?? cum.error;
 
   const rango = `desde=${actual.desde}&hasta=${actual.hasta}`;
-  const grupos: { id: 'clientes' | 'operacion' | 'planta' | 'costos'; titulo: string; enlaces: { href: string; titulo: string; texto: string }[] }[] = [
+  const grupos: { id: 'clientes' | 'operacion' | 'planta' | 'costos' | 'gerencia'; titulo: string; enlaces: { href: string; titulo: string; texto: string }[] }[] = [
     { id: 'clientes', titulo: 'Clientes', enlaces: [
       { href: '/reportes/cartera', titulo: 'Cartera de pedidos', texto: 'Saldo por cliente, atrasos y próximas cargas' },
       { href: `/cumplimiento?${rango}`, titulo: 'Cumplimiento', texto: 'OTIF por envío, cliente y semana, con sus causas' },
@@ -156,6 +156,9 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
       { href: `/reportes/costos?${rango}`, titulo: 'Costo del flete', texto: 'Total y por tonelada, ruta y transportista' },
       { href: '/reportes/viajes', titulo: 'Viajes y costos', texto: 'Cada viaje con su costo, para revisar facturas' },
     ] }] : []),
+    ...(permisos.vePendientes ? [{ id: 'gerencia' as const, titulo: 'Gerencia', enlaces: [
+      { href: '/reportes/alarmas', titulo: 'Tiempo de respuesta', texto: 'Cuánto tarda cada área en resolver sus alarmas' },
+    ] }] : []),
   ];
   const corto = (m: string) => nombreMes(m, true).split(' ')[0];
   const ant = corto(mesVecino(mes, -1));
@@ -163,7 +166,7 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
 
   return (
     <>
-      <NavReportes activa="resumen" esComercial={esComercial} veCostos={permisos.veCostos} vePlanta={permisos.veReportesPlanta}
+      <NavReportes activa="resumen" esComercial={esComercial} veCostos={permisos.veCostos} vePlanta={permisos.veReportesPlanta} vePendientes={permisos.vePendientes}
         titulo="Resumen del mes"
         descripcion={<>Indicadores clave de {actual.nombre}{actual.enCurso ? ' (hasta hoy)' : ''}, comparados con {previo.nombre}.</>}
         acciones={<>

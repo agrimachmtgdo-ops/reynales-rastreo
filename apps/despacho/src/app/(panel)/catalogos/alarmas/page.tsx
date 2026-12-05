@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import CabeceraCatalogo from '@/componentes/CabeceraCatalogo';
 import { AREAS, NOMBRE_NIVEL } from '@/lib/alarmas';
-import { FilaRegla, HoraResumen, type Regla } from './FilaRegla';
+import { FilaRegla, HoraResumen, SilencioYMeta, type Regla } from './FilaRegla';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +16,7 @@ export default async function PaginaReglasAlarmas() {
   const [{ data: permisos }, { data, error }, { data: conf }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('alarma_tipos').select('tipo, nombre, nivel, area, plazo_min, activa, rapida, orden').order('orden'),
-    supabase.from('configuracion').select('clave, valor').in('clave', ['alarmas_resumen_hora', 'whatsapp_horario']),
+    supabase.from('configuracion').select('clave, valor').in('clave', ['alarmas_resumen_hora', 'whatsapp_horario', 'alarmas_silencio', 'alarmas_meta_a_tiempo']),
   ]);
   const edita = permisos.vePendientes;
   const sinMigracion = !!error || !(data ?? []).some((t) => 'rapida' in t);
@@ -24,6 +24,8 @@ export default async function PaginaReglasAlarmas() {
     .sort((a, b) => NIVEL_ORDEN.indexOf(a.nivel) - NIVEL_ORDEN.indexOf(b.nivel) || a.orden - b.orden);
   const c = Object.fromEntries(((conf ?? []) as { clave: string; valor: unknown }[]).map((x) => [x.clave, x.valor]));
   const hora = typeof c.alarmas_resumen_hora === 'string' ? c.alarmas_resumen_hora : '07:30';
+  const silencio = (c.alarmas_silencio ?? null) as { desde?: string; hasta?: string } | null;
+  const meta = Number(c.alarmas_meta_a_tiempo ?? 90) || 90;
   const horario = (c.whatsapp_horario ?? {}) as Record<string, [string, string]>;
   const horarioTexto = DIAS.map((d, i) => {
     const h = horario[String(i + 1)];
@@ -48,6 +50,15 @@ export default async function PaginaReglasAlarmas() {
                 <Link href="/comercial/whatsapp/reglas">WhatsApp → Reglas de atención</Link>). Vacío = no escala.</li>
             </ul>
             <HoraResumen hora={hora} edita={edita} />
+            {silencio && (
+              <>
+                <p className="alr-ayuda">
+                  <strong>Silencio:</strong> en ese horario solo suenan y llegan al celular las urgentes; lo demás espera al resumen de la mañana.
+                  Misma hora en ambos campos = sin silencio. La meta se usa en <Link href="/reportes/alarmas">Reportes → Gerencia → Tiempo de respuesta</Link>.
+                </p>
+                <SilencioYMeta desde={silencio.desde ?? '19:00'} hasta={silencio.hasta ?? '07:00'} meta={meta} edita={edita} />
+              </>
+            )}
             {!edita && <p className="alr-ayuda">Solo lectura: las reglas las cambian gerencia y administración.</p>}
           </section>
 

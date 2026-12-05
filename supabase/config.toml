@@ -80,3 +80,8 @@ verify_jwt = false
 # el mensaje fuera de horario lo pide pg_cron con la cabecera x-clave-tarea. Necesita D360_API_KEY.
 [functions.whatsapp-enviar]
 verify_jwt = false
+
+# Avisos al celular del centro de alarmas (E3). La llama pg_cron cada minuto con la cabecera
+# x-clave-tarea. Secretos: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY y VAPID_SUBJECT.
+[functions.alarmas-push]
+verify_jwt = false
