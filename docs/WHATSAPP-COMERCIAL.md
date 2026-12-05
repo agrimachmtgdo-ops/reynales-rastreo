@@ -202,3 +202,26 @@ Diseño «W3 - clasificar conversaciones» (lienzo «WhatsApp comercial» en Sub
   bandeja si escriben de nuevo.
 - **Migración `20270503000100_whatsapp_w3b`**; reversión en `supabase/revertir/` (se detiene si hay contactos cargados por
   el equipo; las uniones y archivos se quedan). Prueba `supabase/tests/213_whatsapp_w3b.sql`.
+
+## Tareas de seguimiento (W3c)
+
+Diseño «W3 - mis tareas» (lienzo «WhatsApp comercial» en Subframe), plan W3 aprobado el 2026-12-04.
+
+- **Mis tareas** (`/comercial/tareas`, menú Comercial): grupos Vencidas, Hoy (las hechas tachadas con su resultado; la
+  que toca «ahora» en dorado) y Próximas. «Hecha…» abre el panel «¿Qué pasó?»: resultado y siguiente paso con fecha
+  (atajos Mañana, En 3 días, Próxima semana o «Sin siguiente»). «Posponer 1 h» mueve la tarea y vuelve a avisar.
+- **Quién ve:** cada comercial sus tareas; administración y gerencia todas, con selector de persona y la tarjeta
+  «Equipo hoy» (hechas de hoy y vencidas por persona, `tareas_equipo_hoy`). El comercial solo se asigna tareas a sí mismo.
+- **Prospectos:** la ficha tiene «Próximo paso» (tareas pendientes y «+ Agregar tarea»); la lista muestra la primera
+  tarea pendiente en la columna «Próximo paso». Crear, cerrar o cancelar una tarea queda en el historial del prospecto
+  y cuenta como movimiento (reinicia los 15/60 días).
+- **Cotizaciones:** la fecha «próximo seguimiento» crea la tarea de su comercial («Seguimiento cotización 138/26 ·
+  cliente»); si la fecha cambia, la tarea se mueve; se cancela si se borra la fecha o la cotización queda aprobada,
+  perdida o reemplazada (la versión nueva trae su propia tarea). Al cerrar o posponer la tarea, la cotización toma la
+  nueva fecha. Al aplicar la migración se crean las tareas de las cotizaciones abiertas que ya tenían fecha.
+- **Aviso en el panel** (`AvisosTareas`, cada minuto): «Ahora, 15:00: … · Abrir · Posponer 1 h» para las tareas que
+  vencieron en las últimas 12 horas; suena una vez (`tarea_avisada`) y sale como notificación del navegador si se
+  permitió. Solo con el panel abierto (decisión 5): no hay avisos al celular.
+- **Migración `20270505000100_tareas_w3c`** (tabla `tareas_comerciales`, funciones `tarea_*`, disparador
+  `tareas_desde_cotizacion`); reversión en `supabase/revertir/` (se detiene si hay tareas del equipo; la fecha de cada
+  cotización se queda). Prueba `supabase/tests/215_tareas_w3c.sql`.

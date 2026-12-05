@@ -5,6 +5,7 @@ import {
   COLUMNAS_PROSPECTO, DIAS_AVISO, ETAPAS, FILTROS_PROSPECTOS, MOTIVOS, claseEtapa, claseTemperatura, diasDesde, esAbierto,
   nombreEtapa, nombreOrigen, nombreTemperatura, telefonoLegible, type FiltroProspectos, type Prospecto,
 } from '@/lib/prospectos';
+import { cuandoTarea } from '@/lib/tareas';
 import { tomarProspecto } from './acciones';
 import BotonCotizar from './BotonCotizar';
 
@@ -21,11 +22,14 @@ export default async function PaginaProspectos({ searchParams }: { searchParams:
     return <section className="tarjeta"><h1>Prospectos</h1><p>Los prospectos solo los ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
   }
   const yo = claims?.claims.sub ?? '';
-  const [{ data, error }, { data: prods }, { data: equipoData }, { data: contactos }] = await Promise.all([
+  const [{ data, error }, { data: prods }, { data: equipoData }, { data: contactos }, { data: tareasData }] = await Promise.all([
     supabase.from('prospectos').select(COLUMNAS_PROSPECTO).order('movimiento_en', { ascending: false }).limit(2000),
     supabase.from('productos').select('id, nombre'),
     supabase.rpc('wa_equipo'),
     supabase.from('prospectos_contactos').select('prospecto_id, telefono, nombre').eq('principal', true),
+    // Próximo paso (W3c): la primera tarea pendiente de cada prospecto. Sin la migración W3c viene vacío.
+    supabase.from('tareas_comerciales').select('prospecto_id, titulo, vence_en').eq('estado', 'pendiente')
+      .not('prospecto_id', 'is', null).order('vence_en').limit(2000),
   ]);
   if (error) {
     const falta = error.message.includes('does not exist') || error.message.includes('Could not find');
@@ -35,6 +39,10 @@ export default async function PaginaProspectos({ searchParams }: { searchParams:
   const producto = new Map(((prods ?? []) as { id: string; nombre: string }[]).map((p) => [p.id, p.nombre]));
   const equipo = new Map(((equipoData ?? []) as { id: string; nombre: string }[]).map((m) => [m.id, m.nombre]));
   const principal = new Map(((contactos ?? []) as { prospecto_id: string; telefono: string | null; nombre: string }[]).map((c) => [c.prospecto_id, c]));
+  const proximo = new Map<string, { titulo: string; vence_en: string }>();
+  for (const t of (tareasData ?? []) as { prospecto_id: string; titulo: string; vence_en: string }[]) {
+    if (!proximo.has(t.prospecto_id)) proximo.set(t.prospecto_id, t);
+  }
   const ahora = Date.now();
   const quieto = (p: Prospecto) => esAbierto(p.estado) && diasDesde(p.movimiento_en, ahora) >= DIAS_AVISO;
   const mesActual = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' }).slice(0, 7);
@@ -143,7 +151,11 @@ export default async function PaginaProspectos({ searchParams }: { searchParams:
                 <div role="cell"><span className={`pros-pildora ${claseTemperatura(p.temperatura)}`}>{nombreTemperatura(p.temperatura)}</span></div>
                 <div role="cell">{p.comercial_id ? (equipo.get(p.comercial_id) ?? 'Otro usuario').split(' ')[0] : <span className="gris">Sin asignar</span>}</div>
                 <div role="cell" className="pros-paso">
-                  {quieto(p)
+                  {proximo.has(p.id) && p.estado !== 'perdido' && p.estado !== 'ganado' ? (() => {
+                    const t = proximo.get(p.id)!;
+                    const vencida = new Date(t.vence_en).getTime() < ahora;
+                    return <span className={vencida ? 'rojo' : ''}><strong>{vencida ? '⚠ ' : ''}{cuandoTarea(t.vence_en)}</strong> · {t.titulo}</span>;
+                  })() : quieto(p)
                     ? <strong className="rojo">⚠ {dias} días sin movimiento</strong>
                     : <span className="gris">{p.estado === 'perdido' ? `Perdido · ${dias === 0 ? 'hoy' : `hace ${dias} d`}` : p.estado === 'ganado' ? 'Ya compra' : dias === 0 ? 'Movido hoy' : `Último movimiento hace ${dias} d`}</span>}
                   {!p.comercial_id && esAbierto(p.estado)
@@ -155,7 +167,7 @@ export default async function PaginaProspectos({ searchParams }: { searchParams:
           })}
         </div>
       )}
-      <p className="wa-ayuda">Orden: primero los que llevan {DIAS_AVISO} días o más sin movimiento, después el resto por último movimiento. Perdidos y ganados se ven con «Todos». A los 60 días sin movimiento pasan solos a «Perdido: sin respuesta». Las tareas de seguimiento llegan con la siguiente entrega.</p>
+      <p className="wa-ayuda">Orden: primero los que llevan {DIAS_AVISO} días o más sin movimiento, después el resto por último movimiento. Perdidos y ganados se ven con «Todos». A los 60 días sin movimiento pasan solos a «Perdido: sin respuesta». «Próximo paso» es la primera tarea pendiente del prospecto (Comercial → Mis tareas).</p>
       <p className="wa-ayuda">Etapas: {ETAPAS.map((e) => e.nombre).join(' → ')}.</p>
     </div>
   );
