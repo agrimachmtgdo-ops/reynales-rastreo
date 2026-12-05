@@ -7404,3 +7404,47 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .rr-barras li { grid-template-columns: 1fr auto; }
   .rr-barras-pista { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* L2 · Kardex general de lotes (Lotes → Movimientos) */
+.pestanas-lotes { margin: 4px 0 16px; }
+.pestanas-lotes a.activa { border-bottom-color: var(--verde); color: var(--verde-oscuro); font-weight: 700; }
+.kx-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; background: #fff; border: 1px solid #e6e2d8; border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+.kx-filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #5c5650; }
+.kx-filtros input, .kx-filtros select { min-height: 40px; }
+.kx-atajos { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+.kx-atajo { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 999px; border: 1px solid #d9d4c7; font-size: 13px; color: #5c5650; text-decoration: none; background: #fff; }
+.kx-atajo.activo { background: #e3f4ea; border-color: #e3f4ea; color: #006b2d; font-weight: 600; }
+.kx-atajo.ajustes { background: #fff4d1; border-color: #f0d58a; color: #7a5a00; font-weight: 600; }
+.kx-atajo.ajustes.activo { background: #7a5a00; border-color: #7a5a00; color: #fff; }
+.kx-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kx-cifra { display: flex; flex-direction: column; gap: 4px; background: #fff; border: 1px solid #e6e2d8; border-radius: 10px; padding: 14px 16px; }
+.kx-cifra span { font-size: 13px; font-weight: 600; color: #5c5650; }
+.kx-cifra strong { font-size: 24px; line-height: 1.15; color: #1f1a14; }
+.kx-cifra small { font-size: 13px; color: #8a8378; }
+.kx-cifra.entrada { border-left: 4px solid var(--verde); }
+.kx-cifra.entrada strong { color: #006b2d; }
+.kx-cifra.salida { border-left: 4px solid var(--cafe, #5a371b); }
+.kx-cifra.ajuste { border-left: 4px solid var(--dorado); }
+.kx-cifra.ajuste.con-ajustes { background: #fffaf0; border-color: #f0d58a; border-left-color: var(--dorado); }
+.kx-cifra.ajuste.con-ajustes strong, .kx-cifra.ajuste.con-ajustes small, .kx-cifra.ajuste.con-ajustes span { color: #7a5a00; }
+.kx-tabla { background: #fff; border: 1px solid #e6e2d8; border-radius: 10px; }
+.kx-tabla-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px; }
+.kx-tabla-cabeza h2 { margin: 0; font-size: 18px; }
+.kx-tabla-cabeza > div { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.kx-gris { color: #8a8378; font-size: 13px; }
+.kx-pie { padding: 0 18px 12px; margin: 8px 0 0; }
+.vacio-kx { padding: 24px 18px; color: #8a8378; }
+.tabla-kardex tr.kx-fila-ajuste td { background: #fffaf0; }
+.tabla-kardex tr.kx-fila-ajuste td:first-child { box-shadow: inset 4px 0 0 var(--dorado); }
+.tabla-kardex .kx-lote { font-weight: 600; color: var(--verde-oscuro); }
+.kx-marca { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #fff4d1; color: #7a5a00; font-size: 12px; font-weight: 600; }
+.kx-aviso { font-size: 12px; font-weight: 600; margin-top: 2px; }
+.kx-filtros-texto { font-size: 12px; color: #5c5650; margin: 0 0 8px; }
+@media (max-width: 900px) {
+  .kx-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media print {
+  .kx-cifras { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tabla-kardex tr.kx-fila-ajuste td { background: #fffaf0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+.kx-nowrap { white-space: nowrap; }

@@ -34,6 +34,10 @@ export const TIPOS_MOVIMIENTO: Record<string, string> = {
   devolucion: 'Devuelto del camión',
   recepcion: 'Recepción en planta',
   anulacion: 'Recepción anulada',
+  consumo: 'Consumo en planta',
+  anulacion_consumo: 'Consumo anulado',
+  anulacion_envasado: 'Envasado anulado',
+  rechazo: 'Rechazado',
 };
 
 /** Días de aviso antes del vencimiento, por defecto. */
