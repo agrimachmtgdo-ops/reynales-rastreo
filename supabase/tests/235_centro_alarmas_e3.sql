@@ -58,6 +58,8 @@ select public.alarmas_suscribir('https://push.ejemplo/g1', repeat('q', 40), repe
 reset role;
 select pg_temp.verificar((select count(*) = 1 from public.alarma_suscripciones where endpoint = 'https://push.ejemplo/g1' and p256dh = repeat('q', 40)), 'mismo navegador = misma suscripción');
 
+-- Solo cuentan las alarmas de esta prueba: las de pruebas anteriores se cierran.
+update public.alarmas set estado = 'resuelta', resuelta_en = now(), resuelta_como = 'manual', pospuesta_hasta = null where estado <> 'resuelta';
 -- Silencio apagado (desde = hasta) para probar la cola.
 update public.configuracion set valor = '{"desde": "00:00", "hasta": "00:00"}' where clave = 'alarmas_silencio';
 update public.configuracion set valor = jsonb_build_object('activo', false) where clave = 'alarmas_fuera_oficina';
