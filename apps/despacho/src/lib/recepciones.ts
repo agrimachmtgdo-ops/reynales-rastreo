@@ -2,9 +2,12 @@
 
 export const HUMEDAD_BASE = 13;
 
+/** Peso bruto máximo en la báscula de recepción (igual que registrar_entrada_recepcion y el CHECK de la tabla). */
+export const BRUTO_MAX_RECEPCION = 70000;
+
 /** Límites de la báscula y del humedímetro por tipo (igual que registrar_recepcion). */
 export const limitesRecepcion = (tipo: 'soya' | 'aditivo') =>
-  (tipo === 'soya' ? { brutoMin: 1000, humedadMin: 5 } : { brutoMin: 100, humedadMin: 2 });
+  (tipo === 'soya' ? { brutoMin: 1000, brutoMax: BRUTO_MAX_RECEPCION, humedadMin: 5 } : { brutoMin: 100, brutoMax: BRUTO_MAX_RECEPCION, humedadMin: 2 });
 export const IMPUREZAS_BASE = 1;
 
 export interface Recepcion {

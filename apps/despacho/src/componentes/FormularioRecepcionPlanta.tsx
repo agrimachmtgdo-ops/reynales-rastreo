@@ -57,8 +57,8 @@ export default function FormularioRecepcionPlanta({
   const neto = b != null && t != null && Number.isFinite(b) && b > t ? Math.round(b * 10) / 10 - t : null;
   const lim = limitesRecepcion(tipo);
   // Error al momento (antes de enviar): bruto fuera de rango.
-  const errorBruto = b != null && Number.isFinite(b) && bruto.trim() !== '' && (b < lim.brutoMin || b > 60000)
-    ? `El bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a 60.000 kg. ¿Escribió el punto de miles? (ej. 38.420)` : null;
+  const errorBruto = b != null && Number.isFinite(b) && bruto.trim() !== '' && (b < lim.brutoMin || b > lim.brutoMax)
+    ? `El bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a ${lim.brutoMax.toLocaleString('es-BO')} kg. ¿Escribió el punto de miles? (ej. 38.420)` : null;
   const placaRepetida = !enPlanta && placaMay !== '' && placasHoy.includes(placaMay);
   const guiaRepetida = guia.trim() !== '' && guiasHoy.includes(guia.trim().toUpperCase());
   const h = num(humedad);
