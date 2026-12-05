@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
 export type SeccionReportes = 'adopcion' | 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes' | 'estiba'
-  | 'recepciones' | 'proveedores-planta';
+  | 'recepciones' | 'proveedores-planta' | 'calidad-planta' | 'tiempos-planta';
 
 type GrupoReportes = 'panorama' | 'clientes' | 'operacion' | 'planta' | 'costos';
 type Pestana = { id: SeccionReportes; href: string; texto: string };
@@ -46,6 +46,8 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean, vePlanta
   if (vePlanta) grupos.push({ id: 'planta', texto: 'Planta', icono: ICONOS_REPORTES.planta, pestanas: [
     { id: 'recepciones', href: '/reportes/recepciones', texto: 'Recepciones' },
     { id: 'proveedores-planta', href: '/reportes/recepciones/proveedores', texto: 'Proveedores' },
+    { id: 'calidad-planta', href: '/reportes/recepciones/calidad', texto: 'Calidad y castigos' },
+    { id: 'tiempos-planta', href: '/reportes/recepciones/tiempos', texto: 'Tiempos y control' },
   ] });
   if (veCostos) grupos.push({ id: 'costos', texto: 'Costos', icono: ICONOS_REPORTES.costos, pestanas: [
     { id: 'costos', href: '/reportes/costos', texto: 'Costo del flete' },

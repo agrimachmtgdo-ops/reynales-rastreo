@@ -5,7 +5,10 @@ import { hoyBolivia } from '@/lib/reportes';
 import { libroXlsx, type Hoja } from '@/lib/xlsx';
 import { formatoHora } from '@/lib/tipos';
 import { NOMBRE_RUBRO, RUBROS, type Recepcion, type Rubro } from './recepciones';
-import { kgPorRubro, leerFiltros, liquidoDe, porGrupo, recibida, resumenAditivos, rubroPrincipal, textoDecision, textoFiltros, totales, type FiltrosRecepcion } from './recepcionesReportes';
+import {
+  NOMBRE_EVENTO, alertasTara, condicionesYRechazos, humedadPorTramo, kgPorRubro, leerFiltros, liquidoDe, minutosEnPlanta, porGrupo, problemasTexto, recibida,
+  registroControl, resumenAditivos, rubroPrincipal, textoDecision, textoFiltros, tiempos, totales, type FiltrosRecepcion, type RecepcionReporte,
+} from './recepcionesReportes';
 import { cargarConAnterior, cargarMetasRecepcion, nombreUsuario, opcionesFiltro, type OpcionesFiltro } from './recepcionesReportesServidor';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
@@ -117,3 +120,61 @@ export const respuestaXlsx = (libro: Buffer, nombre: string) => new Response(new
     'Cache-Control': 'no-store',
   },
 });
+
+type Datos = Extract<Awaited<ReturnType<typeof datosExportacion>>, { ok: true }>;
+
+/** Libro de Calidad y castigos: rubros, humedad por tramo, condiciones y rechazos + Detalle. */
+export function libroCalidad(d: Datos): Buffer {
+  const soya = d.filas.filter((r) => r.tipo === 'soya') as RecepcionReporte[];
+  const t = totales(soya);
+  const hum = humedadPorTramo(soya);
+  const cr = condicionesYRechazos(soya);
+  const titulo = ['Industrias Reynales · Calidad y castigos (soya)', d.filtros, `Emitido ${formatoHora(new Date().toISOString())} por ${d.autor} · kg`];
+  return libroXlsx([
+    {
+      nombre: 'Rubros', titulo, encabezado: ['Rubro', 'kg descontados', '% del descuento'], anchos: [30, 16, 16],
+      filas: [
+        ...RUBROS.map((r) => [NOMBRE_RUBRO[r], kg0(t.rubros[r] ?? 0), t.descuentoKg > 0 ? r2((100 * (t.rubros[r] ?? 0)) / t.descuentoKg) : null]),
+        ...(t.sinDetalleKg > 0 ? [['Sin detalle por rubro', kg0(t.sinDetalleKg), t.descuentoKg > 0 ? r2((100 * t.sinDetalleKg) / t.descuentoKg) : null]] : []),
+        ['Total', kg0(t.descuentoKg), t.descuentoKg > 0 ? 100 : null],
+        [],
+        ['Humedad al llegar', 'Camiones'],
+        ...hum.tramos.map((x) => [x.texto, x.camiones]),
+        ['Con aviso «Sin secadora» (más de 13 %)', hum.sinSecadora],
+      ],
+    },
+    {
+      nombre: 'Condiciones y rechazos', titulo, encabezado: ['Fecha', 'Proveedor', 'Placa', 'Lote', 'Sobre el máximo', 'Decisión', 'Autorizó', 'Motivo'],
+      anchos: [14, 26, 10, 14, 36, 14, 18, 36],
+      filas: cr.filas.map((r) => [formatoHora(r.fecha), r.proveedor?.nombre, r.placa, r.lote?.codigo ?? null, problemasTexto(r).map((x) => x.texto).join('; ') || null,
+        textoDecision(r).texto, r.autorizo?.nombre ?? null, r.decision_motivo ?? null]),
+    },
+    hojaDetalle(soya.filter((r) => r.estado !== 'en_planta'), titulo),
+  ]);
+}
+
+/** Libro de Tiempos y control: camiones con su tiempo en planta + registro de control. */
+export function libroTiempos(d: Datos): Buffer {
+  const titulo = ['Industrias Reynales · Tiempos y control de recepción', d.filtros, `Emitido ${formatoHora(new Date().toISOString())} por ${d.autor}`];
+  const t = tiempos(d.filas);
+  return libroXlsx([
+    {
+      nombre: 'Tiempos', titulo,
+      encabezado: ['Fecha', 'Tipo', 'Proveedor', 'Placa', 'Entrada', 'Salida', 'Minutos en planta', 'Alertas de tara', 'Estado'],
+      anchos: [14, 8, 26, 10, 14, 14, 12, 40, 12],
+      filas: [
+        ...d.filas.map((r) => [formatoHora(r.fecha), r.tipo === 'aditivo' ? 'Aditivo' : 'Soya', r.proveedor?.nombre, r.placa,
+          r.entrada_en ? formatoHora(r.entrada_en) : null, r.salida_en ? formatoHora(r.salida_en) : null,
+          (() => { const m = minutosEnPlanta(r); return m == null ? null : Math.round(m); })(),
+          alertasTara(r).map((a) => a.texto).join('; ') || null, textoDecision(r).texto]),
+        [],
+        ['Mediana (min)', null, null, null, null, null, t.mediana == null ? null : Math.round(t.mediana)],
+        ['Meta (≤ min)', null, null, null, null, null, d.metas.planta_min],
+      ],
+    },
+    {
+      nombre: 'Registro de control', titulo, encabezado: ['Fecha', 'Tipo', 'Camión · proveedor', 'Detalle', 'Responsable'], anchos: [14, 14, 30, 50, 20],
+      filas: registroControl(d.filas as RecepcionReporte[]).map((e) => [formatoHora(e.fecha), NOMBRE_EVENTO[e.tipo].texto, e.camion, e.detalle, e.responsable]),
+    },
+  ]);
+}

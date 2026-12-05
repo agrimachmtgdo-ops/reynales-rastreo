@@ -7376,3 +7376,31 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .rr-tabla { font-size: 11px; }
   .rr-tabla td, .rr-tabla th { padding: 5px 6px; }
 }
+
+/* ---- RR3–RR4 · Calidad y castigos, Tiempos y control ---- */
+.rr-barras { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.rr-barras li { display: grid; grid-template-columns: minmax(110px, 160px) minmax(0, 1fr) 150px; align-items: center; gap: 12px; font-size: 15px; }
+.rr-barras-nombre { font-weight: 600; color: #1a2420; }
+.rr-barras li.menor .rr-barras-nombre { font-weight: 400; color: #5f6b66; font-size: 14px; }
+.rr-barras-pista { display: block; height: 22px; border-radius: 4px; background: #f3efe8; overflow: hidden; }
+.rr-barras-pista > span { display: block; height: 100%; min-width: 4px; border-radius: 4px; background: var(--verde); }
+.rr-barras-valor { font-size: 14px; color: #3d4a44; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.rr-barras-humedad li { grid-template-columns: 96px minmax(0, 1fr) 36px; }
+.rr-barras-humedad .rr-barras-pista { height: 18px; }
+.rr-barras-humedad .tramo-1 .rr-barras-pista > span { background: #f2cf5b; }
+.rr-barras-humedad .tramo-2 .rr-barras-pista > span { background: var(--dorado); }
+.rr-barras-humedad .tramo-3 .rr-barras-pista > span { background: #9a6b00; }
+.rr-barras-humedad .tramo-4 .rr-barras-pista > span { background: #d32f2f; }
+.rr-barras-humedad .tramo-4 .rr-barras-nombre { color: #c62828; }
+.rr-nota-oro { margin: 0; padding: 8px 12px; border-radius: 8px; background: #fdf6e3; color: #5a3d00; font-size: 13.5px; }
+.rr-chips-resumen { display: flex; flex-wrap: wrap; gap: 6px; }
+.rr-chips-resumen .rp-pildora { align-self: center; }
+.rr-rojo { color: #c62828; }
+.rr-aditivos-claro { background: #f7f9f8; }
+.rr-productos li > div a { color: #1a2420; text-decoration: none; }
+.rr-productos li > div a:hover { color: #007a33; text-decoration: underline; }
+.rr-productos li > div .rp-pildora { flex: none; }
+@media (max-width: 640px) {
+  .rr-barras li { grid-template-columns: 1fr auto; }
+  .rr-barras-pista { grid-column: 1 / -1; grid-row: 2; }
+}

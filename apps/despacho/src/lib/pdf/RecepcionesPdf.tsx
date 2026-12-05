@@ -2,8 +2,9 @@ import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { NOMBRE_RUBRO, RUBROS, resumenRubro, type CastigoRubro, type Recepcion } from '@/lib/recepciones';
 import {
-  dec1, dec2, kgEntero, liquidoDe, pct1, porGrupo, recibida, resumenAditivos, rubroPrincipal, textoDecision, toneladas, totales,
-  type MetasRecepcion, type Totales,
+  NOMBRE_EVENTO, condicionesYRechazos, dec1, dec2, humedadPorTramo, kgEntero, liquidoDe, minutosEnPlanta, pct1, porGrupo, problemasTexto, recibida,
+  registroControl, resumenAditivos, rubroPrincipal, textoDecision, textoMinutos, tiempos, toneladas, totales,
+  type MetasRecepcion, type RecepcionReporte, type Totales,
 } from '@/lib/recepcionesReportes';
 import { LOGO_PNG } from './logo';
 
@@ -231,3 +232,63 @@ export const respuestaPdf = (pdf: Buffer, nombre: string, descargar: boolean) =>
     'Cache-Control': 'no-store',
   },
 });
+
+/** Calidad y castigos (soya). */
+export async function pdfCalidad(e: Encabezado, filas: Recepcion[]): Promise<Buffer> {
+  const soya = filas.filter((r) => r.tipo === 'soya') as RecepcionReporte[];
+  const t = totales(soya);
+  const hum = humedadPorTramo(soya);
+  const cr = condicionesYRechazos(soya);
+  return renderToBuffer(
+    <Document title={e.titulo} author={e.autor} creator="Panel Reynales" producer="Panel Reynales" language="es">
+      <Page size="LETTER" style={s.pagina}>
+        <Cabeza e={e} />
+        <View style={s.dosCol}>
+          <View style={s.col}>
+            <Text style={s.h2}>Kilos descontados por rubro</Text>
+            <Rubros t={t} />
+            <Text style={s.nota}>Neto recibido {kgEntero(t.netoKg)} kg · descuento {t.netoKg > 0 ? pct1(t.descuentoKg / t.netoKg) : '—'} del neto.</Text>
+          </View>
+          <View style={s.col}>
+            <Text style={s.h2}>Humedad al llegar</Text>
+            <Tabla cols={[{ t: 'Tramo' }, { t: 'Camiones', w: 60, der: true }]} filas={hum.tramos.map((x) => [x.texto, x.camiones])} />
+            <Text style={s.nota}>{hum.sinSecadora} camiones con aviso «Sin secadora» (más de 13 %). Olor a moho: {cr.moho} · insectos vivos: {cr.insectos}.</Text>
+          </View>
+        </View>
+        <Text style={s.h2}>Condiciones y rechazos ({cr.condicion} con condición · {cr.rechazados} rechazados)</Text>
+        <Tabla cols={[{ t: 'Fecha', w: 52 }, { t: 'Proveedor', w: 100 }, { t: 'Sobre el máximo' }, { t: 'Decisión', w: 62 }, { t: 'Autorizó', w: 64 }, { t: 'Motivo', w: 120 }]}
+          filas={cr.filas.map((r) => [fechaCorta(r.fecha), r.proveedor?.nombre ?? '—', problemasTexto(r).map((x) => x.texto).join('; ') || '—', textoDecision(r).texto, r.autorizo?.nombre ?? '—', r.decision_motivo ?? '—'])} />
+        {!cr.filas.length && <Text style={s.nota}>Ningún camión aceptado con condición ni rechazado en el período.</Text>}
+        <Text style={s.nota}>El descuento de cada camión se reparte entre los rubros según sus puntos de castigo (tabla local de Santa Cruz).</Text>
+        <Pie e={e} />
+      </Page>
+    </Document>,
+  );
+}
+
+/** Tiempos y control (soya y aditivos). */
+export async function pdfTiempos(e: Encabezado, filas: Recepcion[], metas: MetasRecepcion): Promise<Buffer> {
+  const t = tiempos(filas);
+  const eventos = registroControl(filas as RecepcionReporte[]);
+  return renderToBuffer(
+    <Document title={e.titulo} author={e.autor} creator="Panel Reynales" producer="Panel Reynales" language="es">
+      <Page size="LETTER" style={s.pagina}>
+        <Cabeza e={e} />
+        <View style={s.cifras}>
+          <View style={s.cifra}><Text style={s.cifraRotulo}>TIEMPO EN PLANTA · MEDIANA</Text><Text style={[s.cifraValor, t.mediana != null && t.mediana > metas.planta_min ? s.rojo : {}]}>{textoMinutos(t.mediana)}</Text><Text style={s.cifraPie}>Meta máx. {metas.planta_min} min · {t.medidos} camiones</Text></View>
+          <View style={s.cifra}><Text style={s.cifraRotulo}>MÁS DE 2 HORAS</Text><Text style={s.cifraValor}>{t.largas}</Text><Text style={s.cifraPie}>{t.peor ? `Peor: ${textoMinutos(t.peor.m)}, ${t.peor.r.placa}` : 'Ninguno'}</Text></View>
+          <View style={s.cifra}><Text style={s.cifraRotulo}>ALERTAS DE TARA</Text><Text style={s.cifraValor}>{t.alertas}</Text><Text style={s.cifraPie}>Confirmadas al salir</Text></View>
+          <View style={s.cifra}><Text style={s.cifraRotulo}>ANULADAS</Text><Text style={[s.cifraValor, t.anuladas ? s.rojo : {}]}>{t.anuladas}</Text><Text style={s.cifraPie}>Con motivo y responsable</Text></View>
+        </View>
+        <Text style={s.h2}>Registro de control ({eventos.length})</Text>
+        <Tabla cols={[{ t: 'Fecha', w: 52 }, { t: 'Tipo', w: 66 }, { t: 'Camión · proveedor', w: 130 }, { t: 'Detalle' }, { t: 'Responsable', w: 80 }]}
+          filas={eventos.map((x) => [fechaCorta(x.fecha), NOMBRE_EVENTO[x.tipo].texto, x.camion, x.detalle, x.responsable ?? '—'])} />
+        {!eventos.length && <Text style={s.nota}>Sin anulaciones, alertas de tara ni esperas largas en el período.</Text>}
+        <Text style={s.h2}>Tiempo de cada camión</Text>
+        <Tabla cols={[{ t: 'Entrada', w: 56 }, { t: 'Placa', w: 56 }, { t: 'Proveedor · producto' }, { t: 'En planta', w: 60, der: true }, { t: 'Estado', w: 70 }]}
+          filas={filas.filter((r) => r.entrada_en).map((r) => [fechaCorta(r.entrada_en!), r.placa, `${r.proveedor?.nombre ?? '—'} · ${r.producto?.nombre ?? '—'}`, textoMinutos(minutosEnPlanta(r)), textoDecision(r).texto])} />
+        <Pie e={e} />
+      </Page>
+    </Document>,
+  );
+}
