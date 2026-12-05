@@ -314,6 +314,23 @@ export async function fijarMinutosDetenido(_: Resultado | null, f: FormData): Pr
   return { ok: true, mensaje: `Listo: se avisará «Detenido» a los ${minutos} minutos sin moverse.` };
 }
 
+/** Horas sin contacto del teléfono para el aviso amarillo y la alerta roja del tablero (solo administrador). */
+export async function fijarHorasSinContacto(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const aviso = numero(f, 'aviso');
+  const alerta = numero(f, 'alerta');
+  if (aviso === null || !Number.isFinite(aviso) || aviso < 0.5 || aviso > 24) {
+    return { ok: false, mensaje: 'Escriba las horas del aviso amarillo (entre 0,5 y 24).', campo: 'aviso', errorCampo: 'Entre 0,5 y 24 horas.' };
+  }
+  if (alerta === null || !Number.isFinite(alerta) || alerta <= aviso || alerta > 48) {
+    return { ok: false, mensaje: 'La alerta roja debe ser mayor que el aviso amarillo (máximo 48 h).', campo: 'alerta', errorCampo: 'Mayor que el aviso, hasta 48 h.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_minutos_sin_contacto', { p_aviso: Math.round(aviso * 60), p_alerta: Math.round(alerta * 60) });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/');
+  return { ok: true, mensaje: `Listo: amarillo a las ${aviso} h y rojo a las ${alerta} h sin contacto.` };
+}
+
 /** Crea (o reemplaza) el enlace de seguimiento que se envía al cliente. */
 export async function crearEnlaceSeguimiento(misionId: string) {
   const supabase = await crearClienteServidor();
@@ -384,6 +401,24 @@ export async function guardarLote(asignacionId: string, misionId: string, loteId
   return { ok: true, mensaje: loteId ? 'Lote corregido.' : 'Lote agregado.' };
 }
 
+/** B3: carga un lote del inventario en el camión; el saldo del lote baja solo. */
+export async function cargarLoteInventario(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const lote = texto(f, 'lote_producido_id');
+  if (!lote) return { ok: false, mensaje: 'Elija el lote.', campo: 'lote_producido_id', errorCampo: 'Dato obligatorio.' };
+  // «580» sacos o «12.500» kg (punto de miles), como se escribe en Bolivia.
+  const cantidad = leerKg(texto(f, 'cantidad') ?? '');
+  if (cantidad === null || Number.isNaN(cantidad) || cantidad <= 0) {
+    return { ok: false, mensaje: 'Escriba cuánto sube al camión.', campo: 'cantidad', errorCampo: 'Un número mayor que cero.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cargar_lote_producido', { p_asignacion: asignacionId, p_lote: lote, p_cantidad: cantidad });
+  if (error) return { ok: false, mensaje: error.message, campo: /quedan|enteros/.test(error.message) ? 'cantidad' : undefined, errorCampo: /quedan|enteros/.test(error.message) ? error.message : undefined };
+  revalidatePath(`/misiones/${misionId}`);
+  revalidatePath('/almacen', 'layout');
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: 'Lote cargado. El saldo del inventario ya bajó.' };
+}
+
 /** Quita un lote cargado por error (queda en el historial del camión). */
 export async function quitarLote(loteId: string, misionId: string, _: Resultado | null, _f: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
@@ -391,7 +426,8 @@ export async function quitarLote(loteId: string, misionId: string, _: Resultado 
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/almacen', 'layout');
-  return { ok: true, mensaje: 'Lote quitado.' };
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: 'Lote quitado. Si venía del inventario, volvió al saldo.' };
 }
 
 /** Ticket de balanza: con peso bruto y tara (kg), o solo el neto (t). */

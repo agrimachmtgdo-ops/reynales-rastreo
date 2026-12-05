@@ -1,0 +1,280 @@
+import Link from 'next/link';
+import BotonImprimir from '@/componentes/BotonImprimir';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { cargarPlan } from '@/lib/planServidor';
+import { toneladas } from '@/lib/lotesProducidos';
+import { celdaT, claseStock, fechaCorta, nombreDia, sumarDias, type PlanProducto } from '@/lib/planProduccion';
+import { marcarParada, quitarParada } from './acciones';
+
+export const dynamic = 'force-dynamic';
+
+const DIAS_LARGOS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const t = (kg: number) => `${Math.round(kg / 1000).toLocaleString('es-BO')} t`;
+const diasTexto = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} ${n === 1 ? 'día' : 'días'}`;
+
+/** Plan de producción (P1): stock liberado proyectado contra el Programa y producción sugerida. */
+export default async function PaginaPlanProduccion({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
+  const { vista } = await searchParams;
+  const semanal = vista === 'semanas';
+  const supabase = await crearClienteServidor();
+  const [{ data: permisos }, datos] = await Promise.all([consultarPermisos(supabase), cargarPlan(supabase)]);
+  const { hoy, planes, paradas, sinPlanificar, error } = datos;
+  const diaHoy = DIAS_LARGOS[new Date(`${hoy}T12:00:00Z`).getUTCDay()];
+  const urgentes = planes.filter((p) => p.quiebre && p.quiebre.fecha <= sumarDias(hoy, 7));
+  const hoyProducir = planes.filter((p) => (p.dias[0]?.producirKg ?? 0) > 0);
+  const editaParadas = permisos.registraLotes || permisos.esAdmin;
+
+  return (
+    <section className="pagina-plan">
+      <div className="cabecera-plan">
+        <div className="titulo-plan">
+          <span className="miga-plan">Planta › Plan de producción</span>
+          <h1>Plan de producción</h1>
+          <p>Hoy {diaHoy} {fechaCorta(hoy)} · Stock liberado frente a los envíos del Programa · Las variantes suman a su producto base</p>
+        </div>
+        <div className="acciones-plan no-imprimir">
+          <nav className="vista-plan" aria-label="Vista del plan">
+            <Link href="/produccion" className={semanal ? undefined : 'activo'} aria-current={semanal ? undefined : 'page'}>14 días</Link>
+            <Link href="/produccion?vista=semanas" className={semanal ? 'activo' : undefined} aria-current={semanal ? 'page' : undefined}>8 semanas</Link>
+          </nav>
+          {planes.length > 0 && <a className="boton secundario" href="/produccion/exportar">Excel</a>}
+          <BotonImprimir texto="Imprimir" />
+        </div>
+      </div>
+
+      {error && <p className="mensaje-error" role="alert">No se pudo leer todo el plan: {error}</p>}
+
+      {urgentes.length > 0 && (
+        <div className="aviso-plan" role="status">
+          <span className="icono-aviso-plan" aria-hidden="true">!</span>
+          <div>
+            <strong>
+              {urgentes.length === 1 ? '1 producto se queda' : `${urgentes.length} productos se quedan`} sin stock esta semana.
+              {hoyProducir.length > 0 ? ' Hay que producir hoy.' : ''}
+            </strong>
+            <span>
+              {urgentes.map((p) => `${p.producto.nombre}: faltan ${t(p.quiebre!.faltaKg)} desde el ${fechaCorta(p.quiebre!.fecha)} (se libera en ${diasTexto(p.producto.diasLiberacion)})`).join('. ')}.
+            </span>
+          </div>
+          {!semanal && <a className="boton" href={`#plan-${urgentes[0]!.producto.producto_id}`}>Ver producción sugerida</a>}
+        </div>
+      )}
+
+      {planes.length === 0 ? (
+        <div className="vacio-plan">
+          <strong>Todavía no hay productos para planificar.</strong>
+          <span>En Catálogos → Productos, abra un producto y active «Se planifica» con su capacidad, días hasta liberar y stock de seguridad.</span>
+          {permisos.esAdmin && <Link className="boton" href="/catalogos?pestana=productos">Ir a Productos</Link>}
+        </div>
+      ) : (
+        <div className="resumen-plan">
+          {planes.map((p) => <TarjetaResumen key={p.producto.producto_id} plan={p} />)}
+        </div>
+      )}
+
+      {!semanal && planes.map((p) => <TablaDias key={p.producto.producto_id} plan={p} />)}
+
+      <div className="paradas-plan">
+        <div className="titulo-paradas">
+          <strong>Paradas de planta</strong>
+          <span>Días sin producción. El plan los salta.</span>
+        </div>
+        <ul className="lista-paradas">
+          {paradas.length === 0 && <li className="sin-paradas">Sin paradas marcadas: la planta trabaja todos los días.</li>}
+          {paradas.map((pa) => (
+            <li key={pa.id}>
+              <span>{nombreDia(pa.fecha)} {fechaCorta(pa.fecha)} · {pa.motivo}</span>
+              {editaParadas && (
+                <FormularioAccion accion={quitarParada.bind(null, pa.id)} boton="×" claseBoton="quitar-parada" confirmar={`¿Quitar la parada del ${fechaCorta(pa.fecha)}?`}>
+                  <></>
+                </FormularioAccion>
+              )}
+            </li>
+          ))}
+        </ul>
+        {editaParadas && (
+          <details className="marcar-parada no-imprimir">
+            <summary className="boton-claro-plan">+ Marcar parada</summary>
+            <FormularioAccion accion={marcarParada} boton="Guardar parada" cancelar>
+              <label>Día<input type="date" name="fecha" min={hoy} required /></label>
+              <label>Motivo<input name="motivo" maxLength={120} placeholder="Ej. Domingo sin turno, Mantenimiento" required /></label>
+            </FormularioAccion>
+          </details>
+        )}
+      </div>
+
+      <div className="inferior-plan">
+        <TablaSemanas planes={planes} />
+        <div className="parametros-plan">
+          <strong>Parámetros del cálculo</strong>
+          {planes.map((p) => (
+            <dl key={p.producto.producto_id}>
+              <dt>{p.producto.nombre}</dt>
+              <dd>{p.producto.capacidadKg ? `${t(p.producto.capacidadKg)}/día` : 'Sin límite de capacidad'} · libera en {diasTexto(p.producto.diasLiberacion)} · seguridad {t(p.producto.seguridadKg)}</dd>
+            </dl>
+          ))}
+          <dl><dt>Días de trabajo</dt><dd>Todos, menos las paradas marcadas</dd></dl>
+          <p className="nota-parametros">Los valores se cambian por producto en Catálogos → Productos.</p>
+          {permisos.esAdmin && <Link href="/catalogos?pestana=productos">Editar en Productos ›</Link>}
+        </div>
+      </div>
+
+      {sinPlanificar.length > 0 && (
+        <p className="sin-planificar">
+          Con pedidos en el Programa pero sin planificar: {sinPlanificar.map((s) => `${s.nombre} (${t(s.kg)})`).join(', ')}.
+          Actívelos con «Se planifica» en Catálogos → Productos.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function TarjetaResumen({ plan: p }: { plan: PlanProducto }) {
+  const estado = p.quiebre ? 'rojo' : p.producirKg > 0 ? 'dorado' : 'verde';
+  return (
+    <div className={`tarjeta-plan borde-${estado}`}>
+      <div className="cabeza-tarjeta-plan">
+        <strong>{p.producto.nombre}</strong>
+        <span className={`pildora-plan ${estado}`}>{p.quiebre ? `Quiebre el ${fechaCorta(p.quiebre.fecha)}` : p.producirKg > 0 ? 'Reponer stock' : 'Cubierto'}</span>
+      </div>
+      <div className="cifras-plan">
+        <div><span>Liberado hoy</span><strong>{t(p.liberadoKg)}</strong><small>{p.enProcesoKg > 0 ? `+${toneladas(p.enProcesoKg)} en proceso` : 'Nada en proceso'}</small></div>
+        <div>
+          <span>Pedidos 14 días</span><strong>{t(p.pedidosKg)}</strong>
+          <small className={p.atrasadoKg > 0 ? 'nota-roja' : undefined}>
+            {p.atrasadoKg > 0 ? `${t(p.atrasadoKg)} atrasadas` : p.sinFechaKg > 0 ? `${t(p.sinFechaKg)} sin fecha en total` : 'Al día'}
+          </small>
+        </div>
+        <div><span>Producir</span><strong className="cifra-verde">{t(p.producirKg)}</strong><small>{p.producirHasta ? `hasta el ${fechaCorta(p.producirHasta)}` : 'Nada por ahora'}</small></div>
+        <div>
+          <span>Uso de planta</span><strong>{p.diasPlanta == null ? '—' : diasTexto(Math.round(p.diasPlanta * 10) / 10)}</strong>
+          <small>{p.producto.capacidadKg ? `a ${t(p.producto.capacidadKg)}/día` : 'Sin capacidad cargada'}</small>
+        </div>
+      </div>
+      {p.tardeKg > 0 && <p className="tarde-plan">Aun produciendo hoy no se llega a tiempo: faltan hasta {t(p.tardeKg)} algunos días. Revise el Programa con comercial.</p>}
+    </div>
+  );
+}
+
+function TablaDias({ plan: p }: { plan: PlanProducto }) {
+  const seg = p.producto.seguridadKg;
+  const hayLibera = p.dias.some((d) => d.liberaKg > 0);
+  const filas: { titulo: string; detalle: string; celdas: { texto: string; clase?: string }[] }[] = [
+    {
+      titulo: 'Pedidos', detalle: p.dias.some((d) => d.sinFechaKg > 0) ? '* incluye envíos sin fecha' : 'Envíos del Programa',
+      celdas: p.dias.map((d, i) => ({
+        texto: d.pedidoKg > 0 ? `${celdaT(d.pedidoKg)}${d.sinFechaKg > 0 ? '*' : ''}` : '–',
+        clase: d.pedidoKg > 0 ? (i === 0 && p.atrasadoKg > 0 ? 'celda-pp falta' : 'celda-pp fuerte') : 'celda-pp vacia',
+      })),
+    },
+    {
+      titulo: 'Producir (sugerido)', detalle: p.producto.capacidadKg ? `Hasta ${t(p.producto.capacidadKg)}/día` : 'Sin límite de capacidad',
+      celdas: p.dias.map((d) => (d.parada ? { texto: 'Parada', clase: 'celda-pp parada' } : d.producirKg > 0 ? { texto: celdaT(d.producirKg), clase: 'celda-pp producir' } : { texto: '–', clase: 'celda-pp vacia' })),
+    },
+    ...(hayLibera ? [{
+      titulo: 'Se libera', detalle: `${diasTexto(p.producto.diasLiberacion)} después`,
+      celdas: p.dias.map((d) => (d.liberaKg > 0 ? { texto: celdaT(d.liberaKg), clase: 'celda-pp libera' } : { texto: '–', clase: 'celda-pp vacia' })),
+    }] : []),
+    {
+      titulo: 'Stock con el plan', detalle: 'Liberado al cierre del día',
+      celdas: p.dias.map((d) => ({ texto: celdaT(d.stockKg), clase: `celda-pp ${claseStock(d.stockKg, seg)}` })),
+    },
+    ...(p.quiebre ? [{
+      titulo: 'Stock sin producir', detalle: 'Si no se produce nada',
+      celdas: p.dias.map((d) => ({ texto: celdaT(d.stockSinPlanKg), clase: `celda-pp ${claseStock(d.stockSinPlanKg, seg)}` })),
+    }] : []),
+  ];
+  return (
+    <div className="proyeccion-plan" id={`plan-${p.producto.producto_id}`}>
+      <div className="cabeza-proyeccion">
+        <div>
+          <h2>{p.producto.nombre} · próximos {p.dias.length} días</h2>
+          <p>
+            Se libera {diasTexto(p.producto.diasLiberacion)} después de producir · Stock de seguridad {t(seg)}
+            {p.producto.capacidadKg ? ` · Capacidad ${t(p.producto.capacidadKg)}/día` : ''}
+            {p.sinFechaKg > 0 ? ` · ${t(p.sinFechaKg)} sin fecha, repartidas por semana${p.sinFechaHasta ? ` hasta el ${fechaCorta(p.sinFechaHasta)}` : ''}` : ''}
+          </p>
+        </div>
+        <div className="leyenda-plan" aria-hidden="true">
+          <span><i className="cubierto" />Cubierto</span><span><i className="bajo" />Bajo seguridad</span><span><i className="falta" />Falta</span>
+        </div>
+      </div>
+      <div className="desliza-plan">
+        <table className="tabla-plan">
+          <thead>
+            <tr>
+              <th scope="col">Toneladas</th>
+              {p.dias.map((d, i) => (
+                <th key={d.fecha} scope="col" className={d.parada ? 'dia-parada' : i === 0 ? 'dia-hoy' : undefined}>
+                  <span>{d.parada ? 'Parada' : nombreDia(d.fecha)}</span>{d.fecha.slice(8, 10)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map((f) => (
+              <tr key={f.titulo}>
+                <th scope="row"><strong>{f.titulo}</strong><small>{f.detalle}</small></th>
+                {f.celdas.map((c, i) => <td key={i}><span className={c.clase}>{c.texto}</span></td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {/* En el celular: lista de los días con movimiento. */}
+      <ul className="dias-celular-plan">
+        {p.dias.filter((d) => d.pedidoKg > 0 || d.producirKg > 0 || d.liberaKg > 0).map((d) => (
+          <li key={d.fecha}>
+            <strong>{nombreDia(d.fecha)} {d.fecha.slice(8, 10)}</strong>
+            <span>
+              {[d.producirKg > 0 && `Producir ${celdaT(d.producirKg)}`, d.pedidoKg > 0 && `Pedido ${celdaT(d.pedidoKg)}`, d.liberaKg > 0 && `Se libera ${celdaT(d.liberaKg)}`]
+                .filter(Boolean).join(' · ')}
+            </span>
+            <span className={`celda-pp ${claseStock(d.stockKg, seg)}`}>{celdaT(d.stockKg)}</span>
+          </li>
+        ))}
+        <li className="nota-celular-plan">A la derecha: stock liberado al cierre del día (t).</li>
+      </ul>
+    </div>
+  );
+}
+
+function TablaSemanas({ planes }: { planes: PlanProducto[] }) {
+  if (planes.length === 0) return <div />;
+  const semanas = planes[0]!.semanas;
+  const sinPedidos = planes.filter((p) => p.semanas.every((s) => s.pedidoKg === 0)).map((p) => p.producto.nombre);
+  return (
+    <div className="semanas-plan">
+      <div className="cabeza-semanas">
+        <h2>Después: próximas {semanas.length} semanas</h2>
+        <span>Toneladas a producir por semana (pedidos entre paréntesis)</span>
+      </div>
+      <div className="desliza-plan">
+        <table className="tabla-plan tabla-semanas">
+          <thead>
+            <tr><th scope="col">Semana del</th>{semanas.map((s) => <th key={s.desde} scope="col">{fechaCorta(s.desde)}</th>)}</tr>
+          </thead>
+          <tbody>
+            {planes.map((p) => (
+              <tr key={p.producto.producto_id}>
+                <th scope="row"><strong>{p.producto.nombre}</strong></th>
+                {p.semanas.map((s) => (
+                  <td key={s.desde}>
+                    {s.producirKg > 0 || s.pedidoKg > 0
+                      ? <><b>{celdaT(s.producirKg)}</b><small>({celdaT(s.pedidoKg)})</small></>
+                      : <span className="celda-pp vacia">–</span>}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {sinPedidos.length > 0 && (
+        <p className="nota-semanas">{sinPedidos.join(' y ')} no {sinPedidos.length === 1 ? 'tiene' : 'tienen'} pedidos programados en estas semanas. Cuando comercial cargue envíos, aparecerán aquí.</p>
+      )}
+    </div>
+  );
+}

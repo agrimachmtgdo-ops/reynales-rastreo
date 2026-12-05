@@ -156,7 +156,6 @@ export default function CamposTarifa({
                 aria-describedby={`costo-camion${sufijo}`} value={v.monto} onChange={campo('monto')} autoComplete="off" />
               <select name="moneda" value={v.moneda} onChange={campo('moneda')} aria-label="Moneda">
                 <option value="BOB">Bs</option>
-                <option value="USD">US$</option>
               </select>
               <select name="tarifa_tipo" value={v.tipo} onChange={campo('tipo')} aria-label="Forma de cobro">
                 {tiposVisibles.map((x) => <option key={x.clave} value={x.clave}>por {nombreTipoTarifa(x.clave, tipos)}</option>)}

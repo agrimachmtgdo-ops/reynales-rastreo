@@ -38,6 +38,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - name: Lector del tipo de cambio del BCB
+        run: node --experimental-strip-types supabase/functions/tipo-cambio-bcb/lector.test.ts
       - name: Compilar panel de despacho
         run: pnpm build:despacho
         env:

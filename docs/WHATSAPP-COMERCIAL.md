@@ -1,0 +1,204 @@
+# WhatsApp comercial: conexión del número (W1)
+
+Plan aprobado: https://claude.ai/artifact/JLCkikgHEzc9harCe3wzkY
+
+El número comercial actual sigue funcionando en el celular (modo **coexistencia**) y, además,
+cada mensaje llega al sistema. Desde ese momento se mide cuánto se tarda en responder, aunque se
+conteste desde el celular. La bandeja del panel llega en W2.
+
+## Qué se instala
+
+| Pieza | Dónde |
+| --- | --- |
+| Tablas `wa_conversaciones`, `wa_mensajes`, `wa_tiempos`, `wa_eventos` | migración `20270217000100_whatsapp_conexion.sql` |
+| Horario laboral y alertas | `configuracion`: `whatsapp_horario`, `whatsapp_alerta_min` (15), `whatsapp_escalar_min` (30) |
+| Función que recibe los avisos | `supabase/functions/whatsapp-webhook` |
+| Reversión | `supabase/revertir/20270217000100_whatsapp_conexion.sql` (se detiene si ya hay conversaciones) |
+
+Quién ve las conversaciones: administración y gerencia, todas; cada comercial, las de sus
+clientes, las asignadas a él y los números nuevos sin asignar. Logística y almacén, ninguna.
+
+## Pasos de conexión (una sola vez)
+
+1. **Requisitos.** Portafolio de Meta Business de Industrias Reynales creado (la verificación
+   puede estar en curso). App WhatsApp Business del celular comercial actualizada y con al menos
+   7 días de uso.
+2. **Secreto del webhook.** En Supabase → Edge Functions → Secrets, crear
+   `WHATSAPP_WEBHOOK_CLAVE` con una clave larga al azar (32 caracteres o más).
+3. **Publicar la función** `whatsapp-webhook` (sin verificación JWT). Su dirección es
+   `https://senprobwnznwtmhqcnry.supabase.co/functions/v1/whatsapp-webhook`.
+4. **Cuenta 360dialog.** Registrarse en 360dialog (plan Regular) y elegir conectar un número
+   existente de la app WhatsApp Business (**coexistencia**). Se escanea un código QR con el celular
+   comercial y se acepta compartir el historial de chats (hasta 6 meses).
+5. **Clave de 360dialog.** En el panel de 360dialog, generar la API key del número. Guardarla en
+   Supabase como secreto `D360_API_KEY` (se usa desde W2 para responder desde el panel).
+6. **Registrar el webhook** con la dirección del paso 3 y la cabecera propia
+   `x-clave-webhook: <la clave del paso 2>`:
+
+   ```
+   POST https://waba-v2.360dialog.io/v1/configs/webhook
+   D360-API-KEY: <clave del paso 5>
+   {"url": "https://senprobwnznwtmhqcnry.supabase.co/functions/v1/whatsapp-webhook",
+    "headers": {"x-clave-webhook": "<clave del paso 2>"}}
+   ```
+7. **Probar.** Escribir al número comercial desde otro celular y responder desde el celular
+   comercial. En el SQL Editor:
+
+   ```sql
+   select telefono, nombre_perfil, pendiente_desde, ultimo_saliente_en from wa_conversaciones order by actualizado_en desc limit 5;
+   select * from wa_resumen_tiempos((now() at time zone 'America/La_Paz')::date - 7, (now() at time zone 'America/La_Paz')::date);
+   select recibido_en, error from wa_eventos order by id desc limit 5;
+   ```
+
+## Qué se mide
+
+- `wa_tiempos`: una fila cada vez que un cliente esperó respuesta, con minutos de reloj y minutos
+  dentro del horario laboral (lunes a viernes 8:00–18:00, sábado 8:00–12:00, sin feriados).
+- `wa_resumen_tiempos(desde, hasta)`: respuestas, mediana y percentil 90 en minutos laborales,
+  porcentaje dentro de la meta de 15 min, conversaciones sin respuesta y la espera más antigua.
+- Una reacción del cliente (👍) no cuenta como mensaje que espera respuesta.
+- El historial importado se guarda pero no cuenta en los tiempos. Desde W1.1, todo lo que llega en
+  el campo `history` (incluidos los adjuntos que llegan como `messages` o `message_echoes`) es
+  historial, y las conversaciones que solo tienen historial quedan `archivada` (el comercial no las ve
+  como «sin asignar»).
+- Ediciones y borrados (W1.1) se aplican al mensaje original (`editado_en`, `texto_original`,
+  `borrado_en`) y no abren espera.
+
+## Adjuntos (W1.1)
+
+- Cada adjunto entra con `media_estado = 'pendiente'`. La función `whatsapp-media` (pg_cron
+  `wa-adjuntos-5-min`) los baja con el secreto `D360_API_KEY` al almacenamiento privado `whatsapp`
+  (`<conversación>/<mensaje>.<ext>`). Meta los guarda solo 7 días: después quedan `no_disponible`.
+- Revisar la cola:
+
+  ```sql
+  select media_estado, count(*) from wa_mensajes where media_id is not null group by 1;
+  select momento, tipo, media_error from wa_mensajes where media_estado = 'fallido' order by momento desc limit 10;
+  ```
+
+## Reglas de atención (W2a)
+
+Plan de entregas W2: https://claude.ai/artifact/UHGbDg9R4Lgou3UThHF7RL. Migración
+`20270422000100_whatsapp_w2a.sql` (reversión en `supabase/revertir/`). Sin pantallas: la bandeja
+llega en W2b.
+
+| Regla | Dónde |
+| --- | --- |
+| Turno por día (responsable y respaldo): Isabel lun/mié/vie, Rosalia mar/jue/sáb | `wa_turnos`, `wa_guardar_turno` |
+| Cambio de turno por un día | `wa_turno_cambios`, `wa_guardar_cambio_turno` |
+| Botón «Ausente»: lo nuevo y las alertas pasan al respaldo | `wa_ausencias`, `wa_marcar_ausente` |
+| Número nuevo (o archivado que vuelve) va a quien está de turno; el de un cliente, a su comercial | disparador `wa_conversacion_antes` |
+| Historial de asignaciones (automática, cliente, tomar, pasar) | `wa_asignaciones` |
+| Tipo de contacto; proveedor, interno y otro no cuentan ni avisan | `wa_conversaciones.tipo_contacto` |
+| Notas internas (nunca se envían) | `wa_notas`, `wa_agregar_nota` |
+| Aviso a los 15 min a quien atiende; escalada a los 45 min a Rosalia, o a Ronald si es de ella, si ella está de turno o ausente | `wa_alertas`, `wa_revisar_alertas` (pg_cron `wa-alertas-1-min`) |
+| Respuesta útil: ni el mensaje fuera de horario ni solo frases de espera | `wa_es_util`, `wa_tiempos.util_en`; frases en `configuracion.whatsapp_frases_espera` |
+
+Revisar:
+
+```sql
+select dia, responsable, respaldo from wa_turnos order by dia;
+select nivel, destinatario, creado_en, resuelta_en from wa_alertas order by id desc limit 10;
+select * from wa_resumen_tiempos((now() at time zone 'America/La_Paz')::date - 7, (now() at time zone 'America/La_Paz')::date);
+```
+
+## Si algo falla
+
+- `wa_eventos` guarda una copia de cada aviso por 30 días; si no se pudo procesar, la columna
+  `error` dice por qué. El proveedor reintenta y los mensajes no se duplican.
+- Si la función responde 401, la cabecera `x-clave-webhook` no coincide con el secreto.
+- En coexistencia, la app del celular debe abrirse al menos cada 13 días y WhatsApp Web queda
+  desvinculado.
+
+## Bandeja en el panel (W2b)
+
+- **Dónde:** Comercial → WhatsApp (`/comercial/whatsapp`). La ven administración, gerencia y comercial.
+- **Lista:** primero lo que espera respuesta (cronómetro en minutos de horario laboral: oro desde 15, rojo desde 45),
+  después lo más reciente. Filtros Sin responder, Mías, Sin asignar, Todas y Archivo (historial); buscador por nombre,
+  número o cliente. Proveedores, internos y «otro» aparecen apagados y no cuentan para la meta.
+- **Conversación:** mensajes y notas internas en orden; los adjuntos se abren con un enlace temporal (60 s) del
+  almacenamiento privado `whatsapp`. Acciones: Tomar conversación, Pasar a, tipo de contacto, unir a un cliente y
+  nota interna. **Responder desde el panel llega en W2c**: hasta entonces se responde desde el celular de la oficina.
+- **Turno y avisos:** la cabecera muestra quién está de turno y su respaldo, y el botón «Ausente». Los avisos 15/45
+  salen como franja en todo el panel, con un sonido y, si se permite, notificación del navegador (solo con el panel abierto).
+- **Migración `20270424000100_whatsapp_w2b`** (solo funciones de lectura, sin tablas): `wa_equipo()`,
+  `wa_estado_bandeja()`, `wa_esperas()` y `wa_ultimos_mensajes(ids)`. Reversión en `supabase/revertir/`.
+
+## Responder desde el panel (W2c)
+
+- **Función `whatsapp-enviar`** (360dialog, `POST https://waba-v2.360dialog.io/messages`, cabecera `D360-API-KEY`).
+  Acciones: `texto` (ventana de 24 h abierta), `plantilla` (aprobada por Meta, con datos `{{1}}…`), `plantillas`
+  (lista de aprobadas, `GET /message_templates`) y `fuera_horario` (pg_cron cada minuto, cabecera `x-clave-tarea`).
+  En coexistencia lo enviado aparece también en la app WhatsApp Business del celular de la oficina.
+- **Modo de envío** (`whatsapp_envio_modo`): `prueba` al aplicar (solo administración), `activo` (equipo) o `apagado`.
+  Lo cambia administración en la bandeja → Configurar.
+- **Mensaje fuera de horario** (`whatsapp_fuera_horario_activo`, apagado al aplicar): una vez cada 12 h por
+  conversación, solo en los 30 min después del mensaje del cliente; no cuenta como respuesta. Al encenderlo, apagar
+  ese mismo día el mensaje de ausencia de la app WhatsApp Business.
+- Lo enviado se guarda con `wa_registrar_envio` (origen `panel`, quién lo envió, plantilla). El estado llega por el
+  webhook; si WhatsApp no lo entrega, la burbuja dice por qué y ofrece «Reintentar».
+- **Migración `20270425000100_whatsapp_w2c`**; reversión en `supabase/revertir/` (no borra mensajes enviados).
+
+## Celular, Reglas de atención, respuestas rápidas y prospecto (W2d)
+
+- **Reglas de atención** (`/comercial/whatsapp/reglas`): horario por día, responsable y respaldo de turno, minutos de
+  aviso y escalada, a quién se escala, texto y encendido del mensaje fuera de horario, cambios de turno por un día,
+  tipos de contacto, plantillas de Meta con su estado (aprobada, en revisión, rechazada) y respuestas rápidas.
+  Cambian administración y gerencia (`wa_guardar_reglas`, `wa_guardar_turno`, `wa_guardar_respuesta`); el resto lo ve.
+- **Respuestas rápidas** (`wa_respuestas_rapidas`): se insertan con un clic al responder y se pueden editar antes de
+  enviar; `{nombre}` y `{yo}` se reemplazan. «+ Precio de lista» inserta el precio vigente de Precios (por producto,
+  Incoterm y lugar), nunca escrito a mano.
+- **Prospecto rápido** (`wa_prospectos`, `wa_guardar_prospecto`): empresa, país, camiones al mes, producto,
+  temperatura (caliente, calificado, por aclarar) y nota. Guardarlo marca la conversación como prospecto si no tiene
+  cliente. W3 (prospectos) lo amplía.
+- **Celular:** cabecera corta con «Abierto · turno», franja con la conversación que más espera, sin indicadores;
+  conversación a pantalla completa con «Mía» y franja verde «Respondida a las…» al responder.
+- La función `whatsapp-enviar` deja ver todas las plantillas (con su estado) a quien atiende, aunque el envío siga en prueba.
+- **Migración `20270427000100_whatsapp_w2d`**; reversión en `supabase/revertir/` (se detiene si ya hay prospectos guardados).
+
+## Prospectos y «Cotizar» (W3a)
+
+Plan W3 aprobado por Ronald el 2026-12-04 con las 6 decisiones recomendadas; diseño «W3 - prospectos lista» y
+«W3 - ficha del prospecto» (lienzo «WhatsApp comercial» en Subframe).
+
+- **Tablas:** `prospectos` (empresa, NIT, país, ciudad, origen, producto, camiones al mes, Incoterm, lugar,
+  temperatura, etapa, motivo de pérdida, responsable, cliente y conversación), `prospectos_contactos` (uno principal) y
+  `prospectos_historial`. Nadie escribe directo: todo pasa por las funciones `prospecto_*`.
+- **Quién ve:** administración y gerencia todos; el comercial los suyos y los sin asignar (igual que WhatsApp).
+  Administración y gerencia cambian el responsable (`prospecto_asignar`); el comercial toma los sin asignar (`prospecto_tomar`).
+- **Etapas:** nuevo → contactado → calificado → cotizado → ganado; perdido con motivo fijo (precio, plazo de entrega,
+  calidad o especificación, sin respuesta, compró a otro, otro) y nota. Se puede reabrir; queda en el historial.
+- **«Cotizar»** (`prospecto_cotizar`): crea el cliente con empresa, NIT, país (Bolivia, Perú o Chile) y contacto
+  principal, o usa el que ya tiene ese NIT; une sus conversaciones de WhatsApp (por la conversación y por el teléfono
+  de sus contactos) y abre `/pedidos/cotizaciones/nueva?prospecto=…` con cliente, contacto, Incoterm, lugar, producto
+  y volumen (camiones × 29 t) puestos. El comercial de un cliente lo sigue asignando el administrador.
+- **Revisión diaria** (`prospectos_revisar`, cron `prospectos-revisar-diario` a las 07:00 La Paz): cotizado → ganado
+  con el primer pedido del cliente; 15 días sin movimiento se marcan en rojo; a los 60 días pasan solos a «perdido:
+  sin respuesta» (cuenta también el último mensaje de su conversación).
+- **Duplicados:** la ficha avisa (no bloquea) si hay un cliente o prospecto con el mismo NIT, nombre o teléfono.
+- El **prospecto rápido** de WhatsApp ahora escribe en `prospectos`; los de `wa_prospectos` se copiaron (esa tabla
+  queda sin uso, no se borra).
+- **Migración `20270430000100_prospectos_w3a`**; reversión en `supabase/revertir/` (se detiene si hay prospectos
+  nuevos; los clientes creados con «Cotizar» se quedan). Prueba `supabase/tests/210_prospectos_w3a.sql`.
+
+## Contactos del cliente y «Clasificar conversaciones» (W3b)
+
+Diseño «W3 - clasificar conversaciones» (lienzo «WhatsApp comercial» en Subframe), plan W3 aprobado el 2026-12-04.
+
+- **Contactos del cliente** (`clientes_contactos`): varias personas por cliente, una principal; un número es contacto
+  de un solo cliente. Se ven y editan al editar un cliente en Catálogos → Clientes (`cliente_contacto_guardar`,
+  `cliente_contacto_quitar`; administración, gerencia, logística y el comercial del cliente). Al aplicar la migración
+  se copian el contacto y WhatsApp que ya tenía cada cliente; al «Cotizar» un prospecto, sus contactos pasan al cliente.
+- **Unión automática:** si escribe un número que es contacto de un cliente (completo o guardado sin código de país),
+  la conversación se une sola a ese cliente y va a su comercial (`wa_conversacion_a_contacto`,
+  `wa_conversaciones.unida_por_contacto_en`). Al agregar un contacto se unen también las conversaciones que ya existían.
+- **Clasificar** (`/comercial/whatsapp/clasificar`, botón «Clasificar» en la bandeja): muestra una conversación sin
+  tipo con sus 3 últimos mensajes y las opciones Prospecto (crea la ficha), Cliente (elige el cliente; el número queda
+  como su contacto), Proveedor o transportista, Interno y Otro; teclas 1 a 5 en computadora; «Archivar» y «Saltar».
+  Incluye las conversaciones del historial importado. El comercial ve solo las suyas y las sin asignar que no están
+  en el archivo; administración y gerencia ven todas.
+- **Archivar en bloque** (`wa_inactivas`, `wa_archivar_inactivas`): solo administración y gerencia, con confirmación;
+  conversaciones sin mensajes hace más de 6 meses y sin mensaje pendiente. No se borra nada y vuelven solas a la
+  bandeja si escriben de nuevo.
+- **Migración `20270503000100_whatsapp_w3b`**; reversión en `supabase/revertir/` (se detiene si hay contactos cargados por
+  el equipo; las uniones y archivos se quedan). Prueba `supabase/tests/213_whatsapp_w3b.sql`.

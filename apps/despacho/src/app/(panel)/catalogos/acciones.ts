@@ -70,6 +70,8 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     // Solo viene en el formulario del administrador; si no viene, no se toca.
     ...(f.has('comercial_id') ? { comercial_id: texto(f, 'comercial_id') } : {}),
     // Ventana de recepción (entrega 6): solo viene si la base ya tiene las columnas.
+    // Dirección (V1b, para la proforma): solo viene si la base ya tiene la columna.
+    ...(f.has('direccion') ? { direccion: texto(f, 'direccion') } : {}),
     ...(f.has('ventana_desde') ? { ventana_desde: texto(f, 'ventana_desde'), ventana_hasta: texto(f, 'ventana_hasta') } : {}),
   }),
   transportistas: (f) => ({
@@ -94,6 +96,8 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     tipo: texto(f, 'tipo'),
     color: texto(f, 'color'),
     modelo: texto(f, 'modelo'),
+    configuracion: texto(f, 'configuracion'),
+    peso_bruto_max_kg: ((t) => (t === null || Number.isNaN(t) ? null : Math.round(t > 100 ? t : t * 1000)))(numero(f, 'peso_bruto_max_t')),
   }),
   ubicaciones: (f) => ({
     nombre: texto(f, 'nombre'),
@@ -110,8 +114,30 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     // «Otra» (o ninguna pastilla elegida) toma el texto escrito a mano.
     presentacion: [null, '__otra'].includes(texto(f, 'presentacion') ?? null) ? texto(f, 'presentacion_otra') : texto(f, 'presentacion'),
     partida_arancelaria: texto(f, 'partida_arancelaria'),
+    ...(f.has('nombre_documentos') ? { nombre_documentos: texto(f, 'nombre_documentos') } : {}),
+    vida_util_dias: numero(f, 'vida_util_dias'),
+    prefijo_lote: texto(f, 'prefijo_lote')?.toUpperCase().replace(/[^A-Z]/g, '') || null,
+    // Casillas: sin marcar no llegan en el formulario, así que se guarda false explícito.
+    control_rojo_fenol: f.get('control_rojo_fenol') === 'on',
+    intervalo_rojo_fenol_min: numero(f, 'intervalo_rojo_fenol_min') ?? 120,
+    control_fisico: f.get('control_fisico') === 'on',
+    ...(f.has('producto_base_id') ? { producto_base_id: texto(f, 'producto_base_id') } : {}),
+    // Control de producción (migración 20270301000100_planta_catalogos).
+    ...(f.has('tipo_material') ? { tipo_material: texto(f, 'tipo_material') ?? 'terminado', alergeno: texto(f, 'alergeno') ?? 'ninguno' } : {}),
+    // Plan de producción: el formulario pide toneladas; se guarda en kg.
+    ...(f.has('plan_campos') ? {
+      se_planifica: f.get('se_planifica') === 'on',
+      capacidad_kg_dia: kgDeToneladas(numero(f, 'capacidad_t_dia')),
+      dias_liberacion: numero(f, 'dias_liberacion') ?? 0,
+      stock_seguridad_kg: kgDeToneladas(numero(f, 'stock_seguridad_t')) ?? 0,
+    } : {}),
   }),
 };
+
+/** «145» t → 145000 kg; vacío → null. */
+function kgDeToneladas(t: number | null): number | null {
+  return t == null || Number.isNaN(t) ? null : Math.round(t * 1000 * 10) / 10;
+}
 
 const ETIQUETA: Record<Tabla, string> = {
   clientes: 'Cliente',

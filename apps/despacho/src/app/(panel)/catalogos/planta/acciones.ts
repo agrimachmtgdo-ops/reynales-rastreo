@@ -1,0 +1,282 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import type { SeccionPlanta } from './secciones';
+
+const texto = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+};
+/** «1.500», «1500,5» o «1500.5» → número; vacío → null. */
+function numero(f: FormData, k: string): number | null {
+  const t = texto(f, k);
+  if (t === null) return null;
+  const n = Number(/,\d{1,2}$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, ''));
+  return Number.isFinite(n) ? n : NaN;
+}
+const casilla = (f: FormData, k: string) => f.get(k) === 'on';
+/** «Soya para leche» → «soya_para_leche» (código interno de la línea). */
+const codigoDe = (nombre: string) =>
+  nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'linea';
+
+type Error = { mensaje: string; campo?: string };
+type Armado = { tabla: string; datos: Record<string, unknown> } | Error;
+
+/** Arma los datos de cada catálogo desde el formulario (y valida lo que el usuario ve primero). */
+function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
+  const activo = nuevo ? {} : { activo: casilla(f, 'activo') };
+  const nombre = texto(f, 'nombre');
+  if (!nombre) return { mensaje: 'Escriba el nombre.', campo: 'nombre' };
+  switch (seccion) {
+    case 'proveedores': return { mensaje: 'Los proveedores se guardan con sus tipos.' };
+    case 'jefes': return { mensaje: 'Los jefes de turno se guardan con su PIN.' };
+    case 'tipos': {
+      const recepcion = texto(f, 'recepcion');
+      if (!recepcion || !['soya', 'aditivo', 'otro'].includes(recepcion)) return { mensaje: 'Elija qué recepción usa este tipo.', campo: 'recepcion' };
+      return { tabla: 'tipos_proveedor', datos: { nombre, recepcion, orden: numero(f, 'orden') ?? 0, ...activo } };
+    }
+    case 'lineas':
+      return { tabla: 'lineas_planta', datos: { nombre, orden: numero(f, 'orden') ?? 0, producto_id: texto(f, 'producto_id'), ...(nuevo ? { codigo: codigoDe(nombre) } : activo) } };
+    case 'etapas': {
+      const orden = numero(f, 'orden');
+      if (orden === null || !Number.isInteger(orden) || orden < 1 || orden > 50) return { mensaje: 'El orden va de 1 a 50.', campo: 'orden' };
+      return {
+        tabla: 'etapas_planta',
+        datos: {
+          orden, nombre, medicion: texto(f, 'medicion') ?? 'estimado',
+          // T1a: dónde se mide la humedad que usa el balance en base seca.
+          humedad_entrada: casilla(f, 'humedad_entrada'), humedad_salida: casilla(f, 'humedad_salida'),
+          ...(nuevo ? { linea_id: texto(f, 'linea_id') } : activo),
+        },
+      };
+    }
+    case 'equipos': {
+      const linea = texto(f, 'linea_id');
+      if (!linea) return { mensaje: 'Elija la línea.', campo: 'linea_id' };
+      const cap = numero(f, 'capacidad_kg_h');
+      if (cap !== null && (Number.isNaN(cap) || cap < 1)) return { mensaje: 'La capacidad debe ser mayor que cero.', campo: 'capacidad_kg_h' };
+      return {
+        tabla: 'equipos_planta',
+        datos: { linea_id: linea, etapa_id: texto(f, 'etapa_id'), nombre, capacidad_kg_h: cap, medidor_energia: casilla(f, 'medidor_energia'), ...activo },
+      };
+    }
+    case 'silos': {
+      const codigo = texto(f, 'codigo')?.toUpperCase().replace(/\s+/g, '-') ?? null;
+      if (!codigo || !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(codigo)) return { mensaje: 'El código lleva letras, números o guiones (hasta 20). Ej. S-01.', campo: 'codigo' };
+      const t = numero(f, 'capacidad_t');
+      if (t !== null && (Number.isNaN(t) || t <= 0)) return { mensaje: 'La capacidad debe ser mayor que cero.', campo: 'capacidad_t' };
+      return {
+        tabla: 'silos',
+        datos: {
+          codigo, nombre, tipo: texto(f, 'tipo') ?? 'silo', capacidad_kg: t === null ? null : Math.round(t * 1000),
+          producto_id: texto(f, 'producto_id'), admite_alergeno: casilla(f, 'admite_alergeno'), ...activo,
+        },
+      };
+    }
+    case 'motivos': {
+      const tipo = texto(f, 'tipo') === 'parada' ? 'parada' : 'merma';
+      return { tabla: 'motivos_planta', datos: { tipo, nombre, destino: tipo === 'merma' ? texto(f, 'destino') : null, orden: numero(f, 'orden') ?? 0, ...activo } };
+    }
+    case 'turnos': {
+      const inicio = texto(f, 'hora_inicio');
+      const fin = texto(f, 'hora_fin');
+      if (!inicio) return { mensaje: 'Escriba la hora de inicio.', campo: 'hora_inicio' };
+      if (!fin) return { mensaje: 'Escriba la hora de fin.', campo: 'hora_fin' };
+      if (inicio === fin) return { mensaje: 'El turno empieza y termina a la misma hora.', campo: 'hora_fin' };
+      return { tabla: 'turnos_plantilla', datos: { nombre, hora_inicio: inicio, hora_fin: fin, orden: numero(f, 'orden') ?? 0, ...activo } };
+    }
+  }
+}
+
+function mensaje(error: { code?: string; message: string }) {
+  if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
+    return 'Falta aplicar en Supabase la migración de catálogos de planta (20270301000100_planta_catalogos.sql).';
+  }
+  if (error.code === '42501') return 'Solo el administrador, gerencia o producción editan los catálogos de planta.';
+  if (error.code === '23505') return 'Ya existe un registro con ese código o nombre.';
+  if (error.code === 'P0001') return error.message;
+  if (error.code === '23514') return 'Algún dato está fuera de lo permitido. Revise códigos, números y horas.';
+  return error.message;
+}
+
+/** Agrega (id null) o corrige un registro de un catálogo de planta. */
+export async function guardarPlanta(seccion: SeccionPlanta, id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const armado = armar(seccion, id === null, f);
+  if ('mensaje' in armado) return { ok: false, mensaje: armado.mensaje, campo: armado.campo, errorCampo: armado.campo ? 'Revise este dato.' : undefined };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_catalogo_planta', { p_tabla: armado.tabla, p_id: id, p_datos: armado.datos });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/catalogos/planta');
+  const volver = seccion === 'etapas' ? 'lineas' : seccion === 'tipos' ? 'proveedores' : seccion;
+  if (id) redirect(`/catalogos/planta?seccion=${volver}&guardado=1`);
+  return { ok: true, mensaje: 'Agregado.' };
+}
+
+/** Agrega (id null) o corrige un proveedor con sus tipos (uno o más). */
+export async function guardarProveedor(id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });
+  const nombre = texto(f, 'nombre');
+  if (!nombre || nombre.length < 2) return falta('nombre', 'Escriba el nombre o razón social.');
+  const codigo = texto(f, 'codigo')?.toUpperCase().replace(/\s+/g, '-') ?? null;
+  if (!codigo || !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(codigo)) return falta('codigo', 'El código lleva letras, números o guiones (hasta 20). Ej. PR-001.');
+  const telefono = texto(f, 'telefono');
+  if (telefono && !/^\+?[0-9 ]{6,20}$/.test(telefono)) return falta('telefono', 'El teléfono lleva solo números (y + al inicio).');
+  const correo = texto(f, 'correo');
+  if (correo && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) return falta('correo', 'Revise el correo (ej. ventas@empresa.bo).');
+  const tipos = f.getAll('tipos').filter((x): x is string => typeof x === 'string' && x !== '');
+  if (tipos.length === 0) return { ok: false, mensaje: 'Marque al menos un tipo: qué entrega el proveedor.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_proveedor', {
+    p_id: id,
+    p_datos: { codigo, nombre, documento: texto(f, 'documento'), zona: texto(f, 'zona'), telefono, correo, ...(id ? { activo: casilla(f, 'activo') } : {}) },
+    p_tipos: tipos,
+  });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de proveedores (20270311000100_proveedores_planta.sql).' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta');
+  if (id) redirect('/catalogos/planta?seccion=proveedores&guardado=1');
+  return { ok: true, mensaje: 'Proveedor agregado.' };
+}
+
+/** Agrega (id null) o corrige un jefe de turno. El PIN es obligatorio al crear; vacío al editar = no cambia. */
+export async function guardarJefeTurno(id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const nombre = texto(f, 'nombre');
+  if (!nombre || nombre.length < 2) return { ok: false, mensaje: 'Escriba el nombre del jefe de turno.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
+  const pin = texto(f, 'pin');
+  if (!id && !pin) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno.', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+  if (pin && !/^[0-9]{4,6}$/.test(pin)) return { ok: false, mensaje: 'El PIN lleva de 4 a 6 números.', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_jefe_turno', { p_id: id, p_nombre: nombre, p_pin: pin, p_activo: id ? casilla(f, 'activo') : true });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).' };
+    if (error.code === '23505') return { ok: false, mensaje: 'Ya hay un jefe de turno con ese nombre.', campo: 'nombre', errorCampo: 'Nombre repetido.' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta');
+  if (id) redirect('/catalogos/planta?seccion=jefes&guardado=1');
+  return { ok: true, mensaje: 'Jefe de turno agregado. Ya puede firmar los turnos con su PIN.' };
+}
+
+/** Tolerancias del balance (turno, día y semana, T1a) y fin de la observación de una línea. */
+export async function guardarBalanceLinea(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const tols: Record<string, number> = {};
+  for (const campo of ['tolerancia_turno_pct', 'tolerancia_dia_pct', 'tolerancia_balance_pct']) {
+    const v = numero(f, campo);
+    if (v === null || Number.isNaN(v) || v < 0.1 || v > 10) {
+      return { ok: false, mensaje: 'Cada tolerancia va de 0,1 a 10 %.', campo, errorCampo: 'De 0,1 a 10.' };
+    }
+    tols[campo] = v;
+  }
+  const hasta = texto(f, 'observacion_hasta');
+  if (hasta && !/^\d{4}-\d{2}-\d{2}$/.test(hasta)) return { ok: false, mensaje: 'Revise la fecha.', campo: 'observacion_hasta' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_balance_linea', {
+    p_linea: lineaId, p_tol_turno: tols.tolerancia_turno_pct, p_tol_dia: tols.tolerancia_dia_pct,
+    p_tol_semana: tols.tolerancia_balance_pct, p_observacion_hasta: hasta,
+  });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: 'Balance guardado.' };
+}
+
+/** Rendimiento teórico de un producto en kg por tonelada de soya (T1b): base del «% del teórico» del balance. */
+export async function guardarTeorico(productoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const crudo = String(f.get('kg_t') ?? '').trim();
+  const v = Number(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(crudo) ? crudo.replace(/\./g, '').replace(',', '.') : crudo.replace(',', '.'));
+  if (!crudo || !Number.isFinite(v) || v < 100 || v > 1500) return { ok: false, mensaje: 'Escriba de 100 a 1.500 kg por tonelada.', campo: 'kg_t', errorCampo: 'De 100 a 1.500.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_teorico_producto', { p_producto: productoId, p_kg_t: v });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: 'Teórico guardado.' };
+}
+
+/** Tabla de descuentos, topes de alerta y líneas que usan una materia prima o aditivo (R1). */
+export async function guardarDescuentos(productoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  let datos: { humedad_tope: number | null; impurezas_tope: number | null; humedad: { desde: number; pct: number }[]; impurezas: { desde: number; pct: number }[]; lineas: string[] };
+  try {
+    datos = JSON.parse(texto(f, 'datos') ?? '');
+  } catch {
+    return { ok: false, mensaje: 'No se pudieron leer los rangos. Recargue la página.' };
+  }
+  for (const [factor, nombre, max] of [['humedad', 'humedad', 30], ['impurezas', 'impurezas', 20]] as const) {
+    const rangos = datos[factor] ?? [];
+    for (const [k, r] of rangos.entries()) {
+      if (!Number.isFinite(r.desde) || r.desde < 0 || r.desde > max) return { ok: false, mensaje: `Revise el «desde» del rango ${k + 1} de ${nombre} (0 a ${max} %).` };
+      if (!Number.isFinite(r.pct) || r.pct < 0 || r.pct > 100) return { ok: false, mensaje: `Revise el descuento del rango ${k + 1} de ${nombre} (0 a 100 %).` };
+      if (k > 0 && r.desde <= rangos[k - 1]!.desde) return { ok: false, mensaje: `Los rangos de ${nombre} deben ir de menor a mayor y sin repetirse.` };
+    }
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_descuentos_recepcion', { p_producto: productoId, p_datos: datos });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de tipos de producto en la recepción (20270328000100_tipos_recepcion.sql).' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta/materias');
+  revalidatePath('/produccion/recepciones/nueva');
+  redirect('/catalogos/planta/materias?guardado=1');
+}
+
+/** Ajustes de la recepción en dos pesadas: tolerancia de la tara y bases del descuento comercial (RC1). */
+export async function guardarAjustesRecepcion(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const tol = numero(f, 'tolerancia');
+  const hb = numero(f, 'humedad_base');
+  const ib = numero(f, 'impurezas_base');
+  if (tol === null || !Number.isFinite(tol) || tol < 1 || tol > 50) return { ok: false, mensaje: 'La tolerancia de la tara va de 1 a 50 %.', campo: 'tolerancia', errorCampo: 'Revise este dato.' };
+  if (hb === null || !Number.isFinite(hb) || hb < 5 || hb > 30) return { ok: false, mensaje: 'La humedad base va de 5 a 30 %.', campo: 'humedad_base', errorCampo: 'Revise este dato.' };
+  if (ib === null || !Number.isFinite(ib) || ib < 0 || ib > 20) return { ok: false, mensaje: 'Las impurezas base van de 0 a 20 %.', campo: 'impurezas_base', errorCampo: 'Revise este dato.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_ajustes_recepcion', { p_tolerancia: tol, p_humedad_base: hb, p_impurezas_base: ib });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Los ajustes de la recepción no están disponibles en este momento. Avise al administrador del sistema.' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta/materias');
+  revalidatePath('/produccion/recepciones/nueva');
+  return { ok: true, mensaje: 'Ajustes guardados. Las entradas nuevas ya los usan.' };
+}
+
+/** T2b: paso de la limpieza de alérgenos (producción o el administrador). */
+export async function guardarPasoLimpieza(id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const t = texto(f, 'texto');
+  if (!t || t.length < 3 || t.length > 120) return { ok: false, mensaje: 'Escriba el paso (3 a 120 letras).', campo: 'texto', errorCampo: 'De 3 a 120 letras.' };
+  const orden = numero(f, 'orden');
+  if (orden !== null && (!Number.isInteger(orden) || orden < 0 || orden > 999)) return { ok: false, mensaje: 'El orden es un número entero.', campo: 'orden', errorCampo: 'Número entero.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_paso_limpieza', { p_id: id, p_texto: t, p_orden: orden, p_activo: id ? casilla(f, 'activo') : true });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: id ? 'Paso guardado.' : 'Paso agregado.' };
+}
+
+/** T2b: sacos que van al lote retenido después de una limpieza de alérgeno. */
+export async function guardarSacosRetenidos(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const n = numero(f, 'sacos');
+  if (n === null || !Number.isInteger(n) || n < 0 || n > 200) return { ok: false, mensaje: 'Escriba de 0 a 200 sacos.', campo: 'sacos', errorCampo: 'De 0 a 200.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_sacos_retenidos', { p_linea: lineaId, p_sacos: n });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: 'Sacos retenidos guardados.' };
+}
+
+/** T2c: capacidad de envasado de la línea (kg/h) para el desempeño del OEE. Vacío = sin capacidad. */
+export async function guardarCapacidadLinea(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  // «1.200» = 1200 (punto de miles), «850,5» = 850,5.
+  const t = String(f.get('capacidad_kg_h') ?? '').trim().replace(/\s/g, '');
+  const n = !t ? null : Number(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(',', '.'));
+  if (n !== null && (Number.isNaN(n) || n < 1 || n > 1_000_000)) return { ok: false, mensaje: 'La capacidad va de 1 a 1.000.000 kg/h.', campo: 'capacidad_kg_h', errorCampo: 'De 1 a 1.000.000.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_capacidad_linea', { p_linea: lineaId, p_kg_h: n });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de paradas y OEE (20270429000100_paradas_oee_t2c.sql).' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: 'Capacidad guardada.' };
+}

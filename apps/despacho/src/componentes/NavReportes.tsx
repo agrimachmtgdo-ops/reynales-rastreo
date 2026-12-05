@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-export type SeccionReportes = 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes';
+export type SeccionReportes = 'adopcion' | 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes' | 'estiba';
 
 type GrupoReportes = 'panorama' | 'clientes' | 'operacion' | 'costos';
 type Pestana = { id: SeccionReportes; href: string; texto: string };
@@ -19,6 +19,8 @@ export const ICONOS_REPORTES: Record<GrupoReportes | 'indicadores', React.ReactN
 export function gruposReportes(esComercial: boolean, veCostos: boolean): Grupo[] {
   const grupos: Grupo[] = [
     { id: 'panorama', texto: 'Panorama', icono: ICONOS_REPORTES.panorama, pestanas: [
+      // Versión 2.0 · 0.4: administración, logística y gerencia (los que ven costos).
+      ...(veCostos ? [{ id: 'adopcion' as const, href: '/reportes/adopcion', texto: 'Adopción del piloto' }] : []),
       { id: 'resumen', href: '/reportes', texto: 'Resumen' },
       { id: 'mes', href: '/reportes/mes', texto: 'Reporte del mes' },
       { id: 'tendencia', href: '/reportes/tendencia', texto: 'Tendencia de 12 meses' },
@@ -32,7 +34,7 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean): Grupo[]
       { id: 'operacion', href: '/reportes/operacion', texto: 'Entregas' },
       ...(esComercial ? [] : [
         { id: 'transportistas' as const, href: '/reportes/transportistas', texto: 'Transportistas' },
-        { id: 'calidad' as const, href: '/reportes/calidad', texto: 'Calidad de carga' },
+        { id: 'calidad' as const, href: '/reportes/calidad', texto: 'Almacén' },
         { id: 'tiempos' as const, href: '/reportes/tiempos', texto: 'Tiempos y esperas' },
       ]),
     ] },
@@ -40,6 +42,7 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean): Grupo[]
   if (veCostos) grupos.push({ id: 'costos', texto: 'Costos', icono: ICONOS_REPORTES.costos, pestanas: [
     { id: 'costos', href: '/reportes/costos', texto: 'Costo del flete' },
     { id: 'viajes', href: '/reportes/viajes', texto: 'Viajes y costos' },
+    { id: 'estiba', href: '/reportes/estiba', texto: 'Pagos de estiba' },
   ] });
   return grupos;
 }

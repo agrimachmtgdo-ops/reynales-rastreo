@@ -142,7 +142,7 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
       { href: `/reportes/operacion?${rango}`, titulo: 'Entregas', texto: 'Entregas, tramos, frontera e incidencias' },
       ...(esComercial ? [] : [
         { href: `/reportes/transportistas?${rango}`, titulo: 'Transportistas', texto: 'Puntaje, riesgo y acción sugerida' },
-        { href: `/reportes/calidad?${rango}`, titulo: 'Calidad de carga', texto: 'Inspecciones, rechazos y faltantes en fábrica' },
+        { href: `/reportes/calidad?${rango}`, titulo: 'Almacén', texto: 'Metas, turnos, alertas, inspecciones y faltantes en fábrica' },
         { href: `/reportes/tiempos?${rango}`, titulo: 'Tiempos y esperas', texto: 'Esperas en fábrica, frontera y destino' },
       ]),
     ] },

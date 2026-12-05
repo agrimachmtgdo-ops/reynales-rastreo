@@ -7,6 +7,7 @@ import SelectorUbicacion from '@/componentes/SelectorUbicacion';
 import SeccionOperadores from '@/componentes/SeccionOperadores';
 import CamposProducto from '@/componentes/CamposProducto';
 import CamposCliente from '@/componentes/CamposCliente';
+import ContactosCliente from '@/componentes/ContactosCliente';
 import CamposTransportista from '@/componentes/CamposTransportista';
 import CamposChofer from '@/componentes/CamposChofer';
 import CamposVehiculo from '@/componentes/CamposVehiculo';
@@ -27,8 +28,8 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-type Pestana = Exclude<PestanaCatalogo, 'rutas' | 'politica' | 'tarifas'>;
-const PESTANAS = PESTANAS_CATALOGO.filter((p): p is (typeof p & { id: Pestana }) => p.id !== 'rutas' && p.id !== 'politica' && p.id !== 'tarifas');
+type Pestana = Exclude<PestanaCatalogo, 'rutas' | 'politica' | 'tarifas' | 'proveedores' | 'materias' | 'lineas' | 'equipos' | 'silos' | 'motivos' | 'turnos' | 'jefes'>;
+const PESTANAS = PESTANAS_CATALOGO.filter((p): p is (typeof p & { id: Pestana }) => p.href.startsWith('/catalogos?pestana='));
 const TIPO_UBICACION: Record<string, string> = {
   fabrica: 'Fábrica',
   frontera: 'Frontera',
@@ -154,6 +155,7 @@ export default async function PaginaCatalogos({
   const transportistas = (transportistasData ?? []) as { id: string; razon_social: string }[];
   // Ventana de recepción por cliente (entrega 6); no se muestra si falta la migración.
   const conVentana = pestana === 'clientes' && !(await supabase.from('clientes').select('ventana_desde').limit(1)).error;
+  const conDireccion = pestana === 'clientes' && !(await supabase.from('clientes').select('direccion').limit(1)).error;
   const hora = (f: Fila, k: string) => v(f, k)?.slice(0, 5);
   const comerciales = (comercialesData ?? []) as { id: string; nombre: string }[];
   const nombreComercial = (id: unknown) => comerciales.find((c) => c.id === id)?.nombre ?? '';
@@ -317,7 +319,7 @@ export default async function PaginaCatalogos({
 
   // ---- Campos de cada formulario (sirven para agregar y para editar) ----
   const campos: Record<Pestana, (f?: Fila) => React.ReactNode> = {
-    clientes: (f) => <CamposCliente f={f} conVentana={conVentana} comerciales={esAdmin ? comerciales : undefined} />,
+    clientes: (f) => <CamposCliente f={f} conVentana={conVentana} conDireccion={conDireccion} comerciales={esAdmin ? comerciales : undefined} />,
     transportistas: (f) => <CamposTransportista f={f} />,
     conductores: (f) => <CamposChofer f={f} transportistas={transportistas} />,
     vehiculos: (f) => <CamposVehiculo f={f} transportistas={transportistas} />,
@@ -336,7 +338,11 @@ export default async function PaginaCatalogos({
           .map((u) => ({ id: String(u.id), nombre: String(u.nombre), lat: Number(u.lat), lon: Number(u.lon), radio_m: Number(u.radio_m ?? 500) }))}
       />
     ),
-    productos: (f) => <CamposProducto f={f} />,
+    productos: (f) => (
+      <CamposProducto f={f} bases={filas
+        .filter((p) => p.id !== f?.id && !p.producto_base_id && (p.activo !== false || p.id === f?.producto_base_id))
+        .map((p) => ({ id: String(p.id), nombre: String(p.nombre) }))} />
+    ),
   };
   const ayudaNuevo: Record<Pestana, string> = {
     clientes: 'Los documentos propios del cliente se configuran después, al editarlo.',
@@ -565,8 +571,10 @@ export default async function PaginaCatalogos({
               <td data-etiqueta="Producto">
                 <strong className="nombre-catalogo">{v(x, 'nombre')}</strong>
                 {x.codigo ? <span className="codigo-catalogo">{v(x, 'codigo')}</span> : null}
+                {x.producto_base_id ? <span className="detalle variante-de">Variante de {String(filas.find((p) => p.id === x.producto_base_id)?.nombre ?? '—')}</span> : null}
               </td>
-              <td data-etiqueta="Presentación">{v(x, 'presentacion') ?? <span className="vacio">Sin indicar</span>}</td>
+              <td data-etiqueta="Presentación">{v(x, 'presentacion') ?? <span className="vacio">Sin indicar</span>}
+                {x.vida_util_dias ? <span className="detalle"> · vence a los {v(x, 'vida_util_dias')} días</span> : null}</td>
               <td data-etiqueta="Partida" className="cifra-tabla">{v(x, 'partida_arancelaria') ?? <span className="etiqueta-estado alerta">Sin partida</span>}</td>
               <td data-etiqueta="Uso">{u
                 ? <span className="uso-producto">{[u.pedidos && `${u.pedidos} ${u.pedidos === 1 ? 'pedido' : 'pedidos'}`, u.misiones && `${u.misiones} ${u.misiones === 1 ? 'misión' : 'misiones'}`].filter(Boolean).join(' · ')}</span>
@@ -648,6 +656,7 @@ export default async function PaginaCatalogos({
           {creando && pestana === 'clientes' && (
             <p className="nota-catalogo">Los documentos que exige el cliente se configuran después de guardarlo, al editarlo.</p>
           )}
+          {editando && pestana === 'clientes' && <ContactosCliente clienteId={editando.id} />}
           {editando && pestana === 'clientes' && requisitosData && (
             <RequisitosCliente
               clienteId={editando.id}

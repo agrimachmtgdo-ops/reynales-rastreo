@@ -17,6 +17,11 @@ import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import Definicion from '@/componentes/Definicion';
 import { GraficoBarras } from '@/componentes/GraficosReporte';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { cargarExtrasAlmacen } from '@/lib/almacenIndicadoresServidor';
+import { ALERTAS_ALMACEN, contarAlertas, evaluarMetas, porDiaYTurno, puertaAPuerta, salioATiempo } from '@/lib/almacenIndicadores';
+import { hoyBolivia, mediana } from '@/lib/reportes';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { fijarAjustesAlmacen } from '@/app/(panel)/almacen/acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,15 +43,19 @@ function faltas(a: AnalisisCamion): string[] {
   return [a.sinInspeccion && 'inspección aprobada', a.sinPrecinto && 'precinto (carga sin cerrar)', a.sinLotes && 'lotes'].filter((x): x is string => !!x);
 }
 
-/** Calidad de carga en fábrica: inspecciones, salidas incompletas, tiempos, lotes y faltantes. */
+const toneladas = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} t`;
+const diaCorto = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/** Reporte de almacén (antes «Calidad de carga»): metas, día y turno, alertas, inspecciones, tiempos, lotes y faltantes. */
 export default async function PaginaCalidadCarga({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const filtros = leerFiltros(sp);
   const supabase = await crearClienteServidor();
-  const [datos, { data: permisos }, { data: transportistas }] = await Promise.all([
+  const [datos, { data: permisos }, { data: transportistas }, extras] = await Promise.all([
     cargarCalidadCarga(filtros.desde, filtros.hasta),
     consultarPermisos(supabase),
     supabase.from('transportistas').select('id, razon_social').order('razon_social'),
+    cargarExtrasAlmacen(supabase, filtros.desde, filtros.hasta, hoyBolivia()),
   ]);
   // Decisión 5 del plan: comercial no ve la calidad de carga.
   if (permisos.soloClientesPropios) notFound();
@@ -67,13 +76,35 @@ export default async function PaginaCalidadCarga({ searchParams }: { searchParam
   const lentos = [...camiones].filter((a) => a.espera !== null || a.carga !== null)
     .sort((a, b) => ((b.espera ?? 0) + (b.carga ?? 0)) - ((a.espera ?? 0) + (a.carga ?? 0))).slice(0, 5);
   const porLote = faltantesPorLote(entregas);
+  // Fase D1: metas, toneladas por día y turno, y alertas de carga y seguridad.
+  const alertas = extras.alertas.filter((a) => !t || a.transportista_id === t);
+  const conteo = contarAlertas(alertas);
+  const vistos = camiones.map((a) => ({
+    id: a.camion.id, salida: a.camion.salida, fin_carga: a.camion.fin_carga, llegada_fabrica: a.camion.llegada_fabrica,
+    toneladas_cargadas: a.camion.toneladas_cargadas, fecha_programada: a.camion.fecha_programada ?? null,
+  }));
+  const puertas = vistos.map(puertaAPuerta);
+  const aTiempo = vistos.map(salioATiempo);
+  const metas = evaluarMetas(extras.metas, {
+    puertaMediana: mediana(puertas), conPuerta: puertas.filter((x) => x !== null).length,
+    aTiempo: aTiempo.filter((x) => x === true).length, conFecha: aTiempo.filter((x) => x !== null).length,
+    lotesFuera: r.lotesFuera, conBalanza: r.conBalanza,
+    sinLiberar: alertas.filter((a) => a.motivo === 'lote_no_liberado').length,
+    sinMuestra: alertas.filter((a) => a.motivo === 'sin_muestra_testigo').length,
+    salidas: r.salidas,
+  });
+  const dias = porDiaYTurno(vistos, filtros.desde, filtros.hasta, extras.turnos);
+  const topeDia = Math.max(1, ...dias.map((d) => d.dia + d.noche));
+  const totalDia = dias.reduce((x, d) => x + d.dia, 0);
+  const totalNoche = dias.reduce((x, d) => x + d.noche, 0);
+  const textoMotivo = (m: string) => ALERTAS_ALMACEN.find((a) => a.motivo === m)?.texto ?? m;
   const q = new URLSearchParams({ desde: filtros.desde, hasta: filtros.hasta });
   if (t) q.set('transportista', t);
 
   return (
     <>
       <NavReportes activa="calidad" esComercial={false} veCostos={permisos.veCostos}
-        titulo="Calidad de carga en fábrica"
+        titulo="Almacén"
         descripcion={<>
           Camiones que salieron de fábrica e inspecciones hechas entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}{nombreT ? `, de ${nombreT}` : ''}.
           {!datos.inspeccionObligatoria && ' La inspección está en modo «solo alerta»: un camión puede salir sin ella.'}
@@ -115,12 +146,107 @@ export default async function PaginaCalidadCarga({ searchParams }: { searchParam
                 definicion="Camiones en los que la suma de los lotes difiere del neto de balanza en más de la tolerancia." />
               <Cifra titulo="Entregas con faltante" valor={String(r.entregasFaltante)} detalle={r.faltanteKg ? `${formatoKg(r.faltanteKg)} en total` : 'en el período'} alerta={r.entregasFaltante > 0} />
             </div>
+            {extras.error && <p className="mensaje-error">Parte del reporte no se pudo armar: {extras.error}</p>}
             {r.salidas > 0 && r.salidas < MINIMO_REPRESENTATIVO && (
               <p className="clave-aviso">Pocos datos todavía ({r.salidas} salidas): los porcentajes pueden cambiar mucho con cada camión.</p>
             )}
           </>
         )}
       </section>
+
+      {!datos.error && (
+        <section className="tarjeta" aria-labelledby="titulo-metas">
+          <h2 id="titulo-metas" style={{ marginTop: 0 }}>Metas del almacén</h2>
+          <div className="cifras metas-almacen">
+            {metas.map((m) => (
+              <div key={m.id} className={`cifra${m.cumple === false ? ' cifra-alerta' : m.cumple ? ' cifra-cumple' : ''}`}>
+                <span className="cifra-titulo">{m.titulo}</span>
+                <span className="cifra-valor">{m.valor}</span>
+                <span className="cifra-detalle">Meta: {m.meta} · {m.cumple === null ? 'sin datos aún' : m.cumple ? 'cumple' : 'no cumple'}</span>
+                <span className="cifra-detalle">{m.detalle}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {r.salidas > 0 && (
+        <section className="tarjeta" aria-labelledby="titulo-turnos">
+          <h2 id="titulo-turnos" style={{ marginTop: 0 }}>Toneladas por día y turno</h2>
+          <p className="ayuda">Según la hora en que se cerró la carga. Turno de día desde las {extras.turnos.dia}; de noche desde las {extras.turnos.noche}.
+            Total: {toneladas(totalDia)} de día y {toneladas(totalNoche)} de noche.</p>
+          <div className="tabla-desplazable">
+            <div className="barras-turno" style={{ gridTemplateColumns: `repeat(${dias.length}, minmax(28px, 1fr))` }}>
+              {dias.map((d) => (
+                <div key={d.fecha} className="dia-turno" title={`${diaCorto(d.fecha)}: ${toneladas(d.dia)} de día, ${toneladas(d.noche)} de noche, ${d.camiones} camiones`}>
+                  <span className="valor-turno">{d.dia + d.noche ? Math.round(d.dia + d.noche) : ''}</span>
+                  <span className="parte-noche" style={{ height: `${(d.noche / topeDia) * 100}%` }} />
+                  <span className="parte-dia" style={{ height: `${(d.dia / topeDia) * 100}%` }} />
+                  <span className="fecha-turno">{diaCorto(d.fecha)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <p className="leyenda-turno"><span className="item-leyenda-turno"><span className="muestra-dia" /> Turno de día</span><span className="item-leyenda-turno"><span className="muestra-noche" /> Turno de noche</span><span className="item-leyenda-turno">Cifras en toneladas</span></p>
+        </section>
+      )}
+
+      {!datos.error && (
+        <section className="tarjeta" aria-labelledby="titulo-alertas">
+          <h2 id="titulo-alertas" style={{ marginTop: 0 }}>Alertas de carga y seguridad</h2>
+          {alertas.length === 0 ? <p>Ninguna alerta de carga o seguridad en el período.</p> : (
+            <div className="grafico-alertas"><GraficoBarras titulo="Alertas por tipo" unidad="alertas" unidadUno="alerta"
+              datos={conteo.porMotivo.filter((m) => m.veces > 0).map((m) => ({ etiqueta: m.texto, valor: m.veces }))} /></div>
+          )}
+          {conteo.porTransportista.length > 0 && (
+            <>
+              <h3>Por transportista</h3>
+              <div className="tabla-desplazable"><table className="tabla-tarjetas">
+                <thead><tr><th>Transportista</th><th className="numero">Total</th>{ALERTAS_ALMACEN.map((a) => <th key={a.motivo} className="numero">{a.texto}</th>)}</tr></thead>
+                <tbody>{conteo.porTransportista.map((f) => (
+                  <tr key={f.transportista_id}>
+                    <td>{f.transportista}</td>
+                    <td data-etiqueta="Total" className="numero"><strong>{f.total}</strong></td>
+                    {ALERTAS_ALMACEN.map((a) => <td key={a.motivo} data-etiqueta={a.texto} className="numero">{f.por[a.motivo] || '—'}</td>)}
+                  </tr>
+                ))}</tbody>
+              </table></div>
+              <details className="agregar">
+                <summary>Ver las {alertas.length} alertas</summary>
+                <ul className="lista-simple">
+                  {alertas.slice(0, 200).map((a, i) => (
+                    <li key={`${a.asignacion_id}-${i}`}>
+                      {fechaHoraBolivia(a.ocurrido_en)} · {textoMotivo(a.motivo)} · {a.mision_id ? <Link href={`/misiones/${a.mision_id}`}>{a.mision}</Link> : a.mision} · {a.placa} · {a.transportista}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </>
+          )}
+        </section>
+      )}
+
+      {!datos.error && (
+        <section className="tarjeta" aria-labelledby="titulo-producto">
+          <h2 id="titulo-producto" style={{ marginTop: 0 }}>Producto y precintos</h2>
+          <div className="cifras">
+            <Cifra titulo="Lotes retenidos en stock" valor={String(extras.lotes.retenidos.n)} detalle={toneladas(extras.lotes.retenidos.kg / 1000)} alerta={extras.lotes.retenidos.n > 0} />
+            <Cifra titulo="Vencen en 30 días" valor={String(extras.lotes.porVencer.n)} detalle={toneladas(extras.lotes.porVencer.kg / 1000)} alerta={extras.lotes.porVencer.n > 0} />
+            <Cifra titulo="Vencidos con saldo" valor={String(extras.lotes.vencidos.n)} detalle={toneladas(extras.lotes.vencidos.kg / 1000)} alerta={extras.lotes.vencidos.n > 0} />
+            <Cifra titulo="Rojo fenol «Crudo»" valor={String(extras.lotes.crudos)} detalle="pruebas del período" alerta={extras.lotes.crudos > 0} />
+            <Cifra titulo="Precintos usados" valor={String(extras.precintos.usados)} detalle="en el período" />
+            <Cifra titulo="Precintos anulados" valor={String(extras.precintos.anulados)} detalle="en el período" alerta={extras.precintos.anulados > 0} />
+          </div>
+          <p className="ayuda">Stock de hoy, sin importar el período. Ver el detalle en <Link href="/lotes">Lotes</Link> y en <Link href="/almacen/precintos">Precintos y muestras</Link>.</p>
+          {extras.precintos.talonarios.filter((x) => x.activo).length > 0 && (
+            <ul className="lista-simple">
+              {extras.precintos.talonarios.filter((x) => x.activo).map((x) => (
+                <li key={x.nombre}>Talonario {x.nombre}: quedan <strong className={x.quedan < 20 ? 'texto-alerta' : undefined}>{x.quedan}</strong></li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {!datos.error && r.salidas === 0 && r.inspecciones === 0 && r.entregasFaltante === 0 && (
         <section className="tarjeta"><p>No hay salidas de fábrica, inspecciones ni entregas con faltante en este período.</p></section>
@@ -314,6 +440,27 @@ export default async function PaginaCalidadCarga({ searchParams }: { searchParam
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      {permisos.esAdmin && (
+        <section className="tarjeta no-imprimir" aria-labelledby="titulo-ajustes-almacen">
+          <details>
+            <summary><strong id="titulo-ajustes-almacen">Ajustes del reporte: metas y turnos</strong></summary>
+            <FormularioAccion accion={fijarAjustesAlmacen} boton="Guardar metas y turnos" clase="form-ajuste">
+              <div className="rejilla rejilla-3">
+                <label>Puerta a puerta, menos de (horas)<input name="puerta" inputMode="decimal" defaultValue={String(extras.metas.puerta_horas).replace('.', ',')} required /></label>
+                <label>Salen el día programado (%)<input name="a_tiempo" inputMode="decimal" defaultValue={String(extras.metas.a_tiempo_pct).replace('.', ',')} required /></label>
+                <label>Lotes fuera de tolerancia, menos de (%)<input name="lotes_fuera" inputMode="decimal" defaultValue={String(extras.metas.lotes_fuera_pct).replace('.', ',')} required /></label>
+                <label>Lotes sin liberar, como máximo<input name="sin_liberar" type="number" min={0} max={1000} defaultValue={extras.metas.sin_liberar} required /></label>
+                <label>Cierres sin muestra, como máximo<input name="sin_muestra" type="number" min={0} max={1000} defaultValue={extras.metas.sin_muestra} required /></label>
+              </div>
+              <div className="rejilla rejilla-3">
+                <label>Empieza el turno de día<input name="turno_dia" type="time" defaultValue={extras.turnos.dia} required /></label>
+                <label>Empieza el turno de noche<input name="turno_noche" type="time" defaultValue={extras.turnos.noche} required /></label>
+              </div>
+              <p className="ayuda-campo">Valores iniciales sugeridos: menos de 3 h, 95 %, menos de 2 %, 0 y 0; día desde las 06:00 y noche desde las 18:00.</p>
+            </FormularioAccion>
+          </details>
         </section>
       )}
     </>

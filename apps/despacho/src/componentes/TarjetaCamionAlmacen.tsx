@@ -1,6 +1,7 @@
 import Link from 'next/link';
+import ChipPrioridad from './ChipPrioridad';
 import { TEXTO_ESTADO_CARGA, type CierreCarga, type EstadoCarga } from '@/lib/inspeccion';
-import { formatoKg } from '@/lib/lotes';
+import { compararLotesBalanza, formatoKg } from '@/lib/lotes';
 import { horaBo } from '@/lib/patio';
 import RelojEspera from './RelojEspera';
 
@@ -62,12 +63,21 @@ export const mismoNombre = (a?: string | null, b?: string | null) => !!a && !!b 
 /** Llegada a fábrica del camión y umbrales del semáforo (minutos). */
 export interface EsperaCamion { hora: string; registrada: boolean; amarilla: number; roja: number }
 
+/** Lo que se carga y los documentos de salida que faltan (A2). */
+export interface CargaCamion { producto: string | null; sacos: number | null; faltanDocs: string[]; tolerancia: number }
+
 /** Tarjeta de un camión en fábrica: estado, tiempo en planta, los cuatro pasos de la carga y el siguiente paso. */
-export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aprobada, espera }: { camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga; aprobada?: boolean; espera?: EsperaCamion }) {
+export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aprobada, espera, carga, prioridad }: { camion: CamionFabrica; estado: EstadoCarga; cierre?: CierreCarga; aprobada?: boolean; espera?: EsperaCamion; carga?: CargaCamion; prioridad?: { prioridad: string | null; motivo: string | null } }) {
   const { pasos, siguiente } = pasosCarga(c, estado, cierre, aprobada);
   const chofer = c.conductor?.nombre;
   const transportista = c.transportista?.razon_social;
   const pesado = Boolean(c.ticket_balanza || c.peso_bruto_kg);
+  const dif = carga && pesado ? compararLotesBalanza(c.kg_lotes, c.toneladas_cargadas, carga.tolerancia) : null;
+  const pendientes = estado === 'cerrada' ? [] : pasos.filter((p) => p.estado !== 'hecho' && p.estado !== 'omitido').map((p) => p.texto.toLowerCase());
+  const falta = [
+    pendientes.length ? pendientes.join(', ') : null,
+    carga?.faltanDocs.length ? `documentos: ${carga.faltanDocs.join(', ').toLowerCase()}` : null,
+  ].filter(Boolean);
   return (
     <li className={`estado-${estado}`}>
       <Link href={`/almacen/${c.id}`} aria-label={`${c.vehiculo?.placa ?? 'Camión'}: ${TEXTO_ESTADO_CARGA[estado]}. Siguiente paso: ${siguiente}`}>
@@ -83,22 +93,39 @@ export default function TarjetaCamionAlmacen({ camion: c, estado, cierre, aproba
         </span>
         <span className="detalle">
           <strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> → {c.mision?.destino?.nombre ?? '—'} · {c.mision?.codigo}
+          {prioridad && <> <ChipPrioridad prioridad={prioridad.prioridad} titulo={prioridad.motivo} /></>}
+          {carga?.producto && <> · {carga.producto}</>}
         </span>
         <span className="detalle">
           {mismoNombre(chofer, transportista)
             ? <>Chofer y transportista: {chofer}</>
             : <>Chofer: {chofer ?? 'sin asignar'}{transportista && <> · Transportista: {transportista}</>}</>}
         </span>
+        {cierre?.identidad_coincide === false && (
+          <span className="falta-salir">En puerta: no coinciden la placa o el chofer{cierre.identidad_nota ? ` (${cierre.identidad_nota})` : ''}</span>
+        )}
         <ol className="pasos-carga" aria-hidden="true">
           {pasos.map((p) => <li key={p.texto} className={p.estado}><span className="punto-paso" />{p.texto}</li>)}
         </ol>
         <span className="detalle cifras-carga">
-          {c.kg_lotes != null && Number(c.kg_lotes) > 0 && <>Lotes {formatoKg(Number(c.kg_lotes))}</>}
+          {c.kg_lotes != null && Number(c.kg_lotes) > 0 && <>Lotes {formatoKg(Number(c.kg_lotes))}{carga?.sacos ? ` (${carga.sacos.toLocaleString('es-BO')} sacos)` : ''}</>}
           {c.toneladas_cargadas != null && (
             <>{c.kg_lotes ? ' · ' : ''}{pesado ? 'Balanza' : 'Previsto'} {Number(c.toneladas_cargadas).toLocaleString('es-BO')} t{pesado && c.ticket_balanza ? ` (ticket ${c.ticket_balanza})` : ''}</>
           )}
           {cierre?.precinto && <> · Precinto {cierre.precinto}</>}
+          {dif && (
+            <> · <span className={`diferencia-peso ${dif.fuera ? 'fuera' : ''}`}>
+              diferencia {dif.difKg > 0 ? '+' : dif.difKg < 0 ? '−' : ''}{formatoKg(Math.abs(Math.round(dif.difKg)))} ({dif.pct.toLocaleString('es-BO', { maximumFractionDigits: 1 })} %){dif.fuera ? ' fuera de tolerancia' : ''}
+            </span></>
+          )}
         </span>
+        {falta.length > 0 && (
+          <span className={`falta-salir ${estado === 'cerrada' ? 'solo-docs' : ''}`}>
+            {estado === 'cerrada'
+              ? `Aviso: falta subir ${carga!.faltanDocs.join(', ').toLowerCase()}`
+              : `Falta para salir: ${falta.join(' · ')}`}
+          </span>
+        )}
         <span className={`siguiente-paso ${estado === 'cerrada' ? 'listo' : ''}`}>
           {estado === 'cerrada' ? '' : 'Siguiente: '}{siguiente}
           {estado !== 'cerrada' && <span aria-hidden="true"> →</span>}

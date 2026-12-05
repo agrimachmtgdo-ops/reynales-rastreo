@@ -3,14 +3,16 @@
  * «Logística» es el rol «despacho» de la base; «comercial» y «almacén» suman permisos
  * puntuales a la lectura de todo.
  */
-export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen';
+export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion' | 'planta';
 
 export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'administrador', nombre: 'Administrador', descripcion: 'Todo, incluidos los usuarios.' },
   { id: 'logistica', nombre: 'Logística', descripcion: 'Misiones, camiones, choferes, transportistas y documentos.' },
   { id: 'comercial', nombre: 'Comercial', descripcion: 'Clientes y pedidos. Ve el resto sin editar.' },
   { id: 'almacen', nombre: 'Almacén', descripcion: 'Inspección del camión, lotes, balanza y cierre de carga con precinto. Ve el resto sin editar.' },
+  { id: 'produccion', nombre: 'Producción', descripcion: 'Registra los lotes producidos y ve el inventario. Ve el resto sin editar.' },
   { id: 'gerencia', nombre: 'Gerencia', descripcion: 'Ve todo y los reportes, sin editar.' },
+  { id: 'planta', nombre: 'Planta (turnos)', descripcion: 'Cuenta de una línea de planta: solo abre, registra y cierra turnos, desde la computadora o el celular. Va sola, sin otros perfiles.' },
 ];
 
 export function nombrePerfil(perfil: string | null | undefined): string {
@@ -47,8 +49,32 @@ export interface Permisos {
   soloClientesPropios: boolean;
   /** Inspección, lotes, balanza y cierre de carga: administrador, logística o almacén. */
   registraCarga: boolean;
+  /** Registra lotes producidos y ajustes de inventario: producción, almacén, logística o administrador. */
+  registraLotes: boolean;
   /** Costo del flete: administrador, logística o gerencia (puede_ver_costos en la base). */
   veCostos: boolean;
+  /** Precios y cotizaciones: administrador, gerencia o comercial (puede_ver_precio en la base; el comercial, de sus clientes). */
+  vePrecios: boolean;
+  /** Autoriza precios bajo el piso: administrador o gerencia. */
+  autorizaPrecios: boolean;
+  /** Catálogos de planta (proveedores, líneas, silos, motivos, turnos): administrador, gerencia o producción. */
+  editaPlanta: boolean;
+  /** Registra recepciones de soya y aditivos en planta: administrador, producción o almacén. */
+  registraRecepciones: boolean;
+  /** Anula una recepción con motivo: administrador o gerencia. */
+  anulaRecepciones: boolean;
+  /** Rechaza aditivos en cuarentena y carga lotes de apertura: administrador o producción. */
+  controlaMateriaPrima: boolean;
+  /** Abre y cierra turnos de planta: la tableta, producción o el administrador. */
+  operaPlanta: boolean;
+  /** Aprueba turnos cerrados: producción o el administrador. */
+  apruebaTurnos: boolean;
+  /** Ve el balance de planta y el parte diario (T1a): administrador, producción o gerencia. */
+  veBalance: boolean;
+  /** Reabre turnos y partes aprobados (T1a): administrador o gerencia. */
+  reabreTurnos: boolean;
+  /** Solo la tableta de planta: no ve el panel. */
+  soloPlanta: boolean;
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
@@ -66,6 +92,18 @@ export function permisosDe(valor: unknown): Permisos {
     cargaPedidos: esAdmin || esComercial,
     soloClientesPropios: esComercial && !editaOperacion && !tiene('gerencia'),
     registraCarga: editaOperacion || tiene('almacen'),
+    registraLotes: editaOperacion || tiene('almacen') || tiene('produccion'),
     veCostos: editaOperacion || tiene('gerencia'),
+    vePrecios: esAdmin || esComercial || tiene('gerencia'),
+    autorizaPrecios: esAdmin || tiene('gerencia'),
+    editaPlanta: esAdmin || tiene('gerencia') || tiene('produccion'),
+    registraRecepciones: esAdmin || tiene('produccion') || tiene('almacen'),
+    anulaRecepciones: esAdmin || tiene('gerencia'),
+    controlaMateriaPrima: esAdmin || tiene('produccion'),
+    operaPlanta: esAdmin || tiene('produccion') || tiene('planta'),
+    apruebaTurnos: esAdmin || tiene('produccion'),
+    veBalance: esAdmin || tiene('produccion') || tiene('gerencia'),
+    reabreTurnos: esAdmin || tiene('gerencia'),
+    soloPlanta: perfiles.length === 1 && tiene('planta'),
   };
 }

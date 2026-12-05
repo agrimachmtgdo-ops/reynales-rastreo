@@ -6,6 +6,7 @@ import { guardarEstado, leerEstado } from './estado';
 import { enviarPendientes } from './envio';
 import { distanciaM, estaLlegando, textoLlegada } from './llegada';
 import { avisar } from './notificaciones';
+import { revisarBateria } from './telefono';
 
 export const TAREA_UBICACION = 'reynales-rastreo-ubicacion';
 
@@ -80,6 +81,7 @@ TaskManager.defineTask<{ locations: LocationObject[] }>(TAREA_UBICACION, async (
     await avisar('llegada', t.titulo, t.cuerpo);
   }
 
+  await revisarBateria().catch(() => undefined);
   const respuesta = await enviarPendientes();
   if (respuesta && !respuesta.rastrear) {
     // El viaje se cerró desde despacho: se apaga el GPS.

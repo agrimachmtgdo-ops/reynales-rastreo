@@ -11,8 +11,15 @@ const ICONOS: Record<string, React.ReactNode> = {
   misiones: <><path d="M3 7h11v9H3z" /><path d="M14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></>,
   almacen: <><path d="M3 9l9-5 9 5v11H3z" /><path d="M7 20v-7h10v7M7 16h10" /></>,
   lotes: <><path d="M12 3l8 4-8 4-8-4z" /><path d="M4 12l8 4 8-4" /><path d="M4 17l8 4 8-4" /></>,
+  recepciones: <><path d="M2 7h11v9H2z" /><path d="M13 10h4l3 3v3h-7" /><circle cx="6" cy="17.5" r="1.8" /><circle cx="16" cy="17.5" r="1.8" /><path d="M7.5 4v5M5.5 7l2 2 2-2" /></>,
+  turnos: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l3 2M9 2h6" /></>,
+  produccion: <><path d="M3 20V10l5 3v-3l5 3V6h3l1 4h4v10z" /><path d="M7 17h2M12 17h2M17 17h1" /></>,
+  precios: <><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,
+  tipoCambio: <><circle cx="12" cy="12" r="9" /><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2.1 0 2.9 5.8 1.5 5.8 4.3 0 1.3-1.2 2.2-3 2.2-1.3 0-2.5-.6-3-1.6M12 6v1.8M12 16.2V18" /></>,
   reportes: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
   catalogos: <><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5M8 7h7" /></>,
+  prospectos: <><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-3.3 2.7-6 6-6M15 13l2 2 4-4" /></>,
+  whatsapp: <><path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 19z" /><path d="M9 9.5c0 2.5 2.5 5 5 5l1.2-1.2-1.8-.9-.8.6c-.9-.4-1.7-1.2-2.1-2.1l.6-.8-.9-1.8z" /></>,
   usuarios: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.9 2.6 2.7 3 5.2" /></>,
 };
 
@@ -34,6 +41,13 @@ const GRUPOS: Grupo[] = [
     enlaces: [
       { href: '/almacen', texto: 'Almacén', icono: 'almacen' },
       { href: '/lotes', texto: 'Lotes', icono: 'lotes' },
+      { href: '/produccion', texto: 'Plan de producción', icono: 'produccion' },
+      { href: '/produccion/recepciones', texto: 'Recepciones', icono: 'recepciones' },
+      { href: '/produccion/turnos', texto: 'Turnos', icono: 'turnos' },
+      { href: '/produccion/silos', texto: 'Conteo de silos', icono: 'almacen' },
+      { href: '/produccion/mantenimiento', texto: 'Mantenimiento', icono: 'turnos' },
+      { href: '/produccion/parte', texto: 'Parte diario', icono: 'reportes' },
+      { href: '/produccion/balance', texto: 'Balance oficial', icono: 'reportes' },
     ],
   },
   {
@@ -47,14 +61,29 @@ const GRUPOS: Grupo[] = [
 /** En el celular, la barra inferior muestra estos cuatro y «Más» para el resto. */
 const EN_BARRA = ['/', '/pedidos', '/programa', '/misiones'];
 
-function gruposPara(esAdmin: boolean): Grupo[] {
-  if (!esAdmin) return GRUPOS;
-  const ultimo = GRUPOS.at(-1)!;
-  return [...GRUPOS.slice(0, -1), { ...ultimo, enlaces: [...ultimo.enlaces, { href: '/usuarios', texto: 'Usuarios', icono: 'usuarios' }] }];
+/** Opciones según el perfil: «Precios» para quien ve precios (administrador, gerencia, comercial), «Tipo de cambio» para todos y «Usuarios» solo para el administrador. */
+function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false, veBalance = true): Grupo[] {
+  // La cuenta «planta» (de las líneas) solo registra turnos.
+  if (soloPlanta) return [{ titulo: 'Planta', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }] }];
+  // El parte diario es el balance del día: solo administrador, producción y gerencia (T1a).
+  const grupos = veBalance ? GRUPOS : GRUPOS.map((g) => ({ ...g, enlaces: g.enlaces.filter((e) => e.href !== '/produccion/parte' && e.href !== '/produccion/balance' && e.href !== '/produccion/silos' && e.href !== '/produccion/mantenimiento') }));
+  // WhatsApp comercial (W2b) y Prospectos (W3a): quien atiende clientes (administrador, gerencia, comercial).
+  const conComercial = vePrecios ? [{ titulo: 'Comercial', enlaces: [{ href: '/comercial/whatsapp', texto: 'WhatsApp', icono: 'whatsapp' } as Enlace, { href: '/comercial/prospectos', texto: 'Prospectos', icono: 'prospectos' } as Enlace] }, ...grupos] : grupos;
+  const ultimo = conComercial.at(-1)!;
+  const enlaces: Enlace[] = [
+    ...(vePrecios ? [{ href: '/precios', texto: 'Precios', icono: 'precios' } as Enlace] : []),
+    { href: '/tipo-cambio', texto: 'Tipo de cambio', icono: 'tipoCambio' },
+    ...ultimo.enlaces,
+    ...(esAdmin ? [{ href: '/usuarios', texto: 'Usuarios', icono: 'usuarios' } as Enlace] : []),
+  ];
+  return [...conComercial.slice(0, -1), { ...ultimo, enlaces }];
 }
 
 function esActivo(ruta: string, href: string) {
+  // El registro de cada turno (/planta) es parte de Turnos.
+  if ((href === '/produccion/turnos' || href === '/planta') && ruta.startsWith('/planta')) return true;
   // Cumplimiento es parte del Centro de reportes.
+  if (href === '/produccion' && (ruta.startsWith('/produccion/recepciones') || ruta.startsWith('/produccion/turnos') || ruta.startsWith('/produccion/parte') || ruta.startsWith('/produccion/balance') || ruta.startsWith('/produccion/silos') || ruta.startsWith('/produccion/mantenimiento'))) return false;
   return href === '/' ? ruta === '/' : ruta.startsWith(href) || (href === '/reportes' && ruta.startsWith('/cumplimiento'));
 }
 
@@ -67,11 +96,11 @@ function Icono({ nombre }: { nombre: keyof typeof ICONOS }) {
 }
 
 /** Menú lateral (computadora): marca la sección en la que está el usuario. */
-export default function Navegacion({ esAdmin = false }: { esAdmin?: boolean }) {
+export default function Navegacion({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean }) {
   const ruta = usePathname();
   return (
     <nav aria-label="Menú principal" className="menu-lateral">
-      {gruposPara(esAdmin).map((g) => (
+      {gruposPara(esAdmin, vePrecios, soloPlanta, veBalance).map((g) => (
         <div key={g.titulo} className="grupo-lateral">
           <span className="titulo-grupo">{g.titulo}</span>
           {g.enlaces.map((e) => {
@@ -90,13 +119,14 @@ export default function Navegacion({ esAdmin = false }: { esAdmin?: boolean }) {
 }
 
 /** Barra inferior (celular): cuatro secciones y «Más», que abre el resto del menú y la cuenta. */
-export function BarraInferior({ esAdmin = false, children }: { esAdmin?: boolean; children?: React.ReactNode }) {
+export function BarraInferior({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true, children }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean; children?: React.ReactNode }) {
   const ruta = usePathname();
   const [abierto, setAbierto] = useState(false);
   useEffect(() => setAbierto(false), [ruta]);
-  const todos = gruposPara(esAdmin).flatMap((g) => g.enlaces);
-  const fijos = todos.filter((e) => EN_BARRA.includes(e.href));
-  const resto = todos.filter((e) => !EN_BARRA.includes(e.href));
+  const todos = gruposPara(esAdmin, vePrecios, soloPlanta, veBalance).flatMap((g) => g.enlaces);
+  const enBarra = soloPlanta ? ['/planta'] : EN_BARRA;
+  const fijos = todos.filter((e) => enBarra.includes(e.href));
+  const resto = todos.filter((e) => !enBarra.includes(e.href));
   const masActivo = resto.some((e) => esActivo(ruta, e.href));
   return (
     <>

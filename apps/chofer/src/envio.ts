@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 import { confirmar, contarPendientes, descartarViaje, tomarLote } from './cola';
 import { guardarEstado, leerEstado } from './estado';
 import type { Etapa } from '@reynales/shared';
-import { estadoTelefono } from './telefono';
+import { estadoTelefono, hayInternet } from './telefono';
 import { enviarDemorasPendientes } from './demora';
 import { confirmarAvisos, recibirAvisos, type AvisoServidor } from './avisos';
 import { subirFotosPendientes } from './fotosEntrega';
@@ -12,6 +12,8 @@ import { subirFotosPendientes } from './fotosEntrega';
 const SOBRECARGA_POR_ENVIO = 1800;
 // Tras fallos seguidos, los reintentos se espacian hasta este máximo (cuida los datos del chofer).
 const ESPERA_MAXIMA_MS = 15 * 60 * 1000;
+// Si vuelve la señal, se reintenta enseguida (como mucho una vez por minuto), sin esperar el máximo.
+const REINTENTO_CON_SENAL_MS = 60 * 1000;
 
 export interface RespuestaLote {
   recibidas: number;
@@ -89,7 +91,11 @@ async function enviar(forzar: boolean): Promise<RespuestaLote | null> {
   const esperaMs = Math.min(intervaloMs * 2 ** Math.min(estado.fallosSeguidos, 4), ESPERA_MAXIMA_MS);
   const transcurrido = Date.now() - estado.ultimoEnvio;
   // Si el reloj del teléfono se atrasó (transcurrido negativo), se envía igual.
-  if (!forzar && transcurrido >= 0 && transcurrido < esperaMs) return null;
+  if (!forzar && transcurrido >= 0 && transcurrido < esperaMs) {
+    // Tras fallos (sin señal): si el teléfono ya tiene internet, se envía sin esperar el resto de la espera.
+    const volvioLaSenal = estado.fallosSeguidos > 0 && transcurrido >= REINTENTO_CON_SENAL_MS && (await hayInternet()) === true;
+    if (!volvioLaSenal) return null;
+  }
 
   // Solo la respuesta del viaje vigente decide etapa, modo Perú y si se apaga el GPS.
   let ultima: RespuestaLote | null = null;
@@ -98,7 +104,7 @@ async function enviar(forzar: boolean): Promise<RespuestaLote | null> {
   try {
     if (estado.emergenciaPendiente) await enviarEmergenciaPendiente().catch(() => false);
     if (estado.demorasPendientes.length > 0) await enviarDemorasPendientes().catch(() => undefined);
-    const meta = await estadoTelefono();
+    const meta = await estadoTelefono(await contarPendientes().catch(() => -1));
     for (;;) {
       const lote = await tomarLote(MAX_POSICIONES_POR_LOTE, vigente);
       if (!lote || lote.posiciones.length === 0) break;

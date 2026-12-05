@@ -10,9 +10,11 @@ const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : Stri
  * Campos del cliente en tres secciones (Datos del cliente; Contacto; Entrega). Sirve para agregar y
  * editar. El WhatsApp muestra el código del país elegido y la ventana de recepción se activa con una casilla.
  */
-export default function CamposCliente({ f, conVentana, comerciales }: {
+export default function CamposCliente({ f, conVentana, conDireccion = false, comerciales }: {
   f?: Fila;
   conVentana: boolean;
+  /** La base ya tiene la dirección del cliente (V1b): sale en la proforma y el contrato. */
+  conDireccion?: boolean;
   /** Lista de comerciales; solo el administrador la recibe (y solo él asigna el responsable). */
   comerciales?: { id: string; nombre: string }[];
 }) {
@@ -65,6 +67,11 @@ export default function CamposCliente({ f, conVentana, comerciales }: {
               <option value="BO">Bolivia</option><option value="PE">Perú</option><option value="CL">Chile</option>
             </select>
           </label>
+          {conDireccion && (
+            <label className="campo-ancho"><span className="etiqueta-campo">Dirección</span>
+              <input name="direccion" maxLength={200} placeholder="Ej. Jr. Independencia 214, Desaguadero, Puno" defaultValue={v(f, 'direccion')} />
+            </label>
+          )}
         </div>
       </fieldset>
 

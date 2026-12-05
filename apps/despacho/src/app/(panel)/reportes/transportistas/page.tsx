@@ -200,7 +200,7 @@ export default async function PaginaTransportistas({ searchParams }: { searchPar
             </table></div>
             <p className="ayuda" style={{ marginBottom: 0 }}>
               Viajes por fecha de salida (de fábrica o del transbordo). «Vs. su ruta» compara lo que costó cada tonelada con el promedio de los demás
-              transportistas en las mismas rutas; sin otro transportista en la ruta, no hay comparación. Dólares a {(r.tipoCambio ?? 0).toLocaleString('es-BO')} Bs.
+              transportistas en las mismas rutas; sin otro transportista en la ruta, no hay comparación. Todo en bolivianos.
             </p>
           </section>
 

@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState, useTransition, type ChangeEvent } from 'react';
 import { importarPedidos } from '@/app/(panel)/pedidos/acciones';
+import ChipPrioridad from './ChipPrioridad';
 import { leerPedidos, type Celda, type ClienteRef, type ProductoRef, type ResultadoLectura, type UbicacionRef } from '@/lib/importarPedidos';
 import { formatoFecha, formatoToneladas } from '@/lib/pedidos';
 
@@ -51,6 +52,8 @@ export default function ImportarPedidos({ clientes, ubicaciones, productos }: { 
           entrega_hasta: p.envios.at(-1)!.entrega,
         },
         envios: p.envios.map(({ toneladas, entrega, carga }) => ({ toneladas, entrega, carga })),
+        prioridad: p.prioridad,
+        motivoPrioridad: p.motivoPrioridad,
       })));
       setResultados(r);
     });
@@ -62,7 +65,7 @@ export default function ImportarPedidos({ clientes, ubicaciones, productos }: { 
     <>
       <section className="tarjeta">
         <ol className="pasos-importar">
-          <li>Use la <a href="/plantilla-pedidos.xlsx" download>plantilla de pedidos</a> o su propia planilla: se reconocen títulos como «OC», «Cliente», «NIT», «Producto», «Destino», «Incoterm», «Toneladas» y «Fecha de entrega».</li>
+          <li>Use la <a href="/plantilla-pedidos.xlsx" download>plantilla de pedidos</a> o su propia planilla: se reconocen títulos como «OC», «Cliente», «NIT», «Producto», «Destino», «Incoterm», «Toneladas» y «Fecha de entrega». La columna «Prioridad» (Normal, Alta o Urgente) y su «Motivo de prioridad» son opcionales.</li>
           <li>Cada fila es un envío (un lote que se entrega en una fecha). Las filas con el mismo cliente y la misma orden de compra forman un solo pedido.</li>
           <li>El cliente y el destino deben existir en Catálogos. Cada pedido se crea en borrador con la suma de sus filas como cantidad y las filas como programa planificado, para que lo revise y confirme.</li>
         </ol>
@@ -92,7 +95,7 @@ export default function ImportarPedidos({ clientes, ubicaciones, productos }: { 
                   <td>{p.filas.join(', ')}</td>
                   <td>{p.clienteNombre}</td>
                   <td>{p.datos?.orden_compra ?? '—'}</td>
-                  <td>{p.datos?.producto ?? ''}</td>
+                  <td>{p.datos?.producto ?? ''}{p.prioridad !== 'normal' && <> <ChipPrioridad prioridad={p.prioridad} /></>}</td>
                   <td>{p.datos ? `${p.datos.incoterm} ${p.destinoNombre}` : p.destinoNombre}</td>
                   <td>
                     {p.envios.map((e) => <div key={e.fila}>{formatoToneladas(e.toneladas)} · {formatoFecha(e.entrega)}</div>)}

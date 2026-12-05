@@ -12,7 +12,7 @@ interface FilaAsignacion {
   llegada_fabrica: string | null; inicio_carga: string | null; fin_carga: string | null; precinto: string | null;
   liberado_en: string | null; liberado_motivo: string | null; kg_lotes: number | null; toneladas_cargadas: number | null;
   vehiculo: Uno<{ placa: string }>; transportista: Uno<{ razon_social: string }>;
-  mision: Uno<{ codigo: string; cliente: Uno<{ razon_social: string }> }>;
+  mision: Uno<{ codigo: string; cliente: Uno<{ razon_social: string }>; envio: Uno<{ fecha_carga_planificada: string | null }> }>;
 }
 
 const numero = (v: unknown, defecto: number) => {
@@ -58,7 +58,7 @@ export async function cargarCalidadCarga(desde: string, hasta: string): Promise<
     const ids = candidatos.slice(i, i + BLOQUE);
     const [asig, ins] = await Promise.all([
       supabase.from('asignaciones')
-        .select('id, mision_id, etapa, transportista_id, llegada_fabrica, inicio_carga, fin_carga, precinto, liberado_en, liberado_motivo, kg_lotes, toneladas_cargadas, vehiculo:vehiculos(placa), transportista:transportistas(razon_social), mision:misiones(codigo, cliente:clientes(razon_social))')
+        .select('id, mision_id, etapa, transportista_id, llegada_fabrica, inicio_carga, fin_carga, precinto, liberado_en, liberado_motivo, kg_lotes, toneladas_cargadas, vehiculo:vehiculos(placa), transportista:transportistas(razon_social), mision:misiones(codigo, cliente:clientes(razon_social), envio:programa_envios(fecha_carga_planificada))')
         .in('id', ids).neq('etapa', 'cancelado'),
       supabase.from('inspecciones_camion').select('asignacion_id, realizada_en, resultado').in('asignacion_id', ids).order('realizada_en'),
     ]);
@@ -81,6 +81,7 @@ export async function cargarCalidadCarga(desde: string, hasta: string): Promise<
         kg_lotes: a.kg_lotes == null ? null : Number(a.kg_lotes),
         toneladas_cargadas: a.toneladas_cargadas == null ? null : Number(a.toneladas_cargadas),
         inspecciones: inspDeCamion.get(a.id) ?? [],
+        fecha_programada: uno(m?.envio ?? null)?.fecha_carga_planificada ?? null,
       };
     })
     .sort((a, b) => a.salida.localeCompare(b.salida));

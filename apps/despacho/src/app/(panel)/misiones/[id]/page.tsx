@@ -12,6 +12,8 @@ import {
 } from '@/lib/tipos';
 import CamposCamion from '@/componentes/CamposCamion';
 import CargaCamion from '@/componentes/CargaCamion';
+import { cargarDisponibles } from '@/lib/inventarioServidor';
+import { hoyBolivia } from '@/lib/reportes';
 import InspeccionCamion from '@/componentes/InspeccionCamion';
 import PruebaEntrega from '@/componentes/PruebaEntrega';
 import { cargarPruebas } from '@/lib/entregaServidor';
@@ -42,6 +44,7 @@ import {
   editarMision, editarTramo, fijarAjusteCosto, fijarCostoViaje, fijarToneladasDeclaradas, registrarDocumentoDespacho, registrarLlegadaDestino, registrarPasoFrontera,
 } from '../acciones';
 
+const cifraEs = (v: unknown) => Math.round(Number(v)).toLocaleString('es-BO');
 export const dynamic = 'force-dynamic';
 
 interface Tramo {
@@ -168,7 +171,8 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
   if (e.tipo === 'nota' && typeof d.accion === 'string' && d.accion.startsWith('lote_')) {
     const que = d.accion === 'lote_agregado' ? 'agregó' : d.accion === 'lote_corregido' ? 'corrigió' : 'quitó';
     const cantidad = cantidadLote({ presentacion: String(d.presentacion) as LoteCamion['presentacion'], unidades: d.unidades == null ? null : Number(d.unidades), kg: Number(d.kg) });
-    return `Despacho ${que} el lote ${String(d.lote)} (${nombrePresentacion(String(d.presentacion))}): ${cantidad}.`;
+    const desde = d.inventario === true ? (d.accion === 'lote_quitado' ? ' (volvió al inventario)' : ' del inventario') : '';
+    return `Despacho ${que} el lote ${String(d.lote)}${desde} (${nombrePresentacion(String(d.presentacion))}): ${cantidad}.`;
   }
   if (d.accion === 'inspeccion_aprobado') {
     return `Almacén aprobó la inspección del camión${d.carga_anterior ? ` (carga anterior: ${String(d.carga_anterior)})` : ''}. Puede cargar.`;
@@ -177,10 +181,51 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
     const falla = Array.isArray(d.falla) && d.falla.length ? ` No cumple: ${(d.falla as string[]).join(', ')}.` : '';
     return `Almacén RECHAZÓ el camión: ${String(d.motivo_rechazo ?? '')}.${falla}`;
   }
-  if (d.accion === 'carga_cerrada') return `Almacén cerró la carga con el precinto ${String(d.precinto)}.`;
-  if (d.accion === 'precinto_corregido') return `Se corrigió el precinto: ${String(d.precinto_anterior ?? '—')} → ${String(d.precinto)}.`;
+  if (d.accion === 'carga_cerrada') {
+    const varios = Array.isArray(d.precintos) && d.precintos.length > 1;
+    return `Almacén cerró la carga con ${varios ? 'los precintos' : 'el precinto'} ${String(d.precinto)}${d.muestra ? ` y la muestra testigo ${String(d.muestra)}` : ''}.`;
+  }
+  if (d.accion === 'precinto_corregido') {
+    const quitados = Array.isArray(d.quitados) && d.quitados.length ? ` Quedaron anulados: ${(d.quitados as string[]).join(', ')}.` : '';
+    return `Se corrigió el cierre: precintos ${String(d.precinto_anterior ?? '—')} → ${String(d.precinto)}.${quitados}`;
+  }
+  if (d.accion === 'precinto_anulado') return `Almacén anuló el precinto ${String(d.precinto)}: ${String(d.nota ?? '')}. Su número ya no se puede usar.`;
+  if (d.accion === 'identidad_verificada') return 'Almacén comprobó en puerta: la placa y el chofer coinciden con los asignados.';
+  if (e.tipo === 'incidencia' && d.motivo === 'identidad_no_coincide') {
+    return `Alerta: en puerta, la placa o el chofer no coinciden con los asignados: ${String(d.nota ?? '')}.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'precinto_fuera_talonario') {
+    const lista = Array.isArray(d.precintos) ? (d.precintos as string[]).join(', ') : '';
+    return `Alerta: el precinto ${lista} no está en ningún talonario registrado.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'sin_muestra_testigo') return 'Alerta: la carga se cerró sin muestra testigo.';
+  if (e.tipo === 'incidencia' && d.motivo === 'sin_cuadrilla') return 'Alerta: la carga se cerró sin elegir la cuadrilla de estiba.';
+  if (d.accion === 'relevo_cuadrilla') {
+    return `Almacén anotó el relevo de cuadrilla: ${String(d.primera ?? '—')} cargó ${Number(d.sacos_primera ?? 0).toLocaleString('es-BO')} sacos y continuó ${String(d.cuadrilla)} (jefe ${String(d.jefe ?? '—')}).`;
+  }
+  if (d.accion === 'relevo_quitado') return `Almacén quitó el relevo de cuadrilla (${String(d.cuadrilla ?? '—')}).`;
+  if (d.accion === 'cuadrilla_asignada') {
+    return `Almacén anotó la cuadrilla de estiba: ${String(d.cuadrilla)} (jefe ${String(d.jefe ?? '—')})${d.anterior ? `, antes ${String(d.anterior)}` : ''}.`;
+  }
+  if (d.accion === 'sacos_contados') {
+    const rotos = Number(d.rotos ?? 0) > 0 ? ` (${String(d.rotos)} rotos repuestos del lote ${String(d.lote_repuesto ?? '—')})` : '';
+    return `Almacén contó ${cifraEs(d.contados)} sacos o big bags cargados${rotos}.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'sacos_diferencia') {
+    return `Alerta: se contaron ${cifraEs(d.contados)} sacos, pero los lotes del camión suman ${cifraEs(d.lotes)}.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'tara_anomala') {
+    const pct = Number(d.diferencia_pct);
+    return `Alerta: la tara (${cifraEs(d.tara_kg)} kg) está ${String(Math.abs(pct)).replace('.', ',')} % ${pct > 0 ? 'por encima' : 'por debajo'} de la habitual de este camión (${cifraEs(d.habitual_kg)} kg, ${String(d.viajes)} viajes). Revise si lleva algo más o si cambió el semirremolque.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'sobrepeso') {
+    return `Alerta: el peso bruto (${cifraEs(d.bruto_kg)} kg) pasa el máximo del vehículo (${cifraEs(d.maximo_kg)} kg) por ${cifraEs(d.exceso_kg)} kg${d.dentro_tolerancia ? ', dentro de la tolerancia legal del 3 %' : ', fuera de la tolerancia legal del 3 %'}.`;
+  }
   if (e.tipo === 'incidencia' && d.motivo === 'liberado_por_excepcion') {
     return `El administrador liberó el camión por excepción (sin inspección o sin carga cerrada): ${String(d.nota ?? '')}.`;
+  }
+  if (e.tipo === 'incidencia' && d.motivo === 'lote_no_liberado') {
+    return `Alerta: se cargó el lote ${String(d.lote)} que está ${String(d.situacion ?? 'sin liberar')} (modo alerta).`;
   }
   if (e.tipo === 'incidencia' && d.motivo === 'salio_sin_inspeccion') {
     const faltan = Array.isArray(d.faltan) ? (d.faltan as string[]) : [];
@@ -278,7 +323,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const idsFabrica = asignaciones.filter((a) => (a.tramo ?? 1) === 1).map((a) => a.id);
   const [{ data: lotesData }, { data: balanzaData }, { data: permisos }, { data: tolData }, etaRes] = await Promise.all([
     idsFabrica.length
-      ? supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, producto:productos(nombre)')
+      ? supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, lote_producido_id, producto:productos(nombre)')
           .in('asignacion_id', idsFabrica).order('creado_en')
       : Promise.resolve({ data: [] }),
     idsFabrica.length
@@ -296,6 +341,11 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
       .find((b) => b.id === asigId) ?? { ticket_balanza: null, peso_bruto_kg: null, tara_kg: null };
   const editaCarga = permisos.registraCarga;
   const { inspecciones, cierres, obligatoria } = await cargarInspecciones(supabase, idsFabrica);
+  // B3: lotes con saldo del producto de la misión, para cargar desde el inventario.
+  const enFabricaAlguno = asignaciones.some((a) => (a.tramo ?? 1) === 1 && a.etapa === 'programado');
+  const inventario = editaCarga && enFabricaAlguno
+    ? { ...(await cargarDisponibles(supabase, mision.producto_id ?? null)), hoy: hoyBolivia() }
+    : undefined;
   // Prueba de entrega de los camiones del último tramo (null si la base aún no la tiene).
   const idsFinales = asignaciones.filter((a) => !intermedio(a.id) && a.etapa === 'entregado').map((a) => a.id);
   // Conteo en el transbordo: recepción (tramos intermedios) y conteo con lotes (tramos 2 y 3).
@@ -566,6 +616,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             productoMision={m.producto_id}
             puedeEditar={editaCarga}
             tolerancia={toleranciaLotes}
+            inventario={a.etapa === 'programado' ? inventario : undefined}
           />
         )}
         {pruebas && a.etapa === 'entregado' && !intermedio(a.id) && (() => {
@@ -616,8 +667,14 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             <div className="datos-viaje">
               {recorrido.length > 1 && <span>Recorrido: <strong>{Math.round(km)} km</strong></span>}
               {ruta && (
-                <span title={`Ruta aprobada de ${Math.round(ruta.distancia_km)} km`}>
+                <span title={ruta.tipo === 'encadenada'
+                  ? `Unión de ${ruta.partes?.length ?? 2} rutas aprobadas, ${Math.round(ruta.distancia_km)} km`
+                  : ruta.tipo === 'aproximada'
+                    ? `Ruta aprobada de ${Math.round(ruta.distancia_km)} km; su origen o destino está a menos de 30 km del de esta misión`
+                    : `Ruta aprobada de ${Math.round(ruta.distancia_km)} km`}>
                   Ruta: <strong>{ruta.nombre}</strong>
+                  {ruta.tipo === 'encadenada' && <> (unida)</>}
+                  {ruta.tipo === 'aproximada' && <> (aproximada)</>}
                 </span>
               )}
               {ruta && av?.avance_pct !== null && av?.avance_pct !== undefined && (
@@ -762,7 +819,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                   ? <>Tarifa {t.origen === 'directo' ? 'anotada en este camión' : 'de la solicitud'}: {textoTarifa({ tarifa: Number(t.tarifa), tarifa_tipo: t.tarifa_tipo, moneda: t.moneda }, tiposTarifa)}{faltaPeso ? ' (falta el peso para calcularla)' : ''}.</>
                   : 'Este camión no tiene tarifa: anótela abajo.'}
                 {t?.origen === 'directo' && sol ? ` Reemplaza la tarifa de la solicitud (${textoTarifa({ tarifa: Number(sol.tarifa), tarifa_tipo: sol.tarifa_tipo, moneda: sol.moneda }, tiposTarifa)}).` : ''}
-                {' '}Lo ven administración, logística y gerencia. Dólares a {tipoCambio.toLocaleString('es-BO')} Bs.
+                {' '}Lo ven administración, logística y gerencia. Se paga en bolivianos; los $us son referencia a {tipoCambio.toLocaleString('es-BO')} Bs por dólar (tipo de cambio de hoy).
               </p>
               {conCostoDirecto && (
                 <>
@@ -780,7 +837,6 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                       <label>Moneda
                         <select name="moneda" defaultValue={d?.moneda ?? 'BOB'}>
                           <option value="BOB">Bolivianos</option>
-                          <option value="USD">Dólares</option>
                         </select>
                       </label>
                     </div>
@@ -795,7 +851,6 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                   <label>Moneda
                     <select name="moneda" defaultValue={aj?.moneda ?? 'BOB'}>
                       <option value="BOB">Bolivianos</option>
-                      <option value="USD">Dólares</option>
                     </select>
                   </label>
                   <label>Motivo<input name="motivo" maxLength={200} defaultValue={aj?.motivo ?? ''} placeholder="Ej. estadía de 1 día en frontera" /></label>

@@ -22,7 +22,7 @@ export default async function PaginaOperacion({ searchParams }: { searchParams: 
     cargarMetas(),
     supabase.from('clientes').select('id, razon_social').order('razon_social'),
     supabase.from('transportistas').select('id, razon_social').order('razon_social'),
-    supabase.from('productos').select('id, nombre').order('nombre'),
+    supabase.from('productos').select('id, nombre').eq('tipo_material', 'terminado').order('nombre'),
     consultarPermisos(supabase),
   ]);
   const anterior = periodoAnterior(filtros);

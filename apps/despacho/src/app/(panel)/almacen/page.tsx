@@ -9,8 +9,12 @@ import { hoyBolivia } from '@/lib/reportes';
 import { salidasDeFabrica } from '@/lib/salidasServidor';
 import { diaBo, ESPERA_AMARILLA_MIN, ESPERA_ROJA_MIN, formatoEspera, horaBo, llegadaEfectiva, minutosEntre } from '@/lib/patio';
 import RelojEspera from '@/componentes/RelojEspera';
+import { nombrePresentacion, TOLERANCIA_LOTES_PCT } from '@/lib/lotes';
+import { TIPO_DOCUMENTO, type ItemExpediente } from '@/lib/documentos';
 
 import TarjetaCamionAlmacen, { type CamionFabrica } from '@/componentes/TarjetaCamionAlmacen';
+import ChipPrioridad from '@/componentes/ChipPrioridad';
+import { porPrioridad, rangoPrioridad } from '@/lib/pedidos';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +35,7 @@ type FilaFabrica = CamionFabrica & {
   llegada_fabrica: string | null;
   conductor: { nombre: string; telefono?: string | null } | null;
   solicitud: Uno<{ presentacion: string | null }>;
-  mision: CamionFabrica['mision'] & { envio: Uno<{ presentacion: string | null; fecha_carga_planificada: string | null }> };
+  mision: CamionFabrica['mision'] & { envio: Uno<{ pedido_id?: string | null; presentacion: string | null; fecha_carga_planificada: string | null }>; producto: Uno<{ nombre: string; presentacion: string | null }> };
 };
 
 type Salida = {
@@ -40,7 +44,7 @@ type Salida = {
   mision: { codigo: string; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
 };
 
-const SELECT_FABRICA = 'id, mision_id, kg_lotes, toneladas_cargadas, ticket_balanza, peso_bruto_kg, llegada_fabrica, solicitud:solicitudes_camiones(presentacion), mision:misiones(codigo, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre), envio:programa_envios(presentacion, fecha_carga_planificada)), vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono), transportista:transportistas(razon_social)';
+const SELECT_FABRICA = 'id, mision_id, kg_lotes, toneladas_cargadas, ticket_balanza, peso_bruto_kg, llegada_fabrica, solicitud:solicitudes_camiones(presentacion), mision:misiones(codigo, cliente:clientes(razon_social), destino:ubicaciones!misiones_destino_id_fkey(nombre), envio:programa_envios(pedido_id, presentacion, fecha_carga_planificada), producto:productos(nombre, presentacion)), vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono), transportista:transportistas(razon_social)';
 
 /** Hora de presentación del camión (la de su pedido al transportista o la del envío). */
 function presentacionDe(c: FilaFabrica): string | null {
@@ -65,13 +69,42 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
     consultarPermisos(supabase),
     supabase.from('asignaciones').select(SELECT_FABRICA)
       .eq('etapa', 'programado').eq('tramo', 1).order('creado_en').limit(200),
-    supabase.from('configuracion').select('clave, valor').in('clave', ['almacen_espera_amarilla_min', 'almacen_espera_roja_min']),
+    supabase.from('configuracion').select('clave, valor').in('clave', ['almacen_espera_amarilla_min', 'almacen_espera_roja_min', 'lotes_tolerancia_pct']),
     salidasDeFabrica(supabase, hoy, hoy),
   ]);
   const amarilla = numeroConfig((config ?? []) as { clave: string; valor: unknown }[], 'almacen_espera_amarilla_min', ESPERA_AMARILLA_MIN);
   const roja = numeroConfig((config ?? []) as { clave: string; valor: unknown }[], 'almacen_espera_roja_min', ESPERA_ROJA_MIN);
+  const tolerancia = numeroConfig((config ?? []) as { clave: string; valor: unknown }[], 'lotes_tolerancia_pct', TOLERANCIA_LOTES_PCT);
   const camiones = (data ?? []) as unknown as FilaFabrica[];
-  const { inspecciones, cierres, obligatoria } = await cargarInspecciones(supabase, camiones.map((c) => c.id));
+  const ids = camiones.map((c) => c.id);
+  const idsMision = [...new Set(camiones.map((c) => c.mision_id))];
+  const [{ inspecciones, cierres, obligatoria }, { data: lotesData }, expedientes] = await Promise.all([
+    cargarInspecciones(supabase, ids),
+    ids.length ? supabase.from('cargas_lote').select('asignacion_id, presentacion, unidades, producto:productos(nombre)').in('asignacion_id', ids) : Promise.resolve({ data: [] }),
+    Promise.all(idsMision.map(async (m) => {
+      const { data: exp, error } = await supabase.rpc('expediente_mision', { p_mision: m });
+      return [m, error ? [] : ((exp ?? []) as ItemExpediente[])] as const;
+    })),
+  ]);
+  const expedienteDe = new Map(expedientes);
+  type LoteFila = { asignacion_id: string; presentacion: string; unidades: number | null; producto: Uno<{ nombre: string }> };
+  const lotes = (lotesData ?? []) as unknown as LoteFila[];
+  /** Producto y presentación (de los lotes cargados o, si aún no hay, de la misión) y sacos cargados. */
+  const cargaDe = (c: FilaFabrica) => {
+    const propios = lotes.filter((l) => l.asignacion_id === c.id);
+    const nombres = [...new Set(propios.map((l) => uno(l.producto)?.nombre).filter(Boolean))];
+    const presentaciones = [...new Set(propios.map((l) => nombrePresentacion(l.presentacion)))];
+    const prodMision = uno(c.mision?.producto ?? null);
+    const producto = nombres.length
+      ? `${nombres.join(', ')}${presentaciones.length === 1 ? ` · ${presentaciones[0]!.toLowerCase()}` : ''}`
+      : prodMision ? `${prodMision.nombre}${prodMision.presentacion ? ` · ${prodMision.presentacion.toLowerCase()}` : ''}` : null;
+    const conUnidades = propios.filter((l) => l.presentacion !== 'granel' && l.unidades != null);
+    const sacos = conUnidades.length ? conUnidades.reduce((t, l) => t + Number(l.unidades), 0) : null;
+    const faltanDocs = (expedienteDe.get(c.mision_id) ?? [])
+      .filter((e) => e.momento === 'salida_fabrica' && !e.tiene && (!e.asignacion_id || e.asignacion_id === c.id))
+      .map((e) => TIPO_DOCUMENTO[e.documento] ?? e.documento);
+    return { producto, sacos, faltanDocs: [...new Set(faltanDocs)], tolerancia };
+  };
   const estadoDe = (id: string) => {
     const c = cierres.find((x) => x.id === id);
     return c ? estadoCarga(c, inspecciones.filter((i) => i.asignacion_id === id)) : 'sin_inspeccion';
@@ -84,8 +117,17 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
   )]));
   const enPlanta = camiones.filter((c) => llegadaDe.get(c.id));
   const sinLlegar = camiones.filter((c) => !llegadaDe.get(c.id));
+  // Prioridad del pedido de cada camión: urgente y alta se cargan primero (aprobado por Ronald el 2026-12-02).
+  const pedidoDe = (c: FilaFabrica) => uno(c.mision?.envio ?? null)?.pedido_id ?? null;
+  const idsPedido = [...new Set(camiones.map(pedidoDe).filter((x): x is string => !!x))];
+  const { data: prioData } = idsPedido.length
+    ? await supabase.from('pedidos').select('id, prioridad, prioridad_motivo').in('id', idsPedido)
+    : { data: [] };
+  const prioridades = new Map(((prioData ?? []) as { id: string; prioridad: string | null; prioridad_motivo: string | null }[])
+    .map((x) => [x.id, { prioridad: x.prioridad, motivo: x.prioridad_motivo }]));
+  const prioridadDe = (c: FilaFabrica) => { const id = pedidoDe(c); return id ? prioridades.get(id) : undefined; };
   const porLlegarHoy = sinLlegar.filter((c) => { const d = diaEsperado(c); return !d || d <= hoy; })
-    .sort((a, b) => (presentacionDe(a) ?? '9').localeCompare(presentacionDe(b) ?? '9'));
+    .sort(porPrioridad((c) => prioridadDe(c)?.prioridad, (a, b) => (presentacionDe(a) ?? '9').localeCompare(presentacionDe(b) ?? '9')));
   const proximos = sinLlegar.length - porLlegarHoy.length;
 
   // Camiones que salieron hoy de fábrica.
@@ -107,10 +149,12 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
   const cuenta = (g: Grupo) => enPlanta.filter((c) => GRUPOS[g].estados.includes(estadoDe(c.id))).length;
   const ahora = Date.now();
   const espera = (c: FilaFabrica) => minutosEntre(llegadaDe.get(c.id)!.hora, ahora);
-  // Primero el que más espera; los listos para salir al final.
+  // Los listos para salir al final; antes, por prioridad del pedido (urgente, alta, normal) y luego el que más espera.
   const ordenados = [...enPlanta]
     .filter((c) => !ver || GRUPOS[ver].estados.includes(estadoDe(c.id)))
-    .sort((a, b) => Number(estadoDe(a.id) === 'cerrada') - Number(estadoDe(b.id) === 'cerrada') || espera(b) - espera(a)
+    .sort((a, b) => Number(estadoDe(a.id) === 'cerrada') - Number(estadoDe(b.id) === 'cerrada')
+      || rangoPrioridad(prioridadDe(a)?.prioridad) - rangoPrioridad(prioridadDe(b)?.prioridad)
+      || espera(b) - espera(a)
       || ORDEN.indexOf(estadoDe(a.id)) - ORDEN.indexOf(estadoDe(b.id)));
   const puedeVer = permisos.registraCarga;
 
@@ -120,6 +164,11 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
         <div>
           <h1>Almacén</h1>
           <p>Camiones de hoy en fábrica. Cada uno pasa por cuatro pasos: inspección, lotes, balanza y precinto.</p>
+        </div>
+        <div className="acciones-almacen no-imprimir">
+          <Link href="/lotes" className="boton secundario">Inventario de lotes</Link>
+          <Link href="/almacen/precintos" className="boton secundario">Precintos y muestras</Link>
+          <Link href="/almacen/estiba" className="boton secundario">Estiba</Link>
         </div>
       </div>
 
@@ -172,7 +221,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
                 <li key={c.id}>
                   <span className="placa-tabla placa-almacen">{c.vehiculo?.placa ?? 'Sin placa'}</span>
                   <span className="por-llegar-datos">
-                    <span><strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> → {c.mision?.destino?.nombre ?? '—'} · {c.conductor?.nombre ?? 'sin chofer'}</span>
+                    <span><strong>{c.mision?.cliente?.razon_social ?? 'Sin cliente'}</strong> <ChipPrioridad prioridad={prioridadDe(c)?.prioridad} titulo={prioridadDe(c)?.motivo} /> → {c.mision?.destino?.nombre ?? '—'} · {c.conductor?.nombre ?? 'sin chofer'}</span>
                     <span className="por-llegar-hora">
                       {p ? <>Presentación {diaBo(p) === hoy ? horaBo(p) : `${diaBo(p).slice(8)}/${diaBo(p).slice(5, 7)} ${horaBo(p)}`}</> : 'Sin hora de presentación'}
                       {retraso > 0 && <strong className="retraso"> · {formatoEspera(retraso)} de retraso</strong>}
@@ -244,7 +293,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
             const estado = estadoDe(c.id);
             return <TarjetaCamionAlmacen key={c.id} camion={c} estado={estado} cierre={cierres.find((x) => x.id === c.id)}
               aprobada={inspecciones.some((i) => i.asignacion_id === c.id && i.resultado === 'aprobado')}
-              espera={{ ...llegadaDe.get(c.id)!, amarilla, roja }} />;
+              espera={{ ...llegadaDe.get(c.id)!, amarilla, roja }} carga={cargaDe(c)} prioridad={prioridadDe(c)} />;
           })}
         </ul>
       )}

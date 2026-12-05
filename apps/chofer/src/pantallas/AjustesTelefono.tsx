@@ -9,7 +9,7 @@ import { MARCA } from '@reynales/shared';
 import { Boton } from '../componentes';
 import { e, F } from '../estilos';
 import { pedirPermisos } from '../rastreo';
-import { versionApp } from '../telefono';
+import { hayInternet, versionApp } from '../telefono';
 
 // Consejos según la marca: muchas marcas cierran apps en segundo plano para ahorrar batería.
 const CONSEJOS: Record<string, string> = {
@@ -31,6 +31,8 @@ interface Revision {
   /** null = este teléfono no permite comprobarlo. */
   bateria: boolean | null;
   notificaciones: boolean | null;
+  /** Conexión a internet (datos móviles o Wi-Fi). null = no se pudo saber. */
+  internet: boolean | null;
 }
 
 const pideNotificaciones = Platform.OS === 'android' && Number(Platform.Version) >= 33;
@@ -48,7 +50,8 @@ async function revisar(): Promise<Revision> {
   if (pideNotificaciones) {
     notificaciones = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => null);
   }
-  return { gps, ubicacion: fondo?.status === 'granted', bateria, notificaciones };
+  const internet = await hayInternet();
+  return { gps, ubicacion: fondo?.status === 'granted', bateria, notificaciones, internet };
 }
 
 function Paso({
@@ -139,6 +142,11 @@ export default function AjustesTelefono({
     await actualizar();
   }
 
+  async function abrirDatos() {
+    await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.WIRELESS_SETTINGS).catch(() => Linking.openSettings());
+    await actualizar();
+  }
+
   async function permitirNotificaciones() {
     const res = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => null);
     if (res === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN || res === PermissionsAndroid.RESULTS.DENIED) await Linking.openSettings();
@@ -183,6 +191,15 @@ export default function AjustesTelefono({
           {consejo && r.bateria !== null && (
             <Text style={e.textoChico}>En {Device.manufacturer}, revise también: {consejo}</Text>
           )}
+          {r.internet !== null && (
+            <Paso
+              ok={r.internet}
+              titulo="Datos móviles"
+              detalle="El teléfono no tiene internet. Encienda los datos móviles antes de salir: sin datos, despacho no ve su camión."
+              boton="Abrir ajustes de datos"
+              alTocar={() => void abrirDatos()}
+            />
+          )}
           {r.notificaciones !== null && (
             <Paso
               ok={r.notificaciones}
@@ -202,7 +219,7 @@ export default function AjustesTelefono({
           <Boton texto="Continuar" onPress={alContinuar} deshabilitado={!obligatoriosListos || bateriaFalta} />
           {obligatoriosListos && bateriaFalta && (
             <Pressable onPress={alContinuar} accessibilityRole="button" style={{ paddingVertical: 12, alignItems: 'center' }}>
-              <Text style={[e.etiqueta, { textDecorationLine: 'underline' }]}>Continuar sin quitar el ahorro (el rastreo puede cortarse)</Text>
+              <Text style={[e.etiqueta, { textDecorationLine: 'underline' }]}>Continuar sin quitar el ahorro (despacho será avisado)</Text>
             </Pressable>
           )}
           <Boton texto="Volver" variante="cafe" onPress={alVolver} />

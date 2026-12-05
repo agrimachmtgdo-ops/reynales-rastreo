@@ -3,6 +3,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { verDocumentosCliente, type DocumentoCliente, type EntregaCliente } from '@/app/seguimiento/[token]/acciones';
 import { formatoHora } from '@/lib/tipos';
 import IconoSeguimiento from './IconoSeguimiento';
+import ListaEmpaque from './ListaEmpaque';
+import type { HojaEmpaque } from '@/lib/empaque';
+import type { DatosHojaCoa } from '@/lib/coa';
+import HojaCoa from './HojaCoa';
 
 const NOMBRE_DOC: Record<string, string> = {
   factura: 'Factura', guia: 'Guía de remisión', dex: 'DEX', certificado_origen: 'Certificado de origen',
@@ -25,6 +29,8 @@ export default function DocumentosCliente({
   const [aceptado, setAceptado] = useState<string | null>(null);
   const [docs, setDocs] = useState<DocumentoCliente[] | null>(null);
   const [entregas, setEntregas] = useState<EntregaCliente[]>([]);
+  const [empaques, setEmpaques] = useState<HojaEmpaque[]>([]);
+  const [coas, setCoas] = useState<DatosHojaCoa[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [visor, setVisor] = useState<DocumentoCliente | null>(null);
@@ -46,6 +52,8 @@ export default function DocumentosCliente({
       setAceptado(conPin);
       setDocs(r.documentos);
       setEntregas(r.entregas);
+      setEmpaques(r.empaques);
+      setCoas(r.coas);
       return r.documentos;
     }
     setAceptado(null);
@@ -126,6 +134,26 @@ export default function DocumentosCliente({
               })}
             </ul>
           )}
+          {empaques.length > 0 && (
+            <div className="seg-empaques">
+              {empaques.map((h) => (
+                <details key={h.asignacion_id}>
+                  <summary>Lista de empaque · {h.placa ?? 'camión'}</summary>
+                  <ListaEmpaque h={h} zona={zona} />
+                </details>
+              ))}
+            </div>
+          )}
+          {coas.length > 0 && (
+            <div className="seg-empaques">
+              {coas.map((c) => (
+                <details key={c.lote.id}>
+                  <summary>Certificado de análisis · lote {c.lote.codigo}</summary>
+                  <HojaCoa datos={c} />
+                </details>
+              ))}
+            </div>
+          )}
           {generales.length > 0 ? (
             <ul className="seg-docs">
               {generales.map((d) => (
@@ -135,7 +163,7 @@ export default function DocumentosCliente({
                 </li>
               ))}
             </ul>
-          ) : <p className="ayuda">Todavía no hay documentos cargados para este envío.</p>}
+          ) : empaques.length + coas.length === 0 && <p className="ayuda">Todavía no hay documentos cargados para este envío.</p>}
           <p className="ayuda">Los documentos se muestran solo para consulta.</p>
         </>
       )}

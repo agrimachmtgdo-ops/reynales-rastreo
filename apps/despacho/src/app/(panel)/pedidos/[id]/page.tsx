@@ -6,11 +6,14 @@ import EditorPrograma from '@/componentes/EditorPrograma';
 import { Req } from '@/componentes/Obligatorio';
 import { formatoHora } from '@/lib/tipos';
 import {
-  CAUSAS, ESTADO_ENVIO, ESTADO_PEDIDO, formatoFecha, formatoToneladas, NOMBRE_HITO, nombreCausa, plural, resumenDespacho, sumarDias,
+  CAUSAS, COLUMNAS_DESPACHO, ESTADO_ENVIO, ESTADO_PEDIDO, formatoFecha, formatoToneladas, NOMBRE_HITO, NOMBRE_PRIORIDAD, nombreCausa, plural, PRIORIDADES, resumenDespacho, sumarDias, TOPE_URGENTES, type Prioridad,
   toneladasVivas, type CamionDespacho, type EnvioPedido,
 } from '@/lib/pedidos';
 import { nombresComerciales } from '@/lib/pedidosServidor';
-import { cambiarFechaCarga, cancelarEnvio, cancelarPedido, confirmarPedido, reprogramarEnvio } from '../acciones';
+import { calcularPedido } from '@/lib/cartera';
+import { cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, confirmarPedido, reprogramarEnvio } from '../acciones';
+import ChipPrioridad from '@/componentes/ChipPrioridad';
+import SeccionComercialPedido from '@/componentes/SeccionComercialPedido';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,11 +25,11 @@ interface Cambio {
 
 const opcionesCausa = CAUSAS.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>);
 
-export default async function PaginaPedido({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ cambiar?: string }> }) {
+export default async function PaginaPedido({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ cambiar?: string; aviso?: string }> }) {
   const { id } = await params;
-  const { cambiar } = await searchParams;
+  const { cambiar, aviso } = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: p }, { data: cambiosData }, comerciales] = await Promise.all([
+  const [{ data: p }, { data: cambiosData }, comerciales, { data: prioridadesData }, { data: urgentesData }] = await Promise.all([
     supabase.from('pedidos')
       .select('*, cliente:clientes(razon_social, nit_ruc), destino:ubicaciones(nombre, ciudad, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_comprometida, entrega_vigente, estado, camiones_necesarios)')
       .eq('id', id).maybeSingle(),
@@ -35,8 +38,18 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
       .eq('envio.pedido_id', id)
       .order('creado_en', { ascending: false }),
     nombresComerciales(),
+    // Historial de prioridad (si la migración aún no está aplicada, la consulta falla y queda vacío).
+    supabase.from('cambios_prioridad').select('id, anterior, nueva, motivo, usuario_nombre, creado_en').eq('pedido_id', id).order('creado_en', { ascending: false }),
+    supabase.from('pedidos').select('id').eq('prioridad', 'urgente').in('estado', ['borrador', 'confirmado', 'en_ejecucion']),
   ]);
   if (!p) notFound();
+  const historialPrioridad = (prioridadesData ?? []) as { id: string; anterior: string; nueva: string; motivo: string | null; usuario_nombre: string | null; creado_en: string }[];
+  const otrosUrgentes = ((urgentesData ?? []) as { id: string }[]).filter((x) => x.id !== id).length;
+  const conPrioridad = typeof p.prioridad === 'string';
+  const ultimoCambio = historialPrioridad[0];
+  const textoUltimoCambio = ultimoCambio
+    ? `Último cambio: ${nombreCorto(ultimoCambio.anterior)} → ${nombreCorto(ultimoCambio.nueva)} · ${ultimoCambio.usuario_nombre ?? 'sin nombre'} · ${formatoHora(ultimoCambio.creado_en)}`
+    : 'Sin cambios de prioridad desde que se creó el pedido.';
   const [{ data: puede }, { data: programa }] = await Promise.all([
     supabase.rpc('puede_editar_pedidos', { p_cliente: p.cliente_id }),
     supabase.rpc('puede_programar', { p_cliente: p.cliente_id }),
@@ -45,6 +58,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const planificados = todos.filter((e) => e.estado === 'planificado');
   const cambios = (cambiosData ?? []) as unknown as Cambio[];
   const abierto = p.estado === 'confirmado' || p.estado === 'en_ejecucion';
+  const puedeCambiarPrioridad = !!programa && (p.estado === 'borrador' || abierto);
   const editable = !!puede;
   const programable = !!programa && (p.estado === 'borrador' || abierto);
   // Los planificados se editan en el editor; la tabla muestra los demás (o todos, si no puede programar).
@@ -53,10 +67,10 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const ultima = todos.filter((e) => e.estado !== 'cancelado').map((e) => e.entrega_vigente).sort().at(-1);
   const cambiables = !!programa && abierto && envios.some((e) => e.estado === 'pendiente' || e.estado === 'en_curso');
-  // Lo despachado por envío (camiones del tramo 1 de la misión de cada envío).
+  // Lo despachado por envío (camiones de todos los tramos de la misión de cada envío).
   const idsEnvio = todos.filter((e) => e.estado !== 'planificado' && e.estado !== 'cancelado').map((e) => e.id);
   const { data: camData } = idsEnvio.length
-    ? await supabase.from('asignaciones').select('etapa, toneladas_cargadas, mision:misiones!inner(envio_id)').eq('tramo', 1).in('mision.envio_id', idsEnvio)
+    ? await supabase.from('asignaciones').select(`${COLUMNAS_DESPACHO}, mision:misiones!inner(envio_id)`).in('mision.envio_id', idsEnvio)
     : { data: [] };
   const camionesPorEnvio = new Map<string, CamionDespacho[]>();
   for (const c of (camData ?? []) as unknown as (CamionDespacho & { mision: { envio_id: string } | null })[]) {
@@ -68,10 +82,21 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const pedidas = Number(p.toneladas);
   const enviadas = vivos.reduce((t, e) => t + (despacho.get(e.id)?.enviadas ?? 0), 0);
   const entregadas = vivos.reduce((t, e) => t + (despacho.get(e.id)?.entregadas ?? 0), 0);
-  const sinPeso = vivos.reduce((t, e) => t + (despacho.get(e.id)?.sinPeso ?? 0), 0);
+  const estimados = vivos.reduce((t, e) => t + (despacho.get(e.id)?.estimados ?? 0), 0);
   const saldoPedido = Math.max(0, pedidas - enviadas);
   const sinProgramar = Math.max(0, pedidas - confirmadas);
   const pctDe = (t: number) => (pedidas > 0 ? Math.min(100, (t / pedidas) * 100) : 0);
+  // Riesgo del pedido con las mismas reglas que la lista de Pedidos y Reportes → Cartera.
+  const { riesgos } = calcularPedido({
+    id: p.id, codigo: p.codigo, orden_compra: p.orden_compra, estado: p.estado, incoterm: p.incoterm,
+    toneladas: pedidas, entrega_hasta: p.entrega_hasta, cliente_id: p.cliente_id, cliente: p.cliente?.razon_social ?? '',
+    producto: p.producto, destino: p.destino?.nombre ?? '',
+    envios: todos.map((e) => ({
+      id: e.id, numero: e.numero, toneladas: Number(e.toneladas), fecha_carga_planificada: e.fecha_carga_planificada,
+      entrega_vigente: e.entrega_vigente, estado: e.estado, camiones_necesarios: e.camiones_necesarios ?? null,
+      camiones: camionesPorEnvio.get(e.id) ?? [],
+    })),
+  }, hoy);
   const sugerir = [hoy, p.entrega_desde, ultima && sumarDias(ultima, 1)].filter(Boolean).sort().at(-1) as string;
 
   return (
@@ -79,7 +104,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
       <p className="migas"><Link href="/pedidos">Pedidos</Link> › {p.codigo}</p>
       <section className="tarjeta">
         <div className="cabecera-seccion">
-          <h1 style={{ margin: 0 }}>{p.codigo} <span className={`etiqueta pedido-${p.estado}`}>{ESTADO_PEDIDO[p.estado] ?? p.estado}</span></h1>
+          <h1 style={{ margin: 0 }}>{p.codigo} <span className={`etiqueta pedido-${p.estado}`}>{ESTADO_PEDIDO[p.estado] ?? p.estado}</span> <ChipPrioridad prioridad={p.prioridad} titulo={p.prioridad_motivo} /></h1>
           {editable && p.estado === 'borrador' && (
             <div className="botones">
               <Link className="boton secundario" href={`/pedidos/${id}/editar`}>Editar</Link>
@@ -88,7 +113,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
         </div>
         <div className="cifras-toneladas cifras-pedido">
           <div><span>Pedidas</span><strong>{formatoToneladas(pedidas)}</strong><small>{p.entrega_desde ? `Del ${formatoFecha(p.entrega_desde)} al ${formatoFecha(p.entrega_hasta)}` : `Hasta el ${formatoFecha(p.entrega_hasta)}`}</small></div>
-          <div><span>Programadas</span><strong>{formatoToneladas(confirmadas)}</strong><small>{sinProgramar > 0 ? `Falta programar ${formatoToneladas(sinProgramar)}` : `${plural(vivos.length, 'envío', 'envíos')} confirmados`}</small></div>
+          <div><span>Programadas</span><strong>{formatoToneladas(confirmadas)}</strong><small>{sinProgramar > 0 ? `Falta programar ${formatoToneladas(sinProgramar)}` : (vivos.length === 1 ? '1 envío confirmado' : `${plural(vivos.length, 'envío', 'envíos')} confirmados`)}</small></div>
           <div><span>Enviadas</span><strong>{formatoToneladas(enviadas)}</strong><small>{formatoToneladas(entregadas)} entregadas</small></div>
           <div className={saldoPedido > 0 ? 'cifra-saldo' : 'cifra-saldo completo'}><span>Saldo por despachar</span><strong>{formatoToneladas(saldoPedido)}</strong><small>{saldoPedido > 0 ? 'Falta salir de fábrica' : 'Todo despachado'}</small></div>
         </div>
@@ -97,13 +122,19 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
           <span className="barra-entregadas" style={{ width: `${pctDe(entregadas)}%` }} />
           <span className="barra-en-camino" style={{ left: `${pctDe(entregadas)}%`, width: `${Math.min(100 - pctDe(entregadas), pctDe(Math.max(0, enviadas - entregadas)))}%` }} />
         </div>
+        {abierto && riesgos.length > 0 && (
+          <div className="mensaje-error aviso-riesgo-pedido" role="status">
+            <strong>Pedido en riesgo</strong>
+            <ul>{riesgos.map((r) => <li key={r}>{r}</li>)}</ul>
+          </div>
+        )}
         <ul className="leyenda-avance">
           <li><span className="muestra muestra-entregadas" aria-hidden="true" />Entregadas</li>
           <li><span className="muestra muestra-en-camino" aria-hidden="true" />En camino</li>
           <li><span className="muestra muestra-faltan" aria-hidden="true" />Por despachar</li>
         </ul>
-        {sinPeso > 0 && (
-          <p className="nota-estimado">{sinPeso === 1 ? '1 camión salió' : `${sinPeso} camiones salieron`} sin peso de balanza registrado: lo enviado es estimado hasta que se registre el peso.</p>
+        {estimados > 0 && (
+          <p className="nota-estimado">{estimados === 1 ? '1 camión salió' : `${estimados} camiones salieron`} sin ticket de balanza: lo enviado es estimado hasta que se registre el peso.</p>
         )}
 
         <div className="grupos-datos">
@@ -141,6 +172,65 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
           </div>
         )}
       </section>
+
+      <SeccionComercialPedido pedido={id} cliente={p.cliente_id} toneladas={pedidas} editable={editable} cancelado={p.estado === 'cancelado'} />
+
+      {conPrioridad && (
+        <section className="tarjeta tarjeta-prioridad" id="prioridad" aria-labelledby="titulo-prioridad">
+          <p className="antetitulo-prioridad">Ficha del pedido · {p.codigo}</p>
+          <h2 id="titulo-prioridad">Prioridad de despacho</h2>
+          <p className="ayuda subtitulo-prioridad">
+            {puedeCambiarPrioridad
+              ? 'También se elige al crear el pedido. Puede cambiarse mientras queden camiones por salir.'
+              : 'Urgente y alta van primero en Programa y en la cola de carga de Almacén.'}
+          </p>
+          {aviso === 'prioridad' && (
+            <div className="mensaje-error" role="alert">El pedido se guardó, pero no su prioridad. Vuelva a anotarla aquí.</div>
+          )}
+          {puedeCambiarPrioridad ? (
+            <FormularioAccion accion={cambiarPrioridad.bind(null, id)} boton="Guardar prioridad" clase="form-prioridad">
+              <fieldset className="opciones-prioridad">
+                <legend className="solo-lector">Prioridad de despacho</legend>
+                {PRIORIDADES.map((x) => (
+                  <label key={x} className={`opcion-prioridad prioridad-${x}`}>
+                    <input type="radio" name="prioridad" value={x} defaultChecked={p.prioridad === x} required />
+                    <strong>{x === 'alta' ? 'Alta' : NOMBRE_PRIORIDAD[x]}</strong>
+                    <small>{DETALLE_PRIORIDAD[x]}</small>
+                  </label>
+                ))}
+              </fieldset>
+              <label className="campo-motivo-prioridad">Motivo (obligatorio para Alta y Urgente)
+                <input name="motivo" maxLength={300} defaultValue={p.prioridad_motivo ?? ''} placeholder="Ej. fecha límite cercana y el cliente necesita el producto para su planta" />
+              </label>
+              {otrosUrgentes >= TOPE_URGENTES && p.prioridad !== 'urgente' && (
+                <p className="aviso-urgentes" role="note">Ya hay {plural(otrosUrgentes, 'pedido urgente', 'pedidos urgentes')} abiertos. Si todo es urgente, nada lo es: marque «Urgente» solo si no puede esperar.</p>
+              )}
+              <p className="ultimo-cambio-prioridad">{textoUltimoCambio}</p>
+            </FormularioAccion>
+          ) : (
+            <div className="prioridad-solo-lectura">
+              <ChipPrioridad prioridad={p.prioridad} mostrarNormal />
+              {p.prioridad !== 'normal' && p.prioridad_motivo && <span>{p.prioridad_motivo}</span>}
+              <small>{textoUltimoCambio}</small>
+            </div>
+          )}
+          {historialPrioridad.length > 1 && (
+            <details className="historial-prioridad">
+              <summary>Ver historial ({historialPrioridad.length} cambios)</summary>
+              <ul>
+                {historialPrioridad.map((h) => (
+                  <li key={h.id}>
+                    <span>{formatoHora(h.creado_en)}</span>
+                    <span>{nombreCorto(h.anterior)} → <strong>{nombreCorto(h.nueva)}</strong></span>
+                    <span>{h.motivo ?? ''}</span>
+                    <span>{h.usuario_nombre ?? ''}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
 
       <section className="tarjeta">
         <h2>Programa de envíos</h2>
@@ -302,6 +392,14 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
     </>
   );
 }
+
+/** Detalle de cada nivel en las opciones de la ficha (diseño «Prioridad del pedido - v1»). */
+const DETALLE_PRIORIDAD: Record<Prioridad, string> = {
+  normal: 'Orden por fecha de carga y llegada',
+  alta: 'Pasa adelante de los normales del día',
+  urgente: 'Primero en fábrica: Programa y Almacén lo ponen arriba',
+};
+const nombreCorto = (x: string) => (x === 'alta' ? 'Alta' : NOMBRE_PRIORIDAD[x as Prioridad] ?? x);
 
 function describirCambio(c: Cambio): string {
   const partes: string[] = [];

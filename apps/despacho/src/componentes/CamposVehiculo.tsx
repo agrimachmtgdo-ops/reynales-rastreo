@@ -1,5 +1,7 @@
 'use client';
+import { useState } from 'react';
 import { Req } from './Obligatorio';
+import { CONFIGURACIONES, FUENTE_PESO_MAXIMO, pesoReferencia } from '@/lib/pesos';
 
 type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
@@ -10,6 +12,17 @@ const MARCAS = ['Volvo', 'Scania', 'Mercedes-Benz', 'Renault', 'Volkswagen', 'In
 /** Campos del vehículo en dos secciones (Camión; Transportista). Sirve para agregar y editar. */
 export default function CamposVehiculo({ f, transportistas }: { f?: Fila; transportistas: { id: string; razon_social: string }[] }) {
   const sufijo = f ? `-${f.id}` : '';
+  const [config, setConfig] = useState(v(f, 'configuracion') ?? '');
+  const maxInicial = f?.peso_bruto_max_kg != null ? String(Number(f.peso_bruto_max_kg) / 1000).replace('.', ',') : '';
+  const [pesoMax, setPesoMax] = useState(maxInicial);
+  const referencia = pesoReferencia(config);
+  /** Al elegir la configuración se propone el máximo de la ley, salvo que ya haya uno distinto escrito a mano. */
+  const elegir = (nueva: string) => {
+    const previa = pesoReferencia(config);
+    const ref = pesoReferencia(nueva);
+    if (ref && (!pesoMax || (previa && pesoMax === String(previa / 1000)))) setPesoMax(String(ref / 1000));
+    setConfig(nueva);
+  };
   return (
     <>
       <fieldset className="seccion-form" aria-labelledby={`sec-veh${sufijo}`}>
@@ -51,6 +64,23 @@ export default function CamposVehiculo({ f, transportistas }: { f?: Fila; transp
               <span aria-hidden="true">t</span>
             </span>
             <span className="ayuda-campo" id={`ayuda-cap${sufijo}`}>En toneladas. La flota habitual carga unas 29 t.</span>
+          </label>
+          <label><span className="etiqueta-campo">Ejes</span>
+            <select name="configuracion" value={config} onChange={(e) => elegir(e.target.value)} aria-describedby={`ayuda-ejes${sufijo}`}>
+              <option value="">Sin indicar</option>
+              {CONFIGURACIONES.map((c) => <option key={c.id} value={c.id}>{c.texto} ({c.id})</option>)}
+            </select>
+            <span className="ayuda-campo" id={`ayuda-ejes${sufijo}`}>Propone el peso máximo de la ley.</span>
+          </label>
+          <label><span className="etiqueta-campo">Peso bruto máximo</span>
+            <span className="campo-unidad">
+              <input name="peso_bruto_max_t" inputMode="decimal" placeholder={referencia ? String(referencia / 1000) : '45'}
+                value={pesoMax} onChange={(e) => setPesoMax(e.target.value)} aria-describedby={`ayuda-max${sufijo}`} />
+              <span aria-hidden="true">t</span>
+            </span>
+            <span className="ayuda-campo" id={`ayuda-max${sufijo}`}>
+              {referencia ? `Referencia: ${referencia / 1000} t (${FUENTE_PESO_MAXIMO}). ` : ''}Camión más carga. Si la balanza lo pasa, queda una alerta.
+            </span>
           </label>
         </div>
       </fieldset>

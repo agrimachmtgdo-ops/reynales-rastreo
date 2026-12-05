@@ -52,3 +52,31 @@ verify_jwt = false
 # x-clave-tarea contra Vault (clave_tarea_valida, migración 20270115000100).
 [functions.retencion-fotos]
 verify_jwt = false
+
+# Recibe los avisos de WhatsApp comercial (W1). No usa sesión: exige la cabecera
+# x-clave-webhook (secreto WHATSAPP_WEBHOOK_CLAVE) o la firma de Meta (WHATSAPP_APP_SECRET).
+[functions.whatsapp-webhook]
+verify_jwt = false
+
+# Lee el tipo de cambio oficial del BCB (módulo Tipo de cambio, T1). La llama pg_cron con la
+# cabecera x-clave-tarea (Vault) o un administrador con su sesión; la función lo comprueba.
+[functions.tipo-cambio-bcb]
+verify_jwt = false
+
+# Lee los archivos semanales de importaciones de la SUNAT (Precios → Mercado, M1). La llama pg_cron
+# con la cabecera x-clave-tarea (Vault), la clave de servicio o un administrador con su sesión.
+[functions.mercado-sunat]
+verify_jwt = false
+
+[functions.mercado-analisis]
+verify_jwt = false
+
+# Baja los adjuntos de WhatsApp comercial (W1.1) cada 5 minutos. No usa sesión: comprueba la
+# cabecera x-clave-tarea contra Vault (clave_tarea_valida). Necesita el secreto D360_API_KEY.
+[functions.whatsapp-media]
+verify_jwt = false
+
+# Envía desde la bandeja de WhatsApp (W2c). Verifica la sesión ella misma (wa_puede_enviar y wa_exigir);
+# el mensaje fuera de horario lo pide pg_cron con la cabecera x-clave-tarea. Necesita D360_API_KEY.
+[functions.whatsapp-enviar]
+verify_jwt = false

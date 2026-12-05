@@ -9,6 +9,13 @@ export interface RutaDeMision {
   trazado_vencido: boolean;
   distancia_km: number;
   duracion_min: number;
+  /**
+   * directa: ruta aprobada del mismo origen y destino; aproximada: sus extremos están a menos de 30 km;
+   * encadenada: dos rutas aprobadas unidas en una ubicación (el id no existe en la tabla de rutas).
+   */
+  tipo?: 'directa' | 'aproximada' | 'encadenada';
+  /** Rutas aprobadas que la forman, en orden. */
+  partes?: string[];
   /** [[lon, lat]] (GeoJSON). */
   coordenadas: [number, number][] | null;
 }

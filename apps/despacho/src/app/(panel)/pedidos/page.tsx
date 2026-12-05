@@ -1,54 +1,65 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
-import { ESTADO_PEDIDO, formatoFecha, inicialesCliente, tono, formatoToneladas, plural, proximaEntrega, TONELADAS_POR_CAMION, toneladasVivas } from '@/lib/pedidos';
+import ChipPrioridad from '@/componentes/ChipPrioridad';
+import PestanasPedidos from '@/componentes/PestanasPedidos';
+import { COLUMNAS_DESPACHO, ESTADO_PEDIDO, formatoFecha, inicialesCliente, tono, formatoToneladas, plural, porPrioridad, TONELADAS_POR_CAMION, type CamionDespacho } from '@/lib/pedidos';
+import { calcularPedido, type CalculoPedido } from '@/lib/cartera';
 
 import { permisosPedidos } from '@/lib/pedidosServidor';
 
 export const dynamic = 'force-dynamic';
 
 interface FilaPedido {
+  prioridad?: string | null; prioridad_motivo?: string | null;
   id: string; codigo: string; orden_compra: string | null; producto: string; incoterm: string; estado: string; creado_en: string;
   toneladas: number; entrega_hasta: string;
   cliente: { razon_social: string } | null;
   destino: { nombre: string; pais: string } | null;
-  envios: { toneladas: number; entrega_vigente: string; entrega_comprometida: string | null; estado: string }[];
+  cliente_id: string;
+  envios: { id: string; numero: number; toneladas: number; fecha_carga_planificada: string | null; entrega_vigente: string; estado: string; camiones_necesarios: number | null }[];
 }
 
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 /** Días entre hoy y una fecha (AAAA-MM-DD); negativo si ya pasó. */
 const diasHasta = (fecha: string, desde: string) => Math.round((Date.parse(`${fecha}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 86400000);
-const ESTADOS_FILTRO: [string, string][] = [['', 'Abiertos'], ['borrador', 'Borradores'], ['cumplido', 'Cumplidos'], ['todos', 'Todos']];
+const ESTADOS_FILTRO: [string, string][] = [['', 'Abiertos'], ['riesgo', 'En riesgo'], ['prioridad', 'Prioritarios'], ['borrador', 'Borradores'], ['cumplido', 'Cumplidos'], ['todos', 'Todos']];
+const ABIERTOS = ['borrador', 'confirmado', 'en_ejecucion'];
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Día de la semana de una fecha AAAA-MM-DD («Viernes»). */
 const diaSemana = (f: string) => mayuscula(new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'long', timeZone: 'UTC' }));
-/** «Vie 4 dic» para la tarjeta de próxima entrega. */
+/** «Jue 3 dic» para la tarjeta de próxima carga. */
 const fechaCorta = (f: string) => {
   const d = new Date(`${f}T12:00:00Z`);
   const dia = d.toLocaleDateString('es-BO', { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
   const mes = d.toLocaleDateString('es-BO', { month: 'short', timeZone: 'UTC' }).replace('.', '');
   return `${mayuscula(dia)} ${d.getUTCDate()} ${mes}`;
 };
+/** Toneladas sin decimales para las tarjetas («931 t»). */
+const redondo = (t: number) => formatoToneladas(Math.round(t));
 const textoPlazo = (d: number) => d < 0 ? `vencida hace ${-d} ${-d === 1 ? 'día' : 'días'}` : d === 0 ? 'vence hoy' : d === 1 ? 'mañana' : `en ${d} días`;
 
-/** Pedidos de clientes con su programa de envíos. */
+/** Pedidos de clientes: avance real (lo que salió de fábrica y lo entregado), saldo por enviar y riesgo. */
 export default async function PaginaPedidos({ searchParams }: { searchParams: Promise<{ estado?: string; cliente?: string; q?: string }> }) {
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
   let consulta = supabase.from('pedidos')
-    .select('id, codigo, orden_compra, producto, incoterm, estado, creado_en, toneladas, entrega_hasta, cliente:clientes(razon_social), destino:ubicaciones(nombre, pais), envios:programa_envios(toneladas, entrega_vigente, entrega_comprometida, estado)')
+    .select('id, codigo, orden_compra, producto, incoterm, estado, prioridad, prioridad_motivo, creado_en, toneladas, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
     .order('creado_en', { ascending: false })
     .limit(200);
-  // Por defecto se ven los abiertos; «Todos» incluye cumplidos y cancelados.
-  if (sp.estado && sp.estado !== 'todos') consulta = consulta.eq('estado', sp.estado);
-  else if (!sp.estado) consulta = consulta.in('estado', ['borrador', 'confirmado', 'en_ejecucion']);
+  // Por defecto se ven los abiertos («En riesgo» filtra los abiertos después); «Todos» incluye cumplidos y cancelados.
+  const verRiesgo = sp.estado === 'riesgo';
+  const verPrioridad = sp.estado === 'prioridad';
+  if (sp.estado && sp.estado !== 'todos' && !verRiesgo && !verPrioridad) consulta = consulta.eq('estado', sp.estado);
+  else if (!sp.estado || verRiesgo || verPrioridad) consulta = consulta.in('estado', ABIERTOS);
+  if (verPrioridad) consulta = consulta.in('prioridad', ['urgente', 'alta']);
   if (sp.cliente) consulta = consulta.eq('cliente_id', sp.cliente);
   const q = sp.q?.trim();
   const patron = q?.replace(/[%,()*]/g, '');
   if (patron) consulta = consulta.or(`codigo.ilike.%${patron}%,orden_compra.ilike.%${patron}%,producto.ilike.%${patron}%`);
 
-  const [{ data, error }, { data: clientes }, { puedeCargar }] = await Promise.all([
+  const [{ data, error }, { data: clientes }, { puedeCargar, vePrecios }] = await Promise.all([
     consulta,
     supabase.from('clientes').select('id, razon_social').order('razon_social'),
     permisosPedidos(),
@@ -60,23 +71,58 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
       </section>
     );
   }
-  const pedidos = (data ?? []) as unknown as FilaPedido[];
+  const filas = (data ?? []) as unknown as FilaPedido[];
   const fechaHoy = hoy();
-  const hayFiltros = !!(sp.estado || sp.cliente || q);
-  const abiertos = pedidos.filter((p) => ['borrador', 'confirmado', 'en_ejecucion'].includes(p.estado));
-  const tnPedidas = abiertos.reduce((t, p) => t + Number(p.toneladas), 0);
-  const tnSinProgramar = abiertos.reduce((t, p) => t + Math.max(0, Number(p.toneladas) - toneladasVivas(p.envios)), 0);
-  const vencidos = abiertos.filter((p) => { const x = proximaEntrega(p.envios); return (x && x < fechaHoy) || p.entrega_hasta < fechaHoy; }).length;
 
-  // Próxima entrega entre los pedidos abiertos y cuántos envíos caen ese día.
-  const proximas = abiertos.map((p) => proximaEntrega(p.envios)).filter((x): x is string => !!x && x >= fechaHoy).sort();
-  const proximaGeneral = proximas[0] ?? null;
-  const enviosEseDia = proximaGeneral
-    ? abiertos.reduce((n, p) => n + p.envios.filter((e) => e.entrega_vigente === proximaGeneral && ['planificado', 'pendiente', 'en_curso'].includes(e.estado)).length, 0)
-    : 0;
+  // Camiones de todos los tramos de cada envío: lo que salió de fábrica y lo entregado al cliente.
+  const idsEnvio = filas.flatMap((p) => p.envios.filter((e) => e.estado !== 'planificado' && e.estado !== 'cancelado').map((e) => e.id));
+  const camionesPorEnvio = new Map<string, CamionDespacho[]>();
+  for (let i = 0; i < idsEnvio.length; i += 200) {
+    const { data: cam } = await supabase.from('asignaciones')
+      .select(`${COLUMNAS_DESPACHO}, mision:misiones!inner(envio_id)`).in('mision.envio_id', idsEnvio.slice(i, i + 200));
+    for (const c of (cam ?? []) as unknown as (CamionDespacho & { mision: { envio_id: string } | null })[]) {
+      const k = c.mision?.envio_id;
+      if (!k) continue;
+      const { mision: _m, ...camion } = c;
+      camionesPorEnvio.set(k, [...(camionesPorEnvio.get(k) ?? []), camion]);
+    }
+  }
+  const calculos = new Map<string, CalculoPedido>(filas.map((p) => [p.id, calcularPedido({
+    id: p.id, codigo: p.codigo, orden_compra: p.orden_compra, estado: p.estado, incoterm: p.incoterm,
+    toneladas: Number(p.toneladas), entrega_hasta: p.entrega_hasta, cliente_id: p.cliente_id,
+    cliente: p.cliente?.razon_social ?? '', producto: p.producto, destino: p.destino?.nombre ?? '',
+    envios: p.envios.map((e) => ({ ...e, toneladas: Number(e.toneladas), camiones: camionesPorEnvio.get(e.id) ?? [] })),
+  }, fechaHoy)]));
+  const calc = (p: FilaPedido) => calculos.get(p.id)!;
+  const enRiesgo = (p: FilaPedido) => p.estado !== 'borrador' && calc(p).enRiesgo;
+  // Los abiertos por prioridad (urgente, alta, normal); dentro de cada una, en riesgo primero; luego como vienen.
+  const prioridadAbierta = (p: FilaPedido) => (ABIERTOS.includes(p.estado) ? p.prioridad : 'normal');
+  const pedidos = (verRiesgo ? filas.filter(enRiesgo) : filas)
+    .map((p, i) => ({ p, i }))
+    .sort(porPrioridad((x) => prioridadAbierta(x.p), (x, y) => Number(enRiesgo(y.p)) - Number(enRiesgo(x.p)) || x.i - y.i))
+    .map((x) => x.p);
+
+  const hayFiltros = !!(sp.estado || sp.cliente || q);
+  const abiertos = filas.filter((p) => ABIERTOS.includes(p.estado));
+  const suma = (f: (c: CalculoPedido) => number) => abiertos.reduce((t, p) => t + f(calc(p)), 0);
+  const tnPedidas = suma((c) => c.pedidas);
+  const tnSinProgramar = suma((c) => c.sinProgramar);
+  const tnEnviadas = suma((c) => c.enviadas);
+  const tnEntregadas = suma((c) => c.entregadas);
+  const tnSaldo = suma((c) => c.saldo);
+  const estimadosTotal = suma((c) => c.estimados);
+  const nRiesgo = abiertos.filter(enRiesgo).length;
+  const pctDespachado = tnPedidas > 0 ? Math.round((tnEnviadas / tnPedidas) * 100) : 0;
+
+  // Próxima carga en fábrica (desde hoy) entre los pedidos abiertos: envíos ese día y toneladas que faltan.
+  const cargas = abiertos.flatMap((p) => calc(p).envios)
+    .filter((e) => e.abierto && e.saldo > 0 && e.camionesSalidos < e.camionesNecesarios && !!e.envio.fecha_carga_planificada && e.envio.fecha_carga_planificada >= fechaHoy);
+  const proximaCarga = cargas.map((e) => e.envio.fecha_carga_planificada!).sort().at(0) ?? null;
+  const cargasEseDia = proximaCarga ? cargas.filter((e) => e.envio.fecha_carga_planificada === proximaCarga) : [];
+  const tnEseDia = cargasEseDia.reduce((t, e) => t + e.saldo, 0);
   const nClientes = new Set(abiertos.map((p) => p.cliente?.razon_social)).size;
   const nProductos = new Set(abiertos.map((p) => p.producto)).size;
-  const camiones = Math.ceil(tnPedidas / TONELADAS_POR_CAMION);
+  const camionesSaldo = Math.ceil(tnSaldo / TONELADAS_POR_CAMION - 0.03);
   const estadoActual = sp.estado ?? '';
   /** Enlace a otro estado conservando la búsqueda y el cliente. */
   const enlaceEstado = (estado: string) => {
@@ -93,7 +139,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
       <div className="cabecera-pagina">
         <div>
           <h1>Pedidos</h1>
-          <p className="ayuda">Lo que pidió cada cliente y cuánto ya está en el programa de envíos.</p>
+          <p className="ayuda">Lo que pidió cada cliente, cuánto ya salió de fábrica y el saldo por enviar.</p>
         </div>
         {puedeCargar && (
           <div className="botones">
@@ -108,29 +154,38 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
         )}
       </div>
 
+      {vePrecios && <PestanasPedidos activa="pedidos" />}
+
       <div className="cifras-pedidos" role="status">
         <div className="cifra-pedido">
           <span className="cifra-titulo">Pedidos abiertos</span>
           <strong>{abiertos.length}</strong>
           <span className="cifra-detalle">{abiertos.length ? `${plural(nClientes, 'cliente', 'clientes')} · ${plural(nProductos, 'producto', 'productos')}` : 'Ninguno por entregar'}</span>
         </div>
-        <div className="cifra-pedido">
+        <div className={`cifra-pedido${tnSinProgramar > 0 ? ' cifra-atencion' : ''}`}>
           <span className="cifra-titulo">Toneladas pedidas</span>
-          <strong>{formatoToneladas(tnPedidas)}</strong>
-          <span className="cifra-detalle">{tnPedidas > 0 ? `Unos ${plural(camiones, 'camión', 'camiones')} de ${TONELADAS_POR_CAMION} t` : 'En los pedidos abiertos'}</span>
+          <strong>{redondo(tnPedidas)}</strong>
+          <span className="cifra-detalle">{tnPedidas <= 0 ? 'En los pedidos abiertos' : tnSinProgramar > 0 ? `Falta programar ${formatoToneladas(tnSinProgramar)}` : 'Todo programado en envíos'}</span>
         </div>
-        <div className={`cifra-pedido ${tnSinProgramar > 0 ? 'cifra-atencion' : 'cifra-bien'}`}>
-          <span className="cifra-titulo">Sin programar</span>
-          <strong>{formatoToneladas(tnSinProgramar)}</strong>
-          <span className="cifra-detalle">{tnSinProgramar > 0 ? 'Falta repartir en envíos' : 'Todo lo pedido ya tiene envío'}</span>
-        </div>
-        <div className={`cifra-pedido ${vencidos > 0 ? 'cifra-alerta' : 'cifra-dorada'}`}>
-          <span className="cifra-titulo">Próxima entrega</span>
-          <strong>{proximaGeneral ? fechaCorta(proximaGeneral) : '—'}</strong>
+        <div className="cifra-pedido cifra-bien">
+          <span className="cifra-titulo">Despachado</span>
+          <strong>{redondo(tnEnviadas)} · {pctDespachado} %</strong>
           <span className="cifra-detalle">
-            {vencidos > 0 ? `${plural(vencidos, 'pedido', 'pedidos')} con fecha vencida`
-              : proximaGeneral ? `${plural(enviosEseDia, 'envío', 'envíos')} ese día` : 'Sin envíos programados'}
+            {redondo(tnEntregadas)} entregadas · {redondo(Math.max(0, tnEnviadas - tnEntregadas))} en camino{estimadosTotal > 0 ? ' (con peso estimado)' : ''}
           </span>
+        </div>
+        <div className="cifra-pedido cifra-dorada cifra-saldo-pedidos">
+          <span className="cifra-titulo">Saldo por enviar</span>
+          <strong>{redondo(tnSaldo)}</strong>
+          <span className="cifra-detalle">
+            {tnSaldo > 0 ? `Unos ${plural(camionesSaldo, 'camión', 'camiones')}` : 'Todo despachado'}
+            {nRiesgo > 0 && <> · <Link href={enlaceEstado('riesgo')} className="enlace-riesgo">{plural(nRiesgo, 'pedido en riesgo', 'pedidos en riesgo')}</Link></>}
+          </span>
+        </div>
+        <div className="cifra-pedido">
+          <span className="cifra-titulo">Próxima carga</span>
+          <strong>{proximaCarga ? fechaCorta(proximaCarga) : '—'}</strong>
+          <span className="cifra-detalle">{proximaCarga ? `${plural(cargasEseDia.length, 'envío', 'envíos')} · ${formatoToneladas(tnEseDia)}` : 'Sin cargas pendientes'}</span>
         </div>
       </div>
 
@@ -144,7 +199,10 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
           {estadoActual && <input type="hidden" name="estado" value={estadoActual} />}
           <nav className="segmento-estado" aria-label="Estado de los pedidos">
             {ESTADOS_FILTRO.map(([valor, nombre]) => (
-              <Link key={valor} href={enlaceEstado(valor)} className={estadoActual === valor ? 'activo' : undefined} aria-current={estadoActual === valor ? 'true' : undefined}>{nombre}</Link>
+              <Link key={valor} href={enlaceEstado(valor)} className={[estadoActual === valor ? 'activo' : '', valor === 'riesgo' && nRiesgo > 0 ? 'con-riesgo' : ''].join(' ').trim() || undefined}
+                aria-current={estadoActual === valor ? 'true' : undefined}>
+                {nombre}{valor === 'riesgo' && nRiesgo > 0 && (!sp.estado || verRiesgo) ? ` · ${nRiesgo}` : ''}
+              </Link>
             ))}
           </nav>
           <label className="filtro-cliente">
@@ -159,7 +217,9 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
 
         {pedidos.length === 0 && (
           <p className="vacio-pedidos">
-            {hayFiltros ? 'Ningún pedido coincide con los filtros.'
+            {verRiesgo ? 'Ningún pedido abierto está en riesgo.'
+              : verPrioridad ? 'Ningún pedido abierto tiene prioridad alta o urgente.'
+              : hayFiltros ? 'Ningún pedido coincide con los filtros.'
               : puedeCargar ? 'Todavía no hay pedidos. Cree el primero con «Nuevo pedido» o importe su planilla con «Importar desde Excel».'
               : 'Todavía no hay pedidos.'}
           </p>
@@ -167,24 +227,30 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
         {pedidos.length > 0 && (
           <div className="tabla-desplazable">
             <table className="tabla-pedidos tabla-tarjetas">
-              <thead><tr><th>Pedido y cliente</th><th>Producto</th><th>Destino</th><th>Programado</th><th>Fecha límite</th><th>Próx. entrega</th><th className="celda-estado">Estado</th></tr></thead>
+              <thead><tr><th>Pedido y cliente</th><th>Producto</th><th>Destino</th><th>Avance del pedido</th><th>Saldo por enviar</th><th>Fecha límite</th><th className="celda-estado">Estado</th></tr></thead>
               <tbody>{pedidos.map((p) => {
-                const proxima = proximaEntrega(p.envios);
-                const programado = toneladasVivas(p.envios);
-                const pedido = Number(p.toneladas);
-                const pct = pedido > 0 ? Math.round((programado / pedido) * 100) : 0;
-                const abierto = ['borrador', 'confirmado', 'en_ejecucion'].includes(p.estado);
-                const falta = abierto && pct < 97;
-                const atrasado = !!proxima && proxima < fechaHoy;
-                const plazo = diasHasta(p.entrega_hasta, fechaHoy);
+                const c = calc(p);
+                const pedido = c.pedidas;
+                const pct = pedido > 0 ? Math.min(100, Math.round((c.enviadas / pedido) * 100)) : 0;
+                const pctEntregado = pedido > 0 ? Math.min(100, (c.entregadas / pedido) * 100) : 0;
+                const pctCamino = pedido > 0 ? Math.min(100 - pctEntregado, (c.enCamino / pedido) * 100) : 0;
+                const abierto = ABIERTOS.includes(p.estado);
+                const riesgo = enRiesgo(p);
+                const plazo = p.entrega_hasta ? diasHasta(p.entrega_hasta, fechaHoy) : null;
                 const nombre = p.cliente?.razon_social ?? '';
+                const camionesSalidos = c.envios.reduce((t, e) => t + e.camionesSalidos, 0);
+                const detalleAvance = !abierto ? `${formatoToneladas(c.entregadas)} entregadas`
+                  : c.enviadas > 0 ? [c.entregadas > 0 && `${formatoToneladas(c.entregadas)} entregadas`, c.enCamino > 0.005 && `${formatoToneladas(c.enCamino)} en camino`]
+                    .filter(Boolean).join(' · ') + ` · ${plural(camionesSalidos, 'camión salió', 'camiones salieron')}`
+                  : c.proximaCarga ? `Sin salidas · 1.ª carga ${fechaCorta(c.proximaCarga).toLowerCase()}`
+                  : c.programadas > 0 ? 'Sin salidas · sin fecha de carga' : 'Sin envíos programados';
                 return (
-                  <tr key={p.id}>
+                  <tr key={p.id} className={riesgo ? 'fila-riesgo' : undefined}>
                     <td>
                       <Link className="celda-cliente" href={`/pedidos/${p.id}`}>
                         <span className={`inicial-cliente tono-${tono(nombre)}`} aria-hidden="true">{inicialesCliente(nombre)}</span>
                         <span>
-                          <strong>{nombre}</strong>
+                          <strong>{nombre}</strong>{abierto && <> <ChipPrioridad prioridad={p.prioridad} titulo={p.prioridad_motivo} /></>}
                           <span className="sub-celda">{p.codigo}{p.orden_compra ? ` · OC ${p.orden_compra}` : ''}</span>
                         </span>
                       </Link>
@@ -198,29 +264,34 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
                         <span>{p.destino?.nombre ?? '—'}{p.destino?.pais && <span className="sub-celda">{NOMBRE_PAIS[p.destino.pais] ?? p.destino.pais}</span>}</span>
                       </span>
                     </td>
-                    <td data-etiqueta="Programado">
-                      <span className="celda-programado">
+                    <td data-etiqueta="Avance">
+                      <span className="celda-avance-pedido">
                         <span className="cifras-programado">
-                          <strong>{formatoToneladas(programado).replace(' t', '')} de {formatoToneladas(pedido)}</strong>
-                          <span className={falta ? 'pct-falta' : 'pct-ok'}>{pct} %</span>
+                          <strong>{formatoToneladas(c.enviadas).replace(' t', '')} de {formatoToneladas(pedido)} despachadas</strong>
+                          <span className={pct > 0 ? 'pct-ok' : 'pct-cero'}>{pct} %</span>
                         </span>
-                        <span className={`barra-programado${falta ? ' falta' : ''}`} aria-hidden="true"><span style={{ width: `${Math.min(100, pct)}%` }} /></span>
-                        {falta && <span className="sub-celda plazo-cerca">Falta programar</span>}
+                        <span className="barra-avance-pedido" role="img"
+                          aria-label={`${formatoToneladas(c.entregadas)} entregadas y ${formatoToneladas(c.enCamino)} en camino de ${formatoToneladas(pedido)}`}>
+                          <span className="parte entregado" style={{ width: `${pctEntregado}%` }} />
+                          <span className="parte en-camino" style={{ width: `${pctCamino}%` }} />
+                        </span>
+                        <span className="sub-celda">{detalleAvance}{c.estimados > 0 ? ' · peso estimado' : ''}</span>
+                      </span>
+                    </td>
+                    <td data-etiqueta="Saldo por enviar">
+                      <span className={`celda-saldo${riesgo ? ' en-riesgo' : ''}`}>
+                        <strong>{formatoToneladas(c.saldo)}</strong>
+                        {riesgo
+                          ? <span className="sub-celda motivo-riesgo" title={c.riesgos.join('\n')}>{c.riesgos[0]}{c.riesgos.length > 1 ? ` (+${c.riesgos.length - 1})` : ''}</span>
+                          : abierto && c.saldo > 0 ? <span className="sub-celda">≈ {plural(Math.ceil(c.saldo / TONELADAS_POR_CAMION - 0.03), 'camión', 'camiones')}</span>
+                          : c.saldo <= 0 ? <span className="sub-celda">Todo despachado</span> : null}
                       </span>
                     </td>
                     <td data-etiqueta="Fecha límite">
                       <span className="celda-fecha">
                         {formatoFecha(p.entrega_hasta)}
-                        {abierto && <span className={`sub-celda${plazo < 0 ? ' plazo-vencido' : plazo <= 7 ? ' plazo-cerca' : ''}`}>{mayuscula(textoPlazo(plazo))}</span>}
+                        {abierto && plazo !== null && <span className={`sub-celda${plazo < 0 ? ' plazo-vencido' : plazo <= 7 ? ' plazo-cerca' : ''}`}>{mayuscula(textoPlazo(plazo))}</span>}
                       </span>
-                    </td>
-                    <td data-etiqueta="Próx. entrega">
-                      {proxima ? (
-                        <span className="celda-fecha">
-                          {formatoFecha(proxima)}
-                          <span className={`sub-celda${atrasado ? ' plazo-vencido' : ''}`}>{atrasado ? 'Vencida' : diaSemana(proxima)}</span>
-                        </span>
-                      ) : <span className="ayuda-campo">{abierto ? 'Sin envíos' : '—'}</span>}
                     </td>
                     <td data-etiqueta="Estado" className="celda-estado"><span className={`etiqueta pedido-${p.estado}`}>{ESTADO_PEDIDO[p.estado] ?? p.estado}</span></td>
                   </tr>
@@ -231,8 +302,13 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
         )}
         {pedidos.length > 0 && (
           <div className="pie-tabla-pedidos">
-            <span>Mostrando {plural(pedidos.length, 'pedido', 'pedidos')}{pedidos.length === 200 ? ' (los 200 más nuevos)' : ''}</span>
-            {abiertos.length > 0 && <strong>Abiertos: {formatoToneladas(tnPedidas)} · programado {formatoToneladas(tnPedidas - tnSinProgramar)}</strong>}
+            <span className="leyenda-pedidos">
+              <span>Mostrando {plural(pedidos.length, 'pedido', 'pedidos')}{pedidos.length === 200 ? ' (los 200 más nuevos)' : ''}</span>
+              <span><i className="muestra entregado" aria-hidden="true" />Entregado</span>
+              <span><i className="muestra en-camino" aria-hidden="true" />En camino</span>
+              <span><i className="muestra por-enviar" aria-hidden="true" />Por enviar</span>
+            </span>
+            {abiertos.length > 0 && <strong>Pedido {formatoToneladas(tnPedidas)} · despachado {formatoToneladas(tnEnviadas)} · saldo {formatoToneladas(tnSaldo)}</strong>}
           </div>
         )}
       </section>

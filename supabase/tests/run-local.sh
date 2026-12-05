@@ -10,6 +10,8 @@ PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 for f in migrations/*.sql; do
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
+  [[ "$f" == *20270202000100_rutas_encadenadas.sql ]] && continue
+  [[ "$f" == *20270203000100_adopcion_piloto.sql ]] && continue
   # El catálogo de productos se aplica al final, junto con sus pruebas.
   [[ "$f" == *20261216000100_productos.sql ]] && continue
   [[ "$f" == *20261217000100_lotes_balanza.sql ]] && continue
@@ -36,6 +38,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270106000100_avisar_demora.sql ]] && continue
   [[ "$f" == *20270109000100_como_llegar.sql ]] && continue
   [[ "$f" == *20270110000100_avisos_despacho.sql ]] && continue
+  [[ "$f" == *20270212000100_conexion_chofer.sql ]] && continue
   [[ "$f" == *20270111000100_pedir_hasta.sql ]] && continue
   [[ "$f" == *20270112000100_tipos_tarifa.sql ]] && continue
   [[ "$f" == *20270113000100_respuesta_tarifa.sql ]] && continue
@@ -45,6 +48,71 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270117000100_enlace_app_chofer.sql ]] && continue
   [[ "$f" == *20270118000100_fotos_inspeccion_opcionales.sql ]] && continue
   [[ "$f" == *20270120000100_almacen_patio.sql ]] && continue
+  [[ "$f" == *20270121000100_lotes_producidos.sql ]] && continue
+  [[ "$f" == *20270122000100_calidad_lotes.sql ]] && continue
+  [[ "$f" == *20270416000100_mercado_lugar.sql ]] && continue
+  [[ "$f" == *20270416000200_lugar_frontera.sql ]] && continue
+  [[ "$f" == *20270417000100_turnos_t0.sql ]] && continue
+  [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
+  [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
+  [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
+  [[ "$f" == *20270424000100_whatsapp_w2b.sql ]] && continue
+  [[ "$f" == *20270425000100_whatsapp_w2c.sql ]] && continue
+  [[ "$f" == *20270427000100_whatsapp_w2d.sql ]] && continue
+  [[ "$f" == *20270423000100_balance_t1b.sql ]] && continue
+  [[ "$f" == *20270426000100_turnos_t2a.sql ]] && continue
+  [[ "$f" == *20270428000100_alergenos_t2b.sql ]] && continue
+  [[ "$f" == *20270429000100_paradas_oee_t2c.sql ]] && continue
+  [[ "$f" == *20270430000100_prospectos_w3a.sql ]] && continue
+  [[ "$f" == *20270503000100_whatsapp_w3b.sql ]] && continue
+  [[ "$f" == *20270501000100_conteo_silos_t3a.sql ]] && continue
+  [[ "$f" == *20270502000100_mantenimiento_t3b.sql ]] && continue
+  [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
+  [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
+  [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
+  [[ "$f" == *20270126000100_lista_empaque_cliente.sql ]] && continue
+  [[ "$f" == *20270127000100_almacen_indicadores.sql ]] && continue
+  [[ "$f" == *20270128000100_estiba.sql ]] && continue
+  [[ "$f" == *20270129000100_estiba_relevo.sql ]] && continue
+  [[ "$f" == *20270130000100_prioridad_pedido.sql ]] && continue
+  [[ "$f" == *20270205000100_estiba_trabajos.sql ]] && continue
+  [[ "$f" == *20270206000100_estiba_cierre.sql ]] && continue
+  [[ "$f" == *20270207000100_tipo_cambio_diario.sql ]] && continue
+  [[ "$f" == *20270321000100_tipo_cambio_bcb.sql ]] && continue
+  [[ "$f" == *20270325000100_precios_propuestas.sql ]] && continue
+  [[ "$f" == *20270405000100_mercado_sunat.sql ]] && continue
+  [[ "$f" == *20270406000100_balance_por_tipo.sql ]] && continue
+  [[ "$f" == *20270407000100_recepcion_correcciones.sql ]] && continue
+  [[ "$f" == *20270408000100_recepcion_dos_pesadas.sql ]] && continue
+  [[ "$f" == *20270410000100_mercado_analisis.sql ]] && continue
+  [[ "$f" == *20270415000100_precios_lugar.sql ]] && continue
+  [[ "$f" == *20270208000100_estiba_pago.sql ]] && continue
+  [[ "$f" == *20270209000100_estiba_anticipos.sql ]] && continue
+  [[ "$f" == *20270210000100_comercial_pedido.sql ]] && continue
+  [[ "$f" == *20270211000100_cotizaciones.sql ]] && continue
+  [[ "$f" == *20270213000100_precios_vigencia.sql ]] && continue
+  [[ "$f" == *20270214000100_fichas_especificacion.sql ]] && continue
+  [[ "$f" == *20270215000100_calidad_soya_ficha.sql ]] && continue
+  [[ "$f" == *20270217000100_whatsapp_conexion.sql ]] && continue
+  [[ "$f" == *20270218000100_coa_lote.sql ]] && continue
+  [[ "$f" == *20270219000100_coa_cliente.sql ]] && continue
+  [[ "$f" == *20270220000100_composicion_tamano.sql ]] && continue
+  [[ "$f" == *20270226000100_cotizaciones_controles.sql ]] && continue
+  [[ "$f" == *20270227000100_producto_nombre_documentos.sql ]] && continue
+  [[ "$f" == *20270131000100_producto_base.sql ]] && continue
+  [[ "$f" == *20270201000100_plan_produccion.sql ]] && continue
+  [[ "$f" == *20270301000100_planta_catalogos.sql ]] && continue
+  [[ "$f" == *20270302000100_recepcion_soya.sql ]] && continue
+  [[ "$f" == *20270310000100_plantilla_contrato_v2.sql ]] && continue
+  [[ "$f" == *20270320000100_cotizacion_lineas.sql ]] && continue
+  [[ "$f" == *20270303000100_recepcion_aditivos.sql ]] && continue
+  [[ "$f" == *20270311000100_proveedores_planta.sql ]] && continue
+  [[ "$f" == *20270312000100_turnos_planta.sql ]] && continue
+  [[ "$f" == *20270313000100_eventos_turno.sql ]] && continue
+  [[ "$f" == *20270314000100_envasado_turno.sql ]] && continue
+  [[ "$f" == *20270326000100_balance_planta.sql ]] && continue
+  [[ "$f" == *20270327000100_parte_diario.sql ]] && continue
+  [[ "$f" == *20270328000100_tipos_recepcion.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -366,4 +434,618 @@ echo "→ ida y vuelta de la reversión del patio de almacén"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'fijar_espera_almacen'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select position('puede_editar' in pg_get_functiondef('public.registrar_llegada(uuid,timestamptz)'::regprocedure)) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270120000100_almacen_patio.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270121000100_lotes_producidos.sql
+"${PSQL[@]}" -d "$DB" -f tests/134_lotes_producidos.sql
+echo "→ ida y vuelta de la reversión de lotes producidos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270121000100_lotes_producidos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('lotes_producidos', 'movimientos_lote')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select position('produccion' in pg_get_functiondef('public.guardar_personal(uuid,text,text[],boolean)'::regprocedure)) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270121000100_lotes_producidos.sql
+"${PSQL[@]}" -d "$DB" -c "insert into public.productos (nombre) values ('Soya en grano')"
+"${PSQL[@]}" -d "$DB" -f migrations/20270122000100_calidad_lotes.sql
+"${PSQL[@]}" -d "$DB" -f tests/135_calidad_lotes.sql
+echo "→ ida y vuelta de la reversión de calidad de lotes"
+"${PSQL[@]}" -d "$DB" -f revertir/20270122000100_calidad_lotes.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('parametros_analisis', 'pruebas_rojo_fenol', 'analisis_lote', 'cambios_estado_lote')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'productos' and column_name like 'control_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270122000100_calidad_lotes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270123000100_carga_lotes_producidos.sql
+"${PSQL[@]}" -d "$DB" -f tests/136_carga_lotes_producidos.sql
+echo "→ ida y vuelta de la reversión de carga desde el inventario"
+"${PSQL[@]}" -d "$DB" -f revertir/20270123000100_carga_lotes_producidos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'cargas_lote' and column_name = 'lote_producido_id'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270123000100_carga_lotes_producidos.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270124000100_precintos_muestra.sql
+"${PSQL[@]}" -d "$DB" -f tests/137_precintos_muestra.sql
+echo "→ ida y vuelta de la reversión de precintos y muestra"
+"${PSQL[@]}" -d "$DB" -f revertir/20270124000100_precintos_muestra.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('precintos', 'talonarios_precinto')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'cerrar_carga'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270124000100_precintos_muestra.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270125000100_peso_sacos.sql
+"${PSQL[@]}" -d "$DB" -f tests/138_peso_sacos.sql
+echo "→ ida y vuelta de la reversión de peso y sacos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270125000100_peso_sacos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('vehiculos', 'asignaciones') and column_name in ('configuracion', 'peso_bruto_max_kg', 'sacos_contados')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('tara_habitual', 'registrar_conteo_sacos', 'trg_alertas_balanza')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270125000100_peso_sacos.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270126000100_lista_empaque_cliente.sql
+"${PSQL[@]}" -d "$DB" -f tests/139_lista_empaque_cliente.sql
+echo "→ ida y vuelta de la reversión de la lista de empaque del cliente"
+"${PSQL[@]}" -d "$DB" -f revertir/20270126000100_lista_empaque_cliente.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'seguimiento_documentos_publico' and prosrc like '%empaques%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270126000100_lista_empaque_cliente.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270127000100_almacen_indicadores.sql
+"${PSQL[@]}" -d "$DB" -f tests/140_almacen_indicadores.sql
+echo "→ ida y vuelta de la reversión de los ajustes del reporte de almacén"
+"${PSQL[@]}" -d "$DB" -f revertir/20270127000100_almacen_indicadores.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave in ('almacen_metas', 'almacen_turnos')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270127000100_almacen_indicadores.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270128000100_estiba.sql
+"${PSQL[@]}" -d "$DB" -f tests/141_estiba.sql
+echo "→ ida y vuelta de la reversión de la estiba"
+"${PSQL[@]}" -d "$DB" -f revertir/20270128000100_estiba.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('cuadrillas', 'tarifas_estiba', 'ajustes_estiba', 'pagos_estiba')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'asignaciones' and column_name = 'cuadrilla_id'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270128000100_estiba.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270131000100_producto_base.sql
+"${PSQL[@]}" -d "$DB" -f tests/142_producto_base.sql
+echo "→ ida y vuelta de la reversión del producto base"
+"${PSQL[@]}" -d "$DB" -f revertir/20270131000100_producto_base.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'productos' and column_name = 'producto_base_id'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270131000100_producto_base.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270201000100_plan_produccion.sql
+"${PSQL[@]}" -d "$DB" -f tests/143_plan_produccion.sql
+echo "→ ida y vuelta de la reversión del plan de producción"
+"${PSQL[@]}" -d "$DB" -f revertir/20270201000100_plan_produccion.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'paradas_planta'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'productos' and column_name = 'capacidad_kg_dia'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270201000100_plan_produccion.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270202000100_rutas_encadenadas.sql
+"${PSQL[@]}" -d "$DB" -f tests/144_rutas_encadenadas.sql
+echo "→ ida y vuelta de la reversión de rutas encadenadas"
+"${PSQL[@]}" -d "$DB" -f revertir/20270202000100_rutas_encadenadas.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'ruta_del_camion'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select position('ruta_del_camion' in pg_get_functiondef('public.ruta_mision(uuid,numeric)'::regprocedure)) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270202000100_rutas_encadenadas.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270203000100_adopcion_piloto.sql
+"${PSQL[@]}" -d "$DB" -f tests/145_adopcion_piloto.sql
+echo "→ ida y vuelta de la reversión del tablero de adopción"
+"${PSQL[@]}" -d "$DB" -f revertir/20270203000100_adopcion_piloto.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('adopcion_piloto', 'metas_adopcion', 'fijar_metas_adopcion')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave like 'meta_adopcion_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270203000100_adopcion_piloto.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270204000100_seguimiento_avance_pedido.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select position('camiones_necesarios' in pg_get_functiondef('public.seguimiento_pedido_publico(text)'::regprocedure)) > 0" | grep -qx t
+echo "→ ida y vuelta de la reversión del avance del pedido en seguimiento"
+"${PSQL[@]}" -d "$DB" -f revertir/20270204000100_seguimiento_avance_pedido.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select position('camiones_necesarios' in pg_get_functiondef('public.seguimiento_pedido_publico(text)'::regprocedure)) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270204000100_seguimiento_avance_pedido.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270129000100_estiba_relevo.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270205000100_estiba_trabajos.sql
+"${PSQL[@]}" -d "$DB" -f tests/146_estiba_trabajos.sql
+echo "→ ida y vuelta de la reversión de tarifas con fecha y trabajos adicionales (se detiene si hay trabajos)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270205000100_estiba_trabajos.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.trabajos_camion" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270205000100_estiba_trabajos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('trabajos_estiba', 'tarifas_estiba_vigencia', 'trabajos_camion')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select position('trabajos_camion' in pg_get_functiondef('public.calcular_estiba(date)'::regprocedure)) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270205000100_estiba_trabajos.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270206000100_estiba_cierre.sql
+"${PSQL[@]}" -d "$DB" -f tests/147_estiba_cierre.sql
+echo "→ ida y vuelta de la reversión del cierre de semana (se detiene si hay semanas cerradas)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270206000100_estiba_cierre.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.diferencias_estiba; delete from public.liquidaciones_estiba" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270206000100_estiba_cierre.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('liquidaciones_estiba', 'lineas_estiba', 'diferencias_estiba')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270206000100_estiba_cierre.sql
+echo "→ fletes solo en Bs y tipo de cambio diario"
+# Las pruebas anteriores dejaron fletes en dólares: en producción solo existe el de Jordy Garzón.
+"${PSQL[@]}" -d "$DB" -c "delete from public.costos_ajuste where moneda = 'USD'; delete from public.costos_viaje where moneda = 'USD'; update public.solicitudes_camiones set moneda = 'BOB' where moneda = 'USD'; update public.tarifas_ruta set moneda = 'BOB' where moneda = 'USD'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f migrations/20270207000100_tipo_cambio_diario.sql
+"${PSQL[@]}" -d "$DB" -f tests/148_tipo_cambio_diario.sql
+echo "→ ida y vuelta de la reversión del tipo de cambio diario"
+"${PSQL[@]}" -d "$DB" -f revertir/20270207000100_tipo_cambio_diario.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'tipos_cambio'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select (valor #>> '{}')::numeric = 7 from public.configuracion where clave = 'tipo_cambio_usd'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270207000100_tipo_cambio_diario.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270208000100_estiba_pago.sql
+"${PSQL[@]}" -d "$DB" -f tests/149_estiba_pago.sql
+echo "→ ida y vuelta de la reversión del registro de pago (se detiene si hay pagos con recibo)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270208000100_estiba_pago.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.pagos_estiba; delete from public.historial_liquidacion_estiba where accion = 'anulada'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270208000100_estiba_pago.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'pagos_estiba' and column_name in ('numero', 'anulado_en')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_pago_estiba', 'anular_pago_estiba', 'pago_estiba_json')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'pagar_estiba'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270208000100_estiba_pago.sql
+echo "→ anticipos, descuentos por tipo y saldo de estiba"
+"${PSQL[@]}" -d "$DB" -f migrations/20270209000100_estiba_anticipos.sql
+"${PSQL[@]}" -d "$DB" -f tests/150_estiba_anticipos.sql
+echo "→ ida y vuelta de la reversión de anticipos (se detiene si hay anticipos o saldos)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270209000100_estiba_anticipos.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.pagos_estiba; delete from public.anticipos_estiba; update public.liquidaciones_estiba set saldo_llevado_a = null; delete from public.diferencias_estiba; delete from public.liquidaciones_estiba" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270209000100_estiba_anticipos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'anticipos_estiba'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('ajustes_estiba', 'liquidaciones_estiba') and column_name in ('tipo', 'saldo_bs', 'anticipos_bs')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select pronargs from pg_proc where proname = 'agregar_ajuste_estiba'" | grep -qx 4
+"${PSQL[@]}" -d "$DB" -f migrations/20270209000100_estiba_anticipos.sql
+echo "→ flujo comercial V0: condiciones y documentos del pedido"
+"${PSQL[@]}" -d "$DB" -f migrations/20270210000100_comercial_pedido.sql
+"${PSQL[@]}" -d "$DB" -f tests/151_comercial_pedido.sql
+echo "→ ida y vuelta de la reversión de V0 (se detiene si hay datos)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.condiciones_pedido (pedido_id, precio_t, terminos_pago, medio_pago) select id, 1, 'anticipado', 'transferencia' from public.pedidos limit 1" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20270210000100_comercial_pedido.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.condiciones_pedido" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270210000100_comercial_pedido.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('condiciones_pedido', 'documentos_comerciales', 'historial_condiciones_pedido')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from storage.buckets where id = 'comercial'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270210000100_comercial_pedido.sql
+echo "→ flujo comercial V1a: cotizaciones"
+"${PSQL[@]}" -d "$DB" -f migrations/20270211000100_cotizaciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/152_cotizaciones.sql
+echo "→ ida y vuelta de la reversión de V1a (se detiene si hay cotizaciones)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.cotizaciones (cliente_id, producto_id, toneladas, incoterm, lugar_id, despacho_hasta, precio_base, terminos_pago, medio_pago) select (select id from public.clientes limit 1), (select id from public.productos limit 1), 1, 'FCA', (select id from public.ubicaciones limit 1), current_date, 1, 'anticipado', 'transferencia'" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20270211000100_cotizaciones.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cotizaciones" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270211000100_cotizaciones.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('cotizaciones', 'feriados', 'precios_referencia', 'fichas_tecnicas', 'plantillas_contrato')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('pedidos', 'documentos_comerciales') and column_name = 'cotizacion_id'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270211000100_cotizaciones.sql
+echo "→ alertas de conexión del chofer (puntos atrasados, sin contacto 4 h)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270212000100_conexion_chofer.sql
+"${PSQL[@]}" -d "$DB" -f tests/153_conexion_chofer.sql
+echo "→ ida y vuelta de la reversión de alertas de conexión"
+"${PSQL[@]}" -d "$DB" -f revertir/20270212000100_conexion_chofer.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'asignaciones' and column_name in ('tel_lote_puntos', 'tel_ahorro')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('revisar_sin_contacto', 'fijar_minutos_sin_contacto')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270212000100_conexion_chofer.sql
+echo "→ lista de precios con vigencia (producto e Incoterm)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270213000100_precios_vigencia.sql
+"${PSQL[@]}" -d "$DB" -f tests/154_precios_vigencia.sql
+echo "→ ida y vuelta de la reversión de precios con vigencia (se detiene si hay precios)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.precios_referencia (producto_id, incoterm, precio_lista, vigente_desde) select id, 'FCA', 1, current_date from public.productos limit 1" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20270213000100_precios_vigencia.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.precios_referencia" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270213000100_precios_vigencia.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'precios_referencia' and column_name = 'vigente_desde'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('precio_vigente', 'cerrar_precio_referencia', 'quitar_precio_referencia')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270213000100_precios_vigencia.sql
+echo "→ ficha técnica propia (especificaciones con versiones)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270214000100_fichas_especificacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/155_fichas_especificacion.sql
+echo "→ ida y vuelta de la reversión de fichas técnicas"
+"${PSQL[@]}" -d "$DB" -f revertir/20270214000100_fichas_especificacion.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.tables where table_name = 'fichas_especificacion'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('clientes', 'cotizaciones') and column_name in ('direccion', 'ficha_id')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270214000100_fichas_especificacion.sql
+echo "→ calidad de la soya según la ficha (plantilla del base, rechazo/evaluación, 3 muestras)"
+"${PSQL[@]}" -d "$DB" -f tests/156_calidad_soya_ficha.sql
+echo "→ ida y vuelta de la reversión de calidad de la soya"
+"${PSQL[@]}" -d "$DB" -f revertir/20270215000100_calidad_soya_ficha.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('analisis_lote', 'productos') and column_name in ('etapa', 'fuera_rechazo', 'muestreo_tres_etapas')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'producto_plantilla'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270215000100_calidad_soya_ficha.sql
+echo "→ WhatsApp comercial W1 (avisos, tiempos de respuesta, visibilidad)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270217000100_whatsapp_conexion.sql
+"${PSQL[@]}" -d "$DB" -f tests/157_whatsapp_conexion.sql
+echo "→ ida y vuelta de la reversión de WhatsApp (se detiene si hay conversaciones)"
+"${PSQL[@]}" -d "$DB" -c "select public.wa_registrar_evento('{\"entry\":[{\"changes\":[{\"value\":{\"messages\":[{\"id\":\"x1\",\"from\":\"59170000001\",\"type\":\"text\",\"text\":{\"body\":\"hola\"}}]}}]}]}'::jsonb)" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20270217000100_whatsapp_conexion.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.wa_conversaciones" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270217000100_whatsapp_conexion.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.tables where table_name like 'wa\_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave like 'whatsapp\_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270217000100_whatsapp_conexion.sql
+echo "→ número del certificado de análisis (COA) al liberar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270218000100_coa_lote.sql
+"${PSQL[@]}" -d "$DB" -f tests/158_coa_lote.sql
+echo "→ ida y vuelta de la reversión del número del COA"
+"${PSQL[@]}" -d "$DB" -f revertir/20270218000100_coa_lote.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'coa_lotes'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('asignar_coa', 'coa_al_liberar')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270218000100_coa_lote.sql
+echo "→ el cliente ve el COA con su PIN"
+"${PSQL[@]}" -d "$DB" -f migrations/20270219000100_coa_cliente.sql
+"${PSQL[@]}" -d "$DB" -f tests/159_coa_cliente.sql
+echo "→ ida y vuelta de la reversión del COA del cliente"
+"${PSQL[@]}" -d "$DB" -f revertir/20270219000100_coa_cliente.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'seguimiento_documentos_publico' and prosrc like '%coas%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'seguimiento_documentos_publico' and prosrc like '%empaques%'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270219000100_coa_cliente.sql
+echo "→ composición por tamaño del lote y reclasificación (ficha de la soya, fase 2b)"
+"${PSQL[@]}" -d "$DB" -f tests/160_composicion_tamano.sql
+echo "→ ida y vuelta de la reversión de la composición por tamaño"
+"${PSQL[@]}" -d "$DB" -f revertir/20270220000100_composicion_tamano.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where column_name = 'clase_tamano'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('reclasificar_lote', 'clases_tamano', 'composicion_lote')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'seguimiento_documentos_publico' and prosrc like '%coas%'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270220000100_composicion_tamano.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.parametros_analisis where clase_tamano is not null and activo" | grep -qx 3
+echo "→ controles de la cotización: piso, fechas, aprobación real, requisitos del pedido"
+"${PSQL[@]}" -d "$DB" -f migrations/20270226000100_cotizaciones_controles.sql
+"${PSQL[@]}" -d "$DB" -f tests/161_cotizaciones_controles.sql
+echo "→ ida y vuelta de la reversión de los controles de la cotización"
+"${PSQL[@]}" -d "$DB" -f revertir/20270226000100_cotizaciones_controles.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'cotizacion_eventos'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'aprobar_cotizacion' and pronargs = 3" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'cotizaciones' and column_name = 'autorizacion_origen'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270226000100_cotizaciones_controles.sql
+echo "→ nombre del producto en documentos (proforma v3)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270227000100_producto_nombre_documentos.sql
+"${PSQL[@]}" -d "$DB" -f tests/163_producto_nombre_documentos.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270227000100_producto_nombre_documentos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'productos' and column_name = 'nombre_documentos'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270227000100_producto_nombre_documentos.sql
+echo "→ control de producción F1a: catálogos de planta"
+"${PSQL[@]}" -d "$DB" -f migrations/20270301000100_planta_catalogos.sql
+"${PSQL[@]}" -d "$DB" -f tests/162_planta_catalogos.sql
+echo "→ ida y vuelta de la reversión de los catálogos de planta"
+"${PSQL[@]}" -d "$DB" -f revertir/20270301000100_planta_catalogos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename in ('productores','silos','lineas_planta','etapas_planta','equipos_planta','motivos_planta','turnos_plantilla')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'productos' and column_name in ('tipo_material','alergeno')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270301000100_planta_catalogos.sql
+echo "→ control de producción F1b: recepción de soya"
+"${PSQL[@]}" -d "$DB" -f migrations/20270302000100_recepcion_soya.sql
+"${PSQL[@]}" -d "$DB" -f tests/163_recepcion_soya.sql
+echo "→ ida y vuelta de la reversión de la recepción de soya"
+"${PSQL[@]}" -d "$DB" -f revertir/20270302000100_recepcion_soya.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'recepciones_planta'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'lotes_producidos' and column_name in ('clase','silo_id')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270302000100_recepcion_soya.sql
+echo "→ control de producción F1c: aditivos en cuarentena y lotes de apertura"
+"${PSQL[@]}" -d "$DB" -f migrations/20270303000100_recepcion_aditivos.sql
+"${PSQL[@]}" -d "$DB" -f tests/164_recepcion_aditivos.sql
+echo "→ ida y vuelta de la reversión de aditivos y aperturas"
+"${PSQL[@]}" -d "$DB" -f revertir/20270303000100_recepcion_aditivos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('rechazar_aditivo', 'registrar_lote_apertura')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'registrar_recepcion' and prosrc like '%aditivo activo%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270303000100_recepcion_aditivos.sql
+echo "→ plantilla del contrato v2 (entrega de documentos)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270310000100_plantilla_contrato_v2.sql
+"${PSQL[@]}" -d "$DB" -f tests/190_plantilla_contrato_v2.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270310000100_plantilla_contrato_v2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.plantillas_contrato where version = 2" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270310000100_plantilla_contrato_v2.sql
+echo "→ control de producción: proveedores unificados con tipos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270311000100_proveedores_planta.sql
+"${PSQL[@]}" -d "$DB" -f tests/165_proveedores_planta.sql
+echo "→ ida y vuelta de la reversión de proveedores"
+"${PSQL[@]}" -d "$DB" -f revertir/20270311000100_proveedores_planta.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename in ('proveedores','tipos_proveedor','proveedores_tipos')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'recepciones_planta' and column_name in ('productor_id','proveedor')" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -f migrations/20270311000100_proveedores_planta.sql
+echo "→ control de producción F2a: turno por línea"
+"${PSQL[@]}" -d "$DB" -f migrations/20270312000100_turnos_planta.sql
+"${PSQL[@]}" -d "$DB" -f tests/166_turnos_planta.sql
+echo "→ ida y vuelta de la reversión de turnos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270312000100_turnos_planta.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename in ('turnos_planta','jefes_turno','lecturas_energia_turno')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('abrir_turno','opera_planta','lee_planta')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270312000100_turnos_planta.sql
+echo "→ control de producción F2b: registro por evento"
+"${PSQL[@]}" -d "$DB" -f migrations/20270313000100_eventos_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/167_eventos_turno.sql
+echo "→ ida y vuelta de la reversión de eventos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270313000100_eventos_turno.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'eventos_turno'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('movimientos_lote','lineas_planta') and column_name in ('evento_turno_id','producto_id')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270313000100_eventos_turno.sql
+echo "→ control de producción F2c: envasado y transferencias"
+"${PSQL[@]}" -d "$DB" -f migrations/20270314000100_envasado_turno.sql
+"${PSQL[@]}" -d "$DB" -f tests/168_envasado_turno.sql
+echo "→ ida y vuelta de la reversión de envasado"
+"${PSQL[@]}" -d "$DB" -f revertir/20270314000100_envasado_turno.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name = 'lotes_producidos' and column_name = 'turno_id') or (table_name = 'eventos_turno' and column_name in ('jefe_id','unidades'))" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.productos where codigo like 'SP-%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270314000100_envasado_turno.sql
+echo "→ cotización con varios productos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270320000100_cotizacion_lineas.sql
+"${PSQL[@]}" -d "$DB" -f tests/191_cotizacion_lineas.sql
+echo "→ ida y vuelta de la reversión (se niega con varias líneas; sin ellas, vuelve)"
+! "${PSQL[@]}" -d "$DB" -f revertir/20270320000100_cotizacion_lineas.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "delete from public.cotizacion_lineas where orden > 1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270320000100_cotizacion_lineas.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'cotizacion_lineas'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'guardar_cotizacion' and pronargs = 3" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270320000100_cotizacion_lineas.sql
+echo "→ módulo de tipo de cambio: lectura automática del BCB"
+"${PSQL[@]}" -d "$DB" -f migrations/20270321000100_tipo_cambio_bcb.sql
+"${PSQL[@]}" -d "$DB" -f tests/192_tipo_cambio_bcb.sql
+echo "→ ida y vuelta de la reversión (los valores guardados se conservan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270321000100_tipo_cambio_bcb.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename in ('tipos_cambio_bitacora','tipos_cambio_lecturas','tipos_cambio_revision')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) > 0 from public.tipos_cambio" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'tipos_cambio' and column_name in ('fuente','valor_bcb')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270321000100_tipo_cambio_bcb.sql
+echo "→ precios fase 2: propuestas del comercial"
+"${PSQL[@]}" -d "$DB" -f migrations/20270325000100_precios_propuestas.sql
+"${PSQL[@]}" -d "$DB" -f tests/193_precios_propuestas.sql
+echo "→ ida y vuelta de la reversión (los precios aprobados quedan)"
+n_antes=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.precios_referencia")
+"${PSQL[@]}" -d "$DB" -f revertir/20270325000100_precios_propuestas.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'precios_propuestas'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.precios_referencia" | grep -qx "$n_antes"
+"${PSQL[@]}" -d "$DB" -f migrations/20270325000100_precios_propuestas.sql
+echo "→ control de producción F3a: balance del turno y del día"
+"${PSQL[@]}" -d "$DB" -f migrations/20270326000100_balance_planta.sql
+"${PSQL[@]}" -d "$DB" -f tests/169_balance_planta.sql
+echo "→ ida y vuelta de la reversión del balance (turnos y eventos quedan)"
+n_ev=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno")
+"${PSQL[@]}" -d "$DB" -f revertir/20270326000100_balance_planta.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('balance_turno','balance_dia','calcular_balance_planta','semaforo_turnos','guardar_balance_linea')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name = 'lineas_planta' and column_name in ('tolerancia_balance_pct','observacion_hasta','base_seca')) or (table_name = 'etapas_planta' and column_name = 'humedad_salida')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno" | grep -qx "$n_ev"
+"${PSQL[@]}" -d "$DB" -f migrations/20270326000100_balance_planta.sql
+echo "→ control de producción F3b: parte diario"
+"${PSQL[@]}" -d "$DB" -f migrations/20270327000100_parte_diario.sql
+"${PSQL[@]}" -d "$DB" -f tests/170_parte_diario.sql
+echo "→ ida y vuelta de la reversión (se niega con partes; sin ellos, vuelve)"
+! "${PSQL[@]}" -d "$DB" -f revertir/20270327000100_parte_diario.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "delete from public.partes_diarios"
+"${PSQL[@]}" -d "$DB" -f revertir/20270327000100_parte_diario.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'partes_diarios'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270327000100_parte_diario.sql
+echo "→ control de producción R1: tipo de producto en la recepción"
+"${PSQL[@]}" -d "$DB" -f migrations/20270328000100_tipos_recepcion.sql
+"${PSQL[@]}" -d "$DB" -f tests/171_tipos_recepcion.sql
+echo "→ ida y vuelta de la reversión (las recepciones quedan con su descuento)"
+n_rec=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta")
+"${PSQL[@]}" -d "$DB" -f revertir/20270328000100_tipos_recepcion.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename in ('descuentos_recepcion','lineas_materia_prima')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta" | grep -qx "$n_rec"
+"${PSQL[@]}" -d "$DB" -f migrations/20270328000100_tipos_recepcion.sql
+echo "→ precios → mercado M1: datos de importación de la SUNAT"
+"${PSQL[@]}" -d "$DB" -f migrations/20270405000100_mercado_sunat.sql
+"${PSQL[@]}" -d "$DB" -f tests/194_mercado_sunat.sql
+echo "→ ida y vuelta de la reversión"
+"${PSQL[@]}" -d "$DB" -f revertir/20270405000100_mercado_sunat.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename like 'mercado\_%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave = 'mercado_aduanas'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270405000100_mercado_sunat.sql
+echo "→ control de producción R2: balance por tipo de producto"
+"${PSQL[@]}" -d "$DB" -f migrations/20270406000100_balance_por_tipo.sql
+"${PSQL[@]}" -d "$DB" -f tests/172_balance_por_tipo.sql
+echo "→ ida y vuelta de la reversión (el balance vuelve a la versión por clase)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270406000100_balance_por_tipo.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'tipo_no_marcado'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'calcular_balance_planta' and prosrc like '%por_tipo%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select public.calcular_balance_planta(linea_id, array[id]) ? 'consumos' and not public.calcular_balance_planta(linea_id, array[id]) ? 'por_tipo' from public.turnos_planta where fecha = '2030-02-10' limit 1" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270406000100_balance_por_tipo.sql
+echo "→ control de producción RC0: correcciones de la recepción"
+"${PSQL[@]}" -d "$DB" -f migrations/20270407000100_recepcion_correcciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/195_recepcion_correcciones.sql
+echo "→ ida y vuelta de la reversión (las recepciones se conservan)"
+n_rec=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta")
+"${PSQL[@]}" -d "$DB" -f revertir/20270407000100_recepcion_correcciones.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'descuentos_recepcion_versiones'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('silo_rechaza_producto','sugerir_codigo_recepcion','trg_silo_con_saldo')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.movimientos_lote where tipo = 'rechazo'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta" | grep -qx "$n_rec"
+"${PSQL[@]}" -d "$DB" -f migrations/20270407000100_recepcion_correcciones.sql
+echo "→ control de producción RC1: recepción en dos pesadas"
+"${PSQL[@]}" -d "$DB" -f migrations/20270408000100_recepcion_dos_pesadas.sql
+"${PSQL[@]}" -d "$DB" -f tests/196_recepcion_dos_pesadas.sql
+echo "→ ida y vuelta de la reversión (los camiones en planta se borran, las cerradas se conservan)"
+n_cer=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta where estado = 'cerrada'")
+"${PSQL[@]}" -d "$DB" -f revertir/20270408000100_recepcion_dos_pesadas.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_entrada_recepcion','registrar_salida_recepcion','alertas_salida_recepcion','tara_habitual_placa','guardar_ajustes_recepcion')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'recepciones_planta' and column_name in ('estado','ticket_entrada','alertas_salida')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.recepciones_planta" | grep -qx "$n_cer"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.configuracion where clave = 'recepcion_tara_tolerancia_pct'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270408000100_recepcion_dos_pesadas.sql
+echo "→ precios → mercado M2: indicadores y análisis con IA"
+"${PSQL[@]}" -d "$DB" -f migrations/20270410000100_mercado_analisis.sql
+"${PSQL[@]}" -d "$DB" -f tests/196_mercado_analisis.sql
+echo "→ ida y vuelta de la reversión (los datos de la SUNAT quedan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270410000100_mercado_analisis.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'mercado_analisis'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_tables where tablename = 'mercado_importaciones'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'mercado_subpartidas' and column_name = 'producto_id'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270410000100_mercado_analisis.sql
+echo "→ precios M4a: la lista de precios lleva el lugar de entrega"
+"${PSQL[@]}" -d "$DB" -f migrations/20270415000100_precios_lugar.sql
+"${PSQL[@]}" -d "$DB" -f tests/197_precios_lugar.sql
+echo "→ ida y vuelta de la reversión (los precios quedan, sin lugar)"
+n_pr=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.precios_referencia")
+"${PSQL[@]}" -d "$DB" -f revertir/20270415000100_precios_lugar.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('precios_referencia','precios_propuestas') and column_name = 'lugar_id'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('lugar_precio_habitual','validar_lugar_precio')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('fijar_precio_referencia','precio_vigente','proponer_precio')" | grep -qx 3
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.precios_referencia" | grep -qx "$n_pr"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.ubicaciones where nombre = 'Desaguadero (Perú)'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270415000100_precios_lugar.sql
+echo "→ precios → mercado M4b: mercado solo de Desaguadero y comparación por lugar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270416000100_mercado_lugar.sql
+"${PSQL[@]}" -d "$DB" -f tests/198_mercado_lugar.sql
+echo "→ ida y vuelta de la reversión (vuelve el análisis reemplazado; la SUNAT queda)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270416000100_mercado_lugar.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'mercado_analisis' and column_name in ('version','lecturas')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('mercado_flete_t','mercado_norm')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select estado from public.mercado_analisis where semana_hasta = '2031-03-11'" | grep -qx revisado
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.mercado_importaciones where anio = '31'" | grep -qx 7
+"${PSQL[@]}" -d "$DB" -f migrations/20270416000100_mercado_lugar.sql
+echo "→ M4b corrección: la frontera de Desaguadero se encuentra aunque esté cargada con país PE"
+"${PSQL[@]}" -d "$DB" -f migrations/20270416000200_lugar_frontera.sql
+"${PSQL[@]}" -d "$DB" -tA -c "begin; update public.ubicaciones set pais = 'PE' where tipo = 'frontera' and nombre ilike '%desaguadero%'; select public.lugar_precio_habitual('FOB') is not null; rollback;" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f revertir/20270416000200_lugar_frontera.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270416000200_lugar_frontera.sql
+echo "→ turnos T0: datos confiables (turno vencido, abrir en hora, consumo sin pasarse, balance incompleto)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270417000100_turnos_t0.sql
+"${PSQL[@]}" -d "$DB" -f tests/199_turnos_t0.sql
+echo "→ dos consumos del mismo silo a la vez: el segundo espera y se rechaza (no se recorta en silencio)"
+T0_CLAIMS=$("${PSQL[@]}" -d "$DB" -tA -c "select json_build_object('sub', tab, 'role', 'authenticated') from public._prueba_t0")
+T0_TURNO=$("${PSQL[@]}" -d "$DB" -tA -c "select turno from public._prueba_t0")
+T0_SILO=$("${PSQL[@]}" -d "$DB" -tA -c "select silo from public._prueba_t0")
+T0_SQL="select set_config('request.jwt.claims', '$T0_CLAIMS', true); set local role authenticated; select public.registrar_evento_turno('$T0_TURNO', jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'consumo', 'kg', 3000, 'silo_id', '$T0_SILO', 'clase', 'materia_prima')) ->> 'estado'"
+"${PSQL[@]}" -d "$DB" -tA -c "begin; $T0_SQL; select pg_sleep(2); commit;" > /tmp/t0_a.txt 2>&1 &
+T0_PID=$!
+sleep 0.7
+if "${PSQL[@]}" -d "$DB" -tA -c "begin; $T0_SQL; commit;" > /tmp/t0_b.txt 2>&1; then echo "FALLÓ: el segundo consumo pasó"; cat /tmp/t0_b.txt; exit 1; fi
+wait $T0_PID
+grep -q "ok" /tmp/t0_a.txt
+grep -q "tiene 1.000 kg disponibles" /tmp/t0_b.txt
+"${PSQL[@]}" -d "$DB" -tA -c "select saldo_kg from public.lotes_producidos where id = (select lote from public._prueba_t0)" | grep -qx "1000.0"
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t0"
+echo "→ ida y vuelta de la reversión (vuelven las funciones anteriores; los datos quedan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270417000100_turnos_t0.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('turno_rechaza_eventos','fin_turno_planta')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select pg_get_functiondef('public.abrir_turno(uuid,uuid,date,uuid,text,jsonb)'::regprocedure) like '%no corresponde a esta hora%'" | grep -qx f
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.lotes_producidos where kg_producidos = 0" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270417000100_turnos_t0.sql
+echo "→ W1.1 WhatsApp: historial mal importado (con funciones de W1), migración y limpieza"
+"${PSQL[@]}" -d "$DB" -f tests/200a_whatsapp_w11_antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270420000100_whatsapp_w11.sql
+"${PSQL[@]}" -d "$DB" -f tests/200_whatsapp_w11.sql
+echo "→ ida y vuelta de la reversión de W1.1 (vuelven origen, espera y tiempos del respaldo)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270420000100_whatsapp_w11.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('wa_conversaciones', 'wa_mensajes') and column_name in ('bsuid', 'archivada', 'media_estado', 'edita_a')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_mensajes where wa_id in ('wamid.V4', 'wamid.V5', 'wamid.V8') and origen <> 'historial'" | grep -qx 3
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_tiempos t join public.wa_conversaciones w on w.id = t.conversacion_id where w.telefono = '59172222222'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -tA -c "select texto is null from public.wa_mensajes where wa_id = 'wamid.V3'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_guardar_seguro', 'wa_media_pendientes', 'wa_media_resultado')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270420000100_whatsapp_w11.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_mensajes where wa_id in ('wamid.V4', 'wamid.V5', 'wamid.V8') and origen = 'historial'" | grep -qx 3
+echo "→ T1a balance: humedad del turno y ponderada, merma con destino, tres tolerancias, error de datos, quién aprueba y quién ve"
+"${PSQL[@]}" -d "$DB" -f migrations/20270421000100_balance_t1a.sql
+"${PSQL[@]}" -d "$DB" -f tests/201_balance_t1a.sql
+echo "→ ida y vuelta de la reversión de T1a (vuelve la tolerancia única; los turnos quedan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270421000100_balance_t1a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name, column_name) in (('eventos_turno', 'destino'), ('etapas_planta', 'humedad_entrada'), ('lineas_planta', 'tolerancia_dia_pct'))" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('ve_balance_planta', 'registro_turno')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select public.calcular_balance_planta(t.linea_id, array[t.id]) ->> 'linea' from public.turnos_planta t where t.id = (select turno from public._prueba_t1a)" | grep -qx "Línea 201 A"
+"${PSQL[@]}" -d "$DB" -f migrations/20270421000100_balance_t1a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno e join public._prueba_t1a p on p.turno = e.turno_id where e.tipo = 'merma' and e.destino is not null" | grep -qx 3
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t1a"
+echo "→ W2a WhatsApp: turnos, asignación, notas, alertas 15/45 y respuesta útil"
+"${PSQL[@]}" -d "$DB" -f tests/202a_whatsapp_w2a_antes.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270422000100_whatsapp_w2a.sql
+"${PSQL[@]}" -d "$DB" -f tests/202_whatsapp_w2a.sql
+echo "→ ida y vuelta de la reversión de W2a"
+"${PSQL[@]}" -d "$DB" -c "insert into public.wa_notas (conversacion_id, texto) select id, 'nota' from public.wa_conversaciones limit 1"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270422000100_whatsapp_w2a.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con notas"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.wa_notas"
+"${PSQL[@]}" -d "$DB" -f revertir/20270422000100_whatsapp_w2a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name in ('wa_conversaciones', 'wa_tiempos') and column_name in ('tipo_contacto', 'util_en')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_revisar_alertas', 'wa_tomar', 'wa_es_util')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select valor #>> '{}' from public.configuracion where clave = 'whatsapp_escalar_min'" | grep -qx 30
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_resumen_tiempos(current_date - 400, current_date + 400)" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270422000100_whatsapp_w2a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_turnos" | grep -qx 6
+echo "→ W2b WhatsApp: equipo, estado del turno y esperas para la bandeja"
+"${PSQL[@]}" -d "$DB" -f migrations/20270424000100_whatsapp_w2b.sql
+"${PSQL[@]}" -d "$DB" -f tests/204_whatsapp_w2b.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270424000100_whatsapp_w2b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_equipo', 'wa_estado_bandeja', 'wa_esperas', 'wa_ultimos_mensajes')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270424000100_whatsapp_w2b.sql
+echo "→ W2c WhatsApp: modo de envío, respuesta desde el panel y mensaje fuera de horario"
+"${PSQL[@]}" -d "$DB" -f migrations/20270425000100_whatsapp_w2c.sql
+"${PSQL[@]}" -d "$DB" -f tests/205_whatsapp_w2c.sql
+"${PSQL[@]}" -d "$DB" -c "update public.wa_mensajes set plantilla = 'x' where wa_id = 'wamid.W2C3'"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270425000100_whatsapp_w2c.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con plantillas"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "update public.wa_mensajes set plantilla = null where wa_id = 'wamid.W2C3'"
+"${PSQL[@]}" -d "$DB" -f revertir/20270425000100_whatsapp_w2c.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_puede_enviar', 'wa_registrar_envio', 'wa_fuera_horario_pendientes')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select public.wa_estado_bandeja() is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.wa_mensajes where wa_id like 'wamid.W2C%'" | grep -qx 3
+"${PSQL[@]}" -d "$DB" -f migrations/20270425000100_whatsapp_w2c.sql
+echo "→ T1b balance: producto en proceso, peso real del envasado, muestra de 5 sacos, rendimiento en tres cifras, balance oficial"
+"${PSQL[@]}" -d "$DB" -f migrations/20270423000100_balance_t1b.sql
+"${PSQL[@]}" -d "$DB" -f tests/203_balance_t1b.sql
+echo "→ ida y vuelta de la reversión de T1b (vuelve el balance de T1a; los envasados quedan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270423000100_balance_t1b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name, column_name) in (('eventos_turno', 'peso_origen'), ('productos', 'rendimiento_teorico_kg_t'))" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('balance_oficial', 'en_proceso_kg', 'envasado_balance', 'registrar_muestra_sacos', 'guardar_en_proceso', 'guardar_teorico_producto')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.en_proceso_turno') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select (public.calcular_balance_planta(t.linea_id, array[t.id], 'turno') ->> 'envasado_kg')::numeric from public.turnos_planta t where t.id = (select turno from public._prueba_t1b)" | grep -qx "7390.0"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno e join public._prueba_t1b p on p.turno = e.turno_id where e.tipo = 'envasado'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -f migrations/20270423000100_balance_t1b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno e join public._prueba_t1b p on p.turno = e.turno_id where e.tipo = 'envasado' and e.peso_origen = 'nominal'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t1b"
+echo "→ T2a turnos: recibir la línea, corrección de 2 horas, firma de 30 minutos, desbloqueo del PIN, lote con año"
+"${PSQL[@]}" -d "$DB" -f migrations/20270426000100_turnos_t2a.sql
+"${PSQL[@]}" -d "$DB" -f tests/206_turnos_t2a.sql
+echo "→ ida y vuelta de la reversión de T2a (los turnos y lotes quedan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270426000100_turnos_t2a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name, column_name) in (('turnos_planta', 'correccion_hasta'), ('turnos_planta', 'recibido_por'), ('jefes_turno', 'pin_desbloqueado_en'))" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('terminar_correccion', 'desbloquear_pin_jefe', 'verificar_firma_jefe', 'turno_por_recibir')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.firmas_jefe') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select pronargs from pg_proc where proname = 'abrir_turno'" | grep -qx 6
+"${PSQL[@]}" -d "$DB" -tA -c "select estado from public.turnos_planta where id = (select turno from public._prueba_t2a)" | grep -qx cerrado
+"${PSQL[@]}" -d "$DB" -f migrations/20270426000100_turnos_t2a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno where turno_id = (select turno from public._prueba_t2a) and tipo = 'envasado'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t2a"
+echo "→ W2d WhatsApp: respuestas rápidas, prospecto rápido y reglas de atención"
+"${PSQL[@]}" -d "$DB" -f migrations/20270427000100_whatsapp_w2d.sql
+"${PSQL[@]}" -d "$DB" -f tests/207_whatsapp_w2d.sql
+if "${PSQL[@]}" -d "$DB" -f revertir/20270427000100_whatsapp_w2d.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con prospectos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.wa_prospectos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270427000100_whatsapp_w2d.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('wa_prospectos', 'wa_respuestas_rapidas')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270427000100_whatsapp_w2d.sql
+echo "→ T2b alérgenos: bloqueo sin limpieza, purga, lote retenido y pasos en catálogos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270428000100_alergenos_t2b.sql
+"${PSQL[@]}" -d "$DB" -f tests/208_alergenos_t2b.sql
+echo "→ ida y vuelta de la reversión de T2b (los lotes y la merma quedan)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270428000100_alergenos_t2b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.limpiezas_alergeno') is null and to_regclass('public.pasos_limpieza_alergeno') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('alergeno_pendiente_linea', 'limpieza_alergeno_turno', 'registrar_limpieza_alergeno', 'guardar_paso_limpieza', 'guardar_sacos_retenidos')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'lineas_planta' and column_name = 'sacos_retenidos_alergeno'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.motivos_planta where nombre = 'Purga de alérgeno'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270428000100_alergenos_t2b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno where turno_id = (select turno from public._prueba_t2b) and tipo = 'envasado'" | grep -qx 7
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t2b"
+echo "→ T2c paradas con hora, capacidad de la línea y OEE"
+"${PSQL[@]}" -d "$DB" -f migrations/20270429000100_paradas_oee_t2c.sql
+"${PSQL[@]}" -d "$DB" -f tests/209_paradas_oee_t2c.sql
+echo "→ ida y vuelta de la reversión de T2c (las paradas quedan con minutos)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270429000100_paradas_oee_t2c.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name, column_name) in (('eventos_turno', 'parada_inicio'), ('eventos_turno', 'parada_tipo'), ('lineas_planta', 'capacidad_kg_h'))" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('oee_turnos', 'terminar_parada', 'paradas_turno', 'guardar_capacidad_linea', 'hora_en_turno', 'validar_parada', 'cerrar_paradas_abiertas')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno where turno_id = (select turno from public._prueba_t2c) and tipo = 'parada' and minutos >= 10" | grep -qx 4
+"${PSQL[@]}" -d "$DB" -f migrations/20270429000100_paradas_oee_t2c.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno where turno_id = (select turno from public._prueba_t2c) and tipo = 'parada' and parada_tipo = 'no_planificada'" | grep -qx 4
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t2c"
+echo "→ W3a prospectos: embudo, contactos, duplicados, Cotizar crea el cliente y revisión diaria"
+"${PSQL[@]}" -d "$DB" -c "insert into public.wa_prospectos (conversacion_id, empresa, temperatura) select id, 'Copiada W2d', 'caliente' from public.wa_conversaciones where cliente_id is null and telefono is not null order by creado_en desc limit 1"
+"${PSQL[@]}" -d "$DB" -f migrations/20270430000100_prospectos_w3a.sql
+"${PSQL[@]}" -d "$DB" -f tests/210_prospectos_w3a.sql
+echo "→ ida y vuelta de la reversión de W3a (se detiene con prospectos nuevos; los clientes creados quedan)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270430000100_prospectos_w3a.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con prospectos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.prospectos where conversacion_id is null or conversacion_id not in (select conversacion_id from public.wa_prospectos)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270430000100_prospectos_w3a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('prospectos', 'prospectos_contactos', 'prospectos_historial')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname like 'prospecto%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%insert into public.wa_prospectos%' from pg_proc where proname = 'wa_guardar_prospecto'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.clientes where razon_social = 'Molinos del Sur (prueba)'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270430000100_prospectos_w3a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select (select count(*) from public.prospectos) = (select count(*) from public.wa_prospectos)" | grep -qx t
+echo "→ T3a conteo semanal de silos con ajuste aprobado"
+"${PSQL[@]}" -d "$DB" -f migrations/20270501000100_conteo_silos_t3a.sql
+"${PSQL[@]}" -d "$DB" -f tests/211_conteo_silos_t3a.sql
+echo "→ ida y vuelta de la reversión de T3a (los ajustes quedan en los lotes)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270501000100_conteo_silos_t3a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'conteos_silo'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('conteo_silos', 'registrar_conteo_silo', 'aprobar_ajuste_silo', 'pedir_recontar_silo', 'saldo_silo', 'lunes_de', 'tolerancia_conteo_silo')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select saldo_kg from public.lotes_producidos where codigo = 'SY-211-V'" | grep -qx 27000.0
+"${PSQL[@]}" -d "$DB" -f migrations/20270501000100_conteo_silos_t3a.sql
+echo "→ T3b mantenimiento preventivo por horas de marcha o días"
+"${PSQL[@]}" -d "$DB" -f migrations/20270502000100_mantenimiento_t3b.sql
+"${PSQL[@]}" -d "$DB" -f tests/212_mantenimiento_t3b.sql
+echo "→ ida y vuelta de la reversión de T3b"
+"${PSQL[@]}" -d "$DB" -f revertir/20270502000100_mantenimiento_t3b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('tareas_mantenimiento', 'mantenimientos_hechos')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('minutos_marcha_linea', 'estado_tarea_mantenimiento', 'mantenimiento_planta', 'mantenimiento_vencido_linea', 'historial_mantenimiento', 'paradas_planificadas_equipo', 'guardar_tarea_mantenimiento', 'registrar_mantenimiento')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270502000100_mantenimiento_t3b.sql
+echo "→ W3b contactos del cliente, unión automática por número, clasificar y archivar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270503000100_whatsapp_w3b.sql
+"${PSQL[@]}" -d "$DB" -f tests/213_whatsapp_w3b.sql
+echo "→ ida y vuelta de la reversión de W3b (se detiene con contactos cargados; las uniones quedan)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270503000100_whatsapp_w3b.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con contactos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.clientes_contactos where origen <> 'catalogo'"
+"${PSQL[@]}" -d "$DB" -f revertir/20270503000100_whatsapp_w3b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.clientes_contactos') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_clasificar', 'wa_archivar', 'wa_archivar_inactivas', 'wa_unir_por_contacto', 'cliente_contacto_guardar')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select cliente_id is not null from public.wa_conversaciones where telefono = '59170099887'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270503000100_whatsapp_w3b.sql
 echo "✔ Todas las pruebas pasaron"
