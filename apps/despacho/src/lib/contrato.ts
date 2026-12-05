@@ -149,12 +149,19 @@ export interface Contrato {
   firma_reynales_cargo: string | null;
   firma_reynales_en: string | null;
   firma_reynales_modo: 'automatica' | 'pin' | null;
+  /** W5b · firma del comprador (celular o papel). */
+  firma_cliente_en?: string | null;
+  firma_cliente_nombre?: string | null;
+  firma_cliente_cargo?: string | null;
+  firma_cliente_modo?: 'celular' | 'papel' | null;
   pdf_ruta: string | null;
   pdf_estado: string | null;
   pdf_bytes: number | null;
   generado_en: string;
 }
 export const COLUMNAS_CONTRATO = 'id, cotizacion_id, numero, contenido, huella, codigo, estado, firma_reynales_nombre, firma_reynales_cargo, firma_reynales_en, firma_reynales_modo, pdf_ruta, pdf_estado, pdf_bytes, generado_en';
+/** Con W5b aplicada (la lectura cae a COLUMNAS_CONTRATO si todavía no está). */
+export const COLUMNAS_CONTRATO_W5B = `${COLUMNAS_CONTRATO}, firma_cliente_en, firma_cliente_nombre, firma_cliente_cargo, firma_cliente_modo`;
 
 export interface EventoContrato { id: number; tipo: string; detalle: Record<string, unknown>; en: string }
 

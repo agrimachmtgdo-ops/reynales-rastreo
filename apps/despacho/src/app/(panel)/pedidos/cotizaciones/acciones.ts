@@ -125,6 +125,7 @@ export async function aprobarCotizacion(id: string, _: Resultado | null, f: Form
   const { error } = await supabase.rpc('aprobar_cotizacion', { p_id: id, p_tipo: tipo, p_nota: nota, p_fecha: `${fecha}T${hora}:00-04:00` });
   if (error) return { ok: false, mensaje: amable(error.message) };
   const k = await asegurarContrato(id);
+  if (k.ok) await guardarPdfContrato(k.contrato);
   refrescar(id);
   return { ok: true, mensaje: `Cotización aprobada.${k.ok ? textoContrato(k.firmaAutomatica) : ` (El contrato no se generó: ${k.mensaje})`}` };
 }
@@ -313,6 +314,22 @@ export async function guardarFichaEspecificacion(producto: string, _: Resultado 
   return { ok: true, mensaje: `Ficha guardada como versión ${data}. Las proformas nuevas la llevan desde hoy.` };
 }
 
+/** Mensaje legible de un error de la función «whatsapp-enviar». */
+async function errorFuncion(error: unknown): Promise<string> {
+  let mensaje = 'No se pudo enviar.';
+  if (error instanceof FunctionsHttpError) {
+    const r = error.context as Response;
+    mensaje = r.status === 404 ? 'La función «whatsapp-enviar» todavía no está actualizada en Supabase.' : `La función de envío respondió con un error (${r.status}).`;
+    try {
+      const cuerpo = await r.json();
+      if (typeof cuerpo?.error === 'string') mensaje = cuerpo.error;
+    } catch { /* sin cuerpo JSON */ }
+  } else if (error instanceof FunctionsRelayError || error instanceof FunctionsFetchError) {
+    mensaje = 'No se pudo conectar con la función de envío. Intente de nuevo en unos minutos.';
+  }
+  return mensaje;
+}
+
 /** W4b · envía el PDF fijo de la proforma por WhatsApp a un contacto del cliente, con «Acepto» y «Tengo una consulta». */
 export async function enviarProformaWhatsApp(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const contacto = texto(f, 'contacto');
@@ -355,6 +372,7 @@ const errorContrato = (m: string) => (m.includes('Could not find') || m.includes
 export async function generarContrato(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
   const r = await asegurarContrato(id);
   if (!r.ok) return { ok: false, mensaje: r.mensaje };
+  await guardarPdfContrato(r.contrato);
   refrescar(id);
   return { ok: true, mensaje: r.nuevo ? `Listo.${textoContrato(r.firmaAutomatica)}` : 'El contrato ya estaba generado.' };
 }
@@ -452,4 +470,53 @@ export async function guardarReglasContrato(_: Resultado | null, f: FormData): P
   if (error) return { ok: false, mensaje: errorContrato(error.message) };
   refrescarFirmantes();
   return { ok: true, mensaje: 'Reglas de firma guardadas.' };
+}
+
+// ---------------------------------------------------------------------------
+// W5b · Firma del cliente: enlace por WhatsApp, foto en papel, copia guardada
+// ---------------------------------------------------------------------------
+const errorW5b = (m: string) => (m.includes('Could not find') || m.includes('does not exist') ? 'Falta aplicar en Supabase la migración de la firma del cliente (W5b).' : m);
+
+/** Guarda la copia en PDF del contrato si su estado cambió (la llama la ficha al mostrarse, fuera del dibujo de la página). */
+export async function guardarCopiaContrato(id: string): Promise<void> {
+  const k = await contratoVigente(id);
+  if (k && !(k.pdf_ruta && k.pdf_estado === k.estado)) await guardarPdfContrato(k);
+}
+
+/** Envía al contacto del cliente el enlace de firma de un solo uso (con el PDF del contrato). */
+export async function enviarContratoWhatsApp(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const contacto = texto(f, 'contacto');
+  if (!contacto) return { ok: false, mensaje: 'Elija a quién enviarlo.', campo: 'contacto', errorCampo: 'Dato obligatorio.' };
+  const k = await contratoVigente(id);
+  if (!k) return { ok: false, mensaje: 'Todavía no hay contrato.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.functions.invoke<{ ok?: boolean; modo?: string; aviso?: string; error?: string }>('whatsapp-enviar', {
+    body: { accion: 'contrato', contrato: k.id, contacto },
+  });
+  if (error) return { ok: false, mensaje: errorW5b(await errorFuncion(error)) };
+  if (!data?.ok) return { ok: false, mensaje: data?.error ?? 'No se pudo enviar.' };
+  refrescar(id);
+  revalidatePath('/comercial/whatsapp');
+  return {
+    ok: true,
+    mensaje: data.aviso ?? (data.modo === 'plantilla'
+      ? 'Enviado con la plantilla aprobada por Meta. El cliente recibe el enlace para firmar.'
+      : 'Enviado con el PDF y el botón «Revisar y firmar».'),
+  };
+}
+
+/** Respaldo: el cliente firmó en papel y mandó la foto por WhatsApp. */
+export async function confirmarFotoContrato(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const mensaje = texto(f, 'mensaje');
+  if (!mensaje || !/^[0-9a-f-]{36}$/i.test(mensaje)) return { ok: false, mensaje: 'Elija la foto del contrato firmado.' };
+  const qrLeido = f.get('qr') === '1';
+  const k = await contratoVigente(id);
+  if (!k) return { ok: false, mensaje: 'Todavía no hay contrato.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('confirmar_foto_contrato', { p_contrato: k.id, p_mensaje: mensaje, p_qr_leido: qrLeido });
+  if (error) return { ok: false, mensaje: errorW5b(error.message) };
+  const firmado = await contratoVigente(id);
+  if (firmado) await guardarPdfContrato(firmado);
+  refrescar(id);
+  return { ok: true, mensaje: 'Firma en papel confirmada. La copia final se envía sola al cliente por WhatsApp.' };
 }

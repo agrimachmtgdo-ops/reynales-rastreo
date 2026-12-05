@@ -54,9 +54,9 @@ const TEXTO_EVENTO: Record<string, (d: Record<string, unknown>) => string> = {
   firmado_reynales: (d) => `Firmado por el vendedor: ${d.firmante ?? ''}${d.cargo ? `, ${d.cargo}` : ''} · ${d.modo === 'automatica' ? 'firma automática (precio de lista o mayor)' : 'con PIN personal'}.`,
   pin_fallido: (d) => `Intento de firma con PIN incorrecto (${d.firmante ?? ''})${d.bloqueado ? ': firma bloqueada 15 minutos' : ''}.`,
   enviado: (d) => `Enviado por WhatsApp a ${d.contacto ?? 'el comprador'}${d.telefono ? ` (+${d.telefono})` : ''}.`,
-  abierto: () => 'El comprador abrió el enlace de firma.',
-  firmado_cliente: (d) => `Firmado por el comprador${d.nombre ? `: ${d.nombre}` : ''}.`,
-  foto_confirmada: () => 'Foto del contrato firmado en papel confirmada (código QR correcto).',
+  abierto: (d) => `El comprador abrió el enlace de firma${d.contacto ? ` (${d.contacto})` : ''}.`,
+  firmado_cliente: (d) => `Firmado por el comprador${d.nombre ? `: ${d.nombre}` : ''}${d.telefono ? ` (+${d.telefono})` : ''} desde el enlace personal${d.ip ? ` · IP ${d.ip}` : ''}.`,
+  foto_confirmada: (d) => `Firma en papel: foto recibida de ${d.nombre ?? 'el comprador'}${d.telefono ? ` (+${d.telefono})` : ''} y confirmada${d.qr ? ' (código QR correcto)' : ' (revisada a la vista)'}.`,
   copia_enviada: () => 'Copia final enviada al comprador por WhatsApp.',
   recordatorio: () => 'Recordatorio de firma enviado al comprador.',
   anulado: (d) => `Contrato anulado: ${d.motivo ?? ''}.`,
@@ -67,6 +67,8 @@ export interface DatosPdfContrato {
   eventos: EventoContrato[];
   /** PNG en base64 de la firma de Reynales (solo si ya firmó). */
   firmaReynales: string | null;
+  /** W5b · PNG en base64 de la firma del cliente (solo si firmó en el celular). */
+  firmaCliente?: string | null;
   /** QR (data URL PNG) que apunta a la página pública de verificación. */
   qr: string;
   urlVerificacion: string;
@@ -76,6 +78,7 @@ function HojaContrato({ d }: { d: DatosPdfContrato }) {
   const k = d.contrato;
   const x = k.contenido;
   const firmoReynales = !!k.firma_reynales_en;
+  const firmoCliente = !!k.firma_cliente_en;
   return (
     <Page size="LETTER" style={s.pagina}>
       <View style={s.cabeza}>
@@ -108,11 +111,15 @@ function HojaContrato({ d }: { d: DatosPdfContrato }) {
           </View>
         </View>
         <View style={s.firma}>
-          <View style={s.espacioFirma} />
+          {firmoCliente && d.firmaCliente
+            ? <Image src={`data:image/png;base64,${d.firmaCliente}`} style={s.imagenFirma} />
+            : firmoCliente ? <Text style={[s.cargo, { height: 40, paddingTop: 14 }]}>Firmado en papel (foto recibida por WhatsApp)</Text> : <View style={s.espacioFirma} />}
           <View style={s.lineaFirma}>
             <Text style={s.fuerte}>{x.firmas.comprador.nombre}</Text>
             <Text style={s.cargo}>{x.firmas.comprador.cargo}</Text>
-            <Text style={s.cargo}>Nombre y C.I./DNI: ______________________</Text>
+            <Text style={s.cargo}>{firmoCliente
+              ? `${k.firma_cliente_nombre ?? ''}${k.firma_cliente_cargo ? `, ${k.firma_cliente_cargo}` : ''} · ${horaLaPaz(k.firma_cliente_en!)}`
+              : 'Nombre y C.I./DNI: ______________________'}</Text>
           </View>
         </View>
         <View style={s.qr}>
@@ -156,7 +163,11 @@ function HojaConstancia({ d }: { d: DatosPdfContrato }) {
       </View>
       <View style={s.caja}>
         <Text style={s.rotulo}>Comprador · {k.contenido.partes.comprador}</Text>
-        <Text style={s.linea}>{k.estado === 'firmado' ? 'Firmado.' : 'Pendiente de firma.'}</Text>
+        <Text style={s.linea}>{k.firma_cliente_en
+          ? `${k.firma_cliente_nombre ?? ''}${k.firma_cliente_cargo ? `, ${k.firma_cliente_cargo}` : ''} · ${horaLaPaz(k.firma_cliente_en)} · ${k.firma_cliente_modo === 'papel'
+            ? 'firmó en papel; foto recibida por WhatsApp y confirmada'
+            : 'firma manuscrita en pantalla, desde el enlace personal enviado por WhatsApp a su número registrado'}`
+          : k.estado === 'firmado' ? 'Firmado.' : 'Pendiente de firma.'}</Text>
       </View>
       <View style={s.caja}>
         <Text style={s.rotulo}>Integridad</Text>

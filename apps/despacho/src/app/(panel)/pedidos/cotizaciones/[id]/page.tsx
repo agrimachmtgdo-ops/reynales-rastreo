@@ -3,6 +3,9 @@ import { notFound } from 'next/navigation';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import SubirDocumentoComercial from '@/componentes/SubirDocumentoComercial';
 import EnviarProformaWhatsApp, { type ContactoWhatsApp } from '@/componentes/EnviarProformaWhatsApp';
+import EnviarContratoWhatsApp from '@/componentes/EnviarContratoWhatsApp';
+import FotoContratoPapel, { type FotoRecibida } from '@/componentes/FotoContratoPapel';
+import GuardarCopiaContrato from '@/componentes/GuardarCopiaContrato';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -18,8 +21,8 @@ import { cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
 import { huellaCorta, nombreArchivoContrato, type Contrato, type EventoContrato } from '@/lib/contrato';
 import { asegurarContrato, contratoVigente } from '@/lib/pdf/contratoServidor';
 import {
-  anularContrato, aprobarCotizacion, autorizarCotizacion, emitirCotizacion, enviarProformaWhatsApp, firmarContrato, generarContrato, generarPedidoCotizacion,
-  nuevaVersionCotizacion, perderCotizacion, registrarDocumentoCotizacion,
+  anularContrato, aprobarCotizacion, autorizarCotizacion, confirmarFotoContrato, emitirCotizacion, enviarContratoWhatsApp, enviarProformaWhatsApp,
+  firmarContrato, generarContrato, generarPedidoCotizacion, guardarCopiaContrato, nuevaVersionCotizacion, perderCotizacion, registrarDocumentoCotizacion,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -48,7 +51,17 @@ const HITO_CONTRATO: Record<string, (d: Record<string, unknown>) => { titulo: st
   firmado_reynales: (d) => ({ titulo: `Firmado por Reynales${d.modo === 'automatica' ? ' (automático)' : ''}`, detalle: `${d.firmante ?? ''}${d.cargo ? `, ${d.cargo}` : ''} · ${d.modo === 'automatica' ? 'precio de lista o mayor, sin PIN' : 'con PIN'}` }),
   pin_fallido: (d) => ({ titulo: 'PIN incorrecto', detalle: `${d.firmante ?? ''}${d.bloqueado ? ' · firma bloqueada 15 minutos' : ''}`, aviso: true }),
   anulado: (d) => ({ titulo: 'Contrato anulado', detalle: String(d.motivo ?? ''), aviso: true }),
+  // W5b · firma del cliente
+  enviado: (d) => ({ titulo: `Enlace de firma enviado a ${d.contacto ?? 'el cliente'}`, detalle: `+${d.telefono ?? ''} · ${d.modo === 'plantilla' ? 'plantilla de Meta' : 'mensaje con PDF y botón'}` }),
+  abierto: (d) => ({ titulo: `${d.contacto ?? 'El cliente'} abrió el enlace` }),
+  firmado_cliente: (d) => ({ titulo: `Firmado por el cliente desde su celular`, detalle: `${d.nombre ?? ''}${d.cargo ? `, ${d.cargo}` : ''} · +${d.telefono ?? ''}` }),
+  foto_confirmada: (d) => ({ titulo: 'Firmado por el cliente en papel', detalle: `Foto recibida de +${d.telefono ?? ''} · ${d.qr ? 'QR leído y correcto' : 'revisada a ojo (sin QR leído)'}` }),
+  copia_enviada: (d) => ({ titulo: 'Copia final enviada por WhatsApp', detalle: `${d.contacto ?? ''} · +${d.telefono ?? ''}` }),
 };
+interface EnlaceFicha {
+  id: string; contacto_nombre: string; telefono: string; modo: string; enviado_en: string; vence_en: string; abierto_en: string | null;
+  firmado_en: string | null; anulado_en: string | null; copia_estado: string | null; copia_error: string | null; estado_mensaje: string | null; enviado_por: string | null;
+}
 interface FirmanteActual { id: string; rol: 'titular' | 'suplente'; nombre: string; cargo: string; activo: boolean; tiene_firma: boolean; tiene_pin: boolean; usuario_id: string }
 
 /** Ficha de una cotización: datos fijos, precio neto, documentos, versiones y las acciones de su estado. */
@@ -138,6 +151,18 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
       supabase.auth.getUser(),
     ])
     : [{ data: [] }, { data: [] }, { data: { user: null } }];
+  // W5b · enlaces de firma enviados al cliente y fotos de respaldo en papel.
+  const [{ data: enlacesData }, { data: fotosData }] = contrato && contrato.estado !== 'generado' && contrato.estado !== 'anulado'
+    ? await Promise.all([
+      supabase.rpc('contrato_enlaces_ficha', { p_contrato: contrato.id }),
+      contrato.estado === 'firmado_reynales' ? supabase.rpc('contrato_fotos_recibidas', { p_contrato: contrato.id }) : Promise.resolve({ data: [] }),
+    ])
+    : [{ data: [] }, { data: [] }];
+  const enlaces = (enlacesData ?? []) as EnlaceFicha[];
+  const fotosPapel = (fotosData ?? []) as FotoRecibida[];
+  const enlaceVigente = enlaces.find((x) => !x.anulado_en && !x.firmado_en && Date.parse(x.vence_en) > Date.now()) ?? null;
+  const enlaceFirmado = enlaces.find((x) => x.firmado_en) ?? null;
+  const esperaCliente = contrato?.estado === 'firmado_reynales';
   const hitosContrato = (eventosContrato ?? []) as EventoContrato[];
   const yoFirmante = ((firmantes ?? []) as FirmanteActual[]).find((f) => f.usuario_id === usuarioActual?.user?.id && f.activo) ?? null;
   const firmaReynalesPendiente = contrato?.estado === 'generado';
@@ -352,12 +377,25 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                     {firmaReynalesPendiente && (
                       <li className="pendiente"><strong>Firma de Reynales pendiente</strong><small>El titular o el suplente firman con su PIN (la proforma no está toda a precio de lista).</small></li>
                     )}
-                    {contrato.estado !== 'firmado' && (
-                      <li className="siguiente"><strong>Firma del cliente</strong>
-                        <small>Por ahora: descárguelo, hágalo firmar y súbalo en Documentos como «Contrato». La firma desde el celular del cliente llega en la próxima entrega.</small></li>
+                    {firmaReynalesPendiente && (
+                      <li className="siguiente"><strong>Firma del cliente</strong><small>Se envía por WhatsApp cuando firme Reynales.</small></li>
+                    )}
+                    {esperaCliente && (
+                      <li className="pendiente"><strong>{enlaceVigente ? `Esperando la firma de ${enlaceVigente.contacto_nombre}` : 'Falta enviar el contrato al cliente'}</strong>
+                        <small>{enlaceVigente
+                          ? `${enlaceVigente.abierto_en ? `Abrió el enlace ${formatoHora(enlaceVigente.abierto_en)}` : 'Todavía no abrió el enlace'} · vence ${formatoHora(enlaceVigente.vence_en)}`
+                          : 'Envíelo por WhatsApp desde «Enviar para firmar». También puede firmarlo en papel y mandar la foto.'}</small></li>
+                    )}
+                    {contrato.estado === 'firmado' && enlaceFirmado && enlaceFirmado.copia_estado !== 'enviada' && (
+                      <li className={enlaceFirmado.copia_estado === 'fallida' ? 'aviso' : 'pendiente'}>
+                        <strong>{enlaceFirmado.copia_estado === 'fallida' ? 'La copia final no se pudo enviar' : 'Enviando la copia final por WhatsApp…'}</strong>
+                        <small>{enlaceFirmado.copia_estado === 'fallida'
+                          ? `${enlaceFirmado.copia_error ?? 'Error de WhatsApp'}. Descárguela arriba y envíela a mano (quedó una tarea).`
+                          : `A ${enlaceFirmado.contacto_nombre} · se reintenta sola cada minuto`}</small></li>
                     )}
                   </ol>
                   {contrato.contenido.plantilla_borrador && <p className="nota-estimado">Las cláusulas son de la plantilla en borrador, pendiente de la revisión del abogado.</p>}
+                  {puede && !(contrato.pdf_ruta && contrato.pdf_estado === contrato.estado) && <GuardarCopiaContrato guardar={guardarCopiaContrato.bind(null, id)} />}
                 </>
               ) : (
                 <div className="archivo-pdf sin-copia">
@@ -414,8 +452,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               <p className="ayuda">Anexos de la proforma: {lineas.filter((l) => l.ficha).map((l) => `ficha ${l.ficha!.codigo} v${l.ficha!.version}${varios ? ` (${l.nombre})` : ''}`).join(', ')}.</p>
             )}
             {lineas.some((l) => !l.ficha) && <p className="ayuda">{varios ? `${lineas.filter((l) => !l.ficha).map((l) => l.nombre).join(', ')} sin ficha técnica: sale sin ese anexo.` : 'El producto no tiene ficha técnica: la proforma sale sin anexo.'}</p>}
-            {e === 'aprobada' && !documentos.some((d) => d.tipo === 'contrato') && (
-              <p className="ayuda">Falta el contrato firmado: <Link href={`/pedidos/cotizaciones/${id}/contrato`}>genérelo</Link>, hágalo firmar y súbalo aquí como «Contrato».</p>
+            {e === 'aprobada' && contrato?.estado !== 'firmado' && !documentos.some((d) => d.tipo === 'contrato') && (
+              <p className="ayuda">Falta el contrato firmado por el cliente: envíelo por WhatsApp para que firme desde su celular, o súbalo aquí como «Contrato» si lo firmó en papel.</p>
             )}
             {documentos.length === 0 && <p className="ayuda">Sin documentos. Suba aquí la constancia del cliente: proforma firmada, correo o captura de WhatsApp.</p>}
             <ul className="lista-documentos-comerciales">
@@ -451,6 +489,33 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 <strong>{formatoHora(aprobadoPorWa.respondido_en!)} · {aprobadoPorWa.contacto_nombre} (+{aprobadoPorWa.telefono})</strong>
                 <small>Pulsó «Acepto la proforma» en el mensaje enviado el {formatoHora(aprobadoPorWa.enviado_en)}. Registrada sola por el sistema; queda como constancia igual que un documento.</small>
               </div>
+            </section>
+          )}
+          {contrato && esperaCliente && puede && (
+            <section className="tarjeta acciones-cot enviar-wa-proforma" id="enviar-contrato">
+              <h2>{enlaceVigente ? 'Contrato enviado para firmar' : 'Enviar el contrato para firmar'}</h2>
+              {enlaceVigente && (
+                <div className="caja-enlace-contrato">
+                  <strong>{enlaceVigente.contacto_nombre} · +{enlaceVigente.telefono}</strong>
+                  <small>Enviado {formatoHora(enlaceVigente.enviado_en)}{enlaceVigente.enviado_por ? ` por ${enlaceVigente.enviado_por}` : ''} · {ESTADO_MENSAJE[enlaceVigente.estado_mensaje ?? ''] ?? 'Enviando…'}</small>
+                  <small>{enlaceVigente.abierto_en ? `Abrió el enlace ${formatoHora(enlaceVigente.abierto_en)}` : 'Todavía no lo abrió'} · vence {formatoHora(enlaceVigente.vence_en)}</small>
+                </div>
+              )}
+              {puedeWa === true
+                ? (enlaceVigente
+                  ? <details className="reenviar-contrato"><summary>Reenviar o enviar a otra persona</summary>
+                    <EnviarContratoWhatsApp accion={enviarContratoWhatsApp.bind(null, id)} contactos={contactos} cliente={c.cliente?.razon_social ?? 'el cliente'}
+                      numero={contrato.numero} archivo={nombreArchivoContrato(contrato.numero)} reenvio /></details>
+                  : <EnviarContratoWhatsApp accion={enviarContratoWhatsApp.bind(null, id)} contactos={contactos} cliente={c.cliente?.razon_social ?? 'el cliente'}
+                    numero={contrato.numero} archivo={nombreArchivoContrato(contrato.numero)} reenvio={false} />)
+                : <p className="ayuda">El envío por WhatsApp desde el panel está en modo de prueba: por ahora solo envía el administrador.</p>}
+            </section>
+          )}
+          {contrato && esperaCliente && puede && fotosPapel.length > 0 && (
+            <section className="tarjeta acciones-cot respaldo-papel" id="foto-contrato">
+              <h2>Respaldo: foto del contrato en papel</h2>
+              <p className="ayuda">El cliente mandó {fotosPapel.length === 1 ? 'una foto' : `${fotosPapel.length} archivos`} por WhatsApp después del envío. Si es el contrato firmado, confírmelo: el sistema lee el QR para comprobar que es este contrato ({contrato.numero}).</p>
+              <FotoContratoPapel fotos={fotosPapel} codigo={contrato.codigo} accion={confirmarFotoContrato.bind(null, id)} />
             </section>
           )}
           {puede && e === 'borrador' && (
@@ -553,7 +618,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               <ul className="requisitos-pedido-cot">
                 <li className="cumple"><span>✓ Aprobada por el cliente</span><small>{c.aprobada_en ? formatoHora(c.aprobada_en) : ''}</small></li>
                 <li className={requisitos?.hay_contrato ? 'cumple' : 'falta'}><span>{requisitos?.hay_contrato ? '✓' : '✗'} Contrato firmado por ambas partes</span>
-                  {!requisitos?.hay_contrato && <a href="#documentos">Subir</a>}</li>
+                  {!requisitos?.hay_contrato && <a href={esperaCliente ? '#enviar-contrato' : '#documentos'}>{esperaCliente ? 'Enviar para firmar' : 'Subir'}</a>}</li>
                 {requisitos?.anticipo_exigido && (
                   <li className={requisitos.hay_anticipo ? 'cumple' : 'falta'}><span>{requisitos.hay_anticipo ? '✓' : '✗'} Comprobante del anticipo{requisitos.anticipo_pct != null ? ` (${Number(requisitos.anticipo_pct).toLocaleString('es-BO')} %)` : ''}</span>
                     {!requisitos.hay_anticipo && <a href="#documentos">Subir</a>}</li>

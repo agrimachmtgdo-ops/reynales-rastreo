@@ -288,3 +288,41 @@ Mientras Meta no la apruebe, solo se puede enviar a contactos que escribieron en
 - Verificación pública: `/v/<código>` (QR del PDF) muestra número, partes, huella y estado de las firmas, sin precios.
 - Datos del cliente que faltan (dirección, NIT/RUC) crean la tarea «Completar datos del cliente para el contrato».
 - La cláusula «Firma» se agrega si la plantilla no trae una: el abogado debe revisarla antes de W5b (firma del cliente).
+
+## W5b · Firma del cliente desde el celular
+
+Cuando el contrato está **firmado por Reynales**, la ficha de la cotización muestra «Enviar el contrato para firmar».
+El comercial elige el contacto del cliente (solo contactos con WhatsApp de Catálogos → Clientes) y el sistema envía:
+
+- Dentro de las 24 h: el PDF del contrato con el botón **Revisar y firmar** (sin costo).
+- Fuera de las 24 h: la plantilla `contrato_reynales` (abajo).
+
+El botón abre `/f/<enlace>`, una página pública sin sesión, en 3 pasos: 1 revisar el contrato (o abrir el PDF), 2 firmar con el dedo,
+3 confirmar. El enlace es **personal y de un solo uso**, vence a los **7 días** y deja de servir si se envía otro (reenviar). Se guardan la
+imagen de la firma, el nombre y cargo del contacto registrado, su número, la IP y el navegador; todo sale en la hoja de constancia.
+
+Al firmar, el contrato pasa a **Firmado por ambas partes** (cumple el requisito para generar el pedido) y la **copia final** se envía sola
+por WhatsApp en menos de un minuto (tarea `wa-contrato-copia-1-min`). Si falla 3 veces, queda «no se pudo enviar» en la ficha y el
+comercial recibe la tarea «Enviar la copia firmada del contrato».
+
+**Respaldo en papel:** si el cliente imprime, firma y manda la foto por WhatsApp, la ficha muestra la tarjeta
+«Respaldo: foto del contrato en papel». El panel lee el QR de la foto: si es de este contrato dice «QR correcto»; si no se puede leer,
+el comercial compara número y huella a ojo. Al confirmar, el contrato queda firmado (modo papel) y también se envía la copia final.
+
+### Plantillas para Meta (categoría **Utilidad**, idioma **Español**)
+
+`contrato_reynales` (envío del enlace fuera de las 24 h):
+
+- Encabezado: **Documento** (el PDF lo pone el panel).
+- Cuerpo:
+  `Estimado(a) {{1}}: le enviamos el contrato N.º {{2}} de Industrias Reynales, ya firmado por nuestra parte. Para firmarlo desde su celular, abra este enlace personal de un solo uso: {{3}} (vence el {{4}}).`
+- Pie: `Industrias Reynales`
+
+`contrato_copia_reynales` (copia final fuera de las 24 h):
+
+- Encabezado: **Documento**.
+- Cuerpo:
+  `Estimado(a) {{1}}: le enviamos la copia del contrato N.º {{2}} firmado por ambas partes, con su hoja de constancia. Gracias por su confianza.`
+- Pie: `Industrias Reynales`
+
+Los nombres se cambian en la tabla `configuracion` (`whatsapp_plantilla_contrato` y `whatsapp_plantilla_contrato_copia`).

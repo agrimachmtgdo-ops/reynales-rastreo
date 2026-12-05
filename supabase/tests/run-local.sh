@@ -75,6 +75,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270509000100_proforma_whatsapp_w4b.sql ]] && continue
   [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
   [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
+  [[ "$f" == *20270518000100_contrato_w5b.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1136,4 +1137,14 @@ echo "→ W5a.1 número del contrato como la proforma (140/26)"
 "${PSQL[@]}" -d "$DB" -f revertir/20270517000100_contrato_numero.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%c.anio % 100%' from pg_proc where proname = 'emitir_contrato'" | grep -qx f
 "${PSQL[@]}" -d "$DB" -f migrations/20270517000100_contrato_numero.sql
+echo "→ W5b firma del cliente, papel y copia final"
+"${PSQL[@]}" -d "$DB" -f migrations/20270518000100_contrato_w5b.sql
+"${PSQL[@]}" -d "$DB" -f tests/232_contrato_w5b.sql
+echo "→ ida y vuelta de la reversión de W5b (se detiene con firmas del cliente)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270518000100_contrato_w5b.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con firmas"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.contrato_firmas_cliente"
+"${PSQL[@]}" -d "$DB" -f revertir/20270518000100_contrato_w5b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.contrato_enlaces') is null and not exists (select 1 from information_schema.columns where table_name = 'contratos' and column_name = 'firma_cliente_en')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc not like '%from public.contratos%' from pg_proc where proname = 'cotizacion_requisitos_pedido'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270518000100_contrato_w5b.sql
 echo "✔ Todas las pruebas pasaron"
