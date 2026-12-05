@@ -36,7 +36,7 @@ type Estado = {
   es_admin?: boolean; puede_enviar?: boolean; envio_modo?: 'prueba' | 'activo' | 'apagado'; fuera_horario_activo?: boolean;
 };
 type Modo = 'responder' | 'plantilla' | 'nota';
-type Prospecto = { empresa: string | null; pais: string | null; camiones_mes: number | null; producto_id: string | null; temperatura: string; nota: string | null };
+type Prospecto = { id?: string; empresa: string | null; pais: string | null; camiones_mes: number | null; producto_id: string | null; temperatura: string; nota: string | null };
 type PrecioFila = { id: string; producto_id: string; incoterm: string; lugar_id: string | null; precio_lista: number | null; vigente_desde: string; vigente_hasta: string | null };
 const TEMPERATURAS = [
   { id: 'caliente', nombre: 'Caliente' }, { id: 'calificado', nombre: 'Calificado' }, { id: 'por_aclarar', nombre: 'Por aclarar' },
@@ -163,7 +163,9 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, vigente_desde, vigente_hasta')
         .lte('vigente_desde', hoy).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoy}`).not('precio_lista', 'is', null),
       supabase.from('productos').select('id, nombre').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
-      supabase.from('wa_prospectos').select('empresa, pais, camiones_mes, producto_id, temperatura, nota').eq('conversacion_id', conv.id).maybeSingle(),
+      // W3a: el prospecto vive en «prospectos»; sin esa migración se lee el de W2d.
+      supabase.from('prospectos').select('id, empresa, pais, camiones_mes, producto_id, temperatura, nota').eq('conversacion_id', conv.id).maybeSingle()
+        .then((r) => (r.error ? supabase.from('wa_prospectos').select('empresa, pais, camiones_mes, producto_id, temperatura, nota').eq('conversacion_id', conv.id).maybeSingle() : r)),
       supabase.from('ubicaciones').select('id, nombre').limit(1000),
     ]);
     let filas = m.data as Mensaje[] | null;
@@ -535,7 +537,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
             {!conv.cliente_id && (
               <div className="wa-caja oro">
                 <h3>Prospecto rápido</h3>
-                <p className="wa-ayuda">Lo mínimo para no perderlo. Se completa después en Prospectos.</p>
+                <p className="wa-ayuda">Lo mínimo para no perderlo. Se completa después en {prospecto?.id ? <Link href={`/comercial/prospectos/${prospecto.id}`}>su ficha de prospecto</Link> : 'Prospectos'}.</p>
                 <FormularioAccion accion={guardarProspecto} boton={prospecto ? 'Guardar cambios' : 'Guardar prospecto'} clase="wa-form-prospecto">
                   <input type="hidden" name="conversacion" value={conv.id} />
                   <label>Empresa o nombre<input name="empresa" maxLength={120} defaultValue={prospecto?.empresa ?? conv.nombre_perfil ?? ''} /></label>

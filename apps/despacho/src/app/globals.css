@@ -6537,3 +6537,154 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .pl-pasos-limpieza > li.inactivo { opacity: .6; }
 .pl-sacos-titulo { margin: 8px 0 0; font-size: 15px; }
 .pl-sacos-lineas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+
+/* ── W3a · Prospectos (diseño «W3 - prospectos lista» y «W3 - ficha del prospecto») ───────────── */
+.pros-pagina { display: flex; flex-direction: column; gap: 16px; }
+.pros-pagina h1 { margin: 0; font-size: 26px; color: var(--tinta); }
+.pros-pagina .gris { color: var(--gris); }
+.pros-pagina .rojo { color: var(--rojo); }
+.pros-cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 24px; }
+.pros-cabecera-acciones { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.pros-cabecera-acciones form { margin: 0; }
+.pros-buscar input { width: 300px; max-width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; background: var(--blanco); }
+.pros-titulo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.pros-embudo { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.pros-etapa { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; background: var(--blanco); border: 1px solid var(--borde); border-radius: 10px; }
+.pros-etapa > span { font-size: 13px; font-weight: 700; color: var(--gris); }
+.pros-etapa strong { font-size: 28px; line-height: 1.15; color: var(--tinta); }
+.pros-etapa small { font-size: 12.5px; color: var(--gris); }
+.pros-etapa.destacada { border: 2px solid var(--verde-oscuro); }
+.pros-etapa.ganado { background: #ecf7f0; border-color: #b5e0c3; }
+.pros-etapa.ganado > span, .pros-etapa.ganado strong, .pros-etapa.ganado small { color: #006b2d; }
+.pros-etapa.perdido { background: var(--crema); }
+.pros-etapa.perdido strong { color: var(--cafe); }
+
+.pros-filtros a.rojo:not(.activo) { background: #fdeceA; border-color: #f3c4be; color: var(--rojo); font-weight: 600; }
+
+.pros-tabla { background: var(--blanco); border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
+.pros-fila {
+  display: grid; grid-template-columns: minmax(200px, 2.2fr) minmax(150px, 1.5fr) 120px 120px 110px minmax(220px, 2fr);
+  gap: 14px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--borde);
+}
+.pros-fila:last-child { border-bottom: none; }
+.pros-fila:not(.pros-titulos):hover { background: var(--crema); }
+.pros-fila.quieto { background: #fdf1ef; }
+.pros-titulos { font-size: 13px; font-weight: 700; color: var(--gris); }
+.pros-fila > div { display: flex; flex-direction: column; min-width: 0; }
+.pros-fila small { font-size: 12.5px; color: var(--gris); }
+.pros-empresa a { font-weight: 700; color: var(--tinta); text-decoration: none; }
+.pros-empresa a:hover { text-decoration: underline; }
+.pros-fila > .pros-paso { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+.pros-paso form { margin: 0; }
+.pros-paso .mensaje-error, .pros-paso .mensaje-ok { font-size: 12px; }
+.pros-vacio p { margin: 0; color: var(--gris); }
+
+.pros-pildora { display: inline-block; align-self: flex-start; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; background: #eeeae4; color: #6b5a4a; }
+.pros-pildora.verde { background: #e2f3e8; color: #006b2d; }
+.pros-pildora.oro { background: #fdf3d0; color: #6b4e00; }
+.pros-pildora.rojo { background: #fbecea; color: var(--rojo); }
+.pros-pildora.azul { background: #d8e8f8; color: #1d4f80; }
+
+.pros-pasos { display: flex; gap: 4px; padding: 6px; margin: 0; background: var(--blanco); border: 1px solid var(--borde); border-radius: 10px; }
+.pros-paso-item {
+  flex: 1 1 0; min-height: 40px; display: flex; align-items: center; justify-content: center; padding: 6px 10px;
+  border-radius: 8px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 500; color: var(--gris); text-align: center;
+}
+button.pros-paso-item { cursor: pointer; }
+button.pros-paso-item:hover { background: var(--crema); }
+.pros-paso-item.hecho { color: var(--verde-oscuro); }
+.pros-paso-item.actual { background: var(--verde-oscuro); color: var(--blanco); font-weight: 700; }
+
+.pros-perdido { position: relative; }
+.pros-perdido > summary { list-style: none; cursor: pointer; }
+.pros-perdido > summary::-webkit-details-marker { display: none; }
+.pros-ventana {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(520px, 92vw); padding: 18px 20px;
+  display: flex; flex-direction: column; gap: 10px; background: var(--blanco); border: 1px solid var(--borde); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(43, 29, 16, .18);
+}
+.pros-ventana h2 { margin: 0; font-size: 18px; color: var(--tinta); }
+.pros-ventana form { display: flex; flex-direction: column; gap: 10px; }
+.pros-ventana textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; }
+.pros-motivos { display: flex; flex-wrap: wrap; gap: 8px; border: none; padding: 0; margin: 0; }
+.pros-motivos label { position: relative; }
+.pros-motivos input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.pros-motivos span {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--borde);
+  font-size: 13.5px; font-weight: 600; white-space: nowrap; color: var(--tinta);
+}
+.pros-motivos input:checked + span { background: var(--cafe); border-color: var(--cafe); color: var(--blanco); }
+.pros-motivos input:focus-visible + span { outline: 2px solid var(--dorado); outline-offset: 2px; }
+.boton.pros-boton-cafe { background: var(--cafe); }
+
+.pros-perdido-aviso {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 12px 16px; border-radius: 10px; background: #eeeae4; border: 1px solid var(--borde);
+}
+.pros-perdido-aviso p { margin: 4px 0 0; }
+.pros-reabrir { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+
+.pros-columnas { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: start; }
+.pros-principal, .pros-lateral { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.pros-tarjeta { margin: 0; }
+.pros-tarjeta h2 { color: var(--tinta); }
+.pros-tarjeta-cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.pros-tarjeta-cabecera h2 { margin: 0; }
+.pros-agregar > summary { list-style: none; cursor: pointer; }
+.pros-agregar > summary::-webkit-details-marker { display: none; }
+.pros-agregar[open] { flex-basis: 100%; }
+.pros-agregar[open] > summary { margin-bottom: 10px; }
+.pros-form-contacto { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--borde); border-radius: 8px; background: var(--crema); }
+
+.pros-campos { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
+.pros-renglon { display: flex; gap: 14px; flex-wrap: wrap; }
+.pros-renglon > label { flex: 0 1 190px; }
+.pros-renglon > label.ancho { flex: 1 1 240px; }
+.pros-campos label, .pros-form-contacto label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--gris); }
+.pros-campos input, .pros-campos select, .pros-campos textarea, .pros-form-contacto input {
+  min-height: 40px; padding: 6px 10px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; font-weight: 400; color: var(--tinta); background: var(--blanco);
+}
+.pros-temperatura { display: flex; flex-wrap: wrap; gap: 8px 18px; border: none; padding: 0; margin: 0; }
+.pros-temperatura legend { font-size: 13px; font-weight: 700; color: var(--gris); margin-bottom: 6px; padding: 0; }
+.pros-temperatura label { flex-direction: row; align-items: center; gap: 6px; font-weight: 500; color: var(--tinta); font-size: 15px; min-height: 32px; }
+.pros-form-contacto .pros-check { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; color: var(--tinta); }
+.pros-check input { min-height: auto; }
+
+.pros-contactos { list-style: none; margin: 12px 0 0; padding: 0; }
+.pros-contactos li {
+  display: grid; grid-template-columns: minmax(120px, 1.2fr) minmax(90px, 1fr) minmax(160px, 2fr) auto 36px; gap: 12px; align-items: center;
+  padding: 10px 0; border-top: 1px solid var(--borde);
+}
+.pros-contactos form { margin: 0; }
+.pros-quitar { width: 36px; height: 36px; border-radius: 8px; border: 1px solid transparent; background: none; font-size: 20px; line-height: 1; color: var(--gris); cursor: pointer; }
+.pros-quitar:hover { border-color: var(--borde); color: var(--rojo); }
+
+.pros-form-linea { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pros-form-linea select { min-height: 40px; flex: 1 1 160px; padding: 0 10px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; }
+.pros-form-linea .mensaje-ok, .pros-form-linea .mensaje-error { flex-basis: 100%; }
+.pros-historial { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.pros-info { padding: 12px 16px; border-radius: 8px; border: 1px solid #b5e0c3; background: #ecf7f0; font-size: 13px; color: var(--tinta); }
+.pros-nuevo { max-width: 920px; }
+
+@media (max-width: 1100px) {
+  .pros-embudo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pros-columnas { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .pros-titulos { display: none; }
+  .pros-fila { grid-template-columns: 1fr auto; gap: 6px 12px; padding: 12px 16px; }
+  .pros-fila > .pros-empresa, .pros-fila > .pros-paso { grid-column: 1 / -1; }
+  .pros-fila > div:nth-child(2) { grid-column: 1 / -1; }
+  .pros-fila > div:nth-child(5) { font-size: 14px; color: var(--gris); }
+}
+@media (max-width: 640px) {
+  .pros-embudo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pros-buscar, .pros-buscar input { width: 100%; }
+  .pros-cabecera-acciones { width: 100%; }
+  .pros-pasos { flex-wrap: wrap; }
+  .pros-paso-item { flex: 1 1 30%; }
+  .pros-contactos li { grid-template-columns: 1fr 36px; }
+  .pros-contactos li > :nth-child(2), .pros-contactos li > :nth-child(3), .pros-contactos li > :nth-child(4) { grid-column: 1; }
+  .pros-ventana { position: fixed; left: 4vw; right: 4vw; top: auto; bottom: 16px; width: auto; }
+}

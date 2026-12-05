@@ -155,3 +155,28 @@ select * from wa_resumen_tiempos((now() at time zone 'America/La_Paz')::date - 7
   conversación a pantalla completa con «Mía» y franja verde «Respondida a las…» al responder.
 - La función `whatsapp-enviar` deja ver todas las plantillas (con su estado) a quien atiende, aunque el envío siga en prueba.
 - **Migración `20270427000100_whatsapp_w2d`**; reversión en `supabase/revertir/` (se detiene si ya hay prospectos guardados).
+
+## Prospectos y «Cotizar» (W3a)
+
+Plan W3 aprobado por Ronald el 2026-12-04 con las 6 decisiones recomendadas; diseño «W3 - prospectos lista» y
+«W3 - ficha del prospecto» (lienzo «WhatsApp comercial» en Subframe).
+
+- **Tablas:** `prospectos` (empresa, NIT, país, ciudad, origen, producto, camiones al mes, Incoterm, lugar,
+  temperatura, etapa, motivo de pérdida, responsable, cliente y conversación), `prospectos_contactos` (uno principal) y
+  `prospectos_historial`. Nadie escribe directo: todo pasa por las funciones `prospecto_*`.
+- **Quién ve:** administración y gerencia todos; el comercial los suyos y los sin asignar (igual que WhatsApp).
+  Administración y gerencia cambian el responsable (`prospecto_asignar`); el comercial toma los sin asignar (`prospecto_tomar`).
+- **Etapas:** nuevo → contactado → calificado → cotizado → ganado; perdido con motivo fijo (precio, plazo de entrega,
+  calidad o especificación, sin respuesta, compró a otro, otro) y nota. Se puede reabrir; queda en el historial.
+- **«Cotizar»** (`prospecto_cotizar`): crea el cliente con empresa, NIT, país (Bolivia, Perú o Chile) y contacto
+  principal, o usa el que ya tiene ese NIT; une sus conversaciones de WhatsApp (por la conversación y por el teléfono
+  de sus contactos) y abre `/pedidos/cotizaciones/nueva?prospecto=…` con cliente, contacto, Incoterm, lugar, producto
+  y volumen (camiones × 29 t) puestos. El comercial de un cliente lo sigue asignando el administrador.
+- **Revisión diaria** (`prospectos_revisar`, cron `prospectos-revisar-diario` a las 07:00 La Paz): cotizado → ganado
+  con el primer pedido del cliente; 15 días sin movimiento se marcan en rojo; a los 60 días pasan solos a «perdido:
+  sin respuesta» (cuenta también el último mensaje de su conversación).
+- **Duplicados:** la ficha avisa (no bloquea) si hay un cliente o prospecto con el mismo NIT, nombre o teléfono.
+- El **prospecto rápido** de WhatsApp ahora escribe en `prospectos`; los de `wa_prospectos` se copiaron (esa tabla
+  queda sin uso, no se borra).
+- **Migración `20270429000100_prospectos_w3a`**; reversión en `supabase/revertir/` (se detiene si hay prospectos
+  nuevos; los clientes creados con «Cotizar» se quedan). Prueba `supabase/tests/209_prospectos_w3a.sql`.

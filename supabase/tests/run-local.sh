@@ -62,6 +62,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270423000100_balance_t1b.sql ]] && continue
   [[ "$f" == *20270426000100_turnos_t2a.sql ]] && continue
   [[ "$f" == *20270428000100_alergenos_t2b.sql ]] && continue
+  [[ "$f" == *20270429000100_prospectos_w3a.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -990,4 +991,18 @@ echo "→ ida y vuelta de la reversión de T2b (los lotes y la merma quedan)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270428000100_alergenos_t2b.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno where turno_id = (select turno from public._prueba_t2b) and tipo = 'envasado'" | grep -qx 7
 "${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t2b"
+echo "→ W3a prospectos: embudo, contactos, duplicados, Cotizar crea el cliente y revisión diaria"
+"${PSQL[@]}" -d "$DB" -c "insert into public.wa_prospectos (conversacion_id, empresa, temperatura) select id, 'Copiada W2d', 'caliente' from public.wa_conversaciones where cliente_id is null and telefono is not null order by creado_en desc limit 1"
+"${PSQL[@]}" -d "$DB" -f migrations/20270429000100_prospectos_w3a.sql
+"${PSQL[@]}" -d "$DB" -f tests/209_prospectos_w3a.sql
+echo "→ ida y vuelta de la reversión de W3a (se detiene con prospectos nuevos; los clientes creados quedan)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270429000100_prospectos_w3a.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con prospectos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.prospectos where conversacion_id is null or conversacion_id not in (select conversacion_id from public.wa_prospectos)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270429000100_prospectos_w3a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('prospectos', 'prospectos_contactos', 'prospectos_historial')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname like 'prospecto%'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%insert into public.wa_prospectos%' from pg_proc where proname = 'wa_guardar_prospecto'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.clientes where razon_social = 'Molinos del Sur (prueba)'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270429000100_prospectos_w3a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select (select count(*) from public.prospectos) = (select count(*) from public.wa_prospectos)" | grep -qx t
 echo "✔ Todas las pruebas pasaron"
