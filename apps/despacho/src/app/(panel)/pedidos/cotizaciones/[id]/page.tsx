@@ -15,8 +15,11 @@ import {
   avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MOTIVOS_PERDIDA, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
 import { cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
+import { huellaCorta, nombreArchivoContrato, type Contrato, type EventoContrato } from '@/lib/contrato';
+import { asegurarContrato, contratoVigente } from '@/lib/pdf/contratoServidor';
 import {
-  aprobarCotizacion, autorizarCotizacion, emitirCotizacion, enviarProformaWhatsApp, generarPedidoCotizacion, nuevaVersionCotizacion, perderCotizacion, registrarDocumentoCotizacion,
+  anularContrato, aprobarCotizacion, autorizarCotizacion, emitirCotizacion, enviarProformaWhatsApp, firmarContrato, generarContrato, generarPedidoCotizacion,
+  nuevaVersionCotizacion, perderCotizacion, registrarDocumentoCotizacion,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -39,6 +42,14 @@ interface EnvioWhatsApp {
   auto_estado: string | null; tarea_id: string | null; conversacion_id: string;
 }
 const NOMBRE_PENDIENTE = { contrato: 'el contrato firmado', anticipo: 'el comprobante del anticipo' } as const;
+/** W5a · hitos del contrato para la ficha (el PDF guardado no se muestra como hito). */
+const HITO_CONTRATO: Record<string, (d: Record<string, unknown>) => { titulo: string; detalle?: string; aviso?: boolean }> = {
+  generado: () => ({ titulo: 'Contrato generado', detalle: 'Contenido congelado con su huella' }),
+  firmado_reynales: (d) => ({ titulo: `Firmado por Reynales${d.modo === 'automatica' ? ' (automático)' : ''}`, detalle: `${d.firmante ?? ''}${d.cargo ? `, ${d.cargo}` : ''} · ${d.modo === 'automatica' ? 'precio de lista o mayor, sin PIN' : 'con PIN'}` }),
+  pin_fallido: (d) => ({ titulo: 'PIN incorrecto', detalle: `${d.firmante ?? ''}${d.bloqueado ? ' · firma bloqueada 15 minutos' : ''}`, aviso: true }),
+  anulado: (d) => ({ titulo: 'Contrato anulado', detalle: String(d.motivo ?? ''), aviso: true }),
+};
+interface FirmanteActual { id: string; rol: 'titular' | 'suplente'; nombre: string; cargo: string; activo: boolean; tiene_firma: boolean; tiene_pin: boolean; usuario_id: string }
 
 /** Ficha de una cotización: datos fijos, precio neto, documentos, versiones y las acciones de su estado. */
 export default async function PaginaCotizacion({ params }: { params: Promise<{ id: string }> }) {
@@ -112,6 +123,24 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const { data: req } = e === 'aprobada' && !c.pedido_id ? await supabase.rpc('cotizacion_requisitos_pedido', { p_id: id }) : { data: null };
   const requisitos = req as RequisitosPedido | null;
   const pendientes = requisitos?.pendientes ?? [];
+  // W5a · contrato: si la proforma está aprobada y todavía no hay, se genera al abrir la ficha (lo hace quien puede).
+  let contrato: Contrato | null = ['aprobada', 'perdida'].includes(e) || c.pedido_id ? await contratoVigente(id) : null;
+  let errorContratoAuto: string | null = null;
+  if (!contrato && e === 'aprobada' && puede) {
+    const r = await asegurarContrato(id);
+    if (r.ok) contrato = r.contrato;
+    else errorContratoAuto = r.mensaje;
+  }
+  const [{ data: eventosContrato }, { data: firmantes }, { data: usuarioActual }] = contrato
+    ? await Promise.all([
+      supabase.from('contrato_eventos').select('id, tipo, detalle, en').eq('contrato_id', contrato.id).neq('tipo', 'pdf').order('en'),
+      supabase.from('firmantes_empresa').select('id, rol, nombre, cargo, activo, tiene_firma, tiene_pin, usuario_id'),
+      supabase.auth.getUser(),
+    ])
+    : [{ data: [] }, { data: [] }, { data: { user: null } }];
+  const hitosContrato = (eventosContrato ?? []) as EventoContrato[];
+  const yoFirmante = ((firmantes ?? []) as FirmanteActual[]).find((f) => f.usuario_id === usuarioActual?.user?.id && f.activo) ?? null;
+  const firmaReynalesPendiente = contrato?.estado === 'generado';
   // D · Avisos de datos incompletos (antes de enviar)
   const avisos = ['borrador', 'pendiente_aprobacion', 'enviada'].includes(e)
     ? avisosCotizacion(c, lineas.map((l) => ({ producto_id: l.producto_id, nombre: l.nombre, tolerancia_pct: l.tolerancia_pct, tieneFicha: !!l.ficha })))
@@ -132,7 +161,9 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
           {emitida
             ? <a className="boton secundario" href={`/pedidos/cotizaciones/${id}/pdf?descargar`}>Descargar PDF</a>
             : <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/proforma`}>Vista previa de la proforma</Link>}
-          {['enviada', 'aprobada'].includes(e) && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato`}>Contrato (PDF)</Link>}
+          {contrato
+            ? <a className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato/pdf`} target="_blank" rel="noopener noreferrer">Ver contrato</a>
+            : ['enviada', 'aprobada'].includes(e) && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato`}>Vista previa del contrato</Link>}
           {e === 'enviada' && puedeWa === true && <a className="boton boton-whatsapp" href="#enviar-whatsapp">Enviar por WhatsApp</a>}
           {pedidos.length === 1 && <Link className="boton" href={`/pedidos/${pedidos[0]!.pedido_id}`}>Ver pedido</Link>}
           {pedidos.length > 1 && <a className="boton" href="#productos">Ver los {pedidos.length} pedidos</a>}
@@ -276,6 +307,64 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 </div>
               )}
               <small className="ayuda">Es la versión que se envía al cliente: no cambia aunque después se editen fichas o datos de la empresa.{c.version > 1 ? ' Cada versión tiene su propio PDF.' : ''}</small>
+            </section>
+          )}
+
+          {(contrato || e === 'aprobada') && (
+            <section className="tarjeta proforma-pdf contrato-w5" id="contrato">
+              <div className="cabecera-comercial">
+                <div>
+                  <h2>Contrato{contrato ? ` ${contrato.numero}` : ''}</h2>
+                  <p className="ayuda">{contrato
+                    ? `Copia fija · generado ${formatoHora(contrato.generado_en)}${contrato.contenido.plantilla ? ` · plantilla v${contrato.contenido.plantilla}${contrato.contenido.plantilla_borrador ? ' (borrador)' : ''}` : ''}`
+                    : 'Se genera al aprobarse la proforma'}</p>
+                </div>
+                {contrato && (
+                  <span className={`etiqueta ${contrato.estado === 'generado' ? 'contrato-espera' : 'contrato-firmado'}`}>
+                    {contrato.estado === 'generado' ? 'Falta la firma de Reynales' : contrato.estado === 'firmado_reynales' ? 'Esperando firma del cliente' : 'Firmado por ambas partes'}
+                  </span>
+                )}
+              </div>
+              {contrato ? (
+                <>
+                  <div className="archivo-pdf">
+                    <span className="icono-pdf-proforma" aria-hidden="true">QR</span>
+                    <div className="datos-archivo-pdf">
+                      <strong>{nombreArchivoContrato(contrato.numero)}</strong>
+                      <small>1 hoja + hoja de constancia · <span className="huella" title={`SHA-256 ${contrato.huella}`}>Huella {huellaCorta(contrato.huella)}</span></small>
+                      <small>Verificable con el QR en <a href={`/v/${contrato.codigo}`} target="_blank" rel="noopener noreferrer">/v/{contrato.codigo}</a> (página pública, sin precios)</small>
+                    </div>
+                    <div className="acciones-archivo-pdf">
+                      <a className="boton secundario boton-chico" href={`/pedidos/cotizaciones/${id}/contrato/pdf`} target="_blank" rel="noopener noreferrer">Ver</a>
+                      <a className="boton secundario boton-chico" href={`/pedidos/cotizaciones/${id}/contrato/pdf?descargar`}>Descargar</a>
+                    </div>
+                  </div>
+                  <ol className="linea-contrato">
+                    {hitosContrato.map((h) => {
+                      const x: { titulo: string; detalle?: string; aviso?: boolean } = (HITO_CONTRATO[h.tipo] ?? (() => ({ titulo: h.tipo })))(h.detalle ?? {});
+                      return (
+                        <li key={h.id} className={x.aviso ? 'aviso' : 'hecho'}>
+                          <strong>{x.titulo}</strong>
+                          <small>{formatoHora(h.en)}{x.detalle ? ` · ${x.detalle}` : ''}</small>
+                        </li>
+                      );
+                    })}
+                    {firmaReynalesPendiente && (
+                      <li className="pendiente"><strong>Firma de Reynales pendiente</strong><small>El titular o el suplente firman con su PIN (la proforma no está toda a precio de lista).</small></li>
+                    )}
+                    {contrato.estado !== 'firmado' && (
+                      <li className="siguiente"><strong>Firma del cliente</strong>
+                        <small>Por ahora: descárguelo, hágalo firmar y súbalo en Documentos como «Contrato». La firma desde el celular del cliente llega en la próxima entrega.</small></li>
+                    )}
+                  </ol>
+                  {contrato.contenido.plantilla_borrador && <p className="nota-estimado">Las cláusulas son de la plantilla en borrador, pendiente de la revisión del abogado.</p>}
+                </>
+              ) : (
+                <div className="archivo-pdf sin-copia">
+                  <p className="ayuda">{errorContratoAuto ?? (puede ? 'Todavía no se generó.' : 'Lo genera el comercial del cliente o el administrador.')}</p>
+                  {puede && <FormularioAccion accion={generarContrato.bind(null, id)} boton="Generar contrato" claseBoton="boton secundario boton-chico">{null}</FormularioAccion>}
+                </div>
+              )}
             </section>
           )}
 
@@ -425,6 +514,38 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 </label>
               </FormularioAccion>
             </section>
+          )}
+          {firmaReynalesPendiente && (
+            yoFirmante ? (
+              <section className="tarjeta acciones-cot firmar-representante">
+                <h2>Firmar como representante</h2>
+                <p className="ayuda">Firma por Industrias Reynales: {yoFirmante.nombre}, {yoFirmante.cargo} ({yoFirmante.rol}).</p>
+                {!yoFirmante.tiene_firma || !yoFirmante.tiene_pin ? (
+                  <p className="clave-aviso">Antes de firmar, {!yoFirmante.tiene_firma ? 'cargue la imagen de su firma' : ''}{!yoFirmante.tiene_firma && !yoFirmante.tiene_pin ? ' y ' : ''}{!yoFirmante.tiene_pin ? 'defina su PIN' : ''} en <Link href="/pedidos/cotizaciones/firmantes">Firmantes</Link>.</p>
+                ) : (
+                  <FormularioAccion accion={firmarContrato.bind(null, id)} boton="Firmar con PIN" clase="fila-pin-firma">
+                    <label>PIN<Req />
+                      <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} minLength={4} autoComplete="off" required placeholder="• • • •" />
+                    </label>
+                  </FormularioAccion>
+                )}
+                <small className="ayuda">PIN de 4 números · 3 intentos y se bloquea 15 minutos.</small>
+              </section>
+            ) : (
+              <section className="tarjeta acciones-cot">
+                <h2>Falta la firma de Reynales</h2>
+                <p className="ayuda">La proforma no está toda a precio de lista: la firma el titular o el suplente con su PIN, desde esta ficha.</p>
+              </section>
+            )
+          )}
+          {contrato && permisos.esAdmin && contrato.estado !== 'firmado' && (
+            <details className="tarjeta acciones-cot ayuda-plegable">
+              <summary>Anular el contrato</summary>
+              <p className="ayuda">Úselo si el contrato salió con un dato equivocado: se anula esta copia y al abrir la ficha se genera otra con los datos actuales.</p>
+              <FormularioAccion accion={anularContrato.bind(null, id)} boton="Anular contrato" claseBoton="boton secundario" confirmar="El contrato queda anulado (su página de verificación lo dirá). ¿Continuar?">
+                <label>Motivo<Req /><input name="motivo" required minLength={5} maxLength={200} placeholder="Ej. faltaba la dirección del cliente" /></label>
+              </FormularioAccion>
+            </details>
           )}
           {puede && e === 'aprobada' && !c.pedido_id && (
             <section className="tarjeta acciones-cot acciones-destacadas">

@@ -7,8 +7,8 @@ import { createServerClient } from '@supabase/ssr';
  */
 export async function proxy(request: NextRequest) {
   // La página de seguimiento para clientes es pública: no usa sesión ni cookies.
-  // La página para instalar la app de choferes también es pública.
-  if (request.nextUrl.pathname.startsWith('/seguimiento/') || request.nextUrl.pathname === '/instalar') {
+  // La página para instalar la app de choferes también es pública, y la verificación del contrato (QR, W5a).
+  if (request.nextUrl.pathname.startsWith('/seguimiento/') || request.nextUrl.pathname === '/instalar' || /^\/v\/[0-9A-Za-z]{10}$/.test(request.nextUrl.pathname)) {
     const publica = NextResponse.next();
     publica.headers.set('X-Robots-Tag', 'noindex, nofollow');
     publica.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
