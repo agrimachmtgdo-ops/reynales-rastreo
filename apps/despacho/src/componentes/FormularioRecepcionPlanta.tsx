@@ -6,8 +6,8 @@ import { leerKg } from '@/lib/pesos';
 import { descuentoRecepcion, kg, limitesRecepcion, pct, textoRango, type TablaDescuento, type TaraHabitual } from '@/lib/recepciones';
 
 export interface ProveedorOpcion { id: string; codigo: string; nombre: string; zona: string | null; entregasMes: number }
-export interface ProductoOpcion { id: string; nombre: string; alergeno: string; tabla: TablaDescuento }
-export interface SiloOpcion { id: string; codigo: string; nombre: string | null; tipo: string; capacidadKg: number | null; productoId: string | null; admiteAlergeno: boolean; saldoKg: number; productosDentro: string[] }
+export interface ProductoOpcion { id: string; nombre: string; tabla: TablaDescuento }
+export interface SiloOpcion { id: string; codigo: string; nombre: string | null; tipo: string; capacidadKg: number | null; productoId: string | null; saldoKg: number; productosDentro: string[] }
 export interface EntregaPrevia { origen: string; productoId: string; lote: string; netoKg: number; humedad: number }
 
 const num = (t: string) => {
@@ -15,7 +15,6 @@ const num = (t: string) => {
   return t.trim() === '' || !Number.isFinite(n) ? null : n;
 };
 const Req = () => <span className="obligatorio" aria-hidden="true">*</span>;
-const ALERGENO: Record<string, string> = { mani: 'maní', sesamo: 'sésamo' };
 const n1 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /**
@@ -90,7 +89,7 @@ export default function FormularioRecepcionPlanta({
   const p = proveedores.find((x) => x.id === proveedor);
   // Silos libres o de este producto; con alérgeno, solo los que lo admiten.
   // Un silo con saldo de otro tipo no se ofrece; el aditivo en cuarentena va a un silo vacío o a un almacén de sacos.
-  const silosValidos = pr ? silos.filter((x) => (!x.productoId || x.productoId === producto) && (pr.alergeno === 'ninguno' || x.admiteAlergeno)
+  const silosValidos = pr ? silos.filter((x) => (!x.productoId || x.productoId === producto)
     && x.productosDentro.every((d) => d === producto) && (soya || x.tipo === 'almacen' || x.saldoKg <= 0)) : [];
   const siloElegido = silosValidos.find((x) => x.id === silo) ?? (silosValidos.length === 1 ? silosValidos[0] : undefined);
   const origen = p?.nombre;
@@ -151,8 +150,7 @@ export default function FormularioRecepcionPlanta({
                       onChange={() => { setProducto(x.id); setSilo(''); }} />
                     <span><strong>{x.nombre}</strong>
                       <small>{[`Lotes ${(codigos[x.id] ?? '').split('-')[0] || '—'}`,
-                        tiene ? 'su propia tabla de descuentos' : soya ? 'descuento sobre la base general' : 'sin descuento',
-                        x.alergeno !== 'ninguno' ? `contiene ${ALERGENO[x.alergeno] ?? x.alergeno}` : ''].filter(Boolean).join(' · ')}</small></span>
+                        tiene ? 'su propia tabla de descuentos' : soya ? 'descuento sobre la base general' : 'sin descuento'].filter(Boolean).join(' · ')}</small></span>
                   </label>
                 );
               })}
@@ -229,7 +227,7 @@ export default function FormularioRecepcionPlanta({
             {!pr ? (
               <p className="rp-ayuda">Elija primero el {soya ? 'tipo de soya' : 'tipo de aditivo'}: cada silo guarda un solo tipo.</p>
             ) : silosValidos.length === 0 ? (
-              <p className="mensaje-error">No hay silos libres para {pr ? pr.nombre.toLowerCase() : 'este producto'}{pr && pr.alergeno !== 'ninguno' ? ' (marcados para alérgenos)' : ''}{soya ? '' : ' (en cuarentena va a un silo vacío o a un almacén de sacos)'}. Revíselos en <Link href="/catalogos/planta?seccion=silos">Catálogos → Planta → Silos</Link>.</p>
+              <p className="mensaje-error">No hay silos libres para {pr ? pr.nombre.toLowerCase() : 'este producto'}{soya ? '' : ' (en cuarentena va a un silo vacío o a un almacén de sacos)'}. Revíselos en <Link href="/catalogos/planta?seccion=silos">Catálogos → Planta → Silos</Link>.</p>
             ) : (
               <div className="rp-silos">
                 {silosValidos.map((x) => (
@@ -240,7 +238,7 @@ export default function FormularioRecepcionPlanta({
                 ))}
               </div>
             )}
-            <small className="rp-ayuda">{pr && pr.alergeno !== 'ninguno' ? 'Contiene alérgeno: solo aparecen los almacenes marcados para alérgenos.' : soya ? `Solo aparecen los silos libres o de ${pr ? pr.nombre : 'este producto'} (cada silo guarda un solo tipo).` : 'En cuarentena: solo silos vacíos o almacenes de sacos, para no mezclarlo antes de liberarlo.'}</small>
+            <small className="rp-ayuda">{soya ? `Solo aparecen los silos libres o de ${pr ? pr.nombre : 'este producto'} (cada silo guarda un solo tipo).` : 'En cuarentena: solo silos vacíos o almacenes de sacos, para no mezclarlo antes de liberarlo.'}</small>
           </div>
           <div className="rp-fila">
             <label className="rp-campo rp-crece"><span>Observaciones</span>

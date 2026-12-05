@@ -5,7 +5,6 @@ export const TIPOS_MATERIAL: [string, string][] = [
   ['terminado', 'Producto terminado (se vende)'], ['materia_prima', 'Materia prima (soya que entra)'],
   ['aditivo', 'Aditivo o insumo'], ['en_proceso', 'En proceso'], ['subproducto', 'Subproducto'], ['merma', 'Merma'],
 ];
-export const ALERGENOS: [string, string][] = [['ninguno', 'Ninguno'], ['mani', 'Maní'], ['sesamo', 'Sésamo']];
 
 /** Presentaciones habituales de Reynales; «Otra» permite escribir una distinta. */
 export const PRESENTACIONES = ['Sacos de 50 kg', 'Sacos de 40 kg', 'Big bag de 1.200 kg', 'Granel'];
@@ -50,12 +49,6 @@ export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { 
               {TIPOS_MATERIAL.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
             </select>
             <span className="ayuda-campo" id={`ayuda-tipo${sufijo}`}>Para el control de producción. Lo que se vende es «Producto terminado».</span>
-          </label>
-          <label><span className="etiqueta-campo">Contiene alérgeno</span>
-            <select name="alergeno" defaultValue={v(f, 'alergeno') ?? 'ninguno'} aria-describedby={`ayuda-alergeno${sufijo}`}>
-              {ALERGENOS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
-            </select>
-            <span className="ayuda-campo" id={`ayuda-alergeno${sufijo}`}>Un producto con maní o sésamo solo va a silos marcados para alérgenos.</span>
           </label>
         </div>
       </fieldset>
