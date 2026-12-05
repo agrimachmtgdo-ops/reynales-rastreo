@@ -70,6 +70,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270502000100_mantenimiento_t3b.sql ]] && continue
   [[ "$f" == *20270504000100_arreglos_t3c.sql ]] && continue
   [[ "$f" == *20270506000100_sin_alergenos.sql ]] && continue
+  [[ "$f" == *20270507000100_codigo_lote_unico.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1083,4 +1084,11 @@ echo "→ ida y vuelta de la reversión (vuelven columnas, valores, limpiezas y 
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('alergeno_pendiente_linea', 'limpieza_alergeno_turno', 'registrar_limpieza_alergeno', 'guardar_paso_limpieza', 'guardar_sacos_retenidos', 'trg_retenido_al_anular')" | grep -qx 6
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.respaldo_alergenos') is null" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270506000100_sin_alergenos.sql
+echo "→ Código de lote con un solo formato (AAMMDD)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270507000100_codigo_lote_unico.sql
+"${PSQL[@]}" -d "$DB" -f tests/217_codigo_lote_unico.sql
+echo "→ ida y vuelta de la reversión (vuelven los formatos anteriores)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270507000100_codigo_lote_unico.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%DDMMYY%' from pg_proc where proname = 'sugerir_codigo_recepcion'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270507000100_codigo_lote_unico.sql
 echo "✔ Todas las pruebas pasaron"

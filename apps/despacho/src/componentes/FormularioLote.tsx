@@ -11,7 +11,7 @@ export interface ProductoLote {
   nombre: string;
   vida_util_dias: number | null;
   presentacion: Presentacion;
-  /** Número que el sistema pondría hoy (ej. HI-0112-01). */
+  /** Número que el sistema pondría hoy (ej. HI-261201-01: año, mes y día). */
   codigoHoy: string;
   control_rojo_fenol: boolean;
   control_fisico: boolean;
