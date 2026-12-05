@@ -132,7 +132,7 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
   const error = rep.error ?? cum.error;
 
   const rango = `desde=${actual.desde}&hasta=${actual.hasta}`;
-  const grupos: { id: 'clientes' | 'operacion' | 'costos'; titulo: string; enlaces: { href: string; titulo: string; texto: string }[] }[] = [
+  const grupos: { id: 'clientes' | 'operacion' | 'planta' | 'costos'; titulo: string; enlaces: { href: string; titulo: string; texto: string }[] }[] = [
     { id: 'clientes', titulo: 'Clientes', enlaces: [
       { href: '/reportes/cartera', titulo: 'Cartera de pedidos', texto: 'Saldo por cliente, atrasos y próximas cargas' },
       { href: `/cumplimiento?${rango}`, titulo: 'Cumplimiento', texto: 'OTIF por envío, cliente y semana, con sus causas' },
@@ -146,6 +146,10 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
         { href: `/reportes/tiempos?${rango}`, titulo: 'Tiempos y esperas', texto: 'Esperas en fábrica, frontera y destino' },
       ]),
     ] },
+    ...(permisos.veReportesPlanta ? [{ id: 'planta' as const, titulo: 'Planta', enlaces: [
+      { href: '/reportes/recepciones', titulo: 'Recepciones', texto: 'Soya y aditivos recibidos: neto, líquido, grado y rechazos' },
+      { href: '/reportes/recepciones/proveedores', titulo: 'Proveedores', texto: 'Ranking por peso líquido y resumen imprimible por proveedor' },
+    ] }] : []),
     ...(permisos.veCostos ? [{ id: 'costos' as const, titulo: 'Costos', enlaces: [
       { href: `/reportes/costos?${rango}`, titulo: 'Costo del flete', texto: 'Total y por tonelada, ruta y transportista' },
       { href: '/reportes/viajes', titulo: 'Viajes y costos', texto: 'Cada viaje con su costo, para revisar facturas' },
@@ -157,7 +161,7 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
 
   return (
     <>
-      <NavReportes activa="resumen" esComercial={esComercial} veCostos={permisos.veCostos}
+      <NavReportes activa="resumen" esComercial={esComercial} veCostos={permisos.veCostos} vePlanta={permisos.veReportesPlanta}
         titulo="Resumen del mes"
         descripcion={<>Indicadores clave de {actual.nombre}{actual.enCurso ? ' (hasta hoy)' : ''}, comparados con {previo.nombre}.</>}
         acciones={<>

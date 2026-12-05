@@ -77,6 +77,8 @@ export interface Permisos {
   soloPlanta: boolean;
   /** Centro de alarmas «Pendientes» (lo que requiere intervención de gerencia): administrador o gerencia. */
   vePendientes: boolean;
+  /** Reportes de recepciones de planta (RR1–RR4): administrador, gerencia, producción, almacén o logística. */
+  veReportesPlanta: boolean;
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
@@ -108,5 +110,6 @@ export function permisosDe(valor: unknown): Permisos {
     reabreTurnos: esAdmin || tiene('gerencia'),
     soloPlanta: perfiles.length === 1 && tiene('planta'),
     vePendientes: esAdmin || tiene('gerencia'),
+    veReportesPlanta: editaOperacion || tiene('gerencia') || tiene('produccion') || tiene('almacen'),
   };
 }
