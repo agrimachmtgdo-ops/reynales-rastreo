@@ -6840,3 +6840,66 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .cla-columnas { grid-template-columns: minmax(0, 1fr); }
   .cla-avance { align-items: flex-start; }
 }
+
+/* ── Tareas de seguimiento comercial (W3c, diseño «W3 - mis tareas») ───────────────────────── */
+.tar-persona { display: flex; gap: 8px; align-items: center; }
+.tar-persona select { min-height: 44px; padding: 0 10px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; background: var(--blanco); }
+.tar-nueva .pros-ventana { width: min(420px, 92vw); }
+.tar-form { display: flex; flex-direction: column; gap: 10px; }
+.tar-form label, .tar-cuando label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--gris); }
+.tar-form input, .tar-form select, .tar-form textarea {
+  min-height: 44px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; color: var(--tinta); background: var(--blanco);
+}
+.tar-form textarea { min-height: auto; }
+.tar-cuando { display: flex; flex-direction: column; gap: 8px; }
+.tar-atajos { display: flex; flex-wrap: wrap; gap: 6px; }
+.tar-chip {
+  min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--borde); background: var(--blanco);
+  font: inherit; font-size: 13px; color: var(--tinta); cursor: pointer;
+}
+.tar-chip:hover { border-color: var(--borde-fuerte); }
+.tar-chip.activo { border-color: var(--verde-oscuro); background: #ecf7f0; color: var(--verde-oscuro); font-weight: 700; }
+.tar-siguiente { border: 1px solid var(--borde); border-radius: 8px; padding: 10px 12px 12px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.tar-siguiente legend { font-size: 13px; font-weight: 700; color: var(--gris); padding: 0 4px; }
+.tar-grupo h2 { margin: 0 0 8px; font-size: 16px; }
+.tar-grupo.vencidas { border-color: #e8a59d; }
+.tar-grupo.vencidas h2 { color: var(--rojo); }
+.tar-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tar-fila {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center;
+  padding: 10px 8px; border-top: 1px solid var(--borde); border-radius: 0;
+}
+.tar-lista > .tar-fila:first-child { border-top: 0; }
+.tar-hora { font-size: 13px; font-weight: 700; color: var(--gris); font-variant-numeric: tabular-nums; }
+.tar-hora small { font-weight: 700; color: #8a6400; }
+.tar-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tar-texto strong { color: var(--tinta); font-size: 15px; overflow-wrap: anywhere; }
+.tar-texto small { color: var(--gris); font-size: 13px; }
+.tar-origen { color: var(--gris); }
+.tar-acciones { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.tar-acciones form { margin: 0; }
+.tar-fila.cerrada .tar-texto strong { text-decoration: line-through; color: var(--gris); font-weight: 500; }
+.tar-fila.atrasada .tar-hora { color: var(--rojo); }
+.tar-grupo.vencidas .tar-hora { color: var(--rojo); }
+.tar-fila.actual { background: #fff8e1; border: 1px solid #f0d27a; border-radius: 8px; }
+.tar-fila.actual .tar-hora { color: #8a6400; }
+.tar-fila.elegida { outline: 2px solid var(--verde-oscuro); outline-offset: -2px; border-radius: 8px; }
+.tar-panel-tarea { margin: 0 0 12px; }
+.tar-cancelar { margin-top: 8px; }
+.tar-cancelar .boton-texto { color: var(--gris); font-size: 13px; }
+.tar-equipo { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.tar-equipo li { display: flex; justify-content: space-between; gap: 12px; }
+.tar-aviso .tar-aviso-boton { min-height: 32px; color: inherit; }
+.tar-aviso + .tar-aviso, .wa-aviso-global + .tar-aviso { margin-top: -4px; }
+.tar-lista.compacta .tar-fila { grid-template-columns: 82px minmax(0, 1fr); padding: 8px 0; }
+.tar-lista.compacta .tar-acciones { grid-column: 2; justify-content: flex-start; }
+.tar-agregar { margin-top: 10px; }
+.tar-agregar > summary { list-style: none; cursor: pointer; display: inline-flex; }
+.tar-agregar > summary::-webkit-details-marker { display: none; }
+.tar-agregar[open] > summary { margin-bottom: 10px; }
+@media (max-width: 700px) {
+  .tar-fila { grid-template-columns: 72px minmax(0, 1fr); }
+  .tar-acciones { grid-column: 1 / -1; justify-content: flex-start; }
+  .tar-persona { width: 100%; }
+  .tar-persona select { flex: 1; }
+}
