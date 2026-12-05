@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hace, horaLaPaz, ordenar, type Alarma } from '../src/lib/alarmas.ts';
+import { hace, horaLaPaz, ordenar, plazoTexto, type Alarma } from '../src/lib/alarmas.ts';
 
 const ahora = Date.parse('2026-12-05T19:00:00Z');
 const hacer = (min: number) => new Date(ahora - min * 60_000).toISOString();
@@ -20,4 +20,11 @@ test('horaLaPaz: UTC−4', () => {
 test('ordenar: lo que más espera, primero', () => {
   const a = (id: string, desde: string) => ({ id, desde }) as Alarma;
   assert.deepEqual(ordenar([a('b', hacer(5)), a('a', hacer(60))]).map((x) => x.id), ['a', 'b']);
+});
+
+test('plazo de escalada en palabras', () => {
+  assert.equal(plazoTexto(null), 'Sin escalada');
+  assert.equal(plazoTexto(30), '30 min');
+  assert.equal(plazoTexto(120), '2 h');
+  assert.equal(plazoTexto(90), '1 h 30 min');
 });

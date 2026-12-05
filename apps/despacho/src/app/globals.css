@@ -7197,3 +7197,34 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .alr-acciones { width: 100%; justify-content: stretch; }
   .alr-acciones .boton { flex: 1 1 0; }
 }
+
+/* Centro de alarmas E2: fuera de oficina, resumen del día y reglas */
+.alr-fuera { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.alr-fuera-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.alr-fuera-form label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 600; color: var(--cafe); }
+.alr-fuera-aviso { margin: 0; padding: 10px 14px; border-radius: 8px; border: 1px solid #efd78f; background: #fdf6e1; color: #6b4e00; font-size: 14px; }
+.alr-resumen { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--superficie); border: 1px solid var(--borde); border-top: 3px solid var(--dorado, #E2A900); border-radius: var(--radio); }
+.alr-resumen h2 { margin: 0; font-size: 18px; color: var(--tinta); }
+.alr-resumen-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.alr-resumen-cifras div { padding: 8px 12px; border-radius: 8px; background: #f4f6f5; }
+.alr-resumen-cifras dt { font-size: 12px; color: var(--gris); }
+.alr-resumen-cifras dd { margin: 0; font-size: 22px; font-weight: 700; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.alr-resumen-tipos { margin: 0; padding-left: 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 16px; font-size: 14px; }
+.alr-grupo.resumen .alr-titulo-grupo { color: var(--cafe); }
+.alr-reglas-ayuda ul { margin: 0 0 12px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.alr-hora-resumen { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.alr-hora-resumen label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 600; color: var(--cafe); }
+.alr-tabla-reglas { width: 100%; border-collapse: collapse; font-size: 14px; }
+.alr-tabla-reglas th, .alr-tabla-reglas td { padding: 8px 10px; border-top: 1px solid var(--borde); text-align: left; vertical-align: middle; }
+.alr-tabla-reglas thead th { border-top: 0; background: #eef8f1; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--verde-oscuro); }
+.alr-tabla-reglas tbody th { font-weight: 600; color: var(--tinta); }
+.alr-tabla-reglas tbody th .alr-ok, .alr-tabla-reglas tbody th .alr-error { display: block; font-weight: 600; }
+.alr-tabla-reglas select { min-height: 36px; }
+.alr-regla-plazo { display: inline-flex; align-items: center; gap: 6px; }
+.alr-regla-plazo input { width: 96px; min-height: 36px; }
+.alr-regla-activa { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.alr-regla-apagada th, .alr-regla-apagada td { color: var(--gris); }
+@media (max-width: 700px) {
+  .alr-resumen-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .alr-fuera { align-items: stretch; width: 100%; }
+}

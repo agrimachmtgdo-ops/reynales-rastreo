@@ -2,14 +2,14 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 
 export type PestanaCatalogo = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos' | 'rutas' | 'politica' | 'tarifas'
-  | 'proveedores' | 'materias' | 'lineas' | 'equipos' | 'silos' | 'motivos' | 'turnos' | 'jefes';
-type GrupoCatalogo = 'comercial' | 'transporte' | 'lugares' | 'planta';
+  | 'proveedores' | 'materias' | 'lineas' | 'equipos' | 'silos' | 'motivos' | 'turnos' | 'jefes' | 'alarmas';
+type GrupoCatalogo = 'comercial' | 'transporte' | 'lugares' | 'planta' | 'gerencia';
 type Pestana = { id: PestanaCatalogo; titulo: string; href: string };
 type Grupo = { id: GrupoCatalogo; titulo: string; icono: React.ReactNode; pestanas: Pestana[] };
 
 const trazo = { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false } as const;
 
-/** Grupos de Catálogos: lo comercial, el transporte, los lugares y la planta (mismo diseño que Reportes). */
+/** Grupos de Catálogos: lo comercial, el transporte, los lugares, la planta y gerencia (mismo diseño que Reportes). */
 const GRUPOS: Grupo[] = [
   {
     id: 'comercial', titulo: 'Comercial',
@@ -50,6 +50,13 @@ const GRUPOS: Grupo[] = [
       { id: 'motivos', titulo: 'Motivos', href: '/catalogos/planta?seccion=motivos' },
       { id: 'turnos', titulo: 'Turnos', href: '/catalogos/planta?seccion=turnos' },
       { id: 'jefes', titulo: 'Jefes de turno', href: '/catalogos/planta?seccion=jefes' },
+    ],
+  },
+  {
+    id: 'gerencia', titulo: 'Gerencia',
+    icono: <svg {...trazo}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>,
+    pestanas: [
+      { id: 'alarmas', titulo: 'Alarmas', href: '/catalogos/alarmas' },
     ],
   },
 ];

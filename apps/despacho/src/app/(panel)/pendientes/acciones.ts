@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { autorizarCotizacion } from '@/app/(panel)/pedidos/cotizaciones/acciones';
 import { responderPropuesta } from '@/app/(panel)/precios/acciones';
 
-/** Centro de alarmas (E1): tomar, posponer, marcar vista y la acción directa de «Por decidir». */
+/** Centro de alarmas (E1–E2): tomar, posponer, marcar vista y la acción directa de «Por decidir». */
 export type ResultadoAlarma = { ok: boolean; mensaje: string };
 
 const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
@@ -37,6 +37,19 @@ export async function resolverAlarma(id: string): Promise<ResultadoAlarma> {
   if (error) return { ok: false, mensaje: amable(error.message) };
   refrescar();
   return { ok: true, mensaje: 'Marcada como vista.' };
+}
+
+/** Fuera de oficina: mientras esté activo, el administrador recibe los avisos de «Por decidir» y «Escaladas». */
+export async function fijarFueraOficina(activo: boolean, hasta: string | null): Promise<ResultadoAlarma> {
+  if (hasta && !/^\d{4}-\d{2}-\d{2}$/.test(hasta)) return { ok: false, mensaje: 'Elija una fecha válida.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_fuera_oficina', { p_activo: activo, p_hasta: activo ? hasta || null : null });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  refrescar();
+  return {
+    ok: true,
+    mensaje: activo ? 'Listo: el administrador recibe sus avisos mientras usted está fuera.' : 'Bienvenido: los avisos vuelven a sonarle a usted.',
+  };
 }
 
 /** Autorizar la cotización o aprobar la propuesta de precio sin salir de «Pendientes». Devolver se hace en su pantalla, con el motivo. */
