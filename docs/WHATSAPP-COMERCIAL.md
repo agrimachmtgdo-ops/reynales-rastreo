@@ -225,3 +225,20 @@ Diseño «W3 - mis tareas» (lienzo «WhatsApp comercial» en Subframe), plan W3
 - **Migración `20270505000100_tareas_w3c`** (tabla `tareas_comerciales`, funciones `tarea_*`, disparador
   `tareas_desde_cotizacion`); reversión en `supabase/revertir/` (se detiene si hay tareas del equipo; la fecha de cada
   cotización se queda). Prueba `supabase/tests/215_tareas_w3c.sql`.
+
+## PDF de la proforma (W4a)
+
+- Al **emitir** una cotización (o cuando gerencia la **autoriza**), el panel arma en el servidor el PDF de la proforma
+  en formato Reynales, con la **ficha técnica** de cada producto como hoja anexa, y lo guarda como **copia fija** en
+  el almacenamiento privado «comercial» (`cotizaciones/<id>/Proforma-NNN-AA[-vN]-….pdf`).
+- Queda registrado en `documentos_comerciales` con el tipo `proforma_emitida` (función `registrar_proforma_emitida`):
+  una sola copia vigente por cotización; cada versión nueva tiene la suya. **No cuenta como constancia** de aprobación
+  del cliente (esa sigue siendo la proforma firmada, el correo o la captura) y nadie puede subir ese tipo a mano.
+- La ficha de la cotización muestra **Descargar PDF** arriba y la tarjeta **Proforma en PDF** (Ver / Descargar, tamaño,
+  huella SHA-256 y qué hoja es cada cosa). La vista imprimible sigue disponible como «Vista para imprimir».
+- Si una cotización emitida no tiene copia (emitida antes de W4a, o falló al guardar), **Generar PDF** la crea y la
+  guarda. Quien ve precios pero no sube documentos del cliente (gerencia) recibe el PDF sin guardarlo.
+- Solo el **administrador** anula la copia fija (por ejemplo, para regenerarla tras corregir datos de la empresa).
+- Librería: `@react-pdf/renderer` (Node, sin navegador); código en `apps/despacho/src/lib/pdf/`.
+- Migración `20270508000100_proforma_pdf_w4a.sql`, reversión en `supabase/revertir/`, prueba `218_proforma_pdf_w4a.sql`.
+  La reversión se detiene si ya hay PDF registrados.

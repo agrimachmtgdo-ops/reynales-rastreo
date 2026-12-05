@@ -6884,3 +6884,22 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .tar-persona { width: 100%; }
   .tar-persona select { flex: 1; }
 }
+
+/* W4a · tarjeta «Proforma en PDF» en la ficha de la cotización */
+.proforma-pdf { display: flex; flex-direction: column; gap: 10px; }
+.proforma-pdf .cabecera-comercial h2 { margin: 0; }
+.proforma-pdf .cabecera-comercial .ayuda { margin: 2px 0 0; }
+.enlace-imprimir-pdf { color: var(--verde-oscuro); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.archivo-pdf { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--superficie-suave); border: 1px solid var(--borde); border-radius: 10px; }
+.archivo-pdf.sin-copia { justify-content: space-between; flex-wrap: wrap; }
+.archivo-pdf.sin-copia .ayuda { margin: 0; flex: 1 1 260px; }
+.icono-pdf-proforma { flex: none; display: grid; place-items: center; width: 40px; height: 48px; border-radius: 6px; background: #fdecea; color: #b42318; font-size: 11px; font-weight: 800; letter-spacing: .04em; }
+.datos-archivo-pdf { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.datos-archivo-pdf strong { overflow-wrap: anywhere; }
+.datos-archivo-pdf small { color: var(--gris); }
+.acciones-archivo-pdf { display: flex; gap: 6px; flex: none; }
+@media (max-width: 640px) {
+  .archivo-pdf { flex-wrap: wrap; }
+  .acciones-archivo-pdf { width: 100%; }
+  .acciones-archivo-pdf .boton { flex: 1; }
+}
