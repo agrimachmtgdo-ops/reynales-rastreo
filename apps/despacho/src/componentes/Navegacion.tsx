@@ -45,6 +45,7 @@ const GRUPOS: Grupo[] = [
       { href: '/produccion/recepciones', texto: 'Recepciones', icono: 'recepciones' },
       { href: '/produccion/turnos', texto: 'Turnos', icono: 'turnos' },
       { href: '/produccion/silos', texto: 'Conteo de silos', icono: 'almacen' },
+      { href: '/produccion/mantenimiento', texto: 'Mantenimiento', icono: 'turnos' },
       { href: '/produccion/parte', texto: 'Parte diario', icono: 'reportes' },
       { href: '/produccion/balance', texto: 'Balance oficial', icono: 'reportes' },
     ],
@@ -65,7 +66,7 @@ function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false, ve
   // La cuenta «planta» (de las líneas) solo registra turnos.
   if (soloPlanta) return [{ titulo: 'Planta', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }] }];
   // El parte diario es el balance del día: solo administrador, producción y gerencia (T1a).
-  const grupos = veBalance ? GRUPOS : GRUPOS.map((g) => ({ ...g, enlaces: g.enlaces.filter((e) => e.href !== '/produccion/parte' && e.href !== '/produccion/balance' && e.href !== '/produccion/silos') }));
+  const grupos = veBalance ? GRUPOS : GRUPOS.map((g) => ({ ...g, enlaces: g.enlaces.filter((e) => e.href !== '/produccion/parte' && e.href !== '/produccion/balance' && e.href !== '/produccion/silos' && e.href !== '/produccion/mantenimiento') }));
   // WhatsApp comercial (W2b) y Prospectos (W3a): quien atiende clientes (administrador, gerencia, comercial).
   const conComercial = vePrecios ? [{ titulo: 'Comercial', enlaces: [{ href: '/comercial/whatsapp', texto: 'WhatsApp', icono: 'whatsapp' } as Enlace, { href: '/comercial/prospectos', texto: 'Prospectos', icono: 'prospectos' } as Enlace] }, ...grupos] : grupos;
   const ultimo = conComercial.at(-1)!;
@@ -82,7 +83,7 @@ function esActivo(ruta: string, href: string) {
   // El registro de cada turno (/planta) es parte de Turnos.
   if ((href === '/produccion/turnos' || href === '/planta') && ruta.startsWith('/planta')) return true;
   // Cumplimiento es parte del Centro de reportes.
-  if (href === '/produccion' && (ruta.startsWith('/produccion/recepciones') || ruta.startsWith('/produccion/turnos') || ruta.startsWith('/produccion/parte') || ruta.startsWith('/produccion/balance') || ruta.startsWith('/produccion/silos'))) return false;
+  if (href === '/produccion' && (ruta.startsWith('/produccion/recepciones') || ruta.startsWith('/produccion/turnos') || ruta.startsWith('/produccion/parte') || ruta.startsWith('/produccion/balance') || ruta.startsWith('/produccion/silos') || ruta.startsWith('/produccion/mantenimiento'))) return false;
   return href === '/' ? ruta === '/' : ruta.startsWith(href) || (href === '/reportes' && ruta.startsWith('/cumplimiento'));
 }
 
