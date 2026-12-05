@@ -62,6 +62,7 @@ export default async function PaginaConfiguracionComercial() {
           <h1>Configuración comercial</h1>
           <p className="ayuda">Datos que salen en las proformas y los contratos. Se cargan una vez; cada proforma copia los vigentes al emitirse.</p>
         </div>
+        <div className="botones"><Link className="boton secundario" href="/pedidos/cotizaciones/firmantes">Firmantes del contrato</Link></div>
       </div>
 
       <div className="rejilla-config-comercial">

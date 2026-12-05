@@ -225,3 +225,66 @@ Diseño «W3 - mis tareas» (lienzo «WhatsApp comercial» en Subframe), plan W3
 - **Migración `20270505000100_tareas_w3c`** (tabla `tareas_comerciales`, funciones `tarea_*`, disparador
   `tareas_desde_cotizacion`); reversión en `supabase/revertir/` (se detiene si hay tareas del equipo; la fecha de cada
   cotización se queda). Prueba `supabase/tests/215_tareas_w3c.sql`.
+
+## PDF de la proforma (W4a)
+
+- Al **emitir** una cotización (o cuando gerencia la **autoriza**), el panel arma en el servidor el PDF de la proforma
+  en formato Reynales, con la **ficha técnica** de cada producto como hoja anexa, y lo guarda como **copia fija** en
+  el almacenamiento privado «comercial» (`cotizaciones/<id>/Proforma-NNN-AA[-vN]-….pdf`).
+- Queda registrado en `documentos_comerciales` con el tipo `proforma_emitida` (función `registrar_proforma_emitida`):
+  una sola copia vigente por cotización; cada versión nueva tiene la suya. **No cuenta como constancia** de aprobación
+  del cliente (esa sigue siendo la proforma firmada, el correo o la captura) y nadie puede subir ese tipo a mano.
+- La ficha de la cotización muestra **Descargar PDF** arriba y la tarjeta **Proforma en PDF** (Ver / Descargar, tamaño,
+  huella SHA-256 y qué hoja es cada cosa). La vista imprimible sigue disponible como «Vista para imprimir».
+- Si una cotización emitida no tiene copia (emitida antes de W4a, o falló al guardar), **Generar PDF** la crea y la
+  guarda. Quien ve precios pero no sube documentos del cliente (gerencia) recibe el PDF sin guardarlo.
+- Solo el **administrador** anula la copia fija (por ejemplo, para regenerarla tras corregir datos de la empresa).
+- Librería: `@react-pdf/renderer` (Node, sin navegador); código en `apps/despacho/src/lib/pdf/`.
+- Migración `20270508000100_proforma_pdf_w4a.sql`, reversión en `supabase/revertir/`, prueba `218_proforma_pdf_w4a.sql`.
+  La reversión se detiene si ya hay PDF registrados.
+
+## Proforma por WhatsApp con «Acepto» y «Consulta» (W4b)
+
+- En la ficha de una cotización **enviada** y vigente aparece **Enviar por WhatsApp**: se elige un **contacto del
+  cliente** (Catálogos → Clientes; el principal primero) y se ve lo que recibirá.
+- Envía la función `whatsapp-enviar` (acción `proforma`): toma el PDF fijo de W4a con un enlace firmado y manda
+  - **dentro de 24 h** del último mensaje del contacto: mensaje interactivo con el PDF, el texto y dos botones
+    «Acepto la proforma» / «Tengo una consulta» (sin costo);
+  - **fuera de 24 h**: la plantilla de utilidad **`proforma_reynales`** (nombre en `configuracion.whatsapp_plantilla_proforma`).
+- Puede enviar quien ve el precio (administración, gerencia, comercial del cliente) y respeta el modo de prueba.
+- Cada envío queda en `cotizacion_envios_wa` y en el historial «Proforma por WhatsApp» de la ficha (entregada, leída).
+- Cuando el cliente pulsa un botón, el disparador `wa_proforma_respuesta` (sobre `wa_mensajes`) decide:
+  | Respuesta | Resultado |
+  |---|---|
+  | «Acepto» dentro de la validez, desde un contacto del cliente | Cotización **aprobada** (tipo `whatsapp`), respuesta automática de agradecimiento y tarea «generar pedido» |
+  | «Acepto» después de la validez o en una versión reemplazada | No se aprueba; respuesta automática y tarea para hoy |
+  | «Tengo una consulta» | Tarea «Responder consulta»; la conversación queda pendiente (cuenta el tiempo) |
+  | Desde un número que no es contacto del cliente | No se aprueba; solo tarea de aviso |
+  Solo vale la primera respuesta a cada envío. Las tareas van al comercial de la cotización o del cliente (o a quien envió).
+- Las respuestas automáticas las manda el cron **`wa-proforma-1-min`** (acción `proforma_respuestas`).
+- Migración `20270509000100_proforma_whatsapp_w4b.sql`, reversión en `supabase/revertir/`, prueba `219_proforma_whatsapp_w4b.sql`.
+
+### Plantilla para Meta: `proforma_reynales`
+
+Crearla en 360dialog (WhatsApp Manager) con categoría **Utilidad**, idioma **Español**:
+
+- Encabezado: **Documento** (el PDF lo pone el panel en cada envío).
+- Cuerpo:
+  `Estimado(a) {{1}}: le enviamos la proforma N.º {{2}} de Industrias Reynales por {{3}}, válida hasta el {{4}}. Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».`
+- Pie: `Industrias Reynales`
+- Botones de respuesta rápida: **Acepto la proforma** y **Tengo una consulta** (con ese texto exacto).
+
+Mientras Meta no la apruebe, solo se puede enviar a contactos que escribieron en las últimas 24 h.
+
+## W5a · Contrato con huella, QR y firma de Reynales
+
+- Al aprobarse la proforma (en el panel o con «Acepto» por WhatsApp), el contrato se genera al abrir la ficha: el contenido
+  queda congelado en `contratos.contenido` y la base calcula su huella SHA-256. El PDF (contrato + hoja de constancia) se
+  dibuja desde ese contenido con las firmas que tenga; la huella no cambia al firmar.
+- Firma de Reynales: automática si todas las líneas están a precio de lista o mayor (regla en Cotizaciones → Firmantes);
+  si no, el titular o el suplente firman en la ficha con su PIN de 4 números (3 intentos, bloqueo de 15 minutos).
+- Firmantes: el administrador elige titular y suplente (usuarios del panel); cada uno dibuja o sube su firma y pone su PIN.
+  La imagen y el PIN están en `firmantes_secretos`, sin acceso directo.
+- Verificación pública: `/v/<código>` (QR del PDF) muestra número, partes, huella y estado de las firmas, sin precios.
+- Datos del cliente que faltan (dirección, NIT/RUC) crean la tarea «Completar datos del cliente para el contrato».
+- La cláusula «Firma» se agrega si la plantilla no trae una: el abogado debe revisarla antes de W5b (firma del cliente).

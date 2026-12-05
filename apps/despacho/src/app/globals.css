@@ -6884,3 +6884,160 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .tar-persona { width: 100%; }
   .tar-persona select { flex: 1; }
 }
+
+/* W4a · tarjeta «Proforma en PDF» en la ficha de la cotización */
+.proforma-pdf { display: flex; flex-direction: column; gap: 10px; }
+.proforma-pdf .cabecera-comercial h2 { margin: 0; }
+.proforma-pdf .cabecera-comercial .ayuda { margin: 2px 0 0; }
+.enlace-imprimir-pdf { color: var(--verde-oscuro); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.archivo-pdf { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--superficie-suave); border: 1px solid var(--borde); border-radius: 10px; }
+.archivo-pdf.sin-copia { justify-content: space-between; flex-wrap: wrap; }
+.archivo-pdf.sin-copia .ayuda { margin: 0; flex: 1 1 260px; }
+.icono-pdf-proforma { flex: none; display: grid; place-items: center; width: 40px; height: 48px; border-radius: 6px; background: #fdecea; color: #b42318; font-size: 11px; font-weight: 800; letter-spacing: .04em; }
+.datos-archivo-pdf { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.datos-archivo-pdf strong { overflow-wrap: anywhere; }
+.datos-archivo-pdf small { color: var(--gris); }
+.acciones-archivo-pdf { display: flex; gap: 6px; flex: none; }
+@media (max-width: 640px) {
+  .archivo-pdf { flex-wrap: wrap; }
+  .acciones-archivo-pdf { width: 100%; }
+  .acciones-archivo-pdf .boton { flex: 1; }
+}
+
+/* W4b · proforma por WhatsApp: envío, vista previa, historial y aprobación */
+.enviar-wa-proforma { border: 2px solid #128c7e; }
+.contactos-wa-proforma { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; }
+.contactos-wa-proforma legend { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+.contacto-wa-proforma { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; }
+.contacto-wa-proforma.elegido { border: 2px solid var(--verde); background: #eef8f1; }
+.datos-contacto-wa { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.datos-contacto-wa small { color: var(--gris); }
+.chip-ventana-wa { flex: none; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
+.chip-ventana-wa.abierta { background: #fff; color: var(--verde-oscuro); border: 1px solid #bfe3cb; }
+.chip-ventana-wa.plantilla { background: #fdf6df; color: #8a6400; }
+.vista-wa-proforma { display: flex; flex-direction: column; gap: 6px; }
+.rotulo-vista-wa { font-weight: 700; font-size: 14px; }
+.fondo-chat-wa { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 8px; background: #e5ddd5; }
+.burbuja-wa { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 8px; background: #fff; font-size: 13.5px; }
+.burbuja-wa p { margin: 0; }
+.adjunto-wa { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: var(--superficie-suave); font-size: 13px; }
+.adjunto-wa b { color: #b42318; }
+.boton-chat-wa { display: block; padding: 7px; border-radius: 8px; background: #fff; color: #128c7e; text-align: center; font-weight: 700; font-size: 13.5px; }
+.linea-envios-wa { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hito-envio-wa { display: flex; gap: 12px; padding: 0 0 12px 14px; border-left: 2px solid #128c7e; }
+.hito-envio-wa time { flex: none; width: 120px; font-size: 13px; font-weight: 700; color: var(--gris); }
+.hito-envio-wa > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hito-envio-wa small { color: var(--gris); }
+.hito-envio-wa .estado-envio-wa.leido { color: #1a8fd0; }
+.hito-envio-wa .estado-envio-wa.fallido { color: var(--rojo); }
+.hito-envio-wa.respuesta > div { padding: 6px 10px; border-radius: 8px; background: var(--superficie-suave); }
+.hito-envio-wa.respuesta.aprobada { border-left-color: var(--verde); }
+.hito-envio-wa.respuesta.aprobada > div { background: #eef8f1; }
+.hito-envio-wa.respuesta.aprobada strong { color: var(--verde-oscuro); }
+.hito-envio-wa.respuesta.vencida > div, .hito-envio-wa.respuesta.no_contacto > div, .hito-envio-wa.respuesta.no_vigente > div { background: #fdf6df; }
+.chip-whatsapp { border-radius: 999px; padding: 2px 10px; background: #dcf8c6; color: #075e54; font-size: 12.5px; font-weight: 700; }
+.caja-aprobo-wa { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; background: #eef8f1; }
+.caja-aprobo-wa small { color: var(--tinta); }
+@media (max-width: 640px) {
+  .hito-envio-wa { flex-direction: column; gap: 2px; }
+  .hito-envio-wa time { width: auto; }
+}
+
+/* ---------------------------------------------------------------------------
+   Castigos con la tabla local de Santa Cruz (diseño «Castigos - v4», «Recepción - v6»)
+   --------------------------------------------------------------------------- */
+.cs-acciones { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; }
+.cs-acciones .ayuda { margin: 0; }
+.cs-cargar { background: #fdf3d6; border-color: #e2a900; color: #5a371b; }
+.cs-tabla, .cs-prueba { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; border: 1px solid var(--borde); border-radius: 10px; background: #fff; min-width: 0; overflow: hidden; }
+.cs-tabla legend, .cs-prueba legend { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; width: 100%; float: left; padding: 14px 18px; border-bottom: 1px solid var(--borde); }
+.cs-tabla legend small, .cs-prueba legend small { font-size: 12.5px; color: var(--gris); font-weight: 400; }
+.cs-fila { clear: both; display: grid; grid-template-columns: minmax(150px, 1.3fr) 110px minmax(0, 4fr) 110px 120px; gap: 12px; align-items: center; padding: 10px 18px; border-bottom: 1px solid #f1e9e2; }
+.cs-encabezado { background: #fafaf9; font-size: 12.5px; font-weight: 600; color: var(--gris); }
+.cs-rubro { color: var(--cafe); }
+.cs-celda input { width: 100%; min-height: 40px; }
+.cs-tramos { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cs-tramo { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; background: #eaf6ee; color: #00632a; font-size: 13.5px; font-weight: 600; }
+.cs-tramo input { width: 64px; min-height: 32px; padding: 2px 6px; }
+.cs-obligatorio { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--gris); cursor: pointer; }
+.cs-obligatorio.activo { color: var(--cafe); font-weight: 700; }
+.cs-tabla > .ayuda { padding: 10px 18px; margin: 0; }
+.cs-prueba { border: 2px solid var(--verde-oscuro); }
+.cs-prueba-campos { clear: both; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; padding: 14px 18px 0; }
+.cs-prueba-campos label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--cafe); }
+.cs-prueba-campos input { width: 100%; min-height: 40px; }
+.cs-resultado { display: flex; flex-direction: column; gap: 2px; margin: 14px 18px 16px; padding: 12px 16px; border-radius: 8px; background: #eaf6ee; color: #00632a; }
+.cs-resultado small { font-size: 12.5px; }
+.cs-resultado.rojo { background: #fbe5e3; color: #a3261b; }
+
+.rp-muestra { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+.rp-rubros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.rp-muestra-pie { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding-top: 14px; border-top: 1px solid var(--borde); }
+.rp-segmentos { display: inline-flex; gap: 4px; padding: 4px; border-radius: 8px; background: #eef0ef; }
+.rp-segmentos label { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 6px; font-size: 13px; color: var(--gris); cursor: pointer; }
+.rp-segmentos input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rp-segmentos label.activo { background: #fff; color: #00632a; font-weight: 700; box-shadow: 0 1px 2px rgb(0 0 0 / 10%); }
+.rp-segmentos label.activo.rojo { color: #a3261b; }
+.rp-segmentos label:focus-within { outline: 2px solid var(--dorado); outline-offset: 1px; }
+.rp-grado { flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 8px; background: #fdf6e0; color: #8a5a00; }
+.rp-grado small { font-size: 12.5px; }
+.rp-grado.rojo { background: #fbe5e3; color: #a3261b; }
+.rp-decisiones { clear: both; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.rp-decision { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; cursor: pointer; }
+.rp-decision input { margin-top: 3px; accent-color: var(--verde-oscuro); }
+.rp-decision > span { display: flex; flex-direction: column; gap: 2px; }
+.rp-decision small { font-size: 12.5px; color: var(--gris); }
+.rp-decision.rechazo strong { color: #a3261b; }
+.rp-decision.activo { border: 2px solid var(--verde-oscuro); background: #eaf6ee; }
+.rp-decision.activo.oro { border-color: #e2a900; background: #fdf6e0; }
+.rp-decision.activo.rojo { border-color: #b42318; background: #fdecea; }
+.rp-decision.apagado { opacity: .6; cursor: not-allowed; }
+.rp-decision:focus-within { outline: 2px solid var(--dorado); outline-offset: 2px; }
+.rp-condicion { margin-top: 12px; padding: 12px 14px; border: 1px dashed #d8c9bd; border-radius: 8px; background: #fafaf9; }
+.rp-condicion select { min-width: 220px; }
+.rp-castigos div span { font-weight: 400; }
+.rp-castigo-total { padding-top: 6px; border-top: 1px solid #ecd9a6; }
+.rp-liquido { padding: 6px 10px; border-radius: 6px; background: #fff; }
+.rp-liquido strong { color: var(--cafe); font-size: 17px; }
+@media (max-width: 900px) {
+  .cs-fila { grid-template-columns: 1fr 1fr; }
+  .cs-encabezado { display: none; }
+  .cs-tramos { grid-column: 1 / -1; }
+  .rp-rubros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rp-decisiones { grid-template-columns: 1fr; }
+}
+/* W5a · verificación pública del contrato (QR) */
+.verificar-contrato h1 { text-align: center; margin-bottom: 8px; }
+.verificado-contrato { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: #e8f5ec; color: #007a33; font-weight: 700; text-align: center; }
+.datos-verificacion { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 12px; }
+.datos-verificacion dt { font-size: 12px; font-weight: 700; color: var(--cafe); }
+.datos-verificacion dd { margin: 0; }
+.huella-completa { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; }
+
+/* W5a · contrato en la ficha de la cotización */
+.contrato-w5 .cabecera-comercial { align-items: flex-start; }
+.etiqueta.contrato-espera { background: #fdf6df; color: #8a6400; }
+.etiqueta.contrato-firmado { background: #eef8f1; color: var(--verde-oscuro); }
+.linea-contrato { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.linea-contrato li { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 0 0 10px 20px; }
+.linea-contrato li::before { content: ''; position: absolute; left: 0; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--verde); }
+.linea-contrato li.pendiente::before { background: #fff; border: 2px solid #b88a00; width: 6px; height: 6px; }
+.linea-contrato li.pendiente strong { color: #8a6400; }
+.linea-contrato li.siguiente::before, .linea-contrato li.aviso::before { background: var(--borde); }
+.linea-contrato li.aviso strong { color: var(--rojo); }
+.linea-contrato small { color: var(--gris); }
+.firmar-representante { border: 2px solid #b88a00; background: #fffaf0; }
+.fila-pin-firma input[name="pin"] { letter-spacing: .4em; font-size: 18px; text-align: center; max-width: 140px; }
+
+/* W5a · firmantes de Reynales y pad de firma */
+.rejilla-firmantes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.tarjeta-firmante { display: flex; flex-direction: column; gap: 10px; }
+.tarjeta-firmante .cabecera-comercial h2 { margin: 0; }
+.bloque-firma { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--borde); }
+.bloque-firma h3 { margin: 0; font-size: 15px; }
+.vista-firma { max-width: 260px; max-height: 90px; object-fit: contain; padding: 6px 10px; border: 1px dashed var(--borde); border-radius: 8px; background: #fff; }
+.pad-firma { display: flex; flex-direction: column; gap: 8px; }
+.lienzo-firma { width: 100%; height: 150px; border: 2px dashed var(--borde); border-radius: 10px; background: #fff; touch-action: none; cursor: crosshair; }
+.acciones-pad-firma { display: flex; gap: 8px; flex-wrap: wrap; }
+.subir-firma { cursor: pointer; }
+.pagina-firmantes .opcion-radio { align-items: flex-start; }

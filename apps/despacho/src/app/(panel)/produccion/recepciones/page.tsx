@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { SELECT_RECEPCION, espera, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, type Recepcion } from '@/lib/recepciones';
+import { SELECT_RECEPCION, espera, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, textoGrado, type Recepcion } from '@/lib/recepciones';
 import { basesDescuento, existenciasPorTipo, silosConSaldo } from '@/lib/recepcionesServidor';
 
 export const dynamic = 'force-dynamic';
@@ -166,10 +166,11 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
               const est = estadoRecepcion(r);
               return (
                 <Link key={r.id} href={`/produccion/recepciones/${r.id}`} className={`rp-fila-tabla ${anulada ? 'anulada' : ''}`} role="row">
-                  <span role="cell" data-etiqueta="Lote"><strong>{r.lote?.codigo}</strong><small>{diaDe(r.fecha) === hoy ? `Hoy ${fechaHora(r.fecha).slice(6)}` : fechaHora(r.fecha)}</small></span>
+                  <span role="cell" data-etiqueta="Lote"><strong>{r.lote?.codigo ?? r.placa}</strong><small>{diaDe(r.fecha) === hoy ? `Hoy ${fechaHora(r.fecha).slice(6)}` : fechaHora(r.fecha)}</small></span>
                   <span role="cell" data-etiqueta="Origen"><span>{origenRecepcion(r)}</span>
-                    <small>{anulada ? `Anulada: ${r.motivo_anulacion}` : [`Placa ${r.placa}`, r.guia && `Guía ${r.guia}`].filter(Boolean).join(' · ')}</small></span>
-                  <span role="cell" data-etiqueta="Neto físico"><strong>{anulada ? '0 kg' : kg(r.neto_kg)}</strong></span>
+                    <small>{anulada ? `Anulada: ${r.motivo_anulacion}` : r.estado === 'rechazada' ? `Rechazado: ${r.decision_motivo ?? ''}` : [`Placa ${r.placa}`, r.guia && `Guía ${r.guia}`].filter(Boolean).join(' · ')}</small></span>
+                  <span role="cell" data-etiqueta="Neto físico"><strong>{anulada || r.estado === 'rechazada' ? '0 kg' : kg(r.neto_kg)}</strong>
+                    {r.grado != null && !anulada && <small>Grado {textoGrado(Number(r.grado))} · líquido {kg(Number(r.neto_kg) - Number(r.descuento_kg))}</small>}</span>
                   <span role="cell" data-etiqueta="Hum. · Imp." className={sobre && !anulada ? 'oro' : undefined}>{pct(r.humedad_pct)} · {pct(r.impurezas_pct)}</span>
                   <span role="cell" data-etiqueta="Silo">{r.silo?.codigo}</span>
                   <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${est.clase}`}>{est.texto}</span></span>

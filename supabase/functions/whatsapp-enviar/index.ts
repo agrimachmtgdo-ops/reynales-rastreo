@@ -6,6 +6,8 @@
 //   «plantilla»    { conversacion, nombre, idioma, parametros[] } plantilla aprobada por Meta (siempre se puede)
 //   «plantillas»   { todas? }                                    plantillas aprobadas (o todas, con su estado)
 //   «fuera_horario» {}                                           mensaje automático (pg_cron, cabecera x-clave-tarea)
+//   «proforma»     { cotizacion, contacto }                      W4b: PDF de la proforma con botones «Acepto» / «Consulta»
+//   «proforma_respuestas» {}                                     W4b: respuestas automáticas a los botones (pg_cron)
 //
 // Las tres primeras exigen la sesión del panel (cabecera Authorization): la función revisa que la
 // persona pueda ver la conversación (wa_exigir) y enviar (wa_puede_enviar: modo prueba = solo
@@ -114,6 +116,28 @@ Deno.serve(async (req) => {
     return json({ enviados, errores });
   }
 
+  // ── W4b · respuestas automáticas a «Acepto la proforma» (pg_cron) ────────────────────────────
+  if (entrada.accion === 'proforma_respuestas') {
+    const { data: valida } = await servicio.rpc('clave_tarea_valida', { p_clave: req.headers.get('x-clave-tarea') ?? '' });
+    if (valida !== true) return fallo('No autorizado.', 401);
+    const { data, error } = await servicio.rpc('wa_proforma_respuestas_pendientes');
+    if (error) return fallo(error.message, 500);
+    let enviados = 0;
+    let errores = 0;
+    for (const p of (data ?? []) as { envio_id: string; conversacion_id: string; telefono: string | null; texto: string }[]) {
+      if (errores >= 3) break;
+      const r = p.telefono ? await enviar(apiKey, { to: p.telefono, type: 'text', text: { body: p.texto, preview_url: false } })
+        : { error: 'La conversación no tiene número.', estado: 400 };
+      await servicio.rpc('wa_proforma_respuesta_resultado', { p_envio: p.envio_id, p_wa_id: r.id ?? null, p_error: r.error ?? null });
+      if (!r.id) { errores++; continue; }
+      await servicio.rpc('wa_registrar_envio', {
+        p_conversacion: p.conversacion_id, p_wa_id: r.id, p_tipo: 'text', p_texto: p.texto, p_usuario: null,
+      });
+      enviados++;
+    }
+    return json({ enviados, errores });
+  }
+
   // ── Acciones del panel: sesión, acceso a la conversación y permiso de envío ──────────────────
   const autorizacion = req.headers.get('Authorization') ?? '';
   if (!autorizacion.startsWith('Bearer ')) return fallo('Inicie sesión en el panel.', 401);
@@ -133,6 +157,77 @@ Deno.serve(async (req) => {
 
   const { data: puede } = await usuario.rpc('wa_puede_enviar');
   if (puede !== true) return fallo('Enviar desde el panel todavía no está habilitado para usted (modo de prueba).', 403);
+
+  // ── W4b · proforma por WhatsApp: PDF fijo + botones «Acepto la proforma» / «Tengo una consulta» ──
+  if (entrada.accion === 'proforma') {
+    const cotizacion = typeof entrada.cotizacion === 'string' && UUID.test(entrada.cotizacion) ? entrada.cotizacion : '';
+    const contacto = typeof entrada.contacto === 'string' && UUID.test(entrada.contacto) ? entrada.contacto : '';
+    if (!cotizacion || !contacto) return fallo('Elija el contacto.');
+    const { data: prep, error: errPrep } = await usuario.rpc('wa_proforma_preparar', { p_cotizacion: cotizacion, p_contacto: contacto });
+    if (errPrep) return fallo(errPrep.message, errPrep.code === '42501' ? 403 : 400);
+    const d = prep as {
+      conversacion: string; telefono: string; contacto: string; ventana_abierta: boolean; documento: string; ruta: string;
+      codigo: string; archivo: string; cliente: string; total: string; vence: string; plantilla: string;
+    };
+    // Meta descarga el PDF desde este enlace firmado al momento de enviar.
+    const { data: firmado, error: errFirma } = await servicio.storage.from('comercial').createSignedUrl(d.ruta, 6 * 3600);
+    if (errFirma || !firmado?.signedUrl) return fallo('No se pudo leer el PDF de la proforma.', 500);
+    const documento = { link: firmado.signedUrl, filename: d.archivo };
+    const texto = `Estimado(a) ${d.contacto}:\nLe enviamos la proforma N.º ${d.codigo} de Industrias Reynales por ${d.total}, válida hasta el ${d.vence}.\n\n`
+      + 'Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».';
+    let r: { id?: string; error?: string; estado: number };
+    let modo: 'interactivo' | 'plantilla';
+    let guardado = texto;
+    if (d.ventana_abierta) {
+      modo = 'interactivo';
+      r = await enviar(apiKey, {
+        to: d.telefono,
+        type: 'interactive',
+        interactive: {
+          type: 'button',
+          header: { type: 'document', document: documento },
+          body: { text: texto },
+          footer: { text: 'Industrias Reynales' },
+          action: { buttons: [
+            { type: 'reply', reply: { id: 'acepto', title: 'Acepto la proforma' } },
+            { type: 'reply', reply: { id: 'consulta', title: 'Tengo una consulta' } },
+          ] },
+        },
+      });
+    } else {
+      modo = 'plantilla';
+      const lista = await listarPlantillas(apiKey);
+      const opciones = (lista.plantillas ?? []).filter((x) => x.name === d.plantilla);
+      const p = opciones.find((x) => x.language.startsWith('es')) ?? opciones[0];
+      if (!p) {
+        return fallo(`Pasaron más de 24 h desde el último mensaje de ${d.contacto}: hace falta la plantilla «${d.plantilla}» aprobada por Meta, y todavía no lo está.`);
+      }
+      const cuerpo = p.components?.find((c) => c.type?.toUpperCase() === 'BODY')?.text ?? '';
+      const necesarios = new Set([...cuerpo.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1])).size;
+      const valores = [d.contacto, d.codigo, d.total, d.vence].slice(0, necesarios);
+      const conDocumento = p.components?.some((c) => c.type?.toUpperCase() === 'HEADER' && c.format?.toUpperCase() === 'DOCUMENT');
+      const componentes: Record<string, unknown>[] = [];
+      if (conDocumento) componentes.push({ type: 'header', parameters: [{ type: 'document', document: documento }] });
+      if (valores.length) componentes.push({ type: 'body', parameters: valores.map((t) => ({ type: 'text', text: t })) });
+      r = await enviar(apiKey, {
+        to: d.telefono,
+        type: 'template',
+        template: { name: p.name, language: { code: p.language }, ...(componentes.length ? { components: componentes } : {}) },
+      });
+      guardado = textoPlantilla(p, valores);
+    }
+    if (!r.id) return fallo(r.error ?? 'No se pudo enviar.', r.estado);
+    const { error: e1 } = await servicio.rpc('wa_registrar_envio', {
+      p_conversacion: d.conversacion, p_wa_id: r.id, p_tipo: modo === 'interactivo' ? 'interactive' : 'template',
+      p_texto: `📄 ${d.archivo}\n${guardado}`, p_usuario: sesion.user.id, p_plantilla: modo === 'plantilla' ? d.plantilla : null,
+    });
+    const { error: e2 } = await servicio.rpc('wa_proforma_registrar', {
+      p_cotizacion: cotizacion, p_contacto: contacto, p_conversacion: d.conversacion, p_documento: d.documento,
+      p_wa_id: r.id, p_modo: modo, p_usuario: sesion.user.id,
+    });
+    const aviso = e1 || e2 ? `Se envió, pero no se guardó el registro: ${(e1 ?? e2)!.message}` : undefined;
+    return json({ ok: true, id: r.id, modo, aviso });
+  }
 
   const conversacion = typeof entrada.conversacion === 'string' && UUID.test(entrada.conversacion) ? entrada.conversacion : '';
   if (!conversacion) return fallo('Falta la conversación.');

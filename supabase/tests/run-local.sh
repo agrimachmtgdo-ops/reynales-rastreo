@@ -71,6 +71,11 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270504000100_arreglos_t3c.sql ]] && continue
   [[ "$f" == *20270506000100_sin_alergenos.sql ]] && continue
   [[ "$f" == *20270507000100_codigo_lote_unico.sql ]] && continue
+  [[ "$f" == *20270508000100_proforma_pdf_w4a.sql ]] && continue
+  [[ "$f" == *20270509000100_proforma_whatsapp_w4b.sql ]] && continue
+  [[ "$f" == *20270515000100_castigos_santa_cruz.sql ]] && continue
+  [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
+  [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1092,6 +1097,55 @@ echo "→ ida y vuelta de la reversión (vuelven los formatos anteriores)"
 "${PSQL[@]}" -d "$DB" -f revertir/20270507000100_codigo_lote_unico.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%DDMMYY%' from pg_proc where proname = 'sugerir_codigo_recepcion'" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270507000100_codigo_lote_unico.sql
+echo "→ W4a PDF de la proforma (copia fija)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270508000100_proforma_pdf_w4a.sql
+"${PSQL[@]}" -d "$DB" -f tests/218_proforma_pdf_w4a.sql
+echo "→ ida y vuelta de la reversión de W4a (se detiene con PDF registrados)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270508000100_proforma_pdf_w4a.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con PDF"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.documentos_comerciales where tipo = 'proforma_emitida'"
+"${PSQL[@]}" -d "$DB" -f revertir/20270508000100_proforma_pdf_w4a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'registrar_proforma_emitida'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select pg_get_constraintdef(oid) like '%proforma_emitida%' from pg_constraint where conname = 'documentos_comerciales_tipo_check'" | grep -qx f
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%proforma_emitida%' from pg_proc where proname = 'registrar_documento_cotizacion'" | grep -qx f
+"${PSQL[@]}" -d "$DB" -f migrations/20270508000100_proforma_pdf_w4a.sql
+echo "→ W4b proforma por WhatsApp (Acepto / Consulta)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270509000100_proforma_whatsapp_w4b.sql
+"${PSQL[@]}" -d "$DB" -f tests/219_proforma_whatsapp_w4b.sql
+echo "→ ida y vuelta de la reversión de W4b (se detiene con envíos)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270509000100_proforma_whatsapp_w4b.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con envíos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.tareas_comerciales where origen = 'whatsapp'; update public.cotizaciones set aprobacion_tipo = 'telefono', aprobacion_nota = 'Prueba W4b' where aprobacion_tipo = 'whatsapp'; delete from public.cotizacion_envios_wa"
+"${PSQL[@]}" -d "$DB" -f revertir/20270509000100_proforma_whatsapp_w4b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.cotizacion_envios_wa') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_trigger where tgname = 'wa_proforma_respuesta'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select pg_get_constraintdef(oid) like '%whatsapp%' from pg_constraint where conname = 'cotizaciones_aprobacion_tipo_check'" | grep -qx f
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%ya está registrado%' from pg_proc where proname = 'registrar_proforma_emitida'" | grep -qx f
+"${PSQL[@]}" -d "$DB" -f migrations/20270509000100_proforma_whatsapp_w4b.sql
+# Castigos con la tabla local de Santa Cruz: grado y peso líquido (prueba, reversión y vuelta).
+"${PSQL[@]}" -d "$DB" -f migrations/20270515000100_castigos_santa_cruz.sql
+"${PSQL[@]}" -d "$DB" -f tests/230_castigos_santa_cruz.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270515000100_castigos_santa_cruz.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('grado_recepcion', 'castigo_rubro', 'problemas_recepcion')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where table_name = 'recepciones_planta' and column_name in ('grado', 'decision')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%danado_pct%' and prosrc not like '%inmaduro%' from pg_proc where proname = 'registrar_entrada_recepcion'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270515000100_castigos_santa_cruz.sql
+echo "→ W5a contrato con huella y firma de Reynales"
+"${PSQL[@]}" -d "$DB" -f migrations/20270516000100_contrato_w5a.sql
+"${PSQL[@]}" -d "$DB" -f tests/231_contrato_w5a.sql
+echo "→ ida y vuelta de la reversión de W5a (se detiene con contratos)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270516000100_contrato_w5a.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con contratos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.contratos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270516000100_contrato_w5a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.contratos') is null and to_regclass('public.firmantes_secretos') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('emitir_contrato', 'verificar_contrato')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270516000100_contrato_w5a.sql
+echo "→ W5a.1 número del contrato como la proforma (140/26)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270517000100_contrato_numero.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%c.anio % 100%' from pg_proc where proname = 'emitir_contrato'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select lpad(140::text, 3, '0') || '/' || lpad((2026 % 100)::text, 2, '0') = '140/26' and lpad(7::text, 3, '0') || '/' || lpad((2030 % 100)::text, 2, '0') = '007/30'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select has_function_privilege('authenticated', 'public.emitir_contrato(uuid, jsonb)', 'execute') and not has_function_privilege('anon', 'public.emitir_contrato(uuid, jsonb)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f revertir/20270517000100_contrato_numero.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%c.anio % 100%' from pg_proc where proname = 'emitir_contrato'" | grep -qx f
+"${PSQL[@]}" -d "$DB" -f migrations/20270517000100_contrato_numero.sql
 echo "→ recepción: peso bruto máximo 70.000 kg"
 "${PSQL[@]}" -d "$DB" -f migrations/20270518000100_recepcion_bruto_70000.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_entrada_recepcion','registrar_recepcion') and prosrc like '%v_bruto > 70000%' and prosrc like '%y 70.000 kg%' and prosrc not like '%60000%'" | grep -qx 2

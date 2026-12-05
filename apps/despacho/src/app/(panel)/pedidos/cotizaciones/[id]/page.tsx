@@ -2,19 +2,24 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import SubirDocumentoComercial from '@/componentes/SubirDocumentoComercial';
+import EnviarProformaWhatsApp, { type ContactoWhatsApp } from '@/componentes/EnviarProformaWhatsApp';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { formatoHora } from '@/lib/tipos';
 import { formatoFecha, formatoToneladas } from '@/lib/pedidos';
-import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, textoPago, TIPOS_DOCUMENTO_COMERCIAL, type DocumentoComercial } from '@/lib/comercial';
+import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, textoPago, TIPO_PROFORMA_EMITIDA, TIPOS_DOCUMENTO_COMERCIAL, type DocumentoComercial } from '@/lib/comercial';
+import { nombreArchivoProforma } from '@/lib/proformaArchivo';
 import {
   avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MOTIVOS_PERDIDA, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
 import { cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
+import { huellaCorta, nombreArchivoContrato, type Contrato, type EventoContrato } from '@/lib/contrato';
+import { asegurarContrato, contratoVigente } from '@/lib/pdf/contratoServidor';
 import {
-  aprobarCotizacion, autorizarCotizacion, emitirCotizacion, generarPedidoCotizacion, nuevaVersionCotizacion, perderCotizacion, registrarDocumentoCotizacion,
+  anularContrato, aprobarCotizacion, autorizarCotizacion, emitirCotizacion, enviarProformaWhatsApp, firmarContrato, generarContrato, generarPedidoCotizacion,
+  nuevaVersionCotizacion, perderCotizacion, registrarDocumentoCotizacion,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -22,7 +27,29 @@ export const dynamic = 'force-dynamic';
 const TIPOS_CONSTANCIA = TIPOS_DOCUMENTO_COMERCIAL.filter((t) => ['aceptacion', 'proforma', 'contrato', 'anticipo', 'orden_compra', 'otro'].includes(t.id));
 const diaLaPaz = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 const horaLaPaz = (iso: string) => new Date(iso).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hour12: false });
+const ESTADO_MENSAJE: Record<string, string> = { enviado: '✓ Enviada', entregado: '✓✓ Entregada', leido: '✓✓ Leída', fallido: 'No se entregó' };
+const RESULTADO_RESPUESTA: Record<string, string> = {
+  aprobada: 'Pulsó «Acepto la proforma» → aprobada',
+  vencida: 'Pulsó «Acepto» después de la validez: no se aprobó',
+  no_vigente: 'Pulsó «Acepto» en una versión que ya no está vigente',
+  ya_aprobada: 'Pulsó «Acepto» (ya estaba aprobada)',
+  no_contacto: 'Respondió desde un número que no es contacto del cliente: no se aprobó',
+  consulta: 'Pulsó «Tengo una consulta»',
+};
+interface EnvioWhatsApp {
+  id: string; contacto_nombre: string; telefono: string; modo: 'interactivo' | 'plantilla'; enviado_en: string; enviado_por: string | null;
+  estado: string | null; error: string | null; respuesta: string | null; respondido_en: string | null; resultado: string | null;
+  auto_estado: string | null; tarea_id: string | null; conversacion_id: string;
+}
 const NOMBRE_PENDIENTE = { contrato: 'el contrato firmado', anticipo: 'el comprobante del anticipo' } as const;
+/** W5a · hitos del contrato para la ficha (el PDF guardado no se muestra como hito). */
+const HITO_CONTRATO: Record<string, (d: Record<string, unknown>) => { titulo: string; detalle?: string; aviso?: boolean }> = {
+  generado: () => ({ titulo: 'Contrato generado', detalle: 'Contenido congelado con su huella' }),
+  firmado_reynales: (d) => ({ titulo: `Firmado por Reynales${d.modo === 'automatica' ? ' (automático)' : ''}`, detalle: `${d.firmante ?? ''}${d.cargo ? `, ${d.cargo}` : ''} · ${d.modo === 'automatica' ? 'precio de lista o mayor, sin PIN' : 'con PIN'}` }),
+  pin_fallido: (d) => ({ titulo: 'PIN incorrecto', detalle: `${d.firmante ?? ''}${d.bloqueado ? ' · firma bloqueada 15 minutos' : ''}`, aviso: true }),
+  anulado: (d) => ({ titulo: 'Contrato anulado', detalle: String(d.motivo ?? ''), aviso: true }),
+};
+interface FirmanteActual { id: string; rol: 'titular' | 'suplente'; nombre: string; cargo: string; activo: boolean; tiene_firma: boolean; tiene_pin: boolean; usuario_id: string }
 
 /** Ficha de una cotización: datos fijos, precio neto, documentos, versiones y las acciones de su estado. */
 export default async function PaginaCotizacion({ params }: { params: Promise<{ id: string }> }) {
@@ -47,7 +74,22 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const e = estadoVisible(c, hoy);
   const pago = textoPago(c);
   const codigo = codigoCotizacion(c, false);
-  const documentos = ((docs ?? []) as DocumentoComercial[]).filter((d) => !d.anulado_en);
+  const vigentes = ((docs ?? []) as DocumentoComercial[]).filter((d) => !d.anulado_en);
+  // W4a · la copia fija del PDF va en su propia tarjeta; la lista de documentos queda para lo que se sube a mano.
+  const pdfFijo = vigentes.find((d) => d.tipo === TIPO_PROFORMA_EMITIDA) ?? null;
+  const documentos = vigentes.filter((d) => d.tipo !== TIPO_PROFORMA_EMITIDA);
+  const emitida = !!c.emitida_en && !['borrador', 'pendiente_aprobacion'].includes(c.estado);
+  // W4b · proforma por WhatsApp: contactos, historial de envíos y si esta persona puede enviar.
+  const [{ data: contactosWa }, { data: enviosWa }, { data: puedeWa }] = emitida
+    ? await Promise.all([
+      supabase.rpc('cotizacion_contactos_whatsapp', { p_cotizacion: id }),
+      supabase.rpc('cotizacion_envios_whatsapp', { p_cotizacion: id }),
+      supabase.rpc('wa_puede_enviar'),
+    ])
+    : [{ data: [] }, { data: [] }, { data: false }];
+  const contactos = (contactosWa ?? []) as ContactoWhatsApp[];
+  const envios = (enviosWa ?? []) as EnvioWhatsApp[];
+  const aprobadoPorWa = c.aprobacion_tipo === 'whatsapp' ? envios.find((x) => x.resultado === 'aprobada') ?? null : null;
   const puede = permisos.cargaPedidos; // la base de datos confirma que sea el comercial del cliente o el administrador
   const tieneConstancia = documentos.some((d) => ['aceptacion', 'proforma', 'contrato'].includes(d.tipo));
   const tieneSiguiente = (versiones ?? []).some((v: { version: number }) => v.version > c.version);
@@ -81,6 +123,24 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const { data: req } = e === 'aprobada' && !c.pedido_id ? await supabase.rpc('cotizacion_requisitos_pedido', { p_id: id }) : { data: null };
   const requisitos = req as RequisitosPedido | null;
   const pendientes = requisitos?.pendientes ?? [];
+  // W5a · contrato: si la proforma está aprobada y todavía no hay, se genera al abrir la ficha (lo hace quien puede).
+  let contrato: Contrato | null = ['aprobada', 'perdida'].includes(e) || c.pedido_id ? await contratoVigente(id) : null;
+  let errorContratoAuto: string | null = null;
+  if (!contrato && e === 'aprobada' && puede) {
+    const r = await asegurarContrato(id);
+    if (r.ok) contrato = r.contrato;
+    else errorContratoAuto = r.mensaje;
+  }
+  const [{ data: eventosContrato }, { data: firmantes }, { data: usuarioActual }] = contrato
+    ? await Promise.all([
+      supabase.from('contrato_eventos').select('id, tipo, detalle, en').eq('contrato_id', contrato.id).neq('tipo', 'pdf').order('en'),
+      supabase.from('firmantes_empresa').select('id, rol, nombre, cargo, activo, tiene_firma, tiene_pin, usuario_id'),
+      supabase.auth.getUser(),
+    ])
+    : [{ data: [] }, { data: [] }, { data: { user: null } }];
+  const hitosContrato = (eventosContrato ?? []) as EventoContrato[];
+  const yoFirmante = ((firmantes ?? []) as FirmanteActual[]).find((f) => f.usuario_id === usuarioActual?.user?.id && f.activo) ?? null;
+  const firmaReynalesPendiente = contrato?.estado === 'generado';
   // D · Avisos de datos incompletos (antes de enviar)
   const avisos = ['borrador', 'pendiente_aprobacion', 'enviada'].includes(e)
     ? avisosCotizacion(c, lineas.map((l) => ({ producto_id: l.producto_id, nombre: l.nombre, tolerancia_pct: l.tolerancia_pct, tieneFicha: !!l.ficha })))
@@ -98,8 +158,13 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
         </div>
         <div className="botones">
           {e === 'borrador' && puede && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/editar`}>Editar borrador</Link>}
-          <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/proforma`}>{c.emitida_en ? 'Proforma (PDF)' : 'Vista previa de la proforma'}</Link>
-          {['enviada', 'aprobada'].includes(e) && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato`}>Contrato (PDF)</Link>}
+          {emitida
+            ? <a className="boton secundario" href={`/pedidos/cotizaciones/${id}/pdf?descargar`}>Descargar PDF</a>
+            : <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/proforma`}>Vista previa de la proforma</Link>}
+          {contrato
+            ? <a className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato/pdf`} target="_blank" rel="noopener noreferrer">Ver contrato</a>
+            : ['enviada', 'aprobada'].includes(e) && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato`}>Vista previa del contrato</Link>}
+          {e === 'enviada' && puedeWa === true && <a className="boton boton-whatsapp" href="#enviar-whatsapp">Enviar por WhatsApp</a>}
           {pedidos.length === 1 && <Link className="boton" href={`/pedidos/${pedidos[0]!.pedido_id}`}>Ver pedido</Link>}
           {pedidos.length > 1 && <a className="boton" href="#productos">Ver los {pedidos.length} pedidos</a>}
         </div>
@@ -207,11 +272,136 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               {c.proximo_seguimiento && <div><dt>Próximo seguimiento</dt><dd>{formatoHora(c.proximo_seguimiento)}</dd></div>}
               {c.nota_interna && <div><dt>Nota interna</dt><dd>{c.nota_interna}</dd></div>}
               {c.emitida_en && <div><dt>Emitida</dt><dd>{formatoHora(c.emitida_en)}</dd></div>}
-              {c.aprobada_en && <div><dt>Aprobada por el cliente</dt><dd>{formatoHora(c.aprobada_en)} · {c.aprobacion_tipo === 'telefono' ? `por teléfono: ${c.aprobacion_nota}` : 'con constancia'}
+              {c.aprobada_en && <div><dt>Aprobada por el cliente</dt><dd>{formatoHora(c.aprobada_en)} · {c.aprobacion_tipo === 'telefono' ? `por teléfono: ${c.aprobacion_nota}` : c.aprobacion_tipo === 'whatsapp' ? 'por WhatsApp (botón «Acepto»)' : 'con constancia'}
                 {c.aprobada_registrada_en && diaLaPaz(c.aprobada_registrada_en) !== diaLaPaz(c.aprobada_en) ? ` · registrada el ${formatoHora(c.aprobada_registrada_en)}` : ''}</dd></div>}
               {c.perdida_motivo && <div><dt>Perdida</dt><dd>{MOTIVOS_PERDIDA.find((m) => m.id === c.perdida_motivo)?.nombre}{c.perdida_detalle ? ` · ${c.perdida_detalle}` : ''}</dd></div>}
             </dl>
           </section>
+
+          {emitida && (
+            <section className="tarjeta proforma-pdf" id="proforma-pdf">
+              <div className="cabecera-comercial">
+                <div>
+                  <h2>Proforma en PDF</h2>
+                  <p className="ayuda">Copia fija · {pdfFijo ? `generada al emitir, ${formatoHora(pdfFijo.subido_en)}` : 'se genera al emitir'}</p>
+                </div>
+                <Link className="enlace-imprimir-pdf" href={`/pedidos/cotizaciones/${id}/proforma`}>Vista para imprimir</Link>
+              </div>
+              {pdfFijo ? (
+                <div className="archivo-pdf">
+                  <span className="icono-pdf-proforma" aria-hidden="true">PDF</span>
+                  <div className="datos-archivo-pdf">
+                    <strong>{nombreArchivoProforma(c)}</strong>
+                    <small>{tamanoArchivo(pdfFijo.bytes)} · {1 + new Set(lineas.filter((l) => l.ficha).map((l) => l.ficha!.id)).size} {lineas.some((l) => l.ficha) ? 'hojas' : 'hoja'} · <span className="huella" title={`SHA-256 ${pdfFijo.sha256}`}>Huella {pdfFijo.sha256.slice(0, 12)}…</span></small>
+                    <small>Hoja 1: proforma{lineas.filter((l) => l.ficha).length > 0 ? ` · ${[...new Map(lineas.filter((l) => l.ficha).map((l) => [l.ficha!.id, l.ficha!])).values()].map((f, i) => `Hoja ${i + 2}: ficha técnica ${f.codigo} v${f.version}`).join(' · ')}` : ''}</small>
+                  </div>
+                  <div className="acciones-archivo-pdf">
+                    <a className="boton secundario boton-chico" href={`/pedidos/cotizaciones/${id}/pdf`} target="_blank" rel="noopener noreferrer">Ver</a>
+                    <a className="boton secundario boton-chico" href={`/pedidos/cotizaciones/${id}/pdf?descargar`}>Descargar</a>
+                  </div>
+                </div>
+              ) : (
+                <div className="archivo-pdf sin-copia">
+                  <p className="ayuda">Todavía no tiene la copia fija (se emitió antes de esta función o no se pudo guardar).{puede ? ' Al abrirla se genera y queda guardada.' : ' La guarda el comercial del cliente o el administrador al abrirla.'}</p>
+                  <a className="boton secundario boton-chico" href={`/pedidos/cotizaciones/${id}/pdf`} target="_blank" rel="noopener noreferrer">{puede ? 'Generar PDF' : 'Ver PDF'}</a>
+                </div>
+              )}
+              <small className="ayuda">Es la versión que se envía al cliente: no cambia aunque después se editen fichas o datos de la empresa.{c.version > 1 ? ' Cada versión tiene su propio PDF.' : ''}</small>
+            </section>
+          )}
+
+          {(contrato || e === 'aprobada') && (
+            <section className="tarjeta proforma-pdf contrato-w5" id="contrato">
+              <div className="cabecera-comercial">
+                <div>
+                  <h2>Contrato{contrato ? ` ${contrato.numero}` : ''}</h2>
+                  <p className="ayuda">{contrato
+                    ? `Copia fija · generado ${formatoHora(contrato.generado_en)}${contrato.contenido.plantilla ? ` · plantilla v${contrato.contenido.plantilla}${contrato.contenido.plantilla_borrador ? ' (borrador)' : ''}` : ''}`
+                    : 'Se genera al aprobarse la proforma'}</p>
+                </div>
+                {contrato && (
+                  <span className={`etiqueta ${contrato.estado === 'generado' ? 'contrato-espera' : 'contrato-firmado'}`}>
+                    {contrato.estado === 'generado' ? 'Falta la firma de Reynales' : contrato.estado === 'firmado_reynales' ? 'Esperando firma del cliente' : 'Firmado por ambas partes'}
+                  </span>
+                )}
+              </div>
+              {contrato ? (
+                <>
+                  <div className="archivo-pdf">
+                    <span className="icono-pdf-proforma" aria-hidden="true">QR</span>
+                    <div className="datos-archivo-pdf">
+                      <strong>{nombreArchivoContrato(contrato.numero)}</strong>
+                      <small>1 hoja + hoja de constancia · <span className="huella" title={`SHA-256 ${contrato.huella}`}>Huella {huellaCorta(contrato.huella)}</span></small>
+                      <small>Verificable con el QR en <a href={`/v/${contrato.codigo}`} target="_blank" rel="noopener noreferrer">/v/{contrato.codigo}</a> (página pública, sin precios)</small>
+                    </div>
+                    <div className="acciones-archivo-pdf">
+                      <a className="boton secundario boton-chico" href={`/pedidos/cotizaciones/${id}/contrato/pdf`} target="_blank" rel="noopener noreferrer">Ver</a>
+                      <a className="boton secundario boton-chico" href={`/pedidos/cotizaciones/${id}/contrato/pdf?descargar`}>Descargar</a>
+                    </div>
+                  </div>
+                  <ol className="linea-contrato">
+                    {hitosContrato.map((h) => {
+                      const x: { titulo: string; detalle?: string; aviso?: boolean } = (HITO_CONTRATO[h.tipo] ?? (() => ({ titulo: h.tipo })))(h.detalle ?? {});
+                      return (
+                        <li key={h.id} className={x.aviso ? 'aviso' : 'hecho'}>
+                          <strong>{x.titulo}</strong>
+                          <small>{formatoHora(h.en)}{x.detalle ? ` · ${x.detalle}` : ''}</small>
+                        </li>
+                      );
+                    })}
+                    {firmaReynalesPendiente && (
+                      <li className="pendiente"><strong>Firma de Reynales pendiente</strong><small>El titular o el suplente firman con su PIN (la proforma no está toda a precio de lista).</small></li>
+                    )}
+                    {contrato.estado !== 'firmado' && (
+                      <li className="siguiente"><strong>Firma del cliente</strong>
+                        <small>Por ahora: descárguelo, hágalo firmar y súbalo en Documentos como «Contrato». La firma desde el celular del cliente llega en la próxima entrega.</small></li>
+                    )}
+                  </ol>
+                  {contrato.contenido.plantilla_borrador && <p className="nota-estimado">Las cláusulas son de la plantilla en borrador, pendiente de la revisión del abogado.</p>}
+                </>
+              ) : (
+                <div className="archivo-pdf sin-copia">
+                  <p className="ayuda">{errorContratoAuto ?? (puede ? 'Todavía no se generó.' : 'Lo genera el comercial del cliente o el administrador.')}</p>
+                  {puede && <FormularioAccion accion={generarContrato.bind(null, id)} boton="Generar contrato" claseBoton="boton secundario boton-chico">{null}</FormularioAccion>}
+                </div>
+              )}
+            </section>
+          )}
+
+          {envios.length > 0 && (
+            <section className="tarjeta envios-wa-proforma" id="whatsapp">
+              <div className="cabecera-comercial">
+                <h2>Proforma por WhatsApp</h2>
+                <Link className="enlace-imprimir-pdf" href={`/comercial/whatsapp?c=${envios[0]!.conversacion_id}`}>Abrir conversación →</Link>
+              </div>
+              <ol className="linea-envios-wa">
+                {envios.map((x) => (
+                  <li key={x.id}>
+                    <div className="hito-envio-wa">
+                      <time>{formatoHora(x.enviado_en)}</time>
+                      <div>
+                        <strong>Enviada a {x.contacto_nombre} · +{x.telefono}</strong>
+                        <small>{x.enviado_por ? `Por ${x.enviado_por} · ` : ''}{x.modo === 'interactivo' ? 'mensaje con PDF y botones (ventana de 24 h abierta, sin costo)' : 'plantilla «proforma_reynales» (fuera de las 24 h)'}</small>
+                        <small className={`estado-envio-wa ${x.estado ?? ''}`}>{ESTADO_MENSAJE[x.estado ?? ''] ?? 'Enviando…'}{x.estado === 'fallido' && x.error ? `: ${x.error}` : ''}</small>
+                      </div>
+                    </div>
+                    {x.resultado && (
+                      <div className={`hito-envio-wa respuesta ${x.resultado}`}>
+                        <time>{formatoHora(x.respondido_en!)}</time>
+                        <div>
+                          <strong>{RESULTADO_RESPUESTA[x.resultado] ?? x.resultado}</strong>
+                          <small>
+                            {x.auto_estado === 'enviada' ? 'Respuesta automática enviada. ' : x.auto_estado === 'fallida' ? 'La respuesta automática no se pudo enviar: respóndale desde la bandeja. ' : x.auto_estado ? 'Respuesta automática en cola. ' : ''}
+                            {x.tarea_id ? <>Tarea creada en <Link href="/comercial/tareas">Mis tareas</Link>.</> : ''}
+                          </small>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
 
           <section className="tarjeta bloque-documentos" id="documentos">
             <div className="cabecera-comercial">
@@ -243,6 +433,26 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
         </div>
 
         <aside className="columna-acciones-cot">
+          {e === 'enviada' && puedeWa === true && (
+            <section className="tarjeta acciones-cot enviar-wa-proforma" id="enviar-whatsapp">
+              <h2>Enviar proforma por WhatsApp</h2>
+              <EnviarProformaWhatsApp accion={enviarProformaWhatsApp.bind(null, id)} contactos={contactos} cliente={c.cliente?.razon_social ?? 'el cliente'}
+                codigo={codigoCotizacion(c) ?? ''} resumen={`${dinero(total, c.moneda, 2)}, válida hasta el ${formatoFecha(c.vence_el)}`}
+                archivo={nombreArchivoProforma(c)} hojas={1 + new Set(lineas.filter((l) => l.ficha).map((l) => l.ficha!.id)).size} />
+            </section>
+          )}
+          {e === 'enviada' && puedeWa !== true && emitida && (
+            <section className="tarjeta acciones-cot"><h2>Enviar por WhatsApp</h2><p className="ayuda">El envío desde el panel está en modo de prueba: por ahora solo envía el administrador.</p></section>
+          )}
+          {aprobadoPorWa && (
+            <section className="tarjeta acciones-cot aprobo-wa">
+              <div className="cabecera-comercial"><h2>El cliente aprobó</h2><span className="chip-whatsapp">Por WhatsApp</span></div>
+              <div className="caja-aprobo-wa">
+                <strong>{formatoHora(aprobadoPorWa.respondido_en!)} · {aprobadoPorWa.contacto_nombre} (+{aprobadoPorWa.telefono})</strong>
+                <small>Pulsó «Acepto la proforma» en el mensaje enviado el {formatoHora(aprobadoPorWa.enviado_en)}. Registrada sola por el sistema; queda como constancia igual que un documento.</small>
+              </div>
+            </section>
+          )}
           {puede && e === 'borrador' && (
             <section className="tarjeta acciones-cot">
               <h2>Emitir</h2>
@@ -304,6 +514,38 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 </label>
               </FormularioAccion>
             </section>
+          )}
+          {firmaReynalesPendiente && (
+            yoFirmante ? (
+              <section className="tarjeta acciones-cot firmar-representante">
+                <h2>Firmar como representante</h2>
+                <p className="ayuda">Firma por Industrias Reynales: {yoFirmante.nombre}, {yoFirmante.cargo} ({yoFirmante.rol}).</p>
+                {!yoFirmante.tiene_firma || !yoFirmante.tiene_pin ? (
+                  <p className="clave-aviso">Antes de firmar, {!yoFirmante.tiene_firma ? 'cargue la imagen de su firma' : ''}{!yoFirmante.tiene_firma && !yoFirmante.tiene_pin ? ' y ' : ''}{!yoFirmante.tiene_pin ? 'defina su PIN' : ''} en <Link href="/pedidos/cotizaciones/firmantes">Firmantes</Link>.</p>
+                ) : (
+                  <FormularioAccion accion={firmarContrato.bind(null, id)} boton="Firmar con PIN" clase="fila-pin-firma">
+                    <label>PIN<Req />
+                      <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} minLength={4} autoComplete="off" required placeholder="• • • •" />
+                    </label>
+                  </FormularioAccion>
+                )}
+                <small className="ayuda">PIN de 4 números · 3 intentos y se bloquea 15 minutos.</small>
+              </section>
+            ) : (
+              <section className="tarjeta acciones-cot">
+                <h2>Falta la firma de Reynales</h2>
+                <p className="ayuda">La proforma no está toda a precio de lista: la firma el titular o el suplente con su PIN, desde esta ficha.</p>
+              </section>
+            )
+          )}
+          {contrato && permisos.esAdmin && contrato.estado !== 'firmado' && (
+            <details className="tarjeta acciones-cot ayuda-plegable">
+              <summary>Anular el contrato</summary>
+              <p className="ayuda">Úselo si el contrato salió con un dato equivocado: se anula esta copia y al abrir la ficha se genera otra con los datos actuales.</p>
+              <FormularioAccion accion={anularContrato.bind(null, id)} boton="Anular contrato" claseBoton="boton secundario" confirmar="El contrato queda anulado (su página de verificación lo dirá). ¿Continuar?">
+                <label>Motivo<Req /><input name="motivo" required minLength={5} maxLength={200} placeholder="Ej. faltaba la dirección del cliente" /></label>
+              </FormularioAccion>
+            </details>
           )}
           {puede && e === 'aprobada' && !c.pedido_id && (
             <section className="tarjeta acciones-cot acciones-destacadas">

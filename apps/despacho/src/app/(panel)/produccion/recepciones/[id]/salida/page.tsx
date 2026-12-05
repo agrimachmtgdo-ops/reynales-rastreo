@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { armarTabla, espera, fechaHora, kg, pct, type Recepcion } from '@/lib/recepciones';
+import { armarCastigos, armarTabla, espera, fechaHora, kg, pct, valoresDe, type Recepcion } from '@/lib/recepciones';
 import { basesDescuento, silosConSaldo } from '@/lib/recepcionesServidor';
 import FormularioSalidaRecepcion from '@/componentes/FormularioSalidaRecepcion';
 import { registrarSalida } from '../../acciones';
@@ -15,17 +15,19 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }, bases, silos] = await Promise.all([
+  const [{ data: permisos }, { data }, bases, silos, { data: usuarios }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('recepciones_planta')
-      .select('*, proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct)), silo:silos(codigo, nombre)')
+      .select('*, proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct), castigos:castigos_recepcion(rubro, tramos, maximo, obligatorio)), silo:silos(codigo, nombre)')
       .eq('id', id).maybeSingle(),
     basesDescuento(supabase),
     silosConSaldo(supabase),
+    supabase.rpc('autorizan_recepcion'),
   ]);
   if (!data) notFound();
   const r = data as unknown as Recepcion & { producto: { nombre: string; recepcion_humedad_tope: number | null; recepcion_impurezas_tope: number | null;
-    descuentos: { factor: string; desde: number; descuento_pct: number }[] | null } | null };
+    descuentos: { factor: string; desde: number; descuento_pct: number }[] | null;
+    castigos: { rubro: string; tramos: unknown; maximo: number | null; obligatorio: boolean }[] | null } | null };
   if (r.estado !== 'en_planta' || r.anulada_en) redirect(`/produccion/recepciones/${id}`);
 
   const [{ data: habitual }, { data: codigo }] = await Promise.all([
@@ -64,7 +66,10 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
               impurezas: r.impurezas_pct == null ? null : Number(r.impurezas_pct), producto: r.producto?.nombre ?? '—',
               codigoLote: typeof codigo === 'string' ? codigo : '…',
               silo: silo ? { codigo: silo.codigo, capacidadKg: silo.capacidadKg, saldoKg: silo.saldoKg } : null,
+              valores: valoresDe(r as unknown as Record<string, unknown>), olor: r.olor ?? null, insectos: r.insectos_vivos ?? null,
             }}
+            castigos={armarCastigos(r.producto?.castigos)}
+            autorizan={(usuarios ?? []) as { id: string; nombre: string; perfil: string }[]}
             habitual={h && h.mediana != null && h.viajes > 0 ? { mediana: Number(h.mediana), viajes: h.viajes } : null}
             tolerancia={bases.toleranciaTara}
             tabla={armarTabla(r.producto?.descuentos, r.producto?.recepcion_humedad_tope ?? null, r.producto?.recepcion_impurezas_tope ?? null)}
