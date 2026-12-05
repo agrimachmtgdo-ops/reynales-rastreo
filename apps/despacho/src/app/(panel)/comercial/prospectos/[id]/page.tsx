@@ -7,6 +7,9 @@ import {
   COLUMNAS_PROSPECTO, DIAS_AVISO, DIAS_PERDIDO, MOTIVOS, claseTemperatura, diasDesde, esAbierto, nombreEtapa, nombreMotivo,
   nombreOrigen, nombreTemperatura, telefonoLegible, type ContactoProspecto, type Prospecto,
 } from '@/lib/prospectos';
+import CampoCuando from '@/componentes/CampoCuando';
+import { cuandoTarea } from '@/lib/tareas';
+import { crearTarea, posponerTarea } from '../../tareas/acciones';
 import CamposProspecto from '../CamposProspecto';
 import BotonCotizar from '../BotonCotizar';
 import { opcionesProspecto } from '../opciones';
@@ -37,14 +40,17 @@ export default async function PaginaProspecto({ params }: { params: Promise<{ id
   const yo = claims?.claims.sub ?? '';
   const asigna = permisos.esAdmin || permisos.perfiles.includes('gerencia');
 
-  const [{ data: contactosData }, { data: historialData }, { data: equipoData }, opciones, { data: cliente }, { data: conv }] = await Promise.all([
+  const [{ data: contactosData }, { data: historialData }, { data: equipoData }, opciones, { data: cliente }, { data: conv }, { data: tareasData }] = await Promise.all([
     supabase.from('prospectos_contactos').select('id, nombre, cargo, telefono, correo, principal').eq('prospecto_id', id).order('principal', { ascending: false }).order('creado_en'),
     supabase.from('prospectos_historial').select('id, momento, usuario_id, detalle').eq('prospecto_id', id).order('momento', { ascending: false }).limit(50),
     supabase.rpc('wa_equipo'),
     opcionesProspecto(supabase),
     p.cliente_id ? supabase.from('clientes').select('id, razon_social').eq('id', p.cliente_id).maybeSingle() : Promise.resolve({ data: null }),
     p.conversacion_id ? supabase.from('wa_conversaciones').select('id, telefono').eq('id', p.conversacion_id).maybeSingle() : Promise.resolve({ data: null }),
+    // Próximo paso (W3c): tareas pendientes del prospecto que la persona puede ver.
+    supabase.from('tareas_comerciales').select('id, titulo, vence_en, responsable_id').eq('prospecto_id', id).eq('estado', 'pendiente').order('vence_en'),
   ]);
+  const tareas = (tareasData ?? []) as { id: string; titulo: string; vence_en: string; responsable_id: string }[];
   const contactos = (contactosData ?? []) as ContactoProspecto[];
   const historial = (historialData ?? []) as { id: number; momento: string; usuario_id: string | null; detalle: string }[];
   const equipo = (equipoData ?? []) as { id: string; nombre: string }[];
@@ -196,6 +202,58 @@ export default async function PaginaProspecto({ params }: { params: Promise<{ id
         </div>
 
         <aside className="pros-lateral">
+          <section className="tarjeta pros-tarjeta tar-proximo">
+            <div className="pros-tarjeta-cabecera">
+              <h2>Próximo paso</h2>
+              <Link href="/comercial/tareas" className="wa-ayuda">Mis tareas</Link>
+            </div>
+            {tareas.length === 0
+              ? <p className={quieto ? 'rojo' : 'gris'}>Sin próximo paso. Anote qué sigue y cuándo.</p>
+              : (
+                <ul className="tar-lista compacta">
+                  {tareas.map((t) => {
+                    const vencida = new Date(t.vence_en).getTime() < Date.now();
+                    return (
+                      <li key={t.id} className={`tar-fila${vencida ? ' atrasada' : ''}`}>
+                        <span className="tar-hora">{cuandoTarea(t.vence_en)}</span>
+                        <div className="tar-texto">
+                          <strong>{t.titulo}</strong>
+                          {t.responsable_id !== yo && <small>{nombreDe(t.responsable_id)}</small>}
+                        </div>
+                        {t.responsable_id === yo && (
+                          <div className="tar-acciones">
+                            <Link className="boton boton-chico" href={`/comercial/tareas?t=${t.id}`}>Hecha…</Link>
+                            <form action={posponerTarea}>
+                              <input type="hidden" name="id" value={t.id} /><input type="hidden" name="minutos" value="60" />
+                              <input type="hidden" name="prospecto_id" value={p.id} />
+                              <button className="boton secundario boton-chico">+1 h</button>
+                            </form>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            {esAbierto(p.estado) || p.estado === 'cotizado' ? (
+              <details className="pros-agregar tar-agregar">
+                <summary className="boton secundario boton-chico">+ Agregar tarea</summary>
+                <FormularioAccion accion={crearTarea} boton="Guardar tarea" cancelar clase="tar-form">
+                  <input type="hidden" name="prospecto_id" value={p.id} />
+                  <label>Qué hay que hacer<input name="titulo" maxLength={120} required placeholder="Llamar para confirmar la muestra" /></label>
+                  <CampoCuando nombre="vence_en" etiqueta="Cuándo" />
+                  {asigna && (
+                    <label>Para
+                      <select name="responsable_id" defaultValue={p.comercial_id ?? yo}>
+                        {equipo.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                      </select>
+                    </label>
+                  )}
+                </FormularioAccion>
+              </details>
+            ) : null}
+          </section>
+
           <section className="tarjeta pros-tarjeta">
             <h2>Responsable</h2>
             <p>{responsable ?? <span className="gris">Sin asignar</span>}{p.comercial_id === yo ? ' (usted)' : ''}</p>

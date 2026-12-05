@@ -14,7 +14,7 @@ type Alerta = {
 };
 
 /** Pitido corto (sin archivo de sonido): dos tonos si es escalada. */
-function sonar(escalada: boolean) {
+export function sonar(escalada: boolean) {
   try {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new Ctx();
