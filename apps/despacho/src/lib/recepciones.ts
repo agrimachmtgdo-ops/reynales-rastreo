@@ -354,6 +354,20 @@ export function problemasMuestra(g: Grado | null, insectos: boolean | null | und
   return out;
 }
 
+/**
+ * Aviso de humedad alta: la planta no tiene secadora (decisión de Ronald, 2026-12-05).
+ * Sobre la tolerancia de humedad (13 % en la tabla de Santa Cruz) y hasta su máximo: solo avisa,
+ * no bloquea. Sobre el máximo ya lo cubre problemasMuestra (aceptar con condición o rechazar).
+ */
+export function avisoHumedad(castigos: CastigoRubro[], humedad: number | null | undefined): string | null {
+  if (humedad == null || !Number.isFinite(humedad)) return null;
+  const c = castigos.find((x) => x.rubro === 'humedad');
+  const tolerancia = c?.tramos[0]?.desde ?? 13;
+  if (humedad <= tolerancia) return null;
+  if (c?.maximo != null && humedad > c.maximo) return null;
+  return `Humedad sobre ${pct(tolerancia)} y la planta no tiene secadora: descargue en un silo aparte, vigile la temperatura y consúmalo primero. Solo es un aviso.`;
+}
+
 /** Valores medidos de una recepción guardada. */
 export function valoresDe(r: Record<string, unknown>): Valores {
   const v: Valores = {};

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { armarCastigos, ayudaRubro, castigoRubro, gradoMuestra, pesoLiquido, problemasMuestra, TABLA_SANTA_CRUZ } from '../src/lib/recepciones.ts';
+import { armarCastigos, avisoHumedad, ayudaRubro, castigoRubro, gradoMuestra, pesoLiquido, problemasMuestra, TABLA_SANTA_CRUZ } from '../src/lib/recepciones.ts';
 
 const sc = TABLA_SANTA_CRUZ;
 
@@ -46,4 +46,12 @@ test('sin tabla de castigos no hay grado; armarCastigos ordena por rubro', () =>
     { rubro: 'humedad', tramos: [{ desde: 13, relacion: 1 }], maximo: null, obligatorio: true },
   ]);
   assert.deepEqual(t.map((c) => c.rubro), ['humedad', 'impurezas']);
+});
+
+test('avisoHumedad: avisa sobre 13 % y hasta el máximo (sin secadora)', () => {
+  assert.equal(avisoHumedad(sc, 13), null);
+  assert.match(avisoHumedad(sc, 13.1) ?? '', /no tiene secadora/);
+  assert.match(avisoHumedad(sc, 25) ?? '', /Solo es un aviso/);
+  assert.equal(avisoHumedad(sc, 25.1), null);
+  assert.equal(avisoHumedad(sc, null), null);
 });

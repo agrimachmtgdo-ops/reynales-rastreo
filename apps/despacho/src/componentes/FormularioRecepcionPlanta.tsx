@@ -4,7 +4,7 @@ import { startTransition, useActionState, useRef, useState, type FormEvent } fro
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resultado } from './errorCampo';
 import { leerKg } from '@/lib/pesos';
 import {
-  ayudaRubro, descuentoRecepcion, gradoMuestra, kg, limitesRecepcion, NOMBRE_RUBRO, pct, pesoLiquido, problemasMuestra, RUBROS, textoGrado, textoRango,
+  avisoHumedad, ayudaRubro, descuentoRecepcion, gradoMuestra, kg, limitesRecepcion, NOMBRE_RUBRO, pct, pesoLiquido, problemasMuestra, RUBROS, textoGrado, textoRango,
   type CastigoRubro, type Rubro, type TablaDescuento, type TaraHabitual, type Valores,
 } from '@/lib/recepciones';
 
@@ -79,6 +79,7 @@ export default function FormularioRecepcionPlanta({
   const valores: Valores = Object.fromEntries(RUBROS.map((r) => [r, num(med[r])]));
   const g = castigos.length && h != null && i != null ? gradoMuestra(castigos, valores) : null;
   const problemas = soya ? problemasMuestra(g, insectos, olor) : [];
+  const avisoH = soya && castigos.length ? avisoHumedad(castigos, h) : null;
   const liq = g && neto != null ? pesoLiquido(neto, g.grado) : null;
   const calc = !castigos.length && neto != null && h != null && (soya ? i != null : true) && tabla && (soya || conTabla)
     ? descuentoRecepcion(neto, h, i, soya, tabla, humedadBase, impurezasBase) : null;
@@ -268,6 +269,7 @@ export default function FormularioRecepcionPlanta({
                   <div className="rp-grado rojo" role="status"><strong>{problemas.join(', ')}</strong>
                     <small>La salida pide «Aceptar con condición» o «Rechazar».</small></div>
                 )}
+                {avisoH && <div className="rp-grado" role="status"><strong>Sin secadora</strong><small>{avisoH}</small></div>}
               </div>
             </div>
           ) : (
