@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { minutosSinPrueba } from '@/lib/calidad';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { fijarBloqueoLotes } from './acciones';
+import PestanasLotes from './PestanasLotes';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { buscarLote } from '@/lib/lotesServidor';
 import { cantidadLote, formatoKg, nombrePresentacion } from '@/lib/lotes';
@@ -116,11 +117,12 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
           <p>Inventario de lotes producidos con su saldo. Primero el que vence antes.</p>
         </div>
         <div className="acciones-lotes no-imprimir">
-          <Link className="boton secundario" href="/lotes/plantillas">Plantillas de análisis</Link>
           {conSaldo.length > 0 && <a className="boton secundario" href={exportar}>Excel</a>}
           {permisos.registraLotes && <Link className="boton" href={`/lotes/nuevo${producto ? `?producto=${producto}` : ''}`}>Nuevo lote</Link>}
         </div>
       </div>
+
+      <PestanasLotes activa="inventario" />
 
       {error && <div className="mensaje-error">No se pudo leer el inventario: {error.message}</div>}
 
