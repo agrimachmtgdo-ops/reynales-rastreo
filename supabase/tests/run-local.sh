@@ -64,6 +64,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270428000100_alergenos_t2b.sql ]] && continue
   [[ "$f" == *20270429000100_paradas_oee_t2c.sql ]] && continue
   [[ "$f" == *20270430000100_prospectos_w3a.sql ]] && continue
+  [[ "$f" == *20270501000100_conteo_silos_t3a.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1017,4 +1018,13 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270430000100_prospectos_w3a.sql 2>/dev/nu
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.clientes where razon_social = 'Molinos del Sur (prueba)'" | grep -qx 1
 "${PSQL[@]}" -d "$DB" -f migrations/20270430000100_prospectos_w3a.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select (select count(*) from public.prospectos) = (select count(*) from public.wa_prospectos)" | grep -qx t
+echo "→ T3a conteo semanal de silos con ajuste aprobado"
+"${PSQL[@]}" -d "$DB" -f migrations/20270501000100_conteo_silos_t3a.sql
+"${PSQL[@]}" -d "$DB" -f tests/211_conteo_silos_t3a.sql
+echo "→ ida y vuelta de la reversión de T3a (los ajustes quedan en los lotes)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270501000100_conteo_silos_t3a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname = 'conteos_silo'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('conteo_silos', 'registrar_conteo_silo', 'aprobar_ajuste_silo', 'pedir_recontar_silo', 'saldo_silo', 'lunes_de', 'tolerancia_conteo_silo')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select saldo_kg from public.lotes_producidos where codigo = 'SY-211-V'" | grep -qx 27000.0
+"${PSQL[@]}" -d "$DB" -f migrations/20270501000100_conteo_silos_t3a.sql
 echo "✔ Todas las pruebas pasaron"

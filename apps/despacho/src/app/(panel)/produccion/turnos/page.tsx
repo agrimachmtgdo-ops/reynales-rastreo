@@ -7,6 +7,7 @@ import { SELECT_TURNO, ESTADO_TURNO, enCorreccion, fechaLarga, horaBolivia, kgTe
 import { aprobarTurno } from '@/app/planta/acciones';
 import LineasAhora from '@/app/planta/LineasAhora';
 import { SEMAFORO, pct, type Semaforo } from '@/lib/balance';
+import { estadoSilo, type ConteoSemana } from '@/lib/conteoSilos';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,11 +20,15 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   const hoy = hoyBolivia();
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha ?? '') && sp.fecha! <= hoy ? sp.fecha! : hoy;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }, { count: porAprobar }] = await Promise.all([
+  const [{ data: permisos }, { data, error }, { count: porAprobar }, { data: conteoData }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('turnos_planta').select(SELECT_TURNO).or(`fecha.eq.${fecha},estado.eq.abierto`).order('fecha', { ascending: false }).order('abierto_en', { ascending: false }),
     supabase.from('turnos_planta').select('id', { count: 'exact', head: true }).eq('estado', 'cerrado'),
+    // T3a: aviso amarillo si falta contar silos esta semana (sin la migración, no se muestra).
+    supabase.rpc('conteo_silos', {}),
   ]);
+  const conteo = conteoData as ConteoSemana | null;
+  const silosSinContar = conteo ? conteo.silos.filter((s) => ['sin_contar', 'recontar'].includes(estadoSilo(s))) : [];
 
   const cabecera = (
     <div className="rp-cabecera rp-cabecera-fila">
@@ -56,6 +61,12 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   return (
     <section className="rp-pagina">
       {cabecera}
+      {silosSinContar.length > 0 && (
+        <div className="cs-aviso">
+          <strong>Conteo de silos de la semana: {silosSinContar.length === 1 ? 'falta 1 silo' : `faltan ${silosSinContar.length} silos`}</strong>
+          <span>{silosSinContar.map((s) => s.codigo).join(', ')}. <Link href="/produccion/silos">Registrar conteo</Link></span>
+        </div>
+      )}
       {permisos.operaPlanta && <LineasAhora linea={sp.linea} cerrado={sp.cerrado} base="/produccion/turnos" />}
       <h2 className="tn-subtitulo">Turnos del día</h2>
       <div className="rp-cifras rp-cifras-3">
