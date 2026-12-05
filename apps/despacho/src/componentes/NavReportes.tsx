@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
 export type SeccionReportes = 'adopcion' | 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes' | 'estiba'
-  | 'recepciones' | 'proveedores-planta' | 'calidad-planta' | 'tiempos-planta';
+  | 'recepciones' | 'proveedores-planta' | 'calidad-planta' | 'tiempos-planta' | 'alarmas';
 
-type GrupoReportes = 'panorama' | 'clientes' | 'operacion' | 'planta' | 'costos';
+type GrupoReportes = 'panorama' | 'clientes' | 'operacion' | 'planta' | 'costos' | 'gerencia';
 type Pestana = { id: SeccionReportes; href: string; texto: string };
 type Grupo = { id: GrupoReportes; texto: string; icono: React.ReactNode; pestanas: Pestana[] };
 
@@ -15,11 +15,12 @@ export const ICONOS_REPORTES: Record<GrupoReportes | 'indicadores', React.ReactN
   operacion: <svg {...trazo}><path d="M3 7h11v9H3z" /><path d="M14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></svg>,
   planta: <svg {...trazo}><path d="M3 21V10l6 4V10l6 4V4h6v17z" /><path d="M7 17h2M13 17h2M17 8h2" /></svg>,
   costos: <svg {...trazo}><path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>,
+  gerencia: <svg {...trazo}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>,
   indicadores: <svg {...trazo}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>,
 };
 
 /** Grupos del Centro de reportes y sus pestañas, según lo que puede ver cada usuario. */
-export function gruposReportes(esComercial: boolean, veCostos: boolean, vePlanta = false): Grupo[] {
+export function gruposReportes(esComercial: boolean, veCostos: boolean, vePlanta = false, vePendientes = false): Grupo[] {
   const grupos: Grupo[] = [
     { id: 'panorama', texto: 'Panorama', icono: ICONOS_REPORTES.panorama, pestanas: [
       // Versión 2.0 · 0.4: administración, logística y gerencia (los que ven costos).
@@ -54,6 +55,10 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean, vePlanta
     { id: 'viajes', href: '/reportes/viajes', texto: 'Viajes y costos' },
     { id: 'estiba', href: '/reportes/estiba', texto: 'Pagos de estiba' },
   ] });
+  // Centro de alarmas E3: solo gerencia y administración.
+  if (vePendientes) grupos.push({ id: 'gerencia', texto: 'Gerencia', icono: ICONOS_REPORTES.gerencia, pestanas: [
+    { id: 'alarmas', href: '/reportes/alarmas', texto: 'Tiempo de respuesta' },
+  ] });
   return grupos;
 }
 
@@ -62,12 +67,14 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean, vePlanta
  * título con su contexto y botones, los grupos (Planta solo para quien ve recepciones) y las pestañas del grupo activo.
  * Al imprimir solo queda el título.
  */
-export default async function NavReportes({ activa, esComercial = false, veCostos = false, vePlanta, titulo, descripcion, acciones, logo = false }: {
-  activa: SeccionReportes; esComercial?: boolean; veCostos?: boolean; vePlanta?: boolean;
+export default async function NavReportes({ activa, esComercial = false, veCostos = false, vePlanta, vePendientes, titulo, descripcion, acciones, logo = false }: {
+  activa: SeccionReportes; esComercial?: boolean; veCostos?: boolean; vePlanta?: boolean; vePendientes?: boolean;
   titulo?: React.ReactNode; descripcion?: React.ReactNode; acciones?: React.ReactNode; logo?: boolean;
 }) {
-  const planta = vePlanta ?? (await consultarPermisos()).data.veReportesPlanta;
-  const grupos = gruposReportes(esComercial, veCostos, planta);
+  const permisos = vePlanta === undefined || vePendientes === undefined ? (await consultarPermisos()).data : null;
+  const planta = vePlanta ?? permisos!.veReportesPlanta;
+  const gerencia = vePendientes ?? permisos!.vePendientes;
+  const grupos = gruposReportes(esComercial, veCostos, planta, gerencia);
   const grupo = grupos.find((g) => g.pestanas.some((p) => p.id === activa));
   const pestana = grupo?.pestanas.find((p) => p.id === activa);
   const antetitulo = activa === 'resumen' ? 'Centro de reportes'

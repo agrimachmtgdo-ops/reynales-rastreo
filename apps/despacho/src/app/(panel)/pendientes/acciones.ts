@@ -69,3 +69,20 @@ export async function accionDirecta(id: string): Promise<ResultadoAlarma> {
   }
   return { ok: r.ok, mensaje: r.mensaje };
 }
+
+/** E3: guarda este navegador para recibir avisos al celular. */
+export async function suscribirAvisos(s: { endpoint: string; p256dh: string; auth: string; agente: string }): Promise<ResultadoAlarma> {
+  if (!/^https:\/\//.test(s.endpoint) || !s.p256dh || !s.auth) return { ok: false, mensaje: 'El navegador no entregó una suscripción válida.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('alarmas_suscribir', { p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_agente: s.agente.slice(0, 200) });
+  if (error) return { ok: false, mensaje: error.message.includes('Could not find') ? 'Falta aplicar en Supabase la migración del centro de alarmas E3.' : error.message };
+  return { ok: true, mensaje: 'Avisos activos en este celular.' };
+}
+
+/** E3: deja de enviar avisos a este navegador. */
+export async function desuscribirAvisos(endpoint: string): Promise<ResultadoAlarma> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('alarmas_desuscribir', { p_endpoint: endpoint });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  return { ok: true, mensaje: 'Este celular ya no recibe avisos.' };
+}

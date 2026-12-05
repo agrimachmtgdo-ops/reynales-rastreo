@@ -8,7 +8,7 @@ import { sonar } from './AvisosWhatsApp';
 type Aviso = { id: string; nivel: 'urgente' | 'decidir' | 'escalada'; titulo: string; detalle: string | null };
 const CLAVE = 'alarmas-avisadas';
 const CLAVE_RESUMEN = 'alarmas-resumen-avisado';
-type Campana = { suena: boolean; fuera_oficina: boolean; resumen: string | null };
+type Campana = { suena: boolean; fuera_oficina: boolean; silencio?: boolean; resumen: string | null };
 
 function leerAvisadas(): Set<string> {
   try { return new Set(JSON.parse(sessionStorage.getItem(CLAVE) ?? '[]') as string[]); } catch { return new Set(); }
@@ -62,7 +62,8 @@ export default function AvisosAlarmas() {
     // E2: «Por decidir» y «Escaladas» le suenan a gerencia; al administrador, solo si gerencia está fuera de oficina.
     // Sin la migración E2 (c nulo), suenan como en E1.
     const campana = (c ?? null) as Campana | null;
-    const meSuena = (a: Aviso) => a.nivel === 'urgente' || !campana || campana.suena;
+    // E3: en horario de silencio (19:00–07:00 por defecto) solo suenan las urgentes.
+    const meSuena = (a: Aviso) => a.nivel === 'urgente' || !campana || (campana.suena && !campana.silencio);
     avisarResumen(campana);
     avisadas.current ??= leerAvisadas();
     const nuevas = lista.filter((a) => !avisadas.current!.has(a.id));

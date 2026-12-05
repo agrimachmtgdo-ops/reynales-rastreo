@@ -5,6 +5,8 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { AREAS, CAMPOS_ALARMA, NIVELES, horaLaPaz, ordenar, type Alarma, type NivelAlarma, type ResumenDiario } from '@/lib/alarmas';
 import FilaAlarma from './FilaAlarma';
 import FueraOficina from './FueraOficina';
+import ActivarAvisos from './ActivarAvisos';
+import { calcularTiempos, duracion, porcentaje, type AvisosResumen, type FilaTiempo } from '@/lib/alarmasTiempos';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +37,10 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
 
   // Refresca las fuentes al abrir (además de la revisión automática de cada minuto).
   const refresco = await supabase.rpc('alarmas_refrescar');
-  const [{ data: vivas, error }, { data: resueltas }, { data: resumenHoy }, { data: campana }, { data: fueraCfg }, { data: horaCfg }] = await Promise.all([
+  const hoyFecha = hoyLaPaz();
+  const inicioMes = `${hoyFecha.slice(0, 7)}-01`;
+  const [{ data: vivas, error }, { data: resueltas }, { data: resumenHoy }, { data: campana }, { data: fueraCfg }, { data: horaCfg },
+    { data: vapid }, { data: tiemposMes }, { data: avisosMes }] = await Promise.all([
     supabase.from('alarmas').select(CAMPOS_ALARMA).neq('estado', 'resuelta').order('desde').limit(500),
     supabase.from('alarmas').select(CAMPOS_ALARMA).eq('estado', 'resuelta').gte('resuelta_en', inicioHoyLaPaz())
       .order('resuelta_en', { ascending: false }).limit(100),
@@ -43,6 +48,10 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
     supabase.rpc('alarmas_campana'),
     supabase.from('configuracion').select('valor').eq('clave', 'alarmas_fuera_oficina').maybeSingle(),
     supabase.from('configuracion').select('valor').eq('clave', 'alarmas_resumen_hora').maybeSingle(),
+    // E3 (si la migración aún no está, estas tres vuelven vacías y la página sigue igual).
+    supabase.rpc('alarmas_vapid_publica'),
+    supabase.rpc('alarmas_tiempos_detalle', { p_desde: inicioMes, p_hasta: hoyFecha }),
+    supabase.rpc('alarmas_avisos_resumen', { p_desde: inicioMes, p_hasta: hoyFecha }),
   ]);
 
   if (error || refresco.error) {
@@ -73,6 +82,10 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
   const areas = [...new Set(todas.concat(hoy).map((a) => a.area))];
   const conVista = (x: Vista) => `/pendientes?v=${x}${area ? `&area=${area}` : ''}`;
   const fecha = new Date().toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/La_Paz' });
+  const avisos = (avisosMes as AvisosResumen | null) ?? null;
+  const mes = tiemposMes ? calcularTiempos(tiemposMes as FilaTiempo[]) : null;
+  const metaMes = avisos?.meta ?? 90;
+  const nombreMes = new Date().toLocaleDateString('es-BO', { month: 'long', timeZone: 'America/La_Paz' });
   const quien = (a: Alarma) => (a.tomada_por ? a.tomada_nombre ?? 'alguien' : null);
 
   return (
@@ -106,6 +119,18 @@ export default async function PaginaPendientes({ searchParams }: { searchParams:
           <span className="alr-ayuda">Se cierran solas al resolverse en su pantalla</span>
         </div>
       </div>
+
+      {avisos && <ActivarAvisos vapid={typeof vapid === 'string' && vapid ? vapid : null} silencio={avisos.silencio} />}
+
+      {mes && (
+        <Link href="/reportes/alarmas" className={`alr-mes${mes.pct != null && Math.round(mes.pct * 100) < metaMes ? ' bajo' : ''}`}>
+          <span className="alr-mes-rotulo">Tiempo de respuesta · {nombreMes}</span>
+          <span><strong>{porcentaje(mes.pct)}</strong> resueltas a tiempo <small>(meta {metaMes} %)</small></span>
+          <span>Tiempo típico <strong>{duracion(mes.mediana)}</strong></span>
+          <span>Escalaron <strong>{mes.escaladas}</strong></span>
+          <span className="alr-mes-ver">Ver reporte</span>
+        </Link>
+      )}
 
       <div className="alr-filtros">
         <nav className="alr-segmento" aria-label="Estado">

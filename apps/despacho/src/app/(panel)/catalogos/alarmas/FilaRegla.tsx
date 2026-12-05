@@ -1,7 +1,7 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { NOMBRE_NIVEL, type NivelAlarma } from '@/lib/alarmas';
-import { guardarRegla, guardarHoraResumen, type ResultadoRegla } from './acciones';
+import { guardarRegla, guardarHoraResumen, guardarMetaATiempo, guardarSilencio, type ResultadoRegla } from './acciones';
 
 export interface Regla {
   tipo: string;
@@ -76,6 +76,44 @@ export function HoraResumen({ hora, edita }: { hora: string; edita: boolean }) {
         <button type="button" className="boton secundario" disabled={pendiente || valor === hora || !valor}
           onClick={() => iniciar(async () => setResultado(await guardarHoraResumen(valor)))}>
           Guardar hora
+        </button>
+      )}
+      {resultado && <span className={resultado.ok ? 'alr-ok' : 'alr-error'} role="status">{resultado.mensaje}</span>}
+    </div>
+  );
+}
+
+/** E3: horario de silencio (solo urgentes) y meta del reporte «Tiempo de respuesta». */
+export function SilencioYMeta({ desde, hasta, meta, edita }: { desde: string; hasta: string; meta: number; edita: boolean }) {
+  const [d, setD] = useState(desde);
+  const [h, setH] = useState(hasta);
+  const [m, setM] = useState(String(meta));
+  const [pendiente, iniciar] = useTransition();
+  const [resultado, setResultado] = useState<ResultadoRegla | null>(null);
+  return (
+    <div className="alr-hora-resumen alr-silencio">
+      <label>
+        <span>Silencio desde</span>
+        <input type="time" value={d} disabled={!edita || pendiente} onChange={(e) => setD(e.target.value)} />
+      </label>
+      <label>
+        <span>hasta</span>
+        <input type="time" value={h} disabled={!edita || pendiente} onChange={(e) => setH(e.target.value)} />
+      </label>
+      {edita && (
+        <button type="button" className="boton secundario" disabled={pendiente || (d === desde && h === hasta) || !d || !h}
+          onClick={() => iniciar(async () => setResultado(await guardarSilencio(d, h)))}>
+          Guardar silencio
+        </button>
+      )}
+      <label>
+        <span>Meta «resueltas a tiempo» (%)</span>
+        <input type="number" min={50} max={100} step={1} value={m} disabled={!edita || pendiente} onChange={(e) => setM(e.target.value)} />
+      </label>
+      {edita && (
+        <button type="button" className="boton secundario" disabled={pendiente || m === String(meta) || !m}
+          onClick={() => iniciar(async () => setResultado(await guardarMetaATiempo(Number(m))))}>
+          Guardar meta
         </button>
       )}
       {resultado && <span className={resultado.ok ? 'alr-ok' : 'alr-error'} role="status">{resultado.mensaje}</span>}
