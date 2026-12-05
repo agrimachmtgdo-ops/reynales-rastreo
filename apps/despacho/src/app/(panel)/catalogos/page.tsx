@@ -1,7 +1,7 @@
 import { consultarPermisos } from '@/lib/permisosServidor';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import FormularioCatalogo from '@/componentes/FormularioCatalogo';
+import FormularioCatalogo, { type ConfigResumen } from '@/componentes/FormularioCatalogo';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import SelectorUbicacion from '@/componentes/SelectorUbicacion';
 import SeccionOperadores from '@/componentes/SeccionOperadores';
@@ -356,6 +356,89 @@ export default async function PaginaCatalogos({
   const crear = { clientes: crearCliente, transportistas: crearTransportista, conductores: crearConductor, vehiculos: crearVehiculo, ubicaciones: crearUbicacion, productos: crearProducto }[pestana];
   const nombreDe = (f: Fila) => v(f, pestana === 'clientes' || pestana === 'transportistas' ? 'razon_social' : pestana === 'vehiculos' ? 'placa' : 'nombre') ?? '';
 
+  // ---- Resumen lateral de cada formulario (se lee de los campos mientras se escribe) ----
+  const RESUMEN: Partial<Record<Pestana, ConfigResumen>> = {
+    clientes: {
+      nombre: 'razon_social', sinNombre: 'Nuevo cliente', sub: ['pais', 'nit_ruc'],
+      filas: [
+        { etiqueta: 'Contacto', campo: 'contacto' },
+        { etiqueta: 'WhatsApp', campo: 'whatsapp', telefono: true, resaltar: true, vacio: 'Sin WhatsApp' },
+        ...(conVentana ? [{ etiqueta: 'Recepción', campo: 'recepcion_resumen' }] : []),
+        ...(esAdmin ? [{ etiqueta: 'Comercial', campo: 'comercial_id', vacio: 'Sin asignar' }] : []),
+      ],
+      control: [
+        { texto: 'Razón social', campos: ['razon_social'] },
+        { texto: 'NIT / RUC', campos: ['nit_ruc'], opcional: true },
+        { texto: 'Persona de contacto y WhatsApp', campos: ['contacto', 'whatsapp'], opcional: true },
+        ...(esAdmin ? [{ texto: 'Comercial responsable', campos: ['comercial_id'], opcional: true }] : []),
+      ],
+    },
+    transportistas: {
+      nombre: 'razon_social', sinNombre: 'Nuevo transportista', sub: ['nit'],
+      filas: [
+        { etiqueta: 'Contacto', campo: 'contacto' },
+        { etiqueta: 'Teléfono', campo: 'telefono', telefono: true, resaltar: true, vacio: 'Sin teléfono' },
+        { etiqueta: 'Cláusula de rastreo', campo: 'clausula_rastreo_aceptada_en', vacio: 'Pendiente' },
+      ],
+      control: [
+        { texto: 'Razón social', campos: ['razon_social'] },
+        { texto: 'Teléfono', campos: ['telefono'], opcional: true },
+        { texto: 'Fecha de la cláusula aceptada', campos: ['clausula_rastreo_aceptada_en'], opcional: true },
+      ],
+    },
+    conductores: {
+      nombre: 'nombre', sinNombre: 'Nuevo chofer', sub: ['transportista_id'],
+      filas: [
+        { etiqueta: 'CI', campo: 'ci' },
+        { etiqueta: 'WhatsApp', campo: 'telefono', telefono: true, resaltar: true, vacio: 'Sin WhatsApp' },
+        { etiqueta: 'Licencia', campo: 'licencia' },
+      ],
+      control: [
+        { texto: 'Transportista', campos: ['transportista_id'] },
+        { texto: 'Nombre', campos: ['nombre'] },
+        { texto: 'WhatsApp para la invitación del viaje', campos: ['telefono'], opcional: true },
+        { texto: 'Número de licencia', campos: ['licencia'], opcional: true },
+      ],
+    },
+    vehiculos: {
+      nombre: 'placa', sinNombre: 'Nuevo vehículo', sub: ['tipo', 'marca', 'modelo'],
+      filas: [
+        { etiqueta: 'Transportista', campo: 'transportista_id' },
+        { etiqueta: 'Color', campo: 'color' },
+        { etiqueta: 'Capacidad', campo: 'capacidad_tn', sufijo: ' t', resaltar: true },
+      ],
+      control: [
+        { texto: 'Placa', campos: ['placa'] },
+        { texto: 'Transportista', campos: ['transportista_id'] },
+        { texto: 'Tipo y capacidad', campos: ['tipo', 'capacidad_tn'], opcional: true },
+      ],
+    },
+    productos: {
+      nombre: 'nombre', sinNombre: 'Nuevo producto', sub: ['codigo'],
+      filas: [
+        { etiqueta: 'Presentación', campo: 'presentacion' },
+        { etiqueta: 'Partida arancelaria', campo: 'partida_arancelaria' },
+      ],
+      control: [
+        { texto: 'Nombre', campos: ['nombre'] },
+        { texto: 'Presentación', campos: ['presentacion'], opcional: true },
+        { texto: 'Partida arancelaria (para la DEX)', campos: ['partida_arancelaria'], opcional: true },
+      ],
+    },
+  };
+  /** Datos bajo el título al editar: identificación corta del registro. */
+  const detalleDe = (f: Fila) => {
+    const partes: Record<Pestana, (string | undefined)[]> = {
+      clientes: [v(f, 'nit_ruc') && `${f.pais === 'PE' ? 'RUC' : 'NIT'} ${v(f, 'nit_ruc')}`, NOMBRE_PAIS[String(f.pais)]],
+      transportistas: [v(f, 'nit') && `NIT ${v(f, 'nit')}`, v(f, 'contacto')],
+      conductores: [nombreTransportista(f) || undefined, v(f, 'licencia') && `Licencia ${v(f, 'licencia')}`],
+      vehiculos: [TIPO_VEHICULO[String(f.tipo)], [v(f, 'marca'), v(f, 'modelo')].filter(Boolean).join(' ') || undefined, nombreTransportista(f) || undefined],
+      productos: [v(f, 'codigo'), v(f, 'presentacion')],
+      ubicaciones: [TIPO_UBICACION[String(f.tipo)], v(f, 'ciudad'), NOMBRE_PAIS[String(f.pais)]],
+    };
+    return partes[pestana].filter(Boolean).join(' · ');
+  };
+
   // ---- Tabla de cada catálogo ----
   const vacio = <span className="vacio">—</span>;
   const tablas: Record<Pestana, React.ReactNode> = {
@@ -555,6 +638,57 @@ export default async function PaginaCatalogos({
   };
   const lista = cifras[pestana]();
 
+  // ---- Nuevo o editar: vista propia con tarjetas numeradas y resumen lateral ----
+  if (editando || creando) {
+    const resumen = RESUMEN[pestana];
+    const formulario = (
+      <FormularioCatalogo
+        key={editando?.id ?? 'nuevo'}
+        accion={editando ? actualizarRegistro.bind(null, pestana, editando.id) : crear}
+        boton={editando ? 'Guardar cambios' : `Guardar ${texto.singular}`}
+        cancelar={url()}
+        secciones={CON_SECCIONES.includes(pestana)}
+        lateral={resumen}
+        despues={<>
+          {editando && pestana === 'productos' && (
+            <p className="nota-catalogo">Cambiar el nombre no altera los pedidos y misiones ya guardados: siguen enlazados a este producto.</p>
+          )}
+          {creando && pestana === 'clientes' && (
+            <p className="nota-catalogo">Los documentos que exige el cliente se configuran después de guardarlo, al editarlo.</p>
+          )}
+          {editando && pestana === 'clientes' && <ContactosCliente clienteId={editando.id} />}
+          {editando && pestana === 'clientes' && requisitosData && (
+            <RequisitosCliente
+              clienteId={editando.id}
+              requisitos={requisitos.filter((r) => r.cliente_id === editando.id)}
+              generales={generales}
+              puedeEditar={editaRequisitos}
+            />
+          )}
+        </>}
+      >
+        {campos[pestana](editando)}
+      </FormularioCatalogo>
+    );
+    return (
+      <div className="pagina-catalogos pagina-edicion-catalogo">
+        <CabeceraCatalogo
+          activa={pestana}
+          paso={editando ? 'Editar' : 'Nuevo'}
+          titulo={editando ? nombreDe(editando) : texto.nuevo}
+          descripcion={editando ? (detalleDe(editando) || texto.descripcion) : ayudaNuevo[pestana]}
+          acciones={<Link className="boton secundario" href={url()}><Icono d="M19 12H5M12 19l-7-7 7-7" />Volver a la lista</Link>}
+        />
+        {sp.guardado && <div role="status" className="mensaje-ok">Cambios guardados.</div>}
+        {resumen ? formulario : (
+          <section className="tarjeta tarjeta-edicion-catalogo" id="formulario-catalogo">
+            <div className="edicion">{formulario}</div>
+          </section>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="pagina-catalogos">
       <CabeceraCatalogo
@@ -586,38 +720,8 @@ export default async function PaginaCatalogos({
         </div>
       )}
 
-      {sp.guardado && !editando && <div role="status" className="mensaje-ok">Cambios guardados.</div>}
+      {sp.guardado && <div role="status" className="mensaje-ok">Cambios guardados.</div>}
       {error && <div className="mensaje-error">No se pudo cargar la lista: {error.message}</div>}
-
-      {(editando || creando) && (
-        <section className="tarjeta tarjeta-edicion-catalogo" id="formulario-catalogo">
-          <div className={CON_SECCIONES.includes(pestana) ? 'edicion panel-edicion' : 'edicion'}>
-            <h2>{editando ? `Editar ${texto.singular} · ${nombreDe(editando)}` : texto.nuevo}</h2>
-            {creando && <p className="ayuda">{ayudaNuevo[pestana]}</p>}
-            <FormularioCatalogo
-              key={editando?.id ?? 'nuevo'}
-              accion={editando ? actualizarRegistro.bind(null, pestana, editando.id) : crear}
-              boton={editando ? 'Guardar cambios' : `Guardar ${texto.singular}`}
-              cancelar={url()}
-              secciones={CON_SECCIONES.includes(pestana)}
-            >
-              {campos[pestana](editando)}
-            </FormularioCatalogo>
-            {editando && pestana === 'productos' && (
-              <p className="ayuda">Cambiar el nombre no altera los pedidos y misiones ya guardados: siguen enlazados a este producto.</p>
-            )}
-            {editando && pestana === 'clientes' && <ContactosCliente clienteId={editando.id} />}
-            {editando && pestana === 'clientes' && requisitosData && (
-              <RequisitosCliente
-                clienteId={editando.id}
-                requisitos={requisitos.filter((r) => r.cliente_id === editando.id)}
-                generales={generales}
-                puedeEditar={editaRequisitos}
-              />
-            )}
-          </div>
-        </section>
-      )}
 
       <div className="franja-cifras">
         {lista.map((c) => (

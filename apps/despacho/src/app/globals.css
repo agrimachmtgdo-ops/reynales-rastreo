@@ -3294,6 +3294,79 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .pagina-catalogos .grupos-reportes { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
 }
 
+/* ===== Catálogos: nuevo y editar en vista propia (Subframe «Catálogos - Editar cliente v2», entrega 2) ===== */
+.antetitulo-reportes a { color: inherit; text-decoration: none; }
+.antetitulo-reportes a:hover { text-decoration: underline; }
+.antetitulo-reportes .paso-catalogo { color: #5f6b66; }
+.formulario-catalogo-v2 .campos-pedido { counter-reset: paso-catalogo; }
+.formulario-catalogo-v2 .campos-pedido > form { margin: 0; }
+.formulario-catalogo-v2 .campos-pedido > form > .mensaje-ok,
+.formulario-catalogo-v2 .campos-pedido > form > .mensaje-error { margin: 0 0 16px; }
+.secciones-numeradas { display: flex; flex-direction: column; gap: 20px; }
+.secciones-numeradas .seccion-form,
+.formulario-catalogo-v2 .requisitos-cliente {
+  display: block; margin: 0; padding: 20px 24px; background: var(--superficie); min-width: 0;
+  border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-1);
+}
+.form-secciones.secciones-numeradas .seccion-form:last-child { border-bottom: 1px solid var(--borde); }
+.secciones-numeradas .seccion-titulo,
+.formulario-catalogo-v2 .cabeza-requisitos {
+  counter-increment: paso-catalogo; position: relative; min-height: 36px; padding: 0 0 14px 50px; margin: 0 0 16px;
+  border-bottom: 1px solid var(--borde);
+}
+.secciones-numeradas .seccion-titulo::before,
+.formulario-catalogo-v2 .cabeza-requisitos::before {
+  content: counter(paso-catalogo); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; background: var(--verde); color: #fff; font-weight: 700; font-size: 15px;
+}
+.formulario-catalogo-v2 .cabeza-requisitos::before { background: var(--dorado); color: #3d2a00; }
+.secciones-numeradas .seccion-titulo legend,
+.formulario-catalogo-v2 .cabeza-requisitos h3 { font-size: 17px; font-weight: 700; color: var(--tinta); margin: 0; }
+.secciones-numeradas .seccion-titulo p,
+.formulario-catalogo-v2 .cabeza-requisitos .ayuda { margin: 2px 0 0; font-size: 13px; color: var(--gris); }
+.formulario-catalogo-v2 .rejilla-cliente { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.formulario-catalogo-v2 .requisitos-cliente { margin-top: 20px; }
+.formulario-catalogo-v2 .requisitos-cliente .tabla-requisitos th { background: #eef8f1; color: #00632a; }
+.formulario-catalogo-v2 .requisitos-cliente .tabla-requisitos td { vertical-align: middle; }
+.nota-catalogo { margin: 16px 0 0; padding: 12px 16px; border-radius: 10px; background: #fdf6e0; border: 1px solid #f1df9e; color: var(--cafe); font-size: 13.5px; }
+
+/* Resumen lateral: cabecera blanca con avatar (sin fondo café) */
+.resumen-catalogo .cabeza-resumen { background: var(--superficie); color: var(--tinta); border-bottom: 1px solid var(--borde); gap: 12px; }
+.resumen-catalogo .cabeza-resumen > span { color: #007a33; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.persona-resumen { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.persona-resumen > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.resumen-catalogo .cabeza-resumen strong { font-size: 16px; color: var(--tinta); }
+.resumen-catalogo .cabeza-resumen small { color: var(--gris); }
+.resumen-catalogo .datos-resumen dd.vacio { font-weight: 400; color: #8a948f; }
+.resumen-catalogo .datos-resumen dd.resaltado { color: #007a33; }
+.resumen-catalogo .acciones-resumen .nota-obligatorio { margin: 4px 0 0; text-align: center; font-size: 12.5px; color: var(--gris); }
+
+/* Segmento de opciones con radios (horario de recepción, documentos del cliente) */
+.grupo-segmento { display: flex; flex-direction: column; gap: 6px; }
+.segmento-opciones { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--superficie-suave); border: 1px solid var(--borde); border-radius: 10px; }
+.form-secciones .segmento-opciones label, .segmento-opciones label { position: relative; display: inline-flex; flex: 1 1 auto; flex-direction: row; gap: 0; cursor: pointer; }
+.segmento-opciones input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.segmento-opciones label > span {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 36px; padding: 0 12px; border-radius: 8px;
+  font-size: 13.5px; font-weight: 600; color: var(--gris); white-space: nowrap; transition: background-color .15s ease, color .15s ease;
+}
+.segmento-opciones label > span .opcional { font-size: 12px; font-weight: 400; }
+.segmento-opciones label:hover span { color: var(--tinta); }
+.grupo-segmento .segmento-opciones { align-self: flex-start; }
+.segmento-opciones input:checked + span { background: var(--superficie); color: var(--tinta); box-shadow: var(--sombra-1); }
+.segmento-opciones input:focus-visible + span { outline: 3px solid var(--dorado); outline-offset: 1px; }
+.segmento-opciones input:disabled + span { cursor: not-allowed; opacity: .6; }
+.segmento-documento .op-exige input:checked + span { background: var(--verde); color: #fff; }
+.segmento-documento .op-no_requerido input:checked + span { background: var(--rojo); color: #fff; }
+@media (max-width: 640px) {
+  .secciones-numeradas .seccion-form, .formulario-catalogo-v2 .requisitos-cliente { padding: 16px 14px; }
+  .formulario-catalogo-v2 .rejilla-cliente { grid-template-columns: 1fr; }
+  .segmento-opciones { display: flex; }
+  .requisitos-cliente .tabla-tarjetas tr { padding: 12px; }
+  .requisitos-cliente .tabla-tarjetas td[data-etiqueta="Este cliente"] { display: block; text-align: left; padding-top: 8px; }
+  .requisitos-cliente .tabla-tarjetas td[data-etiqueta="Este cliente"]::before { display: block; margin-bottom: 6px; }
+  .segmento-documento label > span { padding: 0 6px; font-size: 13px; }
+
 /* Almacén · patio y tiempos en planta (Fase A1) */
 .resumen-dia { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); gap: 8px; margin: 0 0 16px; }
 .resumen-dia > div { background: #f7f3ea; border-radius: 10px; padding: 10px 12px; }
@@ -6824,6 +6897,13 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .cla-columnas { grid-template-columns: minmax(0, 1fr); }
   .cla-avance { align-items: flex-start; }
 }
+/* Contactos del cliente dentro de la vista de edición (tarjeta como las demás) */
+.formulario-catalogo-v2 .contactos-cliente {
+  margin-top: 20px; padding: 20px 24px; border: 1px solid var(--borde); border-radius: var(--radio);
+  background: var(--superficie); box-shadow: var(--sombra-1);
+}
+.formulario-catalogo-v2 .contactos-cliente h3 { font-size: 17px; color: var(--tinta); }
+@media (max-width: 640px) { .formulario-catalogo-v2 .contactos-cliente { padding: 16px 14px; } }
 
 /* ── Tareas de seguimiento comercial (W3c, diseño «W3 - mis tareas») ───────────────────────── */
 .tar-persona { display: flex; gap: 8px; align-items: center; }
