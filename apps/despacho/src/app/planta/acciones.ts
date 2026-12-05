@@ -206,7 +206,7 @@ export interface EnvasadoNuevo {
   kg_balanza?: number | null;
 }
 export interface TransferenciaNueva { uid: string; producto_id: string; silo_id: string; kg: number; nota?: string | null }
-export type ResultadoLote = Resultado & { codigo?: string; retenido?: boolean; faltaLimpieza?: boolean };
+export type ResultadoLote = Resultado & { codigo?: string };
 
 const sinMigracionEnvasado = (error: { code?: string; message: string }) =>
   error.code === 'PGRST202' || error.code === '42883'
@@ -227,10 +227,10 @@ export async function envasar(turnoId: string, datos: EnvasadoNuevo): Promise<Re
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('envasar_turno', { p_turno: turnoId, p_datos: { ...datos, firma } });
   if (error) return sinMigracionEnvasado(error);
-  const r = data as RespuestaPin & { codigo?: string; retenido?: boolean };
+  const r = data as RespuestaPin & { codigo?: string };
   const aviso = mensajePin(r);
   if (r.estado === 'firma_vencida') await olvidarFirma();
-  if (aviso) return { ok: false, mensaje: aviso, faltaLimpieza: r.estado === 'falta_limpieza' };
+  if (aviso) return { ok: false, mensaje: aviso };
   if (r.firma && r.vence) {
     (await cookies()).set(COOKIE_FIRMA_JEFE, JSON.stringify({ jefe: datos.jefe_id, firma: r.firma, vence: r.vence }), {
       httpOnly: true, secure: true, sameSite: 'lax', path: '/', expires: new Date(r.vence),
@@ -239,7 +239,7 @@ export async function envasar(turnoId: string, datos: EnvasadoNuevo): Promise<Re
   revalidatePath(`/planta/${turnoId}`);
   revalidatePath('/produccion/turnos');
   revalidatePath('/lotes');
-  return { ok: true, mensaje: 'Envasado registrado.', codigo: r.codigo, retenido: !!r.retenido };
+  return { ok: true, mensaje: 'Envasado registrado.', codigo: r.codigo };
 }
 
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: pasa subproducto de la línea a un silo (lote de clase subproducto). */
@@ -251,34 +251,4 @@ export async function transferir(turnoId: string, datos: TransferenciaNueva): Pr
   revalidatePath(`/planta/${turnoId}`);
   revalidatePath('/produccion/turnos');
   return { ok: true, mensaje: 'Transferencia registrada.', codigo: (data as { codigo?: string })?.codigo };
-}
-
-/** T2b: limpieza de alérgeno de la línea: todos los pasos, kg de purga y PIN del jefe (siempre). */
-export async function registrarLimpieza(turnoId: string, uid: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  if (!/^[0-9a-f-]{36}$/i.test(uid)) return { ok: false, mensaje: 'Falta el identificador del registro. Recargue la pantalla.' };
-  const pasos = f.getAll('paso').filter((x): x is string => typeof x === 'string');
-  const crudo = texto(f, 'kg_purga') ?? '0';
-  const kg = Number(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(crudo) ? crudo.replace(/\./g, '').replace(',', '.') : crudo.replace(',', '.'));
-  if (!Number.isFinite(kg) || kg < 0 || kg > 5000) return { ok: false, mensaje: 'Los kg de purga van de 0 a 5.000.', campo: 'kg_purga', errorCampo: 'De 0 a 5.000.' };
-  const nota = texto(f, 'nota');
-  const fir = firma(f);
-  if ('ok' in fir) return fir;
-  const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('registrar_limpieza_alergeno', {
-    p_turno: turnoId, p_datos: { uid, pasos, kg_purga: kg, jefe_id: fir.jefe, pin: fir.pin, nota },
-  });
-  if (error) {
-    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de alérgenos (20270428000100_alergenos_t2b.sql).' };
-    return errorBase(error);
-  }
-  const r = data as RespuestaPin & { sacos?: number };
-  const m = mensajePin(r);
-  if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
-  revalidatePath(`/planta/${turnoId}`);
-  revalidatePath(`/planta/${turnoId}/envasar`);
-  revalidatePath('/produccion/turnos');
-  const sacos = r.sacos ?? 0;
-  redirect(`/planta/${turnoId}/envasar?ok=${encodeURIComponent(sacos > 0
-    ? `limpieza registrada. Los primeros ${sacos} sacos van a un lote retenido hasta que Calidad lo libere`
-    : 'limpieza registrada')}`);
 }

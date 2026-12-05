@@ -11,13 +11,12 @@ import EditorDescuentos from './EditorDescuentos';
 export const dynamic = 'force-dynamic';
 
 interface Producto {
-  id: string; nombre: string; codigo: string | null; tipo_material: 'materia_prima' | 'aditivo'; alergeno: string; prefijo_lote: string | null;
+  id: string; nombre: string; codigo: string | null; tipo_material: 'materia_prima' | 'aditivo'; prefijo_lote: string | null;
   recepcion_humedad_tope: number | null; recepcion_impurezas_tope: number | null;
   descuentos: { factor: string; desde: number; descuento_pct: number }[] | null;
   lineas: { linea_id: string }[] | null;
 }
 
-const ALERGENO: Record<string, string> = { mani: 'Maní', sesamo: 'Sésamo' };
 const n1 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 const resumen = (r: RangoDescuento[]) => (r.length
   ? `${r.length} ${r.length === 1 ? 'rango' : 'rangos'} desde ${n1(r[0]!.desde)} % (${r.map((x) => `${n1(x.pct)} %`).join(' · ')})`
@@ -30,7 +29,7 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
   const [{ data: permisos }, { data, error }, { data: lineas }, { data: silos }, bases] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('productos')
-      .select('id, nombre, codigo, tipo_material, alergeno, prefijo_lote, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct), lineas:lineas_materia_prima(linea_id)')
+      .select('id, nombre, codigo, tipo_material, prefijo_lote, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct), lineas:lineas_materia_prima(linea_id)')
       .in('tipo_material', ['materia_prima', 'aditivo']).eq('activo', true).order('tipo_material', { ascending: false }).order('nombre'),
     supabase.from('lineas_planta').select('id, nombre').eq('activo', true).order('orden'),
     supabase.from('silos').select('codigo, producto_id').eq('activo', true).order('codigo'),
@@ -104,7 +103,7 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
                   return (
                     <tr key={p.id}>
                       <td data-etiqueta="Tipo"><strong>{p.nombre}</strong>
-                        <div className="ayuda-campo">{soya ? 'Materia prima' : 'Aditivo'}{p.alergeno !== 'ninguno' ? ` · alérgeno ${ALERGENO[p.alergeno] ?? p.alergeno}` : ''}</div></td>
+                        <div className="ayuda-campo">{soya ? 'Materia prima' : 'Aditivo'}</div></td>
                       <td data-etiqueta="Lotes y silos">{p.prefijo_lote ? `Lotes ${p.prefijo_lote}` : 'Sin prefijo'}
                         <div className="ayuda-campo">{s.length ? `Silos ${s.join(', ')}` : 'Sin silo asignado'}</div></td>
                       <td data-etiqueta="Humedad">{resumen(t.humedad) || <span className="ayuda-campo">{sinTabla}</span>}

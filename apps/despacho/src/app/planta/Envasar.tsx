@@ -5,7 +5,6 @@ import { useState, useTransition } from 'react';
 import { envasar, olvidarFirma, registrarMuestra } from './acciones';
 import Teclado, { leerNumero, mostrarNumero, nuevoUid } from './Teclado';
 import { PRESENTACIONES, horaBolivia, type Presentacion } from '@/lib/turnos';
-import { ALERGENO_TEXTO, exigeLimpieza, type LimpiezaTurno } from '@/lib/alergenos';
 
 export interface ProductoEnvasado { id: string; nombre: string; codigo: string | null; clase_tamano: string | null }
 export interface LoteTurno { id: string; codigo: string; producto_id: string; presentacion: Presentacion; estado: string; clase: string; silo_id: string | null; unidades: number | null; kg: number }
@@ -14,15 +13,12 @@ interface Jefe { id: string; nombre: string }
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
 
 /** Envasado del turno (diseño «Registro de turnos - v2»): producto, presentación, sacos y PIN del jefe. */
-export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeInicial, muestras = [], firma = null, limpieza = null, alergenos = {} }: {
+export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeInicial, muestras = [], firma = null }: {
   turnoId: string; linea: string; productos: ProductoEnvasado[]; lotes: LoteTurno[]; jefes: Jefe[]; jefeInicial: string;
   /** T2a: firma vigente del jefe en este navegador (30 minutos): no se pide el PIN. */
   firma?: { jefeId: string; vence: string } | null;
   /** Muestras de 5 sacos ya registradas en el turno (T1b). */
   muestras?: { presentacion: string; promedio: number }[];
-  /** T2b: alérgeno pendiente de la línea, lote retenido en curso y alérgeno de cada producto. */
-  limpieza?: LimpiezaTurno | null;
-  alergenos?: Record<string, string>;
 }) {
   const router = useRouter();
   const [uid] = useState(nuevoUid);
@@ -48,13 +44,9 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
   // Lote del turno al que se suma (mismo producto y presentación, sin liberar).
   const lote = [...lotes].reverse().find((l) => l.clase === 'terminado' && l.producto_id === productoId && l.presentacion === pres
     && (l.estado === 'en_analisis' || l.estado === 'en_produccion'));
-  const pendienteAlg = limpieza?.pendiente ?? null;
-  const bloqueado = !!productoId && exigeLimpieza(pendienteAlg, alergenos[productoId]);
-  const retenido = limpieza?.retenido ?? null;
   const cantidad = (x: number) => (granel ? `${n0(x)} kg` : `${n0(x)} ${p.unidad}`);
 
   const falta = !productoId ? 'Elija el producto.'
-    : bloqueado ? 'Registre la limpieza de alérgeno antes de envasar este producto.'
     : !n || n <= 0 ? (granel ? 'Escriba los kg.' : `Escriba cuántos ${p.unidad}.`)
     : !granel && !Number.isInteger(n) ? `Escriba ${p.unidad} enteros.`
     : bigBag && balanza.trim() && (kgBalanza == null || kgBalanza <= 0) ? 'Escriba el peso de balanza en kg, o déjelo vacío.'
@@ -72,11 +64,10 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
         });
         if (!r.ok) {
           setPin('');
-          if (r.faltaLimpieza) router.refresh();
           if (/firma del jefe venció/.test(r.mensaje)) setVigente(null);
           return setError(r.mensaje);
         }
-        router.push(`/planta/${turnoId}?ok=${encodeURIComponent(`${cantidad(n!)} al lote ${r.codigo ?? ''}${r.retenido ? ' (retenido por cambio de alérgeno)' : ''}`.trim())}`);
+        router.push(`/planta/${turnoId}?ok=${encodeURIComponent(`${cantidad(n!)} al lote ${r.codigo ?? ''}`.trim())}`);
       } catch {
         setError(typeof navigator !== 'undefined' && !navigator.onLine
           ? 'Sin conexión: envasar necesita señal. Vuelva a tocar «Registrar» cuando tenga señal; no se duplica.'
@@ -108,31 +99,9 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
           ))}
         </div>
 
-        {bloqueado && pendienteAlg && (
-          <div role="alert" className="pl-alergeno-bloqueo">
-            <strong>Falta la limpieza de alérgeno</strong>
-            <p>La línea viene de {pendienteAlg.desde} (con {ALERGENO_TEXTO[pendienteAlg.alergeno] ?? pendienteAlg.alergeno}) y {producto?.nombre} es {ALERGENO_TEXTO[alergenos[productoId] ?? 'ninguno']}. Registre la limpieza con la firma del jefe antes de envasar.</p>
-            <Link href={`/planta/${turnoId}/limpieza`} className="boton peligro">Registrar limpieza</Link>
-          </div>
-        )}
-
-        {producto && !bloqueado && retenido && !granel && (
-          <div role="status" className="pl-retenido-info">
-            <strong>Después de la limpieza{retenido.jefe ? ` (firmó ${retenido.jefe}, ${horaBolivia(retenido.limpieza_en)})` : ''}</strong>
-            <p>Van {n0(retenido.unidades)} de los primeros {n0(retenido.sacos)} sacos al lote retenido{retenido.lote ? ` ${retenido.lote}` : ''}. Quedan {n0(Math.max(0, retenido.sacos - retenido.unidades))}; Calidad decide si se libera.</p>
-          </div>
-        )}
-
-        {producto && !bloqueado && (<>
+        {producto && (<>
           <h2 className="pl-paso">3. Lote de este turno</h2>
           <div className="pl-lote-turno">
-            {retenido && !granel ? (<>
-              <span>
-                <strong>{retenido.lote ? `${retenido.lote} · ` : 'Lote retenido nuevo · '}{producto.nombre} · {p.texto}</strong>
-                <small>Primeros sacos después de la limpieza de alérgeno · queda «retenido» hasta que Calidad lo libere</small>
-              </span>
-              <em className="pl-etiqueta-rojo">Retenido</em>
-            </>) : (<>
             <span>
               <strong>{lote ? `${lote.codigo} · ` : 'Lote nuevo · '}{producto.nombre} · {p.texto}</strong>
               <small>{lote
@@ -140,7 +109,6 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
                 : 'Se crea con el código de siempre · queda «en análisis» hasta que Calidad lo libere'}</small>
             </span>
             <em className="pl-etiqueta-oro">En análisis</em>
-            </>)}
           </div>
         </>)}
 
@@ -158,7 +126,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
           <div className="pl-va-registrar">
             <small>Va a registrar</small>
             <strong>{granel ? `${mostrarNumero(valor)} kg` : `${mostrarNumero(valor)} ${p.unidad} · ${n0(kg)} kg`}{bigBag ? (kgBalanza ? ' · pesado' : ' · nominal') : ''}</strong>
-            <span>de {producto.nombre} {granel ? 'a granel' : `en ${p.texto.toLowerCase()}`} {retenido && !granel ? `al lote retenido${retenido.lote ? ` ${retenido.lote}` : ''} (después de la limpieza)` : lote ? `al lote ${lote.codigo} (total ${cantidad((granel ? Number(lote.kg) : Number(lote.unidades ?? 0)) + n)})` : `en un lote nuevo de ${linea}`}</span>
+            <span>de {producto.nombre} {granel ? 'a granel' : `en ${p.texto.toLowerCase()}`} {lote ? `al lote ${lote.codigo} (total ${cantidad((granel ? Number(lote.kg) : Number(lote.unidades ?? 0)) + n)})` : `en un lote nuevo de ${linea}`}</span>
           </div>
         )}
       </div>
@@ -192,7 +160,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
           </label>
         )}
         {error && <div role="alert" className="mensaje-error">{error}</div>}
-        <button type="button" className="boton pl-boton-grande" onClick={registrar} disabled={pendiente || bloqueado}>
+        <button type="button" className="boton pl-boton-grande" onClick={registrar} disabled={pendiente}>
           {pendiente ? 'Registrando…' : `Registrar ${n ? (granel ? `${mostrarNumero(valor)} kg` : `${mostrarNumero(valor)} ${p.unidad}`) : ''}`}
         </button>
         <p className="ayuda">{granel ? 'A granel se anotan los kg.' : `Kilos = ${p.unidad} × ${n0(p.kg!)} kg.`} Envasar necesita conexión y el PIN del jefe; la firma vale 30 minutos en este navegador. Un error se anula con motivo y se resta del lote.</p>

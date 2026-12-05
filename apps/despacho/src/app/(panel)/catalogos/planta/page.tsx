@@ -8,7 +8,6 @@ import { guardarBalanceLinea, guardarCapacidadLinea, guardarJefeTurno, guardarPl
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { desbloquearPin } from '@/app/planta/acciones';
 import { DESTINO_MERMA, MEDICION, TIPO_SILO, type SeccionPlanta } from './secciones';
-import LimpiezaAlergenos, { type PasoLimpieza } from './LimpiezaAlergenos';
 import SeccionProveedores, { type Proveedor, type TipoProveedor } from './Proveedores';
 
 export const dynamic = 'force-dynamic';
@@ -68,8 +67,6 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
   ]);
   // T1b: rendimiento teórico por producto (consulta aparte: si falta la migración, el catálogo sigue andando).
   const { data: teo, error: errTeo } = await supabase.from('productos').select('id, rendimiento_teorico_kg_t').not('rendimiento_teorico_kg_t', 'is', null);
-  // T2b: pasos de la limpieza de alérgenos (si falta la migración, no se muestra el bloque).
-  const { data: pasosData, error: errPasos } = await supabase.from('pasos_limpieza_alergeno').select('id, orden, texto, activo').order('orden').order('texto');
   const teorico = new Map(((teo ?? []) as { id: string; rendimiento_teorico_kg_t: number }[]).map((x) => [x.id, Number(x.rendimiento_teorico_kg_t)]));
   const sinMigracion = !!lin.error;
   const sinProveedores = !!prov.error || !!tip.error;
@@ -149,7 +146,6 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
             {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
           </select>
         </label>
-        <label className="casilla"><input type="checkbox" name="admite_alergeno" defaultChecked={f?.admite_alergeno === true} /> Admite productos con alérgeno (maní, sésamo)</label>
         <CasillaActivo f={f} />
       </>);
       case 'motivos': return (<>
@@ -222,7 +218,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
     switch (seccion) {
       case 'equipos': return [<><strong>{x.nombre}</strong>{x.medidor_energia === true && <div className="ayuda-campo">Con medidor de energía</div>}</>,
         nombreLinea.get(String(x.linea_id)) ?? '—', x.etapa_id ? nombreEtapa.get(String(x.etapa_id)) ?? '—' : '—', x.capacidad_kg_h == null ? '—' : `${kg(x.capacidad_kg_h)} kg/h`];
-      case 'silos': return [<><strong>{v(x, 'codigo')}</strong>{x.nombre && <div className="ayuda-campo">{x.nombre}</div>}{x.admite_alergeno === true && <div className="ayuda-campo">Admite alérgenos</div>}</>,
+      case 'silos': return [<><strong>{v(x, 'codigo')}</strong>{x.nombre && <div className="ayuda-campo">{x.nombre}</div>}</>,
         TIPO_SILO[String(x.tipo)] ?? '—', x.capacidad_kg == null ? '—' : `${kg(Number(x.capacidad_kg) / 1000)} t`, x.producto_id ? nombreProducto.get(String(x.producto_id)) ?? '—' : 'Cualquiera'];
       case 'motivos': return [<strong>{x.nombre}</strong>, x.tipo === 'parada' ? 'Parada' : 'Merma', x.destino ? DESTINO_MERMA[String(x.destino)] : '—'];
       case 'turnos': return [<strong>{x.nombre}</strong>, `${hora(x.hora_inicio)} a ${hora(x.hora_fin)}${String(x.hora_fin) < String(x.hora_inicio) ? ' (día siguiente)' : ''}`];
@@ -281,10 +277,6 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
             </details>
           )}
 
-          {seccion === 'lineas' && !errPasos && (
-            <LimpiezaAlergenos pasos={(pasosData ?? []) as PasoLimpieza[]} edita={permisos.apruebaTurnos}
-              lineas={lineas.filter((l) => l.activo) as unknown as { id: string; nombre: string; sacos_retenidos_alergeno?: number | null }[]} />
-          )}
           {seccion === 'lineas' ? (
             lineas.map((l) => {
               const suyas = etapas.filter((e) => e.linea_id === l.id);

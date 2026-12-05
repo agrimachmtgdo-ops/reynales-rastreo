@@ -41,9 +41,7 @@ export const tituloTurno = (t: TurnoPlanta) => [t.linea?.nombre, t.turno?.nombre
 
 /** Respuesta de abrir_turno, cerrar_turno y envasar_turno cuando el PIN no pasa. «firma_vencida» (T2a): pedir el PIN. */
 export interface RespuestaPin {
-  estado: 'ok' | 'pin_incorrecto' | 'bloqueado' | 'jefe_inactivo' | 'firma_vencida' | 'falta_limpieza'; turno_id?: string; restantes?: number; hasta?: string;
-  /** Envasar (T2b): de qué producto con alérgeno viene la línea. */
-  desde?: string;
+  estado: 'ok' | 'pin_incorrecto' | 'bloqueado' | 'jefe_inactivo' | 'firma_vencida'; turno_id?: string; restantes?: number; hasta?: string;
   /** Envasar (T2a): firma vigente de 30 minutos y hasta cuándo vale. */
   firma?: string | null; vence?: string | null;
 }
@@ -56,8 +54,6 @@ export function mensajePin(r: RespuestaPin): string | null {
       return `PIN incorrecto. ${r.restantes === 1 ? 'Le queda 1 intento' : `Le quedan ${r.restantes ?? 0} intentos`} antes de que se bloquee por 15 minutos.`;
     case 'bloqueado':
       return `El PIN está bloqueado por intentos fallidos hasta las ${horaBolivia(r.hasta)}. Producción o el administrador pueden desbloquearlo en Catálogos → Planta → Jefes de turno.`;
-    case 'falta_limpieza':
-      return `La línea pasó de ${r.desde ?? 'un producto con alérgeno'} a ${r.hasta ?? 'un producto sin ese alérgeno'}: registre la limpieza de alérgeno antes de envasar.`;
     case 'firma_vencida':
       return 'La firma del jefe venció (dura 30 minutos): escriba su PIN.';
     case 'jefe_inactivo':
