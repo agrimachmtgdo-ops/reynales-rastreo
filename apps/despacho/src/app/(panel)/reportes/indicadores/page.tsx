@@ -4,7 +4,8 @@ import { INDICADORES } from '@/lib/indicadores';
 import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
 import NavReportes from '@/componentes/NavReportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { fijarMetas, fijarMetasAdopcion } from './acciones';
+import { fijarMetas, fijarMetasAdopcion, fijarMetasRecepcion } from './acciones';
+import { cargarMetasRecepcion } from '@/lib/recepcionesReportesServidor';
 import { cargarMetasAdopcion } from '@/lib/adopcionServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
@@ -13,13 +14,13 @@ export const dynamic = 'force-dynamic';
 /** Diccionario de indicadores y metas editables (las metas, solo el administrador). */
 export default async function PaginaIndicadores() {
   const supabase = await crearClienteServidor();
-  const [{ metas, editables }, { data: permisos }, piloto] = await Promise.all([cargarMetas(), consultarPermisos(supabase), cargarMetasAdopcion()]);
+  const [{ metas, editables }, { data: permisos }, piloto, recepcion] = await Promise.all([cargarMetas(), consultarPermisos(supabase), cargarMetasAdopcion(), cargarMetasRecepcion(supabase)]);
   const esAdmin = permisos.esAdmin;
   const pct = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} %`;
 
   return (
     <>
-      <NavReportes activa="indicadores" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos}
+      <NavReportes activa="indicadores" esComercial={permisos.soloClientesPropios} veCostos={permisos.veCostos} vePlanta={permisos.veReportesPlanta}
         titulo="Indicadores y metas"
         descripcion={<>
           Una sola definición para cada cifra de los reportes. Con menos de {MINIMO_REPRESENTATIVO} envíos en el período, los porcentajes
@@ -76,6 +77,29 @@ export default async function PaginaIndicadores() {
           ) : (
             <p className="mensaje-error">Falta aplicar la migración del tablero de adopción en Supabase; mientras tanto se usan las metas iniciales.</p>
           )}
+        </section>
+      )}
+
+      {permisos.veReportesPlanta && (
+        <section className="tarjeta no-imprimir" id="metas-recepcion">
+          <h2 style={{ marginTop: 0 }}>Metas de recepción de planta (Planta · Recepciones)</h2>
+          <p className="ayuda">
+            Hoy: grado promedio ≥ {recepcion.metas.grado.toLocaleString('es-BO')}, rechazos ≤ {pct(recepcion.metas.rechazos_pct)} de los camiones,
+            aceptados con condición ≤ {pct(recepcion.metas.condicion_pct)} y mediana de tiempo en planta ≤ {recepcion.metas.planta_min.toLocaleString('es-BO')} min.
+          </p>
+          {esAdmin && (recepcion.editables ? (
+            <FormularioAccion accion={fijarMetasRecepcion} boton="Guardar metas de recepción">
+              <div className="rejilla">
+                <label>Grado promedio (mínimo)<input name="grado" inputMode="decimal" defaultValue={recepcion.metas.grado} required /></label>
+                <label>Rechazos (máximo, % de camiones)<input name="rechazos" inputMode="decimal" defaultValue={recepcion.metas.rechazos_pct} required /></label>
+                <label>Aceptados con condición (máximo, %)<input name="condicion" inputMode="decimal" defaultValue={recepcion.metas.condicion_pct} required /></label>
+                <label>Tiempo en planta (mediana máxima, min)<input name="planta" inputMode="decimal" defaultValue={recepcion.metas.planta_min} required /></label>
+              </div>
+              <p className="ayuda">El grado es 100 × peso líquido ÷ neto (ponderado por kg). Los cambios se aplican también a los períodos pasados.</p>
+            </FormularioAccion>
+          ) : (
+            <p className="mensaje-error">Falta aplicar la migración de metas de recepción en Supabase; mientras tanto se usan las metas aprobadas.</p>
+          ))}
         </section>
       )}
     </>

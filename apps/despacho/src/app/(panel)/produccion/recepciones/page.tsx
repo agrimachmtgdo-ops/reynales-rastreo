@@ -87,6 +87,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
     <section className="rp-pagina">
       {cabecera(
         <div className="rp-acciones">
+          {permisos.veReportesPlanta && <Link className="boton secundario" href="/reportes/recepciones">Reportes</Link>}
           <a className="boton secundario" href={`/produccion/recepciones/exportar?desde=${desde}`}>Excel</a>
           {permisos.registraRecepciones && <Link className="boton" href="/produccion/recepciones/nueva">+ Entrada de camión</Link>}
         </div>,

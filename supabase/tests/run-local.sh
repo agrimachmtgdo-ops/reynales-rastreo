@@ -126,6 +126,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270326000100_balance_planta.sql ]] && continue
   [[ "$f" == *20270327000100_parte_diario.sql ]] && continue
   [[ "$f" == *20270328000100_tipos_recepcion.sql ]] && continue
+  [[ "$f" == *20270524000100_metas_recepcion.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -1181,4 +1182,11 @@ echo "→ ida y vuelta de la reversión de E2 (vuelve a E1)"
 "${PSQL[@]}" -d "$DB" -f revertir/20270521000100_centro_alarmas_e2.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select (select count(*) from public.alarma_tipos) = 8 and to_regclass('public.alarma_resumenes') is null and exists (select 1 from pg_proc where proname = 'alarmas_sincronizar' and pronargs = 0)" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270521000100_centro_alarmas_e2.sql
+echo "→ RR1 metas de recepción"
+"${PSQL[@]}" -d "$DB" -f migrations/20270524000100_metas_recepcion.sql
+"${PSQL[@]}" -d "$DB" -f tests/236_metas_recepcion.sql
+echo "→ ida y vuelta de la reversión de metas de recepción"
+"${PSQL[@]}" -d "$DB" -f revertir/20270524000100_metas_recepcion.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from pg_proc where proname in ('metas_recepcion','fijar_metas_recepcion')) and not exists (select 1 from public.configuracion where clave like 'meta_recepcion_%')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270524000100_metas_recepcion.sql
 echo "✔ Todas las pruebas pasaron"
