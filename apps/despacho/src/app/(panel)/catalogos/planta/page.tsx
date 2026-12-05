@@ -4,7 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import CabeceraCatalogo, { type PestanaCatalogo } from '@/componentes/CabeceraCatalogo';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import { Req } from '@/componentes/Obligatorio';
-import { guardarBalanceLinea, guardarJefeTurno, guardarPlanta, guardarTeorico } from './acciones';
+import { guardarBalanceLinea, guardarCapacidadLinea, guardarJefeTurno, guardarPlanta, guardarTeorico } from './acciones';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { desbloquearPin } from '@/app/planta/acciones';
 import { DESTINO_MERMA, MEDICION, TIPO_SILO, type SeccionPlanta } from './secciones';
@@ -18,8 +18,10 @@ interface Linea extends Fila {
   codigo: string; orden: number; observacion_hasta?: string | null; base_seca?: boolean;
   /** Tolerancia de la semana; turno y día desde T1a. */
   tolerancia_balance_pct?: number; tolerancia_turno_pct?: number; tolerancia_dia_pct?: number;
+  /** T2c: capacidad de envasado (kg/h) para el OEE. */
+  capacidad_kg_h?: number | null;
 }
-interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; tolerancia_pct: number | null; humedad_salida?: boolean; humedad_entrada?: boolean }
+interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; humedad_salida?: boolean; humedad_entrada?: boolean }
 
 const SECCIONES: Exclude<SeccionPlanta, 'etapas' | 'tipos'>[] = ['proveedores', 'lineas', 'equipos', 'silos', 'motivos', 'turnos', 'jefes'];
 const TITULO: Record<string, { titulo: string; descripcion: string; singular: string }> = {
@@ -198,7 +200,6 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
         {Object.entries(MEDICION).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
       </select>
     </label>
-    <label>Tolerancia del balance (%)<input name="tolerancia_pct" inputMode="decimal" placeholder="Ej. 3" defaultValue={f?.tolerancia_pct == null ? undefined : String(f.tolerancia_pct)} /></label>
     <label className="casilla"><input type="checkbox" name="humedad_entrada" defaultChecked={f?.humedad_entrada ?? false} /> Humedad de entrada (alimentación de la extrusora)
       <small className="ayuda-campo">El balance usa la humedad medida aquí en el turno. Si no hay medida, usa la de recepción de cada lote.</small></label>
     <label className="casilla"><input type="checkbox" name="humedad_salida" defaultChecked={f?.humedad_salida ?? false} /> Humedad de salida (producto terminado)
@@ -313,6 +314,18 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                       </FormularioCatalogo>
                     </details>
                   )}
+                  <p className="ayuda bl-linea-param">Capacidad de envasado: {l.capacidad_kg_h != null
+                    ? `${Number(l.capacidad_kg_h).toLocaleString('es-BO')} kg/h (desempeño del OEE)` : 'sin anotar (el turno muestra disponibilidad y calidad, pero no desempeño ni OEE)'}</p>
+                  {permisos.apruebaTurnos && (
+                    <details className="agregar">
+                      <summary>Capacidad de {l.nombre}</summary>
+                      <FormularioCatalogo accion={guardarCapacidadLinea.bind(null, l.id)} boton="Guardar capacidad">
+                        <label>Kg por hora <input name="capacidad_kg_h" inputMode="decimal" placeholder="Ej. 1.200"
+                          defaultValue={l.capacidad_kg_h != null ? String(l.capacidad_kg_h).replace('.', ',') : ''} />
+                          <small className="ayuda-campo">Capacidad de envasado de producto terminado. Desempeño = kg envasados ÷ (capacidad × horas en marcha). Vacío = sin capacidad.</small></label>
+                      </FormularioCatalogo>
+                    </details>
+                  )}
                   {l.producto_id && !errTeo ? (
                     <p className="ayuda bl-linea-param">Rendimiento teórico de {nombreProducto.get(String(l.producto_id)) ?? 'su producto'}: {teorico.has(String(l.producto_id))
                       ? `${teorico.get(String(l.producto_id))!.toLocaleString('es-BO')} kg por tonelada de soya` : 'sin anotar (el balance no muestra «% del teórico»)'}</p>
@@ -328,12 +341,11 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                     </details>
                   ) : null}
                   <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">
-                    <thead><tr><th>Etapa</th><th>Cómo se mide</th><th>Tolerancia</th><th>Estado</th>{edita && <th><span className="solo-lector">Acciones</span></th>}</tr></thead>
+                    <thead><tr><th>Etapa</th><th>Cómo se mide</th><th>Estado</th>{edita && <th><span className="solo-lector">Acciones</span></th>}</tr></thead>
                     <tbody>{suyas.map((e) => (
                       <tr key={e.id} className={[e.activo ? '' : 'inactivo', e.id === editandoEtapa?.id ? 'fila-activa' : ''].join(' ').trim() || undefined}>
                         <td><strong>{e.orden}. {e.nombre}</strong></td>
                         <td data-etiqueta="Cómo se mide">{MEDICION[e.medicion] ?? e.medicion}{e.humedad_entrada ? <small>Humedad de entrada del balance</small> : null}{e.humedad_salida ? <small>Humedad de salida del balance</small> : null}</td>
-                        <td data-etiqueta="Tolerancia">{e.tolerancia_pct == null ? '—' : `± ${Number(e.tolerancia_pct).toLocaleString('es-BO')} %`}</td>
                         <td data-etiqueta="Estado"><Estado activo={e.activo} /></td>
                         {edita && <td className="acciones-tarifa">{enlaceEditar(e)}</td>}
                       </tr>

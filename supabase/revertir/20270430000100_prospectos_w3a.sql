@@ -1,4 +1,4 @@
--- Reversión de 20270429000100_prospectos_w3a.sql.
+-- Reversión de 20270430000100_prospectos_w3a.sql.
 -- Se detiene si ya hay prospectos cargados (no borra datos de nadie): primero hay que decidir qué hacer con ellos.
 -- Devuelve wa_guardar_prospecto a su versión de W2d (escribe en wa_prospectos). Los clientes creados con
 -- «Cotizar» y las conversaciones unidas a ellos se quedan.

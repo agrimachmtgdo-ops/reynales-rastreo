@@ -6538,6 +6538,48 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .pl-sacos-titulo { margin: 8px 0 0; font-size: 15px; }
 .pl-sacos-lineas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 
+/* T2c — paradas con hora y OEE (diseño «Turnos T2c - paradas con hora y OEE») */
+.tn-parada-abierta { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 18px; border: 1px solid #f3c1bb; border-left: 4px solid #b42318; border-radius: 10px; background: #fdecea; color: #7a1f14; }
+.tn-parada-abierta p { margin: 4px 0 0; }
+.pl-horas-parada { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pl-horas-parada label { display: grid; gap: 6px; font-weight: 700; }
+.pl-horas-parada label small { font-weight: 400; color: var(--gris); }
+.pl-horas-parada input { min-height: 52px; font-size: 22px; font-variant-numeric: tabular-nums; }
+.pl-horas-parada .ayuda { grid-column: 1 / -1; margin: 0; }
+.pl-paradas { display: grid; gap: 10px; margin-top: 8px; }
+.pl-paradas-cabeza { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pl-paradas-cabeza .pl-paso { margin: 0; }
+.pl-paradas ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pl-paradas li { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid var(--borde); border-radius: 10px; background: #fff; }
+.pl-paradas li.abierta { border-color: #f0b9b3; }
+.pl-paradas li > span { display: grid; flex: 1 1 200px; min-width: 0; }
+.pl-paradas li > span small { color: var(--gris); }
+.pl-parada-tipo { flex: none; font-style: normal; font-size: 13px; font-weight: 700; border-radius: 99px; padding: 4px 12px; }
+.pl-parada-plan { background: #f3ede4; color: var(--cafe); }
+.pl-parada-ext { background: #fdf3d8; color: #8a5a00; }
+.pl-parada-noplan { background: #eef2f0; color: #34433b; }
+.pl-terminar-parada { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pl-terminar-parada input { min-height: 40px; }
+.pl-terminar-parada .mensaje-error { flex-basis: 100%; }
+.oee-tarjeta { display: grid; gap: 12px; }
+.oee-cabeza { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.oee-cabeza h2 { margin: 0; }
+.oee-cabeza small { color: var(--gris); }
+.oee-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.oee-cifras > div { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--borde); border-radius: 10px; background: #fff; }
+.oee-cifras small { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--gris); }
+.oee-cifras strong { font-size: 24px; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.oee-cifras span { font-size: 13px; color: var(--gris); }
+.oee-cifras .oee-total { border-color: var(--verde); background: #eef8f2; }
+.oee-cifras .oee-total.oro { border-color: #e2a900; background: #fdf6e0; }
+.oee-cifras .oee-total.rojo { border-color: #d9534f; background: #fdecea; }
+.oee-tarjeta .ayuda { margin: 0; }
+.oee-valor.verde { color: var(--verde-oscuro); }
+.oee-valor.oro { color: #8a5a00; }
+.oee-valor.rojo { color: #a3261b; }
+@media (max-width: 760px) {
+  .oee-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-horas-parada input { font-size: 20px; }
 /* ── W3a · Prospectos (diseño «W3 - prospectos lista» y «W3 - ficha del prospecto») ───────────── */
 .pros-pagina { display: flex; flex-direction: column; gap: 16px; }
 .pros-pagina h1 { margin: 0; font-size: 26px; color: var(--tinta); }

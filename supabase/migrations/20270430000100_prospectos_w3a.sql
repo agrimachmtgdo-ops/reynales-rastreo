@@ -13,7 +13,7 @@
 -- * El prospecto rápido de WhatsApp (W2d) pasa a esta tabla: se copian los de wa_prospectos y
 --   wa_guardar_prospecto escribe aquí. wa_prospectos queda sin uso (no se borra).
 --
--- No borra ni cambia datos existentes. Reversión: supabase/revertir/20270429000100_prospectos_w3a.sql
+-- No borra ni cambia datos existentes. Reversión: supabase/revertir/20270430000100_prospectos_w3a.sql
 set search_path = public, extensions;
 
 -- ── Tablas ──────────────────────────────────────────────────────────────────────────────────

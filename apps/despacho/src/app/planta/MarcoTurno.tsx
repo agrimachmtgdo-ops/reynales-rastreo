@@ -89,6 +89,8 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
     ...BOTONES_EVENTO.filter((b) => !('grande' in b)).map((b) => ({ id: b.id as string, href: `${base}/registrar?tipo=${b.id}`, principal: false })),
     ...(t.linea_producto?.codigo === 'leche' ? [{ id: 'transferir', href: `${base}/transferir`, principal: false }] : []),
   ];
+  // T2c: parada abierta (la línea sigue parada).
+  const paradaAbierta = eventos.find((e) => e.tipo === 'parada' && e.parada_inicio && !e.parada_fin && !e.anulado_en);
   // T2a: reabierto para corregir (sigue cerrado, la línea no se bloquea).
   const correccion = enCorreccion(t);
   const pildora = vencido ? { texto: 'Vencido', clase: 'rojo' }
@@ -130,6 +132,15 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
         </div>
       )}
       {ok && <div role="status" className="mensaje-ok">Registrado: {ok}.</div>}
+      {paradaAbierta && admite && (
+        <div role="alert" className="tn-parada-abierta">
+          <div>
+            <strong>La línea está parada desde las {horaBolivia(paradaAbierta.parada_inicio)}{paradaAbierta.motivo?.nombre ? ` · ${paradaAbierta.motivo.nombre}` : ''}</strong>
+            <p>Cuando arranque, termine la parada con la hora real.</p>
+          </div>
+          <Link href={`${base}/registrar?tipo=parada`} className="boton peligro">Terminar parada</Link>
+        </div>
+      )}
       {t.motivo_reapertura && abierto && (
         <div className="mensaje-error">Reabierto por administración: {t.motivo_reapertura}. Corrija lo necesario y vuelva a cerrar el turno.</div>
       )}

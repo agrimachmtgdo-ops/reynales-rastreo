@@ -178,5 +178,5 @@ Plan W3 aprobado por Ronald el 2026-12-04 con las 6 decisiones recomendadas; dis
 - **Duplicados:** la ficha avisa (no bloquea) si hay un cliente o prospecto con el mismo NIT, nombre o teléfono.
 - El **prospecto rápido** de WhatsApp ahora escribe en `prospectos`; los de `wa_prospectos` se copiaron (esa tabla
   queda sin uso, no se borra).
-- **Migración `20270429000100_prospectos_w3a`**; reversión en `supabase/revertir/` (se detiene si hay prospectos
-  nuevos; los clientes creados con «Cotizar» se quedan). Prueba `supabase/tests/209_prospectos_w3a.sql`.
+- **Migración `20270430000100_prospectos_w3a`**; reversión en `supabase/revertir/` (se detiene si hay prospectos
+  nuevos; los clientes creados con «Cotizar» se quedan). Prueba `supabase/tests/210_prospectos_w3a.sql`.
