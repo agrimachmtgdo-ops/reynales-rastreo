@@ -74,6 +74,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270508000100_proforma_pdf_w4a.sql ]] && continue
   [[ "$f" == *20270509000100_proforma_whatsapp_w4b.sql ]] && continue
   [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
+  [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1127,4 +1128,12 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270516000100_contrato_w5a.sql 2>/dev/null
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.contratos') is null and to_regclass('public.firmantes_secretos') is null" | grep -qx t
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('emitir_contrato', 'verificar_contrato')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270516000100_contrato_w5a.sql
+echo "→ W5a.1 número del contrato como la proforma (140/26)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270517000100_contrato_numero.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%c.anio % 100%' from pg_proc where proname = 'emitir_contrato'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select lpad(140::text, 3, '0') || '/' || lpad((2026 % 100)::text, 2, '0') = '140/26' and lpad(7::text, 3, '0') || '/' || lpad((2030 % 100)::text, 2, '0') = '007/30'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select has_function_privilege('authenticated', 'public.emitir_contrato(uuid, jsonb)', 'execute') and not has_function_privilege('anon', 'public.emitir_contrato(uuid, jsonb)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f revertir/20270517000100_contrato_numero.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%c.anio % 100%' from pg_proc where proname = 'emitir_contrato'" | grep -qx f
+"${PSQL[@]}" -d "$DB" -f migrations/20270517000100_contrato_numero.sql
 echo "✔ Todas las pruebas pasaron"
