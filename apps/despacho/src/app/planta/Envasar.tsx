@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import SenueloAutollenado from '@/componentes/SenueloAutollenado';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { envasar, olvidarFirma, registrarMuestra } from './acciones';
@@ -141,13 +142,14 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
           </div>
         ) : (
           <div className="pl-firma-envasado">
+            <SenueloAutollenado />
             <label>Jefe de turno que firma
               <select value={jefeId} onChange={(e) => { setJefeId(e.target.value); setError(null); }}>
                 {jefes.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>)}
               </select>
             </label>
             <label>PIN
-              <input type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} className="pl-pin"
+              <input type="password" inputMode="numeric" autoComplete="new-password" data-1p-ignore data-lpignore="true" maxLength={6} value={pin} className="pl-pin"
                 onChange={(e) => { setPin(e.target.value.replace(/\D/g, '')); setError(null); }} />
             </label>
           </div>
