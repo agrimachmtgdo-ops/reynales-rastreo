@@ -1,0 +1,144 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { AREAS, CAMPOS_ALARMA, NIVELES, horaLaPaz, ordenar, type Alarma, type NivelAlarma } from '@/lib/alarmas';
+import FilaAlarma from './FilaAlarma';
+
+export const dynamic = 'force-dynamic';
+
+type Vista = 'abiertas' | 'atencion' | 'pospuestas' | 'resueltas';
+const VISTAS: { id: Vista; texto: string }[] = [
+  { id: 'abiertas', texto: 'Abiertas' },
+  { id: 'atencion', texto: 'En atención' },
+  { id: 'pospuestas', texto: 'Pospuestas' },
+  { id: 'resueltas', texto: 'Resueltas hoy' },
+];
+
+/** Inicio del día de hoy en La Paz (UTC−4, sin horario de verano). */
+function inicioHoyLaPaz(): string {
+  const ahora = new Date(Date.now() - 4 * 3_600_000);
+  return new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate(), 4)).toISOString();
+}
+
+export default async function PaginaPendientes({ searchParams }: { searchParams: Promise<{ v?: string; area?: string }> }) {
+  const { v, area } = await searchParams;
+  const vista: Vista = VISTAS.some((x) => x.id === v) ? (v as Vista) : 'abiertas';
+  const supabase = await crearClienteServidor();
+  const { data: permisos } = await consultarPermisos(supabase);
+  if (!permisos.vePendientes) redirect('/');
+
+  // Refresca las fuentes al abrir (además de la revisión automática de cada minuto).
+  const refresco = await supabase.rpc('alarmas_refrescar');
+  const [{ data: vivas, error }, { data: resueltas }] = await Promise.all([
+    supabase.from('alarmas').select(CAMPOS_ALARMA).neq('estado', 'resuelta').order('desde').limit(300),
+    supabase.from('alarmas').select(CAMPOS_ALARMA).eq('estado', 'resuelta').gte('resuelta_en', inicioHoyLaPaz())
+      .order('resuelta_en', { ascending: false }).limit(100),
+  ]);
+
+  if (error || refresco.error) {
+    return (
+      <div className="alr-pagina">
+        <h1>Pendientes</h1>
+        <p className="aviso-alerta">Falta aplicar en Supabase la migración del centro de alarmas (E1). Cuando esté aplicada, aquí verá lo que espera su intervención.</p>
+      </div>
+    );
+  }
+
+  const todas = (vivas ?? []) as Alarma[];
+  const hoy = (resueltas ?? []) as Alarma[];
+  const porArea = (lista: Alarma[]) => (area ? lista.filter((a) => a.area === area) : lista);
+  const abiertas = todas.filter((a) => a.estado === 'abierta');
+  const enAtencion = todas.filter((a) => a.estado === 'en_atencion');
+  const pospuestas = todas.filter((a) => a.estado === 'pospuesta');
+  const activas = todas.filter((a) => a.estado !== 'pospuesta');
+  const cuenta = (n: NivelAlarma) => activas.filter((a) => a.nivel === n).length;
+  const esperan = activas.filter((a) => a.estado === 'abierta').length;
+  const lista = porArea(vista === 'abiertas' ? activas : vista === 'atencion' ? enAtencion : vista === 'pospuestas' ? pospuestas : hoy);
+  const areas = [...new Set(todas.concat(hoy).map((a) => a.area))];
+  const conVista = (x: Vista) => `/pendientes?v=${x}${area ? `&area=${area}` : ''}`;
+  const fecha = new Date().toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/La_Paz' });
+  const quien = (a: Alarma) => (a.tomada_por ? a.tomada_nombre ?? 'alguien' : null);
+
+  return (
+    <div className="alr-pagina">
+      <div className="alr-cabecera">
+        <div>
+          <h1>Pendientes</h1>
+          <p className="alr-subtitulo">
+            {fecha.charAt(0).toUpperCase() + fecha.slice(1)} · {esperan === 0 ? 'nada espera su intervención' : `${esperan} ${esperan === 1 ? 'espera' : 'esperan'} su intervención`} · actualizado {horaLaPaz(new Date().toISOString())}
+          </p>
+        </div>
+      </div>
+
+      <div className="alr-cifras">
+        {NIVELES.map((n) => (
+          <div key={n.id} className={`alr-cifra ${n.id}${cuenta(n.id) > 0 && n.id === 'urgente' ? ' activa' : ''}`}>
+            <span className="alr-numero">{cuenta(n.id)}</span>
+            <span className="alr-nombre">{n.titulo}</span>
+            <span className="alr-ayuda">{n.ayuda}</span>
+          </div>
+        ))}
+        <div className="alr-cifra resueltas">
+          <span className="alr-numero">{hoy.length}</span>
+          <span className="alr-nombre">Resueltas hoy</span>
+          <span className="alr-ayuda">Se cierran solas al resolverse en su pantalla</span>
+        </div>
+      </div>
+
+      <div className="alr-filtros">
+        <nav className="alr-segmento" aria-label="Estado">
+          {VISTAS.map((x) => {
+            const n = x.id === 'abiertas' ? activas.length : x.id === 'atencion' ? enAtencion.length : x.id === 'pospuestas' ? pospuestas.length : hoy.length;
+            return (
+              <Link key={x.id} href={conVista(x.id)} className={vista === x.id ? 'activo' : undefined} aria-current={vista === x.id ? 'page' : undefined}>
+                {x.texto} {n}
+              </Link>
+            );
+          })}
+        </nav>
+        {areas.length > 1 && (
+          <nav className="alr-areas" aria-label="Área">
+            <Link href={`/pendientes?v=${vista}`} className={!area ? 'activo' : undefined}>Todas las áreas</Link>
+            {areas.map((x) => (
+              <Link key={x} href={`/pendientes?v=${vista}&area=${x}`} className={area === x ? 'activo' : undefined}>{AREAS[x] ?? x}</Link>
+            ))}
+          </nav>
+        )}
+      </div>
+
+      {lista.length === 0 ? (
+        <div className="alr-vacio">
+          <strong>{vista === 'abiertas' ? 'Nada espera su intervención.' : 'No hay alarmas en esta vista.'}</strong>
+          <span>Las alarmas aparecen solas cuando algo necesita a gerencia y se cierran cuando se resuelve en su pantalla.</span>
+        </div>
+      ) : vista === 'resueltas' ? (
+        <section className="alr-grupo">
+          <div className="alr-lista">
+            {lista.map((a) => <FilaAlarma key={a.id} alarma={a} tomadaPor={quien(a)} soloLectura />)}
+          </div>
+        </section>
+      ) : (
+        NIVELES.map((n) => {
+          const delNivel = ordenar(lista.filter((a) => a.nivel === n.id));
+          if (delNivel.length === 0) return null;
+          return (
+            <section key={n.id} className={`alr-grupo ${n.id}`} aria-labelledby={`alr-${n.id}`}>
+              <h2 id={`alr-${n.id}`} className="alr-titulo-grupo">
+                {n.id === 'decidir' ? 'Por decidir · solo gerencia o administración' : n.id === 'escalada' ? 'Escaladas · su equipo no las atendió a tiempo' : 'Urgente'}
+              </h2>
+              <div className="alr-lista">
+                {delNivel.map((a) => <FilaAlarma key={a.id} alarma={a} tomadaPor={quien(a)} />)}
+              </div>
+            </section>
+          );
+        })
+      )}
+
+      <p className="alr-nota">
+        Hoy llegan aquí: emergencias del chofer, camiones sin contacto, recepciones rechazadas o fuera de norma, cotizaciones bajo el precio piso,
+        propuestas de precio, liquidaciones de estiba por aprobar y WhatsApp escalados. La escalada automática, el resumen de las 7:30 y los avisos al celular llegan en las siguientes entregas.
+      </p>
+    </div>
+  );
+}

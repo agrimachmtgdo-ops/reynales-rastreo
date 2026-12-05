@@ -1,0 +1,58 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { autorizarCotizacion } from '@/app/(panel)/pedidos/cotizaciones/acciones';
+import { responderPropuesta } from '@/app/(panel)/precios/acciones';
+
+/** Centro de alarmas (E1): tomar, posponer, marcar vista y la acción directa de «Por decidir». */
+export type ResultadoAlarma = { ok: boolean; mensaje: string };
+
+const amable = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
+  ? 'Falta aplicar en Supabase la migración del centro de alarmas (E1).'
+  : m);
+
+function refrescar() {
+  revalidatePath('/pendientes');
+}
+
+export async function tomarAlarma(id: string): Promise<ResultadoAlarma> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('alarma_tomar', { p_id: id });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  refrescar();
+  return { ok: true, mensaje: 'Quedó a su nombre: el resto del equipo ve que usted la atiende.' };
+}
+
+export async function posponerAlarma(id: string, horas: number): Promise<ResultadoAlarma> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('alarma_posponer', { p_id: id, p_horas: horas });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  refrescar();
+  return { ok: true, mensaje: `Pospuesta ${horas} ${horas === 1 ? 'hora' : 'horas'}: vuelve sola a la lista.` };
+}
+
+export async function resolverAlarma(id: string): Promise<ResultadoAlarma> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('alarma_resolver', { p_id: id, p_nota: null });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  refrescar();
+  return { ok: true, mensaje: 'Marcada como vista.' };
+}
+
+/** Autorizar la cotización o aprobar la propuesta de precio sin salir de «Pendientes». Devolver se hace en su pantalla, con el motivo. */
+export async function accionDirecta(id: string): Promise<ResultadoAlarma> {
+  const supabase = await crearClienteServidor();
+  const { data: a, error } = await supabase.from('alarmas').select('tipo, ref_id, estado').eq('id', id).maybeSingle();
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  if (!a || a.estado === 'resuelta') return { ok: false, mensaje: 'Esta alarma ya se resolvió.' };
+  let r: { ok: boolean; mensaje: string };
+  if (a.tipo === 'cotizacion_bajo_piso') r = await autorizarCotizacion(a.ref_id, true, null, new FormData());
+  else if (a.tipo === 'precio_propuesta') r = await responderPropuesta(a.ref_id, 'aprobar', '');
+  else return { ok: false, mensaje: 'Esta alarma se resuelve en su pantalla.' };
+  if (r.ok) {
+    // Cierra la alarma al momento (sin esperar el minuto de la revisión automática).
+    await supabase.rpc('alarmas_refrescar');
+    refrescar();
+  }
+  return { ok: r.ok, mensaje: r.mensaje };
+}

@@ -21,6 +21,7 @@ const ICONOS: Record<string, React.ReactNode> = {
   prospectos: <><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-3.3 2.7-6 6-6M15 13l2 2 4-4" /></>,
   tareas: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5" /><circle cx="5" cy="18" r="1.5" /></>,
   whatsapp: <><path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 19z" /><path d="M9 9.5c0 2.5 2.5 5 5 5l1.2-1.2-1.8-.9-.8.6c-.9-.4-1.7-1.2-2.1-2.1l.6-.8-.9-1.8z" /></>,
+  pendientes: <><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
   usuarios: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.9 2.6 2.7 3 5.2" /></>,
 };
 
@@ -63,7 +64,7 @@ const GRUPOS: Grupo[] = [
 const EN_BARRA = ['/', '/pedidos', '/programa', '/misiones'];
 
 /** Opciones según el perfil: «Precios» para quien ve precios (administrador, gerencia, comercial), «Tipo de cambio» para todos y «Usuarios» solo para el administrador. */
-function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false, veBalance = true): Grupo[] {
+function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false, veBalance = true, vePendientes = false): Grupo[] {
   // La cuenta «planta» (de las líneas) solo registra turnos.
   if (soloPlanta) return [{ titulo: 'Planta', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }] }];
   // El parte diario es el balance del día: solo administrador, producción y gerencia (T1a).
@@ -81,7 +82,9 @@ function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false, ve
     ...ultimo.enlaces,
     ...(esAdmin ? [{ href: '/usuarios', texto: 'Usuarios', icono: 'usuarios' } as Enlace] : []),
   ];
-  return [...conComercial.slice(0, -1), { ...ultimo, enlaces }];
+  const todos = [...conComercial.slice(0, -1), { ...ultimo, enlaces }];
+  // Centro de alarmas (E1): lo que requiere intervención de gerencia, arriba de todo.
+  return vePendientes ? [{ titulo: 'Gerencia', enlaces: [{ href: '/pendientes', texto: 'Pendientes', icono: 'pendientes' } as Enlace] }, ...todos] : todos;
 }
 
 function esActivo(ruta: string, href: string) {
@@ -101,11 +104,11 @@ function Icono({ nombre }: { nombre: keyof typeof ICONOS }) {
 }
 
 /** Menú lateral (computadora): marca la sección en la que está el usuario. */
-export default function Navegacion({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean }) {
+export default function Navegacion({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true, vePendientes = false }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean; vePendientes?: boolean }) {
   const ruta = usePathname();
   return (
     <nav aria-label="Menú principal" className="menu-lateral">
-      {gruposPara(esAdmin, vePrecios, soloPlanta, veBalance).map((g) => (
+      {gruposPara(esAdmin, vePrecios, soloPlanta, veBalance, vePendientes).map((g) => (
         <div key={g.titulo} className="grupo-lateral">
           <span className="titulo-grupo">{g.titulo}</span>
           {g.enlaces.map((e) => {
@@ -124,11 +127,11 @@ export default function Navegacion({ esAdmin = false, vePrecios = false, soloPla
 }
 
 /** Barra inferior (celular): cuatro secciones y «Más», que abre el resto del menú y la cuenta. */
-export function BarraInferior({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true, children }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean; children?: React.ReactNode }) {
+export function BarraInferior({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true, vePendientes = false, children }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean; vePendientes?: boolean; children?: React.ReactNode }) {
   const ruta = usePathname();
   const [abierto, setAbierto] = useState(false);
   useEffect(() => setAbierto(false), [ruta]);
-  const todos = gruposPara(esAdmin, vePrecios, soloPlanta, veBalance).flatMap((g) => g.enlaces);
+  const todos = gruposPara(esAdmin, vePrecios, soloPlanta, veBalance, vePendientes).flatMap((g) => g.enlaces);
   const enBarra = soloPlanta ? ['/planta'] : EN_BARRA;
   const fijos = todos.filter((e) => enBarra.includes(e.href));
   const resto = todos.filter((e) => !enBarra.includes(e.href));

@@ -39,7 +39,7 @@ export default function MarcoPanel({ nombre, permisos, arriba, children }: {
       {salir}
     </div>
   );
-  const menu = { esAdmin: permisos.esAdmin, vePrecios: permisos.vePrecios, soloPlanta: permisos.soloPlanta, veBalance: permisos.veBalance };
+  const menu = { esAdmin: permisos.esAdmin, vePrecios: permisos.vePrecios, soloPlanta: permisos.soloPlanta, veBalance: permisos.veBalance, vePendientes: permisos.vePendientes };
 
   return (
     <div className="panel-con-menu">
