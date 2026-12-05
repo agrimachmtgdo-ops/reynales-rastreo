@@ -222,6 +222,6 @@ Diseño «W3 - mis tareas» (lienzo «WhatsApp comercial» en Subframe), plan W3
 - **Aviso en el panel** (`AvisosTareas`, cada minuto): «Ahora, 15:00: … · Abrir · Posponer 1 h» para las tareas que
   vencieron en las últimas 12 horas; suena una vez (`tarea_avisada`) y sale como notificación del navegador si se
   permitió. Solo con el panel abierto (decisión 5): no hay avisos al celular.
-- **Migración `20270504000100_tareas_w3c`** (tabla `tareas_comerciales`, funciones `tarea_*`, disparador
+- **Migración `20270505000100_tareas_w3c`** (tabla `tareas_comerciales`, funciones `tarea_*`, disparador
   `tareas_desde_cotizacion`); reversión en `supabase/revertir/` (se detiene si hay tareas del equipo; la fecha de cada
-  cotización se queda). Prueba `supabase/tests/214_tareas_w3c.sql`.
+  cotización se queda). Prueba `supabase/tests/215_tareas_w3c.sql`.

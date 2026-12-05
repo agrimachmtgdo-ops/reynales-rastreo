@@ -10,7 +10,7 @@
 -- * El aviso es solo en el panel (decisión 5): tarea_avisada marca que el aviso ya se mostró.
 --
 -- No borra ni cambia datos existentes (solo crea tareas para las cotizaciones abiertas con seguimiento).
--- Reversión: supabase/revertir/20270504000100_tareas_w3c.sql
+-- Reversión: supabase/revertir/20270505000100_tareas_w3c.sql
 set search_path = public, extensions;
 
 -- ── Tabla ───────────────────────────────────────────────────────────────────────────────────

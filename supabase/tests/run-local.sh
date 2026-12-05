@@ -65,9 +65,10 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270429000100_paradas_oee_t2c.sql ]] && continue
   [[ "$f" == *20270430000100_prospectos_w3a.sql ]] && continue
   [[ "$f" == *20270503000100_whatsapp_w3b.sql ]] && continue
-  [[ "$f" == *20270504000100_tareas_w3c.sql ]] && continue
+  [[ "$f" == *20270505000100_tareas_w3c.sql ]] && continue
   [[ "$f" == *20270501000100_conteo_silos_t3a.sql ]] && continue
   [[ "$f" == *20270502000100_mantenimiento_t3b.sql ]] && continue
+  [[ "$f" == *20270504000100_arreglos_t3c.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1049,16 +1050,26 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270503000100_whatsapp_w3b.sql 2>/dev/null
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_clasificar', 'wa_archivar', 'wa_archivar_inactivas', 'wa_unir_por_contacto', 'cliente_contacto_guardar')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select cliente_id is not null from public.wa_conversaciones where telefono = '59170099887'" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270503000100_whatsapp_w3b.sql
+echo "→ T3c arreglos: tolerancia por etapa fuera, retenido al anular, aviso de PIN desbloqueado"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.etapas_planta where tolerancia_pct is not null" > /tmp/t3c_tol
+"${PSQL[@]}" -d "$DB" -f migrations/20270504000100_arreglos_t3c.sql
+"${PSQL[@]}" -d "$DB" -f tests/214_arreglos_t3c.sql
+echo "→ ida y vuelta de la reversión de T3c (vuelve la columna con sus valores)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270504000100_arreglos_t3c.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.etapas_planta where tolerancia_pct is not null" | grep -qx "$(cat /tmp/t3c_tol)"
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('pin_desbloqueado_turno', 'trg_retenido_al_anular')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270504000100_arreglos_t3c.sql
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t3c"
 echo "→ W3c tareas de seguimiento comercial"
 "${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set proximo_seguimiento = now() - interval '1 day', comercial_id = coalesce(comercial_id, (select id from public.usuarios where nombre = 'Isabel Paredes')) where id = (select id from public.cotizaciones where estado in ('borrador', 'pendiente_aprobacion', 'enviada') order by creado_en limit 1)"
-"${PSQL[@]}" -d "$DB" -f migrations/20270504000100_tareas_w3c.sql
-"${PSQL[@]}" -d "$DB" -f tests/214_tareas_w3c.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270505000100_tareas_w3c.sql
+"${PSQL[@]}" -d "$DB" -f tests/215_tareas_w3c.sql
 echo "→ ida y vuelta de la reversión de W3c (se detiene con tareas del equipo)"
-if "${PSQL[@]}" -d "$DB" -f revertir/20270504000100_tareas_w3c.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con tareas"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20270505000100_tareas_w3c.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con tareas"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -c "delete from public.tareas_comerciales where origen <> 'cotizacion' or estado = 'hecha'"
-"${PSQL[@]}" -d "$DB" -f revertir/20270504000100_tareas_w3c.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270505000100_tareas_w3c.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.tareas_comerciales') is null" | grep -qx t
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname like 'tarea%'" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_trigger where tgname = 'tareas_desde_cotizacion'" | grep -qx 0
-"${PSQL[@]}" -d "$DB" -f migrations/20270504000100_tareas_w3c.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270505000100_tareas_w3c.sql
 echo "✔ Todas las pruebas pasaron"

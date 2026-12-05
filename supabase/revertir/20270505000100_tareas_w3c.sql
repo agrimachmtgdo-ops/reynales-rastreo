@@ -1,4 +1,4 @@
--- Reversión de 20270504000100_tareas_w3c.sql.
+-- Reversión de 20270505000100_tareas_w3c.sql.
 -- Se detiene si el equipo ya cargó o cerró tareas (manuales, hechas o canceladas a mano): solo se pueden
 -- quitar las que la migración copió de las cotizaciones, porque su fecha sigue en cada cotización.
 set search_path = public, extensions;
