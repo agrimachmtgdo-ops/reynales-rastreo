@@ -1,4 +1,4 @@
--- Reversión de 20270503000100_arreglos_t3c.sql. Vuelve etapas_planta.tolerancia_pct con sus valores guardados.
+-- Reversión de 20270504000100_arreglos_t3c.sql. Vuelve etapas_planta.tolerancia_pct con sus valores guardados.
 -- Los sacos retenidos ya descontados por anulaciones quedan como están.
 drop function if exists public.pin_desbloqueado_turno(uuid);
 drop trigger if exists eventos_turno_retenido_al_anular on public.eventos_turno;

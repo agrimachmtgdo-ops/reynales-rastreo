@@ -6,7 +6,7 @@
 --     sus sacos de unidades_retenidas; si era la última limpieza de la línea, vuelve a juntar sacos hasta completar.
 --  3. Aviso en el turno cuando a su jefe le desbloquearon el PIN en las últimas 24 horas (quién y cuándo).
 --
--- Reversible: revertir/20270503000100_arreglos_t3c.sql (vuelve la columna con sus valores).
+-- Reversible: revertir/20270504000100_arreglos_t3c.sql (vuelve la columna con sus valores).
 
 -- 1 ---------------------------------------------------------------------------
 create table public.respaldo_tolerancia_etapas (

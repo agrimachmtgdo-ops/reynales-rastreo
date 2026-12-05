@@ -64,9 +64,10 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270428000100_alergenos_t2b.sql ]] && continue
   [[ "$f" == *20270429000100_paradas_oee_t2c.sql ]] && continue
   [[ "$f" == *20270430000100_prospectos_w3a.sql ]] && continue
+  [[ "$f" == *20270503000100_whatsapp_w3b.sql ]] && continue
   [[ "$f" == *20270501000100_conteo_silos_t3a.sql ]] && continue
   [[ "$f" == *20270502000100_mantenimiento_t3b.sql ]] && continue
-  [[ "$f" == *20270503000100_arreglos_t3c.sql ]] && continue
+  [[ "$f" == *20270504000100_arreglos_t3c.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1037,14 +1038,25 @@ echo "→ ida y vuelta de la reversión de T3b"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('tareas_mantenimiento', 'mantenimientos_hechos')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('minutos_marcha_linea', 'estado_tarea_mantenimiento', 'mantenimiento_planta', 'mantenimiento_vencido_linea', 'historial_mantenimiento', 'paradas_planificadas_equipo', 'guardar_tarea_mantenimiento', 'registrar_mantenimiento')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -f migrations/20270502000100_mantenimiento_t3b.sql
+echo "→ W3b contactos del cliente, unión automática por número, clasificar y archivar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270503000100_whatsapp_w3b.sql
+"${PSQL[@]}" -d "$DB" -f tests/213_whatsapp_w3b.sql
+echo "→ ida y vuelta de la reversión de W3b (se detiene con contactos cargados; las uniones quedan)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270503000100_whatsapp_w3b.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con contactos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.clientes_contactos where origen <> 'catalogo'"
+"${PSQL[@]}" -d "$DB" -f revertir/20270503000100_whatsapp_w3b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.clientes_contactos') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_clasificar', 'wa_archivar', 'wa_archivar_inactivas', 'wa_unir_por_contacto', 'cliente_contacto_guardar')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select cliente_id is not null from public.wa_conversaciones where telefono = '59170099887'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270503000100_whatsapp_w3b.sql
 echo "→ T3c arreglos: tolerancia por etapa fuera, retenido al anular, aviso de PIN desbloqueado"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.etapas_planta where tolerancia_pct is not null" > /tmp/t3c_tol
-"${PSQL[@]}" -d "$DB" -f migrations/20270503000100_arreglos_t3c.sql
-"${PSQL[@]}" -d "$DB" -f tests/213_arreglos_t3c.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270504000100_arreglos_t3c.sql
+"${PSQL[@]}" -d "$DB" -f tests/214_arreglos_t3c.sql
 echo "→ ida y vuelta de la reversión de T3c (vuelve la columna con sus valores)"
-"${PSQL[@]}" -d "$DB" -f revertir/20270503000100_arreglos_t3c.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270504000100_arreglos_t3c.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.etapas_planta where tolerancia_pct is not null" | grep -qx "$(cat /tmp/t3c_tol)"
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('pin_desbloqueado_turno', 'trg_retenido_al_anular')" | grep -qx 0
-"${PSQL[@]}" -d "$DB" -f migrations/20270503000100_arreglos_t3c.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270504000100_arreglos_t3c.sql
 "${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t3c"
 echo "✔ Todas las pruebas pasaron"
