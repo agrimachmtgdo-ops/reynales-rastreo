@@ -6730,3 +6730,34 @@ button.pros-paso-item:hover { background: var(--crema); }
   .pros-contactos li > :nth-child(2), .pros-contactos li > :nth-child(3), .pros-contactos li > :nth-child(4) { grid-column: 1; }
   .pros-ventana { position: fixed; left: 4vw; right: 4vw; top: auto; bottom: 16px; width: auto; }
 }
+
+/* T3a — conteo de silos (diseño «Turnos T3a - conteo de silos») */
+.cs-progreso { align-self: center; font-size: 13px; padding: 6px 14px; }
+.cs-aviso { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 12px 16px; border-radius: 10px; background: #fff8e1; border: 1px solid #f0d98a; color: #5c4300; }
+.cs-aviso a { font-weight: 700; color: #8a5a00; }
+.cs-reja { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.cs-tarjeta { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cs-formulario { display: flex; flex-direction: column; gap: 16px; }
+.cs-tabla td small, .cs-tabla td label { display: block; }
+.cs-tabla td small { color: var(--gris); font-size: 12.5px; margin-top: 2px; }
+.cs-tabla td.rojo, .cs-lateral .rojo, .cs-linea-balance .rojo { color: #a3261b; }
+.cs-fila-ajuste { background: #fdf6f5; }
+.cs-kg { width: 130px; text-align: right; font-variant-numeric: tabular-nums; }
+.cs-firma { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+.cs-firma label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.cs-lateral { display: flex; flex-direction: column; gap: 16px; }
+.cs-lateral h2 { margin: 0 0 8px; font-size: 16px; }
+.cs-ajuste { display: flex; flex-direction: column; gap: 10px; border-left: 4px solid #a3261b; }
+.cs-ajuste label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.cs-ajuste-cifra { margin: 0; font-size: 15px; }
+.cs-ajuste-cifra strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.cs-reparto { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cs-reparto li { display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 8px; background: #f4f6f5; font-variant-numeric: tabular-nums; }
+.cs-balance { display: flex; flex-direction: column; gap: 8px; }
+.cs-balance-fila { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--borde); font-variant-numeric: tabular-nums; }
+.cs-linea-balance { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: #f4f6f5; }
+@media (max-width: 900px) {
+  .cs-reja { grid-template-columns: 1fr; }
+  .cs-firma { grid-template-columns: 1fr; }
+  .cs-kg { width: 100%; }
+}

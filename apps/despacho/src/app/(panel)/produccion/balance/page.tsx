@@ -7,6 +7,7 @@ import { ESTADO_TURNO, fechaLarga, kgTexto } from '@/lib/turnos';
 import { SEMAFORO, cifrasRendimiento, diferenciaReferencia, pct, type Balance, type Semaforo } from '@/lib/balance';
 import { textoSemana, type DiaSemana } from '@/lib/balanceOficial';
 import { claseOee, pctOee, type Oee } from '@/lib/oee';
+import { kgConSigno, type ConteoSemana } from '@/lib/conteoSilos';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,7 +46,12 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
   const linea = lineas.find((l) => l.id === sp.linea) ?? lineas[0];
   const url = (cambios: Record<string, string>) => `/produccion/balance?${new URLSearchParams({ linea: linea?.id ?? '', fecha, vista, ...cambios })}`;
 
-  const { data, error } = linea ? await supabase.rpc('balance_oficial', { p_linea: linea.id, p_fecha: fecha, p_periodo: vista }) : { data: null, error: null };
+  const [{ data, error }, { data: conteoData }] = await Promise.all([
+    linea ? supabase.rpc('balance_oficial', { p_linea: linea.id, p_fecha: fecha, p_periodo: vista }) : Promise.resolve({ data: null, error: null }),
+    // T3a: el ajuste del conteo de silos de la semana va como línea propia (si la migración no está, no se muestra).
+    vista === 'semana' ? supabase.rpc('conteo_silos', { p_fecha: fecha }) : Promise.resolve({ data: null }),
+  ]);
+  const conteo = conteoData as ConteoSemana | null;
   const o = data as OficialDia | OficialSemana | null;
   const b = o?.balance ?? null;
 
@@ -128,6 +134,13 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
               );
             })}
           </div>
+          {conteo && conteo.total > 0 && (
+            <div className="cs-linea-balance">
+              <span><strong>Ajuste de inventario</strong> · conteo de silos ({conteo.contados} de {conteo.total} contados{conteo.por_aprobar ? `, ${conteo.por_aprobar} por aprobar` : ''})</span>
+              <strong className={Number(conteo.ajuste_kg) < 0 ? 'rojo' : undefined}>{kgConSigno(conteo.ajuste_kg)}</strong>
+              <Link href="/produccion/silos">Ver conteo</Link>
+            </div>
+          )}
           {excl.length > 0 && <p className="ayuda">Fuera de la cifra de la semana: {excl.map((f) => fechaLarga(f)).join(', ')}. Corrija sus datos (humedad, consumo o duplicados) para que entren.</p>}
         </div>
         <div className="tarjeta bl-tabla-tarjeta">
