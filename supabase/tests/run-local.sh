@@ -79,6 +79,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270519000100_contrato_w5b.sql ]] && continue
   [[ "$f" == *20270520000100_centro_alarmas.sql ]] && continue
   [[ "$f" == *20270521000100_centro_alarmas_e2.sql ]] && continue
+  [[ "$f" == *20270527000100_centro_alarmas_e3.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1202,4 +1203,11 @@ echo "→ Parada con hora de inicio libre (ida y vuelta)"
 "${PSQL[@]}" -d "$DB" -f revertir/20270526000100_parada_inicio_libre.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%antes de que se abriera%' from pg_proc where proname = 'validar_parada'" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270526000100_parada_inicio_libre.sql
+echo "→ Centro de alarmas E3 (avisos al celular, silencio, tiempo de respuesta)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270527000100_centro_alarmas_e3.sql
+"${PSQL[@]}" -d "$DB" -f tests/235_centro_alarmas_e3.sql
+echo "→ ida y vuelta de la reversión de E3 (vuelve a E2)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270527000100_centro_alarmas_e3.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.alarma_push') is null and not exists (select 1 from pg_proc where proname = 'alarmas_en_silencio') and not (public.alarmas_campana() is not null and public.alarmas_campana() ? 'silencio')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270527000100_centro_alarmas_e3.sql
 echo "✔ Todas las pruebas pasaron"
