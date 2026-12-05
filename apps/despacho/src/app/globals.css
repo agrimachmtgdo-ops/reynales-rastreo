@@ -6561,6 +6561,7 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 @media (max-width: 760px) {
   .oee-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pl-horas-parada input { font-size: 20px; }
+}
 /* ── W3a · Prospectos (diseño «W3 - prospectos lista» y «W3 - ficha del prospecto») ───────────── */
 .pros-pagina { display: flex; flex-direction: column; gap: 16px; }
 .pros-pagina h1 { margin: 0; font-size: 26px; color: var(--tinta); }
@@ -6772,6 +6773,7 @@ button.pros-paso-item:hover { background: var(--crema); }
 @media (max-width: 900px) {
   .mt-campos { grid-template-columns: 1fr; }
   .mt-barra { max-width: none; }
+}
 /* ── W3b · Clasificar conversaciones (diseño «W3 - clasificar conversaciones») y contactos del cliente ── */
 .cla-pagina { display: flex; flex-direction: column; gap: 16px; }
 .cla-pagina h1 { margin: 0; font-size: 26px; color: var(--tinta); }
