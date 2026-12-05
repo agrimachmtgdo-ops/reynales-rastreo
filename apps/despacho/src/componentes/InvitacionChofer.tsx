@@ -70,7 +70,7 @@ export default function InvitacionChofer({ nombreChofer, telefonoChofer, codigoM
           : '1) Instale la app de rastreo que le enviaremos (archivo APK).',
         '   Si el teléfono dice "bloqueado por seguridad", toque Configuración y active "Permitir de esta fuente". Si aparece Play Protect, toque "Instalar de todas formas".',
         `2) Abra la app y escriba este código: ${codigo} (vence el ${formatoHora(vence)}).`,
-        '3) Permita la ubicación "Todo el tiempo" y quite el ahorro de batería para la app.',
+        '3) Permita la ubicación "Todo el tiempo" (en iPhone: "Siempre") y quite el ahorro de batería para la app.',
         'La app solo registra su ubicación entre "Iniciar viaje" y "Entregado". Ante cualquier duda, responda a este mensaje.',
       ].join('\n')
     : '';
