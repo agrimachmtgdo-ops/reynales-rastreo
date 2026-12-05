@@ -8,6 +8,7 @@ import { guardarBalanceLinea, guardarJefeTurno, guardarPlanta, guardarTeorico } 
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { desbloquearPin } from '@/app/planta/acciones';
 import { DESTINO_MERMA, MEDICION, TIPO_SILO, type SeccionPlanta } from './secciones';
+import LimpiezaAlergenos, { type PasoLimpieza } from './LimpiezaAlergenos';
 import SeccionProveedores, { type Proveedor, type TipoProveedor } from './Proveedores';
 
 export const dynamic = 'force-dynamic';
@@ -65,6 +66,8 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
   ]);
   // T1b: rendimiento teórico por producto (consulta aparte: si falta la migración, el catálogo sigue andando).
   const { data: teo, error: errTeo } = await supabase.from('productos').select('id, rendimiento_teorico_kg_t').not('rendimiento_teorico_kg_t', 'is', null);
+  // T2b: pasos de la limpieza de alérgenos (si falta la migración, no se muestra el bloque).
+  const { data: pasosData, error: errPasos } = await supabase.from('pasos_limpieza_alergeno').select('id, orden, texto, activo').order('orden').order('texto');
   const teorico = new Map(((teo ?? []) as { id: string; rendimiento_teorico_kg_t: number }[]).map((x) => [x.id, Number(x.rendimiento_teorico_kg_t)]));
   const sinMigracion = !!lin.error;
   const sinProveedores = !!prov.error || !!tip.error;
@@ -277,6 +280,10 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
             </details>
           )}
 
+          {seccion === 'lineas' && !errPasos && (
+            <LimpiezaAlergenos pasos={(pasosData ?? []) as PasoLimpieza[]} edita={permisos.apruebaTurnos}
+              lineas={lineas.filter((l) => l.activo) as unknown as { id: string; nombre: string; sacos_retenidos_alergeno?: number | null }[]} />
+          )}
           {seccion === 'lineas' ? (
             lineas.map((l) => {
               const suyas = etapas.filter((e) => e.linea_id === l.id);

@@ -242,3 +242,27 @@ export async function guardarAjustesRecepcion(_: Resultado | null, f: FormData):
   revalidatePath('/produccion/recepciones/nueva');
   return { ok: true, mensaje: 'Ajustes guardados. Las entradas nuevas ya los usan.' };
 }
+
+/** T2b: paso de la limpieza de alérgenos (producción o el administrador). */
+export async function guardarPasoLimpieza(id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const t = texto(f, 'texto');
+  if (!t || t.length < 3 || t.length > 120) return { ok: false, mensaje: 'Escriba el paso (3 a 120 letras).', campo: 'texto', errorCampo: 'De 3 a 120 letras.' };
+  const orden = numero(f, 'orden');
+  if (orden !== null && (!Number.isInteger(orden) || orden < 0 || orden > 999)) return { ok: false, mensaje: 'El orden es un número entero.', campo: 'orden', errorCampo: 'Número entero.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_paso_limpieza', { p_id: id, p_texto: t, p_orden: orden, p_activo: id ? casilla(f, 'activo') : true });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: id ? 'Paso guardado.' : 'Paso agregado.' };
+}
+
+/** T2b: sacos que van al lote retenido después de una limpieza de alérgeno. */
+export async function guardarSacosRetenidos(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const n = numero(f, 'sacos');
+  if (n === null || !Number.isInteger(n) || n < 0 || n > 200) return { ok: false, mensaje: 'Escriba de 0 a 200 sacos.', campo: 'sacos', errorCampo: 'De 0 a 200.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_sacos_retenidos', { p_linea: lineaId, p_sacos: n });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: 'Sacos retenidos guardados.' };
+}
