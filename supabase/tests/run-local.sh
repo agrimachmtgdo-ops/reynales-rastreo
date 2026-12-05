@@ -127,6 +127,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270327000100_parte_diario.sql ]] && continue
   [[ "$f" == *20270328000100_tipos_recepcion.sql ]] && continue
   [[ "$f" == *20270524000100_metas_recepcion.sql ]] && continue
+  [[ "$f" == *20270525000100_aflatoxina_opcional.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -1189,4 +1190,9 @@ echo "→ ida y vuelta de la reversión de metas de recepción"
 "${PSQL[@]}" -d "$DB" -f revertir/20270524000100_metas_recepcion.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from pg_proc where proname in ('metas_recepcion','fijar_metas_recepcion')) and not exists (select 1 from public.configuracion where clave like 'meta_recepcion_%')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270524000100_metas_recepcion.sql
+echo "→ Aflatoxinas de la soya: una muestra por lote y opcional (ida y vuelta)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270525000100_aflatoxina_opcional.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from public.productos where nombre = 'Soya en grano' and producto_base_id is null and muestreo_tres_etapas)" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f revertir/20270525000100_aflatoxina_opcional.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270525000100_aflatoxina_opcional.sql
 echo "✔ Todas las pruebas pasaron"
