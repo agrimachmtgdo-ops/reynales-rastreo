@@ -8,6 +8,7 @@ import { esTipoDocumento } from '@/lib/comercial';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { Descuento } from '@/lib/cotizaciones';
 import { asegurarProformaPdf } from '@/lib/pdf/proformaServidor';
+import { asegurarContrato, contratoVigente, guardarPdfContrato } from '@/lib/pdf/contratoServidor';
 
 /** Flujo comercial V1a · acciones de las cotizaciones (= proformas) y de la configuración comercial. */
 
@@ -123,8 +124,9 @@ export async function aprobarCotizacion(id: string, _: Resultado | null, f: Form
   // Hora de La Paz (UTC−4, sin horario de verano).
   const { error } = await supabase.rpc('aprobar_cotizacion', { p_id: id, p_tipo: tipo, p_nota: nota, p_fecha: `${fecha}T${hora}:00-04:00` });
   if (error) return { ok: false, mensaje: amable(error.message) };
+  const k = await asegurarContrato(id);
   refrescar(id);
-  return { ok: true, mensaje: 'Cotización aprobada. Ya puede generar el pedido.' };
+  return { ok: true, mensaje: `Cotización aprobada.${k.ok ? textoContrato(k.firmaAutomatica) : ` (El contrato no se generó: ${k.mensaje})`}` };
 }
 
 export async function perderCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
@@ -342,4 +344,112 @@ export async function enviarProformaWhatsApp(id: string, _: Resultado | null, f:
     ok: true,
     mensaje: data.aviso ?? (data.modo === 'plantilla' ? 'Enviada con la plantilla aprobada por Meta.' : 'Enviada con el PDF y los botones.'),
   };
+}
+
+// ---------------------------------------------------------------------------
+// W5a · Contrato: generar, firmar por Reynales (PIN), anular; firmantes y reglas
+// ---------------------------------------------------------------------------
+const textoContrato = (auto: boolean) => (auto ? ' El contrato quedó generado y firmado por Reynales (precio de lista o mayor).' : ' El contrato quedó generado: falta la firma de Reynales con PIN.');
+const errorContrato = (m: string) => (m.includes('Could not find') || m.includes('does not exist') ? 'Falta aplicar en Supabase la migración del contrato (W5a).' : m);
+
+export async function generarContrato(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+  const r = await asegurarContrato(id);
+  if (!r.ok) return { ok: false, mensaje: r.mensaje };
+  refrescar(id);
+  return { ok: true, mensaje: r.nuevo ? `Listo.${textoContrato(r.firmaAutomatica)}` : 'El contrato ya estaba generado.' };
+}
+
+export async function firmarContrato(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const pin = texto(f, 'pin') ?? '';
+  if (!/^\d{4}$/.test(pin)) return { ok: false, mensaje: 'Escriba su PIN de 4 números.', campo: 'pin', errorCampo: '4 números.' };
+  const k = await contratoVigente(id);
+  if (!k) return { ok: false, mensaje: 'Todavía no hay contrato para firmar.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('firmar_contrato_reynales', { p_contrato: k.id, p_pin: pin });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  const r = data as { estado: string; quedan?: number; hasta?: string };
+  if (r.estado === 'pin_incorrecto') {
+    return { ok: false, mensaje: `PIN incorrecto. ${r.quedan === 1 ? 'Le queda 1 intento' : `Le quedan ${r.quedan} intentos`} antes del bloqueo de 15 minutos.`, campo: 'pin' };
+  }
+  if (r.estado === 'bloqueado') {
+    const hora = r.hasta ? new Date(r.hasta).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+    return { ok: false, mensaje: `Firma bloqueada por intentos fallidos${hora ? ` hasta las ${hora}` : ''}.` };
+  }
+  if (r.estado === 'sin_firma') return { ok: false, mensaje: 'Primero cargue la imagen de su firma en Cotizaciones → Firmantes.' };
+  if (r.estado === 'sin_pin') return { ok: false, mensaje: 'Primero defina su PIN en Cotizaciones → Firmantes.' };
+  const firmado = await contratoVigente(id);
+  if (firmado) await guardarPdfContrato(firmado);
+  refrescar(id);
+  return { ok: true, mensaje: 'Contrato firmado por Reynales.' };
+}
+
+export async function anularContrato(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Anote el motivo.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  const k = await contratoVigente(id);
+  if (!k) return { ok: false, mensaje: 'No hay contrato vigente.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_contrato', { p_contrato: k.id, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  refrescar(id);
+  return { ok: true, mensaje: 'Contrato anulado. Puede generar uno nuevo con los datos actuales.' };
+}
+
+const refrescarFirmantes = () => revalidatePath('/pedidos/cotizaciones/firmantes');
+
+export async function guardarFirmante(rol: 'titular' | 'suplente', _: Resultado | null, f: FormData): Promise<Resultado> {
+  const usuario = texto(f, 'usuario');
+  const nombre = texto(f, 'nombre');
+  const cargo = texto(f, 'cargo');
+  if (!usuario) return { ok: false, mensaje: 'Elija el usuario del panel.', campo: 'usuario', errorCampo: 'Dato obligatorio.' };
+  if (!nombre || nombre.length < 3) return { ok: false, mensaje: 'Anote el nombre completo.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
+  if (!cargo || cargo.length < 3) return { ok: false, mensaje: 'Anote el cargo.', campo: 'cargo', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_firmante', { p_rol: rol, p_usuario: usuario, p_nombre: nombre, p_cargo: cargo, p_activo: f.get('activo') !== 'no' });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  refrescarFirmantes();
+  return { ok: true, mensaje: rol === 'titular' ? 'Titular guardado.' : 'Suplente guardado.' };
+}
+
+/** Imagen de la firma (PNG en base64, dibujada en pantalla o subida). */
+export async function guardarImagenFirma(firmante: string, pngBase64: string): Promise<{ ok: boolean; mensaje: string }> {
+  const limpio = pngBase64.replace(/^data:image\/png;base64,/, '');
+  if (limpio.length > 420000) return { ok: false, mensaje: 'La imagen pesa más de 300 KB.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_firma_firmante', { p_firmante: firmante, p_png_base64: limpio });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  refrescarFirmantes();
+  return { ok: true, mensaje: 'Firma guardada. Solo se usa dentro de los contratos.' };
+}
+
+export async function guardarPinFirmante(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const actual = texto(f, 'actual');
+  const nuevo = texto(f, 'nuevo') ?? '';
+  const repetir = texto(f, 'repetir') ?? '';
+  if (!/^\d{4}$/.test(nuevo)) return { ok: false, mensaje: 'El PIN tiene 4 números.', campo: 'nuevo', errorCampo: '4 números.' };
+  if (nuevo !== repetir) return { ok: false, mensaje: 'Los dos PIN no coinciden.', campo: 'repetir', errorCampo: 'No coincide.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('fijar_pin_firmante', { p_pin_actual: actual, p_pin_nuevo: nuevo });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  if (data === false) return { ok: false, mensaje: 'El PIN actual no es correcto. Tras 3 errores se bloquea 15 minutos.', campo: 'actual' };
+  refrescarFirmantes();
+  return { ok: true, mensaje: 'PIN guardado. Nadie más lo conoce: si lo olvida, el administrador lo borra y usted pone uno nuevo.' };
+}
+
+export async function quitarPinFirmante(firmante: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('quitar_pin_firmante', { p_firmante: firmante });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  refrescarFirmantes();
+  return { ok: true, mensaje: 'PIN borrado. El firmante debe definir uno nuevo.' };
+}
+
+export async function guardarReglasContrato(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_reglas_contrato', {
+    p_firma_automatica: f.get('firma_automatica') === 'si', p_recordatorio_horas: null, p_original_papel: f.get('original_papel') === 'si',
+  });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  refrescarFirmantes();
+  return { ok: true, mensaje: 'Reglas de firma guardadas.' };
 }

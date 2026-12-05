@@ -73,6 +73,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270507000100_codigo_lote_unico.sql ]] && continue
   [[ "$f" == *20270508000100_proforma_pdf_w4a.sql ]] && continue
   [[ "$f" == *20270509000100_proforma_whatsapp_w4b.sql ]] && continue
+  [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1116,4 +1117,14 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270509000100_proforma_whatsapp_w4b.sql 2>
 "${PSQL[@]}" -d "$DB" -tA -c "select pg_get_constraintdef(oid) like '%whatsapp%' from pg_constraint where conname = 'cotizaciones_aprobacion_tipo_check'" | grep -qx f
 "${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%ya está registrado%' from pg_proc where proname = 'registrar_proforma_emitida'" | grep -qx f
 "${PSQL[@]}" -d "$DB" -f migrations/20270509000100_proforma_whatsapp_w4b.sql
+echo "→ W5a contrato con huella y firma de Reynales"
+"${PSQL[@]}" -d "$DB" -f migrations/20270516000100_contrato_w5a.sql
+"${PSQL[@]}" -d "$DB" -f tests/231_contrato_w5a.sql
+echo "→ ida y vuelta de la reversión de W5a (se detiene con contratos)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270516000100_contrato_w5a.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con contratos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.contratos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270516000100_contrato_w5a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.contratos') is null and to_regclass('public.firmantes_secretos') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('emitir_contrato', 'verificar_contrato')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270516000100_contrato_w5a.sql
 echo "✔ Todas las pruebas pasaron"
