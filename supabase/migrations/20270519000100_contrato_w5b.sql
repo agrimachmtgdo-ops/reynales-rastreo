@@ -7,7 +7,7 @@
 --   lee el QR de la foto y avisa si no coincide).
 -- • La copia final (PDF con ambas firmas y la hoja de constancia) se envía sola por el mismo WhatsApp (cron cada minuto).
 -- • «Contrato firmado por ambas partes» para generar el pedido también se cumple con el contrato firmado aquí.
--- Reversión: supabase/revertir/20270518000100_contrato_w5b.sql
+-- Reversión: supabase/revertir/20270519000100_contrato_w5b.sql
 set search_path = public, extensions;
 
 -- ── Datos de la firma del cliente en el contrato ──────────────────────────────────────────────

@@ -1,4 +1,4 @@
--- Reversión de 20270518000100_contrato_w5b. Se detiene si algún cliente ya firmó por este medio (no se pierden firmas).
+-- Reversión de 20270519000100_contrato_w5b. Se detiene si algún cliente ya firmó por este medio (no se pierden firmas).
 set search_path = public, extensions;
 do $$
 begin

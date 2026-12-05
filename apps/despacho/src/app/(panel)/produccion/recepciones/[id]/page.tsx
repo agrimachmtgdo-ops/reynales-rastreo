@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { formatoHora } from '@/lib/tipos';
-import { espera, estadoRecepcion, kg, pct, type Recepcion } from '@/lib/recepciones';
+import { COLUMNA_RUBRO, espera, estadoRecepcion, kg, NOMBRE_RUBRO, pct, RUBROS, textoGrado, type Recepcion } from '@/lib/recepciones';
 import { TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { anularRecepcion, rechazarAditivo } from '../acciones';
@@ -20,11 +20,11 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
   const [{ data: permisos }, { data }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('recepciones_planta')
-      .select('*, proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado), registro:usuarios!recepciones_planta_registrado_por_fkey(nombre), anulo:usuarios!recepciones_planta_anulada_por_fkey(nombre)')
+      .select('*, proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado), registro:usuarios!recepciones_planta_registrado_por_fkey(nombre), anulo:usuarios!recepciones_planta_anulada_por_fkey(nombre), autorizo:usuarios!recepciones_planta_decision_autoriza_fkey(nombre)')
       .eq('id', id).maybeSingle(),
   ]);
   if (!data) notFound();
-  const r = data as unknown as Recepcion & { registro: { nombre: string } | null; anulo: { nombre: string } | null };
+  const r = data as unknown as Recepcion & { registro: { nombre: string } | null; anulo: { nombre: string } | null; autorizo: { nombre: string } | null };
   const { data: movs } = r.lote_id ? await supabase.from('movimientos_lote')
     .select('id, tipo, kg, motivo, creado_en, usuario:usuarios!movimientos_lote_registrado_por_fkey(nombre)')
     .eq('lote_id', r.lote_id).order('creado_en') : { data: [] };
@@ -32,9 +32,14 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
   const anulada = !!r.anulada_en;
   // Camión en planta (o entrada anulada antes de pesar la tara): todavía sin tara, neto ni lote.
   const abierta = r.estado === 'en_planta';
+  // Camión rechazado en la salida: sin lote ni inventario.
+  const rechazada = r.estado === 'rechazada';
+  const sinLote = abierta || rechazada;
+  const fila = r as unknown as Record<string, unknown>;
+  const OLOR: Record<string, string> = { normal: 'Normal', moho: 'Moho', otro: 'Otro (anormal)' };
   const entrada = r.entrada_en ?? r.fecha;
   const alertas = r.alertas_salida ?? [];
-  const usado = !anulada && r.estado !== 'en_planta' && Number(r.lote?.saldo_kg) !== Number(r.neto_kg);
+  const usado = !anulada && !sinLote && Number(r.lote?.saldo_kg) !== Number(r.neto_kg);
   const aditivo = r.tipo === 'aditivo';
   const est = estadoRecepcion(r);
   const rechazado = est.texto === 'Rechazado';
@@ -44,7 +49,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
           <p className="rp-migas"><Link href="/produccion/recepciones">Producción › Recepciones</Link> › <span>{r.lote?.codigo ?? r.placa}</span></p>
-          <h1>{abierta ? `Camión ${r.placa}` : `Recepción ${r.lote?.codigo}`} {(anulada || aditivo || abierta) && <span className={`rp-pildora ${est.clase}`}>{est.texto}</span>}</h1>
+          <h1>{sinLote ? `Camión ${r.placa}` : `Recepción ${r.lote?.codigo}`} {(anulada || aditivo || sinLote) && <span className={`rp-pildora ${est.clase}`}>{est.texto}</span>}</h1>
           <p className="rp-bajada">{r.producto?.nombre} · {r.proveedor?.nombre} · {formatoHora(r.fecha)}</p>
         </div>
         <div className="rp-acciones no-imprimir">
@@ -54,6 +59,8 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
       </div>
       {abierta && !anulada && <div role="status" className="rp-aviso">En planta desde hace {espera(entrada)}: falta pesar la tara. El lote se crea al cerrar la salida.</div>}
       {nueva && !anulada && !abierta && <div role="status" className="mensaje-ok">Recepción cerrada: el lote {r.lote?.codigo} entró con {kg(r.neto_kg)}{aditivo ? ' en cuarentena. Registre su análisis para liberarlo.' : '.'}</div>}
+      {rechazada && <div className="mensaje-error">Rechazado en la salida{r.salida_en ? ` el ${formatoHora(r.salida_en)}` : ''}{r.autorizo ? `, autorizó ${r.autorizo.nombre}` : ''}: {r.decision_motivo}. No se creó lote ni inventario.</div>}
+      {r.decision === 'condicion' && <div role="status" className="rp-aviso">Aceptado con condición{r.autorizo ? ` (autorizó ${r.autorizo.nombre})` : ''}: {r.decision_motivo}</div>}
       {anulada && <div className="mensaje-error">Anulada el {formatoHora(r.anulada_en)}{r.anulo ? ` por ${r.anulo.nombre}` : ''}: {r.motivo_anulacion}</div>}
 
       <div className="rp-dos">
@@ -75,7 +82,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
             <h2 className="rp-paso"><span className="rp-num oro">2</span><span><strong>Pesos de báscula</strong></span></h2>
             <dl className="ficha-datos">
               <div><dt>Bruto</dt><dd>{kg(r.bruto_kg)}</dd></div>
-              <div><dt>Tara</dt><dd>{abierta ? 'Falta: se pesa a la salida' : kg(r.tara_kg)}</dd></div>
+              <div><dt>Tara</dt><dd>{abierta ? 'Falta: se pesa a la salida' : rechazada && r.tara_kg == null ? 'No se pesó (rechazado)' : kg(r.tara_kg)}</dd></div>
               <div><dt>Neto físico</dt><dd><strong>{kg(r.neto_kg)}</strong></dd></div>
             </dl>
             {alertas.length > 0 && (
@@ -88,18 +95,28 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
           <section className="rp-tarjeta">
             <h2 className="rp-paso"><span className="rp-num cafe">3</span><span><strong>Calidad y destino</strong></span></h2>
             <dl className="ficha-datos">
-              <div><dt>Humedad</dt><dd>{pct(r.humedad_pct)}{r.descuento_humedad_pct != null
+              <div><dt>Humedad</dt><dd>{pct(r.humedad_pct)}{r.grado != null
+                ? <small className="ayuda-campo"> castigo {textoGrado(Number(r.descuento_humedad_pct ?? 0))}</small>
+                : r.descuento_humedad_pct != null
                 ? <small className="ayuda-campo"> descuento {pct(r.descuento_humedad_pct)} (tabla del tipo)</small>
                 : !aditivo && <small className="ayuda-campo"> base {pct(r.humedad_base)}</small>}</dd></div>
-              <div><dt>Impurezas</dt><dd>{pct(r.impurezas_pct)}{r.descuento_impurezas_pct != null
+              <div><dt>Impurezas</dt><dd>{pct(r.impurezas_pct)}{r.grado != null
+                ? <small className="ayuda-campo"> castigo {textoGrado(Number(r.descuento_impurezas_pct ?? 0))}</small>
+                : r.descuento_impurezas_pct != null
                 ? <small className="ayuda-campo"> descuento {pct(r.descuento_impurezas_pct)} (tabla del tipo)</small>
                 : !aditivo && <small className="ayuda-campo"> base {pct(r.impurezas_base)}</small>}</dd></div>
-              {!aditivo && <div><dt>Grano dañado</dt><dd>{pct(r.danado_pct)}</dd></div>}
+              {!aditivo && RUBROS.filter((x) => x !== 'humedad' && x !== 'impurezas' && (x === 'danado' || fila[COLUMNA_RUBRO[x]] != null)).map((x) => (
+                <div key={x}><dt>{NOMBRE_RUBRO[x]}</dt><dd>{pct(fila[COLUMNA_RUBRO[x]] as number | null)}
+                  {r.castigos?.[x] ? <small className="ayuda-campo"> castigo {textoGrado(Number(r.castigos[x]))}</small> : null}</dd></div>
+              ))}
+              {!aditivo && r.olor && <div><dt>Olor</dt><dd>{OLOR[r.olor] ?? r.olor}</dd></div>}
+              {!aditivo && r.insectos_vivos != null && <div><dt>Insectos vivos</dt><dd>{r.insectos_vivos ? 'Sí' : 'No'}</dd></div>}
+              {r.grado != null && <div><dt>Grado</dt><dd><strong>{textoGrado(Number(r.grado))}</strong><small className="ayuda-campo"> 100 − suma de castigos (tabla de castigos)</small></dd></div>}
               <div><dt>Silo</dt><dd>{r.silo?.codigo}{r.silo?.nombre ? ` · ${r.silo.nombre}` : ''}</dd></div>
               {r.observaciones && <div><dt>Observaciones</dt><dd>{r.observaciones}</dd></div>}
             </dl>
           </section>
-          {!abierta && <section className="rp-tarjeta">
+          {!sinLote && <section className="rp-tarjeta">
             <h2>Movimientos del lote</h2>
             <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">
               <thead><tr><th>Fecha</th><th>Movimiento</th><th>Kg</th><th>Quién</th></tr></thead>
@@ -116,7 +133,20 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
         </div>
 
         <aside className="rp-lateral">
-          {abierta ? (
+          {rechazada ? (
+            <div className="rp-resumen">
+              <div className="rp-resumen-cabeza gris">
+                <small>Rechazado en la salida</small>
+                <strong>{r.placa}</strong>
+                <span>{r.producto?.nombre}</span>
+              </div>
+              <div className="rp-resumen-neto"><small>Peso bruto (entrada)</small><strong>{kg(r.bruto_kg)}</strong></div>
+              <dl className="rp-resumen-datos">
+                <div><dt>Lote</dt><dd>No se creó</dd></div>
+                <div><dt>Estado</dt><dd><span className="rp-pildora rojo">Rechazado</span></dd></div>
+              </dl>
+            </div>
+          ) : abierta ? (
             <div className="rp-resumen">
               <div className={`rp-resumen-cabeza ${anulada ? 'gris' : 'oro'}`}>
                 <small>{anulada ? 'Entrada anulada' : 'En planta · falta la tara'}</small>
@@ -158,6 +188,13 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
                   <Link href={`/lotes/${r.lote_id}`} className="rp-resumen-enlace">Análisis y liberación ›</Link>
                 </div>
               )
+            ) : r.grado != null ? (
+              <div className="rp-resumen-descuento">
+                <div><span>Grado</span><strong>{textoGrado(Number(r.grado))}</strong></div>
+                <div><span>Castigo en kilos</span><strong>− {kg(r.descuento_kg)}</strong></div>
+                <div><span>Peso líquido</span><strong>{kg(Number(r.neto_kg) - Number(r.descuento_kg))}</strong></div>
+                <small>Neto × grado / 100, con la tabla de castigos de este tipo. Solo para liquidar al proveedor: no baja el saldo del lote.</small>
+              </div>
             ) : (
               <div className="rp-resumen-descuento">
                 <div><span>Descuento comercial</span><strong>{kg(r.descuento_kg)}</strong></div>

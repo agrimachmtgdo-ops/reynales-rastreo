@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { NOMBRE_RUBRO, type Rubro } from '@/lib/recepciones';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { SeccionPlanta } from './secciones';
 
@@ -197,11 +198,25 @@ export async function guardarTeorico(productoId: string, _: Resultado | null, f:
 
 /** Tabla de descuentos, topes de alerta y líneas que usan una materia prima o aditivo (R1). */
 export async function guardarDescuentos(productoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  let datos: { humedad_tope: number | null; impurezas_tope: number | null; humedad: { desde: number; pct: number }[]; impurezas: { desde: number; pct: number }[]; lineas: string[] };
+  let datos: { humedad_tope: number | null; impurezas_tope: number | null; humedad: { desde: number; pct: number }[]; impurezas: { desde: number; pct: number }[]; lineas: string[];
+    castigos?: { rubro: string; tramos: { desde: number; relacion: number }[]; maximo: number | null; obligatorio: boolean }[] };
   try {
     datos = JSON.parse(texto(f, 'datos') ?? '');
   } catch {
     return { ok: false, mensaje: 'No se pudieron leer los rangos. Recargue la página.' };
+  }
+  // Tabla de castigos (soya): la base revisa todo; aquí solo lo que se puede avisar claro antes de enviar.
+  for (const c of datos.castigos ?? []) {
+    const nombre = NOMBRE_RUBRO[c.rubro as Rubro]?.toLowerCase() ?? c.rubro;
+    for (const [k, t] of c.tramos.entries()) {
+      if (!Number.isFinite(t.desde) || t.desde < 0 || t.desde > 100) return { ok: false, mensaje: `Revise la tolerancia o el tramo ${k + 1} de ${nombre} (0 a 100 %).` };
+      if (!Number.isFinite(t.relacion) || t.relacion < 0 || t.relacion > 10) return { ok: false, mensaje: `Revise la relación del tramo ${k + 1} de ${nombre} (0 a 10 por punto).` };
+      if (k > 0 && t.desde <= c.tramos[k - 1]!.desde) return { ok: false, mensaje: `Los tramos de ${nombre} deben ir de menor a mayor.` };
+    }
+    if (c.maximo != null && (c.maximo > 100 || c.maximo <= c.tramos[0]!.desde)) return { ok: false, mensaje: `El máximo de ${nombre} debe ser mayor que su tolerancia y hasta 100 %.` };
+  }
+  if (datos.castigos?.length && !['humedad', 'impurezas'].every((r) => datos.castigos!.some((c) => c.rubro === r))) {
+    return { ok: false, mensaje: 'Escriba la tolerancia de humedad y de impurezas.' };
   }
   for (const [factor, nombre, max] of [['humedad', 'humedad', 30], ['impurezas', 'impurezas', 20]] as const) {
     const rangos = datos[factor] ?? [];
