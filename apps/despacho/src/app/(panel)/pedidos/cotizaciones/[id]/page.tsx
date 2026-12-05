@@ -8,7 +8,8 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { formatoHora } from '@/lib/tipos';
 import { formatoFecha, formatoToneladas } from '@/lib/pedidos';
-import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, textoPago, TIPOS_DOCUMENTO_COMERCIAL, type DocumentoComercial } from '@/lib/comercial';
+import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, textoPago, TIPO_PROFORMA_EMITIDA, TIPOS_DOCUMENTO_COMERCIAL, type DocumentoComercial } from '@/lib/comercial';
+import { nombreArchivoProforma } from '@/lib/proformaArchivo';
 import {
   avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MOTIVOS_PERDIDA, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
@@ -47,7 +48,11 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const e = estadoVisible(c, hoy);
   const pago = textoPago(c);
   const codigo = codigoCotizacion(c, false);
-  const documentos = ((docs ?? []) as DocumentoComercial[]).filter((d) => !d.anulado_en);
+  const vigentes = ((docs ?? []) as DocumentoComercial[]).filter((d) => !d.anulado_en);
+  // W4a · la copia fija del PDF va en su propia tarjeta; la lista de documentos queda para lo que se sube a mano.
+  const pdfFijo = vigentes.find((d) => d.tipo === TIPO_PROFORMA_EMITIDA) ?? null;
+  const documentos = vigentes.filter((d) => d.tipo !== TIPO_PROFORMA_EMITIDA);
+  const emitida = !!c.emitida_en && !['borrador', 'pendiente_aprobacion'].includes(c.estado);
   const puede = permisos.cargaPedidos; // la base de datos confirma que sea el comercial del cliente o el administrador
   const tieneConstancia = documentos.some((d) => ['aceptacion', 'proforma', 'contrato'].includes(d.tipo));
   const tieneSiguiente = (versiones ?? []).some((v: { version: number }) => v.version > c.version);
@@ -98,7 +103,9 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
         </div>
         <div className="botones">
           {e === 'borrador' && puede && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/editar`}>Editar borrador</Link>}
-          <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/proforma`}>{c.emitida_en ? 'Proforma (PDF)' : 'Vista previa de la proforma'}</Link>
+          {emitida
+            ? <a className="boton secundario" href={`/pedidos/cotizaciones/${id}/pdf?descargar`}>Descargar PDF</a>
+            : <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/proforma`}>Vista previa de la proforma</Link>}
           {['enviada', 'aprobada'].includes(e) && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato`}>Contrato (PDF)</Link>}
           {pedidos.length === 1 && <Link className="boton" href={`/pedidos/${pedidos[0]!.pedido_id}`}>Ver pedido</Link>}
           {pedidos.length > 1 && <a className="boton" href="#productos">Ver los {pedidos.length} pedidos</a>}
@@ -212,6 +219,38 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               {c.perdida_motivo && <div><dt>Perdida</dt><dd>{MOTIVOS_PERDIDA.find((m) => m.id === c.perdida_motivo)?.nombre}{c.perdida_detalle ? ` · ${c.perdida_detalle}` : ''}</dd></div>}
             </dl>
           </section>
+
+          {emitida && (
+            <section className="tarjeta proforma-pdf" id="proforma-pdf">
+              <div className="cabecera-comercial">
+                <div>
+                  <h2>Proforma en PDF</h2>
+                  <p className="ayuda">Copia fija · {pdfFijo ? `generada al emitir, ${formatoHora(pdfFijo.subido_en)}` : 'se genera al emitir'}</p>
+                </div>
+                <Link className="enlace-imprimir-pdf" href={`/pedidos/cotizaciones/${id}/proforma`}>Vista para imprimir</Link>
+              </div>
+              {pdfFijo ? (
+                <div className="archivo-pdf">
+                  <span className="icono-pdf-proforma" aria-hidden="true">PDF</span>
+                  <div className="datos-archivo-pdf">
+                    <strong>{nombreArchivoProforma(c)}</strong>
+                    <small>{tamanoArchivo(pdfFijo.bytes)} · {1 + new Set(lineas.filter((l) => l.ficha).map((l) => l.ficha!.id)).size} {lineas.some((l) => l.ficha) ? 'hojas' : 'hoja'} · <span className="huella" title={`SHA-256 ${pdfFijo.sha256}`}>Huella {pdfFijo.sha256.slice(0, 12)}…</span></small>
+                    <small>Hoja 1: proforma{lineas.filter((l) => l.ficha).length > 0 ? ` · ${[...new Map(lineas.filter((l) => l.ficha).map((l) => [l.ficha!.id, l.ficha!])).values()].map((f, i) => `Hoja ${i + 2}: ficha técnica ${f.codigo} v${f.version}`).join(' · ')}` : ''}</small>
+                  </div>
+                  <div className="acciones-archivo-pdf">
+                    <a className="boton secundario boton-chico" href={`/pedidos/cotizaciones/${id}/pdf`} target="_blank" rel="noopener noreferrer">Ver</a>
+                    <a className="boton secundario boton-chico" href={`/pedidos/cotizaciones/${id}/pdf?descargar`}>Descargar</a>
+                  </div>
+                </div>
+              ) : (
+                <div className="archivo-pdf sin-copia">
+                  <p className="ayuda">Todavía no tiene la copia fija (se emitió antes de esta función o no se pudo guardar).{puede ? ' Al abrirla se genera y queda guardada.' : ' La guarda el comercial del cliente o el administrador al abrirla.'}</p>
+                  <a className="boton secundario boton-chico" href={`/pedidos/cotizaciones/${id}/pdf`} target="_blank" rel="noopener noreferrer">{puede ? 'Generar PDF' : 'Ver PDF'}</a>
+                </div>
+              )}
+              <small className="ayuda">Es la versión que se envía al cliente: no cambia aunque después se editen fichas o datos de la empresa.{c.version > 1 ? ' Cada versión tiene su propio PDF.' : ''}</small>
+            </section>
+          )}
 
           <section className="tarjeta bloque-documentos" id="documentos">
             <div className="cabecera-comercial">

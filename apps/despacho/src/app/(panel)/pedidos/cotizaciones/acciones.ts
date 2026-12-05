@@ -6,6 +6,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { esTipoDocumento } from '@/lib/comercial';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { Descuento } from '@/lib/cotizaciones';
+import { asegurarProformaPdf } from '@/lib/pdf/proformaServidor';
 
 /** Flujo comercial V1a · acciones de las cotizaciones (= proformas) y de la configuración comercial. */
 
@@ -22,6 +23,11 @@ const numero = (v: string | null): number | null => {
 function amable(m: string): string {
   if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración de cotizaciones.';
   return m.replace(/^BAJO_PISO:\s*/, '');
+}
+/** W4a · copia fija del PDF al quedar emitida; si falla, la ficha ofrece «Generar PDF» y la emisión sigue valiendo. */
+async function pdfAlEmitir(id: string): Promise<string> {
+  const r = await asegurarProformaPdf(id);
+  return r.ok ? ' El PDF de la proforma quedó guardado.' : ` (El PDF no se guardó: ${r.mensaje})`;
 }
 const refrescar = (id?: string) => {
   revalidatePath('/pedidos/cotizaciones');
@@ -57,6 +63,7 @@ export async function guardarCotizacion(id: string | null, datos: DatosCotizacio
       return { ok: false, mensaje: `Se guardó el borrador, pero no se emitió: ${amable(e2.message)}${bajoPiso ? ' Emítalo desde la ficha de la cotización, con el motivo.' : ''}`, id: nuevo };
     }
     estado = e as string;
+    if (estado === 'enviada') await pdfAlEmitir(nuevo);
   }
   refrescar(nuevo);
   return { ok: true, id: nuevo, estado };
@@ -71,10 +78,13 @@ export async function emitirCotizacion(id: string, _: Resultado | null, f: FormD
       ? { ok: false, mensaje: amable(error.message), campo: 'motivo', errorCampo: 'Anote el motivo (al menos 5 letras).' }
       : { ok: false, mensaje: amable(error.message) };
   }
+  if (data === 'pendiente_aprobacion') {
+    refrescar(id);
+    return { ok: true, mensaje: 'El precio queda bajo el piso: la cotización espera la autorización de gerencia.' };
+  }
+  const pdf = await pdfAlEmitir(id);
   refrescar(id);
-  return data === 'pendiente_aprobacion'
-    ? { ok: true, mensaje: 'El precio queda bajo el piso: la cotización espera la autorización de gerencia.' }
-    : { ok: true, mensaje: 'Cotización emitida. Ya tiene número y fecha de vencimiento.' };
+  return { ok: true, mensaje: `Cotización emitida. Ya tiene número y fecha de vencimiento.${pdf}` };
 }
 
 export async function autorizarCotizacion(id: string, autorizar: boolean, _: Resultado | null, f: FormData): Promise<Resultado> {
@@ -83,6 +93,8 @@ export async function autorizarCotizacion(id: string, autorizar: boolean, _: Res
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('autorizar_cotizacion', { p_id: id, p_autorizar: autorizar, p_nota: nota });
   if (error) return { ok: false, mensaje: amable(error.message) };
+  // Gerencia no sube documentos del cliente: si no puede guardar el PDF, lo genera el comercial al abrir «Descargar PDF».
+  if (autorizar) await asegurarProformaPdf(id);
   refrescar(id);
   return { ok: true, mensaje: autorizar ? 'Autorizada y emitida.' : 'Devuelta al comercial como borrador.' };
 }

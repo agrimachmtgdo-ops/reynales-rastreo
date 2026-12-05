@@ -71,6 +71,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270504000100_arreglos_t3c.sql ]] && continue
   [[ "$f" == *20270506000100_sin_alergenos.sql ]] && continue
   [[ "$f" == *20270507000100_codigo_lote_unico.sql ]] && continue
+  [[ "$f" == *20270508000100_proforma_pdf_w4a.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1091,4 +1092,15 @@ echo "→ ida y vuelta de la reversión (vuelven los formatos anteriores)"
 "${PSQL[@]}" -d "$DB" -f revertir/20270507000100_codigo_lote_unico.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%DDMMYY%' from pg_proc where proname = 'sugerir_codigo_recepcion'" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270507000100_codigo_lote_unico.sql
+echo "→ W4a PDF de la proforma (copia fija)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270508000100_proforma_pdf_w4a.sql
+"${PSQL[@]}" -d "$DB" -f tests/218_proforma_pdf_w4a.sql
+echo "→ ida y vuelta de la reversión de W4a (se detiene con PDF registrados)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270508000100_proforma_pdf_w4a.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con PDF"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.documentos_comerciales where tipo = 'proforma_emitida'"
+"${PSQL[@]}" -d "$DB" -f revertir/20270508000100_proforma_pdf_w4a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'registrar_proforma_emitida'" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select pg_get_constraintdef(oid) like '%proforma_emitida%' from pg_constraint where conname = 'documentos_comerciales_tipo_check'" | grep -qx f
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%proforma_emitida%' from pg_proc where proname = 'registrar_documento_cotizacion'" | grep -qx f
+"${PSQL[@]}" -d "$DB" -f migrations/20270508000100_proforma_pdf_w4a.sql
 echo "✔ Todas las pruebas pasaron"
