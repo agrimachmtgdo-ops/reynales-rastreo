@@ -7,6 +7,7 @@ import SelectorUbicacion from '@/componentes/SelectorUbicacion';
 import SeccionOperadores from '@/componentes/SeccionOperadores';
 import CamposProducto from '@/componentes/CamposProducto';
 import CamposCliente from '@/componentes/CamposCliente';
+import ContactosCliente from '@/componentes/ContactosCliente';
 import CamposTransportista from '@/componentes/CamposTransportista';
 import CamposChofer from '@/componentes/CamposChofer';
 import CamposVehiculo from '@/componentes/CamposVehiculo';
@@ -605,6 +606,7 @@ export default async function PaginaCatalogos({
             {editando && pestana === 'productos' && (
               <p className="ayuda">Cambiar el nombre no altera los pedidos y misiones ya guardados: siguen enlazados a este producto.</p>
             )}
+            {editando && pestana === 'clientes' && <ContactosCliente clienteId={editando.id} />}
             {editando && pestana === 'clientes' && requisitosData && (
               <RequisitosCliente
                 clienteId={editando.id}

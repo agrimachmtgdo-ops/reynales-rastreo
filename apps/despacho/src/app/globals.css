@@ -6791,4 +6791,52 @@ button.pros-paso-item:hover { background: var(--crema); }
 @media (max-width: 900px) {
   .mt-campos { grid-template-columns: 1fr; }
   .mt-barra { max-width: none; }
+/* ── W3b · Clasificar conversaciones (diseño «W3 - clasificar conversaciones») y contactos del cliente ── */
+.cla-pagina { display: flex; flex-direction: column; gap: 16px; }
+.cla-pagina h1 { margin: 0; font-size: 26px; color: var(--tinta); }
+.cla-cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 24px; }
+.cla-avance { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.cla-avance strong { font-size: 22px; color: var(--tinta); }
+.cla-avance small { font-size: 13px; color: var(--gris); }
+.cla-barra { width: 256px; max-width: 70vw; height: 8px; border-radius: 999px; background: #efe8dc; overflow: hidden; }
+.cla-barra span { display: block; height: 100%; border-radius: 999px; background: var(--verde-oscuro); }
+.cla-franja { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; border-radius: 8px; font-size: 14px; }
+.cla-franja > span { flex: 1 1 320px; }
+.cla-franja form { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.cla-franja.oro { border: 1px solid #f0d27a; background: #fff8e1; color: var(--tinta); }
+.cla-franja.verde { border: 1px solid #b5e0c3; background: #ecf7f0; color: var(--tinta); }
+.cla-columnas { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 20px; align-items: start; }
+.cla-conversacion, .cla-opciones { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.cla-quien { display: flex; align-items: center; gap: 12px; }
+.cla-quien > div { display: flex; flex-direction: column; min-width: 0; }
+.cla-quien small { color: var(--gris); font-size: 13px; }
+.cla-mensajes { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-radius: 8px; background: var(--crema); }
+.cla-burbuja { display: flex; flex-direction: column; gap: 2px; max-width: 75%; align-self: flex-start; padding: 8px 12px; border-radius: 10px; background: var(--blanco); overflow-wrap: anywhere; }
+.cla-burbuja.saliente { align-self: flex-end; background: #e2f3e8; }
+.cla-burbuja small { font-size: 12px; color: var(--gris); }
+.cla-opciones h2 { margin: 0; color: var(--tinta); }
+.cla-opciones form { margin: 0; }
+.cla-opcion {
+  width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; text-align: left;
+  border: 1px solid var(--borde); border-radius: 8px; background: var(--blanco); font: inherit; color: var(--tinta); cursor: pointer;
+}
+button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
+.cla-opcion.destacada { border: 2px solid var(--verde-oscuro); background: #ecf7f0; }
+.cla-opcion > span:not(.cla-icono):not(.cla-cliente-pie), .cla-opcion > label { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cla-opcion small { font-size: 12.5px; color: var(--gris); font-weight: 400; }
+.cla-icono { width: 22px; text-align: center; color: var(--cafe); font-size: 18px; }
+.cla-opcion kbd { font: inherit; font-size: 12px; font-weight: 700; color: var(--gris); }
+.cla-cliente { cursor: default; flex-wrap: wrap; }
+.cla-cliente select { margin-top: 4px; min-height: 40px; padding: 0 10px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; width: 100%; }
+.cla-cliente-pie { display: flex; align-items: center; gap: 8px; }
+.cla-pie { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--borde); }
+.cla-saltar { font-weight: 700; color: var(--gris); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; }
+.cla-saltar:hover { color: var(--cafe); }
+.cla-vacio { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.contactos-cliente { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--borde); display: flex; flex-direction: column; gap: 8px; }
+.contactos-cliente h3 { margin: 0; }
+.contactos-cliente .gris { color: var(--gris); }
+@media (max-width: 1000px) {
+  .cla-columnas { grid-template-columns: minmax(0, 1fr); }
+  .cla-avance { align-items: flex-start; }
 }
