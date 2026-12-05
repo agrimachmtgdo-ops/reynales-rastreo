@@ -40,7 +40,7 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
   if (!texto(f, 'guia')) return falta('guia', 'Escriba el número de guía.');
   if (!texto(f, 'placa')) return falta('placa', 'Escriba la placa del camión.');
   const lim = limitesRecepcion(tipo);
-  if (malo(bruto) || bruto! < lim.brutoMin || bruto! > 60000) return falta('bruto_kg', `El peso bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a 60.000 kg.`);
+  if (malo(bruto) || bruto! < lim.brutoMin || bruto! > lim.brutoMax) return falta('bruto_kg', `El peso bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a ${lim.brutoMax.toLocaleString('es-BO')} kg.`);
   if (!texto(f, 'ticket')) return falta('ticket', 'Escriba el número de ticket de la balanza.');
   if (malo(humedad) || humedad! < lim.humedadMin || humedad! > 30) return falta('humedad_pct', `La humedad va de ${lim.humedadMin} a 30 %.`);
   if ((tipo === 'soya' || impurezas !== null) && (malo(impurezas) || impurezas! < 0 || impurezas! > 20)) return falta('impurezas_pct', 'Las impurezas van de 0 a 20 %.');

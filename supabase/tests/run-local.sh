@@ -76,6 +76,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270515000100_castigos_santa_cruz.sql ]] && continue
   [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
   [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
+  [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1145,4 +1146,12 @@ echo "→ W5a.1 número del contrato como la proforma (140/26)"
 "${PSQL[@]}" -d "$DB" -f revertir/20270517000100_contrato_numero.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%c.anio % 100%' from pg_proc where proname = 'emitir_contrato'" | grep -qx f
 "${PSQL[@]}" -d "$DB" -f migrations/20270517000100_contrato_numero.sql
+echo "→ recepción: peso bruto máximo 70.000 kg"
+"${PSQL[@]}" -d "$DB" -f migrations/20270518000100_recepcion_bruto_70000.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_entrada_recepcion','registrar_recepcion') and prosrc like '%v_bruto > 70000%' and prosrc like '%y 70.000 kg%' and prosrc not like '%60000%'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -tA -c "select pg_get_constraintdef(oid) like '%70000%' from pg_constraint where conname = 'recepciones_planta_bruto_kg_check'" | grep -qx t
+echo "→ ida y vuelta de la reversión (vuelve a 60.000 kg)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270518000100_recepcion_bruto_70000.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_entrada_recepcion','registrar_recepcion') and prosrc like '%v_bruto > 60000%' and prosrc like '%y 60.000 kg%'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -f migrations/20270518000100_recepcion_bruto_70000.sql
 echo "✔ Todas las pruebas pasaron"
