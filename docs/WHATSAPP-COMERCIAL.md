@@ -275,3 +275,16 @@ Crearla en 360dialog (WhatsApp Manager) con categoría **Utilidad**, idioma **Es
 - Botones de respuesta rápida: **Acepto la proforma** y **Tengo una consulta** (con ese texto exacto).
 
 Mientras Meta no la apruebe, solo se puede enviar a contactos que escribieron en las últimas 24 h.
+
+## W5a · Contrato con huella, QR y firma de Reynales
+
+- Al aprobarse la proforma (en el panel o con «Acepto» por WhatsApp), el contrato se genera al abrir la ficha: el contenido
+  queda congelado en `contratos.contenido` y la base calcula su huella SHA-256. El PDF (contrato + hoja de constancia) se
+  dibuja desde ese contenido con las firmas que tenga; la huella no cambia al firmar.
+- Firma de Reynales: automática si todas las líneas están a precio de lista o mayor (regla en Cotizaciones → Firmantes);
+  si no, el titular o el suplente firman en la ficha con su PIN de 4 números (3 intentos, bloqueo de 15 minutos).
+- Firmantes: el administrador elige titular y suplente (usuarios del panel); cada uno dibuja o sube su firma y pone su PIN.
+  La imagen y el PIN están en `firmantes_secretos`, sin acceso directo.
+- Verificación pública: `/v/<código>` (QR del PDF) muestra número, partes, huella y estado de las firmas, sin precios.
+- Datos del cliente que faltan (dirección, NIT/RUC) crean la tarea «Completar datos del cliente para el contrato».
+- La cláusula «Firma» se agrega si la plantilla no trae una: el abogado debe revisarla antes de W5b (firma del cliente).
