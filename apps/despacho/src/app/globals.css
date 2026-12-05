@@ -4932,7 +4932,37 @@ h1 .chip-prioridad { font-size: 13px; }
   .salto-pagina { break-before: page; }
   .tabla-doc thead th, .tabla-doc tbody tr:nth-child(even) td, .condiciones-doc, .banco-doc, .tabla-coa tbody td, .dictamen-final-coa, .aviso-borrador-coa { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .tabla-doc tr, .condiciones-doc > div, .clausulas-contrato > div { break-inside: avoid; }
+  /* Proforma y contrato: una sola hoja tamaño carta (las fichas técnicas anexas van en hojas aparte). */
+  .pagina-documento.carta { page: carta; }
+  .hoja-proforma, .hoja-contrato { font-size: 10.5px; line-height: 1.35; gap: 8px; }
+  .hoja-proforma { font-size: 11px; gap: 10px; }
+  .hoja-proforma .cabeza-documento, .hoja-contrato .cabeza-documento { padding-bottom: 6px; }
+  .hoja-proforma .logo-documento, .hoja-contrato .logo-documento { height: 42px; }
+  .hoja-proforma .titulo-documento h1 { font-size: 17px; }
+  .hoja-proforma .subtitulo-gris, .hoja-proforma .rotulo-doc, .hoja-contrato .rotulo-doc { font-size: 9px; }
+  .hoja-proforma .numero-documento, .hoja-contrato .numero-documento { font-size: 10px; gap: 0; }
+  .hoja-proforma .numero-documento > strong { font-size: 15px; }
+  .hoja-contrato .numero-documento > strong.titulo-contrato { font-size: 12.5px; }
+  .hoja-proforma .dos-columnas-doc { gap: 16px; }
+  .hoja-proforma .dos-columnas-doc > div { gap: 0; }
+  .hoja-proforma .tabla-doc th, .hoja-proforma .tabla-doc td { padding: 4px 7px; font-size: 11px; }
+  .hoja-proforma .tabla-doc thead th { font-size: 9.5px; }
+  .hoja-proforma .detalle-origen, .hoja-proforma .detalle-descuento { font-size: 9.5px; }
+  .hoja-proforma .son-doc { font-size: 11px; }
+  .hoja-proforma .condiciones-doc { gap: 3px; padding: 8px 12px; }
+  .hoja-proforma .condiciones-doc > div { grid-template-columns: 150px 1fr; gap: 10px; }
+  .hoja-proforma .condiciones-doc dt, .hoja-contrato .clausulas-contrato dt { font-size: 9px; }
+  .hoja-proforma .firma-unica-doc { margin-top: 26px; padding-top: 4px; min-width: 220px; }
+  .hoja-proforma .firma-unica-doc span, .hoja-contrato .firmas-doc span { font-size: 9px; }
+  .hoja-proforma .pie-documento, .hoja-contrato .pie-documento { padding-top: 5px; font-size: 9px; }
+  .hoja-contrato .introduccion-contrato { gap: 2px; }
+  .hoja-contrato .clausulas-contrato > div { grid-template-columns: 150px 1fr; gap: 10px; padding: 2.5px 0; }
+  .hoja-contrato .firmas-doc { gap: 36px; padding-top: 30px; }
+  .hoja-contrato .firmas-doc > div { padding-top: 4px; }
+  .hoja-contrato .firmas-doc .linea-dato-firma { margin-top: 6px; }
 }
+/* Hoja carta (216 × 279 mm) con márgenes de 12 mm: la proforma y el contrato caben en una sola hoja. */
+@page carta { size: letter; margin: 12mm 13mm; }
 
 /* V1b · editor de fichas técnicas (diseño «Especificaciones del producto - v1 editor») */
 .rejilla-fichas { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
