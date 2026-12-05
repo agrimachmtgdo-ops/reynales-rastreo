@@ -180,3 +180,25 @@ Plan W3 aprobado por Ronald el 2026-12-04 con las 6 decisiones recomendadas; dis
   queda sin uso, no se borra).
 - **Migración `20270430000100_prospectos_w3a`**; reversión en `supabase/revertir/` (se detiene si hay prospectos
   nuevos; los clientes creados con «Cotizar» se quedan). Prueba `supabase/tests/210_prospectos_w3a.sql`.
+
+## Contactos del cliente y «Clasificar conversaciones» (W3b)
+
+Diseño «W3 - clasificar conversaciones» (lienzo «WhatsApp comercial» en Subframe), plan W3 aprobado el 2026-12-04.
+
+- **Contactos del cliente** (`clientes_contactos`): varias personas por cliente, una principal; un número es contacto
+  de un solo cliente. Se ven y editan al editar un cliente en Catálogos → Clientes (`cliente_contacto_guardar`,
+  `cliente_contacto_quitar`; administración, gerencia, logística y el comercial del cliente). Al aplicar la migración
+  se copian el contacto y WhatsApp que ya tenía cada cliente; al «Cotizar» un prospecto, sus contactos pasan al cliente.
+- **Unión automática:** si escribe un número que es contacto de un cliente (completo o guardado sin código de país),
+  la conversación se une sola a ese cliente y va a su comercial (`wa_conversacion_a_contacto`,
+  `wa_conversaciones.unida_por_contacto_en`). Al agregar un contacto se unen también las conversaciones que ya existían.
+- **Clasificar** (`/comercial/whatsapp/clasificar`, botón «Clasificar» en la bandeja): muestra una conversación sin
+  tipo con sus 3 últimos mensajes y las opciones Prospecto (crea la ficha), Cliente (elige el cliente; el número queda
+  como su contacto), Proveedor o transportista, Interno y Otro; teclas 1 a 5 en computadora; «Archivar» y «Saltar».
+  Incluye las conversaciones del historial importado. El comercial ve solo las suyas y las sin asignar que no están
+  en el archivo; administración y gerencia ven todas.
+- **Archivar en bloque** (`wa_inactivas`, `wa_archivar_inactivas`): solo administración y gerencia, con confirmación;
+  conversaciones sin mensajes hace más de 6 meses y sin mensaje pendiente. No se borra nada y vuelven solas a la
+  bandeja si escriben de nuevo.
+- **Migración `20270502000100_whatsapp_w3b`**; reversión en `supabase/revertir/` (se detiene si hay contactos cargados por
+  el equipo; las uniones y archivos se quedan). Prueba `supabase/tests/212_whatsapp_w3b.sql`.

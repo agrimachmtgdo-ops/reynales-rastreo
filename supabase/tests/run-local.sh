@@ -64,6 +64,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270428000100_alergenos_t2b.sql ]] && continue
   [[ "$f" == *20270429000100_paradas_oee_t2c.sql ]] && continue
   [[ "$f" == *20270430000100_prospectos_w3a.sql ]] && continue
+  [[ "$f" == *20270502000100_whatsapp_w3b.sql ]] && continue
   [[ "$f" == *20270501000100_conteo_silos_t3a.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1027,4 +1028,15 @@ echo "→ ida y vuelta de la reversión de T3a (los ajustes quedan en los lotes)
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('conteo_silos', 'registrar_conteo_silo', 'aprobar_ajuste_silo', 'pedir_recontar_silo', 'saldo_silo', 'lunes_de', 'tolerancia_conteo_silo')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select saldo_kg from public.lotes_producidos where codigo = 'SY-211-V'" | grep -qx 27000.0
 "${PSQL[@]}" -d "$DB" -f migrations/20270501000100_conteo_silos_t3a.sql
+echo "→ W3b contactos del cliente, unión automática por número, clasificar y archivar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270502000100_whatsapp_w3b.sql
+"${PSQL[@]}" -d "$DB" -f tests/212_whatsapp_w3b.sql
+echo "→ ida y vuelta de la reversión de W3b (se detiene con contactos cargados; las uniones quedan)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270502000100_whatsapp_w3b.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con contactos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.clientes_contactos where origen <> 'catalogo'"
+"${PSQL[@]}" -d "$DB" -f revertir/20270502000100_whatsapp_w3b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.clientes_contactos') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('wa_clasificar', 'wa_archivar', 'wa_archivar_inactivas', 'wa_unir_por_contacto', 'cliente_contacto_guardar')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select cliente_id is not null from public.wa_conversaciones where telefono = '59170099887'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270502000100_whatsapp_w3b.sql
 echo "✔ Todas las pruebas pasaron"

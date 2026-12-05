@@ -243,6 +243,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
           <p className="wa-subtitulo">+591 633 65043 · Lun a vie 8–18, sáb 8–12 (Perú: 7–17, 7–11) · Ahora: {estado?.abierto ? 'abierto' : 'cerrado'}</p>
         </div>
         <div className="wa-cabecera-acciones">
+          <Link href="/comercial/whatsapp/clasificar" className="boton secundario wa-enlace-reglas">Clasificar</Link>
           <Link href="/comercial/whatsapp/reglas" className="boton secundario wa-enlace-reglas">Reglas de atención</Link>
           {estado?.es_admin && (
             <details className="wa-config">
