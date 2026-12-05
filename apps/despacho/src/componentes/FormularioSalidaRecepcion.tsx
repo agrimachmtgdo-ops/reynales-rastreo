@@ -4,7 +4,7 @@ import { startTransition, useActionState, useRef, useState, type FormEvent } fro
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resultado } from './errorCampo';
 import { leerKg } from '@/lib/pesos';
 import {
-  alertasSalida, descuentoRecepcion, gradoMuestra, kg, NOMBRE_RUBRO, pct, pesoLiquido, problemasMuestra, RUBROS, sugerenciaMiles, textoGrado,
+  alertasSalida, avisoHumedad, descuentoRecepcion, gradoMuestra, kg, NOMBRE_RUBRO, pct, pesoLiquido, problemasMuestra, RUBROS, sugerenciaMiles, textoGrado,
   textoRelacion, type CastigoRubro, type TablaDescuento, type TaraHabitual, type Valores,
 } from '@/lib/recepciones';
 
@@ -45,6 +45,7 @@ export default function FormularioSalidaRecepcion({
   // Tabla local de Santa Cruz: grado, peso líquido y lo que impide aceptar sin condición.
   const g = soya ? gradoMuestra(castigos, datos.valores) : null;
   const problemas = soya ? problemasMuestra(g, datos.insectos, datos.olor) : [];
+  const avisoH = soya && castigos.length ? avisoHumedad(castigos, datos.valores.humedad) : null;
   const [decision, setDecision] = useState<'' | 'aceptar' | 'condicion' | 'rechazar'>(problemas.length ? '' : 'aceptar');
   const rechaza = decision === 'rechazar';
 
@@ -118,6 +119,7 @@ export default function FormularioSalidaRecepcion({
               <small>{[...RUBROS.filter((r) => datos.valores[r] != null && (r === 'humedad' || r === 'impurezas' || (datos.valores[r] ?? 0) > 0))
                 .map((r) => { const c = castigos.find((x) => x.rubro === r); return `${NOMBRE_RUBRO[r]} ${pct(datos.valores[r])}${c?.maximo != null ? ` (máx. ${pct(c.maximo)})` : ''}`; }),
                 datos.insectos ? 'con insectos vivos' : 'sin insectos', `olor ${datos.olor === 'moho' ? 'a moho' : datos.olor === 'otro' ? 'anormal' : 'normal'}`].join(' · ')}</small></span></legend>
+            {avisoH && <div className="rp-grado" role="status"><strong>Sin secadora</strong><small>{avisoH}</small></div>}
             <div className="rp-decisiones" role="radiogroup" aria-label="Decisión sobre el camión">
               <label className={`rp-decision ${decision === 'aceptar' ? 'activo' : ''} ${problemas.length ? 'apagado' : ''}`}>
                 <input type="radio" name="decision" value="aceptar" checked={decision === 'aceptar'} disabled={problemas.length > 0} onChange={() => setDecision('aceptar')} />
