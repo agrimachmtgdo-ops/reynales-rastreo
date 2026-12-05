@@ -8,6 +8,8 @@
 //   «fuera_horario» {}                                           mensaje automático (pg_cron, cabecera x-clave-tarea)
 //   «proforma»     { cotizacion, contacto }                      W4b: PDF de la proforma con botones «Acepto» / «Consulta»
 //   «proforma_respuestas» {}                                     W4b: respuestas automáticas a los botones (pg_cron)
+//   «contrato»     { contrato, contacto }                        W5b: enlace de firma de un solo uso (con el PDF del contrato)
+//   «contrato_copias» {}                                         W5b: copia final firmada al cliente (pg_cron)
 //
 // Las tres primeras exigen la sesión del panel (cabecera Authorization): la función revisa que la
 // persona pueda ver la conversación (wa_exigir) y enviar (wa_puede_enviar: modo prueba = solo
@@ -138,6 +140,60 @@ Deno.serve(async (req) => {
     return json({ enviados, errores });
   }
 
+  // ── W5b · copia final del contrato firmado (pg_cron) ─────────────────────────────────────────
+  if (entrada.accion === 'contrato_copias') {
+    const { data: valida } = await servicio.rpc('clave_tarea_valida', { p_clave: req.headers.get('x-clave-tarea') ?? '' });
+    if (valida !== true) return fallo('No autorizado.', 401);
+    const { data, error } = await servicio.rpc('contrato_copias_pendientes');
+    if (error) return fallo(error.message, 500);
+    let enviados = 0;
+    let errores = 0;
+    let plantillas: Plantilla[] | null = null;
+    type Copia = { enlace_id: string; conversacion_id: string; telefono: string | null; token: string; numero: string; contacto: string;
+      ventana_abierta: boolean; panel: string; plantilla: string };
+    for (const p of (data ?? []) as Copia[]) {
+      const archivo = `Contrato-${p.numero.replace('/', '-')}-firmado.pdf`;
+      const documento = { link: `${p.panel}/f/${p.token}/pdf`, filename: archivo };
+      const texto = `Estimado(a) ${p.contacto}:\nLe enviamos la copia del contrato N.º ${p.numero} firmado por ambas partes, con su hoja de constancia.\n\nGracias por su confianza.`;
+      let r: { id?: string; error?: string; estado: number };
+      let guardado = texto;
+      let plantillaUsada: string | null = null;
+      if (errores >= 3 || !p.telefono) {
+        r = { error: p.telefono ? 'Se detuvo el envío por errores seguidos.' : 'La conversación no tiene número.', estado: 400 };
+      } else if (p.ventana_abierta) {
+        r = await enviar(apiKey, { to: p.telefono, type: 'document', document: { ...documento, caption: texto } });
+      } else {
+        plantillas ??= (await listarPlantillas(apiKey)).plantillas ?? [];
+        const opciones = plantillas.filter((x) => x.name === p.plantilla);
+        const pl = opciones.find((x) => x.language.startsWith('es')) ?? opciones[0];
+        if (!pl) {
+          r = { error: `Pasaron más de 24 h desde el último mensaje del cliente y la plantilla «${p.plantilla}» no está aprobada por Meta.`, estado: 400 };
+        } else {
+          const cuerpo = pl.components?.find((c) => c.type?.toUpperCase() === 'BODY')?.text ?? '';
+          const necesarios = new Set([...cuerpo.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1])).size;
+          const valores = [p.contacto, p.numero].slice(0, necesarios);
+          const componentes: Record<string, unknown>[] = [];
+          if (pl.components?.some((c) => c.type?.toUpperCase() === 'HEADER' && c.format?.toUpperCase() === 'DOCUMENT')) {
+            componentes.push({ type: 'header', parameters: [{ type: 'document', document: documento }] });
+          }
+          if (valores.length) componentes.push({ type: 'body', parameters: valores.map((t) => ({ type: 'text', text: t })) });
+          r = await enviar(apiKey, { to: p.telefono, type: 'template',
+            template: { name: pl.name, language: { code: pl.language }, ...(componentes.length ? { components: componentes } : {}) } });
+          guardado = textoPlantilla(pl, valores);
+          plantillaUsada = pl.name;
+        }
+      }
+      await servicio.rpc('contrato_copia_resultado', { p_enlace: p.enlace_id, p_wa_id: r.id ?? null, p_error: r.error ?? null });
+      if (!r.id) { errores++; continue; }
+      await servicio.rpc('wa_registrar_envio', {
+        p_conversacion: p.conversacion_id, p_wa_id: r.id, p_tipo: plantillaUsada ? 'template' : 'document',
+        p_texto: `📄 ${archivo}\n${guardado}`, p_usuario: null, p_plantilla: plantillaUsada,
+      });
+      enviados++;
+    }
+    return json({ enviados, errores });
+  }
+
   // ── Acciones del panel: sesión, acceso a la conversación y permiso de envío ──────────────────
   const autorizacion = req.headers.get('Authorization') ?? '';
   if (!autorizacion.startsWith('Bearer ')) return fallo('Inicie sesión en el panel.', 401);
@@ -225,6 +281,70 @@ Deno.serve(async (req) => {
       p_cotizacion: cotizacion, p_contacto: contacto, p_conversacion: d.conversacion, p_documento: d.documento,
       p_wa_id: r.id, p_modo: modo, p_usuario: sesion.user.id,
     });
+    const aviso = e1 || e2 ? `Se envió, pero no se guardó el registro: ${(e1 ?? e2)!.message}` : undefined;
+    return json({ ok: true, id: r.id, modo, aviso });
+  }
+
+  // ── W5b · contrato: enlace de firma de un solo uso, con el PDF del contrato ───────────────────
+  if (entrada.accion === 'contrato') {
+    const contrato = typeof entrada.contrato === 'string' && UUID.test(entrada.contrato) ? entrada.contrato : '';
+    const contacto = typeof entrada.contacto === 'string' && UUID.test(entrada.contacto) ? entrada.contacto : '';
+    if (!contrato || !contacto) return fallo('Elija el contacto.');
+    const { data: prep, error: errPrep } = await usuario.rpc('contrato_enlace_preparar', { p_contrato: contrato, p_contacto: contacto });
+    if (errPrep) return fallo(errPrep.message, errPrep.code === '42501' ? 403 : 400);
+    const d = prep as { enlace: string; token: string; conversacion: string; telefono: string; contacto: string; ventana_abierta: boolean;
+      numero: string; cliente: string; archivo: string; vence: string; panel: string; plantilla: string };
+    const enlace = `${d.panel}/f/${d.token}`;
+    const documento = { link: `${enlace}/pdf`, filename: d.archivo };
+    const texto = `Estimado(a) ${d.contacto}:\nLe enviamos el contrato N.º ${d.numero} de Industrias Reynales, ya firmado por nuestra parte.\n\n`
+      + `Para firmarlo desde su celular, pulse «Revisar y firmar» (enlace personal de un solo uso, vence el ${d.vence}).\n`
+      + 'Si prefiere papel, imprímalo, fírmelo y envíenos la foto por este chat.';
+    let r: { id?: string; error?: string; estado: number };
+    let modo: 'interactivo' | 'plantilla';
+    let guardado = `${texto}\n${enlace}`;
+    if (d.ventana_abierta) {
+      modo = 'interactivo';
+      r = await enviar(apiKey, {
+        to: d.telefono,
+        type: 'interactive',
+        interactive: {
+          type: 'cta_url',
+          header: { type: 'document', document: documento },
+          body: { text: texto },
+          footer: { text: 'Industrias Reynales' },
+          action: { name: 'cta_url', parameters: { display_text: 'Revisar y firmar', url: enlace } },
+        },
+      });
+    } else {
+      modo = 'plantilla';
+      const lista = await listarPlantillas(apiKey);
+      const opciones = (lista.plantillas ?? []).filter((x) => x.name === d.plantilla);
+      const p = opciones.find((x) => x.language.startsWith('es')) ?? opciones[0];
+      if (!p) {
+        await servicio.rpc('contrato_enlace_descartar', { p_enlace: d.enlace });
+        return fallo(`Pasaron más de 24 h desde el último mensaje de ${d.contacto}: hace falta la plantilla «${d.plantilla}» aprobada por Meta, y todavía no lo está.`);
+      }
+      const cuerpo = p.components?.find((c) => c.type?.toUpperCase() === 'BODY')?.text ?? '';
+      const necesarios = new Set([...cuerpo.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1])).size;
+      const valores = [d.contacto, d.numero, enlace, d.vence].slice(0, necesarios);
+      const componentes: Record<string, unknown>[] = [];
+      if (p.components?.some((c) => c.type?.toUpperCase() === 'HEADER' && c.format?.toUpperCase() === 'DOCUMENT')) {
+        componentes.push({ type: 'header', parameters: [{ type: 'document', document: documento }] });
+      }
+      if (valores.length) componentes.push({ type: 'body', parameters: valores.map((t) => ({ type: 'text', text: t })) });
+      r = await enviar(apiKey, { to: d.telefono, type: 'template',
+        template: { name: p.name, language: { code: p.language }, ...(componentes.length ? { components: componentes } : {}) } });
+      guardado = textoPlantilla(p, valores);
+    }
+    if (!r.id) {
+      await servicio.rpc('contrato_enlace_descartar', { p_enlace: d.enlace });
+      return fallo(r.error ?? 'No se pudo enviar.', r.estado);
+    }
+    const { error: e1 } = await servicio.rpc('wa_registrar_envio', {
+      p_conversacion: d.conversacion, p_wa_id: r.id, p_tipo: modo === 'interactivo' ? 'interactive' : 'template',
+      p_texto: `📄 ${d.archivo}\n${guardado}`, p_usuario: sesion.user.id, p_plantilla: modo === 'plantilla' ? d.plantilla : null,
+    });
+    const { error: e2 } = await servicio.rpc('contrato_enlace_registrar', { p_enlace: d.enlace, p_wa_id: r.id, p_modo: modo, p_usuario: sesion.user.id });
     const aviso = e1 || e2 ? `Se envió, pero no se guardó el registro: ${(e1 ?? e2)!.message}` : undefined;
     return json({ ok: true, id: r.id, modo, aviso });
   }
