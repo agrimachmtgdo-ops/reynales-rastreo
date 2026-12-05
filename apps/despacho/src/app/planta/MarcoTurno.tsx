@@ -12,7 +12,11 @@ import ListaEventos from './ListaEventos';
 import { PendientesTurno } from './PendientesTurno';
 
 export type TurnoConLinea = TurnoPlanta & { linea_producto: { producto_id: string | null; codigo: string } | null };
-export interface DatosTurno { t: TurnoConLinea; eventos: EventoTurno[]; turnosDia: number; meta: string | null; metaKg: number }
+export interface DatosTurno {
+  t: TurnoConLinea; eventos: EventoTurno[]; turnosDia: number; meta: string | null; metaKg: number;
+  /** T3b: mantenimientos vencidos de los equipos de la línea (solo avisa). */
+  mantVencido?: { id: string; equipo: string; nombre: string }[];
+}
 /** Qué está abierto en «Registrar»: nada (inicio), un tipo de evento, envasado o transferir. */
 export type Activo = 'inicio' | (typeof BOTONES_EVENTO)[number]['id'] | 'envasado' | 'transferir' | 'limpieza';
 
@@ -25,6 +29,8 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   ]);
   if (!data) notFound();
   const t = data as unknown as TurnoConLinea;
+  // T3b: sin la migración de mantenimiento, no hay aviso.
+  const { data: mv } = await supabase.rpc('mantenimiento_vencido_linea', { p_linea: t.linea_id });
   const turnosDia = Math.max(1, nTurnos ?? 3);
   let meta: string | null = null;
   let metaKg = 0;
@@ -36,7 +42,7 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
     metaKg = dia?.parada ? 0 : (dia?.producirKg ?? 0) / turnosDia;
     if (p) meta = dia?.parada ? 'Día de parada' : `${(metaKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t`;
   }
-  return { t, eventos: (ev ?? []) as unknown as EventoTurno[], turnosDia, meta, metaKg };
+  return { t, eventos: (ev ?? []) as unknown as EventoTurno[], turnosDia, meta, metaKg, mantVencido: Array.isArray(mv) ? mv : [] };
 }
 
 /** Íconos de los tipos de registro (trazo de 24 px, como el menú). */
@@ -70,7 +76,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   extra?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const { t, eventos, turnosDia, meta, metaKg } = datos;
+  const { t, eventos, turnosDia, meta, metaKg, mantVencido = [] } = datos;
   const abierto = t.estado === 'abierto';
   const venc = vencimientoTurno(t);
   const vencido = venc.estado === 'vencido';
@@ -132,6 +138,12 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
         </div>
       )}
       {ok && <div role="status" className="mensaje-ok">Registrado: {ok}.</div>}
+      {mantVencido.length > 0 && (
+        <div role="status" className="cs-aviso mt-aviso-turno">
+          <strong>{t.linea?.nombre ?? 'La línea'} tiene {mantVencido.length === 1 ? '1 mantenimiento vencido' : `${mantVencido.length} mantenimientos vencidos`}:</strong>
+          <span>{mantVencido.map((m) => `${m.equipo} · ${m.nombre}`).join(', ')}. No bloquea el turno; regístrelo en una parada planificada.{!soloPlanta ? <> <Link href="/produccion/mantenimiento">Ver mantenimiento</Link></> : null}</span>
+        </div>
+      )}
       {paradaAbierta && admite && (
         <div role="alert" className="tn-parada-abierta">
           <div>

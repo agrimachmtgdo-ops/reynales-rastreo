@@ -65,6 +65,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270429000100_paradas_oee_t2c.sql ]] && continue
   [[ "$f" == *20270430000100_prospectos_w3a.sql ]] && continue
   [[ "$f" == *20270501000100_conteo_silos_t3a.sql ]] && continue
+  [[ "$f" == *20270502000100_mantenimiento_t3b.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1027,4 +1028,12 @@ echo "→ ida y vuelta de la reversión de T3a (los ajustes quedan en los lotes)
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('conteo_silos', 'registrar_conteo_silo', 'aprobar_ajuste_silo', 'pedir_recontar_silo', 'saldo_silo', 'lunes_de', 'tolerancia_conteo_silo')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select saldo_kg from public.lotes_producidos where codigo = 'SY-211-V'" | grep -qx 27000.0
 "${PSQL[@]}" -d "$DB" -f migrations/20270501000100_conteo_silos_t3a.sql
+echo "→ T3b mantenimiento preventivo por horas de marcha o días"
+"${PSQL[@]}" -d "$DB" -f migrations/20270502000100_mantenimiento_t3b.sql
+"${PSQL[@]}" -d "$DB" -f tests/212_mantenimiento_t3b.sql
+echo "→ ida y vuelta de la reversión de T3b"
+"${PSQL[@]}" -d "$DB" -f revertir/20270502000100_mantenimiento_t3b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_class where relname in ('tareas_mantenimiento', 'mantenimientos_hechos')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('minutos_marcha_linea', 'estado_tarea_mantenimiento', 'mantenimiento_planta', 'mantenimiento_vencido_linea', 'historial_mantenimiento', 'paradas_planificadas_equipo', 'guardar_tarea_mantenimiento', 'registrar_mantenimiento')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -f migrations/20270502000100_mantenimiento_t3b.sql
 echo "✔ Todas las pruebas pasaron"
