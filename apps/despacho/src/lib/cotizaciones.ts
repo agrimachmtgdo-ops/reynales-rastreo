@@ -101,7 +101,7 @@ export interface Cotizacion {
   aprobada_en: string | null;
   /** Cuándo se registró la aprobación en el sistema. */
   aprobada_registrada_en?: string | null;
-  aprobacion_tipo: 'documento' | 'telefono' | null;
+  aprobacion_tipo: 'documento' | 'telefono' | 'whatsapp' | null;
   aprobacion_nota: string | null;
   perdida_motivo: string | null;
   perdida_detalle: string | null;

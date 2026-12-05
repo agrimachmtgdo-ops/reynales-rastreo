@@ -242,3 +242,36 @@ Diseño «W3 - mis tareas» (lienzo «WhatsApp comercial» en Subframe), plan W3
 - Librería: `@react-pdf/renderer` (Node, sin navegador); código en `apps/despacho/src/lib/pdf/`.
 - Migración `20270508000100_proforma_pdf_w4a.sql`, reversión en `supabase/revertir/`, prueba `218_proforma_pdf_w4a.sql`.
   La reversión se detiene si ya hay PDF registrados.
+
+## Proforma por WhatsApp con «Acepto» y «Consulta» (W4b)
+
+- En la ficha de una cotización **enviada** y vigente aparece **Enviar por WhatsApp**: se elige un **contacto del
+  cliente** (Catálogos → Clientes; el principal primero) y se ve lo que recibirá.
+- Envía la función `whatsapp-enviar` (acción `proforma`): toma el PDF fijo de W4a con un enlace firmado y manda
+  - **dentro de 24 h** del último mensaje del contacto: mensaje interactivo con el PDF, el texto y dos botones
+    «Acepto la proforma» / «Tengo una consulta» (sin costo);
+  - **fuera de 24 h**: la plantilla de utilidad **`proforma_reynales`** (nombre en `configuracion.whatsapp_plantilla_proforma`).
+- Puede enviar quien ve el precio (administración, gerencia, comercial del cliente) y respeta el modo de prueba.
+- Cada envío queda en `cotizacion_envios_wa` y en el historial «Proforma por WhatsApp» de la ficha (entregada, leída).
+- Cuando el cliente pulsa un botón, el disparador `wa_proforma_respuesta` (sobre `wa_mensajes`) decide:
+  | Respuesta | Resultado |
+  |---|---|
+  | «Acepto» dentro de la validez, desde un contacto del cliente | Cotización **aprobada** (tipo `whatsapp`), respuesta automática de agradecimiento y tarea «generar pedido» |
+  | «Acepto» después de la validez o en una versión reemplazada | No se aprueba; respuesta automática y tarea para hoy |
+  | «Tengo una consulta» | Tarea «Responder consulta»; la conversación queda pendiente (cuenta el tiempo) |
+  | Desde un número que no es contacto del cliente | No se aprueba; solo tarea de aviso |
+  Solo vale la primera respuesta a cada envío. Las tareas van al comercial de la cotización o del cliente (o a quien envió).
+- Las respuestas automáticas las manda el cron **`wa-proforma-1-min`** (acción `proforma_respuestas`).
+- Migración `20270509000100_proforma_whatsapp_w4b.sql`, reversión en `supabase/revertir/`, prueba `219_proforma_whatsapp_w4b.sql`.
+
+### Plantilla para Meta: `proforma_reynales`
+
+Crearla en 360dialog (WhatsApp Manager) con categoría **Utilidad**, idioma **Español**:
+
+- Encabezado: **Documento** (el PDF lo pone el panel en cada envío).
+- Cuerpo:
+  `Estimado(a) {{1}}: le enviamos la proforma N.º {{2}} de Industrias Reynales por {{3}}, válida hasta el {{4}}. Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».`
+- Pie: `Industrias Reynales`
+- Botones de respuesta rápida: **Acepto la proforma** y **Tengo una consulta** (con ese texto exacto).
+
+Mientras Meta no la apruebe, solo se puede enviar a contactos que escribieron en las últimas 24 h.

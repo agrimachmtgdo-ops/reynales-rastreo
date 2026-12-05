@@ -219,7 +219,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                     <td data-etiqueta="Validez y seguimiento">
                       {e === 'aprobada' ? (
                         <span className="texto-aprobada"><strong>Aprobada el {formatoFecha(c.aprobada_en?.slice(0, 10) ?? '')}</strong>
-                          <span className="sub-celda">{c.pedido_id ? 'Pedido generado' : c.aprobacion_tipo === 'telefono' ? 'Aprobó por teléfono' : 'Con constancia'}</span></span>
+                          <span className="sub-celda">{c.pedido_id ? 'Pedido generado' : c.aprobacion_tipo === 'telefono' ? 'Aprobó por teléfono' : c.aprobacion_tipo === 'whatsapp' ? 'Aprobó por WhatsApp' : 'Con constancia'}</span></span>
                       ) : e === 'perdida' ? (
                         <span>Motivo: {MOTIVOS_PERDIDA.find((m) => m.id === c.perdida_motivo)?.nombre.toLowerCase() ?? '—'}
                           {c.perdida_detalle && <span className="sub-celda">{c.perdida_detalle}</span>}</span>

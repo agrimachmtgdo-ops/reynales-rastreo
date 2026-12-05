@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import SubirDocumentoComercial from '@/componentes/SubirDocumentoComercial';
+import EnviarProformaWhatsApp, { type ContactoWhatsApp } from '@/componentes/EnviarProformaWhatsApp';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -15,7 +16,7 @@ import {
 } from '@/lib/cotizaciones';
 import { cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
 import {
-  aprobarCotizacion, autorizarCotizacion, emitirCotizacion, generarPedidoCotizacion, nuevaVersionCotizacion, perderCotizacion, registrarDocumentoCotizacion,
+  aprobarCotizacion, autorizarCotizacion, emitirCotizacion, enviarProformaWhatsApp, generarPedidoCotizacion, nuevaVersionCotizacion, perderCotizacion, registrarDocumentoCotizacion,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,20 @@ export const dynamic = 'force-dynamic';
 const TIPOS_CONSTANCIA = TIPOS_DOCUMENTO_COMERCIAL.filter((t) => ['aceptacion', 'proforma', 'contrato', 'anticipo', 'orden_compra', 'otro'].includes(t.id));
 const diaLaPaz = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
 const horaLaPaz = (iso: string) => new Date(iso).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hour12: false });
+const ESTADO_MENSAJE: Record<string, string> = { enviado: '✓ Enviada', entregado: '✓✓ Entregada', leido: '✓✓ Leída', fallido: 'No se entregó' };
+const RESULTADO_RESPUESTA: Record<string, string> = {
+  aprobada: 'Pulsó «Acepto la proforma» → aprobada',
+  vencida: 'Pulsó «Acepto» después de la validez: no se aprobó',
+  no_vigente: 'Pulsó «Acepto» en una versión que ya no está vigente',
+  ya_aprobada: 'Pulsó «Acepto» (ya estaba aprobada)',
+  no_contacto: 'Respondió desde un número que no es contacto del cliente: no se aprobó',
+  consulta: 'Pulsó «Tengo una consulta»',
+};
+interface EnvioWhatsApp {
+  id: string; contacto_nombre: string; telefono: string; modo: 'interactivo' | 'plantilla'; enviado_en: string; enviado_por: string | null;
+  estado: string | null; error: string | null; respuesta: string | null; respondido_en: string | null; resultado: string | null;
+  auto_estado: string | null; tarea_id: string | null; conversacion_id: string;
+}
 const NOMBRE_PENDIENTE = { contrato: 'el contrato firmado', anticipo: 'el comprobante del anticipo' } as const;
 
 /** Ficha de una cotización: datos fijos, precio neto, documentos, versiones y las acciones de su estado. */
@@ -53,6 +68,17 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const pdfFijo = vigentes.find((d) => d.tipo === TIPO_PROFORMA_EMITIDA) ?? null;
   const documentos = vigentes.filter((d) => d.tipo !== TIPO_PROFORMA_EMITIDA);
   const emitida = !!c.emitida_en && !['borrador', 'pendiente_aprobacion'].includes(c.estado);
+  // W4b · proforma por WhatsApp: contactos, historial de envíos y si esta persona puede enviar.
+  const [{ data: contactosWa }, { data: enviosWa }, { data: puedeWa }] = emitida
+    ? await Promise.all([
+      supabase.rpc('cotizacion_contactos_whatsapp', { p_cotizacion: id }),
+      supabase.rpc('cotizacion_envios_whatsapp', { p_cotizacion: id }),
+      supabase.rpc('wa_puede_enviar'),
+    ])
+    : [{ data: [] }, { data: [] }, { data: false }];
+  const contactos = (contactosWa ?? []) as ContactoWhatsApp[];
+  const envios = (enviosWa ?? []) as EnvioWhatsApp[];
+  const aprobadoPorWa = c.aprobacion_tipo === 'whatsapp' ? envios.find((x) => x.resultado === 'aprobada') ?? null : null;
   const puede = permisos.cargaPedidos; // la base de datos confirma que sea el comercial del cliente o el administrador
   const tieneConstancia = documentos.some((d) => ['aceptacion', 'proforma', 'contrato'].includes(d.tipo));
   const tieneSiguiente = (versiones ?? []).some((v: { version: number }) => v.version > c.version);
@@ -107,6 +133,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
             ? <a className="boton secundario" href={`/pedidos/cotizaciones/${id}/pdf?descargar`}>Descargar PDF</a>
             : <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/proforma`}>Vista previa de la proforma</Link>}
           {['enviada', 'aprobada'].includes(e) && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato`}>Contrato (PDF)</Link>}
+          {e === 'enviada' && puedeWa === true && <a className="boton boton-whatsapp" href="#enviar-whatsapp">Enviar por WhatsApp</a>}
           {pedidos.length === 1 && <Link className="boton" href={`/pedidos/${pedidos[0]!.pedido_id}`}>Ver pedido</Link>}
           {pedidos.length > 1 && <a className="boton" href="#productos">Ver los {pedidos.length} pedidos</a>}
         </div>
@@ -214,7 +241,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               {c.proximo_seguimiento && <div><dt>Próximo seguimiento</dt><dd>{formatoHora(c.proximo_seguimiento)}</dd></div>}
               {c.nota_interna && <div><dt>Nota interna</dt><dd>{c.nota_interna}</dd></div>}
               {c.emitida_en && <div><dt>Emitida</dt><dd>{formatoHora(c.emitida_en)}</dd></div>}
-              {c.aprobada_en && <div><dt>Aprobada por el cliente</dt><dd>{formatoHora(c.aprobada_en)} · {c.aprobacion_tipo === 'telefono' ? `por teléfono: ${c.aprobacion_nota}` : 'con constancia'}
+              {c.aprobada_en && <div><dt>Aprobada por el cliente</dt><dd>{formatoHora(c.aprobada_en)} · {c.aprobacion_tipo === 'telefono' ? `por teléfono: ${c.aprobacion_nota}` : c.aprobacion_tipo === 'whatsapp' ? 'por WhatsApp (botón «Acepto»)' : 'con constancia'}
                 {c.aprobada_registrada_en && diaLaPaz(c.aprobada_registrada_en) !== diaLaPaz(c.aprobada_en) ? ` · registrada el ${formatoHora(c.aprobada_registrada_en)}` : ''}</dd></div>}
               {c.perdida_motivo && <div><dt>Perdida</dt><dd>{MOTIVOS_PERDIDA.find((m) => m.id === c.perdida_motivo)?.nombre}{c.perdida_detalle ? ` · ${c.perdida_detalle}` : ''}</dd></div>}
             </dl>
@@ -252,6 +279,41 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
             </section>
           )}
 
+          {envios.length > 0 && (
+            <section className="tarjeta envios-wa-proforma" id="whatsapp">
+              <div className="cabecera-comercial">
+                <h2>Proforma por WhatsApp</h2>
+                <Link className="enlace-imprimir-pdf" href={`/comercial/whatsapp?c=${envios[0]!.conversacion_id}`}>Abrir conversación →</Link>
+              </div>
+              <ol className="linea-envios-wa">
+                {envios.map((x) => (
+                  <li key={x.id}>
+                    <div className="hito-envio-wa">
+                      <time>{formatoHora(x.enviado_en)}</time>
+                      <div>
+                        <strong>Enviada a {x.contacto_nombre} · +{x.telefono}</strong>
+                        <small>{x.enviado_por ? `Por ${x.enviado_por} · ` : ''}{x.modo === 'interactivo' ? 'mensaje con PDF y botones (ventana de 24 h abierta, sin costo)' : 'plantilla «proforma_reynales» (fuera de las 24 h)'}</small>
+                        <small className={`estado-envio-wa ${x.estado ?? ''}`}>{ESTADO_MENSAJE[x.estado ?? ''] ?? 'Enviando…'}{x.estado === 'fallido' && x.error ? `: ${x.error}` : ''}</small>
+                      </div>
+                    </div>
+                    {x.resultado && (
+                      <div className={`hito-envio-wa respuesta ${x.resultado}`}>
+                        <time>{formatoHora(x.respondido_en!)}</time>
+                        <div>
+                          <strong>{RESULTADO_RESPUESTA[x.resultado] ?? x.resultado}</strong>
+                          <small>
+                            {x.auto_estado === 'enviada' ? 'Respuesta automática enviada. ' : x.auto_estado === 'fallida' ? 'La respuesta automática no se pudo enviar: respóndale desde la bandeja. ' : x.auto_estado ? 'Respuesta automática en cola. ' : ''}
+                            {x.tarea_id ? <>Tarea creada en <Link href="/comercial/tareas">Mis tareas</Link>.</> : ''}
+                          </small>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
           <section className="tarjeta bloque-documentos" id="documentos">
             <div className="cabecera-comercial">
               <h2>Documentos</h2>
@@ -282,6 +344,26 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
         </div>
 
         <aside className="columna-acciones-cot">
+          {e === 'enviada' && puedeWa === true && (
+            <section className="tarjeta acciones-cot enviar-wa-proforma" id="enviar-whatsapp">
+              <h2>Enviar proforma por WhatsApp</h2>
+              <EnviarProformaWhatsApp accion={enviarProformaWhatsApp.bind(null, id)} contactos={contactos} cliente={c.cliente?.razon_social ?? 'el cliente'}
+                codigo={codigoCotizacion(c) ?? ''} resumen={`${dinero(total, c.moneda, 2)}, válida hasta el ${formatoFecha(c.vence_el)}`}
+                archivo={nombreArchivoProforma(c)} hojas={1 + new Set(lineas.filter((l) => l.ficha).map((l) => l.ficha!.id)).size} />
+            </section>
+          )}
+          {e === 'enviada' && puedeWa !== true && emitida && (
+            <section className="tarjeta acciones-cot"><h2>Enviar por WhatsApp</h2><p className="ayuda">El envío desde el panel está en modo de prueba: por ahora solo envía el administrador.</p></section>
+          )}
+          {aprobadoPorWa && (
+            <section className="tarjeta acciones-cot aprobo-wa">
+              <div className="cabecera-comercial"><h2>El cliente aprobó</h2><span className="chip-whatsapp">Por WhatsApp</span></div>
+              <div className="caja-aprobo-wa">
+                <strong>{formatoHora(aprobadoPorWa.respondido_en!)} · {aprobadoPorWa.contacto_nombre} (+{aprobadoPorWa.telefono})</strong>
+                <small>Pulsó «Acepto la proforma» en el mensaje enviado el {formatoHora(aprobadoPorWa.enviado_en)}. Registrada sola por el sistema; queda como constancia igual que un documento.</small>
+              </div>
+            </section>
+          )}
           {puede && e === 'borrador' && (
             <section className="tarjeta acciones-cot">
               <h2>Emitir</h2>
