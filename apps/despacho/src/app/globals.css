@@ -6561,6 +6561,7 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 @media (max-width: 760px) {
   .oee-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pl-horas-parada input { font-size: 20px; }
+}
 /* ── W3a · Prospectos (diseño «W3 - prospectos lista» y «W3 - ficha del prospecto») ───────────── */
 .pros-pagina { display: flex; flex-direction: column; gap: 16px; }
 .pros-pagina h1 { margin: 0; font-size: 26px; color: var(--tinta); }
@@ -6772,6 +6773,7 @@ button.pros-paso-item:hover { background: var(--crema); }
 @media (max-width: 900px) {
   .mt-campos { grid-template-columns: 1fr; }
   .mt-barra { max-width: none; }
+}
 /* ── W3b · Clasificar conversaciones (diseño «W3 - clasificar conversaciones») y contactos del cliente ── */
 .cla-pagina { display: flex; flex-direction: column; gap: 16px; }
 .cla-pagina h1 { margin: 0; font-size: 26px; color: var(--tinta); }
@@ -7086,3 +7088,52 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .qr-papel.ok { color: var(--verde-oscuro); }
 .qr-papel.otro { color: var(--rojo); }
 .qr-papel.sin_qr, .qr-papel.no_imagen { color: #8a6400; }
+
+/* Recepción · entrada v7 (diseño Subframe «Recepción - v7 entrada corregida») */
+.rp-seccion-titulo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; padding: 0 0 14px; margin: 0; border-bottom: 1px solid var(--borde); float: left; }
+.rp-seccion-titulo strong { font-size: 17px; color: var(--tinta); }
+.rp-seccion-titulo small { font-size: 12.5px; color: var(--gris); font-weight: 400; }
+.rp-seccion > *:not(legend) { clear: both; }
+.rp-que-llega { display: inline-flex; padding: 3px; border-radius: 999px; background: #f1ede4; gap: 2px; }
+.rp-que-llega a { padding: 6px 18px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--gris); text-decoration: none; }
+.rp-que-llega a.activo { background: #fff; color: var(--verde-oscuro); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.rp-fila-camion { align-items: flex-start; }
+.rp-fila-camion .rp-placa { flex: 0 0 160px; }
+.rp-fila-camion .rp-corto { flex: 0 0 176px; }
+.rp-fila-camion .rp-crece { flex: 1 1 200px; }
+.rp-mayusculas { text-transform: uppercase; }
+.rp-form select.rp-vacio { color: #8a8378; }
+.rp-form input::placeholder, .rp-form textarea::placeholder { color: #b5aea3; }
+.rp-form input.rp-alto { min-height: 56px; }
+.rp-hora { white-space: nowrap; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; padding: 0 14px; border-radius: 8px; background: #f4f1ea; font-weight: 700; color: var(--tinta); }
+.rp-hora small { font-weight: 400; color: var(--gris); font-size: 12.5px; }
+.rp-grado.sin-datos { background: #fff; color: var(--gris); border: 1px dashed var(--borde); }
+.rp-silos-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.rp-silo-tarjeta { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--borde); border-radius: 10px; background: #fff; cursor: pointer; }
+.rp-silo-tarjeta input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rp-silo-tarjeta:focus-within { outline: 3px solid var(--dorado); outline-offset: 2px; }
+.rp-silo-tarjeta > small { font-size: 12.5px; color: var(--gris); }
+.rp-silo-cabeza { display: flex; flex-direction: column; gap: 2px; }
+.rp-silo-cabeza strong { white-space: nowrap; }
+.rp-silo-cabeza strong { font-size: 15px; color: var(--tinta); }
+.rp-silo-cabeza small { font-size: 12.5px; color: var(--gris); }
+.rp-silo-tarjeta .rp-silo-barra { display: block; height: 8px; border-radius: 999px; background: #ece7dc; overflow: hidden; }
+.rp-silo-tarjeta .rp-silo-barra > span { display: block; height: 100%; border-radius: 999px; background: var(--verde); }
+.rp-silo-tarjeta.libre { background: #faf8f3; }
+.rp-silo-tarjeta.activo { border: 2px solid var(--verde-oscuro); background: #eaf6ee; }
+.rp-silo-tarjeta.activo .rp-silo-cabeza strong { color: #00632a; }
+.rp-silo-tarjeta.no-entra { border-color: var(--dorado); }
+.rp-silo-tarjeta.no-entra .rp-silo-barra > span { background: var(--dorado); }
+.rp-silo-tarjeta.no-entra > small { color: #8a5a00; font-weight: 700; }
+.rp-resumen-datos dd.falta { color: #8a8378; font-weight: 400; }
+.rp-resumen-datos dd.oro { color: #8a5a00; }
+.rp-resumen-datos dd.rojo { color: #b42318; }
+.rp-resumen-nota { margin: 0; font-size: 12.5px; color: var(--gris); }
+.rp-faltan { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 8px; background: #f4f1ea; }
+.rp-faltan strong { font-size: 13px; color: var(--tinta); }
+.rp-faltan small { font-size: 12.5px; color: var(--gris); }
+.rp-centro { text-align: center; }
+@media (max-width: 900px) {
+  .rp-fila-camion .rp-placa, .rp-fila-camion .rp-corto, .rp-fila-camion .rp-crece { flex: 1 1 auto; width: 100%; }
+  .rp-silos-tarjetas { grid-template-columns: 1fr 1fr; }
+}
