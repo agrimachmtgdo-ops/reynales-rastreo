@@ -6903,3 +6903,42 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .acciones-archivo-pdf { width: 100%; }
   .acciones-archivo-pdf .boton { flex: 1; }
 }
+
+/* W4b · proforma por WhatsApp: envío, vista previa, historial y aprobación */
+.enviar-wa-proforma { border: 2px solid #128c7e; }
+.contactos-wa-proforma { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; }
+.contactos-wa-proforma legend { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+.contacto-wa-proforma { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; }
+.contacto-wa-proforma.elegido { border: 2px solid var(--verde); background: #eef8f1; }
+.datos-contacto-wa { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.datos-contacto-wa small { color: var(--gris); }
+.chip-ventana-wa { flex: none; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
+.chip-ventana-wa.abierta { background: #fff; color: var(--verde-oscuro); border: 1px solid #bfe3cb; }
+.chip-ventana-wa.plantilla { background: #fdf6df; color: #8a6400; }
+.vista-wa-proforma { display: flex; flex-direction: column; gap: 6px; }
+.rotulo-vista-wa { font-weight: 700; font-size: 14px; }
+.fondo-chat-wa { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 8px; background: #e5ddd5; }
+.burbuja-wa { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 8px; background: #fff; font-size: 13.5px; }
+.burbuja-wa p { margin: 0; }
+.adjunto-wa { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: var(--superficie-suave); font-size: 13px; }
+.adjunto-wa b { color: #b42318; }
+.boton-chat-wa { display: block; padding: 7px; border-radius: 8px; background: #fff; color: #128c7e; text-align: center; font-weight: 700; font-size: 13.5px; }
+.linea-envios-wa { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hito-envio-wa { display: flex; gap: 12px; padding: 0 0 12px 14px; border-left: 2px solid #128c7e; }
+.hito-envio-wa time { flex: none; width: 120px; font-size: 13px; font-weight: 700; color: var(--gris); }
+.hito-envio-wa > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hito-envio-wa small { color: var(--gris); }
+.hito-envio-wa .estado-envio-wa.leido { color: #1a8fd0; }
+.hito-envio-wa .estado-envio-wa.fallido { color: var(--rojo); }
+.hito-envio-wa.respuesta > div { padding: 6px 10px; border-radius: 8px; background: var(--superficie-suave); }
+.hito-envio-wa.respuesta.aprobada { border-left-color: var(--verde); }
+.hito-envio-wa.respuesta.aprobada > div { background: #eef8f1; }
+.hito-envio-wa.respuesta.aprobada strong { color: var(--verde-oscuro); }
+.hito-envio-wa.respuesta.vencida > div, .hito-envio-wa.respuesta.no_contacto > div, .hito-envio-wa.respuesta.no_vigente > div { background: #fdf6df; }
+.chip-whatsapp { border-radius: 999px; padding: 2px 10px; background: #dcf8c6; color: #075e54; font-size: 12.5px; font-weight: 700; }
+.caja-aprobo-wa { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; background: #eef8f1; }
+.caja-aprobo-wa small { color: var(--tinta); }
+@media (max-width: 640px) {
+  .hito-envio-wa { flex-direction: column; gap: 2px; }
+  .hito-envio-wa time { width: auto; }
+}

@@ -1,5 +1,6 @@
 'use server';
 import { createHash } from 'node:crypto';
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -308,4 +309,37 @@ export async function guardarFichaEspecificacion(producto: string, _: Resultado 
   revalidatePath('/pedidos/cotizaciones/fichas');
   revalidatePath('/pedidos/cotizaciones/configuracion');
   return { ok: true, mensaje: `Ficha guardada como versión ${data}. Las proformas nuevas la llevan desde hoy.` };
+}
+
+/** W4b · envía el PDF fijo de la proforma por WhatsApp a un contacto del cliente, con «Acepto» y «Tengo una consulta». */
+export async function enviarProformaWhatsApp(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const contacto = texto(f, 'contacto');
+  if (!contacto) return { ok: false, mensaje: 'Elija a quién enviarla.', campo: 'contacto', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const pdf = await asegurarProformaPdf(id);
+  if (!pdf.ok) return { ok: false, mensaje: pdf.mensaje };
+  const { data, error } = await supabase.functions.invoke<{ ok?: boolean; modo?: string; aviso?: string; error?: string }>('whatsapp-enviar', {
+    body: { accion: 'proforma', cotizacion: id, contacto },
+  });
+  if (error) {
+    let mensaje = 'No se pudo enviar.';
+    if (error instanceof FunctionsHttpError) {
+      const r = error.context as Response;
+      mensaje = r.status === 404 ? 'La función «whatsapp-enviar» todavía no está actualizada en Supabase.' : `La función de envío respondió con un error (${r.status}).`;
+      try {
+        const cuerpo = await r.json();
+        if (typeof cuerpo?.error === 'string') mensaje = cuerpo.error;
+      } catch { /* sin cuerpo JSON */ }
+    } else if (error instanceof FunctionsRelayError || error instanceof FunctionsFetchError) {
+      mensaje = 'No se pudo conectar con la función de envío. Intente de nuevo en unos minutos.';
+    }
+    return { ok: false, mensaje };
+  }
+  if (!data?.ok) return { ok: false, mensaje: data?.error ?? 'No se pudo enviar.' };
+  refrescar(id);
+  revalidatePath('/comercial/whatsapp');
+  return {
+    ok: true,
+    mensaje: data.aviso ?? (data.modo === 'plantilla' ? 'Enviada con la plantilla aprobada por Meta.' : 'Enviada con el PDF y los botones.'),
+  };
 }
