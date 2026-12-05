@@ -16,6 +16,8 @@ export interface DatosTurno {
   t: TurnoConLinea; eventos: EventoTurno[]; turnosDia: number; meta: string | null; metaKg: number;
   /** T3b: mantenimientos vencidos de los equipos de la línea (solo avisa). */
   mantVencido?: { id: string; equipo: string; nombre: string }[];
+  /** T3c: PIN del jefe del turno desbloqueado en las últimas 24 horas. */
+  pinDesbloqueado?: { jefe: string; por: string | null; en: string } | null;
 }
 /** Qué está abierto en «Registrar»: nada (inicio), un tipo de evento, envasado o transferir. */
 export type Activo = 'inicio' | (typeof BOTONES_EVENTO)[number]['id'] | 'envasado' | 'transferir' | 'limpieza';
@@ -30,7 +32,11 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   if (!data) notFound();
   const t = data as unknown as TurnoConLinea;
   // T3b: sin la migración de mantenimiento, no hay aviso.
-  const { data: mv } = await supabase.rpc('mantenimiento_vencido_linea', { p_linea: t.linea_id });
+  const [{ data: mv }, { data: pd }] = await Promise.all([
+    supabase.rpc('mantenimiento_vencido_linea', { p_linea: t.linea_id }),
+    // T3c: sin la migración, no hay aviso.
+    supabase.rpc('pin_desbloqueado_turno', { p_turno: t.id }),
+  ]);
   const turnosDia = Math.max(1, nTurnos ?? 3);
   let meta: string | null = null;
   let metaKg = 0;
@@ -42,7 +48,8 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
     metaKg = dia?.parada ? 0 : (dia?.producirKg ?? 0) / turnosDia;
     if (p) meta = dia?.parada ? 'Día de parada' : `${(metaKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t`;
   }
-  return { t, eventos: (ev ?? []) as unknown as EventoTurno[], turnosDia, meta, metaKg, mantVencido: Array.isArray(mv) ? mv : [] };
+  return { t, eventos: (ev ?? []) as unknown as EventoTurno[], turnosDia, meta, metaKg, mantVencido: Array.isArray(mv) ? mv : [],
+    pinDesbloqueado: pd && typeof pd === 'object' && 'jefe' in pd ? pd as DatosTurno['pinDesbloqueado'] : null };
 }
 
 /** Íconos de los tipos de registro (trazo de 24 px, como el menú). */
@@ -76,7 +83,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   extra?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const { t, eventos, turnosDia, meta, metaKg, mantVencido = [] } = datos;
+  const { t, eventos, turnosDia, meta, metaKg, mantVencido = [], pinDesbloqueado } = datos;
   const abierto = t.estado === 'abierto';
   const venc = vencimientoTurno(t);
   const vencido = venc.estado === 'vencido';
@@ -138,6 +145,12 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
         </div>
       )}
       {ok && <div role="status" className="mensaje-ok">Registrado: {ok}.</div>}
+      {pinDesbloqueado && (
+        <div role="status" className="cs-aviso">
+          <strong>El PIN de {pinDesbloqueado.jefe} fue desbloqueado{pinDesbloqueado.por ? ` por ${pinDesbloqueado.por}` : ''} a las {horaBolivia(pinDesbloqueado.en)}.</strong>
+          <span>Se había bloqueado por 5 intentos fallidos. Si {pinDesbloqueado.jefe} no lo pidió, avise a producción y cambie el PIN.</span>
+        </div>
+      )}
       {mantVencido.length > 0 && (
         <div role="status" className="cs-aviso mt-aviso-turno">
           <strong>{t.linea?.nombre ?? 'La línea'} tiene {mantVencido.length === 1 ? '1 mantenimiento vencido' : `${mantVencido.length} mantenimientos vencidos`}:</strong>
