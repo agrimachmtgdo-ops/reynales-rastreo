@@ -3,10 +3,13 @@ import Link from 'next/link';
 import { startTransition, useActionState, useRef, useState, type FormEvent } from 'react';
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resultado } from './errorCampo';
 import { leerKg } from '@/lib/pesos';
-import { descuentoRecepcion, kg, limitesRecepcion, pct, textoRango, type TablaDescuento, type TaraHabitual } from '@/lib/recepciones';
+import {
+  ayudaRubro, descuentoRecepcion, gradoMuestra, kg, limitesRecepcion, NOMBRE_RUBRO, pct, pesoLiquido, problemasMuestra, RUBROS, textoGrado, textoRango,
+  type CastigoRubro, type Rubro, type TablaDescuento, type TaraHabitual, type Valores,
+} from '@/lib/recepciones';
 
 export interface ProveedorOpcion { id: string; codigo: string; nombre: string; zona: string | null; entregasMes: number }
-export interface ProductoOpcion { id: string; nombre: string; tabla: TablaDescuento }
+export interface ProductoOpcion { id: string; nombre: string; tabla: TablaDescuento; castigos: CastigoRubro[] }
 export interface SiloOpcion { id: string; codigo: string; nombre: string | null; tipo: string; capacidadKg: number | null; productoId: string | null; saldoKg: number; productosDentro: string[] }
 export interface EntregaPrevia { origen: string; productoId: string; lote: string; netoKg: number; humedad: number }
 
@@ -42,8 +45,13 @@ export default function FormularioRecepcionPlanta({
   const [proveedor, setProveedor] = useState('');
   const [producto, setProducto] = useState(productos.length === 1 ? productos[0]!.id : '');
   const [bruto, setBruto] = useState('');
-  const [humedad, setHumedad] = useState('');
-  const [impurezas, setImpurezas] = useState('');
+  const [med, setMed] = useState<Record<Rubro, string>>({ humedad: '', impurezas: '', danado: '', inmaduro: '', partido: '', calor: '', otros_colores: '', enfermedades: '' });
+  const [olor, setOlor] = useState<'normal' | 'moho' | 'otro'>('normal');
+  const [insectos, setInsectos] = useState(false);
+  const humedad = med.humedad;
+  const impurezas = med.impurezas;
+  const setHumedad = (v: string) => setMed((m) => ({ ...m, humedad: v }));
+  const setImpurezas = (v: string) => setMed((m) => ({ ...m, impurezas: v }));
   const [silo, setSilo] = useState('');
   const [placa, setPlaca] = useState('');
   const [guia, setGuia] = useState('');
@@ -66,14 +74,21 @@ export default function FormularioRecepcionPlanta({
   const pr = productos.find((x) => x.id === producto);
   const tabla = pr?.tabla;
   const conTabla = !!tabla && (tabla.humedad.length > 0 || tabla.impurezas.length > 0);
-  const calc = neto != null && h != null && (soya ? i != null : true) && tabla && (soya || conTabla)
+  // Tabla local de Santa Cruz: grado = 100 − suma de castigos; peso líquido = neto × grado / 100.
+  const castigos = soya ? pr?.castigos ?? [] : [];
+  const valores: Valores = Object.fromEntries(RUBROS.map((r) => [r, num(med[r])]));
+  const g = castigos.length && h != null && i != null ? gradoMuestra(castigos, valores) : null;
+  const problemas = soya ? problemasMuestra(g, insectos, olor) : [];
+  const liq = g && neto != null ? pesoLiquido(neto, g.grado) : null;
+  const calc = !castigos.length && neto != null && h != null && (soya ? i != null : true) && tabla && (soya || conTabla)
     ? descuentoRecepcion(neto, h, i, soya, tabla, humedadBase, impurezasBase) : null;
   const descuento = calc?.kg ?? null;
-  const sobreTopeH = tabla?.humedadTope != null && h != null && h > tabla.humedadTope;
-  const sobreTopeI = tabla?.impurezasTope != null && i != null && i > tabla.impurezasTope;
+  const sobreTopeH = !castigos.length && tabla?.humedadTope != null && h != null && h > tabla.humedadTope;
+  const sobreTopeI = !castigos.length && tabla?.impurezasTope != null && i != null && i > tabla.impurezasTope;
   const codigoSugerido = (producto && codigos[producto]) || (productos.length ? codigos[productos[0]!.id] ?? '…' : '…');
   // Ayuda bajo humedad o impurezas: rango de la tabla del tipo, o la base de siempre (soya sin tabla).
   const ayuda = (f: 'humedad' | 'impurezas', v: number | null, base: number) => {
+    if (castigos.length) return ayudaRubro(castigos.find((c) => c.rubro === f), v);
     const rangos = tabla?.[f] ?? [];
     const tope = f === 'humedad' ? tabla?.humedadTope : tabla?.impurezasTope;
     if (tope != null && v != null && v > tope) return { texto: `Sobre el tope de ${n1(tope)} %: rechazar o negociar`, clase: 'rojo' };
@@ -150,7 +165,7 @@ export default function FormularioRecepcionPlanta({
                       onChange={() => { setProducto(x.id); setSilo(''); }} />
                     <span><strong>{x.nombre}</strong>
                       <small>{[`Lotes ${(codigos[x.id] ?? '').split('-')[0] || '—'}`,
-                        tiene ? 'su propia tabla de descuentos' : soya ? 'descuento sobre la base general' : 'sin descuento'].filter(Boolean).join(' · ')}</small></span>
+                        x.castigos.length ? 'tabla de castigos' : tiene ? 'su propia tabla de descuentos' : soya ? 'descuento sobre la base general' : 'sin descuento'].filter(Boolean).join(' · ')}</small></span>
                   </label>
                 );
               })}
@@ -207,21 +222,66 @@ export default function FormularioRecepcionPlanta({
 
         <fieldset className="rp-tarjeta">
           <legend className="rp-paso"><span className="rp-num cafe">3</span><span><strong>Calidad y destino</strong><small>{soya ? 'Determinador de humedad y silo donde se descarga' : 'Humedad al recibir y almacén donde queda en cuarentena'}</small></span></legend>
-          <div className="rp-fila">
-            <label className="rp-campo rp-crece"><span>Humedad <Req /></span>
-              <span className="rp-unidad"><input name="humedad_pct" required inputMode="decimal" placeholder={soya ? '13,0' : '9,5'} value={humedad} onChange={(e) => setHumedad(e.target.value)} /><b>%</b></span>
-              {ayudaH && <small className={`rp-ayuda ${ayudaH.clase}`}>{ayudaH.texto}</small>}
-            </label>
-            <label className="rp-campo rp-crece"><span>Impurezas {soya && <Req />}</span>
-              <span className="rp-unidad"><input name="impurezas_pct" required={soya} inputMode="decimal" placeholder={soya ? '1,0' : 'Opcional'} value={impurezas} onChange={(e) => setImpurezas(e.target.value)} /><b>%</b></span>
-              {ayudaI && <small className={`rp-ayuda ${ayudaI.clase}`}>{ayudaI.texto}</small>}
-            </label>
-            {soya && (
-              <label className="rp-campo rp-crece"><span>Grano dañado</span>
-                <span className="rp-unidad"><input name="danado_pct" inputMode="decimal" placeholder="Opcional" /><b>%</b></span>
+          {soya ? (
+            <div className="rp-muestra">
+              <div className="rp-rubros">
+                {RUBROS.map((r) => {
+                  const c = castigos.find((x) => x.rubro === r);
+                  const obligatorio = r === 'humedad' || r === 'impurezas' || !!c?.obligatorio;
+                  const v = num(med[r]);
+                  const ay = r === 'humedad' ? ayudaH : r === 'impurezas' ? ayudaI : ayudaRubro(c, v);
+                  return (
+                    <label key={r} className="rp-campo"><span>{NOMBRE_RUBRO[r]} {obligatorio && <Req />}</span>
+                      <span className="rp-unidad"><input name={`${r}_pct`} required={obligatorio} inputMode="decimal"
+                        placeholder={r === 'humedad' ? '13,0' : r === 'impurezas' ? '1,0' : '0'} value={med[r]}
+                        onChange={(e) => setMed((m) => ({ ...m, [r]: e.target.value }))} /><b>%</b></span>
+                      {ay && <small className={`rp-ayuda ${ay.clase}`}>{ay.texto}</small>}
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="rp-muestra-pie">
+                <div className="rp-campo" role="radiogroup" aria-label="Olor">
+                  <span>Olor</span>
+                  <span className="rp-segmentos">
+                    {(['normal', 'moho', 'otro'] as const).map((o) => (
+                      <label key={o} className={olor === o ? 'activo' : ''}><input type="radio" name="olor" value={o} checked={olor === o} onChange={() => setOlor(o)} />
+                        {o === 'normal' ? 'Normal' : o === 'moho' ? 'Moho' : 'Otro'}</label>
+                    ))}
+                  </span>
+                </div>
+                <div className="rp-campo" role="radiogroup" aria-label="Insectos vivos">
+                  <span>Insectos vivos</span>
+                  <span className="rp-segmentos">
+                    <label className={!insectos ? 'activo' : ''}><input type="radio" name="insectos_vivos" value="false" checked={!insectos} onChange={() => setInsectos(false)} />No</label>
+                    <label className={insectos ? 'activo rojo' : ''}><input type="radio" name="insectos_vivos" value="true" checked={insectos} onChange={() => setInsectos(true)} />Sí</label>
+                  </span>
+                </div>
+                {g ? (
+                  <div className={`rp-grado ${problemas.length ? 'rojo' : ''}`} role="status">
+                    <strong>Grado estimado {textoGrado(g.grado)} · castigo {textoGrado(100 - g.grado)} %</strong>
+                    <small>{problemas.length
+                      ? `${problemas.join(', ')}: la salida pide «Aceptar con condición» o «Rechazar».`
+                      : 'Ningún rubro pasa su máximo. Si uno lo pasa, la salida pide «Aceptar con condición» o «Rechazar».'}</small>
+                  </div>
+                ) : problemas.length > 0 && (
+                  <div className="rp-grado rojo" role="status"><strong>{problemas.join(', ')}</strong>
+                    <small>La salida pide «Aceptar con condición» o «Rechazar».</small></div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="rp-fila">
+              <label className="rp-campo rp-crece"><span>Humedad <Req /></span>
+                <span className="rp-unidad"><input name="humedad_pct" required inputMode="decimal" placeholder={soya ? '13,0' : '9,5'} value={humedad} onChange={(e) => setHumedad(e.target.value)} /><b>%</b></span>
+                {ayudaH && <small className={`rp-ayuda ${ayudaH.clase}`}>{ayudaH.texto}</small>}
               </label>
-            )}
-          </div>
+              <label className="rp-campo rp-crece"><span>Impurezas {soya && <Req />}</span>
+                <span className="rp-unidad"><input name="impurezas_pct" required={soya} inputMode="decimal" placeholder={soya ? '1,0' : 'Opcional'} value={impurezas} onChange={(e) => setImpurezas(e.target.value)} /><b>%</b></span>
+                {ayudaI && <small className={`rp-ayuda ${ayudaI.clase}`}>{ayudaI.texto}</small>}
+              </label>
+            </div>
+          )}
           <div className="rp-campo" role="radiogroup" aria-labelledby="rp-silo-titulo">
             <span id="rp-silo-titulo">{soya ? 'Silo de destino' : 'Almacén o silo'} <Req /></span>
             {!pr ? (
@@ -262,13 +322,19 @@ export default function FormularioRecepcionPlanta({
             <div><dt>Queda como</dt><dd><span className="rp-pildora oro">En planta · falta la tara</span></dd></div>
             <div><dt>Al cerrar</dt><dd><span className={`rp-pildora ${soya ? 'verde' : 'oro'}`}>{soya ? 'Disponible' : 'En cuarentena'}</span></dd></div>
           </dl>
+          {g && (
+            <div className="rp-resumen-descuento">
+              <div><span>Grado estimado</span><strong>{textoGrado(g.grado)}{liq ? ` · ≈ ${kg(liq.castigoKg)} de castigo` : ''}</strong></div>
+              <small>{liq ? `Peso líquido ≈ ${kg(liq.liquido)} con la tara habitual. ` : ''}Tabla de castigos de este tipo. Solo para liquidar al proveedor: no baja el saldo del lote.</small>
+            </div>
+          )}
           {(sobreTopeH || sobreTopeI) && (
             <div className="rp-resumen-alerta" role="status">
               {sobreTopeH ? `Humedad sobre el tope de ${n1(tabla!.humedadTope!)} %` : ''}{sobreTopeH && sobreTopeI ? ' · ' : ''}
               {sobreTopeI ? `Impurezas sobre el tope de ${n1(tabla!.impurezasTope!)} %` : ''}: rechazar o negociar con el proveedor.
             </div>
           )}
-          {(soya || conTabla) && (
+          {(soya || conTabla) && !castigos.length && (
             <div className="rp-resumen-descuento">
               <div><span>Descuento estimado</span><strong>{descuento == null ? '—' : kg(descuento)}</strong></div>
               <small>{calc && (calc.pctHumedad != null || calc.pctImpurezas != null) && neto != null

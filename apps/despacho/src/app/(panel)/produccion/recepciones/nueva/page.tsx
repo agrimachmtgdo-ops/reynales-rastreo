@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { armarTabla } from '@/lib/recepciones';
+import { armarCastigos, armarTabla } from '@/lib/recepciones';
 import { basesDescuento, silosConSaldo, tarasPorPlaca } from '@/lib/recepcionesServidor';
 import FormularioRecepcionPlanta from '@/componentes/FormularioRecepcionPlanta';
 import { registrarEntrada } from '../acciones';
@@ -19,7 +19,7 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
   const haceUnAno = `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4, 10)}T00:00:00-04:00`;
   const [{ data: permisos }, { data: productos, error }, { data: provs }, { data: recientes }, bases, silos, taras, { data: enPlanta }] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('productos').select('id, nombre, prefijo_lote, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct)').eq('tipo_material', soya ? 'materia_prima' : 'aditivo').eq('activo', true).order('nombre'),
+    supabase.from('productos').select('id, nombre, prefijo_lote, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct), castigos:castigos_recepcion(rubro, tramos, maximo, obligatorio)').eq('tipo_material', soya ? 'materia_prima' : 'aditivo').eq('activo', true).order('nombre'),
     supabase.from('proveedores').select('id, codigo, nombre, zona, proveedores_tipos!inner(tipos_proveedor!inner(recepcion, activo))')
       .eq('activo', true).eq('proveedores_tipos.tipos_proveedor.recepcion', tipo).eq('proveedores_tipos.tipos_proveedor.activo', true).order('nombre'),
     supabase.from('recepciones_planta').select('proveedor_id, producto_id, placa, guia, neto_kg, humedad_pct, fecha, anulada_en, estado, lote:lotes_producidos(codigo)')
@@ -47,10 +47,11 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
     return <section className="rp-pagina">{cabecera}<div className="mensaje-error">La recepción no está disponible en este momento. Avise al administrador del sistema.</div></section>;
   }
   type FilaProducto = { id: string; nombre: string; prefijo_lote: string | null; recepcion_humedad_tope: number | null;
-    recepcion_impurezas_tope: number | null; descuentos: { factor: string; desde: number; descuento_pct: number }[] | null };
+    recepcion_impurezas_tope: number | null; descuentos: { factor: string; desde: number; descuento_pct: number }[] | null;
+    castigos: { rubro: string; tramos: unknown; maximo: number | null; obligatorio: boolean }[] | null };
   const filasProd = (productos ?? []) as unknown as FilaProducto[];
   const lista = filasProd.map((x) => ({ id: x.id, nombre: x.nombre,
-    tabla: armarTabla(x.descuentos, x.recepcion_humedad_tope, x.recepcion_impurezas_tope) }));
+    tabla: armarTabla(x.descuentos, x.recepcion_humedad_tope, x.recepcion_impurezas_tope), castigos: armarCastigos(x.castigos) }));
   if (lista.length === 0) {
     return (
       <section className="rp-pagina">{cabecera}

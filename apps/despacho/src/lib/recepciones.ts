@@ -17,7 +17,7 @@ export interface Recepcion {
   placa: string;
   chofer: string | null;
   /** en_planta = pesó la entrada y espera la tara (sin neto ni lote); cerrada = con tara, neto y lote. */
-  estado?: 'en_planta' | 'cerrada';
+  estado?: 'en_planta' | 'cerrada' | 'rechazada';
   entrada_en?: string | null;
   salida_en?: string | null;
   ticket_entrada?: string | null;
@@ -29,6 +29,20 @@ export interface Recepcion {
   humedad_pct: number;
   impurezas_pct: number | null;
   danado_pct: number | null;
+  inmaduro_pct?: number | null;
+  partido_pct?: number | null;
+  calor_pct?: number | null;
+  otros_colores_pct?: number | null;
+  enfermedades_pct?: number | null;
+  olor?: 'normal' | 'moho' | 'otro' | null;
+  insectos_vivos?: boolean | null;
+  /** Grado de la tabla de castigos (100 − suma); null = sin tabla de castigos. */
+  grado?: number | null;
+  castigos?: Partial<Record<string, number>> | null;
+  problemas?: { tipo: string; rubro?: string; olor?: string }[] | null;
+  decision?: 'aceptada' | 'condicion' | 'rechazada' | null;
+  decision_motivo?: string | null;
+  decision_autoriza?: string | null;
   humedad_base: number;
   impurezas_base: number;
   descuento_kg: number;
@@ -50,6 +64,7 @@ export interface Recepcion {
 export function estadoRecepcion(r: Pick<Recepcion, 'tipo' | 'anulada_en' | 'lote'> & { estado?: Recepcion['estado'] }): { texto: string; clase: 'gris' | 'verde' | 'oro' | 'rojo' } {
   if (r.anulada_en) return { texto: 'Anulada', clase: 'gris' };
   if (r.estado === 'en_planta') return { texto: 'En planta', clase: 'oro' };
+  if (r.estado === 'rechazada') return { texto: 'Rechazado', clase: 'rojo' };
   if (r.tipo === 'aditivo') {
     if (r.lote?.estado === 'rechazado') return { texto: 'Rechazado', clase: 'rojo' };
     if (r.lote?.estado !== 'liberado') return { texto: 'Cuarentena', clase: 'oro' };
@@ -225,4 +240,129 @@ export function espera(desdeIso: string, ahora = Date.now()): string {
   const min = Math.max(0, Math.floor((ahora - Date.parse(desdeIso)) / 60_000));
   if (min < 60) return `${min} min`;
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
+}
+
+// ---------------------------------------------------------------------------
+// Castigos con la tabla local de Santa Cruz (mismo cálculo que castigo_rubro y
+// grado_recepcion en la base): castigo = (valor − tolerancia) × relación, con
+// los tramos sumados; grado = 100 − suma; peso líquido = neto × grado / 100.
+// ---------------------------------------------------------------------------
+export const RUBROS = ['humedad', 'impurezas', 'danado', 'inmaduro', 'partido', 'calor', 'otros_colores', 'enfermedades'] as const;
+export type Rubro = (typeof RUBROS)[number];
+export const NOMBRE_RUBRO: Record<Rubro, string> = {
+  humedad: 'Humedad', impurezas: 'Impurezas', danado: 'Dañado', inmaduro: 'Inmaduro', partido: 'Partido',
+  calor: 'Dañado por calor', otros_colores: 'Otros colores', enfermedades: 'Enfermedades',
+};
+/** Columna de la recepción con el valor medido de cada rubro. */
+export const COLUMNA_RUBRO: Record<Rubro, string> = {
+  humedad: 'humedad_pct', impurezas: 'impurezas_pct', danado: 'danado_pct', inmaduro: 'inmaduro_pct', partido: 'partido_pct',
+  calor: 'calor_pct', otros_colores: 'otros_colores_pct', enfermedades: 'enfermedades_pct',
+};
+export interface Tramo { desde: number; relacion: number }
+export interface CastigoRubro { rubro: Rubro; tramos: Tramo[]; maximo: number | null; obligatorio: boolean }
+export type Valores = Partial<Record<Rubro, number | null>>;
+
+/** Tabla local de Santa Cruz (boletas de recepción de 2023): tolerancia, relación por punto y máximo. */
+export const TABLA_SANTA_CRUZ: CastigoRubro[] = [
+  { rubro: 'humedad', tramos: [{ desde: 13, relacion: 1 }], maximo: 25, obligatorio: true },
+  { rubro: 'impurezas', tramos: [{ desde: 1, relacion: 1 }], maximo: 15, obligatorio: true },
+  { rubro: 'danado', tramos: [{ desde: 8, relacion: 0.5 }], maximo: 25, obligatorio: false },
+  { rubro: 'inmaduro', tramos: [{ desde: 3, relacion: 0.5 }, { desde: 5, relacion: 1 }], maximo: 10, obligatorio: false },
+  { rubro: 'partido', tramos: [{ desde: 15, relacion: 0.25 }], maximo: 30, obligatorio: false },
+  { rubro: 'calor', tramos: [{ desde: 0.5, relacion: 1 }], maximo: 5, obligatorio: false },
+  { rubro: 'otros_colores', tramos: [{ desde: 2, relacion: 0.125 }], maximo: 10, obligatorio: false },
+  { rubro: 'enfermedades', tramos: [{ desde: 2, relacion: 0.125 }], maximo: 10, obligatorio: false },
+];
+
+/** Filas de castigos_recepcion → lista en el orden de RUBROS. */
+export function armarCastigos(filas: { rubro: string; tramos: unknown; maximo: number | null; obligatorio: boolean }[] | null | undefined): CastigoRubro[] {
+  return RUBROS.flatMap((rubro) => {
+    const f = (filas ?? []).find((x) => x.rubro === rubro);
+    if (!f) return [];
+    const tramos = (Array.isArray(f.tramos) ? f.tramos : []) as { desde: number; relacion: number }[];
+    return [{ rubro, tramos: tramos.map((t) => ({ desde: Number(t.desde), relacion: Number(t.relacion) })).sort((a, b) => a.desde - b.desde),
+      maximo: f.maximo == null ? null : Number(f.maximo), obligatorio: !!f.obligatorio }];
+  });
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Castigo de un rubro: suma de cada tramo sobre su «desde», hasta el siguiente. */
+export function castigoRubro(tramos: Tramo[], valor: number | null | undefined): number {
+  const v = valor ?? 0;
+  const o = [...tramos].sort((a, b) => a.desde - b.desde);
+  let total = 0;
+  o.forEach((t, k) => {
+    const hasta = o[k + 1]?.desde ?? v;
+    total += Math.max(Math.min(v, hasta) - t.desde, 0) * t.relacion;
+  });
+  return r2(total);
+}
+
+export interface Grado { grado: number; castigos: Partial<Record<Rubro, number>>; sobreMaximo: Rubro[] }
+
+/** Grado de una muestra; null si el producto no tiene tabla de castigos. */
+export function gradoMuestra(tabla: CastigoRubro[], valores: Valores): Grado | null {
+  if (!tabla.length) return null;
+  const castigos: Partial<Record<Rubro, number>> = {};
+  const sobreMaximo: Rubro[] = [];
+  let suma = 0;
+  for (const c of tabla) {
+    const v = valores[c.rubro];
+    const x = castigoRubro(c.tramos, v);
+    castigos[c.rubro] = x;
+    suma += x;
+    if (c.maximo != null && v != null && v > c.maximo) sobreMaximo.push(c.rubro);
+  }
+  return { grado: Math.max(r2(100 - suma), 0), castigos, sobreMaximo };
+}
+
+/** Peso líquido a kg entero (como la boleta) y castigo en kg. */
+export function pesoLiquido(neto: number, grado: number): { liquido: number; castigoKg: number } {
+  const liquido = Math.round((neto * Math.max(grado, 0)) / 100);
+  return { liquido, castigoKg: Math.max(neto - liquido, 0) };
+}
+
+const n2 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nr = (n: number) => n.toLocaleString('es-BO', { maximumFractionDigits: 3 });
+export const textoGrado = n2;
+
+/** «0,5:1» para una relación por punto. */
+export const textoRelacion = (r: number) => `${nr(r)}:1`;
+
+/** Ayuda bajo el campo: «Castigo 2,20 (sobre 13,0)», «Sin castigo hasta 3,0» o «Sobre el máximo de 25,0». */
+export function ayudaRubro(c: CastigoRubro | undefined, valor: number | null): { texto: string; clase: '' | 'oro' | 'rojo' } | null {
+  if (!c || !c.tramos.length) return null;
+  const tol = c.tramos[0]!.desde;
+  const t1 = tol.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  if (c.maximo != null && valor != null && valor > c.maximo) {
+    return { texto: `Sobre el máximo de ${c.maximo.toLocaleString('es-BO', { minimumFractionDigits: 1 })}: con condición o rechazo`, clase: 'rojo' };
+  }
+  const x = castigoRubro(c.tramos, valor);
+  if (x > 0) return { texto: `Castigo ${n2(x)} (sobre ${t1}${c.tramos.length === 1 && c.tramos[0]!.relacion !== 1 ? ` · ${textoRelacion(c.tramos[0]!.relacion)}` : ''})`, clase: 'oro' };
+  return { texto: `Sin castigo hasta ${t1}`, clase: '' };
+}
+
+/** Lo que impide «Aceptar» sin condición (igual que problemas_recepcion). */
+export function problemasMuestra(g: Grado | null, insectos: boolean | null | undefined, olor: string | null | undefined): string[] {
+  const out = (g?.sobreMaximo ?? []).map((r) => `${NOMBRE_RUBRO[r]} sobre su máximo`);
+  if (insectos) out.push('insectos vivos');
+  if (olor && olor !== 'normal') out.push(`olor ${olor === 'moho' ? 'a moho' : 'anormal'}`);
+  return out;
+}
+
+/** Valores medidos de una recepción guardada. */
+export function valoresDe(r: Record<string, unknown>): Valores {
+  const v: Valores = {};
+  for (const rubro of RUBROS) {
+    const x = r[COLUMNA_RUBRO[rubro]];
+    v[rubro] = x == null || x === '' ? null : Number(x);
+  }
+  return v;
+}
+
+/** Resumen de un rubro para la lista: «13,0 → 1:1 · máx. 25,0». */
+export function resumenRubro(c: CastigoRubro): string {
+  const f = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return `${c.tramos.map((t) => `${f(t.desde)} → ${textoRelacion(t.relacion)}`).join(', ')}${c.maximo != null ? ` · máx. ${f(c.maximo)}` : ''}`;
 }
