@@ -270,7 +270,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
             <label>Fin <small>(vacío si sigue parada)</small>
               <input type="time" value={fin} onChange={(e) => { setError(null); setGuardado(null); setFin(e.target.value); }} />
             </label>
-            <p className="ayuda">Si la línea sigue parada, deje el fin vacío y use «Terminar parada» cuando arranque. La parada no puede pasar del inicio y fin reales del turno ni cruzarse con otra.</p>
+            <p className="ayuda">Si la línea sigue parada, deje el fin vacío y use «Terminar parada» cuando arranque. Puede anotarla al final del turno: la hora de inicio es libre (si es anterior a la apertura, igual entra); no puede estar en el futuro, durar más de 12 horas ni cruzarse con otra parada.</p>
           </div>
         )}
         {tipo !== 'nota' && tipo !== 'parada' && (

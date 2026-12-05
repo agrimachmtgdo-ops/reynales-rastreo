@@ -128,6 +128,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270328000100_tipos_recepcion.sql ]] && continue
   [[ "$f" == *20270524000100_metas_recepcion.sql ]] && continue
   [[ "$f" == *20270525000100_aflatoxina_opcional.sql ]] && continue
+  [[ "$f" == *20270526000100_parada_inicio_libre.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -1195,4 +1196,10 @@ echo "→ Aflatoxinas de la soya: una muestra por lote y opcional (ida y vuelta)
 "${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from public.productos where nombre = 'Soya en grano' and producto_base_id is null and muestreo_tres_etapas)" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f revertir/20270525000100_aflatoxina_opcional.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20270525000100_aflatoxina_opcional.sql
+echo "→ Parada con hora de inicio libre (ida y vuelta)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270526000100_parada_inicio_libre.sql
+"${PSQL[@]}" -d "$DB" -f tests/237_parada_inicio_libre.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270526000100_parada_inicio_libre.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select prosrc like '%antes de que se abriera%' from pg_proc where proname = 'validar_parada'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270526000100_parada_inicio_libre.sql
 echo "✔ Todas las pruebas pasaron"
