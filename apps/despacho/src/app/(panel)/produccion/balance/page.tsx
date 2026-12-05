@@ -6,16 +6,17 @@ import { hoyBolivia } from '@/lib/reportes';
 import { ESTADO_TURNO, fechaLarga, kgTexto } from '@/lib/turnos';
 import { SEMAFORO, cifrasRendimiento, diferenciaReferencia, pct, type Balance, type Semaforo } from '@/lib/balance';
 import { textoSemana, type DiaSemana } from '@/lib/balanceOficial';
+import { claseOee, pctOee, type Oee } from '@/lib/oee';
 
 export const dynamic = 'force-dynamic';
 
 interface TurnoDia {
   id: string; nombre: string; hora_inicio: string; hora_fin: string; estado: keyof typeof ESTADO_TURNO;
   registro: string | null; aprobo: string | null; entradas_kg: number | null; descarte_kg: number | null; recuperado_kg: number | null;
-  envasado_kg: number | null; semaforo: Semaforo; diferencia_pct: number | null;
+  envasado_kg: number | null; semaforo: Semaforo; diferencia_pct: number | null; oee?: number | null;
 }
-interface OficialDia { periodo: 'dia'; linea: string; fecha: string; balance: Balance | null; turnos: TurnoDia[] }
-interface OficialSemana { periodo: 'semana'; linea: string; desde: string; hasta: string; dias: DiaSemana[]; excluidos: string[]; balance: Balance | null }
+interface OficialDia { periodo: 'dia'; linea: string; fecha: string; balance: Balance | null; turnos: TurnoDia[]; oee?: Oee | null }
+interface OficialSemana { periodo: 'semana'; linea: string; desde: string; hasta: string; dias: DiaSemana[]; excluidos: string[]; balance: Balance | null; oee?: Oee | null }
 
 const clasePildora = (s: Semaforo) => (SEMAFORO[s].clase === 'amarillo' ? 'oro' : SEMAFORO[s].clase);
 const textoSemaforo = (s: Semaforo, d: number | null | undefined) =>
@@ -129,6 +130,34 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
           </div>
           {excl.length > 0 && <p className="ayuda">Fuera de la cifra de la semana: {excl.map((f) => fechaLarga(f)).join(', ')}. Corrija sus datos (humedad, consumo o duplicados) para que entren.</p>}
         </div>
+        <div className="tarjeta bl-tabla-tarjeta">
+          <div className="bl-tabla-cabeza"><h2>OEE y energía</h2><small>OEE = disponibilidad × desempeño × calidad. Sin capacidad de la línea no hay desempeño ni OEE.</small></div>
+          <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas oee-tabla">
+            <thead><tr><th>Día</th><th className="num">Disp.</th><th className="num">Desemp.</th><th className="num">Calidad</th><th className="num">OEE</th><th className="num">kWh/t</th></tr></thead>
+            <tbody>
+              {o.dias.filter((d) => d.turnos > 0).map((d) => (
+                <tr key={d.fecha}>
+                  <td><Link href={url({ vista: 'dia', fecha: d.fecha })}>{diaCorto(d.fecha)}</Link></td>
+                  <td data-etiqueta="Disp." className="num">{pctOee(d.oee?.disponibilidad_pct)}</td>
+                  <td data-etiqueta="Desemp." className="num">{pctOee(d.oee?.desempeno_pct)}</td>
+                  <td data-etiqueta="Calidad" className="num">{pctOee(d.oee?.calidad_pct)}</td>
+                  <td data-etiqueta="OEE" className={`num oee-valor ${claseOee(d.oee?.oee)}`}><strong>{pctOee(d.oee?.oee)}</strong></td>
+                  <td data-etiqueta="kWh/t" className="num">{d.kwh_t == null ? '—' : Number(d.kwh_t).toLocaleString('es-BO', { maximumFractionDigits: 1 })}</td>
+                </tr>
+              ))}
+              {o.oee && (
+                <tr className="bl-total">
+                  <td><strong>Semana</strong></td>
+                  <td data-etiqueta="Disp." className="num">{pctOee(o.oee.disponibilidad_pct)}</td>
+                  <td data-etiqueta="Desemp." className="num">{pctOee(o.oee.desempeno_pct)}</td>
+                  <td data-etiqueta="Calidad" className="num">{pctOee(o.oee.calidad_pct)}</td>
+                  <td data-etiqueta="OEE" className={`num oee-valor ${claseOee(o.oee.oee)}`}><strong>{pctOee(o.oee.oee)}</strong></td>
+                  <td data-etiqueta="kWh/t" className="num">{b?.kwh_t == null ? '—' : Number(b.kwh_t).toLocaleString('es-BO', { maximumFractionDigits: 1 })}</td>
+                </tr>
+              )}
+            </tbody>
+          </table></div>
+        </div>
         <p className="ayuda">La semana va de lunes a domingo, con tolerancia de ± {Number(b?.tolerancias?.semana ?? 1).toLocaleString('es-BO')} %. Comercial y logística no ven esta página.</p>
       </section>
     );
@@ -148,11 +177,11 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
         <div className="tarjeta bl-tabla-tarjeta">
           <div className="bl-tabla-cabeza"><h2>Turnos del día</h2><small>El balance de cada turno es informativo; el que cuenta es el total del día.</small></div>
           <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas bl-tabla bo-tabla">
-            <thead><tr><th>Turno</th><th className="num">Entradas kg</th><th className="num">Descarte</th><th className="num">Alim. animal</th><th className="num">Envasado</th><th className="num">Diferencia</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Turno</th><th className="num">Entradas kg</th><th className="num">Descarte</th><th className="num">Alim. animal</th><th className="num">Envasado</th><th className="num">Diferencia</th><th className="num">OEE</th><th>Estado</th></tr></thead>
             <tbody>
               {ini > 0 && (
                 <tr className="bl-informativa"><td><strong>En proceso al inicio del día</strong><small>{p?.inicio_registrado ? 'Anotado al abrir' : 'Lo que dejó el día anterior'} · estimado</small></td>
-                  <td data-etiqueta="Entradas kg" className="num">+ {Math.round(ini).toLocaleString('es-BO')}</td><td /><td /><td /><td /><td data-etiqueta="Estado"><span className="oro">Estimado</span></td></tr>
+                  <td data-etiqueta="Entradas kg" className="num">+ {Math.round(ini).toLocaleString('es-BO')}</td><td /><td /><td /><td /><td /><td data-etiqueta="Estado"><span className="oro">Estimado</span></td></tr>
               )}
               {turnos.map((t) => (
                 <tr key={t.id}>
@@ -162,12 +191,13 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
                   <td data-etiqueta="Alim. animal" className="num">{Math.round(Number(t.recuperado_kg ?? 0)).toLocaleString('es-BO')}</td>
                   <td data-etiqueta="Envasado" className="num">{Math.round(Number(t.envasado_kg ?? 0)).toLocaleString('es-BO')}</td>
                   <td data-etiqueta="Diferencia" className="num"><span className={`rp-pildora ${clasePildora(t.semaforo)}`}>{textoSemaforo(t.semaforo, t.diferencia_pct)}</span></td>
+                  <td data-etiqueta="OEE" className={`num oee-valor ${claseOee(t.oee)}`}>{pctOee(t.oee)}</td>
                   <td data-etiqueta="Estado"><span className={`rp-pildora ${ESTADO_TURNO[t.estado].clase}`}>{ESTADO_TURNO[t.estado].texto}{t.aprobo ? ` · ${t.aprobo}` : ''}</span></td>
                 </tr>
               ))}
               {fin > 0 && (
                 <tr className="bl-informativa"><td><strong>En proceso al final del día</strong><small>{p?.fin_registrado ? 'Anotado al cerrar' : ''} · estimado</small></td>
-                  <td data-etiqueta="Entradas kg" className="num">− {Math.round(fin).toLocaleString('es-BO')}</td><td /><td /><td /><td /><td data-etiqueta="Estado"><span className="oro">Estimado</span></td></tr>
+                  <td data-etiqueta="Entradas kg" className="num">− {Math.round(fin).toLocaleString('es-BO')}</td><td /><td /><td /><td /><td /><td data-etiqueta="Estado"><span className="oro">Estimado</span></td></tr>
               )}
               <tr className="bl-total">
                 <td><strong>Total del día</strong>{p?.disponible_kg != null && <small>Disponible {kgTexto(Number(p.disponible_kg))}</small>}</td>
@@ -176,6 +206,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
                 <td data-etiqueta="Alim. animal" className="num">{Math.round(Number(md?.recuperado_kg ?? 0)).toLocaleString('es-BO')}</td>
                 <td data-etiqueta="Envasado" className="num">{Math.round(Number(b.envasado_kg)).toLocaleString('es-BO')}</td>
                 <td data-etiqueta="Diferencia" className="num"><span className={`rp-pildora ${clasePildora(b.semaforo)}`}>{textoSemaforo(b.semaforo, diferenciaReferencia(b))}</span></td>
+                <td data-etiqueta="OEE" className={`num oee-valor ${claseOee(dia?.oee?.oee)}`}><strong>{pctOee(dia?.oee?.oee)}</strong></td>
                 <td data-etiqueta="Estado">{SEMAFORO[b.semaforo].texto}</td>
               </tr>
             </tbody>

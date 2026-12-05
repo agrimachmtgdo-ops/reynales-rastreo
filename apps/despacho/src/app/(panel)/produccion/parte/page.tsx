@@ -8,6 +8,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarPlan } from '@/lib/planServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { SEMAFORO, diferenciaReferencia, entradasPorTipo, pct, textoObservacion, type Balance } from '@/lib/balance';
+import { duracionTexto, pctOee } from '@/lib/oee';
 import { SELECT_PARTE, cambiosDespues, cumplimiento, disponibilidad, toneladasTexto, type ParteDiario } from '@/lib/parteDiario';
 import { SELECT_TURNO, fechaLarga, horaBolivia, presentacionTexto, type Presentacion, type TurnoPlanta } from '@/lib/turnos';
 import { aprobarParte, reabrirParte } from './acciones';
@@ -109,7 +110,8 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
             const sem = SEMAFORO[b.semaforo];
             const meta = metas[b.linea_id];
             const cumple = cumplimiento(Number(b.envasado_kg), meta);
-            const disp = disponibilidad(Number(b.parada_min), b.turnos);
+            // T2c: disponibilidad con la duración real de los turnos; el parte aprobado antes de T2c usa la de 8 horas.
+            const disp = b.oee?.disponibilidad_pct ?? disponibilidad(Number(b.parada_min), b.turnos);
             const tipos = entradasPorTipo(b);
             const soyas = tipos.filter((t) => t.clase === 'materia_prima');
             const soyaKg = soyas.reduce((s, t) => s + Number(t.kg), 0);
@@ -127,7 +129,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
                   <div className="pd-cifra"><small>Rendimiento</small><strong>{pct(b.rendimiento_pct, 1)}</strong>
                     <span>{b.transferido_pct != null ? `+ ${pct(b.transferido_pct, 1)} a harina` : b.entradas.aditivos_kg > 0 ? `solo soya ${pct(b.rendimiento_soya_pct, 1)}` : `${b.turnos} turno${b.turnos === 1 ? '' : 's'}`}</span></div>
                   <div className="pd-cifra"><small>Disponibilidad</small><strong>{disp == null ? '—' : pct(disp, 1)}</strong>
-                    <span>{b.parada_min} min de parada</span></div>
+                    <span>{b.oee ? `${duracionTexto(Number(b.oee.no_planificada_min) + Number(b.oee.externa_min))} de parada · OEE ${pctOee(b.oee.oee)}` : `${b.parada_min} min de parada`}</span></div>
                 </div>
                 <dl className="pd-filas">
                   {tipos.length === 0 && <div><dt>Soya consumida</dt><dd>{kg(0)}</dd></div>}

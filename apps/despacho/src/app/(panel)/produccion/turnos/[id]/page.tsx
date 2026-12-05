@@ -12,6 +12,8 @@ import ListaEventos from '@/app/planta/ListaEventos';
 import { aprobarTurno, reabrirTurno, terminarCorreccion } from '@/app/planta/acciones';
 import type { Balance } from '@/lib/balance';
 import TarjetaBalance from '../TarjetaBalance';
+import TarjetaOee from '../TarjetaOee';
+import type { Oee } from '@/lib/oee';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +30,7 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
   ]);
   // Si no es administrador, producción o gerencia, la base no devuelve el balance (T1a): no se muestra.
   const balance = bal as Balance | null;
+  const oee = (bal as { oee?: Oee | null } | null)?.oee ?? null;
   if (!data) notFound();
   const t = data as unknown as TurnoPlanta;
   const venc = vencimientoTurno(t);
@@ -99,6 +102,7 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
       </div>
 
       {balance && <TarjetaBalance b={balance} referencia="Referencia: el balance oficial es el del día." enCurso={t.estado === 'abierto'} eventos={r.eventos} />}
+      {oee && <TarjetaOee o={oee} desde={t.abierto_en} hasta={t.cerrado_en} />}
 
       <div className="rp-dos">
         <div className="rp-principal">

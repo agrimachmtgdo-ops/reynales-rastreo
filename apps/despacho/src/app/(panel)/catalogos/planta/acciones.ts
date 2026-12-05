@@ -42,12 +42,10 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
     case 'etapas': {
       const orden = numero(f, 'orden');
       if (orden === null || !Number.isInteger(orden) || orden < 1 || orden > 50) return { mensaje: 'El orden va de 1 a 50.', campo: 'orden' };
-      const tol = numero(f, 'tolerancia_pct');
-      if (tol !== null && (Number.isNaN(tol) || tol < 0 || tol > 20)) return { mensaje: 'La tolerancia va de 0 a 20 %.', campo: 'tolerancia_pct' };
       return {
         tabla: 'etapas_planta',
         datos: {
-          orden, nombre, medicion: texto(f, 'medicion') ?? 'estimado', tolerancia_pct: tol,
+          orden, nombre, medicion: texto(f, 'medicion') ?? 'estimado',
           // T1a: dónde se mide la humedad que usa el balance en base seca.
           humedad_entrada: casilla(f, 'humedad_entrada'), humedad_salida: casilla(f, 'humedad_salida'),
           ...(nuevo ? { linea_id: texto(f, 'linea_id') } : activo),
@@ -265,4 +263,20 @@ export async function guardarSacosRetenidos(lineaId: string, _: Resultado | null
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/catalogos/planta');
   return { ok: true, mensaje: 'Sacos retenidos guardados.' };
+}
+
+/** T2c: capacidad de envasado de la línea (kg/h) para el desempeño del OEE. Vacío = sin capacidad. */
+export async function guardarCapacidadLinea(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  // «1.200» = 1200 (punto de miles), «850,5» = 850,5.
+  const t = String(f.get('capacidad_kg_h') ?? '').trim().replace(/\s/g, '');
+  const n = !t ? null : Number(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(',', '.'));
+  if (n !== null && (Number.isNaN(n) || n < 1 || n > 1_000_000)) return { ok: false, mensaje: 'La capacidad va de 1 a 1.000.000 kg/h.', campo: 'capacidad_kg_h', errorCampo: 'De 1 a 1.000.000.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_capacidad_linea', { p_linea: lineaId, p_kg_h: n });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de paradas y OEE (20270429000100_paradas_oee_t2c.sql).' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: 'Capacidad guardada.' };
 }

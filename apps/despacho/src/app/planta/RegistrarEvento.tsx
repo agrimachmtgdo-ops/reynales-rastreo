@@ -5,7 +5,9 @@ import { useMemo, useState, useTransition } from 'react';
 import { registrarEvento, type EventoNuevo } from './acciones';
 import { encolar } from './cola';
 import { esFaltaDeSenal } from '@/lib/colaPlanta';
-import { BOTONES_EVENTO, type BotonEvento } from '@/lib/turnos';
+import { BOTONES_EVENTO, TIPOS_PARADA, type BotonEvento, type TipoParada } from '@/lib/turnos';
+import { horaAhoraBolivia, type ParadaTurno } from '@/lib/oee';
+import ParadasTurno from './ParadasTurno';
 import Teclado from './Teclado';
 import { DESTINOS_MERMA, type DestinoMerma } from '@/lib/balance';
 
@@ -35,9 +37,11 @@ const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? cry
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));
 
 /** Registrar un evento del turno (diseño «Registro de turnos - v2»): opciones, campo numérico del equipo y lo que va a registrar. */
-export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, motivos, etapas, equipos }: {
+export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, motivos, etapas, equipos, paradas = [] }: {
   turnoId: string; tipo: BotonEvento; linea: string; lineaId?: string;
   silos: SiloConsumo[]; motivos: Opcion[]; etapas: Opcion[]; equipos: Opcion[];
+  /** T2c: paradas del turno (con «Terminar parada» en la abierta). */
+  paradas?: ParadaTurno[];
 }) {
   const router = useRouter();
   const [id, setId] = useState(uid);
@@ -56,6 +60,11 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
   const [etapaId, setEtapaId] = useState('');
   const [equipoId, setEquipoId] = useState(tipo === 'energia' && equipos.length === 1 ? equipos[0]!.id : '');
   const [estimada, setEstimada] = useState(false);
+  // T2c: parada con tipo, hora de inicio y de fin (vacío = la línea sigue parada).
+  const [tipoParada, setTipoParada] = useState<TipoParada>('no_planificada');
+  const [inicio, setInicio] = useState(() => (tipo === 'parada' ? horaAhoraBolivia() : ''));
+  const [fin, setFin] = useState('');
+  const hayAbierta = paradas.some((x) => x.inicio && !x.fin);
   const [nota, setNota] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
@@ -88,11 +97,17 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
   // Qué falta para poder registrar.
   const falta = (() => {
     if (tipo === 'nota') return nota.trim().length < 2 ? 'Escriba la nota.' : null;
+    if (tipo === 'parada') {
+      if (!motivoId) return 'Elija el motivo.';
+      if (!/^\d{1,2}:\d{2}$/.test(inicio)) return 'Escriba la hora de inicio (ej. 09:15).';
+      if (fin && !/^\d{1,2}:\d{2}$/.test(fin)) return 'Escriba la hora de fin (ej. 09:40) o déjela vacía.';
+      if (!fin && hayAbierta) return 'Ya hay una parada abierta: termínela abajo antes de abrir otra, o escriba la hora de fin.';
+      return null;
+    }
     if (esConsumo && !silo) return 'Elija el silo.';
     if (!n || n <= 0) return `Escriba ${u.etiqueta.toLowerCase()}.`;
     if (esConsumo && n > (loteId ? Number(usables.find((l) => l.id === loteId)?.saldo_kg ?? 0) : disponible)) return `Máximo ${kg(loteId ? Number(usables.find((l) => l.id === loteId)?.saldo_kg ?? 0) : disponible)}.`;
-    if ((tipo === 'merma' || tipo === 'parada') && !motivoId) return 'Elija el motivo.';
-    if (tipo === 'parada' && n < 10) return 'Se registran paradas de 10 minutos o más.';
+    if (tipo === 'merma' && !motivoId) return 'Elija el motivo.';
     if (tipo === 'humedad' && !etapaId) return 'Elija la etapa.';
     if (tipo === 'humedad' && (n < 2 || n > 30)) return 'La humedad va de 2 a 30 %.';
     if (tipo === 'energia' && !equipoId) return 'Elija el equipo.';
@@ -104,16 +119,16 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
     const evento: EventoNuevo = esConsumo
       ? { uid: id, tipo: 'consumo', kg: n, silo_id: silo!.id, lote_id: loteId || null, clase }
       : tipo === 'merma' ? { uid: id, tipo: 'merma', kg: n, motivo_id: motivoId, etapa_id: etapaId || null, estimada, destino }
-      : tipo === 'parada' ? { uid: id, tipo: 'parada', minutos: n, motivo_id: motivoId, equipo_id: equipoId || null }
+      : tipo === 'parada' ? { uid: id, tipo: 'parada', motivo_id: motivoId, equipo_id: equipoId || null, parada_tipo: tipoParada, inicio, fin: fin || null }
       : tipo === 'humedad' ? { uid: id, tipo: 'humedad', valor: n, etapa_id: etapaId }
       : tipo === 'energia' ? { uid: id, tipo: 'energia', valor: n, equipo_id: equipoId }
       : { uid: id, tipo: 'nota', nota: nota.trim() };
     if (nota.trim() && tipo !== 'nota') evento.nota = nota.trim();
-    const resumen = tipo === 'nota' ? 'nota' : `${mostrar(valor)} ${u.sufijo}`;
+    const resumen = tipo === 'nota' ? 'nota' : tipo === 'parada' ? (fin ? `parada de ${inicio} a ${fin}` : `parada desde ${inicio} (sigue abierta)`) : `${mostrar(valor)} ${u.sufijo}`;
 
     // Sin señal: queda guardado en la tableta y se envía solo al volver (mismo uid, no se duplica).
     const guardarSinSenal = () => {
-      const titulo = `${BOTONES_EVENTO.find((b) => b.id === tipo)?.titulo ?? 'Registro'}${tipo === 'nota' ? '' : ` · ${resumen}`}`;
+      const titulo = `${BOTONES_EVENTO.find((b) => b.id === tipo)?.titulo ?? 'Registro'}${tipo === 'nota' || tipo === 'parada' ? '' : ` · ${resumen}`}${tipo === 'parada' ? ` · ${fin ? `${inicio} a ${fin}` : `desde ${inicio}`}` : ''}`;
       const detalle = esConsumo ? silo?.codigo ?? ''
         : tipo === 'nota' ? nota.trim()
         : [motivos.find((m) => m.id === motivoId)?.nombre, etapas.find((x) => x.id === etapaId)?.nombre, equipos.find((x) => x.id === equipoId)?.nombre].filter(Boolean).join(' · ');
@@ -121,7 +136,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
         return setError('Sin señal y este equipo no pudo guardar el registro. Anótelo en papel y regístrelo cuando vuelva la señal.');
       }
       setGuardado(`Sin señal: «${titulo}» quedó guardado en este equipo y se enviará solo cuando vuelva la señal. Puede registrar otro aquí.`);
-      setValor(''); setNota(''); setLoteId(''); setEstimada(false); setId(uid());
+      setValor(''); setNota(''); setLoteId(''); setEstimada(false); setFin(''); setId(uid());
     };
     if (typeof navigator !== 'undefined' && !navigator.onLine) return guardarSinSenal();
     iniciar(async () => {
@@ -208,8 +223,18 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
           <label className="pl-casilla"><input type="checkbox" checked={estimada} onChange={(e) => setEstimada(e.target.checked)} /> No se pesó: es una estimación</label>
         </>)}
         {tipo === 'parada' && (<>
-          {opciones('1. Motivo de la parada', motivos, motivoId, setMotivoId)}
-          {opciones('2. Equipo', equipos, equipoId, setEquipoId, true)}
+          <h2 className="pl-paso">1. Tipo</h2>
+          <div className="pl-chips">
+            {TIPOS_PARADA.map((x) => (
+              <button key={x.id} type="button" className={tipoParada === x.id ? 'activo' : undefined} aria-pressed={tipoParada === x.id}
+                onClick={() => { setError(null); setTipoParada(x.id); }}>{x.texto}</button>
+            ))}
+          </div>
+          <p className="ayuda">{tipoParada === 'planificada' ? 'Limpieza, cambio de producto o mantenimiento programado: no resta disponibilidad.'
+            : tipoParada === 'externa' ? 'Corte de luz, falta de agua o de materia prima: resta disponibilidad, pero se muestra aparte.'
+            : 'Falla de un equipo u otra parada que no estaba prevista: resta disponibilidad.'}</p>
+          {opciones('2. Motivo de la parada', motivos, motivoId, setMotivoId)}
+          {opciones('3. Equipo', equipos, equipoId, setEquipoId, true)}
         </>)}
         {tipo === 'humedad' && opciones('1. ¿En qué etapa midió?', etapas, etapaId, setEtapaId)}
         {tipo === 'energia' && opciones('1. ¿Qué medidor?', equipos, equipoId, setEquipoId)}
@@ -225,7 +250,9 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
           </details>
         )}
 
-        {tipo !== 'nota' && n != null && n > 0 && (
+        {tipo === 'parada' && <ParadasTurno turnoId={turnoId} paradas={paradas} />}
+
+        {tipo !== 'nota' && tipo !== 'parada' && n != null && n > 0 && (
           <div className="pl-va-registrar">
             <small>Va a registrar</small>
             <strong>{mostrar(valor)} {u.sufijo}</strong>
@@ -235,14 +262,25 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
       </div>
 
       <aside className="pl-panel pl-teclado">
-        {tipo !== 'nota' && (
-          <Teclado etiqueta={tipo === 'parada' ? 'Minutos de parada' : tipo === 'humedad' ? 'Humedad medida' : tipo === 'energia' ? 'Lectura del medidor' : esConsumo ? 'Kilos consumidos' : 'Kilos'}
+        {tipo === 'parada' && (
+          <div className="pl-horas-parada">
+            <label>Inicio
+              <input type="time" value={inicio} required onChange={(e) => { setError(null); setGuardado(null); setInicio(e.target.value); }} />
+            </label>
+            <label>Fin <small>(vacío si sigue parada)</small>
+              <input type="time" value={fin} onChange={(e) => { setError(null); setGuardado(null); setFin(e.target.value); }} />
+            </label>
+            <p className="ayuda">Si la línea sigue parada, deje el fin vacío y use «Terminar parada» cuando arranque. La parada no puede pasar del inicio y fin reales del turno ni cruzarse con otra.</p>
+          </div>
+        )}
+        {tipo !== 'nota' && tipo !== 'parada' && (
+          <Teclado etiqueta={tipo === 'humedad' ? 'Humedad medida' : tipo === 'energia' ? 'Lectura del medidor' : esConsumo ? 'Kilos consumidos' : 'Kilos'}
             sufijo={u.sufijo} valor={valor} decimales={u.decimales} onCambio={(v) => { setError(null); setGuardado(null); setValor(v); }} />
         )}
         {guardado && <div role="status" className="mensaje-ok pl-guardado-tableta">{guardado}</div>}
         {error && <div role="alert" className="mensaje-error">{error}</div>}
         <button type="button" className="boton pl-boton-grande" onClick={registrar} disabled={pendiente}>
-          {pendiente ? 'Registrando…' : tipo === 'nota' ? 'Registrar nota' : `Registrar ${n ? `${mostrar(valor)} ${u.sufijo}` : ''}`}
+          {pendiente ? 'Registrando…' : tipo === 'nota' ? 'Registrar nota' : tipo === 'parada' ? 'Registrar parada' : `Registrar ${n ? `${mostrar(valor)} ${u.sufijo}` : ''}`}
         </button>
         {esConsumo && silo && <p className="ayuda">Máximo {kg(disponible)} (saldo disponible del silo).</p>}
         <Link href={`/planta/${turnoId}`} className="enlace-cancelar">Cancelar</Link>

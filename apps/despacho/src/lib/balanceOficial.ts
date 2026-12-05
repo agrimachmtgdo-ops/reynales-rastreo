@@ -3,6 +3,8 @@
 export interface DiaSemana {
   fecha: string; turnos: number; por_aprobar?: number; semaforo?: string; tolerancia_pct?: number | null;
   diferencia_pct?: number | null; aviso?: string | null;
+  /** T2c: kWh por tonelada y OEE del día. */
+  kwh_t?: number | null; oee?: import('./oee').Oee | null;
 }
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
