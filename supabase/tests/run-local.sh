@@ -62,6 +62,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270423000100_balance_t1b.sql ]] && continue
   [[ "$f" == *20270426000100_turnos_t2a.sql ]] && continue
   [[ "$f" == *20270428000100_alergenos_t2b.sql ]] && continue
+  [[ "$f" == *20270429000100_paradas_oee_t2c.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -990,4 +991,15 @@ echo "→ ida y vuelta de la reversión de T2b (los lotes y la merma quedan)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270428000100_alergenos_t2b.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno where turno_id = (select turno from public._prueba_t2b) and tipo = 'envasado'" | grep -qx 7
 "${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t2b"
+echo "→ T2c paradas con hora, capacidad de la línea y OEE"
+"${PSQL[@]}" -d "$DB" -f migrations/20270429000100_paradas_oee_t2c.sql
+"${PSQL[@]}" -d "$DB" -f tests/209_paradas_oee_t2c.sql
+echo "→ ida y vuelta de la reversión de T2c (las paradas quedan con minutos)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270429000100_paradas_oee_t2c.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from information_schema.columns where (table_name, column_name) in (('eventos_turno', 'parada_inicio'), ('eventos_turno', 'parada_tipo'), ('lineas_planta', 'capacidad_kg_h'))" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('oee_turnos', 'terminar_parada', 'paradas_turno', 'guardar_capacidad_linea', 'hora_en_turno', 'validar_parada', 'cerrar_paradas_abiertas')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno where turno_id = (select turno from public._prueba_t2c) and tipo = 'parada' and minutos >= 10" | grep -qx 4
+"${PSQL[@]}" -d "$DB" -f migrations/20270429000100_paradas_oee_t2c.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.eventos_turno where turno_id = (select turno from public._prueba_t2c) and tipo = 'parada' and parada_tipo = 'no_planificada'" | grep -qx 4
+"${PSQL[@]}" -d "$DB" -c "drop table public._prueba_t2c"
 echo "✔ Todas las pruebas pasaron"

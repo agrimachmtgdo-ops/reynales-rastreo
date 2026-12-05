@@ -69,6 +69,8 @@ export interface Balance {
   semaforo: Semaforo;
   rendimiento_pct: number | null; rendimiento_soya_pct: number | null; transferido_pct: number | null; merma_pct: number | null;
   parada_min: number; kwh: number | null; kwh_t: number | null;
+  /** T2c: OEE (balance_turno y balance_dia). */
+  oee?: import('./oee').Oee | null;
   avisos: { tipo: string; texto: string }[];
 }
 

@@ -118,6 +118,8 @@ export interface EventoTurno {
   minutos: number | null; valor: number | null; estimada: boolean; nota: string | null;
   /** Merma (T1a): descarte, alimento_animal, harina o reproceso. */
   destino?: string | null;
+  /** Parada (T2c): hora de inicio y de fin (vacía = la línea sigue parada) y tipo. */
+  parada_inicio?: string | null; parada_fin?: string | null; parada_tipo?: TipoParada | null;
   /** Envasado (T1b): «pesado» (balanza o granel) o «nominal». */
   peso_origen?: 'pesado' | 'nominal' | null;
   /** Consumo: lotes que salieron. Envasado y transferencia: el lote que recibió, con su producto. */
@@ -127,6 +129,15 @@ export interface EventoTurno {
   unidades: number | null; presentacion: Presentacion | null;
   silo?: { codigo: string } | null; etapa?: { nombre: string } | null; equipo?: { nombre: string } | null; motivo?: { nombre: string } | null;
 }
+
+/** T2c: tipo de parada. La planificada no resta disponibilidad; la externa sí, pero se muestra aparte. */
+export type TipoParada = 'planificada' | 'no_planificada' | 'externa';
+export const TIPOS_PARADA: { id: TipoParada; texto: string; corto: string }[] = [
+  { id: 'planificada', texto: 'Planificada', corto: 'Planificada' },
+  { id: 'no_planificada', texto: 'No planificada', corto: 'No planificada' },
+  { id: 'externa', texto: 'Externa (luz, agua, materia prima)', corto: 'Externa' },
+];
+export const tipoParadaTexto = (t: string | null | undefined) => TIPOS_PARADA.find((x) => x.id === (t ?? 'no_planificada'))?.corto ?? 'No planificada';
 
 const DESTINO_TEXTO: Record<string, string> = { alimento_animal: 'a alimento animal', harina: 'pasa a harina', reproceso: 'reproceso: vuelve a la línea' };
 
@@ -148,7 +159,7 @@ export const BOTONES_EVENTO = [
   { id: 'soya', titulo: 'Consumo de soya', ayuda: 'Desde un silo, en kg', grande: true },
   { id: 'aditivo', titulo: 'Carga de aditivo', ayuda: 'Solo lotes liberados', grande: true },
   { id: 'merma', titulo: 'Merma', ayuda: 'Pesada, con motivo' },
-  { id: 'parada', titulo: 'Parada', ayuda: '10 min o más' },
+  { id: 'parada', titulo: 'Parada', ayuda: 'Con hora de inicio y fin' },
   { id: 'humedad', titulo: 'Humedad', ayuda: 'Por etapa' },
   { id: 'energia', titulo: 'Energía', ayuda: 'Lectura del medidor' },
   { id: 'nota', titulo: 'Nota', ayuda: 'Cambio de silo u otro' },
@@ -166,7 +177,11 @@ export function textoEvento(e: EventoTurno): { titulo: string; detalle: string }
       detalle: [e.silo?.codigo, e.detalle.length ? `lote${e.detalle.length > 1 ? 's' : ''} ${e.detalle.map((d) => d.codigo).join(' y ')}` : null].filter(Boolean).join(' · '),
     };
     case 'merma': return { titulo: `Merma · ${n0(Number(e.kg))} kg${e.estimada ? ' (estimada)' : ''}`, detalle: [e.motivo?.nombre, e.etapa?.nombre, e.destino && e.destino !== 'descarte' ? DESTINO_TEXTO[e.destino] : null].filter(Boolean).join(' · ') };
-    case 'parada': return { titulo: `Parada · ${e.minutos} min`, detalle: [e.motivo?.nombre, e.equipo?.nombre].filter(Boolean).join(' · ') };
+    case 'parada': return {
+      titulo: e.parada_inicio && !e.parada_fin ? `Parada abierta desde ${horaBolivia(e.parada_inicio)}` : `Parada · ${e.minutos} min`,
+      detalle: [e.motivo?.nombre, e.equipo?.nombre, tipoParadaTexto(e.parada_tipo),
+        e.parada_inicio && e.parada_fin ? `${horaBolivia(e.parada_inicio)} – ${horaBolivia(e.parada_fin)}` : null].filter(Boolean).join(' · '),
+    };
     case 'humedad': return { titulo: `Humedad · ${Number(e.valor).toLocaleString('es-BO')} %`, detalle: e.etapa?.nombre ?? '' };
     case 'energia': return { titulo: `Energía · ${kwh(e.valor)}`, detalle: e.equipo?.nombre ?? '' };
     case 'nota': return { titulo: 'Nota', detalle: e.nota ?? '' };
@@ -195,7 +210,7 @@ export interface ResumenTurno {
 }
 
 /** Totales del turno sin los eventos anulados. */
-export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clase' | 'minutos' | 'estimada' | 'anulado_en'> & { unidades?: number | null; presentacion?: Presentacion | null; destino?: string | null })[]): ResumenTurno {
+export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clase' | 'minutos' | 'estimada' | 'anulado_en'> & { parada_inicio?: string | null; unidades?: number | null; presentacion?: Presentacion | null; destino?: string | null })[]): ResumenTurno {
   const r: ResumenTurno = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0 };
   for (const e of eventos) {
     if (e.anulado_en) { r.anulados += 1; continue; }
@@ -217,7 +232,9 @@ export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clas
     } else if (e.tipo === 'transferencia') {
       r.transferidoKg += kg;
     } else if (e.tipo === 'parada') {
-      r.paradaMin += Number(e.minutos ?? 0);
+      // T2c: una parada abierta cuenta hasta ahora.
+      r.paradaMin += e.minutos != null ? Number(e.minutos)
+        : e.parada_inicio ? Math.max(0, Math.round((Date.now() - Date.parse(e.parada_inicio)) / 60_000)) : 0;
       r.paradas += 1;
     }
   }

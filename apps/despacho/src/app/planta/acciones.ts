@@ -155,6 +155,8 @@ export interface EventoNuevo {
   equipo_id?: string | null; motivo_id?: string | null; minutos?: number | null; valor?: number | null; estimada?: boolean; nota?: string | null;
   /** Merma (T1a): descarte, alimento_animal, harina o reproceso. Sin destino, la base toma el del motivo. */
   destino?: string | null;
+  /** Parada (T2c): tipo y horas «09:15» de La Paz; sin fin, la parada queda abierta. */
+  parada_tipo?: 'planificada' | 'no_planificada' | 'externa'; inicio?: string | null; fin?: string | null;
 }
 
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: registra un evento del turno. Un envío repetido (mismo uid) no se duplica. */
@@ -166,6 +168,21 @@ export async function registrarEvento(turnoId: string, evento: EventoNuevo): Pro
   revalidatePath(`/planta/${turnoId}`);
   revalidatePath('/produccion/turnos');
   return { ok: true, mensaje: 'Registrado.' };
+}
+
+/** T2c: termina una parada abierta a la hora escrita («09:15») o ahora. */
+export async function terminarParada(turnoId: string, eventoId: string, fin: string | null): Promise<Resultado> {
+  if (fin && !/^\d{1,2}:\d{2}$/.test(fin)) return { ok: false, mensaje: 'Escriba la hora como 09:15.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('terminar_parada', { p_evento: eventoId, p_fin: fin || null });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de paradas (20270429000100_paradas_oee_t2c.sql).' };
+    return errorBase(error);
+  }
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Parada terminada.' };
 }
 
 /** Anula un evento con motivo (un consumo devuelve los kg a sus lotes). */
