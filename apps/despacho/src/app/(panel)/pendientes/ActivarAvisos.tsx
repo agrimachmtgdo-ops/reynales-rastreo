@@ -22,7 +22,7 @@ async function registro(): Promise<ServiceWorkerRegistration | null> {
  * E3 · «Recibir avisos en este celular»: suscribe este navegador a los avisos (Web Push), una vez por celular.
  * Urgentes a cualquier hora; «Por decidir» y «Escaladas» fuera del horario de silencio.
  */
-export default function ActivarAvisos({ vapid, silencio }: { vapid: string | null; silencio: { desde: string; hasta: string } }) {
+export default function ActivarAvisos({ vapid, silencio, texto }: { vapid: string | null; silencio: { desde: string; hasta: string }; texto?: string }) {
   const [estado, setEstado] = useState<Estado>('cargando');
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
   const [pendiente, iniciar] = useTransition();
@@ -97,7 +97,7 @@ export default function ActivarAvisos({ vapid, silencio }: { vapid: string | nul
           <small>Aunque el panel esté cerrado</small>
         </div>
       </div>
-      <p>Urgentes a cualquier hora. «Por decidir» y «Escaladas» de {silencio.hasta} a {silencio.desde}; las de la noche llegan en el resumen de la mañana.</p>
+      <p>{texto ?? `Urgentes a cualquier hora. «Por decidir» y «Escaladas» de ${silencio.hasta} a ${silencio.desde}; las de la noche llegan en el resumen de la mañana.`}</p>
       {estado === 'no_soportado' ? (
         <p className="alr-avisos-nota">Este navegador no recibe avisos. En Android use Chrome con el panel instalado.</p>
       ) : estado === 'bloqueado' ? (

@@ -9,7 +9,7 @@ import {
   paisDe, prioridadDe, resumenMensaje, tamanoLegible, telefonoLegible,
   type Analisis, type EstadoAnalisis, type Filtro, type ResumenCerrado,
 } from '@/lib/whatsapp';
-import { agregarNota, cambiarAusente, configurarEnvio, corregirAnalisis, guardarProspecto, leerPlantillas, noRequiereRespuesta, pasar, ponerTipo, reintentar, tomar, unirCliente, type Plantilla } from './acciones';
+import { agregarNota, cambiarAusente, configurarEnvio, corregirAnalisis, guardarProspecto, leerPlantillas, noEsUrgente, noRequiereRespuesta, pasar, posponerUrgente, ponerTipo, reintentar, tomar, unirCliente, type Plantilla } from './acciones';
 import Redactor, { type PrecioLista, type RespuestaRapida } from './Redactor';
 import SelectorPlantilla from './Plantillas';
 import { AlFinal, MarcarLeida } from './Cliente';
@@ -655,6 +655,21 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                       anConv.correccion ? 'Corregido por el equipo' : null,
                       !anAlDia ? 'Llegaron mensajes nuevos: se están analizando' : null].filter(Boolean).join(' · ')}
                   </small>
+                  {prioridadDe(anConv) === 'urgente' && conv.pendiente_desde && (
+                    <div className="wa-urgente-acciones">
+                      {puedeEnviar && ventanaMs > 0 && (
+                        <Link href={`${enlace({ modo: 'responder' })}#redactar`} className="boton">Responder ahora</Link>
+                      )}
+                      <form action={posponerUrgente}>
+                        <input type="hidden" name="conversacion" value={conv.id} />
+                        <button type="submit" className="boton secundario">{!abierto && apertura ? `Lo veo ${apertura}` : 'Recordar en 1 h'}</button>
+                      </form>
+                      <form action={noEsUrgente}>
+                        <input type="hidden" name="analisis" value={anConv.id} />
+                        <button type="submit" className="boton secundario">No es urgente</button>
+                      </form>
+                    </div>
+                  )}
                 </div>
               )}
               <div className="wa-mensajes">
@@ -684,7 +699,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 )}
                 <AlFinal clave={`${conv.id}-${items.length}`} />
               </div>
-              <div className={`wa-redactar ${modo}`}>
+              <div id="redactar" className={`wa-redactar ${modo}`}>
                 <nav className="wa-modos" aria-label="Qué escribir">
                   {puedeEnviar ? (
                     <>

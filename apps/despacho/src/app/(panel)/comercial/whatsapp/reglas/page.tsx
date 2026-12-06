@@ -3,7 +3,8 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { TIPOS_CONTACTO, cuentaMeta, dolares, fechaLaPaz, horaLaPaz, tramosDe, type EstadoAnalisis } from '@/lib/whatsapp';
-import { configurarAnalisis, guardarCambioTurno, guardarReglas, guardarRespuesta, leerPlantillas, quitarCambioTurno } from '../acciones';
+import ActivarAvisos from '../../../pendientes/ActivarAvisos';
+import { avisoPrueba, configurarAnalisis, guardarCambioTurno, guardarReglas, guardarRespuesta, leerPlantillas, quitarCambioTurno } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +37,14 @@ export default async function PaginaReglas() {
   // A1: análisis 24/7 (sin la migración falla y no se muestra la tarjeta).
   const { data: analisisData } = await supabase.rpc('wa_analisis_estado');
   const analisis = (analisisData ?? null) as EstadoAnalisis | null;
+  // A2: avisos urgentes al celular (sin la migración falla y no se muestra la tarjeta).
+  const [{ data: avisosData }, { data: vapid }, { data: silencioData }] = await Promise.all([
+    supabase.rpc('wa_avisos_estado'),
+    supabase.rpc('alarmas_vapid_publica'),
+    supabase.from('configuracion').select('valor').eq('clave', 'alarmas_silencio').maybeSingle(),
+  ]);
+  const avisos = (avisosData ?? null) as EstadoAvisos | null;
+  const silencio = { desde: '19:00', hasta: '07:00', ...((silencioData?.valor ?? {}) as { desde?: string; hasta?: string }) };
   if (errResp) {
     return <section className="tarjeta"><h1>Reglas de atención</h1><div className="mensaje-error">Falta aplicar en Supabase la migración W2d (20270427000100_whatsapp_w2d).</div></section>;
   }
@@ -124,6 +133,8 @@ export default async function PaginaReglas() {
       </Envoltura>
 
       {analisis && <TarjetaAnalisis a={analisis} />}
+
+      {avisos && <TarjetaAvisos a={avisos} vapid={typeof vapid === 'string' && vapid ? vapid : null} silencio={silencio} />}
 
       <div className="wa-reglas-grilla">
         <section className="tarjeta">
@@ -260,6 +271,68 @@ function TarjetaAnalisis({ a }: { a: EstadoAnalisis }) {
       {a.puede_configurar
         ? <FormularioAccion accion={configurarAnalisis} boton="Guardar análisis">{contenido}</FormularioAccion>
         : contenido}
+    </section>
+  );
+}
+
+type EstadoAvisos = {
+  config: { escalar_min: number; repetir_min: number; separacion_min: number };
+  yo: number;
+  personas: { id: string; nombre: string; celulares: number; ultimo_ok: string | null; gerencia: boolean }[] | null;
+  semana: { alarmas: number; avisos: number; fallidos: number } | null;
+};
+
+/** A2: avisos urgentes al celular (diseño «A2 - configuración: avisos urgentes al celular»). */
+function TarjetaAvisos({ a, vapid, silencio }: { a: EstadoAvisos; vapid: string | null; silencio: { desde: string; hasta: string } }) {
+  const personas = a.personas ?? [];
+  const nadie = a.personas != null && personas.every((p) => p.celulares === 0);
+  const cfg = a.config ?? { escalar_min: 30, repetir_min: 30, separacion_min: 15 };
+  return (
+    <section className="tarjeta wa-avisos">
+      <h2>Avisos urgentes al celular</h2>
+      <p className="wa-ayuda">Cuando el análisis marca un mensaje como urgente (prospecto con intención de compra, reclamo o cliente con pedido activo) y nadie lo respondió, suena el celular. Llega como notificación aunque el panel esté cerrado.</p>
+      {nadie && <div className="wa-franja rojo">Ningún celular tiene los avisos activados: hoy un urgente de la noche no le llega a nadie. Active los avisos en su celular con el botón de abajo.</div>}
+      <div className="wa-avisos-grilla">
+        <div>
+          <h3>Quién recibe</h3>
+          <ul className="wa-avisos-reglas">
+            <li><strong>En horario de atención:</strong> quien atiende la conversación (o el turno). Si a los {cfg.escalar_min} min sigue sin respuesta, también gerencia.</li>
+            <li><strong>Almuerzo, noche, domingo y feriados:</strong> solo gerencia. Si no lo atiende, se repite una vez a los {cfg.repetir_min} min.</li>
+            <li><strong>Para no molestar de más:</strong> un aviso por conversación, al menos {cfg.separacion_min} min entre avisos al mismo celular. «Lo veo a la apertura» y «No es urgente» lo callan.</li>
+          </ul>
+          {a.semana && (
+            <p className="wa-ayuda">Últimos 7 días: {a.semana.alarmas} urgente{a.semana.alarmas === 1 ? '' : 's'} · {a.semana.avisos} aviso{a.semana.avisos === 1 ? '' : 's'} enviado{a.semana.avisos === 1 ? '' : 's'}{a.semana.fallidos ? ` · ${a.semana.fallidos} fallido${a.semana.fallidos === 1 ? '' : 's'}` : ''}.</p>
+          )}
+        </div>
+        <div>
+          <h3>Este celular</h3>
+          <ActivarAvisos vapid={vapid} silencio={silencio}
+            texto="Recibirá los WhatsApp urgentes que le tocan según las reglas de la izquierda. Actívelo en cada celular donde tenga el panel instalado." />
+          {a.yo > 0 ? (
+            <FormularioAccion accion={avisoPrueba} boton="Enviarme un aviso de prueba">
+              <p className="wa-ayuda">Tiene avisos activos en {a.yo} celular{a.yo === 1 ? '' : 'es'}.</p>
+            </FormularioAccion>
+          ) : <p className="wa-ayuda">Cuando active los avisos podrá enviarse un aviso de prueba.</p>}
+        </div>
+      </div>
+      {a.personas != null && (
+        <>
+          <h3>Celulares del equipo</h3>
+          <table className="tabla wa-avisos-tabla">
+            <thead><tr><th>Persona</th><th>Recibe</th><th>Celulares con avisos</th><th>Último aviso entregado</th></tr></thead>
+            <tbody>
+              {personas.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.nombre}</td>
+                  <td>{p.gerencia ? 'Todo fuera de horario + escaladas' : 'Lo suyo en horario'}</td>
+                  <td className={p.celulares ? '' : 'wa-texto-rojo'}>{p.celulares ? p.celulares : 'Ninguno'}</td>
+                  <td>{p.ultimo_ok ? `${fechaLaPaz(p.ultimo_ok)} ${horaLaPaz(p.ultimo_ok)}` : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </section>
   );
 }
