@@ -64,7 +64,9 @@ export const finDiaBolivia = (d: string) => new Date(Date.parse(`${d}T04:00:00.0
 /** «MAL LLENADO», «Error»…: ajustes que corrigen un registro y no una pérdida o ganancia física. */
 const PALABRAS_ERROR = /\b(error|erro|equivoc|mal (llenad|registr|carg)|correcci|corrige|corregir|actualizaci)/i;
 export const esCorreccion = (m: Pick<MovimientoKardex, 'tipo' | 'motivo_tipo' | 'motivo'>) =>
-  m.tipo === 'ajuste' && (m.motivo_tipo === 'otro' || PALABRAS_ERROR.test(m.motivo ?? ''));
+  m.tipo === 'correccion' || (m.tipo === 'ajuste' && (m.motivo_tipo === 'otro' || PALABRAS_ERROR.test(m.motivo ?? '')));
+/** Ajustes y correcciones (L1) cuentan juntos en el kardex. */
+export const esAjuste = (tipo: string) => tipo === 'ajuste' || tipo === 'correccion';
 
 /**
  * movs: todos los movimientos de los lotes del alcance hasta el fin del período, en cualquier orden.
@@ -95,7 +97,7 @@ export function calcularKardex(movs: MovimientoKardex[], f: FiltrosKardex): { fi
     const u = granel ? null : (unid.get(m.lote_id) ?? 0) + (m.unidades ?? 0);
     unid.set(m.lote_id, u);
     if (m.creado_en < desde) continue;
-    if (f.soloAjustes && m.tipo !== 'ajuste') continue;
+    if (f.soloAjustes && !esAjuste(m.tipo)) continue;
     if (f.tipo && m.tipo !== f.tipo) continue;
     if (f.usuario && m.registrado_por !== f.usuario) continue;
     const doble = m.tipo === 'ajuste' && Number(m.kg) < 0 && (cargas.get(m.lote_id)?.has(Math.abs(r1(Number(m.kg)))) ?? false);
@@ -108,7 +110,7 @@ export function calcularKardex(movs: MovimientoKardex[], f: FiltrosKardex): { fi
   };
   for (const { m } of filas) {
     const v = Number(m.kg);
-    if (m.tipo === 'ajuste') {
+    if (esAjuste(m.tipo)) {
       t.ajustes += 1;
       if (v > 0) t.ajustesMasKg += v; else t.ajustesMenosKg += -v;
       if (esCorreccion(m)) t.ajustesError += 1;
@@ -200,7 +202,7 @@ export function resumenPorLote(movs: MovimientoKardex[], f: FiltrosKardex): Resu
     const v = Number(m.kg);
     x.finalKg += v;
     if (m.creado_en < desde) { x.inicialKg += v; continue; }
-    if (m.tipo === 'ajuste') { x.ajustesKg += v; x.ajustes += 1; } else if (v > 0) x.entradasKg += v; else x.salidasKg += -v;
+    if (esAjuste(m.tipo)) { x.ajustesKg += v; x.ajustes += 1; } else if (v > 0) x.entradasKg += v; else x.salidasKg += -v;
   }
   return [...r.values()]
     .map((x) => ({ ...x, inicialKg: r1(x.inicialKg), entradasKg: r1(x.entradasKg), salidasKg: r1(x.salidasKg), ajustesKg: r1(x.ajustesKg), finalKg: r1(x.finalKg) }))

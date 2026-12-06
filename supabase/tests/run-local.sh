@@ -84,6 +84,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270521000100_centro_alarmas_e2.sql ]] && continue
   [[ "$f" == *20270527000100_centro_alarmas_e3.sql ]] && continue
   [[ "$f" == *20270528000100_whatsapp_p1.sql ]] && continue
+  [[ "$f" == *20270529000100_control_ajustes_lote.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1221,4 +1222,11 @@ echo "→ ida y vuelta de la reversión de P1"
 "${PSQL[@]}" -d "$DB" -f revertir/20270528000100_whatsapp_p1.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.wa_sin_respuesta') is null and not exists (select 1 from pg_proc where proname in ('wa_es_cierre','wa_no_requiere_respuesta','wa_proxima_apertura'))" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270528000100_whatsapp_p1.sql
+echo "→ Lotes L1: control de ajustes (límite, aprobación, corregir movimiento)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270529000100_control_ajustes_lote.sql
+"${PSQL[@]}" -d "$DB" -f tests/239_control_ajustes_lote.sql
+echo "→ ida y vuelta de la reversión de L1 (las correcciones quedan como ajustes «otro» y en el respaldo)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270529000100_control_ajustes_lote.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.ajustes_lote_solicitudes') is null and not exists (select 1 from pg_proc where proname in ('corregir_movimiento_lote','aprobar_ajuste_lote')) and not exists (select 1 from public.movimientos_lote where tipo = 'correccion') and (select count(*) from public.respaldo_correcciones_lote_l1) >= 3" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270529000100_control_ajustes_lote.sql
 echo "✔ Todas las pruebas pasaron"

@@ -5,7 +5,7 @@ import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
 import { nombreMotivo, saldoTexto, TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import {
-  calcularKardex, cantidadMovimiento, consultaKardex, detalleMovimiento, esCorreccion, kgTexto, leerFiltrosKardex,
+  calcularKardex, cantidadMovimiento, consultaKardex, detalleMovimiento, esAjuste, esCorreccion, kgTexto, leerFiltrosKardex,
 } from '@/lib/kardexLotes';
 import { cargarKardex, textoFiltrosKardex } from '@/lib/kardexLotesServidor';
 import PestanasLotes from '../PestanasLotes';
@@ -122,7 +122,7 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
               </thead>
               <tbody>
                 {filas.slice(0, MOSTRAR).map(({ m, saldoKg, saldoUnidades, dobleDescuento }) => {
-                  const ajuste = m.tipo === 'ajuste';
+                  const ajuste = esAjuste(m.tipo);
                   const v = Number(m.kg);
                   const detalle = detalleMovimiento(m);
                   return (

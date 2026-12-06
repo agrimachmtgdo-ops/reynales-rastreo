@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularKardex, esCorreccion, leerFiltrosKardex, resumenPorLote, type MovimientoKardex } from '../src/lib/kardexLotes.ts';
+import { calcularKardex, esAjuste, esCorreccion, leerFiltrosKardex, resumenPorLote, type MovimientoKardex } from '../src/lib/kardexLotes.ts';
 
 const lote = (codigo: string) => ({ codigo, presentacion: 'saco_50', clase: 'terminado', producto_id: 'p', producto: { nombre: 'Soya en grano C-2' } });
 let n = 0;
@@ -69,4 +69,10 @@ test('correcciones y filtros por defecto', () => {
   assert.equal(f.desde, '2026-11-29');
   assert.equal(f.clase, 'terminado');
   assert.equal(leerFiltrosKardex({ lote: "sg-01' or 1=1" }, '2026-12-05').lote, 'SG-01OR11');
+});
+
+test('L1: una corrección cuenta como ajuste que corrige un error', () => {
+  assert.equal(esAjuste('correccion'), true);
+  assert.equal(esAjuste('carga'), false);
+  assert.equal(esCorreccion({ tipo: 'correccion', motivo_tipo: null, motivo: 'Se registró dos veces' }), true);
 });
