@@ -1,7 +1,7 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { nombreMotivo, TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
-import { cantidadMovimiento, detalleMovimiento, esAjuste, esCorreccion, kgTexto, type FilaKardex, type ResumenLoteKardex, type TotalesKardex } from '@/lib/kardexLotes';
+import { cantidadSinSigno, ingresosEgresos, detalleMovimiento, esAjuste, esCorreccion, kgTexto, type FilaKardex, type ResumenLoteKardex, type TotalesKardex } from '@/lib/kardexLotes';
 import { LOGO_PNG } from './logo';
 
 /** L2 · Kardex de lotes en PDF carta apaisado: filtros, totales, resumen por lote y movimientos. */
@@ -48,8 +48,9 @@ type Col = { t: string; w?: number; der?: boolean };
 const est = (c: Col) => [c.w ? { width: c.w } : { flex: 1 }, c.der ? s.der : {}];
 
 export async function pdfKardex(e: EncabezadoKardex, filas: FilaKardex[], tot: TotalesKardex, resumen: ResumenLoteKardex[]): Promise<Buffer> {
-  const colsMov: Col[] = [{ t: 'Fecha', w: 62 }, { t: 'Lote', w: 70 }, { t: 'Producto / calibre', w: 95 }, { t: 'Movimiento', w: 80 },
-    { t: 'Cantidad', w: 62, der: true }, { t: 'Saldo del lote', w: 66, der: true }, { t: 'Detalle / motivo' }, { t: 'Registró', w: 70 }];
+  const colsMov: Col[] = [{ t: 'Fecha', w: 58 }, { t: 'Lote', w: 66 }, { t: 'Producto / calibre', w: 88 }, { t: 'Movimiento', w: 76 },
+    { t: 'Ingreso', w: 56, der: true }, { t: 'Egreso', w: 56, der: true }, { t: 'Saldo del lote', w: 62, der: true }, { t: 'Detalle / motivo' }, { t: 'Registró', w: 64 }];
+  const ie = ingresosEgresos(filas.map((x) => x.m));
   const colsRes: Col[] = [{ t: 'Lote', w: 80 }, { t: 'Producto / calibre' }, { t: 'Saldo inicial', w: 70, der: true }, { t: 'Entradas', w: 70, der: true },
     { t: 'Salidas', w: 70, der: true }, { t: 'Ajustes', w: 70, der: true }, { t: 'Saldo final', w: 70, der: true }];
   const neto = tot.ajustesMasKg - tot.ajustesMenosKg;
@@ -97,16 +98,23 @@ export async function pdfKardex(e: EncabezadoKardex, filas: FilaKardex[], tot: T
                 <Text style={[s.td, ...est(colsMov[1]!)]}>{m.lote?.codigo ?? ''}</Text>
                 <Text style={[s.td, ...est(colsMov[2]!)]}>{m.lote?.producto?.nombre ?? ''}</Text>
                 <Text style={[s.td, ...est(colsMov[3]!), ajuste ? s.oro : {}]}>{mov}</Text>
-                <Text style={[s.td, ...est(colsMov[4]!)]}>{t(cantidadMovimiento(m))}</Text>
-                <Text style={[s.td, ...est(colsMov[5]!)]}>{kgTexto(saldoKg)}</Text>
-                <View style={[...est(colsMov[6]!)]}>
+                <Text style={[s.td, ...est(colsMov[4]!)]}>{Number(m.kg) > 0 ? cantidadSinSigno(m) : ''}</Text>
+                <Text style={[s.td, ...est(colsMov[5]!)]}>{Number(m.kg) < 0 ? cantidadSinSigno(m) : ''}</Text>
+                <Text style={[s.td, ...est(colsMov[6]!)]}>{kgTexto(saldoKg)}</Text>
+                <View style={[...est(colsMov[7]!)]}>
                   <Text style={s.td}>{t(detalle) || '-'}</Text>
                   {dobleDescuento && <Text style={[s.td, s.rojo]}>Igual a una carga de este lote: posible doble descuento</Text>}
                 </View>
-                <Text style={[s.td, ...est(colsMov[7]!)]}>{m.usuario?.nombre ?? '-'}</Text>
+                <Text style={[s.td, ...est(colsMov[8]!)]}>{m.usuario?.nombre ?? '-'}</Text>
               </View>
             );
           })}
+          <View style={[s.fila, s.filaCabeza]} wrap={false}>
+            <Text style={[s.th, { width: 58 + 66 + 88 + 76 }]}>Total del período ({filas.length} movimientos)</Text>
+            <Text style={[s.th, ...est(colsMov[4]!)]}>{kgTexto(ie.ingresoKg)}</Text>
+            <Text style={[s.th, ...est(colsMov[5]!)]}>{kgTexto(ie.egresoKg)}</Text>
+            <Text style={[s.th, { flex: 1 }]}> </Text>
+          </View>
         </View>
         <Text style={s.nota}>Incluye lotes agotados. El saldo del lote es el que quedó justo después de cada movimiento. Saldo inicial + entradas - salidas +/- ajustes = saldo final.</Text>
         <View style={s.pie} fixed>

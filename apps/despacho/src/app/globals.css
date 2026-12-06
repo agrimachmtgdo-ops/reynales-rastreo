@@ -7662,3 +7662,5 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .wa-elegir-estado { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 8px; }
 .wa-elegir-estado legend { padding: 0 4px; font-weight: 600; font-size: 13px; }
 .wa-elegir-estado label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.tabla-kardex tfoot .kx-total td { font-weight: 700; border-top: 2px solid var(--borde-fuerte); background: var(--superficie-suave); }
+@media (max-width: 640px) { .tabla-kardex tfoot .kx-total td:empty { display: none; } }

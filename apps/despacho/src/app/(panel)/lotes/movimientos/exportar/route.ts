@@ -23,12 +23,15 @@ export async function GET(peticion: Request) {
     {
       nombre: 'Movimientos',
       titulo,
-      encabezado: ['Fecha', 'Lote', 'Producto / calibre', 'Movimiento', 'Tipo de ajuste', 'Unidades', 'Kg', 'Saldo del lote (kg)', 'Saldo (unidades)', 'Motivo', 'Corrige un error', 'Posible doble descuento', 'Misión o turno', 'Registró'],
-      anchos: [18, 16, 24, 20, 20, 10, 12, 14, 12, 40, 10, 12, 26, 18],
+      encabezado: ['Fecha', 'Lote', 'Producto / calibre', 'Movimiento', 'Tipo de ajuste', 'Ingreso (unidades)', 'Ingreso (kg)', 'Egreso (unidades)', 'Egreso (kg)', 'Saldo del lote (kg)', 'Saldo (unidades)', 'Motivo', 'Corrige un error', 'Posible doble descuento', 'Misión o turno', 'Registró'],
+      anchos: [18, 16, 24, 20, 20, 11, 12, 11, 12, 14, 12, 40, 10, 12, 26, 18],
       filas: filas.map(({ m, saldoKg, saldoUnidades, dobleDescuento }) => [
         formatoHora(m.creado_en), m.lote?.codigo, m.lote?.producto?.nombre,
         m.tipo === 'produccion' && m.evento ? 'Envasado en turno' : TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo,
-        nombreMotivo(m.motivo_tipo), m.unidades, Number(m.kg), saldoKg, saldoUnidades, m.motivo,
+        nombreMotivo(m.motivo_tipo),
+        Number(m.kg) > 0 ? m.unidades : null, Number(m.kg) > 0 ? Number(m.kg) : null,
+        Number(m.kg) < 0 && m.unidades != null ? Math.abs(m.unidades) : null, Number(m.kg) < 0 ? -Number(m.kg) : null,
+        saldoKg, saldoUnidades, m.motivo,
         esCorreccion(m) ? 'Sí' : '', dobleDescuento ? 'Sí' : '', detalleMovimiento(m), m.usuario?.nombre,
       ]),
     },

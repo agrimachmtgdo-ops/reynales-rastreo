@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularKardex, esAjuste, esCorreccion, leerFiltrosKardex, resumenPorLote, type MovimientoKardex } from '../src/lib/kardexLotes.ts';
+import { calcularKardex, cantidadSinSigno, ingresosEgresos, esAjuste, esCorreccion, leerFiltrosKardex, resumenPorLote, type MovimientoKardex } from '../src/lib/kardexLotes.ts';
 
 const lote = (codigo: string) => ({ codigo, presentacion: 'saco_50', clase: 'terminado', producto_id: 'p', producto: { nombre: 'Soya en grano C-2' } });
 let n = 0;
@@ -75,4 +75,10 @@ test('L1: una corrección cuenta como ajuste que corrige un error', () => {
   assert.equal(esAjuste('correccion'), true);
   assert.equal(esAjuste('carga'), false);
   assert.equal(esCorreccion({ tipo: 'correccion', motivo_tipo: null, motivo: 'Se registró dos veces' }), true);
+});
+
+test('ingresos y egresos en columnas separadas', () => {
+  const movs = [mov('a', 'produccion', 2850, '2026-12-05T21:00:00Z'), mov('a', 'carga', -20300, '2026-12-05T22:00:00Z'), mov('a', 'ajuste', -12550, '2026-12-05T23:00:00Z')];
+  assert.deepEqual(ingresosEgresos(movs), { ingresoKg: 2850, egresoKg: 32850 });
+  assert.equal(cantidadSinSigno({ ...movs[1]!, lote: lote('SG-0112-01') } as MovimientoKardex), '406 sacos');
 });

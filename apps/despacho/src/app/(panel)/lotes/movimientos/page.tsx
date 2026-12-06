@@ -5,7 +5,7 @@ import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
 import { nombreMotivo, saldoTexto, TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import {
-  calcularKardex, cantidadMovimiento, consultaKardex, detalleMovimiento, esAjuste, esCorreccion, kgTexto, leerFiltrosKardex,
+  calcularKardex, cantidadSinSigno, consultaKardex, ingresosEgresos, detalleMovimiento, esAjuste, esCorreccion, kgTexto, leerFiltrosKardex,
 } from '@/lib/kardexLotes';
 import { cargarKardex, textoFiltrosKardex } from '@/lib/kardexLotesServidor';
 import PestanasLotes from '../PestanasLotes';
@@ -26,6 +26,7 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
   const supabase = await crearClienteServidor();
   const { movs, opciones, error } = await cargarKardex(supabase, f);
   const { filas, totales: t } = calcularKardex(movs, f);
+  const ie = ingresosEgresos(filas.map((x) => x.m));
   const q = consultaKardex(f);
   const atajos = [
     { texto: 'Últimos 7 días', desde: restarDias(hoy, 6), hasta: hoy },
@@ -118,7 +119,7 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
           <div className="tabla-desplazable">
             <table className="tabla-tarjetas tabla-pedidos tabla-kardex">
               <thead>
-                <tr><th>Fecha</th><th>Lote · calibre</th><th>Movimiento</th><th className="num">Cantidad</th><th className="num">Saldo del lote</th><th>Detalle / motivo</th><th>Registró</th></tr>
+                <tr><th>Fecha</th><th>Lote · calibre</th><th>Movimiento</th><th className="num">Ingreso</th><th className="num">Egreso</th><th className="num">Saldo del lote</th><th>Detalle / motivo</th><th>Registró</th></tr>
               </thead>
               <tbody>
                 {filas.slice(0, MOSTRAR).map(({ m, saldoKg, saldoUnidades, dobleDescuento }) => {
@@ -136,7 +137,8 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
                         {ajuste ? <strong className="texto-ambar">Ajuste</strong> : (m.tipo === 'produccion' && m.evento ? 'Envasado en turno' : TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo)}
                         {m.motivo_tipo && <div className="detalle">{nombreMotivo(m.motivo_tipo)}</div>}
                       </td>
-                      <td data-etiqueta="Cantidad" className={`num kx-nowrap ${ajuste && v < 0 ? 'texto-rojo' : v > 0 ? 'texto-verde' : ''}`}>{cantidadMovimiento(m)}</td>
+                      <td data-etiqueta="Ingreso" className="num kx-nowrap texto-verde">{v > 0 ? cantidadSinSigno(m) : ''}</td>
+                      <td data-etiqueta="Egreso" className="num kx-nowrap texto-rojo">{v < 0 ? cantidadSinSigno(m) : ''}</td>
                       <td data-etiqueta="Saldo del lote" className="num kx-nowrap">{kgTexto(saldoKg)}{(saldoUnidades ?? 0) > 0 && m.lote?.presentacion && m.lote.presentacion !== 'granel' && <span className="kx-gris"><br />{saldoTexto(m.lote.presentacion, saldoUnidades, saldoKg)}</span>}</td>
                       <td data-etiqueta="Detalle">
                         {m.motivo && <div>«{m.motivo}»{ajuste && esCorreccion(m) ? <span className="kx-marca">corrige un error</span> : null}</div>}
@@ -149,6 +151,14 @@ export default async function PaginaMovimientosLotes({ searchParams }: { searchP
                   );
                 })}
               </tbody>
+              <tfoot>
+                <tr className="kx-total">
+                  <td colSpan={3}>Total del período ({filas.length} movimientos)</td>
+                  <td data-etiqueta="Ingreso" className="num kx-nowrap texto-verde">{kgTexto(ie.ingresoKg)}</td>
+                  <td data-etiqueta="Egreso" className="num kx-nowrap texto-rojo">{kgTexto(ie.egresoKg)}</td>
+                  <td colSpan={3} />
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}
