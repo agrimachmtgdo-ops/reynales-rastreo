@@ -1,5 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
@@ -336,4 +337,28 @@ export async function avisoPrueba(_: Resultado | null, _datos: FormData): Promis
   if (error) return { ok: false, mensaje: amable(error.message) };
   const n = Number(data ?? 0);
   return { ok: true, mensaje: `Enviado a ${n} celular${n === 1 ? '' : 'es'}. Debe llegar en menos de un minuto.` };
+}
+
+/**
+ * A3 · «Cotizar con estos datos»: abre la cotización de hoy llenada con lo que la IA leyó del chat.
+ * Cliente: el de la conversación; si es un prospecto, se crea el cliente como en «Cotizar» del prospecto.
+ */
+export async function cotizarDesdeWhatsapp(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const conv = texto(datos, 'conversacion');
+  if (!conv) return { ok: false, mensaje: 'Falta la conversación.' };
+  const supabase = await crearClienteServidor();
+  const [{ data: c }, { data: pros }] = await Promise.all([
+    supabase.from('wa_conversaciones').select('cliente_id').eq('id', conv).maybeSingle(),
+    supabase.from('prospectos').select('id').eq('conversacion_id', conv).maybeSingle(),
+  ]);
+  if (!(c as { cliente_id: string | null } | null)?.cliente_id) {
+    const prospecto = (pros as { id: string } | null)?.id;
+    if (!prospecto) {
+      return { ok: false, mensaje: 'Primero guarde el prospecto (empresa y país) aquí abajo, o una la conversación a un cliente del catálogo. Luego pulse de nuevo «Cotizar con estos datos».' };
+    }
+    const { error } = await supabase.rpc('prospecto_cotizar', { p_id: prospecto });
+    if (error) return { ok: false, mensaje: error.message };
+  }
+  refrescar();
+  redirect(`/pedidos/cotizaciones/nueva?conversacion=${conv}`);
 }

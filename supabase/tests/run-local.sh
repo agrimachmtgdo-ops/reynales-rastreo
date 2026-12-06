@@ -91,6 +91,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270602000100_whatsapp_a1c.sql ]] && continue
   [[ "$f" == *20270603000100_aditivo_sin_certificado.sql ]] && continue
   [[ "$f" == *20270604000100_whatsapp_a2.sql ]] && continue
+  [[ "$f" == *20270606000100_whatsapp_a3.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1277,4 +1278,11 @@ echo "→ ida y vuelta de la reversión de A2"
 "${PSQL[@]}" -d "$DB" -f revertir/20270604000100_whatsapp_a2.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_urgentes_encolar') is null and not exists (select 1 from public.alarma_tipos where tipo = 'whatsapp_urgente') and pg_get_functiondef('public.alarmas_encolar_push'::regproc) not like '%whatsapp_urgente%'" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270604000100_whatsapp_a2.sql
+echo "→ WhatsApp A3 (resumen de la mañana)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270606000100_whatsapp_a3.sql
+"${PSQL[@]}" -d "$DB" -f tests/246_whatsapp_a3.sql
+echo "→ ida y vuelta de la reversión de A3"
+"${PSQL[@]}" -d "$DB" -f revertir/20270606000100_whatsapp_a3.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_resumen_manana') is null and not exists (select 1 from public.alarma_tipos where tipo = 'whatsapp_resumen')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270606000100_whatsapp_a3.sql
 echo "✔ Todas las pruebas pasaron"

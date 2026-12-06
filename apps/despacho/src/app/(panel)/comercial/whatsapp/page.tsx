@@ -9,7 +9,7 @@ import {
   paisDe, prioridadDe, resumenMensaje, tamanoLegible, telefonoLegible,
   type Analisis, type EstadoAnalisis, type Filtro, type ResumenCerrado,
 } from '@/lib/whatsapp';
-import { agregarNota, cambiarAusente, configurarEnvio, corregirAnalisis, guardarProspecto, leerPlantillas, noEsUrgente, noRequiereRespuesta, pasar, posponerUrgente, ponerTipo, reintentar, tomar, unirCliente, type Plantilla } from './acciones';
+import { agregarNota, cambiarAusente, configurarEnvio, corregirAnalisis, cotizarDesdeWhatsapp, guardarProspecto, leerPlantillas, noEsUrgente, noRequiereRespuesta, pasar, posponerUrgente, ponerTipo, reintentar, tomar, unirCliente, type Plantilla } from './acciones';
 import Redactor, { type PrecioLista, type RespuestaRapida } from './Redactor';
 import SelectorPlantilla from './Plantillas';
 import { AlFinal, MarcarLeida } from './Cliente';
@@ -344,6 +344,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
           )}
         </div>
         <div className="wa-cabecera-acciones">
+          <Link href="/comercial/whatsapp/resumen" className="boton secundario wa-enlace-reglas">Resumen de la mañana</Link>
           <Link href="/comercial/whatsapp/clasificar" className="boton secundario wa-enlace-reglas">Clasificar</Link>
           <Link href="/comercial/whatsapp/reglas" className="boton secundario wa-enlace-reglas">Reglas de atención</Link>
           {estado?.es_admin && (
@@ -410,7 +411,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
         <div className="wa-mientras-cerrado" aria-label="Lo que llegó mientras estaba cerrado">
           <div>
             <strong>{cerrado.hasta ? 'Mientras estaba cerrado' : 'Desde que se cerró'} (desde {momentoCorto(cerrado.desde, hoy)}{cerrado.hasta ? ` hasta ${horaLaPaz(cerrado.hasta)}` : ''}) escribieron {cerrado.conversaciones} contacto{cerrado.conversaciones === 1 ? '' : 's'}</strong>
-            <small>Ya están leídos y ordenados por el análisis. Empiece por los urgentes.</small>
+            <small>Ya están leídos y ordenados por el análisis. Empiece por los urgentes. <Link href="/comercial/whatsapp/resumen">Ver el orden sugerido</Link></small>
           </div>
           <div className="wa-mientras-chips">
             {cerrado.urgentes > 0 && <Link href={enlace({ ia: 'urgentes', c: null })} className="rojo">{cerrado.urgentes} urgente{cerrado.urgentes === 1 ? '' : 's'}</Link>}
@@ -954,6 +955,10 @@ function PanelAnalisis({ a, conv }: { a: Analisis; conv: Conversacion }) {
             ))}
           </dl>
           <p className="wa-ayuda">Tal como lo escribió el contacto. Pida lo que falta antes de cotizar.</p>
+          <FormularioAccion accion={cotizarDesdeWhatsapp} boton="Cotizar con estos datos" claseBoton="boton secundario" clase="wa-form-cotizar"
+            confirmar={conv.cliente_id ? undefined : 'Se creará el cliente con los datos del prospecto (o se usará el que ya tiene ese NIT) y se abrirá la cotización llenada con lo que dijo en el chat. ¿Continuar?'}>
+            <input type="hidden" name="conversacion" value={conv.id} />
+          </FormularioAccion>
         </div>
       )}
       <div className="wa-caja gris">

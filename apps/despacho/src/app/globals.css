@@ -7679,3 +7679,72 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 /* Bandeja WhatsApp: búsqueda vigente visible */
 .wa-busqueda-activa { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 0; padding: 6px 10px; border-radius: 8px; background: #FFF6D6; border: 1px solid #E2A900; font-size: 0.9rem; }
 .wa-busqueda-activa a { margin-left: auto; font-weight: 600; color: var(--cafe, #5A371B); }
+
+/* ── WhatsApp A3 · Resumen de la mañana (lienzo «WhatsApp comercial», página «A3 - resumen de la mañana (7:30)») ── */
+.wa-rm { display: flex; flex-direction: column; gap: 18px; }
+.wa-rm-cabecera { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.wa-rm-cabecera h1 { margin: 2px 0; text-transform: none; }
+.wa-rm-sub { margin: 0; color: var(--gris); }
+.wa-rm-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wa-rm-dias { display: flex; border: 1px solid var(--borde); border-radius: 8px; background: var(--blanco); overflow: hidden; }
+.wa-rm-dias a { padding: 9px 12px; font-weight: 600; color: var(--tinta); text-decoration: none; }
+.wa-rm-dias a.activo { background: var(--crema); }
+.wa-rm-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.wa-rm-cifra { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid var(--borde); border-radius: 10px; background: var(--blanco); }
+.wa-rm-cifra span { font-size: 13px; font-weight: 700; color: var(--cafe); }
+.wa-rm-cifra strong { font-size: 30px; line-height: 1.1; color: var(--tinta); }
+.wa-rm-cifra small { color: var(--gris); }
+.wa-rm-cifra.rojo { border: 2px solid var(--rojo); background: #fdecea; }
+.wa-rm-cifra.rojo span, .wa-rm-cifra.rojo strong, .wa-rm-cifra.rojo small { color: #9b2a1f; }
+.wa-rm-cifra.oro { border: 2px solid var(--dorado); background: #fff8e1; }
+.wa-rm-cifra.gris span, .wa-rm-cifra.gris strong { color: var(--gris); }
+.wa-rm-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+.wa-rm-lista { border: 1px solid var(--borde); border-radius: 10px; background: var(--blanco); overflow: hidden; }
+.wa-rm-lista-cabeza { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; padding: 12px 18px; border-bottom: 1px solid var(--borde); }
+.wa-rm-lista-cabeza h2 { margin: 0; font-size: 17px; }
+.wa-rm-lista-cabeza small { color: var(--gris); }
+.wa-rm-vacio { padding: 18px; color: var(--gris); }
+.wa-rm-fila { display: flex; align-items: flex-start; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--borde); border-left: 4px solid transparent; }
+.wa-rm-fila.rojo { background: #fdecea; border-left-color: var(--rojo); }
+.wa-rm-fila.oro { background: #fff8e1; border-left-color: var(--dorado); }
+.wa-rm-num { font-size: 18px; font-weight: 700; color: var(--cafe); min-width: 18px; }
+.wa-rm-fila.rojo .wa-rm-num { color: #9b2a1f; }
+.wa-rm-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.wa-rm-info p { margin: 0; color: var(--tinta); }
+.wa-rm-titulo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
+.wa-rm-titulo small { color: var(--gris); }
+.wa-rm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wa-rm-chips .chip { padding: 1px 7px; border-radius: 5px; font-size: 12px; font-weight: 700; background: #f1ece3; color: var(--tinta); }
+.wa-rm-chips .chip.rojo { background: var(--rojo); color: var(--blanco); }
+.wa-rm-chips .chip.verde { background: #e8f5ee; color: #00632a; }
+.wa-rm-chips .chip.falta { background: var(--blanco); border: 1px solid var(--dorado); color: #7a5a00; }
+.wa-rm-accion { flex: none; }
+.wa-rm-accion .boton, .wa-rm-accion button { white-space: nowrap; }
+.wa-rm-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 12px 18px; }
+.wa-rm-pie small { color: var(--gris); }
+.wa-rm-pie a { font-weight: 700; color: var(--verde-oscuro); }
+.wa-rm-lado { display: flex; flex-direction: column; gap: 14px; }
+.wa-rm-push { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 10px; background: var(--cafe); color: var(--blanco); }
+.wa-rm-push span { font-size: 12px; font-weight: 700; color: var(--dorado); }
+.wa-rm-push small { color: #eadfcd; }
+.wa-rm-caja { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--borde); border-radius: 10px; background: var(--blanco); }
+.wa-rm-caja h3 { margin: 0; font-size: 15px; }
+.wa-rm-caja p { margin: 0; font-size: 13px; }
+.wa-rm-caja small { color: var(--gris); }
+.wa-rm-reparto { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.wa-rm-costo { padding: 12px 16px; border-radius: 10px; background: #f1ece3; font-size: 13px; }
+.wa-rm-costo span { font-weight: 700; color: var(--cafe); }
+.wa-rm-costo p { margin: 2px 0 0; }
+.wa-form-cotizar { margin-top: 8px; }
+.cot-desde-chat { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.cot-desde-chat p { margin: 0; }
+.cot-aviso-lugar { padding: 6px 10px; border-radius: 6px; background: #fdecea; color: #9b2a1f; font-weight: 600; }
+@media (max-width: 1000px) {
+  .wa-rm-cuerpo { grid-template-columns: 1fr; }
+  .wa-rm-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .wa-rm-fila { flex-wrap: wrap; }
+  .wa-rm-accion { width: 100%; padding-left: 32px; }
+  .wa-rm-cifra strong { font-size: 24px; }
+}
