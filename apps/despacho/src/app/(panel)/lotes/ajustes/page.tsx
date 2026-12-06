@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import PestanasLotes from '../PestanasLotes';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { formatoHora } from '@/lib/tipos';
@@ -63,6 +64,7 @@ export default async function AjustesPorAprobar({ searchParams }: { searchParams
     <section className="tarjeta pagina-ajustes-lote">
       <p className="migas"><Link href="/lotes">Lotes</Link> / Ajustes por aprobar</p>
       <h1>Ajustes de lotes por aprobar</h1>
+      <PestanasLotes activa="ajustes" />
       <p className="detalle">Ajustes y correcciones que superan 1.000 kg o el 2 % del lote, lo que sea menor. No mueven el saldo hasta que gerencia o el administrador los aprueban.</p>
       <nav className="pestanas pestanas-lotes" aria-label="Estado">
         {PESTANAS.map((p) => (

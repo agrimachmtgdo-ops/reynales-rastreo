@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { navesSugeridas } from '@/lib/naves';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
@@ -8,7 +9,6 @@ import { registrarLote } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
-const NAVES_BASE = ['Nave 1', 'Nave 2', 'Nave 3'];
 
 /** Registrar un lote producido (rediseño aprobado; pensado también para el celular de planta). */
 export default async function NuevoLote({ searchParams }: { searchParams: Promise<{ producto?: string; inicial?: string }> }) {
@@ -46,8 +46,7 @@ export default async function NuevoLote({ searchParams }: { searchParams: Promis
       control_fisico: Boolean(p.control_fisico),
     };
   }));
-  const usadas = [...new Set((recientes ?? []).map((r) => r.nave?.trim()).filter((x): x is string => Boolean(x)))];
-  const naves = [...new Set([...NAVES_BASE, ...usadas])].slice(0, 6);
+  const naves = navesSugeridas((recientes ?? []).map((r) => r.nave));
 
   return (
     <section className="pagina-lote-nuevo-v2">

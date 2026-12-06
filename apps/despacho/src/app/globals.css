@@ -7616,3 +7616,42 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .wa-analisis-cifras { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 8px 0; font-size: 13px; }
 .wa-analisis-cifras dt { color: var(--gris); }
 .wa-analisis-cifras dd { margin: 0; font-weight: 600; text-align: right; }
+/* ============ L3 · Inventario de lotes renovado + L4 nave al liberar ============ */
+.buscador-lotes { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 16px 0; padding: 12px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); }
+.buscador-lotes-texto { flex: 1 1 18rem; }
+.buscador-lotes-texto input { width: 100%; }
+.buscador-lotes select { min-width: 13rem; }
+.tarjetas-lotes { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 12px; margin-bottom: 10px; }
+.tarjeta-lote-filtro { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; border: 1px solid var(--borde); border-radius: var(--radio);
+  background: var(--superficie); color: var(--tinta); text-decoration: none; }
+.tarjeta-lote-filtro:hover { border-color: var(--borde-fuerte); background: var(--superficie-suave); }
+.tarjeta-lote-filtro.activa { border-color: var(--verde); box-shadow: inset 3px 0 0 var(--verde); }
+.tarjeta-lote-filtro:focus-visible { outline: 3px solid var(--dorado); outline-offset: 2px; }
+.tl-titulo { font-size: 14px; color: var(--gris); }
+.tl-cifra { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.tl-cifra.tl-verde { color: var(--verde-oscuro); }
+.tl-cifra.tl-rojo { color: var(--rojo); }
+.tl-cifra.tl-ambar { color: #8a6100; }
+.tl-detalle { font-size: 13px; color: var(--gris); }
+.vistas-lotes { font-size: 14px; color: var(--gris); margin: 4px 0 12px; }
+.tabla-inventario-l3 .fila-grupo-producto th, .tabla-inventario-l3 .fila-grupo-producto td {
+  background: #f3ede3; color: var(--cafe); font-weight: 700; font-size: 14px; text-align: left; padding: 8px 12px; }
+.tabla-inventario-l3 .fila-grupo-producto td.num { text-align: right; }
+.aviso-ajustes-semana { display: inline-block; margin-top: 4px; padding: 1px 10px; border-radius: 999px; background: #fff4d1;
+  border: 1px solid #e2c46b; color: #7a5a00; font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.destinos-l3 .destinos-cabecera { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.destinos-l3 h2 { margin: 0; }
+.grupo-destino { background: var(--superficie-suave); border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; }
+.grupo-destino > strong { color: var(--cafe); }
+.grupo-destino ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; }
+.grupo-destino li { padding: 2px 0; }
+.historico-sin-lote { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; color: var(--gris);
+  border: 1px dashed var(--borde-fuerte); border-radius: 10px; padding: 8px 12px; }
+.campo-nave .ayuda-campo { font-size: 13px; color: var(--gris); }
+@media (max-width: 640px) {
+  .tabla-inventario-l3 .fila-grupo-producto th { display: block; padding: 8px 10px 0; }
+  .tabla-inventario-l3 .fila-grupo-producto td.num { text-align: left; padding: 0 10px 8px; }
+  .tabla-inventario-l3 .fila-grupo-producto td[data-etiqueta]::before { content: none; }
+  .buscador-lotes select, .buscador-lotes label { width: 100%; }
+}

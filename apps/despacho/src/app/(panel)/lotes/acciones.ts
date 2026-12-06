@@ -185,14 +185,23 @@ export async function registrarAnalisis(loteId: string, tipo: 'planta' | 'labora
   return { ok: true, mensaje: 'Guardado: todos los valores están dentro de límite.' };
 }
 
-/** Liberar o retener el lote. */
+/** L4: la nave elegida con un toque o escrita en «Otra…». */
+const naveElegida = (f: FormData) => (texto(f, 'nave') === '__otra' ? texto(f, 'nave_otra') : texto(f, 'nave'));
+
+const errorDecision = (mensaje: string): Resultado => {
+  const campo = /nave/i.test(mensaje) ? 'nave' : /motivo/i.test(mensaje) ? 'motivo' : undefined;
+  return { ok: false, mensaje, campo, errorCampo: campo === 'nave' ? 'Elija la nave.' : campo ? 'Escriba el motivo.' : undefined };
+};
+
+/** Liberar (con nave, L4) o retener el lote. */
 export async function decidirLote(loteId: string, decision: 'liberar' | 'retener', _: Resultado | null, f: FormData): Promise<Resultado> {
   const motivo = texto(f, 'motivo');
+  const nave = naveElegida(f);
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('decidir_lote', { p_lote: loteId, p_decision: decision, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: error.message, campo: /motivo/i.test(error.message) ? 'motivo' : undefined, errorCampo: /motivo/i.test(error.message) ? 'Escriba el motivo.' : undefined };
+  const { error } = await supabase.rpc('decidir_lote', { p_lote: loteId, p_decision: decision, p_motivo: motivo, p_nave: decision === 'liberar' ? nave : null });
+  if (error) return errorDecision(error.message);
   revalidatePath('/lotes', 'layout');
-  return { ok: true, mensaje: decision === 'liberar' ? 'Lote liberado: ya se puede cargar.' : 'Lote retenido. No se debe cargar hasta liberarlo.' };
+  return { ok: true, mensaje: decision === 'liberar' ? `Lote liberado${nave ? ` en ${nave}` : ''}: ya se puede cargar.` : 'Lote retenido. No se debe cargar hasta liberarlo.' };
 }
 
 /** Fase 2b: pasa el lote a otra clase de tamaño de su familia (y, si se pide, lo libera en el mismo paso). */
@@ -200,8 +209,10 @@ export async function reclasificarLote(loteId: string, liberar: boolean, _: Resu
   const productoId = texto(f, 'producto_id');
   if (!productoId) return { ok: false, mensaje: 'Elija la clase a la que pasa el lote.', campo: 'producto_id', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('reclasificar_lote', { p_lote: loteId, p_producto: productoId, p_motivo: texto(f, 'motivo'), p_liberar: liberar });
-  if (error) return { ok: false, mensaje: error.message, campo: /motivo/i.test(error.message) ? 'motivo' : undefined, errorCampo: /motivo/i.test(error.message) ? 'Escriba el motivo.' : undefined };
+  const { error } = await supabase.rpc('reclasificar_lote', {
+    p_lote: loteId, p_producto: productoId, p_motivo: texto(f, 'motivo'), p_liberar: liberar, p_nave: liberar ? naveElegida(f) : null,
+  });
+  if (error) return errorDecision(error.message);
   revalidatePath('/lotes', 'layout');
   return { ok: true, mensaje: liberar ? 'Lote reclasificado y liberado: ya se puede cargar.' : 'Lote reclasificado. El número de lote no cambia.' };
 }

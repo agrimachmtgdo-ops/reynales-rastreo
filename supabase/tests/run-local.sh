@@ -86,6 +86,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270528000100_whatsapp_p1.sql ]] && continue
   [[ "$f" == *20270529000100_control_ajustes_lote.sql ]] && continue
   [[ "$f" == *20270530000100_whatsapp_a1.sql ]] && continue
+  [[ "$f" == *20270531000100_nave_al_liberar.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1237,4 +1238,11 @@ echo "→ ida y vuelta de la reversión de A1"
 "${PSQL[@]}" -d "$DB" -f revertir/20270530000100_whatsapp_a1.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.wa_analisis') is null and not exists (select 1 from pg_proc where proname in ('wa_tramos_horario','wa_analisis_tomar')) and public.minutos_laborales(('2026-12-07 11:00')::timestamp at time zone 'America/La_Paz', ('2026-12-07 15:00')::timestamp at time zone 'America/La_Paz') = 240" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270530000100_whatsapp_a1.sql
+echo "→ Lotes L4: nave obligatoria al liberar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270531000100_nave_al_liberar.sql
+"${PSQL[@]}" -d "$DB" -f tests/241_nave_al_liberar.sql
+echo "→ ida y vuelta de la reversión de L4"
+"${PSQL[@]}" -d "$DB" -f revertir/20270531000100_nave_al_liberar.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select exists (select 1 from pg_proc where proname = 'decidir_lote' and pronargs = 3) and not exists (select 1 from pg_proc where proname = 'decidir_lote' and pronargs = 4) and exists (select 1 from pg_proc where proname = 'reclasificar_lote' and pronargs = 4)" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270531000100_nave_al_liberar.sql
 echo "✔ Todas las pruebas pasaron"
