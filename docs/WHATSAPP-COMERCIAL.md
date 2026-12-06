@@ -383,3 +383,11 @@ Migración `20270604000100_whatsapp_a2` (prueba `245`, reversión en `supabase/r
 - **Para no molestar:** un aviso por conversación y nivel, al menos 15 min entre avisos de WhatsApp al mismo celular (configuración `whatsapp_avisos`).
 - **En la conversación:** «Responder ahora», «Lo veo …» (calla hasta la apertura; en horario, 1 h) y «No es urgente».
 - **Reglas de atención → Avisos urgentes al celular:** activar avisos en este celular (ahora también comercial), aviso de prueba, celulares del equipo y cifras de 7 días.
+
+## A3 (reducido) · Resumen de la mañana y «Cotizar con estos datos»
+
+Alcance elegido por Ronald el 2026-12-06, después del informe «¿el A3 duplica lo que ya existe?». La emisión, el envío por WhatsApp y el contrato siguen como en W4 y W5.
+
+- **Resumen de la mañana** (`/comercial/whatsapp/resumen`): lo que llegó desde el último cierre de un día anterior hasta la apertura del día (lunes: desde el sábado 12:00). Cifras (urgentes, quieren cotizar con toneladas pedidas, envío o pago, no requieren respuesta), orden sugerido para atender (urgentes → cotizar con datos completos → cotizar con faltantes → envío/pago → el resto), pendiente por persona y costo del análisis. Se puede ver un día anterior. Gerencia y administración ven todo; comercial, lo suyo y lo sin asignar. No usa IA: se arma con los análisis de A1 (`wa_resumen_manana`).
+- **Aviso 7:30** (cron `wa-resumen-730`, lunes a sábado): un solo aviso por mañana a los celulares de gerencia, solo si hay urgentes sin responder o pedidos de cotización (`wa_resumen_avisar`, alarma `whatsapp_resumen`, ya resuelta para que no quede en Pendientes).
+- **«Cotizar con estos datos»** (en «Datos para cotizar» de la conversación y en el resumen): abre la «Nueva cotización» de siempre llenada con lo que la IA leyó: producto por nombre, cantidad (camiones × 29 t), presentación, Incoterm (CPT si es Perú y no lo dijo) y lugar habitual, precio de lista vigente. Avisa qué falta y si el lugar que pidió el cliente no es el del Incoterm. Si la conversación es de un prospecto, crea el cliente como «Cotizar» del prospecto.
