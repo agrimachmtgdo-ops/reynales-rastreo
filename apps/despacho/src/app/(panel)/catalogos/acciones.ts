@@ -64,8 +64,8 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     razon_social: texto(f, 'razon_social'),
     nit_ruc: texto(f, 'nit_ruc'),
     pais: texto(f, 'pais') ?? 'BO',
-    contacto: texto(f, 'contacto'),
-    whatsapp: conPrefijo(texto(f, 'whatsapp'), texto(f, 'whatsapp_prefijo')),
+    // Corrección 1: al editar no vienen (son los del contacto principal); solo al crear el cliente.
+    ...(f.has('whatsapp') ? { contacto: texto(f, 'contacto'), whatsapp: conPrefijo(texto(f, 'whatsapp'), texto(f, 'whatsapp_prefijo')) } : {}),
     correo: texto(f, 'correo'),
     // Solo viene en el formulario del administrador; si no viene, no se toca.
     ...(f.has('comercial_id') ? { comercial_id: texto(f, 'comercial_id') } : {}),

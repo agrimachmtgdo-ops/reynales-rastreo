@@ -19,6 +19,8 @@ export default function FormularioAccion({
   clase,
   cancelar = false,
   confirmar,
+  id,
+  botonApagado = false,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   boton: string;
@@ -32,6 +34,10 @@ export default function FormularioAccion({
   cancelar?: boolean;
   /** Pregunta antes de enviar (por ejemplo, un paso que no se deshace). */
   confirmar?: string;
+  /** id del formulario (un botón fuera de él puede enviarlo con form=). */
+  id?: string;
+  /** El botón queda apagado (por ejemplo, hasta elegir a quién enviar). */
+  botonApagado?: boolean;
 }) {
   // Si la acción falla sin responder (sin señal, servidor caído o error inesperado), se muestra
   // un mensaje en el formulario en lugar de la pantalla de error, y los datos escritos se conservan.
@@ -88,7 +94,7 @@ export default function FormularioAccion({
   }
 
   return (
-    <form ref={formulario} onSubmit={alEnviar} noValidate className={clase}>
+    <form ref={formulario} id={id} onSubmit={alEnviar} noValidate className={clase}>
       {estado && <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
       {children}
       {cancelar ? (
@@ -97,10 +103,10 @@ export default function FormularioAccion({
             onClick={(e) => { formulario.current?.reset(); e.currentTarget.closest('details')?.removeAttribute('open'); }}>
             Cancelar
           </button>
-          <button className={claseBoton} disabled={pendiente}>{pendiente ? 'Guardando…' : boton}</button>
+          <button className={claseBoton} disabled={pendiente || botonApagado}>{pendiente ? 'Guardando…' : boton}</button>
         </div>
       ) : (
-        <button className={claseBoton} disabled={pendiente}>{pendiente ? 'Procesando…' : boton}</button>
+        <button className={claseBoton} disabled={pendiente || botonApagado}>{pendiente ? 'Procesando…' : boton}</button>
       )}
     </form>
   );

@@ -132,7 +132,7 @@ export default async function PaginaNuevaCotizacion({ searchParams }: { searchPa
       </div>
       {o.clientes.length === 0
         ? <section className="tarjeta"><p>No tiene clientes disponibles. Pida al administrador que le asigne clientes en Catálogos → Clientes.</p></section>
-        : <FormularioCotizacion id={null} {...o} inicial={inicial} lineasIniciales={lineasIniciales} />}
+        : <FormularioCotizacion id={null} {...o} inicial={inicial} lineasIniciales={lineasIniciales} conversacion={desdeChat?.conversacion ?? null} />}
     </div>
   );
 }

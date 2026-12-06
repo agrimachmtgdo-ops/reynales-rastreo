@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import SubirDocumentoComercial from '@/componentes/SubirDocumentoComercial';
+import { BotonEnviarCabecera } from '@/componentes/destinatarioWa';
 import EnviarProformaWhatsApp, { type ContactoWhatsApp } from '@/componentes/EnviarProformaWhatsApp';
 import EnviarContratoWhatsApp from '@/componentes/EnviarContratoWhatsApp';
 import FotoContratoPapel, { type FotoRecibida } from '@/componentes/FotoContratoPapel';
@@ -101,6 +102,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
     ])
     : [{ data: [] }, { data: [] }, { data: false }];
   const contactos = (contactosWa ?? []) as ContactoWhatsApp[];
+  // Corrección 1: viene marcada quien pidió la cotización (la principal no se marca sola).
+  const pidio = contactos.find((k) => k.pidio) ?? null;
   const envios = (enviosWa ?? []) as EnvioWhatsApp[];
   const aprobadoPorWa = c.aprobacion_tipo === 'whatsapp' ? envios.find((x) => x.resultado === 'aprobada') ?? null : null;
   const puede = permisos.cargaPedidos; // la base de datos confirma que sea el comercial del cliente o el administrador
@@ -189,7 +192,10 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
           {contrato
             ? <a className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato/pdf`} target="_blank" rel="noopener noreferrer">Ver contrato</a>
             : ['enviada', 'aprobada'].includes(e) && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato`}>Vista previa del contrato</Link>}
-          {e === 'enviada' && puedeWa === true && <a className="boton boton-whatsapp" href="#enviar-whatsapp">Enviar por WhatsApp</a>}
+          {e === 'enviada' && puedeWa === true && contactos.length > 0 && (
+            <BotonEnviarCabecera clave="proforma" formulario="form-enviar-proforma" ancla="enviar-whatsapp"
+              inicial={pidio ? { id: pidio.contacto_id, nombre: pidio.nombre } : null} />
+          )}
           {pedidos.length === 1 && <Link className="boton" href={`/pedidos/${pedidos[0]!.pedido_id}`}>Ver pedido</Link>}
           {pedidos.length > 1 && <a className="boton" href="#productos">Ver los {pedidos.length} pedidos</a>}
         </div>
