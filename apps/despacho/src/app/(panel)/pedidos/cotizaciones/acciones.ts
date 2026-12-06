@@ -145,6 +145,21 @@ export async function perderCotizacion(id: string, _: Resultado | null, f: FormD
   return { ok: true, mensaje: 'Cotización marcada como perdida.' };
 }
 
+/** Corrección 2 · anula una cotización aprobada (solo administración y gerencia; sin pedido activo). */
+export async function anularCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  const detalle = texto(f, 'detalle');
+  if (!motivo) return { ok: false, mensaje: 'Elija el motivo.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  if (motivo === 'otro' && !detalle) return { ok: false, mensaje: 'Con «Otro», escriba el detalle.', campo: 'detalle', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cotizacion_anular', { p_id: id, p_motivo: motivo, p_detalle: detalle });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  refrescar(id);
+  revalidatePath('/comercial/prospectos');
+  revalidatePath('/comercial/tareas');
+  return { ok: true, mensaje: 'Cotización anulada.' };
+}
+
 export async function generarPedidoCotizacion(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('generar_pedido_cotizacion', { p_id: id });

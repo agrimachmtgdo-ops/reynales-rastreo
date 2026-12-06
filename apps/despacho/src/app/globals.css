@@ -7760,3 +7760,17 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .wa-rm-accion { width: 100%; padding-left: 32px; }
   .wa-rm-cifra strong { font-size: 24px; }
 }
+
+/* Corrección 2 · anular cotización aprobada y tareas cerradas solas */
+.anular-cot summary { color: var(--rojo); }
+.aviso-anular { display: grid; gap: 6px; padding: 10px 12px; margin: 8px 0; border: 1px solid #f1c4bf; border-radius: 10px; background: #fdf1ef; }
+.aviso-anular small { color: var(--gris); }
+.aviso-anular .boton { justify-self: start; }
+.motivos-anular { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 8px 0; }
+.motivos-anular legend { font-weight: 600; margin-bottom: 6px; }
+.pildora-motivo { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #d8d2c8; border-radius: 999px; cursor: pointer; font-size: 14px; }
+.pildora-motivo input { margin: 0; }
+.pildora-motivo.elegido { border-color: var(--rojo); background: #fdf1ef; color: var(--rojo); font-weight: 600; }
+.consecuencias-anular { padding: 10px 12px; margin: 8px 0; border-radius: 10px; background: #faf7f2; font-size: 14px; }
+.consecuencias-anular ul { margin: 6px 0 0; padding-left: 18px; }
+.tar-automatica { display: inline-block; padding: 1px 8px; margin-right: 6px; border-radius: 999px; background: #e6f4ec; color: #00963F; font-size: 12px; font-weight: 600; }

@@ -16,15 +16,17 @@ export type Tarea = {
   cliente_id: string | null;
   cotizacion_id: string | null;
   conversacion_id: string | null;
-  origen: 'manual' | 'cotizacion';
+  origen: 'manual' | 'cotizacion' | 'sistema';
   estado: 'pendiente' | 'hecha' | 'cancelada';
   resultado: string | null;
   hecha_en: string | null;
   avisada_en: string | null;
+  /** Corrección 2: la cerró el sistema (pedido generado, cotización aprobada/perdida). */
+  cerrada_sola?: boolean;
 };
 
 export const COLUMNAS_TAREA =
-  'id, titulo, detalle, vence_en, responsable_id, prospecto_id, cliente_id, cotizacion_id, conversacion_id, origen, estado, resultado, hecha_en, avisada_en';
+  'id, titulo, detalle, vence_en, responsable_id, prospecto_id, cliente_id, cotizacion_id, conversacion_id, origen, estado, resultado, hecha_en, avisada_en, cerrada_sola';
 
 /** Día en La Paz (AAAA-MM-DD). */
 export const diaLaPaz = (fecha: Date | string) => new Date(fecha).toLocaleDateString('en-CA', { timeZone: ZONA_TAREAS });
