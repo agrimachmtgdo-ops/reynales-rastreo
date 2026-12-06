@@ -7525,3 +7525,45 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .wa-fila-tipos { padding-left: 16px; }
   .wa-fila-tipos button { min-height: 40px; }
 }
+
+/* ── L1 · Control de ajustes de lotes ── */
+.aviso-ajuste-pendiente { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; padding: 10px 14px; margin-bottom: 12px; border: 1px solid #f0d58a; border-radius: 8px; background: #fff4d1; color: #7a5a00; font-size: 14px; }
+.aviso-ajuste-pendiente a { color: #7a5a00; font-weight: 700; }
+.texto-aviso { color: #7a5a00; font-weight: 600; }
+.tabla-mov-lote tr.mov-pendiente td { background: #fafaf7; border-bottom: 1px dashed #d9d4c7; }
+.tabla-mov-lote tr.mov-anulado td { color: #a39d92; }
+.tabla-mov-lote tr.mov-anulado td[data-etiqueta="Cantidad"] { text-decoration: line-through; }
+.menu-corregir-mov { position: relative; margin: 0; }
+.menu-corregir-mov > summary { padding: 4px 12px; font-size: 13px; }
+.menu-corregir-mov > form { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: min(400px, 90vw); display: grid; gap: 10px; padding: 16px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-2); text-align: left; }
+.menu-corregir-mov > form label { display: flex; flex-direction: column; gap: 6px; }
+.mov-a-anular { margin: 0; padding: 10px 12px; border: 1px solid #e6e2d8; border-radius: 6px; background: #fafaf7; font-size: 13px; }
+.pagina-ajustes-lote h1 { margin-bottom: 4px; }
+.lista-solicitudes-ajuste { display: grid; gap: 14px; }
+.solicitud-ajuste { display: grid; gap: 14px; padding: 18px 22px; background: #fff; border: 1px solid #e6e2d8; border-left: 4px solid #e2a900; border-radius: 10px; }
+.solicitud-ajuste.aprobada { border-left-color: var(--verde); }
+.solicitud-ajuste.rechazada { border-left-color: #b3261e; }
+.solicitud-cabeza { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.solicitud-cabeza h2 { margin: 2px 0; font-size: 20px; }
+.solicitud-cabeza p { margin: 2px 0; }
+.solicitud-tipo { color: #7a5a00; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
+.solicitud-kg { font-size: 24px; white-space: nowrap; }
+.solicitud-cifras { margin: 0; }
+.solicitud-acciones { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.solicitud-acciones > a { color: var(--verde-oscuro); font-weight: 600; }
+.solicitud-botones { display: flex; gap: 8px; align-items: flex-start; }
+.solicitud-botones details { position: relative; margin: 0; }
+.solicitud-botones details > summary { color: #b3261e; }
+.solicitud-botones details > form { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: min(360px, 90vw); display: grid; gap: 10px; padding: 16px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-2); }
+.solicitud-botones details > form label { display: flex; flex-direction: column; gap: 6px; }
+.form-aprobar-ajuste { margin: 0; }
+@media (max-width: 900px) {
+  .solicitud-cabeza { flex-direction: column; }
+  .menu-corregir-mov > form, .solicitud-botones details > form { position: static; width: auto; margin-top: 8px; box-shadow: none; }
+  .solicitud-botones { flex-direction: column; align-items: stretch; }
+}
+.tabla-pedidos.tabla-mov-lote { min-width: 0; width: 100%; }
+.tabla-pedidos.tabla-mov-lote td, .tabla-pedidos.tabla-mov-lote th { padding-left: 10px; padding-right: 10px; }
+.tabla-pedidos.tabla-mov-lote td:nth-child(2) { white-space: normal; }
+.tabla-mov-lote td[data-etiqueta="Fecha"] { min-width: 92px; }
+.tabla-mov-lote td[data-etiqueta="Acción"], .tabla-mov-lote th:last-child { text-align: right; }

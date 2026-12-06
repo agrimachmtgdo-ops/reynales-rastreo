@@ -51,6 +51,8 @@ export interface Permisos {
   registraCarga: boolean;
   /** Registra lotes producidos y ajustes de inventario: producción, almacén, logística o administrador. */
   registraLotes: boolean;
+  /** Aprueba ajustes y correcciones de lotes sobre el límite (L1): administrador o gerencia. */
+  apruebaAjustesLote: boolean;
   /** Costo del flete: administrador, logística o gerencia (puede_ver_costos en la base). */
   veCostos: boolean;
   /** Precios y cotizaciones: administrador, gerencia o comercial (puede_ver_precio en la base; el comercial, de sus clientes). */
@@ -110,6 +112,7 @@ export function permisosDe(valor: unknown): Permisos {
     reabreTurnos: esAdmin || tiene('gerencia'),
     soloPlanta: perfiles.length === 1 && tiene('planta'),
     vePendientes: esAdmin || tiene('gerencia'),
+    apruebaAjustesLote: esAdmin || tiene('gerencia'),
     veReportesPlanta: editaOperacion || tiene('gerencia') || tiene('produccion') || tiene('almacen'),
   };
 }

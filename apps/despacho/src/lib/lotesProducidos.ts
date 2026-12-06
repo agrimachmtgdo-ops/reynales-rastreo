@@ -17,7 +17,7 @@ export const nombreEstadoLote = (e: string) => (e === RECHAZADO.id ? RECHAZADO.n
 export const claseEstadoLote = (e: string) => (e === RECHAZADO.id ? RECHAZADO.clase : ESTADOS_LOTE.find((x) => x.id === e)?.clase ?? 'gris');
 
 export const MOTIVOS_AJUSTE: { id: string; nombre: string }[] = [
-  { id: 'conteo', nombre: 'Diferencia de conteo' },
+  { id: 'conteo', nombre: 'Conteo físico' },
   { id: 'rotura', nombre: 'Sacos rotos' },
   { id: 'merma', nombre: 'Merma' },
   { id: 'muestra', nombre: 'Muestra' },
@@ -38,6 +38,7 @@ export const TIPOS_MOVIMIENTO: Record<string, string> = {
   anulacion_consumo: 'Consumo anulado',
   anulacion_envasado: 'Envasado anulado',
   rechazo: 'Rechazado',
+  correccion: 'Corrección',
 };
 
 /** Días de aviso antes del vencimiento, por defecto. */

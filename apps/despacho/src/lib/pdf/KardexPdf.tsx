@@ -1,7 +1,7 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { nombreMotivo, TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
-import { cantidadMovimiento, detalleMovimiento, esCorreccion, kgTexto, type FilaKardex, type ResumenLoteKardex, type TotalesKardex } from '@/lib/kardexLotes';
+import { cantidadMovimiento, detalleMovimiento, esAjuste, esCorreccion, kgTexto, type FilaKardex, type ResumenLoteKardex, type TotalesKardex } from '@/lib/kardexLotes';
 import { LOGO_PNG } from './logo';
 
 /** L2 · Kardex de lotes en PDF carta apaisado: filtros, totales, resumen por lote y movimientos. */
@@ -88,7 +88,7 @@ export async function pdfKardex(e: EncabezadoKardex, filas: FilaKardex[], tot: T
         <View style={s.tabla}>
           <View style={s.filaCabeza} fixed>{colsMov.map((c, i) => <Text key={i} style={[s.th, ...est(c)]}>{c.t}</Text>)}</View>
           {filas.map(({ m, saldoKg, saldoUnidades, dobleDescuento }) => {
-            const ajuste = m.tipo === 'ajuste';
+            const ajuste = esAjuste(m.tipo);
             const mov = ajuste ? `Ajuste${m.motivo_tipo ? ` · ${nombreMotivo(m.motivo_tipo)}` : ''}` : m.tipo === 'produccion' && m.evento ? 'Envasado en turno' : TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo;
             const detalle = [m.motivo ? `«${m.motivo}»` : '', ajuste && esCorreccion(m) ? '(corrige un error)' : '', detalleMovimiento(m)].filter(Boolean).join(' ');
             return (
