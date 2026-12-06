@@ -134,6 +134,7 @@ Deno.serve(async (req) => {
       if (!r.id) { errores++; continue; }
       await servicio.rpc('wa_registrar_envio', {
         p_conversacion: p.conversacion_id, p_wa_id: r.id, p_tipo: 'text', p_texto: p.texto, p_usuario: null,
+        p_automatico: true, // P1: cierra la espera, pero no cuenta como respuesta del equipo
       });
       enviados++;
     }
@@ -188,6 +189,7 @@ Deno.serve(async (req) => {
       await servicio.rpc('wa_registrar_envio', {
         p_conversacion: p.conversacion_id, p_wa_id: r.id, p_tipo: plantillaUsada ? 'template' : 'document',
         p_texto: `📄 ${archivo}\n${guardado}`, p_usuario: null, p_plantilla: plantillaUsada,
+        p_automatico: true, // P1: copia automática, no es respuesta del equipo
       });
       enviados++;
     }
