@@ -366,3 +366,10 @@ Plan A1–A3 aprobado por Ronald el 2026-12-05 (las 7 decisiones como se recomen
 - La ráfaga espera a que bajen sus adjuntos (hasta 10 min). La descarga pasa a cada minuto (`wa-adjuntos-1-min`).
 - Reglas de atención: el interruptor del análisis ahora es «Encendido / Apagado» con opciones claras.
 - Migración `20270601000100_whatsapp_a1b.sql`; reversión en `supabase/revertir/`.
+
+## A1c · Solo se analizan clientes, prospectos y contactos nuevos (2026-12-06)
+
+- `wa_analisis_candidatas` solo toma conversaciones con `tipo_contacto` **cliente**, **prospecto** o **sin clasificar** (así llega un cliente nuevo).
+- Compañeros de trabajo (**interno**), **proveedor** y **otro** no se analizan: ni texto, ni fotos, ni PDF, ni audios, y no generan gasto.
+- Para excluir a alguien: Comercial → WhatsApp → Clasificar → «Interno».
+- Migración `20270602000100_whatsapp_a1c` (solo esa función), prueba 243, reversión en `supabase/revertir/`.
