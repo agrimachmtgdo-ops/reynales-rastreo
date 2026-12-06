@@ -316,3 +316,24 @@ export async function corregirAnalisis(_: Resultado | null, datos: FormData): Pr
   });
   return r.ok ? { ok: true, mensaje: 'Corrección guardada. Gracias: sirve para medir y mejorar el análisis.' } : r;
 }
+
+/** A2 · «Lo veo a las 8:00»: calla la alarma urgente de esta conversación hasta la apertura. */
+export async function posponerUrgente(datos: FormData): Promise<void> {
+  const conv = texto(datos, 'conversacion');
+  if (conv) await llamar('wa_urgente_posponer', { p_conversacion: conv });
+}
+
+/** A2 · «No es urgente»: corrige el análisis; la alarma se cierra y no vuelve a sonar. */
+export async function noEsUrgente(datos: FormData): Promise<void> {
+  const id = texto(datos, 'analisis');
+  if (id) await llamar('wa_analisis_corregir', { p_id: id, p_prioridad: 'normal', p_intencion: null, p_tipo: null, p_nota: 'No es urgente' });
+}
+
+/** A2 · «Enviarme un aviso de prueba» a los celulares con avisos de quien lo pide. */
+export async function avisoPrueba(_: Resultado | null, _datos: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('wa_aviso_prueba');
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  const n = Number(data ?? 0);
+  return { ok: true, mensaje: `Enviado a ${n} celular${n === 1 ? '' : 'es'}. Debe llegar en menos de un minuto.` };
+}
