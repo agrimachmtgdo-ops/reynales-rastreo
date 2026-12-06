@@ -140,10 +140,10 @@ export async function pdfResumenRecepciones(e: Encabezado, filas: Recepcion[], m
           </View>
         </View>
         <Text style={s.h2}>Detalle por camión ({detalle.length})</Text>
-        <Tabla cols={[{ t: 'Fecha', w: 52 }, { t: 'Lote', w: 62 }, { t: 'Proveedor · producto' }, { t: 'Neto kg', w: 50, der: true }, { t: 'Grado', w: 34, der: true }, { t: 'Líquido kg', w: 52, der: true }, { t: 'Decisión', w: 64 }]}
-          filas={detalle.map((r) => [fechaCorta(r.fecha), r.lote?.codigo ?? '—', `${r.proveedor?.nombre ?? '—'} · ${r.producto?.nombre ?? '—'}`,
+        <Tabla cols={[{ t: 'Fecha', w: 52 }, { t: 'Lote', w: 62 }, { t: 'Guía', w: 52 }, { t: 'Proveedor · producto' }, { t: 'Neto kg', w: 50, der: true }, { t: 'Grado', w: 34, der: true }, { t: 'Líquido kg', w: 52, der: true }, { t: 'Decisión', w: 64 }]}
+          filas={detalle.map((r) => [fechaCorta(r.fecha), r.lote?.codigo ?? '—', r.guia ?? '—', `${r.proveedor?.nombre ?? '—'} · ${r.producto?.nombre ?? '—'}`,
             recibida(r) ? kgEntero(Number(r.neto_kg)) : '0', grado(gradoFila(r)), recibida(r) ? kgEntero(liquidoDe(r)) : '0', textoDecision(r).texto])}
-          pie={['Total', '', 'Recibido (sin anuladas ni rechazadas)', kgEntero(todo.netoKg), '', kgEntero(todo.liquidoKg), '']} />
+          pie={['Total', '', '', 'Recibido (sin anuladas ni rechazadas)', kgEntero(todo.netoKg), '', kgEntero(todo.liquidoKg), '']} />
         <Pie e={e} />
       </Page>
     </Document>,
