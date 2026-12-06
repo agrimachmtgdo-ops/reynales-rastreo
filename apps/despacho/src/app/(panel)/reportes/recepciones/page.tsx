@@ -152,7 +152,7 @@ export default async function PaginaReporteRecepciones({ searchParams }: { searc
         </div>
         <div className="tabla-desplazable">
           <table className="rr-tabla">
-            <thead><tr><th>Fecha</th><th>Lote</th><th>Proveedor · producto</th><th className="numero">Neto (kg)</th><th className="numero">Grado</th><th className="numero">Líquido (kg)</th><th>Decisión</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Lote</th><th>Guía</th><th>Proveedor · producto</th><th className="numero">Neto (kg)</th><th className="numero">Grado</th><th className="numero">Líquido (kg)</th><th>Decisión</th></tr></thead>
             <tbody>
               {(verTodo ? detalle : detalle.slice(0, DETALLE)).map((r) => {
                 const d = textoDecision(r);
@@ -162,6 +162,7 @@ export default async function PaginaReporteRecepciones({ searchParams }: { searc
                   <tr key={r.id} className={r.anulada_en ? 'rr-anulada' : undefined}>
                     <td><Link href={`/produccion/recepciones/${r.id}`}>{fechaHora(r.fecha)}</Link></td>
                     <td><strong>{r.lote?.codigo ?? '—'}</strong></td>
+                    <td>{r.guia ?? '—'}</td>
                     <td>{r.proveedor?.nombre ?? '—'} · {r.producto?.nombre ?? '—'}</td>
                     <td className="numero">{ok ? kgEntero(Number(r.neto_kg)) : r.estado === 'rechazada' ? '0' : '—'}</td>
                     <td className={`numero${grado != null && grado < metas.grado ? ' rr-oro' : ''}`}>{grado == null ? '—' : textoGrado(Math.round(grado * 100) / 100)}</td>
@@ -170,7 +171,7 @@ export default async function PaginaReporteRecepciones({ searchParams }: { searc
                   </tr>
                 );
               })}
-              {!detalle.length && <tr><td colSpan={7} className="rr-sin-datos">No hay recepciones con estos filtros.</td></tr>}
+              {!detalle.length && <tr><td colSpan={8} className="rr-sin-datos">No hay recepciones con estos filtros.</td></tr>}
             </tbody>
           </table>
         </div>
