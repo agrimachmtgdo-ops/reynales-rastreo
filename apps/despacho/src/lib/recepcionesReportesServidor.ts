@@ -17,6 +17,7 @@ export async function cargarRecepciones(supabase: Cliente, f: FiltrosRecepcion, 
   if (f.productos.length) q = q.in('producto_id', f.productos);
   if (f.silo) q = q.eq('silo_id', f.silo);
   if (f.placa) q = q.ilike('placa', `%${f.placa.replace(/[%_,()]/g, '')}%`);
+  if (f.guia) q = q.ilike('guia', `%${f.guia.replace(/[%_,()]/g, '')}%`);
   const { data, error } = await q.order('fecha').limit(10000);
   if (error) return { filas: [], error: error.message };
   return { filas: filtrarEnMemoria((data ?? []) as unknown as Recepcion[], f), error: null };

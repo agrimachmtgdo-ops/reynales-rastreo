@@ -36,7 +36,7 @@ export function BarraRecepcionesReporte({ ruta, f, opciones, hoy }: { ruta: stri
         proveedores={opciones.proveedores.map((p) => ({ id: p.id, nombre: p.nombre, detalle: [p.codigo, p.zona].filter(Boolean).join(' · ') }))}
         productos={opciones.productos.map((p) => ({ id: p.id, nombre: p.nombre, detalle: p.tipo === 'aditivo' ? 'Aditivo' : 'Soya' }))}
         silos={opciones.silos} zonas={opciones.zonas}
-        elegidos={{ proveedores: f.proveedores, productos: f.productos, decision: f.decision, silo: f.silo, zona: f.zona, placa: f.placa }}
+        elegidos={{ proveedores: f.proveedores, productos: f.productos, decision: f.decision, silo: f.silo, zona: f.zona, placa: f.placa, guia: f.guia }}
         atajos={lista} />
       <p className="rr-filtros-impresion solo-imprimir">{textoFiltros(f, opciones)}</p>
     </>
