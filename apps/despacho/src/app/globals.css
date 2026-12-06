@@ -6922,6 +6922,18 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .chip-ventana-wa { flex: none; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
 .chip-ventana-wa.abierta { background: #fff; color: var(--verde-oscuro); border: 1px solid #bfe3cb; }
 .chip-ventana-wa.plantilla { background: #fdf6df; color: #8a6400; }
+.marcas-contacto-wa { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.motivo-marca-wa { font-size: 12px; font-weight: 700; color: var(--verde-oscuro); }
+.digito-distinto { background: #fbe8a6; color: var(--cafe, #5a371b); font-weight: 700; border-radius: 3px; padding: 0 1px; }
+.aviso-parecidos { color: #6b4f00; }
+.wa-contacto-unido, .wa-contacto-otro { margin-top: 10px; padding: 10px 12px; border-radius: 8px; display: grid; gap: 6px; }
+.wa-contacto-unido { background: #eef8f1; }
+.wa-contacto-unido strong { color: var(--verde-oscuro); font-size: 13px; }
+.wa-contacto-otro { background: #fdf6df; border: 1px solid var(--oro, #e2a900); }
+.wa-form-nombre-contacto { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.wa-form-nombre-contacto input[name="nombre"] { flex: 1; min-width: 140px; }
+.wa-form-nombre-contacto > [role="status"] { flex-basis: 100%; }
+.contacto-principal-cliente { display: grid; gap: 2px; }
 .vista-wa-proforma { display: flex; flex-direction: column; gap: 6px; }
 .rotulo-vista-wa { font-weight: 700; font-size: 14px; }
 .fondo-chat-wa { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 8px; background: #e5ddd5; }

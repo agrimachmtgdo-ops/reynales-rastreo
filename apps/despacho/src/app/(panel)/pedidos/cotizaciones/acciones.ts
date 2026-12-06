@@ -50,12 +50,16 @@ export interface LineaGuardar {
 }
 
 /** Guarda el borrador y, si se pide, lo emite (recibe número, o espera a gerencia si queda bajo el piso). */
-export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, lineas: LineaGuardar[], emitir: boolean):
+export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, lineas: LineaGuardar[], emitir: boolean, conversacion?: string | null):
   Promise<{ ok: true; id: string; estado: string } | { ok: false; mensaje: string; id?: string }> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('guardar_cotizacion', { p_id: id, p_datos: datos, p_descuentos: [], p_lineas: lineas });
   if (error) return { ok: false, mensaje: amable(error.message) };
   const nuevo = data as string;
+  // Corrección 1: nacida de un chat, recuerda la conversación y quién la pidió (queda como contacto del cliente).
+  if (conversacion && /^[0-9a-f-]{36}$/i.test(conversacion)) {
+    await supabase.rpc('cotizacion_desde_chat', { p_cotizacion: nuevo, p_conversacion: conversacion });
+  }
   let estado = 'borrador';
   if (emitir) {
     const { data: e, error: e2 } = await supabase.rpc('emitir_cotizacion', { p_id: nuevo });

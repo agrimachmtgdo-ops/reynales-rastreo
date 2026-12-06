@@ -81,13 +81,24 @@ export default function CamposCliente({ f, conVentana, conDireccion = false, com
           <p>A quién avisar del envío. El WhatsApp recibe el enlace de seguimiento.</p>
         </div>
         <div className="seccion-campos rejilla rejilla-cliente">
-          <label className="campo-ancho"><span className="etiqueta-campo">Persona de contacto</span>
-            <input name="contacto" autoComplete="off" placeholder="Nombre y cargo" defaultValue={v(f, 'contacto')} />
-          </label>
-          <label><span className="etiqueta-campo">WhatsApp</span>
-            <CampoTelefono name="whatsapp" valor={v(f, 'whatsapp')} prefijo={prefijo} ayudaId={`ayuda-wa${sufijo}`} etiqueta="WhatsApp" />
-            <span className="ayuda-campo" id={`ayuda-wa${sufijo}`}>Solo el número; el código {prefijo} se agrega solo. Para otro país, escriba el número completo con «+».</span>
-          </label>
+          {f ? (
+            // Corrección 1: al editar, la persona y el WhatsApp son los del contacto principal (se cambian en «Contactos»).
+            <div className="campo-ancho contacto-principal-cliente">
+              <span className="etiqueta-campo">Contacto principal</span>
+              <span>{[v(f, 'contacto'), v(f, 'whatsapp')].filter(Boolean).join(' · ') || 'Sin contacto principal'}</span>
+              <span className="ayuda-campo">Los teléfonos de WhatsApp se guardan solo en «Contactos», más abajo. Aquí se muestra el principal.</span>
+            </div>
+          ) : (
+            <>
+              <label className="campo-ancho"><span className="etiqueta-campo">Persona de contacto</span>
+                <input name="contacto" autoComplete="off" placeholder="Nombre y cargo" />
+              </label>
+              <label><span className="etiqueta-campo">WhatsApp</span>
+                <CampoTelefono name="whatsapp" prefijo={prefijo} ayudaId={`ayuda-wa${sufijo}`} etiqueta="WhatsApp" />
+                <span className="ayuda-campo" id={`ayuda-wa${sufijo}`}>Solo el número; el código {prefijo} se agrega solo. Queda como contacto principal del cliente.</span>
+              </label>
+            </>
+          )}
           <label><span className="etiqueta-campo">Correo</span>
             <input name="correo" type="email" autoComplete="off" placeholder="nombre@empresa.com" defaultValue={v(f, 'correo')} />
           </label>

@@ -52,7 +52,7 @@ const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, producto_id: '',
  * (cada uno con toneladas, tolerancia, precio, descuentos y piso) y pago. Al aprobarla, cada producto genera su pedido.
  */
 export default function FormularioCotizacion({
-  id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, plantaId,
+  id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, plantaId, conversacion = null,
 }: {
   id: string | null;
   inicial?: Partial<DatosCotizacion>;
@@ -70,6 +70,8 @@ export default function FormularioCotizacion({
   feriados: string[];
   /** Fábrica que se propone como lugar en EXW y FCA. */
   plantaId?: string | null;
+  /** Corrección 1: la conversación de WhatsApp de la que sale («Cotizar con estos datos»). */
+  conversacion?: string | null;
 }) {
   const router = useRouter();
   const incotermInicial = inicial?.incoterm ?? 'FCA';
@@ -203,7 +205,7 @@ export default function FormularioCotizacion({
       tolerancia_pct: num(l.tolerancia_pct), precio_base: calc[i]!.base, descuentos: calc[i]!.desc,
     }));
     iniciar(async () => {
-      const r = await guardarCotizacion(id, datos, filas, emitir);
+      const r = await guardarCotizacion(id, datos, filas, emitir, conversacion);
       if (r.ok) router.push(`/pedidos/cotizaciones/${r.id}`);
       else {
         setMensaje(r.mensaje);

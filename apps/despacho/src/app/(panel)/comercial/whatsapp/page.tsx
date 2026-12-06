@@ -9,7 +9,7 @@ import {
   paisDe, prioridadDe, resumenMensaje, tamanoLegible, telefonoLegible,
   type Analisis, type EstadoAnalisis, type Filtro, type ResumenCerrado,
 } from '@/lib/whatsapp';
-import { agregarNota, cambiarAusente, configurarEnvio, corregirAnalisis, cotizarDesdeWhatsapp, guardarProspecto, leerPlantillas, noEsUrgente, noRequiereRespuesta, pasar, posponerUrgente, ponerTipo, reintentar, tomar, unirCliente, type Plantilla } from './acciones';
+import { agregarNota, cambiarAusente, configurarEnvio, corregirAnalisis, cotizarDesdeWhatsapp, guardarProspecto, leerPlantillas, noEsUrgente, noRequiereRespuesta, pasar, posponerUrgente, ponerTipo, reintentar, tomar, nombrarContacto, unirCliente, type Plantilla } from './acciones';
 import Redactor, { type PrecioLista, type RespuestaRapida } from './Redactor';
 import SelectorPlantilla from './Plantillas';
 import { AlFinal, MarcarLeida } from './Cliente';
@@ -71,6 +71,8 @@ const MOTIVOS_SIN_RESPUESTA = [
 const TIPOS_RAPIDOS = ['cliente', 'prospecto', 'proveedor', 'interno'] as const;
 
 /** Bandeja de WhatsApp comercial (W2b): leer y organizar. Responder desde el panel llega en W2c. */
+type ContactoConversacion = { telefono: string; nombre_perfil: string | null; contacto_id: string | null; contacto_nombre: string | null; puede: boolean; otros: string[] };
+
 export default async function PaginaWhatsapp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
@@ -228,6 +230,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   let precios: (PrecioLista & { producto_id: string })[] = [];
   let productos: { id: string; nombre: string }[] = [];
   let prospecto: Prospecto | null = null;
+  let contactoConv: ContactoConversacion | null = null;
   if (conv) {
     const [m, n, a, t, al, cl, rr, pr, pd, pp, ub] = await Promise.all([
       supabase.from('wa_mensajes').select('id, direccion, origen, tipo, texto, nombre_archivo, media_mime, media_estado, media_ruta, media_bytes, estado, editado_en, borrado_en, momento, enviado_por, error, plantilla')
@@ -255,6 +258,11 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       filas = ((r.data ?? []) as Omit<Mensaje, 'plantilla'>[]).map((x) => ({ ...x, plantilla: null }));
     }
     mensajes = (filas ?? []).reverse();
+    // Corrección 1: el número de la conversación como contacto del cliente (o de qué otro cliente es).
+    if (conv.cliente_id) {
+      const { data: ec } = await supabase.rpc('wa_contacto_conversacion', { p_conversacion: conv.id });
+      contactoConv = (ec as ContactoConversacion | null) ?? null;
+    }
     // A1b: lo que el análisis leyó de fotos y PDF, y la transcripción de los audios (sin la migración, no se muestra).
     const conAdjunto = mensajes.filter((x) => x.direccion === 'entrante' && ETIQUETA_ADJUNTO[x.tipo]).map((x) => x.id);
     if (conAdjunto.length) {
@@ -778,6 +786,29 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                   {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 </select>
               </FormularioAccion>
+              {conv.cliente_id && contactoConv && (contactoConv.contacto_id ? (
+                <div className="wa-contacto-unido">
+                  <strong>✓ Unida al cliente · ¿cómo se llama este contacto?</strong>
+                  <FormularioAccion accion={nombrarContacto} boton="Guardar" clase="wa-form-nombre-contacto">
+                    <input type="hidden" name="conversacion" value={conv.id} />
+                    <input name="nombre" maxLength={80} required aria-label="Nombre del contacto" defaultValue={contactoConv.contacto_nombre ?? ''} />
+                  </FormularioAccion>
+                  <small>{telefonoLegible(conv.telefono)} · el nombre viene del perfil de WhatsApp; corríjalo si es un apodo.</small>
+                </div>
+              ) : contactoConv.otros.length > 0 ? (
+                <div className="wa-contacto-otro">
+                  <strong>{telefonoLegible(conv.telefono)} ya es contacto de {contactoConv.otros.join(', ')}</strong>
+                  <small>Un número solo puede ser contacto de un cliente, por eso no se agregó a {conv.clientes?.nombre ?? 'este cliente'}. Si es de otra empresa, cámbielo en Catálogos → Clientes.</small>
+                </div>
+              ) : contactoConv.puede ? (
+                <div className="wa-contacto-unido">
+                  <strong>Este número todavía no es contacto del cliente</strong>
+                  <FormularioAccion accion={nombrarContacto} boton="Guardar como contacto" clase="wa-form-nombre-contacto">
+                    <input type="hidden" name="conversacion" value={conv.id} />
+                    <input name="nombre" maxLength={80} required aria-label="Nombre del contacto" defaultValue={conv.nombre_perfil ?? ''} />
+                  </FormularioAccion>
+                </div>
+              ) : null)}
             </div>
 
             {!conv.cliente_id && (

@@ -362,3 +362,14 @@ export async function cotizarDesdeWhatsapp(_: Resultado | null, datos: FormData)
   refrescar();
   redirect(`/pedidos/cotizaciones/nueva?conversacion=${conv}`);
 }
+
+/** Corrección 1 · el número de la conversación como contacto de su cliente, con el nombre corregido. */
+export async function nombrarContacto(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const conv = texto(datos, 'conversacion');
+  const nombre = texto(datos, 'nombre');
+  if (!conv) return { ok: false, mensaje: 'Falta la conversación.' };
+  if (!nombre) return { ok: false, mensaje: 'Anote el nombre del contacto.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
+  const r = await llamar('wa_contacto_agregar', { p_conversacion: conv, p_nombre: nombre });
+  if (r.ok) revalidatePath('/catalogos');
+  return r.ok ? { ok: true, mensaje: `Guardado: ${nombre} es contacto del cliente.` } : r;
+}
