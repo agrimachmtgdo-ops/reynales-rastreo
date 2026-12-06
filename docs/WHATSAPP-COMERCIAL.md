@@ -358,3 +358,11 @@ Plan A1–A3 aprobado por Ronald el 2026-12-05 (las 7 decisiones como se recomen
 - Usa el secreto `ANTHROPIC_API_KEY` que ya existe para el análisis de mercado.
 - Orden de publicación: aplicar `20270530000100_whatsapp_a1.sql` (SQL Editor) → publicar la función `wa-analizar` (verify_jwt false) → fusionar → Netlify → encender en Reglas de atención.
 - Reversión: `supabase/revertir/20270530000100_whatsapp_a1.sql`.
+
+## A1b · El análisis lee fotos, PDF y audios (2026-12-06)
+
+- Fotos (JPEG, PNG, WebP, GIF hasta 5 MB) y PDF (hasta 10 MB) nuevos van a Claude junto con los mensajes (máx. 4 por análisis). Lo que leyó queda en `wa_mensajes.media_lectura` («Leído por el análisis» en la conversación) y después va como texto, sin volver a mandar el archivo.
+- Audios: la función `wa-analizar` los transcribe con OpenAI `gpt-4o-mini-transcribe` (español) si existe el secreto `OPENAI_API_KEY` (Ronald lo crea en platform.openai.com, con crédito prepago y recarga automática apagada). La transcripción queda en `wa_mensajes.transcripcion`. Sin la clave, el audio sigue «sin escuchar».
+- La ráfaga espera a que bajen sus adjuntos (hasta 10 min). La descarga pasa a cada minuto (`wa-adjuntos-1-min`).
+- Reglas de atención: el interruptor del análisis ahora es «Encendido / Apagado» con opciones claras.
+- Migración `20270601000100_whatsapp_a1b.sql`; reversión en `supabase/revertir/`.

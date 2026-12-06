@@ -26,6 +26,7 @@ type Mensaje = {
   id: string; direccion: string; origen: string; tipo: string; texto: string | null; nombre_archivo: string | null; media_mime: string | null;
   media_estado: string | null; media_ruta: string | null; media_bytes: number | null; estado: string | null; editado_en: string | null;
   borrado_en: string | null; momento: string; enviado_por: string | null; error: string | null; plantilla: string | null;
+  lectura?: string | null; transcripcion?: string | null;
 };
 type Nota = { id: string; autor: string | null; texto: string; creado_en: string };
 type Asignacion = { id: number; de: string | null; a: string | null; motivo: string; por: string | null; momento: string };
@@ -237,6 +238,13 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       filas = ((r.data ?? []) as Omit<Mensaje, 'plantilla'>[]).map((x) => ({ ...x, plantilla: null }));
     }
     mensajes = (filas ?? []).reverse();
+    // A1b: lo que el análisis leyó de fotos y PDF, y la transcripción de los audios (sin la migración, no se muestra).
+    const conAdjunto = mensajes.filter((x) => x.direccion === 'entrante' && ETIQUETA_ADJUNTO[x.tipo]).map((x) => x.id);
+    if (conAdjunto.length) {
+      const { data: lecturas } = await supabase.from('wa_mensajes').select('id, media_lectura, transcripcion').in('id', conAdjunto);
+      const porId = new Map(((lecturas ?? []) as { id: string; media_lectura: string | null; transcripcion: string | null }[]).map((x) => [x.id, x]));
+      mensajes = mensajes.map((x) => ({ ...x, lectura: porId.get(x.id)?.media_lectura ?? null, transcripcion: porId.get(x.id)?.transcripcion ?? null }));
+    }
     notas = (n.data ?? []) as Nota[];
     asignaciones = (a.data ?? []) as Asignacion[];
     tiempo = ((t.data ?? []) as Tiempo[])[0] ?? null;
@@ -849,6 +857,8 @@ function Burbuja({ m, nombre }: { m: Mensaje; nombre: (id: string | null) => str
           </div>
         )
       )}
+      {!m.borrado_en && m.transcripcion && <p className="wa-transcripcion"><span>Transcripción del audio</span>{m.transcripcion}</p>}
+      {!m.borrado_en && m.lectura && <p className="wa-transcripcion"><span>Leído por el análisis</span>{m.lectura}</p>}
       {m.borrado_en ? <p className="wa-ayuda">Mensaje eliminado por quien lo envió.</p>
         : m.texto ? <p>{m.texto}</p> : !adjunto ? <p className="wa-ayuda">({m.tipo === 'location' ? 'Ubicación' : m.tipo === 'contacts' ? 'Contacto' : 'Mensaje sin texto'})</p> : null}
       <small className="wa-burbuja-pie">

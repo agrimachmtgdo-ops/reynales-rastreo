@@ -228,9 +228,7 @@ function TarjetaAnalisis({ a }: { a: EstadoAnalisis }) {
     <>
       <h2 className="wa-titulo-interruptor">
         Análisis con IA las 24 horas
-        <label className="wa-interruptor">
-          <input type="checkbox" name="activo" value="si" defaultChecked={a.activo} disabled={!a.puede_configurar} /> <span>{a.activo ? 'Encendido' : 'Apagado'}</span>
-        </label>
+        <span className={`wa-estado-analisis${a.activo ? ' activo' : ''}`}>{a.activo ? 'Encendido' : 'Apagado'}</span>
       </h2>
       <p className="wa-ayuda">Cada mensaje que llega, de día o de noche, se lee y se clasifica: resumen, qué quiere, prioridad, tipo de contacto y datos para cotizar. La IA nunca responde al cliente: responden las personas.</p>
       {a.apagado_motivo === 'limite' && <p className="wa-nota-rojo">Se apagó solo al llegar al límite de gasto del mes. Suba el límite para volver a encender.</p>}
@@ -247,6 +245,13 @@ function TarjetaAnalisis({ a }: { a: EstadoAnalisis }) {
       </dl>
       {sugerir && <p className="wa-nota-oro">Tipo de contacto: solo sugerir hasta el {sugerir} (un clic para confirmar). Después se pone solo cuando la IA está muy segura; «Cliente» siempre lo confirma una persona.</p>}
       {a.errores_hoy > 0 && <p className="wa-nota-gris">{a.errores_hoy} error{a.errores_hoy === 1 ? '' : 'es'} hoy (se reintenta solo){a.ultimo_error ? `: ${a.ultimo_error}` : '.'}</p>}
+      {a.puede_configurar && (
+        <fieldset className="wa-elegir-estado">
+          <legend>¿Analizar los mensajes?</legend>
+          <label><input type="radio" name="activo" value="si" defaultChecked={a.activo} /> Encendido: analiza las 24 horas</label>
+          <label><input type="radio" name="activo" value="no" defaultChecked={!a.activo} /> Apagado</label>
+        </fieldset>
+      )}
       <label className="wa-fila-min">Límite de gasto al mes: US$ <input type="number" name="limite" min={5} max={500} step={1} defaultValue={limite} disabled={!a.puede_configurar} /></label>
     </>
   );

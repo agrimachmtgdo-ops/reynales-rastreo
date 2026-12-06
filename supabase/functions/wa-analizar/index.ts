@@ -5,12 +5,16 @@
 // responder, tipo de contacto sugerido, datos para cotizar) y la guarda (wa_analisis_guardar). La IA nunca escribe
 // al cliente. La prioridad urgente la decide la base de datos con una regla fija.
 //
+// A1b: también ve las fotos y los PDF nuevos (se los pasa a Claude) y guarda lo que leyó; los audios se
+// transcriben antes con OpenAI (gpt-4o-mini-transcribe) si existe el secreto OPENAI_API_KEY.
+//
 // Necesita el secreto ANTHROPIC_API_KEY (ya cargado para el análisis de mercado).
 // La llaman pg_cron (cabecera x-clave-tarea), la clave de servicio o un administrador con su sesión.
 // Salida (JSON): { ok, analizados, errores } o { ok: false, error }
 import Anthropic from 'npm:@anthropic-ai/sdk@1.17.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
-import { ESQUEMA, MODELO, mensajeUsuario, revisarAnalisis, SISTEMA } from './analisis.ts';
+import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
+import { adjuntosDe, ESQUEMA, MODELO, mensajeUsuario, revisarAnalisis, SISTEMA, type Adjunto } from './analisis.ts';
 
 // deno-lint-ignore no-explicit-any
 type Cliente = any;
@@ -51,6 +55,27 @@ Deno.serve(async (req) => {
 });
 
 async function analizar(ia: Anthropic, supabase: Cliente, modelo: string, it: Record<string, unknown>): Promise<boolean> {
+  const adjuntos = adjuntosDe(it);
+  // Audios: se transcriben primero y la transcripción entra como texto del mensaje.
+  for (const a of adjuntos.filter((x) => x.tipo === 'audio')) {
+    const texto = await transcribir(supabase, a);
+    if (texto) {
+      for (const m of (it.mensajes as Record<string, unknown>[])) if (m.id === a.id) m.transcripcion = texto;
+    }
+  }
+  // Fotos y PDF: van como archivos después de los datos.
+  // deno-lint-ignore no-explicit-any
+  const contenido: any[] = [{ type: 'text', text: mensajeUsuario(it) }];
+  const vistos: Adjunto[] = [];
+  for (const a of adjuntos.filter((x) => x.tipo !== 'audio')) {
+    const bytes = await bajar(supabase, a.ruta);
+    if (!bytes) continue;
+    contenido.push({ type: 'text', text: `Adjunto ${a.ref}` });
+    contenido.push(a.tipo === 'imagen'
+      ? { type: 'image', source: { type: 'base64', media_type: a.mime, data: encodeBase64(bytes) } }
+      : { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: encodeBase64(bytes) } });
+    vistos.push(a);
+  }
   let respuesta;
   try {
     // Si el modelo rechaza la consulta, la API reintenta sola con otro modelo (fallbacks: 'default').
@@ -61,7 +86,7 @@ async function analizar(ia: Anthropic, supabase: Cliente, modelo: string, it: Re
       fallbacks: 'default',
       output_config: { effort: 'low', format: { type: 'json_schema', schema: ESQUEMA } },
       system: SISTEMA,
-      messages: [{ role: 'user', content: mensajeUsuario(it) }],
+      messages: [{ role: 'user', content: contenido }],
     // deno-lint-ignore no-explicit-any
     } as any);
   } catch (e) {
@@ -83,10 +108,51 @@ async function analizar(ia: Anthropic, supabase: Cliente, modelo: string, it: Re
   }
   const { error } = await supabase.rpc('wa_analisis_guardar', {
     p_id: it.analisis_id,
-    p: { ...analisis, modelo: respuesta.model, tokens_entrada: tokens.entrada, tokens_salida: tokens.salida },
+    p: {
+      ...analisis,
+      adjuntos: analisis.adjuntos.flatMap((x) => {
+        const a = vistos.find((v) => v.ref === x.ref);
+        return a ? [{ id: a.id, lectura: x.lectura }] : [];
+      }),
+      modelo: respuesta.model, tokens_entrada: tokens.entrada, tokens_salida: tokens.salida,
+    },
   });
   if (error) return await anotarError(supabase, it, `No se pudo guardar: ${error.message}`, tokens);
   return true;
+}
+
+async function bajar(supabase: Cliente, ruta: string): Promise<Uint8Array | null> {
+  const { data, error } = await supabase.storage.from('whatsapp').download(ruta);
+  if (error || !data) return null;
+  return new Uint8Array(await data.arrayBuffer());
+}
+
+/** Transcribe un audio con OpenAI. Sin OPENAI_API_KEY no hace nada (el audio queda sin escuchar). */
+async function transcribir(supabase: Cliente, a: Adjunto): Promise<string | null> {
+  const clave = Deno.env.get('OPENAI_API_KEY');
+  if (!clave) return null;
+  const bytes = await bajar(supabase, a.ruta);
+  if (!bytes) return null;
+  try {
+    const form = new FormData();
+    form.append('file', new Blob([bytes], { type: a.mime.split(';')[0] }), 'audio.ogg');
+    form.append('model', 'gpt-4o-mini-transcribe');
+    form.append('language', 'es');
+    const r = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+      method: 'POST', headers: { Authorization: `Bearer ${clave}` }, body: form, signal: AbortSignal.timeout(60_000),
+    });
+    if (!r.ok) {
+      const detalle = (await r.text()).slice(0, 200);
+      await supabase.rpc('wa_mensaje_transcripcion', { p_id: a.id, p_texto: null, p_error: `OpenAI ${r.status}: ${detalle}` });
+      return null;
+    }
+    const texto = String((await r.json())?.text ?? '').trim();
+    await supabase.rpc('wa_mensaje_transcripcion', { p_id: a.id, p_texto: texto || null, p_error: texto ? null : 'Audio sin voz.' });
+    return texto || null;
+  } catch (e) {
+    await supabase.rpc('wa_mensaje_transcripcion', { p_id: a.id, p_texto: null, p_error: `No se pudo transcribir: ${mensaje(e)}` });
+    return null;
+  }
 }
 
 async function anotarError(supabase: Cliente, it: Record<string, unknown>, error: string, tokens = { entrada: 0, salida: 0 }) {
