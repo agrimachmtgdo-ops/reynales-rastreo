@@ -1,11 +1,4 @@
--- =============================================================================
--- Aditivos sin certificado (decisión de Ronald, 2026-12-05)
--- Los aditivos (expeller de maní, poroto mungo, poroto rojo, sésamo) entran en cuarentena
--- al recibirlos y se liberan con un clic, sin certificado del laboratorio ni parámetros.
--- Solo cambia requisitos_liberar para lotes de clase «aditivo»; no toca datos.
--- Reversión: supabase/revertir/20270602000100_aditivo_sin_certificado.sql
--- =============================================================================
-
+-- Reversión de 20270603000100_aditivo_sin_certificado: los aditivos vuelven a pedir el certificado del laboratorio.
 create or replace function public.requisitos_liberar(p_lote uuid)
 returns table (requisito text, cumple boolean, exige_motivo boolean)
 language plpgsql stable security definer
@@ -24,11 +17,6 @@ begin
   if not public.es_personal() then raise exception 'Sin permiso.' using errcode = '42501'; end if;
   select * into l from public.lotes_producidos where id = p_lote;
   if l.id is null then raise exception 'No existe ese lote.'; end if;
-  -- Aditivos (expeller de maní, porotos, sésamo): se liberan sin certificado ni parámetros (decisión 2026-12-05).
-  if l.clase = 'aditivo' then
-    requisito := 'Aditivo: se libera sin certificado'; cumple := true; exige_motivo := false; return next;
-    return;
-  end if;
   v_plantilla := public.producto_plantilla(l.producto_id);
   select * into pr from public.productos where id = v_plantilla;
 

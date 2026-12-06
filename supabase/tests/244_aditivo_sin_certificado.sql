@@ -8,14 +8,14 @@ begin
 end $$;
 grant execute on function pg_temp.verificar(boolean, text) to authenticated;
 
-insert into auth.users (email) values ('pro243@reynales.test') returning id as pro \gset
+insert into auth.users (email) values ('pro244@reynales.test') returning id as pro \gset
 update public.usuarios set activo = true, perfiles = '{produccion}' where id = :'pro';
-insert into public.productos (nombre, tipo_material, prefijo_lote) values ('Sésamo 243', 'aditivo', 'RA') returning id as adi \gset
-insert into public.productos (nombre, tipo_material, prefijo_lote, vida_util_dias) values ('Harina 243', 'terminado', 'HQ', 180) returning id as ter \gset
+insert into public.productos (nombre, tipo_material, prefijo_lote) values ('Sésamo 244', 'aditivo', 'RA') returning id as adi \gset
+insert into public.productos (nombre, tipo_material, prefijo_lote, vida_util_dias) values ('Harina 244', 'terminado', 'HQ', 180) returning id as ter \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, origen, kg_producidos, clase)
-values (:'adi', 'RA-243-01', current_date, 'granel', 'en_analisis', 'recepcion', 3000, 'aditivo') returning id as la \gset
+values (:'adi', 'RA-244-01', current_date, 'granel', 'en_analisis', 'recepcion', 3000, 'aditivo') returning id as la \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos)
-values (:'ter', 'HQ-243-01', current_date, current_date + 180, 'saco_50', 'Nave 1', 'en_analisis', 'produccion', 10, 500) returning id as lt \gset
+values (:'ter', 'HQ-244-01', current_date, current_date + 180, 'saco_50', 'Nave 1', 'en_analisis', 'produccion', 10, 500) returning id as lt \gset
 
 select set_config('request.jwt.claims', json_build_object('sub', :'pro', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
