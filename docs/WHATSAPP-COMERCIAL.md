@@ -376,7 +376,7 @@ Plan A1–A3 aprobado por Ronald el 2026-12-05 (las 7 decisiones como se recomen
 
 ## A2 · Aviso urgente al celular (2026-12-06)
 
-Migración `20270603000100_whatsapp_a2` (prueba `244`, reversión en `supabase/revertir/`). No cambia funciones de Supabase: usa `alarmas-push` (E3).
+Migración `20270604000100_whatsapp_a2` (prueba `245`, reversión en `supabase/revertir/`). No cambia funciones de Supabase: usa `alarmas-push` (E3).
 
 - **Qué es urgente:** conversación de cliente, prospecto o sin clasificar, pendiente de respuesta, cuyo último análisis (o la corrección del equipo) dice «urgente» y cubre la espera actual. Crea una alarma `whatsapp_urgente` en Pendientes; se cierra sola al responder o al corregir a «No es urgente». La misma espera no vuelve a abrirla.
 - **Quién recibe:** en horario, quien tiene asignada la conversación (o gerencia si nadie); a los 30 min laborales, también gerencia (nivel «Escalada»). Almuerzo, noche, domingo y feriados: solo gerencia/administración, con una repetición a los 30 min.

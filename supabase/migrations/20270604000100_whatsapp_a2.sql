@@ -9,7 +9,7 @@
 --  · Para que no moleste de más: un aviso por conversación y persona, a lo más uno cada 15 min por celular.
 --  · Las comerciales pueden activar avisos en su celular (solo les llegan los de WhatsApp de sus conversaciones).
 --  · «Lo veo a las 8:00» (pospone hasta la apertura) y «Enviarme un aviso de prueba».
--- No cambia tablas de origen ni la función «alarmas-push». Reversión: supabase/revertir/20270603000100_whatsapp_a2.sql
+-- No cambia tablas de origen ni la función «alarmas-push». Reversión: supabase/revertir/20270604000100_whatsapp_a2.sql
 set search_path = public, extensions;
 
 insert into public.alarma_tipos (tipo, nombre, nivel, area, perfiles, cierre, orden) values
