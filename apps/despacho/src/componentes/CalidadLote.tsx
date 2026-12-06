@@ -7,6 +7,7 @@ import { nombreEstadoLote } from '@/lib/lotesProducidos';
 import FormularioAccion from './FormularioAccion';
 import FormularioRojoFenol from './FormularioRojoFenol';
 import FormularioAnalisis from './FormularioAnalisis';
+import CampoNave from './CampoNave';
 import { Req } from './Obligatorio';
 import { decidirLote, reclasificarLote, registrarAnalisis, registrarRojoFenol } from '@/app/(panel)/lotes/acciones';
 
@@ -196,7 +197,7 @@ export function ResumenCalidad({ estado, requisitos }: { estado: string; requisi
  */
 export default function CalidadLote({
   loteId, estado, registradoEn, controlRojoFenol, intervaloMin, controlFisico, muestreoEtapas = false, calidad, puedeRegistrar, hoy,
-  composicion, claseRegistrada = null, reclasificar = null, children,
+  composicion, claseRegistrada = null, reclasificar = null, nave = null, naves = null, children,
 }: {
   loteId: string;
   estado: string;
@@ -215,6 +216,10 @@ export default function CalidadLote({
   claseRegistrada?: string | null;
   /** Fase 2b: la muestra corresponde a otra clase; se ofrece «Reclasificar y liberar». */
   reclasificar?: { productoId: string; clase: string; registrada: string } | null;
+  /** L4: nave actual del lote; se pide al liberar. */
+  nave?: string | null;
+  /** L4: naves sugeridas al liberar; null = no se pide (lote a granel, va en silo). */
+  naves?: string[] | null;
   children?: React.ReactNode;
 }) {
   const { parametros, pruebas, analisis, cambios, requisitos, enlaces } = calidad;
@@ -346,6 +351,7 @@ export default function CalidadLote({
                   <p className="detalle">Recomendado: la muestra cumple {reclasificar.clase}. El lote conserva su número.</p>
                   <FormularioAccion accion={reclasificarLote.bind(null, loteId, true)} boton="Reclasificar y liberar" cancelar clase="form-ajuste">
                     <input type="hidden" name="producto_id" value={reclasificar.productoId} />
+                    {naves && <CampoNave naves={naves} actual={nave} />}
                     <label>Motivo {pideOtroMotivo(requisitos) && <Req />}
                       <input name="motivo" maxLength={300} required={pideOtroMotivo(requisitos)} minLength={pideOtroMotivo(requisitos) ? 5 : undefined}
                         placeholder={pideOtroMotivo(requisitos) ? 'Hay otros valores fuera de límite: escriba el motivo' : 'Opcional'} />
@@ -356,7 +362,8 @@ export default function CalidadLote({
               {estado !== 'liberado' && (puedeLiberar ? (
                 <details className="agregar decision-liberar">
                   <summary>{reclasificar ? `Liberar como ${reclasificar.registrada}` : 'Liberar lote'}</summary>
-                  <FormularioAccion accion={decidirLote.bind(null, loteId, 'liberar')} boton="Liberar" cancelar clase="form-ajuste">
+                  <FormularioAccion accion={decidirLote.bind(null, loteId, 'liberar')} boton={naves ? 'Liberar en la nave elegida' : 'Liberar'} cancelar clase="form-ajuste">
+                    {naves && <CampoNave naves={naves} actual={nave} />}
                     <label>Motivo {pideMotivo && <Req />}
                       <input name="motivo" maxLength={300} required={pideMotivo} minLength={pideMotivo ? 5 : undefined}
                         placeholder={pideMotivo ? 'Ej. Cliente acepta humedad 13,4 % (correo del 02/12)' : 'Opcional'} />

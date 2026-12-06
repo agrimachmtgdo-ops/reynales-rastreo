@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { navesSugeridas } from '@/lib/naves';
 import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -36,7 +37,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
   const [{ id }, { nuevo }] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data: lote }, { data: movs }, { data: config }, { data: pend }] = await Promise.all([
+  const [{ data: permisos }, { data: lote }, { data: movs }, { data: config }, { data: pend }, { data: navesUsadas }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
       .select('*, producto:productos(nombre, vida_util_dias, control_rojo_fenol, intervalo_rojo_fenol_min, control_fisico, producto_base_id, muestreo_tres_etapas, clase_tamano), registro:usuarios!lotes_producidos_registrado_por_fkey(nombre)')
@@ -49,6 +50,8 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
     supabase.from('ajustes_lote_solicitudes')
       .select('id, clase, corrige_id, motivo_tipo, unidades, kg, motivo, limite_kg, solicitado_en, solicitante:usuarios!ajustes_lote_solicitudes_solicitado_por_fkey(nombre)')
       .eq('lote_id', id).eq('estado', 'pendiente').order('solicitado_en', { ascending: false }),
+    // L4: naves usadas en lotes recientes, para elegir con un toque al liberar.
+    supabase.from('lotes_producidos').select('nave').not('nave', 'is', null).order('creado_en', { ascending: false }).limit(60),
   ]);
   if (!lote) notFound();
   // La materia prima se ve en su recepción; los aditivos sí usan esta ficha para su análisis y liberación.
@@ -197,6 +200,8 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
         hoy={hoyBolivia()}
         claseRegistrada={claseLote}
         reclasificar={destino && claseLote ? { productoId: destino.id, clase: destino.clase, registrada: claseLote } : null}
+        nave={l.nave}
+        naves={granel ? null : navesSugeridas((navesUsadas ?? []).map((r) => r.nave))}
         composicion={conComposicion ? (
           <ComposicionLote loteId={l.id} estado={l.estado} composicion={composicion} clase={claseLote} nombreProducto={l.producto?.nombre ?? '—'}
             hermanas={hermanas} cargado={cargado} puedeRegistrar={permisos.registraLotes} />
