@@ -7499,3 +7499,29 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .alt-datos dd.verde { color: var(--verde-oscuro); }
 .alt-nota { margin: 0; padding: 12px 16px; border: 1px dashed var(--dorado); border-radius: 8px; background: #fdf6e3; color: var(--cafe); font-size: 13px; }
 .grupo-gerencia .grupo-secciones-icono { background: #fdf3d6; color: #8a5a00; }
+
+/* WhatsApp P1: solo lo que de verdad espera respuesta (diseño «P1 - bandeja celular»). */
+.wa-resumen-p1 { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 14px; border: 1px solid var(--borde); border-radius: 8px; background: var(--blanco); font-size: 13px; color: var(--gris); }
+.wa-resumen-p1 strong { display: block; font-size: 20px; line-height: 1.1; color: var(--tinta); }
+.wa-resumen-p1 .rojo strong { color: var(--rojo); }
+.wa-resumen-p1 .gris strong { color: var(--gris); }
+.wa-fuera-horario strong { font-weight: 700; }
+.wa-grupo { display: flex; flex-direction: column; gap: 2px; padding: 12px 12px 6px; background: var(--blanco); border-bottom: 1px solid var(--borde); }
+.wa-grupo strong { font-size: 12px; letter-spacing: .02em; color: var(--rojo); }
+.wa-grupo.pausada strong, .wa-grupo.cerrada strong { color: #5f5a52; }
+.wa-grupo small { font-size: 12px; color: var(--gris); }
+.wa-fila.borde-pausa { border-left-color: #cfc8bc; }
+.wa-sin-clasificar { color: #6b4e00; font-weight: 600; }
+.wa-fila-tipos { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px 62px; background: #fffaeb; border-bottom: 1px solid var(--borde); border-left: 4px solid var(--dorado); }
+.wa-fila-tipos button { min-height: 36px; padding: 0 12px; border: 1px solid #d9cdb8; border-radius: 999px; background: var(--blanco); color: var(--cafe); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.wa-fila-tipos button:hover, .wa-fila-tipos button:focus-visible { border-color: var(--verde-oscuro); color: var(--verde-oscuro); }
+.wa-franja.gris { background: #f2f0ec; color: #5f5a52; border: 1px solid var(--borde); }
+.wa-motivos { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; }
+.wa-motivos legend { font-weight: 600; margin-bottom: 4px; }
+.wa-motivos label { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; }
+.wa-motivos label:has(input:checked) { border: 2px solid var(--verde-oscuro); background: #e6f4ea; font-weight: 600; }
+@media (max-width: 900px) {
+  .wa-pildora-celular.cerrado { background: #ecebe8; color: #4a4640; }
+  .wa-fila-tipos { padding-left: 16px; }
+  .wa-fila-tipos button { min-height: 40px; }
+}

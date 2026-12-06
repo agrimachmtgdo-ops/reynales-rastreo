@@ -7,7 +7,7 @@ import {
   ETIQUETA_ADJUNTO, FILTROS, TIPOS_CONTACTO, cuentaMeta, diaLegible, fechaLaPaz, horaLaPaz, iniciales, minutosLegibles,
   momentoCorto, nombreTipo, paisDe, resumenMensaje, tamanoLegible, telefonoLegible, type Filtro,
 } from '@/lib/whatsapp';
-import { agregarNota, cambiarAusente, configurarEnvio, guardarProspecto, leerPlantillas, pasar, ponerTipo, reintentar, tomar, unirCliente, type Plantilla } from './acciones';
+import { agregarNota, cambiarAusente, configurarEnvio, guardarProspecto, leerPlantillas, noRequiereRespuesta, pasar, ponerTipo, reintentar, tomar, unirCliente, type Plantilla } from './acciones';
 import Redactor, { type PrecioLista, type RespuestaRapida } from './Redactor';
 import SelectorPlantilla from './Plantillas';
 import { AlFinal, MarcarLeida } from './Cliente';
@@ -49,6 +49,23 @@ const NOMBRE_FILTRO: Record<Filtro, string> = { sin: 'Sin responder', mias: 'Mí
 const MOTIVO: Record<string, string> = { automatica: 'por turno', cliente: 'por ser su cliente', tomar: 'la tomó', pasar: 'se la pasaron' };
 
 const primerNombre = (n: string | undefined) => (n ?? '').split(' ')[0] || 'quien atiende';
+type Espera = { conversacion_id: string; minutos: number; escalada_a?: string | null; escalada_en?: string | null };
+type Grupo = 'responder' | 'pausada' | 'cerrada' | 'otra';
+const TITULO_GRUPO: Record<Grupo, string> = { responder: 'Por responder', pausada: 'Pausadas', cerrada: 'Cerradas por el cliente', otra: 'Otras' };
+/** «lun 8:00» en hora de La Paz. */
+const aperturaLegible = (iso: string) => {
+  const d = new Date(iso);
+  const dia = new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', weekday: 'short' }).format(d).replace('.', '');
+  const hora = new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', hour: 'numeric', minute: '2-digit', hour12: false }).format(d);
+  return `${dia} ${hora}`;
+};
+const MOTIVOS_SIN_RESPUESTA = [
+  { id: 'cerro', nombre: 'El cliente cerró o solo confirmó' },
+  { id: 'llamada', nombre: 'Se resolvió por llamada o en persona' },
+  { id: 'otro_numero', nombre: 'Se respondió desde otro número' },
+  { id: 'otro', nombre: 'Otro motivo (escribir)' },
+] as const;
+const TIPOS_RAPIDOS = ['cliente', 'prospecto', 'proveedor', 'interno'] as const;
 
 /** Bandeja de WhatsApp comercial (W2b): leer y organizar. Responder desde el panel llega en W2c. */
 export default async function PaginaWhatsapp({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -63,12 +80,14 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   const q = (sp.q ?? '').trim().toLowerCase();
   const hoy = fechaLaPaz(new Date().toISOString());
 
-  const [{ data: activasData, error }, { data: estadoData, error: errEstado }, { data: equipoData }, { data: esperasData }, { data: resumenData }] = await Promise.all([
+  const [{ data: activasData, error }, { data: estadoData, error: errEstado }, { data: equipoData }, { data: esperasData }, { data: resumenData }, { data: aperturaData }] = await Promise.all([
     supabase.from('wa_conversaciones').select(COLUMNAS).eq('archivada', false).limit(1000),
     supabase.rpc('wa_estado_bandeja'),
     supabase.rpc('wa_equipo'),
     supabase.rpc('wa_esperas'),
     supabase.rpc('wa_resumen_tiempos', { p_desde: hoy, p_hasta: hoy }),
+    // P1: próxima apertura (sin la migración falla y no se muestra).
+    supabase.rpc('wa_proxima_apertura'),
   ]);
   if (error) {
     return <section className="tarjeta"><h1>WhatsApp comercial</h1><div className="mensaje-error">No se pudo leer la bandeja: {error.message}</div></section>;
@@ -79,17 +98,31 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   const estado = estadoData as Estado | null;
   const equipo = (equipoData ?? []) as Miembro[];
   const nombre = (id: string | null) => (id ? equipo.find((m) => m.id === id)?.nombre : undefined);
-  const esperas = new Map(((esperasData ?? []) as { conversacion_id: string; minutos: number }[]).map((e) => [e.conversacion_id, Number(e.minutos)]));
+  const esperasLista = (esperasData ?? []) as Espera[];
+  const esperas = new Map(esperasLista.map((e) => [e.conversacion_id, Number(e.minutos)]));
+  const escaladas = new Map(esperasLista.filter((e) => e.escalada_a).map((e) => [e.conversacion_id, e]));
+  const abierto = !!estado?.abierto;
+  const apertura = typeof aperturaData === 'string' ? aperturaLegible(aperturaData) : null;
   const aviso = Number(estado?.aviso_min ?? 15);
   const escalar = Number(estado?.escalar_min ?? 45);
   const escalaA = nombre(estado?.escalar_a ?? null);
   const escalaRespaldo = nombre(estado?.escalar_respaldo ?? null);
   const activas = (activasData ?? []) as unknown as Conversacion[];
 
-  // Indicadores (solo lo que la persona puede ver).
-  const pendientes = activas.filter((c) => c.pendiente_desde && cuentaMeta(c.tipo_contacto));
+  // P1: solo lo que de verdad espera respuesta. Fuera de horario, lo que llegó sin minutos laborales queda en pausa;
+  // un cierre del cliente (o «No requiere respuesta») ya no espera.
   const minDe = (c: Conversacion) => esperas.get(c.id) ?? 0;
-  const pasaron = pendientes.filter((c) => minDe(c) >= escalar).length;
+  const sinClasificar = (c: Conversacion) => !c.tipo_contacto;
+  const pausada = (c: Conversacion) => !!c.pendiente_desde && !abierto && minDe(c) === 0;
+  const esperaReal = (c: Conversacion) => !!c.pendiente_desde && cuentaMeta(c.tipo_contacto);
+  const cerradaCliente = (c: Conversacion) => !c.pendiente_desde && cuentaMeta(c.tipo_contacto) && !!c.ultimo_entrante_en
+    && (!c.ultimo_saliente_en || Date.parse(c.ultimo_entrante_en) > Date.parse(c.ultimo_saliente_en))
+    && Date.now() - Date.parse(c.ultimo_entrante_en) < 48 * 3600_000;
+  const pendientes = activas.filter((c) => esperaReal(c) && !pausada(c));
+  const enPausa = activas.filter((c) => esperaReal(c) && pausada(c));
+  const cerradas = activas.filter(cerradaCliente);
+  const grupo = (c: Conversacion): Grupo => (esperaReal(c) ? (pausada(c) ? 'pausada' : 'responder') : cerradaCliente(c) ? 'cerrada' : 'otra');
+  const pasaron = pendientes.filter((c) => escaladas.has(c.id)).length;
   const mas15 = pendientes.filter((c) => minDe(c) >= aviso && minDe(c) < escalar).length;
   const deHoy = activas.filter((c) => c.ultimo_entrante_en && fechaLaPaz(c.ultimo_entrante_en) === hoy);
   const nuevasHoy = deHoy.filter((c) => fechaLaPaz(c.creado_en) === hoy).length;
@@ -103,7 +136,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       .order('ultimo_entrante_en', { ascending: false, nullsFirst: false }).limit(500);
     lista = (data ?? []) as unknown as Conversacion[];
   } else {
-    lista = activas.filter((c) => (ver === 'sin' ? !!c.pendiente_desde : ver === 'mias' ? c.asignado_a === yo : ver === 'sinasignar' ? !c.asignado_a : true));
+    lista = activas.filter((c) => (ver === 'sin' ? grupo(c) !== 'otra' : ver === 'mias' ? c.asignado_a === yo : ver === 'sinasignar' ? !c.asignado_a : true));
   }
   if (q) {
     const digitos = q.replace(/\D/g, '');
@@ -111,7 +144,10 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       || (digitos.length >= 3 && (c.telefono ?? '').includes(digitos)));
   }
   const ultimaActividad = (c: Conversacion) => Math.max(Date.parse(c.ultimo_entrante_en ?? '') || 0, Date.parse(c.ultimo_saliente_en ?? '') || 0, Date.parse(c.creado_en));
+  const ORDEN_GRUPO: Record<Grupo, number> = { responder: 0, pausada: 1, cerrada: 2, otra: 3 };
   lista.sort((a, b) => {
+    if (ver === 'sin' && grupo(a) !== grupo(b)) return ORDEN_GRUPO[grupo(a)] - ORDEN_GRUPO[grupo(b)];
+    if (ver === 'sin' && grupo(a) === 'pausada') return Date.parse(a.pendiente_desde ?? '') - Date.parse(b.pendiente_desde ?? '');
     if (!!a.pendiente_desde !== !!b.pendiente_desde) return a.pendiente_desde ? -1 : 1;
     if (a.pendiente_desde && b.pendiente_desde) {
       if (cuentaMeta(a.tipo_contacto) !== cuentaMeta(b.tipo_contacto)) return cuentaMeta(a.tipo_contacto) ? -1 : 1;
@@ -125,7 +161,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
     : { data: [] };
   const ultimos = new Map(((ultimosData ?? []) as Ultimo[]).map((u) => [u.conversacion_id, u]));
   const cuenta: Record<Filtro, number | null> = {
-    sin: activas.filter((c) => c.pendiente_desde).length,
+    sin: pendientes.length + enPausa.length,
     mias: activas.filter((c) => c.asignado_a === yo).length,
     sinasignar: activas.filter((c) => !c.asignado_a).length,
     todas: null,
@@ -216,7 +252,11 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
 
   const espera = conv?.pendiente_desde ? minDe(conv) : null;
   // Celular: la que más espera (pasó el aviso) va arriba en rojo o dorado.
-  const masAntigua = [...pendientes].filter((c) => minDe(c) >= aviso).sort((a, b) => minDe(b) - minDe(a))[0] ?? null;
+  const masAntigua = [...pendientes].filter((c) => minDe(c) >= aviso && !sinClasificar(c)).sort((a, b) => minDe(b) - minDe(a))[0] ?? null;
+  const escaladaTexto = (c: Conversacion) => {
+    const e = escaladas.get(c.id);
+    return e?.escalada_a ? `Escalada a ${primerNombre(nombre(e.escalada_a))}${e.escalada_en ? ` · ${momentoCorto(e.escalada_en, hoy)}` : ''}` : null;
+  };
   // Recién respondida (hoy): franja verde «ya no está pendiente».
   const respondida = conv && !conv.pendiente_desde && tiempo && fechaLaPaz(tiempo.respondido_en) === hoy
     ? { hora: horaLaPaz(tiempo.respondido_en), min: Math.max(0, Math.round((Date.parse(tiempo.respondido_en) - Date.parse(tiempo.entrante_en)) / 60_000)) }
@@ -239,7 +279,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       <header className="wa-cabecera">
         <div>
           <h1>WhatsApp comercial</h1>
-          <p className="wa-pildora-celular">{estado?.abierto ? 'Abierto' : 'Cerrado'} · turno {primerNombre(nombre(estado?.atiende_ahora ?? estado?.responsable ?? null))}</p>
+          <p className={`wa-pildora-celular${abierto ? '' : ' cerrado'}`}>{abierto ? `Abierto · turno ${primerNombre(nombre(estado?.atiende_ahora ?? estado?.responsable ?? null))}` : `Cerrado${apertura ? ` · abre ${apertura}` : ''}`}</p>
           <p className="wa-subtitulo">+591 633 65043 · Lun a vie 8–18, sáb 8–12 (Perú: 7–17, 7–11) · Ahora: {estado?.abierto ? 'abierto' : 'cerrado'}</p>
         </div>
         <div className="wa-cabecera-acciones">
@@ -294,10 +334,22 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
         </div>
       </header>
       {!conv && masAntigua && (
-        <Link href={enlace({ c: masAntigua.id })} className={`wa-alerta-celular ${minDe(masAntigua) >= escalar ? 'rojo' : 'oro'}`}>
+        <Link href={enlace({ c: masAntigua.id })} className={`wa-alerta-celular ${escaladaTexto(masAntigua) ? 'rojo' : 'oro'}`}>
           <strong>{titulo(masAntigua)} espera hace {minutosLegibles(minDe(masAntigua))}</strong>
-          <small>{minDe(masAntigua) >= escalar ? `Escalada a ${primerNombre(escalaA)}` : `Aviso enviado a ${primerNombre(nombre(masAntigua.asignado_a))}`} · tocar para responder</small>
+          <small>{escaladaTexto(masAntigua) ?? `Aviso enviado a ${primerNombre(nombre(masAntigua.asignado_a))}`} · tocar para responder</small>
         </Link>
+      )}
+      {!abierto && !conv && (
+        <div className="wa-franja aviso wa-fuera-horario">
+          <strong>Fuera de horario: no corre el tiempo.</strong> Lo que llega ahora se mide desde {apertura ? `el ${apertura}` : 'la próxima apertura'}. No se envían avisos ni escaladas.
+        </div>
+      )}
+      {!conv && (
+        <div className="wa-resumen-p1" aria-label="Resumen">
+          <span className="rojo"><strong>{pendientes.length}</strong> por responder</span>
+          <span><strong>{enPausa.length}</strong> pausada{enPausa.length === 1 ? '' : 's'}</span>
+          <span className="gris"><strong>{cerradas.length}</strong> cerrada{cerradas.length === 1 ? '' : 's'} por el cliente</span>
+        </div>
       )}
       {estado?.yo_ausente && <div className="wa-franja aviso">Usted está ausente: lo nuevo y los avisos van a su respaldo. Pulse «Estoy de vuelta» al regresar.</div>}
 
@@ -305,7 +357,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
         <div className="wa-indicador rojo">
           <span>Sin responder</span>
           <strong>{pendientes.length}</strong>
-          <small>{pasaron ? `${pasaron} pasó los ${escalar} min · escalada a ${primerNombre(escalaA)}` : `Ninguna pasó los ${escalar} min`}</small>
+          <small>{pasaron ? `${pasaron} escalada${pasaron === 1 ? '' : 's'}` : `Ninguna escalada`}{enPausa.length ? ` · ${enPausa.length} en pausa hasta ${apertura ?? 'la apertura'}` : ''}</small>
         </div>
         <div className="wa-indicador oro">
           <span>Más de {aviso} min</span>
@@ -342,21 +394,35 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
           </div>
           {mostradas.length === 0 && <p className="wa-vacio">{q ? 'No hay conversaciones con esa búsqueda.' : ver === 'sin' ? 'No hay conversaciones esperando respuesta.' : 'No hay conversaciones aquí.'}</p>}
           <ul className="wa-filas">
-            {mostradas.map((c) => {
+            {mostradas.map((c, i) => {
               const u = ultimos.get(c.id);
-              const min = c.pendiente_desde ? minDe(c) : null;
+              const g = grupo(c);
+              const enPausaFila = g === 'pausada';
+              const min = c.pendiente_desde && !enPausaFila ? minDe(c) : null;
               const cuentaFila = cuentaMeta(c.tipo_contacto);
-              const nivel = min != null && cuentaFila ? (min >= escalar ? 'rojo' : min >= aviso ? 'oro' : 'verde') : null;
+              const sc = sinClasificar(c) && !!c.pendiente_desde;
+              const nivel = enPausaFila ? 'pausa'
+                : min != null && cuentaFila ? (min >= escalar && !sc ? 'rojo' : min >= aviso || sc ? 'oro' : 'verde') : null;
               const nuevo = !c.cliente_id && !c.tipo_contacto;
               const quien = nombre(c.asignado_a);
+              const encabezado = ver === 'sin' && (i === 0 || grupo(mostradas[i - 1]!) !== g);
+              const totalGrupo = g === 'responder' ? pendientes.length : g === 'pausada' ? enPausa.length : g === 'cerrada' ? cerradas.length : 0;
               return (
                 <li key={c.id}>
-                  <Link href={enlace({ c: c.id })} className={`wa-fila${c.id === id ? ' activa' : ''}${nivel === 'rojo' ? ' borde-rojo' : nivel === 'oro' ? ' borde-oro' : ''}${cuentaFila ? '' : ' apagada'}`}>
+                  {encabezado && (
+                    <div className={`wa-grupo ${g}`}>
+                      <strong>{TITULO_GRUPO[g]}{g === 'pausada' && apertura ? ` hasta ${apertura}` : ''} · {totalGrupo}</strong>
+                      {g === 'cerrada' && <small>«Ya», «Gracias», «A usted»… después de nuestra respuesta. No piden respuesta ni cuentan para la meta.</small>}
+                      {g === 'pausada' && <small>Llegaron fuera de horario: se miden desde la apertura.</small>}
+                    </div>
+                  )}
+                  <Link href={enlace({ c: c.id })} className={`wa-fila${c.id === id ? ' activa' : ''}${nivel === 'rojo' ? ' borde-rojo' : nivel === 'oro' ? ' borde-oro' : nivel === 'pausa' ? ' borde-pausa' : ''}${cuentaFila && g !== 'cerrada' ? '' : ' apagada'}`}>
                     <span className="wa-avatar">{iniciales(c.clientes?.nombre ?? c.nombre_perfil, c.telefono)}</span>
                     <span className="wa-fila-cuerpo">
                       <span className="wa-fila-linea">
                         <strong>{titulo(c)}</strong>
-                        {min != null && cuentaFila ? <span className={`wa-reloj ${nivel}`}>{minutosLegibles(min)}</span>
+                        {min != null && cuentaFila ? <span className={`wa-reloj ${nivel}`} aria-label={`Espera ${minutosLegibles(min)} de horario laboral`}>{minutosLegibles(min)}</span>
+                          : enPausaFila && c.pendiente_desde ? <span className="wa-hora">llegó {momentoCorto(c.pendiente_desde, hoy)}</span>
                           : u ? <span className="wa-hora">{momentoCorto(u.momento, hoy)}</span> : null}
                       </span>
                       <span className={`wa-fila-texto${c.no_leidos > 0 ? ' sin-leer' : ''}`}>{u ? resumenMensaje(u) : 'Sin mensajes'}</span>
@@ -364,12 +430,25 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                         <span className={`wa-chip-tipo ${nuevo ? 'nuevo' : c.tipo_contacto ?? ''}`}>
                           {nuevo ? `Nuevo${paisDe(c.telefono) ? ` · ${paisDe(c.telefono)}` : ''}` : `${nombreTipo(c.tipo_contacto)}${cuentaFila ? '' : ' · no cuenta'}`}
                         </span>
-                        {nivel === 'rojo' ? <span className="wa-escalada">Escalada a {primerNombre(c.asignado_a === estado?.escalar_a ? escalaRespaldo : escalaA)}</span>
+                        {nivel === 'rojo' ? <span className="wa-escalada">{escaladaTexto(c) ?? `Pasó ${escalar} min`}</span>
+                          : sc && !enPausaFila ? <span className="wa-sin-clasificar">Sin clasificar · aviso, no escala</span>
+                          : g === 'cerrada' ? <span>No requiere respuesta</span>
                           : <span>{quien ?? (c.archivada ? 'Historial' : 'Sin asignar')}</span>}
                         {c.no_leidos > 0 && <span className="wa-no-leidos" aria-label={`${c.no_leidos} sin leer`}>{c.no_leidos}</span>}
                       </span>
                     </span>
                   </Link>
+                  {sc && ver === 'sin' && (
+                    <div className="wa-fila-tipos" aria-label="Clasificar este contacto">
+                      {TIPOS_RAPIDOS.map((t) => (
+                        <form key={t} action={ponerTipo}>
+                          <input type="hidden" name="conversacion" value={c.id} />
+                          <input type="hidden" name="tipo" value={t} />
+                          <button>{nombreTipo(t)}</button>
+                        </form>
+                      ))}
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -405,6 +484,22 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                       <button className="boton"><span className="wa-texto-largo">Tomar conversación</span><span className="wa-texto-corto">Mía</span></button>
                     </form>
                   )}
+                  {conv.pendiente_desde && (
+                    <details className="wa-pasar wa-sin-respuesta">
+                      <summary>No requiere respuesta</summary>
+                      <FormularioAccion accion={noRequiereRespuesta} boton="Quitar de pendientes">
+                        <input type="hidden" name="conversacion" value={conv.id} />
+                        <p className="wa-ayuda">Se quita de pendientes, se cierran las alertas y queda en el historial con su nombre, la hora y el motivo. Si el contacto vuelve a escribir, vuelve a pendientes.</p>
+                        <fieldset className="wa-motivos">
+                          <legend>Motivo</legend>
+                          {MOTIVOS_SIN_RESPUESTA.map((m, i) => (
+                            <label key={m.id}><input type="radio" name="motivo" value={m.id} defaultChecked={i === 0} /> {m.nombre}</label>
+                          ))}
+                        </fieldset>
+                        <label>Detalle (obligatorio si es «Otro motivo»)<input name="detalle" maxLength={300} /></label>
+                      </FormularioAccion>
+                    </details>
+                  )}
                   <details className="wa-pasar">
                     <summary>Pasar a</summary>
                     <FormularioAccion accion={pasar} boton="Pasar">
@@ -423,9 +518,22 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 </div>
               </header>
               {espera != null && cuentaMeta(conv.tipo_contacto) && (
-                <div className={`wa-franja ${espera >= aviso ? 'rojo' : 'aviso'}`}>
-                  {minutosLegibles(espera)} sin respuesta (horario laboral). {aviso} min: aviso a {primerNombre(atiendeConv)} · {escalar} min: se escala a {primerNombre(escalaA)} (si es suya o está de turno, a {primerNombre(escalaRespaldo)}).
-                </div>
+                pausada(conv) ? (
+                  <div className="wa-franja aviso">Llegó fuera de horario: el tiempo empieza a contar {apertura ? `el ${apertura}` : 'en la próxima apertura'}.</div>
+                ) : escaladaTexto(conv) ? (
+                  <div className="wa-franja rojo">{minutosLegibles(espera)} sin respuesta (horario laboral). {escaladaTexto(conv)}.</div>
+                ) : sinClasificar(conv) ? (
+                  <div className={`wa-franja ${espera >= aviso ? 'rojo' : 'aviso'}`}>
+                    {minutosLegibles(espera)} sin respuesta (horario laboral). Sin clasificar: a los {aviso} min avisa a {primerNombre(atiendeConv)}, pero no escala. Clasifique el contacto.
+                  </div>
+                ) : (
+                  <div className={`wa-franja ${espera >= aviso ? 'rojo' : 'aviso'}`}>
+                    {minutosLegibles(espera)} sin respuesta (horario laboral). {aviso} min: aviso a {primerNombre(atiendeConv)} · {escalar} min: se escala a {primerNombre(escalaA)} (si es suya o está de turno, a {primerNombre(escalaRespaldo)}).
+                  </div>
+                )
+              )}
+              {!conv.pendiente_desde && cuentaMeta(conv.tipo_contacto) && mensajes.at(-1)?.direccion === 'entrante' && !respondida && (
+                <div className="wa-franja gris">El último mensaje del cliente no pide respuesta (cierre corto o «No requiere respuesta»).</div>
               )}
               {respondida && (
                 <div className="wa-franja verde">Respondida a las {respondida.hora} ({minutosLegibles(respondida.min)}) · ya no está pendiente.</div>
