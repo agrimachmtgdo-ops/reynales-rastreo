@@ -96,18 +96,19 @@ export async function cuarentenaAditivos(supabase: Cliente, filas: Recepcion[], 
   return { espera, liberados: liberados.length, promedioDias: promedio, rechazados };
 }
 
-/** Una entrada por guía (la más reciente), con placa y fecha para reconocerla. */
+/** Una entrada por guía (una guía puede cubrir varios camiones), con cuántos camiones y el último día. */
 function listaGuias(filas: { guia: string; placa: string | null; fecha: string }[]): { guia: string; detalle: string }[] {
-  const vistas = new Set<string>();
-  const salida: { guia: string; detalle: string }[] = [];
+  const porGuia = new Map<string, { n: number; fecha: string }>();
   for (const r of filas) {
     const g = r.guia?.trim();
-    if (!g || vistas.has(g)) continue;
-    vistas.add(g);
-    const dia = new Date(r.fecha).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit' });
-    salida.push({ guia: g, detalle: [r.placa, dia].filter(Boolean).join(' · ') });
+    if (!g) continue;
+    const x = porGuia.get(g);
+    if (x) x.n += 1; else porGuia.set(g, { n: 1, fecha: r.fecha });
   }
-  return salida;
+  return [...porGuia].map(([guia, x]) => {
+    const dia = new Date(x.fecha).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit' });
+    return { guia, detalle: `${x.n} ${x.n === 1 ? 'camión' : 'camiones'} · ${dia}` };
+  });
 }
 
 /** Guías registradas en el período, con los proveedores y productos elegidos (máx. 500, la más reciente primero). */
