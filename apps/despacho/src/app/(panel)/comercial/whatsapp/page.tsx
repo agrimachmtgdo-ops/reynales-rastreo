@@ -441,12 +441,19 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
           <div className="wa-lista-arriba">
             <form className="wa-buscar" action="/comercial/whatsapp">
               {ver !== 'sin' && <input type="hidden" name="ver" value={ver} />}
-              <input type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Buscar nombre, número o cliente" aria-label="Buscar" />
+              {/* key: al cambiar de filtro el cuadro siempre muestra la búsqueda vigente (antes quedaba vacío y la búsqueda seguía filtrando). */}
+              <input key={q} type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Buscar nombre, número o cliente" aria-label="Buscar" />
             </form>
+            {q && (
+              <p className="wa-busqueda-activa">
+                Mostrando solo «{sp.q?.trim()}» · {lista.length} resultado{lista.length === 1 ? '' : 's'}
+                <Link href={enlace({ q: null, c: null })}>Quitar búsqueda</Link>
+              </p>
+            )}
             <nav className="wa-filtros" aria-label="Filtros">
               {FILTROS.map((f) => (
                 <Link key={f} href={enlace({ ver: f, c: null })} className={f === ver ? 'activo' : undefined} aria-current={f === ver ? 'true' : undefined}>
-                  {NOMBRE_FILTRO[f]}{cuenta[f] != null ? ` · ${cuenta[f]}` : ''}
+                  {NOMBRE_FILTRO[f]}{f === 'sin' ? ` · ${pendientes.length}${enPausa.length ? ` + ${enPausa.length} en pausa` : ''}` : cuenta[f] != null ? ` · ${cuenta[f]}` : ''}
                 </Link>
               ))}
             </nav>
