@@ -87,6 +87,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270529000100_control_ajustes_lote.sql ]] && continue
   [[ "$f" == *20270530000100_whatsapp_a1.sql ]] && continue
   [[ "$f" == *20270531000100_nave_al_liberar.sql ]] && continue
+  [[ "$f" == *20270601000100_whatsapp_a1b.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1245,4 +1246,11 @@ echo "→ ida y vuelta de la reversión de L4"
 "${PSQL[@]}" -d "$DB" -f revertir/20270531000100_nave_al_liberar.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select exists (select 1 from pg_proc where proname = 'decidir_lote' and pronargs = 3) and not exists (select 1 from pg_proc where proname = 'decidir_lote' and pronargs = 4) and exists (select 1 from pg_proc where proname = 'reclasificar_lote' and pronargs = 4)" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270531000100_nave_al_liberar.sql
+echo "→ WhatsApp A1b (fotos, PDF y audios en el análisis)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270601000100_whatsapp_a1b.sql
+"${PSQL[@]}" -d "$DB" -f tests/242_whatsapp_a1b.sql
+echo "→ ida y vuelta de la reversión de A1b"
+"${PSQL[@]}" -d "$DB" -f revertir/20270601000100_whatsapp_a1b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from information_schema.columns where table_name = 'wa_mensajes' and column_name in ('media_lectura','transcripcion')) and to_regproc('public.wa_mensaje_transcripcion') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270601000100_whatsapp_a1b.sql
 echo "✔ Todas las pruebas pasaron"

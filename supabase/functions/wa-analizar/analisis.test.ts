@@ -1,6 +1,6 @@
 // Pruebas del análisis de WhatsApp: node --experimental-strip-types supabase/functions/wa-analizar/analisis.test.ts
 import { strict as assert } from 'node:assert';
-import { ESQUEMA, INTENCIONES, mensajeUsuario, MODELO, revisarAnalisis, SISTEMA } from './analisis.ts';
+import { adjuntosDe, ESQUEMA, INTENCIONES, mensajeUsuario, MODELO, revisarAnalisis, SISTEMA } from './analisis.ts';
 
 assert.equal(MODELO, 'claude-opus-5-5');
 assert.deepEqual([...ESQUEMA.required].sort(), Object.keys(ESQUEMA.properties).sort(), 'todo campo del esquema es obligatorio');
@@ -28,3 +28,20 @@ assert.equal(c.requiere_respuesta, false);
 assert.deepEqual(Object.keys(c.datos), ['producto', 'volumen', 'destino', 'incoterm', 'presentacion']);
 assert.throws(() => revisarAnalisis({ intencion: 'cierre' }), /resumen/);
 console.log('✔ analisis.ts OK');
+
+// A1b: adjuntos que la IA puede ver.
+const entrada = { analisis_id: 'x', mensajes: [
+  { ref: 'm1', id: 'a', tipo: 'image', adjunto: { ruta: 'c/a.jpg', mime: 'image/jpeg', bytes: 100000 } },
+  { ref: 'm2', id: 'b', tipo: 'document', adjunto: { ruta: 'c/b.pdf', mime: 'application/pdf', bytes: 300000 } },
+  { ref: 'm3', id: 'c', tipo: 'document', adjunto: { ruta: 'c/c.xlsx', mime: 'application/vnd.ms-excel', bytes: 1000 } },
+  { ref: 'm4', id: 'd', tipo: 'audio', adjunto: { ruta: 'c/d.ogg', mime: 'audio/ogg; codecs=opus', bytes: 40000 } },
+  { ref: 'm5', id: 'e', tipo: 'image', adjunto: { ruta: 'c/e.jpg', mime: 'image/jpeg', bytes: 9 * 1024 * 1024 } },
+] };
+const adj = adjuntosDe(entrada);
+assert.deepEqual(adj.map((a) => `${a.ref}:${a.tipo}`), ['m4:audio', 'm1:imagen', 'm2:pdf'], 'foto, PDF y audio; Excel y fotos grandes no');
+const texto = mensajeUsuario(entrada);
+assert.ok(!texto.includes('c/a.jpg') && !texto.includes('"id"'), 'ni la ruta ni el id van a la IA');
+assert.ok(ESQUEMA.required.includes('adjuntos'));
+const conAdj = revisarAnalisis({ resumen: 'Envía comprobante.', intencion: 'consulta_pago', adjuntos: [{ ref: 'm1', lectura: 'Depósito BNB de Bs 14.000 del 05/12.' }, { ref: '', lectura: 'x' }] });
+assert.deepEqual(conAdj.adjuntos, [{ ref: 'm1', lectura: 'Depósito BNB de Bs 14.000 del 05/12.' }]);
+console.log('✔ adjuntos OK');
