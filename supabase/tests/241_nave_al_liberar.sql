@@ -15,17 +15,17 @@ exception when others then
 end $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text) to authenticated, anon;
 
-insert into auth.users (email) values ('pro240@reynales.test') returning id as pro \gset
+insert into auth.users (email) values ('pro241@reynales.test') returning id as pro \gset
 update public.usuarios set activo = true, perfiles = '{produccion}' where id = :'pro';
 
-insert into public.productos (nombre, tipo_material, prefijo_lote, vida_util_dias) values ('Soya 240', 'terminado', 'SN', 180) returning id as prod \gset
+insert into public.productos (nombre, tipo_material, prefijo_lote, vida_util_dias) values ('Soya 241', 'terminado', 'SN', 180) returning id as prod \gset
 -- Tres lotes en análisis con su certificado: sin nave, con nave y a granel.
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, unidades_producidas, kg_producidos)
-values (:'prod', 'SN-240-01', current_date, current_date + 180, 'saco_50', 'en_analisis', 'produccion', 100, 5000) returning id as sin_nave \gset
+values (:'prod', 'SN-241-01', current_date, current_date + 180, 'saco_50', 'en_analisis', 'produccion', 100, 5000) returning id as sin_nave \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos)
-values (:'prod', 'SN-240-02', current_date, current_date + 180, 'saco_50', 'Nave 2', 'en_analisis', 'produccion', 100, 5000) returning id as con_nave \gset
+values (:'prod', 'SN-241-02', current_date, current_date + 180, 'saco_50', 'Nave 2', 'en_analisis', 'produccion', 100, 5000) returning id as con_nave \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, vence, presentacion, estado, origen, kg_producidos)
-values (:'prod', 'SN-240-03', current_date, current_date + 180, 'granel', 'en_analisis', 'produccion', 8000) returning id as granel \gset
+values (:'prod', 'SN-241-03', current_date, current_date + 180, 'granel', 'en_analisis', 'produccion', 8000) returning id as granel \gset
 insert into public.analisis_lote (lote_id, tipo, archivos)
 select x, 'laboratorio', '{calidad/cert.pdf}' from unnest(array[:'sin_nave', :'con_nave', :'granel']::uuid[]) x;
 

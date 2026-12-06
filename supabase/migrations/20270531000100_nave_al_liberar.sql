@@ -5,7 +5,7 @@
 --    se corrige la nave del lote en el mismo paso. Los lotes a granel (silo) no piden nave.
 --  - reclasificar_lote(..., p_liberar = true) pasa la nave a decidir_lote.
 --  - No cambia datos: los 7 lotes ya liberados sin nave siguen igual (la lista los marca «Sin nave»).
--- Reversión: supabase/revertir/20270530000100_nave_al_liberar.sql
+-- Reversión: supabase/revertir/20270531000100_nave_al_liberar.sql
 -- =============================================================================
 
 drop function if exists public.decidir_lote(uuid, text, text);

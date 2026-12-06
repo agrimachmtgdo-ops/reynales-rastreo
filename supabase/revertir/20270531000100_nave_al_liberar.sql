@@ -1,4 +1,4 @@
--- Reversión de 20270530000100_nave_al_liberar: vuelve decidir_lote y reclasificar_lote a su versión
+-- Reversión de 20270531000100_nave_al_liberar: vuelve decidir_lote y reclasificar_lote a su versión
 -- anterior (sin nave). Las naves que se escribieron al liberar quedan guardadas en el lote.
 drop function if exists public.decidir_lote(uuid, text, text, text);
 drop function if exists public.reclasificar_lote(uuid, uuid, text, boolean, text);
