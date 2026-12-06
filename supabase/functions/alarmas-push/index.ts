@@ -26,11 +26,18 @@ Deno.serve(async (req) => {
   const { data: valida } = await servicio.rpc('clave_tarea_valida', { p_clave: req.headers.get('x-clave-tarea') ?? '' });
   if (valida !== true) return json({ error: 'No autorizado.' }, 401);
 
-  const publica = Deno.env.get('VAPID_PUBLIC_KEY') ?? '';
-  const privada = Deno.env.get('VAPID_PRIVATE_KEY') ?? '';
+  // Acepta la clave como la entregue el generador: sin espacios, comillas ni «=», y en Base64 URL.
+  const limpiar = (v: string | undefined) => (v ?? '').replace(/["'\s]/g, '').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const publica = limpiar(Deno.env.get('VAPID_PUBLIC_KEY'));
+  const privada = limpiar(Deno.env.get('VAPID_PRIVATE_KEY'));
   const asunto = Deno.env.get('VAPID_SUBJECT') ?? 'https://reynales-rastreo-despacho.netlify.app';
   if (!publica || !privada) return json({ error: 'Faltan los secretos VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY.' }, 503);
-  webpush.setVapidDetails(asunto, publica, privada);
+  try {
+    webpush.setVapidDetails(asunto, publica, privada);
+  } catch (e) {
+    // Sin mostrar las claves: solo el motivo y los largos (pública 87, privada 43).
+    return json({ error: (e as Error).message, largo_publica: publica.length, largo_privada: privada.length }, 503);
+  }
 
   const { data, error } = await servicio.rpc('alarmas_push_pendientes', { p_limite: 50 });
   if (error) return json({ error: error.message }, 500);
