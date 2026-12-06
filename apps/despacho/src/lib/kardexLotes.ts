@@ -135,6 +135,18 @@ export function cantidadMovimiento(m: MovimientoKardex): string {
   return `${signo}${saldoTexto(m.lote?.presentacion ?? 'granel', m.unidades == null ? null : Math.abs(m.unidades), Math.abs(v))}`;
 }
 
+/** Cantidad sin signo («15 sacos», «1.250 kg»), para las columnas Ingreso y Egreso. */
+export function cantidadSinSigno(m: MovimientoKardex): string {
+  return saldoTexto(m.lote?.presentacion ?? 'granel', m.unidades == null ? null : Math.abs(m.unidades), Math.abs(Number(m.kg)));
+}
+
+/** Suma de ingresos y egresos (kg) de una lista de movimientos. */
+export function ingresosEgresos(movs: Pick<MovimientoKardex, 'kg'>[]): { ingresoKg: number; egresoKg: number } {
+  let ingresoKg = 0; let egresoKg = 0;
+  for (const m of movs) { const v = Number(m.kg); if (v > 0) ingresoKg += v; else egresoKg -= v; }
+  return { ingresoKg: Math.round(ingresoKg * 10) / 10, egresoKg: Math.round(egresoKg * 10) / 10 };
+}
+
 /** Detalle del origen: misión de la carga o turno del envasado/consumo. */
 export function detalleMovimiento(m: MovimientoKardex): string {
   const mision = m.asignacion?.mision;
