@@ -3,11 +3,11 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import CabeceraCatalogo from '@/componentes/CabeceraCatalogo';
 import { AREAS, NOMBRE_NIVEL } from '@/lib/alarmas';
+import { horarioTexto as textoHorario } from '@/lib/whatsapp';
 import { FilaRegla, HoraResumen, SilencioYMeta, type Regla } from './FilaRegla';
 
 export const dynamic = 'force-dynamic';
 
-const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const NIVEL_ORDEN = ['urgente', 'decidir', 'escalada', 'resumen'];
 
 /** Catálogos → Gerencia → Alarmas: reglas del centro de alarmas (E2). */
@@ -26,11 +26,7 @@ export default async function PaginaReglasAlarmas() {
   const hora = typeof c.alarmas_resumen_hora === 'string' ? c.alarmas_resumen_hora : '07:30';
   const silencio = (c.alarmas_silencio ?? null) as { desde?: string; hasta?: string } | null;
   const meta = Number(c.alarmas_meta_a_tiempo ?? 90) || 90;
-  const horario = (c.whatsapp_horario ?? {}) as Record<string, [string, string]>;
-  const horarioTexto = DIAS.map((d, i) => {
-    const h = horario[String(i + 1)];
-    return h ? `${d.slice(0, 3)} ${h[0]}–${h[1]}` : null;
-  }).filter(Boolean).join(' · ') || 'sin horario cargado';
+  const horarioTexto = textoHorario(c.whatsapp_horario as Record<string, unknown> | null);
 
   return (
     <>

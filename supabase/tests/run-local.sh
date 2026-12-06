@@ -85,6 +85,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270527000100_centro_alarmas_e3.sql ]] && continue
   [[ "$f" == *20270528000100_whatsapp_p1.sql ]] && continue
   [[ "$f" == *20270529000100_control_ajustes_lote.sql ]] && continue
+  [[ "$f" == *20270530000100_whatsapp_a1.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1229,4 +1230,11 @@ echo "→ ida y vuelta de la reversión de L1 (las correcciones quedan como ajus
 "${PSQL[@]}" -d "$DB" -f revertir/20270529000100_control_ajustes_lote.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.ajustes_lote_solicitudes') is null and not exists (select 1 from pg_proc where proname in ('corregir_movimiento_lote','aprobar_ajuste_lote')) and not exists (select 1 from public.movimientos_lote where tipo = 'correccion') and (select count(*) from public.respaldo_correcciones_lote_l1) >= 3" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270529000100_control_ajustes_lote.sql
+echo "→ WhatsApp A1 (horario con almuerzo y análisis 24/7)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270530000100_whatsapp_a1.sql
+"${PSQL[@]}" -d "$DB" -f tests/240_whatsapp_a1.sql
+echo "→ ida y vuelta de la reversión de A1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270530000100_whatsapp_a1.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.wa_analisis') is null and not exists (select 1 from pg_proc where proname in ('wa_tramos_horario','wa_analisis_tomar')) and public.minutos_laborales(('2026-12-07 11:00')::timestamp at time zone 'America/La_Paz', ('2026-12-07 15:00')::timestamp at time zone 'America/La_Paz') = 240" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270530000100_whatsapp_a1.sql
 echo "✔ Todas las pruebas pasaron"

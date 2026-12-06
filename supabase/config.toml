@@ -85,3 +85,6 @@ verify_jwt = false
 # x-clave-tarea. Secretos: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY y VAPID_SUBJECT.
 [functions.alarmas-push]
 verify_jwt = false
+
+[functions.wa-analizar]
+verify_jwt = false

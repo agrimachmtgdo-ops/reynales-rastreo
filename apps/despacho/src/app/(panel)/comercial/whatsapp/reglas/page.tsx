@@ -2,8 +2,8 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { TIPOS_CONTACTO, cuentaMeta, fechaLaPaz, horaLaPaz } from '@/lib/whatsapp';
-import { guardarCambioTurno, guardarReglas, guardarRespuesta, leerPlantillas, quitarCambioTurno } from '../acciones';
+import { TIPOS_CONTACTO, cuentaMeta, dolares, fechaLaPaz, horaLaPaz, tramosDe, type EstadoAnalisis } from '@/lib/whatsapp';
+import { configurarAnalisis, guardarCambioTurno, guardarReglas, guardarRespuesta, leerPlantillas, quitarCambioTurno } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +33,9 @@ export default async function PaginaReglas() {
     supabase.from('wa_respuestas_rapidas').select('id, titulo, texto, orden, activo').order('orden').order('titulo'),
     leerPlantillas(true),
   ]);
+  // A1: análisis 24/7 (sin la migración falla y no se muestra la tarjeta).
+  const { data: analisisData } = await supabase.rpc('wa_analisis_estado');
+  const analisis = (analisisData ?? null) as EstadoAnalisis | null;
   if (errResp) {
     return <section className="tarjeta"><h1>Reglas de atención</h1><div className="mensaje-error">Falta aplicar en Supabase la migración W2d (20270427000100_whatsapp_w2d).</div></section>;
   }
@@ -40,7 +43,7 @@ export default async function PaginaReglas() {
   const equipo = (eqData ?? []) as Miembro[];
   const nombre = (id: string | null | undefined) => equipo.find((m) => m.id === id)?.nombre ?? '—';
   const conf = Object.fromEntries(((confData ?? []) as { clave: string; valor: unknown }[]).map((c) => [c.clave, c.valor]));
-  const horario = (conf.whatsapp_horario ?? {}) as Record<string, [string, string]>;
+  const horario = (conf.whatsapp_horario ?? {}) as Record<string, unknown>;
   const turnos = new Map(((turnosData ?? []) as { dia: number; responsable: string | null; respaldo: string | null }[]).map((t) => [t.dia, t]));
   const cambios = (cambiosData ?? []) as { fecha: string; responsable: string; respaldo: string | null; motivo: string | null }[];
   const ausencias = (ausData ?? []) as { usuario_id: string; desde: string }[];
@@ -64,22 +67,27 @@ export default async function PaginaReglas() {
           <section className="tarjeta wa-reglas-horario">
             <h2>Horario y responsable de turno</h2>
             <p className="wa-ayuda">Los números nuevos van a quien está de turno; el respaldo los recibe si está ausente. Los clientes con comercial asignado van siempre a su comercial.</p>
+            <p className="wa-ayuda">Mañana y tarde: el almuerzo (entre los dos tramos), la noche y el domingo no cuentan espera ni mandan avisos. Deje la tarde vacía si ese día se trabaja solo un tramo.</p>
             <table className="wa-tabla-turnos">
               <thead><tr><th>Día</th><th>Horario</th><th>Responsable</th><th>Respaldo</th></tr></thead>
               <tbody>
                 {DIAS.map((dia, i) => {
                   const d = i + 1;
-                  const h = horario[String(d)];
+                  const h = tramosDe(horario[String(d)]);
                   const t = turnos.get(d);
                   return (
                     <tr key={d}>
                       <th scope="row">{dia}</th>
                       <td>
                         <span className="wa-horas">
-                          <input type="time" name={`abre_${d}`} defaultValue={h?.[0] ?? '08:00'} disabled={!edita} aria-label={`${dia}: abre`} />
+                          <input type="time" name={`abre_${d}`} defaultValue={h[0]?.[0] ?? '08:00'} disabled={!edita} aria-label={`${dia}: abre en la mañana`} />
                           <span>–</span>
-                          <input type="time" name={`cierra_${d}`} defaultValue={h?.[1] ?? (d === 6 ? '12:00' : '18:00')} disabled={!edita} aria-label={`${dia}: cierra`} />
-                          <label className="wa-cerrado"><input type="checkbox" name={`cerrado_${d}`} value="si" defaultChecked={!h} disabled={!edita} /> Cerrado</label>
+                          <input type="time" name={`cierra_${d}`} defaultValue={h[0]?.[1] ?? '12:00'} disabled={!edita} aria-label={`${dia}: cierra a mediodía`} />
+                          <span className="wa-y">y</span>
+                          <input type="time" name={`abre2_${d}`} defaultValue={h.length ? h[1]?.[0] ?? '' : d === 6 || d === 7 ? '' : '14:00'} disabled={!edita} aria-label={`${dia}: abre en la tarde (opcional)`} />
+                          <span>–</span>
+                          <input type="time" name={`cierra2_${d}`} defaultValue={h.length ? h[1]?.[1] ?? '' : d === 6 || d === 7 ? '' : '18:00'} disabled={!edita} aria-label={`${dia}: cierra en la tarde (opcional)`} />
+                          <label className="wa-cerrado"><input type="checkbox" name={`cerrado_${d}`} value="si" defaultChecked={h.length === 0} disabled={!edita} /> Cerrado</label>
                         </span>
                       </td>
                       <td>{sel(`resp_${d}`, t?.responsable, 'Sin turno')}</td>
@@ -99,7 +107,7 @@ export default async function PaginaReglas() {
               <label className="wa-fila-min">Supervisión: {sel('escalar_a', typeof conf.whatsapp_escalar_a === 'string' ? conf.whatsapp_escalar_a : null, 'Elegir…')}</label>
               <p className="wa-nota-gris">Si la conversación es de quien supervisa o está de turno, la escalada va a {nombre((estado as { escalar_respaldo?: string } | null)?.escalar_respaldo)}.</p>
               <p className="wa-nota-oro">Primer mes de uso: 45 min. Al cumplir el mes conviene bajar a 30 min.</p>
-              <p className="wa-ayuda">El reloj solo corre en horario de atención. Un mensaje del sábado a las 13:00 empieza a contar el lunes a las 8:00.</p>
+              <p className="wa-ayuda">El reloj solo corre en horario de atención. Un mensaje del sábado a las 13:00 empieza a contar el lunes a las 8:00; uno de las 12:30 empieza a las 14:00.</p>
             </section>
 
             <section className="tarjeta">
@@ -114,6 +122,8 @@ export default async function PaginaReglas() {
           </div>
         </div>
       </Envoltura>
+
+      {analisis && <TarjetaAnalisis a={analisis} />}
 
       <div className="wa-reglas-grilla">
         <section className="tarjeta">
@@ -205,4 +215,46 @@ function Envoltura({ edita, children }: { edita: boolean; children: React.ReactN
   return edita
     ? <FormularioAccion accion={guardarReglas} boton="Guardar cambios" clase="wa-reglas-form">{children}</FormularioAccion>
     : <div className="wa-reglas-form">{children}</div>;
+}
+
+/** A1: análisis 24/7 con IA (diseño «A1 - configuración: análisis con IA y horario»). */
+function TarjetaAnalisis({ a }: { a: EstadoAnalisis }) {
+  const gasto = Number(a.gasto_mes ?? 0);
+  const limite = Number(a.limite_usd ?? 50);
+  const pct = Math.min(100, limite > 0 ? (gasto / limite) * 100 : 0);
+  const mes = new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', month: 'long' }).format(new Date());
+  const sugerir = a.solo_sugerir_hasta ? a.solo_sugerir_hasta.split('-').reverse().slice(0, 2).join('/') : null;
+  const contenido = (
+    <>
+      <h2 className="wa-titulo-interruptor">
+        Análisis con IA las 24 horas
+        <label className="wa-interruptor">
+          <input type="checkbox" name="activo" value="si" defaultChecked={a.activo} disabled={!a.puede_configurar} /> <span>{a.activo ? 'Encendido' : 'Apagado'}</span>
+        </label>
+      </h2>
+      <p className="wa-ayuda">Cada mensaje que llega, de día o de noche, se lee y se clasifica: resumen, qué quiere, prioridad, tipo de contacto y datos para cotizar. La IA nunca responde al cliente: responden las personas.</p>
+      {a.apagado_motivo === 'limite' && <p className="wa-nota-rojo">Se apagó solo al llegar al límite de gasto del mes. Suba el límite para volver a encender.</p>}
+      <div className="wa-gasto">
+        <div className="wa-gasto-linea"><span>Gasto de {mes}</span><strong>{dolares(gasto)} de {dolares(limite)}</strong></div>
+        <div className="wa-gasto-barra" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${pct}%` }} className={pct >= 80 ? 'alto' : undefined} /></div>
+        <small>Al llegar al límite se apaga solo y avisa aquí.</small>
+      </div>
+      <dl className="wa-analisis-cifras">
+        <dt>Analizados hoy</dt><dd>{a.analizados_hoy}</dd>
+        <dt>Analizados este mes</dt><dd>{a.analizados_mes}</dd>
+        <dt>Corregidos por el equipo</dt><dd>{a.corregidos_mes}</dd>
+        <dt>Modelo</dt><dd>{a.modelo === 'claude-opus-5-5' ? 'Claude Opus 5.5' : a.modelo ?? '—'}</dd>
+      </dl>
+      {sugerir && <p className="wa-nota-oro">Tipo de contacto: solo sugerir hasta el {sugerir} (un clic para confirmar). Después se pone solo cuando la IA está muy segura; «Cliente» siempre lo confirma una persona.</p>}
+      {a.errores_hoy > 0 && <p className="wa-nota-gris">{a.errores_hoy} error{a.errores_hoy === 1 ? '' : 'es'} hoy (se reintenta solo){a.ultimo_error ? `: ${a.ultimo_error}` : '.'}</p>}
+      <label className="wa-fila-min">Límite de gasto al mes: US$ <input type="number" name="limite" min={5} max={500} step={1} defaultValue={limite} disabled={!a.puede_configurar} /></label>
+    </>
+  );
+  return (
+    <section className="tarjeta wa-analisis-config">
+      {a.puede_configurar
+        ? <FormularioAccion accion={configurarAnalisis} boton="Guardar análisis">{contenido}</FormularioAccion>
+        : contenido}
+    </section>
+  );
 }

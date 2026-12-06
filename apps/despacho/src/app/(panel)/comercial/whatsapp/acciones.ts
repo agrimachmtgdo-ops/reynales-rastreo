@@ -193,14 +193,22 @@ const HORA = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 
 /** «Guardar cambios» de Reglas de atención: horario, turnos, alertas y mensaje fuera de horario. */
 export async function guardarReglas(_: Resultado | null, datos: FormData): Promise<Resultado> {
-  const horario: Record<string, [string, string]> = {};
+  // A1: hasta dos tramos por día (mañana y tarde); el segundo es opcional.
+  const horario: Record<string, [string, string][]> = {};
   for (let d = 1; d <= 7; d++) {
     if (datos.get(`cerrado_${d}`) === 'si') continue;
-    const abre = texto(datos, `abre_${d}`);
-    const cierra = texto(datos, `cierra_${d}`);
-    if (!abre || !cierra || !HORA.test(abre) || !HORA.test(cierra)) return { ok: false, mensaje: 'Complete las horas de apertura y cierre (o marque «Cerrado»).', campo: `abre_${d}`, errorCampo: 'Hora no válida.' };
-    if (abre >= cierra) return { ok: false, mensaje: 'La hora de cierre debe ser después de la de apertura.', campo: `cierra_${d}`, errorCampo: 'Revise la hora.' };
-    horario[String(d)] = [abre, cierra];
+    const tramos: [string, string][] = [];
+    for (const [a, c, obligatorio] of [[`abre_${d}`, `cierra_${d}`, true], [`abre2_${d}`, `cierra2_${d}`, false]] as const) {
+      const abre = texto(datos, a);
+      const cierra = texto(datos, c);
+      if (!obligatorio && !abre && !cierra) continue;
+      if (!abre || !cierra || !HORA.test(abre) || !HORA.test(cierra)) return { ok: false, mensaje: 'Complete las horas de apertura y cierre (o marque «Cerrado»; la tarde puede quedar vacía).', campo: a, errorCampo: 'Hora no válida.' };
+      if (abre >= cierra) return { ok: false, mensaje: 'La hora de cierre debe ser después de la de apertura.', campo: c, errorCampo: 'Revise la hora.' };
+      const previo = tramos.at(-1);
+      if (previo && abre < previo[1]) return { ok: false, mensaje: 'La tarde debe empezar después de que cierre la mañana.', campo: a, errorCampo: 'Se superpone.' };
+      tramos.push([abre, cierra]);
+    }
+    horario[String(d)] = tramos;
   }
   const aviso = numeroDe(texto(datos, 'aviso'));
   const escalar = numeroDe(texto(datos, 'escalar'));
@@ -282,4 +290,29 @@ export async function noRequiereRespuesta(_: Resultado | null, datos: FormData):
   }
   refrescar();
   return { ok: true, mensaje: 'Quitada de pendientes.' };
+}
+
+// ── A1: análisis 24/7 ────────────────────────────────────────────────────────────────────────
+
+/** Interruptor del análisis con IA y límite de gasto mensual (administración y gerencia). */
+export async function configurarAnalisis(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const limite = numeroDe(texto(datos, 'limite'));
+  if (limite == null || limite < 5 || limite > 500) return { ok: false, mensaje: 'El límite de gasto debe estar entre US$ 5 y US$ 500.', campo: 'limite', errorCampo: 'Entre 5 y 500.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('wa_analisis_configurar', { p_activo: datos.get('activo') === 'si', p_limite: limite });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  revalidatePath('/comercial/whatsapp/reglas');
+  refrescar();
+  return { ok: true, mensaje: datos.get('activo') === 'si' ? 'Análisis encendido.' : 'Análisis apagado.' };
+}
+
+/** «¿Algo está mal? Corregir»: queda registrado para medir la calidad; si quitó la espera por error, la devuelve. */
+export async function corregirAnalisis(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const id = texto(datos, 'analisis');
+  if (!id) return { ok: false, mensaje: 'Falta el análisis.' };
+  const r = await llamar('wa_analisis_corregir', {
+    p_id: id, p_prioridad: texto(datos, 'prioridad'), p_intencion: texto(datos, 'intencion'),
+    p_tipo: texto(datos, 'tipo'), p_nota: texto(datos, 'nota'),
+  });
+  return r.ok ? { ok: true, mensaje: 'Corrección guardada. Gracias: sirve para medir y mejorar el análisis.' } : r;
 }
