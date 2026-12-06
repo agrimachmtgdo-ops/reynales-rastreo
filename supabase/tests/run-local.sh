@@ -2,6 +2,9 @@
 # Prueba las migraciones en un PostgreSQL local con PostGIS (sin Supabase).
 # Uso: bash supabase/tests/run-local.sh   (requiere psql y permisos de superusuario)
 set -euo pipefail
+# Las pruebas usan current_date como «hoy» de La Paz (la empresa trabaja en hora de Bolivia).
+# Sin esto, entre 20:00 y 24:00 La Paz el servidor en UTC ya está en el día siguiente.
+export PGTZ=${PGTZ:-America/La_Paz}
 cd "$(dirname "$0")/.."
 DB=${DB:-reynales_prueba}
 PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
