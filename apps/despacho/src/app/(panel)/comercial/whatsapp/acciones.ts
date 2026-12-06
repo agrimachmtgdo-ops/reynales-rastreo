@@ -265,3 +265,21 @@ export async function guardarRespuesta(_: Resultado | null, datos: FormData): Pr
   refrescar();
   return { ok: true, mensaje: 'Respuesta guardada.' };
 }
+
+/** P1 · «No requiere respuesta»: quita la espera con un motivo y deja constancia en la conversación. */
+export async function noRequiereRespuesta(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const conv = texto(datos, 'conversacion');
+  const motivo = texto(datos, 'motivo');
+  const detalle = texto(datos, 'detalle');
+  if (!conv) return { ok: false, mensaje: 'Falta la conversación.' };
+  if (!motivo) return { ok: false, mensaje: 'Elija el motivo.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  if (motivo === 'otro' && !detalle) return { ok: false, mensaje: 'Escriba el motivo.', campo: 'detalle', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('wa_no_requiere_respuesta', { p_conversacion: conv, p_motivo: motivo, p_detalle: detalle });
+  if (error) {
+    return { ok: false, mensaje: error.message.includes('Could not find') || error.message.includes('does not exist')
+      ? 'Falta aplicar en Supabase la migración del paquete 1 de WhatsApp (20270528000100_whatsapp_p1).' : error.message };
+  }
+  refrescar();
+  return { ok: true, mensaje: 'Quitada de pendientes.' };
+}

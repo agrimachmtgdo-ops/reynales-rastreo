@@ -326,3 +326,21 @@ el comercial compara número y huella a ojo. Al confirmar, el contrato queda fir
 - Pie: `Industrias Reynales`
 
 Los nombres se cambian en la tabla `configuracion` (`whatsapp_plantilla_contrato` y `whatsapp_plantilla_contrato_copia`).
+
+## P1 · Solo lo que de verdad espera respuesta
+
+Revisión del 5-dic-2026 (14 «Escalada a Rosalia», de las que solo 2 eran pendientes reales). Migración
+`20270528000100_whatsapp_p1`, prueba `238_whatsapp_p1.sql`, reversión en `supabase/revertir/`.
+
+- **Cierre corto del cliente:** «ya», «gracias», «a usted», «sisi», 👍… (hasta 4 palabras, sin «?») que llega hasta
+  60 min después de nuestra respuesta no abre espera. La lista está en `configuracion` → `whatsapp_frases_cierre`.
+- **No requiere respuesta:** botón en la conversación. Pide un motivo (cerró, llamada, otro número, otro con texto),
+  quita la espera, cierra las alertas y deja una nota interna; queda en `wa_sin_respuesta`.
+- **Sin clasificar:** recibe el aviso de los 15 min, pero no escala ni sube al centro de alarmas. En «Sin responder»
+  se clasifica con un toque (Cliente, Prospecto, Proveedor, Interno).
+- **Fuera de horario:** lo que llegó sin minutos laborales sale en «Pausadas hasta lun 8:00» (gris), con la franja
+  «no corre el tiempo». `wa_proxima_apertura()` da la hora.
+- **Escalada real:** la etiqueta sale de `wa_alertas` («Escalada a Ronald · sáb 10:51»), vía `wa_esperas()`.
+- **Sin responsable:** cada minuto, lo que espera sin responsable pasa a quien está de turno.
+- **Respuestas automáticas** (proforma aceptada, copia del contrato): cierran la espera, pero no cuentan como respuesta
+  del equipo. Hay que publicar `whatsapp-enviar` (verify_jwt false) después de aplicar la migración.
