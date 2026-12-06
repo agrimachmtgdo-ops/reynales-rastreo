@@ -89,6 +89,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270531000100_nave_al_liberar.sql ]] && continue
   [[ "$f" == *20270601000100_whatsapp_a1b.sql ]] && continue
   [[ "$f" == *20270602000100_whatsapp_a1c.sql ]] && continue
+  [[ "$f" == *20270603000100_aditivo_sin_certificado.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1261,4 +1262,11 @@ echo "→ ida y vuelta de la reversión de A1c"
 "${PSQL[@]}" -d "$DB" -f revertir/20270602000100_whatsapp_a1c.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select pg_get_functiondef('public.wa_analisis_candidatas'::regproc) like '%is distinct from ''interno''%'" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270602000100_whatsapp_a1c.sql
+echo "→ Aditivos sin certificado"
+"${PSQL[@]}" -d "$DB" -f migrations/20270603000100_aditivo_sin_certificado.sql
+"${PSQL[@]}" -d "$DB" -f tests/244_aditivo_sin_certificado.sql
+echo "→ ida y vuelta de la reversión (aditivos sin certificado)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270603000100_aditivo_sin_certificado.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select pg_get_functiondef('public.requisitos_liberar(uuid)'::regprocedure) not like '%se libera sin certificado%'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270603000100_aditivo_sin_certificado.sql
 echo "✔ Todas las pruebas pasaron"

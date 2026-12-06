@@ -62,7 +62,7 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: productos }] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('productos').select('id, nombre, control_rojo_fenol, control_fisico, producto_base_id').eq('activo', true).in('tipo_material', ['terminado', 'aditivo']).order('nombre'),
+    supabase.from('productos').select('id, nombre, control_rojo_fenol, control_fisico, producto_base_id').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
   ]);
   const lista = productos ?? [];
   const pedido = lista.find((p) => p.id === producto) ?? lista.find((p) => !p.producto_base_id) ?? lista[0];
@@ -85,6 +85,7 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
       <p className="migas"><Link href="/lotes">Lotes</Link> / Plantillas de análisis</p>
       <h1>Plantillas de análisis</h1>
       <p>Lo que se anota de cada producto en el control en planta y en el certificado del laboratorio. Los valores fuera de límite se marcan en rojo.
+        Solo productos terminados: los aditivos (expeller de maní, porotos, sésamo) no llevan parámetros; se liberan con su certificado.
         {!edita && ' Solo logística o el administrador cambian las plantillas.'}</p>
 
       {principales.length > 1 && (
