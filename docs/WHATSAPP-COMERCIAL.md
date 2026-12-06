@@ -344,3 +344,17 @@ Revisión del 5-dic-2026 (14 «Escalada a Rosalia», de las que solo 2 eran pend
 - **Sin responsable:** cada minuto, lo que espera sin responsable pasa a quien está de turno.
 - **Respuestas automáticas** (proforma aceptada, copia del contrato): cierran la espera, pero no cuentan como respuesta
   del equipo. Hay que publicar `whatsapp-enviar` (verify_jwt false) después de aplicar la migración.
+
+## A1 · Análisis 24/7 con IA y horario con almuerzo (2026-12-06)
+
+Plan A1–A3 aprobado por Ronald el 2026-12-05 (las 7 decisiones como se recomendó). La IA **lee y clasifica**; nunca responde al cliente.
+
+- **Horario con tramos**: `whatsapp_horario` acepta varios tramos por día (`{"1": [["08:00","12:00"],["14:00","18:00"]]}`); el formato anterior sigue valiendo. Cargado: lunes a viernes 8–12 y 14–18, sábado 8–12. El almuerzo, la noche y el domingo no cuentan espera ni mandan avisos (`minutos_laborales`, `wa_en_horario`, `wa_proxima_apertura`, `wa_periodo_cerrado`).
+- **Análisis** (`wa_analisis`): cada ráfaga de mensajes entrantes (sin mensajes nuevos por 20 s) se manda a la función `wa-analizar` (cron `wa-analizar-1-min`, Claude Opus 5.5, esfuerzo bajo). Guarda resumen, intención, si requiere respuesta, tipo sugerido, confianza, país, idioma y datos para cotizar.
+- **Urgente** (regla fija en la base, `wa_analisis_motivo_urgente`): prospecto nuevo que quiere cotizar o comprar, reclamo, o cliente con pedido activo que pregunta por su envío o su pago.
+- **Quita la espera sola** solo si es un cierre («gracias», «ok») con confianza ≥ 0,85. «¿Algo está mal? Corregir» la devuelve a pendientes y deja la corrección para medir la calidad.
+- **Tipo de contacto**: solo se sugiere hasta el 2-ene-2027; después se pone solo (prospecto, proveedor u otro) con confianza ≥ 0,9. «Cliente» siempre lo confirma una persona.
+- **Gasto**: precios por millón de tokens en `configuracion.whatsapp_analisis` (US$ 4 entrada, US$ 20 salida); al llegar al límite del mes (US$ 50) se apaga solo. Interruptor y límite en Reglas de atención (administración y gerencia).
+- Usa el secreto `ANTHROPIC_API_KEY` que ya existe para el análisis de mercado.
+- Orden de publicación: aplicar `20270530000100_whatsapp_a1.sql` (SQL Editor) → publicar la función `wa-analizar` (verify_jwt false) → fusionar → Netlify → encender en Reglas de atención.
+- Reversión: `supabase/revertir/20270530000100_whatsapp_a1.sql`.
