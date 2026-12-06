@@ -7,22 +7,22 @@ type Opcion = { id: string; nombre: string; detalle?: string };
 /**
  * Barra de filtros común de los reportes de recepciones (diseño Subframe «Recepciones - v1 Resumen»):
  * fechas desde–hasta con atajos, proveedores (uno o varios, con buscador y chips), productos (uno o varios)
- * y «Más filtros» (decisión, silo, zona, placa). Todo va en la URL y se aplica al cambiar.
+ * y «Más filtros» (decisión, silo, zona, placa, guía). Todo va en la URL y se aplica al cambiar.
  */
 export default function FiltrosRecepcionesReporte({ ruta, desde, hasta, hoy, proveedores, productos, silos, zonas, elegidos, atajos, agrupar }: {
   ruta: string; desde: string; hasta: string; hoy: string;
   proveedores: Opcion[]; productos: Opcion[]; silos: Opcion[]; zonas: string[];
-  elegidos: { proveedores: string[]; productos: string[]; decision: string | null; silo: string | null; zona: string | null; placa: string | null };
+  elegidos: { proveedores: string[]; productos: string[]; decision: string | null; silo: string | null; zona: string | null; placa: string | null; guia: string | null };
   atajos: { id: string; texto: string; href: string; activo: boolean }[];
   agrupar?: string;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const enviar = () => form.current?.requestSubmit();
-  const masActivo = !!(elegidos.decision || elegidos.silo || elegidos.zona || elegidos.placa);
+  const masActivo = !!(elegidos.decision || elegidos.silo || elegidos.zona || elegidos.placa || elegidos.guia);
 
   return (
     <form ref={form} className="rr-filtros no-imprimir" method="get" action={ruta} role="search"
-      onChange={(e) => { const c = e.target as unknown as HTMLInputElement; if (c.type !== 'search' && c.name !== 'placa' && !c.hasAttribute('data-lista')) enviar(); }}>
+      onChange={(e) => { const c = e.target as unknown as HTMLInputElement; if (c.type !== 'search' && c.name !== 'placa' && c.name !== 'guia' && !c.hasAttribute('data-lista')) enviar(); }}>
       {agrupar && <input type="hidden" name="agrupar" value={agrupar} />}
       <div className="rr-filtros-fila">
         <div className="rr-campo rr-fechas" role="group" aria-labelledby="rr-fechas">
@@ -59,6 +59,10 @@ export default function FiltrosRecepcionesReporte({ ruta, desde, hasta, hoy, pro
             <label>Placa
               <input name="placa" defaultValue={elegidos.placa ?? ''} placeholder="Ej. 2345ABC" maxLength={15} autoCapitalize="characters"
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); enviar(); } }} onBlur={(e) => { if (e.currentTarget.value !== (elegidos.placa ?? '')) enviar(); }} />
+            </label>
+            <label>N.º de guía
+              <input name="guia" defaultValue={elegidos.guia ?? ''} placeholder="Ej. 001234" maxLength={30}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); enviar(); } }} onBlur={(e) => { if (e.currentTarget.value !== (elegidos.guia ?? '')) enviar(); }} />
             </label>
           </div>
         </details>

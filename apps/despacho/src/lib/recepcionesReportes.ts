@@ -25,6 +25,7 @@ export interface FiltrosRecepcion {
   silo: string | null;
   zona: string | null;
   placa: string | null;
+  guia: string | null;
   agrupar: Agrupar;
 }
 
@@ -79,6 +80,7 @@ export function leerFiltros(p: Parametros, hoy: string): FiltrosRecepcion {
     silo: (() => { const s = texto(p.silo); return s && UUID.test(s) ? s : null; })(),
     zona: texto(p.zona)?.slice(0, 80) ?? null,
     placa: texto(p.placa)?.toUpperCase().slice(0, 15) ?? null,
+    guia: texto(p.guia)?.slice(0, 30) ?? null,
     agrupar: agrupar === 'dia' || agrupar === 'semana' || agrupar === 'mes' ? agrupar : dias <= 31 ? 'dia' : dias <= 120 ? 'semana' : 'mes',
   };
 }
@@ -97,12 +99,12 @@ export function consultaFiltros(f: FiltrosRecepcion, cambios: Partial<Record<key
   q.set('hasta', String(v.hasta));
   for (const x of (v.proveedores as string[] | null) ?? []) q.append('prov', x);
   for (const x of (v.productos as string[] | null) ?? []) q.append('prod', x);
-  for (const k of ['decision', 'silo', 'zona', 'placa', 'agrupar'] as const) if (v[k]) q.set(k, String(v[k]));
+  for (const k of ['decision', 'silo', 'zona', 'placa', 'guia', 'agrupar'] as const) if (v[k]) q.set(k, String(v[k]));
   return q.toString();
 }
 
 /** ¿Hay filtros además de las fechas? */
-export const hayFiltros = (f: FiltrosRecepcion) => !!(f.proveedores.length || f.productos.length || f.decision || f.silo || f.zona || f.placa);
+export const hayFiltros = (f: FiltrosRecepcion) => !!(f.proveedores.length || f.productos.length || f.decision || f.silo || f.zona || f.placa || f.guia);
 
 /** Filtros que la base no aplica (zona del proveedor y decisión «aceptada» por defecto). */
 export function filtrarEnMemoria(filas: Recepcion[], f: FiltrosRecepcion): Recepcion[] {
@@ -294,6 +296,7 @@ export function textoFiltros(f: FiltrosRecepcion, o: { proveedores: { id: string
     f.silo && `Silo: ${o.silos.find((s) => s.id === f.silo)?.nombre ?? '—'}`,
     f.zona && `Zona: ${f.zona}`,
     f.placa && `Placa: ${f.placa}`,
+    f.guia && `Guía: ${f.guia}`,
   ].filter(Boolean).join(' · ');
 }
 
