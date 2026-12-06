@@ -6232,7 +6232,10 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .wa-bandeja:not(.con-conversacion) .wa-columnas { grid-template-columns: 300px minmax(0, 1fr); }
 .wa-lista { border-right: 1px solid var(--borde); display: flex; flex-direction: column; min-width: 0; max-height: 80vh; overflow-y: auto; }
 .wa-lista-arriba { padding: 12px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--blanco); z-index: 1; }
-.wa-buscar input { width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; background: var(--crema); }
+.wa-buscar { display: flex; gap: 6px; align-items: center; }
+.wa-buscar .boton { min-height: 40px; padding: 0 12px; white-space: nowrap; }
+.wa-buscar-quitar { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 1.2rem; text-decoration: none; color: var(--cafe, #5A371B); background: #F1EADF; }
+.wa-buscar input { flex: 1; min-width: 0; width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; background: var(--crema); }
 .wa-filtros { display: flex; flex-wrap: wrap; gap: 6px; }
 .wa-filtros a {
   padding: 4px 10px; border: 1px solid var(--borde); border-radius: 999px; font-size: 13px; text-decoration: none; color: var(--tinta);

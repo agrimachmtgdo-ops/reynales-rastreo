@@ -163,17 +163,34 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
     lista = activas.filter((c) => (ver === 'sin' ? grupo(c) !== 'otra' : ver === 'mias' ? c.asignado_a === yo : ver === 'sinasignar' ? !c.asignado_a : true));
   }
   if (ia) lista = lista.filter((c) => (ia === 'urgentes' ? esUrgente(c) : ['cotizar', 'pedido'].includes(intencionDe(analisisVigente(c)) ?? '')));
+  // La búsqueda mira TODAS las conversaciones (activas y archivo), sin importar el filtro elegido:
+  // nombre de WhatsApp, número, cliente y nombre del contacto del cliente; sin distinguir tildes ni mayúsculas.
   if (q) {
     const digitos = q.replace(/\D/g, '');
-    lista = lista.filter((c) => (c.nombre_perfil ?? '').toLowerCase().includes(q) || (c.clientes?.nombre ?? '').toLowerCase().includes(q)
-      || (digitos.length >= 3 && (c.telefono ?? '').includes(digitos)));
+    const texto = q.replace(/[%_,()*.:]/g, ' ').trim();
+    const [{ data: clientesQ }, { data: contactosQ }] = await Promise.all([
+      texto.length >= 2 ? supabase.from('clientes').select('id').ilike('razon_social', `%${texto}%`).limit(50) : Promise.resolve({ data: [] }),
+      texto.length >= 2 ? supabase.from('clientes_contactos').select('telefono').ilike('nombre', `%${texto}%`).limit(50) : Promise.resolve({ data: [] }),
+    ]);
+    const idsCliente = ((clientesQ ?? []) as { id: string }[]).map((c) => c.id);
+    const telsContacto = ((contactosQ ?? []) as { telefono: string | null }[]).map((c) => (c.telefono ?? '').replace(/\D/g, '')).filter((t) => t.length >= 6);
+    const condiciones = [
+      texto.length >= 2 ? `nombre_perfil.ilike.*${texto}*` : null,
+      digitos.length >= 3 ? `telefono.like.*${digitos}*` : null,
+      idsCliente.length ? `cliente_id.in.(${idsCliente.join(',')})` : null,
+      ...telsContacto.map((t) => `telefono.like.*${t.slice(-8)}`),
+    ].filter(Boolean);
+    const { data: encontradas } = condiciones.length
+      ? await supabase.from('wa_conversaciones').select(COLUMNAS).or(condiciones.join(',')).limit(100)
+      : { data: [] };
+    lista = (encontradas ?? []) as unknown as Conversacion[];
   }
   const ultimaActividad = (c: Conversacion) => Math.max(Date.parse(c.ultimo_entrante_en ?? '') || 0, Date.parse(c.ultimo_saliente_en ?? '') || 0, Date.parse(c.creado_en));
   const ORDEN_GRUPO: Record<Grupo, number> = { responder: 0, pausada: 1, cerrada: 2, otra: 3 };
   lista.sort((a, b) => {
-    if (ver === 'sin' && grupo(a) !== grupo(b)) return ORDEN_GRUPO[grupo(a)] - ORDEN_GRUPO[grupo(b)];
+    if (ver === 'sin' && !q && grupo(a) !== grupo(b)) return ORDEN_GRUPO[grupo(a)] - ORDEN_GRUPO[grupo(b)];
     if (esUrgente(a) !== esUrgente(b)) return esUrgente(a) ? -1 : 1;
-    if (ver === 'sin' && grupo(a) === 'pausada') return Date.parse(a.pendiente_desde ?? '') - Date.parse(b.pendiente_desde ?? '');
+    if (ver === 'sin' && !q && grupo(a) === 'pausada') return Date.parse(a.pendiente_desde ?? '') - Date.parse(b.pendiente_desde ?? '');
     if (!!a.pendiente_desde !== !!b.pendiente_desde) return a.pendiente_desde ? -1 : 1;
     if (a.pendiente_desde && b.pendiente_desde) {
       if (cuentaMeta(a.tipo_contacto) !== cuentaMeta(b.tipo_contacto)) return cuentaMeta(a.tipo_contacto) ? -1 : 1;
@@ -439,25 +456,26 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
         {/* Lista */}
         <section className="wa-lista" aria-label="Conversaciones">
           <div className="wa-lista-arriba">
-            <form className="wa-buscar" action="/comercial/whatsapp">
-              {ver !== 'sin' && <input type="hidden" name="ver" value={ver} />}
-              {/* key: al cambiar de filtro el cuadro siempre muestra la búsqueda vigente (antes quedaba vacío y la búsqueda seguía filtrando). */}
-              <input key={q} type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Buscar nombre, número o cliente" aria-label="Buscar" />
+            <form className="wa-buscar" action="/comercial/whatsapp" role="search">
+              {/* key: al cambiar de filtro el cuadro siempre muestra la búsqueda vigente. */}
+              <input key={q} type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Buscar en todos los chats: nombre, número o cliente" aria-label="Buscar en todos los chats" />
+              <button type="submit" className="boton secundario">Buscar</button>
+              {q && <Link href={enlace({ q: null, c: null })} className="wa-buscar-quitar" aria-label="Quitar búsqueda">×</Link>}
             </form>
             {q && (
               <p className="wa-busqueda-activa">
-                Mostrando solo «{sp.q?.trim()}» · {lista.length} resultado{lista.length === 1 ? '' : 's'}
+                {lista.length ? `${lista.length} chat${lista.length === 1 ? '' : 's'} con «${sp.q?.trim()}» (en todas las conversaciones, también el archivo)` : `Ningún chat con «${sp.q?.trim()}». Pruebe con parte del nombre o los últimos dígitos del número.`}
                 <Link href={enlace({ q: null, c: null })}>Quitar búsqueda</Link>
               </p>
             )}
-            <nav className="wa-filtros" aria-label="Filtros">
+            {!q && <nav className="wa-filtros" aria-label="Filtros">
               {FILTROS.map((f) => (
                 <Link key={f} href={enlace({ ver: f, c: null })} className={f === ver ? 'activo' : undefined} aria-current={f === ver ? 'true' : undefined}>
                   {NOMBRE_FILTRO[f]}{f === 'sin' ? ` · ${pendientes.length}${enPausa.length ? ` + ${enPausa.length} en pausa` : ''}` : cuenta[f] != null ? ` · ${cuenta[f]}` : ''}
                 </Link>
               ))}
-            </nav>
-            {analisisDe.size > 0 && ver !== 'archivo' && (
+            </nav>}
+            {!q && analisisDe.size > 0 && ver !== 'archivo' && (
               <nav className="wa-filtros wa-filtros-ia" aria-label="Filtros del análisis">
                 <Link href={enlace({ ia: null, c: null })} className={!ia ? 'activo' : undefined}>Todo</Link>
                 <Link href={enlace({ ia: 'urgentes', c: null })} className={`rojo${ia === 'urgentes' ? ' activo' : ''}`}>Urgentes · {activas.filter(esUrgente).length}</Link>
@@ -483,7 +501,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               const an = analisisVigente(c);
               const urgente = esUrgente(c);
               const intencion = intencionDe(an);
-              const encabezado = ver === 'sin' && (i === 0 || grupo(mostradas[i - 1]!) !== g);
+              const encabezado = ver === 'sin' && !q && (i === 0 || grupo(mostradas[i - 1]!) !== g);
               const totalGrupo = g === 'responder' ? pendientes.length : g === 'pausada' ? enPausa.length : g === 'cerrada' ? cerradas.length : 0;
               return (
                 <li key={c.id}>
