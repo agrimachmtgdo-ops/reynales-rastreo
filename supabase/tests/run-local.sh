@@ -157,6 +157,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270524000100_metas_recepcion.sql ]] && continue
   [[ "$f" == *20270525000100_aflatoxina_opcional.sql ]] && continue
   [[ "$f" == *20270526000100_parada_inicio_libre.sql ]] && continue
+  # Control de despacho E1 se aplica al final, junto con sus pruebas (sus disparadores cambian el alta de camiones).
+  [[ "$f" == *20270625000100_control_despacho_e1.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -1406,4 +1408,11 @@ echo "→ ida y vuelta de la reversión del paso 2 de Nuevo pedido"
 "${PSQL[@]}" -d "$DB" -f revertir/20270623000100_pedidos_desde_cotizacion.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.vincular_pedido_cotizacion') is null and to_regproc('public.presentacion_codigo') is null and to_regprocedure('public.generar_pedido_cotizacion(uuid)') is not null and to_regprocedure('public.generar_pedido_cotizacion(uuid,date)') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'presentacion') and has_function_privilege('authenticated', 'public.generar_pedido_cotizacion(uuid)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270623000100_pedidos_desde_cotizacion.sql
+echo "→ Control de despacho · Entrega 1 (envío completo, dividir envío, solicitud automática)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270625000100_control_despacho_e1.sql
+"${PSQL[@]}" -d "$DB" -f tests/266_control_despacho_e1.sql
+echo "→ ida y vuelta de la reversión de la Entrega 1 de Control de despacho"
+"${PSQL[@]}" -d "$DB" -f revertir/20270625000100_control_despacho_e1.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.dividir_envio') is null and to_regproc('public.envios_con_cupo') is null and to_regprocedure('public.agregar_camion_solicitud(uuid,uuid,uuid)') is not null and to_regprocedure('public.agregar_camion_solicitud(uuid,uuid,uuid,text)') is null and not exists (select 1 from pg_trigger where tgname in ('asignaciones_envio_completo', 'asignaciones_solicitud_auto')) and has_function_privilege('authenticated', 'public.agregar_camion_solicitud(uuid,uuid,uuid)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270625000100_control_despacho_e1.sql
 echo "✔ Todas las pruebas pasaron"
