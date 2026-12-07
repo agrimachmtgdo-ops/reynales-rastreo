@@ -132,7 +132,7 @@ select pg_temp.verificar(pg_temp.error_de(format('select public.cerrar_envio_pes
 reset role;
 
 -- Registrar la balanza del camión 2 cierra el envío y el pedido.
-savepoint antes_balanza;
+begin;  -- se deshace al final: el mismo caso sigue abajo con el cierre de gerencia
 select pg_temp.como(:'log');
 set role authenticated;
 select public.registrar_balanza(:'a2', 'TK-252', null, null, 28.9) \g /dev/null
@@ -141,7 +141,7 @@ select pg_temp.verificar((select estado from public.programa_envios where id = :
   'con los dos tickets el envío queda «cumplido»');
 select pg_temp.verificar((select estado from public.pedidos where id = :'pa') = 'cumplido',
   'el pedido queda «cumplido» con 57,9 t pesadas de 58 (tolerancia 3 %)');
-rollback to savepoint antes_balanza;
+rollback;
 
 -- O gerencia lo cierra con peso previsto.
 select pg_temp.como(:'ger');
