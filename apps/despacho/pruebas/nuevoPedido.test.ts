@@ -34,3 +34,27 @@ test('pedidosParecidos: mismo cliente y producto, sin el propio', () => {
   assert.deepEqual(pedidosParecidos(lista, '', 'Harina Integral'), []);
   assert.deepEqual(pedidosParecidos(lista, 'c1', ''), []);
 });
+
+import { cotizacionesLibres, presentacionDeTexto } from '../src/lib/nuevoPedido.ts';
+
+test('presentacionDeTexto igual que la base', () => {
+  assert.equal(presentacionDeTexto('Sacos de 50 kg'), 'saco_50');
+  assert.equal(presentacionDeTexto('Sacos de 40 kg'), 'saco_40');
+  assert.equal(presentacionDeTexto('Granel'), 'granel');
+  assert.equal(presentacionDeTexto('Big bag 1.200 kg'), 'big_bag_1200');
+  assert.equal(presentacionDeTexto('saco_50'), 'saco_50');
+  assert.equal(presentacionDeTexto(''), null);
+  assert.equal(presentacionDeTexto('otra cosa'), null);
+});
+
+test('cotizacionesLibres: sin pedido vivo', () => {
+  const base = { cliente_id: 'c', incoterm: 'CPT', lugar: null, despacho_desde: null, despacho_hasta: null };
+  const l = (pedidoEstado: string | null) => ({ producto: 'H', toneladas: 10, presentacion: null, pedidoEstado });
+  const lista = [
+    { ...base, id: '1', codigo: '138/26', pedidoEstado: null, lineas: [l(null)] },
+    { ...base, id: '2', codigo: '139/26', pedidoEstado: 'confirmado', lineas: [l('confirmado')] },
+    { ...base, id: '3', codigo: '140/26', pedidoEstado: 'cancelado', lineas: [l('cancelado')] },
+    { ...base, id: '4', codigo: '141/26', pedidoEstado: null, lineas: [l(null), l('borrador')] },
+  ];
+  assert.deepEqual(cotizacionesLibres(lista).map((c) => c.codigo), ['138/26', '140/26']);
+});
