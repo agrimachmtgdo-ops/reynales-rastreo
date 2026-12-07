@@ -31,7 +31,8 @@ export interface RespuestaLote {
   /** Avisos de despacho sin confirmar (servidor con la entrega A4). */
   avisos?: AvisoServidor[];
   /** Despacho canceló el viaje: motivo para el chofer (servidor con M2). */
-  cierre?: { etapa: 'cancelado'; nota?: string | null };
+  /** M2: despacho canceló el viaje. M3b: cambió el chofer o pasó la carga a otro camión (reemplazado). */
+  cierre?: { etapa: 'cancelado' | 'reemplazado'; nota?: string | null };
 }
 
 // Si el servidor aún no tiene registrar_posiciones_v2, se usa la función anterior.
@@ -198,7 +199,7 @@ async function enviar(forzar: boolean): Promise<RespuestaLote | null> {
       ...(ultima ? { etapa: ultima.etapa, modoPeru: ultima.modo_peru, ultimoContacto: Date.now() } : {}),
       ...(ultima?.actualizacion_critica !== undefined ? { actualizacionCritica: ultima.actualizacion_critica } : {}),
       // APP-10: despacho canceló el viaje; la pantalla muestra el motivo.
-      ...(ultima?.cierre ? { cierre: { etapa: 'cancelado' as const, nota: ultima.cierre.nota ?? null, a: vigente } } : {}),
+      ...(ultima?.cierre ? { cierre: { etapa: ultima.cierre.etapa === 'reemplazado' ? 'reemplazado' as const : 'cancelado' as const, nota: ultima.cierre.nota ?? null, a: vigente } } : {}),
     });
     if (ultima && !ultima.rastrear && enCamino) {
       // El viaje se cerró desde despacho: se apaga el GPS (la cola que quede se sigue enviando).

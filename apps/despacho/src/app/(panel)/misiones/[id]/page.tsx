@@ -42,8 +42,9 @@ import { CLAVES_DESPACHO, claveDe, documentosFaltantes, nombreDocumento, TIPO_DO
 import {
   agregarCamion, agregarTransbordo, anularEnlaceSeguimiento, generarPinEnlace, atenderEmergencia, cambiarEtapaManual, crearEnlaceSeguimiento, crearInvitacion,
   editarMision, editarTramo, fijarAjusteCosto, fijarCostoViaje, fijarToneladasDeclaradas, registrarDocumentoDespacho, registrarLlegadaDestino, registrarPasoFrontera,
-  registrarRecepcionDespacho,
+  registrarRecepcionDespacho, cambiarCamion,
 } from '../acciones';
+import CambiarCamion from '@/componentes/CambiarCamion';
 import FormularioRecepcion from '@/componentes/FormularioRecepcion';
 
 const cifraEs = (v: unknown) => Math.round(Number(v)).toLocaleString('es-BO');
@@ -116,6 +117,12 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
     const estado = ({ no_coincide: 'no coincide con el colocado', roto: 'llegó roto o abierto', sin_precinto: 'no tenía precinto' } as Record<string, string>)[String(d.estado)] ?? String(d.estado);
     const esperados = Array.isArray(d.esperados) && d.esperados.length ? ` (se colocó ${(d.esperados as string[]).join(', ')})` : '';
     return `Alerta: ${donde} el precinto ${estado}${d.leido ? `: se lee «${String(d.leido)}»` : ''}${esperados}. Revise la carga.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'cambio_chofer') {
+    return `Despacho cambió el chofer (${String(d.choferes ?? '')}). Motivo: ${String(d.nota ?? '')}.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'cambio_camion') {
+    return `Despacho pasó la carga del camión ${String(d.placa_antes ?? '')} al ${String(d.placa_nueva ?? '')} (${String(d.choferes ?? '')}), precinto nuevo ${String(d.precinto_nuevo ?? '—')}. Motivo: ${String(d.nota ?? '')}.`;
   }
   if (e.tipo === 'nota' && d.motivo === 'llegada_transbordo') {
     return d.automatica ? 'El sistema detectó que el camión llegó al punto de transbordo.' : `${chofer} marcó «Llegué al transbordo» desde la app.`;
@@ -922,6 +929,15 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                 vigente={invitacionDe(a.id)}
               />
             </details>
+            {a.conductor_id && a.vehiculo_id && a.transportista_id && (
+              <details className="agregar">
+                <summary>Cambiar chofer o pasar la carga a otro camión</summary>
+                <FormularioAccion accion={cambiarCamion.bind(null, a.id, id)} boton="Guardar el cambio" claseBoton="boton secundario">
+                  <CambiarCamion catalogos={catalogos} transportistaActual={a.transportista_id} conductorActual={a.conductor_id}
+                    vehiculoActual={a.vehiculo_id} cargaCerrada={a.etapa !== 'programado'} />
+                </FormularioAccion>
+              </details>
+            )}
             <details className="agregar">
               <summary>Cambiar etapa a mano</summary>
               <FormularioAccion accion={cambiarEtapaManual.bind(null, a.id, id)} boton="Cambiar etapa" claseBoton="boton secundario" confirmarCierre>
