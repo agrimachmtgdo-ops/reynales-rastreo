@@ -68,10 +68,19 @@ function mensajePrioridad(m: string): string {
 }
 
 /** Guarda los envíos planificados del pedido (los confirmados no cambian aquí). */
-export async function guardarPrograma(pedido: string, envios: EnvioNuevo[]): Promise<{ ok: boolean; mensaje: string }> {
+export async function guardarPrograma(
+  pedido: string, envios: EnvioNuevo[], version: string | null = null, causaPlazo: string | null = null,
+): Promise<{ ok: boolean; mensaje: string; fueraPlazo?: boolean; cambioAjeno?: boolean }> {
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('guardar_programa', { p_pedido: pedido, p_envios: envios });
-  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  const args: Record<string, unknown> = { p_pedido: pedido, p_envios: envios };
+  if (version) args.p_version = version;
+  if (causaPlazo) args.p_causa_plazo = causaPlazo;
+  const { error } = await supabase.rpc('guardar_programa', args);
+  if (error) {
+    if (error.message.startsWith('FUERA_DE_PLAZO')) return { ok: false, fueraPlazo: true, mensaje: mensajeAmable(error.message) };
+    if (error.message.startsWith('PROGRAMA_CAMBIO')) return { ok: false, cambioAjeno: true, mensaje: mensajeAmable(error.message) };
+    return { ok: false, mensaje: mensajeAmable(error.message) };
+  }
   revalidatePath(`/pedidos/${pedido}`);
   revalidatePath('/pedidos');
   return { ok: true, mensaje: envios.length ? 'Programa guardado como planificado.' : 'Se quitaron los envíos planificados.' };
@@ -257,6 +266,7 @@ export async function cerrarPedido(id: string, _: Resultado | null, f: FormData)
 /** Traduce los errores técnicos más comunes a un mensaje que el usuario entiende. */
 function mensajeAmable(m: string): string {
   if (m.startsWith('FUERA_DE_PLAZO: ')) return m.slice('FUERA_DE_PLAZO: '.length).replace(/^./, (c) => c.toUpperCase());
+  if (m.startsWith('PROGRAMA_CAMBIO: ')) return m.slice('PROGRAMA_CAMBIO: '.length).replace(/^./, (c) => c.toUpperCase());
   if (m.includes('pedidos_oc_unica')) return 'Ya existe un pedido de este cliente con esa orden de compra.';
   if (m.includes('Could not find the function')) return 'Falta aplicar la migración de pedidos en Supabase.';
   return m;

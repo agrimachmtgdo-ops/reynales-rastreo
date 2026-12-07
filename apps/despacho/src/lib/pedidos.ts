@@ -142,13 +142,18 @@ const SIN_SALIR = new Set(['programado', 'cancelado']);
  * - Entregadas: sin transbordo, los camiones del tramo 1 entregados. Con transbordo, los del último tramo
  *   entregados (sus toneladas declaradas); el camión del tramo 1 que llegó a El Alto sigue «en camino».
  */
-export function resumenDespacho(toneladas: number, camionesNecesarios: number | null | undefined, camiones: CamionDespacho[]) {
+/**
+ * Avance de un envío. `tramosPlaneados` es el último tramo previsto del envío (2 con transbordo en El Alto):
+ * con transbordo, «entregado» se mide en el último tramo aunque sus camiones aún no estén asignados,
+ * para que la llegada del tramo 1 a El Alto no cuente como entrega al cliente.
+ */
+export function resumenDespacho(toneladas: number, camionesNecesarios: number | null | undefined, camiones: CamionDespacho[], tramosPlaneados = 1) {
   const programadas = Number(toneladas) || 0;
   const necesarios = Math.max(1, camionesNecesarios || Math.ceil(programadas / TONELADAS_POR_CAMION) || 1);
   const porCamion = programadas / necesarios;
   const tramoDe = (c: CamionDespacho) => Number(c.tramo ?? 1) || 1;
   const fabrica = camiones.filter((c) => tramoDe(c) === 1);
-  const ultimo = camiones.reduce((m, c) => (c.etapa === 'cancelado' ? m : Math.max(m, tramoDe(c))), 1);
+  const ultimo = camiones.reduce((m, c) => (c.etapa === 'cancelado' ? m : Math.max(m, tramoDe(c))), Math.max(1, Number(tramosPlaneados) || 1));
   const salidos = fabrica.filter((c) => !SIN_SALIR.has(c.etapa));
   const peso = (c: CamionDespacho) => (c.toneladas_cargadas != null ? Number(c.toneladas_cargadas) : porCamion);
   const enviadas = salidos.reduce((t, c) => t + peso(c), 0);
@@ -185,6 +190,8 @@ export interface EnvioAvance {
   numero: number;
   toneladas: number;
   camiones_necesarios: number | null;
+  /** Último tramo previsto (2 con transbordo); lo envía la página de seguimiento desde la Entrega 3. */
+  tramos?: number | null;
   camiones: (CamionDespacho & { balanza?: boolean })[];
 }
 
@@ -197,7 +204,7 @@ export function avancePedido(totalPedido: number, envios: EnvioAvance[]) {
   const porEnvio = envios.map((e) => ({
     numero: e.numero,
     ...resumenDespacho(Number(e.toneladas), e.camiones_necesarios,
-      e.camiones.map((c) => ({ ...c, ticket_balanza: c.balanza ? 'si' : null, peso_bruto_kg: null }))),
+      e.camiones.map((c) => ({ ...c, ticket_balanza: c.balanza ? 'si' : null, peso_bruto_kg: null })), e.tramos ?? 1),
   }));
   const entregado = Math.min(total, porEnvio.reduce((t, r) => t + r.entregadas, 0));
   const enCamino = Math.min(Math.max(0, total - entregado), porEnvio.reduce((t, r) => t + r.enCamino, 0));

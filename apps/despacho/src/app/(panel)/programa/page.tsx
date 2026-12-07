@@ -64,7 +64,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     camionesPorMision.set(c.mision_id, [...(camionesPorMision.get(c.mision_id) ?? []), c]);
   }
   const despachoDe = (f: FilaPrograma) =>
-    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, f.mision_id ? camionesPorMision.get(f.mision_id) ?? [] : []);
+    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, f.mision_id ? camionesPorMision.get(f.mision_id) ?? [] : [], f.transbordo ? 2 : 1);
   // Prioridad de despacho de cada pedido (urgente y alta van primero dentro de cada día de carga).
   const idsPedido = [...new Set(filas.map((f) => f.pedido_id))];
   const { data: prioData } = idsPedido.length
