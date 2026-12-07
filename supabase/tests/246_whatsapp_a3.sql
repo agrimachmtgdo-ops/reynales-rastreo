@@ -34,6 +34,10 @@ create temp table horario_antes as select valor from public.configuracion where 
 create temp table push_antes as select id from public.alarma_push;
 update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["08:00","18:00"]]'::jsonb) from generate_series(1, 7) d)
  where clave = 'whatsapp_horario';
+-- Aislar la prueba: los análisis que dejaron otras pruebas se corren 60 días atrás (según la hora en que corre
+-- la suite, alguno caía dentro del periodo de la noche y cambiaba las cifras). Se devuelven al final.
+create temp table analisis_antes as select id, hasta_momento from public.wa_analisis;
+update public.wa_analisis set hasta_momento = hasta_momento - interval '60 days' where id in (select id from analisis_antes);
 select desde, hasta from public.wa_resumen_periodo((now() at time zone 'America/La_Paz')::date) \gset
 select pg_temp.verificar(:'desde'::timestamptz < :'hasta'::timestamptz
                          and (:'desde'::timestamptz at time zone 'America/La_Paz')::time = '18:00', 'periodo: desde el último cierre de un día anterior');
@@ -114,4 +118,5 @@ delete from public.wa_analisis where conversacion_id in (:'c1', :'c2', :'c3', :'
 delete from public.wa_mensajes where conversacion_id in (:'c1', :'c2', :'c3', :'c4', :'c5', :'c6');
 delete from public.wa_conversaciones where id in (:'c1', :'c2', :'c3', :'c4', :'c5', :'c6');
 update public.configuracion set valor = (select valor from horario_antes) where clave = 'whatsapp_horario';
+update public.wa_analisis w set hasta_momento = a.hasta_momento from analisis_antes a where a.id = w.id;
 update public.usuarios set activo = false where id in (:'ger', :'com', :'otr', :'log');
