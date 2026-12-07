@@ -371,7 +371,7 @@ export default function TableroEnVivo({
             <IconoCampana activa={avisos} />
             <span className="texto-avisos">{avisos ? 'Avisos de sin señal activados' : 'Activar avisos de sin señal'}</span>
           </button>
-          <Link className="boton boton-crear-mision" href="/misiones/nueva">+ Crear misión</Link>
+          <Link className="boton boton-crear-mision" href="/programa" title="Las misiones se crean desde el envío confirmado del Programa">Programa de envíos</Link>
         </div>
       </div>
       {emergencias.length > 0 && (
@@ -476,7 +476,7 @@ export default function TableroEnVivo({
           {ordenadas.length === 0 && (
             <div style={{ padding: 12 }}>
               <p>No hay camiones en viaje.</p>
-              <Link className="boton" href="/misiones/nueva">Crear misión</Link>
+              <Link className="boton" href="/programa">Ir al Programa de envíos</Link>
             </div>
           )}
           {ordenadas.length > 0 && visibles.length === 0 && <p style={{ padding: 12 }}>{texto ? 'Ningún camión coincide con la búsqueda.' : 'Ningún camión en este grupo.'}</p>}

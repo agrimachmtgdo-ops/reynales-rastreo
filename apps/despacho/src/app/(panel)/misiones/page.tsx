@@ -4,6 +4,7 @@ import { ETAPAS, ETIQUETA_ETAPA } from '@reynales/shared';
 import { buscarMisiones, misionesActivas, POR_PAGINA, VISTAS_MISIONES, type FiltrosMisiones } from '@/lib/misiones';
 import { enTransbordo, formatoHora, haceCuanto } from '@/lib/tipos';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
+import { consultarPermisos } from '@/lib/permisosServidor';
 import { claveDe, estadoDocumentos } from '@/lib/documentos';
 import { formatoToneladas, inicialesCliente, plural, tono } from '@/lib/pedidos';
 
@@ -33,10 +34,11 @@ const faltanDocs = (docs: Docs | null | undefined, pais: string | undefined) =>
 export default async function PaginaMisiones({ searchParams }: { searchParams: Promise<FiltrosMisiones> }) {
   const filtros = await searchParams;
   const pagina = Math.max(1, Math.floor(Number(filtros.pagina) || 1));
-  const [{ filas: misiones, total, error }, productos, activas] = await Promise.all([
+  const [{ filas: misiones, total, error }, productos, activas, { data: permisos }] = await Promise.all([
     buscarMisiones(filtros, POR_PAGINA, (pagina - 1) * POR_PAGINA),
     cargarProductos(),
     misionesActivas(),
+    consultarPermisos(),
   ]);
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   if (error) return <div className="mensaje-error">{error}</div>;
@@ -75,7 +77,11 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
           <a className="enlace-plantilla" href={`/misiones/exportar${parametros ? `?${parametros}` : ''}`}>
             <Icono d="M12 3v12M7 10l5 5 5-5M5 21h14" />Exportar a Excel
           </a>
-          <Link className="boton" href="/misiones/nueva"><Icono d="M12 5v14M5 12h14" />Nueva misión</Link>
+          {permisos.editaOperacion && (
+            <Link className="boton secundario" href="/misiones/nueva" title="Viaje fuera del Programa (los de un pedido se crean desde Programa de envíos)">
+              <Icono d="M12 5v14M5 12h14" />Misión fuera del Programa
+            </Link>
+          )}
         </div>
       </div>
 
@@ -176,7 +182,7 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
                         <Link className="codigo-mision" href={`/misiones/${m.id}`}>{m.codigo}</Link>
                         {m.envio?.pedido
                           ? <span className="sub-celda"><Link href={`/programa/${m.envio.id}`}>{m.envio.pedido.codigo} · envío {m.envio.numero}</Link></span>
-                          : <span className="sub-celda">Sin pedido</span>}
+                          : <span className="chip-mision m-dorado" title="Creada a mano, sin envío del Programa: no cuenta en el saldo del pedido">Fuera de programa</span>}
                         <span className="sub-celda">Creada {formatoHora(m.creado_en)}</span>
                       </td>
                       <td data-etiqueta="Cliente y destino">

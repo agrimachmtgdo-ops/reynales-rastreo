@@ -259,7 +259,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const { data: mision } = await supabase
     .from('misiones')
     .select(`id, codigo, etapa, factura, guia, dex, tipo_carga, producto_id, tonelaje_objetivo, telefono_coordinador, notas, entrega_comprometida, envio_id, destino_id,
-             cliente:clientes(razon_social, pais, whatsapp),
+             cliente:clientes(razon_social, pais, whatsapp), envio:programa_envios(estado),
              origen:ubicaciones!misiones_origen_id_fkey(nombre),
              destino:ubicaciones!misiones_destino_id_fkey(nombre, pais, lat, lon)`)
     .eq('id', id)
@@ -474,7 +474,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const m = mision as unknown as {
     codigo: string; etapa: Etapa; factura: string | null; guia: string | null; dex: string | null;
     tipo_carga: string | null; producto_id: string | null; tonelaje_objetivo: number | null; telefono_coordinador: string | null; notas: string | null;
-    entrega_comprometida: string | null; envio_id: string | null;
+    entrega_comprometida: string | null; envio_id: string | null; envio: { estado: string } | null;
     cliente: { razon_social: string; pais: string; whatsapp: string | null } | null; origen: { nombre: string } | null; destino: { nombre: string; pais: string; lat: number; lon: number } | null;
   };
   const puntoDestino: [number, number] | null = m.destino ? [m.destino.lat, m.destino.lon] : null;
@@ -520,8 +520,10 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const fabricaActivos = asignaciones.filter((a) => (a.tramo ?? 1) === 1 && a.etapa !== 'cancelado');
   const tnPesadas = fabricaActivos.filter((a) => pesadoEnFabrica(a.id)).reduce((t, a) => t + (a.toneladas_cargadas ?? 0), 0);
   const camionesPesados = fabricaActivos.filter((a) => pesadoEnFabrica(a.id)).length;
-  const puedeAgregarTransbordo = ultimoTramo < 3 && m.etapa !== 'entregado' && m.etapa !== 'cancelado'
+  const puedeAgregarTransbordo = permisos.editaOperacion && ultimoTramo < 3 && m.etapa !== 'entregado' && m.etapa !== 'cancelado'
     && !asignaciones.some((a) => (a.tramo ?? 1) === ultimoTramo && a.etapa === 'entregado');
+  // Un envío del Programa aún abierto admite más camiones aunque los primeros ya hayan entregado (la base lo valida).
+  const envioAbierto = !!m.envio && m.envio.estado !== 'cumplido' && m.envio.estado !== 'cancelado' && m.etapa !== 'cancelado';
   const sugerirTransbordo = puedeAgregarTransbordo && ultimoTramo === 1 && m.destino?.pais === 'PE';
 
   const tarjetaCamion = (a: AsignacionEnVivo, i: number, lista: AsignacionEnVivo[]) => {
@@ -721,7 +723,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             </FormularioAccion>
           </div>
         )}
-        {(a.tramo ?? 1) > 1 && a.etapa !== 'cancelado' && (
+        {(a.tramo ?? 1) > 1 && a.etapa !== 'cancelado' && permisos.editaOperacion && (
           <details className="agregar no-imprimir">
             <summary>Toneladas declaradas de este camión</summary>
             <FormularioAccion accion={fijarToneladasDeclaradas.bind(null, a.id, id)} boton="Guardar toneladas" claseBoton="boton secundario">
@@ -869,7 +871,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             </FormularioAccion>
           </details>
         )}
-        {!cerrada && (
+        {!cerrada && permisos.editaOperacion && (
           <div className="acciones-camion no-imprimir">
             <details className="agregar" open={!invitacionDe(a.id) && a.etapa === 'programado'}>
               <summary>Acceso del chofer (código y QR)</summary>
@@ -941,6 +943,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
         {m.telefono_coordinador && <p style={{ fontSize: 14 }}>Coordinador: {m.telefono_coordinador}</p>}
         {m.entrega_comprometida && <p style={{ fontSize: 14 }}>Entrega comprometida: {formatoHora(m.entrega_comprometida)}</p>}
         {m.notas && <p style={{ fontSize: 14 }}>Notas: {m.notas}</p>}
+        {permisos.editaOperacion && (
         <details className="agregar no-imprimir" style={{ marginBottom: 12 }}>
           <summary>Editar datos de la misión</summary>
           <FormularioAccion accion={editarMision.bind(null, id)} boton="Guardar cambios">
@@ -956,6 +959,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             <label>Notas<textarea name="notas" rows={2} defaultValue={m.notas ?? ''} /></label>
           </FormularioAccion>
         </details>
+        )}
         <BarraEtapas etapa={m.etapa} destinoPais={m.destino?.pais} horas={horasEtapa} />
         <MapaMision asignaciones={asignaciones} recorridos={recorridos} tramos={tramosMapa} rutas={rutaMision.rutas} avance={rutaMision.avance} />
       </section>
@@ -1022,7 +1026,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                   <div className="camiones-tramo">
                     {delTramo.map(tarjetaCamion)}
                   </div>
-                  {(ultimoTramo === 1 || abierto) && (
+                  {permisos.editaOperacion && (abierto || (n === 1 && ultimoTramo === 1 && envioAbierto)) && (
                     <div className="acciones-tramo no-imprimir">
                       <details className="agregar panel-nuevo" open={delTramo.length === 0 && n === 1}>
                         <summary>
@@ -1104,7 +1108,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
         </ol>
       </section>
 
-      {m.etapa !== 'cancelado' && (
+      {m.etapa !== 'cancelado' && permisos.editaOperacion && (
         <section className="tarjeta no-imprimir">
           <h2>Seguimiento para el cliente</h2>
           <EnlaceCliente
@@ -1123,7 +1127,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
         <h2>Documentos</h2>
         {expediente && <ExpedienteEnvio items={expediente} />}
         <ListaDocumentos documentos={documentos} />
-        {m.etapa !== 'cancelado' && (
+        {m.etapa !== 'cancelado' && permisos.editaOperacion && (
           <details className="agregar" style={{ marginTop: 12 }}>
             <summary>+ Subir documento</summary>
             <SubirDocumento
