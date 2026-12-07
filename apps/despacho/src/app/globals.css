@@ -7868,3 +7868,17 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .wa-bandeja:not(.con-conversacion) .wa-conversacion { display: none; }
   .wa-mas[open] > div { width: min(340px, 90vw); }
 }
+
+/* Bandeja v2 ordenada (revisión 2026-12-07): banda única, botones con su peso, automáticos y ficha del transportista. */
+.wa-banda-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wa-chip-espera { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: #efe9df; color: #5a371b; white-space: nowrap; }
+.wa-chip-espera.rojo { background: #fdecea; color: var(--rojo); }
+.wa-banda-meta { flex: 1; min-width: 160px; font-size: 12px; color: var(--gris); }
+.wa-banda-linea .wa-corregir > summary { font-size: 12px; font-weight: 700; color: var(--verde-oscuro); cursor: pointer; }
+.wa-banda-linea .wa-corregir[open] { flex-basis: 100%; }
+.wa-sin-respuesta.discreto > summary { border-color: transparent; color: var(--gris); padding: 0 8px; }
+.wa-burbuja.automatica { background: #f6f3ee; border-style: dashed; border-color: #d8cfc2; }
+.wa-burbuja-auto { display: block; font-size: 12px; font-weight: 700; color: var(--gris); margin-bottom: 2px; }
+.wa-sugerido-transp { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wa-sugerido-transp span { display: flex; flex-direction: column; }
+.wa-sugerido-transp small { font-size: 12px; color: var(--gris); }

@@ -56,3 +56,29 @@ export const GRUPOS_IA: { id: GrupoIA; intenciones: string[]; filtro: string; un
 ];
 export const grupoDeIntencion = (i: string | null | undefined): GrupoIA | null => GRUPOS_IA.find((g) => i && g.intenciones.includes(i))?.id ?? null;
 export const esGrupoIA = (v: string | undefined): v is GrupoIA => GRUPOS_IA.some((g) => g.id === v);
+
+/**
+ * Orden de la lista (una sola regla, pedida por Ronald):
+ * - Arriba y fijas: urgentes y vencidas (pasaron el aviso con el local abierto).
+ * - «Por atender», «Mías» y «Sin asignar» (modo «espera»): la que más espera, primero
+ *   (más minutos laborales; a igual tiempo, la que empezó a esperar antes).
+ * - «Todas», «Archivo» y la búsqueda (modo «llegada»): lo último que llegó, arriba.
+ */
+export interface FilaOrden {
+  pendiente_desde: string | null; ultimo_entrante_en: string | null; ultimo_saliente_en: string | null; creado_en: string;
+  minutos: number; urgente: boolean; vencida: boolean;
+}
+const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) || 0 : 0);
+export function compararFilas(modo: 'espera' | 'llegada') {
+  return (a: FilaOrden, b: FilaOrden): number => {
+    if (a.urgente !== b.urgente) return a.urgente ? -1 : 1;
+    if (a.vencida !== b.vencida) return a.vencida ? -1 : 1;
+    if (modo === 'espera') {
+      if (!!a.pendiente_desde !== !!b.pendiente_desde) return a.pendiente_desde ? -1 : 1;
+      if (a.minutos !== b.minutos) return b.minutos - a.minutos;
+      if (a.pendiente_desde && b.pendiente_desde) return ms(a.pendiente_desde) - ms(b.pendiente_desde);
+    }
+    const llegada = (f: FilaOrden) => ms(f.ultimo_entrante_en) || Math.max(ms(f.ultimo_saliente_en), ms(f.creado_en));
+    return llegada(b) - llegada(a);
+  };
+}
