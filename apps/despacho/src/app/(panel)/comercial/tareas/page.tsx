@@ -87,11 +87,14 @@ export default async function PaginaTareas({ searchParams }: { searchParams: Pro
         <div className="tar-texto">
           <strong>{t.titulo}</strong>
           {cerrada
-            ? <small>{t.estado === 'hecha' ? '✓ ' : 'Cancelada: '}{t.resultado}</small>
+            ? (t.cerrada_sola
+              ? <small><span className="tar-automatica">Automática</span> Cerrada sola{t.hecha_en ? ` · ${horaLaPaz(t.hecha_en)}` : ''} · {(t.resultado ?? '').replace(/^Cerrada sola: /, '')}</small>
+              : <small>{t.estado === 'hecha' ? '✓ ' : 'Cancelada: '}{t.resultado}</small>)
             : (
               <small>
                 {ligas(t).map((l, i) => <span key={i}>{i > 0 && ' · '}{l.href ? <Link href={l.href}>{l.texto}</Link> : l.texto}</span>)}
                 {t.origen === 'cotizacion' && <span className="tar-origen"> · de la cotización</span>}
+                {t.origen === 'sistema' && <span className="tar-origen"> · creada por el sistema</span>}
                 {t.detalle && <span className="gris"> · {t.detalle}</span>}
               </small>
             )}

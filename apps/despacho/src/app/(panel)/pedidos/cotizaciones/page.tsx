@@ -7,7 +7,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { formatoFecha, formatoToneladas, inicialesCliente, plural, tono } from '@/lib/pedidos';
 import { dinero } from '@/lib/comercial';
-import { codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MOTIVOS_PERDIDA, precioNeto, type Cotizacion, type EstadoCotizacion } from '@/lib/cotizaciones';
+import { codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, nombreMotivoPerdida, precioNeto, type Cotizacion, type EstadoCotizacion } from '@/lib/cotizaciones';
 import { generarPedidoCotizacion } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -221,7 +221,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                         <span className="texto-aprobada"><strong>Aprobada el {formatoFecha(c.aprobada_en?.slice(0, 10) ?? '')}</strong>
                           <span className="sub-celda">{c.pedido_id ? 'Pedido generado' : c.aprobacion_tipo === 'telefono' ? 'Aprobó por teléfono' : c.aprobacion_tipo === 'whatsapp' ? 'Aprobó por WhatsApp' : 'Con constancia'}</span></span>
                       ) : e === 'perdida' ? (
-                        <span>Motivo: {MOTIVOS_PERDIDA.find((m) => m.id === c.perdida_motivo)?.nombre.toLowerCase() ?? '—'}
+                        <span>Motivo: {nombreMotivoPerdida(c.perdida_motivo)?.toLowerCase() ?? '—'}
                           {c.perdida_detalle && <span className="sub-celda">{c.perdida_detalle}</span>}</span>
                       ) : e === 'vencida' ? (
                         <span>Venció el {formatoFecha(c.vence_el)}<span className="sub-celda">Cree una nueva versión para reactivarla</span></span>
