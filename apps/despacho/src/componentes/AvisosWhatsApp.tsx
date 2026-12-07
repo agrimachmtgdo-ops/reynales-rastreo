@@ -7,7 +7,7 @@ import { alertaVista } from '@/app/(panel)/comercial/whatsapp/acciones';
 
 type Alerta = {
   id: number;
-  nivel: 'aviso' | 'escalada';
+  nivel: 'aviso' | 'escalada' | 'gerencia';
   conversacion_id: string;
   visto_en: string | null;
   wa_conversaciones: { nombre_perfil: string | null; telefono: string | null } | null;
@@ -35,7 +35,7 @@ export function sonar(escalada: boolean) {
 
 /**
  * Avisos de WhatsApp en todo el panel (W2b): cada 30 segundos lee los avisos abiertos de la persona
- * (15 min a quien atiende, 45 min escalada). Lo nuevo suena y, si se permitió, sale como notificación
+ * (aviso a quien atiende, escalada a la suplente del día y luego a quien se eligió). Lo nuevo suena y, si se permitió, sale como notificación
  * del navegador. Solo mientras el panel está abierto: no hay avisos al celular.
  */
 export default function AvisosWhatsApp({ usuario }: { usuario: string }) {
@@ -59,8 +59,9 @@ export default function AvisosWhatsApp({ usuario }: { usuario: string }) {
     for (const a of lista.filter((x) => !x.visto_en && !avisadas.current.has(x.id))) {
       avisadas.current.add(a.id);
       const quien = a.wa_conversaciones?.nombre_perfil || (a.wa_conversaciones?.telefono ? `+${a.wa_conversaciones.telefono}` : 'Un contacto');
-      const titulo = a.nivel === 'escalada' ? 'WhatsApp: conversación escalada (45 min)' : 'WhatsApp: 15 min sin responder';
-      sonar(a.nivel === 'escalada');
+      const esc = a.nivel !== 'aviso';
+      const titulo = esc ? 'WhatsApp: conversación escalada a usted' : 'WhatsApp: espera respuesta';
+      sonar(esc);
       if ('Notification' in window && Notification.permission === 'granted') {
         try {
           const n = new Notification(titulo, { body: `${quien} espera respuesta.`, tag: `wa-${a.id}`, icon: '/iconos/icono-192.png' });
@@ -79,7 +80,7 @@ export default function AvisosWhatsApp({ usuario }: { usuario: string }) {
   }, [leer]);
 
   if (alertas.length === 0) return null;
-  const escaladas = alertas.filter((a) => a.nivel === 'escalada').length;
+  const escaladas = alertas.filter((a) => a.nivel !== 'aviso').length;
   const enBandeja = ruta.startsWith('/comercial/whatsapp');
   const primera = alertas[0]!;
   return (
@@ -87,7 +88,7 @@ export default function AvisosWhatsApp({ usuario }: { usuario: string }) {
       <span className="wa-aviso-punto" aria-hidden="true" />
       <span>
         WhatsApp: {alertas.length === 1 ? '1 conversación espera' : `${alertas.length} conversaciones esperan`} respuesta
-        {escaladas ? ` · ${escaladas} escalada${escaladas > 1 ? 's' : ''} a usted (45 min)` : ' (15 min)'}.
+        {escaladas ? ` · ${escaladas} escalada${escaladas > 1 ? 's' : ''} a usted` : ''}.
       </span>
       {!enBandeja && <Link href={`/comercial/whatsapp?c=${primera.conversacion_id}`}>Ver</Link>}
       {permiso === 'default' && (
