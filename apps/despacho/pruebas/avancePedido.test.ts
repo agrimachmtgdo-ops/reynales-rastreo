@@ -100,3 +100,38 @@ test('camión sin peso: se estima con las toneladas del envío entre los camione
   assert.equal(r.sinPeso, 1);
   assert.equal(r.estimados, 1);
 });
+
+test('Programa E1: «Enviadas» separa toneladas pesadas en balanza de las previstas', () => {
+  const previsto = { etapa: 'en_ruta', tramo: 1, toneladas_cargadas: 29, toneladas_declaradas: null, ticket_balanza: null, peso_bruto_kg: null };
+  const d = resumenDespacho(58, 2, [pesado(28.9), previsto]);
+  assert.equal(d.enviadas, 57.9);
+  assert.equal(d.tnPesadas, 28.9);
+  assert.equal(d.tnEstimadas, 29);
+  assert.equal(d.estimados, 1);
+});
+
+// Programa E3 (A8): con transbordo previsto, la llegada del tramo 1 a El Alto no es «entregado».
+test('transbordo previsto sin camiones del tramo 2: el tramo 1 en El Alto no cuenta como entregado', () => {
+  const r = resumenDespacho(29, 1, [pesado(29, 'entregado', 1)], 2);
+  assert.equal(r.enviadas, 29);
+  assert.equal(r.entregadas, 0);
+  assert.equal(r.enCamino, 29);
+  assert.equal(r.conTransbordo, true);
+});
+test('sin transbordo previsto, el tramo 1 entregado sí es entregado', () => {
+  const r = resumenDespacho(29, 1, [pesado(29, 'entregado', 1)]);
+  assert.equal(r.entregadas, 29);
+});
+test('transbordo previsto y tramo 2 entregado: cuenta lo declarado del último tramo', () => {
+  const r = resumenDespacho(29, 1, [pesado(29, 'entregado', 1), { ...pesado(0, 'entregado', 2), toneladas_cargadas: null, toneladas_declaradas: 28.5 }], 2);
+  assert.equal(r.entregadas, 28.5);
+});
+
+test('tolerancia del pedido: con 10 % del contrato, 95 t de 100 t no queda vencido; con 3 % general, sí', () => {
+  const env = [envio(1, 100, '2026-11-20', '2026-11-25', [pesado(29, 'entregado'), pesado(29, 'entregado'), pesado(29, 'entregado'), pesado(8, 'entregado')], 4, 'pendiente')];
+  const con10 = calcularPedido(pedido({ toneladas: 100, tolerancia_pct: 10, entrega_hasta: '2026-11-30', envios: env }), HOY);
+  const general = calcularPedido(pedido({ toneladas: 100, entrega_hasta: '2026-11-30', envios: env }), HOY);
+  assert.equal(con10.saldo, 5);
+  assert.ok(!con10.riesgos.some((r) => r.startsWith('Fecha límite vencida')));
+  assert.ok(general.riesgos.some((r) => r.startsWith('Fecha límite vencida')));
+});

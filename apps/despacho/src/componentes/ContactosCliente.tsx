@@ -1,5 +1,6 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import CampoTelefonoContacto from '@/componentes/CampoTelefonoContacto';
 import { telefonoLegible } from '@/lib/prospectos';
 import { guardarContactoCliente, quitarContactoCliente } from '@/app/(panel)/catalogos/contactos';
 
@@ -20,7 +21,7 @@ export default async function ContactosCliente({ clienteId }: { clienteId: strin
   return (
     <section className="contactos-cliente">
       <h3>Contactos</h3>
-      <p className="ayuda">Si uno de estos números escribe por WhatsApp, la conversación se une sola a este cliente y va a su comercial.</p>
+      <p className="ayuda">Los teléfonos de WhatsApp del cliente se guardan solo aquí. Si uno de estos números escribe, la conversación se une sola a este cliente y va a su comercial. Un número puede ser contacto de un solo cliente.</p>
       {contactos.length === 0 ? <p className="ayuda">Sin contactos todavía.</p> : (
         <ul className="pros-contactos">
           {contactos.map((c) => (
@@ -49,7 +50,7 @@ export default async function ContactosCliente({ clienteId }: { clienteId: strin
               <label>Cargo<input name="cargo" maxLength={60} /></label>
             </div>
             <div className="pros-renglon">
-              <label>Teléfono o WhatsApp<input name="telefono" inputMode="tel" maxLength={25} placeholder="+591 71234567" /></label>
+              <CampoTelefonoContacto />
               <label className="ancho">Correo<input name="correo" type="email" maxLength={120} /></label>
             </div>
             <label className="pros-check"><input type="checkbox" name="principal" value="si" /> Contacto principal</label>

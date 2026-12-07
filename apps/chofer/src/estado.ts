@@ -22,8 +22,16 @@ export interface EstadoRastreo {
   viaje: Viaje | null;
   /** El servidor pide bajar la actualización aunque sea con datos móviles (solo entre viajes). */
   actualizacionCritica: boolean;
-  /** Aviso de emergencia que no se pudo enviar: lo reintenta también la tarea en segundo plano. */
-  emergenciaPendiente: { motivo: string; lat: number | null; lon: number | null; t: number } | null;
+  /** Aviso de emergencia que no se pudo enviar: lo reintenta también la tarea en segundo plano. a = su viaje. */
+  emergenciaPendiente: { motivo: string; lat: number | null; lon: number | null; t: number; a?: string } | null;
+  /** Entrega confirmada sin señal: se envía después con la hora en que el chofer la confirmó (M2). */
+  entregaPendiente: EntregaPendiente | null;
+  /** Última respuesta del servidor para el viaje vigente (con o sin puntos): marca la señal de vida (M2). */
+  ultimoContacto: number;
+  /** Despacho canceló el viaje: motivo para mostrarlo al chofer (M2). */
+  cierre: { etapa: 'cancelado'; nota: string | null; a: string } | null;
+  /** Mensaje para el chofer en la pantalla de inicio (por ejemplo, una entrega que el servidor rechazó). */
+  avisoChofer: string | null;
   /** Avisos de despacho recibidos en este viaje (entrega A4). */
   avisos: AvisoDespacho[];
   /** Confirmaciones por enviar al servidor (sirven sin señal: se envían después). */
@@ -36,6 +44,8 @@ export interface EstadoRastreo {
   avisoBateria: number | null;
   /** Ya se avisó en este viaje que el ahorro de batería volvió a activarse. */
   avisoAhorro: boolean;
+  /** M3a: viaje entregado en el transbordo cuyo conteo el chofer aún no revisó (Conforme / No conforme). */
+  recepcionPorRevisar: string | null;
 }
 
 export interface AvisoDespacho {
@@ -43,6 +53,17 @@ export interface AvisoDespacho {
   texto: string;
   creado_en: string;
   entendido: boolean;
+}
+
+export interface EntregaPendiente {
+  /** Viaje (asignación) entregado. */
+  a: string;
+  datos: Record<string, unknown>;
+  /** Fotos de la entrega (ruta en el almacenamiento y copia local): se encolan al registrarse la entrega. */
+  fotos: { ruta: string; archivo: string }[];
+  /** Fotos tomadas fuera de Bolivia: se suben solo con Wi-Fi o de vuelta en Bolivia. */
+  soloWifi: boolean;
+  t: number;
 }
 
 export type MotivoDemora = 'bloqueo' | 'control' | 'falla' | 'clima' | 'otro';
@@ -55,6 +76,8 @@ export interface DemoraPendiente {
   /** Foto tomada con la cámara (nombre en el almacenamiento y copia local): se sube solo después de que el aviso llegue. */
   foto: { nombre: string; archivo: string } | null;
   t: number;
+  /** Viaje al que pertenece el aviso (desde M2; antes se enviaba al viaje vigente). */
+  a?: string;
 }
 
 const CLAVE = 'estado_rastreo_v1';
@@ -72,9 +95,14 @@ const INICIAL: EstadoRastreo = {
   viaje: null,
   actualizacionCritica: false,
   emergenciaPendiente: null,
+  entregaPendiente: null,
+  ultimoContacto: 0,
+  cierre: null,
+  avisoChofer: null,
   demorasPendientes: [],
   avisoBateria: null,
   avisoAhorro: false,
+  recepcionPorRevisar: null,
   avisoLlegada: null,
   avisos: [],
   avisosPorConfirmar: { recibidos: [], entendidos: [] },
@@ -109,11 +137,26 @@ export function guardarEstado(cambios: Partial<EstadoRastreo>): Promise<EstadoRa
 /**
  * Empieza un viaje nuevo en este teléfono. Los puntos sin enviar del viaje anterior
  * se conservan en la cola, marcados con su propio viaje, y se envían a ese viaje.
+ * También se conservan la entrega, la emergencia y las demoras que quedaron sin enviar:
+ * cada una lleva su viaje (M2, APP-7).
  */
 export function reiniciarEstado(asignacionId: string | null, etapa: Etapa | null, viaje: Viaje | null = null) {
   return enOrden(async () => {
     const actual = await leerEstado();
-    // La actualización crítica pendiente se conserva entre viajes.
-    await Storage.setItem(CLAVE, JSON.stringify({ ...INICIAL, asignacionId, etapa, viaje, actualizacionCritica: actual.actualizacionCritica }));
+    const anterior = actual.asignacionId;
+    const conViaje = <T extends { a?: string }>(x: T): T => ({ ...x, a: x.a ?? anterior ?? undefined });
+    await Storage.setItem(CLAVE, JSON.stringify({
+      ...INICIAL,
+      asignacionId,
+      etapa,
+      viaje,
+      // La actualización crítica pendiente se conserva entre viajes.
+      actualizacionCritica: actual.actualizacionCritica,
+      entregaPendiente: actual.entregaPendiente,
+      avisoChofer: actual.avisoChofer,
+      recepcionPorRevisar: actual.recepcionPorRevisar,
+      emergenciaPendiente: actual.emergenciaPendiente ? conViaje(actual.emergenciaPendiente) : null,
+      demorasPendientes: actual.demorasPendientes.map(conViaje),
+    }));
   });
 }

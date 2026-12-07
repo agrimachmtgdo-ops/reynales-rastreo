@@ -394,7 +394,7 @@ Alcance elegido por Ronald el 2026-12-06, después del informe «¿el A3 duplica
 
 ## Entrega 1 «Avisos confiables» (2026-12-07)
 
-Migración `20270607000100_whatsapp_avisos_confiables` (reversión en `supabase/revertir/`, prueba `247`).
+Migración `20270620000100_whatsapp_avisos_confiables` (reversión en `supabase/revertir/`, prueba `261`).
 
 - **Quién recibe fuera de horario** (Reglas de atención → Avisos): lista con casillas (`whatsapp_avisos.reciben`, al inicio solo Ronald). La misma lista recibe el resumen de las 7:30 y las alarmas de la IA. Antes iba a todo gerencia/administración y, por `alarmas_suena_a`, a un administrador no le llegaba.
 - **Una sola escalada**: `whatsapp_escalar_min` (30) para bandeja y celular. A los N min pasa a la suplente del día (pareja de turno), a los 2·N a «Después pasa a» (`whatsapp_escalar_a`, Ronald). `wa_alertas.nivel` suma `gerencia`.

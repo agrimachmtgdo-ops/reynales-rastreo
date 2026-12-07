@@ -64,6 +64,7 @@ export default function FormularioNuevaMision({
   const [arrastrando, setArrastrando] = useState(false);
   const [pedirFacturaIgual, setPedirFacturaIgual] = useState(false);
   const [resumen, setResumen] = useState<Resumen>(RESUMEN_VACIO);
+  const [claveAlta] = useState(() => crypto.randomUUID());
   useErrorCampo(formulario, estado);
 
   /** Lee el formulario para el resumen lateral (después de que React vuelva a dibujar los campos dependientes). */
@@ -190,6 +191,8 @@ export default function FormularioNuevaMision({
       }}
     >
       <div className="campos-pedido">
+      {/* Clave del formulario: si se envía dos veces, la base devuelve la misma misión. */}
+      <input type="hidden" name="clave_alta" value={claveAlta} />
       {estado && !(estado.ok && creada) && (
         <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>
       )}

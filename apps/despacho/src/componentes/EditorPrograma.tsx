@@ -1,8 +1,9 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
 import { Req } from './Obligatorio';
 import { confirmarPrograma, guardarPrograma, type EnvioNuevo } from '@/app/(panel)/pedidos/acciones';
+import { leerNumero } from '@/lib/numeros';
 import { dividirEnCamiones, formatoToneladas, plural, sumarDias, TOLERANCIA, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 
 interface Fila { clave: number; toneladas: string; entrega: string; carga: string }
@@ -13,8 +14,16 @@ interface Fila { clave: number; toneladas: string; entrega: string; carga: strin
  * «Repartir en envíos» arma las filas para lo que falta programar; después se ajustan una por una.
  */
 export default function EditorPrograma({
-  pedido, toneladasPedido, toneladasConfirmadas, numeroInicial, planificados, sugerirDesde, pedidoConfirmado,
+  pedido, toneladasPedido, toneladasConfirmadas, numeroInicial, planificados, sugerirDesde, pedidoConfirmado, version, cliente, entregaHasta, tolerancia = TOLERANCIA,
 }: {
+  /** Tolerancia del pedido (fracción: 0,03 = 3 %), la del contrato o la cotización. */
+  tolerancia?: number;
+  /** Para el resumen al confirmar: «Se comprometen N envíos ante …». */
+  cliente?: string;
+  /** Fecha límite del pedido: el resumen marca los envíos que la pasan. */
+  entregaHasta?: string | null;
+  /** Versión del pedido que vio el editor (actualizado_en): si otra persona guarda antes, no se pisa. */
+  version?: string | null;
   /** El programa solo se confirma cuando el pedido ya está confirmado. */
   pedidoConfirmado: boolean;
   pedido: string;
@@ -40,20 +49,31 @@ export default function EditorPrograma({
   const [porEnvio, setPorEnvio] = useState(String(TONELADAS_POR_CAMION * 5));
   const [desde, setDesde] = useState(sugerirDesde);
   const [cadaDias, setCadaDias] = useState('7');
+  /** Causa cuando un envío queda después de la fecha límite del pedido (se pide, no se bloquea). */
+  const [pideCausa, setPideCausa] = useState(false);
+  const [causaPlazo, setCausaPlazo] = useState('');
+  const [cambioAjeno, setCambioAjeno] = useState(false);
+  /** Resumen antes de confirmar el programa (M6): qué se compromete ante el cliente. */
+  const [revisando, setRevisando] = useState(false);
+  // Aviso al salir con cambios sin guardar (B6).
+  useEffect(() => {
+    if (!cambiado) return;
+    const avisar = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', avisar);
+    return () => window.removeEventListener('beforeunload', avisar);
+  }, [cambiado]);
 
-  const numero = (t: string) => Number(t.replace(',', '.'));
+  const numero = (t: string) => leerNumero(t) ?? NaN;
   const planificadas = filas.reduce((s, f) => s + (numero(f.toneladas) > 0 ? numero(f.toneladas) : 0), 0);
   const programado = toneladasConfirmadas + planificadas;
   const falta = Math.round((toneladasPedido - programado) * 100) / 100;
-  const excede = programado > toneladasPedido * (1 + TOLERANCIA) + 1e-9;
+  const excede = programado > toneladasPedido * (1 + tolerancia) + 1e-9;
   const pct = (t: number) => `${Math.min(100, (t / toneladasPedido) * 100)}%`;
 
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
-  const camionesDe = (t: number) => Math.max(1, Math.ceil(t / (TONELADAS_POR_CAMION * 1.05)));
-  /** Avisos que no impiden guardar: fechas pasadas o una carga muy anticipada (posible error de mes). */
+  const camionesDe = (t: number) => Math.max(1, Math.ceil(t / TONELADAS_POR_CAMION - 1e-9));
+  /** Avisos que no impiden guardar: una carga muy anticipada (posible error de mes). Las fechas pasadas son error. */
   function avisosDe(f: Fila): string | null {
-    if (f.entrega && f.entrega < hoy) return 'La fecha de entrega ya pasó.';
-    if (f.carga && f.carga < hoy) return 'La fecha de carga ya pasó. ¿Es el mes correcto?';
     if (f.carga && f.entrega) {
       const dias = Math.round((Date.parse(f.entrega) - Date.parse(f.carga)) / 86_400_000);
       if (dias > 15) return `La carga es ${dias} días antes de la entrega. ¿Es el mes correcto?`;
@@ -80,7 +100,10 @@ export default function EditorPrograma({
       const n = numeroInicial + i;
       if (!(numero(f.toneladas) > 0)) e[`t-${f.clave}`] = `Envío ${n}: toneladas mayores que 0.`;
       if (!f.entrega) e[`e-${f.clave}`] = `Envío ${n}: elija la fecha de entrega.`;
-      if (f.carga && f.entrega && f.carga > f.entrega) e[`c-${f.clave}`] = `Envío ${n}: la carga no puede ser después de la entrega.`;
+      else if (f.entrega < hoy) e[`e-${f.clave}`] = `Envío ${n}: la fecha de entrega ya pasó.`;
+      if (f.carga && f.carga < hoy) e[`c-${f.clave}`] = `Envío ${n}: la fecha de carga ya pasó.`;
+      else if (f.carga && f.entrega && f.carga > f.entrega) e[`c-${f.clave}`] = `Envío ${n}: la carga no puede ser después de la entrega.`;
+      if (numero(f.toneladas) > toneladasPedido * (1 + tolerancia)) e[`t-${f.clave}`] = `Envío ${n}: más toneladas que el pedido completo.`;
     });
     setErrores(e);
     if (Object.keys(e).length) {
@@ -93,12 +116,19 @@ export default function EditorPrograma({
       setMensaje({ ok: false, texto: `Revise ${plural(conAviso, 'envío marcado', 'envíos marcados')} en amarillo. Si está bien así, pulse «Guardar programa» otra vez.` });
       return;
     }
-    if (excede) { setMensaje({ ok: false, texto: `El programa (${formatoToneladas(programado)}) supera el pedido (${formatoToneladas(toneladasPedido)}) en más de 3 %.` }); return; }
+    if (pideCausa && causaPlazo.trim().length < 3) {
+      setMensaje({ ok: false, texto: 'Escriba la causa de la entrega después de la fecha límite, o cambie la fecha.' });
+      document.getElementById('causa-plazo')?.focus();
+      return;
+    }
+    if (excede) { setMensaje({ ok: false, texto: `El programa (${formatoToneladas(programado)}) supera el pedido (${formatoToneladas(toneladasPedido)}) en más de ${(tolerancia * 100).toLocaleString('es-BO')} %, la tolerancia del pedido.` }); return; }
     const lista = filas.map((f) => ({ toneladas: numero(f.toneladas), entrega: f.entrega, carga: f.carga || null }));
     iniciar(async () => {
-      const r = await guardarPrograma(pedido, lista);
+      const r = await guardarPrograma(pedido, lista, version ?? null, pideCausa ? causaPlazo.trim() : null);
       setMensaje({ ok: r.ok, texto: r.mensaje });
-      if (r.ok) { setCambiado(false); router.refresh(); }
+      if (r.fueraPlazo) setPideCausa(true);
+      if (r.cambioAjeno) setCambioAjeno(true);
+      if (r.ok) { setCambiado(false); setPideCausa(false); setCausaPlazo(''); router.refresh(); }
     });
   }
 
@@ -112,9 +142,11 @@ export default function EditorPrograma({
     iniciar(async () => {
       const r = await confirmarPrograma(pedido, null);
       setMensaje({ ok: r.ok, texto: r.mensaje });
+      setRevisando(false);
       if (r.ok) { setFilas([]); router.refresh(); }
     });
   }
+  const ddmm = (f: string) => `${Number(f.slice(8, 10))}/${f.slice(5, 7)}`;
 
   return (
     <div className="editor-programa">
@@ -187,15 +219,47 @@ export default function EditorPrograma({
             + Agregar un envío
           </button>
         </div>
-        {mensaje && <div role="status" className={mensaje.ok ? 'mensaje-ok' : 'mensaje-error'}>{mensaje.texto}</div>}
+        {pideCausa && (
+          <label className="causa-plazo">Causa de la entrega después de la fecha límite <Req />
+            <textarea id="causa-plazo" rows={2} maxLength={300} value={causaPlazo} onChange={(e) => { setCausaPlazo(e.target.value); setCambiado(true); }}
+              placeholder="Por ejemplo: el cliente pidió recibir el último envío en abril (correo del 05/12)." />
+            <span className="ayuda-campo">Queda guardada en el envío. Si la fecha es un error, corríjala en la fila.</span>
+          </label>
+        )}
+        {mensaje && <div role="status" className={mensaje.ok ? 'mensaje-ok' : 'mensaje-error'}>{mensaje.texto}
+          {cambioAjeno && <> <button type="button" className="boton-texto" onClick={() => window.location.reload()}>Recargar ahora</button></>}</div>}
         <div className="botones-programa">
           {cambiado && <button className="boton" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar programa'}</button>}
           {!cambiado && filas.length > 0 && pedidoConfirmado && (
-            <button type="button" className="boton dorado" disabled={pendiente} onClick={confirmar}>
-              {pendiente ? 'Confirmando…' : `Confirmar programa (${plural(filas.length, 'envío', 'envíos')})`}
+            <button type="button" className="boton dorado" disabled={pendiente} onClick={() => setRevisando(true)} aria-expanded={revisando}>
+              {`Confirmar programa (${plural(filas.length, 'envío', 'envíos')})`}
             </button>
           )}
         </div>
+        {revisando && !cambiado && (
+          <div className="confirmar-programa" role="dialog" aria-labelledby="titulo-confirmar">
+            <h3 id="titulo-confirmar">¿Confirmar el programa?</h3>
+            <p>Se {filas.length === 1 ? 'compromete 1 envío' : `comprometen ${filas.length} envíos`}{cliente ? ` ante ${cliente}` : ''}. Desde ahora, cambiar una fecha pide causa.</p>
+            <ul>
+              {filas.map((f, i) => {
+                const fuera = !!entregaHasta && !!f.entrega && f.entrega > entregaHasta;
+                return (
+                  <li key={f.clave} className={fuera ? 'fuera-plazo' : undefined}>
+                    Envío {numeroInicial + i} · {formatoToneladas(numero(f.toneladas))}{f.carga ? ` · carga ${ddmm(f.carga)}` : ' · sin fecha de carga'} · entrega {f.entrega ? ddmm(f.entrega) : '—'}
+                    {fuera ? ` · después del plazo (${ddmm(entregaHasta!)})` : ''}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="ayuda">Total {formatoToneladas(planificadas)} · {plural(camionesDe(planificadas), 'camión', 'camiones')} de {TONELADAS_POR_CAMION} t</p>
+            <div className="botones">
+              <button type="button" className="boton secundario" onClick={() => setRevisando(false)}>Volver</button>
+              <button type="button" className="boton dorado" disabled={pendiente} onClick={confirmar}>
+                {pendiente ? 'Confirmando…' : `Confirmar ${plural(filas.length, 'envío', 'envíos')}`}
+              </button>
+            </div>
+          </div>
+        )}
         {!cambiado && filas.length > 0 && (
           <p className="ayuda">
             {pedidoConfirmado

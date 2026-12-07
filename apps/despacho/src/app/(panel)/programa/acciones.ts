@@ -181,17 +181,17 @@ export async function fijarDiasAnticipacion(_: Resultado | null, f: FormData): P
   return { ok: true, mensaje: `Listo: se avisará con ${dias} días de anticipación.` };
 }
 
-/** Peso de balanza (tramo 1) de un camión del envío. */
-export async function registrarPeso(asignacion: string, envio: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  const peso = numero(f, 'peso');
-  if (peso === null || Number.isNaN(peso) || peso <= 0 || peso > 60) {
-    return { ok: false, mensaje: 'Escriba el peso en toneladas, por ejemplo 29,4.', campo: 'peso', errorCampo: 'Entre 0 y 60 t.' };
-  }
+/**
+ * Cierra un envío en curso con el peso previsto (algún camión salió sin ticket de balanza).
+ * Solo el administrador o gerencia, con causa; la base de datos lo valida.
+ */
+export async function cerrarConPesoPrevisto(envio: string, pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const causa = texto(f, 'causa');
+  if (!causa || causa.length < 3) return { ok: false, mensaje: 'Escriba la causa.', campo: 'causa', errorCampo: 'Dato obligatorio.' };
+  if (causa.length > 300) return { ok: false, mensaje: 'La causa no puede pasar de 300 caracteres.', campo: 'causa', errorCampo: 'Máximo 300 caracteres.' };
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.from('asignaciones').update({ toneladas_cargadas: peso }).eq('id', asignacion).eq('tramo', 1).select('mision_id');
+  const { error } = await supabase.rpc('cerrar_envio_peso_previsto', { p_envio: envio, p_causa: causa });
   if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
-  if (!data?.length) return { ok: false, mensaje: 'No se pudo guardar el peso (sin permiso o camión no encontrado).' };
-  refrescar(envio);
-  if (data[0]?.mision_id) revalidatePath(`/misiones/${data[0].mision_id}`);
-  return { ok: true, mensaje: 'Peso guardado.' };
+  refrescar(envio, pedido);
+  return { ok: true, mensaje: 'Envío cerrado con el peso previsto.' };
 }

@@ -92,7 +92,20 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270603000100_aditivo_sin_certificado.sql ]] && continue
   [[ "$f" == *20270604000100_whatsapp_a2.sql ]] && continue
   [[ "$f" == *20270606000100_whatsapp_a3.sql ]] && continue
-  [[ "$f" == *20270607000100_whatsapp_avisos_confiables.sql ]] && continue
+  [[ "$f" == *20270607000100_envio_persona_correcta.sql ]] && continue
+  [[ "$f" == *20270607000200_telefonos_contactos.sql ]] && continue
+  [[ "$f" == *20270608000100_seguimiento_automatico.sql ]] && continue
+  [[ "$f" == *20270609000100_aviso_lugar.sql ]] && continue
+  [[ "$f" == *20270610000100_programa_e1.sql ]] && continue
+  [[ "$f" == *20270611000100_pedidos_e1.sql ]] && continue
+  [[ "$f" == *20270612000100_programa_e2.sql ]] && continue
+  [[ "$f" == *20270614000100_programa_e3.sql ]] && continue
+  [[ "$f" == *20270613000100_whatsapp_transportista.sql ]] && continue
+  [[ "$f" == *20270615000100_pedidos_e2.sql ]] && continue
+  [[ "$f" == *20270616000100_misiones_m1.sql ]] && continue
+  [[ "$f" == *20270618000100_misiones_m2.sql ]] && continue
+  [[ "$f" == *20270619000100_misiones_m3a.sql ]] && continue
+  [[ "$f" == *20270620000100_whatsapp_avisos_confiables.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1286,11 +1299,103 @@ echo "→ ida y vuelta de la reversión de A3"
 "${PSQL[@]}" -d "$DB" -f revertir/20270606000100_whatsapp_a3.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_resumen_manana') is null and not exists (select 1 from public.alarma_tipos where tipo = 'whatsapp_resumen')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270606000100_whatsapp_a3.sql
+echo "→ Corrección 1 (enviar a la persona correcta)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270607000100_envio_persona_correcta.sql
+"${PSQL[@]}" -d "$DB" -f tests/247_envio_persona_correcta.sql
+echo "→ corrección única de teléfonos de contactos (con reporte)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270607000200_telefonos_contactos.sql
+"${PSQL[@]}" -d "$DB" -f tests/248_telefonos_contactos.sql
+echo "→ ida y vuelta de las reversiones de la Corrección 1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270607000200_telefonos_contactos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.contactos_telefono_correccion') is null and exists (select 1 from public.clientes_contactos where nombre = 'Sin código 247' and telefono = '76000250')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f revertir/20270607000100_envio_persona_correcta.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.contacto_telefono') is null and to_regproc('public.wa_contacto_agregar') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'contacto_id')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270607000100_envio_persona_correcta.sql
+echo "→ Corrección 2 (el seguimiento avanza solo)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270608000100_seguimiento_automatico.sql
+"${PSQL[@]}" -d "$DB" -f tests/249_seguimiento_automatico.sql
+echo "→ ida y vuelta de la reversión de la Corrección 2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270608000100_seguimiento_automatico.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.cotizacion_anular') is null and not exists (select 1 from information_schema.columns where table_name = 'tareas_comerciales' and column_name = 'tipo')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270608000100_seguimiento_automatico.sql
+echo "→ Corrección 3 (aviso de lugar)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270609000100_aviso_lugar.sql
+"${PSQL[@]}" -d "$DB" -f tests/250_aviso_lugar.sql
+echo "→ ida y vuelta de la reversión de la Corrección 3"
+"${PSQL[@]}" -d "$DB" -f revertir/20270609000100_aviso_lugar.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.cotizacion_lugar') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'lugar_pedido')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270609000100_aviso_lugar.sql
+echo "→ Programa · Entrega 1 (seguridad y peso real)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270610000100_programa_e1.sql
+"${PSQL[@]}" -d "$DB" -f tests/251_programa_e1.sql
+echo "→ ida y vuelta de la reversión de la Entrega 1 del Programa"
+"${PSQL[@]}" -d "$DB" -f revertir/20270610000100_programa_e1.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.cerrar_envio_peso_previsto') is null and not exists (select 1 from information_schema.columns where table_name = 'programa_envios' and column_name = 'cierre_previsto_en') and has_table_privilege('authenticated', 'public.asignaciones', 'UPDATE')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270610000100_programa_e1.sql
+echo "→ Pedidos · Entrega 1 (ajustar y cerrar el pedido)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270611000100_pedidos_e1.sql
+"${PSQL[@]}" -d "$DB" -f tests/252_pedidos_e1.sql
+echo "→ ida y vuelta de la reversión de la Entrega 1 de Pedidos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270611000100_pedidos_e1.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.ajustar_pedido') is null and to_regclass('public.cambios_pedido') is null and (select count(*) from pg_proc where proname = 'reprogramar_envio') = 1" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270611000100_pedidos_e1.sql
+echo "→ Programa · Entrega 2 (semáforo confiable)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270612000100_programa_e2.sql
+"${PSQL[@]}" -d "$DB" -f tests/253_programa_e2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select position('solo_clientes_propios' in prosrc) > 0 from pg_proc where proname = 'resumen_programa'" | grep -qx t
+echo "→ ida y vuelta de la reversión de la Entrega 2 del Programa"
+"${PSQL[@]}" -d "$DB" -f revertir/20270612000100_programa_e2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select pg_get_function_result('public.cambiar_fecha_carga(uuid,date,text,text)'::regprocedure) = 'void' and position('solo_clientes_propios' in (select prosrc from pg_proc where proname = 'resumen_programa')) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270612000100_programa_e2.sql
+echo "→ Bandeja v2 ordenada (transportista, vínculo con el catálogo, historial de la asignación automática)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270613000100_whatsapp_transportista.sql
+"${PSQL[@]}" -d "$DB" -f tests/254_whatsapp_transportista.sql
+echo "→ ida y vuelta de la reversión de la bandeja v2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270613000100_whatsapp_transportista.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_vincular_transportista') is null and not exists (select 1 from information_schema.columns where table_name = 'wa_conversaciones' and column_name = 'transportista_id') and (select tgattr::text <> '' from pg_trigger where tgname = 'wa_conversacion_despues')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270613000100_whatsapp_transportista.sql
+echo "→ Programa · Entrega 3 (validaciones y cálculo)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270614000100_programa_e3.sql
+"${PSQL[@]}" -d "$DB" -f tests/255_programa_e3.sql
+echo "→ ida y vuelta de la reversión de la Entrega 3 del Programa"
+"${PSQL[@]}" -d "$DB" -f revertir/20270614000100_programa_e3.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select public.camiones_estimados(150) = 5 and to_regprocedure('public.guardar_programa(uuid,jsonb)') is not null and to_regprocedure('public.guardar_programa(uuid,jsonb,timestamptz,text)') is null and to_regproc('public.ultimo_tramo_envio') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270614000100_programa_e3.sql
+echo "→ Prioridad del pedido (M3: antes no se probaba)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270130000100_prioridad_pedido.sql
+echo "→ Pedidos · Entrega 2 (tolerancia del pedido, orden de compra, cartera, validaciones)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270615000100_pedidos_e2.sql
+"${PSQL[@]}" -d "$DB" -f tests/256_pedidos_e2.sql
+echo "→ ida y vuelta de la reversión de la Entrega 2 de Pedidos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270615000100_pedidos_e2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.reasignar_cartera') is null and to_regproc('public.anotar_orden_compra') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'tolerancia_pct') and (select count(*) from pg_proc where proname = 'confirmar_pedido') = 1 and position('Prof.' in (select prosrc from pg_proc where proname = 'generar_pedido_cotizacion')) > 0 and position('1.03' in (select prosrc from pg_proc where proname = 'guardar_programa')) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270615000100_pedidos_e2.sql
+echo "→ Misiones · Entrega M1 (seguridad e integridad)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270616000100_misiones_m1.sql
+"${PSQL[@]}" -d "$DB" -f tests/257_misiones_m1.sql
+echo "→ ida y vuelta de la reversión de la Entrega M1 de Misiones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270616000100_misiones_m1.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.validar_mision_abierta') is null and to_regproc('public.consentimiento_viaje') is null and not exists (select 1 from information_schema.columns where table_name = 'misiones' and column_name in ('clave_alta', 'fuera_programa_motivo')) and position('consentimiento_viaje' in (select prosrc from pg_proc where proname = 'registrar_posiciones')) = 0 and has_column_privilege('authenticated', 'public.misiones', 'etapa', 'UPDATE')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270616000100_misiones_m1.sql
+echo "→ Misiones · Entrega M2 (app del chofer confiable)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270618000100_misiones_m2.sql
+"${PSQL[@]}" -d "$DB" -f tests/259_misiones_m2.sql
+echo "→ ida y vuelta de la reversión de la Entrega M2 de Misiones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270618000100_misiones_m2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.telefono_del_viaje') is null and to_regproc('public.aviso_cierre_viaje') is null and to_regprocedure('public.reportar_emergencia(uuid,text,double precision,double precision)') is not null and to_regprocedure('public.reportar_emergencia(uuid,text,double precision,double precision,integer)') is null and position('48 hours' in (select prosrc from pg_proc where proname = 'registrar_posiciones')) > 0 and has_function_privilege('authenticated', 'public.reportar_emergencia(uuid,text,double precision,double precision)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270618000100_misiones_m2.sql
+echo "→ Misiones · Entrega M3a (transbordo confiable)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270619000100_misiones_m3a.sql
+"${PSQL[@]}" -d "$DB" -f tests/260_misiones_m3a.sql
+echo "→ ida y vuelta de la reversión de la Entrega M3a de Misiones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270619000100_misiones_m3a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.registrar_recepcion_despacho') is null and to_regproc('public.chofer_llegue_transbordo') is null and to_regproc('public.registrar_recepcion_transbordo') is null and not exists (select 1 from information_schema.columns where column_name in ('llegada_transbordo', 'precinto_estado', 'conforme_chofer')) and position('marque la novedad' in (select prosrc from pg_proc where proname = 'operador_registrar_recepcion')) > 0 and position('es_ultimo_tramo' in (select prosrc from pg_proc where proname = 'marcar_etapa_chofer')) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270619000100_misiones_m3a.sql
 echo "→ WhatsApp avisos confiables (entrega 1)"
-"${PSQL[@]}" -d "$DB" -f migrations/20270607000100_whatsapp_avisos_confiables.sql
-"${PSQL[@]}" -d "$DB" -f tests/247_whatsapp_avisos_confiables.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270620000100_whatsapp_avisos_confiables.sql
+"${PSQL[@]}" -d "$DB" -f tests/261_whatsapp_avisos_confiables.sql
 echo "→ ida y vuelta de la reversión de la entrega 1"
-"${PSQL[@]}" -d "$DB" -f revertir/20270607000100_whatsapp_avisos_confiables.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270620000100_whatsapp_avisos_confiables.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_ia_vigilar') is null and not exists (select 1 from public.alarma_tipos where tipo = 'whatsapp_ia_fallos') and pg_get_functiondef('public.alarmas_encolar_push'::regproc) not like '%wa_ia_vigilar%'" | grep -qx t
-"${PSQL[@]}" -d "$DB" -f migrations/20270607000100_whatsapp_avisos_confiables.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270620000100_whatsapp_avisos_confiables.sql
 echo "✔ Todas las pruebas pasaron"

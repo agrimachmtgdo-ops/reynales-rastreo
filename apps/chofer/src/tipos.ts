@@ -22,4 +22,6 @@ export interface Viaje {
   llegar?: { lat: number | null; lon: number | null; texto: string } | null;
   /** Distancia a la que se avisa «Está llegando» (metros). */
   llegada_m?: number;
+  /** M3a: hora en que el chofer marcó (o el GPS registró) la llegada al transbordo. */
+  llegada_transbordo?: string | null;
 }

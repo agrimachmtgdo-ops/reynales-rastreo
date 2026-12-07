@@ -101,9 +101,8 @@ export default async function PaginaNuevaCotizacion({ searchParams }: { searchPa
       }
       desdeChat = {
         conversacion: c.id, nombre: c.nombre_perfil ?? `+${c.telefono}`, datos, usados, faltan,
-        avisoLugar: datos.destino && nombreLugar && !mismoLugar(datos.destino, nombreLugar)
-          ? `El cliente pidió entrega en ${datos.destino}, pero ${incoterm} se cotiza en ${nombreLugar}: el tramo hasta ${datos.destino} queda a cargo del cliente. Confírmelo con él o cambie el lugar de entrega.`
-          : null,
+        // Corrección 3: el aviso de lugar lo muestra el formulario, con «Cambiar a…» y «Mantener».
+        avisoLugar: null,
       };
     }
   }
@@ -132,7 +131,8 @@ export default async function PaginaNuevaCotizacion({ searchParams }: { searchPa
       </div>
       {o.clientes.length === 0
         ? <section className="tarjeta"><p>No tiene clientes disponibles. Pida al administrador que le asigne clientes en Catálogos → Clientes.</p></section>
-        : <FormularioCotizacion id={null} {...o} inicial={inicial} lineasIniciales={lineasIniciales} />}
+        : <FormularioCotizacion id={null} {...o} inicial={inicial} lineasIniciales={lineasIniciales} conversacion={desdeChat?.conversacion ?? null}
+            lugarPedidoInicial={desdeChat?.datos.destino ?? null} />}
     </div>
   );
 }

@@ -1,10 +1,11 @@
 /** Bandeja de WhatsApp comercial (W2b): textos y formatos compartidos. */
 
-export type TipoContacto = 'cliente' | 'prospecto' | 'proveedor' | 'interno' | 'otro';
+export type TipoContacto = 'cliente' | 'prospecto' | 'proveedor' | 'transportista' | 'interno' | 'otro';
 export const TIPOS_CONTACTO: { id: TipoContacto; nombre: string }[] = [
   { id: 'cliente', nombre: 'Cliente' },
   { id: 'prospecto', nombre: 'Prospecto' },
   { id: 'proveedor', nombre: 'Proveedor' },
+  { id: 'transportista', nombre: 'Transportista' },
   { id: 'interno', nombre: 'Interno' },
   { id: 'otro', nombre: 'Otro' },
 ];

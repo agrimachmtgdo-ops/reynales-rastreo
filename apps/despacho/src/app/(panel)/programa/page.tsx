@@ -1,10 +1,9 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import { COLUMNAS_DESPACHO, ESTADO_ENVIO, formatoFecha, formatoToneladas, plural, porPrioridad, resumenDespacho, sumarDias, type CamionDespacho } from '@/lib/pedidos';
-import { fechaCarga, formatoCosto, horaBolivia, NOMBRE_SEMAFORO, semaforo, type FilaPrograma, type Semaforo } from '@/lib/programa';
+import { camionesCubiertos, etapaEnvio, fechaCarga, formatoCosto, horaBolivia, nombreEtapa, nombreSemaforoTramo2, NOMBRE_RIESGO, RANGO_MAXIMO_DIAS, riesgoDe, semaforo, semaforoTramo2, type FilaPrograma, type Semaforo } from '@/lib/programa';
 import { fijarDiasAnticipacion } from './acciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
@@ -22,17 +21,32 @@ const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** «vie 4 dic» */
 const fechaCorta = (f: string) => `${DIAS_CORTOS[new Date(`${f.slice(0, 10)}T12:00:00Z`).getUTCDay()]} ${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
 
-/** Programa de despachos: envíos confirmados por fecha de carga, con el semáforo de camiones. */
-export default async function PaginaPrograma({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; cliente?: string }> }) {
+/** Programa de envíos: envíos confirmados por fecha de carga, con su etapa y su riesgo. */
+export default async function PaginaPrograma({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; cliente?: string; plan?: string }> }) {
   const sp = await searchParams;
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const desde = esFecha(sp.desde) ? sp.desde : sumarDias(hoy, -2);
-  const hasta = esFecha(sp.hasta) ? sp.hasta : sumarDias(hoy, 21);
+  let hasta = esFecha(sp.hasta) ? sp.hasta : sumarDias(hoy, 21);
+  // Rango máximo de 90 días; fechas al revés se acomodan.
+  const rangoInvertido = hasta < desde;
+  if (rangoInvertido) hasta = desde;
+  const rangoRecortado = diasEntre(desde, hasta) > RANGO_MAXIMO_DIAS;
+  if (rangoRecortado) hasta = sumarDias(desde, RANGO_MAXIMO_DIAS);
+  const conPlanificados = sp.plan === '1';
+  const fin14 = sumarDias(hoy, 13);
   const supabase = await crearClienteServidor();
-  const [{ data, error }, { data: dias }, { data: permisos }] = await Promise.all([
+  const [{ data, error }, { data: dias }, { data: permisos }, { data: pasados, error: errPasados }, { data: catorce, error: err14 }, { data: planData, error: errPlan }] = await Promise.all([
     supabase.rpc('resumen_programa', { p_desde: desde, p_hasta: hasta }),
     supabase.rpc('dias_anticipacion_camiones'),
     consultarPermisos(supabase),
+    // Atrasados: confirmados cuya carga ya pasó y que no salieron, sin importar el período elegido.
+    supabase.rpc('resumen_programa', { p_desde: '2020-01-01', p_hasta: sumarDias(hoy, -1) }),
+    // Vista de 14 días (M8): confirmados de hoy a 13 días y, si se pide, los planificados.
+    supabase.rpc('resumen_programa', { p_desde: hoy, p_hasta: fin14 }),
+    conPlanificados
+      ? supabase.from('programa_envios').select('toneladas, fecha_carga_planificada, entrega_vigente, pedido:pedidos(cliente:clientes(razon_social))')
+        .eq('estado', 'planificado').or(`and(fecha_carga_planificada.gte.${hoy},fecha_carga_planificada.lte.${fin14}),and(fecha_carga_planificada.is.null,entrega_vigente.gte.${hoy},entrega_vigente.lte.${fin14})`)
+      : Promise.resolve({ data: [], error: null }),
   ]);
   if (error) {
     return (
@@ -49,9 +63,12 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const empresas = [...new Set(todas.map((f) => f.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const cliente = sp.cliente?.trim() || '';
   const filas = cliente ? todas.filter((f) => f.cliente === cliente) : todas;
+  const atrasados = ((pasados ?? []) as FilaPrograma[])
+    .filter((f) => f.estado === 'pendiente' && (!cliente || f.cliente === cliente))
+    .sort((a, b) => fechaCarga(a).localeCompare(fechaCarga(b)));
   // Toneladas que ya salieron de fábrica y entregadas por envío (camiones de todos los tramos de cada misión).
   const misiones = filas.map((f) => f.mision_id).filter((m): m is string => !!m);
-  const { data: camData } = misiones.length
+  const { data: camData, error: errCam } = misiones.length
     ? await supabase.from('asignaciones').select(`mision_id, ${COLUMNAS_DESPACHO}`).in('mision_id', misiones)
     : { data: [] };
   const camionesPorMision = new Map<string, CamionDespacho[]>();
@@ -59,13 +76,36 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     camionesPorMision.set(c.mision_id, [...(camionesPorMision.get(c.mision_id) ?? []), c]);
   }
   const despachoDe = (f: FilaPrograma) =>
-    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, f.mision_id ? camionesPorMision.get(f.mision_id) ?? [] : []);
+    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, f.mision_id ? camionesPorMision.get(f.mision_id) ?? [] : [], f.transbordo ? 2 : 1);
   // Prioridad de despacho de cada pedido (urgente y alta van primero dentro de cada día de carga).
   const idsPedido = [...new Set(filas.map((f) => f.pedido_id))];
-  const { data: prioData } = idsPedido.length
+  const { data: prioData, error: errPrio } = idsPedido.length
     ? await supabase.from('pedidos').select('id, prioridad, prioridad_motivo').in('id', idsPedido)
     : { data: [] };
   const prioridadDe = new Map(((prioData ?? []) as { id: string; prioridad: string | null; prioridad_motivo: string | null }[]).map((x) => [x.id, x]));
+  // Vista de 14 días: toneladas por día de carga, confirmadas y planificadas aparte.
+  type DiaBarra = { fecha: string; confirmadas: number; planificadas: number; envios: number };
+  const barras: DiaBarra[] = Array.from({ length: 14 }, (_, i) => ({ fecha: sumarDias(hoy, i), confirmadas: 0, planificadas: 0, envios: 0 }));
+  const barraDe = new Map(barras.map((b) => [b.fecha, b]));
+  for (const f of (catorce ?? []) as FilaPrograma[]) {
+    if (f.estado === 'cancelado' || (cliente && f.cliente !== cliente)) continue;
+    const b = barraDe.get(fechaCarga(f));
+    if (b) { b.confirmadas += Number(f.toneladas); b.envios += 1; }
+  }
+  for (const e of (planData ?? []) as unknown as { toneladas: number; fecha_carga_planificada: string | null; entrega_vigente: string; pedido: { cliente: { razon_social: string } | null } | null }[]) {
+    if (cliente && e.pedido?.cliente?.razon_social !== cliente) continue;
+    const b = barraDe.get(e.fecha_carga_planificada ?? e.entrega_vigente);
+    if (b) { b.planificadas += Number(e.toneladas); b.envios += 1; }
+  }
+  const maxBarra = Math.max(1, ...barras.map((b) => b.confirmadas + b.planificadas));
+  const tn14 = barras.reduce((t, b) => t + b.confirmadas + b.planificadas, 0);
+  // Avisos cuando falla una consulta secundaria (M11): las cifras de esa parte pueden estar incompletas.
+  const fallas = [
+    errCam && 'los camiones de los envíos (saldo y avance)',
+    errPrio && 'la prioridad de los pedidos',
+    errPasados && 'los envíos atrasados',
+    (err14 || errPlan) && 'la vista de 14 días',
+  ].filter(Boolean) as string[];
   const cuenta = (s: Semaforo) => filas.filter((f) => f.luz === s).length;
   const porFecha = new Map<string, typeof filas>();
   for (const f of filas) {
@@ -80,7 +120,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const esLogistica = permisos.editaOperacion;
   const activos = filas.filter((f) => f.estado !== 'cancelado');
   const tnTotal = activos.reduce((t, f) => t + Number(f.toneladas), 0);
-  const faltanCamiones = activos.reduce((t, f) => t + Math.max(0, f.camiones_necesarios - f.camiones_confirmados), 0);
+  const faltanCamiones = activos.reduce((t, f) => t + Math.max(0, f.camiones_necesarios - camionesCubiertos(f)), 0);
 
   // Los atajos de período conservan la empresa elegida.
   const conCliente = (q: string) => {
@@ -93,14 +133,14 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     { texto: 'Últimas 2 semanas', href: conCliente(`desde=${sumarDias(hoy, -14)}&hasta=${hoy}`), activo: desde === sumarDias(hoy, -14) && hasta === hoy },
   ];
   const urgentes = cuenta('rojo') + cuenta('parcial');
-  const enviosIncompletos = activos.filter((f) => f.camiones_confirmados < f.camiones_necesarios).length;
+  const enviosIncompletos = activos.filter((f) => camionesCubiertos(f) < f.camiones_necesarios).length;
 
   return (
     <div className="pagina-programa">
       <div className="cabecera-pagina">
         <div>
-          <h1>Programa de despachos</h1>
-          <p className="ayuda">Envíos confirmados por fecha de carga en fábrica.</p>
+          <h1>Programa de envíos</h1>
+          <p className="ayuda">Envíos confirmados por fecha de carga en fábrica · {formatoFecha(desde)} – {formatoFecha(hasta)}. Las fechas se aplican con «Aplicar»; rango máximo {RANGO_MAXIMO_DIAS} días.</p>
         </div>
         <div className="controles-programa">
           <nav className="segmento-estado" aria-label="Período">
@@ -108,11 +148,11 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
               <Link key={a.texto} href={a.href} className={a.activo ? 'activo' : undefined} aria-current={a.activo ? 'page' : undefined}>{a.texto}</Link>
             ))}
           </nav>
-          <FiltrosAutomaticos className="filtros-programa">
+          <form className="filtros-programa" method="get" action="/programa">
             <label className="rango-programa filtro-empresa">
               <Icono d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01" />
               <span className="solo-lector">Empresa</span>
-              <select name="cliente" data-auto defaultValue={cliente}>
+              <select name="cliente" defaultValue={cliente}>
                 <option value="">Todas las empresas</option>
                 {cliente && !empresas.includes(cliente) && <option value={cliente}>{cliente}</option>}
                 {empresas.map((e) => <option key={e} value={e}>{e}</option>)}
@@ -124,9 +164,58 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
               <span aria-hidden="true">–</span>
               <label><span className="solo-lector">Hasta</span><input type="date" name="hasta" defaultValue={hasta} /></label>
             </div>
-          </FiltrosAutomaticos>
+            <label className="interruptor-planificados">
+              <input type="checkbox" name="plan" value="1" defaultChecked={conPlanificados} />
+              <span>Incluir planificados</span>
+            </label>
+            <button className="boton boton-aplicar" type="submit">Aplicar</button>
+          </form>
         </div>
       </div>
+
+      {(rangoRecortado || rangoInvertido) && (
+        <div className="mensaje-aviso" role="status">
+          {rangoInvertido ? 'La fecha «hasta» era anterior a «desde»: se muestra un solo día.' : `El rango se limitó a ${RANGO_MAXIMO_DIAS} días (hasta el ${formatoFecha(hasta)}).`}
+        </div>
+      )}
+      {fallas.length > 0 && (
+        <div className="aviso-datos" role="alert">
+          <strong>No se pudieron cargar {fallas.join(', ')}.</strong>
+          <span> Las cifras de esa parte pueden estar incompletas. Recargue la página; si sigue, avise al administrador.</span>
+          <Link className="boton secundario" href={conCliente(`desde=${desde}&hasta=${hasta}${conPlanificados ? '&plan=1' : ''}`)}>Recargar</Link>
+        </div>
+      )}
+
+      <section className="tarjeta vista-14" aria-labelledby="titulo-14">
+        <div className="cabeza-14">
+          <h2 id="titulo-14">Próximos 14 días: toneladas por día de carga</h2>
+          <ul className="leyenda-14">
+            <li><span className="muestra-14 confirmada" aria-hidden="true" />Confirmado</li>
+            {conPlanificados && <li><span className="muestra-14 planificada" aria-hidden="true" />Planificado</li>}
+          </ul>
+        </div>
+        <ol className="barras-14">
+          {barras.map((b) => {
+            const total = b.confirmadas + b.planificadas;
+            const d = Number(b.fecha.slice(8, 10));
+            const etiqueta = `${DIAS_CORTOS[new Date(`${b.fecha}T12:00:00Z`).getUTCDay()]} ${d}`;
+            return (
+              <li key={b.fecha} aria-label={`${etiqueta}: ${total ? `${formatoToneladas(total)}, ${plural(b.envios, 'envío', 'envíos')}` : 'sin carga'}`}>
+                <span className="valor-14">{total ? Math.round(total) : '—'}</span>
+                <span className="columna-14" aria-hidden="true">
+                  {b.planificadas > 0 && <span className="parte-14 planificada" style={{ height: `${(b.planificadas / maxBarra) * 100}%` }} />}
+                  {b.confirmadas > 0 && <span className="parte-14 confirmada" style={{ height: `${(b.confirmadas / maxBarra) * 100}%` }} />}
+                  {total === 0 && <span className="parte-14 vacia" />}
+                </span>
+                {total > 0
+                  ? <Link className="dia-14" href={conCliente(`desde=${b.fecha}&hasta=${b.fecha}${conPlanificados ? '&plan=1' : ''}`)}>{etiqueta}</Link>
+                  : <span className="dia-14">{etiqueta}</span>}
+              </li>
+            );
+          })}
+        </ol>
+        <p className="ayuda">Toque un día para ver sus envíos. Total: {formatoToneladas(tn14)} · {plural(Math.ceil(tn14 / 29 - 1e-9), 'camión', 'camiones')} de 29 t.{conPlanificados ? '' : ' Encienda «Incluir planificados» para ver también lo que aún no se confirmó.'}</p>
+      </section>
 
       <div className="cifras-programa">
         <div className="cifra-pedido">
@@ -142,15 +231,36 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
           </span>
         </div>
         <div className="cifra-pedido semaforo-programa">
-          <span className="cifra-titulo">Semáforo de camiones</span>
+          <span className="cifra-titulo">Riesgo de camiones</span>
           <ul>
-            <li className="luz-chip chip-rojo"><strong>{urgentes}</strong> Urgentes</li>
-            <li className="luz-chip chip-amarillo"><strong>{cuenta('amarillo')}</strong> Pedir ya</li>
-            <li className="luz-chip chip-verde"><strong>{cuenta('a_tiempo') + cuenta('listo')}</strong> A tiempo</li>
+            <li className="luz-chip chip-rojo"><strong>{urgentes}</strong> Riesgo alto</li>
+            <li className="luz-chip chip-amarillo"><strong>{cuenta('amarillo')}</strong> Atención</li>
+            <li className="luz-chip chip-verde"><strong>{cuenta('a_tiempo') + cuenta('listo') + cuenta('en_curso')}</strong> Sin riesgo</li>
           </ul>
-          <span className="cifra-detalle">Rojo: carga en 2 días o menos y faltan camiones. Dorado: en {diasAnticipacion} días o menos.</span>
+          <span className="cifra-detalle">Riesgo alto: carga en 2 días o menos y faltan camiones. Atención: en {diasAnticipacion} días o menos.</span>
         </div>
       </div>
+
+      {atrasados.length > 0 && (
+        <section className="tarjeta bloque-atrasados" aria-labelledby="titulo-atrasados">
+          <h2 id="titulo-atrasados">Atrasados <span className="chip-semaforo luz-rojo">{atrasados.length}</span></h2>
+          <p className="ayuda">Envíos confirmados cuya fecha de carga ya pasó y que todavía no salieron de fábrica. Reprograme la fecha o cargue los camiones.</p>
+          <ul className="lista-atrasados">
+            {atrasados.map((f) => {
+              const d = -diasEntre(hoy, fechaCarga(f));
+              return (
+                <li key={f.envio_id}>
+                  <Link href={`/programa/${f.envio_id}`}>
+                    <strong>{f.cliente}</strong>
+                    <span className="sub-dato">{f.pedido_codigo} · envío {f.numero} · {formatoToneladas(Number(f.toneladas))} · {camionesCubiertos(f)} de {f.camiones_necesarios} camiones</span>
+                    <span className="chip-semaforo luz-rojo">Carga {fechaCorta(fechaCarga(f))}: hace {plural(d, 'día', 'días')}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {filas.length === 0 && (
         <section className="tarjeta vacio-pedidos">
@@ -183,23 +293,33 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
               {lista.map((f) => {
                 const desp = despachoDe(f);
                 const pct = (n: number) => `${Math.min(100, (n / Math.max(1, f.camiones_necesarios)) * 100)}%`;
+                const cubiertos = camionesCubiertos(f);
+                const etapa = etapaEnvio(f);
+                const riesgo = riesgoDe(f.luz);
+                const luz2 = semaforoTramo2(f, hoy);
                 const detalle = [
                   f.camiones_pedidos > f.camiones_confirmados && `${f.camiones_pedidos - f.camiones_confirmados} sin respuesta`,
                   f.camiones_asignados > 0 && `${f.camiones_asignados} con placa`,
                   f.camiones_en_fabrica > 0 && `${f.camiones_en_fabrica} en fábrica`,
-                  f.camiones_ausentes > 0 && `${f.camiones_ausentes} no se presentó`,
+                  f.camiones_ausentes > 0 && (f.camiones_ausentes === 1 ? '1 no se presentó' : `${f.camiones_ausentes} no se presentaron`),
                 ].filter(Boolean).join(' · ');
                 return (
                   <li key={f.envio_id} className={`envio-prog luz-borde-${f.luz}`}>
                     <div className="envio-prog-camiones">
-                      <span className={`chip-semaforo luz-${f.luz}`}>{NOMBRE_SEMAFORO[f.luz]}</span>
+                      <span className="chips-etapa">
+                        <span className={`chip-etapa etapa-${etapa}`}>{nombreEtapa(etapa)}</span>
+                        {riesgo && <span className={`chip-semaforo ${riesgo === 'alto' ? 'luz-rojo' : 'luz-amarillo'}`}>{NOMBRE_RIESGO[riesgo]}</span>}
+                      </span>
+                      {luz2 && <span className={`chip-semaforo luz-${luz2}`}>{nombreSemaforoTramo2(luz2, f)}</span>}
+                      {f.estado === 'pendiente' && !f.fecha_carga && <span className="chip-semaforo luz-amarillo">Sin fecha de carga</span>}
                       <div className="barra-camiones-prog">
-                        <span className="pista" role="img" aria-label={`${f.camiones_confirmados} de ${f.camiones_necesarios} camiones confirmados`}>
-                          <span className="tramo-confirmados" style={{ width: pct(f.camiones_confirmados) }} />
+                        <span className="pista" role="img" aria-label={`${cubiertos} de ${f.camiones_necesarios} camiones confirmados, ${f.camiones_asignados} con placa`}>
+                          <span className="tramo-confirmados" style={{ width: pct(cubiertos) }} />
                           <span className="tramo-placa" style={{ width: pct(f.camiones_asignados) }} />
                         </span>
-                        <strong>{f.camiones_confirmados} de {f.camiones_necesarios}</strong>
+                        <strong>{cubiertos} de {f.camiones_necesarios}</strong>
                       </div>
+                      <span className="leyenda-camiones" aria-hidden="true"><i className="con-placa" />con placa <i className="sin-placa" />confirmado sin placa</span>
                       {detalle && <span className="sub-dato">{detalle}</span>}
                     </div>
                     <div className="envio-prog-cliente">

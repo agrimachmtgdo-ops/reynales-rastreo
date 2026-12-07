@@ -373,3 +373,32 @@ export async function cotizarDesdeWhatsapp(_: Resultado | null, datos: FormData)
   refrescar();
   redirect(`/pedidos/cotizaciones/nueva?conversacion=${conv}`);
 }
+
+/** Corrección 1 · el número de la conversación como contacto de su cliente, con el nombre corregido. */
+export async function nombrarContacto(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const conv = texto(datos, 'conversacion');
+  const nombre = texto(datos, 'nombre');
+  if (!conv) return { ok: false, mensaje: 'Falta la conversación.' };
+  if (!nombre) return { ok: false, mensaje: 'Anote el nombre del contacto.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
+  const r = await llamar('wa_contacto_agregar', { p_conversacion: conv, p_nombre: nombre });
+  if (r.ok) revalidatePath('/catalogos');
+  return r.ok ? { ok: true, mensaje: `Guardado: ${nombre} es contacto del cliente.` } : r;
+}
+
+/** «Tomar» con confirmación (revisión v2): si ya la tiene otra persona, el panel pregunta antes. */
+export async function tomarConfirmando(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const conv = texto(datos, 'conversacion');
+  if (!conv) return { ok: false, mensaje: 'Falta la conversación.' };
+  const r = await llamar('wa_tomar', { p_conversacion: conv });
+  return r.ok ? { ok: true, mensaje: 'Ahora es suya.' } : r;
+}
+
+/** Proveedor o transportista: vincula la conversación al transportista del catálogo (o la desvincula). */
+export async function vincularTransportista(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const conv = texto(datos, 'conversacion');
+  const t = texto(datos, 'transportista');
+  if (!conv) return { ok: false, mensaje: 'Falta la conversación.' };
+  if (!t) return { ok: false, mensaje: 'Elija el transportista.', campo: 'transportista', errorCampo: 'Dato obligatorio.' };
+  const r = await llamar('wa_vincular_transportista', { p_conversacion: conv, p_transportista: t === 'ninguno' ? null : t });
+  return r.ok ? { ok: true, mensaje: t === 'ninguno' ? 'Desvinculada del transportista.' : 'Vinculada al transportista.' } : r;
+}

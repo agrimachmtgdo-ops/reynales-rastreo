@@ -24,6 +24,18 @@ export const MOTIVOS_PERDIDA = [
   { id: 'otro', nombre: 'Otro' },
 ] as const;
 
+/** Corrección 2 · motivos para anular una cotización aprobada (solo administración y gerencia). */
+export const MOTIVOS_ANULACION = [
+  { id: 'prueba', nombre: 'Prueba' },
+  { id: 'error_carga', nombre: 'Error al cargar' },
+  { id: 'retracto', nombre: 'El cliente se retractó' },
+  { id: 'otro', nombre: 'Otro' },
+] as const;
+
+/** Nombre del motivo de pérdida o de anulación. */
+export const nombreMotivoPerdida = (id: string | null | undefined) =>
+  [...MOTIVOS_PERDIDA, ...MOTIVOS_ANULACION].find((m) => m.id === id)?.nombre ?? null;
+
 export interface Descuento { concepto: string; tipo: 'monto_t' | 'pct'; valor: number }
 
 /** Un producto de la cotización (tabla cotizacion_lineas); cada línea genera su propio pedido. */
@@ -105,6 +117,14 @@ export interface Cotizacion {
   aprobacion_nota: string | null;
   perdida_motivo: string | null;
   perdida_detalle: string | null;
+  /** Corrección 2: anulada después de aprobada (admin o gerencia). */
+  anulada_en?: string | null;
+  anulada_por?: string | null;
+  /** Corrección 3: lugar que pidió el cliente y la decisión «Mantener» (INCOTERM|lugar_id, quién, cuándo). */
+  lugar_pedido?: string | null;
+  lugar_mantenido_para?: string | null;
+  lugar_mantenido_por?: string | null;
+  lugar_mantenido_en?: string | null;
   pedido_id: string | null;
   creado_en: string;
   actualizado_en: string;

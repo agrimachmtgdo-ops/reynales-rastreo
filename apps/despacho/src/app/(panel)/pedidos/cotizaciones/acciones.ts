@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { esTipoDocumento } from '@/lib/comercial';
+import { leerNumero } from '@/lib/numeros';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { Descuento } from '@/lib/cotizaciones';
 import { asegurarProformaPdf } from '@/lib/pdf/proformaServidor';
@@ -18,9 +19,8 @@ const texto = (f: FormData, k: string) => {
 };
 /** Acepta «395», «395,50» o «1.395,50». */
 const numero = (v: string | null): number | null => {
-  if (!v) return null;
-  const n = Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v);
-  return Number.isFinite(n) ? n : null;
+  const n = leerNumero(v);
+  return n != null && Number.isFinite(n) ? n : null;
 };
 function amable(m: string): string {
   if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración de cotizaciones.';
@@ -50,12 +50,22 @@ export interface LineaGuardar {
 }
 
 /** Guarda el borrador y, si se pide, lo emite (recibe número, o espera a gerencia si queda bajo el piso). */
-export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, lineas: LineaGuardar[], emitir: boolean):
+export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, lineas: LineaGuardar[], emitir: boolean, conversacion?: string | null,
+  lugar?: { pedido: string | null; mantener: boolean }):
   Promise<{ ok: true; id: string; estado: string } | { ok: false; mensaje: string; id?: string }> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('guardar_cotizacion', { p_id: id, p_datos: datos, p_descuentos: [], p_lineas: lineas });
   if (error) return { ok: false, mensaje: amable(error.message) };
   const nuevo = data as string;
+  // Corrección 1: nacida de un chat, recuerda la conversación y quién la pidió (queda como contacto del cliente).
+  if (conversacion && /^[0-9a-f-]{36}$/i.test(conversacion)) {
+    await supabase.rpc('cotizacion_desde_chat', { p_cotizacion: nuevo, p_conversacion: conversacion });
+  }
+  // Corrección 3: lo que pidió el cliente y la decisión «Mantener» (antes de emitir, cuando aún se puede cambiar).
+  if (lugar && (lugar.pedido || lugar.mantener || id)) {
+    const { error: e3 } = await supabase.rpc('cotizacion_lugar', { p_id: nuevo, p_lugar_pedido: lugar.pedido, p_mantener: lugar.mantener });
+    if (e3 && !e3.message.includes('Could not find')) return { ok: false, mensaje: amable(e3.message), id: nuevo };
+  }
   let estado = 'borrador';
   if (emitir) {
     const { data: e, error: e2 } = await supabase.rpc('emitir_cotizacion', { p_id: nuevo });
@@ -139,6 +149,21 @@ export async function perderCotizacion(id: string, _: Resultado | null, f: FormD
   if (error) return { ok: false, mensaje: amable(error.message) };
   refrescar(id);
   return { ok: true, mensaje: 'Cotización marcada como perdida.' };
+}
+
+/** Corrección 2 · anula una cotización aprobada (solo administración y gerencia; sin pedido activo). */
+export async function anularCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  const detalle = texto(f, 'detalle');
+  if (!motivo) return { ok: false, mensaje: 'Elija el motivo.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  if (motivo === 'otro' && !detalle) return { ok: false, mensaje: 'Con «Otro», escriba el detalle.', campo: 'detalle', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cotizacion_anular', { p_id: id, p_motivo: motivo, p_detalle: detalle });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  refrescar(id);
+  revalidatePath('/comercial/prospectos');
+  revalidatePath('/comercial/tareas');
+  return { ok: true, mensaje: 'Cotización anulada.' };
 }
 
 export async function generarPedidoCotizacion(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {

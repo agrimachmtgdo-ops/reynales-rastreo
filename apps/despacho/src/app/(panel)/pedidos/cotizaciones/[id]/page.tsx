@@ -2,6 +2,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import SubirDocumentoComercial from '@/componentes/SubirDocumentoComercial';
+import { BotonEnviarCabecera } from '@/componentes/destinatarioWa';
+import { lugarCumple } from '@/lib/lugarPedido';
+import AnularCotizacion from '@/componentes/AnularCotizacion';
 import EnviarProformaWhatsApp, { type ContactoWhatsApp } from '@/componentes/EnviarProformaWhatsApp';
 import EnviarContratoWhatsApp from '@/componentes/EnviarContratoWhatsApp';
 import FotoContratoPapel, { type FotoRecibida } from '@/componentes/FotoContratoPapel';
@@ -15,13 +18,13 @@ import { formatoFecha, formatoToneladas } from '@/lib/pedidos';
 import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, textoPago, TIPO_PROFORMA_EMITIDA, TIPOS_DOCUMENTO_COMERCIAL, type DocumentoComercial } from '@/lib/comercial';
 import { nombreArchivoProforma } from '@/lib/proformaArchivo';
 import {
-  avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MOTIVOS_PERDIDA, type Cotizacion, type RequisitosPedido,
+  avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MOTIVOS_PERDIDA, nombreMotivoPerdida, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
 import { cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
 import { huellaCorta, nombreArchivoContrato, type Contrato, type EventoContrato } from '@/lib/contrato';
 import { asegurarContrato, contratoVigente } from '@/lib/pdf/contratoServidor';
 import {
-  anularContrato, aprobarCotizacion, autorizarCotizacion, confirmarFotoContrato, emitirCotizacion, enviarContratoWhatsApp, enviarProformaWhatsApp,
+  anularContrato, anularCotizacion, aprobarCotizacion, autorizarCotizacion, confirmarFotoContrato, emitirCotizacion, enviarContratoWhatsApp, enviarProformaWhatsApp,
   firmarContrato, generarContrato, generarPedidoCotizacion, guardarCopiaContrato, nuevaVersionCotizacion, perderCotizacion, registrarDocumentoCotizacion,
 } from '../acciones';
 
@@ -70,7 +73,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
   const [{ data }, lineasCargadas, { data: docs }, { data: permisos }, comerciales] = await Promise.all([
-    supabase.from('cotizaciones').select('*, cliente:clientes(razon_social), producto:productos(nombre, partida_arancelaria), lugar:ubicaciones(nombre)').eq('id', id).maybeSingle(),
+    supabase.from('cotizaciones').select('*, cliente:clientes(razon_social), producto:productos(nombre, partida_arancelaria), lugar:ubicaciones(nombre, pais)').eq('id', id).maybeSingle(),
     cargarLineasCotizacion(supabase, id),
     supabase.from('documentos_comerciales').select('id, tipo, descripcion, sha256, bytes, mime, subido_en, subido_por, anulado_en, motivo_anulacion')
       .eq('cotizacion_id', id).order('subido_en', { ascending: false }),
@@ -101,6 +104,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
     ])
     : [{ data: [] }, { data: [] }, { data: false }];
   const contactos = (contactosWa ?? []) as ContactoWhatsApp[];
+  // Corrección 1: viene marcada quien pidió la cotización (la principal no se marca sola).
+  const pidio = contactos.find((k) => k.pidio) ?? null;
   const envios = (enviosWa ?? []) as EnvioWhatsApp[];
   const aprobadoPorWa = c.aprobacion_tipo === 'whatsapp' ? envios.find((x) => x.resultado === 'aprobada') ?? null : null;
   const puede = permisos.cargaPedidos; // la base de datos confirma que sea el comercial del cliente o el administrador
@@ -127,6 +132,10 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const bajoPiso = bajo.length > 0;
   const textoBajo = bajo.map((l) => `${varios ? `${l.nombre}: ` : ''}${dinero(l.neto, 'USD', 2)} (piso ${dinero(l.piso!, 'USD', 2)})`).join(' · ');
   const pedidos = lineas.filter((l) => l.pedido_id);
+  // Corrección 2: una cotización aprobada con pedido activo no se anula (primero se cancela el pedido).
+  const pedidosActivos = e === 'aprobada' && permisos.autorizaPrecios
+    ? (((await supabase.rpc('cotizacion_pedidos_activos', { p_cotizacion: id })).data ?? []) as { pedido_id: string; codigo: string }[])
+    : [];
   const { data: quien } = c.autorizada_por ? await supabase.from('usuarios').select('nombre').eq('id', c.autorizada_por).maybeSingle() : { data: null };
   const autorizadoPor = (quien as { nombre: string | null } | null)?.nombre ?? null;
   const origen = c.autorizacion_origen ?? null;
@@ -170,6 +179,13 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const avisos = ['borrador', 'pendiente_aprobacion', 'enviada'].includes(e)
     ? avisosCotizacion(c, lineas.map((l) => ({ producto_id: l.producto_id, nombre: l.nombre, tolerancia_pct: l.tolerancia_pct, tieneFicha: !!l.ficha })))
     : [];
+  // Corrección 3: lugar distinto al que pidió el cliente, sin decidir → «por revisar» (no bloquea).
+  const lugarCot = (c as { lugar?: { nombre: string; pais?: string | null } | null }).lugar;
+  if (['borrador', 'pendiente_aprobacion'].includes(e) && c.lugar_pedido && lugarCot
+      && !lugarCumple(c.lugar_pedido, `${lugarCot.nombre}${lugarCot.pais ? ` · ${lugarCot.pais}` : ''}`)
+      && c.lugar_mantenido_para !== `${c.incoterm}|${c.lugar_id ?? ''}`) {
+    avisos.push({ id: 'lugar', texto: `El cliente pidió entrega en ${c.lugar_pedido} y se cotiza ${c.incoterm} ${lugarCot.nombre}: en Editar elija «Cambiar» o «Mantener»` });
+  }
   const nombres = lineas.map((l) => l.nombre).join(', ');
 
   return (
@@ -189,7 +205,10 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
           {contrato
             ? <a className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato/pdf`} target="_blank" rel="noopener noreferrer">Ver contrato</a>
             : ['enviada', 'aprobada'].includes(e) && <Link className="boton secundario" href={`/pedidos/cotizaciones/${id}/contrato`}>Vista previa del contrato</Link>}
-          {e === 'enviada' && puedeWa === true && <a className="boton boton-whatsapp" href="#enviar-whatsapp">Enviar por WhatsApp</a>}
+          {e === 'enviada' && puedeWa === true && contactos.length > 0 && (
+            <BotonEnviarCabecera clave="proforma" formulario="form-enviar-proforma" ancla="enviar-whatsapp"
+              inicial={pidio ? { id: pidio.contacto_id, nombre: pidio.nombre } : null} />
+          )}
           {pedidos.length === 1 && <Link className="boton" href={`/pedidos/${pedidos[0]!.pedido_id}`}>Ver pedido</Link>}
           {pedidos.length > 1 && <a className="boton" href="#productos">Ver los {pedidos.length} pedidos</a>}
         </div>
@@ -299,7 +318,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               {c.emitida_en && <div><dt>Emitida</dt><dd>{formatoHora(c.emitida_en)}</dd></div>}
               {c.aprobada_en && <div><dt>Aprobada por el cliente</dt><dd>{formatoHora(c.aprobada_en)} · {c.aprobacion_tipo === 'telefono' ? `por teléfono: ${c.aprobacion_nota}` : c.aprobacion_tipo === 'whatsapp' ? 'por WhatsApp (botón «Acepto»)' : 'con constancia'}
                 {c.aprobada_registrada_en && diaLaPaz(c.aprobada_registrada_en) !== diaLaPaz(c.aprobada_en) ? ` · registrada el ${formatoHora(c.aprobada_registrada_en)}` : ''}</dd></div>}
-              {c.perdida_motivo && <div><dt>Perdida</dt><dd>{MOTIVOS_PERDIDA.find((m) => m.id === c.perdida_motivo)?.nombre}{c.perdida_detalle ? ` · ${c.perdida_detalle}` : ''}</dd></div>}
+              {c.perdida_motivo && <div><dt>{c.anulada_en ? 'Anulada' : 'Perdida'}</dt><dd>{nombreMotivoPerdida(c.perdida_motivo)}{c.anulada_en ? ` · ${formatoHora(c.anulada_en)}` : ''}{c.perdida_detalle ? ` · ${c.perdida_detalle}` : ''}</dd></div>}
             </dl>
           </section>
 
@@ -661,6 +680,13 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 </label>
                 <label>Detalle<input name="detalle" maxLength={300} placeholder="Ej. competidor a USD 415" /></label>
               </FormularioAccion>
+            </details>
+          )}
+          {e === 'aprobada' && permisos.autorizaPrecios && (
+            <details className="tarjeta acciones-cot ayuda-plegable anular-cot">
+              <summary>Anular cotización aprobada</summary>
+              <p className="ayuda">Solo administración y gerencia. Para pruebas, errores de carga o si el cliente se retractó.</p>
+              <AnularCotizacion accion={anularCotizacion.bind(null, id)} codigo={codigo ?? 'la cotización'} pedidosActivos={pedidosActivos} />
             </details>
           )}
           {(versiones ?? []).length > 1 && (

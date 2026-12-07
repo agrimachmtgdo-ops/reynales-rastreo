@@ -1,7 +1,8 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { leerNumero } from '@/lib/numeros';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { CAUSAS, esPrioridad, NOMBRE_PRIORIDAD, type Prioridad } from '@/lib/pedidos';
+import { CAUSAS, MOTIVOS_CIERRE, esPrioridad, NOMBRE_PRIORIDAD, type Prioridad } from '@/lib/pedidos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
 const texto = (f: FormData, k: string) => {
@@ -68,10 +69,19 @@ function mensajePrioridad(m: string): string {
 }
 
 /** Guarda los envíos planificados del pedido (los confirmados no cambian aquí). */
-export async function guardarPrograma(pedido: string, envios: EnvioNuevo[]): Promise<{ ok: boolean; mensaje: string }> {
+export async function guardarPrograma(
+  pedido: string, envios: EnvioNuevo[], version: string | null = null, causaPlazo: string | null = null,
+): Promise<{ ok: boolean; mensaje: string; fueraPlazo?: boolean; cambioAjeno?: boolean }> {
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('guardar_programa', { p_pedido: pedido, p_envios: envios });
-  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  const args: Record<string, unknown> = { p_pedido: pedido, p_envios: envios };
+  if (version) args.p_version = version;
+  if (causaPlazo) args.p_causa_plazo = causaPlazo;
+  const { error } = await supabase.rpc('guardar_programa', args);
+  if (error) {
+    if (error.message.startsWith('FUERA_DE_PLAZO')) return { ok: false, fueraPlazo: true, mensaje: mensajeAmable(error.message) };
+    if (error.message.startsWith('PROGRAMA_CAMBIO')) return { ok: false, cambioAjeno: true, mensaje: mensajeAmable(error.message) };
+    return { ok: false, mensaje: mensajeAmable(error.message) };
+  }
   revalidatePath(`/pedidos/${pedido}`);
   revalidatePath('/pedidos');
   return { ok: true, mensaje: envios.length ? 'Programa guardado como planificado.' : 'Se quitaron los envíos planificados.' };
@@ -111,19 +121,39 @@ export async function importarPedidos(lista: { clave: string; datos: DatosPedido
 }
 
 /** Confirma el pedido: las fechas de entrega pasan a ser el compromiso con el cliente. */
-export async function confirmarPedido(id: string, _: Resultado | null): Promise<Resultado> {
+export async function confirmarPedido(id: string, _: Resultado | null, f?: FormData): Promise<Resultado> {
+  const oc = f ? texto(f, 'orden_compra') : null;
+  if (oc && oc.length > 60) {
+    return { ok: false, mensaje: 'La orden de compra puede tener hasta 60 caracteres.', campo: 'orden_compra', errorCampo: 'Hasta 60 caracteres.' };
+  }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('confirmar_pedido', { p_pedido: id });
-  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  const { error } = await supabase.rpc('confirmar_pedido', { p_pedido: id, p_orden_compra: oc });
+  if (error) {
+    const campo = error.message.includes('orden de compra') ? { campo: 'orden_compra', errorCampo: 'Revise la orden de compra.' } : {};
+    return { ok: false, mensaje: mensajeAmable(error.message), ...campo };
+  }
   revalidatePath(`/pedidos/${id}`);
   revalidatePath('/pedidos');
   return { ok: true, mensaje: 'Pedido confirmado: la orden del cliente queda aceptada. Ahora arme y confirme el programa de envíos.' };
 }
 
+/** Anota (o corrige) la orden de compra del cliente en un pedido ya confirmado. */
+export async function anotarOrdenCompra(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const oc = texto(f, 'orden_compra');
+  if (!oc) return { ok: false, mensaje: 'Escriba la orden de compra.', campo: 'orden_compra', errorCampo: 'Obligatoria.' };
+  if (oc.length > 60) return { ok: false, mensaje: 'La orden de compra puede tener hasta 60 caracteres.', campo: 'orden_compra', errorCampo: 'Hasta 60 caracteres.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anotar_orden_compra', { p_pedido: id, p_orden_compra: oc });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message), campo: 'orden_compra', errorCampo: 'Revise la orden de compra.' };
+  revalidatePath(`/pedidos/${id}`);
+  revalidatePath('/pedidos');
+  return { ok: true, mensaje: `Orden de compra ${oc} anotada.` };
+}
+
 /** Cambia la fecha (y si hace falta las toneladas) de un envío, con la causa obligatoria. */
 export async function reprogramarEnvio(envio: string, pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const fecha = texto(f, 'fecha');
-  const toneladas = Number(String(f.get('toneladas') ?? '').replace(',', '.'));
+  const toneladas = leerNumero(String(f.get('toneladas') ?? '')) ?? NaN;
   const causa = texto(f, 'causa');
   const nota = texto(f, 'nota');
   if (!esFecha(fecha)) return { ok: false, mensaje: 'Elija la nueva fecha de entrega.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
@@ -132,9 +162,20 @@ export async function reprogramarEnvio(envio: string, pedido: string, _: Resulta
   }
   if (!esCausa(causa)) return { ok: false, mensaje: 'Elija la causa del cambio.', campo: 'causa', errorCampo: 'Dato obligatorio.' };
   if (causa === 'otra' && !nota) return { ok: false, mensaje: 'Explique la causa en la nota.', campo: 'nota', errorCampo: 'Explique la causa.' };
+  if (causa === 'cliente' && (!nota || nota.length < 3)) {
+    return { ok: false, mensaje: 'Escriba quién lo pidió y cómo (por ejemplo, «correo de Juan Pérez del 05/12»).', campo: 'nota', errorCampo: 'Quién lo pidió y cómo.' };
+  }
+  const fueraPlazo = f.get('fuera_plazo') === 'si';
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('reprogramar_envio', { p_envio: envio, p_fecha: fecha, p_toneladas: toneladas, p_causa: causa, p_nota: nota });
-  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  const { error } = await supabase.rpc('reprogramar_envio', {
+    p_envio: envio, p_fecha: fecha, p_toneladas: toneladas, p_causa: causa, p_nota: nota, p_fuera_plazo: fueraPlazo,
+  });
+  if (error) {
+    if (error.message.includes('FUERA_DE_PLAZO')) {
+      return { ok: false, mensaje: `${mensajeAmable(error.message)} Marque la casilla de confirmación si es correcto.`, campo: 'fuera_plazo', errorCampo: 'Confirme o elija otra fecha.' };
+    }
+    return { ok: false, mensaje: mensajeAmable(error.message) };
+  }
   revalidatePath(`/pedidos/${pedido}`);
   revalidatePath('/pedidos');
   return {
@@ -154,13 +195,19 @@ export async function cambiarFechaCarga(envio: string, pedido: string, _: Result
   if (!esCausa(causa)) return { ok: false, mensaje: 'Elija la causa del cambio.', campo: 'causa', errorCampo: 'Dato obligatorio.' };
   if (causa === 'otra' && !nota) return { ok: false, mensaje: 'Explique la causa en la nota.', campo: 'nota', errorCampo: 'Explique la causa.' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('cambiar_fecha_carga', { p_envio: envio, p_fecha: fecha, p_causa: causa, p_nota: nota });
+  const { data, error } = await supabase.rpc('cambiar_fecha_carga', { p_envio: envio, p_fecha: fecha, p_causa: causa, p_nota: nota });
   if (error) {
     return { ok: false, mensaje: error.message.includes('Could not find the function') ? 'Falta aplicar la migración de la fecha de carga en Supabase.' : error.message };
   }
   revalidatePath(`/pedidos/${pedido}`);
   revalidatePath('/programa');
-  return { ok: true, mensaje: 'Fecha de carga corregida. El compromiso con el cliente no cambia.' };
+  revalidatePath(`/programa/${envio}`);
+  // Desde la Entrega 2 la base mueve la hora de presentación y dice a quién reenviar el mensaje.
+  const avisar = Array.isArray(data) ? (data as string[]) : [];
+  const aviso = avisar.length
+    ? ` La presentación de los camiones se movió con la carga: reenvíe el mensaje de WhatsApp a ${avisar.join(', ')} desde la ficha del envío en Programa.`
+    : '';
+  return { ok: true, mensaje: `Fecha de carga corregida. El compromiso con el cliente no cambia.${aviso}` };
 }
 
 /** Cancela un envío del programa, con la causa obligatoria. */
@@ -169,6 +216,9 @@ export async function cancelarEnvio(envio: string, pedido: string, _: Resultado 
   const nota = texto(f, 'nota');
   if (!esCausa(causa)) return { ok: false, mensaje: 'Elija la causa de la cancelación.', campo: 'causa', errorCampo: 'Dato obligatorio.' };
   if (causa === 'otra' && !nota) return { ok: false, mensaje: 'Explique la causa en la nota.', campo: 'nota', errorCampo: 'Explique la causa.' };
+  if (causa === 'cliente' && (!nota || nota.length < 3)) {
+    return { ok: false, mensaje: 'Escriba quién lo pidió y cómo.', campo: 'nota', errorCampo: 'Quién lo pidió y cómo.' };
+  }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('cancelar_envio', { p_envio: envio, p_causa: causa, p_nota: nota });
   if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
@@ -189,8 +239,55 @@ export async function cancelarPedido(id: string, _: Resultado | null, f: FormDat
   return { ok: true, mensaje: 'Pedido cancelado.' };
 }
 
+/** Ajusta las toneladas o el plazo de un pedido confirmado (causa obligatoria; queda en el historial). */
+export async function ajustarPedido(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const toneladas = leerNumero(String(f.get('toneladas') ?? '')) ?? NaN;
+  const desde = texto(f, 'entrega_desde');
+  const hasta = texto(f, 'entrega_hasta');
+  const causa = texto(f, 'causa');
+  const nota = texto(f, 'nota');
+  if (!Number.isFinite(toneladas) || toneladas <= 0) {
+    return { ok: false, mensaje: 'Las toneladas deben ser un número mayor que 0.', campo: 'toneladas', errorCampo: 'Número mayor que 0.' };
+  }
+  if (!esFecha(hasta)) return { ok: false, mensaje: 'Elija la fecha límite.', campo: 'entrega_hasta', errorCampo: 'Dato obligatorio.' };
+  if (desde && !esFecha(desde)) return { ok: false, mensaje: 'Revise la fecha «desde».', campo: 'entrega_desde', errorCampo: 'Fecha no válida.' };
+  if (!esCausa(causa)) return { ok: false, mensaje: 'Elija la causa del ajuste.', campo: 'causa', errorCampo: 'Dato obligatorio.' };
+  if ((causa === 'cliente' || causa === 'otra') && (!nota || nota.length < 3)) {
+    return { ok: false, mensaje: 'Escriba quién lo pidió y cómo (por ejemplo, «correo de Juan Pérez del 05/12»).', campo: 'nota', errorCampo: 'Dato obligatorio.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('ajustar_pedido', {
+    p_pedido: id, p_datos: { toneladas, entrega_desde: desde ?? '', entrega_hasta: hasta, causa, nota },
+  });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  revalidatePath(`/pedidos/${id}`);
+  revalidatePath('/pedidos');
+  return { ok: true, mensaje: 'Pedido ajustado. El cambio queda en el historial del pedido.' };
+}
+
+/** Cierra el pedido con lo entregado: los envíos que no salieron se cancelan y el saldo no se despacha. */
+export async function cerrarPedido(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  const nota = texto(f, 'nota');
+  if (!motivo || !MOTIVOS_CIERRE.some((m) => m.id === motivo)) {
+    return { ok: false, mensaje: 'Elija el motivo del cierre.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  }
+  if (motivo === 'otro' && (!nota || nota.length < 3)) {
+    return { ok: false, mensaje: 'Explique el cierre en la nota.', campo: 'nota', errorCampo: 'Dato obligatorio.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cerrar_pedido_entregado', { p_pedido: id, p_motivo: motivo, p_nota: nota });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  revalidatePath(`/pedidos/${id}`);
+  revalidatePath('/pedidos');
+  revalidatePath('/programa');
+  return { ok: true, mensaje: 'Pedido cerrado con lo entregado. Los envíos que no salieron quedaron cancelados.' };
+}
+
 /** Traduce los errores técnicos más comunes a un mensaje que el usuario entiende. */
 function mensajeAmable(m: string): string {
+  if (m.startsWith('FUERA_DE_PLAZO: ')) return m.slice('FUERA_DE_PLAZO: '.length).replace(/^./, (c) => c.toUpperCase());
+  if (m.startsWith('PROGRAMA_CAMBIO: ')) return m.slice('PROGRAMA_CAMBIO: '.length).replace(/^./, (c) => c.toUpperCase());
   if (m.includes('pedidos_oc_unica')) return 'Ya existe un pedido de este cliente con esa orden de compra.';
   if (m.includes('Could not find the function')) return 'Falta aplicar la migración de pedidos en Supabase.';
   return m;

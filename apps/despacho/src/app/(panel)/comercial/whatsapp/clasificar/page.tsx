@@ -155,7 +155,7 @@ export default async function PaginaClasificar({ searchParams }: { searchParams:
               </label>
               <span className="cla-cliente-pie"><kbd>2</kbd><button className="boton boton-chico">Unir</button></span>
             </form>
-            {([['proveedor', 'Proveedor o transportista', '⛟', '3'], ['interno', 'Interno (personal)', '☺', '4'], ['otro', 'Otro', '⋯', '5']] as const).map(([tipo, rotulo, icono, tecla]) => (
+            {([['proveedor', 'Proveedor', '▣', '3'], ['transportista', 'Transportista o chofer', '⛟', '4'], ['interno', 'Interno (personal)', '☺', '5'], ['otro', 'Otro', '⋯', '6']] as const).map(([tipo, rotulo, icono, tecla]) => (
               <form key={tipo} action={clasificar}>
                 {ocultos(`Marcada como ${rotulo.toLowerCase()}. Siguiente conversación.`)}
                 <input type="hidden" name="tipo" value={tipo} />
@@ -175,7 +175,7 @@ export default async function PaginaClasificar({ searchParams }: { searchParams:
               ) : <span className="wa-ayuda">Ya está en el archivo (historial).</span>}
               <Link className="cla-saltar" href={`/comercial/whatsapp/clasificar?saltar=${saltarCon}`}>Saltar →</Link>
             </div>
-            <p className="wa-ayuda">En computadora también con las teclas 1 a 5 (la 2 abre la lista de clientes). Al elegir pasa sola a la siguiente.</p>
+            <p className="wa-ayuda">En computadora también con las teclas 1 a 6 (la 2 abre la lista de clientes). Al elegir pasa sola a la siguiente.</p>
           </section>
         </div>
       )}

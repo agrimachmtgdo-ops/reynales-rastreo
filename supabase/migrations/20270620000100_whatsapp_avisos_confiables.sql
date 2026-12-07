@@ -12,7 +12,7 @@
 --     día 1 si la apagó el límite. Alarma si fallan 3 análisis o 3 audios seguidos.
 --  5. Arreglo interno: las dos tareas del Centro de alarmas (cada minuto y cada 5 min) ya no corren a la vez (choque
 --     «alarmas_viva» del 6-dic 03:20 UTC).
--- Reversión: supabase/revertir/20270607000100_whatsapp_avisos_confiables.sql
+-- Reversión: supabase/revertir/20270620000100_whatsapp_avisos_confiables.sql
 set search_path = public, extensions;
 
 -- ── 1. Configuración ────────────────────────────────────────────────────────────────────────

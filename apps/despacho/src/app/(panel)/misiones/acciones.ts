@@ -6,6 +6,8 @@ import { MENSAJE_TELEFONO, normalizarTelefono } from '@/lib/tipos';
 import type { DatosDocumento } from '@/lib/documentos';
 import { leerKg, leerToneladas } from '@/lib/pesos';
 import { revisarNumeros } from '@/lib/numeros';
+import { mensajeError, SIN_PERMISO_CAMBIO } from '@/lib/errores';
+import type { DatosRecepcion } from '@/app/transbordo/acciones';
 
 export interface Resultado {
   ok: boolean;
@@ -132,6 +134,14 @@ export async function crearMision(_: Resultado | null, f: FormData): Promise<Res
   if (!texto(f, 'producto_id')) {
     return { ok: false, mensaje: 'Elija el producto que se transporta.', campo: 'producto_id', errorCampo: 'Dato obligatorio.' };
   }
+  const motivo = texto(f, 'fuera_programa_motivo');
+  if (!motivo || motivo.length < 5) {
+    return {
+      ok: false,
+      mensaje: 'Escriba por qué este viaje va fuera del Programa. Si es de un pedido, cree la misión desde Programa de envíos.',
+      campo: 'fuera_programa_motivo', errorCampo: 'Al menos 5 letras.',
+    };
+  }
   const supabase = await crearClienteServidor();
   const datosMision = {
     cliente_id: texto(f, 'cliente_id'),
@@ -146,6 +156,9 @@ export async function crearMision(_: Resultado | null, f: FormData): Promise<Res
     telefono_coordinador: coordinador.valor,
     notas: texto(f, 'notas'),
     entrega_comprometida: comprometida,
+    fuera_programa_motivo: motivo.slice(0, 300),
+    // Clave del formulario: si llega dos veces (doble clic o reintento), la base devuelve la misma misión.
+    clave_alta: /^[0-9a-f-]{36}$/i.test(texto(f, 'clave_alta') ?? '') ? texto(f, 'clave_alta') : null,
   };
   const tramo2 = conTransbordo ? { transportista_id: texto(f, 'transportista_tramo2'), lugar_inicio: texto(f, 'lugar_tramo2') } : null;
 
@@ -153,37 +166,12 @@ export async function crearMision(_: Resultado | null, f: FormData): Promise<Res
   const { data: unPaso, error: errorUnPaso } = await supabase.rpc('crear_mision_completa', {
     p_mision: datosMision, p_asignacion: datosAsignacion(f), p_tramo2: tramo2,
   });
-  if (!errorUnPaso) {
-    const r = unPaso as { id: string; codigo: string };
-    revalidatePath('/misiones');
-    return { ok: true, misionId: r.id, codigo: r.codigo, mensaje: `Misión ${r.codigo} creada.` };
+  if (errorUnPaso) {
+    return { ok: false, mensaje: `No se pudo crear la misión: ${mensajeError(errorUnPaso)} No se guardó nada; revise los datos e intente de nuevo.` };
   }
-  // Si la base aún no tiene la función (migración 20270116000100 sin aplicar), se usa el camino anterior.
-  if (errorUnPaso.code !== 'PGRST202' && errorUnPaso.code !== '42883') {
-    return { ok: false, mensaje: `No se pudo crear la misión: ${errorUnPaso.message}. No se guardó nada; revise los datos e intente de nuevo.` };
-  }
-
-  const { data: mision, error } = await supabase
-    .from('misiones')
-    .insert(datosMision)
-    .select('id, codigo')
-    .single();
-  if (error || !mision) return { ok: false, mensaje: `No se pudo crear la misión: ${error?.message}` };
-  const creada = { misionId: mision.id as string, codigo: mision.codigo as string };
-
-  if (conTransbordo) {
-    const { error: errorTramo } = await supabase.from('tramos').insert({ mision_id: mision.id, numero: 2, ...tramo2 });
-    if (errorTramo) {
-      return { ok: false, ...creada, mensaje: `La misión ${creada.codigo} se creó, pero no el transbordo: ${errorTramo.message}. Agréguelo desde el detalle.` };
-    }
-  }
-
-  const { error: errorAsig } = await supabase.from('asignaciones').insert({ mision_id: mision.id, ...datosAsignacion(f) });
-  if (errorAsig) {
-    return { ok: false, ...creada, mensaje: `La misión ${creada.codigo} se creó, pero no el camión: ${errorAsig.message}. Agréguelo desde el detalle.` };
-  }
+  const r = unPaso as { id: string; codigo: string };
   revalidatePath('/misiones');
-  return { ok: true, ...creada, mensaje: `Misión ${creada.codigo} creada.` };
+  return { ok: true, misionId: r.id, codigo: r.codigo, mensaje: `Misión ${r.codigo} creada.` };
 }
 
 export async function editarMision(misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
@@ -196,7 +184,7 @@ export async function editarMision(misionId: string, _: Resultado | null, f: For
   if (comprometida === undefined) {
     return { ok: false, mensaje: 'Revise la fecha de entrega comprometida.', campo: 'entrega_comprometida', errorCampo: 'Fecha y hora no válidas.' };
   }
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('misiones')
     .update({
       entrega_comprometida: comprometida,
@@ -209,8 +197,10 @@ export async function editarMision(misionId: string, _: Resultado | null, f: For
       telefono_coordinador: coordinador.valor,
       notas: texto(f, 'notas'),
     })
-    .eq('id', misionId);
-  if (error) return { ok: false, mensaje: `No se pudo guardar: ${error.message}` };
+    .eq('id', misionId)
+    .select('id');
+  if (error) return { ok: false, mensaje: `No se pudo guardar: ${mensajeError(error)}` };
+  if (!data?.length) return { ok: false, mensaje: SIN_PERMISO_CAMBIO };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Datos de la misión actualizados.' };
 }
@@ -229,7 +219,7 @@ export async function agregarCamion(misionId: string, tramo: number, _: Resultad
   if (ocupado) return ocupado;
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from('asignaciones').insert({ mision_id: misionId, ...datosAsignacion(f, tramo) });
-  if (error) return { ok: false, mensaje: `No se pudo agregar el camión: ${error.message}` };
+  if (error) return { ok: false, mensaje: `No se pudo agregar el camión: ${mensajeError(error)}` };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Camión agregado. Genere ahora la invitación para el chofer.' };
 }
@@ -242,7 +232,7 @@ export async function agregarTransbordo(misionId: string, numeroTramo: number, _
   const { error } = await supabase.from('tramos').insert({
     mision_id: misionId, numero: numeroTramo, transportista_id: transportista, lugar_inicio: texto(f, 'lugar_tramo'),
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: `Transbordo registrado. Agregue los camiones del tramo ${numeroTramo} cuando los conozca.` };
 }
@@ -250,10 +240,12 @@ export async function agregarTransbordo(misionId: string, numeroTramo: number, _
 /** Corrige el lugar de transbordo o la empresa de un tramo. */
 export async function editarTramo(misionId: string, tramoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.from('tramos')
+  const { data, error } = await supabase.from('tramos')
     .update({ transportista_id: texto(f, 'transportista_tramo'), lugar_inicio: texto(f, 'lugar_tramo'), ubicacion_id: texto(f, 'ubicacion_tramo') })
-    .eq('id', tramoId);
-  if (error) return { ok: false, mensaje: error.message };
+    .eq('id', tramoId)
+    .select('id');
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  if (!data?.length) return { ok: false, mensaje: SIN_PERMISO_CAMBIO };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Tramo actualizado.' };
 }
@@ -265,8 +257,9 @@ export async function fijarToneladasDeclaradas(asignacionId: string, misionId: s
     return { ok: false, mensaje: 'Escriba un número, por ejemplo 14,5.', campo: 'toneladas_declaradas', errorCampo: 'Número no válido.' };
   }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.from('asignaciones').update({ toneladas_declaradas: valor }).eq('id', asignacionId);
-  if (error) return { ok: false, mensaje: error.message };
+  const { data, error } = await supabase.from('asignaciones').update({ toneladas_declaradas: valor }).eq('id', asignacionId).select('id');
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  if (!data?.length) return { ok: false, mensaje: SIN_PERMISO_CAMBIO };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Toneladas guardadas.' };
 }
@@ -274,7 +267,7 @@ export async function fijarToneladasDeclaradas(asignacionId: string, misionId: s
 export async function crearInvitacion(asignacionId: string) {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('crear_invitacion', { p_asignacion: asignacionId, p_horas: 72 });
-  if (error) return { ok: false as const, mensaje: error.message };
+  if (error) return { ok: false as const, mensaje: mensajeError(error) };
   const fila = (data as { codigo: string; vence_en: string }[])[0]!;
   return { ok: true as const, codigo: fila.codigo, venceEn: fila.vence_en };
 }
@@ -284,19 +277,23 @@ export async function atenderEmergencia(asignacionId: string, misionId: string, 
   if (!nota) return { ok: false, mensaje: 'Escriba qué se hizo (ej. "se llamó al chofer, está bien, se envió mecánico").' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('atender_emergencia', { p_asignacion: asignacionId, p_nota: nota });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Emergencia marcada como atendida.' };
 }
 
 export async function cambiarEtapaManual(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const etapa = texto(f, 'etapa');
+  if ((etapa === 'entregado' || etapa === 'cancelado') && (texto(f, 'nota') ?? '').length < 5) {
+    return { ok: false, mensaje: 'Escriba el motivo: queda en el historial del camión.', campo: 'nota', errorCampo: 'Al menos 5 letras.' };
+  }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('cambiar_etapa_manual', {
     p_asignacion: asignacionId,
     p_etapa: texto(f, 'etapa') as Etapa,
     p_nota: texto(f, 'nota'),
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Etapa actualizada (modo manual).' };
 }
@@ -309,7 +306,7 @@ export async function fijarMinutosDetenido(_: Resultado | null, f: FormData): Pr
   }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_minutos_detenido', { p_minutos: minutos });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/');
   return { ok: true, mensaje: `Listo: se avisará «Detenido» a los ${minutos} minutos sin moverse.` };
 }
@@ -326,7 +323,7 @@ export async function fijarHorasSinContacto(_: Resultado | null, f: FormData): P
   }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_minutos_sin_contacto', { p_aviso: Math.round(aviso * 60), p_alerta: Math.round(alerta * 60) });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/');
   return { ok: true, mensaje: `Listo: amarillo a las ${aviso} h y rojo a las ${alerta} h sin contacto.` };
 }
@@ -335,7 +332,7 @@ export async function fijarHorasSinContacto(_: Resultado | null, f: FormData): P
 export async function crearEnlaceSeguimiento(misionId: string) {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('crear_enlace_seguimiento', { p_mision: misionId });
-  if (error || typeof data !== 'string') return { ok: false as const, mensaje: error?.message ?? 'No se pudo crear el enlace.' };
+  if (error || typeof data !== 'string') return { ok: false as const, mensaje: mensajeError(error, 'No se pudo crear el enlace.') };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true as const, token: data };
 }
@@ -344,7 +341,7 @@ export async function crearEnlaceSeguimiento(misionId: string) {
 export async function generarPinEnlace(misionId: string) {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('generar_pin_enlace', { p_mision: misionId });
-  if (error || typeof data !== 'string') return { ok: false as const, mensaje: error?.message ?? 'No se pudo generar el PIN.' };
+  if (error || typeof data !== 'string') return { ok: false as const, mensaje: mensajeError(error, 'No se pudo generar el PIN.') };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true as const, pin: data };
 }
@@ -353,7 +350,7 @@ export async function generarPinEnlace(misionId: string) {
 export async function anularEnlaceSeguimiento(misionId: string) {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('anular_enlace_seguimiento', { p_mision: misionId });
-  if (error) return { ok: false as const, mensaje: error.message };
+  if (error) return { ok: false as const, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true as const };
 }
@@ -365,7 +362,7 @@ export async function registrarDocumentoDespacho(misionId: string, d: DatosDocum
     mision_id: misionId, asignacion_id: d.asignacionId, tipo: d.tipo, etiqueta: d.etiqueta ?? null, numero: d.numero, ruta_archivo: d.ruta,
     nombre_original: d.nombre.slice(0, 200), tipo_mime: d.tipoMime, tamano_bytes: d.tamano,
   }).select('id').single();
-  if (error || !data) return { ok: false, mensaje: `No se pudo guardar el documento: ${error?.message}` };
+  if (error || !data) return { ok: false, mensaje: `No se pudo guardar el documento: ${mensajeError(error)}` };
   if (d.reemplaza) {
     const { error: errorReemplazo } = await supabase.rpc('reemplazar_documento', { p_anterior: d.reemplaza, p_nuevo: data.id });
     if (errorReemplazo) return { ok: false, mensaje: `Se guardó el documento, pero no se marcó el reemplazo: ${errorReemplazo.message}` };
@@ -395,7 +392,7 @@ export async function guardarLote(asignacionId: string, misionId: string, loteId
       presentacion, unidades: presentacion === 'granel' ? null : unidades, kg: presentacion === 'granel' ? kg : null,
     },
   });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: loteId ? 'Lote corregido.' : 'Lote agregado.' };
@@ -423,7 +420,7 @@ export async function cargarLoteInventario(asignacionId: string, misionId: strin
 export async function quitarLote(loteId: string, misionId: string, _: Resultado | null, _f: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('quitar_lote', { p_lote_id: loteId });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/almacen', 'layout');
   revalidatePath('/lotes', 'layout');
@@ -454,7 +451,7 @@ export async function registrarBalanza(asignacionId: string, misionId: string, _
   });
   if (error?.message.includes('bruto debe ser mayor')) return { ok: false, mensaje: error.message, campo: 'peso_bruto_kg', errorCampo: 'Debe ser mayor que la tara.' };
   if (error?.message.includes('entre 0 y 60')) return { ok: false, mensaje: error.message, campo: bruto === null ? 'neto_t' : 'peso_bruto_kg', errorCampo: 'Revise el peso.' };
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/almacen', 'layout');
   return { ok: true, mensaje: `Balanza guardada: neto ${Number(data).toLocaleString('es-BO', { maximumFractionDigits: 2 })} t.` };
@@ -472,7 +469,8 @@ export async function registrarEntrega(asignacionId: string, misionId: string, p
     recibido_por: recibido, completo, novedad: texto(f, 'novedad') ?? 'sin_novedad', nota: texto(f, 'nota'),
   };
   if (!completo) {
-    const n = Number((texto(f, 'cantidad') ?? '').replace(',', '.'));
+    // «29.400» kg son 29.400 kg (punto de miles), no 29,4.
+    const n = porUnidades ? Number((texto(f, 'cantidad') ?? '').replace(/[.\s]/g, '')) : leerKg(texto(f, 'cantidad') ?? '') ?? NaN;
     if (!texto(f, 'cantidad') || !Number.isFinite(n) || n < 0 || (porUnidades && !Number.isInteger(n))) {
       return { ok: false, mensaje: porUnidades ? 'Escriba cuántas unidades recibieron (número entero).' : 'Escriba cuántos kg recibieron.', campo: 'cantidad', errorCampo: 'Número no válido.' };
     }
@@ -480,7 +478,7 @@ export async function registrarEntrega(asignacionId: string, misionId: string, p
   }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('registrar_entrega_despacho', { p_asignacion: asignacionId, p_datos: datos });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/cumplimiento');
   return { ok: true, mensaje: 'Prueba de entrega registrada.' };
@@ -494,7 +492,7 @@ export async function registrarLlegadaDestino(asignacionId: string, misionId: st
   }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('registrar_llegada_destino', { p_asignacion: asignacionId, p_momento: `${v}:00-04:00` });
-  if (error) return { ok: false, mensaje: error.message.replace(/^.*?ERROR:\s*/, '') };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Llegada a destino guardada.' };
 }
@@ -520,7 +518,7 @@ export async function registrarPasoFrontera(asignacionId: string, misionId: stri
     p_asignacion: asignacionId, p_frontera: frontera, p_canal: canal, p_numero: texto('numero'), p_agente: texto('agente'),
     p_llegada: hora('llegada'), p_canal_en: hora('canal_en'), p_levante: hora('levante'), p_salida: hora('salida'), p_notas: texto('notas'),
   });
-  if (error) return { ok: false, mensaje: error.message.replace(/^.*?ERROR:\s*/, '') };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Aduana guardada.' };
 }
@@ -540,7 +538,7 @@ export async function fijarAjusteCosto(asignacionId: string, misionId: string, _
   const { error } = await supabase.rpc('fijar_ajuste_costo', { p_asignacion: asignacionId, p_monto: monto, p_moneda: moneda, p_motivo: motivo });
   if (error) {
     const falta = error.message.includes('Could not find the function');
-    return { ok: false, mensaje: falta ? 'Falta aplicar la migración del costo del flete en Supabase.' : error.message };
+    return { ok: false, mensaje: falta ? 'Falta aplicar la migración del costo del flete en Supabase.' : mensajeError(error) };
   }
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/reportes/costos');
@@ -560,7 +558,7 @@ export async function fijarCostoViaje(asignacionId: string, misionId: string, _:
   const { error } = await supabase.rpc('fijar_costo_viaje', { p_asignacion: asignacionId, p_tarifa: tarifa, p_tipo: tipo, p_moneda: moneda });
   if (error) {
     const falta = error.message.includes('Could not find the function');
-    return { ok: false, mensaje: falta ? 'Falta aplicar la migración del costo de cada viaje en Supabase.' : error.message };
+    return { ok: false, mensaje: falta ? 'Falta aplicar la migración del costo de cada viaje en Supabase.' : mensajeError(error) };
   }
   revalidatePath(`/misiones/${misionId}`);
   revalidatePath('/reportes', 'layout');
@@ -574,7 +572,26 @@ export async function enviarAvisoChofer(asignacionId: string, misionId: string, 
   if (aviso.length > 200) return { ok: false, mensaje: 'El aviso puede tener hasta 200 caracteres.', campo: 'aviso', errorCampo: 'Máximo 200 caracteres.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('enviar_aviso_chofer', { p_asignacion: asignacionId, p_texto: aviso });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Aviso enviado. Llega al teléfono con el siguiente envío de ubicaciones (unos 4 minutos en Bolivia).' };
+}
+
+/**
+ * M3a (LOG-1): despacho registra la recepción en el transbordo cuando la empresa del tramo siguiente
+ * no tiene cuenta de operador. Mismas reglas que el operador: precinto con foto, ticket en granel y
+ * aviso (sin bloqueo) si falta carga. Cierra el viaje del camión que entregó.
+ */
+export async function registrarRecepcionDespacho(asignacionId: string, misionId: string, d: DatosRecepcion): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('registrar_recepcion_despacho', { p_asignacion: asignacionId, p_datos: d });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath(`/misiones/${misionId}`);
+  const r = data as { fuera_tolerancia?: boolean } | null;
+  return {
+    ok: true,
+    mensaje: r?.fuera_tolerancia
+      ? 'Recepción guardada con diferencia: quedó la incidencia en el historial del camión.'
+      : 'Recepción guardada: el camión quedó «Entregado en transbordo».',
+  };
 }

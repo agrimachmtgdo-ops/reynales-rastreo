@@ -6,8 +6,9 @@ import { Boton } from '../componentes';
 import { e, F } from '../estilos';
 import { contarPendientes, descartarViaje } from '../cola';
 import { guardarEstado, leerEstado, type EstadoRastreo } from '../estado';
-import { enviarTodo } from '../envio';
+import { enviarPendientes, enviarTodo, esErrorDeRed } from '../envio';
 import { detenerRastreo, iniciarRastreo, rastreoActivo, type ResultadoPermisos } from '../rastreo';
+import { mantenerVigilancia } from '../vigilancia';
 import { problemaRastreo, versionApp } from '../telefono';
 import * as IntentLauncher from 'expo-intent-launcher';
 import type { Viaje as TViaje } from '../tipos';
@@ -15,9 +16,13 @@ import { mensajeSimple } from '../mensajes';
 import Emergencia from '../Emergencia';
 import AjustesTelefono from './AjustesTelefono';
 import AvisarDemora from './AvisarDemora';
-import { abrirComoLlegar, estaLlegando, textoLlegada } from '../llegada';
+import { abrirComoLlegar, estaLlegando, kmAlDestino, textoLlegada } from '../llegada';
 import { marcarEntendido } from '../avisos';
 import Entrega from './Entrega';
+import RevisarRecepcion from './RevisarRecepcion';
+
+// LOG-6: más lejos que esto del destino, «Entregado» pide confirmar.
+const KM_LEJOS_DESTINO = 20;
 
 const VELOCIDAD_BLOQUEO_KMH = 10;
 // Una velocidad más vieja que esto no bloquea los botones (el GPS pudo perder señal con el camión en marcha).
@@ -34,10 +39,16 @@ export default function Viaje({
   viaje,
   alTerminar,
   alAbrirAjustes,
+  alNuevoAviso,
+  alPedirPolitica,
 }: {
   viaje: TViaje;
   alTerminar: () => void;
   alAbrirAjustes: () => void;
+  /** Llegó un aviso de despacho: se vuelve a leer el viaje (pudo cambiar el destino o el camión). */
+  alNuevoAviso?: () => void;
+  /** El servidor pide aceptar la política vigente: se abre la pantalla de condiciones (M2, APP-1). */
+  alPedirPolitica?: () => void;
 }) {
   const [etapa, setEtapa] = useState<Etapa>(viaje.etapa);
   const [estado, setEstado] = useState<EstadoRastreo | null>(null);
@@ -60,10 +71,20 @@ export default function Viaje({
   // Pantalla «Avisar demora».
   const [avisando, setAvisando] = useState(false);
   avisandoRef.current = avisando;
+  // M3a (LOG-1): en el transbordo el chofer marca «Llegué» y el viaje se cierra con la recepción.
+  const [llegue, setLlegue] = useState<string | null>(viaje.llegada_transbordo ?? null);
+  const [confirmandoLlegada, setConfirmandoLlegada] = useState(false);
+  useEffect(() => { if (viaje.llegada_transbordo) setLlegue(viaje.llegada_transbordo); }, [viaje.llegada_transbordo]);
 
+  const ultimoAviso = useRef<string | null | undefined>(undefined);
+  const nuevoAviso = useRef(alNuevoAviso);
+  nuevoAviso.current = alNuevoAviso;
   const refrescar = useCallback(async () => {
     const s = await leerEstado();
     setEstado(s);
+    const ultimo = s.avisos[s.avisos.length - 1]?.id ?? null;
+    if (ultimoAviso.current !== undefined && ultimo !== ultimoAviso.current) nuevoAviso.current?.();
+    ultimoAviso.current = ultimo;
     if (s.etapa) setEtapa(s.etapa);
     setPendientes(await contarPendientes());
     setActivo(await rastreoActivo());
@@ -85,7 +106,13 @@ export default function Viaje({
       }
       await refrescar();
     })();
-    const reloj = setInterval(() => { if (!entregandoRef.current && !avisandoRef.current) void refrescar(); }, 5000);
+    const reloj = setInterval(() => {
+      if (entregandoRef.current || avisandoRef.current) return;
+      // Con la pantalla abierta también se envía (respeta los intervalos): así llega la señal de vida
+      // aunque el GPS esté apagado y no haya puntos nuevos (M2, APP-2).
+      void enviarPendientes().catch(() => null);
+      void refrescar();
+    }, 5000);
     return () => clearInterval(reloj);
   }, [viaje, refrescar]);
 
@@ -113,12 +140,13 @@ export default function Viaje({
         p_etapa: nueva,
         p_hora_dispositivo: new Date().toISOString(),
       });
-      if (error) throw new Error(error.message);
+      if (error) throw error;
       await guardarEstado({ etapa: nueva });
       setEtapa(nueva);
 
       if (nueva === 'entregado') {
         await detenerRastreo();
+        await mantenerVigilancia(); // sigue enviando lo que quedó en el teléfono
         await guardarEstado({ viaje: null });
         Alert.alert(
           viaje.transbordo ? 'Carga entregada en transbordo' : 'Viaje entregado',
@@ -129,11 +157,27 @@ export default function Viaje({
         alTerminar();
       }
     } catch (err) {
-      if (nueva === 'cargado') {
+      if (nueva === 'cargado' && !esErrorDeRed(err as { code?: string; message?: string })) {
+        // M2 (APP-4): antes de apagar el GPS se confirma con el servidor que el viaje NO se inició
+        // (si la respuesta se perdió, el viaje ya figura iniciado en el panel).
+        const { data } = await supabase.rpc('mi_viaje');
+        const actual = (data ?? null) as TViaje | null;
+        if (actual?.asignacion_id === viaje.asignacion_id && actual.etapa !== 'programado') {
+          await guardarEstado({ etapa: actual.etapa });
+          setEtapa(actual.etapa);
+          return;
+        }
         // El viaje no se inició: se apaga el GPS y se borra lo capturado (privacidad del chofer).
         await detenerRastreo();
         await descartarViaje(viaje.asignacion_id, viaje.asignacion_id);
+        // Hay una política nueva: se muestra para aceptarla y después se inicia el viaje.
+        if (actual?.asignacion_id === viaje.asignacion_id && actual.requiere_consentimiento) {
+          alPedirPolitica?.();
+          return;
+        }
       }
+      // Sin señal al iniciar: el GPS sigue encendido. Al reintentar, el servidor responde «ok» si ya
+      // estaba iniciado; si nunca se inició, el servidor no guarda esos puntos y apaga el GPS.
       setError(mensajeSimple(err, 'No se pudo registrar. Intente de nuevo.'));
     } finally {
       setCargando(false);
@@ -151,11 +195,46 @@ export default function Viaje({
       setRevisando(true); // primero los ajustes del teléfono, luego la confirmación
       return;
     }
-    if (nueva === 'entregado' && !viaje.transbordo && !sinPrueba) {
-      setEntregando(true);
+    if (nueva === 'entregado' && !viaje.transbordo) {
+      // LOG-6: si el teléfono está lejos del destino, se pide confirmar antes de entregar.
+      const km = kmAlDestino(viaje, estado?.ultimoGuardado ?? null);
+      const seguir = () => (sinPrueba ? setConfirmando({ etapa: nueva }) : setEntregando(true));
+      if (km != null && km > KM_LEJOS_DESTINO) {
+        Alert.alert(
+          `Está a ${Math.round(km)} km del destino`,
+          `¿Seguro que ya entregó la carga en ${viaje.destino}? Si todavía no llegó, toque «Todavía no».`,
+          [{ text: 'Todavía no', style: 'cancel' }, { text: 'Sí, ya entregué', onPress: seguir }],
+        );
+        return;
+      }
+      seguir();
       return;
     }
     setConfirmando({ etapa: nueva });
+  }
+
+  async function marcarLlegada() {
+    setConfirmandoLlegada(false);
+    setCargando(true);
+    setError(null);
+    try {
+      const { data, error: err } = await supabase.rpc('chofer_llegue_transbordo', {
+        p_asignacion: viaje.asignacion_id,
+        p_hora_dispositivo: new Date().toISOString(),
+      });
+      if (err?.code === 'PGRST202') {
+        // Servidor anterior a la entrega M3a: se usa «Entregué en transbordo».
+        setCargando(false);
+        return void marcar('entregado');
+      }
+      if (err) throw err;
+      setLlegue(((data ?? {}) as { llegada_transbordo?: string }).llegada_transbordo ?? new Date().toISOString());
+      void enviarPendientes(true).catch(() => null);
+    } catch (err) {
+      setError(mensajeSimple(err, 'No se pudo registrar la llegada. Revise la señal e intente de nuevo.'));
+    } finally {
+      setCargando(false);
+    }
   }
 
   function aceptarPaso() {
@@ -203,11 +282,13 @@ export default function Viaje({
       ? { etapa: 'cargado', texto: 'Iniciar viaje', variante: 'verde' }
       : enCamino && haciaPeru
         ? { etapa: 'en_frontera', texto: 'Llegué a frontera', variante: 'dorado' }
-        : enCamino || etapa === 'en_frontera' || etapa === 'cruzo_frontera'
-          ? { etapa: 'entregado', texto: viaje.transbordo ? 'Entregué en transbordo' : 'Entregado', variante: 'verde' }
+        : (enCamino || etapa === 'en_frontera' || etapa === 'cruzo_frontera') && !viaje.transbordo
+          ? { etapa: 'entregado', texto: 'Entregado', variante: 'verde' }
           : null;
+  // M3a: en el transbordo, «Llegué al transbordo» y después la espera de la recepción.
+  const enCaminoAlTransbordo = !!viaje.transbordo && ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'].includes(etapa);
   // Si un viaje al exterior no pasó por "frontera" (por ejemplo, ya cruzó), la entrega sigue disponible como opción secundaria.
-  const entregaSecundaria = enCamino && haciaPeru;
+  const entregaSecundaria = enCamino && haciaPeru && !viaje.transbordo;
 
   // El indicador muestra cuándo llegó realmente el último envío a despacho.
   const minDesdeEnvio = estado?.ultimoEnvio ? Math.floor((Date.now() - estado.ultimoEnvio) / 60000) : null;
@@ -229,22 +310,53 @@ export default function Viaje({
   const llegando = viajeAbierto && estaLlegando(viaje, etapa, estado?.ultimoGuardado ?? null);
   const puedeAvisarDemora = viajeAbierto && ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'].includes(etapa);
 
-  async function entregaRegistrada({ quedan, fotos }: { quedan: number; fotos: number }) {
+  async function entregaRegistrada({ quedan, fotos, guardada, esperaWifi }: { quedan: number; fotos: number; guardada?: boolean; esperaWifi?: boolean }) {
     await guardarEstado({ etapa: 'entregado' });
     setEtapa('entregado');
     await detenerRastreo();
+    await mantenerVigilancia(); // sigue enviando la entrega, los puntos y las fotos que quedaron
     await guardarEstado({ viaje: null });
     const avisos = [
       quedan > 0 ? `Quedan ${quedan} ubicaciones guardadas.` : null,
-      fotos > 0 ? `Quedan ${fotos === 1 ? '1 foto' : `${fotos} fotos`} por enviar.` : null,
+      fotos > 0 ? `Quedan ${fotos === 1 ? '1 foto' : `${fotos} fotos`} por enviar${esperaWifi ? ' (se envían con Wi-Fi o al volver a Bolivia)' : ''}.` : null,
     ].filter(Boolean);
     Alert.alert(
-      'Entrega registrada',
-      avisos.length
-        ? `Gracias. El rastreo se detuvo. ${avisos.join(' ')} Se enviarán solas la próxima vez que abra la app con señal.`
-        : 'Gracias. El rastreo se detuvo.',
+      guardada ? 'Entrega guardada en el teléfono' : 'Entrega registrada',
+      guardada
+        ? `No hay señal. La entrega quedó guardada con la hora de ahora y se enviará sola al recuperar la señal. El rastreo se detuvo. ${avisos.join(' ')}`.trim()
+        : avisos.length
+          ? `Gracias. El rastreo se detuvo. ${avisos.join(' ')} Se enviarán solas cuando haya señal.`
+          : 'Gracias. El rastreo se detuvo.',
     );
     alTerminar();
+  }
+
+  // M2 (APP-10): despacho canceló el viaje; se muestra el motivo y se vuelve al inicio.
+  const cancelado = etapa === 'cancelado' || estado?.cierre?.a === viaje.asignacion_id;
+  async function cerrarCancelado() {
+    await detenerRastreo();
+    await mantenerVigilancia();
+    await guardarEstado({ cierre: null, viaje: null });
+    alTerminar();
+  }
+
+  // M3a: el operador (o despacho) recibió la carga: el chofer revisa el conteo.
+  const recibidoEnTransbordo = !!viaje.transbordo && etapa === 'entregado';
+  useEffect(() => {
+    if (!recibidoEnTransbordo) return;
+    void (async () => {
+      await guardarEstado({ recepcionPorRevisar: viaje.asignacion_id });
+      await detenerRastreo();
+      await mantenerVigilancia(); // sigue enviando lo que quedó en el teléfono
+    })();
+  }, [recibidoEnTransbordo, viaje.asignacion_id]);
+  if (recibidoEnTransbordo) {
+    return (
+      <RevisarRecepcion
+        asignacionId={viaje.asignacion_id}
+        alTerminar={() => { void guardarEstado({ viaje: null }).then(alTerminar); }}
+      />
+    );
   }
 
   if (entregando) {
@@ -299,7 +411,16 @@ export default function Viaje({
           </View>
         )}
 
-        {estado?.sinAcceso && (
+        {cancelado && (
+          <View style={[e.tarjeta, { borderColor: MARCA.rojo, borderWidth: 3, gap: 10 }]} accessibilityRole="alert">
+            <Text style={e.titulo}>Despacho canceló este viaje</Text>
+            {estado?.cierre?.nota ? <Text style={e.texto}>Motivo: {estado.cierre.nota}</Text> : null}
+            <Text style={e.texto}>El rastreo se detuvo. Si tiene dudas, llame o escriba a despacho.</Text>
+            <Boton texto="Entendido" onPress={() => void cerrarCancelado()} />
+          </View>
+        )}
+
+        {estado?.sinAcceso && !cancelado && (
           <View style={[e.tarjeta, { borderColor: MARCA.dorado, borderWidth: 2 }]} accessibilityRole="alert">
             <Text style={e.titulo}>Avise a despacho</Text>
             <Text style={e.texto}>
@@ -349,7 +470,16 @@ export default function Viaje({
           </View>
         ) : (
           <View style={{ gap: 12 }}>
-            {confirmando && textoConfirmacion ? (
+            {confirmandoLlegada ? (
+              <View style={[e.tarjeta, { borderColor: MARCA.dorado, borderWidth: 2, gap: 12 }]}>
+                <Text style={e.titulo}>¿Llegó al transbordo?</Text>
+                <Text style={e.texto}>
+                  Despacho y el operador verán que llegó. Su viaje se cierra cuando el operador cuente la carga: no cierre la app.
+                </Text>
+                <Boton texto="Sí, llegué al transbordo" onPress={() => void marcarLlegada()} cargando={cargando} />
+                <Boton texto="Cancelar" variante="cafe" onPress={() => setConfirmandoLlegada(false)} />
+              </View>
+            ) : confirmando && textoConfirmacion ? (
               <View style={[e.tarjeta, { borderColor: MARCA.dorado, borderWidth: 2, gap: 12 }]}>
                 <Text style={e.titulo}>{textoConfirmacion.titulo}</Text>
                 <Text style={e.texto}>{textoConfirmacion.detalle}</Text>
@@ -360,6 +490,18 @@ export default function Viaje({
               <>
                 {siguiente && (
                   <Boton texto={siguiente.texto} variante={siguiente.variante} onPress={() => pedir(siguiente.etapa)} cargando={cargando} />
+                )}
+                {enCaminoAlTransbordo && !llegue && (
+                  <Boton texto="Llegué al transbordo" variante="verde" onPress={() => { setError(null); setConfirmandoLlegada(true); }} cargando={cargando} />
+                )}
+                {enCaminoAlTransbordo && llegue && (
+                  <View style={[e.tarjeta, { borderColor: MARCA.verde, borderWidth: 2, gap: 6 }]}>
+                    <Text style={e.titulo}>Esperando la recepción</Text>
+                    <Text style={e.texto}>
+                      Llegó al transbordo a las {new Date(llegue).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}.
+                      Cuando el operador cuente la carga, su viaje se cierra solo y podrá revisar el conteo. No cierre la app.
+                    </Text>
+                  </View>
                 )}
                 {entregaSecundaria && (
                   <Pressable onPress={() => pedir('entregado')} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center', alignItems: 'center' }}>

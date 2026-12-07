@@ -11,11 +11,11 @@ import { Req } from '@/componentes/Obligatorio';
 import { enlaceWhatsApp } from '@/lib/tipos';
 import { ESTADO_ENVIO, formatoFecha, formatoToneladas, plural, resumenDespacho } from '@/lib/pedidos';
 import {
-  ESTADO_SOLICITUD, fechaCarga, fechaHoraBolivia, formatoCosto, formatoTarifa, horaBolivia, NOMBRE_SEMAFORO, semaforo,
+  camionesCubiertos, ESTADO_SOLICITUD, fechaCarga, nombreSemaforoTramo2, semaforoTramo2, fechaHoraBolivia, formatoCosto, formatoTarifa, horaBolivia, NOMBRE_SEMAFORO, semaforo,
   textoWhatsApp, valorFechaHora, type FilaPrograma, type Solicitud,
 } from '@/lib/programa';
 import {
-  agregarCamion, anularSolicitud, crearMisionEnvio, guardarRequerimiento, pedirCamiones, registrarAusencia,
+  agregarCamion, anularSolicitud, cerrarConPesoPrevisto, crearMisionEnvio, guardarRequerimiento, pedirCamiones, registrarAusencia,
   registrarEmbarque, registrarLlegada, responderSolicitud,
 } from '../acciones';
 
@@ -49,6 +49,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   if (!f) notFound();
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const luz = semaforo(f, hoy, Number(dias ?? 4));
+  const luz2 = semaforoTramo2(f, hoy);
+  const cubiertos = camionesCubiertos(f);
   const esLogistica = permisos.editaOperacion;
   const abierto = f.estado === 'pendiente' || f.estado === 'en_curso';
   const gestiona = esLogistica && abierto;
@@ -67,6 +69,12 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
         .eq('mision_id', f.mision_id).order('tramo').order('creado_en')
       : Promise.resolve({ data: [] }),
   ]);
+  // Cierre con peso previsto (Entrega 1): quién, cuándo y por qué.
+  const { data: cierreData } = f.estado === 'en_curso' || f.estado === 'cumplido'
+    ? await supabase.from('programa_envios').select('cierre_previsto_en, cierre_previsto_causa, por:usuarios!programa_envios_cierre_previsto_por_fkey(nombre)').eq('id', envio).maybeSingle()
+    : { data: null };
+  const cierre = cierreData as unknown as { cierre_previsto_en: string | null; cierre_previsto_causa: string | null; por: { nombre: string } | null } | null;
+  const cierraConPrevisto = permisos.esAdmin || permisos.perfiles.includes('gerencia');
   const { data: tramosData } = f.mision_id
     ? await supabase.from('tramos').select('numero, lugar_inicio, transportista:transportistas(razon_social)').eq('mision_id', f.mision_id).gt('numero', 1).order('numero')
     : { data: [] };
@@ -143,21 +151,22 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const confirmados1 = vivas1.reduce((t, s) => t + (s.estado === 'confirmado' ? s.camiones_confirmados ?? 0 : 0), 0);
   const pedidos2 = vivas2.reduce((t, s) => t + s.camiones_pedidos, 0);
   const sinPedir2 = Math.max(0, (confirmados1 || f.camiones_necesarios) - pedidos2);
-  const faltan = Math.max(0, f.camiones_necesarios - f.camiones_confirmados);
+  const faltan = Math.max(0, f.camiones_necesarios - cubiertos);
   const sinPedir = Math.max(0, f.camiones_necesarios - f.camiones_pedidos);
   const necesarios = Math.max(1, f.camiones_necesarios);
 
   // Toneladas: programadas, enviadas (salieron de fábrica), entregadas y saldo por despachar.
-  const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, estimados, camionesSalidos } =
-    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camionesTodos);
+  const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, estimados, camionesSalidos, tnPesadas, tnEstimadas } =
+    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camionesTodos, f.transbordo ? 2 : 1);
   const rutaPedido = { origen: origen ?? 'Fábrica', destinoFinal: `${f.destino} (${NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})`, incoterm: f.incoterm, carga: formatoFecha(fechaCarga(f)), toneladasTexto: `≈ ${formatoToneladas(porCamion)} por camión` };
   const pct = (t: number) => (programadas > 0 ? Math.min(100, (t / programadas) * 100) : 0);
   const pctEntregadas = pct(entregadas);
   const pctEnCamino = Math.min(100 - pctEntregadas, pct(enCamino));
 
   const pedidosEspera = Math.max(0, f.camiones_pedidos - f.camiones_confirmados);
+  const ausentesSinReemplazo = Math.max(0, f.camiones_confirmados - cubiertos);
   const segmentos = Array.from({ length: necesarios }, (_, i) =>
-    i < f.camiones_asignados ? 'placa' : i < f.camiones_confirmados ? 'confirmado' : i < f.camiones_pedidos ? 'pedido' : 'falta');
+    i < f.camiones_asignados ? 'placa' : i < cubiertos ? 'confirmado' : i < cubiertos + pedidosEspera ? 'pedido' : 'falta');
   const enEspera = solicitudes.filter((s) => s.estado === 'pedido').length;
   const chipPedidos = faltan === 0
     ? { clase: 'chip-bien', texto: 'Completo' }
@@ -349,7 +358,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                                   <td>
                                     {!t2 && c.etapa === 'programado' && !c.llegada_fabrica && (
                                       <div className="acciones-camion">
-                                        <FormularioAccion accion={registrarLlegada.bind(null, c.id, envio)} boton="Llegó a fábrica" claseBoton="boton secundario"><span /></FormularioAccion>
+                                        <FormularioAccion accion={registrarLlegada.bind(null, c.id, envio)} boton="Llegó a fábrica" claseBoton="boton secundario"
+                                          confirmar={`¿Registrar que el camión ${c.vehiculo?.placa ?? ''} llegó a fábrica ahora? La hora no se puede cambiar después.`}><span /></FormularioAccion>
                                         <details>
                                           <summary>No se presentó</summary>
                                           <FormularioAccion accion={registrarAusencia.bind(null, c.id, envio)} boton="Registrar ausencia" claseBoton="boton peligro">
@@ -531,9 +541,13 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                 {faltan === 0 ? 'Completo' : pedidosEspera > 0 ? `${pedidosEspera} pedido${pedidosEspera === 1 ? '' : 's'} · faltan ${faltan}` : `Faltan ${faltan}`}
               </span>
             </div>
-            <p className="cifra-avance"><strong>{f.camiones_confirmados}</strong> de {f.camiones_necesarios} confirmados</p>
+            <p className="cifra-avance"><strong>{cubiertos}</strong> de {f.camiones_necesarios} confirmados</p>
+            {ausentesSinReemplazo > 0 && (
+              <p className="texto-alerta">{ausentesSinReemplazo === 1 ? '1 camión no se presentó y no tiene reemplazo.' : `${ausentesSinReemplazo} camiones no se presentaron y no tienen reemplazo.`}</p>
+            )}
+            {luz2 && <p><span className={`chip-semaforo luz-${luz2}`}>{nombreSemaforoTramo2(luz2, f)}</span></p>}
             <div className="segmentos-camiones" role="img"
-              aria-label={`${f.camiones_confirmados} de ${f.camiones_necesarios} camiones confirmados, ${f.camiones_asignados} con placa y chofer`}>
+              aria-label={`${cubiertos} de ${f.camiones_necesarios} camiones confirmados, ${f.camiones_asignados} con placa y chofer`}>
               {segmentos.map((t, i) => <span key={i} className={`seg-${t}`} />)}
             </div>
             </div>
@@ -564,7 +578,11 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
             </div>
             <dl className="filas-toneladas">
               <div><dt>Programadas</dt><dd>{formatoToneladas(programadas)}</dd></div>
-              <div><dt>Enviadas</dt><dd>{formatoToneladas(enviadas)}{camionesSalidos > 0 && <small>{plural(camionesSalidos, 'camión salió', 'camiones salieron')}</small>}</dd></div>
+              <div><dt>Enviadas</dt><dd>{formatoToneladas(enviadas)}{camionesSalidos > 0 && (
+                <small>{estimados > 0
+                  ? `${formatoToneladas(tnPesadas)} pesadas · ${formatoToneladas(tnEstimadas)} previstas`
+                  : plural(camionesSalidos, 'camión salió', 'camiones salieron')}</small>
+              )}</dd></div>
               <div><dt>Entregadas</dt><dd>{formatoToneladas(entregadas)}{enCamino > 0 && <small>{formatoToneladas(enCamino)} en camino</small>}</dd></div>
               <div className={saldo > 0 ? 'saldo-envio' : 'saldo-envio completo'}>
                 <dt>Saldo por despachar</dt>
@@ -576,8 +594,21 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                 {sinPeso > 0
                   ? <>{sinPeso === 1 ? '1 camión no tiene' : `${sinPeso} camiones no tienen`} peso: se {sinPeso === 1 ? `estima en ${formatoToneladas(porCamion)}` : `estiman en ${formatoToneladas(porCamion)} cada uno`}. </>
                   : <>{estimados === 1 ? '1 camión salió' : `${estimados} camiones salieron`} con el peso previsto, sin ticket de balanza. </>}
-                Registre el peso en la misión para que el saldo sea exacto.
+                Registre el peso de balanza en la misión: el envío no se da por cumplido hasta tenerlo.
               </p>
+            )}
+            {cierre?.cierre_previsto_en && (
+              <p className="nota-estimado">
+                Cerrado con el peso previsto{cierre.por ? ` por ${cierre.por.nombre}` : ''} el {fechaHoraBolivia(cierre.cierre_previsto_en)}. Causa: {cierre.cierre_previsto_causa}
+              </p>
+            )}
+            {f.estado === 'en_curso' && f.mision_etapa === 'entregado' && estimados > 0 && !cierre?.cierre_previsto_en && cierraConPrevisto && (
+              <FormularioAccion accion={cerrarConPesoPrevisto.bind(null, envio, f.pedido_id)} boton="Cerrar con peso previsto" claseBoton="boton secundario"
+                confirmar="¿Cerrar el envío con el peso previsto? Quedará registrado con su nombre y la causa.">
+                <label>Causa (obligatoria)
+                  <input name="causa" required minLength={3} maxLength={300} placeholder="Por ejemplo: la balanza no funcionó ese día" />
+                </label>
+              </FormularioAccion>
             )}
           </section>
           {!esLogistica && <p className="ayuda">Logística pide y asigna los camiones. Aquí ve el avance y el costo total del flete.</p>}

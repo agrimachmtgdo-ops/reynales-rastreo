@@ -173,7 +173,7 @@ Antes de calcular, revise que existan en Catálogos → Ubicaciones los puntos d
 
 Desde la APK 0.2.0 los cambios de pantallas y de lógica llegan solos a los teléfonos, sin reinstalar. La app busca la versión nueva **solo entre viajes** (nunca con el rastreo encendido) y **solo con Wi-Fi**, salvo que se marque una actualización crítica.
 
-1. Publicar a los teléfonos de prueba (canal `piloto`), desde `apps/chofer`:
+1. Publicar a los teléfonos de prueba (canal `piloto`): **es automático**. Al fusionar en `main` un cambio de `apps/chofer` o `packages/shared`, el flujo de Expo `apps/chofer/.eas/workflows/publicar-piloto.yml` publica la actualización (se ve en expo.dev → proyecto Reynales Chofer → Workflows y Updates). A mano, desde `apps/chofer`, sigue sirviendo:
    `pnpm actualizar:piloto "Qué cambió, en una frase"`
 2. Abra la app en un teléfono de prueba con Wi-Fi, sin viaje en curso: se reinicia sola con la versión nueva. En Ajustes del teléfono se ve «App 0.2.0+xxxxxxxx».
 3. Si algo sale mal: en expo.dev → Updates, use «Republish» sobre la actualización anterior. Los teléfonos vuelven a ella la próxima vez que abran la app.
