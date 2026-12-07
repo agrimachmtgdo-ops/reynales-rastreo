@@ -101,6 +101,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270612000100_programa_e2.sql ]] && continue
   [[ "$f" == *20270614000100_programa_e3.sql ]] && continue
   [[ "$f" == *20270613000100_whatsapp_transportista.sql ]] && continue
+  [[ "$f" == *20270615000100_pedidos_e2.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1356,4 +1357,13 @@ echo "→ ida y vuelta de la reversión de la Entrega 3 del Programa"
 "${PSQL[@]}" -d "$DB" -f revertir/20270614000100_programa_e3.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select public.camiones_estimados(150) = 5 and to_regprocedure('public.guardar_programa(uuid,jsonb)') is not null and to_regprocedure('public.guardar_programa(uuid,jsonb,timestamptz,text)') is null and to_regproc('public.ultimo_tramo_envio') is null" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270614000100_programa_e3.sql
+echo "→ Prioridad del pedido (M3: antes no se probaba)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270130000100_prioridad_pedido.sql
+echo "→ Pedidos · Entrega 2 (tolerancia del pedido, orden de compra, cartera, validaciones)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270615000100_pedidos_e2.sql
+"${PSQL[@]}" -d "$DB" -f tests/256_pedidos_e2.sql
+echo "→ ida y vuelta de la reversión de la Entrega 2 de Pedidos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270615000100_pedidos_e2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.reasignar_cartera') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'tolerancia_pct') and (select count(*) from pg_proc where proname = 'confirmar_pedido') = 1 and position('Prof.' in (select prosrc from pg_proc where proname = 'generar_pedido_cotizacion')) > 0 and position('1.03' in (select prosrc from pg_proc where proname = 'guardar_programa')) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270615000100_pedidos_e2.sql
 echo "✔ Todas las pruebas pasaron"
