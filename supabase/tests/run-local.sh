@@ -102,6 +102,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270614000100_programa_e3.sql ]] && continue
   [[ "$f" == *20270613000100_whatsapp_transportista.sql ]] && continue
   [[ "$f" == *20270615000100_pedidos_e2.sql ]] && continue
+  [[ "$f" == *20270616000100_misiones_m1.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1372,4 +1373,11 @@ echo "→ ida y vuelta de la reversión de la Entrega 2 de Pedidos"
 "${PSQL[@]}" -d "$DB" -f revertir/20270615000100_pedidos_e2.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.reasignar_cartera') is null and to_regproc('public.anotar_orden_compra') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'tolerancia_pct') and (select count(*) from pg_proc where proname = 'confirmar_pedido') = 1 and position('Prof.' in (select prosrc from pg_proc where proname = 'generar_pedido_cotizacion')) > 0 and position('1.03' in (select prosrc from pg_proc where proname = 'guardar_programa')) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270615000100_pedidos_e2.sql
+echo "→ Misiones · Entrega M1 (seguridad e integridad)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270616000100_misiones_m1.sql
+"${PSQL[@]}" -d "$DB" -f tests/257_misiones_m1.sql
+echo "→ ida y vuelta de la reversión de la Entrega M1 de Misiones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270616000100_misiones_m1.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.validar_mision_abierta') is null and to_regproc('public.consentimiento_viaje') is null and not exists (select 1 from information_schema.columns where table_name = 'misiones' and column_name in ('clave_alta', 'fuera_programa_motivo')) and position('consentimiento_viaje' in (select prosrc from pg_proc where proname = 'registrar_posiciones')) = 0 and has_column_privilege('authenticated', 'public.misiones', 'etapa', 'UPDATE')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270616000100_misiones_m1.sql
 echo "✔ Todas las pruebas pasaron"

@@ -7972,3 +7972,10 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
   .envios-programa .envio-prog-camiones, .envios-programa .envio-prog-cliente, .envios-programa .envio-prog-accion { grid-column: 1 / -1; }
   .envios-programa .envio-prog-accion .boton { width: 100%; justify-content: center; }
 }
+
+/* Misiones M1: aviso de viaje fuera del Programa en «Nueva misión». */
+.aviso-fuera-programa { margin: 4px 0 14px; padding: 12px 14px; border-radius: 10px; background: #fdf3d0; border-left: 4px solid var(--dorado, #E2A900); }
+.aviso-fuera-programa p { margin: 0 0 10px; font-size: 14px; color: var(--cafe); }
+.aviso-fuera-programa label { display: block; }
+.aviso-fuera-programa input { width: 100%; }
+
