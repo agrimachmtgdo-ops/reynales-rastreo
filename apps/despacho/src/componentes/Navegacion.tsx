@@ -34,7 +34,7 @@ const GRUPOS: Grupo[] = [
     enlaces: [
       { href: '/', texto: 'Tablero', icono: 'tablero' },
       { href: '/pedidos', texto: 'Pedidos', icono: 'pedidos' },
-      { href: '/programa', texto: 'Programa', icono: 'programa' },
+      { href: '/programa', texto: 'Programa de envíos', icono: 'programa' },
       { href: '/misiones', texto: 'Misiones', icono: 'misiones' },
     ],
   },

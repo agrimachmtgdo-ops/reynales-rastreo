@@ -289,6 +289,8 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
             sugerirDesde={sugerir}
             pedidoConfirmado={abierto}
             version={p.actualizado_en ?? null}
+            cliente={p.cliente?.razon_social ?? undefined}
+            entregaHasta={p.entrega_hasta ?? null}
           />
         )}
         {!programable && todos.length === 0 && <p>Todavía no hay envíos programados.</p>}
@@ -386,7 +388,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                   <div>
                     <h4>Cancelar este envío</h4>
                     <FormularioAccion accion={cancelarEnvio.bind(null, e.id, id)} boton="Cancelar envío" claseBoton="boton peligro"
-                      confirmar={`Se cancelará el envío ${e.numero} (${formatoToneladas(Number(e.toneladas))}). No se puede deshacer. ¿Continuar?`}>
+                      confirmar={`¿Cancelar el envío ${e.numero} (${formatoToneladas(Number(e.toneladas))}, entrega ${formatoFecha(e.entrega_vigente)})? Se anulan sus pedidos de camiones y su misión sin camiones. No se puede deshacer.`}>
                       <label>Causa <Req /><select name="causa" required defaultValue=""><option value="" disabled>Seleccione…</option>{opcionesCausa(editable)}</select></label>
                       <label>Nota<input name="nota" maxLength={500} /></label>
                     </FormularioAccion>
