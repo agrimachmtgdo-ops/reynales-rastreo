@@ -161,6 +161,8 @@ export function resumenDespacho(toneladas: number, camionesNecesarios: number | 
     /** Camiones que salieron sin ticket de balanza (peso previsto o estimado). */
     estimados: estimados.length,
     tnEstimadas: estimados.reduce((t, c) => t + peso(c), 0),
+    /** Toneladas que salieron con peso de balanza (ticket o peso bruto). */
+    tnPesadas: salidos.filter((c) => pesadoEnBalanza(c)).reduce((t, c) => t + peso(c), 0),
     camionesSaldo: porCamion > 0 ? Math.ceil(saldo / porCamion - 0.03) : 0,
   };
 }
