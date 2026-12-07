@@ -63,7 +63,7 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
   const conDocsPendientes = activas.filter((m) => faltanDocs(m.documentos, m.destino?.pais).length > 0).length;
   const atrasadas = activas.filter((m) => m.entrega_comprometida && diaLocal(m.entrega_comprometida) < hoy).length;
   const ultimaSenal = (m: (typeof misiones)[number]) =>
-    m.asignaciones.map((a) => a.ultima_senal).filter((t): t is string => !!t).sort().at(-1) ?? null;
+    m.asignaciones.filter((a) => a.etapa !== 'cancelado').map((a) => a.ultima_senal).filter((t): t is string => !!t).sort().at(-1) ?? null;
   const atrasadasPagina = misiones.filter((m) => m.etapa !== 'entregado' && m.etapa !== 'cancelado' && m.entrega_comprometida && diaLocal(m.entrega_comprometida) < hoy).length;
 
   return (
@@ -162,11 +162,15 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
               </thead>
               <tbody>
                 {misiones.map((m) => {
-                  const camiones = m.asignaciones.filter((a) => (a.tramo ?? 1) === 1 && a.etapa !== 'cancelado');
+                  // QA-10: con transbordo se muestran los camiones del tramo que va en camino; el peso sigue siendo el de fábrica.
+                  const vivos = m.asignaciones.filter((a) => a.etapa !== 'cancelado');
+                  const tramoActivo = Math.max(1, ...vivos.filter((a) => a.etapa !== 'programado').map((a) => a.tramo ?? 1));
+                  const fabrica = vivos.filter((a) => (a.tramo ?? 1) === 1);
+                  const camiones = vivos.filter((a) => (a.tramo ?? 1) === tramoActivo);
                   const entregados = camiones.filter((a) => a.etapa === 'entregado').length;
-                  const conPeso = camiones.filter((a) => a.toneladas_cargadas != null);
+                  const conPeso = fabrica.filter((a) => a.toneladas_cargadas != null);
                   const cargadas = conPeso.reduce((t, a) => t + Number(a.toneladas_cargadas), 0);
-                  const sinPeso = camiones.filter((a) => a.toneladas_cargadas == null && a.etapa !== 'programado').length;
+                  const sinPeso = fabrica.filter((a) => a.toneladas_cargadas == null && a.etapa !== 'programado').length;
                   const abierta = m.etapa !== 'entregado' && m.etapa !== 'cancelado';
                   const dia = m.entrega_comprometida ? diaLocal(m.entrega_comprometida) : null;
                   const atrasada = abierta && !!dia && dia < hoy;
@@ -211,6 +215,7 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
                           <>
                             <strong className="dato-principal">
                               {entregados > 0 ? `${entregados} de ${camiones.length} ${camiones.length === 1 ? 'entregado' : 'entregados'}` : plural(camiones.length, 'camión', 'camiones')}
+                              {tramoActivo > 1 ? ` (tramo ${tramoActivo})` : ''}
                               {conPeso.length > 0 ? ` · ${formatoToneladas(cargadas)}` : ''}
                             </strong>
                             <span className="sub-celda" title={camiones.map((a) => `${a.vehiculo?.placa ?? ''} · ${a.conductor?.nombre ?? ''}`).join('\n')}>

@@ -20,6 +20,7 @@ import Emergencia from './src/Emergencia';
 import Activar, { extraerCodigo } from './src/pantallas/Activar';
 import Consentimiento from './src/pantallas/Consentimiento';
 import Viaje from './src/pantallas/Viaje';
+import RevisarRecepcion from './src/pantallas/RevisarRecepcion';
 import AjustesTelefono from './src/pantallas/AjustesTelefono';
 import type { Viaje as TViaje } from './src/tipos';
 
@@ -47,6 +48,8 @@ export default function App() {
   const [fotosPendientes, setFotosPendientes] = useState(0);
   const [fotosWifi, setFotosWifi] = useState(0);
   const [subiendoFotos, setSubiendoFotos] = useState(false);
+  // M3a: viaje entregado en el transbordo cuyo conteo el chofer aún no revisó.
+  const [porRevisar, setPorRevisar] = useState<string | null>(null);
 
   // Fotos de entregas anteriores que no se pudieron enviar (sin señal en el momento).
   // forzar: el chofer tocó el aviso; también se envían las que esperaban Wi-Fi (usa sus datos).
@@ -91,6 +94,11 @@ export default function App() {
         setAviso(s.avisoChofer);
         await guardarEstado({ avisoChofer: null });
       }
+      // M3a: el viaje al transbordo se cerró con la recepción mientras la app estaba cerrada.
+      const cerradoEnTransbordo = !v && !!s.viaje?.transbordo && s.etapa === 'entregado' && !s.cierre ? s.asignacionId : null;
+      const revisar = s.recepcionPorRevisar ?? cerradoEnTransbordo;
+      if (revisar && revisar !== s.recepcionPorRevisar) await guardarEstado({ recepcionPorRevisar: revisar });
+      setPorRevisar(v ? null : revisar);
       if (!v) await guardarEstado({ viaje: null });
       mostrarViaje(v);
       // Envía lo que haya quedado pendiente (por ejemplo, el último tramo de un viaje ya entregado).
@@ -174,7 +182,10 @@ export default function App() {
         {pantalla === 'cargando' && (
           <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator size="large" color={MARCA.verde} /></View>
         )}
-        {pantalla === 'activar' && (
+        {pantalla === 'activar' && porRevisar && (
+          <RevisarRecepcion asignacionId={porRevisar} alTerminar={() => setPorRevisar(null)} />
+        )}
+        {pantalla === 'activar' && !porRevisar && (
           <Activar key={codigoEnlace} codigoInicial={codigoEnlace} alActivar={async (v) => {
             await enviarPendientes(true); // si quedó algo del viaje anterior, se intenta enviar antes
             await reiniciarEstado(v.asignacion_id, v.etapa, v);

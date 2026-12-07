@@ -42,10 +42,11 @@ const tnCamion = (n: number | null | undefined) => (n === null || n === undefine
 export default async function PaginaCargaTransbordo({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await crearClienteServidor();
-  const [{ data, error }, { data: catalogoData }, { data: conteosData }] = await Promise.all([
+  const [{ data, error }, { data: catalogoData }, { data: conteosData }, { data: tolTransbordo }] = await Promise.all([
     supabase.rpc('operador_carga', { p_mision: id }),
     supabase.rpc('operador_catalogo'),
     supabase.rpc('operador_conteos', { p_mision: id }),
+    supabase.rpc('tolerancia_transbordo_pct'),
   ]);
   // null si la base aún no tiene el conteo en el transbordo: se usa el flujo anterior.
   const vista = (conteosData ?? null) as VistaConteos | null;
@@ -66,7 +67,8 @@ export default async function PaginaCargaTransbordo({ params }: { params: Promis
   const fabrica = c.toneladas_fabrica ?? 0;
   const diferencia = fabrica > 0 && declaradas > 0 ? Math.abs(declaradas - fabrica) / fabrica : null;
   const internacional = esInternacional(c.destino_pais);
-  const tolerancia = vista?.tolerancia_pct ?? 0.5;
+  // M3a: tolerancia propia del transbordo (granel, 1 % configurable); sin la migración, la de entrega.
+  const tolerancia = tolTransbordo != null ? Number(tolTransbordo) : vista?.tolerancia_pct ?? 0.5;
   const recibidoKg = vista && c.llegan.length > 0 && c.llegan.every((a) => vista.recepciones[a.id] || a.etapa === 'cancelado')
     ? c.llegan.reduce((t, a) => t + Number(vista.recepciones[a.id]?.kg ?? 0), 0) : null;
   const camionesActivos = c.mis_camiones.filter((a) => a.etapa !== 'cancelado');

@@ -7,6 +7,7 @@ import type { DatosDocumento } from '@/lib/documentos';
 import { leerKg, leerToneladas } from '@/lib/pesos';
 import { revisarNumeros } from '@/lib/numeros';
 import { mensajeError, SIN_PERMISO_CAMBIO } from '@/lib/errores';
+import type { DatosRecepcion } from '@/app/transbordo/acciones';
 
 export interface Resultado {
   ok: boolean;
@@ -574,4 +575,23 @@ export async function enviarAvisoChofer(asignacionId: string, misionId: string, 
   if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Aviso enviado. Llega al teléfono con el siguiente envío de ubicaciones (unos 4 minutos en Bolivia).' };
+}
+
+/**
+ * M3a (LOG-1): despacho registra la recepción en el transbordo cuando la empresa del tramo siguiente
+ * no tiene cuenta de operador. Mismas reglas que el operador: precinto con foto, ticket en granel y
+ * aviso (sin bloqueo) si falta carga. Cierra el viaje del camión que entregó.
+ */
+export async function registrarRecepcionDespacho(asignacionId: string, misionId: string, d: DatosRecepcion): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('registrar_recepcion_despacho', { p_asignacion: asignacionId, p_datos: d });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath(`/misiones/${misionId}`);
+  const r = data as { fuera_tolerancia?: boolean } | null;
+  return {
+    ok: true,
+    mensaje: r?.fuera_tolerancia
+      ? 'Recepción guardada con diferencia: quedó la incidencia en el historial del camión.'
+      : 'Recepción guardada: el camión quedó «Entregado en transbordo».',
+  };
 }

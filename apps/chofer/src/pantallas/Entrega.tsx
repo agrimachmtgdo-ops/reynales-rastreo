@@ -22,7 +22,17 @@ interface Esperado {
   kg: number | null;
   estimado: boolean;
   tolerancia_pct: number;
+  /** M3a: precintos colocados en el camión (sin la entrega M3a en el servidor, no viene y no se pregunta). */
+  precintos?: string[];
 }
+
+type EstadoPrecinto = 'intacto' | 'no_coincide' | 'roto' | 'sin_precinto';
+const PRECINTOS: { id: EstadoPrecinto; texto: string }[] = [
+  { id: 'intacto', texto: 'Intacto' },
+  { id: 'no_coincide', texto: 'No coincide' },
+  { id: 'roto', texto: 'Roto o abierto' },
+  { id: 'sin_precinto', texto: 'Sin precinto' },
+];
 
 const KG_UNIDAD: Partial<Record<NonNullable<Presentacion>, number>> = { saco_50: 50, saco_40: 40, big_bag_1200: 1200 };
 const NOMBRE_UNIDAD: Partial<Record<NonNullable<Presentacion>, [string, string]>> = {
@@ -80,7 +90,10 @@ export default function Entrega({
   const [fotoGuia, setFotoGuia] = useState<string | null>(null);
   const [sinGuia, setSinGuia] = useState(false);
   const [fotosNovedad, setFotosNovedad] = useState<string[]>([]);
-  const [camara, setCamara] = useState<'guia' | 'novedad' | null>(null);
+  const [precinto, setPrecinto] = useState<EstadoPrecinto | null>(null);
+  const [precintoLeido, setPrecintoLeido] = useState('');
+  const [fotoPrecinto, setFotoPrecinto] = useState<string | null>(null);
+  const [camara, setCamara] = useState<'guia' | 'novedad' | 'precinto' | null>(null);
   const [permiso, pedirPermiso] = useCameraPermissions();
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,7 +142,10 @@ export default function Entrega({
     if (valor && novedad === 'faltante') setNovedad('sin_novedad');
   }
 
-  async function abrirCamara(cual: 'guia' | 'novedad') {
+  // LOG-2: el precinto se revisa al entregar (si el servidor ya tiene la entrega M3a).
+  const preguntaPrecinto = esperado?.precintos !== undefined;
+
+  async function abrirCamara(cual: 'guia' | 'novedad' | 'precinto') {
     setError(null);
     if (!permiso?.granted) {
       const r = await pedirPermiso();
@@ -150,7 +166,10 @@ export default function Entrega({
       setCamara(null);
       return;
     }
-    if (camara === 'guia') {
+    if (camara === 'precinto') {
+      if (fotoPrecinto) borrarFotoLocal(fotoPrecinto);
+      setFotoPrecinto(local);
+    } else if (camara === 'guia') {
       if (fotoGuia) borrarFotoLocal(fotoGuia);
       setFotoGuia(local);
       setSinGuia(false);
@@ -168,6 +187,8 @@ export default function Entrega({
     }
     if (falta && novedad === 'sin_novedad') return 'Recibieron menos de lo despachado: marque la novedad «Faltante».';
     if (novedad === 'otra' && nota.trim().length < 3) return 'Describa la novedad.';
+    if (preguntaPrecinto && !precinto) return 'Indique cómo llegó el precinto.';
+    if (preguntaPrecinto && precinto && precinto !== 'sin_precinto' && !fotoPrecinto) return 'Tome la foto del precinto.';
     if (!fotoGuia && !sinGuia) return 'Tome la foto de la guía firmada, o marque «No me dieron guía».';
     return null;
   }
@@ -187,6 +208,8 @@ export default function Entrega({
       const quedan = await enviarTodo();
       const guia = fotoGuia ? { ruta: rutaDe(fotoGuia, esperado.mision_id), archivo: fotoGuia } : null;
       const novedades = (novedad === 'sin_novedad' ? [] : fotosNovedad).map((archivo) => ({ ruta: rutaDe(archivo, esperado.mision_id), archivo }));
+      const fotoP = preguntaPrecinto && precinto !== 'sin_precinto' && fotoPrecinto
+        ? { ruta: rutaDe(fotoPrecinto, esperado.mision_id), archivo: fotoPrecinto } : null;
       const usaCompleto = completo === true && !sinPesoSalida;
       const datos: Record<string, unknown> = {
         recibido_por: recibe.trim(),
@@ -196,6 +219,11 @@ export default function Entrega({
         foto_guia: guia?.ruta ?? null,
         sin_guia: !guia && sinGuia,
         fotos_novedad: novedades.map((f) => f.ruta),
+        ...(preguntaPrecinto ? {
+          precinto_estado: precinto,
+          precinto_leido: precinto !== 'sin_precinto' ? precintoLeido.trim() || null : null,
+          precinto_foto: fotoP?.ruta ?? null,
+        } : {}),
       };
       if (!usaCompleto) datos[porUnidades ? 'unidades' : 'kg'] = numero;
       const { error: err } = await supabase.rpc('registrar_entrega_chofer', {
@@ -203,7 +231,7 @@ export default function Entrega({
         p_datos: datos,
         p_hora_dispositivo: new Date().toISOString(),
       });
-      const todas = [...(guia ? [guia] : []), ...novedades];
+      const todas = [...(guia ? [guia] : []), ...novedades, ...(fotoP ? [fotoP] : [])];
       if (err) {
         if (!esErrorDeRed(err)) throw err;
         // Sin señal: la entrega queda guardada en el teléfono y se envía sola al recuperar la señal.
@@ -227,7 +255,8 @@ export default function Entrega({
   if (camara) {
     return (
       <Camara
-        titulo={camara === 'guia' ? 'Foto de la guía firmada: que se lea la firma y el sello' : 'Foto de la novedad'}
+        titulo={camara === 'guia' ? 'Foto de la guía firmada: que se lea la firma y el sello'
+          : camara === 'precinto' ? 'Foto del precinto: que se lea el número' : 'Foto de la novedad'}
         alTomar={fotoTomada}
         alCancelar={() => setCamara(null)}
       />
@@ -307,8 +336,38 @@ export default function Entrega({
               )}
             </View>
 
+            {preguntaPrecinto && (
+              <View style={[e.tarjeta, { gap: 10 }]}>
+                <Text style={e.etiqueta}>4. ¿Cómo llegó el precinto?</Text>
+                {(esperado.precintos ?? []).length > 0 && (
+                  <Text style={e.texto}>Se colocó: <Text style={{ fontFamily: F.negrita }}>{(esperado.precintos ?? []).join(', ')}</Text></Text>
+                )}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {PRECINTOS.map((p) => (
+                    <Opcion key={p.id} texto={p.texto} activa={precinto === p.id} onPress={() => { setPrecinto(p.id); setError(null); }} />
+                  ))}
+                </View>
+                {precinto && precinto !== 'sin_precinto' && (
+                  <>
+                    {precinto !== 'intacto' && (
+                      <TextInput style={estiloCampo} value={precintoLeido} onChangeText={setPrecintoLeido} maxLength={60}
+                        placeholder="Número que se lee en el precinto" editable={!enviando} />
+                    )}
+                    {fotoPrecinto ? (
+                      <View style={{ gap: 8 }}>
+                        <Image source={{ uri: fotoPrecinto }} style={{ width: '100%', height: 180, borderRadius: 8 }} resizeMode="contain" />
+                        <Boton texto="Tomar otra vez" variante="cafe" onPress={() => void abrirCamara('precinto')} deshabilitado={enviando} />
+                      </View>
+                    ) : (
+                      <Boton texto="Foto del precinto" variante="dorado" onPress={() => void abrirCamara('precinto')} deshabilitado={enviando} />
+                    )}
+                  </>
+                )}
+              </View>
+            )}
+
             <View style={[e.tarjeta, { gap: 10 }]}>
-              <Text style={e.etiqueta}>4. Guía firmada por el cliente</Text>
+              <Text style={e.etiqueta}>{preguntaPrecinto ? '5' : '4'}. Guía firmada por el cliente</Text>
               {fotoGuia ? (
                 <View style={{ gap: 8 }}>
                   <Image source={{ uri: fotoGuia }} style={{ width: '100%', height: 220, borderRadius: 8 }} resizeMode="contain" />
