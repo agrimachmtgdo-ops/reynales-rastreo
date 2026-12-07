@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
 import { Req } from './Obligatorio';
 import { confirmarPrograma, guardarPrograma, type EnvioNuevo } from '@/app/(panel)/pedidos/acciones';
+import { leerNumero } from '@/lib/numeros';
 import { dividirEnCamiones, formatoToneladas, plural, sumarDias, TOLERANCIA, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 
 interface Fila { clave: number; toneladas: string; entrega: string; carga: string }
@@ -13,8 +14,10 @@ interface Fila { clave: number; toneladas: string; entrega: string; carga: strin
  * «Repartir en envíos» arma las filas para lo que falta programar; después se ajustan una por una.
  */
 export default function EditorPrograma({
-  pedido, toneladasPedido, toneladasConfirmadas, numeroInicial, planificados, sugerirDesde, pedidoConfirmado, version, cliente, entregaHasta,
+  pedido, toneladasPedido, toneladasConfirmadas, numeroInicial, planificados, sugerirDesde, pedidoConfirmado, version, cliente, entregaHasta, tolerancia = TOLERANCIA,
 }: {
+  /** Tolerancia del pedido (fracción: 0,03 = 3 %), la del contrato o la cotización. */
+  tolerancia?: number;
   /** Para el resumen al confirmar: «Se comprometen N envíos ante …». */
   cliente?: string;
   /** Fecha límite del pedido: el resumen marca los envíos que la pasan. */
@@ -60,11 +63,11 @@ export default function EditorPrograma({
     return () => window.removeEventListener('beforeunload', avisar);
   }, [cambiado]);
 
-  const numero = (t: string) => Number(t.replace(',', '.'));
+  const numero = (t: string) => leerNumero(t) ?? NaN;
   const planificadas = filas.reduce((s, f) => s + (numero(f.toneladas) > 0 ? numero(f.toneladas) : 0), 0);
   const programado = toneladasConfirmadas + planificadas;
   const falta = Math.round((toneladasPedido - programado) * 100) / 100;
-  const excede = programado > toneladasPedido * (1 + TOLERANCIA) + 1e-9;
+  const excede = programado > toneladasPedido * (1 + tolerancia) + 1e-9;
   const pct = (t: number) => `${Math.min(100, (t / toneladasPedido) * 100)}%`;
 
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
@@ -100,7 +103,7 @@ export default function EditorPrograma({
       else if (f.entrega < hoy) e[`e-${f.clave}`] = `Envío ${n}: la fecha de entrega ya pasó.`;
       if (f.carga && f.carga < hoy) e[`c-${f.clave}`] = `Envío ${n}: la fecha de carga ya pasó.`;
       else if (f.carga && f.entrega && f.carga > f.entrega) e[`c-${f.clave}`] = `Envío ${n}: la carga no puede ser después de la entrega.`;
-      if (numero(f.toneladas) > toneladasPedido * (1 + TOLERANCIA)) e[`t-${f.clave}`] = `Envío ${n}: más toneladas que el pedido completo.`;
+      if (numero(f.toneladas) > toneladasPedido * (1 + tolerancia)) e[`t-${f.clave}`] = `Envío ${n}: más toneladas que el pedido completo.`;
     });
     setErrores(e);
     if (Object.keys(e).length) {
@@ -118,7 +121,7 @@ export default function EditorPrograma({
       document.getElementById('causa-plazo')?.focus();
       return;
     }
-    if (excede) { setMensaje({ ok: false, texto: `El programa (${formatoToneladas(programado)}) supera el pedido (${formatoToneladas(toneladasPedido)}) en más de 3 %.` }); return; }
+    if (excede) { setMensaje({ ok: false, texto: `El programa (${formatoToneladas(programado)}) supera el pedido (${formatoToneladas(toneladasPedido)}) en más de ${(tolerancia * 100).toLocaleString('es-BO')} %, la tolerancia del pedido.` }); return; }
     const lista = filas.map((f) => ({ toneladas: numero(f.toneladas), entrega: f.entrega, carga: f.carga || null }));
     iniciar(async () => {
       const r = await guardarPrograma(pedido, lista, version ?? null, pideCausa ? causaPlazo.trim() : null);

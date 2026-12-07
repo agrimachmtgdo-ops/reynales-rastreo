@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { esTipoDocumento } from '@/lib/comercial';
+import { leerNumero } from '@/lib/numeros';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { Descuento } from '@/lib/cotizaciones';
 import { asegurarProformaPdf } from '@/lib/pdf/proformaServidor';
@@ -18,9 +19,8 @@ const texto = (f: FormData, k: string) => {
 };
 /** Acepta «395», «395,50» o «1.395,50». */
 const numero = (v: string | null): number | null => {
-  if (!v) return null;
-  const n = Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v);
-  return Number.isFinite(n) ? n : null;
+  const n = leerNumero(v);
+  return n != null && Number.isFinite(n) ? n : null;
 };
 function amable(m: string): string {
   if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración de cotizaciones.';

@@ -37,9 +37,31 @@ export async function guardarPersonal(id: string, _: Resultado | null, f: FormDa
   const activo = f.get('activo') === 'on';
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_personal', { p_usuario: id, p_nombre: nombre, p_perfiles: perfiles, p_activo: activo });
-  if (error) return { ok: false, mensaje: error.message };
+  if (error) {
+    // Un comercial con clientes no se desactiva ni pierde el perfil sin reasignar antes su cartera.
+    if (error.message.startsWith('CARTERA_PENDIENTE: ')) {
+      return { ok: false, mensaje: error.message.replace('CARTERA_PENDIENTE: ', '') + ' Use «Reasignar cartera» más abajo.' };
+    }
+    return { ok: false, mensaje: error.message };
+  }
   revalidatePath('/usuarios');
   return { ok: true, mensaje: `Guardado: ${nombre}, ${nombrePerfiles(perfiles)}${activo ? '' : ' (inactivo)'}.` };
+}
+
+/** ADMINISTRADOR: pasa todos los clientes (y sus pedidos abiertos) de un comercial a otro. */
+export async function reasignarCartera(de: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const a = texto(f, 'a');
+  if (!a) return { ok: false, mensaje: 'Elija el comercial que recibe la cartera.', campo: 'a', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('reasignar_cartera', { p_de: de, p_a: a });
+  if (error) {
+    const falta = error.message.includes('reasignar_cartera') && (error.message.includes('Could not find') || error.message.includes('does not exist'));
+    return { ok: false, mensaje: falta ? 'Falta aplicar en Supabase la migración de Pedidos · Entrega 2.' : error.message };
+  }
+  revalidatePath('/usuarios');
+  revalidatePath('/pedidos');
+  const n = Number(data ?? 0);
+  return { ok: true, mensaje: `Listo: ${n === 1 ? '1 cliente pasó' : `${n} clientes pasaron`} al nuevo comercial, con sus pedidos abiertos. Ahora puede quitarle el perfil o desactivarlo.` };
 }
 
 /** ADMINISTRADOR: guarda el enlace de la última APK que abre la página pública /instalar. */

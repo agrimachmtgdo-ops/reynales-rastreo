@@ -1,5 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { leerNumero } from '@/lib/numeros';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { CAUSAS, MOTIVOS_CIERRE, esPrioridad, NOMBRE_PRIORIDAD, type Prioridad } from '@/lib/pedidos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
@@ -120,19 +121,39 @@ export async function importarPedidos(lista: { clave: string; datos: DatosPedido
 }
 
 /** Confirma el pedido: las fechas de entrega pasan a ser el compromiso con el cliente. */
-export async function confirmarPedido(id: string, _: Resultado | null): Promise<Resultado> {
+export async function confirmarPedido(id: string, _: Resultado | null, f?: FormData): Promise<Resultado> {
+  const oc = f ? texto(f, 'orden_compra') : null;
+  if (oc && oc.length > 60) {
+    return { ok: false, mensaje: 'La orden de compra puede tener hasta 60 caracteres.', campo: 'orden_compra', errorCampo: 'Hasta 60 caracteres.' };
+  }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('confirmar_pedido', { p_pedido: id });
-  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  const { error } = await supabase.rpc('confirmar_pedido', { p_pedido: id, p_orden_compra: oc });
+  if (error) {
+    const campo = error.message.includes('orden de compra') ? { campo: 'orden_compra', errorCampo: 'Revise la orden de compra.' } : {};
+    return { ok: false, mensaje: mensajeAmable(error.message), ...campo };
+  }
   revalidatePath(`/pedidos/${id}`);
   revalidatePath('/pedidos');
   return { ok: true, mensaje: 'Pedido confirmado: la orden del cliente queda aceptada. Ahora arme y confirme el programa de envíos.' };
 }
 
+/** Anota (o corrige) la orden de compra del cliente en un pedido ya confirmado. */
+export async function anotarOrdenCompra(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const oc = texto(f, 'orden_compra');
+  if (!oc) return { ok: false, mensaje: 'Escriba la orden de compra.', campo: 'orden_compra', errorCampo: 'Obligatoria.' };
+  if (oc.length > 60) return { ok: false, mensaje: 'La orden de compra puede tener hasta 60 caracteres.', campo: 'orden_compra', errorCampo: 'Hasta 60 caracteres.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anotar_orden_compra', { p_pedido: id, p_orden_compra: oc });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message), campo: 'orden_compra', errorCampo: 'Revise la orden de compra.' };
+  revalidatePath(`/pedidos/${id}`);
+  revalidatePath('/pedidos');
+  return { ok: true, mensaje: `Orden de compra ${oc} anotada.` };
+}
+
 /** Cambia la fecha (y si hace falta las toneladas) de un envío, con la causa obligatoria. */
 export async function reprogramarEnvio(envio: string, pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const fecha = texto(f, 'fecha');
-  const toneladas = Number(String(f.get('toneladas') ?? '').replace(',', '.'));
+  const toneladas = leerNumero(String(f.get('toneladas') ?? '')) ?? NaN;
   const causa = texto(f, 'causa');
   const nota = texto(f, 'nota');
   if (!esFecha(fecha)) return { ok: false, mensaje: 'Elija la nueva fecha de entrega.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
@@ -220,7 +241,7 @@ export async function cancelarPedido(id: string, _: Resultado | null, f: FormDat
 
 /** Ajusta las toneladas o el plazo de un pedido confirmado (causa obligatoria; queda en el historial). */
 export async function ajustarPedido(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  const toneladas = Number(String(f.get('toneladas') ?? '').replace(',', '.'));
+  const toneladas = leerNumero(String(f.get('toneladas') ?? '')) ?? NaN;
   const desde = texto(f, 'entrega_desde');
   const hasta = texto(f, 'entrega_hasta');
   const causa = texto(f, 'causa');

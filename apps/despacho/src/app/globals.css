@@ -7899,6 +7899,14 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .wa-sugerido-transp span { display: flex; flex-direction: column; }
 .wa-sugerido-transp small { font-size: 12px; color: var(--gris); }
 
+/* Pedidos · Entrega 2: pedido distinto de lo cotizado y orden de compra por anotar */
+.aviso-cotizado { background: #fff8e1; border-left: 4px solid var(--dorado); padding: 10px 14px; border-radius: 6px; margin: 12px 0; font-size: 14px; color: var(--tinta); }
+.aviso-cotizado a { font-weight: 600; }
+.anotar-oc { margin-top: 4px; font-size: 14px; }
+.anotar-oc summary { cursor: pointer; color: var(--verde); font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
+.anotar-oc input { font-size: 16px; }
+.reasignar-cartera { margin-top: 16px; padding-top: 12px; border-top: 1px solid #e4e7e5; }
+.reasignar-cartera h3 { margin: 0 0 4px; font-size: 16px; }
 /* ---------------------------------------------------------------------------
    Programa · Entrega 4: pantalla e iPhone (diseño Subframe «Programa - v4»).
    --------------------------------------------------------------------------- */

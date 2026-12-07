@@ -12,7 +12,7 @@ import {
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { tramosPlaneados } from '@/lib/tramosPlaneados';
 import { calcularPedido } from '@/lib/cartera';
-import { ajustarPedido, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, reprogramarEnvio } from '../acciones';
+import { ajustarPedido, anotarOrdenCompra, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, reprogramarEnvio } from '../acciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import SeccionComercialPedido from '@/componentes/SeccionComercialPedido';
@@ -83,6 +83,15 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const envios = programable ? todos.filter((e) => e.estado !== 'planificado') : todos;
   const confirmadas = toneladasVivas(todos.filter((e) => e.estado !== 'planificado'));
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+  // Tolerancia del pedido (copiada del contrato o la cotización); sin dato, 3 %.
+  const tolerancia = p.tolerancia_pct != null ? Number(p.tolerancia_pct) : 3;
+  // B4: el pedido debe coincidir con lo cotizado (dentro de la tolerancia). Logística no ve cotizaciones: queda vacío.
+  const { data: lineaCot } = p.origen === 'cotizacion'
+    ? await supabase.from('cotizacion_lineas').select('toneladas, cotizacion:cotizaciones(id, numero)').eq('pedido_id', id).maybeSingle()
+    : { data: null };
+  const cotizado = lineaCot ? Number((lineaCot as { toneladas: number }).toneladas) : null;
+  const cotizacion = (lineaCot as unknown as { cotizacion: { id: string; numero: string | null } | null } | null)?.cotizacion ?? null;
+  const distintoCotizado = cotizado != null && Math.abs(Number(p.toneladas) - cotizado) > cotizado * (tolerancia / 100);
   const ultima = todos.filter((e) => e.estado !== 'cancelado').map((e) => e.entrega_vigente).sort().at(-1);
   const cambiables = !!programa && abierto && envios.some((e) => e.estado === 'pendiente' || e.estado === 'en_curso');
   // Lo despachado por envío (camiones de todos los tramos de la misión de cada envío).
@@ -108,7 +117,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   // Riesgo del pedido con las mismas reglas que la lista de Pedidos y Reportes → Cartera.
   const { riesgos } = calcularPedido({
     id: p.id, codigo: p.codigo, orden_compra: p.orden_compra, estado: p.estado, incoterm: p.incoterm,
-    toneladas: pedidas, entrega_hasta: p.entrega_hasta, cliente_id: p.cliente_id, cliente: p.cliente?.razon_social ?? '',
+    toneladas: pedidas, tolerancia_pct: p.tolerancia_pct ?? null, entrega_hasta: p.entrega_hasta, cliente_id: p.cliente_id, cliente: p.cliente?.razon_social ?? '',
     producto: p.producto, destino: p.destino?.nombre ?? '',
     envios: todos.map((e) => ({
       id: e.id, numero: e.numero, toneladas: Number(e.toneladas), fecha_carga_planificada: e.fecha_carga_planificada,
@@ -152,6 +161,12 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
             </p>
           </div>
         )}
+        {distintoCotizado && p.estado !== 'cancelado' && (
+          <div className="aviso-cotizado" role="status">
+            El pedido es de {formatoToneladas(Number(p.toneladas))} y la cotización{cotizacion?.numero ? ` ${cotizacion.numero}` : ''} dice {formatoToneladas(cotizado ?? 0)} (tolerancia ± {tolerancia.toLocaleString('es-BO')} %).
+            {cotizacion && <> <Link href={`/pedidos/cotizaciones/${cotizacion.id}`}>Ver la cotización</Link>.</>} Si el cliente cambió la cantidad, déjelo anotado al ajustar el pedido.
+          </div>
+        )}
         {abierto && riesgos.length > 0 && (
           <div className="mensaje-error aviso-riesgo-pedido" role="status">
             <strong>Pedido en riesgo</strong>
@@ -173,7 +188,16 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
             <dl className="lista-datos">
               <div><dt>Cliente</dt><dd>{p.cliente?.razon_social}</dd></div>
               {p.cliente?.nit_ruc && <div><dt>NIT / RUC</dt><dd>{p.cliente.nit_ruc}</dd></div>}
-              <div><dt>Orden de compra</dt><dd>{p.orden_compra ?? '—'}</dd></div>
+              <div><dt>Orden de compra</dt><dd>{p.orden_compra ?? '—'}
+                {editable && abierto && (!p.orden_compra || p.orden_compra.startsWith('Prof.')) && (
+                  <details className="anotar-oc">
+                    <summary>{p.orden_compra ? 'Cambiar por la del cliente' : 'Anotar'}</summary>
+                    <FormularioAccion accion={anotarOrdenCompra.bind(null, id)} boton="Guardar">
+                      <label>Orden de compra del cliente <Req /><input name="orden_compra" required maxLength={60} autoComplete="off" placeholder="Ej. OC-4512" /></label>
+                    </FormularioAccion>
+                  </details>
+                )}
+              </dd></div>
               <div><dt>Producto</dt><dd>{p.producto}</dd></div>
               <div><dt>Comercial</dt><dd>{(p.comercial_id && comerciales.get(p.comercial_id)) ?? 'Sin asignar'}</dd></div>
             </dl>
@@ -183,6 +207,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
             <dl className="lista-datos">
               <div><dt>Incoterm</dt><dd>{p.incoterm}</dd></div>
               <div><dt>Destino</dt><dd>{p.destino?.nombre}{p.destino?.ciudad && p.destino.ciudad !== p.destino.nombre ? ` (${p.destino.ciudad})` : ''} · {p.destino?.pais}</dd></div>
+              <div><dt>Tolerancia</dt><dd>± {tolerancia.toLocaleString('es-BO')} % {p.tolerancia_pct != null ? '(del contrato o la cotización)' : '(general: el contrato no indica otra)'}</dd></div>
               <div><dt>Plazo del cliente</dt><dd>{p.entrega_desde ? `Del ${formatoFecha(p.entrega_desde)} al ${formatoFecha(p.entrega_hasta)}` : `Hasta el ${formatoFecha(p.entrega_hasta)}`}</dd></div>
               <div><dt>Cumple a tiempo</dt><dd>{p.hito === 'carga' ? 'Si carga en fábrica' : p.hito === 'entrega' ? 'Si llega al destino' : `Se mide ${NOMBRE_HITO[p.hito] ?? p.hito}`} en la fecha comprometida</dd></div>
             </dl>
@@ -203,7 +228,13 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
         {editable && p.estado === 'borrador' && (
           <div className="aviso-confirmar">
             <p>Este pedido está en <strong>borrador</strong>. Confírmelo cuando la orden del cliente esté aceptada ({formatoToneladas(Number(p.toneladas))}, hasta el {formatoFecha(p.entrega_hasta)}). El programa de envíos se puede armar antes o después.</p>
-            <FormularioAccion accion={confirmarPedido.bind(null, id)} boton="Confirmar pedido"><span /></FormularioAccion>
+            <FormularioAccion accion={confirmarPedido.bind(null, id)} boton="Confirmar pedido">
+              <label>Orden de compra del cliente
+                <input name="orden_compra" maxLength={60} autoComplete="off" placeholder="Ej. OC-4512"
+                  defaultValue={p.orden_compra && !p.orden_compra.startsWith('Prof.') ? p.orden_compra : ''} />
+                <small>Escriba el número que figura en la orden del cliente. Si aún no la tiene, déjelo vacío: después podrá anotarla aquí mismo, junto a «Orden de compra».</small>
+              </label>
+            </FormularioAccion>
           </div>
         )}
       </section>
@@ -289,6 +320,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
             sugerirDesde={sugerir}
             pedidoConfirmado={abierto}
             version={p.actualizado_en ?? null}
+            tolerancia={tolerancia / 100}
             cliente={p.cliente?.razon_social ?? undefined}
             entregaHasta={p.entrega_hasta ?? null}
           />
@@ -361,7 +393,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                     <FormularioAccion accion={reprogramarEnvio.bind(null, e.id, id)} boton="Guardar cambio">
                       <div className="rejilla">
                         <label>Nueva fecha de entrega <Req /><input type="date" name="fecha" required defaultValue={e.entrega_vigente} /></label>
-                        <label>Toneladas <Req /><input name="toneladas" inputMode="decimal" required defaultValue={String(e.toneladas)} /></label>
+                        <label>Toneladas <Req /><input name="toneladas" inputMode="decimal" required defaultValue={String(e.toneladas).replace('.', ',')} /></label>
                         <label>Causa <Req /><select name="causa" required defaultValue=""><option value="" disabled>Seleccione…</option>{opcionesCausa(editable)}</select></label>
                       </div>
                       <label>Nota<input name="nota" maxLength={500} placeholder="Con «Pedido del cliente»: quién lo pidió y cómo (ej. correo de Juan Pérez del 05/12)" /></label>
@@ -448,7 +480,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
               <p className="ayuda">Para cuando el cliente cambia la cantidad o la fecha límite. El valor anterior queda en el historial.</p>
               <FormularioAccion accion={ajustarPedido.bind(null, id)} boton="Guardar ajuste">
                 <div className="rejilla">
-                  <label>Toneladas pedidas <Req /><input name="toneladas" inputMode="decimal" required defaultValue={String(p.toneladas)} /></label>
+                  <label>Toneladas pedidas <Req /><input name="toneladas" inputMode="decimal" required defaultValue={String(p.toneladas).replace('.', ',')} /></label>
                   <label>Entregar desde<input type="date" name="entrega_desde" defaultValue={p.entrega_desde ?? ''} /></label>
                   <label>Fecha límite <Req /><input type="date" name="entrega_hasta" required min={hoy < p.entrega_hasta ? hoy : undefined} defaultValue={p.entrega_hasta} /></label>
                   <label>Causa <Req /><select name="causa" required defaultValue=""><option value="" disabled>Seleccione…</option>{opcionesCausa(true)}</select></label>

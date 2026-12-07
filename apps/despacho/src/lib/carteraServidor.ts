@@ -5,7 +5,7 @@ import type { EnvioCartera, PedidoCartera } from './cartera';
 import { tramosPlaneados } from './tramosPlaneados';
 
 interface FilaPedido {
-  id: string; codigo: string; orden_compra: string | null; estado: string; incoterm: string; toneladas: number;
+  id: string; codigo: string; orden_compra: string | null; estado: string; incoterm: string; toneladas: number; tolerancia_pct?: number | null;
   entrega_hasta: string | null; cliente_id: string; producto: string | null;
   cliente: { razon_social: string } | null;
   catalogo: { nombre: string } | null;
@@ -20,7 +20,7 @@ interface FilaPedido {
 export async function cargarCartera(filtro: { cliente?: string; producto?: string } = {}): Promise<{ pedidos: PedidoCartera[]; borradores: number; error?: string }> {
   const supabase = await crearClienteServidor();
   let consulta = supabase.from('pedidos')
-    .select('id, codigo, orden_compra, estado, incoterm, toneladas, entrega_hasta, cliente_id, producto, cliente:clientes(razon_social), catalogo:productos(nombre), destino:ubicaciones(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
+    .select('id, codigo, orden_compra, estado, incoterm, toneladas, tolerancia_pct, entrega_hasta, cliente_id, producto, cliente:clientes(razon_social), catalogo:productos(nombre), destino:ubicaciones(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
     .in('estado', ['confirmado', 'en_ejecucion'])
     .order('codigo')
     .limit(1000);
@@ -54,7 +54,7 @@ export async function cargarCartera(filtro: { cliente?: string; producto?: strin
     borradores: count ?? 0,
     pedidos: filas.map((p) => ({
       id: p.id, codigo: p.codigo, orden_compra: p.orden_compra, estado: p.estado, incoterm: p.incoterm,
-      toneladas: Number(p.toneladas), entrega_hasta: p.entrega_hasta, cliente_id: p.cliente_id,
+      toneladas: Number(p.toneladas), tolerancia_pct: p.tolerancia_pct ?? null, entrega_hasta: p.entrega_hasta, cliente_id: p.cliente_id,
       cliente: p.cliente?.razon_social ?? '—',
       producto: p.catalogo?.nombre ?? p.producto ?? 'Sin producto',
       destino: p.destino ? `${p.destino.nombre} (${p.destino.pais})` : '—',
