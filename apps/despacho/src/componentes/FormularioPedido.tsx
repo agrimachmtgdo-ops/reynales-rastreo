@@ -6,6 +6,7 @@ import { Req } from './Obligatorio';
 import { guardarPedido, type DatosPedido } from '@/app/(panel)/pedidos/acciones';
 import { hitoPorIncoterm, INCOTERMS, NOMBRE_HITO, NOMBRE_PRIORIDAD, plural, PRIORIDADES, TONELADAS_POR_CAMION, type Prioridad } from '@/lib/pedidos';
 import { etiquetaProducto, type Producto } from '@/lib/productos';
+import { leerNumero } from '@/lib/numeros';
 
 export interface OpcionCliente { id: string; razon_social: string }
 export interface OpcionUbicacion { id: string; nombre: string; ciudad: string | null; pais: string }
@@ -46,7 +47,7 @@ export default function FormularioPedido({
     cliente_id: inicial?.cliente_id ?? '',
     orden_compra: inicial?.orden_compra ?? '',
     producto: inicial?.producto ?? '',
-    toneladas: inicial?.toneladas != null ? String(inicial.toneladas) : '',
+    toneladas: inicial?.toneladas != null ? String(inicial.toneladas).replace('.', ',') : '',
     entrega_desde: inicial?.entrega_desde ?? '',
     entrega_hasta: inicial?.entrega_hasta ?? '',
     destino_id: inicial?.destino_id ?? '',
@@ -63,12 +64,12 @@ export default function FormularioPedido({
   const [pendiente, iniciar] = useTransition();
   const resumen = useRef<HTMLDivElement>(null);
 
-  const toneladas = Number(datos.toneladas.replace(',', '.'));
+  const toneladas = leerNumero(datos.toneladas) ?? NaN;
   const camiones = toneladas > 0 ? Math.max(1, Math.ceil(toneladas / (TONELADAS_POR_CAMION * 1.05))) : 0;
 
   function validar(d = datos): ErrorForm[] {
     const e: ErrorForm[] = [];
-    const t = Number(d.toneladas.replace(',', '.'));
+    const t = leerNumero(d.toneladas) ?? NaN;
     if (!d.cliente_id) e.push({ campo: 'cliente_id', mensaje: 'Elija el cliente.' });
     if (!d.producto.trim()) e.push({ campo: 'producto', mensaje: 'Elija el producto.' });
     if (!(t > 0)) e.push({ campo: 'toneladas', mensaje: 'Escriba las toneladas que pidió el cliente (mayor que 0).' });

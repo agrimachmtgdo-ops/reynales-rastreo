@@ -1364,6 +1364,6 @@ echo "→ Pedidos · Entrega 2 (tolerancia del pedido, orden de compra, cartera,
 "${PSQL[@]}" -d "$DB" -f tests/256_pedidos_e2.sql
 echo "→ ida y vuelta de la reversión de la Entrega 2 de Pedidos"
 "${PSQL[@]}" -d "$DB" -f revertir/20270615000100_pedidos_e2.sql
-"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.reasignar_cartera') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'tolerancia_pct') and (select count(*) from pg_proc where proname = 'confirmar_pedido') = 1 and position('Prof.' in (select prosrc from pg_proc where proname = 'generar_pedido_cotizacion')) > 0 and position('1.03' in (select prosrc from pg_proc where proname = 'guardar_programa')) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.reasignar_cartera') is null and to_regproc('public.anotar_orden_compra') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'tolerancia_pct') and (select count(*) from pg_proc where proname = 'confirmar_pedido') = 1 and position('Prof.' in (select prosrc from pg_proc where proname = 'generar_pedido_cotizacion')) > 0 and position('1.03' in (select prosrc from pg_proc where proname = 'guardar_programa')) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270615000100_pedidos_e2.sql
 echo "✔ Todas las pruebas pasaron"

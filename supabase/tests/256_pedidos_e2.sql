@@ -92,6 +92,15 @@ select pg_temp.verificar(
   pg_temp.error_de(format($$select public.confirmar_pedido(%L, 'OC-256-A')$$, :'ped2')) like 'Ese cliente ya tiene un pedido con la orden de compra «OC-256-A»%',
   'P5: la orden de compra repetida se avisa con un mensaje claro');
 
+select public.confirmar_pedido(:'ped2') \g /dev/null
+select pg_temp.verificar((select orden_compra is null and estado = 'confirmado' from public.pedidos where id = :'ped2'),
+  'P5: se puede confirmar sin la orden de compra');
+select pg_temp.verificar(
+  pg_temp.error_de(format($$select public.anotar_orden_compra(%L, 'OC-256-A')$$, :'ped2')) like 'Ese cliente ya tiene un pedido con la orden de compra%',
+  'P5: al anotarla después tampoco se repite');
+select public.anotar_orden_compra(:'ped2', 'OC-256-B') \g /dev/null
+select pg_temp.verificar((select orden_compra = 'OC-256-B' from public.pedidos where id = :'ped2'), 'P5: la orden de compra se anota en un pedido ya confirmado');
+
 -- ---------- P3: cliente sin comercial ----------
 select pg_temp.como(:'comb');
 select public.guardar_pedido(null, jsonb_build_object('cliente_id', :'cls', 'producto', 'Harina',
@@ -164,7 +173,8 @@ reset role;
 
 -- ---------- Permisos ----------
 select pg_temp.verificar(not has_function_privilege('anon', 'public.reasignar_cartera(uuid,uuid)', 'execute')
-  and not has_function_privilege('anon', 'public.confirmar_pedido(uuid,text)', 'execute'),
+  and not has_function_privilege('anon', 'public.confirmar_pedido(uuid,text)', 'execute')
+  and not has_function_privilege('anon', 'public.anotar_orden_compra(uuid,text)', 'execute'),
   'Sin acceso anónimo a las funciones nuevas');
 
 rollback;

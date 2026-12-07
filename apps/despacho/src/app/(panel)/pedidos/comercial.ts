@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { leerNumero } from '@/lib/numeros';
 import { esTipoDocumento, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
@@ -11,11 +12,10 @@ const texto = (f: FormData, k: string) => {
   const v = f.get(k);
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 };
-/** Acepta «395», «395,50» o «1.395,50». */
+/** Acepta «395», «395,50», «1.395» o «1.395,50» (punto de miles, coma decimal). */
 const numero = (v: string | null): number | null => {
-  if (!v) return null;
-  const n = Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v);
-  return Number.isFinite(n) ? n : null;
+  const n = leerNumero(v);
+  return n != null && Number.isFinite(n) ? n : null;
 };
 
 function mensajeComercial(m: string): string {

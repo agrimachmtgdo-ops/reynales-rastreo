@@ -145,6 +145,30 @@ end $$;
 revoke execute on function public.confirmar_pedido(uuid, text) from public, anon;
 grant execute on function public.confirmar_pedido(uuid, text) to authenticated;
 
+-- Anotar o corregir la orden de compra de un pedido ya confirmado (sin tocar toneladas ni plazo).
+create or replace function public.anotar_orden_compra(p_pedido uuid, p_orden_compra text)
+returns void language plpgsql security definer
+set search_path = public as $$
+declare
+  v public.pedidos;
+  v_oc text := nullif(trim(coalesce(p_orden_compra, '')), '');
+begin
+  select * into v from public.pedidos where id = p_pedido for update;
+  if v.id is null then raise exception 'No existe ese pedido.'; end if;
+  if not public.puede_editar_pedidos(v.cliente_id) then
+    raise exception 'Solo el administrador o el comercial de este cliente anotan la orden de compra.' using errcode = '42501';
+  end if;
+  if v.estado = 'cancelado' then raise exception 'El pedido está cancelado.'; end if;
+  if v_oc is null then raise exception 'Escriba la orden de compra.'; end if;
+  if length(v_oc) > 60 then raise exception 'La orden de compra puede tener hasta 60 caracteres.'; end if;
+  update public.pedidos set orden_compra = v_oc, actualizado_en = now() where id = p_pedido;
+exception
+  when unique_violation then
+    raise exception 'Ese cliente ya tiene un pedido con la orden de compra «%». Revise si es el mismo.', v_oc;
+end $$;
+revoke execute on function public.anotar_orden_compra(uuid, text) from public, anon;
+grant execute on function public.anotar_orden_compra(uuid, text) to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- guardar_pedido: validaciones (M9) y cliente sin comercial → del comercial que lo carga (P3)
 -- ---------------------------------------------------------------------------

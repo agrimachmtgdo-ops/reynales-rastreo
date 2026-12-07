@@ -126,3 +126,12 @@ test('transbordo previsto y tramo 2 entregado: cuenta lo declarado del último t
   const r = resumenDespacho(29, 1, [pesado(29, 'entregado', 1), { ...pesado(0, 'entregado', 2), toneladas_cargadas: null, toneladas_declaradas: 28.5 }], 2);
   assert.equal(r.entregadas, 28.5);
 });
+
+test('tolerancia del pedido: con 10 % del contrato, 95 t de 100 t no queda vencido; con 3 % general, sí', () => {
+  const env = [envio(1, 100, '2026-11-20', '2026-11-25', [pesado(29, 'entregado'), pesado(29, 'entregado'), pesado(29, 'entregado'), pesado(8, 'entregado')], 4, 'pendiente')];
+  const con10 = calcularPedido(pedido({ toneladas: 100, tolerancia_pct: 10, entrega_hasta: '2026-11-30', envios: env }), HOY);
+  const general = calcularPedido(pedido({ toneladas: 100, entrega_hasta: '2026-11-30', envios: env }), HOY);
+  assert.equal(con10.saldo, 5);
+  assert.ok(!con10.riesgos.some((r) => r.startsWith('Fecha límite vencida')));
+  assert.ok(general.riesgos.some((r) => r.startsWith('Fecha límite vencida')));
+});

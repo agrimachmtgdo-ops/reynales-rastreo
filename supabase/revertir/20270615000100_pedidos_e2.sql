@@ -158,6 +158,7 @@ exception
 end $$;
 
 drop function if exists public.reasignar_cartera(uuid, uuid);
+drop function if exists public.anotar_orden_compra(uuid, text);
 drop trigger if exists condiciones_pedido_tolerancia on public.condiciones_pedido;
 drop function if exists public.trg_condiciones_tolerancia();
 drop function if exists public.tolerancia_pedido(uuid);
