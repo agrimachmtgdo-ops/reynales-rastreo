@@ -11,8 +11,8 @@ import { Montserrat_700Bold } from '@expo-google-fonts/montserrat/700Bold';
 import { MARCA, type Etapa } from '@reynales/shared';
 import { asegurarSesion, supabase } from './src/supabase';
 import { guardarEstado, leerEstado, reiniciarEstado } from './src/estado';
-import { enviarPendientes } from './src/envio';
-import { contarFotosPendientes, subirFotosPendientes } from './src/fotosEntrega';
+import { enviarEntregaPendiente, enviarPendientes } from './src/envio';
+import { contarFotosEsperandoWifi, contarFotosPendientes, subirFotosPendientes } from './src/fotosEntrega';
 import { e } from './src/estilos';
 import { actualizarEntreViajes } from './src/actualizaciones';
 import { prepararNotificaciones } from './src/notificaciones';
@@ -27,10 +27,14 @@ type Pantalla = 'cargando' | 'activar' | 'consentimiento' | 'viaje' | 'ajustes';
 
 const ETAPAS_ACTIVAS: Etapa[] = ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'];
 
-/** Guarda el viaje en el teléfono; si es otro viaje, empieza de cero (sin puntos del anterior). */
+/**
+ * Guarda el viaje en el teléfono; si es otro viaje, empieza de cero (sin puntos del anterior).
+ * Si el servidor devolvió este viaje, el teléfono tiene acceso: se quita «sin acceso» (M2, APP-1;
+ * antes quedaba marcado aunque el chofer aceptara la política y el GPS no volvía).
+ */
 async function recordarViaje(v: TViaje) {
   const s = await leerEstado();
-  if (s.asignacionId === v.asignacion_id) await guardarEstado({ viaje: v });
+  if (s.asignacionId === v.asignacion_id) await guardarEstado({ viaje: v, sinAcceso: false });
   else await reiniciarEstado(v.asignacion_id, v.etapa, v);
 }
 
@@ -41,16 +45,19 @@ export default function App() {
   const [codigoEnlace, setCodigoEnlace] = useState<string | undefined>();
   const [aviso, setAviso] = useState<string | null>(null);
   const [fotosPendientes, setFotosPendientes] = useState(0);
+  const [fotosWifi, setFotosWifi] = useState(0);
   const [subiendoFotos, setSubiendoFotos] = useState(false);
 
   // Fotos de entregas anteriores que no se pudieron enviar (sin señal en el momento).
-  const enviarFotos = useCallback(async () => {
+  // forzar: el chofer tocó el aviso; también se envían las que esperaban Wi-Fi (usa sus datos).
+  const enviarFotos = useCallback(async (forzar = false) => {
     setSubiendoFotos(true);
     try {
-      setFotosPendientes(await subirFotosPendientes());
+      setFotosPendientes(await subirFotosPendientes(forzar));
     } catch {
       setFotosPendientes(await contarFotosPendientes().catch(() => 0));
     } finally {
+      setFotosWifi(await contarFotosEsperandoWifi().catch(() => 0));
       setSubiendoFotos(false);
     }
   }, []);
@@ -69,9 +76,21 @@ export default function App() {
     setAviso(null);
     try {
       await asegurarSesion();
+      // Entrega guardada sin señal: se envía primero (si no, el viaje volvería a verse «en camino»).
+      if ((await leerEstado()).entregaPendiente) await enviarEntregaPendiente().catch(() => false);
       const { data, error } = await supabase.rpc('mi_viaje');
       if (error) throw error;
-      const v = (data as TViaje | null) ?? null;
+      let v = (data as TViaje | null) ?? null;
+      const s = await leerEstado();
+      if (v && s.entregaPendiente?.a === v.asignacion_id) {
+        // La entrega sigue guardada en el teléfono: no se reabre el viaje ni el GPS.
+        setAviso('Su entrega está guardada en el teléfono y se enviará sola cuando haya señal.');
+        v = null;
+      }
+      if (s.avisoChofer) {
+        setAviso(s.avisoChofer);
+        await guardarEstado({ avisoChofer: null });
+      }
       if (!v) await guardarEstado({ viaje: null });
       mostrarViaje(v);
       // Envía lo que haya quedado pendiente (por ejemplo, el último tramo de un viaje ya entregado).
@@ -80,7 +99,7 @@ export default function App() {
     } catch {
       // Sin señal: si había un viaje en curso, se muestra desde el teléfono y el rastreo sigue.
       const s = await leerEstado();
-      if (s.viaje && !s.sinAcceso && s.etapa && ETAPAS_ACTIVAS.includes(s.etapa)) {
+      if (s.viaje && !s.sinAcceso && s.etapa && ETAPAS_ACTIVAS.includes(s.etapa) && s.entregaPendiente?.a !== s.asignacionId) {
         setAviso('Sin conexión. Su viaje sigue activo y la ubicación se guarda en el teléfono hasta recuperar señal.');
         setViaje({ ...s.viaje, etapa: s.etapa, requiere_consentimiento: false });
         setPantalla('viaje');
@@ -95,6 +114,23 @@ export default function App() {
     void cargar();
     void prepararNotificaciones();
   }, [cargar]);
+
+  // M2 (APP-10): al volver a la app (o al llegar un aviso de despacho) se actualiza el viaje en
+  // silencio: si despacho cambió el destino o el camión, «Cómo llegar» y la pantalla lo muestran.
+  const refrescarViaje = useCallback(async () => {
+    const { data, error } = await supabase.rpc('mi_viaje');
+    if (error) return;
+    const v = (data as TViaje | null) ?? null;
+    if (v && v.asignacion_id === viaje?.asignacion_id && !v.requiere_consentimiento) {
+      await recordarViaje(v);
+      setViaje(v);
+    }
+  }, [viaje?.asignacion_id]);
+  useEffect(() => {
+    if (pantalla !== 'viaje') return;
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void refrescarViaje(); });
+    return () => sub.remove();
+  }, [pantalla, refrescarViaje]);
 
   // Actualizaciones a distancia: solo sin viaje en curso (al abrir y al volver a la app).
   const sinViajeEnCurso = pantalla === 'activar' || (pantalla === 'viaje' && viaje?.etapa === 'programado');
@@ -125,11 +161,13 @@ export default function App() {
           </Pressable>
         )}
         {fotosPendientes > 0 && pantalla === 'activar' && (
-          <Pressable onPress={() => void enviarFotos()} disabled={subiendoFotos} accessibilityRole="button">
+          <Pressable onPress={() => void enviarFotos(true)} disabled={subiendoFotos} accessibilityRole="button">
             <Text style={[e.texto, { padding: 12, backgroundColor: '#E3F3E8' }]}>
               {subiendoFotos
                 ? 'Enviando fotos de la entrega…'
-                : `Hay ${fotosPendientes === 1 ? '1 foto' : `${fotosPendientes} fotos`} de la entrega por enviar. Toque aquí cuando tenga señal.`}
+                : fotosWifi > 0
+                  ? `Hay ${fotosPendientes === 1 ? '1 foto' : `${fotosPendientes} fotos`} de la entrega por enviar. Se envían solas con Wi-Fi o al volver a Bolivia. Toque aquí para enviarlas ahora con sus datos.`
+                  : `Hay ${fotosPendientes === 1 ? '1 foto' : `${fotosPendientes} fotos`} de la entrega por enviar. Toque aquí cuando tenga señal.`}
             </Text>
           </Pressable>
         )}
@@ -145,7 +183,17 @@ export default function App() {
         )}
         {pantalla === 'consentimiento' && viaje && <Consentimiento viaje={viaje} alAceptar={mostrarViaje} />}
         {pantalla === 'viaje' && viaje && (
-          <Viaje viaje={viaje} alTerminar={() => { mostrarViaje(null); void contarFotosPendientes().then(setFotosPendientes).catch(() => {}); }} alAbrirAjustes={() => setPantalla('ajustes')} />
+          <Viaje
+            viaje={viaje}
+            alTerminar={() => {
+              mostrarViaje(null);
+              void contarFotosPendientes().then(setFotosPendientes).catch(() => {});
+              void contarFotosEsperandoWifi().then(setFotosWifi).catch(() => {});
+            }}
+            alAbrirAjustes={() => setPantalla('ajustes')}
+            alNuevoAviso={() => void refrescarViaje()}
+            alPedirPolitica={() => void cargar()}
+          />
         )}
         {pantalla === 'ajustes' && (
           <AjustesTelefono
