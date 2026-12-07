@@ -11,7 +11,7 @@ import { Req } from '@/componentes/Obligatorio';
 import { enlaceWhatsApp } from '@/lib/tipos';
 import { ESTADO_ENVIO, formatoFecha, formatoToneladas, plural, resumenDespacho } from '@/lib/pedidos';
 import {
-  ESTADO_SOLICITUD, fechaCarga, fechaHoraBolivia, formatoCosto, formatoTarifa, horaBolivia, NOMBRE_SEMAFORO, semaforo,
+  camionesCubiertos, ESTADO_SOLICITUD, fechaCarga, nombreSemaforoTramo2, semaforoTramo2, fechaHoraBolivia, formatoCosto, formatoTarifa, horaBolivia, NOMBRE_SEMAFORO, semaforo,
   textoWhatsApp, valorFechaHora, type FilaPrograma, type Solicitud,
 } from '@/lib/programa';
 import {
@@ -49,6 +49,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   if (!f) notFound();
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   const luz = semaforo(f, hoy, Number(dias ?? 4));
+  const luz2 = semaforoTramo2(f, hoy);
+  const cubiertos = camionesCubiertos(f);
   const esLogistica = permisos.editaOperacion;
   const abierto = f.estado === 'pendiente' || f.estado === 'en_curso';
   const gestiona = esLogistica && abierto;
@@ -149,7 +151,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const confirmados1 = vivas1.reduce((t, s) => t + (s.estado === 'confirmado' ? s.camiones_confirmados ?? 0 : 0), 0);
   const pedidos2 = vivas2.reduce((t, s) => t + s.camiones_pedidos, 0);
   const sinPedir2 = Math.max(0, (confirmados1 || f.camiones_necesarios) - pedidos2);
-  const faltan = Math.max(0, f.camiones_necesarios - f.camiones_confirmados);
+  const faltan = Math.max(0, f.camiones_necesarios - cubiertos);
   const sinPedir = Math.max(0, f.camiones_necesarios - f.camiones_pedidos);
   const necesarios = Math.max(1, f.camiones_necesarios);
 
@@ -162,8 +164,9 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const pctEnCamino = Math.min(100 - pctEntregadas, pct(enCamino));
 
   const pedidosEspera = Math.max(0, f.camiones_pedidos - f.camiones_confirmados);
+  const ausentesSinReemplazo = Math.max(0, f.camiones_confirmados - cubiertos);
   const segmentos = Array.from({ length: necesarios }, (_, i) =>
-    i < f.camiones_asignados ? 'placa' : i < f.camiones_confirmados ? 'confirmado' : i < f.camiones_pedidos ? 'pedido' : 'falta');
+    i < f.camiones_asignados ? 'placa' : i < cubiertos ? 'confirmado' : i < cubiertos + pedidosEspera ? 'pedido' : 'falta');
   const enEspera = solicitudes.filter((s) => s.estado === 'pedido').length;
   const chipPedidos = faltan === 0
     ? { clase: 'chip-bien', texto: 'Completo' }
@@ -537,9 +540,13 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                 {faltan === 0 ? 'Completo' : pedidosEspera > 0 ? `${pedidosEspera} pedido${pedidosEspera === 1 ? '' : 's'} · faltan ${faltan}` : `Faltan ${faltan}`}
               </span>
             </div>
-            <p className="cifra-avance"><strong>{f.camiones_confirmados}</strong> de {f.camiones_necesarios} confirmados</p>
+            <p className="cifra-avance"><strong>{cubiertos}</strong> de {f.camiones_necesarios} confirmados</p>
+            {ausentesSinReemplazo > 0 && (
+              <p className="texto-alerta">{ausentesSinReemplazo === 1 ? '1 camión no se presentó y no tiene reemplazo.' : `${ausentesSinReemplazo} camiones no se presentaron y no tienen reemplazo.`}</p>
+            )}
+            {luz2 && <p><span className={`chip-semaforo luz-${luz2}`}>{nombreSemaforoTramo2(luz2, f)}</span></p>}
             <div className="segmentos-camiones" role="img"
-              aria-label={`${f.camiones_confirmados} de ${f.camiones_necesarios} camiones confirmados, ${f.camiones_asignados} con placa y chofer`}>
+              aria-label={`${cubiertos} de ${f.camiones_necesarios} camiones confirmados, ${f.camiones_asignados} con placa y chofer`}>
               {segmentos.map((t, i) => <span key={i} className={`seg-${t}`} />)}
             </div>
             </div>
