@@ -25,7 +25,20 @@ export const CAUSAS: { id: string; nombre: string }[] = [
   { id: 'clima_via', nombre: 'Clima o bloqueo de vía' },
   { id: 'otra', nombre: 'Otra (explique en la nota)' },
 ];
-export const nombreCausa = (c: string) => CAUSAS.find((x) => x.id === c)?.nombre ?? c;
+export const nombreCausa = (c: string) => CAUSAS.find((x) => x.id === c)?.nombre ?? MOTIVOS_CIERRE.find((x) => x.id === c)?.nombre ?? c;
+
+/** Motivos para cerrar un pedido con lo entregado (el saldo no se despacha). */
+export const MOTIVOS_CIERRE: { id: string; nombre: string }[] = [
+  { id: 'cliente_acepta_saldo', nombre: 'El cliente acepta lo entregado' },
+  { id: 'saldo_anulado', nombre: 'Saldo anulado (no se despachará)' },
+  { id: 'otro', nombre: 'Otro (explique en la nota)' },
+];
+
+/** Nombre del estado del pedido; un pedido cerrado a mano con saldo se ve como tal. */
+export function nombreEstadoPedido(estado: string, cerradoEn?: string | null): string {
+  if (estado === 'cumplido' && cerradoEn) return 'Cerrado con saldo';
+  return ESTADO_PEDIDO[estado] ?? estado;
+}
 
 /** Dónde se mide el cumplimiento según el Incoterm: al cargar (EXW) o al entregar en el destino. */
 export function hitoPorIncoterm(incoterm: string | null | undefined): 'carga' | 'entrega' {
