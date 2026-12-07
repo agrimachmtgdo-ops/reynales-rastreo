@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import SubirDocumentoComercial from '@/componentes/SubirDocumentoComercial';
 import { BotonEnviarCabecera } from '@/componentes/destinatarioWa';
+import { lugarCumple } from '@/lib/lugarPedido';
 import AnularCotizacion from '@/componentes/AnularCotizacion';
 import EnviarProformaWhatsApp, { type ContactoWhatsApp } from '@/componentes/EnviarProformaWhatsApp';
 import EnviarContratoWhatsApp from '@/componentes/EnviarContratoWhatsApp';
@@ -72,7 +73,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
   const [{ data }, lineasCargadas, { data: docs }, { data: permisos }, comerciales] = await Promise.all([
-    supabase.from('cotizaciones').select('*, cliente:clientes(razon_social), producto:productos(nombre, partida_arancelaria), lugar:ubicaciones(nombre)').eq('id', id).maybeSingle(),
+    supabase.from('cotizaciones').select('*, cliente:clientes(razon_social), producto:productos(nombre, partida_arancelaria), lugar:ubicaciones(nombre, pais)').eq('id', id).maybeSingle(),
     cargarLineasCotizacion(supabase, id),
     supabase.from('documentos_comerciales').select('id, tipo, descripcion, sha256, bytes, mime, subido_en, subido_por, anulado_en, motivo_anulacion')
       .eq('cotizacion_id', id).order('subido_en', { ascending: false }),
@@ -178,6 +179,13 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const avisos = ['borrador', 'pendiente_aprobacion', 'enviada'].includes(e)
     ? avisosCotizacion(c, lineas.map((l) => ({ producto_id: l.producto_id, nombre: l.nombre, tolerancia_pct: l.tolerancia_pct, tieneFicha: !!l.ficha })))
     : [];
+  // Corrección 3: lugar distinto al que pidió el cliente, sin decidir → «por revisar» (no bloquea).
+  const lugarCot = (c as { lugar?: { nombre: string; pais?: string | null } | null }).lugar;
+  if (['borrador', 'pendiente_aprobacion'].includes(e) && c.lugar_pedido && lugarCot
+      && !lugarCumple(c.lugar_pedido, `${lugarCot.nombre}${lugarCot.pais ? ` · ${lugarCot.pais}` : ''}`)
+      && c.lugar_mantenido_para !== `${c.incoterm}|${c.lugar_id ?? ''}`) {
+    avisos.push({ id: 'lugar', texto: `El cliente pidió entrega en ${c.lugar_pedido} y se cotiza ${c.incoterm} ${lugarCot.nombre}: en Editar elija «Cambiar» o «Mantener»` });
+  }
   const nombres = lineas.map((l) => l.nombre).join(', ');
 
   return (

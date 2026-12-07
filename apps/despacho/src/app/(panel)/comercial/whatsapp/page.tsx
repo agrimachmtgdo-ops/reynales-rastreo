@@ -9,6 +9,7 @@ import {
   paisDe, prioridadDe, resumenMensaje, tamanoLegible, telefonoLegible,
   type Analisis, type EstadoAnalisis, type Filtro, type ResumenCerrado,
 } from '@/lib/whatsapp';
+import { paisSugerido } from '@/lib/lugarPedido';
 import { agregarNota, cambiarAusente, configurarEnvio, corregirAnalisis, cotizarDesdeWhatsapp, guardarProspecto, leerPlantillas, noEsUrgente, noRequiereRespuesta, pasar, posponerUrgente, ponerTipo, reintentar, tomar, nombrarContacto, unirCliente, type Plantilla } from './acciones';
 import Redactor, { type PrecioLista, type RespuestaRapida } from './Redactor';
 import SelectorPlantilla from './Plantillas';
@@ -773,7 +774,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               ))}
             </div>
 
-            {anConv && <PanelAnalisis a={anConv} conv={conv} />}
+            {anConv && <PanelAnalisis a={anConv} conv={conv} prospecto={prospecto} />}
 
             <div className="wa-caja">
               <h3>Cliente del catálogo</h3>
@@ -819,7 +820,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                   <input type="hidden" name="conversacion" value={conv.id} />
                   <label>Empresa o nombre<input name="empresa" maxLength={120} defaultValue={prospecto?.empresa ?? conv.nombre_perfil ?? ''} /></label>
                   <div className="wa-dos">
-                    <label>País<input name="pais" maxLength={40} defaultValue={prospecto?.pais ?? paisDe(conv.telefono) ?? ''} /></label>
+                    <label>País<input name="pais" maxLength={40} defaultValue={prospecto?.pais ?? paisSugerido(anConv?.datos?.destino, paisDe(conv.telefono))?.pais ?? ''} /></label>
                     <label>Camiones al mes<input name="camiones" inputMode="decimal" defaultValue={prospecto?.camiones_mes != null ? String(prospecto.camiones_mes) : ''} /></label>
                   </div>
                   <label>
@@ -952,8 +953,11 @@ function Burbuja({ m, nombre }: { m: Mensaje; nombre: (id: string | null) => str
 }
 
 /** A1: panel derecho del análisis (tipo sugerido, datos para cotizar, clasificación y «Corregir»). */
-function PanelAnalisis({ a, conv }: { a: Analisis; conv: Conversacion }) {
+function PanelAnalisis({ a, conv, prospecto }: { a: Analisis; conv: Conversacion; prospecto: Prospecto | null }) {
   const datos = a.datos ?? {};
+  // Corrección 3: país del prospecto (guardado, o sugerido por el destino que dijo / el código del número).
+  const sugerido = paisSugerido(datos.destino, paisDe(conv.telefono));
+  const paisTel = paisDe(conv.telefono);
   const hayDatos = CAMPOS_COTIZAR.some((c) => datos[c.id]);
   const confianza = a.confianza != null ? `${Math.round(Number(a.confianza) * 100)} %` : null;
   const intencion = intencionDe(a);
@@ -982,11 +986,22 @@ function PanelAnalisis({ a, conv }: { a: Analisis; conv: Conversacion }) {
           <h3>Datos para cotizar (extraídos)</h3>
           <dl className="wa-datos-cotizar">
             {CAMPOS_COTIZAR.map((c) => (
-              <div key={c.id}><dt>{c.nombre}</dt><dd className={datos[c.id] ? undefined : 'falta'}>{datos[c.id] || 'Falta'}</dd></div>
+              <div key={c.id}><dt>{c.nombre}</dt><dd className={datos[c.id] ? undefined : 'falta'}>{datos[c.id] || 'Falta'}{datos[c.id] && <span className="wa-origen cliente">Cliente</span>}</dd></div>
             ))}
+            {!conv.cliente_id && (prospecto?.pais || sugerido) && (
+              <div><dt>País del prospecto</dt><dd>{prospecto?.pais || sugerido!.pais}<span className={`wa-origen ${prospecto?.pais ? 'guardado' : 'sugerido'}`}>{prospecto?.pais ? 'Guardado' : 'Sugerido'}</span></dd></div>
+            )}
           </dl>
-          <p className="wa-ayuda">Tal como lo escribió el contacto. Pida lo que falta antes de cotizar.</p>
-          <FormularioAccion accion={cotizarDesdeWhatsapp} boton="Cotizar con estos datos" claseBoton="boton secundario" clase="wa-form-cotizar"
+          {!conv.cliente_id && !prospecto?.pais && sugerido && (
+            <p className="wa-ayuda wa-derecha">{sugerido.por === 'destino'
+              ? `Por el destino que dijo${paisTel && paisTel !== sugerido.pais ? `, aunque el número es de ${paisTel}` : ''}`
+              : 'Por el código del número (no dijo destino)'}</p>
+          )}
+          <p className="wa-ayuda">«Cliente» = lo escribió el contacto (leído por la IA). Pida lo que falta antes de cotizar.</p>
+          {!conv.cliente_id && prospecto?.id && (
+            <p className="wa-ok">✓ Prospecto guardado: {prospecto.empresa ?? 'sin nombre'}{prospecto.pais ? ` · ${prospecto.pais}` : ''}. Ya puede cotizar.</p>
+          )}
+          <FormularioAccion key={`cotizar-${prospecto?.id ?? 'sin'}-${conv.cliente_id ?? ''}`} accion={cotizarDesdeWhatsapp} boton="Cotizar con estos datos" claseBoton="boton secundario" clase="wa-form-cotizar"
             confirmar={conv.cliente_id ? undefined : 'Se creará el cliente con los datos del prospecto (o se usará el que ya tiene ese NIT) y se abrirá la cotización llenada con lo que dijo en el chat. ¿Continuar?'}>
             <input type="hidden" name="conversacion" value={conv.id} />
           </FormularioAccion>
