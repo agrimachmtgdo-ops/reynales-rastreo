@@ -12,7 +12,9 @@ import {
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { tramosPlaneados } from '@/lib/tramosPlaneados';
 import { calcularPedido } from '@/lib/cartera';
-import { ajustarPedido, anotarOrdenCompra, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, reprogramarEnvio } from '../acciones';
+import { ajustarPedido, anotarOrdenCompra, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, fijarPresentacion, reprogramarEnvio, vincularCotizacion } from '../acciones';
+import { esPresentacion, NOMBRE_PRESENTACION, PRESENTACIONES, type Presentacion } from '@/lib/nuevoPedido';
+import { codigoCotizacion } from '@/lib/cotizaciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import SeccionComercialPedido from '@/componentes/SeccionComercialPedido';
@@ -86,11 +88,18 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   // Tolerancia del pedido (copiada del contrato o la cotización); sin dato, 3 %.
   const tolerancia = p.tolerancia_pct != null ? Number(p.tolerancia_pct) : 3;
   // B4: el pedido debe coincidir con lo cotizado (dentro de la tolerancia). Logística no ve cotizaciones: queda vacío.
-  const { data: lineaCot } = p.origen === 'cotizacion'
-    ? await supabase.from('cotizacion_lineas').select('toneladas, cotizacion:cotizaciones(id, numero)').eq('pedido_id', id).maybeSingle()
+  const { data: lineaCot } = p.origen === 'cotizacion' || p.cotizacion_id
+    ? await supabase.from('cotizacion_lineas').select('toneladas, cotizacion:cotizaciones(id, numero, anio)').eq('pedido_id', id).maybeSingle()
     : { data: null };
   const cotizado = lineaCot ? Number((lineaCot as { toneladas: number }).toneladas) : null;
-  const cotizacion = (lineaCot as unknown as { cotizacion: { id: string; numero: string | null } | null } | null)?.cotizacion ?? null;
+  const cotLeida = (lineaCot as unknown as { cotizacion: { id: string; numero: number | null; anio: number | null } | null } | null)?.cotizacion ?? null;
+  const cotizacion = cotLeida ? { id: cotLeida.id, numero: codigoCotizacion({ ...cotLeida, version: 1 }, false) } : null;
+  // Pedido cargado a mano con una cotización aprobada del mismo cliente: se puede vincular (sin duplicar).
+  const { data: vinculables } = editable && !p.cotizacion_id && p.estado !== 'cancelado'
+    ? await supabase.rpc('cotizaciones_para_vincular', { p_pedido: id })
+    : { data: null };
+  const paraVincular = (vinculables ?? []) as { id: string; codigo: string; toneladas: number | null; incoterm: string; despacho_desde: string | null; despacho_hasta: string | null }[];
+  const presentacionEditable = editable && (p.estado === 'borrador' || abierto) && !p.cerrado_en;
   const distintoCotizado = cotizado != null && Math.abs(Number(p.toneladas) - cotizado) > cotizado * (tolerancia / 100);
   const ultima = todos.filter((e) => e.estado !== 'cancelado').map((e) => e.entrega_vigente).sort().at(-1);
   const cambiables = !!programa && abierto && envios.some((e) => e.estado === 'pendiente' || e.estado === 'en_curso');
@@ -199,6 +208,44 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                 )}
               </dd></div>
               <div><dt>Producto</dt><dd>{p.producto}</dd></div>
+              <div><dt>Presentación</dt><dd>{esPresentacion(p.presentacion) ? NOMBRE_PRESENTACION[p.presentacion as Presentacion] : 'Sin anotar'}
+                {presentacionEditable && (
+                  <details className="anotar-oc">
+                    <summary>{p.presentacion ? 'Cambiar' : 'Anotar'}</summary>
+                    <FormularioAccion accion={fijarPresentacion.bind(null, id)} boton="Guardar">
+                      <label>Presentación <Req />
+                        <select name="presentacion" required defaultValue={p.presentacion ?? ''}>
+                          <option value="">Seleccione…</option>
+                          {PRESENTACIONES.map((x) => <option key={x} value={x}>{NOMBRE_PRESENTACION[x]}</option>)}
+                        </select>
+                      </label>
+                    </FormularioAccion>
+                  </details>
+                )}
+              </dd></div>
+              <div><dt>Cotización</dt><dd>{cotizacion
+                ? <Link href={`/pedidos/cotizaciones/${cotizacion.id}`}>{cotizacion.numero ? `Ver ${cotizacion.numero}` : 'Ver la cotización'}</Link>
+                : p.cotizacion_id ? 'Vinculada' : 'Sin cotización'}
+                {paraVincular.length > 0 && (
+                  <details className="anotar-oc">
+                    <summary>Vincular a su cotización</summary>
+                    <FormularioAccion accion={vincularCotizacion.bind(null, id)} boton="Vincular">
+                      <label>Cotización aprobada del cliente <Req />
+                        <select name="cotizacion" required defaultValue={paraVincular.length === 1 ? paraVincular[0]!.id : ''}>
+                          {paraVincular.length > 1 && <option value="">Seleccione…</option>}
+                          {paraVincular.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.codigo} · {formatoToneladas(Number(c.toneladas ?? 0))} · {c.incoterm}{c.despacho_hasta ? ` · despacho hasta ${formatoFecha(c.despacho_hasta)}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>Nota (opcional)<input name="nota" maxLength={300} placeholder="Ej. el pedido se cargó antes de la proforma" /></label>
+                      <small>No crea otro pedido: une este pedido con la cotización, copia precio y condiciones si aún no tiene, y cierra la tarea «generar pedido».</small>
+                    </FormularioAccion>
+                  </details>
+                )}
+              </dd></div>
               <div><dt>Comercial</dt><dd>{(p.comercial_id && comerciales.get(p.comercial_id)) ?? 'Sin asignar'}</dd></div>
             </dl>
           </div>

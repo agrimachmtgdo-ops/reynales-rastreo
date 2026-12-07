@@ -3,11 +3,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 import { Req } from './Obligatorio';
-import { guardarPedido, type DatosPedido } from '@/app/(panel)/pedidos/acciones';
+import { crearPedidoDesdeCotizacion, guardarPedido, type DatosPedido } from '@/app/(panel)/pedidos/acciones';
 import { hitoPorIncoterm, INCOTERMS, NOMBRE_HITO, NOMBRE_PRIORIDAD, plural, PRIORIDADES, TONELADAS_POR_CAMION, type Prioridad } from '@/lib/pedidos';
 import { etiquetaProducto, type Producto } from '@/lib/productos';
 import { leerNumero } from '@/lib/numeros';
-import { nombreCortoLugar, nombreLugar, pedidosParecidos, toneladasSinProgramar, type PedidoAbierto } from '@/lib/nuevoPedido';
+import {
+  esPresentacion, NOMBRE_PRESENTACION, nombreCortoLugar, nombreLugar, pedidosParecidos, PRESENTACIONES, presentacionDeTexto, toneladasSinProgramar,
+  type CotizacionAprobada, type PedidoAbierto,
+} from '@/lib/nuevoPedido';
 
 export interface OpcionCliente { id: string; razon_social: string }
 export interface OpcionUbicacion { id: string; nombre: string; ciudad: string | null; pais: string }
@@ -23,7 +26,7 @@ const fechaLarga = (f: string) => {
   return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${d.getUTCDate()} ${t({ month: 'short' })} ${d.getUTCFullYear()}`;
 };
 const hoyLaPaz = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
-type Campos = 'cliente_id' | 'orden_compra' | 'producto' | 'toneladas' | 'entrega_desde' | 'entrega_hasta' | 'destino_id' | 'incoterm' | 'notas';
+type Campos = 'cliente_id' | 'orden_compra' | 'producto' | 'toneladas' | 'presentacion' | 'entrega_desde' | 'entrega_hasta' | 'destino_id' | 'incoterm' | 'notas';
 
 /**
  * Formulario del PEDIDO: lo que el cliente compra (cantidad total y plazo). El programa de envíos
@@ -31,7 +34,7 @@ type Campos = 'cliente_id' | 'orden_compra' | 'producto' | 'toneladas' | 'entreg
  * Valida al salir de cada campo y, al guardar, muestra un resumen de errores con enlaces a cada campo.
  */
 export default function FormularioPedido({
-  id, clientes, ubicaciones, productos, inicial, ultimos = {}, abiertos = [],
+  id, clientes, ubicaciones, productos, inicial, ultimos = {}, abiertos = [], cotizaciones = [], presentacionInicial = null,
 }: {
   id: string | null;
   clientes: OpcionCliente[];
@@ -43,13 +46,21 @@ export default function FormularioPedido({
   ultimos?: Record<string, { producto: string; destino_id: string; incoterm: string }>;
   /** Pedidos abiertos (solo al crear): avisa si ya hay uno del mismo cliente y producto. */
   abiertos?: PedidoAbierto[];
+  /** Cotizaciones aprobadas sin pedido (solo al crear): el camino normal es generar el pedido desde ellas. */
+  cotizaciones?: CotizacionAprobada[];
+  /** Presentación guardada del pedido (al editar). */
+  presentacionInicial?: string | null;
 }) {
   const router = useRouter();
+  // Al crear: desde una cotización aprobada (camino normal) o sin cotización (excepción).
+  const [origen, setOrigen] = useState<'cotizacion' | 'manual'>(!id && cotizaciones.length > 0 ? 'cotizacion' : 'manual');
+  const [cotElegida, setCotElegida] = useState('');
   const [datos, setDatos] = useState<Record<Campos, string>>({
     cliente_id: inicial?.cliente_id ?? '',
     orden_compra: inicial?.orden_compra ?? '',
     producto: inicial?.producto ?? '',
     toneladas: inicial?.toneladas != null ? String(inicial.toneladas).replace('.', ',') : '',
+    presentacion: esPresentacion(presentacionInicial) ? presentacionInicial : '',
     entrega_desde: inicial?.entrega_desde ?? '',
     entrega_hasta: inicial?.entrega_hasta ?? '',
     destino_id: inicial?.destino_id ?? '',
@@ -76,6 +87,7 @@ export default function FormularioPedido({
     if (!d.cliente_id) e.push({ campo: 'cliente_id', mensaje: 'Elija el cliente.' });
     if (!d.producto.trim()) e.push({ campo: 'producto', mensaje: 'Elija el producto.' });
     if (!(t > 0)) e.push({ campo: 'toneladas', mensaje: 'Escriba las toneladas que pidió el cliente (mayor que 0).' });
+    if (!d.presentacion) e.push({ campo: 'presentacion', mensaje: 'Elija la presentación (sacos, granel o big bag).' });
     if (!d.entrega_hasta) e.push({ campo: 'entrega_hasta', mensaje: 'Elija la fecha límite de entrega.' });
     if (d.entrega_desde && d.entrega_hasta && d.entrega_desde > d.entrega_hasta) {
       e.push({ campo: 'entrega_desde', mensaje: 'La fecha «desde» no puede ser posterior a la fecha límite.' });
@@ -144,8 +156,10 @@ export default function FormularioPedido({
       notas: datos.notas.trim() || null,
     };
     iniciar(async () => {
-      const r = await guardarPedido(id, enviar, id ? undefined : { prioridad, motivo: motivoPrioridad.trim() || null });
-      if (r.ok) router.push(`/pedidos/${r.id}${r.aviso ? '?aviso=prioridad' : ''}`);
+      const r = await guardarPedido(id, enviar, id ? undefined : { prioridad, motivo: motivoPrioridad.trim() || null },
+        esPresentacion(datos.presentacion) ? datos.presentacion : null);
+      if (r.ok && r.aviso) { setMensaje(r.aviso); setTimeout(() => router.push(`/pedidos/${r.id}`), 2500); }
+      else if (r.ok) router.push(`/pedidos/${r.id}`);
       else setMensaje(r.mensaje);
     });
   }
@@ -156,10 +170,40 @@ export default function FormularioPedido({
   const nombreCliente = clientes.find((c) => c.id === datos.cliente_id)?.razon_social ?? '';
   const destino = ubicaciones.find((u) => u.id === datos.destino_id);
   const parecidos = id ? [] : pedidosParecidos(abiertos, datos.cliente_id, datos.producto);
+  const cotDelCliente = id || !datos.cliente_id ? [] : cotizaciones.filter((c) => c.cliente_id === datos.cliente_id);
+  const usarCotizacion = (c: string) => { setCotElegida(c); setOrigen('cotizacion'); window.scrollTo({ top: 0 }); };
+
+  const tarjetaOrigen = !id && (
+    <fieldset className="origen-pedido">
+      <legend>¿De dónde sale el pedido?</legend>
+      <label className={origen === 'cotizacion' ? 'elegida' : undefined}>
+        <input type="radio" name="origen" checked={origen === 'cotizacion'} onChange={() => setOrigen('cotizacion')} disabled={cotizaciones.length === 0} />
+        <strong>Desde una cotización aprobada</strong>
+        <small>{cotizaciones.length > 0
+          ? `Copia cliente, producto, Incoterm y condiciones. ${plural(cotizaciones.length, 'cotización aprobada', 'cotizaciones aprobadas')} sin pedido.`
+          : 'No hay cotizaciones aprobadas sin pedido.'}</small>
+      </label>
+      <label className={origen === 'manual' ? 'elegida' : undefined}>
+        <input type="radio" name="origen" checked={origen === 'manual'} onChange={() => setOrigen('manual')} />
+        <strong>Pedido sin cotización</strong>
+        <small>Excepción: el cliente pidió sin proforma. Las condiciones se anotan después en la ficha.</small>
+      </label>
+    </fieldset>
+  );
+  if (!id && origen === 'cotizacion') {
+    return (
+      <>
+        {tarjetaOrigen}
+        <DesdeCotizacion cotizaciones={cotizaciones} clientes={clientes} elegida={cotElegida} onElegir={setCotElegida} />
+      </>
+    );
+  }
   const plazo = datos.entrega_hasta
     ? Math.round((Date.parse(`${datos.entrega_hasta}T12:00:00Z`) - Date.parse(`${hoyLaPaz()}T12:00:00Z`)) / 86400000) : null;
 
   return (
+    <>
+    {tarjetaOrigen}
     <form onSubmit={alEnviar} noValidate className="formulario-pedido">
       <div className="campos-pedido">
       {mensaje && <div role="alert" className="mensaje-error">{mensaje}</div>}
@@ -185,6 +229,16 @@ export default function FormularioPedido({
               <span className="ayuda-campo sugerido">En amarillo: tomado de su último pedido. Revíselo.</span>
             ))}
           </label>
+          {cotDelCliente.length > 0 && (
+            <div className="aviso-parecido aviso-cotizacion" role="status">
+              {cotDelCliente.map((c) => (
+                <p key={c.id}>
+                  <span>{nombreCliente} tiene la <strong>{c.codigo}</strong> aprobada sin pedido ({c.lineas.map((l) => `${l.toneladas.toLocaleString('es-BO')} t de ${l.producto}`).join(' + ')}). Si es este pedido, genérelo desde ella para no duplicarlo.</span>
+                  <button type="button" className="boton-enlace" onClick={() => usarCotizacion(c.id)}>Usar la {c.codigo}</button>
+                </p>
+              ))}
+            </div>
+          )}
           <label>Orden de compra del cliente
             <input {...props('orden_compra')} maxLength={60} autoComplete="off" onChange={(e) => cambiar('orden_compra', e.target.value)} />
             {aviso('orden_compra') ?? <span className="ayuda-campo">Opcional. El número que da el cliente; no el de la proforma.</span>}
@@ -212,6 +266,13 @@ export default function FormularioPedido({
             {aviso('toneladas') ?? (camiones > 0 && (
               <span className="ayuda-campo">Son unos {plural(camiones, 'camión', 'camiones')} de {TONELADAS_POR_CAMION} t. Los envíos (lotes por fecha) se programan después.</span>
             ))}
+          </label>
+          <label>Presentación <Req />
+            <select {...props('presentacion')} onChange={(e) => cambiar('presentacion', e.target.value)}>
+              <option value="">Seleccione…</option>
+              {PRESENTACIONES.map((x) => <option key={x} value={x}>{NOMBRE_PRESENTACION[x]}</option>)}
+            </select>
+            {aviso('presentacion') ?? <span className="ayuda-campo">Cómo se carga: Almacén cuenta sacos; en granel solo pesa.</span>}
           </label>
         </div>
         {parecidos.length > 0 && (
@@ -314,6 +375,7 @@ export default function FormularioPedido({
           <dl className="datos-resumen">
             <div><dt>Cliente</dt><dd>{nombreCliente || '—'}</dd></div>
             <div><dt>Orden de compra</dt><dd>{datos.orden_compra.trim() || '—'}</dd></div>
+            <div><dt>Presentación</dt><dd>{esPresentacion(datos.presentacion) ? NOMBRE_PRESENTACION[datos.presentacion] : '—'}</dd></div>
             <div><dt>Entrega</dt><dd>{[datos.incoterm, destino ? nombreLugar(destino) : null].filter(Boolean).join(' ') || '—'}</dd></div>
             {!id && <div><dt>Prioridad</dt><dd>{NOMBRE_PRIORIDAD[prioridad]}{prioridad !== 'normal' && motivoPrioridad.trim() && <span className="motivo-resumen">{motivoPrioridad.trim()}</span>}</dd></div>}
             <div><dt>Fecha límite</dt><dd>{datos.entrega_hasta ? fechaLarga(datos.entrega_hasta) : '—'}{plazo != null && <span className={plazo <= 0 ? 'plazo-vencido' : plazo <= 7 ? 'plazo-cerca' : undefined}>{textoPlazo(plazo)}</span>}</dd></div>
@@ -327,6 +389,121 @@ export default function FormularioPedido({
               <Icono d="M5 12l5 5L20 7" />{pendiente ? 'Guardando…' : id ? 'Guardar cambios' : 'Guardar como borrador'}
             </button>
             <Link href={id ? `/pedidos/${id}` : '/pedidos'} className="boton-cancelar">Cancelar</Link>
+          </div>
+        </div>
+      </aside>
+    </form>
+    </>
+  );
+}
+
+/**
+ * Pedido desde una cotización aprobada: copia cliente, productos, Incoterm, lugar y condiciones.
+ * La cotización trae fechas de DESPACHO; aquí se pide la fecha límite de ENTREGA al cliente.
+ */
+function DesdeCotizacion({ cotizaciones, clientes, elegida, onElegir }: {
+  cotizaciones: CotizacionAprobada[]; clientes: OpcionCliente[]; elegida: string; onElegir: (id: string) => void;
+}) {
+  const router = useRouter();
+  const c = cotizaciones.find((x) => x.id === elegida) ?? null;
+  const [hasta, setHasta] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [pendiente, iniciar] = useTransition();
+  const nombreCliente = (idc: string) => clientes.find((x) => x.id === idc)?.razon_social ?? 'Cliente';
+  const fechaEntrega = hasta || c?.despacho_hasta || '';
+  const toneladas = c ? c.lineas.reduce((a, l) => a + l.toneladas, 0) : 0;
+  const camiones = toneladas > 0 ? Math.max(1, Math.ceil(toneladas / TONELADAS_POR_CAMION)) : 0;
+  const elegir = (v: string) => { onElegir(v); setHasta(''); setError(null); };
+
+  function generar(ev: FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    setError(null);
+    if (!c) { setError('Elija la cotización.'); return; }
+    if (!fechaEntrega) { setError('Elija la fecha límite de entrega.'); return; }
+    iniciar(async () => {
+      const r = await crearPedidoDesdeCotizacion(c.id, fechaEntrega);
+      if (r.ok) router.push(r.ruta);
+      else setError(r.mensaje);
+    });
+  }
+
+  return (
+    <form onSubmit={generar} noValidate className="formulario-pedido">
+      <div className="campos-pedido">
+        {error && <div role="alert" className="mensaje-error">{error}</div>}
+        <fieldset className="seccion-pedido">
+          <legend>
+            <span className="icono-seccion" aria-hidden="true"><Icono d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6zM14 3v6h6M8 13h8M8 17h5" /></span>
+            <span><strong>Cotización aprobada</strong><small>Solo las que aún no tienen pedido</small></span>
+          </legend>
+          <label>Cotización <Req />
+            <select id="cotizacion" value={elegida} onChange={(e) => elegir(e.target.value)}>
+              <option value="">Seleccione…</option>
+              {cotizaciones.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.codigo} · {nombreCliente(x.cliente_id)} · {x.lineas.reduce((a, l) => a + l.toneladas, 0).toLocaleString('es-BO')} t
+                </option>
+              ))}
+            </select>
+          </label>
+          {c && (
+            <dl className="lista-datos datos-cotizacion">
+              <div><dt>Cliente</dt><dd>{nombreCliente(c.cliente_id)}</dd></div>
+              {c.lineas.map((l, i) => {
+                const pres = presentacionDeTexto(l.presentacion);
+                return (
+                  <div key={i}><dt>{c.lineas.length > 1 ? `Producto ${i + 1}` : 'Producto'}</dt>
+                    <dd>{l.toneladas.toLocaleString('es-BO')} t de {l.producto}
+                      <span className="motivo-resumen">{pres ? NOMBRE_PRESENTACION[pres] : l.presentacion ? `«${l.presentacion}»: la presentación se elige en la ficha` : 'Sin presentación: se elige en la ficha'}</span>
+                    </dd>
+                  </div>
+                );
+              })}
+              <div><dt>Entrega</dt><dd>{c.incoterm} {c.lugar ? nombreLugar(c.lugar) : ''}</dd></div>
+              <div><dt>Despacho cotizado</dt><dd>{c.despacho_desde ? `${fechaLarga(c.despacho_desde)} a ` : 'Hasta '}{c.despacho_hasta ? fechaLarga(c.despacho_hasta) : '—'}</dd></div>
+            </dl>
+          )}
+          {c && c.lineas.length > 1 && (
+            <p className="ayuda-campo">La cotización tiene {c.lineas.length} productos: se crea un pedido por producto, con la misma fecha límite.</p>
+          )}
+        </fieldset>
+        {c && (
+          <fieldset className="seccion-pedido">
+            <legend>
+              <span className="icono-seccion dorado" aria-hidden="true"><Icono d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" /></span>
+              <span><strong>Plazo del cliente</strong><small>La cotización dice cuándo se despacha; el pedido, cuándo debe estar entregado</small></span>
+            </legend>
+            <label>Fecha límite de entrega <Req />
+              <input id="entrega_hasta" type="date" value={fechaEntrega} min={c.despacho_desde ?? undefined} onChange={(e) => setHasta(e.target.value)} />
+              <span className="ayuda-campo">
+                {c.incoterm === 'EXW' || c.incoterm === 'FCA'
+                  ? 'Se propone el último día de despacho; cámbiela si el cliente acordó otra.'
+                  : `Se propone el último día de despacho. Si el cliente la espera en ${c.lugar ? nombreCortoLugar(c.lugar) : 'destino'}, sume los días de viaje.`}
+              </span>
+            </label>
+          </fieldset>
+        )}
+      </div>
+      <aside className="lateral-pedido" aria-label="Resumen del pedido">
+        <div className="tarjeta-resumen-pedido">
+          <div className="cabeza-resumen" aria-live="polite">
+            <span>Resumen del pedido</span>
+            <strong>{c ? `${toneladas.toLocaleString('es-BO')} t · ${c.codigo}` : 'Elija la cotización'}</strong>
+            <small>{camiones > 0 ? `Unos ${plural(camiones, 'camión', 'camiones')} de ${TONELADAS_POR_CAMION} t` : 'Se copian sus datos y condiciones'}</small>
+          </div>
+          <dl className="datos-resumen">
+            <div><dt>Origen</dt><dd>{c ? `Cotización ${c.codigo}` : '—'}</dd></div>
+            <div><dt>Fecha límite</dt><dd>{fechaEntrega ? fechaLarga(fechaEntrega) : '—'}</dd></div>
+          </dl>
+          <p className="nota-resumen">
+            <Icono d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01" />
+            Se crea en borrador con precio, pago y tolerancia de la cotización. La orden de compra del cliente se anota al confirmar.
+          </p>
+          <div className="acciones-resumen">
+            <button className="boton" disabled={pendiente || !c}>
+              <Icono d="M5 12l5 5L20 7" />{pendiente ? 'Generando…' : c && c.lineas.length > 1 ? 'Generar pedidos' : 'Generar pedido'}
+            </button>
+            <Link href="/pedidos" className="boton-cancelar">Cancelar</Link>
           </div>
         </div>
       </aside>

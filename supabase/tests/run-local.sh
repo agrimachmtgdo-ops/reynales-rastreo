@@ -104,6 +104,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270615000100_pedidos_e2.sql ]] && continue
   [[ "$f" == *20270616000100_misiones_m1.sql ]] && continue
   [[ "$f" == *20270618000100_misiones_m2.sql ]] && continue
+  [[ "$f" == *20270623000100_pedidos_desde_cotizacion.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1382,4 +1383,11 @@ echo "→ ida y vuelta de la reversión de la Entrega M2 de Misiones"
 "${PSQL[@]}" -d "$DB" -f revertir/20270618000100_misiones_m2.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.telefono_del_viaje') is null and to_regproc('public.aviso_cierre_viaje') is null and to_regprocedure('public.reportar_emergencia(uuid,text,double precision,double precision)') is not null and to_regprocedure('public.reportar_emergencia(uuid,text,double precision,double precision,integer)') is null and position('48 hours' in (select prosrc from pg_proc where proname = 'registrar_posiciones')) > 0 and has_function_privilege('authenticated', 'public.reportar_emergencia(uuid,text,double precision,double precision)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270618000100_misiones_m2.sql
+echo "→ Nuevo pedido · paso 2 (desde la cotización, presentación, vincular)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270623000100_pedidos_desde_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/263_pedidos_desde_cotizacion.sql
+echo "→ ida y vuelta de la reversión del paso 2 de Nuevo pedido"
+"${PSQL[@]}" -d "$DB" -f revertir/20270623000100_pedidos_desde_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.vincular_pedido_cotizacion') is null and to_regproc('public.presentacion_codigo') is null and to_regprocedure('public.generar_pedido_cotizacion(uuid)') is not null and to_regprocedure('public.generar_pedido_cotizacion(uuid,date)') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'presentacion') and has_function_privilege('authenticated', 'public.generar_pedido_cotizacion(uuid)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270623000100_pedidos_desde_cotizacion.sql
 echo "✔ Todas las pruebas pasaron"
