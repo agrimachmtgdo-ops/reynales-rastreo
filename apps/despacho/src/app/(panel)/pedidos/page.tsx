@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import PestanasPedidos from '@/componentes/PestanasPedidos';
-import { COLUMNAS_DESPACHO, ESTADO_PEDIDO, formatoFecha, inicialesCliente, tono, formatoToneladas, plural, porPrioridad, TONELADAS_POR_CAMION, type CamionDespacho } from '@/lib/pedidos';
+import { COLUMNAS_DESPACHO, formatoFecha, nombreEstadoPedido, inicialesCliente, tono, formatoToneladas, plural, porPrioridad, TONELADAS_POR_CAMION, type CamionDespacho } from '@/lib/pedidos';
 import { calcularPedido, type CalculoPedido } from '@/lib/cartera';
 
 import { permisosPedidos } from '@/lib/pedidosServidor';
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 interface FilaPedido {
   prioridad?: string | null; prioridad_motivo?: string | null;
-  id: string; codigo: string; orden_compra: string | null; producto: string; incoterm: string; estado: string; creado_en: string;
+  id: string; codigo: string; orden_compra: string | null; producto: string; incoterm: string; estado: string; cerrado_en?: string | null; creado_en: string;
   toneladas: number; entrega_hasta: string;
   cliente: { razon_social: string } | null;
   destino: { nombre: string; pais: string } | null;
@@ -45,7 +45,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
   let consulta = supabase.from('pedidos')
-    .select('id, codigo, orden_compra, producto, incoterm, estado, prioridad, prioridad_motivo, creado_en, toneladas, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
+    .select('id, codigo, orden_compra, producto, incoterm, estado, cerrado_en, prioridad, prioridad_motivo, creado_en, toneladas, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
     .order('creado_en', { ascending: false })
     .limit(200);
   // Por defecto se ven los abiertos («En riesgo» filtra los abiertos después); «Todos» incluye cumplidos y cancelados.
@@ -293,7 +293,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
                         {abierto && plazo !== null && <span className={`sub-celda${plazo < 0 ? ' plazo-vencido' : plazo <= 7 ? ' plazo-cerca' : ''}`}>{mayuscula(textoPlazo(plazo))}</span>}
                       </span>
                     </td>
-                    <td data-etiqueta="Estado" className="celda-estado"><span className={`etiqueta pedido-${p.estado}`}>{ESTADO_PEDIDO[p.estado] ?? p.estado}</span></td>
+                    <td data-etiqueta="Estado" className="celda-estado"><span className={`etiqueta pedido-${p.estado}`}>{nombreEstadoPedido(p.estado, p.cerrado_en)}</span></td>
                   </tr>
                 );
               })}</tbody>

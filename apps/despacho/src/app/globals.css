@@ -7868,3 +7868,9 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .wa-bandeja:not(.con-conversacion) .wa-conversacion { display: none; }
   .wa-mas[open] > div { width: min(340px, 90vw); }
 }
+
+/* Pedidos · Entrega 1: plazo vencido, pedido cerrado con lo entregado y sección de ajuste/cierre */
+.aviso-plazo-vencido p { margin: 4px 0 0; }
+.aviso-plazo-vencido a { font-weight: 600; }
+.aviso-cerrado { background: #eef7f1; border-left: 4px solid var(--verde); padding: 10px 14px; border-radius: 6px; margin: 12px 0; font-size: 14px; }
+.seccion-cerrar-pedido details + details { margin-top: 10px; }
