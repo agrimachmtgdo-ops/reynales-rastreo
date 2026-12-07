@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
 import { Req } from './Obligatorio';
 import { confirmarPrograma, guardarPrograma, type EnvioNuevo } from '@/app/(panel)/pedidos/acciones';
 import { leerNumero } from '@/lib/numeros';
@@ -14,10 +14,14 @@ interface Fila { clave: number; toneladas: string; entrega: string; carga: strin
  * «Repartir en envíos» arma las filas para lo que falta programar; después se ajustan una por una.
  */
 export default function EditorPrograma({
-  pedido, toneladasPedido, toneladasConfirmadas, numeroInicial, planificados, sugerirDesde, pedidoConfirmado, version, tolerancia = TOLERANCIA,
+  pedido, toneladasPedido, toneladasConfirmadas, numeroInicial, planificados, sugerirDesde, pedidoConfirmado, version, cliente, entregaHasta, tolerancia = TOLERANCIA,
 }: {
   /** Tolerancia del pedido (fracción: 0,03 = 3 %), la del contrato o la cotización. */
   tolerancia?: number;
+  /** Para el resumen al confirmar: «Se comprometen N envíos ante …». */
+  cliente?: string;
+  /** Fecha límite del pedido: el resumen marca los envíos que la pasan. */
+  entregaHasta?: string | null;
   /** Versión del pedido que vio el editor (actualizado_en): si otra persona guarda antes, no se pisa. */
   version?: string | null;
   /** El programa solo se confirma cuando el pedido ya está confirmado. */
@@ -49,6 +53,15 @@ export default function EditorPrograma({
   const [pideCausa, setPideCausa] = useState(false);
   const [causaPlazo, setCausaPlazo] = useState('');
   const [cambioAjeno, setCambioAjeno] = useState(false);
+  /** Resumen antes de confirmar el programa (M6): qué se compromete ante el cliente. */
+  const [revisando, setRevisando] = useState(false);
+  // Aviso al salir con cambios sin guardar (B6).
+  useEffect(() => {
+    if (!cambiado) return;
+    const avisar = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', avisar);
+    return () => window.removeEventListener('beforeunload', avisar);
+  }, [cambiado]);
 
   const numero = (t: string) => leerNumero(t) ?? NaN;
   const planificadas = filas.reduce((s, f) => s + (numero(f.toneladas) > 0 ? numero(f.toneladas) : 0), 0);
@@ -129,9 +142,11 @@ export default function EditorPrograma({
     iniciar(async () => {
       const r = await confirmarPrograma(pedido, null);
       setMensaje({ ok: r.ok, texto: r.mensaje });
+      setRevisando(false);
       if (r.ok) { setFilas([]); router.refresh(); }
     });
   }
+  const ddmm = (f: string) => `${Number(f.slice(8, 10))}/${f.slice(5, 7)}`;
 
   return (
     <div className="editor-programa">
@@ -216,11 +231,35 @@ export default function EditorPrograma({
         <div className="botones-programa">
           {cambiado && <button className="boton" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar programa'}</button>}
           {!cambiado && filas.length > 0 && pedidoConfirmado && (
-            <button type="button" className="boton dorado" disabled={pendiente} onClick={confirmar}>
-              {pendiente ? 'Confirmando…' : `Confirmar programa (${plural(filas.length, 'envío', 'envíos')})`}
+            <button type="button" className="boton dorado" disabled={pendiente} onClick={() => setRevisando(true)} aria-expanded={revisando}>
+              {`Confirmar programa (${plural(filas.length, 'envío', 'envíos')})`}
             </button>
           )}
         </div>
+        {revisando && !cambiado && (
+          <div className="confirmar-programa" role="dialog" aria-labelledby="titulo-confirmar">
+            <h3 id="titulo-confirmar">¿Confirmar el programa?</h3>
+            <p>Se {filas.length === 1 ? 'compromete 1 envío' : `comprometen ${filas.length} envíos`}{cliente ? ` ante ${cliente}` : ''}. Desde ahora, cambiar una fecha pide causa.</p>
+            <ul>
+              {filas.map((f, i) => {
+                const fuera = !!entregaHasta && !!f.entrega && f.entrega > entregaHasta;
+                return (
+                  <li key={f.clave} className={fuera ? 'fuera-plazo' : undefined}>
+                    Envío {numeroInicial + i} · {formatoToneladas(numero(f.toneladas))}{f.carga ? ` · carga ${ddmm(f.carga)}` : ' · sin fecha de carga'} · entrega {f.entrega ? ddmm(f.entrega) : '—'}
+                    {fuera ? ` · después del plazo (${ddmm(entregaHasta!)})` : ''}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="ayuda">Total {formatoToneladas(planificadas)} · {plural(camionesDe(planificadas), 'camión', 'camiones')} de {TONELADAS_POR_CAMION} t</p>
+            <div className="botones">
+              <button type="button" className="boton secundario" onClick={() => setRevisando(false)}>Volver</button>
+              <button type="button" className="boton dorado" disabled={pendiente} onClick={confirmar}>
+                {pendiente ? 'Confirmando…' : `Confirmar ${plural(filas.length, 'envío', 'envíos')}`}
+              </button>
+            </div>
+          </div>
+        )}
         {!cambiado && filas.length > 0 && (
           <p className="ayuda">
             {pedidoConfirmado

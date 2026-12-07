@@ -129,6 +129,46 @@ export function semaforo(f: FilaPrograma, hoy: string, diasAnticipacion: number)
   return 'a_tiempo';
 }
 
+/**
+ * Entrega 4 (M7): una sola escala de estados del envío, de 1 a 6. El riesgo (semáforo) va aparte.
+ * Planificado → Confirmado → Camiones pedidos → Camiones completos → En camino → Entregado.
+ */
+export type EtapaEnvio = 'planificado' | 'confirmado' | 'pedidos' | 'completos' | 'en_camino' | 'entregado' | 'cancelado';
+export const ESCALA_ENVIO: { id: Exclude<EtapaEnvio, 'cancelado'>; texto: string }[] = [
+  { id: 'planificado', texto: 'Planificado' },
+  { id: 'confirmado', texto: 'Confirmado' },
+  { id: 'pedidos', texto: 'Camiones pedidos' },
+  { id: 'completos', texto: 'Camiones completos' },
+  { id: 'en_camino', texto: 'En camino' },
+  { id: 'entregado', texto: 'Entregado' },
+];
+export function etapaEnvio(f: Pick<FilaPrograma, 'estado' | 'camiones_pedidos' | 'camiones_confirmados' | 'camiones_asignados' | 'camiones_ausentes' | 'camiones_necesarios'>): EtapaEnvio {
+  if (f.estado === 'cancelado') return 'cancelado';
+  if (f.estado === 'planificado') return 'planificado';
+  if (f.estado === 'cumplido') return 'entregado';
+  if (f.estado === 'en_curso') return 'en_camino';
+  if (camionesCubiertos(f) >= Math.max(1, f.camiones_necesarios)) return 'completos';
+  if (f.camiones_pedidos > 0) return 'pedidos';
+  return 'confirmado';
+}
+/** «3 Camiones pedidos» (con su número en la escala) o «Cancelado». */
+export function nombreEtapa(e: EtapaEnvio): string {
+  if (e === 'cancelado') return 'Cancelado';
+  const i = ESCALA_ENVIO.findIndex((x) => x.id === e);
+  return `${i + 1} ${ESCALA_ENVIO[i]!.texto}`;
+}
+/** Riesgo del envío, aparte de la etapa: alto (rojo), atención (dorado) o ninguno. */
+export type Riesgo = 'alto' | 'atencion' | null;
+export function riesgoDe(luz: Semaforo, atrasado = false): Riesgo {
+  if (atrasado || luz === 'rojo' || luz === 'parcial') return 'alto';
+  if (luz === 'amarillo') return 'atencion';
+  return null;
+}
+export const NOMBRE_RIESGO: Record<'alto' | 'atencion', string> = { alto: 'Riesgo alto', atencion: 'Atención' };
+
+/** Rango de fechas del Programa: como máximo 90 días (B: evita consultas enormes). */
+export const RANGO_MAXIMO_DIAS = 90;
+
 /** Hora «07:30» en Bolivia de una marca de tiempo. */
 export function horaBolivia(ts: string | null | undefined): string {
   if (!ts) return '';
