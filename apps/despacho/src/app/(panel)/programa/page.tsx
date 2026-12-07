@@ -4,7 +4,7 @@ import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import { COLUMNAS_DESPACHO, ESTADO_ENVIO, formatoFecha, formatoToneladas, plural, porPrioridad, resumenDespacho, sumarDias, type CamionDespacho } from '@/lib/pedidos';
-import { fechaCarga, formatoCosto, horaBolivia, NOMBRE_SEMAFORO, semaforo, type FilaPrograma, type Semaforo } from '@/lib/programa';
+import { camionesCubiertos, fechaCarga, formatoCosto, horaBolivia, nombreSemaforoTramo2, NOMBRE_SEMAFORO, semaforo, semaforoTramo2, type FilaPrograma, type Semaforo } from '@/lib/programa';
 import { fijarDiasAnticipacion } from './acciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
@@ -29,10 +29,12 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const desde = esFecha(sp.desde) ? sp.desde : sumarDias(hoy, -2);
   const hasta = esFecha(sp.hasta) ? sp.hasta : sumarDias(hoy, 21);
   const supabase = await crearClienteServidor();
-  const [{ data, error }, { data: dias }, { data: permisos }] = await Promise.all([
+  const [{ data, error }, { data: dias }, { data: permisos }, { data: pasados }] = await Promise.all([
     supabase.rpc('resumen_programa', { p_desde: desde, p_hasta: hasta }),
     supabase.rpc('dias_anticipacion_camiones'),
     consultarPermisos(supabase),
+    // Atrasados: confirmados cuya carga ya pasó y que no salieron, sin importar el período elegido.
+    supabase.rpc('resumen_programa', { p_desde: '2020-01-01', p_hasta: sumarDias(hoy, -1) }),
   ]);
   if (error) {
     return (
@@ -49,6 +51,9 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const empresas = [...new Set(todas.map((f) => f.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const cliente = sp.cliente?.trim() || '';
   const filas = cliente ? todas.filter((f) => f.cliente === cliente) : todas;
+  const atrasados = ((pasados ?? []) as FilaPrograma[])
+    .filter((f) => f.estado === 'pendiente' && (!cliente || f.cliente === cliente))
+    .sort((a, b) => fechaCarga(a).localeCompare(fechaCarga(b)));
   // Toneladas que ya salieron de fábrica y entregadas por envío (camiones de todos los tramos de cada misión).
   const misiones = filas.map((f) => f.mision_id).filter((m): m is string => !!m);
   const { data: camData } = misiones.length
@@ -80,7 +85,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
   const esLogistica = permisos.editaOperacion;
   const activos = filas.filter((f) => f.estado !== 'cancelado');
   const tnTotal = activos.reduce((t, f) => t + Number(f.toneladas), 0);
-  const faltanCamiones = activos.reduce((t, f) => t + Math.max(0, f.camiones_necesarios - f.camiones_confirmados), 0);
+  const faltanCamiones = activos.reduce((t, f) => t + Math.max(0, f.camiones_necesarios - camionesCubiertos(f)), 0);
 
   // Los atajos de período conservan la empresa elegida.
   const conCliente = (q: string) => {
@@ -93,7 +98,7 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
     { texto: 'Últimas 2 semanas', href: conCliente(`desde=${sumarDias(hoy, -14)}&hasta=${hoy}`), activo: desde === sumarDias(hoy, -14) && hasta === hoy },
   ];
   const urgentes = cuenta('rojo') + cuenta('parcial');
-  const enviosIncompletos = activos.filter((f) => f.camiones_confirmados < f.camiones_necesarios).length;
+  const enviosIncompletos = activos.filter((f) => camionesCubiertos(f) < f.camiones_necesarios).length;
 
   return (
     <div className="pagina-programa">
@@ -152,6 +157,27 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
         </div>
       </div>
 
+      {atrasados.length > 0 && (
+        <section className="tarjeta bloque-atrasados" aria-labelledby="titulo-atrasados">
+          <h2 id="titulo-atrasados">Atrasados <span className="chip-semaforo luz-rojo">{atrasados.length}</span></h2>
+          <p className="ayuda">Envíos confirmados cuya fecha de carga ya pasó y que todavía no salieron de fábrica. Reprograme la fecha o cargue los camiones.</p>
+          <ul className="lista-atrasados">
+            {atrasados.map((f) => {
+              const d = -diasEntre(hoy, fechaCarga(f));
+              return (
+                <li key={f.envio_id}>
+                  <Link href={`/programa/${f.envio_id}`}>
+                    <strong>{f.cliente}</strong>
+                    <span className="sub-dato">{f.pedido_codigo} · envío {f.numero} · {formatoToneladas(Number(f.toneladas))} · {camionesCubiertos(f)} de {f.camiones_necesarios} camiones</span>
+                    <span className="chip-semaforo luz-rojo">Carga {fechaCorta(fechaCarga(f))}: hace {plural(d, 'día', 'días')}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {filas.length === 0 && (
         <section className="tarjeta vacio-pedidos">
           No hay envíos confirmados{cliente ? <> de <strong>{cliente}</strong></> : null} con carga entre el {formatoFecha(desde)} y el {formatoFecha(hasta)}.
@@ -183,22 +209,26 @@ export default async function PaginaPrograma({ searchParams }: { searchParams: P
               {lista.map((f) => {
                 const desp = despachoDe(f);
                 const pct = (n: number) => `${Math.min(100, (n / Math.max(1, f.camiones_necesarios)) * 100)}%`;
+                const cubiertos = camionesCubiertos(f);
+                const luz2 = semaforoTramo2(f, hoy);
                 const detalle = [
                   f.camiones_pedidos > f.camiones_confirmados && `${f.camiones_pedidos - f.camiones_confirmados} sin respuesta`,
                   f.camiones_asignados > 0 && `${f.camiones_asignados} con placa`,
                   f.camiones_en_fabrica > 0 && `${f.camiones_en_fabrica} en fábrica`,
-                  f.camiones_ausentes > 0 && `${f.camiones_ausentes} no se presentó`,
+                  f.camiones_ausentes > 0 && (f.camiones_ausentes === 1 ? '1 no se presentó' : `${f.camiones_ausentes} no se presentaron`),
                 ].filter(Boolean).join(' · ');
                 return (
                   <li key={f.envio_id} className={`envio-prog luz-borde-${f.luz}`}>
                     <div className="envio-prog-camiones">
                       <span className={`chip-semaforo luz-${f.luz}`}>{NOMBRE_SEMAFORO[f.luz]}</span>
+                      {luz2 && <span className={`chip-semaforo luz-${luz2}`}>{nombreSemaforoTramo2(luz2, f)}</span>}
+                      {f.estado === 'pendiente' && !f.fecha_carga && <span className="chip-semaforo luz-amarillo">Sin fecha de carga</span>}
                       <div className="barra-camiones-prog">
-                        <span className="pista" role="img" aria-label={`${f.camiones_confirmados} de ${f.camiones_necesarios} camiones confirmados`}>
-                          <span className="tramo-confirmados" style={{ width: pct(f.camiones_confirmados) }} />
+                        <span className="pista" role="img" aria-label={`${cubiertos} de ${f.camiones_necesarios} camiones confirmados, ${f.camiones_asignados} con placa`}>
+                          <span className="tramo-confirmados" style={{ width: pct(cubiertos) }} />
                           <span className="tramo-placa" style={{ width: pct(f.camiones_asignados) }} />
                         </span>
-                        <strong>{f.camiones_confirmados} de {f.camiones_necesarios}</strong>
+                        <strong>{cubiertos} de {f.camiones_necesarios}</strong>
                       </div>
                       {detalle && <span className="sub-dato">{detalle}</span>}
                     </div>
