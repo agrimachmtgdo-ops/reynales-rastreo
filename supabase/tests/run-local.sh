@@ -106,6 +106,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270618000100_misiones_m2.sql ]] && continue
   [[ "$f" == *20270619000100_misiones_m3a.sql ]] && continue
   [[ "$f" == *20270623000100_pedidos_desde_cotizacion.sql ]] && continue
+  [[ "$f" == *20270624000100_pedidos_calendario.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1398,4 +1399,11 @@ echo "→ ida y vuelta de la reversión del paso 2 de Nuevo pedido"
 "${PSQL[@]}" -d "$DB" -f revertir/20270623000100_pedidos_desde_cotizacion.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.vincular_pedido_cotizacion') is null and to_regproc('public.presentacion_codigo') is null and to_regprocedure('public.generar_pedido_cotizacion(uuid)') is not null and to_regprocedure('public.generar_pedido_cotizacion(uuid,date)') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'presentacion') and has_function_privilege('authenticated', 'public.generar_pedido_cotizacion(uuid)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270623000100_pedidos_desde_cotizacion.sql
+echo "→ Nuevo pedido · paso 3 (feriados por país, días de recepción, días de viaje, plazo)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_pedidos_calendario.sql
+"${PSQL[@]}" -d "$DB" -f tests/264_pedidos_calendario.sql
+echo "→ ida y vuelta de la reversión del paso 3 de Nuevo pedido"
+"${PSQL[@]}" -d "$DB" -f revertir/20270624000100_pedidos_calendario.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.plazo_pedido') is null and to_regprocedure('public.fijar_feriado(date,text,boolean)') is not null and not exists (select 1 from information_schema.columns where (table_name, column_name) in (('feriados','pais'),('clientes','dias_recepcion'),('rutas','dias_transito'))) and position('pais' in (select prosrc from pg_proc where proname = 'sumar_dias_habiles')) = 0 and has_function_privilege('authenticated', 'public.fijar_feriado(date,text,boolean)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_pedidos_calendario.sql
 echo "✔ Todas las pruebas pasaron"

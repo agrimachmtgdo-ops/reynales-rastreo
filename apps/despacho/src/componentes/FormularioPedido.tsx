@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 import { Req } from './Obligatorio';
+import AvisoPlazo from './AvisoPlazo';
 import { crearPedidoDesdeCotizacion, guardarPedido, type DatosPedido } from '@/app/(panel)/pedidos/acciones';
 import { hitoPorIncoterm, INCOTERMS, NOMBRE_HITO, NOMBRE_PRIORIDAD, plural, PRIORIDADES, TONELADAS_POR_CAMION, type Prioridad } from '@/lib/pedidos';
 import { etiquetaProducto, type Producto } from '@/lib/productos';
@@ -328,6 +329,7 @@ export default function FormularioPedido({
             {aviso('entrega_hasta') ?? <span className="ayuda-campo">Hasta cuándo debe estar entregado todo el pedido.</span>}
           </label>
         </div>
+        <AvisoPlazo cliente={datos.cliente_id || null} destino={datos.destino_id} fechaLimite={datos.entrega_hasta} />
         <label>Notas
           <textarea {...props('notas')} rows={2} placeholder="Ej. descarga solo por la mañana; sacos con etiqueta del cliente" onChange={(e) => cambiar('notas', e.target.value)} />
         </label>
@@ -481,6 +483,7 @@ function DesdeCotizacion({ cotizaciones, clientes, elegida, onElegir }: {
                   : `Se propone el último día de despacho. Si el cliente la espera en ${c.lugar ? nombreCortoLugar(c.lugar) : 'destino'}, sume los días de viaje.`}
               </span>
             </label>
+            {c.lugar_id && <AvisoPlazo cliente={c.cliente_id} destino={c.lugar_id} fechaLimite={fechaEntrega} />}
           </fieldset>
         )}
       </div>

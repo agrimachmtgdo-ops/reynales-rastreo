@@ -7,13 +7,18 @@ export const dynamic = 'force-dynamic';
 
 export default async function PaginaRutas() {
   const supabase = await crearClienteServidor();
-  const [{ data: rutasData, error }, { data: ubicacionesData }, { data: permisos }] = await Promise.all([
+  const [{ data: rutasBase, error }, { data: ubicacionesData }, { data: permisos }, { data: diasData }] = await Promise.all([
     supabase.rpc('rutas_para_mapa', { p_tolerancia_m: 60 }),
     supabase.from('ubicaciones').select('id, nombre, ciudad, pais, tipo, lat, lon, activo').order('activo', { ascending: false }).order('nombre'),
     consultarPermisos(supabase),
+    // Días reales de viaje (Nuevo pedido · paso 3); si falta la migración queda vacío.
+    supabase.from('rutas').select('id, dias_transito'),
   ]);
+  const diasDe = new Map(((diasData ?? []) as { id: string; dias_transito: number | null }[]).map((x) => [x.id, x.dias_transito]));
+  const conDias = diasData != null;
+  const rutasData = ((rutasBase ?? []) as RutaMapa[]).map((r) => ({ ...r, dias_transito: conDias ? diasDe.get(r.id) ?? null : undefined }));
   const puedeEditar = permisos.editaOperacion;
-  const activas = ((rutasData ?? []) as RutaMapa[]).filter((r) => r.activo);
+  const activas = rutasData.filter((r) => r.activo);
   const trayectos = new Set(activas.map((r) => `${r.origen_id}>${r.destino_id}`));
   const conAprobada = new Set(activas.filter((r) => r.estado === 'aprobada').map((r) => `${r.origen_id}>${r.destino_id}`));
   const sinAprobar = trayectos.size - conAprobada.size;

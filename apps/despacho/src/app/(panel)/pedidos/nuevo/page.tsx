@@ -23,11 +23,11 @@ export default async function PaginaNuevoPedido() {
       .in('estado', ['borrador', 'confirmado', 'en_ejecucion']).is('cerrado_en', null).limit(500),
     // Cotizaciones aprobadas (logística no las ve: queda vacío). Se ofrecen las que aún no tienen pedido.
     supabase.from('cotizaciones')
-      .select('id, anio, numero, version, cliente_id, incoterm, despacho_desde, despacho_hasta, pedido_id, lugar:ubicaciones(nombre, ciudad, pais), lineas:cotizacion_lineas!cotizacion_lineas_cotizacion_id_fkey(orden, toneladas, presentacion, pedido_id, producto:productos(nombre))')
+      .select('id, anio, numero, version, cliente_id, incoterm, lugar_id, despacho_desde, despacho_hasta, pedido_id, lugar:ubicaciones(nombre, ciudad, pais), lineas:cotizacion_lineas!cotizacion_lineas_cotizacion_id_fkey(orden, toneladas, presentacion, pedido_id, producto:productos(nombre))')
       .eq('estado', 'aprobada').order('anio', { ascending: false }).order('numero', { ascending: false }).limit(200),
   ]);
   type FilaCot = {
-    id: string; anio: number | null; numero: number | null; version: number; cliente_id: string; incoterm: string;
+    id: string; anio: number | null; numero: number | null; version: number; cliente_id: string; incoterm: string; lugar_id: string | null;
     despacho_desde: string | null; despacho_hasta: string | null; pedido_id: string | null;
     lugar: { nombre: string; ciudad: string | null; pais: string } | null;
     lineas: { orden: number; toneladas: number; presentacion: string | null; pedido_id: string | null; producto: { nombre: string } | null }[];
@@ -40,7 +40,7 @@ export default async function PaginaNuevoPedido() {
   const est = (idp: string | null) => (idp ? estadoDe.get(idp) ?? 'desconocido' : null);
   const cotizaciones = cotizacionesLibres(filas.map((c): CotizacionAprobada => ({
     id: c.id, codigo: codigoCotizacion({ anio: c.anio, numero: c.numero, version: c.version }, false) ?? 'sin número',
-    cliente_id: c.cliente_id, incoterm: c.incoterm, lugar: c.lugar, despacho_desde: c.despacho_desde, despacho_hasta: c.despacho_hasta,
+    cliente_id: c.cliente_id, incoterm: c.incoterm, lugar_id: c.lugar_id, lugar: c.lugar, despacho_desde: c.despacho_desde, despacho_hasta: c.despacho_hasta,
     pedidoEstado: est(c.pedido_id),
     lineas: [...c.lineas].sort((a, b) => a.orden - b.orden)
       .map((l) => ({ producto: l.producto?.nombre ?? '—', toneladas: Number(l.toneladas), presentacion: l.presentacion, pedidoEstado: est(l.pedido_id) })),
