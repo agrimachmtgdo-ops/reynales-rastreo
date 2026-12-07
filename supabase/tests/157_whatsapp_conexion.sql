@@ -45,13 +45,13 @@ create function pg_temp.estado(id text, estado text) returns jsonb language sql 
 $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text), pg_temp.como(uuid) to authenticated, anon;
 
-insert into auth.users (email) values ('ger170@reynales.test') returning id as ger \gset
+insert into auth.users (email) values ('ger157@reynales.test') returning id as ger \gset
 update public.usuarios set activo = true, perfiles = '{gerencia}' where id = :'ger';
-insert into auth.users (email) values ('com170@reynales.test') returning id as com \gset
+insert into auth.users (email) values ('com157@reynales.test') returning id as com \gset
 update public.usuarios set activo = true, perfiles = '{comercial}' where id = :'com';
-insert into auth.users (email) values ('otro170@reynales.test') returning id as com2 \gset
+insert into auth.users (email) values ('otro157@reynales.test') returning id as com2 \gset
 update public.usuarios set activo = true, perfiles = '{comercial}' where id = :'com2';
-insert into auth.users (email) values ('log170@reynales.test') returning id as log \gset
+insert into auth.users (email) values ('log157@reynales.test') returning id as log \gset
 update public.usuarios set activo = true, perfiles = '{logistica}' where id = :'log';
 insert into public.clientes (razon_social, pais, comercial_id, whatsapp) values ('Cliente 157', 'PE', :'com', '+51 987 654 321') returning id as cli \gset
 delete from public.feriados where fecha between '2027-01-04' and '2027-01-11';

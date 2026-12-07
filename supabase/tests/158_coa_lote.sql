@@ -16,7 +16,7 @@ exception when others then
 end $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text) to authenticated, anon;
 
-insert into auth.users (email) values ('pro170@reynales.test') returning id as pro \gset
+insert into auth.users (email) values ('pro158@reynales.test') returning id as pro \gset
 update public.usuarios set activo = true, perfiles = '{produccion}' where id = :'pro';
 select id as har from public.productos where nombre = 'Harina Integral' \gset
 select set_config('request.jwt.claims', json_build_object('sub', :'pro', 'role', 'authenticated')::text, false) \gset
