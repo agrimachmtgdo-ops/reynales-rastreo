@@ -1,15 +1,10 @@
-import Navegacion, { BarraInferior } from '@/componentes/Navegacion';
-import InstalarApp from '@/componentes/InstalarApp';
+import MarcoPanel from '@/componentes/MarcoPanel';
+import AvisosWhatsApp from '@/componentes/AvisosWhatsApp';
+import AvisosTareas from '@/componentes/AvisosTareas';
+import AvisosAlarmas from '@/componentes/AvisosAlarmas';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { nombrePerfiles } from '@/lib/perfiles';
 import { consultarPermisos } from '@/lib/permisosServidor';
-
-/** Iniciales para el círculo del usuario (máximo dos letras). */
-function iniciales(nombre: string) {
-  const partes = nombre.replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
-  return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
-}
 
 export default async function LayoutPanel({ children }: { children: React.ReactNode }) {
   const supabase = await crearClienteServidor();
@@ -21,6 +16,8 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
     supabase.from('usuarios').select('nombre, activo').eq('id', user.sub).maybeSingle(),
     consultarPermisos(supabase),
   ]);
+  // La tableta de planta solo ve sus turnos.
+  if (perfil?.activo && permisos.soloPlanta) redirect('/planta');
   // El operador de transbordo (El Alto) tiene su propia sección para celular.
   if (!perfil?.activo) {
     const { data: operador } = await supabase.rpc('mi_operador');
@@ -28,64 +25,27 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
   }
 
   const nombre = perfil?.nombre ?? user.email ?? '';
-  const salir = (
-    <form action="/auth/salir" method="post">
-      <button className="boton-salir" title="Cerrar sesión">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />
-        </svg>
-        <span>Salir</span>
-      </button>
-    </form>
-  );
-  const cuenta = (
-    <div className="cuenta-usuario">
-      <span className="avatar" aria-hidden="true">{iniciales(nombre)}</span>
-      <span className="usuario-texto">
-        <span className="usuario-nombre">{nombre}</span>
-        <span className="usuario-perfil">{nombrePerfiles(permisos.perfiles)}</span>
-      </span>
-      {salir}
-    </div>
-  );
-
   return (
-    <div className="panel-con-menu">
-      <aside className="barra-lateral">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="logo-lateral" src="/logo.png" alt="Industrias Reynales" />
-        <Navegacion esAdmin={permisos.esAdmin} />
-        <div className="pie-lateral">
-          <InstalarApp />
-          {cuenta}
+    <MarcoPanel nombre={nombre} permisos={permisos}
+      // Avisos 15/45 de WhatsApp y de tareas vencidas para quien atiende (administración, gerencia, comercial).
+      // Campana del centro de alarmas (E1) para gerencia y administración.
+      arriba={perfil?.activo && (permisos.vePrecios || permisos.vePendientes) ? (
+        <>
+          {permisos.vePendientes && <AvisosAlarmas />}
+          {permisos.vePrecios && <><AvisosWhatsApp usuario={user.sub} /><AvisosTareas usuario={user.sub} /></>}
+        </>
+      ) : undefined}>
+      {perfil?.activo ? (
+        children
+      ) : (
+        <div className="tarjeta">
+          <h1>Cuenta pendiente de activación</h1>
+          <p>
+            Su cuenta existe, pero un administrador debe asignarle uno o más perfiles (administrador, logística, comercial, almacén o gerencia) antes de
+            ver la información de los camiones.
+          </p>
         </div>
-      </aside>
-      <header className="encabezado-movil">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Industrias Reynales" />
-        <span className="avatar" aria-hidden="true">{iniciales(nombre)}</span>
-      </header>
-      <div className="panel-cuerpo">
-      <main className="contenido">
-        {perfil?.activo ? (
-          children
-        ) : (
-          <div className="tarjeta">
-            <h1>Cuenta pendiente de activación</h1>
-            <p>
-              Su cuenta existe, pero un administrador debe asignarle uno o más perfiles (administrador, logística, comercial, almacén o gerencia) antes de
-              ver la información de los camiones.
-            </p>
-          </div>
-        )}
-      </main>
-      </div>
-      <BarraInferior esAdmin={permisos.esAdmin}>
-        <div className="hoja-mas-cuenta">
-          <InstalarApp />
-          {cuenta}
-        </div>
-      </BarraInferior>
-    </div>
+      )}
+    </MarcoPanel>
   );
 }

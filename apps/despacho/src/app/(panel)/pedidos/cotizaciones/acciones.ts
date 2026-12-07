@@ -1,11 +1,15 @@
 'use server';
 import { createHash } from 'node:crypto';
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { esTipoDocumento } from '@/lib/comercial';
+import { leerNumero } from '@/lib/numeros';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { Descuento } from '@/lib/cotizaciones';
+import { asegurarProformaPdf } from '@/lib/pdf/proformaServidor';
+import { asegurarContrato, contratoVigente, guardarPdfContrato } from '@/lib/pdf/contratoServidor';
 
 /** Flujo comercial V1a · acciones de las cotizaciones (= proformas) y de la configuración comercial. */
 
@@ -15,13 +19,17 @@ const texto = (f: FormData, k: string) => {
 };
 /** Acepta «395», «395,50» o «1.395,50». */
 const numero = (v: string | null): number | null => {
-  if (!v) return null;
-  const n = Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v);
-  return Number.isFinite(n) ? n : null;
+  const n = leerNumero(v);
+  return n != null && Number.isFinite(n) ? n : null;
 };
 function amable(m: string): string {
-  if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración de cotizaciones (V1a).';
-  return m;
+  if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración de cotizaciones.';
+  return m.replace(/^BAJO_PISO:\s*/, '');
+}
+/** W4a · copia fija del PDF al quedar emitida; si falla, la ficha ofrece «Generar PDF» y la emisión sigue valiendo. */
+async function pdfAlEmitir(id: string): Promise<string> {
+  const r = await asegurarProformaPdf(id);
+  return r.ok ? ' El PDF de la proforma quedó guardado.' : ` (El PDF no se guardó: ${r.mensaje})`;
 }
 const refrescar = (id?: string) => {
   revalidatePath('/pedidos/cotizaciones');
@@ -29,39 +37,66 @@ const refrescar = (id?: string) => {
 };
 
 export interface DatosCotizacion {
-  cliente_id: string; contacto: string | null; producto_id: string; presentacion: string | null;
-  toneladas: number; tolerancia_pct: number | null; incoterm: string; lugar_id: string;
-  despacho_desde: string | null; despacho_hasta: string; precio_base: number; moneda: 'USD' | 'BOB';
+  cliente_id: string; contacto: string | null; incoterm: string; lugar_id: string;
+  despacho_desde: string | null; despacho_hasta: string; moneda: 'USD' | 'BOB';
   terminos_pago: string; anticipo_pct: number | null; saldo_dias: number | null; medio_pago: string; seguro: string;
   recargo_pct_semana: number | null; recargo_tope_pct: number | null; validez_dias: number | null;
   proximo_seguimiento: string | null; nota_interna: string | null;
 }
 
+/** Un producto de la cotización tal como se guarda. */
+export interface LineaGuardar {
+  producto_id: string; presentacion: string | null; toneladas: number; tolerancia_pct: number | null; precio_base: number; descuentos: Descuento[];
+}
+
 /** Guarda el borrador y, si se pide, lo emite (recibe número, o espera a gerencia si queda bajo el piso). */
-export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, descuentos: Descuento[], emitir: boolean):
+export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, lineas: LineaGuardar[], emitir: boolean, conversacion?: string | null,
+  lugar?: { pedido: string | null; mantener: boolean }):
   Promise<{ ok: true; id: string; estado: string } | { ok: false; mensaje: string; id?: string }> {
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('guardar_cotizacion', { p_id: id, p_datos: datos, p_descuentos: descuentos });
+  const { data, error } = await supabase.rpc('guardar_cotizacion', { p_id: id, p_datos: datos, p_descuentos: [], p_lineas: lineas });
   if (error) return { ok: false, mensaje: amable(error.message) };
   const nuevo = data as string;
+  // Corrección 1: nacida de un chat, recuerda la conversación y quién la pidió (queda como contacto del cliente).
+  if (conversacion && /^[0-9a-f-]{36}$/i.test(conversacion)) {
+    await supabase.rpc('cotizacion_desde_chat', { p_cotizacion: nuevo, p_conversacion: conversacion });
+  }
+  // Corrección 3: lo que pidió el cliente y la decisión «Mantener» (antes de emitir, cuando aún se puede cambiar).
+  if (lugar && (lugar.pedido || lugar.mantener || id)) {
+    const { error: e3 } = await supabase.rpc('cotizacion_lugar', { p_id: nuevo, p_lugar_pedido: lugar.pedido, p_mantener: lugar.mantener });
+    if (e3 && !e3.message.includes('Could not find')) return { ok: false, mensaje: amable(e3.message), id: nuevo };
+  }
   let estado = 'borrador';
   if (emitir) {
     const { data: e, error: e2 } = await supabase.rpc('emitir_cotizacion', { p_id: nuevo });
-    if (e2) { refrescar(nuevo); return { ok: false, mensaje: `Se guardó el borrador, pero no se emitió: ${amable(e2.message)}`, id: nuevo }; }
+    if (e2) {
+      refrescar(nuevo);
+      const bajoPiso = e2.message.startsWith('BAJO_PISO:');
+      return { ok: false, mensaje: `Se guardó el borrador, pero no se emitió: ${amable(e2.message)}${bajoPiso ? ' Emítalo desde la ficha de la cotización, con el motivo.' : ''}`, id: nuevo };
+    }
     estado = e as string;
+    if (estado === 'enviada') await pdfAlEmitir(nuevo);
   }
   refrescar(nuevo);
   return { ok: true, id: nuevo, estado };
 }
 
-export async function emitirCotizacion(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+export async function emitirCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('emitir_cotizacion', { p_id: id });
-  if (error) return { ok: false, mensaje: amable(error.message) };
+  const { data, error } = await supabase.rpc('emitir_cotizacion', { p_id: id, p_motivo: motivo });
+  if (error) {
+    return error.message.startsWith('BAJO_PISO:')
+      ? { ok: false, mensaje: amable(error.message), campo: 'motivo', errorCampo: 'Anote el motivo (al menos 5 letras).' }
+      : { ok: false, mensaje: amable(error.message) };
+  }
+  if (data === 'pendiente_aprobacion') {
+    refrescar(id);
+    return { ok: true, mensaje: 'El precio queda bajo el piso: la cotización espera la autorización de gerencia.' };
+  }
+  const pdf = await pdfAlEmitir(id);
   refrescar(id);
-  return data === 'pendiente_aprobacion'
-    ? { ok: true, mensaje: 'El precio queda bajo el piso: la cotización espera la autorización de gerencia.' }
-    : { ok: true, mensaje: 'Cotización emitida. Ya tiene número y fecha de vencimiento.' };
+  return { ok: true, mensaje: `Cotización emitida. Ya tiene número y fecha de vencimiento.${pdf}` };
 }
 
 export async function autorizarCotizacion(id: string, autorizar: boolean, _: Resultado | null, f: FormData): Promise<Resultado> {
@@ -70,6 +105,8 @@ export async function autorizarCotizacion(id: string, autorizar: boolean, _: Res
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('autorizar_cotizacion', { p_id: id, p_autorizar: autorizar, p_nota: nota });
   if (error) return { ok: false, mensaje: amable(error.message) };
+  // Gerencia no sube documentos del cliente: si no puede guardar el PDF, lo genera el comercial al abrir «Descargar PDF».
+  if (autorizar) await asegurarProformaPdf(id);
   refrescar(id);
   return { ok: true, mensaje: autorizar ? 'Autorizada y emitida.' : 'Devuelta al comercial como borrador.' };
 }
@@ -85,15 +122,22 @@ export async function nuevaVersionCotizacion(id: string, _: Resultado | null, __
 export async function aprobarCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const tipo = texto(f, 'tipo');
   const nota = texto(f, 'nota');
+  const fecha = texto(f, 'fecha');
+  const hora = texto(f, 'hora') ?? '12:00';
   if (tipo !== 'documento' && tipo !== 'telefono') return { ok: false, mensaje: 'Indique cómo aprobó el cliente.', campo: 'tipo' };
-  if (tipo === 'telefono' && (!nota || nota.length < 15)) {
-    return { ok: false, mensaje: 'Anote quién aprobó, cuándo y por qué medio.', campo: 'nota', errorCampo: 'Ej. «Juana Quispe por teléfono el 05/12 a las 10:30».' };
+  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { ok: false, mensaje: 'Anote la fecha en que aprobó el cliente.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
+  if (!/^\d{2}:\d{2}$/.test(hora)) return { ok: false, mensaje: 'La hora no es válida.', campo: 'hora' };
+  if (tipo === 'telefono' && (!nota || nota.length < 5)) {
+    return { ok: false, mensaje: 'Anote quién aprobó y por qué medio.', campo: 'nota', errorCampo: 'Ej. «Juana Quispe por teléfono».' };
   }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('aprobar_cotizacion', { p_id: id, p_tipo: tipo, p_nota: nota });
+  // Hora de La Paz (UTC−4, sin horario de verano).
+  const { error } = await supabase.rpc('aprobar_cotizacion', { p_id: id, p_tipo: tipo, p_nota: nota, p_fecha: `${fecha}T${hora}:00-04:00` });
   if (error) return { ok: false, mensaje: amable(error.message) };
+  const k = await asegurarContrato(id);
+  if (k.ok) await guardarPdfContrato(k.contrato);
   refrescar(id);
-  return { ok: true, mensaje: 'Cotización aprobada. Ya puede generar el pedido.' };
+  return { ok: true, mensaje: `Cotización aprobada.${k.ok ? textoContrato(k.firmaAutomatica) : ` (El contrato no se generó: ${k.mensaje})`}` };
 }
 
 export async function perderCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
@@ -107,13 +151,41 @@ export async function perderCotizacion(id: string, _: Resultado | null, f: FormD
   return { ok: true, mensaje: 'Cotización marcada como perdida.' };
 }
 
+/** Corrección 2 · anula una cotización aprobada (solo administración y gerencia; sin pedido activo). */
+export async function anularCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  const detalle = texto(f, 'detalle');
+  if (!motivo) return { ok: false, mensaje: 'Elija el motivo.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  if (motivo === 'otro' && !detalle) return { ok: false, mensaje: 'Con «Otro», escriba el detalle.', campo: 'detalle', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cotizacion_anular', { p_id: id, p_motivo: motivo, p_detalle: detalle });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  refrescar(id);
+  revalidatePath('/comercial/prospectos');
+  revalidatePath('/comercial/tareas');
+  return { ok: true, mensaje: 'Cotización anulada.' };
+}
+
 export async function generarPedidoCotizacion(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('generar_pedido_cotizacion', { p_id: id });
   if (error) return { ok: false, mensaje: amable(error.message) };
   refrescar(id);
   revalidatePath('/pedidos');
-  redirect(`/pedidos/${data as string}`);
+  // Con varios productos se generan varios pedidos: se vuelve a la cotización, que los lista.
+  const { count } = await supabase.from('cotizacion_lineas').select('id', { count: 'exact', head: true }).eq('cotizacion_id', id);
+  redirect((count ?? 1) > 1 ? `/pedidos/cotizaciones/${id}` : `/pedidos/${data as string}`);
+}
+
+/** Interruptor: exigir contrato firmado y comprobante de anticipo para generar el pedido (solo el administrador). */
+export async function guardarExigirContratoAnticipo(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const activo = f.get('activo') === 'si';
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_exigir_contrato_anticipo', { p_activo: activo });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  revalidatePath('/pedidos/cotizaciones/configuracion');
+  revalidatePath('/pedidos/cotizaciones', 'layout');
+  return { ok: true, mensaje: activo ? 'Encendido: sin contrato firmado y anticipo no se genera el pedido.' : 'Apagado: solo se avisa.' };
 }
 
 /** Registra un documento ya subido a «comercial» (cotizaciones/<id>/…) con su huella calculada en el servidor. */
@@ -139,7 +211,7 @@ export async function registrarDocumentoCotizacion(cotizacion: string, d: { tipo
 // ---------------------------------------------------------------------------
 const CAMPOS_EXPORTADOR = [
   'razon_social', 'titular', 'nit', 'matricula', 'direccion', 'ciudad', 'pais', 'telefono', 'correo', 'banco', 'banco_direccion', 'tipo_cuenta', 'cuenta', 'swift',
-  'banco_intermediario', 'swift_intermediario', 'firmante', 'cargo', 'lugar_emision', 'calidad_nombre', 'calidad_cargo',
+  'banco_intermediario', 'swift_intermediario', 'aba_intermediario', 'documentos_entrega', 'firmante', 'cargo', 'lugar_emision', 'calidad_nombre', 'calidad_cargo',
 ] as const;
 
 export async function guardarExportador(_: Resultado | null, f: FormData): Promise<Resultado> {
@@ -187,25 +259,27 @@ export async function quitarFeriado(fecha: string, _: Resultado | null, __: Form
   return { ok: true, mensaje: 'Feriado quitado.' };
 }
 
-/** Carga un precio de producto e Incoterm con vigencia. Si el anterior seguía abierto, la base lo cierra el día antes. */
+/** Carga un precio de producto, Incoterm y lugar con vigencia. Si el anterior seguía abierto, la base lo cierra el día antes. */
 export async function guardarPrecioReferencia(_: Resultado | null, f: FormData): Promise<Resultado> {
   const producto = texto(f, 'producto');
   const incoterm = texto(f, 'incoterm');
+  const lugar = texto(f, 'lugar');
   const lista = numero(texto(f, 'lista'));
   const piso = numero(texto(f, 'piso'));
   const desde = texto(f, 'desde');
   const hasta = texto(f, 'hasta');
   if (!producto) return { ok: false, mensaje: 'Elija el producto.', campo: 'producto', errorCampo: 'Dato obligatorio.' };
   if (!incoterm) return { ok: false, mensaje: 'Elija el Incoterm.', campo: 'incoterm', errorCampo: 'Dato obligatorio.' };
+  if (!lugar) return { ok: false, mensaje: 'Elija el lugar de entrega.', campo: 'lugar', errorCampo: 'Dato obligatorio.' };
   if (lista == null && piso == null) return { ok: false, mensaje: 'Anote el precio de lista o el piso.', campo: 'lista', errorCampo: 'Anote al menos uno.' };
   if (!desde) return { ok: false, mensaje: 'Anote desde qué fecha rige.', campo: 'desde', errorCampo: 'Dato obligatorio.' };
   if (hasta && hasta < desde) return { ok: false, mensaje: 'La fecha «hasta» no puede ser anterior a «desde».', campo: 'hasta' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('fijar_precio_referencia', {
-    p_producto: producto, p_incoterm: incoterm, p_lista: lista, p_piso: piso, p_desde: desde, p_hasta: hasta, p_nota: texto(f, 'nota'),
+    p_producto: producto, p_incoterm: incoterm, p_lugar: lugar, p_lista: lista, p_piso: piso, p_desde: desde, p_hasta: hasta, p_nota: texto(f, 'nota'),
   });
   if (error) return { ok: false, mensaje: amable(error.message) };
-  revalidatePath('/pedidos/cotizaciones/configuracion');
+  revalidatePath('/precios');
   return { ok: true, mensaje: 'Precio guardado. Las cotizaciones lo toman desde la fecha indicada.' };
 }
 
@@ -214,7 +288,7 @@ export async function cerrarPrecioReferencia(id: string, _: Resultado | null, f:
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('cerrar_precio_referencia', { p_id: id, p_hasta: texto(f, 'hasta') });
   if (error) return { ok: false, mensaje: amable(error.message) };
-  revalidatePath('/pedidos/cotizaciones/configuracion');
+  revalidatePath('/precios');
   return { ok: true, mensaje: 'Vigencia actualizada.' };
 }
 
@@ -223,7 +297,7 @@ export async function quitarPrecioReferencia(id: string, _: Resultado | null, __
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('quitar_precio_referencia', { p_id: id });
   if (error) return { ok: false, mensaje: amable(error.message) };
-  revalidatePath('/pedidos/cotizaciones/configuracion');
+  revalidatePath('/precios');
   return { ok: true, mensaje: 'Precio quitado.' };
 }
 
@@ -263,4 +337,211 @@ export async function guardarFichaEspecificacion(producto: string, _: Resultado 
   revalidatePath('/pedidos/cotizaciones/fichas');
   revalidatePath('/pedidos/cotizaciones/configuracion');
   return { ok: true, mensaje: `Ficha guardada como versión ${data}. Las proformas nuevas la llevan desde hoy.` };
+}
+
+/** Mensaje legible de un error de la función «whatsapp-enviar». */
+async function errorFuncion(error: unknown): Promise<string> {
+  let mensaje = 'No se pudo enviar.';
+  if (error instanceof FunctionsHttpError) {
+    const r = error.context as Response;
+    mensaje = r.status === 404 ? 'La función «whatsapp-enviar» todavía no está actualizada en Supabase.' : `La función de envío respondió con un error (${r.status}).`;
+    try {
+      const cuerpo = await r.json();
+      if (typeof cuerpo?.error === 'string') mensaje = cuerpo.error;
+    } catch { /* sin cuerpo JSON */ }
+  } else if (error instanceof FunctionsRelayError || error instanceof FunctionsFetchError) {
+    mensaje = 'No se pudo conectar con la función de envío. Intente de nuevo en unos minutos.';
+  }
+  return mensaje;
+}
+
+/** W4b · envía el PDF fijo de la proforma por WhatsApp a un contacto del cliente, con «Acepto» y «Tengo una consulta». */
+export async function enviarProformaWhatsApp(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const contacto = texto(f, 'contacto');
+  if (!contacto) return { ok: false, mensaje: 'Elija a quién enviarla.', campo: 'contacto', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const pdf = await asegurarProformaPdf(id);
+  if (!pdf.ok) return { ok: false, mensaje: pdf.mensaje };
+  const { data, error } = await supabase.functions.invoke<{ ok?: boolean; modo?: string; aviso?: string; error?: string }>('whatsapp-enviar', {
+    body: { accion: 'proforma', cotizacion: id, contacto },
+  });
+  if (error) {
+    let mensaje = 'No se pudo enviar.';
+    if (error instanceof FunctionsHttpError) {
+      const r = error.context as Response;
+      mensaje = r.status === 404 ? 'La función «whatsapp-enviar» todavía no está actualizada en Supabase.' : `La función de envío respondió con un error (${r.status}).`;
+      try {
+        const cuerpo = await r.json();
+        if (typeof cuerpo?.error === 'string') mensaje = cuerpo.error;
+      } catch { /* sin cuerpo JSON */ }
+    } else if (error instanceof FunctionsRelayError || error instanceof FunctionsFetchError) {
+      mensaje = 'No se pudo conectar con la función de envío. Intente de nuevo en unos minutos.';
+    }
+    return { ok: false, mensaje };
+  }
+  if (!data?.ok) return { ok: false, mensaje: data?.error ?? 'No se pudo enviar.' };
+  refrescar(id);
+  revalidatePath('/comercial/whatsapp');
+  return {
+    ok: true,
+    mensaje: data.aviso ?? (data.modo === 'plantilla' ? 'Enviada con la plantilla aprobada por Meta.' : 'Enviada con el PDF y los botones.'),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// W5a · Contrato: generar, firmar por Reynales (PIN), anular; firmantes y reglas
+// ---------------------------------------------------------------------------
+const textoContrato = (auto: boolean) => (auto ? ' El contrato quedó generado y firmado por Reynales (precio de lista o mayor).' : ' El contrato quedó generado: falta la firma de Reynales con PIN.');
+const errorContrato = (m: string) => (m.includes('Could not find') || m.includes('does not exist') ? 'Falta aplicar en Supabase la migración del contrato (W5a).' : m);
+
+export async function generarContrato(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+  const r = await asegurarContrato(id);
+  if (!r.ok) return { ok: false, mensaje: r.mensaje };
+  await guardarPdfContrato(r.contrato);
+  refrescar(id);
+  return { ok: true, mensaje: r.nuevo ? `Listo.${textoContrato(r.firmaAutomatica)}` : 'El contrato ya estaba generado.' };
+}
+
+export async function firmarContrato(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const pin = texto(f, 'pin') ?? '';
+  if (!/^\d{4}$/.test(pin)) return { ok: false, mensaje: 'Escriba su PIN de 4 números.', campo: 'pin', errorCampo: '4 números.' };
+  const k = await contratoVigente(id);
+  if (!k) return { ok: false, mensaje: 'Todavía no hay contrato para firmar.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('firmar_contrato_reynales', { p_contrato: k.id, p_pin: pin });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  const r = data as { estado: string; quedan?: number; hasta?: string };
+  if (r.estado === 'pin_incorrecto') {
+    return { ok: false, mensaje: `PIN incorrecto. ${r.quedan === 1 ? 'Le queda 1 intento' : `Le quedan ${r.quedan} intentos`} antes del bloqueo de 15 minutos.`, campo: 'pin' };
+  }
+  if (r.estado === 'bloqueado') {
+    const hora = r.hasta ? new Date(r.hasta).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+    return { ok: false, mensaje: `Firma bloqueada por intentos fallidos${hora ? ` hasta las ${hora}` : ''}.` };
+  }
+  if (r.estado === 'sin_firma') return { ok: false, mensaje: 'Primero cargue la imagen de su firma en Cotizaciones → Firmantes.' };
+  if (r.estado === 'sin_pin') return { ok: false, mensaje: 'Primero defina su PIN en Cotizaciones → Firmantes.' };
+  const firmado = await contratoVigente(id);
+  if (firmado) await guardarPdfContrato(firmado);
+  refrescar(id);
+  return { ok: true, mensaje: 'Contrato firmado por Reynales.' };
+}
+
+export async function anularContrato(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Anote el motivo.', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  const k = await contratoVigente(id);
+  if (!k) return { ok: false, mensaje: 'No hay contrato vigente.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_contrato', { p_contrato: k.id, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  refrescar(id);
+  return { ok: true, mensaje: 'Contrato anulado. Puede generar uno nuevo con los datos actuales.' };
+}
+
+const refrescarFirmantes = () => revalidatePath('/pedidos/cotizaciones/firmantes');
+
+export async function guardarFirmante(rol: 'titular' | 'suplente', _: Resultado | null, f: FormData): Promise<Resultado> {
+  const usuario = texto(f, 'usuario');
+  const nombre = texto(f, 'nombre');
+  const cargo = texto(f, 'cargo');
+  if (!usuario) return { ok: false, mensaje: 'Elija el usuario del panel.', campo: 'usuario', errorCampo: 'Dato obligatorio.' };
+  if (!nombre || nombre.length < 3) return { ok: false, mensaje: 'Anote el nombre completo.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
+  if (!cargo || cargo.length < 3) return { ok: false, mensaje: 'Anote el cargo.', campo: 'cargo', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_firmante', { p_rol: rol, p_usuario: usuario, p_nombre: nombre, p_cargo: cargo, p_activo: f.get('activo') !== 'no' });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  refrescarFirmantes();
+  return { ok: true, mensaje: rol === 'titular' ? 'Titular guardado.' : 'Suplente guardado.' };
+}
+
+/** Imagen de la firma (PNG en base64, dibujada en pantalla o subida). */
+export async function guardarImagenFirma(firmante: string, pngBase64: string): Promise<{ ok: boolean; mensaje: string }> {
+  const limpio = pngBase64.replace(/^data:image\/png;base64,/, '');
+  if (limpio.length > 420000) return { ok: false, mensaje: 'La imagen pesa más de 300 KB.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_firma_firmante', { p_firmante: firmante, p_png_base64: limpio });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  refrescarFirmantes();
+  return { ok: true, mensaje: 'Firma guardada. Solo se usa dentro de los contratos.' };
+}
+
+export async function guardarPinFirmante(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const actual = texto(f, 'actual');
+  const nuevo = texto(f, 'nuevo') ?? '';
+  const repetir = texto(f, 'repetir') ?? '';
+  if (!/^\d{4}$/.test(nuevo)) return { ok: false, mensaje: 'El PIN tiene 4 números.', campo: 'nuevo', errorCampo: '4 números.' };
+  if (nuevo !== repetir) return { ok: false, mensaje: 'Los dos PIN no coinciden.', campo: 'repetir', errorCampo: 'No coincide.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('fijar_pin_firmante', { p_pin_actual: actual, p_pin_nuevo: nuevo });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  if (data === false) return { ok: false, mensaje: 'El PIN actual no es correcto. Tras 3 errores se bloquea 15 minutos.', campo: 'actual' };
+  refrescarFirmantes();
+  return { ok: true, mensaje: 'PIN guardado. Nadie más lo conoce: si lo olvida, el administrador lo borra y usted pone uno nuevo.' };
+}
+
+export async function quitarPinFirmante(firmante: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('quitar_pin_firmante', { p_firmante: firmante });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  refrescarFirmantes();
+  return { ok: true, mensaje: 'PIN borrado. El firmante debe definir uno nuevo.' };
+}
+
+export async function guardarReglasContrato(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_reglas_contrato', {
+    p_firma_automatica: f.get('firma_automatica') === 'si', p_recordatorio_horas: null, p_original_papel: f.get('original_papel') === 'si',
+  });
+  if (error) return { ok: false, mensaje: errorContrato(error.message) };
+  refrescarFirmantes();
+  return { ok: true, mensaje: 'Reglas de firma guardadas.' };
+}
+
+// ---------------------------------------------------------------------------
+// W5b · Firma del cliente: enlace por WhatsApp, foto en papel, copia guardada
+// ---------------------------------------------------------------------------
+const errorW5b = (m: string) => (m.includes('Could not find') || m.includes('does not exist') ? 'Falta aplicar en Supabase la migración de la firma del cliente (W5b).' : m);
+
+/** Guarda la copia en PDF del contrato si su estado cambió (la llama la ficha al mostrarse, fuera del dibujo de la página). */
+export async function guardarCopiaContrato(id: string): Promise<void> {
+  const k = await contratoVigente(id);
+  if (k && !(k.pdf_ruta && k.pdf_estado === k.estado)) await guardarPdfContrato(k);
+}
+
+/** Envía al contacto del cliente el enlace de firma de un solo uso (con el PDF del contrato). */
+export async function enviarContratoWhatsApp(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const contacto = texto(f, 'contacto');
+  if (!contacto) return { ok: false, mensaje: 'Elija a quién enviarlo.', campo: 'contacto', errorCampo: 'Dato obligatorio.' };
+  const k = await contratoVigente(id);
+  if (!k) return { ok: false, mensaje: 'Todavía no hay contrato.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.functions.invoke<{ ok?: boolean; modo?: string; aviso?: string; error?: string }>('whatsapp-enviar', {
+    body: { accion: 'contrato', contrato: k.id, contacto },
+  });
+  if (error) return { ok: false, mensaje: errorW5b(await errorFuncion(error)) };
+  if (!data?.ok) return { ok: false, mensaje: data?.error ?? 'No se pudo enviar.' };
+  refrescar(id);
+  revalidatePath('/comercial/whatsapp');
+  return {
+    ok: true,
+    mensaje: data.aviso ?? (data.modo === 'plantilla'
+      ? 'Enviado con la plantilla aprobada por Meta. El cliente recibe el enlace para firmar.'
+      : 'Enviado con el PDF y el botón «Revisar y firmar».'),
+  };
+}
+
+/** Respaldo: el cliente firmó en papel y mandó la foto por WhatsApp. */
+export async function confirmarFotoContrato(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const mensaje = texto(f, 'mensaje');
+  if (!mensaje || !/^[0-9a-f-]{36}$/i.test(mensaje)) return { ok: false, mensaje: 'Elija la foto del contrato firmado.' };
+  const qrLeido = f.get('qr') === '1';
+  const k = await contratoVigente(id);
+  if (!k) return { ok: false, mensaje: 'Todavía no hay contrato.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('confirmar_foto_contrato', { p_contrato: k.id, p_mensaje: mensaje, p_qr_leido: qrLeido });
+  if (error) return { ok: false, mensaje: errorW5b(error.message) };
+  const firmado = await contratoVigente(id);
+  if (firmado) await guardarPdfContrato(firmado);
+  refrescar(id);
+  return { ok: true, mensaje: 'Firma en papel confirmada. La copia final se envía sola al cliente por WhatsApp.' };
 }

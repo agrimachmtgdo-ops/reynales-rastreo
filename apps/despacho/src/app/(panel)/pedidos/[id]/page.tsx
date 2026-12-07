@@ -6,12 +6,14 @@ import EditorPrograma from '@/componentes/EditorPrograma';
 import { Req } from '@/componentes/Obligatorio';
 import { formatoHora } from '@/lib/tipos';
 import {
-  CAUSAS, COLUMNAS_DESPACHO, ESTADO_ENVIO, ESTADO_PEDIDO, formatoFecha, formatoToneladas, NOMBRE_HITO, NOMBRE_PRIORIDAD, nombreCausa, plural, PRIORIDADES, resumenDespacho, sumarDias, TOPE_URGENTES, type Prioridad,
+  CAUSAS, COLUMNAS_DESPACHO, ESTADO_ENVIO, MOTIVOS_CIERRE, nombreEstadoPedido, formatoFecha, formatoToneladas, NOMBRE_HITO, NOMBRE_PRIORIDAD, nombreCausa, plural, PRIORIDADES, resumenDespacho, sumarDias, TOPE_URGENTES, type Prioridad,
   toneladasVivas, type CamionDespacho, type EnvioPedido,
 } from '@/lib/pedidos';
 import { nombresComerciales } from '@/lib/pedidosServidor';
+import { tramosPlaneados } from '@/lib/tramosPlaneados';
 import { calcularPedido } from '@/lib/cartera';
-import { cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, confirmarPedido, reprogramarEnvio } from '../acciones';
+import { ajustarPedido, anotarOrdenCompra, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, reprogramarEnvio } from '../acciones';
+import { consultarPermisos } from '@/lib/permisosServidor';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import SeccionComercialPedido from '@/componentes/SeccionComercialPedido';
 
@@ -23,13 +25,21 @@ interface Cambio {
   mueve_compromiso: boolean; creado_en: string; envio: { numero: number; pedido_id: string } | null;
 }
 
-const opcionesCausa = CAUSAS.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>);
+interface CambioPedido {
+  id: string; tipo: 'ajuste' | 'cierre'; toneladas_anterior: number | null; toneladas_nueva: number | null;
+  desde_anterior: string | null; desde_nueva: string | null; hasta_anterior: string | null; hasta_nueva: string | null;
+  causa: string; nota: string | null; saldo_toneladas: number | null; usuario_nombre: string | null; creado_en: string;
+}
+
+/** Causas que puede elegir el usuario: «Pedido del cliente» solo el administrador o el comercial del cliente. */
+const opcionesCausa = (conCliente: boolean) => CAUSAS.filter((c) => conCliente || c.id !== 'cliente')
+  .map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>);
 
 export default async function PaginaPedido({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ cambiar?: string; aviso?: string }> }) {
   const { id } = await params;
   const { cambiar, aviso } = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: p }, { data: cambiosData }, comerciales, { data: prioridadesData }, { data: urgentesData }] = await Promise.all([
+  const [{ data: p }, { data: cambiosData }, comerciales, { data: prioridadesData }, { data: urgentesData }, { data: cambiosPedidoData }, { data: permisos }] = await Promise.all([
     supabase.from('pedidos')
       .select('*, cliente:clientes(razon_social, nit_ruc), destino:ubicaciones(nombre, ciudad, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_comprometida, entrega_vigente, estado, camiones_necesarios)')
       .eq('id', id).maybeSingle(),
@@ -41,6 +51,9 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
     // Historial de prioridad (si la migración aún no está aplicada, la consulta falla y queda vacío).
     supabase.from('cambios_prioridad').select('id, anterior, nueva, motivo, usuario_nombre, creado_en').eq('pedido_id', id).order('creado_en', { ascending: false }),
     supabase.from('pedidos').select('id').eq('prioridad', 'urgente').in('estado', ['borrador', 'confirmado', 'en_ejecucion']),
+    supabase.from('cambios_pedido').select('id, tipo, toneladas_anterior, toneladas_nueva, desde_anterior, desde_nueva, hasta_anterior, hasta_nueva, causa, nota, saldo_toneladas, usuario_nombre, creado_en')
+      .eq('pedido_id', id).order('creado_en', { ascending: false }),
+    consultarPermisos(supabase),
   ]);
   if (!p) notFound();
   const historialPrioridad = (prioridadesData ?? []) as { id: string; anterior: string; nueva: string; motivo: string | null; usuario_nombre: string | null; creado_en: string }[];
@@ -60,11 +73,25 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const abierto = p.estado === 'confirmado' || p.estado === 'en_ejecucion';
   const puedeCambiarPrioridad = !!programa && (p.estado === 'borrador' || abierto);
   const editable = !!puede;
+  const cambiosPedido = (cambiosPedidoData ?? []) as CambioPedido[];
+  const esGerencia = permisos.perfiles.includes('gerencia');
+  const hayEntregado = todos.some((e) => e.estado === 'cumplido');
+  const hayEnCurso = todos.some((e) => e.estado === 'en_curso');
+  const puedeCerrar = abierto && (editable || esGerencia);
   const programable = !!programa && (p.estado === 'borrador' || abierto);
   // Los planificados se editan en el editor; la tabla muestra los demás (o todos, si no puede programar).
   const envios = programable ? todos.filter((e) => e.estado !== 'planificado') : todos;
   const confirmadas = toneladasVivas(todos.filter((e) => e.estado !== 'planificado'));
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+  // Tolerancia del pedido (copiada del contrato o la cotización); sin dato, 3 %.
+  const tolerancia = p.tolerancia_pct != null ? Number(p.tolerancia_pct) : 3;
+  // B4: el pedido debe coincidir con lo cotizado (dentro de la tolerancia). Logística no ve cotizaciones: queda vacío.
+  const { data: lineaCot } = p.origen === 'cotizacion'
+    ? await supabase.from('cotizacion_lineas').select('toneladas, cotizacion:cotizaciones(id, numero)').eq('pedido_id', id).maybeSingle()
+    : { data: null };
+  const cotizado = lineaCot ? Number((lineaCot as { toneladas: number }).toneladas) : null;
+  const cotizacion = (lineaCot as unknown as { cotizacion: { id: string; numero: string | null } | null } | null)?.cotizacion ?? null;
+  const distintoCotizado = cotizado != null && Math.abs(Number(p.toneladas) - cotizado) > cotizado * (tolerancia / 100);
   const ultima = todos.filter((e) => e.estado !== 'cancelado').map((e) => e.entrega_vigente).sort().at(-1);
   const cambiables = !!programa && abierto && envios.some((e) => e.estado === 'pendiente' || e.estado === 'en_curso');
   // Lo despachado por envío (camiones de todos los tramos de la misión de cada envío).
@@ -77,7 +104,8 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
     const k = c.mision?.envio_id;
     if (k) camionesPorEnvio.set(k, [...(camionesPorEnvio.get(k) ?? []), c]);
   }
-  const despacho = new Map(todos.map((e) => [e.id, resumenDespacho(Number(e.toneladas), e.camiones_necesarios, camionesPorEnvio.get(e.id) ?? [])]));
+  const tramos = await tramosPlaneados(supabase, idsEnvio);
+  const despacho = new Map(todos.map((e) => [e.id, resumenDespacho(Number(e.toneladas), e.camiones_necesarios, camionesPorEnvio.get(e.id) ?? [], tramos.get(e.id) ?? 1)]));
   const vivos = todos.filter((e) => e.estado !== 'planificado' && e.estado !== 'cancelado');
   const pedidas = Number(p.toneladas);
   const enviadas = vivos.reduce((t, e) => t + (despacho.get(e.id)?.enviadas ?? 0), 0);
@@ -89,7 +117,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   // Riesgo del pedido con las mismas reglas que la lista de Pedidos y Reportes → Cartera.
   const { riesgos } = calcularPedido({
     id: p.id, codigo: p.codigo, orden_compra: p.orden_compra, estado: p.estado, incoterm: p.incoterm,
-    toneladas: pedidas, entrega_hasta: p.entrega_hasta, cliente_id: p.cliente_id, cliente: p.cliente?.razon_social ?? '',
+    toneladas: pedidas, tolerancia_pct: p.tolerancia_pct ?? null, entrega_hasta: p.entrega_hasta, cliente_id: p.cliente_id, cliente: p.cliente?.razon_social ?? '',
     producto: p.producto, destino: p.destino?.nombre ?? '',
     envios: todos.map((e) => ({
       id: e.id, numero: e.numero, toneladas: Number(e.toneladas), fecha_carga_planificada: e.fecha_carga_planificada,
@@ -98,13 +126,14 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
     })),
   }, hoy);
   const sugerir = [hoy, p.entrega_desde, ultima && sumarDias(ultima, 1)].filter(Boolean).sort().at(-1) as string;
+  const plazoVencido = abierto && p.entrega_hasta < hoy && saldoPedido > 0;
 
   return (
     <>
       <p className="migas"><Link href="/pedidos">Pedidos</Link> › {p.codigo}</p>
       <section className="tarjeta">
         <div className="cabecera-seccion">
-          <h1 style={{ margin: 0 }}>{p.codigo} <span className={`etiqueta pedido-${p.estado}`}>{ESTADO_PEDIDO[p.estado] ?? p.estado}</span> <ChipPrioridad prioridad={p.prioridad} titulo={p.prioridad_motivo} /></h1>
+          <h1 style={{ margin: 0 }}>{p.codigo} <span className={`etiqueta pedido-${p.estado}`}>{nombreEstadoPedido(p.estado, p.cerrado_en)}</span> <ChipPrioridad prioridad={p.prioridad} titulo={p.prioridad_motivo} /></h1>
           {editable && p.estado === 'borrador' && (
             <div className="botones">
               <Link className="boton secundario" href={`/pedidos/${id}/editar`}>Editar</Link>
@@ -122,6 +151,22 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
           <span className="barra-entregadas" style={{ width: `${pctDe(entregadas)}%` }} />
           <span className="barra-en-camino" style={{ left: `${pctDe(entregadas)}%`, width: `${Math.min(100 - pctDe(entregadas), pctDe(Math.max(0, enviadas - entregadas)))}%` }} />
         </div>
+        {plazoVencido && (
+          <div className="mensaje-error aviso-plazo-vencido" role="status">
+            <strong>El plazo venció el {formatoFecha(p.entrega_hasta)} y faltan {formatoToneladas(saldoPedido)} por despachar.</strong>
+            <p>Decida qué hacer con el saldo:
+              {editable && <> <a href="#ajustar-pedido">ajustar el plazo</a>,</>}
+              {puedeCerrar && hayEntregado && <> <a href="#cerrar-pedido">cerrar con lo entregado</a></>}
+              {!editable && !(puedeCerrar && hayEntregado) && ' avise al comercial del cliente'}.
+            </p>
+          </div>
+        )}
+        {distintoCotizado && p.estado !== 'cancelado' && (
+          <div className="aviso-cotizado" role="status">
+            El pedido es de {formatoToneladas(Number(p.toneladas))} y la cotización{cotizacion?.numero ? ` ${cotizacion.numero}` : ''} dice {formatoToneladas(cotizado ?? 0)} (tolerancia ± {tolerancia.toLocaleString('es-BO')} %).
+            {cotizacion && <> <Link href={`/pedidos/cotizaciones/${cotizacion.id}`}>Ver la cotización</Link>.</>} Si el cliente cambió la cantidad, déjelo anotado al ajustar el pedido.
+          </div>
+        )}
         {abierto && riesgos.length > 0 && (
           <div className="mensaje-error aviso-riesgo-pedido" role="status">
             <strong>Pedido en riesgo</strong>
@@ -143,7 +188,16 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
             <dl className="lista-datos">
               <div><dt>Cliente</dt><dd>{p.cliente?.razon_social}</dd></div>
               {p.cliente?.nit_ruc && <div><dt>NIT / RUC</dt><dd>{p.cliente.nit_ruc}</dd></div>}
-              <div><dt>Orden de compra</dt><dd>{p.orden_compra ?? '—'}</dd></div>
+              <div><dt>Orden de compra</dt><dd>{p.orden_compra ?? '—'}
+                {editable && abierto && (!p.orden_compra || p.orden_compra.startsWith('Prof.')) && (
+                  <details className="anotar-oc">
+                    <summary>{p.orden_compra ? 'Cambiar por la del cliente' : 'Anotar'}</summary>
+                    <FormularioAccion accion={anotarOrdenCompra.bind(null, id)} boton="Guardar">
+                      <label>Orden de compra del cliente <Req /><input name="orden_compra" required maxLength={60} autoComplete="off" placeholder="Ej. OC-4512" /></label>
+                    </FormularioAccion>
+                  </details>
+                )}
+              </dd></div>
               <div><dt>Producto</dt><dd>{p.producto}</dd></div>
               <div><dt>Comercial</dt><dd>{(p.comercial_id && comerciales.get(p.comercial_id)) ?? 'Sin asignar'}</dd></div>
             </dl>
@@ -153,6 +207,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
             <dl className="lista-datos">
               <div><dt>Incoterm</dt><dd>{p.incoterm}</dd></div>
               <div><dt>Destino</dt><dd>{p.destino?.nombre}{p.destino?.ciudad && p.destino.ciudad !== p.destino.nombre ? ` (${p.destino.ciudad})` : ''} · {p.destino?.pais}</dd></div>
+              <div><dt>Tolerancia</dt><dd>± {tolerancia.toLocaleString('es-BO')} % {p.tolerancia_pct != null ? '(del contrato o la cotización)' : '(general: el contrato no indica otra)'}</dd></div>
               <div><dt>Plazo del cliente</dt><dd>{p.entrega_desde ? `Del ${formatoFecha(p.entrega_desde)} al ${formatoFecha(p.entrega_hasta)}` : `Hasta el ${formatoFecha(p.entrega_hasta)}`}</dd></div>
               <div><dt>Cumple a tiempo</dt><dd>{p.hito === 'carga' ? 'Si carga en fábrica' : p.hito === 'entrega' ? 'Si llega al destino' : `Se mide ${NOMBRE_HITO[p.hito] ?? p.hito}`} en la fecha comprometida</dd></div>
             </dl>
@@ -164,11 +219,22 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
         </p>
         {p.notas && <p><strong>Notas:</strong> {p.notas}</p>}
         {p.estado === 'cancelado' && p.motivo_cancelacion && <div className="mensaje-error">Cancelado: {p.motivo_cancelacion}</div>}
+        {p.cerrado_en && (
+          <div className="aviso-cerrado" role="status">
+            Cerrado con lo entregado el {formatoHora(p.cerrado_en)} · {nombreCausa(p.cierre_motivo ?? '')}{p.cierre_nota ? ` · ${p.cierre_nota}` : ''}
+          </div>
+        )}
 
         {editable && p.estado === 'borrador' && (
           <div className="aviso-confirmar">
             <p>Este pedido está en <strong>borrador</strong>. Confírmelo cuando la orden del cliente esté aceptada ({formatoToneladas(Number(p.toneladas))}, hasta el {formatoFecha(p.entrega_hasta)}). El programa de envíos se puede armar antes o después.</p>
-            <FormularioAccion accion={confirmarPedido.bind(null, id)} boton="Confirmar pedido"><span /></FormularioAccion>
+            <FormularioAccion accion={confirmarPedido.bind(null, id)} boton="Confirmar pedido">
+              <label>Orden de compra del cliente
+                <input name="orden_compra" maxLength={60} autoComplete="off" placeholder="Ej. OC-4512"
+                  defaultValue={p.orden_compra && !p.orden_compra.startsWith('Prof.') ? p.orden_compra : ''} />
+                <small>Escriba el número que figura en la orden del cliente. Si aún no la tiene, déjelo vacío: después podrá anotarla aquí mismo, junto a «Orden de compra».</small>
+              </label>
+            </FormularioAccion>
           </div>
         )}
       </section>
@@ -253,6 +319,10 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
             planificados={planificados.map((e) => ({ toneladas: Number(e.toneladas), entrega: e.entrega_vigente, carga: e.fecha_carga_planificada }))}
             sugerirDesde={sugerir}
             pedidoConfirmado={abierto}
+            version={p.actualizado_en ?? null}
+            tolerancia={tolerancia / 100}
+            cliente={p.cliente?.razon_social ?? undefined}
+            entregaHasta={p.entrega_hasta ?? null}
           />
         )}
         {!programable && todos.length === 0 && <p>Todavía no hay envíos programados.</p>}
@@ -323,11 +393,15 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                     <FormularioAccion accion={reprogramarEnvio.bind(null, e.id, id)} boton="Guardar cambio">
                       <div className="rejilla">
                         <label>Nueva fecha de entrega <Req /><input type="date" name="fecha" required defaultValue={e.entrega_vigente} /></label>
-                        <label>Toneladas <Req /><input name="toneladas" inputMode="decimal" required defaultValue={String(e.toneladas)} /></label>
-                        <label>Causa <Req /><select name="causa" required defaultValue=""><option value="" disabled>Seleccione…</option>{opcionesCausa}</select></label>
+                        <label>Toneladas <Req /><input name="toneladas" inputMode="decimal" required defaultValue={String(e.toneladas).replace('.', ',')} /></label>
+                        <label>Causa <Req /><select name="causa" required defaultValue=""><option value="" disabled>Seleccione…</option>{opcionesCausa(editable)}</select></label>
                       </div>
-                      <label>Nota<input name="nota" maxLength={500} placeholder="Ej. el cliente pidió mover la entrega por inventario" /></label>
-                      <p className="ayuda">Solo «Pedido del cliente» cambia la fecha comprometida. Las demás causas se registran y cuentan como atraso propio.</p>
+                      <label>Nota<input name="nota" maxLength={500} placeholder="Con «Pedido del cliente»: quién lo pidió y cómo (ej. correo de Juan Pérez del 05/12)" /></label>
+                      <label className="casilla">
+                        <input type="checkbox" name="fuera_plazo" value="si" />
+                        Confirmo la fecha aunque quede después de la fecha límite del pedido ({formatoFecha(p.entrega_hasta)})
+                      </label>
+                      <p className="ayuda">Solo «Pedido del cliente» cambia la fecha comprometida; la registran el administrador o el comercial del cliente, con nota. Las demás causas cuentan como atraso propio.</p>
                     </FormularioAccion>
                   </div>
                   {e.estado === 'pendiente' && (
@@ -337,7 +411,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                         <label>Nueva fecha de carga <Req />
                           <input type="date" name="carga" required max={e.entrega_vigente} defaultValue={e.fecha_carga_planificada ?? ''} />
                         </label>
-                        <label>Causa <Req /><select name="causa" required defaultValue=""><option value="" disabled>Seleccione…</option>{opcionesCausa}</select></label>
+                        <label>Causa <Req /><select name="causa" required defaultValue=""><option value="" disabled>Seleccione…</option>{opcionesCausa(editable)}</select></label>
                         <label>Nota<input name="nota" maxLength={500} placeholder="Ej. error al escribir la fecha" /></label>
                         <p className="ayuda">Mueve el día de carga en fábrica y el aviso de camiones. La fecha de entrega comprometida no cambia.</p>
                       </FormularioAccion>
@@ -345,8 +419,9 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                   )}
                   <div>
                     <h4>Cancelar este envío</h4>
-                    <FormularioAccion accion={cancelarEnvio.bind(null, e.id, id)} boton="Cancelar envío" claseBoton="boton peligro">
-                      <label>Causa <Req /><select name="causa" required defaultValue=""><option value="" disabled>Seleccione…</option>{opcionesCausa}</select></label>
+                    <FormularioAccion accion={cancelarEnvio.bind(null, e.id, id)} boton="Cancelar envío" claseBoton="boton peligro"
+                      confirmar={`¿Cancelar el envío ${e.numero} (${formatoToneladas(Number(e.toneladas))}, entrega ${formatoFecha(e.entrega_vigente)})? Se anulan sus pedidos de camiones y su misión sin camiones. No se puede deshacer.`}>
+                      <label>Causa <Req /><select name="causa" required defaultValue=""><option value="" disabled>Seleccione…</option>{opcionesCausa(editable)}</select></label>
                       <label>Nota<input name="nota" maxLength={500} /></label>
                     </FormularioAccion>
                   </div>
@@ -359,6 +434,24 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
 
       <section className="tarjeta">
         <h2>Historial de cambios</h2>
+        {cambiosPedido.length > 0 && (
+          <>
+            <h3>Del pedido</h3>
+            <div className="tabla-desplazable"><table className="tabla-tarjetas">
+              <thead><tr><th>Fecha y hora</th><th>Cambio</th><th>Causa</th><th>Quién</th><th>Nota</th></tr></thead>
+              <tbody>{cambiosPedido.map((c) => (
+                <tr key={c.id}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{formatoHora(c.creado_en)}</td>
+                  <td data-etiqueta="Cambio">{describirCambioPedido(c)}</td>
+                  <td data-etiqueta="Causa">{nombreCausa(c.causa)}</td>
+                  <td data-etiqueta="Quién">{c.usuario_nombre ?? ''}</td>
+                  <td data-etiqueta="Nota">{c.nota ?? ''}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+            <h3>De los envíos</h3>
+          </>
+        )}
         {cambios.length === 0
           ? <p className="ayuda">Sin cambios desde que se confirmó.</p>
           : (
@@ -378,15 +471,55 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
           )}
       </section>
 
-      {editable && (p.estado === 'borrador' || p.estado === 'confirmado') && (
-        <section className="tarjeta">
-          <details className="agregar">
-            <summary>Cancelar el pedido completo</summary>
-            <p className="ayuda">Se cancelan el pedido y sus envíos pendientes. No se puede deshacer; si solo cambia un envío, use «Cambiar un envío».</p>
-            <FormularioAccion accion={cancelarPedido.bind(null, id)} boton="Cancelar pedido" claseBoton="boton peligro">
-              <label>Motivo <Req /><input name="motivo" required maxLength={500} /></label>
-            </FormularioAccion>
-          </details>
+      {(editable || puedeCerrar) && (p.estado === 'borrador' || abierto) && (
+        <section className="tarjeta seccion-cerrar-pedido" aria-labelledby="titulo-cambiar-pedido">
+          <h2 id="titulo-cambiar-pedido">Ajustar, cerrar o cancelar el pedido</h2>
+          {editable && abierto && (
+            <details className="agregar" id="ajustar-pedido" open={plazoVencido}>
+              <summary>Ajustar toneladas o plazo</summary>
+              <p className="ayuda">Para cuando el cliente cambia la cantidad o la fecha límite. El valor anterior queda en el historial.</p>
+              <FormularioAccion accion={ajustarPedido.bind(null, id)} boton="Guardar ajuste">
+                <div className="rejilla">
+                  <label>Toneladas pedidas <Req /><input name="toneladas" inputMode="decimal" required defaultValue={String(p.toneladas).replace('.', ',')} /></label>
+                  <label>Entregar desde<input type="date" name="entrega_desde" defaultValue={p.entrega_desde ?? ''} /></label>
+                  <label>Fecha límite <Req /><input type="date" name="entrega_hasta" required min={hoy < p.entrega_hasta ? hoy : undefined} defaultValue={p.entrega_hasta} /></label>
+                  <label>Causa <Req /><select name="causa" required defaultValue=""><option value="" disabled>Seleccione…</option>{opcionesCausa(true)}</select></label>
+                </div>
+                <label>Nota<input name="nota" maxLength={500} placeholder="Quién lo pidió y cómo (ej. correo de Juan Pérez del 05/12)" /></label>
+                <p className="ayuda">No puede bajar de lo ya programado ({formatoToneladas(confirmadas)}): cancele antes los envíos que sobran.</p>
+              </FormularioAccion>
+            </details>
+          )}
+          {puedeCerrar && (
+            <details className="agregar" id="cerrar-pedido" open={plazoVencido && hayEntregado && !editable}>
+              <summary>Cerrar con lo entregado</summary>
+              {!hayEntregado ? (
+                <p className="ayuda">Todavía no se entregó ningún envío. Si el cliente ya no quiere el pedido, cancélelo.</p>
+              ) : hayEnCurso ? (
+                <p className="ayuda">Hay camiones en camino: espere a que se entreguen para cerrar el pedido.</p>
+              ) : (
+                <>
+                  <p className="ayuda">El pedido queda cerrado con {formatoToneladas(enviadas)} despachadas. Los envíos que no salieron se cancelan y el saldo de {formatoToneladas(saldoPedido)} no se despacha.</p>
+                  <FormularioAccion accion={cerrarPedido.bind(null, id)} boton="Cerrar pedido" claseBoton="boton peligro"
+                    confirmar={`Se cerrará ${p.codigo} con lo entregado y se cancelarán sus envíos pendientes. No se puede deshacer. ¿Continuar?`}>
+                    <label>Motivo <Req /><select name="motivo" required defaultValue=""><option value="" disabled>Seleccione…</option>
+                      {MOTIVOS_CIERRE.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></label>
+                    <label>Nota<input name="nota" maxLength={500} placeholder="Ej. el cliente confirmó por correo que no necesita el saldo" /></label>
+                  </FormularioAccion>
+                </>
+              )}
+            </details>
+          )}
+          {editable && (p.estado === 'borrador' || p.estado === 'confirmado') && (
+            <details className="agregar">
+              <summary>Cancelar el pedido completo</summary>
+              <p className="ayuda">Se cancelan el pedido y sus envíos pendientes. No se puede deshacer. Si solo cambia un envío, use «Cambiar» en ese envío.</p>
+              <FormularioAccion accion={cancelarPedido.bind(null, id)} boton="Cancelar pedido" claseBoton="boton peligro"
+                confirmar={`Se cancelará ${p.codigo} y sus envíos pendientes. No se puede deshacer. ¿Continuar?`}>
+                <label>Motivo <Req /><input name="motivo" required maxLength={500} /></label>
+              </FormularioAccion>
+            </details>
+          )}
         </section>
       )}
     </>
@@ -408,4 +541,15 @@ function describirCambio(c: Cambio): string {
     partes.push(`${formatoToneladas(Number(c.toneladas_anterior))} → ${formatoToneladas(Number(c.toneladas_nueva))}`);
   }
   return partes.join(' · ') || 'Reprogramado';
+}
+
+function describirCambioPedido(c: CambioPedido): string {
+  if (c.tipo === 'cierre') return `Cerrado con lo entregado · saldo no despachado ${formatoToneladas(Number(c.saldo_toneladas ?? 0))}`;
+  const partes: string[] = [];
+  if (Number(c.toneladas_anterior) !== Number(c.toneladas_nueva)) {
+    partes.push(`${formatoToneladas(Number(c.toneladas_anterior))} → ${formatoToneladas(Number(c.toneladas_nueva))}`);
+  }
+  if (c.hasta_anterior !== c.hasta_nueva) partes.push(`Fecha límite ${formatoFecha(c.hasta_anterior)} → ${formatoFecha(c.hasta_nueva)}`);
+  if (c.desde_anterior !== c.desde_nueva) partes.push(`Desde ${formatoFecha(c.desde_anterior)} → ${formatoFecha(c.desde_nueva)}`);
+  return partes.join(' · ') || 'Ajuste';
 }

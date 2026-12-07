@@ -8,6 +8,9 @@ import { CLAVE_MAPA_GOOGLE, type RutaMision } from '@/lib/mapa-google';
 import { fijarHorasSinContacto, fijarMinutosDetenido } from './misiones/acciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { conDesvios } from '@/lib/desvios';
+import AvisoPrecios from '@/componentes/AvisoPrecios';
+import { avisosPrecio, type PrecioRef } from '@/lib/precios';
+import { hoyLaPaz } from '@/lib/cotizaciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,8 +46,23 @@ export default async function PaginaTablero() {
   if (error) return <div className="mensaje-error">No se pudo cargar el tablero: {error.message}</div>;
   const iniciales = await conDesvios(supabase, (data ?? []) as unknown as AsignacionEnVivo[]);
 
+  // Precios que vencen sin reemplazo y propuestas por aprobar: solo para quien fija precios.
+  let avisoPrecios: React.ReactNode = null;
+  if (permisos.autorizaPrecios) {
+    const [{ data: prec }, { data: prods }, { count }] = await Promise.all([
+      supabase.from('precios_referencia').select('id, producto_id, incoterm, lugar_id, precio_lista, precio_piso, vigente_desde, vigente_hasta, nota, creado_en, creado_por'),
+      supabase.from('productos').select('id, nombre').eq('activo', true).eq('tipo_material', 'terminado'),
+      // Si la migración de propuestas aún no está aplicada, count llega vacío y el aviso sale sin propuestas.
+      supabase.from('precios_propuestas').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
+    ]);
+    const nombres = new Map(((prods ?? []) as { id: string; nombre: string }[]).map((p) => [p.id, p.nombre]));
+    const avisos = avisosPrecio(((prec ?? []) as PrecioRef[]).filter((p) => nombres.has(p.producto_id)), hoyLaPaz());
+    avisoPrecios = <AvisoPrecios avisos={avisos} nombres={nombres} porAprobar={count ?? 0} accion="Cargar precio" tablero />;
+  }
+
   return (
     <>
+      {avisoPrecios}
       <TableroEnVivo iniciales={iniciales} minDetenido={minDetenido} rutasIniciales={rutas} minSinContacto={minSinContacto} veAlertaRoja={permisos.veCostos} />
       {puedeEditar === true && (
         <details className="agregar tarjeta" style={{ marginTop: 16 }}>

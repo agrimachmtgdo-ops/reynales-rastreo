@@ -5,6 +5,7 @@
  * y devuelve, por pedido, los datos listos para guardar o los errores que hay que corregir.
  */
 import { INCOTERMS, leerPrioridad, type Prioridad } from './pedidos';
+import { leerNumero as leerNumeroTexto } from './numeros';
 
 export type Celda = string | number | boolean | Date | null | undefined;
 export interface ClienteRef { id: string; razon_social: string; nit_ruc: string | null }
@@ -82,12 +83,9 @@ function armar(a: number, m: number, d: number): string | null {
 export function leerNumero(v: Celda): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (v == null) return null;
-  let t = String(v).replace(/[^0-9.,-]/g, '');
-  if (!t) return null;
-  if (t.includes(',') && t.includes('.')) t = t.lastIndexOf(',') > t.lastIndexOf('.') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
-  else t = t.replace(',', '.');
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
+  // Texto del Excel: misma regla que el panel («1.500» = mil quinientas, «12,5» = doce y medio).
+  const n = leerNumeroTexto(String(v).replace(/[^0-9.,-]/g, ''));
+  return n != null && Number.isFinite(n) ? n : null;
 }
 
 const texto = (v: Celda) => (v instanceof Date ? leerFecha(v) ?? '' : String(v ?? '').trim());

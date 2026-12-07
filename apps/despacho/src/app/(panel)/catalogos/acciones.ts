@@ -64,8 +64,8 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     razon_social: texto(f, 'razon_social'),
     nit_ruc: texto(f, 'nit_ruc'),
     pais: texto(f, 'pais') ?? 'BO',
-    contacto: texto(f, 'contacto'),
-    whatsapp: conPrefijo(texto(f, 'whatsapp'), texto(f, 'whatsapp_prefijo')),
+    // Corrección 1: al editar no vienen (son los del contacto principal); solo al crear el cliente.
+    ...(f.has('whatsapp') ? { contacto: texto(f, 'contacto'), whatsapp: conPrefijo(texto(f, 'whatsapp'), texto(f, 'whatsapp_prefijo')) } : {}),
     correo: texto(f, 'correo'),
     // Solo viene en el formulario del administrador; si no viene, no se toca.
     ...(f.has('comercial_id') ? { comercial_id: texto(f, 'comercial_id') } : {}),
@@ -114,6 +114,7 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     // «Otra» (o ninguna pastilla elegida) toma el texto escrito a mano.
     presentacion: [null, '__otra'].includes(texto(f, 'presentacion') ?? null) ? texto(f, 'presentacion_otra') : texto(f, 'presentacion'),
     partida_arancelaria: texto(f, 'partida_arancelaria'),
+    ...(f.has('nombre_documentos') ? { nombre_documentos: texto(f, 'nombre_documentos') } : {}),
     vida_util_dias: numero(f, 'vida_util_dias'),
     prefijo_lote: texto(f, 'prefijo_lote')?.toUpperCase().replace(/[^A-Z]/g, '') || null,
     // Casillas: sin marcar no llegan en el formulario, así que se guarda false explícito.
@@ -121,6 +122,8 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     intervalo_rojo_fenol_min: numero(f, 'intervalo_rojo_fenol_min') ?? 120,
     control_fisico: f.get('control_fisico') === 'on',
     ...(f.has('producto_base_id') ? { producto_base_id: texto(f, 'producto_base_id') } : {}),
+    // Control de producción (migración 20270301000100_planta_catalogos).
+    ...(f.has('tipo_material') ? { tipo_material: texto(f, 'tipo_material') ?? 'terminado' } : {}),
     // Plan de producción: el formulario pide toneladas; se guarda en kg.
     ...(f.has('plan_campos') ? {
       se_planifica: f.get('se_planifica') === 'on',

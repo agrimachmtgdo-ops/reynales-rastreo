@@ -11,11 +11,13 @@ export const ESTADOS_LOTE: { id: EstadoLote; nombre: string; clase: string }[] =
   { id: 'liberado', nombre: 'Liberado', clase: 'ok' },
   { id: 'retenido', nombre: 'Retenido', clase: 'pendiente' },
 ];
-export const nombreEstadoLote = (e: string) => ESTADOS_LOTE.find((x) => x.id === e)?.nombre ?? e;
-export const claseEstadoLote = (e: string) => ESTADOS_LOTE.find((x) => x.id === e)?.clase ?? 'gris';
+/** Solo aditivos de planta (F1c): no se ofrece en los filtros de Lotes. */
+const RECHAZADO = { id: 'rechazado', nombre: 'Rechazado', clase: 'pendiente' };
+export const nombreEstadoLote = (e: string) => (e === RECHAZADO.id ? RECHAZADO.nombre : ESTADOS_LOTE.find((x) => x.id === e)?.nombre ?? e);
+export const claseEstadoLote = (e: string) => (e === RECHAZADO.id ? RECHAZADO.clase : ESTADOS_LOTE.find((x) => x.id === e)?.clase ?? 'gris');
 
 export const MOTIVOS_AJUSTE: { id: string; nombre: string }[] = [
-  { id: 'conteo', nombre: 'Diferencia de conteo' },
+  { id: 'conteo', nombre: 'Conteo físico' },
   { id: 'rotura', nombre: 'Sacos rotos' },
   { id: 'merma', nombre: 'Merma' },
   { id: 'muestra', nombre: 'Muestra' },
@@ -30,6 +32,13 @@ export const TIPOS_MOVIMIENTO: Record<string, string> = {
   ajuste: 'Ajuste',
   carga: 'Carga a camión',
   devolucion: 'Devuelto del camión',
+  recepcion: 'Recepción en planta',
+  anulacion: 'Recepción anulada',
+  consumo: 'Consumo en planta',
+  anulacion_consumo: 'Consumo anulado',
+  anulacion_envasado: 'Envasado anulado',
+  rechazo: 'Rechazado',
+  correccion: 'Corrección',
 };
 
 /** Días de aviso antes del vencimiento, por defecto. */

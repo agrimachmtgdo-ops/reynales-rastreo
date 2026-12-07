@@ -65,3 +65,37 @@ self.addEventListener('fetch', (evento) => {
   }
   // Todo lo demás (datos de las páginas, acciones): pasa sin tocar y no se guarda.
 });
+
+// Centro de alarmas (E3): avisos al celular aunque el panel esté cerrado.
+self.addEventListener('push', (evento) => {
+  let d = {};
+  try { d = evento.data ? evento.data.json() : {}; } catch { d = { cuerpo: evento.data ? evento.data.text() : '' }; }
+  const titulo = d.titulo || 'Reynales · Pendientes';
+  evento.waitUntil(self.registration.showNotification(titulo, {
+    body: d.cuerpo || '',
+    icon: '/iconos/icono-192.png',
+    badge: '/iconos/icono-192.png',
+    tag: d.etiqueta || undefined,
+    renotify: Boolean(d.etiqueta),
+    requireInteraction: Boolean(d.urgente),
+    vibrate: d.urgente ? [300, 120, 300, 120, 300] : [200],
+    data: { enlace: typeof d.enlace === 'string' && d.enlace.startsWith('/') ? d.enlace : '/pendientes' },
+  }));
+});
+
+// Al tocar el aviso: si el panel ya está abierto, se usa esa ventana; si no, se abre.
+self.addEventListener('notificationclick', (evento) => {
+  evento.notification.close();
+  const destino = new URL((evento.notification.data && evento.notification.data.enlace) || '/pendientes', self.location.origin).href;
+  evento.waitUntil((async () => {
+    const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const v of ventanas) {
+      if (new URL(v.url).origin === self.location.origin && 'focus' in v) {
+        await v.focus();
+        if ('navigate' in v) return v.navigate(destino).catch(() => self.clients.openWindow(destino));
+        return undefined;
+      }
+    }
+    return self.clients.openWindow(destino);
+  })());
+});

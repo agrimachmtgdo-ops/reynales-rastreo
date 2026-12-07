@@ -7,6 +7,7 @@ import SelectorUbicacion from '@/componentes/SelectorUbicacion';
 import SeccionOperadores from '@/componentes/SeccionOperadores';
 import CamposProducto from '@/componentes/CamposProducto';
 import CamposCliente from '@/componentes/CamposCliente';
+import ContactosCliente from '@/componentes/ContactosCliente';
 import CamposTransportista from '@/componentes/CamposTransportista';
 import CamposChofer from '@/componentes/CamposChofer';
 import CamposVehiculo from '@/componentes/CamposVehiculo';
@@ -27,8 +28,8 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-type Pestana = Exclude<PestanaCatalogo, 'rutas' | 'politica' | 'tarifas'>;
-const PESTANAS = PESTANAS_CATALOGO.filter((p): p is (typeof p & { id: Pestana }) => p.id !== 'rutas' && p.id !== 'politica' && p.id !== 'tarifas');
+type Pestana = Exclude<PestanaCatalogo, 'rutas' | 'politica' | 'tarifas' | 'proveedores' | 'materias' | 'lineas' | 'equipos' | 'silos' | 'motivos' | 'turnos' | 'jefes' | 'alarmas'>;
+const PESTANAS = PESTANAS_CATALOGO.filter((p): p is (typeof p & { id: Pestana }) => p.href.startsWith('/catalogos?pestana='));
 const TIPO_UBICACION: Record<string, string> = {
   fabrica: 'Fábrica',
   frontera: 'Frontera',
@@ -605,6 +606,7 @@ export default async function PaginaCatalogos({
             {editando && pestana === 'productos' && (
               <p className="ayuda">Cambiar el nombre no altera los pedidos y misiones ya guardados: siguen enlazados a este producto.</p>
             )}
+            {editando && pestana === 'clientes' && <ContactosCliente clienteId={editando.id} />}
             {editando && pestana === 'clientes' && requisitosData && (
               <RequisitosCliente
                 clienteId={editando.id}

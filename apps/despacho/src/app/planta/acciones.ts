@@ -1,0 +1,254 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { COOKIE_FIRMA_JEFE, leerFirmaVigente } from '@/lib/firmaJefe';
+import { leerEnProceso, leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
+
+const texto = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+};
+
+function errorBase(error: { code?: string; message: string }): Resultado {
+  if (error.code === 'PGRST202' || error.code === '42883') {
+    return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).' };
+  }
+  return { ok: false, mensaje: error.message.replace(/^.*?ERROR:\s*/, '') };
+}
+
+/** Firma común: jefe y PIN. */
+function firma(f: FormData): { jefe: string; pin: string } | Resultado {
+  const jefe = texto(f, 'jefe_id');
+  if (!jefe) return { ok: false, mensaje: 'Elija el jefe de turno.', campo: 'jefe_id', errorCampo: 'Dato obligatorio.' };
+  const pin = texto(f, 'pin');
+  if (!pin || !/^[0-9]{4,6}$/.test(pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+  return { jefe, pin };
+}
+
+/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: abre el turno de una línea con la firma del jefe y las lecturas de energía. */
+export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const turno = texto(f, 'turno_id');
+  if (!turno) return { ok: false, mensaje: 'Elija el turno.', campo: 'turno_id', errorCampo: 'Dato obligatorio.' };
+  const { lecturas, error: errLectura } = leerLecturas(f);
+  if (errLectura) return { ok: false, mensaje: 'Escriba la lectura del medidor tal como aparece (solo números).', campo: errLectura.campo, errorCampo: 'Revise la lectura.' };
+  const fir = firma(f);
+  if ('ok' in fir) return fir;
+
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('abrir_turno', {
+    p_linea: lineaId, p_turno: turno, p_fecha: texto(f, 'fecha'), p_jefe: fir.jefe, p_pin: fir.pin, p_lecturas: lecturas,
+    // T2a: el jefe que abre recibe la línea del turno anterior (leyó las novedades).
+    p_recibe: f.get('recibe') === 'si',
+  });
+  if (error) return errorBase(error);
+  const r = data as RespuestaPin;
+  const m = mensajePin(r);
+  if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
+  revalidatePath('/planta');
+  revalidatePath('/produccion/turnos');
+  redirect(`/planta/${r.turno_id}`);
+}
+
+/** Cierra y entrega el turno: lecturas finales, novedades y firma del jefe que cierra. */
+export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const { lecturas, error: errLectura } = leerLecturas(f);
+  if (errLectura) return { ok: false, mensaje: 'Escriba la lectura final del medidor (solo números).', campo: errLectura.campo, errorCampo: 'Revise la lectura.' };
+  const novedades = texto(f, 'novedades');
+  if (novedades && novedades.length > 1000) return { ok: false, mensaje: 'Las novedades van hasta 1.000 letras.', campo: 'novedades', errorCampo: 'Demasiado largo.' };
+  const proceso = leerEnProceso(f);
+  if (proceso.error) return { ok: false, mensaje: 'Escriba los kg en proceso como número (de 0 a 100.000).', campo: proceso.error.campo, errorCampo: 'Revise los kg.' };
+  const fir = firma(f);
+  if ('ok' in fir) return fir;
+
+  const supabase = await crearClienteServidor();
+  // T1b: lo que queda dentro de la línea pasa como «en proceso al abrir» del turno siguiente.
+  if (proceso.anotado) {
+    const { error: errProceso } = await supabase.rpc('guardar_en_proceso', { p_turno: turnoId, p_momento: 'cierre', p_items: proceso.items });
+    if (errProceso) return errorBase(errProceso);
+  }
+  const { data, error } = await supabase.rpc('cerrar_turno', {
+    p_turno: turnoId, p_jefe: fir.jefe, p_pin: fir.pin, p_novedades: novedades, p_lecturas: lecturas,
+  });
+  if (error) return errorBase(error);
+  const r = data as RespuestaPin;
+  const m = mensajePin(r);
+  if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
+  revalidatePath('/planta');
+  revalidatePath('/produccion/turnos');
+  redirect(`/planta?cerrado=${turnoId}`);
+}
+
+/** Producto en proceso al abrir (T1b): reemplaza lo que dejó el turno anterior. */
+export async function guardarEnProcesoApertura(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const proceso = leerEnProceso(f);
+  if (proceso.error) return { ok: false, mensaje: 'Escriba los kg en proceso como número (de 0 a 100.000).', campo: proceso.error.campo, errorCampo: 'Revise los kg.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('guardar_en_proceso', { p_turno: turnoId, p_momento: 'apertura', p_items: proceso.items });
+  if (error) return errorBase(error);
+  revalidatePath(`/planta/${turnoId}`);
+  const total = Number((data as { total_kg?: number } | null)?.total_kg ?? 0);
+  return { ok: true, mensaje: `Guardado: ${Math.round(total).toLocaleString('es-BO')} kg en proceso al abrir.` };
+}
+
+/** Muestra de 5 sacos del turno (T1b): el promedio corrige los sacos de esa presentación en el balance. */
+export async function registrarMuestra(turnoId: string, datos: { uid: string; presentacion: string; pesos: number[] }): Promise<Resultado> {
+  if (!/^[0-9a-f-]{36}$/i.test(datos.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
+  if (datos.pesos.length !== 5 || datos.pesos.some((p) => !Number.isFinite(p))) return { ok: false, mensaje: 'Escriba el peso de los 5 sacos.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('registrar_muestra_sacos', { p_turno: turnoId, p_datos: datos });
+  if (error) return errorBase(error);
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath(`/planta/${turnoId}/envasar`);
+  return { ok: true, mensaje: 'Muestra registrada.' };
+}
+
+/** PRODUCCIÓN O ADMINISTRADOR: aprueba un turno cerrado. */
+export async function aprobarTurno(turnoId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('aprobar_turno', { p_turno: turnoId });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Turno aprobado.' };
+}
+
+/** ADMINISTRADOR o GERENCIA: reabre un turno cerrado o aprobado para corregirlo 2 horas (T2a: sigue cerrado; la línea no se bloquea). */
+export async function reabrirTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba por qué se reabre el turno.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reabrir_turno', { p_turno: turnoId, p_motivo: motivo.slice(0, 300) });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos');
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  revalidatePath('/planta');
+  revalidatePath(`/planta/${turnoId}`);
+  return { ok: true, mensaje: 'Turno en corrección por 2 horas: se pueden agregar o anular registros. Después vuelve a «Por aprobar».' };
+}
+
+/** T2a: termina la corrección antes de las 2 horas; el turno queda «Por aprobar». */
+export async function terminarCorreccion(turnoId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('terminar_correccion', { p_turno: turnoId });
+  if (error) return errorBase(error);
+  revalidatePath('/produccion/turnos');
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  revalidatePath(`/planta/${turnoId}`);
+  return { ok: true, mensaje: 'Corrección terminada. El turno queda «Por aprobar».' };
+}
+
+/** T2a: PRODUCCIÓN O ADMINISTRADOR desbloquean el PIN de un jefe de turno (queda quién y cuándo). */
+export async function desbloquearPin(jefeId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('desbloquear_pin_jefe', { p_jefe: jefeId });
+  if (error) return errorBase(error);
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: 'PIN desbloqueado.' };
+}
+
+/** Lo que la tableta manda al registrar un evento (lo arma la pantalla Registrar). */
+export interface EventoNuevo {
+  uid: string; tipo: 'consumo' | 'merma' | 'parada' | 'humedad' | 'energia' | 'nota';
+  kg?: number | null; silo_id?: string | null; lote_id?: string | null; clase?: string | null; etapa_id?: string | null;
+  equipo_id?: string | null; motivo_id?: string | null; minutos?: number | null; valor?: number | null; estimada?: boolean; nota?: string | null;
+  /** Merma (T1a): descarte, alimento_animal, harina o reproceso. Sin destino, la base toma el del motivo. */
+  destino?: string | null;
+  /** Parada (T2c): tipo y horas «09:15» de La Paz; sin fin, la parada queda abierta. */
+  parada_tipo?: 'planificada' | 'no_planificada' | 'externa'; inicio?: string | null; fin?: string | null;
+}
+
+/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: registra un evento del turno. Un envío repetido (mismo uid) no se duplica. */
+export async function registrarEvento(turnoId: string, evento: EventoNuevo): Promise<Resultado> {
+  if (!/^[0-9a-f-]{36}$/i.test(evento.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('registrar_evento_turno', { p_turno: turnoId, p_evento: evento });
+  if (error) return errorBase(error);
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Registrado.' };
+}
+
+/** T2c: termina una parada abierta a la hora escrita («09:15») o ahora. */
+export async function terminarParada(turnoId: string, eventoId: string, fin: string | null): Promise<Resultado> {
+  if (fin && !/^\d{1,2}:\d{2}$/.test(fin)) return { ok: false, mensaje: 'Escriba la hora como 09:15.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('terminar_parada', { p_evento: eventoId, p_fin: fin || null });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de paradas (20270429000100_paradas_oee_t2c.sql).' };
+    return errorBase(error);
+  }
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Parada terminada.' };
+}
+
+/** Anula un evento con motivo (un consumo devuelve los kg a sus lotes). */
+export async function anularEvento(eventoId: string, turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 3) return { ok: false, mensaje: 'Escriba por qué se anula (ej. un cero de más).', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_evento_turno', { p_evento: eventoId, p_motivo: motivo.slice(0, 300) });
+  if (error) return errorBase(error);
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Anulado.' };
+}
+
+export interface EnvasadoNuevo {
+  uid: string; producto_id: string; presentacion: string; unidades?: number | null; kg?: number | null; jefe_id: string;
+  /** Vacío si el jefe tiene una firma vigente en este navegador (T2a). */
+  pin: string; nota?: string | null;
+  /** Big bag (T1b): peso de balanza; sin él queda «nominal». */
+  kg_balanza?: number | null;
+}
+export interface TransferenciaNueva { uid: string; producto_id: string; silo_id: string; kg: number; nota?: string | null }
+export type ResultadoLote = Resultado & { codigo?: string };
+
+const sinMigracionEnvasado = (error: { code?: string; message: string }) =>
+  error.code === 'PGRST202' || error.code === '42883'
+    ? { ok: false as const, mensaje: 'Falta aplicar en Supabase la migración de envasado (20270314000100_envasado_turno.sql).' }
+    : errorBase(error);
+
+/** «Cambiar jefe»: olvida la firma vigente de este navegador. */
+export async function olvidarFirma(): Promise<void> {
+  (await cookies()).delete(COOKIE_FIRMA_JEFE);
+}
+
+/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: envasa con la firma del jefe; suma al lote del turno o crea uno «en análisis». */
+export async function envasar(turnoId: string, datos: EnvasadoNuevo): Promise<ResultadoLote> {
+  if (!/^[0-9a-f-]{36}$/i.test(datos.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
+  const vigente = await leerFirmaVigente();
+  const firma = vigente && vigente.jefe === datos.jefe_id && !datos.pin ? vigente.firma : null;
+  if (!firma && !/^[0-9]{4,6}$/.test(datos.pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('envasar_turno', { p_turno: turnoId, p_datos: { ...datos, firma } });
+  if (error) return sinMigracionEnvasado(error);
+  const r = data as RespuestaPin & { codigo?: string };
+  const aviso = mensajePin(r);
+  if (r.estado === 'firma_vencida') await olvidarFirma();
+  if (aviso) return { ok: false, mensaje: aviso };
+  if (r.firma && r.vence) {
+    (await cookies()).set(COOKIE_FIRMA_JEFE, JSON.stringify({ jefe: datos.jefe_id, firma: r.firma, vence: r.vence }), {
+      httpOnly: true, secure: true, sameSite: 'lax', path: '/', expires: new Date(r.vence),
+    });
+  }
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  revalidatePath('/lotes');
+  return { ok: true, mensaje: 'Envasado registrado.', codigo: r.codigo };
+}
+
+/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: pasa subproducto de la línea a un silo (lote de clase subproducto). */
+export async function transferir(turnoId: string, datos: TransferenciaNueva): Promise<ResultadoLote> {
+  if (!/^[0-9a-f-]{36}$/i.test(datos.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('transferir_subproducto', { p_turno: turnoId, p_datos: datos });
+  if (error) return sinMigracionEnvasado(error);
+  revalidatePath(`/planta/${turnoId}`);
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Transferencia registrada.', codigo: (data as { codigo?: string })?.codigo };
+}

@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { navesSugeridas } from '@/lib/naves';
+import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
@@ -15,13 +16,18 @@ import CalidadLote, { ResumenCalidad } from '@/componentes/CalidadLote';
 import { cargarCalidad } from '@/lib/calidadServidor';
 import ComposicionLote, { type ClaseHermana } from '@/componentes/ComposicionLote';
 import { composicionDe, evaluarComposicion, type ClaseTamano } from '@/lib/composicion';
-import { ajustarLote, corregirLote } from '../acciones';
+import { ajustarLote, corregirLote, corregirMovimiento } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
 type Movimiento = {
   id: string; tipo: string; motivo_tipo: string | null; unidades: number | null; kg: number; motivo: string | null; creado_en: string;
   usuario: { nombre: string } | null;
+  corrige_id: string | null; aprobador: { nombre: string } | null;
+};
+type Solicitud = {
+  id: string; clase: 'ajuste' | 'correccion'; corrige_id: string | null; motivo_tipo: string | null; unidades: number | null; kg: number;
+  motivo: string; limite_kg: number; solicitado_en: string; solicitante: { nombre: string } | null;
 };
 
 const fecha = (d: string | null) => (d ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '—');
@@ -31,23 +37,42 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
   const [{ id }, { nuevo }] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data: lote }, { data: movs }, { data: config }] = await Promise.all([
+  const [{ data: permisos }, { data: lote }, { data: movs }, { data: config }, { data: pend }, { data: navesUsadas }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
       .select('*, producto:productos(nombre, vida_util_dias, control_rojo_fenol, intervalo_rojo_fenol_min, control_fisico, producto_base_id, muestreo_tres_etapas, clase_tamano), registro:usuarios!lotes_producidos_registrado_por_fkey(nombre)')
       .eq('id', id).maybeSingle(),
     supabase.from('movimientos_lote')
-      .select('id, tipo, motivo_tipo, unidades, kg, motivo, creado_en, usuario:usuarios!movimientos_lote_registrado_por_fkey(nombre)')
+      .select('id, tipo, motivo_tipo, unidades, kg, motivo, creado_en, corrige_id, usuario:usuarios!movimientos_lote_registrado_por_fkey(nombre), aprobador:usuarios!movimientos_lote_aprobado_por_fkey(nombre)')
       .eq('lote_id', id).order('creado_en', { ascending: false }),
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_aviso_vencimiento_dias').maybeSingle(),
+    // L1: ajustes y correcciones sobre el límite que esperan aprobación (no mueven el saldo).
+    supabase.from('ajustes_lote_solicitudes')
+      .select('id, clase, corrige_id, motivo_tipo, unidades, kg, motivo, limite_kg, solicitado_en, solicitante:usuarios!ajustes_lote_solicitudes_solicitado_por_fkey(nombre)')
+      .eq('lote_id', id).eq('estado', 'pendiente').order('solicitado_en', { ascending: false }),
+    // L4: naves usadas en lotes recientes, para elegir con un toque al liberar.
+    supabase.from('lotes_producidos').select('nave').not('nave', 'is', null).order('creado_en', { ascending: false }).limit(60),
   ]);
   if (!lote) notFound();
+  // La materia prima se ve en su recepción; los aditivos sí usan esta ficha para su análisis y liberación.
+  if ((lote as { clase?: string }).clase === 'materia_prima') {
+    const { data: rec } = await supabase.from('recepciones_planta').select('id').eq('lote_id', id).maybeSingle();
+    if (rec) redirect(`/produccion/recepciones/${rec.id}`);
+  }
   const l = lote as unknown as LoteProducido & { producto: { nombre: string; vida_util_dias: number | null; control_rojo_fenol: boolean; intervalo_rojo_fenol_min: number | null; control_fisico: boolean; producto_base_id: string | null; muestreo_tres_etapas: boolean; clase_tamano: ClaseTamano | null } | null; registro: { nombre: string } | null };
   const aviso = Number(config?.valor) > 0 ? Number(config?.valor) : AVISO_VENCIMIENTO_DIAS;
   const v = situacionVencimiento(l.vence, hoyBolivia(), aviso);
   const granel = l.presentacion === 'granel';
   const unidad = granel ? 'kg' : l.presentacion === 'big_bag_1200' ? 'big bags' : 'sacos';
   const movimientos = (movs ?? []) as unknown as Movimiento[];
+  const pendientes = (pend ?? []) as unknown as Solicitud[];
+  // L1: qué movimiento corrigió a cuál, y cuáles tienen una corrección esperando aprobación.
+  const correccionDe = new Map(movimientos.filter((m) => m.corrige_id).map((m) => [m.corrige_id!, m]));
+  const porId = new Map(movimientos.map((m) => [m.id, m]));
+  const conCorreccionPendiente = new Set(pendientes.map((p) => p.corrige_id).filter(Boolean));
+  const limiteKg = Math.min(1000, Math.round(0.02 * Number(l.kg_producidos) * 10) / 10);
+  const cantidadTexto = (presentacion: string, unidades: number | null, kg: number) =>
+    `${kg > 0 ? '+' : '−'}${saldoTexto(presentacion, unidades == null ? null : Math.abs(unidades), Math.abs(kg))}`;
   // Las variantes (C-1, C-2…) usan la plantilla y los controles de su producto base.
   const baseId = l.producto?.producto_base_id ?? null;
   const { data: base } = baseId
@@ -103,6 +128,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
             <details className="agregar agregar-boton menu-accion-lote">
               <summary>Ajustar saldo</summary>
               <FormularioAccion accion={ajustarLote.bind(null, l.id, granel)} boton="Guardar ajuste" cancelar clase="form-ajuste">
+                <p className="ayuda">Para pérdidas reales o un conteo físico. Si un registro quedó mal, use «Corregir» en ese movimiento.</p>
                 <div className="pastillas" role="radiogroup" aria-label="Sentido del ajuste">
                   <label className="pastilla"><input type="radio" name="sentido" value="sale" defaultChecked /><span>Sale del saldo</span></label>
                   <label className="pastilla"><input type="radio" name="sentido" value="entra" /><span>Entra al saldo</span></label>
@@ -116,9 +142,11 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
                     {MOTIVOS_AJUSTE.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
                   </select>
                 </label>
-                <label>Motivo <Req />
-                  <input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. 3 sacos rotos al apilar" />
+                <p className="ayuda">Para sumar al saldo solo vale Conteo físico o Reproceso.</p>
+                <label>Detalle <Req />
+                  <input name="motivo" required minLength={10} maxLength={300} placeholder="Ej. 3 sacos rotos al apilar en la nave 2" />
                 </label>
+                <p className="ayuda">Más de {formatoKg(limiteKg)} (1.000 kg o el 2 % del lote, lo que sea menor) queda pendiente hasta que lo apruebe gerencia o el administrador.</p>
               </FormularioAccion>
             </details>
             <details className="agregar agregar-boton menu-accion-lote">
@@ -172,31 +200,75 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
         hoy={hoyBolivia()}
         claseRegistrada={claseLote}
         reclasificar={destino && claseLote ? { productoId: destino.id, clase: destino.clase, registrada: claseLote } : null}
+        nave={l.nave}
+        naves={granel ? null : navesSugeridas((navesUsadas ?? []).map((r) => r.nave))}
         composicion={conComposicion ? (
           <ComposicionLote loteId={l.id} estado={l.estado} composicion={composicion} clase={claseLote} nombreProducto={l.producto?.nombre ?? '—'}
             hermanas={hermanas} cargado={cargado} puedeRegistrar={permisos.registraLotes} />
         ) : null}
       >
         <section className="seccion-calidad movimientos-lote" aria-label="Movimientos">
+          {pendientes.length > 0 && (
+            <div className="aviso-ajuste-pendiente" role="status">
+              <strong>{pendientes.length === 1 ? '1 ajuste espera aprobación' : `${pendientes.length} ajustes esperan aprobación`}</strong>
+              <span>El saldo no cambia hasta que lo apruebe gerencia o el administrador.{permisos.apruebaAjustesLote && <> <Link href="/lotes/ajustes">Revisar</Link></>}</span>
+            </div>
+          )}
           <div className="cabeza-seccion-lote">
             <h3>Movimientos</h3>
             <span className="detalle">{movimientos.length} {movimientos.length === 1 ? 'movimiento' : 'movimientos'}</span>
           </div>
           <div className="tabla-desplazable">
-            <table className="tabla-tarjetas tabla-pedidos">
-              <thead><tr><th>Fecha</th><th>Movimiento</th><th className="num">Cantidad</th><th>Motivo</th><th>Registró</th></tr></thead>
+            <table className="tabla-tarjetas tabla-pedidos tabla-mov-lote">
+              <thead><tr><th>Fecha</th><th>Movimiento</th><th className="num">Cantidad</th><th>Motivo · quién</th><th className="no-imprimir">Acción</th></tr></thead>
               <tbody>
-                {movimientos.map((m) => (
-                  <tr key={m.id}>
-                    <td data-etiqueta="Fecha">{formatoHora(m.creado_en)}</td>
-                    <td data-etiqueta="Movimiento">{TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo}{m.motivo_tipo && <div className="detalle">{nombreMotivo(m.motivo_tipo)}</div>}</td>
-                    <td data-etiqueta="Cantidad" className={`num ${Number(m.kg) < 0 ? 'texto-rojo' : 'texto-verde'}`}>
-                      {Number(m.kg) > 0 ? '+' : '−'}{saldoTexto(l.presentacion, m.unidades == null ? null : Math.abs(m.unidades), Math.abs(Number(m.kg)))}
-                    </td>
-                    <td data-etiqueta="Motivo">{m.motivo ?? '—'}</td>
-                    <td data-etiqueta="Registró">{m.usuario?.nombre ?? '—'}</td>
+                {pendientes.map((p) => (
+                  <tr key={p.id} className="mov-pendiente">
+                    <td data-etiqueta="Fecha">{formatoHora(p.solicitado_en)}</td>
+                    <td data-etiqueta="Movimiento">{p.clase === 'ajuste' ? 'Ajuste' : 'Corrección'}{p.motivo_tipo && ` · ${nombreMotivo(p.motivo_tipo)}`}<div className="detalle texto-aviso">Pendiente de aprobar</div></td>
+                    <td data-etiqueta="Cantidad" className="num detalle kx-nowrap">({cantidadTexto(l.presentacion, p.unidades, Number(p.kg))})</td>
+                    <td data-etiqueta="Motivo">{p.motivo}<div className="detalle">{p.solicitante?.nombre ?? '—'}</div></td>
+                    <td data-etiqueta="Acción" className="detalle no-imprimir">No mueve saldo</td>
                   </tr>
                 ))}
+                {movimientos.map((m) => {
+                  const corregido = correccionDe.get(m.id);
+                  const original = m.corrige_id ? porId.get(m.corrige_id) : undefined;
+                  const corregible = permisos.registraLotes && (m.tipo === 'ajuste' || m.tipo === 'inventario_inicial') && !corregido && !conCorreccionPendiente.has(m.id);
+                  return (
+                    <tr key={m.id} className={corregido ? 'mov-anulado' : undefined}>
+                      <td data-etiqueta="Fecha">{formatoHora(m.creado_en)}</td>
+                      <td data-etiqueta="Movimiento">
+                        {TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo}{m.motivo_tipo && <div className="detalle">{nombreMotivo(m.motivo_tipo)}</div>}
+                        {original && <div className="detalle">anula el del {formatoHora(original.creado_en)}</div>}
+                        {corregido && <div className="detalle">Anulado el {formatoHora(corregido.creado_en)}</div>}
+                        {m.aprobador && <div className="detalle">Aprobó {m.aprobador.nombre}</div>}
+                      </td>
+                      <td data-etiqueta="Cantidad" className={`num kx-nowrap ${Number(m.kg) < 0 ? 'texto-rojo' : 'texto-verde'}`}>
+                        {cantidadTexto(l.presentacion, m.unidades, Number(m.kg))}
+                      </td>
+                      <td data-etiqueta="Motivo">{m.motivo ?? '—'}<div className="detalle">{m.usuario?.nombre ?? '—'}</div></td>
+                      <td data-etiqueta="Acción" className="no-imprimir">
+                        {corregido ? <span className="detalle">Corregido</span>
+                          : conCorreccionPendiente.has(m.id) ? <span className="detalle">Corrección pendiente</span>
+                          : corregible ? (
+                            <details className="agregar agregar-boton menu-corregir-mov">
+                              <summary>Corregir</summary>
+                              <FormularioAccion accion={corregirMovimiento.bind(null, m.id)} boton="Anular movimiento" cancelar clase="form-ajuste">
+                                <p className="ayuda">Se registra el mismo movimiento en sentido contrario, enlazado a este. No se borra nada.</p>
+                                <p className="mov-a-anular"><strong>{TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo}{m.motivo_tipo && ` · ${nombreMotivo(m.motivo_tipo)}`} · {cantidadTexto(l.presentacion, m.unidades, Number(m.kg))}</strong><br />
+                                  {formatoHora(m.creado_en)} · {m.usuario?.nombre ?? '—'}{m.motivo && ` · «${m.motivo}»`}</p>
+                                <p className="ayuda">Efecto en el saldo: {cantidadTexto(l.presentacion, m.unidades == null ? null : -m.unidades, -Number(m.kg))}{Math.abs(Number(m.kg)) > limiteKg && ' · supera el límite del lote: quedará pendiente de aprobación'}</p>
+                                <label>¿Por qué se corrige? <Req />
+                                  <textarea name="motivo" required minLength={10} maxLength={300} rows={2} placeholder="Ej. Se registró en el lote equivocado" />
+                                </label>
+                              </FormularioAccion>
+                            </details>
+                          ) : m.tipo === 'carga' ? <span className="detalle">Se corrige en la carga</span> : null}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

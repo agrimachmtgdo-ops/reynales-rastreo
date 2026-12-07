@@ -7,7 +7,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { formatoFecha, formatoToneladas, inicialesCliente, plural, tono } from '@/lib/pedidos';
 import { dinero } from '@/lib/comercial';
-import { codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MOTIVOS_PERDIDA, precioNeto, type Cotizacion, type EstadoCotizacion } from '@/lib/cotizaciones';
+import { codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, nombreMotivoPerdida, precioNeto, type Cotizacion, type EstadoCotizacion } from '@/lib/cotizaciones';
 import { generarPedidoCotizacion } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,7 @@ type Fila = Cotizacion & {
   cliente: { razon_social: string; pais: string | null } | null;
   producto: { nombre: string } | null;
   lugar: { nombre: string } | null;
-  descuentos: { tipo: 'monto_t' | 'pct'; valor: number }[];
+  lineas: { orden: number; toneladas: number; precio_base: number; precio_piso: number | null; producto: { nombre: string } | null; descuentos: { tipo: 'monto_t' | 'pct'; valor: number }[] }[];
 };
 
 const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile', AR: 'Argentina', BR: 'Brasil', PY: 'Paraguay' };
@@ -38,7 +38,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
   const supabase = await crearClienteServidor();
   const [{ data, error }, { data: permisos }, comerciales] = await Promise.all([
     supabase.from('cotizaciones')
-      .select('*, cliente:clientes(razon_social, pais), producto:productos(nombre), lugar:ubicaciones(nombre), descuentos:cotizacion_descuentos(tipo, valor)')
+      .select('*, cliente:clientes(razon_social, pais), producto:productos(nombre), lugar:ubicaciones(nombre), lineas:cotizacion_lineas!cotizacion_lineas_cotizacion_id_fkey(orden, toneladas, precio_base, precio_piso, producto:productos(nombre), descuentos:cotizacion_descuentos(tipo, valor))')
       .neq('estado', 'reemplazada').order('creado_en', { ascending: false }).limit(300),
     consultarPermisos(supabase),
     nombresComerciales(),
@@ -58,10 +58,12 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
   }
   const hoy = hoyLaPaz();
   const finSemana = sumarDias(hoy, 7);
-  const todas = (data ?? []) as unknown as Fila[];
+  const todas = ((data ?? []) as unknown as Fila[]).map((c) => ({ ...c, lineas: [...(c.lineas ?? [])].sort((a, b) => a.orden - b.orden) }));
   const estado = (c: Fila) => estadoVisible(c, hoy);
-  const neto = (c: Fila) => precioNeto(Number(c.precio_base), c.descuentos);
-  const valor = (c: Fila) => neto(c) * Number(c.toneladas);
+  const netoLinea = (l: Fila['lineas'][number]) => precioNeto(Number(l.precio_base), l.descuentos.map((d) => ({ ...d, valor: Number(d.valor) })));
+  const neto = (c: Fila) => (c.lineas[0] ? netoLinea(c.lineas[0]) : Number(c.precio_base));
+  const valor = (c: Fila) => (c.lineas.length ? c.lineas.reduce((s, l) => s + netoLinea(l) * Number(l.toneladas), 0) : neto(c) * Number(c.toneladas));
+  const nombresProductos = (c: Fila) => c.lineas.map((l) => l.producto?.nombre ?? '').join(' ');
   const abiertas = todas.filter((c) => ABIERTAS.includes(estado(c)));
 
   const ver = sp.ver ?? '';
@@ -73,7 +75,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
       : ver === 'cerradas' ? ['perdida', 'vencida'].includes(estado(c))
       : ABIERTAS.includes(estado(c)))
     .filter((c) => !sp.comercial || c.comercial_id === sp.comercial)
-    .filter((c) => !q || [codigoCotizacion(c), c.cliente?.razon_social, c.producto?.nombre, c.contacto].some((t) => t?.toLowerCase().includes(q)));
+    .filter((c) => !q || [codigoCotizacion(c), c.cliente?.razon_social, c.producto?.nombre, nombresProductos(c), c.contacto].some((t) => t?.toLowerCase().includes(q)));
 
   // Tarjetas
   const borradores = abiertas.filter((c) => estado(c) === 'borrador').length;
@@ -180,7 +182,9 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                 const nombre = c.cliente?.razon_social ?? '';
                 const codigo = codigoCotizacion(c, false);
                 const n = neto(c);
-                const bajoPiso = c.precio_piso != null && n < Number(c.precio_piso);
+                const varios = c.lineas.length > 1;
+                const bajoPiso = c.lineas.some((l) => l.precio_piso != null && netoLinea(l) < Number(l.precio_piso));
+                const pisoBajo = c.lineas.find((l) => l.precio_piso != null && netoLinea(l) < Number(l.precio_piso))?.precio_piso ?? c.precio_piso;
                 const plazo = c.vence_el ? dias(hoy, c.vence_el) : null;
                 const cerrada = e === 'perdida' || e === 'vencida';
                 const venceYa = e === 'enviada' && plazo != null && plazo <= 0;
@@ -199,25 +203,25 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                       </Link>
                     </td>
                     <td data-etiqueta="Producto y entrega">
-                      <span>{c.producto?.nombre ?? '—'} · {formatoToneladas(Number(c.toneladas))}
+                      <span>{c.producto?.nombre ?? '—'}{varios ? ` +${c.lineas.length - 1}` : ''} · {formatoToneladas(Number(c.toneladas))}
                         <span className="celda-destino sub-celda"><span className="incoterm">{c.incoterm}</span>
                           <span>{c.lugar?.nombre ?? '—'} · {c.despacho_desde ? `${formatoFecha(c.despacho_desde)} al ` : 'hasta '}{formatoFecha(c.despacho_hasta)}</span>
                         </span>
                       </span>
                     </td>
                     <td data-etiqueta="Precio">
-                      <span className={bajoPiso && e === 'pendiente_aprobacion' ? 'precio-bajo-piso' : undefined}>
-                        <strong>{dinero(n, c.moneda)} /t</strong>
-                        <span className="sub-celda">{bajoPiso && e === 'pendiente_aprobacion' ? `Bajo el piso (${Number(c.precio_piso).toLocaleString('es-BO')})`
-                          : c.descuentos.length > 0 ? 'Neto con descuentos' : dinero(n * Number(c.toneladas), c.moneda)}</span>
+                      <span className={bajoPiso ? 'precio-bajo-piso' : undefined}>
+                        <strong>{varios ? dinero(valor(c), c.moneda) : `${dinero(n, c.moneda)} /t`}</strong>
+                        <span className="sub-celda">{bajoPiso ? `Bajo el piso (${Number(pisoBajo).toLocaleString('es-BO')})${e !== 'pendiente_aprobacion' && c.autorizada_en ? ' · autorizado' : ''}`
+                          : varios ? `${c.lineas.length} productos` : c.lineas[0]?.descuentos.length ? 'Neto con descuentos' : dinero(valor(c), c.moneda)}</span>
                       </span>
                     </td>
                     <td data-etiqueta="Validez y seguimiento">
                       {e === 'aprobada' ? (
                         <span className="texto-aprobada"><strong>Aprobada el {formatoFecha(c.aprobada_en?.slice(0, 10) ?? '')}</strong>
-                          <span className="sub-celda">{c.pedido_id ? 'Pedido generado' : c.aprobacion_tipo === 'telefono' ? 'Aprobó por teléfono' : 'Con constancia'}</span></span>
+                          <span className="sub-celda">{c.pedido_id ? 'Pedido generado' : c.aprobacion_tipo === 'telefono' ? 'Aprobó por teléfono' : c.aprobacion_tipo === 'whatsapp' ? 'Aprobó por WhatsApp' : 'Con constancia'}</span></span>
                       ) : e === 'perdida' ? (
-                        <span>Motivo: {MOTIVOS_PERDIDA.find((m) => m.id === c.perdida_motivo)?.nombre.toLowerCase() ?? '—'}
+                        <span>Motivo: {nombreMotivoPerdida(c.perdida_motivo)?.toLowerCase() ?? '—'}
                           {c.perdida_detalle && <span className="sub-celda">{c.perdida_detalle}</span>}</span>
                       ) : e === 'vencida' ? (
                         <span>Venció el {formatoFecha(c.vence_el)}<span className="sub-celda">Cree una nueva versión para reactivarla</span></span>

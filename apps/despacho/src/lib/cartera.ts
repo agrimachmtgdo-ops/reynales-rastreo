@@ -14,6 +14,8 @@ export interface EnvioCartera {
   estado: string;
   camiones_necesarios: number | null;
   camiones: CamionDespacho[];
+  /** Último tramo previsto (2 con transbordo). */
+  tramos?: number;
 }
 
 export interface PedidoCartera {
@@ -28,6 +30,8 @@ export interface PedidoCartera {
   cliente: string;
   producto: string;
   destino: string;
+  /** Tolerancia ± % del pedido (contrato o cotización); sin dato, la general de 3 %. */
+  tolerancia_pct?: number | null;
   envios: EnvioCartera[];
 }
 
@@ -77,6 +81,10 @@ export interface CalculoPedido {
 
 const dias = (desde: string, hasta: string) => Math.round((Date.parse(hasta) - Date.parse(desde)) / 86_400_000);
 
+/** Tolerancia del pedido como fracción (0,03 = 3 %). */
+export const toleranciaDe = (p: { tolerancia_pct?: number | null }) =>
+  p.tolerancia_pct != null && Number.isFinite(Number(p.tolerancia_pct)) ? Number(p.tolerancia_pct) / 100 : TOLERANCIA;
+
 /** Días de aviso antes de la carga: si faltan camiones asignados, el envío queda en riesgo. */
 export const DIAS_AVISO_CARGA = 2;
 
@@ -89,13 +97,14 @@ const ddmm = (f: string) => formatoFecha(f).slice(0, 5);
  *  (c) su entrega cae después de la fecha límite del pedido.
  */
 export function calcularEnvio(e: EnvioCartera, pedido: PedidoCartera, hoy: string): CalculoEnvio {
-  const r = resumenDespacho(Number(e.toneladas), e.camiones_necesarios, e.camiones);
+  const r = resumenDespacho(Number(e.toneladas), e.camiones_necesarios, e.camiones, e.tramos ?? 1);
   const abierto = ABIERTO.has(e.estado);
   const saldo = e.estado === 'cumplido' || e.estado === 'cancelado' ? 0 : r.saldo;
-  const atrasado = abierto && saldo > r.programadas * TOLERANCIA && e.entrega_vigente < hoy;
+  const tol = toleranciaDe(pedido);
+  const atrasado = abierto && saldo > r.programadas * tol && e.entrega_vigente < hoy;
   const motivos: string[] = [];
   const carga = e.fecha_carga_planificada;
-  if (abierto && saldo > r.programadas * TOLERANCIA) {
+  if (abierto && saldo > r.programadas * tol) {
     if (carga && carga < hoy && r.camionesSalidos < r.camionesNecesarios) {
       motivos.push(`Carga del ${ddmm(carga)} atrasada: salieron ${r.camionesSalidos} de ${r.camionesNecesarios} camiones`);
     } else if (carga && carga >= hoy && carga <= sumarDias(hoy, DIAS_AVISO_CARGA) && r.camionesAsignados < r.camionesNecesarios) {
@@ -131,7 +140,8 @@ export function calcularPedido(p: PedidoCartera, hoy: string): CalculoPedido {
   const entregadas = envios.reduce((t, e) => t + e.entregadas, 0);
   const saldo = Math.max(0, pedidas - enviadas);
   const enviosAtrasados = envios.filter((e) => e.atrasado).length;
-  const vencido = !!p.entrega_hasta && p.entrega_hasta < hoy && saldo > pedidas * TOLERANCIA;
+  const tol = toleranciaDe(p);
+  const vencido = !!p.entrega_hasta && p.entrega_hasta < hoy && saldo > pedidas * tol;
   // (d) fecha límite vencida con saldo, más los motivos de cada envío.
   const riesgos = [
     ...(vencido ? [`Fecha límite vencida (${formatoFecha(p.entrega_hasta)}) con ${Math.round(saldo)} t por enviar`] : []),
@@ -139,7 +149,7 @@ export function calcularPedido(p: PedidoCartera, hoy: string): CalculoPedido {
   ];
   return {
     pedido: p, pedidas, programadas,
-    sinProgramar: Math.max(0, pedidas - programadas) > pedidas * TOLERANCIA ? pedidas - programadas : 0,
+    sinProgramar: Math.max(0, pedidas - programadas) > pedidas * tol ? pedidas - programadas : 0,
     enviadas, entregadas, enCamino: Math.max(0, enviadas - entregadas), saldo,
     avance: pedidas > 0 ? Math.min(1, enviadas / pedidas) : 0,
     atrasado: enviosAtrasados > 0 || vencido,

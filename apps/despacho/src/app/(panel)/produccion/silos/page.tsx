@@ -1,0 +1,144 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import CamposFirma from '@/app/planta/CamposFirma';
+import { kgTexto } from '@/lib/turnos';
+import { ESTADO_CONTEO, estadoSilo, kgConSigno, pctConSigno, repartoAjuste, textoSemanaConteo, type ConteoSemana } from '@/lib/conteoSilos';
+import { aprobarAjuste, pedirRecontar, registrarConteos } from './acciones';
+
+export const dynamic = 'force-dynamic';
+
+const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', timeZone: 'UTC' });
+
+/**
+ * Producción → Conteo de silos (diseño Subframe «Turnos T3a - conteo de silos»): conteo físico semanal de cada silo
+ * frente al saldo de sus lotes. Fuera de ±0,5 % producción aprueba el ajuste con motivo; se reparte del lote más nuevo al más antiguo.
+ */
+export default async function PaginaConteoSilos() {
+  const supabase = await crearClienteServidor();
+  const [{ data: permisos }, { data, error }, { data: jef }] = await Promise.all([
+    consultarPermisos(supabase),
+    supabase.rpc('conteo_silos', {}),
+    supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
+  ]);
+  if (!permisos.operaPlanta && !permisos.veBalance) redirect('/produccion');
+  const cabecera = (c?: ConteoSemana) => (
+    <div className="rp-cabecera rp-cabecera-fila">
+      <div>
+        <p className="rp-migas"><Link href="/produccion">Producción</Link> › <span>Conteo de silos</span></p>
+        <h1>Conteo de silos{c ? <> · {textoSemanaConteo(c.semana).split(' · ')[0]}</> : null}</h1>
+        <p className="rp-bajada">Cada lunes, en el primer turno, se mide cada silo y se compara con el saldo de sus lotes. Dentro de ±{c ? Number(c.tolerancia_pct).toLocaleString('es-BO') : '0,5'} % queda al día; fuera, producción aprueba el ajuste con un motivo.</p>
+      </div>
+      {c && <span className={`rp-pildora ${c.contados >= c.total ? 'verde' : 'oro'} cs-progreso`}>{c.contados} de {c.total} silos contados</span>}
+    </div>
+  );
+  if (error) {
+    const falta = error.code === 'PGRST202' || error.code === '42883';
+    return <section className="rp-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración del conteo de silos (20270501000100_conteo_silos_t3a.sql).' : error.message}</div></section>;
+  }
+  const c = data as ConteoSemana;
+  const jefes = (jef ?? []) as { id: string; nombre: string }[];
+  const sinContar = c.silos.filter((s) => ['sin_contar', 'recontar'].includes(estadoSilo(s)));
+  const porAprobar = c.silos.filter((s) => s.conteo?.estado === 'por_aprobar');
+  const editable = (s: (typeof c.silos)[number]) => permisos.operaPlanta && s.conteo?.estado !== 'aprobado';
+
+  return (
+    <section className="rp-pagina">
+      {cabecera(c)}
+      {sinContar.length > 0 && (
+        <div className="cs-aviso">
+          <strong>{sinContar.length === 1 ? 'Falta contar 1 silo' : `Faltan contar ${sinContar.length} silos`} esta semana</strong>
+          <span>{sinContar.map((s) => `${s.codigo}${s.conteo?.estado === 'recontar' ? ' (recontar)' : ''}`).join(', ')}. {textoSemanaConteo(c.semana)}.</span>
+        </div>
+      )}
+      <div className="cs-reja">
+        <div className="tarjeta cs-tarjeta">
+          <div className="bl-tabla-cabeza"><h2>Silos</h2><small>Escriba los kg medidos de cada silo y firme con el PIN del jefe de turno. Puede guardar unos ahora y otros después.</small></div>
+          {c.silos.length === 0 ? <p className="vacio-catalogo">No hay silos activos. Créelos en Catálogos → Planta.</p> : (
+            <FormularioAccion accion={registrarConteos} boton="Registrar conteo con PIN" clase="cs-formulario">
+              <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas cs-tabla">
+                <thead><tr><th>Silo</th><th className="num">Sistema</th><th className="num">Contado</th><th className="num">Diferencia</th><th>Estado</th></tr></thead>
+                <tbody>
+                  {c.silos.map((s) => {
+                    const est = estadoSilo(s);
+                    const co = s.conteo;
+                    return (
+                      <tr key={s.id} className={est === 'por_aprobar' ? 'cs-fila-ajuste' : undefined}>
+                        <td><strong>{s.codigo}</strong><small>{[s.nombre, s.producto].filter(Boolean).join(' · ') || s.tipo}{s.lotes.length ? ` · ${s.lotes.length} ${s.lotes.length === 1 ? 'lote' : 'lotes'}` : ' · sin lotes'}</small></td>
+                        <td data-etiqueta="Sistema" className="num">{kgTexto(Number(co?.kg_sistema ?? s.saldo_kg))}{co && Number(co.kg_sistema) !== Number(s.saldo_kg) ? <small>Hoy {kgTexto(Number(s.saldo_kg))}</small> : null}</td>
+                        <td data-etiqueta="Contado" className="num">
+                          {editable(s) ? (
+                            <>
+                              <input type="hidden" name="silo" value={s.id} />
+                              <label><span className="solo-lector">Kg contados de {s.codigo}</span>
+                                <input name={`kg_${s.id}`} inputMode="decimal" autoComplete="off" className="cs-kg"
+                                  placeholder={co && co.estado !== 'recontar' ? Math.round(Number(co.kg_contado)).toLocaleString('es-BO') : 'kg'} />
+                              </label>
+                              {co && co.estado !== 'recontar' && <small>Contado {kgTexto(Number(co.kg_contado))}</small>}
+                            </>
+                          ) : co ? kgTexto(Number(co.kg_contado)) : '—'}
+                        </td>
+                        <td data-etiqueta="Diferencia" className={`num ${est === 'por_aprobar' ? 'rojo' : ''}`}>
+                          {co && co.estado !== 'recontar' ? <>{pctConSigno(co.diferencia_pct)}<small>{kgConSigno(co.diferencia_kg)}</small></> : '—'}
+                        </td>
+                        <td data-etiqueta="Estado"><span className={`rp-pildora ${ESTADO_CONTEO[est].clase}`}>{ESTADO_CONTEO[est].texto}</span>
+                          {co?.recontar_nota && co.estado === 'recontar' ? <small>{co.recontar_nota}</small> : null}
+                          {co?.estado === 'aprobado' && co.motivo ? <small>{co.motivo}{co.aprobado_por ? ` · ${co.aprobado_por}` : ''}</small> : null}
+                          {co && co.estado !== 'aprobado' && co.jefe ? <small>Firmó {co.jefe}</small> : null}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table></div>
+              {permisos.operaPlanta && c.silos.some(editable) ? (
+                <div className="cs-firma">
+                  <CamposFirma jefes={jefes} />
+                  <label>Nota <small>(opcional)</small><input name="nota" maxLength={300} placeholder="Ej. medido con sonda" /></label>
+                </div>
+              ) : <p className="ayuda">Solo la planta, producción o el administrador registran el conteo.</p>}
+            </FormularioAccion>
+          )}
+        </div>
+
+        <aside className="cs-lateral">
+          {porAprobar.map((s) => {
+            const co = s.conteo!;
+            const reparto = repartoAjuste(s.lotes, Number(co.diferencia_kg));
+            return (
+              <div key={s.id} className="tarjeta cs-ajuste">
+                <h2>Ajuste por aprobar · {s.codigo}</h2>
+                <p className="cs-ajuste-cifra"><strong className="rojo">{kgConSigno(co.diferencia_kg)}</strong> <span>({pctConSigno(co.diferencia_pct)})</span></p>
+                <p className="ayuda">Contó {co.jefe ?? co.contado_por ?? '—'}{co.nota ? ` · ${co.nota}` : ''}. Se reparte del lote más nuevo al más antiguo:</p>
+                {reparto.length ? (
+                  <ul className="cs-reparto">
+                    {reparto.map((r) => <li key={r.id}><span>{r.codigo}</span><strong>{kgConSigno(r.kg)}</strong></li>)}
+                  </ul>
+                ) : <p className="ayuda oro">El silo no tiene lotes con saldo: {Number(co.diferencia_kg) > 0 ? 'registre la entrada como recepción o pida recontar.' : 'pida recontar.'}</p>}
+                {permisos.apruebaTurnos ? (
+                  <>
+                    <FormularioAccion accion={aprobarAjuste.bind(null, co.id)} boton="Aprobar ajuste" confirmar={`¿Aprobar el ajuste de ${kgConSigno(co.diferencia_kg)} en ${s.codigo}? Cambia el saldo de los lotes.`}>
+                      <label>Motivo<input name="motivo" required minLength={3} maxLength={300} placeholder="Ej. humedad perdida en el secado" /></label>
+                    </FormularioAccion>
+                    <FormularioAccion accion={pedirRecontar.bind(null, co.id)} boton="Pedir recontar" claseBoton="boton secundario">
+                      <label>Nota para la planta <small>(opcional)</small><input name="nota_recontar" maxLength={300} /></label>
+                    </FormularioAccion>
+                  </>
+                ) : <p className="ayuda">Producción o el administrador aprueban el ajuste.</p>}
+              </div>
+            );
+          })}
+          <div className="tarjeta cs-balance">
+            <h2>En el balance de la semana</h2>
+            <div className="cs-balance-fila"><span>Ajuste de inventario</span><strong className={Number(c.ajuste_kg) < 0 ? 'rojo' : undefined}>{kgConSigno(c.ajuste_kg)}</strong></div>
+            <div className="cs-balance-fila"><span>Silos contados</span><strong>{c.contados} de {c.total}</strong></div>
+            <div className="cs-balance-fila"><span>Ajustes por aprobar</span><strong className={c.por_aprobar ? 'oro' : undefined}>{c.por_aprobar}</strong></div>
+            <p className="ayuda">Semana del {fechaCorta(c.semana)} al {fechaCorta(c.hasta)}. El ajuste sale como línea propia en el balance oficial de la semana.</p>
+            {permisos.veBalance && <Link className="boton secundario boton-chico" href="/produccion/balance?vista=semana">Ver balance de la semana</Link>}
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+}

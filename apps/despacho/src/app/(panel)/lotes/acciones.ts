@@ -69,23 +69,74 @@ export async function corregirLote(loteId: string, _: Resultado | null, f: FormD
   return { ok: true, mensaje: 'Datos del lote corregidos.' };
 }
 
-/** Ajuste de inventario con motivo: entra (+) o sale (−) una cantidad. */
+const kgTexto = (kg: number) => `${Math.abs(kg).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`;
+type RespuestaAjuste = { estado: 'aplicado' | 'pendiente'; kg: number; limite_kg?: number } | null;
+
+/**
+ * Ajuste de inventario con motivo (L1): sumar solo por conteo físico o reproceso; sobre el límite del lote
+ * (1.000 kg o 2 %) queda pendiente de aprobación de gerencia o del administrador.
+ */
 export async function ajustarLote(loteId: string, granel: boolean, _: Resultado | null, f: FormData): Promise<Resultado> {
   const cantidad = numero(f, 'cantidad');
   if (cantidad === null || Number.isNaN(cantidad) || cantidad <= 0) {
     return { ok: false, mensaje: 'Escriba la cantidad del ajuste.', campo: 'cantidad', errorCampo: 'Un número mayor que cero.' };
   }
   const motivo = texto(f, 'motivo');
-  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Explique el motivo del ajuste.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  if (!motivo || motivo.length < 10) return { ok: false, mensaje: 'Explique el motivo del ajuste.', campo: 'motivo', errorCampo: 'Al menos 10 letras.' };
   const signo = f.get('sentido') === 'entra' ? 1 : -1;
+  const tipo = texto(f, 'motivo_tipo');
+  if (signo > 0 && tipo !== 'conteo' && tipo !== 'reproceso') {
+    return { ok: false, mensaje: 'Solo un conteo físico o un reproceso pueden sumar al saldo. Si un registro quedó mal, use «Corregir» en ese movimiento.', campo: 'motivo_tipo', errorCampo: 'Elija Conteo físico o Reproceso.' };
+  }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('ajustar_lote', {
-    p_lote: loteId, p_cantidad: signo * cantidad, p_motivo_tipo: texto(f, 'motivo_tipo'), p_motivo: motivo,
+  const { data, error } = await supabase.rpc('ajustar_lote', {
+    p_lote: loteId, p_cantidad: signo * cantidad, p_motivo_tipo: tipo, p_motivo: motivo,
   });
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath('/lotes', 'layout');
+  const r = data as RespuestaAjuste;
+  if (r?.estado === 'pendiente') {
+    return { ok: true, mensaje: `Supera el límite de este lote (${kgTexto(r.limite_kg ?? 0)}): quedó pendiente de aprobación de gerencia o del administrador. El saldo no cambia hasta entonces.` };
+  }
   const que = granel ? `${cantidad.toLocaleString('es-BO')} kg` : `${cantidad.toLocaleString('es-BO')} ${cantidad === 1 ? 'unidad' : 'unidades'}`;
   return { ok: true, mensaje: `Ajuste guardado: ${signo > 0 ? 'entraron' : 'salieron'} ${que}.` };
+}
+
+/** L1: anula un ajuste o un inventario inicial con un movimiento contrario enlazado (no se borra nada). */
+export async function corregirMovimiento(movimientoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 10) return { ok: false, mensaje: 'Explique por qué se corrige.', campo: 'motivo', errorCampo: 'Al menos 10 letras.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('corregir_movimiento_lote', { p_movimiento: movimientoId, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/lotes', 'layout');
+  const r = data as RespuestaAjuste;
+  if (r?.estado === 'pendiente') {
+    return { ok: true, mensaje: `La corrección supera el límite del lote (${kgTexto(r.limite_kg ?? 0)}): quedó pendiente de aprobación.` };
+  }
+  return { ok: true, mensaje: `Movimiento corregido: ${r && r.kg > 0 ? 'volvieron' : 'salieron'} ${kgTexto(r?.kg ?? 0)} al saldo.` };
+}
+
+/** GERENCIA O ADMINISTRADOR: aprueba un ajuste o una corrección pendiente; recién ahí mueve el saldo. */
+export async function aprobarAjusteLote(solicitudId: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('aprobar_ajuste_lote', { p_solicitud: solicitudId });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/lotes', 'layout');
+  revalidatePath('/pendientes');
+  return { ok: true, mensaje: 'Aprobado: el saldo del lote ya cambió.' };
+}
+
+/** GERENCIA O ADMINISTRADOR: rechaza con motivo; el saldo no cambia. */
+export async function rechazarAjusteLote(solicitudId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const nota = texto(f, 'nota');
+  if (!nota || nota.length < 5) return { ok: false, mensaje: 'Escriba por qué se rechaza.', campo: 'nota', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('rechazar_ajuste_lote', { p_solicitud: solicitudId, p_nota: nota });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/lotes', 'layout');
+  revalidatePath('/pendientes');
+  return { ok: true, mensaje: 'Rechazado. El saldo no cambia.' };
 }
 
 /** Prueba de rojo fenol (las fotos ya están subidas en calidad/<lote>/). */
@@ -134,14 +185,23 @@ export async function registrarAnalisis(loteId: string, tipo: 'planta' | 'labora
   return { ok: true, mensaje: 'Guardado: todos los valores están dentro de límite.' };
 }
 
-/** Liberar o retener el lote. */
+/** L4: la nave elegida con un toque o escrita en «Otra…». */
+const naveElegida = (f: FormData) => (texto(f, 'nave') === '__otra' ? texto(f, 'nave_otra') : texto(f, 'nave'));
+
+const errorDecision = (mensaje: string): Resultado => {
+  const campo = /nave/i.test(mensaje) ? 'nave' : /motivo/i.test(mensaje) ? 'motivo' : undefined;
+  return { ok: false, mensaje, campo, errorCampo: campo === 'nave' ? 'Elija la nave.' : campo ? 'Escriba el motivo.' : undefined };
+};
+
+/** Liberar (con nave, L4) o retener el lote. */
 export async function decidirLote(loteId: string, decision: 'liberar' | 'retener', _: Resultado | null, f: FormData): Promise<Resultado> {
   const motivo = texto(f, 'motivo');
+  const nave = naveElegida(f);
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('decidir_lote', { p_lote: loteId, p_decision: decision, p_motivo: motivo });
-  if (error) return { ok: false, mensaje: error.message, campo: /motivo/i.test(error.message) ? 'motivo' : undefined, errorCampo: /motivo/i.test(error.message) ? 'Escriba el motivo.' : undefined };
+  const { error } = await supabase.rpc('decidir_lote', { p_lote: loteId, p_decision: decision, p_motivo: motivo, p_nave: decision === 'liberar' ? nave : null });
+  if (error) return errorDecision(error.message);
   revalidatePath('/lotes', 'layout');
-  return { ok: true, mensaje: decision === 'liberar' ? 'Lote liberado: ya se puede cargar.' : 'Lote retenido. No se debe cargar hasta liberarlo.' };
+  return { ok: true, mensaje: decision === 'liberar' ? `Lote liberado${nave ? ` en ${nave}` : ''}: ya se puede cargar.` : 'Lote retenido. No se debe cargar hasta liberarlo.' };
 }
 
 /** Fase 2b: pasa el lote a otra clase de tamaño de su familia (y, si se pide, lo libera en el mismo paso). */
@@ -149,8 +209,10 @@ export async function reclasificarLote(loteId: string, liberar: boolean, _: Resu
   const productoId = texto(f, 'producto_id');
   if (!productoId) return { ok: false, mensaje: 'Elija la clase a la que pasa el lote.', campo: 'producto_id', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('reclasificar_lote', { p_lote: loteId, p_producto: productoId, p_motivo: texto(f, 'motivo'), p_liberar: liberar });
-  if (error) return { ok: false, mensaje: error.message, campo: /motivo/i.test(error.message) ? 'motivo' : undefined, errorCampo: /motivo/i.test(error.message) ? 'Escriba el motivo.' : undefined };
+  const { error } = await supabase.rpc('reclasificar_lote', {
+    p_lote: loteId, p_producto: productoId, p_motivo: texto(f, 'motivo'), p_liberar: liberar, p_nave: liberar ? naveElegida(f) : null,
+  });
+  if (error) return errorDecision(error.message);
   revalidatePath('/lotes', 'layout');
   return { ok: true, mensaje: liberar ? 'Lote reclasificado y liberado: ya se puede cargar.' : 'Lote reclasificado. El número de lote no cambia.' };
 }

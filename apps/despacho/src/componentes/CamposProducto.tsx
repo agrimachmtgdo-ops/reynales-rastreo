@@ -1,5 +1,11 @@
 import { Req } from './Obligatorio';
 
+/** Clase de material (control de producción): solo los terminados se ofrecen en pedidos. */
+export const TIPOS_MATERIAL: [string, string][] = [
+  ['terminado', 'Producto terminado (se vende)'], ['materia_prima', 'Materia prima (soya que entra)'],
+  ['aditivo', 'Aditivo o insumo'], ['en_proceso', 'En proceso'], ['subproducto', 'Subproducto'], ['merma', 'Merma'],
+];
+
 /** Presentaciones habituales de Reynales; «Otra» permite escribir una distinta. */
 export const PRESENTACIONES = ['Sacos de 50 kg', 'Sacos de 40 kg', 'Big bag de 1.200 kg', 'Granel'];
 /** Valor del botón «Otra»: la acción toma entonces el texto de presentacion_otra. */
@@ -38,6 +44,12 @@ export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { 
             </select>
             <span className="ayuda-campo" id={`ayuda-base${sufijo}`}>Ej. «Soya en grano C-1» es variante de «Soya en grano»: sus lotes cuentan para los pedidos de Soya en grano en Lotes, en el plan de producción y al cargar en Almacén.</span>
           </label>
+          <label><span className="etiqueta-campo">Tipo de material</span>
+            <select name="tipo_material" defaultValue={v(f, 'tipo_material') ?? 'terminado'} aria-describedby={`ayuda-tipo${sufijo}`}>
+              {TIPOS_MATERIAL.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+            </select>
+            <span className="ayuda-campo" id={`ayuda-tipo${sufijo}`}>Para el control de producción. Lo que se vende es «Producto terminado».</span>
+          </label>
         </div>
       </fieldset>
       <fieldset className="seccion-form" aria-labelledby={`sec-pres${sufijo}`}>
@@ -61,6 +73,10 @@ export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { 
             <input name="presentacion_otra" className="campo-otra" maxLength={60} aria-label="Otra presentación"
               placeholder="Otra presentación (ej. Sacos de 25 kg)" defaultValue={otra} />
           </div>
+          <label><span className="etiqueta-campo">Nombre en documentos</span>
+            <input name="nombre_documentos" maxLength={120} placeholder="Ej. Harina integral de soya (Glycine max)" defaultValue={v(f, 'nombre_documentos')} aria-describedby={`ayuda-nombre-doc${sufijo}`} />
+            <span className="ayuda-campo" id={`ayuda-nombre-doc${sufijo}`}>Opcional: nombre completo en la proforma y el contrato. Vacío: sale el nombre corto.</span>
+          </label>
           <label className="campo-partida"><span className="etiqueta-campo">Partida arancelaria (NANDINA)</span>
             <input name="partida_arancelaria" inputMode="decimal" maxLength={14} placeholder="Ej. 1101.00.00" pattern="[0-9.]{4,14}" defaultValue={v(f, 'partida_arancelaria')} aria-describedby={`ayuda-partida${sufijo}`} />
             <span className="ayuda-campo" id={`ayuda-partida${sufijo}`}>Opcional: solo números y puntos. Se usa en el DEX y en la factura de exportación.</span>
@@ -79,7 +95,7 @@ export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { 
           </label>
           <label><span className="etiqueta-campo">Prefijo del lote</span>
             <input name="prefijo_lote" maxLength={6} pattern="[A-Za-z]{1,6}" placeholder="Ej. HI" autoComplete="off" defaultValue={v(f, 'prefijo_lote')} aria-describedby={`ayuda-prefijo${sufijo}`} />
-            <span className="ayuda-campo" id={`ayuda-prefijo${sufijo}`}>Letras con que empieza el número sugerido (HI-0112-01). Vacío: las iniciales del nombre.</span>
+            <span className="ayuda-campo" id={`ayuda-prefijo${sufijo}`}>Letras con que empieza el número sugerido (HI-261201-01: año, mes y día). Vacío: las iniciales del nombre.</span>
           </label>
         </div>
       </fieldset>

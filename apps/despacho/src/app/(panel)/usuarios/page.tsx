@@ -6,7 +6,8 @@ import { formatoHora } from '@/lib/tipos';
 import { nombrePerfiles, PERFILES } from '@/lib/perfiles';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { obtenerEnlaceApp, obtenerEnlaceAppIos } from '@/lib/enlaceApp';
-import { fijarEnlaceApp, fijarEnlaceAppIos, guardarPersonal, registrarPersonal } from './acciones';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { fijarEnlaceApp, fijarEnlaceAppIos, guardarPersonal, reasignarCartera, registrarPersonal } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +45,7 @@ export default async function PaginaUsuarios({ searchParams }: { searchParams: P
   const [{ data, error }, app, appIos] = await Promise.all([supabase.rpc('listar_personal'), obtenerEnlaceApp(), obtenerEnlaceAppIos()]);
   const personas = (data ?? []) as Persona[];
   const editando = sp.editar ? personas.find((p) => p.id === sp.editar) : undefined;
+  const otrosComerciales = personas.filter((p) => p.activo && perfilesDe(p).includes('comercial') && p.id !== editando?.id);
 
   return (
     <>
@@ -66,7 +68,22 @@ export default async function PaginaUsuarios({ searchParams }: { searchParams: P
             <label className="casilla"><input type="checkbox" name="activo" defaultChecked={editando.activo} /> Activo (puede entrar al panel)</label>
           </FormularioCatalogo>
           {editando.clientes_asignados > 0 && (
-            <p className="ayuda">Tiene {editando.clientes_asignados} cliente(s) asignado(s). Si le quita el perfil comercial o la desactiva, esos clientes quedan sin comercial.</p>
+            <div className="reasignar-cartera" id="reasignar-cartera">
+              <h3>Reasignar cartera</h3>
+              <p className="ayuda">Tiene {editando.clientes_asignados === 1 ? '1 cliente asignado' : `${editando.clientes_asignados} clientes asignados`}. Antes de quitarle el perfil comercial o desactivarla, pase sus clientes a otro comercial: sus pedidos abiertos van con ellos.</p>
+              {otrosComerciales.length > 0 ? (
+                <FormularioAccion accion={reasignarCartera.bind(null, editando.id)} boton="Reasignar cartera"
+                  confirmar={`¿Pasar los clientes de ${editando.nombre} al comercial elegido?`}>
+                  <label>Pasar sus clientes a <Req />
+                    <select name="a" required defaultValue=""><option value="" disabled>Elija un comercial…</option>
+                      {otrosComerciales.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                    </select>
+                  </label>
+                </FormularioAccion>
+              ) : (
+                <p className="ayuda">No hay otro comercial activo. Dé el perfil comercial a otra persona primero.</p>
+              )}
+            </div>
           )}
         </section>
       )}

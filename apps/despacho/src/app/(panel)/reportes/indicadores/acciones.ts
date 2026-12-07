@@ -67,3 +67,23 @@ export async function fijarMetasAdopcion(_: Resultado | null, f: FormData): Prom
   revalidatePath('/reportes', 'layout');
   return { ok: true, mensaje: 'Metas del piloto guardadas.' };
 }
+
+/** RR1 · Metas de los reportes de recepciones (solo el administrador). */
+export async function fijarMetasRecepcion(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const grado = numero(f, 'grado');
+  const rechazos = numero(f, 'rechazos');
+  const condicion = numero(f, 'condicion');
+  const planta = numero(f, 'planta');
+  if (!Number.isFinite(grado) || grado < 50 || grado > 100) return { ok: false, mensaje: 'Grado promedio: entre 50 y 100.', campo: 'grado', errorCampo: 'Entre 50 y 100.' };
+  if (!Number.isFinite(rechazos) || rechazos < 0 || rechazos > 100) return { ok: false, mensaje: 'Rechazos: entre 0 y 100 %.', campo: 'rechazos', errorCampo: 'Entre 0 y 100.' };
+  if (!Number.isFinite(condicion) || condicion < 0 || condicion > 100) return { ok: false, mensaje: 'Aceptados con condición: entre 0 y 100 %.', campo: 'condicion', errorCampo: 'Entre 0 y 100.' };
+  if (!Number.isFinite(planta) || planta < 5 || planta > 1440) return { ok: false, mensaje: 'Tiempo en planta: entre 5 y 1.440 minutos.', campo: 'planta', errorCampo: 'Entre 5 y 1.440.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_metas_recepcion', { p_grado: grado, p_rechazos: rechazos, p_condicion: condicion, p_planta_min: planta });
+  if (error) {
+    const falta = error.message.includes('Could not find the function');
+    return { ok: false, mensaje: falta ? 'Falta aplicar la migración de metas de recepción en Supabase.' : error.message };
+  }
+  revalidatePath('/reportes', 'layout');
+  return { ok: true, mensaje: 'Metas de recepción guardadas.' };
+}

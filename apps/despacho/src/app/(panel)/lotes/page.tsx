@@ -2,16 +2,21 @@ import Link from 'next/link';
 import { minutosSinPrueba } from '@/lib/calidad';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { fijarBloqueoLotes } from './acciones';
+import PestanasLotes from './PestanasLotes';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
-import { buscarLote } from '@/lib/lotesServidor';
-import { cantidadLote, formatoKg, nombrePresentacion } from '@/lib/lotes';
-import { formatoHora } from '@/lib/tipos';
+import type { FilaLote } from '@/lib/lotesServidor';
+import { buscarDestinos } from '@/lib/lotesServidor';
+import {
+  agruparDestinos, agruparPorProducto, calibreDe, coincideLote, haceTexto, normalizarBusqueda, resumenMovimientos, textoMovimiento, textoOrigen, textoSubtotal,
+  type MovimientoInventario, type TurnoOrigen,
+} from '@/lib/inventarioLotes';
+import { formatoKg, nombrePresentacion } from '@/lib/lotes';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import {
   AVISO_VENCIMIENTO_DIAS, claseEstadoLote, coberturaPrograma, mapaBase, nombreEstadoLote, ordenarFefo, resumenInventario, saldoTexto, situacionVencimiento,
-  toneladas, type LoteProducido,
+  MOTIVOS_AJUSTE, TIPOS_MOVIMIENTO, toneladas, type LoteProducido,
 } from '@/lib/lotesProducidos';
 
 const sumarDiasIso = (d: string, n: number) => {
@@ -34,21 +39,24 @@ type Vista = keyof typeof VISTAS;
 
 const fecha = (d: string | null) => (d ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '—');
 
-/** Inventario de lotes producidos (Fase B1) y búsqueda de a dónde fue un lote. */
 /** «03/12» a partir de «2026-12-03». */
 const fechaCorta = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
+type LoteFila = LoteProducido & { turno_id: string | null; producto: { nombre: string; clase_tamano: string | null } | null; turno: TurnoOrigen | null };
+
+/** Inventario de lotes producidos (Fase B1, renovado en L3) y búsqueda de a dónde fue un lote. */
 export default async function PaginaLotes({ searchParams }: { searchParams: Promise<{ q?: string; ver?: string; producto?: string }> }) {
-  const { q = '', ver: verTexto, producto } = await searchParams;
+  const { q: qTexto = '', ver: verTexto, producto } = await searchParams;
+  const q = qTexto.trim();
   const ver: Vista = verTexto && verTexto in VISTAS ? (verTexto as Vista) : 'disponibles';
   const supabase = await crearClienteServidor();
   const hasta = sumarDiasIso(hoyBolivia(), 7);
-  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }, { data: envios }, { data: cfgBloqueo }, { data: familias }] = await Promise.all([
+  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }, { data: envios }, { data: cfgBloqueo }, { data: familias }, { data: historicos }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
-      .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos, saldo_unidades, saldo_kg, observaciones, creado_en, producto:productos(nombre)')
+      .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos, saldo_unidades, saldo_kg, observaciones, creado_en, turno_id, producto:productos(nombre, clase_tamano), turno:turnos_planta(fecha, turno:turnos_plantilla(nombre), linea:lineas_planta(nombre))').eq('clase', 'terminado')
       .order('fecha_produccion', { ascending: false }).limit(2000),
-    supabase.from('productos').select('id, nombre, control_rojo_fenol, intervalo_rojo_fenol_min').eq('activo', true).order('nombre'),
+    supabase.from('productos').select('id, nombre, control_rojo_fenol, intervalo_rojo_fenol_min').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_aviso_vencimiento_dias').maybeSingle(),
     supabase.from('pruebas_rojo_fenol').select('lote_id, creado_en, lote:lotes_producidos!inner(estado)')
       .eq('lote.estado', 'en_produccion').order('creado_en', { ascending: false }).limit(2000),
@@ -59,19 +67,20 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
     supabase.from('configuracion').select('valor').eq('clave', 'lotes_bloquear_no_liberado').maybeSingle(),
     // Plan de producción P0: las variantes (Soya en grano C-1) cuentan para su producto base.
     supabase.from('productos').select('id, producto_base_id'),
+    // L3: cargas anteriores al módulo, con código escrito a mano y sin lote del inventario.
+    supabase.from('cargas_lote').select('lote').is('lote_producido_id', null).limit(200),
   ]);
   // Última prueba de rojo fenol por lote en producción, para avisar si pasó el intervalo (B2).
   const ultimaPrueba = new Map<string, string>();
   for (const p of (pruebasRf ?? []) as { lote_id: string; creado_en: string }[]) if (!ultimaPrueba.has(p.lote_id)) ultimaPrueba.set(p.lote_id, p.creado_en);
   const intervaloRf = new Map((productos ?? []).filter((p) => p.control_rojo_fenol).map((p) => [p.id, Number(p.intervalo_rojo_fenol_min) || 120]));
-  const faltaRojoFenol = (l: LoteProducido) => {
+  const faltaRojoFenol = (l: Pick<LoteProducido, 'id' | 'producto_id' | 'estado' | 'creado_en'>) => {
     const intervalo = intervaloRf.get(l.producto_id);
     return intervalo != null && l.estado === 'en_produccion' && minutosSinPrueba(ultimaPrueba.get(l.id) ?? null, l.creado_en) > intervalo;
   };
   const aviso = Number(config?.valor) > 0 ? Number(config?.valor) : AVISO_VENCIMIENTO_DIAS;
   const hoy = hoyBolivia();
-  const todos = ((filas ?? []) as unknown as LoteProducido[]).filter((l) => !producto || l.producto_id === producto || (familias ?? []).some((f) => f.id === l.producto_id && f.producto_base_id === producto));
-  const r = resumenInventario(todos, hoy, aviso);
+  const todos = ((filas ?? []) as unknown as LoteFila[]).filter((l) => !producto || l.producto_id === producto || (familias ?? []).some((f) => f.id === l.producto_id && f.producto_base_id === producto));
   const baseDe = mapaBase((familias ?? []) as { id: string; producto_base_id: string | null }[]);
   type EnvioProg = { toneladas: number; fecha_carga_planificada: string | null; pedido: { producto_id: string | null; entrega_hasta: string | null } | null;
     misiones: { etapa: string; asignaciones: { tramo: number | null; kg_lotes: number | null; etapa: string }[] }[] };
@@ -97,39 +106,152 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
     por_vencer: (l) => Number(l.saldo_kg) > 0 && ['por_vencer', 'vencido'].includes(situacionVencimiento(l.vence, hoy, aviso)?.tipo ?? ''),
     agotados: (l) => Number(l.saldo_kg) <= 0,
   };
-  const cuenta = (v: Vista) => todos.filter(filtro[v]).length;
-  const visibles = ver === 'agotados' ? todos.filter(filtro.agotados) : ordenarFefo(todos.filter(filtro[ver]));
+  // L3: el buscador de arriba filtra la tabla por número de lote, o por los lotes que fueron al cliente o placa buscados.
+  const destinos = q.length >= 2 ? await buscarDestinos(q) : { filas: [] as FilaLote[], error: null, por: 'lote' as const };
+  const codigosDestino = new Set(destinos.filas.map((f) => f.lote.toUpperCase()));
+  const buscados = q ? todos.filter((l) => coincideLote(l.codigo, q, codigosDestino)) : todos;
+  const cuenta = (v: Vista) => buscados.filter(filtro[v]).length;
+  const kgDe = (v: Vista) => buscados.filter(filtro[v]).reduce((t, l) => t + Number(l.saldo_kg), 0);
+  const visibles = ver === 'agotados' ? buscados.filter(filtro.agotados) : ordenarFefo(buscados.filter(filtro[ver]));
+  const grupos = agruparPorProducto(visibles);
+  // Último movimiento y ajustes de la semana de los lotes que se muestran.
+  const ids = visibles.slice(0, 300).map((l) => l.id);
+  const { data: movs } = ids.length
+    ? await supabase.from('movimientos_lote')
+      .select('lote_id, tipo, motivo_tipo, unidades, kg, creado_en, asignacion:asignaciones(mision:misiones(codigo))')
+      .in('lote_id', ids).order('creado_en', { ascending: false }).limit(3000)
+    : { data: [] };
+  const ahora = Date.now();
+  const ultimos = resumenMovimientos((movs ?? []) as unknown as MovimientoInventario[], ahora);
   const enlace = (cambios: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    const datos = { producto, ver: ver === 'disponibles' ? undefined : ver, ...cambios };
+    const datos = { q: q || undefined, producto, ver: ver === 'disponibles' ? undefined : ver, ...cambios };
     for (const [k, v] of Object.entries(datos)) if (v) p.set(k, v);
     const s = p.toString();
     return s ? `/lotes?${s}` : '/lotes';
   };
   const exportar = `/lotes/inventario/exportar${producto ? `?producto=${producto}` : ''}`;
 
+  const rb = resumenInventario(buscados, hoy, aviso);
+  const tarjetas: { vista: Vista; titulo: string; cifra: string; tono?: string; detalle: string }[] = [
+    { vista: 'liberados', titulo: 'Liberado disponible', cifra: toneladas(rb.liberadoKg), tono: 'verde', detalle: `${cuenta('liberados')} ${cuenta('liberados') === 1 ? 'lote' : 'lotes'}` },
+    { vista: 'en_proceso', titulo: 'En producción o análisis', cifra: toneladas(rb.enProcesoKg), detalle: `${cuenta('en_proceso')} ${cuenta('en_proceso') === 1 ? 'lote' : 'lotes'}` },
+    { vista: 'retenidos', titulo: 'Retenido', cifra: toneladas(rb.retenidoKg), tono: rb.retenidoKg > 0 ? 'rojo' : undefined, detalle: cuenta('retenidos') ? `${cuenta('retenidos')} ${cuenta('retenidos') === 1 ? 'lote' : 'lotes'}` : 'ningún lote' },
+    { vista: 'por_vencer', titulo: `Por vencer (${aviso} días)`, cifra: String(rb.porVencer + rb.vencidos), tono: rb.porVencer + rb.vencidos > 0 ? 'ambar' : undefined, detalle: rb.vencidos > 0 ? `${rb.vencidos} vencido${rb.vencidos === 1 ? '' : 's'}` : 'ninguno vencido' },
+  ];
+  const sinNave = visibles.filter((l) => l.presentacion !== 'granel' && !l.nave?.trim() && Number(l.saldo_kg) > 0).length;
+
   return (
     <section className="tarjeta pagina-lotes">
       <div className="almacen-cabecera">
         <div>
           <h1>Lotes</h1>
-          <p>Inventario de lotes producidos con su saldo. Primero el que vence antes.</p>
+          <p>Inventario de producto terminado: saldo, calidad, vencimiento y último movimiento. Primero el que vence antes.</p>
         </div>
         <div className="acciones-lotes no-imprimir">
-          <Link className="boton secundario" href="/lotes/plantillas">Plantillas de análisis</Link>
           {conSaldo.length > 0 && <a className="boton secundario" href={exportar}>Excel</a>}
           {permisos.registraLotes && <Link className="boton" href={`/lotes/nuevo${producto ? `?producto=${producto}` : ''}`}>Nuevo lote</Link>}
         </div>
       </div>
 
+      <PestanasLotes activa="inventario" />
+
+      <form method="get" action="/lotes" className="buscador-lotes no-imprimir" role="search">
+        {ver !== 'disponibles' && <input type="hidden" name="ver" value={ver} />}
+        <label className="buscador-lotes-texto"><span className="solo-lector">Buscar</span>
+          <input name="q" defaultValue={q} placeholder="Buscar lote, cliente o placa · Ej. SG-0112-01" autoComplete="off" />
+        </label>
+        {(productos ?? []).length > 1 && (
+          <label><span className="solo-lector">Producto</span>
+            <select name="producto" defaultValue={producto ?? ''}>
+              <option value="">Todos los productos</option>
+              {(productos ?? []).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            </select>
+          </label>
+        )}
+        <button className="boton">Buscar</button>
+        {(q || producto) && <Link href={ver === 'disponibles' ? '/lotes' : `/lotes?ver=${ver}`} className="enlace-cancelar">Limpiar</Link>}
+      </form>
+
       {error && <div className="mensaje-error">No se pudo leer el inventario: {error.message}</div>}
 
-      <dl className="resumen-dia resumen-inventario" aria-label="Resumen del inventario">
-        <div><dt>Liberado disponible</dt><dd>{toneladas(r.liberadoKg)}</dd></div>
-        <div><dt>En producción o análisis</dt><dd>{toneladas(r.enProcesoKg)}</dd></div>
-        <div><dt>Retenido</dt><dd className={r.retenidoKg > 0 ? 'cifra-roja' : undefined}>{toneladas(r.retenidoKg)}</dd></div>
-        <div><dt>Por vencer ({aviso} días)</dt><dd className={r.porVencer + r.vencidos > 0 ? 'cifra-ambar' : undefined}>{r.porVencer}{r.vencidos > 0 && <small> · {r.vencidos} vencido{r.vencidos === 1 ? '' : 's'}</small>}</dd></div>
-      </dl>
+      <nav className="tarjetas-lotes" aria-label="Resumen del inventario: toque para filtrar">
+        {tarjetas.map((t) => {
+          const activa = ver === t.vista;
+          return (
+            <Link key={t.vista} href={enlace({ ver: activa ? undefined : t.vista })} className={`tarjeta-lote-filtro${activa ? ' activa' : ''}`} aria-current={activa ? 'page' : undefined}>
+              <span className="tl-titulo">{t.titulo}</span>
+              <strong className={t.tono ? `tl-cifra tl-${t.tono}` : 'tl-cifra'}>{t.cifra}</strong>
+              <span className="tl-detalle">{t.detalle} · {activa ? 'toque para ver todos' : 'toque para ver solo estos'}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <p className="vistas-lotes no-imprimir">
+        Mostrando: <strong>{VISTAS[ver]}</strong>{q && <> que coinciden con «{q}»</>} · {visibles.length} {visibles.length === 1 ? 'lote' : 'lotes'}
+        {ver !== 'disponibles' && <> · <Link href={enlace({ ver: undefined })}>Ver todos con saldo ({cuenta('disponibles')})</Link></>}
+        {ver !== 'agotados' && cuenta('agotados') > 0 && <> · <Link href={enlace({ ver: 'agotados' })}>Agotados ({cuenta('agotados')})</Link></>}
+        {sinNave > 0 && <> · <span className="texto-rojo">{sinNave} sin nave</span></>}
+        <span className="solo-lector"> · {formatoKg(kgDe(ver))}</span>
+      </p>
+
+      {todos.length === 0 && !error ? (
+        <div className="vacio-almacen">
+          <p><strong>Aún no hay lotes registrados.</strong></p>
+          <p>El día de arranque, registre los lotes que hay en bodega con su saldo actual marcando «Inventario inicial». Desde ahí, producción registra cada lote nuevo.</p>
+          {permisos.registraLotes && <Link className="boton" href="/lotes/nuevo?inicial=1">Registrar inventario inicial</Link>}
+        </div>
+      ) : visibles.length === 0 ? (
+        <p className="vacio-almacen">{q ? `Ningún lote de «${VISTAS[ver]}» coincide con «${q}».` : `No hay lotes en «${VISTAS[ver]}».`}</p>
+      ) : (
+        <div className="tabla-desplazable">
+          <table className="tabla-tarjetas tabla-pedidos tabla-inventario tabla-inventario-l3">
+            <thead><tr><th>Lote · calibre · nave</th><th>Origen</th><th>Calidad</th><th>Vence</th><th>Último movimiento</th><th className="num">Saldo</th></tr></thead>
+            {grupos.map((g) => (
+              <tbody key={g.producto_id}>
+                <tr className="fila-grupo-producto">
+                  <th scope="rowgroup" colSpan={3}>{g.nombre}</th>
+                  <td colSpan={3} className="num">{textoSubtotal(g)}</td>
+                </tr>
+                {g.lotes.map((l) => {
+                  const v = situacionVencimiento(l.vence, hoy, aviso);
+                  const calibre = l.producto?.clase_tamano ?? calibreDe(l.producto?.nombre);
+                  const mov = ultimos.get(l.id);
+                  const faltaNave = l.presentacion !== 'granel' && !l.nave?.trim();
+                  return (
+                    <tr key={l.id}>
+                      <td data-etiqueta="Lote">
+                        <Link href={`/lotes/${l.id}`}><strong>{l.codigo}{calibre ? ` · ${calibre}` : ''}</strong></Link>
+                        <div className={faltaNave ? 'detalle texto-rojo' : 'detalle'}>
+                          {nombrePresentacion(l.presentacion)}{l.presentacion !== 'granel' && (faltaNave ? ' · Sin nave' : ` · ${l.nave}`)}
+                        </div>
+                      </td>
+                      <td data-etiqueta="Origen">{textoOrigen(l.origen, l.turno)}</td>
+                      <td data-etiqueta="Calidad"><span className={`etiqueta-estado ${claseEstadoLote(l.estado)}`}>{nombreEstadoLote(l.estado)}</span>
+                        {faltaRojoFenol(l) && <div className="detalle texto-ambar">Falta prueba de rojo fenol</div>}</td>
+                      <td data-etiqueta="Vence">{fecha(l.vence)}
+                        {v && <div className={`detalle ${v.tipo === 'vencido' ? 'texto-rojo' : v.tipo === 'por_vencer' ? 'texto-ambar' : ''}`}>
+                          {v.tipo === 'vencido' ? `vencido hace ${-v.dias} ${-v.dias === 1 ? 'día' : 'días'}` : v.dias === 0 ? 'vence hoy' : `en ${v.dias} ${v.dias === 1 ? 'día' : 'días'}`}
+                        </div>}</td>
+                      <td data-etiqueta="Último movimiento">
+                        {mov ? <>{textoMovimiento(mov.ultimo, l.presentacion, TIPOS_MOVIMIENTO, MOTIVOS_AJUSTE)} · {haceTexto(mov.ultimo.creado_en, ahora)}</> : <span className="detalle">Sin movimientos</span>}
+                        {mov && mov.ajustesSemana >= 2 && (
+                          <div><Link href={`/lotes/movimientos?lote=${encodeURIComponent(l.codigo)}&ajustes=1`} className="aviso-ajustes-semana">{mov.ajustesSemana} ajustes esta semana</Link></div>
+                        )}
+                      </td>
+                      <td data-etiqueta="Saldo" className="num">
+                        <strong>{saldoTexto(l.presentacion, l.saldo_unidades, Number(l.saldo_kg))}</strong>
+                        {l.presentacion !== 'granel' && <div className="detalle">{formatoKg(Number(l.saldo_kg))}</div>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            ))}
+          </table>
+        </div>
+      )}
 
       {cobertura.length > 0 && (
         <section className="cobertura-programa" aria-label="Stock contra el Programa">
@@ -162,145 +284,52 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
         )}
       </div>
 
-      <div className="filtros-lotes no-imprimir">
-        <nav className="filtro-almacen" aria-label="Filtrar lotes">
-          {(Object.keys(VISTAS) as Vista[]).map((v) => (
-            <Link key={v} href={enlace({ ver: v === 'disponibles' ? undefined : v })} className={ver === v ? 'activo' : undefined} aria-current={ver === v ? 'page' : undefined}>
-              {VISTAS[v]} <span className="cuenta">{cuenta(v)}</span>
-            </Link>
-          ))}
-        </nav>
-        {(productos ?? []).length > 1 && (
-          <form method="get" className="filtro-producto">
-            {ver !== 'disponibles' && <input type="hidden" name="ver" value={ver} />}
-            <label><span className="solo-lector">Producto</span>
-              <select name="producto" defaultValue={producto ?? ''}>
-                <option value="">Todos los productos</option>
-                {(productos ?? []).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-              </select>
-            </label>
-            <button className="boton secundario">Filtrar</button>
-          </form>
-        )}
-      </div>
-
-      {todos.length === 0 && !error ? (
-        <div className="vacio-almacen">
-          <p><strong>Aún no hay lotes registrados.</strong></p>
-          <p>El día de arranque, registre los lotes que hay en bodega con su saldo actual marcando «Inventario inicial». Desde ahí, producción registra cada lote nuevo.</p>
-          {permisos.registraLotes && <Link className="boton" href="/lotes/nuevo?inicial=1">Registrar inventario inicial</Link>}
-        </div>
-      ) : visibles.length === 0 ? (
-        <p className="vacio-almacen">No hay lotes en «{VISTAS[ver]}».</p>
-      ) : (
-        <div className="tabla-desplazable">
-          <table className="tabla-tarjetas tabla-pedidos tabla-inventario">
-            <thead><tr><th>Lote</th><th>Calidad</th><th>Producido</th><th>Vence</th><th className="num">Saldo</th></tr></thead>
-            <tbody>
-              {visibles.map((l) => {
-                const v = situacionVencimiento(l.vence, hoy, aviso);
-                return (
-                  <tr key={l.id}>
-                    <td data-etiqueta="Lote">
-                      <Link href={`/lotes/${l.id}`}><strong>{l.codigo}</strong></Link>
-                      <div className="detalle">{l.producto?.nombre ?? '—'} · {nombrePresentacion(l.presentacion)}{l.nave ? ` · ${l.nave}` : ''}</div>
-                    </td>
-                    <td data-etiqueta="Calidad"><span className={`etiqueta-estado ${claseEstadoLote(l.estado)}`}>{nombreEstadoLote(l.estado)}</span>
-                      {l.origen === 'inventario_inicial' && <div className="detalle">Inventario inicial</div>}
-                      {faltaRojoFenol(l) && <div className="detalle texto-ambar">Falta prueba de rojo fenol</div>}</td>
-                    <td data-etiqueta="Producido">{fecha(l.fecha_produccion)}</td>
-                    <td data-etiqueta="Vence">{fecha(l.vence)}
-                      {v && v.tipo !== 'vigente' && <div className={`detalle ${v.tipo === 'vencido' ? 'texto-rojo' : 'texto-ambar'}`}>{v.tipo === 'vencido' ? `vencido hace ${-v.dias} d` : v.dias === 0 ? 'vence hoy' : `en ${v.dias} d`}</div>}</td>
-                    <td data-etiqueta="Saldo" className="num">
-                      <strong>{saldoTexto(l.presentacion, l.saldo_unidades, Number(l.saldo_kg))}</strong>
-                      {l.presentacion !== 'granel' && <div className="detalle">{formatoKg(Number(l.saldo_kg))}</div>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <BusquedaLote q={q} />
+      <DestinosLote q={q} filas={destinos.filas} error={destinos.error} por={destinos.por} historicos={(historicos ?? []).map((h) => h.lote as string)} />
     </section>
   );
 }
 
-/** Búsqueda por lote: a qué camiones, misiones y clientes fue un lote de producción. */
-async function BusquedaLote({ q }: { q: string }) {
-  const texto = q.trim();
-  const { filas, error } = texto.length >= 2 ? await buscarLote(texto) : { filas: [], error: null };
-  const lotes = new Set(filas.map((f) => f.lote));
-  const clientes = new Set(filas.map((f) => f.cliente));
-  const totalKg = filas.reduce((t, f) => t + Number(f.kg), 0);
+const nombreEtapa = (f: FilaLote) => (f.entrega ? 'entregada' : (ETIQUETA_ETAPA[f.etapa as Etapa] ?? f.etapa).toLowerCase());
+const cantidadCarga = (f: FilaLote) => saldoTexto(f.presentacion, f.unidades, Number(f.kg));
 
+/** L3 · «¿A dónde fue X?»: cargas del lote buscado agrupadas por calibre (producto), más las cargas históricas sin lote. */
+function DestinosLote({ q, filas, error, por, historicos }: { q: string; filas: FilaLote[]; error: string | null; por: 'lote' | 'cliente o placa'; historicos: string[] }) {
+  const grupos = agruparDestinos(filas);
+  const hist = [...new Set(historicos)].sort();
   return (
-    <section className="busqueda-destino" id="destino" aria-labelledby="titulo-destino">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
-        <h2 id="titulo-destino" style={{ margin: 0 }}>¿A dónde fue un lote?</h2>
+    <section className="busqueda-destino destinos-l3" id="destino" aria-labelledby="titulo-destino">
+      <div className="destinos-cabecera">
+        <h2 id="titulo-destino">{q.length >= 2 ? `¿A dónde fue ${normalizarBusqueda(q) || q}?` : '¿A dónde fue un lote?'}</h2>
         {filas.length > 0 && (
-          <a className="boton secundario" href={`/lotes/exportar?q=${encodeURIComponent(texto)}`}>Exportar a Excel (CSV)</a>
+          <span className="detalle">
+            {por === 'lote' ? 'Agrupado por calibre' : 'Cargas al cliente o placa buscados'} · {filas.length} {filas.length === 1 ? 'carga' : 'cargas'}
+            {' · '}<a href={`/lotes/exportar?q=${encodeURIComponent(q)}`}>Excel (CSV)</a>
+          </span>
         )}
       </div>
-      <p className="ayuda" style={{ marginTop: 0 }}>
-        Escriba un número de lote (o su comienzo) para ver en qué camiones salió, a qué clientes fue y si ya se entregó.
-        Pulse el número de un lote para abrir su ficha completa (transbordo, entrega, documentos y novedades) y guardarla en PDF.
-      </p>
-      <form className="busqueda-lote" method="get" action="/lotes#destino">
-        <label>
-          N.º de lote
-          <input name="q" defaultValue={texto} placeholder="Ej. L-2611" autoComplete="off" required minLength={2} />
-        </label>
-        <button className="boton">Buscar</button>
-        {texto && <Link href="/lotes#destino" className="enlace-cancelar">Limpiar</Link>}
-      </form>
-
+      {q.length < 2 && <p className="ayuda">Escriba arriba un número de lote, un cliente o una placa para ver en qué camiones salió, a qué clientes fue y si ya se entregó.</p>}
       {error && <div className="mensaje-error">{error}</div>}
-      {texto.length >= 2 && !error && (
-        <p style={{ fontSize: 14, color: 'var(--gris)' }} role="status">
-          {filas.length === 0
-            ? `No hay camiones con lotes que empiecen con «${texto.toUpperCase()}».`
-            : `${lotes.size === 1 ? '1 lote' : `${lotes.size} lotes`} en ${filas.length === 1 ? '1 camión' : `${filas.length} camiones`}, ${clientes.size === 1 ? '1 cliente' : `${clientes.size} clientes`}, ${formatoKg(totalKg)} en total.`}
-        </p>
+      {q.length >= 2 && !error && filas.length === 0 && (
+        <p className="detalle" role="status">No hay cargas de lotes que coincidan con «{q}».</p>
       )}
-
-      {filas.length > 0 && (
-        <div className="tabla-desplazable">
-          <table className="tabla-tarjetas tabla-misiones">
-            <thead>
-              <tr>
-                <th>Lote</th><th>Producto</th><th>Cantidad</th><th>Cliente y destino</th><th>Misión</th><th>Camión</th><th>Salida</th><th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filas.map((f) => (
-                <tr key={`${f.asignacion_id}-${f.lote}-${f.presentacion}`}>
-                  <td data-etiqueta="Lote">
-                    <Link href={`/lotes/ficha?lote=${encodeURIComponent(f.lote)}`}><strong>{f.lote}</strong></Link>
-                    {f.fecha_produccion && <div className="detalle">Prod. {new Date(`${f.fecha_produccion}T12:00:00`).toLocaleDateString('es-BO')}</div>}
-                  </td>
-                  <td data-etiqueta="Producto">{f.producto}</td>
-                  <td data-etiqueta="Cantidad">{cantidadLote(f)}</td>
-                  <td data-etiqueta="Cliente">{f.cliente}<div className="detalle">{f.destino} ({f.pais_cliente})</div></td>
-                  <td data-etiqueta="Misión">
-                    <Link href={`/misiones/${f.mision_id}`}>{f.mision}</Link>
-                    {f.pedido && f.pedido_id && <div className="detalle">Pedido <Link href={`/pedidos/${f.pedido_id}`}>{f.pedido}</Link></div>}
-                    {f.factura && <div className="detalle">Factura {f.factura}</div>}
-                  </td>
-                  <td data-etiqueta="Camión">{f.placa ?? '—'}<div className="detalle">{f.transportista ?? ''}</div></td>
-                  <td data-etiqueta="Salida">{f.salida ? formatoHora(f.salida) : 'aún no sale'}</td>
-                  <td data-etiqueta="Estado">
-                    {f.entrega
-                      ? <>Entregado {formatoHora(f.entrega)}</>
-                      : <span className={`etiqueta ${f.etapa}`}>{ETIQUETA_ETAPA[f.etapa as Etapa] ?? f.etapa}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {grupos.map((g) => (
+        <div key={g.producto} className="grupo-destino">
+          <strong>{calibreDe(g.producto) ?? g.producto} · {g.cargas.length} {g.cargas.length === 1 ? 'carga' : 'cargas'} · {g.unidades != null ? `${g.unidades.toLocaleString('es-BO')} ${g.unidad}` : formatoKg(g.kg)}</strong>
+          <ul>
+            {g.cargas.map((f) => (
+              <li key={`${f.asignacion_id}-${f.lote}-${f.presentacion}`}>
+                <Link href={`/misiones/${f.mision_id}`}>{f.mision}</Link> · {f.cliente} · {nombreEtapa(f)} · {cantidadCarga(f)}
+                <span className="detalle"> · lote <Link href={`/lotes/ficha?lote=${encodeURIComponent(f.lote)}`}>{f.lote}</Link>{f.placa ? ` · ${f.placa}` : ''}</span>
+              </li>
+            ))}
+          </ul>
         </div>
+      ))}
+      {hist.length > 0 && (
+        <p className="historico-sin-lote">
+          <span className="etiqueta-estado gris">Histórico sin lote</span>
+          Cargas anteriores al módulo con código escrito a mano ({hist.join(', ')}): no descuentan saldo.
+        </p>
       )}
     </section>
   );

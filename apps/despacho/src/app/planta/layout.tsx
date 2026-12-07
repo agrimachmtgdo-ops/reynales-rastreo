@@ -1,0 +1,29 @@
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import MarcoPanel from '@/componentes/MarcoPanel';
+import ColaPlanta from './ColaPlanta';
+
+export const metadata: Metadata = { title: 'Turnos · Industrias Reynales' };
+
+/**
+ * Registro de turnos de cada línea, dentro del panel (diseño Subframe «Registro de turnos - v2»):
+ * menú lateral en la computadora y barra inferior en el celular. La usan la cuenta «planta»
+ * (solo ve Turnos), producción y el administrador.
+ */
+export default async function LayoutPlanta({ children }: { children: React.ReactNode }) {
+  const supabase = await crearClienteServidor();
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims) redirect('/login');
+  const [{ data: perfil }, { data: permisos }] = await Promise.all([
+    supabase.from('usuarios').select('nombre, activo').eq('id', data.claims.sub).maybeSingle(),
+    consultarPermisos(supabase),
+  ]);
+  if (!perfil?.activo || !permisos.operaPlanta) redirect('/');
+  return (
+    <MarcoPanel nombre={perfil.nombre ?? data.claims.email ?? ''} permisos={permisos} arriba={<ColaPlanta />}>
+      <div className="tn-pagina">{children}</div>
+    </MarcoPanel>
+  );
+}

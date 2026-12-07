@@ -36,3 +36,34 @@ export function revisarNumeros(fila: Record<string, unknown>, { permitirNegativo
   }
   return null;
 }
+
+/**
+ * Una sola regla para leer cantidades escritas a mano (toneladas, precios, %), con la costumbre
+ * boliviana: punto de miles y coma decimal.
+ *   «1.500» → 1500 · «1.395» → 1395 · «1.045.650» → 1045650 · «1.395,50» → 1395.5
+ *   «12,5» → 12.5 · «12.5» → 12.5 · «0.500» → 0.5 · «1,395.50» → 1395.5 (formato inglés)
+ * Devuelve null si está vacío y NaN si no es un número.
+ */
+export function leerNumero(texto: string | null | undefined): number | null {
+  let v = (texto ?? '').trim().replace(/[\s ]/g, '').replace(/^(us\$|\$us|\$|bs\.?)/i, '').replace(/(t|kg|%)$/i, '');
+  if (!v) return null;
+  const negativo = v.startsWith('-');
+  if (negativo) v = v.slice(1);
+  if (!/^[\d.,]+$/.test(v)) return NaN;
+  let limpio: string;
+  if (v.includes('.') && v.includes(',')) {
+    // El último separador es el decimal; el otro, de miles.
+    limpio = v.lastIndexOf(',') > v.lastIndexOf('.') ? v.replace(/\./g, '').replace(',', '.') : v.replace(/,/g, '');
+  } else if (v.includes(',')) {
+    // Solo comas: una sola es decimal (12,5); varias son de miles (1,045,650).
+    limpio = (v.match(/,/g) ?? []).length > 1 ? v.replace(/,/g, '') : v.replace(',', '.');
+  } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(v)) {
+    // Punto seguido de grupos de tres cifras: miles (1.500, 1.045.650). «0.500» no entra: es decimal.
+    limpio = v.replace(/\./g, '');
+  } else {
+    limpio = v;
+  }
+  if ((limpio.match(/\./g) ?? []).length > 1) return NaN;
+  const n = Number(limpio);
+  return Number.isFinite(n) ? (negativo ? -n : n) : NaN;
+}

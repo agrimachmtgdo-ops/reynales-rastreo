@@ -24,7 +24,50 @@ export const MOTIVOS_PERDIDA = [
   { id: 'otro', nombre: 'Otro' },
 ] as const;
 
+/** Corrección 2 · motivos para anular una cotización aprobada (solo administración y gerencia). */
+export const MOTIVOS_ANULACION = [
+  { id: 'prueba', nombre: 'Prueba' },
+  { id: 'error_carga', nombre: 'Error al cargar' },
+  { id: 'retracto', nombre: 'El cliente se retractó' },
+  { id: 'otro', nombre: 'Otro' },
+] as const;
+
+/** Nombre del motivo de pérdida o de anulación. */
+export const nombreMotivoPerdida = (id: string | null | undefined) =>
+  [...MOTIVOS_PERDIDA, ...MOTIVOS_ANULACION].find((m) => m.id === id)?.nombre ?? null;
+
 export interface Descuento { concepto: string; tipo: 'monto_t' | 'pct'; valor: number }
+
+/** Un producto de la cotización (tabla cotizacion_lineas); cada línea genera su propio pedido. */
+export interface LineaCotizacion {
+  id: string;
+  orden: number;
+  producto_id: string;
+  presentacion: string | null;
+  toneladas: number;
+  tolerancia_pct: number | null;
+  precio_base: number;
+  precio_piso: number | null;
+  ficha_id: string | null;
+  pedido_id: string | null;
+  descuentos: Descuento[];
+}
+
+/** Normaliza las filas de cotizacion_lineas (con sus descuentos) que devuelve Supabase. */
+export function normalizarLineas(filas: unknown[] | null | undefined): LineaCotizacion[] {
+  type Fila = Omit<LineaCotizacion, 'descuentos'> & { descuentos?: (Descuento & { orden?: number })[] | null };
+  return ((filas ?? []) as Fila[])
+    .map((l) => ({
+      ...l,
+      toneladas: Number(l.toneladas), precio_base: Number(l.precio_base),
+      tolerancia_pct: l.tolerancia_pct != null ? Number(l.tolerancia_pct) : null,
+      precio_piso: l.precio_piso != null ? Number(l.precio_piso) : null,
+      descuentos: [...(l.descuentos ?? [])].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))
+        .map((x) => ({ concepto: x.concepto, tipo: x.tipo, valor: Number(x.valor) })),
+    }))
+    .sort((a, b) => a.orden - b.orden);
+}
+export const COLUMNAS_LINEAS = 'id, orden, producto_id, presentacion, toneladas, tolerancia_pct, precio_base, precio_piso, ficha_id, pedido_id, descuentos:cotizacion_descuentos(concepto, tipo, valor, orden)';
 
 export interface Cotizacion {
   id: string;
@@ -64,11 +107,24 @@ export interface Cotizacion {
   autorizada_en: string | null;
   autorizada_por: string | null;
   nota_autorizacion: string | null;
+  /** null = la revisó gerencia; emision = la emitió el administrador o gerencia con motivo; registro_posterior = anotada después. */
+  autorizacion_origen?: 'emision' | 'registro_posterior' | null;
+  /** Fecha real en que aprobó el cliente. */
   aprobada_en: string | null;
-  aprobacion_tipo: 'documento' | 'telefono' | null;
+  /** Cuándo se registró la aprobación en el sistema. */
+  aprobada_registrada_en?: string | null;
+  aprobacion_tipo: 'documento' | 'telefono' | 'whatsapp' | null;
   aprobacion_nota: string | null;
   perdida_motivo: string | null;
   perdida_detalle: string | null;
+  /** Corrección 2: anulada después de aprobada (admin o gerencia). */
+  anulada_en?: string | null;
+  anulada_por?: string | null;
+  /** Corrección 3: lugar que pidió el cliente y la decisión «Mantener» (INCOTERM|lugar_id, quién, cuándo). */
+  lugar_pedido?: string | null;
+  lugar_mantenido_para?: string | null;
+  lugar_mantenido_por?: string | null;
+  lugar_mantenido_en?: string | null;
   pedido_id: string | null;
   creado_en: string;
   actualizado_en: string;
@@ -118,4 +174,32 @@ export function ayudaIncoterm(incoterm: string, lugar: string): string | null {
     case 'DAP': return `En DAP ${l} Reynales lleva la carga hasta ${l} y asume el riesgo del viaje; el cliente descarga y nacionaliza.`;
     default: return null;
   }
+}
+
+/** Requisitos para generar el pedido (función cotizacion_requisitos_pedido). */
+export interface RequisitosPedido {
+  hay_contrato: boolean;
+  anticipo_exigido: boolean;
+  anticipo_pct: number | null;
+  hay_anticipo: boolean;
+  modo: 'aviso' | 'bloqueo';
+  pendientes: ('contrato' | 'anticipo')[];
+}
+
+/** Datos por revisar antes de enviar la proforma (solo avisos, no impiden emitir). */
+export function avisosCotizacion(
+  c: Pick<Cotizacion, 'comercial_id'>,
+  lineas: { producto_id: string; nombre: string; tolerancia_pct: number | null; tieneFicha: boolean }[],
+): { id: string; texto: string; producto_id?: string }[] {
+  const a: { id: string; texto: string; producto_id?: string }[] = [];
+  const varios = lineas.length > 1;
+  for (const l of lineas) {
+    const tol = l.tolerancia_pct != null ? Number(l.tolerancia_pct) : null;
+    if (tol == null || tol === 0) a.push({ id: `tolerancia-${l.producto_id}`, texto: `${varios ? `${l.nombre}: tolerancia` : 'Tolerancia'} 0 %: no se admite ni 1 kg de más o de menos` });
+  }
+  if (!c.comercial_id) a.push({ id: 'comercial', texto: 'Sin comercial asignado' });
+  for (const l of lineas) {
+    if (!l.tieneFicha) a.push({ id: `ficha-${l.producto_id}`, producto_id: l.producto_id, texto: `${l.nombre || 'El producto'} sin ficha técnica: la proforma sale sin ese anexo` });
+  }
+  return a;
 }

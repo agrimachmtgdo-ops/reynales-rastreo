@@ -27,9 +27,12 @@ export const TIPOS_DOCUMENTO_COMERCIAL = [
   { id: 'contrato', nombre: 'Contrato' },
   { id: 'orden_compra', nombre: 'Orden de compra' },
   { id: 'aceptacion', nombre: 'Aceptación del cliente' },
+  { id: 'anticipo', nombre: 'Comprobante de anticipo' },
   { id: 'otro', nombre: 'Otro documento' },
 ] as const;
 export type TipoDocumentoComercial = (typeof TIPOS_DOCUMENTO_COMERCIAL)[number]['id'];
+/** W4a · copia fija del PDF de la proforma que genera el sistema al emitir (no se sube a mano ni vale como constancia). */
+export const TIPO_PROFORMA_EMITIDA = 'proforma_emitida';
 
 export interface CondicionesPedido {
   precio_t: number;
@@ -47,7 +50,7 @@ export interface CondicionesPedido {
 
 export interface DocumentoComercial {
   id: string;
-  tipo: TipoDocumentoComercial;
+  tipo: TipoDocumentoComercial | typeof TIPO_PROFORMA_EMITIDA;
   descripcion: string | null;
   sha256: string;
   bytes: number;
@@ -63,7 +66,7 @@ const nombreDe = (lista: readonly { id: string; nombre: string }[], id: string |
 export const nombreTerminos = (id: string) => nombreDe(TERMINOS_PAGO, id);
 export const nombreMedio = (id: string) => nombreDe(MEDIOS_PAGO_COMERCIAL, id);
 export const nombreSeguro = (id: string) => nombreDe(SEGUROS, id);
-export const nombreTipoDocumento = (id: string) => nombreDe(TIPOS_DOCUMENTO_COMERCIAL, id);
+export const nombreTipoDocumento = (id: string) => (id === TIPO_PROFORMA_EMITIDA ? 'Proforma emitida (PDF)' : nombreDe(TIPOS_DOCUMENTO_COMERCIAL, id));
 export const esTipoDocumento = (v: string | null): v is TipoDocumentoComercial => TIPOS_DOCUMENTO_COMERCIAL.some((t) => t.id === v);
 
 /** «USD 11.455» o «Bs 135.169,00» con separadores bolivianos. */

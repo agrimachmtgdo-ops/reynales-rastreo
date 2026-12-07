@@ -46,7 +46,7 @@ clientes, las asignadas a él y los números nuevos sin asignar. Logística y al
 
    ```sql
    select telefono, nombre_perfil, pendiente_desde, ultimo_saliente_en from wa_conversaciones order by actualizado_en desc limit 5;
-   select * from wa_resumen_tiempos(current_date - 7, current_date);
+   select * from wa_resumen_tiempos((now() at time zone 'America/La_Paz')::date - 7, (now() at time zone 'America/La_Paz')::date);
    select recibido_en, error from wa_eventos order by id desc limit 5;
    ```
 
@@ -57,7 +57,50 @@ clientes, las asignadas a él y los números nuevos sin asignar. Logística y al
 - `wa_resumen_tiempos(desde, hasta)`: respuestas, mediana y percentil 90 en minutos laborales,
   porcentaje dentro de la meta de 15 min, conversaciones sin respuesta y la espera más antigua.
 - Una reacción del cliente (👍) no cuenta como mensaje que espera respuesta.
-- El historial importado se guarda pero no cuenta en los tiempos.
+- El historial importado se guarda pero no cuenta en los tiempos. Desde W1.1, todo lo que llega en
+  el campo `history` (incluidos los adjuntos que llegan como `messages` o `message_echoes`) es
+  historial, y las conversaciones que solo tienen historial quedan `archivada` (el comercial no las ve
+  como «sin asignar»).
+- Ediciones y borrados (W1.1) se aplican al mensaje original (`editado_en`, `texto_original`,
+  `borrado_en`) y no abren espera.
+
+## Adjuntos (W1.1)
+
+- Cada adjunto entra con `media_estado = 'pendiente'`. La función `whatsapp-media` (pg_cron
+  `wa-adjuntos-5-min`) los baja con el secreto `D360_API_KEY` al almacenamiento privado `whatsapp`
+  (`<conversación>/<mensaje>.<ext>`). Meta los guarda solo 7 días: después quedan `no_disponible`.
+- Revisar la cola:
+
+  ```sql
+  select media_estado, count(*) from wa_mensajes where media_id is not null group by 1;
+  select momento, tipo, media_error from wa_mensajes where media_estado = 'fallido' order by momento desc limit 10;
+  ```
+
+## Reglas de atención (W2a)
+
+Plan de entregas W2: https://claude.ai/artifact/UHGbDg9R4Lgou3UThHF7RL. Migración
+`20270422000100_whatsapp_w2a.sql` (reversión en `supabase/revertir/`). Sin pantallas: la bandeja
+llega en W2b.
+
+| Regla | Dónde |
+| --- | --- |
+| Turno por día (responsable y respaldo): Isabel lun/mié/vie, Rosalia mar/jue/sáb | `wa_turnos`, `wa_guardar_turno` |
+| Cambio de turno por un día | `wa_turno_cambios`, `wa_guardar_cambio_turno` |
+| Botón «Ausente»: lo nuevo y las alertas pasan al respaldo | `wa_ausencias`, `wa_marcar_ausente` |
+| Número nuevo (o archivado que vuelve) va a quien está de turno; el de un cliente, a su comercial | disparador `wa_conversacion_antes` |
+| Historial de asignaciones (automática, cliente, tomar, pasar) | `wa_asignaciones` |
+| Tipo de contacto; proveedor, interno y otro no cuentan ni avisan | `wa_conversaciones.tipo_contacto` |
+| Notas internas (nunca se envían) | `wa_notas`, `wa_agregar_nota` |
+| Aviso a los 15 min a quien atiende; escalada a los 45 min a Rosalia, o a Ronald si es de ella, si ella está de turno o ausente | `wa_alertas`, `wa_revisar_alertas` (pg_cron `wa-alertas-1-min`) |
+| Respuesta útil: ni el mensaje fuera de horario ni solo frases de espera | `wa_es_util`, `wa_tiempos.util_en`; frases en `configuracion.whatsapp_frases_espera` |
+
+Revisar:
+
+```sql
+select dia, responsable, respaldo from wa_turnos order by dia;
+select nivel, destinatario, creado_en, resuelta_en from wa_alertas order by id desc limit 10;
+select * from wa_resumen_tiempos((now() at time zone 'America/La_Paz')::date - 7, (now() at time zone 'America/La_Paz')::date);
+```
 
 ## Si algo falla
 
@@ -66,3 +109,285 @@ clientes, las asignadas a él y los números nuevos sin asignar. Logística y al
 - Si la función responde 401, la cabecera `x-clave-webhook` no coincide con el secreto.
 - En coexistencia, la app del celular debe abrirse al menos cada 13 días y WhatsApp Web queda
   desvinculado.
+
+## Bandeja en el panel (W2b)
+
+- **Dónde:** Comercial → WhatsApp (`/comercial/whatsapp`). La ven administración, gerencia y comercial.
+- **Lista:** primero lo que espera respuesta (cronómetro en minutos de horario laboral: oro desde 15, rojo desde 45),
+  después lo más reciente. Filtros Sin responder, Mías, Sin asignar, Todas y Archivo (historial); buscador por nombre,
+  número o cliente. Proveedores, internos y «otro» aparecen apagados y no cuentan para la meta.
+- **Conversación:** mensajes y notas internas en orden; los adjuntos se abren con un enlace temporal (60 s) del
+  almacenamiento privado `whatsapp`. Acciones: Tomar conversación, Pasar a, tipo de contacto, unir a un cliente y
+  nota interna. **Responder desde el panel llega en W2c**: hasta entonces se responde desde el celular de la oficina.
+- **Turno y avisos:** la cabecera muestra quién está de turno y su respaldo, y el botón «Ausente». Los avisos 15/45
+  salen como franja en todo el panel, con un sonido y, si se permite, notificación del navegador (solo con el panel abierto).
+- **Migración `20270424000100_whatsapp_w2b`** (solo funciones de lectura, sin tablas): `wa_equipo()`,
+  `wa_estado_bandeja()`, `wa_esperas()` y `wa_ultimos_mensajes(ids)`. Reversión en `supabase/revertir/`.
+
+## Responder desde el panel (W2c)
+
+- **Función `whatsapp-enviar`** (360dialog, `POST https://waba-v2.360dialog.io/messages`, cabecera `D360-API-KEY`).
+  Acciones: `texto` (ventana de 24 h abierta), `plantilla` (aprobada por Meta, con datos `{{1}}…`), `plantillas`
+  (lista de aprobadas, `GET /message_templates`) y `fuera_horario` (pg_cron cada minuto, cabecera `x-clave-tarea`).
+  En coexistencia lo enviado aparece también en la app WhatsApp Business del celular de la oficina.
+- **Modo de envío** (`whatsapp_envio_modo`): `prueba` al aplicar (solo administración), `activo` (equipo) o `apagado`.
+  Lo cambia administración en la bandeja → Configurar.
+- **Mensaje fuera de horario** (`whatsapp_fuera_horario_activo`, apagado al aplicar): una vez cada 12 h por
+  conversación, solo en los 30 min después del mensaje del cliente; no cuenta como respuesta. Al encenderlo, apagar
+  ese mismo día el mensaje de ausencia de la app WhatsApp Business.
+- Lo enviado se guarda con `wa_registrar_envio` (origen `panel`, quién lo envió, plantilla). El estado llega por el
+  webhook; si WhatsApp no lo entrega, la burbuja dice por qué y ofrece «Reintentar».
+- **Migración `20270425000100_whatsapp_w2c`**; reversión en `supabase/revertir/` (no borra mensajes enviados).
+
+## Celular, Reglas de atención, respuestas rápidas y prospecto (W2d)
+
+- **Reglas de atención** (`/comercial/whatsapp/reglas`): horario por día, responsable y respaldo de turno, minutos de
+  aviso y escalada, a quién se escala, texto y encendido del mensaje fuera de horario, cambios de turno por un día,
+  tipos de contacto, plantillas de Meta con su estado (aprobada, en revisión, rechazada) y respuestas rápidas.
+  Cambian administración y gerencia (`wa_guardar_reglas`, `wa_guardar_turno`, `wa_guardar_respuesta`); el resto lo ve.
+- **Respuestas rápidas** (`wa_respuestas_rapidas`): se insertan con un clic al responder y se pueden editar antes de
+  enviar; `{nombre}` y `{yo}` se reemplazan. «+ Precio de lista» inserta el precio vigente de Precios (por producto,
+  Incoterm y lugar), nunca escrito a mano.
+- **Prospecto rápido** (`wa_prospectos`, `wa_guardar_prospecto`): empresa, país, camiones al mes, producto,
+  temperatura (caliente, calificado, por aclarar) y nota. Guardarlo marca la conversación como prospecto si no tiene
+  cliente. W3 (prospectos) lo amplía.
+- **Celular:** cabecera corta con «Abierto · turno», franja con la conversación que más espera, sin indicadores;
+  conversación a pantalla completa con «Mía» y franja verde «Respondida a las…» al responder.
+- La función `whatsapp-enviar` deja ver todas las plantillas (con su estado) a quien atiende, aunque el envío siga en prueba.
+- **Migración `20270427000100_whatsapp_w2d`**; reversión en `supabase/revertir/` (se detiene si ya hay prospectos guardados).
+
+## Prospectos y «Cotizar» (W3a)
+
+Plan W3 aprobado por Ronald el 2026-12-04 con las 6 decisiones recomendadas; diseño «W3 - prospectos lista» y
+«W3 - ficha del prospecto» (lienzo «WhatsApp comercial» en Subframe).
+
+- **Tablas:** `prospectos` (empresa, NIT, país, ciudad, origen, producto, camiones al mes, Incoterm, lugar,
+  temperatura, etapa, motivo de pérdida, responsable, cliente y conversación), `prospectos_contactos` (uno principal) y
+  `prospectos_historial`. Nadie escribe directo: todo pasa por las funciones `prospecto_*`.
+- **Quién ve:** administración y gerencia todos; el comercial los suyos y los sin asignar (igual que WhatsApp).
+  Administración y gerencia cambian el responsable (`prospecto_asignar`); el comercial toma los sin asignar (`prospecto_tomar`).
+- **Etapas:** nuevo → contactado → calificado → cotizado → ganado; perdido con motivo fijo (precio, plazo de entrega,
+  calidad o especificación, sin respuesta, compró a otro, otro) y nota. Se puede reabrir; queda en el historial.
+- **«Cotizar»** (`prospecto_cotizar`): crea el cliente con empresa, NIT, país (Bolivia, Perú o Chile) y contacto
+  principal, o usa el que ya tiene ese NIT; une sus conversaciones de WhatsApp (por la conversación y por el teléfono
+  de sus contactos) y abre `/pedidos/cotizaciones/nueva?prospecto=…` con cliente, contacto, Incoterm, lugar, producto
+  y volumen (camiones × 29 t) puestos. El comercial de un cliente lo sigue asignando el administrador.
+- **Revisión diaria** (`prospectos_revisar`, cron `prospectos-revisar-diario` a las 07:00 La Paz): cotizado → ganado
+  con el primer pedido del cliente; 15 días sin movimiento se marcan en rojo; a los 60 días pasan solos a «perdido:
+  sin respuesta» (cuenta también el último mensaje de su conversación).
+- **Duplicados:** la ficha avisa (no bloquea) si hay un cliente o prospecto con el mismo NIT, nombre o teléfono.
+- El **prospecto rápido** de WhatsApp ahora escribe en `prospectos`; los de `wa_prospectos` se copiaron (esa tabla
+  queda sin uso, no se borra).
+- **Migración `20270430000100_prospectos_w3a`**; reversión en `supabase/revertir/` (se detiene si hay prospectos
+  nuevos; los clientes creados con «Cotizar» se quedan). Prueba `supabase/tests/210_prospectos_w3a.sql`.
+
+## Contactos del cliente y «Clasificar conversaciones» (W3b)
+
+Diseño «W3 - clasificar conversaciones» (lienzo «WhatsApp comercial» en Subframe), plan W3 aprobado el 2026-12-04.
+
+- **Contactos del cliente** (`clientes_contactos`): varias personas por cliente, una principal; un número es contacto
+  de un solo cliente. Se ven y editan al editar un cliente en Catálogos → Clientes (`cliente_contacto_guardar`,
+  `cliente_contacto_quitar`; administración, gerencia, logística y el comercial del cliente). Al aplicar la migración
+  se copian el contacto y WhatsApp que ya tenía cada cliente; al «Cotizar» un prospecto, sus contactos pasan al cliente.
+- **Unión automática:** si escribe un número que es contacto de un cliente (completo o guardado sin código de país),
+  la conversación se une sola a ese cliente y va a su comercial (`wa_conversacion_a_contacto`,
+  `wa_conversaciones.unida_por_contacto_en`). Al agregar un contacto se unen también las conversaciones que ya existían.
+- **Clasificar** (`/comercial/whatsapp/clasificar`, botón «Clasificar» en la bandeja): muestra una conversación sin
+  tipo con sus 3 últimos mensajes y las opciones Prospecto (crea la ficha), Cliente (elige el cliente; el número queda
+  como su contacto), Proveedor o transportista, Interno y Otro; teclas 1 a 5 en computadora; «Archivar» y «Saltar».
+  Incluye las conversaciones del historial importado. El comercial ve solo las suyas y las sin asignar que no están
+  en el archivo; administración y gerencia ven todas.
+- **Archivar en bloque** (`wa_inactivas`, `wa_archivar_inactivas`): solo administración y gerencia, con confirmación;
+  conversaciones sin mensajes hace más de 6 meses y sin mensaje pendiente. No se borra nada y vuelven solas a la
+  bandeja si escriben de nuevo.
+- **Migración `20270503000100_whatsapp_w3b`**; reversión en `supabase/revertir/` (se detiene si hay contactos cargados por
+  el equipo; las uniones y archivos se quedan). Prueba `supabase/tests/213_whatsapp_w3b.sql`.
+
+## Tareas de seguimiento (W3c)
+
+Diseño «W3 - mis tareas» (lienzo «WhatsApp comercial» en Subframe), plan W3 aprobado el 2026-12-04.
+
+- **Mis tareas** (`/comercial/tareas`, menú Comercial): grupos Vencidas, Hoy (las hechas tachadas con su resultado; la
+  que toca «ahora» en dorado) y Próximas. «Hecha…» abre el panel «¿Qué pasó?»: resultado y siguiente paso con fecha
+  (atajos Mañana, En 3 días, Próxima semana o «Sin siguiente»). «Posponer 1 h» mueve la tarea y vuelve a avisar.
+- **Quién ve:** cada comercial sus tareas; administración y gerencia todas, con selector de persona y la tarjeta
+  «Equipo hoy» (hechas de hoy y vencidas por persona, `tareas_equipo_hoy`). El comercial solo se asigna tareas a sí mismo.
+- **Prospectos:** la ficha tiene «Próximo paso» (tareas pendientes y «+ Agregar tarea»); la lista muestra la primera
+  tarea pendiente en la columna «Próximo paso». Crear, cerrar o cancelar una tarea queda en el historial del prospecto
+  y cuenta como movimiento (reinicia los 15/60 días).
+- **Cotizaciones:** la fecha «próximo seguimiento» crea la tarea de su comercial («Seguimiento cotización 138/26 ·
+  cliente»); si la fecha cambia, la tarea se mueve; se cancela si se borra la fecha o la cotización queda aprobada,
+  perdida o reemplazada (la versión nueva trae su propia tarea). Al cerrar o posponer la tarea, la cotización toma la
+  nueva fecha. Al aplicar la migración se crean las tareas de las cotizaciones abiertas que ya tenían fecha.
+- **Aviso en el panel** (`AvisosTareas`, cada minuto): «Ahora, 15:00: … · Abrir · Posponer 1 h» para las tareas que
+  vencieron en las últimas 12 horas; suena una vez (`tarea_avisada`) y sale como notificación del navegador si se
+  permitió. Solo con el panel abierto (decisión 5): no hay avisos al celular.
+- **Migración `20270505000100_tareas_w3c`** (tabla `tareas_comerciales`, funciones `tarea_*`, disparador
+  `tareas_desde_cotizacion`); reversión en `supabase/revertir/` (se detiene si hay tareas del equipo; la fecha de cada
+  cotización se queda). Prueba `supabase/tests/215_tareas_w3c.sql`.
+
+## PDF de la proforma (W4a)
+
+- Al **emitir** una cotización (o cuando gerencia la **autoriza**), el panel arma en el servidor el PDF de la proforma
+  en formato Reynales, con la **ficha técnica** de cada producto como hoja anexa, y lo guarda como **copia fija** en
+  el almacenamiento privado «comercial» (`cotizaciones/<id>/Proforma-NNN-AA[-vN]-….pdf`).
+- Queda registrado en `documentos_comerciales` con el tipo `proforma_emitida` (función `registrar_proforma_emitida`):
+  una sola copia vigente por cotización; cada versión nueva tiene la suya. **No cuenta como constancia** de aprobación
+  del cliente (esa sigue siendo la proforma firmada, el correo o la captura) y nadie puede subir ese tipo a mano.
+- La ficha de la cotización muestra **Descargar PDF** arriba y la tarjeta **Proforma en PDF** (Ver / Descargar, tamaño,
+  huella SHA-256 y qué hoja es cada cosa). La vista imprimible sigue disponible como «Vista para imprimir».
+- Si una cotización emitida no tiene copia (emitida antes de W4a, o falló al guardar), **Generar PDF** la crea y la
+  guarda. Quien ve precios pero no sube documentos del cliente (gerencia) recibe el PDF sin guardarlo.
+- Solo el **administrador** anula la copia fija (por ejemplo, para regenerarla tras corregir datos de la empresa).
+- Librería: `@react-pdf/renderer` (Node, sin navegador); código en `apps/despacho/src/lib/pdf/`.
+- Migración `20270508000100_proforma_pdf_w4a.sql`, reversión en `supabase/revertir/`, prueba `218_proforma_pdf_w4a.sql`.
+  La reversión se detiene si ya hay PDF registrados.
+
+## Proforma por WhatsApp con «Acepto» y «Consulta» (W4b)
+
+- En la ficha de una cotización **enviada** y vigente aparece **Enviar por WhatsApp**: se elige un **contacto del
+  cliente** (Catálogos → Clientes; el principal primero) y se ve lo que recibirá.
+- Envía la función `whatsapp-enviar` (acción `proforma`): toma el PDF fijo de W4a con un enlace firmado y manda
+  - **dentro de 24 h** del último mensaje del contacto: mensaje interactivo con el PDF, el texto y dos botones
+    «Acepto la proforma» / «Tengo una consulta» (sin costo);
+  - **fuera de 24 h**: la plantilla de utilidad **`proforma_reynales`** (nombre en `configuracion.whatsapp_plantilla_proforma`).
+- Puede enviar quien ve el precio (administración, gerencia, comercial del cliente) y respeta el modo de prueba.
+- Cada envío queda en `cotizacion_envios_wa` y en el historial «Proforma por WhatsApp» de la ficha (entregada, leída).
+- Cuando el cliente pulsa un botón, el disparador `wa_proforma_respuesta` (sobre `wa_mensajes`) decide:
+  | Respuesta | Resultado |
+  |---|---|
+  | «Acepto» dentro de la validez, desde un contacto del cliente | Cotización **aprobada** (tipo `whatsapp`), respuesta automática de agradecimiento y tarea «generar pedido» |
+  | «Acepto» después de la validez o en una versión reemplazada | No se aprueba; respuesta automática y tarea para hoy |
+  | «Tengo una consulta» | Tarea «Responder consulta»; la conversación queda pendiente (cuenta el tiempo) |
+  | Desde un número que no es contacto del cliente | No se aprueba; solo tarea de aviso |
+  Solo vale la primera respuesta a cada envío. Las tareas van al comercial de la cotización o del cliente (o a quien envió).
+- Las respuestas automáticas las manda el cron **`wa-proforma-1-min`** (acción `proforma_respuestas`).
+- Migración `20270509000100_proforma_whatsapp_w4b.sql`, reversión en `supabase/revertir/`, prueba `219_proforma_whatsapp_w4b.sql`.
+
+### Plantilla para Meta: `proforma_reynales`
+
+Crearla en 360dialog (WhatsApp Manager) con categoría **Utilidad**, idioma **Español**:
+
+- Encabezado: **Documento** (el PDF lo pone el panel en cada envío).
+- Cuerpo:
+  `Estimado(a) {{1}}: le enviamos la proforma N.º {{2}} de Industrias Reynales por {{3}}, válida hasta el {{4}}. Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».`
+- Pie: `Industrias Reynales`
+- Botones de respuesta rápida: **Acepto la proforma** y **Tengo una consulta** (con ese texto exacto).
+
+Mientras Meta no la apruebe, solo se puede enviar a contactos que escribieron en las últimas 24 h.
+
+## W5a · Contrato con huella, QR y firma de Reynales
+
+- Al aprobarse la proforma (en el panel o con «Acepto» por WhatsApp), el contrato se genera al abrir la ficha: el contenido
+  queda congelado en `contratos.contenido` y la base calcula su huella SHA-256. El PDF (contrato + hoja de constancia) se
+  dibuja desde ese contenido con las firmas que tenga; la huella no cambia al firmar.
+- Firma de Reynales: automática si todas las líneas están a precio de lista o mayor (regla en Cotizaciones → Firmantes);
+  si no, el titular o el suplente firman en la ficha con su PIN de 4 números (3 intentos, bloqueo de 15 minutos).
+- Firmantes: el administrador elige titular y suplente (usuarios del panel); cada uno dibuja o sube su firma y pone su PIN.
+  La imagen y el PIN están en `firmantes_secretos`, sin acceso directo.
+- Verificación pública: `/v/<código>` (QR del PDF) muestra número, partes, huella y estado de las firmas, sin precios.
+- Datos del cliente que faltan (dirección, NIT/RUC) crean la tarea «Completar datos del cliente para el contrato».
+- La cláusula «Firma» se agrega si la plantilla no trae una: el abogado debe revisarla antes de W5b (firma del cliente).
+
+## W5b · Firma del cliente desde el celular
+
+Cuando el contrato está **firmado por Reynales**, la ficha de la cotización muestra «Enviar el contrato para firmar».
+El comercial elige el contacto del cliente (solo contactos con WhatsApp de Catálogos → Clientes) y el sistema envía:
+
+- Dentro de las 24 h: el PDF del contrato con el botón **Revisar y firmar** (sin costo).
+- Fuera de las 24 h: la plantilla `contrato_reynales` (abajo).
+
+El botón abre `/f/<enlace>`, una página pública sin sesión, en 3 pasos: 1 revisar el contrato (o abrir el PDF), 2 firmar con el dedo,
+3 confirmar. El enlace es **personal y de un solo uso**, vence a los **7 días** y deja de servir si se envía otro (reenviar). Se guardan la
+imagen de la firma, el nombre y cargo del contacto registrado, su número, la IP y el navegador; todo sale en la hoja de constancia.
+
+Al firmar, el contrato pasa a **Firmado por ambas partes** (cumple el requisito para generar el pedido) y la **copia final** se envía sola
+por WhatsApp en menos de un minuto (tarea `wa-contrato-copia-1-min`). Si falla 3 veces, queda «no se pudo enviar» en la ficha y el
+comercial recibe la tarea «Enviar la copia firmada del contrato».
+
+**Respaldo en papel:** si el cliente imprime, firma y manda la foto por WhatsApp, la ficha muestra la tarjeta
+«Respaldo: foto del contrato en papel». El panel lee el QR de la foto: si es de este contrato dice «QR correcto»; si no se puede leer,
+el comercial compara número y huella a ojo. Al confirmar, el contrato queda firmado (modo papel) y también se envía la copia final.
+
+### Plantillas para Meta (categoría **Utilidad**, idioma **Español**)
+
+`contrato_reynales` (envío del enlace fuera de las 24 h):
+
+- Encabezado: **Documento** (el PDF lo pone el panel).
+- Cuerpo:
+  `Estimado(a) {{1}}: le enviamos el contrato N.º {{2}} de Industrias Reynales, ya firmado por nuestra parte. Para firmarlo desde su celular, abra este enlace personal de un solo uso: {{3}} (vence el {{4}}).`
+- Pie: `Industrias Reynales`
+
+`contrato_copia_reynales` (copia final fuera de las 24 h):
+
+- Encabezado: **Documento**.
+- Cuerpo:
+  `Estimado(a) {{1}}: le enviamos la copia del contrato N.º {{2}} firmado por ambas partes, con su hoja de constancia. Gracias por su confianza.`
+- Pie: `Industrias Reynales`
+
+Los nombres se cambian en la tabla `configuracion` (`whatsapp_plantilla_contrato` y `whatsapp_plantilla_contrato_copia`).
+
+## P1 · Solo lo que de verdad espera respuesta
+
+Revisión del 5-dic-2026 (14 «Escalada a Rosalia», de las que solo 2 eran pendientes reales). Migración
+`20270528000100_whatsapp_p1`, prueba `238_whatsapp_p1.sql`, reversión en `supabase/revertir/`.
+
+- **Cierre corto del cliente:** «ya», «gracias», «a usted», «sisi», 👍… (hasta 4 palabras, sin «?») que llega hasta
+  60 min después de nuestra respuesta no abre espera. La lista está en `configuracion` → `whatsapp_frases_cierre`.
+- **No requiere respuesta:** botón en la conversación. Pide un motivo (cerró, llamada, otro número, otro con texto),
+  quita la espera, cierra las alertas y deja una nota interna; queda en `wa_sin_respuesta`.
+- **Sin clasificar:** recibe el aviso de los 15 min, pero no escala ni sube al centro de alarmas. En «Sin responder»
+  se clasifica con un toque (Cliente, Prospecto, Proveedor, Interno).
+- **Fuera de horario:** lo que llegó sin minutos laborales sale en «Pausadas hasta lun 8:00» (gris), con la franja
+  «no corre el tiempo». `wa_proxima_apertura()` da la hora.
+- **Escalada real:** la etiqueta sale de `wa_alertas` («Escalada a Ronald · sáb 10:51»), vía `wa_esperas()`.
+- **Sin responsable:** cada minuto, lo que espera sin responsable pasa a quien está de turno.
+- **Respuestas automáticas** (proforma aceptada, copia del contrato): cierran la espera, pero no cuentan como respuesta
+  del equipo. Hay que publicar `whatsapp-enviar` (verify_jwt false) después de aplicar la migración.
+
+## A1 · Análisis 24/7 con IA y horario con almuerzo (2026-12-06)
+
+Plan A1–A3 aprobado por Ronald el 2026-12-05 (las 7 decisiones como se recomendó). La IA **lee y clasifica**; nunca responde al cliente.
+
+- **Horario con tramos**: `whatsapp_horario` acepta varios tramos por día (`{"1": [["08:00","12:00"],["14:00","18:00"]]}`); el formato anterior sigue valiendo. Cargado: lunes a viernes 8–12 y 14–18, sábado 8–12. El almuerzo, la noche y el domingo no cuentan espera ni mandan avisos (`minutos_laborales`, `wa_en_horario`, `wa_proxima_apertura`, `wa_periodo_cerrado`).
+- **Análisis** (`wa_analisis`): cada ráfaga de mensajes entrantes (sin mensajes nuevos por 20 s) se manda a la función `wa-analizar` (cron `wa-analizar-1-min`, Claude Opus 5.5, esfuerzo bajo). Guarda resumen, intención, si requiere respuesta, tipo sugerido, confianza, país, idioma y datos para cotizar.
+- **Urgente** (regla fija en la base, `wa_analisis_motivo_urgente`): prospecto nuevo que quiere cotizar o comprar, reclamo, o cliente con pedido activo que pregunta por su envío o su pago.
+- **Quita la espera sola** solo si es un cierre («gracias», «ok») con confianza ≥ 0,85. «¿Algo está mal? Corregir» la devuelve a pendientes y deja la corrección para medir la calidad.
+- **Tipo de contacto**: solo se sugiere hasta el 2-ene-2027; después se pone solo (prospecto, proveedor u otro) con confianza ≥ 0,9. «Cliente» siempre lo confirma una persona.
+- **Gasto**: precios por millón de tokens en `configuracion.whatsapp_analisis` (US$ 4 entrada, US$ 20 salida); al llegar al límite del mes (US$ 50) se apaga solo. Interruptor y límite en Reglas de atención (administración y gerencia).
+- Usa el secreto `ANTHROPIC_API_KEY` que ya existe para el análisis de mercado.
+- Orden de publicación: aplicar `20270530000100_whatsapp_a1.sql` (SQL Editor) → publicar la función `wa-analizar` (verify_jwt false) → fusionar → Netlify → encender en Reglas de atención.
+- Reversión: `supabase/revertir/20270530000100_whatsapp_a1.sql`.
+
+## A1b · El análisis lee fotos, PDF y audios (2026-12-06)
+
+- Fotos (JPEG, PNG, WebP, GIF hasta 5 MB) y PDF (hasta 10 MB) nuevos van a Claude junto con los mensajes (máx. 4 por análisis). Lo que leyó queda en `wa_mensajes.media_lectura` («Leído por el análisis» en la conversación) y después va como texto, sin volver a mandar el archivo.
+- Audios: la función `wa-analizar` los transcribe con OpenAI `gpt-4o-mini-transcribe` (español) si existe el secreto `OPENAI_API_KEY` (Ronald lo crea en platform.openai.com, con crédito prepago y recarga automática apagada). La transcripción queda en `wa_mensajes.transcripcion`. Sin la clave, el audio sigue «sin escuchar».
+- La ráfaga espera a que bajen sus adjuntos (hasta 10 min). La descarga pasa a cada minuto (`wa-adjuntos-1-min`).
+- Reglas de atención: el interruptor del análisis ahora es «Encendido / Apagado» con opciones claras.
+- Migración `20270601000100_whatsapp_a1b.sql`; reversión en `supabase/revertir/`.
+
+## A1c · Solo se analizan clientes, prospectos y contactos nuevos (2026-12-06)
+
+- `wa_analisis_candidatas` solo toma conversaciones con `tipo_contacto` **cliente**, **prospecto** o **sin clasificar** (así llega un cliente nuevo).
+- Compañeros de trabajo (**interno**), **proveedor** y **otro** no se analizan: ni texto, ni fotos, ni PDF, ni audios, y no generan gasto.
+- Para excluir a alguien: Comercial → WhatsApp → Clasificar → «Interno».
+- Migración `20270602000100_whatsapp_a1c` (solo esa función), prueba 243, reversión en `supabase/revertir/`.
+
+## A2 · Aviso urgente al celular (2026-12-06)
+
+Migración `20270604000100_whatsapp_a2` (prueba `245`, reversión en `supabase/revertir/`). No cambia funciones de Supabase: usa `alarmas-push` (E3).
+
+- **Qué es urgente:** conversación de cliente, prospecto o sin clasificar, pendiente de respuesta, cuyo último análisis (o la corrección del equipo) dice «urgente» y cubre la espera actual. Crea una alarma `whatsapp_urgente` en Pendientes; se cierra sola al responder o al corregir a «No es urgente». La misma espera no vuelve a abrirla.
+- **Quién recibe:** en horario, quien tiene asignada la conversación (o gerencia si nadie); a los 30 min laborales, también gerencia (nivel «Escalada»). Almuerzo, noche, domingo y feriados: solo gerencia/administración, con una repetición a los 30 min.
+- **Para no molestar:** un aviso por conversación y nivel, al menos 15 min entre avisos de WhatsApp al mismo celular (configuración `whatsapp_avisos`).
+- **En la conversación:** «Responder ahora», «Lo veo …» (calla hasta la apertura; en horario, 1 h) y «No es urgente».
+- **Reglas de atención → Avisos urgentes al celular:** activar avisos en este celular (ahora también comercial), aviso de prueba, celulares del equipo y cifras de 7 días.
+
+## A3 (reducido) · Resumen de la mañana y «Cotizar con estos datos»
+
+Alcance elegido por Ronald el 2026-12-06, después del informe «¿el A3 duplica lo que ya existe?». La emisión, el envío por WhatsApp y el contrato siguen como en W4 y W5.
+
+- **Resumen de la mañana** (`/comercial/whatsapp/resumen`): lo que llegó desde el último cierre de un día anterior hasta la apertura del día (lunes: desde el sábado 12:00). Cifras (urgentes, quieren cotizar con toneladas pedidas, envío o pago, no requieren respuesta), orden sugerido para atender (urgentes → cotizar con datos completos → cotizar con faltantes → envío/pago → el resto), pendiente por persona y costo del análisis. Se puede ver un día anterior. Gerencia y administración ven todo; comercial, lo suyo y lo sin asignar. No usa IA: se arma con los análisis de A1 (`wa_resumen_manana`).
+- **Aviso 7:30** (cron `wa-resumen-730`, lunes a sábado): un solo aviso por mañana a los celulares de gerencia, solo si hay urgentes sin responder o pedidos de cotización (`wa_resumen_avisar`, alarma `whatsapp_resumen`, ya resuelta para que no quede en Pendientes).
+- **«Cotizar con estos datos»** (en «Datos para cotizar» de la conversación y en el resumen): abre la «Nueva cotización» de siempre llenada con lo que la IA leyó: producto por nombre, cantidad (camiones × 29 t), presentación, Incoterm (CPT si es Perú y no lo dijo) y lugar habitual, precio de lista vigente. Avisa qué falta y si el lugar que pidió el cliente no es el del Incoterm. Si la conversación es de un prospecto, crea el cliente como «Cotizar» del prospecto.
