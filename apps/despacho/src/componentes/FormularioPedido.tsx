@@ -7,13 +7,13 @@ import { guardarPedido, type DatosPedido } from '@/app/(panel)/pedidos/acciones'
 import { hitoPorIncoterm, INCOTERMS, NOMBRE_HITO, NOMBRE_PRIORIDAD, plural, PRIORIDADES, TONELADAS_POR_CAMION, type Prioridad } from '@/lib/pedidos';
 import { etiquetaProducto, type Producto } from '@/lib/productos';
 import { leerNumero } from '@/lib/numeros';
+import { nombreCortoLugar, nombreLugar, pedidosParecidos, toneladasSinProgramar, type PedidoAbierto } from '@/lib/nuevoPedido';
 
 export interface OpcionCliente { id: string; razon_social: string }
 export interface OpcionUbicacion { id: string; nombre: string; ciudad: string | null; pais: string }
 interface ErrorForm { campo: string; mensaje: string }
 
 const INCOTERMS_FRECUENTES = ['CPT', 'FCA', 'FOB'];
-const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 const textoPlazo = (d: number) => d < 0 ? `Vencida hace ${-d} ${-d === 1 ? 'día' : 'días'}` : d === 0 ? 'Vence hoy' : d === 1 ? 'Queda 1 día' : `Quedan ${d} días`;
 /** «Lun 7 dic 2026». */
 const fechaLarga = (f: string) => {
@@ -31,7 +31,7 @@ type Campos = 'cliente_id' | 'orden_compra' | 'producto' | 'toneladas' | 'entreg
  * Valida al salir de cada campo y, al guardar, muestra un resumen de errores con enlaces a cada campo.
  */
 export default function FormularioPedido({
-  id, clientes, ubicaciones, productos, inicial, ultimos = {},
+  id, clientes, ubicaciones, productos, inicial, ultimos = {}, abiertos = [],
 }: {
   id: string | null;
   clientes: OpcionCliente[];
@@ -41,6 +41,8 @@ export default function FormularioPedido({
   inicial?: Partial<DatosPedido>;
   /** Último pedido de cada cliente (solo al crear): se sugieren producto, destino e Incoterm. */
   ultimos?: Record<string, { producto: string; destino_id: string; incoterm: string }>;
+  /** Pedidos abiertos (solo al crear): avisa si ya hay uno del mismo cliente y producto. */
+  abiertos?: PedidoAbierto[];
 }) {
   const router = useRouter();
   const [datos, setDatos] = useState<Record<Campos, string>>({
@@ -57,7 +59,8 @@ export default function FormularioPedido({
   const [errores, setErrores] = useState<ErrorForm[]>([]);
   const [tocados, setTocados] = useState<Set<string>>(new Set());
   const [mensaje, setMensaje] = useState<string | null>(null);
-  const [sugerido, setSugerido] = useState<string[]>([]);
+  // Campos llenados con el último pedido del cliente: van en amarillo hasta que el usuario los toque.
+  const [sugeridos, setSugeridos] = useState<Set<Campos>>(new Set());
   // Prioridad de despacho: solo al crear; después se cambia en la ficha del pedido (con historial).
   const [prioridad, setPrioridad] = useState<Prioridad>('normal');
   const [motivoPrioridad, setMotivoPrioridad] = useState('');
@@ -87,20 +90,21 @@ export default function FormularioPedido({
   const cambiar = (k: Campos, v: string) => {
     const d = { ...datos, [k]: v };
     setDatos(d);
+    if (sugeridos.has(k)) setSugeridos((s) => { const n = new Set(s); n.delete(k); return n; });
     if (tocados.has(k)) setErrores(validar(d));
   };
   /** Al elegir el cliente, completa lo vacío con su último pedido (producto, destino, Incoterm). */
   const elegirCliente = (v: string) => {
     const u = ultimos[v];
     const d = { ...datos, cliente_id: v };
-    const puestos: string[] = [];
+    const puestos = new Set<Campos>();
     if (u) {
-      if (!d.producto && productos.some((p) => p.nombre === u.producto)) { d.producto = u.producto; puestos.push('producto'); }
-      if (!d.destino_id && ubicaciones.some((x) => x.id === u.destino_id)) { d.destino_id = u.destino_id; puestos.push('destino'); }
-      if (!d.incoterm) { d.incoterm = u.incoterm; puestos.push('Incoterm'); }
+      if (!d.producto && productos.some((p) => p.nombre === u.producto)) { d.producto = u.producto; puestos.add('producto'); }
+      if (!d.destino_id && ubicaciones.some((x) => x.id === u.destino_id)) { d.destino_id = u.destino_id; puestos.add('destino_id'); }
+      if (!d.incoterm) { d.incoterm = u.incoterm; puestos.add('incoterm'); }
     }
     setDatos(d);
-    setSugerido(puestos);
+    setSugeridos(puestos);
     if (tocados.has('cliente_id')) setErrores(validar(d));
   };
   const errorDe = (campo: string) => (tocados.has(campo) ? errores.find((x) => x.campo === campo)?.mensaje : undefined);
@@ -108,6 +112,7 @@ export default function FormularioPedido({
     const err = errorDe(campo);
     return {
       id: campo, name: campo, value: datos[campo],
+      className: sugeridos.has(campo) ? 'campo-sugerido' : undefined,
       onBlur: () => { setTocados((t) => new Set(t).add(campo)); setErrores(validar()); },
       'aria-invalid': err ? true : undefined, 'aria-describedby': err ? `error-${campo}` : undefined,
     };
@@ -150,6 +155,7 @@ export default function FormularioPedido({
   const otrosIncoterms = INCOTERMS.filter((i) => !INCOTERMS_FRECUENTES.includes(i));
   const nombreCliente = clientes.find((c) => c.id === datos.cliente_id)?.razon_social ?? '';
   const destino = ubicaciones.find((u) => u.id === datos.destino_id);
+  const parecidos = id ? [] : pedidosParecidos(abiertos, datos.cliente_id, datos.producto);
   const plazo = datos.entrega_hasta
     ? Math.round((Date.parse(`${datos.entrega_hasta}T12:00:00Z`) - Date.parse(`${hoyLaPaz()}T12:00:00Z`)) / 86400000) : null;
 
@@ -175,13 +181,13 @@ export default function FormularioPedido({
               <option value="">Seleccione…</option>
               {clientes.map((c) => <option key={c.id} value={c.id}>{c.razon_social}</option>)}
             </select>
-            {aviso('cliente_id') ?? (sugerido.length > 0 && (
-              <span className="ayuda-campo sugerido">Tomé {sugerido.join(', ')} de su último pedido. Revíselos.</span>
+            {aviso('cliente_id') ?? (sugeridos.size > 0 && (
+              <span className="ayuda-campo sugerido">En amarillo: tomado de su último pedido. Revíselo.</span>
             ))}
           </label>
           <label>Orden de compra del cliente
             <input {...props('orden_compra')} maxLength={60} autoComplete="off" onChange={(e) => cambiar('orden_compra', e.target.value)} />
-            <span className="ayuda-campo">Evita cargar dos veces el mismo pedido.</span>
+            {aviso('orden_compra') ?? <span className="ayuda-campo">Opcional. El número que da el cliente; no el de la proforma.</span>}
           </label>
           <label>Producto <Req />
             <select {...props('producto')} onChange={(e) => cambiar('producto', e.target.value)}>
@@ -208,6 +214,23 @@ export default function FormularioPedido({
             ))}
           </label>
         </div>
+        {parecidos.length > 0 && (
+          <div className="aviso-parecido" role="status">
+            {parecidos.map((p) => {
+              const libre = toneladasSinProgramar(p);
+              const camionesLibres = libre > 0 ? Math.max(1, Math.ceil(libre / TONELADAS_POR_CAMION)) : 0;
+              return (
+                <p key={p.id}>
+                  <span>
+                    {nombreCliente} ya tiene <strong>{p.codigo}</strong> de {p.producto} por {Number(p.toneladas).toLocaleString('es-BO')} t
+                    {libre > 0 ? ` (${libre.toLocaleString('es-BO')} t sin programar, unos ${plural(camionesLibres, 'camión', 'camiones')})` : ' (todo programado)'}. ¿Es otro pedido?
+                  </span>
+                  <Link href={`/pedidos/${p.id}`} target="_blank">Ver {p.codigo}</Link>
+                </p>
+              );
+            })}
+          </div>
+        )}
       </fieldset>
 
       <fieldset className="seccion-pedido">
@@ -219,7 +242,7 @@ export default function FormularioPedido({
           <label>Destino <Req />
             <select {...props('destino_id')} onChange={(e) => cambiar('destino_id', e.target.value)}>
               <option value="">Seleccione…</option>
-              {ubicaciones.map((u) => <option key={u.id} value={u.id}>{u.nombre}{u.ciudad ? ` (${u.ciudad})` : ''} · {u.pais}</option>)}
+              {ubicaciones.map((u) => <option key={u.id} value={u.id}>{nombreLugar(u)}</option>)}
             </select>
             {aviso('destino_id')}
           </label>
@@ -229,7 +252,11 @@ export default function FormularioPedido({
               <optgroup label="Los que usamos">{INCOTERMS_FRECUENTES.map((i) => <option key={i} value={i}>{i}</option>)}</optgroup>
               <optgroup label="Otros">{otrosIncoterms.map((i) => <option key={i} value={i}>{i}</option>)}</optgroup>
             </select>
-            {aviso('incoterm') ?? (hito && <span className="ayuda-campo">El cumplimiento se mide {NOMBRE_HITO[hito]}.</span>)}
+            {aviso('incoterm') ?? (hito && (
+              <span className="ayuda-campo">
+                {hito === 'entrega' && destino ? `Se mide al llegar a ${nombreCortoLugar(destino)}.` : `Se mide ${NOMBRE_HITO[hito]}.`}
+              </span>
+            ))}
           </label>
           <label>Entregar desde
             <input {...props('entrega_desde')} type="date" max={datos.entrega_hasta || undefined} onChange={(e) => cambiar('entrega_desde', e.target.value)} />
@@ -287,17 +314,17 @@ export default function FormularioPedido({
           <dl className="datos-resumen">
             <div><dt>Cliente</dt><dd>{nombreCliente || '—'}</dd></div>
             <div><dt>Orden de compra</dt><dd>{datos.orden_compra.trim() || '—'}</dd></div>
-            <div><dt>Entrega</dt><dd>{[[datos.incoterm, destino?.nombre].filter(Boolean).join(' '), destino ? NOMBRE_PAIS[destino.pais] ?? destino.pais : null].filter(Boolean).join(', ') || '—'}</dd></div>
-            {!id && prioridad !== 'normal' && <div><dt>Prioridad</dt><dd>{NOMBRE_PRIORIDAD[prioridad]}</dd></div>}
-            <div><dt>Fecha límite</dt><dd>{datos.entrega_hasta ? fechaLarga(datos.entrega_hasta) : '—'}{plazo != null && <span className={plazo < 0 ? 'plazo-vencido' : plazo <= 7 ? 'plazo-cerca' : undefined}>{textoPlazo(plazo)}</span>}</dd></div>
+            <div><dt>Entrega</dt><dd>{[datos.incoterm, destino ? nombreLugar(destino) : null].filter(Boolean).join(' ') || '—'}</dd></div>
+            {!id && <div><dt>Prioridad</dt><dd>{NOMBRE_PRIORIDAD[prioridad]}{prioridad !== 'normal' && motivoPrioridad.trim() && <span className="motivo-resumen">{motivoPrioridad.trim()}</span>}</dd></div>}
+            <div><dt>Fecha límite</dt><dd>{datos.entrega_hasta ? fechaLarga(datos.entrega_hasta) : '—'}{plazo != null && <span className={plazo <= 0 ? 'plazo-vencido' : plazo <= 7 ? 'plazo-cerca' : undefined}>{textoPlazo(plazo)}</span>}</dd></div>
           </dl>
           <p className="nota-resumen">
             <Icono d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01" />
-            {id ? 'Los cambios se guardan en el borrador.' : 'Queda en borrador y se abre su ficha para armar el programa de envíos.'}
+            {id ? 'Los cambios se guardan en el borrador.' : 'Se guarda como borrador y se abre su ficha. Desde ahí se confirma y se programan los envíos.'}
           </p>
           <div className="acciones-resumen">
             <button className="boton" disabled={pendiente}>
-              <Icono d="M5 12l5 5L20 7" />{pendiente ? 'Guardando…' : id ? 'Guardar cambios' : 'Guardar pedido'}
+              <Icono d="M5 12l5 5L20 7" />{pendiente ? 'Guardando…' : id ? 'Guardar cambios' : 'Guardar como borrador'}
             </button>
             <Link href={id ? `/pedidos/${id}` : '/pedidos'} className="boton-cancelar">Cancelar</Link>
           </div>

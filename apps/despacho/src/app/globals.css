@@ -1855,7 +1855,7 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .barra-programado.falta > span { background: var(--dorado); }
 .programado-celda .ayuda-campo, .programado-celda .docs-faltan { font-size: 12.5px; }
 @media (max-width: 760px) { .programado-celda { align-items: flex-start; } }
-.formulario-pedido .sugerido { color: #0b4d26; }
+.formulario-pedido .sugerido { color: #8a5a00; }
 .resumen-pedido { margin: 0 0 12px; padding: 10px 14px; border-radius: 8px; background: #fbf8f2; border: 1px solid var(--borde); font-size: 14.5px; }
 .resumen-pedido .etiqueta-resumen { display: block; font-size: 12px; color: #6b5a4a; text-transform: uppercase; letter-spacing: .03em; margin-bottom: 2px; }
 .pie-pedido { border-top: 1px solid var(--borde); }
@@ -7979,3 +7979,11 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
 .aviso-fuera-programa label { display: block; }
 .aviso-fuera-programa input { width: 100%; }
 
+
+/* ===== Nuevo pedido · paso 1: sugeridos en amarillo, pedido parecido, motivo de prioridad ===== */
+.formulario-pedido .campo-sugerido { background: #fff8e1; border-color: var(--dorado, #E2A900); }
+.aviso-parecido { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--dorado, #E2A900); border-radius: 8px; background: #fffbf0; font-size: 14.5px; color: #4a3a2c; }
+.aviso-parecido p { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; }
+.aviso-parecido p + p { margin-top: 6px; }
+.aviso-parecido a { font-weight: 700; white-space: nowrap; }
+.datos-resumen dd > .motivo-resumen { display: block; font-weight: 400; color: #6b5a4a; font-size: 12.5px; }
