@@ -8004,3 +8004,17 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
 .aviso-parecido p + p { margin-top: 6px; }
 .aviso-parecido a { font-weight: 700; white-space: nowrap; }
 .datos-resumen dd > .motivo-resumen { display: block; font-weight: 400; color: #6b5a4a; font-size: 12.5px; }
+
+/* Nuevo pedido · paso 2: origen (desde cotización o sin cotización) */
+.origen-pedido { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; padding: 0; border: 0; min-width: 0; }
+.origen-pedido legend { grid-column: 1 / -1; font-weight: 700; margin-bottom: 8px; padding: 0; }
+.origen-pedido label { position: relative; display: grid; align-content: start; gap: 4px; margin: 0; padding: 14px 16px 14px 44px; min-height: 72px; border: 1px solid var(--borde); border-radius: 8px; background: var(--blanco); cursor: pointer; font-weight: 400; }
+.origen-pedido input { position: absolute; left: 16px; top: 17px; width: 18px; height: 18px; margin: 0; accent-color: var(--verde-oscuro); }
+.origen-pedido strong { font-size: 15px; }
+.origen-pedido small { color: var(--gris); font-size: 13px; line-height: 1.35; }
+.origen-pedido label.elegida { border: 2px solid var(--verde-oscuro); padding: 13px 15px 13px 43px; }
+.origen-pedido label:has(input:disabled) { opacity: .6; cursor: not-allowed; }
+.aviso-cotizacion { grid-column: 1 / -1; margin-top: 0; }
+.aviso-cotizacion .boton-enlace { min-height: 0; padding: 0; white-space: nowrap; }
+.datos-cotizacion { margin-top: 12px; }
+@media (max-width: 640px) { .origen-pedido { grid-template-columns: 1fr; } }

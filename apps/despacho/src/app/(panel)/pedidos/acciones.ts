@@ -4,6 +4,7 @@ import { leerNumero } from '@/lib/numeros';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { CAUSAS, MOTIVOS_CIERRE, esPrioridad, NOMBRE_PRIORIDAD, type Prioridad } from '@/lib/pedidos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { esPresentacion, type Presentacion } from '@/lib/nuevoPedido';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -30,12 +31,16 @@ export interface EnvioNuevo { toneladas: number; entrega: string; carga: string 
 export type ResultadoGuardar = { ok: true; id: string; aviso?: string } | { ok: false; mensaje: string };
 
 /** Crea (id = null) o cambia un pedido en borrador: lo que pidió el cliente, sin el programa. */
-export async function guardarPedido(id: string | null, datos: DatosPedido, prioridad?: PrioridadNueva): Promise<ResultadoGuardar> {
+export async function guardarPedido(id: string | null, datos: DatosPedido, prioridad?: PrioridadNueva, presentacion?: Presentacion | null): Promise<ResultadoGuardar> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('guardar_pedido', { p_pedido: id, p_datos: datos });
   if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
   const nuevo = data as string;
   revalidatePath('/pedidos');
+  if (presentacion !== undefined) {
+    const { error: e1 } = await supabase.rpc('fijar_presentacion_pedido', { p_pedido: nuevo, p_presentacion: presentacion });
+    if (e1) return { ok: true, id: nuevo, aviso: `El pedido se guardó, pero no la presentación. ${mensajeAmable(e1.message)}` };
+  }
   if (prioridad && prioridad.prioridad !== 'normal') {
     const { error: e2 } = await supabase.rpc('cambiar_prioridad_pedido', { p_pedido: nuevo, p_prioridad: prioridad.prioridad, p_motivo: prioridad.motivo });
     // El pedido ya quedó guardado: se abre su ficha y desde ahí se puede volver a anotar la prioridad.
@@ -285,6 +290,43 @@ export async function cerrarPedido(id: string, _: Resultado | null, f: FormData)
 }
 
 /** Traduce los errores técnicos más comunes a un mensaje que el usuario entiende. */
+/** Crea el pedido (o los pedidos, uno por producto) desde una cotización aprobada, con la fecha límite de ENTREGA. */
+export async function crearPedidoDesdeCotizacion(cotizacion: string, entregaHasta: string): Promise<{ ok: true; ruta: string } | { ok: false; mensaje: string }> {
+  if (!esFecha(entregaHasta)) return { ok: false, mensaje: 'Elija la fecha límite de entrega.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('generar_pedido_cotizacion', { p_id: cotizacion, p_entrega_hasta: entregaHasta });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  revalidatePath('/pedidos');
+  revalidatePath(`/pedidos/cotizaciones/${cotizacion}`);
+  const { count } = await supabase.from('cotizacion_lineas').select('id', { count: 'exact', head: true }).eq('cotizacion_id', cotizacion);
+  // Con varios productos se generan varios pedidos: se abre la cotización, que los lista.
+  return { ok: true, ruta: (count ?? 1) > 1 ? `/pedidos/cotizaciones/${cotizacion}` : `/pedidos/${data as string}` };
+}
+
+/** Cambia la presentación (sacos, granel, big bag) de un pedido abierto. */
+export async function fijarPresentacion(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const v = texto(f, 'presentacion');
+  if (!esPresentacion(v)) return { ok: false, mensaje: 'Elija la presentación.', campo: 'presentacion', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_presentacion_pedido', { p_pedido: pedido, p_presentacion: v });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  revalidatePath(`/pedidos/${pedido}`);
+  return { ok: true, mensaje: 'Presentación guardada.' };
+}
+
+/** Vincula un pedido cargado a mano con su cotización aprobada (sin crear otro pedido). */
+export async function vincularCotizacion(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const cot = texto(f, 'cotizacion');
+  if (!cot) return { ok: false, mensaje: 'Elija la cotización.', campo: 'cotizacion', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('vincular_pedido_cotizacion', { p_pedido: pedido, p_cotizacion: cot, p_nota: texto(f, 'nota') });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  revalidatePath(`/pedidos/${pedido}`);
+  revalidatePath('/pedidos');
+  revalidatePath(`/pedidos/cotizaciones/${cot}`);
+  return { ok: true, mensaje: 'Pedido vinculado a la cotización.' };
+}
+
 function mensajeAmable(m: string): string {
   if (m.startsWith('FUERA_DE_PLAZO: ')) return m.slice('FUERA_DE_PLAZO: '.length).replace(/^./, (c) => c.toUpperCase());
   if (m.startsWith('PROGRAMA_CAMBIO: ')) return m.slice('PROGRAMA_CAMBIO: '.length).replace(/^./, (c) => c.toUpperCase());
