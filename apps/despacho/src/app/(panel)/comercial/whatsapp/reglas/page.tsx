@@ -4,7 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { TIPOS_CONTACTO, cuentaMeta, dolares, fechaLaPaz, horaLaPaz, tramosDe, type EstadoAnalisis } from '@/lib/whatsapp';
 import ActivarAvisos from '../../../pendientes/ActivarAvisos';
-import { avisoPrueba, configurarAnalisis, guardarCambioTurno, guardarReglas, guardarRespuesta, leerPlantillas, quitarCambioTurno } from '../acciones';
+import { avisoPrueba, configurarAnalisis, guardarAvisos, guardarCambioTurno, guardarReglas, guardarRespuesta, leerPlantillas, quitarCambioTurno } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -112,10 +112,9 @@ export default async function PaginaReglas() {
             <section className="tarjeta">
               <h2>Alertas por tiempo sin responder</h2>
               <label className="wa-fila-min"><input type="number" name="aviso" min={5} max={120} defaultValue={Number(conf.whatsapp_alerta_min ?? 15)} disabled={!edita} /> min: aviso a quien atiende la conversación</label>
-              <label className="wa-fila-min oro"><input type="number" name="escalar" min={10} max={240} defaultValue={Number(conf.whatsapp_escalar_min ?? 45)} disabled={!edita} /> min: escala a supervisión</label>
-              <label className="wa-fila-min">Supervisión: {sel('escalar_a', typeof conf.whatsapp_escalar_a === 'string' ? conf.whatsapp_escalar_a : null, 'Elegir…')}</label>
-              <p className="wa-nota-gris">Si la conversación es de quien supervisa o está de turno, la escalada va a {nombre((estado as { escalar_respaldo?: string } | null)?.escalar_respaldo)}.</p>
-              <p className="wa-nota-oro">Primer mes de uso: 45 min. Al cumplir el mes conviene bajar a 30 min.</p>
+              <label className="wa-fila-min oro"><input type="number" name="escalar" min={10} max={240} defaultValue={Number(conf.whatsapp_escalar_min ?? 30)} disabled={!edita} /> min: pasa a la suplente del día (la pareja de turno)</label>
+              <label className="wa-fila-min">El doble de minutos: después pasa a {sel('escalar_a', typeof conf.whatsapp_escalar_a === 'string' ? conf.whatsapp_escalar_a : null, 'Elegir…')}</label>
+              <p className="wa-nota-gris">La bandeja y el celular usan esta misma regla. Si no hay suplente ese día, pasa directo a la persona elegida.</p>
               <p className="wa-ayuda">El reloj solo corre en horario de atención. Un mensaje del sábado a las 13:00 empieza a contar el lunes a las 8:00; uno de las 12:30 empieza a las 14:00.</p>
             </section>
 
@@ -134,7 +133,7 @@ export default async function PaginaReglas() {
 
       {analisis && <TarjetaAnalisis a={analisis} />}
 
-      {avisos && <TarjetaAvisos a={avisos} vapid={typeof vapid === 'string' && vapid ? vapid : null} silencio={silencio} />}
+      {avisos && <TarjetaAvisos a={avisos} vapid={typeof vapid === 'string' && vapid ? vapid : null} silencio={silencio} edita={edita} analisis={analisis} nombre={nombre} />}
 
       <div className="wa-reglas-grilla">
         <section className="tarjeta">
@@ -242,11 +241,11 @@ function TarjetaAnalisis({ a }: { a: EstadoAnalisis }) {
         <span className={`wa-estado-analisis${a.activo ? ' activo' : ''}`}>{a.activo ? 'Encendido' : 'Apagado'}</span>
       </h2>
       <p className="wa-ayuda">Cada mensaje que llega, de día o de noche, se lee y se clasifica: resumen, qué quiere, prioridad, tipo de contacto y datos para cotizar. La IA nunca responde al cliente: responden las personas.</p>
-      {a.apagado_motivo === 'limite' && <p className="wa-nota-rojo">Se apagó solo al llegar al límite de gasto del mes. Suba el límite para volver a encender.</p>}
+      {a.apagado_motivo === 'limite' && <p className="wa-nota-rojo">Se apagó solo al llegar al límite de gasto del mes. Suba el límite para volver a encender, o se encenderá solo el día 1.</p>}
       <div className="wa-gasto">
         <div className="wa-gasto-linea"><span>Gasto de {mes}</span><strong>{dolares(gasto)} de {dolares(limite)}</strong></div>
         <div className="wa-gasto-barra" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${pct}%` }} className={pct >= 80 ? 'alto' : undefined} /></div>
-        <small>Al llegar al límite se apaga solo y avisa aquí.</small>
+        <small>Al 80 % avisa; al llegar al límite se apaga solo, suena una alarma y el día 1 vuelve a encenderse.</small>
       </div>
       <dl className="wa-analisis-cifras">
         <dt>Analizados hoy</dt><dd>{a.analizados_hoy}</dd>
@@ -278,27 +277,114 @@ function TarjetaAnalisis({ a }: { a: EstadoAnalisis }) {
 type EstadoAvisos = {
   config: { escalar_min: number; repetir_min: number; separacion_min: number };
   yo: number;
-  personas: { id: string; nombre: string; celulares: number; ultimo_ok: string | null; gerencia: boolean }[] | null;
+  reciben?: string[] | null;
+  final?: string | null;
+  personas: { id: string; nombre: string; celulares: number; ultimo_ok: string | null; gerencia: boolean; perfiles?: string[]; recibe?: boolean }[] | null;
+  fallos?: { analisis: number; audios: number; ultimo_error_analisis: string | null; ultimo_error_audio: string | null } | null;
   semana: { alarmas: number; avisos: number; fallidos: number } | null;
 };
 
-/** A2: avisos urgentes al celular (diseño «A2 - configuración: avisos urgentes al celular»). */
-function TarjetaAvisos({ a, vapid, silencio }: { a: EstadoAvisos; vapid: string | null; silencio: { desde: string; hasta: string } }) {
+const PERFIL: Record<string, string> = { administrador: 'administrador', gerencia: 'gerencia', comercial: 'comercial' };
+
+/** A2 + entrega 1 «Avisos confiables» (diseño «Entrega 1 - Reglas de atención: avisos confiables»). */
+function TarjetaAvisos({ a, vapid, silencio, edita, analisis, nombre }: {
+  a: EstadoAvisos; vapid: string | null; silencio: { desde: string; hasta: string }; edita: boolean;
+  analisis: EstadoAnalisis | null; nombre: (id: string | null | undefined) => string;
+}) {
   const personas = a.personas ?? [];
-  const nadie = a.personas != null && personas.every((p) => p.celulares === 0);
   const cfg = a.config ?? { escalar_min: 30, repetir_min: 30, separacion_min: 15 };
+  const esc = Number(cfg.escalar_min ?? 30);
+  const reciben = new Set(a.reciben ?? []);
+  const conCelular = personas.filter((p) => p.celulares > 0).length;
+  const nadieDeNoche = a.personas != null && !personas.some((p) => reciben.has(p.id) && p.celulares > 0);
+  const fallos = a.fallos ?? null;
+  const fallosSeguidos = Math.max(fallos?.analisis ?? 0, fallos?.audios ?? 0);
+  const gasto = Number(analisis?.gasto_mes ?? 0);
+  const limite = Number(analisis?.limite_usd ?? 50);
+  const lista = (
+    <ul className="wa-reciben">
+      {personas.map((p) => (
+        <li key={p.id}>
+          <label>
+            <input type="checkbox" name="recibe" value={p.id} defaultChecked={reciben.has(p.id)} disabled={!edita} />
+            <span className="wa-reciben-nombre">{p.nombre}</span>
+          </label>
+          <span className="wa-ayuda">{(p.perfiles ?? []).filter((x) => PERFIL[x]).map((x) => PERFIL[x]).join(' · ')}</span>
+          <span className={p.celulares ? 'wa-texto-verde' : 'wa-texto-rojo'}>{p.celulares ? 'Celular activo' : 'Sin activar'}</span>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <section className="tarjeta wa-avisos">
-      <h2>Avisos urgentes al celular</h2>
-      <p className="wa-ayuda">Cuando el análisis marca un mensaje como urgente (prospecto con intención de compra, reclamo o cliente con pedido activo) y nadie lo respondió, suena el celular. Llega como notificación aunque el panel esté cerrado.</p>
-      {nadie && <div className="wa-franja rojo">Ningún celular tiene los avisos activados: hoy un urgente de la noche no le llega a nadie. Active los avisos en su celular con el botón de abajo.</div>}
+      <h2>Avisos</h2>
+      <p className="wa-ayuda">Quién recibe cada aviso, cuándo se escala y qué pasa si algo falla.</p>
+      <div className="wa-avisos-estado" role="status">
+        <strong>Estado ahora</strong>
+        <span className={analisis?.activo ? 'ok' : 'mal'}>● Análisis {analisis?.activo ? 'encendido' : 'apagado'}</span>
+        <span className={fallosSeguidos >= 3 ? 'mal' : 'ok'}>● {fallosSeguidos ? `${fallosSeguidos} fallo${fallosSeguidos === 1 ? '' : 's'} seguido${fallosSeguidos === 1 ? '' : 's'}` : 'Sin fallos'}</span>
+        {a.personas != null && <span className={conCelular === personas.length ? 'ok' : 'aviso'}>● Celulares con avisos: {conCelular} de {personas.length}</span>}
+        {analisis && <span>Gasto del mes: {dolares(gasto)} de {dolares(limite)}</span>}
+      </div>
+      {nadieDeNoche && <div className="wa-franja rojo">Nadie de la lista «Quién recibe fuera de horario» tiene el celular activo: ningún urgente de la noche sonaría.</div>}
+
       <div className="wa-avisos-grilla">
         <div>
-          <h3>Quién recibe</h3>
+          <h3>1. Quién recibe fuera de horario</h3>
+          <p className="wa-ayuda">Almuerzo, noche, domingo y feriado. También reciben el resumen de las 7:30 y las alarmas del análisis con IA.</p>
+          {a.personas == null ? <p className="wa-ayuda">Solo administración y gerencia ven esta lista.</p>
+            : edita ? <FormularioAccion accion={guardarAvisos} boton="Guardar quién recibe">{lista}</FormularioAccion> : lista}
+        </div>
+        <div>
+          <h3>2. Escalada en horario (una sola regla)</h3>
+          <ol className="wa-escalada-pasos">
+            <li><strong>Llega el mensaje</strong><span>Avisa a quien atiende la conversación.</span></li>
+            <li><strong>Sin respuesta en {esc} min → suplente del día</strong><span>La pareja de turno de ese día (si atiende el responsable, el respaldo, y al revés).</span></li>
+            <li><strong>{esc} min más sin respuesta → {primerNombreDe(nombre(a.final))}</strong><span>Solo cuentan minutos de horario.</span></li>
+          </ol>
+          <p className="wa-ayuda">La bandeja y el celular usan esta misma regla. Los minutos y «Después pasa a» se cambian arriba, en «Alertas por tiempo sin responder».</p>
+        </div>
+      </div>
+
+      <div className="wa-avisos-grilla tres">
+        <div>
+          <h3>3. Qué cuenta como urgente</h3>
           <ul className="wa-avisos-reglas">
-            <li><strong>En horario de atención:</strong> quien atiende la conversación (o el turno). Si a los {cfg.escalar_min} min sigue sin respuesta, también gerencia.</li>
-            <li><strong>Almuerzo, noche, domingo y feriados:</strong> solo gerencia. Si no lo atiende, se repite una vez a los {cfg.repetir_min} min.</li>
-            <li><strong>Para no molestar de más:</strong> un aviso por conversación, al menos {cfg.separacion_min} min entre avisos al mismo celular. «Lo veo a la apertura» y «No es urgente» lo callan.</li>
+            <li>Prospecto nuevo con intención clara de comprar.</li>
+            <li>Reclamo de un cliente.</li>
+            <li>Cliente con pedido activo que pregunta por su envío o pago.</li>
+            <li>Cliente con un camión o envío en los últimos 15 días que pregunta por él.</li>
+            <li>Mensaje de un cliente que habla de chofer, camión, descarga o frontera.</li>
+          </ul>
+          <p className="wa-ayuda">Compañeros, proveedores y «otro» nunca suenan.</p>
+        </div>
+        <div>
+          <h3>4. Gasto de la IA</h3>
+          <ul className="wa-avisos-reglas">
+            <li>Al 80 % del límite: aviso en Pendientes y al celular de quien recibe.</li>
+            <li>Al 100 %: se apaga y suena la alarma «Análisis IA apagado».</li>
+            <li>El día 1 de cada mes vuelve a encenderse solo (si lo apagó el límite, no una persona).</li>
+          </ul>
+        </div>
+        <div>
+          <h3>5. Audios y fallos</h3>
+          <p className="wa-ayuda">Audios con OpenAI gpt-transcribe (el modelo anterior se apaga el 26-feb-2027).</p>
+          {fallos && (
+            <dl className="wa-analisis-cifras">
+              <dt>Análisis: fallos seguidos</dt><dd className={fallos.analisis >= 3 ? 'wa-texto-rojo' : undefined}>{fallos.analisis}</dd>
+              <dt>Audios: fallos seguidos</dt><dd className={fallos.audios >= 3 ? 'wa-texto-rojo' : undefined}>{fallos.audios}</dd>
+            </dl>
+          )}
+          <p className="wa-ayuda">Si fallan 3 seguidos suena una alarma: puede faltar saldo o una clave vencida (Anthropic u OpenAI).</p>
+        </div>
+      </div>
+
+      <div className="wa-avisos-grilla">
+        <div>
+          <h3>Para no molestar de más</h3>
+          <ul className="wa-avisos-reglas">
+            <li>Un aviso por conversación; fuera de horario se repite una vez a los {cfg.repetir_min} min.</li>
+            <li>Al menos {cfg.separacion_min} min entre avisos al mismo celular. «Lo veo a la apertura» y «No es urgente» lo callan.</li>
           </ul>
           {a.semana && (
             <p className="wa-ayuda">Últimos 7 días: {a.semana.alarmas} urgente{a.semana.alarmas === 1 ? '' : 's'} · {a.semana.avisos} aviso{a.semana.avisos === 1 ? '' : 's'} enviado{a.semana.avisos === 1 ? '' : 's'}{a.semana.fallidos ? ` · ${a.semana.fallidos} fallido${a.semana.fallidos === 1 ? '' : 's'}` : ''}.</p>
@@ -307,7 +393,7 @@ function TarjetaAvisos({ a, vapid, silencio }: { a: EstadoAvisos; vapid: string 
         <div>
           <h3>Este celular</h3>
           <ActivarAvisos vapid={vapid} silencio={silencio}
-            texto="Recibirá los WhatsApp urgentes que le tocan según las reglas de la izquierda. Actívelo en cada celular donde tenga el panel instalado." />
+            texto="Recibirá los avisos que le tocan según estas reglas. Actívelo en cada celular donde tenga el panel instalado." />
           {a.yo > 0 ? (
             <FormularioAccion accion={avisoPrueba} boton="Enviarme un aviso de prueba">
               <p className="wa-ayuda">Tiene avisos activos en {a.yo} celular{a.yo === 1 ? '' : 'es'}.</p>
@@ -315,24 +401,10 @@ function TarjetaAvisos({ a, vapid, silencio }: { a: EstadoAvisos; vapid: string 
           ) : <p className="wa-ayuda">Cuando active los avisos podrá enviarse un aviso de prueba.</p>}
         </div>
       </div>
-      {a.personas != null && (
-        <>
-          <h3>Celulares del equipo</h3>
-          <table className="tabla wa-avisos-tabla">
-            <thead><tr><th>Persona</th><th>Recibe</th><th>Celulares con avisos</th><th>Último aviso entregado</th></tr></thead>
-            <tbody>
-              {personas.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.nombre}</td>
-                  <td>{p.gerencia ? 'Todo fuera de horario + escaladas' : 'Lo suyo en horario'}</td>
-                  <td className={p.celulares ? '' : 'wa-texto-rojo'}>{p.celulares ? p.celulares : 'Ninguno'}</td>
-                  <td>{p.ultimo_ok ? `${fechaLaPaz(p.ultimo_ok)} ${horaLaPaz(p.ultimo_ok)}` : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
     </section>
   );
+}
+
+function primerNombreDe(n: string) {
+  return n === '—' ? 'la persona elegida' : n.split(' ')[0];
 }

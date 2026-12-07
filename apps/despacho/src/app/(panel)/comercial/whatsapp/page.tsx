@@ -136,9 +136,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   const abierto = !!estado?.abierto;
   const apertura = typeof aperturaData === 'string' ? aperturaLegible(aperturaData) : null;
   const aviso = Number(estado?.aviso_min ?? 15);
-  const escalar = Number(estado?.escalar_min ?? 45);
+  const escalar = Number(estado?.escalar_min ?? 30);
   const escalaA = nombre(estado?.escalar_a ?? null);
-  const escalaRespaldo = nombre(estado?.escalar_respaldo ?? null);
   const activas = (activasData ?? []) as unknown as Conversacion[];
 
   // P1: solo lo que de verdad espera respuesta. Fuera de horario, lo que llegó sin minutos laborales queda en pausa;
@@ -354,7 +353,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
     : null;
   const esperaRegla = conv && sinClasificar(conv)
     ? `Sin clasificar: a los ${aviso} min avisa a ${primerNombre(atiendeConv)}, pero no escala. Clasifique el contacto.`
-    : `${aviso} min: aviso a ${primerNombre(atiendeConv)} · ${escalar} min: se escala a ${primerNombre(escalaA)}.`;
+    : `${aviso} min: aviso a ${primerNombre(atiendeConv)} · ${escalar} min: pasa a la suplente del día · ${escalar * 2} min: a ${primerNombre(escalaA)}.`;
   const ventanaMs = conv?.ultimo_entrante_en ? Date.parse(conv.ultimo_entrante_en) + 24 * 3600_000 - Date.now() : -1;
   // Redactar (W2c): responder (ventana abierta), plantilla (siempre) o nota interna.
   const puedeEnviar = !!estado?.puede_enviar && !!conv?.telefono;
@@ -882,7 +881,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                   </div>
                 ) : (
                   <div className={`wa-franja ${espera >= aviso ? 'rojo' : 'aviso'}`}>
-                    {minutosLegibles(espera)} sin respuesta (horario laboral). {aviso} min: aviso a {primerNombre(atiendeConv)} · {escalar} min: se escala a {primerNombre(escalaA)} (si es suya o está de turno, a {primerNombre(escalaRespaldo)}).
+                    {minutosLegibles(espera)} sin respuesta (horario laboral). {aviso} min: aviso a {primerNombre(atiendeConv)} · {escalar} min: pasa a la suplente del día · {escalar * 2} min: a {primerNombre(escalaA)}.
                   </div>
                 )
               )}
@@ -1148,10 +1147,11 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
 }
 
 function AlertaFila({ a, nombre, aviso, escalar }: { a: Alerta; nombre: (id: string | null) => string | undefined; aviso: number; escalar: number }) {
-  const esc = a.nivel === 'escalada';
+  const esc = a.nivel === 'escalada' || a.nivel === 'gerencia';
+  const quien = primerNombre(nombre(a.destinatario));
   return (
     <>
-      <dt className={esc ? 'rojo' : undefined}>{esc ? `Escala a ${primerNombre(nombre(a.destinatario))} (${escalar} min)` : `Aviso a ${primerNombre(nombre(a.destinatario))} (${aviso} min)`}</dt>
+      <dt className={esc ? 'rojo' : undefined}>{a.nivel === 'gerencia' ? `Pasa a ${quien} (${escalar * 2} min)` : esc ? `Escala a ${quien} (${escalar} min)` : `Aviso a ${quien} (${aviso} min)`}</dt>
       <dd className={esc ? 'rojo' : undefined}>{horaLaPaz(a.creado_en)}</dd>
     </>
   );
