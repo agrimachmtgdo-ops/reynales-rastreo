@@ -93,7 +93,7 @@ export async function fijarEnlaceAppIos(_: Resultado | null, f: FormData): Promi
   const { error } = await supabase.rpc('fijar_enlace_app_chofer_ios', { p_enlace: enlace });
   if (error) {
     if (/fijar_enlace_app_chofer_ios|PGRST202|42883/.test(`${error.code} ${error.message}`)) {
-      return { ok: false, mensaje: 'Falta aplicar la migración 20270616000100_enlace_app_chofer_ios en Supabase.' };
+      return { ok: false, mensaje: 'Falta aplicar la migración 20270617000100_enlace_app_chofer_ios en Supabase.' };
     }
     return { ok: false, mensaje: error.message };
   }
