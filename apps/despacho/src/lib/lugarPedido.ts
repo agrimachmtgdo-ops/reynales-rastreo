@@ -5,10 +5,14 @@
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
-/** Ciudades y lugares frecuentes de cada país (destinos que nombran los clientes). */
+/**
+ * Ciudades y lugares frecuentes de cada país (destinos que nombran los clientes).
+ * Sin «Desaguadero» (hay un Desaguadero en Bolivia y otro en Perú) ni «Santiago» (también es nombre de persona):
+ * solos no dicen el país.
+ */
 const LUGARES_PAIS: Record<string, string[]> = {
-  PE: ['peru', 'desaguadero', 'puno', 'juliaca', 'arequipa', 'lima', 'cusco', 'cuzco', 'tacna', 'moquegua', 'ilo', 'trujillo', 'chiclayo', 'callao'],
-  CL: ['chile', 'arica', 'iquique', 'antofagasta', 'santiago', 'valparaiso', 'calama'],
+  PE: ['peru', 'puno', 'juliaca', 'arequipa', 'lima', 'cusco', 'cuzco', 'tacna', 'moquegua', 'ilo', 'trujillo', 'chiclayo', 'callao'],
+  CL: ['chile', 'arica', 'iquique', 'antofagasta', 'valparaiso', 'calama'],
   BO: ['bolivia', 'yacuiba', 'el alto', 'la paz', 'santa cruz', 'cochabamba', 'oruro', 'sucre', 'potosi', 'tarija', 'warnes', 'monteagudo', 'patacamaya'],
   AR: ['argentina', 'salta', 'jujuy', 'buenos aires', 'tucuman'],
   PY: ['paraguay', 'asuncion'],
@@ -26,8 +30,14 @@ export function paisDeTexto(texto: string | null | undefined): string | null {
   return null;
 }
 
-/** País sugerido del prospecto: el del destino que dijo; si no dijo destino, el del código del número. */
-export function paisSugerido(destino: string | null | undefined, paisTelefono: string | null): { pais: string; por: 'destino' | 'telefono' } | null {
+/**
+ * País sugerido del prospecto: primero el que leyó el análisis (mira el texto y el número);
+ * si no hay análisis, el del destino que dijo; si tampoco, el del código del número.
+ */
+export function paisSugerido(
+  destino: string | null | undefined, paisTelefono: string | null, paisAnalisis?: string | null,
+): { pais: string; por: 'analisis' | 'destino' | 'telefono' } | null {
+  if ((paisAnalisis ?? '').trim()) return { pais: paisAnalisis!.trim(), por: 'analisis' };
   const porDestino = paisDeTexto(destino);
   if (porDestino) return { pais: NOMBRE_PAIS[porDestino]!, por: 'destino' };
   return paisTelefono ? { pais: paisTelefono, por: 'telefono' } : null;

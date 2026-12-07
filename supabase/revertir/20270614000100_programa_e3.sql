@@ -1,4 +1,4 @@
--- Revierte Programa · Entrega 3 (20270613000100_programa_e3.sql). No borra datos: la columna
+-- Revierte Programa · Entrega 3 (20270614000100_programa_e3.sql). No borra datos: la columna
 -- programa_envios.fuera_plazo_causa se conserva con las causas ya escritas.
 create or replace function public.camiones_estimados(p_toneladas numeric)
 returns integer language sql immutable

@@ -373,3 +373,21 @@ export async function nombrarContacto(_: Resultado | null, datos: FormData): Pro
   if (r.ok) revalidatePath('/catalogos');
   return r.ok ? { ok: true, mensaje: `Guardado: ${nombre} es contacto del cliente.` } : r;
 }
+
+/** «Tomar» con confirmación (revisión v2): si ya la tiene otra persona, el panel pregunta antes. */
+export async function tomarConfirmando(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const conv = texto(datos, 'conversacion');
+  if (!conv) return { ok: false, mensaje: 'Falta la conversación.' };
+  const r = await llamar('wa_tomar', { p_conversacion: conv });
+  return r.ok ? { ok: true, mensaje: 'Ahora es suya.' } : r;
+}
+
+/** Proveedor o transportista: vincula la conversación al transportista del catálogo (o la desvincula). */
+export async function vincularTransportista(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const conv = texto(datos, 'conversacion');
+  const t = texto(datos, 'transportista');
+  if (!conv) return { ok: false, mensaje: 'Falta la conversación.' };
+  if (!t) return { ok: false, mensaje: 'Elija el transportista.', campo: 'transportista', errorCampo: 'Dato obligatorio.' };
+  const r = await llamar('wa_vincular_transportista', { p_conversacion: conv, p_transportista: t === 'ninguno' ? null : t });
+  return r.ok ? { ok: true, mensaje: t === 'ninguno' ? 'Desvinculada del transportista.' : 'Vinculada al transportista.' } : r;
+}

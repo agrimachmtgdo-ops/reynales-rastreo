@@ -12,7 +12,7 @@
 --       (transbordo), para que «entregado» no cuente la llegada a El Alto.
 --   B4  guardar_requerimiento no baja los camiones necesarios por debajo de los confirmados.
 --   B5  registrar_embarque no registra el embarque de un envío cancelado.
--- No borra datos. Reversión: supabase/revertir/20270613000100_programa_e3.sql
+-- No borra datos. Reversión: supabase/revertir/20270614000100_programa_e3.sql
 -- =============================================================================
 
 alter table public.programa_envios add column if not exists fuera_plazo_causa text;

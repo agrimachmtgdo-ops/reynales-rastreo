@@ -15,6 +15,11 @@ test('país sugerido: destino primero, si no el número', () => {
   assert.deepEqual(paisSugerido('Perú', 'Bolivia'), { pais: 'Perú', por: 'destino' });
   assert.deepEqual(paisSugerido(null, 'Bolivia'), { pais: 'Bolivia', por: 'telefono' });
   assert.equal(paisSugerido('', null), null);
+  // El país que leyó el análisis manda; «Desaguadero» y «Santiago» solos no dicen el país.
+  assert.deepEqual(paisSugerido('Desaguadero', 'Perú', 'Bolivia'), { pais: 'Bolivia', por: 'analisis' });
+  assert.equal(paisDeTexto('entregar en Desaguadero'), null);
+  assert.equal(paisDeTexto('Santiago'), null);
+  assert.deepEqual(paisSugerido('Desaguadero', 'Bolivia'), { pais: 'Bolivia', por: 'telefono' });
 });
 
 test('lugar pedido frente al cotizado', () => {
