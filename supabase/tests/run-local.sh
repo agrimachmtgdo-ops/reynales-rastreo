@@ -95,6 +95,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270607000100_envio_persona_correcta.sql ]] && continue
   [[ "$f" == *20270607000200_telefonos_contactos.sql ]] && continue
   [[ "$f" == *20270608000100_seguimiento_automatico.sql ]] && continue
+  [[ "$f" == *20270609000100_aviso_lugar.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1307,4 +1308,11 @@ echo "→ ida y vuelta de la reversión de la Corrección 2"
 "${PSQL[@]}" -d "$DB" -f revertir/20270608000100_seguimiento_automatico.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.cotizacion_anular') is null and not exists (select 1 from information_schema.columns where table_name = 'tareas_comerciales' and column_name = 'tipo')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270608000100_seguimiento_automatico.sql
+echo "→ Corrección 3 (aviso de lugar)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270609000100_aviso_lugar.sql
+"${PSQL[@]}" -d "$DB" -f tests/250_aviso_lugar.sql
+echo "→ ida y vuelta de la reversión de la Corrección 3"
+"${PSQL[@]}" -d "$DB" -f revertir/20270609000100_aviso_lugar.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.cotizacion_lugar') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'lugar_pedido')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270609000100_aviso_lugar.sql
 echo "✔ Todas las pruebas pasaron"

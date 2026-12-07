@@ -29,6 +29,11 @@ export default async function PaginaEditarCotizacion({ params }: { params: Promi
   // Si el cliente ya no está entre los propios (por ejemplo, otro comercial), se muestra igual para no perderlo.
   const clientes = o.clientes.some((x) => x.id === c.cliente_id) ? o.clientes
     : [...o.clientes, { id: c.cliente_id, contacto: null, nombre: (await supabase.from('clientes').select('razon_social').eq('id', c.cliente_id).maybeSingle()).data?.razon_social ?? 'Cliente' }];
+  // Corrección 3: quién decidió «Mantener» el lugar y a qué hora.
+  const quienMantuvo = c.lugar_mantenido_por
+    ? `${(await supabase.from('usuarios').select('nombre').eq('id', c.lugar_mantenido_por).maybeSingle()).data?.nombre ?? 'Usuario'}${c.lugar_mantenido_en
+      ? `, ${new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(c.lugar_mantenido_en))}` : ''}`
+    : null;
   return (
     <div className="pagina-formulario-pedido">
       <div className="cabecera-pagina">
@@ -42,7 +47,8 @@ export default async function PaginaEditarCotizacion({ params }: { params: Promi
         inicial={{ ...c,
           anticipo_pct: c.anticipo_pct != null ? Number(c.anticipo_pct) : null, recargo_pct_semana: c.recargo_pct_semana != null ? Number(c.recargo_pct_semana) : null,
           recargo_tope_pct: c.recargo_tope_pct != null ? Number(c.recargo_tope_pct) : null }}
-        lineasIniciales={normalizarLineas(filas)} />
+        lineasIniciales={normalizarLineas(filas)}
+        lugarPedidoInicial={c.lugar_pedido ?? null} mantenidoPara={c.lugar_mantenido_para ?? null} mantenidoPor={quienMantuvo} />
     </div>
   );
 }

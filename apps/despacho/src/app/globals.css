@@ -7774,3 +7774,14 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .consecuencias-anular { padding: 10px 12px; margin: 8px 0; border-radius: 10px; background: #faf7f2; font-size: 14px; }
 .consecuencias-anular ul { margin: 6px 0 0; padding-left: 18px; }
 .tar-automatica { display: inline-block; padding: 1px 8px; margin-right: 6px; border-radius: 999px; background: #e6f4ec; color: #00963F; font-size: 12px; font-weight: 600; }
+
+/* Corrección 3 · origen del dato, país del prospecto y aviso de lugar */
+.wa-origen { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 700; font-style: normal; vertical-align: 1px; }
+.wa-origen.cliente, .wa-origen.guardado { border: 1px solid #b7dfc6; background: #e6f4ec; color: #006b2d; }
+.wa-origen.sugerido { border: 1px solid #E2A900; background: #fdf6e0; color: #5A371B; }
+.wa-derecha { text-align: right; }
+.wa-ok { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #e6f4ec; color: #006b2d; font-size: 13px; font-weight: 600; }
+.campo-lugar-pedido { display: grid; gap: 4px; margin-top: 10px; max-width: 420px; }
+.aviso-lugar { display: grid; gap: 6px; margin-top: 10px; padding: 10px 12px; border: 1px solid #E2A900; border-radius: 10px; background: #fdf6e0; color: #3d2612; font-size: 14px; }
+.aviso-lugar-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.aviso-lugar.decidido { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-color: #d8d2c8; background: #fff; font-size: 13px; }

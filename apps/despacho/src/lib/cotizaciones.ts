@@ -120,6 +120,11 @@ export interface Cotizacion {
   /** Corrección 2: anulada después de aprobada (admin o gerencia). */
   anulada_en?: string | null;
   anulada_por?: string | null;
+  /** Corrección 3: lugar que pidió el cliente y la decisión «Mantener» (INCOTERM|lugar_id, quién, cuándo). */
+  lugar_pedido?: string | null;
+  lugar_mantenido_para?: string | null;
+  lugar_mantenido_por?: string | null;
+  lugar_mantenido_en?: string | null;
   pedido_id: string | null;
   creado_en: string;
   actualizado_en: string;

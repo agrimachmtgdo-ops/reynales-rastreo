@@ -1,4 +1,5 @@
 'use client';
+import { lugarCorto, lugarCumple, opcionParaLugar, type OpcionLugar } from '@/lib/lugarPedido';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
@@ -53,8 +54,13 @@ const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, producto_id: '',
  */
 export default function FormularioCotizacion({
   id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, plantaId, conversacion = null,
+  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null,
 }: {
   id: string | null;
+  /** Corrección 3: lugar que pidió el cliente y la decisión «Mantener» ya guardada. */
+  lugarPedidoInicial?: string | null;
+  mantenidoPara?: string | null;
+  mantenidoPor?: string | null;
   inicial?: Partial<DatosCotizacion>;
   lineasIniciales?: LineaCotizacion[];
   /** «138/26» si es una nueva versión de una proforma ya numerada. */
@@ -104,6 +110,9 @@ export default function FormularioCotizacion({
   const [errores, setErrores] = useState<ErrorForm[]>([]);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
+  const [lugarPedido, setLugarPedido] = useState(lugarPedidoInicial ?? '');
+  // «Mantener»: vale para el Incoterm y lugar en que se decidió; si se cambian, el aviso vuelve.
+  const [mantener, setMantener] = useState<{ para: string; quien: string | null } | null>(mantenidoPara ? { para: mantenidoPara, quien: mantenidoPor } : null);
   const resumen = useRef<HTMLDivElement>(null);
 
   const cambiar = (k: Campos, v: string) => setD((x) => ({ ...x, [k]: v }));
@@ -118,6 +127,19 @@ export default function FormularioCotizacion({
     lugar_id: EN_PLANTA.includes(v) && plantaId && !x.lugar_id ? plantaId : !EN_PLANTA.includes(v) && x.lugar_id === plantaId ? '' : x.lugar_id,
   }));
   const lugar = lugares.find((l) => l.id === d.lugar_id);
+  const actualPara = `${d.incoterm}|${d.lugar_id}`;
+  const lugarDistinto = !!lugar && !lugarCumple(lugarPedido, lugar.nombre);
+  const mantenido = lugarDistinto && mantener?.para === actualPara;
+  const opcionLugar = lugarDistinto ? opcionParaLugar(lugarPedido, lineas.find((l) => l.producto_id)?.producto_id, precios, lugares) : null;
+  const cambiarA = (o: OpcionLugar) => {
+    setD((x) => ({ ...x, incoterm: o.incoterm, lugar_id: o.lugar_id }));
+    // Precio de lista del nuevo Incoterm y lugar en cada producto que lo tenga.
+    setLineas((ls) => ls.map((l) => {
+      const r = l.producto_id ? precios[`${l.producto_id}|${o.incoterm}|${o.lugar_id}`] : undefined;
+      return r?.precio_lista != null ? { ...l, precio_base: aTexto(r.precio_lista) } : l;
+    }));
+    setMantener(null);
+  };
   const moneda = d.moneda === 'BOB' ? 'BOB' : 'USD';
 
   // Cálculo por línea.
@@ -205,7 +227,8 @@ export default function FormularioCotizacion({
       tolerancia_pct: num(l.tolerancia_pct), precio_base: calc[i]!.base, descuentos: calc[i]!.desc,
     }));
     iniciar(async () => {
-      const r = await guardarCotizacion(id, datos, filas, emitir, conversacion);
+      const r = await guardarCotizacion(id, datos, filas, emitir, conversacion,
+        { pedido: lugarPedido.trim() || null, mantener: mantenido });
       if (r.ok) router.push(`/pedidos/cotizaciones/${r.id}`);
       else {
         setMensaje(r.mensaje);
@@ -281,6 +304,33 @@ export default function FormularioCotizacion({
               {aviso('despacho_hasta')}
             </label>
           </div>
+          <label className="campo-lugar-pedido">Lugar que pidió el cliente
+            <input value={lugarPedido} maxLength={120} placeholder="Ej. Perú, Puno, El Alto" onChange={(e) => setLugarPedido(e.target.value)} />
+            <span className="ayuda-campo">{lugarPedidoInicial ? 'Tomado del chat de WhatsApp · puede corregirlo' : 'Opcional: si lo anota, se avisa cuando el lugar cotizado sea otro'}</span>
+          </label>
+          {lugarDistinto && !mantenido && (
+            <div className="aviso-lugar" role="status">
+              <strong>El cliente pidió entrega en {lugarPedido.trim()}</strong>
+              <span>
+                Se cotiza {d.incoterm} {lugarCorto(lugar!.nombre)}.{' '}
+                {EN_PLANTA.includes(d.incoterm) ? `Con ${d.incoterm} el cliente recoge ahí y paga el flete hasta ${lugarPedido.trim()}.` : `El tramo hasta ${lugarPedido.trim()} queda a cargo del cliente.`}
+                {opcionLugar && ` El precio de lista ${opcionLugar.incoterm} ${lugarCorto(opcionLugar.nombre)} es ${opcionLugar.precio != null ? `USD ${cifra(opcionLugar.precio)}/t` : 'sin precio cargado'}.`}
+              </span>
+              <span className="ayuda-campo">No bloquea, pero queda «por revisar» hasta que elija una opción.</span>
+              <div className="aviso-lugar-botones">
+                {opcionLugar
+                  ? <button type="button" className="boton boton-chico" onClick={() => cambiarA(opcionLugar)}>Cambiar a {opcionLugar.incoterm} {lugarCorto(opcionLugar.nombre)}</button>
+                  : <button type="button" className="boton boton-chico" onClick={() => document.getElementById('lugar_id')?.focus()}>Cambiar el lugar</button>}
+                <button type="button" className="boton secundario boton-chico" onClick={() => setMantener({ para: actualPara, quien: null })}>Mantener {d.incoterm}</button>
+              </div>
+            </div>
+          )}
+          {mantenido && (
+            <div className="aviso-lugar decidido">
+              <span>Decidido: {d.incoterm} {lugarCorto(lugar!.nombre)} aunque pidió {lugarPedido.trim()}{mantener?.quien ? ` · ${mantener.quien}` : ' · se guarda al guardar la cotización'}</span>
+              <button type="button" className="enlace-boton" onClick={() => setMantener(null)}>Cambiar</button>
+            </div>
+          )}
           {ayuda && <p className="aviso-incoterm">{ayuda}</p>}
         </fieldset>
 
