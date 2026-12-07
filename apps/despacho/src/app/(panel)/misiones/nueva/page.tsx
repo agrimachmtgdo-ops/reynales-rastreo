@@ -45,6 +45,16 @@ export default async function PaginaNuevaMision() {
         envio={
           <fieldset className="seccion-pedido">
             <CabezaSeccion numero={1} titulo="Envío" detalle="A quién, desde dónde, hacia dónde y qué se lleva." />
+            <div className="aviso-fuera-programa">
+              <p>
+                <strong>Los viajes de un pedido se crean desde el Programa</strong>, así cuentan en la puntualidad y en el saldo del pedido:{' '}
+                <Link href="/programa">Programa de envíos</Link> → envío confirmado → «Crear misión». Use esta pantalla solo para viajes fuera del Programa.
+              </p>
+              <label>
+                <span className="etiqueta-campo">Motivo del viaje fuera del Programa <Req /></span>
+                <input name="fuera_programa_motivo" required minLength={5} maxLength={300} placeholder="Ej.: muestra para un cliente nuevo, devolución, traslado entre plantas" />
+              </label>
+            </div>
             <div className="rejilla rejilla-3">
               <label>
                 <span className="etiqueta-campo">Cliente <Req /></span>
