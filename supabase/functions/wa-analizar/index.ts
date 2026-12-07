@@ -6,7 +6,7 @@
 // al cliente. La prioridad urgente la decide la base de datos con una regla fija.
 //
 // A1b: también ve las fotos y los PDF nuevos (se los pasa a Claude) y guarda lo que leyó; los audios se
-// transcriben antes con OpenAI (gpt-4o-mini-transcribe) si existe el secreto OPENAI_API_KEY.
+// transcriben antes con OpenAI (gpt-transcribe) si existe el secreto OPENAI_API_KEY.
 //
 // Necesita el secreto ANTHROPIC_API_KEY (ya cargado para el análisis de mercado).
 // La llaman pg_cron (cabecera x-clave-tarea), la clave de servicio o un administrador con su sesión.
@@ -19,6 +19,9 @@ import { adjuntosDe, ESQUEMA, MODELO, mensajeUsuario, revisarAnalisis, SISTEMA, 
 // deno-lint-ignore no-explicit-any
 type Cliente = any;
 const EN_PARALELO = 4;
+/** Transcripción de audios: modelo vigente y respaldo (el anterior, hasta su apagado el 26-feb-2027). */
+const MODELO_AUDIO = 'gpt-transcribe';
+const MODELO_AUDIO_RESPALDO = 'gpt-4o-mini-transcribe';
 
 Deno.serve(async (req) => {
   const url = Deno.env.get('SUPABASE_URL');
@@ -134,13 +137,19 @@ async function transcribir(supabase: Cliente, a: Adjunto): Promise<string | null
   const bytes = await bajar(supabase, a.ruta);
   if (!bytes) return null;
   try {
-    const form = new FormData();
-    form.append('file', new Blob([bytes], { type: a.mime.split(';')[0] }), 'audio.ogg');
-    form.append('model', 'gpt-4o-mini-transcribe');
-    form.append('language', 'es');
-    const r = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-      method: 'POST', headers: { Authorization: `Bearer ${clave}` }, body: form, signal: AbortSignal.timeout(60_000),
-    });
+    // gpt-transcribe reemplaza a gpt-4o-mini-transcribe (se apaga el 26-feb-2027). Si la cuenta todavía no tiene
+    // el modelo nuevo, se usa el anterior para no perder el audio.
+    const pedir = (modelo: string) => {
+      const form = new FormData();
+      form.append('file', new Blob([bytes], { type: a.mime.split(';')[0] }), 'audio.ogg');
+      form.append('model', modelo);
+      form.append('language', 'es');
+      return fetch('https://api.openai.com/v1/audio/transcriptions', {
+        method: 'POST', headers: { Authorization: `Bearer ${clave}` }, body: form, signal: AbortSignal.timeout(60_000),
+      });
+    };
+    let r = await pedir(MODELO_AUDIO);
+    if (r.status === 404 || (r.status === 400 && /model/i.test(await r.clone().text()))) r = await pedir(MODELO_AUDIO_RESPALDO);
     if (!r.ok) {
       const detalle = (await r.text()).slice(0, 200);
       await supabase.rpc('wa_mensaje_transcripcion', { p_id: a.id, p_texto: null, p_error: `OpenAI ${r.status}: ${detalle}` });

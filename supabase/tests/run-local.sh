@@ -105,7 +105,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270616000100_misiones_m1.sql ]] && continue
   [[ "$f" == *20270618000100_misiones_m2.sql ]] && continue
   [[ "$f" == *20270619000100_misiones_m3a.sql ]] && continue
-  [[ "$f" == *20270620000100_misiones_m3b.sql ]] && continue
+  [[ "$f" == *20270624000100_misiones_m3b.sql ]] && continue
+  [[ "$f" == *20270620000100_whatsapp_avisos_confiables.sql ]] && continue
   [[ "$f" == *20270623000100_pedidos_desde_cotizacion.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
@@ -1393,12 +1394,19 @@ echo "→ ida y vuelta de la reversión de la Entrega M3a de Misiones"
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.registrar_recepcion_despacho') is null and to_regproc('public.chofer_llegue_transbordo') is null and to_regproc('public.registrar_recepcion_transbordo') is null and not exists (select 1 from information_schema.columns where column_name in ('llegada_transbordo', 'precinto_estado', 'conforme_chofer')) and position('marque la novedad' in (select prosrc from pg_proc where proname = 'operador_registrar_recepcion')) > 0 and position('es_ultimo_tramo' in (select prosrc from pg_proc where proname = 'marcar_etapa_chofer')) = 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270619000100_misiones_m3a.sql
 echo "→ Misiones · Entrega M3b (cambiar chofer y pasar la carga a otro camión)"
-"${PSQL[@]}" -d "$DB" -f migrations/20270620000100_misiones_m3b.sql
-"${PSQL[@]}" -d "$DB" -f tests/261_misiones_m3b.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_misiones_m3b.sql
+"${PSQL[@]}" -d "$DB" -f tests/264_misiones_m3b.sql
 echo "→ ida y vuelta de la reversión de la Entrega M3b de Misiones"
-"${PSQL[@]}" -d "$DB" -f revertir/20270620000100_misiones_m3b.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270624000100_misiones_m3b.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.cambiar_camion') is null and to_regclass('public.cambios_camion') is null and position('cambio_del_telefono' in (select prosrc from pg_proc where proname = 'registrar_posiciones')) = 0 and position('cambios_camion' in (select prosrc from pg_proc where proname = 'precintos_camion')) = 0" | grep -qx t
-"${PSQL[@]}" -d "$DB" -f migrations/20270620000100_misiones_m3b.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_misiones_m3b.sql
+echo "→ WhatsApp avisos confiables (entrega 1)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270620000100_whatsapp_avisos_confiables.sql
+"${PSQL[@]}" -d "$DB" -f tests/261_whatsapp_avisos_confiables.sql
+echo "→ ida y vuelta de la reversión de la entrega 1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270620000100_whatsapp_avisos_confiables.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_ia_vigilar') is null and not exists (select 1 from public.alarma_tipos where tipo = 'whatsapp_ia_fallos') and pg_get_functiondef('public.alarmas_encolar_push'::regproc) not like '%wa_ia_vigilar%'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270620000100_whatsapp_avisos_confiables.sql
 echo "→ Nuevo pedido · paso 2 (desde la cotización, presentación, vincular)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270623000100_pedidos_desde_cotizacion.sql
 "${PSQL[@]}" -d "$DB" -f tests/263_pedidos_desde_cotizacion.sql
