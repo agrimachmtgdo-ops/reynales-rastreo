@@ -51,3 +51,22 @@ test('E2 · el WhatsApp del tramo 1 usa la fecha de la presentación (víspera)'
   const t = textoWhatsApp(fila({ presentacion: '2027-02-05T22:00:00Z' }), { camiones_pedidos: 2, presentacion: null, tarifa: null, tarifa_tipo: 'viaje', moneda: 'BOB' }, 'Fábrica');
   assert.match(t, /presentarse el 05\/02\/2027 18:00/);
 });
+
+// Programa E4 (M7): una sola escala de estados, con el riesgo aparte.
+test('escala única del envío: de planificado a entregado', async () => {
+  const { etapaEnvio, nombreEtapa, riesgoDe } = await import('../src/lib/programa.ts');
+  const base = { estado: 'pendiente', camiones_pedidos: 0, camiones_confirmados: 0, camiones_asignados: 0, camiones_ausentes: 0, camiones_necesarios: 2 };
+  assert.equal(etapaEnvio({ ...base, estado: 'planificado' }), 'planificado');
+  assert.equal(etapaEnvio(base), 'confirmado');
+  assert.equal(etapaEnvio({ ...base, camiones_pedidos: 2, camiones_confirmados: 1 }), 'pedidos');
+  assert.equal(etapaEnvio({ ...base, camiones_pedidos: 2, camiones_confirmados: 2 }), 'completos');
+  assert.equal(etapaEnvio({ ...base, camiones_pedidos: 2, camiones_confirmados: 2, camiones_asignados: 1, camiones_ausentes: 1 }), 'pedidos',
+    'un camión que no se presentó deja el envío en «Camiones pedidos»');
+  assert.equal(etapaEnvio({ ...base, estado: 'en_curso' }), 'en_camino');
+  assert.equal(etapaEnvio({ ...base, estado: 'cumplido' }), 'entregado');
+  assert.equal(nombreEtapa('completos'), '4 Camiones completos');
+  assert.equal(riesgoDe('rojo'), 'alto');
+  assert.equal(riesgoDe('amarillo'), 'atencion');
+  assert.equal(riesgoDe('listo'), null);
+  assert.equal(riesgoDe('a_tiempo', true), 'alto');
+});

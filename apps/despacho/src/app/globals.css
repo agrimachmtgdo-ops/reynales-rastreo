@@ -7898,3 +7898,69 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .wa-sugerido-transp { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wa-sugerido-transp span { display: flex; flex-direction: column; }
 .wa-sugerido-transp small { font-size: 12px; color: var(--gris); }
+
+/* ---------------------------------------------------------------------------
+   Programa · Entrega 4: pantalla e iPhone (diseño Subframe «Programa - v4»).
+   --------------------------------------------------------------------------- */
+.mensaje-aviso { padding: 10px 14px; border-radius: 8px; background: #fdf3d0; color: #5a4300; border: 1px solid #ecd37a; }
+.aviso-datos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border-radius: 10px; background: #fdf6e0; border: 1px solid var(--dorado); color: var(--tinta); }
+.aviso-datos span { flex: 1 1 280px; color: var(--cafe); }
+.filtros-programa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.interruptor-planificados { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--borde); border-radius: 8px; background: var(--superficie, #fff); cursor: pointer; font-weight: 600; }
+.interruptor-planificados input { width: 18px; height: 18px; accent-color: var(--verde); }
+.boton-aplicar { min-height: 44px; background: var(--cafe); }
+
+.vista-14 .cabeza-14 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.vista-14 h2 { margin: 0; font-size: 1.05rem; }
+.leyenda-14 { display: flex; gap: 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.leyenda-14 li { display: inline-flex; align-items: center; gap: 6px; }
+.muestra-14 { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.muestra-14.confirmada, .parte-14.confirmada { background: var(--verde); }
+.muestra-14.planificada, .parte-14.planificada { background: #a6dcbb; }
+.barras-14 { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 6px; margin: 14px 0 6px; padding: 0; list-style: none; }
+.barras-14 li { display: flex; flex-direction: column; align-items: stretch; gap: 4px; text-align: center; }
+.valor-14 { font-size: 12px; font-weight: 700; color: var(--tinta); }
+.columna-14 { height: 110px; display: flex; flex-direction: column; justify-content: flex-end; }
+.parte-14 { display: block; width: 100%; }
+.parte-14:first-child { border-radius: 4px 4px 0 0; }
+.parte-14.vacia { height: 2px; background: var(--borde); border-radius: 0; }
+.dia-14 { font-size: 12px; color: var(--gris); white-space: nowrap; }
+a.dia-14 { color: var(--cafe); font-weight: 600; }
+
+.chips-etapa { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-etapa { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.chip-etapa.etapa-planificado { background: #eeeeec; color: #4a4a46; }
+.chip-etapa.etapa-confirmado { background: #efe4d6; color: var(--cafe); }
+.chip-etapa.etapa-pedidos { background: #fdf3d0; color: #7a5a00; }
+.chip-etapa.etapa-completos { background: #dcf0e3; color: #00692c; }
+.chip-etapa.etapa-en_camino { background: #c5e7d2; color: #00562a; }
+.chip-etapa.etapa-entregado { background: var(--verde-oscuro); color: #fff; }
+.chip-etapa.etapa-cancelado { background: #eeeeec; color: #6b6b6b; text-decoration: line-through; }
+.leyenda-camiones { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--gris); }
+.leyenda-camiones i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.leyenda-camiones i.con-placa { background: var(--verde); }
+.leyenda-camiones i.sin-placa { background: #9fd3b2; }
+
+.confirmar-programa { display: grid; gap: 10px; margin-top: 12px; padding: 16px; border: 1px solid var(--borde); border-radius: 12px; background: var(--superficie, #fff); box-shadow: var(--sombra-2); }
+.confirmar-programa h3 { margin: 0; }
+.confirmar-programa ul { margin: 0; padding: 10px 14px; list-style: none; background: var(--crema); border-radius: 8px; display: grid; gap: 4px; }
+.confirmar-programa li.fuera-plazo { color: var(--rojo); font-weight: 700; }
+.confirmar-programa .botones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* iPhone (M10): campos de 16 px (sin zoom) y áreas táctiles de 44 px; tarjeta compacta. */
+@media (max-width: 760px) {
+  .pagina-programa input, .pagina-programa select, .pagina-programa textarea,
+  .pagina-envio input, .pagina-envio select, .pagina-envio textarea,
+  .editor-programa input, .editor-programa select, .editor-programa textarea { font-size: 16px; min-height: 44px; }
+  .pagina-programa .boton, .pagina-programa button, .pagina-envio .boton, .pagina-envio button,
+  .editor-programa .boton, .editor-programa button, .confirmar-programa .boton { min-height: 44px; }
+  .filtros-programa { width: 100%; }
+  .filtros-programa .rango-programa { flex: 1 1 100%; }
+  .filtros-programa .boton-aplicar { flex: 1 1 auto; }
+  .barras-14 { gap: 2px; }
+  .valor-14, .dia-14 { font-size: 10.5px; }
+  .columna-14 { height: 80px; }
+  .envios-programa .envio-prog { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 14px; }
+  .envios-programa .envio-prog-camiones, .envios-programa .envio-prog-cliente, .envios-programa .envio-prog-accion { grid-column: 1 / -1; }
+  .envios-programa .envio-prog-accion .boton { width: 100%; justify-content: center; }
+}

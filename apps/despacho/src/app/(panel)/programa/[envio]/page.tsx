@@ -358,7 +358,8 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                                   <td>
                                     {!t2 && c.etapa === 'programado' && !c.llegada_fabrica && (
                                       <div className="acciones-camion">
-                                        <FormularioAccion accion={registrarLlegada.bind(null, c.id, envio)} boton="Llegó a fábrica" claseBoton="boton secundario"><span /></FormularioAccion>
+                                        <FormularioAccion accion={registrarLlegada.bind(null, c.id, envio)} boton="Llegó a fábrica" claseBoton="boton secundario"
+                                          confirmar={`¿Registrar que el camión ${c.vehiculo?.placa ?? ''} llegó a fábrica ahora? La hora no se puede cambiar después.`}><span /></FormularioAccion>
                                         <details>
                                           <summary>No se presentó</summary>
                                           <FormularioAccion accion={registrarAusencia.bind(null, c.id, envio)} boton="Registrar ausencia" claseBoton="boton peligro">
