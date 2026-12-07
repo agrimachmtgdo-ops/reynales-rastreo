@@ -44,6 +44,8 @@ export interface EstadoRastreo {
   avisoBateria: number | null;
   /** Ya se avisó en este viaje que el ahorro de batería volvió a activarse. */
   avisoAhorro: boolean;
+  /** M3a: viaje entregado en el transbordo cuyo conteo el chofer aún no revisó (Conforme / No conforme). */
+  recepcionPorRevisar: string | null;
 }
 
 export interface AvisoDespacho {
@@ -100,6 +102,7 @@ const INICIAL: EstadoRastreo = {
   demorasPendientes: [],
   avisoBateria: null,
   avisoAhorro: false,
+  recepcionPorRevisar: null,
   avisoLlegada: null,
   avisos: [],
   avisosPorConfirmar: { recibidos: [], entendidos: [] },
@@ -151,6 +154,7 @@ export function reiniciarEstado(asignacionId: string | null, etapa: Etapa | null
       actualizacionCritica: actual.actualizacionCritica,
       entregaPendiente: actual.entregaPendiente,
       avisoChofer: actual.avisoChofer,
+      recepcionPorRevisar: actual.recepcionPorRevisar,
       emergenciaPendiente: actual.emergenciaPendiente ? conViaje(actual.emergenciaPendiente) : null,
       demorasPendientes: actual.demorasPendientes.map(conViaje),
     }));

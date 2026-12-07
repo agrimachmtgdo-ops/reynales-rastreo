@@ -16,9 +16,13 @@ import { mensajeSimple } from '../mensajes';
 import Emergencia from '../Emergencia';
 import AjustesTelefono from './AjustesTelefono';
 import AvisarDemora from './AvisarDemora';
-import { abrirComoLlegar, estaLlegando, textoLlegada } from '../llegada';
+import { abrirComoLlegar, estaLlegando, kmAlDestino, textoLlegada } from '../llegada';
 import { marcarEntendido } from '../avisos';
 import Entrega from './Entrega';
+import RevisarRecepcion from './RevisarRecepcion';
+
+// LOG-6: más lejos que esto del destino, «Entregado» pide confirmar.
+const KM_LEJOS_DESTINO = 20;
 
 const VELOCIDAD_BLOQUEO_KMH = 10;
 // Una velocidad más vieja que esto no bloquea los botones (el GPS pudo perder señal con el camión en marcha).
@@ -67,6 +71,10 @@ export default function Viaje({
   // Pantalla «Avisar demora».
   const [avisando, setAvisando] = useState(false);
   avisandoRef.current = avisando;
+  // M3a (LOG-1): en el transbordo el chofer marca «Llegué» y el viaje se cierra con la recepción.
+  const [llegue, setLlegue] = useState<string | null>(viaje.llegada_transbordo ?? null);
+  const [confirmandoLlegada, setConfirmandoLlegada] = useState(false);
+  useEffect(() => { if (viaje.llegada_transbordo) setLlegue(viaje.llegada_transbordo); }, [viaje.llegada_transbordo]);
 
   const ultimoAviso = useRef<string | null | undefined>(undefined);
   const nuevoAviso = useRef(alNuevoAviso);
@@ -187,11 +195,46 @@ export default function Viaje({
       setRevisando(true); // primero los ajustes del teléfono, luego la confirmación
       return;
     }
-    if (nueva === 'entregado' && !viaje.transbordo && !sinPrueba) {
-      setEntregando(true);
+    if (nueva === 'entregado' && !viaje.transbordo) {
+      // LOG-6: si el teléfono está lejos del destino, se pide confirmar antes de entregar.
+      const km = kmAlDestino(viaje, estado?.ultimoGuardado ?? null);
+      const seguir = () => (sinPrueba ? setConfirmando({ etapa: nueva }) : setEntregando(true));
+      if (km != null && km > KM_LEJOS_DESTINO) {
+        Alert.alert(
+          `Está a ${Math.round(km)} km del destino`,
+          `¿Seguro que ya entregó la carga en ${viaje.destino}? Si todavía no llegó, toque «Todavía no».`,
+          [{ text: 'Todavía no', style: 'cancel' }, { text: 'Sí, ya entregué', onPress: seguir }],
+        );
+        return;
+      }
+      seguir();
       return;
     }
     setConfirmando({ etapa: nueva });
+  }
+
+  async function marcarLlegada() {
+    setConfirmandoLlegada(false);
+    setCargando(true);
+    setError(null);
+    try {
+      const { data, error: err } = await supabase.rpc('chofer_llegue_transbordo', {
+        p_asignacion: viaje.asignacion_id,
+        p_hora_dispositivo: new Date().toISOString(),
+      });
+      if (err?.code === 'PGRST202') {
+        // Servidor anterior a la entrega M3a: se usa «Entregué en transbordo».
+        setCargando(false);
+        return void marcar('entregado');
+      }
+      if (err) throw err;
+      setLlegue(((data ?? {}) as { llegada_transbordo?: string }).llegada_transbordo ?? new Date().toISOString());
+      void enviarPendientes(true).catch(() => null);
+    } catch (err) {
+      setError(mensajeSimple(err, 'No se pudo registrar la llegada. Revise la señal e intente de nuevo.'));
+    } finally {
+      setCargando(false);
+    }
   }
 
   function aceptarPaso() {
@@ -239,11 +282,13 @@ export default function Viaje({
       ? { etapa: 'cargado', texto: 'Iniciar viaje', variante: 'verde' }
       : enCamino && haciaPeru
         ? { etapa: 'en_frontera', texto: 'Llegué a frontera', variante: 'dorado' }
-        : enCamino || etapa === 'en_frontera' || etapa === 'cruzo_frontera'
-          ? { etapa: 'entregado', texto: viaje.transbordo ? 'Entregué en transbordo' : 'Entregado', variante: 'verde' }
+        : (enCamino || etapa === 'en_frontera' || etapa === 'cruzo_frontera') && !viaje.transbordo
+          ? { etapa: 'entregado', texto: 'Entregado', variante: 'verde' }
           : null;
+  // M3a: en el transbordo, «Llegué al transbordo» y después la espera de la recepción.
+  const enCaminoAlTransbordo = !!viaje.transbordo && ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'].includes(etapa);
   // Si un viaje al exterior no pasó por "frontera" (por ejemplo, ya cruzó), la entrega sigue disponible como opción secundaria.
-  const entregaSecundaria = enCamino && haciaPeru;
+  const entregaSecundaria = enCamino && haciaPeru && !viaje.transbordo;
 
   // El indicador muestra cuándo llegó realmente el último envío a despacho.
   const minDesdeEnvio = estado?.ultimoEnvio ? Math.floor((Date.now() - estado.ultimoEnvio) / 60000) : null;
@@ -293,6 +338,25 @@ export default function Viaje({
     await mantenerVigilancia();
     await guardarEstado({ cierre: null, viaje: null });
     alTerminar();
+  }
+
+  // M3a: el operador (o despacho) recibió la carga: el chofer revisa el conteo.
+  const recibidoEnTransbordo = !!viaje.transbordo && etapa === 'entregado';
+  useEffect(() => {
+    if (!recibidoEnTransbordo) return;
+    void (async () => {
+      await guardarEstado({ recepcionPorRevisar: viaje.asignacion_id });
+      await detenerRastreo();
+      await mantenerVigilancia(); // sigue enviando lo que quedó en el teléfono
+    })();
+  }, [recibidoEnTransbordo, viaje.asignacion_id]);
+  if (recibidoEnTransbordo) {
+    return (
+      <RevisarRecepcion
+        asignacionId={viaje.asignacion_id}
+        alTerminar={() => { void guardarEstado({ viaje: null }).then(alTerminar); }}
+      />
+    );
   }
 
   if (entregando) {
@@ -406,7 +470,16 @@ export default function Viaje({
           </View>
         ) : (
           <View style={{ gap: 12 }}>
-            {confirmando && textoConfirmacion ? (
+            {confirmandoLlegada ? (
+              <View style={[e.tarjeta, { borderColor: MARCA.dorado, borderWidth: 2, gap: 12 }]}>
+                <Text style={e.titulo}>¿Llegó al transbordo?</Text>
+                <Text style={e.texto}>
+                  Despacho y el operador verán que llegó. Su viaje se cierra cuando el operador cuente la carga: no cierre la app.
+                </Text>
+                <Boton texto="Sí, llegué al transbordo" onPress={() => void marcarLlegada()} cargando={cargando} />
+                <Boton texto="Cancelar" variante="cafe" onPress={() => setConfirmandoLlegada(false)} />
+              </View>
+            ) : confirmando && textoConfirmacion ? (
               <View style={[e.tarjeta, { borderColor: MARCA.dorado, borderWidth: 2, gap: 12 }]}>
                 <Text style={e.titulo}>{textoConfirmacion.titulo}</Text>
                 <Text style={e.texto}>{textoConfirmacion.detalle}</Text>
@@ -417,6 +490,18 @@ export default function Viaje({
               <>
                 {siguiente && (
                   <Boton texto={siguiente.texto} variante={siguiente.variante} onPress={() => pedir(siguiente.etapa)} cargando={cargando} />
+                )}
+                {enCaminoAlTransbordo && !llegue && (
+                  <Boton texto="Llegué al transbordo" variante="verde" onPress={() => { setError(null); setConfirmandoLlegada(true); }} cargando={cargando} />
+                )}
+                {enCaminoAlTransbordo && llegue && (
+                  <View style={[e.tarjeta, { borderColor: MARCA.verde, borderWidth: 2, gap: 6 }]}>
+                    <Text style={e.titulo}>Esperando la recepción</Text>
+                    <Text style={e.texto}>
+                      Llegó al transbordo a las {new Date(llegue).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}.
+                      Cuando el operador cuente la carga, su viaje se cierra solo y podrá revisar el conteo. No cierre la app.
+                    </Text>
+                  </View>
                 )}
                 {entregaSecundaria && (
                   <Pressable onPress={() => pedir('entregado')} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center', alignItems: 'center' }}>

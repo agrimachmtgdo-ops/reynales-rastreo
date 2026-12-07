@@ -104,6 +104,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270615000100_pedidos_e2.sql ]] && continue
   [[ "$f" == *20270616000100_misiones_m1.sql ]] && continue
   [[ "$f" == *20270618000100_misiones_m2.sql ]] && continue
+  [[ "$f" == *20270619000100_misiones_m3a.sql ]] && continue
   [[ "$f" == *20270623000100_pedidos_desde_cotizacion.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
@@ -1383,6 +1384,13 @@ echo "→ ida y vuelta de la reversión de la Entrega M2 de Misiones"
 "${PSQL[@]}" -d "$DB" -f revertir/20270618000100_misiones_m2.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.telefono_del_viaje') is null and to_regproc('public.aviso_cierre_viaje') is null and to_regprocedure('public.reportar_emergencia(uuid,text,double precision,double precision)') is not null and to_regprocedure('public.reportar_emergencia(uuid,text,double precision,double precision,integer)') is null and position('48 hours' in (select prosrc from pg_proc where proname = 'registrar_posiciones')) > 0 and has_function_privilege('authenticated', 'public.reportar_emergencia(uuid,text,double precision,double precision)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270618000100_misiones_m2.sql
+echo "→ Misiones · Entrega M3a (transbordo confiable)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270619000100_misiones_m3a.sql
+"${PSQL[@]}" -d "$DB" -f tests/260_misiones_m3a.sql
+echo "→ ida y vuelta de la reversión de la Entrega M3a de Misiones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270619000100_misiones_m3a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.registrar_recepcion_despacho') is null and to_regproc('public.chofer_llegue_transbordo') is null and to_regproc('public.registrar_recepcion_transbordo') is null and not exists (select 1 from information_schema.columns where column_name in ('llegada_transbordo', 'precinto_estado', 'conforme_chofer')) and position('marque la novedad' in (select prosrc from pg_proc where proname = 'operador_registrar_recepcion')) > 0 and position('es_ultimo_tramo' in (select prosrc from pg_proc where proname = 'marcar_etapa_chofer')) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270619000100_misiones_m3a.sql
 echo "→ Nuevo pedido · paso 2 (desde la cotización, presentación, vincular)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270623000100_pedidos_desde_cotizacion.sql
 "${PSQL[@]}" -d "$DB" -f tests/263_pedidos_desde_cotizacion.sql
