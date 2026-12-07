@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cierraA, grupoDeIntencion, horaPeru, minutosLaboralesHoy, relojLaPaz } from '../src/lib/bandejaWhatsapp.ts';
+import { cierraA, compararFilas, grupoDeIntencion, horaPeru, minutosLaboralesHoy, relojLaPaz } from '../src/lib/bandejaWhatsapp.ts';
 
 const horario = { '1': [['08:00', '12:00'], ['14:00', '18:00']], '6': [['08:00', '12:00']] };
 // Lunes 7-dic-2026 08:05 La Paz = 12:05 UTC.
@@ -33,4 +33,23 @@ test('hora de Perú y grupos del análisis', () => {
   assert.equal(grupoDeIntencion('consulta_pago'), 'envio');
   assert.equal(grupoDeIntencion('documentos'), 'producto');
   assert.equal(grupoDeIntencion('cierre'), null);
+});
+
+test('orden: «Por atender» la que más espera primero; «Todas» lo último arriba; vencidas y urgentes fijas arriba', () => {
+  const f = (id: string, p: Partial<{ pendiente_desde: string | null; ultimo_entrante_en: string; minutos: number; urgente: boolean; vencida: boolean }>) => ({
+    id, pendiente_desde: null, ultimo_entrante_en: null, ultimo_saliente_en: null, creado_en: '2026-12-01T12:00:00Z', minutos: 0, urgente: false, vencida: false, ...p,
+  });
+  // Lunes 00:15, cerrado: Santiago esperó 1 h 54 laborales el sábado; los demás escribieron con el local cerrado (0 min).
+  const santiago = f('santiago', { pendiente_desde: '2026-12-05T14:05:00Z', ultimo_entrante_en: '2026-12-05T15:49:00Z', minutos: 114 });
+  const cecilia = f('cecilia', { pendiente_desde: '2026-12-05T16:29:00Z', ultimo_entrante_en: '2026-12-05T16:29:00Z' });
+  const pil = f('pil', { pendiente_desde: '2026-12-06T12:00:00Z', ultimo_entrante_en: '2026-12-06T12:00:00Z' });
+  const juan = f('juan', { pendiente_desde: '2026-12-07T01:10:00Z', ultimo_entrante_en: '2026-12-07T01:10:00Z' });
+  const filas = [juan, pil, santiago, cecilia];
+  assert.deepEqual([...filas].sort(compararFilas('espera')).map((x) => x.id), ['santiago', 'cecilia', 'pil', 'juan']);
+  assert.deepEqual([...filas].sort(compararFilas('llegada')).map((x) => x.id), ['juan', 'pil', 'cecilia', 'santiago']);
+  // Una vencida (local abierto) y una urgente quedan arriba en los dos modos.
+  const vencida = { ...pil, id: 'vencida', vencida: true };
+  const urgente = { ...juan, id: 'urgente', urgente: true };
+  assert.deepEqual([santiago, vencida, urgente].sort(compararFilas('llegada')).map((x) => x.id), ['urgente', 'vencida', 'santiago']);
+  assert.deepEqual([santiago, vencida, urgente].sort(compararFilas('espera')).map((x) => x.id), ['urgente', 'vencida', 'santiago']);
 });
