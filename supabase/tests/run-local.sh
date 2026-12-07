@@ -98,6 +98,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270609000100_aviso_lugar.sql ]] && continue
   [[ "$f" == *20270610000100_programa_e1.sql ]] && continue
   [[ "$f" == *20270611000100_pedidos_e1.sql ]] && continue
+  [[ "$f" == *20270612000100_programa_e2.sql ]] && continue
   [[ "$f" == *20270613000100_whatsapp_transportista.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
@@ -1332,9 +1333,17 @@ echo "→ ida y vuelta de la reversión de la Entrega 1 de Pedidos"
 "${PSQL[@]}" -d "$DB" -f revertir/20270611000100_pedidos_e1.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.ajustar_pedido') is null and to_regclass('public.cambios_pedido') is null and (select count(*) from pg_proc where proname = 'reprogramar_envio') = 1" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270611000100_pedidos_e1.sql
+echo "→ Programa · Entrega 2 (semáforo confiable)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270612000100_programa_e2.sql
+"${PSQL[@]}" -d "$DB" -f tests/253_programa_e2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select position('solo_clientes_propios' in prosrc) > 0 from pg_proc where proname = 'resumen_programa'" | grep -qx t
+echo "→ ida y vuelta de la reversión de la Entrega 2 del Programa"
+"${PSQL[@]}" -d "$DB" -f revertir/20270612000100_programa_e2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select pg_get_function_result('public.cambiar_fecha_carga(uuid,date,text,text)'::regprocedure) = 'void' and position('solo_clientes_propios' in (select prosrc from pg_proc where proname = 'resumen_programa')) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270612000100_programa_e2.sql
 echo "→ Bandeja v2 ordenada (transportista, vínculo con el catálogo, historial de la asignación automática)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270613000100_whatsapp_transportista.sql
-"${PSQL[@]}" -d "$DB" -f tests/253_whatsapp_transportista.sql
+"${PSQL[@]}" -d "$DB" -f tests/254_whatsapp_transportista.sql
 echo "→ ida y vuelta de la reversión de la bandeja v2"
 "${PSQL[@]}" -d "$DB" -f revertir/20270613000100_whatsapp_transportista.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_vincular_transportista') is null and not exists (select 1 from information_schema.columns where table_name = 'wa_conversaciones' and column_name = 'transportista_id') and (select tgattr::text <> '' from pg_trigger where tgname = 'wa_conversacion_despues')" | grep -qx t

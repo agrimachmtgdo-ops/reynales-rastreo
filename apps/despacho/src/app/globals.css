@@ -7874,6 +7874,13 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .aviso-plazo-vencido a { font-weight: 600; }
 .aviso-cerrado { background: #eef7f1; border-left: 4px solid var(--verde); padding: 10px 14px; border-radius: 6px; margin: 12px 0; font-size: 14px; }
 .seccion-cerrar-pedido details + details { margin-top: 10px; }
+/* Programa · Entrega 2: bloque «Atrasados» (carga vencida sin salir) */
+.bloque-atrasados { border-left: 4px solid var(--rojo); }
+.bloque-atrasados h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 18px; }
+.lista-atrasados { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.lista-atrasados a { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 10px 12px; border: 1px solid #f0d9d5; border-radius: 10px; text-decoration: none; color: var(--tinta); }
+.lista-atrasados a:hover, .lista-atrasados a:focus-visible { background: #fdf5f4; }
+.lista-atrasados .sub-dato { flex: 1 1 220px; }
 /* Bandeja v2 ordenada (revisión 2026-12-07): banda única, botones con su peso, automáticos y ficha del transportista. */
 .wa-banda-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wa-chip-espera { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: #efe9df; color: #5a371b; white-space: nowrap; }

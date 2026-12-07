@@ -165,13 +165,19 @@ export async function cambiarFechaCarga(envio: string, pedido: string, _: Result
   if (!esCausa(causa)) return { ok: false, mensaje: 'Elija la causa del cambio.', campo: 'causa', errorCampo: 'Dato obligatorio.' };
   if (causa === 'otra' && !nota) return { ok: false, mensaje: 'Explique la causa en la nota.', campo: 'nota', errorCampo: 'Explique la causa.' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('cambiar_fecha_carga', { p_envio: envio, p_fecha: fecha, p_causa: causa, p_nota: nota });
+  const { data, error } = await supabase.rpc('cambiar_fecha_carga', { p_envio: envio, p_fecha: fecha, p_causa: causa, p_nota: nota });
   if (error) {
     return { ok: false, mensaje: error.message.includes('Could not find the function') ? 'Falta aplicar la migración de la fecha de carga en Supabase.' : error.message };
   }
   revalidatePath(`/pedidos/${pedido}`);
   revalidatePath('/programa');
-  return { ok: true, mensaje: 'Fecha de carga corregida. El compromiso con el cliente no cambia.' };
+  revalidatePath(`/programa/${envio}`);
+  // Desde la Entrega 2 la base mueve la hora de presentación y dice a quién reenviar el mensaje.
+  const avisar = Array.isArray(data) ? (data as string[]) : [];
+  const aviso = avisar.length
+    ? ` La presentación de los camiones se movió con la carga: reenvíe el mensaje de WhatsApp a ${avisar.join(', ')} desde la ficha del envío en Programa.`
+    : '';
+  return { ok: true, mensaje: `Fecha de carga corregida. El compromiso con el cliente no cambia.${aviso}` };
 }
 
 /** Cancela un envío del programa, con la causa obligatoria. */
