@@ -15,7 +15,7 @@ import {
   textoWhatsApp, valorFechaHora, type FilaPrograma, type Solicitud,
 } from '@/lib/programa';
 import {
-  agregarCamion, anularSolicitud, crearMisionEnvio, guardarRequerimiento, pedirCamiones, registrarAusencia,
+  agregarCamion, anularSolicitud, cerrarConPesoPrevisto, crearMisionEnvio, guardarRequerimiento, pedirCamiones, registrarAusencia,
   registrarEmbarque, registrarLlegada, responderSolicitud,
 } from '../acciones';
 
@@ -67,6 +67,12 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
         .eq('mision_id', f.mision_id).order('tramo').order('creado_en')
       : Promise.resolve({ data: [] }),
   ]);
+  // Cierre con peso previsto (Entrega 1): quién, cuándo y por qué.
+  const { data: cierreData } = f.estado === 'en_curso' || f.estado === 'cumplido'
+    ? await supabase.from('programa_envios').select('cierre_previsto_en, cierre_previsto_causa, por:usuarios!programa_envios_cierre_previsto_por_fkey(nombre)').eq('id', envio).maybeSingle()
+    : { data: null };
+  const cierre = cierreData as unknown as { cierre_previsto_en: string | null; cierre_previsto_causa: string | null; por: { nombre: string } | null } | null;
+  const cierraConPrevisto = permisos.esAdmin || permisos.perfiles.includes('gerencia');
   const { data: tramosData } = f.mision_id
     ? await supabase.from('tramos').select('numero, lugar_inicio, transportista:transportistas(razon_social)').eq('mision_id', f.mision_id).gt('numero', 1).order('numero')
     : { data: [] };
@@ -148,7 +154,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const necesarios = Math.max(1, f.camiones_necesarios);
 
   // Toneladas: programadas, enviadas (salieron de fábrica), entregadas y saldo por despachar.
-  const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, estimados, camionesSalidos } =
+  const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, estimados, camionesSalidos, tnPesadas, tnEstimadas } =
     resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camionesTodos);
   const rutaPedido = { origen: origen ?? 'Fábrica', destinoFinal: `${f.destino} (${NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})`, incoterm: f.incoterm, carga: formatoFecha(fechaCarga(f)), toneladasTexto: `≈ ${formatoToneladas(porCamion)} por camión` };
   const pct = (t: number) => (programadas > 0 ? Math.min(100, (t / programadas) * 100) : 0);
@@ -564,7 +570,11 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
             </div>
             <dl className="filas-toneladas">
               <div><dt>Programadas</dt><dd>{formatoToneladas(programadas)}</dd></div>
-              <div><dt>Enviadas</dt><dd>{formatoToneladas(enviadas)}{camionesSalidos > 0 && <small>{plural(camionesSalidos, 'camión salió', 'camiones salieron')}</small>}</dd></div>
+              <div><dt>Enviadas</dt><dd>{formatoToneladas(enviadas)}{camionesSalidos > 0 && (
+                <small>{estimados > 0
+                  ? `${formatoToneladas(tnPesadas)} pesadas · ${formatoToneladas(tnEstimadas)} previstas`
+                  : plural(camionesSalidos, 'camión salió', 'camiones salieron')}</small>
+              )}</dd></div>
               <div><dt>Entregadas</dt><dd>{formatoToneladas(entregadas)}{enCamino > 0 && <small>{formatoToneladas(enCamino)} en camino</small>}</dd></div>
               <div className={saldo > 0 ? 'saldo-envio' : 'saldo-envio completo'}>
                 <dt>Saldo por despachar</dt>
@@ -576,8 +586,21 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                 {sinPeso > 0
                   ? <>{sinPeso === 1 ? '1 camión no tiene' : `${sinPeso} camiones no tienen`} peso: se {sinPeso === 1 ? `estima en ${formatoToneladas(porCamion)}` : `estiman en ${formatoToneladas(porCamion)} cada uno`}. </>
                   : <>{estimados === 1 ? '1 camión salió' : `${estimados} camiones salieron`} con el peso previsto, sin ticket de balanza. </>}
-                Registre el peso en la misión para que el saldo sea exacto.
+                Registre el peso de balanza en la misión: el envío no se da por cumplido hasta tenerlo.
               </p>
+            )}
+            {cierre?.cierre_previsto_en && (
+              <p className="nota-estimado">
+                Cerrado con el peso previsto{cierre.por ? ` por ${cierre.por.nombre}` : ''} el {fechaHoraBolivia(cierre.cierre_previsto_en)}. Causa: {cierre.cierre_previsto_causa}
+              </p>
+            )}
+            {f.estado === 'en_curso' && f.mision_etapa === 'entregado' && estimados > 0 && !cierre?.cierre_previsto_en && cierraConPrevisto && (
+              <FormularioAccion accion={cerrarConPesoPrevisto.bind(null, envio, f.pedido_id)} boton="Cerrar con peso previsto" claseBoton="boton secundario"
+                confirmar="¿Cerrar el envío con el peso previsto? Quedará registrado con su nombre y la causa.">
+                <label>Causa (obligatoria)
+                  <input name="causa" required minLength={3} maxLength={300} placeholder="Por ejemplo: la balanza no funcionó ese día" />
+                </label>
+              </FormularioAccion>
             )}
           </section>
           {!esLogistica && <p className="ayuda">Logística pide y asigna los camiones. Aquí ve el avance y el costo total del flete.</p>}

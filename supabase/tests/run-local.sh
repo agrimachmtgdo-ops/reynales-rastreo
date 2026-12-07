@@ -96,6 +96,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270607000200_telefonos_contactos.sql ]] && continue
   [[ "$f" == *20270608000100_seguimiento_automatico.sql ]] && continue
   [[ "$f" == *20270609000100_aviso_lugar.sql ]] && continue
+  [[ "$f" == *20270610000100_programa_e1.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1315,4 +1316,11 @@ echo "→ ida y vuelta de la reversión de la Corrección 3"
 "${PSQL[@]}" -d "$DB" -f revertir/20270609000100_aviso_lugar.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.cotizacion_lugar') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'lugar_pedido')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270609000100_aviso_lugar.sql
+echo "→ Programa · Entrega 1 (seguridad y peso real)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270610000100_programa_e1.sql
+"${PSQL[@]}" -d "$DB" -f tests/251_programa_e1.sql
+echo "→ ida y vuelta de la reversión de la Entrega 1 del Programa"
+"${PSQL[@]}" -d "$DB" -f revertir/20270610000100_programa_e1.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.cerrar_envio_peso_previsto') is null and not exists (select 1 from information_schema.columns where table_name = 'programa_envios' and column_name = 'cierre_previsto_en') and has_table_privilege('authenticated', 'public.asignaciones', 'UPDATE')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270610000100_programa_e1.sql
 echo "✔ Todas las pruebas pasaron"

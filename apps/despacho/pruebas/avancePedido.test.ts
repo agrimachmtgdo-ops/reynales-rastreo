@@ -100,3 +100,12 @@ test('camión sin peso: se estima con las toneladas del envío entre los camione
   assert.equal(r.sinPeso, 1);
   assert.equal(r.estimados, 1);
 });
+
+test('Programa E1: «Enviadas» separa toneladas pesadas en balanza de las previstas', () => {
+  const previsto = { etapa: 'en_ruta', tramo: 1, toneladas_cargadas: 29, toneladas_declaradas: null, ticket_balanza: null, peso_bruto_kg: null };
+  const d = resumenDespacho(58, 2, [pesado(28.9), previsto]);
+  assert.equal(d.enviadas, 57.9);
+  assert.equal(d.tnPesadas, 28.9);
+  assert.equal(d.tnEstimadas, 29);
+  assert.equal(d.estimados, 1);
+});
