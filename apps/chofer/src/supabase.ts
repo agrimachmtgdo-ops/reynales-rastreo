@@ -17,9 +17,13 @@ if (!url || !clave) {
 
 /** Ninguna petición espera más de 20 s: con señal inestable, un envío colgado bloqueaba los demás. */
 const LIMITE_MS = 20_000;
+/** La subida de una foto tiene 2 minutos: con señal débil, 20 s no alcanzaban y se cortaba siempre (M2). */
+const LIMITE_FOTOS_MS = 120_000;
 const fetchConLimite: typeof fetch = (entrada, opciones) => {
   const control = new AbortController();
-  const reloj = setTimeout(() => control.abort(), LIMITE_MS);
+  const url = typeof entrada === 'string' ? entrada : entrada instanceof URL ? entrada.href : (entrada as Request).url;
+  const limite = url?.includes('/storage/v1/') ? LIMITE_FOTOS_MS : LIMITE_MS;
+  const reloj = setTimeout(() => control.abort(), limite);
   opciones?.signal?.addEventListener('abort', () => control.abort());
   return fetch(entrada, { ...opciones, signal: control.signal }).finally(() => clearTimeout(reloj));
 };

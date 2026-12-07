@@ -95,7 +95,7 @@ export async function contarPendientes(): Promise<number> {
 
 /**
  * Descarta los puntos de un viaje: el servidor ya no los acepta (viaje cerrado hace
- * más de 48 h o sin acceso) o el viaje no llegó a iniciarse (privacidad del chofer).
+ * más de 7 días o sin acceso) o el viaje no llegó a iniciarse (privacidad del chofer).
  */
 export async function descartarViaje(asignacion: string, vigente: string | null) {
   const base = await abrir();

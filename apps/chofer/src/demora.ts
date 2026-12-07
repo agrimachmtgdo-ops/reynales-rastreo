@@ -35,7 +35,8 @@ async function enviarUno(asignacion: string, d: DemoraPendiente): Promise<Result
   const r = (data ?? {}) as { pausa?: ResultadoDemora; foto_ruta?: string | null };
   // La foto se sube recién ahora, en la carpeta que dio el servidor: ya conoce el aviso al que pertenece.
   if (d.foto) {
-    if (r.foto_ruta) await encolarFotos(asignacion, [{ ruta: r.foto_ruta, archivo: d.foto.archivo }]);
+    // Fuera de Bolivia la foto espera Wi-Fi o la vuelta (roaming caro).
+    if (r.foto_ruta) await encolarFotos(asignacion, [{ ruta: r.foto_ruta, archivo: d.foto.archivo }], (await leerEstado()).modoPeru);
     else borrarFotoLocal(d.foto.archivo);
   }
   return r.pausa ?? 'pausa';
@@ -57,7 +58,8 @@ export async function avisarDemora(asignacion: string, d: DemoraPendiente): Prom
       throw err;
     }
     const estado = await leerEstado();
-    const lista = [...estado.demorasPendientes, d];
+    // Se guarda con su viaje: si entretanto empieza otro viaje, el aviso no va al equivocado (M2, APP-7).
+    const lista = [...estado.demorasPendientes, { ...d, a: asignacion }];
     lista.slice(0, Math.max(0, lista.length - MAX_PENDIENTES)).forEach((x) => x.foto && borrarFotoLocal(x.foto.archivo));
     await guardarEstado({ demorasPendientes: lista.slice(-MAX_PENDIENTES) });
     return 'guardado';
@@ -73,7 +75,7 @@ export async function enviarDemorasPendientes(): Promise<void> {
   for (const d of estado.demorasPendientes) {
     if (sinSenal) { quedan.push(d); continue; }
     try {
-      await enviarUno(estado.asignacionId, d);
+      await enviarUno(d.a ?? estado.asignacionId, d);
     } catch (err) {
       const error = (err ?? {}) as { code?: string; message?: string };
       if (esDefinitivo(error)) {

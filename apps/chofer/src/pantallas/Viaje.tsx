@@ -6,8 +6,9 @@ import { Boton } from '../componentes';
 import { e, F } from '../estilos';
 import { contarPendientes, descartarViaje } from '../cola';
 import { guardarEstado, leerEstado, type EstadoRastreo } from '../estado';
-import { enviarTodo } from '../envio';
+import { enviarPendientes, enviarTodo, esErrorDeRed } from '../envio';
 import { detenerRastreo, iniciarRastreo, rastreoActivo, type ResultadoPermisos } from '../rastreo';
+import { mantenerVigilancia } from '../vigilancia';
 import { problemaRastreo, versionApp } from '../telefono';
 import * as IntentLauncher from 'expo-intent-launcher';
 import type { Viaje as TViaje } from '../tipos';
@@ -34,10 +35,16 @@ export default function Viaje({
   viaje,
   alTerminar,
   alAbrirAjustes,
+  alNuevoAviso,
+  alPedirPolitica,
 }: {
   viaje: TViaje;
   alTerminar: () => void;
   alAbrirAjustes: () => void;
+  /** Llegó un aviso de despacho: se vuelve a leer el viaje (pudo cambiar el destino o el camión). */
+  alNuevoAviso?: () => void;
+  /** El servidor pide aceptar la política vigente: se abre la pantalla de condiciones (M2, APP-1). */
+  alPedirPolitica?: () => void;
 }) {
   const [etapa, setEtapa] = useState<Etapa>(viaje.etapa);
   const [estado, setEstado] = useState<EstadoRastreo | null>(null);
@@ -61,9 +68,15 @@ export default function Viaje({
   const [avisando, setAvisando] = useState(false);
   avisandoRef.current = avisando;
 
+  const ultimoAviso = useRef<string | null | undefined>(undefined);
+  const nuevoAviso = useRef(alNuevoAviso);
+  nuevoAviso.current = alNuevoAviso;
   const refrescar = useCallback(async () => {
     const s = await leerEstado();
     setEstado(s);
+    const ultimo = s.avisos[s.avisos.length - 1]?.id ?? null;
+    if (ultimoAviso.current !== undefined && ultimo !== ultimoAviso.current) nuevoAviso.current?.();
+    ultimoAviso.current = ultimo;
     if (s.etapa) setEtapa(s.etapa);
     setPendientes(await contarPendientes());
     setActivo(await rastreoActivo());
@@ -85,7 +98,13 @@ export default function Viaje({
       }
       await refrescar();
     })();
-    const reloj = setInterval(() => { if (!entregandoRef.current && !avisandoRef.current) void refrescar(); }, 5000);
+    const reloj = setInterval(() => {
+      if (entregandoRef.current || avisandoRef.current) return;
+      // Con la pantalla abierta también se envía (respeta los intervalos): así llega la señal de vida
+      // aunque el GPS esté apagado y no haya puntos nuevos (M2, APP-2).
+      void enviarPendientes().catch(() => null);
+      void refrescar();
+    }, 5000);
     return () => clearInterval(reloj);
   }, [viaje, refrescar]);
 
@@ -113,12 +132,13 @@ export default function Viaje({
         p_etapa: nueva,
         p_hora_dispositivo: new Date().toISOString(),
       });
-      if (error) throw new Error(error.message);
+      if (error) throw error;
       await guardarEstado({ etapa: nueva });
       setEtapa(nueva);
 
       if (nueva === 'entregado') {
         await detenerRastreo();
+        await mantenerVigilancia(); // sigue enviando lo que quedó en el teléfono
         await guardarEstado({ viaje: null });
         Alert.alert(
           viaje.transbordo ? 'Carga entregada en transbordo' : 'Viaje entregado',
@@ -129,11 +149,27 @@ export default function Viaje({
         alTerminar();
       }
     } catch (err) {
-      if (nueva === 'cargado') {
+      if (nueva === 'cargado' && !esErrorDeRed(err as { code?: string; message?: string })) {
+        // M2 (APP-4): antes de apagar el GPS se confirma con el servidor que el viaje NO se inició
+        // (si la respuesta se perdió, el viaje ya figura iniciado en el panel).
+        const { data } = await supabase.rpc('mi_viaje');
+        const actual = (data ?? null) as TViaje | null;
+        if (actual?.asignacion_id === viaje.asignacion_id && actual.etapa !== 'programado') {
+          await guardarEstado({ etapa: actual.etapa });
+          setEtapa(actual.etapa);
+          return;
+        }
         // El viaje no se inició: se apaga el GPS y se borra lo capturado (privacidad del chofer).
         await detenerRastreo();
         await descartarViaje(viaje.asignacion_id, viaje.asignacion_id);
+        // Hay una política nueva: se muestra para aceptarla y después se inicia el viaje.
+        if (actual?.asignacion_id === viaje.asignacion_id && actual.requiere_consentimiento) {
+          alPedirPolitica?.();
+          return;
+        }
       }
+      // Sin señal al iniciar: el GPS sigue encendido. Al reintentar, el servidor responde «ok» si ya
+      // estaba iniciado; si nunca se inició, el servidor no guarda esos puntos y apaga el GPS.
       setError(mensajeSimple(err, 'No se pudo registrar. Intente de nuevo.'));
     } finally {
       setCargando(false);
@@ -229,21 +265,33 @@ export default function Viaje({
   const llegando = viajeAbierto && estaLlegando(viaje, etapa, estado?.ultimoGuardado ?? null);
   const puedeAvisarDemora = viajeAbierto && ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'].includes(etapa);
 
-  async function entregaRegistrada({ quedan, fotos }: { quedan: number; fotos: number }) {
+  async function entregaRegistrada({ quedan, fotos, guardada, esperaWifi }: { quedan: number; fotos: number; guardada?: boolean; esperaWifi?: boolean }) {
     await guardarEstado({ etapa: 'entregado' });
     setEtapa('entregado');
     await detenerRastreo();
+    await mantenerVigilancia(); // sigue enviando la entrega, los puntos y las fotos que quedaron
     await guardarEstado({ viaje: null });
     const avisos = [
       quedan > 0 ? `Quedan ${quedan} ubicaciones guardadas.` : null,
-      fotos > 0 ? `Quedan ${fotos === 1 ? '1 foto' : `${fotos} fotos`} por enviar.` : null,
+      fotos > 0 ? `Quedan ${fotos === 1 ? '1 foto' : `${fotos} fotos`} por enviar${esperaWifi ? ' (se envían con Wi-Fi o al volver a Bolivia)' : ''}.` : null,
     ].filter(Boolean);
     Alert.alert(
-      'Entrega registrada',
-      avisos.length
-        ? `Gracias. El rastreo se detuvo. ${avisos.join(' ')} Se enviarán solas la próxima vez que abra la app con señal.`
-        : 'Gracias. El rastreo se detuvo.',
+      guardada ? 'Entrega guardada en el teléfono' : 'Entrega registrada',
+      guardada
+        ? `No hay señal. La entrega quedó guardada con la hora de ahora y se enviará sola al recuperar la señal. El rastreo se detuvo. ${avisos.join(' ')}`.trim()
+        : avisos.length
+          ? `Gracias. El rastreo se detuvo. ${avisos.join(' ')} Se enviarán solas cuando haya señal.`
+          : 'Gracias. El rastreo se detuvo.',
     );
+    alTerminar();
+  }
+
+  // M2 (APP-10): despacho canceló el viaje; se muestra el motivo y se vuelve al inicio.
+  const cancelado = etapa === 'cancelado' || estado?.cierre?.a === viaje.asignacion_id;
+  async function cerrarCancelado() {
+    await detenerRastreo();
+    await mantenerVigilancia();
+    await guardarEstado({ cierre: null, viaje: null });
     alTerminar();
   }
 
@@ -299,7 +347,16 @@ export default function Viaje({
           </View>
         )}
 
-        {estado?.sinAcceso && (
+        {cancelado && (
+          <View style={[e.tarjeta, { borderColor: MARCA.rojo, borderWidth: 3, gap: 10 }]} accessibilityRole="alert">
+            <Text style={e.titulo}>Despacho canceló este viaje</Text>
+            {estado?.cierre?.nota ? <Text style={e.texto}>Motivo: {estado.cierre.nota}</Text> : null}
+            <Text style={e.texto}>El rastreo se detuvo. Si tiene dudas, llame o escriba a despacho.</Text>
+            <Boton texto="Entendido" onPress={() => void cerrarCancelado()} />
+          </View>
+        )}
+
+        {estado?.sinAcceso && !cancelado && (
           <View style={[e.tarjeta, { borderColor: MARCA.dorado, borderWidth: 2 }]} accessibilityRole="alert">
             <Text style={e.titulo}>Avise a despacho</Text>
             <Text style={e.texto}>

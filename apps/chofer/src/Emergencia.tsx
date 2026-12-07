@@ -74,12 +74,13 @@ export default function Emergencia({ viaje, pais }: { viaje: Viaje; pais: 'BO' |
     setMotivo(m);
     setPaso('enviando');
     const donde = await ubicacionRapida();
-    const { error } = await supabase.rpc('reportar_emergencia', {
-      p_asignacion: viaje.asignacion_id,
-      p_motivo: m,
-      p_lat: donde?.lat ?? null,
-      p_lon: donde?.lon ?? null,
-    });
+    // Reintento de un aviso guardado: se envía cuánto hace que se pulsó (hora real, M2 APP-7).
+    const previo = (await leerEstado()).emergenciaPendiente;
+    const t = previo && previo.motivo === m && previo.a === viaje.asignacion_id ? previo.t : Date.now();
+    const retraso = Math.round((Date.now() - t) / 1000);
+    const datos = { p_asignacion: viaje.asignacion_id, p_motivo: m, p_lat: donde?.lat ?? null, p_lon: donde?.lon ?? null };
+    let { error } = await supabase.rpc('reportar_emergencia', retraso > 60 ? { ...datos, p_retraso_s: retraso } : datos);
+    if (error?.code === 'PGRST202') ({ error } = await supabase.rpc('reportar_emergencia', datos)); // servidor sin M2
     if (!error) {
       reintentos.current = 0;
       await guardarEstado({ emergenciaPendiente: null });
@@ -87,7 +88,8 @@ export default function Emergencia({ viaje, pais }: { viaje: Viaje; pais: 'BO' |
       return;
     }
     // Se guarda en el teléfono: si Android cierra la app, la tarea en segundo plano lo reenvía.
-    await guardarEstado({ emergenciaPendiente: { motivo: m, lat: donde?.lat ?? null, lon: donde?.lon ?? null, t: Date.now() } });
+    // Con su viaje y su hora: si se envía más tarde, llega al viaje correcto y con la hora real (M2, APP-7).
+    await guardarEstado({ emergenciaPendiente: { motivo: m, lat: donde?.lat ?? null, lon: donde?.lon ?? null, t, a: viaje.asignacion_id } });
     setPaso('fallo');
     // Sin señal: se reintenta solo cada 30 s mientras la pantalla esté abierta.
     if (reintentos.current < MAX_REINTENTOS) {

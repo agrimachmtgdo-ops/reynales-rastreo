@@ -5,7 +5,8 @@ import { MARCA } from '@reynales/shared';
 import { supabase } from '../supabase';
 import { Boton } from '../componentes';
 import { e, F } from '../estilos';
-import { enviarTodo } from '../envio';
+import { enviarTodo, esErrorDeRed } from '../envio';
+import { guardarEstado } from '../estado';
 import { mensajeSimple } from '../mensajes';
 import { borrarFotoLocal, encolarFotos, guardarFotoLocal, rutaFoto, subirFotosPendientes } from '../fotosEntrega';
 import type { Viaje } from '../tipos';
@@ -61,8 +62,11 @@ export default function Entrega({
   /** Botón EMERGENCIA, visible también mientras se registra la entrega. */
   emergencia?: React.ReactNode;
   alVolver: () => void;
-  /** La entrega quedó registrada. quedan = ubicaciones sin enviar; fotos = fotos por subir. */
-  alRegistrada: (r: { quedan: number; fotos: number }) => void;
+  /**
+   * La entrega quedó registrada. quedan = ubicaciones sin enviar; fotos = fotos por subir;
+   * guardada = sin señal: quedó en el teléfono y se envía sola después (M2, APP-5).
+   */
+  alRegistrada: (r: { quedan: number; fotos: number; guardada?: boolean; esperaWifi?: boolean }) => void;
   /** El servidor aún no tiene la prueba de entrega: se usa la confirmación simple de antes. */
   alSinPrueba: () => void;
 }) {
@@ -174,6 +178,10 @@ export default function Entrega({
     if (!esperado) return;
     setEnviando(true);
     setError(null);
+    // Momento en que el chofer confirmó: si no hay señal, la entrega se registra después con esta hora.
+    const momento = Date.now();
+    // Fuera de Bolivia las fotos esperan Wi-Fi o la vuelta a Bolivia (roaming caro; decisión 6).
+    const soloWifi = viaje.destino_pais !== 'BO';
     try {
       // Antes de entregar se intenta enviar lo pendiente (lo que quede se envía después).
       const quedan = await enviarTodo();
@@ -195,12 +203,20 @@ export default function Entrega({
         p_datos: datos,
         p_hora_dispositivo: new Date().toISOString(),
       });
-      if (err) throw err;
-      // Las fotos quedan en cola: se suben ahora si hay señal, o después.
-      await encolarFotos(viaje.asignacion_id, [...(guia ? [guia] : []), ...novedades]);
+      const todas = [...(guia ? [guia] : []), ...novedades];
+      if (err) {
+        if (!esErrorDeRed(err)) throw err;
+        // Sin señal: la entrega queda guardada en el teléfono y se envía sola al recuperar la señal.
+        await guardarEstado({ entregaPendiente: { a: viaje.asignacion_id, datos, fotos: todas, soloWifi, t: momento } });
+        fotosNovedad.filter((f) => !novedades.some((n) => n.archivo === f)).forEach(borrarFotoLocal);
+        alRegistrada({ quedan, fotos: todas.length, guardada: true, esperaWifi: soloWifi && todas.length > 0 });
+        return;
+      }
+      // Las fotos quedan en cola: se suben ahora si hay señal (en Perú, solo con Wi-Fi), o después.
+      await encolarFotos(viaje.asignacion_id, todas, soloWifi);
       fotosNovedad.filter((f) => !novedades.some((n) => n.archivo === f)).forEach(borrarFotoLocal);
       const fotos = await subirFotosPendientes();
-      alRegistrada({ quedan, fotos });
+      alRegistrada({ quedan, fotos, esperaWifi: soloWifi && fotos > 0 });
     } catch (err) {
       setError(mensajeSimple(err, 'No se pudo registrar la entrega. Intente de nuevo.'));
     } finally {
@@ -310,7 +326,8 @@ export default function Entrega({
             <Boton texto="Confirmar entrega" onPress={() => void confirmar()} cargando={enviando} />
             <Boton texto="Volver" variante="cafe" onPress={alVolver} deshabilitado={enviando} />
             <Text style={e.textoChico}>
-              Al confirmar se cierra el viaje y se detiene el rastreo. Si no hay señal para las fotos, se envían solas después.
+              Al confirmar se cierra el viaje y se detiene el rastreo. Si no hay señal, la entrega y las fotos quedan
+              guardadas en el teléfono y se envían solas después.{viaje.destino_pais !== 'BO' ? ' Fuera de Bolivia las fotos se envían solo con Wi-Fi o al volver a Bolivia.' : ''}
             </Text>
           </>
         )}
