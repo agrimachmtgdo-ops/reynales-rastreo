@@ -109,3 +109,20 @@ test('Programa E1: «Enviadas» separa toneladas pesadas en balanza de las previ
   assert.equal(d.tnEstimadas, 29);
   assert.equal(d.estimados, 1);
 });
+
+// Programa E3 (A8): con transbordo previsto, la llegada del tramo 1 a El Alto no es «entregado».
+test('transbordo previsto sin camiones del tramo 2: el tramo 1 en El Alto no cuenta como entregado', () => {
+  const r = resumenDespacho(29, 1, [pesado(29, 'entregado', 1)], 2);
+  assert.equal(r.enviadas, 29);
+  assert.equal(r.entregadas, 0);
+  assert.equal(r.enCamino, 29);
+  assert.equal(r.conTransbordo, true);
+});
+test('sin transbordo previsto, el tramo 1 entregado sí es entregado', () => {
+  const r = resumenDespacho(29, 1, [pesado(29, 'entregado', 1)]);
+  assert.equal(r.entregadas, 29);
+});
+test('transbordo previsto y tramo 2 entregado: cuenta lo declarado del último tramo', () => {
+  const r = resumenDespacho(29, 1, [pesado(29, 'entregado', 1), { ...pesado(0, 'entregado', 2), toneladas_cargadas: null, toneladas_declaradas: 28.5 }], 2);
+  assert.equal(r.entregadas, 28.5);
+});

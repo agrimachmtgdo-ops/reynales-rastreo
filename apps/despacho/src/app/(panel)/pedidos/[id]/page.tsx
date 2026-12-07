@@ -10,6 +10,7 @@ import {
   toneladasVivas, type CamionDespacho, type EnvioPedido,
 } from '@/lib/pedidos';
 import { nombresComerciales } from '@/lib/pedidosServidor';
+import { tramosPlaneados } from '@/lib/tramosPlaneados';
 import { calcularPedido } from '@/lib/cartera';
 import { ajustarPedido, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, reprogramarEnvio } from '../acciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -94,7 +95,8 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
     const k = c.mision?.envio_id;
     if (k) camionesPorEnvio.set(k, [...(camionesPorEnvio.get(k) ?? []), c]);
   }
-  const despacho = new Map(todos.map((e) => [e.id, resumenDespacho(Number(e.toneladas), e.camiones_necesarios, camionesPorEnvio.get(e.id) ?? [])]));
+  const tramos = await tramosPlaneados(supabase, idsEnvio);
+  const despacho = new Map(todos.map((e) => [e.id, resumenDespacho(Number(e.toneladas), e.camiones_necesarios, camionesPorEnvio.get(e.id) ?? [], tramos.get(e.id) ?? 1)]));
   const vivos = todos.filter((e) => e.estado !== 'planificado' && e.estado !== 'cancelado');
   const pedidas = Number(p.toneladas);
   const enviadas = vivos.reduce((t, e) => t + (despacho.get(e.id)?.enviadas ?? 0), 0);
@@ -286,6 +288,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
             planificados={planificados.map((e) => ({ toneladas: Number(e.toneladas), entrega: e.entrega_vigente, carga: e.fecha_carga_planificada }))}
             sugerirDesde={sugerir}
             pedidoConfirmado={abierto}
+            version={p.actualizado_en ?? null}
           />
         )}
         {!programable && todos.length === 0 && <p>Todavía no hay envíos programados.</p>}

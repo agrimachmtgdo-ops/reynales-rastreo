@@ -99,6 +99,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270610000100_programa_e1.sql ]] && continue
   [[ "$f" == *20270611000100_pedidos_e1.sql ]] && continue
   [[ "$f" == *20270612000100_programa_e2.sql ]] && continue
+  [[ "$f" == *20270613000100_programa_e3.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1340,4 +1341,11 @@ echo "→ ida y vuelta de la reversión de la Entrega 2 del Programa"
 "${PSQL[@]}" -d "$DB" -f revertir/20270612000100_programa_e2.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select pg_get_function_result('public.cambiar_fecha_carga(uuid,date,text,text)'::regprocedure) = 'void' and position('solo_clientes_propios' in (select prosrc from pg_proc where proname = 'resumen_programa')) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270612000100_programa_e2.sql
+echo "→ Programa · Entrega 3 (validaciones y cálculo)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270613000100_programa_e3.sql
+"${PSQL[@]}" -d "$DB" -f tests/254_programa_e3.sql
+echo "→ ida y vuelta de la reversión de la Entrega 3 del Programa"
+"${PSQL[@]}" -d "$DB" -f revertir/20270613000100_programa_e3.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select public.camiones_estimados(150) = 5 and to_regprocedure('public.guardar_programa(uuid,jsonb)') is not null and to_regprocedure('public.guardar_programa(uuid,jsonb,timestamptz,text)') is null and to_regproc('public.ultimo_tramo_envio') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270613000100_programa_e3.sql
 echo "✔ Todas las pruebas pasaron"

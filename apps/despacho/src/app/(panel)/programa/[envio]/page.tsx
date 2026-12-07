@@ -157,7 +157,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
 
   // Toneladas: programadas, enviadas (salieron de fábrica), entregadas y saldo por despachar.
   const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, estimados, camionesSalidos, tnPesadas, tnEstimadas } =
-    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camionesTodos);
+    resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camionesTodos, f.transbordo ? 2 : 1);
   const rutaPedido = { origen: origen ?? 'Fábrica', destinoFinal: `${f.destino} (${NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})`, incoterm: f.incoterm, carga: formatoFecha(fechaCarga(f)), toneladasTexto: `≈ ${formatoToneladas(porCamion)} por camión` };
   const pct = (t: number) => (programadas > 0 ? Math.min(100, (t / programadas) * 100) : 0);
   const pctEntregadas = pct(entregadas);

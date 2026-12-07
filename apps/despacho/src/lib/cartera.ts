@@ -14,6 +14,8 @@ export interface EnvioCartera {
   estado: string;
   camiones_necesarios: number | null;
   camiones: CamionDespacho[];
+  /** Último tramo previsto (2 con transbordo). */
+  tramos?: number;
 }
 
 export interface PedidoCartera {
@@ -89,7 +91,7 @@ const ddmm = (f: string) => formatoFecha(f).slice(0, 5);
  *  (c) su entrega cae después de la fecha límite del pedido.
  */
 export function calcularEnvio(e: EnvioCartera, pedido: PedidoCartera, hoy: string): CalculoEnvio {
-  const r = resumenDespacho(Number(e.toneladas), e.camiones_necesarios, e.camiones);
+  const r = resumenDespacho(Number(e.toneladas), e.camiones_necesarios, e.camiones, e.tramos ?? 1);
   const abierto = ABIERTO.has(e.estado);
   const saldo = e.estado === 'cumplido' || e.estado === 'cancelado' ? 0 : r.saldo;
   const atrasado = abierto && saldo > r.programadas * TOLERANCIA && e.entrega_vigente < hoy;
