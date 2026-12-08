@@ -1,4 +1,4 @@
--- Reversión de 20270630000100_whatsapp_limpieza (entrega 2): vuelve a las funciones de A1/A1b/A1c.
+-- Reversión de 20270701000100_whatsapp_limpieza (entrega 2): vuelve a las funciones de A1/A1b/A1c.
 -- Quita el costo guardado de los audios (columnas nuevas) y el motivo «no_comercial» (esos registros pasan a «otro»).
 -- Las esperas que se cerraron no se reabren.
 

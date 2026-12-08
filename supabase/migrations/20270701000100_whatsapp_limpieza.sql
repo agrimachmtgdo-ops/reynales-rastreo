@@ -10,7 +10,7 @@
 --    espera, y sus mensajes nuevos no abren espera.
 -- 4. Gasto real de la IA: precio del modelo que respondió y costo de los audios (OpenAI) dentro del límite del mes.
 --
--- Reversión: supabase/revertir/20270630000100_whatsapp_limpieza.sql
+-- Reversión: supabase/revertir/20270701000100_whatsapp_limpieza.sql
 
 -- ── 1. Horario único ────────────────────────────────────────────────────────────────────────
 create or replace function public.wa_hora_corta(p text)
