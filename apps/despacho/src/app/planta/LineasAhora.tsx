@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { SELECT_TURNO, ESTADO_TURNO, fechaLarga, horaBolivia, horaConDia, kgTexto, resumenEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
+import { SELECT_TURNO, ESTADO_TURNO, enCorreccion, turnoCorto, fechaLarga, horaBolivia, horaConDia, kgTexto, resumenEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { abrirTurno } from './acciones';
 import CamposFirma from './CamposFirma';
 import { ErroresCola } from './PendientesTurno';
@@ -51,7 +51,11 @@ async function cargarEntrega(supabase: Awaited<ReturnType<typeof crearClienteSer
  * línea con su turno abierto, vencido o el botón para abrir uno; el formulario de apertura se abre debajo.
  * base: la página donde se muestra (para los enlaces «Abrir turno»).
  */
-export default async function LineasAhora({ linea, cerrado, base }: { linea?: string; cerrado?: string; base: string }) {
+export default async function LineasAhora({ linea, cerrado, base, compacta = false, opera = true, aviso }: {
+  linea?: string; cerrado?: string; base: string;
+  /** Turnos v3: franja de una fila («Líneas ahora» del diseño de la lista), con un aviso a la derecha. */
+  compacta?: boolean; opera?: boolean; aviso?: React.ReactNode;
+}) {
   const hoy = hoyBolivia();
   const ayer = new Date(Date.parse(`${hoy}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   const supabase = await crearClienteServidor();
@@ -60,7 +64,8 @@ export default async function LineasAhora({ linea, cerrado, base }: { linea?: st
     supabase.from('turnos_plantilla').select('id, nombre, hora_inicio, hora_fin').eq('activo', true).order('orden'),
     supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
     supabase.from('equipos_planta').select('id, nombre, linea_id').eq('activo', true).eq('medidor_energia', true).order('nombre'),
-    supabase.from('turnos_planta').select(SELECT_TURNO).or(`estado.eq.abierto,fecha.gte.${ayer}`).order('abierto_en', { ascending: false }),
+    // Turnos abiertos (sin límite de fecha) y el turno que se acaba de cerrar, si viene en la dirección.
+    supabase.from('turnos_planta').select(SELECT_TURNO).eq('estado', 'abierto').order('abierto_en', { ascending: false }),
   ]);
   if (tur.error || jef.error) {
     return <div className="mensaje-error">No se pudieron cargar los turnos: {(tur.error ?? jef.error)!.message}. Avise a producción.</div>;
@@ -69,8 +74,14 @@ export default async function LineasAhora({ linea, cerrado, base }: { linea?: st
   const plantillas = (pla.data ?? []) as Plantilla[];
   const jefes = (jef.data ?? []) as { id: string; nombre: string }[];
   const equipos = (equ.data ?? []) as Equipo[];
-  const turnos = (tur.data ?? []) as unknown as TurnoPlanta[];
-  const abiertos = turnos.filter((t) => t.estado === 'abierto');
+  const abiertos = (tur.data ?? []) as unknown as TurnoPlanta[];
+  // Turnos v3: el último turno real de cada línea, sin límite de fecha (antes solo miraba desde ayer).
+  const [ultimos, cerr] = await Promise.all([
+    Promise.all(lineas.map((l) => supabase.from('turnos_planta').select(SELECT_TURNO).eq('linea_id', l.id).neq('estado', 'abierto')
+      .order('abierto_en', { ascending: false }).limit(1).maybeSingle())),
+    cerrado && /^[0-9a-f-]{36}$/i.test(cerrado) ? supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', cerrado).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const ultimoDe = new Map(lineas.map((l, i) => [l.id, (ultimos[i]?.data ?? null) as unknown as TurnoPlanta | null]));
   const { data: ev } = abiertos.length
     ? await supabase.from('eventos_turno').select('turno_id, tipo, kg, unidades, presentacion, clase, minutos, estimada, destino, anulado_en').in('turno_id', abiertos.map((t) => t.id))
     : { data: [] };
@@ -80,7 +91,7 @@ export default async function LineasAhora({ linea, cerrado, base }: { linea?: st
   // Antes de la hora de fin del turno de noche, el turno suele ser de ayer.
   const fechaSugerida = sugerido && minutos(sugerido.hora_fin) < minutos(sugerido.hora_inicio) && ahora < minutos(sugerido.hora_fin) ? ayer : hoy;
   const elegida = lineas.find((l) => l.id === linea && !abiertos.some((t) => t.linea_id === l.id));
-  const turnoCerrado = turnos.find((t) => t.id === cerrado);
+  const turnoCerrado = cerr.data as unknown as TurnoPlanta | null;
   const entrega = elegida ? await cargarEntrega(supabase, elegida.id) : null;
 
   return (
@@ -88,11 +99,51 @@ export default async function LineasAhora({ linea, cerrado, base }: { linea?: st
       {turnoCerrado && <div role="status" className="mensaje-ok">Turno {turnoCerrado.linea?.nombre} · {turnoCerrado.turno?.nombre} cerrado y entregado. Producción lo revisa y aprueba.</div>}
       <ErroresCola />
       {jefes.length === 0 && <div className="mensaje-error">Todavía no hay jefes de turno. Producción los carga en Catálogos → Planta → Jefes de turno, con su PIN.</div>}
+      {compacta ? (
+        <div className="t3-lineas">
+          <h2 id="tn-lineas-titulo" className="t3-lineas-titulo">Líneas ahora</h2>
+          <ul>
+            {lineas.map((l) => {
+              const abierto = abiertos.find((t) => t.linea_id === l.id);
+              const venc = abierto ? vencimientoTurno(abierto) : null;
+              if (abierto && venc?.estado === 'vencido') {
+                return (
+                  <li key={l.id} className="t3-linea vencida">
+                    <span className="t3-punto" aria-hidden="true" /><strong>{l.nombre}</strong>
+                    <span>{abierto.turno?.nombre?.split(' - ')[0]} · vencido desde {horaBolivia(new Date(venc.fin!).toISOString())}</span>
+                    {opera && <Link href={`/planta/${abierto.id}/cerrar`}>Cerrar ›</Link>}
+                  </li>
+                );
+              }
+              if (abierto) {
+                const r = resumenEventos(eventos.filter((e) => e.turno_id === abierto.id));
+                return (
+                  <li key={l.id} className="t3-linea abierta">
+                    <span className="t3-punto" aria-hidden="true" /><strong>{l.nombre}</strong>
+                    <span>{[abierto.turno?.nombre?.split(' - ')[0], abierto.jefe_apertura?.nombre, r.envasadoKg > 0 ? unidadesTexto(r) || kgTexto(r.envasadoKg) : null].filter(Boolean).join(' · ')}</span>
+                    {opera && <Link href={`/planta/${abierto.id}`}>Registrar ›</Link>}
+                  </li>
+                );
+              }
+              const ultimo = ultimoDe.get(l.id) ?? null;
+              return (
+                <li key={l.id} className={`t3-linea${elegida?.id === l.id ? ' elegida' : ''}`}>
+                  <span className="t3-punto" aria-hidden="true" /><strong>{l.nombre}</strong>
+                  <span>Sin turno{ultimo ? ` · último: ${turnoCorto(ultimo.turno?.nombre, ultimo.fecha)} · ${(enCorreccion(ultimo) ? 'en corrección' : ESTADO_TURNO[ultimo.estado].texto).toLowerCase()}` : ''}</span>
+                  {opera && <Link href={`${base}?linea=${l.id}#abrir`}>+ Abrir</Link>}
+                </li>
+              );
+            })}
+            {lineas.length === 0 && <li className="ayuda">No hay líneas activas. Producción las agrega en Catálogos → Planta.</li>}
+          </ul>
+          {aviso}
+        </div>
+      ) : (<>
       <h2 id="tn-lineas-titulo" className="tn-subtitulo">Líneas ahora</h2>
       <ul className="tn-lineas">
         {lineas.map((l) => {
           const abierto = abiertos.find((t) => t.linea_id === l.id);
-          const ultimo = turnos.find((t) => t.linea_id === l.id && t.estado !== 'abierto');
+          const ultimo = ultimoDe.get(l.id) ?? null;
           const venc = abierto ? vencimientoTurno(abierto) : null;
           if (abierto && venc?.estado === 'vencido') {
             return (
@@ -119,13 +170,14 @@ export default async function LineasAhora({ linea, cerrado, base }: { linea?: st
             <li key={l.id} className={`tn-linea${elegida?.id === l.id ? ' elegida' : ''}`}>
               <small>Sin turno abierto</small>
               <strong>{l.nombre}</strong>
-              <span>{ultimo ? `Último: ${ultimo.turno?.nombre} · ${ESTADO_TURNO[ultimo.estado].texto.toLowerCase()}` : 'Sin turnos recientes'}</span>
+              <span>{ultimo ? `Último: ${turnoCorto(ultimo.turno?.nombre, ultimo.fecha)} · ${(enCorreccion(ultimo) ? 'en corrección' : ESTADO_TURNO[ultimo.estado].texto).toLowerCase()}` : 'Sin turnos recientes'}</span>
               <Link href={`${base}?linea=${l.id}#abrir`} className="boton secundario boton-chico">+ Abrir turno</Link>
             </li>
           );
         })}
         {lineas.length === 0 && <li className="ayuda">No hay líneas activas. Producción las agrega en Catálogos → Planta.</li>}
       </ul>
+      </>)}
 
       {elegida && (
         <section className="tarjeta tn-abrir" id="abrir" aria-labelledby="tn-abrir-titulo">
