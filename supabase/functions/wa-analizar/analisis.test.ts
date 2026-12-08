@@ -1,6 +1,6 @@
 // Pruebas del análisis de WhatsApp: node --experimental-strip-types supabase/functions/wa-analizar/analisis.test.ts
 import { strict as assert } from 'node:assert';
-import { adjuntosDe, ESQUEMA, INTENCIONES, mensajeUsuario, MODELO, revisarAnalisis, SISTEMA } from './analisis.ts';
+import { adjuntosDe, costoAudio, ESQUEMA, INTENCIONES, mensajeUsuario, MODELO, revisarAnalisis, SISTEMA } from './analisis.ts';
 
 assert.equal(MODELO, 'claude-opus-5-5');
 assert.deepEqual([...ESQUEMA.required].sort(), Object.keys(ESQUEMA.properties).sort(), 'todo campo del esquema es obligatorio');
@@ -45,3 +45,11 @@ assert.ok(ESQUEMA.required.includes('adjuntos'));
 const conAdj = revisarAnalisis({ resumen: 'Envía comprobante.', intencion: 'consulta_pago', adjuntos: [{ ref: 'm1', lectura: 'Depósito BNB de Bs 14.000 del 05/12.' }, { ref: '', lectura: 'x' }] });
 assert.deepEqual(conAdj.adjuntos, [{ ref: 'm1', lectura: 'Depósito BNB de Bs 14.000 del 05/12.' }]);
 console.log('✔ adjuntos OK');
+
+// Entrega 2: el horario no está fijo en las instrucciones; viene de Reglas de atención.
+assert.ok(!/\d{1,2}:\d{2}/.test(SISTEMA) && SISTEMA.includes('horario_atencion'), 'las instrucciones no traen horas fijas');
+// Costo de audios.
+assert.equal(costoAudio('gpt-transcribe', { type: 'duration', seconds: 120 }, 0), 0.009, '2 minutos a US$ 0,0045');
+assert.equal(costoAudio('gpt-4o-mini-transcribe', { type: 'tokens', input_tokens: 1000, output_tokens: 200 }, 0), 0.00225, 'modelo anterior por tokens');
+assert.equal(costoAudio('gpt-transcribe', null, 240_000), 0.009, 'sin dato de uso: estimado por tamaño (240 KB ≈ 2 min)');
+assert.equal(costoAudio('gpt-transcribe', { type: 'duration', seconds: -5 }, 0), 0, 'nunca negativo');

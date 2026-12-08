@@ -402,3 +402,11 @@ export async function vincularTransportista(_: Resultado | null, datos: FormData
   const r = await llamar('wa_vincular_transportista', { p_conversacion: conv, p_transportista: t === 'ninguno' ? null : t });
   return r.ok ? { ok: true, mensaje: t === 'ninguno' ? 'Desvinculada del transportista.' : 'Vinculada al transportista.' } : r;
 }
+
+/** Entrega 2: vuelve a analizar los mensajes que la IA no pudo leer tras 3 intentos. */
+export async function reintentarAnalisis(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const conv = texto(datos, 'conversacion');
+  if (!conv) return { ok: false, mensaje: 'Falta la conversación.' };
+  const r = await llamar('wa_analisis_reintentar', { p_conversacion: conv });
+  return r.ok ? { ok: true, mensaje: 'Se vuelve a analizar en el próximo minuto.' } : r;
+}
