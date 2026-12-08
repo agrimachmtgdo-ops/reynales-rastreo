@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { mensajeEnvioCompleto } from '@/lib/controlDespacho';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -26,6 +27,8 @@ function refrescar(envio: string, pedido?: string) {
 }
 
 function mensajeAmable(m: string): string {
+  const completo = mensajeEnvioCompleto(m);
+  if (completo) return `Envío completo: ${completo}`;
   if (m.includes('Could not find the function')) return 'Falta aplicar la migración del requerimiento de camiones en Supabase.';
   if (m.includes('misiones_envio_vivo')) return 'El envío ya tiene una misión activa.';
   return m;
@@ -133,11 +136,65 @@ export async function agregarCamion(solicitud: string, envio: string, _: Resulta
       return { ok: false, mensaje: `Atención: ya está en un viaje activo ${detalle}. Si es correcto, marque «Asignar igual» y vuelva a guardar.` };
     }
   }
-  const { error } = await supabase.rpc('agregar_camion_solicitud', { p_solicitud: solicitud, p_conductor: conductor, p_vehiculo: vehiculo });
+  const causaExtra = texto(f, 'causa_extra');
+  if (f.get('envio_completo') === '1' && (!causaExtra || causaExtra.length < 5)) {
+    return { ok: false, mensaje: 'El envío ya tiene todos sus camiones: escriba la causa para sumar uno más.', campo: 'causa_extra', errorCampo: 'Al menos 5 letras.' };
+  }
+  const { error } = await supabase.rpc('agregar_camion_solicitud', {
+    p_solicitud: solicitud, p_conductor: conductor, p_vehiculo: vehiculo, p_causa_extra: causaExtra,
+  });
   if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
   refrescar(envio);
   revalidatePath('/misiones');
   return { ok: true, mensaje: 'Camión cargado en la misión. Envíe al chofer la invitación desde la misión.' };
+}
+
+/** Regla 3: pasa un pedido a transportista (sin camiones) a otro envío del mismo pedido que tiene cupo. */
+export async function pasarSolicitudAEnvio(solicitud: string, envio: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const destino = texto(f, 'envio_destino');
+  if (!destino) return { ok: false, mensaje: 'Elija el envío.', campo: 'envio_destino', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('pasar_solicitud_a_envio', { p_solicitud: solicitud, p_envio: destino });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  refrescar(envio);
+  refrescar(destino);
+  return { ok: true, mensaje: 'El pedido pasó al otro envío. Cargue allí sus camiones.' };
+}
+
+/** Regla 6: une un camión que entró sin pedido al pedido confirmado de su transportista (toma la tarifa). */
+export async function unirCamionSolicitud(asignacion: string, envio: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const solicitud = texto(f, 'solicitud_id');
+  if (!solicitud) return { ok: false, mensaje: 'Elija el pedido del transportista.', campo: 'solicitud_id', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('unir_camion_solicitud', { p_asignacion: asignacion, p_solicitud: solicitud });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  refrescar(envio);
+  return { ok: true, mensaje: 'Camión unido a su pedido: ya tiene tarifa.' };
+}
+
+/** Regla 3: el envío queda con lo que cargó y el saldo pasa a un envío nuevo del mismo pedido. */
+export async function dividirEnvio(envio: string, pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const carga = texto(f, 'carga');
+  const entrega = texto(f, 'entrega');
+  const causa = texto(f, 'causa');
+  const nota = texto(f, 'nota');
+  if (!carga) return { ok: false, mensaje: 'Elija la fecha de carga del envío nuevo.', campo: 'carga', errorCampo: 'Dato obligatorio.' };
+  if (!entrega) return { ok: false, mensaje: 'Elija la fecha de entrega del envío nuevo.', campo: 'entrega', errorCampo: 'Dato obligatorio.' };
+  if (!causa) return { ok: false, mensaje: 'Elija la causa.', campo: 'causa', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('dividir_envio', { p_envio: envio, p_carga: carga, p_entrega: entrega, p_causa: causa, p_nota: nota });
+  if (error) {
+    const fuera = error.message.startsWith('FUERA_DE_PLAZO:');
+    return {
+      ok: false,
+      mensaje: mensajeAmable(fuera ? error.message.slice('FUERA_DE_PLAZO:'.length).trim() : error.message),
+      ...(fuera ? { campo: 'nota', errorCampo: 'Escriba la causa del retraso.' } : {}),
+    };
+  }
+  refrescar(envio, pedido);
+  if (typeof data === 'string') refrescar(data);
+  revalidatePath('/misiones');
+  return { ok: true, mensaje: 'Envío dividido: quedó con lo cargado y el saldo pasó a un envío nuevo. Pida allí sus camiones.' };
 }
 
 export async function registrarLlegada(asignacion: string, envio: string, _: Resultado | null): Promise<Resultado> {

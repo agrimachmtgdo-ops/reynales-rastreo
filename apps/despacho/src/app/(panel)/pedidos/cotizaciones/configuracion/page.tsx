@@ -39,7 +39,7 @@ export default async function PaginaConfiguracionComercial() {
     supabase.rpc('config_comercial', { p_clave: 'recargo_recojo' }),
     supabase.rpc('config_comercial', { p_clave: 'proforma_numero_inicial' }),
     supabase.rpc('siguiente_numero_proforma'),
-    supabase.from('feriados').select('fecha, nombre').gte('fecha', hoyLaPaz().slice(0, 4) + '-01-01').order('fecha'),
+    supabase.from('feriados').select('*').gte('fecha', hoyLaPaz().slice(0, 4) + '-01-01').order('fecha'),
     supabase.from('productos').select('id, nombre, presentacion, partida_arancelaria').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
     supabase.from('fichas_especificacion').select('producto_id, codigo, version').eq('vigente', true),
   ]);
@@ -126,13 +126,13 @@ export default async function PaginaConfiguracionComercial() {
 
           <section className="tarjeta">
             <h2>Feriados</h2>
-            <p className="ayuda">No cuentan para la validez. Vienen cargados los nacionales; sume los departamentales o los que decrete el Gobierno.</p>
+            <p className="ayuda">Los de Bolivia no cuentan para la validez de las cotizaciones ni como días de carga de la planta. Los de Perú corren la llegada de los pedidos con destino en Perú. Vienen cargados los nacionales; sume los departamentales o los que decrete cada Gobierno.</p>
             <ul className="lista-feriados">
-              {((feriados ?? []) as { fecha: string; nombre: string }[]).map((f) => (
-                <li key={f.fecha} className={f.fecha < hoy ? 'pasado' : undefined}>
-                  <span>{formatoFecha(f.fecha)}</span><span>{f.nombre}</span>
+              {((feriados ?? []) as { fecha: string; nombre: string; pais?: string }[]).map((f) => (
+                <li key={`${f.fecha}-${f.pais ?? 'BO'}`} className={f.fecha < hoy ? 'pasado' : undefined}>
+                  <span>{formatoFecha(f.fecha)}</span><span>{f.nombre}{f.pais && <span className="sub-celda"> · {f.pais === 'BO' ? 'Bolivia' : f.pais === 'PE' ? 'Perú' : f.pais}</span>}</span>
                   {admin && f.fecha >= hoy && (
-                    <FormularioAccion accion={quitarFeriado.bind(null, f.fecha)} boton="Quitar" claseBoton="boton-enlace">{null}</FormularioAccion>
+                    <FormularioAccion accion={quitarFeriado.bind(null, f.fecha, f.pais ?? 'BO')} boton="Quitar" claseBoton="boton-enlace">{null}</FormularioAccion>
                   )}
                 </li>
               ))}
@@ -142,6 +142,11 @@ export default async function PaginaConfiguracionComercial() {
                 <summary>Agregar feriado</summary>
                 <FormularioAccion accion={guardarFeriado} boton="Agregar" clase="rejilla rejilla-2">
                   <label>Fecha<Req /><input name="fecha" type="date" required /></label>
+                  <label>País<Req />
+                    <select name="pais" defaultValue="BO" required>
+                      <option value="BO">Bolivia</option><option value="PE">Perú</option><option value="CL">Chile</option>
+                    </select>
+                  </label>
                   <label>Nombre<Req /><input name="nombre" maxLength={80} required placeholder="Ej. Aniversario de Santa Cruz" /></label>
                 </FormularioAccion>
               </details>

@@ -2,7 +2,7 @@
 import dynamic from 'next/dynamic';
 import { CLAVE_MAPA_GOOGLE } from '@/lib/mapa-google';
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from 'react';
-import { activarRuta, aprobarRuta, borrarRuta, calcularRuta } from '@/app/(panel)/catalogos/rutas/acciones';
+import { activarRuta, aprobarRuta, borrarRuta, calcularRuta, fijarDiasTransito } from '@/app/(panel)/catalogos/rutas/acciones';
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario } from './errorCampo';
 
 const MapaRutas = dynamic(() => import('./MapaRutas'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
@@ -36,6 +36,8 @@ export interface RutaMapa {
   perfil: string;
   /** El trazado de Google venció sin renovarse (se muestra en línea recta). */
   trazado_vencido: boolean;
+  /** Días reales de viaje (null: sin anotar; undefined: la base aún no tiene el dato). */
+  dias_transito?: number | null;
 }
 
 export interface UbicacionRuta {
@@ -221,8 +223,24 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
                         <span className={`etiqueta ruta-${r.estado}`}>{ETIQUETA_ESTADO[r.estado]}</span>
                         {!r.activo && <span className="etiqueta">Desactivada</span>}
                         {r.nombre !== `${r.origen} → ${r.destino}` && <strong>{r.nombre}</strong>}
-                        <span className="ruta-datos"><b>{km(r.distancia_km)}</b> · {duracionTexto(r.duracion_min)} de manejo</span>
+                        <span className="ruta-datos"><b>{km(r.distancia_km)}</b> · {duracionTexto(r.duracion_min)} de manejo
+                          {r.dias_transito != null && <> · <b>{r.dias_transito} {r.dias_transito === 1 ? 'día' : 'días'}</b> de viaje</>}</span>
                       </button>
+                      {r.dias_transito !== undefined && r.estado === 'aprobada' && r.activo && (puedeEditar ? (
+                        <form className="dias-viaje-ruta" onSubmit={(e) => {
+                          e.preventDefault();
+                          const n = Number(new FormData(e.currentTarget).get('dias'));
+                          ejecutar(() => fijarDiasTransito(r.id, Number.isInteger(n) && n > 0 ? n : null));
+                        }}>
+                          <label htmlFor={`dias-${r.id}`}>Días reales de viaje</label>
+                          <input id={`dias-${r.id}`} name="dias" type="number" min={1} max={30} inputMode="numeric"
+                            defaultValue={r.dias_transito ?? ''} placeholder={String(Math.max(1, Math.ceil(r.duracion_min / 1440)))} />
+                          <button type="submit" className="enlace-boton" disabled={ocupado}>Guardar</button>
+                          {r.dias_transito == null && <span className="ayuda-campo">Sin anotar: el pedido usa {Math.max(1, Math.ceil(r.duracion_min / 1440))} (horas de Google).</span>}
+                        </form>
+                      ) : r.dias_transito == null && (
+                        <span className="ayuda-campo">Días de viaje sin anotar (se estiman con Google).</span>
+                      ))}
                       <span className="ruta-pie">
                         {r.estado === 'aprobada' && r.aprobada_en ? `Aprobada el ${fecha(r.aprobada_en)}${r.aprobada_por ? ` por ${r.aprobada_por}` : ''}` : `Calculada el ${fecha(r.creado_en)}`}
                         {r.puntos_paso.length > 0 && ` · pasa por ${r.puntos_paso.map((id) => ubicaciones.find((u) => u.id === id)?.nombre ?? '¿?').join(', ')}`}

@@ -10,9 +10,13 @@ const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : Stri
  * Campos del cliente en tres secciones (Datos del cliente; Contacto; Entrega). Sirve para agregar y
  * editar. El WhatsApp muestra el código del país elegido y la ventana de recepción se activa con una casilla.
  */
-export default function CamposCliente({ f, conVentana, conDireccion = false, comerciales }: {
+const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+export default function CamposCliente({ f, conVentana, conDias = false, conDireccion = false, comerciales }: {
   f?: Fila;
   conVentana: boolean;
+  /** La base ya tiene los días de recepción del cliente (Nuevo pedido · paso 3). */
+  conDias?: boolean;
   /** La base ya tiene la dirección del cliente (V1b): sale en la proforma y el contrato. */
   conDireccion?: boolean;
   /** Lista de comerciales; solo el administrador la recibe (y solo él asigna el responsable). */
@@ -138,6 +142,22 @@ export default function CamposCliente({ f, conVentana, conDireccion = false, com
                 </div>
                 <span className="ayuda-campo">Con horario fijo, la puntualidad (OTIF) de este cliente se mide por hora; sin horario, por día.</span>
               </div>
+            )}
+            {conDias && (
+              <fieldset className="campo-ancho dias-recepcion-campo">
+                <legend className="etiqueta-campo">Días en que recibe</legend>
+                <input type="hidden" name="dias_recepcion_enviado" value="si" />
+                <div className="dias-recepcion">
+                  {DIAS.map((d, i) => (
+                    <label key={d}>
+                      <input type="checkbox" name="dias_recepcion" value={i + 1}
+                        defaultChecked={Array.isArray(f?.dias_recepcion) ? (f.dias_recepcion as number[]).includes(i + 1) : i < 6} />
+                      {d}
+                    </label>
+                  ))}
+                </div>
+                <span className="ayuda-campo">Con esto, el pedido avisa si la fecha límite cae en un día en que no recibe. Por defecto, lunes a sábado.</span>
+              </fieldset>
             )}
           </div>
         </fieldset>

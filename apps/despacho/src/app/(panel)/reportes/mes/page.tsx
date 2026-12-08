@@ -147,10 +147,10 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
             <section id="transportistas" className="tarjeta reporte-mes">
               <Encabezado id="transportistas" />
               <div className="tabla-desplazable"><table>
-                <thead><tr><th>Transportista</th><th className="numero">Viajes</th><th className="numero">Toneladas</th><th className="numero">Viaje (mediana)</th><th className="numero">Señal GPS</th><th className="numero">Con incidencias</th></tr></thead>
+                <thead><tr><th>Transportista</th><th className="numero">Viajes</th><th className="numero">TN desde fábrica</th><th className="numero">TN desde transbordo</th><th className="numero">Viaje (mediana)</th><th className="numero">Señal GPS</th><th className="numero">Con incidencias</th></tr></thead>
                 <tbody>{transportistas.map((t) => (
                   <tr key={t.id}>
-                    <td><strong>{t.nombre}</strong></td><td className="numero">{t.viajes}</td><td className="numero">{formatoTn(t.toneladas)}</td>
+                    <td><strong>{t.nombre}</strong></td><td className="numero">{t.viajes}</td><td className="numero">{formatoTn(t.toneladas)}</td><td className="numero">{t.toneladasTransbordo ? formatoTn(t.toneladasTransbordo) : '—'}</td>
                     <td className="numero">{formatoHoras(t.duracionMediana)}</td><td className="numero">{formatoPct(t.pctSenal)}</td><td className="numero">{t.conIncidencias}</td>
                   </tr>
                 ))}</tbody>

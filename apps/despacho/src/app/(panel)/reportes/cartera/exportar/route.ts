@@ -1,3 +1,4 @@
+import { celdaCsv } from '@/lib/csv';
 import { cargarCartera } from '@/lib/carteraServidor';
 import { calcularPedido } from '@/lib/cartera';
 import { ESTADO_PEDIDO, formatoFecha } from '@/lib/pedidos';
@@ -5,11 +6,8 @@ import { hoyBolivia } from '@/lib/reportes';
 
 export const dynamic = 'force-dynamic';
 
-// Excel en español usa ";" como separador; el BOM hace que lea bien las tildes.
-const celda = (v: unknown) => {
-  const t = v === null || v === undefined ? '' : String(v);
-  return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
-};
+// Excel en español usa ";" como separador; el BOM hace que lea bien las tildes. celdaCsv neutraliza fórmulas (R1, QA-R9).
+const celda = celdaCsv;
 const num = (n: number) => (Math.round(n * 100) / 100).toString().replace('.', ',');
 const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined);
 

@@ -73,6 +73,10 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     // Dirección (V1b, para la proforma): solo viene si la base ya tiene la columna.
     ...(f.has('direccion') ? { direccion: texto(f, 'direccion') } : {}),
     ...(f.has('ventana_desde') ? { ventana_desde: texto(f, 'ventana_desde'), ventana_hasta: texto(f, 'ventana_hasta') } : {}),
+    // Días de recepción (Nuevo pedido · paso 3): solo vienen si la base ya tiene la columna.
+    ...(f.has('dias_recepcion_enviado')
+      ? { dias_recepcion: [...new Set(f.getAll('dias_recepcion').map(Number))].filter((d) => Number.isInteger(d) && d >= 1 && d <= 7).sort() }
+      : {}),
   }),
   transportistas: (f) => ({
     razon_social: texto(f, 'razon_social'),
@@ -162,6 +166,7 @@ function mensajeError(error: { code?: string; message: string }): string {
   if (error.code === '23514' && error.message.includes('partida_arancelaria')) return 'La partida arancelaria solo lleva números y puntos, por ejemplo 1101.00.00.';
   if (error.code === '23514' && error.message.startsWith('Teléfono no válido')) return error.message;
   if (error.code === '23514' && error.message.includes('clientes_ventana_valida')) return 'La ventana de recepción lleva las dos horas y la de inicio debe ser antes que la de cierre.';
+  if (error.code === '23514' && error.message.includes('clientes_dias_recepcion_validos')) return 'Marque al menos un día en que el cliente recibe.';
   if (error.code === '23514') return 'Algún dato no tiene el formato correcto (revise placa, coordenadas o radio).';
   if (error.code === '42501') return 'Su usuario no tiene permiso para modificar catálogos.';
   return `No se pudo guardar: ${error.message}`;

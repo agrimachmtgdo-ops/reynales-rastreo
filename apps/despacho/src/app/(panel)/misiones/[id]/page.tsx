@@ -26,6 +26,8 @@ import SelectorProducto from '@/componentes/SelectorProducto';
 import { cargarProductos } from '@/lib/productosServidor';
 import { formatoBs, formatoUsd, textoTarifa } from '@/lib/costos';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import { Req } from '@/componentes/Obligatorio';
+import { formatoFecha as fechaDia, plural } from '@/lib/pedidos';
 import AvisosChofer, { type AvisoChofer } from '@/componentes/AvisosChofer';
 import InvitacionChofer from '@/componentes/InvitacionChofer';
 import MapaMision from '@/componentes/MapaMision';
@@ -279,7 +281,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const { data: mision } = await supabase
     .from('misiones')
     .select(`id, codigo, etapa, factura, guia, dex, tipo_carga, producto_id, tonelaje_objetivo, telefono_coordinador, notas, entrega_comprometida, envio_id, destino_id,
-             cliente:clientes(razon_social, pais, whatsapp), envio:programa_envios(estado),
+             cliente:clientes(razon_social, pais, whatsapp), envio:programa_envios(estado, numero, camiones_necesarios, toneladas, pedido_id),
              origen:ubicaciones!misiones_origen_id_fkey(nombre),
              destino:ubicaciones!misiones_destino_id_fkey(nombre, pais, lat, lon)`)
     .eq('id', id)
@@ -502,7 +504,8 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const m = mision as unknown as {
     codigo: string; etapa: Etapa; factura: string | null; guia: string | null; dex: string | null;
     tipo_carga: string | null; producto_id: string | null; tonelaje_objetivo: number | null; telefono_coordinador: string | null; notas: string | null;
-    entrega_comprometida: string | null; envio_id: string | null; envio: { estado: string } | null;
+    entrega_comprometida: string | null; envio_id: string | null;
+    envio: { estado: string; numero: number; camiones_necesarios: number | null; toneladas: number; pedido_id: string } | null;
     cliente: { razon_social: string; pais: string; whatsapp: string | null } | null; origen: { nombre: string } | null; destino: { nombre: string; pais: string; lat: number; lon: number } | null;
   };
   const puntoDestino: [number, number] | null = m.destino ? [m.destino.lat, m.destino.lon] : null;
@@ -553,6 +556,13 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   // Un envío del Programa aún abierto admite más camiones aunque los primeros ya hayan entregado (la base lo valida).
   const envioAbierto = !!m.envio && m.envio.estado !== 'cumplido' && m.envio.estado !== 'cancelado' && m.etapa !== 'cancelado';
   const sugerirTransbordo = puedeAgregarTransbordo && ultimoTramo === 1 && m.destino?.pais === 'PE';
+  // Regla 3 (control de despacho): un envío completo no recibe otro camión sin elegir dónde va.
+  const necesariosEnvio = m.envio ? (m.envio.camiones_necesarios ?? Math.max(1, Math.ceil(Number(m.envio.toneladas) / 29))) : 0;
+  const envioCompleto = !!m.envio && envioAbierto && fabricaActivos.length >= necesariosEnvio;
+  const { data: conCupoData } = envioCompleto && m.envio_id && permisos.editaOperacion
+    ? await supabase.rpc('envios_con_cupo', { p_envio: m.envio_id })
+    : { data: [] };
+  const enviosConCupo = (conCupoData ?? []) as { envio_id: string; numero: number; toneladas: number; fecha_carga: string | null; entrega: string; necesarios: number; asignados: number; mision_id: string | null }[];
 
   const tarjetaCamion = (a: AsignacionEnVivo, i: number, lista: AsignacionEnVivo[]) => {
     const min = minutosSinSenal(a.ultima_senal);
@@ -1075,8 +1085,39 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                             <span>{desde} → {hasta}</span>
                           </span>
                         </summary>
-                        <FormularioAccion accion={agregarCamion.bind(null, id, n)} boton="Agregar camión" cancelar>
+                        {n === 1 && envioCompleto && (
+                          <div className="aviso-envio-completo" role="note">
+                            <strong>El envío {m.envio!.numero} ya tiene sus {plural(necesariosEnvio, 'camión', 'camiones')}.</strong>
+                            {enviosConCupo.length > 0 ? (
+                              <>
+                                <span>¿En qué envío va este camión? Estos envíos del mismo pedido tienen cupo:</span>
+                                <ul>
+                                  {enviosConCupo.map((o) => (
+                                    <li key={o.envio_id}>
+                                      <Link href={o.mision_id ? `/misiones/${o.mision_id}` : `/programa/${o.envio_id}`}>
+                                        Envío {o.numero} · {Number(o.toneladas).toLocaleString('es-BO')} t · carga {fechaDia(o.fecha_carga ?? o.entrega)}
+                                      </Link>
+                                      {' '}<span className="sub-dato">{o.asignados} de {o.necesarios} camiones{o.mision_id ? '' : ' · sin misión aún'}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </>
+                            ) : (
+                              <span>No hay otro envío del pedido con cupo. Si el camión es del saldo, divida el envío o cree uno nuevo en el Programa.</span>
+                            )}
+                            <span>Si de verdad va en este envío, escriba la causa abajo: el envío pasará a {plural(fabricaActivos.length + 1, 'camión', 'camiones')}.</span>
+                          </div>
+                        )}
+                        <FormularioAccion accion={agregarCamion.bind(null, id, n)} boton={n === 1 && envioCompleto ? 'Agregar igual con la causa' : 'Agregar camión'} cancelar>
                           <CamposCamion catalogos={catalogos} transportistaInicial={n > 1 ? tramo?.transportista_id : undefined} declaradas={n > 1} />
+                          {n === 1 && envioCompleto && (
+                            <>
+                              <input type="hidden" name="envio_completo" value="1" />
+                              <label>Causa del camión de más <Req />
+                                <input name="causa_extra" required minLength={5} maxLength={300} placeholder="Por ejemplo: el cliente pidió 29 t más" />
+                              </label>
+                            </>
+                          )}
                         </FormularioAccion>
                       </details>
                       {n > 1 && tramo && abierto && (

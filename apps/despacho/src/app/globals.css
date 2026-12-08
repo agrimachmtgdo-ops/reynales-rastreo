@@ -953,6 +953,19 @@ textarea { line-height: 1.5; }
 .aviso-transbordo > div { display: flex; flex-direction: column; gap: 2px; flex: 1 1 320px; }
 .aviso-transbordo span { font-size: 14px; }
 #agregar-transbordo { scroll-margin-top: 90px; }
+/* Control de despacho · Entrega 1: envío completo, sin tarifa, estado por camión, dividir. */
+.aviso-envio-completo { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radio); background: #fff8e1; border: 1px solid #f0d98a; border-left: 4px solid var(--dorado); color: #5c4400; font-size: 14px; }
+.aviso-envio-completo ul { margin: 2px 0; padding-left: 18px; }
+.aviso-envio-completo li { min-height: 32px; }
+.camiones-sin-tarifa { margin: 12px 0; padding: 12px 14px; border-radius: var(--radio); background: #fff8e1; border: 1px solid #f0d98a; }
+.camiones-sin-tarifa h3 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.camiones-sin-tarifa ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.camiones-sin-tarifa li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.form-unir { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.form-unir select { min-height: 44px; font-size: 16px; }
+.estado-por-camion { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.aviso-dividir { border-left: 4px solid var(--dorado); }
+#dividir, #sin-tarifa { scroll-margin-top: 90px; }
 .estado-transbordo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; padding: 12px 14px; border-radius: var(--radio); background: var(--superficie-suave); border: 1px solid var(--borde); }
 .estado-transbordo > div { display: flex; flex-direction: column; gap: 2px; flex: 1 1 320px; }
 .estado-transbordo span { font-size: 14px; color: var(--gris); }
@@ -8073,6 +8086,10 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
   .wa-cab2 .wa-cab-fila { margin-left: 0; }
   .alr-campana { flex-wrap: wrap; }
   .alr-campana-texto { white-space: normal; }
+/* ---- Reportes R1: filtros legibles en iPhone (16 px evita el zoom; 44 px para el dedo) ---- */
+@media (max-width: 900px) {
+  .filtros-reporte input, .filtros-reporte select,
+  .barra-filtros input, .barra-filtros select { font-size: 16px; min-height: 44px; }
 }
 /* ---------------------------------------------------------------------------
    Turnos v3 (diseño Subframe «Turnos - v3 lista con filtros (escritorio)»): prefijo t3-.
@@ -8196,6 +8213,19 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
 .wa-sin-analizar > div { display: flex; flex-direction: column; gap: 2px; flex: 1 1 240px; color: var(--cafe); font-size: 14px; }
 .wa-sin-analizar > div span { color: var(--rojo); font-size: 13px; }
 .wa-sin-analizar-form { display: flex; align-items: center; gap: 8px; }
+/* Nuevo pedido · paso 3: plazo (llegada, último día de carga, feriados) */
+.aviso-plazo { margin: 4px 0 16px; padding: 10px 14px; border: 1px solid #e9c96a; border-radius: 8px; background: #fffbf0; color: #4a3a2c; font-size: 14.5px; }
+.aviso-plazo p { margin: 0; }
+.aviso-plazo p + p { margin-top: 6px; }
+.aviso-plazo .nota-plazo { font-size: 13px; color: var(--gris); }
+.aviso-plazo.plazo-ok { border-color: #b7dcc4; background: #f3faf5; }
+.aviso-plazo.plazo-no_alcanza { border-color: #f1b8b2; background: #fef3f2; color: #a12a1f; }
+.aviso-plazo.cargando { border-style: dashed; color: var(--gris); background: transparent; }
+.dias-recepcion { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 0; padding: 0; border: 0; }
+.dias-recepcion label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--borde); border-radius: 8px; font-weight: 500; cursor: pointer; }
+.dias-recepcion label:has(input:checked) { border-color: var(--verde-oscuro); background: #f3faf5; }
+.dias-viaje-ruta { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dias-viaje-ruta input { width: 4.5em; }
 /* ---- Reportes → Operación → Despachos de planta (diseño Subframe «Despachos de planta - v1») ---- */
 .dp-revisar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 14px; padding: 12px 20px; border: 1px solid #f5c2bd; border-radius: 12px; background: #fdecea; }
 .dp-revisar > strong { color: #a3261b; }
