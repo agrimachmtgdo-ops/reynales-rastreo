@@ -1,3 +1,4 @@
+import { celdaCsv } from '@/lib/csv';
 import { cargarCumplimiento, cargarTransportistas } from '@/lib/cumplimientoServidor';
 import { cargarReporte } from '@/lib/reportesServidor';
 import { cargarMetas } from '@/lib/metasServidor';
@@ -7,11 +8,8 @@ import { formatoFecha } from '@/lib/pedidos';
 
 export const dynamic = 'force-dynamic';
 
-// Excel en español usa ";" como separador; el BOM hace que lea bien las tildes.
-const celda = (v: unknown) => {
-  const t = v === null || v === undefined ? '' : String(v);
-  return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
-};
+// Excel en español usa ";" como separador; el BOM hace que lea bien las tildes. celdaCsv neutraliza fórmulas (R1, QA-R9).
+const celda = celdaCsv;
 const num = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n).replace('.', ','));
 const pct = (p: number | null) => (p === null ? '' : `${Math.round(p * 100)} %`);
 const si = (b: boolean | null) => (b === null ? '' : b ? 'Sí' : 'No');
@@ -38,12 +36,12 @@ export async function GET(peticion: Request) {
     if (error) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
     return csv(`transportistas-${filtros.desde}-a-${filtros.hasta}.csv`,
       ['Transportista', 'Camiones pedidos', 'Respondidos', 'Confirmados', 'Confirmación', 'Sin respuesta', 'Con placa', 'Llegaron',
-        'Presentación', 'Llegadas con hora', 'Puntuales', 'Puntualidad', 'Ausencias', 'Viajes entregados', 'Toneladas', 'Duración mediana (h)',
+        'Presentación', 'Llegadas con hora', 'Puntuales', 'Puntualidad', 'Ausencias', 'Viajes entregados', 'TN desde fábrica', 'TN desde transbordo', 'Duración mediana (h)',
         'Señal GPS', 'Viajes con señal baja', 'Viajes con incidencias', 'Etapas por el chofer', 'Etapas por el sistema', 'Etapas por despacho'],
       fichasUnicas(lista, fichasTransportistas(viajes.filas, metas.senal_pct / 100)).map((t) => [
         t.transportista, t.pedidos, t.respondidos, t.confirmados, pct(t.pctConfirmacion), t.sin_respuesta, t.asignados, t.llegaron,
         pct(t.pctPresentacion), t.con_hora, t.puntuales, pct(t.pctPuntualidad), t.ausencias,
-        t.viaje?.viajes ?? 0, num(t.viaje ? Math.round(t.viaje.toneladas * 100) / 100 : null),
+        t.viaje?.viajes ?? 0, num(t.viaje ? Math.round(t.viaje.toneladas * 100) / 100 : null), num(t.viaje ? Math.round(t.viaje.toneladasTransbordo * 100) / 100 : null),
         num(t.viaje?.duracionMediana == null ? null : Math.round(t.viaje.duracionMediana * 10) / 10),
         pct(t.viaje?.pctSenal ?? null), t.viaje?.viajesSenalBaja ?? '', t.viaje?.conIncidencias ?? '',
         t.viaje?.etapasChofer ?? '', t.viaje?.etapasSistema ?? '', t.viaje?.etapasDespacho ?? '',

@@ -8018,3 +8018,9 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
 .aviso-cotizacion .boton-enlace { min-height: 0; padding: 0; white-space: nowrap; }
 .datos-cotizacion { margin-top: 12px; }
 @media (max-width: 640px) { .origen-pedido { grid-template-columns: 1fr; } }
+
+/* ---- Reportes R1: filtros legibles en iPhone (16 px evita el zoom; 44 px para el dedo) ---- */
+@media (max-width: 900px) {
+  .filtros-reporte input, .filtros-reporte select,
+  .barra-filtros input, .barra-filtros select { font-size: 16px; min-height: 44px; }
+}

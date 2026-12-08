@@ -248,7 +248,7 @@ function TablaEnvios({ envios }: { envios: EnvioCumplimiento[] }) {
 
 async function VistaTransportistas({ filtros }: { filtros: FiltrosCumplimiento }) {
   const supabase = await crearClienteServidor();
-  const [{ lista, toleranciaMin, error }, viajes, { data: rechazosData }, { data: mermasData, error: errorMermas }, { metas }] = await Promise.all([
+  const [{ lista, toleranciaMin, error: errorLista }, viajes, { data: rechazosData, error: errorRechazos }, { data: mermasData, error: errorMermas }, { metas }] = await Promise.all([
     cargarTransportistas(filtros),
     cargarReporte({ desde: filtros.desde, hasta: filtros.hasta }),
     supabase.rpc('rechazos_inspeccion', { p_desde: filtros.desde, p_hasta: filtros.hasta }),
@@ -263,6 +263,8 @@ async function VistaTransportistas({ filtros }: { filtros: FiltrosCumplimiento }
   }[]);
   const rechazos = new Map(((rechazosData ?? []) as { transportista_id: string; camiones_inspeccionados: number; camiones_rechazados: number; rechazos: number }[])
     .map((r) => [r.transportista_id, r]));
+  // Si falla una de las fuentes, se avisa en vez de mostrar viajes o rechazos en 0 (R1, QA-R8).
+  const error = errorLista ?? viajes.error ?? errorRechazos?.message;
   if (error) return <section className="tarjeta mensaje-error">No se pudo calcular el cumplimiento de transportistas: {error}</section>;
   const fichas = fichasUnicas(lista, fichasTransportistas(viajes.filas, senalMinima));
 
