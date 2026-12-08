@@ -53,3 +53,28 @@ test('orden: «Por atender» la que más espera primero; «Todas» lo último ar
   assert.deepEqual([santiago, vencida, urgente].sort(compararFilas('llegada')).map((x) => x.id), ['urgente', 'vencida', 'santiago']);
   assert.deepEqual([santiago, vencida, urgente].sort(compararFilas('espera')).map((x) => x.id), ['urgente', 'vencida', 'santiago']);
 });
+
+test('bandeja v3: una sola escala de espera', async () => {
+  const { colorEspera } = await import('../src/lib/bandejaWhatsapp.ts');
+  assert.equal(colorEspera(null), 'ninguno');
+  assert.equal(colorEspera(0), 'ninguno');
+  assert.equal(colorEspera(14), 'ninguno');
+  assert.equal(colorEspera(15), 'ambar');
+  assert.equal(colorEspera(59), 'ambar');
+  assert.equal(colorEspera(60), 'rojo');
+  assert.equal(colorEspera(61), 'rojo');
+  assert.equal(colorEspera(546), 'rojo');
+});
+
+test('bandeja v3: chats de prueba y sin dueño', async () => {
+  const { esChatPrueba, esSinDueno, minutosEnteros } = await import('../src/lib/bandejaWhatsapp.ts');
+  assert.equal(esChatPrueba('PRUEBA WhatsApp (no usar)'), true);
+  assert.equal(esChatPrueba('prueba interna'), true);
+  assert.equal(esChatPrueba('Molinos Pruebas SRL'), false);
+  assert.equal(esChatPrueba(null), false);
+  assert.equal(esSinDueno({ asignado_a: null, minutos: 2, pausada: false }), true);
+  assert.equal(esSinDueno({ asignado_a: 'u', minutos: 59, pausada: false }), false);
+  assert.equal(esSinDueno({ asignado_a: 'u', minutos: 60, pausada: false }), true);
+  assert.equal(esSinDueno({ asignado_a: null, minutos: 0, pausada: true }), false);
+  assert.equal(minutosEnteros(480.9), 481);
+});

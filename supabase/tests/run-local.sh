@@ -107,6 +107,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270619000100_misiones_m3a.sql ]] && continue
   [[ "$f" == *20270620000100_whatsapp_avisos_confiables.sql ]] && continue
   [[ "$f" == *20270623000100_pedidos_desde_cotizacion.sql ]] && continue
+  [[ "$f" == *20270624000100_whatsapp_bandeja_v3.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1408,6 +1409,13 @@ echo "→ ida y vuelta de la reversión del paso 2 de Nuevo pedido"
 "${PSQL[@]}" -d "$DB" -f revertir/20270623000100_pedidos_desde_cotizacion.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.vincular_pedido_cotizacion') is null and to_regproc('public.presentacion_codigo') is null and to_regprocedure('public.generar_pedido_cotizacion(uuid)') is not null and to_regprocedure('public.generar_pedido_cotizacion(uuid,date)') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'presentacion') and has_function_privilege('authenticated', 'public.generar_pedido_cotizacion(uuid)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270623000100_pedidos_desde_cotizacion.sql
+echo "→ WhatsApp bandeja v3 (sin dueño a la hora, chats de prueba)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_whatsapp_bandeja_v3.sql
+"${PSQL[@]}" -d "$DB" -f tests/264_whatsapp_bandeja_v3.sql
+echo "→ ida y vuelta de la reversión de la bandeja v3"
+"${PSQL[@]}" -d "$DB" -f revertir/20270624000100_whatsapp_bandeja_v3.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_es_prueba') is null and (select valor #>> '{}' from public.configuracion where clave = 'whatsapp_escalar_min') = '30' and position('wa_suplente_del_dia' in pg_get_functiondef('public.wa_escalada_destinos(uuid,numeric,timestamptz)'::regprocedure)) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_whatsapp_bandeja_v3.sql
 echo "→ Control de despacho · Entrega 1 (envío completo, dividir envío, solicitud automática)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270625000100_control_despacho_e1.sql
 "${PSQL[@]}" -d "$DB" -f tests/266_control_despacho_e1.sql
