@@ -1,4 +1,4 @@
--- Reversión de 20270625000100_control_despacho_e1.sql. No borra datos: los envíos creados con
+-- Reversión de 20270703000100_control_despacho_e1.sql. No borra datos: los envíos creados con
 -- «Dividir envío» y los camiones agregados quedan como están.
 begin;
 drop trigger if exists asignaciones_solicitud_auto on public.asignaciones;

@@ -161,7 +161,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270525000100_aflatoxina_opcional.sql ]] && continue
   [[ "$f" == *20270526000100_parada_inicio_libre.sql ]] && continue
   # Control de despacho E1 se aplica al final, junto con sus pruebas (sus disparadores cambian el alta de camiones).
-  [[ "$f" == *20270625000100_control_despacho_e1.sql ]] && continue
+  [[ "$f" == *20270703000100_control_despacho_e1.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -1418,13 +1418,6 @@ echo "→ ida y vuelta de la reversión de la bandeja v3"
 "${PSQL[@]}" -d "$DB" -f revertir/20270624000100_whatsapp_bandeja_v3.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_es_prueba') is null and (select valor #>> '{}' from public.configuracion where clave = 'whatsapp_escalar_min') = '30' and position('wa_suplente_del_dia' in pg_get_functiondef('public.wa_escalada_destinos(uuid,numeric,timestamptz)'::regprocedure)) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270624000100_whatsapp_bandeja_v3.sql
-echo "→ Control de despacho · Entrega 1 (envío completo, dividir envío, solicitud automática)"
-"${PSQL[@]}" -d "$DB" -f migrations/20270625000100_control_despacho_e1.sql
-"${PSQL[@]}" -d "$DB" -f tests/266_control_despacho_e1.sql
-echo "→ ida y vuelta de la reversión de la Entrega 1 de Control de despacho"
-"${PSQL[@]}" -d "$DB" -f revertir/20270625000100_control_despacho_e1.sql
-"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.dividir_envio') is null and to_regproc('public.envios_con_cupo') is null and to_regprocedure('public.agregar_camion_solicitud(uuid,uuid,uuid)') is not null and to_regprocedure('public.agregar_camion_solicitud(uuid,uuid,uuid,text)') is null and not exists (select 1 from pg_trigger where tgname in ('asignaciones_envio_completo', 'asignaciones_solicitud_auto')) and has_function_privilege('authenticated', 'public.agregar_camion_solicitud(uuid,uuid,uuid)', 'execute')" | grep -qx t
-"${PSQL[@]}" -d "$DB" -f migrations/20270625000100_control_despacho_e1.sql
 echo "→ Producción · Turnos: diferencia, aprobar con motivo, Corregir e historial"
 "${PSQL[@]}" -d "$DB" -f migrations/20270630000100_turnos_aprobacion_motivo.sql
 "${PSQL[@]}" -d "$DB" -f tests/265_turnos_aprobacion_motivo.sql
@@ -1439,4 +1432,11 @@ echo "→ ida y vuelta de la reversión de la entrega 2"
 "${PSQL[@]}" -d "$DB" -f revertir/20270701000100_whatsapp_limpieza.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_analisis_reintentar') is null and to_regproc('public.wa_horario_texto') is null and to_regprocedure('public.wa_analisis_error(uuid,text,integer,integer)') is not null and to_regprocedure('public.wa_mensaje_transcripcion(uuid,text,text)') is not null and not exists (select 1 from information_schema.columns where table_name = 'wa_mensajes' and column_name = 'transcripcion_costo_usd') and has_function_privilege('authenticated', 'public.wa_guardar_reglas(jsonb,integer,integer,uuid,text,boolean)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270701000100_whatsapp_limpieza.sql
+echo "→ Control de despacho · Entrega 1 (envío completo, dividir envío, solicitud automática)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270703000100_control_despacho_e1.sql
+"${PSQL[@]}" -d "$DB" -f tests/271_control_despacho_e1.sql
+echo "→ ida y vuelta de la reversión de la Entrega 1 de Control de despacho"
+"${PSQL[@]}" -d "$DB" -f revertir/20270703000100_control_despacho_e1.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.dividir_envio') is null and to_regproc('public.envios_con_cupo') is null and to_regprocedure('public.agregar_camion_solicitud(uuid,uuid,uuid)') is not null and to_regprocedure('public.agregar_camion_solicitud(uuid,uuid,uuid,text)') is null and not exists (select 1 from pg_trigger where tgname in ('asignaciones_envio_completo', 'asignaciones_solicitud_auto')) and has_function_privilege('authenticated', 'public.agregar_camion_solicitud(uuid,uuid,uuid)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270703000100_control_despacho_e1.sql
 echo "✔ Todas las pruebas pasaron"

@@ -5,7 +5,7 @@
 -- Regla 6  Un camión nuevo se une solo a la solicitud confirmada de su transportista en ese envío
 --          (así su tarifa queda trazada).
 -- Regla 9  (pantalla) no necesita cambios en la base.
--- No cambia ni borra datos existentes. Reversión: supabase/revertir/20270625000100_control_despacho_e1.sql
+-- No cambia ni borra datos existentes. Reversión: supabase/revertir/20270703000100_control_despacho_e1.sql
 begin;
 
 -- ---------------------------------------------------------------------------
