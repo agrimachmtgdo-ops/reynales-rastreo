@@ -339,3 +339,102 @@ export function limpiarNumero(texto: string, decimales: boolean): string {
   if (!resto.length) return e;
   return `${e || '0'},${resto.join('').slice(0, 1)}`;
 }
+
+// ---------------------------------------------------------------------------
+// Turnos v3 (diseño «Turnos - v3 lista con filtros» y documento de reglas, sección Producción – Turnos).
+// ---------------------------------------------------------------------------
+
+/** Límites de la lista de turnos: salen de configuración, nunca fijos en el código (estos son solo el respaldo). */
+export interface LimitesTurno { toleranciaPct: number; paradaAmbarMin: number; mermaAlertaPct: number }
+export const LIMITES_TURNO_RESPALDO: LimitesTurno = { toleranciaPct: 3, paradaAmbarMin: 20, mermaAlertaPct: 10 };
+export const CLAVES_LIMITES_TURNO = ['turnos_tolerancia_pct', 'turnos_parada_ambar_min', 'turnos_merma_alerta_pct'] as const;
+
+/** Lee los límites de las filas de configuración (clave, valor). */
+export function limitesTurno(filas: { clave: string; valor: unknown }[] | null | undefined): LimitesTurno {
+  const num = (clave: string, defecto: number) => {
+    const v = (filas ?? []).find((f) => f.clave === clave)?.valor;
+    return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : defecto;
+  };
+  return {
+    toleranciaPct: num('turnos_tolerancia_pct', LIMITES_TURNO_RESPALDO.toleranciaPct),
+    paradaAmbarMin: num('turnos_parada_ambar_min', LIMITES_TURNO_RESPALDO.paradaAmbarMin),
+    mermaAlertaPct: num('turnos_merma_alerta_pct', LIMITES_TURNO_RESPALDO.mermaAlertaPct),
+  };
+}
+
+/**
+ * Diferencia del turno = materia prima que entró − (envasado + pasado a silo + mermas), en % de lo que entró.
+ * Es la misma cuenta que public.diferencia_turno en la base. Sin materia prima registrada no hay porcentaje
+ * y se trata como fuera de tolerancia (hay que revisarlo).
+ */
+export function diferenciaTurno(r: ResumenTurno, toleranciaPct: number): { entraKg: number; diferenciaKg: number; diferenciaPct: number | null; fuera: boolean } {
+  const entraKg = r.soyaKg + r.subproductoKg + r.aditivosKg;
+  const diferenciaKg = entraKg - (r.envasadoKg + r.transferidoKg + r.mermaKg + r.mermaEstimadaKg);
+  const diferenciaPct = entraKg > 0 ? Math.round((diferenciaKg / entraKg) * 10_000) / 100 : null;
+  return { entraKg, diferenciaKg, diferenciaPct, fuera: diferenciaPct == null || Math.abs(diferenciaPct) > toleranciaPct };
+}
+
+/** Merma % = merma ÷ (envasado + merma). Null si no hubo envasado ni merma. */
+export function mermaPct(r: Pick<ResumenTurno, 'mermaKg' | 'mermaEstimadaKg' | 'envasadoKg'>): number | null {
+  const merma = r.mermaKg + r.mermaEstimadaKg;
+  const base = r.envasadoKg + merma;
+  return base > 0 ? Math.round((merma / base) * 1000) / 10 : null;
+}
+
+/** «+0,8 %», «−3,2 %», «0 %» (un decimal, coma decimal y signo menos tipográfico). */
+export function pctSigno(n: number | null): string {
+  if (n == null) return '—';
+  const v = Math.round(n * 10) / 10;
+  const abs = Math.abs(v).toLocaleString('es-BO', { minimumFractionDigits: v % 1 === 0 ? 0 : 1, maximumFractionDigits: 1 });
+  return v > 0 ? `+${abs} %` : v < 0 ? `−${abs} %` : `${abs} %`;
+}
+
+/** Estados de la lista (pestañas): suman el total. «Vencido sin cerrar» = pasó la hora de fin y sigue abierto. */
+export type EstadoLista = 'abierto' | 'por_aprobar' | 'en_correccion' | 'aprobado' | 'vencido';
+export const ESTADOS_LISTA: { id: EstadoLista; texto: string }[] = [
+  { id: 'abierto', texto: 'Abiertos' },
+  { id: 'por_aprobar', texto: 'Por aprobar' },
+  { id: 'en_correccion', texto: 'En corrección' },
+  { id: 'aprobado', texto: 'Aprobados' },
+  { id: 'vencido', texto: 'Vencidos sin cerrar' },
+];
+export const esEstadoLista = (v: unknown): v is EstadoLista => ESTADOS_LISTA.some((e) => e.id === v);
+
+export function estadoLista(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'> & { correccion_hasta?: string | null }, ahora = Date.now()): EstadoLista {
+  if (t.estado === 'aprobado') return 'aprobado';
+  if (t.estado === 'cerrado') return enCorreccion(t, ahora) ? 'en_correccion' : 'por_aprobar';
+  const fin = finTurno(t);
+  return fin != null && ahora > fin ? 'vencido' : 'abierto';
+}
+
+/**
+ * Columna «Presentación · lote»: el mismo formato para todos los productos.
+ * Una línea por presentación («Saco 50 kg · 120», «Granel · 4.150 kg») y los lotes debajo.
+ */
+export function presentacionesTurno(envasados: { presentacion: Presentacion | null; unidades: number | null; kg: number | null; anulado_en: string | null; detalle?: { codigo?: string; producto?: string }[] | null }[]): { lineas: string[]; lotes: string[]; productos: string[] } {
+  const porPres = new Map<string, { unidades: number; kg: number }>();
+  const lotes: string[] = []; const productos: string[] = [];
+  for (const e of envasados) {
+    if (e.anulado_en) continue;
+    const p = e.presentacion ?? 'granel';
+    const a = porPres.get(p) ?? { unidades: 0, kg: 0 };
+    a.unidades += Number(e.unidades ?? 0); a.kg += Number(e.kg ?? 0);
+    porPres.set(p, a);
+    for (const d of e.detalle ?? []) {
+      if (d.codigo && !lotes.includes(d.codigo)) lotes.push(d.codigo);
+      if (d.producto && !productos.includes(d.producto)) productos.push(d.producto);
+    }
+  }
+  const orden = PRESENTACIONES.map((x) => x.id as string);
+  const lineas = [...porPres.entries()].sort(([a], [b]) => orden.indexOf(a) - orden.indexOf(b)).map(([p, a]) => {
+    const texto = presentacionTexto(p as Presentacion) || p;
+    return p === 'granel' ? `${texto} · ${kgTexto(a.kg)}` : `${texto} · ${a.unidades.toLocaleString('es-BO')}`;
+  });
+  return { lineas, lotes, productos };
+}
+
+/** «Tarde 7/12» a partir del nombre de la plantilla («Tarde - SG») y la fecha del turno. */
+export function turnoCorto(nombre: string | null | undefined, fecha: string): string {
+  const base = (nombre ?? 'Turno').split(' - ')[0];
+  return `${base} ${Number(fecha.slice(8, 10))}/${Number(fecha.slice(5, 7))}`;
+}
