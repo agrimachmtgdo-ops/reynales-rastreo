@@ -3,126 +3,277 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { SELECT_TURNO, ESTADO_TURNO, enCorreccion, fechaLarga, horaBolivia, kgTexto, resumenEventos, turnoOlvidado, unidadesTexto, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
-import { aprobarTurno } from '@/app/planta/acciones';
+import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
+import { ESTADOS_LISTA, fechaLarga, horaBolivia, horaConDia, kgTexto, pctSigno, unidadesTexto, type EstadoLista } from '@/lib/turnos';
+import { POR_PAGINA, cargarTurnos, leerFiltros, minutosTexto, toneladas, totalesTurnos, urlTurnos, type FilaTurno, type FiltrosTurnos } from '@/lib/turnosLista';
+import { aprobarTurno, terminarCorreccion } from '@/app/planta/acciones';
 import LineasAhora from '@/app/planta/LineasAhora';
-import { SEMAFORO, pct, type Semaforo } from '@/lib/balance';
 import { estadoSilo, type ConteoSemana } from '@/lib/conteoSilos';
 
 export const dynamic = 'force-dynamic';
 
+type Permisos = Awaited<ReturnType<typeof consultarPermisos>>['data'];
+
 /**
- * Producción → Turnos (diseño Subframe «Turnos - v1 escritorio»): turnos del día por línea, para revisar y aprobar.
- * Arriba, «Líneas ahora» para abrir y registrar (diseño «Registro de turnos - v2»), para quien opera la planta.
+ * Producción → Turnos v3 (diseño Subframe «Turnos - v3 lista con filtros (escritorio)» y documento de reglas,
+ * sección Producción – Turnos): todos los turnos (abiertos y cerrados) con pestañas por estado, filtros,
+ * diferencia contra la tolerancia de configuración, y un menú ⋮ que depende del estado.
  */
-export default async function PaginaTurnos({ searchParams }: { searchParams: Promise<{ fecha?: string; linea?: string; cerrado?: string }> }) {
+export default async function PaginaTurnos({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
+  const f = leerFiltros(sp);
   const hoy = hoyBolivia();
-  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha ?? '') && sp.fecha! <= hoy ? sp.fecha! : hoy;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }, { count: porAprobar }, { data: conteoData }] = await Promise.all([
+  const [{ data: permisos }, lista, { data: conteoData }, { data: lineasAbrir }] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('turnos_planta').select(SELECT_TURNO).or(`fecha.eq.${fecha},estado.eq.abierto`).order('fecha', { ascending: false }).order('abierto_en', { ascending: false }),
-    supabase.from('turnos_planta').select('id', { count: 'exact', head: true }).eq('estado', 'cerrado'),
-    // T3a: aviso amarillo si falta contar silos esta semana (sin la migración, no se muestra).
+    cargarTurnos(f),
+    // T3a: conteo semanal de silos. Mientras falten conteos de la semana, el Balance oficial queda frenado.
     supabase.rpc('conteo_silos', {}),
+    supabase.from('turnos_planta').select('linea_id').eq('estado', 'abierto'),
   ]);
   const conteo = conteoData as ConteoSemana | null;
   const silosSinContar = conteo ? conteo.silos.filter((s) => ['sin_contar', 'recontar'].includes(estadoSilo(s))) : [];
+  const balanceFrenado = silosSinContar.length > 0;
+  const conAbierto = new Set(((lineasAbrir ?? []) as { linea_id: string }[]).map((x) => x.linea_id));
+  const paraAbrir = lista.opciones.lineas.filter((l) => !conAbierto.has(l.id));
+  const tol = lista.limites.toleranciaPct.toLocaleString('es-BO');
+  const excel = urlTurnos(f, { pagina: 1 }, '/produccion/turnos/exportar');
 
   const cabecera = (
     <div className="rp-cabecera rp-cabecera-fila">
       <div>
         <p className="rp-migas"><Link href="/produccion">Producción</Link> › <span>Turnos</span></p>
         <h1>Turnos</h1>
-        <p className="rp-bajada">Abra el turno de su línea y registre desde la computadora o el celular, con la firma del jefe de turno. Producción revisa y aprueba al cierre.</p>
+        <p className="rp-bajada">Registro de cada turno por línea. Producción revisa y aprueba al cierre.</p>
       </div>
-      <form className="rp-acciones" action="/produccion/turnos">
-        <label><span className="solo-lector">Fecha</span><input type="date" name="fecha" defaultValue={fecha} max={hoy} /></label>
-        <button className="boton secundario boton-chico">Ver</button>
-        {permisos.veBalance && <Link className="boton secundario" href={`/produccion/parte?fecha=${fecha}`}>Parte diario</Link>}
-        {permisos.veBalance && <Link className="boton secundario" href={`/produccion/balance?fecha=${fecha}`}>Balance oficial</Link>}
-      </form>
+      <div className="rp-acciones t3-acciones">
+        {permisos.veBalance && <Link className="boton secundario" href={`/produccion/parte?fecha=${hoy}`}>Parte diario</Link>}
+        {permisos.veBalance && (balanceFrenado
+          ? <span className="boton secundario t3-apagado" aria-disabled="true" title={`Faltan ${silosSinContar.length} conteos de silos de esta semana: regístrelos para ver el Balance oficial.`}>Balance oficial</span>
+          : <Link className="boton secundario" href={`/produccion/balance?fecha=${hoy}`}>Balance oficial</Link>)}
+        <a className="boton secundario" href={excel}>Excel</a>
+        {permisos.operaPlanta && (
+          <details className="t3-menu t3-abrir">
+            <summary className="boton">+ Abrir turno</summary>
+            <div className="t3-menu-caja" role="menu">
+              <small>Línea</small>
+              {paraAbrir.map((l) => <Link key={l.id} role="menuitem" href={`/produccion/turnos?linea=${l.id}#abrir`}>{l.nombre}</Link>)}
+              {paraAbrir.length === 0 && <span className="t3-menu-nota">Todas las líneas tienen un turno abierto.</span>}
+            </div>
+          </details>
+        )}
+      </div>
     </div>
   );
-  if (error) return <section className="rp-pagina">{cabecera}<div className="mensaje-error">Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).</div></section>;
-  const turnos = (data ?? []) as unknown as TurnoPlanta[];
-  const { data: ev } = turnos.length
-    ? await supabase.from('eventos_turno').select('turno_id, tipo, kg, unidades, presentacion, clase, minutos, estimada, destino, anulado_en').in('turno_id', turnos.map((t) => t.id))
-    : { data: [] };
-  const cerrados = turnos.filter((t) => t.estado !== 'abierto').map((t) => t.id);
-  const { data: sem } = cerrados.length && permisos.veBalance ? await supabase.rpc('semaforo_turnos', { p_turnos: cerrados }) : { data: [] };
-  const semaforoDe = new Map(((sem ?? []) as { turno_id: string; semaforo: Semaforo; diferencia_pct: number | null; en_observacion: boolean }[]).map((x) => [x.turno_id, x]));
-  const eventos = (ev ?? []) as unknown as (EventoTurno & { turno_id: string })[];
-  const resumenDe = (id: string) => resumenEventos(eventos.filter((e) => e.turno_id === id));
-  const olvidados = turnos.filter((t) => turnoOlvidado(t));
-  const ayerDe = (f: string) => new Date(Date.parse(`${f}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+  const avisoSilos = balanceFrenado ? (
+    <p className="t3-aviso-silos">
+      <span aria-hidden="true">⚠</span>
+      <span>Silos: {silosSinContar.length === 1 ? 'falta 1 conteo' : `faltan ${silosSinContar.length} conteos`} de la semana ({silosSinContar.map((s) => s.codigo).join(', ')}) · frena el Balance oficial</span>
+      <Link href="/produccion/silos">Registrar</Link>
+    </p>
+  ) : null;
+
+  if (lista.error) {
+    return <section className="rp-pagina">{cabecera}<div className="mensaje-error">No se pudieron cargar los turnos: {lista.error}</div></section>;
+  }
+
+  const totalTodos = ESTADOS_LISTA.reduce((s, e) => s + lista.porEstado[e.id], 0);
+  const tot = totalesTurnos(lista.filas);
+  const paginas = Math.max(1, Math.ceil(lista.total / POR_PAGINA));
+  const desde = lista.total ? (f.pagina - 1) * POR_PAGINA + 1 : 0;
+  const hasta = Math.min(lista.total, f.pagina * POR_PAGINA);
+  // Agrupados por día (fecha del turno).
+  const dias: { fecha: string; filas: FilaTurno[] }[] = [];
+  for (const x of lista.pagina) {
+    const d = dias.find((g) => g.fecha === x.t.fecha);
+    if (d) d.filas.push(x); else dias.push({ fecha: x.t.fecha, filas: [x] });
+  }
 
   return (
     <section className="rp-pagina">
       {cabecera}
-      {silosSinContar.length > 0 && (
-        <div className="cs-aviso">
-          <strong>Conteo de silos de la semana: {silosSinContar.length === 1 ? 'falta 1 silo' : `faltan ${silosSinContar.length} silos`}</strong>
-          <span>{silosSinContar.map((s) => s.codigo).join(', ')}. <Link href="/produccion/silos">Registrar conteo</Link></span>
-        </div>
-      )}
-      {permisos.operaPlanta && <LineasAhora linea={sp.linea} cerrado={sp.cerrado} base="/produccion/turnos" />}
-      <h2 className="tn-subtitulo">Turnos del día</h2>
-      <div className="rp-cifras rp-cifras-3">
-        <div><small>Abiertos ahora</small><strong className="verde">{turnos.filter((t) => t.estado === 'abierto').length}</strong><span>En todas las líneas</span></div>
-        <div><small>Por aprobar</small><strong className={porAprobar ? 'oro' : undefined}>{porAprobar ?? 0}</strong><span>Cerrados en cualquier fecha</span></div>
-        <div><small>Turnos del día</small><strong>{turnos.filter((t) => t.fecha === fecha).length}</strong><span>{fechaLarga(fecha)}</span></div>
-      </div>
-      {olvidados.length > 0 && (
-        <div className="mensaje-error">
-          {olvidados.length === 1 ? 'Un turno sigue abierto' : `${olvidados.length} turnos siguen abiertos`} más de 2 horas después de su hora de fin:{' '}
-          {olvidados.map((t) => `${t.linea?.nombre} · ${t.turno?.nombre}`).join(', ')}. Pida al jefe de turno que lo cierre.
-        </div>
-      )}
-      <p className="rp-dias">
-        <Link href={`/produccion/turnos?fecha=${ayerDe(fecha)}`}>‹ Día anterior</Link>
-        {fecha !== hoy && <Link href="/produccion/turnos">Hoy</Link>}
-      </p>
+      <LineasAhora linea={sp.linea} cerrado={sp.cerrado} base="/produccion/turnos" compacta opera={permisos.operaPlanta} aviso={avisoSilos} />
 
-      <div className="rp-tabla rp-tabla-turnos" role="table" aria-label="Turnos">
-        <div className="rp-fila-tabla rp-encabezado" role="row">
-          <span role="columnheader">Línea y turno</span><span role="columnheader">Jefe</span><span role="columnheader">Consumido</span>
-          <span role="columnheader">Envasado</span><span role="columnheader">Mermas</span><span role="columnheader">Paradas</span>
-          <span role="columnheader">Balance</span><span role="columnheader">Estado</span><span role="columnheader"><span className="solo-lector">Acciones</span></span>
+      <div className="t3-panel">
+        <div className="t3-pestanas">
+          <nav aria-label="Estado del turno">
+            <Link href={urlTurnos(f, { estado: 'todos' })} aria-current={f.estado === 'todos' ? 'page' : undefined}>Todos <span>{totalTodos}</span></Link>
+            {ESTADOS_LISTA.map((e) => (
+              <Link key={e.id} href={urlTurnos(f, { estado: e.id })} aria-current={f.estado === e.id ? 'page' : undefined} className={`t3-p-${e.id}`}>
+                {e.texto} <span>{lista.porEstado[e.id]}</span>
+              </Link>
+            ))}
+          </nav>
+          <div className="t3-solo">
+            <small>Solo ver:</small>
+            <Link href={urlTurnos(f, { fuera: !f.fuera })} className={`t3-chip-fuera${f.fuera ? ' activo' : ''}`} aria-pressed={f.fuera}>
+              Fuera de tolerancia (±{tol} %) · {lista.fueraTotal}{f.fuera ? ' ✕' : ''}
+            </Link>
+          </div>
         </div>
-        {turnos.length === 0 ? (
-          <p className="vacio-catalogo">No hay turnos este día. Las líneas los abren arriba, en «Líneas ahora».</p>
-        ) : turnos.map((t) => {
-          const est = enCorreccion(t) ? { texto: `En corrección hasta ${horaBolivia(t.correccion_hasta)}`, clase: 'oro' } : ESTADO_TURNO[t.estado];
-          const r = resumenDe(t.id);
-          return (
-            <div key={t.id} className={`rp-fila-tabla${t.estado === 'cerrado' ? ' por-aprobar' : ''}`} role="row">
-              <span role="cell" data-etiqueta="Línea y turno"><Link href={`/produccion/turnos/${t.id}`}><strong>{t.linea?.nombre} · {t.turno?.nombre}</strong></Link>
-                <small>{t.fecha !== fecha ? `${fechaLarga(t.fecha)} · ` : ''}{horaBolivia(t.abierto_en)}{t.cerrado_en ? ` a ${horaBolivia(t.cerrado_en)}` : ' · abierto'}</small></span>
-              <span role="cell" data-etiqueta="Jefe">{t.jefe_apertura?.nombre}{t.jefe_cierre && t.jefe_cierre.nombre !== t.jefe_apertura?.nombre ? <small>Cerró {t.jefe_cierre.nombre}</small> : null}</span>
-              <span role="cell" data-etiqueta="Consumido">{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}{r.aditivosKg > 0 ? <small>Aditivos {kgTexto(r.aditivosKg)}</small> : null}</span>
-              <span role="cell" data-etiqueta="Envasado">{kgTexto(r.envasadoKg)}{unidadesTexto(r) ? <small>{unidadesTexto(r)}</small> : null}</span>
-              <span role="cell" data-etiqueta="Mermas">{kgTexto(r.mermaKg + r.mermaEstimadaKg)}{r.mermaEstimadaKg > 0 ? <small>{kgTexto(r.mermaEstimadaKg)} estimadas</small> : null}</span>
-              <span role="cell" data-etiqueta="Paradas" className={r.paradaMin > 0 ? 'oro' : undefined}>{r.paradaMin} min</span>
-              <span role="cell" data-etiqueta="Balance">{(() => {
-                const b = semaforoDe.get(t.id);
-                if (!b) return <small>Al cerrar</small>;
-                return <span className={`rp-pildora ${SEMAFORO[b.semaforo].clase === 'amarillo' ? 'oro' : SEMAFORO[b.semaforo].clase}`} title={b.en_observacion ? 'En observación' : undefined}>
-                  {b.semaforo === 'sin_datos' ? 'Sin datos' : b.semaforo === 'incompleto' ? 'Incompleto' : b.semaforo === 'error_datos' ? 'Error de datos' : pct(b.diferencia_pct)}</span>;
-              })()}</span>
-              <span role="cell" data-etiqueta="Estado"><span className={`rp-pildora ${est.clase}`}>{est.texto}{t.estado === 'aprobado' && t.aprobador ? ` · ${t.aprobador.nombre}` : ''}</span>
-                {turnoOlvidado(t) && <small className="oro">Sin cerrar a tiempo</small>}</span>
-              <span role="cell" className="rp-celda-accion">
-                {t.estado === 'cerrado' && permisos.apruebaTurnos
-                  ? <FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton="Aprobar" claseBoton="boton boton-chico">{null}</FormularioAccion>
-                  : <Link href={`/produccion/turnos/${t.id}`} className="boton secundario boton-chico">Ver</Link>}
-              </span>
-            </div>
-          );
-        })}
+
+        <Filtros f={f} opciones={lista.opciones} hoy={hoy} />
+
+        <div className="t3-tabla" role="table" aria-label="Turnos">
+          <div className="t3-fila t3-encabezado" role="row">
+            <span role="columnheader">Línea y turno</span><span role="columnheader">Jefe</span><span role="columnheader">Presentación · lote</span>
+            <span role="columnheader" className="num">Envasado</span><span role="columnheader" className="num">Mermas</span>
+            <span role="columnheader" className="num">Paradas</span><span role="columnheader">Diferencia</span><span role="columnheader">Estado</span>
+            <span role="columnheader"><span className="solo-lector">Acciones</span></span>
+          </div>
+          {lista.total === 0 && (
+            <p className="vacio-catalogo">No hay turnos con estos filtros. {f.estado !== 'todos' || f.fuera || f.linea || f.producto || f.plantilla || f.jefe || f.q
+              ? <Link href={urlTurnos({ ...f, estado: 'todos', fuera: false, linea: '', producto: '', plantilla: '', jefe: '', q: '' })}>Quitar filtros</Link>
+              : 'Las líneas los abren arriba, en «Líneas ahora».'}</p>
+          )}
+          {dias.map((d) => {
+            const envKg = d.filas.reduce((s, x) => s + x.r.envasadoKg, 0);
+            return (
+              <div key={d.fecha} role="rowgroup">
+                <div className="t3-dia" role="row">
+                  <strong role="cell">{d.fecha === hoy ? 'Hoy · ' : ''}{fechaLarga(d.fecha)}</strong>
+                  <span role="cell">{d.filas.length} turno{d.filas.length === 1 ? '' : 's'} · {toneladas(envKg)} envasadas</span>
+                </div>
+                {d.filas.map((x) => <Fila key={x.t.id} x={x} permisos={permisos} tol={tol} />)}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="t3-pie">
+          <strong>Totales del filtro ({lista.total} turno{lista.total === 1 ? '' : 's'})</strong>
+          <span>Envasado {toneladas(tot.envasadoKg)}{unidadesTexto(tot) ? ` · ${unidadesTexto(tot)}` : ''}</span>
+          <span>Mermas {toneladas(tot.mermaKg)}{tot.mermaPct != null ? ` (${tot.mermaPct.toLocaleString('es-BO')} %)` : ''}</span>
+          <span>Paradas {minutosTexto(tot.paradaMin)}</span>
+          <span className="t3-paginas">
+            {desde}–{hasta} de {lista.total}
+            {f.pagina > 1 ? <Link href={urlTurnos(f, { pagina: f.pagina - 1 })} aria-label="Página anterior">‹</Link> : <span aria-hidden="true">‹</span>}
+            {f.pagina < paginas ? <Link href={urlTurnos(f, { pagina: f.pagina + 1 })} aria-label="Página siguiente">›</Link> : <span aria-hidden="true">›</span>}
+          </span>
+        </div>
       </div>
-      <p className="ayuda">Balance: diferencia no explicada del turno (en materia seca en la línea de harina). Es de referencia; el oficial es el del día.</p>
+      <p className="ayuda">Diferencia = materia prima que entró − (envasado + mermas), en % de la materia prima. Merma % = merma ÷ (envasado + merma). Tolerancia ±{tol} %, paradas en ámbar desde {lista.limites.paradaAmbarMin} min y merma a revisar sobre {lista.limites.mermaAlertaPct.toLocaleString('es-BO')} % (Configuración). El balance oficial es el del día.</p>
     </section>
+  );
+}
+
+/** Barra de filtros (GET): buscador, rango de fechas, línea, producto, turno y «Más filtros» (jefe, fechas a mano). */
+function Filtros({ f, opciones, hoy }: { f: FiltrosTurnos; opciones: { lineas: { id: string; nombre: string }[]; productos: { id: string; nombre: string }[]; plantillas: { id: string; nombre: string }[]; jefes: { id: string; nombre: string }[] }; hoy: string }) {
+  const corto = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
+  const rangoTexto = f.rango === 'hoy' ? 'Hoy' : f.rango === '30' ? 'Últimos 30 días' : f.rango === 'personalizado' ? 'Fechas' : 'Últimos 7 días';
+  return (
+    <FiltrosAutomaticos className="t3-filtros">
+      {f.estado !== 'todos' && <input type="hidden" name="estado" value={f.estado} />}
+      {f.fuera && <input type="hidden" name="fuera" value="1" />}
+      <label className="t3-buscar"><span className="solo-lector">Buscar</span><input type="search" name="q" defaultValue={f.q} placeholder="Buscar lote o jefe" /></label>
+      <details className="t3-menu t3-rango">
+        <summary className="t3-campo activo">{rangoTexto} · {corto(f.desde)} al {corto(f.hasta)}</summary>
+        <div className="t3-menu-caja" role="menu">
+          <Link role="menuitem" href={urlTurnos(f, { rango: 'hoy' })}>Hoy</Link>
+          <Link role="menuitem" href={urlTurnos(f, { rango: '7' })}>Últimos 7 días</Link>
+          <Link role="menuitem" href={urlTurnos(f, { rango: '30' })}>Últimos 30 días</Link>
+          <span className="t3-menu-nota">Otras fechas: «Más filtros».</span>
+        </div>
+      </details>
+      <label className="t3-campo"><span>Línea:</span>
+        <select data-auto name="lin" defaultValue={f.linea}><option value="">Todas</option>{opciones.lineas.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}</select></label>
+      <label className="t3-campo"><span>Producto:</span>
+        <select data-auto name="producto" defaultValue={f.producto}><option value="">Todos</option>{opciones.productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+      <label className="t3-campo"><span>Turno:</span>
+        <select data-auto name="turno" defaultValue={f.plantilla}><option value="">Todos</option>{opciones.plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+      <details className="t3-mas" open={!!f.jefe}>
+        <summary>Más filtros</summary>
+        <div>
+          <label>Jefe de turno<select data-auto name="jefe" defaultValue={f.jefe}><option value="">Todos</option>{opciones.jefes.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>)}</select></label>
+          <label>Desde<input type="date" name="desde" defaultValue={f.desde} max={hoy} /></label>
+          <label>Hasta<input type="date" name="hasta" defaultValue={f.hasta} max={hoy} /></label>
+        </div>
+      </details>
+      <button className="boton secundario boton-chico">Filtrar</button>
+    </FiltrosAutomaticos>
+  );
+}
+
+/** Una fila de la lista: cifras, diferencia, estado, acción principal y menú ⋮ según el estado. */
+function Fila({ x, permisos, tol }: { x: FilaTurno; permisos: Permisos; tol: string }) {
+  const t = x.t;
+  const ficha = `/produccion/turnos/${t.id}`;
+  const conMotivo = x.estado === 'aprobado' && !!t.motivo_aprobacion;
+  const abierto = x.estado === 'abierto' || x.estado === 'vencido';
+  const horario = abierto
+    ? `${horaBolivia(t.abierto_en)} · abierto`
+    : `${horaBolivia(t.abierto_en)} a ${horaConDia(t.cerrado_en, t.fecha)}`;
+  const estado = ((): { texto: string; clase: string } => {
+    switch (x.estado as EstadoLista) {
+      case 'abierto': return { texto: 'Abierto', clase: 'verde' };
+      case 'vencido': return { texto: 'Vencido sin cerrar', clase: 'rojo' };
+      case 'por_aprobar': return { texto: 'Por aprobar', clase: 'oro' };
+      case 'en_correccion': return { texto: `En corrección hasta ${horaBolivia(t.correccion_hasta)}`, clase: 'oro' };
+      case 'aprobado': return conMotivo ? { texto: 'Aprobado con motivo', clase: 'rojo t3-borde' } : { texto: 'Aprobado', clase: 'gris' };
+    }
+  })();
+  return (
+    <div className={`t3-fila${x.estado === 'por_aprobar' ? ' por-aprobar' : ''}${x.estado === 'vencido' ? ' vencido' : ''}`} role="row">
+      <span role="cell" data-etiqueta="Línea y turno"><Link href={ficha}><strong>{t.linea?.nombre} · {t.turno?.nombre?.split(' - ')[0]}</strong></Link><small>{horario}</small></span>
+      <span role="cell" data-etiqueta="Jefe">{t.jefe_apertura?.nombre}{t.jefe_cierre && t.jefe_cierre.nombre !== t.jefe_apertura?.nombre ? <small>Cerró {t.jefe_cierre.nombre}</small> : null}</span>
+      <span role="cell" data-etiqueta="Presentación · lote" className="t3-pres">
+        {x.presentaciones.length === 0 ? <small>Sin envasado</small> : x.presentaciones.map((p) => <span key={p} className="t3-etiqueta">{p}</span>)}
+        {x.lotes.length > 0 && <small>{x.lotes.length === 1 ? 'Lote' : 'Lotes'} {x.lotes.join(' · ')}</small>}
+      </span>
+      <span role="cell" data-etiqueta="Envasado" className="num"><strong>{toneladas(x.r.envasadoKg)}</strong>{unidadesTexto(x.r) ? <small>{unidadesTexto(x.r)}</small> : null}</span>
+      <span role="cell" data-etiqueta="Mermas" className="num"><strong className={x.mermaAlta ? 'rojo' : undefined}>{kgTexto(x.r.mermaKg + x.r.mermaEstimadaKg)}</strong>
+        {x.mermaPct != null && <small className={x.mermaAlta ? 'rojo' : undefined}>{x.mermaPct.toLocaleString('es-BO')} %{x.mermaAlta ? ' · revisar' : ''}</small>}</span>
+      <span role="cell" data-etiqueta="Paradas" className={`num${x.paradaAlta ? ' oro' : ''}`}>{minutosTexto(x.r.paradaMin)}</span>
+      <span role="cell" data-etiqueta="Diferencia">
+        {abierto ? <small>Al cerrar</small>
+          : <span className={`rp-pildora ${x.fuera ? 'rojo' : 'gris'}`} title={x.fuera ? `Fuera de la tolerancia de ±${tol} %` : `Dentro de la tolerancia de ±${tol} %`}>{x.sinDatos ? 'Sin datos' : pctSigno(x.diferenciaPct)}</span>}
+      </span>
+      <span role="cell" data-etiqueta="Estado" className="t3-estado"><span className={`rp-pildora ${estado.clase}`}>{estado.texto}</span>
+        {conMotivo && <small>{t.aprobador?.nombre ?? 'Producción'} · <Link href={`${ficha}#aprobacion`} title={t.motivo_aprobacion ?? undefined}>Ver motivo</Link></small>}</span>
+      <span role="cell" className="t3-accion">
+        <Principal x={x} permisos={permisos} ficha={ficha} />
+        <Menu x={x} permisos={permisos} ficha={ficha} />
+      </span>
+    </div>
+  );
+}
+
+function Principal({ x, permisos, ficha }: { x: FilaTurno; permisos: Permisos; ficha: string }) {
+  if (x.estado === 'por_aprobar' && permisos.apruebaTurnos) {
+    // Dentro de la tolerancia se aprueba desde la lista; fuera, «Revisar» abre la ficha (allí se escribe el motivo).
+    return x.fuera
+      ? <Link href={`${ficha}#aprobar`} className="boton secundario boton-chico t3-revisar">Revisar</Link>
+      : <FormularioAccion accion={aprobarTurno.bind(null, x.t.id)} boton="Aprobar" claseBoton="boton boton-chico">{null}</FormularioAccion>;
+  }
+  if (x.estado === 'vencido' && permisos.operaPlanta) return <Link href={`/planta/${x.t.id}/cerrar`} className="boton peligro boton-chico">Cerrar</Link>;
+  return <Link href={ficha} className="boton secundario boton-chico">Ver</Link>;
+}
+
+/** Menú ⋮: solo lo que aplica al estado. La única forma de corregir un turno aprobado es «Corregir» (administrador, con motivo). */
+function Menu({ x, permisos, ficha }: { x: FilaTurno; permisos: Permisos; ficha: string }) {
+  const titulo: Record<EstadoLista, string> = {
+    abierto: 'Turno abierto', vencido: 'Turno vencido sin cerrar', por_aprobar: 'Turno por aprobar', en_correccion: 'Turno en corrección', aprobado: 'Turno aprobado',
+  };
+  return (
+    <details className="t3-menu t3-puntos">
+      <summary aria-label="Más acciones">⋮</summary>
+      <div className="t3-menu-caja" role="menu">
+        <small>{titulo[x.estado]}</small>
+        <Link role="menuitem" href={ficha}>Ver ficha del turno</Link>
+        {x.estado === 'abierto' && permisos.operaPlanta && <Link role="menuitem" href={`/planta/${x.t.id}`}>Registrar</Link>}
+        {x.estado === 'vencido' && permisos.operaPlanta && <Link role="menuitem" href={`/planta/${x.t.id}/cerrar`}>Cerrar turno</Link>}
+        {x.estado === 'en_correccion' && (
+          <FormularioAccion accion={terminarCorreccion.bind(null, x.t.id)} boton="Terminar corrección" claseBoton="t3-menu-boton" clase="t3-menu-form">
+            <small className="t3-menu-ayuda">Vuelve a «Por aprobar»</small>
+          </FormularioAccion>
+        )}
+        {(x.estado === 'aprobado' || x.estado === 'por_aprobar') && permisos.reabreTurnos && (
+          <Link role="menuitem" href={`${ficha}?corregir=1#corregir`}>Corregir<small className="t3-menu-ayuda">Reabre · solo administrador · con motivo</small></Link>
+        )}
+        <Link role="menuitem" href={`${ficha}#historial`}>Historial de cambios</Link>
+        {!(x.estado === 'abierto' || x.estado === 'vencido') && <Link role="menuitem" href={`${ficha}?imprimir=1`} className="t3-menu-sep">Imprimir parte del turno</Link>}
+      </div>
+    </details>
   );
 }
