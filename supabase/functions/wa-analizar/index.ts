@@ -5,6 +5,9 @@
 // responder, tipo de contacto sugerido, datos para cotizar) y la guarda (wa_analisis_guardar). La IA nunca escribe
 // al cliente. La prioridad urgente la decide la base de datos con una regla fija.
 //
+// Entrega 2: el horario de atención llega en los datos (Reglas de atención); el costo usa el modelo que respondió
+// y suma lo que cobra OpenAI por cada audio.
+//
 // A1b: también ve las fotos y los PDF nuevos (se los pasa a Claude) y guarda lo que leyó; los audios se
 // transcriben antes con OpenAI (gpt-transcribe) si existe el secreto OPENAI_API_KEY.
 //
@@ -14,7 +17,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@1.17.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
-import { adjuntosDe, ESQUEMA, MODELO, mensajeUsuario, revisarAnalisis, SISTEMA, type Adjunto } from './analisis.ts';
+import { adjuntosDe, costoAudio, ESQUEMA, MODELO, mensajeUsuario, revisarAnalisis, SISTEMA, type Adjunto } from './analisis.ts';
 
 // deno-lint-ignore no-explicit-any
 type Cliente = any;
@@ -99,15 +102,17 @@ async function analizar(ia: Anthropic, supabase: Cliente, modelo: string, it: Re
     return await anotarError(supabase, it, `No se pudo consultar a la IA: ${mensaje(e)}`);
   }
   const tokens = { entrada: respuesta.usage?.input_tokens ?? 0, salida: respuesta.usage?.output_tokens ?? 0 };
-  if (respuesta.stop_reason === 'refusal') return await anotarError(supabase, it, 'La IA no quiso analizar estos mensajes.', tokens);
-  if (respuesta.stop_reason === 'max_tokens') return await anotarError(supabase, it, 'La respuesta de la IA quedó cortada.', tokens);
+  // El costo va al precio del modelo que respondió (puede ser el de respaldo).
+  const usado = typeof respuesta.model === 'string' ? respuesta.model : modelo;
+  if (respuesta.stop_reason === 'refusal') return await anotarError(supabase, it, 'La IA no quiso analizar estos mensajes.', tokens, usado);
+  if (respuesta.stop_reason === 'max_tokens') return await anotarError(supabase, it, 'La respuesta de la IA quedó cortada.', tokens, usado);
   // deno-lint-ignore no-explicit-any
   const textoIA = respuesta.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
   let analisis;
   try {
     analisis = revisarAnalisis(JSON.parse(textoIA));
   } catch (e) {
-    return await anotarError(supabase, it, `La respuesta de la IA no se pudo usar: ${mensaje(e)}`, tokens);
+    return await anotarError(supabase, it, `La respuesta de la IA no se pudo usar: ${mensaje(e)}`, tokens, usado);
   }
   const { error } = await supabase.rpc('wa_analisis_guardar', {
     p_id: it.analisis_id,
@@ -120,7 +125,7 @@ async function analizar(ia: Anthropic, supabase: Cliente, modelo: string, it: Re
       modelo: respuesta.model, tokens_entrada: tokens.entrada, tokens_salida: tokens.salida,
     },
   });
-  if (error) return await anotarError(supabase, it, `No se pudo guardar: ${error.message}`, tokens);
+  if (error) return await anotarError(supabase, it, `No se pudo guardar: ${error.message}`, tokens, usado);
   return true;
 }
 
@@ -148,15 +153,24 @@ async function transcribir(supabase: Cliente, a: Adjunto): Promise<string | null
         method: 'POST', headers: { Authorization: `Bearer ${clave}` }, body: form, signal: AbortSignal.timeout(60_000),
       });
     };
-    let r = await pedir(MODELO_AUDIO);
-    if (r.status === 404 || (r.status === 400 && /model/i.test(await r.clone().text()))) r = await pedir(MODELO_AUDIO_RESPALDO);
+    let usado = MODELO_AUDIO;
+    let r = await pedir(usado);
+    if (r.status === 404 || (r.status === 400 && /model/i.test(await r.clone().text()))) {
+      usado = MODELO_AUDIO_RESPALDO;
+      r = await pedir(usado);
+    }
     if (!r.ok) {
       const detalle = (await r.text()).slice(0, 200);
       await supabase.rpc('wa_mensaje_transcripcion', { p_id: a.id, p_texto: null, p_error: `OpenAI ${r.status}: ${detalle}` });
       return null;
     }
-    const texto = String((await r.json())?.text ?? '').trim();
-    await supabase.rpc('wa_mensaje_transcripcion', { p_id: a.id, p_texto: texto || null, p_error: texto ? null : 'Audio sin voz.' });
+    const cuerpo = await r.json();
+    const texto = String(cuerpo?.text ?? '').trim();
+    // Entrega 2: lo que cobró OpenAI entra al gasto del mes (y al límite).
+    await supabase.rpc('wa_mensaje_transcripcion', {
+      p_id: a.id, p_texto: texto || null, p_error: texto ? null : 'Audio sin voz.',
+      p_costo: costoAudio(usado, cuerpo?.usage, bytes.length), p_modelo: usado,
+    });
     return texto || null;
   } catch (e) {
     await supabase.rpc('wa_mensaje_transcripcion', { p_id: a.id, p_texto: null, p_error: `No se pudo transcribir: ${mensaje(e)}` });
@@ -164,9 +178,10 @@ async function transcribir(supabase: Cliente, a: Adjunto): Promise<string | null
   }
 }
 
-async function anotarError(supabase: Cliente, it: Record<string, unknown>, error: string, tokens = { entrada: 0, salida: 0 }) {
+async function anotarError(supabase: Cliente, it: Record<string, unknown>, error: string, tokens = { entrada: 0, salida: 0 }, modelo?: string) {
   await supabase.rpc('wa_analisis_error', {
     p_id: it.analisis_id, p_error: error, p_tokens_entrada: tokens.entrada, p_tokens_salida: tokens.salida,
+    ...(modelo ? { p_modelo: modelo } : {}),
   });
   return false;
 }

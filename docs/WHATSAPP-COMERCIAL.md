@@ -402,3 +402,22 @@ Migración `20270620000100_whatsapp_avisos_confiables` (reversión en `supabase/
 - **IA**: alarma al 80 % del límite (una por mes), alarma urgente al apagarse por el límite, reencendido automático el día 1 (solo si lo apagó el límite), alarma con 3 fallos seguidos de análisis o de audios (`wa_ia_vigilar`, dentro de `alarmas_encolar_push`).
 - **Audios**: `wa-analizar` usa `gpt-transcribe` (respaldo `gpt-4o-mini-transcribe`, que se apaga el 26-feb-2027).
 - **Centro de alarmas**: `alarmas-1-min` y `alarmas-resumen-5-min` llaman a `alarmas_sincronizar_cron`, que toma un candado para no correr a la vez.
+
+## Entrega 2 «limpieza» (2026-12-08)
+
+- **Horario único:** el mensaje fuera de horario ya no se escribe a mano. `wa_fuera_horario_texto()` lo arma con
+  `whatsapp_horario` y `wa_guardar_reglas` lo guarda en `whatsapp_fuera_horario` cada vez que se guarda el horario
+  (el parámetro `p_fuera_texto` se ignora). La IA recibe el mismo horario en los datos (`horario_atencion`); las
+  instrucciones de `wa-analizar` ya no tienen horas fijas. Tarea manual: pegar el texto en el mensaje de ausencia de
+  la app (botón «Copiar texto» en Reglas de atención).
+- **Ningún mensaje sin analizar:** `wa_analisis_candidatas` solo da por analizado lo hecho o en curso. Tras 3 fallos
+  la ráfaga no se reintenta sola; queda en `wa_analisis_fallidos()` («Sin analizar» en la bandeja) hasta
+  «Reintentar» (`wa_analisis_reintentar`, pone `intentos = 0`) o hasta que el contacto escribe de nuevo, y entonces
+  esos mensajes van como nuevos. `wa_analisis_tomar` toma un candado (`pg_try_advisory_xact_lock`).
+- **No comerciales sin espera:** el disparador `wa_conversacion_no_comercial` cierra la espera al marcar interno,
+  proveedor, transportista u otro (queda en `wa_sin_respuesta` con motivo `no_comercial`) y evita que sus mensajes
+  nuevos la abran.
+- **Gasto real:** `wa_ia_precio(modelo)` / `wa_ia_costo` cobran al precio del modelo que respondió (se puede corregir
+  con `whatsapp_analisis.precios`). Los audios guardan `transcripcion_costo_usd` (OpenAI, por minuto) y
+  `wa_analisis_gasto_mes()` suma ambos, así que el límite del mes cuenta los dos.
+- La app WhatsApp Business del celular debe abrirse al menos cada **13 días**.
