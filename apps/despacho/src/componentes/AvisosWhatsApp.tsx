@@ -35,10 +35,10 @@ export function sonar(escalada: boolean) {
 
 /**
  * Avisos de WhatsApp en todo el panel (W2b): cada 30 segundos lee los avisos abiertos de la persona
- * (aviso a quien atiende, escalada a la suplente del día y luego a quien se eligió). Lo nuevo suena y, si se permitió, sale como notificación
+ * (aviso al dueño a los 15 min; a la hora, sin dueño: aviso a la encargada de turno). Lo nuevo suena y, si se permitió, sale como notificación
  * del navegador. Solo mientras el panel está abierto: no hay avisos al celular.
  */
-export default function AvisosWhatsApp({ usuario }: { usuario: string }) {
+export default function AvisosWhatsApp({ usuario, conActivar = true }: { usuario: string; conActivar?: boolean }) {
   const ruta = usePathname();
   const [alertas, setAlertas] = useState<Alerta[]>([]);
   const [permiso, setPermiso] = useState<NotificationPermission | 'no'>('no');
@@ -60,7 +60,7 @@ export default function AvisosWhatsApp({ usuario }: { usuario: string }) {
       avisadas.current.add(a.id);
       const quien = a.wa_conversaciones?.nombre_perfil || (a.wa_conversaciones?.telefono ? `+${a.wa_conversaciones.telefono}` : 'Un contacto');
       const esc = a.nivel !== 'aviso';
-      const titulo = esc ? 'WhatsApp: conversación escalada a usted' : 'WhatsApp: espera respuesta';
+      const titulo = esc ? 'WhatsApp: conversación sin dueño (más de 1 h)' : 'WhatsApp: espera respuesta';
       sonar(esc);
       if ('Notification' in window && Notification.permission === 'granted') {
         try {
@@ -79,19 +79,19 @@ export default function AvisosWhatsApp({ usuario }: { usuario: string }) {
     return () => clearInterval(id);
   }, [leer]);
 
-  if (alertas.length === 0) return null;
+  // Bandeja v3: en la propia bandeja no se repite (ya muestra lo mismo); los avisos siguen sonando.
+  if (alertas.length === 0 || ruta.startsWith('/comercial/whatsapp')) return null;
   const escaladas = alertas.filter((a) => a.nivel !== 'aviso').length;
-  const enBandeja = ruta.startsWith('/comercial/whatsapp');
   const primera = alertas[0]!;
   return (
     <div className={`wa-aviso-global${escaladas ? ' escalada' : ''}`} role="status">
       <span className="wa-aviso-punto" aria-hidden="true" />
       <span>
         WhatsApp: {alertas.length === 1 ? '1 conversación espera' : `${alertas.length} conversaciones esperan`} respuesta
-        {escaladas ? ` · ${escaladas} escalada${escaladas > 1 ? 's' : ''} a usted` : ''}.
+        {escaladas ? ` · ${escaladas} sin dueño avisada${escaladas > 1 ? 's' : ''} a usted` : ''}.
       </span>
-      {!enBandeja && <Link href={`/comercial/whatsapp?c=${primera.conversacion_id}`}>Ver</Link>}
-      {permiso === 'default' && (
+      <Link href={`/comercial/whatsapp?c=${primera.conversacion_id}`}>Ver</Link>
+      {conActivar && permiso === 'default' && (
         <button type="button" className="boton-texto" onClick={() => void Notification.requestPermission().then(setPermiso)}>
           Activar avisos del navegador
         </button>
