@@ -1,5 +1,6 @@
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
+import { todasLasFilas } from './paginar';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -30,18 +31,19 @@ export const SALIO_TRANSBORDO = ['en_ruta', 'en_frontera', 'cruzo_frontera', 'en
 export async function salidasDeTramo(supabase: Cliente, desde: string, hasta: string, tramo: 1 | 2): Promise<{ salidas: Map<string, string>; error?: string }> {
   const etapas = tramo === 1 ? SALIO : SALIO_TRANSBORDO;
   const { ini, fin } = limitesPeriodo(desde, hasta);
-  const { data, error } = await supabase.from('eventos').select('asignacion_id, asignacion:asignaciones!inner(tramo)')
+  // En páginas: la base corta cada consulta en 1.000 filas (R1, QA-R8).
+  const { filas: data, error } = await todasLasFilas((d, h) => supabase.from('eventos').select('id, asignacion_id, asignacion:asignaciones!inner(tramo)')
     .eq('tipo', 'cambio_etapa').in('etapa_nueva', etapas)
     .filter('asignacion.tramo', tramo === 1 ? 'eq' : 'gte', tramo === 1 ? 1 : 2)
-    .gte('ocurrido_en', ini).lt('ocurrido_en', fin).limit(5000);
-  if (error) return { salidas: new Map(), error: error.message };
-  const candidatos = [...new Set((data ?? []).map((e) => e.asignacion_id as string))];
+    .gte('ocurrido_en', ini).lt('ocurrido_en', fin).order('id').range(d, h));
+  if (error) return { salidas: new Map(), error };
+  const candidatos = [...new Set(data.map((e) => e.asignacion_id as string))];
   const primera = new Map<string, string>();
   for (let i = 0; i < candidatos.length; i += BLOQUE) {
-    const { data: ev, error: e } = await supabase.from('eventos').select('asignacion_id, ocurrido_en')
-      .eq('tipo', 'cambio_etapa').in('etapa_nueva', etapas).in('asignacion_id', candidatos.slice(i, i + BLOQUE));
-    if (e) return { salidas: new Map(), error: e.message };
-    for (const x of ev ?? []) {
+    const { filas: ev, error: e } = await todasLasFilas((d, h) => supabase.from('eventos').select('id, asignacion_id, ocurrido_en')
+      .eq('tipo', 'cambio_etapa').in('etapa_nueva', etapas).in('asignacion_id', candidatos.slice(i, i + BLOQUE)).order('id').range(d, h));
+    if (e) return { salidas: new Map(), error: e };
+    for (const x of ev) {
       const prev = primera.get(x.asignacion_id);
       if (!prev || x.ocurrido_en < prev) primera.set(x.asignacion_id, x.ocurrido_en);
     }
