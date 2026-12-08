@@ -109,6 +109,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270620000100_whatsapp_avisos_confiables.sql ]] && continue
   [[ "$f" == *20270623000100_pedidos_desde_cotizacion.sql ]] && continue
   [[ "$f" == *20270624000100_whatsapp_bandeja_v3.sql ]] && continue
+  [[ "$f" == *20270701000100_whatsapp_limpieza.sql ]] && continue
   [[ "$f" == *20270628000100_reportes_r1.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
@@ -1423,6 +1424,13 @@ echo "→ ida y vuelta de la reversión de Turnos v3"
 "${PSQL[@]}" -d "$DB" -f revertir/20270630000100_turnos_aprobacion_motivo.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.diferencia_turno') is null and to_regclass('public.turnos_historial') is null and to_regprocedure('public.aprobar_turno(uuid)') is not null and to_regprocedure('public.aprobar_turno(uuid,text)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'motivo_aprobacion') and position('gerencia' in (select prosrc from pg_proc where proname = 'reabrir_turno')) > 0 and has_function_privilege('authenticated', 'public.aprobar_turno(uuid)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270630000100_turnos_aprobacion_motivo.sql
+echo "→ WhatsApp entrega 2 «limpieza» (horario único, reintentos, no comerciales, gasto real)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270701000100_whatsapp_limpieza.sql
+"${PSQL[@]}" -d "$DB" -f tests/269_whatsapp_limpieza.sql
+echo "→ ida y vuelta de la reversión de la entrega 2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270701000100_whatsapp_limpieza.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_analisis_reintentar') is null and to_regproc('public.wa_horario_texto') is null and to_regprocedure('public.wa_analisis_error(uuid,text,integer,integer)') is not null and to_regprocedure('public.wa_mensaje_transcripcion(uuid,text,text)') is not null and not exists (select 1 from information_schema.columns where table_name = 'wa_mensajes' and column_name = 'transcripcion_costo_usd') and has_function_privilege('authenticated', 'public.wa_guardar_reglas(jsonb,integer,integer,uuid,text,boolean)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270701000100_whatsapp_limpieza.sql
 echo "→ Reportes R1 (comercial solo sus clientes, llegada al transbordo, OTIF al cumplirse el envío)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270628000100_reportes_r1.sql
 "${PSQL[@]}" -d "$DB" -f tests/268_reportes_r1.sql
