@@ -162,6 +162,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270524000100_metas_recepcion.sql ]] && continue
   [[ "$f" == *20270525000100_aflatoxina_opcional.sql ]] && continue
   [[ "$f" == *20270526000100_parada_inicio_libre.sql ]] && continue
+  # Control de despacho E1 se aplica al final, junto con sus pruebas (sus disparadores cambian el alta de camiones).
+  [[ "$f" == *20270703000100_control_despacho_e1.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -1438,6 +1440,13 @@ echo "→ Reportes R1 (comercial solo sus clientes, llegada al transbordo, OTIF 
 echo "→ ida y vuelta de la reversión de Reportes R1"
 "${PSQL[@]}" -d "$DB" -f revertir/20270628000100_reportes_r1.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20270628000100_reportes_r1.sql
+echo "→ Control de despacho · Entrega 1 (envío completo, dividir envío, solicitud automática)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270703000100_control_despacho_e1.sql
+"${PSQL[@]}" -d "$DB" -f tests/271_control_despacho_e1.sql
+echo "→ ida y vuelta de la reversión de la Entrega 1 de Control de despacho"
+"${PSQL[@]}" -d "$DB" -f revertir/20270703000100_control_despacho_e1.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.dividir_envio') is null and to_regproc('public.envios_con_cupo') is null and to_regprocedure('public.agregar_camion_solicitud(uuid,uuid,uuid)') is not null and to_regprocedure('public.agregar_camion_solicitud(uuid,uuid,uuid,text)') is null and not exists (select 1 from pg_trigger where tgname in ('asignaciones_envio_completo', 'asignaciones_solicitud_auto')) and has_function_privilege('authenticated', 'public.agregar_camion_solicitud(uuid,uuid,uuid)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270703000100_control_despacho_e1.sql
 echo "→ Misiones · Entrega M3b (cambiar chofer y pasar la carga a otro camión)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270702000100_misiones_m3b.sql
 "${PSQL[@]}" -d "$DB" -f tests/270_misiones_m3b.sql

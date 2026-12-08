@@ -7,6 +7,7 @@ import type { DatosDocumento } from '@/lib/documentos';
 import { leerKg, leerToneladas } from '@/lib/pesos';
 import { revisarNumeros } from '@/lib/numeros';
 import { mensajeError, SIN_PERMISO_CAMBIO } from '@/lib/errores';
+import { mensajeEnvioCompleto } from '@/lib/controlDespacho';
 import type { DatosRecepcion } from '@/app/transbordo/acciones';
 
 export interface Resultado {
@@ -218,8 +219,31 @@ export async function agregarCamion(misionId: string, tramo: number, _: Resultad
   const ocupado = await avisoOcupado(f);
   if (ocupado) return ocupado;
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.from('asignaciones').insert({ mision_id: misionId, ...datosAsignacion(f, tramo) });
-  if (error) return { ok: false, mensaje: `No se pudo agregar el camión: ${mensajeError(error)}` };
+  const datos = datosAsignacion(f, tramo);
+  const causaExtra = texto(f, 'causa_extra');
+  if (tramo === 1 && f.get('envio_completo') === '1') {
+    // Regla 3: envío completo → solo con causa (el envío pasa a un camión más).
+    if (!causaExtra || causaExtra.length < 5) {
+      return { ok: false, mensaje: 'Este envío ya tiene todos sus camiones. Agréguelo en el envío que tiene cupo, o escriba la causa para sumarlo aquí.', campo: 'causa_extra', errorCampo: 'Al menos 5 letras.' };
+    }
+    if (!datos.transportista_id || !datos.conductor_id || !datos.vehiculo_id) {
+      return { ok: false, mensaje: 'Elija transportista, camión y chofer.' };
+    }
+    const { error } = await supabase.rpc('agregar_camion_extra', {
+      p_mision: misionId, p_transportista: datos.transportista_id, p_conductor: datos.conductor_id,
+      p_vehiculo: datos.vehiculo_id, p_causa: causaExtra, p_toneladas: datos.toneladas_cargadas,
+    });
+    if (error) return { ok: false, mensaje: `No se pudo agregar el camión: ${mensajeError(error)}` };
+    revalidatePath(`/misiones/${misionId}`);
+    revalidatePath('/programa');
+    return { ok: true, mensaje: 'Camión agregado con su causa: el envío suma un camión más. Genere ahora la invitación para el chofer.' };
+  }
+  const { error } = await supabase.from('asignaciones').insert({ mision_id: misionId, ...datos });
+  if (error) {
+    const completo = mensajeEnvioCompleto(error.message ?? '');
+    if (completo) return { ok: false, mensaje: `Envío completo: ${completo}` };
+    return { ok: false, mensaje: `No se pudo agregar el camión: ${mensajeError(error)}` };
+  }
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Camión agregado. Genere ahora la invitación para el chofer.' };
 }

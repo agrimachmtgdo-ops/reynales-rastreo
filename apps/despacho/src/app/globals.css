@@ -953,6 +953,19 @@ textarea { line-height: 1.5; }
 .aviso-transbordo > div { display: flex; flex-direction: column; gap: 2px; flex: 1 1 320px; }
 .aviso-transbordo span { font-size: 14px; }
 #agregar-transbordo { scroll-margin-top: 90px; }
+/* Control de despacho · Entrega 1: envío completo, sin tarifa, estado por camión, dividir. */
+.aviso-envio-completo { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radio); background: #fff8e1; border: 1px solid #f0d98a; border-left: 4px solid var(--dorado); color: #5c4400; font-size: 14px; }
+.aviso-envio-completo ul { margin: 2px 0; padding-left: 18px; }
+.aviso-envio-completo li { min-height: 32px; }
+.camiones-sin-tarifa { margin: 12px 0; padding: 12px 14px; border-radius: var(--radio); background: #fff8e1; border: 1px solid #f0d98a; }
+.camiones-sin-tarifa h3 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.camiones-sin-tarifa ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.camiones-sin-tarifa li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.form-unir { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.form-unir select { min-height: 44px; font-size: 16px; }
+.estado-por-camion { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.aviso-dividir { border-left: 4px solid var(--dorado); }
+#dividir, #sin-tarifa { scroll-margin-top: 90px; }
 .estado-transbordo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; padding: 12px 14px; border-radius: var(--radio); background: var(--superficie-suave); border: 1px solid var(--borde); }
 .estado-transbordo > div { display: flex; flex-direction: column; gap: 2px; flex: 1 1 320px; }
 .estado-transbordo span { font-size: 14px; color: var(--gris); }
