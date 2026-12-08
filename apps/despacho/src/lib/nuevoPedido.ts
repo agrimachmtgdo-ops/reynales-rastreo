@@ -85,6 +85,7 @@ export interface CotizacionAprobada {
   codigo: string;
   cliente_id: string;
   incoterm: string;
+  lugar_id: string | null;
   lugar: LugarConPais | null;
   despacho_desde: string | null;
   despacho_hasta: string | null;
@@ -97,4 +98,55 @@ export interface CotizacionAprobada {
 export function cotizacionesLibres<T extends CotizacionAprobada>(lista: T[]): T[] {
   const vivo = (e: string | null) => e != null && e !== 'cancelado';
   return lista.filter((c) => !vivo(c.pedidoEstado) && !c.lineas.some((l) => vivo(l.pedidoEstado)));
+}
+
+// ---------------------------------------------------------------------------
+// Paso 3: plazo del pedido (respuesta de plazo_pedido en la base)
+// ---------------------------------------------------------------------------
+
+export interface Plazo {
+  hoy: string;
+  fecha_limite: string;
+  pais_destino: string | null;
+  destino: string | null;
+  dias_recepcion: number[];
+  /** Último día en que el cliente puede recibir, hasta la fecha límite (null si no hay ninguno en 14 días). */
+  llegada: string | null;
+  /** Por qué la fecha límite no sirve para recibir: «domingo», «feriado: …», «el cliente no recibe ese día». */
+  limite_no_recibe: string | null;
+  ruta: string | null;
+  dias_transito: number | null;
+  /** true: días de viaje calculados con las horas de Google (no anotados en la ruta). */
+  transito_estimado: boolean | null;
+  ultimo_dia_carga: string | null;
+  dias_carga: number | null;
+  feriados: { fecha: string; pais: string; nombre: string }[];
+}
+
+export type NivelPlazo = 'ok' | 'justo' | 'no_alcanza' | 'sin_ruta';
+
+/** Semáforo del plazo: no alcanza si el último día de carga ya pasó; justo si quedan 2 días de carga o menos. */
+export function nivelPlazo(p: Plazo): NivelPlazo {
+  if (!p.ultimo_dia_carga) return 'sin_ruta';
+  if (p.ultimo_dia_carga < p.hoy || (p.dias_carga ?? 0) === 0) return 'no_alcanza';
+  return (p.dias_carga ?? 0) <= 2 ? 'justo' : 'ok';
+}
+
+const DIAS_CORTOS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
+/** «sáb 11 dic». */
+export function diaCorto(f: string): string {
+  const d = new Date(`${f}T12:00:00Z`);
+  const mes = d.toLocaleDateString('es-BO', { month: 'short', timeZone: 'UTC' }).replace('.', '');
+  return `${DIAS_CORTOS[(d.getUTCDay() + 6) % 7]} ${d.getUTCDate()} ${mes}`;
+}
+
+/** «lunes a sábado», «lunes a viernes», «lun, mié, vie». */
+export function textoDiasRecepcion(dias: number[]): string {
+  const o = [...new Set(dias)].filter((x) => x >= 1 && x <= 7).sort((a, b) => a - b);
+  const largos = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+  if (o.length === 0) return '—';
+  if (o.length === 7) return 'todos los días';
+  const seguidos = o.every((x, i) => i === 0 || x === o[i - 1]! + 1);
+  if (seguidos && o.length >= 3) return `${largos[o[0]! - 1]} a ${largos[o.at(-1)! - 1]}`;
+  return o.map((x) => DIAS_CORTOS[x - 1]).join(', ');
 }

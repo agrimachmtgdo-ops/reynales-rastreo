@@ -4,7 +4,7 @@ import { leerNumero } from '@/lib/numeros';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { CAUSAS, MOTIVOS_CIERRE, esPrioridad, NOMBRE_PRIORIDAD, type Prioridad } from '@/lib/pedidos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
-import { esPresentacion, type Presentacion } from '@/lib/nuevoPedido';
+import { esPresentacion, type Plazo, type Presentacion } from '@/lib/nuevoPedido';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -301,6 +301,15 @@ export async function crearPedidoDesdeCotizacion(cotizacion: string, entregaHast
   const { count } = await supabase.from('cotizacion_lineas').select('id', { count: 'exact', head: true }).eq('cotizacion_id', cotizacion);
   // Con varios productos se generan varios pedidos: se abre la cotización, que los lista.
   return { ok: true, ruta: (count ?? 1) > 1 ? `/pedidos/cotizaciones/${cotizacion}` : `/pedidos/${data as string}` };
+}
+
+/** Plazo del pedido: llegada posible, último día de carga y días de carga que quedan (paso 3). */
+export async function consultarPlazo(cliente: string | null, destino: string, fechaLimite: string): Promise<Plazo | null> {
+  if (!destino || !esFecha(fechaLimite)) return null;
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('plazo_pedido', { p_cliente: cliente || null, p_destino: destino, p_fecha_limite: fechaLimite });
+  if (error || !data) return null;
+  return data as Plazo;
 }
 
 /** Cambia la presentación (sacos, granel, big bag) de un pedido abierto. */

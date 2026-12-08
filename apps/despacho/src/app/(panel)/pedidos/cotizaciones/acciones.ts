@@ -242,18 +242,19 @@ export async function guardarParametrosComerciales(_: Resultado | null, f: FormD
 export async function guardarFeriado(_: Resultado | null, f: FormData): Promise<Resultado> {
   const fecha = texto(f, 'fecha');
   const nombre = texto(f, 'nombre');
+  const pais = texto(f, 'pais') ?? 'BO';
   if (!fecha) return { ok: false, mensaje: 'Elija la fecha.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
   if (!nombre) return { ok: false, mensaje: 'Escriba el nombre del feriado.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('fijar_feriado', { p_fecha: fecha, p_nombre: nombre, p_quitar: false });
+  const { error } = await supabase.rpc('fijar_feriado', { p_fecha: fecha, p_nombre: nombre, p_quitar: false, p_pais: pais });
   if (error) return { ok: false, mensaje: amable(error.message) };
   revalidatePath('/pedidos/cotizaciones/configuracion');
   return { ok: true, mensaje: 'Feriado guardado.' };
 }
 
-export async function quitarFeriado(fecha: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+export async function quitarFeriado(fecha: string, pais: string, _: Resultado | null, __: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('fijar_feriado', { p_fecha: fecha, p_nombre: '', p_quitar: true });
+  const { error } = await supabase.rpc('fijar_feriado', { p_fecha: fecha, p_nombre: '', p_quitar: true, p_pais: pais });
   if (error) return { ok: false, mensaje: amable(error.message) };
   revalidatePath('/pedidos/cotizaciones/configuracion');
   return { ok: true, mensaje: 'Feriado quitado.' };
