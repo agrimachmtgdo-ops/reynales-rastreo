@@ -77,6 +77,9 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
           <a className="enlace-plantilla" href={`/misiones/exportar${parametros ? `?${parametros}` : ''}`}>
             <Icono d="M12 3v12M7 10l5 5 5-5M5 21h14" />Exportar a Excel
           </a>
+          <Link className="enlace-plantilla" href="/reportes/despachos">
+            <Icono d="M3 7h11v9H3zM14 10h4l3 3v3h-7" />Ver despachos de planta
+          </Link>
           {permisos.editaOperacion && (
             <Link className="boton secundario" href="/misiones/nueva" title="Viaje fuera del Programa (los de un pedido se crean desde Programa de envíos)">
               <Icono d="M12 5v14M5 12h14" />Misión fuera del Programa

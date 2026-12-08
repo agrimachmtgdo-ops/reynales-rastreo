@@ -8018,3 +8018,79 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
 .aviso-cotizacion .boton-enlace { min-height: 0; padding: 0; white-space: nowrap; }
 .datos-cotizacion { margin-top: 12px; }
 @media (max-width: 640px) { .origen-pedido { grid-template-columns: 1fr; } }
+
+/* ---- Reportes → Operación → Despachos de planta (diseño Subframe «Despachos de planta - v1») ---- */
+.dp-revisar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 14px; padding: 12px 20px; border: 1px solid #f5c2bd; border-radius: 12px; background: #fdecea; }
+.dp-revisar > strong { color: #a3261b; }
+.dp-revisar ul { flex: 1 1 400px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #1a2420; }
+.dp-revisar a { font-weight: 600; color: #007a33; }
+.dp-cifras { margin-bottom: 8px; }
+.dp-cifra-texto { font-size: 28px; }
+.dp-nota-fuera { margin: 0 0 16px; font-size: 13px; color: #5f6b66; }
+.dp-resumen { margin: 0 0 16px; }
+.dp-grupos { margin: 0; padding: 0; list-style: none; }
+.dp-grupos li { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid #edf0ee; }
+.dp-grupos li:last-child { border-bottom: 0; }
+.dp-grupo-fila { display: grid; grid-template-columns: minmax(140px, 16rem) 1fr 6.5rem; align-items: center; gap: 16px; }
+.dp-grupo-fila .rr-barra { height: 12px; }
+.dp-num { text-align: right; font-variant-numeric: tabular-nums; }
+.dp-grupos small { font-size: 13px; color: #5f6b66; }
+.dp-fuera { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border: 1px dashed #c9d1cd; border-radius: 8px; background: #f4f6f5; font-size: 13px; color: #6b6b6b; }
+.dp-fuera span { flex: 1 1 300px; }
+.dp-fuera a, .dp-gris a { font-weight: 600; color: #007a33; white-space: nowrap; }
+.dp-detalle { padding: 0; gap: 0; overflow: hidden; }
+.dp-detalle > .rr-tarjeta-cabeza { padding: 18px 24px 14px; }
+.dp-detalle > .rr-sin-datos { padding: 0 24px 18px; }
+.dp-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dp-tabla th { padding: 10px 12px; background: #e3f4e9; color: #00632a; text-align: left; font-size: 13px; white-space: nowrap; }
+.dp-tabla th:first-child, .dp-tabla td:first-child { padding-left: 24px; }
+.dp-tabla td { padding: 12px; vertical-align: top; border-bottom: 1px solid #edf0ee; }
+.dp-tabla td small { display: block; font-size: 12.5px; color: #5f6b66; margin-top: 2px; }
+.dp-tabla .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dp-tabla tr.con-lineas td { border-bottom: 0; padding-bottom: 4px; }
+.dp-tabla tr.dp-linea td { border-bottom: 0; padding-top: 4px; padding-bottom: 4px; }
+.dp-tabla tr.dp-linea.ultima td { border-bottom: 1px solid #edf0ee; padding-bottom: 12px; }
+.dp-tabla tr.dp-linea.fuera td { background: #f4f6f5; }
+.dp-gris, .dp-tabla td.dp-gris, .dp-tabla td.dp-gris small { color: #6b6b6b; }
+.dp-revisar-fila td { background: #fdecea; }
+.dp-revisar-fila td:first-child { box-shadow: inset 4px 0 0 #c62828; }
+.dp-mision { font-weight: 700; color: #007a33; text-decoration: none; }
+.dp-previsto, .dp-estado { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.dp-previsto { background: #fff; color: #a3261b; border: 1px solid #f5c2bd; }
+.dp-estado { margin-top: 0; background: #e3f4e9; color: #00632a; }
+.dp-estado.e-entregado { background: #edf0ee; color: #5f6b66; }
+.dp-estado.e-cargado, .dp-estado.e-transbordo { background: #fdf3d6; color: #5a3d00; }
+.dp-estado.e-en_frontera { background: #fdf3d6; color: #5a3d00; }
+.dp-estado.alerta { background: #fff; color: #a3261b; border: 1px solid #f5c2bd; }
+.dp-mostrando td { text-align: center; padding: 10px; }
+.dp-mostrando a, .dp-mostrando-cel a { font-weight: 600; color: #007a33; }
+.dp-total td { padding: 12px; background: #e3f4e9; border-top: 2px solid #00963f; font-weight: 700; color: #00632a; }
+.dp-tarjetas { display: none; margin: 0; padding: 0 12px 12px; list-style: none; flex-direction: column; gap: 12px; }
+.dp-tarjeta { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid #dfe5e2; border-radius: 12px; background: #fff; }
+.dp-tarjeta.dp-revisar-fila { border-left: 4px solid #c62828; }
+.dp-tarjeta-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.dp-tarjeta-cliente { margin: 0; padding-bottom: 8px; border-bottom: 1px solid #edf0ee; font-weight: 700; color: #1a2420; }
+.dp-tarjeta-linea { display: flex; justify-content: space-between; gap: 10px; }
+.dp-tarjeta-linea > div:first-child { display: flex; flex-direction: column; }
+.dp-tarjeta-linea small, .dp-tarjeta-pie { font-size: 13px; color: #5f6b66; }
+.dp-tarjeta-t { display: flex; flex-direction: column; align-items: flex-end; font-size: 17px; white-space: nowrap; }
+.dp-mostrando-cel, .dp-total-cel { padding: 10px 4px; text-align: center; font-size: 14px; }
+.dp-total-cel { border-top: 2px solid #00963f; color: #00632a; font-weight: 600; }
+.dp-impresion { display: none; }
+@media (max-width: 900px) {
+  .dp-tabla-caja { display: none; }
+  .dp-tarjetas { display: flex; }
+  .dp-grupo-fila { grid-template-columns: 1fr auto; }
+  .dp-grupo-fila .rr-barra { grid-column: 1 / -1; grid-row: 2; }
+  .pagina-despachos .rr-filtros input, .pagina-despachos .rr-filtros select { font-size: 16px; min-height: 44px; }
+  .pagina-despachos .rr-atajos a { min-height: 44px; }
+}
+@media print {
+  .dp-impresion { display: flex; align-items: center; gap: 16px; margin: 0 0 12px; }
+  .dp-impresion img { height: 40px; }
+  .dp-impresion p { margin: 0; font-size: 11px; color: #3d4a44; }
+  .dp-tabla-caja { display: block; }
+  .dp-tarjetas { display: none; }
+  .dp-revisar-fila td { background: none; }
+}
+.dp-tabla td.numero .dp-previsto { display: block; width: fit-content; margin-left: auto; }

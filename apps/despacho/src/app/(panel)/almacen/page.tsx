@@ -169,6 +169,7 @@ export default async function PaginaAlmacen({ searchParams }: { searchParams: Pr
           <Link href="/lotes" className="boton secundario">Inventario de lotes</Link>
           <Link href="/almacen/precintos" className="boton secundario">Precintos y muestras</Link>
           <Link href="/almacen/estiba" className="boton secundario">Estiba</Link>
+          <Link href="/reportes/despachos" className="boton secundario">Ver despachos</Link>
         </div>
       </div>
 
