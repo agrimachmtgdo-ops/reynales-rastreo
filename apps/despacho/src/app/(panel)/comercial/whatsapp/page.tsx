@@ -7,11 +7,11 @@ import {
   CAMPOS_COTIZAR, COLUMNAS_ANALISIS, ETIQUETA_ADJUNTO, FILTROS, INTENCIONES, PRIORIDADES, TIPOS_CONTACTO, cuentaMeta, diaLegible, dolares,
   fechaLaPaz, horaLaPaz, horarioTexto, iniciales, intencionDe, minutosLegibles, momentoCorto, nombreIntencion, nombrePrioridad, nombreTipo,
   paisDe, prioridadDe, resumenMensaje, tamanoLegible, telefonoLegible,
-  type Analisis, type EstadoAnalisis, type Filtro, type ResumenCerrado,
+  type Analisis, type AnalisisFallido, type EstadoAnalisis, type Filtro, type ResumenCerrado,
 } from '@/lib/whatsapp';
 import { paisSugerido } from '@/lib/lugarPedido';
 import { GRUPOS_IA, cierraA, colorEspera, compararFilas, esChatPrueba, esGrupoIA, esSinDueno, grupoDeIntencion, horaPeru, minutosEnteros, minutosLaboralesHoy, type GrupoIA } from '@/lib/bandejaWhatsapp';
-import { agregarNota, cambiarAusente, tomar, tomarConfirmando, vincularTransportista, configurarEnvio, corregirAnalisis, cotizarDesdeWhatsapp, guardarProspecto, leerPlantillas, noEsUrgente, noRequiereRespuesta, pasar, posponerUrgente, ponerTipo, reintentar, nombrarContacto, unirCliente, type Plantilla } from './acciones';
+import { agregarNota, cambiarAusente, tomar, tomarConfirmando, vincularTransportista, configurarEnvio, corregirAnalisis, cotizarDesdeWhatsapp, guardarProspecto, leerPlantillas, noEsUrgente, noRequiereRespuesta, pasar, posponerUrgente, ponerTipo, reintentar, reintentarAnalisis, nombrarContacto, unirCliente, type Plantilla } from './acciones';
 import Redactor, { type PrecioLista, type RespuestaRapida } from './Redactor';
 import SelectorPlantilla from './Plantillas';
 import { AlFinal, MarcarLeida } from './Cliente';
@@ -116,6 +116,9 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       .gte('hasta_momento', new Date(Date.now() - 14 * 86400_000).toISOString()).order('hasta_momento', { ascending: false }).limit(3000),
     supabase.from('configuracion').select('valor').eq('clave', 'whatsapp_horario').maybeSingle(),
   ]);
+  // Entrega 2: lo que la IA no pudo leer tras 3 intentos (sin la migración falla y no se muestra).
+  const { data: fallidosData } = await supabase.rpc('wa_analisis_fallidos');
+  const sinAnalizar = new Map(((fallidosData ?? []) as AnalisisFallido[]).map((f) => [f.conversacion_id, f]));
   const analisisEstado = (analisisEstadoData ?? null) as EstadoAnalisis | null;
   const cerrado = (cerradoData ?? null) as ResumenCerrado | null;
   const analisisDe = new Map<string, Analisis>();
@@ -334,6 +337,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   const espera = conv?.pendiente_desde ? minDe(conv) : null;
   // A1: último análisis de la conversación abierta (si llegó algo después, se está analizando).
   const anConv = conv ? analisisDe.get(conv.id) : undefined;
+  const fallido = conv ? sinAnalizar.get(conv.id) : undefined;
   const anAlDia = conv && anConv ? analisisVigente(conv) === anConv : false;
   // Celular: la que más espera (pasó el aviso) va arriba en rojo o dorado.
   const masAntigua = [...pendientes].filter((c) => minDe(c) >= aviso && !sinClasificar(c)).sort((a, b) => minDe(b) - minDe(a))[0] ?? null;
@@ -696,6 +700,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                       {soloAutomatica && <span className="wa-fila-auto">Respuesta automática enviada · falta que responda una persona</span>}
                       <span className="wa-fila-pie">
                         {pruebaFila && <span className="wa-chip-prueba-fila">Prueba · no cuenta</span>}
+                        {sinAnalizar.has(c.id) && <span className="wa-chip-ia urgente" title="La IA falló 3 veces con estos mensajes">Sin analizar</span>}
                         {urgente && <span className="wa-chip-ia urgente" title={an?.motivo_prioridad ?? undefined}>Urgente</span>}
                         {!porClasificar && (
                           <span className={`wa-chip-tipo ${c.tipo_contacto ?? (c.cliente_id ? 'cliente' : '')}`}>
@@ -870,6 +875,17 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                   </details>
                 </div>
               </header>
+              {fallido && (
+                <div className="wa-sin-analizar" role="alert">
+                  <div>
+                    <strong>{fallido.mensajes} mensaje{fallido.mensajes === 1 ? '' : 's'} sin analizar</strong>
+                    <span>La IA falló 3 veces{fallido.error ? ` (${fallido.error})` : ''}. Si el contacto vuelve a escribir, se analizan junto con lo nuevo.</span>
+                  </div>
+                  <FormularioAccion accion={reintentarAnalisis} boton="Reintentar" clase="wa-sin-analizar-form">
+                    <input type="hidden" name="conversacion" value={conv.id} />
+                  </FormularioAccion>
+                </div>
+              )}
               {/* Revisión v2: una sola banda (espera + análisis + «Corregir»). Sin análisis, la franja de espera de siempre. */}
               {anConv ? (
                 <div className={`wa-banda-analisis${prioridadDe(anConv) === 'urgente' && conv.pendiente_desde ? ' urgente' : ''}`}>

@@ -13,7 +13,7 @@ export const INTENCIONES = [
 export const TIPOS = ['cliente', 'prospecto', 'proveedor', 'interno', 'otro'] as const;
 export const CAMPOS_DATOS = ['producto', 'volumen', 'destino', 'incoterm', 'presentacion'] as const;
 
-export const SISTEMA = `Eres el asistente que ordena la bandeja de WhatsApp del área comercial de Industrias Reynales, empresa boliviana que produce y exporta harina integral de soya y soya en grano, sobre todo al Perú (por Desaguadero) y dentro de Bolivia. El equipo comercial atiende de lunes a viernes de 8:00 a 12:00 y de 14:00 a 18:00, y los sábados de 8:00 a 12:00 (hora de Bolivia; en Perú es una hora menos).
+export const SISTEMA = `Eres el asistente que ordena la bandeja de WhatsApp del área comercial de Industrias Reynales, empresa boliviana que produce y exporta harina integral de soya y soya en grano, sobre todo al Perú (por Desaguadero) y dentro de Bolivia. El horario de atención del equipo comercial viene en los datos («horario_atencion», hora de Bolivia; en Perú es una hora menos); «en_horario» dice si ahora está abierto.
 
 Tu trabajo: leer los mensajes nuevos de un contacto y dejar una ficha corta para que la persona que atiende sepa en segundos qué pasa. No respondes al contacto ni redactas respuestas.
 
@@ -150,4 +150,23 @@ export function revisarAnalisis(bruto: unknown): Analisis {
       .map((x) => ({ ref: cadena(x.ref, 10), lectura: cadena(x.lectura, 1000) }))
       .filter((x) => x.ref && x.lectura),
   };
+}
+
+/** Precio de transcripción de audio (US$ por minuto) por modelo de OpenAI. */
+export const PRECIO_AUDIO_MIN: Record<string, number> = { 'gpt-transcribe': 0.0045, 'gpt-4o-mini-transcribe': 0.003 };
+
+type UsoAudio = { type?: string; seconds?: number; input_tokens?: number; output_tokens?: number } | null | undefined;
+
+/**
+ * Lo que cobra OpenAI por un audio. Si la respuesta trae la duración, por minuto; si trae tokens (modelo anterior),
+ * por tokens (US$ 1,25 / 5 por millón); si no trae nada, se estima por el tamaño (voz de WhatsApp ≈ 2 KB por segundo).
+ */
+export function costoAudio(modelo: string, uso: UsoAudio, bytes: number): number {
+  const porMinuto = PRECIO_AUDIO_MIN[modelo] ?? PRECIO_AUDIO_MIN['gpt-transcribe']!;
+  let costo: number;
+  if (uso?.type === 'duration' && Number.isFinite(uso.seconds)) costo = (Number(uso.seconds) / 60) * porMinuto;
+  else if (uso?.type === 'tokens' && modelo === 'gpt-4o-mini-transcribe') {
+    costo = (Number(uso.input_tokens ?? 0) * 1.25 + Number(uso.output_tokens ?? 0) * 5) / 1_000_000;
+  } else costo = (Math.max(bytes, 2000) / 2000 / 60) * porMinuto;
+  return Math.round(Math.max(0, costo) * 100_000) / 100_000;
 }
