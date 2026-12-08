@@ -56,6 +56,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270416000100_mercado_lugar.sql ]] && continue
   [[ "$f" == *20270416000200_lugar_frontera.sql ]] && continue
   [[ "$f" == *20270417000100_turnos_t0.sql ]] && continue
+  [[ "$f" == *20270630000100_turnos_aprobacion_motivo.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1415,9 +1416,16 @@ echo "→ ida y vuelta de la reversión de la bandeja v3"
 "${PSQL[@]}" -d "$DB" -f revertir/20270624000100_whatsapp_bandeja_v3.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_es_prueba') is null and (select valor #>> '{}' from public.configuracion where clave = 'whatsapp_escalar_min') = '30' and position('wa_suplente_del_dia' in pg_get_functiondef('public.wa_escalada_destinos(uuid,numeric,timestamptz)'::regprocedure)) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270624000100_whatsapp_bandeja_v3.sql
+echo "→ Producción · Turnos: diferencia, aprobar con motivo, Corregir e historial"
+"${PSQL[@]}" -d "$DB" -f migrations/20270630000100_turnos_aprobacion_motivo.sql
+"${PSQL[@]}" -d "$DB" -f tests/265_turnos_aprobacion_motivo.sql
+echo "→ ida y vuelta de la reversión de Turnos v3"
+"${PSQL[@]}" -d "$DB" -f revertir/20270630000100_turnos_aprobacion_motivo.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.diferencia_turno') is null and to_regclass('public.turnos_historial') is null and to_regprocedure('public.aprobar_turno(uuid)') is not null and to_regprocedure('public.aprobar_turno(uuid,text)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'motivo_aprobacion') and position('gerencia' in (select prosrc from pg_proc where proname = 'reabrir_turno')) > 0 and has_function_privilege('authenticated', 'public.aprobar_turno(uuid)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270630000100_turnos_aprobacion_motivo.sql
 echo "→ Nuevo pedido · paso 3 (feriados por país, días de recepción, días de viaje, plazo)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270625000100_pedidos_calendario.sql
-"${PSQL[@]}" -d "$DB" -f tests/265_pedidos_calendario.sql
+"${PSQL[@]}" -d "$DB" -f tests/266_pedidos_calendario.sql
 echo "→ ida y vuelta de la reversión del paso 3 de Nuevo pedido"
 "${PSQL[@]}" -d "$DB" -f revertir/20270625000100_pedidos_calendario.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.plazo_pedido') is null and to_regprocedure('public.fijar_feriado(date,text,boolean)') is not null and not exists (select 1 from information_schema.columns where (table_name, column_name) in (('feriados','pais'),('clientes','dias_recepcion'),('rutas','dias_transito'))) and position('pais' in (select prosrc from pg_proc where proname = 'sumar_dias_habiles')) = 0 and has_function_privilege('authenticated', 'public.fijar_feriado(date,text,boolean)', 'execute')" | grep -qx t

@@ -4,7 +4,10 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
+import BotonImprimir from '@/componentes/BotonImprimir';
+import AutoImprimir from './AutoImprimir';
 import {
+  CLAVES_LIMITES_TURNO, diferenciaTurno, limitesTurno, mermaPct, pctSigno,
   SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto, kwh, limiteRegistros,
   resumenEventos, tituloTurno, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
@@ -17,22 +20,33 @@ import type { Oee } from '@/lib/oee';
 
 export const dynamic = 'force-dynamic';
 
-/** Ficha de un turno: balance, firmas, energía, novedades, aprobación y reapertura. */
-export default async function PaginaFichaTurno({ params }: { params: Promise<{ id: string }> }) {
+interface Historial { id: string; accion: string; motivo: string | null; diferencia_pct: number | null; creado_en: string; usuario: { nombre: string } | null }
+const ACCION_HISTORIAL: Record<string, string> = {
+  aprobado: 'Aprobado', aprobado_con_motivo: 'Aprobado con motivo', corregir: 'Corregir (reabierto)', terminar_correccion: 'Corrección terminada',
+};
+
+/** Ficha de un turno: diferencia, balance, firmas, energía, novedades, aprobación, corrección e historial (Turnos v3). */
+export default async function PaginaFichaTurno({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ imprimir?: string; corregir?: string }> }) {
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }, { data: lect }, { data: ev }, { data: bal }] = await Promise.all([
+  const [{ data: permisos }, { data }, { data: lect }, { data: ev }, { data: bal }, { data: conf }, his] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', id).maybeSingle(),
     supabase.from('lecturas_energia_turno').select('equipo_id, lectura, momento, equipo:equipos_planta(nombre)').eq('turno_id', id),
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
     supabase.rpc('balance_turno', { p_turno: id }),
+    supabase.from('configuracion').select('clave, valor').in('clave', [...CLAVES_LIMITES_TURNO]),
+    // Sin la migración 20270630000100 la tabla no existe: el historial muestra solo apertura y cierre.
+    supabase.from('turnos_historial').select('id, accion, motivo, diferencia_pct, creado_en, usuario:usuarios(nombre)').eq('turno_id', id).order('creado_en'),
   ]);
+  const limites = limitesTurno(conf as { clave: string; valor: unknown }[] | null);
+  const historial = (his.error ? [] : his.data ?? []) as unknown as Historial[];
   // Si no es administrador, producción o gerencia, la base no devuelve el balance (T1a): no se muestra.
   const balance = bal as Balance | null;
   const oee = (bal as { oee?: Oee | null } | null)?.oee ?? null;
   if (!data) notFound();
-  const t = data as unknown as TurnoPlanta;
+  const t = data as unknown as TurnoPlanta & { motivo_aprobacion?: string | null; aprobado_fuera_tolerancia?: boolean | null };
   const venc = vencimientoTurno(t);
   const vencido = venc.estado === 'vencido';
   const correccion = enCorreccion(t);
@@ -40,6 +54,10 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
     : correccion ? { texto: `En corrección hasta ${horaBolivia(t.correccion_hasta)}`, clase: 'oro' } : ESTADO_TURNO[t.estado];
   const eventos = (ev ?? []) as unknown as EventoTurno[];
   const r = resumenEventos(eventos);
+  const dif = diferenciaTurno(r, limites.toleranciaPct);
+  const merma = mermaPct(r);
+  const mermaAlta = merma != null && merma > limites.mermaAlertaPct;
+  const conMotivo = t.estado === 'aprobado' && !!t.motivo_aprobacion;
   const admite = turnoAdmiteEventos(t);
   // Hasta cuándo la tableta puede corregir un turno cerrado (para confirmar la aprobación).
   const limite = limiteRegistros(t);
@@ -56,23 +74,32 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
     <section className="rp-pagina">
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
-          <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href={`/produccion/turnos?fecha=${t.fecha}`}>Turnos</Link> › <span>{tituloTurno(t)}</span></p>
+          <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/turnos">Turnos</Link> › <span>{tituloTurno(t)}</span></p>
           <h1>{tituloTurno(t)} <span className={`rp-pildora ${est.clase}`}>{est.texto}</span></h1>
           <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())} · {t.turno?.hora_inicio.slice(0, 5)} a {venc.fin != null ? finTexto(venc.fin, t.fecha) : t.turno?.hora_fin.slice(0, 5)}</p>
         </div>
-        {correccion && (
-          <FormularioAccion accion={terminarCorreccion.bind(null, t.id)} boton="Terminar corrección" claseBoton="boton secundario">{null}</FormularioAccion>
-        )}
-        {t.estado === 'cerrado' && !correccion && permisos.apruebaTurnos && (
-          <details className="agregar panel-nuevo tr-aprobar">
-            <summary><span className="si-cerrado">Aprobar turno</span><span className="si-abierto"><strong>¿Aprobar el turno?</strong>
-              <span>{corrigeHasta != null && corrigeHasta > Date.now()
-                ? `La línea puede corregir este turno hasta las ${horaBolivia(new Date(corrigeHasta).toISOString())}. Si aprueba ahora, ya no podrá corregirse.`
-                : 'La línea ya no puede corregir este turno. Después de aprobar, solo el administrador o gerencia pueden reabrirlo, con motivo.'}</span></span></summary>
-            <FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton="Sí, aprobar" cancelar>{null}</FormularioAccion>
-          </details>
-        )}
+        <div className="t3-ficha-acciones no-imprimir">
+          <BotonImprimir texto="Imprimir parte del turno" />
+          {correccion && (
+            <FormularioAccion accion={terminarCorreccion.bind(null, t.id)} boton="Terminar corrección" claseBoton="boton secundario">{null}</FormularioAccion>
+          )}
+        </div>
       </div>
+      {sp.imprimir === '1' && <AutoImprimir />}
+
+      {t.estado === 'cerrado' && !correccion && permisos.apruebaTurnos && (
+        <details className={`agregar panel-nuevo tr-aprobar t3-aprobar${dif.fuera ? ' fuera' : ''} no-imprimir`} id="aprobar" open={dif.fuera}>
+          <summary><span className="si-cerrado">Aprobar turno</span><span className="si-abierto"><strong>{dif.fuera ? 'Aprobar fuera de la tolerancia' : '¿Aprobar el turno?'}</strong>
+            <span>{dif.fuera
+              ? `La diferencia (${dif.diferenciaPct == null ? 'sin materia prima registrada' : pctSigno(dif.diferenciaPct)}) está fuera de la tolerancia de ±${limites.toleranciaPct.toLocaleString('es-BO')} %. Revise lo registrado y, para aprobar, escriba el motivo: quedará con su nombre.`
+              : corrigeHasta != null && corrigeHasta > Date.now()
+                ? `La línea puede corregir este turno hasta las ${horaBolivia(new Date(corrigeHasta).toISOString())}. Si aprueba ahora, ya no podrá corregirse.`
+                : 'La línea ya no puede corregir este turno. Después de aprobar, solo el administrador puede corregirlo, con motivo.'}</span></span></summary>
+          <FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton={dif.fuera ? 'Aprobar con motivo' : 'Sí, aprobar'} cancelar>
+            {dif.fuera ? <label>Motivo <Req /><textarea name="motivo" required minLength={5} rows={3} maxLength={300} placeholder="Ej. Merma de limpieza de silo registrada en el turno siguiente" /></label> : null}
+          </FormularioAccion>
+        </details>
+      )}
 
       {vencido && venc.fin != null && (
         <div role="alert" className="tr-sin-cerrar">
@@ -88,17 +115,28 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
       {correccion && (
         <div role="status" className="tn-correccion">
           <div>
-            <strong>Reabierto para corregir{t.reabierto_en ? ` · ${horaConDia(t.reabierto_en, t.fecha)}` : ''}{t.motivo_reapertura ? ` · «${t.motivo_reapertura}»` : ''}</strong>
+            <strong>En corrección{t.reabierto_en ? ` · ${horaConDia(t.reabierto_en, t.fecha)}` : ''}{t.motivo_reapertura ? ` · «${t.motivo_reapertura}»` : ''}</strong>
             <p>El turno sigue cerrado y la línea trabaja con normalidad. Hasta las {horaBolivia(t.correccion_hasta)} se pueden agregar o anular registros; después vuelve a «Por aprobar».</p>
           </div>
         </div>
       )}
 
-      <div className="rp-cifras">
+      {conMotivo && (
+        <div role="status" className="t3-con-motivo" id="aprobacion">
+          <strong>Aprobado con motivo · {t.aprobador?.nombre ?? 'Producción'}{t.aprobado_en ? ` · ${horaConDia(t.aprobado_en, t.fecha)}` : ''}</strong>
+          <p>«{t.motivo_aprobacion}»</p>
+        </div>
+      )}
+
+      <div className="rp-cifras t3-cifras-ficha">
+        <div><small>Diferencia</small>
+          <strong className={t.estado === 'abierto' ? undefined : dif.fuera ? 'rojo' : undefined}>{t.estado === 'abierto' ? 'Al cerrar' : dif.diferenciaPct == null ? 'Sin datos' : pctSigno(dif.diferenciaPct)}</strong>
+          <span>{t.estado === 'abierto' ? 'Se calcula al cerrar el turno' : `${kgTexto(dif.diferenciaKg)} · tolerancia ±${limites.toleranciaPct.toLocaleString('es-BO')} %`}</span></div>
         <div><small>Entró</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong><span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
         <div><small>Envasado</small><strong>{kgTexto(r.envasadoKg)}</strong><span>{[unidadesTexto(r), r.transferidoKg ? `subproducto a silo ${kgTexto(r.transferidoKg)}` : ''].filter(Boolean).join(' · ') || 'Sin envasado'}</span></div>
-        <div><small>Mermas</small><strong>{kgTexto(r.mermaKg + r.mermaEstimadaKg)}</strong><span>{kgTexto(r.mermaKg)} pesadas · {kgTexto(r.mermaEstimadaKg)} estimadas</span></div>
-        <div><small>Paradas</small><strong className={r.paradaMin ? 'oro' : undefined}>{r.paradaMin} min</strong><span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
+        <div><small>Mermas</small><strong className={mermaAlta ? 'rojo' : undefined}>{kgTexto(r.mermaKg + r.mermaEstimadaKg)}{merma != null ? ` · ${merma.toLocaleString('es-BO')} %` : ''}</strong>
+          <span>{mermaAlta ? `Más de ${limites.mermaAlertaPct.toLocaleString('es-BO')} %: revisar · ` : ''}{kgTexto(r.mermaKg)} pesadas · {kgTexto(r.mermaEstimadaKg)} estimadas</span></div>
+        <div><small>Paradas</small><strong className={r.paradaMin >= limites.paradaAmbarMin ? 'oro' : undefined}>{r.paradaMin} min</strong><span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
       </div>
 
       {balance && <TarjetaBalance b={balance} referencia="Referencia: el balance oficial es el del día." enCurso={t.estado === 'abierto'} eventos={r.eventos} />}
@@ -112,13 +150,28 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
               <div><dt>Abrió</dt><dd>{t.jefe_apertura?.nombre} · {horaConDia(t.abierto_en, t.fecha)}</dd></div>
               <div><dt>Cerró y entregó</dt><dd>{t.jefe_cierre ? `${t.jefe_cierre.nombre} · ${horaConDia(t.cerrado_en, t.fecha)}` : 'Sigue abierto'}</dd></div>
               {t.estado !== 'abierto' && <div><dt>Recibió</dt><dd>{t.jefe_recibio ? `${t.jefe_recibio.nombre}${t.recibido_en ? ` · ${horaConDia(t.recibido_en, t.fecha)}` : ''}` : 'Todavía nadie'}</dd></div>}
-              <div><dt>Aprobó</dt><dd>{t.aprobado_en ? `${t.aprobador?.nombre ?? 'Producción'} · ${horaConDia(t.aprobado_en, t.fecha)}` : '—'}</dd></div>
+              <div><dt>Aprobó</dt><dd>{t.aprobado_en ? `${t.aprobador?.nombre ?? 'Producción'} · ${horaConDia(t.aprobado_en, t.fecha)}${conMotivo ? ' · con motivo' : ''}` : '—'}</dd></div>
               {t.motivo_reapertura && <div><dt>Reabierto</dt><dd>{t.motivo_reapertura}{t.reabierto_en ? ` · ${horaConDia(t.reabierto_en, t.fecha)}` : ''}</dd></div>}
             </dl>
           </div>
           <div className="tarjeta">
             <h2>Novedades</h2>
             <p>{t.novedades ?? 'Sin novedades.'}</p>
+          </div>
+          <div className="tarjeta" id="historial">
+            <h2>Historial de cambios</h2>
+            <ol className="t3-historial">
+              <li><strong>Abierto</strong><span>{t.jefe_apertura?.nombre} · {horaConDia(t.abierto_en, t.fecha)}</span></li>
+              {t.cerrado_en && <li><strong>Cerrado</strong><span>{t.jefe_cierre?.nombre} · {horaConDia(t.cerrado_en, t.fecha)}</span></li>}
+              {historial.map((h) => (
+                <li key={h.id} className={h.accion === 'aprobado_con_motivo' || h.accion === 'corregir' ? 'con-motivo' : undefined}>
+                  <strong>{ACCION_HISTORIAL[h.accion] ?? h.accion}{h.diferencia_pct != null ? ` · diferencia ${pctSigno(Number(h.diferencia_pct))}` : ''}</strong>
+                  <span>{h.usuario?.nombre ?? 'Sistema'} · {horaConDia(h.creado_en, t.fecha)}</span>
+                  {h.motivo && <p>«{h.motivo}»</p>}
+                </li>
+              ))}
+              {historial.length === 0 && t.aprobado_en && <li><strong>Aprobado</strong><span>{t.aprobador?.nombre ?? 'Producción'} · {horaConDia(t.aprobado_en, t.fecha)}</span></li>}
+            </ol>
           </div>
           <div className="tarjeta">
             <h2>Energía</h2>
@@ -135,9 +188,9 @@ export default async function PaginaFichaTurno({ params }: { params: Promise<{ i
         </div>
         <aside className="rp-lateral">
           {permisos.reabreTurnos && t.estado !== 'abierto' && !correccion && (
-            <details className="agregar panel-nuevo">
-              <summary><span className="si-cerrado">Reabrir para corregir</span><span className="si-abierto"><strong>Reabrir para corregir</strong><span>El turno sigue cerrado (con su firma y su lectura final) y acepta registros 2 horas, sin parar la línea. Si estaba aprobado, vuelve a «Por aprobar».</span></span></summary>
-              <FormularioAccion accion={reabrirTurno.bind(null, t.id)} boton="Reabrir para corregir" claseBoton="boton secundario" cancelar>
+            <details className="agregar panel-nuevo no-imprimir" id="corregir" open={sp.corregir === '1'}>
+              <summary><span className="si-cerrado">Corregir</span><span className="si-abierto"><strong>Corregir el turno</strong><span>Solo el administrador. El turno sigue cerrado (con su firma y su lectura final) y acepta registros 2 horas, sin parar la línea. Si estaba aprobado, vuelve a «Por aprobar» al terminar la corrección.</span></span></summary>
+              <FormularioAccion accion={reabrirTurno.bind(null, t.id)} boton="Corregir (reabrir)" claseBoton="boton secundario" cancelar>
                 <label>Motivo <Req /><textarea name="motivo" required rows={3} maxLength={300} placeholder="Ej. Faltó registrar una merma" /></label>
               </FormularioAccion>
             </details>
