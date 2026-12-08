@@ -70,8 +70,8 @@ export async function GET(req: Request) {
   if (!d.esComercial) {
     hojas.push({
       nombre: 'Transportistas', titulo,
-      encabezado: ['Transportista', 'Viajes', 'Toneladas', 'Viaje mediana (h)', 'Señal GPS %', 'Viajes con señal baja', 'Con incidencias', 'Etapas del chofer', 'Etapas automáticas', 'Etapas de despacho'],
-      filas: fichasTransportistas(d.filas, d.metas.senal_pct / 100).map((t) => [t.nombre, t.viajes, redondear(t.toneladas, 2), redondear(t.duracionMediana),
+      encabezado: ['Transportista', 'Viajes', 'TN desde fábrica', 'TN desde transbordo', 'Viaje mediana (h)', 'Señal GPS %', 'Viajes con señal baja', 'Con incidencias', 'Etapas del chofer', 'Etapas automáticas', 'Etapas de despacho'],
+      filas: fichasTransportistas(d.filas, d.metas.senal_pct / 100).map((t) => [t.nombre, t.viajes, redondear(t.toneladas, 2), redondear(t.toneladasTransbordo, 2), redondear(t.duracionMediana),
         porcentaje(t.pctSenal), t.viajesSenalBaja, t.conIncidencias, t.etapasChofer, t.etapasSistema, t.etapasDespacho]),
     });
   }

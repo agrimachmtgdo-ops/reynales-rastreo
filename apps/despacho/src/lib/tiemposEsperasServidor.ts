@@ -1,6 +1,7 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { BLOQUE, SALIO, salidasDeFabrica } from './salidasServidor';
+import { todasLasFilas } from './paginar';
 import type { CamionTiempos } from './tiemposEsperas';
 
 type Uno<T> = T | T[] | null;
@@ -27,7 +28,7 @@ export async function cargarTiempos(desde: string, hasta: string): Promise<{ cam
 
   type FilaAsig = {
     id: string; mision_id: string; tramo: number | null; transportista_id: string;
-    llegada_fabrica: string | null; inicio_carga: string | null; fin_carga: string | null; llegada_destino?: string | null;
+    llegada_fabrica: string | null; inicio_carga: string | null; fin_carga: string | null; llegada_destino?: string | null; llegada_transbordo?: string | null;
     vehiculo: Uno<{ placa: string }>; transportista: Uno<{ razon_social: string }>;
     mision: Uno<{ codigo: string; cliente_id: string; cliente: Uno<{ razon_social: string }> }>;
   };
@@ -38,7 +39,7 @@ export async function cargarTiempos(desde: string, hasta: string): Promise<{ cam
   for (let i = 0; i < lista.length; i += BLOQUE) {
     const ids = lista.slice(i, i + BLOQUE);
     let r: { data: unknown[] | null; error: { message: string } | null } =
-      await supabase.from('asignaciones').select(`${camposBase}, llegada_destino`).in('mision_id', ids).neq('etapa', 'cancelado');
+      await supabase.from('asignaciones').select(`${camposBase}, llegada_destino, llegada_transbordo`).in('mision_id', ids).neq('etapa', 'cancelado');
     // Sin la migración de la entrega 3 todavía: se muestra todo menos la llegada a destino.
     if (r.error && /llegada_destino/.test(r.error.message)) {
       migracion = false;
@@ -53,10 +54,11 @@ export async function cargarTiempos(desde: string, hasta: string): Promise<{ cam
   const eventos = new Map<string, { etapa: string; ocurrido_en: string; frontera: string | null }[]>();
   const ids = visibles.map((a) => a.id);
   for (let i = 0; i < ids.length; i += BLOQUE) {
-    const { data, error } = await supabase.from('eventos').select('asignacion_id, etapa_nueva, ocurrido_en, detalle')
-      .in('asignacion_id', ids.slice(i, i + BLOQUE)).eq('tipo', 'cambio_etapa').order('ocurrido_en');
-    if (error) return { camiones: [], migracion, error: error.message };
-    for (const e of (data ?? []) as { asignacion_id: string; etapa_nueva: string | null; ocurrido_en: string; detalle: { frontera?: string } | null }[]) {
+    // En páginas: 200 camiones pueden tener más de 1.000 cambios de etapa (R1, QA-R8).
+    const { filas: data, error } = await todasLasFilas((d, h) => supabase.from('eventos').select('asignacion_id, etapa_nueva, ocurrido_en, detalle')
+      .in('asignacion_id', ids.slice(i, i + BLOQUE)).eq('tipo', 'cambio_etapa').order('ocurrido_en').order('id').range(d, h));
+    if (error) return { camiones: [], migracion, error };
+    for (const e of data as unknown as { asignacion_id: string; etapa_nueva: string | null; ocurrido_en: string; detalle: { frontera?: string } | null }[]) {
       if (!e.etapa_nueva) continue;
       eventos.set(e.asignacion_id, [...(eventos.get(e.asignacion_id) ?? []), { etapa: e.etapa_nueva, ocurrido_en: e.ocurrido_en, frontera: e.detalle?.frontera ?? null }]);
     }
@@ -67,7 +69,9 @@ export async function cargarTiempos(desde: string, hasta: string): Promise<{ cam
     const { data, error } = await supabase.from('pasos_frontera')
       .select('asignacion_id, canal, llegada_en, levante_en, salida_en, frontera:ubicaciones(nombre)')
       .in('asignacion_id', ids.slice(i, i + BLOQUE)).order('creado_en');
-    if (error) break;
+    // Sin la migración de aduana (entrega 5) no hay tabla: se sigue sin pasos. Otro error se muestra (R1, QA-R8).
+    if (error && /pasos_frontera/.test(error.message)) break;
+    if (error) return { camiones: [], migracion, error: error.message };
     for (const p of (data ?? []) as unknown as (Omit<PasoFrontera, 'frontera'> & { asignacion_id: string; frontera: Uno<{ nombre: string }> })[]) {
       // Un camión cruza una sola frontera en su tramo: se usa el primer paso registrado.
       if (!pasos.has(p.asignacion_id)) pasos.set(p.asignacion_id, { ...p, frontera: uno(p.frontera)?.nombre ?? null });
@@ -91,7 +95,8 @@ export async function cargarTiempos(desde: string, hasta: string): Promise<{ cam
         salida: primero(a.id, SALIO),
         llega_frontera: paso?.llegada_en ?? primero(a.id, ['en_frontera']), cruza_frontera: paso?.salida_en ?? primero(a.id, ['cruzo_frontera']),
         frontera: paso?.frontera ?? enFrontera?.frontera ?? null, canal: paso?.canal ?? null, levante: paso?.levante_en ?? null,
-        llegada_destino: a.llegada_destino ?? null, entrega: primero(a.id, ['entregado']),
+        // En un tramo intermedio, el viaje termina al llegar al transbordo (M3a), no al registrar la recepción (R1, QA-R5).
+        llegada_destino: a.llegada_destino ?? null, entrega: a.llegada_transbordo ?? primero(a.id, ['entregado']),
       };
     }),
   };

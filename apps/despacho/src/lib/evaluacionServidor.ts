@@ -78,7 +78,9 @@ async function cargarViajesYEntregas(desde: string, hasta: string): Promise<{ vi
   const idsEntrega = base.map((x) => x.c.id);
   for (let i = 0; i < idsEntrega.length; i += BLOQUE) {
     const { data, error: e } = await supabase.from('pruebas_entrega').select('asignacion_id, novedad, kg_despachados, kg_recibidos').in('asignacion_id', idsEntrega.slice(i, i + BLOQUE));
-    if (e) break; // Sin la prueba de entrega (migración sin aplicar), el indicador queda sin medir.
+    // Sin la prueba de entrega (migración sin aplicar), el indicador queda sin medir; otro error se muestra (R1, QA-R8).
+    if (e && /pruebas_entrega/.test(e.message)) break;
+    if (e) return { ...vacio, error: e.message };
     for (const p of (data ?? []) as { asignacion_id: string; novedad: string; kg_despachados: number | null; kg_recibidos: number }[]) pruebaDe.set(p.asignacion_id, p);
   }
   const entregas: EntregaServicio[] = base.map(({ f, c }) => {

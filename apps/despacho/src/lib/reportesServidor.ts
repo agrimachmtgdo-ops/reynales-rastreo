@@ -15,8 +15,10 @@ export async function cargarReporte(f: FiltrosReporte): Promise<{ filas: FilaRep
   const productoDe = new Map<string, { id: string | null; nombre: string | null }>();
   for (let i = 0; i < filas.length; i += 200) {
     const ids = filas.slice(i, i + 200).map((x) => x.id);
-    const { data: misiones } = await supabase.from('misiones')
+    const { data: misiones, error: errProd } = await supabase.from('misiones')
       .select('id, producto_id, tipo_carga, producto:productos(nombre, codigo)').in('id', ids);
+    // Sin el producto, el filtro por producto daría un reporte vacío sin aviso (R1, QA-R8).
+    if (errProd) return { filas: [], error: errProd.message };
     for (const m of (misiones ?? []) as unknown as { id: string; producto_id: string | null; tipo_carga: string | null; producto: { nombre: string; codigo: string | null } | null }[]) {
       productoDe.set(m.id, { id: m.producto_id, nombre: m.producto?.nombre ?? (m.tipo_carga ? `${m.tipo_carga} (sin catálogo)` : null) });
     }
@@ -37,7 +39,9 @@ export async function conFronteraRegistrada(filas: FilaReporte[]): Promise<FilaR
   const porMision = new Map<string, { llegada: string | null; salida: string | null }>();
   for (let i = 0; i < ids.length; i += 200) {
     const { data, error } = await supabase.from('pasos_frontera').select('asignacion_id, llegada_en, salida_en').in('asignacion_id', ids.slice(i, i + 200));
-    if (error) return filas;
+    // Sin la tabla de aduana (entrega 5) se usan las etapas. Otro error no se oculta (R1, QA-R8).
+    if (error && /pasos_frontera/.test(error.message)) return filas;
+    if (error) throw new Error(`No se pudo leer la aduana: ${error.message}`);
     for (const p of (data ?? []) as { asignacion_id: string; llegada_en: string | null; salida_en: string | null }[]) {
       const m = misionDe.get(p.asignacion_id)!;
       const x = porMision.get(m) ?? { llegada: null, salida: null };
