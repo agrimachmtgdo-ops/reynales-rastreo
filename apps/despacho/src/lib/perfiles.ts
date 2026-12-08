@@ -73,7 +73,7 @@ export interface Permisos {
   apruebaTurnos: boolean;
   /** Ve el balance de planta y el parte diario (T1a): administrador, producción o gerencia. */
   veBalance: boolean;
-  /** Reabre turnos y partes aprobados (T1a): administrador o gerencia. */
+  /** Corrige (reabre con motivo) un turno cerrado o aprobado: solo el administrador (Turnos v3). */
   reabreTurnos: boolean;
   /** Solo la tableta de planta: no ve el panel. */
   soloPlanta: boolean;
@@ -109,7 +109,7 @@ export function permisosDe(valor: unknown): Permisos {
     operaPlanta: esAdmin || tiene('produccion') || tiene('planta'),
     apruebaTurnos: esAdmin || tiene('produccion'),
     veBalance: esAdmin || tiene('produccion') || tiene('gerencia'),
-    reabreTurnos: esAdmin || tiene('gerencia'),
+    reabreTurnos: esAdmin, // Turnos v3: solo el administrador corrige un turno (reabre con motivo).
     soloPlanta: perfiles.length === 1 && tiene('planta'),
     vePendientes: esAdmin || tiene('gerencia'),
     apruebaAjustesLote: esAdmin || tiene('gerencia'),

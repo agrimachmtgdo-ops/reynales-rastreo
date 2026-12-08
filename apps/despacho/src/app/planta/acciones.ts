@@ -106,18 +106,24 @@ export async function registrarMuestra(turnoId: string, datos: { uid: string; pr
 }
 
 /** PRODUCCIÓN O ADMINISTRADOR: aprueba un turno cerrado. */
-export async function aprobarTurno(turnoId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
+export async function aprobarTurno(turnoId: string, _?: Resultado | null, f?: FormData): Promise<Resultado> {
+  // Turnos v3: fuera de la tolerancia, la base exige el motivo (queda quién aprobó y por qué).
+  const motivo = f ? texto(f, 'motivo') : null;
+  if (f?.has('motivo') && (!motivo || motivo.length < 5)) {
+    return { ok: false, mensaje: 'Escriba por qué aprueba un turno fuera de la tolerancia.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('aprobar_turno', { p_turno: turnoId });
+  const { error } = await supabase.rpc('aprobar_turno', { p_turno: turnoId, p_motivo: motivo ? motivo.slice(0, 300) : null });
   if (error) return errorBase(error);
   revalidatePath('/produccion/turnos');
-  return { ok: true, mensaje: 'Turno aprobado.' };
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  return { ok: true, mensaje: motivo ? 'Turno aprobado con motivo.' : 'Turno aprobado.' };
 }
 
-/** ADMINISTRADOR o GERENCIA: reabre un turno cerrado o aprobado para corregirlo 2 horas (T2a: sigue cerrado; la línea no se bloquea). */
+/** Turnos v3: solo el ADMINISTRADOR corrige (reabre con motivo) un turno cerrado o aprobado, 2 horas (sigue cerrado; la línea no se bloquea). */
 export async function reabrirTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const motivo = texto(f, 'motivo');
-  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba por qué se reabre el turno.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba por qué se corrige el turno.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('reabrir_turno', { p_turno: turnoId, p_motivo: motivo.slice(0, 300) });
   if (error) return errorBase(error);
