@@ -105,8 +105,10 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270616000100_misiones_m1.sql ]] && continue
   [[ "$f" == *20270618000100_misiones_m2.sql ]] && continue
   [[ "$f" == *20270619000100_misiones_m3a.sql ]] && continue
+  [[ "$f" == *20270620000100_whatsapp_avisos_confiables.sql ]] && continue
   [[ "$f" == *20270623000100_pedidos_desde_cotizacion.sql ]] && continue
-  [[ "$f" == *20270624000100_pedidos_calendario.sql ]] && continue
+  [[ "$f" == *20270624000100_whatsapp_bandeja_v3.sql ]] && continue
+  [[ "$f" == *20270625000100_pedidos_calendario.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
@@ -1392,6 +1394,13 @@ echo "→ ida y vuelta de la reversión de la Entrega M3a de Misiones"
 "${PSQL[@]}" -d "$DB" -f revertir/20270619000100_misiones_m3a.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.registrar_recepcion_despacho') is null and to_regproc('public.chofer_llegue_transbordo') is null and to_regproc('public.registrar_recepcion_transbordo') is null and not exists (select 1 from information_schema.columns where column_name in ('llegada_transbordo', 'precinto_estado', 'conforme_chofer')) and position('marque la novedad' in (select prosrc from pg_proc where proname = 'operador_registrar_recepcion')) > 0 and position('es_ultimo_tramo' in (select prosrc from pg_proc where proname = 'marcar_etapa_chofer')) = 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270619000100_misiones_m3a.sql
+echo "→ WhatsApp avisos confiables (entrega 1)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270620000100_whatsapp_avisos_confiables.sql
+"${PSQL[@]}" -d "$DB" -f tests/261_whatsapp_avisos_confiables.sql
+echo "→ ida y vuelta de la reversión de la entrega 1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270620000100_whatsapp_avisos_confiables.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_ia_vigilar') is null and not exists (select 1 from public.alarma_tipos where tipo = 'whatsapp_ia_fallos') and pg_get_functiondef('public.alarmas_encolar_push'::regproc) not like '%wa_ia_vigilar%'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270620000100_whatsapp_avisos_confiables.sql
 echo "→ Nuevo pedido · paso 2 (desde la cotización, presentación, vincular)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270623000100_pedidos_desde_cotizacion.sql
 "${PSQL[@]}" -d "$DB" -f tests/263_pedidos_desde_cotizacion.sql
@@ -1399,11 +1408,18 @@ echo "→ ida y vuelta de la reversión del paso 2 de Nuevo pedido"
 "${PSQL[@]}" -d "$DB" -f revertir/20270623000100_pedidos_desde_cotizacion.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.vincular_pedido_cotizacion') is null and to_regproc('public.presentacion_codigo') is null and to_regprocedure('public.generar_pedido_cotizacion(uuid)') is not null and to_regprocedure('public.generar_pedido_cotizacion(uuid,date)') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'presentacion') and has_function_privilege('authenticated', 'public.generar_pedido_cotizacion(uuid)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270623000100_pedidos_desde_cotizacion.sql
+echo "→ WhatsApp bandeja v3 (sin dueño a la hora, chats de prueba)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_whatsapp_bandeja_v3.sql
+"${PSQL[@]}" -d "$DB" -f tests/264_whatsapp_bandeja_v3.sql
+echo "→ ida y vuelta de la reversión de la bandeja v3"
+"${PSQL[@]}" -d "$DB" -f revertir/20270624000100_whatsapp_bandeja_v3.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_es_prueba') is null and (select valor #>> '{}' from public.configuracion where clave = 'whatsapp_escalar_min') = '30' and position('wa_suplente_del_dia' in pg_get_functiondef('public.wa_escalada_destinos(uuid,numeric,timestamptz)'::regprocedure)) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_whatsapp_bandeja_v3.sql
 echo "→ Nuevo pedido · paso 3 (feriados por país, días de recepción, días de viaje, plazo)"
-"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_pedidos_calendario.sql
-"${PSQL[@]}" -d "$DB" -f tests/264_pedidos_calendario.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270625000100_pedidos_calendario.sql
+"${PSQL[@]}" -d "$DB" -f tests/265_pedidos_calendario.sql
 echo "→ ida y vuelta de la reversión del paso 3 de Nuevo pedido"
-"${PSQL[@]}" -d "$DB" -f revertir/20270624000100_pedidos_calendario.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270625000100_pedidos_calendario.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.plazo_pedido') is null and to_regprocedure('public.fijar_feriado(date,text,boolean)') is not null and not exists (select 1 from information_schema.columns where (table_name, column_name) in (('feriados','pais'),('clientes','dias_recepcion'),('rutas','dias_transito'))) and position('pais' in (select prosrc from pg_proc where proname = 'sumar_dias_habiles')) = 0 and has_function_privilege('authenticated', 'public.fijar_feriado(date,text,boolean)', 'execute')" | grep -qx t
-"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_pedidos_calendario.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270625000100_pedidos_calendario.sql
 echo "✔ Todas las pruebas pasaron"

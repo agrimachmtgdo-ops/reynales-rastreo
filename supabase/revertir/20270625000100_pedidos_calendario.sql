@@ -1,4 +1,4 @@
--- Revierte 20270624000100_pedidos_calendario (Nuevo pedido · paso 3).
+-- Revierte 20270625000100_pedidos_calendario (Nuevo pedido · paso 3).
 -- Se pierden: los días de recepción de cada cliente, los días de viaje anotados en las rutas y los feriados de otros países.
 begin;
 
