@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import BotonCopiar from '@/componentes/BotonCopiar';
 import { TIPOS_CONTACTO, cuentaMeta, dolares, fechaLaPaz, horaLaPaz, tramosDe, type EstadoAnalisis } from '@/lib/whatsapp';
 import ActivarAvisos from '../../../pendientes/ActivarAvisos';
 import { avisoPrueba, configurarAnalisis, guardarAvisos, guardarCambioTurno, guardarReglas, guardarRespuesta, leerPlantillas, quitarCambioTurno } from '../acciones';
@@ -58,6 +59,7 @@ export default async function PaginaReglas() {
   const ausencias = (ausData ?? []) as { usuario_id: string; desde: string }[];
   const respuestas = (respData ?? []) as Respuesta[];
   const fueraActivo = conf.whatsapp_fuera_horario_activo === true;
+  const fueraTexto = typeof conf.whatsapp_fuera_horario === 'string' ? conf.whatsapp_fuera_horario : '';
   const sel = (name: string, valor: string | null | undefined, vacio: string) => (
     <select name={name} defaultValue={valor ?? ''} disabled={!edita}>
       <option value="">{vacio}</option>
@@ -112,9 +114,9 @@ export default async function PaginaReglas() {
             <section className="tarjeta">
               <h2>Alertas por tiempo sin responder</h2>
               <label className="wa-fila-min"><input type="number" name="aviso" min={5} max={120} defaultValue={Number(conf.whatsapp_alerta_min ?? 15)} disabled={!edita} /> min: aviso a quien atiende la conversación</label>
-              <label className="wa-fila-min oro"><input type="number" name="escalar" min={10} max={240} defaultValue={Number(conf.whatsapp_escalar_min ?? 30)} disabled={!edita} /> min: pasa a la suplente del día (la pareja de turno)</label>
-              <label className="wa-fila-min">El doble de minutos: después pasa a {sel('escalar_a', typeof conf.whatsapp_escalar_a === 'string' ? conf.whatsapp_escalar_a : null, 'Elegir…')}</label>
-              <p className="wa-nota-gris">La bandeja y el celular usan esta misma regla. Si no hay suplente ese día, pasa directo a la persona elegida.</p>
+              <label className="wa-fila-min oro"><input type="number" name="escalar" min={10} max={240} defaultValue={Number(conf.whatsapp_escalar_min ?? 60)} disabled={!edita} /> min: queda «Sin dueño» y se avisa a la encargada de turno; cualquiera puede tomarla</label>
+              <label className="wa-fila-min">Si la dueña es la encargada, se avisa a {sel('escalar_a', typeof conf.whatsapp_escalar_a === 'string' ? conf.whatsapp_escalar_a : null, 'Elegir…')}</label>
+              <p className="wa-nota-gris">La bandeja, las cifras y el celular usan esta misma regla: ámbar desde el aviso, rojo y sin dueño desde la hora. Los chats de prueba no cuentan.</p>
               <p className="wa-ayuda">El reloj solo corre en horario de atención. Un mensaje del sábado a las 13:00 empieza a contar el lunes a las 8:00; uno de las 12:30 empieza a las 14:00.</p>
             </section>
 
@@ -123,9 +125,19 @@ export default async function PaginaReglas() {
                 Mensaje fuera de horario
                 <label className="wa-interruptor"><input type="checkbox" name="fuera_activo" value="si" defaultChecked={fueraActivo} disabled={!edita} /> <span>{fueraActivo ? 'Encendido' : 'Apagado'}</span></label>
               </h2>
-              <textarea name="fuera_texto" rows={5} maxLength={1000} defaultValue={String(conf.whatsapp_fuera_horario ?? '')} disabled={!edita} aria-label="Mensaje fuera de horario" />
+              {/* Entrega 2: el texto se arma solo con el horario de la izquierda; la IA lee ese mismo horario. */}
+              <p className="wa-ayuda">Se arma solo con el horario de la izquierda: si cambia el horario y guarda, el texto cambia también.</p>
+              <div className="wa-texto-automatico" aria-label="Mensaje fuera de horario">{fueraTexto || 'Cargue el horario para armar el mensaje.'}</div>
+              <p className="wa-texto-verde">✓ La IA lee este mismo horario: si lo cambia aquí, ella también.</p>
               <p className="wa-ayuda">Se envía una sola vez por conversación cada 12 horas. No cuenta como respuesta.</p>
+              {fueraTexto && (
+                <div className="wa-tarea-suya">
+                  <span>Tarea suya (2 min): pegue este mismo texto en el mensaje de ausencia de la app WhatsApp Business del celular.</span>
+                  <BotonCopiar texto={fueraTexto} etiqueta="Copiar texto" />
+                </div>
+              )}
               <p className="wa-nota-rojo">Apague el mensaje de ausencia de la app WhatsApp Business del celular el mismo día que encienda este, para que el cliente no reciba dos.</p>
+              <p className="wa-nota-oro">Abra la app WhatsApp Business del celular al menos cada 13 días: si pasan 14 sin abrirla, el panel pierde la conexión.</p>
             </section>
           </div>
         </div>
@@ -243,9 +255,15 @@ function TarjetaAnalisis({ a }: { a: EstadoAnalisis }) {
       <p className="wa-ayuda">Cada mensaje que llega, de día o de noche, se lee y se clasifica: resumen, qué quiere, prioridad, tipo de contacto y datos para cotizar. La IA nunca responde al cliente: responden las personas.</p>
       {a.apagado_motivo === 'limite' && <p className="wa-nota-rojo">Se apagó solo al llegar al límite de gasto del mes. Suba el límite para volver a encender, o se encenderá solo el día 1.</p>}
       <div className="wa-gasto">
-        <div className="wa-gasto-linea"><span>Gasto de {mes}</span><strong>{dolares(gasto)} de {dolares(limite)}</strong></div>
+        {a.gasto_audios != null && (
+          <>
+            <div className="wa-gasto-linea"><span>Análisis (Claude)</span><span>{dolares(Number(a.gasto_analisis ?? gasto - Number(a.gasto_audios)))}</span></div>
+            <div className="wa-gasto-linea"><span>Audios (OpenAI)</span><span>{dolares(Number(a.gasto_audios))}</span></div>
+          </>
+        )}
+        <div className="wa-gasto-linea"><span>Total de {mes}</span><strong>{dolares(gasto)} de {dolares(limite)}</strong></div>
         <div className="wa-gasto-barra" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${pct}%` }} className={pct >= 80 ? 'alto' : undefined} /></div>
-        <small>Al 80 % avisa; al llegar al límite se apaga solo, suena una alarma y el día 1 vuelve a encenderse.</small>
+        <small>El límite cuenta análisis y audios. Al 80 % avisa; al llegar al límite se apaga solo, suena una alarma y el día 1 vuelve a encenderse.</small>
       </div>
       <dl className="wa-analisis-cifras">
         <dt>Analizados hoy</dt><dd>{a.analizados_hoy}</dd>
@@ -254,7 +272,10 @@ function TarjetaAnalisis({ a }: { a: EstadoAnalisis }) {
         <dt>Modelo</dt><dd>{a.modelo === 'claude-opus-5-5' ? 'Claude Opus 5.5' : a.modelo ?? '—'}</dd>
       </dl>
       {sugerir && <p className="wa-nota-oro">Tipo de contacto: solo sugerir hasta el {sugerir} (un clic para confirmar). Después se pone solo cuando la IA está muy segura; «Cliente» siempre lo confirma una persona.</p>}
-      {a.errores_hoy > 0 && <p className="wa-nota-gris">{a.errores_hoy} error{a.errores_hoy === 1 ? '' : 'es'} hoy (se reintenta solo){a.ultimo_error ? `: ${a.ultimo_error}` : '.'}</p>}
+      {a.errores_hoy > 0 && <p className="wa-nota-gris">{a.errores_hoy} error{a.errores_hoy === 1 ? '' : 'es'} hoy (se reintenta solo hasta 3 veces){a.ultimo_error ? `: ${a.ultimo_error}` : '.'}</p>}
+      {Number(a.sin_analizar ?? 0) > 0 && (
+        <p className="wa-nota-rojo">{a.sin_analizar} conversación{a.sin_analizar === 1 ? '' : 'es'} con mensajes sin analizar (la IA falló 3 veces). En la bandeja figuran como «Sin analizar», con el botón Reintentar.</p>
+      )}
       {a.puede_configurar && (
         <fieldset className="wa-elegir-estado">
           <legend>¿Analizar los mensajes?</legend>
@@ -336,11 +357,11 @@ function TarjetaAvisos({ a, vapid, silencio, edita, analisis, nombre }: {
             : edita ? <FormularioAccion accion={guardarAvisos} boton="Guardar quién recibe">{lista}</FormularioAccion> : lista}
         </div>
         <div>
-          <h3>2. Escalada en horario (una sola regla)</h3>
+          <h3>2. Sin dueño en horario (una sola regla)</h3>
           <ol className="wa-escalada-pasos">
             <li><strong>Llega el mensaje</strong><span>Avisa a quien atiende la conversación.</span></li>
-            <li><strong>Sin respuesta en {esc} min → suplente del día</strong><span>La pareja de turno de ese día (si atiende el responsable, el respaldo, y al revés).</span></li>
-            <li><strong>{esc} min más sin respuesta → {primerNombreDe(nombre(a.final))}</strong><span>Solo cuentan minutos de horario.</span></li>
+            <li><strong>Sin respuesta en {esc} min → Sin dueño</strong><span>Se avisa a la encargada de turno y cualquiera puede tomarla.</span></li>
+            <li><strong>Si la dueña es la encargada → {primerNombreDe(nombre(a.final))}</strong><span>Solo cuentan minutos de horario.</span></li>
           </ol>
           <p className="wa-ayuda">La bandeja y el celular usan esta misma regla. Los minutos y «Después pasa a» se cambian arriba, en «Alertas por tiempo sin responder».</p>
         </div>
