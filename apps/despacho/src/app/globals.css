@@ -8200,3 +8200,12 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
 .t3-historial li.con-motivo { border-left-color: #e2a900; }
 .t3-historial span { font-size: 13px; color: var(--gris); }
 .t3-historial p { margin: 2px 0 0; font-size: 13.5px; }
+
+/* WhatsApp · Entrega 2 «limpieza»: texto automático, tarea de copiar y mensajes sin analizar. */
+.wa-texto-automatico { padding: 10px 12px; border: 1px solid var(--verde-borde); border-radius: 8px; background: var(--verde-suave); color: var(--cafe); font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.wa-tarea-suya { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; background: var(--ambar-suave); border: 1px solid var(--ambar-borde); color: var(--cafe); font-size: 13px; }
+.wa-tarea-suya span { flex: 1 1 220px; }
+.wa-sin-analizar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 16px 0; padding: 10px 12px; border: 1px solid var(--rojo-borde); border-radius: 8px; background: var(--rojo-suave); }
+.wa-sin-analizar > div { display: flex; flex-direction: column; gap: 2px; flex: 1 1 240px; color: var(--cafe); font-size: 14px; }
+.wa-sin-analizar > div span { color: var(--rojo); font-size: 13px; }
+.wa-sin-analizar-form { display: flex; align-items: center; gap: 8px; }
