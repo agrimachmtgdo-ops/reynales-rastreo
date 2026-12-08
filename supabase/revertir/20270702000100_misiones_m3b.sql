@@ -1,4 +1,4 @@
--- Reversión de 20270624000100_misiones_m3b.sql: quita «Cambiar chofer» y «Pasar la carga a otro camión».
+-- Reversión de 20270702000100_misiones_m3b.sql: quita «Cambiar chofer» y «Pasar la carga a otro camión».
 -- Los cambios ya hechos quedan en los camiones (chofer, placa y precinto nuevos); se pierde solo su historial.
 begin;
 

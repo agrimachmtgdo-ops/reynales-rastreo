@@ -5,7 +5,7 @@
 --        tocan): «Cambiar chofer» (relevo, mismo camión y empresa) o «Pasar la carga a otro camión» (avería),
 --        con motivo, el precinto nuevo y el historial de cambios. El código anterior se revoca; el teléfono del
 --        chofer reemplazado envía lo que guardó hasta el momento del cambio y la app le avisa.
--- No cambia ni borra datos existentes. Reversión: supabase/revertir/20270624000100_misiones_m3b.sql
+-- No cambia ni borra datos existentes. Reversión: supabase/revertir/20270702000100_misiones_m3b.sql
 begin;
 
 create table if not exists public.cambios_camion (
