@@ -1,5 +1,6 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { todasLasFilas } from './paginar';
 import { COLUMNAS_DESPACHO, type CamionDespacho } from './pedidos';
 import type { EnvioCartera, PedidoCartera } from './cartera';
 import { tramosPlaneados } from './tramosPlaneados';
@@ -36,10 +37,11 @@ export async function cargarCartera(filtro: { cliente?: string; producto?: strin
   const idsEnvio = filas.flatMap((p) => p.envios.map((e) => e.id));
   const camiones = new Map<string, CamionDespacho[]>();
   for (let i = 0; i < idsEnvio.length; i += 200) {
-    const { data: cam, error: errCam } = await supabase.from('asignaciones')
-      .select(`${COLUMNAS_DESPACHO}, mision:misiones!inner(envio_id)`).in('mision.envio_id', idsEnvio.slice(i, i + 200));
-    if (errCam) return { pedidos: [], borradores: 0, error: errCam.message };
-    for (const c of (cam ?? []) as unknown as (CamionDespacho & { mision: { envio_id: string } | null })[]) {
+    // En páginas: 200 envíos pueden tener más de 1.000 camiones (R1, QA-R8).
+    const { filas: cam, error: errCam } = await todasLasFilas((d, h) => supabase.from('asignaciones')
+      .select(`${COLUMNAS_DESPACHO}, mision:misiones!inner(envio_id)`).in('mision.envio_id', idsEnvio.slice(i, i + 200)).order('id').range(d, h));
+    if (errCam) return { pedidos: [], borradores: 0, error: errCam };
+    for (const c of cam as unknown as (CamionDespacho & { mision: { envio_id: string } | null })[]) {
       const k = c.mision?.envio_id;
       if (k) {
         const { mision: _m, ...camion } = c;

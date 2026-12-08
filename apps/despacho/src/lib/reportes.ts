@@ -236,7 +236,10 @@ export interface FichaTransportista {
   id: string;
   nombre: string;
   viajes: number;
+  /** Toneladas que sacó de fábrica (tramo 1). */
   toneladas: number;
+  /** Toneladas que llevó desde el transbordo (tramo 2 o más). Se muestran aparte para no contar dos veces la misma carga. */
+  toneladasTransbordo: number;
   duracionMediana: number | null;
   conIncidencias: number;
   pctSenal: number | null;
@@ -256,12 +259,13 @@ export function fichasTransportistas(filas: FilaReporte[], senalMinima = SENAL_M
   for (const f of filas) {
     for (const c of f.camiones) {
       const x = mapa.get(c.transportista_id) ?? {
-        id: c.transportista_id, nombre: c.transportista, viajes: 0, toneladas: 0, duracionMediana: null, conIncidencias: 0,
+        id: c.transportista_id, nombre: c.transportista, viajes: 0, toneladas: 0, toneladasTransbordo: 0, duracionMediana: null, conIncidencias: 0,
         pctSenal: null, horasSinSenal: 0, viajesSenalBaja: 0, etapasChofer: 0, etapasSistema: 0, etapasDespacho: 0,
         minViaje: 0, minSin: 0, duraciones: [], misionesInc: new Set<string>(),
       };
       x.viajes++;
-      x.toneladas += Number(c.toneladas) || 0;
+      if (c.tramo > 1) x.toneladasTransbordo += Number(c.toneladas) || 0;
+      else x.toneladas += Number(c.toneladas) || 0;
       if (c.minutos_viaje) {
         x.minViaje += Number(c.minutos_viaje);
         x.minSin += Number(c.minutos_sin_senal) || 0;
