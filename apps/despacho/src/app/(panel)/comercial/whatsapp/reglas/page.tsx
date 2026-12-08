@@ -112,9 +112,9 @@ export default async function PaginaReglas() {
             <section className="tarjeta">
               <h2>Alertas por tiempo sin responder</h2>
               <label className="wa-fila-min"><input type="number" name="aviso" min={5} max={120} defaultValue={Number(conf.whatsapp_alerta_min ?? 15)} disabled={!edita} /> min: aviso a quien atiende la conversación</label>
-              <label className="wa-fila-min oro"><input type="number" name="escalar" min={10} max={240} defaultValue={Number(conf.whatsapp_escalar_min ?? 30)} disabled={!edita} /> min: pasa a la suplente del día (la pareja de turno)</label>
-              <label className="wa-fila-min">El doble de minutos: después pasa a {sel('escalar_a', typeof conf.whatsapp_escalar_a === 'string' ? conf.whatsapp_escalar_a : null, 'Elegir…')}</label>
-              <p className="wa-nota-gris">La bandeja y el celular usan esta misma regla. Si no hay suplente ese día, pasa directo a la persona elegida.</p>
+              <label className="wa-fila-min oro"><input type="number" name="escalar" min={10} max={240} defaultValue={Number(conf.whatsapp_escalar_min ?? 60)} disabled={!edita} /> min: queda «Sin dueño» y se avisa a la encargada de turno; cualquiera puede tomarla</label>
+              <label className="wa-fila-min">Si la dueña es la encargada, se avisa a {sel('escalar_a', typeof conf.whatsapp_escalar_a === 'string' ? conf.whatsapp_escalar_a : null, 'Elegir…')}</label>
+              <p className="wa-nota-gris">La bandeja, las cifras y el celular usan esta misma regla: ámbar desde el aviso, rojo y sin dueño desde la hora. Los chats de prueba no cuentan.</p>
               <p className="wa-ayuda">El reloj solo corre en horario de atención. Un mensaje del sábado a las 13:00 empieza a contar el lunes a las 8:00; uno de las 12:30 empieza a las 14:00.</p>
             </section>
 
@@ -336,11 +336,11 @@ function TarjetaAvisos({ a, vapid, silencio, edita, analisis, nombre }: {
             : edita ? <FormularioAccion accion={guardarAvisos} boton="Guardar quién recibe">{lista}</FormularioAccion> : lista}
         </div>
         <div>
-          <h3>2. Escalada en horario (una sola regla)</h3>
+          <h3>2. Sin dueño en horario (una sola regla)</h3>
           <ol className="wa-escalada-pasos">
             <li><strong>Llega el mensaje</strong><span>Avisa a quien atiende la conversación.</span></li>
-            <li><strong>Sin respuesta en {esc} min → suplente del día</strong><span>La pareja de turno de ese día (si atiende el responsable, el respaldo, y al revés).</span></li>
-            <li><strong>{esc} min más sin respuesta → {primerNombreDe(nombre(a.final))}</strong><span>Solo cuentan minutos de horario.</span></li>
+            <li><strong>Sin respuesta en {esc} min → Sin dueño</strong><span>Se avisa a la encargada de turno y cualquiera puede tomarla.</span></li>
+            <li><strong>Si la dueña es la encargada → {primerNombreDe(nombre(a.final))}</strong><span>Solo cuentan minutos de horario.</span></li>
           </ol>
           <p className="wa-ayuda">La bandeja y el celular usan esta misma regla. Los minutos y «Después pasa a» se cambian arriba, en «Alertas por tiempo sin responder».</p>
         </div>

@@ -32,7 +32,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
       arriba={perfil?.activo && (permisos.vePrecios || permisos.vePendientes) ? (
         <>
           {permisos.vePendientes && <AvisosAlarmas />}
-          {permisos.vePrecios && <><AvisosWhatsApp usuario={user.sub} /><AvisosTareas usuario={user.sub} /></>}
+          {permisos.vePrecios && <><AvisosWhatsApp usuario={user.sub} conActivar={!permisos.vePendientes} /><AvisosTareas usuario={user.sub} /></>}
         </>
       ) : undefined}>
       {perfil?.activo ? (
