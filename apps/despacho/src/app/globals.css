@@ -8086,6 +8086,10 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
   .wa-cab2 .wa-cab-fila { margin-left: 0; }
   .alr-campana { flex-wrap: wrap; }
   .alr-campana-texto { white-space: normal; }
+/* ---- Reportes R1: filtros legibles en iPhone (16 px evita el zoom; 44 px para el dedo) ---- */
+@media (max-width: 900px) {
+  .filtros-reporte input, .filtros-reporte select,
+  .barra-filtros input, .barra-filtros select { font-size: 16px; min-height: 44px; }
 }
 /* ---------------------------------------------------------------------------
    Turnos v3 (diseño Subframe «Turnos - v3 lista con filtros (escritorio)»): prefijo t3-.
