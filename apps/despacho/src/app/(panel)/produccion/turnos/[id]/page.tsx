@@ -80,6 +80,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         </div>
         <div className="t3-ficha-acciones no-imprimir">
           <BotonImprimir texto="Imprimir parte del turno" />
+          {correccion && permisos.operaPlanta && <Link href={`/planta/${t.id}`} className="boton">Registrar corrección</Link>}
           {correccion && (
             <FormularioAccion accion={terminarCorreccion.bind(null, t.id)} boton="Terminar corrección" claseBoton="boton secundario">{null}</FormularioAccion>
           )}
@@ -116,7 +117,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         <div role="status" className="tn-correccion">
           <div>
             <strong>En corrección{t.reabierto_en ? ` · ${horaConDia(t.reabierto_en, t.fecha)}` : ''}{t.motivo_reapertura ? ` · «${t.motivo_reapertura}»` : ''}</strong>
-            <p>El turno sigue cerrado y la línea trabaja con normalidad. Hasta las {horaBolivia(t.correccion_hasta)} se pueden agregar o anular registros; después vuelve a «Por aprobar».</p>
+            <p>El turno sigue cerrado y la línea trabaja con normalidad. Hasta las {horaBolivia(t.correccion_hasta)} se pueden agregar o anular registros{permisos.operaPlanta ? <> en <Link href={`/planta/${t.id}`}>el registro del turno</Link></> : null}; después vuelve a «Por aprobar».</p>
           </div>
         </div>
       )}
