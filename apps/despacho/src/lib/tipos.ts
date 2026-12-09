@@ -54,6 +54,8 @@ export interface AsignacionEnVivo {
   demora_motivo?: string | null;
   demora_desde?: string | null;
   demora_hasta?: string | null;
+  /** Bloqueo de ruta registrado por despacho en el que está detenido (M3c): sus alarmas quedan en pausa. */
+  bloqueo_id?: string | null;
 }
 
 /** Motivos de «Avisar demora» en la app del chofer. */
