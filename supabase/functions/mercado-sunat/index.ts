@@ -1,7 +1,8 @@
 // Función de Supabase «mercado-sunat» (Precios → Mercado, M1).
 //
 // Lee los archivos semanales de importaciones de la SUNAT (Aduanet) y guarda solo las
-// subpartidas vigiladas de las aduanas elegidas (hoy 1208.10 y 1201.90 por Desaguadero),
+// subpartidas vigiladas de las aduanas elegidas (hoy 1208.10 y 1201.90; aduanas: «*» = todas, desde
+// Compradores F1a; antes solo Desaguadero 262),
 // con mercado_guardar_importaciones() y mercado_guardar_items()
 // (migración 20270405000100_mercado_sunat.sql).
 //
@@ -109,11 +110,12 @@ async function leerArchivo(supabase: Cliente, archivo: string, tipo: 'ma' | 'mb'
     guardadas += Number(data) || 0;
   };
 
+  const todasAduanas = aduanas.has('*');
   let cAduana: ReturnType<LectorDbf['campo']> | null = null;
   let cPartida: ReturnType<LectorDbf['campo']> | null = null;
   const dbf: LectorDbf = new LectorDbf((b, p) => {
     if (!cAduana) { cAduana = dbf.campo('CODI_ADUAN'); cPartida = dbf.campo('PART_NANDI'); }
-    if (!aduanas.has(texto(b, p, cAduana))) return;
+    if (!todasAduanas && !aduanas.has(texto(b, p, cAduana))) return;
     if (!subpartidas.has(texto(b, p, cPartida!))) return;
     const f = dbf.fila(b, p);
     lote.push(tipo === 'ma' ? filaImportacion(f) : filaItem(f));

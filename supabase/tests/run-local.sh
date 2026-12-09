@@ -78,6 +78,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270508000100_proforma_pdf_w4a.sql ]] && continue
   [[ "$f" == *20270509000100_proforma_whatsapp_w4b.sql ]] && continue
   [[ "$f" == *20270515000100_castigos_santa_cruz.sql ]] && continue
+  [[ "$f" == *20270705000100_compradores_f1a.sql ]] && continue
   [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
   [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
   [[ "$f" == *20270519000100_contrato_w5b.sql ]] && continue
@@ -1454,4 +1455,11 @@ echo "→ ida y vuelta de la reversión del paso 3 de Nuevo pedido"
 "${PSQL[@]}" -d "$DB" -f revertir/20270625000100_pedidos_calendario.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.plazo_pedido') is null and to_regprocedure('public.fijar_feriado(date,text,boolean)') is not null and not exists (select 1 from information_schema.columns where (table_name, column_name) in (('feriados','pais'),('clientes','dias_recepcion'),('rutas','dias_transito'))) and position('pais' in (select prosrc from pg_proc where proname = 'sumar_dias_habiles')) = 0 and has_function_privilege('authenticated', 'public.fijar_feriado(date,text,boolean)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270625000100_pedidos_calendario.sql
+echo "→ Comercial · Compradores del Perú F1a (todas las aduanas, lista, ficha, oportunidades)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270705000100_compradores_f1a.sql
+"${PSQL[@]}" -d "$DB" -f tests/272_compradores_f1a.sql
+echo "→ ida y vuelta de la reversión de Compradores F1a"
+"${PSQL[@]}" -d "$DB" -f revertir/20270705000100_compradores_f1a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.mercado_oportunidades') is null and to_regproc('public.mercado_compradores') is null and to_regproc('public.mercado_ruc') is null and (select valor #>> '{0}' from public.configuracion where clave = 'mercado_aduanas') = '262' and not exists (select 1 from public.mercado_importaciones where aduana <> '262') and position('aduana = ''262''' in pg_get_functiondef('public.mercado_resumen(integer)'::regprocedure)) = 0 and position('mercado_detectar' in pg_get_functiondef('public.mercado_terminar_carga_inicial()'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.mercado_resumen(integer)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270705000100_compradores_f1a.sql
 echo "✔ Todas las pruebas pasaron"
