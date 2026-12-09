@@ -8,6 +8,7 @@ const ICONOS: Record<string, React.ReactNode> = {
   tablero: <><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></>,
   pedidos: <><path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z" /><path d="M16 5h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2" /><path d="M9 12h6M9 16h4" /></>,
   programa: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
+  bloqueos: <><path d="M3 10h18v5H3z" /><path d="M7 10l-3 5M12 10l-3 5M17 10l-3 5M21 10l-3 5" /><path d="M5 15v4M19 15v4" /></>,
   misiones: <><path d="M3 7h11v9H3z" /><path d="M14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></>,
   almacen: <><path d="M3 9l9-5 9 5v11H3z" /><path d="M7 20v-7h10v7M7 16h10" /></>,
   lotes: <><path d="M12 3l8 4-8 4-8-4z" /><path d="M4 12l8 4 8-4" /><path d="M4 17l8 4 8-4" /></>,
@@ -37,6 +38,7 @@ const GRUPOS: Grupo[] = [
       { href: '/pedidos', texto: 'Pedidos', icono: 'pedidos' },
       { href: '/programa', texto: 'Programa de envíos', icono: 'programa' },
       { href: '/misiones', texto: 'Misiones', icono: 'misiones' },
+      { href: '/misiones/bloqueos', texto: 'Bloqueos de ruta', icono: 'bloqueos' },
     ],
   },
   {
@@ -94,6 +96,7 @@ function esActivo(ruta: string, href: string) {
   if ((href === '/produccion/turnos' || href === '/planta') && ruta.startsWith('/planta')) return true;
   // Cumplimiento es parte del Centro de reportes.
   if (href === '/produccion' && (ruta.startsWith('/produccion/recepciones') || ruta.startsWith('/produccion/turnos') || ruta.startsWith('/produccion/parte') || ruta.startsWith('/produccion/balance') || ruta.startsWith('/produccion/silos') || ruta.startsWith('/produccion/mantenimiento'))) return false;
+  if (href === '/misiones' && ruta.startsWith('/misiones/bloqueos')) return false;
   return href === '/' ? ruta === '/' : ruta.startsWith(href) || (href === '/reportes' && ruta.startsWith('/cumplimiento'));
 }
 

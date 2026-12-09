@@ -7,10 +7,12 @@ import { MINUTOS_DETENIDO, MINUTOS_SIN_CONTACTO } from '@/lib/tipos';
 import { CLAVE_MAPA_GOOGLE, type RutaMision } from '@/lib/mapa-google';
 import { fijarHorasSinContacto, fijarMinutosDetenido } from './misiones/acciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { conDesvios } from '@/lib/desvios';
+import { conBloqueos, conDesvios } from '@/lib/desvios';
 import AvisoPrecios from '@/componentes/AvisoPrecios';
 import { avisosPrecio, type PrecioRef } from '@/lib/precios';
 import { hoyLaPaz } from '@/lib/cotizaciones';
+import Link from 'next/link';
+import { horasEntre, textoCausa, textoHoras } from '@/lib/bloqueos';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,7 +46,13 @@ export default async function PaginaTablero() {
   }
 
   if (error) return <div className="mensaje-error">No se pudo cargar el tablero: {error.message}</div>;
-  const iniciales = await conDesvios(supabase, (data ?? []) as unknown as AsignacionEnVivo[]);
+  const iniciales = await conBloqueos(supabase, await conDesvios(supabase, (data ?? []) as unknown as AsignacionEnVivo[]));
+  // Bloqueos de ruta activos (M3c). Si la migración aún no está, no se muestra nada.
+  const { data: bloqueosActivos } = await supabase.from('bloqueos').select('id, lugar, causa, inicio').is('fin', null).order('inicio');
+  const detenidosPorBloqueo = new Map<string, number>();
+  for (const a of iniciales) {
+    if (a.bloqueo_id) detenidosPorBloqueo.set(a.bloqueo_id, (detenidosPorBloqueo.get(a.bloqueo_id) ?? 0) + 1);
+  }
 
   // Precios que vencen sin reemplazo y propuestas por aprobar: solo para quien fija precios.
   let avisoPrecios: React.ReactNode = null;
@@ -63,6 +71,19 @@ export default async function PaginaTablero() {
   return (
     <>
       {avisoPrecios}
+      {(bloqueosActivos ?? []).length > 0 && (
+        <div className="franja-bloqueos" role="status">
+          {(bloqueosActivos ?? []).map((b) => {
+            const n = detenidosPorBloqueo.get(b.id) ?? 0;
+            return (
+              <span key={b.id}>
+                <strong>Bloqueo en {b.lugar}</strong> · {textoCausa(b.causa)} · hace {textoHoras(horasEntre(b.inicio, null))} · {n === 1 ? '1 camión detenido' : `${n} camiones detenidos`}
+              </span>
+            );
+          })}
+          <Link className="boton secundario" href="/misiones/bloqueos">Ver bloqueos</Link>
+        </div>
+      )}
       <TableroEnVivo iniciales={iniciales} minDetenido={minDetenido} rutasIniciales={rutas} minSinContacto={minSinContacto} veAlertaRoja={permisos.veCostos} />
       {puedeEditar === true && (
         <details className="agregar tarjeta" style={{ marginTop: 16 }}>

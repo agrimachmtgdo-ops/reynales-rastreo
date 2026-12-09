@@ -108,6 +108,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270618000100_misiones_m2.sql ]] && continue
   [[ "$f" == *20270619000100_misiones_m3a.sql ]] && continue
   [[ "$f" == *20270702000100_misiones_m3b.sql ]] && continue
+  [[ "$f" == *20270710000100_misiones_m3c.sql ]] && continue
   [[ "$f" == *20270620000100_whatsapp_avisos_confiables.sql ]] && continue
   [[ "$f" == *20270623000100_pedidos_desde_cotizacion.sql ]] && continue
   [[ "$f" == *20270624000100_whatsapp_bandeja_v3.sql ]] && continue
@@ -1494,4 +1495,11 @@ echo "→ ida y vuelta de la reversión de Compradores F1a"
 "${PSQL[@]}" -d "$DB" -f revertir/20270705000100_compradores_f1a.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.mercado_oportunidades') is null and to_regproc('public.mercado_compradores') is null and to_regproc('public.mercado_ruc') is null and (select valor #>> '{0}' from public.configuracion where clave = 'mercado_aduanas') = '262' and not exists (select 1 from public.mercado_importaciones where aduana <> '262') and position('aduana = ''262''' in pg_get_functiondef('public.mercado_resumen(integer)'::regprocedure)) = 0 and position('mercado_detectar' in pg_get_functiondef('public.mercado_terminar_carga_inicial()'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.mercado_resumen(integer)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270705000100_compradores_f1a.sql
+echo "→ Misiones · Entrega M3c (bloqueos de ruta)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270710000100_misiones_m3c.sql
+"${PSQL[@]}" -d "$DB" -f tests/277_misiones_m3c.sql
+echo "→ ida y vuelta de la reversión de la Entrega M3c de Misiones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270710000100_misiones_m3c.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.bloqueos') is null and to_regproc('public.alarmas_fuentes_base') is null and to_regproc('public.alarmas_fuentes') is not null and position('bloqueo_id' in (select prosrc from pg_proc where proname = 'trg_alerta_desvio')) = 0 and position('bloqueo_id' in (select prosrc from pg_proc where proname = 'revisar_sin_contacto')) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270710000100_misiones_m3c.sql
 echo "✔ Todas las pruebas pasaron"

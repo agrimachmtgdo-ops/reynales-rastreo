@@ -8703,3 +8703,19 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
 .r2b-puntos input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .r2b-puntos label:has(input:checked) { border: 2px solid #00963f; background: #e6f5ec; color: #00692c; font-weight: 700; }
 .r2b-puntos label:has(input:focus-visible) { outline: 3px solid #e2a900; outline-offset: 2px; }
+/* Bloqueos de ruta (Misiones M3c) */
+.pagina-bloqueos section { margin-bottom: 20px; }
+.pagina-bloqueos h2 { font-size: 18px; margin: 18px 0 10px; }
+.tarjeta-bloqueo { border-left: 4px solid var(--oro-500, #E2A900); margin-bottom: 14px; }
+.tarjeta-bloqueo h3 { margin: 0 0 4px; font-size: 17px; }
+.tarjeta-bloqueo h4 { margin: 12px 0 4px; font-size: 15px; }
+.cabeza-bloqueo { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.aviso-bloqueo { border-left: 4px solid #c0392b; }
+.lista-simple li.resaltado { background: #fff7d6; border-radius: 6px; padding: 2px 6px; }
+details.en-linea { display: inline-block; margin-left: 8px; }
+.casillas { border: 0; padding: 0; margin: 8px 0; }
+.casillas legend { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.franja-bloqueos { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: #fff7d6; border: 1px solid #E2A900; border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 15px; }
+.franja-bloqueos strong { color: #5A371B; }
+.etiqueta.bloqueo { background: #fff1c2; color: #5A371B; border: 1px solid #E2A900; }
+.camion .etiqueta.bloqueo { display: inline-block; margin-top: 4px; align-self: flex-start; font-weight: 600; }
