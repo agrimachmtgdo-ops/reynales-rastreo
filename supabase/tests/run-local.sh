@@ -115,6 +115,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270628000100_reportes_r1.sql ]] && continue
   [[ "$f" == *20270706000100_reportes_r2a.sql ]] && continue
   [[ "$f" == *20270707000100_reportes_r2b.sql ]] && continue
+  [[ "$f" == *20270712000100_reportes_r3a.sql ]] && continue
   [[ "$f" == *20270625000100_pedidos_calendario.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270704000100_recepcion_bruto_75000.sql ]] && continue
@@ -1459,6 +1460,13 @@ echo "→ ida y vuelta de la reversión de Reportes R2b"
 "${PSQL[@]}" -d "$DB" -f revertir/20270707000100_reportes_r2b.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.causas_falla') is null and to_regproc('public.fijar_punto_medicion') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'punto_medicion') and position('punto_medicion' in (select prosrc from pg_proc where proname = 'reporte_cumplimiento')) = 0 and position('salida_camion' in (select prosrc from pg_proc where proname = 'reporte_cumplimiento')) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270707000100_reportes_r2b.sql
+echo "→ Reportes R3a (responsable de la novedad, llegada estimada al transbordo, costo por tramo)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270712000100_reportes_r3a.sql
+"${PSQL[@]}" -d "$DB" -f tests/279_reportes_r3a.sql
+echo "→ ida y vuelta de la reversión de Reportes R3a"
+"${PSQL[@]}" -d "$DB" -f revertir/20270712000100_reportes_r3a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.responsables_novedad') is null and to_regproc('public.novedades_entrega') is null and position('tramo_destino' in (select prosrc from pg_proc where proname = 'viajes_costos')) = 0 and position('ultimo_tramo' in (select prosrc from pg_proc where proname = 'trg_eta_al_salir')) > 0 and has_function_privilege('authenticated', 'public.viajes_costos(date,date,uuid,text)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270712000100_reportes_r3a.sql
 echo "→ Control de despacho · Entrega 1 (envío completo, dividir envío, solicitud automática)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270703000100_control_despacho_e1.sql
 "${PSQL[@]}" -d "$DB" -f tests/271_control_despacho_e1.sql
