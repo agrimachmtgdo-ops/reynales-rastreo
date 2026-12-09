@@ -1,4 +1,5 @@
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { textoDiasRecepcion } from '@/lib/nuevoPedido';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
@@ -155,6 +156,8 @@ export default async function PaginaCatalogos({
   const transportistas = (transportistasData ?? []) as { id: string; razon_social: string }[];
   // Ventana de recepción por cliente (entrega 6); no se muestra si falta la migración.
   const conVentana = pestana === 'clientes' && !(await supabase.from('clientes').select('ventana_desde').limit(1)).error;
+  // Días de recepción (Nuevo pedido · paso 3); no se muestran si falta la migración.
+  const conDias = pestana === 'clientes' && !(await supabase.from('clientes').select('dias_recepcion').limit(1)).error;
   const conDireccion = pestana === 'clientes' && !(await supabase.from('clientes').select('direccion').limit(1)).error;
   const hora = (f: Fila, k: string) => v(f, k)?.slice(0, 5);
   const comerciales = (comercialesData ?? []) as { id: string; nombre: string }[];
@@ -319,7 +322,7 @@ export default async function PaginaCatalogos({
 
   // ---- Campos de cada formulario (sirven para agregar y para editar) ----
   const campos: Record<Pestana, (f?: Fila) => React.ReactNode> = {
-    clientes: (f) => <CamposCliente f={f} conVentana={conVentana} conDireccion={conDireccion} comerciales={esAdmin ? comerciales : undefined} />,
+    clientes: (f) => <CamposCliente f={f} conVentana={conVentana} conDias={conDias} conDireccion={conDireccion} comerciales={esAdmin ? comerciales : undefined} />,
     transportistas: (f) => <CamposTransportista f={f} />,
     conductores: (f) => <CamposChofer f={f} transportistas={transportistas} />,
     vehiculos: (f) => <CamposVehiculo f={f} transportistas={transportistas} />,
@@ -384,7 +387,8 @@ export default async function PaginaCatalogos({
               </td>
               {conVentana && <td data-etiqueta="Recepción">{c.ventana_desde
                 ? <span className="chip-horario"><Icono d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" tamano={14} />{hora(c, 'ventana_desde')} – {hora(c, 'ventana_hasta')}</span>
-                : <span className="vacio">Todo el día</span>}</td>}
+                : <span className="vacio">Todo el día</span>}
+                {conDias && Array.isArray(c.dias_recepcion) && <span className="sub-celda">{textoDiasRecepcion(c.dias_recepcion as number[])}</span>}</td>}
               <td data-etiqueta="Documentos">{propios.length
                 ? <EtiquetasDocumentos docs={propios.map((r) => ({ nombre: TIPO_DOCUMENTO[r.documento] ?? r.documento, requerido: r.requerido }))} />
                 : <span className="vacio">Solo reglas generales</span>}</td>

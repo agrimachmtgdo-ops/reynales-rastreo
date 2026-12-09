@@ -8213,3 +8213,16 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
 .wa-sin-analizar > div { display: flex; flex-direction: column; gap: 2px; flex: 1 1 240px; color: var(--cafe); font-size: 14px; }
 .wa-sin-analizar > div span { color: var(--rojo); font-size: 13px; }
 .wa-sin-analizar-form { display: flex; align-items: center; gap: 8px; }
+/* Nuevo pedido · paso 3: plazo (llegada, último día de carga, feriados) */
+.aviso-plazo { margin: 4px 0 16px; padding: 10px 14px; border: 1px solid #e9c96a; border-radius: 8px; background: #fffbf0; color: #4a3a2c; font-size: 14.5px; }
+.aviso-plazo p { margin: 0; }
+.aviso-plazo p + p { margin-top: 6px; }
+.aviso-plazo .nota-plazo { font-size: 13px; color: var(--gris); }
+.aviso-plazo.plazo-ok { border-color: #b7dcc4; background: #f3faf5; }
+.aviso-plazo.plazo-no_alcanza { border-color: #f1b8b2; background: #fef3f2; color: #a12a1f; }
+.aviso-plazo.cargando { border-style: dashed; color: var(--gris); background: transparent; }
+.dias-recepcion { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 0; padding: 0; border: 0; }
+.dias-recepcion label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--borde); border-radius: 8px; font-weight: 500; cursor: pointer; }
+.dias-recepcion label:has(input:checked) { border-color: var(--verde-oscuro); background: #f3faf5; }
+.dias-viaje-ruta { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dias-viaje-ruta input { width: 4.5em; }

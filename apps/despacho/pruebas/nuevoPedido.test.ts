@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nombreCortoLugar, nombreLugar, pedidosParecidos, toneladasSinProgramar } from '../src/lib/nuevoPedido.ts';
+import { diaCorto, nivelPlazo, textoDiasRecepcion } from '../src/lib/nuevoPedido.ts';
 
 test('nombreLugar agrega el país sin repetirlo', () => {
   assert.equal(nombreLugar({ nombre: 'Desaguadero (Perú)', ciudad: 'Desaguadero', pais: 'PE' }), 'Desaguadero, Perú');
@@ -57,4 +58,17 @@ test('cotizacionesLibres: sin pedido vivo', () => {
     { ...base, id: '4', codigo: '141/26', pedidoEstado: null, lineas: [l(null), l('borrador')] },
   ];
   assert.deepEqual(cotizacionesLibres(lista).map((c) => c.codigo), ['138/26', '140/26']);
+});
+
+test('paso 3: semáforo del plazo y textos de días', () => {
+  const base = { hoy: '2026-12-07', fecha_limite: '2026-12-13', pais_destino: 'PE', destino: 'X', dias_recepcion: [1, 2, 3, 4, 5, 6],
+    llegada: '2026-12-12', limite_no_recibe: 'domingo', ruta: 'R', dias_transito: 4, transito_estimado: false, feriados: [] };
+  assert.equal(nivelPlazo({ ...base, ultimo_dia_carga: '2026-12-08', dias_carga: 2 }), 'justo');
+  assert.equal(nivelPlazo({ ...base, ultimo_dia_carga: '2026-12-11', dias_carga: 5 }), 'ok');
+  assert.equal(nivelPlazo({ ...base, ultimo_dia_carga: '2026-12-05', dias_carga: 0 }), 'no_alcanza');
+  assert.equal(nivelPlazo({ ...base, ultimo_dia_carga: null, dias_carga: null }), 'sin_ruta');
+  assert.equal(diaCorto('2026-12-12'), 'sáb 12 dic');
+  assert.equal(textoDiasRecepcion([1, 2, 3, 4, 5, 6]), 'lunes a sábado');
+  assert.equal(textoDiasRecepcion([1, 2, 3, 4, 5]), 'lunes a viernes');
+  assert.equal(textoDiasRecepcion([1, 3, 5]), 'lun, mié, vie');
 });
