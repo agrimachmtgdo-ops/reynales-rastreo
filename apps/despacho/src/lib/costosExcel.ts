@@ -14,9 +14,9 @@ const grupo = (nombre: string, primera: string, viajes: string, grupos: GrupoCos
 export function hojaCamiones(camiones: CamionCosto[], titulo: string[], nombre = 'Camiones'): Hoja {
   return {
     nombre, titulo,
-    encabezado: ['Misión', 'Tramo', 'Entrega', 'Cliente', 'Origen', 'Destino', 'Transportista', 'Placa', 'Toneladas', 'Tarifa',
+    encabezado: ['Misión', 'Tramo', 'Salida', 'Entrega', 'Cliente', 'Origen', 'Destino', 'Transportista', 'Placa', 'Toneladas', 'Tarifa',
       'Origen de la tarifa', 'Tarifa (Bs)', 'Ajuste', 'Ajuste (Bs)', 'Costo (Bs)', 'Referencia ($us)', 'T/C del viaje', 'Sin tarifa'],
-    filas: camiones.map((c) => [c.mision_codigo, c.tramo, fechaHora(c.entrega), c.cliente, c.origen, c.destino, c.transportista, c.placa,
+    filas: camiones.map((c) => [c.mision_codigo, c.tramo, fechaHora(c.salida), c.entrega ? fechaHora(c.entrega) : 'En camino', c.cliente, c.origen, c.destino, c.transportista, c.placa,
       r2(c.toneladas), textoTarifa(c), c.origen_tarifa === 'directo' ? 'Camión' : c.origen_tarifa === 'solicitud' ? 'Solicitud' : null,
       r2(c.costo_tarifa_bs), textoAjuste(c), r2(c.ajuste_bs), r2(c.costo_bs), r2(c.costo_usd), c.tipo_cambio ?? null, c.sin_tarifa]),
   };

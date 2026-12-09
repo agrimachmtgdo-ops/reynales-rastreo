@@ -3,44 +3,25 @@ import type { Etapa } from '@reynales/shared';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { todasLasFilas } from './paginar';
 import { presentacionSugerida } from './lotes';
+import { salidasDeFabrica } from './salidasServidor';
 import { aplicarFiltros, toneladasProgramadas, totales, type CamionDespacho, type EstadoDespacho, type FiltrosDespacho, type LineaCarga, type Opcion, type Programado } from './despachos';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 type Uno<T> = T | T[] | null;
 const uno = <T,>(v: Uno<T>): T | null => (Array.isArray(v) ? v[0] ?? null : v);
 
-/** Etapas que significan que el camión ya salió de planta. */
-const SALIO: Etapa[] = ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera', 'entregado'];
 const ORDEN: Record<Etapa, number> = { programado: 0, cargado: 1, en_ruta: 2, en_frontera: 3, cruzo_frontera: 4, entregado: 5, cancelado: -1 };
 const BLOQUE = 150;
 
-const sumarDia = (f: string) => new Date(Date.parse(`${f}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 const enBloques = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / BLOQUE) }, (_, i) => xs.slice(i * BLOQUE, (i + 1) * BLOQUE));
 
 /**
- * Salida de planta de cada camión del tramo 1 = su primer paso a «cargado» o más (hora de La Paz).
+ * Salida de planta de cada camión del tramo 1: la misma regla de todos los reportes (R2a, QA-R12):
+ * primer «en ruta» o posterior; si no hay, su «cargado». Hora de La Paz.
  * La base aplica la regla del comercial (solo sus clientes) en eventos, asignaciones, misiones y cargas.
  */
 async function salidas(supabase: Cliente, desde: string, hasta: string): Promise<{ salidas: Map<string, string>; error?: string }> {
-  const ini = `${desde}T00:00:00-04:00`;
-  const fin = `${sumarDia(hasta)}T00:00:00-04:00`;
-  const { filas, error } = await todasLasFilas((d, h) => supabase.from('eventos').select('id, asignacion_id, asignacion:asignaciones!inner(tramo)')
-    .eq('tipo', 'cambio_etapa').in('etapa_nueva', SALIO).eq('asignacion.tramo', 1)
-    .gte('ocurrido_en', ini).lt('ocurrido_en', fin).order('id').range(d, h));
-  if (error) return { salidas: new Map(), error };
-  const candidatos = [...new Set(filas.map((e) => e.asignacion_id as string))];
-  const primera = new Map<string, string>();
-  for (const ids of enBloques(candidatos)) {
-    const { filas: ev, error: e } = await todasLasFilas((d, h) => supabase.from('eventos').select('id, asignacion_id, ocurrido_en')
-      .eq('tipo', 'cambio_etapa').in('etapa_nueva', SALIO).in('asignacion_id', ids).order('id').range(d, h));
-    if (e) return { salidas: new Map(), error: e };
-    for (const x of ev as { asignacion_id: string; ocurrido_en: string }[]) {
-      const prev = primera.get(x.asignacion_id);
-      if (!prev || x.ocurrido_en < prev) primera.set(x.asignacion_id, x.ocurrido_en);
-    }
-  }
-  // Un camión que salió antes del rango y cambió de etapa dentro de él no se cuenta.
-  return { salidas: new Map([...primera].filter(([, s]) => Date.parse(s) >= Date.parse(ini) && Date.parse(s) < Date.parse(fin))) };
+  return salidasDeFabrica(supabase, desde, hasta);
 }
 
 type FilaAsignacion = {

@@ -1,6 +1,6 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { BLOQUE, SALIO, salidasDeFabrica } from './salidasServidor';
+import { BLOQUE, salidaDeEventos, salidasDeFabrica } from './salidasServidor';
 import { todasLasFilas } from './paginar';
 import type { CamionTiempos } from './tiemposEsperas';
 
@@ -92,7 +92,7 @@ export async function cargarTiempos(desde: string, hasta: string): Promise<{ cam
         transportista_id: a.transportista_id, transportista: uno(a.transportista)?.razon_social ?? '—', placa: uno(a.vehiculo)?.placa ?? '—',
         tramo: a.tramo ?? 1, ultimoTramo: (a.tramo ?? 1) === ultimoTramo.get(a.mision_id),
         llegada_fabrica: a.llegada_fabrica, inicio_carga: a.inicio_carga, fin_carga: a.fin_carga,
-        salida: primero(a.id, SALIO),
+        salida: salidaDeEventos(eventos.get(a.id) ?? []),
         llega_frontera: paso?.llegada_en ?? primero(a.id, ['en_frontera']), cruza_frontera: paso?.salida_en ?? primero(a.id, ['cruzo_frontera']),
         frontera: paso?.frontera ?? enFrontera?.frontera ?? null, canal: paso?.canal ?? null, levante: paso?.levante_en ?? null,
         // En un tramo intermedio, el viaje termina al llegar al transbordo (M3a), no al registrar la recepción (R1, QA-R5).

@@ -82,7 +82,7 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
     <>
       <NavReportes activa="costos" esComercial={permisos.soloClientesPropios} veCostos
         titulo="Costo del flete"
-        descripcion={<>Misiones entregadas entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}. Todo en bolivianos, como se pagan los fletes. Los $us son solo referencia, al tipo de cambio del día de cada viaje.</>}
+        descripcion={<>Camiones que salieron entre el {formatoFecha(filtros.desde)} y el {formatoFecha(filtros.hasta)}, entregados o en camino, igual que en «Viajes y costos». Todo en bolivianos, como se pagan los fletes. Los $us son solo referencia, al tipo de cambio del día de cada viaje.</>}
         acciones={<>
           {!datos.error && <a className="boton secundario" href={`/reportes/costos/exportar?${q.toString()}`}>Excel</a>}
           <BotonImprimir principal texto="Imprimir" />
@@ -108,7 +108,7 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
             {r.misiones > 0 && r.misiones < MINIMO_REPRESENTATIVO && (
               <p className="clave-aviso">Pocos datos todavía ({r.misiones} misiones): el costo por tonelada puede cambiar mucho con cada viaje.</p>
             )}
-            {r.camiones === 0 && <p>No hay misiones entregadas en este período.</p>}
+            {r.camiones === 0 && <p>No salieron camiones en este período.</p>}
           </>
         )}
       </section>
@@ -159,11 +159,11 @@ export default async function PaginaCostos({ searchParams }: { searchParams: Pro
         <section className="tarjeta">
           <h2 style={{ marginTop: 0 }}>Detalle por camión</h2>
           <div className="tabla-desplazable"><table className="tabla-tarjetas">
-            <thead><tr><th>Misión</th><th>Entrega</th><th>Ruta</th><th>Transportista</th><th>Placa</th><th className="numero">TN</th><th>Tarifa</th><th className="numero">Tarifa (Bs)</th><th>Ajuste</th><th className="numero">Costo (Bs)</th><th className="numero">Referencia ($us)</th></tr></thead>
+            <thead><tr><th>Misión</th><th>Salida</th><th>Ruta</th><th>Transportista</th><th>Placa</th><th className="numero">TN</th><th>Tarifa</th><th className="numero">Tarifa (Bs)</th><th>Ajuste</th><th className="numero">Costo (Bs)</th><th className="numero">Referencia ($us)</th></tr></thead>
             <tbody>{camiones.map((c) => (
               <tr key={c.asignacion_id}>
                 <td><Link href={`/misiones/${c.mision_id}`}>{c.mision_codigo}</Link>{c.ultimo_tramo > 1 && <span className="ayuda-campo" style={{ display: 'block' }}>tramo {c.tramo}</span>}</td>
-                <td data-etiqueta="Entrega">{fechaHoraBolivia(c.entrega)}</td>
+                <td data-etiqueta="Salida">{fechaHoraBolivia(c.salida)}{!c.entrega && <span className="ayuda-campo" style={{ display: 'block' }}>en camino</span>}</td>
                 <td data-etiqueta="Ruta">{c.origen} → {c.destino}</td>
                 <td data-etiqueta="Transportista">{c.transportista}</td>
                 <td data-etiqueta="Placa">{c.placa ?? '—'}</td>

@@ -21,6 +21,14 @@ export interface CamionReporte {
   etapas_chofer: number;
   etapas_sistema: number;
   etapas_despacho: number;
+  /** R2a: llegada estimada al salir (último tramo; null en viajes anteriores a R2a). */
+  eta_desde?: string | null;
+  eta_hasta?: string | null;
+  /** R2a: llegada real al destino (último tramo): llegada registrada o entrega, la primera. */
+  llegada?: string | null;
+  /** R2a: frontera de este camión (paso registrado o etapas). */
+  llega_frontera?: string | null;
+  cruza_frontera?: string | null;
 }
 
 export interface FilaReporte {
@@ -44,6 +52,8 @@ export interface FilaReporte {
   incidencias: number;
   motivos: string[];
   camiones: CamionReporte[];
+  /** R2a (QA-R10): misión creada fuera del Programa (sin envío). No cuenta en OTIF ni en Cartera. */
+  fuera_programa?: boolean;
   /** Se completan desde la misión (catálogo de productos). */
   producto_id?: string | null;
   producto?: string | null;
@@ -56,10 +66,14 @@ export interface FiltrosReporte {
   pais?: string;
   transportista?: string;
   producto?: string;
+  programa?: FiltroPrograma;
 }
 
-/** Meta de puntualidad (entregas a tiempo sobre las que tienen fecha comprometida). */
+/** Meta de «llegada contra lo estimado» (clave puntualidad_pct de Indicadores y metas). */
 export const META_PUNTUALIDAD = 0.9;
+
+/** R2a: qué misiones entran según «Programa»: todas, solo las del Programa o solo las de fuera. */
+export type FiltroPrograma = 'todas' | 'programa' | 'fuera';
 
 const DIA = 86_400_000;
 const fechaValida = (f?: string | null) => !!f && /^\d{4}-\d{2}-\d{2}$/.test(f) && !Number.isNaN(Date.parse(f));
@@ -95,7 +109,34 @@ export function leerFiltros(p: Record<string, string | string[] | undefined>): F
     cliente: uuidValido(t('cliente')) ? t('cliente') : undefined,
     transportista: uuidValido(t('transportista')) ? t('transportista') : undefined,
     producto: uuidValido(t('producto')) ? t('producto') : undefined,
+    programa: t('programa') === 'programa' || t('programa') === 'fuera' ? (t('programa') as FiltroPrograma) : undefined,
   };
+}
+
+/** R2a (QA-R10): aplica el filtro «Programa». */
+export function filtrarPrograma(filas: FilaReporte[], programa?: FiltroPrograma): FilaReporte[] {
+  if (programa === 'programa') return filas.filter((f) => !f.fuera_programa);
+  if (programa === 'fuera') return filas.filter((f) => f.fuera_programa);
+  return filas;
+}
+
+/**
+ * R2a (decisión 3): llegada contra lo estimado al salir. Compara la llegada real al destino de cada
+ * camión del último tramo con el extremo tardío de su llegada estimada, guardada al salir de fábrica
+ * (o del transbordo). null: la misión no tiene estimación (viajes anteriores a R2a o sin ruta).
+ */
+export function llegadaEstimada(f: FilaReporte): { dentro: boolean; horasTarde: number } | null {
+  const ultimo = Math.max(1, ...f.camiones.map((c) => c.tramo));
+  const con = f.camiones.filter((c) => c.tramo === ultimo && c.eta_hasta && c.llegada);
+  if (con.length === 0) return null;
+  const tarde = Math.max(0, ...con.map((c) => (Date.parse(c.llegada!) - Date.parse(c.eta_hasta!)) / 3_600_000));
+  return { dentro: tarde === 0, horasTarde: tarde };
+}
+
+/** R2a (LOG-R10): horas en frontera de cada camión que cruzó (no de la misión). */
+export function fronteraPorCamion(filas: FilaReporte[]): number[] {
+  return filas.flatMap((f) => f.camiones.map((c) => horasEntre(c.llega_frontera ?? null, c.cruza_frontera ?? null)))
+    .filter((h): h is number => h !== null);
 }
 
 /** El período anterior del mismo largo (para comparar: «+12 % vs. período anterior»). */
@@ -152,13 +193,18 @@ export interface Resumen {
   fronteraPeor10: number | null;
   conIncidencias: number;
   docsCompletos: number;
-  conCompromiso: number;
+  /** Misiones con llegada estimada al salir (R2a). */
+  conEstimada: number;
+  /** De ellas, las que llegaron dentro de lo estimado. */
   aTiempo: number;
+  /** Misiones fuera del Programa (R2a, QA-R10). */
+  fueraPrograma: number;
 }
 
 export function resumir(filas: FilaReporte[]): Resumen {
   const t = filas.map(tiempos);
-  const conCompromiso = t.filter((x) => x.retraso !== null);
+  const est = filas.map(llegadaEstimada).filter((x): x is { dentro: boolean; horasTarde: number } => x !== null);
+  const fronteras = fronteraPorCamion(filas);
   return {
     entregas: filas.length,
     toneladas: filas.reduce((s, f) => s + (Number(f.toneladas) || 0), 0),
@@ -166,12 +212,13 @@ export function resumir(filas: FilaReporte[]): Resumen {
     viajePeor10: peor10(t.map((x) => x.viaje)),
     esperaTransbordoMediana: mediana(t.map((x) => x.esperaTransbordo)),
     esperaTransbordoPeor10: peor10(t.map((x) => x.esperaTransbordo)),
-    fronteraMediana: mediana(t.map((x) => x.frontera)),
-    fronteraPeor10: peor10(t.map((x) => x.frontera)),
+    fronteraMediana: mediana(fronteras),
+    fronteraPeor10: peor10(fronteras),
     conIncidencias: filas.filter((f) => f.incidencias > 0).length,
     docsCompletos: filas.filter((f) => f.docs_completos).length,
-    conCompromiso: conCompromiso.length,
-    aTiempo: conCompromiso.filter((x) => x.retraso === 0).length,
+    conEstimada: est.length,
+    aTiempo: est.filter((x) => x.dentro).length,
+    fueraPrograma: filas.filter((f) => f.fuera_programa).length,
   };
 }
 
@@ -328,6 +375,7 @@ export function aParametros(f: FiltrosReporte): string {
   if (f.pais) p.set('pais', f.pais);
   if (f.transportista) p.set('transportista', f.transportista);
   if (f.producto) p.set('producto', f.producto);
+  if (f.programa) p.set('programa', f.programa);
   return p.toString();
 }
 
@@ -353,29 +401,32 @@ export interface GrupoServicio {
   nombre: string;
   entregas: number;
   toneladas: number;
-  conCompromiso: number;
+  /** Misiones con llegada estimada al salir; aTiempo = llegaron dentro (R2a). */
+  conEstimada: number;
   aTiempo: number;
+  /** Horas después de lo estimado, de las que llegaron tarde (mediana). */
   retrasoMediano: number | null;
   duracionMediana: number | null;
 }
 
-/** Entregas, toneladas, puntualidad y duración agrupadas (por cliente o por destino). */
+/** Entregas, toneladas, llegada contra lo estimado y duración agrupadas (por cliente, destino o producto). */
 export function servicioPor(filas: FilaReporte[], por: 'cliente' | 'destino' | 'producto'): GrupoServicio[] {
   const mapa = new Map<string, { g: GrupoServicio; retrasos: number[]; duraciones: (number | null)[] }>();
   for (const f of filas) {
     const clave = por === 'cliente' ? f.cliente_id : por === 'producto' ? (f.producto_id ?? 'sin') : `${f.destino}|${f.pais}`;
     const nombre = por === 'cliente' ? f.cliente : por === 'producto' ? (f.producto ?? 'Sin producto') : `${f.destino} (${f.pais})`;
     const x = mapa.get(clave) ?? {
-      g: { clave, nombre, entregas: 0, toneladas: 0, conCompromiso: 0, aTiempo: 0, retrasoMediano: null, duracionMediana: null },
+      g: { clave, nombre, entregas: 0, toneladas: 0, conEstimada: 0, aTiempo: 0, retrasoMediano: null, duracionMediana: null },
       retrasos: [], duraciones: [],
     };
     const t = tiempos(f);
+    const e = llegadaEstimada(f);
     x.g.entregas++;
     x.g.toneladas += Number(f.toneladas) || 0;
-    if (t.retraso !== null) {
-      x.g.conCompromiso++;
-      if (t.retraso === 0) x.g.aTiempo++;
-      else x.retrasos.push(t.retraso);
+    if (e) {
+      x.g.conEstimada++;
+      if (e.dentro) x.g.aTiempo++;
+      else x.retrasos.push(e.horasTarde);
     }
     x.duraciones.push(t.viaje);
     mapa.set(clave, x);
@@ -412,20 +463,19 @@ export function hallazgos(
     const v = variacion(r.toneladas, ra.toneladas);
     if (v) out.push({ tono: r.toneladas >= ra.toneladas ? 'bien' : 'atencion', texto: `Toneladas despachadas: ${v} frente al período anterior (${formatoTn(r.toneladas)} TN contra ${formatoTn(ra.toneladas)} TN).` });
   }
-  if (r.conCompromiso > 0) {
-    const p = r.aTiempo / r.conCompromiso;
-    out.push({ tono: p >= metaPuntualidad ? 'bien' : 'atencion', texto: `Puntualidad ${formatoPct(p)} (meta ${formatoPct(metaPuntualidad)}): ${r.conCompromiso - r.aTiempo} de ${r.conCompromiso} entregas llegaron tarde.` });
-  } else {
-    out.push({ tono: 'atencion', texto: 'Ninguna entrega tiene fecha comprometida: no se puede medir la puntualidad.' });
+  if (r.conEstimada > 0) {
+    const p = r.aTiempo / r.conEstimada;
+    out.push({ tono: p >= metaPuntualidad ? 'bien' : 'atencion', texto: `Llegada contra lo estimado al salir: ${formatoPct(p)} (meta ${formatoPct(metaPuntualidad)}); ${r.conEstimada - r.aTiempo} de ${r.conEstimada} misiones llegaron después de lo estimado.` });
   }
-  const peorCliente = servicioPor(filas, 'cliente').filter((g) => g.conCompromiso >= 2 && g.aTiempo / g.conCompromiso < metaPuntualidad)
-    .sort((a, b) => a.aTiempo / a.conCompromiso - b.aTiempo / b.conCompromiso)[0];
-  if (peorCliente) out.push({ tono: 'atencion', texto: `El cliente con menor puntualidad es ${peorCliente.nombre}: ${peorCliente.aTiempo} de ${peorCliente.conCompromiso} a tiempo.` });
+  if (r.fueraPrograma > 0) out.push({ tono: 'neutro', texto: `${r.fueraPrograma} ${r.fueraPrograma === 1 ? 'misión fue' : 'misiones fueron'} fuera del Programa: no cuentan en el OTIF.` });
+  const peorCliente = servicioPor(filas, 'cliente').filter((g) => g.conEstimada >= 2 && g.aTiempo / g.conEstimada < metaPuntualidad)
+    .sort((a, b) => a.aTiempo / a.conEstimada - b.aTiempo / b.conEstimada)[0];
+  if (peorCliente) out.push({ tono: 'atencion', texto: `El cliente con más llegadas después de lo estimado es ${peorCliente.nombre}: ${peorCliente.aTiempo} de ${peorCliente.conEstimada} dentro.` });
   const motivo = incidenciasPorMotivo(filas)[0];
   if (motivo) out.push({ tono: 'atencion', texto: `Incidencia más frecuente: ${textoMotivo(motivo.motivo)} (${motivo.misiones} ${motivo.misiones === 1 ? 'misión' : 'misiones'}).` });
   if (cam.sinPeso > 0) out.push({ tono: 'atencion', texto: `Camiones sin peso de balanza: ${cam.sinPeso} de ${cam.camiones}. Las toneladas del reporte están incompletas hasta que se registre el peso.` });
   const docs = r.entregas - r.docsCompletos;
-  if (docs > 0) out.push({ tono: 'atencion', texto: `${docs} de ${r.entregas} entregas tienen documentos incompletos (factura o DEX).` });
+  if (docs > 0) out.push({ tono: 'atencion', texto: `${docs} de ${r.entregas} entregas tienen el expediente incompleto (documentos que exige el cliente).` });
   const senalBaja = fichasTransportistas(filas, senalMinima).filter((t) => t.pctSenal !== null && t.pctSenal < senalMinima);
   if (senalBaja.length) out.push({ tono: 'atencion', texto: `Señal GPS baja (menos de ${formatoPct(senalMinima)}): ${senalBaja.map((t) => t.nombre).join(', ')}.` });
   if (out.every((h) => h.tono !== 'atencion')) out.push({ tono: 'bien', texto: 'Sin alertas en el período: documentos, peso y señal en orden.' });

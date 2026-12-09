@@ -132,11 +132,11 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
             <Encabezado id="entregas" />
             {toneladasCliente.length === 0 ? <p className="ayuda">No hay misiones entregadas en el mes.</p> : (
               <div className="tabla-desplazable"><table>
-                <thead><tr><th>Cliente</th><th className="numero">Entregas</th><th className="numero">Toneladas</th><th className="numero">Puntualidad</th><th className="numero">Viaje (mediana)</th></tr></thead>
+                <thead><tr><th>Cliente</th><th className="numero">Entregas</th><th className="numero">Toneladas</th><th className="numero">Llegada contra lo estimado</th><th className="numero">Viaje (mediana)</th></tr></thead>
                 <tbody>{toneladasCliente.map((g) => (
                   <tr key={g.clave}>
                     <td><strong>{g.nombre}</strong></td><td className="numero">{g.entregas}</td><td className="numero">{formatoTn(g.toneladas)}</td>
-                    <td className="numero">{g.conCompromiso ? formatoPct(g.aTiempo / g.conCompromiso) : '—'}</td><td className="numero">{formatoHoras(g.duracionMediana)}</td>
+                    <td className="numero">{g.conEstimada ? formatoPct(g.aTiempo / g.conEstimada) : '—'}</td><td className="numero">{formatoHoras(g.duracionMediana)}</td>
                   </tr>
                 ))}</tbody>
               </table></div>
