@@ -12,7 +12,8 @@ import {
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { tramosPlaneados } from '@/lib/tramosPlaneados';
 import { calcularPedido } from '@/lib/cartera';
-import { ajustarPedido, anotarOrdenCompra, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, fijarPresentacion, reprogramarEnvio, vincularCotizacion } from '../acciones';
+import { ajustarPedido, anotarOrdenCompra, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, fijarPresentacion, fijarPuntoMedicion, reprogramarEnvio, vincularCotizacion } from '../acciones';
+import { esPunto, nombrePunto, PUNTOS, puntoSugerido } from '@/lib/causasFalla';
 import { esPresentacion, NOMBRE_PRESENTACION, PRESENTACIONES, type Presentacion } from '@/lib/nuevoPedido';
 import { codigoCotizacion } from '@/lib/cotizaciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -43,7 +44,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const supabase = await crearClienteServidor();
   const [{ data: p }, { data: cambiosData }, comerciales, { data: prioridadesData }, { data: urgentesData }, { data: cambiosPedidoData }, { data: permisos }] = await Promise.all([
     supabase.from('pedidos')
-      .select('*, cliente:clientes(razon_social, nit_ruc), destino:ubicaciones(nombre, ciudad, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_comprometida, entrega_vigente, estado, camiones_necesarios)')
+      .select('*, cliente:clientes(razon_social, nit_ruc), destino:ubicaciones(nombre, ciudad, pais, tipo), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_comprometida, entrega_vigente, estado, camiones_necesarios)')
       .eq('id', id).maybeSingle(),
     supabase.from('cambios_compromiso')
       .select('id, tipo, fecha_anterior, fecha_nueva, toneladas_anterior, toneladas_nueva, causa, nota, mueve_compromiso, creado_en, envio:programa_envios!inner(numero, pedido_id)')
@@ -256,7 +257,36 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
               <div><dt>Destino</dt><dd>{p.destino?.nombre}{p.destino?.ciudad && p.destino.ciudad !== p.destino.nombre ? ` (${p.destino.ciudad})` : ''} · {p.destino?.pais}</dd></div>
               <div><dt>Tolerancia</dt><dd>± {tolerancia.toLocaleString('es-BO')} % {p.tolerancia_pct != null ? '(del contrato o la cotización)' : '(general: el contrato no indica otra)'}</dd></div>
               <div><dt>Plazo del cliente</dt><dd>{p.entrega_desde ? `Del ${formatoFecha(p.entrega_desde)} al ${formatoFecha(p.entrega_hasta)}` : `Hasta el ${formatoFecha(p.entrega_hasta)}`}</dd></div>
-              <div><dt>Cumple a tiempo</dt><dd>{p.hito === 'carga' ? 'Si carga en fábrica' : p.hito === 'entrega' ? 'Si llega al destino' : `Se mide ${NOMBRE_HITO[p.hito] ?? p.hito}`} en la fecha comprometida</dd></div>
+              {'punto_medicion' in p ? (() => {
+                const sugerido = puntoSugerido(p.incoterm, p.destino?.tipo);
+                const actual = esPunto(p.punto_medicion) ? p.punto_medicion : null;
+                const puedePunto = (permisos.esAdmin || permisos.editaOperacion || esGerencia || permisos.esComercial) && p.estado !== 'cancelado';
+                return (
+                  <div id="punto-medicion"><dt>Dónde se mide la entrega</dt><dd>
+                    {actual ? nombrePunto(actual) : `${nombrePunto(sugerido)} (sugerido por ${p.incoterm}; sin confirmar)`}
+                    {actual && p.punto_medicion_motivo && <span className="ayuda-campo" style={{ display: 'block' }}>Motivo: {p.punto_medicion_motivo}</span>}
+                    <span className="ayuda-campo" style={{ display: 'block' }}>El OTIF de este pedido se mide al llegar a este punto.{actual ? '' : ' Mientras no se confirme, se mide como antes: ' + (p.hito === 'carga' ? 'la carga en fábrica.' : 'la llegada al destino.')}</span>
+                    {puedePunto && (
+                      <details className="anotar-oc">
+                        <summary>{actual ? 'Cambiar' : 'Confirmar'}</summary>
+                        <FormularioAccion accion={fijarPuntoMedicion.bind(null, id)} boton="Guardar">
+                          <fieldset className="r2b-puntos" aria-label="Punto de medición">
+                            {PUNTOS.map((x) => (
+                              <label key={x.id}><input type="radio" name="punto" value={x.id} defaultChecked={x.id === (actual ?? sugerido)} required />{x.nombre}</label>
+                            ))}
+                          </fieldset>
+                          <p className="ayuda-campo">Sugerido por {p.incoterm}: {nombrePunto(sugerido)}. Si elige otro punto o cambia uno ya confirmado, escriba el motivo; queda en el historial del pedido.</p>
+                          <input type="hidden" name="sugerido" value={sugerido} />
+                          <input type="hidden" name="actual" value={actual ?? ''} />
+                          <label>Motivo<input name="motivo" maxLength={500} autoComplete="off" placeholder="Ej. el contrato mide la entrega en El Alto" /></label>
+                        </FormularioAccion>
+                      </details>
+                    )}
+                  </dd></div>
+                );
+              })() : (
+                <div><dt>Cumple a tiempo</dt><dd>{p.hito === 'carga' ? 'Si carga en fábrica' : p.hito === 'entrega' ? 'Si llega al destino' : `Se mide ${NOMBRE_HITO[p.hito] ?? p.hito}`} en la fecha comprometida</dd></div>
+              )}
             </dl>
           </div>
         </div>

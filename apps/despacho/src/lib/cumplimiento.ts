@@ -5,10 +5,11 @@
  */
 import { hoyBolivia, type FichaTransportista } from './reportes';
 import { nombreCausa } from './pedidos';
+import { esPunto, type CamposR2b, type Punto, type Responsable, NOMBRE_RESPONSABLE } from './causasFalla';
 
 export type Medicion = 'medido' | 'vencido' | 'cancelado';
 
-export interface EnvioCumplimiento {
+export interface EnvioCumplimiento extends CamposR2b {
   envio_id: string;
   pedido_id: string;
   pedido_codigo: string;
@@ -86,7 +87,11 @@ export interface FiltrosCumplimiento {
   hasta: string;
   cliente?: string;
   incoterm?: string;
-  vista: 'envios' | 'transportistas';
+  /** R2b: responsable de la falla («sin_causa» = sin confirmar). */
+  responsable?: Responsable | 'sin_causa';
+  /** R2b: dónde se mide la entrega. */
+  punto?: Punto;
+  vista: 'envios' | 'transportistas' | 'exclusiones';
 }
 
 export const INCOTERMS = ['CPT', 'FCA', 'FOB', 'EXW', 'DAP', 'CIF'] as const;
@@ -107,7 +112,10 @@ export function leerFiltrosCumplimiento(p: Record<string, string | string[] | un
   return {
     desde, hasta, incoterm,
     cliente: uuidValido(t('cliente')) ? t('cliente') : undefined,
-    vista: t('vista') === 'transportistas' ? 'transportistas' : 'envios',
+    responsable: t('responsable') === 'sin_causa' || (t('responsable') ?? '') in NOMBRE_RESPONSABLE
+      ? (t('responsable') as Responsable | 'sin_causa') : undefined,
+    punto: esPunto(t('punto')) ? t('punto') as Punto : undefined,
+    vista: t('vista') === 'transportistas' ? 'transportistas' : t('vista') === 'exclusiones' ? 'exclusiones' : 'envios',
   };
 }
 
@@ -116,7 +124,9 @@ export function parametrosCumplimiento(f: FiltrosCumplimiento, cambios: Partial<
   const p = new URLSearchParams({ desde: g.desde, hasta: g.hasta });
   if (g.cliente) p.set('cliente', g.cliente);
   if (g.incoterm) p.set('incoterm', g.incoterm);
-  if (g.vista === 'transportistas') p.set('vista', 'transportistas');
+  if (g.responsable) p.set('responsable', g.responsable);
+  if (g.punto) p.set('punto', g.punto);
+  if (g.vista !== 'envios') p.set('vista', g.vista);
   return p.toString();
 }
 
@@ -259,4 +269,11 @@ export function fichasUnicas(lista: TransportistaCumplimiento[], viajes: FichaTr
     pctConfirmacion: null, pctPresentacion: null, pctPuntualidad: null, viaje: v,
   }));
   return [...fichas.map((f) => ({ ...f, viaje: porId.get(f.transportista_id) ?? null })), ...soloViajes];
+}
+
+/** R2b: filtros de responsable y punto de medición (se aplican en el panel). */
+export function filtrarR2b(envios: EnvioCumplimiento[], f: Pick<FiltrosCumplimiento, 'responsable' | 'punto'>): EnvioCumplimiento[] {
+  return envios.filter((e) =>
+    (!f.punto || e.punto === f.punto)
+    && (!f.responsable || (f.responsable === 'sin_causa' ? e.otif === false && !e.falla : e.falla?.responsable === f.responsable)));
 }

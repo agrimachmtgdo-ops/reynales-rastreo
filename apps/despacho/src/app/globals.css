@@ -8628,3 +8628,78 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
   .formulario-ubicacion-v2 .ubic-num { width: 30px; height: 30px; font-size: 14px; }
   .formulario-ubicacion-v2 .pie-catalogo { position: static; padding: 12px; box-shadow: none; }
 }
+
+/* ---------------------------------------------------------------------------
+   Reportes R2b: OTIF bruto y controlable, causas con responsable (diseño Subframe
+   «Cumplimiento - R2b escritorio» y «confirmar causa y validar exclusiones»).
+   --------------------------------------------------------------------------- */
+.r2b-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.r2b-cifra { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; border-radius: var(--radio); background: var(--superficie);
+  border: 1px solid var(--borde); border-top: 4px solid #00963f; box-shadow: var(--sombra-2); }
+.r2b-cifra.principal { background: var(--verde-oscuro); border-color: var(--verde-oscuro); color: #fff; }
+.r2b-cifra.alerta { border-top-color: #c0392b; }
+.r2b-cifra.alerta .r2b-cifra-valor { color: #b02a1c; }
+.r2b-cifra.dorada { border-top-color: #e2a900; }
+.r2b-cifra-titulo { font-weight: 700; font-size: 16px; color: var(--gris); }
+.r2b-cifra.principal .r2b-cifra-titulo, .r2b-cifra.principal .r2b-cifra-detalle { color: #e6f5ec; }
+.r2b-cifra-valor { font-size: 40px; line-height: 44px; font-weight: 600; color: var(--tinta); }
+.r2b-cifra.principal .r2b-cifra-valor { color: #fff; }
+.r2b-cifra-valor small { font-size: 16px; font-weight: 700; color: #ffe08a; margin-left: 6px; }
+.r2b-cifra-detalle { font-size: 14px; line-height: 1.4; color: var(--gris); }
+@media (max-width: 1100px) { .r2b-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .r2b-cifras { grid-template-columns: 1fr; } .r2b-cifra-valor { font-size: 34px; line-height: 38px; } }
+
+.r2b-responsables { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.r2b-responsables li { display: grid; grid-template-columns: 240px 1fr 260px; align-items: center; gap: 16px; padding: 2px 8px; border-radius: 8px; }
+.r2b-responsables li.sin-causa { background: #fdecea; }
+.r2b-resp-nombre { font-weight: 700; color: var(--tinta); text-decoration: none; }
+.r2b-responsables li.sin-causa .r2b-resp-nombre, .r2b-responsables li.sin-causa .r2b-resp-detalle { color: #b02a1c; font-weight: 700; }
+.r2b-barra { display: flex; gap: 2px; height: 12px; border-radius: 999px; background: #ebe3d6; overflow: hidden; }
+.r2b-barra span { height: 100%; }
+.r2b-barra .propia { background: #007a33; }
+.r2b-barra .validada { background: #a3a3a3; }
+.r2b-barra .pendiente { background: #e2a900; }
+.r2b-barra .sin-causa { background: #c0392b; }
+.r2b-resp-detalle { text-align: right; }
+@media (max-width: 760px) {
+  .r2b-responsables li { grid-template-columns: 1fr auto; }
+  .r2b-barra { grid-column: 1 / -1; grid-row: 2; }
+}
+
+.r2b-fallas tr.r2b-sin-causa td { background: #fdecea; }
+.r2b-fallas tr.r2b-sin-causa td:first-child { box-shadow: inset 4px 0 0 #c0392b; }
+.r2b-fallas tr.r2b-pendiente td:first-child { box-shadow: inset 4px 0 0 #e2a900; }
+.r2b-sugerida { display: block; padding: 6px 10px; border: 1px dashed #e2a900; border-radius: 8px; background: #fff8e1; font-size: 14px; }
+.r2b-estado { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.r2b-estado.sin_causa { background: #fff; color: #b02a1c; border: 1px solid #f2b8b0; border-radius: 8px; }
+.r2b-estado.propia, .r2b-estado.rechazada { background: #e6f5ec; color: #00692c; }
+.r2b-estado.pendiente { background: #fdf0c2; color: #5c4400; }
+.r2b-estado.validada { background: #eeeeee; color: #555; }
+.r2b-confirmar { margin-top: 8px; }
+.r2b-confirmar > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.r2b-confirmar > summary::-webkit-details-marker { display: none; }
+.r2b-confirmar[open] > summary { margin-bottom: 8px; }
+.r2b-confirmar form { max-width: 560px; padding: 16px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); box-shadow: var(--sombra-2); }
+.r2b-causas { border: 0; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.r2b-causas legend { font-weight: 700; margin-bottom: 4px; }
+.r2b-grupo { margin: 6px 0 0; font-size: 13px; font-weight: 700; color: #007a33; }
+.r2b-grupo:nth-of-type(2) { color: var(--gris); }
+.r2b-opcion { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--borde); border-radius: 10px; font-size: 16px; cursor: pointer; }
+.r2b-opcion input { width: 20px; height: 20px; accent-color: #00963f; flex: none; }
+.r2b-opcion:has(input:checked) { border: 2px solid #00963f; background: #e6f5ec; font-weight: 700; }
+.r2b-marca { margin-left: auto; font-size: 13px; font-weight: 700; color: #8a6500; }
+
+.r2b-exclusiones { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; }
+.r2b-exclusion { padding: 16px; border: 1px solid var(--borde); border-radius: var(--radio); }
+.r2b-exclusion header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.r2b-exclusion p { margin: 8px 0 0; }
+.r2b-decision { display: flex; justify-content: flex-end; align-items: flex-start; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.r2b-decision details > summary { list-style: none; cursor: pointer; }
+.r2b-decision details > summary::-webkit-details-marker { display: none; }
+
+/* Pedido: dónde se mide la entrega */
+.r2b-puntos { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 0; }
+.r2b-puntos label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--borde-fuerte); border-radius: 10px; cursor: pointer; font-size: 16px; }
+.r2b-puntos input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.r2b-puntos label:has(input:checked) { border: 2px solid #00963f; background: #e6f5ec; color: #00692c; font-weight: 700; }
+.r2b-puntos label:has(input:focus-visible) { outline: 3px solid #e2a900; outline-offset: 2px; }
