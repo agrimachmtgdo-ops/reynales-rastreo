@@ -111,6 +111,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270624000100_whatsapp_bandeja_v3.sql ]] && continue
   [[ "$f" == *20270701000100_whatsapp_limpieza.sql ]] && continue
   [[ "$f" == *20270628000100_reportes_r1.sql ]] && continue
+  [[ "$f" == *20270706000100_reportes_r2a.sql ]] && continue
   [[ "$f" == *20270625000100_pedidos_calendario.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270704000100_recepcion_bruto_75000.sql ]] && continue
@@ -1441,6 +1442,13 @@ echo "→ Reportes R1 (comercial solo sus clientes, llegada al transbordo, OTIF 
 echo "→ ida y vuelta de la reversión de Reportes R1"
 "${PSQL[@]}" -d "$DB" -f revertir/20270628000100_reportes_r1.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20270628000100_reportes_r1.sql
+echo "→ Reportes R2a (salida, frontera, llegada estimada, toneladas comprometidas, expediente, costo por salida)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270706000100_reportes_r2a.sql
+"${PSQL[@]}" -d "$DB" -f tests/274_reportes_r2a.sql
+echo "→ ida y vuelta de la reversión de Reportes R2a"
+"${PSQL[@]}" -d "$DB" -f revertir/20270706000100_reportes_r2a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.salida_camion') is null and to_regproc('public.eta_al_salir') is null and not exists (select 1 from pg_trigger where tgname = 'asignaciones_eta_al_salir') and position('salida_camion' in (select prosrc from pg_proc where proname = 'reporte_costos')) = 0 and has_function_privilege('authenticated', 'public.reporte_costos(date,date)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270706000100_reportes_r2a.sql
 echo "→ Control de despacho · Entrega 1 (envío completo, dividir envío, solicitud automática)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270703000100_control_despacho_e1.sql
 "${PSQL[@]}" -d "$DB" -f tests/271_control_despacho_e1.sql

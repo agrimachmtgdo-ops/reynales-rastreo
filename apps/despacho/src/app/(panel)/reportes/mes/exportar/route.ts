@@ -62,9 +62,9 @@ export async function GET(req: Request) {
     },
     {
       nombre: 'Por cliente', titulo,
-      encabezado: ['Cliente', 'Entregas', 'Toneladas', 'Con fecha comprometida', 'A tiempo', 'Puntualidad %', 'Viaje mediana (h)'],
-      filas: servicioPor(d.filas, 'cliente').map((g) => [g.nombre, g.entregas, redondear(g.toneladas, 2), g.conCompromiso, g.aTiempo,
-        g.conCompromiso ? porcentaje(g.aTiempo / g.conCompromiso) : null, redondear(g.duracionMediana)]),
+      encabezado: ['Cliente', 'Entregas', 'Toneladas', 'Con llegada estimada', 'Dentro de lo estimado', 'Llegada contra lo estimado %', 'Viaje mediana (h)'],
+      filas: servicioPor(d.filas, 'cliente').map((g) => [g.nombre, g.entregas, redondear(g.toneladas, 2), g.conEstimada, g.aTiempo,
+        g.conEstimada ? porcentaje(g.aTiempo / g.conEstimada) : null, redondear(g.duracionMediana)]),
     },
   ];
   if (!d.esComercial) {

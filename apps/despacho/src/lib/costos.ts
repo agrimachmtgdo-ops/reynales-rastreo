@@ -3,8 +3,9 @@ import { nombreTipoTarifa, type TipoTarifa } from './tarifas';
  * Reportes R6: costo del flete. La base devuelve un camión por fila (public.reporte_costos),
  * ya en bolivianos; aquí se suma por misión, ruta, transportista, cliente y mes.
  *
- * Costo por tonelada: solo con las misiones que tienen costo en TODOS sus camiones (si a una
- * misión le falta la tarifa de un camión, su costo saldría bajo y engañaría el promedio).
+ * Costo por tonelada: solo con las misiones que tienen costo en TODOS sus camiones y todos ellos
+ * salieron en el período (si falta uno, su costo saldría bajo y engañaría el promedio).
+ * R2a (decisión 8): cada camión cuenta en el mes de su salida, como en «Viajes y costos».
  * Las toneladas de una misión son las del tramo 1 (con transbordo no se cuentan dos veces).
  */
 import { hoyBolivia } from './reportes';
@@ -20,7 +21,12 @@ export interface CamionCosto {
   origen: string;
   destino: string;
   pais: string;
-  entrega: string;
+  /** R2a (decisión 8): el costo se corta por la salida de cada camión. */
+  salida: string;
+  /** Entrega de la misión (null si aún no entregó). */
+  entrega: string | null;
+  /** Camiones vivos de toda la misión (para saber si está completa en el período). */
+  camiones_mision?: number;
   transportista_id: string;
   transportista: string;
   placa: string | null;
@@ -50,7 +56,7 @@ export interface MisionCosto {
   cliente_id: string;
   cliente: string;
   ruta: string;
-  entrega: string;
+  salida: string;
   costo: number;
   toneladas: number;
   camiones: number;
@@ -112,13 +118,18 @@ export function misionesDe(camiones: CamionCosto[]): MisionCosto[] {
     let m = mapa.get(c.mision_id);
     if (!m) {
       m = { id: c.mision_id, codigo: c.mision_codigo, cliente_id: c.cliente_id, cliente: c.cliente, ruta: `${c.origen} → ${c.destino}`,
-        entrega: c.entrega, costo: 0, toneladas: 0, camiones: 0, sinCosto: 0, completa: true };
+        salida: c.salida, costo: 0, toneladas: 0, camiones: 0, sinCosto: 0, completa: true };
       mapa.set(c.mision_id, m);
     }
     m.camiones++;
     if (c.costo_bs === null) { m.sinCosto++; m.completa = false; } else m.costo += c.costo_bs;
     if (c.tramo === 1) m.toneladas += c.toneladas ?? 0;
+    if (c.salida < m.salida) m.salida = c.salida;
   }
+  // Una misión con camiones que salieron fuera del período no está completa en él.
+  const total = new Map<string, number>();
+  for (const c of camiones) if (c.camiones_mision !== undefined) total.set(c.mision_id, c.camiones_mision);
+  for (const m of mapa.values()) if ((total.get(m.id) ?? m.camiones) > m.camiones) m.completa = false;
   return [...mapa.values()];
 }
 
@@ -195,12 +206,12 @@ export function costosPor(camiones: CamionCosto[], clave: 'ruta' | 'cliente' | '
     .sort((a, b) => b.costo - a.costo || a.nombre.localeCompare(b.nombre, 'es'));
 }
 
-/** Mes (Bolivia) de la entrega. */
-const mesEntrega = (iso: string) => hoyBolivia(new Date(iso)).slice(0, 7);
+/** Mes (Bolivia) de la salida del camión. */
+const mesSalida = (iso: string) => hoyBolivia(new Date(iso)).slice(0, 7);
 
 /** Una fila por mes, del más antiguo al más reciente. */
 export function costosPorMes(camiones: CamionCosto[], meses: string[]): ({ mes: string } & ResumenCostos)[] {
-  return meses.map((mes) => ({ mes, ...resumirCostos(camiones.filter((c) => mesEntrega(c.entrega) === mes)) }));
+  return meses.map((mes) => ({ mes, ...resumirCostos(camiones.filter((c) => mesSalida(c.salida) === mes)) }));
 }
 
 /** «Bs 12.345» (sin decimales) o «Bs 12.345,50» con decimales. */

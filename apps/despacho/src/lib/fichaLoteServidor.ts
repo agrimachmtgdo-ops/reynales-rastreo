@@ -2,7 +2,7 @@ import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { claveDe, type ItemExpediente } from './documentos';
 import { SELECT_PRUEBA, type PruebaEntrega } from './entrega';
-import { SALIO } from './salidasServidor';
+import { salidaDeEventos } from './salidasServidor';
 import { cargarTransbordo, type DatosTransbordo } from './transbordoServidor';
 import type { Presentacion } from './lotes';
 
@@ -131,10 +131,16 @@ export async function cargarFichaLote(lote: string, productoId?: string): Promis
   const eventos = (ev.data ?? []) as FilaEvento[];
   const salida = new Map<string, string>();
   const entrega = new Map<string, string>();
+  const etapasDe = new Map<string, { etapa: string; ocurrido_en: string }[]>();
   for (const e of eventos) {
     if (e.tipo !== 'cambio_etapa' || !e.etapa_nueva) continue;
-    if (SALIO.includes(e.etapa_nueva) && !salida.has(e.asignacion_id)) salida.set(e.asignacion_id, e.ocurrido_en);
+    etapasDe.set(e.asignacion_id, [...(etapasDe.get(e.asignacion_id) ?? []), { etapa: e.etapa_nueva, ocurrido_en: e.ocurrido_en }]);
     if (e.etapa_nueva === 'entregado') entrega.set(e.asignacion_id, e.ocurrido_en);
+  }
+  // Salida: primer «en ruta» o posterior; si no hay, su «cargado» (R2a, QA-R12).
+  for (const [id, lista] of etapasDe) {
+    const s = salidaDeEventos(lista);
+    if (s) salida.set(id, s);
   }
   type FilaInsp = { asignacion_id: string; resultado: 'aprobado' | 'rechazado'; realizada_en: string; inspector_nombre: string | null };
   const inspecciones = (ins.data ?? []) as FilaInsp[];

@@ -6,7 +6,7 @@ import { leerViajes, type EstadoViaje, type ViajeCosto } from './viajes';
 export const TIPO_CAMBIO_INICIAL = 6.96;
 
 /**
- * Costo del flete de las misiones entregadas en el período (rpc reporte_costos).
+ * Costo del flete de los camiones que salieron en el período (rpc reporte_costos, R2a).
  * «falta» indica que la migración del costo del flete aún no está aplicada.
  */
 export async function cargarCostos(desde: string, hasta: string): Promise<{

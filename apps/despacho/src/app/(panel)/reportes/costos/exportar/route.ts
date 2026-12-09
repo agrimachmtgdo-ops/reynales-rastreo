@@ -18,7 +18,7 @@ export async function GET(peticion: Request) {
   if (datos.error) return new Response(`No se pudo exportar: ${datos.error}`, { status: 500 });
   const titulo = [
     'Industrias Reynales · Costo del flete',
-    `Misiones entregadas del ${formatoFecha(filtros.desde)} al ${formatoFecha(filtros.hasta)} · en bolivianos (USD solo referencia, al tipo de cambio del día de cada viaje) · generado el ${formatoFecha(hoyBolivia())}`,
+    `Camiones que salieron del ${formatoFecha(filtros.desde)} al ${formatoFecha(filtros.hasta)} · en bolivianos (USD solo referencia, al tipo de cambio del día de cada viaje) · generado el ${formatoFecha(hoyBolivia())}`,
   ];
   return new Response(new Uint8Array(libroXlsx(hojasCostos(datos.camiones, titulo))), {
     headers: {
