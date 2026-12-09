@@ -114,6 +114,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270628000100_reportes_r1.sql ]] && continue
   [[ "$f" == *20270625000100_pedidos_calendario.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
+  [[ "$f" == *20270704000100_recepcion_bruto_75000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -1455,6 +1456,13 @@ echo "→ ida y vuelta de la reversión del paso 3 de Nuevo pedido"
 "${PSQL[@]}" -d "$DB" -f revertir/20270625000100_pedidos_calendario.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.plazo_pedido') is null and to_regprocedure('public.fijar_feriado(date,text,boolean)') is not null and not exists (select 1 from information_schema.columns where (table_name, column_name) in (('feriados','pais'),('clientes','dias_recepcion'),('rutas','dias_transito'))) and position('pais' in (select prosrc from pg_proc where proname = 'sumar_dias_habiles')) = 0 and has_function_privilege('authenticated', 'public.fijar_feriado(date,text,boolean)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270625000100_pedidos_calendario.sql
+echo "→ Recepción: peso bruto máximo 75.000 kg (ida y vuelta)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270704000100_recepcion_bruto_75000.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_entrada_recepcion','registrar_recepcion') and prosrc like '%v_bruto > 75000%' and prosrc like '%y 75.000 kg%' and prosrc not like '%70000%'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -tA -c "select pg_get_constraintdef(oid) like '%75000%' from pg_constraint where conname = 'recepciones_planta_bruto_kg_check'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f revertir/20270704000100_recepcion_bruto_75000.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_entrada_recepcion','registrar_recepcion') and prosrc like '%v_bruto > 70000%'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -f migrations/20270704000100_recepcion_bruto_75000.sql
 echo "→ Comercial · Compradores del Perú F1a (todas las aduanas, lista, ficha, oportunidades)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270705000100_compradores_f1a.sql
 "${PSQL[@]}" -d "$DB" -f tests/272_compradores_f1a.sql

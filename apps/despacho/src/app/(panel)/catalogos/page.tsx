@@ -78,7 +78,7 @@ type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
 const nombreTransportista = (f: Fila) => (f.transportista as { razon_social: string } | null)?.razon_social ?? '';
 /** Pestañas con formulario por secciones (título a la izquierda, campos a la derecha). */
-const CON_SECCIONES: string[] = ['productos', 'clientes', 'transportistas', 'conductores', 'vehiculos'];
+const CON_SECCIONES: string[] = ['productos', 'clientes', 'transportistas', 'conductores', 'vehiculos', 'ubicaciones'];
 /** Pestañas que tienen columna «activo» (las demás no se desactivan). */
 const CON_ACTIVO: string[] = ['conductores', 'ubicaciones', 'productos'];
 
@@ -684,7 +684,9 @@ export default async function PaginaCatalogos({
           acciones={<Link className="boton secundario" href={url()}><Icono d="M19 12H5M12 19l-7-7 7-7" />Volver a la lista</Link>}
         />
         {sp.guardado && <div role="status" className="mensaje-ok">Cambios guardados.</div>}
-        {resumen ? formulario : (
+        {resumen ? formulario : pestana === 'ubicaciones' ? (
+          <div className="formulario-ubicacion-v2" id="formulario-catalogo">{formulario}</div>
+        ) : (
           <section className="tarjeta tarjeta-edicion-catalogo" id="formulario-catalogo">
             <div className="edicion">{formulario}</div>
           </section>
