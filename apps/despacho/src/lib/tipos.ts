@@ -9,6 +9,10 @@ export interface AsignacionEnVivo {
   id: string;
   mision_id: string;
   etapa: Etapa;
+  /** M3b: para «Cambiar chofer o pasar la carga» (la ficha de la misión). */
+  conductor_id?: string | null;
+  vehiculo_id?: string | null;
+  transportista_id?: string | null;
   ultima_lat: number | null;
   ultima_lon: number | null;
   ultima_velocidad_kmh: number | null;

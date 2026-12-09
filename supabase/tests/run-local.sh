@@ -106,6 +106,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270616000100_misiones_m1.sql ]] && continue
   [[ "$f" == *20270618000100_misiones_m2.sql ]] && continue
   [[ "$f" == *20270619000100_misiones_m3a.sql ]] && continue
+  [[ "$f" == *20270702000100_misiones_m3b.sql ]] && continue
   [[ "$f" == *20270620000100_whatsapp_avisos_confiables.sql ]] && continue
   [[ "$f" == *20270623000100_pedidos_desde_cotizacion.sql ]] && continue
   [[ "$f" == *20270624000100_whatsapp_bandeja_v3.sql ]] && continue
@@ -1462,4 +1463,11 @@ echo "→ Recepción: peso bruto máximo 75.000 kg (ida y vuelta)"
 "${PSQL[@]}" -d "$DB" -f revertir/20270704000100_recepcion_bruto_75000.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_entrada_recepcion','registrar_recepcion') and prosrc like '%v_bruto > 70000%'" | grep -qx 2
 "${PSQL[@]}" -d "$DB" -f migrations/20270704000100_recepcion_bruto_75000.sql
+echo "→ Misiones · Entrega M3b (cambiar chofer y pasar la carga a otro camión)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270702000100_misiones_m3b.sql
+"${PSQL[@]}" -d "$DB" -f tests/270_misiones_m3b.sql
+echo "→ ida y vuelta de la reversión de la Entrega M3b de Misiones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270702000100_misiones_m3b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.cambiar_camion') is null and to_regclass('public.cambios_camion') is null and position('cambio_del_telefono' in (select prosrc from pg_proc where proname = 'registrar_posiciones')) = 0 and position('cambios_camion' in (select prosrc from pg_proc where proname = 'precintos_camion')) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270702000100_misiones_m3b.sql
 echo "✔ Todas las pruebas pasaron"
