@@ -1,4 +1,5 @@
 'use server';
+import { esPunto } from '@/lib/causasFalla';
 import { revalidatePath } from 'next/cache';
 import { leerNumero } from '@/lib/numeros';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -342,4 +343,21 @@ function mensajeAmable(m: string): string {
   if (m.includes('pedidos_oc_unica')) return 'Ya existe un pedido de este cliente con esa orden de compra.';
   if (m.includes('Could not find the function')) return 'Falta aplicar la migración de pedidos en Supabase.';
   return m;
+}
+
+/** R2b: dónde se mide la entrega del pedido (OTIF). Pide motivo si se aparta del sugerido o cambia uno fijado. */
+export async function fijarPuntoMedicion(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const punto = texto(f, 'punto') ?? '';
+  const motivo = texto(f, 'motivo') ?? '';
+  if (!esPunto(punto)) return { ok: false, mensaje: 'Elija dónde se mide la entrega.' };
+  const actual = texto(f, 'actual') ?? '';
+  if ((actual || punto !== texto(f, 'sugerido')) && motivo.length < 5)
+    return { ok: false, mensaje: 'Escriba el motivo del cambio.', campo: 'motivo', errorCampo: 'Escriba el motivo.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_punto_medicion', { p_pedido: pedido, p_punto: punto, p_motivo: motivo || null });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  revalidatePath(`/pedidos/${pedido}`);
+  revalidatePath('/pedidos/punto-medicion');
+  revalidatePath('/cumplimiento');
+  return { ok: true, mensaje: 'Punto de medición guardado.' };
 }
