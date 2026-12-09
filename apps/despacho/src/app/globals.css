@@ -3315,6 +3315,79 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .pagina-catalogos .grupos-reportes { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
 }
 
+/* ===== Catálogos: nuevo y editar en vista propia (Subframe «Catálogos - Editar cliente v2», entrega 2) ===== */
+.antetitulo-reportes a { color: inherit; text-decoration: none; }
+.antetitulo-reportes a:hover { text-decoration: underline; }
+.antetitulo-reportes .paso-catalogo { color: #5f6b66; }
+.formulario-catalogo-v2 .campos-pedido { counter-reset: paso-catalogo; }
+.formulario-catalogo-v2 .campos-pedido > form { margin: 0; }
+.formulario-catalogo-v2 .campos-pedido > form > .mensaje-ok,
+.formulario-catalogo-v2 .campos-pedido > form > .mensaje-error { margin: 0 0 16px; }
+.secciones-numeradas { display: flex; flex-direction: column; gap: 20px; }
+.secciones-numeradas .seccion-form,
+.formulario-catalogo-v2 .requisitos-cliente {
+  display: block; margin: 0; padding: 20px 24px; background: var(--superficie); min-width: 0;
+  border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-1);
+}
+.form-secciones.secciones-numeradas .seccion-form:last-child { border-bottom: 1px solid var(--borde); }
+.secciones-numeradas .seccion-titulo,
+.formulario-catalogo-v2 .cabeza-requisitos {
+  counter-increment: paso-catalogo; position: relative; min-height: 36px; padding: 0 0 14px 50px; margin: 0 0 16px;
+  border-bottom: 1px solid var(--borde);
+}
+.secciones-numeradas .seccion-titulo::before,
+.formulario-catalogo-v2 .cabeza-requisitos::before {
+  content: counter(paso-catalogo); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; background: var(--verde); color: #fff; font-weight: 700; font-size: 15px;
+}
+.formulario-catalogo-v2 .cabeza-requisitos::before { background: var(--dorado); color: #3d2a00; }
+.secciones-numeradas .seccion-titulo legend,
+.formulario-catalogo-v2 .cabeza-requisitos h3 { font-size: 17px; font-weight: 700; color: var(--tinta); margin: 0; }
+.secciones-numeradas .seccion-titulo p,
+.formulario-catalogo-v2 .cabeza-requisitos .ayuda { margin: 2px 0 0; font-size: 13px; color: var(--gris); }
+.formulario-catalogo-v2 .rejilla-cliente { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.formulario-catalogo-v2 .requisitos-cliente { margin-top: 20px; }
+.formulario-catalogo-v2 .requisitos-cliente .tabla-requisitos th { background: #eef8f1; color: #00632a; }
+.formulario-catalogo-v2 .requisitos-cliente .tabla-requisitos td { vertical-align: middle; }
+.nota-catalogo { margin: 16px 0 0; padding: 12px 16px; border-radius: 10px; background: #fdf6e0; border: 1px solid #f1df9e; color: var(--cafe); font-size: 13.5px; }
+
+/* Resumen lateral: cabecera blanca con avatar (sin fondo café) */
+.resumen-catalogo .cabeza-resumen { background: var(--superficie); color: var(--tinta); border-bottom: 1px solid var(--borde); gap: 12px; }
+.resumen-catalogo .cabeza-resumen > span { color: #007a33; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.persona-resumen { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.persona-resumen > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.resumen-catalogo .cabeza-resumen strong { font-size: 16px; color: var(--tinta); }
+.resumen-catalogo .cabeza-resumen small { color: var(--gris); }
+.resumen-catalogo .datos-resumen dd.vacio { font-weight: 400; color: #8a948f; }
+.resumen-catalogo .datos-resumen dd.resaltado { color: #007a33; }
+.resumen-catalogo .acciones-resumen .nota-obligatorio { margin: 4px 0 0; text-align: center; font-size: 12.5px; color: var(--gris); }
+
+/* Segmento de opciones con radios (horario de recepción, documentos del cliente) */
+.grupo-segmento { display: flex; flex-direction: column; gap: 6px; }
+.segmento-opciones { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--superficie-suave); border: 1px solid var(--borde); border-radius: 10px; }
+.form-secciones .segmento-opciones label, .segmento-opciones label { position: relative; display: inline-flex; flex: 1 1 auto; flex-direction: row; gap: 0; cursor: pointer; }
+.segmento-opciones input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.segmento-opciones label > span {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 36px; padding: 0 12px; border-radius: 8px;
+  font-size: 13.5px; font-weight: 600; color: var(--gris); white-space: nowrap; transition: background-color .15s ease, color .15s ease;
+}
+.segmento-opciones label > span .opcional { font-size: 12px; font-weight: 400; }
+.segmento-opciones label:hover span { color: var(--tinta); }
+.grupo-segmento .segmento-opciones { align-self: flex-start; }
+.segmento-opciones input:checked + span { background: var(--superficie); color: var(--tinta); box-shadow: var(--sombra-1); }
+.segmento-opciones input:focus-visible + span { outline: 3px solid var(--dorado); outline-offset: 1px; }
+.segmento-opciones input:disabled + span { cursor: not-allowed; opacity: .6; }
+.segmento-documento .op-exige input:checked + span { background: var(--verde); color: #fff; }
+.segmento-documento .op-no_requerido input:checked + span { background: var(--rojo); color: #fff; }
+@media (max-width: 640px) {
+  .secciones-numeradas .seccion-form, .formulario-catalogo-v2 .requisitos-cliente { padding: 16px 14px; }
+  .formulario-catalogo-v2 .rejilla-cliente { grid-template-columns: 1fr; }
+  .segmento-opciones { display: flex; }
+  .requisitos-cliente .tabla-tarjetas tr { padding: 12px; }
+  .requisitos-cliente .tabla-tarjetas td[data-etiqueta="Este cliente"] { display: block; text-align: left; padding-top: 8px; }
+  .requisitos-cliente .tabla-tarjetas td[data-etiqueta="Este cliente"]::before { display: block; margin-bottom: 6px; }
+  .segmento-documento label > span { padding: 0 6px; font-size: 13px; }
+
 /* Almacén · patio y tiempos en planta (Fase A1) */
 .resumen-dia { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); gap: 8px; margin: 0 0 16px; }
 .resumen-dia > div { background: #f7f3ea; border-radius: 10px; padding: 10px 12px; }
@@ -4953,7 +5026,37 @@ h1 .chip-prioridad { font-size: 13px; }
   .salto-pagina { break-before: page; }
   .tabla-doc thead th, .tabla-doc tbody tr:nth-child(even) td, .condiciones-doc, .banco-doc, .tabla-coa tbody td, .dictamen-final-coa, .aviso-borrador-coa { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .tabla-doc tr, .condiciones-doc > div, .clausulas-contrato > div { break-inside: avoid; }
+  /* Proforma y contrato: una sola hoja tamaño carta (las fichas técnicas anexas van en hojas aparte). */
+  .pagina-documento.carta { page: carta; }
+  .hoja-proforma, .hoja-contrato { font-size: 10.5px; line-height: 1.35; gap: 8px; }
+  .hoja-proforma { font-size: 11px; gap: 10px; }
+  .hoja-proforma .cabeza-documento, .hoja-contrato .cabeza-documento { padding-bottom: 6px; }
+  .hoja-proforma .logo-documento, .hoja-contrato .logo-documento { height: 42px; }
+  .hoja-proforma .titulo-documento h1 { font-size: 17px; }
+  .hoja-proforma .subtitulo-gris, .hoja-proforma .rotulo-doc, .hoja-contrato .rotulo-doc { font-size: 9px; }
+  .hoja-proforma .numero-documento, .hoja-contrato .numero-documento { font-size: 10px; gap: 0; }
+  .hoja-proforma .numero-documento > strong { font-size: 15px; }
+  .hoja-contrato .numero-documento > strong.titulo-contrato { font-size: 12.5px; }
+  .hoja-proforma .dos-columnas-doc { gap: 16px; }
+  .hoja-proforma .dos-columnas-doc > div { gap: 0; }
+  .hoja-proforma .tabla-doc th, .hoja-proforma .tabla-doc td { padding: 4px 7px; font-size: 11px; }
+  .hoja-proforma .tabla-doc thead th { font-size: 9.5px; }
+  .hoja-proforma .detalle-origen, .hoja-proforma .detalle-descuento { font-size: 9.5px; }
+  .hoja-proforma .son-doc { font-size: 11px; }
+  .hoja-proforma .condiciones-doc { gap: 3px; padding: 8px 12px; }
+  .hoja-proforma .condiciones-doc > div { grid-template-columns: 150px 1fr; gap: 10px; }
+  .hoja-proforma .condiciones-doc dt, .hoja-contrato .clausulas-contrato dt { font-size: 9px; }
+  .hoja-proforma .firma-unica-doc { margin-top: 26px; padding-top: 4px; min-width: 220px; }
+  .hoja-proforma .firma-unica-doc span, .hoja-contrato .firmas-doc span { font-size: 9px; }
+  .hoja-proforma .pie-documento, .hoja-contrato .pie-documento { padding-top: 5px; font-size: 9px; }
+  .hoja-contrato .introduccion-contrato { gap: 2px; }
+  .hoja-contrato .clausulas-contrato > div { grid-template-columns: 150px 1fr; gap: 10px; padding: 2.5px 0; }
+  .hoja-contrato .firmas-doc { gap: 36px; padding-top: 30px; }
+  .hoja-contrato .firmas-doc > div { padding-top: 4px; }
+  .hoja-contrato .firmas-doc .linea-dato-firma { margin-top: 6px; }
 }
+/* Hoja carta (216 × 279 mm) con márgenes de 12 mm: la proforma y el contrato caben en una sola hoja. */
+@page carta { size: letter; margin: 12mm 13mm; }
 
 /* V1b · editor de fichas técnicas (diseño «Especificaciones del producto - v1 editor») */
 .rejilla-fichas { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
@@ -6849,6 +6952,13 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
   .cla-columnas { grid-template-columns: minmax(0, 1fr); }
   .cla-avance { align-items: flex-start; }
 }
+/* Contactos del cliente dentro de la vista de edición (tarjeta como las demás) */
+.formulario-catalogo-v2 .contactos-cliente {
+  margin-top: 20px; padding: 20px 24px; border: 1px solid var(--borde); border-radius: var(--radio);
+  background: var(--superficie); box-shadow: var(--sombra-1);
+}
+.formulario-catalogo-v2 .contactos-cliente h3 { font-size: 17px; color: var(--tinta); }
+@media (max-width: 640px) { .formulario-catalogo-v2 .contactos-cliente { padding: 16px 14px; } }
 
 /* ── Tareas de seguimiento comercial (W3c, diseño «W3 - mis tareas») ───────────────────────── */
 .tar-persona { display: flex; gap: 8px; align-items: center; }
@@ -8226,3 +8336,78 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
 .dias-recepcion label:has(input:checked) { border-color: var(--verde-oscuro); background: #f3faf5; }
 .dias-viaje-ruta { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .dias-viaje-ruta input { width: 4.5em; }
+/* ---- Reportes → Operación → Despachos de planta (diseño Subframe «Despachos de planta - v1») ---- */
+.dp-revisar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 14px; padding: 12px 20px; border: 1px solid #f5c2bd; border-radius: 12px; background: #fdecea; }
+.dp-revisar > strong { color: #a3261b; }
+.dp-revisar ul { flex: 1 1 400px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #1a2420; }
+.dp-revisar a { font-weight: 600; color: #007a33; }
+.dp-cifras { margin-bottom: 8px; }
+.dp-cifra-texto { font-size: 28px; }
+.dp-nota-fuera { margin: 0 0 16px; font-size: 13px; color: #5f6b66; }
+.dp-resumen { margin: 0 0 16px; }
+.dp-grupos { margin: 0; padding: 0; list-style: none; }
+.dp-grupos li { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid #edf0ee; }
+.dp-grupos li:last-child { border-bottom: 0; }
+.dp-grupo-fila { display: grid; grid-template-columns: minmax(140px, 16rem) 1fr 6.5rem; align-items: center; gap: 16px; }
+.dp-grupo-fila .rr-barra { height: 12px; }
+.dp-num { text-align: right; font-variant-numeric: tabular-nums; }
+.dp-grupos small { font-size: 13px; color: #5f6b66; }
+.dp-fuera { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border: 1px dashed #c9d1cd; border-radius: 8px; background: #f4f6f5; font-size: 13px; color: #6b6b6b; }
+.dp-fuera span { flex: 1 1 300px; }
+.dp-fuera a, .dp-gris a { font-weight: 600; color: #007a33; white-space: nowrap; }
+.dp-detalle { padding: 0; gap: 0; overflow: hidden; }
+.dp-detalle > .rr-tarjeta-cabeza { padding: 18px 24px 14px; }
+.dp-detalle > .rr-sin-datos { padding: 0 24px 18px; }
+.dp-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dp-tabla th { padding: 10px 12px; background: #e3f4e9; color: #00632a; text-align: left; font-size: 13px; white-space: nowrap; }
+.dp-tabla th:first-child, .dp-tabla td:first-child { padding-left: 24px; }
+.dp-tabla td { padding: 12px; vertical-align: top; border-bottom: 1px solid #edf0ee; }
+.dp-tabla td small { display: block; font-size: 12.5px; color: #5f6b66; margin-top: 2px; }
+.dp-tabla .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dp-tabla tr.con-lineas td { border-bottom: 0; padding-bottom: 4px; }
+.dp-tabla tr.dp-linea td { border-bottom: 0; padding-top: 4px; padding-bottom: 4px; }
+.dp-tabla tr.dp-linea.ultima td { border-bottom: 1px solid #edf0ee; padding-bottom: 12px; }
+.dp-tabla tr.dp-linea.fuera td { background: #f4f6f5; }
+.dp-gris, .dp-tabla td.dp-gris, .dp-tabla td.dp-gris small { color: #6b6b6b; }
+.dp-revisar-fila td { background: #fdecea; }
+.dp-revisar-fila td:first-child { box-shadow: inset 4px 0 0 #c62828; }
+.dp-mision { font-weight: 700; color: #007a33; text-decoration: none; }
+.dp-previsto, .dp-estado { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.dp-previsto { background: #fff; color: #a3261b; border: 1px solid #f5c2bd; }
+.dp-estado { margin-top: 0; background: #e3f4e9; color: #00632a; }
+.dp-estado.e-entregado { background: #edf0ee; color: #5f6b66; }
+.dp-estado.e-cargado, .dp-estado.e-transbordo { background: #fdf3d6; color: #5a3d00; }
+.dp-estado.e-en_frontera { background: #fdf3d6; color: #5a3d00; }
+.dp-estado.alerta { background: #fff; color: #a3261b; border: 1px solid #f5c2bd; }
+.dp-mostrando td { text-align: center; padding: 10px; }
+.dp-mostrando a, .dp-mostrando-cel a { font-weight: 600; color: #007a33; }
+.dp-total td { padding: 12px; background: #e3f4e9; border-top: 2px solid #00963f; font-weight: 700; color: #00632a; }
+.dp-tarjetas { display: none; margin: 0; padding: 0 12px 12px; list-style: none; flex-direction: column; gap: 12px; }
+.dp-tarjeta { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid #dfe5e2; border-radius: 12px; background: #fff; }
+.dp-tarjeta.dp-revisar-fila { border-left: 4px solid #c62828; }
+.dp-tarjeta-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.dp-tarjeta-cliente { margin: 0; padding-bottom: 8px; border-bottom: 1px solid #edf0ee; font-weight: 700; color: #1a2420; }
+.dp-tarjeta-linea { display: flex; justify-content: space-between; gap: 10px; }
+.dp-tarjeta-linea > div:first-child { display: flex; flex-direction: column; }
+.dp-tarjeta-linea small, .dp-tarjeta-pie { font-size: 13px; color: #5f6b66; }
+.dp-tarjeta-t { display: flex; flex-direction: column; align-items: flex-end; font-size: 17px; white-space: nowrap; }
+.dp-mostrando-cel, .dp-total-cel { padding: 10px 4px; text-align: center; font-size: 14px; }
+.dp-total-cel { border-top: 2px solid #00963f; color: #00632a; font-weight: 600; }
+.dp-impresion { display: none; }
+@media (max-width: 900px) {
+  .dp-tabla-caja { display: none; }
+  .dp-tarjetas { display: flex; }
+  .dp-grupo-fila { grid-template-columns: 1fr auto; }
+  .dp-grupo-fila .rr-barra { grid-column: 1 / -1; grid-row: 2; }
+  .pagina-despachos .rr-filtros input, .pagina-despachos .rr-filtros select { font-size: 16px; min-height: 44px; }
+  .pagina-despachos .rr-atajos a { min-height: 44px; }
+}
+@media print {
+  .dp-impresion { display: flex; align-items: center; gap: 16px; margin: 0 0 12px; }
+  .dp-impresion img { height: 40px; }
+  .dp-impresion p { margin: 0; font-size: 11px; color: #3d4a44; }
+  .dp-tabla-caja { display: block; }
+  .dp-tarjetas { display: none; }
+  .dp-revisar-fila td { background: none; }
+}
+.dp-tabla td.numero .dp-previsto { display: block; width: fit-content; margin-left: auto; }

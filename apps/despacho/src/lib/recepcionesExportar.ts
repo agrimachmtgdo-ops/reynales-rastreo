@@ -27,7 +27,7 @@ export async function datosExportacion(url: string): Promise<
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.veReportesPlanta) return { ok: false, respuesta: new Response('Sin acceso a los reportes de planta.', { status: 403 }) };
   const [{ filas, anteriores, error }, opciones, { metas }, autor] = await Promise.all([
-    cargarConAnterior(supabase, f), opcionesFiltro(supabase), cargarMetasRecepcion(supabase), nombreUsuario(supabase),
+    cargarConAnterior(supabase, f), opcionesFiltro(supabase, f), cargarMetasRecepcion(supabase), nombreUsuario(supabase),
   ]);
   if (error) return { ok: false, respuesta: new Response(`No se pudo leer: ${error}`, { status: 500 }) };
   return { ok: true, supabase, f, filas, anteriores, opciones, metas, autor, hoy, filtros: textoFiltros(f, opciones) };

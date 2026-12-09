@@ -26,7 +26,7 @@ export default async function PaginaTiemposRecepcion({ searchParams }: { searchP
   );
   if (!permisos.veReportesPlanta) return <>{nav()}<SinAccesoPlanta /></>;
 
-  const [{ filas, error }, opciones, { metas }] = await Promise.all([cargarRecepciones(supabase, f), opcionesFiltro(supabase), cargarMetasRecepcion(supabase)]);
+  const [{ filas, error }, opciones, { metas }] = await Promise.all([cargarRecepciones(supabase, f), opcionesFiltro(supabase, f), cargarMetasRecepcion(supabase)]);
   const cuarentena = await cuarentenaAditivos(supabase, filas);
   const t = tiempos(filas);
   const horas = porHoraLlegada(filas);

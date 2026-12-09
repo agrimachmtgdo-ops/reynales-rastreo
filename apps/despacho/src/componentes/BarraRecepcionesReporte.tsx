@@ -35,7 +35,7 @@ export function BarraRecepcionesReporte({ ruta, f, opciones, hoy }: { ruta: stri
       <FiltrosRecepcionesReporte key={consultaFiltros(f)} ruta={ruta} desde={f.desde} hasta={f.hasta} hoy={hoy}
         proveedores={opciones.proveedores.map((p) => ({ id: p.id, nombre: p.nombre, detalle: [p.codigo, p.zona].filter(Boolean).join(' · ') }))}
         productos={opciones.productos.map((p) => ({ id: p.id, nombre: p.nombre, detalle: p.tipo === 'aditivo' ? 'Aditivo' : 'Soya' }))}
-        silos={opciones.silos} zonas={opciones.zonas}
+        silos={opciones.silos} zonas={opciones.zonas} guias={opciones.guias}
         elegidos={{ proveedores: f.proveedores, productos: f.productos, decision: f.decision, silo: f.silo, zona: f.zona, placa: f.placa, guia: f.guia }}
         atajos={lista} />
       <p className="rr-filtros-impresion solo-imprimir">{textoFiltros(f, opciones)}</p>

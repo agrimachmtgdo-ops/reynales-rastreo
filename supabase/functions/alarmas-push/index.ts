@@ -16,6 +16,25 @@ function json(cuerpo: unknown, estado = 200): Response {
   return new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
 }
 
+/** Algunos generadores entregan la privada en formato largo (PKCS8/PEM): se extraen los 32 bytes de la clave. */
+function privada32(b64url: string): string {
+  let bytes: Uint8Array;
+  try {
+    const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+    bytes = Uint8Array.from(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
+  } catch {
+    return b64url;
+  }
+  if (bytes.length === 32) return b64url;
+  for (let i = 0; i + 34 <= bytes.length; i++) {
+    if (bytes[i] === 0x04 && bytes[i + 1] === 0x20) {
+      const d = bytes.slice(i + 2, i + 34);
+      return btoa(String.fromCharCode(...d)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+  }
+  return b64url;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Use POST.' }, 405);
   const url = Deno.env.get('SUPABASE_URL');
@@ -26,11 +45,18 @@ Deno.serve(async (req) => {
   const { data: valida } = await servicio.rpc('clave_tarea_valida', { p_clave: req.headers.get('x-clave-tarea') ?? '' });
   if (valida !== true) return json({ error: 'No autorizado.' }, 401);
 
-  const publica = Deno.env.get('VAPID_PUBLIC_KEY') ?? '';
-  const privada = Deno.env.get('VAPID_PRIVATE_KEY') ?? '';
+  // Acepta la clave como la entregue el generador: sin espacios, comillas ni «=», y en Base64 URL.
+  const limpiar = (v: string | undefined) => (v ?? '').replace(/-----[^-]+-----/g, '').replace(/["'\s]/g, '').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const publica = limpiar(Deno.env.get('VAPID_PUBLIC_KEY'));
+  const privada = privada32(limpiar(Deno.env.get('VAPID_PRIVATE_KEY')));
   const asunto = Deno.env.get('VAPID_SUBJECT') ?? 'https://reynales-rastreo-despacho.netlify.app';
   if (!publica || !privada) return json({ error: 'Faltan los secretos VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY.' }, 503);
-  webpush.setVapidDetails(asunto, publica, privada);
+  try {
+    webpush.setVapidDetails(asunto, publica, privada);
+  } catch (e) {
+    // Sin mostrar las claves: solo el motivo y los largos (pública 87, privada 43 tras extraerla).
+    return json({ error: (e as Error).message, largo_publica: publica.length, largo_privada: privada.length }, 503);
+  }
 
   const { data, error } = await servicio.rpc('alarmas_push_pendientes', { p_limite: 50 });
   if (error) return json({ error: error.message }, 500);

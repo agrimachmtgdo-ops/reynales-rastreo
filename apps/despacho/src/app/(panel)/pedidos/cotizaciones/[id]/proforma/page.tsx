@@ -37,7 +37,7 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
   const sinFicha = lineas.filter((l) => !l.ficha);
 
   return (
-    <section className="pagina-documento">
+    <section className="pagina-documento carta">
       <div className="no-imprimir barra-empaque">
         <Link className="volver-empaque" href={`/pedidos/cotizaciones/${id}`}>‹ Volver a la cotización</Link>
         <div className="acciones-empaque">

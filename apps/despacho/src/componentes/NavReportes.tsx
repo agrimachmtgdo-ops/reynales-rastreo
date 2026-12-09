@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { consultarPermisos } from '@/lib/permisosServidor';
 
-export type SeccionReportes = 'adopcion' | 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes' | 'estiba'
+export type SeccionReportes = 'despachos' | 'adopcion' | 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes' | 'estiba'
   | 'recepciones' | 'proveedores-planta' | 'calidad-planta' | 'tiempos-planta' | 'alarmas';
 
 type GrupoReportes = 'panorama' | 'clientes' | 'operacion' | 'planta' | 'costos' | 'gerencia';
@@ -35,6 +35,8 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean, vePlanta
       { id: 'documentos', href: '/reportes/documentos', texto: 'Documentos' },
     ] },
     { id: 'operacion', texto: 'Operación', icono: ICONOS_REPORTES.operacion, pestanas: [
+      // Despachos de planta: todos los que ven reportes; el comercial, solo sus clientes (lo aplica la base).
+      { id: 'despachos', href: '/reportes/despachos', texto: 'Despachos de planta' },
       { id: 'operacion', href: '/reportes/operacion', texto: 'Entregas' },
       ...(esComercial ? [] : [
         { id: 'transportistas' as const, href: '/reportes/transportistas', texto: 'Transportistas' },

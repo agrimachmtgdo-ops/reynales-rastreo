@@ -263,6 +263,7 @@ function Menu({ x, permisos, ficha }: { x: FilaTurno; permisos: Permisos; ficha:
         <Link role="menuitem" href={ficha}>Ver ficha del turno</Link>
         {x.estado === 'abierto' && permisos.operaPlanta && <Link role="menuitem" href={`/planta/${x.t.id}`}>Registrar</Link>}
         {x.estado === 'vencido' && permisos.operaPlanta && <Link role="menuitem" href={`/planta/${x.t.id}/cerrar`}>Cerrar turno</Link>}
+        {x.estado === 'en_correccion' && permisos.operaPlanta && <Link role="menuitem" href={`/planta/${x.t.id}`}>Registrar corrección<small className="t3-menu-ayuda">Agregar o anular registros</small></Link>}
         {x.estado === 'en_correccion' && (
           <FormularioAccion accion={terminarCorreccion.bind(null, x.t.id)} boton="Terminar corrección" claseBoton="t3-menu-boton" clase="t3-menu-form">
             <small className="t3-menu-ayuda">Vuelve a «Por aprobar»</small>
