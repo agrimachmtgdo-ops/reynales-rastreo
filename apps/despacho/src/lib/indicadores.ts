@@ -15,7 +15,7 @@ export const INDICADORES: Indicador[] = [
     id: 'otif',
     nombre: 'OTIF (a tiempo y completo)',
     definicion: 'Envíos del programa que llegaron a tiempo y con las toneladas comprometidas con el cliente.',
-    calculo: 'Envíos a tiempo y completos ÷ envíos con resultado. Un envío se mide cuando se cumple (todos sus camiones), se cancela o vence. «A tiempo»: llegada hasta la fecha comprometida, o dentro de la ventana de recepción del cliente, con la tolerancia. «Completo»: contra las toneladas vigentes del envío; si se pasaron toneladas a otro envío con fecha posterior por una causa propia, siguen comprometidas en este. Las tolerancias se fijan en Cumplimiento. Las misiones fuera del Programa no cuentan.',
+    calculo: 'Envíos a tiempo y completos ÷ envíos con resultado. Un envío se mide cuando se cumple (todos sus camiones), se cancela o vence. «A tiempo»: llegada hasta la fecha comprometida, o dentro de la ventana de recepción del cliente, con la tolerancia. «Completo»: contra las toneladas vigentes del envío; si se pasaron toneladas a otro envío con fecha posterior por una causa propia, siguen comprometidas en este. Las tolerancias se fijan en Cumplimiento. Las misiones fuera del Programa no cuentan. Se mide donde dice el pedido («Dónde se mide la entrega»: fábrica, El Alto, frontera, puerto o bodega del cliente). La meta se lee contra este OTIF bruto; el OTIF controlable, al lado, deja fuera solo las fallas ajenas (cliente, aduana, bloqueo, clima) que gerencia validó.',
     donde: 'Cumplimiento',
     meta: 'otif_pct',
   },

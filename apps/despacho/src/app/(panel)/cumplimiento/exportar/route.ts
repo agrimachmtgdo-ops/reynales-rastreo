@@ -3,7 +3,8 @@ import { cargarCumplimiento, cargarTransportistas } from '@/lib/cumplimientoServ
 import { cargarReporte } from '@/lib/reportesServidor';
 import { cargarMetas } from '@/lib/metasServidor';
 import { fichasTransportistas } from '@/lib/reportes';
-import { fichasUnicas, leerFiltrosCumplimiento, motivoFalla, textoCausa } from '@/lib/cumplimiento';
+import { fichasUnicas, filtrarR2b, leerFiltrosCumplimiento, motivoFalla, textoCausa } from '@/lib/cumplimiento';
+import { estadoFalla, excluidaDelControlable, nombreCausaFalla, nombrePunto, NOMBRE_RESPONSABLE, TEXTO_ESTADO } from '@/lib/causasFalla';
 import { formatoFecha } from '@/lib/pedidos';
 
 export const dynamic = 'force-dynamic';
@@ -52,11 +53,16 @@ export async function GET(peticion: Request) {
   if (error || !datos) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
   return csv(`cumplimiento-${filtros.desde}-a-${filtros.hasta}.csv`,
     ['Pedido', 'Envío', 'Cliente', 'Incoterm', 'Destino', 'Se mide', 'Fecha comprometida', 'Fecha real', 'Embarque', 'A tiempo',
-      'Días de atraso', 'Ventana del cliente', 'Minutos de atraso', 'TN comprometidas', 'TN reales', 'Recepción confirmada', 'Completo', 'OTIF', 'Resultado', 'Causa', 'Misión'],
-    datos.envios.map((e) => [
+      'Días de atraso', 'Ventana del cliente', 'Minutos de atraso', 'TN comprometidas', 'TN reales', 'Recepción confirmada', 'Completo', 'OTIF', 'Resultado', 'Causa', 'Misión',
+      'Dónde se mide', 'Causa confirmada', 'Responsable', 'Transportista responsable', 'Estado de la falla', 'Cuenta en OTIF controlable', 'Nota de la causa', 'Validó'],
+    filtrarR2b(datos.envios, filtros).map((e) => [
       e.pedido_codigo, e.numero, e.cliente, e.incoterm, e.destino, e.hito === 'carga' ? 'Carga' : 'Entrega',
       formatoFecha(e.comprometida), e.fecha_real ? formatoFecha(e.fecha_real) : '', e.embarque ? formatoFecha(e.embarque) : '',
       si(e.a_tiempo), e.dias_atraso, e.por_hora ? e.ventana ?? '' : '', e.minutos_atraso ?? '', num(e.toneladas_comprometidas), num(e.toneladas_reales), e.recibido_confirmado === undefined ? '' : si(e.recibido_confirmado), si(e.completo), si(e.otif),
       e.otif ? 'A tiempo y completo' : motivoFalla(e), e.otif ? '' : textoCausa(e.causa), e.mision_codigo,
+      `${nombrePunto(e.punto)}${e.punto_confirmado ? '' : ' (sin confirmar)'}`,
+      e.falla ? nombreCausaFalla(e.falla.causa) : '', e.falla ? NOMBRE_RESPONSABLE[e.falla.responsable] : '', e.falla?.transportista ?? '',
+      (() => { const s = estadoFalla(e); return s ? TEXTO_ESTADO[s] : ''; })(),
+      e.otif === null ? '' : excluidaDelControlable(e) ? 'No (excluida)' : 'Sí', e.falla?.nota ?? '', e.falla?.validado_por ?? '',
     ]));
 }
