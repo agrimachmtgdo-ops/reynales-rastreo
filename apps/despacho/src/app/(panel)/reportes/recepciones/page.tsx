@@ -33,7 +33,7 @@ export default async function PaginaReporteRecepciones({ searchParams }: { searc
   if (!permisos.veReportesPlanta) return <>{nav()}<SinAccesoPlanta /></>;
 
   const [{ filas, anteriores, error }, opciones, { metas }] = await Promise.all([
-    cargarConAnterior(supabase, f), opcionesFiltro(supabase), cargarMetasRecepcion(supabase),
+    cargarConAnterior(supabase, f), opcionesFiltro(supabase, f), cargarMetasRecepcion(supabase),
   ]);
   // Si se eligieron solo aditivos, las cifras de arriba son de esos productos; si no, de la soya.
   const soloAditivos = f.productos.length > 0 && f.productos.every((id) => opciones.productos.find((x) => x.id === id)?.tipo === 'aditivo');

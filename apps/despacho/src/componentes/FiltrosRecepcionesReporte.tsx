@@ -9,12 +9,13 @@ type Opcion = { id: string; nombre: string; detalle?: string };
  * fechas desde–hasta con atajos, proveedores (uno o varios, con buscador y chips), productos (uno o varios)
  * y «Más filtros» (decisión, silo, zona, placa, guía). Todo va en la URL y se aplica al cambiar.
  */
-export default function FiltrosRecepcionesReporte({ ruta, desde, hasta, hoy, proveedores, productos, silos, zonas, elegidos, atajos, agrupar }: {
+export default function FiltrosRecepcionesReporte({ ruta, desde, hasta, hoy, proveedores, productos, silos, zonas, elegidos, atajos, agrupar, guias = [] }: {
   ruta: string; desde: string; hasta: string; hoy: string;
   proveedores: Opcion[]; productos: Opcion[]; silos: Opcion[]; zonas: string[];
   elegidos: { proveedores: string[]; productos: string[]; decision: string | null; silo: string | null; zona: string | null; placa: string | null; guia: string | null };
   atajos: { id: string; texto: string; href: string; activo: boolean }[];
   agrupar?: string;
+  guias?: { guia: string; detalle: string }[];
 }) {
   const form = useRef<HTMLFormElement>(null);
   const enviar = () => form.current?.requestSubmit();
@@ -22,7 +23,7 @@ export default function FiltrosRecepcionesReporte({ ruta, desde, hasta, hoy, pro
 
   return (
     <form ref={form} className="rr-filtros no-imprimir" method="get" action={ruta} role="search"
-      onChange={(e) => { const c = e.target as unknown as HTMLInputElement; if (c.type !== 'search' && c.name !== 'placa' && c.name !== 'guia' && !c.hasAttribute('data-lista')) enviar(); }}>
+      onChange={(e) => { const c = e.target as unknown as HTMLInputElement; if (c.type !== 'search' && c.name !== 'placa' && !c.hasAttribute('data-lista')) enviar(); }}>
       {agrupar && <input type="hidden" name="agrupar" value={agrupar} />}
       <div className="rr-filtros-fila">
         <div className="rr-campo rr-fechas" role="group" aria-labelledby="rr-fechas">
@@ -61,8 +62,11 @@ export default function FiltrosRecepcionesReporte({ ruta, desde, hasta, hoy, pro
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); enviar(); } }} onBlur={(e) => { if (e.currentTarget.value !== (elegidos.placa ?? '')) enviar(); }} />
             </label>
             <label>N.º de guía
-              <input name="guia" defaultValue={elegidos.guia ?? ''} placeholder="Ej. 001234" maxLength={30}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); enviar(); } }} onBlur={(e) => { if (e.currentTarget.value !== (elegidos.guia ?? '')) enviar(); }} />
+              <select name="guia" defaultValue={elegidos.guia ?? ''}>
+                <option value="">{guias.length ? `Todas (${guias.length} en el período)` : 'Sin guías en el período'}</option>
+                {elegidos.guia && !guias.some((g) => g.guia === elegidos.guia) && <option value={elegidos.guia}>{elegidos.guia}</option>}
+                {guias.map((g) => <option key={g.guia} value={g.guia}>{g.detalle ? `${g.guia} · ${g.detalle}` : g.guia}</option>)}
+              </select>
             </label>
           </div>
         </details>

@@ -31,7 +31,7 @@ export default async function PaginaCalidadRecepcion({ searchParams }: { searchP
   );
   if (!permisos.veReportesPlanta) return <>{nav()}<SinAccesoPlanta /></>;
 
-  const [{ filas, error }, opciones] = await Promise.all([cargarRecepciones(supabase, f), opcionesFiltro(supabase)]);
+  const [{ filas, error }, opciones] = await Promise.all([cargarRecepciones(supabase, f), opcionesFiltro(supabase, f)]);
   const soya = baseProveedores(filas, { productos: [] }, opciones.productos) as RecepcionReporte[];
   const t = totales(soya);
   const hum = humedadPorTramo(soya);

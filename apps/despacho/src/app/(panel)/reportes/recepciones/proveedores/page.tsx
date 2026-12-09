@@ -31,7 +31,7 @@ export default async function PaginaProveedoresRecepcion({ searchParams }: { sea
   );
   if (!permisos.veReportesPlanta) return <>{nav('Proveedores')}<SinAccesoPlanta /></>;
 
-  const [{ filas, error }, opciones, { metas }] = await Promise.all([cargarRecepciones(supabase, f), opcionesFiltro(supabase), cargarMetasRecepcion(supabase)]);
+  const [{ filas, error }, opciones, { metas }] = await Promise.all([cargarRecepciones(supabase, f), opcionesFiltro(supabase, f), cargarMetasRecepcion(supabase)]);
   const base = baseProveedores(filas, f, opciones.productos);
   const deAditivos = base.some((r) => r.tipo === 'aditivo');
   const ranking = porGrupo(base, 'proveedor');
