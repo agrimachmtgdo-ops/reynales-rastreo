@@ -3387,6 +3387,7 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
   .requisitos-cliente .tabla-tarjetas td[data-etiqueta="Este cliente"] { display: block; text-align: left; padding-top: 8px; }
   .requisitos-cliente .tabla-tarjetas td[data-etiqueta="Este cliente"]::before { display: block; margin-bottom: 6px; }
   .segmento-documento label > span { padding: 0 6px; font-size: 13px; }
+}
 
 /* Almacén · patio y tiempos en planta (Fase A1) */
 .resumen-dia { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); gap: 8px; margin: 0 0 16px; }
@@ -8196,6 +8197,7 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
   .wa-cab2 .wa-cab-fila { margin-left: 0; }
   .alr-campana { flex-wrap: wrap; }
   .alr-campana-texto { white-space: normal; }
+}
 /* ---- Reportes R1: filtros legibles en iPhone (16 px evita el zoom; 44 px para el dedo) ---- */
 @media (max-width: 900px) {
   .filtros-reporte input, .filtros-reporte select,
