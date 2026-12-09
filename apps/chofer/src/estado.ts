@@ -29,7 +29,7 @@ export interface EstadoRastreo {
   /** Última respuesta del servidor para el viaje vigente (con o sin puntos): marca la señal de vida (M2). */
   ultimoContacto: number;
   /** Despacho canceló el viaje: motivo para mostrarlo al chofer (M2). */
-  cierre: { etapa: 'cancelado'; nota: string | null; a: string } | null;
+  cierre: { etapa: 'cancelado' | 'reemplazado'; nota: string | null; a: string } | null;
   /** Mensaje para el chofer en la pantalla de inicio (por ejemplo, una entrega que el servidor rechazó). */
   avisoChofer: string | null;
   /** Avisos de despacho recibidos en este viaje (entrega A4). */

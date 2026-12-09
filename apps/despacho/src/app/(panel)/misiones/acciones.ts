@@ -619,3 +619,32 @@ export async function registrarRecepcionDespacho(asignacionId: string, misionId:
       : 'Recepción guardada: el camión quedó «Entregado en transbordo».',
   };
 }
+
+/**
+ * M3b (LOG-3): «Cambiar chofer» (relevo, mismo camión) o «Pasar la carga a otro camión» (avería). El viaje,
+ * la carga, los lotes y la balanza siguen iguales; el código del chofer anterior se revoca.
+ */
+export async function cambiarCamion(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const tipo = texto(f, 'tipo');
+  const motivo = texto(f, 'motivo') ?? '';
+  if (motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo del cambio: queda en el historial.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cambiar_camion', {
+    p_asignacion: asignacionId,
+    p_datos: {
+      tipo,
+      conductor_id: texto(f, 'conductor_id'),
+      vehiculo_id: tipo === 'camion' ? texto(f, 'vehiculo_id') : null,
+      precinto_nuevo: tipo === 'camion' ? texto(f, 'precinto_nuevo') : null,
+      motivo,
+    },
+  });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath(`/misiones/${misionId}`);
+  return {
+    ok: true,
+    mensaje: tipo === 'chofer'
+      ? 'Chofer cambiado. Genere el código nuevo en «Acceso del chofer» y envíeselo.'
+      : 'Carga pasada al otro camión. Genere el código nuevo en «Acceso del chofer» y envíeselo al chofer.',
+  };
+}

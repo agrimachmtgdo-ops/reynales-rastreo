@@ -413,8 +413,17 @@ export default function Viaje({
 
         {cancelado && (
           <View style={[e.tarjeta, { borderColor: MARCA.rojo, borderWidth: 3, gap: 10 }]} accessibilityRole="alert">
-            <Text style={e.titulo}>Despacho canceló este viaje</Text>
-            {estado?.cierre?.nota ? <Text style={e.texto}>Motivo: {estado.cierre.nota}</Text> : null}
+            {estado?.cierre?.etapa === 'reemplazado' ? (
+              <>
+                <Text style={e.titulo}>Este viaje sigue con otro chofer o camión</Text>
+                {estado.cierre.nota ? <Text style={e.texto}>{estado.cierre.nota}</Text> : null}
+              </>
+            ) : (
+              <>
+                <Text style={e.titulo}>Despacho canceló este viaje</Text>
+                {estado?.cierre?.nota ? <Text style={e.texto}>Motivo: {estado.cierre.nota}</Text> : null}
+              </>
+            )}
             <Text style={e.texto}>El rastreo se detuvo. Si tiene dudas, llame o escriba a despacho.</Text>
             <Boton texto="Entendido" onPress={() => void cerrarCancelado()} />
           </View>
