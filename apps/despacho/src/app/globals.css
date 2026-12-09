@@ -8413,3 +8413,95 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
   .dp-revisar-fila td { background: none; }
 }
 .dp-tabla td.numero .dp-previsto { display: block; width: fit-content; margin-left: auto; }
+
+/* ===== Catálogos: Tarifas, Rutas, Política y formulario de Ubicaciones (entrega 3) ===== */
+.franja-cifras .alerta { background: #fffaf0; }
+.franja-cifras .alerta span { color: #8a5a00; }
+.franja-cifras .alerta strong { color: #6b4500; }
+.texto-suave { color: #8a948f; }
+.cabeza-tarjeta-catalogo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 20px; flex-wrap: wrap; padding: 18px 24px; border-bottom: 1px solid #e7ebe9; }
+.cabeza-tarjeta-catalogo > div { flex: 1 1 320px; min-width: 0; }
+.cabeza-tarjeta-catalogo h2 { margin: 0; font-size: 17px; font-weight: 700; color: var(--tinta); }
+.cabeza-tarjeta-catalogo .ayuda { margin: 4px 0 0; font-size: 13.5px; }
+.cabeza-tarjeta-catalogo .segmento-estado { flex: none; }
+.tarjeta-lista-catalogo > .vacio-catalogo { margin: 20px 24px; }
+.tabla-tarifario .botones-fila .boton { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Formas de cobro y aviso de tarifa alta, lado a lado */
+.rejilla-ajustes-catalogo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
+.tarjeta-ajuste-catalogo { padding: 0; overflow: hidden; }
+.tarjeta-ajuste-catalogo .tabla-formas-cobro { min-width: 560px; }
+.tarjeta-ajuste-catalogo .agregar-catalogo { margin: 0; padding: 14px 24px; border-top: 1px solid #e7ebe9; background: #fafbfa; }
+.tarjeta-ajuste-catalogo .agregar-catalogo > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 700; color: #007a33; }
+.cuerpo-ajuste-catalogo { padding: 18px 24px 22px; }
+.cuerpo-ajuste-catalogo form { margin: 0; }
+.secciones-numeradas > .campos-tarifa { display: flex; flex-direction: column; gap: 20px; }
+.secciones-numeradas > .campos-tarifa .aviso-tarifa { margin: 0; }
+.formulario-catalogo-v2 .resumen-tarifa { display: none; }
+.tarjeta-lista-catalogo > .cabeza-tarjeta-catalogo + .tabla-desplazable { margin-top: -1px; }
+.tarjeta-quitar { margin-top: 20px; padding: 16px 20px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); border-top-style: solid; }
+
+/* Rutas */
+.tarjeta-rutas-catalogo { padding: 0; overflow: hidden; }
+.tarjeta-rutas-catalogo > .panel-rutas { padding: 20px 24px 24px; }
+
+/* Política de rastreo */
+.rejilla-politica { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.tarjeta-politica { padding: 0; overflow: hidden; }
+.cuerpo-politica { padding: 18px 24px 22px; }
+.titulo-resumen-politica { margin: 0 0 10px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #007a33; }
+.resumen-politica { list-style: none; counter-reset: frase; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.resumen-politica li { counter-increment: frase; position: relative; padding: 0 0 0 38px; line-height: 1.45; min-height: 28px; }
+.resumen-politica li::before {
+  content: counter(frase); position: absolute; left: 0; top: -1px; width: 26px; height: 26px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; background: #e3f4e9; color: #00632a; font-size: 13px; font-weight: 700;
+}
+.texto-politica { border: 1px solid var(--borde); border-radius: 10px; background: #fafbfa; }
+.texto-politica > summary { padding: 10px 14px; cursor: pointer; font-weight: 700; color: #007a33; }
+.texto-completo-politica { padding: 4px 14px 14px; white-space: pre-wrap; line-height: 1.55; font-size: 14px; max-height: 420px; overflow: auto; }
+.formulario-politica { display: flex; flex-direction: column; gap: 14px; margin: 0; }
+.formulario-politica label { display: flex; flex-direction: column; gap: 6px; }
+.formulario-politica textarea { font: inherit; line-height: 1.5; }
+.formulario-politica > .boton, .formulario-politica button { align-self: flex-start; }
+.publicar-politica { margin-top: 18px; padding: 14px 16px; border-radius: 10px; background: #fdf6e0; border: 1px solid #f1df9e; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.publicar-politica .ayuda { margin: 0; color: var(--cafe); flex: 1 1 240px; }
+.publicar-politica form { margin: 0; }
+.lista-versiones-politica { list-style: none; margin: 0; padding: 0; }
+.lista-versiones-politica > li { border-top: 1px solid #e7ebe9; }
+.lista-versiones-politica > li:first-child { border-top: 0; }
+.lista-versiones-politica summary { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(160px, 1fr) auto; gap: 8px 16px; align-items: center; padding: 14px 24px; cursor: pointer; }
+.lista-versiones-politica summary:hover { background: #fafbfa; }
+.lista-versiones-politica summary span { color: #5f6b66; font-size: 14px; }
+
+/* Formulario de Ubicaciones: pasos en tarjetas blancas numeradas y mapa en tarjeta */
+.formulario-ubicacion-v2 > form { margin: 0; }
+.formulario-ubicacion-v2 .form-secciones { display: block; }
+.formulario-ubicacion-v2 .ubic-diseno { gap: 20px; margin: 0; }
+.formulario-ubicacion-v2 .ubic-datos { gap: 20px; }
+.formulario-ubicacion-v2 .ubic-paso { padding: 20px 24px; border-radius: var(--radio); background: var(--superficie); box-shadow: var(--sombra-1); }
+.formulario-ubicacion-v2 .ubic-paso h4 { gap: 14px; padding: 0 0 14px; margin: 0 0 16px; border-bottom: 1px solid var(--borde); font-size: 17px; font-weight: 700; color: var(--tinta); }
+.formulario-ubicacion-v2 .ubic-num { width: 36px; height: 36px; background: var(--verde); color: #fff; font-size: 15px; }
+.formulario-ubicacion-v2 .form-secciones label { display: block; }
+.formulario-ubicacion-v2 .ubic-mapa { padding: 12px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); box-shadow: var(--sombra-1); }
+.formulario-ubicacion-v2 .ubic-mapa-marco { border-radius: 8px; }
+.formulario-ubicacion-v2 .ubic-leyenda { margin: 10px 4px 2px; }
+.formulario-ubicacion-v2 .pie-catalogo {
+  position: sticky; bottom: 0; z-index: 5; margin-top: 20px; padding: 14px 24px;
+  border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); box-shadow: 0 -2px 12px rgba(16, 40, 30, .06);
+}
+
+@media (max-width: 1000px) {
+  .rejilla-ajustes-catalogo, .rejilla-politica { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .cabeza-tarjeta-catalogo { padding: 14px 12px; }
+  .cabeza-tarjeta-catalogo .segmento-estado { width: 100%; overflow-x: auto; }
+  .tarjeta-lista-catalogo > .vacio-catalogo { margin: 12px; }
+  .tarjeta-ajuste-catalogo .tabla-formas-cobro { min-width: 0; }
+  .tarjeta-ajuste-catalogo .agregar-catalogo, .cuerpo-ajuste-catalogo, .cuerpo-politica { padding-left: 12px; padding-right: 12px; }
+  .tarjeta-rutas-catalogo > .panel-rutas { padding: 12px; }
+  .lista-versiones-politica summary { grid-template-columns: 1fr; gap: 2px; padding: 12px; }
+  .formulario-ubicacion-v2 .ubic-paso { padding: 16px 14px; }
+  .formulario-ubicacion-v2 .ubic-num { width: 30px; height: 30px; font-size: 14px; }
+  .formulario-ubicacion-v2 .pie-catalogo { position: static; padding: 12px; box-shadow: none; }
+}

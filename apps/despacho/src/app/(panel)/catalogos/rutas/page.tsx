@@ -22,34 +22,52 @@ export default async function PaginaRutas() {
   const trayectos = new Set(activas.map((r) => `${r.origen_id}>${r.destino_id}`));
   const conAprobada = new Set(activas.filter((r) => r.estado === 'aprobada').map((r) => `${r.origen_id}>${r.destino_id}`));
   const sinAprobar = trayectos.size - conAprobada.size;
-  const resumen = trayectos.size
-    ? `${trayectos.size} ${trayectos.size === 1 ? 'trayecto' : 'trayectos'} · ${conAprobada.size} con ruta aprobada${sinAprobar ? ` · ${sinAprobar} por aprobar` : ''}`
-    : '';
+  const vencidos = activas.filter((r) => r.trazado_vencido).length;
+  const sinDias = conDias ? activas.filter((r) => r.estado === 'aprobada' && r.dias_transito == null).length : 0;
+  const cifras = [
+    { titulo: 'Trayectos', valor: String(trayectos.size), detalle: trayectos.size ? `${activas.length} ${activas.length === 1 ? 'ruta activa' : 'rutas activas'}` : 'aún sin rutas', destacada: true },
+    { titulo: 'Con ruta aprobada', valor: String(conAprobada.size), detalle: trayectos.size ? `${Math.round((conAprobada.size / trayectos.size) * 100)} % de los trayectos` : 'miden avance y desvíos' },
+    { titulo: 'Por aprobar', valor: String(sinAprobar), detalle: sinAprobar ? 'sin alerta de desvío hasta aprobar' : 'todo aprobado', alerta: sinAprobar > 0 },
+    conDias
+      ? { titulo: 'Sin días de viaje', valor: String(sinDias), detalle: sinDias ? 'anótelos para la fecha estimada' : 'todas con días anotados', alerta: sinDias > 0 }
+      : { titulo: 'Trazado vencido', valor: String(vencidos), detalle: vencidos ? 'se muestra en línea recta' : 'todos al día', alerta: vencidos > 0 },
+  ];
   // Si la migración de rutas aún no se aplicó, la función no existe (PGRST202).
   const sinMigracion = error?.code === 'PGRST202' || error?.code === '42883';
 
   return (
-    <>
+    <div className="pagina-catalogos">
       <CabeceraCatalogo activa="rutas" titulo="Rutas" descripcion="El camino aprobado de cada trayecto. Se dibuja en el mapa de las misiones y sirve para medir el avance y avisar desvíos." />
-      <section className="tarjeta">
-        <div className="cabecera-catalogo">
-          <div>
-            <h2>Rutas de referencia</h2>
-            {resumen && <p className="resumen-rutas">{resumen}</p>}
+      {sinMigracion ? (
+        <div className="mensaje-error">Falta aplicar en Supabase la migración de rutas de referencia (20261229000100_rutas_referencia.sql).</div>
+      ) : error ? (
+        <div className="mensaje-error">No se pudieron cargar las rutas: {error.message}</div>
+      ) : (
+        <>
+          <div className="franja-cifras">
+            {cifras.map((c) => (
+              <div key={c.titulo} className={c.destacada ? 'destacada' : c.alerta ? 'alerta' : undefined}>
+                <span>{c.titulo}</span>
+                <strong>{c.valor}</strong>
+                <small>{c.detalle}</small>
+              </div>
+            ))}
           </div>
-        </div>
-        {sinMigracion ? (
-          <div className="mensaje-error">Falta aplicar en Supabase la migración de rutas de referencia (20261229000100_rutas_referencia.sql).</div>
-        ) : error ? (
-          <div className="mensaje-error">No se pudieron cargar las rutas: {error.message}</div>
-        ) : (
-          <PanelRutas
-            rutas={(rutasData ?? []) as RutaMapa[]}
-            ubicaciones={(ubicacionesData ?? []) as UbicacionRuta[]}
-            puedeEditar={puedeEditar}
-          />
-        )}
-      </section>
-    </>
+          <section className="tarjeta tarjeta-rutas-catalogo">
+            <div className="cabeza-tarjeta-catalogo">
+              <div>
+                <h2>Rutas de referencia</h2>
+                <p className="ayuda">Elija un trayecto para verlo en el mapa. Una ruta en borrador se dibuja, pero no mide avance ni avisa desvíos hasta aprobarla.</p>
+              </div>
+            </div>
+            <PanelRutas
+              rutas={(rutasData ?? []) as RutaMapa[]}
+              ubicaciones={(ubicacionesData ?? []) as UbicacionRuta[]}
+              puedeEditar={puedeEditar}
+            />
+          </section>
+        </>
+      )}
+    </div>
   );
 }
