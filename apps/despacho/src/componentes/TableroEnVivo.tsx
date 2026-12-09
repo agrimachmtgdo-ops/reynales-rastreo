@@ -216,6 +216,7 @@ export default function TableroEnVivo({
                   demora_motivo: nueva.demora_motivo !== undefined ? nueva.demora_motivo : a.demora_motivo,
                   demora_desde: nueva.demora_desde !== undefined ? nueva.demora_desde : a.demora_desde,
                   demora_hasta: nueva.demora_hasta !== undefined ? nueva.demora_hasta : a.demora_hasta,
+                  bloqueo_id: nueva.bloqueo_id !== undefined ? nueva.bloqueo_id : a.bloqueo_id,
                   // Estado del teléfono: llega con cada envío, aunque no traiga puntos nuevos.
                   tel_version: nueva.tel_version !== undefined ? nueva.tel_version : a.tel_version,
                   tel_bateria: nueva.tel_bateria !== undefined ? nueva.tel_bateria : a.tel_bateria,
@@ -236,7 +237,7 @@ export default function TableroEnVivo({
         const { data } = await supabase.from('asignaciones').select(SELECT_ASIGNACION_EN_VIVO).eq('id', id).maybeSingle();
         setAsignaciones((previas) => {
           const resto = previas.filter((a) => a.id !== id);
-          const fila = data ? { ...(data as unknown as AsignacionEnVivo), desvio_desde: nueva?.desvio_desde ?? null } : null;
+          const fila = data ? { ...(data as unknown as AsignacionEnVivo), desvio_desde: nueva?.desvio_desde ?? null, bloqueo_id: nueva?.bloqueo_id ?? null } : null;
           if (!fila || fila.etapa === 'entregado' || fila.etapa === 'cancelado') return resto;
           return [fila, ...resto];
         });
@@ -264,7 +265,8 @@ export default function TableroEnVivo({
 
   // Aviso cuando un camión en viaje pasa a "sin señal +30 min" (una vez por camión hasta que vuelva la señal).
   useEffect(() => {
-    const sinSenal = asignaciones.filter((a) => a.etapa !== 'programado' && grupoDe(a, ahora, minDetenido) === 'sin_senal');
+    // Camiones en un bloqueo registrado (M3c): sin aviso, sus alarmas están en pausa.
+    const sinSenal = asignaciones.filter((a) => a.etapa !== 'programado' && !a.bloqueo_id && grupoDe(a, ahora, minDetenido) === 'sin_senal');
     const ids = new Set(sinSenal.map((a) => a.id));
     for (const id of [...yaAvisados.current]) if (!ids.has(id)) yaAvisados.current.delete(id);
     const nuevos = sinSenal.filter((a) => !yaAvisados.current.has(a.id));
@@ -285,7 +287,7 @@ export default function TableroEnVivo({
       desviosVistos.current = claves;
       return;
     }
-    const nuevos = asignaciones.filter((a) => a.desvio_desde && !desviosVistos.current!.has(`${a.id}:${a.desvio_desde}`));
+    const nuevos = asignaciones.filter((a) => a.desvio_desde && !a.bloqueo_id && !desviosVistos.current!.has(`${a.id}:${a.desvio_desde}`));
     desviosVistos.current = claves;
     if (!avisos || nuevos.length === 0) return;
     pitar();
@@ -338,12 +340,12 @@ export default function TableroEnVivo({
       .some((v) => v?.toLowerCase().includes(texto)));
   // Camiones que requieren atención (sin contar emergencias, que tienen su franja roja).
   const atencion = ordenadas.filter((a) => {
-    if (a.emergencia_en || a.etapa === 'programado') return false;
+    if (a.emergencia_en || a.etapa === 'programado' || a.bloqueo_id) return false;
     const g = grupoDe(a, ahora, minDetenido);
     return g === 'detenido' || g === 'sin_senal' || !!a.desvio_desde;
   });
   // Camiones en viaje sin contacto del teléfono más allá de la alerta roja: llamar al chofer.
-  const paraLlamar = ordenadas.filter((a) => !a.emergencia_en && a.etapa !== 'programado'
+  const paraLlamar = ordenadas.filter((a) => !a.emergencia_en && !a.bloqueo_id && a.etapa !== 'programado'
     && grupoDe(a, ahora, minDetenido) === 'sin_senal' && nivelSinContacto(a, ahora, minSinContacto).nivel === 'llamar');
   const motivoAtencion = (a: AsignacionEnVivo) => {
     const g = grupoDe(a, ahora, minDetenido);
@@ -552,6 +554,11 @@ export default function TableroEnVivo({
                   <span className="etiqueta demora" title={`Avisó el chofer a las ${formatoHora(a.demora_desde ?? null)}; la alerta de detención vuelve a las ${formatoHora(a.demora_hasta ?? null)}`}>
                     Demora avisada: {textoDemora(a.demora_motivo)} · hasta {formatoHora(a.demora_hasta ?? null).split(' ').pop()}
                   </span>
+                )}
+                {a.bloqueo_id && (
+                  <Link className="etiqueta bloqueo" href="/misiones/bloqueos" title="Detenido en un bloqueo registrado por despacho: sus alarmas están en pausa y la llegada estimada queda en espera.">
+                    En bloqueo · alarmas en pausa
+                  </Link>
                 )}
                 {a.emergencia_en && <span className="etiqueta emergencia">EMERGENCIA: {textoEmergencia(a.emergencia_motivo)}</span>}
                 {(a.tramo ?? 1) === 1 && a.toneladas_cargadas == null && a.etapa !== 'programado' && a.etapa !== 'cancelado' && (

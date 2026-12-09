@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { textoCausa, textoHoras } from '@/lib/bloqueos';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarTiposTarifa, montoPorCamion, nombreTipoTarifa, TIPOS_BASE, unidadesPorTonelada } from '@/lib/tarifas';
 import { notFound } from 'next/navigation';
@@ -121,6 +122,12 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
     const estado = ({ no_coincide: 'no coincide con el colocado', roto: 'llegó roto o abierto', sin_precinto: 'no tenía precinto' } as Record<string, string>)[String(d.estado)] ?? String(d.estado);
     const esperados = Array.isArray(d.esperados) && d.esperados.length ? ` (se colocó ${(d.esperados as string[]).join(', ')})` : '';
     return `Alerta: ${donde} el precinto ${estado}${d.leido ? `: se lee «${String(d.leido)}»` : ''}${esperados}. Revise la carga.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'bloqueo') {
+    return `Despacho registró al camión como detenido en el bloqueo de ${String(d.lugar ?? '')} (${textoCausa(String(d.causa ?? ''))}): alarmas en pausa.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'bloqueo_fin') {
+    return `El camión salió del bloqueo de ${String(d.lugar ?? '')} después de ${textoHoras(Number(d.horas ?? 0))} detenido${d.nota ? ` (${String(d.nota)})` : ''}. Sus alarmas vuelven a funcionar.`;
   }
   if (e.tipo === 'nota' && d.motivo === 'cambio_chofer') {
     return `Despacho cambió el chofer (${String(d.choferes ?? '')}). Motivo: ${String(d.nota ?? '')}.`;
@@ -395,6 +402,12 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     ? await supabase.from('asignaciones').select('id, llegada_transbordo').in('id', idsIntermedios)
     : { data: [] };
   const llegadaTransbordo = new Map(((llegTransData ?? []) as { id: string; llegada_transbordo: string | null }[]).map((x) => [x.id, x.llegada_transbordo]));
+  // M3c: bloqueo de ruta en el que está detenido cada camión. Sin la migración, no se muestra.
+  const { data: bloqData } = ids.length
+    ? await supabase.from('asignaciones').select('id, bloqueo:bloqueos ( id, lugar, causa, inicio )').in('id', ids).not('bloqueo_id', 'is', null)
+    : { data: [] };
+  const bloqueoDe = new Map(((bloqData ?? []) as unknown as { id: string; bloqueo: { lugar: string; causa: string; inicio: string } | null }[])
+    .filter((x) => x.bloqueo).map((x) => [x.id, x.bloqueo!]));
   // Llegada a destino (entrega 3 de la ola 2). Si la base aún no la tiene, no se muestra.
   const { data: llegadasData, error: errorLlegadas } = ids.length
     ? await supabase.from('asignaciones').select('id, llegada_destino').in('id', ids)
@@ -597,6 +610,15 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             <ul className="datos-camion">
               <li>{a.ultima_senal ? <>Señal: <strong>{formatoHora(a.ultima_senal)}</strong>{min !== null && ` (hace ${min} min)`} · {a.ultima_velocidad_kmh ?? 0} km/h</> : <>Señal: <strong>sin señal aún</strong></>}</li>
               {a.etapa !== 'programado' && <li>Teléfono: {textoTelefono(a)}</li>}
+              {bloqueoDe.get(a.id) && (() => {
+                const b = bloqueoDe.get(a.id)!;
+                return (
+                  <li className="alerta">
+                    Detenido en el <Link href="/misiones/bloqueos">bloqueo de {b.lugar}</Link> ({textoCausa(b.causa)}, desde {formatoHora(b.inicio)}).
+                    Alarmas en pausa y llegada estimada en espera hasta que se levante.
+                  </li>
+                );
+              })()}
               {demoraActiva(a) && (
                 <li className="alerta">Demora avisada por el chofer: <strong>{textoDemora(a.demora_motivo)}</strong>. La alerta de detenido está en pausa hasta {formatoHora(a.demora_hasta ?? null)}.</li>
               )}
@@ -754,7 +776,10 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
               {estimacion && (
                 <>
                   <span>{porRuta ? (intermedio(a.id) ? 'Faltan al transbordo: ' : 'Faltan por la ruta: ') : 'Faltan aprox.: '}<strong>{Math.round(estimacion.kmRestantes)} km</strong></span>
-                  {rango && (
+                  {rango && bloqueoDe.get(a.id) && (
+                    <span className="alerta">Llegada estimada: <strong>en espera por bloqueo</strong> (se recalcula cuando el camión vuelva a moverse)</span>
+                  )}
+                  {rango && !bloqueoDe.get(a.id) && (
                     <span title={`${porRuta ? 'Km que faltan por la ruta aprobada' : 'Distancia en línea recta × 1,25'}, desde la última señal, entre ${(intermedio(a.id) ? ETA_FIJA : eta).vel_rapida} y ${(intermedio(a.id) ? ETA_FIJA : eta).vel_lenta} km/h${!intermedio(a.id) && eta.base === 'viajes' ? ` (velocidad real de ${eta.viajes} viajes a este destino)` : ' (velocidad de referencia: aún no hay 3 viajes entregados a este destino)'}${rango.conFrontera && fronteraPendiente(m.destino?.pais, a.etapa) && !intermedio(a.id) ? `; incluye la espera habitual en frontera (${eta.frontera_viajes} viajes)` : ''}`}>
                       Llegada estimada: <strong>entre {formatoHora(rango.desde)} y {formatoHora(rango.hasta)}</strong>
                       {!rango.conFrontera && ' (sin contar la espera en frontera)'}
