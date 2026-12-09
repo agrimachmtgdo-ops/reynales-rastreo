@@ -19,6 +19,7 @@ const ICONOS: Record<string, React.ReactNode> = {
   reportes: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
   catalogos: <><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5M8 7h7" /></>,
   prospectos: <><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-3.3 2.7-6 6-6M15 13l2 2 4-4" /></>,
+  compradores: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" /></>,
   tareas: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5" /><circle cx="5" cy="18" r="1.5" /></>,
   whatsapp: <><path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 19z" /><path d="M9 9.5c0 2.5 2.5 5 5 5l1.2-1.2-1.8-.9-.8.6c-.9-.4-1.7-1.2-2.1-2.1l.6-.8-.9-1.8z" /></>,
   pendientes: <><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
@@ -69,10 +70,11 @@ function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false, ve
   if (soloPlanta) return [{ titulo: 'Planta', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }] }];
   // El parte diario es el balance del día: solo administrador, producción y gerencia (T1a).
   const grupos = veBalance ? GRUPOS : GRUPOS.map((g) => ({ ...g, enlaces: g.enlaces.filter((e) => e.href !== '/produccion/parte' && e.href !== '/produccion/balance' && e.href !== '/produccion/silos' && e.href !== '/produccion/mantenimiento') }));
-  // WhatsApp comercial (W2b), Prospectos (W3a) y Mis tareas (W3c): quien atiende clientes (administrador, gerencia, comercial).
+  // WhatsApp comercial (W2b), Prospectos (W3a), Compradores del Perú (F1b) y Mis tareas (W3c): quien atiende clientes (administrador, gerencia, comercial).
   const conComercial = vePrecios ? [{ titulo: 'Comercial', enlaces: [
     { href: '/comercial/whatsapp', texto: 'WhatsApp', icono: 'whatsapp' } as Enlace,
     { href: '/comercial/prospectos', texto: 'Prospectos', icono: 'prospectos' } as Enlace,
+    { href: '/comercial/compradores', texto: 'Compradores', icono: 'compradores' } as Enlace,
     { href: '/comercial/tareas', texto: 'Mis tareas', icono: 'tareas' } as Enlace,
   ] }, ...grupos] : grupos;
   const ultimo = conComercial.at(-1)!;

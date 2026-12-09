@@ -42,6 +42,8 @@ jobs:
         run: node --experimental-strip-types supabase/functions/tipo-cambio-bcb/lector.test.ts
       - name: Análisis de WhatsApp (A1)
         run: node --experimental-strip-types supabase/functions/wa-analizar/analisis.test.ts
+      - name: Borrador de Compradores (F1b)
+        run: node --experimental-strip-types supabase/functions/comprador-ia/borrador.test.ts
       - name: Compilar panel de despacho
         run: pnpm build:despacho
         env:
