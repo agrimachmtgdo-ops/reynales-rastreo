@@ -77,7 +77,7 @@ export default function FiltrosRecepcionesReporte({ ruta, desde, hasta, hoy, pro
 }
 
 /** Selector de uno o varios (proveedores o productos): chips con «×» y lista con buscador y casillas. */
-function Varios({ etiqueta, nombre, opciones, elegidos, buscar, enviar, ancho = false }: {
+export function Varios({ etiqueta, nombre, opciones, elegidos, buscar, enviar, ancho = false }: {
   etiqueta: string; nombre: string; opciones: Opcion[]; elegidos: string[]; buscar: string; enviar: () => void; ancho?: boolean;
 }) {
   const [q, setQ] = useState('');
