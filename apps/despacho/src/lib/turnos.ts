@@ -169,6 +169,8 @@ export type BotonEvento = (typeof BOTONES_EVENTO)[number]['id'];
 export const esBotonEvento = (v: unknown): v is BotonEvento => BOTONES_EVENTO.some((b) => b.id === v);
 
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
+/** M2: merma aprovechada con su lote en el silo («HIS-01 lote HE-261209-01»). */
+const loteDeEvento = (e: EventoTurno) => ((e as { lote_id?: string | null }).lote_id && e.detalle?.[0]?.codigo ? [e.silo?.codigo, `lote ${e.detalle[0].codigo}`].filter(Boolean).join(' ') : null);
 
 /** Título y detalle de un evento para la lista «Lo registrado». */
 export function textoEvento(e: EventoTurno): { titulo: string; detalle: string } {
@@ -177,7 +179,7 @@ export function textoEvento(e: EventoTurno): { titulo: string; detalle: string }
       titulo: `${e.clase === 'aditivo' ? 'Carga de aditivo' : e.clase === 'subproducto' ? 'Consumo de subproducto' : 'Consumo de soya'} · ${n0(Number(e.kg))} kg`,
       detalle: [e.silo?.codigo, e.detalle.length ? `lote${e.detalle.length > 1 ? 's' : ''} ${e.detalle.map((d) => d.codigo).join(' y ')}` : null].filter(Boolean).join(' · '),
     };
-    case 'merma': return { titulo: `Merma · ${n0(Number(e.kg))} kg${e.estimada ? ' (estimada)' : ''}`, detalle: [e.motivo?.nombre, e.etapa?.nombre, e.destino && e.destino !== 'descarte' ? DESTINO_TEXTO[e.destino] : null].filter(Boolean).join(' · ') };
+    case 'merma': return { titulo: `Merma · ${n0(Number(e.kg))} kg${e.estimada ? ' (estimada)' : ''}`, detalle: [e.motivo?.nombre, e.etapa?.nombre, e.destino && e.destino !== 'descarte' ? DESTINO_TEXTO[e.destino] : null, loteDeEvento(e)].filter(Boolean).join(' · ') };
     case 'parada': return {
       titulo: e.parada_inicio && !e.parada_fin ? `Parada abierta desde ${horaBolivia(e.parada_inicio)}` : `Parada · ${e.minutos} min`,
       detalle: [e.motivo?.nombre, e.equipo?.nombre, tipoParadaTexto(e.parada_tipo),

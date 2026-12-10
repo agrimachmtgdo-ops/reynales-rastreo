@@ -101,7 +101,6 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
     ...BOTONES_EVENTO.filter((b) => 'grande' in b).map((b) => ({ id: b.id as string, href: `${base}/registrar?tipo=${b.id}`, principal: b.id === 'soya' })),
     { id: 'envasado', href: `${base}/envasar`, principal: true },
     ...BOTONES_EVENTO.filter((b) => !('grande' in b)).map((b) => ({ id: b.id as string, href: `${base}/registrar?tipo=${b.id}`, principal: false })),
-    ...(t.linea_producto?.codigo === 'leche' ? [{ id: 'transferir', href: `${base}/transferir`, principal: false }] : []),
   ];
   // T2c: parada abierta (la línea sigue parada).
   const paradaAbierta = eventos.find((e) => e.tipo === 'parada' && e.parada_inicio && !e.parada_fin && !e.anulado_en);

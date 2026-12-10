@@ -79,7 +79,15 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
     case 'motivos': {
       const tipo = texto(f, 'tipo') === 'parada' ? 'parada' : 'merma';
       if (tipo === 'merma' && !texto(f, 'destino')) return { mensaje: 'Elija el grupo de la merma: Descarte, Aprovechado o Reproceso.', campo: 'destino' };
-      return { tabla: 'motivos_planta', datos: { tipo, nombre, destino: tipo === 'merma' ? texto(f, 'destino') : null, orden: numero(f, 'orden') ?? 0, ...activo } };
+      const destino = tipo === 'merma' ? texto(f, 'destino') : null;
+      const aSilo = destino === 'his_ext' || destino === 'partido' || destino === 'harina' || destino === 'descarte';
+      const silo_id = aSilo ? texto(f, 'silo_id') : null;
+      const producto_id = aSilo ? texto(f, 'producto_id') : null;
+      if ((destino === 'his_ext' || destino === 'partido') && (!silo_id || !producto_id)) {
+        return { mensaje: 'Lo aprovechado entra a un silo: elija el silo y el subproducto del lote.', campo: silo_id ? 'producto_id' : 'silo_id' };
+      }
+      if (!!silo_id !== !!producto_id) return { mensaje: 'Elija el silo y el subproducto juntos, o ninguno.', campo: 'silo_id' };
+      return { tabla: 'motivos_planta', datos: { tipo, nombre, destino, silo_id, producto_id, orden: numero(f, 'orden') ?? 0, ...activo } };
     }
     case 'turnos': {
       const inicio = texto(f, 'hora_inicio');
