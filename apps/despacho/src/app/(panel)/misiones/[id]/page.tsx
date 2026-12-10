@@ -17,6 +17,8 @@ import { cargarDisponibles } from '@/lib/inventarioServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import InspeccionCamion from '@/componentes/InspeccionCamion';
 import PruebaEntrega from '@/componentes/PruebaEntrega';
+import ResponsableNovedad from '@/componentes/ResponsableNovedad';
+import { cargarNovedadesMision } from '@/lib/novedadesServidor';
 import { cargarPruebas } from '@/lib/entregaServidor';
 import { cargarTransbordo } from '@/lib/transbordoServidor';
 import { ConteoTransbordo, RecepcionTransbordo } from '@/componentes/TransbordoCamion';
@@ -386,11 +388,13 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const idsFinales = asignaciones.filter((a) => !intermedio(a.id) && a.etapa === 'entregado').map((a) => a.id);
   // Conteo en el transbordo: recepción (tramos intermedios) y conteo con lotes (tramos 2 y 3).
   const idsTransbordo = ultimoTramo > 1 ? asignaciones.filter((a) => a.etapa !== 'cancelado').map((a) => a.id) : [];
-  const [pruebas, { data: tolEntregaData }, transbordo, { data: tolTransbordoData }] = await Promise.all([
+  const [pruebas, { data: tolEntregaData }, transbordo, { data: tolTransbordoData }, novedades] = await Promise.all([
     cargarPruebas(supabase, idsFinales),
     supabase.from('configuracion').select('valor').eq('clave', 'entrega_tolerancia_pct').maybeSingle(),
     cargarTransbordo(supabase, idsTransbordo),
     supabase.from('configuracion').select('valor').eq('clave', 'transbordo_tolerancia_granel_pct').maybeSingle(),
+    // R3a: quién responde por cada novedad de entrega o de transbordo.
+    cargarNovedadesMision(supabase, id, asignaciones.filter((a) => a.etapa === 'entregado').map((a) => a.id)),
   ]);
   // M3a (LOG-1): llegada del camión al transbordo (la marca el chofer o el GPS). Sin la migración, no se muestra.
   const idsIntermedios = asignaciones.filter((a) => intermedio(a.id) && a.etapa !== 'cancelado').map((a) => a.id);
@@ -709,6 +713,9 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
         {transbordo && intermedio(a.id) && a.etapa === 'entregado' && (
           <RecepcionTransbordo recepcion={transbordo.recepciones.get(a.id) ?? null} tolerancia={toleranciaTransbordo} />
         )}
+        {(novedades.get(a.id) ?? []).map(({ n, historial }) => (
+          <ResponsableNovedad key={n.origen} n={n} historial={historial} puedeEditar={permisos.veCostos} conMision />
+        ))}
         {intermedio(a.id) && EN_VIAJE.includes(a.etapa) && llegadaTransbordo.get(a.id) && (
           <p className="ayuda">Llegó al transbordo: <strong>{formatoHora(llegadaTransbordo.get(a.id)!)}</strong>. El viaje se cierra con la recepción.</p>
         )}
