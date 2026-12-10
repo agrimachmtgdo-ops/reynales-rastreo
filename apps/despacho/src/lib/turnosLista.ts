@@ -1,7 +1,7 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import {
-  CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, SELECT_TURNO, diferenciaTurno, esEstadoLista, estadoLista, limitesTurno, mermaPct, presentacionesTurno, resumenEventos,
+  CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, SELECT_TURNO, diferenciaTurno, esEstadoLista, estadoLista, limitesTurno, mermaPct, hisExtPct, presentacionesTurno, resumenEventos,
   type EstadoLista, type LimitesTurno, type Presentacion, type ResumenTurno, type TurnoPlanta,
 } from '@/lib/turnos';
 
@@ -71,6 +71,8 @@ export interface FilaTurno {
   /** Diferencia del turno; null mientras está abierto («Al cerrar»). */
   diferenciaPct: number | null; sinDatos: boolean; fuera: boolean;
   mermaPct: number | null; mermaAlta: boolean; paradaAlta: boolean;
+  /** M3: HIS-EXT en % de lo que entró. */
+  hisExtPct: number | null;
 }
 
 export interface ListaTurnos {
@@ -143,11 +145,12 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
     const envasados = ev.filter((e) => e.tipo === 'envasado');
     const p = presentacionesTurno(envasados);
     const mp = mermaPct(r);
+    const hp = hisExtPct(r);
     return {
       t, estado, r, presentaciones: p.lineas, lotes: p.lotes, productos: p.productos,
       productoIds: [...new Set(envasados.filter((e) => !e.anulado_en && e.producto_id).map((e) => e.producto_id!))],
       diferenciaPct: abierto ? null : d.diferenciaPct, sinDatos: !abierto && d.diferenciaPct == null, fuera: !abierto && d.fuera,
-      mermaPct: mp, mermaAlta: mp != null && mp > limites.mermaAlertaPct, paradaAlta: r.paradaMin >= limites.paradaAmbarMin,
+      mermaPct: mp, hisExtPct: hp, mermaAlta: mp != null && mp > limites.mermaAlertaPct, paradaAlta: r.paradaMin >= limites.paradaAmbarMin,
     };
   });
 
@@ -173,10 +176,12 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
 export function totalesTurnos(filas: FilaTurno[]) {
   const s = filas.reduce((a, x) => ({
     envasadoKg: a.envasadoKg + x.r.envasadoKg, sacos: a.sacos + x.r.sacos, bigBags: a.bigBags + x.r.bigBags,
-    mermaKg: a.mermaKg + x.r.mermaKg + x.r.mermaEstimadaKg, paradaMin: a.paradaMin + x.r.paradaMin,
-  }), { envasadoKg: 0, sacos: 0, bigBags: 0, mermaKg: 0, paradaMin: 0 });
-  const base = s.envasadoKg + s.mermaKg;
-  return { ...s, mermaPct: base > 0 ? Math.round((s.mermaKg / base) * 1000) / 10 : null };
+    mermaKg: a.mermaKg + x.r.descarteKg, hisExtKg: a.hisExtKg + x.r.hisExtKg, paradaMin: a.paradaMin + x.r.paradaMin,
+    entraKg: a.entraKg + x.r.soyaKg + x.r.subproductoKg + x.r.aditivosKg,
+  }), { envasadoKg: 0, sacos: 0, bigBags: 0, mermaKg: 0, hisExtKg: 0, paradaMin: 0, entraKg: 0 });
+  // M3: merma (pérdida) = solo Descarte; ambos en % de lo que entró.
+  const pct = (kg: number) => (s.entraKg > 0 ? Math.round((kg / s.entraKg) * 1000) / 10 : null);
+  return { ...s, mermaPct: pct(s.mermaKg), hisExtPct: pct(s.hisExtKg) };
 }
 
 /** «248,6 t» (un decimal). */

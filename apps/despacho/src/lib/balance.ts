@@ -109,6 +109,16 @@ export const SEMAFORO: Record<Semaforo, { texto: string; clase: string }> = {
   error_datos: { texto: 'Error de datos', clase: 'rojo' },
 };
 
+/** M3: merma que se pierde (descarte, pesada o estimada) y lo aprovechado (HIS-EXT), con % sobre lo que entró. */
+export function mermaYHisExt(b: Pick<Balance, 'merma_destino' | 'merma_kg' | 'merma_estimada_kg' | 'entradas'>) {
+  const entra = Number(b.entradas?.total_kg ?? 0);
+  const md = b.merma_destino;
+  const perdidaKg = md ? Number(md.descarte_kg) : Number(b.merma_kg) + Number(b.merma_estimada_kg);
+  const hisExtKg = md ? Number(md.recuperado_kg) : 0;
+  const pctDe = (kg: number) => (entra > 0 ? Math.round((kg / entra) * 1000) / 10 : null);
+  return { perdidaKg, perdidaPct: pctDe(perdidaKg), hisExtKg, hisExtPct: pctDe(hisExtKg) };
+}
+
 /** Título de la fila de merma según su destino. */
 export const TITULO_DESTINO: Record<DestinoMerma, string> = {
   descarte: 'Merma · Descarte',

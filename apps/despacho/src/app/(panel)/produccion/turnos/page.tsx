@@ -123,7 +123,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
         <div className="t3-tabla" role="table" aria-label="Turnos">
           <div className="t3-fila t3-encabezado" role="row">
             <span role="columnheader">Línea y turno</span><span role="columnheader">Jefe</span><span role="columnheader">Presentación · lote</span>
-            <span role="columnheader" className="num">Envasado</span><span role="columnheader" className="num">Mermas</span>
+            <span role="columnheader" className="num">Envasado</span><span role="columnheader" className="num">Merma (pérdida)</span><span role="columnheader" className="num">HIS-EXT</span>
             <span role="columnheader" className="num">Paradas</span><span role="columnheader">Diferencia</span><span role="columnheader">Estado</span>
             <span role="columnheader"><span className="solo-lector">Acciones</span></span>
           </div>
@@ -149,7 +149,8 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
         <div className="t3-pie">
           <strong>Totales del filtro ({lista.total} turno{lista.total === 1 ? '' : 's'})</strong>
           <span>Envasado {toneladas(tot.envasadoKg)}{unidadesTexto(tot) ? ` · ${unidadesTexto(tot)}` : ''}</span>
-          <span>Mermas {toneladas(tot.mermaKg)}{tot.mermaPct != null ? ` (${tot.mermaPct.toLocaleString('es-BO')} %)` : ''}</span>
+          <span>Merma (pérdida) {toneladas(tot.mermaKg)}{tot.mermaPct != null ? ` (${tot.mermaPct.toLocaleString('es-BO')} %)` : ''}</span>
+          <span>HIS-EXT {toneladas(tot.hisExtKg)}{tot.hisExtPct != null ? ` (${tot.hisExtPct.toLocaleString('es-BO')} %)` : ''}</span>
           <span>Paradas {minutosTexto(tot.paradaMin)}</span>
           <span className="t3-paginas">
             {desde}–{hasta} de {lista.total}
@@ -158,7 +159,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
           </span>
         </div>
       </div>
-      <p className="ayuda">Diferencia = materia prima que entró − (envasado + mermas), en % de la materia prima. Merma % = merma ÷ (envasado + merma). Tolerancia ±{tol} %, paradas en ámbar desde {lista.limites.paradaAmbarMin} min y merma a revisar sobre {lista.limites.mermaAlertaPct.toLocaleString('es-BO')} % (Configuración). El balance oficial es el del día.</p>
+      <p className="ayuda">Diferencia = materia prima que entró − (envasado + mermas), en % de la materia prima. Merma (pérdida) = solo Descarte y HIS-EXT = aprovechado al silo HIS, ambos en % de la materia prima que entró; el reproceso no suma. Tolerancia ±{tol} %, paradas en ámbar desde {lista.limites.paradaAmbarMin} min y merma a revisar sobre {lista.limites.mermaAlertaPct.toLocaleString('es-BO')} % (Configuración). El balance oficial es el del día.</p>
     </section>
   );
 }
@@ -227,8 +228,10 @@ function Fila({ x, permisos, tol }: { x: FilaTurno; permisos: Permisos; tol: str
         {x.lotes.length > 0 && <small>{x.lotes.length === 1 ? 'Lote' : 'Lotes'} {x.lotes.join(' · ')}</small>}
       </span>
       <span role="cell" data-etiqueta="Envasado" className="num"><strong>{toneladas(x.r.envasadoKg)}</strong>{unidadesTexto(x.r) ? <small>{unidadesTexto(x.r)}</small> : null}</span>
-      <span role="cell" data-etiqueta="Mermas" className="num"><strong className={x.mermaAlta ? 'rojo' : undefined}>{kgTexto(x.r.mermaKg + x.r.mermaEstimadaKg)}</strong>
+      <span role="cell" data-etiqueta="Merma (pérdida)" className="num"><strong className={x.mermaAlta ? 'rojo' : undefined}>{kgTexto(x.r.descarteKg)}</strong>
         {x.mermaPct != null && <small className={x.mermaAlta ? 'rojo' : undefined}>{x.mermaPct.toLocaleString('es-BO')} %{x.mermaAlta ? ' · revisar' : ''}</small>}</span>
+      <span role="cell" data-etiqueta="HIS-EXT" className="num"><strong>{kgTexto(x.r.hisExtKg)}</strong>
+        {x.hisExtPct != null && <small>{x.hisExtPct.toLocaleString('es-BO')} %</small>}</span>
       <span role="cell" data-etiqueta="Paradas" className={`num${x.paradaAlta ? ' oro' : ''}`}>{minutosTexto(x.r.paradaMin)}</span>
       <span role="cell" data-etiqueta="Diferencia">
         {abierto ? <small>Al cerrar</small>

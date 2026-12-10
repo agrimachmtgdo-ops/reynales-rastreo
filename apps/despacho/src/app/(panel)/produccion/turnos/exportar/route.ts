@@ -22,18 +22,18 @@ export async function GET(req: Request) {
     nombre: 'Turnos',
     titulo: ['Industrias Reynales · Turnos de planta', `Del ${f.desde} al ${f.hasta} (y los abiertos) · tolerancia ±${lista.limites.toleranciaPct} %`],
     encabezado: ['Fecha', 'Línea', 'Turno', 'Abrió', 'Cerró', 'Jefe', 'Presentación', 'Lotes', 'Productos', 'Entró (kg)', 'Envasado (t)', 'Sacos', 'Big bags',
-      'Mermas (kg)', 'Merma %', 'Paradas (min)', 'Diferencia %', 'Fuera de tolerancia', 'Estado', 'Aprobó', 'Motivo de aprobación'],
-    anchos: [11, 18, 12, 8, 8, 16, 24, 22, 22, 11, 11, 8, 8, 11, 9, 11, 11, 10, 18, 16, 30],
+      'Merma pérdida (kg)', 'Merma % de lo que entró', 'HIS-EXT (kg)', 'HIS-EXT % de lo que entró', 'Reproceso (kg)', 'Paradas (min)', 'Diferencia %', 'Fuera de tolerancia', 'Estado', 'Aprobó', 'Motivo de aprobación'],
+    anchos: [11, 18, 12, 8, 8, 16, 24, 22, 22, 11, 11, 8, 8, 12, 11, 11, 11, 11, 11, 11, 10, 18, 16, 30],
     filas: [
       ...lista.filas.map((x) => [
         x.t.fecha, x.t.linea?.nombre ?? '', x.t.turno?.nombre ?? '', horaBolivia(x.t.abierto_en), horaBolivia(x.t.cerrado_en), x.t.jefe_apertura?.nombre ?? '',
         x.presentaciones.join(' / '), x.lotes.join(', '), x.productos.join(', '),
         Math.round(x.r.soyaKg + x.r.subproductoKg + x.r.aditivosKg), t1(x.r.envasadoKg), x.r.sacos, x.r.bigBags,
-        Math.round(x.r.mermaKg + x.r.mermaEstimadaKg), x.mermaPct ?? '', x.r.paradaMin, x.diferenciaPct ?? (x.sinDatos ? 'Sin datos' : 'Al cerrar'),
+        Math.round(x.r.descarteKg), x.mermaPct ?? '', Math.round(x.r.hisExtKg), x.hisExtPct ?? '', Math.round(x.r.reprocesoKg), x.r.paradaMin, x.diferenciaPct ?? (x.sinDatos ? 'Sin datos' : 'Al cerrar'),
         x.fuera ? 'Sí' : '', x.estado === 'aprobado' && x.t.motivo_aprobacion ? 'Aprobado con motivo' : estadoTexto(x.estado),
         x.t.aprobador?.nombre ?? '', x.t.motivo_aprobacion ?? '',
       ]),
-      [`Totales (${lista.total} turnos)`, '', '', '', '', '', '', '', '', '', t1(tot.envasadoKg), tot.sacos, tot.bigBags, Math.round(tot.mermaKg), tot.mermaPct ?? '', tot.paradaMin],
+      [`Totales (${lista.total} turnos)`, '', '', '', '', '', '', '', '', '', t1(tot.envasadoKg), tot.sacos, tot.bigBags, Math.round(tot.mermaKg), tot.mermaPct ?? '', Math.round(tot.hisExtKg), tot.hisExtPct ?? '', '', tot.paradaMin],
     ],
   }]);
   return new Response(new Uint8Array(libro), {

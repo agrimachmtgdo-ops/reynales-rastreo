@@ -36,7 +36,7 @@ test('resumen sin anulados, mermas estimadas aparte', () => {
     { tipo: 'parada', kg: null, clase: null, minutos: 25, estimada: false, anulado_en: null },
     { tipo: 'parada', kg: null, clase: null, minutos: 15, estimada: false, anulado_en: null },
   ]);
-  assert.deepEqual(r, { soyaKg: 6000, aditivosKg: 500, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 38, mermaEstimadaKg: 12, paradaMin: 40, paradas: 2, eventos: 6, anulados: 1 });
+  assert.deepEqual(r, { soyaKg: 6000, aditivosKg: 500, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 38, mermaEstimadaKg: 12, descarteKg: 50, hisExtKg: 0, reprocesoKg: 0, paradaMin: 40, paradas: 2, eventos: 6, anulados: 1 });
 });
 
 test('turno olvidado: pasado el plazo de registros (24 h por defecto) desde su fin', () => {
@@ -130,9 +130,9 @@ test('limpiarNumero: campo numérico del registro (celular o computadora)', () =
 });
 
 // Turnos v3: diferencia, merma %, estados de la lista y «Presentación · lote».
-import { diferenciaTurno, estadoLista, limitesTurno, mermaPct, pctSigno, presentacionesTurno, turnoCorto } from '../src/lib/turnos.ts';
+import { diferenciaTurno, estadoLista, hisExtPct, limitesTurno, mermaPct, pctSigno, presentacionesTurno, turnoCorto } from '../src/lib/turnos.ts';
 
-const base = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0 };
+const base = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, descarteKg: 0, hisExtKg: 0, reprocesoKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0 };
 
 test('diferencia = entró − (envasado + silo + mermas) en % de lo que entró', () => {
   const d = diferenciaTurno({ ...base, soyaKg: 1000, envasadoKg: 970, mermaKg: 20 }, 3);
@@ -146,9 +146,10 @@ test('diferencia = entró − (envasado + silo + mermas) en % de lo que entró',
   assert.equal(diferenciaTurno({ ...base, soyaKg: 1000, envasadoKg: 1032 }, 3).fuera, true, '−3,2 % queda fuera de ±3 %');
 });
 
-test('merma % = merma ÷ (envasado + merma)', () => {
-  assert.equal(mermaPct({ mermaKg: 85, mermaEstimadaKg: 0, envasadoKg: 6000 }), 1.4);
-  assert.equal(mermaPct({ mermaKg: 0, mermaEstimadaKg: 0, envasadoKg: 0 }), null);
+test('M3: merma (pérdida) y HIS-EXT en % de lo que entró', () => {
+  assert.equal(mermaPct({ ...base, soyaKg: 77254, descarteKg: 2034 }), 2.6);
+  assert.equal(hisExtPct({ ...base, soyaKg: 77254, hisExtKg: 18369 }), 23.8);
+  assert.equal(mermaPct({ ...base, descarteKg: 10 }), null, 'sin entrada no hay %');
 });
 
 test('límites desde configuración, con respaldo', () => {

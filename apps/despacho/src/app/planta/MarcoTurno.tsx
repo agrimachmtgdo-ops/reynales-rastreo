@@ -199,7 +199,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
           {metaKg > 0 && <span className="tn-avance" aria-label={`${Math.round((r.envasadoKg / metaKg) * 100)} % de la meta`}><i style={{ width: `${Math.min(100, (r.envasadoKg / metaKg) * 100)}%` }} /></span>}
           {r.transferidoKg > 0 && <span>Subproducto a silo {kgTexto(r.transferidoKg)}</span>}</div>
         <div><small>Soya consumida</small><strong>{kgTexto(r.soyaKg + r.subproductoKg)}</strong>{r.subproductoKg > 0 && <span>Incluye {kgTexto(r.subproductoKg)} de subproducto</span>}</div>
-        <div><small>Aditivos · mermas · paradas</small><strong>{kgTexto(r.aditivosKg)}</strong><span>Mermas {kgTexto(r.mermaKg + r.mermaEstimadaKg)} · paradas {r.paradaMin} min</span></div>
+        <div><small>Aditivos · mermas · paradas</small><strong>{kgTexto(r.aditivosKg)}</strong><span>Merma {kgTexto(r.descarteKg)} · HIS-EXT {kgTexto(r.hisExtKg)} · paradas {r.paradaMin} min</span></div>
       </div>
 
       {extra}
