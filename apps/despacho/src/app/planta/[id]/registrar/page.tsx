@@ -29,7 +29,7 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
     silos = ((s ?? []) as SiloConsumo[]).filter((x) => x.lotes.some((l) => (tipo === 'aditivo' ? l.clase === 'aditivo' : l.clase !== 'aditivo')));
   }
   if (tipo === 'merma' || tipo === 'parada') {
-    const { data: m } = await supabase.from('motivos_planta').select(tipo === 'merma' ? 'id, nombre, destino' : 'id, nombre').eq('tipo', tipo).eq('activo', true).order('orden').order('nombre');
+    const { data: m } = await supabase.from('motivos_planta').select(tipo === 'merma' ? 'id, nombre, destino, silo:silos(codigo)' : 'id, nombre').eq('tipo', tipo).eq('activo', true).order('orden').order('nombre');
     motivos = (m ?? []) as unknown as Opcion[];
   }
   let paradas: ParadaTurno[] = [];

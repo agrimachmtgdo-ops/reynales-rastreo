@@ -13,7 +13,7 @@ import { GRUPOS_MERMA, grupoDeDestino, nombreDestino } from '@/lib/balance';
 
 export interface LoteSilo { id: string; codigo: string; clase: 'materia_prima' | 'aditivo' | 'subproducto'; estado: string; saldo_kg: number; producto: string; producto_id?: string; proveedor: string | null; lineas?: string[] }
 export interface SiloConsumo { id: string; codigo: string; nombre: string | null; lotes: LoteSilo[] }
-interface Opcion { id: string; nombre: string; destino?: string | null }
+interface Opcion { id: string; nombre: string; destino?: string | null; silo?: { codigo: string } | null }
 
 const UNIDAD: Record<BotonEvento, { etiqueta: string; sufijo: string; decimales: boolean }> = {
   soya: { etiqueta: 'Kilos', sufijo: 'kg', decimales: false },
@@ -54,6 +54,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
   const setMotivoId = (v: string) => setMotivoIdBase(v);
   const destinoElegido = motivos.find((m) => m.id === motivoId)?.destino ?? 'descarte';
   const grupoElegido = grupoDeDestino(destinoElegido);
+  const siloElegido = motivos.find((m) => m.id === motivoId)?.silo?.codigo ?? null;
   const [etapaId, setEtapaId] = useState('');
   const [equipoId, setEquipoId] = useState(tipo === 'energia' && equipos.length === 1 ? equipos[0]!.id : '');
   const [estimada, setEstimada] = useState(false);
@@ -218,7 +219,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
                     <button key={m.id} type="button" className={motivoId === m.id ? 'activo' : undefined} aria-pressed={motivoId === m.id}
                       onClick={() => { setError(null); setMotivoId(m.id); }}>
                       <span>{m.nombre}</span>
-                      {g.id === 'aprovechado' && <small>{nombreDestino(m.destino)}</small>}
+                      {g.id === 'aprovechado' && <small>{nombreDestino(m.destino)}{m.silo?.codigo ? ` · ${m.silo.codigo}` : ''}</small>}
                     </button>
                   ))}
                   {lista.length === 0 && <p className="ayuda">Sin motivos en este grupo.</p>}
@@ -233,7 +234,8 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
               <small>Va a</small>
               <strong>{grupoElegido === 'descarte' ? 'Merma (pérdida): se bota'
                 : grupoElegido === 'reproceso' ? 'Reproceso: vuelve a la línea, no suma'
-                : `Aprovechado a silo · ${nombreDestino(destinoElegido)}`}</strong>
+                : siloElegido ? `Silo ${siloElegido} · lote ${nombreDestino(destinoElegido)} del turno` : `Aprovechado · ${nombreDestino(destinoElegido)}`}</strong>
+              {grupoElegido === 'aprovechado' && siloElegido && <small>Suma al lote del turno en ese silo. Anular el registro lo descuenta, si no se usó.</small>}
             </p>
           )}
           <label className="pl-casilla"><input type="checkbox" checked={estimada} onChange={(e) => setEstimada(e.target.checked)} /> No se pesó: es una estimación</label>

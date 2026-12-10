@@ -59,6 +59,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270630000100_turnos_aprobacion_motivo.sql ]] && continue
   [[ "$f" == *20270720000100_turnos_plazo_24h.sql ]] && continue
   [[ "$f" == *20270721000100_mermas_m1_grupos.sql ]] && continue
+  [[ "$f" == *20270722000100_mermas_m2_silos.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1559,4 +1560,12 @@ echo "→ ida y vuelta de la reversión de mermas M1"
 "${PSQL[@]}" -d "$DB" -f revertir/20270721000100_mermas_m1_grupos.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.mermas_m1_respaldo') is null and exists (select 1 from public.motivos_planta where tipo = 'merma' and nombre = 'Polvo' and destino = 'descarte') and not exists (select 1 from public.eventos_turno where destino in ('his_ext', 'partido')) and position('alimento_animal' in pg_get_functiondef('public.registrar_evento_turno(uuid, jsonb)'::regprocedure)) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270721000100_mermas_m1_grupos.sql
+echo "→ Mermas M2 · lo aprovechado entra a su silo como lote"
+"${PSQL[@]}" -d "$DB" -f migrations/20270722000100_mermas_m2_silos.sql
+"${PSQL[@]}" -d "$DB" -f tests/289_mermas_m2_silos.sql
+echo "→ ida y vuelta de la reversión de mermas M2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270722000100_mermas_m2_silos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regprocedure('public.merma_a_silo(public.turnos_planta, public.motivos_planta, numeric, uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'motivos_planta' and column_name = 'silo_id') and not exists (select 1 from public.silos where codigo = 'HIS-01') and not exists (select 1 from public.eventos_turno where tipo = 'merma' and lote_id is not null)" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270722000100_mermas_m2_silos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.lotes_producidos l join public.silos s on s.id = l.silo_id join public.turnos_planta t on t.id = l.turno_id join public.lineas_planta li on li.id = t.linea_id where s.codigo = 'HIS-01' and li.codigo = 't_dos_ocho_nueve' and l.saldo_kg = 100" | grep -qx 1
 echo "✔ Todas las pruebas pasaron"

@@ -163,6 +163,18 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
             {Object.entries(DESTINO_MERMA).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
           </select>
         </label>
+        <label>Silo al que entra (solo aprovechado)
+          <select name="silo_id" defaultValue={v(f, 'silo_id') ?? ''}>
+            <option value="">— No entra a silo —</option>
+            {silos.filter((s) => s.activo || s.id === v(f, 'silo_id')).map((s) => <option key={String(s.id)} value={String(s.id)}>{String(s.codigo)}{s.nombre ? ` · ${String(s.nombre)}` : ''}</option>)}
+          </select>
+        </label>
+        <label>Subproducto del lote (solo aprovechado)
+          <select name="producto_id" defaultValue={v(f, 'producto_id') ?? ''}>
+            <option value="">— Ninguno —</option>
+            {productos.filter((p) => p.tipo_material === 'subproducto').map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+          </select>
+        </label>
         <label>Orden<input name="orden" type="number" min={0} step={1} defaultValue={v(f, 'orden') ?? '0'} /></label>
         <CasillaActivo f={f} />
       </>);
@@ -220,7 +232,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
         nombreLinea.get(String(x.linea_id)) ?? '—', x.etapa_id ? nombreEtapa.get(String(x.etapa_id)) ?? '—' : '—', x.capacidad_kg_h == null ? '—' : `${kg(x.capacidad_kg_h)} kg/h`];
       case 'silos': return [<><strong>{v(x, 'codigo')}</strong>{x.nombre && <div className="ayuda-campo">{x.nombre}</div>}</>,
         TIPO_SILO[String(x.tipo)] ?? '—', x.capacidad_kg == null ? '—' : `${kg(Number(x.capacidad_kg) / 1000)} t`, x.producto_id ? nombreProducto.get(String(x.producto_id)) ?? '—' : 'Cualquiera'];
-      case 'motivos': return [<strong>{x.nombre}</strong>, x.tipo === 'parada' ? 'Parada' : 'Merma', x.destino ? DESTINO_MERMA[String(x.destino)] : '—'];
+      case 'motivos': return [<strong>{x.nombre}</strong>, x.tipo === 'parada' ? 'Parada' : 'Merma', x.destino ? `${DESTINO_MERMA[String(x.destino)] ?? x.destino}${x.silo_id ? ` → ${String(silos.find((s) => s.id === x.silo_id)?.codigo ?? 'silo')}` : ''}` : '—'];
       case 'turnos': return [<strong>{x.nombre}</strong>, `${hora(x.hora_inicio)} a ${hora(x.hora_fin)}${String(x.hora_fin) < String(x.hora_inicio) ? ' (día siguiente)' : ''}`];
       case 'jefes': {
         const bloqueado = typeof x.pin_bloqueado_hasta === 'string' && Date.parse(x.pin_bloqueado_hasta) > Date.now();
