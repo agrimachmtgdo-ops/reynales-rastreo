@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { SELECT_TURNO, ESTADO_TURNO, enCorreccion, turnoCorto, fechaLarga, horaBolivia, horaConDia, kgTexto, resumenEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
+import { SELECT_TURNO, ESTADO_TURNO, enCorreccion, leerPlazoRegistroH, turnoCorto, fechaLarga, horaBolivia, horaConDia, kgTexto, resumenEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { abrirTurno } from './acciones';
 import CamposFirma from './CamposFirma';
 import { ErroresCola } from './PendientesTurno';
@@ -51,8 +51,10 @@ async function cargarEntrega(supabase: Awaited<ReturnType<typeof crearClienteSer
  * línea con su turno abierto, vencido o el botón para abrir uno; el formulario de apertura se abre debajo.
  * base: la página donde se muestra (para los enlaces «Abrir turno»).
  */
-export default async function LineasAhora({ linea, cerrado, base, compacta = false, opera = true, aviso }: {
+export default async function LineasAhora({ linea, cerrado, base, compacta = false, opera = true, aviso, atrasado = false }: {
   linea?: string; cerrado?: string; base: string;
+  /** Registrar un turno atrasado (ya terminó, dentro del plazo): pide motivo y no recibe la línea. */
+  atrasado?: boolean;
   /** Turnos v3: franja de una fila («Líneas ahora» del diseño de la lista), con un aviso a la derecha. */
   compacta?: boolean; opera?: boolean; aviso?: React.ReactNode;
 }) {
@@ -75,6 +77,8 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
   const jefes = (jef.data ?? []) as { id: string; nombre: string }[];
   const equipos = (equ.data ?? []) as Equipo[];
   const abiertos = (tur.data ?? []) as unknown as TurnoPlanta[];
+  const plazoH = await leerPlazoRegistroH(supabase);
+  for (const t of abiertos) t.plazo_h = plazoH;
   // Turnos v3: el último turno real de cada línea, sin límite de fecha (antes solo miraba desde ayer).
   const [ultimos, cerr] = await Promise.all([
     Promise.all(lineas.map((l) => supabase.from('turnos_planta').select(SELECT_TURNO).eq('linea_id', l.id).neq('estado', 'abierto')
@@ -90,9 +94,9 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
   const sugerido = turnoDeAhora(plantillas, ahora);
   // Antes de la hora de fin del turno de noche, el turno suele ser de ayer.
   const fechaSugerida = sugerido && minutos(sugerido.hora_fin) < minutos(sugerido.hora_inicio) && ahora < minutos(sugerido.hora_fin) ? ayer : hoy;
-  const elegida = lineas.find((l) => l.id === linea && !abiertos.some((t) => t.linea_id === l.id));
+  const elegida = lineas.find((l) => l.id === linea && (atrasado || !abiertos.some((t) => t.linea_id === l.id)));
   const turnoCerrado = cerr.data as unknown as TurnoPlanta | null;
-  const entrega = elegida ? await cargarEntrega(supabase, elegida.id) : null;
+  const entrega = elegida && !atrasado ? await cargarEntrega(supabase, elegida.id) : null;
 
   return (
     <section className="tn-lineas-ahora" aria-labelledby="tn-lineas-titulo">
@@ -182,16 +186,19 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
       {elegida && (
         <section className="tarjeta tn-abrir" id="abrir" aria-labelledby="tn-abrir-titulo">
           <div className="tn-tarjeta-cabeza">
-            <h2 id="tn-abrir-titulo">Abrir turno · {elegida.nombre}</h2>
+            <h2 id="tn-abrir-titulo">{atrasado ? 'Registrar turno atrasado' : 'Abrir turno'} · {elegida.nombre}</h2>
             <Link href={base} className="tn-cerrar-x" aria-label="Cancelar">×</Link>
           </div>
-          <FormularioAccion accion={abrirTurno.bind(null, elegida.id)} boton={entrega ? 'Abrir y recibir el turno' : 'Abrir turno y firmar'} claseBoton="boton" clase="tn-abrir-form">
+          <FormularioAccion accion={abrirTurno.bind(null, elegida.id)} boton={atrasado ? 'Registrar turno atrasado' : entrega ? 'Abrir y recibir el turno' : 'Abrir turno y firmar'} claseBoton="boton" clase="tn-abrir-form">
+            {atrasado && (
+              <p className="ayuda">Para un turno que ya terminó y no se abrió a tiempo: hasta {plazoH} horas después de su hora de fin (el administrador, hasta 7 días). Queda marcado «Registro tardío», en corrección: cargue los registros y luego pulse «Terminar corrección». No cambia el turno abierto de la línea.</p>
+            )}
             <div className="tn-abrir-campos">
               <fieldset className="tn-opciones">
                 <legend>Turno <Req /></legend>
                 <div>
                   {plantillas.map((t) => (
-                    <label key={t.id}><input type="radio" name="turno_id" value={t.id} required defaultChecked={t.id === sugerido?.id} />
+                    <label key={t.id}><input type="radio" name="turno_id" value={t.id} required defaultChecked={!atrasado && t.id === sugerido?.id} />
                       <span><strong>{t.nombre}</strong><small>{t.hora_inicio.slice(0, 5)} a {t.hora_fin.slice(0, 5)}</small></span></label>
                   ))}
                 </div>
@@ -200,9 +207,15 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
                 <legend>Fecha del turno</legend>
                 <div>
                   <label><input type="radio" name="fecha" value={hoy} defaultChecked={fechaSugerida === hoy} /><span><strong>Hoy</strong><small>{fechaLarga(hoy)}</small></span></label>
-                  <label><input type="radio" name="fecha" value={ayer} defaultChecked={fechaSugerida === ayer} /><span><strong>Ayer</strong><small>Turno de noche que empezó ayer</small></span></label>
+                  <label><input type="radio" name="fecha" value={ayer} defaultChecked={atrasado ? false : fechaSugerida === ayer} /><span><strong>Ayer</strong><small>{atrasado ? fechaLarga(ayer) : 'Turno de noche que empezó ayer'}</small></span></label>
                 </div>
               </fieldset>
+              {atrasado && (
+                <fieldset className="tn-lecturas">
+                  <legend>Motivo del registro tardío <Req /></legend>
+                  <textarea name="motivo_tardio" required minLength={5} maxLength={250} rows={2} placeholder="Ej. El turno noche no se abrió a tiempo" />
+                </fieldset>
+              )}
               {equipos.some((e) => e.linea_id === elegida.id) && (
                 <fieldset className="tn-lecturas">
                   <legend>Lectura inicial de energía <Req /></legend>

@@ -57,6 +57,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270416000200_lugar_frontera.sql ]] && continue
   [[ "$f" == *20270417000100_turnos_t0.sql ]] && continue
   [[ "$f" == *20270630000100_turnos_aprobacion_motivo.sql ]] && continue
+  [[ "$f" == *20270720000100_turnos_plazo_24h.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1543,4 +1544,11 @@ echo "→ ida y vuelta de la reversión de «vendemos»"
 "${PSQL[@]}" -d "$DB" -f revertir/20270715000100_compradores_vendemos.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from information_schema.columns where table_name = 'mercado_subpartidas' and column_name = 'vendemos') and not exists (select 1 from public.mercado_subpartidas where subpartida like '1508%') and position('Primera compra registrada' in pg_get_functiondef('public.mercado_detectar_oportunidades()'::regprocedure)) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270715000100_compradores_vendemos.sql
+echo "→ Turnos · plazo de 24 h, turno atrasado y Corregir para producción"
+"${PSQL[@]}" -d "$DB" -f migrations/20270720000100_turnos_plazo_24h.sql
+"${PSQL[@]}" -d "$DB" -f tests/287_turnos_plazo_24h.sql
+echo "→ ida y vuelta de la reversión del plazo de 24 h"
+"${PSQL[@]}" -d "$DB" -f revertir/20270720000100_turnos_plazo_24h.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'registro_tardio') and exists (select 1 from pg_proc where proname = 'abrir_turno' and pronargs = 7)" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270720000100_turnos_plazo_24h.sql
 echo "✔ Todas las pruebas pasaron"

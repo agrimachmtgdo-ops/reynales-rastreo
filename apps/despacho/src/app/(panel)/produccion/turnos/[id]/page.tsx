@@ -7,7 +7,7 @@ import { Req } from '@/componentes/Obligatorio';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import AutoImprimir from './AutoImprimir';
 import {
-  CLAVES_LIMITES_TURNO, diferenciaTurno, limitesTurno, mermaPct, pctSigno,
+  CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, diferenciaTurno, limitesTurno, mermaPct, pctSigno,
   SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto, kwh, limiteRegistros,
   resumenEventos, tituloTurno, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
@@ -36,7 +36,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     supabase.from('lecturas_energia_turno').select('equipo_id, lectura, momento, equipo:equipos_planta(nombre)').eq('turno_id', id),
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
     supabase.rpc('balance_turno', { p_turno: id }),
-    supabase.from('configuracion').select('clave, valor').in('clave', [...CLAVES_LIMITES_TURNO]),
+    supabase.from('configuracion').select('clave, valor').in('clave', [...CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO]),
     // Sin la migración 20270630000100 la tabla no existe: el historial muestra solo apertura y cierre.
     supabase.from('turnos_historial').select('id, accion, motivo, diferencia_pct, creado_en, usuario:usuarios(nombre)').eq('turno_id', id).order('creado_en'),
   ]);
@@ -47,9 +47,14 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const oee = (bal as { oee?: Oee | null } | null)?.oee ?? null;
   if (!data) notFound();
   const t = data as unknown as TurnoPlanta & { motivo_aprobacion?: string | null; aprobado_fuera_tolerancia?: boolean | null };
+  const plazoConf = (conf as { clave: string; valor: unknown }[] | null)?.find((c) => c.clave === CLAVE_PLAZO_REGISTRO)?.valor;
+  t.plazo_h = plazoTurnoH({ plazo_h: typeof plazoConf === 'number' ? plazoConf : null });
   const venc = vencimientoTurno(t);
   const vencido = venc.estado === 'vencido';
   const correccion = enCorreccion(t);
+  // Corregir: el administrador siempre; producción dentro del plazo, si el turno no está aprobado.
+  const dentroPlazo = venc.fin != null && Date.now() <= venc.fin + plazoTurnoH(t) * 3_600_000;
+  const puedeCorregir = permisos.reabreTurnos || (permisos.corrigeTurnosEnPlazo && t.estado === 'cerrado' && dentroPlazo);
   const est = vencido ? { texto: 'Sin cerrar', clase: 'rojo' }
     : correccion ? { texto: `En corrección hasta ${horaBolivia(t.correccion_hasta)}`, clase: 'oro' } : ESTADO_TURNO[t.estado];
   const eventos = (ev ?? []) as unknown as EventoTurno[];
@@ -75,7 +80,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
           <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/turnos">Turnos</Link> › <span>{tituloTurno(t)}</span></p>
-          <h1>{tituloTurno(t)} <span className={`rp-pildora ${est.clase}`}>{est.texto}</span></h1>
+          <h1>{tituloTurno(t)} <span className={`rp-pildora ${est.clase}`}>{est.texto}</span>{t.registro_tardio && <span className="rp-pildora oro">Registro tardío</span>}</h1>
           <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())} · {t.turno?.hora_inicio.slice(0, 5)} a {venc.fin != null ? finTexto(venc.fin, t.fecha) : t.turno?.hora_fin.slice(0, 5)}</p>
         </div>
         <div className="t3-ficha-acciones no-imprimir">
@@ -188,9 +193,11 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
           </div>
         </div>
         <aside className="rp-lateral">
-          {permisos.reabreTurnos && t.estado !== 'abierto' && !correccion && (
+          {puedeCorregir && t.estado !== 'abierto' && !correccion && (
             <details className="agregar panel-nuevo no-imprimir" id="corregir" open={sp.corregir === '1'}>
-              <summary><span className="si-cerrado">Corregir</span><span className="si-abierto"><strong>Corregir el turno</strong><span>Solo el administrador. El turno sigue cerrado (con su firma y su lectura final) y acepta registros 2 horas, sin parar la línea. Si estaba aprobado, vuelve a «Por aprobar» al terminar la corrección.</span></span></summary>
+              <summary><span className="si-cerrado">Corregir</span><span className="si-abierto"><strong>Corregir el turno</strong><span>{permisos.reabreTurnos
+                ? 'El turno sigue cerrado (con su firma y su lectura final) y acepta registros 2 horas, sin parar la línea. Si estaba aprobado, vuelve a «Por aprobar» al terminar la corrección.'
+                : `Producción puede corregirlo hasta ${plazoTurnoH(t)} horas después del fin del turno (${venc.fin != null ? horaConDia(new Date(venc.fin + plazoTurnoH(t) * 3_600_000).toISOString(), t.fecha) : ''}). El turno sigue cerrado y acepta registros 2 horas, sin parar la línea.`}</span></span></summary>
               <FormularioAccion accion={reabrirTurno.bind(null, t.id)} boton="Corregir (reabrir)" claseBoton="boton secundario" cancelar>
                 <label>Motivo <Req /><textarea name="motivo" required rows={3} maxLength={300} placeholder="Ej. Faltó registrar una merma" /></label>
               </FormularioAccion>

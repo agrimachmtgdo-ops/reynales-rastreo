@@ -36,12 +36,18 @@ export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormDa
   if (errLectura) return { ok: false, mensaje: 'Escriba la lectura del medidor tal como aparece (solo números).', campo: errLectura.campo, errorCampo: 'Revise la lectura.' };
   const fir = firma(f);
   if ('ok' in fir) return fir;
+  // Turno atrasado: el formulario «Registrar turno atrasado» manda el motivo.
+  const motivoTardio = texto(f, 'motivo_tardio');
+  if (f.has('motivo_tardio') && (!motivoTardio || motivoTardio.length < 5)) {
+    return { ok: false, mensaje: 'Escriba por qué se registra tarde el turno.', campo: 'motivo_tardio', errorCampo: 'Al menos 5 letras.' };
+  }
 
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('abrir_turno', {
     p_linea: lineaId, p_turno: turno, p_fecha: texto(f, 'fecha'), p_jefe: fir.jefe, p_pin: fir.pin, p_lecturas: lecturas,
     // T2a: el jefe que abre recibe la línea del turno anterior (leyó las novedades).
     p_recibe: f.get('recibe') === 'si',
+    ...(motivoTardio ? { p_motivo_tardio: motivoTardio.slice(0, 250) } : {}),
   });
   if (error) return errorBase(error);
   const r = data as RespuestaPin;
@@ -120,7 +126,7 @@ export async function aprobarTurno(turnoId: string, _?: Resultado | null, f?: Fo
   return { ok: true, mensaje: motivo ? 'Turno aprobado con motivo.' : 'Turno aprobado.' };
 }
 
-/** Turnos v3: solo el ADMINISTRADOR corrige (reabre con motivo) un turno cerrado o aprobado, 2 horas (sigue cerrado; la línea no se bloquea). */
+/** Corregir (reabrir con motivo) 2 horas: el ADMINISTRADOR siempre; PRODUCCIÓN un turno sin aprobar dentro del plazo (sigue cerrado; la línea no se bloquea). */
 export async function reabrirTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const motivo = texto(f, 'motivo');
   if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba por qué se corrige el turno.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };

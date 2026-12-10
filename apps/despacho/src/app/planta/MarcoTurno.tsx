@@ -4,7 +4,7 @@ import type { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarPlanPlanta } from '@/lib/planServidor';
 import {
   BOTONES_EVENTO, ESTADO_TURNO, SELECT_EVENTO, SELECT_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto,
-  limiteRegistros, resumenEventos, tituloTurno, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
+  leerPlazoRegistroH, limiteRegistros, plazoTurnoH, resumenEventos, tituloTurno, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { terminarCorreccion } from './acciones';
@@ -31,6 +31,7 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   ]);
   if (!data) notFound();
   const t = data as unknown as TurnoConLinea;
+  t.plazo_h = await leerPlazoRegistroH(supabase);
   // T3b: sin la migración de mantenimiento, no hay aviso.
   const [{ data: mv }, { data: pd }] = await Promise.all([
     supabase.rpc('mantenimiento_vencido_linea', { p_linea: t.linea_id }),
@@ -90,7 +91,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   const admite = turnoAdmiteEventos(t);
   const fin = venc.fin != null ? finTexto(venc.fin, t.fecha) : '';
   const horaFin = venc.fin != null ? horaBolivia(new Date(venc.fin).toISOString()) : '';
-  const limite = venc.fin != null ? horaBolivia(new Date(venc.fin + 2 * 3_600_000).toISOString()) : '';
+  const limite = venc.fin != null ? horaConDia(new Date(venc.fin + plazoTurnoH(t) * 3_600_000).toISOString(), t.fecha) : '';
   const r = resumenEventos(eventos);
   const est = ESTADO_TURNO[t.estado];
   const base = `/planta/${t.id}`;

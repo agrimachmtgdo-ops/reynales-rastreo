@@ -4,7 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
-import { ESTADOS_LISTA, fechaLarga, horaBolivia, horaConDia, kgTexto, pctSigno, unidadesTexto, type EstadoLista } from '@/lib/turnos';
+import { ESTADOS_LISTA, fechaLarga, finTurno, plazoTurnoH, horaBolivia, horaConDia, kgTexto, pctSigno, unidadesTexto, type EstadoLista } from '@/lib/turnos';
 import { POR_PAGINA, cargarTurnos, leerFiltros, minutosTexto, toneladas, totalesTurnos, urlTurnos, type FilaTurno, type FiltrosTurnos } from '@/lib/turnosLista';
 import { aprobarTurno, terminarCorreccion } from '@/app/planta/acciones';
 import LineasAhora from '@/app/planta/LineasAhora';
@@ -59,6 +59,10 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
               <small>Línea</small>
               {paraAbrir.map((l) => <Link key={l.id} role="menuitem" href={`/produccion/turnos?linea=${l.id}#abrir`}>{l.nombre}</Link>)}
               {paraAbrir.length === 0 && <span className="t3-menu-nota">Todas las líneas tienen un turno abierto.</span>}
+              {permisos.corrigeTurnosEnPlazo && (<>
+                <small className="t3-menu-sep">Turno atrasado (ya terminó)</small>
+                {lista.opciones.lineas.map((l) => <Link key={`a${l.id}`} role="menuitem" href={`/produccion/turnos?linea=${l.id}&atrasado=1#abrir`}>{l.nombre}</Link>)}
+              </>)}
             </div>
           </details>
         )}
@@ -93,7 +97,8 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
   return (
     <section className="rp-pagina">
       {cabecera}
-      <LineasAhora linea={sp.linea} cerrado={sp.cerrado} base="/produccion/turnos" compacta opera={permisos.operaPlanta} aviso={avisoSilos} />
+      <LineasAhora linea={sp.linea} cerrado={sp.cerrado} base="/produccion/turnos" compacta opera={permisos.operaPlanta} aviso={avisoSilos}
+        atrasado={sp.atrasado === '1' && permisos.corrigeTurnosEnPlazo} />
 
       <div className="t3-panel">
         <div className="t3-pestanas">
@@ -251,6 +256,12 @@ function Principal({ x, permisos, ficha }: { x: FilaTurno; permisos: Permisos; f
 }
 
 /** Menú ⋮: solo lo que aplica al estado. La única forma de corregir un turno aprobado es «Corregir» (administrador, con motivo). */
+/** ¿Sigue dentro del plazo de registros (desde la hora de fin del turno)? */
+function dentroDelPlazo(t: FilaTurno['t']): boolean {
+  const fin = finTurno(t);
+  return fin != null && Date.now() <= fin + plazoTurnoH(t) * 3_600_000;
+}
+
 function Menu({ x, permisos, ficha }: { x: FilaTurno; permisos: Permisos; ficha: string }) {
   const titulo: Record<EstadoLista, string> = {
     abierto: 'Turno abierto', vencido: 'Turno vencido sin cerrar', por_aprobar: 'Turno por aprobar', en_correccion: 'Turno en corrección', aprobado: 'Turno aprobado',
@@ -270,7 +281,10 @@ function Menu({ x, permisos, ficha }: { x: FilaTurno; permisos: Permisos; ficha:
           </FormularioAccion>
         )}
         {(x.estado === 'aprobado' || x.estado === 'por_aprobar') && permisos.reabreTurnos && (
-          <Link role="menuitem" href={`${ficha}?corregir=1#corregir`}>Corregir<small className="t3-menu-ayuda">Reabre · solo administrador · con motivo</small></Link>
+          <Link role="menuitem" href={`${ficha}?corregir=1#corregir`}>Corregir<small className="t3-menu-ayuda">Reabre · con motivo</small></Link>
+        )}
+        {x.estado === 'por_aprobar' && !permisos.reabreTurnos && permisos.corrigeTurnosEnPlazo && dentroDelPlazo(x.t) && (
+          <Link role="menuitem" href={`${ficha}?corregir=1#corregir`}>Corregir<small className="t3-menu-ayuda">Reabre · con motivo · dentro de {plazoTurnoH(x.t)} h</small></Link>
         )}
         <Link role="menuitem" href={`${ficha}#historial`}>Historial de cambios</Link>
         {!(x.estado === 'abierto' || x.estado === 'vencido') && <Link role="menuitem" href={`${ficha}?imprimir=1`} className="t3-menu-sep">Imprimir parte del turno</Link>}

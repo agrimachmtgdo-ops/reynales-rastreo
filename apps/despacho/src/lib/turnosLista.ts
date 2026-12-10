@@ -1,7 +1,7 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { hoyBolivia } from '@/lib/reportes';
 import {
-  CLAVES_LIMITES_TURNO, SELECT_TURNO, diferenciaTurno, esEstadoLista, estadoLista, limitesTurno, mermaPct, presentacionesTurno, resumenEventos,
+  CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, SELECT_TURNO, diferenciaTurno, esEstadoLista, estadoLista, limitesTurno, mermaPct, presentacionesTurno, resumenEventos,
   type EstadoLista, type LimitesTurno, type Presentacion, type ResumenTurno, type TurnoPlanta,
 } from '@/lib/turnos';
 
@@ -97,7 +97,7 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
   if (f.plantilla) consulta = consulta.eq('turno_id', f.plantilla);
   const [tur, conf, lin, pro, pla, jef] = await Promise.all([
     consulta,
-    supabase.from('configuracion').select('clave, valor').in('clave', [...CLAVES_LIMITES_TURNO]),
+    supabase.from('configuracion').select('clave, valor').in('clave', [...CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO]),
     supabase.from('lineas_planta').select('id, nombre').order('orden'),
     supabase.from('productos').select('id, nombre').eq('tipo_material', 'terminado').eq('activo', true).order('nombre'),
     supabase.from('turnos_plantilla').select('id, nombre').order('orden'),
@@ -111,6 +111,10 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
   const vacio: Record<EstadoLista, number> = { abierto: 0, por_aprobar: 0, en_correccion: 0, aprobado: 0, vencido: 0 };
   if (tur.error) return { filas: [], pagina: [], total: 0, porEstado: vacio, fueraTotal: 0, limites, opciones, error: tur.error.message };
   const turnos = (tur.data ?? []) as unknown as FilaTurno['t'][];
+  // Plazo de registros (24 h por defecto): lo usa el menú «Corregir» de producción.
+  const plazoConf = (conf.data as { clave: string; valor: unknown }[] | null)?.find((c) => c.clave === CLAVE_PLAZO_REGISTRO)?.valor;
+  const plazoH = plazoTurnoH({ plazo_h: typeof plazoConf === 'number' ? plazoConf : null });
+  for (const t of turnos) t.plazo_h = plazoH;
 
   // Eventos de los turnos, de a 100 turnos y de a 1.000 filas (límite de la API).
   const eventos: EventoLista[] = [];
