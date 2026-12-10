@@ -32,7 +32,7 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
     return <section className="tarjeta"><h1>Compradores del Perú</h1><p>Esta página la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
   }
   const [{ data, error }, { data: prodData }] = await Promise.all([
-    supabase.rpc('mercado_compradores', { p_subpartida: f.sub, p_aduanas: f.aduanas, p_semanas: 8 }),
+    supabase.rpc('mercado_compradores', { p_subpartida: f.sub, p_aduanas: f.aduanas, p_semanas: 9 }),
     supabase.from('mercado_subpartidas').select('subpartida, nombre').eq('activa', true).order('orden'),
   ]);
   const productos = (prodData ?? []) as ProductoVigilado[];

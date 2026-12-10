@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const sub = elegirSubpartida(sp.get('sub'));
   const ad = ADUANAS.includes(sp.get('ad') as FiltroAduanas) ? (sp.get('ad') as FiltroAduanas) : 'desaguadero';
-  const { data, error } = await supabase.rpc('mercado_compradores', { p_subpartida: sub, p_aduanas: ad, p_semanas: 8 });
+  const { data, error } = await supabase.rpc('mercado_compradores', { p_subpartida: sub, p_aduanas: ad, p_semanas: 9 });
   if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
   const l = data as ListaCompradores;
   if (!l?.hay_datos) return new Response('Todavía no hay datos de la SUNAT.', { status: 404 });

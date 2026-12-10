@@ -24,7 +24,7 @@ export default async function PaginaComprador({ params, searchParams }: { params
     return <section className="tarjeta"><h1>Comprador</h1><p>Esta página la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
   }
   const [{ data, error }, { data: prodData }] = await Promise.all([
-    supabase.rpc('mercado_comprador', { p_ruc: ruc, p_subpartida: sub, p_semanas: 8 }),
+    supabase.rpc('mercado_comprador', { p_ruc: ruc, p_subpartida: sub, p_semanas: 9 }),
     supabase.from('mercado_subpartidas').select('subpartida, nombre').order('orden'),
   ]);
   const productos = (prodData ?? []) as ProductoVigilado[];
@@ -39,7 +39,7 @@ export default async function PaginaComprador({ params, searchParams }: { params
     return (
       <div className="cpr-pagina">{volver}
         <section className="tarjeta"><h1>RUC {c?.ruc ?? ruc}</h1>
-          <p>No tiene importaciones de {nombreProducto(productos, sub)} en las últimas 8 semanas leídas.</p>
+          <p>No tiene importaciones de {nombreProducto(productos, sub)} en las últimas 9 semanas leídas.</p>
           {otras.map((o) => <p key={o}><Link href={`/comercial/compradores/${ruc}?sub=${o}`}>Ver {nombreProducto(productos, o)}</Link></p>)}
         </section>
       </div>
