@@ -163,13 +163,13 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
             {Object.entries(DESTINO_MERMA).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
           </select>
         </label>
-        <label>Silo al que entra (solo aprovechado)
+        <label>Silo al que entra (HIS-EXT o descarte)
           <select name="silo_id" defaultValue={v(f, 'silo_id') ?? ''}>
             <option value="">— No entra a silo —</option>
             {silos.filter((s) => s.activo || s.id === v(f, 'silo_id')).map((s) => <option key={String(s.id)} value={String(s.id)}>{String(s.codigo)}{s.nombre ? ` · ${String(s.nombre)}` : ''}</option>)}
           </select>
         </label>
-        <label>Subproducto del lote (solo aprovechado)
+        <label>Subproducto del lote
           <select name="producto_id" defaultValue={v(f, 'producto_id') ?? ''}>
             <option value="">— Ninguno —</option>
             {productos.filter((p) => p.tipo_material === 'subproducto').map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}

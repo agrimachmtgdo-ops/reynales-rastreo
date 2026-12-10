@@ -80,7 +80,7 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
       const tipo = texto(f, 'tipo') === 'parada' ? 'parada' : 'merma';
       if (tipo === 'merma' && !texto(f, 'destino')) return { mensaje: 'Elija el grupo de la merma: Descarte, Aprovechado o Reproceso.', campo: 'destino' };
       const destino = tipo === 'merma' ? texto(f, 'destino') : null;
-      const aSilo = destino === 'his_ext' || destino === 'partido' || destino === 'harina';
+      const aSilo = destino === 'his_ext' || destino === 'partido' || destino === 'harina' || destino === 'descarte';
       const silo_id = aSilo ? texto(f, 'silo_id') : null;
       const producto_id = aSilo ? texto(f, 'producto_id') : null;
       if ((destino === 'his_ext' || destino === 'partido') && (!silo_id || !producto_id)) {

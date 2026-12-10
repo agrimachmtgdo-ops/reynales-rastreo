@@ -219,7 +219,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
                     <button key={m.id} type="button" className={motivoId === m.id ? 'activo' : undefined} aria-pressed={motivoId === m.id}
                       onClick={() => { setError(null); setMotivoId(m.id); }}>
                       <span>{m.nombre}</span>
-                      {g.id === 'aprovechado' && <small>{nombreDestino(m.destino)}{m.silo?.codigo ? ` · ${m.silo.codigo}` : ''}</small>}
+                      {m.silo?.codigo && <small>{g.id === 'aprovechado' ? `${nombreDestino(m.destino)} · ` : ''}{m.silo.codigo}</small>}
                     </button>
                   ))}
                   {lista.length === 0 && <p className="ayuda">Sin motivos en este grupo.</p>}
@@ -232,10 +232,10 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
           {motivoId && (
             <p className={`pl-va-a pl-grupo-${grupoElegido}`} role="status">
               <small>Va a</small>
-              <strong>{grupoElegido === 'descarte' ? 'Merma (pérdida): se bota'
+              <strong>{grupoElegido === 'descarte' ? (siloElegido ? `Merma (pérdida) · Silo ${siloElegido}, lote del turno` : 'Merma (pérdida): se bota')
                 : grupoElegido === 'reproceso' ? 'Reproceso: vuelve a la línea, no suma'
                 : siloElegido ? `Silo ${siloElegido} · lote ${nombreDestino(destinoElegido)} del turno` : `Aprovechado · ${nombreDestino(destinoElegido)}`}</strong>
-              {grupoElegido === 'aprovechado' && siloElegido && <small>Suma al lote del turno en ese silo. Anular el registro lo descuenta, si no se usó.</small>}
+              {grupoElegido !== 'reproceso' && siloElegido && <small>Suma al lote del turno en ese silo. Anular el registro lo descuenta, si no se usó.</small>}
             </p>
           )}
           <label className="pl-casilla"><input type="checkbox" checked={estimada} onChange={(e) => setEstimada(e.target.checked)} /> No se pesó: es una estimación</label>

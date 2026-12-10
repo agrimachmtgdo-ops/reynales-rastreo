@@ -1,49 +1,78 @@
--- M2 · Lo aprovechado de las mermas entra a su silo como lote (plan de mermas, 10/12/2026).
+-- M2 · Las mermas entran a su silo como lote (plan de mermas, corregido por Ronald el 10/12/2026).
 --
---  1  Producto HIS-EXT (subproducto, lote HE-AAMMDD-NN) y silo HIS-01; silo PAR-01 para el
---     «Partido de soya» (SP-PAR, ya existía sin uso).
---  2  Cada motivo aprovechado lleva su silo y su producto (motivos_planta.silo_id / producto_id):
---     Granillo y Rechazo electrónica → HIS-EXT en HIS-01; Grano partido → Partido de soya en PAR-01.
---  3  registrar_evento_turno: la merma de un motivo con silo suma sus kg al lote del turno en ese
+--  1  Grupos corregidos: Grano partido y Rechazo electrónica = HIS-EXT (se suman en un solo lote);
+--     Granillo pasa a Descarte. Los registros ya hechos toman el grupo nuevo (respaldo en
+--     mermas_m2_respaldo).
+--  2  Producto HIS-EXT (subproducto, lote HE-AAMMDD-NN) en el silo HIS-01; producto «Descarte de soya»
+--     (lote DS-AAMMDD-NN) en el silo DES-01 «Silo descarte». El descarte entra a su silo pero
+--     sigue contando como merma (pérdida).
+--  3  Cada motivo lleva su silo y su producto (motivos_planta.silo_id / producto_id):
+--     Grano partido y Rechazo electrónica → HIS-01; Granillo, Cascarilla y Barrido sucio → DES-01.
+--  4  registrar_evento_turno: la merma de un motivo con silo suma sus kg al lote del turno en ese
 --     silo (uno por turno, producto y silo), con movimiento «produccion». merma_a_silo hace el trabajo.
---  4  anular_evento_turno: anular esa merma descuenta el lote, mientras no se haya usado.
---  5  Los registros ya hechos (turnos del 9/12) se cargan a sus lotes (decisión 5 del plan).
---  6  Subproductos sin uso (Limpieza, Liviano, Rechazo electrónico de soya) se desactivan si no tienen lotes.
+--  5  anular_evento_turno: anular esa merma descuenta el lote, mientras no se haya usado.
+--  6  Los registros ya hechos (turnos del 9/12) se cargan a sus lotes (decisión 5 del plan).
+--  7  Subproductos sin uso (Limpieza, Liviano, Rechazo electrónico, Partido de soya) se desactivan si no tienen lotes.
 -- Reversión: supabase/revertir/20270722000100_mermas_m2_silos.sql
 
--- 1 · Producto y silos.
+-- 0 · Respaldo de los grupos actuales (solo para revertir).
+create table public.mermas_m2_respaldo (
+  tabla   text not null check (tabla in ('motivos_planta', 'eventos_turno')),
+  id      uuid not null,
+  destino text,
+  primary key (tabla, id)
+);
+alter table public.mermas_m2_respaldo enable row level security;
+revoke all on public.mermas_m2_respaldo from public, anon, authenticated;
+insert into public.mermas_m2_respaldo (tabla, id, destino)
+select 'motivos_planta', id, destino from public.motivos_planta where tipo = 'merma';
+insert into public.mermas_m2_respaldo (tabla, id, destino)
+select 'eventos_turno', id, destino from public.eventos_turno where tipo = 'merma';
+
+-- 1 · Grupos corregidos y registros ya hechos.
+update public.motivos_planta set destino = 'his_ext' where tipo = 'merma' and nombre in ('Grano partido', 'Rechazo electrónica');
+update public.motivos_planta set destino = 'descarte' where tipo = 'merma' and nombre = 'Granillo';
+update public.eventos_turno e
+   set destino = m.destino
+  from public.motivos_planta m
+ where e.tipo = 'merma' and e.motivo_id = m.id and m.destino is not null
+   and e.destino is distinct from m.destino;
+
+-- 2 · Productos y silos.
 insert into public.productos (nombre, codigo, tipo_material, prefijo_lote, presentacion)
 select 'HIS-EXT', 'SP-HIS', 'subproducto', 'HE', 'Granel'
  where not exists (select 1 from public.productos where codigo = 'SP-HIS');
+insert into public.productos (nombre, codigo, tipo_material, prefijo_lote, presentacion)
+select 'Descarte de soya', 'SP-DES', 'subproducto', 'DS', 'Granel'
+ where not exists (select 1 from public.productos where codigo = 'SP-DES');
 
 insert into public.silos (codigo, nombre, tipo, producto_id)
 select 'HIS-01', 'Silo HIS', 'silo', (select id from public.productos where codigo = 'SP-HIS')
  where not exists (select 1 from public.silos where codigo = 'HIS-01');
 insert into public.silos (codigo, nombre, tipo, producto_id)
-select 'PAR-01', 'Silo grano partido', 'silo', (select id from public.productos where codigo = 'SP-PAR')
- where not exists (select 1 from public.silos where codigo = 'PAR-01')
-   and exists (select 1 from public.productos where codigo = 'SP-PAR');
+select 'DES-01', 'Silo descarte', 'silo', (select id from public.productos where codigo = 'SP-DES')
+ where not exists (select 1 from public.silos where codigo = 'DES-01');
 
--- 2 · Silo y producto por motivo.
+-- 3 · Silo y producto por motivo.
 alter table public.motivos_planta
   add column silo_id uuid references public.silos (id),
   add column producto_id uuid references public.productos (id);
-comment on column public.motivos_planta.silo_id is 'Merma aprovechada (M2): silo al que entra lo registrado.';
-comment on column public.motivos_planta.producto_id is 'Merma aprovechada (M2): subproducto del lote que se crea en ese silo.';
+comment on column public.motivos_planta.silo_id is 'Merma (M2): silo al que entra lo registrado (HIS-EXT o descarte).';
+comment on column public.motivos_planta.producto_id is 'Merma (M2): subproducto del lote que se crea en ese silo.';
 
 update public.motivos_planta
    set silo_id = (select id from public.silos where codigo = 'HIS-01'),
        producto_id = (select id from public.productos where codigo = 'SP-HIS')
  where tipo = 'merma' and destino = 'his_ext';
 update public.motivos_planta
-   set silo_id = (select id from public.silos where codigo = 'PAR-01'),
-       producto_id = (select id from public.productos where codigo = 'SP-PAR')
- where tipo = 'merma' and destino = 'partido';
+   set silo_id = (select id from public.silos where codigo = 'DES-01'),
+       producto_id = (select id from public.productos where codigo = 'SP-DES')
+ where tipo = 'merma' and nombre in ('Granillo', 'Cascarilla', 'Barrido sucio');
 
 alter table public.motivos_planta add constraint motivos_planta_silo_aprovechado
   check ((silo_id is null) = (producto_id is null)
          and (destino is null or destino not in ('his_ext', 'partido') or silo_id is not null)
-         and (silo_id is null or destino in ('his_ext', 'partido', 'harina')));
+         and (silo_id is null or destino in ('his_ext', 'partido', 'harina', 'descarte')));
 
 -- ---------------------------------------------------------------------------
 -- 3 · Merma aprovechada → lote del turno en su silo
@@ -214,7 +243,7 @@ begin
     insert into public.eventos_turno (turno_id, uid, tipo, kg, motivo_id, etapa_id, estimada, nota, destino)
     values (t.id, v_uid, 'merma', v_kg, v_motivo, v_etapa, v_estimada, v_nota, v_destino)
     returning id into v_id;
-    -- M2: lo aprovechado (HIS-EXT, partido) entra a su silo como lote del turno.
+    -- M2: si el motivo tiene silo (HIS-EXT o descarte), la merma entra a ese silo como lote del turno.
     if mo.silo_id is not null and mo.producto_id is not null then
       lm := public.merma_a_silo(t, mo, v_kg, v_id);
     end if;
@@ -308,7 +337,7 @@ begin
     raise exception '%', public.turno_rechaza_eventos(t, true);
   end if;
 
-  -- M2: una merma aprovechada (HIS-EXT, partido) también descuenta su lote del silo.
+  -- M2: una merma que entró a un silo (HIS-EXT o descarte) también descuenta su lote.
   if e.tipo in ('envasado', 'transferencia') or (e.tipo = 'merma' and e.lote_id is not null) then
     select * into l from public.lotes_producidos where id = e.lote_id for update;
     if l.saldo_kg < e.kg or (e.unidades is not null and coalesce(l.saldo_unidades, 0) < e.unidades) then
@@ -334,7 +363,7 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- 5 · Registros ya hechos: cada merma aprovechada sin lote entra a su silo
+-- 6 · Registros ya hechos: cada merma de un motivo con silo entra a su lote
 -- ---------------------------------------------------------------------------
 do $$
 declare
@@ -353,7 +382,7 @@ begin
   end loop;
 end $$;
 
--- 6 · Subproductos que no se usan.
+-- 7 · Subproductos que no se usan.
 update public.productos p set activo = false
- where p.codigo in ('SP-LIM', 'SP-LIV', 'SP-REL') and p.activo
+ where p.codigo in ('SP-LIM', 'SP-LIV', 'SP-REL', 'SP-PAR') and p.activo
    and not exists (select 1 from public.lotes_producidos l where l.producto_id = p.id);

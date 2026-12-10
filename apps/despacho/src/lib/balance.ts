@@ -17,15 +17,14 @@ export type Semaforo = 'verde' | 'amarillo' | 'rojo' | 'sin_datos' | 'incompleto
 export type DestinoMerma = 'descarte' | 'his_ext' | 'partido' | 'harina' | 'reproceso' | 'alimento_animal';
 export type GrupoMerma = 'descarte' | 'aprovechado' | 'reproceso';
 export const GRUPOS_MERMA: { id: GrupoMerma; nombre: string; ayuda: string }[] = [
-  { id: 'descarte', nombre: 'Descarte · pérdida', ayuda: 'Se bota. Cuenta en la merma.' },
-  { id: 'aprovechado', nombre: 'Aprovechado a silo', ayuda: 'Entra a su silo. No es pérdida.' },
+  { id: 'descarte', nombre: 'Descarte · pérdida', ayuda: 'Va al silo descarte. Cuenta como merma.' },
+  { id: 'aprovechado', nombre: 'HIS-EXT · aprovechado', ayuda: 'Va al silo HIS. No es pérdida.' },
   { id: 'reproceso', nombre: 'Reproceso', ayuda: 'Vuelve a la línea. No suma.' },
 ];
 /** Destinos que se eligen para un motivo en Catálogos → Planta → Motivos. */
 export const DESTINOS_MERMA: { id: DestinoMerma; nombre: string; grupo: GrupoMerma; ayuda: string }[] = [
   { id: 'descarte', nombre: 'Descarte', grupo: 'descarte', ayuda: 'Se bota: es pérdida.' },
   { id: 'his_ext', nombre: 'HIS-EXT', grupo: 'aprovechado', ayuda: 'Va al silo HIS: aprovechado, no es pérdida.' },
-  { id: 'partido', nombre: 'Grano partido', grupo: 'aprovechado', ayuda: 'Subproducto propio: aprovechado, no es pérdida.' },
   { id: 'reproceso', nombre: 'Reproceso', grupo: 'reproceso', ayuda: 'Vuelve a la línea: no cuenta como merma.' },
 ];
 export function grupoDeDestino(d: string | null | undefined): GrupoMerma {

@@ -1,6 +1,7 @@
--- Reversión de 20270722000100_mermas_m2_silos: las mermas dejan de cargar lotes. Quita los lotes que
--- solo se formaron con mermas (si alguno ya se usó, queda con su saldo y su silo), el silo HIS-01,
--- PAR-01 y el producto HIS-EXT si quedan vacíos; vuelve registrar_evento_turno a M1 y anular a T0.
+-- Reversión de 20270722000100_mermas_m2_silos: las mermas dejan de cargar lotes y vuelven los grupos
+-- de M1. Quita los lotes que solo se formaron con mermas (si alguno ya se usó, queda con su saldo y su
+-- silo), los silos HIS-01 y DES-01 y sus productos si quedan vacíos; vuelve registrar_evento_turno a M1
+-- y anular a T0.
 
 create temporary table _m2_lotes as
   select distinct lote_id from public.eventos_turno where tipo = 'merma' and lote_id is not null;
@@ -22,13 +23,23 @@ alter table public.motivos_planta drop constraint if exists motivos_planta_silo_
 alter table public.motivos_planta drop column if exists silo_id, drop column if exists producto_id;
 
 delete from public.silos s
- where s.codigo in ('HIS-01', 'PAR-01')
+ where s.codigo in ('HIS-01', 'DES-01')
    and not exists (select 1 from public.lotes_producidos l where l.silo_id = s.id);
 delete from public.productos p
- where p.codigo = 'SP-HIS'
+ where p.codigo in ('SP-HIS', 'SP-DES')
    and not exists (select 1 from public.lotes_producidos l where l.producto_id = p.id)
    and not exists (select 1 from public.silos s where s.producto_id = p.id);
-update public.productos set activo = true where codigo in ('SP-LIM', 'SP-LIV', 'SP-REL');
+update public.productos set activo = true where codigo in ('SP-LIM', 'SP-LIV', 'SP-REL', 'SP-PAR');
+
+-- Grupos de M1.
+update public.motivos_planta m set destino = r.destino
+  from public.mermas_m2_respaldo r where r.tabla = 'motivos_planta' and r.id = m.id;
+update public.eventos_turno e set destino = r.destino
+  from public.mermas_m2_respaldo r where r.tabla = 'eventos_turno' and r.id = e.id;
+update public.eventos_turno e set destino = m.destino
+  from public.motivos_planta m
+ where e.tipo = 'merma' and e.motivo_id = m.id and m.destino is not null and e.destino is distinct from m.destino;
+drop table public.mermas_m2_respaldo;
 
 
 create or replace function public.registrar_evento_turno(p_turno uuid, p_evento jsonb)
