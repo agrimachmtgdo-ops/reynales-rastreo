@@ -3,8 +3,10 @@ export type SeccionPlanta = 'proveedores' | 'tipos' | 'lineas' | 'etapas' | 'equ
 
 export const MEDICION: Record<string, string> = { pesado: 'Pesado en báscula', calculado: 'Calculado', estimado: 'Estimado' };
 export const TIPO_SILO: Record<string, string> = { silo: 'Silo', almacen: 'Almacén', tolva: 'Tolva' };
+/** Grupo de la merma (M1): fijo por motivo. HIS-EXT y Grano partido son «aprovechado a silo». */
 export const DESTINO_MERMA: Record<string, string> = {
-  descarte: 'Descarte', alimento_animal: 'Alimento animal', reproceso: 'Reproceso', harina: 'Pasa a harina',
+  descarte: 'Descarte · pérdida', his_ext: 'Aprovechado · HIS-EXT', partido: 'Aprovechado · Grano partido',
+  reproceso: 'Reproceso · vuelve a la línea', harina: 'Aprovechado · Pasa a harina',
 };
 export const RECEPCION_TIPO: Record<string, string> = {
   soya: 'Recepción de soya en grano', aditivo: 'Recepción de aditivo (cuarentena)', otro: 'Otro material · sin recepción todavía',

@@ -165,7 +165,7 @@ export interface EventoNuevo {
   uid: string; tipo: 'consumo' | 'merma' | 'parada' | 'humedad' | 'energia' | 'nota';
   kg?: number | null; silo_id?: string | null; lote_id?: string | null; clase?: string | null; etapa_id?: string | null;
   equipo_id?: string | null; motivo_id?: string | null; minutos?: number | null; valor?: number | null; estimada?: boolean; nota?: string | null;
-  /** Merma (T1a): descarte, alimento_animal, harina o reproceso. Sin destino, la base toma el del motivo. */
+  /** Merma: la base toma siempre el grupo del motivo (M1); se ignora si llega. */
   destino?: string | null;
   /** Parada (T2c): tipo y horas «09:15» de La Paz; sin fin, la parada queda abierta. */
   parada_tipo?: 'planificada' | 'no_planificada' | 'externa'; inicio?: string | null; fin?: string | null;

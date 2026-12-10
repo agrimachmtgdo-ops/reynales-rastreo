@@ -26,7 +26,7 @@ test('mermas por destino; el reproceso se muestra pero no se resta', () => {
   const f = filasBalance(base);
   const mermas = f.filter((x) => x.clave.startsWith('m-'));
   assert.deepEqual(mermas.map((x) => x.titulo),
-    ['Merma · Descarte', 'Merma · Alimento animal (recuperado)', 'Reproceso · vuelve a la línea']);
+    ['Merma · Descarte', 'Aprovechado · HIS-EXT (silo HIS)', 'Reproceso · vuelve a la línea']);
   assert.match(mermas[0]!.kg, /^− 300$/);
   assert.equal(mermas[2]!.kg, '(200)');
   assert.equal(mermas[2]!.informativa, true);
@@ -59,6 +59,6 @@ test('error de datos: rojo y frase de cuánto sobra', () => {
 test('resumen del turno: el reproceso no suma como merma', async () => {
   const { resumenEventos } = await import('../src/lib/turnos.ts');
   const ev = (kg: number, destino: string) => ({ tipo: 'merma' as const, kg, clase: null, minutos: null, estimada: false, anulado_en: null, destino });
-  const r = resumenEventos([ev(300, 'descarte'), ev(200, 'reproceso'), ev(100, 'alimento_animal')]);
+  const r = resumenEventos([ev(300, 'descarte'), ev(200, 'reproceso'), ev(100, 'his_ext')]);
   assert.equal(r.mermaKg, 400);
 });

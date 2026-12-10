@@ -9,7 +9,7 @@ import { BOTONES_EVENTO, TIPOS_PARADA, type BotonEvento, type TipoParada } from 
 import { horaAhoraBolivia, type ParadaTurno } from '@/lib/oee';
 import ParadasTurno from './ParadasTurno';
 import Teclado from './Teclado';
-import { DESTINOS_MERMA, type DestinoMerma } from '@/lib/balance';
+import { GRUPOS_MERMA, grupoDeDestino, nombreDestino } from '@/lib/balance';
 
 export interface LoteSilo { id: string; codigo: string; clase: 'materia_prima' | 'aditivo' | 'subproducto'; estado: string; saldo_kg: number; producto: string; producto_id?: string; proveedor: string | null; lineas?: string[] }
 export interface SiloConsumo { id: string; codigo: string; nombre: string | null; lotes: LoteSilo[] }
@@ -50,13 +50,10 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
   const [siloId, setSiloId] = useState<string | null>(silos.length === 1 ? silos[0]!.id : null);
   const [loteId, setLoteId] = useState('');
   const [motivoId, setMotivoIdBase] = useState(motivos.length === 1 ? motivos[0]!.id : '');
-  // T1a: a dónde va la merma. Al elegir el motivo se propone su destino; el jefe lo puede cambiar.
-  const destinoDe = (mid: string) => (motivos.find((m) => m.id === mid)?.destino ?? 'descarte') as DestinoMerma;
-  const [destino, setDestino] = useState<DestinoMerma>(destinoDe(motivoId));
-  const setMotivoId = (v: string) => { setMotivoIdBase(v); if (tipo === 'merma') setDestino(destinoDe(v)); };
-  const destinos = destinoDe(motivoId) === 'harina' || destino === 'harina'
-    ? [...DESTINOS_MERMA, { id: 'harina' as DestinoMerma, nombre: 'Pasa a harina', ayuda: 'Va a la línea de harina: sale de esta línea, recuperado.' }]
-    : DESTINOS_MERMA;
+  // M1: el grupo de la merma sale del motivo (Catálogos → Planta → Motivos); el jefe no lo cambia.
+  const setMotivoId = (v: string) => setMotivoIdBase(v);
+  const destinoElegido = motivos.find((m) => m.id === motivoId)?.destino ?? 'descarte';
+  const grupoElegido = grupoDeDestino(destinoElegido);
   const [etapaId, setEtapaId] = useState('');
   const [equipoId, setEquipoId] = useState(tipo === 'energia' && equipos.length === 1 ? equipos[0]!.id : '');
   const [estimada, setEstimada] = useState(false);
@@ -118,7 +115,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
     if (falta) return setError(falta);
     const evento: EventoNuevo = esConsumo
       ? { uid: id, tipo: 'consumo', kg: n, silo_id: silo!.id, lote_id: loteId || null, clase }
-      : tipo === 'merma' ? { uid: id, tipo: 'merma', kg: n, motivo_id: motivoId, etapa_id: etapaId || null, estimada, destino }
+      : tipo === 'merma' ? { uid: id, tipo: 'merma', kg: n, motivo_id: motivoId, etapa_id: etapaId || null, estimada }
       : tipo === 'parada' ? { uid: id, tipo: 'parada', motivo_id: motivoId, equipo_id: equipoId || null, parada_tipo: tipoParada, inicio, fin: fin || null }
       : tipo === 'humedad' ? { uid: id, tipo: 'humedad', valor: n, etapa_id: etapaId }
       : tipo === 'energia' ? { uid: id, tipo: 'energia', valor: n, equipo_id: equipoId }
@@ -210,16 +207,35 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
         </>)}
 
         {tipo === 'merma' && (<>
-          {opciones('1. Motivo de la merma', motivos, motivoId, setMotivoId)}
-          {opciones('2. Etapa', etapas, etapaId, setEtapaId, true)}
-          <h2 className="pl-paso">3. ¿A dónde va?</h2>
-          <div className="pl-chips">
-            {destinos.map((d) => (
-              <button key={d.id} type="button" className={destino === d.id ? 'activo' : undefined} aria-pressed={destino === d.id}
-                onClick={() => { setError(null); setDestino(d.id); }}>{d.nombre}</button>
-            ))}
+          <h2 className="pl-paso">1. Motivo de la merma <small>el grupo es fijo por motivo</small></h2>
+          <div className="pl-grupos-merma">
+            {GRUPOS_MERMA.map((g) => {
+              const lista = motivos.filter((m) => grupoDeDestino(m.destino) === g.id);
+              return (
+                <div key={g.id} className={`pl-grupo-merma pl-grupo-${g.id}`}>
+                  <p className="pl-grupo-titulo"><strong>{g.nombre}</strong><small>{g.ayuda}</small></p>
+                  {lista.map((m) => (
+                    <button key={m.id} type="button" className={motivoId === m.id ? 'activo' : undefined} aria-pressed={motivoId === m.id}
+                      onClick={() => { setError(null); setMotivoId(m.id); }}>
+                      <span>{m.nombre}</span>
+                      {g.id === 'aprovechado' && <small>{nombreDestino(m.destino)}</small>}
+                    </button>
+                  ))}
+                  {lista.length === 0 && <p className="ayuda">Sin motivos en este grupo.</p>}
+                </div>
+              );
+            })}
+            {motivos.length === 0 && <p className="ayuda">No hay motivos cargados en Catálogos → Planta.</p>}
           </div>
-          <p className="ayuda">{destinos.find((d) => d.id === destino)?.ayuda}</p>
+          {opciones('2. Etapa', etapas, etapaId, setEtapaId, true)}
+          {motivoId && (
+            <p className={`pl-va-a pl-grupo-${grupoElegido}`} role="status">
+              <small>Va a</small>
+              <strong>{grupoElegido === 'descarte' ? 'Merma (pérdida): se bota'
+                : grupoElegido === 'reproceso' ? 'Reproceso: vuelve a la línea, no suma'
+                : `Aprovechado a silo · ${nombreDestino(destinoElegido)}`}</strong>
+            </p>
+          )}
           <label className="pl-casilla"><input type="checkbox" checked={estimada} onChange={(e) => setEstimada(e.target.checked)} /> No se pesó: es una estimación</label>
         </>)}
         {tipo === 'parada' && (<>

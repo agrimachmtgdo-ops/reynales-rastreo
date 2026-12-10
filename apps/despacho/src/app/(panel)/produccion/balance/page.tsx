@@ -190,7 +190,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
         <div className="tarjeta bl-tabla-tarjeta">
           <div className="bl-tabla-cabeza"><h2>Turnos del día</h2><small>El balance de cada turno es informativo; el que cuenta es el total del día.</small></div>
           <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas bl-tabla bo-tabla">
-            <thead><tr><th>Turno</th><th className="num">Entradas kg</th><th className="num">Descarte</th><th className="num">Alim. animal</th><th className="num">Envasado</th><th className="num">Diferencia</th><th className="num">OEE</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Turno</th><th className="num">Entradas kg</th><th className="num">Descarte</th><th className="num">Aprovechado</th><th className="num">Envasado</th><th className="num">Diferencia</th><th className="num">OEE</th><th>Estado</th></tr></thead>
             <tbody>
               {ini > 0 && (
                 <tr className="bl-informativa"><td><strong>En proceso al inicio del día</strong><small>{p?.inicio_registrado ? 'Anotado al abrir' : 'Lo que dejó el día anterior'} · estimado</small></td>
@@ -201,7 +201,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
                   <td><Link href={`/produccion/turnos/${t.id}`}><strong>{t.nombre}</strong></Link><small>{hora(t.hora_inicio)} a {hora(t.hora_fin)}{t.registro ? ` · registró ${t.registro}` : ''}</small></td>
                   <td data-etiqueta="Entradas kg" className="num">{Math.round(Number(t.entradas_kg ?? 0)).toLocaleString('es-BO')}</td>
                   <td data-etiqueta="Descarte" className="num">{Math.round(Number(t.descarte_kg ?? 0)).toLocaleString('es-BO')}</td>
-                  <td data-etiqueta="Alim. animal" className="num">{Math.round(Number(t.recuperado_kg ?? 0)).toLocaleString('es-BO')}</td>
+                  <td data-etiqueta="Aprovechado" className="num">{Math.round(Number(t.recuperado_kg ?? 0)).toLocaleString('es-BO')}</td>
                   <td data-etiqueta="Envasado" className="num">{Math.round(Number(t.envasado_kg ?? 0)).toLocaleString('es-BO')}</td>
                   <td data-etiqueta="Diferencia" className="num"><span className={`rp-pildora ${clasePildora(t.semaforo)}`}>{textoSemaforo(t.semaforo, t.diferencia_pct)}</span></td>
                   <td data-etiqueta="OEE" className={`num oee-valor ${claseOee(t.oee)}`}>{pctOee(t.oee)}</td>
@@ -216,7 +216,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
                 <td><strong>Total del día</strong>{p?.disponible_kg != null && <small>Disponible {kgTexto(Number(p.disponible_kg))}</small>}</td>
                 <td data-etiqueta="Entradas kg" className="num">{Math.round(Number(b.entradas.total_kg) + ini - fin).toLocaleString('es-BO')}</td>
                 <td data-etiqueta="Descarte" className="num">{Math.round(Number(md?.descarte_kg ?? 0)).toLocaleString('es-BO')}</td>
-                <td data-etiqueta="Alim. animal" className="num">{Math.round(Number(md?.recuperado_kg ?? 0)).toLocaleString('es-BO')}</td>
+                <td data-etiqueta="Aprovechado" className="num">{Math.round(Number(md?.recuperado_kg ?? 0)).toLocaleString('es-BO')}</td>
                 <td data-etiqueta="Envasado" className="num">{Math.round(Number(b.envasado_kg)).toLocaleString('es-BO')}</td>
                 <td data-etiqueta="Diferencia" className="num"><span className={`rp-pildora ${clasePildora(b.semaforo)}`}>{textoSemaforo(b.semaforo, diferenciaReferencia(b))}</span></td>
                 <td data-etiqueta="OEE" className={`num oee-valor ${claseOee(dia?.oee?.oee)}`}><strong>{pctOee(dia?.oee?.oee)}</strong></td>
