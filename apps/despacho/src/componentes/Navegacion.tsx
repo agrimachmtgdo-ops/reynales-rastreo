@@ -16,6 +16,7 @@ const ICONOS: Record<string, React.ReactNode> = {
   turnos: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l3 2M9 2h6" /></>,
   produccion: <><path d="M3 20V10l5 3v-3l5 3V6h3l1 4h4v10z" /><path d="M7 17h2M12 17h2M17 17h1" /></>,
   precios: <><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,
+  cobranzas: <><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 10v4M18 10v4" /></>,
   tipoCambio: <><circle cx="12" cy="12" r="9" /><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2.1 0 2.9 5.8 1.5 5.8 4.3 0 1.3-1.2 2.2-3 2.2-1.3 0-2.5-.6-3-1.6M12 6v1.8M12 16.2V18" /></>,
   reportes: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
   catalogos: <><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5M8 7h7" /></>,
@@ -67,7 +68,7 @@ const GRUPOS: Grupo[] = [
 const EN_BARRA = ['/', '/pedidos', '/programa', '/misiones'];
 
 /** Opciones según el perfil: «Precios» para quien ve precios (administrador, gerencia, comercial), «Tipo de cambio» para todos y «Usuarios» solo para el administrador. */
-function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false, veBalance = true, vePendientes = false): Grupo[] {
+function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false, veBalance = true, vePendientes = false, veCobranzas = false): Grupo[] {
   // La cuenta «planta» (de las líneas) solo registra turnos.
   if (soloPlanta) return [{ titulo: 'Planta', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }] }];
   // El parte diario es el balance del día: solo administrador, producción y gerencia (T1a).
@@ -82,6 +83,8 @@ function gruposPara(esAdmin: boolean, vePrecios: boolean, soloPlanta = false, ve
   const ultimo = conComercial.at(-1)!;
   const enlaces: Enlace[] = [
     ...(vePrecios ? [{ href: '/precios', texto: 'Precios', icono: 'precios' } as Enlace] : []),
+    // Cobranzas C1b: administración, gerencia, tesorería y comercial.
+    ...(veCobranzas ? [{ href: '/cobranzas', texto: 'Cobranzas', icono: 'cobranzas' } as Enlace] : []),
     { href: '/tipo-cambio', texto: 'Tipo de cambio', icono: 'tipoCambio' },
     ...ultimo.enlaces,
     ...(esAdmin ? [{ href: '/usuarios', texto: 'Usuarios', icono: 'usuarios' } as Enlace] : []),
@@ -109,11 +112,11 @@ function Icono({ nombre }: { nombre: keyof typeof ICONOS }) {
 }
 
 /** Menú lateral (computadora): marca la sección en la que está el usuario. */
-export default function Navegacion({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true, vePendientes = false }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean; vePendientes?: boolean }) {
+export default function Navegacion({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true, vePendientes = false, veCobranzas = false }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean; vePendientes?: boolean; veCobranzas?: boolean }) {
   const ruta = usePathname();
   return (
     <nav aria-label="Menú principal" className="menu-lateral">
-      {gruposPara(esAdmin, vePrecios, soloPlanta, veBalance, vePendientes).map((g) => (
+      {gruposPara(esAdmin, vePrecios, soloPlanta, veBalance, vePendientes, veCobranzas).map((g) => (
         <div key={g.titulo} className="grupo-lateral">
           <span className="titulo-grupo">{g.titulo}</span>
           {g.enlaces.map((e) => {
@@ -132,11 +135,11 @@ export default function Navegacion({ esAdmin = false, vePrecios = false, soloPla
 }
 
 /** Barra inferior (celular): cuatro secciones y «Más», que abre el resto del menú y la cuenta. */
-export function BarraInferior({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true, vePendientes = false, children }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean; vePendientes?: boolean; children?: React.ReactNode }) {
+export function BarraInferior({ esAdmin = false, vePrecios = false, soloPlanta = false, veBalance = true, vePendientes = false, veCobranzas = false, children }: { esAdmin?: boolean; vePrecios?: boolean; soloPlanta?: boolean; veBalance?: boolean; vePendientes?: boolean; veCobranzas?: boolean; children?: React.ReactNode }) {
   const ruta = usePathname();
   const [abierto, setAbierto] = useState(false);
   useEffect(() => setAbierto(false), [ruta]);
-  const todos = gruposPara(esAdmin, vePrecios, soloPlanta, veBalance, vePendientes).flatMap((g) => g.enlaces);
+  const todos = gruposPara(esAdmin, vePrecios, soloPlanta, veBalance, vePendientes, veCobranzas).flatMap((g) => g.enlaces);
   const enBarra = soloPlanta ? ['/planta'] : EN_BARRA;
   const fijos = todos.filter((e) => enBarra.includes(e.href));
   const resto = todos.filter((e) => !enBarra.includes(e.href));

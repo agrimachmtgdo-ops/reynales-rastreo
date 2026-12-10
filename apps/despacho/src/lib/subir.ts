@@ -10,8 +10,8 @@ export async function subirConAvance(
   blob: Blob,
   tipo: string,
   alAvanzar: (porcentaje: number) => void,
-  /** Almacenamiento privado: «documentos» (por defecto), «estiba» (comprobantes de pago, solo costos) o «comercial» (documentos del pedido, solo quien ve el precio). */
-  bucket: 'documentos' | 'estiba' | 'comercial' = 'documentos',
+  /** Almacenamiento privado: «documentos» (por defecto), «estiba» (comprobantes de pago, solo costos) o «comercial» (documentos del pedido, solo quien ve el precio) o «cobranzas» (comprobantes de abonos). */
+  bucket: 'documentos' | 'estiba' | 'comercial' | 'cobranzas' = 'documentos',
 ): Promise<void> {
   const { data } = await crearClienteNavegador().auth.getSession();
   const token = data.session?.access_token;

@@ -19,6 +19,7 @@ import { codigoCotizacion } from '@/lib/cotizaciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import SeccionComercialPedido from '@/componentes/SeccionComercialPedido';
+import PagosPedido from '@/componentes/PagosPedido';
 
 export const dynamic = 'force-dynamic';
 
@@ -317,6 +318,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
       </section>
 
       <SeccionComercialPedido pedido={id} cliente={p.cliente_id} toneladas={pedidas} editable={editable} cancelado={p.estado === 'cancelado'} />
+      <PagosPedido pedido={id} cliente={p.cliente_id} />
 
       {conPrioridad && (
         <section className="tarjeta tarjeta-prioridad" id="prioridad" aria-labelledby="titulo-prioridad">
