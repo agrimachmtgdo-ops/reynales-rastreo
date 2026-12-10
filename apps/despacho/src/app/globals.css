@@ -8900,3 +8900,109 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .tabla-inventario-l3 .fila-grupo-producto td.semana-grupo { display: block; padding: 0 10px; }
   .programa-ver { margin-left: 0; }
 }
+
+/* Cobranzas C1b (diseño «Cobranzas - C1 estado de cuenta» y «registrar abono»): verde #00963f, dorado #e2a900, café #5a371b. */
+.pagina-cobranzas .cob-cabecera { border-top: 4px solid #e2a900; background: #fff; border-radius: 12px; padding: 18px 24px; box-shadow: 0 1px 2px rgba(16, 40, 30, .05); }
+.pagina-cobranzas .cob-cabecera h1 { color: #5a371b; }
+.pestana-apagada { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px 10px; color: #8a948f; cursor: default; }
+.pestana-apagada small { font-size: 12px; }
+.cob-rejilla { display: grid; grid-template-columns: minmax(0, 1fr) 384px; gap: 24px; align-items: start; }
+.cob-principal, .cob-lateral { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.cob-lateral .tarjeta { margin: 0; }
+.cob-paso-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.cob-paso-cabeza h2, .cob-paso-cabeza h3 { margin: 0; }
+.cob-paso-cabeza small { color: #5f6b66; font-size: 13px; }
+.cob-paso h2 { display: flex; align-items: center; gap: 10px; }
+.cob-numero-paso { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; background: #00963f; color: #fff; font-size: 13px; font-weight: 700; }
+.cob-deposito { display: flex; flex-direction: column; gap: 12px; }
+.cob-archivo { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 2px dashed #d5dcd8; border-radius: 10px; background: #f8faf9; }
+.cob-archivo small { color: #5f6b66; }
+.cob-monto { font-size: 22px; font-weight: 600; border: 2px solid #00963f !important; }
+.cob-cuotas-aplicar { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cob-cuotas-aplicar li { display: grid; grid-template-columns: auto minmax(0, 1fr) 150px; gap: 14px; align-items: center; padding: 12px 16px; border: 1px dashed #d5dcd8; border-radius: 10px; }
+.cob-cuotas-aplicar li.activa { border: 2px solid #00963f; background: #e6f4ec; }
+.cob-cuotas-aplicar li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cob-cuotas-aplicar small { color: #5f6b66; font-size: 13px; }
+.cob-cuotas-aplicar input[type="checkbox"] { width: 20px; height: 20px; accent-color: #00963f; }
+.cob-aplicar-monto { font-size: 12px; color: #5f6b66; }
+.cob-aplicar-monto input { text-align: right; font-weight: 700; }
+.cob-resumen-verde { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; border-radius: 12px; background: #00963f; color: #fff; }
+.cob-resumen-verde > strong { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cob-resumen-verde > div { display: flex; justify-content: space-between; font-size: 13px; }
+.cob-resumen-verde small { color: #e6f4ec; }
+.cob-controles h3 { margin: 0 0 8px; }
+.cob-controles p { margin: 4px 0; font-size: 14px; }
+.cob-controles p.ok { color: #1a2420; }
+.cob-controles p.neutro { color: #5f6b66; }
+.cob-controles p.aviso { background: #fff8e1; color: #5a371b; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.cob-botones { display: flex; flex-direction: column; gap: 8px; }
+.cob-botones .boton { width: 100%; justify-content: center; }
+.cob-botones small { color: #5f6b66; font-size: 12.5px; }
+.cob-boton-confirmar { border: 2px solid #00963f !important; color: #00963f !important; }
+.cob-parecidos { padding: 12px 14px; border-radius: 10px; background: #fff8e1; border: 1px solid #e2a900; color: #5a371b; font-size: 13.5px; }
+.cob-parecidos ul { margin: 0 0 10px; padding-left: 18px; }
+.cob-cliente { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
+.cob-cliente-id { display: flex; align-items: center; gap: 14px; }
+.cob-cliente-id h2 { margin: 0; }
+.cob-cliente-id .ayuda { margin: 2px 0 0; }
+.cob-avatar { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 8px; background: #00963f; color: #fff; font-weight: 700; font-size: 18px; flex: none; }
+.cob-cambiar { display: flex; align-items: flex-end; gap: 8px; }
+.cob-cambiar label { margin: 0; }
+.cob-cifras .alerta { border-color: #e2a900; }
+.cob-tabla th.num, .cob-tabla td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cob-tabla thead th { background: #e6f4ec; color: #00963f; font-size: 12.5px; }
+.cob-tabla tfoot th, .cob-tabla tfoot td { background: #f8faf9; }
+.cob-verde { color: #00963f; }
+.cob-estado { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.cob-estado.ok { background: #e6f4ec; color: #00963f; }
+.cob-estado.aviso { background: #fff8e1; color: #5a371b; }
+.cob-estado.alerta { background: #fbe3df; color: #a3271a; }
+.cob-estado.neutro { background: #eef1ef; color: #4a5551; }
+.cob-subtitulo { margin: 22px 0 8px; font-size: 16px; }
+.cob-lista-cuotas { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cob-lista-cuotas > li { border: 1px solid #e7ebe9; border-radius: 10px; padding: 10px 14px; }
+.cob-cuota-cabeza { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; }
+.cob-cuota-cabeza > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.cob-cuota-cabeza small { color: #5f6b66; font-size: 13px; }
+.cob-cuota-cifras { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.cob-cuota-acciones { display: flex; gap: 8px 20px; flex-wrap: wrap; margin-top: 8px; }
+.cob-cuota-acciones details { flex: 1 1 100%; }
+.cob-cuota-acciones summary, .cob-acciones summary { cursor: pointer; color: #007a33; font-weight: 600; font-size: 14px; }
+.cob-acciones { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
+.cob-a-cuenta { color: #5a371b; font-weight: 600; }
+.cob-barra { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: #e2a900; margin: 4px 0; }
+.cob-barra span { display: block; height: 100%; background: #00963f; }
+.cob-mini-cuota { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 8px; margin-top: 8px; background: #f8faf9; }
+.cob-mini-cuota > div { display: flex; justify-content: space-between; gap: 10px; }
+.cob-mini-cuota small { color: #5f6b66; font-size: 12.5px; }
+.cob-mini-cuota.ok { background: #e6f4ec; }
+.cob-mini-cuota.ok > div strong:last-child { color: #00963f; }
+.cob-mini-cuota.aviso { background: #fff8e1; border: 1px solid #e2a900; }
+.cob-mini-cuota.aviso small { color: #5a371b; }
+.cob-mini-cuota.alerta { background: #fbe3df; border: 1px solid #e4a59b; }
+.cob-antiguedad h3 { margin: 0 0 10px; }
+.cob-antiguedad > div { display: flex; justify-content: space-between; padding: 4px 0; color: #5f6b66; font-variant-numeric: tabular-nums; }
+.cob-antiguedad > div.fuerte { color: #1a2420; font-weight: 600; }
+.cob-nota { margin: 0; padding: 12px 16px; border-radius: 10px; background: #f3f5f4; font-size: 13px; color: #5f6b66; }
+.cob-nota strong { display: block; color: #1a2420; }
+.cob-ajustes-pendientes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cob-ajustes-pendientes li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #e7ebe9; }
+.cob-ajustes-pendientes li > div { flex: 1 1 280px; display: flex; flex-direction: column; }
+.cob-ajustes-pendientes small { color: #5f6b66; }
+.semaforo-pago { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.semaforo-pago::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.semaforo-pago.ok { background: #e6f4ec; color: #00963f; }
+.semaforo-pago.pendiente { background: #fff8e1; color: #8a5a00; }
+.semaforo-pago.vencido { background: #fbe3df; color: #a3271a; }
+.semaforo-pago.sin { background: #eef1ef; color: #5f6b66; }
+@media (max-width: 1100px) { .cob-rejilla { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .cob-cuotas-aplicar li { grid-template-columns: auto minmax(0, 1fr); }
+  .cob-aplicar-monto { grid-column: 1 / -1; }
+  .cob-cuota-cabeza { grid-template-columns: 1fr; }
+  .cob-cuota-cifras { align-items: flex-start; }
+}
+@media print {
+  .pagina-cobranzas .cob-rejilla { grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; }
+  .cob-cuota-acciones { display: none; }
+}

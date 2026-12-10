@@ -1,0 +1,103 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  cartera, convertir, disponibleAbonos, estadoCuota, movimientos, nombreCuota, resumenCliente, sugerirAplicacion,
+  type AbonoCxc, type CuotaCxc,
+} from '../src/lib/cobranzas.ts';
+
+const HOY = '2026-12-10';
+const f = (x: string) => x;
+const Q = (x: Partial<CuotaCxc>): CuotaCxc => ({
+  id: 'q', cliente_id: 'c', pedido_id: 'p', pedido_codigo: 'PED-V9PR3W', numero: 1, origen: 'pedido', toneladas: null, precio_t: null,
+  moneda: 'USD', monto: 1000, ajustes: 0, pagado: 0, pagado_confirmado: 0, saldo: 1000, termino: 'credito', vence_regla: 'fecha',
+  vence_dias: null, vence_hecho: null, vence_el: null, factura_numero: null, factura_fecha: null, nota: null, estado: 'sin_vencimiento',
+  dias_vencida: null, ...x,
+});
+const B = (x: Partial<AbonoCxc>): AbonoCxc => ({
+  id: 'b', cliente_id: 'c', cuenta_id: 'k', fecha_valor: HOY, moneda: 'USD', monto: 1000, tipo_cambio: 6.96, medio: 'transferencia',
+  numero_operacion: null, banco_origen: null, ordenante: null, glosa: null, comprobante_ruta: null, origen: 'manual', estado: 'confirmado',
+  registrado_en: `${HOY}T12:00:00Z`, anulado_motivo: null, ...x,
+});
+
+// Caso real del 10-dic (E & I Cari): factura 68 pagada y factura 70 por vencer el 14-dic.
+const fac68 = Q({ id: 'q68', numero: 1, monto: 48330, pagado: 48330, saldo: 0, estado: 'pagada', factura_numero: '68', factura_fecha: '2026-11-26', toneladas: 90, precio_t: 537, termino: 'contra_entrega' });
+const fac70 = Q({ id: 'q70', numero: 2, monto: 32220, saldo: 32220, estado: 'por_vencer', vence_el: '2026-12-14', factura_numero: '70', factura_fecha: '2026-11-30', toneladas: 60, precio_t: 537, vence_regla: 'hecho', vence_hecho: 'antes de la nacionalización' });
+const pago68 = B({ id: 'b68', monto: 48330, fecha_valor: '2026-12-10' });
+
+test('nombre de la cuota con factura y pedido', () => {
+  assert.equal(nombreCuota(fac70), 'Factura 70 · cuota 2 de PED-V9PR3W');
+  assert.equal(nombreCuota(Q({ factura_numero: null, numero: 3 })), 'Cuota 3 de PED-V9PR3W');
+  assert.equal(nombreCuota(Q({ origen: 'saldo_inicial', pedido_codigo: null, factura_numero: '136/26' })), 'Saldo inicial · factura 136/26');
+});
+
+test('estado de la cuota respecto de hoy', () => {
+  assert.deepEqual(estadoCuota(fac70, HOY), { texto: 'Vence en 4 días', tono: 'aviso' });
+  assert.equal(estadoCuota(fac68, HOY).texto, 'Pagada');
+  assert.equal(estadoCuota(Q({ estado: 'vencida', vence_el: '2026-12-01', dias_vencida: 9 }), HOY).tono, 'alerta');
+  assert.equal(estadoCuota(Q({ estado: 'por_vencer', vence_el: HOY }), HOY).texto, 'Vence hoy');
+  assert.equal(estadoCuota(Q({ estado: 'por_vencer', vence_el: '2027-01-30' }), HOY).texto, 'Por vencer');
+});
+
+test('resumen del cliente: saldo, próximos 7 días y antigüedad', () => {
+  const r = resumenCliente([fac68, fac70], [pago68], [{ abono_id: 'b68', cuota_id: 'q68', monto: 48330 }], HOY);
+  assert.equal(r.moneda, 'USD');
+  assert.equal(r.saldo, 32220);
+  assert.equal(r.vencido, 0);
+  assert.equal(r.proximo7, 32220);
+  assert.equal(r.aFavor, 0);
+  assert.equal(r.antiguedad.porVencer, 32220);
+  assert.equal(r.proximaCuota?.id, 'q70');
+});
+
+test('lo no aplicado queda a favor del cliente', () => {
+  const r = resumenCliente([fac70], [B({ id: 'x', monto: 500 })], [], HOY);
+  assert.equal(r.aFavor, 500);
+  const vencida = Q({ id: 'v', estado: 'vencida', vence_el: '2026-10-01', dias_vencida: 70, saldo: 200 });
+  assert.equal(resumenCliente([vencida], [], [], HOY).antiguedad.d61a90, 200);
+});
+
+test('movimientos con saldo corrido (igual al diseño aprobado)', () => {
+  const m = movimientos('USD', [fac68, fac70], [pago68], [], HOY, { formato: f, etiquetaAbono: () => 'Abono' });
+  assert.deepEqual(m.map((x) => [x.fecha, x.cargo, x.abono, x.saldo]), [
+    ['2026-11-26', 48330, 0, 48330],
+    ['2026-11-30', 32220, 0, 80550],
+    ['2026-12-10', 0, 48330, 32220],
+  ]);
+  assert.match(m[0]!.detalle, /90 t × USD 537/);
+});
+
+test('abono anulado no cuenta y nota de crédito aprobada baja el saldo', () => {
+  const m = movimientos('USD', [fac70], [B({ id: 'a', estado: 'anulado', anulado_motivo: 'duplicado' })], [
+    { id: 'j', cliente_id: 'c', cuota_id: 'q70', tipo: 'credito', monto: 220, motivo: 'Cierre con menos toneladas', estado: 'aprobado', propuesto_en: '2026-12-09T10:00:00Z', resuelto_en: '2026-12-09T11:00:00Z' },
+    { id: 'k', cliente_id: 'c', cuota_id: 'q70', tipo: 'debito', monto: 99, motivo: 'Propuesto sin aprobar', estado: 'propuesto', propuesto_en: '2026-12-09T10:00:00Z', resuelto_en: null },
+  ], HOY, { formato: f });
+  assert.equal(m.length, 2);
+  assert.equal(m.at(-1)!.saldo, 32000);
+});
+
+test('abono en bolivianos se convierte al T/C del día', () => {
+  assert.equal(convertir(12050, 'BOB', 'USD', 12.05), 1000);
+  assert.equal(convertir(1000, 'USD', 'BOB', 12.05), 12050);
+  const disp = disponibleAbonos([B({ id: 'bs', moneda: 'BOB', monto: 12050, tipo_cambio: 12.05 })], [{ abono_id: 'bs', cuota_id: 'q70', monto: 600 }], [fac70]);
+  assert.equal(disp.get('bs'), 12050 - 7230);
+});
+
+test('sugerencia FIFO: primero la vencida, luego la próxima, y lo que sobra queda a cuenta', () => {
+  const vieja = Q({ id: 'a', numero: 1, saldo: 300, vence_el: '2026-12-01' });
+  const nueva = Q({ id: 'b', numero: 2, saldo: 500, vence_el: '2026-12-20' });
+  const sin = Q({ id: 'c', numero: 3, saldo: 900, vence_el: null });
+  assert.deepEqual(sugerirAplicacion(600, 'USD', 12.05, [sin, nueva, vieja]), [{ cuota_id: 'a', monto: 300 }, { cuota_id: 'b', monto: 300 }]);
+  assert.deepEqual(sugerirAplicacion(2000, 'USD', 12.05, [vieja, nueva, sin]).map((x) => x.monto), [300, 500, 900]);
+  assert.deepEqual(sugerirAplicacion(12050, 'BOB', 12.05, [nueva]), [{ cuota_id: 'b', monto: 500 }]);
+});
+
+test('cartera ordena por lo vencido', () => {
+  const filas = cartera([
+    fac70,
+    Q({ id: 'm', cliente_id: 'moli', saldo: 72500, estado: 'vencida', vence_el: '2026-12-09', dias_vencida: 1 }),
+    fac68,
+  ], HOY);
+  assert.equal(filas.length, 2);
+  assert.equal(filas[0]!.cliente_id, 'moli');
+  assert.equal(filas[1]!.proximo7, 32220);
+});
