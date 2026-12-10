@@ -1,14 +1,15 @@
 -- M2 · Las mermas entran a su silo como lote (plan de mermas, corregido por Ronald el 10/12/2026).
 --
 --  1  Grupos corregidos: Grano partido y Rechazo electrónica = HIS-EXT (se suman en un solo lote);
---     Granillo pasa a Descarte. Los registros ya hechos toman el grupo nuevo (respaldo en
+--     Granillo y Sobre medida pasan a Descarte. Los registros ya hechos toman el grupo nuevo (respaldo en
 --     mermas_m2_respaldo).
 --  2  Producto HIS-EXT (subproducto, lote HE-AAMMDD-NN) en el silo HIS-01; producto «Descarte de soya»
 --     (lote DS-AAMMDD-NN) en el silo DES-01 «Silo descarte». El descarte entra a su silo pero
 --     sigue contando como merma (pérdida).
 --  3  Cada motivo lleva su silo y su producto (motivos_planta.silo_id / producto_id):
---     Grano partido y Rechazo electrónica → HIS-01; Granillo, Cascarilla y Barrido sucio → DES-01.
+--     Grano partido y Rechazo electrónica → HIS-01; Granillo, Sobre medida, Cascarilla y Barrido sucio → DES-01.
 --  4  registrar_evento_turno: la merma de un motivo con silo suma sus kg al lote del turno en ese
+--     silo; en el descarte el jefe puede elegir otro silo de descarte o «No entra a silo»
 --     silo (uno por turno, producto y silo), con movimiento «produccion». merma_a_silo hace el trabajo.
 --  5  anular_evento_turno: anular esa merma descuenta el lote, mientras no se haya usado.
 --  6  Los registros ya hechos (turnos del 9/12) se cargan a sus lotes (decisión 5 del plan).
@@ -31,7 +32,7 @@ select 'eventos_turno', id, destino from public.eventos_turno where tipo = 'merm
 
 -- 1 · Grupos corregidos y registros ya hechos.
 update public.motivos_planta set destino = 'his_ext' where tipo = 'merma' and nombre in ('Grano partido', 'Rechazo electrónica');
-update public.motivos_planta set destino = 'descarte' where tipo = 'merma' and nombre = 'Granillo';
+update public.motivos_planta set destino = 'descarte' where tipo = 'merma' and nombre in ('Granillo', 'Sobre medida');
 update public.eventos_turno e
    set destino = m.destino
   from public.motivos_planta m
@@ -67,7 +68,7 @@ update public.motivos_planta
 update public.motivos_planta
    set silo_id = (select id from public.silos where codigo = 'DES-01'),
        producto_id = (select id from public.productos where codigo = 'SP-DES')
- where tipo = 'merma' and nombre in ('Granillo', 'Cascarilla', 'Barrido sucio');
+ where tipo = 'merma' and nombre in ('Granillo', 'Sobre medida', 'Cascarilla', 'Barrido sucio');
 
 alter table public.motivos_planta add constraint motivos_planta_silo_aprovechado
   check ((silo_id is null) = (producto_id is null)
@@ -244,6 +245,15 @@ begin
     values (t.id, v_uid, 'merma', v_kg, v_motivo, v_etapa, v_estimada, v_nota, v_destino)
     returning id into v_id;
     -- M2: si el motivo tiene silo (HIS-EXT o descarte), la merma entra a ese silo como lote del turno.
+    -- En el descarte el silo es opcional: el jefe puede elegir otro silo de descarte o «No entra a silo»
+    -- (silo_id vacío). Sin la clave silo_id se usa el del motivo.
+    if v_destino = 'descarte' and p_evento ? 'silo_id' then
+      mo.producto_id := coalesce(mo.producto_id, (select id from public.productos where codigo = 'SP-DES'));
+      if v_silo is not null and not exists (select 1 from public.silos where id = v_silo and activo and producto_id = mo.producto_id) then
+        raise exception 'Ese silo no guarda descarte: elija un silo de descarte o «No entra a silo».';
+      end if;
+      mo.silo_id := v_silo;
+    end if;
     if mo.silo_id is not null and mo.producto_id is not null then
       lm := public.merma_a_silo(t, mo, v_kg, v_id);
     end if;

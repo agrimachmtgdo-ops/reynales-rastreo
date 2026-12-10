@@ -13,7 +13,7 @@ import { GRUPOS_MERMA, grupoDeDestino, nombreDestino } from '@/lib/balance';
 
 export interface LoteSilo { id: string; codigo: string; clase: 'materia_prima' | 'aditivo' | 'subproducto'; estado: string; saldo_kg: number; producto: string; producto_id?: string; proveedor: string | null; lineas?: string[] }
 export interface SiloConsumo { id: string; codigo: string; nombre: string | null; lotes: LoteSilo[] }
-interface Opcion { id: string; nombre: string; destino?: string | null; silo?: { codigo: string } | null }
+interface Opcion { id: string; nombre: string; destino?: string | null; silo_id?: string | null; silo?: { codigo: string } | null }
 
 const UNIDAD: Record<BotonEvento, { etiqueta: string; sufijo: string; decimales: boolean }> = {
   soya: { etiqueta: 'Kilos', sufijo: 'kg', decimales: false },
@@ -37,11 +37,13 @@ const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? cry
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));
 
 /** Registrar un evento del turno (diseño «Registro de turnos - v2»): opciones, campo numérico del equipo y lo que va a registrar. */
-export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, motivos, etapas, equipos, paradas = [] }: {
+export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, motivos, etapas, equipos, paradas = [], silosDescarte = [] }: {
   turnoId: string; tipo: BotonEvento; linea: string; lineaId?: string;
   silos: SiloConsumo[]; motivos: Opcion[]; etapas: Opcion[]; equipos: Opcion[];
   /** T2c: paradas del turno (con «Terminar parada» en la abierta). */
   paradas?: ParadaTurno[];
+  /** M2: silos que guardan descarte; el jefe elige uno o «No entra a silo». */
+  silosDescarte?: { id: string; codigo: string; nombre: string | null }[];
 }) {
   const router = useRouter();
   const [id, setId] = useState(uid);
@@ -51,10 +53,14 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
   const [loteId, setLoteId] = useState('');
   const [motivoId, setMotivoIdBase] = useState(motivos.length === 1 ? motivos[0]!.id : '');
   // M1: el grupo de la merma sale del motivo (Catálogos → Planta → Motivos); el jefe no lo cambia.
-  const setMotivoId = (v: string) => setMotivoIdBase(v);
+  // M2: en el descarte el silo es opcional (por defecto el del motivo; '' = no entra a silo).
+  const [siloDescarte, setSiloDescarte] = useState<string>(motivos.find((m) => m.id === motivoId)?.silo_id ?? '');
+  const setMotivoId = (v: string) => { setMotivoIdBase(v); setSiloDescarte(motivos.find((m) => m.id === v)?.silo_id ?? ''); };
   const destinoElegido = motivos.find((m) => m.id === motivoId)?.destino ?? 'descarte';
   const grupoElegido = grupoDeDestino(destinoElegido);
-  const siloElegido = motivos.find((m) => m.id === motivoId)?.silo?.codigo ?? null;
+  const siloElegido = grupoElegido === 'descarte'
+    ? (silosDescarte.find((s) => s.id === siloDescarte)?.codigo ?? null)
+    : (motivos.find((m) => m.id === motivoId)?.silo?.codigo ?? null);
   const [etapaId, setEtapaId] = useState('');
   const [equipoId, setEquipoId] = useState(tipo === 'energia' && equipos.length === 1 ? equipos[0]!.id : '');
   const [estimada, setEstimada] = useState(false);
@@ -116,7 +122,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
     if (falta) return setError(falta);
     const evento: EventoNuevo = esConsumo
       ? { uid: id, tipo: 'consumo', kg: n, silo_id: silo!.id, lote_id: loteId || null, clase }
-      : tipo === 'merma' ? { uid: id, tipo: 'merma', kg: n, motivo_id: motivoId, etapa_id: etapaId || null, estimada }
+      : tipo === 'merma' ? { uid: id, tipo: 'merma', kg: n, motivo_id: motivoId, etapa_id: etapaId || null, estimada, ...(grupoElegido === 'descarte' ? { silo_id: siloDescarte || null } : {}) }
       : tipo === 'parada' ? { uid: id, tipo: 'parada', motivo_id: motivoId, equipo_id: equipoId || null, parada_tipo: tipoParada, inicio, fin: fin || null }
       : tipo === 'humedad' ? { uid: id, tipo: 'humedad', valor: n, etapa_id: etapaId }
       : tipo === 'energia' ? { uid: id, tipo: 'energia', valor: n, equipo_id: equipoId }
@@ -229,6 +235,17 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
             {motivos.length === 0 && <p className="ayuda">No hay motivos cargados en Catálogos → Planta.</p>}
           </div>
           {opciones('2. Etapa', etapas, etapaId, setEtapaId, true)}
+          {motivoId && grupoElegido === 'descarte' && (<>
+            <h2 className="pl-paso">3. Silo de descarte <small>(opcional)</small></h2>
+            <div className="pl-chips">
+              {silosDescarte.map((s) => (
+                <button key={s.id} type="button" className={siloDescarte === s.id ? 'activo' : undefined} aria-pressed={siloDescarte === s.id}
+                  onClick={() => { setError(null); setSiloDescarte(s.id); }}>{s.codigo}{s.nombre ? ` · ${s.nombre}` : ''}</button>
+              ))}
+              <button type="button" className={siloDescarte === '' ? 'activo' : undefined} aria-pressed={siloDescarte === ''}
+                onClick={() => { setError(null); setSiloDescarte(''); }}>No entra a silo</button>
+            </div>
+          </>)}
           {motivoId && (
             <p className={`pl-va-a pl-grupo-${grupoElegido}`} role="status">
               <small>Va a</small>

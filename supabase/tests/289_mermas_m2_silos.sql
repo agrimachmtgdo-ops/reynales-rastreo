@@ -29,7 +29,8 @@ select pg_temp.verificar((select destino = 'his_ext' and silo_id = :'his' from p
 select pg_temp.verificar((select destino = 'descarte' and silo_id = :'des' and producto_id = :'pdes' from public.motivos_planta where tipo = 'merma' and nombre = 'Granillo'), 'Granillo es descarte y va a DES-01');
 select pg_temp.verificar((select destino = 'descarte' and silo_id = :'des' from public.motivos_planta where tipo = 'merma' and nombre = 'Cascarilla'), 'Cascarilla va a DES-01');
 select pg_temp.verificar((select silo_id = :'des' from public.motivos_planta where tipo = 'merma' and nombre = 'Barrido sucio'), 'Barrido sucio va a DES-01');
-select pg_temp.verificar((select silo_id is null from public.motivos_planta where tipo = 'merma' and nombre = 'Sobre medida'), 'el reproceso no va a silo');
+select pg_temp.verificar((select destino = 'descarte' and silo_id = :'des' from public.motivos_planta where tipo = 'merma' and nombre = 'Sobre medida'), 'Sobre medida es descarte y va a DES-01');
+select pg_temp.verificar(not exists (select 1 from public.motivos_planta where tipo = 'merma' and destino = 'reproceso' and silo_id is not null), 'el reproceso no va a silo');
 select pg_temp.verificar(not exists (select 1 from public.eventos_turno e join public.motivos_planta m on m.id = e.motivo_id where e.tipo = 'merma' and e.destino <> m.destino), 'los registros tienen el grupo corregido');
 select pg_temp.verificar(pg_temp.error_de($q$insert into public.motivos_planta (tipo, nombre, destino) values ('merma', 'HIS sin silo 289', 'his_ext')$q$) is not null, 'un motivo HIS-EXT sin silo se rechaza');
 select pg_temp.verificar(not (select activo from public.productos where codigo = 'SP-LIM'), 'subproducto sin uso desactivado');
@@ -42,11 +43,9 @@ select id as lhe, codigo as che from public.lotes_producidos where turno_id = :'
 select id as lds, codigo as cds from public.lotes_producidos where turno_id = :'t' and silo_id = :'des' \gset
 select pg_temp.verificar(:'che' like 'HE-%' and :'cds' like 'DS-%', 'lotes HE en HIS-01 y DS en DES-01');
 select pg_temp.verificar((select saldo_kg = 200 and kg_producidos = 200 and clase = 'subproducto' and estado = 'liberado' from public.lotes_producidos where id = :'lhe'), 'HIS-EXT del turno: 200 kg de grano partido');
-select pg_temp.verificar((select saldo_kg = 130 from public.lotes_producidos where id = :'lds'), 'descarte del turno: 100 Granillo + 30 Cascarilla en DES-01');
-select pg_temp.verificar(not exists (select 1 from public.eventos_turno e join public.motivos_planta m on m.id = e.motivo_id
-                                     where e.turno_id = :'t' and m.nombre = 'Sobre medida' and e.lote_id is not null), 'el reproceso no crea lote');
+select pg_temp.verificar((select saldo_kg = 180 from public.lotes_producidos where id = :'lds'), 'descarte del turno: 100 Granillo + 30 Cascarilla + 50 Sobre medida en DES-01');
 select public.calcular_balance_planta((select linea_id from public.turnos_planta where id = :'t'), array[:'t'::uuid], 'turno') -> 'merma_destino' as md \gset
-select pg_temp.verificar((:'md'::jsonb ->> 'descarte_kg')::numeric = 130 and (:'md'::jsonb ->> 'his_ext_kg')::numeric = 200, 'el descarte en silo sigue siendo merma: 130 kg; HIS-EXT 200 kg');
+select pg_temp.verificar((:'md'::jsonb ->> 'descarte_kg')::numeric = 180 and (:'md'::jsonb ->> 'his_ext_kg')::numeric = 200 and (:'md'::jsonb ->> 'reproceso_kg')::numeric = 0, 'el descarte en silo sigue siendo merma: 180 kg; HIS-EXT 200 kg');
 
 -- 3 · Registro nuevo y anulación.
 select id as adm from auth.users where email = 'adm288@reynales.test' \gset
@@ -61,3 +60,14 @@ set role authenticated;
 select public.anular_evento_turno(:'e2', 'Prueba 289');
 reset role;
 select pg_temp.verificar((select saldo_kg = 200 and kg_producidos = 200 from public.lotes_producidos where id = :'lhe'), 'anular descuenta el lote: 200 kg');
+
+-- 4 · Descarte con silo opcional.
+select id as granillo from public.motivos_planta where tipo = 'merma' and nombre = 'Granillo' \gset
+set role authenticated;
+select public.registrar_evento_turno(:'t', jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'merma', 'kg', 20, 'motivo_id', :'granillo', 'silo_id', '')) ->> 'evento_id' as e3 \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_evento_turno(%L, %L)', :'t',
+  jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'merma', 'kg', 5, 'motivo_id', :'granillo', 'silo_id', :'his'))) like '%no guarda descarte%', 'un descarte no entra a HIS-01');
+reset role;
+select pg_temp.verificar((select lote_id is null and destino = 'descarte' from public.eventos_turno where id = :'e3'), '«No entra a silo»: el descarte se registra sin lote');
+select pg_temp.verificar((select saldo_kg = 180 from public.lotes_producidos where id = :'lds'), 'el lote de descarte no cambia');
+select pg_temp.verificar((public.calcular_balance_planta((select linea_id from public.turnos_planta where id = :'t'), array[:'t'::uuid], 'turno') -> 'merma_destino' ->> 'descarte_kg')::numeric = 200, 'sigue contando como merma: 200 kg');
