@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 /** Turnos de planta (Control de producción · Fase 2a): abierto → cerrado → aprobado. */
 
 export type EstadoTurno = 'abierto' | 'cerrado' | 'aprobado';
@@ -9,6 +10,10 @@ export interface TurnoPlanta {
   reabierto_en: string | null; motivo_reapertura: string | null;
   /** T2a: reabierto para corregir hasta esta hora (sigue cerrado). */
   correccion_hasta?: string | null;
+  /** Turno atrasado: se registró después de su hora de fin, con motivo (plazo de 24 h). */
+  registro_tardio?: boolean | null;
+  /** Plazo de registros en horas (configuración); lo agrega cargarTurno. */
+  plazo_h?: number | null;
   /** T2a: jefe del turno siguiente que recibió la línea. */
   recibido_por?: string | null; recibido_en?: string | null;
   jefe_recibio?: { nombre: string } | null;
@@ -257,34 +262,50 @@ export function finTurno(t: Pick<TurnoPlanta, 'fecha' | 'turno'>): number | null
 
 export type Vencimiento = 'en_hora' | 'por_cerrar' | 'vencido';
 
+/** Plazo de registros (horas después del fin del turno): configuración turnos_plazo_registro_h; este es el respaldo. */
+export const PLAZO_REGISTRO_H = 24;
+export const CLAVE_PLAZO_REGISTRO = 'turnos_plazo_registro_h';
+type ConPlazo = { plazo_h?: number | null };
+/** Plazo del turno en horas (cargarTurno lo deja en t.plazo_h; sin él, el respaldo). Igual que public.turnos_plazo_registro. */
+export function plazoTurnoH(t: ConPlazo): number {
+  const v = t.plazo_h;
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(72, Math.max(2, Math.round(v))) : PLAZO_REGISTRO_H;
+}
+/** Lee el plazo de registros de configuración. */
+export async function leerPlazoRegistroH(supabase: SupabaseClient): Promise<number> {
+  const { data } = await supabase.from('configuracion').select('valor').eq('clave', CLAVE_PLAZO_REGISTRO).maybeSingle();
+  return plazoTurnoH({ plazo_h: typeof data?.valor === 'number' ? data.valor : null });
+}
+
 /**
  * Turno abierto después de su hora de fin (T0): «por_cerrar» desde 15 minutos (aviso amarillo, todavía
- * se registra) y «vencido» desde 2 horas (la base ya no acepta registros: solo se cierra). Tras una
- * reapertura del administrador hay 2 horas para corregir. Misma regla que turno_rechaza_eventos.
+ * se registra) y «vencido» pasado el plazo de registros (24 h por defecto, configuración
+ * turnos_plazo_registro_h; la base ya no acepta registros: solo se cierra). Tras una reapertura hay
+ * 2 horas para corregir. Misma regla que turno_rechaza_eventos.
  */
-export function vencimientoTurno(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'> & { reabierto_en?: string | null },
+export function vencimientoTurno(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'> & { reabierto_en?: string | null } & ConPlazo,
                                  ahora = Date.now()): { estado: Vencimiento; fin: number | null; pasadoMin: number } {
   const fin = finTurno(t);
   if (t.estado !== 'abierto' || fin == null) return { estado: 'en_hora', fin, pasadoMin: 0 };
   const pasadoMin = Math.max(0, Math.floor((ahora - fin) / 60_000));
   if (t.reabierto_en && ahora <= Date.parse(t.reabierto_en) + 2 * HORA) return { estado: 'en_hora', fin, pasadoMin };
-  if (ahora > fin + 2 * HORA) return { estado: 'vencido', fin, pasadoMin };
+  if (ahora > fin + plazoTurnoH(t) * HORA) return { estado: 'vencido', fin, pasadoMin };
   if (ahora >= fin + 15 * 60_000) return { estado: 'por_cerrar', fin, pasadoMin };
   return { estado: 'en_hora', fin, pasadoMin };
 }
 
-/** Hasta cuándo (ms) el turno acepta registros: 2 horas después del fin o de la reapertura. */
-export function limiteRegistros(t: Pick<TurnoPlanta, 'fecha' | 'turno'> & { reabierto_en?: string | null }): number | null {
+/** Hasta cuándo (ms) el turno acepta registros: el plazo después del fin, o 2 horas después de la reapertura. */
+export function limiteRegistros(t: Pick<TurnoPlanta, 'fecha' | 'turno'> & { reabierto_en?: string | null } & ConPlazo): number | null {
   const fin = finTurno(t);
   if (fin == null) return null;
-  return Math.max(fin + 2 * HORA, t.reabierto_en ? Date.parse(t.reabierto_en) + 2 * HORA : 0);
+  return Math.max(fin + plazoTurnoH(t) * HORA, t.reabierto_en ? Date.parse(t.reabierto_en) + 2 * HORA : 0);
 }
 
 /**
- * ¿El turno acepta registros y anulaciones? Abierto y no vencido, o cerrado hace menos de 2 horas y
- * todavía dentro de las 2 horas desde su fin (un turno cerrado tarde no abre otra ventana). Igual que la base.
+ * ¿El turno acepta registros y anulaciones? Abierto y dentro del plazo, o cerrado hace menos de 2 horas y
+ * todavía dentro del plazo desde su fin. Igual que la base.
  */
-export function turnoAdmiteEventos(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno' | 'cerrado_en'> & { reabierto_en?: string | null; correccion_hasta?: string | null }, ahora = Date.now()): boolean {
+export function turnoAdmiteEventos(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno' | 'cerrado_en'> & { reabierto_en?: string | null; correccion_hasta?: string | null } & ConPlazo, ahora = Date.now()): boolean {
   if (enCorreccion(t, ahora)) return true;
   if (t.estado === 'abierto') return vencimientoTurno(t, ahora).estado !== 'vencido';
   if (t.estado !== 'cerrado' || !t.cerrado_en || Date.parse(t.cerrado_en) <= ahora - 2 * HORA) return false;
@@ -321,8 +342,8 @@ export function finTexto(fin: number, fechaTurno: string): string {
   return `${hora} del ${new Date(fin).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', timeZone: ZONA }).replace(',', '')}`;
 }
 
-/** Turno abierto que pasó 2 horas de su hora de fin (se olvidó cerrar). */
-export function turnoOlvidado(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'> & { reabierto_en?: string | null }, ahora = new Date()): boolean {
+/** Turno abierto que pasó el plazo de registros desde su hora de fin (se olvidó cerrar). */
+export function turnoOlvidado(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'> & { reabierto_en?: string | null } & ConPlazo, ahora = new Date()): boolean {
   return vencimientoTurno(t, ahora.getTime()).estado === 'vencido';
 }
 

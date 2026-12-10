@@ -75,6 +75,8 @@ export interface Permisos {
   veBalance: boolean;
   /** Corrige (reabre con motivo) un turno cerrado o aprobado: solo el administrador (Turnos v3). */
   reabreTurnos: boolean;
+  /** Corrige un turno cerrado (sin aprobar) dentro del plazo de registros: producción y administrador. */
+  corrigeTurnosEnPlazo: boolean;
   /** Solo la tableta de planta: no ve el panel. */
   soloPlanta: boolean;
   /** Centro de alarmas «Pendientes» (lo que requiere intervención de gerencia): administrador o gerencia. */
@@ -109,7 +111,8 @@ export function permisosDe(valor: unknown): Permisos {
     operaPlanta: esAdmin || tiene('produccion') || tiene('planta'),
     apruebaTurnos: esAdmin || tiene('produccion'),
     veBalance: esAdmin || tiene('produccion') || tiene('gerencia'),
-    reabreTurnos: esAdmin, // Turnos v3: solo el administrador corrige un turno (reabre con motivo).
+    reabreTurnos: esAdmin, // Turnos v3: el administrador corrige cualquier turno (reabre con motivo).
+    corrigeTurnosEnPlazo: esAdmin || tiene('produccion'), // Plazo de 24 h: producción corrige dentro del plazo.
     soloPlanta: perfiles.length === 1 && tiene('planta'),
     vePendientes: esAdmin || tiene('gerencia'),
     apruebaAjustesLote: esAdmin || tiene('gerencia'),
