@@ -78,6 +78,7 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
     }
     case 'motivos': {
       const tipo = texto(f, 'tipo') === 'parada' ? 'parada' : 'merma';
+      if (tipo === 'merma' && !texto(f, 'destino')) return { mensaje: 'Elija el grupo de la merma: Descarte, Aprovechado o Reproceso.', campo: 'destino' };
       return { tabla: 'motivos_planta', datos: { tipo, nombre, destino: tipo === 'merma' ? texto(f, 'destino') : null, orden: numero(f, 'orden') ?? 0, ...activo } };
     }
     case 'turnos': {

@@ -117,7 +117,7 @@ export type ClaseConsumo = 'materia_prima' | 'aditivo' | 'subproducto';
 export interface EventoTurno {
   id: string; turno_id: string; tipo: TipoEvento; kg: number | null; clase: ClaseConsumo | null;
   minutos: number | null; valor: number | null; estimada: boolean; nota: string | null;
-  /** Merma (T1a): descarte, alimento_animal, harina o reproceso. */
+  /** Merma (M1): grupo del motivo: descarte, his_ext, partido, reproceso (o harina). */
   destino?: string | null;
   /** Parada (T2c): hora de inicio y de fin (vacía = la línea sigue parada) y tipo. */
   parada_inicio?: string | null; parada_fin?: string | null; parada_tipo?: TipoParada | null;
@@ -140,7 +140,7 @@ export const TIPOS_PARADA: { id: TipoParada; texto: string; corto: string }[] = 
 ];
 export const tipoParadaTexto = (t: string | null | undefined) => TIPOS_PARADA.find((x) => x.id === (t ?? 'no_planificada'))?.corto ?? 'No planificada';
 
-const DESTINO_TEXTO: Record<string, string> = { alimento_animal: 'a alimento animal', harina: 'pasa a harina', reproceso: 'reproceso: vuelve a la línea' };
+const DESTINO_TEXTO: Record<string, string> = { his_ext: 'HIS-EXT: a silo HIS', partido: 'grano partido: a silo', alimento_animal: 'HIS-EXT: a silo HIS', harina: 'pasa a harina', reproceso: 'reproceso: vuelve a la línea' };
 
 export const SELECT_EVENTO = '*, silo:silos(codigo), etapa:etapas_planta(nombre), equipo:equipos_planta(nombre), motivo:motivos_planta(nombre)';
 

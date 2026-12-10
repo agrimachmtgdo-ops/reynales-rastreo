@@ -5605,6 +5605,22 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--dorado); outline-offset: 2px;
 .pl-chips button { min-height: 52px; padding: 10px 18px; border-radius: 10px; border: 2px solid #d9e6df; background: #fff; color: var(--tinta); font-size: 17px; font-weight: 600; }
 .pl-chips button.activo { border-color: var(--verde); background: #eef8f2; color: #00602a; }
 .pl-casilla { display: flex; align-items: center; gap: 10px; font-size: 17px; min-height: 48px; }
+.pl-grupos-merma { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.pl-grupo-merma { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: #f7f8f7; }
+.pl-grupo-merma.pl-grupo-descarte { background: #fdf0f0; }
+.pl-grupo-merma.pl-grupo-aprovechado { background: #fff8e6; }
+.pl-grupo-titulo { margin: 0 0 2px; display: flex; flex-direction: column; }
+.pl-grupo-titulo strong { font-size: 14px; text-transform: uppercase; letter-spacing: .02em; }
+.pl-grupo-descarte .pl-grupo-titulo strong { color: #b42318; }
+.pl-grupo-aprovechado .pl-grupo-titulo strong { color: #8a6100; }
+.pl-grupo-titulo small { color: var(--gris); font-size: 13px; }
+.pl-grupo-merma button { min-height: 52px; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 10px; border: 2px solid #d9e6df; background: #fff; color: var(--tinta); font-size: 17px; font-weight: 600; text-align: left; }
+.pl-grupo-merma button small { color: #8a6100; font-size: 13px; font-weight: 700; }
+.pl-grupo-merma button.activo { border-color: var(--verde); background: #eef8f2; color: #00602a; }
+.pl-va-a { margin: 0; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 10px; border: 1px solid #d9e6df; background: #fff; }
+.pl-va-a small { color: var(--gris); font-size: 13px; }
+.pl-va-a.pl-grupo-descarte { border-color: #f3c4c0; background: #fdf0f0; }
+.pl-va-a.pl-grupo-aprovechado { border-color: #e2a900; background: #fff8e6; }
 .pl-casilla input { width: 24px; height: 24px; accent-color: var(--verde); }
 .pl-nota-extra summary { cursor: pointer; color: var(--verde-oscuro); font-weight: 600; }
 .pl-nota-extra textarea { width: 100%; margin-top: 8px; font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--borde); border-radius: 10px; }

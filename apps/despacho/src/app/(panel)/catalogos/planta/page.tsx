@@ -28,7 +28,7 @@ const TITULO: Record<string, { titulo: string; descripcion: string; singular: st
   lineas: { titulo: 'Líneas y etapas', singular: 'línea', descripcion: 'Las líneas de la planta y sus etapas en orden, con cómo se mide cada una y cuánta diferencia se acepta en el balance.' },
   equipos: { titulo: 'Equipos', singular: 'equipo', descripcion: 'Máquinas de cada línea, su etapa, capacidad y si tienen medidor de energía.' },
   silos: { titulo: 'Silos', singular: 'silo o almacén', descripcion: 'Dónde se guarda el grano. Solo los marcados para alérgenos reciben productos con maní o sésamo.' },
-  motivos: { titulo: 'Motivos', singular: 'motivo', descripcion: 'Motivos de merma (con su destino) y de parada que el jefe de turno elige al registrar.' },
+  motivos: { titulo: 'Motivos', singular: 'motivo', descripcion: 'Motivos de merma (cada uno con su grupo fijo: Descarte, Aprovechado a silo o Reproceso) y de parada que el jefe de turno elige al registrar.' },
   turnos: { titulo: 'Turnos', singular: 'turno', descripcion: 'Horario de los turnos de la planta. Un turno que pasa la medianoche termina al día siguiente.' },
   jefes: { titulo: 'Jefes de turno', singular: 'jefe de turno', descripcion: 'Quién firma la apertura y el cierre del turno, con su PIN personal de 4 a 6 números. El PIN no se muestra a nadie.' },
 };
@@ -157,9 +157,9 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
           {f && <input type="hidden" name="tipo" value={v(f, 'tipo')} />}
         </label>
         <label>Nombre <Req /><input name="nombre" required maxLength={60} defaultValue={v(f, 'nombre')} /></label>
-        <label>Destino (solo merma)
+        <label>Grupo (obligatorio en merma)
           <select name="destino" defaultValue={v(f, 'destino') ?? ''}>
-            <option value="">— Sin destino fijo —</option>
+            <option value="">— Elija el grupo (no aplica a paradas) —</option>
             {Object.entries(DESTINO_MERMA).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
           </select>
         </label>

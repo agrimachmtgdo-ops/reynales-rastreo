@@ -9,13 +9,40 @@
  */
 export type Semaforo = 'verde' | 'amarillo' | 'rojo' | 'sin_datos' | 'incompleto' | 'error_datos';
 
-/** A dónde va la merma (T1a). Reproceso vuelve a la línea: no es pérdida. */
-export type DestinoMerma = 'descarte' | 'alimento_animal' | 'harina' | 'reproceso';
-export const DESTINOS_MERMA: { id: DestinoMerma; nombre: string; ayuda: string }[] = [
-  { id: 'descarte', nombre: 'Descarte', ayuda: 'Se bota: es pérdida.' },
-  { id: 'alimento_animal', nombre: 'Alimento animal', ayuda: 'Se vende o se aprovecha: sale de la línea, recuperado.' },
-  { id: 'reproceso', nombre: 'Reproceso', ayuda: 'Vuelve a la línea: no cuenta como merma.' },
+/**
+ * Grupo de la merma (M1): fijo por motivo, el jefe no lo cambia al registrar.
+ * Descarte = pérdida. HIS-EXT y Grano partido = aprovechado a silo. Reproceso vuelve a la línea: no es pérdida.
+ * «alimento_animal» solo aparece en balances guardados antes de M1 (hoy es HIS-EXT).
+ */
+export type DestinoMerma = 'descarte' | 'his_ext' | 'partido' | 'harina' | 'reproceso' | 'alimento_animal';
+export type GrupoMerma = 'descarte' | 'aprovechado' | 'reproceso';
+export const GRUPOS_MERMA: { id: GrupoMerma; nombre: string; ayuda: string }[] = [
+  { id: 'descarte', nombre: 'Descarte · pérdida', ayuda: 'Se bota. Cuenta en la merma.' },
+  { id: 'aprovechado', nombre: 'Aprovechado a silo', ayuda: 'Entra a su silo. No es pérdida.' },
+  { id: 'reproceso', nombre: 'Reproceso', ayuda: 'Vuelve a la línea. No suma.' },
 ];
+/** Destinos que se eligen para un motivo en Catálogos → Planta → Motivos. */
+export const DESTINOS_MERMA: { id: DestinoMerma; nombre: string; grupo: GrupoMerma; ayuda: string }[] = [
+  { id: 'descarte', nombre: 'Descarte', grupo: 'descarte', ayuda: 'Se bota: es pérdida.' },
+  { id: 'his_ext', nombre: 'HIS-EXT', grupo: 'aprovechado', ayuda: 'Va al silo HIS: aprovechado, no es pérdida.' },
+  { id: 'partido', nombre: 'Grano partido', grupo: 'aprovechado', ayuda: 'Subproducto propio: aprovechado, no es pérdida.' },
+  { id: 'reproceso', nombre: 'Reproceso', grupo: 'reproceso', ayuda: 'Vuelve a la línea: no cuenta como merma.' },
+];
+export function grupoDeDestino(d: string | null | undefined): GrupoMerma {
+  if (d === 'reproceso') return 'reproceso';
+  if (d === 'his_ext' || d === 'partido' || d === 'harina' || d === 'alimento_animal') return 'aprovechado';
+  return 'descarte';
+}
+/** Rótulo corto del destino («HIS-EXT», «Partido»…), también para balances guardados antes de M1. */
+export function nombreDestino(d: string | null | undefined): string {
+  switch (d) {
+    case 'his_ext': case 'alimento_animal': return 'HIS-EXT';
+    case 'partido': return 'Partido';
+    case 'harina': return 'Pasa a harina';
+    case 'reproceso': return 'Reproceso';
+    default: return 'Descarte';
+  }
+}
 
 export interface ConsumoBalance {
   clase: string; codigo: string | null; kg: number; humedad_pct: number | null; silo: string | null;
@@ -63,7 +90,7 @@ export interface Balance {
   envasado_nominal_kg?: number; envasado_estimado_kg?: number; proceso?: ProcesoBalance; rendimiento?: RendimientoBalance;
   /** origen «supuesta» solo en balances aprobados antes de T1a (tomaba la última de la línea). */
   humedad_salida: { pct: number; origen: 'medida' | 'supuesta'; ponderada?: boolean; medidas?: number; etapa: string; cuando: string } | null;
-  merma_destino?: { descarte_kg: number; recuperado_kg: number; reproceso_kg: number };
+  merma_destino?: { descarte_kg: number; recuperado_kg: number; reproceso_kg: number; his_ext_kg?: number; partido_kg?: number };
   agua_kg: number; diferencia_kg: number | null; diferencia_pct: number | null;
   diferencia_ms_kg: number | null; diferencia_ms_pct: number | null; materia_seca_entrada_kg: number | null;
   semaforo: Semaforo;
@@ -86,8 +113,10 @@ export const SEMAFORO: Record<Semaforo, { texto: string; clase: string }> = {
 /** Título de la fila de merma según su destino. */
 export const TITULO_DESTINO: Record<DestinoMerma, string> = {
   descarte: 'Merma · Descarte',
-  alimento_animal: 'Merma · Alimento animal (recuperado)',
-  harina: 'Merma · Pasa a harina (recuperado)',
+  his_ext: 'Aprovechado · HIS-EXT (silo HIS)',
+  partido: 'Aprovechado · Grano partido',
+  alimento_animal: 'Aprovechado · HIS-EXT (silo HIS)',
+  harina: 'Aprovechado · Pasa a harina',
   reproceso: 'Reproceso · vuelve a la línea',
 };
 
