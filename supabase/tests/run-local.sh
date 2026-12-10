@@ -60,6 +60,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270720000100_turnos_plazo_24h.sql ]] && continue
   [[ "$f" == *20270721000100_mermas_m1_grupos.sql ]] && continue
   [[ "$f" == *20270722000100_mermas_m2_silos.sql ]] && continue
+  [[ "$f" == *20270723000100_cobranzas_c1a.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1568,4 +1569,13 @@ echo "→ ida y vuelta de la reversión de mermas M2"
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regprocedure('public.merma_a_silo(public.turnos_planta, public.motivos_planta, numeric, uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'motivos_planta' and column_name = 'silo_id') and not exists (select 1 from public.silos where codigo in ('HIS-01', 'DES-01')) and not exists (select 1 from public.eventos_turno where tipo = 'merma' and lote_id is not null) and to_regclass('public.mermas_m2_respaldo') is null and (select destino from public.motivos_planta where tipo = 'merma' and nombre = 'Granillo') = 'his_ext'" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270722000100_mermas_m2_silos.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.lotes_producidos l join public.silos s on s.id = l.silo_id join public.turnos_planta t on t.id = l.turno_id join public.lineas_planta li on li.id = t.linea_id where s.codigo = 'HIS-01' and li.codigo = 't_dos_ocho_nueve' and l.saldo_kg = 200" | grep -qx 1
+echo "→ Cobranzas C1a · cuentas bancarias, cuotas del pedido, abonos y ajustes"
+"${PSQL[@]}" -d "$DB" -f migrations/20270723000100_cobranzas_c1a.sql
+"${PSQL[@]}" -d "$DB" -f tests/290_cobranzas_c1a.sql
+echo "→ ida y vuelta de la reversión de Cobranzas C1a (se detiene si hay datos de cobranza)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270723000100_cobranzas_c1a.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cxc_bitacora" -c "delete from public.cxc_aplicaciones" -c "delete from public.cxc_ajustes" -c "delete from public.cxc_abonos" -c "delete from public.cxc_cuotas" -c "update public.usuarios set perfiles = '{gerencia}' where 'tesoreria' = any(perfiles)" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270723000100_cobranzas_c1a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.cxc_abonos') is null and to_regclass('public.cuentas_bancarias') is null and to_regprocedure('public.gestiona_cobranzas()') is null and pg_get_constraintdef((select oid from pg_constraint where conname = 'usuarios_perfiles_validos')) not like '%tesoreria%'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270723000100_cobranzas_c1a.sql
 echo "✔ Todas las pruebas pasaron"

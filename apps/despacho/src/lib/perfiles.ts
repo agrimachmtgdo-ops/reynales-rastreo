@@ -3,7 +3,7 @@
  * «Logística» es el rol «despacho» de la base; «comercial» y «almacén» suman permisos
  * puntuales a la lectura de todo.
  */
-export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion' | 'planta';
+export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion' | 'planta' | 'tesoreria';
 
 export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'administrador', nombre: 'Administrador', descripcion: 'Todo, incluidos los usuarios.' },
@@ -13,6 +13,7 @@ export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'produccion', nombre: 'Producción', descripcion: 'Registra los lotes producidos y ve el inventario. Ve el resto sin editar.' },
   { id: 'gerencia', nombre: 'Gerencia', descripcion: 'Ve todo y los reportes, sin editar.' },
   { id: 'planta', nombre: 'Planta (turnos)', descripcion: 'Cuenta de una línea de planta: solo abre, registra y cierra turnos, desde la computadora o el celular. Va sola, sin otros perfiles.' },
+  { id: 'tesoreria', nombre: 'Tesorería', descripcion: 'Cobranzas: cuentas bancarias, abonos de clientes y confirmación en el banco. Ve el resto sin editar.' },
 ];
 
 export function nombrePerfil(perfil: string | null | undefined): string {
@@ -83,6 +84,12 @@ export interface Permisos {
   vePendientes: boolean;
   /** Reportes de recepciones de planta (RR1–RR4): administrador, gerencia, producción, almacén o logística. */
   veReportesPlanta: boolean;
+  /** Cobranzas: lleva las cuentas, cuentas bancarias y confirma en banco: administrador, gerencia o tesorería (gestiona_cobranzas). */
+  gestionaCobranzas: boolean;
+  /** Ve Cobranzas: quien lleva las cuentas o el comercial (de sus clientes). */
+  veCobranzas: boolean;
+  /** Anula abonos y aprueba ajustes de cobranza: administrador o gerencia (aprueba_cobranzas). */
+  apruebaCobranzas: boolean;
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
@@ -117,5 +124,8 @@ export function permisosDe(valor: unknown): Permisos {
     vePendientes: esAdmin || tiene('gerencia'),
     apruebaAjustesLote: esAdmin || tiene('gerencia'),
     veReportesPlanta: editaOperacion || tiene('gerencia') || tiene('produccion') || tiene('almacen'),
+    gestionaCobranzas: esAdmin || tiene('gerencia') || tiene('tesoreria'),
+    veCobranzas: esAdmin || tiene('gerencia') || tiene('tesoreria') || esComercial,
+    apruebaCobranzas: esAdmin || tiene('gerencia'),
   };
 }
