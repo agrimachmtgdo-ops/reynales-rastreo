@@ -8874,3 +8874,29 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 @media print {
   .rsp-cifras .rsp-saldo, .tabla-resumen-producto .rsp-total th, .tabla-resumen-producto .rsp-total td, .tabla-resumen-producto .rsp-grupo th, .tabla-resumen-producto .rsp-grupo td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+/* Lotes · Inventario v2: cabecera con acciones a la derecha, modo de carga arriba, programa arriba y semana por grupo */
+.pagina-lotes > .almacen-cabecera { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px 16px; flex-wrap: wrap; }
+.chip-modo-lotes { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; border-radius: 8px; border: 1px solid #f0d58a; background: #fff8e3; text-decoration: none; font-size: 13px; }
+.chip-modo-lotes strong { color: #7a5a00; }
+.chip-modo-lotes span { color: #8a8378; font-size: 12px; }
+.chip-modo-lotes.bloqueo { border-color: #f2c1bb; background: #fdf0ee; }
+.chip-modo-lotes.bloqueo strong { color: #9b1c12; }
+.tl-titulo { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.tl-activo { font-size: 11px; font-weight: 700; color: var(--verde-oscuro); text-transform: uppercase; white-space: nowrap; }
+.tarjeta-lote-filtro.activa { border-width: 2px; box-shadow: none; }
+.programa-lotes { margin: 0 0 12px; border: 1px solid #f0d58a; border-left: 4px solid var(--dorado); border-radius: 10px; background: #fff8e3; }
+.programa-lotes > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 16px; cursor: pointer; list-style: none; }
+.programa-lotes > summary::-webkit-details-marker { display: none; }
+.programa-lotes > summary > strong { color: var(--cafe); font-size: 14px; }
+.programa-ver { margin-left: auto; color: var(--verde-oscuro); font-weight: 700; font-size: 13px; }
+.programa-ver::after { content: ' ▾'; }
+.programa-lotes[open] .programa-ver::after { content: ' ▴'; }
+.chip-programa { padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: #e3f4ea; color: #006b2d; }
+.chip-programa.justo { background: #fff4d1; color: #7a5a00; }
+.chip-programa.falta { background: #fde2df; color: #9b1c12; }
+.programa-lotes .cobertura-programa { margin: 0 12px 12px; }
+.tabla-inventario-l3 .fila-grupo-producto td.semana-grupo { font-weight: 400; color: #8a8378; font-size: 13px; }
+@media (max-width: 640px) {
+  .tabla-inventario-l3 .fila-grupo-producto td.semana-grupo { display: block; padding: 0 10px; }
+  .programa-ver { margin-left: 0; }
+}
