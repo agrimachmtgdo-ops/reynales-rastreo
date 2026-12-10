@@ -33,7 +33,7 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
   }
   const [{ data, error }, { data: prodData }] = await Promise.all([
     supabase.rpc('mercado_compradores', { p_subpartida: f.sub, p_aduanas: f.aduanas, p_semanas: 9 }),
-    supabase.from('mercado_subpartidas').select('subpartida, nombre').eq('activa', true).order('orden'),
+    supabase.from('mercado_subpartidas').select('subpartida, nombre, vendemos').eq('activa', true).order('orden'),
   ]);
   const productos = (prodData ?? []) as ProductoVigilado[];
   const producto = nombreProducto(productos, f.sub);
@@ -192,7 +192,9 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
         <aside className="tarjeta cpr-oportunidades">
           <h2>Oportunidades</h2>
           <p className="ayuda">Detectadas al leer la SUNAT cada martes. Cada una puede pasar a tarea comercial o a prospecto.</p>
-          {destacadas.length === 0 && nuevos.length === 0 && <p className="ayuda">No hay oportunidades abiertas.</p>}
+          {productos.find((p) => p.subpartida === f.sub)?.vendemos === false
+            ? <p className="ayuda">Este producto no lo vende Reynales: se muestra como información de mercado y no genera oportunidades.</p>
+            : destacadas.length === 0 && nuevos.length === 0 && <p className="ayuda">No hay oportunidades abiertas.</p>}
           {destacadas.map(tarjetaOportunidad)}
           {nuevos.length > 0 && (f.todos || nuevos.length <= 2 ? nuevos.map(tarjetaOportunidad) : (
             <div className="cpr-op">
