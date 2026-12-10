@@ -210,11 +210,13 @@ export interface ResumenTurno {
   soyaKg: number; aditivosKg: number; subproductoKg: number;
   envasadoKg: number; envasadoUnidades: number; sacos: number; bigBags: number; transferidoKg: number;
   mermaKg: number; mermaEstimadaKg: number; paradaMin: number; paradas: number; eventos: number; anulados: number;
+  /** M3: merma por grupo. Descarte = pérdida; HIS-EXT = aprovechado (silo HIS); reproceso vuelve a la línea. */
+  descarteKg: number; hisExtKg: number; reprocesoKg: number;
 }
 
 /** Totales del turno sin los eventos anulados. */
 export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clase' | 'minutos' | 'estimada' | 'anulado_en'> & { parada_inicio?: string | null; unidades?: number | null; presentacion?: Presentacion | null; destino?: string | null })[]): ResumenTurno {
-  const r: ResumenTurno = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0 };
+  const r: ResumenTurno = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0, descarteKg: 0, hisExtKg: 0, reprocesoKg: 0 };
   for (const e of eventos) {
     if (e.anulado_en) { r.anulados += 1; continue; }
     r.eventos += 1;
@@ -225,8 +227,11 @@ export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clas
       else r.soyaKg += kg;
     } else if (e.tipo === 'merma') {
       // El reproceso vuelve a la línea: no es merma (T1a).
-      if (e.destino === 'reproceso') continue;
+      if (e.destino === 'reproceso') { r.reprocesoKg += kg; continue; }
       if (e.estimada) r.mermaEstimadaKg += kg; else r.mermaKg += kg;
+      // M3: HIS-EXT (y grupos aprovechados anteriores) aparte del descarte.
+      if (e.destino === 'his_ext' || e.destino === 'partido' || e.destino === 'harina' || e.destino === 'alimento_animal') r.hisExtKg += kg;
+      else r.descarteKg += kg;
     } else if (e.tipo === 'envasado') {
       r.envasadoKg += kg;
       r.envasadoUnidades += Number(e.unidades ?? 0);
@@ -397,11 +402,19 @@ export function diferenciaTurno(r: ResumenTurno, toleranciaPct: number): { entra
   return { entraKg, diferenciaKg, diferenciaPct, fuera: diferenciaPct == null || Math.abs(diferenciaPct) > toleranciaPct };
 }
 
-/** Merma % = merma ÷ (envasado + merma). Null si no hubo envasado ni merma. */
-export function mermaPct(r: Pick<ResumenTurno, 'mermaKg' | 'mermaEstimadaKg' | 'envasadoKg'>): number | null {
-  const merma = r.mermaKg + r.mermaEstimadaKg;
-  const base = r.envasadoKg + merma;
-  return base > 0 ? Math.round((merma / base) * 1000) / 10 : null;
+type BaseEntrada = Pick<ResumenTurno, 'soyaKg' | 'subproductoKg' | 'aditivosKg'>;
+/** M3: kg en % de la materia prima que entró (un decimal). Null si no entró nada. */
+export function pctDeEntrada(kg: number, r: BaseEntrada): number | null {
+  const entra = r.soyaKg + r.subproductoKg + r.aditivosKg;
+  return entra > 0 ? Math.round((kg / entra) * 1000) / 10 : null;
+}
+/** M3: merma (pérdida) = solo Descarte, en % de lo que entró. El aviso de merma alta mira solo esto. */
+export function mermaPct(r: BaseEntrada & Pick<ResumenTurno, 'descarteKg'>): number | null {
+  return pctDeEntrada(r.descarteKg, r);
+}
+/** M3: HIS-EXT (aprovechado) en % de lo que entró. */
+export function hisExtPct(r: BaseEntrada & Pick<ResumenTurno, 'hisExtKg'>): number | null {
+  return pctDeEntrada(r.hisExtKg, r);
 }
 
 /** «+0,8 %», «−3,2 %», «0 %» (un decimal, coma decimal y signo menos tipográfico). */

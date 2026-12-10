@@ -1,7 +1,7 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { libroXlsx } from '@/lib/xlsx';
 import { hoyBolivia } from '@/lib/reportes';
-import { entradasPorTipo, type Balance } from '@/lib/balance';
+import { entradasPorTipo, mermaYHisExt, type Balance } from '@/lib/balance';
 import { SELECT_PARTE, disponibilidad, type ParteDiario } from '@/lib/parteDiario';
 
 export const dynamic = 'force-dynamic';
@@ -32,15 +32,17 @@ export async function GET(peticion: Request) {
       titulo: ['Industrias Reynales · Parte diario de producción',
         `${fechaTexto} · ${aprobado ? `aprobado${parte!.aprobador?.nombre ? ` por ${parte!.aprobador.nombre}` : ''}` : 'sin aprobar'} · kg y %`],
       encabezado: ['Línea', 'Turnos', 'Soya consumida', 'Aditivos', 'Subproducto recibido', 'Envasado', 'Sacos o big bags', 'Meta del plan',
-        'Subproducto a silo', 'Mermas pesadas', 'Mermas estimadas', 'Agua evaporada', 'Diferencia no explicada', 'Diferencia %',
+        'Subproducto a silo', 'Mermas pesadas', 'Mermas estimadas', 'Merma pérdida (kg)', 'Merma % de lo que entró',
+        'HIS-EXT (kg)', 'HIS-EXT % de lo que entró', 'Agua evaporada', 'Diferencia no explicada', 'Diferencia %',
         'Diferencia % materia seca', 'Semáforo', 'Rendimiento %', 'Rendimiento solo soya %', 'Paradas (min)', 'Disponibilidad %', 'kWh', 'kWh/t'],
-      anchos: [18, 8, 14, 10, 12, 12, 12, 12, 12, 12, 12, 12, 14, 11, 13, 10, 12, 13, 11, 13, 10, 8],
-      filas: lineas.map((b) => [
+      anchos: [18, 8, 14, 10, 12, 12, 12, 12, 12, 12, 12, 13, 12, 12, 12, 12, 14, 11, 13, 10, 12, 13, 11, 13, 10, 8],
+      filas: lineas.map((b) => { const mh = mermaYHisExt(b); return [
         b.linea, b.turnos, num(b.entradas.soya_kg), num(b.entradas.aditivos_kg), num(b.entradas.subproducto_kg), num(b.envasado_kg),
-        num(b.envasado_unidades), num(metas[b.linea_id]), num(b.transferido_kg), num(b.merma_kg), num(b.merma_estimada_kg), num(b.agua_kg),
+        num(b.envasado_unidades), num(metas[b.linea_id]), num(b.transferido_kg), num(b.merma_kg), num(b.merma_estimada_kg), mh.perdidaKg, mh.perdidaPct,
+        mh.hisExtKg, mh.hisExtPct, num(b.agua_kg),
         num(b.diferencia_kg), num(b.diferencia_pct), num(b.diferencia_ms_pct), b.semaforo.replace('_', ' '), num(b.rendimiento_pct),
         num(b.rendimiento_soya_pct), num(b.parada_min), disponibilidad(Number(b.parada_min), b.turnos), num(b.kwh), num(b.kwh_t),
-      ]),
+      ]; }),
     },
     {
       nombre: 'Entradas por tipo',

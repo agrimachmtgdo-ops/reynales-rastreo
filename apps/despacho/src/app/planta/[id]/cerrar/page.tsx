@@ -58,8 +58,8 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
                 <span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
               <div><small>Envasado</small><strong>{kgTexto(r.envasadoKg)}</strong>
                 <span>{[unidadesTexto(r), r.transferidoKg ? `subproducto a silo ${kgTexto(r.transferidoKg)}` : ''].filter(Boolean).join(' · ') || 'Sin envasado'}</span></div>
-              <div><small>Mermas</small><strong>{kgTexto(r.mermaKg + r.mermaEstimadaKg)}</strong>
-                <span>{kgTexto(r.mermaKg)} pesadas · {kgTexto(r.mermaEstimadaKg)} estimadas</span></div>
+              <div><small>Merma (pérdida)</small><strong>{kgTexto(r.descarteKg)}</strong>
+                <span>HIS-EXT {kgTexto(r.hisExtKg)}{r.reprocesoKg > 0 ? ` · reproceso ${kgTexto(r.reprocesoKg)}` : ''}</span></div>
               <div><small>Paradas</small><strong className={r.paradaMin ? 'oro' : undefined}>{r.paradaMin} min</strong>
                 <span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
             </div>

@@ -7,7 +7,7 @@ import { Req } from '@/componentes/Obligatorio';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import AutoImprimir from './AutoImprimir';
 import {
-  CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, diferenciaTurno, limitesTurno, mermaPct, pctSigno,
+  CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, diferenciaTurno, limitesTurno, mermaPct, hisExtPct, pctSigno,
   SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto, kwh, limiteRegistros,
   resumenEventos, tituloTurno, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
@@ -61,6 +61,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const r = resumenEventos(eventos);
   const dif = diferenciaTurno(r, limites.toleranciaPct);
   const merma = mermaPct(r);
+  const hisExt = hisExtPct(r);
   const mermaAlta = merma != null && merma > limites.mermaAlertaPct;
   const conMotivo = t.estado === 'aprobado' && !!t.motivo_aprobacion;
   const admite = turnoAdmiteEventos(t);
@@ -140,8 +141,10 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
           <span>{t.estado === 'abierto' ? 'Se calcula al cerrar el turno' : `${kgTexto(dif.diferenciaKg)} · tolerancia ±${limites.toleranciaPct.toLocaleString('es-BO')} %`}</span></div>
         <div><small>Entró</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong><span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
         <div><small>Envasado</small><strong>{kgTexto(r.envasadoKg)}</strong><span>{[unidadesTexto(r), r.transferidoKg ? `subproducto a silo ${kgTexto(r.transferidoKg)}` : ''].filter(Boolean).join(' · ') || 'Sin envasado'}</span></div>
-        <div><small>Mermas</small><strong className={mermaAlta ? 'rojo' : undefined}>{kgTexto(r.mermaKg + r.mermaEstimadaKg)}{merma != null ? ` · ${merma.toLocaleString('es-BO')} %` : ''}</strong>
-          <span>{mermaAlta ? `Más de ${limites.mermaAlertaPct.toLocaleString('es-BO')} %: revisar · ` : ''}{kgTexto(r.mermaKg)} pesadas · {kgTexto(r.mermaEstimadaKg)} estimadas</span></div>
+        <div><small>Merma (pérdida)</small><strong className={mermaAlta ? 'rojo' : undefined}>{kgTexto(r.descarteKg)}{merma != null ? ` · ${merma.toLocaleString('es-BO')} %` : ''}</strong>
+          <span>{mermaAlta ? `Más de ${limites.mermaAlertaPct.toLocaleString('es-BO')} %: revisar · ` : ''}Descarte, en % de lo que entró</span></div>
+        <div><small>HIS-EXT (aprovechado)</small><strong>{kgTexto(r.hisExtKg)}{hisExt != null ? ` · ${hisExt.toLocaleString('es-BO')} %` : ''}</strong>
+          <span>Al silo HIS{r.reprocesoKg > 0 ? ` · reproceso ${kgTexto(r.reprocesoKg)} (no suma)` : ''}</span></div>
         <div><small>Paradas</small><strong className={r.paradaMin >= limites.paradaAmbarMin ? 'oro' : undefined}>{r.paradaMin} min</strong><span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
       </div>
 
