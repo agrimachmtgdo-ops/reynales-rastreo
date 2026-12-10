@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 
 export type PestanaCatalogo = 'clientes' | 'transportistas' | 'conductores' | 'vehiculos' | 'ubicaciones' | 'productos' | 'rutas' | 'politica' | 'tarifas'
-  | 'proveedores' | 'materias' | 'lineas' | 'equipos' | 'silos' | 'motivos' | 'turnos' | 'jefes' | 'alarmas';
+  | 'proveedores' | 'materias' | 'lineas' | 'equipos' | 'silos' | 'motivos' | 'turnos' | 'jefes' | 'alarmas' | 'cuentas';
 type GrupoCatalogo = 'comercial' | 'transporte' | 'lugares' | 'planta' | 'gerencia';
 type Pestana = { id: PestanaCatalogo; titulo: string; href: string };
 type Grupo = { id: GrupoCatalogo; titulo: string; icono: React.ReactNode; pestanas: Pestana[] };
@@ -17,6 +17,7 @@ const GRUPOS: Grupo[] = [
     pestanas: [
       { id: 'clientes', titulo: 'Clientes', href: '/catalogos?pestana=clientes' },
       { id: 'productos', titulo: 'Productos', href: '/catalogos?pestana=productos' },
+      { id: 'cuentas', titulo: 'Cuentas bancarias', href: '/catalogos/cuentas-bancarias' },
     ],
   },
   {
@@ -66,6 +67,7 @@ export const PESTANAS_CATALOGO: Pestana[] = GRUPOS.flatMap((g) => g.pestanas);
 const TABLA: Partial<Record<PestanaCatalogo, { tabla: string; activos?: boolean }>> = {
   clientes: { tabla: 'clientes' },
   productos: { tabla: 'productos', activos: true },
+  cuentas: { tabla: 'cuentas_bancarias' },
   transportistas: { tabla: 'transportistas' },
   conductores: { tabla: 'conductores', activos: true },
   vehiculos: { tabla: 'vehiculos' },
