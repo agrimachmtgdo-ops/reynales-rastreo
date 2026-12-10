@@ -8703,6 +8703,66 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
 .r2b-puntos input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .r2b-puntos label:has(input:checked) { border: 2px solid #00963f; background: #e6f5ec; color: #00692c; font-weight: 700; }
 .r2b-puntos label:has(input:focus-visible) { outline: 3px solid #e2a900; outline-offset: 2px; }
+
+/* ---- Reportes R3a: evaluación de transportistas v2 ---- */
+.valor-verde { color: #007a33; font-weight: 600; }
+.valor-dorado { color: #8a6400; font-weight: 600; }
+.valor-rojo { color: #b3261e; font-weight: 600; }
+.puntaje-cumple { color: #007a33; }
+.puntaje-atencion { color: #8a6400; }
+.puntaje-no_cumple { color: #b3261e; }
+.puntaje-pocos_datos, .puntaje-gris { color: #5f574d; }
+.puntaje-barra { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.puntaje-barra strong { font-size: 18px; min-width: 2ch; text-align: right; }
+.barra-puntaje { display: inline-block; width: 90px; height: 6px; border-radius: 999px; background: #eeeae4; overflow: hidden; }
+.barra-puntaje span { display: block; height: 100%; border-radius: 999px; }
+.barra-cumple span { background: #00963F; }
+.barra-atencion span { background: #E2A900; }
+.barra-no_cumple span { background: #c62828; }
+.variacion { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.variacion.sube { color: #007a33; }
+.variacion.baja { color: #b3261e; }
+.tabla-evaluacion tr.fila-no-cumple td { background: #fdf0ef; }
+.tabla-evaluacion tr.fila-no-cumple td:first-child { box-shadow: inset 4px 0 0 #c62828; }
+.tabla-evaluacion tr.fila-pocos-datos td { background: var(--superficie-suave); color: var(--gris); font-size: 13px; padding: 8px 12px; }
+.tarjetas-estado { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; margin-bottom: 16px; }
+.tarjeta-estado { display: flex; flex-direction: column; gap: 6px; border-top: 4px solid #8a8a8a; margin: 0; }
+.tarjeta-estado .cifra-valor { font-size: 40px; line-height: 1.1; font-weight: 700; }
+.tarjeta-estado.borde-cumple { border-top-color: #00963F; }
+.tarjeta-estado.borde-atencion { border-top-color: #E2A900; }
+.tarjeta-estado.borde-no_cumple { border-top-color: #c62828; }
+.rejilla-evaluacion { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; }
+.rejilla-evaluacion > .tarjeta { margin: 0; }
+.escala-indicador { display: grid; grid-template-columns: 60fr 30fr 10fr; height: 10px; border-radius: 999px; overflow: hidden; margin: 8px 0 4px; }
+.escala-indicador .rojo { background: #f6c9c4; }
+.escala-indicador .dorado { background: #f6e3a6; }
+.escala-indicador .verde { background: #a6dbb7; }
+.aviso-piloto { margin: 16px 0; padding: 10px 14px; border: 1px dashed #E2A900; border-radius: 8px; background: #fffaeb; color: #5a3d00; font-size: 14px; }
+.campo-segmento { display: flex; flex-direction: column; gap: 4px; }
+.desglose-puntos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; margin-top: 12px; }
+.tarjeta-indicador { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie); }
+.tarjeta-indicador .cifra-valor { font-size: 22px; font-weight: 700; }
+.tarjeta-indicador.resta-mas { border: 2px solid #c62828; background: #fdf0ef; }
+.tarjeta-indicador.resta-mas strong { color: #b3261e; }
+.rejilla-ficha { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+.rejilla-ficha > .tarjeta, .rejilla-ficha > div > .tarjeta { margin-top: 0; }
+@media (max-width: 900px) { .rejilla-ficha { grid-template-columns: 1fr; } }
+.linea-dato { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
+.barras-mes { display: flex; justify-content: space-around; align-items: flex-end; gap: 12px; min-height: 110px; margin: 8px 0; }
+.barra-mes { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.barra-mes .columna { display: block; width: 34px; border-radius: 4px 4px 0 0; background: #e5e0d8; }
+.barra-mes .columna.verde { background: #a6dbb7; }
+.barra-mes .columna.dorado { background: #f6e3a6; }
+.barra-mes .columna.rojo { background: #f6c9c4; }
+.etiqueta-puntaje { font-size: 18px; font-weight: 700; }
+.volver-arriba { display: inline-block; margin-bottom: 4px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--verde, #00963F); text-decoration: none; }
+.responsable-novedad { margin: 8px 0; padding: 12px 14px; border: 1px solid #f0c9a4; border-left: 4px solid #E2A900; border-radius: 8px; background: #fffaf2; }
+.sugerencia-novedad { margin: 0 0 6px; font-size: 14.5px; }
+.opciones-responsable { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; border: 0; padding: 0; margin: 8px 0; }
+.opcion-responsable { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie); cursor: pointer; min-height: 44px; }
+.opcion-responsable:has(input:checked) { border-color: #00963F; box-shadow: inset 0 0 0 1px #00963F; background: #f2faf5; }
+.opcion-responsable input { margin-top: 3px; width: 18px; height: 18px; }
+@media print { .barra-puntaje, .escala-indicador { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
 /* Bloqueos de ruta (Misiones M3c) */
 .pagina-bloqueos section { margin-bottom: 20px; }
 .pagina-bloqueos h2 { font-size: 18px; margin: 18px 0 10px; }
@@ -8719,6 +8779,15 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .franja-bloqueos strong { color: #5A371B; }
 .etiqueta.bloqueo { background: #fff1c2; color: #5A371B; border: 1px solid #E2A900; }
 .camion .etiqueta.bloqueo { display: inline-block; margin-top: 4px; align-self: flex-start; font-weight: 600; }
+
+/* Reportes R3b · eventos y liquidación de transportistas */
+.revisar-evento { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.acciones-evento { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.acciones-evento form { margin: 0; }
+.acciones-evento details.agregar { margin: 0; }
+.fila-gris td, .texto-gris { color: #8a8278; }
+.lista-reglas { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.lista-reglas li { padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; }
 
 /* Selector de producto vigilado (Compradores y Precios → Mercado). */
 .mer-selector-producto { margin: 0; }
