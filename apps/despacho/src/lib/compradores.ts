@@ -124,7 +124,10 @@ export function nombreEmpresa(n: string | null | undefined): string {
 }
 
 /** «GRAN ALIMENTO» → «Gran Alimento». */
-export const nombreMarca = (m: string) => (m === 'SIN MARCA' ? 'Sin marca' : nombreEmpresa(m));
+/** «S/M», «S/MARCA», «SIN MARCA», «NO TIENE», «N/A»… se muestran como «Sin marca». */
+const SIN_MARCA = new Set(['SM', 'SMARCA', 'SINMARCA', 'SINMARCAS', 'NOTIENE', 'NOTIENEMARCA', 'NA', 'NINGUNA', 'GENERICO', 'GENERICA']);
+export const esSinMarca = (m: string | null | undefined) => !m || SIN_MARCA.has(m.toUpperCase().normalize('NFD').replace(/[^A-Z]/g, ''));
+export const nombreMarca = (m: string) => (esSinMarca(m) ? 'Sin marca' : nombreEmpresa(m));
 
 export const toneladas = (x: number | null | undefined) => (x == null ? '—' : `${Math.round(x).toLocaleString('es-BO')} t`);
 export const usd = (x: number | null | undefined) => (x == null ? '—' : Math.round(x).toLocaleString('es-BO'));
@@ -155,9 +158,21 @@ export function diferencia(lista: number | null | undefined, paga: number | null
   return { texto: `${signo(d)}${Math.abs(Math.round(d))} (${signo(pct)}${Math.abs(pct).toLocaleString('es-BO', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %)`, pct };
 }
 
+/** Producto vigilado en la SUNAT (tabla mercado_subpartidas). */
+export type ProductoVigilado = { subpartida: string; nombre: string };
+
+/** Subpartida pedida en la dirección (10 dígitos); sin ella, harina de soya. La base rechaza las no vigiladas. */
+export const elegirSubpartida = (sub: string | null | undefined) => (sub && /^\d{10}$/.test(sub) ? sub : SUBPARTIDA_HARINA);
+
+/** Nombre del producto en minúsculas para frases («harina de soya»). */
+export const nombreProducto = (productos: ProductoVigilado[], sub: string) => {
+  const n = productos.find((p) => p.subpartida === sub)?.nombre ?? sub;
+  return n.charAt(0).toLowerCase() + n.slice(1);
+};
+
 /** Normaliza los parámetros de la lista. */
 export function filtrosLista(sp: Record<string, string | undefined>) {
-  const sub = sp.sub === SUBPARTIDA_GRANO ? SUBPARTIDA_GRANO : SUBPARTIDA_HARINA;
+  const sub = elegirSubpartida(sp.sub);
   const aduanas: FiltroAduanas = ADUANAS.includes(sp.ad as FiltroAduanas) ? (sp.ad as FiltroAduanas) : 'desaguadero';
   const relacion: FiltroRelacion = RELACIONES.includes(sp.rel as FiltroRelacion) ? (sp.rel as FiltroRelacion) : 'todos';
   const q = (sp.q ?? '').trim();

@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   if (!permisos.vePrecios) return new Response('Solo administración, gerencia y comercial ven el mercado.', { status: 403 });
   const pedidas = Number(new URL(req.url).searchParams.get('semanas'));
   const semanas = SEMANAS_GRAFICO.includes(pedidas as (typeof SEMANAS_GRAFICO)[number]) ? pedidas : 8;
-  const { data, error } = await supabase.rpc('mercado_resumen', { p_semanas: semanas });
+  const { data, error } = await supabase.rpc('mercado_resumen', { p_semanas: semanas, p_todas: true });
   if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
   const r = leerResumenMercado(data);
   if (!r) return new Response('Todavía no hay datos de la SUNAT.', { status: 404 });

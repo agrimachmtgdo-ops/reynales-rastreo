@@ -21,7 +21,7 @@ export default async function PaginaMercado({ searchParams }: { searchParams: Pr
   const hoy = hoyLaPaz();
 
   const [{ data: resData, error: resError }, { data: estData }, { data: anData }, { data: cliData }, { count: porAprobar }] = await Promise.all([
-    supabase.rpc('mercado_resumen', { p_semanas: semanas }),
+    supabase.rpc('mercado_resumen', { p_semanas: semanas, p_todas: true }),
     supabase.rpc('estado_mercado'),
     supabase.from('mercado_analisis').select(COLUMNAS_ANALISIS).in('estado', [...ESTADOS_ANALISIS_VIGENTES])
       .order('semana_hasta', { ascending: false }).limit(8),

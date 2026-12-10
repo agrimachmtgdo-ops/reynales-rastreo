@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import AvisoMercado from '@/componentes/AvisoMercado';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import SelectorProductoMercado from '@/componentes/SelectorProductoMercado';
 import {
   barrasSemanas, comparacionDeSugerencia, detalleComparacion, filasMarcas, ordenIncoterm, parrafos, SEMANAS_GRAFICO, SUBPARTIDA_HARINA,
   TEXTO_CONFIANZA, TEXTO_EXCLUSION, TEXTO_TENDENCIA, textoPct, tituloComparacion,
@@ -141,14 +142,8 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
       {cabecera}
 
       <div className="mer-filtros">
-        <nav className="segmento-estado" aria-label="Producto">
-          {subpartidas.map((s) => (
-            <Link key={s.subpartida} href={enlace({ sub: s.subpartida === SUBPARTIDA_HARINA ? null : s.subpartida })}
-              className={s.subpartida === sub ? 'activo' : undefined} aria-current={s.subpartida === sub ? 'page' : undefined}>
-              {s.subpartida === SUBPARTIDA_HARINA ? s.nombre : `${s.nombre} (referencia)`}
-            </Link>
-          ))}
-        </nav>
+        <SelectorProductoMercado actual={sub} conservar={{ semanas: sp.semanas, analisis: sp.analisis }}
+          productos={subpartidas.map((s) => ({ subpartida: s.subpartida, nombre: s.subpartida === SUBPARTIDA_HARINA ? s.nombre : `${s.nombre} (referencia)` }))} />
         <nav className="segmento-estado" aria-label="Semanas del gráfico">
           {SEMANAS_GRAFICO.map((n) => (
             <Link key={n} href={enlace({ semanas: n === 8 ? null : String(n) })} className={n === semanas ? 'activo' : undefined}>{n} semanas</Link>
@@ -193,7 +188,7 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
       ) : (
         <p className="ayuda">{sub === SUBPARTIDA_HARINA
           ? 'No hay precios de lista vigentes de Harina Integral para comparar. Cárguelos en Lista de precios.'
-          : `${nombreSub} es referencia de materia prima: no se compara con nuestra lista.`}</p>
+          : `${nombreSub}: solo datos de la SUNAT (referencia); no se compara con nuestra lista.`}</p>
       )}
 
       {v2 && lectura && (lectura.a.length > 0 || lectura.b) && (

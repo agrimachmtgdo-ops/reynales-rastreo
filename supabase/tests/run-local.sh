@@ -79,6 +79,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270509000100_proforma_whatsapp_w4b.sql ]] && continue
   [[ "$f" == *20270515000100_castigos_santa_cruz.sql ]] && continue
   [[ "$f" == *20270705000100_compradores_f1a.sql ]] && continue
+  [[ "$f" == *20270711000100_mercado_productos.sql ]] && continue
   [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
   [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
   [[ "$f" == *20270519000100_contrato_w5b.sql ]] && continue
@@ -1518,4 +1519,11 @@ echo "→ ida y vuelta de la reversión de Reportes R3b"
 "${PSQL[@]}" -d "$DB" -f revertir/20270713000100_reportes_r3b.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.reglas_liquidacion') is null and to_regclass('public.eventos_liquidacion') is null and to_regproc('public.eventos_transportistas') is null and to_regproc('public.fijar_regla_liquidacion') is null" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270713000100_reportes_r3b.sql
+echo "→ Mercado · más productos vigilados (torta, aceites, maní, ajonjolí, chía, porotos)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270711000100_mercado_productos.sql
+"${PSQL[@]}" -d "$DB" -f tests/278_mercado_productos.sql
+echo "→ ida y vuelta de la reversión de productos vigilados"
+"${PSQL[@]}" -d "$DB" -f revertir/20270711000100_mercado_productos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select (select count(*) from public.mercado_subpartidas) = 2 and to_regproc('public.mercado_precio_valido') is null and to_regprocedure('public.mercado_resumen(integer)') is not null and to_regprocedure('public.mercado_resumen(integer,boolean)') is null and position('150 and 1500' in pg_get_functiondef('public.mercado_compradores_filas(text,text,date,date)'::regprocedure)) > 0 and has_function_privilege('authenticated', 'public.mercado_resumen(integer)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270711000100_mercado_productos.sql
 echo "✔ Todas las pruebas pasaron"

@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import {
-  SUBPARTIDA_GRANO, SUBPARTIDA_HARINA, TEXTO_OPORTUNIDAD, T_CAMION, diaMes, diferencia, ddmm, nombreEmpresa, nombreMarca, tendencia, toneladas, usd,
+  SUBPARTIDA_GRANO, SUBPARTIDA_HARINA, TEXTO_OPORTUNIDAD, elegirSubpartida, nombreProducto, type ProductoVigilado, T_CAMION, diaMes, diferencia, ddmm, nombreEmpresa, nombreMarca, tendencia, toneladas, usd,
   type FichaComprador,
 } from '@/lib/compradores';
 import { crearProspectoComprador, crearTareaOportunidad, generarBorrador } from '../acciones';
@@ -16,14 +16,20 @@ const fechaCorta = (iso: string) => new Date(iso).toLocaleString('es-BO', { time
 export default async function PaginaComprador({ params, searchParams }: { params: Promise<{ ruc: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { ruc } = await params;
   const sp = await searchParams;
-  const sub = sp.sub === SUBPARTIDA_GRANO ? SUBPARTIDA_GRANO : SUBPARTIDA_HARINA;
+  const sub = elegirSubpartida(sp.sub);
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
   const volver = <Link className="cpr-volver" href={sub === SUBPARTIDA_HARINA ? '/comercial/compradores' : `/comercial/compradores?sub=${sub}`}>← Compradores del Perú</Link>;
   if (!permisos.vePrecios) {
     return <section className="tarjeta"><h1>Comprador</h1><p>Esta página la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
   }
-  const { data, error } = await supabase.rpc('mercado_comprador', { p_ruc: ruc, p_subpartida: sub, p_semanas: 8 });
+  const [{ data, error }, { data: prodData }] = await Promise.all([
+    supabase.rpc('mercado_comprador', { p_ruc: ruc, p_subpartida: sub, p_semanas: 8 }),
+    supabase.from('mercado_subpartidas').select('subpartida, nombre').order('orden'),
+  ]);
+  const productos = (prodData ?? []) as ProductoVigilado[];
+  // «Cómo acercarnos» está pensado para vender nuestra harina: solo en harina y grano (como en F1b).
+  const conIA = sub === SUBPARTIDA_HARINA || sub === SUBPARTIDA_GRANO;
   if (error) {
     return <div className="cpr-pagina">{volver}<section className="tarjeta"><div className="mensaje-error">{error.message.includes('Could not find') ? 'Falta aplicar en Supabase la migración de Compradores (F1a).' : `No se pudo leer: ${error.message}`}</div></section></div>;
   }
@@ -33,8 +39,8 @@ export default async function PaginaComprador({ params, searchParams }: { params
     return (
       <div className="cpr-pagina">{volver}
         <section className="tarjeta"><h1>RUC {c?.ruc ?? ruc}</h1>
-          <p>No tiene importaciones de {sub === SUBPARTIDA_HARINA ? 'harina de soya' : 'soya en grano'} en las últimas 8 semanas leídas.</p>
-          {otras.map((o) => <p key={o}><Link href={`/comercial/compradores/${ruc}?sub=${o}`}>Ver {o === SUBPARTIDA_GRANO ? 'soya en grano' : o === SUBPARTIDA_HARINA ? 'harina de soya' : o}</Link></p>)}
+          <p>No tiene importaciones de {nombreProducto(productos, sub)} en las últimas 8 semanas leídas.</p>
+          {otras.map((o) => <p key={o}><Link href={`/comercial/compradores/${ruc}?sub=${o}`}>Ver {nombreProducto(productos, o)}</Link></p>)}
         </section>
       </div>
     );
@@ -151,7 +157,7 @@ export default async function PaginaComprador({ params, searchParams }: { params
           </section>
         </div>
 
-        <aside className="tarjeta cpr-ia">
+        {conIA ? <aside className="tarjeta cpr-ia">
           <div className="cpr-ia-cabeza"><h2>Cómo acercarnos</h2>{b && <span className="cpr-chip cpr-chip-borde">Borrador de la IA</span>}</div>
           {b ? <>
             <p className="ayuda">Redactado el {fechaCorta(b.creado_en)} con datos SUNAT al {ddmm(b.datos_al)} · Claude{b.costo_usd != null ? ` · US$ ${Number(b.costo_usd).toFixed(3).replace('.', ',')}` : ''}</p>
@@ -174,7 +180,10 @@ export default async function PaginaComprador({ params, searchParams }: { params
             <input type="hidden" name="ruc" value={c.ruc} /><input type="hidden" name="subpartida" value={sub} />
           </FormularioAccion>
           <p className="cpr-nota">La IA solo sugiere y usa datos públicos de la empresa. Una persona decide si contacta y qué ofrece.</p>
-        </aside>
+        </aside> : <aside className="tarjeta cpr-ia">
+          <div className="cpr-ia-cabeza"><h2>Cómo acercarnos</h2></div>
+          <p className="ayuda">El borrador de Claude está preparado para ofrecer harina de soya. Para {nombreProducto(productos, sub)} la ficha muestra solo los datos de la SUNAT.</p>
+        </aside>}
       </div>
     </div>
   );
