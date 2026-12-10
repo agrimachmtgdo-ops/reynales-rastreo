@@ -159,7 +159,7 @@ export function diferencia(lista: number | null | undefined, paga: number | null
 }
 
 /** Producto vigilado en la SUNAT (tabla mercado_subpartidas). */
-export type ProductoVigilado = { subpartida: string; nombre: string };
+export type ProductoVigilado = { subpartida: string; nombre: string; vendemos?: boolean };
 
 /** Subpartida pedida en la dirección (10 dígitos); sin ella, harina de soya. La base rechaza las no vigiladas. */
 export const elegirSubpartida = (sub: string | null | undefined) => (sub && /^\d{10}$/.test(sub) ? sub : SUBPARTIDA_HARINA);

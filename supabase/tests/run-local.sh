@@ -81,6 +81,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270705000100_compradores_f1a.sql ]] && continue
   [[ "$f" == *20270711000100_mercado_productos.sql ]] && continue
   [[ "$f" == *20270714000100_compradores_periodo.sql ]] && continue
+  [[ "$f" == *20270715000100_compradores_vendemos.sql ]] && continue
   [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
   [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
   [[ "$f" == *20270519000100_contrato_w5b.sql ]] && continue
@@ -1534,4 +1535,12 @@ echo "→ ida y vuelta de la reversión del periodo de Compradores"
 "${PSQL[@]}" -d "$DB" -f revertir/20270714000100_compradores_periodo.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select position('p_hasta - 59 and p_hasta - 30' in pg_get_functiondef('public.mercado_compradores_filas(text,text,date,date)'::regprocedure)) > 0 and position('7 * p_semanas - 1' in pg_get_functiondef('public.mercado_compradores(text,text,integer)'::regprocedure)) > 0 and has_function_privilege('authenticated', 'public.mercado_compradores(text,text,integer)', 'execute') and not has_function_privilege('anon', 'public.mercado_comprador(text,text,integer)', 'execute')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270714000100_compradores_periodo.sql
+echo "→ Compradores · aceite de maní y oportunidades solo en lo que vendemos"
+"${PSQL[@]}" -d "$DB" -c "insert into public.mercado_oportunidades (tipo, ruc, importador, subpartida, semana, detalle) values ('crece', '20888888282', 'AJONJOLI SAC', '1207409000', current_date, 'siembra 282')"
+"${PSQL[@]}" -d "$DB" -f migrations/20270715000100_compradores_vendemos.sql
+"${PSQL[@]}" -d "$DB" -f tests/282_compradores_vendemos.sql
+echo "→ ida y vuelta de la reversión de «vendemos»"
+"${PSQL[@]}" -d "$DB" -f revertir/20270715000100_compradores_vendemos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from information_schema.columns where table_name = 'mercado_subpartidas' and column_name = 'vendemos') and not exists (select 1 from public.mercado_subpartidas where subpartida like '1508%') and position('Primera compra registrada' in pg_get_functiondef('public.mercado_detectar_oportunidades()'::regprocedure)) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270715000100_compradores_vendemos.sql
 echo "✔ Todas las pruebas pasaron"

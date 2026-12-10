@@ -6,7 +6,8 @@ import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
  * Al elegir uno, recarga la página con ?sub=…, conservando los demás filtros.
  */
 export default function SelectorProductoMercado({ productos, actual, conservar }: {
-  productos: { subpartida: string; nombre: string }[];
+  /** Con «vendemos», la lista se separa en productos de Reynales y otros (solo mercado). */
+  productos: { subpartida: string; nombre: string; vendemos?: boolean }[];
   actual: string;
   /** Otros parámetros de la dirección que se mantienen (aduanas, relación, semanas…). */
   conservar?: Record<string, string | null | undefined>;
@@ -16,7 +17,16 @@ export default function SelectorProductoMercado({ productos, actual, conservar }
       <label>
         <span>Producto</span>
         <select name="sub" defaultValue={actual} data-auto>
-          {productos.map((p) => <option key={p.subpartida} value={p.subpartida}>{p.nombre}</option>)}
+          {productos.some((p) => p.vendemos)
+            ? <>
+                <optgroup label="Productos que vendemos">
+                  {productos.filter((p) => p.vendemos).map((p) => <option key={p.subpartida} value={p.subpartida}>{p.nombre}</option>)}
+                </optgroup>
+                <optgroup label="Otros (solo información de mercado)">
+                  {productos.filter((p) => !p.vendemos).map((p) => <option key={p.subpartida} value={p.subpartida}>{p.nombre}</option>)}
+                </optgroup>
+              </>
+            : productos.map((p) => <option key={p.subpartida} value={p.subpartida}>{p.nombre}</option>)}
         </select>
       </label>
       {Object.entries(conservar ?? {}).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
