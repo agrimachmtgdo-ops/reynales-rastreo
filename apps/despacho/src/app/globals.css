@@ -8719,3 +8719,12 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .franja-bloqueos strong { color: #5A371B; }
 .etiqueta.bloqueo { background: #fff1c2; color: #5A371B; border: 1px solid #E2A900; }
 .camion .etiqueta.bloqueo { display: inline-block; margin-top: 4px; align-self: flex-start; font-weight: 600; }
+
+/* Selector de producto vigilado (Compradores y Precios → Mercado). */
+.mer-selector-producto { margin: 0; }
+.mer-selector-producto label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; font-weight: 600; color: var(--gris); }
+.mer-selector-producto select {
+  min-height: 40px; min-width: 220px; padding: 0 34px 0 12px; font-size: 16px; font-weight: 600; color: var(--tinta);
+  background-color: var(--superficie); border: 1px solid var(--borde); border-radius: 10px;
+}
+@media (max-width: 640px) { .mer-selector-producto, .mer-selector-producto label, .mer-selector-producto select { width: 100%; } }

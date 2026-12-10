@@ -3,10 +3,11 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import {
-  ADUANAS, FILAS_VISIBLES, RELACIONES, SUBPARTIDA_GRANO, SUBPARTIDA_HARINA, TEXTO_ADUANAS, TEXTO_OPORTUNIDAD, TEXTO_RELACION,
+  ADUANAS, FILAS_VISIBLES, RELACIONES, SUBPARTIDA_HARINA, TEXTO_ADUANAS, TEXTO_OPORTUNIDAD, TEXTO_RELACION,
   ddmm, diaMes, filtrar, filtrosLista, nombreEmpresa, tendencia, textoMarcas, textoRelacion, toneladas, usd,
-  type Comprador, type ListaCompradores, type Oportunidad,
+  nombreProducto, type Comprador, type ListaCompradores, type Oportunidad, type ProductoVigilado,
 } from '@/lib/compradores';
+import SelectorProductoMercado from '@/componentes/SelectorProductoMercado';
 import { crearProspectoComprador, crearTareaOportunidad, descartarOportunidad } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +31,12 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
   if (!permisos.vePrecios) {
     return <section className="tarjeta"><h1>Compradores del Perú</h1><p>Esta página la ven administración, gerencia y comercial.</p><Link href="/">Volver al tablero</Link></section>;
   }
-  const { data, error } = await supabase.rpc('mercado_compradores', { p_subpartida: f.sub, p_aduanas: f.aduanas, p_semanas: 8 });
+  const [{ data, error }, { data: prodData }] = await Promise.all([
+    supabase.rpc('mercado_compradores', { p_subpartida: f.sub, p_aduanas: f.aduanas, p_semanas: 8 }),
+    supabase.from('mercado_subpartidas').select('subpartida, nombre').eq('activa', true).order('orden'),
+  ]);
+  const productos = (prodData ?? []) as ProductoVigilado[];
+  const producto = nombreProducto(productos, f.sub);
   const enlace = (cambios: Record<string, string | null>) => {
     const q = new URLSearchParams();
     const base: Record<string, string | null> = { sub: f.sub === SUBPARTIDA_HARINA ? null : f.sub, ad: f.aduanas === 'desaguadero' ? null : f.aduanas, rel: f.relacion === 'todos' ? null : f.relacion, q: f.q || null };
@@ -44,7 +50,7 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
       <div>
         <p className="wa-migas">Comercial › Compradores</p>
         <h1>Compradores del Perú</h1>
-        <p className="wa-subtitulo">Empresas que importan harina de soya y soya en grano según la SUNAT: cuánto compran, a qué marca y a qué precio. Datos públicos por RUC.</p>
+        <p className="wa-subtitulo">Empresas que importan {producto} según la SUNAT: cuánto compran, a qué marca y a qué precio. Datos públicos por RUC.</p>
       </div>
       {!error && (data as ListaCompradores | null)?.hay_datos && (
         <a className="boton secundario" href={`/comercial/compradores/exportar?sub=${f.sub}&ad=${f.aduanas}`}>Excel</a>
@@ -54,10 +60,10 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
 
   const filtros = (lista?: ListaCompradores) => (
     <div className="cpr-filtros">
-      <nav className="segmento-estado" aria-label="Producto">
-        <Link href={enlace({ sub: null })} className={f.sub === SUBPARTIDA_HARINA ? 'activo' : ''}>Harina de soya</Link>
-        <Link href={enlace({ sub: SUBPARTIDA_GRANO })} className={f.sub === SUBPARTIDA_GRANO ? 'activo' : ''}>Soya en grano</Link>
-      </nav>
+      {productos.length > 0 && (
+        <SelectorProductoMercado productos={productos} actual={f.sub}
+          conservar={{ ad: f.aduanas === 'desaguadero' ? null : f.aduanas, rel: f.relacion === 'todos' ? null : f.relacion, q: f.q || null }} />
+      )}
       <nav className="segmento-estado" aria-label="Aduanas">
         {ADUANAS.map((a) => <Link key={a} href={enlace({ ad: a === 'desaguadero' ? null : a })} className={f.aduanas === a ? 'activo' : ''}>{TEXTO_ADUANAS[a]}</Link>)}
       </nav>

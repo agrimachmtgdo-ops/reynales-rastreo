@@ -1,6 +1,6 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { ADUANAS, SUBPARTIDA_GRANO, SUBPARTIDA_HARINA, TEXTO_OPORTUNIDAD, nombreEmpresa, nombreMarca, textoRelacion, type FiltroAduanas, type ListaCompradores } from '@/lib/compradores';
+import { ADUANAS, TEXTO_OPORTUNIDAD, elegirSubpartida, nombreEmpresa, nombreMarca, textoRelacion, type FiltroAduanas, type ListaCompradores } from '@/lib/compradores';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.vePrecios) return new Response('Solo administración, gerencia y comercial ven los compradores.', { status: 403 });
   const sp = new URL(req.url).searchParams;
-  const sub = sp.get('sub') === SUBPARTIDA_GRANO ? SUBPARTIDA_GRANO : SUBPARTIDA_HARINA;
+  const sub = elegirSubpartida(sp.get('sub'));
   const ad = ADUANAS.includes(sp.get('ad') as FiltroAduanas) ? (sp.get('ad') as FiltroAduanas) : 'desaguadero';
   const { data, error } = await supabase.rpc('mercado_compradores', { p_subpartida: sub, p_aduanas: ad, p_semanas: 8 });
   if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
@@ -33,6 +33,6 @@ export async function GET(req: Request) {
     c.oportunidad ? `${TEXTO_OPORTUNIDAD[c.oportunidad.tipo]}: ${c.oportunidad.detalle}` : '',
   ]);
   const csv = '﻿' + [encabezado, ...filas].map((f) => f.map(celda).join(';')).join('\r\n');
-  const nombre = `compradores-${sub === SUBPARTIDA_GRANO ? 'grano' : 'harina'}-${ad}-${l.hasta ?? ''}.csv`;
+  const nombre = `compradores-${sub}-${ad}-${l.hasta ?? ''}.csv`;
   return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${nombre}"` } });
 }
