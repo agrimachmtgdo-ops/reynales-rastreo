@@ -8779,3 +8779,12 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .franja-bloqueos strong { color: #5A371B; }
 .etiqueta.bloqueo { background: #fff1c2; color: #5A371B; border: 1px solid #E2A900; }
 .camion .etiqueta.bloqueo { display: inline-block; margin-top: 4px; align-self: flex-start; font-weight: 600; }
+
+/* Reportes R3b · eventos y liquidación de transportistas */
+.revisar-evento { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.acciones-evento { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.acciones-evento form { margin: 0; }
+.acciones-evento details.agregar { margin: 0; }
+.fila-gris td, .texto-gris { color: #8a8278; }
+.lista-reglas { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.lista-reglas li { padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; }

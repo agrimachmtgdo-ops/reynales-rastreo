@@ -15,6 +15,8 @@ import { nombreMes, ultimosMeses } from '@/lib/tendencia';
 import NavReportes from '@/componentes/NavReportes';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import EstadoServicio from '@/componentes/EstadoServicio';
+import { cargarEventos } from '../eventos/datos';
+import { detalleEvento, liquidacion, NOMBRE_ESTADO_EVENTO, NOMBRE_EVENTO, rangoMes } from '@/lib/liquidacion';
 import { formatoPuntaje, leerFiltrosEvaluacion, parametrosEvaluacion, pctEntero, textoIndicador, variacion } from '../filtros';
 
 export const dynamic = 'force-dynamic';
@@ -57,6 +59,11 @@ export default async function FichaTransportista({ params, searchParams }: {
     cargarMetas(),
     veCostos ? cargarViajes(f.desde, f.hasta) : Promise.resolve(null),
   ]);
+  // R3b: eventos del mes de la fecha «hasta» (solo con permiso de costos).
+  const mesEventos = f.hasta.slice(0, 7);
+  const eventosMes = veCostos ? await cargarEventos(rangoMes(mesEventos).desde, f.hasta) : null;
+  const misEventos = eventosMes?.datos ? eventosMes.datos.eventos.filter((e) => e.transportista_id === id) : [];
+  const miLiquidacion = eventosMes?.datos ? liquidacion(eventosMes.datos).find((x) => x.transportista_id === id) ?? null : null;
   const metas = metasServicio(m.senal_pct);
   const filas = evaluarServicio(servicio.datos, metas);
   const tramos = ([1, 2] as Tramo[]).filter((t) => filas.some((x) => x.transportista_id === id && x.tramo === t));
@@ -190,6 +197,29 @@ export default async function FichaTransportista({ params, searchParams }: {
                         {' '}Acción: {accionSugerida(fila.estado, costo.difRuta)}.
                       </p>
                     </>
+                  )}
+                </section>
+              )}
+              {veCostos && eventosMes && (
+                <section className="tarjeta">
+                  <div className="titulo-reporte">
+                    <h2 style={{ margin: 0 }}>Eventos del mes · {nombreMes(mesEventos, true)}</h2>
+                    <Link className="no-imprimir" href={`/reportes/transportistas/eventos?mes=${mesEventos}&transportista=${id}`}>Ver y revisar</Link>
+                  </div>
+                  {eventosMes.error ? <p className="ayuda">{eventosMes.error}</p> : misEventos.length === 0 ? <p className="ayuda">Sin eventos en el mes.</p> : (
+                    <ul className="datos-camion">
+                      {misEventos.map((e) => (
+                        <li key={e.clave} className={e.estado === 'justificado' ? 'texto-gris' : undefined}>
+                          <strong>{NOMBRE_EVENTO[e.tipo]}</strong> · {e.mision_codigo} · {detalleEvento(e)} · {e.monto === null ? 'Bs —' : formatoBs(e.monto, 0)} · {NOMBRE_ESTADO_EVENTO[e.estado]}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {miLiquidacion && (
+                    <p className="linea-dato"><span>Neto sugerido del mes</span>
+                      <strong className={miLiquidacion.neto < 0 ? 'valor-rojo' : miLiquidacion.neto > 0 ? 'valor-verde' : undefined}>
+                        {miLiquidacion.neto === 0 ? 'Bs 0' : `${miLiquidacion.neto > 0 ? '+' : '−'} ${formatoBs(Math.abs(miLiquidacion.neto), 0)}`}
+                      </strong></p>
                   )}
                 </section>
               )}

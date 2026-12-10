@@ -117,6 +117,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270706000100_reportes_r2a.sql ]] && continue
   [[ "$f" == *20270707000100_reportes_r2b.sql ]] && continue
   [[ "$f" == *20270712000100_reportes_r3a.sql ]] && continue
+  [[ "$f" == *20270713000100_reportes_r3b.sql ]] && continue
   [[ "$f" == *20270625000100_pedidos_calendario.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
   [[ "$f" == *20270704000100_recepcion_bruto_75000.sql ]] && continue
@@ -1510,4 +1511,11 @@ echo "→ ida y vuelta de la reversión de la Entrega M3c de Misiones"
 "${PSQL[@]}" -d "$DB" -f revertir/20270710000100_misiones_m3c.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.bloqueos') is null and to_regproc('public.alarmas_fuentes_base') is null and to_regproc('public.alarmas_fuentes') is not null and position('bloqueo_id' in (select prosrc from pg_proc where proname = 'trg_alerta_desvio')) = 0 and position('bloqueo_id' in (select prosrc from pg_proc where proname = 'revisar_sin_contacto')) = 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270710000100_misiones_m3c.sql
+echo "→ Reportes R3b (eventos y liquidación de transportistas)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270713000100_reportes_r3b.sql
+"${PSQL[@]}" -d "$DB" -f tests/280_reportes_r3b.sql
+echo "→ ida y vuelta de la reversión de Reportes R3b"
+"${PSQL[@]}" -d "$DB" -f revertir/20270713000100_reportes_r3b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.reglas_liquidacion') is null and to_regclass('public.eventos_liquidacion') is null and to_regproc('public.eventos_transportistas') is null and to_regproc('public.fijar_regla_liquidacion') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270713000100_reportes_r3b.sql
 echo "✔ Todas las pruebas pasaron"

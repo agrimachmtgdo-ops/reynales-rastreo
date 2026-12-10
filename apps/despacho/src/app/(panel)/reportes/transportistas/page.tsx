@@ -138,6 +138,7 @@ export default async function PaginaTransportistas({ searchParams }: { searchPar
       {veCostos && (
         <nav className="pestanas no-imprimir" aria-label="Vista">
           <Link href={`/reportes/transportistas?${parametrosEvaluacion(base)}`} className={pestana === 'puntaje' ? 'activa' : undefined} aria-current={pestana === 'puntaje' ? 'page' : undefined}>Puntaje</Link>
+          <Link href="/reportes/transportistas/eventos">Eventos y liquidación</Link>
           <Link href={`/reportes/transportistas?${parametrosEvaluacion({ ...base, pestana: 'costos' })}`} className={pestana === 'costos' ? 'activa' : undefined} aria-current={pestana === 'costos' ? 'page' : undefined}>Costo por ruta</Link>
         </nav>
       )}
