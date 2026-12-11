@@ -7,7 +7,8 @@ import RefrescoPeriodico from '@/componentes/RefrescoPeriodico';
 import EtapasCliente, { fechaHoraCorta } from '@/componentes/EtapasCliente';
 import IconoSeguimiento from '@/componentes/IconoSeguimiento';
 import { avancePedido, type EnvioAvance } from '@/lib/pedidos';
-import { enlaceWhatsApp, ETA_FIJA, FACTOR_CARRETERA, fronteraPendiente, haceCuanto, rangoEta, type ParametrosEta } from '@/lib/tipos';
+import { enlaceWhatsApp, haceCuanto } from '@/lib/tipos';
+import { ETA_FIJA, FACTOR_CARRETERA, fronteraPendiente, rangoEta, type ParametrosEta } from '@reynales/shared';
 
 export const dynamic = 'force-dynamic';
 

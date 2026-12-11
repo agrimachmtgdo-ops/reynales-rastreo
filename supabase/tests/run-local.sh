@@ -65,6 +65,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270725000100_cobranzas_r1.sql ]] && continue
   [[ "$f" == *20270726000100_cobranzas_r2.sql ]] && continue
   [[ "$f" == *20270727000100_seguridad_funciones.sql ]] && continue
+  [[ "$f" == *20270801000100_llegada_estimada.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1614,4 +1615,12 @@ echo "→ ida y vuelta de la reversión de la seguridad de funciones"
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exigir_permiso(boolean,text)') is null and has_function_privilege('authenticated', 'public.wa_unir_por_contacto(uuid)', 'execute') and position('exigir_permiso' in pg_get_functiondef('public.config_comercial(text)'::regprocedure)) = 0 and position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0 and (select qual from pg_policies where policyname = 'contrato_reglas_leer') = 'true'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las funciones"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270727000100_seguridad_funciones.sql
 "${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql > /dev/null
+# Llegada estimada (C6): aplicar, probar (mismos km que la ficha, quién ve qué), revertir y reaplicar.
+echo "→ Llegada estimada · datos para todas las pantallas en una sola consulta"
+"${PSQL[@]}" -d "$DB" -f migrations/20270801000100_llegada_estimada.sql
+"${PSQL[@]}" -d "$DB" -f tests/299_llegada_estimada.sql
+echo "→ ida y vuelta de la reversión de la llegada estimada"
+"${PSQL[@]}" -d "$DB" -f revertir/20270801000100_llegada_estimada.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.llegada_estimada_datos(uuid[],boolean)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó llegada_estimada_datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270801000100_llegada_estimada.sql
 echo "✔ Todas las pruebas pasaron"

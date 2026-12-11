@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
-import { ETIQUETA_ETAPA, MARCA, type Etapa, type EtapaChofer } from '@reynales/shared';
+import {
+  ETAPAS_EN_VIAJE, ETIQUETA_ETAPA, MARCA, llegadaDeCamion, textoLlegada as textoHoraLlegada,
+  type DatosLlegadaConsulta, type Etapa, type EtapaChofer,
+} from '@reynales/shared';
 import { supabase } from '../supabase';
 import { Boton } from '../componentes';
 import { e, F } from '../estilos';
@@ -35,6 +38,10 @@ const MENSAJE_PERMISOS: Record<Exclude<ResultadoPermisos, 'ok'>, string> = {
   sin_segundo_plano: 'Elija "Permitir todo el tiempo" en la ubicación para que el rastreo siga con la pantalla apagada.',
 };
 
+/** Día y hora del teléfono, corto (ej. «11/12 14:30»). */
+const horaCorta = (iso: string) =>
+  new Date(iso).toLocaleString('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
 export default function Viaje({
   viaje,
   alTerminar,
@@ -52,6 +59,8 @@ export default function Viaje({
 }) {
   const [etapa, setEtapa] = useState<Etapa>(viaje.etapa);
   const [estado, setEstado] = useState<EstadoRastreo | null>(null);
+  /** C6: datos de la llegada estimada (una consulta al abrir y al cambiar de etapa; sin señal, «Sin estimación»). */
+  const [datosLlegada, setDatosLlegada] = useState<DatosLlegadaConsulta | null>(null);
   const [pendientes, setPendientes] = useState(0);
   const [activo, setActivo] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -277,6 +286,18 @@ export default function Viaje({
   // Solo se ofrece el siguiente paso lógico como botón principal.
   const haciaPeru = viaje.destino_pais !== 'BO'; // fuera de Bolivia: Perú o Chile
   const enCamino = etapa === 'cargado' || etapa === 'en_ruta';
+  const enViaje = (ETAPAS_EN_VIAJE as readonly string[]).includes(etapa);
+  useEffect(() => {
+    if (!enViaje) return;
+    let vigente = true;
+    void supabase.rpc('llegada_estimada_datos', { p_con_ruta: true }).then(({ data, error: err }) => {
+      if (vigente && !err && data) setDatosLlegada(data as DatosLlegadaConsulta);
+    });
+    return () => { vigente = false; };
+  }, [enViaje, etapa, viaje.asignacion_id]);
+  // El mismo cálculo y el mismo texto que el panel (paquete compartido).
+  const filaLlegada = datosLlegada?.camiones.find((c) => c.asignacion_id === viaje.asignacion_id);
+  const llegadaEstimada = filaLlegada ? textoHoraLlegada(llegadaDeCamion(filaLlegada, datosLlegada?.eta), horaCorta) : 'Sin estimación';
   const siguiente: { etapa: EtapaChofer; texto: string; variante: 'verde' | 'dorado' } | null =
     etapa === 'programado'
       ? { etapa: 'cargado', texto: 'Iniciar viaje', variante: 'verde' }
@@ -464,6 +485,11 @@ export default function Viaje({
           <Text style={[e.titulo, { fontSize: 28, lineHeight: 34 }]}>{viaje.destino}</Text>
           <Text style={[e.titulo, { fontSize: 20, color: MARCA.verdeOscuro }]}>{ETIQUETA_ETAPA[etapa]}</Text>
           <Text style={e.texto}>Misión {viaje.mision_codigo} · Placa {viaje.placa}</Text>
+          {viajeAbierto && enViaje && (
+            <Text style={e.texto}>
+              Llegada estimada{viaje.transbordo ? ' al transbordo' : ''}: <Text style={{ fontFamily: F.semi }}>{llegadaEstimada}</Text>
+            </Text>
+          )}
         </View>
 
         {/* 3. EMERGENCIA siempre a mano. */}

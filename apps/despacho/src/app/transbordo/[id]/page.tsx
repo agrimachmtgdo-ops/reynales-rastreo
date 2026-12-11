@@ -1,5 +1,7 @@
 import Link from 'next/link';
-import { ETIQUETA_ETAPA, esInternacional, type Etapa } from '@reynales/shared';
+import {
+  ETAPAS_EN_VIAJE, ETIQUETA_ETAPA, esInternacional, detalleLlegada, llegadaDeCamion, textoLlegada, type DatosLlegadaConsulta, type Etapa,
+} from '@reynales/shared';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { enlaceWhatsApp, formatoHora, minutosSinSenal, TOLERANCIA_PESO } from '@/lib/tipos';
 import { documentosFaltantes, nombreDocumento, TIPO_DOCUMENTO, type DocumentoVigente } from '@/lib/documentos';
@@ -42,12 +44,27 @@ const tnCamion = (n: number | null | undefined) => (n === null || n === undefine
 export default async function PaginaCargaTransbordo({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await crearClienteServidor();
-  const [{ data, error }, { data: catalogoData }, { data: conteosData }, { data: tolTransbordo }] = await Promise.all([
+  const [{ data, error }, { data: catalogoData }, { data: conteosData }, { data: tolTransbordo }, { data: llegadaData }] = await Promise.all([
     supabase.rpc('operador_carga', { p_mision: id }),
     supabase.rpc('operador_catalogo'),
     supabase.rpc('operador_conteos', { p_mision: id }),
     supabase.rpc('tolerancia_transbordo_pct'),
+    // C6: llegada estimada de todos los camiones de esta carga en una sola consulta (sin la migración: «Sin estimación»).
+    supabase.rpc('llegada_estimada_datos', { p_misiones: [id], p_con_ruta: true }),
   ]);
+  const datosLlegada = (llegadaData ?? null) as DatosLlegadaConsulta | null;
+  const ahora = Date.now();
+  /** «Llegada estimada: …» de un camión en viaje (mismo cálculo y texto que la ficha de la misión del panel). */
+  const lineaLlegada = (a: { id: string; etapa: string }, destino: string) => {
+    if (!(ETAPAS_EN_VIAJE as readonly string[]).includes(a.etapa)) return null;
+    const fila = datosLlegada?.camiones.find((x) => x.asignacion_id === a.id);
+    const llegada = fila ? llegadaDeCamion(fila, datosLlegada?.eta, ahora) : null;
+    return (
+      <><br /><span className="ayuda" title={llegada ? detalleLlegada(llegada) : 'Faltan datos para estimar.'}>
+        Llegada estimada {destino}: <strong>{llegada ? textoLlegada(llegada, formatoHora) : 'Sin estimación'}</strong>
+      </span></>
+    );
+  };
   // null si la base aún no tiene el conteo en el transbordo: se usa el flujo anterior.
   const vista = (conteosData ?? null) as VistaConteos | null;
   if (error || !data) {
@@ -123,6 +140,7 @@ export default async function PaginaCargaTransbordo({ params }: { params: Promis
               <p style={{ margin: '4px 0' }}>
                 {a.chofer} · {llamar(a.telefono)} · {tnCamion(a.toneladas)}
                 {a.ultima_senal && <><br /><span className="ayuda">Última señal: {formatoHora(a.ultima_senal)}{min !== null ? ` (hace ${min} min)` : ''}</span></>}
+                {lineaLlegada(a, 'al transbordo')}
               </p>
               {vista?.recepciones[a.id] ? (() => {
                 const r = vista.recepciones[a.id]!;
@@ -186,6 +204,7 @@ export default async function PaginaCargaTransbordo({ params }: { params: Promis
               </div>
               <p style={{ margin: '4px 0' }}>
                 {a.chofer} · {llamar(a.telefono)} · {tnCamion(a.toneladas)} · Precinto {a.precinto ?? '—'}
+                {lineaLlegada(a, c.ultimo_tramo > c.tramo ? 'al siguiente transbordo' : 'al destino')}
               </p>
               {faltan.length > 0 ? (
                 <p className="alerta">Falta subir: {faltan.map((t) => TIPO_DOCUMENTO[t]).join(' y ')}.</p>
