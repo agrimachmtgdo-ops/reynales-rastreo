@@ -64,7 +64,11 @@ select pg_temp.verificar((select count(*) = 1 and sum(kg) = 250 from public.even
 
 -- Cerrar con uid; el reintento con el mismo uid responde «ok» sin volver a cerrar.
 select gen_random_uuid() as u_cie \gset
-select public.cerrar_turno(:'ta', :'jefe', '2984', 'Todo normal', '[]', :'u_cie') as c1 \gset
+reset role;
+insert into public.etapas_planta (linea_id, orden, nombre) values (:'la', 1, 'Tolva 298') returning id as et \gset
+set role authenticated;
+select public.cerrar_turno(:'ta', :'jefe', '2984', 'Todo normal', '[]', :'u_cie',
+  jsonb_build_array(jsonb_build_object('etapa_id', :'et', 'kg', 300))) as c1 \gset
 reset role;
 select cerrado_en as cerrado1 from public.turnos_planta where id = :'ta' \gset
 set role authenticated;
@@ -77,9 +81,14 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.cerrar_turno('%
   = 'El turno ya está cerrado.', 'otro cierre (uid distinto) sigue rechazado');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.cerrar_turno('%s', '%s', '2984', null, '[]')$$, :'ta', :'jefe'))
   = 'El turno ya está cerrado.', 'sin uid se comporta como antes');
+-- Cierre en cola que llega tarde (otro uid) con otro «en proceso»: se rechaza sin tocar nada.
+select pg_temp.verificar(pg_temp.error_de(format($$select public.cerrar_turno('%s', '%s', '2984', null, '[]', '%s', '[{"etapa_id":"%s","kg":999}]')$$,
+  :'ta', :'jefe', gen_random_uuid(), :'et')) = 'El turno ya está cerrado.', 'cierre tardío de otro equipo: rechazado');
 reset role;
 select pg_temp.verificar((select cerrado_en = :'cerrado1' and cierre_uid = :'u_cie' and novedades = 'Todo normal' from public.turnos_planta where id = :'ta'),
   'el reintento no cambia la hora de cierre');
+select pg_temp.verificar((select count(*) = 1 and sum(kg) = 300 from public.en_proceso_turno where turno_id = :'ta' and momento = 'cierre'),
+  'el «en proceso al cerrar» se guardó con el cierre y el cierre tardío no lo reescribió');
 
 -- PIN equivocado: no cierra ni guarda el uid; luego cierra bien con el mismo uid.
 set role authenticated;
@@ -93,7 +102,8 @@ select pg_temp.verificar(public.cerrar_turno(:'tb', :'jefe', '2984', null, '[]',
 reset role;
 
 -- Permisos
-select pg_temp.verificar(not has_function_privilege('anon', 'public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid)', 'execute'), 'anon no cierra turnos');
-select pg_temp.verificar(has_function_privilege('authenticated', 'public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid)', 'execute'), 'el personal sí');
-select pg_temp.verificar(to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb)') is null, 'no queda la versión de 5 argumentos (evita ambigüedad)');
+select pg_temp.verificar(not has_function_privilege('anon', 'public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)', 'execute'), 'anon no cierra turnos');
+select pg_temp.verificar(has_function_privilege('authenticated', 'public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)', 'execute'), 'el personal sí');
+select pg_temp.verificar(to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb)') is null
+  and to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid)') is null, 'no quedan versiones anteriores (evita ambigüedad)');
 

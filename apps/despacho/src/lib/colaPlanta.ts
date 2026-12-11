@@ -19,8 +19,10 @@ export interface ItemCola {
   /** Lo que se muestra en «Lo registrado» mientras no se envía. */
   titulo: string;
   detalle: string;
-  /** La base lo rechazó (no es falta de señal): queda a la vista para que el jefe lo descarte. */
+  /** La base lo rechazó (no es falta de señal): queda a la vista para que el jefe lo descarte o lo reintente. */
   error?: string;
+  /** Falta o venció la firma del jefe: no es un error del registro; la tableta pide el PIN y lo vuelve a enviar. */
+  pidePin?: boolean;
 }
 
 /** Lo mínimo de localStorage (para probar sin navegador). */
@@ -55,8 +57,13 @@ export function agregarACola(items: ItemCola[], item: ItemCola): ItemCola[] {
 }
 
 export const quitarDeCola = (items: ItemCola[], uid: string) => items.filter((x) => x.evento.uid !== uid);
-export const marcarError = (items: ItemCola[], uid: string, error: string) =>
-  items.map((x) => (x.evento.uid === uid ? { ...x, error } : x));
+export const marcarError = (items: ItemCola[], uid: string, error: string, pidePin = false) =>
+  items.map((x) => (x.evento.uid === uid ? { ...x, error, pidePin: pidePin || undefined } : x));
+/** «Reintentar» (o PIN escrito de nuevo): el registro vuelve a esperar su envío, en el mismo lugar de la cola. */
+export const limpiarError = (items: ItemCola[], uid: string) =>
+  items.map((x) => (x.evento.uid === uid ? { ...x, error: undefined, pidePin: undefined } : x));
+/** Registros que necesitan el PIN del jefe para enviarse (envasado firmado o cierre). */
+export const necesitaPin = (x: ItemCola) => x.evento.tipo === 'cierre' || (x.evento.tipo === 'envasado' && x.evento.pide_pin === true);
 export const pendientesDe = (items: ItemCola[], turnoId: string) => items.filter((x) => x.turnoId === turnoId);
 
 const horaLaPaz = (iso: string) =>
@@ -90,13 +97,21 @@ export const esperandoSenal = (items: ItemCola[]) => items.filter((x) => !x.erro
 export const MENSAJE_CIERRE_CON_ERROR =
   'No se cerró: hay un registro anterior de este turno que no se guardó. Revíselo, descártelo y cierre de nuevo.';
 
-export type ResultadoEnvio = { ok: true } | { ok: false; mensaje: string };
+export type ResultadoEnvio = { ok: true } | { ok: false; mensaje: string; pidePin?: boolean; sinSesion?: boolean };
+
+/** ¿Falló por la sesión o el permiso (401, 42501, JWT, respuesta inesperada del servidor)? */
+export function esErrorDeSesion(e: unknown): boolean {
+  const m = e instanceof Error ? `${e.name} ${e.message}` : String(e);
+  return /\b401\b|42501|jwt|unauthori[sz]ed|unexpected response|respuesta inesperada|sesi[oó]n/i.test(m);
+}
+
+export interface ResultadoVaciar { enviados: number; sinSenal: boolean; sinSesion?: boolean }
 
 /** Lo que necesita vaciarCola (inyectado para probarlo sin navegador ni servidor). */
 export interface EnvioCola {
   leer(): ItemCola[];
   quitar(uid: string): void;
-  anotarError(uid: string, error: string): void;
+  anotarError(uid: string, error: string, pidePin?: boolean): void;
   /** Envía un registro. Lanza si no hay señal; responde ok:false si la base lo rechaza. */
   enviarUno(item: ItemCola): Promise<ResultadoEnvio>;
   enLinea(): boolean;
@@ -104,14 +119,14 @@ export interface EnvioCola {
   detener?(e: unknown): boolean;
 }
 
-let enCurso: Promise<{ enviados: number; sinSenal: boolean }> | null = null;
+let enCurso: Promise<ResultadoVaciar> | null = null;
 
 /**
  * Envía la cola en orden, cada registro UNA vez: si falta la señal se detiene y lo que queda espera
  * (el orden se conserva: un cierre nunca se adelanta a los registros anotados antes). Si ya hay un envío
  * en curso, devuelve ese mismo (dos llamadas a la vez no envían dos veces).
  */
-export function vaciarCola(d: EnvioCola): Promise<{ enviados: number; sinSenal: boolean }> {
+export function vaciarCola(d: EnvioCola): Promise<ResultadoVaciar> {
   if (enCurso) return enCurso;
   enCurso = (async () => {
     let enviados = 0;
@@ -126,11 +141,16 @@ export function vaciarCola(d: EnvioCola): Promise<{ enviados: number; sinSenal: 
       }
       try {
         const r = await d.enviarUno(item);
-        if (r.ok) { d.quitar(item.evento.uid); enviados += 1; } else d.anotarError(item.evento.uid, r.mensaje);
+        // Sin respuesta legible (la sesión venció y el servidor respondió otra cosa): se detiene sin marcar.
+        if (!r || typeof r !== 'object' || typeof r.ok !== 'boolean') return { enviados, sinSenal: false, sinSesion: true };
+        if (r.ok) { d.quitar(item.evento.uid); enviados += 1; continue; }
+        if (r.sinSesion) return { enviados, sinSenal: false, sinSesion: true };
+        d.anotarError(item.evento.uid, r.mensaje, !!r.pidePin);
       } catch (e) {
         if (esFaltaDeSenal(e, d.enLinea())) return { enviados, sinSenal: true };
         if (d.detener?.(e)) return { enviados, sinSenal: false };
-        d.anotarError(item.evento.uid, 'No se pudo enviar. Revise el registro.');
+        if (esErrorDeSesion(e)) return { enviados, sinSenal: false, sinSesion: true };
+        d.anotarError(item.evento.uid, 'No se pudo enviar. Revise el registro y pulse «Reintentar».');
       }
     }
     return { enviados, sinSenal: false };

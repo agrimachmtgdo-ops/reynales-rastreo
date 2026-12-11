@@ -9034,6 +9034,11 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .cob-sin-cuotas li { flex-direction: column; align-items: flex-start; }
 }
 
+/* C5 · PIN pedido de nuevo para un registro en cola */
+.pl-pin-cola { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.pl-pin-cola label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.pl-pin-cola input { width: 9em; font-size: 18px; letter-spacing: .2em; }
+
 /* C5 · Tableta y celular de planta (pantalla táctil): botones de al menos 48 px y la acción principal
    («Registrar», «Cerrar y firmar») de 60 px, para tocarlos con guantes o con la mano sucia. */
 @media (pointer: coarse) {
@@ -9042,6 +9047,8 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .tn-form .pl-chips button, .tn-form .pl-chips button.activo { min-height: 48px; }
   .tn-form .pl-lote-mano select, .tn-form .pl-firma-envasado select, .tn-form .pl-firma-envasado input { min-height: 48px; }
   .tn-form .enlace-cancelar { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; }
+  .tn-form .pl-casilla, .tn-form-cierre input { min-height: 48px; }
+  .pl-pin-cola input, .pl-pin-cola .boton, .pl-evento-cola .boton { min-height: 48px; }
   .tn-form .pl-teclado > .pl-boton-grande,
   .tn-form-cierre .pie-form .boton, .tn-form-cierre > .boton { min-height: 60px; font-size: 18px; padding: 0 26px; }
 /* Cobranzas R3 (diseño «Cobranzas - R3 …»): filtros, dos monedas, saldo que cuadra, abono, impreso y celular */

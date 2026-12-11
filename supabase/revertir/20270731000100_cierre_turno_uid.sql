@@ -1,5 +1,6 @@
 -- Reversión de 20270731000100_cierre_turno_uid: vuelve cerrar_turno de 5 argumentos y quita cierre_uid.
 -- El panel con C5 llama con p_uid: revertir junto con el PR (o antes de publicar el panel anterior).
+drop function if exists public.cerrar_turno(uuid, uuid, text, text, jsonb, uuid, jsonb);
 drop function if exists public.cerrar_turno(uuid, uuid, text, text, jsonb, uuid);
 CREATE OR REPLACE FUNCTION public.cerrar_turno(p_turno uuid, p_jefe uuid, p_pin text, p_novedades text, p_lecturas jsonb)
  RETURNS jsonb

@@ -1633,7 +1633,7 @@ echo "→ C5 · cierre del turno sin duplicar al reintentar"
 "${PSQL[@]}" -d "$DB" -f tests/298_cierre_turno_uid.sql
 echo "→ ida y vuelta de la reversión del cierre con identificador"
 "${PSQL[@]}" -d "$DB" -f revertir/20270731000100_cierre_turno_uid.sql
-"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb)') is not null and to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'cierre_uid')" | grep -qx t || { echo "FALLÓ: la reversión no restauró cerrar_turno"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb)') is not null and to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'cierre_uid')" | grep -qx t || { echo "FALLÓ: la reversión no restauró cerrar_turno"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
 # Clientes de cualquier país: aplicar, probar, la reversión se niega con un cliente de Colombia, revertir y reaplicar.
 echo "→ Clientes de cualquier país"

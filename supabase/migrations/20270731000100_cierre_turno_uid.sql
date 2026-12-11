@@ -9,8 +9,11 @@
 --
 -- Cambios:
 --  * turnos_planta.cierre_uid: identificador del envío que cerró el turno.
---  * cerrar_turno(…, p_uid uuid default null): si el turno ya se cerró con ese mismo
---    uid, responde «ok» sin volver a cerrar ni pedir el PIN. Sin uid funciona como antes.
+--  * cerrar_turno(…, p_uid uuid default null, p_en_proceso jsonb default null): si el turno ya se cerró
+--    con ese mismo uid, responde «ok» sin volver a cerrar ni pedir el PIN. Sin uid funciona como antes.
+--  * El «en proceso al cerrar» se guarda DENTRO del cierre (después de verificar el PIN y solo si el turno
+--    sigue abierto). Antes el panel lo guardaba aparte y antes de cerrar: un cierre en cola que llegaba
+--    tarde, con el turno ya cerrado por otro equipo, reescribía el «en proceso» de ese turno.
 --
 -- No modifica datos existentes.
 -- Reversión: supabase/revertir/20270731000100_cierre_turno_uid.sql
@@ -23,7 +26,10 @@ comment on column public.turnos_planta.cierre_uid is
 
 drop function if exists public.cerrar_turno(uuid, uuid, text, text, jsonb);
 
-create or replace function public.cerrar_turno(p_turno uuid, p_jefe uuid, p_pin text, p_novedades text, p_lecturas jsonb, p_uid uuid default null)
+drop function if exists public.cerrar_turno(uuid, uuid, text, text, jsonb, uuid);
+
+create or replace function public.cerrar_turno(p_turno uuid, p_jefe uuid, p_pin text, p_novedades text, p_lecturas jsonb,
+                                               p_uid uuid default null, p_en_proceso jsonb default null)
  returns jsonb
  language plpgsql
  security definer
@@ -55,6 +61,10 @@ begin
     return v_pin;
   end if;
 
+  -- Lo que queda dentro de la línea pasa como «en proceso al abrir» del turno siguiente (T1b).
+  if p_en_proceso is not null then
+    perform public.guardar_en_proceso(t.id, 'cierre', p_en_proceso);
+  end if;
   perform public.guardar_lecturas_turno(t.id, t.linea_id, 'cierre', p_lecturas);
   update public.turnos_planta
      set estado = 'cerrado', jefe_cierre_id = p_jefe, cerrado_en = now(),
@@ -64,5 +74,5 @@ begin
   return jsonb_build_object('estado', 'ok', 'turno_id', t.id);
 end $function$;
 
-revoke execute on function public.cerrar_turno(uuid, uuid, text, text, jsonb, uuid) from public, anon;
-grant execute on function public.cerrar_turno(uuid, uuid, text, text, jsonb, uuid) to authenticated;
+revoke execute on function public.cerrar_turno(uuid, uuid, text, text, jsonb, uuid, jsonb) from public, anon;
+grant execute on function public.cerrar_turno(uuid, uuid, text, text, jsonb, uuid, jsonb) to authenticated;
