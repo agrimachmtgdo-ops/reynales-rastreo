@@ -1,0 +1,123 @@
+# Seguridad de las funciones de la base (revisión del 11-dic-2026)
+
+Migración: `supabase/migrations/20270727000100_seguridad_funciones.sql`
+Reversión: `supabase/revertir/20270727000100_seguridad_funciones.sql`
+Prueba: `supabase/tests/294_seguridad_funciones.sql` (y `294_pre_permisos_produccion.sql`, que reproduce los permisos de producción en la base local)
+
+## Por qué
+
+La app del chofer entra con **inicio de sesión anónimo**: cualquiera puede conseguir una sesión con el rol `authenticated`.
+Por eso toda función `SECURITY DEFINER` que ese rol puede ejecutar tiene que revisar por dentro quién llama.
+
+En Supabase, toda función nueva del esquema `public` queda ejecutable por `anon` y `authenticated` con un permiso
+explícito (privilegio por defecto). Varias migraciones solo hicieron `revoke ... from public`, que en Supabase **no**
+quita ese permiso. La base de prueba local no tenía ese privilegio por defecto y por eso las pruebas no lo veían.
+
+## Cómo se revisó
+
+1. Lista real de producción (solo lectura): 513 funciones `SECURITY DEFINER` ejecutables por `authenticated`
+   (522 contando 9 disparadores, que no se pueden llamar directamente) y 14 ejecutables por `anon`.
+2. En una base local con todas las migraciones, cada una de las 513 se llamó con una **sesión anónima**
+   (`is_anonymous = true`) y datos reales de prueba. Resultado: 299 rechazaron con 42501, 55 con un mensaje de permiso
+   («Solo …», «No tiene acceso…») y 159 respondieron. Se leyó el código de esas 159.
+3. Para cada función sin validación se buscó quién la llama: el panel, la app del chofer, las funciones Edge,
+   otras funciones de la base (y si esas corren como dueño o como quien llama), políticas, vistas y restricciones.
+
+Criterio aplicado (el de la revisión):
+- **Solo se usa por dentro** → se quita EXECUTE a `public`, `anon` y `authenticated`. Las funciones que las llaman
+  son `SECURITY DEFINER` y corren como dueño, así que siguen funcionando.
+- **La llama el panel** → se añade al inicio la validación de rol (errcode 42501).
+- **Lectura de un ajuste o un permiso del propio usuario**, que además usan flujos del chofer, del operador de transbordo
+  o del cliente → se deja igual (ver la tabla 3).
+
+## 1 · Sin EXECUTE para la API (solo se usan por dentro)
+
+| Función | Qué exponía o hacía | Quién la usa |
+|---|---|---|
+| `wa_unir_por_contacto(uuid)` | **Escribía** en `wa_conversaciones` (unía chats a un cliente) | cliente_contacto_guardar, prospecto_contactos_al_cliente |
+| `tarea_a_cotizacion(uuid, timestamptz)` | **Escribía** en `cotizaciones` (próximo seguimiento) | tarea_guardar, tarea_hecha, tarea_posponer, tarea_cancelar |
+| `tarea_titulo_cotizacion(cotizaciones)` | Nombre de cualquier cliente | tarea_desde_cotizacion |
+| `tarea_responsable_valido(uuid)` | Si un usuario es comercial activo | tarea_guardar |
+| `mision_de_envio(uuid)` | Id de la misión de un envío | 14 funciones de Programa |
+| `transbordo_de_envio(uuid)` | Lugar de transbordo de un envío | pedir_camiones, resumen_programa… |
+| `ultimo_tramo_envio(uuid)` | Tramos de un envío | seguimiento_pedido_publico |
+| `saldo_silo(uuid)` | **Kilos en un silo** | conteo_silos, registrar_conteo_silo |
+| `descuento_tabla(uuid, text, numeric)` | Tabla de descuentos de recepción | registrar_recepcion, registrar_salida_recepcion |
+| `grado_recepcion(uuid, jsonb)` | Tabla de castigos de recepción | problemas_recepcion, registrar_salida_recepcion, alarmas |
+| `horas_bloqueo(uuid)` | Horas de bloqueo de un camión | eventos_transportistas |
+| `inspeccion_aprobada(uuid)` | Resultado de inspección | cerrar_carga y disparadores |
+| `estiba_cerrada(date, uuid)`, `estiba_pagada(date, uuid)` | Estado de pago de una cuadrilla | funciones de estiba |
+| `pago_estiba_json(date, uuid)`, `pagos_anulados_estiba(date, uuid)` | (ya filtraban por costos) | liquidacion_estiba |
+| `rojo_fenol_pendiente(uuid)` | Estado de un lote | registrar_rojo_fenol, requisitos_liberar |
+| `contrato_a_precio_lista(uuid)` | Si una cotización va a precio de lista | emitir_contrato |
+| `total_cotizacion(uuid)`, `precio_neto_cotizacion(uuid)` | (ya filtraban por precio; nadie las usa) | — |
+| `producto_plantilla(uuid)` | Producto base | funciones de calidad y COA |
+| `tolerancia_pedido(uuid)` | Tolerancia de un pedido | funciones de pedidos y programa |
+| `sumar_dias_habiles`, `es_dia_carga`, `unidades_por_tonelada`, `tipo_tarifa_valido`, `responsable_sugerido_novedad` | Cálculos | funciones de cotización, plazo, costos y novedades |
+| `wa_horario_texto`, `wa_fuera_horario_texto`, `wa_ausente`, `wa_responsable_actual`, `wa_suplente` | Horario y ausencias del equipo de WhatsApp | funciones de la bandeja |
+| `config_numero(text, numeric)` | **Cualquier ajuste numérico** de configuracion | diferencia_turno, turnos_plazo_registro |
+| `tolerancia_entrega_pct()`, `ajustes_cumplimiento()`, `alarmas_en_silencio(timestamptz)` | Ajustes | reportes, operador, alarmas |
+
+## 2 · Con validación de rol (las llama el panel)
+
+| Función | Validación nueva | Pantalla |
+|---|---|---|
+| `config_comercial(text)` | `es_personal()` (igual que la política de la tabla `configuracion`) | Cotizaciones, firmantes, fichas, COA |
+| `tara_habitual_placa(text, uuid)` | `lee_planta()` | Producción → Recepciones → salida |
+| `cotizacion_pedidos_activos(uuid)` | personal que puede ver los precios de esa cotización | Ficha de la cotización |
+| `siguiente_numero_proforma()` | `es_personal()` | Cotizaciones → configuración |
+| `sugerir_codigo_muestra()` | `es_personal()` | Almacén → ficha del camión |
+| `dias_anticipacion_camiones()` | `es_personal()` | Programa |
+| `wa_avisos_estado()` | `es_personal()` (devolvía ids del equipo y la configuración de avisos) | WhatsApp → Reglas |
+
+Las llamadas internas sin sesión de la API (tareas programadas, service_role, SQL Editor) no se bloquean
+(`es_llamada_interna()`).
+
+Política `contrato_reglas_leer`: de `true` a `es_personal()`.
+
+## 3 · Se dejan igual (y por qué)
+
+- **Permisos del propio usuario** (`es_personal`, `puede_*`, `tiene_perfil`, `ve_*`, `*_propio`, `wa_puede_*`, `mi_viaje`,
+  `mi_operador`…): responden sobre quien llama; las usan las políticas.
+- **Ya filtran por rol** y devuelven vacío o nulo a quien no tiene permiso (`cuotas_cxc`, `rutas_para_mapa`,
+  `politicas_panel`, `imagen_firma_*`, `tara_habitual`, `wa_equipo`…).
+- **Ajustes de sí/no o valores públicos** que también usan flujos del chofer, del operador de transbordo o del cliente
+  (validarlos rompería esos flujos): `cierre_fotos_obligatorias`, `inspeccion_obligatoria`, `estiba_cuadrilla_obligatoria`,
+  `lotes_bloquear_no_liberado`, `alarmas_fuera_oficina`, `tolerancia_transbordo_pct` (pantalla del operador),
+  `turnos_plazo_registro` (la usa una función que corre como quien llama), `parametros_eta` (promedios de viaje; la usan el
+  chofer al salir y el enlace del cliente), `tipo_cambio_usd` y `tipo_cambio_del_dia` (dato público del BCB),
+  `lugar_precio_habitual` (id de un lugar), `wa_turno_de` (ids del turno de WhatsApp; la usan disparadores de la bandeja),
+  `alarmas_vapid_publica` (clave pública por diseño).
+- **Del chofer** (validan el código de invitación o la sesión del teléfono): `activar_invitacion`, `estado_activacion`,
+  `chofer_puede_subir_entrega`.
+
+## 4 · Las 14 funciones que puede ejecutar `anon`
+
+| Función | Valida | Decisión |
+|---|---|---|
+| `seguimiento_publico`, `seguimiento_pedido_publico`, `seguimiento_eta_publico` | Enlace de 32 caracteres, activo y vigente | Se mantiene |
+| `seguimiento_documentos_resumen` | Enlace válido (`enlace_cliente_valido`) | Se mantiene |
+| `seguimiento_documentos_publico` | Enlace válido + PIN (5 intentos, bloqueo 15 min) | Se mantiene |
+| `pase_documento_vigente` | Ruta exacta con pase de 2 min y enlace activo | Se mantiene |
+| `contrato_por_enlace`, `contrato_pdf_por_enlace`, `firmar_contrato_cliente` | Enlace de 32 caracteres no anulado y vigente | Se mantiene |
+| `verificar_contrato` | Código de verificación del contrato (QR) | Se mantiene (pública por diseño) |
+| `enlace_app_chofer` | — (enlace de instalación de la app) | Se mantiene (pública por diseño) |
+| `resumen_programa` | Ya exigía `es_personal()` | **Se quita a anon** |
+| `generar_pin_enlace` | Ya exigía `puede_editar()` | **Se quita a anon** |
+| `tipos_cambio_anotar` | Es un disparador (no se puede llamar) | **Se quita a anon y authenticated** |
+
+## Cómo aplicar y revertir
+
+- Aplicar: SQL Editor → pegar `20270727000100_seguridad_funciones.sql` → Run. No toca datos.
+- Revertir: pegar `supabase/revertir/20270727000100_seguridad_funciones.sql` → Run. Vuelve exactamente a como estaba
+  (incluido lo inseguro).
+- Comprobar después de aplicar (debe dar 11 filas, todas públicas por enlace o código):
+  `select proname from pg_proc where pronamespace = 'public'::regnamespace and prosecdef and has_function_privilege('anon', oid, 'execute');`
+
+## Corrección 20270728000100 (wa_avisos_estado)
+Al aplicar 20270727000100 en producción, `wa_avisos_estado()` quedó sin el control de personal: su cuerpo
+estaba guardado con saltos de línea de Windows (`\r\n`) y el reemplazo solo buscaba `\n`. La migración
+`20270728000100_seguridad_wa_avisos.sql` acepta ambos saltos y se detiene con error si no logra agregar el control.
+- Aplicar: SQL Editor → pegar el archivo → Run.
+- Comprobar: `select position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) > 0;` debe dar `true`.
+- Revertir: `supabase/revertir/20270728000100_seguridad_wa_avisos.sql`.
