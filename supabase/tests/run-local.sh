@@ -13,6 +13,7 @@ PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 for f in migrations/*.sql; do
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
+  [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
   [[ "$f" == *20270202000100_rutas_encadenadas.sql ]] && continue
   [[ "$f" == *20270203000100_adopcion_piloto.sql ]] && continue
   # El catálogo de productos se aplica al final, junto con sus pruebas.
@@ -1614,4 +1615,12 @@ echo "→ ida y vuelta de la reversión de la seguridad de funciones"
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exigir_permiso(boolean,text)') is null and has_function_privilege('authenticated', 'public.wa_unir_por_contacto(uuid)', 'execute') and position('exigir_permiso' in pg_get_functiondef('public.config_comercial(text)'::regprocedure)) = 0 and position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0 and (select qual from pg_policies where policyname = 'contrato_reglas_leer') = 'true'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las funciones"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270727000100_seguridad_funciones.sql
 "${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql > /dev/null
+# C5 · cierre del turno con identificador (cola sin señal): aplicar, probar, revertir y reaplicar.
+echo "→ C5 · cierre del turno sin duplicar al reintentar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
+"${PSQL[@]}" -d "$DB" -f tests/298_cierre_turno_uid.sql
+echo "→ ida y vuelta de la reversión del cierre con identificador"
+"${PSQL[@]}" -d "$DB" -f revertir/20270731000100_cierre_turno_uid.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb)') is not null and to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'cierre_uid')" | grep -qx t || { echo "FALLÓ: la reversión no restauró cerrar_turno"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
 echo "✔ Todas las pruebas pasaron"

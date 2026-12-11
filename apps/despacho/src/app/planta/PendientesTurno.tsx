@@ -24,16 +24,17 @@ export function PendientesTurno({ turnoId }: { turnoId: string }) {
   );
 }
 
-/** Cerrar el turno solo sin eventos pendientes de enviar. */
+/**
+ * Cerrar el turno solo sin registros con error. C5: los que solo esperan señal ya no bloquean: el cierre
+ * se guarda en la cola detrás de ellos (CierreConCola).
+ */
 export function SinPendientes({ turnoId, children }: { turnoId: string; children: React.ReactNode }) {
-  const items = pendientesDe(useCola(), turnoId);
-  if (!items.length) return <>{children}</>;
-  const errores = items.filter((x) => x.error).length;
+  const errores = pendientesDe(useCola(), turnoId).filter((x) => x.error).length;
+  if (!errores) return <>{children}</>;
   return (
     <div role="alert" className="mensaje-error pl-bloqueo-cierre">
       <strong>No se puede cerrar todavía.</strong>{' '}
-      {items.length - errores > 0 && `Hay ${items.length - errores} evento${items.length - errores === 1 ? '' : 's'} sin enviar: se envían solos cuando vuelva la señal. `}
-      {errores > 0 && `Hay ${errores} con error: revíselos y descártelos en «Lo registrado». `}
+      {`Hay ${errores} registro${errores === 1 ? '' : 's'} con error: revíselo${errores === 1 ? '' : 's'} y descárte${errores === 1 ? 'lo' : 'los'} en «Lo registrado». `}
       <Link href={`/planta/${turnoId}`}>Volver al turno</Link>
     </div>
   );

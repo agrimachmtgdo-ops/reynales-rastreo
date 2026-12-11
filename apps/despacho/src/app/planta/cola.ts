@@ -21,6 +21,7 @@ export function encolar(item: ItemCola): boolean {
 }
 export function sacarDeCola(uid: string) {
   guardarCola(almacen(), quitarDeCola(leerCola(almacen()), uid));
+  olvidarPin(uid);
   avisar();
 }
 export function anotarError(uid: string, error: string) {
@@ -55,3 +56,9 @@ function suscribir(cambio: () => void) {
 export function useCola(): ItemCola[] {
   return useSyncExternalStore(suscribir, instantanea, () => VACIA);
 }
+
+// C5 · PIN del jefe para un registro en cola: solo en la memoria de la pantalla, nunca en la tableta.
+const pines = new Map<string, string>();
+export const guardarPin = (uid: string, pin: string) => { if (pin) pines.set(uid, pin); };
+export const pinDe = (uid: string) => pines.get(uid) ?? '';
+export const olvidarPin = (uid: string) => { pines.delete(uid); };

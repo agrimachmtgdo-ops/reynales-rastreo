@@ -58,8 +58,12 @@ export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormDa
   redirect(`/planta/${r.turno_id}`);
 }
 
-/** Cierra y entrega el turno: lecturas finales, novedades y firma del jefe que cierra. */
-export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+/**
+ * Cierra y entrega el turno: lecturas finales, novedades y firma del jefe que cierra.
+ * C5: lleva el identificador del envío (`uid`) que genera la pantalla; si la respuesta se pierde y se
+ * reintenta (o lo envía la cola al volver la señal), la base no lo registra dos veces.
+ */
+async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultado> {
   const { lecturas, error: errLectura } = leerLecturas(f);
   if (errLectura) return { ok: false, mensaje: 'Escriba la lectura final del medidor (solo números).', campo: errLectura.campo, errorCampo: 'Revise la lectura.' };
   const novedades = texto(f, 'novedades');
@@ -68,15 +72,22 @@ export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormD
   if (proceso.error) return { ok: false, mensaje: 'Escriba los kg en proceso como número (de 0 a 100.000).', campo: proceso.error.campo, errorCampo: 'Revise los kg.' };
   const fir = firma(f);
   if ('ok' in fir) return fir;
+  const uid = texto(f, 'uid');
+  if (uid && !/^[0-9a-f-]{36}$/i.test(uid)) return { ok: false, mensaje: 'Falta el identificador del cierre. Recargue la pantalla.' };
 
   const supabase = await crearClienteServidor();
+  // Reintento de un cierre que ya llegó: no se vuelve a guardar nada.
+  if (uid) {
+    const { data: previo } = await supabase.from('turnos_planta').select('cierre_uid').eq('id', turnoId).maybeSingle();
+    if ((previo as { cierre_uid?: string | null } | null)?.cierre_uid === uid) return { ok: true, mensaje: 'Turno cerrado.' };
+  }
   // T1b: lo que queda dentro de la línea pasa como «en proceso al abrir» del turno siguiente.
   if (proceso.anotado) {
     const { error: errProceso } = await supabase.rpc('guardar_en_proceso', { p_turno: turnoId, p_momento: 'cierre', p_items: proceso.items });
     if (errProceso) return errorBase(errProceso);
   }
   const { data, error } = await supabase.rpc('cerrar_turno', {
-    p_turno: turnoId, p_jefe: fir.jefe, p_pin: fir.pin, p_novedades: novedades, p_lecturas: lecturas,
+    p_turno: turnoId, p_jefe: fir.jefe, p_pin: fir.pin, p_novedades: novedades, p_lecturas: lecturas, p_uid: uid || null,
   });
   if (error) return errorBase(error);
   const r = data as RespuestaPin;
@@ -84,7 +95,21 @@ export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormD
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
   revalidatePath('/planta');
   revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Turno cerrado.' };
+}
+
+export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const r = await cerrarTurnoNucleo(turnoId, f);
+  if (!r.ok) return r;
   redirect(`/planta?cerrado=${turnoId}`);
+}
+
+/** C5 · El cierre que quedó en la cola de la tableta (sin señal): los mismos datos, sin saltar de pantalla. */
+export async function cerrarTurnoEnCola(turnoId: string, entradas: [string, string][], pin: string): Promise<Resultado> {
+  const f = new FormData();
+  for (const [k, v] of entradas) if (k !== 'pin') f.append(k, v);
+  f.set('pin', pin);
+  return cerrarTurnoNucleo(turnoId, f);
 }
 
 /** Producto en proceso al abrir (T1b): reemplaza lo que dejó el turno anterior. */

@@ -9033,3 +9033,15 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .cob-cuadre { grid-column: span 2; }
   .cob-sin-cuotas li { flex-direction: column; align-items: flex-start; }
 }
+
+/* C5 · Tableta y celular de planta (pantalla táctil): botones de al menos 48 px y la acción principal
+   («Registrar», «Cerrar y firmar») de 60 px, para tocarlos con guantes o con la mano sucia. */
+@media (pointer: coarse) {
+  .tn-form button, .tn-form .boton, .tn-form select, .tn-form .enlace-cancelar,
+  .tn-form-cierre button, .tn-form-cierre .boton, .tn-form-cierre select { min-height: 48px; }
+  .tn-form .pl-chips button, .tn-form .pl-chips button.activo { min-height: 48px; }
+  .tn-form .pl-lote-mano select, .tn-form .pl-firma-envasado select, .tn-form .pl-firma-envasado input { min-height: 48px; }
+  .tn-form .enlace-cancelar { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; }
+  .tn-form .pl-teclado > .pl-boton-grande,
+  .tn-form-cierre .pie-form .boton, .tn-form-cierre > .boton { min-height: 60px; font-size: 18px; padding: 0 26px; }
+}
