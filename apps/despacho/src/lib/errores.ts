@@ -18,3 +18,22 @@ export function mensajeError(error: { code?: string; message?: string } | null |
 
 /** Mensaje cuando un cambio no tocó ninguna fila (las reglas de acceso lo ignoraron sin error). */
 export const SIN_PERMISO_CAMBIO = 'No se guardó: no tiene permiso para cambiar estos datos.';
+
+/**
+ * Error de lectura de la base. Se lanza para que la página muestre la pantalla de error (error.tsx)
+ * en vez de un «no existe» o una lista vacía engañosa cuando en realidad la consulta falló.
+ */
+export class ErrorConsulta extends Error {
+  readonly codigo?: string;
+  constructor(que: string, error: { code?: string; message?: string }) {
+    super(`No se pudo leer ${que}: ${error.message ?? 'error desconocido'}`);
+    this.name = 'ErrorConsulta';
+    this.codigo = error.code;
+  }
+}
+
+/** Devuelve los datos de una consulta o lanza ErrorConsulta si la consulta falló. */
+export function datosOError<T>(resultado: { data: T; error: { code?: string; message?: string } | null }, que: string): T {
+  if (resultado.error) throw new ErrorConsulta(que, resultado.error);
+  return resultado.data;
+}
