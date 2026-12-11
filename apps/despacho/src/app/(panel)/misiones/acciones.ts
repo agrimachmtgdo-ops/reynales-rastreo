@@ -74,7 +74,9 @@ async function avisoOcupado(f: FormData): Promise<Resultado | null> {
   const vehiculo = texto(f, 'vehiculo_id');
   if (!conductor || !vehiculo) return null;
   const supabase = await crearClienteServidor();
-  const { data } = await supabase.rpc('viajes_activos_de', { p_conductor: conductor, p_vehiculo: vehiculo });
+  const { data, error } = await supabase.rpc('viajes_activos_de', { p_conductor: conductor, p_vehiculo: vehiculo });
+  // Si no se pudo revisar, no se deja pasar en silencio: se pide reintentar.
+  if (error) return { ok: false, mensaje: `No se pudo revisar si el chofer o el camión ya están en otro viaje. ${mensajeError(error, 'Intente de nuevo.')}` };
   const lista = (data ?? []) as { mision_codigo: string; placa: string; chofer: string; por_chofer: boolean; por_vehiculo: boolean }[];
   if (lista.length === 0) return null;
   const detalle = lista
@@ -94,8 +96,9 @@ async function avisoFacturaRepetida(f: FormData): Promise<Resultado | null> {
   const factura = texto(f, 'factura');
   if (!factura || f.get('factura_igual') === 'on') return null;
   const supabase = await crearClienteServidor();
-  const { data } = await supabase.from('misiones').select('codigo')
+  const { data, error } = await supabase.from('misiones').select('codigo')
     .ilike('factura', factura.replace(/[%_\\]/g, (c) => `\\${c}`)).neq('etapa', 'cancelado').limit(3);
+  if (error) return { ok: false, mensaje: `No se pudo revisar si la factura ya está en otra misión. ${mensajeError(error, 'Intente de nuevo.')}` };
   const codigos = (data ?? []).map((m) => m.codigo as string);
   if (codigos.length === 0) return null;
   return {

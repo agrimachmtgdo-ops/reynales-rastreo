@@ -8,7 +8,7 @@ type Contacto = { id: string; nombre: string; cargo: string | null; telefono: st
 const ORIGEN: Record<string, string> = { catalogo: 'del catálogo', prospecto: 'del prospecto', whatsapp: 'desde WhatsApp', manual: '' };
 
 /** Contactos del cliente (W3b), al editar un cliente en Catálogos. Sin la migración W3b no se muestra. */
-export default async function ContactosCliente({ clienteId }: { clienteId: string }) {
+export default async function ContactosCliente({ clienteId, pais }: { clienteId: string; pais?: string | null }) {
   const supabase = await crearClienteServidor();
   const [{ data, error }, { data: puede }] = await Promise.all([
     supabase.from('clientes_contactos').select('id, nombre, cargo, telefono, correo, principal, origen').eq('cliente_id', clienteId)
@@ -50,7 +50,7 @@ export default async function ContactosCliente({ clienteId }: { clienteId: strin
               <label>Cargo<input name="cargo" maxLength={60} /></label>
             </div>
             <div className="pros-renglon">
-              <CampoTelefonoContacto />
+              <CampoTelefonoContacto pais={pais} />
               <label className="ancho">Correo<input name="correo" type="email" maxLength={120} /></label>
             </div>
             <label className="pros-check"><input type="checkbox" name="principal" value="si" /> Contacto principal</label>

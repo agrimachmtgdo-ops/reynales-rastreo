@@ -8,7 +8,8 @@
 
 export type TelefonoContacto = { ok: true; digitos: string } | { ok: false; mensaje: string } | { ok: null };
 
-const CODIGOS = ['591', '51', '56'];
+// Códigos de país que se separan al mostrar el número (los de clientes frecuentes). Son prefijos que no se pisan entre sí.
+const CODIGOS = ['591', '593', '595', '598', '51', '52', '54', '55', '56', '57', '58'];
 
 export function normalizarTelefonoContacto(texto: string | null | undefined): TelefonoContacto {
   const t = (texto ?? '').trim();
