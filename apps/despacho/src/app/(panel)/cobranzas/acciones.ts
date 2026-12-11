@@ -158,3 +158,37 @@ export async function resolverAjuste(id: string, aprobar: boolean, _: Resultado 
   refrescar();
   return { ok: true, mensaje: aprobar ? 'Ajuste aprobado.' : 'Ajuste rechazado.' };
 }
+
+/** R2 · Genera las cuotas de un pedido ya confirmado según sus términos. */
+export async function generarCuotas(pedido: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('generar_cuotas_pedido', { p_pedido: pedido });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  refrescar();
+  return { ok: true, mensaje: `${data} cuota${data === 1 ? '' : 's'} generada${data === 1 ? '' : 's'}.` };
+}
+
+/** R2 · Une un saldo inicial (factura de antes del sistema) a la cuota de su pedido, sin cobrar dos veces. */
+export async function unirSaldoInicial(saldo: string, pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const numero = texto(f, 'numero');
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('unir_saldo_inicial', { p_saldo: saldo, p_pedido: pedido, p_numero: numero ? Number(numero) : null });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  refrescar();
+  return { ok: true, mensaje: 'Saldo inicial unido a la cuota del pedido.' };
+}
+
+export interface CuotaEditada {
+  numero: number; toneladas: number | null; monto: number; termino: string; vence_regla: string;
+  vence_dias: number | null; vence_hecho: string | null; vence_el: string | null; nota: string | null;
+}
+
+/** R2 · Guarda las cuotas del pedido (deben cuadrar con lo que vale el pedido; lo valida la base). */
+export async function guardarCuotas(pedido: string, cuotas: CuotaEditada[]): Promise<Resultado> {
+  if (!cuotas.length) return { ok: false, mensaje: 'Indique al menos una cuota.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_cuotas_pedido', { p_pedido: pedido, p_cuotas: cuotas });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  refrescar();
+  return { ok: true, mensaje: 'Cuotas guardadas.' };
+}

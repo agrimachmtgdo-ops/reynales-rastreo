@@ -262,3 +262,15 @@ export function cartera(cuotas: CuotaCxc[], hoy: string): FilaCartera[] {
   }
   return [...m.values()].sort((a, b) => b.vencido - a.vencido || b.saldo - a.saldo);
 }
+
+/**
+ * R2 · Cuadre del editor de cuotas: las cuotas deben sumar lo que vale el pedido menos los ajustes
+ * (aprobados o propuestos) de las cuotas que se conservan. Igual que guardar_cuotas_pedido en la base.
+ */
+export function cuadreCuotas(valorPedido: number, ajustesPorNumero: Map<number, number>, filas: { numero: number; monto: number }[]) {
+  const ajustes = filas.reduce((s, f) => s + (ajustesPorNumero.get(f.numero) ?? 0), 0);
+  const objetivo = redondear(valorPedido - ajustes);
+  const suma = redondear(filas.reduce((s, f) => s + (Number.isFinite(f.monto) ? f.monto : 0), 0));
+  const diferencia = redondear(objetivo - suma);
+  return { objetivo, suma, diferencia, cuadra: Math.abs(diferencia) <= 0.01 };
+}

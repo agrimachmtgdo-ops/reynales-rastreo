@@ -13,7 +13,8 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import { Req } from '@/componentes/Obligatorio';
 import {
-  anularAbono, aplicarSaldoAbono, cargarSaldoInicial, confirmarAbono, proponerAjuste, registrarFactura, resolverAjuste,
+  anularAbono, aplicarSaldoAbono, cargarSaldoInicial, confirmarAbono, generarCuotas, proponerAjuste, registrarFactura, resolverAjuste,
+  unirSaldoInicial,
 } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -34,12 +35,18 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
   }
   const ver: Ver = sp.ver === 'abonos' || sp.ver === 'cartera' ? sp.ver : 'estados';
   const hoy = hoyLaPaz();
-  const [{ data: cli }, { data: ctas }, { data: tcData }, todo] = await Promise.all([
+  const [{ data: cli }, { data: ctas }, { data: tcData }, todo, { data: sinCuotasData }] = await Promise.all([
     supabase.from('clientes').select('id, razon_social, nit_ruc, pais').order('razon_social'),
     supabase.from('cuentas_bancarias').select('id, banco, moneda, ultimos4'),
     supabase.rpc('estado_tipo_cambio'),
     leerCuentaCliente(supabase, null),
+    supabase.rpc('pedidos_sin_cuotas'),
   ]);
+  // R2 · pedidos activos sin cuotas (solo quien lleva las cuentas; sin la migración R2 queda vacío).
+  const sinCuotas = (sinCuotasData ?? []) as {
+    pedido_id: string; codigo: string; cliente: string; toneladas: number; precio_t: number | null; moneda: 'USD' | 'BOB' | null;
+    terminos_pago: string | null; total: number | null; saldo_id: string | null; saldo_factura: string | null; saldo_monto: number | null; saldo_coincide: boolean;
+  }[];
   if (todo.error) {
     return <section className="tarjeta"><h1>Cobranzas</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de Cobranzas (20270723000100_cobranzas_c1a.sql).</div></section>;
   }
@@ -79,6 +86,36 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
         <Link href="/cobranzas?ver=cartera" aria-current={ver === 'cartera' ? 'page' : undefined}>Cartera</Link>
       </nav>
       {sp.guardado && <p role="status" className="mensaje-ok no-imprimir">Abono guardado.</p>}
+
+      {sinCuotas.length > 0 && (
+        <section className="tarjeta cob-sin-cuotas no-imprimir" aria-labelledby="titulo-sin-cuotas">
+          <h2 id="titulo-sin-cuotas">{sinCuotas.length} pedido{sinCuotas.length === 1 ? '' : 's'} activo{sinCuotas.length === 1 ? '' : 's'} sin cuotas de cobro</h2>
+          <ul>
+            {sinCuotas.map((p) => (
+              <li key={p.pedido_id}>
+                <div>
+                  <Link href={`/pedidos/${p.pedido_id}`}><strong>{p.codigo}</strong></Link>
+                  <small>
+                    {[p.cliente, `${Number(p.toneladas).toLocaleString('es-BO')} t`,
+                      p.precio_t != null && p.moneda ? `× ${cifra(p.precio_t)} = ${monto(Number(p.total), p.moneda)}` : 'sin precio',
+                      p.terminos_pago ? ({ anticipado: 'Anticipado', anticipo_y_saldo: 'Anticipo y saldo', credito: 'Crédito', contra_documentos: 'Contra documentos' } as Record<string, string>)[p.terminos_pago] ?? p.terminos_pago : null,
+                      p.saldo_factura ? `saldo inicial fac. ${p.saldo_factura}${p.saldo_coincide ? ' (coincide)' : ''}` : null].filter(Boolean).join(' · ')}
+                  </small>
+                </div>
+                {p.precio_t == null ? (
+                  <span className="cob-falta">Falta precio (comercial)</span>
+                ) : p.saldo_id && p.saldo_coincide ? (
+                  <FormularioAccion accion={unirSaldoInicial.bind(null, p.saldo_id, p.pedido_id)} boton="Unir saldo inicial" claseBoton="boton boton-chico"
+                    confirmar={`¿Unir la factura ${p.saldo_factura} al pedido ${p.codigo}? Se generan sus cuotas y el saldo inicial queda unido a la que vale lo mismo.`}><span /></FormularioAccion>
+                ) : (
+                  <FormularioAccion accion={generarCuotas.bind(null, p.pedido_id)} boton="Generar cuotas" claseBoton="boton secundario boton-chico"
+                    confirmar={`¿Generar las cuotas de ${p.codigo} según sus términos?`}><span /></FormularioAccion>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {permisos.apruebaCobranzas && ajustesPendientes.length > 0 && (
         <section className="tarjeta cob-ajustes-pendientes no-imprimir" aria-labelledby="titulo-ajustes">

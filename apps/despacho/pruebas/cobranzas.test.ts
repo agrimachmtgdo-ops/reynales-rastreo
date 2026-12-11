@@ -115,3 +115,12 @@ test('R1: el disponible de un abono descuenta sin redondear cada línea (sin fug
   const disp = disponibleAbonos([B({ id: 'u', moneda: 'USD', monto: 10, tipo_cambio: 6.96 })], apps, [cuotaBs]);
   assert.equal(disp.get('u'), 0);
 });
+
+test('R2: el editor cuadra con el valor del pedido menos los ajustes de las cuotas que siguen', async () => {
+  const { cuadreCuotas } = await import('../src/lib/cobranzas.ts');
+  const aj = new Map([[1, 450]]);
+  assert.equal(cuadreCuotas(81000, aj, [{ numero: 1, monto: 48330 }, { numero: 2, monto: 32220 }]).cuadra, true);
+  const r = cuadreCuotas(80550, new Map(), [{ numero: 1, monto: 70000 }]);
+  assert.equal(r.cuadra, false);
+  assert.equal(r.diferencia, 10550);
+});

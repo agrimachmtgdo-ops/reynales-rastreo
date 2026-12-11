@@ -4,6 +4,8 @@ import { leerCuotas } from '@/lib/cobranzasServidor';
 import { formatoFecha } from '@/lib/pedidos';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { estadoCuota, monto, SEMAFORO, TERMINOS, type Semaforo } from '@/lib/cobranzas';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { generarCuotas, unirSaldoInicial } from '@/app/(panel)/cobranzas/acciones';
 
 /**
  * Cobranzas C1b · tarjeta «Pagos» de la ficha del pedido. Quien ve las cuentas del cliente ve las cuotas con su saldo;
@@ -25,8 +27,29 @@ export default async function PagosPedido({ pedido, cliente }: { pedido: string;
       </section>
     );
   }
-  const { data } = await supabase.rpc('cuotas_cxc', { p_cliente: null, p_pedido: pedido });
+  const [{ data }, { data: delCliente }, { data: gestiona }, { data: cond }] = await Promise.all([
+    supabase.rpc('cuotas_cxc', { p_cliente: null, p_pedido: pedido }),
+    supabase.rpc('cuotas_cxc', { p_cliente: cliente, p_pedido: null }),
+    supabase.rpc('gestiona_cobranzas'),
+    supabase.from('condiciones_pedido').select('precio_t').eq('pedido_id', pedido).maybeSingle(),
+  ]);
   const cuotas = leerCuotas(data);
+  // R2 · facturas de antes del sistema de este cliente que aún no están unidas a un pedido.
+  const saldosSueltos = gestiona ? leerCuotas(delCliente).filter((q) => q.origen === 'saldo_inicial' && !q.pedido_id) : [];
+  const sinPrecio = !cond;
+  const unir = saldosSueltos.length > 0 && (
+    <div className="cob-unir-saldo">
+      <strong>Saldos iniciales de este cliente sin pedido</strong>
+      <small>Si la factura corresponde a este pedido, únala a su cuota para no cobrar dos veces.</small>
+      {saldosSueltos.map((s) => (
+        <FormularioAccion key={s.id} accion={unirSaldoInicial.bind(null, s.id, pedido)} boton={`Unir factura ${s.factura_numero ?? ''} a este pedido`}
+          claseBoton="boton boton-chico" clase="cob-unir-fila"
+          confirmar={`¿Unir la factura ${s.factura_numero ?? ''} (${monto(s.monto, s.moneda)}) a la cuota del pedido que vale lo mismo? El saldo inicial queda anulado y sus pagos pasan a la cuota.`}>
+          <span>Factura {s.factura_numero} · {monto(s.monto, s.moneda)}{s.vence_el ? ` · vence ${formatoFecha(s.vence_el)}` : ''}</span>
+        </FormularioAccion>
+      ))}
+    </div>
+  );
   const hoy = hoyLaPaz();
   const total = cuotas.reduce((s, q) => s + q.monto + q.ajustes, 0);
   const pagado = cuotas.reduce((s, q) => s + q.pagado, 0);
@@ -39,7 +62,17 @@ export default async function PagosPedido({ pedido, cliente }: { pedido: string;
         <span className={semaforo.clase}>{semaforo.texto}</span>
       </div>
       {!cuotas.length ? (
-        <p className="ayuda">Sin cuotas de cobro. Se crean al confirmar el pedido con sus condiciones comerciales; una factura de antes del sistema se carga como saldo inicial en <Link href={`/cobranzas?cliente=${cliente}`}>Cobranzas</Link>.</p>
+        <>
+          {sinPrecio
+            ? <p className="mensaje-error">Este pedido no tiene precio cargado: no se pueden generar cuotas. El comercial debe cargar las condiciones comerciales.</p>
+            : <p className="ayuda">Sin cuotas de cobro todavía.</p>}
+          {gestiona && !sinPrecio && !saldosSueltos.length && (
+            <FormularioAccion accion={generarCuotas.bind(null, pedido)} boton="Generar cuotas según los términos" claseBoton="boton boton-chico"
+              confirmar="¿Generar las cuotas de este pedido según sus términos de pago?"><span /></FormularioAccion>
+          )}
+          {unir}
+          {!gestiona && <p className="ayuda">Una factura de antes del sistema se carga como saldo inicial en <Link href={`/cobranzas?cliente=${cliente}`}>Cobranzas</Link>.</p>}
+        </>
       ) : (
         <>
           <div className="cob-barra" role="img" aria-label={`Pagado ${pct} %`}><span style={{ width: `${pct}%` }} /></div>
@@ -53,7 +86,11 @@ export default async function PagosPedido({ pedido, cliente }: { pedido: string;
               </div>
             );
           })}
-          <p><Link href={`/cobranzas?cliente=${cliente}`}>Ver estado de cuenta del cliente</Link></p>
+          {unir}
+          <p className="cob-acciones">
+            {gestiona && <Link className="boton secundario boton-chico" href={`/cobranzas/pedido/${pedido}`}>Dividir o corregir cuotas</Link>}
+            <Link href={`/cobranzas?cliente=${cliente}`}>Ver estado de cuenta del cliente</Link>
+          </p>
         </>
       )}
     </section>
