@@ -9046,3 +9046,82 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .cob-cuadre { grid-column: span 2; }
   .cob-sin-cuotas li { flex-direction: column; align-items: flex-start; }
 }
+
+/* Cobranzas R3 (diseño «Cobranzas - R3 …»): filtros, dos monedas, saldo que cuadra, abono, impreso y celular */
+.cob-cliente { flex-direction: column; align-items: stretch; }
+.cob-cliente-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
+.cob-boton-cliente { border-color: #00963f; color: #00963f; }
+.cob-filtros { display: flex; align-items: flex-end; gap: 12px 16px; flex-wrap: wrap; }
+.cob-filtros label { margin: 0; min-width: 160px; }
+.cob-filtros label:first-child { min-width: 260px; }
+.cob-monedas { align-self: flex-start; }
+.cob-fila-anterior td { background: #f8faf9; color: #5f6b66; }
+.cob-fila-por-confirmar td { background: #fffdf5; }
+.cob-fila-por-confirmar strong { color: #5f6b66; font-weight: 600; }
+.cob-fila-por-confirmar .sub-celda { color: #5a371b; }
+.cob-tenue { color: #8a948f; }
+.cob-franja-aplicar { display: flex; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; background: #e6f4ec; border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; }
+.cob-franja-aplicar strong { color: #00963f; }
+.cob-franja-aplicar strong.error { color: #b42318; }
+.cob-cuotas-aplicar li { grid-template-columns: minmax(0, 1fr) 170px 110px; }
+.cob-aplicar-monto { display: flex; flex-direction: column; gap: 4px; }
+.cob-aplicar-monto label { margin: 0; }
+.cob-aplicar-monto .enlace-boton { align-self: flex-start; font-size: 13px; color: #00963f; font-weight: 700; min-height: 32px; }
+.cob-queda { text-align: right; }
+.cob-queda strong { color: #5a371b; }
+.cob-aviso-tc { border: 1px solid #e2a900; background: #fff8e1; color: #5a371b; border-radius: 8px; padding: 10px 14px; font-size: 14px; }
+
+/* Estado de cuenta para el cliente (hoja A4) */
+.cob-impreso-pagina { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.cob-impreso-barra { display: flex; gap: 8px; justify-content: flex-end; width: 100%; max-width: 794px; }
+.cob-hoja { width: 100%; max-width: 794px; background: #fff; border: 1px solid #e3e8e5; box-shadow: 0 4px 16px rgba(16, 40, 30, .08); padding: 40px 48px; display: flex; flex-direction: column; gap: 22px; color: #1f2a25; }
+.cob-membrete { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 4px solid #e2a900; padding-bottom: 14px; }
+.cob-membrete-empresa { display: flex; gap: 12px; align-items: center; }
+.cob-membrete-empresa strong { display: block; color: #5a371b; font-size: 18px; }
+.cob-membrete-empresa small, .cob-membrete-titulo small { color: #5f6b66; font-size: 12px; }
+.cob-logo { width: 48px; height: 48px; border-radius: 8px; background: #00963f; color: #fff; font-weight: 800; font-size: 24px; display: flex; align-items: center; justify-content: center; flex: none; }
+.cob-membrete-titulo { text-align: right; }
+.cob-membrete-titulo h1 { margin: 0; font-size: 24px; color: #1f2a25; }
+.cob-hoja-datos { display: flex; justify-content: space-between; gap: 16px; }
+.cob-hoja-datos > div { display: flex; flex-direction: column; gap: 2px; }
+.cob-hoja-datos .derecha { text-align: right; }
+.cob-hoja-datos span, .cob-hoja-cuentas > span { font-size: 12px; font-weight: 700; color: #5f6b66; letter-spacing: .04em; }
+.cob-hoja-datos small { font-size: 13px; }
+.cob-hoja-tabla { width: 100%; border-collapse: collapse; font-size: 13px; border: 1px solid #e3e8e5; }
+.cob-hoja-tabla th { background: #e6f4ec; color: #00963f; text-align: left; padding: 8px 10px; }
+.cob-hoja-tabla td { padding: 8px 10px; border-top: 1px solid #e3e8e5; }
+.cob-hoja-tabla .num { text-align: right; white-space: nowrap; }
+.cob-hoja-tabla tfoot th, .cob-hoja-tabla tfoot td { background: #f8faf9; color: #1f2a25; }
+.cob-hoja-resumen { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.cob-hoja-saldo { background: #00963f; color: #fff; border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; }
+.cob-hoja-saldo strong { font-size: 22px; }
+.cob-hoja-saldo small, .cob-hoja-saldo span { font-size: 12px; }
+.cob-hoja-verificacion { border: 1px solid #e3e8e5; border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.cob-hoja-verificacion span { font-weight: 700; }
+.cob-hoja-verificacion small { color: #5f6b66; }
+.cob-hoja-cuentas { background: #f8faf9; border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.cob-hoja-cuentas .tenue { color: #5f6b66; }
+.cob-hoja-pie { border-top: 1px solid #e3e8e5; padding-top: 10px; color: #5f6b66; }
+@media print {
+  .cob-impreso-pagina { display: block; }
+  .cob-hoja { box-shadow: none; border: 0; padding: 0; max-width: none; }
+  .cob-hoja-saldo, .cob-hoja-tabla th, .cob-logo { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .cob-hoja-tabla tr { break-inside: avoid; }
+}
+
+/* Celular: campos de 16 px (el iPhone no hace zoom) y toques de 44 px o más */
+@media (max-width: 640px) {
+  .pagina-cobranzas input, .pagina-cobranzas select, .pagina-cobranzas textarea { font-size: 16px; min-height: 44px; }
+  .pagina-cobranzas .boton, .pagina-cobranzas summary, .pagina-cobranzas .segmento-estado a { min-height: 44px; display: inline-flex; align-items: center; }
+  .pagina-cobranzas .pestanas-pedidos a { min-height: 44px; display: inline-flex; align-items: center; }
+  .cob-filtros, .cob-filtros label, .cob-filtros label:first-child { width: 100%; min-width: 0; }
+  .cob-monedas { width: 100%; }
+  .cob-monedas a { flex: 1; justify-content: center; }
+  .cob-cuotas-aplicar li { grid-template-columns: 1fr 1fr; }
+  .cob-cuotas-aplicar li > div:first-child { grid-column: 1 / -1; }
+  .cob-aplicar-monto { grid-column: auto; }
+  .cob-hoja { padding: 20px; }
+  .cob-hoja-resumen, .cob-hoja-datos { grid-template-columns: 1fr; flex-direction: column; }
+  .cob-hoja-datos .derecha, .cob-membrete-titulo { text-align: left; }
+  .cob-membrete { flex-direction: column; }
+}

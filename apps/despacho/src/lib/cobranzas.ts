@@ -16,6 +16,8 @@ export interface CuotaCxc {
   termino: string; vence_regla: string; vence_dias: number | null; vence_hecho: string | null; vence_el: string | null;
   factura_numero: string | null; factura_fecha: string | null; nota: string | null;
   estado: EstadoCuota; dias_vencida: number | null;
+  /** Fecha de alta de la cuota (AAAA-MM-DD): fecha del cargo mientras no haya factura. */
+  creado_el?: string | null;
 }
 
 export interface AbonoCxc {
@@ -46,8 +48,11 @@ export const MEDIOS_ABONO = [
 ] as const;
 
 export const ESTADO_ABONO: Record<EstadoAbono, string> = {
-  declarado: 'Declarado', confirmado: 'Confirmado en banco', anulado: 'Anulado',
+  declarado: 'Por confirmar', confirmado: 'Confirmado en banco', anulado: 'Anulado',
 };
+
+/** Nombre corto de la moneda para títulos y columnas. */
+export const nombreMoneda = (m: Moneda) => (m === 'USD' ? 'USD' : 'Bs');
 
 export const SEMAFORO: Record<Semaforo, { texto: string; clase: string }> = {
   al_dia: { texto: 'Pago al día', clase: 'semaforo-pago ok' },
@@ -249,15 +254,17 @@ export interface FilaCartera { cliente_id: string; moneda: Moneda; saldo: number
 export function cartera(cuotas: CuotaCxc[], hoy: string): FilaCartera[] {
   const m = new Map<string, FilaCartera>();
   for (const q of cuotas) {
-    if (q.saldo <= 0) continue;
+    // R3 · la cartera cuenta solo lo confirmado en banco (lo avisado no baja la deuda).
+    const saldo = q.saldo_confirmado ?? q.saldo;
+    if (saldo <= 0) continue;
     const k = `${q.cliente_id}|${q.moneda}`;
     const f = m.get(k) ?? { cliente_id: q.cliente_id, moneda: q.moneda, saldo: 0, vencido: 0, proximo7: 0, cuotas: 0, masAntigua: 0 };
-    f.saldo = redondear(f.saldo + q.saldo);
+    f.saldo = redondear(f.saldo + saldo);
     f.cuotas += 1;
     if (q.estado === 'vencida') {
-      f.vencido = redondear(f.vencido + q.saldo);
+      f.vencido = redondear(f.vencido + saldo);
       f.masAntigua = Math.max(f.masAntigua, q.dias_vencida ?? 0);
-    } else if (q.vence_el && diasEntre(hoy, q.vence_el) <= 7) f.proximo7 = redondear(f.proximo7 + q.saldo);
+    } else if (q.vence_el && diasEntre(hoy, q.vence_el) <= 7) f.proximo7 = redondear(f.proximo7 + saldo);
     m.set(k, f);
   }
   return [...m.values()].sort((a, b) => b.vencido - a.vencido || b.saldo - a.saldo);
@@ -274,3 +281,139 @@ export function cuadreCuotas(valorPedido: number, ajustesPorNumero: Map<number, 
   const diferencia = redondear(objetivo - suma);
   return { objetivo, suma, diferencia, cuadra: Math.abs(diferencia) <= 0.01 };
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * R3 · Estado de cuenta por moneda y período (diseño «Cobranzas - R3 estado de cuenta v2»)
+ * ---------------------------------------------------------------------------------------------- */
+
+/** Monedas en las que el cliente tiene cuotas o abonos, primero la de mayor saldo. */
+export function monedasCliente(cuotas: Pick<CuotaCxc, 'moneda' | 'saldo'>[], abonos: Pick<AbonoCxc, 'moneda' | 'estado'>[]): Moneda[] {
+  const saldo = new Map<Moneda, number>();
+  for (const q of cuotas) saldo.set(q.moneda, (saldo.get(q.moneda) ?? 0) + Math.max(q.saldo, 0));
+  for (const b of abonos) if (b.estado !== 'anulado' && !saldo.has(b.moneda)) saldo.set(b.moneda, 0);
+  return [...saldo.entries()].sort((a, b) => b[1] - a[1] || (a[0] === 'USD' ? -1 : 1)).map(([m]) => m);
+}
+
+export interface FilaEstado {
+  id: string; fecha: string; tipo: 'cargo' | 'ajuste' | 'abono'; titulo: string; detalle: string;
+  cargo: number; abono: number; saldo: number; estado: string; tono: 'ok' | 'aviso' | 'alerta' | 'neutro';
+  /** Abono avisado y aún no confirmado en banco: se muestra entre paréntesis y no resta. */
+  porConfirmar: number;
+}
+
+export interface EstadoCuenta {
+  moneda: Moneda; desde: string | null; hasta: string;
+  anterior: number; filas: FilaEstado[]; cargos: number; abonos: number; final: number;
+  /** Lo que debe según lo confirmado en banco (suma de cuotas con saldo). */
+  porCobrar: number; aFavor: number; porConfirmar: number; vencido: number; proximo7: number;
+  proximaCuota: CuotaCxc | null;
+  antiguedad: Resumen['antiguedad'];
+}
+
+/** Fecha del cargo: la de la factura; sin factura, la de alta de la cuota (no la de hoy). */
+export const fechaCargo = (q: Pick<CuotaCxc, 'factura_fecha' | 'creado_el'>, hoy: string) => q.factura_fecha ?? q.creado_el ?? hoy;
+
+/**
+ * Lo que un abono paga en una moneda: lo aplicado a cuotas de esa moneda (en la moneda de la cuota)
+ * más, si el abono es de esa moneda, lo que quedó sin aplicar (a favor del cliente).
+ */
+export function abonoEnMoneda(b: AbonoCxc, moneda: Moneda, aplicaciones: AplicacionCxc[], monedaCuota: Map<string, Moneda>, libre: number): number {
+  const aplicado = aplicaciones.filter((a) => a.abono_id === b.id && monedaCuota.get(a.cuota_id) === moneda).reduce((s, a) => s + a.monto, 0);
+  return redondear(aplicado + (b.moneda === moneda ? libre : 0));
+}
+
+/**
+ * Estado de cuenta de un cliente en UNA moneda (las monedas nunca se suman) para el período elegido.
+ * Saldo corrido = cargos + notas de débito − notas de crédito − abonos CONFIRMADOS. Lo avisado y no
+ * confirmado se lista pero no resta. Cuadre: saldo final = por cobrar − a favor del cliente.
+ */
+export function estadoCuenta(
+  moneda: Moneda, cuotas: CuotaCxc[], abonos: AbonoCxc[], aplicaciones: AplicacionCxc[], ajustes: AjusteCxc[],
+  periodo: { desde: string | null; hasta: string; hoy: string },
+  extras: { etiquetaAbono?: (b: AbonoCxc) => string; formato: (f: string) => string },
+): EstadoCuenta {
+  const { desde, hasta, hoy } = periodo;
+  const monedaCuota = new Map(cuotas.map((q) => [q.id, q.moneda]));
+  const cuotaPorId = new Map(cuotas.map((q) => [q.id, q]));
+  const disp = disponibleAbonos(abonos, aplicaciones, cuotas);
+  const lista: Omit<FilaEstado, 'saldo'>[] = [];
+  for (const q of cuotas.filter((x) => x.moneda === moneda)) {
+    const e = estadoCuota(q, hoy);
+    const base = q.toneladas && q.precio_t ? `${q.toneladas.toLocaleString('es-BO')} t × ${cifra(q.precio_t)} · ` : '';
+    lista.push({
+      id: q.id, fecha: fechaCargo(q, hoy), tipo: 'cargo', titulo: nombreCuota(q),
+      detalle: `${base}${TERMINOS[q.termino] ?? q.termino} · ${textoVencimiento(q, extras.formato)}${q.factura_fecha ? '' : ' · fecha de alta (sin factura)'}`,
+      cargo: q.monto, abono: 0, estado: e.texto, tono: e.tono, porConfirmar: 0,
+    });
+  }
+  for (const j of ajustes) {
+    const q = cuotaPorId.get(j.cuota_id);
+    if (j.estado !== 'aprobado' || !q || q.moneda !== moneda) continue;
+    lista.push({
+      id: j.id, fecha: (j.resuelto_en ?? j.propuesto_en).slice(0, 10), tipo: 'ajuste',
+      titulo: `${j.tipo === 'credito' ? 'Nota de crédito' : 'Nota de débito'} · ${nombreCuota(q)}`, detalle: j.motivo,
+      cargo: j.tipo === 'debito' ? j.monto : 0, abono: j.tipo === 'credito' ? j.monto : 0, estado: 'Aprobada', tono: 'neutro', porConfirmar: 0,
+    });
+  }
+  for (const b of abonos) {
+    if (b.estado === 'anulado') continue;
+    const m = abonoEnMoneda(b, moneda, aplicaciones, monedaCuota, disp.get(b.id) ?? 0);
+    if (m <= 0) continue;
+    const confirmado = b.estado === 'confirmado';
+    const paga = aplicaciones.filter((a) => a.abono_id === b.id && monedaCuota.get(a.cuota_id) === moneda)
+      .map((a) => cuotaPorId.get(a.cuota_id)).filter(Boolean).map((q) => nombreCuota(q!).replace(/^Factura/, 'factura'));
+    const libre = b.moneda === moneda ? disp.get(b.id) ?? 0 : 0;
+    lista.push({
+      id: b.id, fecha: b.fecha_valor, tipo: 'abono', titulo: extras.etiquetaAbono?.(b) ?? 'Abono',
+      detalle: [
+        confirmado ? null : 'Lo avisó el comercial · no resta hasta que Tesorería lo vea en el banco',
+        paga.length ? `Pagó ${paga.join(', ')}` : null,
+        libre > 0 ? `${cifra(libre)} a favor del cliente` : null,
+        b.moneda !== moneda ? `depósito de ${monto(b.monto, b.moneda)} al T/C ${b.tipo_cambio.toLocaleString('es-BO')}` : null,
+      ].filter(Boolean).join(' · '),
+      cargo: 0, abono: confirmado ? m : 0, porConfirmar: confirmado ? 0 : m,
+      estado: ESTADO_ABONO[b.estado], tono: confirmado ? 'ok' : 'aviso',
+    });
+  }
+  const orden = { cargo: 0, ajuste: 1, abono: 2 } as const;
+  lista.sort((a, b) => a.fecha.localeCompare(b.fecha) || orden[a.tipo] - orden[b.tipo]);
+  let anterior = 0;
+  const enPeriodo = lista.filter((f) => {
+    if (desde && f.fecha < desde) { anterior = redondear(anterior + f.cargo - f.abono); return false; }
+    return f.fecha <= hasta;
+  });
+  let saldo = anterior;
+  const filas = enPeriodo.map((f) => { saldo = redondear(saldo + f.cargo - f.abono); return { ...f, saldo }; });
+
+  const abiertas = cuotas.filter((q) => q.moneda === moneda && (q.saldo_confirmado ?? q.saldo) > 0);
+  const ant = { porVencer: 0, d1a30: 0, d31a60: 0, d61a90: 0, mas90: 0 };
+  let vencido = 0, proximo7 = 0, porCobrar = 0;
+  for (const q of abiertas) {
+    const s = q.saldo_confirmado ?? q.saldo;
+    porCobrar += s;
+    if (q.estado === 'vencida') {
+      vencido += s;
+      const d = q.dias_vencida ?? (q.vence_el ? diasEntre(q.vence_el, hoy) : 0);
+      if (d <= 30) ant.d1a30 += s; else if (d <= 60) ant.d31a60 += s; else if (d <= 90) ant.d61a90 += s; else ant.mas90 += s;
+    } else {
+      ant.porVencer += s;
+      if (q.vence_el && diasEntre(hoy, q.vence_el) <= 7) proximo7 += s;
+    }
+  }
+  const aFavor = abonos.filter((b) => b.estado === 'confirmado' && b.moneda === moneda).reduce((s, b) => s + (disp.get(b.id) ?? 0), 0);
+  const porConfirmar = lista.reduce((s, f) => s + f.porConfirmar, 0);
+  return {
+    moneda, desde, hasta, anterior, filas,
+    cargos: redondear(filas.reduce((s, f) => s + f.cargo, 0)), abonos: redondear(filas.reduce((s, f) => s + f.abono, 0)),
+    final: filas.at(-1)?.saldo ?? anterior,
+    porCobrar: redondear(porCobrar), aFavor: redondear(aFavor), porConfirmar: redondear(porConfirmar),
+    vencido: redondear(vencido), proximo7: redondear(proximo7),
+    proximaCuota: [...abiertas].filter((q) => q.vence_el).sort((a, b) => a.vence_el!.localeCompare(b.vence_el!))[0] ?? null,
+    antiguedad: {
+      porVencer: redondear(ant.porVencer), d1a30: redondear(ant.d1a30), d31a60: redondear(ant.d31a60), d61a90: redondear(ant.d61a90), mas90: redondear(ant.mas90),
+    },
+  };
+}
+
+/** ¿Cuadra el saldo final de la tabla (hasta hoy) con por cobrar − a favor? Solo vale cuando el período llega a hoy. */
+export const cuadraEstado = (e: Pick<EstadoCuenta, 'final' | 'porCobrar' | 'aFavor'>) => Math.abs(e.final - (e.porCobrar - e.aFavor)) <= 0.01;

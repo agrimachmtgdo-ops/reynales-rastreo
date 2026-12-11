@@ -51,8 +51,7 @@ export interface CotizacionImpresa extends Cotizacion {
   lugar: { nombre: string; ciudad: string | null; pais: string | null; tipo: string | null } | null;
 }
 
-const PAISES: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile', AR: 'Argentina', BR: 'Brasil', PY: 'Paraguay' };
-export const nombrePais = (p: string | null | undefined) => (p ? PAISES[p.toUpperCase()] ?? p : '');
+export { nombrePais } from '@/lib/paises';
 
 /** «03 de diciembre de 2026». */
 export const fechaLarga = (iso: string) => {
