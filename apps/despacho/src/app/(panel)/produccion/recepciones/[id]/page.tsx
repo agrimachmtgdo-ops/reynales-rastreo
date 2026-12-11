@@ -3,10 +3,12 @@ import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { formatoHora } from '@/lib/tipos';
-import { COLUMNA_RUBRO, espera, estadoRecepcion, kg, NOMBRE_DECISION, NOMBRE_RUBRO, pct, RUBROS, textoGrado, type Recepcion } from '@/lib/recepciones';
+import { autorizaDecisionRecepcion, COLUMNA_RUBRO, espera, estadoRecepcion, kg, NOMBRE_DECISION, NOMBRE_RUBRO, pct, RUBROS, textoGrado, textoProblemasGuardados, textoRechazo, type Recepcion } from '@/lib/recepciones';
 import { TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { anularRecepcion, rechazarAditivo } from '../acciones';
+import { anularRecepcion, cambiarDecision, rechazarAditivo } from '../acciones';
+import CambiarDecisionRecepcion from '@/componentes/CambiarDecisionRecepcion';
+import { normalizarPerfiles } from '@/lib/perfiles';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,11 +19,12 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
   const [{ id }, { nueva }] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }] = await Promise.all([
+  const [{ data: permisos }, { data }, { data: perfiles }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('recepciones_planta')
       .select('*, proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre), silo:silos(codigo, nombre), lote:lotes_producidos(codigo, saldo_kg, estado), registro:usuarios!recepciones_planta_registrado_por_fkey(nombre), anulo:usuarios!recepciones_planta_anulada_por_fkey(nombre), autorizo:usuarios!recepciones_planta_decision_autoriza_fkey(nombre)')
       .eq('id', id).maybeSingle(),
+    supabase.rpc('perfiles_actuales'),
   ]);
   if (!data) notFound();
   const r = data as unknown as Recepcion & { registro: { nombre: string } | null; anulo: { nombre: string } | null; autorizo: { nombre: string } | null };
@@ -66,7 +69,11 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
       {abierta && !anulada && <div role="status" className="rp-aviso">En planta desde hace {espera(entrada)}: falta pesar la tara. El lote se crea al cerrar la salida.
         {r.decision ? ` Decisión antes de descargar: ${NOMBRE_DECISION[r.decision]}.` : r.tipo === 'soya' ? ' Entró sin decisión: se decide en la salida.' : ''}</div>}
       {nueva && !anulada && !abierta && <div role="status" className="mensaje-ok">Recepción cerrada: el lote {r.lote?.codigo} entró con {kg(r.neto_kg)}{aditivo ? ' en cuarentena. Registre su análisis para liberarlo.' : '.'}</div>}
-      {rechazada && <div className="mensaje-error">{r.decision_momento === 'entrada' ? 'Rechazado en la entrada, sin descargar' : 'Rechazado en la salida'}{r.salida_en ? ` el ${formatoHora(r.salida_en)}` : ''}{r.autorizo ? `, autorizó ${r.autorizo.nombre}` : ''}: {r.decision_motivo}. No se creó lote ni inventario.</div>}
+      {rechazada && <div className="mensaje-error">{textoRechazo(r.decision_momento, !!r.silo_id)}{r.salida_en ? ` el ${formatoHora(r.salida_en)}` : ''}{r.autorizo ? `, autorizó ${r.autorizo.nombre}` : ''}: {r.decision_motivo}. No se creó lote ni inventario.{r.decision_momento === 'cambio' && r.silo_id ? ' Si el camión ya descargó, debe volver a cargar el grano antes de salir.' : ''}</div>}
+      {abierta && !anulada && r.tipo === 'soya' && r.decision && autorizaDecisionRecepcion(normalizarPerfiles(perfiles)) && (
+        <CambiarDecisionRecepcion accion={cambiarDecision.bind(null, r.id)} actual={r.decision} volver="ficha"
+          problemas={textoProblemasGuardados(r.problemas)} />
+      )}
       {r.decision === 'condicion' && <div role="status" className="rp-aviso">Aceptado con condición{r.autorizo ? ` (autorizó ${r.autorizo.nombre})` : ''}: {r.decision_motivo}</div>}
       {anulada && <div className="mensaje-error">Anulada el {formatoHora(r.anulada_en)}{r.anulo ? ` por ${r.anulo.nombre}` : ''}: {r.motivo_anulacion}</div>}
 

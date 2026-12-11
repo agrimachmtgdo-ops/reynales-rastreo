@@ -1,13 +1,13 @@
 -- Revierte 20270730000100_recepcion_decision_entrada: la decisión vuelve a tomarse en la 2ª pesada.
--- Se detiene si hay camiones rechazados en la entrada (sin silo), porque el silo vuelve a ser obligatorio.
--- Los camiones en planta que ya tenían decisión de la entrada la conservan en sus columnas; la salida
--- anterior la vuelve a pedir. Se borra el historial de decisiones (tabla recepciones_decisiones).
-do $$ begin
-  if exists (select 1 from public.recepciones_planta where silo_id is null) then
-    raise exception 'Hay camiones rechazados en la entrada sin silo: la reversión se detiene (el silo vuelve a ser obligatorio).';
-  end if;
-end $$;
-
+-- No se detiene ni borra nada:
+--  * Se conservan el historial (recepciones_decisiones) y las columnas decision_en y decision_momento: son datos
+--    de lo ocurrido. La versión anterior del panel no los usa.
+--  * El silo queda opcional, solo para los camiones rechazados en la entrada (la regla
+--    recepciones_planta_silo_o_rechazo se mantiene). La entrada anterior siempre pide silo, así que no aparecen
+--    camiones nuevos sin silo.
+--  * Los camiones en planta que ya tenían decisión de la entrada la conservan en sus columnas; la salida anterior
+--    la vuelve a pedir.
+-- Solo se quita la función nueva (cambiar_decision_recepcion) y se restauran las dos funciones anteriores.
 drop function if exists public.cambiar_decision_recepcion(uuid, text, text);
 
 CREATE OR REPLACE FUNCTION public.registrar_entrada_recepcion(p_datos jsonb)
@@ -280,7 +280,4 @@ end $function$
 ;
 
 
-drop table if exists public.recepciones_decisiones;
-alter table public.recepciones_planta drop constraint if exists recepciones_planta_silo_o_rechazo;
-alter table public.recepciones_planta alter column silo_id set not null;
-alter table public.recepciones_planta drop column if exists decision_momento, drop column if exists decision_en;
+-- Se conservan recepciones_decisiones, decision_en, decision_momento y el silo opcional (ver arriba).

@@ -15,23 +15,34 @@
 --  * Historial: tabla recepciones_decisiones (entrada, salida o cambio; quién, cuándo y por qué).
 --  * Camiones que ya están en patio sin decisión: se cierran como hoy (la decisión se pide en la salida).
 -- Los aditivos no cambian (se rechazan desde su lote en cuarentena).
--- No cambia datos existentes.
+-- Datos existentes: solo se completa decision_momento = 'salida' y decision_en = salida_en en las recepciones ya decididas.
 -- Orden sugerido al publicar: primero el panel y enseguida esta migración (con el panel anterior, la entrada
 -- de soya pediría la decisión y no podría guardarse).
 -- Reversión: supabase/revertir/20270730000100_recepcion_decision_entrada.sql
 -- =============================================================================
 
 -- 1 · Columnas: cuándo y dónde se decidió; silo opcional solo si se rechazó.
+-- (Con «if not exists» / «if exists»: la reversión conserva columnas e historial, y esta migración se puede volver a aplicar.)
 alter table public.recepciones_planta
-  add column decision_en timestamptz,
-  add column decision_momento text check (decision_momento is null or decision_momento in ('entrada', 'salida'));
-comment on column public.recepciones_planta.decision_momento is 'entrada = decidido antes de descargar; salida = camión antiguo decidido en la 2ª pesada.';
+  add column if not exists decision_en timestamptz,
+  add column if not exists decision_momento text;
+alter table public.recepciones_planta drop constraint if exists recepciones_planta_decision_momento_check;
+alter table public.recepciones_planta add constraint recepciones_planta_decision_momento_check
+  check (decision_momento is null or decision_momento in ('entrada', 'salida', 'cambio'));
+comment on column public.recepciones_planta.decision_momento is
+  'entrada = decidido antes de descargar; salida = camión antiguo decidido en la 2ª pesada; cambio = decisión cambiada con motivo.';
 alter table public.recepciones_planta alter column silo_id drop not null;
+alter table public.recepciones_planta drop constraint if exists recepciones_planta_silo_o_rechazo;
 alter table public.recepciones_planta add constraint recepciones_planta_silo_o_rechazo
   check (silo_id is not null or estado = 'rechazada');
 
+-- Datos históricos: las recepciones ya decididas se decidieron en la 2ª pesada (salida).
+update public.recepciones_planta
+   set decision_momento = 'salida', decision_en = salida_en
+ where decision is not null and decision_momento is null;
+
 -- 2 · Historial de la decisión.
-create table public.recepciones_decisiones (
+create table if not exists public.recepciones_decisiones (
   id             uuid primary key default gen_random_uuid(),
   recepcion_id   uuid not null references public.recepciones_planta (id) on delete cascade,
   decision       text not null check (decision in ('aceptada', 'condicion', 'rechazada')),
@@ -42,11 +53,13 @@ create table public.recepciones_decisiones (
   registrado_por uuid references public.usuarios (id) on delete set null default auth.uid(),
   registrado_en  timestamptz not null default now()
 );
-create index recepciones_decisiones_recepcion_idx on public.recepciones_decisiones (recepcion_id, registrado_en);
+create index if not exists recepciones_decisiones_recepcion_idx on public.recepciones_decisiones (recepcion_id, registrado_en);
 comment on table public.recepciones_decisiones is 'C2 · Historial de la decisión sobre cada camión de soya (entrada, salida o cambio con motivo).';
 alter table public.recepciones_decisiones enable row level security;
+drop policy if exists recepciones_decisiones_leer on public.recepciones_decisiones;
 create policy recepciones_decisiones_leer on public.recepciones_decisiones for select to authenticated using (public.es_personal());
-revoke insert, update, delete on public.recepciones_decisiones from anon, authenticated;
+revoke all on public.recepciones_decisiones from anon;
+revoke insert, update, delete, truncate on public.recepciones_decisiones from authenticated;
 
 -- 3 · 1ª pesada con la decisión.
 CREATE OR REPLACE FUNCTION public.registrar_entrada_recepcion(p_datos jsonb)
@@ -426,7 +439,7 @@ begin
      set decision = v_nueva,
          decision_autoriza = case when v_nueva <> 'aceptada' then auth.uid() end,
          decision_motivo = case when v_nueva <> 'aceptada' then v_motivo end,
-         decision_en = now(), problemas = v_problemas,
+         decision_en = now(), decision_momento = 'cambio', problemas = v_problemas,
          estado = case when v_nueva = 'rechazada' then 'rechazada' else estado end,
          salida_en = case when v_nueva = 'rechazada' then now() else salida_en end,
          salida_por = case when v_nueva = 'rechazada' then auth.uid() else salida_por end

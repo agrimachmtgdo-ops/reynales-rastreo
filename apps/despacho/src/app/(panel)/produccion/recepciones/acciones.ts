@@ -115,7 +115,7 @@ export async function cambiarDecision(id: string, _: Resultado | null, f: FormDa
   const { error } = await supabase.rpc('cambiar_decision_recepcion', { p_id: id, p_decision: decision, p_motivo: m });
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/produccion/recepciones');
-  redirect(decision === 'rechazar' ? `/produccion/recepciones/${id}` : `/produccion/recepciones/${id}/salida`);
+  redirect(decision === 'rechazar' || texto(f, 'volver') === 'ficha' ? `/produccion/recepciones/${id}` : `/produccion/recepciones/${id}/salida`);
 }
 
 /** Anula una recepción con motivo: el lote queda en 0. */

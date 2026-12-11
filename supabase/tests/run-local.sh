@@ -1616,16 +1616,6 @@ echo "→ ida y vuelta de la reversión de la seguridad de funciones"
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exigir_permiso(boolean,text)') is null and has_function_privilege('authenticated', 'public.wa_unir_por_contacto(uuid)', 'execute') and position('exigir_permiso' in pg_get_functiondef('public.config_comercial(text)'::regprocedure)) = 0 and position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0 and (select qual from pg_policies where policyname = 'contrato_reglas_leer') = 'true'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las funciones"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270727000100_seguridad_funciones.sql
 "${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql > /dev/null
-# C2 · Recepción: decidir antes de descargar. Un camión entra como antes (sin decisión), se aplica, se prueba
-# (incluido cerrar ese camión antiguo en la salida), se revierte y se reaplica.
-echo "→ C2 · recepción de grano: decisión antes de descargar"
-"${PSQL[@]}" -d "$DB" -f tests/297_pre_recepcion_antigua.sql
-"${PSQL[@]}" -d "$DB" -f migrations/20270730000100_recepcion_decision_entrada.sql
-"${PSQL[@]}" -d "$DB" -f tests/297_recepcion_decision_entrada.sql
-echo "→ ida y vuelta de la reversión de la decisión antes de descargar"
-"${PSQL[@]}" -d "$DB" -f revertir/20270730000100_recepcion_decision_entrada.sql
-"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.recepciones_decisiones') is null and to_regprocedure('public.cambiar_decision_recepcion(uuid,text,text)') is null and position('v_rechaza' in pg_get_functiondef('public.registrar_entrada_recepcion(jsonb)'::regprocedure)) = 0 and (select attnotnull from pg_attribute where attrelid = 'public.recepciones_planta'::regclass and attname = 'silo_id')" | grep -qx t || { echo "FALLÓ: la reversión no restauró la recepción"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20270730000100_recepcion_decision_entrada.sql
 # Corrección: en producción wa_avisos_estado() tiene saltos \r\n y quedó sin control; se reproduce y se corrige.
 echo "→ Seguridad · wa_avisos_estado con saltos de línea de Windows"
 "${PSQL[@]}" -d "$DB" -f tests/295_pre_wa_avisos_crlf.sql
@@ -1637,6 +1627,18 @@ echo "→ ida y vuelta de la reversión de wa_avisos_estado"
 "${PSQL[@]}" -d "$DB" -tAc "select position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó el control"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270728000100_seguridad_wa_avisos.sql
 "${PSQL[@]}" -d "$DB" -f tests/295_seguridad_wa_avisos.sql > /dev/null
+# C2 · Recepción: decidir antes de descargar. Un camión entra como antes (sin decisión), se aplica, se prueba
+# (incluido cerrar ese camión antiguo en la salida), se revierte y se reaplica.
+echo "→ C2 · recepción de grano: decisión antes de descargar"
+"${PSQL[@]}" -d "$DB" -f tests/297_pre_recepcion_antigua.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270730000100_recepcion_decision_entrada.sql
+"${PSQL[@]}" -d "$DB" -f tests/297_recepcion_decision_entrada.sql
+echo "→ ida y vuelta de la reversión de la decisión antes de descargar"
+"${PSQL[@]}" -d "$DB" -f revertir/20270730000100_recepcion_decision_entrada.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cambiar_decision_recepcion(uuid,text,text)') is null and position('v_rechaza' in pg_get_functiondef('public.registrar_entrada_recepcion(jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró la recepción"; exit 1; }
+# La reversión no borra el historial, las columnas de la decisión ni los rechazados sin silo.
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.recepciones_decisiones') is not null and (select count(*) > 0 from public.recepciones_decisiones) and exists (select 1 from public.recepciones_planta where silo_id is null and estado = 'rechazada') and exists (select 1 from pg_attribute where attrelid = 'public.recepciones_planta'::regclass and attname = 'decision_momento' and not attisdropped)" | grep -qx t || { echo "FALLÓ: la reversión borró datos de la decisión"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270730000100_recepcion_decision_entrada.sql
 # Clientes de cualquier país: aplicar, probar, la reversión se niega con un cliente de Colombia, revertir y reaplicar.
 echo "→ Clientes de cualquier país"
 "${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql

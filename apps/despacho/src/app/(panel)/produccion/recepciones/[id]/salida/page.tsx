@@ -3,7 +3,8 @@ import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { armarCastigos, armarTabla, espera, fechaHora, gradoMuestra, kg, pct, problemasMuestra, valoresDe, type Recepcion } from '@/lib/recepciones';
+import { normalizarPerfiles } from '@/lib/perfiles';
+import { armarCastigos, autorizaDecisionRecepcion, armarTabla, espera, fechaHora, gradoMuestra, kg, pct, problemasMuestra, valoresDe, type Recepcion } from '@/lib/recepciones';
 import { basesDescuento, silosConSaldo } from '@/lib/recepcionesServidor';
 import FormularioSalidaRecepcion from '@/componentes/FormularioSalidaRecepcion';
 import CambiarDecisionRecepcion from '@/componentes/CambiarDecisionRecepcion';
@@ -16,7 +17,7 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }, bases, silos, { data: usuarios }, { data: sesion }] = await Promise.all([
+  const [{ data: permisos }, { data }, bases, silos, { data: usuarios }, { data: perfiles }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('recepciones_planta')
       .select('*, autorizo:usuarios!recepciones_planta_decision_autoriza_fkey(nombre), proveedor:proveedores(codigo, nombre, zona), producto:productos(nombre, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct), castigos:castigos_recepcion(rubro, tramos, maximo, obligatorio)), silo:silos(codigo, nombre)')
@@ -24,7 +25,7 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
     basesDescuento(supabase),
     silosConSaldo(supabase),
     supabase.rpc('autorizan_recepcion'),
-    supabase.auth.getUser(),
+    supabase.rpc('perfiles_actuales'),
   ]);
   if (!data) notFound();
   const r = data as unknown as Recepcion & { autorizo?: { nombre: string } | null; producto: { nombre: string; recepcion_humedad_tope: number | null; recepcion_impurezas_tope: number | null;
@@ -40,10 +41,11 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
   const silo = silos.find((s) => s.id === r.silo_id);
   const entrada = r.entrada_en ?? r.fecha;
   const autorizan = (usuarios ?? []) as { id: string; nombre: string; perfil: string }[];
-  // C2 · Decisión tomada en la entrada: aquí solo se muestra. Puede cambiarla quien hoy autoriza (con motivo).
+  // C2 · Decisión tomada en la entrada: aquí solo se muestra. Puede cambiarla quien autoriza (administración,
+  // gerencia o producción: la misma regla que la base), con motivo.
   const tomada = r.tipo === 'soya' && r.decision
     ? { decision: r.decision, motivo: r.decision_motivo ?? null, autorizo: r.autorizo?.nombre ?? null, en: r.decision_en ?? null } : null;
-  const puedeCambiar = !!tomada && autorizan.some((u) => u.id === sesion?.user?.id);
+  const puedeCambiar = !!tomada && autorizaDecisionRecepcion(normalizarPerfiles(perfiles));
   const castigosR = armarCastigos(r.producto?.castigos);
   const valores = valoresDe(r as unknown as Record<string, unknown>);
   const problemas = r.tipo === 'soya' ? problemasMuestra(castigosR.length ? gradoMuestra(castigosR, valores) : null, r.insectos_vivos ?? null, r.olor ?? null) : [];

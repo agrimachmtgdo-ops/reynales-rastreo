@@ -103,7 +103,7 @@ select pg_temp.verificar(pg_temp.error_de(format('select public.cambiar_decision
   like '%por qué cambia%', 'cambiar exige motivo');
 select pg_temp.verificar(public.cambiar_decision_recepcion(:'r4', 'rechazar', 'Gorgojo vivo al descargar') = 'rechazada', 'producción la cambia a rechazo');
 select pg_temp.verificar((select estado = 'rechazada' and decision = 'rechazada' and decision_autoriza = :'pro' and lote_id is null
-                            from public.recepciones_planta where id = :'r4'), 'queda rechazada, a su nombre, sin lote');
+                            and decision_momento = 'cambio' from public.recepciones_planta where id = :'r4'), 'queda rechazada, a su nombre, sin lote y marcada como cambio');
 select pg_temp.verificar((select count(*) = 2 and bool_or(momento = 'cambio' and cambio_motivo = 'Gorgojo vivo al descargar' and registrado_por = :'pro')
                             from public.recepciones_decisiones where recepcion_id = :'r4'), 'el historial tiene la entrada y el cambio con su motivo');
 select pg_temp.verificar(pg_temp.error_de(format('select public.cambiar_decision_recepcion(%L, %L, %L)', :'r1', 'rechazar', 'Ya cerrado igual'))
@@ -123,6 +123,32 @@ select pg_temp.verificar((select estado = 'cerrada' and decision = 'condicion' a
 select pg_temp.verificar((select count(*) = 1 from public.recepciones_decisiones where recepcion_id = :'vieja' and momento = 'salida'),
   'antiguo: la decisión de la salida queda en el historial');
 
+-- 7b · Gerencia también puede cambiar la decisión (misma regla que la base).
+select pg_temp.como(:'alm');
+select public.registrar_entrada_recepcion((select d || '{"placa":"2978-AAA","decision":"aceptar"}' from base)) as r5 \gset
+select pg_temp.como(:'ger');
+select pg_temp.verificar(public.cambiar_decision_recepcion(:'r5', 'condicion', 'Se vio humedad alta en la descarga') = 'condicion',
+  'gerencia cambia la decisión');
+
+-- 7c · Aditivo: entrada y salida después de la migración (sin decisión, como antes).
+select pg_temp.como(:'alm');
+select id as t_adit from public.tipos_proveedor where recepcion = 'aditivo' limit 1 \gset
+reset role;
+insert into public.productos (nombre, codigo, tipo_material) values ('Aditivo 297', 'A-297', 'aditivo') returning id as adit \gset
+insert into public.silos (codigo, nombre, tipo, capacidad_kg) values ('AL-297', 'Almacén 297', 'almacen', 900000) returning id as alm_a \gset
+set role authenticated;
+select pg_temp.como(:'pro');
+select public.guardar_proveedor(null, '{"codigo":"PR-297A","nombre":"Proveedor aditivo 297"}', array[:'t_adit']::uuid[]) as prov_a \gset
+select pg_temp.como(:'alm');
+select public.registrar_entrada_recepcion(jsonb_build_object('tipo', 'aditivo', 'proveedor_id', :'prov_a', 'producto_id', :'adit', 'silo_id', :'alm_a',
+  'placa', '2979-ADI', 'guia', 'G-ADI', 'ticket', 'E-ADI', 'bruto_kg', 20000, 'humedad_pct', 5)) as ra \gset
+select pg_temp.verificar((select estado = 'en_planta' and decision is null and decision_momento is null from public.recepciones_planta where id = :'ra'),
+  'aditivo: entra sin decisión, como antes');
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_salida_recepcion(%L, %L)', :'ra',
+  '{"tara_kg":12000,"ticket":"S-ADI","confirmar_alertas":true}')) is null, 'aditivo: la salida cierra');
+select pg_temp.verificar((select estado = 'cerrada' and decision is null from public.recepciones_planta where id = :'ra'),
+  'aditivo: cerrado sin decisión de soya');
+
 -- 8 · Sin acceso anónimo ni escritura directa del historial.
 reset role;
 set role anon;
@@ -133,6 +159,6 @@ set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format('insert into public.recepciones_decisiones (recepcion_id, decision, momento) values (%L, %L, %L)',
   :'r1', 'rechazada', 'cambio')) like '%permission denied%', 'nadie escribe el historial a mano');
 reset role;
+select pg_temp.verificar(not has_table_privilege('anon', 'public.recepciones_decisiones', 'select'), 'anónimo no lee el historial');
 
--- Limpieza para la ida y vuelta de la reversión (el silo vuelve a ser obligatorio).
-delete from public.recepciones_planta where silo_id is null;
+-- (Sin limpieza: la reversión ya no se detiene con rechazados sin silo ni borra el historial.)
