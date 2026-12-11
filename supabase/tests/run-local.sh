@@ -1626,4 +1626,16 @@ echo "→ ida y vuelta de la reversión de wa_avisos_estado"
 "${PSQL[@]}" -d "$DB" -tAc "select position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó el control"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270728000100_seguridad_wa_avisos.sql
 "${PSQL[@]}" -d "$DB" -f tests/295_seguridad_wa_avisos.sql > /dev/null
+# Clientes de cualquier país: aplicar, probar, la reversión se niega con un cliente de Colombia, revertir y reaplicar.
+echo "→ Clientes de cualquier país"
+"${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -f tests/300_cliente_cualquier_pais.sql
+echo "→ la reversión se niega si hay clientes de otros países"
+"${PSQL[@]}" -d "$DB" -c "insert into public.clientes (razon_social, pais) values ('Cliente CO 300', 'CO')" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270802000100_cliente_cualquier_pais.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "delete from public.clientes where razon_social = 'Cliente CO 300'" >/dev/null
+echo "→ ida y vuelta de la reversión de clientes de cualquier país"
+"${PSQL[@]}" -d "$DB" -f revertir/20270802000100_cliente_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -tAc "select pg_get_constraintdef(oid) like '%''CL''%' from pg_constraint where conname = 'clientes_pais_check'" | grep -qx t || { echo "FALLÓ: la reversión no restauró la regla del país"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql
 echo "✔ Todas las pruebas pasaron"
