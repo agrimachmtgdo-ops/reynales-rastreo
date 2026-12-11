@@ -1,3 +1,4 @@
+import { documentoConNumero, nombrePais } from '@/lib/paises';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -188,7 +189,7 @@ function EstadoCuenta({
           <span className="cob-avatar" aria-hidden="true">{iniciales(cliente.razon_social)}</span>
           <div>
             <h2>{cliente.razon_social}</h2>
-            <p className="ayuda">{[cliente.nit_ruc ? `${cliente.pais === 'PE' ? 'RUC' : 'NIT'} ${cliente.nit_ruc}` : null, cliente.pais === 'PE' ? 'Perú' : 'Bolivia', `Cuenta en ${r.moneda === 'USD' ? 'USD' : 'Bs'}`].filter(Boolean).join(' · ')}</p>
+            <p className="ayuda">{[documentoConNumero(cliente.pais, cliente.nit_ruc), nombrePais(cliente.pais), `Cuenta en ${r.moneda === 'USD' ? 'USD' : 'Bs'}`].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
         <form className="cob-cambiar no-imprimir" action="/cobranzas">
