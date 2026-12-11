@@ -66,6 +66,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270726000100_cobranzas_r2.sql ]] && continue
   [[ "$f" == *20270727000100_seguridad_funciones.sql ]] && continue
   [[ "$f" == *20270728000100_seguridad_wa_avisos.sql ]] && continue
+  [[ "$f" == *20270803000100_cobranzas_r4.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1638,4 +1639,16 @@ echo "→ ida y vuelta de la reversión de clientes de cualquier país"
 "${PSQL[@]}" -d "$DB" -f revertir/20270802000100_cliente_cualquier_pais.sql
 "${PSQL[@]}" -d "$DB" -tAc "select pg_get_constraintdef(oid) like '%''CL''%' from pg_constraint where conname = 'clientes_pais_check'" | grep -qx t || { echo "FALLÓ: la reversión no restauró la regla del país"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql
+# Cobranzas R4 (tesorería): aplicar, probar, la reversión se niega con datos de R4, revertir y reaplicar.
+echo "→ Cobranzas R4 · tesorería y cierre de mes"
+"${PSQL[@]}" -d "$DB" -f migrations/20270803000100_cobranzas_r4.sql
+"${PSQL[@]}" -d "$DB" -f tests/301_cobranzas_r4.sql
+echo "→ la reversión de Cobranzas R4 se niega si hay meses cerrados"
+"${PSQL[@]}" -d "$DB" -c "insert into public.cxc_meses (mes) values ('2020-01-01')" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20270803000100_cobranzas_r4.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cxc_meses" >/dev/null
+echo "→ ida y vuelta de la reversión de Cobranzas R4"
+"${PSQL[@]}" -d "$DB" -f revertir/20270803000100_cobranzas_r4.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cxc_meses') is null and to_regprocedure('public.rechazar_abono(uuid,text)') is null and pg_get_constraintdef((select oid from pg_constraint where conname = 'cxc_abonos_estado_check')) not like '%rechazado%' and position('rechazado' in pg_get_functiondef('public.registrar_abono(jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró Cobranzas R2"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270803000100_cobranzas_r4.sql
 echo "✔ Todas las pruebas pasaron"
