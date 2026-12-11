@@ -22,7 +22,7 @@ const BLANCO = '#ffffff';
 const CREMA = variable('crema');
 
 test('texto: 4,5 a 1 sobre blanco y sobre crema', () => {
-  for (const v of ['tinta', 'cafe', 'gris', 'ambar', 'rojo', 'verde-oscuro', 'placeholder']) {
+  for (const v of ['tinta', 'cafe', 'gris', 'ambar', 'rojo', 'verde-oscuro', 'placeholder', 'aviso-texto']) {
     for (const fondo of [BLANCO, CREMA]) {
       assert.ok(contraste(variable(v), fondo) >= 4.5, `--${v} sobre ${fondo}: ${contraste(variable(v), fondo).toFixed(2)}`);
     }
@@ -44,4 +44,25 @@ test('bordes de campos y anillo de foco: 3 a 1', () => {
 
 test('ningún anillo de foco usa el dorado claro (2 a 1)', () => {
   assert.doesNotMatch(css, /outline:\s*\d+px\s+solid\s+(var\(--dorado|#e2a900)/i);
+});
+
+test('la regla general de campos usa --borde-control (no el borde claro de 1,65 a 1)', () => {
+  assert.match(css, /^input, select, textarea \{ border-color: var\(--borde-control\)/m);
+  assert.doesNotMatch(css, /^input, select, textarea \{[^}]*border-color: var\(--borde-fuerte\)/m);
+});
+
+test('foco de campos: anillo de 2 px en --foco, sin el sombreado tenue de 1,4 a 1', () => {
+  assert.match(css, /input:focus, select:focus, textarea:focus \{[^}]*outline: 2px solid var\(--foco\)/);
+  assert.doesNotMatch(css, /box-shadow: 0 0 0 3px rgba\(154, 114, 0, \.3\)/);
+});
+
+test('textos que estaban en verde o dorado claro pasan a colores con contraste', () => {
+  assert.match(css, /\.aviso-ok \{ color: var\(--verde-oscuro\)/);
+  assert.match(css, /\.cerrar-precio summary \{[^}]*color: var\(--verde-oscuro\)/);
+  assert.match(css, /\.volver-arriba \{[^}]*color: var\(--verde-oscuro\)/);
+  assert.match(css, /\.wa-rm-push span \{[^}]*color: var\(--cafe\)/);
+});
+
+test('los avisos usan --aviso-texto en lugar de dorados sueltos', () => {
+  assert.doesNotMatch(css, /(?<![-\w])color:\s*#(8b6[0-9a-f]{3}|8a6[0-9a-f]{3}|7a5[0-9a-f]{3})\b/i);
 });

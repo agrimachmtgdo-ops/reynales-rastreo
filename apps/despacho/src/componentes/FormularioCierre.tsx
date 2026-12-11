@@ -325,7 +325,7 @@ export default function FormularioCierre({
           <legend>Cuadrilla de estiba {estiba.obligatoria
             ? <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></> : <span className="opcional">(opcional)</span>}</legend>
           <label><span className="solo-lector">Cuadrilla que cargó el camión</span>
-            <select aria-required="true" value={cuadrilla} onChange={(e) => setCuadrilla(e.target.value)} aria-label="Cuadrilla que cargó el camión">
+            <select aria-required={estiba.obligatoria || undefined} value={cuadrilla} onChange={(e) => setCuadrilla(e.target.value)} aria-label="Cuadrilla que cargó el camión">
               <option value="">{estiba.obligatoria ? 'Elija la cuadrilla' : 'Sin elegir (queda una alerta)'}</option>
               {estiba.cuadrillas.map((q) => <option key={q.id} value={q.id}>{q.nombre} ({q.jefe}){q.tipo === 'planta' ? ' · planta' : ''}</option>)}
             </select>
