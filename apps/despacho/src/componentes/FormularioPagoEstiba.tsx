@@ -102,12 +102,12 @@ export default function FormularioPagoEstiba({
       )}
       <fieldset disabled={ocupado} className="campos-pago-estiba">
         <div className="rejilla rejilla-2">
-          <label><span className="etiqueta-campo">Fecha {esAnticipo ? 'del anticipo' : 'del pago'} <span className="obligatorio" aria-hidden="true">*</span></span>
+          <label><span className="etiqueta-campo">Fecha {esAnticipo ? 'del anticipo' : 'del pago'} <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
             <input type="date" value={fecha} min={semana} max={fechaMax && fechaMax < hoy ? fechaMax : hoy} required onChange={(e) => setFecha(e.target.value)} />
             {esAnticipo && <span className="ayuda-campo">Un día de esta semana: se descuenta en su liquidación.</span>}
           </label>
           {anticipo ? (
-            <label><span className="etiqueta-campo">Monto del anticipo (Bs) <span className="obligatorio" aria-hidden="true">*</span></span>
+            <label><span className="etiqueta-campo">Monto del anticipo (Bs) <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
               <input value={monto} onChange={(e) => { setMonto(e.target.value); setTope(null); }} inputMode="decimal" required placeholder="Ej. 300" autoComplete="off" />
               <span className={`ayuda-campo${pasaTope ? ' texto-alerta' : ''}`}>
                 {pasaTope ? `Pasa el tope: con lo ya entregado (${bs(anticipo.previos)}) llega a ${bs(anticipo.previos + montoNum)} de ${bs(topeBs)}.`
@@ -124,7 +124,7 @@ export default function FormularioPagoEstiba({
         </div>
 
         <div role="radiogroup" aria-label="Medio de pago" className="medios-pago">
-          <span className="etiqueta-campo">Medio de pago <span className="obligatorio" aria-hidden="true">*</span></span>
+          <span className="etiqueta-campo">Medio de pago <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
           <div className="opciones-medio">
             {MEDIOS_PAGO.map((m) => (
               <label key={m.id} className={`opcion-medio${medio === m.id ? ' elegida' : ''}`}>
@@ -136,17 +136,17 @@ export default function FormularioPagoEstiba({
         </div>
 
         {medio !== 'efectivo' && (
-          <label><span className="etiqueta-campo">N.º de {medio === 'qr' ? 'la operación QR' : 'la transferencia'} <span className="obligatorio" aria-hidden="true">*</span></span>
+          <label><span className="etiqueta-campo">N.º de {medio === 'qr' ? 'la operación QR' : 'la transferencia'} <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
             <input value={referencia} onChange={(e) => setReferencia(e.target.value)} maxLength={100} required placeholder="Ej. TRX-0012345" autoComplete="off" />
           </label>
         )}
 
         <div className="rejilla rejilla-2">
-          <label><span className="etiqueta-campo">Recibió <span className="obligatorio" aria-hidden="true">*</span></span>
+          <label><span className="etiqueta-campo">Recibió <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
             <input value={recibio} onChange={(e) => setRecibio(e.target.value)} maxLength={120} required placeholder="Nombre del jefe de cuadrilla" />
             <span className="ayuda-campo">Por defecto, el jefe de la cuadrilla.</span>
           </label>
-          <label><span className="etiqueta-campo">Carnet de identidad <span className="obligatorio" aria-hidden="true">*</span></span>
+          <label><span className="etiqueta-campo">Carnet de identidad <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
             <input value={ci} onChange={(e) => setCi(e.target.value)} maxLength={30} required placeholder="Ej. 6482315 SC" autoComplete="off" />
           </label>
         </div>
@@ -154,7 +154,7 @@ export default function FormularioPagoEstiba({
         <div className="comprobante-pago">
           <span className="etiqueta-campo">{esAnticipo ? (medio === 'efectivo' ? 'Vale firmado por quien recibe' : 'Comprobante del anticipo')
             : medio === 'efectivo' ? 'Recibo firmado por el jefe' : 'Comprobante del pago'} {sinComprobante
-            ? <span className="opcional">(opcional: la semana se liquida en 0)</span> : <span className="obligatorio" aria-hidden="true">*</span>}</span>
+            ? <span className="opcional">(opcional: la semana se liquida en 0)</span> : <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></>}</span>
           {archivo ? (
             <div className="archivo-elegido">
               {/* eslint-disable-next-line @next/next/no-img-element */}

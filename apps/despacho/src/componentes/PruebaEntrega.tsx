@@ -106,7 +106,7 @@ export default function PruebaEntrega({
               <label className="casilla"><input type="checkbox" name="completo" value="si" /> Recibieron todo completo</label>
             )}
             <label><span className="etiqueta-campo">{porUnidades ? 'Unidades recibidas' : 'Kg recibidos'}{kgSalida == null && <> <Req /></>}</span>
-              <input name="cantidad" inputMode="decimal" maxLength={8}
+              <input aria-required="true" name="cantidad" inputMode="decimal" maxLength={8}
                 defaultValue={prueba ? (porUnidades ? prueba.unidades_recibidas ?? '' : prueba.kg_recibidos) : ''}
                 placeholder={kgSalida != null ? 'Si no recibieron todo' : ''} />
             </label>

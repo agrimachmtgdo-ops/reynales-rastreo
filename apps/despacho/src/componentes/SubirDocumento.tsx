@@ -72,7 +72,7 @@ export default function SubirDocumento({ misionId, tipos, camiones, reemplazable
           </select>
         </label>
         <label>
-          Número {pideNumero ? <span className="obligatorio" aria-hidden="true">*</span> : <span className="ayuda">(opcional)</span>}
+          Número {pideNumero ? <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></> : <span className="ayuda">(opcional)</span>}
           <input value={numero} onChange={(e) => setNumero(e.target.value)} autoComplete="off" required={pideNumero} disabled={ocupado} />
         </label>
         {camiones.length > 0 && (

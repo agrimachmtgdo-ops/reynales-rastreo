@@ -125,13 +125,13 @@ export default function FormularioAbono({
               <small>{archivo ? `${archivo.name} · ${Math.round(archivo.size / 1024)} KB` : 'Opcional, pero recomendado. Desde C2 llegará solo desde WhatsApp.'}</small>
             </label>
             <div className="rejilla rejilla-3">
-              <label>Cliente <span className="obligatorio" aria-hidden="true">*</span>
+              <label>Cliente <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                 <select value={cliente} onChange={(e) => { setCliente(e.target.value); setManual(null); }} required>
                   <option value="">Elija…</option>
                   {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 </select>
               </label>
-              <label>Fecha valor <span className="obligatorio" aria-hidden="true">*</span>
+              <label>Fecha valor <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                 <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required />
               </label>
               <label>Medio
@@ -144,11 +144,11 @@ export default function FormularioAbono({
                   <option value="USD">USD</option><option value="BOB">Bs</option>
                 </select>
               </label>
-              <label>Monto <span className="obligatorio" aria-hidden="true">*</span>
-                <input className="cob-monto" inputMode="decimal" value={montoTexto} onChange={(e) => { setMontoTexto(e.target.value); setManual(null); }} placeholder="Ej. 32.220,00" autoComplete="off" />
+              <label>Monto <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
+                <input aria-required="true" className="cob-monto" inputMode="decimal" value={montoTexto} onChange={(e) => { setMontoTexto(e.target.value); setManual(null); }} placeholder="Ej. 32.220,00" autoComplete="off" />
               </label>
-              <label>Cuenta de la empresa que recibió {conBanco && <span className="obligatorio" aria-hidden="true">*</span>}
-                <select value={cuenta} onChange={(e) => setCuenta(e.target.value)}>
+              <label>Cuenta de la empresa que recibió {conBanco && <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></>}
+                <select value={cuenta} onChange={(e) => setCuenta(e.target.value)} aria-required={conBanco || undefined}>
                   <option value="">{cuentasMoneda.length ? 'Elija…' : `Sin cuentas en ${moneda === 'USD' ? 'USD' : 'Bs'}`}</option>
                   {cuentasMoneda.map((c) => <option key={c.id} value={c.id}>{c.banco} · {c.moneda === 'USD' ? 'USD' : 'Bs'} · …{c.ultimos4}</option>)}
                 </select>

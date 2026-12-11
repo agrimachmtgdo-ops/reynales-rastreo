@@ -57,7 +57,7 @@ function Fotos({ titulo, ayuda, fotos, setFotos, previas, obligatoria, ocupado }
   return (
     <div className="fotos-inspeccion">
       <span className="etiqueta-campo">
-        {titulo} {obligatoria ? <span className="obligatorio" aria-hidden="true">*</span> : <span className="opcional">(opcional)</span>}
+        {titulo} {obligatoria ? <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></> : <span className="opcional">(opcional)</span>}
         {previas + fotos.length > 0 && <>{' '}<span className="cuenta-fotos completo">{previas + fotos.length} {previas + fotos.length === 1 ? 'foto' : 'fotos'}</span></>}
       </span>
       <span className="ayuda-campo">{ayuda}{previas > 0 && ` Ya tiene ${previas}; las nuevas se agregan.`}</span>
@@ -255,7 +255,7 @@ export default function FormularioCierre({
         </div>
       )}
       <fieldset className="grupo-cierre" disabled={ocupado}>
-        <legend>Precintos <span className="obligatorio" aria-hidden="true">*</span></legend>
+        <legend>Precintos <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></legend>
         <p className="ayuda-campo">Hasta {MAXIMO_PRECINTOS} por camión. Un número que ya se usó o se anuló no se deja guardar.
           {corrigiendo && ' Si quita uno de la lista, queda anulado.'}</p>
         {filas.map((f, i) => (
@@ -285,11 +285,11 @@ export default function FormularioCierre({
 
       {sacos && (
         <fieldset className="grupo-cierre" disabled={ocupado}>
-          <legend>Sacos cargados <span className="obligatorio" aria-hidden="true">*</span></legend>
+          <legend>Sacos cargados <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></legend>
           <p className="ayuda-campo">Según los lotes del camión son <strong>{sacos.esperados.toLocaleString('es-BO')}</strong>. Cuéntelos en el camión.</p>
           <div className="rejilla rejilla-2">
             <div className="campo-contador">
-              <label htmlFor="sacos-contados" className="etiqueta-campo">Sacos o big bags contados <span className="obligatorio" aria-hidden="true">*</span></label>
+              <label htmlFor="sacos-contados" className="etiqueta-campo">Sacos o big bags contados <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></label>
               <div className="contador-sacos">
                 <button type="button" className="boton-contador" aria-label="Uno menos" disabled={!nContados}
                   onClick={() => setContados(String(Math.max(0, (nContados ?? 0) - 1)))}>−</button>
@@ -323,9 +323,9 @@ export default function FormularioCierre({
       {estiba && (estiba.cuadrillas.length > 0 || estiba.obligatoria) && (
         <fieldset className="grupo-cierre cuadrilla-cierre" disabled={ocupado}>
           <legend>Cuadrilla de estiba {estiba.obligatoria
-            ? <span className="obligatorio" aria-hidden="true">*</span> : <span className="opcional">(opcional)</span>}</legend>
+            ? <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></> : <span className="opcional">(opcional)</span>}</legend>
           <label><span className="solo-lector">Cuadrilla que cargó el camión</span>
-            <select value={cuadrilla} onChange={(e) => setCuadrilla(e.target.value)} aria-label="Cuadrilla que cargó el camión">
+            <select aria-required="true" value={cuadrilla} onChange={(e) => setCuadrilla(e.target.value)} aria-label="Cuadrilla que cargó el camión">
               <option value="">{estiba.obligatoria ? 'Elija la cuadrilla' : 'Sin elegir (queda una alerta)'}</option>
               {estiba.cuadrillas.map((q) => <option key={q.id} value={q.id}>{q.nombre} ({q.jefe}){q.tipo === 'planta' ? ' · planta' : ''}</option>)}
             </select>
@@ -339,8 +339,8 @@ export default function FormularioCierre({
           )}
           {cuadrilla && conRelevo && (
             <div className="relevo-cierre">
-              <label><span className="etiqueta-campo">Cuadrilla que continuó <span className="obligatorio" aria-hidden="true">*</span></span>
-                <select value={relevo} onChange={(e) => setRelevo(e.target.value)}>
+              <label><span className="etiqueta-campo">Cuadrilla que continuó <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
+                <select aria-required="true" value={relevo} onChange={(e) => setRelevo(e.target.value)}>
                   <option value="">Elija la cuadrilla</option>
                   {estiba.cuadrillas.filter((q) => q.id !== cuadrilla).map((q) => (
                     <option key={q.id} value={q.id}>{q.nombre} ({q.jefe}){q.tipo === 'planta' ? ' · planta' : ''}</option>
@@ -350,7 +350,7 @@ export default function FormularioCierre({
               <div className="rejilla rejilla-2">
                 {totalSacos > 0 && (
                   <div className="campo-contador">
-                    <label htmlFor="sacos-primera" className="etiqueta-campo">Sacos que cargó la primera <span className="obligatorio" aria-hidden="true">*</span></label>
+                    <label htmlFor="sacos-primera" className="etiqueta-campo">Sacos que cargó la primera <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></label>
                     <div className="contador-sacos">
                       <button type="button" className="boton-contador" aria-label="Uno menos" disabled={!nPrimera}
                         onClick={() => setSacosPrimera(String(Math.max(0, (nPrimera ?? 0) - 1)))}>−</button>

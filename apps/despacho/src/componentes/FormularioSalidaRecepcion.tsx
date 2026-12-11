@@ -8,7 +8,7 @@ import {
   textoRelacion, type CastigoRubro, type TablaDescuento, type TaraHabitual, type Valores,
 } from '@/lib/recepciones';
 
-const Req = () => <span className="obligatorio" aria-hidden="true">*</span>;
+const Req = () => <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></>;
 const n1 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export interface DatosSalida {

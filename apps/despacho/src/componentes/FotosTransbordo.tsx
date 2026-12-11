@@ -38,7 +38,7 @@ export function SelectorFotos({ estado, texto, ocupado }: { estado: ReturnType<t
   const lleno = estado.fotos.length >= estado.maximo;
   return (
     <div className="fotos-inspeccion">
-      <span className="etiqueta-campo">{texto} <span className="obligatorio" aria-hidden="true">*</span></span>
+      <span className="etiqueta-campo">{texto} <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
       <div className="botones-fotos">
         <button type="button" className="boton secundario" onClick={() => camara.current?.click()} disabled={ocupado || lleno}>Tomar foto</button>
         <button type="button" className="boton secundario" onClick={() => galeria.current?.click()} disabled={ocupado || lleno}>Elegir fotos</button>

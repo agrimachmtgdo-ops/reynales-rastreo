@@ -111,13 +111,13 @@ function FormularioCalcular({ ubicaciones, alCalcular }: { ubicaciones: Ubicacio
       <form ref={formulario} onSubmit={alEnviar} noValidate className="form-ruta">
         {estado && <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
         <div className="rejilla">
-          <label>Origen <span className="obligatorio" aria-hidden="true">*</span>
+          <label>Origen <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
             <select name="origen_id" required value={origen} onChange={(e) => setOrigen(e.target.value)}>
               <option value="">Elija…</option>
               {opciones([destino])}
             </select>
           </label>
-          <label>Destino <span className="obligatorio" aria-hidden="true">*</span>
+          <label>Destino <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
             <select name="destino_id" required value={destino} onChange={(e) => setDestino(e.target.value)}>
               <option value="">Elija…</option>
               {opciones([origen])}
@@ -143,7 +143,7 @@ function FormularioCalcular({ ubicaciones, alCalcular }: { ubicaciones: Ubicacio
           por ejemplo Cochabamba o Patacamaya.
         </p>
         <div className="rejilla">
-          <label>Nombre <span className="obligatorio" aria-hidden="true">*</span>
+          <label>Nombre <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
             <input name="nombre" required maxLength={100} value={nombre} onChange={(e) => { setNombre(e.target.value); setNombreEditado(true); }} placeholder="Fábrica → El Alto" />
           </label>
         </div>
