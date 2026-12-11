@@ -48,22 +48,28 @@ export default function FormularioAbono({
   const tc = tcHoy ?? 0;
   const abiertas = useMemo(() => cuotas.filter((q) => q.cliente_id === cliente && q.saldo > 0)
     .sort((a, b) => (a.vence_el ?? '9999').localeCompare(b.vence_el ?? '9999') || a.numero - b.numero), [cuotas, cliente]);
-  const sugerido = useMemo(() => Object.fromEntries(sugerirAplicacion(montoOk, moneda, tc || 1, abiertas).map((a) => [a.cuota_id, a.monto])), [montoOk, moneda, tc, abiertas]);
+  // R3 · sin T/C no se convierte nunca 1 a 1: solo se sugieren cuotas de la misma moneda del depósito.
+  const convertibles = useMemo(() => (tc > 0 ? abiertas : abiertas.filter((q) => q.moneda === moneda)), [abiertas, tc, moneda]);
+  const sugerido = useMemo(() => Object.fromEntries(sugerirAplicacion(montoOk, moneda, tc || 1, convertibles).map((a) => [a.cuota_id, a.monto])), [montoOk, moneda, tc, convertibles]);
   const aplicado: Record<string, number> = manual
     ? Object.fromEntries(Object.entries(manual).map(([k, v]) => [k, Math.max(leerNumero(v) ?? 0, 0) || 0]))
     : sugerido;
   const aplicadoEnAbono = abiertas.reduce((s, q) => s + convertir(aplicado[q.id] ?? 0, q.moneda, moneda, tc || 1), 0);
   const aCuenta = Math.round((montoOk - aplicadoEnAbono) * 100) / 100;
-  const saldoAntes = abiertas.filter((q) => q.moneda === moneda).reduce((s, q) => s + q.saldo, 0);
-  const saldoDespues = saldoAntes - abiertas.filter((q) => q.moneda === moneda).reduce((s, q) => s + (aplicado[q.id] ?? 0), 0);
+  // «Queda debiendo» por moneda de la cuota (no se mezclan USD y Bs).
+  const monedasCuotas = [...new Set(abiertas.map((q) => q.moneda))];
+  const debeDespues = monedasCuotas.map((m) => ({ m, n: abiertas.filter((q) => q.moneda === m).reduce((s, q) => s + Math.max(q.saldo - (aplicado[q.id] ?? 0), 0), 0) }));
   const conBanco = medio !== 'efectivo' && medio !== 'cheque';
   const cuentasMoneda = cuentas.filter((c) => c.moneda === moneda);
   const fmt = (f: string | null) => (f ? formatoFecha(f) : '');
 
-  function marcar(id: string, on: boolean) {
+  /** «Usar lo que queda»: aplica a la cuota lo que todavía no se aplicó a otras (nunca más que su saldo). */
+  function usarLoQueQueda(id: string) {
     const base = manual ?? Object.fromEntries(abiertas.map((q) => [q.id, sugerido[q.id] ? cifra(sugerido[q.id]!) : '']));
     const q = abiertas.find((x) => x.id === id)!;
-    setManual({ ...base, [id]: on ? cifra(Math.min(q.saldo, convertir(Math.max(aCuenta, 0), moneda, q.moneda, tc || 1)) || q.saldo) : '' });
+    const otras = abiertas.filter((x) => x.id !== id).reduce((s, x) => s + convertir(Math.max(leerNumero(base[x.id] ?? '') ?? 0, 0) || 0, x.moneda, moneda, tc || 1), 0);
+    const libre = Math.max(montoOk - otras, 0);
+    setManual({ ...base, [id]: cifra(Math.min(q.saldo, convertir(libre, moneda, q.moneda, tc || 1))) });
   }
 
   async function guardar(confirmar: boolean, aceptarParecido = false) {
@@ -75,7 +81,7 @@ export default function FormularioAbono({
     if (cuenta && !cuentasMoneda.some((c) => c.id === cuenta)) return setEstado({ tipo: 'error', texto: 'La cuenta elegida no es de la moneda del depósito.' });
     if (aCuenta < -0.01) return setEstado({ tipo: 'error', texto: 'Lo aplicado a cuotas supera el monto del abono.' });
     if (abiertas.some((q) => q.moneda !== moneda && (aplicado[q.id] ?? 0) > 0) && !tc) {
-      return setEstado({ tipo: 'error', texto: 'Falta el tipo de cambio del día para convertir el abono.' });
+      return setEstado({ tipo: 'error', texto: 'No hay tipo de cambio BCB cargado: no se puede aplicar un depósito a una cuota de otra moneda. Cárguelo en Reportes → Costos → Tipo de cambio.' });
     }
     setOcupado(true);
     try {
@@ -104,7 +110,7 @@ export default function FormularioAbono({
         return;
       }
       setEstado({ tipo: 'ok', texto: r.mensaje });
-      router.push(`/cobranzas?cliente=${cliente}&guardado=1`);
+      router.push(`/cobranzas?cliente=${cliente}&moneda=${moneda}&guardado=${confirmar ? 'confirmado' : 'por_confirmar'}`);
       router.refresh();
     } catch (err) {
       setEstado({ tipo: 'error', texto: err instanceof Error ? err.message : 'No se pudo guardar el abono.' });
@@ -122,7 +128,7 @@ export default function FormularioAbono({
             <label className="cob-archivo">
               <span className="etiqueta-campo">Comprobante (PDF o foto)</span>
               <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
-              <small>{archivo ? `${archivo.name} · ${Math.round(archivo.size / 1024)} KB` : 'Opcional, pero recomendado. Desde C2 llegará solo desde WhatsApp.'}</small>
+              <small>{archivo ? `${archivo.name} · ${Math.round(archivo.size / 1024)} KB` : 'Opcional, pero recomendado.'}</small>
             </label>
             <div className="rejilla rejilla-3">
               <label>Cliente <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
@@ -131,7 +137,7 @@ export default function FormularioAbono({
                   {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 </select>
               </label>
-              <label>Fecha valor <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
+              <label>Fecha del depósito <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                 <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required />
               </label>
               <label>Medio
@@ -145,7 +151,7 @@ export default function FormularioAbono({
                 </select>
               </label>
               <label>Monto <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
-                <input aria-required="true" className="cob-monto" inputMode="decimal" value={montoTexto} onChange={(e) => { setMontoTexto(e.target.value); setManual(null); }} placeholder="Ej. 32.220,00" autoComplete="off" />
+                <input aria-required="true" className="cob-monto" inputMode="decimal" value={montoTexto} onChange={(e) => setMontoTexto(e.target.value)} placeholder="Ej. 32.220,00" autoComplete="off" />
               </label>
               <label>Cuenta de la empresa que recibió {conBanco && <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></>}
                 <select value={cuenta} onChange={(e) => setCuenta(e.target.value)} aria-required={conBanco || undefined}>
@@ -172,9 +178,16 @@ export default function FormularioAbono({
 
         <section className="tarjeta cob-paso">
           <div className="cob-paso-cabeza">
-            <h2><span className="cob-numero-paso">2</span>Aplicar a cuotas abiertas</h2>
+            <h2><span className="cob-numero-paso">2</span>¿Qué paga este abono?</h2>
             <small>Sugerido: la cuota vencida o la más próxima a vencer</small>
           </div>
+          {cliente && montoOk > 0 && (
+            <div className="cob-franja-aplicar" role="status">
+              <span>Depositado {dinero(montoOk, moneda)}</span>
+              <span>Aplicado {dinero(aplicadoEnAbono, moneda)}</span>
+              <strong className={aCuenta < -0.01 ? 'error' : undefined}>{aCuenta < -0.01 ? `Se aplicó de más ${dinero(-aCuenta, moneda)}` : `Queda sin aplicar ${dinero(Math.max(aCuenta, 0), moneda)}`}</strong>
+            </div>
+          )}
           {!cliente ? <p className="ayuda">Elija el cliente para ver sus cuotas abiertas.</p>
             : !abiertas.length ? <p className="ayuda">Este cliente no tiene cuotas abiertas: el abono queda a cuenta y se aplica después.</p>
               : (
@@ -182,22 +195,33 @@ export default function FormularioAbono({
                   {abiertas.map((q) => {
                     const v = manual ? manual[q.id] ?? '' : sugerido[q.id] ? cifra(sugerido[q.id]!) : '';
                     const on = (aplicado[q.id] ?? 0) > 0;
+                    const sinTc = q.moneda !== moneda && !tc;
+                    const quedaLibre = aCuenta > 0.004;
                     return (
                       <li key={q.id} className={on ? 'activa' : undefined}>
-                        <input type="checkbox" checked={on} onChange={(e) => marcar(q.id, e.target.checked)} aria-label={`Aplicar a ${nombreCuota(q)}`} />
                         <div>
                           <strong>{nombreCuota(q)}</strong>
-                          <small>{q.toneladas ? `${q.toneladas.toLocaleString('es-BO')} t · ` : ''}{q.vence_el ? `vence ${fmt(q.vence_el)}` : 'sin vencimiento aún'} · saldo {dinero(q.saldo, q.moneda)}</small>
+                          <small>{q.toneladas ? `${q.toneladas.toLocaleString('es-BO')} t · ` : ''}{q.vence_el ? `vence ${fmt(q.vence_el)}` : 'sin factura: aún no vence'} · debe {dinero(q.saldo, q.moneda)}</small>
                         </div>
-                        <label className="cob-aplicar-monto">Aplicar ({q.moneda === 'USD' ? 'USD' : 'Bs'})
-                          <input inputMode="decimal" value={v} onChange={(e) => setManual({ ...(manual ?? Object.fromEntries(abiertas.map((x) => [x.id, sugerido[x.id] ? cifra(sugerido[x.id]!) : '']))), [q.id]: e.target.value })} />
-                        </label>
+                        <div className="cob-aplicar-monto">
+                          <label>Aplicar ({q.moneda === 'USD' ? 'USD' : 'Bs'})
+                            <input inputMode="decimal" value={v} disabled={sinTc}
+                              onChange={(e) => setManual({ ...(manual ?? Object.fromEntries(abiertas.map((x) => [x.id, sugerido[x.id] ? cifra(sugerido[x.id]!) : '']))), [q.id]: e.target.value })} />
+                          </label>
+                          {sinTc ? <small>Sin T/C del día: no se puede convertir</small>
+                            : quedaLibre ? <button type="button" className="enlace-boton" onClick={() => usarLoQueQueda(q.id)}>Usar lo que queda</button>
+                              : <small>{on ? '' : 'No queda dinero'}</small>}
+                        </div>
+                        <div className="cob-queda"><small>Queda debiendo</small><strong>{cifra(Math.max(q.saldo - (aplicado[q.id] ?? 0), 0))}</strong></div>
                       </li>
                     );
                   })}
                 </ul>
               )}
-          <p className="ayuda">Lo que no se aplica queda <strong>a cuenta del cliente</strong> y se aplica después desde la lista de abonos.</p>
+          <p className="ayuda"><strong>Si sobra dinero</strong> queda a favor del cliente (no hace falta llenarlo a mano) y se aplica después desde la lista de abonos.</p>
+          {abiertas.some((q) => q.moneda !== moneda) && (
+            <p className="cob-aviso-tc">Depósito en {moneda === 'USD' ? 'USD' : 'Bs'} a una cuota en otra moneda: se convierte al T/C BCB del día del depósito{tc ? ` (hoy ${tc.toLocaleString('es-BO')})` : ''}. Sin T/C cargado no se puede aplicar.</p>
+          )}
         </section>
       </div>
 
@@ -206,8 +230,8 @@ export default function FormularioAbono({
           <span>Abono</span>
           <strong>{dinero(montoOk, moneda)}</strong>
           <div><span>Aplicado a cuotas</span><b>{cifra(aplicadoEnAbono)}</b></div>
-          <div><span>A cuenta del cliente</span><b>{cifra(Math.max(aCuenta, 0))}</b></div>
-          {cliente && <div><span>Saldo del cliente después</span><b>{dinero(Math.max(saldoDespues, 0), moneda, 0)}</b></div>}
+          <div><span>A favor del cliente</span><b>{cifra(Math.max(aCuenta, 0))}</b></div>
+          {cliente && debeDespues.map((d) => <div key={d.m}><span>Queda debiendo en {d.m === 'USD' ? 'USD' : 'Bs'}</span><b>{cifra(d.n)}</b></div>)}
           {moneda === 'BOB' && tc > 0 && <small>Referencia: T/C de hoy {tc.toLocaleString('es-BO')}. Se guarda con el T/C BCB de la fecha valor.</small>}
         </div>
         <div className="tarjeta cob-controles">
@@ -215,7 +239,7 @@ export default function FormularioAbono({
           <p className={operacion.trim() ? 'ok' : 'neutro'}>{operacion.trim() ? '✓ Se revisa que el n.º de operación no esté registrado' : '· Sin n.º de operación: anótelo si figura en el comprobante'}</p>
           <p className={archivo ? 'ok' : 'neutro'}>{archivo ? '✓ Se revisa que el archivo no sea un comprobante repetido' : '· Sin comprobante adjunto'}</p>
           <p className={!conBanco || cuenta ? 'ok' : 'neutro'}>{!conBanco || cuenta ? '✓ La cuenta destino es de la empresa' : '· Elija la cuenta que recibió'}</p>
-          <p className="aviso">! Mientras no se confirme en banco, el saldo baja como «declarado» hasta que Tesorería lo revise.</p>
+          <p className="aviso">! Mientras Tesorería no lo vea en el banco, el abono queda «Por confirmar» y NO descuenta la deuda.</p>
         </div>
         {estado && <div role={estado.tipo === 'error' ? 'alert' : 'status'} className={estado.tipo === 'error' ? 'mensaje-error' : 'mensaje-ok'}>{estado.texto}</div>}
         {parecidos && parecidos.length > 0 && (
@@ -225,9 +249,9 @@ export default function FormularioAbono({
           </div>
         )}
         <div className="cob-botones">
-          <button type="button" className="boton" disabled={ocupado} onClick={() => guardar(false)}>{ocupado ? 'Guardando…' : 'Guardar como declarado'}</button>
-          {puedeConfirmar && <button type="button" className="boton secundario cob-boton-confirmar" disabled={ocupado} onClick={() => guardar(true)}>Guardar y confirmar en banco</button>}
-          <small>Confirmar en banco: solo tesorería, gerencia y administrador. El comercial guarda como declarado.</small>
+          <button type="button" className="boton" disabled={ocupado} onClick={() => guardar(false)}>{ocupado ? 'Guardando…' : 'Registrar abono (queda por confirmar)'}</button>
+          {puedeConfirmar && <button type="button" className="boton secundario cob-boton-confirmar" disabled={ocupado} onClick={() => guardar(true)}>Registrar y confirmar en banco</button>}
+          <small>Confirmar en banco: solo tesorería, gerencia y administrador. El comercial registra y queda por confirmar.</small>
         </div>
       </aside>
     </div>

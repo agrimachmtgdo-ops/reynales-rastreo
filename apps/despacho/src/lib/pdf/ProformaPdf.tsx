@@ -1,3 +1,4 @@
+import { documentoConNumero } from '@/lib/paises';
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { nandina } from '@/componentes/HojaFicha';
@@ -121,7 +122,7 @@ function HojaProforma({ datos }: { datos: DatosProforma }) {
         <View style={s.columna}>
           <Text style={s.rotulo}>IMPORTADOR</Text>
           <Text style={s.fuerte}>{c.cliente?.razon_social ?? ''}</Text>
-          {c.cliente?.nit_ruc ? <Text>{c.cliente.pais?.toUpperCase() === 'PE' ? 'RUC' : 'NIT/RUC'} {c.cliente.nit_ruc}</Text> : null}
+          {c.cliente?.nit_ruc ? <Text>{documentoConNumero(c.cliente.pais, c.cliente.nit_ruc)}</Text> : null}
           <Text>{[c.cliente?.direccion, nombrePais(c.cliente?.pais)].filter(Boolean).join(', ')}</Text>
           {c.contacto ? <Text>Atención: {c.contacto}</Text> : null}
         </View>

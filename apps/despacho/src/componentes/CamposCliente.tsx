@@ -1,7 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Req } from './Obligatorio';
-import CampoTelefono, { PREFIJO_PAIS, separarTelefono } from './CampoTelefono';
+import CampoTelefono, { separarTelefono } from './CampoTelefono';
+import { PAISES, PAISES_FRECUENTES, documentoTributario, ejemploDocumento, nombrePais, prefijoTelefonoPais } from '@/lib/paises';
+
+const FRECUENTES = PAISES_FRECUENTES.map((codigo) => ({ codigo, nombre: nombrePais(codigo) }));
+const OTROS = PAISES.filter((p) => !PAISES_FRECUENTES.includes(p.codigo));
 
 type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
@@ -24,7 +28,7 @@ export default function CamposCliente({ f, conVentana, conDias = false, conDirec
 }) {
   const sufijo = f ? `-${f.id}` : '';
   const paisInicial = v(f, 'pais') ?? 'BO';
-  const inicial = separarTelefono(v(f, 'whatsapp'), PREFIJO_PAIS[paisInicial]);
+  const inicial = separarTelefono(v(f, 'whatsapp'), prefijoTelefonoPais(paisInicial) || '+591');
   const desdeInicial = v(f, 'ventana_desde')?.slice(0, 5) ?? '';
   const hastaInicial = v(f, 'ventana_hasta')?.slice(0, 5) ?? '';
 
@@ -49,7 +53,7 @@ export default function CamposCliente({ f, conVentana, conDias = false, conDirec
 
   function cambiarPais(p: string) {
     setPais(p);
-    setPrefijo(PREFIJO_PAIS[p] ?? prefijo);
+    setPrefijo(prefijoTelefonoPais(p) || prefijo);
   }
 
   return (
@@ -63,12 +67,19 @@ export default function CamposCliente({ f, conVentana, conDias = false, conDirec
           <label className="campo-ancho"><span className="etiqueta-campo">Razón social <Req /></span>
             <input name="razon_social" required placeholder="Ej. Molinos del Sur S.A.C." defaultValue={v(f, 'razon_social')} />
           </label>
-          <label><span className="etiqueta-campo">NIT / RUC</span>
-            <input name="nit_ruc" inputMode="numeric" placeholder={pais === 'PE' ? 'RUC de 11 dígitos' : pais === 'CL' ? 'RUT' : 'NIT'} defaultValue={v(f, 'nit_ruc')} />
+          <label><span className="etiqueta-campo">{documentoTributario(pais)}</span>
+            <input name="nit_ruc" autoComplete="off" placeholder={ejemploDocumento(pais)} defaultValue={v(f, 'nit_ruc')} />
           </label>
           <label><span className="etiqueta-campo">País</span>
             <select name="pais" value={pais} onChange={(e) => cambiarPais(e.target.value)}>
-              <option value="BO">Bolivia</option><option value="PE">Perú</option><option value="CL">Chile</option>
+              <optgroup label="Frecuentes">
+                {FRECUENTES.map((p) => <option key={p.codigo} value={p.codigo}>{p.nombre}</option>)}
+              </optgroup>
+              <optgroup label="Todos los países">
+                {OTROS.map((p) => <option key={p.codigo} value={p.codigo}>{p.nombre}</option>)}
+                {/* Un código guardado que no está en la lista se conserva tal cual. */}
+                {!PAISES.some((p) => p.codigo === pais) && <option value={pais}>{pais}</option>}
+              </optgroup>
             </select>
           </label>
           {conDireccion && (
