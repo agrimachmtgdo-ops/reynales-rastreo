@@ -6,11 +6,10 @@ import { formatoFecha } from '@/lib/pedidos';
 import { leerEstado } from '@/lib/tipoCambio';
 import { leerCuentaCliente } from '@/lib/cobranzasServidor';
 import {
-  cartera, cifra, disponibleAbonos, ESTADO_ABONO, estadoCuota, monto, movimientos, nombreCuota, resumenCliente, TERMINOS, textoVencimiento,
-  type AbonoCxc, type CuotaCxc,
+  cartera, cifra, cuadraEstado, disponibleAbonos, ESTADO_ABONO, estadoCuenta, estadoCuota, monedasCliente, monto, nombreCuota, nombreMoneda,
+  TERMINOS, textoVencimiento, type AbonoCxc, type CuotaCxc, type Moneda,
 } from '@/lib/cobranzas';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import BotonImprimir from '@/componentes/BotonImprimir';
 import { Req } from '@/componentes/Obligatorio';
 import {
   anularAbono, aplicarSaldoAbono, cargarSaldoInicial, confirmarAbono, generarCuotas, proponerAjuste, registrarFactura, resolverAjuste,
@@ -23,6 +22,11 @@ type Ver = 'estados' | 'abonos' | 'cartera';
 interface Cliente { id: string; razon_social: string; nit_ruc: string | null; pais: string }
 interface Cuenta { id: string; banco: string; moneda: 'USD' | 'BOB'; ultimos4: string }
 
+const fechaValida = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+/** Día anterior a una fecha AAAA-MM-DD (fila «saldo anterior»). */
+const diaAnterior = (f: string) => new Date(Date.parse(`${f}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+/** Primer día del mes anterior: período por defecto del estado de cuenta. */
+const inicioMesAnterior = (hoy: string) => { const [a, m] = hoy.split('-').map(Number); const d = new Date(Date.UTC(a!, m! - 2, 1)); return d.toISOString().slice(0, 10); };
 const iniciales = (t: string) => t.replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('');
 
 /** Cobranzas C1b (diseño «Cobranzas - C1 estado de cuenta»): estados de cuenta, abonos y cartera. */
@@ -65,27 +69,32 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
   const conMovimiento = [...new Set([...todo.cuotas.map((q) => q.cliente_id), ...todo.abonos.map((b) => b.cliente_id)])];
   const filasCartera = cartera(todo.cuotas, hoy);
   const elegido = sp.cliente && nombreCliente.has(sp.cliente) ? sp.cliente : filasCartera[0]?.cliente_id ?? conMovimiento[0] ?? null;
+  // R3 · período del estado de cuenta (por defecto: desde el 1.º del mes anterior hasta hoy).
+  const hastaP = fechaValida(sp.hasta) && sp.hasta! <= hoy ? sp.hasta! : hoy;
+  const desdeP = fechaValida(sp.desde) && sp.desde! <= hastaP ? sp.desde! : inicioMesAnterior(hoy) <= hastaP ? inicioMesAnterior(hoy) : hastaP;
 
   return (
     <div className="pagina-pedidos pagina-cobranzas">
       <div className="cabecera-pagina cob-cabecera no-imprimir">
         <div>
           <h1>Cobranzas</h1>
-          <p className="ayuda">Abonos de clientes y estados de cuenta. Montos en la moneda del pedido; los cargos salen del pedido confirmado, no de la balanza.</p>
+          <p className="ayuda">Abonos de clientes y estados de cuenta. Solo lo confirmado en banco descuenta la deuda; los cargos salen del pedido confirmado, no de la balanza.</p>
         </div>
         <div className="botones">
-          <a className="boton secundario" href="/cobranzas/exportar">Excel</a>
-          {ver === 'estados' && elegido && <BotonImprimir texto="Estado de cuenta PDF" />}
+          {ver !== 'estados' && <a className="boton secundario" href="/cobranzas/exportar">Excel de todos</a>}
           <Link className="boton" href={`/cobranzas/abono${elegido && ver === 'estados' ? `?cliente=${elegido}` : ''}`}>Registrar abono</Link>
         </div>
       </div>
       <nav className="pestanas-pedidos no-imprimir" aria-label="Secciones de Cobranzas">
-        <span className="pestana-apagada" title="Llega en C2: comprobantes leídos desde WhatsApp">Por validar <small>(llega en C2)</small></span>
         <Link href="/cobranzas?ver=abonos" aria-current={ver === 'abonos' ? 'page' : undefined}>Abonos{declarados > 0 && <span className="conteo-pestana">{declarados}</span>}</Link>
         <Link href={`/cobranzas${elegido ? `?cliente=${elegido}` : ''}`} aria-current={ver === 'estados' ? 'page' : undefined}>Estados de cuenta</Link>
         <Link href="/cobranzas?ver=cartera" aria-current={ver === 'cartera' ? 'page' : undefined}>Cartera</Link>
       </nav>
-      {sp.guardado && <p role="status" className="mensaje-ok no-imprimir">Abono guardado.</p>}
+      {sp.guardado && (
+        <p role="status" className="mensaje-ok no-imprimir">
+          {sp.guardado === 'confirmado' ? 'Abono guardado y CONFIRMADO en banco: ya descuenta la deuda.' : 'Abono guardado. Queda POR CONFIRMAR: Tesorería debe verlo en el banco para que descuente la deuda.'}
+        </p>
+      )}
 
       {sinCuotas.length > 0 && (
         <section className="tarjeta cob-sin-cuotas no-imprimir" aria-labelledby="titulo-sin-cuotas">
@@ -129,10 +138,13 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
                     <strong>{j.tipo === 'credito' ? 'Nota de crédito' : 'Nota de débito'} · {q ? monto(j.monto, q.moneda) : cifra(j.monto)}</strong>
                     <small>{nombreCliente.get(j.cliente_id)} · {q ? nombreCuota(q) : ''} · {j.motivo}</small>
                   </div>
-                  <FormularioAccion accion={resolverAjuste.bind(null, j.id, true)} boton="Aprobar" claseBoton="boton boton-chico"><input type="hidden" name="nota" value="" /></FormularioAccion>
+                  <FormularioAccion accion={resolverAjuste.bind(null, j.id, true)} boton="Aprobar" claseBoton="boton boton-chico"
+                    confirmar={`¿Aprobar este ajuste? ${j.tipo === 'credito' ? 'Nota de crédito: baja' : 'Nota de débito: sube'} la deuda de ${q ? nombreCuota(q) : 'la cuota'} en ${q ? monto(j.monto, q.moneda) : cifra(j.monto)}${q ? ` (de ${cifra(q.monto + q.ajustes)} a ${cifra(q.monto + q.ajustes + (j.tipo === 'credito' ? -j.monto : j.monto))})` : ''}. Motivo: ${j.motivo}`}>
+                    <input type="hidden" name="nota" value="" />
+                  </FormularioAccion>
                   <details>
                     <summary>Rechazar</summary>
-                    <FormularioAccion accion={resolverAjuste.bind(null, j.id, false)} boton="Rechazar ajuste" claseBoton="boton peligro boton-chico">
+                    <FormularioAccion accion={resolverAjuste.bind(null, j.id, false)} boton="Rechazar ajuste" claseBoton="boton peligro boton-chico" confirmar="¿Rechazar este ajuste? La deuda queda como está.">
                       <label>Motivo<Req /><input name="nota" required maxLength={300} /></label>
                     </FormularioAccion>
                   </details>
@@ -158,7 +170,8 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
           <EstadoCuenta cliente={clientes.find((c) => c.id === elegido)!} clientes={clientes} hoy={hoy} tc={tc}
             cuotas={todo.cuotas.filter((q) => q.cliente_id === elegido)} abonos={todo.abonos.filter((b) => b.cliente_id === elegido)}
             aplicaciones={todo.aplicaciones} ajustes={todo.ajustes.filter((j) => j.cliente_id === elegido)} etiqueta={etiquetaAbono}
-            gestiona={permisos.gestionaCobranzas} editaCuotas={permisos.gestionaCobranzas || permisos.esComercial} />
+            gestiona={permisos.gestionaCobranzas} editaCuotas={permisos.gestionaCobranzas || permisos.esComercial}
+            periodo={{ desde: desdeP, hasta: hastaP }} monedaPedida={sp.moneda} />
         )
       )}
     </div>
@@ -170,96 +183,130 @@ function Estado({ texto, tono }: { texto: string; tono: string }) {
 }
 
 function EstadoCuenta({
-  cliente, clientes, cuotas, abonos, aplicaciones, ajustes, hoy, tc, etiqueta, gestiona, editaCuotas,
+  cliente, clientes, cuotas, abonos, aplicaciones, ajustes, hoy, tc, etiqueta, gestiona, editaCuotas, periodo, monedaPedida,
 }: {
   cliente: Cliente; clientes: Cliente[]; cuotas: CuotaCxc[]; abonos: AbonoCxc[]; aplicaciones: { abono_id: string; cuota_id: string; monto: number }[];
   ajustes: Awaited<ReturnType<typeof leerCuentaCliente>>['ajustes']; hoy: string; tc: number | null; etiqueta: (b: AbonoCxc) => string;
-  gestiona: boolean; editaCuotas: boolean;
+  gestiona: boolean; editaCuotas: boolean; periodo: { desde: string; hasta: string }; monedaPedida: string | undefined;
 }) {
-  const r = resumenCliente(cuotas, abonos, aplicaciones, hoy);
-  const movs = movimientos(r.moneda, cuotas, abonos, ajustes, hoy, { formato: formatoFecha, etiquetaAbono: etiqueta });
-  const pedidos = [...new Set(cuotas.filter((q) => q.pedido_id).map((q) => q.pedido_id!))];
-  const otras = cuotas.filter((q) => q.moneda !== r.moneda);
-  const desde = movs[0]?.fecha;
+  const monedas = monedasCliente(cuotas, abonos);
+  const moneda: Moneda = monedaPedida === 'BOB' && monedas.includes('BOB') ? 'BOB' : monedaPedida === 'USD' && monedas.includes('USD') ? 'USD' : monedas[0] ?? 'USD';
+  const ec = estadoCuenta(moneda, cuotas, abonos, aplicaciones, ajustes, { ...periodo, hoy }, { formato: formatoFecha, etiquetaAbono: etiqueta });
+  const porMoneda = new Map(monedas.map((m) => [m, estadoCuenta(m, cuotas, abonos, aplicaciones, ajustes, { ...periodo, hoy }, { formato: formatoFecha }).porCobrar]));
+  const pedidos = [...new Set(cuotas.filter((q) => q.pedido_id && q.moneda === moneda).map((q) => q.pedido_id!))];
+  const cuotasMoneda = cuotas.filter((q) => q.moneda === moneda);
+  const mon = nombreMoneda(moneda);
+  const hastaHoy = periodo.hasta >= hoy;
+  const filtro = (extra: Record<string, string>) => {
+    const q = new URLSearchParams({ cliente: cliente.id, desde: periodo.desde, hasta: periodo.hasta, moneda, ...extra });
+    return `/cobranzas?${q.toString()}`;
+  };
+  const consulta = new URLSearchParams({ cliente: cliente.id, desde: periodo.desde, hasta: periodo.hasta, moneda }).toString();
   return (
     <>
       <section className="tarjeta cob-cliente">
-        <div className="cob-cliente-id">
-          <span className="cob-avatar" aria-hidden="true">{iniciales(cliente.razon_social)}</span>
-          <div>
-            <h2>{cliente.razon_social}</h2>
-            <p className="ayuda">{[cliente.nit_ruc ? `${cliente.pais === 'PE' ? 'RUC' : 'NIT'} ${cliente.nit_ruc}` : null, cliente.pais === 'PE' ? 'Perú' : 'Bolivia', `Cuenta en ${r.moneda === 'USD' ? 'USD' : 'Bs'}`].filter(Boolean).join(' · ')}</p>
+        <div className="cob-cliente-cabeza">
+          <div className="cob-cliente-id">
+            <span className="cob-avatar" aria-hidden="true">{iniciales(cliente.razon_social)}</span>
+            <div>
+              <h2>{cliente.razon_social}</h2>
+              <p className="ayuda">{[cliente.nit_ruc ? `${cliente.pais === 'PE' ? 'RUC' : 'NIT'} ${cliente.nit_ruc}` : null, cliente.pais === 'PE' ? 'Perú' : 'Bolivia'].filter(Boolean).join(' · ')}</p>
+            </div>
+          </div>
+          <div className="botones">
+            <a className="boton secundario" href={`/cobranzas/exportar?${consulta}`}>Excel de este cliente</a>
+            <Link className="boton secundario cob-boton-cliente" href={`/cobranzas/estado?${consulta}`}>Estado de cuenta para el cliente</Link>
           </div>
         </div>
-        <form className="cob-cambiar no-imprimir" action="/cobranzas">
+        <form className="cob-filtros" action="/cobranzas">
           <label>Cliente
             <select name="cliente" defaultValue={cliente.id}>
               {clientes.map((c) => <option key={c.id} value={c.id}>{c.razon_social}</option>)}
             </select>
           </label>
-          <button className="boton secundario boton-chico" type="submit">Ver</button>
+          <label>Desde<input type="date" name="desde" defaultValue={periodo.desde} max={hoy} /></label>
+          <label>Hasta<input type="date" name="hasta" defaultValue={periodo.hasta} max={hoy} /></label>
+          <input type="hidden" name="moneda" value={moneda} />
+          <button className="boton secundario" type="submit">Ver</button>
         </form>
-        <p className="solo-imprimir">Estado de cuenta al {formatoFecha(hoy)}{desde ? ` · desde ${formatoFecha(desde)}` : ''}</p>
+        {monedas.length > 1 && (
+          <>
+            <nav className="segmento-estado cob-monedas" aria-label="Moneda">
+              {monedas.map((m) => (
+                <Link key={m} href={filtro({ moneda: m })} className={m === moneda ? 'activo' : undefined} aria-current={m === moneda ? 'page' : undefined}>
+                  {nombreMoneda(m)} · debe {cifra(porMoneda.get(m) ?? 0)}
+                </Link>
+              ))}
+            </nav>
+            <p className="ayuda">El cliente tiene deudas en dos monedas: cada una se muestra por separado y nunca se suman.</p>
+          </>
+        )}
       </section>
 
       <div className="franja-cifras cob-cifras">
         <div className="destacada">
-          <span>Saldo por cobrar</span><strong>{monto(r.saldo, r.moneda, 0)}</strong>
-          <small>{r.moneda === 'USD' && tc ? `Ref. ${monto(r.saldo * tc, 'BOB', 0)} al T/C BCB de hoy (${tc.toLocaleString('es-BO')})` : r.declarado > 0 ? `Incluye ${monto(r.declarado, r.moneda, 0)} declarados sin confirmar` : 'Declarado y confirmado'}</small>
+          <span>Saldo por cobrar ({mon})</span><strong>{cifra(ec.porCobrar)}</strong>
+          <small>{hastaHoy ? (ec.aFavor > 0 ? `Saldo de la tabla ${cifra(ec.final)} = por cobrar − a favor` : 'Igual al saldo final de la tabla') : `Al ${formatoFecha(hoy)} (la tabla llega al ${formatoFecha(periodo.hasta)})`}{moneda === 'USD' && tc ? ` · Ref. ${monto(ec.porCobrar * tc, 'BOB', 0)}` : ''}</small>
         </div>
-        <div className={r.vencido > 0 ? 'alerta' : undefined}>
-          <span>Vencido</span><strong>{monto(r.vencido, r.moneda, 0)}</strong>
-          <small>{r.vencido > 0 ? 'Aviso en el piloto: no bloquea' : 'Ninguna cuota vencida'}</small>
+        <div className={ec.porConfirmar > 0 ? 'alerta' : undefined}>
+          <span>Por confirmar en banco</span><strong>{cifra(ec.porConfirmar)}</strong>
+          <small>{ec.porConfirmar > 0 ? 'Abonos avisados · aún no descuentan' : 'Nada pendiente de confirmar'}</small>
         </div>
-        <div className={r.proximo7 > 0 ? 'alerta' : undefined}>
-          <span>Vence en 7 días</span><strong>{monto(r.proximo7, r.moneda, 0)}</strong>
-          <small>{r.proximaCuota ? `${nombreCuota(r.proximaCuota)} · vence ${formatoFecha(r.proximaCuota.vence_el)}` : 'Nada por vencer'}</small>
+        <div className={ec.vencido > 0 ? 'alerta' : undefined}>
+          <span>Vencido</span><strong>{cifra(ec.vencido)}</strong>
+          <small>{ec.vencido > 0 ? 'Aviso en el piloto: no bloquea' : ec.proximaCuota ? `${nombreCuota(ec.proximaCuota)} vence el ${formatoFecha(ec.proximaCuota.vence_el)}` : 'Ninguna cuota vencida'}</small>
         </div>
         <div>
-          <span>A favor del cliente</span><strong>{monto(r.aFavor, r.moneda, 0)}</strong>
-          <small>{r.aFavor > 0 ? 'Abonos sin aplicar: aplíquelos en Abonos' : 'Sin abonos sin aplicar'}</small>
+          <span>A favor del cliente</span><strong>{cifra(ec.aFavor)}</strong>
+          <small>{ec.aFavor > 0 ? 'Dinero confirmado sin aplicar: aplíquelo en Abonos' : 'Dinero confirmado sin aplicar a cuotas'}</small>
         </div>
       </div>
 
       <div className="cob-rejilla">
         <section className="tarjeta cob-movimientos" aria-labelledby="titulo-movimientos">
           <div className="cob-paso-cabeza">
-            <h2 id="titulo-movimientos">Movimientos</h2>
-            <small>Cargos desde el pedido confirmado · la balanza no genera cargos</small>
+            <h2 id="titulo-movimientos">Movimientos en {mon} del {formatoFecha(periodo.desde)} al {formatoFecha(periodo.hasta)}</h2>
+            <small>Cada fila lleva la fecha del documento, no la de hoy</small>
           </div>
           <div className="tabla-desplazable">
             <table className="tabla-tarjetas cob-tabla">
-              <thead><tr><th>Fecha</th><th>Documento y detalle</th><th className="num">Cargo {r.moneda === 'USD' ? 'USD' : 'Bs'}</th><th className="num">Abono {r.moneda === 'USD' ? 'USD' : 'Bs'}</th><th className="num">Saldo</th><th>Estado</th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Documento y detalle</th><th className="num">Cargo</th><th className="num">Abono</th><th className="num">Saldo</th><th>Estado</th></tr></thead>
               <tbody>
-                {movs.map((m) => (
-                  <tr key={`${m.tipo}-${m.id}`}>
+                <tr className="cob-fila-anterior">
+                  <td data-etiqueta="Fecha">{formatoFecha(diaAnterior(periodo.desde))}</td>
+                  <td><strong>Saldo anterior al período</strong></td>
+                  <td className="num" data-etiqueta="Cargo">—</td><td className="num" data-etiqueta="Abono">—</td>
+                  <td className="num" data-etiqueta="Saldo"><strong>{cifra(ec.anterior)}</strong></td>
+                  <td><span className="ayuda">Arrastre</span></td>
+                </tr>
+                {ec.filas.map((m) => (
+                  <tr key={`${m.tipo}-${m.id}`} className={m.porConfirmar ? 'cob-fila-por-confirmar' : undefined}>
                     <td data-etiqueta="Fecha">{formatoFecha(m.fecha)}</td>
-                    <td><strong>{m.titulo}</strong><span className="sub-celda">{m.detalle}</span></td>
+                    <td><strong>{m.porConfirmar ? m.titulo.replace(/^Abono/, 'Abono avisado') : m.titulo}</strong>{m.detalle && <span className="sub-celda">{m.detalle}</span>}</td>
                     <td className="num" data-etiqueta="Cargo">{m.cargo ? cifra(m.cargo) : '—'}</td>
-                    <td className="num cob-verde" data-etiqueta="Abono">{m.abono ? cifra(m.abono) : '—'}</td>
+                    <td className={`num ${m.porConfirmar ? 'cob-tenue' : 'cob-verde'}`} data-etiqueta="Abono">{m.porConfirmar ? `(${cifra(m.porConfirmar)})` : m.abono ? cifra(m.abono) : '—'}</td>
                     <td className="num" data-etiqueta="Saldo"><strong>{cifra(m.saldo)}</strong></td>
                     <td><Estado texto={m.estado} tono={m.tono} /></td>
                   </tr>
                 ))}
-                {!movs.length && <tr><td colSpan={6} className="ayuda">Sin movimientos.</td></tr>}
+                {!ec.filas.length && <tr><td colSpan={6} className="ayuda">Sin movimientos en el período.</td></tr>}
               </tbody>
-              {movs.length > 0 && (
-                <tfoot><tr>
-                  <th>Totales</th><td className="ayuda">{movs.length} movimientos</td>
-                  <td className="num"><strong>{cifra(movs.reduce((s, m) => s + m.cargo, 0))}</strong></td>
-                  <td className="num cob-verde"><strong>{cifra(movs.reduce((s, m) => s + m.abono, 0))}</strong></td>
-                  <td className="num"><strong>{cifra(movs.at(-1)!.saldo)}</strong></td>
-                  <td className="ayuda">Saldo al {formatoFecha(hoy)}</td>
-                </tr></tfoot>
-              )}
+              <tfoot><tr>
+                <th>Totales</th>
+                <td className="ayuda">{hastaHoy ? (cuadraEstado(ec) ? `Saldo final = por cobrar${ec.aFavor > 0 ? ' − a favor' : ''} ✓ cuadra` : `No cuadra con el saldo por cobrar (${cifra(ec.porCobrar - ec.aFavor)}): avise a sistemas`) : `${ec.filas.length} movimientos`}</td>
+                <td className="num"><strong>{cifra(ec.cargos)}</strong></td>
+                <td className="num cob-verde"><strong>{cifra(ec.abonos)}</strong></td>
+                <td className="num"><strong>{cifra(ec.final)}</strong></td>
+                <td className="ayuda">Saldo al {formatoFecha(periodo.hasta)}</td>
+              </tr></tfoot>
             </table>
           </div>
-          {otras.length > 0 && <p className="ayuda">Además hay {otras.length} cuota(s) en {otras[0]!.moneda === 'USD' ? 'USD' : 'Bs'}: se ven en la lista de cuotas.</p>}
 
-          <h3 className="cob-subtitulo">Cuotas</h3>
+          <h3 className="cob-subtitulo">Cuotas en {mon}</h3>
           <ul className="cob-lista-cuotas">
-            {cuotas.map((q) => {
+            {cuotasMoneda.map((q) => {
               const e = estadoCuota(q, hoy);
+              const conf = q.saldo_confirmado ?? q.saldo;
               return (
                 <li key={q.id}>
                   <div className="cob-cuota-cabeza">
@@ -270,7 +317,7 @@ function EstadoCuenta({
                     <div className="cob-cuota-cifras">
                       <span>{monto(q.monto, q.moneda)}</span>
                       {q.ajustes !== 0 && <small>Ajustes {monto(q.ajustes, q.moneda)}</small>}
-                      <small>Saldo {monto(q.saldo, q.moneda)}{q.pagado > q.pagado_confirmado ? ` · ${monto(q.pagado - q.pagado_confirmado, q.moneda)} declarado` : ''}</small>
+                      <small>Debe {monto(Math.max(conf, 0), q.moneda)}{conf > q.saldo ? ` · ${monto(conf - Math.max(q.saldo, 0), q.moneda)} por confirmar` : ''}</small>
                     </div>
                     <Estado texto={e.texto} tono={e.tono} />
                   </div>
@@ -296,7 +343,7 @@ function EstadoCuenta({
                             <label>Tipo
                               <select name="tipo" defaultValue="credito"><option value="credito">Nota de crédito (baja la deuda)</option><option value="debito">Nota de débito (sube la deuda)</option></select>
                             </label>
-                            <label>Monto ({q.moneda === 'USD' ? 'USD' : 'Bs'})<Req /><input name="monto" required inputMode="decimal" autoComplete="off" /></label>
+                            <label>Monto ({mon})<Req /><input name="monto" required inputMode="decimal" autoComplete="off" /></label>
                           </div>
                           <label>Motivo<Req /><input name="motivo" required maxLength={300} placeholder="Ej. pedido cerrado con 2 t menos" /></label>
                           <p className="ayuda">Lo aprueba gerencia o el administrador.</p>
@@ -307,15 +354,16 @@ function EstadoCuenta({
                 </li>
               );
             })}
+            {!cuotasMoneda.length && <li className="ayuda">Sin cuotas en {mon}.</li>}
           </ul>
           {gestiona && <SaldoInicial clientes={clientes} cliente={cliente.id} />}
         </section>
 
         <aside className="cob-lateral">
           {pedidos.map((pid) => {
-            const qs = cuotas.filter((q) => q.pedido_id === pid);
+            const qs = cuotasMoneda.filter((q) => q.pedido_id === pid);
             const total = qs.reduce((s, q) => s + q.monto + q.ajustes, 0);
-            const pagado = qs.reduce((s, q) => s + q.pagado, 0);
+            const pagado = qs.reduce((s, q) => s + q.pagado_confirmado, 0);
             const pct = total > 0 ? Math.min(Math.round((pagado / total) * 100), 100) : 0;
             const toneladas = qs.reduce((s, q) => s + (q.toneladas ?? 0), 0);
             return (
@@ -325,12 +373,13 @@ function EstadoCuenta({
                   <small>{[toneladas ? `${toneladas.toLocaleString('es-BO')} t` : null, qs[0]!.precio_t ? `${monto(qs[0]!.precio_t, qs[0]!.moneda, 0)}/t` : null].filter(Boolean).join(' · ')}</small>
                 </div>
                 <div className="cob-barra" role="img" aria-label={`Pagado ${pct} %`}><span style={{ width: `${pct}%` }} /></div>
-                <small className="ayuda">Pagado {pct} % · por cobrar {100 - pct} %</small>
+                <small className="ayuda">Pagado y confirmado {pct} % · por cobrar {100 - pct} %</small>
                 {qs.map((q) => {
                   const e = estadoCuota(q, hoy);
+                  const conf = q.saldo_confirmado ?? q.saldo;
                   return (
                     <div key={q.id} className={`cob-mini-cuota ${e.tono}`}>
-                      <div><strong>Cuota {q.numero}{q.toneladas ? ` · ${q.toneladas.toLocaleString('es-BO')} t` : ''}</strong><strong>{q.saldo <= 0 ? 'Pagada' : monto(q.saldo, q.moneda, 0)}</strong></div>
+                      <div><strong>Cuota {q.numero}{q.toneladas ? ` · ${q.toneladas.toLocaleString('es-BO')} t` : ''}</strong><strong>{conf <= 0 ? 'Pagada' : monto(conf, q.moneda, 0)}</strong></div>
                       <small>{[TERMINOS[q.termino], q.vence_hecho, q.factura_numero ? `Factura ${q.factura_numero}` : null, q.vence_el ? `vence ${formatoFecha(q.vence_el)}` : null].filter(Boolean).join(' · ')}</small>
                     </div>
                   );
@@ -339,15 +388,15 @@ function EstadoCuenta({
             );
           })}
           <section className="tarjeta cob-antiguedad">
-            <h3>Antigüedad del saldo</h3>
+            <h3>Antigüedad del saldo ({mon})</h3>
             {([
-              ['Por vencer', r.antiguedad.porVencer], ['Vencido 1 a 30 días', r.antiguedad.d1a30], ['31 a 60 días', r.antiguedad.d31a60],
-              ['61 a 90 días', r.antiguedad.d61a90], ['Más de 90 días', r.antiguedad.mas90],
+              ['Por vencer', ec.antiguedad.porVencer], ['Vencido 1 a 30 días', ec.antiguedad.d1a30], ['31 a 60 días', ec.antiguedad.d31a60],
+              ['61 a 90 días', ec.antiguedad.d61a90], ['Más de 90 días', ec.antiguedad.mas90],
             ] as const).map(([t, v], i) => (
               <div key={t} className={i === 0 || v > 0 ? 'fuerte' : undefined}><span>{t}</span><span>{cifra(v)}</span></div>
             ))}
           </section>
-          <p className="cob-nota no-imprimir"><strong>Logística y almacén</strong> ven solo el semáforo del pedido (Pago al día / Pendiente), sin montos.</p>
+          <p className="cob-nota"><strong>Logística y almacén</strong> ven solo el semáforo del pedido (Pago al día / Por confirmar / Pendiente), sin montos.</p>
         </aside>
       </div>
     </>
@@ -357,15 +406,17 @@ function EstadoCuenta({
 function SaldoInicial({ clientes, cliente }: { clientes: Cliente[]; cliente: string | null }) {
   return (
     <details className="ayuda-plegable no-imprimir">
-      <summary>Cargar saldo inicial (factura de antes del sistema)</summary>
+      <summary>Cargar saldo inicial{cliente ? ` de ${clientes.find((c) => c.id === cliente)?.razon_social ?? 'este cliente'}` : ''} (factura de antes del sistema)</summary>
       <FormularioAccion accion={cargarSaldoInicial} boton="Cargar saldo inicial" cancelar>
         <div className="rejilla rejilla-3">
-          <label>Cliente<Req />
-            <select name="cliente_id" required defaultValue={cliente ?? ''}>
-              <option value="">Elija…</option>
-              {clientes.map((c) => <option key={c.id} value={c.id}>{c.razon_social}</option>)}
-            </select>
-          </label>
+          {cliente ? <input type="hidden" name="cliente_id" value={cliente} /> : (
+            <label>Cliente<Req />
+              <select name="cliente_id" required defaultValue="">
+                <option value="">Elija…</option>
+                {clientes.map((c) => <option key={c.id} value={c.id}>{c.razon_social}</option>)}
+              </select>
+            </label>
+          )}
           <label>N.º de factura<Req /><input name="factura_numero" required maxLength={40} placeholder="Ej. 136/26" /></label>
           <label>Fecha de la factura<Req /><input type="date" name="factura_fecha" required /></label>
           <label>Moneda<select name="moneda" defaultValue="USD"><option value="USD">USD</option><option value="BOB">Bs</option></select></label>
@@ -408,7 +459,7 @@ function VistaAbonos({
       {!lista.length ? <p className="ayuda">Sin abonos{filtro ? ` en estado «${ESTADO_ABONO[filtro].toLowerCase()}»` : ''}.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-tarjetas cob-tabla">
-            <thead><tr><th>Fecha valor</th><th>Cliente y depósito</th><th className="num">Monto</th><th>Aplicado a</th><th>Estado</th><th>Acciones</th></tr></thead>
+            <thead><tr><th>Fecha del depósito</th><th>Cliente y depósito</th><th className="num">Monto</th><th>Aplicado a</th><th>Estado</th><th>Acciones</th></tr></thead>
             <tbody>
               {lista.map((b) => {
                 const aps = aplicaciones.filter((a) => a.abono_id === b.id);
@@ -426,13 +477,13 @@ function VistaAbonos({
                     <td className="num" data-etiqueta="Monto">{monto(b.monto, b.moneda)}</td>
                     <td data-etiqueta="Aplicado a">
                       {aps.map((a, i) => { const q = cuotaPorId.get(a.cuota_id); return <span key={i} className="sub-celda">{q ? nombreCuota(q) : 'Cuota'} · {q ? monto(a.monto, q.moneda) : cifra(a.monto)}</span>; })}
-                      {b.estado !== 'anulado' && libre > 0 && <span className="sub-celda cob-a-cuenta">A cuenta: {monto(libre, b.moneda)}</span>}
+                      {b.estado !== 'anulado' && libre > 0 && <span className="sub-celda cob-a-cuenta">A favor del cliente: {monto(libre, b.moneda)}</span>}
                     </td>
                     <td><Estado texto={ESTADO_ABONO[b.estado]} tono={b.estado === 'confirmado' ? 'ok' : b.estado === 'anulado' ? 'neutro' : 'aviso'} /></td>
                     <td className="cob-acciones">
                       {gestiona && b.estado === 'declarado' && (
-                        <FormularioAccion accion={confirmarAbono.bind(null, b.id)} boton="Confirmar en banco" claseBoton="boton boton-chico"
-                          confirmar="¿Vio este depósito en el extracto del banco?"><span hidden /></FormularioAccion>
+                        <FormularioAccion accion={confirmarAbono.bind(null, b.id)} boton={`Confirmar ${monto(b.monto, b.moneda)}`} claseBoton="boton boton-chico"
+                          confirmar={`¿Lo ve en el banco? ${nombres.get(b.cliente_id) ?? 'Cliente'} · ${monto(b.monto, b.moneda)} · ${etiqueta(b).replace(/^Abono · /, '')} · depósito del ${formatoFecha(b.fecha_valor)}. Compare con el extracto: al confirmar, el abono descuenta la deuda.`}><span hidden /></FormularioAccion>
                       )}
                       {b.estado !== 'anulado' && libre > 0 && abiertas.length > 0 && (
                         <details>
@@ -469,30 +520,33 @@ function VistaAbonos({
 }
 
 function VistaCartera({ filas, nombres, tc }: { filas: ReturnType<typeof cartera>; nombres: Map<string, string>; tc: number | null }) {
-  const usd = filas.filter((f) => f.moneda === 'USD');
-  const total = usd.reduce((s, f) => s + f.saldo, 0);
-  const vencido = usd.reduce((s, f) => s + f.vencido, 0);
-  const proximo = usd.reduce((s, f) => s + f.proximo7, 0);
+  const totales = (m: Moneda) => {
+    const f = filas.filter((x) => x.moneda === m);
+    return { n: f.length, saldo: f.reduce((s, x) => s + x.saldo, 0), vencido: f.reduce((s, x) => s + x.vencido, 0), proximo: f.reduce((s, x) => s + x.proximo7, 0) };
+  };
+  const usd = totales('USD');
+  const bs = totales('BOB');
   return (
     <>
       <div className="franja-cifras cob-cifras">
-        <div className="destacada"><span>Cartera en USD</span><strong>{monto(total, 'USD', 0)}</strong><small>{tc ? `Ref. ${monto(total * tc, 'BOB', 0)} al T/C de hoy` : `${usd.length} clientes`}</small></div>
-        <div className={vencido > 0 ? 'alerta' : undefined}><span>Vencido</span><strong>{monto(vencido, 'USD', 0)}</strong><small>{total > 0 ? `${Math.round((vencido / total) * 100)} % de la cartera` : '—'}</small></div>
-        <div className={proximo > 0 ? 'alerta' : undefined}><span>Vence en 7 días</span><strong>{monto(proximo, 'USD', 0)}</strong><small>Para llamar esta semana</small></div>
-        <div><span>Clientes con saldo</span><strong>{new Set(filas.map((f) => f.cliente_id)).size}</strong><small>En USD y Bs</small></div>
+        <div className="destacada"><span>Cartera en USD</span><strong>{monto(usd.saldo, 'USD', 0)}</strong><small>{tc && usd.saldo ? `Ref. ${monto(usd.saldo * tc, 'BOB', 0)} al T/C de hoy` : `${usd.n} clientes`}</small></div>
+        <div><span>Cartera en Bs</span><strong>{monto(bs.saldo, 'BOB', 0)}</strong><small>{bs.n} clientes · no se suma a USD</small></div>
+        <div className={usd.vencido + bs.vencido > 0 ? 'alerta' : undefined}><span>Vencido</span><strong>{monto(usd.vencido, 'USD', 0)}</strong><small>{bs.vencido ? `y ${monto(bs.vencido, 'BOB', 0)}` : usd.saldo > 0 ? `${Math.round((usd.vencido / usd.saldo) * 100)} % de la cartera en USD` : '—'}</small></div>
+        <div className={usd.proximo + bs.proximo > 0 ? 'alerta' : undefined}><span>Vence en 7 días</span><strong>{monto(usd.proximo, 'USD', 0)}</strong><small>{bs.proximo ? `y ${monto(bs.proximo, 'BOB', 0)}` : 'Para llamar esta semana'}</small></div>
       </div>
       <section className="tarjeta">
         {!filas.length ? <p className="ayuda">Ningún cliente con saldo por cobrar.</p> : (
           <div className="tabla-desplazable">
             <table className="tabla-tarjetas cob-tabla">
-              <thead><tr><th>Cliente</th><th className="num">Saldo</th><th className="num">Vencido</th><th className="num">Vence en 7 días</th><th className="num">Cuotas abiertas</th><th>Más antigua</th></tr></thead>
+              <thead><tr><th>Cliente</th><th>Moneda</th><th className="num">Saldo</th><th className="num">Vencido</th><th className="num">Vence en 7 días</th><th className="num">Cuotas abiertas</th><th>Más antigua</th></tr></thead>
               <tbody>
                 {filas.map((f) => (
                   <tr key={`${f.cliente_id}-${f.moneda}`}>
-                    <td><Link href={`/cobranzas?cliente=${f.cliente_id}`}><strong>{nombres.get(f.cliente_id) ?? 'Cliente'}</strong></Link></td>
-                    <td className="num" data-etiqueta="Saldo"><strong>{monto(f.saldo, f.moneda)}</strong></td>
-                    <td className="num" data-etiqueta="Vencido">{f.vencido ? monto(f.vencido, f.moneda) : '—'}</td>
-                    <td className="num" data-etiqueta="Vence en 7 días">{f.proximo7 ? monto(f.proximo7, f.moneda) : '—'}</td>
+                    <td><Link href={`/cobranzas?cliente=${f.cliente_id}&moneda=${f.moneda}`}><strong>{nombres.get(f.cliente_id) ?? 'Cliente'}</strong></Link></td>
+                    <td data-etiqueta="Moneda">{nombreMoneda(f.moneda)}</td>
+                    <td className="num" data-etiqueta="Saldo"><strong>{cifra(f.saldo)}</strong></td>
+                    <td className="num" data-etiqueta="Vencido">{f.vencido ? cifra(f.vencido) : '—'}</td>
+                    <td className="num" data-etiqueta="Vence en 7 días">{f.proximo7 ? cifra(f.proximo7) : '—'}</td>
                     <td className="num" data-etiqueta="Cuotas abiertas">{f.cuotas}</td>
                     <td data-etiqueta="Más antigua">{f.masAntigua ? <Estado texto={`Vencida hace ${f.masAntigua} d`} tono="alerta" /> : <Estado texto="Al día" tono="ok" />}</td>
                   </tr>
