@@ -154,6 +154,15 @@ export function latin1(b: Uint8Array): string {
 // ---------------------------------------------------------------------------
 // De campos de la SUNAT a filas de la base.
 // ---------------------------------------------------------------------------
+/**
+ * Subpartida a 10 dígitos. La SUNAT guarda PART_NANDI como número: las de los capítulos 01–09 vienen sin el
+ * cero inicial («713319000» = 0713.31.90.00, poroto mungo). Sin esto, esas partidas nunca coincidían.
+ */
+export function partida(v: string | undefined): string {
+  const s = (v ?? '').trim();
+  return /^\d{1,10}$/.test(s) ? s.padStart(10, '0') : s;
+}
+
 export function fecha(v: string | undefined): string | null {
   const s = (v ?? '').trim();
   if (!/^\d{8}$/.test(s) || s === '00000000') return null;
@@ -189,7 +198,7 @@ export function filaImportacion(f: Record<string, string>) {
     pais_adquisicion: vacio(f.PAIS_ADQUI),
     puerto_embarque: vacio(f.PUER_EMBAR),
     via_transporte: vacio(f.VIA_TRANSP),
-    subpartida: f.PART_NANDI,
+    subpartida: partida(f.PART_NANDI),
     desc_comercial: vacio(f.DESC_COMER),
     desc_material: vacio(f.DESC_MATCO),
     desc_uso: vacio(f.DESC_USOAP),
@@ -217,7 +226,7 @@ export function filaItem(f: Record<string, string>) {
     fecha_numeracion: fecha(f.FECH_INGSI),
     proveedor_codigo: vacio(f.CODI_PROVE),
     proveedor: vacio(f.NOMB_PROVE),
-    subpartida: f.PART_NANDI,
+    subpartida: partida(f.PART_NANDI),
     fob_item_usd: numero(f.VFOB_ITEM),
     nombre_comercial: vacio(f.NOMB_COMER),
     marca: vacio(f.MARC_COMER),

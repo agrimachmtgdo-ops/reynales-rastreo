@@ -19,7 +19,7 @@
 // Salida (JSON): { ok, leidos: [{archivo, lineas, guardadas, ms}], pendientes, errores }
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import {
-  BASE_ADUANET, PAGINA_BASES, entradaZip, filaImportacion, filaItem, inicioDatos, LectorDbf, semanasPublicadas, texto,
+  BASE_ADUANET, PAGINA_BASES, entradaZip, filaImportacion, filaItem, inicioDatos, LectorDbf, partida, semanasPublicadas, texto,
 } from './lector.ts';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; reynales-mercado/1.0)' };
@@ -116,7 +116,7 @@ async function leerArchivo(supabase: Cliente, archivo: string, tipo: 'ma' | 'mb'
   const dbf: LectorDbf = new LectorDbf((b, p) => {
     if (!cAduana) { cAduana = dbf.campo('CODI_ADUAN'); cPartida = dbf.campo('PART_NANDI'); }
     if (!todasAduanas && !aduanas.has(texto(b, p, cAduana))) return;
-    if (!subpartidas.has(texto(b, p, cPartida!))) return;
+    if (!subpartidas.has(partida(texto(b, p, cPartida!)))) return;
     const f = dbf.fila(b, p);
     lote.push(tipo === 'ma' ? filaImportacion(f) : filaItem(f));
     if (lote.length >= LOTE) { pend.push(guardar(lote).catch((e) => { errorGuardar = e; })); lote = []; }
