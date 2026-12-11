@@ -52,32 +52,45 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
   }
   const olor = texto(f, 'olor');
   const insectos = texto(f, 'insectos_vivos');
-  if (!texto(f, 'silo_id')) return falta('silo_id', 'Elija el silo de destino.');
+  // C2 · Soya: la decisión se toma antes de descargar. Rechazado: no se pide silo.
+  const decision = tipo === 'soya' ? (['aceptar', 'condicion', 'rechazar'] as const).find((d) => d === texto(f, 'decision')) ?? null : null;
+  if (tipo === 'soya' && !decision) return falta('decision', 'Elija qué hacer con el camión: aceptar, aceptar con condición o rechazar.');
+  if (decision === 'condicion' || decision === 'rechazar') {
+    if (!texto(f, 'autoriza')) return falta('autoriza', 'Elija quién autoriza.');
+    const m = texto(f, 'motivo');
+    if (!m || m.length < 5) return { ok: false, mensaje: 'Escriba el motivo o el acuerdo con el proveedor.', campo: 'motivo', errorCampo: 'Mínimo 5 letras.' };
+  }
+  if (decision !== 'rechazar' && !texto(f, 'silo_id')) return falta('silo_id', 'Elija el silo de destino.');
 
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('registrar_entrada_recepcion', {
     p_datos: {
       uid: texto(f, 'uid'), tipo, proveedor_id: texto(f, 'proveedor_id'), producto_id: texto(f, 'producto_id'),
       guia: texto(f, 'guia'), placa: texto(f, 'placa'), chofer: texto(f, 'chofer'), ticket: texto(f, 'ticket'), bruto_kg: bruto,
-      humedad_pct: humedad, impurezas_pct: impurezas, ...extras, silo_id: texto(f, 'silo_id'), observaciones: texto(f, 'observaciones'),
+      humedad_pct: humedad, impurezas_pct: impurezas, ...extras, silo_id: decision === 'rechazar' ? null : texto(f, 'silo_id'), observaciones: texto(f, 'observaciones'),
+      ...(decision ? { decision, autoriza: decision === 'aceptar' ? null : texto(f, 'autoriza'), motivo: decision === 'aceptar' ? null : texto(f, 'motivo') } : {}),
       ...(tipo === 'soya' ? { olor: olor ?? 'normal', insectos_vivos: insectos === 'true' } : {}),
     },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/produccion/recepciones');
+  // Rechazado en la entrada: el camión no descarga; se abre su ficha.
+  if (decision === 'rechazar') redirect(`/produccion/recepciones/${data}`);
   redirect(`/produccion/recepciones?entrada=${data}`);
 }
 
 /** 2ª pesada: tara y ticket de salida. Si hay alertas, el operador las confirma. Crea el lote con el neto. */
 export async function registrarSalida(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  const decision = (['aceptar', 'condicion', 'rechazar'] as const).find((d) => d === texto(f, 'decision')) ?? 'aceptar';
+  // C2 · Si la decisión ya se tomó en la entrada, la salida no la manda (la base usa la registrada).
+  const tomada = f.get('decision_tomada') === '1';
+  const decision = tomada ? 'aceptar' : (['aceptar', 'condicion', 'rechazar'] as const).find((d) => d === texto(f, 'decision')) ?? 'aceptar';
   const rechaza = decision === 'rechazar';
   const taraTxt = texto(f, 'tara_kg');
   const tara = taraTxt ? leerKg(taraTxt) : null;
   if (!rechaza && (malo(tara) || tara! <= 0)) return { ok: false, mensaje: 'Escriba la tara (camión vacío).', campo: 'tara_kg', errorCampo: 'Revise este dato.' };
   if (rechaza && taraTxt && (malo(tara) || tara! <= 0)) return { ok: false, mensaje: 'Revise la tara o déjela vacía.', campo: 'tara_kg', errorCampo: 'Revise este dato.' };
   if (!rechaza && !texto(f, 'ticket')) return { ok: false, mensaje: 'Escriba el número de ticket de la balanza.', campo: 'ticket', errorCampo: 'Dato obligatorio.' };
-  if (decision !== 'aceptar') {
+  if (!tomada && decision !== 'aceptar') {
     if (!texto(f, 'autoriza')) return { ok: false, mensaje: 'Elija quién autoriza.', campo: 'autoriza', errorCampo: 'Dato obligatorio.' };
     const m = texto(f, 'motivo');
     if (!m || m.length < 5) return { ok: false, mensaje: 'Escriba el motivo o el acuerdo con el proveedor.', campo: 'motivo', errorCampo: 'Mínimo 5 letras.' };
@@ -85,11 +98,24 @@ export async function registrarSalida(id: string, _: Resultado | null, f: FormDa
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('registrar_salida_recepcion', {
     p_id: id, p_datos: { tara_kg: tara, ticket: texto(f, 'ticket'), confirmar_alertas: f.get('confirmar_alertas') === 'on',
-      decision, autoriza: decision === 'aceptar' ? null : texto(f, 'autoriza'), motivo: decision === 'aceptar' ? null : texto(f, 'motivo') },
+      ...(tomada ? {} : { decision, autoriza: decision === 'aceptar' ? null : texto(f, 'autoriza'), motivo: decision === 'aceptar' ? null : texto(f, 'motivo') }) },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/produccion/recepciones');
   redirect(`/produccion/recepciones/${id}?nueva=1`);
+}
+
+/** C2 · Cambia la decisión de un camión en planta. Solo quien puede autorizar, con motivo; queda en el historial. */
+export async function cambiarDecision(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const decision = (['aceptar', 'condicion', 'rechazar'] as const).find((d) => d === texto(f, 'decision'));
+  if (!decision) return { ok: false, mensaje: 'Elija la nueva decisión.', campo: 'decision', errorCampo: 'Dato obligatorio.' };
+  const m = texto(f, 'motivo');
+  if (!m || m.length < 5) return { ok: false, mensaje: 'Escriba por qué cambia la decisión (mínimo 5 letras).', campo: 'motivo', errorCampo: 'Mínimo 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cambiar_decision_recepcion', { p_id: id, p_decision: decision, p_motivo: m });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath('/produccion/recepciones');
+  redirect(decision === 'rechazar' ? `/produccion/recepciones/${id}` : `/produccion/recepciones/${id}/salida`);
 }
 
 /** Anula una recepción con motivo: el lote queda en 0. */

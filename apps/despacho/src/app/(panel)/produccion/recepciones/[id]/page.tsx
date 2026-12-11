@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { formatoHora } from '@/lib/tipos';
-import { COLUMNA_RUBRO, espera, estadoRecepcion, kg, NOMBRE_RUBRO, pct, RUBROS, textoGrado, type Recepcion } from '@/lib/recepciones';
+import { COLUMNA_RUBRO, espera, estadoRecepcion, kg, NOMBRE_DECISION, NOMBRE_RUBRO, pct, RUBROS, textoGrado, type Recepcion } from '@/lib/recepciones';
 import { TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { anularRecepcion, rechazarAditivo } from '../acciones';
@@ -29,10 +29,16 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
     .select('id, tipo, kg, motivo, creado_en, usuario:usuarios!movimientos_lote_registrado_por_fkey(nombre)')
     .eq('lote_id', r.lote_id).order('creado_en') : { data: [] };
   const movimientos = (movs ?? []) as unknown as Mov[];
+  // C2 · Historial de la decisión (entrada, salida o cambio con motivo). Si la tabla aún no existe, no se muestra.
+  const { data: decs } = r.tipo === 'soya' ? await supabase.from('recepciones_decisiones')
+    .select('id, decision, momento, motivo, cambio_motivo, registrado_en, autorizo:usuarios!recepciones_decisiones_autoriza_fkey(nombre), registro:usuarios!recepciones_decisiones_registrado_por_fkey(nombre)')
+    .eq('recepcion_id', r.id).order('registrado_en') : { data: [] };
+  const historial = (decs ?? []) as unknown as { id: string; decision: 'aceptada' | 'condicion' | 'rechazada'; momento: string; motivo: string | null;
+    cambio_motivo: string | null; registrado_en: string; autorizo: { nombre: string } | null; registro: { nombre: string } | null }[];
   const anulada = !!r.anulada_en;
   // Camión en planta (o entrada anulada antes de pesar la tara): todavía sin tara, neto ni lote.
   const abierta = r.estado === 'en_planta';
-  // Camión rechazado en la salida: sin lote ni inventario.
+  // Camión rechazado (en la entrada, sin descargar, o en la salida): sin lote ni inventario.
   const rechazada = r.estado === 'rechazada';
   const sinLote = abierta || rechazada;
   const fila = r as unknown as Record<string, unknown>;
@@ -57,9 +63,10 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
           {permisos.registraRecepciones && <Link className="boton secundario" href="/produccion/recepciones/nueva">+ Entrada de camión</Link>}
         </div>
       </div>
-      {abierta && !anulada && <div role="status" className="rp-aviso">En planta desde hace {espera(entrada)}: falta pesar la tara. El lote se crea al cerrar la salida.</div>}
+      {abierta && !anulada && <div role="status" className="rp-aviso">En planta desde hace {espera(entrada)}: falta pesar la tara. El lote se crea al cerrar la salida.
+        {r.decision ? ` Decisión antes de descargar: ${NOMBRE_DECISION[r.decision]}.` : r.tipo === 'soya' ? ' Entró sin decisión: se decide en la salida.' : ''}</div>}
       {nueva && !anulada && !abierta && <div role="status" className="mensaje-ok">Recepción cerrada: el lote {r.lote?.codigo} entró con {kg(r.neto_kg)}{aditivo ? ' en cuarentena. Registre su análisis para liberarlo.' : '.'}</div>}
-      {rechazada && <div className="mensaje-error">Rechazado en la salida{r.salida_en ? ` el ${formatoHora(r.salida_en)}` : ''}{r.autorizo ? `, autorizó ${r.autorizo.nombre}` : ''}: {r.decision_motivo}. No se creó lote ni inventario.</div>}
+      {rechazada && <div className="mensaje-error">{r.decision_momento === 'entrada' ? 'Rechazado en la entrada, sin descargar' : 'Rechazado en la salida'}{r.salida_en ? ` el ${formatoHora(r.salida_en)}` : ''}{r.autorizo ? `, autorizó ${r.autorizo.nombre}` : ''}: {r.decision_motivo}. No se creó lote ni inventario.</div>}
       {r.decision === 'condicion' && <div role="status" className="rp-aviso">Aceptado con condición{r.autorizo ? ` (autorizó ${r.autorizo.nombre})` : ''}: {r.decision_motivo}</div>}
       {anulada && <div className="mensaje-error">Anulada el {formatoHora(r.anulada_en)}{r.anulo ? ` por ${r.anulo.nombre}` : ''}: {r.motivo_anulacion}</div>}
 
@@ -112,10 +119,23 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
               {!aditivo && r.olor && <div><dt>Olor</dt><dd>{OLOR[r.olor] ?? r.olor}</dd></div>}
               {!aditivo && r.insectos_vivos != null && <div><dt>Insectos vivos</dt><dd>{r.insectos_vivos ? 'Sí' : 'No'}</dd></div>}
               {r.grado != null && <div><dt>Grado</dt><dd><strong>{textoGrado(Number(r.grado))}</strong><small className="ayuda-campo"> 100 − suma de castigos (tabla de castigos)</small></dd></div>}
-              <div><dt>Silo</dt><dd>{r.silo?.codigo}{r.silo?.nombre ? ` · ${r.silo.nombre}` : ''}</dd></div>
+              <div><dt>Silo</dt><dd>{r.silo ? `${r.silo.codigo}${r.silo.nombre ? ` · ${r.silo.nombre}` : ''}` : rechazada ? 'No descargó' : '—'}</dd></div>
               {r.observaciones && <div><dt>Observaciones</dt><dd>{r.observaciones}</dd></div>}
             </dl>
           </section>
+          {historial.length > 0 && <section className="rp-tarjeta">
+            <h2>Decisión sobre el camión</h2>
+            <ol className="rp-historial-decision">
+              {historial.map((d) => (
+                <li key={d.id}><strong>{NOMBRE_DECISION[d.decision]}</strong>
+                  <small>{formatoHora(d.registrado_en)} · {d.momento === 'cambio' ? 'cambio' : d.momento === 'entrada' ? 'en la entrada, antes de descargar' : 'en la salida'}
+                    {d.registro ? ` · registró ${d.registro.nombre}` : ''}{d.autorizo ? ` · autorizó ${d.autorizo.nombre}` : ''}</small>
+                  {d.motivo && <span>{d.motivo}</span>}
+                  {d.cambio_motivo && <span>Por qué se cambió: {d.cambio_motivo}</span>}
+                </li>
+              ))}
+            </ol>
+          </section>}
           {!sinLote && <section className="rp-tarjeta">
             <h2>Movimientos del lote</h2>
             <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">

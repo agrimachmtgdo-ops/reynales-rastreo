@@ -65,6 +65,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270725000100_cobranzas_r1.sql ]] && continue
   [[ "$f" == *20270726000100_cobranzas_r2.sql ]] && continue
   [[ "$f" == *20270727000100_seguridad_funciones.sql ]] && continue
+  [[ "$f" == *20270730000100_recepcion_decision_entrada.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1614,4 +1615,14 @@ echo "→ ida y vuelta de la reversión de la seguridad de funciones"
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exigir_permiso(boolean,text)') is null and has_function_privilege('authenticated', 'public.wa_unir_por_contacto(uuid)', 'execute') and position('exigir_permiso' in pg_get_functiondef('public.config_comercial(text)'::regprocedure)) = 0 and position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0 and (select qual from pg_policies where policyname = 'contrato_reglas_leer') = 'true'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las funciones"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270727000100_seguridad_funciones.sql
 "${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql > /dev/null
+# C2 · Recepción: decidir antes de descargar. Un camión entra como antes (sin decisión), se aplica, se prueba
+# (incluido cerrar ese camión antiguo en la salida), se revierte y se reaplica.
+echo "→ C2 · recepción de grano: decisión antes de descargar"
+"${PSQL[@]}" -d "$DB" -f tests/297_pre_recepcion_antigua.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270730000100_recepcion_decision_entrada.sql
+"${PSQL[@]}" -d "$DB" -f tests/297_recepcion_decision_entrada.sql
+echo "→ ida y vuelta de la reversión de la decisión antes de descargar"
+"${PSQL[@]}" -d "$DB" -f revertir/20270730000100_recepcion_decision_entrada.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.recepciones_decisiones') is null and to_regprocedure('public.cambiar_decision_recepcion(uuid,text,text)') is null and position('v_rechaza' in pg_get_functiondef('public.registrar_entrada_recepcion(jsonb)'::regprocedure)) = 0 and (select attnotnull from pg_attribute where attrelid = 'public.recepciones_planta'::regclass and attname = 'silo_id')" | grep -qx t || { echo "FALLÓ: la reversión no restauró la recepción"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270730000100_recepcion_decision_entrada.sql
 echo "✔ Todas las pruebas pasaron"
