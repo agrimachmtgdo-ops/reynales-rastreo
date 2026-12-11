@@ -61,6 +61,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270721000100_mermas_m1_grupos.sql ]] && continue
   [[ "$f" == *20270722000100_mermas_m2_silos.sql ]] && continue
   [[ "$f" == *20270723000100_cobranzas_c1a.sql ]] && continue
+  [[ "$f" == *20270724000100_turnos_atrasado_recibe.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1578,4 +1579,10 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270723000100_cobranzas_c1a.sql 2>/dev/nul
 "${PSQL[@]}" -d "$DB" -f revertir/20270723000100_cobranzas_c1a.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.cxc_abonos') is null and to_regclass('public.cuentas_bancarias') is null and to_regprocedure('public.gestiona_cobranzas()') is null and pg_get_constraintdef((select oid from pg_constraint where conname = 'usuarios_perfiles_validos')) not like '%tesoreria%'" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270723000100_cobranzas_c1a.sql
+# Turno atrasado recién terminado sin «recibo la línea»: aplicar, probar, revertir (vuelve a pedir la casilla) y reaplicar.
+"${PSQL[@]}" -d "$DB" -f migrations/20270724000100_turnos_atrasado_recibe.sql
+"${PSQL[@]}" -d "$DB" -f tests/291_turnos_atrasado_recibe.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270724000100_turnos_atrasado_recibe.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('v_motivo is not null and now() > v_fin' in pg_get_functiondef('public.abrir_turno(uuid,uuid,date,uuid,text,jsonb,boolean,text)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró abrir_turno"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270724000100_turnos_atrasado_recibe.sql
 echo "✔ Todas las pruebas pasaron"
