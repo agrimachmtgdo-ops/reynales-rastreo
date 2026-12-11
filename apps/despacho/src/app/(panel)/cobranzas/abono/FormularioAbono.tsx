@@ -26,7 +26,9 @@ export default function FormularioAbono({
   const [fecha, setFecha] = useState(hoy);
   const [moneda, setMoneda] = useState<Moneda>('USD');
   const [montoTexto, setMontoTexto] = useState('');
-  const [cuenta, setCuenta] = useState(cuentas.length === 1 ? cuentas[0]!.id : '');
+  // Se elige sola solo si hay una única cuenta activa en esa moneda.
+  const unicaCuenta = (m: Moneda) => { const l = cuentas.filter((c) => c.moneda === m); return l.length === 1 ? l[0]!.id : ''; };
+  const [cuenta, setCuenta] = useState(() => unicaCuenta('USD'));
   const [medio, setMedio] = useState('transferencia');
   const [operacion, setOperacion] = useState('');
   const [bancoOrigen, setBancoOrigen] = useState('');
@@ -70,8 +72,9 @@ export default function FormularioAbono({
     if (!cliente) return setEstado({ tipo: 'error', texto: 'Elija el cliente.' });
     if (!montoOk) return setEstado({ tipo: 'error', texto: 'Escriba el monto del depósito.' });
     if (conBanco && !cuenta) return setEstado({ tipo: 'error', texto: 'Elija la cuenta de la empresa que recibió el depósito.' });
+    if (cuenta && !cuentasMoneda.some((c) => c.id === cuenta)) return setEstado({ tipo: 'error', texto: 'La cuenta elegida no es de la moneda del depósito.' });
     if (aCuenta < -0.01) return setEstado({ tipo: 'error', texto: 'Lo aplicado a cuotas supera el monto del abono.' });
-    if (moneda !== 'USD' && abiertas.some((q) => q.moneda !== moneda && (aplicado[q.id] ?? 0) > 0) && !tc) {
+    if (abiertas.some((q) => q.moneda !== moneda && (aplicado[q.id] ?? 0) > 0) && !tc) {
       return setEstado({ tipo: 'error', texto: 'Falta el tipo de cambio del día para convertir el abono.' });
     }
     setOcupado(true);
@@ -137,7 +140,7 @@ export default function FormularioAbono({
                 </select>
               </label>
               <label>Moneda
-                <select value={moneda} onChange={(e) => { setMoneda(e.target.value as Moneda); setCuenta(''); setManual(null); }}>
+                <select value={moneda} onChange={(e) => { const m = e.target.value as Moneda; setMoneda(m); setCuenta(unicaCuenta(m)); setManual(null); }}>
                   <option value="USD">USD</option><option value="BOB">Bs</option>
                 </select>
               </label>

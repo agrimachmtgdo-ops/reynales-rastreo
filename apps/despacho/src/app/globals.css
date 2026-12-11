@@ -9006,3 +9006,5 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .pagina-cobranzas .cob-rejilla { grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; }
   .cob-cuota-acciones { display: none; }
 }
+/* Cobranzas R1: pago cubierto solo con abonos declarados */
+.semaforo-pago.confirmar { background: #eaf1fb; color: #1d4f91; }

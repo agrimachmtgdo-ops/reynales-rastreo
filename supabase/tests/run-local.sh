@@ -62,6 +62,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270722000100_mermas_m2_silos.sql ]] && continue
   [[ "$f" == *20270723000100_cobranzas_c1a.sql ]] && continue
   [[ "$f" == *20270724000100_turnos_atrasado_recibe.sql ]] && continue
+  [[ "$f" == *20270725000100_cobranzas_r1.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1585,4 +1586,12 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270723000100_cobranzas_c1a.sql 2>/dev/nul
 "${PSQL[@]}" -d "$DB" -f revertir/20270724000100_turnos_atrasado_recibe.sql
 "${PSQL[@]}" -d "$DB" -tAc "select position('v_motivo is not null and now() > v_fin' in pg_get_functiondef('public.abrir_turno(uuid,uuid,date,uuid,text,jsonb,boolean,text)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró abrir_turno"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270724000100_turnos_atrasado_recibe.sql
+# Cobranzas R1 (seguridad y cifras): aplicar, probar, revertir (vuelven las funciones de C1a) y reaplicar.
+echo "→ Cobranzas R1 · seguridad y cifras"
+"${PSQL[@]}" -d "$DB" -f migrations/20270725000100_cobranzas_r1.sql
+"${PSQL[@]}" -d "$DB" -f tests/292_cobranzas_r1.sql
+echo "→ ida y vuelta de la reversión de Cobranzas R1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270725000100_cobranzas_r1.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cxc_consumo(numeric,text,text,numeric)') is null and position('por_confirmar' in pg_get_functiondef('public.semaforo_pago_pedido(uuid)'::regprocedure)) = 0 and position('c.comercial_id is null' in pg_get_functiondef('public.ve_cobranzas(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró Cobranzas C1a"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270725000100_cobranzas_r1.sql
 echo "✔ Todas las pruebas pasaron"
