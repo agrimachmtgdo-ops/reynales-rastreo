@@ -1,3 +1,4 @@
+import { documentoConNumero } from '@/lib/paises';
 import { nandina } from '@/componentes/HojaFicha';
 import { formatoFecha } from '@/lib/pedidos';
 import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
@@ -95,7 +96,7 @@ export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato
   const vendedor = e.razon_social || 'Industrias Reynales';
 
   const clausulas: { titulo: string; texto: string }[] = [
-    { titulo: 'Comprador', texto: [comprador, c.cliente?.nit_ruc && `${c.cliente.pais?.toUpperCase() === 'PE' ? 'RUC' : 'NIT/RUC'} ${c.cliente.nit_ruc}`, c.cliente?.direccion, nombrePais(c.cliente?.pais)].filter(Boolean).join(' · ') },
+    { titulo: 'Comprador', texto: [comprador, documentoConNumero(c.cliente?.pais, c.cliente?.nit_ruc), c.cliente?.direccion, nombrePais(c.cliente?.pais)].filter(Boolean).join(' · ') },
     { titulo: 'Vendedor', texto: [e.titular ? `${e.titular} (${vendedor})` : vendedor, e.nit && `NIT ${e.nit}`, e.ciudad, e.pais].filter(Boolean).join(' · ') },
     { titulo: varios ? 'Productos' : 'Producto', texto: porProducto((l) => `${varios ? '' : `${l.nombre}, `}origen Bolivia${l.producto?.partida_arancelaria ? ` · Posición arancelaria ${nandina(l.producto.partida_arancelaria)}` : ''}`) },
     ...(tiene('características') ? [] : [{ titulo: 'Características', texto: caracteristicas }]),

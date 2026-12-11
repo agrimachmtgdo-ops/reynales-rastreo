@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { ETAPAS_EN_VIAJE, ETIQUETA_ETAPA, detalleLlegada, llegadaDeCamion, textoLlegada, type DatosLlegadaConsulta } from '@reynales/shared';
+import { ETAPAS, ETAPAS_EN_VIAJE, ETIQUETA_ETAPA, detalleLlegada, llegadaDeCamion, textoLlegada, type DatosLlegadaConsulta } from '@reynales/shared';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 import { conDesvios } from '@/lib/desvios';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
+import { aplicarCambio, decidirCambio, filtroEnViaje, FILTRO_CERRADOS, type CambioTablero } from '@/lib/tableroEnVivo';
 import { salioSinLotes } from '@/lib/lotes';
 import { CLAVE_MAPA_GOOGLE, type EstelaCamion, type RutaMision, type TramoRecorrido } from '@/lib/mapa-google';
 import {
@@ -13,6 +14,9 @@ import {
   MINUTOS_SIN_CONTACTO, nivelBateria, nivelSinContacto, normalizarTelefono, prioridad, soloHora, textoDemora, textoEmergencia, ultimoContacto,
   type AsignacionEnVivo, type Grupo, type MinutosSinContacto,
 } from '@/lib/tipos';
+
+/** Filtro del tiempo real: solo camiones en viaje. */
+const FILTRO_EN_VIAJE = filtroEnViaje(ETAPAS);
 
 // Leaflet usa "window": se carga solo en el navegador.
 const MapaFlota = dynamic(() => import('./MapaFlota'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
@@ -98,6 +102,9 @@ export default function TableroEnVivo({
   llegadaInicial?: DatosLlegadaConsulta | null;
 }) {
   const [asignaciones, setAsignaciones] = useState(iniciales);
+  // Lo que el tablero muestra ahora, para decidir en el tiempo real sin leer el estado dentro de setAsignaciones.
+  const asignacionesRef = useRef(asignaciones);
+  useEffect(() => { asignacionesRef.current = asignaciones; }, [asignaciones]);
   const [seleccion, setSeleccion] = useState<string | null>(null);
   const [ruta, setRuta] = useState<[number, number][]>([]);
   /** Recorrido del elegido en tramos (sobre la ruta / GPS / sin señal); null si la base no lo da. */
@@ -145,7 +152,8 @@ export default function TableroEnVivo({
     const supabase = crearClienteNavegador();
     supabase
       .rpc('recorrido_simplificado', { p_asignacion: seleccion, p_tolerancia_m: 50 })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) console.error('No se pudo leer el recorrido del camión', error);
         if (vigente) setRuta(((data ?? []) as { lat: number; lon: number }[]).map((p) => [p.lat, p.lon] as [number, number]));
       });
     if (CLAVE_MAPA_GOOGLE) {
@@ -161,11 +169,17 @@ export default function TableroEnVivo({
   // Recarga completa (al reconectar o al volver a la pestaña), para no quedar con datos viejos.
   const recargar = useCallback(async () => {
     const supabase = crearClienteNavegador();
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('asignaciones')
       .select(SELECT_ASIGNACION_EN_VIVO)
       .not('etapa', 'in', '(entregado,cancelado)')
       .order('ultima_senal', { ascending: false, nullsFirst: false });
+    if (error) {
+      // Se conserva lo que se ve y se avisa que puede estar atrasado (no se vacía el tablero).
+      console.error('No se pudo recargar el tablero', error);
+      setConexion('reconectando');
+      return;
+    }
     if (data) setAsignaciones(await conDesvios(supabase, data as unknown as AsignacionEnVivo[]));
     // C6: los datos de la llegada estimada se renuevan solo junto con esta recarga (sin otro reloj).
     const { data: llegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: false });
@@ -178,78 +192,63 @@ export default function TableroEnVivo({
   async function recargarRutas() {
     const supabase = crearClienteNavegador();
     const [r, e] = await Promise.all([supabase.rpc('rutas_en_curso'), supabase.rpc('estelas_en_vivo')]);
+    if (r.error || e.error) console.error('No se pudieron leer rutas o estelas', r.error ?? e.error);
     if (r.data) setRutasAprobadas(r.data as RutaMision);
     if (e.data) setEstelas(e.data as EstelaCamion[]);
   }
   useEffect(() => {
     if (!CLAVE_MAPA_GOOGLE) return;
     // Al abrir: solo la estela (las rutas ya vienen del servidor).
-    void crearClienteNavegador().rpc('estelas_en_vivo').then(({ data }) => { if (data) setEstelas(data as EstelaCamion[]); });
+    void crearClienteNavegador().rpc('estelas_en_vivo').then(({ data, error }) => {
+      if (error) console.error('No se pudieron leer las estelas', error);
+      if (data) setEstelas(data as EstelaCamion[]);
+    });
     const t = setInterval(() => { if (document.visibilityState === 'visible') void recargarRutas(); }, 5 * 60_000);
     return () => clearInterval(t);
   }, []);
   const avanceDe = useMemo(() => new Map(rutasAprobadas.avance.map((x) => [x.asignacion_id, x])), [rutasAprobadas]);
   const llegadaDe = useMemo(() => new Map((datosLlegada?.camiones ?? []).map((c) => [c.asignacion_id, c])), [datosLlegada]);
 
-  // Tiempo real: las posiciones se aplican directo desde el evento; si cambia la etapa o aparece
-  // un camión nuevo, se consulta la fila completa.
+  // Tiempo real: solo camiones en viaje (filtro por etapa; los viajes cerrados no se escuchan). Las posiciones se
+  // aplican directo desde el evento; si cambia la etapa, hay una emergencia o aparece un camión nuevo, se consulta
+  // la fila completa. La decisión se toma con lo que el tablero muestra ahora (asignacionesRef), no dentro de setState.
   useEffect(() => {
     const supabase = crearClienteNavegador();
     let primeraVez = true;
+    const alCambiar = async (cambio: { eventType: string; new: unknown; old: unknown }) => {
+      const nueva = (cambio.new ?? {}) as CambioTablero;
+      const id = nueva.id ?? (cambio.old as { id?: string } | null)?.id;
+      if (!id) return;
+      const decision = decidirCambio(asignacionesRef.current, { ...nueva, id }, cambio.eventType === 'DELETE');
+      if (decision === 'ignorar') return;
+      if (decision === 'quitar') {
+        if (asignacionesRef.current.some((a) => a.id === id)) setAsignaciones((previas) => previas.filter((a) => a.id !== id));
+        return;
+      }
+      if (decision === 'aplicar') {
+        setAsignaciones((previas) => aplicarCambio(previas, { ...nueva, id }));
+        return;
+      }
+      const { data, error } = await supabase.from('asignaciones').select(SELECT_ASIGNACION_EN_VIVO).eq('id', id).maybeSingle();
+      if (error) {
+        console.error('Tablero: no se pudo leer el camión', id, error.message);
+        setConexion('reconectando');
+        return;
+      }
+      setAsignaciones((previas) => {
+        const resto = previas.filter((a) => a.id !== id);
+        const fila = data ? { ...(data as unknown as AsignacionEnVivo), desvio_desde: nueva?.desvio_desde ?? null, bloqueo_id: nueva?.bloqueo_id ?? null } : null;
+        if (!fila || fila.etapa === 'entregado' || fila.etapa === 'cancelado') return resto;
+        return [fila, ...resto];
+      });
+    };
     const canal = supabase
       .channel('tablero-asignaciones')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'asignaciones' }, async (cambio) => {
-        const nueva = cambio.new as Partial<AsignacionEnVivo> & { id?: string };
-        const id = nueva?.id ?? (cambio.old as { id?: string })?.id;
-        if (!id) return;
-        let aplicado = false;
-        setAsignaciones((previas) => {
-          const actual = previas.find((a) => a.id === id);
-          if (!actual || !nueva.etapa || nueva.etapa !== actual.etapa) return previas;
-          // Una emergencia nueva o atendida se consulta completa.
-          if ((nueva.emergencia_en ?? null) !== (actual.emergencia_en ?? null)) return previas;
-          aplicado = true;
-          // Se descarta un evento más viejo que lo ya mostrado.
-          if (actual.ultima_senal && nueva.ultima_senal && nueva.ultima_senal < actual.ultima_senal) return previas;
-          return previas.map((a) =>
-            a.id === id
-              ? {
-                  ...a,
-                  ultima_lat: nueva.ultima_lat ?? a.ultima_lat,
-                  ultima_lon: nueva.ultima_lon ?? a.ultima_lon,
-                  ultima_velocidad_kmh: nueva.ultima_velocidad_kmh ?? a.ultima_velocidad_kmh,
-                  ultima_senal: nueva.ultima_senal ?? a.ultima_senal,
-                  detenido_desde: nueva.detenido_desde !== undefined ? nueva.detenido_desde : a.detenido_desde,
-                  desvio_desde: nueva.desvio_desde !== undefined ? nueva.desvio_desde : a.desvio_desde,
-                  demora_motivo: nueva.demora_motivo !== undefined ? nueva.demora_motivo : a.demora_motivo,
-                  demora_desde: nueva.demora_desde !== undefined ? nueva.demora_desde : a.demora_desde,
-                  demora_hasta: nueva.demora_hasta !== undefined ? nueva.demora_hasta : a.demora_hasta,
-                  bloqueo_id: nueva.bloqueo_id !== undefined ? nueva.bloqueo_id : a.bloqueo_id,
-                  // Estado del teléfono: llega con cada envío, aunque no traiga puntos nuevos.
-                  tel_version: nueva.tel_version !== undefined ? nueva.tel_version : a.tel_version,
-                  tel_bateria: nueva.tel_bateria !== undefined ? nueva.tel_bateria : a.tel_bateria,
-                  tel_cargando: nueva.tel_cargando !== undefined ? nueva.tel_cargando : a.tel_cargando,
-                  tel_gps: nueva.tel_gps !== undefined ? nueva.tel_gps : a.tel_gps,
-                  tel_permiso: nueva.tel_permiso !== undefined ? nueva.tel_permiso : a.tel_permiso,
-                  tel_estado_en: nueva.tel_estado_en !== undefined ? nueva.tel_estado_en : a.tel_estado_en,
-                  tel_lote_puntos: nueva.tel_lote_puntos !== undefined ? nueva.tel_lote_puntos : a.tel_lote_puntos,
-                  tel_lote_desde: nueva.tel_lote_desde !== undefined ? nueva.tel_lote_desde : a.tel_lote_desde,
-                  tel_pendientes: nueva.tel_pendientes !== undefined ? nueva.tel_pendientes : a.tel_pendientes,
-                  tel_ahorro: nueva.tel_ahorro !== undefined ? nueva.tel_ahorro : a.tel_ahorro,
-                  tel_datos: nueva.tel_datos !== undefined ? nueva.tel_datos : a.tel_datos,
-                }
-              : a,
-          );
-        });
-        if (aplicado) return;
-        const { data } = await supabase.from('asignaciones').select(SELECT_ASIGNACION_EN_VIVO).eq('id', id).maybeSingle();
-        setAsignaciones((previas) => {
-          const resto = previas.filter((a) => a.id !== id);
-          const fila = data ? { ...(data as unknown as AsignacionEnVivo), desvio_desde: nueva?.desvio_desde ?? null, bloqueo_id: nueva?.bloqueo_id ?? null } : null;
-          if (!fila || fila.etapa === 'entregado' || fila.etapa === 'cancelado') return resto;
-          return [fila, ...resto];
-        });
-      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'asignaciones', filter: FILTRO_EN_VIAJE }, alCambiar)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'asignaciones', filter: FILTRO_EN_VIAJE }, alCambiar)
+      // Para sacar del tablero al camión que se entregó o se canceló (los viajes cerrados no se consultan).
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'asignaciones', filter: FILTRO_CERRADOS }, alCambiar)
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'asignaciones' }, alCambiar)
       .subscribe((estado) => {
         if (estado === 'SUBSCRIBED') {
           setConexion('conectado');

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
+import { ErrorConsulta } from '@/lib/errores';
 import { ETIQUETA_ETAPA, nombreZonaHoraria, type Etapa } from '@reynales/shared';
 import DocumentosCliente from '@/componentes/DocumentosCliente';
 import MapaSeguimiento from '@/componentes/MapaSeguimiento';
@@ -114,7 +115,9 @@ async function consultar(token: string): Promise<{ s: Seguimiento; pedido: Pedid
     supabase.rpc('seguimiento_documentos_resumen', { p_token: token }),
     supabase.rpc('seguimiento_eta_publico', { p_token: token }),
   ]);
-  if (error || !data) return null;
+  // Un fallo de la consulta (corte, servidor) no es «enlace vencido»: se muestra la pantalla de error con «Reintentar».
+  if (error) throw new ErrorConsulta('el seguimiento', error);
+  if (!data) return null;
   return {
     s: data as Seguimiento,
     pedido: ped.error ? null : ((ped.data as PedidoPublico | null) ?? null),
