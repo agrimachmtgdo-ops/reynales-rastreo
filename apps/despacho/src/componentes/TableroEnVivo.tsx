@@ -182,7 +182,9 @@ export default function TableroEnVivo({
     }
     if (data) setAsignaciones(await conDesvios(supabase, data as unknown as AsignacionEnVivo[]));
     // C6: los datos de la llegada estimada se renuevan solo junto con esta recarga (sin otro reloj).
-    const { data: llegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: false });
+    // Sin mapa de Google no hay rutas_en_curso: los km por la ruta los mide esta misma consulta.
+    const { data: llegada, error: errLlegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: !CLAVE_MAPA_GOOGLE });
+    if (errLlegada) console.error('No se pudo leer la llegada estimada', errLlegada);
     if (llegada) setDatosLlegada(llegada as DatosLlegadaConsulta);
     setAhora(Date.now());
     if (CLAVE_MAPA_GOOGLE) void recargarRutas();
@@ -208,6 +210,20 @@ export default function TableroEnVivo({
   }, []);
   const avanceDe = useMemo(() => new Map(rutasAprobadas.avance.map((x) => [x.asignacion_id, x])), [rutasAprobadas]);
   const llegadaDe = useMemo(() => new Map((datosLlegada?.camiones ?? []).map((c) => [c.asignacion_id, c])), [datosLlegada]);
+  const llegadaDeRef = useRef(llegadaDe);
+  llegadaDeRef.current = llegadaDe;
+  // C6: un camión que aparece por tiempo real (misión nueva, transbordo) trae su llegada sin esperar la recarga.
+  const completarLlegada = useCallback(async (misionId: string) => {
+    const supabase = crearClienteNavegador();
+    const { data, error } = await supabase.rpc('llegada_estimada_datos', { p_misiones: [misionId], p_con_ruta: !CLAVE_MAPA_GOOGLE });
+    if (error) { console.error('No se pudo leer la llegada estimada del camión nuevo', error); return; }
+    const nuevos = data as DatosLlegadaConsulta | null;
+    if (!nuevos) return;
+    setDatosLlegada((previos) => ({
+      camiones: [...(previos?.camiones ?? []).filter((c) => c.mision_id !== misionId), ...nuevos.camiones],
+      eta: { ...(previos?.eta ?? {}), ...nuevos.eta },
+    }));
+  }, []);
 
   // Tiempo real: solo camiones en viaje (filtro por etapa; los viajes cerrados no se escuchan). Las posiciones se
   // aplican directo desde el evento; si cambia la etapa, hay una emergencia o aparece un camión nuevo, se consulta
@@ -241,6 +257,8 @@ export default function TableroEnVivo({
         if (!fila || fila.etapa === 'entregado' || fila.etapa === 'cancelado') return resto;
         return [fila, ...resto];
       });
+      const leida = data as unknown as AsignacionEnVivo | null;
+      if (leida && !llegadaDeRef.current.has(leida.id)) void completarLlegada(leida.mision_id);
     };
     const canal = supabase
       .channel('tablero-asignaciones')
@@ -268,7 +286,7 @@ export default function TableroEnVivo({
       document.removeEventListener('visibilitychange', alVolver);
       supabase.removeChannel(canal);
     };
-  }, [recargar]);
+  }, [recargar, completarLlegada]);
 
   // Aviso cuando un camión en viaje pasa a "sin señal +30 min" (una vez por camión hasta que vuelva la señal).
   useEffect(() => {
@@ -593,7 +611,7 @@ export default function TableroEnVivo({
                   const llegada = base
                     ? llegadaDeCamion(base, datosLlegada?.eta, ahora, {
                         etapa: a.etapa, lat: a.ultima_lat, lon: a.ultima_lon, ultima_senal: a.ultima_senal, bloqueado: !!a.bloqueo_id,
-                        restante_km: avanceDe.get(a.id)?.restante_km ?? null,
+                        restante_km: avanceDe.get(a.id)?.restante_km ?? base.restante_km,
                       })
                     : null;
                   return (

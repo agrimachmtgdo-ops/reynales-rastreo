@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calcularLlegada, detalleLlegada, distanciaKm, estimarLlegada, ETA_FIJA, fronteraPendiente, juntarLlegadas,
-  kmRecorridos, llegadaDeCamion, llegadaPorRuta, rangoEta, textoLlegada, type Llegada, type ParametrosEta,
+  kmRecorridos, llegadaDeCamion, llegadaPorRuta, posicionEnVivo, rangoEta, textoLlegada, type Llegada, type ParametrosEta,
 } from '../../../packages/shared/src/llegada.ts';
 
 // C6: copia CONGELADA del cálculo tal como estaba en apps/despacho/src/lib/tipos.ts y en la ficha de la
@@ -200,4 +200,43 @@ test('con la fila de la consulta da lo mismo que con los datos sueltos, y lo viv
   assert.equal(llegadaDeCamion(fila, {}, AHORA, { ultima_senal: new Date(AHORA - 3600_000).toISOString() }).estado, 'sin_estimacion');
   const porRuta = llegadaDeCamion(fila, { d: CON_VIAJES }, AHORA, { restante_km: 250 });
   assert.equal(porRuta.estado === 'rango' && porRuta.kmRestantes, 250);
+});
+
+test('operador de transbordo: sin coordenadas, estima con la línea recta calculada en la base', () => {
+  const fila = {
+    asignacion_id: 'a', mision_id: 'm', etapa: 'en_ruta', tramo: 2, intermedio: false, lat: null, lon: null,
+    ultima_senal: new Date(AHORA - 10 * 60_000).toISOString(), bloqueado: false, restante_km: null, linea_km: 300,
+    destino_id: 'd', destino_lat: -16.56, destino_lon: -69.04, destino_pais: 'PE',
+  };
+  const l = llegadaDeCamion(fila, { d: CON_VIAJES }, AHORA);
+  assert.equal(l.estado, 'rango');
+  assert.equal(l.estado === 'rango' && l.kmRestantes, 300);
+  assert.equal(l.estado === 'rango' && l.porRuta, false);
+  // Sin línea recta ni posición: sin datos. Con ruta medida, la ruta manda.
+  assert.deepEqual(llegadaDeCamion({ ...fila, linea_km: null }, {}, AHORA), { estado: 'sin_estimacion', motivo: 'sin_datos' });
+  const r = llegadaDeCamion({ ...fila, restante_km: 120 }, {}, AHORA);
+  assert.equal(r.estado === 'rango' && r.kmRestantes, 120);
+  // Tramo intermedio: la base no manda línea recta y el panel no estima sin ruta.
+  assert.equal(llegadaDeCamion({ ...fila, intermedio: true, linea_km: null }, {}, AHORA).estado, 'sin_estimacion');
+});
+
+test('app del chofer: la posición propia más reciente mantiene viva la estimación', () => {
+  const vieja = new Date(AHORA - 45 * 60_000).toISOString();
+  const fila = {
+    asignacion_id: 'a', mision_id: 'm', etapa: 'en_ruta', tramo: 1, intermedio: false, lat: -17.5, lon: -63.2,
+    ultima_senal: vieja, bloqueado: false, restante_km: 400,
+    destino_id: 'd', destino_lat: -16.56, destino_lon: -69.04, destino_pais: 'PE',
+  };
+  // Con lo del servidor (señal de hace 45 min): «Sin estimación».
+  assert.equal(llegadaDeCamion(fila, {}, AHORA).estado, 'sin_estimacion');
+  // Con el punto propio de hace 1 min, unos 11 km más adelante: hay rango y los km bajan.
+  const propio = { t: AHORA - 60_000, lat: -17.5, lon: -63.3 };
+  const vivo = posicionEnVivo(fila, propio);
+  assert.equal(vivo.ultima_senal, new Date(propio.t).toISOString());
+  assert.ok(vivo.restante_km! < 400 && vivo.restante_km! > 385);
+  const l = llegadaDeCamion(fila, {}, AHORA, vivo);
+  assert.equal(l.estado, 'rango');
+  // Un punto propio más viejo que el del servidor no reemplaza nada.
+  assert.deepEqual(posicionEnVivo({ ...fila, ultima_senal: new Date(AHORA).toISOString() }, propio), {});
+  assert.deepEqual(posicionEnVivo(fila, null), {});
 });

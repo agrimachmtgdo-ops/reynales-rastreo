@@ -86,6 +86,11 @@ select pg_temp.verificar((:'d'::jsonb -> 'eta' -> :'puno' ->> 'base') = 'fijo' a
 select pg_temp.verificar((select (c ->> 'destino_pais') = 'PE' and (c ->> 'destino_lat') is not null and not (c ->> 'bloqueado')::boolean
                             from jsonb_array_elements(:'d'::jsonb -> 'camiones') c where c ->> 'asignacion_id' = :'a1'),
   'trae país y punto del destino');
+select pg_temp.verificar((select (c ->> 'lat') is not null and (c ->> 'linea_km')::numeric > 0
+                            from jsonb_array_elements(:'d'::jsonb -> 'camiones') c where c ->> 'asignacion_id' = :'a1'),
+  'el personal ve la posición y la línea recta ×1,25 al destino');
+select pg_temp.verificar((select c -> 'linea_km' = 'null'::jsonb from jsonb_array_elements(:'d'::jsonb -> 'camiones') c where c ->> 'asignacion_id' = :'b1'),
+  'hasta el transbordo no hay línea recta (el lugar del transbordo varía)');
 select pg_temp.verificar((select bool_and(c -> 'restante_km' = 'null'::jsonb)
                             from jsonb_array_elements(public.llegada_estimada_datos(array[:'m1']::uuid[], false) -> 'camiones') c),
   'sin medir la ruta (tablero) no calcula km');
@@ -98,6 +103,12 @@ select pg_temp.verificar((select array_agg(c ->> 'asignacion_id' order by c ->> 
                             from jsonb_array_elements(public.llegada_estimada_datos() -> 'camiones') c)
                          = (select array_agg(x order by x) from unnest(array[:'b1', :'b2']) x),
   'el operador ve los camiones que le llegan y los suyos, nada más');
+select pg_temp.verificar((select bool_and(c -> 'lat' = 'null'::jsonb and c -> 'lon' = 'null'::jsonb)
+                            from jsonb_array_elements(public.llegada_estimada_datos() -> 'camiones') c),
+  'el operador no recibe las coordenadas de los camiones (son de otra transportista)');
+select pg_temp.verificar((select (c ->> 'restante_km') is not null and (c ->> 'ultima_senal') is not null
+                            from jsonb_array_elements(public.llegada_estimada_datos() -> 'camiones') c where c ->> 'asignacion_id' = :'b1'),
+  'el operador igual tiene con qué estimar: km por la ruta (calculados en la base) y hora de la señal');
 reset role;
 
 -- Chofer: solo su viaje.
@@ -105,6 +116,8 @@ select pg_temp.como(:'cho');
 set role authenticated;
 select pg_temp.verificar((select array_agg(c ->> 'asignacion_id') from jsonb_array_elements(public.llegada_estimada_datos() -> 'camiones') c) = array[:'a1'],
   'el chofer ve solo su viaje');
+select pg_temp.verificar((select (c ->> 'lat') is not null from jsonb_array_elements(public.llegada_estimada_datos() -> 'camiones') c),
+  'el chofer recibe la posición de su propio camión');
 reset role;
 
 -- Sin perfil: nada. Público: sin permiso.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import {
-  ETAPAS_EN_VIAJE, ETIQUETA_ETAPA, MARCA, llegadaDeCamion, textoLlegada as textoHoraLlegada,
+  ETAPAS_EN_VIAJE, ETIQUETA_ETAPA, MARCA, llegadaDeCamion, posicionEnVivo, textoLlegada as textoHoraLlegada,
   type DatosLlegadaConsulta, type Etapa, type EtapaChofer,
 } from '@reynales/shared';
 import { supabase } from '../supabase';
@@ -30,6 +30,8 @@ const KM_LEJOS_DESTINO = 20;
 const VELOCIDAD_BLOQUEO_KMH = 10;
 // Una velocidad más vieja que esto no bloquea los botones (el GPS pudo perder señal con el camión en marcha).
 const VELOCIDAD_VIGENTE_MS = 2 * 60 * 1000;
+/** C6: la llegada estimada se vuelve a pedir al servidor como máximo cada 5 minutos. */
+const CONSULTA_LLEGADA_MS = 5 * 60 * 1000;
 
 
 const MENSAJE_PERMISOS: Record<Exclude<ResultadoPermisos, 'ok'>, string> = {
@@ -59,8 +61,20 @@ export default function Viaje({
 }) {
   const [etapa, setEtapa] = useState<Etapa>(viaje.etapa);
   const [estado, setEstado] = useState<EstadoRastreo | null>(null);
-  /** C6: datos de la llegada estimada (una consulta al abrir y al cambiar de etapa; sin señal, «Sin estimación»). */
+  /**
+   * C6: datos de la llegada estimada. Se consultan al abrir, al cambiar de etapa y, mientras la
+   * pantalla está abierta, como máximo cada 5 minutos (dentro de refrescar). La posición en vivo es la
+   * del propio teléfono (estado.ultimoGuardado), así la estimación no se queda vieja sin señal.
+   */
   const [datosLlegada, setDatosLlegada] = useState<DatosLlegadaConsulta | null>(null);
+  const consultaLlegada = useRef(0);
+  const consultarLlegada = useCallback(async (forzar: boolean) => {
+    if (!forzar && Date.now() - consultaLlegada.current < CONSULTA_LLEGADA_MS) return;
+    consultaLlegada.current = Date.now();
+    const { data, error: err } = await supabase.rpc('llegada_estimada_datos', { p_con_ruta: true });
+    if (!err && data) setDatosLlegada(data as DatosLlegadaConsulta);
+    else consultaLlegada.current = 0; // sin señal: se reintenta en el próximo refresco
+  }, []);
   const [pendientes, setPendientes] = useState(0);
   const [activo, setActivo] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -99,7 +113,8 @@ export default function Viaje({
     setActivo(await rastreoActivo());
     const abierto = !!s.etapa && ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'].includes(s.etapa) && !s.sinAcceso;
     setProblema(abierto ? await problemaRastreo() : null);
-  }, []);
+    if (abierto) void consultarLlegada(false);
+  }, [consultarLlegada]);
 
   // Al abrir: si el viaje ya estaba iniciado, se asegura que el GPS siga encendido.
   useEffect(() => {
@@ -288,16 +303,13 @@ export default function Viaje({
   const enCamino = etapa === 'cargado' || etapa === 'en_ruta';
   const enViaje = (ETAPAS_EN_VIAJE as readonly string[]).includes(etapa);
   useEffect(() => {
-    if (!enViaje) return;
-    let vigente = true;
-    void supabase.rpc('llegada_estimada_datos', { p_con_ruta: true }).then(({ data, error: err }) => {
-      if (vigente && !err && data) setDatosLlegada(data as DatosLlegadaConsulta);
-    });
-    return () => { vigente = false; };
-  }, [enViaje, etapa, viaje.asignacion_id]);
-  // El mismo cálculo y el mismo texto que el panel (paquete compartido).
+    if (enViaje) void consultarLlegada(true);
+  }, [enViaje, etapa, viaje.asignacion_id, consultarLlegada]);
+  // El mismo cálculo y el mismo texto que el panel (paquete compartido), con la posición propia más reciente.
   const filaLlegada = datosLlegada?.camiones.find((c) => c.asignacion_id === viaje.asignacion_id);
-  const llegadaEstimada = filaLlegada ? textoHoraLlegada(llegadaDeCamion(filaLlegada, datosLlegada?.eta), horaCorta) : 'Sin estimación';
+  const llegadaEstimada = filaLlegada
+    ? textoHoraLlegada(llegadaDeCamion(filaLlegada, datosLlegada?.eta, Date.now(), posicionEnVivo(filaLlegada, estado?.ultimoGuardado ?? null)), horaCorta)
+    : 'Sin estimación';
   const siguiente: { etapa: EtapaChofer; texto: string; variante: 'verde' | 'dorado' } | null =
     etapa === 'programado'
       ? { etapa: 'cargado', texto: 'Iniciar viaje', variante: 'verde' }
@@ -487,7 +499,7 @@ export default function Viaje({
           <Text style={e.texto}>Misión {viaje.mision_codigo} · Placa {viaje.placa}</Text>
           {viajeAbierto && enViaje && (
             <Text style={e.texto}>
-              Llegada estimada{viaje.transbordo ? ' al transbordo' : ''}: <Text style={{ fontFamily: F.semi }}>{llegadaEstimada}</Text>
+              Llegada estimada{filaLlegada?.intermedio ? ' al transbordo' : ''}: <Text style={{ fontFamily: F.semi }}>{llegadaEstimada}</Text>
             </Text>
           )}
         </View>

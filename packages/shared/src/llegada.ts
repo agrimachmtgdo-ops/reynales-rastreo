@@ -105,6 +105,11 @@ export interface DatosLlegada {
   ultimaSenal: string | null;
   /** Km que faltan por la ruta aprobada (null o undefined si no hay ruta o no se pudo medir). */
   restanteKmRuta?: number | null;
+  /**
+   * Línea recta ×1,25 al destino ya calculada en la base (llegada_estimada_datos.linea_km). Se usa
+   * cuando no hay posición: el operador de transbordo no recibe las coordenadas de otra transportista.
+   */
+  lineaKm?: number | null;
   destinoPais?: string | null;
   /** Velocidades del destino (public.parametros_eta); sin ellas, las fijas. */
   parametros?: ParametrosEta | null;
@@ -136,7 +141,9 @@ export function calcularLlegada(d: DatosLlegada, ahora = Date.now(), senalRecien
   const porRuta = d.restanteKmRuta !== null && d.restanteKmRuta !== undefined;
   const estimacion = porRuta
     ? llegadaPorRuta(d.restanteKmRuta!, d.ultimaSenal)
-    : !d.intermedio ? estimarLlegada(d.posicion, d.destino, d.ultimaSenal) : null;
+    : d.intermedio ? null
+    : d.posicion ? estimarLlegada(d.posicion, d.destino, d.ultimaSenal)
+    : d.lineaKm !== null && d.lineaKm !== undefined ? llegadaPorRuta(d.lineaKm, d.ultimaSenal) : null;
   if (!estimacion) return { estado: 'sin_estimacion', motivo: 'sin_datos' };
   if (d.bloqueado) return { estado: 'bloqueo', kmRestantes: estimacion.kmRestantes, porRuta };
   const parametros = d.intermedio ? ETA_FIJA : d.parametros ?? ETA_FIJA;
@@ -188,11 +195,14 @@ export interface CamionLlegada {
   etapa: string;
   tramo: number;
   intermedio: boolean;
+  /** Posición exacta: null si quien consulta no es personal ni el chofer de ese camión (operador de transbordo). */
   lat: number | null;
   lon: number | null;
   ultima_senal: string | null;
   bloqueado: boolean;
   restante_km: number | null;
+  /** Línea recta ×1,25 al destino final calculada en la base (null en tramo intermedio). */
+  linea_km?: number | null;
   destino_id: string | null;
   destino_lat: number | null;
   destino_lon: number | null;
@@ -222,8 +232,32 @@ export function llegadaDeCamion(
     destino: c.destino_lat !== null && c.destino_lon !== null ? [c.destino_lat, c.destino_lon] : null,
     ultimaSenal: v.ultima_senal,
     restanteKmRuta: v.restante_km,
+    // Si la pantalla trae una posición en vivo, la línea recta de la base ya no vale.
+    lineaKm: vivo.lat !== undefined || vivo.lon !== undefined ? null : c.linea_km ?? null,
     destinoPais: c.destino_pais,
     parametros: c.destino_id ? eta?.[c.destino_id] ?? null : null,
     bloqueado: v.bloqueado,
   }, ahora);
+}
+
+/**
+ * App del chofer: la posición propia más reciente del teléfono (aunque no haya llegado al servidor
+ * por falta de señal) reemplaza la de la consulta. Si es más nueva, los km por la ruta se descuentan
+ * con lo recorrido en línea recta desde la posición del servidor (aproximado y a favor de no adelantar
+ * la hora). Si el teléfono no tiene un punto más nuevo, se usa lo de la consulta tal cual.
+ */
+export function posicionEnVivo(
+  c: CamionLlegada, propio: { t: number; lat: number; lon: number } | null,
+): Partial<Pick<CamionLlegada, 'lat' | 'lon' | 'ultima_senal' | 'restante_km'>> {
+  if (!propio) return {};
+  const servidor = c.ultima_senal ? new Date(c.ultima_senal).getTime() : -Infinity;
+  if (!(propio.t > servidor)) return {};
+  const vivo: Partial<Pick<CamionLlegada, 'lat' | 'lon' | 'ultima_senal' | 'restante_km'>> = {
+    lat: propio.lat, lon: propio.lon, ultima_senal: new Date(propio.t).toISOString(),
+  };
+  if (c.restante_km !== null && c.restante_km !== undefined) {
+    const movido = c.lat !== null && c.lon !== null ? distanciaKm([c.lat, c.lon], [propio.lat, propio.lon]) : 0;
+    vivo.restante_km = Math.max(0, Math.round((c.restante_km - movido) * 10) / 10);
+  }
+  return vivo;
 }

@@ -12,7 +12,7 @@ import {
   duracion, enlaceWhatsApp, enTransbordo, formatoHora, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
   textoTelefono, diagnosticoTelefono, demoraActiva, textoDemora, type AsignacionEnVivo,
 } from '@/lib/tipos';
-import { calcularLlegada, detalleLlegada, ETA_FIJA, kmRecorridos, textoLlegada, type ParametrosEta } from '@reynales/shared';
+import { calcularLlegada, detalleLlegada, distanciaKm, ETA_FIJA, FACTOR_CARRETERA, kmRecorridos, textoLlegada, type ParametrosEta } from '@reynales/shared';
 import CamposCamion from '@/componentes/CamposCamion';
 import CargaCamion from '@/componentes/CargaCamion';
 import { cargarDisponibles } from '@/lib/inventarioServidor';
@@ -753,7 +753,14 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             restanteKmRuta: enViaje ? av?.restante_km : null, destinoPais: m.destino?.pais, parametros: eta,
             bloqueado: !!bloqueoDe.get(a.id),
           });
-          const conKm = llegada.estado === 'rango' || llegada.estado === 'bloqueo' ? llegada : null;
+          // Los km que faltan se muestran aparte del estado de la estimación: sin señal reciente la hora dice
+          // «Sin estimación», pero los km hasta la última posición conocida siguen siendo útiles (como antes de C6).
+          const rutaKm = enViaje && av?.restante_km !== null && av?.restante_km !== undefined ? av.restante_km : null;
+          const conKm: { kmRestantes: number; porRuta: boolean } | null =
+            rutaKm !== null ? { kmRestantes: rutaKm, porRuta: true }
+            : enViaje && !intermedio(a.id) && posicion && puntoDestino
+              ? { kmRestantes: distanciaKm(posicion, puntoDestino) * FACTOR_CARRETERA, porRuta: false }
+              : null;
           const fueraDeRuta = enViaje && (av?.fuera_ruta_km ?? 0) > KM_FUERA_DE_RUTA ? av!.fuera_ruta_km! : null;
           if (recorrido.length < 2 && !enViaje && !ruta) return null;
           return (

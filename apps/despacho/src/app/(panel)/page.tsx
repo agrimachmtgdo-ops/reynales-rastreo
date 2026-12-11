@@ -46,9 +46,10 @@ export default async function PaginaTablero() {
     if (r) rutas = r as RutaMision;
   }
 
-  // C6: destino, tramo y velocidades de todos los camiones en una sola consulta (los km por la ruta ya vienen
-  // de rutas_en_curso). Si la migración aún no está, cada camión muestra «Sin estimación».
-  const { data: llegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: false });
+  // C6: destino, tramo y velocidades de todos los camiones en una sola consulta. Con mapa de Google los km por
+  // la ruta vienen de rutas_en_curso; sin él, los mide esta misma consulta (igual que la ficha de la misión).
+  // Si la migración aún no está, cada camión muestra «Sin estimación».
+  const { data: llegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: !CLAVE_MAPA_GOOGLE });
 
   if (error) return <div className="mensaje-error">No se pudo cargar el tablero: {error.message}</div>;
   const iniciales = await conBloqueos(supabase, await conDesvios(supabase, (data ?? []) as unknown as AsignacionEnVivo[]));
