@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
+import { ErrorConsulta } from '@/lib/errores';
 import FirmaCliente from './FirmaCliente';
 
 export const dynamic = 'force-dynamic';
@@ -44,7 +45,9 @@ export default async function FirmarContrato({ params }: { params: Promise<{ tok
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const agente = (await headers()).get('user-agent');
-    const { data } = await supabase.rpc('contrato_por_enlace', { p_token: token, p_agente: agente });
+    const { data, error } = await supabase.rpc('contrato_por_enlace', { p_token: token, p_agente: agente });
+    // Un fallo de la consulta no es «enlace inexistente»: se muestra la pantalla de error con «Reintentar».
+    if (error) throw new ErrorConsulta('el contrato', error);
     if (data) k = data as EnlaceContrato;
   }
   const comprador = k.partes?.comprador ?? 'el comprador';

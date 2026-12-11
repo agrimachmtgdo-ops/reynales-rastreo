@@ -7,6 +7,7 @@ import { ETAPAS, ETIQUETA_ETAPA, esInternacional, type Etapa } from '@reynales/s
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarCatalogosCamion } from '@/lib/catalogos';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
+import { datosOError } from '@/lib/errores';
 import {
   duracion, enlaceWhatsApp, enTransbordo, estimarLlegada, llegadaPorRuta, formatoHora, kmRecorridos, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
   ETA_FIJA, fronteraPendiente, rangoEta, textoTelefono, diagnosticoTelefono, demoraActiva, textoDemora, type AsignacionEnVivo, type ParametrosEta,
@@ -294,7 +295,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const { transbordo: abrirTransbordo } = await searchParams;
   const supabase = await crearClienteServidor();
 
-  const { data: mision } = await supabase
+  const consultaMision = await supabase
     .from('misiones')
     .select(`id, codigo, etapa, factura, guia, dex, tipo_carga, producto_id, tonelaje_objetivo, telefono_coordinador, notas, entrega_comprometida, envio_id, destino_id,
              cliente:clientes(razon_social, pais, whatsapp), envio:programa_envios(estado, numero, camiones_necesarios, toneladas, pedido_id),
@@ -302,9 +303,11 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
              destino:ubicaciones!misiones_destino_id_fkey(nombre, pais, lat, lon)`)
     .eq('id', id)
     .maybeSingle();
+  // Si la consulta falla (corte, permiso), se muestra la pantalla de error, no «la misión no existe».
+  const mision = datosOError(consultaMision, 'la misión');
   if (!mision) notFound();
 
-  const [{ data: asigData }, catalogos, { data: enlaceData }, { data: tramosData }, productos, { data: ubicacionesData }] = await Promise.all([
+  const [consultaAsig, catalogos, consultaEnlace, consultaTramos, productos, consultaUbicaciones] = await Promise.all([
     supabase.from('asignaciones').select(SELECT_ASIGNACION_EN_VIVO).eq('mision_id', id).order('creado_en'),
     cargarCatalogosCamion(),
     supabase.from('enlaces_seguimiento').select('token, creado_en, visitas, ultima_visita, pin_creado_en')
@@ -315,10 +318,14 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     // Puntos del catálogo para el transbordo («Cómo llegar» y aviso a 2 km en la app del chofer).
     supabase.from('ubicaciones').select('id, nombre, ciudad').eq('activo', true).not('punto', 'is', null).order('nombre'),
   ]);
+  const asigData = datosOError(consultaAsig, 'los camiones de la misión');
+  const enlaceData = datosOError(consultaEnlace, 'el enlace del cliente');
+  const tramosData = datosOError(consultaTramos, 'los tramos');
+  const ubicacionesData = datosOError(consultaUbicaciones, 'las ubicaciones');
   const ubicaciones = (ubicacionesData ?? []) as { id: string; nombre: string; ciudad: string | null }[];
-  const { data: documentosData } = await supabase.from('documentos')
+  const documentosData = datosOError(await supabase.from('documentos')
     .select('id, tipo, etiqueta, numero, nombre_original, ruta_archivo, asignacion_id, tipo_mime, creado_en, operador:operadores_transbordo(nombre)')
-    .eq('mision_id', id).is('reemplazado_por', null).order('creado_en', { ascending: false });
+    .eq('mision_id', id).is('reemplazado_por', null).order('creado_en', { ascending: false }), 'los documentos');
   const tramos = (tramosData ?? []) as unknown as Tramo[];
   const ultimoTramo = Math.max(1, ...tramos.map((t) => t.numero));
   const enlaceCliente = (enlaceData ?? null) as { token: string; creado_en: string; visitas: number; ultima_visita: string | null; pin_creado_en?: string | null } | null;
@@ -330,18 +337,18 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const transbordoEnCurso = enTransbordo(asignaciones, ultimoTramo);
 
   // Invitación más reciente (no anulada) de cada camión, para mostrarla al recargar la página.
-  const { data: invitacionesData } = ids.length
-    ? await supabase.from('invitaciones_chofer').select('asignacion_id, codigo, vence_en, usado_en, creado_en')
-        .in('asignacion_id', ids).eq('revocada', false).order('creado_en', { ascending: false })
-    : { data: [] };
+  const invitacionesData = ids.length
+    ? datosOError(await supabase.from('invitaciones_chofer').select('asignacion_id, codigo, vence_en, usado_en, creado_en')
+        .in('asignacion_id', ids).eq('revocada', false).order('creado_en', { ascending: false }), 'las invitaciones')
+    : [];
   const invitacionDe = (asigId: string) =>
     ((invitacionesData ?? []) as { asignacion_id: string; codigo: string; vence_en: string; usado_en: string | null }[])
       .find((i) => i.asignacion_id === asigId) ?? null;
 
-  const { data: eventosData } = ids.length
-    ? await supabase.from('eventos').select('id, asignacion_id, tipo, etapa_nueva, origen, ocurrido_en, hora_dispositivo, detalle, foto_ruta')
-        .in('asignacion_id', ids).order('ocurrido_en', { ascending: false }).order('creado_en', { ascending: false }).limit(50)
-    : { data: [] };
+  const eventosData = ids.length
+    ? datosOError(await supabase.from('eventos').select('id, asignacion_id, tipo, etapa_nueva, origen, ocurrido_en, hora_dispositivo, detalle, foto_ruta')
+        .in('asignacion_id', ids).order('ocurrido_en', { ascending: false }).order('creado_en', { ascending: false }).limit(50), 'el historial de eventos')
+    : [];
   const eventos = (eventosData ?? []) as Evento[];
   // Avisos de despacho a la app del chofer (entrega A4).
   const { data: avisosData } = ids.length
@@ -1014,7 +1021,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             </span>
           </div>
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span className="no-imprimir"><RefrescoEnVivo misionId={id} /></span>
+            <span className="no-imprimir"><RefrescoEnVivo misionId={id} etapas={Object.fromEntries(asignaciones.map((a) => [a.id, a.etapa]))} /></span>
             <BotonImprimir />
             {puedeAgregarTransbordo && (
               <a className="boton secundario no-imprimir" href={`/misiones/${id}?transbordo=1#agregar-transbordo`}>+ Agregar transbordo</a>
