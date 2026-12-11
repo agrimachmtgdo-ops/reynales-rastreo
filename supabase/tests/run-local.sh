@@ -63,6 +63,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270723000100_cobranzas_c1a.sql ]] && continue
   [[ "$f" == *20270724000100_turnos_atrasado_recibe.sql ]] && continue
   [[ "$f" == *20270725000100_cobranzas_r1.sql ]] && continue
+  [[ "$f" == *20270726000100_cobranzas_r2.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1594,4 +1595,12 @@ echo "→ ida y vuelta de la reversión de Cobranzas R1"
 "${PSQL[@]}" -d "$DB" -f revertir/20270725000100_cobranzas_r1.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cxc_consumo(numeric,text,text,numeric)') is null and position('por_confirmar' in pg_get_functiondef('public.semaforo_pago_pedido(uuid)'::regprocedure)) = 0 and position('c.comercial_id is null' in pg_get_functiondef('public.ve_cobranzas(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró Cobranzas C1a"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270725000100_cobranzas_r1.sql
+# Cobranzas R2 (pedidos y cuotas unidos): aplicar, probar, revertir (vuelven los disparadores de R1) y reaplicar.
+echo "→ Cobranzas R2 · pedidos y cuotas siempre unidos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270726000100_cobranzas_r2.sql
+"${PSQL[@]}" -d "$DB" -f tests/293_cobranzas_r2.sql
+echo "→ ida y vuelta de la reversión de Cobranzas R2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270726000100_cobranzas_r2.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cxc_cuadrar_pedido(uuid)') is null and to_regprocedure('public.cxc_valor_pedido(uuid)') is null and exists (select 1 from pg_trigger where tgname = 'cxc_pedido_confirmado') and not exists (select 1 from pg_trigger where tgname = 'cxc_pedido_cambio')" | grep -qx t || { echo "FALLÓ: la reversión no restauró Cobranzas R1"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270726000100_cobranzas_r2.sql
 echo "✔ Todas las pruebas pasaron"

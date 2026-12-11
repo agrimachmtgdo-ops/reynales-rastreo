@@ -9008,3 +9008,28 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 }
 /* Cobranzas R1: pago cubierto solo con abonos declarados */
 .semaforo-pago.confirmar { background: #eaf1fb; color: #1d4f91; }
+/* Cobranzas R2: pedidos sin cuotas, unir saldo inicial y editor de cuotas */
+.cob-sin-cuotas { border: 2px solid #a3271a; }
+.cob-sin-cuotas h2 { color: #a3271a; }
+.cob-sin-cuotas ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cob-sin-cuotas li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px; border: 1px solid #dfe5e2; border-radius: 8px; }
+.cob-sin-cuotas li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cob-falta { font-size: 13px; font-weight: 600; color: #5f6b66; border: 1px solid #dfe5e2; border-radius: 8px; padding: 6px 10px; white-space: nowrap; }
+.cob-unir-saldo { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding: 12px 14px; border: 2px solid #e2a900; border-radius: 10px; }
+.cob-unir-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cob-editor-cuotas { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.cob-editor-fila { display: grid; grid-template-columns: 36px 90px 130px 150px minmax(200px, 1fr) 130px 64px; gap: 10px; align-items: center; padding: 6px 4px; }
+.cob-editor-fila.cabeza { font-size: 13px; font-weight: 600; color: #5f6b66; border-bottom: 1px solid #dfe5e2; }
+.cob-editor-fila.total { border-top: 2px solid #dfe5e2; padding-top: 10px; }
+.cob-editor-fila input, .cob-editor-fila select { min-height: 44px; font-size: 16px; width: 100%; }
+.cob-editor-fila input.numero { text-align: right; font-variant-numeric: tabular-nums; }
+.cob-editor-vence { display: flex; flex-direction: column; gap: 6px; }
+.cob-cuadre { grid-column: span 4; font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 999px; }
+.cob-cuadre.ok { background: #e6f4ec; color: #00963f; }
+.cob-cuadre.mal { background: #fbe3df; color: #a3271a; }
+@media (max-width: 900px) {
+  .cob-editor-fila { grid-template-columns: 1fr 1fr; }
+  .cob-editor-fila.cabeza { display: none; }
+  .cob-cuadre { grid-column: span 2; }
+  .cob-sin-cuotas li { flex-direction: column; align-items: flex-start; }
+}
