@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import FormularioAccion from './FormularioAccion';
+import { useConfirmar } from './Confirmar';
 import type { ResultadoFormulario as Resultado } from './errorCampo';
 import { cifraFicha, GRUPOS_SUGERIDOS, TEXTOS_SUGERIDOS, TIPOS_PARAMETRO, type ParametroFicha, type TextoFicha, type TipoParametro } from '@/lib/fichas';
 
@@ -46,10 +47,13 @@ export default function EditorFicha({ accion, inicial, version, fuentes, soloLec
     [n[i], n[j]] = [n[j]!, n[i]!];
     return n;
   });
-  const copiar = () => {
+  const { pedir, dialogo } = useConfirmar();
+  const copiar = async () => {
     const f = fuentes.find((x) => x.nombre === fuente);
     if (!f) return;
-    if (filas.some((x) => x.parametro.trim()) && !window.confirm(`¿Reemplazar los parámetros por los de ${f.nombre}?`)) return;
+    if (filas.some((x) => x.parametro.trim()) && !(await pedir({ titulo: `¿Reemplazar los parámetros por los de ${f.nombre}?`,
+      texto: 'Los parámetros escritos en esta pantalla se cambian por los de esa ficha. No se guarda nada hasta que pulse «Guardar».',
+      accion: 'Sí, reemplazar' })).ok) return;
     setFilas(f.parametros.map(aFila));
     if (f.textos.length) setTextos((ts) => ts.map((t) => ({ ...t, texto: f.textos.find((x) => x.titulo === t.titulo)?.texto ?? t.texto })));
   };
@@ -85,6 +89,7 @@ export default function EditorFicha({ accion, inicial, version, fuentes, soloLec
 
   const cuerpo = (
     <>
+      {dialogo}
       <input type="hidden" name="datos" value={datos} />
       <section className="tarjeta bloque-ficha">
         <div className="cabecera-bloque-ficha"><h2>Datos generales</h2>

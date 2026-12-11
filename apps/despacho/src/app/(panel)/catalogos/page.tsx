@@ -1,6 +1,7 @@
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { textoDiasRecepcion } from '@/lib/nuevoPedido';
 import Link from 'next/link';
+import BotonActivo from '@/componentes/BotonActivo';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioCatalogo, { type ConfigResumen } from '@/componentes/FormularioCatalogo';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
@@ -254,10 +255,14 @@ export default async function PaginaCatalogos({
       <Icono d={LAPIZ} tamano={16} /><span>Editar</span>
     </Link>
   );
-  const botonActivo = (tabla: 'conductores' | 'ubicaciones' | 'productos', f: Fila) => (
-    <form action={alternarActivo.bind(null, tabla, f.id, !f.activo)} style={{ display: 'inline' }}>
-      <button className="enlace-boton">{f.activo ? 'Desactivar' : 'Activar'}</button>
-    </form>
+  const QUE_ACTIVO = {
+    conductores: ['al chofer', 'Ya no aparecerá al asignar choferes a misiones nuevas.'],
+    ubicaciones: ['la ubicación', 'Ya no aparecerá al elegir origen, destino o paradas.'],
+    productos: ['el producto', 'Ya no aparecerá al armar pedidos, cotizaciones ni cargas nuevas.'],
+  } as const;
+  const botonActivo = (tabla: 'conductores' | 'ubicaciones' | 'productos', f: Fila, nombre: string) => (
+    <BotonActivo accion={alternarActivo.bind(null, tabla, f.id, !f.activo)} activo={Boolean(f.activo)}
+      nombre={`${QUE_ACTIVO[tabla][0]} «${nombre}»`} consecuencia={QUE_ACTIVO[tabla][1]} />
   );
   const claseFila = (f: Fila) => (f.activo === false ? 'inactivo' : undefined);
   const chipPais = (p: unknown) => p ? <span className={`chip-pais pais-${String(p).toLowerCase()}`}>{String(p)}</span> : null;
@@ -529,7 +534,7 @@ export default async function PaginaCatalogos({
               <td data-etiqueta="Transportista">{nombreTransportista(c) || vacio}</td>
               <td data-etiqueta="WhatsApp" className="celda-telefono">{c.telefono ? telefonoLegible(v(c, 'telefono')) : <span className="etiqueta-estado alerta" title="No se le puede enviar la invitación del viaje">Sin WhatsApp</span>}</td>
               <td data-etiqueta="Estado">{c.activo ? <span className="etiqueta-estado ok">Activo</span> : <span className="etiqueta-estado gris">Inactivo</span>}</td>
-              <td className="acciones">{enlaceEditar(c, nombre)} {botonActivo('conductores', c)}</td>
+              <td className="acciones">{enlaceEditar(c, nombre)} {botonActivo('conductores', c, nombre)}</td>
             </tr>
           );
         })}</tbody>
@@ -560,7 +565,7 @@ export default async function PaginaCatalogos({
             <td data-etiqueta="Ciudad"><span className="celda-pais">{chipPais(u.pais)}{v(u, 'ciudad') ?? NOMBRE_PAIS[String(u.pais)] ?? ''}</span></td>
             <td data-etiqueta="Radio" className="cifra-tabla">{u.radio_m != null ? `${Number(u.radio_m).toLocaleString('es-BO')} m` : vacio}</td>
             <td data-etiqueta="Estado">{u.activo ? <span className="etiqueta-estado ok">Activa</span> : <span className="etiqueta-estado gris">Inactiva</span>}</td>
-            <td className="acciones">{enlaceEditar(u, v(u, 'nombre') ?? '')} {botonActivo('ubicaciones', u)}</td>
+            <td className="acciones">{enlaceEditar(u, v(u, 'nombre') ?? '')} {botonActivo('ubicaciones', u, v(u, 'nombre') ?? '')}</td>
           </tr>
         ))}</tbody>
       </table>
@@ -584,7 +589,7 @@ export default async function PaginaCatalogos({
                 ? <span className="uso-producto">{[u.pedidos && `${u.pedidos} ${u.pedidos === 1 ? 'pedido' : 'pedidos'}`, u.misiones && `${u.misiones} ${u.misiones === 1 ? 'misión' : 'misiones'}`].filter(Boolean).join(' · ')}</span>
                 : <span className="vacio">Sin uso aún</span>}</td>
               <td data-etiqueta="Estado">{x.activo ? <span className="etiqueta-estado ok">Activo</span> : <span className="etiqueta-estado gris">Inactivo</span>}</td>
-              <td className="acciones">{enlaceEditar(x, v(x, 'nombre') ?? '')} {botonActivo('productos', x)}</td>
+              <td className="acciones">{enlaceEditar(x, v(x, 'nombre') ?? '')} {botonActivo('productos', x, v(x, 'nombre') ?? '')}</td>
             </tr>
           );
         })}</tbody>

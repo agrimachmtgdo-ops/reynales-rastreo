@@ -1,5 +1,7 @@
 'use client';
-import { startTransition, useActionState, useCallback, useEffect, useRef, type FormEvent } from 'react';
+import { startTransition, useActionState, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useConfirmar } from './Confirmar';
+import { esIrreversible, partirPregunta, verboAccion, type OpcionesConfirmar } from '@/lib/confirmacion';
 
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resultado } from './errorCampo';
 
@@ -21,6 +23,7 @@ export default function FormularioAccion({
   confirmar,
   id,
   botonApagado = false,
+  campoMotivo = 'motivo',
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   boton: string;
@@ -32,8 +35,14 @@ export default function FormularioAccion({
   clase?: string;
   /** Muestra «Cancelar», que limpia el formulario y cierra el panel plegable que lo contiene. */
   cancelar?: boolean;
-  /** Pregunta antes de enviar (por ejemplo, un paso que no se deshace). */
-  confirmar?: string;
+  /**
+   * Pregunta antes de enviar con el diálogo compartido (C4). Un texto («Se anulará X. No se puede deshacer.
+   * ¿Anular?») se parte en pregunta y consecuencia; o se pasan las opciones completas, incluido un motivo
+   * obligatorio (que se envía en el campo `motivo`, o en `campoMotivo`).
+   */
+  confirmar?: string | OpcionesConfirmar;
+  /** Nombre del campo donde va el motivo escrito en el diálogo (por defecto «motivo»). */
+  campoMotivo?: string;
   /** id del formulario (un botón fuera de él puede enviarlo con form=). */
   id?: string;
   /** El botón queda apagado (por ejemplo, hasta elegir a quién enviar). */
@@ -58,6 +67,8 @@ export default function FormularioAccion({
   }, [accion]);
   const [estado, enviar, pendiente] = useActionState(accionSegura, null);
   const formulario = useRef<HTMLFormElement>(null);
+  const { pedir, dialogo } = useConfirmar();
+  const [aviso, setAviso] = useState<string | null>(null);
 
   useEffect(() => {
     if (!estado?.ok) return;
@@ -70,24 +81,36 @@ export default function FormularioAccion({
   }, [estado, cancelar]);
   useErrorCampo(formulario, estado);
 
-  function alEnviar(e: FormEvent<HTMLFormElement>) {
+  async function alEnviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!validarObligatorios(e.currentTarget)) return;
-    const datos = new FormData(e.currentTarget);
-    if (confirmar && !window.confirm(confirmar)) return;
+    const form = e.currentTarget;
+    setAviso(null);
+    if (!validarObligatorios(form)) return;
+    const datos = new FormData(form);
+    if (confirmar) {
+      const opciones: OpcionesConfirmar = typeof confirmar === 'string'
+        ? (() => {
+          const { titulo, texto } = partirPregunta(confirmar, boton);
+          return { titulo, texto: texto ?? undefined, accion: verboAccion(boton), peligro: esIrreversible(confirmar, claseBoton) };
+        })()
+        : confirmar;
+      const r = await pedir(opciones);
+      if (!r.ok) return;
+      if (r.motivo != null) datos.set(campoMotivo, r.motivo);
+    }
     if (confirmarCierre) {
       const final = ETAPAS_FINALES[String(datos.get('etapa') ?? '')];
       if (final) {
         const nota = String(datos.get('nota') ?? '').trim();
         if (!nota) {
-          window.alert(`Para marcar ${final} a mano escriba una nota que explique el motivo (ej. "chofer confirmó por teléfono").`);
-          (e.currentTarget.elements.namedItem('nota') as HTMLInputElement | null)?.focus();
+          setAviso(`Para marcar ${final} a mano escriba una nota que explique el motivo (ej. "chofer confirmó por teléfono").`);
+          (form.elements.namedItem('nota') as HTMLInputElement | null)?.focus();
           return;
         }
-        const aviso = final === 'ENTREGADO'
-          ? 'Se marcará ENTREGADO y la app del chofer dejará de enviar ubicación. Esto no se puede deshacer. ¿Continuar?'
-          : 'Se CANCELARÁ este viaje y la app del chofer dejará de enviar ubicación. Esto no se puede deshacer. ¿Continuar?';
-        if (!window.confirm(aviso)) return;
+        const r = await pedir(final === 'ENTREGADO'
+          ? { titulo: '¿Marcar el viaje como ENTREGADO?', texto: 'La app del chofer dejará de enviar ubicación. Esto no se puede deshacer.', accion: 'Sí, marcar entregado', peligro: true }
+          : { titulo: '¿Cancelar este viaje?', texto: 'La app del chofer dejará de enviar ubicación. Esto no se puede deshacer.', accion: 'Sí, cancelar el viaje', peligro: true });
+        if (!r.ok) return;
       }
     }
     startTransition(() => enviar(datos));
@@ -96,6 +119,7 @@ export default function FormularioAccion({
   return (
     <form ref={formulario} id={id} onSubmit={alEnviar} noValidate className={clase}>
       {estado && <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
+      {aviso && <div role="alert" className="mensaje-error">{aviso}</div>}
       {children}
       {cancelar ? (
         <div className="pie-form">
@@ -108,6 +132,7 @@ export default function FormularioAccion({
       ) : (
         <button className={claseBoton} disabled={pendiente || botonApagado}>{pendiente ? 'Procesando…' : boton}</button>
       )}
+      {dialogo}
     </form>
   );
 }

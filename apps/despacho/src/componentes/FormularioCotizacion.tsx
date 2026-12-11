@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 import { Req } from './Obligatorio';
+import { useConfirmar } from './Confirmar';
 import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/app/(panel)/pedidos/cotizaciones/acciones';
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
@@ -207,14 +208,15 @@ export default function FormularioCotizacion({
     return e;
   }
 
-  function enviar(emitir: boolean) {
+  const { pedir, dialogo } = useConfirmar();
+  async function enviar(emitir: boolean) {
     setMensaje(null);
     const e = validar();
     setErrores(e);
     if (e.length) { setTimeout(() => resumen.current?.focus(), 0); return; }
-    if (emitir && !window.confirm(bajoPiso
-      ? 'Hay un producto con precio neto bajo el piso: la cotización pasa a gerencia para su autorización (si usted es administrador o gerencia, se guarda y la emite desde la ficha anotando el motivo). ¿Continuar?'
-      : 'Al emitir recibe su número y los datos quedan fijos (para cambiarlos se crea otra versión). ¿Emitir?')) return;
+    if (emitir && !(await pedir(bajoPiso
+      ? { titulo: '¿Enviar la cotización a gerencia?', texto: 'Hay un producto con precio neto bajo el piso: la cotización pasa a gerencia para su autorización (si usted es administrador o gerencia, se guarda y la emite desde la ficha anotando el motivo).', accion: 'Sí, enviar a gerencia' }
+      : { titulo: '¿Emitir la cotización?', texto: 'Recibe su número y los datos quedan fijos (para cambiarlos se crea otra versión).', accion: 'Sí, emitir' })).ok) return;
     const datos: DatosCotizacion = {
       cliente_id: d.cliente_id, contacto: d.contacto.trim() || null, incoterm: d.incoterm, lugar_id: d.lugar_id,
       despacho_desde: d.despacho_desde || null, despacho_hasta: d.despacho_hasta, moneda, terminos_pago: d.terminos_pago,
@@ -236,7 +238,7 @@ export default function FormularioCotizacion({
       }
     });
   }
-  const alEnviar = (ev: FormEvent<HTMLFormElement>) => { ev.preventDefault(); enviar(false); };
+  const alEnviar = (ev: FormEvent<HTMLFormElement>) => { ev.preventDefault(); void enviar(false); };
   const err = (campo: string) => errores.find((x) => x.campo === campo)?.mensaje;
   const aviso = (campo: string) => (err(campo) ? <span className="error-campo" id={`error-${campo}`}>{err(campo)}</span> : null);
   const inv = (campo: string) => ({ 'aria-invalid': err(campo) ? true : undefined, 'aria-describedby': err(campo) ? `error-${campo}` : undefined });
@@ -246,6 +248,7 @@ export default function FormularioCotizacion({
 
   return (
     <form onSubmit={alEnviar} noValidate className="formulario-pedido formulario-cotizacion">
+      {dialogo}
       <div className="campos-pedido">
         {mensaje && <div role="alert" className="mensaje-error">{mensaje}</div>}
         {errores.length > 0 && (
@@ -519,7 +522,7 @@ export default function FormularioCotizacion({
             <p>Al aprobarla, el contrato N.º {numeroAnterior ?? siguienteNumero} se genera con estos datos{lineas.length > 1 ? ` y «Generar pedidos» crea ${lineas.length} pedidos, uno por producto` : ' y «Generar pedido» crea un pedido por producto'}.</p>
           </div>
           <div className="acciones-resumen acciones-cotizacion">
-            <button type="button" className="boton" disabled={pendiente} onClick={() => enviar(true)}>
+            <button type="button" className="boton" disabled={pendiente} onClick={() => void enviar(true)}>
               {pendiente ? 'Guardando…' : bajoPiso ? 'Enviar a gerencia' : `Emitir${numeroAnterior ? ` ${numeroAnterior} v.nueva` : ` como ${siguienteNumero}`}`}
             </button>
             <button type="submit" className="boton secundario" disabled={pendiente}>Guardar borrador</button>
