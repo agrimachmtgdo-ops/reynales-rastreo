@@ -8,7 +8,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { formatoFecha, formatoToneladas, inicialesCliente, plural, tono } from '@/lib/pedidos';
 import { dinero } from '@/lib/comercial';
-import { codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, nombreMotivoPerdida, precioNeto, revisarPiso, type Cotizacion, type EstadoCotizacion } from '@/lib/cotizaciones';
+import { codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, nombreMotivoPerdida, precioNeto, revisarPiso, textoPisoLista, type Cotizacion, type EstadoCotizacion } from '@/lib/cotizaciones';
 import { generarPedidoCotizacion } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -188,9 +188,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                   && revisarPiso(netoLinea(l), Number(l.precio_piso), c.moneda, c.tipo_cambio != null ? Number(c.tipo_cambio) : null).bajo);
                 const bajoPiso = !!lineaBajo;
                 const pisoUsd = Number(lineaBajo?.precio_piso ?? c.precio_piso);
-                const pisoBajo = c.moneda === 'BOB' && c.tipo_cambio
-                  ? `Bs ${(pisoUsd * Number(c.tipo_cambio)).toLocaleString('es-BO', { maximumFractionDigits: 0 })}, USD ${pisoUsd.toLocaleString('es-BO')}`
-                  : pisoUsd.toLocaleString('es-BO');
+                const pisoBajo = textoPisoLista(pisoUsd, c.moneda, c.tipo_cambio != null ? Number(c.tipo_cambio) : null);
                 const plazo = c.vence_el ? dias(hoy, c.vence_el) : null;
                 const cerrada = e === 'perdida' || e === 'vencida';
                 const venceYa = e === 'enviada' && plazo != null && plazo <= 0;

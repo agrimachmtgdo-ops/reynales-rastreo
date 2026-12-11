@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { revisarPiso } from '../src/lib/cotizaciones.ts';
+import { revisarPiso, textoPisoLista } from '../src/lib/cotizaciones.ts';
 
 test('USD: compara directo, como antes', () => {
   assert.equal(revisarPiso(490, 500, 'USD', null).bajo, true);
@@ -32,6 +32,13 @@ test('Bs sin tipo de cambio: no se puede comparar y se marca la falta', () => {
   assert.equal(r.bajo, false);
   assert.equal(r.faltaTc, true);
   assert.equal(revisarPiso(3430, 500, 'BOB', 0).faltaTc, true);
-  // Sin piso no hace falta el tipo de cambio para esta comparación.
-  assert.equal(revisarPiso(3430, null, 'BOB', null).faltaTc, false);
+  // Aun sin piso falta el tipo de cambio: la base no emite en Bs sin él, y la ficha lo avisa antes.
+  assert.equal(revisarPiso(3430, null, 'BOB', null).faltaTc, true);
+  assert.equal(revisarPiso(3430, null, 'BOB', 7).faltaTc, false);
+});
+
+test('lista: el piso en Bs lleva el USD entre paréntesis', () => {
+  assert.equal(textoPisoLista(500, 'BOB', 7), 'Bs 3.500 (USD 500)');
+  assert.equal(textoPisoLista(500, 'USD', 7), 'USD 500');
+  assert.equal(textoPisoLista(500, 'BOB', null), 'USD 500');
 });

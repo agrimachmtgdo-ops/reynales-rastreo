@@ -11,6 +11,7 @@ import FotoContratoPapel, { type FotoRecibida } from '@/componentes/FotoContrato
 import GuardarCopiaContrato from '@/componentes/GuardarCopiaContrato';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { tipoCambioParaEmitir } from '@/lib/cotizacionesServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { formatoHora } from '@/lib/tipos';
@@ -115,7 +116,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   // A · Piso de cada producto: el fijado al emitir o, en borrador, el vigente hoy en su Incoterm y lugar (para pedir el motivo antes de emitir).
   // C1 · También en Bs: el piso (USD) se compara con el neto pasado a USD con el tipo de cambio de la cotización
   // (el congelado al emitir o, en borrador, el del día, que es el que se congelará).
-  const tc = e === 'borrador' ? Number((await supabase.rpc('tipo_cambio_del_dia', { p_fecha: hoy })).data) || null
+  // En borrador se usa el mismo criterio que la base al emitir (fila de tipos_cambio hasta hoy; sin ella, null).
+  const tc = e === 'borrador' ? await tipoCambioParaEmitir(supabase, hoy)
     : c.tipo_cambio != null ? Number(c.tipo_cambio) : null;
   const pisos = e === 'borrador'
     ? await Promise.all(lineasCargadas.map(async (l) => {

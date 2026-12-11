@@ -52,7 +52,11 @@ begin
   end loop;
   if v_bajo <> '' then
     if not (public.es_administrador() or public.tiene_perfil('administrador') or public.tiene_perfil('gerencia')) then
-      update public.cotizaciones set estado = 'pendiente_aprobacion' where id = p_id;
+      -- En Bs se guarda ya el tipo de cambio: con él la ficha y la lista muestran el detalle del piso a quien aprueba.
+      update public.cotizaciones
+         set estado = 'pendiente_aprobacion',
+             tipo_cambio = case when c.moneda = 'BOB' then v_tc else tipo_cambio end
+       where id = p_id;
       return 'pendiente_aprobacion';
     end if;
     if v_motivo is null or length(v_motivo) < 5 then

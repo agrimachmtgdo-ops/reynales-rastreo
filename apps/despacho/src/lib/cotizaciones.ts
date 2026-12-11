@@ -149,7 +149,7 @@ export function precioNeto(base: number, descuentos: Pick<Descuento, 'tipo' | 'v
 export interface RevisionPiso {
   /** El neto queda bajo el piso. */
   bajo: boolean;
-  /** Cotización en Bs con piso y sin tipo de cambio: no se puede comparar (ni emitir). */
+  /** Cotización en Bs sin tipo de cambio: no se puede comparar con el piso ni emitir (la base exige el tipo de cambio en Bs). */
   faltaTc: boolean;
   /** Neto en USD (null si no se puede convertir). */
   netoUsd: number | null;
@@ -164,13 +164,18 @@ export function revisarPiso(neto: number, pisoUsd: number | null, moneda: 'USD' 
     const bajo = pisoUsd != null && neto < pisoUsd;
     return { bajo, faltaTc: false, netoUsd: neto, texto: pisoUsd != null ? `USD ${cifra(neto)} (piso USD ${cifra(pisoUsd)})` : null };
   }
-  if (tc == null) return { bajo: false, faltaTc: pisoUsd != null, netoUsd: null, texto: null };
+  if (tc == null) return { bajo: false, faltaTc: true, netoUsd: null, texto: null };
   const netoUsd = redondear2(neto / tc);
   if (pisoUsd == null) return { bajo: false, faltaTc: false, netoUsd, texto: null };
   return {
     bajo: netoUsd < pisoUsd, faltaTc: false, netoUsd,
     texto: `Bs ${cifra(neto)} (USD ${cifra(netoUsd)}), piso Bs ${cifra(redondear2(pisoUsd * tc))} (USD ${cifra(pisoUsd)})`,
   };
+}
+/** Piso en la lista de cotizaciones: «Bs 3.500 (USD 500)» en Bs con tipo de cambio, o «USD 500». */
+export function textoPisoLista(pisoUsd: number, moneda: 'USD' | 'BOB', tipoCambio: number | null): string {
+  const n = (x: number) => x.toLocaleString('es-BO', { maximumFractionDigits: 0 });
+  return moneda === 'BOB' && tipoCambio != null && tipoCambio > 0 ? `Bs ${n(pisoUsd * tipoCambio)} (USD ${n(pisoUsd)})` : `USD ${n(pisoUsd)}`;
 }
 /** Mensaje cuando una cotización en Bs no tiene tipo de cambio (el mismo que da la base de datos al emitir). */
 export const MENSAJE_SIN_TC = 'La cotización está en bolivianos y no hay tipo de cambio cargado: sin él no se puede comparar con el piso (en USD). Pida al administrador que cargue el tipo de cambio del día en «Tipo de cambio» y vuelva a intentar.';

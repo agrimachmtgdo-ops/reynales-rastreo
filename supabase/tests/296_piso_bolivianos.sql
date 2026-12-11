@@ -20,14 +20,15 @@ $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text), pg_temp.como(uuid) to authenticated, anon;
 
 select (now() at time zone 'America/La_Paz')::date as hoy \gset
--- Tipo de cambio de hoy: 7,00 Bs por USD (cuentas redondas).
+-- Tipo de cambio de hoy: 7,00 Bs por USD (cuentas redondas). Se guarda el que hubiera para restaurarlo al final.
+select coalesce((select bs_por_usd::text from public.tipos_cambio where fecha = :'hoy'), '') as tc_previo \gset
 insert into public.tipos_cambio (fecha, bs_por_usd) values (:'hoy', 7) on conflict (fecha) do update set bs_por_usd = 7;
-insert into auth.users (email) values ('adm295@reynales.test') returning id as adm \gset
+insert into auth.users (email) values ('adm296@reynales.test') returning id as adm \gset
 update public.usuarios set activo = true, perfiles = '{administrador}' where id = :'adm';
-insert into auth.users (email) values ('com295@reynales.test') returning id as com \gset
-update public.usuarios set activo = true, perfiles = '{comercial}', nombre = 'Juana 295' where id = :'com';
-insert into public.clientes (razon_social, pais, comercial_id) values ('Cliente 295', 'PE', :'com') returning id as cli \gset
-insert into public.productos (nombre, presentacion) values ('Harina 295', 'Sacos de 50 kg') returning id as p1 \gset
+insert into auth.users (email) values ('com296@reynales.test') returning id as com \gset
+update public.usuarios set activo = true, perfiles = '{comercial}', nombre = 'Juana 296' where id = :'com';
+insert into public.clientes (razon_social, pais, comercial_id) values ('Cliente 296', 'PE', :'com') returning id as cli \gset
+insert into public.productos (nombre, presentacion) values ('Harina 296', 'Sacos de 50 kg') returning id as p1 \gset
 select id as pe from public.ubicaciones where pais = 'PE' and nombre = 'Desaguadero (Perú)' \gset
 
 \set datos '{"cliente_id": "%s", "incoterm": "CPT", "lugar_id": "%s", "moneda": "%s", "despacho_desde": "%s", "despacho_hasta": "%s", "terminos_pago": "credito", "saldo_dias": 30, "medio_pago": "transferencia", "validez_dias": 10, "contacto": "Juana"}'
@@ -45,13 +46,15 @@ select public.guardar_cotizacion(null, format(:'datos', :'cli', :'pe', 'BOB', :'
 select pg_temp.verificar(public.emitir_cotizacion(:'c_bajo') = 'pendiente_aprobacion', 'Bs bajo el piso (comercial): espera a gerencia');
 select pg_temp.verificar((select estado = 'pendiente_aprobacion' and numero is null from public.cotizaciones where id = :'c_bajo'),
   'Bs bajo el piso: no recibe número hasta que gerencia autoriza');
+select pg_temp.verificar((select tipo_cambio = 7 from public.cotizaciones where id = :'c_bajo'),
+  'Bs bajo el piso: guarda el tipo de cambio al pasar a pendiente (quien aprueba ve el detalle del piso)');
 
 -- 2 · Administrador, Bs bajo el piso: pide motivo y el mensaje muestra Bs y, entre paréntesis, USD.
 select pg_temp.como(:'adm');
 select public.guardar_cotizacion(null, format(:'datos', :'cli', :'pe', 'BOB', :'hoy', :'hoy'::date + 20)::jsonb, '[]',
   format(:'lineas', :'p1', 3430)::jsonb) as c_adm \gset
 select pg_temp.error_de(format('select public.emitir_cotizacion(%L)', :'c_adm')) as msg \gset
-select pg_temp.verificar(:'msg' like 'BAJO_PISO:%Harina 295 Bs 3%430%00 (USD 490%00), piso Bs 3%500%00 (USD 500%00)%motivo%',
+select pg_temp.verificar(:'msg' like 'BAJO_PISO:%Harina 296 Bs 3%430%00 (USD 490%00), piso Bs 3%500%00 (USD 500%00)%motivo%',
   'Bs bajo el piso (administrador): pide motivo con neto y piso en Bs y en USD');
 select pg_temp.verificar(public.emitir_cotizacion(:'c_adm', 'Cliente nuevo, volumen') = 'enviada', 'con motivo se emite');
 select pg_temp.verificar((select estado = 'enviada' and tipo_cambio = 7 and autorizacion_origen = 'emision' from public.cotizaciones where id = :'c_adm'),
@@ -90,4 +93,6 @@ rollback;
 -- Limpieza para la ida y vuelta de la reversión.
 delete from public.cotizaciones where cliente_id = :'cli';
 delete from public.precios_referencia where producto_id = :'p1';
-delete from public.tipos_cambio where fecha = :'hoy';
+-- Se restaura el tipo de cambio de hoy que había antes de la prueba (o se quita si no había).
+delete from public.tipos_cambio where fecha = :'hoy' and :'tc_previo' = '';
+update public.tipos_cambio set bs_por_usd = nullif(:'tc_previo', '')::numeric where fecha = :'hoy' and :'tc_previo' <> '';
