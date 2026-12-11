@@ -66,6 +66,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270725000100_cobranzas_r1.sql ]] && continue
   [[ "$f" == *20270726000100_cobranzas_r2.sql ]] && continue
   [[ "$f" == *20270727000100_seguridad_funciones.sql ]] && continue
+  [[ "$f" == *20270728000100_seguridad_wa_avisos.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1615,6 +1616,17 @@ echo "→ ida y vuelta de la reversión de la seguridad de funciones"
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exigir_permiso(boolean,text)') is null and has_function_privilege('authenticated', 'public.wa_unir_por_contacto(uuid)', 'execute') and position('exigir_permiso' in pg_get_functiondef('public.config_comercial(text)'::regprocedure)) = 0 and position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0 and (select qual from pg_policies where policyname = 'contrato_reglas_leer') = 'true'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las funciones"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270727000100_seguridad_funciones.sql
 "${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql > /dev/null
+# Corrección: en producción wa_avisos_estado() tiene saltos \r\n y quedó sin control; se reproduce y se corrige.
+echo "→ Seguridad · wa_avisos_estado con saltos de línea de Windows"
+"${PSQL[@]}" -d "$DB" -f tests/295_pre_wa_avisos_crlf.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270728000100_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -f tests/295_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql > /dev/null
+echo "→ ida y vuelta de la reversión de wa_avisos_estado"
+"${PSQL[@]}" -d "$DB" -f revertir/20270728000100_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó el control"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270728000100_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -f tests/295_seguridad_wa_avisos.sql > /dev/null
 # C5 · cierre del turno con identificador (cola sin señal): aplicar, probar, revertir y reaplicar.
 echo "→ C5 · cierre del turno sin duplicar al reintentar"
 "${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
@@ -1623,4 +1635,16 @@ echo "→ ida y vuelta de la reversión del cierre con identificador"
 "${PSQL[@]}" -d "$DB" -f revertir/20270731000100_cierre_turno_uid.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb)') is not null and to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'cierre_uid')" | grep -qx t || { echo "FALLÓ: la reversión no restauró cerrar_turno"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
+# Clientes de cualquier país: aplicar, probar, la reversión se niega con un cliente de Colombia, revertir y reaplicar.
+echo "→ Clientes de cualquier país"
+"${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -f tests/300_cliente_cualquier_pais.sql
+echo "→ la reversión se niega si hay clientes de otros países"
+"${PSQL[@]}" -d "$DB" -c "insert into public.clientes (razon_social, pais) values ('Cliente CO 300', 'CO')" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270802000100_cliente_cualquier_pais.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "delete from public.clientes where razon_social = 'Cliente CO 300'" >/dev/null
+echo "→ ida y vuelta de la reversión de clientes de cualquier país"
+"${PSQL[@]}" -d "$DB" -f revertir/20270802000100_cliente_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -tAc "select pg_get_constraintdef(oid) like '%''CL''%' from pg_constraint where conname = 'clientes_pais_check'" | grep -qx t || { echo "FALLÓ: la reversión no restauró la regla del país"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql
 echo "✔ Todas las pruebas pasaron"
