@@ -64,6 +64,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270724000100_turnos_atrasado_recibe.sql ]] && continue
   [[ "$f" == *20270725000100_cobranzas_r1.sql ]] && continue
   [[ "$f" == *20270726000100_cobranzas_r2.sql ]] && continue
+  [[ "$f" == *20270727000100_seguridad_funciones.sql ]] && continue
+  [[ "$f" == *20270728000100_seguridad_wa_avisos.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1603,4 +1605,25 @@ echo "→ ida y vuelta de la reversión de Cobranzas R2"
 "${PSQL[@]}" -d "$DB" -f revertir/20270726000100_cobranzas_r2.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cxc_cuadrar_pedido(uuid)') is null and to_regprocedure('public.cxc_valor_pedido(uuid)') is null and exists (select 1 from pg_trigger where tgname = 'cxc_pedido_confirmado') and not exists (select 1 from pg_trigger where tgname = 'cxc_pedido_cambio')" | grep -qx t || { echo "FALLÓ: la reversión no restauró Cobranzas R1"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270726000100_cobranzas_r2.sql
+# Seguridad de funciones: permisos como en producción, aplicar, probar (sesión anónima vs personal), revertir y reaplicar.
+echo "→ Seguridad de funciones · sesión anónima sin acceso a funciones internas"
+"${PSQL[@]}" -d "$DB" -f tests/294_pre_permisos_produccion.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270727000100_seguridad_funciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql
+echo "→ ida y vuelta de la reversión de la seguridad de funciones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270727000100_seguridad_funciones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exigir_permiso(boolean,text)') is null and has_function_privilege('authenticated', 'public.wa_unir_por_contacto(uuid)', 'execute') and position('exigir_permiso' in pg_get_functiondef('public.config_comercial(text)'::regprocedure)) = 0 and position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0 and (select qual from pg_policies where policyname = 'contrato_reglas_leer') = 'true'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las funciones"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270727000100_seguridad_funciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql > /dev/null
+# Corrección: en producción wa_avisos_estado() tiene saltos \r\n y quedó sin control; se reproduce y se corrige.
+echo "→ Seguridad · wa_avisos_estado con saltos de línea de Windows"
+"${PSQL[@]}" -d "$DB" -f tests/295_pre_wa_avisos_crlf.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270728000100_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -f tests/295_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql > /dev/null
+echo "→ ida y vuelta de la reversión de wa_avisos_estado"
+"${PSQL[@]}" -d "$DB" -f revertir/20270728000100_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó el control"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270728000100_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -f tests/295_seguridad_wa_avisos.sql > /dev/null
 echo "✔ Todas las pruebas pasaron"
