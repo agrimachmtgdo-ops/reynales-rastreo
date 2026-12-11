@@ -12,8 +12,8 @@ export default function BotonActivo({
   nombre,
   consecuencia,
 }: {
-  /** Acción de servidor ya atada al registro y al nuevo estado. */
-  accion: () => Promise<unknown>;
+  /** Acción de servidor ya atada al registro y al nuevo estado; devuelve { ok, mensaje } (no lanza). */
+  accion: () => Promise<{ ok: boolean; mensaje?: string } | void>;
   activo: boolean;
   /** Qué se activa o desactiva, para la pregunta: «el chofer Juan Pérez». */
   nombre: string;
@@ -40,9 +40,11 @@ export default function BotonActivo({
     setError(null);
     iniciar(async () => {
       try {
-        await accion();
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'No se pudo guardar el cambio.');
+        const r = await accion();
+        if (r && !r.ok) setError(r.mensaje || 'No se pudo guardar el cambio.');
+      } catch {
+        // Sin señal o error inesperado: el texto del error en producción es genérico y en inglés.
+        setError('No se pudo guardar el cambio. Revise la conexión e intente de nuevo.');
       }
     });
   }

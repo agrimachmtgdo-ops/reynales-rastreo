@@ -80,4 +80,7 @@ test('botón rojo solo si no se puede deshacer; verbo con «Sí, …»', () => {
   assert.equal(verboAccion('Anular contrato'), 'Sí, anular contrato');
   assert.equal(verboAccion('×'), 'Sí, quitar');
   assert.equal(verboAccion(''), 'Sí, continuar');
+  assert.equal(verboAccion('+ Generar pedido'), 'Sí, generar pedido');
+  assert.equal(verboAccion('Borrar su PIN (si lo olvidó)'), 'Sí, borrar su PIN');
+  assert.equal(verboAccion('(x)'), 'Sí, continuar');
 });

@@ -24,6 +24,7 @@ export default function FormularioAccion({
   id,
   botonApagado = false,
   campoMotivo = 'motivo',
+  accionConfirmar,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   boton: string;
@@ -41,6 +42,8 @@ export default function FormularioAccion({
    * obligatorio (que se envía en el campo `motivo`, o en `campoMotivo`).
    */
   confirmar?: string | OpcionesConfirmar;
+  /** Texto del botón del diálogo cuando el botón no es un verbo («Descartada» → «Sí, marcar como descartada»). */
+  accionConfirmar?: string;
   /** Nombre del campo donde va el motivo escrito en el diálogo (por defecto «motivo»). */
   campoMotivo?: string;
   /** id del formulario (un botón fuera de él puede enviarlo con form=). */
@@ -91,7 +94,7 @@ export default function FormularioAccion({
       const opciones: OpcionesConfirmar = typeof confirmar === 'string'
         ? (() => {
           const { titulo, texto } = partirPregunta(confirmar, boton);
-          return { titulo, texto: texto ?? undefined, accion: verboAccion(boton), peligro: esIrreversible(confirmar, claseBoton) };
+          return { titulo, texto: texto ?? undefined, accion: accionConfirmar ?? verboAccion(boton), peligro: esIrreversible(confirmar, claseBoton) };
         })()
         : confirmar;
       const r = await pedir(opciones);

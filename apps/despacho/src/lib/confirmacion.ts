@@ -72,7 +72,7 @@ export function partirPregunta(texto: string, boton?: string): { titulo: string;
   const resto = t.replace(pregunta, ' ').replace(/\s+/g, ' ').trim();
   // «¿Continuar?» no dice qué se hace: el título toma el botón («¿Cancelar el pedido?»).
   const generica = /^¿\s*(continuar|confirmar)\s*\?$/i.test(pregunta);
-  const b = (boton ?? '').trim();
+  const b = limpiarBoton(boton ?? '');
   const titulo = generica && b.length > 1 ? `¿${b}?` : pregunta;
   return { titulo, texto: resto || null };
 }
@@ -82,9 +82,22 @@ export function esIrreversible(texto: string, claseBoton = ''): boolean {
   return /no se puede deshacer|no se podr[áa]/i.test(texto) || /\bpeligro\b/.test(claseBoton);
 }
 
-/** Verbo del botón a partir del botón que abrió el diálogo: «Anular 140/26» → «Sí, anular 140/26». */
+/** Texto del botón sin signos al inicio ni paréntesis: «+ Generar pedido» → «Generar pedido». */
+export function limpiarBoton(boton: string): string {
+  return boton.trim().replace(/^[×✕]$/, 'Quitar')
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/^[^\p{L}\p{N}]+/u, '')
+    .trim();
+}
+
+/**
+ * Verbo del botón a partir del botón que abrió el diálogo: «Anular 140/26» → «Sí, anular 140/26».
+ * Se quitan los signos del inicio («+ Generar pedido» → «Sí, generar pedido») y lo que va entre paréntesis
+ * («Borrar su PIN (si lo olvidó)» → «Sí, borrar su PIN»). Si el botón no es un verbo («Descartada», «No interesa»),
+ * quien lo usa pasa la acción explícita (FormularioAccion: accionConfirmar).
+ */
 export function verboAccion(boton: string): string {
-  const b = boton.trim().replace(/^[×✕]$/, 'Quitar');
+  const b = limpiarBoton(boton);
   if (!b) return 'Sí, continuar';
   return `Sí, ${b.charAt(0).toLowerCase()}${b.slice(1)}`;
 }
