@@ -101,3 +101,17 @@ test('cartera ordena por lo vencido', () => {
   assert.equal(filas[0]!.cliente_id, 'moli');
   assert.equal(filas[1]!.proximo7, 32220);
 });
+
+test('R1: cubierta solo con declarados queda «por confirmar», no pagada', () => {
+  const r = estadoCuota(Q({ estado: 'por_confirmar', saldo: 0, pagado: 1000, pagado_confirmado: 0 }), HOY);
+  assert.equal(r.tono, 'aviso');
+  assert.match(r.texto, /por confirmar/);
+});
+
+test('R1: el disponible de un abono descuenta sin redondear cada línea (sin fugas de centavos)', () => {
+  // Abono de USD 10 aplicado en 696 centavos de Bs (Bs 0,01 cada uno): no queda nada disponible.
+  const cuotaBs = Q({ id: 'qbs', moneda: 'BOB' });
+  const apps = Array.from({ length: 6960 }, () => ({ abono_id: 'u', cuota_id: 'qbs', monto: 0.01 }));
+  const disp = disponibleAbonos([B({ id: 'u', moneda: 'USD', monto: 10, tipo_cambio: 6.96 })], apps, [cuotaBs]);
+  assert.equal(disp.get('u'), 0);
+});

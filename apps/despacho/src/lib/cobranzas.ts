@@ -5,14 +5,14 @@
  */
 
 export type Moneda = 'USD' | 'BOB';
-export type EstadoCuota = 'pagada' | 'sin_vencimiento' | 'vencida' | 'por_vencer';
+export type EstadoCuota = 'pagada' | 'por_confirmar' | 'sin_vencimiento' | 'vencida' | 'por_vencer';
 export type EstadoAbono = 'declarado' | 'confirmado' | 'anulado';
-export type Semaforo = 'sin_cuotas' | 'vencido' | 'pendiente' | 'al_dia';
+export type Semaforo = 'sin_cuotas' | 'vencido' | 'pendiente' | 'por_confirmar' | 'al_dia';
 
 export interface CuotaCxc {
   id: string; cliente_id: string; pedido_id: string | null; pedido_codigo: string | null; numero: number;
   origen: 'pedido' | 'saldo_inicial'; toneladas: number | null; precio_t: number | null; moneda: Moneda;
-  monto: number; ajustes: number; pagado: number; pagado_confirmado: number; saldo: number;
+  monto: number; ajustes: number; pagado: number; pagado_confirmado: number; saldo: number; saldo_confirmado?: number;
   termino: string; vence_regla: string; vence_dias: number | null; vence_hecho: string | null; vence_el: string | null;
   factura_numero: string | null; factura_fecha: string | null; nota: string | null;
   estado: EstadoCuota; dias_vencida: number | null;
@@ -52,6 +52,7 @@ export const ESTADO_ABONO: Record<EstadoAbono, string> = {
 export const SEMAFORO: Record<Semaforo, { texto: string; clase: string }> = {
   al_dia: { texto: 'Pago al día', clase: 'semaforo-pago ok' },
   pendiente: { texto: 'Pago pendiente', clase: 'semaforo-pago pendiente' },
+  por_confirmar: { texto: 'Pago por confirmar', clase: 'semaforo-pago confirmar' },
   vencido: { texto: 'Pago vencido', clase: 'semaforo-pago vencido' },
   sin_cuotas: { texto: 'Sin cuotas de cobro', clase: 'semaforo-pago sin' },
 };
@@ -78,6 +79,12 @@ export function convertir(n: number, de: Moneda, a: Moneda, tc: number): number 
   return redondear(de === 'USD' ? n * tc : n / tc);
 }
 
+/** Conversión sin redondear: lo que una aplicación descuenta del abono (igual que el servidor). */
+export function consumo(n: number, de: Moneda, a: Moneda, tc: number): number {
+  if (de === a) return n;
+  return de === 'USD' ? n * tc : n / tc;
+}
+
 /** Nombre de la cuota: «Factura 70 · cuota 2 de PED-V9PR3W» o «Saldo inicial · factura 136/26». */
 export function nombreCuota(q: Pick<CuotaCxc, 'factura_numero' | 'numero' | 'pedido_codigo' | 'origen'>): string {
   const fac = q.factura_numero ? `Factura ${q.factura_numero}` : null;
@@ -100,6 +107,7 @@ export function textoVencimiento(q: Pick<CuotaCxc, 'vence_regla' | 'vence_dias' 
 /** Etiqueta del estado de la cuota respecto de hoy. */
 export function estadoCuota(q: Pick<CuotaCxc, 'estado' | 'vence_el' | 'dias_vencida'>, hoy: string): { texto: string; tono: 'ok' | 'aviso' | 'alerta' | 'neutro' } {
   if (q.estado === 'pagada') return { texto: 'Pagada', tono: 'ok' };
+  if (q.estado === 'por_confirmar') return { texto: 'Pagada · por confirmar en banco', tono: 'aviso' };
   if (q.estado === 'sin_vencimiento') return { texto: 'Sin vencimiento aún', tono: 'neutro' };
   if (q.estado === 'vencida') return { texto: `Vencida hace ${q.dias_vencida ?? diasEntre(q.vence_el!, hoy)} d`, tono: 'alerta' };
   const d = q.vence_el ? diasEntre(hoy, q.vence_el) : null;
@@ -120,7 +128,7 @@ export function disponibleAbonos(abonos: AbonoCxc[], aplicaciones: AplicacionCxc
   for (const b of abonos) {
     if (b.estado === 'anulado') continue;
     const aplicado = aplicaciones.filter((a) => a.abono_id === b.id)
-      .reduce((s, a) => s + convertir(a.monto, monedaCuota.get(a.cuota_id) ?? b.moneda, b.moneda, b.tipo_cambio), 0);
+      .reduce((s, a) => s + consumo(a.monto, monedaCuota.get(a.cuota_id) ?? b.moneda, b.moneda, b.tipo_cambio), 0);
     r.set(b.id, Math.max(redondear(b.monto - aplicado), 0));
   }
   return r;
