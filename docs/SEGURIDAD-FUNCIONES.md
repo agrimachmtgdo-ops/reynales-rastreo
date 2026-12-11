@@ -113,3 +113,11 @@ Política `contrato_reglas_leer`: de `true` a `es_personal()`.
   (incluido lo inseguro).
 - Comprobar después de aplicar (debe dar 11 filas, todas públicas por enlace o código):
   `select proname from pg_proc where pronamespace = 'public'::regnamespace and prosecdef and has_function_privilege('anon', oid, 'execute');`
+
+## Corrección 20270728000100 (wa_avisos_estado)
+Al aplicar 20270727000100 en producción, `wa_avisos_estado()` quedó sin el control de personal: su cuerpo
+estaba guardado con saltos de línea de Windows (`\r\n`) y el reemplazo solo buscaba `\n`. La migración
+`20270728000100_seguridad_wa_avisos.sql` acepta ambos saltos y se detiene con error si no logra agregar el control.
+- Aplicar: SQL Editor → pegar el archivo → Run.
+- Comprobar: `select position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) > 0;` debe dar `true`.
+- Revertir: `supabase/revertir/20270728000100_seguridad_wa_avisos.sql`.

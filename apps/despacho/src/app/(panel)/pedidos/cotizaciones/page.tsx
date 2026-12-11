@@ -1,3 +1,4 @@
+import { nombrePais } from '@/lib/paises';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
@@ -19,7 +20,6 @@ type Fila = Cotizacion & {
   lineas: { orden: number; toneladas: number; precio_base: number; precio_piso: number | null; producto: { nombre: string } | null; descuentos: { tipo: 'monto_t' | 'pct'; valor: number }[] }[];
 };
 
-const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile', AR: 'Argentina', BR: 'Brasil', PY: 'Paraguay' };
 const FILTROS: [string, string][] = [['', 'Abiertas'], ['semana', 'Vencen esta semana'], ['aprobadas', 'Aprobadas'], ['cerradas', 'Perdidas y vencidas'], ['todas', 'Todas']];
 const ABIERTAS: EstadoCotizacion[] = ['borrador', 'pendiente_aprobacion', 'enviada'];
 const dias = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
@@ -203,7 +203,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                           <strong>{nombre}</strong>
                           <span className="sub-celda">
                             {codigo ? `Proforma ${codigo}${c.version > 1 ? ` · v${c.version}` : ''}` : e === 'borrador' ? 'Borrador sin número' : 'N.º al emitir'}
-                            {c.cliente?.pais ? ` · ${NOMBRE_PAIS[c.cliente.pais] ?? c.cliente.pais}` : ''}
+                            {c.cliente?.pais ? ` · ${nombrePais(c.cliente.pais)}` : ''}
                           </span>
                         </span>
                       </Link>

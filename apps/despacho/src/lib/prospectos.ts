@@ -89,7 +89,7 @@ export interface ContactoProspecto { id: string; nombre: string; cargo: string |
 export function telefonoLegible(t: string | null | undefined): string {
   if (!t) return '';
   const d = t.replace(/\D/g, '');
-  const cod = d.startsWith('591') ? 3 : d.startsWith('51') || d.startsWith('56') || d.startsWith('54') || d.startsWith('55') ? 2 : 0;
+  const cod = /^(591|593|595|598)/.test(d) ? 3 : /^(51|52|54|55|56|57|58)/.test(d) ? 2 : 0;
   if (!cod) return `+${d}`;
   const resto = d.slice(cod).replace(/(\d{3})(?=\d)/g, '$1 ');
   return `+${d.slice(0, cod)} ${resto}`;

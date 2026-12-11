@@ -1,3 +1,4 @@
+import { documentoConNumero, nombrePais, PAISES_DESTINO } from '@/lib/paises';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { textoDiasRecepcion } from '@/lib/nuevoPedido';
 import Link from 'next/link';
@@ -38,7 +39,6 @@ const TIPO_UBICACION: Record<string, string> = {
   punto_ruta: 'Punto de ruta',
 };
 const TIPO_VEHICULO: Record<string, string> = { camion: 'Camión', trailer: 'Trailer', remolque: 'Remolque' };
-const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 
 /** Título, descripción y nombre en singular de cada pestaña. */
 const TEXTO: Record<Pestana, { titulo: string; descripcion: string; singular: string; nuevo: string; buscar: string }> = {
@@ -265,7 +265,7 @@ export default async function PaginaCatalogos({
   // ---- Cifras de cada pestaña ----
   const activas = filas.filter((f) => f.activo !== false);
   const porPais = (lista: Fila[]) => Object.entries(lista.reduce<Record<string, number>>((a, f) => { const p = String(f.pais ?? ''); if (p) a[p] = (a[p] ?? 0) + 1; return a; }, {}))
-    .sort((a, b) => b[1] - a[1]).map(([p, n]) => `${n} en ${NOMBRE_PAIS[p] ?? p}`).join(' · ');
+    .sort((a, b) => b[1] - a[1]).map(([p, n]) => `${n} en ${nombrePais(p)}`).join(' · ');
   const cifras: Record<Pestana, () => Cifra[]> = {
     clientes: () => {
       const conDocs = new Set(requisitos.filter((r) => r.cliente_id).map((r) => r.cliente_id)).size;
@@ -432,12 +432,12 @@ export default async function PaginaCatalogos({
   /** Datos bajo el título al editar: identificación corta del registro. */
   const detalleDe = (f: Fila) => {
     const partes: Record<Pestana, (string | undefined)[]> = {
-      clientes: [v(f, 'nit_ruc') && `${f.pais === 'PE' ? 'RUC' : 'NIT'} ${v(f, 'nit_ruc')}`, NOMBRE_PAIS[String(f.pais)]],
+      clientes: [documentoConNumero(v(f, 'pais'), v(f, 'nit_ruc')), nombrePais(v(f, 'pais'))],
       transportistas: [v(f, 'nit') && `NIT ${v(f, 'nit')}`, v(f, 'contacto')],
       conductores: [nombreTransportista(f) || undefined, v(f, 'licencia') && `Licencia ${v(f, 'licencia')}`],
       vehiculos: [TIPO_VEHICULO[String(f.tipo)], [v(f, 'marca'), v(f, 'modelo')].filter(Boolean).join(' ') || undefined, nombreTransportista(f) || undefined],
       productos: [v(f, 'codigo'), v(f, 'presentacion')],
-      ubicaciones: [TIPO_UBICACION[String(f.tipo)], v(f, 'ciudad'), NOMBRE_PAIS[String(f.pais)]],
+      ubicaciones: [TIPO_UBICACION[String(f.tipo)], v(f, 'ciudad'), nombrePais(v(f, 'pais'))],
     };
     return partes[pestana].filter(Boolean).join(' · ');
   };
@@ -458,11 +458,11 @@ export default async function PaginaCatalogos({
                 <span className="celda-cliente">
                   <span className={`inicial-cliente tono-${tono(nombre)}`} aria-hidden="true">{inicialesCliente(nombre)}</span>
                   <span><strong>{nombre}</strong>
-                    <span className="sub-celda">{[v(c, 'nit_ruc') && `${c.pais === 'PE' ? 'RUC' : c.pais === 'CL' ? 'RUT' : 'NIT'} ${v(c, 'nit_ruc')}`, `Comercial: ${nombreComercial(c.comercial_id) || 'sin asignar'}`].filter(Boolean).join(' · ')}</span>
+                    <span className="sub-celda">{[documentoConNumero(v(c, 'pais'), v(c, 'nit_ruc')), `Comercial: ${nombreComercial(c.comercial_id) || 'sin asignar'}`].filter(Boolean).join(' · ')}</span>
                   </span>
                 </span>
               </td>
-              <td data-etiqueta="País"><span className="celda-pais">{chipPais(c.pais)}{NOMBRE_PAIS[String(c.pais)] ?? v(c, 'pais')}</span></td>
+              <td data-etiqueta="País"><span className="celda-pais">{chipPais(c.pais)}{nombrePais(v(c, 'pais'))}</span></td>
               <td data-etiqueta="Contacto" className="celda-contacto">
                 {c.whatsapp ? <><span className="celda-telefono">{telefonoLegible(v(c, 'whatsapp'))}</span>
                   <span className={sinCodigo ? 'sub-celda texto-atencion' : 'sub-celda texto-whatsapp'}>{sinCodigo ? 'Falta código de país' : v(c, 'contacto') ?? 'WhatsApp'}</span></>
@@ -557,7 +557,7 @@ export default async function PaginaCatalogos({
           <tr key={u.id} className={claseFila(u)}>
             <td data-etiqueta="Ubicación"><strong>{v(u, 'nombre')}</strong>{(u.lat == null || u.lon == null) && <span className="sub-celda"><span className="etiqueta-estado alerta">Sin punto en el mapa</span></span>}</td>
             <td data-etiqueta="Tipo"><span className={`tipo-ubicacion ${String(u.tipo)}`}>{TIPO_UBICACION[String(u.tipo)] ?? v(u, 'tipo')}</span></td>
-            <td data-etiqueta="Ciudad"><span className="celda-pais">{chipPais(u.pais)}{v(u, 'ciudad') ?? NOMBRE_PAIS[String(u.pais)] ?? ''}</span></td>
+            <td data-etiqueta="Ciudad"><span className="celda-pais">{chipPais(u.pais)}{v(u, 'ciudad') ?? nombrePais(v(u, 'pais'))}</span></td>
             <td data-etiqueta="Radio" className="cifra-tabla">{u.radio_m != null ? `${Number(u.radio_m).toLocaleString('es-BO')} m` : vacio}</td>
             <td data-etiqueta="Estado">{u.activo ? <span className="etiqueta-estado ok">Activa</span> : <span className="etiqueta-estado gris">Inactiva</span>}</td>
             <td className="acciones">{enlaceEditar(u, v(u, 'nombre') ?? '')} {botonActivo('ubicaciones', u)}</td>
@@ -601,7 +601,10 @@ export default async function PaginaCatalogos({
       <span className="solo-lector">País</span>
       <select name="pais" defaultValue={filtros.pais ?? ''} data-auto="">
         <option value="">Todos los países</option>
-        {Object.entries(NOMBRE_PAIS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+        {/* Bolivia, Perú y Chile siempre; además, los países de los clientes registrados. */}
+        {[...new Set([...PAISES_DESTINO, ...filas.map((f) => String(f.pais ?? '')).filter(Boolean)])]
+          .sort((a, b) => nombrePais(a).localeCompare(nombrePais(b), 'es'))
+          .map((k) => <option key={k} value={k}>{nombrePais(k)}</option>)}
       </select>
     </label>
   );
@@ -660,7 +663,7 @@ export default async function PaginaCatalogos({
           {creando && pestana === 'clientes' && (
             <p className="nota-catalogo">Los documentos que exige el cliente se configuran después de guardarlo, al editarlo.</p>
           )}
-          {editando && pestana === 'clientes' && <ContactosCliente clienteId={editando.id} />}
+          {editando && pestana === 'clientes' && <ContactosCliente clienteId={editando.id} pais={v(editando, 'pais')} />}
           {editando && pestana === 'clientes' && requisitosData && (
             <RequisitosCliente
               clienteId={editando.id}

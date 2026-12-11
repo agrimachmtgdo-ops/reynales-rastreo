@@ -124,3 +124,55 @@ test('R2: el editor cuadra con el valor del pedido menos los ajustes de las cuot
   assert.equal(r.cuadra, false);
   assert.equal(r.diferencia, 10550);
 });
+
+test('R3: estado de cuenta por período: saldo anterior, solo lo confirmado resta y cuadra con por cobrar', async () => {
+  const { estadoCuenta, cuadraEstado } = await import('../src/lib/cobranzas.ts');
+  const q68 = { ...fac68, pagado_confirmado: 48330, saldo_confirmado: 0 };
+  const q70 = { ...fac70, pagado: 10000, saldo: 22220, saldo_confirmado: 32220 };
+  const avisado = B({ id: 'b2', monto: 10000, estado: 'declarado', numero_operacion: '9205117' });
+  const aps = [{ abono_id: 'b68', cuota_id: 'q68', monto: 48330 }, { abono_id: 'b2', cuota_id: 'q70', monto: 10000 }];
+  const ec = estadoCuenta('USD', [q68, q70], [pago68, avisado], aps, [], { desde: '2026-12-01', hasta: HOY, hoy: HOY }, { formato: f });
+  assert.equal(ec.anterior, 80550); // facturas de noviembre pasan al saldo anterior
+  assert.equal(ec.filas.length, 2);
+  assert.equal(ec.filas[0]!.abono, 48330);
+  assert.equal(ec.filas[1]!.abono, 0); // avisado: no resta
+  assert.equal(ec.filas[1]!.porConfirmar, 10000);
+  assert.equal(ec.final, 32220);
+  assert.equal(ec.porCobrar, 32220);
+  assert.equal(ec.porConfirmar, 10000);
+  assert.ok(cuadraEstado(ec));
+});
+
+test('R3: dos monedas nunca se suman; un depósito en Bs aplicado a una cuota en USD resta en USD', async () => {
+  const { estadoCuenta, monedasCliente, cuadraEstado } = await import('../src/lib/cobranzas.ts');
+  const usd = Q({ id: 'qu', monto: 1000, saldo: 500, saldo_confirmado: 500, pagado: 500, pagado_confirmado: 500, factura_fecha: '2026-12-01', estado: 'por_vencer' });
+  const bs = Q({ id: 'qb', moneda: 'BOB', monto: 4150, saldo: 4150, saldo_confirmado: 4150, factura_fecha: '2026-12-02', estado: 'por_vencer' });
+  const depBs = B({ id: 'bb', moneda: 'BOB', monto: 3500, tipo_cambio: 7, fecha_valor: '2026-12-05' }); // 500 USD aplicados = 3.500 Bs
+  const aps = [{ abono_id: 'bb', cuota_id: 'qu', monto: 500 }];
+  assert.deepEqual(monedasCliente([usd, bs], [depBs]), ['BOB', 'USD']);
+  const eu = estadoCuenta('USD', [usd, bs], [depBs], aps, [], { desde: null, hasta: HOY, hoy: HOY }, { formato: f });
+  assert.equal(eu.final, 500);
+  assert.equal(eu.porCobrar, 500);
+  assert.ok(cuadraEstado(eu));
+  const eb = estadoCuenta('BOB', [usd, bs], [depBs], aps, [], { desde: null, hasta: HOY, hoy: HOY }, { formato: f });
+  assert.equal(eb.final, 4150); // el depósito en Bs ya se usó entero en USD: no resta en Bs
+  assert.equal(eb.aFavor, 0);
+  assert.ok(cuadraEstado(eb));
+});
+
+test('R3: lo sobrante confirmado queda a favor y el cargo sin factura usa su fecha de alta', async () => {
+  const { estadoCuenta, cuadraEstado, fechaCargo } = await import('../src/lib/cobranzas.ts');
+  const q = Q({ id: 'qx', monto: 1000, saldo: 0, saldo_confirmado: 0, pagado: 1000, pagado_confirmado: 1000, estado: 'pagada', creado_el: '2026-12-03' });
+  const dep = B({ id: 'bx', monto: 1200, fecha_valor: '2026-12-04' });
+  const ec = estadoCuenta('USD', [q], [dep], [{ abono_id: 'bx', cuota_id: 'qx', monto: 1000 }], [], { desde: null, hasta: HOY, hoy: HOY }, { formato: f });
+  assert.equal(fechaCargo(q, HOY), '2026-12-03');
+  assert.equal(ec.filas[0]!.fecha, '2026-12-03');
+  assert.equal(ec.aFavor, 200);
+  assert.equal(ec.final, -200);
+  assert.ok(cuadraEstado(ec));
+});
+
+test('R3: la cartera cuenta solo lo confirmado en banco', () => {
+  const q = Q({ id: 'qc', saldo: 0, saldo_confirmado: 1000, estado: 'por_confirmar' });
+  assert.equal(cartera([q], HOY)[0]!.saldo, 1000);
+});

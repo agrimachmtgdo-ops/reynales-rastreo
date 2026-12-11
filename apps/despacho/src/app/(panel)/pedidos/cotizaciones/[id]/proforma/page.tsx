@@ -1,3 +1,4 @@
+import { documentoConNumero } from '@/lib/paises';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import BotonImprimir from '@/componentes/BotonImprimir';
@@ -75,7 +76,7 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
           <div>
             <span className="rotulo-doc">Importador</span>
             <strong>{c.cliente?.razon_social}</strong>
-            {c.cliente?.nit_ruc && <p>{c.cliente.pais?.toUpperCase() === 'PE' ? 'RUC' : 'NIT/RUC'} {c.cliente.nit_ruc}</p>}
+            {c.cliente?.nit_ruc && <p>{documentoConNumero(c.cliente.pais, c.cliente.nit_ruc)}</p>}
             <p>{[c.cliente?.direccion, nombrePais(c.cliente?.pais)].filter(Boolean).join(', ')}</p>
             {c.contacto && <p>Atención: {c.contacto}</p>}
           </div>

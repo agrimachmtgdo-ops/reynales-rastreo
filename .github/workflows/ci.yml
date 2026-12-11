@@ -38,6 +38,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - name: Pruebas del panel de despacho
+        run: pnpm --filter @reynales/despacho test
       - name: Lector del tipo de cambio del BCB
         run: node --experimental-strip-types supabase/functions/tipo-cambio-bcb/lector.test.ts
       - name: Análisis de WhatsApp (A1)

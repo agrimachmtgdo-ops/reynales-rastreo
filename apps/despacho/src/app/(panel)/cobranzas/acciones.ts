@@ -41,7 +41,7 @@ export type RespuestaAbono =
 export async function registrarAbono(d: DatosAbono): Promise<RespuestaAbono> {
   if (!d.cliente_id) return { ok: false, mensaje: 'Elija el cliente.' };
   if (!(d.monto > 0)) return { ok: false, mensaje: 'Escriba el monto del depósito.' };
-  if (!d.fecha_valor) return { ok: false, mensaje: 'Escriba la fecha valor del depósito.' };
+  if (!d.fecha_valor) return { ok: false, mensaje: 'Escriba la fecha del depósito.' };
   const supabase = await crearClienteServidor();
   let sha256: string | null = null;
   if (d.comprobante_ruta) {
@@ -67,7 +67,7 @@ export async function registrarAbono(d: DatosAbono): Promise<RespuestaAbono> {
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   refrescar();
-  return { ok: true, id: data as string, mensaje: d.confirmar ? 'Abono guardado y confirmado en banco.' : 'Abono guardado como declarado.' };
+  return { ok: true, id: data as string, mensaje: d.confirmar ? 'Abono guardado y confirmado en banco.' : 'Abono guardado. Queda POR CONFIRMAR: Tesorería debe verlo en el banco.' };
 }
 
 export async function confirmarAbono(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {

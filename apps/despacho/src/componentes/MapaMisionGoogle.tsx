@@ -3,7 +3,7 @@
 //
 // Las rutas calculadas con Google solo pueden mostrarse sobre un mapa de Google
 // (condiciones de Google Maps Platform, Routes API, secc. 19.2).
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { APIProvider, Map, useMap } from '@vis.gl/react-google-maps';
 import { MARCA } from '@reynales/shared';
 import { MINUTOS_DETENIDO, type AsignacionEnVivo } from '@/lib/tipos';
@@ -11,6 +11,7 @@ import { detalleCamion } from '@/lib/detalle-camion';
 import { colorCamion, COLORES_RECORRIDO, LEYENDA_FLOTA } from '@/lib/colores-flota';
 import type { AvanceCamion, RutaDeMision, TramoRecorrido } from '@/lib/mapa-google';
 import { dibujarTramos, hayHuecos } from '@/lib/dibujo-recorrido';
+import type { PosicionViva } from '@/lib/enVivo';
 
 const CENTRO = { lat: -17.6, lng: -66.5 };
 
@@ -22,10 +23,13 @@ interface Props {
   tramos?: (TramoRecorrido[] | null)[];
   rutas: RutaDeMision[];
   avance: AvanceCamion[];
+  /** Posiciones llegadas por tiempo real después de cargar la página (mueven el marcador, sin redibujar ni reencuadrar). */
+  vivas?: Record<string, PosicionViva>;
 }
 
-function Capas({ asignaciones, recorridos, tramos, rutas, avance }: Props) {
+function Capas({ asignaciones, recorridos, tramos, rutas, avance, vivas }: Props) {
   const mapa = useMap();
+  const marcadores = useRef(new globalThis.Map<string, google.maps.Marker>());
 
   useEffect(() => {
     if (!mapa) return;
@@ -93,15 +97,30 @@ function Capas({ asignaciones, recorridos, tramos, rutas, avance }: Props) {
         info.open({ map: mapa, anchor: marcador });
       });
       objetos.push(marcador);
+      marcadores.current.set(a.id, marcador);
     }
 
     if (hayLimites) mapa.fitBounds(limites, 40);
 
+    const lista = marcadores.current;
     return () => {
       info.close();
       objetos.forEach((o) => o.setMap(null));
+      lista.clear();
     };
   }, [mapa, asignaciones, recorridos, tramos, rutas, avance]);
+
+  // Posición en vivo: solo se mueve el marcador (el usuario no pierde el zoom ni el encuadre).
+  useEffect(() => {
+    if (!mapa || !vivas) return;
+    for (const a of asignaciones) {
+      const v = vivas[a.id];
+      const m = marcadores.current.get(a.id);
+      if (!v || !m) continue;
+      if (a.ultima_senal && v.senal && Date.parse(v.senal) <= Date.parse(a.ultima_senal)) continue;
+      m.setPosition({ lat: v.lat, lng: v.lon });
+    }
+  }, [mapa, vivas, asignaciones]);
 
   return null;
 }
