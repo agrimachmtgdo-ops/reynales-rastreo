@@ -7,7 +7,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { formatoFecha, formatoToneladas, inicialesCliente, plural, tono } from '@/lib/pedidos';
 import { dinero } from '@/lib/comercial';
-import { codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, nombreMotivoPerdida, precioNeto, type Cotizacion, type EstadoCotizacion } from '@/lib/cotizaciones';
+import { codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, nombreMotivoPerdida, precioNeto, revisarPiso, type Cotizacion, type EstadoCotizacion } from '@/lib/cotizaciones';
 import { generarPedidoCotizacion } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -183,8 +183,14 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                 const codigo = codigoCotizacion(c, false);
                 const n = neto(c);
                 const varios = c.lineas.length > 1;
-                const bajoPiso = c.lineas.some((l) => l.precio_piso != null && netoLinea(l) < Number(l.precio_piso));
-                const pisoBajo = c.lineas.find((l) => l.precio_piso != null && netoLinea(l) < Number(l.precio_piso))?.precio_piso ?? c.precio_piso;
+                // C1 · Misma regla que el formulario, la ficha y la base: en Bs se compara en USD con el tipo de cambio de la cotización.
+                const lineaBajo = c.lineas.find((l) => l.precio_piso != null
+                  && revisarPiso(netoLinea(l), Number(l.precio_piso), c.moneda, c.tipo_cambio != null ? Number(c.tipo_cambio) : null).bajo);
+                const bajoPiso = !!lineaBajo;
+                const pisoUsd = Number(lineaBajo?.precio_piso ?? c.precio_piso);
+                const pisoBajo = c.moneda === 'BOB' && c.tipo_cambio
+                  ? `Bs ${(pisoUsd * Number(c.tipo_cambio)).toLocaleString('es-BO', { maximumFractionDigits: 0 })}, USD ${pisoUsd.toLocaleString('es-BO')}`
+                  : pisoUsd.toLocaleString('es-BO');
                 const plazo = c.vence_el ? dias(hoy, c.vence_el) : null;
                 const cerrada = e === 'perdida' || e === 'vencida';
                 const venceYa = e === 'enviada' && plazo != null && plazo <= 0;
@@ -212,7 +218,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                     <td data-etiqueta="Precio">
                       <span className={bajoPiso ? 'precio-bajo-piso' : undefined}>
                         <strong>{varios ? dinero(valor(c), c.moneda) : `${dinero(n, c.moneda)} /t`}</strong>
-                        <span className="sub-celda">{bajoPiso ? `Bajo el piso (${Number(pisoBajo).toLocaleString('es-BO')})${e !== 'pendiente_aprobacion' && c.autorizada_en ? ' · autorizado' : ''}`
+                        <span className="sub-celda">{bajoPiso ? `Bajo el piso (${pisoBajo})${e !== 'pendiente_aprobacion' && c.autorizada_en ? ' · autorizado' : ''}`
                           : varios ? `${c.lineas.length} productos` : c.lineas[0]?.descuentos.length ? 'Neto con descuentos' : dinero(valor(c), c.moneda)}</span>
                       </span>
                     </td>

@@ -24,7 +24,7 @@ const numero = (v: string | null): number | null => {
 };
 function amable(m: string): string {
   if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración de cotizaciones.';
-  return m.replace(/^BAJO_PISO:\s*/, '');
+  return m.replace(/^(BAJO_PISO|SIN_TC):\s*/, '');
 }
 /** W4a · copia fija del PDF al quedar emitida; si falla, la ficha ofrece «Generar PDF» y la emisión sigue valiendo. */
 async function pdfAlEmitir(id: string): Promise<string> {
