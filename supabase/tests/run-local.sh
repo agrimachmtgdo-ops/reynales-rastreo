@@ -21,8 +21,24 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270808000100_embarques_parciales.sql ]] && continue
   [[ "$f" == *20270809000100_seguro_regla.sql ]] && continue
   [[ "$f" == *20270810000100_regla_maritima_mantener.sql ]] && continue
+  [[ "$f" == *20270811000100_destino_puerto.sql ]] && continue
+  [[ "$f" == *20270812000100_saldo_desde.sql ]] && continue
+  [[ "$f" == *20270813000100_frontera_salida.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
+  # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
+  [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
+  # E3 · Identidad al firmar: se aplica al final, junto con sus pruebas (la prueba 232 firma sin código).
+  [[ "$f" == *20270818000100_firma_identidad.sql ]] && continue
+  # E6 · Requisitos del pedido: se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270819000100_requisitos_pedido.sql ]] && continue
+  [[ "$f" == *20270820000100_acepto_tras_consulta.sql ]] && continue
+  [[ "$f" == *20270821000100_respuesta_por_boton.sql ]] && continue
+  [[ "$f" == *20270822000100_aprobacion_otro_dia_constancia.sql ]] && continue
+  [[ "$f" == *20270823000100_enlace_vence_despacho.sql ]] && continue
+  [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
+  [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1781,6 +1797,30 @@ echo "→ ida y vuelta de la reversión de la decisión de regla marítima"
 "${PSQL[@]}" -d "$DB" -f revertir/20270810000100_regla_maritima_mantener.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_regla_mantener(uuid,boolean)') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name like 'regla_mantenida%')" | grep -qx t || { echo "FALLÓ: la reversión no quitó la decisión de regla marítima"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270810000100_regla_maritima_mantener.sql
+# O1 · Destino del camión en reglas marítimas: aplicar, probar, revertir y reaplicar.
+echo "→ O1 · Destino del camión al puerto de embarque"
+"${PSQL[@]}" -d "$DB" -f migrations/20270811000100_destino_puerto.sql
+"${PSQL[@]}" -d "$DB" -f tests/308_destino_puerto.sql
+echo "→ ida y vuelta de la reversión del destino al puerto"
+"${PSQL[@]}" -d "$DB" -f revertir/20270811000100_destino_puerto.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'lugar_incoterm_id') and position('puerto_embarque_id else c.lugar_id' in pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no devolvió el destino al lugar Incoterm"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270811000100_destino_puerto.sql
+# O2 · Saldo con fecha de referencia: aplicar, probar, revertir y reaplicar.
+echo "→ O2 · Saldo con fecha de referencia"
+"${PSQL[@]}" -d "$DB" -f migrations/20270812000100_saldo_desde.sql
+"${PSQL[@]}" -d "$DB" -f tests/309_saldo_desde.sql
+echo "→ ida y vuelta de la reversión del saldo con fecha de referencia"
+"${PSQL[@]}" -d "$DB" -f revertir/20270812000100_saldo_desde.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_saldo_desde(uuid,text)') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'saldo_desde')" | grep -qx t || { echo "FALLÓ: la reversión no quitó el saldo con fecha de referencia"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270812000100_saldo_desde.sql
+# O4 · Frontera de salida: aplicar, probar, revertir y reaplicar.
+echo "→ O4 · Frontera de salida"
+"${PSQL[@]}" -d "$DB" -f migrations/20270813000100_frontera_salida.sql
+"${PSQL[@]}" -d "$DB" -f tests/311_frontera_salida.sql
+echo "→ ida y vuelta de la reversión de la frontera de salida"
+"${PSQL[@]}" -d "$DB" -f revertir/20270813000100_frontera_salida.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_frontera_salida(uuid,uuid)') is null and position('frontera_salida_id' in pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where column_name = 'frontera_salida_id' and table_name in ('cotizaciones', 'pedidos'))" | grep -qx t || { echo "FALLÓ: la reversión no quitó la frontera de salida"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270813000100_frontera_salida.sql
 # Turnos propios por línea: aplicar, probar, la reversión se niega con un turno de línea, revertir y reaplicar.
 echo "→ Turnos propios por línea"
 "${PSQL[@]}" -d "$DB" -f migrations/20270815000100_turnos_por_linea.sql
@@ -1793,4 +1833,85 @@ echo "→ ida y vuelta de la reversión de turnos por línea"
 "${PSQL[@]}" -d "$DB" -f revertir/20270815000100_turnos_por_linea.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turnos_de_linea(uuid)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and ((table_name = 'turnos_plantilla' and column_name = 'linea_id') or (table_name = 'turnos_planta' and column_name in ('hora_inicio', 'hora_fin'))))" | grep -qx t || { echo "FALLÓ: la reversión no quitó los turnos por línea"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270815000100_turnos_por_linea.sql
+# E2 · Contactos que pueden aprobar y firmar: aplicar, probar, revertir y reaplicar.
+echo "→ E2 · Contactos que pueden aprobar y firmar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270816000100_contactos_facultades.sql
+"${PSQL[@]}" -d "$DB" -f tests/312_contactos_facultades.sql
+echo "→ ida y vuelta de la reversión de facultades de contactos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270816000100_contactos_facultades.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cliente_contacto_facultades(uuid,boolean,boolean)') is null and not exists (select 1 from information_schema.columns where table_name = 'clientes_contactos' and column_name in ('puede_aprobar', 'puede_firmar')) and position('v_aprueba' in pg_get_functiondef('public.wa_proforma_respuesta()'::regprocedure)) = 0 and position('puede_firmar' in pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure)) = 0 and position('e.contacto_cargo' in pg_get_functiondef('public.contrato_enlace_registrar(uuid,text,text,uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó las facultades de contactos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270816000100_contactos_facultades.sql
+# E5 · Contrato solo con datos completos del cliente: aplicar, probar, revertir y reaplicar.
+echo "→ E5 · Contrato solo con datos completos del cliente"
+"${PSQL[@]}" -d "$DB" -f migrations/20270817000100_contrato_datos_completos.sql
+"${PSQL[@]}" -d "$DB" -f tests/313_contrato_datos_completos.sql
+echo "→ ida y vuelta de la reversión de datos completos del contrato"
+"${PSQL[@]}" -d "$DB" -f revertir/20270817000100_contrato_datos_completos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cliente_faltantes_contrato(uuid)') is null and position('E5' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la revisión de datos del contrato"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270817000100_contrato_datos_completos.sql
+# E3 · Identidad al firmar: aplicar, probar, revertir y reaplicar.
+echo "→ E3 · Identidad al firmar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270818000100_firma_identidad.sql
+"${PSQL[@]}" -d "$DB" -f tests/314_firma_identidad.sql
+echo "→ ida y vuelta de la reversión de identidad al firmar"
+"${PSQL[@]}" -d "$DB" -f revertir/20270818000100_firma_identidad.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.contrato_codigo_verificar(text,text)') is null and to_regprocedure('public.firmar_contrato_cliente(text,text,text,text)') is not null and not exists (select 1 from information_schema.columns where table_name in ('contrato_enlaces', 'contrato_firmas_cliente') and column_name in ('codigo_hash', 'documento'))" | grep -qx t || { echo "FALLÓ: la reversión no quitó la identidad al firmar"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270818000100_firma_identidad.sql
+# E6 · Requisitos del pedido: aplicar, probar, revertir y reaplicar.
+echo "→ E6 · Requisitos del pedido"
+"${PSQL[@]}" -d "$DB" -f migrations/20270819000100_requisitos_pedido.sql
+"${PSQL[@]}" -d "$DB" -f tests/315_requisitos_pedido.sql
+echo "→ ida y vuelta de la reversión de requisitos del pedido"
+"${PSQL[@]}" -d "$DB" -f revertir/20270819000100_requisitos_pedido.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.anticipo_registrar(uuid,numeric,date)') is null and position('exportacion' in pg_get_functiondef('public.cotizacion_requisitos_pedido(uuid)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'documentos_comerciales' and column_name like 'anticipo_%')" | grep -qx t || { echo "FALLÓ: la reversión no quitó los requisitos del pedido"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270819000100_requisitos_pedido.sql
+# E7 · «Acepto» después de «Tengo una consulta»: aplicar, probar, revertir y reaplicar.
+echo "→ E7 · Acepto después de una consulta"
+"${PSQL[@]}" -d "$DB" -f migrations/20270820000100_acepto_tras_consulta.sql
+"${PSQL[@]}" -d "$DB" -f tests/316_acepto_tras_consulta.sql
+echo "→ ida y vuelta de la reversión de E7"
+"${PSQL[@]}" -d "$DB" -f revertir/20270820000100_acepto_tras_consulta.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E7' in pg_get_functiondef('public.wa_proforma_respuesta()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E7"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270820000100_acepto_tras_consulta.sql
+# E8 · Respuesta a la proforma por el identificador del botón: aplicar, probar, revertir y reaplicar.
+echo "→ E8 · Respuesta por el identificador del botón"
+"${PSQL[@]}" -d "$DB" -f migrations/20270821000100_respuesta_por_boton.sql
+"${PSQL[@]}" -d "$DB" -f tests/317_respuesta_por_boton.sql
+echo "→ ida y vuelta de la reversión de E8"
+"${PSQL[@]}" -d "$DB" -f revertir/20270821000100_respuesta_por_boton.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E8' in pg_get_functiondef('public.wa_proforma_respuesta()'::regprocedure)) = 0 and position('boton_id' in pg_get_functiondef('public.wa_guardar_mensaje(jsonb,text,text,text,text,text)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'wa_mensajes' and column_name = 'boton_id')" | grep -qx t || { echo "FALLÓ: la reversión no quitó E8"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270821000100_respuesta_por_boton.sql
+# E10 · Aprobación con fecha de otro día exige constancia: aplicar, probar, revertir y reaplicar.
+echo "→ E10 · Aprobación de otro día con constancia"
+"${PSQL[@]}" -d "$DB" -f migrations/20270822000100_aprobacion_otro_dia_constancia.sql
+"${PSQL[@]}" -d "$DB" -f tests/318_aprobacion_otro_dia.sql
+echo "→ ida y vuelta de la reversión de E10"
+"${PSQL[@]}" -d "$DB" -f revertir/20270822000100_aprobacion_otro_dia_constancia.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E10' in pg_get_functiondef('public.aprobar_cotizacion(uuid,text,text,timestamptz)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E10"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270822000100_aprobacion_otro_dia_constancia.sql
+# E11 · El enlace de firma vence al fin del plazo de despacho: aplicar, probar, revertir y reaplicar.
+echo "→ E11 · Vencimiento del enlace de firma"
+"${PSQL[@]}" -d "$DB" -f migrations/20270823000100_enlace_vence_despacho.sql
+"${PSQL[@]}" -d "$DB" -f tests/319_enlace_vence_despacho.sql
+echo "→ ida y vuelta de la reversión de E11"
+"${PSQL[@]}" -d "$DB" -f revertir/20270823000100_enlace_vence_despacho.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E11' in pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E11"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270823000100_enlace_vence_despacho.sql
+# E12 · El contrato se compara con la cotización antes de congelarlo: aplicar, probar, revertir y reaplicar.
+# (Va al final: después de esta migración, emitir_contrato exige el bloque «datos» en el contenido.)
+echo "→ E12 · Contrato comparado con la cotización"
+"${PSQL[@]}" -d "$DB" -f migrations/20270824000100_contrato_compara_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/320_contrato_compara_cotizacion.sql
+echo "→ ida y vuelta de la reversión de E12"
+"${PSQL[@]}" -d "$DB" -f revertir/20270824000100_contrato_compara_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E12' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) = 0 and to_regprocedure('public.contrato_diferencias_cotizacion(uuid,jsonb)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó E12"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270824000100_contrato_compara_cotizacion.sql
+# E13 · PIN de 6 números y bloqueo creciente: aplicar, probar, revertir y reaplicar.
+echo "→ E13 · PIN de firmante de 6 números"
+"${PSQL[@]}" -d "$DB" -f migrations/20270825000100_pin_firmante_seis.sql
+"${PSQL[@]}" -d "$DB" -f tests/321_pin_firmante_seis.sql
+echo "→ ida y vuelta de la reversión de E13"
+"${PSQL[@]}" -d "$DB" -f revertir/20270825000100_pin_firmante_seis.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.firmante_pin_espera(integer)') is null and not exists (select 1 from information_schema.columns where (table_name = 'firmantes_empresa' and column_name = 'pin_seis') or (table_name = 'firmantes_secretos' and column_name = 'pin_bloqueos')) and position('{4}' in pg_get_functiondef('public.firmar_contrato_reynales(uuid,text)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E13"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270825000100_pin_firmante_seis.sql
 echo "✔ Todas las pruebas pasaron"

@@ -27,6 +27,33 @@ export function documentosEntrega(base: string | null | undefined, incoterm: str
   return `${todos.slice(0, -1).join(', ')} y ${todos[todos.length - 1]}.`;
 }
 
+/**
+ * E4 · Documentos de exportación que el vendedor envía tras cada despacho, según la regla (cláusula «Entrega de
+ * documentos» del contrato). Terrestres: CRT y MIC/DTA cuando el vendedor contrata el transporte (CPT, CIP, DAP, DPU,
+ * DDP). Marítimas (FAS, FOB, CFR, CIF): los de la carretera hasta el puerto de embarque y el conocimiento de embarque
+ * (B/L). En EXW el despacho de exportación (DEX) es del comprador; en FCA el transporte lo contrata el comprador.
+ * CIP y CIF suman la póliza o el certificado de seguro.
+ */
+export function documentosExportacionVendedor(incoterm: string, puerto?: string | null): string {
+  const r = incoterm.toUpperCase();
+  const seguro = ['CIP', 'CIF'].includes(r) ? ', la póliza o el certificado de seguro' : '';
+  if (r === 'EXW') return 'factura comercial y certificados (el despacho de exportación y el DEX corren por cuenta del comprador)';
+  if (r === 'FCA') return 'factura comercial, certificados y DEX (el transporte principal lo contrata el comprador)';
+  if (['FAS', 'FOB', 'CFR', 'CIF'].includes(r)) {
+    return `factura comercial, certificados, DEX, CRT y MIC/DTA del tramo por carretera hasta ${puerto?.trim() || 'el puerto de embarque'}${seguro} y el conocimiento de embarque (B/L)`;
+  }
+  return `factura comercial, certificados, DEX${seguro}, CRT y MIC/DTA`;
+}
+
+/**
+ * E4 · Cláusula «Entrega de documentos» de la plantilla con la lista de documentos de la regla. Solo cambia la lista
+ * que sigue a «documentos de exportación a su cargo:» (hasta el punto); plazos y demás texto quedan como los escribió
+ * la plantilla. Si la plantilla no tiene esa frase, el texto queda igual.
+ */
+export function entregaDocumentosPorRegla(texto: string, incoterm: string, puerto?: string | null): string {
+  return texto.replace(/(documentos de exportación a su cargo:\s*)[^.]*\./i, (_m, ini: string) => `${ini}${documentosExportacionVendedor(incoterm, puerto)}.`);
+}
+
 /** Incoterms en los que el comprador recoge la carga (solo ahí aplica el recargo por retraso en el recojo). */
 export const recogeElComprador = (incoterm: string) => ['EXW', 'FCA'].includes(incoterm.toUpperCase());
 
@@ -34,18 +61,34 @@ export const recogeElComprador = (incoterm: string) => ['EXW', 'FCA'].includes(i
  * Lugar sin ambigüedad: «Desaguadero, lado boliviano (Bolivia)» para un paso de frontera;
  * «Puno, Perú» para un destino. Toma el nombre, la ciudad, el país y el tipo de Ubicaciones.
  */
+/** Sin tildes ni mayúsculas, para comparar nombres. */
+const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/**
+ * D2 · Quita el país del final del nombre si ya lo trae («Buenaventura - Colombia», «Arica, Chile», «Puno (Perú)»),
+ * para no repetirlo: el país se agrega una sola vez al final.
+ */
+export function sinPaisAlFinal(nombre: string, pais: string): string {
+  if (!pais) return nombre.trim();
+  const p = plano(pais);
+  const m = nombre.match(/^(.*?)[\s]*(?:[-–—,·/]\s*|\(\s*)([^-–—,·/()]+?)\s*\)?\s*$/);
+  if (m && plano(m[2]!) === p && m[1]!.trim()) return m[1]!.trim();
+  return nombre.trim();
+}
+
 export function lugarCompleto(l: { nombre: string; ciudad: string | null; pais: string | null; tipo?: string | null } | null | undefined): string {
   if (!l) return '';
   const pais = (l.pais ?? '').toUpperCase();
   const nombreDelPais = nombrePais(pais) || l.pais || '';
+  const nombre = sinPaisAlFinal(l.nombre, nombreDelPais);
   if (l.tipo === 'frontera' && pais) {
     // «Paso fronterizo Desaguadero» → «Desaguadero»; el lado es el país donde está el punto.
-    const base = l.ciudad?.trim() || l.nombre.replace(/^paso\s+fronteriz[oa]\s+/i, '').trim();
-    if (/puerto/i.test(l.nombre)) return [l.nombre, nombreDelPais].filter(Boolean).join(', ');
+    const base = l.ciudad?.trim() || nombre.replace(/^paso\s+fronteriz[oa]\s+/i, '').trim();
+    if (/puerto/i.test(l.nombre)) return [nombre, nombreDelPais].filter(Boolean).join(', ');
     return `${base}, lado ${GENTILICIO[pais] ?? pais} (${nombreDelPais})`;
   }
-  const ciudad = l.ciudad && !l.nombre.toLowerCase().includes(l.ciudad.toLowerCase()) ? l.ciudad : null;
-  return [l.nombre, ciudad, nombreDelPais].filter(Boolean).join(', ');
+  const ciudad = l.ciudad && !plano(nombre).includes(plano(l.ciudad)) && plano(l.ciudad) !== plano(nombreDelPais) ? l.ciudad : null;
+  return [nombre, ciudad, nombreDelPais].filter(Boolean).join(', ');
 }
 
 /** Las 11 reglas Incoterms® 2020. */

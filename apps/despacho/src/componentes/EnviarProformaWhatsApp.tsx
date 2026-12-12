@@ -16,13 +16,15 @@ export const marcadoProforma = (contactos: ContactoWhatsApp[]) => contactos.find
  * (si no se sabe, nadie y el botón dice «Elija a quién enviar»), cada contacto con su ventana de 24 h,
  * y la vista previa del mensaje que recibe la persona marcada.
  */
-export default function EnviarProformaWhatsApp({ accion, contactos, cliente, codigo, resumen, archivo, hojas }: {
+export default function EnviarProformaWhatsApp({ accion, contactos, cliente, codigo, resumen, entrega = '', archivo, hojas }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   contactos: ContactoWhatsApp[];
   cliente: string;
   codigo: string;
   /** «USD 1.000,00, válida hasta el 08/12/2026», como en el mensaje real. */
   resumen: string;
+  /** D3 + E9 · Detalle de la proforma, una línea por dato (productos, entrega, puerto de embarque, plazo). */
+  entrega?: string;
   archivo: string;
   hojas: number;
 }) {
@@ -44,6 +46,7 @@ export default function EnviarProformaWhatsApp({ accion, contactos, cliente, cod
       <p className="ayuda">Viene marcada la persona que pidió esta cotización. La principal no se marca sola.</p>
       <ListaContactosWa clave={CLAVE_PROFORMA_WA} contactos={contactos} marcado={marcado} motivo="Pidió esta cotización"
         leyenda={`A quién (contactos de ${cliente})`}
+        avisarSinAprobar
         ayuda="Solo contactos del cliente con WhatsApp. Para otro número, agréguelo primero como contacto (Catálogos → Clientes)." />
       {c && (
         <div className="vista-wa-proforma" aria-label={`Lo que recibe ${c.nombre}`}>
@@ -52,12 +55,13 @@ export default function EnviarProformaWhatsApp({ accion, contactos, cliente, cod
             <div className="burbuja-wa">
               <div className="adjunto-wa"><b>PDF</b><span>{archivo} · {hojas} {hojas === 1 ? 'página' : 'páginas'}</span></div>
               <p>Estimado(a) {c.nombre}:<br />Le enviamos la proforma N.º {codigo} de Industrias Reynales por {resumen}.</p>
+              {entrega && <p className="detalle-wa">{entrega}</p>}
               <p>Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».</p>
             </div>
             <span className="boton-chat-wa">Acepto la proforma</span>
             <span className="boton-chat-wa">Tengo una consulta</span>
           </div>
-          <small className="ayuda">El saludo cambia con la persona marcada.{c.ventana_abierta ? '' : ' Fuera de las 24 h va la plantilla «proforma_reynales» aprobada por Meta, con el mismo PDF y los mismos botones (costo pequeño).'}</small>
+          <small className="ayuda">El saludo cambia con la persona marcada.{c.ventana_abierta ? '' : ' Fuera de las 24 h va la plantilla «proforma_reynales» aprobada por Meta, con el mismo PDF y los mismos botones (costo pequeño); el detalle va en una línea si la plantilla tiene la variable {{5}}.'}</small>
         </div>
       )}
     </FormularioAccion>

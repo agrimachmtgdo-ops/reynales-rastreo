@@ -9,16 +9,19 @@ export const marcadoContrato = (contactos: ContactoWhatsApp[]) => contactos.find
 
 /**
  * W5b + Corrección 1 · «Enviar el contrato para firmar»: viene marcada la persona que aceptó la proforma;
- * recibe por WhatsApp el PDF y el botón «Revisar y firmar» (enlace personal de un solo uso, 7 días).
+ * recibe por WhatsApp el PDF y el botón «Revisar y firmar» (enlace personal de un solo uso; E11: vence a los 7 días
+ * o al terminar el plazo de despacho, lo que ocurra primero).
  * Enviar de nuevo reemplaza el enlace anterior.
  */
-export default function EnviarContratoWhatsApp({ accion, contactos, cliente, numero, archivo, reenvio }: {
+export default function EnviarContratoWhatsApp({ accion, contactos, cliente, numero, archivo, reenvio, vence }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   contactos: ContactoWhatsApp[];
   cliente: string;
   numero: string;
   archivo: string;
   reenvio: boolean;
+  /** E11 · «16/12/2026»: dentro de 7 días o el último día del plazo de despacho, lo que ocurra primero. */
+  vence: string;
 }) {
   const clave = reenvio ? 'contrato-reenvio' : 'contrato';
   const marcado = marcadoContrato(contactos);
@@ -51,7 +54,7 @@ export default function EnviarContratoWhatsApp({ accion, contactos, cliente, num
             <div className="burbuja-wa">
               <div className="adjunto-wa"><b>PDF</b><span>{archivo}</span></div>
               <p>Estimado(a) {c.nombre}:<br />Le enviamos el contrato N.º {numero} de Industrias Reynales, ya firmado por nuestra parte.</p>
-              <p>Para firmarlo desde su celular, pulse «Revisar y firmar» (enlace personal de un solo uso, vence en 7 días).</p>
+              <p>Para firmarlo desde su celular, pulse «Revisar y firmar» (enlace personal de un solo uso, vence el {vence}).</p>
             </div>
             <span className="boton-chat-wa">Revisar y firmar</span>
           </div>

@@ -2,7 +2,7 @@ import { documentoConNumero } from '@/lib/paises';
 import { nandina } from '@/componentes/HojaFicha';
 import { formatoFecha } from '@/lib/pedidos';
 import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
-import { codigoCotizacion } from '@/lib/cotizaciones';
+import { codigoCotizacion, validezCortada } from '@/lib/cotizaciones';
 import { fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas, type cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
 import { cantidadSacos, cargaCorta, documentosEntrega, esReglaMaritima, lugarCompleto, recogeElComprador, textoEmbarquesParciales, textoLugarCarga, textoRiesgo, textoSeguro, textoTolerancia } from '@/lib/incoterms';
 
@@ -72,7 +72,7 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
   const anexoDe = codigo ? `${codigo}${c.version > 1 ? ` v${c.version}` : ''}` : null;
   const moneda = c.moneda === 'USD' ? 'USD' : 'Bs';
   const total = Math.round(datos.total * 100) / 100;
-  const pago = textoPago(c);
+  const pago = textoPago({ ...c, maritima: esReglaMaritima(c.incoterm) });
   const lugar = lugarCompleto(c.lugar);
   const maritima = esReglaMaritima(c.incoterm);
   const destino = ['CFR', 'CIF'].includes(c.incoterm.toUpperCase());
@@ -101,7 +101,10 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
     : `Según ${anexos.length === 1 ? 'ficha técnica adjunta' : 'fichas técnicas adjuntas'} ${anexos.map((a) => `${a.ficha.codigo}, versión ${a.ficha.version}`).join('; ')}.`
       + (sinFicha.length > 0 ? ` ${sinFicha.map(nombreLinea).join(', ')}: según especificación acordada entre las partes.` : '');
   const plazo = c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`;
-  const validez = c.vence_el ? `Hasta el ${formatoFecha(c.vence_el)}` : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'} desde su emisión`;
+  // O3 · Si el fin del plazo de despacho cortó la validez, se dice así (no «N días hábiles»).
+  const cortada = validezCortada(c);
+  const validez = c.vence_el ? `Hasta el ${formatoFecha(c.vence_el)}${cortada ? ' (fin del plazo de despacho)' : ''}`
+    : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'} desde su emisión`;
 
   // Pares de datos cortos en una fila; los textos largos ocupan la fila entera (como la referencia 143/26).
   const pares = (datos: Dato[]): FilaDatos[] => {
@@ -147,7 +150,7 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
     clave: [
       { titulo: 'Fecha de emisión', valor: fechaEmision(emision), detalle: [e.ciudad || e.lugar_emision, e.pais].filter(Boolean).join(', ') || null },
       { titulo: 'Incoterms® 2020', valor: `${c.incoterm} ${c.lugar?.nombre ?? ''}`.trim(), detalle: maritima ? `Embarque en ${puerto || '—'}` : null },
-      { titulo: 'Oferta válida hasta', valor: c.vence_el ? formatoFecha(c.vence_el) : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}`, detalle: `Despacho ${plazoCorto(c.despacho_desde, c.despacho_hasta)}` },
+      { titulo: 'Oferta válida hasta', valor: c.vence_el ? formatoFecha(c.vence_el) : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}`, detalle: cortada ? 'Fin del plazo de despacho' : `Despacho ${plazoCorto(c.despacho_desde, c.despacho_hasta)}` },
       { titulo: 'Total a pagar', valor: `${moneda} ${cifra(total)}`, detalle: `${cifra(datos.toneladas)} TM${textoSacos}`, destacado: true },
     ],
     partes: [
@@ -187,4 +190,42 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
     ].filter(Boolean).join(' · '),
     anexoDe,
   };
+}
+
+/**
+ * D3 · Texto de entrega para el mensaje de WhatsApp, tomado de las mismas filas que imprime la proforma:
+ * «Entrega: CFR Buenaventura, Colombia (Incoterms® 2020) · Puerto de embarque: Arica, Chile · Plazo de despacho: Del … al ….»
+ */
+export function textoEntregaMensaje(p: Pick<ContenidoProforma, 'entrega'>): string {
+  const datos = p.entrega.flat();
+  const regla = datos.find((d) => d.titulo === 'Incoterms® 2020');
+  const partes: string[] = [];
+  if (regla?.fuerte) partes.push(`Entrega: ${regla.fuerte} (Incoterms® 2020)`);
+  for (const titulo of ['Puerto de embarque', 'Plazo de despacho']) {
+    const d = datos.find((x) => x.titulo === titulo);
+    if (d?.texto && d.texto !== '—') partes.push(`${titulo}: ${d.texto}`);
+  }
+  return partes.length ? `${partes.join(' · ')}.` : '';
+}
+
+/**
+ * E9 · Detalle del mensaje de WhatsApp de la proforma, una idea por línea: productos con sus toneladas,
+ * Incoterm y lugar, puerto de embarque (reglas marítimas) y plazo de despacho. El total y la validez van
+ * en el saludo del mensaje («… por USD 1.000,00, válida hasta el …»). Une el texto de entrega de D3.
+ */
+export function detalleMensajeProforma(p: Pick<ContenidoProforma, 'filas' | 'entrega' | 'totalToneladas'>): string[] {
+  const lineas: string[] = [];
+  if (p.filas.length === 1) {
+    lineas.push(`Producto: ${p.filas[0]!.nombre}, ${p.filas[0]!.toneladas} TM`);
+  } else if (p.filas.length > 1) {
+    lineas.push(`Productos: ${p.filas.map((f) => `${f.nombre}, ${f.toneladas} TM`).join('; ')} (total ${p.totalToneladas} TM)`);
+  }
+  const datos = p.entrega.flat();
+  const regla = datos.find((d) => d.titulo === 'Incoterms® 2020');
+  if (regla?.fuerte) lineas.push(`Entrega: ${regla.fuerte} (Incoterms® 2020)`);
+  for (const titulo of ['Puerto de embarque', 'Plazo de despacho']) {
+    const d = datos.find((x) => x.titulo === titulo);
+    if (d?.texto && d.texto !== '—') lineas.push(`${titulo}: ${d.texto.replace(/\.$/, '')}`);
+  }
+  return lineas;
 }

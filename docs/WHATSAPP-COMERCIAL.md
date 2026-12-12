@@ -248,19 +248,22 @@ Diseño «W3 - mis tareas» (lienzo «WhatsApp comercial» en Subframe), plan W3
 - En la ficha de una cotización **enviada** y vigente aparece **Enviar por WhatsApp**: se elige un **contacto del
   cliente** (Catálogos → Clientes; el principal primero) y se ve lo que recibirá.
 - Envía la función `whatsapp-enviar` (acción `proforma`): toma el PDF fijo de W4a con un enlace firmado y manda
-  - **dentro de 24 h** del último mensaje del contacto: mensaje interactivo con el PDF, el texto y dos botones
+  - **dentro de 24 h** del último mensaje del contacto: mensaje interactivo con el PDF, el texto (E9: saludo con total y validez,
+    y una línea por dato: productos y toneladas, Incoterm y lugar, puerto de embarque y plazo de despacho) y dos botones
     «Acepto la proforma» / «Tengo una consulta» (sin costo);
   - **fuera de 24 h**: la plantilla de utilidad **`proforma_reynales`** (nombre en `configuracion.whatsapp_plantilla_proforma`).
 - Puede enviar quien ve el precio (administración, gerencia, comercial del cliente) y respeta el modo de prueba.
 - Cada envío queda en `cotizacion_envios_wa` y en el historial «Proforma por WhatsApp» de la ficha (entregada, leída).
-- Cuando el cliente pulsa un botón, el disparador `wa_proforma_respuesta` (sobre `wa_mensajes`) decide:
+- Cuando el cliente pulsa un botón, el disparador `wa_proforma_respuesta` (sobre `wa_mensajes`) decide. Desde E8 reconoce la respuesta
+  por el identificador del botón (`wa_mensajes.boton_id`: id `acepto`/`consulta` del botón interactivo o payload de la plantilla)
+  y usa el texto del botón solo como respaldo:
   | Respuesta | Resultado |
   |---|---|
   | «Acepto» dentro de la validez, desde un contacto del cliente | Cotización **aprobada** (tipo `whatsapp`), respuesta automática de agradecimiento y tarea «generar pedido» |
   | «Acepto» después de la validez o en una versión reemplazada | No se aprueba; respuesta automática y tarea para hoy |
   | «Tengo una consulta» | Tarea «Responder consulta»; la conversación queda pendiente (cuenta el tiempo) |
   | Desde un número que no es contacto del cliente | No se aprueba; solo tarea de aviso |
-  Solo vale la primera respuesta a cada envío. Las tareas van al comercial de la cotización o del cliente (o a quien envió).
+  Vale la primera respuesta a cada envío, salvo que «Acepto la proforma» después de «Tengo una consulta» sí se procesa (E7); una consulta repetida no crea otra tarea. Las tareas van al comercial de la cotización o del cliente (o a quien envió).
 - Las respuestas automáticas las manda el cron **`wa-proforma-1-min`** (acción `proforma_respuestas`).
 - Migración `20270509000100_proforma_whatsapp_w4b.sql`, reversión en `supabase/revertir/`, prueba `219_proforma_whatsapp_w4b.sql`.
 
@@ -270,11 +273,16 @@ Crearla en 360dialog (WhatsApp Manager) con categoría **Utilidad**, idioma **Es
 
 - Encabezado: **Documento** (el PDF lo pone el panel en cada envío).
 - Cuerpo:
-  `Estimado(a) {{1}}: le enviamos la proforma N.º {{2}} de Industrias Reynales por {{3}}, válida hasta el {{4}}. Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».`
+  `Estimado(a) {{1}}: le enviamos la proforma N.º {{2}} de Industrias Reynales por {{3}}, válida hasta el {{4}}. Detalle: {{5}}. Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».`
+  (E9: `{{5}}` = productos y toneladas, Incoterm y lugar, puerto de embarque y plazo de despacho, en una línea. Una plantilla con solo
+  `{{1}}`–`{{4}}` sigue funcionando, sin el detalle.)
 - Pie: `Industrias Reynales`
 - Botones de respuesta rápida: **Acepto la proforma** y **Tengo una consulta** (con ese texto exacto).
 
 Mientras Meta no la apruebe, solo se puede enviar a contactos que escribieron en las últimas 24 h.
+
+E8: antes de enviar con plantilla, `whatsapp-enviar` revisa que tenga el **PDF como encabezado** y los **dos botones de respuesta
+rápida** («Acepto…» y «…consulta»). Si falta algo, avisa y **no envía**. Al enviar, pone el payload `acepto`/`consulta` en cada botón.
 
 ## W5a · Contrato con huella, QR y firma de Reynales
 
@@ -282,7 +290,7 @@ Mientras Meta no la apruebe, solo se puede enviar a contactos que escribieron en
   queda congelado en `contratos.contenido` y la base calcula su huella SHA-256. El PDF (contrato + hoja de constancia) se
   dibuja desde ese contenido con las firmas que tenga; la huella no cambia al firmar.
 - Firma de Reynales: automática si todas las líneas están a precio de lista o mayor (regla en Cotizaciones → Firmantes);
-  si no, el titular o el suplente firman en la ficha con su PIN de 4 números (3 intentos, bloqueo de 15 minutos).
+  si no, el titular o el suplente firman en la ficha con su PIN de 6 números (E13; 3 intentos y bloqueo creciente: 15 minutos, luego 1 hora y después 24 horas; un PIN antiguo de 4 números debe cambiarse antes de firmar).
 - Firmantes: el administrador elige titular y suplente (usuarios del panel); cada uno dibuja o sube su firma y pone su PIN.
   La imagen y el PIN están en `firmantes_secretos`, sin acceso directo.
 - Verificación pública: `/v/<código>` (QR del PDF) muestra número, partes, huella y estado de las firmas, sin precios.
@@ -326,6 +334,24 @@ el comercial compara número y huella a ojo. Al confirmar, el contrato queda fir
 - Pie: `Industrias Reynales`
 
 Los nombres se cambian en la tabla `configuracion` (`whatsapp_plantilla_contrato` y `whatsapp_plantilla_contrato_copia`).
+
+### E3 · Identidad al firmar (código por WhatsApp)
+
+Antes de firmar en `/f/<enlace>`, el cliente pide un **código de 6 dígitos** que llega por WhatsApp al mismo número del enlace.
+- El código vence a los **10 minutos** y admite **3 intentos**.
+- Se puede pedir uno nuevo cada 60 s, con un máximo de 5 por enlace.
+- El cliente escribe además su **nombre completo** y su **n.º de documento**, y marca «Declaro que tengo facultad para obligar a <empresa>».
+
+Todo queda en `contrato_firmas_cliente` y en la hoja de constancia. El código se guarda cifrado. En la conversación del panel solo
+aparece «🔒 Código para firmar el contrato… (oculto)»: nadie de Reynales lo ve.
+
+Dentro de las 24 h el código va como texto. Fuera de ellas va con la plantilla `codigo_firma_reynales`, que se crea en 360dialog así:
+- categoría **Autenticación**, idioma **Español**;
+- cuerpo estándar de Meta con el código;
+- botón **Copiar código**.
+
+El nombre de la plantilla se cambia en `configuracion` → `whatsapp_plantilla_codigo_firma`. Hay que volver a publicar la función
+`whatsapp-enviar` (acción `contrato_codigo`).
 
 ## P1 · Solo lo que de verdad espera respuesta
 

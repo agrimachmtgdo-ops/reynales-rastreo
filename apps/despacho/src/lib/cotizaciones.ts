@@ -1,5 +1,5 @@
 /** Flujo comercial V1a: estados, nombres y cálculos de las cotizaciones (= proformas). */
-import type { TerminosPago } from './comercial';
+import type { SaldoDesde, TerminosPago } from './comercial';
 import { textoRiesgo, type DatosRiesgo } from './incoterms.ts';
 
 export const ESTADOS_COTIZACION = {
@@ -94,6 +94,8 @@ export interface Cotizacion {
   embarques_parciales?: boolean | null;
   embarques_parciales_detalle?: string | null;
   /** I4 · «INCOTERM|lugar_carga_id» para el que se decidió mantener una regla marítima con carga en el interior. */
+  /** O4 · Frontera de salida de Bolivia (opcional). */
+  frontera_salida_id?: string | null;
   regla_mantenida_para?: string | null;
   regla_mantenida_por?: string | null;
   regla_mantenida_en?: string | null;
@@ -105,6 +107,8 @@ export interface Cotizacion {
   terminos_pago: TerminosPago;
   anticipo_pct: number | null;
   saldo_dias: number | null;
+  /** O2 · Desde cuándo corren los días del saldo (vacío = sin indicar). */
+  saldo_desde?: SaldoDesde | null;
   medio_pago: string;
   seguro: string;
   recargo_pct_semana: number | null;
@@ -233,11 +237,31 @@ export interface RequisitosPedido {
   hay_anticipo: boolean;
   modo: 'aviso' | 'bloqueo';
   pendientes: ('contrato' | 'anticipo')[];
+  /** E6 · sin la migración no vienen. */
+  anticipo_requerido?: number | null;
+  anticipo_recibido?: number;
+  anticipo_sin_monto?: number;
+  moneda?: 'USD' | 'BOB';
+  exportacion?: boolean;
+}
+
+/** O3 · ¿La validez quedó cortada por el fin del plazo de despacho? (la base corta vence_el en despacho_hasta). */
+export function validezCortada(c: { vence_el: string | null; despacho_hasta: string | null }): boolean {
+  return !!c.vence_el && !!c.despacho_hasta && c.vence_el.slice(0, 10) === c.despacho_hasta.slice(0, 10);
+}
+
+/**
+ * D1 · ¿La dirección del cliente no trae la ciudad? La dirección es texto libre: se considera completa cuando
+ * tiene al menos dos partes separadas por coma («Calle 1 # 2-3, Cali»). Vacía o de una sola parte: falta la ciudad.
+ */
+export function direccionSinCiudad(direccion: string | null | undefined): boolean {
+  const partes = (direccion ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return partes.length < 2;
 }
 
 /** Datos por revisar antes de enviar la proforma (solo avisos, no impiden emitir). */
 export function avisosCotizacion(
-  c: Pick<Cotizacion, 'comercial_id'>,
+  c: Pick<Cotizacion, 'comercial_id'> & Partial<Pick<Cotizacion, 'terminos_pago' | 'saldo_dias' | 'saldo_desde'>> & { direccionCliente?: string | null },
   lineas: { producto_id: string; nombre: string; tolerancia_pct: number | null; tieneFicha: boolean }[],
 ): { id: string; texto: string; producto_id?: string }[] {
   const a: { id: string; texto: string; producto_id?: string }[] = [];
@@ -247,6 +271,14 @@ export function avisosCotizacion(
     if (tol == null || tol === 0) a.push({ id: `tolerancia-${l.producto_id}`, texto: `${varios ? `${l.nombre}: tolerancia` : 'Tolerancia'} 0 %: no se admite ni 1 kg de más o de menos` });
   }
   if (!c.comercial_id) a.push({ id: 'comercial', texto: 'Sin comercial asignado' });
+  // O2 · «Saldo a 30 días» sin decir desde cuándo: avisa, no bloquea.
+  if ((c.terminos_pago === 'credito' || (c.terminos_pago === 'anticipo_y_saldo' && Number(c.saldo_dias ?? 0) > 0)) && !c.saldo_desde) {
+    a.push({ id: 'saldo-desde', texto: 'Saldo sin fecha de referencia: no dice desde cuándo corren los días (factura, B/L o llegada)' });
+  }
+  // D1 · La proforma lleva la dirección del importador: sin ciudad queda incompleta (avisa, no bloquea).
+  if (c.direccionCliente !== undefined && direccionSinCiudad(c.direccionCliente)) {
+    a.push({ id: 'cliente-ciudad', texto: 'La dirección del cliente no trae la ciudad: complétela en Catálogos → Clientes' });
+  }
   for (const l of lineas) {
     if (!l.tieneFicha) a.push({ id: `ficha-${l.producto_id}`, producto_id: l.producto_id, texto: `${l.nombre || 'El producto'} sin ficha técnica: la proforma sale sin ese anexo` });
   }

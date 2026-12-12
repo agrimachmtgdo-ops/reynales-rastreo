@@ -2,6 +2,7 @@ import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import type { Contrato, EventoContrato } from '@/lib/contrato';
 import { LOGO_PNG } from './logo';
+import { firmanteComprador, lineaFirmante } from '../contratoArchivo';
 
 /**
  * W5a · PDF del contrato: hoja 1 con el contrato (contenido congelado al emitir), firmas y QR de verificación;
@@ -55,7 +56,10 @@ const TEXTO_EVENTO: Record<string, (d: Record<string, unknown>) => string> = {
   pin_fallido: (d) => `Intento de firma con PIN incorrecto (${d.firmante ?? ''})${d.bloqueado ? ': firma bloqueada 15 minutos' : ''}.`,
   enviado: (d) => `Enviado por WhatsApp a ${d.contacto ?? 'el comprador'}${d.telefono ? ` (+${d.telefono})` : ''}.`,
   abierto: (d) => `El comprador abrió el enlace de firma${d.contacto ? ` (${d.contacto})` : ''}.`,
-  firmado_cliente: (d) => `Firmado por el comprador${d.nombre ? `: ${d.nombre}` : ''}${d.telefono ? ` (+${d.telefono})` : ''} desde el enlace personal${d.ip ? ` · IP ${d.ip}` : ''}.`,
+  firmado_cliente: (d) => `Firmado por el comprador${d.nombre ? `: ${d.nombre}` : ''}${d.documento ? `, documento ${d.documento}` : ''}${d.telefono ? ` (+${d.telefono})` : ''} desde el enlace personal`
+    // E3 · identidad: código por WhatsApp confirmado y declaración de facultad.
+    + `${d.codigo_verificado ? ', con código de verificación enviado por WhatsApp a ese número' : ''}`
+    + `${d.declara_facultad ? `; declaró tener facultad para obligar a ${d.empresa ?? 'la empresa compradora'}` : ''}${d.ip ? ` · IP ${d.ip}` : ''}.`,
   foto_confirmada: (d) => `Firma en papel: foto recibida de ${d.nombre ?? 'el comprador'}${d.telefono ? ` (+${d.telefono})` : ''} y confirmada${d.qr ? ' (código QR correcto)' : ' (revisada a la vista)'}.`,
   copia_enviada: () => 'Copia final enviada al comprador por WhatsApp.',
   recordatorio: () => 'Recordatorio de firma enviado al comprador.',
@@ -79,6 +83,8 @@ function HojaContrato({ d }: { d: DatosPdfContrato }) {
   const x = k.contenido;
   const firmoReynales = !!k.firma_reynales_en;
   const firmoCliente = !!k.firma_cliente_en;
+  // E2 · el bloque del comprador nombra a quien firma (o a quien se envió el enlace) con su cargo.
+  const firmante = firmanteComprador(k, d.eventos);
   return (
     <Page size="LETTER" style={s.pagina}>
       <View style={s.cabeza}>
@@ -116,10 +122,10 @@ function HojaContrato({ d }: { d: DatosPdfContrato }) {
             : firmoCliente ? <Text style={[s.cargo, { height: 40, paddingTop: 14 }]}>Firmado en papel (foto recibida por WhatsApp)</Text> : <View style={s.espacioFirma} />}
           <View style={s.lineaFirma}>
             <Text style={s.fuerte}>{x.firmas.comprador.nombre}</Text>
-            <Text style={s.cargo}>{x.firmas.comprador.cargo}</Text>
+            <Text style={s.cargo}>{firmante ? lineaFirmante(firmante) : x.firmas.comprador.cargo}</Text>
             <Text style={s.cargo}>{firmoCliente
-              ? `${k.firma_cliente_nombre ?? ''}${k.firma_cliente_cargo ? `, ${k.firma_cliente_cargo}` : ''} · ${horaLaPaz(k.firma_cliente_en!)}`
-              : 'Nombre y C.I./DNI: ______________________'}</Text>
+              ? `Firmado el ${horaLaPaz(k.firma_cliente_en!)}`
+              : firmante ? 'Pendiente de firma' : 'Nombre y C.I./DNI: ______________________'}</Text>
           </View>
         </View>
         <View style={s.qr}>

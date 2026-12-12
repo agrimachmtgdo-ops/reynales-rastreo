@@ -12,7 +12,7 @@ test('nombre del PDF de la proforma: número con 3 cifras, año corto y versión
 // I8 · El PDF se arma con componentes .tsx: el cargador compila JSX y traduce «@/» (ver pruebas/cargadorTsx.mjs).
 register('./cargadorTsx.mjs', import.meta.url);
 const { pdfProforma } = await import('../src/lib/pdf/ProformaPdf.tsx');
-const { contenidoProforma } = await import('../src/lib/proformaContenido.ts');
+const { contenidoProforma, detalleMensajeProforma, textoEntregaMensaje } = await import('../src/lib/proformaContenido.ts');
 type Datos = Parameters<typeof pdfProforma>[0];
 
 /** Datos de ejemplo (no son de un cliente real): exportador, cliente y dos productos con descuento. */
@@ -93,4 +93,41 @@ test('I8 · CFR con tres productos sigue en una sola hoja', async () => {
   const extra = [linea(3, 'Soya en grano calidad C-2', 100, 505, [{ concepto: 'Impurezas', tipo: 'monto', valor: 3 }])];
   const conTres = { ...datos, lineas: [...datos.lineas, ...extra], total: datos.total + extra.reduce((t, l) => t + l.subtotal, 0), toneladas: datos.toneladas + 100 } as Datos;
   assert.equal(hojas(await pdfProforma(conTres)), 1);
+});
+
+test('O3 · validez cortada por el fin del despacho: lo dice en vez de «N días hábiles»', () => {
+  const datos = cotizacion('CFR');
+  const cortada = { ...datos, c: { ...datos.c, despacho_hasta: '2026-12-15', vence_el: '2026-12-15' } } as Datos;
+  const p = contenidoProforma(cortada);
+  const validez = p.pago.flat().find((d) => d.titulo === 'Validez de la oferta');
+  assert.equal(validez?.texto, 'Hasta el 15/12/2026 (fin del plazo de despacho)');
+  assert.equal(p.clave[2]!.detalle, 'Fin del plazo de despacho');
+  const normal = contenidoProforma(datos);
+  assert.equal(normal.pago.flat().find((d) => d.titulo === 'Validez de la oferta')?.texto, 'Hasta el 16/12/2026');
+  assert.match(normal.clave[2]!.detalle ?? '', /^Despacho /);
+});
+
+test('D3 · el mensaje de WhatsApp usa el mismo texto de entrega que la proforma', () => {
+  const cfr = contenidoProforma(cotizacion('CFR'));
+  const regla = cfr.entrega.flat().find((d) => d.titulo === 'Incoterms® 2020')!;
+  const msg = textoEntregaMensaje(cfr);
+  assert.ok(msg.startsWith(`Entrega: ${regla.fuerte} (Incoterms® 2020)`));
+  assert.match(msg, /Puerto de embarque: Arica, Chile/);
+  assert.match(msg, /Plazo de despacho: Del 15\/12\/2026 al 15\/01\/2027\.$/);
+  const fca = textoEntregaMensaje(contenidoProforma(cotizacion('FCA')));
+  assert.ok(!fca.includes('Puerto de embarque'), 'FCA sin puerto de embarque');
+});
+
+test('E9 · el mensaje de WhatsApp lleva productos, toneladas, Incoterm y lugar, puerto de embarque y plazo', () => {
+  const cfr = detalleMensajeProforma(contenidoProforma(cotizacion('CFR')));
+  assert.equal(cfr.length, 4);
+  assert.match(cfr[0]!, /^Productos: .*Soya en grano calidad C-1, 250,00 TM; .*Harina integral de soya, 125,50 TM \(total 375,50 TM\)$/);
+  assert.match(cfr[1]!, /^Entrega: CFR Buenaventura.* \(Incoterms® 2020\)$/);
+  assert.equal(cfr[2], 'Puerto de embarque: Arica, Chile');
+  assert.equal(cfr[3], 'Plazo de despacho: Del 15/12/2026 al 15/01/2027');
+  const fca = detalleMensajeProforma(contenidoProforma(cotizacion('FCA')));
+  assert.ok(!fca.some((l) => l.startsWith('Puerto de embarque')), 'FCA sin puerto de embarque');
+  const uno = cotizacion('FCA');
+  const soloUna = { ...uno, lineas: uno.lineas.slice(0, 1), toneladas: 250 } as typeof uno;
+  assert.match(detalleMensajeProforma(contenidoProforma(soloUna))[0]!, /^Producto: .*, 250,00 TM$/);
 });

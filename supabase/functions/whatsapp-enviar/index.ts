@@ -10,6 +10,7 @@
 //   «proforma_respuestas» {}                                     W4b: respuestas automáticas a los botones (pg_cron)
 //   «contrato»     { contrato, contacto }                        W5b: enlace de firma de un solo uso (con el PDF del contrato)
 //   «contrato_copias» {}                                         W5b: copia final firmada al cliente (pg_cron)
+//   «contrato_codigo» { token }                                  E3: código de 6 dígitos para firmar (página pública /f/, sin sesión)
 //
 // Las tres primeras exigen la sesión del panel (cabecera Authorization): la función revisa que la
 // persona pueda ver la conversación (wa_exigir) y enviar (wa_puede_enviar: modo prueba = solo
@@ -17,12 +18,13 @@
 // Lo enviado se guarda con wa_registrar_envio; el estado (entregado, leído, fallido) llega después
 // por el webhook. 360dialog bloquea 30 minutos con 20 errores en una hora: el cron se detiene al 3.er error.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
+import { avisoPlantilla, botonesConPayload, revisarPlantillaProforma } from './plantillaProforma.ts';
 
 const BASE = 'https://waba-v2.360dialog.io';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VENTANA_MS = 24 * 3600 * 1000;
 
-type Plantilla = { name: string; language: string; status: string; category: string; components?: { type: string; text?: string; format?: string }[] };
+type Plantilla = { name: string; language: string; status: string; category: string; components?: { type: string; text?: string; format?: string; buttons?: { type?: string; text?: string }[] }[] };
 
 function json(cuerpo: unknown, estado = 200): Response {
   return new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
@@ -196,6 +198,48 @@ Deno.serve(async (req) => {
     return json({ enviados, errores });
   }
 
+  // ── E3 · código para firmar el contrato (página pública del enlace, sin sesión) ──────────────
+  // La base valida el enlace, limita los pedidos (1 por minuto, 5 por enlace) y guarda el código cifrado.
+  // El código va solo al número del enlace y no queda escrito en la conversación del panel.
+  if (entrada.accion === 'contrato_codigo') {
+    const token = typeof entrada.token === 'string' ? entrada.token : '';
+    if (!/^[0-9a-f]{32}$/.test(token)) return fallo('El enlace no es válido.');
+    const { data, error } = await servicio.rpc('contrato_codigo_generar', { p_token: token });
+    if (error) return fallo(error.message, 500);
+    const g = data as { estado: string; enlace?: string; codigo?: string; telefono?: string; conversacion?: string; numero?: string;
+      ventana_abierta?: boolean; plantilla?: string };
+    if (g.estado !== 'ok' || !g.codigo || !g.telefono || !g.enlace) return json({ estado: g.estado });
+    const texto = `Su código para firmar el contrato N.º ${g.numero} de Industrias Reynales es ${g.codigo}. Vence en 10 minutos. No lo comparta con nadie.`;
+    let r: { id?: string; error?: string; estado: number };
+    let plantillaUsada: string | null = null;
+    if (g.ventana_abierta) {
+      r = await enviar(apiKey, { to: g.telefono, type: 'text', text: { body: texto, preview_url: false } });
+    } else {
+      // Fuera de las 24 h: plantilla de autenticación de Meta (cuerpo con el código y, si lo tiene, botón «Copiar código»).
+      const opciones = ((await listarPlantillas(apiKey)).plantillas ?? []).filter((x) => x.name === g.plantilla);
+      const pl = opciones.find((x) => x.language.startsWith('es')) ?? opciones[0];
+      if (!pl) {
+        r = { error: `La plantilla «${g.plantilla}» no está aprobada por Meta.`, estado: 400 };
+      } else {
+        const componentes: Record<string, unknown>[] = [{ type: 'body', parameters: [{ type: 'text', text: g.codigo }] }];
+        if (pl.components?.some((c) => c.type?.toUpperCase() === 'BUTTONS')) {
+          componentes.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: g.codigo }] });
+        }
+        r = await enviar(apiKey, { to: g.telefono, type: 'template', template: { name: pl.name, language: { code: pl.language }, components: componentes } });
+        plantillaUsada = pl.name;
+      }
+    }
+    await servicio.rpc('contrato_codigo_resultado', { p_enlace: g.enlace, p_wa_id: r.id ?? null, p_error: r.error ?? null });
+    if (!r.id) return json({ estado: 'fallido', error: r.error }, 502);
+    if (g.conversacion) {
+      await servicio.rpc('wa_registrar_envio', {
+        p_conversacion: g.conversacion, p_wa_id: r.id, p_tipo: plantillaUsada ? 'template' : 'text',
+        p_texto: `🔒 Código para firmar el contrato N.º ${g.numero} (oculto)`, p_usuario: null, p_plantilla: plantillaUsada, p_automatico: true,
+      });
+    }
+    return json({ estado: 'enviado' });
+  }
+
   // ── Acciones del panel: sesión, acceso a la conversación y permiso de envío ──────────────────
   const autorizacion = req.headers.get('Authorization') ?? '';
   if (!autorizacion.startsWith('Bearer ')) return fallo('Inicie sesión en el panel.', 401);
@@ -231,7 +275,17 @@ Deno.serve(async (req) => {
     const { data: firmado, error: errFirma } = await servicio.storage.from('comercial').createSignedUrl(d.ruta, 6 * 3600);
     if (errFirma || !firmado?.signedUrl) return fallo('No se pudo leer el PDF de la proforma.', 500);
     const documento = { link: firmado.signedUrl, filename: d.archivo };
+    // D3 + E9 · Detalle que arma el panel con los mismos datos que imprime la proforma: productos y toneladas,
+    // Incoterm y lugar, puerto de embarque y plazo (una línea por dato; texto plano, acotado).
+    const entrega = typeof entrada.entrega === 'string'
+      ? entrada.entrega.split('\n')
+          .map((l) => l.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim())
+          .filter(Boolean).slice(0, 6).join('\n').slice(0, 700)
+      : '';
+    // Las variables de una plantilla no admiten saltos de línea: el detalle va en una sola línea.
+    const entregaLinea = entrega.split('\n').join(' · ').slice(0, 700);
     const texto = `Estimado(a) ${d.contacto}:\nLe enviamos la proforma N.º ${d.codigo} de Industrias Reynales por ${d.total}, válida hasta el ${d.vence}.\n\n`
+      + (entrega ? `${entrega}\n\n` : '')
       + 'Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».';
     let r: { id?: string; error?: string; estado: number };
     let modo: 'interactivo' | 'plantilla';
@@ -260,13 +314,17 @@ Deno.serve(async (req) => {
       if (!p) {
         return fallo(`Pasaron más de 24 h desde el último mensaje de ${d.contacto}: hace falta la plantilla «${d.plantilla}» aprobada por Meta, y todavía no lo está.`);
       }
+      // E8: antes de enviar, la plantilla debe traer el PDF como encabezado y los dos botones.
+      const revision = revisarPlantillaProforma(p.components);
+      if (!revision.ok) return fallo(avisoPlantilla(p.name, revision.faltas));
       const cuerpo = p.components?.find((c) => c.type?.toUpperCase() === 'BODY')?.text ?? '';
       const necesarios = new Set([...cuerpo.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1])).size;
-      const valores = [d.contacto, d.codigo, d.total, d.vence].slice(0, necesarios);
-      const conDocumento = p.components?.some((c) => c.type?.toUpperCase() === 'HEADER' && c.format?.toUpperCase() === 'DOCUMENT');
+      // E9: {{5}} (si la plantilla la tiene) = detalle de la proforma en una línea.
+      const valores = [d.contacto, d.codigo, d.total, d.vence, entregaLinea || '—'].slice(0, necesarios);
       const componentes: Record<string, unknown>[] = [];
-      if (conDocumento) componentes.push({ type: 'header', parameters: [{ type: 'document', document: documento }] });
+      componentes.push({ type: 'header', parameters: [{ type: 'document', document: documento }] });
       if (valores.length) componentes.push({ type: 'body', parameters: valores.map((t) => ({ type: 'text', text: t })) });
+      componentes.push(...botonesConPayload(revision));
       r = await enviar(apiKey, {
         to: d.telefono,
         type: 'template',

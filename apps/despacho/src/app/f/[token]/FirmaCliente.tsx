@@ -1,10 +1,11 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { firmarComoCliente } from './acciones';
+import { firmarComoCliente, pedirCodigoFirma, verificarCodigoFirma } from './acciones';
 
 /**
- * W5b · Pasos 2 y 3 del cliente: firmar con el dedo y confirmar. La firma se recorta al trazo y se envía como PNG.
+ * W5b · Pasos del cliente: (E3) confirmar su identidad con el código de WhatsApp, su nombre, su documento y la
+ * declaración de facultad; firmar con el dedo y confirmar. La firma se recorta al trazo y se envía como PNG.
  */
 export default function FirmaCliente({ token, nombre, cargo, empresa, vence }: {
   token: string; nombre: string; cargo: string | null; empresa: string; vence: string;
@@ -17,6 +18,31 @@ export default function FirmaCliente({ token, nombre, cargo, empresa, vence }: {
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
   const router = useRouter();
+  // E3 · identidad
+  const [codigoEnviado, setCodigoEnviado] = useState(false);
+  const [codigo, setCodigo] = useState('');
+  const [codigoOk, setCodigoOk] = useState(false);
+  const [avisoCodigo, setAvisoCodigo] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [nombreEscrito, setNombreEscrito] = useState('');
+  const [documento, setDocumento] = useState('');
+  const [declara, setDeclara] = useState(false);
+  const identidadLista = codigoOk && /\S+\s+\S+/.test(nombreEscrito.trim()) && documento.trim().length >= 4 && declara;
+
+  const pedirCodigo = () => {
+    setAvisoCodigo(null);
+    iniciar(async () => {
+      const r = await pedirCodigoFirma(token);
+      setAvisoCodigo({ ok: r.ok, texto: r.mensaje });
+      if (r.ok) { setCodigoEnviado(true); setCodigoOk(false); setCodigo(''); }
+    });
+  };
+  const verificar = () => {
+    iniciar(async () => {
+      const r = await verificarCodigoFirma(token, codigo);
+      setAvisoCodigo({ ok: r.ok, texto: r.mensaje });
+      setCodigoOk(r.ok);
+    });
+  };
 
   const preparar = useCallback(() => {
     const cv = lienzo.current;
@@ -89,7 +115,7 @@ export default function FirmaCliente({ token, nombre, cargo, empresa, vence }: {
     if (!png) { setError('Firme en el recuadro antes de confirmar.'); return; }
     setError(null);
     iniciar(async () => {
-      const r = await firmarComoCliente(token, png);
+      const r = await firmarComoCliente(token, png, { nombre: nombreEscrito, documento, declara });
       if (!r.ok) { setError(r.mensaje); return; }
       router.refresh();
     });
@@ -97,8 +123,35 @@ export default function FirmaCliente({ token, nombre, cargo, empresa, vence }: {
 
   return (
     <>
+      <section className="paso-firma identidad-firma">
+        <p className="paso-titulo">2 · CONFIRME SU IDENTIDAD</p>
+        <p className="ayuda">Le enviaremos un código de 6 números por WhatsApp a este mismo número. Vence a los 10 minutos.</p>
+        <button type="button" className="boton secundario boton-bloque" onClick={pedirCodigo} disabled={pendiente || codigoOk}>
+          {codigoOk ? '✓ Código confirmado' : codigoEnviado ? 'Enviarme otro código' : 'Enviarme el código por WhatsApp'}
+        </button>
+        {codigoEnviado && !codigoOk && (
+          <div className="fila-codigo">
+            <label>Código
+              <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={codigo}
+                onChange={(ev) => setCodigo(ev.target.value.replace(/\D/g, '').slice(0, 6))} aria-describedby="aviso-codigo" />
+            </label>
+            <button type="button" className="boton" onClick={verificar} disabled={pendiente || codigo.length !== 6}>Confirmar código</button>
+          </div>
+        )}
+        {avisoCodigo && <p id="aviso-codigo" className={avisoCodigo.ok ? 'mensaje-ok' : 'mensaje-error'} role="status">{avisoCodigo.texto}</p>}
+        <label className="campo-identidad">Su nombre completo
+          <input value={nombreEscrito} onChange={(ev) => setNombreEscrito(ev.target.value)} maxLength={120} autoComplete="name" placeholder="Nombre y apellido" />
+        </label>
+        <label className="campo-identidad">N.º de documento de identidad
+          <input value={documento} onChange={(ev) => setDocumento(ev.target.value)} maxLength={30} autoComplete="off" placeholder="C.I., DNI o pasaporte" />
+        </label>
+        <label className="declara-facultad">
+          <input type="checkbox" checked={declara} onChange={(ev) => setDeclara(ev.target.checked)} />
+          <span>Declaro que tengo facultad para obligar a {empresa}.</span>
+        </label>
+      </section>
       <section className="paso-firma">
-        <p className="paso-titulo">2 · FIRME CON EL DEDO</p>
+        <p className="paso-titulo">3 · FIRME CON EL DEDO</p>
         <div className="recuadro-firma">
           <canvas ref={lienzo} className="lienzo-firma-cliente" aria-label="Espacio para firmar con el dedo"
             onPointerDown={bajar} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar} onPointerLeave={soltar} />
@@ -112,8 +165,9 @@ export default function FirmaCliente({ token, nombre, cargo, empresa, vence }: {
         </div>
       </section>
       <section className="paso-firma">
-        <p className="paso-titulo">3 · CONFIRME</p>
-        <button type="button" className="boton boton-firmar-cliente" onClick={firmar} disabled={vacio || pendiente}>
+        <p className="paso-titulo">4 · CONFIRME</p>
+        {!identidadLista && <p className="ayuda">Para firmar, confirme el código y complete su nombre, su documento y la declaración (paso 2).</p>}
+        <button type="button" className="boton boton-firmar-cliente" onClick={firmar} disabled={vacio || pendiente || !identidadLista}>
           {pendiente ? 'Firmando…' : 'Firmar contrato'}
         </button>
         {error && <p className="mensaje-error" role="alert">{error}</p>}
