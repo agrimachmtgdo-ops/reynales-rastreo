@@ -25,7 +25,8 @@ import { TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import {
   avisosCotizacion, codigoCotizacion, validezCortada, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MENSAJE_SIN_TC, MOTIVOS_PERDIDA, nombreMotivoPerdida, revisarPiso, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
-import { cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
+import { cargarCotizacionImpresa, cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
+import { contenidoProforma, textoEntregaMensaje } from '@/lib/proformaContenido';
 import { huellaCorta, nombreArchivoContrato, type Contrato, type EventoContrato } from '@/lib/contrato';
 import { asegurarContrato, contratoVigente } from '@/lib/pdf/contratoServidor';
 import {
@@ -198,6 +199,9 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
     })));
     return { filas, flete, fleteTexto, maritima, destino: destinoNombre };
   }
+  // D3 · Vista previa del mensaje de WhatsApp con el mismo texto de entrega que la proforma.
+  const impresaWa = emitida && puedeWa === true && e === 'enviada' ? await cargarCotizacionImpresa(id) : null;
+  const entregaWa = impresaWa ? textoEntregaMensaje(contenidoProforma(impresaWa)) : '';
   const { data: quien } = c.autorizada_por ? await supabase.from('usuarios').select('nombre').eq('id', c.autorizada_por).maybeSingle() : { data: null };
   const autorizadoPor = (quien as { nombre: string | null } | null)?.nombre ?? null;
   const origen = c.autorizacion_origen ?? null;
@@ -559,7 +563,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
             <section className="tarjeta acciones-cot enviar-wa-proforma" id="enviar-whatsapp">
               <h2>Enviar proforma por WhatsApp</h2>
               <EnviarProformaWhatsApp accion={enviarProformaWhatsApp.bind(null, id)} contactos={contactos} cliente={c.cliente?.razon_social ?? 'el cliente'}
-                codigo={codigoCotizacion(c) ?? ''} resumen={`${dinero(total, c.moneda, 2)}, válida hasta el ${formatoFecha(c.vence_el)}`}
+                codigo={codigoCotizacion(c) ?? ''} resumen={`${dinero(total, c.moneda, 2)}, válida hasta el ${formatoFecha(c.vence_el)}`} entrega={entregaWa}
                 archivo={nombreArchivoProforma(c)} hojas={1 + new Set(lineas.filter((l) => l.ficha).map((l) => l.ficha!.id)).size} />
             </section>
           )}

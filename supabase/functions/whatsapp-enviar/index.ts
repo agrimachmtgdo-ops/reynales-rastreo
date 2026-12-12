@@ -231,7 +231,12 @@ Deno.serve(async (req) => {
     const { data: firmado, error: errFirma } = await servicio.storage.from('comercial').createSignedUrl(d.ruta, 6 * 3600);
     if (errFirma || !firmado?.signedUrl) return fallo('No se pudo leer el PDF de la proforma.', 500);
     const documento = { link: firmado.signedUrl, filename: d.archivo };
+    // D3 · Texto de entrega que arma el panel con las mismas filas que imprime la proforma (texto plano, acotado).
+    const entrega = typeof entrada.entrega === 'string'
+      ? entrada.entrega.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400)
+      : '';
     const texto = `Estimado(a) ${d.contacto}:\nLe enviamos la proforma N.º ${d.codigo} de Industrias Reynales por ${d.total}, válida hasta el ${d.vence}.\n\n`
+      + (entrega ? `${entrega}\n\n` : '')
       + 'Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».';
     let r: { id?: string; error?: string; estado: number };
     let modo: 'interactivo' | 'plantilla';

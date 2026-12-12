@@ -191,3 +191,19 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
     anexoDe,
   };
 }
+
+/**
+ * D3 · Texto de entrega para el mensaje de WhatsApp, tomado de las mismas filas que imprime la proforma:
+ * «Entrega: CFR Buenaventura, Colombia (Incoterms® 2020) · Puerto de embarque: Arica, Chile · Plazo de despacho: Del … al ….»
+ */
+export function textoEntregaMensaje(p: Pick<ContenidoProforma, 'entrega'>): string {
+  const datos = p.entrega.flat();
+  const regla = datos.find((d) => d.titulo === 'Incoterms® 2020');
+  const partes: string[] = [];
+  if (regla?.fuerte) partes.push(`Entrega: ${regla.fuerte} (Incoterms® 2020)`);
+  for (const titulo of ['Puerto de embarque', 'Plazo de despacho']) {
+    const d = datos.find((x) => x.titulo === titulo);
+    if (d?.texto && d.texto !== '—') partes.push(`${titulo}: ${d.texto}`);
+  }
+  return partes.length ? `${partes.join(' · ')}.` : '';
+}
