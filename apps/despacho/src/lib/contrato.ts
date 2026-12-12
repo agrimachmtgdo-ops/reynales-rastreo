@@ -5,7 +5,10 @@ import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion } from '@/lib/cotizaciones';
 import type { cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
 import { fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
+import {
+  cantidadSacos, cargaCorta, documentosEntrega, entregaDocumentosPorRegla, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoLugarCarga,
+  recogeElComprador, textoRiesgo, textoTolerancia,
+} from '@/lib/incoterms';
 
 /**
  * W5a · Contenido del contrato de compraventa armado desde la proforma y la plantilla de cláusulas.
@@ -82,9 +85,17 @@ export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato
   const puerto = esReglaMaritima(c.incoterm) ? lugarCompleto(c.puerto) : '';
   const deLaPlantilla = (plantilla?.clausulas ?? []).filter((x) => sinRecargo(x.texto).trim() !== '');
   const tiene = (t: string) => deLaPlantilla.some((x) => x.titulo.toLowerCase() === t);
+  // E4 · Embarques parciales como en la proforma (I7): la frase fija de la plantilla toma el dato de la cotización.
+  const embarques = textoEmbarquesParciales(c.embarques_parciales, c.embarques_parciales_detalle);
+  const conEmbarques = (t: string) => t.replace(/Embarques parciales permitidos\./i, embarques);
+  const plantillaNombraEmbarques = deLaPlantilla.some((x) => /embarques parciales/i.test(x.texto));
   const textoClausula = (x: { titulo: string; texto: string }) => {
-    const t = llenar(x.texto);
-    return x.titulo.toLowerCase() === 'características' ? t.replace(/Según ficha técnica adjunta\.?/, caracteristicas) : t;
+    const t = conEmbarques(llenar(x.texto));
+    const titulo = x.titulo.toLowerCase();
+    if (titulo === 'características') return t.replace(/Según ficha técnica adjunta\.?/, caracteristicas);
+    // E4 · «Entrega de documentos» según la regla: marítima con B/L; terrestre con CRT y MIC/DTA.
+    if (titulo === 'entrega de documentos') return entregaDocumentosPorRegla(t, c.incoterm, puerto || null);
+    return t;
   };
   const medio = c.medio_pago === 'transferencia'
     ? `${nombreMedio(c.medio_pago)} a la cuenta del vendedor${e.banco ? ` en ${e.banco}` : ''} indicada en la proforma N.º ${codigo}`
@@ -107,10 +118,11 @@ export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato
     { titulo: 'Lugar de carga', texto: textoLugarCarga(c.carga, e) },
     ...(puerto ? [{ titulo: 'Puerto de embarque', texto: puerto }] : []),
     { titulo: 'Plazo de despacho', texto: c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}` },
+    ...(plantillaNombraEmbarques ? [] : [{ titulo: 'Embarques parciales', texto: embarques.replace(/^Embarques parciales:?\s*/, '').replace(/^./, (x) => x.toUpperCase()) }]),
     { titulo: 'Precio y valor', texto: `${porProducto((l) => `${simbolo} ${cifra(l.neto)} por TM${varios ? ` (${simbolo} ${cifra(Math.round(l.subtotal * 100) / 100)})` : ''}`)} · Valor total ${simbolo} ${cifra(total)} (${montoEnLetras(total, c.moneda)})` },
     { titulo: 'Forma y condición de pago', texto: `${medio} · ${pago.principal}${pago.detalle ? ` · ${pago.detalle}` : ''}` },
     { titulo: 'Seguro', texto: seguro },
-    ...(tiene('documentos que se entregan') ? [] : [{ titulo: 'Documentos que se entregan', texto: e.documentos_entrega || DOCUMENTOS_ENTREGA_DEFECTO }]),
+    ...(tiene('documentos que se entregan') ? [] : [{ titulo: 'Documentos que se entregan', texto: documentosEntrega(e.documentos_entrega, c.incoterm) }]),
     ...deLaPlantilla.map((x) => ({ titulo: x.titulo, texto: textoClausula(x) })),
     ...(tiene('firma') ? [] : [CLAUSULA_FIRMA]),
   ];
