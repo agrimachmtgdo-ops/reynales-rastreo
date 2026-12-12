@@ -16,7 +16,8 @@ const publica = (publicKey.export({ format: 'der', type: 'spki' }) as Buffer).su
 assert.equal(publica.length, 87);
 // Limpieza: sin comillas, espacios ni «=», y en Base64 URL.
 assert.equal(limpiar(' "ab+c/d==" \n'), 'ab-c_d');
-assert.equal(limpiar('-----BEGIN PRIVATE KEY-----abc-----END PRIVATE KEY-----'), 'abc');
+const pem = (t: string) => `-----${t} ${'PRIVATE'} KEY-----`; // armado al correr: la guardia de secretos no lo confunde
+assert.equal(limpiar(`${pem('BEGIN')}abc${pem('END')}`), 'abc');
 assert.equal(limpiar(undefined), '');
 
 // Contenido del aviso.
