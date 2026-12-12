@@ -1971,4 +1971,46 @@ echo "→ ida y vuelta de la reversión de F7"
 "${PSQL[@]}" -d "$DB" -f revertir/20270831000100_seguimiento_responsable.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguimiento_campos(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('seguimiento_responsable', 'seguimiento_canal')) and position('F7' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F7"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
+# Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
+# search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
+echo "→ guardia de seguridad (base de prueba)"
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+# Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
+# por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
+DB_SUPABASE="${DB}_como_supabase"
+echo "→ guardia de seguridad (base desde cero con los permisos por defecto de Supabase)"
+"${PSQL[@]}" -d postgres -c "drop database if exists $DB_SUPABASE" -c "create database $DB_SUPABASE"
+"${PSQL[@]}" -d "$DB_SUPABASE" -f tests/00_simular_supabase.sql
+"${PSQL[@]}" -d "$DB_SUPABASE" -c "alter default privileges in schema public grant execute on functions to anon, authenticated, service_role"
+for f in migrations/*.sql; do
+  PGOPTIONS="-c client_min_messages=warning" "${PSQL[@]}" -d "$DB_SUPABASE" -f "$f" > /dev/null \
+    || { echo "FALLÓ: $f no se aplica en una base desde cero (orden de archivos)"; exit 1; }
+done
+"${PSQL[@]}" -d "$DB_SUPABASE" -f tests/900_guardia_seguridad.sql
+echo "→ la guardia detecta cada problema (cada caso debe fallar; no queda nada: se deshace)"
+for caso in \
+  "A|create table public.guardia_sin_rls (id int);" \
+  "B|create function public.guardia_sin_ruta() returns int language sql security definer as 'select 1';" \
+  "C|create function public.guardia_abierta() returns int language sql security definer set search_path = public as 'select 1'; grant execute on function public.guardia_abierta() to anon;" \
+  "D|create function public.guardia_volatil() returns void language sql as 'select'; grant execute on function public.guardia_volatil() to anon;" \
+  "E|create policy guardia_todo on public.misiones for select to anon using (true);" \
+  "E|create policy guardia_todo_sesion on public.misiones for select to authenticated using (true);" \
+  "E|create policy guardia_fotos on storage.objects for insert to authenticated with check (true);" \
+  "A|create view public.guardia_vista as select 1 as x;" \
+  "A|create materialized view public.guardia_materializada as select 1 as x;" \
+  "A|create foreign data wrapper guardia_fdw; create server guardia_srv foreign data wrapper guardia_fdw; create foreign table public.guardia_foranea (x int) server guardia_srv;" \
+  "C|revoke execute on function public.enlace_app_chofer() from public, anon;"; do
+  regla=${caso%%|*}
+  salida=$( { echo "begin;"; echo "${caso#*|}"; echo "\\i tests/900_guardia_seguridad.sql"; echo "rollback;"; } | "${PSQL[@]}" -d "$DB_SUPABASE" 2>&1 ) && { echo "FALLÓ: la guardia no detectó el caso $regla"; exit 1; }
+  grep -q -- "- $regla ·" <<< "$salida" || { echo "FALLÓ: el caso $regla no dio el mensaje esperado:"; echo "$salida"; exit 1; }
+done
+echo "→ la guardia acepta lo que sí es seguro (cada caso debe pasar; se deshace)"
+for caso in \
+  "create view public.guardia_vista_ok with (security_invoker = true) as select 1 as x;" \
+  "create materialized view public.guardia_materializada_ok as select 1 as x; revoke all on public.guardia_materializada_ok from public, anon, authenticated;" \
+  "create policy guardia_con_condicion on public.misiones for select to authenticated using (auth.uid() is not null and false);"; do
+  { echo "begin;"; echo "$caso"; echo "\\i tests/900_guardia_seguridad.sql"; echo "rollback;"; } | "${PSQL[@]}" -d "$DB_SUPABASE" > /dev/null 2>&1 \
+    || { echo "FALLÓ: la guardia marcó un caso seguro: $caso"; exit 1; }
+done
+"${PSQL[@]}" -d postgres -c "drop database if exists $DB_SUPABASE"
 echo "✔ Todas las pruebas pasaron"

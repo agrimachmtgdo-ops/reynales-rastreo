@@ -46,6 +46,15 @@ jobs:
         run: node --experimental-strip-types supabase/functions/wa-analizar/analisis.test.ts
       - name: Borrador de Compradores (F1b)
         run: node --experimental-strip-types supabase/functions/comprador-ia/borrador.test.ts
+      - name: Funciones del servidor · acceso y lógica (Fase 0 · A)
+        run: |
+          for f in alarmas-push calcular-ruta retencion-fotos whatsapp-enviar whatsapp-media whatsapp-webhook; do
+            node --experimental-strip-types "supabase/functions/$f/manejador.test.ts"
+          done
+      - name: Guardia de secretos en el código (Fase 0 · A)
+        run: |
+          node scripts/guardia-secretos.test.mjs
+          node scripts/guardia-secretos.mjs
       - name: Compilar panel de despacho
         run: pnpm build:despacho
         env:
