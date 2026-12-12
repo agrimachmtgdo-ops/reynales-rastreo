@@ -56,6 +56,8 @@ export interface Permisos {
   apruebaAjustesLote: boolean;
   /** Costo del flete: administrador, logística o gerencia (puede_ver_costos en la base). */
   veCostos: boolean;
+  /** Dinero de la estiba (montos, cerrar la semana, anticipos, ajustes y pagos): administrador o gerencia (puede_dinero_estiba en la base). */
+  manejaDineroEstiba: boolean;
   /** Precios y cotizaciones: administrador, gerencia o comercial (puede_ver_precio en la base; el comercial, de sus clientes). */
   vePrecios: boolean;
   /** Autoriza precios bajo el piso: administrador o gerencia. */
@@ -109,6 +111,7 @@ export function permisosDe(valor: unknown): Permisos {
     registraCarga: editaOperacion || tiene('almacen'),
     registraLotes: editaOperacion || tiene('almacen') || tiene('produccion'),
     veCostos: editaOperacion || tiene('gerencia'),
+    manejaDineroEstiba: esAdmin || tiene('gerencia'),
     vePrecios: esAdmin || esComercial || tiene('gerencia'),
     autorizaPrecios: esAdmin || tiene('gerencia'),
     editaPlanta: esAdmin || tiene('gerencia') || tiene('produccion'),

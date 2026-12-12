@@ -112,14 +112,13 @@ test('estadoDe: liquidaciones previas a P2 solo traen pagada_en', () => {
   assert.equal(estadoDe({ estado: 'aprobada', pagada_en: null }), 'aprobada');
 });
 
-test('motivoNoCierra: planta, en curso, sin cuadrilla, sin tarifa y lista para cerrar', () => {
+test('motivoNoCierra: planta, en curso, sin tarifa y lista para cerrar (los camiones sin cuadrilla no traban)', () => {
   const base: CuadrillaLiquidacion = { cuadrilla_id: 'q', nombre: 'Q', jefe: 'J', tipo: 'externa', camiones: 1, unidades: {}, sin_tarifa: false, detalle: [], estado: 'abierta' };
-  assert.match(motivoNoCierra({ ...base, tipo: 'planta' }, true, 0)!, /planta/);
-  assert.match(motivoNoCierra(base, false, 0)!, /no terminó/);
-  assert.match(motivoNoCierra(base, true, 2)!, /2 camiones sin cuadrilla/);
-  assert.match(motivoNoCierra({ ...base, sin_tarifa: true }, true, 0)!, /tarifa/);
-  assert.match(motivoNoCierra({ ...base, estado: 'cerrada' }, true, 0)!, /Ya está cerrada/);
-  assert.equal(motivoNoCierra(base, true, 0), null);
+  assert.match(motivoNoCierra({ ...base, tipo: 'planta' }, true)!, /planta/);
+  assert.match(motivoNoCierra(base, false)!, /no terminó/);
+  assert.match(motivoNoCierra({ ...base, sin_tarifa: true }, true)!, /tarifa/);
+  assert.match(motivoNoCierra({ ...base, estado: 'cerrada' }, true)!, /Ya está cerrada/);
+  assert.equal(motivoNoCierra(base, true), null);
 });
 
 test('resumenSemana cuenta por aprobar, listas para pagar y pagadas (planta fuera)', () => {

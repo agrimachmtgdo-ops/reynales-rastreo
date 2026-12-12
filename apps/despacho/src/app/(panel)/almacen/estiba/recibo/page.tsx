@@ -20,7 +20,7 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
   const { semana, cuadrilla } = pedido;
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
-  if (!permisos.veCostos) notFound();
+  if (!permisos.manejaDineroEstiba) notFound();
   const { error, fila } = await cargarLiquidacionCuadrilla(supabase, semana, cuadrilla);
   if (!error && !fila) notFound();
   if (error || !fila) return <section className="pagina-almacen"><p className="mensaje-error">No se pudo cargar la liquidación: {error}</p></section>;

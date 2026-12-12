@@ -18,7 +18,7 @@ export default async function PaginaPagarEstiba({ searchParams }: { searchParams
   const { semana, cuadrilla } = pedido;
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
-  if (!permisos.veCostos) notFound();
+  if (!permisos.manejaDineroEstiba) notFound();
   const [{ error, fila }, { data: ciData }] = await Promise.all([
     cargarLiquidacionCuadrilla(supabase, semana, cuadrilla),
     supabase.from('pagos_estiba').select('recibio_ci').eq('cuadrilla_id', cuadrilla).not('recibio_ci', 'is', null)

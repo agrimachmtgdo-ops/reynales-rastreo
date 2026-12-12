@@ -38,6 +38,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270822000100_aprobacion_otro_dia_constancia.sql ]] && continue
   [[ "$f" == *20270823000100_enlace_vence_despacho.sql ]] && continue
   [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
+  # Estiba · control y pagos (PR 1): se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270901000100_estiba_control.sql ]] && continue
   [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
   [[ "$f" == *20270826000100_saldo_vence.sql ]] && continue
   [[ "$f" == *20270827000100_documentos_modo.sql ]] && continue
@@ -1971,6 +1973,16 @@ echo "→ ida y vuelta de la reversión de F7"
 "${PSQL[@]}" -d "$DB" -f revertir/20270831000100_seguimiento_responsable.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguimiento_campos(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('seguimiento_responsable', 'seguimiento_canal')) and position('F7' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F7"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
+# Estiba · control y pagos (PR 1): aplicar, probar, revertir (con datos) y reaplicar.
+echo "→ Estiba · control y pagos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270901000100_estiba_control.sql
+"${PSQL[@]}" -d "$DB" -f tests/328_estiba_control.sql
+echo "→ ida y vuelta de la reversión de Estiba · control (se detiene si una cuadrilla cambió de tipo)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270901000100_estiba_control.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cuadrillas_tipo_historial where anterior is not null" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270901000100_estiba_control.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.puede_dinero_estiba()') is null and to_regclass('public.cuadrillas_tipo_historial') is null and position('puede_ver_costos' in pg_get_functiondef('public.cerrar_estiba(date,uuid)'::regprocedure)) > 0 and position('puede_ver_costos' in pg_get_functiondef('public.registrar_pago_estiba(date,uuid,date,text,text,text,text,text,text)'::regprocedure)) > 0 and not exists (select 1 from public.alarma_tipos where tipo like 'estiba_sin%')" | grep -qx t || { echo "FALLÓ: la reversión no dejó la estiba como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270901000100_estiba_control.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

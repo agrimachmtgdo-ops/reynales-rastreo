@@ -59,31 +59,16 @@ export async function cerrarCarga(asignacionId: string, misionId: string, d: Dat
   const precintos = d.precintos.map((p) => ({ numero: p.numero.replace(/\s/g, '').toUpperCase(), posicion: p.posicion })).filter((p) => p.numero);
   if (!precintos.length) return { ok: false, mensaje: 'Escriba el número de precinto.' };
   const supabase = await crearClienteServidor();
-  if (d.sacos) {
-    const { error: e } = await supabase.rpc('registrar_conteo_sacos', {
-      p_asignacion: asignacionId, p_contados: d.sacos.contados, p_rotos: d.sacos.rotos, p_lote_repuesto: d.sacos.loteRepuesto,
-    });
-    if (e) return { ok: false, mensaje: e.message };
-  }
-  if (d.cuadrilla) {
-    const { error: e } = await supabase.rpc('asignar_cuadrilla', { p_asignacion: asignacionId, p_cuadrilla: d.cuadrilla });
-    if (e) return { ok: false, mensaje: e.message };
-  }
-  if (d.relevo !== undefined) {
-    const { error: e } = await supabase.rpc('registrar_relevo_estiba', {
-      p_asignacion: asignacionId, p_cuadrilla: d.relevo?.cuadrilla ?? null, p_sacos: d.relevo?.sacos ?? null, p_hora: d.relevo?.hora ?? null,
-    });
-    if (e) return { ok: false, mensaje: e.message };
-  }
-  if (d.trabajos !== undefined) {
-    const { error: e } = await supabase.rpc('guardar_trabajos_camion', {
-      p_asignacion: asignacionId,
-      p_trabajos: d.trabajos.map((t) => ({ trabajo_id: t.trabajo, cantidad: t.cantidad, cuadrilla_id: t.cuadrilla })),
-    });
-    if (e) return { ok: false, mensaje: e.message };
-  }
-  const { error } = await supabase.rpc('cerrar_carga', {
-    p_asignacion: asignacionId, p_precintos: precintos, p_muestra: d.muestra,
+  // I2: conteo, cuadrilla, relevo, trabajos y precintos en una sola función de la base: se guarda todo o nada.
+  const { error } = await supabase.rpc('cerrar_carga_estiba', {
+    p_asignacion: asignacionId,
+    p_sacos: d.sacos ? { contados: d.sacos.contados, rotos: d.sacos.rotos, lote_repuesto: d.sacos.loteRepuesto } : null,
+    p_cuadrilla: d.cuadrilla ?? null,
+    p_con_relevo: d.relevo !== undefined,
+    p_relevo: d.relevo ? { cuadrilla: d.relevo.cuadrilla, sacos: d.relevo.sacos, hora: d.relevo.hora } : null,
+    p_trabajos: d.trabajos === undefined ? null
+      : d.trabajos.map((t) => ({ trabajo_id: t.trabajo, cantidad: t.cantidad, cuadrilla_id: t.cuadrilla })),
+    p_precintos: precintos, p_muestra: d.muestra,
     p_fotos_precinto: d.fotosPrecinto, p_fotos_carga: d.fotosCarga,
   });
   if (error) return { ok: false, mensaje: error.message };

@@ -86,10 +86,10 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     actual: c.cuadrilla_id,
     relevo: c.cuadrilla_relevo_id ? { cuadrilla: c.cuadrilla_relevo_id, sacos: c.sacos_antes_relevo, hora: c.relevo_en } : null,
     obligatoria: estibaOblData === true,
-    tarifas: permisos.veCostos && tarifasEn ? tarifasEn.presentaciones : null,
+    tarifas: permisos.manejaDineroEstiba && tarifasEn ? tarifasEn.presentaciones : null,
     trabajos: catalogo,
     marcados: marcados.map((m) => ({ trabajo: m.trabajo_id, cantidad: m.cantidad, cuadrilla: m.cuadrilla_id })),
-    precios: permisos.veCostos && tarifasEn ? tarifasEn.trabajos : null,
+    precios: permisos.manejaDineroEstiba && tarifasEn ? tarifasEn.trabajos : null,
     lotes: lotes.map((l) => ({ presentacion: l.presentacion, unidades: l.unidades, kg: Number(l.kg) })),
   };
   const peso = controlPeso({

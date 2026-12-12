@@ -39,7 +39,7 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/programa', texto: 'Programa de envíos', corto: 'Programa', icono: 'programa', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'almacen') },
     { href: '/misiones', texto: 'Misiones', icono: 'misiones', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial') },
     { href: '/almacen', texto: 'Almacén', icono: 'almacen', ver: (p) => todo(p) || tiene(p, 'logistica', 'almacen', 'produccion') },
-    { href: '/almacen/estiba', texto: 'Estiba', icono: 'estiba', nuevoHasta: NUEVO, ver: (p) => p.registraCarga || p.veCostos },
+    { href: '/almacen/estiba', texto: 'Estiba', icono: 'estiba', nuevoHasta: NUEVO, ver: (p) => p.registraCarga || p.manejaDineroEstiba },
     { href: '/misiones/bloqueos', texto: 'Bloqueos de ruta', corto: 'Bloqueos', icono: 'bloqueos', ver: (p) => todo(p) || tiene(p, 'logistica') },
   ] },
   { titulo: 'Planta', enlaces: [
