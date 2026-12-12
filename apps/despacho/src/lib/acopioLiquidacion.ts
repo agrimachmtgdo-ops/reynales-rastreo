@@ -218,7 +218,7 @@ export function calcularLinea(m: MicroloteLiquidar, reglas: ReglasLiquidacion, p
         const ya = juntos.find((j) => j.clase_id === a.clase_id && j.codigo === a.codigo);
         if (ya) ya.kgc += parte; else juntos.push({ ...a, kgc: parte });
       });
-      if (juntos.length === 1 && juntos[0].clase_id === m.clase_id) {
+      if (juntos.length === 1 && juntos[0]!.clase_id === m.clase_id) {
         reclas = 'conforme';
       } else {
         reclas = 'reparto';
@@ -321,10 +321,10 @@ export function calcularLiquidacion(boletas: BoletaLiquidar[], reglas: ReglasLiq
 
 export type EstadoLiquidacion = 'borrador' | 'en_revision' | 'aprobada' | 'anulada';
 export const ESTADOS_LIQUIDACION: Record<EstadoLiquidacion, { texto: string; clase: string }> = {
-  borrador: { texto: 'Borrador', clase: 'amarillo' },
-  en_revision: { texto: 'En revisión', clase: 'azul' },
-  aprobada: { texto: 'Aprobada', clase: 'verde' },
-  anulada: { texto: 'Anulada', clase: 'gris' },
+  borrador: { texto: 'Borrador', clase: 'gris' },
+  en_revision: { texto: 'En revisión', clase: 'oro' },
+  aprobada: { texto: 'Aprobada', clase: '' },
+  anulada: { texto: 'Anulada', clase: 'rojo' },
 };
 export const textoEstadoLiquidacion = (e: string) => ESTADOS_LIQUIDACION[e as EstadoLiquidacion]?.texto ?? e;
 export const claseEstadoLiquidacion = (e: string) => ESTADOS_LIQUIDACION[e as EstadoLiquidacion]?.clase ?? '';
