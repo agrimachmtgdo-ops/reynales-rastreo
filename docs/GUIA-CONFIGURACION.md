@@ -6,6 +6,10 @@ Industrias Reynales (no personal), como recomienda el plan.
 
 Tiempo estimado: 1 a 2 horas la primera vez.
 
+> **¿Va a crear otra base para otra planta o empresa (por ejemplo, la Planta Monteagudo)?** Siga
+> [NUEVA-BASE.md](NUEVA-BASE.md): explica, en orden, cómo armar una base nueva desde cero, qué cuesta al mes y cómo
+> mantener todas las bases con las mismas migraciones.
+
 ---
 
 ## Paso 1. Crear el proyecto en Supabase (base de datos)

@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
-import { NOMBRE_RUBRO, RUBROS, fechaHora, textoGrado } from '@/lib/recepciones';
+import { NOMBRE_RUBRO, RUBROS, fechaHora, placaTexto, textoGrado } from '@/lib/recepciones';
 import {
   baseProveedores, consultaFiltros, dec1, kgEntero, leerFiltros, liquidoDe, pct1, porGrupo, recibida, rubroPrincipal, textoDecision, textoPeriodo,
   toneladas, totales,
@@ -132,7 +132,7 @@ export default async function PaginaProveedoresRecepcion({ searchParams }: { sea
                       return (
                         <tr key={r.id} className={r.anulada_en ? 'rr-anulada' : undefined}>
                           <td><Link href={`/produccion/recepciones/${r.id}`}>{fechaHora(r.fecha)}</Link></td>
-                          <td>{r.placa}{r.guia ? ` · ${r.guia}` : ''}</td>
+                          <td>{placaTexto(r.placa)}{r.guia ? ` · ${r.guia}` : ''}</td>
                           <td className="numero">{ok ? kgEntero(Number(r.neto_kg)) : '0'}</td>
                           <td className="numero">{dec1(Number(r.humedad_pct))}</td>
                           <td className="numero">{r.impurezas_pct == null ? '—' : dec1(Number(r.impurezas_pct))}</td>

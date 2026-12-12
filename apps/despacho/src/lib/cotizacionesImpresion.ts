@@ -2,7 +2,7 @@ import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { COLUMNAS_FICHA, type FichaEspecificacion } from '@/lib/fichas';
 import { enLetras } from '@/lib/estiba';
-import { COLUMNAS_LINEAS, normalizarLineas, precioNeto, type Cotizacion, type LineaCotizacion } from '@/lib/cotizaciones';
+import { COLUMNAS_LINEAS, direccionConCiudad, normalizarLineas, precioNeto, type Cotizacion, type LineaCotizacion } from '@/lib/cotizaciones';
 
 type Supabase = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -73,14 +73,15 @@ export function montoEnLetras(monto: number, moneda: 'USD' | 'BOB'): string {
 /** Cotización con todo lo que necesitan la proforma y el contrato impresos (respeta quién ve precios). */
 export async function cargarCotizacionImpresa(id: string) {
   const supabase = await crearClienteServidor();
-  const base = '*, cliente:clientes(razon_social, nit_ruc, pais, direccion), producto:productos(nombre, nombre_documentos, partida_arancelaria, presentacion), '
+  // Ficha con ciudad (2026-12-12): la ciudad del cliente se lee si la base ya tiene la columna.
+  const base = (conCiudad: boolean) => `*, cliente:clientes(razon_social, nit_ruc, pais, direccion${conCiudad ? ', ciudad' : ''}), producto:productos(nombre, nombre_documentos, partida_arancelaria, presentacion), `
     + 'lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre, ciudad, pais, tipo)';
-  const leer = (conPuerto: boolean) => supabase.from('cotizaciones')
-    .select(conPuerto ? `${base}, puerto:ubicaciones!cotizaciones_puerto_embarque_id_fkey(nombre, ciudad, pais, tipo), carga:ubicaciones!cotizaciones_lugar_carga_id_fkey(nombre, ciudad, pais, tipo)` : base)
+  const leer = (conPuerto: boolean, conCiudad = conPuerto) => supabase.from('cotizaciones')
+    .select(conPuerto ? `${base(conCiudad)}, puerto:ubicaciones!cotizaciones_puerto_embarque_id_fkey(nombre, ciudad, pais, tipo), carga:ubicaciones!cotizaciones_lugar_carga_id_fkey(nombre, ciudad, pais, tipo)` : base(conCiudad))
     .eq('id', id).maybeSingle();
   const [{ data }, lineas, { data: exportadorActual }, { data: feriados }] = await Promise.all([
     // I1 e I6 · Sin las migraciones del puerto de embarque y del lugar de carga, se lee como antes.
-    leer(true).then((r) => (r.error ? leer(false) : r)),
+    leer(true).then((r) => (r.error ? leer(true, false) : r)).then((r) => (r.error ? leer(false, false) : r)),
     cargarLineasCotizacion(supabase, id),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
     // F5 · Para la fecha real de validez del borrador (días hábiles sin feriados).
@@ -88,6 +89,8 @@ export async function cargarCotizacionImpresa(id: string) {
   ]);
   const c = data as CotizacionImpresa | null;
   if (!c) return null;
+  // La proforma y el contrato muestran la dirección del comprador con su ciudad.
+  if (c.cliente) c.cliente = { ...c.cliente, direccion: direccionConCiudad(c.cliente.direccion, (c.cliente as { ciudad?: string | null }).ciudad) };
   return {
     c,
     lineas,

@@ -5,14 +5,14 @@ import { Req } from '@/componentes/Obligatorio';
 import { guardarPlanta, guardarProveedor } from './acciones';
 import { RECEPCION_TIPO } from './secciones';
 
-export interface TipoProveedor { id: string; nombre: string; recepcion: 'soya' | 'aditivo' | 'otro'; orden: number; activo: boolean }
+export interface TipoProveedor { id: string; nombre: string; recepcion: 'materia_prima' | 'aditivo' | 'otro'; orden: number; activo: boolean }
 export interface Proveedor {
   id: string; codigo: string; nombre: string; documento: string | null; zona: string | null; telefono: string | null; correo: string | null;
   activo: boolean; tipos: string[];
 }
 
 const URL = '/catalogos/planta?seccion=proveedores';
-const claseTipo = (t?: TipoProveedor) => (t?.recepcion === 'soya' ? 'verde' : t?.recepcion === 'aditivo' ? 'oro' : 'gris');
+const claseTipo = (t?: TipoProveedor) => (t?.recepcion === 'materia_prima' ? 'verde' : t?.recepcion === 'aditivo' ? 'oro' : 'gris');
 
 /**
  * Catálogos → Planta → Proveedores (diseño Subframe «Proveedores - v1 escritorio»): un solo catálogo
@@ -47,7 +47,7 @@ export default function SeccionProveedores({ proveedores, tipos, edita, sp }: {
       {tiposActivos.map((t) => (
         <label key={t.id} className="opcion-tipo-proveedor">
           <input type="checkbox" name="tipos" value={t.id} defaultChecked={p ? p.tipos.includes(t.id) : filtroTipo === t.id} />
-          <span>{t.nombre}</span><small>{t.recepcion === 'soya' ? 'Soya en grano' : t.recepcion === 'aditivo' ? 'Aditivo' : 'Otro material'}</small>
+          <span>{t.nombre}</span><small>{t.recepcion === 'materia_prima' ? 'Materia prima' : t.recepcion === 'aditivo' ? 'Aditivo' : 'Otro material'}</small>
         </label>
       ))}
       {tiposActivos.length === 0 && <p className="ayuda">Primero agregue un tipo de proveedor.</p>}
