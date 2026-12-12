@@ -169,7 +169,7 @@ function HojaProforma({ datos }: { datos: DatosProforma }) {
       <Text style={s.son}>Son: {montoEnLetras(total, c.moneda)}.</Text>
 
       <View style={s.condiciones}>
-        <Condicion titulo="CONDICIONES DE VENTA">{`${c.incoterm} ${lugar} — Incoterms® 2020. ${textoRiesgo(c.incoterm, lugar, plantaCorta(e))}`}</Condicion>
+        <Condicion titulo="CONDICIONES DE VENTA">{`${c.incoterm} ${lugar} — Incoterms® 2020. ${textoRiesgo(c.incoterm, { lugar, carga: plantaCorta(e), lugarEsPlanta: c.lugar?.tipo === 'fabrica' })}`}</Condicion>
         <Condicion titulo="LUGAR DE CARGA">{lugarCarga(e)}</Condicion>
         <Condicion titulo="PLAZO DE DESPACHO">{`${c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}. Embarques parciales permitidos.`}</Condicion>
         <Condicion titulo="CANTIDAD">{toleranciaLineas(lineas, textoTolerancia)}</Condicion>

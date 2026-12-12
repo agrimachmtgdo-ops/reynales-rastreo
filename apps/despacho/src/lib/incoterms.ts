@@ -1,6 +1,6 @@
 /** Textos de la proforma y el contrato que dependen del Incoterm y del lugar (Incoterms® 2020). */
 
-import { nombrePais } from './paises';
+import { nombrePais } from './paises.ts';
 const GENTILICIO: Record<string, string> = { BO: 'boliviano', PE: 'peruano', CL: 'chileno', AR: 'argentino', BR: 'brasileño', PY: 'paraguayo' };
 
 export const DOCUMENTOS_ENTREGA_DEFECTO =
@@ -27,23 +27,74 @@ export function lugarCompleto(l: { nombre: string; ciudad: string | null; pais: 
   return [l.nombre, ciudad, nombreDelPais].filter(Boolean).join(', ');
 }
 
-/** Quién paga el flete y cuándo pasa el riesgo, en una frase para la proforma y el contrato. */
-export function textoRiesgo(incoterm: string, lugar: string, planta: string): string {
-  const l = lugar || 'el lugar convenido';
-  switch (incoterm.toUpperCase()) {
-    case 'EXW': return `El comprador retira la carga en ${planta}; el riesgo pasa al comprador cuando la carga queda a su disposición en planta.`;
-    case 'FCA': return `El vendedor carga el camión del comprador en ${l}; el riesgo pasa al comprador al terminar la carga.`;
-    case 'CPT': return `El vendedor contrata y paga el flete hasta ${l}; el riesgo pasa al comprador cuando la carga se entrega al transportista en ${planta}.`;
-    case 'CIP': return `El vendedor contrata y paga el flete y el seguro hasta ${l}; el riesgo pasa al comprador cuando la carga se entrega al transportista en ${planta}.`;
-    case 'FAS': return `El vendedor pone la carga al costado del buque en ${l}; ahí pasa el riesgo al comprador.`;
-    case 'FOB': return `El vendedor entrega la carga a bordo del buque en ${l}; ahí pasa el riesgo al comprador.`;
-    case 'CFR': return `El vendedor paga el flete marítimo hasta ${l}; el riesgo pasa al comprador cuando la carga está a bordo en el puerto de embarque.`;
-    case 'CIF': return `El vendedor paga el flete y el seguro marítimo hasta ${l}; el riesgo pasa al comprador cuando la carga está a bordo en el puerto de embarque.`;
-    case 'DAP': return `El vendedor lleva la carga hasta ${l} y asume el riesgo del viaje; el riesgo pasa al comprador al ponerla a su disposición, lista para descargar.`;
-    case 'DPU': return `El vendedor lleva la carga hasta ${l} y la descarga; el riesgo pasa al comprador una vez descargada.`;
-    case 'DDP': return `El vendedor lleva la carga hasta ${l}, con los trámites y derechos de importación pagados; el riesgo pasa al comprador al ponerla a su disposición.`;
+/** Las 11 reglas Incoterms® 2020. */
+export const REGLAS_INCOTERMS = ['EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP', 'FAS', 'FOB', 'CFR', 'CIF'] as const;
+
+/** Reglas solo para transporte marítimo o fluvial: se nombra el puerto de embarque. */
+export const REGLAS_MARITIMAS = ['FAS', 'FOB', 'CFR', 'CIF'];
+export const esReglaMaritima = (incoterm: string) => REGLAS_MARITIMAS.includes(incoterm.toUpperCase());
+
+/** Datos de la frase de entrega y riesgo. */
+export interface DatosRiesgo {
+  /** Lugar nombrado tras el Incoterm («Buenaventura, Colombia»). */
+  lugar: string;
+  /** Dónde carga el vendedor («la planta de Yacuiba»): entrega al primer transportista en CPT y CIP, retiro en EXW. */
+  carga: string;
+  /** Puerto de embarque («Arica, Chile»). En FAS y FOB, si falta, es el mismo lugar nombrado. */
+  puertoEmbarque?: string | null;
+  /** FCA: el lugar nombrado es una planta del vendedor (carga el transporte del comprador). */
+  lugarEsPlanta?: boolean;
+}
+
+/** Quién contrata y paga el transporte principal, quién hace cada despacho y el seguro, según Incoterms® 2020 (ICC). */
+export function resumenIncoterm(incoterm: string): { flete: 'vendedor' | 'comprador'; exportacion: 'vendedor' | 'comprador'; importacion: 'vendedor' | 'comprador'; seguro: string | null } | null {
+  const r = incoterm.toUpperCase();
+  if (!(REGLAS_INCOTERMS as readonly string[]).includes(r)) return null;
+  return {
+    flete: ['CPT', 'CIP', 'DAP', 'DPU', 'DDP', 'CFR', 'CIF'].includes(r) ? 'vendedor' : 'comprador',
+    exportacion: r === 'EXW' ? 'comprador' : 'vendedor',
+    importacion: r === 'DDP' ? 'vendedor' : 'comprador',
+    seguro: r === 'CIF' ? SEGURO_CIF : r === 'CIP' ? SEGURO_CIP : null,
+  };
+}
+
+/** Cobertura mínima de seguro que exige Incoterms® 2020 al vendedor. */
+export const SEGURO_CIF = 'cobertura mínima de las Cláusulas C del Instituto (Institute Cargo Clauses), por el 110 % del valor del contrato';
+export const SEGURO_CIP = 'cobertura de las Cláusulas A del Instituto (Institute Cargo Clauses), por el 110 % del valor del contrato';
+
+const ADUANA: Record<string, string> = {
+  EXW: 'El comprador hace el despacho de exportación y el de importación.',
+  DDP: 'El vendedor hace el despacho de exportación y el de importación.',
+};
+const aduana = (r: string) => ADUANA[r] ?? 'El vendedor hace el despacho de exportación y el comprador el de importación.';
+
+/**
+ * Entrega, transporte principal, paso del riesgo y despachos de aduana, en frases para la proforma y el
+ * contrato (Incoterms® 2020 de la ICC). En FAS, FOB, CFR y CIF nombra el puerto de embarque.
+ */
+export function textoRiesgo(incoterm: string, datos: DatosRiesgo): string {
+  const r = incoterm.toUpperCase();
+  const l = datos.lugar || 'el lugar convenido';
+  const carga = datos.carga || 'el lugar de carga';
+  const puerto = datos.puertoEmbarque || (['FAS', 'FOB'].includes(r) ? datos.lugar : '') || 'el puerto de embarque';
+  let t: string;
+  switch (r) {
+    case 'EXW': t = `El vendedor pone la mercadería a disposición del comprador en ${carga}, sin cargarla en el vehículo que la recoge. El comprador contrata y paga todo el transporte. El riesgo pasa al comprador cuando la mercadería queda a su disposición en ${carga}.`; break;
+    case 'FCA': t = datos.lugarEsPlanta
+      ? `El vendedor entrega la mercadería cargada en el medio de transporte del comprador en ${l}. El comprador contrata y paga el transporte principal. El riesgo pasa al comprador cuando termina la carga en ${l}.`
+      : `El vendedor lleva la mercadería en su propio vehículo hasta ${l} y la pone a disposición del transportista designado por el comprador, lista para descargar. El comprador contrata y paga el transporte principal desde ${l}. El riesgo pasa al comprador en ese momento.`; break;
+    case 'CPT': t = `El vendedor contrata y paga el transporte hasta ${l}. El riesgo pasa al comprador cuando el vendedor entrega la mercadería al primer transportista en ${carga}.`; break;
+    case 'CIP': t = `El vendedor contrata y paga el transporte hasta ${l} y un seguro a favor del comprador con ${SEGURO_CIP}. El riesgo pasa al comprador cuando el vendedor entrega la mercadería al primer transportista en ${carga}.`; break;
+    case 'DAP': t = `El vendedor contrata y paga el transporte hasta ${l}. El riesgo pasa al comprador cuando la mercadería queda a su disposición en ${l}, sobre el medio de transporte de llegada y lista para descargar; la descarga es del comprador.`; break;
+    case 'DPU': t = `El vendedor contrata y paga el transporte hasta ${l} y descarga allí la mercadería. El riesgo pasa al comprador cuando la mercadería, ya descargada, queda a su disposición en ${l}.`; break;
+    case 'DDP': t = `El vendedor contrata y paga el transporte hasta ${l} y paga los derechos e impuestos de importación. El riesgo pasa al comprador cuando la mercadería queda a su disposición en ${l}, sobre el medio de transporte de llegada y lista para descargar; la descarga es del comprador.`; break;
+    case 'FAS': t = `El vendedor entrega la mercadería al costado del buque designado por el comprador en ${puerto}. El comprador contrata y paga el flete marítimo. El riesgo pasa al comprador cuando la mercadería queda al costado del buque en ${puerto}.`; break;
+    case 'FOB': t = `El vendedor entrega la mercadería a bordo del buque designado por el comprador en ${puerto}. El comprador contrata y paga el flete marítimo. El riesgo pasa al comprador cuando la mercadería queda a bordo en ${puerto}.`; break;
+    case 'CFR': t = `El vendedor entrega la mercadería a bordo del buque en ${puerto}, y contrata y paga el flete marítimo hasta ${l}. El riesgo pasa al comprador cuando la mercadería queda a bordo en ${puerto}.`; break;
+    case 'CIF': t = `El vendedor entrega la mercadería a bordo del buque en ${puerto}, y contrata y paga el flete marítimo hasta ${l} y un seguro a favor del comprador con ${SEGURO_CIF}. El riesgo pasa al comprador cuando la mercadería queda a bordo en ${puerto}.`; break;
     default: return '';
   }
+  return `${t} ${aduana(r)}`;
 }
 
 /** «Cantidad exacta, sin tolerancia» o «± 5 % sobre la cantidad, a precio de contrato». */
