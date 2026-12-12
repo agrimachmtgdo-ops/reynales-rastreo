@@ -99,11 +99,10 @@ test('O3 · validez cortada por el fin del despacho: lo dice en vez de «N días
   const datos = cotizacion('CFR');
   const cortada = { ...datos, c: { ...datos.c, despacho_hasta: '2026-12-15', vence_el: '2026-12-15' } } as Datos;
   const p = contenidoProforma(cortada);
-  const validez = p.pago.flat().find((d) => d.titulo === 'Validez de la oferta');
-  assert.equal(validez?.texto, 'Hasta el 15/12/2026 (fin del plazo de despacho)');
+  assert.equal(p.validez, 'Hasta el 15/12/2026 (fin del plazo de despacho)');
   assert.equal(p.clave[2]!.detalle, 'Fin del plazo de despacho');
   const normal = contenidoProforma(datos);
-  assert.equal(normal.pago.flat().find((d) => d.titulo === 'Validez de la oferta')?.texto, 'Hasta el 16/12/2026');
+  assert.equal(normal.validez, 'Hasta el 16/12/2026');
   assert.match(normal.clave[2]!.detalle ?? '', /^Despacho /);
 });
 
@@ -120,14 +119,66 @@ test('D3 · el mensaje de WhatsApp usa el mismo texto de entrega que la proforma
 
 test('E9 · el mensaje de WhatsApp lleva productos, toneladas, Incoterm y lugar, puerto de embarque y plazo', () => {
   const cfr = detalleMensajeProforma(contenidoProforma(cotizacion('CFR')));
-  assert.equal(cfr.length, 4);
+  assert.equal(cfr.length, 5);
   assert.match(cfr[0]!, /^Productos: .*Soya en grano calidad C-1, 250,00 TM; .*Harina integral de soya, 125,50 TM \(total 375,50 TM\)$/);
   assert.match(cfr[1]!, /^Entrega: CFR Buenaventura.* \(Incoterms® 2020\)$/);
   assert.equal(cfr[2], 'Puerto de embarque: Arica, Chile');
   assert.equal(cfr[3], 'Plazo de despacho: Del 15/12/2026 al 15/01/2027');
+  assert.match(cfr[4]!, /^Pago: 30 % de anticipo \(USD [\d.,]+\) por transferencia bancaria\. Saldo 70 % /);
   const fca = detalleMensajeProforma(contenidoProforma(cotizacion('FCA')));
   assert.ok(!fca.some((l) => l.startsWith('Puerto de embarque')), 'FCA sin puerto de embarque');
   const uno = cotizacion('FCA');
   const soloUna = { ...uno, lineas: uno.lineas.slice(0, 1), toneladas: 250 } as typeof uno;
   assert.match(detalleMensajeProforma(contenidoProforma(soloUna))[0]!, /^Producto: .*, 250,00 TM$/);
+});
+
+/** F5 · Ejemplo del encargo (144/26): USD 23.690, 40 % de anticipo antes del despacho y saldo contra copias electrónicas. */
+function proforma144(): Datos {
+  const base = cotizacion('FCA');
+  const l = linea(1, 'Harina integral de soya', 50, 473.8);
+  return {
+    ...base,
+    c: {
+      ...base.c, numero: 144, anticipo_pct: 40, saldo_dias: null, saldo_vence: 'contra_documentos', documentos_modo: 'copias_electronicas',
+      anticipo_vence: 'antes_despacho', anticipo_medio: null, saldo_medio: null,
+    },
+    lineas: [l], total: l.subtotal, toneladas: 50,
+  } as unknown as Datos;
+}
+
+test('F5 · 144/26: anticipo y saldo en filas separadas con el texto del encargo', () => {
+  const p = contenidoProforma(proforma144());
+  const pago = p.pago.flat();
+  assert.equal(pago.find((d) => d.titulo === 'Anticipo')?.texto, '40 % de anticipo (USD 9.476,00) por transferencia bancaria, antes del despacho.');
+  assert.equal(pago.find((d) => d.titulo === 'Saldo')?.texto, 'Saldo 60 % (USD 14.214,00) por transferencia bancaria, contra entrega de copias electrónicas de los documentos de embarque.');
+  assert.equal(p.pagoTexto, '40 % de anticipo (USD 9.476,00) por transferencia bancaria, antes del despacho. Saldo 60 % (USD 14.214,00) por transferencia bancaria, contra entrega de copias electrónicas de los documentos de embarque.');
+  assert.ok(!pago.some((d) => d.titulo === 'Términos de pago'), 'con anticipo y saldo no hay fila única');
+});
+
+test('F5 · 144/26 ocupa una sola hoja carta', async () => {
+  assert.equal(hojas(await pdfProforma(proforma144())), 1);
+});
+
+test('F5 · otros términos: una sola fila «Términos de pago»', () => {
+  const datos = proforma144();
+  const p = contenidoProforma({ ...datos, c: { ...datos.c, terminos_pago: 'credito', saldo_vence: 'dias_desde', saldo_dias: 30, saldo_desde: 'factura' } } as Datos);
+  const pago = p.pago.flat();
+  assert.deepEqual(pago.map((d) => d.titulo).filter((t) => t !== 'Retraso en el recojo'), ['Términos de pago']);
+  assert.equal(pago[0]!.texto, 'Crédito (USD 23.690,00) por transferencia bancaria, a 30 días desde la fecha de factura.');
+});
+
+test('F5 · el recargo por retraso solo sale con EXW o FCA', () => {
+  const fca = contenidoProforma(proforma144()).pago.flat();
+  assert.ok(fca.some((d) => d.titulo === 'Retraso en el recojo'), 'FCA: el comprador recoge');
+  const cfr = contenidoProforma(cotizacion('CFR')).pago.flat();
+  assert.ok(!cfr.some((d) => d.titulo === 'Retraso en el recojo'), 'CFR: sin recargo');
+});
+
+test('F5 · borrador: la validez muestra la fecha real (días hábiles sin feriados, hasta el fin del despacho)', () => {
+  const datos = cotizacion('FCA');
+  // Viernes 11/12/2026 + 2 días hábiles = martes 15/12/2026; con feriado el lunes 14, miércoles 16/12/2026.
+  const borrador = { ...datos, c: { ...datos.c, emitida_en: null, vence_el: null, numero: null }, feriados: ['2026-12-14'] } as unknown as Datos;
+  const p = contenidoProforma(borrador, '2026-12-11T15:00:00Z');
+  assert.equal(p.clave[2]!.valor, '16/12/2026');
+  assert.equal(p.validez, 'Hasta el 16/12/2026, si se emite hoy');
 });

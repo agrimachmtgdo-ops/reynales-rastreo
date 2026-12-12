@@ -2,13 +2,14 @@
 import { lugarCorto, lugarCumple, opcionParaLugar, type OpcionLugar } from '@/lib/lugarPedido';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition, type FormEvent } from 'react';
+import { useState, useTransition, type FormEvent } from 'react';
 import { Req } from './Obligatorio';
 import { useConfirmar } from './Confirmar';
 import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/app/(panel)/pedidos/cotizaciones/acciones';
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
-import { dinero, MEDIOS_PAGO_COMERCIAL, SALDO_DESDE, saldoConDias, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
+import type { TerminosPago as TerminosPagoId } from '@/lib/comercial';
+import { ANTICIPO_DESDE, ANTICIPO_VENCE, calendarioCobro, CANALES_SEGUIMIENTO, condicionesPago, dinero, LC_PLAZO, seguimientoSugerido, DOCUMENTOS_MODO, fechaCorta as fechaIso, MEDIOS_PAGO_COMERCIAL, opcionesSaldoVence, partesPago, pideDocumentosModo, SALDO_DESDE, saldoVence, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
 import { esReglaMaritima, SEGURO_CIF, SEGURO_CIP, seguroFijo } from '@/lib/incoterms';
 import { ayudaIncoterm, direccionSinCiudad, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
@@ -16,6 +17,13 @@ export interface ProductoCotizable { id: string; nombre: string; codigo: string 
 export interface PrecioReferencia { precio_lista: number | null; precio_piso: number | null; incoterm: string | null; lugar_id?: string | null; vigente_hasta?: string | null }
 interface Opcion { id: string; nombre: string }
 interface ClienteCotizable extends Opcion { contacto?: string | null; direccion?: string | null }
+/** F8 · Contacto de la lista del cliente; solo quien puede aprobar recibe el botón «Acepto». */
+export interface ContactoCotizable { id: string; cliente_id: string; nombre: string; cargo: string | null; puede_aprobar: boolean | null }
+/** F8 · Opción del contacto escrito antes (no está en la lista del cliente). */
+const ESCRITO = 'escrito';
+/** Campos de la sección Pago: van juntos en «Antes de emitir». */
+const CAMPOS_PAGO = ['terminos_pago', 'anticipo_pct', 'anticipo_vence', 'anticipo_plazo_dias', 'anticipo_desde', 'anticipo_fecha', 'saldo_vence', 'saldo_dias',
+  'saldo_desde', 'saldo_fecha', 'documentos_modo', 'lc_plazo', 'lc_dias', 'lc_banco_emisor', 'lc_banco_confirmador', 'lc_apertura_hasta', 'medio_pago'];
 interface ErrorForm { campo: string; mensaje: string }
 
 const FRECUENTES = ['CPT', 'FCA', 'FOB'];
@@ -27,6 +35,9 @@ const num = (v: string) => {
   const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
   return Number.isFinite(n) ? n : null;
 };
+/** Fecha y hora de La Paz (UTC−4, sin horario de verano) para un campo datetime-local, y de vuelta. */
+const aLocal = (iso: string) => new Date(new Date(iso).getTime() - 4 * 3600 * 1000).toISOString().slice(0, 16);
+const deLocal = (local: string) => new Date(`${local}:00-04:00`).toISOString();
 const aTexto = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
 const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 const kgEnvase = (envase: string | null | undefined) => {
@@ -35,8 +46,10 @@ const kgEnvase = (envase: string | null | undefined) => {
 };
 
 type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'frontera_salida_id' | 'lugar_carga_id' | 'embarques_parciales' | 'embarques_parciales_detalle' | 'despacho_desde'
-  | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'saldo_desde' | 'medio_pago' | 'seguro'
-  | 'recargo_pct_semana' | 'recargo_tope_pct' | 'validez_dias' | 'proximo_seguimiento' | 'nota_interna';
+  | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'saldo_desde' | 'saldo_vence' | 'saldo_fecha' | 'documentos_modo'
+  | 'anticipo_vence' | 'anticipo_plazo_dias' | 'anticipo_desde' | 'anticipo_fecha' | 'anticipo_medio' | 'saldo_medio' | 'medio_pago' | 'seguro'
+  | 'recargo_pct_semana' | 'recargo_tope_pct' | 'validez_dias' | 'proximo_seguimiento' | 'nota_interna'
+  | 'contacto_id' | 'lc_plazo' | 'lc_dias' | 'lc_banco_emisor' | 'lc_banco_confirmador' | 'lc_apertura_hasta' | 'seguimiento_responsable' | 'seguimiento_canal';
 
 interface LineaForm {
   clave: number;
@@ -56,6 +69,7 @@ const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, producto_id: '',
  */
 export default function FormularioCotizacion({
   id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, conversacion = null,
+  contactos = [], equipo = [], usuarioActual = null,
   lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null, fronteraInicial = null, cargaInicial = null, parcialesInicial = null, reglaMantenidaPara = null, reglaMantenidaPor = null,
 }: {
   id: string | null;
@@ -89,9 +103,28 @@ export default function FormularioCotizacion({
   feriados: string[];
   /** Corrección 1: la conversación de WhatsApp de la que sale («Cotizar con estos datos»). */
   conversacion?: string | null;
+  /** F8 · Contactos de los clientes (se elige de la lista). */
+  contactos?: ContactoCotizable[];
+  /** F7 · Equipo para el responsable del seguimiento y el usuario que llena el formulario. */
+  equipo?: Opcion[];
+  usuarioActual?: string | null;
 }) {
   const router = useRouter();
   const incotermInicial = inicial?.incoterm ?? 'FCA';
+  // F8 · Contacto: el guardado; si no, el de la lista con el mismo nombre; si no, el escrito antes.
+  const contactosDe = (cliente: string) => contactos.filter((k) => k.cliente_id === cliente);
+  const contactoPorNombre = (cliente: string, nombre: string | null | undefined) => {
+    const t = (nombre ?? '').trim().toLowerCase();
+    const hallados = t ? contactosDe(cliente).filter((k) => k.nombre.toLowerCase() === t || k.nombre.toLowerCase().startsWith(`${t} `)) : [];
+    return hallados.length === 1 ? hallados[0]!.id : '';
+  };
+  const contactoInicial = inicial?.cliente_id
+    ? (inicial.contacto_id && contactos.some((k) => k.id === inicial.contacto_id) ? inicial.contacto_id : contactoPorNombre(inicial.cliente_id, inicial.contacto))
+      || (inicial.contacto?.trim() ? ESCRITO : '')
+    : '';
+  // F7 · Sin fecha de seguimiento se sugiere el siguiente día hábil a las 10:00, por WhatsApp, a cargo del comercial; queda «Sugerido» hasta confirmarlo.
+  const comercialInicial = (inicial as { comercial_id?: string | null } | undefined)?.comercial_id ?? null;
+  const [sugerido, setSugerido] = useState(!inicial?.proximo_seguimiento);
   const [d, setD] = useState<Record<Campos, string>>({
     cliente_id: inicial?.cliente_id ?? '',
     contacto: inicial?.contacto ?? '',
@@ -110,13 +143,31 @@ export default function FormularioCotizacion({
     anticipo_pct: aTexto(inicial?.anticipo_pct),
     saldo_dias: inicial?.saldo_dias != null ? String(inicial.saldo_dias) : '',
     saldo_desde: inicial?.saldo_desde ?? '',
+    anticipo_vence: inicial?.anticipo_vence ?? '',
+    anticipo_plazo_dias: inicial?.anticipo_plazo_dias != null ? String(inicial.anticipo_plazo_dias) : '',
+    anticipo_desde: inicial?.anticipo_desde ?? 'firma_contrato',
+    anticipo_fecha: inicial?.anticipo_fecha ?? '',
+    anticipo_medio: inicial?.anticipo_medio ?? '',
+    saldo_medio: inicial?.saldo_medio ?? '',
+    // F1 · Datos anteriores (sin saldo_vence) se leen por los días: 0 → antes de cargar; más de 0 → a días.
+    saldo_vence: inicial?.terminos_pago ? saldoVence({ terminos_pago: inicial.terminos_pago, saldo_dias: inicial.saldo_dias, saldo_vence: inicial.saldo_vence }) ?? '' : '',
+    saldo_fecha: inicial?.saldo_fecha ?? '',
+    documentos_modo: inicial?.documentos_modo ?? '',
     medio_pago: inicial?.medio_pago ?? 'transferencia',
     seguro: inicial?.seguro ?? 'comprador',
     recargo_pct_semana: aTexto(inicial?.recargo_pct_semana ?? recargo.pct_semana),
     recargo_tope_pct: aTexto(inicial?.recargo_tope_pct ?? recargo.tope_pct),
     validez_dias: String(inicial?.validez_dias ?? validez),
-    proximo_seguimiento: inicial?.proximo_seguimiento ? inicial.proximo_seguimiento.slice(0, 16) : '',
+    proximo_seguimiento: inicial?.proximo_seguimiento ? aLocal(inicial.proximo_seguimiento) : seguimientoSugerido(hoyLaPaz(), feriados),
     nota_interna: inicial?.nota_interna ?? '',
+    contacto_id: contactoInicial,
+    lc_plazo: inicial?.lc_plazo ?? '',
+    lc_dias: inicial?.lc_dias != null ? String(inicial.lc_dias) : '',
+    lc_banco_emisor: inicial?.lc_banco_emisor ?? '',
+    lc_banco_confirmador: inicial?.lc_banco_confirmador ?? '',
+    lc_apertura_hasta: inicial?.lc_apertura_hasta ?? '',
+    seguimiento_responsable: inicial?.seguimiento_responsable ?? comercialInicial ?? usuarioActual ?? '',
+    seguimiento_canal: inicial?.seguimiento_canal ?? 'whatsapp',
   });
   const [lineas, setLineas] = useState<LineaForm[]>(() => lineasIniciales.length
     ? lineasIniciales.map((l) => ({
@@ -133,15 +184,27 @@ export default function FormularioCotizacion({
   const [mantener, setMantener] = useState<{ para: string; quien: string | null } | null>(mantenidoPara ? { para: mantenidoPara, quien: mantenidoPor } : null);
   // I4 · «Mantener» una regla marítima con carga en el interior: vale para la regla y el lugar de carga en que se decidió.
   const [reglaMantener, setReglaMantener] = useState<{ para: string; quien: string | null } | null>(reglaMantenidaPara ? { para: reglaMantenidaPara, quien: reglaMantenidaPor } : null);
-  const resumen = useRef<HTMLDivElement>(null);
-
-  const cambiar = (k: Campos, v: string) => setD((x) => ({ ...x, [k]: v }));
+  const cambiar = (k: Campos, v: string) => setD((x) => {
+    const n = { ...x, [k]: v };
+    // F4 · La carta de crédito es a la vez forma y medio de pago; al dejarla vuelve la transferencia.
+    if (k === 'terminos_pago' && v === 'carta_credito') n.medio_pago = 'carta_credito';
+    if (k === 'terminos_pago' && v !== 'carta_credito' && x.terminos_pago === 'carta_credito' && n.medio_pago === 'carta_credito') n.medio_pago = 'transferencia';
+    // F1 · Con crédito solo valen «a días» y «fecha fija»: si la opción elegida ya no vale, se vacía.
+    if (k === 'terminos_pago' && n.saldo_vence && !opcionesSaldoVence(v).some((o) => o.id === n.saldo_vence)) n.saldo_vence = '';
+    return n;
+  });
   const cambiarLinea = (i: number, cambio: Partial<LineaForm>) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, ...cambio } : l)));
+  // F8 · Al elegir el cliente se propone el contacto que puede aprobar (o el primero de su lista).
   const elegirCliente = (v: string) => {
-    const c = clientes.find((x) => x.id === v);
-    // El contacto se toma del cliente si todavía no se escribió otro.
-    setD((x) => ({ ...x, cliente_id: v, contacto: !x.contacto.trim() || clientes.some((y) => y.contacto === x.contacto) ? (c?.contacto ?? '') : x.contacto }));
+    const lista = contactosDe(v);
+    const k = lista.find((x) => x.puede_aprobar) ?? lista[0];
+    setD((x) => ({ ...x, cliente_id: v, contacto_id: k?.id ?? '', contacto: k?.nombre ?? '' }));
   };
+  const elegirContacto = (v: string) => setD((x) => ({
+    ...x, contacto_id: v, contacto: v === ESCRITO ? x.contacto : contactos.find((k) => k.id === v)?.nombre ?? '',
+  }));
+  // F7 · Cambiar fecha, responsable o canal confirma el seguimiento.
+  const cambiarSeguimiento = (k: Campos, v: string) => { setSugerido(false); cambiar(k, v); };
   const esPlanta = (id: string) => !!id && lugares.find((l) => l.id === id)?.tipo === 'fabrica';
   // EXW y FCA: el lugar de entrega es la planta de carga (si se carga en una planta); al dejar esas reglas, se vacía.
   const elegirIncoterm = (v: string) => setD((x) => {
@@ -236,7 +299,7 @@ export default function FormularioCotizacion({
       });
     });
     if (!d.lugar_carga_id) e.push({ campo: 'lugar_carga_id', mensaje: 'Elija el lugar de carga (la planta o el lugar donde se carga).' });
-    if (!d.lugar_id) e.push({ campo: 'lugar_id', mensaje: 'Elija el lugar de entrega.' });
+    if (!d.lugar_id) e.push({ campo: 'lugar_id', mensaje: maritima ? 'Elija el puerto de destino.' : 'Elija el lugar de entrega.' });
     if (maritima && !d.puerto_embarque_id) e.push({ campo: 'puerto_embarque_id', mensaje: `En ${d.incoterm} elija el puerto de embarque (por ejemplo, Arica).` });
     if (!d.despacho_hasta) e.push({ campo: 'despacho_hasta', mensaje: 'Anote hasta qué fecha se despacha.' });
     if (d.despacho_desde && d.despacho_hasta && d.despacho_desde > d.despacho_hasta) e.push({ campo: 'despacho_desde', mensaje: '«Desde» no puede ser posterior a «Hasta».' });
@@ -246,26 +309,87 @@ export default function FormularioCotizacion({
     if (d.terminos_pago === 'anticipo_y_saldo') {
       const a = num(d.anticipo_pct);
       if (a == null || a <= 0 || a >= 100) e.push({ campo: 'anticipo_pct', mensaje: 'El anticipo va entre 1 % y 99 %.' });
-      if (d.saldo_dias === '') e.push({ campo: 'saldo_dias', mensaje: 'Anote en cuántos días se paga el saldo (0 = antes de cada embarque).' });
+      // F3 · El anticipo dice hasta cuándo se paga.
+      if (!d.anticipo_vence) e.push({ campo: 'anticipo_vence', mensaje: 'Elija cuándo se paga el anticipo.' });
+      if (d.anticipo_vence === 'dias_desde') {
+        const n = num(d.anticipo_plazo_dias);
+        if (n == null || !Number.isInteger(n) || n < 1 || n > 90) e.push({ campo: 'anticipo_plazo_dias', mensaje: 'Anote en cuántos días hábiles se paga el anticipo (1 a 90).' });
+        if (!d.anticipo_desde) e.push({ campo: 'anticipo_desde', mensaje: 'Elija desde cuándo corre el plazo del anticipo.' });
+      }
+      if (d.anticipo_vence === 'fecha') {
+        if (!d.anticipo_fecha) e.push({ campo: 'anticipo_fecha', mensaje: 'Anote la fecha en que se paga el anticipo.' });
+        else if (d.anticipo_fecha < hoy) e.push({ campo: 'anticipo_fecha', mensaje: 'La fecha del anticipo no puede ser anterior a hoy.' });
+      }
     }
-    if (d.terminos_pago === 'credito' && !((num(d.saldo_dias) ?? 0) > 0)) e.push({ campo: 'saldo_dias', mensaje: 'Con crédito, anote el plazo en días.' });
+    // F1 · ¿Cuándo paga el saldo?
+    if (d.terminos_pago === 'anticipo_y_saldo' || d.terminos_pago === 'credito') {
+      if (!d.saldo_vence) e.push({ campo: 'saldo_vence', mensaje: 'Elija cuándo se paga el saldo.' });
+      if (d.saldo_vence === 'dias_desde') {
+        const dias = num(d.saldo_dias);
+        if (dias == null || dias < 1 || dias > 365 || !Number.isInteger(dias)) e.push({ campo: 'saldo_dias', mensaje: 'Anote en cuántos días se paga el saldo (1 a 365).' });
+        if (!d.saldo_desde) e.push({ campo: 'saldo_desde', mensaje: 'Elija desde cuándo corren los días del saldo.' });
+      }
+      if (d.saldo_vence === 'fecha') {
+        if (!d.saldo_fecha) e.push({ campo: 'saldo_fecha', mensaje: 'Anote la fecha en que se paga el saldo.' });
+        else if (d.saldo_fecha < hoy) e.push({ campo: 'saldo_fecha', mensaje: 'La fecha del saldo no puede ser anterior a hoy.' });
+      }
+    }
+    // F4 · Carta de crédito: a la vista o a días, banco emisor y fecha límite para abrirla.
+    if (d.terminos_pago === 'carta_credito') {
+      if (!d.lc_plazo) e.push({ campo: 'lc_plazo', mensaje: 'Elija si la carta de crédito es a la vista o a días.' });
+      if (d.lc_plazo === 'dias') {
+        const n = num(d.lc_dias);
+        if (n == null || !Number.isInteger(n) || n < 1 || n > 360) e.push({ campo: 'lc_dias', mensaje: 'Anote a cuántos días es la carta de crédito (1 a 360).' });
+      }
+      if (d.lc_banco_emisor.trim().length < 2) e.push({ campo: 'lc_banco_emisor', mensaje: 'Anote el banco emisor de la carta de crédito.' });
+      if (d.lc_banco_confirmador.trim() && d.lc_banco_confirmador.trim().length < 2) e.push({ campo: 'lc_banco_confirmador', mensaje: 'Revise el banco confirmador o déjelo vacío.' });
+      if (!d.lc_apertura_hasta) e.push({ campo: 'lc_apertura_hasta', mensaje: 'Anote hasta qué fecha el comprador abre la carta de crédito.' });
+      else if (d.lc_apertura_hasta < hoy) e.push({ campo: 'lc_apertura_hasta', mensaje: 'La fecha para abrir la carta de crédito no puede ser anterior a hoy.' });
+    }
+    const vd = num(d.validez_dias);
+    if (vd == null || !Number.isInteger(vd) || vd < 1 || vd > 30) e.push({ campo: 'validez_dias', mensaje: 'Anote la validez en días hábiles (1 a 30).' });
+    // F7 · Con fecha de seguimiento, quién lo hace y por dónde.
+    if (d.proximo_seguimiento && !sugerido) {
+      if (!d.seguimiento_responsable) e.push({ campo: 'seguimiento_responsable', mensaje: 'Elija quién hace el seguimiento.' });
+      if (!d.seguimiento_canal) e.push({ campo: 'seguimiento_canal', mensaje: 'Elija el canal del seguimiento.' });
+    }
+    // F2 · Contra documentos: hay que decir cómo llegan los documentos.
+    if ((d.terminos_pago === 'contra_documentos' || (d.terminos_pago === 'anticipo_y_saldo' && d.saldo_vence === 'contra_documentos')) && !d.documentos_modo) e.push({ campo: 'documentos_modo', mensaje: 'Elija cómo recibe el cliente los documentos.' });
     return e;
   }
+
+  // F8 · «Antes de emitir»: la lista se calcula en vivo; los errores junto a cada campo aparecen al intentar guardar o emitir.
+  const erroresVivos = validar();
+  const contactoElegido = contactos.find((k) => k.id === d.contacto_id && k.cliente_id === d.cliente_id);
+  // Nacida de un chat: quien escribió pasa a la lista del cliente al guardar.
+  const contactoListo = !!contactoElegido || (!!conversacion && d.contacto_id === ESCRITO && !!d.contacto.trim());
+  const pagoErr = erroresVivos.find((x) => CAMPOS_PAGO.includes(x.campo));
+  const validezErr = erroresVivos.find((x) => x.campo === 'validez_dias');
+  const seguimientoErr = erroresVivos.find((x) => x.campo.startsWith('seguimiento'));
+  const listaEmitir = [
+    { clave: 'pago', titulo: 'Datos de pago para la proforma y el contrato', ok: !pagoErr, falta: pagoErr?.mensaje, ir: pagoErr?.campo ?? 'terminos_pago', donde: 'Ir a Pago' },
+    { clave: 'contacto', titulo: 'Contacto del cliente', ok: contactoListo, falta: 'Elija el contacto de la lista del cliente.', ir: 'contacto_id', donde: 'Ir a Cliente' },
+    { clave: 'validez', titulo: 'Fecha de validez', ok: !validezErr, falta: validezErr?.mensaje, ir: 'validez_dias', donde: 'Ir a Validez' },
+    { clave: 'seguimiento', titulo: 'Próximo seguimiento', ok: !sugerido && !seguimientoErr, falta: sugerido ? 'Confirme el seguimiento sugerido o cámbielo.' : seguimientoErr?.mensaje,
+      ir: seguimientoErr?.campo ?? 'proximo_seguimiento', donde: 'Ir a Seguimiento' },
+  ];
+  const otrosErrores = erroresVivos.filter((x) => !CAMPOS_PAGO.includes(x.campo) && x.campo !== 'validez_dias' && !x.campo.startsWith('seguimiento'));
+  const listos = listaEmitir.filter((x) => x.ok).length;
+  const faltanEmitir = listaEmitir.length - listos + otrosErrores.length + (faltaTc ? 1 : 0);
+  const irA = (campo: string) => { const el = document.getElementById(campo); el?.scrollIntoView({ block: 'center' }); el?.focus(); };
 
   const { pedir, dialogo } = useConfirmar();
   async function enviar(emitir: boolean) {
     setMensaje(null);
     const e = validar();
     if (emitir && faltaTc) e.push({ campo: 'moneda', mensaje: MENSAJE_SIN_TC });
+    if (emitir && !contactoListo) e.push({ campo: 'contacto_id', mensaje: 'Elija el contacto de la lista del cliente.' });
+    if (emitir && sugerido) e.push({ campo: 'proximo_seguimiento', mensaje: 'Confirme el seguimiento sugerido o cámbielo.' });
     setErrores(e);
-    if (e.length) { setTimeout(() => resumen.current?.focus(), 0); return; }
-    // O2 · Sin fecha de referencia del saldo: avisa antes de emitir (no bloquea).
-    const conSaldo = saldoConDias(d.terminos_pago, num(d.saldo_dias));
-    if (emitir && conSaldo && !d.saldo_desde && !(await pedir({
-      titulo: '¿Emitir sin decir desde cuándo corre el saldo?',
-      texto: `La proforma dirá «${d.terminos_pago === 'credito' ? `A ${num(d.saldo_dias)} días` : `Saldo a ${num(d.saldo_dias)} días`}» sin fecha de referencia (factura, B/L o documento de transporte, o llegada a destino).`,
-      accion: 'Emitir igual',
-    })).ok) { document.getElementById('saldo_desde')?.focus(); return; }
+    if (e.length) { setTimeout(() => irA(e[0]!.campo), 0); return; }
+    // F1 · «Desde cuándo» ya es obligatorio con «a días» (antes era un aviso al emitir).
+    const conSaldo = d.terminos_pago === 'anticipo_y_saldo' || d.terminos_pago === 'credito';
+    const vence = conSaldo ? d.saldo_vence : '';
     // D1 · Avisos antes de emitir (no bloquean): la dirección del cliente sin ciudad deja incompleta la proforma.
     const clienteElegido = clientes.find((x) => x.id === d.cliente_id);
     if (emitir && clienteElegido && clienteElegido.direccion !== undefined && direccionSinCiudad(clienteElegido.direccion) && !(await pedir({
@@ -279,9 +403,31 @@ export default function FormularioCotizacion({
     const datos: DatosCotizacion = {
       cliente_id: d.cliente_id, contacto: d.contacto.trim() || null, incoterm: d.incoterm, lugar_id: d.lugar_id,
       despacho_desde: d.despacho_desde || null, despacho_hasta: d.despacho_hasta, moneda, terminos_pago: d.terminos_pago,
-      anticipo_pct: num(d.anticipo_pct), saldo_dias: num(d.saldo_dias), medio_pago: d.medio_pago, seguro: seguroFijo(d.incoterm) ?? d.seguro,
+      ...(d.terminos_pago === 'anticipo_y_saldo'
+        ? {
+          anticipo_vence: d.anticipo_vence || null,
+          anticipo_plazo_dias: d.anticipo_vence === 'dias_desde' ? num(d.anticipo_plazo_dias) : null,
+          anticipo_desde: d.anticipo_vence === 'dias_desde' ? d.anticipo_desde || null : null,
+          anticipo_fecha: d.anticipo_vence === 'fecha' ? d.anticipo_fecha || null : null,
+          anticipo_medio: d.anticipo_medio || null, saldo_medio: d.saldo_medio || null,
+        }
+        : { anticipo_vence: null }),
+      anticipo_pct: num(d.anticipo_pct),
+      saldo_dias: vence === 'antes_embarque' ? 0 : vence === 'dias_desde' ? num(d.saldo_dias) : null,
+      saldo_vence: vence || null, saldo_desde: vence === 'dias_desde' ? d.saldo_desde || null : null, saldo_fecha: vence === 'fecha' ? d.saldo_fecha || null : null,
+      documentos_modo: pideDocumentosModo(d.terminos_pago) ? d.documentos_modo || null : null, medio_pago: d.terminos_pago === 'carta_credito' ? 'carta_credito' : d.medio_pago, seguro: seguroFijo(d.incoterm) ?? d.seguro,
       recargo_pct_semana: num(d.recargo_pct_semana), recargo_tope_pct: num(d.recargo_tope_pct), validez_dias: num(d.validez_dias),
-      proximo_seguimiento: d.proximo_seguimiento ? new Date(d.proximo_seguimiento).toISOString() : null, nota_interna: d.nota_interna.trim() || null,
+      // F7 · Un seguimiento sugerido que no se confirmó no se guarda (queda como hoy: sin fecha).
+      proximo_seguimiento: d.proximo_seguimiento && !sugerido ? deLocal(d.proximo_seguimiento) : null, nota_interna: d.nota_interna.trim() || null,
+      seguimiento_canal: d.proximo_seguimiento && !sugerido ? d.seguimiento_canal || null : null,
+      seguimiento_responsable: d.proximo_seguimiento && !sugerido ? d.seguimiento_responsable || null : null,
+      // F8 · Contacto elegido de la lista (el escrito antes se conserva por su nombre).
+      contacto_id: d.contacto_id && d.contacto_id !== ESCRITO ? d.contacto_id : null,
+      // F4 · Datos de la carta de crédito (con otros términos se vacían).
+      ...(d.terminos_pago === 'carta_credito'
+        ? { lc_plazo: d.lc_plazo || null, lc_dias: d.lc_plazo === 'dias' ? num(d.lc_dias) : null, lc_banco_emisor: d.lc_banco_emisor.trim() || null,
+          lc_banco_confirmador: d.lc_banco_confirmador.trim() || null, lc_apertura_hasta: d.lc_apertura_hasta || null }
+        : { lc_plazo: null }),
     };
     const filas: LineaGuardar[] = lineas.map((l, i) => ({
       producto_id: l.producto_id, presentacion: l.presentacion.trim() || null, toneladas: calc[i]!.ton,
@@ -293,7 +439,7 @@ export default function FormularioCotizacion({
         { mantener: reglaMantenida },
         { puerto_embarque_id: maritima ? d.puerto_embarque_id || null : null, lugar_carga_id: d.lugar_carga_id,
           embarques_parciales: d.embarques_parciales === 'si', embarques_parciales_detalle: d.embarques_parciales_detalle.trim() || null },
-        { saldo_desde: conSaldo ? d.saldo_desde || null : null },
+        { saldo_desde: vence === 'dias_desde' ? d.saldo_desde || null : null },
         { frontera_salida_id: d.frontera_salida_id || null });
       if (r.ok) router.push(`/pedidos/cotizaciones/${r.id}`);
       else {
@@ -313,18 +459,26 @@ export default function FormularioCotizacion({
     lugar: lugar?.nombre ?? '', puertoEmbarque: puerto ? lugarCorto(puerto.nombre) : null, carga: carga ? (carga.tipo === 'fabrica' ? `la planta ${lugarCorto(carga.nombre)}` : lugarCorto(carga.nombre)) : 'el lugar de carga', lugarEsPlanta: lugar?.tipo === 'fabrica',
   });
   const cifra = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // F5 · Datos del texto de pago y del calendario de cobro, tal como se guardarían.
+  const venceSaldo = d.saldo_vence;
+  const datosPago = {
+    terminos_pago: d.terminos_pago as TerminosPagoId, anticipo_pct: num(d.anticipo_pct), medio_pago: d.terminos_pago === 'carta_credito' ? 'carta_credito' : d.medio_pago,
+    saldo_dias: venceSaldo === 'antes_embarque' ? 0 : venceSaldo === 'dias_desde' ? num(d.saldo_dias) : null,
+    saldo_vence: (venceSaldo || null) as never, saldo_desde: (d.saldo_desde || null) as never, saldo_fecha: d.saldo_fecha || null,
+    documentos_modo: (d.documentos_modo || null) as never,
+    anticipo_vence: (d.anticipo_vence || null) as never, anticipo_plazo_dias: num(d.anticipo_plazo_dias),
+    anticipo_desde: (d.anticipo_desde || null) as never, anticipo_fecha: d.anticipo_fecha || null,
+    anticipo_medio: d.anticipo_medio || null, saldo_medio: d.saldo_medio || null,
+    lc_plazo: (d.lc_plazo || null) as never, lc_dias: num(d.lc_dias), lc_banco_emisor: d.lc_banco_emisor || null,
+    lc_banco_confirmador: d.lc_banco_confirmador || null, lc_apertura_hasta: d.lc_apertura_hasta || null,
+  };
+  const calendario = calendarioCobro(datosPago, { total, maritima });
 
   return (
     <form onSubmit={alEnviar} noValidate className="formulario-pedido formulario-cotizacion">
       {dialogo}
       <div className="campos-pedido">
         {mensaje && <div role="alert" className="mensaje-error">{mensaje}</div>}
-        {errores.length > 0 && (
-          <div className="resumen-errores" ref={resumen} tabIndex={-1} role="alert" aria-labelledby="titulo-errores">
-            <strong id="titulo-errores">Corrija {errores.length === 1 ? 'este dato' : `estos ${errores.length} datos`}:</strong>
-            <ul>{errores.map((x) => <li key={x.campo}><a href={`#${x.campo}`}>{x.mensaje}</a></li>)}</ul>
-          </div>
-        )}
 
         <fieldset className="seccion-pedido">
           <legend><span className="paso-cotizacion" aria-hidden="true">1</span><span><strong>Cliente</strong></span></legend>
@@ -336,10 +490,20 @@ export default function FormularioCotizacion({
               </select>
               {aviso('cliente_id') ?? (numeroAnterior && <span className="ayuda-campo">Una nueva versión mantiene el cliente.</span>)}
             </label>
-            <label>Contacto
-              <input {...p('contacto')} maxLength={120} placeholder="Ej. Juana Quispe" onChange={(e) => cambiar('contacto', e.target.value)} />
-              <span className="ayuda-campo">{!d.cliente_id ? 'Se llena solo al elegir el cliente'
-                : clientes.find((c) => c.id === d.cliente_id)?.contacto ? 'Tomado del cliente · puede cambiarlo' : 'El cliente no tiene contacto cargado en Catálogos'}</span>
+            <label>Contacto <Req />
+              <select aria-required="true" {...p('contacto_id')} disabled={!d.cliente_id} onChange={(e) => elegirContacto(e.target.value)}>
+                <option value="">{!d.cliente_id ? 'Elija primero el cliente' : contactosDe(d.cliente_id).length ? 'Elija el contacto…' : 'El cliente no tiene contactos'}</option>
+                {contactosDe(d.cliente_id).map((k) => (
+                  <option key={k.id} value={k.id}>{k.nombre}{k.cargo ? ` · ${k.cargo}` : ''}{k.puede_aprobar ? ' · puede aprobar' : ''}</option>
+                ))}
+                {d.contacto_id === ESCRITO && <option value={ESCRITO}>{d.contacto.trim()} (escrito antes, no está en la lista)</option>}
+              </select>
+              {aviso('contacto_id') ?? (
+                !d.cliente_id ? <span className="ayuda-campo">Se elige de los contactos del cliente</span>
+                : contactoElegido && !contactoElegido.puede_aprobar ? <span className="ayuda-campo texto-alerta">{contactoElegido.nombre} no puede aprobar: no recibe el botón «Acepto». Márquelo en Catálogos → Clientes si corresponde.</span>
+                : contactoElegido ? <span className="ayuda-campo ayuda-verde">Recibe la proforma con el botón «Acepto»</span>
+                : d.contacto_id === ESCRITO && conversacion ? <span className="ayuda-campo">Quien escribió por WhatsApp: pasa a la lista del cliente al guardar</span>
+                : <span className="ayuda-campo">¿No está? Agréguelo en Catálogos → Clientes</span>)}
             </label>
           </div>
         </fieldset>
@@ -367,7 +531,7 @@ export default function FormularioCotizacion({
               </select>
               {aviso('lugar_carga_id') ?? <span className="ayuda-campo">Va a la proforma y al contrato. Si no está, créelo en Catálogos → Ubicaciones.</span>}
             </label>
-            <label>Lugar de entrega <Req />
+            <label>{maritima ? 'Puerto de destino' : 'Lugar de entrega'} <Req />
               <select aria-required="true" {...p('lugar_id')} onChange={(e) => cambiar('lugar_id', e.target.value)}>
                 <option value="">Seleccione…</option>
                 {lugares.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
@@ -560,45 +724,184 @@ export default function FormularioCotizacion({
 
         <fieldset className="seccion-pedido">
           <legend><span className="paso-cotizacion" aria-hidden="true">4</span><span><strong>Pago, validez y seguimiento</strong></span></legend>
-          <div className="rejilla rejilla-cot-pago">
-            <label>Términos de pago <Req />
-              <select aria-required="true" {...p('terminos_pago')} onChange={(e) => cambiar('terminos_pago', e.target.value)}>
-                {TERMINOS_PAGO.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
-              </select>
-            </label>
-            <label>Medio de pago <Req />
-              <select aria-required="true" {...p('medio_pago')} onChange={(e) => cambiar('medio_pago', e.target.value)}>
-                {MEDIOS_PAGO_COMERCIAL.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
-              </select>
-            </label>
-            <label>Validez (días hábiles)
-              <input {...p('validez_dias')} inputMode="numeric" onChange={(e) => cambiar('validez_dias', e.target.value)} />
-              <span className="ayuda-campo">Si se emite hoy, vence el {fechaCorta(vence)}{venceCortada ? ', el último día de despacho (la oferta no vale más allá)' : ''}.</span>
-            </label>
+          {/* F4 · Forma de pago en tarjetas (diseño v6). */}
+          <div className="grupo-tarjetas-pago">
+            <span className="etiqueta-campo" id="et-terminos">¿Cómo paga el cliente? <Req /></span>
+            <div className="tarjetas-pago" role="radiogroup" aria-labelledby="et-terminos" id="terminos_pago" tabIndex={-1}>
+              {TERMINOS_PAGO.map((t) => (
+                <label key={t.id} className={d.terminos_pago === t.id ? 'tarjeta-pago activa' : 'tarjeta-pago'}>
+                  <input type="radio" name="terminos_pago" value={t.id} checked={d.terminos_pago === t.id} onChange={() => cambiar('terminos_pago', t.id)} />
+                  <strong>{t.tarjeta}</strong>
+                  <small>{t.ayuda}</small>
+                </label>
+              ))}
+            </div>
           </div>
+          <div className="rejilla rejilla-cot-pago">
+            {d.terminos_pago !== 'carta_credito' && (
+              <label>Medio de pago <Req />
+                <select aria-required="true" {...p('medio_pago')} onChange={(e) => cambiar('medio_pago', e.target.value)}>
+                  {MEDIOS_PAGO_COMERCIAL.filter((m) => m.id !== 'carta_credito' || d.medio_pago === 'carta_credito').map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+                {d.medio_pago === 'carta_credito' && <span className="ayuda-campo texto-alerta">La carta de crédito ahora es una forma de pago: elija la tarjeta «Carta de crédito» para anotar sus datos.</span>}
+              </label>
+            )}
+          </div>
+          {d.terminos_pago === 'carta_credito' && (
+            <div className="rejilla rejilla-cot-pago">
+              <div className="campo-ancho grupo-segmento">
+                <span className="etiqueta-campo" id="et-lc-plazo">¿A la vista o a días? <Req /></span>
+                <div className="segmento-opciones" role="radiogroup" aria-labelledby="et-lc-plazo" aria-required="true" id="lc_plazo" tabIndex={-1}>
+                  {LC_PLAZO.map((o) => (
+                    <label key={o.id}>
+                      <input type="radio" name="lc_plazo" value={o.id} checked={d.lc_plazo === o.id} onChange={() => cambiar('lc_plazo', o.id)} />
+                      <span>{o.nombre}</span>
+                    </label>
+                  ))}
+                </div>
+                {aviso('lc_plazo')}
+              </div>
+              {d.lc_plazo === 'dias' && (
+                <label>Días desde la presentación de documentos <Req />
+                  <input aria-required="true" {...p('lc_dias')} inputMode="numeric" placeholder="Ej. 60" onChange={(e) => cambiar('lc_dias', e.target.value)} />
+                  {aviso('lc_dias')}
+                </label>
+              )}
+              <label>Banco emisor <Req />
+                <input aria-required="true" {...p('lc_banco_emisor')} maxLength={120} placeholder="Banco del comprador" onChange={(e) => cambiar('lc_banco_emisor', e.target.value)} />
+                {aviso('lc_banco_emisor')}
+              </label>
+              <label>Banco confirmador
+                <input {...p('lc_banco_confirmador')} maxLength={120} placeholder="Opcional" onChange={(e) => cambiar('lc_banco_confirmador', e.target.value)} />
+                {aviso('lc_banco_confirmador') ?? <span className="ayuda-campo">Opcional · el banco que garantiza el pago en Bolivia</span>}
+              </label>
+              <label>Abrir la carta hasta el <Req />
+                <input aria-required="true" type="date" min={hoyLaPaz()} {...p('lc_apertura_hasta')} onChange={(e) => cambiar('lc_apertura_hasta', e.target.value)} />
+                {aviso('lc_apertura_hasta') ?? <span className="ayuda-campo">Fecha límite para que el comprador abra la carta</span>}
+              </label>
+            </div>
+          )}
           {(d.terminos_pago === 'anticipo_y_saldo' || d.terminos_pago === 'credito') && (
             <div className="rejilla rejilla-cot-pago">
               {d.terminos_pago === 'anticipo_y_saldo' && (
                 <label>Anticipo (%) <Req />
                   <input aria-required="true" {...p('anticipo_pct')} inputMode="decimal" placeholder="Ej. 30" onChange={(e) => cambiar('anticipo_pct', e.target.value)} />
                   {aviso('anticipo_pct')}
+                  {total > 0 && (num(d.anticipo_pct) ?? 0) > 0 && (num(d.anticipo_pct) ?? 0) < 100 && (() => {
+                    const partes = partesPago(total, num(d.anticipo_pct));
+                    return <span className="ayuda-campo">Anticipo {dinero(partes.anticipo, moneda, 2)} · saldo {dinero(partes.saldo, moneda, 2)}</span>;
+                  })()}
                 </label>
               )}
-              <label>{d.terminos_pago === 'credito' ? 'Plazo del crédito (días)' : 'Saldo a (días)'} <Req />
-                <input aria-required="true" {...p('saldo_dias')} inputMode="numeric" placeholder={d.terminos_pago === 'credito' ? 'Ej. 30' : '0 = antes de cada embarque'} onChange={(e) => cambiar('saldo_dias', e.target.value)} />
-                {aviso('saldo_dias')}
-              </label>
-              {saldoConDias(d.terminos_pago, num(d.saldo_dias)) && (
-                <label>Días desde
-                  <select {...p('saldo_desde')} onChange={(e) => cambiar('saldo_desde', e.target.value)}>
-                    <option value="">Sin indicar</option>
-                    {SALDO_DESDE.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
-                  </select>
-                  <span className="ayuda-campo">{d.saldo_desde ? `Sale en la proforma: «${d.terminos_pago === 'credito' ? `A ${num(d.saldo_dias)} días` : `Saldo a ${num(d.saldo_dias)} días`} ${textoSaldoDesde(d.saldo_desde, maritima)}»` : 'Opcional · si queda vacío, se avisa antes de emitir'}</span>
+              <div className="campo-ancho grupo-segmento">
+                <span className="etiqueta-campo" id="et-saldo-vence">¿Cuándo paga el saldo? <Req /></span>
+                <div className="segmento-opciones" role="radiogroup" aria-labelledby="et-saldo-vence" aria-required="true" id="saldo_vence" tabIndex={-1}>
+                  {opcionesSaldoVence(d.terminos_pago).map((o) => (
+                    <label key={o.id}>
+                      <input type="radio" name="saldo_vence" value={o.id} checked={d.saldo_vence === o.id} onChange={() => cambiar('saldo_vence', o.id)} />
+                      <span>{o.nombre}</span>
+                    </label>
+                  ))}
+                </div>
+                {aviso('saldo_vence')}
+              </div>
+              {d.saldo_vence === 'dias_desde' && (
+                <>
+                  <label>{d.terminos_pago === 'credito' ? 'Plazo del crédito (días)' : 'Saldo a (días)'} <Req />
+                    <input aria-required="true" {...p('saldo_dias')} inputMode="numeric" placeholder="Ej. 30" onChange={(e) => cambiar('saldo_dias', e.target.value)} />
+                    {aviso('saldo_dias')}
+                  </label>
+                  <label>Días desde <Req />
+                    <select aria-required="true" {...p('saldo_desde')} onChange={(e) => cambiar('saldo_desde', e.target.value)}>
+                      <option value="">Elija…</option>
+                      {SALDO_DESDE.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                    </select>
+                    {aviso('saldo_desde')}
+                    {d.saldo_desde && num(d.saldo_dias) ? <span className="ayuda-campo">Sale en la proforma: «{d.terminos_pago === 'credito' ? `A ${num(d.saldo_dias)} días` : `Saldo a ${num(d.saldo_dias)} días`} {textoSaldoDesde(d.saldo_desde, maritima)}»</span> : null}
+                  </label>
+                </>
+              )}
+              {d.saldo_vence === 'fecha' && (
+                <label>{d.terminos_pago === 'credito' ? 'Paga hasta el' : 'Saldo el'} <Req />
+                  <input aria-required="true" type="date" min={hoyLaPaz()} {...p('saldo_fecha')} onChange={(e) => cambiar('saldo_fecha', e.target.value)} />
+                  {aviso('saldo_fecha')}
+                  {d.saldo_fecha && <span className="ayuda-campo">Sale en la proforma: «{d.terminos_pago === 'credito' ? 'Hasta el' : 'Saldo el'} {fechaIso(d.saldo_fecha)}»</span>}
                 </label>
               )}
+              {d.saldo_vence === 'antes_embarque' && <p className="ayuda-campo campo-ancho">Sale en la proforma: «Saldo antes de cada embarque».</p>}
+              {d.saldo_vence === 'contra_documentos' && <p className="ayuda-campo campo-ancho">Sale en la proforma: «Saldo contra documentos». El cliente paga al recibir los documentos de embarque.</p>}
             </div>
           )}
+          {d.terminos_pago === 'anticipo_y_saldo' && (
+            <div className="rejilla rejilla-cot-pago">
+              <div className="campo-ancho grupo-segmento">
+                <span className="etiqueta-campo" id="et-anticipo-vence">¿Hasta cuándo paga el anticipo? <Req /></span>
+                <div className="segmento-opciones" role="radiogroup" aria-labelledby="et-anticipo-vence" aria-required="true" id="anticipo_vence" tabIndex={-1}>
+                  {ANTICIPO_VENCE.map((o) => (
+                    <label key={o.id}>
+                      <input type="radio" name="anticipo_vence" value={o.id} checked={d.anticipo_vence === o.id} onChange={() => cambiar('anticipo_vence', o.id)} />
+                      <span>{o.nombre}</span>
+                    </label>
+                  ))}
+                </div>
+                {aviso('anticipo_vence')}
+              </div>
+              {d.anticipo_vence === 'dias_desde' && (
+                <>
+                  <label>Plazo (días hábiles) <Req />
+                    <input aria-required="true" {...p('anticipo_plazo_dias')} inputMode="numeric" placeholder="Ej. 5" onChange={(e) => cambiar('anticipo_plazo_dias', e.target.value)} />
+                    {aviso('anticipo_plazo_dias')}
+                  </label>
+                  <label>Contados desde <Req />
+                    <select aria-required="true" {...p('anticipo_desde')} onChange={(e) => cambiar('anticipo_desde', e.target.value)}>
+                      {ANTICIPO_DESDE.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                    </select>
+                    {aviso('anticipo_desde')}
+                  </label>
+                </>
+              )}
+              {d.anticipo_vence === 'fecha' && (
+                <label>Anticipo hasta el <Req />
+                  <input aria-required="true" type="date" min={hoyLaPaz()} {...p('anticipo_fecha')} onChange={(e) => cambiar('anticipo_fecha', e.target.value)} />
+                  {aviso('anticipo_fecha')}
+                </label>
+              )}
+              <label>Medio del anticipo
+                <select {...p('anticipo_medio')} onChange={(e) => cambiar('anticipo_medio', e.target.value)}>
+                  <option value="">Igual al medio de pago</option>
+                  {MEDIOS_PAGO_COMERCIAL.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+              </label>
+              <label>Medio del saldo
+                <select {...p('saldo_medio')} onChange={(e) => cambiar('saldo_medio', e.target.value)}>
+                  <option value="">Igual al medio de pago</option>
+                  {MEDIOS_PAGO_COMERCIAL.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
+          {pideDocumentosModo(d.terminos_pago) && (
+            <div className="rejilla rejilla-cot-pago">
+              <label>Cómo recibe los documentos{d.terminos_pago === 'contra_documentos' ? <> <Req /></> : null}
+                <select aria-required={d.terminos_pago === 'contra_documentos'} {...p('documentos_modo')} onChange={(e) => cambiar('documentos_modo', e.target.value)}>
+                  <option value="">{d.terminos_pago === 'contra_documentos' ? 'Elija…' : 'Sin indicar'}</option>
+                  {DOCUMENTOS_MODO.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+                {aviso('documentos_modo')}
+                <span className="ayuda-campo">Los documentos son los de la regla {d.incoterm}; aquí se dice cómo llegan al cliente.</span>
+              </label>
+            </div>
+          )}
+          {(() => {
+            // F5 · El mismo texto que saldrá en la proforma, el contrato y el WhatsApp.
+            const pago = condicionesPago(datosPago, { total, moneda, maritima });
+            return (
+              <div className="asi-sale-pago" aria-live="polite">
+                <strong>Así sale en la proforma y en el contrato</strong>
+                {pago.partes.map((x) => <p key={x.titulo}><span>{x.titulo}</span> {x.texto}</p>)}
+              </div>
+            );
+          })()}
           <div className="rejilla rejilla-cot-seguro">
             <label>Seguro
               <select {...p('seguro')} value={seguroFijo(d.incoterm) ?? d.seguro} disabled={!!seguroFijo(d.incoterm)} onChange={(e) => cambiar('seguro', e.target.value)}>
@@ -617,13 +920,63 @@ export default function FormularioCotizacion({
               <span className="ayuda-campo">Va al contrato. Valor por defecto de Configuración.</span>
             </div>
           </div>
-          <div className="rejilla rejilla-cot-seguimiento">
-            <label>Próximo seguimiento
-              <input {...p('proximo_seguimiento')} type="datetime-local" onChange={(e) => cambiar('proximo_seguimiento', e.target.value)} />
-            </label>
-            <label>Nota interna (no sale en la proforma)
-              <input {...p('nota_interna')} maxLength={500} placeholder="Ej. llamar a Juana para confirmar el periodo" onChange={(e) => cambiar('nota_interna', e.target.value)} />
-            </label>
+          {/* Diseño v6 · Validez y seguimiento en dos tarjetas, lado a lado. */}
+          <div className="pie-cotizacion">
+            <div className="tarjeta-pie">
+              <strong className="titulo-pie">Validez de la oferta</strong>
+              <div className="vence-caja" aria-live="polite">
+                <span>Si se emite hoy, vence el</span>
+                <strong>{fechaCorta(vence)}</strong>
+                {venceCortada && <small>Se corta al último día de despacho.</small>}
+              </div>
+              <label>Días hábiles <Req />
+                <input aria-required="true" {...p('validez_dias')} inputMode="numeric" onChange={(e) => cambiar('validez_dias', e.target.value)} />
+                {aviso('validez_dias')}
+              </label>
+            </div>
+            <div className="tarjeta-pie">
+              <div className="cabeza-seguimiento">
+                <strong className="titulo-pie">Próximo seguimiento</strong>
+                {sugerido && d.proximo_seguimiento && (
+                  <>
+                    <span className="insignia-sugerido">Sugerido al enviar</span>
+                    <button type="button" className="boton secundario boton-chico" onClick={() => setSugerido(false)}>Confirmar</button>
+                  </>
+                )}
+              </div>
+              <div className="rejilla rejilla-cot-seguimiento">
+                <label>Fecha y hora
+                  <input {...p('proximo_seguimiento')} type="datetime-local" onChange={(e) => cambiarSeguimiento('proximo_seguimiento', e.target.value)} />
+                  {aviso('proximo_seguimiento') ?? (sugerido && d.proximo_seguimiento
+                    ? <span className="ayuda-campo">Siguiente día hábil a las 10:00. Confírmelo o cámbielo antes de emitir.</span>
+                    : <span className="ayuda-campo">Crea la tarea en «Mis tareas» del responsable</span>)}
+                </label>
+                {d.proximo_seguimiento && (
+                  <>
+                    <label>Responsable
+                      <select {...p('seguimiento_responsable')} onChange={(e) => cambiarSeguimiento('seguimiento_responsable', e.target.value)}>
+                        <option value="">Elija…</option>
+                        {equipo.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                        {d.seguimiento_responsable && !equipo.some((m) => m.id === d.seguimiento_responsable) && <option value={d.seguimiento_responsable}>Comercial asignado</option>}
+                      </select>
+                      {aviso('seguimiento_responsable')}
+                    </label>
+                    <label>Canal
+                      <select {...p('seguimiento_canal')} onChange={(e) => cambiarSeguimiento('seguimiento_canal', e.target.value)}>
+                        <option value="">Elija…</option>
+                        {CANALES_SEGUIMIENTO.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                      </select>
+                      {aviso('seguimiento_canal')}
+                    </label>
+                  </>
+                )}
+              </div>
+              <div className="rejilla rejilla-cot-nota">
+                <label>Nota interna (no sale en la proforma)
+                  <input {...p('nota_interna')} maxLength={500} placeholder="Ej. llamar a Juana para confirmar el periodo" onChange={(e) => cambiar('nota_interna', e.target.value)} />
+                </label>
+              </div>
+            </div>
           </div>
         </fieldset>
       </div>
@@ -651,19 +1004,57 @@ export default function FormularioCotizacion({
                   : 'Sobre el piso, no requiere aprobación'}
               </dd></div>
           </dl>
-          <div className="adjuntos-resumen">
-            <strong>Se adjuntan a la proforma</strong>
-            {!calc.some((c) => c.producto) && <p className="sin-precio">La ficha técnica de cada producto que elija</p>}
-            {calc.filter((c) => c.producto).map((c, i) => (
-              <p key={i} className={c.producto!.ficha ? undefined : 'texto-alerta'}>
-                {c.producto!.ficha ? `Ficha técnica de ${c.producto!.nombre} (v${c.producto!.ficha})` : `${c.producto!.nombre} no tiene ficha técnica`}
+          {/* F8 · Calendario de cobro: cada parte con su monto y cuándo vence. */}
+          <div className="calendario-cobro" aria-live="polite">
+            <strong>Calendario de cobro</strong>
+            <ol>
+              {calendario.map((x) => (
+                <li key={x.titulo} className={x.cuando.startsWith('falta') ? 'falta' : undefined}>
+                  <span>{x.titulo}</span>
+                  <strong>{total > 0 ? dinero(x.monto, moneda, 2) : '—'}</strong>
+                  <small>{x.cuando}</small>
+                </li>
+              ))}
+            </ol>
+            <p className="vence-oferta"><span>Oferta válida hasta</span><strong>{fechaCorta(vence)}</strong></p>
+          </div>
+          {/* F8 · Antes de emitir: qué falta, con enlace a cada campo. */}
+          <div className={faltanEmitir ? 'antes-emitir con-faltas' : 'antes-emitir'} aria-live="polite">
+            <div className="cabeza-antes-emitir">
+              <strong>Antes de emitir</strong>
+              <span className="insignia-listos">{listos} de {listaEmitir.length} listos</span>
+            </div>
+            <div className="barra-listos" aria-hidden="true"><span style={{ width: `${(listos / listaEmitir.length) * 100}%` }} /></div>
+            <ul>
+              {listaEmitir.map((x) => (
+                <li key={x.clave} className={x.ok ? 'listo' : 'falta'}>
+                  <span className="icono-listo" aria-hidden="true">{x.ok ? '✓' : '✕'}</span>
+                  <span>
+                    <span className="titulo-listo">{x.titulo}<span className="sr-only">{x.ok ? ': listo' : ': falta'}</span></span>
+                    {!x.ok && <button type="button" className="enlace-boton" title={x.falta ?? undefined} aria-label={`${x.falta ? `${x.falta} ` : ''}${x.donde}`} onClick={() => irA(x.ir)}>{x.donde}</button>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {otrosErrores.length > 0 && (
+              <p className="otros-faltan">
+                Y {otrosErrores.length === 1 ? '1 dato más' : `${otrosErrores.length} datos más`} en Cliente, Entrega o Productos.{' '}
+                <button type="button" className="enlace-boton" title={otrosErrores[0]!.mensaje} onClick={() => irA(otrosErrores[0]!.campo)}>Ir al primero</button>
               </p>
-            ))}
-            <p>Al aprobarla, el contrato N.º {numeroAnterior ?? siguienteNumero} se genera con estos datos{lineas.length > 1 ? ` y «Generar pedidos» crea ${lineas.length} pedidos, uno por producto` : ' y «Generar pedido» crea un pedido por producto'}.</p>
+            )}
+            {faltaTc && <p className="otros-faltan">{MENSAJE_SIN_TC}</p>}
+            {/* Avisos que no bloquean (antes en «Se adjuntan a la proforma»). */}
+            {calc.some((c) => c.producto && !c.producto.ficha) && (
+              <p className="avisos-no-bloquean">
+                <span aria-hidden="true">⚠</span>
+                <span>Aviso que no bloquea: {calc.filter((c) => c.producto && !c.producto.ficha).map((c) => c.producto!.nombre).join(', ')} sin ficha técnica (la proforma sale sin ella).</span>
+              </p>
+            )}
           </div>
           <div className="acciones-resumen acciones-cotizacion">
-            <button type="button" className="boton" disabled={pendiente} onClick={() => void enviar(true)}>
-              {pendiente ? 'Guardando…' : bajoPiso ? 'Enviar a gerencia' : `Emitir${numeroAnterior ? ` ${numeroAnterior} v.nueva` : ` como ${siguienteNumero}`}`}
+            <button type="button" className="boton" disabled={pendiente || faltanEmitir > 0} onClick={() => void enviar(true)}>
+              {pendiente ? 'Guardando…' : faltanEmitir > 0 ? `Faltan ${faltanEmitir} ${faltanEmitir === 1 ? 'dato' : 'datos'} para emitir`
+                : bajoPiso ? 'Enviar a gerencia' : `Emitir${numeroAnterior ? ` ${numeroAnterior} v.nueva` : ` como ${siguienteNumero}`}`}
             </button>
             <button type="submit" className="boton secundario" disabled={pendiente}>Guardar borrador</button>
             <Link href={id ? `/pedidos/cotizaciones/${id}` : '/pedidos/cotizaciones'} className="boton-cancelar">Cancelar</Link>

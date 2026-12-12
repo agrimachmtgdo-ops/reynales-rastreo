@@ -1,7 +1,7 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { opcionesPedido } from '@/lib/pedidosServidor';
-import type { PrecioReferencia, ProductoCotizable } from '@/componentes/FormularioCotizacion';
+import type { ContactoCotizable, PrecioReferencia, ProductoCotizable } from '@/componentes/FormularioCotizacion';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 
 type ClienteServidor = Awaited<ReturnType<typeof crearClienteServidor>>;
@@ -22,7 +22,7 @@ export async function tipoCambioParaEmitir(supabase: ClienteServidor, fecha = ho
 export async function opcionesCotizacion() {
   const supabase = await crearClienteServidor();
   const [{ clientes, ubicaciones }, { data: prods }, { data: fichas }, { data: precios }, { data: tc }, { data: validez }, { data: recargo }, { data: siguiente }, { data: feriados },
-    { data: contactos }, { data: tipos }] =
+    { data: contactos }, { data: tipos }, { data: lista }, { data: equipo }, { data: claims }] =
     await Promise.all([
       opcionesPedido(),
       supabase.from('productos').select('id, nombre, codigo, presentacion, partida_arancelaria').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
@@ -37,6 +37,11 @@ export async function opcionesCotizacion() {
       supabase.from('feriados').select('fecha').gte('fecha', new Date(Date.now() - 86400000).toISOString().slice(0, 10)),
       supabase.from('clientes').select('id, contacto, direccion'),
       supabase.from('ubicaciones').select('id, tipo, ciudad').eq('activo', true),
+      // F8 · Contactos de cada cliente (para elegirlos de la lista) y quién puede aprobar.
+      supabase.from('clientes_contactos').select('id, cliente_id, nombre, cargo, puede_aprobar').order('principal', { ascending: false }).order('nombre'),
+      // F7 · Equipo comercial para el responsable del seguimiento, y el usuario actual (responsable sugerido).
+      supabase.rpc('wa_equipo'),
+      supabase.auth.getClaims(),
     ]);
   const contacto = new Map(((contactos ?? []) as { id: string; contacto: string | null }[]).map((c) => [c.id, c.contacto]));
   const direccion = new Map(((contactos ?? []) as { id: string; direccion: string | null }[]).map((c) => [c.id, c.direccion]));
@@ -59,5 +64,8 @@ export async function opcionesCotizacion() {
     recargo: { pct_semana: Number(r.pct_semana ?? 1), tope_pct: Number(r.tope_pct ?? 10) },
     siguienteNumero: (siguiente as string | null) ?? '—',
     feriados: ((feriados ?? []) as { fecha: string }[]).map((f) => f.fecha),
+    contactos: ((lista ?? []) as ContactoCotizable[]),
+    equipo: ((equipo ?? []) as { id: string; nombre: string }[]).map((m) => ({ id: m.id, nombre: m.nombre })),
+    usuarioActual: (claims?.claims.sub as string | undefined) ?? null,
   };
 }
