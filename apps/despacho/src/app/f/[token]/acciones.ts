@@ -1,6 +1,9 @@
 'use server';
 import { headers } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
+import { empresaPublica } from '@/lib/empresa';
+
+const nombreEmpresa = async () => (await empresaPublica()).nombre_corto;
 
 /** W5b · el cliente firma desde su celular (sin sesión: la base valida el enlace de un solo uso). */
 const anonimo = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
@@ -16,11 +19,11 @@ export async function pedirCodigoFirma(token: string): Promise<{ ok: boolean; me
   const estado = data?.estado;
   if (estado === 'enviado') return { ok: true, mensaje: 'Le enviamos el código por WhatsApp. Vence en 10 minutos.' };
   if (estado === 'espere') return { ok: false, mensaje: 'Ya le enviamos un código. Espere un minuto antes de pedir otro.' };
-  if (estado === 'limite') return { ok: false, mensaje: 'Pidió demasiados códigos con este enlace. Pida un enlace nuevo a Industrias Reynales.' };
-  if (estado === 'vencido') return { ok: false, mensaje: 'El enlace venció. Pida uno nuevo a Industrias Reynales por WhatsApp.' };
+  if (estado === 'limite') return { ok: false, mensaje: `Pidió demasiados códigos con este enlace. Pida un enlace nuevo a ${await nombreEmpresa()}.` };
+  if (estado === 'vencido') return { ok: false, mensaje: `El enlace venció. Pida uno nuevo a ${await nombreEmpresa()} por WhatsApp.` };
   if (estado === 'firmado') return { ok: false, mensaje: 'Este contrato ya está firmado.' };
-  if (error || estado === 'fallido') return { ok: false, mensaje: 'No pudimos enviar el código por WhatsApp. Intente de nuevo en un minuto o avise a Industrias Reynales.' };
-  return { ok: false, mensaje: 'Este enlace ya no sirve para firmar. Pida uno nuevo a Industrias Reynales.' };
+  if (error || estado === 'fallido') return { ok: false, mensaje: `No pudimos enviar el código por WhatsApp. Intente de nuevo en un minuto o avise a ${await nombreEmpresa()}.` };
+  return { ok: false, mensaje: `Este enlace ya no sirve para firmar. Pida uno nuevo a ${await nombreEmpresa()}.` };
 }
 
 /** E3 · Confirma el código escrito (3 intentos por código; vence a los 10 minutos). */
@@ -36,7 +39,7 @@ export async function verificarCodigoFirma(token: string, codigo: string): Promi
   if (r?.estado === 'bloqueado') return { ok: false, mensaje: 'Se agotaron los 3 intentos de este código. Pida uno nuevo.' };
   if (r?.estado === 'vencido') return { ok: false, mensaje: 'El código venció. Pida uno nuevo.' };
   if (r?.estado === 'sin_codigo') return { ok: false, mensaje: 'Primero pida el código.' };
-  return { ok: false, mensaje: 'Este enlace ya no sirve para firmar. Pida uno nuevo a Industrias Reynales.' };
+  return { ok: false, mensaje: `Este enlace ya no sirve para firmar. Pida uno nuevo a ${await nombreEmpresa()}.` };
 }
 
 export async function firmarComoCliente(token: string, pngBase64: string, identidad: { nombre: string; documento: string; declara: boolean }): Promise<{ ok: boolean; mensaje: string }> {
@@ -59,7 +62,7 @@ export async function firmarComoCliente(token: string, pngBase64: string, identi
   const estado = (data as { estado?: string } | null)?.estado;
   if (estado === 'ok') return { ok: true, mensaje: 'Contrato firmado.' };
   if (estado === 'firmado') return { ok: true, mensaje: 'Este contrato ya estaba firmado.' };
-  if (estado === 'vencido') return { ok: false, mensaje: 'El enlace venció. Pida uno nuevo a Industrias Reynales por WhatsApp.' };
+  if (estado === 'vencido') return { ok: false, mensaje: `El enlace venció. Pida uno nuevo a ${await nombreEmpresa()} por WhatsApp.` };
   if (estado === 'falta_codigo') return { ok: false, mensaje: 'Confirme el código que le enviamos por WhatsApp (vale 30 minutos después de confirmarlo).' };
-  return { ok: false, mensaje: 'Este enlace ya no sirve para firmar. Pida uno nuevo a Industrias Reynales.' };
+  return { ok: false, mensaje: `Este enlace ya no sirve para firmar. Pida uno nuevo a ${await nombreEmpresa()}.` };
 }

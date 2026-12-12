@@ -6,6 +6,7 @@ import { hoyBolivia } from '@/lib/reportes';
 import { formatoFecha } from '@/lib/pedidos';
 import { libroXlsx, type Celda, type Hoja } from '@/lib/xlsx';
 import { leerFiltrosEvaluacion } from '../filtros';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,7 @@ export async function GET(peticion: Request) {
   const r = await armarResumen(f.desde, f.hasta, permisos.veCostos);
   if (r.error) return new Response(`No se pudo exportar: ${r.error}`, { status: 500 });
   const filas = f.transportista ? r.filas.filter((x) => x.transportista_id === f.transportista) : r.filas;
-  const titulo = ['Industrias Reynales · Evaluación de transportistas',
+  const titulo = [`${(await empresaPublica()).nombre_corto} · Evaluación de transportistas`,
     `Ventana de ${VENTANA_DIAS} días del ${formatoFecha(f.desde)} al ${formatoFecha(f.hasta)} · generado el ${formatoFecha(hoyBolivia())}`];
 
   const hojas: Hoja[] = ([1, 2] as Tramo[]).map((tramo) => {

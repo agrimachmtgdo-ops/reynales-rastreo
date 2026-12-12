@@ -6,6 +6,7 @@ import { hoyBolivia } from '@/lib/reportes';
 import { formatoFecha } from '@/lib/pedidos';
 import { libroXlsx, type Celda } from '@/lib/xlsx';
 import { cargarEventos, leerFiltrosEventos } from '../datos';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,7 @@ export async function GET(peticion: Request) {
   if (!datos) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
   const filas = liquidacion(datos).filter((x) => !f.transportista || x.transportista_id === f.transportista);
   const eventos = datos.eventos.filter((e) => (!f.transportista || e.transportista_id === f.transportista) && (!f.tipo || e.tipo === f.tipo) && (!f.estado || e.estado === f.estado));
-  const titulo = ['Industrias Reynales · Eventos y liquidación de transportistas',
+  const titulo = [`${(await empresaPublica()).nombre_corto} · Eventos y liquidación de transportistas`,
     `${nombreMes(f.mes)}${f.parcial ? ' (parcial)' : ''} · del ${formatoFecha(f.desde)} al ${formatoFecha(f.hasta)} · generado el ${formatoFecha(hoyBolivia())} · propuesta, el pago se hace fuera del sistema`];
   const libro = libroXlsx([
     {

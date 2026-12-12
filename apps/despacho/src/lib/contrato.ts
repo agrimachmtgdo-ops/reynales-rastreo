@@ -122,7 +122,8 @@ export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato
     : nombreSeguro(c.seguro);
   const fecha = c.aprobada_en ?? new Date().toISOString();
   const comprador = c.cliente?.razon_social ?? '';
-  const vendedor = e.razon_social || 'Industrias Reynales';
+  // La razón social del exportador es obligatoria en Configuración comercial (fijar_config_comercial).
+  const vendedor = e.razon_social || '';
 
   const clausulas: { titulo: string; texto: string }[] = [
     { titulo: 'Comprador', texto: [comprador, documentoConNumero(c.cliente?.pais, c.cliente?.nit_ruc), c.cliente?.direccion, nombrePais(c.cliente?.pais)].filter(Boolean).join(' · ') },

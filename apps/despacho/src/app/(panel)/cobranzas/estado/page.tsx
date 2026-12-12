@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { empresaPublica } from '@/lib/empresa';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import { formatoFecha } from '@/lib/pedidos';
@@ -46,7 +47,7 @@ export default async function EstadoParaCliente({ searchParams }: { searchParams
   const filas = ec.filas.filter((f) => !f.porConfirmar);
   const enVerificacion = todo.abonos.filter((b) => b.estado === 'declarado' && b.moneda === moneda);
   const e = (exp ?? {}) as Record<string, string>;
-  const empresa = e.razon_social || 'Industrias Reynales';
+  const empresa = e.razon_social || (await empresaPublica()).razon_social;
   const datosEmpresa = [e.nit ? `NIT ${e.nit}` : null, [e.direccion, e.ciudad].filter(Boolean).join(', ') || null, e.telefono || null, e.correo || null].filter(Boolean).join(' · ');
   const deposito = [...cuentas.values()].filter((c) => c.moneda === moneda);
   const mon = moneda === 'USD' ? 'dólares (USD)' : 'bolivianos (Bs)';

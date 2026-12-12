@@ -221,6 +221,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270524000100_metas_recepcion.sql ]] && continue
   [[ "$f" == *20270525000100_aflatoxina_opcional.sql ]] && continue
   [[ "$f" == *20270526000100_parada_inicio_libre.sql ]] && continue
+  # Fase 0 B · Datos de la empresa: se aplica al final (lee el exportador y cambia funciones de migraciones posteriores).
+  [[ "$f" == *20271001000100_empresa.sql ]] && continue
   # Control de despacho E1 se aplica al final, junto con sus pruebas (sus disparadores cambian el alta de camiones).
   [[ "$f" == *20270703000100_control_despacho_e1.sql ]] && continue
   echo "→ $f"
@@ -1971,4 +1973,20 @@ echo "→ ida y vuelta de la reversión de F7"
 "${PSQL[@]}" -d "$DB" -f revertir/20270831000100_seguimiento_responsable.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguimiento_campos(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('seguimiento_responsable', 'seguimiento_canal')) and position('F7' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F7"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
+# Fase 0 B · Datos de la empresa: el aviso fuera de horario y la verificación de contratos dan lo mismo que antes;
+# probar, revertir (vuelve el texto de antes) y reaplicar.
+echo "→ Fase 0 B · Datos de la empresa"
+WA_ANTES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+"${PSQL[@]}" -d "$DB" -f migrations/20271001000100_empresa.sql
+WA_DESPUES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+[[ "$WA_ANTES" == "$WA_DESPUES" ]] || { echo "FALLÓ: el aviso fuera de horario o la verificación de contratos cambió en la base actual"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f tests/400_empresa.sql
+WA_DESPUES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+[[ "$WA_ANTES" == "$WA_DESPUES" ]] || { echo "FALLÓ: la prueba 400 no dejó el aviso como estaba"; exit 1; }
+echo "→ ida y vuelta de la reversión de la Parte B"
+"${PSQL[@]}" -d "$DB" -f revertir/20271001000100_empresa.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.empresa') is null and to_regprocedure('public.empresa_publica()') is null and to_regprocedure('public.guardar_empresa(jsonb)') is null and position('empresa_' in pg_get_functiondef('public.verificar_contrato(text)'::regprocedure)) = 0 and position('empresa_' in pg_get_functiondef('public.wa_fuera_horario_texto(jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la Parte B"; exit 1; }
+WA_REVERTIDO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+[[ "$WA_ANTES" == "$WA_REVERTIDO" ]] || { echo "FALLÓ: la reversión no devolvió el aviso de antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271001000100_empresa.sql
 echo "✔ Todas las pruebas pasaron"

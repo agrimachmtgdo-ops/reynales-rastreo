@@ -11,7 +11,25 @@ test('nombre del PDF de la proforma: número con 3 cifras, año corto y versión
 
 // I8 · El PDF se arma con componentes .tsx: el cargador compila JSX y traduce «@/» (ver pruebas/cargadorTsx.mjs).
 register('./cargadorTsx.mjs', import.meta.url);
+
+// Fase 0 B · la proforma toma nombre y logo de la empresa con empresa_publica (una llamada a la base). Aquí la base es
+// simulada: responde los datos de ejemplo, o no responde cuando la prueba lo pide.
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://ejemplo.supabase.co';
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'clave-de-ejemplo';
+let baseResponde = true;
+const fetchOriginal = globalThis.fetch;
+globalThis.fetch = (async (entrada: string | URL | Request, opciones?: RequestInit) => {
+  const url = String(entrada instanceof Request ? entrada.url : entrada);
+  if (url === 'https://ejemplo.supabase.co/rest/v1/rpc/empresa_publica') {
+    if (!baseResponde) throw new TypeError('fetch failed');
+    return new Response(JSON.stringify({ nombre_corto: 'Ejemplo', razon_social: 'Industrias de Ejemplo', logo_url: '/logo.png' }),
+      { headers: { 'Content-Type': 'application/json' } });
+  }
+  return fetchOriginal(entrada, opciones);
+}) as typeof fetch;
+
 const { pdfProforma } = await import('../src/lib/pdf/ProformaPdf.tsx');
+const { MarcaNoDisponible } = await import('../src/lib/pdf/marca.ts');
 const { contenidoProforma, detalleMensajeProforma, textoEntregaMensaje } = await import('../src/lib/proformaContenido.ts');
 type Datos = Parameters<typeof pdfProforma>[0];
 
@@ -181,4 +199,15 @@ test('F5 · borrador: la validez muestra la fecha real (días hábiles sin feria
   const p = contenidoProforma(borrador, '2026-12-11T15:00:00Z');
   assert.equal(p.clave[2]!.valor, '16/12/2026');
   assert.equal(p.validez, 'Hasta el 16/12/2026, si se emite hoy');
+});
+
+test('Fase 0 B · si la base no da los datos de la empresa, la proforma no se arma (no se guarda una copia con «Panel» sin logo)', async () => {
+  baseResponde = false;
+  try {
+    await assert.rejects(pdfProforma(cotizacion('FCA')), (e: unknown) => e instanceof MarcaNoDisponible && /datos de la empresa/.test((e as Error).message));
+  } finally {
+    baseResponde = true;
+  }
+  // Con la base respondiendo vuelve a salir.
+  assert.ok((await pdfProforma(cotizacion('FCA'))).length > 1000);
 });

@@ -7,6 +7,7 @@ import ListaEmpaque from './ListaEmpaque';
 import type { HojaEmpaque } from '@/lib/empaque';
 import type { DatosHojaCoa } from '@/lib/coa';
 import HojaCoa from './HojaCoa';
+import { useEmpresa } from '@/componentes/EmpresaContexto';
 
 const NOMBRE_DOC: Record<string, string> = {
   factura: 'Factura', guia: 'Guía de remisión', dex: 'DEX', certificado_origen: 'Certificado de origen',
@@ -25,6 +26,7 @@ const kg = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 
 export default function DocumentosCliente({
   token, hayPin, cantidad, entregas: cantidadEntregas, cliente, zona,
 }: { token: string; hayPin: boolean; cantidad: number; entregas: number; cliente: string | null; zona: string }) {
+  const empresa = useEmpresa();
   const [pin, setPin] = useState('');
   const [aceptado, setAceptado] = useState<string | null>(null);
   const [docs, setDocs] = useState<DocumentoCliente[] | null>(null);
@@ -60,7 +62,7 @@ export default function DocumentosCliente({
     setDocs(null);
     if (r.estado === 'pin_incorrecto') setAviso(`PIN incorrecto. Le quedan ${r.restantes} ${r.restantes === 1 ? 'intento' : 'intentos'}.`);
     else if (r.estado === 'bloqueado') setAviso(`Demasiados intentos. Vuelva a intentar después de las ${formatoHora(r.hasta, zona)}.`);
-    else if (r.estado === 'sin_pin') setAviso('Su contacto en Industrias Reynales aún no habilitó la consulta de documentos.');
+    else if (r.estado === 'sin_pin') setAviso(`Su contacto en ${empresa.nombre_corto} aún no habilitó la consulta de documentos.`);
     else setAviso('No se pudieron mostrar los documentos. Intente de nuevo en unos minutos.');
     return null;
   }
@@ -106,10 +108,10 @@ export default function DocumentosCliente({
               <button className="boton" disabled={cargando}>{cargando ? 'Verificando…' : 'Ver documentos'}</button>
             </div>
             <p id="aviso-pin" role="status" className={aviso ? 'mensaje-error' : 'solo-lector'}>{aviso}</p>
-            <p className="ayuda">El PIN se lo envía su contacto en Industrias Reynales. Los documentos se muestran solo para consulta.</p>
+            <p className="ayuda">El PIN se lo envía su contacto en {empresa.nombre_corto}. Los documentos se muestran solo para consulta.</p>
           </form>
         ) : (
-          <p className="ayuda">Su contacto en Industrias Reynales puede habilitar la consulta de documentos y de la prueba de entrega.</p>
+          <p className="ayuda">Su contacto en {empresa.nombre_corto} puede habilitar la consulta de documentos y de la prueba de entrega.</p>
         )
       ) : (
         <>

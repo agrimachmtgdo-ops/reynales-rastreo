@@ -12,6 +12,7 @@ import { asegurarProformaPdf } from '@/lib/pdf/proformaServidor';
 import { cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
 import { contenidoProforma, detalleMensajeProforma } from '@/lib/proformaContenido';
 import { asegurarContrato, contratoVigente, guardarPdfContrato } from '@/lib/pdf/contratoServidor';
+import { empresaPublica } from '@/lib/empresa';
 
 /** Flujo comercial V1a · acciones de las cotizaciones (= proformas) y de la configuración comercial. */
 
@@ -177,7 +178,7 @@ export async function aprobarCotizacion(id: string, _: Resultado | null, f: Form
   const k = await asegurarContrato(id);
   if (k.ok) await guardarPdfContrato(k.contrato);
   refrescar(id);
-  return { ok: true, mensaje: `Cotización aprobada.${k.ok ? textoContrato(k.firmaAutomatica) : ` (El contrato no se generó: ${k.mensaje})`}` };
+  return { ok: true, mensaje: `Cotización aprobada.${k.ok ? await textoContrato(k.firmaAutomatica) : ` (El contrato no se generó: ${k.mensaje})`}` };
 }
 
 export async function perderCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
@@ -452,7 +453,10 @@ export async function enviarProformaWhatsApp(id: string, _: Resultado | null, f:
 // ---------------------------------------------------------------------------
 // W5a · Contrato: generar, firmar por Reynales (PIN), anular; firmantes y reglas
 // ---------------------------------------------------------------------------
-const textoContrato = (auto: boolean) => (auto ? ' El contrato quedó generado y firmado por Reynales (precio de lista o mayor).' : ' El contrato quedó generado: falta la firma de Reynales con PIN.');
+const textoContrato = async (auto: boolean) => {
+  const empresa = (await empresaPublica()).nombre_corto;
+  return auto ? ` El contrato quedó generado y firmado por ${empresa} (precio de lista o mayor).` : ` El contrato quedó generado: falta la firma de ${empresa} con PIN.`;
+};
 const errorContrato = (m: string) => (m.includes('Could not find') || m.includes('does not exist') ? 'Falta aplicar en Supabase la migración del contrato (W5a).' : m);
 
 export async function generarContrato(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
@@ -460,7 +464,7 @@ export async function generarContrato(id: string, _: Resultado | null, __: FormD
   if (!r.ok) return { ok: false, mensaje: r.mensaje };
   await guardarPdfContrato(r.contrato);
   refrescar(id);
-  return { ok: true, mensaje: r.nuevo ? `Listo.${textoContrato(r.firmaAutomatica)}` : 'El contrato ya estaba generado.' };
+  return { ok: true, mensaje: r.nuevo ? `Listo.${await textoContrato(r.firmaAutomatica)}` : 'El contrato ya estaba generado.' };
 }
 
 export async function firmarContrato(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
@@ -485,7 +489,7 @@ export async function firmarContrato(id: string, _: Resultado | null, f: FormDat
   const firmado = await contratoVigente(id);
   if (firmado) await guardarPdfContrato(firmado);
   refrescar(id);
-  return { ok: true, mensaje: 'Contrato firmado por Reynales.' };
+  return { ok: true, mensaje: `Contrato firmado por ${(await empresaPublica()).nombre_corto}.` };
 }
 
 export async function anularContrato(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {

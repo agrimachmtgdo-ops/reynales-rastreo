@@ -201,23 +201,23 @@ export function cantidadSacos(presentacion: string | null | undefined, toneladas
   return n > 0 ? Math.round((toneladas * 1000) / n) : null;
 }
 
-/** «Planta Industrias Reynales, Yacuiba, Tarija, Bolivia». */
+/** «Planta <razón social del exportador>, Yacuiba, Tarija, Bolivia». */
 export function lugarCarga(e: Record<string, string>): string {
-  return [`Planta ${e.razon_social || 'Industrias Reynales'}`, e.ciudad || e.lugar_emision, e.pais || 'Bolivia'].filter(Boolean).join(', ');
+  return [e.razon_social ? `Planta ${e.razon_social}` : 'Planta', e.ciudad || e.lugar_emision, e.pais || 'Bolivia'].filter(Boolean).join(', ');
 }
 
 /** Ubicación tal como la traen la proforma y el contrato. */
 type Ubicacion = { nombre: string; ciudad: string | null; pais: string | null; tipo?: string | null } | null | undefined;
 
 /**
- * I6 · Lugar de carga de la cotización para la proforma y el contrato. Planta: «Planta Industrias Reynales, Yacuiba,
+ * I6 · Lugar de carga de la cotización para la proforma y el contrato. Planta: «Planta <razón social>, Yacuiba,
  * Bolivia»; otro lugar: «Almacén Santa Cruz, Santa Cruz de la Sierra, Bolivia». Sin lugar (cotizaciones anteriores), el de Configuración.
  */
 export function textoLugarCarga(l: Ubicacion, e: Record<string, string>): string {
   if (!l) return lugarCarga(e);
   if (l.tipo !== 'fabrica') return lugarCompleto(l);
   const pais = (l.pais ?? '').toUpperCase();
-  return [`Planta ${e.razon_social || 'Industrias Reynales'}`, l.ciudad?.trim() || l.nombre.replace(/^planta\s+/i, '').trim(), nombrePais(pais) || l.pais]
+  return [e.razon_social ? `Planta ${e.razon_social}` : 'Planta', l.ciudad?.trim() || l.nombre.replace(/^planta\s+/i, '').trim(), nombrePais(pais) || l.pais]
     .filter(Boolean).join(', ');
 }
 

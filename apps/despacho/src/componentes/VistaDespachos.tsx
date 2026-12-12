@@ -5,6 +5,7 @@ import {
 } from '@/lib/despachos';
 import type { OpcionesDespacho } from '@/lib/despachosServidor';
 import FiltrosDespachos from '@/componentes/FiltrosDespachos';
+import { LogoEmpresa } from '@/componentes/EmpresaContexto';
 
 const RUTA = '/reportes/despachos';
 
@@ -31,8 +32,7 @@ export default function VistaDespachos({ f, filas, t, programado, opciones, erro
     <div className="pagina-despachos">
       {nav}
       <div className="dp-impresion solo-imprimir">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Industrias Reynales" />
+        <LogoEmpresa />
         <p>{filtrosTexto}<br />Emitido {emitido} por {autor}</p>
       </div>
       <FiltrosDespachos key={q} ruta={RUTA} desde={f.desde} hasta={f.hasta} hoy={hoy}

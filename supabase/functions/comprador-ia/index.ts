@@ -9,7 +9,7 @@
 // Necesita el secreto ANTHROPIC_API_KEY (ya existe: lo usan mercado-analisis y wa-analizar).
 import Anthropic from 'npm:@anthropic-ai/sdk@1.17.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
-import { costoUsd, ESQUEMA, mensajeUsuario, MODELO, revisarBorrador, SISTEMA } from './borrador.ts';
+import { costoUsd, ESQUEMA, mensajeUsuario, MODELO, revisarBorrador, sistemaPara } from './borrador.ts';
 
 const ESPERA_MS = 2 * 60_000; // el mismo RUC no se vuelve a pedir antes de 2 minutos
 
@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA } },
-      system: SISTEMA,
+      system: sistemaPara(await nombreEmpresa(servicio)),
       messages: [{ role: 'user', content: mensajeUsuario(ficha) }],
     // deno-lint-ignore no-explicit-any
     } as any);
@@ -98,4 +98,11 @@ function mensaje(e: unknown) {
 
 function json(cuerpo: unknown, estado = 200) {
   return new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
+}
+
+/** Nombre corto de la empresa (tabla empresa, Fase 0 B). Si no se puede leer, las instrucciones dicen «la empresa». */
+// deno-lint-ignore no-explicit-any
+async function nombreEmpresa(supabase: any): Promise<string | null> {
+  const { data } = await supabase.from('empresa').select('nombre_corto').maybeSingle();
+  return typeof data?.nombre_corto === 'string' ? data.nombre_corto : null;
 }

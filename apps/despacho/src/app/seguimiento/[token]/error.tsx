@@ -1,5 +1,6 @@
 'use client';
 import { useEffect } from 'react';
+import { LogoEmpresa, NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 /**
  * Pantalla para el cliente cuando su página de seguimiento no se pudo cargar (corte de internet o del servidor).
@@ -15,8 +16,7 @@ export default function ErrorSeguimiento({ error, reset }: { error: Error & { di
       <header className="cabecera-sgc">
         <div className="cabecera-sgc-interior">
           <div className="marca-cabecera-sgc">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Industrias Reynales" />
+            <LogoEmpresa />
             <span className="separador-sgc" aria-hidden="true" />
             <span className="titulo-cabecera-sgc">
               <strong>Seguimiento de envío</strong>
@@ -30,7 +30,7 @@ export default function ErrorSeguimiento({ error, reset }: { error: Error & { di
           <h1>No pudimos cargar el seguimiento</h1>
           <p className="ayuda">
             Puede ser un corte momentáneo de internet. Su enlace sigue vigente: intente de nuevo en unos segundos.
-            Si el problema continúa, comuníquese con su contacto en Industrias Reynales.
+            Si el problema continúa, comuníquese con su contacto en <NombreEmpresa />.
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="boton" onClick={() => reset()}>Reintentar</button>

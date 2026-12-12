@@ -6,6 +6,7 @@ import { estadoVisible, hoyLaPaz } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, nombreLinea } from '@/lib/cotizacionesImpresion';
 import { armarContrato, firmanteComprador, huellaCorta, lineaFirmante, unir, type EventoContrato } from '@/lib/contrato';
 import { contratoVigente, plantillaContrato } from '@/lib/pdf/contratoServidor';
+import { LogoEmpresa } from '@/componentes/EmpresaContexto';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,8 +62,7 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
 
       <article className="hoja-documento hoja-contrato">
         <header className="cabeza-documento">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="Industrias Reynales" className="logo-documento" />
+          <LogoEmpresa className="logo-documento" />
           <div className="numero-documento">
             <strong className="titulo-contrato">{x.titulo[0]}</strong>
             <strong className="titulo-contrato">{x.titulo[1]}</strong>

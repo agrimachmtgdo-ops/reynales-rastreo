@@ -1,7 +1,7 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { duracion, fechaCorta, porcentaje, type AvisosResumen, type Tiempos } from '@/lib/alarmasTiempos';
-import { LOGO_PNG } from './logo';
+import { marcaPdf } from './marca';
 
 /**
  * Centro de alarmas E3 · PDF carta de «Tiempo de respuesta por área»: logo, filtros, fecha y autor.
@@ -59,6 +59,7 @@ function Tabla({ cols, filas, ultima }: { cols: Col[]; filas: (string | number)[
 export const periodoPdf = (f: { desde: string; hasta: string }) => (f.desde === f.hasta ? fechaCorta(f.desde) : `${fechaCorta(f.desde)} al ${fechaCorta(f.hasta)}`);
 
 export async function pdfTiemposAlarmas(e: EncabezadoAlarmas, t: Tiempos, previo: { texto: string; mediana: number | null }, avisos: AvisosResumen | null): Promise<Buffer> {
+  const m = await marcaPdf();
   const meta = avisos?.meta ?? 90;
   const debajo = t.pct != null && Math.round(t.pct * 100) < meta;
   return renderToBuffer(
@@ -66,10 +67,10 @@ export async function pdfTiemposAlarmas(e: EncabezadoAlarmas, t: Tiempos, previo
       <Page size="LETTER" style={s.pagina}>
         <View style={s.cabeza} fixed>
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
-          <Image style={s.logo} src={LOGO_PNG} />
+          {m.logo ? <Image style={s.logo} src={m.logo} /> : null}
           <View style={s.titulo}>
             <Text style={s.h1}>Tiempo de respuesta por área</Text>
-            <Text style={s.sub}>Industrias Reynales · Centro de alarmas · minutos en horario laboral</Text>
+            <Text style={s.sub}>{m.nombre} · Centro de alarmas · minutos en horario laboral</Text>
           </View>
         </View>
         <Text style={s.filtros}>{e.filtros} · Emitido {e.emitido} por {e.autor}</Text>

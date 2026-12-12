@@ -103,14 +103,14 @@ test('I2 · resumen por regla: flete, despachos y seguro', () => {
   assert.deepEqual(REGLAS_INCOTERMS.filter(esReglaMaritima), ['FAS', 'FOB', 'CFR', 'CIF']);
 });
 
-test('I2 · ayuda del formulario: misma regla con Reynales y el cliente', () => {
-  const a = ayudaIncoterm('CFR', base)!;
-  assert.ok(a.startsWith('En CFR: Reynales entrega la mercadería a bordo del buque en Arica, Chile'));
+test('I2 · ayuda del formulario: misma regla con el nombre de la empresa y el cliente', () => {
+  const a = ayudaIncoterm('CFR', base, 'Acme')!;
+  assert.ok(a.startsWith('En CFR: Acme entrega la mercadería a bordo del buque en Arica, Chile'));
   assert.match(a, /El riesgo pasa al cliente/);
-  assert.match(a, /Reynales hace el despacho de exportación y el cliente el de importación/);
+  assert.match(a, /Acme hace el despacho de exportación y el cliente el de importación/);
   assert.doesNotMatch(a, /vendedor|comprador/);
-  for (const r of REGLAS_INCOTERMS) assert.doesNotMatch(ayudaIncoterm(r, base)!, /vendedor|comprador/, r);
-  assert.equal(ayudaIncoterm('XYZ', base), null);
+  for (const r of REGLAS_INCOTERMS) assert.doesNotMatch(ayudaIncoterm(r, base, 'Acme')!, /vendedor|comprador/, r);
+  assert.equal(ayudaIncoterm('XYZ', base, 'Acme'), null);
 });
 
 const exportador = { razon_social: 'Industrias Reynales', ciudad: 'Yacuiba, Tarija', lugar_emision: 'Yacuiba', pais: 'Bolivia' };

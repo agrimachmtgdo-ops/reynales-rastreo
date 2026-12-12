@@ -3,6 +3,7 @@ import { libroXlsx } from '@/lib/xlsx';
 import { hoyBolivia } from '@/lib/reportes';
 import { entradasPorTipo, mermaYHisExt, type Balance } from '@/lib/balance';
 import { SELECT_PARTE, disponibilidad, type ParteDiario } from '@/lib/parteDiario';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,7 @@ export async function GET(peticion: Request) {
   const libro = libroXlsx([
     {
       nombre: 'Parte diario',
-      titulo: ['Industrias Reynales · Parte diario de producción',
+      titulo: [`${(await empresaPublica()).nombre_corto} · Parte diario de producción`,
         `${fechaTexto} · ${aprobado ? `aprobado${parte!.aprobador?.nombre ? ` por ${parte!.aprobador.nombre}` : ''}` : 'sin aprobar'} · kg y %`],
       encabezado: ['Línea', 'Turnos', 'Soya consumida', 'Aditivos', 'Subproducto recibido', 'Envasado', 'Sacos o big bags', 'Meta del plan',
         'Subproducto a silo', 'Mermas pesadas', 'Mermas estimadas', 'Merma pérdida (kg)', 'Merma % de lo que entró',

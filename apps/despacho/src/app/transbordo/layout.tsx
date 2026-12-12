@@ -2,8 +2,13 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import InstalarApp from '@/componentes/InstalarApp';
+import { LogoEmpresa, NombreEmpresa } from '@/componentes/EmpresaContexto';
+import { empresaPublica } from '@/lib/empresa';
+import { tituloPagina } from '@/lib/empresaDatos';
 
-export const metadata: Metadata = { title: 'Transbordo · Industrias Reynales' };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: tituloPagina(await empresaPublica(), 'Transbordo') };
+}
 
 /** Sección para la empresa del transbordo (celular): solo cuentas de operador. */
 export default async function LayoutTransbordo({ children }: { children: React.ReactNode }) {
@@ -20,8 +25,7 @@ export default async function LayoutTransbordo({ children }: { children: React.R
   return (
     <>
       <header className="encabezado encabezado-transbordo">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Industrias Reynales" />
+        <LogoEmpresa />
         <span className="usuario">{op ? `${op.nombre} · ${op.empresa}` : 'Sin acceso'}</span>
         <InstalarApp />
         <form action="/auth/salir" method="post">
@@ -32,7 +36,7 @@ export default async function LayoutTransbordo({ children }: { children: React.R
         {op ? children : (
           <div className="tarjeta">
             <h1>Cuenta no habilitada</h1>
-            <p>Su cuenta existe, pero Industrias Reynales aún no la habilitó para el transbordo (o fue desactivada). Comuníquese con despacho.</p>
+            <p>Su cuenta existe, pero <NombreEmpresa /> aún no la habilitó para el transbordo (o fue desactivada). Comuníquese con despacho.</p>
           </div>
         )}
       </main>

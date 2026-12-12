@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { LogoEmpresa } from '@/componentes/EmpresaContexto';
 
 export type SeccionReportes = 'despachos' | 'adopcion' | 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes' | 'estiba'
   | 'recepciones' | 'proveedores-planta' | 'calidad-planta' | 'tiempos-planta' | 'alarmas';
@@ -89,7 +90,7 @@ export default async function NavReportes({ activa, esComercial = false, veCosto
         <div className="cabecera-reportes-titulo">
           <div className={logo ? 'reporte-mes-cabeza' : undefined}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {logo && <img src="/logo.png" alt="Industrias Reynales" className="reporte-mes-logo" />}
+            {logo && <LogoEmpresa className="reporte-mes-logo" />}
             <div>
               <p className="antetitulo-reportes no-imprimir">{antetitulo}</p>
               <h1>{titulo}</h1>

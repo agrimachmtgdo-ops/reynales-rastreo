@@ -8,11 +8,12 @@ import {
   type FilaDespacho, type FiltrosDespacho, type Totales,
 } from './despachos';
 import { cargarReporteDespachos, nombreAutor } from './despachosServidor';
+import { empresaPublica } from './empresa';
 
 /** Lo que usan el Excel y el PDF: permisos, filtros de la URL, filas, totales, autor y fecha de emisión. */
 export async function datosDespachosExportar(url: string): Promise<
   { ok: false; respuesta: Response } |
-  { ok: true; f: FiltrosDespacho; filas: FilaDespacho[]; t: Totales; programado: number; filtros: string; autor: string; emitido: string }
+  { ok: true; f: FiltrosDespacho; filas: FilaDespacho[]; t: Totales; programado: number; filtros: string; autor: string; emitido: string; empresa: string }
 > {
   const sp = new URL(url).searchParams;
   const p: Record<string, string | string[]> = {};
@@ -24,7 +25,7 @@ export async function datosDespachosExportar(url: string): Promise<
   const [r, autor] = await Promise.all([cargarReporteDespachos(supabase, f), nombreAutor(supabase)]);
   if (r.error) return { ok: false, respuesta: new Response(`No se pudo leer: ${r.error}`, { status: 500 }) };
   const emitido = new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'short', timeStyle: 'short' }).format(new Date());
-  return { ok: true, f, filas: r.filas, t: r.t, programado: r.programado, filtros: textoFiltros(f, r.opciones), autor, emitido };
+  return { ok: true, f, filas: r.filas, t: r.t, programado: r.programado, filtros: textoFiltros(f, r.opciones), autor, emitido, empresa: (await empresaPublica()).nombre_corto };
 }
 
 const r2 = (n: number | null) => (n == null ? null : Math.round(n * 100) / 100);
@@ -32,7 +33,7 @@ const fecha = (iso: string) => { const d = diaBolivia(iso); return `${d.slice(8,
 
 /** Libro con dos hojas: Resumen (cifras y agrupaciones) y Detalle (una fila por producto de cada camión). Sin costos. */
 export function libroDespachos(d: Extract<Awaited<ReturnType<typeof datosDespachosExportar>>, { ok: true }>): Buffer {
-  const titulo = ['Industrias Reynales · Despachos de planta', d.filtros, `Emitido ${d.emitido} por ${d.autor} · toneladas de balanza; sin ticket = previsto`];
+  const titulo = [`${d.empresa} · Despachos de planta`, d.filtros, `Emitido ${d.emitido} por ${d.autor} · toneladas de balanza; sin ticket = previsto`];
   const faltan = camionesFaltantes(d.t.toneladas, d.programado);
   const resumen: (string | number | null)[][] = [
     ['Camiones despachados', d.t.camiones, null, null],

@@ -12,6 +12,7 @@ import { duracionTexto, pctOee } from '@/lib/oee';
 import { SELECT_PARTE, cambiosDespues, cumplimiento, disponibilidad, toneladasTexto, type ParteDiario } from '@/lib/parteDiario';
 import { SELECT_TURNO, fechaLarga, horaBolivia, presentacionTexto, type Presentacion, type TurnoPlanta } from '@/lib/turnos';
 import { aprobarParte, reabrirParte } from './acciones';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +41,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
     <div className="rp-cabecera rp-cabecera-fila pd-cabecera">
       <div>
         <p className="rp-migas no-imprimir"><Link href="/produccion">Producción</Link> › <Link href={`/produccion/turnos?fecha=${fecha}`}>Turnos</Link> › <span>Parte diario</span></p>
-        <p className="pd-empresa solo-imprimir">Industrias Reynales · Control de producción</p>
+        <p className="pd-empresa solo-imprimir"><NombreEmpresa /> · Control de producción</p>
         <h1>{titulo}</h1>
         <p className="rp-bajada">{estado}</p>
       </div>

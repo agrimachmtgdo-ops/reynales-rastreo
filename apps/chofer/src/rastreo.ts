@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 import { INTERVALOS, MARCA } from '@reynales/shared';
 import { TAREA_UBICACION } from './tareaUbicacion';
 import { activarVigilancia, detenerVigilancia } from './vigilancia';
+import { actualizarEmpresaSinEsperar, nombreEmpresaLocal, tituloViaje } from './empresa';
 
 export type ResultadoPermisos = 'ok' | 'sin_permiso' | 'sin_segundo_plano' | 'gps_apagado';
 
@@ -20,6 +21,10 @@ export async function iniciarRastreo(): Promise<ResultadoPermisos> {
   if (permisos !== 'ok') return permisos;
   await activarVigilancia();
   if (await Location.hasStartedLocationUpdatesAsync(TAREA_UBICACION)) return 'ok';
+  // El rastreo no espera a la red: usa el nombre guardado en el teléfono (o el de la instalación)
+  // y lo actualiza aparte para el próximo viaje.
+  const empresa = nombreEmpresaLocal();
+  actualizarEmpresaSinEsperar();
 
   await Location.startLocationUpdatesAsync(TAREA_UBICACION, {
     accuracy: Location.Accuracy.High,
@@ -29,7 +34,7 @@ export async function iniciarRastreo(): Promise<ResultadoPermisos> {
     pausesUpdatesAutomatically: false,
     activityType: Location.ActivityType.AutomotiveNavigation,
     foregroundService: {
-      notificationTitle: 'Viaje en curso · Industrias Reynales',
+      notificationTitle: tituloViaje(empresa),
       notificationBody: 'Se registra la ubicación del camión hasta que marque "Entregado".',
       notificationColor: MARCA.verde,
       killServiceOnDestroy: false,

@@ -4,7 +4,7 @@
 -- pasos fronterizos en Google Maps antes del piloto y ajuste el radio.
 -- =============================================================================
 insert into public.ubicaciones (nombre, ciudad, pais, tipo, lat, lon, radio_m) values
-  ('Fábrica Industrias Reynales', 'Monteagudo',  'BO', 'fabrica',    -19.8050, -63.9560,  800),
+  ('Fábrica principal',           'Monteagudo',  'BO', 'fabrica',    -19.8050, -63.9560,  800),
   ('Paso fronterizo Desaguadero', 'Desaguadero', 'BO', 'frontera',   -16.5660, -69.0390, 1500),
   ('Santa Cruz de la Sierra',     'Santa Cruz',  'BO', 'destino',    -17.7833, -63.1821, 3000),
   ('La Paz',                      'La Paz',      'BO', 'destino',    -16.4955, -68.1336, 3000),

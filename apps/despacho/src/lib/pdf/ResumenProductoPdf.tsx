@@ -1,7 +1,7 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { ajustesNetoKg, ingresosKg, salidaNetaKg, type CifrasResumen, type ResultadoResumen } from '@/lib/resumenProductoLotes';
-import { LOGO_PNG } from './logo';
+import { marcaPdf } from './marca';
 
 /** Lotes → Resumen por producto en PDF carta apaisado: totales y tabla por producto y calibre. */
 
@@ -47,6 +47,7 @@ const t = (n: number) => `${(n / 1000).toLocaleString('es-BO', { minimumFraction
 export interface EncabezadoResumen { filtros: string; autor: string; emitido: string }
 
 export async function pdfResumenProducto(e: EncabezadoResumen, r: ResultadoResumen, porCalibre: boolean, comparado: boolean, clase: string): Promise<Buffer> {
+  const m = await marcaPdf();
   const cols: { t: string; w?: number }[] = [
     { t: 'Producto · calibre' }, { t: 'Saldo inicial', w: 62 }, { t: '+ Producción', w: 62 }, { t: '+ Inv. inicial', w: 62 },
     ...(r.hayOtrosIngresos ? [{ t: '+ Otros ingresos', w: 62 }] : []),
@@ -89,10 +90,10 @@ export async function pdfResumenProducto(e: EncabezadoResumen, r: ResultadoResum
       <Page size="LETTER" orientation="landscape" style={s.pagina}>
         <View style={s.cabeza} fixed>
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
-          <Image style={s.logo} src={LOGO_PNG} />
+          {m.logo ? <Image style={s.logo} src={m.logo} /> : null}
           <View style={s.titulo}>
             <Text style={s.h1}>Lotes · resumen por producto</Text>
-            <Text style={s.sub}>Industrias Reynales · ingresos, salidas y saldo · cifras en kg</Text>
+            <Text style={s.sub}>{m.nombre} · ingresos, salidas y saldo · cifras en kg</Text>
           </View>
         </View>
         <Text style={s.filtros}>{e.filtros} · Emitido {e.emitido} por {e.autor}</Text>

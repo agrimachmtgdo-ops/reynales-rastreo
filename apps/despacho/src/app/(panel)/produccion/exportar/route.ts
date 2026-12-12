@@ -2,6 +2,7 @@ import { formatoFecha } from '@/lib/pedidos';
 import { libroXlsx } from '@/lib/xlsx';
 import { cargarPlan } from '@/lib/planServidor';
 import { fechaCorta, nombreDia } from '@/lib/planProduccion';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,7 @@ const t = (kg: number) => Math.round(kg / 100) / 10;
 export async function GET() {
   const { hoy, planes, paradas, error } = await cargarPlan();
   if (error) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
-  const titulo = ['Industrias Reynales · Plan de producción', `Generado el ${formatoFecha(hoy)} · toneladas`];
+  const titulo = [`${(await empresaPublica()).nombre_corto} · Plan de producción`, `Generado el ${formatoFecha(hoy)} · toneladas`];
   const libro = libroXlsx([
     {
       nombre: 'Próximos 14 días',

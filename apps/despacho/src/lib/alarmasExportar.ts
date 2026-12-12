@@ -10,6 +10,7 @@ import {
 } from './alarmasTiempos';
 import { cargarTiempos } from './alarmasTiemposServidor';
 import { periodoPdf } from './pdf/AlarmasPdf';
+import { empresaPublica } from './empresa';
 
 /** Datos del Excel y el PDF de Tiempo de respuesta, con los filtros de la pantalla. */
 export async function datosTiemposAlarmas(url: string) {
@@ -27,6 +28,7 @@ export async function datosTiemposAlarmas(url: string) {
     previo: { texto: periodoPdf(ant), mediana: calcularTiempos(anteriores).mediana },
     filtros: `Período ${periodoPdf(f)} · ${f.area ?? 'Todas las áreas'}`,
     emitido: formatoHora(new Date().toISOString()),
+    empresa: (await empresaPublica()).nombre_corto,
   };
 }
 
@@ -36,7 +38,7 @@ const pct = (p: number | null) => (p == null ? null : Math.round(p * 1000) / 10)
 /** Libro con hoja «Resumen» (cifras y áreas) y «Alarmas» (una fila por alarma). */
 export function libroTiemposAlarmas(d: Extract<Awaited<ReturnType<typeof datosTiemposAlarmas>>, { ok: true }>): Buffer {
   const { t } = d;
-  const titulo = ['Industrias Reynales · Tiempo de respuesta por área', d.filtros, `Emitido ${d.emitido} por ${d.autor} · minutos en horario laboral`];
+  const titulo = [`${d.empresa} · Tiempo de respuesta por área`, d.filtros, `Emitido ${d.emitido} por ${d.autor} · minutos en horario laboral`];
   const resumen = [
     ['Resueltas a tiempo (%)', pct(t.pct)], ['Meta (mínimo %)', d.avisos?.meta ?? 90],
     ['Alarmas del equipo evaluadas', t.evaluadas], ['A tiempo', t.aTiempo],

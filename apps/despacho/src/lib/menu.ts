@@ -9,7 +9,7 @@ export type NombreIcono =
   | 'tablero' | 'pendientes' | 'cotizaciones' | 'pedidos' | 'prospectos' | 'compradores' | 'whatsapp' | 'tareas' | 'precios'
   | 'programa' | 'misiones' | 'almacen' | 'estiba' | 'bloqueos'
   | 'recepciones' | 'produccion' | 'turnos' | 'lotes' | 'silos' | 'mantenimiento' | 'parte' | 'balance'
-  | 'cobranzas' | 'cuentas' | 'tipoCambio' | 'reportes' | 'catalogos' | 'ajustes' | 'usuarios';
+  | 'cobranzas' | 'cuentas' | 'tipoCambio' | 'reportes' | 'catalogos' | 'ajustes' | 'usuarios' | 'empresa';
 
 /** corto: nombre para la barra inferior del celular. nuevoHasta: muestra «nuevo» hasta esa fecha (AAAA-MM-DD). */
 export type Enlace = { href: string; texto: string; icono: NombreIcono; corto?: string; nuevoHasta?: string };
@@ -65,6 +65,8 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     // Los avisos de «Detenido» y «Sin contacto» los cambian administración y logística.
     { href: '/ajustes-tablero', texto: 'Ajustes del tablero', corto: 'Ajustes', icono: 'ajustes', nuevoHasta: NUEVO, ver: (p) => p.esAdmin || tiene(p, 'logistica') },
     { href: '/usuarios', texto: 'Usuarios', icono: 'usuarios', ver: (p) => p.esAdmin },
+    // Fase 0 B · nombre, logo y datos de la empresa dueña de esta base.
+    { href: '/empresa', texto: 'Datos de la empresa', corto: 'Empresa', icono: 'empresa', ver: (p) => p.esAdmin },
   ] },
 ];
 
