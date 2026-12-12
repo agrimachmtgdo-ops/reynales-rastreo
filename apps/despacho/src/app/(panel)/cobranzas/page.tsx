@@ -7,19 +7,20 @@ import { formatoFecha } from '@/lib/pedidos';
 import { leerEstado } from '@/lib/tipoCambio';
 import { leerCuentaCliente } from '@/lib/cobranzasServidor';
 import {
-  cartera, cifra, cuadraEstado, disponibleAbonos, ESTADO_ABONO, estadoCuenta, estadoCuota, monedasCliente, monto, nombreCuota, nombreMoneda,
-  TERMINOS, textoVencimiento, type AbonoCxc, type CuotaCxc, type Moneda,
+  abonoVigente, cartera, CATEGORIAS_DIFERENCIA, cifra, cuadraEstado, diferenciasAlConfirmar, disponibleAbonos, ESTADO_ABONO, estadoCuenta, estadoCuota,
+  monedasCliente, monto, nombreCuota, nombreMes, nombreMoneda, pendientesMes, TERMINOS, textoVencimiento, UMBRAL_DIFERENCIA_USD,
+  type AbonoCxc, type AplicacionCxc, type CuotaCxc, type MesCxc, type Moneda,
 } from '@/lib/cobranzas';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import {
-  anularAbono, aplicarSaldoAbono, cargarSaldoInicial, confirmarAbono, generarCuotas, proponerAjuste, registrarFactura, resolverAjuste,
-  unirSaldoInicial,
+  anularAbono, aplicarSaldoAbono, cargarSaldoFavor, cargarSaldoInicial, cerrarMes, confirmarAbonoBanco, generarCuotas, moverAplicacion,
+  proponerAjuste, reabrirMes, rechazarAbono, registrarFactura, resolverAjuste, unirSaldoInicial,
 } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
-type Ver = 'estados' | 'abonos' | 'cartera';
+type Ver = 'estados' | 'abonos' | 'cartera' | 'cierre';
 interface Cliente { id: string; razon_social: string; nit_ruc: string | null; pais: string }
 interface Cuenta { id: string; banco: string; moneda: 'USD' | 'BOB'; ultimos4: string }
 
@@ -38,7 +39,7 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
   if (!permisos.veCobranzas) {
     return <section className="tarjeta"><h1>Cobranzas</h1><p>Cobranzas la ven administración, gerencia, tesorería y comercial (de sus clientes).</p><Link href="/">Volver al tablero</Link></section>;
   }
-  const ver: Ver = sp.ver === 'abonos' || sp.ver === 'cartera' ? sp.ver : 'estados';
+  const ver: Ver = sp.ver === 'abonos' || sp.ver === 'cartera' || (sp.ver === 'cierre' && permisos.gestionaCobranzas) ? sp.ver : 'estados';
   const hoy = hoyLaPaz();
   const [{ data: cli }, { data: ctas }, { data: tcData }, todo, { data: sinCuotasData }] = await Promise.all([
     supabase.from('clientes').select('id, razon_social, nit_ruc, pais').order('razon_social'),
@@ -60,6 +61,8 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
   const cuentas = new Map(((ctas ?? []) as Cuenta[]).map((c) => [c.id, c]));
   const tc = leerEstado(tcData)?.valor_hoy ?? null;
   const declarados = todo.abonos.filter((b) => b.estado === 'declarado').length;
+  // R4 · el comercial ve los abonos que Tesorería rechazó (no están en el banco) para revisarlos con el cliente.
+  const rechazados = permisos.gestionaCobranzas ? [] : todo.abonos.filter((b) => b.estado === 'rechazado');
   const ajustesPendientes = todo.ajustes.filter((j) => j.estado === 'propuesto');
   const etiquetaAbono = (b: AbonoCxc) => {
     const c = b.cuenta_id ? cuentas.get(b.cuenta_id) : null;
@@ -90,7 +93,15 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
         <Link href="/cobranzas?ver=abonos" aria-current={ver === 'abonos' ? 'page' : undefined}>Abonos{declarados > 0 && <span className="conteo-pestana">{declarados}</span>}</Link>
         <Link href={`/cobranzas${elegido ? `?cliente=${elegido}` : ''}`} aria-current={ver === 'estados' ? 'page' : undefined}>Estados de cuenta</Link>
         <Link href="/cobranzas?ver=cartera" aria-current={ver === 'cartera' ? 'page' : undefined}>Cartera</Link>
+        {permisos.gestionaCobranzas && <Link href="/cobranzas?ver=cierre" aria-current={ver === 'cierre' ? 'page' : undefined}>Cierre de mes</Link>}
       </nav>
+      {rechazados.length > 0 && ver !== 'cierre' && (
+        <div className="mensaje-error cob-rechazados no-imprimir" role="status">
+          <strong>{rechazados.length} abono{rechazados.length === 1 ? '' : 's'} rechazado{rechazados.length === 1 ? '' : 's'} por Tesorería: no se encontr{rechazados.length === 1 ? 'ó' : 'aron'} en el banco.</strong>{' '}
+          {rechazados.slice(0, 3).map((b) => `${nombreCliente.get(b.cliente_id) ?? 'Cliente'} ${monto(b.monto, b.moneda)} (${formatoFecha(b.fecha_valor)}): ${b.rechazado_motivo ?? ''}`).join(' · ')}.{' '}
+          Revíselo con el cliente; si el dinero aparece, regístrelo de nuevo. <Link href="/cobranzas?ver=abonos&estado=rechazado">Ver rechazados</Link>
+        </div>
+      )}
       {sp.guardado && (
         <p role="status" className="mensaje-ok no-imprimir">
           {sp.guardado === 'confirmado' ? 'Abono guardado y CONFIRMADO en banco: ya descuenta la deuda.' : 'Abono guardado. Queda POR CONFIRMAR: Tesorería debe verlo en el banco para que descuente la deuda.'}
@@ -156,6 +167,7 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
         </section>
       )}
 
+      {ver === 'cierre' && <VistaCierre supabase={supabase} esAdmin={permisos.esAdmin} aprueba={permisos.apruebaCobranzas} />}
       {ver === 'cartera' && <VistaCartera filas={filasCartera} nombres={nombreCliente} tc={tc} />}
       {ver === 'abonos' && (
         <VistaAbonos abonos={todo.abonos} cuotas={todo.cuotas} aplicaciones={todo.aplicaciones} nombres={nombreCliente} etiqueta={etiquetaAbono}
@@ -166,6 +178,7 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
           <section className="tarjeta">
             <p className="ayuda">Todavía no hay cuotas ni abonos. Las cuotas se crean al confirmar un pedido con sus condiciones comerciales; las facturas de antes del sistema se cargan como saldo inicial.</p>
             {permisos.gestionaCobranzas && <SaldoInicial clientes={clientes} cliente={null} />}
+            {permisos.gestionaCobranzas && <SaldoFavor clientes={clientes} cliente={null} />}
           </section>
         ) : (
           <EstadoCuenta cliente={clientes.find((c) => c.id === elegido)!} clientes={clientes} hoy={hoy} tc={tc}
@@ -358,6 +371,7 @@ function EstadoCuenta({
             {!cuotasMoneda.length && <li className="ayuda">Sin cuotas en {mon}.</li>}
           </ul>
           {gestiona && <SaldoInicial clientes={clientes} cliente={cliente.id} />}
+          {gestiona && <SaldoFavor clientes={clientes} cliente={cliente.id} />}
         </section>
 
         <aside className="cob-lateral">
@@ -439,11 +453,11 @@ function SaldoInicial({ clientes, cliente }: { clientes: Cliente[]; cliente: str
 function VistaAbonos({
   abonos, cuotas, aplicaciones, nombres, etiqueta, estado, gestiona, aprueba,
 }: {
-  abonos: AbonoCxc[]; cuotas: CuotaCxc[]; aplicaciones: { abono_id: string; cuota_id: string; monto: number }[]; nombres: Map<string, string>;
+  abonos: AbonoCxc[]; cuotas: CuotaCxc[]; aplicaciones: AplicacionCxc[]; nombres: Map<string, string>;
   etiqueta: (b: AbonoCxc) => string; estado?: string; gestiona: boolean; aprueba: boolean;
 }) {
   const disp = disponibleAbonos(abonos, aplicaciones, cuotas);
-  const filtro = estado === 'declarado' || estado === 'confirmado' || estado === 'anulado' ? estado : null;
+  const filtro = estado === 'declarado' || estado === 'confirmado' || estado === 'rechazado' || estado === 'anulado' ? estado : null;
   const lista = filtro ? abonos.filter((b) => b.estado === filtro) : abonos;
   const cuotaPorId = new Map(cuotas.map((q) => [q.id, q]));
   return (
@@ -452,7 +466,7 @@ function VistaAbonos({
         <h2>Abonos</h2>
         <nav className="segmento-estado" aria-label="Filtrar por estado">
           <Link href="/cobranzas?ver=abonos" className={!filtro ? 'activo' : undefined} aria-current={!filtro ? 'page' : undefined}>Todos</Link>
-          {(['declarado', 'confirmado', 'anulado'] as const).map((e) => (
+          {(['declarado', 'confirmado', 'rechazado', 'anulado'] as const).map((e) => (
             <Link key={e} href={`/cobranzas?ver=abonos&estado=${e}`} className={filtro === e ? 'activo' : undefined} aria-current={filtro === e ? 'page' : undefined}>{ESTADO_ABONO[e]}</Link>
           ))}
         </nav>
@@ -474,19 +488,44 @@ function VistaAbonos({
                       <span className="sub-celda">{etiqueta(b)}{b.glosa ? ` · ${b.glosa}` : ''}</span>
                       {b.comprobante_ruta && <a className="sub-celda" href={`/cobranzas/comprobante/${b.id}`} target="_blank" rel="noopener noreferrer">Ver comprobante</a>}
                       {b.anulado_motivo && <span className="sub-celda">Anulado: {b.anulado_motivo}</span>}
+                      {b.rechazado_motivo && <span className="sub-celda cob-falta">Rechazado: {b.rechazado_motivo}</span>}
+                      {b.monto_declarado != null && <span className="sub-celda">Avisado {monto(b.monto_declarado, b.moneda)}; entró {monto(b.monto, b.moneda)}</span>}
                     </td>
                     <td className="num" data-etiqueta="Monto">{monto(b.monto, b.moneda)}</td>
                     <td data-etiqueta="Aplicado a">
-                      {aps.map((a, i) => { const q = cuotaPorId.get(a.cuota_id); return <span key={i} className="sub-celda">{q ? nombreCuota(q) : 'Cuota'} · {q ? monto(a.monto, q.moneda) : cifra(a.monto)}</span>; })}
-                      {b.estado !== 'anulado' && libre > 0 && <span className="sub-celda cob-a-cuenta">A favor del cliente: {monto(libre, b.moneda)}</span>}
+                      {aps.map((a, i) => {
+                        const q = cuotaPorId.get(a.cuota_id);
+                        const destinos = q ? cuotas.filter((x) => x.cliente_id === b.cliente_id && x.id !== q.id && x.moneda === q.moneda && x.saldo > 0) : [];
+                        return (
+                          <span key={a.id ?? i} className="sub-celda">
+                            {q ? nombreCuota(q) : 'Cuota'} · {q ? monto(a.monto, q.moneda) : cifra(a.monto)}
+                            {gestiona && a.id && abonoVigente(b) && q && (
+                              <details className="cob-mover">
+                                <summary>Quitar o pasar…</summary>
+                                <FormularioAccion accion={moverAplicacion.bind(null, a.id)} boton="Guardar" claseBoton="boton boton-chico"
+                                  confirmar="Queda en la bitácora con su nombre y el motivo. ¿Continuar?">
+                                  <label>Llevar a
+                                    <select name="destino" defaultValue="">
+                                      <option value="">Quitar: queda a favor del cliente</option>
+                                      {destinos.map((x) => <option key={x.id} value={x.id}>Pasar a {nombreCuota(x)} · debe {monto(x.saldo, x.moneda)}</option>)}
+                                    </select>
+                                  </label>
+                                  <label>Monto ({nombreMoneda(q.moneda)})<Req /><input name="monto" required inputMode="decimal" defaultValue={cifra(a.monto)} /></label>
+                                  <label>Motivo<Req /><input name="motivo" required minLength={10} maxLength={300} placeholder="Ej. se aplicó a la factura equivocada" /></label>
+                                </FormularioAccion>
+                              </details>
+                            )}
+                          </span>
+                        );
+                      })}
+                      {abonoVigente(b) && libre > 0 && <span className="sub-celda cob-a-cuenta">A favor del cliente: {monto(libre, b.moneda)}</span>}
                     </td>
-                    <td><Estado texto={ESTADO_ABONO[b.estado]} tono={b.estado === 'confirmado' ? 'ok' : b.estado === 'anulado' ? 'neutro' : 'aviso'} /></td>
+                    <td><Estado texto={ESTADO_ABONO[b.estado]} tono={b.estado === 'confirmado' ? 'ok' : b.estado === 'anulado' ? 'neutro' : b.estado === 'rechazado' ? 'alerta' : 'aviso'} /></td>
                     <td className="cob-acciones">
                       {gestiona && b.estado === 'declarado' && (
-                        <FormularioAccion accion={confirmarAbono.bind(null, b.id)} boton={`Confirmar ${monto(b.monto, b.moneda)}`} claseBoton="boton boton-chico"
-                          confirmar={`¿Lo ve en el banco? ${nombres.get(b.cliente_id) ?? 'Cliente'} · ${monto(b.monto, b.moneda)} · ${etiqueta(b).replace(/^Abono · /, '')} · depósito del ${formatoFecha(b.fecha_valor)}. Compare con el extracto: al confirmar, el abono descuenta la deuda.`}><span hidden /></FormularioAccion>
+                        <RevisarEnBanco abono={b} aplicaciones={aplicaciones} cuotas={cuotas} cliente={nombres.get(b.cliente_id) ?? 'Cliente'} etiqueta={etiqueta(b)} />
                       )}
-                      {b.estado !== 'anulado' && libre > 0 && abiertas.length > 0 && (
+                      {abonoVigente(b) && libre > 0 && abiertas.length > 0 && (
                         <details>
                           <summary>Aplicar a una cuota</summary>
                           <FormularioAccion accion={aplicarSaldoAbono.bind(null, b.id)} boton="Aplicar">
@@ -499,7 +538,7 @@ function VistaAbonos({
                           </FormularioAccion>
                         </details>
                       )}
-                      {aprueba && b.estado !== 'anulado' && (
+                      {aprueba && b.estado !== 'anulado' && b.estado !== 'rechazado' && (
                         <details>
                           <summary>Anular</summary>
                           <FormularioAccion accion={anularAbono.bind(null, b.id)} boton="Anular abono" claseBoton="boton peligro boton-chico"
@@ -558,5 +597,162 @@ function VistaCartera({ filas, nombres, tc }: { filas: ReturnType<typeof cartera
         )}
       </section>
     </>
+  );
+}
+
+/** R4 · «¿Lo ve en el banco?»: confirma con el monto que entró y cierra las diferencias pequeñas, o rechaza. */
+function RevisarEnBanco({ abono: b, aplicaciones, cuotas, cliente, etiqueta }: {
+  abono: AbonoCxc; aplicaciones: AplicacionCxc[]; cuotas: CuotaCxc[]; cliente: string; etiqueta: string;
+}) {
+  const difs = diferenciasAlConfirmar(b, aplicaciones, cuotas, b.monto);
+  return (
+    <>
+      <details className="cob-revisar" open>
+        <summary>¿Lo ve en el banco?</summary>
+        <FormularioAccion accion={confirmarAbonoBanco.bind(null, b.id)} boton="Confirmar en banco" claseBoton="boton boton-chico"
+          confirmar={`Confirmar ${cliente} · ${etiqueta.replace(/^Abono · /, '')} · depósito del ${formatoFecha(b.fecha_valor)}. Al confirmar, el abono descuenta la deuda. ¿Continuar?`}>
+          <label>Monto que entró al banco ({nombreMoneda(b.moneda)})<Req />
+            <input name="monto_banco" required inputMode="decimal" defaultValue={cifra(b.monto)} />
+          </label>
+          <p className="ayuda">Si el extracto muestra otro monto, corríjalo: se confirma lo que entró y, si es menos de lo aplicado, se descuenta de las últimas cuotas.</p>
+          {difs.map((d) => (
+            <div key={d.cuota.id} className="cob-diferencia">
+              <strong>{nombreCuota(d.cuota)} queda debiendo {monto(d.debe, d.cuota.moneda)}</strong>
+              <label>Diferencia
+                <select name={`dif_${d.cuota.id}`} defaultValue="">
+                  <option value="">Dejarla: el cliente aún debe {monto(d.debe, d.cuota.moneda)}</option>
+                  {CATEGORIAS_DIFERENCIA.map((c) => <option key={c.id} value={c.id}>Cerrar · {c.nombre}</option>)}
+                </select>
+              </label>
+              <small>{d.cierraTesoreria
+                ? `Hasta USD ${UMBRAL_DIFERENCIA_USD}: Tesorería la cierra sola con una nota de crédito.`
+                : `Es más de USD ${UMBRAL_DIFERENCIA_USD}: al cerrarla queda como ajuste para que gerencia lo apruebe.`}</small>
+            </div>
+          ))}
+        </FormularioAccion>
+      </details>
+      <details>
+        <summary>No está en el banco…</summary>
+        <FormularioAccion accion={rechazarAbono.bind(null, b.id)} boton="Rechazar abono" claseBoton="boton peligro boton-chico"
+          confirmar="El abono queda RECHAZADO, deja de pagar sus cuotas y el comercial ve el aviso. Se puede volver a registrar si el dinero aparece después. ¿Continuar?">
+          <label>Motivo<Req /><input name="motivo" required minLength={10} maxLength={300} placeholder="Ej. no figura en el extracto al 11-dic" /></label>
+        </FormularioAccion>
+      </details>
+    </>
+  );
+}
+
+/** R4 · Saldo a favor inicial: anticipos o pagos de más de antes del sistema, aún no usados. */
+function SaldoFavor({ clientes, cliente }: { clientes: Cliente[]; cliente: string | null }) {
+  return (
+    <details className="ayuda-plegable no-imprimir">
+      <summary>Cargar saldo a favor inicial{cliente ? ` de ${clientes.find((c) => c.id === cliente)?.razon_social ?? 'este cliente'}` : ''} (pagos de antes del sistema)</summary>
+      <FormularioAccion accion={cargarSaldoFavor} boton="Cargar saldo a favor" cancelar
+        confirmar="Entra como abono «Saldo inicial» ya confirmado (sin cuenta ni comprobante) y aparece en «A favor del cliente». ¿Continuar?">
+        <div className="rejilla rejilla-3">
+          {cliente ? <input type="hidden" name="cliente_id" value={cliente} /> : (
+            <label>Cliente<Req />
+              <select name="cliente_id" required defaultValue="">
+                <option value="">Elija…</option>
+                {clientes.map((c) => <option key={c.id} value={c.id}>{c.razon_social}</option>)}
+              </select>
+            </label>
+          )}
+          <label>Moneda<select name="moneda" defaultValue="USD"><option value="USD">USD</option><option value="BOB">Bs</option></select></label>
+          <label>Monto a favor<Req /><input name="monto" required inputMode="decimal" autoComplete="off" placeholder="Ej. 5.000" /></label>
+          <label>Fecha del saldo<Req /><input type="date" name="fecha" required /></label>
+          <label>Referencia<Req /><input name="referencia" required minLength={3} maxLength={300} placeholder="Ej. anticipo oct-2026 (Excel)" /></label>
+        </div>
+        <p className="ayuda">Solo Tesorería, gerencia o el administrador. Luego se aplica a las cuotas como cualquier abono.</p>
+      </FormularioAccion>
+    </details>
+  );
+}
+
+/** R4 · Cierre de mes (diseño «Cobranzas - R4 cierre de mes»). */
+async function VistaCierre({ supabase, esAdmin, aprueba }: {
+  supabase: Awaited<ReturnType<typeof crearClienteServidor>>; esAdmin: boolean; aprueba: boolean;
+}) {
+  const { data, error } = await supabase.rpc('meses_cxc');
+  if (error) return <section className="tarjeta"><div className="mensaje-error">Falta aplicar en Supabase la migración de Cobranzas R4 (20270803000100_cobranzas_r4.sql).</div></section>;
+  const meses = ((data ?? []) as MesCxc[]).map((m) => ({ ...m, mes: String(m.mes).slice(0, 10) }));
+  const porCerrar = [...meses].reverse().find((m) => m.estado === 'listo' || m.estado === 'con_pendientes') ?? null;
+  const cerrados = meses.filter((m) => m.estado === 'cerrado');
+  const ESTADO: Record<MesCxc['estado'], { texto: string; tono: string }> = {
+    cerrado: { texto: 'Cerrado', tono: 'neutro' }, en_curso: { texto: 'Abierto (en curso)', tono: 'ok' },
+    con_pendientes: { texto: 'Con pendientes', tono: 'alerta' }, listo: { texto: 'Listo para cerrar', tono: 'aviso' },
+  };
+  return (
+    <div className="cob-cierre">
+      <section className="tarjeta">
+        <h2>Meses</h2>
+        <div className="tabla-desplazable">
+          <table className="tabla-tarjetas cob-tabla">
+            <thead><tr><th>Mes</th><th>Estado</th><th>Pendientes</th><th>Cerrado por</th></tr></thead>
+            <tbody>
+              {meses.map((m) => (
+                <tr key={m.mes} className={porCerrar?.mes === m.mes ? 'cob-mes-elegido' : undefined}>
+                  <td><strong>{nombreMes(m.mes).replace(/^./, (c) => c.toUpperCase())}</strong></td>
+                  <td data-etiqueta="Estado"><Estado texto={ESTADO[m.estado].texto} tono={ESTADO[m.estado].tono} /></td>
+                  <td data-etiqueta="Pendientes">
+                    {m.estado === 'en_curso' ? 'Se cierra desde el 1.º del mes siguiente'
+                      : pendientesMes(m) ?? (m.movimientos ? `${m.movimientos} movimiento${m.movimientos === 1 ? '' : 's'} · 0 pendientes` : 'Sin movimientos · 0 pendientes')}
+                    {m.reabierto_motivo && m.estado !== 'cerrado' && <span className="sub-celda">Reabierto: {m.reabierto_motivo}</span>}
+                  </td>
+                  <td data-etiqueta="Cerrado por">{m.estado === 'cerrado' && m.cerrado_en ? `${m.cerrado_por ?? '—'} · ${formatoFecha(m.cerrado_en.slice(0, 10))}` : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {cerrados.map((m) => m.saldos && m.saldos.length > 0 && (
+          <details key={m.mes} className="ayuda-plegable">
+            <summary>Saldos al cierre de {nombreMes(m.mes)}</summary>
+            <table className="cob-tabla">
+              <thead><tr><th>Cliente</th><th>Moneda</th><th className="num">Cargos</th><th className="num">Abonos</th><th className="num">Saldo</th></tr></thead>
+              <tbody>
+                {m.saldos.map((x) => (
+                  <tr key={`${x.cliente_id}-${x.moneda}`}><td>{x.cliente}</td><td>{nombreMoneda(x.moneda)}</td>
+                    <td className="num">{cifra(Number(x.cargos))}</td><td className="num">{cifra(Number(x.abonos))}</td><td className="num"><strong>{cifra(Number(x.saldo))}</strong></td></tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        ))}
+      </section>
+
+      <aside className="tarjeta cob-cerrar-mes">
+        {porCerrar ? (
+          <>
+            <h2>Cerrar {nombreMes(porCerrar.mes)}</h2>
+            <ul className="cob-checks">
+              <li className={porCerrar.abonos_por_confirmar ? 'falta' : 'ok'}>{porCerrar.abonos_por_confirmar ? `Quedan ${porCerrar.abonos_por_confirmar} abono(s) por confirmar en banco` : 'No quedan abonos por confirmar en banco'}</li>
+              <li className={porCerrar.ajustes_por_aprobar ? 'falta' : 'ok'}>{porCerrar.ajustes_por_aprobar ? `Quedan ${porCerrar.ajustes_por_aprobar} ajuste(s) por aprobar` : 'No quedan ajustes por aprobar'}</li>
+            </ul>
+            <div className="cob-aviso-cierre">
+              <strong>Al cerrar, el mes queda bloqueado</strong>
+              <p>Nadie podrá registrar, confirmar, rechazar, mover ni quitar abonos con fecha de {nombreMes(porCerrar.mes)}. Una corrección se hace en el mes abierto con un ajuste.</p>
+            </div>
+            <p className="ayuda">Se guarda el saldo de cada cliente (USD y Bs) al último día del mes, y queda en la bitácora quién cerró y cuándo.</p>
+            {!aprueba ? <p className="ayuda">El cierre lo hacen gerencia o el administrador.</p>
+              : porCerrar.estado === 'con_pendientes' ? <button type="button" className="boton" disabled>Falta: {pendientesMes(porCerrar)}</button>
+              : (
+                <FormularioAccion accion={cerrarMes.bind(null, porCerrar.mes)} boton={`Cerrar ${nombreMes(porCerrar.mes)}`} claseBoton="boton"
+                  confirmar={`¿Cerrar ${nombreMes(porCerrar.mes)}? Quedan bloqueados los abonos y aplicaciones con fecha de ese mes. Solo el administrador puede reabrirlo.`}><span hidden /></FormularioAccion>
+              )}
+          </>
+        ) : <p className="ayuda">No hay meses terminados por cerrar.</p>}
+        {esAdmin && cerrados.length > 0 && (
+          <div className="cob-reabrir">
+            <h3>Reabrir un mes cerrado (solo administrador)</h3>
+            <p className="ayuda">Pide un motivo de al menos 10 letras y queda en la bitácora. Al volver a cerrar se guarda un saldo nuevo.</p>
+            <FormularioAccion accion={reabrirMes.bind(null, cerrados[0]!.mes)} boton={`Reabrir ${nombreMes(cerrados[0]!.mes)}…`} claseBoton="boton secundario"
+              confirmar={`¿Reabrir ${nombreMes(cerrados[0]!.mes)}? Se podrán volver a cambiar sus abonos.`}>
+              <label>Motivo<Req /><input name="motivo" required minLength={10} maxLength={300} placeholder="Ej. se registró un depósito con fecha equivocada" /></label>
+            </FormularioAccion>
+          </div>
+        )}
+      </aside>
+    </div>
   );
 }

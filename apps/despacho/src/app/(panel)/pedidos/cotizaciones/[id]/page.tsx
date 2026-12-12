@@ -11,6 +11,7 @@ import FotoContratoPapel, { type FotoRecibida } from '@/componentes/FotoContrato
 import GuardarCopiaContrato from '@/componentes/GuardarCopiaContrato';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { tipoCambioParaEmitir } from '@/lib/cotizacionesServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { formatoHora } from '@/lib/tipos';
@@ -18,7 +19,7 @@ import { formatoFecha, formatoToneladas } from '@/lib/pedidos';
 import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, textoPago, TIPO_PROFORMA_EMITIDA, TIPOS_DOCUMENTO_COMERCIAL, type DocumentoComercial } from '@/lib/comercial';
 import { nombreArchivoProforma } from '@/lib/proformaArchivo';
 import {
-  avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MOTIVOS_PERDIDA, nombreMotivoPerdida, type Cotizacion, type RequisitosPedido,
+  avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MENSAJE_SIN_TC, MOTIVOS_PERDIDA, nombreMotivoPerdida, revisarPiso, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
 import { cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
 import { huellaCorta, nombreArchivoContrato, type Contrato, type EventoContrato } from '@/lib/contrato';
@@ -113,7 +114,12 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const tieneSiguiente = (versiones ?? []).some((v: { version: number }) => v.version > c.version);
 
   // A · Piso de cada producto: el fijado al emitir o, en borrador, el vigente hoy en su Incoterm y lugar (para pedir el motivo antes de emitir).
-  const pisos = e === 'borrador' && c.moneda === 'USD'
+  // C1 · También en Bs: el piso (USD) se compara con el neto pasado a USD con el tipo de cambio de la cotización
+  // (el congelado al emitir o, en borrador, el del día, que es el que se congelará).
+  // En borrador se usa el mismo criterio que la base al emitir (fila de tipos_cambio hasta hoy; sin ella, null).
+  const tc = e === 'borrador' ? await tipoCambioParaEmitir(supabase, hoy)
+    : c.tipo_cambio != null ? Number(c.tipo_cambio) : null;
+  const pisos = e === 'borrador'
     ? await Promise.all(lineasCargadas.map(async (l) => {
       const { data: vigente } = await supabase.rpc('precio_vigente', { p_producto: l.producto_id, p_incoterm: c.incoterm, p_lugar: c.lugar_id, p_fecha: hoy }).maybeSingle();
       const pv = (vigente as { precio_piso: number | null } | null)?.precio_piso;
@@ -122,7 +128,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
     : lineasCargadas.map((l) => l.precio_piso);
   const lineas = lineasCargadas.map((l, i) => {
     const piso = pisos[i] ?? null;
-    return { ...l, nombre: l.producto?.nombre ?? 'Producto', piso, bajoPiso: c.moneda === 'USD' && piso != null && l.neto < piso };
+    const revision = revisarPiso(l.neto, piso, c.moneda, tc);
+    return { ...l, nombre: l.producto?.nombre ?? 'Producto', piso, revision, bajoPiso: revision.bajo };
   });
   const varios = lineas.length > 1;
   const primera = lineas[0];
@@ -130,7 +137,11 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const total = lineas.reduce((s, l) => s + l.subtotal, 0);
   const bajo = lineas.filter((l) => l.bajoPiso);
   const bajoPiso = bajo.length > 0;
-  const textoBajo = bajo.map((l) => `${varios ? `${l.nombre}: ` : ''}${dinero(l.neto, 'USD', 2)} (piso ${dinero(l.piso!, 'USD', 2)})`).join(' · ');
+  const textoBajo = bajo.map((l) => `${varios ? `${l.nombre}: ` : ''}${l.revision.texto ?? ''}`).join(' · ');
+  // En Bs sin tipo de cambio no se compara con el piso: no se deja emitir (la base de datos lo exige igual).
+  const faltaTc = e === 'borrador' && lineas.some((l) => l.revision.faltaTc);
+  // Piso en la moneda de la cotización (en Bs, al tipo de cambio de la cotización).
+  const enMoneda = (usd: number) => (c.moneda === 'BOB' && tc ? usd * tc : usd);
   const pedidos = lineas.filter((l) => l.pedido_id);
   // Corrección 2: una cotización aprobada con pedido activo no se anula (primero se cancela el pedido).
   const pedidosActivos = e === 'aprobada' && permisos.autorizaPrecios
@@ -263,9 +274,9 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
             </ol>
             {bajo.map((l) => (
               <div key={l.id} className="piso-cot">
-                <div><span>{varios ? `${l.nombre} · piso` : 'Piso'} {c.emitida_en ? 'vigente al emitir' : 'vigente hoy'}</span><strong>{dinero(l.piso!, 'USD', 2)} /t</strong></div>
-                <div className="diferencia-piso"><span>Diferencia</span><strong>− {dinero(l.piso! - l.neto, 'USD', 2)} /t ({((l.piso! - l.neto) / l.piso! * 100).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %)</strong>
-                  <small>− {dinero((l.piso! - l.neto) * l.toneladas, 'USD', 2)} en {formatoToneladas(l.toneladas)}</small></div>
+                <div><span>{varios ? `${l.nombre} · piso` : 'Piso'} {c.emitida_en ? 'vigente al emitir' : 'vigente hoy'}</span><strong>{dinero(enMoneda(l.piso!), c.moneda, 2)} /t{c.moneda === 'BOB' && ` (${dinero(l.piso!, 'USD', 2)})`}</strong></div>
+                <div className="diferencia-piso"><span>Diferencia</span><strong>− {dinero(enMoneda(l.piso!) - l.neto, c.moneda, 2)} /t ({((l.piso! - (l.revision.netoUsd ?? l.neto)) / l.piso! * 100).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %)</strong>
+                  <small>− {dinero((enMoneda(l.piso!) - l.neto) * l.toneladas, c.moneda, 2)} en {formatoToneladas(l.toneladas)}</small></div>
                 <small className="solo-pantalla">Solo en pantalla: el cliente no ve el piso.</small>
               </div>
             ))}
@@ -544,7 +555,9 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               {despachoAntes && (
                 <p className="error-fechas-cot">El despacho {c.despacho_desde != null && c.despacho_desde < hoy ? `empieza el ${formatoFecha(c.despacho_desde)}` : `termina el ${formatoFecha(c.despacho_hasta)}`}, antes de hoy: no se puede emitir. <Link href={`/pedidos/cotizaciones/${id}/editar`}>Corrija las fechas</Link>.</p>
               )}
-              {bajoPiso && permisos.autorizaPrecios ? (
+              {faltaTc ? (
+                <p className="error-fechas-cot" role="alert">{MENSAJE_SIN_TC} <Link href="/tipo-cambio">Ver Tipo de cambio</Link>.</p>
+              ) : bajoPiso && permisos.autorizaPrecios ? (
                 <FormularioAccion accion={emitirCotizacion.bind(null, id)} boton="Emitir bajo el piso" claseBoton="boton boton-oro"
                   confirmar="Queda registrado que la emitió bajo el piso, con su nombre y el motivo. ¿Emitir?">
                   <p className="aviso-piso-emitir">{varios ? 'Bajo el piso' : 'El precio neto está bajo el piso'}: {textoBajo}.</p>

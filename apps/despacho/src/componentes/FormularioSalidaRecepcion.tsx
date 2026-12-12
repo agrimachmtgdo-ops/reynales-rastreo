@@ -5,8 +5,9 @@ import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resulta
 import { leerKg } from '@/lib/pesos';
 import {
   alertasSalida, avisoHumedad, descuentoRecepcion, gradoMuestra, kg, NOMBRE_RUBRO, pct, pesoLiquido, problemasMuestra, RUBROS, sugerenciaMiles, textoGrado,
-  textoRelacion, type CastigoRubro, type TablaDescuento, type TaraHabitual, type Valores,
+  textoRelacion, NOMBRE_DECISION, type CastigoRubro, type TablaDescuento, type TaraHabitual, type Valores,
 } from '@/lib/recepciones';
+import DecisionCamion from './DecisionCamion';
 
 const Req = () => <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></>;
 const n1 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -18,6 +19,8 @@ export interface DatosSalida {
   valores: Valores; olor: string | null; insectos: boolean | null;
 }
 export interface Autoriza { id: string; nombre: string; perfil: string }
+/** C2 · Decisión tomada en la entrada (antes de descargar): en la salida solo se muestra. */
+export interface DecisionTomada { decision: 'aceptada' | 'condicion' | 'rechazada'; motivo: string | null; autorizo: string | null; en: string | null }
 
 /**
  * Salida del camión, 2ª pesada (diseño «Recepción - v4 salida (2ª pesada)»): tara grande junto a la tara habitual
@@ -25,7 +28,7 @@ export interface Autoriza { id: string; nombre: string; perfil: string }
  * alertas (tara, neto o silo) se confirman antes de cerrar. Al cerrar se crea el lote con el neto.
  */
 export default function FormularioSalidaRecepcion({
-  accion, datos, habitual, tolerancia, tabla, humedadBase, impurezasBase, castigos, autorizan,
+  accion, datos, habitual, tolerancia, tabla, humedadBase, impurezasBase, castigos, autorizan, tomada = null,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   datos: DatosSalida; habitual: TaraHabitual | null; tolerancia: number;
@@ -34,6 +37,8 @@ export default function FormularioSalidaRecepcion({
   castigos: CastigoRubro[];
   /** Quién puede autorizar «Aceptar con condición» o «Rechazar». */
   autorizan: Autoriza[];
+  /** C2 · Decisión ya tomada en la entrada (null = camión antiguo que entró sin decisión: se decide aquí, como antes). */
+  tomada?: DecisionTomada | null;
 }) {
   const soya = datos.tipo === 'soya';
   const [estado, enviar, pendiente] = useActionState(accion, null);
@@ -46,7 +51,11 @@ export default function FormularioSalidaRecepcion({
   const g = soya ? gradoMuestra(castigos, datos.valores) : null;
   const problemas = soya ? problemasMuestra(g, datos.insectos, datos.olor) : [];
   const avisoH = soya && castigos.length ? avisoHumedad(castigos, datos.valores.humedad) : null;
-  const [decision, setDecision] = useState<'' | 'aceptar' | 'condicion' | 'rechazar'>(problemas.length ? '' : 'aceptar');
+  const [eleccion, setDecision] = useState<'' | 'aceptar' | 'condicion' | 'rechazar'>(problemas.length ? '' : 'aceptar');
+  const [autoriza, setAutoriza] = useState('');
+  const [motivo, setMotivo] = useState('');
+  // Con decisión de la entrada, la salida solo pesa la tara (un rechazado en la entrada no llega aquí).
+  const decision = tomada ? (tomada.decision === 'condicion' ? 'condicion' : 'aceptar') : eleccion;
   const rechaza = decision === 'rechazar';
 
   const t = leerKg(tara);
@@ -120,32 +129,21 @@ export default function FormularioSalidaRecepcion({
                 .map((r) => { const c = castigos.find((x) => x.rubro === r); return `${NOMBRE_RUBRO[r]} ${pct(datos.valores[r])}${c?.maximo != null ? ` (máx. ${pct(c.maximo)})` : ''}`; }),
                 datos.insectos ? 'con insectos vivos' : 'sin insectos', `olor ${datos.olor === 'moho' ? 'a moho' : datos.olor === 'otro' ? 'anormal' : 'normal'}`].join(' · ')}</small></span></legend>
             {avisoH && <div className="rp-grado" role="status"><strong>Sin secadora</strong><small>{avisoH}</small></div>}
-            <div className="rp-decisiones" role="radiogroup" aria-label="Decisión sobre el camión">
-              <label className={`rp-decision ${decision === 'aceptar' ? 'activo' : ''} ${problemas.length ? 'apagado' : ''}`}>
-                <input type="radio" name="decision" value="aceptar" checked={decision === 'aceptar'} disabled={problemas.length > 0} onChange={() => setDecision('aceptar')} />
-                <span><strong>Aceptar</strong><small>{problemas.length ? `No se puede: ${problemas.join(', ')}.`
-                  : g ? `Todos los rubros bajo su máximo. Grado ${textoGrado(g.grado)}. Crea el lote${datos.silo ? ` en ${datos.silo.codigo}` : ''}.` : `Crea el lote${datos.silo ? ` en ${datos.silo.codigo}` : ''}.`}</small></span>
-              </label>
-              <label className={`rp-decision ${decision === 'condicion' ? 'activo oro' : ''}`}>
-                <input type="radio" name="decision" value="condicion" checked={decision === 'condicion'} onChange={() => setDecision('condicion')} />
-                <span><strong>Aceptar con condición</strong><small>Un rubro pasa su máximo o hay insectos u olor. Pide quién autoriza y el acuerdo.</small></span>
-              </label>
-              <label className={`rp-decision rechazo ${rechaza ? 'activo rojo' : ''}`}>
-                <input type="radio" name="decision" value="rechazar" checked={rechaza} onChange={() => setDecision('rechazar')} />
-                <span><strong>Rechazar</strong><small>Queda registrado con su motivo. No crea lote ni inventario. La tara es opcional.</small></span>
-              </label>
-            </div>
-            {(decision === 'condicion' || rechaza) && (
-              <div className="rp-fila rp-condicion">
-                <label className="rp-campo"><span>Autoriza <Req /></span>
-                  <select name="autoriza" required defaultValue="">
-                    <option value="">— Elija —</option>
-                    {autorizan.map((u) => <option key={u.id} value={u.id}>{u.nombre} · {u.perfil}</option>)}
-                  </select></label>
-                <label className="rp-campo rp-crece"><span>Motivo o acuerdo con el proveedor <Req /></span>
-                  <input name="motivo" required minLength={5} maxLength={500}
-                    placeholder={rechaza ? 'Ej. Gorgojo vivo en la muestra' : 'Ej. Dañado 27 % (máx. 25): se acepta para industria con castigo pactado'} /></label>
+            {tomada ? (
+              <div className={`rp-decision-tomada ${tomada.decision === 'condicion' ? 'oro' : 'verde'}`} role="status">
+                <input type="hidden" name="decision_tomada" value="1" />
+                <strong>{NOMBRE_DECISION[tomada.decision]} en la entrada, antes de descargar</strong>
+                <small>{[tomada.autorizo ? `Autorizó ${tomada.autorizo}` : null, tomada.motivo].filter(Boolean).join(' · ') || 'La muestra estaba dentro de lo permitido.'}
+                  {' '}Solo lectura. Si hay que cambiarla, lo hace administración, gerencia o producción con motivo («Cambiar la decisión», arriba).</small>
               </div>
+            ) : (
+              <>
+                <p className="rp-ayuda">Este camión entró sin decisión (antes del cambio): decida aquí, como antes.</p>
+                <DecisionCamion decision={eleccion} onDecision={setDecision} problemas={problemas} autorizan={autorizan}
+                  autoriza={autoriza} onAutoriza={setAutoriza} motivo={motivo} onMotivo={setMotivo}
+                  textoAceptar={g ? `Todos los rubros bajo su máximo. Grado ${textoGrado(g.grado)}. Crea el lote${datos.silo ? ` en ${datos.silo.codigo}` : ''}.` : `Crea el lote${datos.silo ? ` en ${datos.silo.codigo}` : ''}.`}
+                  textoRechazar="Queda registrado con su motivo. No crea lote ni inventario. La tara es opcional." />
+              </>
             )}
           </fieldset>
         )}

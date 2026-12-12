@@ -4,6 +4,7 @@ import { CLAVE_MAPA_GOOGLE } from '@/lib/mapa-google';
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from 'react';
 import { activarRuta, aprobarRuta, borrarRuta, calcularRuta, fijarDiasTransito } from '@/app/(panel)/catalogos/rutas/acciones';
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario } from './errorCampo';
+import { useConfirmar } from './Confirmar';
 
 const MapaRutas = dynamic(() => import('./MapaRutas'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
 const MapaRutasGoogle = dynamic(() => import('./MapaRutasGoogle'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
@@ -196,8 +197,18 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
     iniciar(async () => setMensaje(await accion()));
   }
 
+  const { pedir, dialogo } = useConfirmar();
+  async function alternarRuta(r: RutaMapa) {
+    const nombre = `la ruta «${r.nombre}»`;
+    const ok = await pedir(r.activo
+      ? { titulo: `¿Desactivar ${nombre}?`, texto: 'Las misiones nuevas de este trayecto ya no la usarán para el avance ni para la alerta de desvío. Puede volver a activarla cuando quiera.', accion: 'Sí, desactivar' }
+      : { titulo: `¿Activar ${nombre}?`, texto: 'Volverá a estar disponible para las misiones de este trayecto.', accion: 'Sí, activar' });
+    if (ok.ok) ejecutar(() => activarRuta(r.id, !r.activo));
+  }
+
   return (
     <div className="panel-rutas">
+      {dialogo}
       <div className="lista-rutas">
         {puedeEditar && <FormularioCalcular ubicaciones={ubicaciones} alCalcular={(ids) => { setMensaje(null); setSeleccion(ids[0] ?? null); }} />}
         {mensaje && <div role="status" className={mensaje.ok ? 'mensaje-ok' : 'mensaje-error'}>{mensaje.mensaje}</div>}
@@ -256,7 +267,7 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
                           {r.estado === 'borrador' ? (
                             <button type="button" className="enlace-boton" disabled={ocupado} onClick={() => ejecutar(() => borrarRuta(r.id))}>Borrar</button>
                           ) : (
-                            <button type="button" className="enlace-boton" disabled={ocupado} onClick={() => ejecutar(() => activarRuta(r.id, !r.activo))}>
+                            <button type="button" className="enlace-boton" disabled={ocupado} onClick={() => void alternarRuta(r)}>
                               {r.activo ? 'Desactivar' : 'Activar'}
                             </button>
                           )}

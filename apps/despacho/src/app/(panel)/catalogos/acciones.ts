@@ -227,11 +227,13 @@ export async function actualizarRegistro(tabla: Tabla, id: string, _: Resultado 
 }
 
 /** Activa o desactiva un chofer, una ubicación o un producto (no se borran, para conservar el historial). */
-export async function alternarActivo(tabla: 'conductores' | 'ubicaciones' | 'productos', id: string, activo: boolean) {
+export async function alternarActivo(tabla: 'conductores' | 'ubicaciones' | 'productos', id: string, activo: boolean): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from(tabla).update({ activo }).eq('id', id);
-  if (error) throw new Error(`No se pudo ${activo ? 'activar' : 'desactivar'}: ${mensajeError(error)}`);
+  // Se devuelve el mensaje (no se lanza): en producción Next oculta el texto de los errores lanzados.
+  if (error) return { ok: false, mensaje: `No se pudo ${activo ? 'activar' : 'desactivar'}: ${mensajeError(error)}` };
   revalidatePath('/catalogos');
+  return { ok: true, mensaje: activo ? 'Activado.' : 'Desactivado.' };
 }
 
 /**
@@ -258,11 +260,12 @@ export async function registrarOperador(_: Resultado | null, f: FormData): Promi
 }
 
 /** ADMINISTRADOR: activa o desactiva un operador (no se borra, para conservar el historial). */
-export async function alternarOperador(id: string, activo: boolean) {
+export async function alternarOperador(id: string, activo: boolean): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from('operadores_transbordo').update({ activo }).eq('id', id);
-  if (error) throw new Error(`No se pudo ${activo ? 'activar' : 'desactivar'} el operador: ${error.message}`);
+  if (error) return { ok: false, mensaje: `No se pudo ${activo ? 'activar' : 'desactivar'} el operador: ${mensajeError(error)}` };
   revalidatePath('/catalogos');
+  return { ok: true, mensaje: activo ? 'Operador activado.' : 'Operador desactivado.' };
 }
 
 /** Documentos que exige un cliente: «exige», «no_requerido» o vacío (regla general). Solo se guardan los cambios. */
@@ -300,11 +303,12 @@ export async function guardarRequisitoGeneral(_: Resultado | null, f: FormData):
 }
 
 /** ADMINISTRADOR: activa o desactiva una regla general. */
-export async function alternarRequisitoGeneral(documento: string, alcance: string, pais: string | null, activo: boolean) {
+export async function alternarRequisitoGeneral(documento: string, alcance: string, pais: string | null, activo: boolean): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_requisito_general', { p_documento: documento, p_alcance: alcance, p_pais: pais, p_activo: activo });
-  if (error) throw new Error(`No se pudo cambiar la regla: ${error.message}`);
+  if (error) return { ok: false, mensaje: `No se pudo cambiar la regla: ${mensajeError(error)}` };
   revalidatePath('/catalogos');
+  return { ok: true, mensaje: activo ? 'Regla activada.' : 'Regla desactivada.' };
 }
 
 // Solo se abren enlaces de Google Maps (evita que el servidor visite direcciones arbitrarias).

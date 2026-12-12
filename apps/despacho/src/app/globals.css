@@ -7303,6 +7303,19 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .rp-faltan { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 8px; background: #f4f1ea; }
 .rp-faltan strong { font-size: 13px; color: var(--tinta); }
 .rp-faltan small { font-size: 12.5px; color: var(--gris); }
+/* C2 · Resumen fijo «Falta para descargar» arriba de la entrada (diseño «Recepción - decisión antes de descargar»). */
+.rp-falta-descargar { position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  padding: 12px 16px; border: 2px solid #e2a900; border-radius: 8px; background: #fdf6e0; box-shadow: 0 2px 6px rgba(90, 55, 27, .08); }
+.rp-falta-descargar strong { font-size: 13px; text-transform: uppercase; letter-spacing: .03em; color: #6b4e00; }
+.rp-falta-descargar span { font-size: 15px; color: var(--tinta); }
+.rp-falta-descargar.listo { border-color: var(--verde-oscuro); background: #eaf6ee; }
+.rp-falta-descargar.listo strong { color: var(--verde-oscuro); }
+.rp-decision-tomada { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--borde); background: #fff; }
+.rp-decision-tomada.oro { border: 2px solid #e2a900; background: #fdf6e0; }
+.rp-decision-tomada.verde { border: 2px solid var(--verde-oscuro); background: #eaf6ee; }
+.rp-historial-decision { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+.rp-historial-decision li { display: flex; flex-direction: column; gap: 2px; }
+.rp-historial-decision small { color: var(--gris); }
 .rp-centro { text-align: center; }
 @media (max-width: 900px) {
   .rp-fila-camion .rp-placa, .rp-fila-camion .rp-corto, .rp-fila-camion .rp-crece { flex: 1 1 auto; width: 100%; }
@@ -9040,6 +9053,23 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .cob-sin-cuotas li { flex-direction: column; align-items: flex-start; }
 }
 
+/* C5 · PIN pedido de nuevo para un registro en cola */
+.pl-pin-cola { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.pl-pin-cola label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.pl-pin-cola input { width: 9em; font-size: 18px; letter-spacing: .2em; }
+
+/* C5 · Tableta y celular de planta (pantalla táctil): botones de al menos 48 px y la acción principal
+   («Registrar», «Cerrar y firmar») de 60 px, para tocarlos con guantes o con la mano sucia. */
+@media (pointer: coarse) {
+  .tn-form button, .tn-form .boton, .tn-form select, .tn-form .enlace-cancelar,
+  .tn-form-cierre button, .tn-form-cierre .boton, .tn-form-cierre select { min-height: 48px; }
+  .tn-form .pl-chips button, .tn-form .pl-chips button.activo { min-height: 48px; }
+  .tn-form .pl-lote-mano select, .tn-form .pl-firma-envasado select, .tn-form .pl-firma-envasado input { min-height: 48px; }
+  .tn-form .enlace-cancelar { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; }
+  .tn-form .pl-casilla, .tn-form-cierre input { min-height: 48px; }
+  .pl-pin-cola input, .pl-pin-cola .boton, .pl-evento-cola .boton { min-height: 48px; }
+  .tn-form .pl-teclado > .pl-boton-grande,
+  .tn-form-cierre .pie-form .boton, .tn-form-cierre > .boton { min-height: 60px; font-size: 18px; padding: 0 26px; }
 /* Cobranzas R3 (diseño «Cobranzas - R3 …»): filtros, dos monedas, saldo que cuadra, abono, impreso y celular */
 .cob-cliente { flex-direction: column; align-items: stretch; }
 .cob-cliente-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
@@ -9117,4 +9147,44 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .cob-hoja-resumen, .cob-hoja-datos { grid-template-columns: 1fr; flex-direction: column; }
   .cob-hoja-datos .derecha, .cob-membrete-titulo { text-align: left; }
   .cob-membrete { flex-direction: column; }
+}
+/* C4 · Diálogo compartido de confirmación (diseño «Patrones comunes», punto 1). */
+.dialogo-confirmar { width: min(460px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--borde); border-radius: 12px; background: #fff; color: var(--tinta); box-shadow: 0 18px 48px rgba(43, 29, 16, .25); }
+.dialogo-confirmar::backdrop { background: rgba(20, 14, 8, .5); }
+.dialogo-confirmar .dialogo-cuerpo { display: flex; flex-direction: column; gap: 12px; padding: 24px; }
+.dialogo-confirmar h2 { margin: 0; font-size: 20px; line-height: 1.3; color: var(--tinta); }
+.dialogo-confirmar p { margin: 0; font-size: 15px; line-height: 1.45; }
+.dialogo-motivo { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+.dialogo-motivo textarea { font: inherit; font-weight: 400; padding: 8px 10px; border: 1px solid var(--cafe); border-radius: 8px; resize: vertical; }
+.dialogo-error { color: #a3261b; font-weight: 600; }
+.dialogo-botones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.dialogo-botones .boton, .dialogo-botones .boton-cancelar { min-height: 44px; }
+
+
+/* ---------- Cobranzas R4 · Tesorería y cierre de mes ---------- */
+.cob-rechazados { margin: 0 0 1rem; }
+.cob-revisar > summary, .cob-mover > summary { cursor: pointer; font-weight: 600; color: #00963f; }
+.cob-mover { margin-top: 0.25rem; }
+.cob-mover > summary { font-weight: 500; font-size: 0.85rem; }
+.cob-diferencia {
+  display: grid; gap: 0.35rem; margin: 0.5rem 0; padding: 0.6rem 0.75rem;
+  background: #fff8e1; border: 1px solid #e2a900; border-radius: 8px;
+}
+.cob-diferencia strong { color: #5a371b; }
+.cob-diferencia small { color: #5a5a5a; }
+.cob-cierre { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 1.25rem; align-items: start; }
+.cob-mes-elegido td { background: #fff8e1; }
+.cob-mes-elegido td:first-child { box-shadow: inset 3px 0 0 #e2a900; }
+.cob-cerrar-mes { display: grid; gap: 0.75rem; }
+.cob-cerrar-mes h2 { margin: 0; }
+.cob-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.cob-checks li::before { content: '✓ '; color: #00963f; font-weight: 700; }
+.cob-checks li.falta::before { content: '✗ '; color: #b3261e; }
+.cob-aviso-cierre { background: #fff8e1; border-radius: 8px; padding: 0.6rem 0.75rem; }
+.cob-aviso-cierre strong { color: #5a371b; }
+.cob-aviso-cierre p { margin: 0.25rem 0 0; font-size: 0.9rem; }
+.cob-reabrir { border-top: 1px solid #e3e6e4; padding-top: 0.75rem; }
+.cob-reabrir h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+@media (max-width: 900px) {
+  .cob-cierre { grid-template-columns: 1fr; }
 }

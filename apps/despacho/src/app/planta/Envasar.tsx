@@ -4,6 +4,8 @@ import SenueloAutollenado from '@/componentes/SenueloAutollenado';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { envasar, olvidarFirma, registrarMuestra } from './acciones';
+import { encolar, guardarPin } from './cola';
+import { esFaltaDeSenal } from '@/lib/colaPlanta';
 import Teclado, { leerNumero, mostrarNumero, nuevoUid } from './Teclado';
 import { PRESENTACIONES, horaBolivia, type Presentacion } from '@/lib/turnos';
 
@@ -22,7 +24,8 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
   muestras?: { presentacion: string; promedio: number }[];
 }) {
   const router = useRouter();
-  const [uid] = useState(nuevoUid);
+  const [uid, setUid] = useState(nuevoUid);
+  const [guardado, setGuardado] = useState<string | null>(null);
   const [productoId, setProductoId] = useState(productos.length === 1 ? productos[0]!.id : '');
   const [pres, setPres] = useState<Presentacion>('saco_50');
   const [valor, setValor] = useState('');
@@ -57,22 +60,37 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
 
   function registrar() {
     if (falta) return setError(falta);
+    setGuardado(null);
+    const datos = {
+      uid, producto_id: productoId, presentacion: pres, unidades: granel ? null : n, kg: granel ? n : null,
+      jefe_id: jefeId, pin: firmado ? '' : pin, nota: nota.trim() || null, kg_balanza: bigBag ? kgBalanza : null,
+    };
+    // C5 · Sin señal: queda en la cola de la tableta (mismo uid) y se envía solo al volver. El PIN no se
+    // guarda en el equipo: solo en la memoria de esta pantalla hasta que se envía.
+    const guardarSinSenal = () => {
+      const { pin: pinEscrito, ...sinPin } = datos;
+      const titulo = `Envasado · ${cantidad(n!)}`;
+      const detalle = [producto?.nombre, p.texto, jefes.find((j) => j.id === jefeId)?.nombre].filter(Boolean).join(' · ');
+      if (!encolar({ turnoId, evento: { ...sinPin, tipo: 'envasado', pide_pin: !firmado }, creado: new Date().toISOString(), titulo, detalle })) {
+        return setError('Sin señal y este equipo no pudo guardar el registro. Anótelo en papel y regístrelo cuando vuelva la señal.');
+      }
+      guardarPin(uid, pinEscrito);
+      setGuardado(`Sin señal: «${titulo}» quedó guardado en este equipo y se enviará solo cuando vuelva la señal. No recargue la página hasta que se envíe. Puede registrar otro aquí.`);
+      setValor(''); setNota(''); setBalanza(''); setPin(''); setUid(nuevoUid());
+    };
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return guardarSinSenal();
     iniciar(async () => {
       try {
-        const r = await envasar(turnoId, {
-          uid, producto_id: productoId, presentacion: pres, unidades: granel ? null : n, kg: granel ? n : null,
-          jefe_id: jefeId, pin: firmado ? '' : pin, nota: nota.trim() || null, kg_balanza: bigBag ? kgBalanza : null,
-        });
+        const r = await envasar(turnoId, datos);
         if (!r.ok) {
           setPin('');
           if (/firma del jefe venció/.test(r.mensaje)) setVigente(null);
           return setError(r.mensaje);
         }
         router.push(`/planta/${turnoId}?ok=${encodeURIComponent(`${cantidad(n!)} al lote ${r.codigo ?? ''}`.trim())}`);
-      } catch {
-        setError(typeof navigator !== 'undefined' && !navigator.onLine
-          ? 'Sin conexión: envasar necesita señal. Vuelva a tocar «Registrar» cuando tenga señal; no se duplica.'
-          : 'No se pudo registrar. Vuelva a intentar; no se duplica.');
+      } catch (e) {
+        if (esFaltaDeSenal(e, typeof navigator === 'undefined' || navigator.onLine)) return guardarSinSenal();
+        setError('No se pudo registrar. Vuelva a intentar; no se duplica.');
       }
     });
   }
@@ -162,10 +180,11 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
           </label>
         )}
         {error && <div role="alert" className="mensaje-error">{error}</div>}
+        {guardado && <div role="status" className="mensaje-ok pl-guardado-tableta">{guardado}</div>}
         <button type="button" className="boton pl-boton-grande" onClick={registrar} disabled={pendiente}>
           {pendiente ? 'Registrando…' : `Registrar ${n ? (granel ? `${mostrarNumero(valor)} kg` : `${mostrarNumero(valor)} ${p.unidad}`) : ''}`}
         </button>
-        <p className="ayuda">{granel ? 'A granel se anotan los kg.' : `Kilos = ${p.unidad} × ${n0(p.kg!)} kg.`} Envasar necesita conexión y el PIN del jefe; la firma vale 30 minutos en este navegador. Un error se anula con motivo y se resta del lote.</p>
+        <p className="ayuda">{granel ? 'A granel se anotan los kg.' : `Kilos = ${p.unidad} × ${n0(p.kg!)} kg.`} Envasar pide el PIN del jefe; la firma vale 30 minutos en este navegador. Sin señal queda guardado en el equipo y se envía solo, una sola vez. Un error se anula con motivo y se resta del lote.</p>
         <Link href={`/planta/${turnoId}`} className="enlace-cancelar">Cancelar</Link>
       </aside>
     </div>
