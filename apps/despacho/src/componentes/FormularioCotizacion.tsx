@@ -34,7 +34,7 @@ const kgEnvase = (envase: string | null | undefined) => {
   return m ? Number(m[1]!.replace(',', '.')) : null;
 };
 
-type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'despacho_desde'
+type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'lugar_carga_id' | 'despacho_desde'
   | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'medio_pago' | 'seguro'
   | 'recargo_pct_semana' | 'recargo_tope_pct' | 'validez_dias' | 'proximo_seguimiento' | 'nota_interna';
 
@@ -55,14 +55,16 @@ const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, producto_id: '',
  * (cada uno con toneladas, tolerancia, precio, descuentos y piso) y pago. Al aprobarla, cada producto genera su pedido.
  */
 export default function FormularioCotizacion({
-  id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, plantaId, conversacion = null,
-  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null,
+  id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, conversacion = null,
+  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null, cargaInicial = null,
 }: {
   id: string | null;
   /** Corrección 3: lugar que pidió el cliente y la decisión «Mantener» ya guardada. */
   lugarPedidoInicial?: string | null;
   /** I1 · puerto de embarque ya guardado (FAS, FOB, CFR y CIF). */
   puertoInicial?: string | null;
+  /** I6 · lugar de carga ya guardado. */
+  cargaInicial?: string | null;
   mantenidoPara?: string | null;
   mantenidoPor?: string | null;
   inicial?: Partial<DatosCotizacion>;
@@ -71,15 +73,13 @@ export default function FormularioCotizacion({
   numeroAnterior?: string | null;
   clientes: ClienteCotizable[];
   productos: ProductoCotizable[];
-  lugares: (Opcion & { tipo?: string | null })[];
+  lugares: (Opcion & { tipo?: string | null; pais?: string | null })[];
   precios: Record<string, PrecioReferencia>;
   tipoCambio: number | null;
   validez: number;
   recargo: { pct_semana: number; tope_pct: number };
   siguienteNumero: string;
   feriados: string[];
-  /** Fábrica que se propone como lugar en EXW y FCA. */
-  plantaId?: string | null;
   /** Corrección 1: la conversación de WhatsApp de la que sale («Cotizar con estos datos»). */
   conversacion?: string | null;
 }) {
@@ -89,8 +89,10 @@ export default function FormularioCotizacion({
     cliente_id: inicial?.cliente_id ?? '',
     contacto: inicial?.contacto ?? '',
     incoterm: incotermInicial,
-    lugar_id: inicial?.lugar_id ?? (EN_PLANTA.includes(incotermInicial) && plantaId ? plantaId : ''),
+    // I6 · En EXW y FCA el lugar sigue a la planta de carga elegida (ya no se propone una planta fija).
+    lugar_id: inicial?.lugar_id ?? '',
     puerto_embarque_id: puertoInicial ?? '',
+    lugar_carga_id: cargaInicial ?? '',
     despacho_desde: inicial?.despacho_desde ?? '',
     despacho_hasta: inicial?.despacho_hasta ?? '',
     moneda: inicial?.moneda ?? 'USD',
@@ -127,10 +129,21 @@ export default function FormularioCotizacion({
     // El contacto se toma del cliente si todavía no se escribió otro.
     setD((x) => ({ ...x, cliente_id: v, contacto: !x.contacto.trim() || clientes.some((y) => y.contacto === x.contacto) ? (c?.contacto ?? '') : x.contacto }));
   };
-  const elegirIncoterm = (v: string) => setD((x) => ({
-    ...x, incoterm: v,
-    lugar_id: EN_PLANTA.includes(v) && plantaId && !x.lugar_id ? plantaId : !EN_PLANTA.includes(v) && x.lugar_id === plantaId ? '' : x.lugar_id,
+  const esPlanta = (id: string) => !!id && lugares.find((l) => l.id === id)?.tipo === 'fabrica';
+  // EXW y FCA: el lugar de entrega es la planta de carga (si se carga en una planta); al dejar esas reglas, se vacía.
+  const elegirIncoterm = (v: string) => setD((x) => {
+    const planta = esPlanta(x.lugar_carga_id) ? x.lugar_carga_id : '';
+    return {
+      ...x, incoterm: v,
+      lugar_id: EN_PLANTA.includes(v) && planta && !x.lugar_id ? planta : !EN_PLANTA.includes(v) && planta && x.lugar_id === planta ? '' : x.lugar_id,
+    };
+  });
+  const elegirCarga = (v: string) => setD((x) => ({
+    ...x, lugar_carga_id: v,
+    lugar_id: EN_PLANTA.includes(x.incoterm) && esPlanta(v) && (!x.lugar_id || x.lugar_id === x.lugar_carga_id) ? v : x.lugar_id,
   }));
+  const plantas = lugares.filter((l) => l.tipo === 'fabrica');
+  const otrosOrigenes = lugares.filter((l) => l.tipo !== 'fabrica' && (l.pais ?? '').toUpperCase() === 'BO');
   const lugar = lugares.find((l) => l.id === d.lugar_id);
   const maritima = esReglaMaritima(d.incoterm);
   const actualPara = `${d.incoterm}|${d.lugar_id}`;
@@ -202,6 +215,7 @@ export default function FormularioCotizacion({
         }
       });
     });
+    if (!d.lugar_carga_id) e.push({ campo: 'lugar_carga_id', mensaje: 'Elija el lugar de carga (la planta o el lugar donde se carga).' });
     if (!d.lugar_id) e.push({ campo: 'lugar_id', mensaje: 'Elija el lugar de entrega.' });
     if (maritima && !d.puerto_embarque_id) e.push({ campo: 'puerto_embarque_id', mensaje: `En ${d.incoterm} elija el puerto de embarque (por ejemplo, Arica).` });
     if (!d.despacho_hasta) e.push({ campo: 'despacho_hasta', mensaje: 'Anote hasta qué fecha se despacha.' });
@@ -242,7 +256,7 @@ export default function FormularioCotizacion({
     iniciar(async () => {
       const r = await guardarCotizacion(id, datos, filas, emitir, conversacion,
         { pedido: lugarPedido.trim() || null, mantener: mantenido },
-        { puerto_embarque_id: maritima ? d.puerto_embarque_id || null : null });
+        { puerto_embarque_id: maritima ? d.puerto_embarque_id || null : null, lugar_carga_id: d.lugar_carga_id });
       if (r.ok) router.push(`/pedidos/cotizaciones/${r.id}`);
       else {
         setMensaje(r.mensaje);
@@ -255,10 +269,10 @@ export default function FormularioCotizacion({
   const aviso = (campo: string) => (err(campo) ? <span className="error-campo" id={`error-${campo}`}>{err(campo)}</span> : null);
   const inv = (campo: string) => ({ 'aria-invalid': err(campo) ? true : undefined, 'aria-describedby': err(campo) ? `error-${campo}` : undefined });
   const p = (campo: Campos) => ({ id: campo, name: campo, value: d[campo], ...inv(campo) });
-  const planta = lugares.find((l) => l.id === plantaId);
+  const carga = lugares.find((l) => l.id === d.lugar_carga_id);
   const puerto = maritima ? lugares.find((l) => l.id === d.puerto_embarque_id) : undefined;
   const ayuda = ayudaIncoterm(d.incoterm, {
-    lugar: lugar?.nombre ?? '', puertoEmbarque: puerto ? lugarCorto(puerto.nombre) : null, carga: planta ? lugarCorto(planta.nombre) : 'la planta', lugarEsPlanta: lugar?.tipo === 'fabrica',
+    lugar: lugar?.nombre ?? '', puertoEmbarque: puerto ? lugarCorto(puerto.nombre) : null, carga: carga ? (carga.tipo === 'fabrica' ? `la planta ${lugarCorto(carga.nombre)}` : lugarCorto(carga.nombre)) : 'el lugar de carga', lugarEsPlanta: lugar?.tipo === 'fabrica',
   });
   const cifra = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -307,12 +321,20 @@ export default function FormularioCotizacion({
                 </select>
               </div>
             </div>
+            <label>Lugar de carga <Req />
+              <select aria-required="true" {...p('lugar_carga_id')} onChange={(e) => elegirCarga(e.target.value)}>
+                <option value="">Seleccione…</option>
+                {plantas.length > 0 && <optgroup label="Plantas">{plantas.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}</optgroup>}
+                {otrosOrigenes.length > 0 && <optgroup label="Otros lugares en Bolivia">{otrosOrigenes.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}</optgroup>}
+              </select>
+              {aviso('lugar_carga_id') ?? <span className="ayuda-campo">Va a la proforma y al contrato. Si no está, créelo en Catálogos → Ubicaciones.</span>}
+            </label>
             <label>Lugar de entrega <Req />
               <select aria-required="true" {...p('lugar_id')} onChange={(e) => cambiar('lugar_id', e.target.value)}>
                 <option value="">Seleccione…</option>
                 {lugares.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
               </select>
-              {aviso('lugar_id') ?? (EN_PLANTA.includes(d.incoterm) && plantaId && d.lugar_id === plantaId && <span className="ayuda-campo ayuda-verde">En {d.incoterm} se elige sola la planta · puede cambiarla</span>)}
+              {aviso('lugar_id') ?? (EN_PLANTA.includes(d.incoterm) && esPlanta(d.lugar_id) && d.lugar_id === d.lugar_carga_id && <span className="ayuda-campo ayuda-verde">En {d.incoterm} se toma la planta de carga · puede cambiarlo</span>)}
             </label>
             {maritima && (
               <label>Puerto de embarque <Req />

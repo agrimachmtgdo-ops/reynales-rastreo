@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { esReglaMaritima, REGLAS_INCOTERMS, resumenIncoterm, textoRiesgo } from '../src/lib/incoterms.ts';
+import { cargaCorta, esReglaMaritima, REGLAS_INCOTERMS, resumenIncoterm, textoLugarCarga, textoRiesgo } from '../src/lib/incoterms.ts';
 import { ayudaIncoterm } from '../src/lib/cotizaciones.ts';
 
 const base = { lugar: 'Buenaventura, Colombia', carga: 'la planta de Yacuiba', puertoEmbarque: 'Arica, Chile' };
@@ -111,4 +111,27 @@ test('I2 · ayuda del formulario: misma regla con Reynales y el cliente', () => 
   assert.doesNotMatch(a, /vendedor|comprador/);
   for (const r of REGLAS_INCOTERMS) assert.doesNotMatch(ayudaIncoterm(r, base)!, /vendedor|comprador/, r);
   assert.equal(ayudaIncoterm('XYZ', base), null);
+});
+
+const exportador = { razon_social: 'Industrias Reynales', ciudad: 'Yacuiba, Tarija', lugar_emision: 'Yacuiba', pais: 'Bolivia' };
+
+test('I6 · lugar de carga: planta con el nombre de la empresa; otro lugar, sin «Planta»', () => {
+  const monteagudo = { nombre: 'Planta Monteagudo', ciudad: 'Monteagudo', pais: 'BO', tipo: 'fabrica' };
+  assert.equal(textoLugarCarga(monteagudo, exportador), 'Planta Industrias Reynales, Monteagudo, Bolivia');
+  assert.equal(cargaCorta(monteagudo, exportador), 'la planta de Monteagudo');
+  const scz = { nombre: 'Almacén Santa Cruz', ciudad: 'Santa Cruz de la Sierra', pais: 'BO', tipo: 'destino' };
+  assert.equal(textoLugarCarga(scz, exportador), 'Almacén Santa Cruz, Santa Cruz de la Sierra, Bolivia');
+  assert.equal(cargaCorta(scz, exportador), 'Almacén Santa Cruz, Santa Cruz de la Sierra, Bolivia');
+  assert.doesNotMatch(textoLugarCarga(scz, exportador), /Planta Industrias Reynales/);
+});
+
+test('I6 · sin lugar de carga (cotizaciones anteriores) se usa Configuración, como antes', () => {
+  assert.equal(textoLugarCarga(null, exportador), 'Planta Industrias Reynales, Yacuiba, Tarija, Bolivia');
+  assert.equal(cargaCorta(null, exportador), 'la planta de Yacuiba');
+});
+
+test('I6 · la frase del riesgo usa el lugar de carga', () => {
+  const scz = { nombre: 'Almacén Santa Cruz', ciudad: 'Santa Cruz de la Sierra', pais: 'BO', tipo: 'destino' };
+  const t = textoRiesgo('CPT', { lugar: 'Puno, Perú', carga: cargaCorta(scz, exportador) });
+  assert.match(t, /primer transportista en Almacén Santa Cruz, Santa Cruz de la Sierra, Bolivia/);
 });

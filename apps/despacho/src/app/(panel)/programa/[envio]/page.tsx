@@ -123,6 +123,12 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const conductores = (cond ?? []) as Opcion[];
   const vehiculos = ((veh ?? []) as { id: string; transportista_id: string; placa: string }[]).map((v) => ({ ...v, nombre: v.placa }));
   const fabricas = (fab ?? []) as { id: string; nombre: string }[];
+  // I6 · Fábrica de origen que se propone: la planta de carga de la cotización del pedido (si es una planta).
+  const { data: cargaData } = gestiona && !f.mision_id && fabricas.length > 1
+    ? await supabase.from('pedidos').select('lugar_carga_id').eq('id', f.pedido_id).maybeSingle()
+    : { data: null };
+  const cargaPedido = (cargaData as { lugar_carga_id: string | null } | null)?.lugar_carga_id ?? null;
+  const fabricaPropuesta = cargaPedido && fabricas.some((u) => u.id === cargaPedido) ? cargaPedido : '';
   const camionesTodos = (cam ?? []) as unknown as Camion[];
   const origenMision = (misionData as unknown as { origen: { nombre: string } | null } | null)?.origen?.nombre ?? null;
   const origenId = (misionData as { origen_id: string } | null)?.origen_id ?? (fabricas.length === 1 ? fabricas[0]!.id : null);
@@ -443,7 +449,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                             <p className="ayuda-campo" style={{ marginTop: 0 }}>Para cargar placas y choferes, primero cree la misión del envío (una sola por envío).</p>
                             {fabricas.length > 1 && (
                               <label>Fábrica de origen <Req />
-                                <select name="origen_id" required defaultValue="">
+                                <select name="origen_id" required defaultValue={fabricaPropuesta}>
                                   <option value="">Seleccione…</option>
                                   {fabricas.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
                                 </select>
@@ -610,7 +616,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                   <p className="ayuda" style={{ marginTop: 0 }}>Toma el cliente, destino, producto, toneladas y fecha comprometida del envío. Se crea una sola misión por envío.</p>
                   {fabricas.length > 1 && (
                     <label>Fábrica de origen <Req />
-                      <select name="origen_id" required defaultValue="">
+                      <select name="origen_id" required defaultValue={fabricaPropuesta}>
                         <option value="">Seleccione…</option>
                         {fabricas.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
                       </select>

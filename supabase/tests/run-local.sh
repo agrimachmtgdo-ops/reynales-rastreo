@@ -17,6 +17,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270804000100_ubicacion_cualquier_pais.sql ]] && continue
   # I1 · Puerto de embarque: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270805000100_puerto_embarque.sql ]] && continue
+  [[ "$f" == *20270806000100_lugar_carga.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
   [[ "$f" == *20270202000100_rutas_encadenadas.sql ]] && continue
   [[ "$f" == *20270203000100_adopcion_piloto.sql ]] && continue
@@ -1721,4 +1722,18 @@ echo "→ ida y vuelta de la reversión del puerto de embarque"
 "${PSQL[@]}" -d "$DB" -f revertir/20270805000100_puerto_embarque.sql
 "${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'puerto_embarque_id') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó el puerto de embarque"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270805000100_puerto_embarque.sql
+# I6 · Lugar de carga por cotización: aplicar, probar, la reversión se niega con un lugar guardado, revertir y reaplicar.
+echo "→ I6 · Lugar de carga por cotización"
+MD5_PEDIDO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f migrations/20270806000100_lugar_carga.sql
+"${PSQL[@]}" -d "$DB" -f tests/303_lugar_carga.sql
+echo "→ la reversión del lugar de carga se niega si hay lugares guardados"
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set lugar_carga_id = (select id from public.ubicaciones where tipo = 'fabrica' limit 1) where id = (select id from public.cotizaciones limit 1)" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270806000100_lugar_carga.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set lugar_carga_id = null" >/dev/null
+echo "→ ida y vuelta de la reversión del lugar de carga"
+"${PSQL[@]}" -d "$DB" -f revertir/20270806000100_lugar_carga.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure))" | grep -qx "$MD5_PEDIDO" || { echo "FALLÓ: la reversión no restauró generar_pedido_cotizacion"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name in ('cotizaciones', 'pedidos') and column_name = 'lugar_carga_id') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó el lugar de carga"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270806000100_lugar_carga.sql
 echo "✔ Todas las pruebas pasaron"
