@@ -45,7 +45,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
   let consulta = supabase.from('pedidos')
-    .select('id, codigo, orden_compra, producto, incoterm, estado, cerrado_en, prioridad, prioridad_motivo, creado_en, toneladas, tolerancia_pct, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
+    .select('id, codigo, orden_compra, producto, incoterm, estado, cerrado_en, prioridad, prioridad_motivo, creado_en, toneladas, tolerancia_pct, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones!pedidos_destino_id_fkey(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
     .order('creado_en', { ascending: false })
     .limit(200);
   // Por defecto se ven los abiertos («En riesgo» filtra los abiertos después); «Todos» incluye cumplidos y cancelados.

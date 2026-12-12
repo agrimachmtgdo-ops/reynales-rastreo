@@ -78,7 +78,7 @@ export interface FilaTurno {
 export interface ListaTurnos {
   filas: FilaTurno[]; pagina: FilaTurno[]; total: number; porEstado: Record<EstadoLista, number>; fueraTotal: number;
   limites: LimitesTurno; error: string | null;
-  opciones: { lineas: { id: string; nombre: string }[]; productos: { id: string; nombre: string }[]; plantillas: { id: string; nombre: string }[]; jefes: { id: string; nombre: string }[] };
+  opciones: { lineas: { id: string; nombre: string }[]; productos: { id: string; nombre: string }[]; plantillas: { id: string; nombre: string; linea_id?: string | null }[]; jefes: { id: string; nombre: string }[] };
 }
 
 export const POR_PAGINA = 25;
@@ -102,13 +102,13 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
     supabase.from('configuracion').select('clave, valor').in('clave', [...CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO]),
     supabase.from('lineas_planta').select('id, nombre').order('orden'),
     supabase.from('productos').select('id, nombre').eq('tipo_material', 'terminado').eq('activo', true).order('nombre'),
-    supabase.from('turnos_plantilla').select('id, nombre').order('orden'),
+    supabase.from('turnos_plantilla').select('id, nombre, linea_id').order('orden'),
     supabase.from('jefes_turno').select('id, nombre').order('nombre'),
   ]);
   const limites = limitesTurno(conf.data as { clave: string; valor: unknown }[] | null);
   const opciones = {
     lineas: (lin.data ?? []) as { id: string; nombre: string }[], productos: (pro.data ?? []) as { id: string; nombre: string }[],
-    plantillas: (pla.data ?? []) as { id: string; nombre: string }[], jefes: (jef.data ?? []) as { id: string; nombre: string }[],
+    plantillas: (pla.data ?? []) as { id: string; nombre: string; linea_id?: string | null }[], jefes: (jef.data ?? []) as { id: string; nombre: string }[],
   };
   const vacio: Record<EstadoLista, number> = { abierto: 0, por_aprobar: 0, en_correccion: 0, aprobado: 0, vencido: 0 };
   if (tur.error) return { filas: [], pagina: [], total: 0, porEstado: vacio, fueraTotal: 0, limites, opciones, error: tur.error.message };

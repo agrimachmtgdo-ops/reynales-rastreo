@@ -3,17 +3,20 @@ import { notFound } from 'next/navigation';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarPlanPlanta } from '@/lib/planServidor';
 import {
-  BOTONES_EVENTO, ESTADO_TURNO, SELECT_EVENTO, SELECT_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto,
+  BOTONES_EVENTO, ESTADO_TURNO, SELECT_EVENTO, SELECT_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, horarioTurno, horarioTurnoTexto, kgTexto,
   leerPlazoRegistroH, limiteRegistros, plazoTurnoH, resumenEventos, tituloTurno, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import { horasTexto, metaTurno, turnosDeLinea, type PlantillaTurno } from '@/lib/turnosLinea';
 import { terminarCorreccion } from './acciones';
 import ListaEventos from './ListaEventos';
 import { PendientesTurno } from './PendientesTurno';
 
 export type TurnoConLinea = TurnoPlanta & { linea_producto: { producto_id: string | null; codigo: string } | null };
 export interface DatosTurno {
-  t: TurnoConLinea; eventos: EventoTurno[]; turnosDia: number; meta: string | null; metaKg: number;
+  t: TurnoConLinea; eventos: EventoTurno[]; meta: string | null; metaKg: number;
+  /** Turnos por línea: «12 h de 24 h del plan» (horas del turno y de los turnos activos de la línea). */
+  metaParte: string | null;
   /** T3b: mantenimientos vencidos de los equipos de la línea (solo avisa). */
   mantVencido?: { id: string; equipo: string; nombre: string }[];
   /** T3c: PIN del jefe del turno desbloqueado en las últimas 24 horas. */
@@ -22,12 +25,12 @@ export interface DatosTurno {
 /** Qué está abierto en «Registrar»: nada (inicio), un tipo de evento, envasado o transferir. */
 export type Activo = 'inicio' | (typeof BOTONES_EVENTO)[number]['id'] | 'envasado' | 'transferir';
 
-/** Turno, sus eventos y la meta del turno (la del día del plan repartida entre los turnos activos). */
+/** Turno, sus eventos y la meta del turno (la del día del plan repartida según las horas de los turnos de la línea). */
 export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, id: string): Promise<DatosTurno> {
-  const [{ data }, { data: ev }, { count: nTurnos }] = await Promise.all([
+  const [{ data }, { data: ev }, { data: pla }] = await Promise.all([
     supabase.from('turnos_planta').select(`${SELECT_TURNO}, linea_producto:lineas_planta(producto_id, codigo)`).eq('id', id).maybeSingle(),
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
-    supabase.from('turnos_plantilla').select('id', { count: 'exact', head: true }).eq('activo', true),
+    supabase.from('turnos_plantilla').select('id, nombre, hora_inicio, hora_fin, linea_id, orden, activo').eq('activo', true),
   ]);
   if (!data) notFound();
   const t = data as unknown as TurnoConLinea;
@@ -38,7 +41,10 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
     // T3c: sin la migración, no hay aviso.
     supabase.rpc('pin_desbloqueado_turno', { p_turno: t.id }),
   ]);
-  const turnosDia = Math.max(1, nTurnos ?? 3);
+  // Turnos por línea: la meta es el plan del día × horas del turno ÷ horas de los turnos activos de su línea.
+  const turnosLinea = turnosDeLinea((pla ?? []) as PlantillaTurno[], t.linea_id);
+  const parte = metaTurno(1, horarioTurno(t), turnosLinea);
+  const metaParte = parte.totalMin > 0 ? `${horasTexto(parte.turnoMin)} de ${horasTexto(parte.totalMin)} del plan` : null;
   let meta: string | null = null;
   let metaKg = 0;
   const productoId = t.linea_producto?.producto_id;
@@ -46,10 +52,10 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
     const plan = await cargarPlanPlanta(supabase);
     const p = plan.planes.find((x) => x.producto.producto_id === productoId);
     const dia = p?.dias.find((d) => d.fecha === t.fecha);
-    metaKg = dia?.parada ? 0 : (dia?.producirKg ?? 0) / turnosDia;
+    metaKg = dia?.parada ? 0 : metaTurno(dia?.producirKg ?? 0, horarioTurno(t), turnosLinea).kg;
     if (p) meta = dia?.parada ? 'Día de parada' : `${(metaKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t`;
   }
-  return { t, eventos: (ev ?? []) as unknown as EventoTurno[], turnosDia, meta, metaKg, mantVencido: Array.isArray(mv) ? mv : [],
+  return { t, eventos: (ev ?? []) as unknown as EventoTurno[], meta, metaKg, metaParte, mantVencido: Array.isArray(mv) ? mv : [],
     pinDesbloqueado: pd && typeof pd === 'object' && 'jefe' in pd ? pd as DatosTurno['pinDesbloqueado'] : null };
 }
 
@@ -84,7 +90,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   extra?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const { t, eventos, turnosDia, meta, metaKg, mantVencido = [], pinDesbloqueado } = datos;
+  const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado } = datos;
   const abierto = t.estado === 'abierto';
   const venc = vencimientoTurno(t);
   const vencido = venc.estado === 'vencido';
@@ -122,7 +128,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
         <div>
           <p className="rp-migas"><Link href={turnos}>Turnos</Link> › <span>{tituloTurno(t)}</span></p>
           <div className="tn-titulo"><h1>{tituloTurno(t)}</h1><span className={`rp-pildora ${pildora.clase}`}>{pildora.texto}</span></div>
-          <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())}{t.turno ? ` · ${t.turno.hora_inicio.slice(0, 5)} a ${t.turno.hora_fin.slice(0, 5)}` : ''} · Abrió {horaConDia(t.abierto_en, t.fecha)} · Jefe de turno: {t.jefe_apertura?.nombre}</p>
+          <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())}{horarioTurnoTexto(t) ? ` · ${horarioTurnoTexto(t)}` : ''} · Abrió {horaConDia(t.abierto_en, t.fecha)} · Jefe de turno: {t.jefe_apertura?.nombre}</p>
         </div>
         <div className="rp-acciones">
           {!soloPlanta && veBalance && <Link href={`/produccion/turnos/${t.id}`} className="boton secundario">Ver balance</Link>}
@@ -192,7 +198,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
       )}
 
       <div className="tn-cifras">
-        <div><small>Meta del turno (plan ÷ {turnosDia})</small><strong>{meta ?? '—'}</strong>
+        <div><small>Meta del turno{metaParte ? ` (${metaParte})` : ''}</small><strong>{meta ?? '—'}</strong>
           <span>{t.linea_producto?.producto_id ? t.linea?.nombre : 'La línea no tiene producto asignado (Catálogos → Planta → Líneas).'}</span></div>
         <div><small>Envasado</small>
           <strong className="verde">{unidadesTexto(r) ? `${unidadesTexto(r)} · ` : ''}{(r.envasadoKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t</strong>

@@ -45,7 +45,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const supabase = await crearClienteServidor();
   const [{ data: p }, { data: cambiosData }, comerciales, { data: prioridadesData }, { data: urgentesData }, { data: cambiosPedidoData }, { data: permisos }] = await Promise.all([
     supabase.from('pedidos')
-      .select('*, cliente:clientes(razon_social, nit_ruc), destino:ubicaciones(nombre, ciudad, pais, tipo), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_comprometida, entrega_vigente, estado, camiones_necesarios)')
+      .select('*, cliente:clientes(razon_social, nit_ruc), destino:ubicaciones!pedidos_destino_id_fkey(nombre, ciudad, pais, tipo), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_comprometida, entrega_vigente, estado, camiones_necesarios)')
       .eq('id', id).maybeSingle(),
     supabase.from('cambios_compromiso')
       .select('id, tipo, fecha_anterior, fecha_nueva, toneladas_anterior, toneladas_nueva, causa, nota, mueve_compromiso, creado_en, envio:programa_envios!inner(numero, pedido_id)')
