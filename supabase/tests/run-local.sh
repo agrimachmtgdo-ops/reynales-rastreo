@@ -34,6 +34,7 @@ for f in migrations/*.sql; do
   # E6 · Requisitos del pedido: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270819000100_requisitos_pedido.sql ]] && continue
   [[ "$f" == *20270820000100_acepto_tras_consulta.sql ]] && continue
+  [[ "$f" == *20270821000100_respuesta_por_boton.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1868,4 +1869,12 @@ echo "→ ida y vuelta de la reversión de E7"
 "${PSQL[@]}" -d "$DB" -f revertir/20270820000100_acepto_tras_consulta.sql
 "${PSQL[@]}" -d "$DB" -tAc "select position('E7' in pg_get_functiondef('public.wa_proforma_respuesta()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E7"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270820000100_acepto_tras_consulta.sql
+# E8 · Respuesta a la proforma por el identificador del botón: aplicar, probar, revertir y reaplicar.
+echo "→ E8 · Respuesta por el identificador del botón"
+"${PSQL[@]}" -d "$DB" -f migrations/20270821000100_respuesta_por_boton.sql
+"${PSQL[@]}" -d "$DB" -f tests/317_respuesta_por_boton.sql
+echo "→ ida y vuelta de la reversión de E8"
+"${PSQL[@]}" -d "$DB" -f revertir/20270821000100_respuesta_por_boton.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E8' in pg_get_functiondef('public.wa_proforma_respuesta()'::regprocedure)) = 0 and position('boton_id' in pg_get_functiondef('public.wa_guardar_mensaje(jsonb,text,text,text,text,text)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'wa_mensajes' and column_name = 'boton_id')" | grep -qx t || { echo "FALLÓ: la reversión no quitó E8"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270821000100_respuesta_por_boton.sql
 echo "✔ Todas las pruebas pasaron"

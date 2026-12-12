@@ -18,12 +18,13 @@
 // Lo enviado se guarda con wa_registrar_envio; el estado (entregado, leído, fallido) llega después
 // por el webhook. 360dialog bloquea 30 minutos con 20 errores en una hora: el cron se detiene al 3.er error.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
+import { avisoPlantilla, botonesConPayload, revisarPlantillaProforma } from './plantillaProforma.ts';
 
 const BASE = 'https://waba-v2.360dialog.io';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VENTANA_MS = 24 * 3600 * 1000;
 
-type Plantilla = { name: string; language: string; status: string; category: string; components?: { type: string; text?: string; format?: string }[] };
+type Plantilla = { name: string; language: string; status: string; category: string; components?: { type: string; text?: string; format?: string; buttons?: { type?: string; text?: string }[] }[] };
 
 function json(cuerpo: unknown, estado = 200): Response {
   return new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
@@ -308,13 +309,16 @@ Deno.serve(async (req) => {
       if (!p) {
         return fallo(`Pasaron más de 24 h desde el último mensaje de ${d.contacto}: hace falta la plantilla «${d.plantilla}» aprobada por Meta, y todavía no lo está.`);
       }
+      // E8: antes de enviar, la plantilla debe traer el PDF como encabezado y los dos botones.
+      const revision = revisarPlantillaProforma(p.components);
+      if (!revision.ok) return fallo(avisoPlantilla(p.name, revision.faltas));
       const cuerpo = p.components?.find((c) => c.type?.toUpperCase() === 'BODY')?.text ?? '';
       const necesarios = new Set([...cuerpo.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1])).size;
       const valores = [d.contacto, d.codigo, d.total, d.vence].slice(0, necesarios);
-      const conDocumento = p.components?.some((c) => c.type?.toUpperCase() === 'HEADER' && c.format?.toUpperCase() === 'DOCUMENT');
       const componentes: Record<string, unknown>[] = [];
-      if (conDocumento) componentes.push({ type: 'header', parameters: [{ type: 'document', document: documento }] });
+      componentes.push({ type: 'header', parameters: [{ type: 'document', document: documento }] });
       if (valores.length) componentes.push({ type: 'body', parameters: valores.map((t) => ({ type: 'text', text: t })) });
+      componentes.push(...botonesConPayload(revision));
       r = await enviar(apiKey, {
         to: d.telefono,
         type: 'template',
