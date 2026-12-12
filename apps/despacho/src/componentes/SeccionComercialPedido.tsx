@@ -5,7 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { formatoHora } from '@/lib/tipos';
 import { formatoToneladas } from '@/lib/pedidos';
 import {
-  dinero, MEDIOS_PAGO_COMERCIAL, nombreMedio, nombreSeguro, nombreTipoDocumento, SEGUROS, tamanoArchivo, TERMINOS_PAGO, textoPago,
+  dinero, MEDIOS_PAGO_COMERCIAL, SALDO_DESDE, SALDO_VENCE, nombreMedio, nombreSeguro, nombreTipoDocumento, SEGUROS, tamanoArchivo, TERMINOS_PAGO, textoPago,
   type CondicionesPedido, type DocumentoComercial,
 } from '@/lib/comercial';
 import { anularDocumentoComercial, guardarCondiciones, registrarDocumentoComercial } from '@/app/(panel)/pedidos/comercial';
@@ -95,8 +95,23 @@ export function VistaComercialPedido({
                   <label>Anticipo (%)
                     <input name="anticipo_pct" inputMode="decimal" defaultValue={c?.terminos_pago === 'anticipo_y_saldo' ? String(c.anticipo_pct ?? '') : ''} placeholder="Solo con anticipo y saldo" autoComplete="off" />
                   </label>
+                  <label>¿Cuándo paga el saldo?
+                    <select name="saldo_vence" defaultValue={c?.saldo_vence ?? ''}>
+                      <option value="">Según los días (como antes)</option>
+                      {SALDO_VENCE.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+                    </select>
+                  </label>
                   <label>Saldo a (días)
-                    <input name="saldo_dias" inputMode="numeric" defaultValue={c?.saldo_dias != null ? String(c.saldo_dias) : ''} placeholder="0 = antes de cada embarque" autoComplete="off" />
+                    <input name="saldo_dias" inputMode="numeric" defaultValue={c?.saldo_dias != null ? String(c.saldo_dias) : ''} placeholder="Con «A días» o «Según los días»" autoComplete="off" />
+                  </label>
+                  <label>Días desde
+                    <select name="saldo_desde" defaultValue={c?.saldo_desde ?? ''}>
+                      <option value="">Sin indicar</option>
+                      {SALDO_DESDE.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Fecha fija del saldo
+                    <input name="saldo_fecha" type="date" defaultValue={c?.saldo_fecha ?? ''} />
                   </label>
                   <label>Medio de pago<Req />
                     <select name="medio_pago" required defaultValue={c?.medio_pago ?? 'transferencia'}>
