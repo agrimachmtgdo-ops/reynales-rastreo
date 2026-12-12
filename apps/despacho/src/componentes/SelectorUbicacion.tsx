@@ -3,11 +3,13 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CLAVE_MAPA_GOOGLE } from '@/lib/mapa-google';
 import {
-  coordenadasDeTexto, distanciaAlPais, esEnlaceCorto, geocercasQueSeCruzan, NOMBRE_PAIS, paisDelPunto,
+  coordenadasDeTexto, distanciaAlPais, esEnlaceCorto, geocercasQueSeCruzan, paisDelPunto,
   RADIO_POR_TIPO, TOLERANCIA_FRONTERA_M, type UbicacionCercana,
 } from '@/lib/ubicacion-avisos';
 import { resolverEnlaceMapa } from '@/app/(panel)/catalogos/acciones';
 import type { LugarElegido } from './BuscadorLugar';
+import SelectorPais from './SelectorPais';
+import { nombrePais, PAISES_DESTINO } from '@/lib/paises';
 import type { DestinoMapa } from './MapaSelectorGoogle';
 
 const cargando = () => <p style={{ padding: 12 }}>Cargando mapa…</p>;
@@ -93,7 +95,7 @@ export default function SelectorUbicacion({
   // Al elegir una sugerencia en Ciudad: el mapa va al lugar, se ajusta el país y, si es una empresa
   // o un lugar concreto, se propone como nombre.
   const alElegirLugar = useCallback((l: LugarElegido) => {
-    if (l.pais && ['BO', 'PE', 'CL'].includes(l.pais)) setPais(l.pais);
+    if (l.pais && /^[A-Z]{2}$/.test(l.pais)) setPais(l.pais);
     if (!l.esCiudad && campoNombre.current && !campoNombre.current.value.trim()) campoNombre.current.value = l.nombre;
     setDestino({ nombre: l.nombre, centro: l.centro, vista: l.vista });
     setAviso({ tipo: 'ok', texto: `El mapa está en «${l.nombre}». Ahora haga clic en el punto exacto (portón o patio).` });
@@ -157,7 +159,7 @@ export default function SelectorUbicacion({
     const d = distanciaAlPais(punto[0], punto[1], pais);
     if (d === null || d <= TOLERANCIA_FRONTERA_M) return null;
     const otro = paisDelPunto(punto[0], punto[1]);
-    return `El punto está a ${km(d)} de ${NOMBRE_PAIS[pais] ?? pais}${otro ? `: parece estar en ${NOMBRE_PAIS[otro]}` : ''}. Revise el país o las coordenadas.`;
+    return `El punto está a ${km(d)} de ${nombrePais(pais)}${otro ? `: parece estar en ${nombrePais(otro)}` : ''}. Revise el país o las coordenadas.`;
   }, [punto, pais]);
   const cruces = useMemo(() => (punto ? geocercasQueSeCruzan(punto, radioM, otras) : []), [punto, radioM, otras]);
   const todoBien = punto && !fueraDelPais && cruces.length === 0;
@@ -172,7 +174,7 @@ export default function SelectorUbicacion({
           <div className="ubic-campos">
             <label className="ubic-ancho">Ciudad o lugar
               {CLAVE_MAPA_GOOGLE ? (
-                <CampoCiudadGoogle clave={CLAVE_MAPA_GOOGLE} name="ciudad" valorInicial={ciudadInicial} placeholder={ciudadPlaceholder} alElegirLugar={alElegirLugar} />
+                <CampoCiudadGoogle clave={CLAVE_MAPA_GOOGLE} name="ciudad" valorInicial={ciudadInicial} placeholder={ciudadPlaceholder} alElegirLugar={alElegirLugar} pais={pais} />
               ) : (
                 <input name="ciudad" defaultValue={ciudadInicial} />
               )}
@@ -181,15 +183,19 @@ export default function SelectorUbicacion({
               <input ref={campoNombre} name="nombre" required defaultValue={nombreInicial} placeholder="Ej.: Almacén Desaguadero" />
             </label>
             <label>País
-              <select name="pais" value={pais} onChange={(e) => setPais(e.target.value)}>
-                <option value="BO">Bolivia</option><option value="PE">Perú</option><option value="CL">Chile</option>
-              </select>
+              <SelectorPais valor={pais} alCambiar={setPais} />
             </label>
             <label>Tipo <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
               <select name="tipo" required value={tipo} onChange={(e) => cambiarTipo(e.target.value)}>
                 {Object.entries(tipos).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
               </select>
             </label>
+            {!PAISES_DESTINO.includes(pais) && (
+              <p className="ayuda ubic-ancho">
+                Lugar en {nombrePais(pais)}: sirve como destino final del barco en cotizaciones y pedidos (por ejemplo, CIF Buenaventura).
+                Los camiones entregan en el puerto o la frontera (ej. Arica).
+              </p>
+            )}
           </div>
         </section>
 
@@ -248,7 +254,7 @@ export default function SelectorUbicacion({
             </p>
           )}
           {todoBien && !aviso && (
-            <p className="tarjeta-aviso ok">Punto marcado en {NOMBRE_PAIS[pais] ?? pais}, con geocerca de {metros(radioM)}. Sin cruces con otras ubicaciones.</p>
+            <p className="tarjeta-aviso ok">Punto marcado en {nombrePais(pais)}, con geocerca de {metros(radioM)}. Sin cruces con otras ubicaciones.</p>
           )}
         </div>
       </div>

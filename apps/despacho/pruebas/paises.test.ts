@@ -30,3 +30,13 @@ test('la lista no repite códigos, todos son de 2 letras y los frecuentes están
   assert.ok(PAISES_FRECUENTES.every((c) => codigos.includes(c)));
   assert.ok(PAISES.length > 190);
 });
+
+test('otros países en lugares, pedidos y despachos (destino final del barco)', async () => {
+  const { nombrePais: deNuevoPedido } = await import('../src/lib/nuevoPedido.ts');
+  const { nombrePais: deDespachos } = await import('../src/lib/despachos.ts');
+  const { etiquetaLugar } = await import('../src/lib/precios.ts');
+  assert.equal(deNuevoPedido('CO'), 'Colombia');
+  assert.equal(deDespachos('CO'), 'Colombia');
+  assert.equal(deDespachos(null), 'Sin país');
+  assert.equal(etiquetaLugar({ nombre: 'Paso X', pais: 'CO', tipo: 'frontera' }), 'Paso X (Colombia)');
+});

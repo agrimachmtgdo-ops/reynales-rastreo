@@ -1,3 +1,4 @@
+import { nombrePais } from '@/lib/paises';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
@@ -21,7 +22,6 @@ interface FilaPedido {
 }
 
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
-const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 /** Días entre hoy y una fecha (AAAA-MM-DD); negativo si ya pasó. */
 const diasHasta = (fecha: string, desde: string) => Math.round((Date.parse(`${fecha}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 86400000);
 const ESTADOS_FILTRO: [string, string][] = [['', 'Abiertos'], ['riesgo', 'En riesgo'], ['prioridad', 'Prioritarios'], ['borrador', 'Borradores'], ['cumplido', 'Cumplidos'], ['todos', 'Todos']];
@@ -268,7 +268,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
                     <td data-etiqueta="Destino">
                       <span className="celda-destino">
                         <span className="incoterm" title="Incoterm">{p.incoterm}</span>
-                        <span>{p.destino?.nombre ?? '—'}{p.destino?.pais && <span className="sub-celda">{NOMBRE_PAIS[p.destino.pais] ?? p.destino.pais}</span>}</span>
+                        <span>{p.destino?.nombre ?? '—'}{p.destino?.pais && <span className="sub-celda">{nombrePais(p.destino.pais)}</span>}</span>
                       </span>
                     </td>
                     <td data-etiqueta="Avance">

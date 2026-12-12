@@ -84,9 +84,13 @@ export function columnasPrecio(precios: PrecioRef[], nombreLugar: (id: string) =
 /** Ubicación de Catálogos usada como lugar de entrega de un precio. */
 export type Lugar = { id: string; nombre: string; ciudad: string | null; pais: string; tipo: string; activo: boolean };
 const PAISES: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile', AR: 'Argentina', BR: 'Brasil', PY: 'Paraguay' };
+// Nombre en español de otros países (por ejemplo, el destino final del barco): lo da el propio entorno.
+const nombreRegion = (c: string) => {
+  try { return new Intl.DisplayNames(['es'], { type: 'region' }).of(c.toUpperCase()) ?? c; } catch { return c; }
+};
 /** «Paso fronterizo Desaguadero (Bolivia)»: en un paso de frontera se aclara de qué lado es. */
 export const etiquetaLugar = (l: Pick<Lugar, 'nombre' | 'pais' | 'tipo'> | undefined) =>
-  !l ? 'Lugar no encontrado' : l.tipo === 'frontera' && !l.nombre.includes('(') ? `${l.nombre} (${PAISES[l.pais] ?? l.pais})` : l.nombre;
+  !l ? 'Lugar no encontrado' : l.tipo === 'frontera' && !l.nombre.includes('(') ? `${l.nombre} (${PAISES[l.pais] ?? nombreRegion(l.pais)})` : l.nombre;
 
 /** Precios de una columna (mismo Incoterm y lugar). */
 export const deColumna = (precios: PrecioRef[], c: Pick<ColumnaPrecio, 'incoterm' | 'lugar_id'>) =>

@@ -10,8 +10,6 @@ export const RADIO_POR_TIPO: Record<string, number> = {
   punto_ruta: 2000,
 };
 
-export const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
-
 const enRango = (lat: number, lon: number) => Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 
 /**

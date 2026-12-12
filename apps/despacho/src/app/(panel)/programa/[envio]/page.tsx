@@ -1,3 +1,4 @@
+import { nombrePais } from '@/lib/paises';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -30,7 +31,6 @@ interface Camion {
 }
 interface Opcion { id: string; transportista_id: string; nombre: string }
 
-const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 
 const ETAPA_CAMION: Record<string, string> = {
   programado: 'Programado', cargado: 'Cargado', en_ruta: 'En ruta', en_frontera: 'En frontera',
@@ -159,7 +159,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   // Toneladas: programadas, enviadas (salieron de fábrica), entregadas y saldo por despachar.
   const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, estimados, camionesSalidos, tnPesadas, tnEstimadas } =
     resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camionesTodos, f.transbordo ? 2 : 1);
-  const rutaPedido = { origen: origen ?? 'Fábrica', destinoFinal: `${f.destino} (${NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})`, incoterm: f.incoterm, carga: formatoFecha(fechaCarga(f)), toneladasTexto: `≈ ${formatoToneladas(porCamion)} por camión` };
+  const rutaPedido = { origen: origen ?? 'Fábrica', destinoFinal: `${f.destino} (${nombrePais(f.destino_pais)})`, incoterm: f.incoterm, carga: formatoFecha(fechaCarga(f)), toneladasTexto: `≈ ${formatoToneladas(porCamion)} por camión` };
   const pct = (t: number) => (programadas > 0 ? Math.min(100, (t / programadas) * 100) : 0);
   const pctEntregadas = pct(entregadas);
   const pctEnCamino = Math.min(100 - pctEntregadas, pct(enCamino));
@@ -209,7 +209,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
           {!f.fecha_carga && <dd className="sub-dato">Sin fecha de carga: se usa la de entrega</dd>}</div>
         <div><dt>Entrega vigente</dt><dd>{fechaCorta(f.entrega_vigente)}</dd>
           {f.entrega_comprometida && f.entrega_comprometida !== f.entrega_vigente && <dd className="sub-dato">Comprometida {formatoFecha(f.entrega_comprometida)}</dd>}</div>
-        <div className="ancho"><dt>Entrega</dt><dd><span className="incoterm">{f.incoterm}</span> {f.destino} ({NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})</dd></div>
+        <div className="ancho"><dt>Entrega</dt><dd><span className="incoterm">{f.incoterm}</span> {f.destino} ({nombrePais(f.destino_pais)})</dd></div>
         <div><dt>Toneladas</dt><dd>{formatoToneladas(Number(f.toneladas))}</dd></div>
         <div><dt>Costo del flete</dt><dd className={f.costo && Object.keys(f.costo).length ? undefined : 'sin-dato'}>{f.costo && Object.keys(f.costo).length ? formatoCosto(f.costo) : 'Sin tarifa'}</dd></div>
         {f.incoterm === 'FOB' && <div><dt>Embarque (puerto)</dt><dd>{formatoFecha(f.embarque_fecha)}</dd></div>}

@@ -13,6 +13,8 @@ PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 for f in migrations/*.sql; do
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
+  # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
+  [[ "$f" == *20270804000100_ubicacion_cualquier_pais.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
   [[ "$f" == *20270202000100_rutas_encadenadas.sql ]] && continue
   [[ "$f" == *20270203000100_adopcion_piloto.sql ]] && continue
@@ -1691,4 +1693,18 @@ echo "→ ida y vuelta de la reversión de Cobranzas R4"
 "${PSQL[@]}" -d "$DB" -f revertir/20270803000100_cobranzas_r4.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cxc_meses') is null and to_regprocedure('public.rechazar_abono(uuid,text)') is null and pg_get_constraintdef((select oid from pg_constraint where conname = 'cxc_abonos_estado_check')) not like '%rechazado%' and position('rechazado' in pg_get_functiondef('public.registrar_abono(jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró Cobranzas R2"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270803000100_cobranzas_r4.sql
+# Ubicaciones de cualquier país: aplicar, probar, la reversión se niega con un destino en Colombia, revertir y reaplicar.
+echo "→ Ubicaciones de cualquier país"
+"${PSQL[@]}" -d "$DB" -f migrations/20270804000100_ubicacion_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -f tests/301_ubicacion_cualquier_pais.sql
+echo "→ la reversión se niega si hay ubicaciones de otros países"
+"${PSQL[@]}" -d "$DB" -c "insert into public.ubicaciones (nombre, ciudad, pais, tipo, lat, lon, radio_m) values ('Buenaventura CO 301', 'Buenaventura', 'CO', 'destino', 3.88, -77.03, 2000)" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270804000100_ubicacion_cualquier_pais.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "delete from public.ubicaciones where nombre = 'Buenaventura CO 301'" >/dev/null
+echo "→ ida y vuelta de la reversión de ubicaciones de cualquier país"
+MD5_SEGUIMIENTO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f revertir/20270804000100_ubicacion_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -tAc "select pg_get_constraintdef(oid) like '%''CL''%' and public.zona_de_pais('CO') = 'America/La_Paz' and position('America/Santiago' in pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure)) > 0 from pg_constraint where conname = 'ubicaciones_pais_check'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las ubicaciones"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270804000100_ubicacion_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure))" | grep -qx "$MD5_SEGUIMIENTO" || { echo "FALLÓ: reaplicar cambió seguimiento_publico"; exit 1; }
 echo "✔ Todas las pruebas pasaron"

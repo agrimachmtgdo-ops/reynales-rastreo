@@ -1,3 +1,4 @@
+import { nombrePais } from '@/lib/paises';
 import { cargarProductos } from '@/lib/productosServidor';
 import Link from 'next/link';
 import {
@@ -13,7 +14,6 @@ import { formatoToneladas, inicialesCliente, plural, tono } from '@/lib/pedidos'
 
 export const dynamic = 'force-dynamic';
 
-const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 const ZONA = 'America/La_Paz';
 /** Día local (AAAA-MM-DD) de una fecha con hora. */
 const diaLocal = (f: string) => new Date(f).toLocaleDateString('en-CA', { timeZone: ZONA });
@@ -220,7 +220,7 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
                           <span>
                             <strong>{nombre}</strong>
                             <span className="sub-celda">
-                              {m.destino?.nombre ?? '—'}{m.destino?.pais ? `, ${NOMBRE_PAIS[m.destino.pais] ?? m.destino.pais}` : ''}{producto ? ` · ${producto}` : ''}
+                              {m.destino?.nombre ?? '—'}{m.destino?.pais ? `, ${nombrePais(m.destino.pais)}` : ''}{producto ? ` · ${producto}` : ''}
                             </span>
                           </span>
                         </span>

@@ -2,10 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Req } from './Obligatorio';
 import CampoTelefono, { separarTelefono } from './CampoTelefono';
-import { PAISES, PAISES_FRECUENTES, documentoTributario, ejemploDocumento, nombrePais, prefijoTelefonoPais } from '@/lib/paises';
-
-const FRECUENTES = PAISES_FRECUENTES.map((codigo) => ({ codigo, nombre: nombrePais(codigo) }));
-const OTROS = PAISES.filter((p) => !PAISES_FRECUENTES.includes(p.codigo));
+import SelectorPais from './SelectorPais';
+import { documentoTributario, ejemploDocumento, prefijoTelefonoPais } from '@/lib/paises';
 
 type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
@@ -71,16 +69,7 @@ export default function CamposCliente({ f, conVentana, conDias = false, conDirec
             <input name="nit_ruc" autoComplete="off" placeholder={ejemploDocumento(pais)} defaultValue={v(f, 'nit_ruc')} />
           </label>
           <label><span className="etiqueta-campo">País</span>
-            <select name="pais" value={pais} onChange={(e) => cambiarPais(e.target.value)}>
-              <optgroup label="Frecuentes">
-                {FRECUENTES.map((p) => <option key={p.codigo} value={p.codigo}>{p.nombre}</option>)}
-              </optgroup>
-              <optgroup label="Todos los países">
-                {OTROS.map((p) => <option key={p.codigo} value={p.codigo}>{p.nombre}</option>)}
-                {/* Un código guardado que no está en la lista se conserva tal cual. */}
-                {!PAISES.some((p) => p.codigo === pais) && <option value={pais}>{pais}</option>}
-              </optgroup>
-            </select>
+            <SelectorPais valor={pais} alCambiar={cambiarPais} />
           </label>
           {conDireccion && (
             <label className="campo-ancho"><span className="etiqueta-campo">Dirección</span>

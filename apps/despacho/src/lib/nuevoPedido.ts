@@ -5,11 +5,15 @@
  */
 
 const PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile', AR: 'Argentina', PY: 'Paraguay', BR: 'Brasil' };
+// Nombre en español de otros países (por ejemplo, el destino final del barco): lo da el propio entorno.
+const nombreRegion = (c: string) => {
+  try { return new Intl.DisplayNames(['es'], { type: 'region' }).of(c.toUpperCase()) ?? c; } catch { return c; }
+};
 
 export interface LugarConPais { nombre: string; ciudad: string | null; pais: string }
 
 export function nombrePais(codigo: string | null | undefined): string {
-  return codigo ? PAIS[codigo] ?? codigo : '';
+  return codigo ? PAIS[codigo] ?? nombreRegion(codigo) : '';
 }
 
 /**
