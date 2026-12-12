@@ -3,8 +3,8 @@ import AvisoMercado from '@/componentes/AvisoMercado';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import SelectorProductoMercado from '@/componentes/SelectorProductoMercado';
 import {
-  barrasSemanas, comparacionDeSugerencia, detalleComparacion, filasMarcas, ordenIncoterm, parrafos, SEMANAS_GRAFICO, SUBPARTIDA_HARINA,
-  TEXTO_CONFIANZA, TEXTO_EXCLUSION, TEXTO_TENDENCIA, textoPct, tituloComparacion,
+  barrasSemanas, comparacionDeSugerencia, detalleComparacion, filasMarcas, lineaSeccion, nombrePaisSunat, ordenIncoterm, parrafos,
+  SEMANAS_GRAFICO, SUBPARTIDA_HARINA, TEXTO_CONFIANZA, TEXTO_EXCLUSION, TEXTO_TENDENCIA, textoCosto, textoPct, tituloComparacion,
   type AnalisisMercado, type ComparacionMercado, type EstadoMercado, type ResumenMercado,
 } from '@/lib/mercado';
 import { clavePrecio } from '@/lib/precios';
@@ -321,7 +321,7 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
             <p className="ayuda">Todavía no hay análisis. La IA lo redacta cada martes a las 19:00, después de la lectura de la SUNAT.</p>
           ) : (
             <>
-              <p className="mer-meta">Semana al {ddmm(analisis.semana_hasta)} · redactado el {fechaHora(analisis.actualizado_en)}{analisis.modelo ? ' · Claude' : ''}{analisis.version < 2 && v2 ? ' · versión anterior (promedio con Lima y Arequipa)' : ''}</p>
+              <p className="mer-meta">Semana al {ddmm(analisis.semana_hasta)} · redactado el {fechaHora(analisis.actualizado_en)}{analisis.modelo ? ' · Claude' : ''}{textoCosto(analisis.costo_usd) ? ` · costo estimado ${textoCosto(analisis.costo_usd)}` : ''}{analisis.version < 2 && v2 ? ' · versión anterior (promedio con Lima y Arequipa)' : ''}</p>
               {(analisis.estado === 'prueba' || analisis.estado === 'reemplazado') && (
                 <p className="ayuda">{analisis.estado === 'prueba' ? 'Análisis de prueba: no se muestra como el de la semana.' : 'Este análisis fue reemplazado por una versión corregida.'}{' '}
                   {vigentes[0] && vigentes[0].id !== analisis.id && <Link href={enlace({ analisis: null })} scroll={false}>Ver el vigente</Link>}</p>
@@ -392,6 +392,29 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
                           <span className="mer-gris">{edita ? 'Abre la lista de precios para cargar el nuevo precio.' : 'Abre la lista de precios para enviar su propuesta.'}</span>
                         </p>
                       )}
+                    </div>
+                  )}
+
+                  {(analisis.productos?.length ?? 0) > 0 && (
+                    <div className="mer-bloque mer-productos">
+                      <h3>Por producto (todas las aduanas del Perú)</h3>
+                      {analisis.productos!.map((p) => (
+                        <details key={p.subpartida} className="mer-producto">
+                          <summary><b>{p.producto}</b>{p.planta ? <small> · {p.planta}</small> : null}<span>{lineaSeccion(p)}</span></summary>
+                          {p.comentario && <p>{p.comentario}</p>}
+                          {p.comentario_bolivia && <p><b>Bolivia:</b> {p.comentario_bolivia}</p>}
+                          {p.comentario_punto && <p><b>Punto de comparación{p.punto_comparacion ? ` (${p.punto_comparacion.nombre})` : ''}:</b> {p.comentario_punto}</p>}
+                          {p.oportunidad && <p><b>Para mirar:</b> {p.oportunidad}</p>}
+                          {p.toneladas > 0 && (
+                            <p className="mer-gris">
+                              {p.declaraciones} declaraciones · CIF {t(p.cif_t)} USD/t
+                              {p.toneladas_anterior != null ? ` · antes ${t(p.toneladas_anterior)} t` : ''}
+                              {p.importadores.length > 0 ? ` · importadores: ${p.importadores.map((i) => `${i.nombre} (${t(i.toneladas)} t)`).join(', ')}` : ''}
+                              {p.origenes.length > 0 ? ` · orígenes: ${p.origenes.map((o) => `${nombrePaisSunat(o.pais)} ${t(o.participacion_pct)} %`).join(', ')}` : ''}
+                            </p>
+                          )}
+                        </details>
+                      ))}
                     </div>
                   )}
 

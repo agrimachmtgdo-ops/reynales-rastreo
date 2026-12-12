@@ -380,7 +380,58 @@ export interface AnalisisMercado {
   revisado_por: string | null;
   revisado_en: string | null;
   comentario: string | null;
+  /** Versión 3 (C0): una sección por producto, con datos de todas las aduanas del Perú. */
+  productos?: SeccionProductoMercado[];
+  /** C0: costo estimado de la consulta a la IA, en USD. */
+  costo_usd?: number | null;
 }
+/** Sección por producto del análisis (cifras del programa y textos de la IA). */
+export interface SeccionProductoMercado {
+  subpartida: string;
+  producto: string;
+  planta: string | null;
+  toneladas: number;
+  declaraciones: number;
+  fob_t: number | null;
+  cif_t: number | null;
+  toneladas_anterior: number | null;
+  fob_t_anterior: number | null;
+  importadores: { nombre: string; toneladas: number; participacion_pct: number | null }[];
+  origenes: { pais: string; toneladas: number; participacion_pct: number | null; fob_t: number | null }[];
+  bolivia: { aparece: boolean; toneladas: number; participacion_pct: number | null; fob_t: number | null };
+  punto_comparacion: { aduana: string; nombre: string; fob_t: number | null; cif_t: number | null } | null;
+  comentario: string;
+  comentario_bolivia: string;
+  comentario_punto: string;
+  oportunidad: string;
+}
+/** Columnas de C0 (se piden aparte: si la migración no está aplicada, la página sigue funcionando). */
+export const COLUMNAS_ANALISIS_C0 = 'id, productos, costo_usd';
+
+const PAISES_SUNAT: Record<string, string> = {
+  BO: 'Bolivia', AR: 'Argentina', BR: 'Brasil', PY: 'Paraguay', CN: 'China', US: 'EE. UU.', IN: 'India', CA: 'Canadá',
+  MM: 'Myanmar', ET: 'Etiopía', NI: 'Nicaragua', MX: 'México', CL: 'Chile', EC: 'Ecuador', CO: 'Colombia', UY: 'Uruguay',
+};
+/** Código de país de la SUNAT (ISO) → nombre corto. */
+export const nombrePaisSunat = (c: string) => PAISES_SUNAT[c] ?? c;
+
+/** «US$ 0,18»; vacío si no hay costo. */
+export function textoCosto(c: number | null | undefined): string {
+  if (c == null || !Number.isFinite(Number(c))) return '';
+  const n = Number(c);
+  return `US$ ${n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: n < 0.1 ? 3 : 2 })}`;
+}
+
+/** Línea corta de una sección: «65 t · FOB 1.167 · Bolivia 46 %» o «Sin importaciones en la ventana». */
+export function lineaSeccion(s: SeccionProductoMercado): string {
+  if (!s.toneladas) return 'Sin importaciones en la ventana';
+  const n = (x: number) => Math.round(x).toLocaleString('es-BO');
+  const partes = [`${n(s.toneladas)} t`];
+  if (s.fob_t != null) partes.push(`FOB ${n(s.fob_t)}`);
+  partes.push(s.bolivia.aparece ? `Bolivia ${n(s.bolivia.participacion_pct ?? 0)} %` : 'sin Bolivia');
+  return partes.join(' · ');
+}
+
 export interface SugerenciaMercado {
   incoterm: string;
   /** Versión 2: lugar del precio de lista. */

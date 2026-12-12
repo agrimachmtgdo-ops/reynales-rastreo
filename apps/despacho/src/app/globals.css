@@ -6238,6 +6238,11 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .mer-acciones-rango span { flex-basis: 100%; font-size: 12.5px; }
 .mer-riesgos { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; color: var(--cafe); }
 .mer-riesgos li::marker { color: var(--dorado); }
+.mer-producto { border: 1px solid var(--borde); border-radius: 8px; padding: 6px 10px; font-size: 13px; line-height: 1.45; }
+.mer-producto summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.mer-producto summary small { color: var(--cafe); }
+.mer-producto summary span { margin-left: auto; color: var(--cafe); font-variant-numeric: tabular-nums; }
+.mer-producto p { margin: 6px 0 0; }
 .mer-form-revision label { margin: 0 0 4px; font-weight: 600; font-size: 13.5px; }
 .mer-form-revision textarea { width: 100%; }
 .mer-revisado { margin: 0; font-size: 13.5px; color: #00692c; font-weight: 600; }
