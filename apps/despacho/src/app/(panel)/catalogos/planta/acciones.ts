@@ -95,17 +95,18 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
       if (!inicio) return { mensaje: 'Escriba la hora de inicio.', campo: 'hora_inicio' };
       if (!fin) return { mensaje: 'Escriba la hora de fin.', campo: 'hora_fin' };
       if (inicio === fin) return { mensaje: 'El turno empieza y termina a la misma hora.', campo: 'hora_fin' };
-      return { tabla: 'turnos_plantilla', datos: { nombre, hora_inicio: inicio, hora_fin: fin, orden: numero(f, 'orden') ?? 0, ...activo } };
+      // Turnos por línea: vacío = turno general (lo usan las líneas sin turnos propios).
+      return { tabla: 'turnos_plantilla', datos: { nombre, linea_id: texto(f, 'linea_id'), hora_inicio: inicio, hora_fin: fin, orden: numero(f, 'orden') ?? 0, ...activo } };
     }
   }
 }
 
-function mensaje(error: { code?: string; message: string }) {
+function mensaje(error: { code?: string; message: string }, seccion?: SeccionPlanta) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración de catálogos de planta (20270301000100_planta_catalogos.sql).';
   }
   if (error.code === '42501') return 'Solo el administrador, gerencia o producción editan los catálogos de planta.';
-  if (error.code === '23505') return 'Ya existe un registro con ese código o nombre.';
+  if (error.code === '23505') return seccion === 'turnos' ? 'Esa línea ya tiene un turno con ese nombre.' : 'Ya existe un registro con ese código o nombre.';
   if (error.code === 'P0001') return error.message;
   if (error.code === '23514') return 'Algún dato está fuera de lo permitido. Revise códigos, números y horas.';
   return error.message;
@@ -116,11 +117,20 @@ export async function guardarPlanta(seccion: SeccionPlanta, id: string | null, _
   const armado = armar(seccion, id === null, f);
   if ('mensaje' in armado) return { ok: false, mensaje: armado.mensaje, campo: armado.campo, errorCampo: armado.campo ? 'Revise este dato.' : undefined };
   const supabase = await crearClienteServidor();
+  // Turnos por línea: si cambia el horario de un turno ya usado, se avisa que los registrados conservan el suyo.
+  const antes = seccion === 'turnos' && id
+    ? (await supabase.from('turnos_plantilla').select('hora_inicio, hora_fin').eq('id', id).maybeSingle()).data as { hora_inicio: string; hora_fin: string } | null
+    : null;
   const { error } = await supabase.rpc('guardar_catalogo_planta', { p_tabla: armado.tabla, p_id: id, p_datos: armado.datos });
-  if (error) return { ok: false, mensaje: mensaje(error) };
+  if (error) return { ok: false, mensaje: mensaje(error, seccion) };
   revalidatePath('/catalogos/planta');
   const volver = seccion === 'etapas' ? 'lineas' : seccion === 'tipos' ? 'proveedores' : seccion;
-  if (id) redirect(`/catalogos/planta?seccion=${volver}&guardado=1`);
+  let guardado = '1';
+  if (antes && (antes.hora_inicio.slice(0, 5) !== String(armado.datos.hora_inicio).slice(0, 5) || antes.hora_fin.slice(0, 5) !== String(armado.datos.hora_fin).slice(0, 5))) {
+    const { count } = await supabase.from('turnos_planta').select('id', { count: 'exact', head: true }).eq('turno_id', id!);
+    if (count) guardado = 'horario';
+  }
+  if (id) redirect(`/catalogos/planta?seccion=${volver}&guardado=${guardado}`);
   return { ok: true, mensaje: 'Agregado.' };
 }
 

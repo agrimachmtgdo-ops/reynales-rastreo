@@ -4,6 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
+import { agruparPorLinea, nombreConLinea } from '@/lib/turnosLinea';
 import { ESTADOS_LISTA, fechaLarga, finTurno, plazoTurnoH, horaBolivia, horaConDia, kgTexto, pctSigno, unidadesTexto, type EstadoLista } from '@/lib/turnos';
 import { POR_PAGINA, cargarTurnos, leerFiltros, minutosTexto, toneladas, totalesTurnos, urlTurnos, type FilaTurno, type FiltrosTurnos } from '@/lib/turnosLista';
 import { aprobarTurno, terminarCorreccion } from '@/app/planta/acciones';
@@ -165,7 +166,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
 }
 
 /** Barra de filtros (GET): buscador, rango de fechas, línea, producto, turno y «Más filtros» (jefe, fechas a mano). */
-function Filtros({ f, opciones, hoy }: { f: FiltrosTurnos; opciones: { lineas: { id: string; nombre: string }[]; productos: { id: string; nombre: string }[]; plantillas: { id: string; nombre: string }[]; jefes: { id: string; nombre: string }[] }; hoy: string }) {
+function Filtros({ f, opciones, hoy }: { f: FiltrosTurnos; opciones: { lineas: { id: string; nombre: string }[]; productos: { id: string; nombre: string }[]; plantillas: { id: string; nombre: string; linea_id?: string | null }[]; jefes: { id: string; nombre: string }[] }; hoy: string }) {
   const corto = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
   const rangoTexto = f.rango === 'hoy' ? 'Hoy' : f.rango === '30' ? 'Últimos 30 días' : f.rango === 'personalizado' ? 'Fechas' : 'Últimos 7 días';
   return (
@@ -187,7 +188,13 @@ function Filtros({ f, opciones, hoy }: { f: FiltrosTurnos; opciones: { lineas: {
       <label className="t3-campo"><span>Producto:</span>
         <select data-auto name="producto" defaultValue={f.producto}><option value="">Todos</option>{opciones.productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
       <label className="t3-campo"><span>Turno:</span>
-        <select data-auto name="turno" defaultValue={f.plantilla}><option value="">Todos</option>{opciones.plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
+        <select data-auto name="turno" defaultValue={f.plantilla}><option value="">Todos</option>
+          {/* Turnos por línea: agrupados por línea; «Línea · Turno» porque varias líneas pueden tener su «Noche». */}
+          {agruparPorLinea(opciones.plantillas.map((p) => ({ ...p, hora_inicio: '', hora_fin: '' })), opciones.lineas).map((g) => (
+            <optgroup key={g.lineaId ?? 'generales'} label={g.titulo}>
+              {g.turnos.map((p) => <option key={p.id} value={p.id}>{nombreConLinea(p, (id) => opciones.lineas.find((l) => l.id === id)?.nombre)}</option>)}
+            </optgroup>
+          ))}</select></label>
       <details className="t3-mas" open={!!f.jefe}>
         <summary>Más filtros</summary>
         <div>
