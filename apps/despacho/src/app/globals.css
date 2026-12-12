@@ -7364,6 +7364,14 @@ button.cla-opcion:hover { border-color: var(--cafe); background: var(--crema); }
 .borrar-firma:disabled { opacity: .5; cursor: default; }
 .firma-como { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 8px; background: var(--superficie-suave); font-size: 13px; color: var(--gris); }
 .firma-como strong { font-size: 15px; color: var(--tinta); }
+/* E3 · identidad al firmar */
+.identidad-firma .fila-codigo { display: flex; gap: 8px; align-items: flex-end; }
+.identidad-firma .fila-codigo label { flex: 1; }
+.identidad-firma label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--gris); }
+.identidad-firma input:not([type='checkbox']) { min-height: 44px; padding: 6px 10px; border: 1px solid var(--borde-control); border-radius: 8px; font: inherit; font-size: 16px; font-weight: 400; color: var(--tinta); }
+.identidad-firma .fila-codigo input { letter-spacing: 6px; font-size: 20px; text-align: center; }
+.identidad-firma .declara-facultad { flex-direction: row; align-items: flex-start; gap: 10px; font-size: 15px; font-weight: 600; color: var(--tinta); }
+.identidad-firma .declara-facultad input { width: 22px; height: 22px; margin-top: 1px; flex: none; }
 .boton.boton-firmar-cliente { width: 100%; min-height: 54px; font-size: 17px; background: var(--verde-oscuro); }
 .ayuda.papel { padding-top: 8px; border-top: 1px dashed var(--borde); }
 .pie-firma { margin: 16px 12px 0; font-size: 11.5px; color: var(--gris); text-align: center; word-break: break-word; }
