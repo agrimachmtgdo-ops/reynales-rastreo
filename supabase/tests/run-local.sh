@@ -26,6 +26,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270813000100_frontera_salida.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
+  # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1820,4 +1822,12 @@ echo "→ ida y vuelta de la reversión de turnos por línea"
 "${PSQL[@]}" -d "$DB" -f revertir/20270815000100_turnos_por_linea.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turnos_de_linea(uuid)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and ((table_name = 'turnos_plantilla' and column_name = 'linea_id') or (table_name = 'turnos_planta' and column_name in ('hora_inicio', 'hora_fin'))))" | grep -qx t || { echo "FALLÓ: la reversión no quitó los turnos por línea"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270815000100_turnos_por_linea.sql
+# E2 · Contactos que pueden aprobar y firmar: aplicar, probar, revertir y reaplicar.
+echo "→ E2 · Contactos que pueden aprobar y firmar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270816000100_contactos_facultades.sql
+"${PSQL[@]}" -d "$DB" -f tests/312_contactos_facultades.sql
+echo "→ ida y vuelta de la reversión de facultades de contactos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270816000100_contactos_facultades.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cliente_contacto_facultades(uuid,boolean,boolean)') is null and not exists (select 1 from information_schema.columns where table_name = 'clientes_contactos' and column_name in ('puede_aprobar', 'puede_firmar')) and position('v_aprueba' in pg_get_functiondef('public.wa_proforma_respuesta()'::regprocedure)) = 0 and position('puede_firmar' in pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure)) = 0 and position('e.contacto_cargo' in pg_get_functiondef('public.contrato_enlace_registrar(uuid,text,text,uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó las facultades de contactos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270816000100_contactos_facultades.sql
 echo "✔ Todas las pruebas pasaron"

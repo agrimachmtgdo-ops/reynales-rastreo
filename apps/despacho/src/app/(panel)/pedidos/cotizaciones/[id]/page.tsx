@@ -111,7 +111,17 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
       supabase.rpc('wa_puede_enviar'),
     ])
     : [{ data: [] }, { data: [] }, { data: false }];
-  const contactos = (contactosWa ?? []) as ContactoWhatsApp[];
+  // E2 · facultades de cada contacto (sin la migración no se leen y no se filtra nada).
+  const { data: facultades, error: errFacultades } = emitida
+    ? await supabase.from('clientes_contactos').select('id, puede_aprobar, puede_firmar').eq('cliente_id', c.cliente_id)
+    : { data: [], error: null };
+  const conFacultades = !errFacultades;
+  const facultadDe = new Map(((facultades ?? []) as { id: string; puede_aprobar: boolean; puede_firmar: boolean }[]).map((f) => [f.id, f]));
+  const contactos = ((contactosWa ?? []) as ContactoWhatsApp[]).map((k) => (conFacultades
+    ? { ...k, puede_aprobar: facultadDe.get(k.contacto_id)?.puede_aprobar ?? false, puede_firmar: facultadDe.get(k.contacto_id)?.puede_firmar ?? false }
+    : k));
+  // E2 · el enlace de firma solo va a quien puede firmar por el cliente.
+  const firmantesCliente = conFacultades ? contactos.filter((k) => k.puede_firmar) : contactos;
   // Corrección 1: viene marcada quien pidió la cotización (la principal no se marca sola).
   const pidio = contactos.find((k) => k.pidio) ?? null;
   const envios = (enviosWa ?? []) as EnvioWhatsApp[];
@@ -589,12 +599,14 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                   <small>{enlaceVigente.abierto_en ? `Abrió el enlace ${formatoHora(enlaceVigente.abierto_en)}` : 'Todavía no lo abrió'} · vence {formatoHora(enlaceVigente.vence_en)}</small>
                 </div>
               )}
-              {puedeWa === true
+              {puedeWa === true && conFacultades && contactos.length > 0 && firmantesCliente.length === 0
+                ? <p className="ayuda">Ningún contacto de {c.cliente?.razon_social ?? 'el cliente'} está marcado «Puede firmar». Márquelo en <a href="/catalogos?pestana=clientes">Catálogos → Clientes</a>: el enlace del contrato solo se envía a quien puede firmar por el cliente.</p>
+                : puedeWa === true
                 ? (enlaceVigente
                   ? <details className="reenviar-contrato"><summary>Reenviar o enviar a otra persona</summary>
-                    <EnviarContratoWhatsApp accion={enviarContratoWhatsApp.bind(null, id)} contactos={contactos} cliente={c.cliente?.razon_social ?? 'el cliente'}
+                    <EnviarContratoWhatsApp accion={enviarContratoWhatsApp.bind(null, id)} contactos={firmantesCliente} cliente={c.cliente?.razon_social ?? 'el cliente'}
                       numero={contrato.numero} archivo={nombreArchivoContrato(contrato.numero)} reenvio /></details>
-                  : <EnviarContratoWhatsApp accion={enviarContratoWhatsApp.bind(null, id)} contactos={contactos} cliente={c.cliente?.razon_social ?? 'el cliente'}
+                  : <EnviarContratoWhatsApp accion={enviarContratoWhatsApp.bind(null, id)} contactos={firmantesCliente} cliente={c.cliente?.razon_social ?? 'el cliente'}
                     numero={contrato.numero} archivo={nombreArchivoContrato(contrato.numero)} reenvio={false} />)
                 : <p className="ayuda">El envío por WhatsApp desde el panel está en modo de prueba: por ahora solo envía el administrador.</p>}
             </section>

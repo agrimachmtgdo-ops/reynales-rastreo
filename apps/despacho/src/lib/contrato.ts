@@ -168,4 +168,4 @@ export const COLUMNAS_CONTRATO_W5B = `${COLUMNAS_CONTRATO}, firma_cliente_en, fi
 
 export interface EventoContrato { id: number; tipo: string; detalle: Record<string, unknown>; en: string }
 
-export { huellaCorta, nombreArchivoContrato } from './contratoArchivo';
+export { firmanteComprador, huellaCorta, lineaFirmante, nombreArchivoContrato } from './contratoArchivo';

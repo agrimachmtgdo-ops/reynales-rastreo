@@ -46,6 +46,7 @@ export default function EnviarProformaWhatsApp({ accion, contactos, cliente, cod
       <p className="ayuda">Viene marcada la persona que pidió esta cotización. La principal no se marca sola.</p>
       <ListaContactosWa clave={CLAVE_PROFORMA_WA} contactos={contactos} marcado={marcado} motivo="Pidió esta cotización"
         leyenda={`A quién (contactos de ${cliente})`}
+        avisarSinAprobar
         ayuda="Solo contactos del cliente con WhatsApp. Para otro número, agréguelo primero como contacto (Catálogos → Clientes)." />
       {c && (
         <div className="vista-wa-proforma" aria-label={`Lo que recibe ${c.nombre}`}>
