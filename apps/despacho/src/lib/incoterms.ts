@@ -34,18 +34,34 @@ export const recogeElComprador = (incoterm: string) => ['EXW', 'FCA'].includes(i
  * Lugar sin ambigüedad: «Desaguadero, lado boliviano (Bolivia)» para un paso de frontera;
  * «Puno, Perú» para un destino. Toma el nombre, la ciudad, el país y el tipo de Ubicaciones.
  */
+/** Sin tildes ni mayúsculas, para comparar nombres. */
+const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/**
+ * D2 · Quita el país del final del nombre si ya lo trae («Buenaventura - Colombia», «Arica, Chile», «Puno (Perú)»),
+ * para no repetirlo: el país se agrega una sola vez al final.
+ */
+export function sinPaisAlFinal(nombre: string, pais: string): string {
+  if (!pais) return nombre.trim();
+  const p = plano(pais);
+  const m = nombre.match(/^(.*?)[\s]*(?:[-–—,·/]\s*|\(\s*)([^-–—,·/()]+?)\s*\)?\s*$/);
+  if (m && plano(m[2]!) === p && m[1]!.trim()) return m[1]!.trim();
+  return nombre.trim();
+}
+
 export function lugarCompleto(l: { nombre: string; ciudad: string | null; pais: string | null; tipo?: string | null } | null | undefined): string {
   if (!l) return '';
   const pais = (l.pais ?? '').toUpperCase();
   const nombreDelPais = nombrePais(pais) || l.pais || '';
+  const nombre = sinPaisAlFinal(l.nombre, nombreDelPais);
   if (l.tipo === 'frontera' && pais) {
     // «Paso fronterizo Desaguadero» → «Desaguadero»; el lado es el país donde está el punto.
-    const base = l.ciudad?.trim() || l.nombre.replace(/^paso\s+fronteriz[oa]\s+/i, '').trim();
-    if (/puerto/i.test(l.nombre)) return [l.nombre, nombreDelPais].filter(Boolean).join(', ');
+    const base = l.ciudad?.trim() || nombre.replace(/^paso\s+fronteriz[oa]\s+/i, '').trim();
+    if (/puerto/i.test(l.nombre)) return [nombre, nombreDelPais].filter(Boolean).join(', ');
     return `${base}, lado ${GENTILICIO[pais] ?? pais} (${nombreDelPais})`;
   }
-  const ciudad = l.ciudad && !l.nombre.toLowerCase().includes(l.ciudad.toLowerCase()) ? l.ciudad : null;
-  return [l.nombre, ciudad, nombreDelPais].filter(Boolean).join(', ');
+  const ciudad = l.ciudad && !plano(nombre).includes(plano(l.ciudad)) && plano(l.ciudad) !== plano(nombreDelPais) ? l.ciudad : null;
+  return [nombre, ciudad, nombreDelPais].filter(Boolean).join(', ');
 }
 
 /** Las 11 reglas Incoterms® 2020. */
