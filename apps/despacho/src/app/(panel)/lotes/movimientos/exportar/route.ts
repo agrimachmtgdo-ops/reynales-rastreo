@@ -6,6 +6,7 @@ import { nombreMotivo, TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import { calcularKardex, detalleMovimiento, esCorreccion, leerFiltrosKardex, resumenPorLote } from '@/lib/kardexLotes';
 import { cargarKardex, textoFiltrosKardex } from '@/lib/kardexLotesServidor';
 import { nombreUsuario } from '@/lib/recepcionesReportesServidor';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ export async function GET(peticion: Request) {
   const [{ movs, opciones, error }, autor] = await Promise.all([cargarKardex(supabase, f), nombreUsuario(supabase)]);
   if (error) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
   const { filas } = calcularKardex(movs, f);
-  const titulo = ['Industrias Reynales · Kardex de lotes', textoFiltrosKardex(f, opciones), `Emitido ${formatoHora(new Date().toISOString())} por ${autor} · cifras en kg`];
+  const titulo = [`${(await empresaPublica()).nombre_corto} · Kardex de lotes`, textoFiltrosKardex(f, opciones), `Emitido ${formatoHora(new Date().toISOString())} por ${autor} · cifras en kg`];
   const libro = libroXlsx([
     {
       nombre: 'Movimientos',

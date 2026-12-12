@@ -7,7 +7,9 @@ const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
 
 test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 29);
+  assert.equal(hrefs('administrador').length, 30); // + Datos de la empresa (Fase 0 B)
+  assert.ok(hrefs('administrador').includes('/empresa'));
+  assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
   assert.equal(hrefs('gerencia').length, 27);
   assert.equal(hrefs('logistica').length, 12);
   assert.equal(hrefs('comercial').length, 14);
@@ -93,7 +95,8 @@ test('buscador: sin acentos, por nombre, palabra o grupo', () => {
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 29);
+  assert.equal(b('').length, 30);
+  assert.equal(b('empresa')[0], '/empresa');
   // Tesorería no encuentra lo que no ve.
   assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
 });

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { firmarComoCliente, pedirCodigoFirma, verificarCodigoFirma } from './acciones';
+import { useEmpresa } from '@/componentes/EmpresaContexto';
 
 /**
  * W5b · Pasos del cliente: (E3) confirmar su identidad con el código de WhatsApp, su nombre, su documento y la
@@ -10,6 +11,7 @@ import { firmarComoCliente, pedirCodigoFirma, verificarCodigoFirma } from './acc
 export default function FirmaCliente({ token, nombre, cargo, empresa, vence }: {
   token: string; nombre: string; cargo: string | null; empresa: string; vence: string;
 }) {
+  const vendedor = useEmpresa().nombre_corto;
   const lienzo = useRef<HTMLCanvasElement>(null);
   const dibujando = useRef(false);
   const ultimo = useRef<{ x: number; y: number } | null>(null);
@@ -161,7 +163,7 @@ export default function FirmaCliente({ token, nombre, cargo, empresa, vence }: {
         <div className="firma-como">
           <span>Firma como</span>
           <strong>{nombre}{cargo ? ` · ${cargo}` : ''}</strong>
-          <span>{empresa} · datos registrados por Reynales</span>
+          <span>{empresa} · datos registrados por {vendedor}</span>
         </div>
       </section>
       <section className="paso-firma">

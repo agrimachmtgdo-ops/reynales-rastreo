@@ -12,13 +12,17 @@
       "env": {
         "EXPO_PUBLIC_ENTORNO": "piloto",
         "EXPO_PUBLIC_SUPABASE_URL": "https://senprobwnznwtmhqcnry.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_xjWsUQCXxQFLkAGc_bxEtQ_MOskzxGU"
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_xjWsUQCXxQFLkAGc_bxEtQ_MOskzxGU",
+        "EXPO_PUBLIC_EMPRESA_NOMBRE": "Industrias Reynales"
       },
       "channel": "piloto"
     },
     "produccion": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_EMPRESA_NOMBRE": "Industrias Reynales"
       },
       "channel": "produccion"
     }

@@ -2,6 +2,7 @@ import { libroXlsx } from '@/lib/xlsx';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { horaBolivia, horarioTurnoTexto } from '@/lib/turnos';
 import { cargarTurnos, leerFiltros, totalesTurnos } from '@/lib/turnosLista';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
   const estadoTexto = (e: string) => ESTADO[e] ?? e;
   const libro = libroXlsx([{
     nombre: 'Turnos',
-    titulo: ['Industrias Reynales · Turnos de planta', `Del ${f.desde} al ${f.hasta} (y los abiertos) · tolerancia ±${lista.limites.toleranciaPct} %`],
+    titulo: [`${(await empresaPublica()).nombre_corto} · Turnos de planta`, `Del ${f.desde} al ${f.hasta} (y los abiertos) · tolerancia ±${lista.limites.toleranciaPct} %`],
     encabezado: ['Fecha', 'Línea', 'Turno', 'Abrió', 'Cerró', 'Jefe', 'Presentación', 'Lotes', 'Productos', 'Entró (kg)', 'Envasado (t)', 'Sacos', 'Big bags',
       'Merma pérdida (kg)', 'Merma % de lo que entró', 'HIS-EXT (kg)', 'HIS-EXT % de lo que entró', 'Reproceso (kg)', 'Paradas (min)', 'Diferencia %', 'Fuera de tolerancia', 'Estado', 'Aprobó', 'Motivo de aprobación'],
     anchos: [11, 18, 12, 8, 8, 16, 24, 22, 22, 11, 11, 8, 8, 12, 11, 11, 11, 11, 11, 11, 10, 18, 16, 30],

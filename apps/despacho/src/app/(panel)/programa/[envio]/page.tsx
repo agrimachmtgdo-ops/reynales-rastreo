@@ -3,6 +3,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { empresaPublica } from '@/lib/empresa';
 import BotonCopiar from '@/componentes/BotonCopiar';
 import CamposRespuesta from '@/componentes/CamposRespuesta';
 import CamposPedirCamiones, { type TarifaAnterior, type TarifaReferencia, type VaHasta } from '@/componentes/CamposPedirCamiones';
@@ -41,6 +42,7 @@ const ETAPA_CAMION: Record<string, string> = {
 export default async function PaginaEnvio({ params }: { params: Promise<{ envio: string }> }) {
   const { envio } = await params;
   const supabase = await crearClienteServidor();
+  const empresa = await empresaPublica();
   const [{ data: filas }, { data: dias }, { data: permisos }] = await Promise.all([
     supabase.rpc('resumen_programa', { p_desde: null, p_hasta: null, p_envio: envio }),
     supabase.rpc('dias_anticipacion_camiones'),
@@ -253,7 +255,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                 const t2 = s.tramo === 2;
                 const vivos = propios.filter((c) => c.etapa !== 'cancelado');
                 const libres = s.estado === 'confirmado' ? (s.camiones_confirmados ?? 0) - vivos.length : 0;
-                const mensaje = textoWhatsApp(f, s, origen, transbordoNombre, tipos);
+                const mensaje = textoWhatsApp(f, s, origen, transbordoNombre, tipos, empresa.nombre_corto);
                 const wa = enlaceWhatsApp(s.transportista?.telefono, mensaje);
                 const nombre = s.transportista?.razon_social ?? 'Transportista';
                 const formulario = (

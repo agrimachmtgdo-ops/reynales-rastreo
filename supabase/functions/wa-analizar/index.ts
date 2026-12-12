@@ -17,7 +17,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@1.17.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
-import { adjuntosDe, costoAudio, ESQUEMA, MODELO, mensajeUsuario, revisarAnalisis, SISTEMA, type Adjunto } from './analisis.ts';
+import { adjuntosDe, costoAudio, ESQUEMA, MODELO, mensajeUsuario, revisarAnalisis, sistemaPara, type Adjunto } from './analisis.ts';
 
 // deno-lint-ignore no-explicit-any
 type Cliente = any;
@@ -46,13 +46,14 @@ Deno.serve(async (req) => {
   const { data: config } = await supabase.rpc('wa_analisis_config');
   const modelo = typeof config?.modelo === 'string' && config.modelo ? config.modelo : MODELO;
   const ia = new Anthropic({ apiKey: claveIA, timeout: 90_000, maxRetries: 2 });
+  const sistema = sistemaPara(await nombreEmpresa(supabase));
 
   let analizados = 0;
   let errores = 0;
   const cola = [...items];
   const trabajador = async () => {
     for (let it = cola.shift(); it; it = cola.shift()) {
-      const ok = await analizar(ia, supabase, modelo, it);
+      const ok = await analizar(ia, supabase, modelo, sistema, it);
       if (ok) analizados++; else errores++;
     }
   };
@@ -60,7 +61,7 @@ Deno.serve(async (req) => {
   return json({ ok: true, analizados, errores });
 });
 
-async function analizar(ia: Anthropic, supabase: Cliente, modelo: string, it: Record<string, unknown>): Promise<boolean> {
+async function analizar(ia: Anthropic, supabase: Cliente, modelo: string, sistema: string, it: Record<string, unknown>): Promise<boolean> {
   const adjuntos = adjuntosDe(it);
   // Audios: se transcriben primero y la transcripción entra como texto del mensaje.
   for (const a of adjuntos.filter((x) => x.tipo === 'audio')) {
@@ -91,7 +92,7 @@ async function analizar(ia: Anthropic, supabase: Cliente, modelo: string, it: Re
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: 'low', format: { type: 'json_schema', schema: ESQUEMA } },
-      system: SISTEMA,
+      system: sistema,
       messages: [{ role: 'user', content: contenido }],
     // deno-lint-ignore no-explicit-any
     } as any);
@@ -209,4 +210,10 @@ function mensaje(e: unknown) {
 
 function json(cuerpo: unknown, estado = 200) {
   return new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
+}
+
+/** Nombre corto de la empresa (tabla empresa, Fase 0 B). Si no se puede leer, las instrucciones dicen «la empresa». */
+async function nombreEmpresa(supabase: Cliente): Promise<string | null> {
+  const { data } = await supabase.from('empresa').select('nombre_corto').maybeSingle();
+  return typeof data?.nombre_corto === 'string' ? data.nombre_corto : null;
 }

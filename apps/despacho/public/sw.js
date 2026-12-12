@@ -70,7 +70,7 @@ self.addEventListener('fetch', (evento) => {
 self.addEventListener('push', (evento) => {
   let d = {};
   try { d = evento.data ? evento.data.json() : {}; } catch { d = { cuerpo: evento.data ? evento.data.text() : '' }; }
-  const titulo = d.titulo || 'Reynales · Pendientes';
+  const titulo = d.titulo || 'Pendientes';
   evento.waitUntil(self.registration.showNotification(titulo, {
     body: d.cuerpo || '',
     icon: '/iconos/icono-192.png',

@@ -11,6 +11,7 @@ import { etiquetaProducto } from '@/lib/productos';
 import type { TerminosPago as TerminosPagoId } from '@/lib/comercial';
 import { ANTICIPO_DESDE, ANTICIPO_VENCE, calendarioCobro, CANALES_SEGUIMIENTO, condicionesPago, dinero, LC_PLAZO, seguimientoSugerido, DOCUMENTOS_MODO, fechaCorta as fechaIso, MEDIOS_PAGO_COMERCIAL, opcionesSaldoVence, partesPago, pideDocumentosModo, SALDO_DESDE, saldoVence, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
 import { esReglaMaritima, SEGURO_CIF, SEGURO_CIP, seguroFijo } from '@/lib/incoterms';
+import { useEmpresa } from '@/componentes/EmpresaContexto';
 import { ayudaIncoterm, direccionSinCiudad, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
 export interface ProductoCotizable { id: string; nombre: string; codigo: string | null; presentacion: string | null; partida_arancelaria: string | null; ficha: string | null }
@@ -179,6 +180,7 @@ export default function FormularioCotizacion({
   const [errores, setErrores] = useState<ErrorForm[]>([]);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
+  const empresa = useEmpresa();
   const [lugarPedido, setLugarPedido] = useState(lugarPedidoInicial ?? '');
   // «Mantener»: vale para el Incoterm y lugar en que se decidió; si se cambian, el aviso vuelve.
   const [mantener, setMantener] = useState<{ para: string; quien: string | null } | null>(mantenidoPara ? { para: mantenidoPara, quien: mantenidoPor } : null);
@@ -457,7 +459,7 @@ export default function FormularioCotizacion({
   const puerto = maritima ? lugares.find((l) => l.id === d.puerto_embarque_id) : undefined;
   const ayuda = ayudaIncoterm(d.incoterm, {
     lugar: lugar?.nombre ?? '', puertoEmbarque: puerto ? lugarCorto(puerto.nombre) : null, carga: carga ? (carga.tipo === 'fabrica' ? `la planta ${lugarCorto(carga.nombre)}` : lugarCorto(carga.nombre)) : 'el lugar de carga', lugarEsPlanta: lugar?.tipo === 'fabrica',
-  });
+  }, empresa.nombre_corto);
   const cifra = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // F5 · Datos del texto de pago y del calendario de cobro, tal como se guardarían.
   const venceSaldo = d.saldo_vence;

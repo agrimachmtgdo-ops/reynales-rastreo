@@ -5,6 +5,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import { anticiposVigentes, bs, cifra, montoEnLetras, sacosDe, sumarUnidades, TEXTO_MEDIO, textoAjuste, textoSemana, textoTrabajos, textoUnidades } from '@/lib/estiba';
 import { cargarLiquidacionCuadrilla, semanaYCuadrilla } from '@/lib/estibaServidor';
+import { LogoEmpresa, NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,8 +53,7 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
 
       <article className="hoja-recibo-estiba">
         <header className="cabeza-recibo">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="Industrias Reynales" className="logo-recibo" />
+          <LogoEmpresa className="logo-recibo" />
           <div>
             <h1>{borrador ? 'Borrador de recibo de estiba' : 'Recibo de pago de estiba'}</h1>
             <strong className="numero-recibo">{pago?.numero ? `N.º ${pago.numero}` : 'N.º se asigna al registrar el pago'}</strong>
@@ -112,7 +112,7 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
 
         <div className="firmas-recibo">
           <div><strong>{recibio}</strong><span>{recibio === fila.jefe ? 'Jefe de cuadrilla' : 'Recibió'} · C.I. {ci ?? '______________'}</span></div>
-          <div><strong>Entregué conforme</strong><span>Nombre y firma · Industrias Reynales</span></div>
+          <div><strong>Entregué conforme</strong><span>Nombre y firma · <NombreEmpresa /></span></div>
         </div>
         <p className="pie-recibo">Cerró: {fila.cerrada_por ?? '—'} · Aprobó: {fila.aprobada_por ?? '—'}{pago?.pagada_por ? ` · Registró el pago: ${pago.pagada_por}` : ''} · Generado por el sistema de despacho el {ahora()}</p>
       </article>

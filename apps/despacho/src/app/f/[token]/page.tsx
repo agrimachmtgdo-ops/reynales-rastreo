@@ -3,14 +3,20 @@ import { headers } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
 import { ErrorConsulta } from '@/lib/errores';
 import FirmaCliente from './FirmaCliente';
+import { empresaPublica } from '@/lib/empresa';
+import { tituloPagina } from '@/lib/empresaDatos';
+import { NombreEmpresa, RazonSocialEmpresa } from '@/componentes/EmpresaContexto';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Firmar contrato · Industrias Reynales',
-  robots: { index: false, follow: false },
-  referrer: 'no-referrer',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: tituloPagina(await empresaPublica(), 'Firmar contrato'),
+    robots: { index: false, follow: false },
+    referrer: 'no-referrer',
+  };
+}
+
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#00963f' };
 
 interface EnlaceContrato {
@@ -55,19 +61,19 @@ export default async function FirmarContrato({ params }: { params: Promise<{ tok
   return (
     <main className="firmar-contrato">
       <header className="cabeza-firma">
-        <span>Industrias Reynales</span>
+        <span><NombreEmpresa /></span>
         <h1>{k.numero ? `Contrato ${k.numero}` : 'Contrato'}</h1>
         {k.titulo?.[1] && <p>{k.titulo[1].replace(/\s*N\.º.*$/, '').toLowerCase().replace(/^de /, '').replace(/^\w/, (l) => l.toUpperCase())} · {comprador}</p>}
       </header>
 
       {k.estado === 'no_existe' && (
-        <section className="paso-firma"><p className="alerta">Este enlace no existe o fue reemplazado por uno nuevo. Revise el último mensaje de Industrias Reynales en WhatsApp.</p></section>
+        <section className="paso-firma"><p className="alerta">Este enlace no existe o fue reemplazado por uno nuevo. Revise el último mensaje de <NombreEmpresa /> en WhatsApp.</p></section>
       )}
       {k.estado === 'anulado' && (
-        <section className="paso-firma"><p className="alerta">Este contrato fue anulado y ya no se puede firmar. Industrias Reynales le enviará el contrato correcto.</p></section>
+        <section className="paso-firma"><p className="alerta">Este contrato fue anulado y ya no se puede firmar. <NombreEmpresa /> le enviará el contrato correcto.</p></section>
       )}
       {k.estado === 'vencido' && (
-        <section className="paso-firma"><p className="alerta">El enlace venció el {k.vence_en ? dia(k.vence_en) : ''}. Pida uno nuevo a Industrias Reynales por WhatsApp.</p></section>
+        <section className="paso-firma"><p className="alerta">El enlace venció el {k.vence_en ? dia(k.vence_en) : ''}. Pida uno nuevo a <NombreEmpresa /> por WhatsApp.</p></section>
       )}
       {k.estado === 'no_disponible' && (
         <section className="paso-firma"><p className="alerta">Este contrato todavía no está listo para su firma.</p></section>
@@ -87,12 +93,12 @@ export default async function FirmarContrato({ params }: { params: Promise<{ tok
             <p className="paso-titulo">1 · REVISE EL CONTRATO</p>
             <div className="resumen-contrato" tabIndex={0} aria-label="Cláusulas del contrato">
               <strong>{(k.titulo ?? []).join(' ')}</strong>
-              <span className="ayuda">Vendedor: {k.partes?.vendedor ?? 'Industrias Reynales'} · Comprador: {comprador}</span>
+              <span className="ayuda">Vendedor: {k.partes?.vendedor ?? <RazonSocialEmpresa />} · Comprador: {comprador}</span>
               {(k.clausulas ?? []).map((c, i) => (
                 <p key={i}><b>{c.titulo.toUpperCase()}.</b> {c.texto}</p>
               ))}
               {k.firma_reynales?.en && (
-                <span className="ayuda">Firmado por Industrias Reynales el {hora(k.firma_reynales.en)} ({k.firma_reynales.nombre}, {k.firma_reynales.cargo}).</span>
+                <span className="ayuda">Firmado por <NombreEmpresa /> el {hora(k.firma_reynales.en)} ({k.firma_reynales.nombre}, {k.firma_reynales.cargo}).</span>
               )}
             </div>
             <a className="boton secundario boton-bloque" href={`/f/${token}/pdf`} target="_blank" rel="noopener noreferrer">Ver contrato completo (PDF)</a>

@@ -32,7 +32,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import {
   type Analisis, COMPARACIONES_POR_DIA, type Costo, costoEstimado, type DatosProducto, ESQUEMA, ESQUEMA_PRODUCTOS, fechaValida,
   mensajeProductos, mensajeUsuario, MODELO, MODELOS_COMPARACION, type Precios, revisarAnalisis, revisarProductos, SISTEMA,
-  SISTEMA_PRODUCTOS, sumarCostos, tokensDe, type Uso, VERSION_ANALISIS, type VentanaProductos,
+  SISTEMA_PRODUCTOS, sistemaPara, sumarCostos, tokensDe, type Uso, VERSION_ANALISIS, type VentanaProductos,
 } from './analisis.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -114,14 +114,19 @@ Deno.serve(async (req) => {
   const ia = new Anthropic({ apiKey: claveIA, timeout: 90_000, maxRetries: 1 });
   const plazo = AbortSignal.timeout(Math.max(1_000, PLAZO_IA_MS - (Date.now() - inicio)));
 
+  // Fase 0 B: el nombre de la empresa sale de la tabla empresa (sin nombre, las instrucciones dicen «la empresa»).
+  const empresa = await nombreEmpresa(supabase);
+  const sistema = sistemaPara(empresa, SISTEMA);
+  const sistemaProductos = sistemaPara(empresa, SISTEMA_PRODUCTOS);
+
   /** Las dos consultas de un modelo, a la vez; arma el análisis con lo que haya llegado. */
   const analizar = async (modelo: string, conRespaldo: boolean): Promise<Resultado> => {
     const extra: Record<string, Precios> = Object.hasOwn(MODELOS_COMPARACION, modelo) ? { [modelo]: MODELOS_COMPARACION[modelo] } : {};
     const [soya, prod] = await Promise.all([
-      consultar(ia, plazo, { modelo, conRespaldo, sistema: SISTEMA, esquema: ESQUEMA, mensaje: mensajeUsuario(resumen),
+      consultar(ia, plazo, { modelo, conRespaldo, sistema, esquema: ESQUEMA, mensaje: mensajeUsuario(resumen),
         precios: extra, consulta: 'soya' }),
       datosProductos.length > 0
-        ? consultar(ia, plazo, { modelo, conRespaldo, sistema: SISTEMA_PRODUCTOS, esquema: ESQUEMA_PRODUCTOS,
+        ? consultar(ia, plazo, { modelo, conRespaldo, sistema: sistemaProductos, esquema: ESQUEMA_PRODUCTOS,
           mensaje: mensajeProductos(datosProductos, ventana), precios: extra, consulta: 'productos' })
         : Promise.resolve(null),
     ]);
@@ -266,4 +271,10 @@ function mensaje(e: unknown) {
 
 function json(cuerpo: unknown, estado = 200) {
   return new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
+}
+
+/** Nombre corto de la empresa (tabla empresa, Fase 0 B). Si no se puede leer, las instrucciones dicen «la empresa». */
+async function nombreEmpresa(supabase: Cliente): Promise<string | null> {
+  const { data } = await supabase.from('empresa').select('nombre_corto').maybeSingle();
+  return typeof data?.nombre_corto === 'string' ? data.nombre_corto : null;
 }
