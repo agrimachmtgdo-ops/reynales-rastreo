@@ -25,6 +25,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
+  [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1803,4 +1804,12 @@ echo "→ ida y vuelta de la reversión de facultades de contactos"
 "${PSQL[@]}" -d "$DB" -f revertir/20270816000100_contactos_facultades.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cliente_contacto_facultades(uuid,boolean,boolean)') is null and not exists (select 1 from information_schema.columns where table_name = 'clientes_contactos' and column_name in ('puede_aprobar', 'puede_firmar')) and position('v_aprueba' in pg_get_functiondef('public.wa_proforma_respuesta()'::regprocedure)) = 0 and position('puede_firmar' in pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure)) = 0 and position('e.contacto_cargo' in pg_get_functiondef('public.contrato_enlace_registrar(uuid,text,text,uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó las facultades de contactos"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270816000100_contactos_facultades.sql
+# E5 · Contrato solo con datos completos del cliente: aplicar, probar, revertir y reaplicar.
+echo "→ E5 · Contrato solo con datos completos del cliente"
+"${PSQL[@]}" -d "$DB" -f migrations/20270817000100_contrato_datos_completos.sql
+"${PSQL[@]}" -d "$DB" -f tests/313_contrato_datos_completos.sql
+echo "→ ida y vuelta de la reversión de datos completos del contrato"
+"${PSQL[@]}" -d "$DB" -f revertir/20270817000100_contrato_datos_completos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cliente_faltantes_contrato(uuid)') is null and position('E5' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la revisión de datos del contrato"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270817000100_contrato_datos_completos.sql
 echo "✔ Todas las pruebas pasaron"
