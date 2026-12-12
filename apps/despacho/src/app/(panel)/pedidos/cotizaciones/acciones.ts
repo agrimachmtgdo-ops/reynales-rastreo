@@ -52,6 +52,10 @@ export interface DatosCotizacion {
   saldo_fecha?: string | null;
   /** F2 · Cómo recibe el cliente los documentos (copias_electronicas, originales_banco, originales_courier). */
   documentos_modo?: string | null;
+  /** F4 · Carta de crédito: a_la_vista | dias, días, bancos y fecha límite para abrirla (la clave lc_plazo activa la revisión). */
+  lc_plazo?: string | null; lc_dias?: number | null; lc_banco_emisor?: string | null; lc_banco_confirmador?: string | null; lc_apertura_hasta?: string | null;
+  /** F7 · Responsable y canal del seguimiento (la clave seguimiento_canal activa la revisión). F8 · contacto elegido de la lista. */
+  seguimiento_responsable?: string | null; seguimiento_canal?: string | null; contacto_id?: string | null;
   recargo_pct_semana: number | null; recargo_tope_pct: number | null; validez_dias: number | null;
   proximo_seguimiento: string | null; nota_interna: string | null;
 }

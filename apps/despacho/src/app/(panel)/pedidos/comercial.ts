@@ -61,6 +61,14 @@ export async function guardarCondiciones(pedido: string, _: Resultado | null, f:
   // F2 · Cómo recibe el cliente los documentos (la base lo exige cuando se paga contra documentos).
   const docs = texto(f, 'documentos_modo');
   if (docs && !DOCUMENTOS_MODO.some((m) => m.id === docs)) return { ok: false, mensaje: 'Elija cómo recibe los documentos.', campo: 'documentos_modo' };
+  // F4 · Carta de crédito como forma de pago: sus datos (la base los exige); con otros términos se vacían.
+  const lc = terminos === 'carta_credito'
+    ? {
+      lc_plazo: texto(f, 'lc_plazo'), lc_dias: texto(f, 'lc_plazo') === 'dias' ? numero(texto(f, 'lc_dias')) : null,
+      lc_banco_emisor: texto(f, 'lc_banco_emisor'), lc_banco_confirmador: texto(f, 'lc_banco_confirmador'), lc_apertura_hasta: texto(f, 'lc_apertura_hasta'),
+    }
+    : { lc_plazo: null };
+  if (terminos === 'carta_credito' && !lc.lc_plazo) return { ok: false, mensaje: 'Elija si la carta de crédito es a la vista o a días.', campo: 'lc_plazo', errorCampo: 'Dato obligatorio.' };
   const datos = {
     precio_t: precio,
     moneda: texto(f, 'moneda') === 'BOB' ? 'BOB' : 'USD',
@@ -70,7 +78,8 @@ export async function guardarCondiciones(pedido: string, _: Resultado | null, f:
     ...anticipo,
     ...saldo,
     ...(docs ? { documentos_modo: docs } : {}),
-    medio_pago: medio,
+    ...lc,
+    medio_pago: terminos === 'carta_credito' ? 'carta_credito' : medio,
     seguro: seguro ?? 'comprador',
     tolerancia_pct: numero(texto(f, 'tolerancia_pct')),
     nota: texto(f, 'nota'),

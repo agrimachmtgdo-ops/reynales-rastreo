@@ -5,7 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { formatoHora } from '@/lib/tipos';
 import { formatoToneladas } from '@/lib/pedidos';
 import {
-  ANTICIPO_DESDE, ANTICIPO_VENCE, dinero, DOCUMENTOS_MODO, MEDIOS_PAGO_COMERCIAL, SALDO_DESDE, SALDO_VENCE, textoPlazoAnticipo, nombreMedio, nombreSeguro, nombreTipoDocumento, SEGUROS, tamanoArchivo, TERMINOS_PAGO, textoPago,
+  ANTICIPO_DESDE, ANTICIPO_VENCE, dinero, fechaCorta, LC_PLAZO, DOCUMENTOS_MODO, MEDIOS_PAGO_COMERCIAL, SALDO_DESDE, SALDO_VENCE, textoPlazoAnticipo, nombreMedio, nombreSeguro, nombreTipoDocumento, SEGUROS, tamanoArchivo, TERMINOS_PAGO, textoPago,
   type CondicionesPedido, type DocumentoComercial,
 } from '@/lib/comercial';
 import { anularDocumentoComercial, guardarCondiciones, registrarDocumentoComercial } from '@/app/(panel)/pedidos/comercial';
@@ -68,6 +68,9 @@ export function VistaComercialPedido({
                 <div><dt>Seguro</dt><dd>{nombreSeguro(c.seguro)}</dd></div>
                 {c.terminos_pago === 'anticipo_y_saldo' && c.anticipo_vence && <div><dt>Anticipo</dt><dd>Se paga {textoPlazoAnticipo(c)}{c.anticipo_medio ? ` · ${nombreMedio(c.anticipo_medio)}` : ''}</dd></div>}
                 {c.terminos_pago === 'anticipo_y_saldo' && c.saldo_medio && <div><dt>Medio del saldo</dt><dd>{nombreMedio(c.saldo_medio)}</dd></div>}
+                {c.terminos_pago === 'carta_credito' && c.lc_banco_emisor && <div><dt>Carta de crédito</dt><dd>
+                  {c.lc_plazo === 'dias' ? `A ${c.lc_dias} días` : 'A la vista'} · emite {c.lc_banco_emisor}{c.lc_banco_confirmador ? ` · confirma ${c.lc_banco_confirmador}` : ''}
+                  {c.lc_apertura_hasta ? ` · abrir hasta el ${fechaCorta(c.lc_apertura_hasta)}` : ''}</dd></div>}
                 {c.documentos_modo && <div><dt>Documentos</dt><dd>{DOCUMENTOS_MODO.find((m) => m.id === c.documentos_modo)?.nombre}</dd></div>}
                 {c.nota && <div><dt>Nota</dt><dd>{c.nota}</dd></div>}
               </dl>
@@ -144,6 +147,24 @@ export function VistaComercialPedido({
                       <option value="">Igual al medio de pago</option>
                       {MEDIOS_PAGO_COMERCIAL.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
                     </select>
+                  </label>
+                  <label>Carta de crédito: plazo
+                    <select name="lc_plazo" defaultValue={c?.lc_plazo ?? ''}>
+                      <option value="">Solo con carta de crédito</option>
+                      {LC_PLAZO.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Carta de crédito: días
+                    <input name="lc_dias" inputMode="numeric" defaultValue={c?.lc_dias != null ? String(c.lc_dias) : ''} placeholder="Con «A días»" autoComplete="off" />
+                  </label>
+                  <label>Banco emisor
+                    <input name="lc_banco_emisor" maxLength={120} defaultValue={c?.lc_banco_emisor ?? ''} placeholder="Solo con carta de crédito" autoComplete="off" />
+                  </label>
+                  <label>Banco confirmador
+                    <input name="lc_banco_confirmador" maxLength={120} defaultValue={c?.lc_banco_confirmador ?? ''} placeholder="Opcional" autoComplete="off" />
+                  </label>
+                  <label>Abrir la carta hasta el
+                    <input name="lc_apertura_hasta" type="date" defaultValue={c?.lc_apertura_hasta ?? ''} />
                   </label>
                   <label>Cómo recibe los documentos
                     <select name="documentos_modo" defaultValue={c?.documentos_modo ?? ''}>
