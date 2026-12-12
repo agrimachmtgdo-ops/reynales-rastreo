@@ -9433,3 +9433,7 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .hoja-proforma .tabla-condiciones-doc tbody th, .hoja-proforma .tabla-condiciones-doc.verde tbody th { font-weight: 400; color: var(--gris); padding-left: 0; }
 .hoja-proforma .rotulo-doc { color: var(--gris); }
 .hoja-proforma .numero-documento > strong { color: var(--cafe); }
+
+/* Cliente · ciudad: vista previa de cómo sale la dirección en la proforma. */
+.asi-sale-direccion { margin: -2px 0 6px; padding: 10px 12px; border: 1px solid var(--borde); border-left: 3px solid var(--dorado, #E2A900); border-radius: 10px; background: var(--superficie-suave); font-size: 14px; line-height: 1.45; }
+.asi-sale-direccion span { display: block; font-size: 12px; font-weight: 600; color: var(--texto-suave, #6b6b6b); margin-bottom: 2px; }

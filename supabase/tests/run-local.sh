@@ -13,6 +13,8 @@ PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 for f in migrations/*.sql; do
   # Fase 0 · D (recepción configurable): se aplica al final, después de su prueba «antes».
   [[ "$f" == *20271003000100_recepcion_configurable.sql ]] && continue
+  # Ciudad del cliente: se aplica al final, junto con sus pruebas (cambia cliente_faltantes_contrato de E5).
+  [[ "$f" == *20271004000100_cliente_ciudad.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2038,6 +2040,14 @@ echo "→ la reversión conserva el almacenamiento y la tabla mercado_crudos con
 echo "→ volver a aplicar la migración sobre la tabla que quedó"
 "${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
 "${PSQL[@]}" -d "$DB" -tAc "select (select count(*) from public.mercado_crudos) = 1 and exists (select 1 from pg_policies where tablename = 'mercado_crudos' and policyname = 'mercado_crudos_leer') and to_regprocedure('public.mercado_crudo_registrar(text,text,text,bigint,text,text,text)') is not null and to_regclass('public.mercado_crudo_fallos') is not null" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar C0 sobre la tabla que quedó"; exit 1; }
+# Ficha del cliente con ciudad: aplicar, probar, revertir y reaplicar.
+echo "→ Ciudad del cliente"
+"${PSQL[@]}" -d "$DB" -f migrations/20271004000100_cliente_ciudad.sql
+"${PSQL[@]}" -d "$DB" -f tests/330_cliente_ciudad.sql
+echo "→ ida y vuelta de la reversión de la ciudad del cliente"
+"${PSQL[@]}" -d "$DB" -f revertir/20271004000100_cliente_ciudad.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'clientes' and column_name = 'ciudad') and position('después de una coma' in pg_get_functiondef('public.cliente_faltantes_contrato(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la ciudad del cliente"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271004000100_cliente_ciudad.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
