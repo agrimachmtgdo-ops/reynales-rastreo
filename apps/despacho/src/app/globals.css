@@ -89,9 +89,6 @@ th { color: var(--cafe); font-size: 12px; text-transform: uppercase; letter-spac
 .mensaje-error { background: #fbe4e1; color: var(--rojo); padding: 10px; border-radius: 6px; margin-bottom: 12px; }
 .mensaje-ok { background: #ddf3e5; color: #006b2d; padding: 10px; border-radius: 6px; margin-bottom: 12px; }
 
-.tablero { display: grid; grid-template-columns: 380px 1fr; gap: 16px; height: calc(100vh - 330px); height: calc(100dvh - 330px); min-height: 420px; }
-.tablero .lista { overflow-y: auto; }
-.tablero .mapa { border-radius: 10px; overflow: hidden; border: 1px solid var(--borde); min-height: 400px; }
 .camion { border-bottom: 1px solid var(--borde); padding: 0 0 8px; }
 .camion.seleccionado { background: var(--crema); box-shadow: inset 4px 0 0 var(--dorado); }
 .camion-principal {
@@ -140,10 +137,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .contenido { padding: 12px; }
 }
 
-@media (max-width: 900px) {
-  .tablero { grid-template-columns: 1fr; height: auto; }
-  .tablero .mapa { height: 420px; }
-}
 
 /* ---- Catálogos: pestañas, agregar, editar ---- */
 .pestanas { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 2px solid var(--borde); margin-bottom: 16px; }
@@ -262,7 +255,6 @@ img, svg, video { max-width: 100%; }
   .indicador { padding: 6px 10px; flex: 1 1 calc(50% - 6px); text-align: left; }
   .codigo-invitacion { font-size: 26px; letter-spacing: 3px; }
   .rejilla { grid-template-columns: 1fr; }
-  .tablero .mapa { height: 360px; }
   td.acciones { white-space: normal; }
 }
 
@@ -518,10 +510,6 @@ tr.fila-error td { background: #fdf1ef; }
 .selector-capa button + button { border-left: 1px solid var(--borde); }
 .selector-capa button.activo { background: var(--cafe); color: var(--blanco); }
 .selector-capa button:focus-visible { outline: 3px solid var(--foco); outline-offset: -3px; }
-@media (min-width: 1500px) {
-  .contenido:has(.tablero) { max-width: none; padding-left: 24px; padding-right: 24px; }
-  .tablero { grid-template-columns: 400px 1fr; }
-}
 @media (max-width: 480px) {
   .selector-capa button { padding: 6px 9px; font-size: 13px; min-height: 44px; }
   .leyenda { gap: 4px 10px; font-size: 11px; right: 12px; }
@@ -673,8 +661,6 @@ tbody tr:hover td { background: var(--superficie-suave); }
 .indicador.sin_senal .numero { color: var(--rojo); }
 
 /* Lista de camiones: franja de color del estado a la izquierda. */
-.tablero { gap: 16px; height: calc(100dvh - 300px); }
-.tablero .lista { padding: 0; display: flex; flex-direction: column; }
 .titulo-lista {
   position: sticky; top: 0; z-index: 2; background: var(--superficie); margin: 0;
   padding: 14px 16px; border-bottom: 1px solid var(--borde); display: flex; align-items: center; gap: 8px; font-size: 16px;
@@ -711,7 +697,6 @@ tbody tr:hover td { background: var(--superficie-suave); }
 .acciones-camion .aviso-sin-whatsapp { border-color: #f0c4be; background: #fdf1ef; color: #a5301f; }
 
 /* Mapa: controles y leyenda con el mismo estilo de tarjeta. */
-.tablero .mapa { border-radius: var(--radio); box-shadow: var(--sombra-1); }
 .leyenda {
   left: 12px; bottom: 12px; gap: 6px 14px; padding: 8px 12px; font-size: 12.5px; color: var(--tinta);
   background: rgba(255, 255, 255, .96); border-radius: 10px; box-shadow: var(--sombra-2); border-color: var(--borde);
@@ -726,8 +711,6 @@ tbody tr:hover td { background: var(--superficie-suave); }
 
 @media (max-width: 1200px) { .resumen { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
-  .tablero { height: auto; }
-  .tablero .lista { max-height: 70vh; overflow-y: auto; }
   .encabezado nav { order: 3; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; }
   .encabezado nav::-webkit-scrollbar { display: none; }
   .encabezado nav a { flex: none; }
@@ -739,7 +722,6 @@ tbody tr:hover td { background: var(--superficie-suave); }
   .usuario-texto { display: none; }
   .contenido { padding: 12px; }
   .tarjeta { padding: 14px; }
-  .tablero .mapa { height: 380px; }
 }
 @media (max-width: 480px) {
   .resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -1018,7 +1000,7 @@ textarea { line-height: 1.5; }
 .datos-camion li.app-ok { background: #d9f0e2; color: #006b2d; }
 .datos-camion li.app-pendiente { background: #fbecc0; color: #5c4300; }
 .codigo-corto { letter-spacing: 1px; font-family: ui-monospace, monospace; }
-.acciones-camion { border-top: 1px solid var(--borde); margin-top: 10px; padding-top: 4px; display: flex; flex-direction: column; }
+.camion-tramo .acciones-camion { border-top: 1px solid var(--borde); margin-top: 10px; padding-top: 4px; display: flex; flex-direction: column; }
 .acciones-camion .agregar summary, .camion-tramo > .agregar summary { font-size: 14px; }
 
 /* ---- Formulario «Agregar camión» dentro de un tramo ---- */
@@ -1059,7 +1041,7 @@ textarea { line-height: 1.5; }
 .boton-cancelar:hover { background: #f6f1e9; }
 .casilla-secundaria .ayuda-campo { margin: 2px 0 0; }
 /* acciones del camión como botones compactos en una fila */
-.acciones-camion { flex-direction: row; flex-wrap: wrap; gap: 8px; padding-top: 10px; }
+.camion-tramo .acciones-camion { flex-direction: row; flex-wrap: wrap; gap: 8px; padding-top: 10px; }
 .acciones-camion > .agregar { margin: 0; }
 .acciones-camion > .agregar > summary { min-height: 40px; padding: 0 14px; border: 1px solid var(--borde); border-radius: 999px; font-size: 14px; background: var(--blanco); }
 .acciones-camion > .agregar > summary:hover { background: #f6f1e9; }
@@ -1074,7 +1056,7 @@ textarea { line-height: 1.5; }
   .pie-form > * { flex: 1; }
 }
 .acciones-camion > .agregar > summary { margin-left: 0; }
-.acciones-camion { padding-left: 0; margin-left: 0; }
+.camion-tramo .acciones-camion { padding-left: 0; margin-left: 0; }
 .pie-form .boton, .pie-form .boton-cancelar { white-space: nowrap; }
 
 /* Carga del camión: balanza y lotes (ola 1, entrega 1) */
@@ -1451,7 +1433,6 @@ input, select, textarea { font-family: inherit; font-size: 15px; }
 .fuera-ruta { color: #8a5a00; font-weight: 600; }
 
 /* Tablero en vivo con mapa de Google: ocupa toda la sección del mapa (alto fijado por la grilla). */
-.tablero .mapa { position: relative; }
 .mapa-flota-google, .mapa-flota-google > .mapa-google { position: absolute; inset: 0; }
 /* M3: estela de 2 h y flecha de marcha en la leyenda del tablero. */
 .linea-leyenda.estela { border-top: 3px solid var(--cafe); opacity: .6; }
@@ -2205,16 +2186,9 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
 .boton.aviso-atencion-boton { background: var(--rojo); flex: none; }
 
 /* Mapa a la izquierda y lista a la derecha. */
-.tablero { grid-template-columns: minmax(0, 1fr) 400px; }
-.tablero .mapa.tarjeta-mapa { display: flex; flex-direction: column; background: var(--superficie); border: 1px solid var(--borde); }
 .titulo-mapa { margin: 0; padding: 14px 16px; font-size: 16px; border-bottom: 1px solid var(--borde); }
-.mapa-area { position: relative; flex: 1; min-height: 360px; }
 
 /* Cabecera de la lista con buscador. */
-.cabecera-lista { position: sticky; top: 0; z-index: 2; background: var(--superficie); border-bottom: 1px solid var(--borde); }
-.cabecera-lista .titulo-lista { position: static; border-bottom: 0; padding-bottom: 8px; }
-.buscar-camion { display: block; width: calc(100% - 32px); margin: 0 16px 12px; min-height: 40px; padding: 0 12px; font: inherit; background: #fbf8f2; }
-.camion .placa-chofer { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--gris); }
 
 /* Barra de avance por la ruta aprobada, del color del estado. */
 .avance-ruta { display: block; height: 6px; margin: 4px 0 2px; border-radius: 999px; background: #f1ece3; overflow: hidden; }
@@ -2227,11 +2201,6 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
 .camion.grupo-detenido { background: #faf5fc; }
 .camion.grupo-sin_senal { background: #f8f8f7; }
 
-@media (max-width: 900px) {
-  .tablero { grid-template-columns: 1fr; }
-  .tablero .mapa.tarjeta-mapa { height: auto; }
-  .mapa-area { height: 380px; flex: none; }
-}
 @media (max-width: 600px) {
   .aviso-atencion { flex-wrap: wrap; }
   .boton.aviso-atencion-boton { width: 100%; }
@@ -2308,9 +2277,6 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
 @media print {
   .barra-lateral, .encabezado-movil, .barra-inferior, .hoja-mas { display: none !important; }
   .panel-con-menu { display: block; }
-}
-@media (min-width: 901px) and (max-width: 1200px) {
-  .tablero { grid-template-columns: minmax(0, 1fr) 340px; }
 }
 
 /* ===== Pedidos: lista rediseñada (Subframe «Pedidos - v2 escritorio») ===== */

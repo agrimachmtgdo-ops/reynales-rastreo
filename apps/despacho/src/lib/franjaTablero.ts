@@ -1,0 +1,189 @@
+/**
+ * Tablero en vivo sin ruido (revisión 12-dic-2026): qué necesita cada camión y la única franja de alertas.
+ * Funciones puras, sin React ni base de datos (pruebas en pruebas/franjaTablero.test.ts).
+ * No cambian cómo se calcula el estado: usan grupoDe, nivelSinContacto y prioridad de lib/tipos.
+ */
+import {
+  duracion, grupoDe, haceCuanto, minutosDetenido, MINUTOS_DETENIDO, MINUTOS_SIN_CONTACTO, nivelSinContacto, textoEmergencia,
+  type AsignacionEnVivo, type MinutosSinContacto,
+} from './tipos.ts';
+
+/**
+ * Lo que pide un camión, de lo más urgente a lo menos:
+ * emergencia · llamar (sin contacto más allá de la alerta roja) · sin_contacto (aviso amarillo) · detenido · desvio (fuera de ruta)
+ * · sin_senal (menos que el aviso: esperar) · bloqueo (detenido en un bloqueo registrado: alarmas en pausa) · null (en orden).
+ */
+export type AccionCamion = 'emergencia' | 'llamar' | 'sin_contacto' | 'detenido' | 'desvio' | 'sin_senal' | 'bloqueo' | null;
+
+/** Acciones que ponen al camión en «Requieren acción» (filtro y sección de la lista). */
+export const REQUIEREN_ACCION: readonly AccionCamion[] = ['emergencia', 'llamar', 'sin_contacto', 'detenido', 'desvio'];
+
+type Camion = Pick<AsignacionEnVivo, 'etapa' | 'ultima_senal' | 'detenido_desde' | 'emergencia_en' | 'desvio_desde' | 'bloqueo_id'>
+  & Partial<Pick<AsignacionEnVivo, 'tel_estado_en' | 'demora_desde' | 'demora_hasta'>>;
+
+/** Qué necesita el camión ahora. Un camión en un bloqueo registrado no queda «para llamar» (sus alarmas están en pausa). */
+export function accionCamion(
+  a: Camion,
+  ahora = Date.now(),
+  minDetenido = MINUTOS_DETENIDO,
+  minSinContacto: MinutosSinContacto = MINUTOS_SIN_CONTACTO,
+): AccionCamion {
+  if (a.emergencia_en) return 'emergencia';
+  if (a.etapa === 'programado') return null;
+  if (a.bloqueo_id) return 'bloqueo';
+  const g = grupoDe(a, ahora, minDetenido);
+  if (g === 'sin_senal') {
+    const n = nivelSinContacto({ ultima_senal: a.ultima_senal, tel_estado_en: a.tel_estado_en ?? null }, ahora, minSinContacto).nivel;
+    return n === 'llamar' ? 'llamar' : n === 'sin_contacto' ? 'sin_contacto' : 'sin_senal';
+  }
+  if (g === 'detenido') return 'detenido';
+  if (a.desvio_desde) return 'desvio';
+  return null;
+}
+
+export const requiereAccion = (accion: AccionCamion) => REQUIEREN_ACCION.includes(accion);
+
+/** Tono de la barra izquierda y del texto de estado de la fila. */
+export type Tono = 'rojo' | 'oro' | 'gris' | 'verde' | 'cafe';
+
+export function tonoAccion(accion: AccionCamion, etapa: string): Tono {
+  if (accion === 'emergencia' || accion === 'llamar') return 'rojo';
+  if (accion === 'sin_contacto' || accion === 'detenido' || accion === 'desvio' || accion === 'bloqueo') return 'oro';
+  if (accion === 'sin_senal') return 'gris';
+  if (etapa === 'programado') return 'cafe';
+  return etapa === 'en_frontera' ? 'oro' : 'verde';
+}
+
+/** Estado corto de la fila («Llamar · 3 días», «Detenido · 42 min»); null si el camión está en orden (se muestra la llegada). */
+export function estadoCorto(
+  a: Camion & Pick<AsignacionEnVivo, 'emergencia_motivo'>,
+  accion: AccionCamion,
+  ahora = Date.now(),
+  minSinContacto: MinutosSinContacto = MINUTOS_SIN_CONTACTO,
+): string | null {
+  const sinContacto = () => duracion(nivelSinContacto({ ultima_senal: a.ultima_senal, tel_estado_en: a.tel_estado_en ?? null }, ahora, minSinContacto).minutos);
+  switch (accion) {
+    case 'emergencia': return `Emergencia · ${textoEmergencia(a.emergencia_motivo)}`;
+    case 'llamar': return a.ultima_senal || a.tel_estado_en ? `Llamar · ${sinContacto()}` : 'Llamar · nunca envió';
+    case 'sin_contacto': return `Sin contacto · ${sinContacto()}`;
+    case 'sin_senal': return `Sin señal · ${sinContacto()}`;
+    case 'detenido': return `Detenido · ${duracion(minutosDetenido(a, ahora))}`;
+    case 'desvio': return `Fuera de ruta · ${haceCuanto(a.desvio_desde ?? null, ahora).replace('hace ', '')}`;
+    case 'bloqueo': return 'En bloqueo';
+    default: return null;
+  }
+}
+
+/** Un camión para la franja: solo lo que la franja necesita. */
+export interface CamionFranja {
+  id: string;
+  placa: string;
+  accion: AccionCamion;
+  /** Motivo de la emergencia (para el texto cuando hay una sola). */
+  motivo?: string | null;
+  chofer?: string | null;
+}
+export interface BloqueoFranja { id: string; lugar: string; causa: string }
+
+export type NivelFranja = 'emergencia' | 'llamar' | 'atencion' | 'bloqueo';
+
+export interface Franja {
+  nivel: NivelFranja;
+  /** Texto de una línea con la acción. Sin horas que cambian cada minuto: así la región en vivo no se repite. */
+  texto: string;
+  /** «También: 2 por revisar · 1 bloqueo» (vacío si no hay nada más). */
+  tambien: string;
+  /** Camiones del nivel mostrado, en el orden recibido (prioridad del tablero). */
+  ids: string[];
+  /** Bloqueos activos (para el enlace «Ver bloqueos»). */
+  bloqueos: number;
+}
+
+const placas = (lista: CamionFranja[]) => {
+  const p = lista.map((c) => c.placa);
+  if (p.length <= 3) return p.length === 1 ? p[0]! : `${p.slice(0, -1).join(', ')} y ${p.at(-1)}`;
+  return `${p.slice(0, 3).join(', ')} y ${p.length - 3} más`;
+};
+const camiones = (n: number) => (n === 1 ? '1 camión' : `${n} camiones`);
+
+/**
+ * La única franja del tablero: solo el nivel más alto (emergencia > llamar > atención > bloqueo) y, en una segunda
+ * línea corta, lo que queda en los niveles de abajo. `veLlamar` = ve la alerta roja «Llamar al chofer»
+ * (administración, logística y gerencia); sin ella, esos camiones cuentan como «por revisar».
+ * `camionesEnBloqueo` = camiones detenidos en bloqueos activos.
+ */
+export function franjaTablero(
+  lista: CamionFranja[],
+  bloqueos: BloqueoFranja[],
+  { veLlamar = true, alertaMin = MINUTOS_SIN_CONTACTO.alerta, camionesEnBloqueo = 0, textoCausa = (c: string) => c }:
+  { veLlamar?: boolean; alertaMin?: number; camionesEnBloqueo?: number; textoCausa?: (c: string) => string } = {},
+): Franja | null {
+  const emergencias = lista.filter((c) => c.accion === 'emergencia');
+  const llamar = veLlamar ? lista.filter((c) => c.accion === 'llamar') : [];
+  const revisar = lista.filter((c) => c.accion === 'sin_contacto' || c.accion === 'detenido' || c.accion === 'desvio' || (!veLlamar && c.accion === 'llamar'));
+  const nBloqueos = bloqueos.length;
+
+  const partes = (incluir: { llamar?: boolean; revisar?: boolean }) => {
+    const p: string[] = [];
+    if (incluir.llamar && llamar.length) p.push(`${llamar.length} para llamar`);
+    if (incluir.revisar && revisar.length) p.push(`${revisar.length} por revisar`);
+    if (nBloqueos) p.push(nBloqueos === 1 ? '1 bloqueo' : `${nBloqueos} bloqueos`);
+    return p.length ? `También: ${p.join(' · ')}` : '';
+  };
+
+  if (emergencias.length) {
+    const u = emergencias[0]!;
+    const texto = emergencias.length === 1
+      ? `Emergencia en ${u.placa}: ${textoEmergencia(u.motivo)}${u.chofer ? ` · ${u.chofer}` : ''}. Atiéndala ya.`
+      : `${emergencias.length} emergencias: ${placas(emergencias)}. Atiéndalas ya.`;
+    return { nivel: 'emergencia', texto, tambien: partes({ llamar: true, revisar: true }), ids: emergencias.map((c) => c.id), bloqueos: nBloqueos };
+  }
+  if (llamar.length) {
+    return {
+      nivel: 'llamar',
+      texto: `${camiones(llamar.length)} sin contacto más de ${duracion(alertaMin)}: ${placas(llamar)}. Llame al chofer.`,
+      tambien: partes({ revisar: true }), ids: llamar.map((c) => c.id), bloqueos: nBloqueos,
+    };
+  }
+  if (revisar.length) {
+    return {
+      nivel: 'atencion',
+      texto: `${camiones(revisar.length)} por revisar: ${placas(revisar)}.`,
+      tambien: partes({}), ids: revisar.map((c) => c.id), bloqueos: nBloqueos,
+    };
+  }
+  if (nBloqueos) {
+    const b = bloqueos[0]!;
+    const texto = nBloqueos === 1
+      ? `Bloqueo en ${b.lugar} · ${textoCausa(b.causa)} · ${camionesEnBloqueo === 1 ? '1 camión detenido' : `${camionesEnBloqueo} camiones detenidos`}. Sus alarmas están en pausa.`
+      : `${nBloqueos} bloqueos de ruta activos · ${camionesEnBloqueo === 1 ? '1 camión detenido' : `${camionesEnBloqueo} camiones detenidos`}. Sus alarmas están en pausa.`;
+    return { nivel: 'bloqueo', texto, tambien: '', ids: [], bloqueos: nBloqueos };
+  }
+  return null;
+}
+
+/** Fecha (AAAA-MM-DD) en La Paz. */
+const diaLaPaz = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(new Date(t));
+const horaLaPaz = (iso: string) => new Intl.DateTimeFormat('es-BO', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/La_Paz' }).format(new Date(iso));
+
+/**
+ * Llegada estimada C6 en pocas palabras para la fila: «Llega hoy 19:40–21:10», «Llega hoy 22:40 – mañana 01:10» o «Llega 14/12».
+ * El detalle completo (textoLlegada y detalleLlegada) va en la tarjeta abierta.
+ */
+export function llegadaCorta(desde: string, hasta: string, ahora = Date.now()): string {
+  const hoy = diaLaPaz(ahora);
+  const manana = diaLaPaz(ahora + 86_400_000);
+  const d1 = diaLaPaz(Date.parse(desde));
+  const d2 = diaLaPaz(Date.parse(hasta));
+  const dia = (d: string) => {
+    if (d === hoy) return 'hoy';
+    if (d === manana) return 'mañana';
+    const [, m, dd] = d.split('-');
+    return `${dd}/${m}`;
+  };
+  if (d1 === d2) {
+    const rango = horaLaPaz(desde) === horaLaPaz(hasta) ? horaLaPaz(desde) : `${horaLaPaz(desde)}–${horaLaPaz(hasta)}`;
+    return d1 === hoy || d1 === manana ? `Llega ${dia(d1)} ${rango}` : `Llega ${dia(d1)}`;
+  }
+  return d1 === hoy || d1 === manana ? `Llega ${dia(d1)} ${horaLaPaz(desde)} – ${dia(d2)} ${horaLaPaz(hasta)}` : `Llega ${dia(d1)}–${dia(d2)}`;
+}

@@ -335,6 +335,7 @@ export async function fijarMinutosDetenido(_: Resultado | null, f: FormData): Pr
   const { error } = await supabase.rpc('fijar_minutos_detenido', { p_minutos: minutos });
   if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/');
+  revalidatePath('/ajustes-tablero');
   return { ok: true, mensaje: `Listo: se avisará «Detenido» a los ${minutos} minutos sin moverse.` };
 }
 
@@ -352,6 +353,7 @@ export async function fijarHorasSinContacto(_: Resultado | null, f: FormData): P
   const { error } = await supabase.rpc('fijar_minutos_sin_contacto', { p_aviso: Math.round(aviso * 60), p_alerta: Math.round(alerta * 60) });
   if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/');
+  revalidatePath('/ajustes-tablero');
   return { ok: true, mensaje: `Listo: amarillo a las ${aviso} h y rojo a las ${alerta} h sin contacto.` };
 }
 

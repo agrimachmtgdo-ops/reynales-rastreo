@@ -83,19 +83,21 @@ export default function AvisosWhatsApp({ usuario, conActivar = true }: { usuario
   if (alertas.length === 0 || ruta.startsWith('/comercial/whatsapp')) return null;
   const escaladas = alertas.filter((a) => a.nivel !== 'aviso').length;
   const primera = alertas[0]!;
+  // Revisión 12-dic-2026: botón compacto en la cabecera (antes, una franja en cada página).
   return (
-    <div className={`wa-aviso-global${escaladas ? ' escalada' : ''}`} role="status">
-      <span className="wa-aviso-punto" aria-hidden="true" />
-      <span>
-        WhatsApp: {alertas.length === 1 ? '1 conversación espera' : `${alertas.length} conversaciones esperan`} respuesta
-        {escaladas ? ` · ${escaladas} sin dueño avisada${escaladas > 1 ? 's' : ''} a usted` : ''}.
-      </span>
-      <Link href={`/comercial/whatsapp?c=${primera.conversacion_id}`}>Ver</Link>
+    <>
+      <Link className={`aviso-chip${escaladas ? ' urgente' : ''}`} href={`/comercial/whatsapp?c=${primera.conversacion_id}`}
+        aria-label={`WhatsApp: ${alertas.length === 1 ? '1 conversación espera' : `${alertas.length} conversaciones esperan`} respuesta${escaladas ? `, ${escaladas} sin dueño avisada${escaladas > 1 ? 's' : ''} a usted` : ''}.`}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          <path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.6A8.4 8.4 0 1 1 21 11.5z" />
+        </svg>
+        WhatsApp <span className="aviso-chip-n">{alertas.length}</span>
+      </Link>
       {conActivar && permiso === 'default' && (
-        <button type="button" className="boton-texto" onClick={() => void Notification.requestPermission().then(setPermiso)}>
-          Activar avisos del navegador
+        <button type="button" className="aviso-chip aviso-chip-texto" onClick={() => void Notification.requestPermission().then(setPermiso)}>
+          Activar avisos
         </button>
       )}
-    </div>
+    </>
   );
 }
