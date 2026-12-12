@@ -9211,6 +9211,7 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .pl-pin-cola input, .pl-pin-cola .boton, .pl-evento-cola .boton { min-height: 48px; }
   .tn-form .pl-teclado > .pl-boton-grande,
   .tn-form-cierre .pie-form .boton, .tn-form-cierre > .boton { min-height: 60px; font-size: 18px; padding: 0 26px; }
+}
 /* Cobranzas R3 (diseño «Cobranzas - R3 …»): filtros, dos monedas, saldo que cuadra, abono, impreso y celular */
 .cob-cliente { flex-direction: column; align-items: stretch; }
 .cob-cliente-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
@@ -9363,18 +9364,17 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .formulario-cotizacion .rejilla.rejilla-cot-nota { grid-template-columns: minmax(0, 1fr); }
 
 /* F8 · Calendario de cobro y «Antes de emitir» en el resumen. */
-.resumen-cotizacion .calendario-cobro { padding: 12px 0; border-top: 1px solid var(--borde); }
-.resumen-cotizacion .calendario-cobro > strong { display: block; font-size: 13px; margin-bottom: 6px; }
+.resumen-cotizacion .calendario-cobro { padding: 14px 20px; border-top: 1px solid var(--borde); }
+.resumen-cotizacion .calendario-cobro > strong { display: block; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--gris); margin-bottom: 8px; }
 .resumen-cotizacion .calendario-cobro ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.resumen-cotizacion .calendario-cobro li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding-left: 10px; border-left: 3px solid var(--verde); }
-.resumen-cotizacion .calendario-cobro li + li { border-left-color: var(--dorado); }
+.resumen-cotizacion .calendario-cobro li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; }
 .resumen-cotizacion .calendario-cobro li span { font-size: 13px; color: var(--gris); }
 .resumen-cotizacion .calendario-cobro li strong { font-size: 13.5px; }
-.resumen-cotizacion .calendario-cobro li small { grid-column: 1 / -1; font-size: 12.5px; color: var(--tinta); }
+.resumen-cotizacion .calendario-cobro li small { grid-column: 1 / -1; font-size: 12px; color: var(--gris); }
 .resumen-cotizacion .calendario-cobro li.falta small { color: var(--rojo); font-weight: 600; }
-.resumen-cotizacion .vence-oferta { display: flex; justify-content: space-between; margin: 10px 0 0; font-size: 13px; }
+.resumen-cotizacion .vence-oferta { display: flex; justify-content: space-between; margin: 10px 0 0; padding-top: 10px; border-top: 1px dashed var(--borde); font-size: 13px; }
 .resumen-cotizacion .vence-oferta span { color: var(--gris); }
-.resumen-cotizacion .antes-emitir { margin: 4px 0 10px; padding: 12px; border: 1px solid var(--verde-borde); border-radius: 10px; }
+.resumen-cotizacion .antes-emitir { margin: 4px 20px 12px; padding: 14px; border: 1px solid var(--verde-borde); border-radius: 10px; }
 .resumen-cotizacion .antes-emitir.con-faltas { border-color: var(--rojo-borde); }
 .resumen-cotizacion .cabeza-antes-emitir { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .resumen-cotizacion .insignia-listos { padding: 2px 8px; border-radius: 999px; background: var(--verde-suave); color: var(--verde-oscuro); font-size: 12.5px; font-weight: 700; }
@@ -9387,5 +9387,22 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .resumen-cotizacion .antes-emitir .icono-listo { flex: none; width: 18px; font-weight: 700; color: var(--verde); }
 .resumen-cotizacion .antes-emitir li.falta .icono-listo { color: var(--rojo); }
 .resumen-cotizacion .antes-emitir li.falta .titulo-listo { font-weight: 700; }
-.resumen-cotizacion .antes-emitir .enlace-boton { font-size: 12.5px; text-align: left; }
-.resumen-cotizacion .otros-faltan { margin: 8px 0 0; font-size: 12.5px; color: var(--gris); }
+.resumen-cotizacion .antes-emitir .enlace-boton { font-size: 12.5px; text-align: left; color: var(--gris); text-decoration: none; font-weight: 400; padding: 0; min-height: 0; line-height: 1.4; }
+.resumen-cotizacion .antes-emitir .enlace-boton:hover { color: var(--verde-oscuro); text-decoration: underline; }
+.resumen-cotizacion .otros-faltan { margin: 8px 0 0; font-size: 12.5px; color: var(--gris); line-height: 1.4; }
+.resumen-cotizacion .otros-faltan .enlace-boton { min-height: 0; padding: 0; font-size: 12.5px; }
+
+/* Nueva cotización con menos ruido (diseño v6): avisos que no bloquean y validez + seguimiento en dos tarjetas. */
+.resumen-cotizacion .avisos-no-bloquean { display: flex; gap: 6px; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--borde); font-size: 12.5px; color: var(--gris); line-height: 1.4; }
+.resumen-cotizacion .avisos-no-bloquean > span:first-child { color: var(--aviso-texto, #8a6100); }
+.formulario-cotizacion .pie-cotizacion { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; gap: 14px; margin-top: 16px; }
+.formulario-cotizacion .tarjeta-pie { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--borde); border-radius: 12px; background: var(--superficie); min-width: 0; }
+.formulario-cotizacion .tarjeta-pie .titulo-pie { font-size: 15px; color: var(--tinta); }
+.formulario-cotizacion .tarjeta-pie .cabeza-seguimiento { margin: 0; }
+.formulario-cotizacion .tarjeta-pie .cabeza-seguimiento .boton { margin-left: auto; }
+.formulario-cotizacion .tarjeta-pie .rejilla.rejilla-cot-seguimiento { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
+.formulario-cotizacion .tarjeta-pie .rejilla { margin: 0; }
+.formulario-cotizacion .vence-caja { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--superficie-suave); }
+.formulario-cotizacion .vence-caja span, .formulario-cotizacion .vence-caja small { font-size: 12.5px; color: var(--gris); }
+.formulario-cotizacion .vence-caja strong { font-size: 20px; color: var(--tinta); }
+@media (max-width: 900px) { .formulario-cotizacion .pie-cotizacion { grid-template-columns: minmax(0, 1fr); } }

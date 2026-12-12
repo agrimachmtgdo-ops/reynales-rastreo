@@ -746,10 +746,6 @@ export default function FormularioCotizacion({
                 {d.medio_pago === 'carta_credito' && <span className="ayuda-campo texto-alerta">La carta de crédito ahora es una forma de pago: elija la tarjeta «Carta de crédito» para anotar sus datos.</span>}
               </label>
             )}
-            <label>Validez (días hábiles) <Req />
-              <input aria-required="true" {...p('validez_dias')} inputMode="numeric" onChange={(e) => cambiar('validez_dias', e.target.value)} />
-              {aviso('validez_dias') ?? <span className="ayuda-campo">Si se emite hoy, vence el <strong>{fechaCorta(vence)}</strong>{venceCortada ? ': se corta al último día de despacho' : ''}.</span>}
-            </label>
           </div>
           {d.terminos_pago === 'carta_credito' && (
             <div className="rejilla rejilla-cot-pago">
@@ -924,46 +920,63 @@ export default function FormularioCotizacion({
               <span className="ayuda-campo">Va al contrato. Valor por defecto de Configuración.</span>
             </div>
           </div>
-          <div className="cabeza-seguimiento">
-            <strong>Próximo seguimiento</strong>
-            {sugerido && d.proximo_seguimiento && (
-              <>
-                <span className="insignia-sugerido">Sugerido al enviar</span>
-                <button type="button" className="boton secundario boton-chico" onClick={() => setSugerido(false)}>Confirmar</button>
-              </>
-            )}
-          </div>
-          <div className="rejilla rejilla-cot-seguimiento">
-            <label>Fecha y hora
-              <input {...p('proximo_seguimiento')} type="datetime-local" onChange={(e) => cambiarSeguimiento('proximo_seguimiento', e.target.value)} />
-              {aviso('proximo_seguimiento') ?? (sugerido && d.proximo_seguimiento
-                ? <span className="ayuda-campo">Siguiente día hábil a las 10:00. Confírmelo o cámbielo antes de emitir.</span>
-                : <span className="ayuda-campo">Crea la tarea en «Mis tareas» del responsable</span>)}
-            </label>
-            {d.proximo_seguimiento && (
-              <>
-                <label>Responsable
-                  <select {...p('seguimiento_responsable')} onChange={(e) => cambiarSeguimiento('seguimiento_responsable', e.target.value)}>
-                    <option value="">Elija…</option>
-                    {equipo.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
-                    {d.seguimiento_responsable && !equipo.some((m) => m.id === d.seguimiento_responsable) && <option value={d.seguimiento_responsable}>Comercial asignado</option>}
-                  </select>
-                  {aviso('seguimiento_responsable')}
+          {/* Diseño v6 · Validez y seguimiento en dos tarjetas, lado a lado. */}
+          <div className="pie-cotizacion">
+            <div className="tarjeta-pie">
+              <strong className="titulo-pie">Validez de la oferta</strong>
+              <div className="vence-caja" aria-live="polite">
+                <span>Si se emite hoy, vence el</span>
+                <strong>{fechaCorta(vence)}</strong>
+                {venceCortada && <small>Se corta al último día de despacho.</small>}
+              </div>
+              <label>Días hábiles <Req />
+                <input aria-required="true" {...p('validez_dias')} inputMode="numeric" onChange={(e) => cambiar('validez_dias', e.target.value)} />
+                {aviso('validez_dias')}
+              </label>
+            </div>
+            <div className="tarjeta-pie">
+              <div className="cabeza-seguimiento">
+                <strong className="titulo-pie">Próximo seguimiento</strong>
+                {sugerido && d.proximo_seguimiento && (
+                  <>
+                    <span className="insignia-sugerido">Sugerido al enviar</span>
+                    <button type="button" className="boton secundario boton-chico" onClick={() => setSugerido(false)}>Confirmar</button>
+                  </>
+                )}
+              </div>
+              <div className="rejilla rejilla-cot-seguimiento">
+                <label>Fecha y hora
+                  <input {...p('proximo_seguimiento')} type="datetime-local" onChange={(e) => cambiarSeguimiento('proximo_seguimiento', e.target.value)} />
+                  {aviso('proximo_seguimiento') ?? (sugerido && d.proximo_seguimiento
+                    ? <span className="ayuda-campo">Siguiente día hábil a las 10:00. Confírmelo o cámbielo antes de emitir.</span>
+                    : <span className="ayuda-campo">Crea la tarea en «Mis tareas» del responsable</span>)}
                 </label>
-                <label>Canal
-                  <select {...p('seguimiento_canal')} onChange={(e) => cambiarSeguimiento('seguimiento_canal', e.target.value)}>
-                    <option value="">Elija…</option>
-                    {CANALES_SEGUIMIENTO.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-                  </select>
-                  {aviso('seguimiento_canal')}
+                {d.proximo_seguimiento && (
+                  <>
+                    <label>Responsable
+                      <select {...p('seguimiento_responsable')} onChange={(e) => cambiarSeguimiento('seguimiento_responsable', e.target.value)}>
+                        <option value="">Elija…</option>
+                        {equipo.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                        {d.seguimiento_responsable && !equipo.some((m) => m.id === d.seguimiento_responsable) && <option value={d.seguimiento_responsable}>Comercial asignado</option>}
+                      </select>
+                      {aviso('seguimiento_responsable')}
+                    </label>
+                    <label>Canal
+                      <select {...p('seguimiento_canal')} onChange={(e) => cambiarSeguimiento('seguimiento_canal', e.target.value)}>
+                        <option value="">Elija…</option>
+                        {CANALES_SEGUIMIENTO.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                      </select>
+                      {aviso('seguimiento_canal')}
+                    </label>
+                  </>
+                )}
+              </div>
+              <div className="rejilla rejilla-cot-nota">
+                <label>Nota interna (no sale en la proforma)
+                  <input {...p('nota_interna')} maxLength={500} placeholder="Ej. llamar a Juana para confirmar el periodo" onChange={(e) => cambiar('nota_interna', e.target.value)} />
                 </label>
-              </>
-            )}
-          </div>
-          <div className="rejilla rejilla-cot-nota">
-            <label>Nota interna (no sale en la proforma)
-              <input {...p('nota_interna')} maxLength={500} placeholder="Ej. llamar a Juana para confirmar el periodo" onChange={(e) => cambiar('nota_interna', e.target.value)} />
-            </label>
+              </div>
+            </div>
           </div>
         </fieldset>
       </div>
@@ -1005,16 +1018,6 @@ export default function FormularioCotizacion({
             </ol>
             <p className="vence-oferta"><span>Oferta válida hasta</span><strong>{fechaCorta(vence)}</strong></p>
           </div>
-          <div className="adjuntos-resumen">
-            <strong>Se adjuntan a la proforma</strong>
-            {!calc.some((c) => c.producto) && <p className="sin-precio">La ficha técnica de cada producto que elija</p>}
-            {calc.filter((c) => c.producto).map((c, i) => (
-              <p key={i} className={c.producto!.ficha ? undefined : 'texto-alerta'}>
-                {c.producto!.ficha ? `Ficha técnica de ${c.producto!.nombre} (v${c.producto!.ficha})` : `${c.producto!.nombre} no tiene ficha técnica`}
-              </p>
-            ))}
-            <p>Al aprobarla, el contrato N.º {numeroAnterior ?? siguienteNumero} se genera con estos datos{lineas.length > 1 ? ` y «Generar pedidos» crea ${lineas.length} pedidos, uno por producto` : ' y «Generar pedido» crea un pedido por producto'}.</p>
-          </div>
           {/* F8 · Antes de emitir: qué falta, con enlace a cada campo. */}
           <div className={faltanEmitir ? 'antes-emitir con-faltas' : 'antes-emitir'} aria-live="polite">
             <div className="cabeza-antes-emitir">
@@ -1028,18 +1031,25 @@ export default function FormularioCotizacion({
                   <span className="icono-listo" aria-hidden="true">{x.ok ? '✓' : '✕'}</span>
                   <span>
                     <span className="titulo-listo">{x.titulo}<span className="sr-only">{x.ok ? ': listo' : ': falta'}</span></span>
-                    {!x.ok && <button type="button" className="enlace-boton" onClick={() => irA(x.ir)}>{x.falta ? `${x.falta} · ` : ''}{x.donde}</button>}
+                    {!x.ok && <button type="button" className="enlace-boton" title={x.falta ?? undefined} aria-label={`${x.falta ? `${x.falta} ` : ''}${x.donde}`} onClick={() => irA(x.ir)}>{x.donde}</button>}
                   </span>
                 </li>
               ))}
             </ul>
             {otrosErrores.length > 0 && (
               <p className="otros-faltan">
-                Y {otrosErrores.length === 1 ? '1 dato más' : `${otrosErrores.length} datos más`} en Cliente, Entrega o Productos:{' '}
-                <button type="button" className="enlace-boton" onClick={() => irA(otrosErrores[0]!.campo)}>{otrosErrores[0]!.mensaje}</button>
+                Y {otrosErrores.length === 1 ? '1 dato más' : `${otrosErrores.length} datos más`} en Cliente, Entrega o Productos.{' '}
+                <button type="button" className="enlace-boton" title={otrosErrores[0]!.mensaje} onClick={() => irA(otrosErrores[0]!.campo)}>Ir al primero</button>
               </p>
             )}
             {faltaTc && <p className="otros-faltan">{MENSAJE_SIN_TC}</p>}
+            {/* Avisos que no bloquean (antes en «Se adjuntan a la proforma»). */}
+            {calc.some((c) => c.producto && !c.producto.ficha) && (
+              <p className="avisos-no-bloquean">
+                <span aria-hidden="true">⚠</span>
+                <span>Aviso que no bloquea: {calc.filter((c) => c.producto && !c.producto.ficha).map((c) => c.producto!.nombre).join(', ')} sin ficha técnica (la proforma sale sin ella).</span>
+              </p>
+            )}
           </div>
           <div className="acciones-resumen acciones-cotizacion">
             <button type="button" className="boton" disabled={pendiente || faltanEmitir > 0} onClick={() => void enviar(true)}>
