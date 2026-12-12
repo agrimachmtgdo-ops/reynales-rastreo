@@ -1,10 +1,9 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { SELECT_EVENTO, SELECT_TURNO, horaConDia, leerPlazoRegistroH, plazoTurnoH, kgTexto, kwh, resumenEventos, tituloTurno, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
-import { cerrarTurno } from '../../acciones';
+import CierreConCola from '../../CierreConCola';
 import CamposFirma from '../../CamposFirma';
 import CamposEnProceso from '../../CamposEnProceso';
 import { SinPendientes } from '../../PendientesTurno';
@@ -50,7 +49,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
       </div>
 
       <SinPendientes turnoId={id}>
-      <FormularioAccion accion={cerrarTurno.bind(null, id)} boton="Cerrar y firmar" claseBoton="boton" clase="tarjeta tn-form-cierre">
+      <CierreConCola turnoId={id} titulo={tituloTurno(t)}>
           <div className="pl-cierre-datos">
             <h2>Resumen del turno</h2>
             <div className="tn-cifras">
@@ -87,7 +86,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
             <p className="ayuda">{vencido ? 'El turno está vencido: al cerrarlo ya no se pueden agregar registros.'
               : 'Hasta 2 horas después de cerrar se pueden completar o anular registros.'} Luego lo aprueba producción. Para cambiarlo después, producción lo corrige (con motivo) dentro de {plazoTurnoH(t)} horas desde la hora de fin; luego solo el administrador.</p>
           </div>
-      </FormularioAccion>
+      </CierreConCola>
       </SinPendientes>
     </>
   );

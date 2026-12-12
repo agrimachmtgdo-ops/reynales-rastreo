@@ -13,6 +13,7 @@ PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 for f in migrations/*.sql; do
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
+  [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
   [[ "$f" == *20270202000100_rutas_encadenadas.sql ]] && continue
   [[ "$f" == *20270203000100_adopcion_piloto.sql ]] && continue
   # El catálogo de productos se aplica al final, junto con sus pruebas.
@@ -1629,7 +1630,6 @@ echo "→ ida y vuelta de la reversión de wa_avisos_estado"
 "${PSQL[@]}" -d "$DB" -tAc "select position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó el control"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270728000100_seguridad_wa_avisos.sql
 "${PSQL[@]}" -d "$DB" -f tests/295_seguridad_wa_avisos.sql > /dev/null
-# C2 · Recepción: decidir antes de descargar. Un camión entra como antes (sin decisión), se aplica, se prueba
 # (incluido cerrar ese camión antiguo en la salida), se revierte y se reaplica.
 echo "→ C2 · recepción de grano: decisión antes de descargar"
 "${PSQL[@]}" -d "$DB" -f tests/297_pre_recepcion_antigua.sql
@@ -1641,6 +1641,15 @@ echo "→ ida y vuelta de la reversión de la decisión antes de descargar"
 # La reversión no borra el historial, las columnas de la decisión ni los rechazados sin silo.
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.recepciones_decisiones') is not null and (select count(*) > 0 from public.recepciones_decisiones) and exists (select 1 from public.recepciones_planta where silo_id is null and estado = 'rechazada') and exists (select 1 from pg_attribute where attrelid = 'public.recepciones_planta'::regclass and attname = 'decision_momento' and not attisdropped)" | grep -qx t || { echo "FALLÓ: la reversión borró datos de la decisión"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270730000100_recepcion_decision_entrada.sql
+# C5 · cierre del turno con identificador (cola sin señal): aplicar, probar, revertir y reaplicar.
+echo "→ C5 · cierre del turno sin duplicar al reintentar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
+"${PSQL[@]}" -d "$DB" -f tests/298_cierre_turno_uid.sql
+echo "→ ida y vuelta de la reversión del cierre con identificador"
+"${PSQL[@]}" -d "$DB" -f revertir/20270731000100_cierre_turno_uid.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb)') is not null and to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'cierre_uid')" | grep -qx t || { echo "FALLÓ: la reversión no restauró cerrar_turno"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
+# C2 · Recepción: decidir antes de descargar. Un camión entra como antes (sin decisión), se aplica, se prueba
 # Clientes de cualquier país: aplicar, probar, la reversión se niega con un cliente de Colombia, revertir y reaplicar.
 echo "→ Clientes de cualquier país"
 "${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql
