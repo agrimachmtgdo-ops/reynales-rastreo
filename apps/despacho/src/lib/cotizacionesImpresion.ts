@@ -49,6 +49,8 @@ export interface CotizacionImpresa extends Cotizacion {
   cliente: { razon_social: string; nit_ruc: string | null; pais: string | null; direccion: string | null } | null;
   producto: { nombre: string; nombre_documentos: string | null; partida_arancelaria: string | null; presentacion: string | null } | null;
   lugar: { nombre: string; ciudad: string | null; pais: string | null; tipo: string | null } | null;
+  /** I1 · puerto de embarque (FAS, FOB, CFR y CIF). */
+  puerto?: { nombre: string; ciudad: string | null; pais: string | null; tipo: string | null } | null;
 }
 
 export { nombrePais } from '@/lib/paises';
@@ -69,10 +71,14 @@ export function montoEnLetras(monto: number, moneda: 'USD' | 'BOB'): string {
 /** Cotización con todo lo que necesitan la proforma y el contrato impresos (respeta quién ve precios). */
 export async function cargarCotizacionImpresa(id: string) {
   const supabase = await crearClienteServidor();
+  const base = '*, cliente:clientes(razon_social, nit_ruc, pais, direccion), producto:productos(nombre, nombre_documentos, partida_arancelaria, presentacion), '
+    + 'lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre, ciudad, pais, tipo)';
+  const leer = (conPuerto: boolean) => supabase.from('cotizaciones')
+    .select(conPuerto ? `${base}, puerto:ubicaciones!cotizaciones_puerto_embarque_id_fkey(nombre, ciudad, pais, tipo)` : base)
+    .eq('id', id).maybeSingle();
   const [{ data }, lineas, { data: exportadorActual }] = await Promise.all([
-    supabase.from('cotizaciones')
-      .select('*, cliente:clientes(razon_social, nit_ruc, pais, direccion), producto:productos(nombre, nombre_documentos, partida_arancelaria, presentacion), lugar:ubicaciones(nombre, ciudad, pais, tipo)')
-      .eq('id', id).maybeSingle(),
+    // I1 · Sin la migración del puerto de embarque aplicada, se lee como antes (sin puerto).
+    leer(true).then((r) => (r.error ? leer(false) : r)),
     cargarLineasCotizacion(supabase, id),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
   ]);

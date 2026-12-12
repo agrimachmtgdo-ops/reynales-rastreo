@@ -86,6 +86,8 @@ export interface Cotizacion {
   tolerancia_pct: number | null;
   incoterm: string;
   lugar_id: string;
+  /** I1 · puerto de embarque (FAS, FOB, CFR y CIF). */
+  puerto_embarque_id?: string | null;
   despacho_desde: string | null;
   despacho_hasta: string;
   precio_base: number;

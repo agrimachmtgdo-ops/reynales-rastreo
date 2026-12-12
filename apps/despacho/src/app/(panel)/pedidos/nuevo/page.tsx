@@ -23,7 +23,7 @@ export default async function PaginaNuevoPedido() {
       .in('estado', ['borrador', 'confirmado', 'en_ejecucion']).is('cerrado_en', null).limit(500),
     // Cotizaciones aprobadas (logística no las ve: queda vacío). Se ofrecen las que aún no tienen pedido.
     supabase.from('cotizaciones')
-      .select('id, anio, numero, version, cliente_id, incoterm, lugar_id, despacho_desde, despacho_hasta, pedido_id, lugar:ubicaciones(nombre, ciudad, pais), lineas:cotizacion_lineas!cotizacion_lineas_cotizacion_id_fkey(orden, toneladas, presentacion, pedido_id, producto:productos(nombre))')
+      .select('id, anio, numero, version, cliente_id, incoterm, lugar_id, despacho_desde, despacho_hasta, pedido_id, lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre, ciudad, pais), lineas:cotizacion_lineas!cotizacion_lineas_cotizacion_id_fkey(orden, toneladas, presentacion, pedido_id, producto:productos(nombre))')
       .eq('estado', 'aprobada').order('anio', { ascending: false }).order('numero', { ascending: false }).limit(200),
   ]);
   type FilaCot = {

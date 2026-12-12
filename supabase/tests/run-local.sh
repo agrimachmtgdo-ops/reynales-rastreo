@@ -15,6 +15,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
   [[ "$f" == *20270804000100_ubicacion_cualquier_pais.sql ]] && continue
+  # I1 · Puerto de embarque: se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270805000100_puerto_embarque.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
   [[ "$f" == *20270202000100_rutas_encadenadas.sql ]] && continue
   [[ "$f" == *20270203000100_adopcion_piloto.sql ]] && continue
@@ -1707,4 +1709,16 @@ MD5_SEGUIMIENTO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('pub
 "${PSQL[@]}" -d "$DB" -tAc "select pg_get_constraintdef(oid) like '%''CL''%' and public.zona_de_pais('CO') = 'America/La_Paz' and position('America/Santiago' in pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure)) > 0 from pg_constraint where conname = 'ubicaciones_pais_check'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las ubicaciones"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270804000100_ubicacion_cualquier_pais.sql
 "${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure))" | grep -qx "$MD5_SEGUIMIENTO" || { echo "FALLÓ: reaplicar cambió seguimiento_publico"; exit 1; }
+# I1 · Puerto de embarque: aplicar, probar, la reversión se niega con un puerto guardado, revertir y reaplicar.
+echo "→ I1 · Puerto de embarque"
+"${PSQL[@]}" -d "$DB" -f migrations/20270805000100_puerto_embarque.sql
+"${PSQL[@]}" -d "$DB" -f tests/302_puerto_embarque.sql
+echo "→ la reversión del puerto de embarque se niega si hay puertos guardados"
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set puerto_embarque_id = (select id from public.ubicaciones limit 1) where id = (select id from public.cotizaciones limit 1)" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270805000100_puerto_embarque.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set puerto_embarque_id = null" >/dev/null
+echo "→ ida y vuelta de la reversión del puerto de embarque"
+"${PSQL[@]}" -d "$DB" -f revertir/20270805000100_puerto_embarque.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'puerto_embarque_id') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó el puerto de embarque"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270805000100_puerto_embarque.sql
 echo "✔ Todas las pruebas pasaron"
