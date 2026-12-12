@@ -5,6 +5,7 @@ import { DEFINICION_ADOPCION, TEXTO_ESTADO_ADOPCION, casos, deLaSemana, domingoD
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoFecha } from '@/lib/pedidos';
 import { libroXlsx, type Celda } from '@/lib/xlsx';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,7 @@ export async function GET(peticion: Request) {
   const [{ datos, error }, { metas }] = await Promise.all([cargarAdopcion(lunes, domingoDe(lunes)), cargarMetasAdopcion()]);
   if (error) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
   const semana = deLaSemana(datos, lunes);
-  const titulo = ['Industrias Reynales · Adopción del piloto',
+  const titulo = [`${(await empresaPublica()).nombre_corto} · Adopción del piloto`,
     `Semana del ${formatoFecha(lunes)} al ${formatoFecha(domingoDe(lunes))} · generado el ${formatoFecha(hoyBolivia())} · GPS útil = señal en al menos ${metas.senal_viaje_pct} % del viaje`];
 
   const libro = libroXlsx([

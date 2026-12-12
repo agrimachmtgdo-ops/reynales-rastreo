@@ -1,6 +1,6 @@
 // Pruebas del análisis de WhatsApp: node --experimental-strip-types supabase/functions/wa-analizar/analisis.test.ts
 import { strict as assert } from 'node:assert';
-import { adjuntosDe, costoAudio, ESQUEMA, INTENCIONES, mensajeUsuario, MODELO, revisarAnalisis, SISTEMA } from './analisis.ts';
+import { adjuntosDe, costoAudio, ESQUEMA, INTENCIONES, mensajeUsuario, MODELO, revisarAnalisis, SISTEMA, sistemaPara } from './analisis.ts';
 
 assert.equal(MODELO, 'claude-opus-5-5');
 assert.deepEqual([...ESQUEMA.required].sort(), Object.keys(ESQUEMA.properties).sort(), 'todo campo del esquema es obligatorio');
@@ -53,3 +53,8 @@ assert.equal(costoAudio('gpt-transcribe', { type: 'duration', seconds: 120 }, 0)
 assert.equal(costoAudio('gpt-4o-mini-transcribe', { type: 'tokens', input_tokens: 1000, output_tokens: 200 }, 0), 0.00225, 'modelo anterior por tokens');
 assert.equal(costoAudio('gpt-transcribe', null, 240_000), 0.009, 'sin dato de uso: estimado por tamaño (240 KB ≈ 2 min)');
 assert.equal(costoAudio('gpt-transcribe', { type: 'duration', seconds: -5 }, 0), 0, 'nunca negativo');
+
+// Fase 0 B: el nombre de la empresa sale de la tabla empresa, no está fijo en las instrucciones.
+assert.ok(!SISTEMA.includes('Reynales'), 'las instrucciones no traen el nombre fijo');
+assert.ok(sistemaPara('Industrias Reynales').includes('área comercial de Industrias Reynales'), 'pone el nombre de la base');
+assert.ok(sistemaPara('  ').includes('área comercial de la empresa') && !sistemaPara(null).includes('{{empresa}}'), 'sin nombre: «la empresa»');

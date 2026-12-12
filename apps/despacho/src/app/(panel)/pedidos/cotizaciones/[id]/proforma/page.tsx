@@ -6,6 +6,7 @@ import HojaFicha from '@/componentes/HojaFicha';
 import { codigoCotizacion, estadoVisible, hoyLaPaz } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, fichasDeLineas, nombreLinea } from '@/lib/cotizacionesImpresion';
 import { contenidoProforma, type FilaDatos } from '@/lib/proformaContenido';
+import { LogoEmpresa } from '@/componentes/EmpresaContexto';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,8 +61,7 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
       {/* I8 · una sola hoja carta; mismo contenido que el PDF (lib/proformaContenido.ts). */}
       <article className="hoja-documento hoja-proforma">
         <header className="cabeza-proforma-doc">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="Industrias Reynales" className="logo-documento" />
+          <LogoEmpresa className="logo-documento" />
           <div>
             <h1>{k.titulo}</h1>
             <span className="subtitulo-gris">SIN DERECHO A CRÉDITO FISCAL</span>

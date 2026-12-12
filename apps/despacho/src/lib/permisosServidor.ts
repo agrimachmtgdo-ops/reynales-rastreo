@@ -1,6 +1,6 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { permisosDe, type Permisos } from '@/lib/perfiles';
+import { modulosApagadosDe, permisosDe, type Permisos } from '@/lib/perfiles';
 
 type ClienteServidor = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -12,4 +12,18 @@ export async function consultarPermisos(supabase?: ClienteServidor): Promise<{ d
   const cliente = supabase ?? (await crearClienteServidor());
   const { data } = await cliente.rpc('perfiles_actuales');
   return { data: permisosDe(data) };
+}
+
+/**
+ * Igual que consultarPermisos, más los módulos apagados de esta base (tabla configuracion_modulos),
+ * para armar el menú y los avisos del panel. Si la tabla no se puede leer (por ejemplo, antes de
+ * aplicar su migración), todos los módulos cuentan como prendidos.
+ */
+export async function consultarPermisosYModulos(supabase?: ClienteServidor): Promise<{ data: Permisos }> {
+  const cliente = supabase ?? (await crearClienteServidor());
+  const [{ data }, modulos] = await Promise.all([
+    cliente.rpc('perfiles_actuales'),
+    cliente.from('configuracion_modulos').select('modulo, activo'),
+  ]);
+  return { data: permisosDe(data, modulosApagadosDe(modulos.error ? null : modulos.data)) };
 }

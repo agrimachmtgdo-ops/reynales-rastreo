@@ -102,6 +102,7 @@ Política `contrato_reglas_leer`: de `true` a `es_personal()`.
 | `contrato_por_enlace`, `contrato_pdf_por_enlace`, `firmar_contrato_cliente` | Enlace de 32 caracteres no anulado y vigente | Se mantiene |
 | `verificar_contrato` | Código de verificación del contrato (QR) | Se mantiene (pública por diseño) |
 | `enlace_app_chofer` | — (enlace de instalación de la app) | Se mantiene (pública por diseño) |
+| `empresa_publica` (Fase 0 B) | — (solo nombre corto, razón social y logo de la empresa) | Pública por diseño |
 | `resumen_programa` | Ya exigía `es_personal()` | **Se quita a anon** |
 | `generar_pin_enlace` | Ya exigía `puede_editar()` | **Se quita a anon** |
 | `tipos_cambio_anotar` | Es un disparador (no se puede llamar) | **Se quita a anon y authenticated** |

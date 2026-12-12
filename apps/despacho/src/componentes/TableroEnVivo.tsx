@@ -17,6 +17,7 @@ import {
   type AsignacionEnVivo, type MinutosSinContacto,
 } from '@/lib/tipos';
 import './tableroEnVivo.css';
+import { useEmpresa } from '@/componentes/EmpresaContexto';
 
 /** Filtro del tiempo real: solo camiones en viaje. */
 const FILTRO_EN_VIAJE = filtroEnViaje(ETAPAS);
@@ -121,6 +122,7 @@ export default function TableroEnVivo({
   puedeAjustar?: boolean;
 }) {
   /** Celular: «Lista» o «Mapa» (en computadora se ven los dos). */
+  const empresa = useEmpresa();
   const [vista, setVista] = useState<'lista' | 'mapa'>('lista');
   /** Sube al pulsar «Ver en el mapa»: el mapa vuelve a centrar el camión aunque ya estuviera elegido. */
   const [enfoque, setEnfoque] = useState(0);
@@ -500,7 +502,7 @@ export default function TableroEnVivo({
     const bateria = nivelBateria(a);
     const telChofer = normalizarTelefono(a.conductor?.telefono);
     const telTransportista = normalizarTelefono(a.transportista?.telefono);
-    const whatsapp = enlaceWhatsApp(a.conductor?.telefono, `Hola ${a.conductor?.nombre ?? ''}, le escribimos de despacho de Industrias Reynales sobre el camión ${a.vehiculo?.placa ?? ''}.`);
+    const whatsapp = enlaceWhatsApp(a.conductor?.telefono, `Hola ${a.conductor?.nombre ?? ''}, le escribimos de despacho de ${empresa.nombre_corto} sobre el camión ${a.vehiculo?.placa ?? ''}.`);
     const enBloqueo = !!a.bloqueo_id;
     // Acción principal según el estado: llamar si hay que confirmar dónde está (nunca en bloqueo); si no, WhatsApp.
     const llamarPrimero = !enBloqueo && !!telChofer && (accion === 'emergencia' || accion === 'llamar' || accion === 'sin_contacto');

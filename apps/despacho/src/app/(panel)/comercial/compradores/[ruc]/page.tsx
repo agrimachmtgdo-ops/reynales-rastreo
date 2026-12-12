@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -149,7 +150,7 @@ export default async function PaginaComprador({ params, searchParams }: { params
           </section>
 
           <section className="tarjeta cpr-seccion">
-            <h2>Contacto con Reynales</h2>
+            <h2>Contacto con <NombreEmpresa /></h2>
             <div className="cpr-dato"><span>Conversaciones de WhatsApp unidas a este RUC</span><strong>{c.conversaciones ?? 0}</strong></div>
             <div className="cpr-dato"><span>Cotizaciones enviadas</span><strong>{c.cotizaciones ?? 0}</strong></div>
             {(c.entregas ?? []).length > 0 && <div className="cpr-dato"><span>Cómo le facturan (Incoterm y lugar)</span><strong>{c.entregas!.slice(0, 2).map((e) => `${e.incoterm} ${e.lugar}`).join(' · ')}</strong></div>}

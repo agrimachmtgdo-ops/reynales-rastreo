@@ -4,6 +4,7 @@ import PadFirma from '@/componentes/PadFirma';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 import { guardarFirmante, guardarImagenFirma, guardarPinFirmante, guardarReglasContrato, quitarPinFirmante } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +17,7 @@ const ROLES = [
   { rol: 'suplente' as const, titulo: 'Suplente', ayuda: 'Firma cuando el titular no está. Debe tener poder vigente para firmar contratos.' },
 ];
 
-/** W5a · Firmantes de Reynales (titular y suplente), su firma y su PIN, y las reglas de firma del contrato. */
+/** W5a · Firmantes de la empresa (titular y suplente), su firma y su PIN, y las reglas de firma del contrato. */
 export default async function PaginaFirmantes() {
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: lista, error }, { data: reglas }, { data: usuario }, { data: exp }] = await Promise.all([
@@ -28,13 +29,13 @@ export default async function PaginaFirmantes() {
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
   ]);
   if (error) {
-    return <section className="tarjeta"><h1>Firmantes de Reynales</h1><div className="mensaje-error">Falta aplicar en Supabase la migración del contrato (W5a).</div></section>;
+    return <section className="tarjeta"><h1>Firmantes de <NombreEmpresa /></h1><div className="mensaje-error">Falta aplicar en Supabase la migración del contrato (W5a).</div></section>;
   }
   const admin = permisos.esAdmin;
   const firmantes = (lista ?? []) as Firmante[];
   const yo = usuario?.user?.id ?? null;
   if (!admin && !permisos.autorizaPrecios && !firmantes.some((f) => f.usuario_id === yo)) {
-    return <section className="tarjeta"><h1>Firmantes de Reynales</h1><p>Solo el administrador, gerencia y los firmantes ven esta página.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
+    return <section className="tarjeta"><h1>Firmantes de <NombreEmpresa /></h1><p>Solo el administrador, gerencia y los firmantes ven esta página.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
   }
   const { data: usuarios } = admin
     ? await supabase.from('usuarios').select('id, nombre, perfiles').eq('activo', true).order('nombre')
@@ -55,7 +56,7 @@ export default async function PaginaFirmantes() {
       <div className="cabecera-pagina">
         <div>
           <p className="migas"><Link href="/pedidos">Pedidos</Link> › <Link href="/pedidos/cotizaciones">Cotizaciones</Link> › <Link href="/pedidos/cotizaciones/configuracion">Configuración</Link></p>
-          <h1>Firmantes de Reynales</h1>
+          <h1>Firmantes de <NombreEmpresa /></h1>
           <p className="ayuda">Quién firma los contratos en nombre de la empresa. Solo el administrador define quiénes son; cada firmante pone su propio PIN.</p>
         </div>
       </div>
@@ -138,7 +139,7 @@ export default async function PaginaFirmantes() {
         <FormularioAccion accion={guardarReglasContrato} boton="Guardar reglas">
           <fieldset disabled={!admin}>
             <label className="opcion-radio"><input type="checkbox" name="firma_automatica" value="si" defaultChecked={r.firma_automatica} />
-              <span><strong>Firma automática de Reynales</strong> · si todas las líneas de la proforma aprobada están a precio de lista o mayor, el contrato sale firmado por el titular sin PIN. Si alguna está bajo la lista (o el producto no tiene precio de lista), firma el titular o el suplente con su PIN.</span></label>
+              <span><strong>Firma automática de <NombreEmpresa /></strong> · si todas las líneas de la proforma aprobada están a precio de lista o mayor, el contrato sale firmado por el titular sin PIN. Si alguna está bajo la lista (o el producto no tiene precio de lista), firma el titular o el suplente con su PIN.</span></label>
             <label className="opcion-radio"><input type="checkbox" name="original_papel" value="si" defaultChecked={r.original_papel} />
               <span><strong>Original en papel con el primer camión</strong> · pedirá que el original firmado viaje con la carga (se usa desde la entrega W5c).</span></label>
             <p className="ayuda">Recordatorio al cliente que no firmó: {r.recordatorio_horas} h (llega con la firma desde el celular). Exigir contrato y anticipo para generar el pedido: en <Link href="/pedidos/cotizaciones/configuracion">Configuración</Link>.</p>

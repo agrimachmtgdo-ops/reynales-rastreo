@@ -44,12 +44,12 @@ export async function GET(req: Request) {
   }
   for (const s of [...r.semanas].sort((a, b) => a.subpartida.localeCompare(b.subpartida) || a.semana.localeCompare(b.semana))) {
     lineas.push(['Semana', nombre.get(s.subpartida) ?? s.subpartida, formatoFecha(s.semana), '', '', num(s.toneladas), num(s.fob_t_mercado), num(s.cif_t_mercado), '', '',
-      s.toneladas_propias ? `Reynales ${num(s.toneladas_propias)} t aparte` : '']);
+      s.toneladas_propias ? `Propias ${num(s.toneladas_propias)} t aparte` : '']);
   }
   for (const sp of r.subpartidas) {
     for (const m of filasMarcas(r, sp.subpartida)) {
       lineas.push(['Marca (ventana)', sp.nombre, m.marca, m.incoterm, m.lugar, num(m.toneladas), '', '', num(m.precio_t), formatoFecha(m.ultima_fecha),
-        [m.propia && 'Reynales', m.otroDestino && 'Otro destino', m.excluida && (TEXTO_EXCLUSION[m.excluida] ?? m.excluida), m.vigilar && 'Vigilar']
+        [m.propia && 'Propia', m.otroDestino && 'Otro destino', m.excluida && (TEXTO_EXCLUSION[m.excluida] ?? m.excluida), m.vigilar && 'Vigilar']
           .filter(Boolean).join(', ')]);
     }
   }

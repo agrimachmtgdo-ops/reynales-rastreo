@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { activoDe, agregarReciente, barraPara, buscarEnlaces, esNuevo, gruposPara, plegadosPorDefecto } from '../src/lib/menu.ts';
-import { permisosDe, type Perfil } from '../src/lib/perfiles.ts';
+import { moduloActivo, modulosApagadosDe, permisosDe, type Modulo, type Perfil } from '../src/lib/perfiles.ts';
 
 const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
 
 test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 29);
+  assert.equal(hrefs('administrador').length, 30); // + Datos de la empresa (Fase 0 B)
+  assert.ok(hrefs('administrador').includes('/empresa'));
+  assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
   assert.equal(hrefs('gerencia').length, 27);
   assert.equal(hrefs('logistica').length, 12);
   assert.equal(hrefs('comercial').length, 14);
@@ -93,7 +95,8 @@ test('buscador: sin acentos, por nombre, palabra o grupo', () => {
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 29);
+  assert.equal(b('').length, 30);
+  assert.equal(b('empresa')[0], '/empresa');
   // Tesorería no encuentra lo que no ve.
   assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
 });
@@ -102,6 +105,35 @@ test('recientes: sin repetir, la más nueva primero, máximo 5', () => {
   let l: string[] = [];
   for (const h of ['/a', '/b', '/c', '/a', '/d', '/e', '/f']) l = agregarReciente(l, h);
   assert.deepEqual(l, ['/f', '/e', '/d', '/a', '/c']);
+});
+
+test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', () => {
+  const sin = (...m: Modulo[]) => gruposPara(permisosDe(['administrador'], m)).flatMap((g) => g.enlaces.map((e) => e.href));
+  // Todo prendido: igual que hoy.
+  assert.deepEqual(sin(), hrefs('administrador'));
+  const sinWa = sin('whatsapp', 'inteligencia_mercado');
+  assert.equal(sinWa.length, 28); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
+  assert.ok(!sinWa.includes('/comercial/whatsapp') && !sinWa.includes('/comercial/compradores'));
+  assert.ok(sinWa.includes('/pedidos') && sinWa.includes('/comercial/prospectos'));
+  const sinPlanta = sin('planta');
+  assert.ok(!sinPlanta.some((h) => h.startsWith('/produccion')));
+  assert.ok(sinPlanta.includes('/lotes'), 'Lotes es de despacho y planta: queda');
+  const sinDespacho = sin('despacho');
+  assert.deepEqual(['/programa', '/misiones', '/almacen', '/almacen/estiba', '/misiones/bloqueos'].filter((h) => sinDespacho.includes(h)), []);
+  assert.ok(!sin('alarmas').includes('/pendientes'));
+  // Un grupo que queda vacío desaparece.
+  const comercialSolo = gruposPara(permisosDe(['comercial'], ['comercial', 'whatsapp', 'inteligencia_mercado'])).map((g) => g.titulo);
+  assert.ok(comercialSolo.includes('Comercial'), 'Pedidos sigue en Comercial');
+  const produccion = gruposPara(permisosDe(['produccion'], ['planta'])).map((g) => g.titulo);
+  assert.ok(!produccion.includes('Planta') || gruposPara(permisosDe(['produccion'], ['planta'])).find((g) => g.titulo === 'Planta')!.enlaces.every((e) => e.href === '/lotes'));
+});
+
+test('lista de módulos apagados desde configuracion_modulos', () => {
+  assert.deepEqual(modulosApagadosDe(null), []);
+  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: true }]), []);
+  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: false }, { modulo: 'otro', activo: false }, { modulo: 'planta', activo: null }]), ['whatsapp']);
+  assert.equal(moduloActivo(permisosDe(['administrador'], ['alarmas']), 'alarmas'), false);
+  assert.equal(moduloActivo(permisosDe(['administrador']), 'alarmas'), true);
 });
 
 test('dinero de la estiba: solo gerencia y el administrador (logística y almacén ven sacos, no montos)', () => {

@@ -2,6 +2,9 @@
 # cada vez que se fusiona en main un cambio de la app o del paquete compartido.
 # Los teléfonos la bajan solos entre viajes y con Wi-Fi (ver docs/GUIA-CONFIGURACION.md).
 # Los cambios de módulos nativos, permisos o app.json «version» siguen necesitando APK nueva.
+# La dirección y la clave de la base (EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY) salen de las variables
+# del entorno «production» de EAS (expo.dev → Environment variables), no de eas.json. Si faltan, app.config.js detiene
+# la publicación y no llega nada a los teléfonos.
 name: Publicar app del chofer (piloto)
 
 on:

@@ -8,6 +8,7 @@ import SubirComprobanteEstiba from '@/componentes/SubirComprobanteEstiba';
 import { Req } from '@/componentes/Obligatorio';
 import { aprobarAnticipoEstiba, rechazarAnticipoEstiba, subirComprobanteEstiba } from '../../../acciones';
 import { bs, montoEnLetras, TEXTO_MEDIO, textoSemana, type MedioPago } from '@/lib/estiba';
+import { LogoEmpresa, NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,8 +89,7 @@ export default async function PaginaReciboAnticipo({ searchParams }: { searchPar
 
       <article className={`hoja-recibo-estiba${a.anulado_en ? ' recibo-anulado' : ''}`}>
         <header className="cabeza-recibo">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="Industrias Reynales" className="logo-recibo" />
+          <LogoEmpresa className="logo-recibo" />
           <div>
             <h1>{porAprobar ? 'Anticipo por aprobar (no es recibo)' : 'Recibo de anticipo de estiba'}{a.anulado_en ? ' · ANULADO' : ''}</h1>
             <strong className="numero-recibo">N.º {a.numero}</strong>
@@ -114,7 +114,7 @@ export default async function PaginaReciboAnticipo({ searchParams }: { searchPar
 
         <div className="firmas-recibo">
           <div><strong>{a.recibio}</strong><span>{a.recibio === jefe ? 'Jefe de cuadrilla' : 'Recibió'} · C.I. {a.recibio_ci}</span></div>
-          <div><strong>Entregué conforme</strong><span>Nombre y firma · Industrias Reynales</span></div>
+          <div><strong>Entregué conforme</strong><span>Nombre y firma · <NombreEmpresa /></span></div>
         </div>
         <p className="pie-recibo">{a.creador?.nombre ? `Registró: ${a.creador.nombre} · ` : ''}Generado por el sistema de despacho el {ahora()}</p>
       </article>
