@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  alertasSalida, armarRubros, errorRubro, esMateriaPrima, limitesRecepcion, NOMBRE_RUBRO, RUBROS, rubrosPorOmision, sobreTope, tarasHabituales, totalPesadas,
+  alertasSalida, armarCastigosPropios, armarRubros, errorRubro, esMateriaPrima, esPlataforma, leerSacos, limitesRecepcion, NOMBRE_RUBRO, placaTexto,
+  problemasRubros, RUBROS, rubrosPorOmision, sobreMaximoAceptar, sobreTope, tarasHabituales, totalPesadas,
 } from '../src/lib/recepciones.ts';
 
 test('«soya» sigue valiendo como materia prima', () => {
@@ -68,4 +69,59 @@ test('la tara habitual no cuenta entregas en sacos ni filas sin placa', () => {
     { placa: 'ABC', tara_kg: 15200, estado: 'cerrada' },
   ]);
   assert.deepEqual(t, { ABC: { mediana: 15100, viajes: 2 } });
+});
+
+test('una entrega en sacos sin placa se muestra como «Entrega en sacos», nunca «null»', () => {
+  assert.equal(placaTexto(null), 'Entrega en sacos');
+  assert.equal(placaTexto(''), 'Entrega en sacos');
+  assert.equal(placaTexto('  '), 'Entrega en sacos');
+  assert.equal(placaTexto('1960-AAA'), '1960-AAA');
+  assert.equal(esPlataforma({ pesaje: 'plataforma' }), true);
+  assert.equal(esPlataforma({ pesaje: 'camion' }), false);
+  assert.equal(esPlataforma({}), false, 'filas de antes (sin pesaje): camión');
+});
+
+test('los sacos se leen igual en cada pesada y en el total: «1.000» es mil; con decimales no vale', () => {
+  assert.equal(leerSacos('1.000'), 1000);
+  assert.equal(leerSacos('12.500'), 12500);
+  assert.equal(leerSacos(' 25 '), 25);
+  assert.equal(leerSacos(''), null);
+  assert.equal(leerSacos(null), null);
+  assert.ok(Number.isNaN(leerSacos('2,5')));
+  assert.ok(Number.isNaN(leerSacos('2.5')));
+  assert.ok(Number.isNaN(leerSacos('diez')));
+  assert.equal(totalPesadas([{ bruto: 300, tara: null, sacos: 1.5 }]).error, 'Pesada 1: los sacos se cuentan enteros (sin decimales), de 1 a 10.000.');
+  assert.equal(totalPesadas([{ bruto: 300, tara: null, sacos: Number.NaN }]).error, 'Pesada 1: los sacos se cuentan enteros (sin decimales), de 1 a 10.000.');
+});
+
+test('rango de la muestra como la base: humedad e impurezas se redondean; los demás rubros no', () => {
+  const [h, i, d] = rubrosPorOmision('materia_prima');
+  assert.equal(errorRubro(h!, 30.04), null, '30,04 % vale como 30,0 %');
+  assert.equal(errorRubro(h!, 4.96), null, '4,96 % vale como 5,0 %');
+  assert.equal(errorRubro(h!, 4.9), 'La humedad va de 5 a 30 %.');
+  assert.equal(errorRubro(i!, 20.04), null);
+  assert.equal(errorRubro(d!, 100.04), 'Dañado va de 0 a 100 %.', '100,04 no vale');
+  assert.equal(errorRubro(d!, 100), null);
+});
+
+test('el máximo para aceptar y el máximo de un castigo propio impiden «Aceptar»; el tope solo avisa', () => {
+  const rubros = armarRubros([
+    { rubro: 'humedad', nombre: 'Humedad', unidad: '%', minimo: 4, maximo: 20, obligatorio: true, tope_alerta: 12, orden: 1 },
+    { rubro: 'aflatoxina', nombre: 'Aflatoxina', unidad: 'ppb', minimo: 0, maximo: 500, obligatorio: true, tope_alerta: 10, maximo_aceptar: 20, orden: 2 },
+  ], 'materia_prima');
+  const af = rubros.find((r) => r.rubro === 'aflatoxina')!;
+  assert.equal(af.maximo_aceptar, 20);
+  assert.equal(sobreMaximoAceptar(af, 20), null, 'en el máximo todavía se acepta');
+  assert.equal(sobreMaximoAceptar(af, 20.5), 'Aflatoxina sobre su máximo');
+  assert.equal(sobreMaximoAceptar(rubros[0]!, 19), null, 'sin máximo para aceptar: solo el tope avisa');
+  const v = (x: Record<string, number>) => (r: string) => x[r] ?? null;
+  assert.deepEqual(problemasRubros(rubros, v({ humedad: 15, aflatoxina: 15 }), [], []), []);
+  assert.deepEqual(problemasRubros(rubros, v({ humedad: 15, aflatoxina: 25 }), [], []), ['Aflatoxina sobre su máximo']);
+  const propios = armarCastigosPropios([
+    { rubro: 'humedad', tramos: [{ desde: 13, relacion: 1 }], maximo: 18, obligatorio: true },
+    { rubro: 'aflatoxina', tramos: [{ desde: 4, relacion: 0.1 }], maximo: 15, obligatorio: false },
+  ], rubros);
+  assert.deepEqual(propios.map((c) => `${c.rubro}:${c.nombre}:${c.unidad}:${c.maximo}`), ['aflatoxina:Aflatoxina:ppb:15'], 'solo los rubros propios');
+  assert.deepEqual(problemasRubros(rubros, v({ aflatoxina: 18 }), propios, []), ['Aflatoxina sobre su máximo'], 'sobre el máximo del castigo, una sola vez');
+  assert.deepEqual(problemasRubros(rubros, v({ aflatoxina: 25 }), propios, ['aflatoxina']), [], 'no repite lo que ya dijo la tabla');
 });

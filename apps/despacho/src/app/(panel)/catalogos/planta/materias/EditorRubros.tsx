@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { esRubroFijo, type ClaseProducto, type RubroRecepcion } from '@/lib/recepciones';
 
-type FilaRubro = { rubro: string; nombre: string; unidad: string; minimo: string; maximo: string; obligatorio: boolean; tope: string };
+type FilaRubro = { rubro: string; nombre: string; unidad: string; minimo: string; maximo: string; obligatorio: boolean; tope: string; maxac: string };
 type FilaClase = { codigo: string; nombre: string; regla: string };
 
 const aTexto = (n: number | null) => (n == null ? '' : n.toLocaleString('es-BO', { maximumFractionDigits: 3, useGrouping: false }));
@@ -21,6 +21,7 @@ export const codigoRubro = (nombre: string) =>
 export default function EditorRubros({ rubros, clases, plataforma }: { rubros: RubroRecepcion[]; clases: ClaseProducto[]; plataforma: boolean }) {
   const [filas, setFilas] = useState<FilaRubro[]>(rubros.map((r) => ({
     rubro: r.rubro, nombre: r.nombre, unidad: r.unidad, minimo: aTexto(r.minimo), maximo: aTexto(r.maximo), obligatorio: r.obligatorio, tope: aTexto(r.tope_alerta),
+    maxac: aTexto(r.maximo_aceptar ?? null),
   })));
   const [cls, setCls] = useState<FilaClase[]>(clases.map((c) => ({ codigo: c.codigo, nombre: c.nombre ?? '', regla: c.regla ?? '' })));
   const [enSacos, setEnSacos] = useState(plataforma);
@@ -28,7 +29,7 @@ export default function EditorRubros({ rubros, clases, plataforma }: { rubros: R
   const datos = JSON.stringify({
     rubros: filas.filter((f) => f.nombre.trim()).map((f) => ({
       rubro: f.rubro || codigoRubro(f.nombre), nombre: f.nombre.trim(), unidad: f.unidad.trim() || '%',
-      minimo: leer(f.minimo), maximo: leer(f.maximo), obligatorio: f.obligatorio, tope_alerta: leer(f.tope),
+      minimo: leer(f.minimo), maximo: leer(f.maximo), obligatorio: f.obligatorio, tope_alerta: leer(f.tope), maximo_aceptar: leer(f.maxac),
     })),
     clases: cls.filter((c) => c.codigo.trim()).map((c) => ({ codigo: c.codigo.trim(), nombre: c.nombre.trim() || null, regla: c.regla.trim() || null })),
     plataforma: enSacos,
@@ -42,7 +43,7 @@ export default function EditorRubros({ rubros, clases, plataforma }: { rubros: R
       <fieldset className="md-tabla campo-ancho">
         <legend><strong>Rubros de la muestra</strong>
           <small>Lo que se mide al recibir. Humedad, impurezas, dañado, inmaduro, partido, dañado por calor, otros colores y enfermedades se miden en %.</small></legend>
-        <div className="md-fila md-encabezado" aria-hidden="true"><span>Rubro</span><span>Unidad</span><span>Mínimo</span><span>Máximo</span><span>Tope de alerta</span><span>Obligatorio</span><span /></div>
+        <div className="md-fila md-encabezado" aria-hidden="true"><span>Rubro</span><span>Unidad</span><span>Mínimo</span><span>Máximo</span><span>Tope de alerta</span><span>Máx. para aceptar</span><span>Obligatorio</span><span /></div>
         {filas.map((f, k) => {
           const fijo = esRubroFijo(f.rubro);
           return (
@@ -54,6 +55,7 @@ export default function EditorRubros({ rubros, clases, plataforma }: { rubros: R
               <input inputMode="decimal" aria-label={`Rubro ${k + 1}: mínimo`} value={f.minimo} onChange={(e) => cambia(k, { minimo: e.target.value })} />
               <input inputMode="decimal" aria-label={`Rubro ${k + 1}: máximo`} value={f.maximo} onChange={(e) => cambia(k, { maximo: e.target.value })} />
               <input inputMode="decimal" aria-label={`Rubro ${k + 1}: tope de alerta`} value={f.tope} placeholder="Opcional" onChange={(e) => cambia(k, { tope: e.target.value })} />
+              <input inputMode="decimal" aria-label={`Rubro ${k + 1}: máximo para aceptar`} value={f.maxac} placeholder="Opcional" onChange={(e) => cambia(k, { maxac: e.target.value })} />
               <label className="casilla"><input type="checkbox" checked={f.obligatorio} onChange={(e) => cambia(k, { obligatorio: e.target.checked })} />
                 <span className="solo-lector">Rubro {k + 1}: obligatorio</span></label>
               <button type="button" className="boton-texto" aria-label={`Quitar el rubro ${f.nombre || k + 1}`} disabled={filas.length === 1}
@@ -62,9 +64,10 @@ export default function EditorRubros({ rubros, clases, plataforma }: { rubros: R
           );
         })}
         <button type="button" className="boton-texto verde md-agregar" disabled={filas.length >= 30}
-          onClick={() => setFilas([...filas, { rubro: '', nombre: '', unidad: '', minimo: '0', maximo: '', obligatorio: false, tope: '' }])}>+ Agregar rubro</button>
+          onClick={() => setFilas([...filas, { rubro: '', nombre: '', unidad: '', minimo: '0', maximo: '', obligatorio: false, tope: '', maxac: '' }])}>+ Agregar rubro</button>
         <p className="ayuda">El tope de alerta solo avisa en la pantalla de recepción (rechazar o negociar); no impide aceptar.
-          Los castigos y descuentos siguen en su propia tabla.</p>
+          El máximo para aceptar sí decide: sobre él la entrega no se puede aceptar (solo con condición o rechazo). Déjelo vacío para que el rubro solo avise.
+          Los castigos y descuentos siguen en su propia tabla. En la materia prima la humedad es obligatoria (la usa el balance de planta).</p>
       </fieldset>
 
       <fieldset className="md-tabla campo-ancho">

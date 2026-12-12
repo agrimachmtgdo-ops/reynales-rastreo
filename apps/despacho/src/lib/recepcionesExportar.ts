@@ -4,7 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { libroXlsx, type Hoja } from '@/lib/xlsx';
 import { formatoHora } from '@/lib/tipos';
-import { esMateriaPrima, NOMBRE_RUBRO, RUBROS, type Recepcion, type Rubro } from './recepciones';
+import { esMateriaPrima, NOMBRE_RUBRO, placaTexto, RUBROS, type Recepcion, type Rubro } from './recepciones';
 import {
   NOMBRE_EVENTO, alertasTara, condicionesYRechazos, humedadPorTramo, kgPorRubro, leerFiltros, liquidoDe, minutosEnPlanta, porGrupo, problemasTexto, recibida,
   registroControl, resumenAditivos, rubroPrincipal, textoDecision, textoFiltros, tiempos, totales, type FiltrosRecepcion, type RecepcionReporte,
@@ -55,7 +55,7 @@ export function hojaDetalle(filas: Recepcion[], titulo: string[]): Hoja {
       const grado = ok && Number(r.neto_kg) > 0 ? (r.grado != null ? Number(r.grado) : (100 * liquidoDe(r)) / Number(r.neto_kg)) : null;
       return [
         formatoHora(r.fecha), r.tipo === 'aditivo' ? 'Aditivo' : 'Soya', r.producto?.nombre, r.lote?.codigo, r.proveedor?.nombre, r.proveedor?.codigo, r.proveedor?.zona,
-        r.placa, r.guia, r.silo?.codigo, ok ? Number(r.neto_kg) : r.estado === 'rechazada' ? 0 : null,
+        placaTexto(r.placa), r.guia, r.silo?.codigo, ok ? Number(r.neto_kg) : r.estado === 'rechazada' ? 0 : null,
         ...RUBROS.map((x) => (r[medidos[x]] == null ? null : Number(r[medidos[x]]))),
         r2(grado), ok ? kg0(Number(r.descuento_kg)) : null, ok ? kg0(liquidoDe(r)) : null,
         ...RUBROS.map((x) => (k[x] ? kg0(k[x]!) : null)),
@@ -146,7 +146,7 @@ export function libroCalidad(d: Datos): Buffer {
     {
       nombre: 'Condiciones y rechazos', titulo, encabezado: ['Fecha', 'Proveedor', 'Placa', 'Lote', 'Sobre el máximo', 'Decisión', 'Autorizó', 'Motivo'],
       anchos: [14, 26, 10, 14, 36, 14, 18, 36],
-      filas: cr.filas.map((r) => [formatoHora(r.fecha), r.proveedor?.nombre, r.placa, r.lote?.codigo ?? null, problemasTexto(r).map((x) => x.texto).join('; ') || null,
+      filas: cr.filas.map((r) => [formatoHora(r.fecha), r.proveedor?.nombre, placaTexto(r.placa), r.lote?.codigo ?? null, problemasTexto(r).map((x) => x.texto).join('; ') || null,
         textoDecision(r).texto, r.autorizo?.nombre ?? null, r.decision_motivo ?? null]),
     },
     hojaDetalle(soya.filter((r) => r.estado !== 'en_planta'), titulo),
@@ -163,7 +163,7 @@ export function libroTiempos(d: Datos): Buffer {
       encabezado: ['Fecha', 'Tipo', 'Proveedor', 'Placa', 'Entrada', 'Salida', 'Minutos en planta', 'Alertas de tara', 'Estado'],
       anchos: [14, 8, 26, 10, 14, 14, 12, 40, 12],
       filas: [
-        ...d.filas.map((r) => [formatoHora(r.fecha), r.tipo === 'aditivo' ? 'Aditivo' : 'Soya', r.proveedor?.nombre, r.placa,
+        ...d.filas.map((r) => [formatoHora(r.fecha), r.tipo === 'aditivo' ? 'Aditivo' : 'Soya', r.proveedor?.nombre, placaTexto(r.placa),
           r.entrada_en ? formatoHora(r.entrada_en) : null, r.salida_en ? formatoHora(r.salida_en) : null,
           (() => { const m = minutosEnPlanta(r); return m == null ? null : Math.round(m); })(),
           alertasTara(r).map((a) => a.texto).join('; ') || null, textoDecision(r).texto]),

@@ -4,7 +4,7 @@ import { basesDescuento } from '@/lib/recepcionesServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import CabeceraCatalogo from '@/componentes/CabeceraCatalogo';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { armarCastigos, armarRubros, armarTabla, NOMBRE_RUBRO, resumenRubro, type ClaseProducto, type RangoDescuento, type RubroRecepcion } from '@/lib/recepciones';
+import { armarCastigos, armarCastigosPropios, armarRubros, armarTabla, esRubroFijo, NOMBRE_RUBRO, resumenRubro, type ClaseProducto, type RangoDescuento, type RubroRecepcion } from '@/lib/recepciones';
 import { guardarAjustesRecepcion, guardarDescuentos, guardarRubros } from '../acciones';
 import EditorDescuentos from './EditorDescuentos';
 import EditorCastigos from './EditorCastigos';
@@ -31,17 +31,20 @@ const resumen = (r: RangoDescuento[]) => (r.length
 export default async function PaginaMateriasPrimas({ searchParams }: { searchParams: Promise<{ editar?: string; muestra?: string; guardado?: string }> }) {
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }, { data: lineas }, { data: silos }, bases] = await Promise.all([
+  // Compatibilidad: con la base de antes de la recepción configurable no existen producto_base_id ni recepcion_plataforma.
+  const leerProductos = (nuevas: boolean) => supabase.from('productos')
+    .select(`id, nombre, codigo, tipo_material, prefijo_lote, ${nuevas ? 'producto_base_id, recepcion_plataforma, ' : ''}recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct), castigos:castigos_recepcion(rubro, tramos, maximo, obligatorio), versiones:descuentos_recepcion_versiones(version), lineas:lineas_materia_prima(linea_id)`)
+    .in('tipo_material', ['materia_prima', 'aditivo']).eq('activo', true).order('tipo_material', { ascending: false }).order('nombre');
+  const [{ data: permisos }, primera, { data: lineas }, { data: silos }, bases] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('productos')
-      .select('id, nombre, codigo, tipo_material, prefijo_lote, producto_base_id, recepcion_plataforma, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct), castigos:castigos_recepcion(rubro, tramos, maximo, obligatorio), versiones:descuentos_recepcion_versiones(version), lineas:lineas_materia_prima(linea_id)')
-      .in('tipo_material', ['materia_prima', 'aditivo']).eq('activo', true).order('tipo_material', { ascending: false }).order('nombre'),
+    leerProductos(true),
     supabase.from('lineas_planta').select('id, nombre').eq('activo', true).order('orden'),
     supabase.from('silos').select('codigo, producto_id').eq('activo', true).order('codigo'),
     basesDescuento(supabase),
   ]);
+  const { data, error } = primera.error && (primera.error.code === '42703' || primera.error.code === 'PGRST204') ? await leerProductos(false) : primera;
   const edita = permisos.editaPlanta;
-  const productos = (data ?? []) as unknown as Producto[];
+  const productos = ((data ?? []) as unknown as Producto[]).map((p) => ({ ...p, producto_base_id: p.producto_base_id ?? null, recepcion_plataforma: p.recepcion_plataforma ?? null }));
   const nombreLinea = new Map((lineas ?? []).map((l) => [l.id as string, l.nombre as string]));
   const silosDe = (id: string) => (silos ?? []).filter((s) => s.producto_id === id).map((s) => s.codigo as string);
   const editando = edita ? productos.find((p) => p.id === sp.editar) : undefined;
@@ -50,7 +53,9 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
   const familias = [...new Set([...ids, ...productos.map((p) => p.producto_base_id).filter((x): x is string => !!x)])];
   const [{ data: rubrosFilas }, { data: clasesFilas }] = ids.length ? await Promise.all([
     supabase.rpc('rubros_de_recepcion', { p_productos: ids }),
-    supabase.from('clases_producto').select('id, producto_id, codigo, nombre, regla').in('producto_id', familias).eq('activo', true).order('orden'),
+    // Solo clases de materias primas y aditivos: las de productos terminados (C-1, C-2, C-3) no son de la recepción.
+    supabase.from('clases_producto').select('id, producto_id, codigo, nombre, regla, productos!inner(tipo_material)').in('producto_id', familias)
+      .in('productos.tipo_material', ['materia_prima', 'aditivo']).eq('activo', true).order('orden'),
   ]) : [{ data: [] }, { data: [] }];
   const rubrosDe = (p: Producto) => armarRubros(((rubrosFilas ?? []) as (RubroRecepcion & { producto_id: string })[]).filter((r) => r.producto_id === p.id),
     p.tipo_material, p.recepcion_humedad_tope, p.recepcion_impurezas_tope);
@@ -93,6 +98,8 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
                 <FormularioAccion accion={guardarDescuentos.bind(null, editando.id)} boton={soyaEd ? `Guardar versión ${version}` : 'Guardar tabla'}>
                   {soyaEd
                     ? <EditorCastigos tabla={armarCastigos(editando.castigos)}
+                        propios={rubrosDe(editando).filter((r) => !esRubroFijo(r.rubro)).map((r) => ({ rubro: r.rubro, nombre: r.nombre, unidad: r.unidad }))}
+                        castigosPropios={armarCastigosPropios(editando.castigos, rubrosDe(editando))}
                         lineas={(lineas ?? []) as { id: string; nombre: string }[]} marcadas={(editando.lineas ?? []).map((l) => l.linea_id)} />
                     : <EditorDescuentos tabla={tabla} soya={false}
                         lineas={(lineas ?? []) as { id: string; nombre: string }[]} marcadas={(editando.lineas ?? []).map((l) => l.linea_id)} />}
@@ -134,7 +141,8 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
                   const cs = armarCastigos(p.castigos);
                   const csH = cs.find((c) => c.rubro === 'humedad');
                   const csI = cs.find((c) => c.rubro === 'impurezas');
-                  const otros = cs.filter((c) => c.rubro !== 'humedad' && c.rubro !== 'impurezas');
+                  const otros = [...cs.filter((c) => c.rubro !== 'humedad' && c.rubro !== 'impurezas').map((c) => NOMBRE_RUBRO[c.rubro].toLowerCase()),
+                    ...armarCastigosPropios(p.castigos, rubrosDe(p)).map((c) => c.nombre.toLowerCase())];
                   const sinTabla = soya ? 'Base general' : 'Sin descuento';
                   const s = silosDe(p.id);
                   return (
@@ -146,7 +154,7 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
                           {p.recepcion_plataforma ? ' · se recibe en sacos' : ''}</div></td>
                       <td data-etiqueta="Lotes y silos">{p.prefijo_lote ? `Lotes ${p.prefijo_lote}` : 'Sin prefijo'}
                         <div className="ayuda-campo">{s.length ? `Silos ${s.join(', ')}` : 'Sin silo asignado'}</div></td>
-                      <td data-etiqueta="Humedad">{csH ? <>{resumenRubro(csH)}<div className="ayuda-campo">Tabla de castigos{otros.length ? ` · ${otros.length} rubros más: ${otros.map((c) => NOMBRE_RUBRO[c.rubro].toLowerCase()).join(', ')}` : ''}</div></>
+                      <td data-etiqueta="Humedad">{csH ? <>{resumenRubro(csH)}<div className="ayuda-campo">Tabla de castigos{otros.length ? ` · ${otros.length} rubros más: ${otros.join(', ')}` : ''}</div></>
                         : resumen(t.humedad) || <span className="ayuda-campo">{sinTabla}</span>}
                         {t.humedadTope != null && <div className="ayuda-campo">Alerta sobre {n1(t.humedadTope)} %</div>}</td>
                       <td data-etiqueta="Impurezas">{csI ? resumenRubro(csI) : resumen(t.impurezas) || <span className="ayuda-campo">{sinTabla}</span>}

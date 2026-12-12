@@ -1,7 +1,8 @@
 -- Fase 0 · D · Antes de la migración de la recepción configurable:
 --   * guarda una foto de todas las recepciones que ya existen (para comprobar que la migración no cambia nada más que el tipo),
 --   * arma un escenario de recepciones de soya (y aditivos) que se corre igual antes y después de la migración,
---   * corre el escenario «A» con las funciones de hoy y guarda el resultado.
+--   * corre el escenario «A» con las funciones de hoy y guarda el resultado (también los rechazos de validación:
+--     el mensaje de cada muestra o decisión que no se acepta).
 -- 421 vuelve a correrlo («B») con las funciones nuevas y compara.
 \set QUIET on
 \pset tuples_only on
@@ -31,7 +32,8 @@ insert into public.productos (nombre, codigo, tipo_material, prefijo_lote) value
 insert into public.productos (nombre, codigo, tipo_material, prefijo_lote) values ('Soya 420 descuentos', 'S-420D', 'materia_prima', 'SDE') returning id as s_des \gset
 insert into public.productos (nombre, codigo, tipo_material, prefijo_lote) values ('Soya 420 base', 'S-420B', 'materia_prima', 'SBA') returning id as s_bas \gset
 insert into public.productos (nombre, codigo, tipo_material) values ('Aditivo 420', 'A-420', 'aditivo') returning id as adi \gset
-insert into prueba420.datos values ('s_cas', :'s_cas'), ('s_des', :'s_des'), ('s_bas', :'s_bas'), ('adi', :'adi');
+insert into public.productos (nombre, codigo, tipo_material, prefijo_lote) values ('Soya 420 obligatorio', 'S-420O', 'materia_prima', 'SOB') returning id as s_obl \gset
+insert into prueba420.datos values ('s_cas', :'s_cas'), ('s_des', :'s_des'), ('s_bas', :'s_bas'), ('adi', :'adi'), ('s_obl', :'s_obl');
 
 -- Un silo por caso y por corrida (A antes, B después), para que el saldo de una corrida no cambie las alertas de la otra.
 do $$
@@ -41,7 +43,7 @@ declare
   v uuid;
 begin
   foreach c in array array['A', 'B'] loop
-    for n in 1..12 loop
+    for n in 1..16 loop
       insert into public.silos (codigo, nombre, tipo, capacidad_kg)
       values ('S420-' || c || '-' || n, 'Silo 420 ' || c || n,
               case when n in (7, 8) then 'almacen' else 'silo' end,
@@ -60,6 +62,8 @@ select public.guardar_proveedor(null, '{"codigo":"PR-420","nombre":"Productor 42
 select public.guardar_proveedor(null, '{"codigo":"PA-420","nombre":"Aditivos 420"}', array[:'t_adi']::uuid[]) as prov_adi \gset
 \set tabla_sc '{"castigos":[{"rubro":"humedad","tramos":[{"desde":13,"relacion":1}],"maximo":25,"obligatorio":true},{"rubro":"impurezas","tramos":[{"desde":1,"relacion":1}],"maximo":15,"obligatorio":true},{"rubro":"danado","tramos":[{"desde":8,"relacion":0.5}],"maximo":25},{"rubro":"inmaduro","tramos":[{"desde":3,"relacion":0.5},{"desde":5,"relacion":1}],"maximo":10},{"rubro":"partido","tramos":[{"desde":15,"relacion":0.25}],"maximo":30},{"rubro":"calor","tramos":[{"desde":0.5,"relacion":1}],"maximo":5}],"lineas":[]}'
 select public.guardar_descuentos_recepcion(:'s_cas', :'tabla_sc');
+select public.guardar_descuentos_recepcion(:'s_obl',
+  '{"castigos":[{"rubro":"humedad","tramos":[{"desde":13,"relacion":1}],"obligatorio":true},{"rubro":"impurezas","tramos":[{"desde":1,"relacion":1}],"obligatorio":true},{"rubro":"danado","tramos":[{"desde":8,"relacion":0.5}],"maximo":25,"obligatorio":true}],"lineas":[]}');
 select public.guardar_descuentos_recepcion(:'s_des',
   '{"humedad_tope":18,"impurezas_tope":4,"humedad":[{"desde":13.1,"pct":1},{"desde":14.1,"pct":2.5}],"impurezas":[{"desde":1.1,"pct":0.5},{"desde":2.1,"pct":1.25}],"lineas":[]}');
 reset role;
@@ -144,9 +148,85 @@ begin
          'impurezas_pct', 1.1, 'decision', 'aceptar'));
   perform public.registrar_salida_recepcion(r, '{"tara_kg": 12000, "ticket": "S12", "confirmar_alertas": true}');
   v := v || jsonb_build_object('12_sin_tipo', r);
+  -- 13 · La misma placa tres veces: la tercera tara se aleja de la habitual (alerta «tara habitual», confirmada).
+  r := public.registrar_entrada_recepcion(base || jsonb_build_object('tipo', 'soya', 'producto_id', prueba420.id('s_bas'),
+         'silo_id', prueba420.id('silo_' || c || '_13'), 'placa', '4213-' || c || 'AA', 'bruto_kg', 38000, 'humedad_pct', 12.5,
+         'impurezas_pct', 0.8, 'decision', 'aceptar'));
+  perform public.registrar_salida_recepcion(r, '{"tara_kg": 14000, "ticket": "S13a", "confirmar_alertas": true}');
+  v := v || jsonb_build_object('13_tara_habitual_1', r);
+  r := public.registrar_entrada_recepcion(base || jsonb_build_object('tipo', 'soya', 'producto_id', prueba420.id('s_bas'),
+         'silo_id', prueba420.id('silo_' || c || '_14'), 'placa', '4213-' || c || 'AA', 'bruto_kg', 38500, 'humedad_pct', 12.8,
+         'impurezas_pct', 0.9, 'decision', 'aceptar'));
+  perform public.registrar_salida_recepcion(r, '{"tara_kg": 14100, "ticket": "S13b", "confirmar_alertas": true}');
+  v := v || jsonb_build_object('13_tara_habitual_2', r);
+  r := public.registrar_entrada_recepcion(base || jsonb_build_object('tipo', 'soya', 'producto_id', prueba420.id('s_bas'),
+         'silo_id', prueba420.id('silo_' || c || '_15'), 'placa', '4213-' || c || 'AA', 'bruto_kg', 41000, 'humedad_pct', 13.2,
+         'impurezas_pct', 1.1, 'decision', 'aceptar'));
+  perform public.registrar_salida_recepcion(r, '{"tara_kg": 18000, "ticket": "S13c", "confirmar_alertas": true}');
+  v := v || jsonb_build_object('13_tara_habitual_3', r);
   return v;
 end $$;
 grant execute on function prueba420.escenario(text) to authenticated;
+
+-- Rechazos de validación: el mensaje con que se rechaza cada entrada (o «ok» y lo guardado si se acepta).
+-- Cada intento corre en su propio bloque: un rechazo no deja nada.
+create function prueba420.intento(p jsonb) returns text language plpgsql as $$
+declare
+  r uuid;
+begin
+  r := public.registrar_entrada_recepcion(p);
+  return (select format('ok: humedad %s, impurezas %s', humedad_pct, impurezas_pct) from public.recepciones_planta where id = r);
+exception when others then
+  return sqlerrm;
+end $$;
+create function prueba420.rechazos(c text) returns jsonb language plpgsql as $$
+declare
+  base jsonb := jsonb_build_object('tipo', 'soya', 'proveedor_id', prueba420.id('prov'), 'guia', 'G-420', 'ticket', 'E-420',
+                                   'producto_id', prueba420.id('s_cas'), 'silo_id', prueba420.id('silo_' || c || '_16'),
+                                   'bruto_kg', 40000, 'humedad_pct', 12, 'impurezas_pct', 1, 'decision', 'aceptar');
+begin
+  return jsonb_build_object(
+    'humedad_4_9', prueba420.intento(base || jsonb_build_object('placa', '4291-' || c || 'AA', 'humedad_pct', 4.9)),
+    'impurezas_vacias', prueba420.intento((base - 'impurezas_pct') || jsonb_build_object('placa', '4292-' || c || 'AA')),
+    'impurezas_20_5', prueba420.intento(base || jsonb_build_object('placa', '4293-' || c || 'AA', 'impurezas_pct', 20.5)),
+    'castigo_obligatorio_falta', prueba420.intento(base || jsonb_build_object('placa', '4294-' || c || 'AA', 'producto_id', prueba420.id('s_obl'))),
+    'aceptar_con_problemas', prueba420.intento(base || jsonb_build_object('placa', '4295-' || c || 'AA', 'danado_pct', 27)),
+    'danado_100_04', prueba420.intento(base || jsonb_build_object('placa', '4296-' || c || 'AA', 'danado_pct', 100.04)),
+    'partido_menos_1', prueba420.intento(base || jsonb_build_object('placa', '4297-' || c || 'AA', 'partido_pct', -1)),
+    'humedad_30_04_redondea', prueba420.intento(base || jsonb_build_object('placa', '4298-' || c || 'AA', 'producto_id', prueba420.id('s_bas'),
+                                   'humedad_pct', 30.04, 'impurezas_pct', 20.04, 'decision', 'rechazar', 'autoriza', prueba420.id('ger'),
+                                   'motivo', 'Muestra fuera de norma'))
+  );
+end $$;
+grant execute on function prueba420.intento(jsonb), prueba420.rechazos(text) to authenticated;
+
+-- Rechazos de la tabla de castigos de la soya (y del aditivo): el mensaje de cada tabla que no se guarda.
+create function prueba420.error_tabla(p_producto uuid, p_datos jsonb) returns text language plpgsql as $$
+begin
+  perform public.guardar_descuentos_recepcion(p_producto, p_datos);
+  return 'ok';
+exception when others then
+  return sqlerrm;
+end $$;
+create function prueba420.errores_tabla() returns jsonb language plpgsql as $$
+declare
+  t jsonb := '{"castigos":[{"rubro":"humedad","tramos":[{"desde":13,"relacion":1}],"maximo":25,"obligatorio":true},{"rubro":"impurezas","tramos":[{"desde":1,"relacion":1}],"maximo":15,"obligatorio":true},{"rubro":"danado","tramos":[{"desde":8,"relacion":0.5}],"maximo":25}],"lineas":[]}';
+begin
+  return jsonb_build_object(
+    'desde_101', prueba420.error_tabla(prueba420.id('s_cas'), jsonb_set(t, '{castigos,0,tramos,0,desde}', '101')),
+    'desde_menos_1', prueba420.error_tabla(prueba420.id('s_cas'), jsonb_set(t, '{castigos,2,tramos,0,desde}', '-1')),
+    'maximo_101', prueba420.error_tabla(prueba420.id('s_cas'), jsonb_set(t, '{castigos,2,maximo}', '101')),
+    'maximo_bajo_tolerancia', prueba420.error_tabla(prueba420.id('s_cas'), jsonb_set(t, '{castigos,2,maximo}', '8')),
+    'relacion_11', prueba420.error_tabla(prueba420.id('s_cas'), jsonb_set(t, '{castigos,2,tramos,0,relacion}', '11')),
+    'tramos_desordenados', prueba420.error_tabla(prueba420.id('s_cas'), jsonb_set(t, '{castigos,2,tramos}', '[{"desde":8,"relacion":0.5},{"desde":5,"relacion":1}]')),
+    'rubro_repetido', prueba420.error_tabla(prueba420.id('s_cas'), jsonb_set(t, '{castigos,2,rubro}', '"humedad"')),
+    'sin_impurezas', prueba420.error_tabla(prueba420.id('s_cas'), jsonb_set(t, '{castigos,1,rubro}', '"partido"')),
+    'aditivo_con_castigos', prueba420.error_tabla(prueba420.id('adi'), t));
+end $$;
+grant execute on function prueba420.error_tabla(uuid, jsonb), prueba420.errores_tabla() to authenticated;
+create table prueba420.castigos_antes as
+  select producto_id, rubro, tramos::text as tramos, maximo::text as maximo, obligatorio from public.castigos_recepcion
+   where producto_id in (prueba420.id('s_cas'), prueba420.id('s_obl'));
 
 -- Lo que se compara de cada recepción: pesos, muestra, descuentos, grado, decisión, alertas (su tipo), estado y su lote.
 create function prueba420.resultado(p_id uuid) returns jsonb language sql stable as $$
@@ -176,15 +256,31 @@ $$;
 select set_config('request.jwt.claims', json_build_object('sub', :'pro', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
 select prueba420.escenario('A') as ids \gset
+select prueba420.rechazos('A') as rechazos \gset
+select prueba420.errores_tabla() as errores_tabla \gset
 reset role;
+insert into prueba420.resultados values ('A_rechazos', :'rechazos'), ('A_errores_tabla', :'errores_tabla');
 insert into prueba420.resultados
 select 'A', jsonb_object_agg(k, prueba420.resultado(v::uuid)) from jsonb_each_text(:'ids') e (k, v);
 insert into prueba420.resultados values ('A_tipos', (select jsonb_object_agg(k, (select tipo from public.recepciones_planta where id = v::uuid))
                                                      from jsonb_each_text(:'ids') e (k, v)));
 do $$
 begin
-  if (select count(*) from jsonb_object_keys((select res from prueba420.resultados where corrida = 'A'))) <> 12 then
-    raise exception 'FALLÓ: el escenario A no registró los 12 casos';
+  if (select count(*) from jsonb_object_keys((select res from prueba420.resultados where corrida = 'A'))) <> 15 then
+    raise exception 'FALLÓ: el escenario A no registró los 15 casos';
+  end if;
+  -- El escenario de verdad prueba la alerta de tara habitual y los rechazos.
+  if not ((select res from prueba420.resultados where corrida = 'A') #> '{13_tara_habitual_3,alertas}' ? 'tara_habitual')
+     or ((select res from prueba420.resultados where corrida = 'A') #> '{13_tara_habitual_2,alertas}' ? 'tara_habitual') then
+    raise exception 'FALLÓ: la tercera tara de la placa debía dar la alerta de tara habitual (y la segunda no)';
+  end if;
+  if exists (select 1 from jsonb_each_text((select res from prueba420.resultados where corrida = 'A_errores_tabla')) e (k, v) where v = 'ok') then
+    raise exception 'FALLÓ: cada tabla de castigos no válida debía rechazarse: %', (select res from prueba420.resultados where corrida = 'A_errores_tabla');
+  end if;
+  if exists (select 1 from jsonb_each_text((select res from prueba420.resultados where corrida = 'A_rechazos')) e (k, v)
+              where (k = 'humedad_30_04_redondea') <> (v like 'ok:%')) then
+    raise exception 'FALLÓ: cada rechazo de validación debía rechazarse (y 30,04 %% de humedad aceptarse como 30,0 %%): %',
+      (select res from prueba420.resultados where corrida = 'A_rechazos');
   end if;
   raise notice 'ok - escenario A registrado con las funciones de hoy';
 end $$;

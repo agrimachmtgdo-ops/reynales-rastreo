@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { formatoHora } from '@/lib/tipos';
-import { autorizaDecisionRecepcion, COLUMNA_RUBRO, esMateriaPrima, espera, estadoRecepcion, kg, NOMBRE_DECISION, NOMBRE_RUBRO, pct, RUBROS, textoGrado, textoProblemasGuardados, textoRechazo, type Recepcion } from '@/lib/recepciones';
+import { autorizaDecisionRecepcion, COLUMNA_RUBRO, esMateriaPrima, espera, estadoRecepcion, kg, NOMBRE_DECISION, NOMBRE_RUBRO, pct, placaTexto, RUBROS, textoGrado, textoProblemasGuardados, textoRechazo, type Recepcion } from '@/lib/recepciones';
 import { TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { anularRecepcion, cambiarDecision, rechazarAditivo } from '../acciones';
@@ -189,8 +189,8 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
           {rechazada ? (
             <div className="rp-resumen">
               <div className="rp-resumen-cabeza gris">
-                <small>Rechazado en la salida</small>
-                <strong>{r.placa}</strong>
+                <small>{r.pesaje === 'plataforma' ? 'Entrega rechazada' : 'Rechazado en la salida'}</small>
+                <strong>{placaTexto(r.placa)}</strong>
                 <span>{r.producto?.nombre}</span>
               </div>
               <div className="rp-resumen-neto"><small>Peso bruto (entrada)</small><strong>{kg(r.bruto_kg)}</strong></div>
@@ -203,7 +203,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
             <div className="rp-resumen">
               <div className={`rp-resumen-cabeza ${anulada ? 'gris' : 'oro'}`}>
                 <small>{anulada ? 'Entrada anulada' : 'En planta · falta la tara'}</small>
-                <strong>{r.placa}</strong>
+                <strong>{placaTexto(r.placa)}</strong>
                 <span>{r.producto?.nombre}</span>
               </div>
               <div className="rp-resumen-neto"><small>Peso bruto (entrada)</small><strong>{kg(r.bruto_kg)}</strong></div>

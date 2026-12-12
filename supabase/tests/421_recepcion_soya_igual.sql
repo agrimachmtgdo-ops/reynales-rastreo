@@ -61,15 +61,17 @@ select id as pro from prueba420.datos where clave = 'pro' \gset
 select set_config('request.jwt.claims', json_build_object('sub', :'pro', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
 select prueba420.escenario('B') as ids \gset
+select prueba420.rechazos('B') as rechazos \gset
 reset role;
+insert into prueba420.resultados values ('B_rechazos', :'rechazos');
 insert into prueba420.resultados
 select 'B', jsonb_object_agg(k, prueba420.resultado(v::uuid)) from jsonb_each_text(:'ids') e (k, v);
 insert into prueba420.resultados values ('B_tipos', (select jsonb_object_agg(k, (select tipo from public.recepciones_planta where id = v::uuid))
                                                      from jsonb_each_text(:'ids') e (k, v)));
 
 select pg_temp.verificar(
-  (select count(*) from jsonb_object_keys((select res from prueba420.resultados where corrida = 'B'))) = 12,
-  'el escenario B registró los 12 casos');
+  (select count(*) from jsonb_object_keys((select res from prueba420.resultados where corrida = 'B'))) = 15,
+  'el escenario B registró los 15 casos');
 -- Diferencias caso por caso (debe salir vacío).
 select k || ': ' || a.v::text || ' ≠ ' || b.v::text
   from jsonb_each((select res from prueba420.resultados where corrida = 'A')) a (k, v)
@@ -83,3 +85,47 @@ select pg_temp.verificar(
     = (select jsonb_object_agg(k, case v #>> '{}' when 'soya' then 'materia_prima' else v #>> '{}' end)
          from jsonb_each((select res from prueba420.resultados where corrida = 'A_tipos')) e (k, v)),
   'el tipo de cada recepción es el mismo, con «materia_prima» donde antes decía «soya»');
+
+-- Rechazos de validación: los mismos, con el mismo mensaje. El único cambio de texto, documentado, es que el
+-- rubro obligatorio de la tabla de castigos dice «este producto» en vez de «este tipo de soya».
+select k || ': «' || (a.v #>> '{}') || '» ≠ «' || (b.v #>> '{}') || '»'
+  from jsonb_each((select res from prueba420.resultados where corrida = 'A_rechazos')) a (k, v)
+  join jsonb_each((select res from prueba420.resultados where corrida = 'B_rechazos')) b (k, v) using (k)
+ where replace(a.v #>> '{}', 'este tipo de soya', 'este producto') <> b.v #>> '{}';
+select pg_temp.verificar(
+  (select jsonb_object_agg(k, replace(v, 'este tipo de soya', 'este producto'))
+     from jsonb_each_text((select res from prueba420.resultados where corrida = 'A_rechazos')) e (k, v))
+    = (select res from prueba420.resultados where corrida = 'B_rechazos'),
+  'la soya se rechaza en los mismos casos y con los mismos mensajes (humedad 4,9, impurezas vacías o 20,5, rubro obligatorio, aceptar con problemas, 100,04 y −1 %); 30,04 % de humedad sigue valiendo 30,0 %');
+
+-- La tabla de castigos de la soya se guarda igual con la función nueva: mismos tramos, máximos y redondeo,
+-- y la misma foto de versión; y se rechaza en los mismos casos, con los mismos mensajes (el del aditivo dice
+-- «materia prima» en vez de «soya (materia prima)»).
+\set tabla_sc '{"castigos":[{"rubro":"humedad","tramos":[{"desde":13,"relacion":1}],"maximo":25,"obligatorio":true},{"rubro":"impurezas","tramos":[{"desde":1,"relacion":1}],"maximo":15,"obligatorio":true},{"rubro":"danado","tramos":[{"desde":8,"relacion":0.5}],"maximo":25},{"rubro":"inmaduro","tramos":[{"desde":3,"relacion":0.5},{"desde":5,"relacion":1}],"maximo":10},{"rubro":"partido","tramos":[{"desde":15,"relacion":0.25}],"maximo":30},{"rubro":"calor","tramos":[{"desde":0.5,"relacion":1}],"maximo":5}],"lineas":[]}'
+select set_config('request.jwt.claims', json_build_object('sub', :'pro', 'role', 'authenticated')::text, false) \gset
+set role authenticated;
+select prueba420.errores_tabla() as errores_tabla \gset
+select public.guardar_descuentos_recepcion(prueba420.id('s_cas'), :'tabla_sc');
+reset role;
+insert into prueba420.resultados values ('B_errores_tabla', :'errores_tabla');
+select pg_temp.verificar(
+  not exists (
+    (select producto_id, rubro, tramos, maximo, obligatorio from prueba420.castigos_antes where producto_id = prueba420.id('s_cas'))
+    except
+    (select producto_id, rubro, tramos::text, maximo::text, obligatorio from public.castigos_recepcion where producto_id = prueba420.id('s_cas')))
+  and (select count(*) from prueba420.castigos_antes where producto_id = prueba420.id('s_cas'))
+      = (select count(*) from public.castigos_recepcion where producto_id = prueba420.id('s_cas')),
+  'guardar de nuevo la tabla de castigos de la soya da exactamente los mismos tramos y máximos (25.0 sigue siendo 25.0)');
+select pg_temp.verificar(
+  (select datos from public.descuentos_recepcion_versiones where producto_id = prueba420.id('s_cas') order by version desc limit 1)
+    = (select datos from public.descuentos_recepcion_versiones where producto_id = prueba420.id('s_cas') order by version desc offset 1 limit 1),
+  'y la nueva versión de la tabla es igual a la anterior');
+select k || ': «' || (a.v #>> '{}') || '» ≠ «' || (b.v #>> '{}') || '»'
+  from jsonb_each((select res from prueba420.resultados where corrida = 'A_errores_tabla')) a (k, v)
+  join jsonb_each((select res from prueba420.resultados where corrida = 'B_errores_tabla')) b (k, v) using (k)
+ where replace(a.v #>> '{}', 'la soya (materia prima)', 'la materia prima') <> b.v #>> '{}';
+select pg_temp.verificar(
+  (select jsonb_object_agg(k, replace(v, 'la soya (materia prima)', 'la materia prima'))
+     from jsonb_each_text((select res from prueba420.resultados where corrida = 'A_errores_tabla')) e (k, v))
+    = (select res from prueba420.resultados where corrida = 'B_errores_tabla'),
+  'la tabla de castigos de la soya se rechaza en los mismos casos y con los mismos mensajes');

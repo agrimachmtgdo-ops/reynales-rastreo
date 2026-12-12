@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { NOMBRE_RUBRO, type Rubro } from '@/lib/recepciones';
+import { esRubroFijo, NOMBRE_RUBRO, type Rubro } from '@/lib/recepciones';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { SeccionPlanta } from './secciones';
 
@@ -121,7 +121,11 @@ export async function guardarPlanta(seccion: SeccionPlanta, id: string | null, _
   const antes = seccion === 'turnos' && id
     ? (await supabase.from('turnos_plantilla').select('hora_inicio, hora_fin').eq('id', id).maybeSingle()).data as { hora_inicio: string; hora_fin: string } | null
     : null;
-  const { error } = await supabase.rpc('guardar_catalogo_planta', { p_tabla: armado.tabla, p_id: id, p_datos: armado.datos });
+  let { error } = await supabase.rpc('guardar_catalogo_planta', { p_tabla: armado.tabla, p_id: id, p_datos: armado.datos });
+  // Compatibilidad: la base de antes de la recepción configurable solo admite «soya» como recepción de materia prima.
+  if (error?.code === '23514' && armado.tabla === 'tipos_proveedor' && armado.datos.recepcion === 'materia_prima') {
+    ({ error } = await supabase.rpc('guardar_catalogo_planta', { p_tabla: armado.tabla, p_id: id, p_datos: { ...armado.datos, recepcion: 'soya' } }));
+  }
   if (error) return { ok: false, mensaje: mensaje(error, seccion) };
   revalidatePath('/catalogos/planta');
   const volver = seccion === 'etapas' ? 'lineas' : seccion === 'tipos' ? 'proveedores' : seccion;
@@ -226,6 +230,8 @@ export async function guardarDescuentos(productoId: string, _: Resultado | null,
   }
   // Tabla de castigos (soya): la base revisa todo; aquí solo lo que se puede avisar claro antes de enviar.
   for (const c of datos.castigos ?? []) {
+    // Rubros propios del producto (por ejemplo, aflatoxina en ppb): su rango lo revisa la base con el de la muestra.
+    if (!esRubroFijo(c.rubro)) continue;
     const nombre = NOMBRE_RUBRO[c.rubro as Rubro]?.toLowerCase() ?? c.rubro;
     for (const [k, t] of c.tramos.entries()) {
       if (!Number.isFinite(t.desde) || t.desde < 0 || t.desde > 100) return { ok: false, mensaje: `Revise la tolerancia o el tramo ${k + 1} de ${nombre} (0 a 100 %).` };
@@ -261,7 +267,7 @@ export async function guardarDescuentos(productoId: string, _: Resultado | null,
  * La base revisa todo (guardar_rubros_recepcion); aquí solo lo que se puede avisar claro antes de enviar.
  */
 export async function guardarRubros(productoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  let datos: { rubros: { rubro: string; nombre: string; minimo: number | null; maximo: number | null }[]; clases: { codigo: string }[]; plataforma: boolean };
+  let datos: { rubros: { rubro: string; nombre: string; minimo: number | null; maximo: number | null; maximo_aceptar?: number | null }[]; clases: { codigo: string }[]; plataforma: boolean };
   try {
     datos = JSON.parse(texto(f, 'datos') ?? '');
   } catch {
@@ -271,6 +277,9 @@ export async function guardarRubros(productoId: string, _: Resultado | null, f: 
   for (const r of datos.rubros) {
     if (!r.rubro) return { ok: false, mensaje: `«${r.nombre}»: el nombre debe empezar con una letra.` };
     if (r.minimo == null || r.maximo == null) return { ok: false, mensaje: `«${r.nombre}»: escriba el mínimo y el máximo.` };
+    if (r.maximo_aceptar != null && (r.maximo_aceptar < r.minimo || r.maximo_aceptar > r.maximo)) {
+      return { ok: false, mensaje: `«${r.nombre}»: el máximo para aceptar debe estar entre el mínimo y el máximo.` };
+    }
   }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_rubros_recepcion', { p_producto: productoId, p_datos: datos });

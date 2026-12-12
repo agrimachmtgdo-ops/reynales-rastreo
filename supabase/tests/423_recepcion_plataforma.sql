@@ -232,3 +232,131 @@ select pg_temp.verificar(
   and (select count(*) from public.pesadas_recepcion where recepcion_id = :'r1') = 3,
   'el personal ve las pesadas pero no las cambia');
 reset role;
+
+-- Revisión de especialistas · 1: una entrega en sacos rechazada (sin placa) no rompe el centro de alarmas.
+-- Antes, el título quedaba vacío (null) y alarmas_sincronizar fallaba entera: ninguna alarma ni emergencia por 24 h.
+select public.alarmas_sincronizar(true) is not null as sync_ok \gset
+select pg_temp.verificar(
+  (select titulo = 'Recepción rechazada · entrega en sacos' from public.alarmas where tipo = 'recepcion_rechazada' and ref_id = :'r5'),
+  'la entrega en sacos rechazada da su alarma («entrega en sacos» en lugar de la placa) y la sincronización termina');
+select pg_temp.verificar(
+  not exists (select 1 from public.alarmas where titulo is null),
+  'ninguna alarma queda sin título');
+
+-- Revisión de especialistas · 9: números mal escritos dan un mensaje claro (no el error de PostgreSQL).
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_entrada_recepcion(%L)', :'base_mani'::jsonb || jsonb_build_object(
+  'sacos', 2.5, 'humedad_pct', 8, 'impurezas_pct', 0.5, 'calidad', jsonb_build_object('aflatoxina', 1), 'pesadas', jsonb_build_array(jsonb_build_object('bruto_kg', 300)))))
+  = 'El número de sacos se cuenta entero (sin decimales), de 1 a 100.000.', 'los sacos con decimales se rechazan con un mensaje claro');
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_entrada_recepcion(%L)', :'base_mani'::jsonb || jsonb_build_object(
+  'sacos', 'diez', 'humedad_pct', 8, 'impurezas_pct', 0.5, 'calidad', jsonb_build_object('aflatoxina', 1), 'pesadas', jsonb_build_array(jsonb_build_object('bruto_kg', 300)))))
+  = 'El número de sacos se cuenta entero (sin decimales), de 1 a 100.000.', 'los sacos que no son número también');
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_entrada_recepcion(%L)', :'base_mani'::jsonb || jsonb_build_object(
+  'humedad_pct', 8, 'impurezas_pct', 0.5, 'calidad', jsonb_build_object('aflatoxina', 1), 'pesadas', jsonb_build_array(jsonb_build_object('bruto_kg', 300, 'sacos', 1.5)))))
+  = 'Pesada 1: los sacos se cuentan enteros (sin decimales), de 1 a 10.000.', 'los sacos de una pesada, enteros');
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_entrada_recepcion(%L)', :'base_mani'::jsonb || jsonb_build_object(
+  'humedad_pct', 8, 'impurezas_pct', 0.5, 'calidad', jsonb_build_object('aflatoxina', 1), 'pesadas', jsonb_build_array(jsonb_build_object('bruto_kg', 300), jsonb_build_object('bruto_kg', '1,2,3')))))
+  = 'Pesada 2: el peso debe ser un número en kg.', 'el peso de una pesada que no es número');
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_entrada_recepcion(%L)', :'base_mani'::jsonb || jsonb_build_object(
+  'humedad_pct', 8, 'impurezas_pct', 0.5, 'calidad', jsonb_build_object('aflatoxina', 1), 'pesadas', jsonb_build_array(jsonb_build_object('bruto_kg', 300, 'tara_kg', 'x')))))
+  = 'Pesada 1: la tara debe ser un número en kg.', 'la tara de una pesada que no es número');
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_entrada_recepcion(%L)', jsonb_build_object('proveedor_id', :'prov', 'producto_id', :'mani',
+  'silo_id', :'silo', 'placa', '423NUM', 'guia', 'G', 'ticket', 'T', 'bruto_kg', '30.000 kg', 'humedad_pct', 8, 'impurezas_pct', 0.5,
+  'calidad', jsonb_build_object('aflatoxina', 1), 'decision', 'aceptar')))
+  = 'El peso bruto debe estar entre 1.000 y 75.000 kg.', 'el bruto del camión que no es número');
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_entrada_recepcion(%L)', :'base_mani'::jsonb || jsonb_build_object(
+  'humedad_pct', 8, 'impurezas_pct', 0.5, 'calidad', jsonb_build_object('aflatoxina', 'alta'), 'pesadas', jsonb_build_array(jsonb_build_object('bruto_kg', 300)))))
+  = '«Aflatoxina» de la muestra debe ser un número.', 'un rubro que no es número');
+reset role;
+
+-- Revisión de especialistas · 13: las clases C-1, C-2 y C-3 de una familia de productos terminados no son de recepción.
+insert into public.productos (nombre, codigo, tipo_material) values ('Soya terminada 423', 'T-423S', 'terminado') returning id as term \gset
+insert into public.clases_producto (producto_id, codigo) values (:'term', 'C-1') returning id as c_term \gset
+insert into public.productos (nombre, codigo, tipo_material, prefijo_lote, producto_base_id) values ('Soya base 423', 'S-423B', 'materia_prima', 'SB', :'term') returning id as soya_b \gset
+insert into public.silos (codigo, nombre, tipo, capacidad_kg) values ('S423-4', 'Silo 423 soya', 'silo', 900000) returning id as silo_soya \gset
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_entrada_recepcion(%L)', jsonb_build_object('proveedor_id', :'prov', 'producto_id', :'soya_b',
+  'silo_id', :'silo_soya', 'placa', '423CLS', 'guia', 'G', 'ticket', 'T', 'bruto_kg', 30000, 'humedad_pct', 12, 'impurezas_pct', 1,
+  'clase_id', :'c_term', 'decision', 'aceptar')))
+  = 'Elija una clase o calibre de Soya base 423.', 'una clase de un producto terminado no se acepta en la recepción');
+reset role;
+
+-- Revisión de especialistas · 2: un rubro con «máximo para aceptar» decide (no solo avisa).
+\set rubros_max '{"rubros":[{"rubro":"humedad","nombre":"Humedad","minimo":4,"maximo":20,"obligatorio":true,"tope_alerta":9},{"rubro":"impurezas","nombre":"Impurezas","minimo":0,"maximo":20,"obligatorio":true},{"rubro":"aflatoxina","nombre":"Aflatoxina","unidad":"ppb","minimo":0,"maximo":500,"obligatorio":true,"tope_alerta":10,"maximo_aceptar":20}],"clases":[{"codigo":"38/42","nombre":"Calibre 38/42"},{"codigo":"40/50"}]}'
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_rubros_recepcion(%L, %L)', :'mani',
+  replace(:'rubros_max', '"maximo_aceptar":20', '"maximo_aceptar":900'))) = '«Aflatoxina»: el máximo para aceptar debe estar entre el mínimo y el máximo.',
+  'el máximo para aceptar cae dentro del rango del rubro');
+select public.guardar_rubros_recepcion(:'mani', :'rubros_max');
+select pg_temp.verificar(
+  (select maximo_aceptar = 20 from public.rubros_de_recepcion(array[:'mani']::uuid[]) where rubro = 'aflatoxina'),
+  'el máximo para aceptar queda guardado');
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_entrada_recepcion(%L)', :'base_mani'::jsonb || jsonb_build_object(
+  'humedad_pct', 8, 'impurezas_pct', 0.5, 'calidad', jsonb_build_object('aflatoxina', 35), 'pesadas', jsonb_build_array(jsonb_build_object('bruto_kg', 300)))))
+  = 'No se puede aceptar sin condición: aflatoxina sobre su máximo. Elija «Aceptar con condición» o «Rechazar».',
+  'un maní con aflatoxina sobre el máximo no se puede «aceptar»');
+select public.registrar_entrada_recepcion(:'base_mani'::jsonb || jsonb_build_object(
+  'decision', 'condicion', 'autoriza', :'ger', 'motivo', 'Se separa para otro uso', 'humedad_pct', 8, 'impurezas_pct', 0.5,
+  'calidad', jsonb_build_object('aflatoxina', 35), 'pesadas', jsonb_build_array(jsonb_build_object('bruto_kg', 300)))) as r8 \gset
+select public.registrar_entrada_recepcion(:'base_mani'::jsonb || jsonb_build_object(
+  'humedad_pct', 8, 'impurezas_pct', 0.5, 'calidad', jsonb_build_object('aflatoxina', 20), 'pesadas', jsonb_build_array(jsonb_build_object('bruto_kg', 300)))) as r9 \gset
+select public.registrar_entrada_recepcion(jsonb_build_object('proveedor_id', :'prov', 'producto_id', :'mani', 'silo_id', :'silo',
+  'placa', '423MAX', 'guia', 'G-423M', 'ticket', 'T-423M', 'bruto_kg', 30000, 'humedad_pct', 8, 'impurezas_pct', 0.5,
+  'calidad', jsonb_build_object('aflatoxina', 40), 'decision', 'condicion', 'autoriza', :'ger', 'motivo', 'Con descuento acordado')) as r10 \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.cambiar_decision_recepcion(%L, %L, %L)', :'r10', 'aceptar', 'Se acepta igual'))
+  like 'No se puede aceptar sin condición%', 'tampoco se cambia a «aceptar» con el camión en planta');
+reset role;
+select pg_temp.verificar(
+  (select decision = 'condicion' and problemas @> '[{"tipo": "maximo", "rubro": "aflatoxina"}]' from public.recepciones_planta where id = :'r8')
+  and (select decision = 'aceptada' and problemas = '[]' from public.recepciones_planta where id = :'r9'),
+  'con condición sí entra (y guarda el problema); justo en el máximo se acepta');
+select public.alarmas_sincronizar(true) is not null as sync_ok \gset
+select pg_temp.verificar(
+  (select titulo = 'Recepción fuera de norma · 423MAX' and detalle like '%aflatoxina sobre el máximo%'
+     from public.alarmas where tipo = 'recepcion_fuera_norma' and ref_id = :'r10'),
+  'el camión en planta con aflatoxina sobre el máximo da la alarma de recepción fuera de norma');
+
+-- Revisión de especialistas · 2: la tabla de castigos acepta los rubros propios del producto, dentro de su rango.
+\set castigos_mani '{"castigos":[{"rubro":"humedad","tramos":[{"desde":9,"relacion":1}],"maximo":14,"obligatorio":true},{"rubro":"impurezas","tramos":[{"desde":1,"relacion":1}],"obligatorio":true},{"rubro":"aflatoxina","tramos":[{"desde":4.0005,"relacion":0.1}],"maximo":15,"obligatorio":true}],"lineas":[]}'
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_descuentos_recepcion(%L, %L)', :'mani',
+  replace(:'castigos_mani', '"desde":4.0005', '"desde":600'))) = 'La tolerancia o tramo de Aflatoxina va de 0 a 500 ppb.',
+  'el tramo de un rubro propio va dentro de su rango');
+select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_descuentos_recepcion(%L, %L)', :'mani',
+  replace(:'castigos_mani', '"maximo":15,', '"maximo":600,'))) = 'El máximo de Aflatoxina debe ser mayor que su tolerancia y hasta 500 ppb.',
+  'el máximo de un rubro propio va dentro de su rango');
+select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_descuentos_recepcion(%L, %L)', :'mani',
+  replace(:'castigos_mani', '"rubro":"aflatoxina"', '"rubro":"proteina"'))) = 'El rubro «proteina» no está en la muestra del producto: agréguelo primero en «Editar muestra».',
+  'un rubro que no está en la muestra no entra a la tabla de castigos');
+select public.guardar_descuentos_recepcion(:'mani', :'castigos_mani');
+select pg_temp.verificar(
+  (select tramos = '[{"desde": 4.001, "relacion": 0.100}]' and maximo = 15 from public.castigos_recepcion where producto_id = :'mani' and rubro = 'aflatoxina'),
+  'el castigo de la aflatoxina queda guardado (redondeado a 3 decimales)');
+select public.registrar_entrada_recepcion(jsonb_build_object('proveedor_id', :'prov', 'producto_id', :'mani', 'silo_id', :'silo',
+  'placa', '423CAS', 'guia', 'G-423C', 'ticket', 'T-423C', 'bruto_kg', 30000, 'humedad_pct', 8, 'impurezas_pct', 0.5,
+  'calidad', jsonb_build_object('aflatoxina', 14.001), 'decision', 'aceptar')) as r11 \gset
+select public.registrar_salida_recepcion(:'r11', '{"tara_kg": 12000, "ticket": "T-423CS", "confirmar_alertas": true}') is not null as s11 \gset
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_entrada_recepcion(%L)', jsonb_build_object('proveedor_id', :'prov', 'producto_id', :'mani', 'silo_id', :'silo',
+  'placa', '423CAT', 'guia', 'G-423C', 'ticket', 'T-423C', 'bruto_kg', 30000, 'humedad_pct', 8, 'impurezas_pct', 0.5,
+  'calidad', jsonb_build_object('aflatoxina', 16), 'decision', 'aceptar')))
+  like 'No se puede aceptar sin condición: aflatoxina sobre su máximo%', 'sobre el máximo de la tabla de castigos tampoco se acepta');
+select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_rubros_recepcion(%L, %L)', :'mani',
+  '{"rubros":[{"rubro":"humedad","nombre":"Humedad","minimo":4,"maximo":20,"obligatorio":true},{"rubro":"impurezas","nombre":"Impurezas","minimo":0,"maximo":20,"obligatorio":true}],"clases":[]}'))
+  = 'El rubro «aflatoxina» tiene castigos en la tabla del producto: quítelo primero de la tabla de castigos (Editar castigos).',
+  'un rubro con castigos no se quita de la muestra');
+select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_rubros_recepcion(%L, %L)', :'mani',
+  replace(:'rubros_max', '"minimo":0,"maximo":500', '"minimo":0,"maximo":10'))) = '«Aflatoxina»: el máximo para aceptar debe estar entre el mínimo y el máximo.',
+  'achicar el rango no deja el máximo para aceptar afuera');
+select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_rubros_recepcion(%L, %L)', :'mani',
+  replace(replace(:'rubros_max', '"minimo":0,"maximo":500', '"minimo":0,"maximo":12'), '"maximo_aceptar":20', '"maximo_aceptar":12')))
+  = '«Aflatoxina»: la tabla de castigos usa valores fuera del rango nuevo. Corrija primero la tabla de castigos.',
+  'achicar el rango no deja la tabla de castigos afuera');
+reset role;
+select pg_temp.verificar(
+  (select estado = 'cerrada' and grado < 100 and (castigos ->> 'aflatoxina')::numeric > 0 and decision = 'aceptada'
+     from public.recepciones_planta where id = :'r11'),
+  'la aflatoxina castiga el grado según la tabla del producto');

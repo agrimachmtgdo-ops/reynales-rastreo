@@ -9,7 +9,7 @@
  *  - Rechazos y aceptados con condición: % de camiones cerrados (recibidos + rechazados).
  *  - Ranking de proveedores por peso líquido. Solo kg (sin Bs).
  */
-import { esMateriaPrima, NOMBRE_RUBRO, RUBROS, type Recepcion, type Rubro } from './recepciones';
+import { esMateriaPrima, esPlataforma, NOMBRE_RUBRO, placaTexto, RUBROS, type Recepcion, type Rubro } from './recepciones';
 
 // ---------------------------------------------------------------------------
 // Filtros comunes (en la URL)
@@ -394,9 +394,12 @@ export function condicionesYRechazos(filas: RecepcionReporte[]) {
 // ---------------------------------------------------------------------------
 export const ESPERA_LARGA_MIN = 120;
 
-/** Minutos entre la pesada de entrada y la de salida (null si falta una o está anulada). */
+/**
+ * Minutos entre la pesada de entrada y la de salida (null si falta una o está anulada). Una entrega en sacos
+ * (báscula de plataforma) se registra y se cierra en un paso: no es un camión que espera, no cuenta (null).
+ */
 export function minutosEnPlanta(r: Recepcion): number | null {
-  if (r.anulada_en || !r.entrada_en || !r.salida_en) return null;
+  if (r.anulada_en || esPlataforma(r) || !r.entrada_en || !r.salida_en) return null;
   const m = (Date.parse(r.salida_en) - Date.parse(r.entrada_en)) / 60_000;
   return Number.isFinite(m) && m >= 0 ? m : null;
 }
@@ -429,11 +432,14 @@ export function tiempos(filas: Recepcion[]) {
   };
 }
 
-/** Camiones por hora de llegada (entrada en la báscula, hora de Bolivia), de la primera a la última hora con llegadas. */
+/**
+ * Camiones por hora de llegada (entrada en la báscula, hora de Bolivia), de la primera a la última hora con llegadas.
+ * Las entregas en sacos (báscula de plataforma) no son camiones: no cuentan.
+ */
 export function porHoraLlegada(filas: Recepcion[]): { hora: number; camiones: number }[] {
   const cuenta = new Map<number, number>();
   for (const r of filas) {
-    if (r.anulada_en) continue;
+    if (r.anulada_en || esPlataforma(r)) continue;
     const iso = r.entrada_en ?? r.fecha;
     const h = new Date(Date.parse(iso) - 4 * 3_600_000).getUTCHours();
     cuenta.set(h, (cuenta.get(h) ?? 0) + 1);
@@ -451,7 +457,7 @@ export interface EventoControl { fecha: string; tipo: 'anulada' | 'tara' | 'espe
 export function registroControl(filas: RecepcionReporte[]): EventoControl[] {
   const out: EventoControl[] = [];
   for (const r of filas) {
-    const camion = `${r.placa} · ${r.proveedor?.nombre ?? '—'}`;
+    const camion = `${placaTexto(r.placa)} · ${r.proveedor?.nombre ?? '—'}`;
     if (r.anulada_en) out.push({ id: `${r.id}-a`, fecha: r.anulada_en, tipo: 'anulada', camion, detalle: r.motivo_anulacion ?? 'Sin motivo', responsable: r.anulo?.nombre ?? null });
     for (const a of alertasTara(r)) out.push({ id: `${r.id}-t-${a.tipo}`, fecha: r.salida_en ?? r.fecha, tipo: 'tara', camion, detalle: a.texto, responsable: r.salio?.nombre ?? null });
     const m = minutosEnPlanta(r);

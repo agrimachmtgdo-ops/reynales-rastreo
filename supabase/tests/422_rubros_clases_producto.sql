@@ -108,6 +108,19 @@ select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_rubros_r
   = '«Aflatoxina»: el tope de alerta debe estar entre el mínimo y el máximo.', 'el tope de alerta cae dentro del rango');
 select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_rubros_recepcion(%L, %L)', :'mani', '{"rubros":[{"rubro":"humedad","nombre":"Humedad","minimo":5,"maximo":30}],"clases":[{"codigo":"c-1"},{"codigo":"C-1"}]}'))
   = 'La clase «C-1» está dos veces.', 'una clase no se repite (sin importar mayúsculas)');
+-- Revisión de especialistas · 7: en materia prima la humedad no se quita ni queda opcional (la usa el balance de planta).
+select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_rubros_recepcion(%L, %L)', :'mani', '{"rubros":[{"rubro":"impurezas","nombre":"Impurezas","minimo":0,"maximo":20,"obligatorio":true}],"clases":[]}'))
+  = 'La humedad es obligatoria en la materia prima: no se puede quitar de la muestra (la usa el balance de planta).', 'la humedad no se quita de la materia prima');
+select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_rubros_recepcion(%L, %L)', :'mani', '{"rubros":[{"rubro":"humedad","nombre":"Humedad","minimo":4,"maximo":20,"obligatorio":false}],"clases":[]}'))
+  = 'La humedad es obligatoria en la materia prima: no se puede dejar opcional (la usa el balance de planta).', 'la humedad no queda opcional en la materia prima');
+select pg_temp.verificar(
+  (select array_agg(rubro || ':' || obligatorio order by orden) from public.rubros_recepcion where producto_id = :'mani')
+    = array['humedad:true', 'impurezas:true', 'aflatoxina:true'],
+  'y un intento rechazado no cambia nada');
+-- Revisión de especialistas · 12: un tope de la tabla de descuentos fuera del rango de la muestra da un mensaje claro.
+select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_descuentos_recepcion(%L, %L)', :'mani', '{"humedad_tope":25,"humedad":[],"impurezas":[],"lineas":[]}'))
+  = 'El tope de alerta de la humedad (25 %) queda fuera del rango de la muestra de Maní 422 (4 a 20 %). Elija un tope dentro de ese rango o cambie el rango en Materias primas → «Editar muestra».',
+  'el tope de humedad fuera del rango de la muestra se explica (no sale el error del control de la tabla)');
 reset role;
 
 -- El tope que se edita en la tabla de descuentos queda igual en los rubros (y al revés).
@@ -145,14 +158,27 @@ reset role;
 select pg_temp.verificar(
   (select bool_and(prosecdef and proconfig @> array['search_path=public'])
      from pg_proc where proname in ('rubros_de_recepcion', 'muestra_recepcion', 'guardar_rubros_recepcion',
-                                    'registrar_entrada_recepcion', 'registrar_salida_recepcion', 'trg_productos_tope_rubros')
+                                    'registrar_entrada_recepcion', 'registrar_salida_recepcion', 'trg_productos_tope_rubros',
+                                    'sobre_maximo_recepcion', 'guardar_descuentos_recepcion')
                     and pronamespace = 'public'::regnamespace),
   'las funciones nuevas o cambiadas son SECURITY DEFINER con search_path fijo');
 select pg_temp.verificar(
   (select bool_and(proconfig @> array['search_path=public']) from pg_proc
-    where proname in ('tipo_recepcion_normal', 'rubros_por_omision') and pronamespace = 'public'::regnamespace),
+    where proname in ('tipo_recepcion_normal', 'rubros_por_omision', 'numero_recepcion', 'entero_recepcion') and pronamespace = 'public'::regnamespace),
   'las funciones puras (sin tablas) también fijan su search_path');
 select pg_temp.verificar(
   (select bool_and(relrowsecurity) from pg_class where oid in ('public.tipos_recepcion'::regclass, 'public.rubros_recepcion'::regclass,
                                                                'public.clases_producto'::regclass, 'public.pesadas_recepcion'::regclass)),
   'las tablas nuevas tienen seguridad por filas');
+select pg_temp.verificar(
+  not has_function_privilege('authenticated', 'public.sobre_maximo_recepcion(public.recepciones_planta)', 'execute')
+  and not has_function_privilege('authenticated', 'public.numero_recepcion(text,text)', 'execute')
+  and not has_function_privilege('anon', 'public.entero_recepcion(text,text)', 'execute'),
+  'las ayudas internas no se llaman desde fuera');
+select pg_temp.verificar(
+  not has_table_privilege('authenticated', 'public.rubros_recepcion', 'truncate')
+  and not has_table_privilege('authenticated', 'public.clases_producto', 'truncate')
+  and not has_table_privilege('authenticated', 'public.pesadas_recepcion', 'truncate')
+  and not has_table_privilege('authenticated', 'public.tipos_recepcion', 'truncate')
+  and not has_table_privilege('anon', 'public.pesadas_recepcion', 'truncate'),
+  'nadie del panel puede vaciar (truncate) las tablas nuevas');

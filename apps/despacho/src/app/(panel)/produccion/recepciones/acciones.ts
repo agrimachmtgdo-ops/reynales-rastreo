@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerKg } from '@/lib/pesos';
 import {
-  armarRubros, errorRubro, esMateriaPrima, esRubroFijo, limitesRecepcion, rubrosPorOmision, totalPesadas,
+  armarRubros, errorRubro, esMateriaPrima, esRubroFijo, leerSacos, limitesRecepcion, rubrosPorOmision, totalPesadas,
   type Pesada, type RubroRecepcion, type TipoRecepcion,
 } from '@/lib/recepciones';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
@@ -54,16 +54,16 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
     try {
       const crudo = JSON.parse(texto(f, 'pesadas') ?? '[]') as { bruto?: string; tara?: string; sacos?: string }[];
       pesadas = crudo.map((x) => ({ bruto: x.bruto?.trim() ? leerKg(x.bruto) : null, tara: x.tara?.trim() ? leerKg(x.tara) : null,
-        sacos: x.sacos?.trim() ? Number(x.sacos.trim()) : null }));
+        sacos: leerSacos(x.sacos) }));
     } catch {
       return { ok: false, mensaje: 'No se pudieron leer las pesadas. Recargue la página.' };
     }
     const tot = totalPesadas(pesadas);
     if (tot.error) return falta('pesada_0', tot.error);
   }
-  const sacosTxt = texto(f, 'sacos');
-  const sacos = sacosTxt ? Number(sacosTxt.replace(/\./g, '')) : null;
-  if (sacos !== null && (!Number.isInteger(sacos) || sacos < 1 || sacos > 100000)) return falta('sacos', 'El número de sacos va de 1 a 100.000.');
+  // «1.000» son mil sacos, en el total y en cada pesada (punto de miles); con decimales no vale.
+  const sacos = leerSacos(texto(f, 'sacos'));
+  if (sacos !== null && (!Number.isInteger(sacos) || sacos < 1 || sacos > 100000)) return falta('sacos', 'El número de sacos se cuenta entero (sin decimales), de 1 a 100.000.');
 
   // Muestra: rubros del producto elegido (la pantalla manda su lista; la base vuelve a revisar todo).
   let rubros: RubroRecepcion[];
@@ -97,7 +97,9 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('registrar_entrada_recepcion', {
     p_datos: {
-      uid: texto(f, 'uid'), tipo, proveedor_id: texto(f, 'proveedor_id'), producto_id: texto(f, 'producto_id'),
+      // Materia prima: el tipo no se manda (la base nueva lo saca del producto; la anterior usaba «soya» por omisión),
+      // así este panel funciona con la base antes y después de la migración 20271003000100.
+      uid: texto(f, 'uid'), ...(mp ? {} : { tipo }), proveedor_id: texto(f, 'proveedor_id'), producto_id: texto(f, 'producto_id'),
       guia: texto(f, 'guia'), placa: texto(f, 'placa'), chofer: texto(f, 'chofer'), ticket: texto(f, 'ticket'),
       ...fijos, silo_id: decision === 'rechazar' ? null : texto(f, 'silo_id'), observaciones: texto(f, 'observaciones'),
       ...(plataforma

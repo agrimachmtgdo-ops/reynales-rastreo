@@ -33,7 +33,8 @@ export interface Recepcion {
   proveedor_id: string;
   producto_id: string;
   guia: string | null;
-  placa: string;
+  /** Vacía en una entrega en sacos (báscula de plataforma) sin vehículo: use placaTexto() para mostrarla. */
+  placa: string | null;
   chofer: string | null;
   /** en_planta = pesó la entrada y espera la tara (sin neto ni lote); cerrada = con tara, neto y lote. */
   estado?: 'en_planta' | 'cerrada' | 'rechazada';
@@ -93,6 +94,22 @@ export function estadoRecepcion(r: Pick<Recepcion, 'tipo' | 'anulada_en' | 'lote
     return { texto: 'Liberado', clase: 'verde' };
   }
   return { texto: 'Disponible', clase: 'verde' };
+}
+
+/** La placa para mostrar: «Entrega en sacos» cuando la entrega de plataforma vino sin vehículo (nunca «null»). */
+export const placaTexto = (placa: string | null | undefined) => (placa && placa.trim() ? placa : 'Entrega en sacos');
+/** Una entrega en sacos (báscula de plataforma): no es un camión, no cuenta en esperas ni en la tara habitual. */
+export const esPlataforma = (r: { pesaje?: string | null }) => r.pesaje === 'plataforma';
+
+/**
+ * Número de sacos escrito por el operador: «1.000» es mil (punto de miles, como en el total), «25» es 25.
+ * Vacío → null; lo que no es un número entero → NaN (la pantalla y la base lo rechazan con su mensaje).
+ */
+export function leerSacos(texto: string | null | undefined): number | null {
+  const t = (texto ?? '').trim().replace(/\s+/g, '');
+  if (t === '') return null;
+  const n = /^\d{1,3}(\.\d{3})+$/.test(t) ? Number(t.replace(/\./g, '')) : /^\d+$/.test(t) ? Number(t) : NaN;
+  return Number.isInteger(n) ? n : NaN;
 }
 
 /** «Soya en grano industria · Proveedor» (el tipo de producto que llegó y quién lo trajo). */
@@ -382,7 +399,8 @@ export function problemasMuestra(g: Grado | null, insectos: boolean | null | und
 export function textoProblemasGuardados(problemas: Recepcion['problemas']): string[] {
   return (problemas ?? []).map((p) => p.tipo === 'insectos' ? 'insectos vivos'
     : p.tipo === 'olor' ? `olor ${p.olor === 'moho' ? 'a moho' : 'anormal'}`
-    : p.rubro && p.rubro in NOMBRE_RUBRO ? `${NOMBRE_RUBRO[p.rubro as keyof typeof NOMBRE_RUBRO]} sobre su máximo` : 'muestra con problemas');
+    : p.rubro && p.rubro in NOMBRE_RUBRO ? `${NOMBRE_RUBRO[p.rubro as keyof typeof NOMBRE_RUBRO]} sobre su máximo`
+    : p.rubro ? `${p.rubro.replace(/_/g, ' ')} sobre su máximo` : 'muestra con problemas');
 }
 
 /**
@@ -460,6 +478,8 @@ export function faltaParaDescargar(d: { decision: DecisionCamion; autoriza: stri
 // ---------------------------------------------------------------------------
 export interface RubroRecepcion {
   rubro: string; nombre: string; unidad: string; minimo: number; maximo: number; obligatorio: boolean; tope_alerta: number | null; orden: number;
+  /** Máximo para aceptar: sobre él solo «Aceptar con condición» o «Rechazar» (la base lo exige). Vacío = solo el tope avisa. */
+  maximo_aceptar?: number | null;
 }
 export interface ClaseProducto { id: string; codigo: string; nombre: string | null; regla: string | null }
 
@@ -489,6 +509,7 @@ export function armarRubros(filas: Partial<RubroRecepcion>[] | null | undefined,
     rubro: String(f.rubro), nombre: String(f.nombre ?? f.rubro), unidad: String(f.unidad ?? '%'),
     minimo: Number(f.minimo ?? 0), maximo: Number(f.maximo ?? 100), obligatorio: !!f.obligatorio,
     tope_alerta: f.tope_alerta == null ? null : Number(f.tope_alerta), orden: Number(f.orden ?? k + 1),
+    maximo_aceptar: f.maximo_aceptar == null ? null : Number(f.maximo_aceptar),
   }));
   return lista.length ? lista.sort((a, b) => a.orden - b.orden || a.rubro.localeCompare(b.rubro)) : rubrosPorOmision(tipo, humedadTope, impurezasTope);
 }
@@ -504,8 +525,50 @@ export function errorRubro(r: RubroRecepcion, valor: number | null): string | nu
     : r.rubro === 'impurezas' ? `Las impurezas van de ${nb(r.minimo)} a ${nb(r.maximo)} %.`
     : `${r.nombre} va de ${nb(r.minimo)} a ${nb(r.maximo)} ${r.unidad}.`;
   if (valor == null) return r.obligatorio ? (r.rubro === 'humedad' || r.rubro === 'impurezas' ? rango : `Escriba ${r.nombre.toLowerCase()} de la muestra.`) : null;
-  if (!Number.isFinite(valor) || valor < r.minimo || valor > r.maximo) return rango;
+  // Como la base: humedad e impurezas se redondean a un decimal antes de revisar (30,04 % vale como 30,0 %);
+  // los demás rubros se revisan con lo escrito (100,04 no vale).
+  const v = r.rubro === 'humedad' || r.rubro === 'impurezas' ? Math.round(valor * 10) / 10 : valor;
+  if (!Number.isFinite(v) || v < r.minimo || v > r.maximo) return rango;
   return null;
+}
+
+/** «Aflatoxina sobre su máximo»: sobre el máximo para aceptar del rubro solo vale con condición o rechazo (como la base). */
+export function sobreMaximoAceptar(r: RubroRecepcion, valor: number | null): string | null {
+  if (r.maximo_aceptar == null || valor == null || !(valor > r.maximo_aceptar)) return null;
+  return `${r.nombre} sobre su máximo`;
+}
+
+/** Problemas de los rubros propios (sin columna) y de los máximos para aceptar, sin repetir los de la tabla de castigos. */
+export function problemasRubros(rubros: RubroRecepcion[], valor: (rubro: string) => number | null,
+  propios: CastigoPropio[], yaSobreMaximo: readonly string[]): string[] {
+  const out: string[] = [];
+  const vistos = new Set<string>(yaSobreMaximo);
+  for (const c of propios) {
+    const v = valor(c.rubro);
+    if (c.maximo != null && v != null && v > c.maximo && !vistos.has(c.rubro)) { out.push(`${c.nombre} sobre su máximo`); vistos.add(c.rubro); }
+  }
+  for (const r of rubros) {
+    if (!vistos.has(r.rubro) && sobreMaximoAceptar(r, valor(r.rubro))) { out.push(`${r.nombre} sobre su máximo`); vistos.add(r.rubro); }
+  }
+  return out;
+}
+
+/**
+ * Castigo de un rubro propio del producto (por ejemplo, aflatoxina en ppb): la tabla de castigos de la base admite
+ * los rubros de la muestra del producto, con su unidad y su rango.
+ */
+export interface CastigoPropio { rubro: string; nombre: string; unidad: string; tramos: Tramo[]; maximo: number | null; obligatorio: boolean }
+
+/** Filas de castigos_recepcion → los castigos de rubros propios (los que no son de los 8 de siempre), con su nombre. */
+export function armarCastigosPropios(filas: { rubro: string; tramos: unknown; maximo: number | null; obligatorio: boolean }[] | null | undefined,
+  rubros: RubroRecepcion[]): CastigoPropio[] {
+  return (filas ?? []).filter((f) => !esRubroFijo(f.rubro)).map((f) => {
+    const rb = rubros.find((r) => r.rubro === f.rubro);
+    const tramos = (Array.isArray(f.tramos) ? f.tramos : []) as { desde: number; relacion: number }[];
+    return { rubro: f.rubro, nombre: rb?.nombre ?? f.rubro.replace(/_/g, ' '), unidad: rb?.unidad ?? '',
+      tramos: tramos.map((t) => ({ desde: Number(t.desde), relacion: Number(t.relacion) })).sort((a, b) => a.desde - b.desde),
+      maximo: f.maximo == null ? null : Number(f.maximo), obligatorio: !!f.obligatorio };
+  }).sort((a, b) => (rubros.findIndex((r) => r.rubro === a.rubro) - rubros.findIndex((r) => r.rubro === b.rubro)) || a.rubro.localeCompare(b.rubro));
 }
 
 /** «Aflatoxina sobre su tope de 20 ppb»: solo aviso en pantalla (como el tope de humedad), no impide aceptar. */
@@ -528,7 +591,8 @@ export function totalPesadas(pesadas: Pesada[]): { bruto: number; tara: number; 
     const t = p.tara == null ? 0 : Math.round(p.tara * 10) / 10;
     if (!error && (b == null || !Number.isFinite(b) || b <= 0 || b > BRUTO_MAX_RECEPCION)) error = `Pesada ${k + 1}: escriba el peso (mayor que 0 y hasta 75.000 kg).`;
     else if (!error && (!Number.isFinite(t) || t < 0 || t >= (b ?? 0))) error = `Pesada ${k + 1}: la tara (envase o tarima) no puede ser negativa ni igual o mayor que el peso.`;
-    else if (!error && p.sacos != null && (!Number.isInteger(p.sacos) || p.sacos < 1 || p.sacos > 10000)) error = `Pesada ${k + 1}: los sacos van de 1 a 10.000.`;
+    else if (!error && p.sacos != null && !Number.isInteger(p.sacos)) error = `Pesada ${k + 1}: los sacos se cuentan enteros (sin decimales), de 1 a 10.000.`;
+    else if (!error && p.sacos != null && (p.sacos < 1 || p.sacos > 10000)) error = `Pesada ${k + 1}: los sacos van de 1 a 10.000.`;
     bruto += b != null && Number.isFinite(b) ? b : 0;
     tara += Number.isFinite(t) ? t : 0;
     if (p.sacos != null && Number.isFinite(p.sacos)) sacos = (sacos ?? 0) + p.sacos;

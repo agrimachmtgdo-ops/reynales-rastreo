@@ -4,6 +4,11 @@
 -- Se detiene sin cambiar nada si ya hay recepciones que solo existen con la versión nueva (en sacos o báscula
 -- de plataforma, con clase o calibre, con rubros nuevos, sin humedad o sin impurezas): revertir perdería esos datos.
 -- Los rubros y clases configurados se pierden (los topes de humedad e impurezas quedan en el producto, como antes).
+-- Todo en una transacción, con las tablas bloqueadas contra escrituras: nadie registra una recepción (o cambia
+-- la tabla de castigos) entre la revisión y el cambio; si algo falla, no queda nada a medias.
+begin;
+lock table public.recepciones_planta, public.castigos_recepcion, public.tipos_proveedor in share row exclusive mode;
+
 do $$
 declare
   n integer;
@@ -17,6 +22,13 @@ begin
   end if;
   if exists (select 1 from public.tipos_proveedor where recepcion not in ('materia_prima', 'aditivo', 'otro')) then
     raise exception 'No se revierte: hay tipos de proveedor con un tipo de recepción nuevo.';
+  end if;
+  -- La tabla de castigos vuelve a admitir solo los 8 rubros de siempre, con el máximo de 0 a 100 y un decimal.
+  select count(*) into n from public.castigos_recepcion
+   where rubro not in ('humedad', 'impurezas', 'danado', 'inmaduro', 'partido', 'calor', 'otros_colores', 'enfermedades')
+      or maximo > 100 or maximo <> round(maximo, 1);
+  if n > 0 then
+    raise exception 'No se revierte: hay % castigos con rubros propios de un producto (por ejemplo, aflatoxina). Revertir perdería esa tabla.', n;
   end if;
 end $$;
 
@@ -1003,6 +1015,152 @@ drop function if exists public.rubros_por_omision(text, numeric, numeric);
 drop trigger if exists productos_tope_rubros on public.productos;
 drop function if exists public.trg_productos_tope_rubros();
 drop function if exists public.tipo_recepcion_normal(text);
+drop function if exists public.sobre_maximo_recepcion(public.recepciones_planta);
+drop function if exists public.numero_recepcion(text, text);
+drop function if exists public.entero_recepcion(text, text);
+
+-- Tabla de castigos: solo los 8 rubros de siempre y su función de guardar anterior (20270515000100).
+alter table public.castigos_recepcion drop constraint castigos_recepcion_maximo_check;
+alter table public.castigos_recepcion alter column maximo type numeric(4,1);
+alter table public.castigos_recepcion add constraint castigos_recepcion_maximo_check check (maximo is null or maximo between 0 and 100);
+alter table public.castigos_recepcion drop constraint castigos_recepcion_rubro_check;
+alter table public.castigos_recepcion add constraint castigos_recepcion_rubro_check
+  check (rubro in ('humedad', 'impurezas', 'danado', 'inmaduro', 'partido', 'calor', 'otros_colores', 'enfermedades'));
+create or replace function public.guardar_descuentos_recepcion(p_producto uuid, p_datos jsonb)
+returns void language plpgsql security definer
+set search_path = public as $$
+declare
+  p record;
+  f text;
+  r jsonb;
+  t jsonb;
+  v_desde numeric;
+  v_pct numeric;
+  v_rel numeric;
+  v_ant numeric;
+  v_max numeric;
+  v_rubro text;
+  v_rubros text[] := '{}';
+  v_nombre text;
+  v_castigos jsonb := coalesce(p_datos -> 'castigos', '[]');
+  v_ht numeric := nullif(p_datos ->> 'humedad_tope', '')::numeric;
+  v_it numeric := nullif(p_datos ->> 'impurezas_tope', '')::numeric;
+begin
+  if not public.puede_editar_planta() then
+    raise exception 'Solo el administrador, gerencia o producción editan los catálogos de planta.' using errcode = '42501';
+  end if;
+  select * into p from public.productos where id = p_producto for update;
+  if not found or p.tipo_material not in ('materia_prima', 'aditivo') then
+    raise exception 'Ese producto no es materia prima ni aditivo.';
+  end if;
+  if p_datos is null or jsonb_typeof(p_datos) <> 'object' then
+    raise exception 'Faltan los datos.';
+  end if;
+  if jsonb_typeof(v_castigos) <> 'array' then
+    raise exception 'Castigos no válidos.';
+  end if;
+  if jsonb_array_length(v_castigos) > 0 and p.tipo_material <> 'materia_prima' then
+    raise exception 'La tabla de castigos por rubro es para la soya (materia prima).';
+  end if;
+
+  delete from public.descuentos_recepcion where producto_id = p_producto;
+  delete from public.castigos_recepcion where producto_id = p_producto;
+
+  if jsonb_array_length(v_castigos) > 0 then
+    -- Castigos por rubro (tabla local de Santa Cruz).
+    for r in select value from jsonb_array_elements(v_castigos) loop
+      v_rubro := r ->> 'rubro';
+      v_nombre := case v_rubro when 'humedad' then 'humedad' when 'impurezas' then 'impurezas' when 'danado' then 'dañado'
+                    when 'inmaduro' then 'inmaduro' when 'partido' then 'partido' when 'calor' then 'dañado por calor'
+                    when 'otros_colores' then 'otros colores' when 'enfermedades' then 'enfermedades' end;
+      if v_nombre is null then raise exception 'Rubro no válido: %.', coalesce(v_rubro, '—'); end if;
+      if v_rubro = any (v_rubros) then raise exception 'El rubro % está repetido.', v_nombre; end if;
+      v_rubros := v_rubros || v_rubro;
+      if jsonb_typeof(r -> 'tramos') is distinct from 'array' or jsonb_array_length(r -> 'tramos') not between 1 and 5 then
+        raise exception 'El rubro % necesita de 1 a 5 tramos.', v_nombre;
+      end if;
+      v_ant := null;
+      for t in select value from jsonb_array_elements(r -> 'tramos') loop
+        v_desde := nullif(t ->> 'desde', '')::numeric;
+        v_rel := nullif(t ->> 'relacion', '')::numeric;
+        if v_desde is null or v_rel is null then
+          raise exception 'Cada tramo de % necesita «desde» y «relación».', v_nombre;
+        end if;
+        if v_desde < 0 or v_desde > 100 then raise exception 'La tolerancia o tramo de % va de 0 a 100 %%.', v_nombre; end if;
+        if v_rel < 0 or v_rel > 10 then raise exception 'La relación de % va de 0 a 10 por punto.', v_nombre; end if;
+        if v_ant is not null and v_desde <= v_ant then
+          raise exception 'Los tramos de % deben ir de menor a mayor.', v_nombre;
+        end if;
+        v_ant := v_desde;
+      end loop;
+      v_max := nullif(r ->> 'maximo', '')::numeric;
+      if v_max is not null and (v_max > 100 or v_max <= ((r -> 'tramos' -> 0) ->> 'desde')::numeric) then
+        raise exception 'El máximo de % debe ser mayor que su tolerancia y hasta 100 %%.', v_nombre;
+      end if;
+      insert into public.castigos_recepcion (producto_id, rubro, tramos, maximo, obligatorio)
+      values (p_producto, v_rubro,
+              (select jsonb_agg(jsonb_build_object('desde', round((x ->> 'desde')::numeric, 1), 'relacion', round((x ->> 'relacion')::numeric, 3))
+                                order by (x ->> 'desde')::numeric)
+                 from jsonb_array_elements(r -> 'tramos') x),
+              round(v_max, 1), coalesce((r ->> 'obligatorio')::boolean, false));
+    end loop;
+    if not (array['humedad', 'impurezas'] <@ v_rubros) then
+      raise exception 'La tabla de castigos debe tener humedad e impurezas.';
+    end if;
+    v_ht := null;
+    v_it := null;
+  else
+    -- Rangos «desde → %» por humedad e impurezas (como antes).
+    if v_ht is not null and (v_ht < 5 or v_ht > 30) then
+      raise exception 'El tope de humedad debe estar entre 5 y 30 %%.';
+    end if;
+    if v_it is not null and (v_it < 0 or v_it > 20) then
+      raise exception 'El tope de impurezas debe estar entre 0 y 20 %%.';
+    end if;
+    foreach f in array array['humedad', 'impurezas'] loop
+      if jsonb_typeof(coalesce(p_datos -> f, '[]')) <> 'array' then
+        raise exception 'Rangos de % no válidos.', f;
+      end if;
+      if jsonb_array_length(coalesce(p_datos -> f, '[]')) > 20 then
+        raise exception 'Máximo 20 rangos de %.', f;
+      end if;
+      v_ant := null;
+      for r in select value from jsonb_array_elements(coalesce(p_datos -> f, '[]')) loop
+        v_desde := nullif(r ->> 'desde', '')::numeric;
+        v_pct := nullif(r ->> 'pct', '')::numeric;
+        if v_desde is null or v_pct is null then
+          raise exception 'Cada rango de % necesita «desde» y «descuento».', f;
+        end if;
+        if v_desde < 0 or v_desde > (case f when 'humedad' then 30 else 20 end) then
+          raise exception 'El «desde» de % debe estar entre 0 y % %%.', f, case f when 'humedad' then 30 else 20 end;
+        end if;
+        if v_pct < 0 or v_pct > 100 then
+          raise exception 'El descuento debe estar entre 0 y 100 %%.';
+        end if;
+        if v_ant is not null and v_desde <= v_ant then
+          raise exception 'Los rangos de % deben ir de menor a mayor y sin repetirse.', f;
+        end if;
+        v_ant := v_desde;
+        insert into public.descuentos_recepcion (producto_id, factor, desde, descuento_pct)
+        values (p_producto, f, round(v_desde, 1), round(v_pct, 2));
+      end loop;
+    end loop;
+  end if;
+
+  update public.productos set recepcion_humedad_tope = v_ht, recepcion_impurezas_tope = v_it where id = p_producto;
+
+  delete from public.lineas_materia_prima where producto_id = p_producto;
+  insert into public.lineas_materia_prima (linea_id, producto_id)
+  select distinct l.id, p_producto
+    from jsonb_array_elements_text(coalesce(p_datos -> 'lineas', '[]')) x
+    join public.lineas_planta l on l.id = x::uuid;
+
+  -- Nueva versión (el producto está bloqueado: no hay dos con el mismo número).
+  insert into public.descuentos_recepcion_versiones (producto_id, version, datos)
+  values (p_producto,
+          coalesce((select max(version) from public.descuentos_recepcion_versiones where producto_id = p_producto), 0) + 1,
+          public.foto_descuentos(p_producto));
+end $$;
 
 -- Recepciones: pesadas, sacos, clase y calidad.
 drop table if exists public.pesadas_recepcion;
@@ -1030,3 +1188,5 @@ alter table public.tipos_proveedor drop constraint tipos_proveedor_recepcion_fke
 update public.tipos_proveedor set recepcion = 'soya' where recepcion = 'materia_prima';
 alter table public.tipos_proveedor add constraint tipos_proveedor_recepcion_check check (recepcion in ('soya', 'aditivo', 'otro'));
 drop table if exists public.tipos_recepcion;
+
+commit;

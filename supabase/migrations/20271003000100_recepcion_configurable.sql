@@ -10,7 +10,9 @@
 --      admitir 'soya': los datos existentes pasan de 'soya' a 'materia_prima' (mismo significado). Las
 --      funciones siguen aceptando 'soya' como nombre antiguo de 'materia_prima'.
 --  2 · Rubros de calidad por producto (rubros_recepcion): qué se mide, unidad, mínimo y máximo válidos,
---      si es obligatorio y su tope de alerta. Cada producto de materia prima existente queda con los rubros
+--      si es obligatorio, su tope de alerta (solo avisa) y su máximo para aceptar (maximo_aceptar: sobre él la
+--      recepción no se puede «aceptar» sin condición, como el máximo de la tabla de castigos). La tabla de castigos
+--      también admite los rubros propios del producto. En materia prima la humedad es siempre obligatoria. Cada producto de materia prima existente queda con los rubros
 --      de hoy (humedad, impurezas, dañado, inmaduro, partido, dañado por calor, otros colores y
 --      enfermedades); cada aditivo, con humedad e impurezas. Un producto sin rubros usa esos mismos por
 --      omisión. Los rubros nuevos (por ejemplo aflatoxina) se guardan en recepciones_planta.calidad.
@@ -24,6 +26,8 @@
 -- La soya en Yacuiba funciona igual: mismos pesos, descuentos (descuentos_recepcion, castigos o fórmula
 -- sobre la base), grado, decisión, alertas y estado. Las pruebas 420 y 421 lo comparan.
 -- Lo fijo de la soya en producción (mermas, presentaciones, envasado, clase_tamano de los productos) no se toca.
+-- Orden de publicación: primero el panel (funciona con la base de antes y con la de después), después esta
+-- migración. El panel anterior no funciona con la base nueva (busca tipo 'soya').
 -- No borra datos. Reversión: supabase/revertir/20271003000100_recepcion_configurable.sql
 -- =============================================================================
 
@@ -42,7 +46,7 @@ insert into public.tipos_recepcion (codigo, nombre, orden) values
 alter table public.tipos_recepcion enable row level security;
 create policy tipos_recepcion_leer on public.tipos_recepcion for select to authenticated using (public.es_personal());
 revoke all on public.tipos_recepcion from anon;
-revoke insert, update, delete on public.tipos_recepcion from authenticated;
+revoke insert, update, delete, truncate on public.tipos_recepcion from authenticated;
 
 -- Recepciones: 'soya' → 'materia_prima'.
 alter table public.recepciones_planta drop constraint recepciones_planta_tipo_check;
@@ -65,6 +69,40 @@ set search_path = public as $$
   select case when btrim(p) = 'soya' then 'materia_prima' else nullif(btrim(p), '') end
 $$;
 
+-- Texto → número para los datos de la recepción: vacío → null; lo que no es un número (letras, «12,5», NaN,
+-- infinito) → el mensaje en español que se pasa, en vez del error crudo de Postgres.
+create or replace function public.numero_recepcion(p_texto text, p_mensaje text)
+returns numeric language plpgsql immutable
+set search_path = public as $$
+declare
+  v numeric;
+begin
+  if nullif(btrim(p_texto), '') is null then return null; end if;
+  begin
+    v := btrim(p_texto)::numeric;
+  exception when invalid_text_representation or numeric_value_out_of_range then
+    raise exception '%', p_mensaje;
+  end;
+  if v = 'NaN'::numeric or v = 'Infinity'::numeric or v = '-Infinity'::numeric then
+    raise exception '%', p_mensaje;
+  end if;
+  return v;
+end $$;
+
+-- Lo mismo para un número entero (sacos): con decimales también da el mensaje.
+create or replace function public.entero_recepcion(p_texto text, p_mensaje text)
+returns integer language plpgsql immutable
+set search_path = public as $$
+declare
+  v numeric := public.numero_recepcion(p_texto, p_mensaje);
+begin
+  if v is null then return null; end if;
+  if v <> trunc(v) or abs(v) > 2147483647 then
+    raise exception '%', p_mensaje;
+  end if;
+  return v::integer;
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- 2 · Rubros de calidad por producto
 -- ---------------------------------------------------------------------------
@@ -78,20 +116,24 @@ create table public.rubros_recepcion (
   maximo      numeric(10, 3) not null default 100,
   obligatorio boolean not null default false,
   tope_alerta numeric(10, 3),
+  maximo_aceptar numeric(10, 3),
   orden       integer not null default 0,
   activo      boolean not null default true,
   unique (producto_id, rubro),
   constraint rubros_recepcion_rango check (minimo < maximo),
-  constraint rubros_recepcion_tope check (tope_alerta is null or tope_alerta between minimo and maximo)
+  constraint rubros_recepcion_tope check (tope_alerta is null or tope_alerta between minimo and maximo),
+  constraint rubros_recepcion_maximo_aceptar check (maximo_aceptar is null or maximo_aceptar between minimo and maximo)
 );
 comment on table public.rubros_recepcion is
-  'Qué se mide en la muestra de cada producto de recepción: unidad, rango válido, si es obligatorio y tope de alerta (solo avisa).';
+  'Qué se mide en la muestra de cada producto de recepción: unidad, rango válido, si es obligatorio, tope de alerta (solo avisa) y máximo para aceptar (sobre él: aceptar con condición o rechazar).';
+comment on column public.rubros_recepcion.maximo_aceptar is
+  'Sobre este valor la recepción no se puede «Aceptar» sin condición (igual que el máximo de la tabla de castigos). Vacío = el rubro no decide.';
 comment on column public.rubros_recepcion.rubro is
   'Código. humedad, impurezas, danado, inmaduro, partido, calor, otros_colores y enfermedades se guardan en sus columnas *_pct; los demás en recepciones_planta.calidad.';
 alter table public.rubros_recepcion enable row level security;
 create policy rubros_recepcion_leer on public.rubros_recepcion for select to authenticated using (public.es_personal());
 revoke all on public.rubros_recepcion from anon;
-revoke insert, update, delete on public.rubros_recepcion from authenticated;
+revoke insert, update, delete, truncate on public.rubros_recepcion from authenticated;
 
 -- Rubros por omisión (los de hoy): materia prima = los 8 de la soya; aditivo = humedad e impurezas.
 create or replace function public.rubros_por_omision(p_tipo text, p_humedad_tope numeric, p_impurezas_tope numeric)
@@ -127,14 +169,14 @@ select p.id, d.rubro, d.nombre, d.unidad, d.minimo, d.maximo, d.obligatorio, d.t
 -- Rubros vigentes de cada producto: los suyos (activos) o, si no tiene ninguno, los de omisión de su tipo.
 create or replace function public.rubros_de_recepcion(p_productos uuid[])
 returns table (producto_id uuid, rubro text, nombre text, unidad text, minimo numeric, maximo numeric,
-               obligatorio boolean, tope_alerta numeric, orden integer)
+               obligatorio boolean, tope_alerta numeric, orden integer, maximo_aceptar numeric)
 language sql stable security definer
 set search_path = public as $$
-  select r.producto_id, r.rubro, r.nombre, r.unidad, r.minimo, r.maximo, r.obligatorio, r.tope_alerta, r.orden
+  select r.producto_id, r.rubro, r.nombre, r.unidad, r.minimo, r.maximo, r.obligatorio, r.tope_alerta, r.orden, r.maximo_aceptar
     from public.rubros_recepcion r
    where r.producto_id = any (p_productos) and r.activo and public.es_personal()
   union all
-  select p.id, d.rubro, d.nombre, d.unidad, d.minimo, d.maximo, d.obligatorio, d.tope_alerta, d.orden
+  select p.id, d.rubro, d.nombre, d.unidad, d.minimo, d.maximo, d.obligatorio, d.tope_alerta, d.orden, null::numeric
     from public.productos p
     cross join lateral public.rubros_por_omision(case p.tipo_material when 'aditivo' then 'aditivo' else 'materia_prima' end,
                                                  p.recepcion_humedad_tope, p.recepcion_impurezas_tope) d
@@ -146,7 +188,21 @@ $$;
 create or replace function public.trg_productos_tope_rubros()
 returns trigger language plpgsql security definer
 set search_path = public as $$
+declare
+  rb record;
+  v_tope numeric;
 begin
+  -- Un tope fuera del rango de la muestra del producto: mensaje claro (no el error del CHECK de rubros_recepcion).
+  for rb in select rubro, minimo, maximo, unidad from public.rubros_recepcion
+             where producto_id = new.id and rubro in ('humedad', 'impurezas') loop
+    v_tope := case rb.rubro when 'humedad' then new.recepcion_humedad_tope else new.recepcion_impurezas_tope end;
+    if v_tope is not null and (v_tope < rb.minimo or v_tope > rb.maximo) then
+      raise exception 'El tope de alerta de % (% %%) queda fuera del rango de la muestra de % (% a % %%). Elija un tope dentro de ese rango o cambie el rango en Materias primas → «Editar muestra».',
+        case rb.rubro when 'humedad' then 'la humedad' else 'las impurezas' end,
+        replace(trim_scale(v_tope)::text, '.', ','), new.nombre,
+        replace(trim_scale(rb.minimo)::text, '.', ','), replace(trim_scale(rb.maximo)::text, '.', ',');
+    end if;
+  end loop;
   update public.rubros_recepcion
      set tope_alerta = case rubro when 'humedad' then new.recepcion_humedad_tope else new.recepcion_impurezas_tope end
    where producto_id = new.id and rubro in ('humedad', 'impurezas')
@@ -155,6 +211,187 @@ begin
 end $$;
 create trigger productos_tope_rubros after update of recepcion_humedad_tope, recepcion_impurezas_tope on public.productos
   for each row execute function public.trg_productos_tope_rubros();
+
+-- La tabla de castigos puede usar los rubros propios del producto (por ejemplo, aflatoxina en ppb, con su máximo).
+-- guardar_descuentos_recepcion revisa que el rubro esté en la muestra del producto y dentro de su rango.
+-- Los castigos de la soya no cambian: mismos rubros, valores y redondeo (maximo pasa a numeric sin escala fija:
+-- los valores guardados conservan su escala, 25.0 sigue siendo 25.0).
+alter table public.castigos_recepcion drop constraint castigos_recepcion_rubro_check;
+alter table public.castigos_recepcion add constraint castigos_recepcion_rubro_check check (rubro ~ '^[a-z][a-z0-9_]{1,29}$');
+alter table public.castigos_recepcion drop constraint castigos_recepcion_maximo_check;
+alter table public.castigos_recepcion alter column maximo type numeric;
+alter table public.castigos_recepcion add constraint castigos_recepcion_maximo_check check (maximo is null or maximo >= 0);
+
+-- Guardar tabla de descuentos: igual que antes (20270515000100) para los 8 rubros de siempre (mismos rangos,
+-- redondeo y mensajes: la soya no cambia). Ahora también acepta los rubros propios de la muestra del producto
+-- (por ejemplo, aflatoxina en ppb): sus tramos y su máximo van dentro del rango del rubro y se redondean a 3 decimales.
+-- p_datos: {humedad_tope?, impurezas_tope?, humedad: [{desde, pct}], impurezas: [{desde, pct}],
+--           castigos?: [{rubro, tramos: [{desde, relacion}], maximo?, obligatorio?}], lineas: [uuid]}
+create or replace function public.guardar_descuentos_recepcion(p_producto uuid, p_datos jsonb)
+returns void language plpgsql security definer
+set search_path = public as $$
+declare
+  p record;
+  f text;
+  r jsonb;
+  t jsonb;
+  v_desde numeric;
+  v_pct numeric;
+  v_rel numeric;
+  v_ant numeric;
+  v_max numeric;
+  v_rubro text;
+  v_rubros text[] := '{}';
+  v_nombre text;
+  v_fijo boolean;
+  v_rnombre text;
+  v_rmin numeric;
+  v_rmax numeric;
+  v_runi text;
+  v_castigos jsonb := coalesce(p_datos -> 'castigos', '[]');
+  v_ht numeric := nullif(p_datos ->> 'humedad_tope', '')::numeric;
+  v_it numeric := nullif(p_datos ->> 'impurezas_tope', '')::numeric;
+begin
+  if not public.puede_editar_planta() then
+    raise exception 'Solo el administrador, gerencia o producción editan los catálogos de planta.' using errcode = '42501';
+  end if;
+  select * into p from public.productos where id = p_producto for update;
+  if not found or p.tipo_material not in ('materia_prima', 'aditivo') then
+    raise exception 'Ese producto no es materia prima ni aditivo.';
+  end if;
+  if p_datos is null or jsonb_typeof(p_datos) <> 'object' then
+    raise exception 'Faltan los datos.';
+  end if;
+  if jsonb_typeof(v_castigos) <> 'array' then
+    raise exception 'Castigos no válidos.';
+  end if;
+  if jsonb_array_length(v_castigos) > 0 and p.tipo_material <> 'materia_prima' then
+    raise exception 'La tabla de castigos por rubro es para la materia prima.';
+  end if;
+
+  delete from public.descuentos_recepcion where producto_id = p_producto;
+  delete from public.castigos_recepcion where producto_id = p_producto;
+
+  if jsonb_array_length(v_castigos) > 0 then
+    -- Castigos por rubro (tabla local de Santa Cruz).
+    for r in select value from jsonb_array_elements(v_castigos) loop
+      v_rubro := r ->> 'rubro';
+      v_nombre := case v_rubro when 'humedad' then 'humedad' when 'impurezas' then 'impurezas' when 'danado' then 'dañado'
+                    when 'inmaduro' then 'inmaduro' when 'partido' then 'partido' when 'calor' then 'dañado por calor'
+                    when 'otros_colores' then 'otros colores' when 'enfermedades' then 'enfermedades' end;
+      v_fijo := v_nombre is not null;
+      if not v_fijo then
+        -- Rubro propio del producto (por ejemplo, aflatoxina): debe estar en su muestra; usa su rango y unidad.
+        v_rnombre := null;
+        select x.nombre, x.unidad, x.minimo, x.maximo into v_rnombre, v_runi, v_rmin, v_rmax
+          from public.rubros_de_recepcion(array[p_producto]) x where x.rubro = v_rubro;
+        if v_rubro is null or v_rubro !~ '^[a-z][a-z0-9_]{1,29}$' then
+          raise exception 'Rubro no válido: %.', coalesce(v_rubro, '—');
+        end if;
+        if v_rnombre is null then
+          raise exception 'El rubro «%» no está en la muestra del producto: agréguelo primero en «Editar muestra».', v_rubro;
+        end if;
+        v_nombre := v_rnombre;
+      end if;
+      if v_rubro = any (v_rubros) then raise exception 'El rubro % está repetido.', v_nombre; end if;
+      v_rubros := v_rubros || v_rubro;
+      if jsonb_typeof(r -> 'tramos') is distinct from 'array' or jsonb_array_length(r -> 'tramos') not between 1 and 5 then
+        raise exception 'El rubro % necesita de 1 a 5 tramos.', v_nombre;
+      end if;
+      v_ant := null;
+      for t in select value from jsonb_array_elements(r -> 'tramos') loop
+        v_desde := nullif(t ->> 'desde', '')::numeric;
+        v_rel := nullif(t ->> 'relacion', '')::numeric;
+        if v_desde is null or v_rel is null then
+          raise exception 'Cada tramo de % necesita «desde» y «relación».', v_nombre;
+        end if;
+        if v_fijo then
+          if v_desde < 0 or v_desde > 100 then raise exception 'La tolerancia o tramo de % va de 0 a 100 %%.', v_nombre; end if;
+        elsif v_desde < v_rmin or v_desde > v_rmax then
+          raise exception 'La tolerancia o tramo de % va de % a % %.', v_nombre,
+            replace(trim_scale(v_rmin)::text, '.', ','), replace(trim_scale(v_rmax)::text, '.', ','), v_runi;
+        end if;
+        if v_rel < 0 or v_rel > 10 then raise exception 'La relación de % va de 0 a 10 por punto.', v_nombre; end if;
+        if v_ant is not null and v_desde <= v_ant then
+          raise exception 'Los tramos de % deben ir de menor a mayor.', v_nombre;
+        end if;
+        v_ant := v_desde;
+      end loop;
+      v_max := nullif(r ->> 'maximo', '')::numeric;
+      if v_fijo and v_max is not null and (v_max > 100 or v_max <= ((r -> 'tramos' -> 0) ->> 'desde')::numeric) then
+        raise exception 'El máximo de % debe ser mayor que su tolerancia y hasta 100 %%.', v_nombre;
+      end if;
+      if not v_fijo and v_max is not null and (v_max > v_rmax or v_max <= ((r -> 'tramos' -> 0) ->> 'desde')::numeric) then
+        raise exception 'El máximo de % debe ser mayor que su tolerancia y hasta % %.', v_nombre,
+          replace(trim_scale(v_rmax)::text, '.', ','), v_runi;
+      end if;
+      insert into public.castigos_recepcion (producto_id, rubro, tramos, maximo, obligatorio)
+      values (p_producto, v_rubro,
+              (select jsonb_agg(jsonb_build_object('desde', round((x ->> 'desde')::numeric, case when v_fijo then 1 else 3 end),
+                                                   'relacion', round((x ->> 'relacion')::numeric, 3))
+                                order by (x ->> 'desde')::numeric)
+                 from jsonb_array_elements(r -> 'tramos') x),
+              round(v_max, case when v_fijo then 1 else 3 end), coalesce((r ->> 'obligatorio')::boolean, false));
+    end loop;
+    if not (array['humedad', 'impurezas'] <@ v_rubros) then
+      raise exception 'La tabla de castigos debe tener humedad e impurezas.';
+    end if;
+    v_ht := null;
+    v_it := null;
+  else
+    -- Rangos «desde → %» por humedad e impurezas (como antes).
+    if v_ht is not null and (v_ht < 5 or v_ht > 30) then
+      raise exception 'El tope de humedad debe estar entre 5 y 30 %%.';
+    end if;
+    if v_it is not null and (v_it < 0 or v_it > 20) then
+      raise exception 'El tope de impurezas debe estar entre 0 y 20 %%.';
+    end if;
+    foreach f in array array['humedad', 'impurezas'] loop
+      if jsonb_typeof(coalesce(p_datos -> f, '[]')) <> 'array' then
+        raise exception 'Rangos de % no válidos.', f;
+      end if;
+      if jsonb_array_length(coalesce(p_datos -> f, '[]')) > 20 then
+        raise exception 'Máximo 20 rangos de %.', f;
+      end if;
+      v_ant := null;
+      for r in select value from jsonb_array_elements(coalesce(p_datos -> f, '[]')) loop
+        v_desde := nullif(r ->> 'desde', '')::numeric;
+        v_pct := nullif(r ->> 'pct', '')::numeric;
+        if v_desde is null or v_pct is null then
+          raise exception 'Cada rango de % necesita «desde» y «descuento».', f;
+        end if;
+        if v_desde < 0 or v_desde > (case f when 'humedad' then 30 else 20 end) then
+          raise exception 'El «desde» de % debe estar entre 0 y % %%.', f, case f when 'humedad' then 30 else 20 end;
+        end if;
+        if v_pct < 0 or v_pct > 100 then
+          raise exception 'El descuento debe estar entre 0 y 100 %%.';
+        end if;
+        if v_ant is not null and v_desde <= v_ant then
+          raise exception 'Los rangos de % deben ir de menor a mayor y sin repetirse.', f;
+        end if;
+        v_ant := v_desde;
+        insert into public.descuentos_recepcion (producto_id, factor, desde, descuento_pct)
+        values (p_producto, f, round(v_desde, 1), round(v_pct, 2));
+      end loop;
+    end loop;
+  end if;
+
+  update public.productos set recepcion_humedad_tope = v_ht, recepcion_impurezas_tope = v_it where id = p_producto;
+
+  delete from public.lineas_materia_prima where producto_id = p_producto;
+  insert into public.lineas_materia_prima (linea_id, producto_id)
+  select distinct l.id, p_producto
+    from jsonb_array_elements_text(coalesce(p_datos -> 'lineas', '[]')) x
+    join public.lineas_planta l on l.id = x::uuid;
+
+  -- Nueva versión (el producto está bloqueado: no hay dos con el mismo número).
+  insert into public.descuentos_recepcion_versiones (producto_id, version, datos)
+  values (p_producto,
+          coalesce((select max(version) from public.descuentos_recepcion_versiones where producto_id = p_producto), 0) + 1,
+          public.foto_descuentos(p_producto));
+end $$;
+revoke execute on function public.guardar_descuentos_recepcion(uuid, jsonb) from public, anon;
+grant execute on function public.guardar_descuentos_recepcion(uuid, jsonb) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 3 · Clases o calibres por producto
@@ -174,10 +411,12 @@ comment on table public.clases_producto is
 alter table public.clases_producto enable row level security;
 create policy clases_producto_leer on public.clases_producto for select to authenticated using (public.es_personal());
 revoke all on public.clases_producto from anon;
-revoke insert, update, delete on public.clases_producto from authenticated;
+revoke insert, update, delete, truncate on public.clases_producto from authenticated;
 
 -- La soya: cada familia (producto base) que ya usa clases de tamaño recibe las seis de la ficha IR-FT-001,
--- con su regla escrita (la misma de clases_tamano(), que no cambia).
+-- con su regla escrita (la misma de clases_tamano(), que no cambia). Esas familias son productos terminados
+-- (las variantes de soya que se venden): quedan como el catálogo escrito de sus clases, pero la recepción no las
+-- ofrece ni las acepta, porque solo usa clases de productos de materia prima o aditivo (el suyo o su base).
 insert into public.clases_producto (producto_id, codigo, regla, orden)
 select f.familia, c.codigo, c.regla, c.orden
   from (select distinct coalesce(p.producto_base_id, p.id) as familia
@@ -239,7 +478,7 @@ comment on table public.pesadas_recepcion is
 alter table public.pesadas_recepcion enable row level security;
 create policy pesadas_recepcion_leer on public.pesadas_recepcion for select to authenticated using (public.es_personal());
 revoke all on public.pesadas_recepcion from anon;
-revoke insert, update, delete on public.pesadas_recepcion from authenticated;
+revoke insert, update, delete, truncate on public.pesadas_recepcion from authenticated;
 
 -- Valores medidos de una recepción: los rubros con columna propia y los de calidad.
 create or replace function public.valores_recepcion(r public.recepciones_planta)
@@ -249,6 +488,23 @@ set search_path = public as $$
     'humedad', r.humedad_pct, 'impurezas', r.impurezas_pct, 'danado', r.danado_pct, 'inmaduro', r.inmaduro_pct,
     'partido', r.partido_pct, 'calor', r.calor_pct, 'otros_colores', r.otros_colores_pct, 'enfermedades', r.enfermedades_pct))
 $$;
+
+-- Rubros sobre su máximo (impiden «Aceptar» sin condición): los de la tabla de castigos (como siempre) y, después,
+-- los rubros de la muestra con «máximo para aceptar» (maximo_aceptar) que no estén ya en la tabla de castigos.
+-- Sin maximo_aceptar (la soya de hoy) el resultado es el mismo de antes.
+create or replace function public.sobre_maximo_recepcion(r public.recepciones_planta)
+returns jsonb language plpgsql stable security definer
+set search_path = public as $$
+declare
+  v_valores jsonb := public.valores_recepcion(r);
+  v_out jsonb := coalesce(public.grado_recepcion(r.producto_id, v_valores) -> 'sobre_maximo', '[]');
+begin
+  return v_out || coalesce((select jsonb_agg(rr.rubro order by rr.orden, rr.rubro)
+                              from public.rubros_recepcion rr
+                             where rr.producto_id = r.producto_id and rr.activo and rr.maximo_aceptar is not null
+                               and (v_valores ->> rr.rubro)::numeric > rr.maximo_aceptar
+                               and not (v_out ? rr.rubro)), '[]');
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- Muestra: valida los rubros del producto y devuelve los valores
@@ -278,9 +534,14 @@ begin
   for rb in select * from public.rubros_de_recepcion(array[p_producto]) order by orden, rubro loop
     v_vistos := v_vistos || rb.rubro;
     v_fijo := rb.rubro = any (v_fijos);
-    v_valor := round(coalesce(nullif(v_entrada ->> rb.rubro, ''),
-                              case when v_fijo then nullif(p_datos ->> (rb.rubro || '_pct'), '') end)::numeric,
-                     case when v_fijo then 1 else 3 end);
+    v_valor := public.numero_recepcion(coalesce(nullif(v_entrada ->> rb.rubro, ''),
+                                                case when v_fijo then nullif(p_datos ->> (rb.rubro || '_pct'), '') end),
+                                       format('«%s» de la muestra debe ser un número.', rb.nombre));
+    -- Humedad e impurezas se redondean antes de revisar el rango (como siempre: 30,04 % vale como 30,0 %);
+    -- los demás rubros se revisan con el valor escrito (100,04 no se acepta) y se redondean después.
+    if rb.rubro in ('humedad', 'impurezas') then
+      v_valor := round(v_valor, 1);
+    end if;
     if v_valor is null and rb.obligatorio and rb.rubro = 'impurezas' then
       raise exception 'Escriba las impurezas.';
     elsif v_valor is null and rb.obligatorio and rb.rubro <> 'humedad' then
@@ -295,6 +556,7 @@ begin
         else format('«%s» debe estar entre %s y %s %s.', rb.nombre, n, replace(trim_scale(rb.maximo)::text, '.', ','), rb.unidad) end;
     end if;
     continue when v_valor is null;
+    v_valor := round(v_valor, case when v_fijo then 1 else 3 end);
     if v_fijo then
       v_out := v_out || jsonb_build_object(rb.rubro, v_valor);
     else
@@ -304,8 +566,10 @@ begin
   -- Rubros con columna propia que el producto no define: se guardan como siempre, dentro del rango de su columna.
   foreach k in array v_fijos loop
     continue when k = any (v_vistos);
-    v_valor := round(nullif(p_datos ->> (k || '_pct'), '')::numeric, 1);
+    v_valor := public.numero_recepcion(p_datos ->> (k || '_pct'),
+                 format('«%s» de la muestra debe ser un número.', replace(replace(k, '_', ' '), 'danado', 'grano dañado')));
     continue when v_valor is null;
+    if k in ('humedad', 'impurezas') then v_valor := round(v_valor, 1); end if;
     if k = 'humedad' and (v_valor < 2 or v_valor > 30) then
       raise exception 'La humedad debe estar entre 2 y 30 %%.';
     elsif k = 'impurezas' and (v_valor < 0 or v_valor > 20) then
@@ -313,7 +577,7 @@ begin
     elsif v_valor < 0 or v_valor > 100 then
       raise exception 'El % va de 0 a 100 %%.', replace(replace(k, '_', ' '), 'danado', 'grano dañado');
     end if;
-    v_out := v_out || jsonb_build_object(k, v_valor);
+    v_out := v_out || jsonb_build_object(k, round(v_valor, 1));
   end loop;
   -- Un valor de calidad que el producto no mide es un error de la pantalla: no se guarda en silencio.
   select min(x) into v_nombre from jsonb_object_keys(v_entrada) x where not (x = any (v_vistos)) and nullif(v_entrada ->> x, '') is not null;
@@ -344,8 +608,12 @@ declare
   v_placa text := upper(btrim(coalesce(p_datos ->> 'placa', '')));
   v_guia text := nullif(btrim(p_datos ->> 'guia'), '');
   v_ticket text := nullif(btrim(p_datos ->> 'ticket'), '');
-  v_sacos integer := nullif(p_datos ->> 'sacos', '')::integer;
+  v_sacos integer;
   v_clase uuid := nullif(p_datos ->> 'clase_id', '')::uuid;
+  v_pesadas_ok jsonb := '[]';
+  v_pb numeric;
+  v_pt numeric;
+  v_ps integer;
   v_pesadas jsonb := coalesce(p_datos -> 'pesadas', '[]');
   v_bruto numeric;
   v_tara numeric;
@@ -359,7 +627,7 @@ declare
   v_motivo text;
   v_previa uuid;
   c record;
-  x jsonb;
+  v_pes jsonb;
   v_n integer := 0;
   p public.productos;
   s public.silos;
@@ -467,8 +735,10 @@ begin
   end if;
 
   -- Pesos.
+  v_sacos := public.entero_recepcion(p_datos ->> 'sacos', 'El número de sacos se cuenta entero (sin decimales), de 1 a 100.000.');
   if v_pesaje = 'camion' then
-    v_bruto := round((p_datos ->> 'bruto_kg')::numeric, 1);
+    v_bruto := round(public.numero_recepcion(p_datos ->> 'bruto_kg',
+                       format('El peso bruto debe estar entre %s y 75.000 kg.', case v_tipo when 'materia_prima' then '1.000' else '100' end)), 1);
     v_bruto_min := case v_tipo when 'materia_prima' then 1000 else 100 end;
     if v_bruto is null or v_bruto < v_bruto_min or v_bruto > 75000 then
       raise exception 'El peso bruto debe estar entre % y 75.000 kg.', case v_tipo when 'materia_prima' then '1.000' else '100' end;
@@ -482,24 +752,29 @@ begin
     end if;
     v_bruto := 0;
     v_tara := 0;
-    for x in select value from jsonb_array_elements(v_pesadas) loop
+    for v_pes in select value from jsonb_array_elements(v_pesadas) loop
       v_n := v_n + 1;
-      if round(nullif(x ->> 'bruto_kg', '')::numeric, 1) is null or round((x ->> 'bruto_kg')::numeric, 1) <= 0
-         or round((x ->> 'bruto_kg')::numeric, 1) > 75000 then
+      if jsonb_typeof(v_pes) <> 'object' then
         raise exception 'Pesada %: escriba el peso (mayor que 0 y hasta 75.000 kg).', v_n;
       end if;
-      if round(coalesce(nullif(x ->> 'tara_kg', ''), '0')::numeric, 1) < 0
-         or round(coalesce(nullif(x ->> 'tara_kg', ''), '0')::numeric, 1) >= round((x ->> 'bruto_kg')::numeric, 1) then
+      v_pb := round(public.numero_recepcion(v_pes ->> 'bruto_kg', format('Pesada %s: el peso debe ser un número en kg.', v_n)), 1);
+      v_pt := coalesce(round(public.numero_recepcion(v_pes ->> 'tara_kg', format('Pesada %s: la tara debe ser un número en kg.', v_n)), 1), 0);
+      v_ps := public.entero_recepcion(v_pes ->> 'sacos', format('Pesada %s: los sacos se cuentan enteros (sin decimales), de 1 a 10.000.', v_n));
+      if v_pb is null or v_pb <= 0 or v_pb > 75000 then
+        raise exception 'Pesada %: escriba el peso (mayor que 0 y hasta 75.000 kg).', v_n;
+      end if;
+      if v_pt < 0 or v_pt >= v_pb then
         raise exception 'Pesada %: la tara (envase o tarima) no puede ser negativa ni igual o mayor que el peso.', v_n;
       end if;
-      if nullif(x ->> 'sacos', '') is not null and ((x ->> 'sacos')::integer < 1 or (x ->> 'sacos')::integer > 10000) then
+      if v_ps is not null and (v_ps < 1 or v_ps > 10000) then
         raise exception 'Pesada %: los sacos van de 1 a 10.000.', v_n;
       end if;
-      v_bruto := v_bruto + round((x ->> 'bruto_kg')::numeric, 1);
-      v_tara := v_tara + round(coalesce(nullif(x ->> 'tara_kg', ''), '0')::numeric, 1);
-      if nullif(x ->> 'sacos', '') is not null then
-        v_sacos_pesadas := coalesce(v_sacos_pesadas, 0) + (x ->> 'sacos')::integer;
+      v_bruto := v_bruto + v_pb;
+      v_tara := v_tara + v_pt;
+      if v_ps is not null then
+        v_sacos_pesadas := coalesce(v_sacos_pesadas, 0) + v_ps;
       end if;
+      v_pesadas_ok := v_pesadas_ok || jsonb_build_object('numero', v_n, 'bruto_kg', v_pb, 'tara_kg', v_pt, 'sacos', v_ps);
     end loop;
     if v_bruto > 75000 then
       raise exception 'La suma de las pesadas pasa de 75.000 kg: registre otra recepción.';
@@ -509,19 +784,27 @@ begin
   if v_sacos is not null and (v_sacos < 1 or v_sacos > 100000) then
     raise exception 'El número de sacos va de 1 a 100.000.';
   end if;
+  -- Clase o calibre: solo del producto o de su producto base, y solo si ese catálogo es de materia prima o aditivo
+  -- (las clases C-1, C-2 y C-3 de los productos terminados de soya no son de recepción).
   if v_clase is not null and not exists (select 1 from public.clases_producto cp
-                                          where cp.id = v_clase and cp.activo and cp.producto_id in (p.id, p.producto_base_id)) then
+                                           join public.productos o on o.id = cp.producto_id
+                                          where cp.id = v_clase and cp.activo and cp.producto_id in (p.id, p.producto_base_id)
+                                            and o.tipo_material in ('materia_prima', 'aditivo')) then
     raise exception 'Elija una clase o calibre de %.', p.nombre;
   end if;
 
   -- Muestra con los rubros del producto.
   v_muestra := public.muestra_recepcion(v_producto, p_datos);
   -- Rubros obligatorios de la tabla de castigos del producto.
-  for c in select rubro from public.castigos_recepcion where producto_id = v_producto and obligatorio
-                                                          and rubro not in ('humedad', 'impurezas') loop
-    if v_muestra ->> c.rubro is null then
-      raise exception 'Escriba el % de la muestra: es obligatorio para este producto.',
-        case c.rubro when 'danado' then 'grano dañado' when 'calor' then 'dañado por calor' else replace(c.rubro, '_', ' ') end;
+  for c in select cr.rubro, rr.nombre from public.castigos_recepcion cr
+             left join public.rubros_recepcion rr on rr.producto_id = cr.producto_id and rr.rubro = cr.rubro
+            where cr.producto_id = v_producto and cr.obligatorio and cr.rubro not in ('humedad', 'impurezas') loop
+    if coalesce(v_muestra ->> c.rubro, v_muestra -> 'calidad' ->> c.rubro) is null then
+      if c.rubro = any (array['danado', 'inmaduro', 'partido', 'calor', 'otros_colores', 'enfermedades']) then
+        raise exception 'Escriba el % de la muestra: es obligatorio para este producto.',
+          case c.rubro when 'danado' then 'grano dañado' when 'calor' then 'dañado por calor' else replace(c.rubro, '_', ' ') end;
+      end if;
+      raise exception 'Escriba «%» de la muestra: es obligatorio para este producto.', coalesce(c.nombre, c.rubro);
     end if;
   end loop;
   if v_olor is not null and v_olor not in ('normal', 'moho', 'otro') then
@@ -567,9 +850,8 @@ begin
   -- Báscula de plataforma: se guardan las pesadas y, si no se rechazó, se cierra en el mismo paso (crea el lote).
   if v_pesaje = 'plataforma' then
     insert into public.pesadas_recepcion (recepcion_id, numero, bruto_kg, tara_kg, sacos)
-    select v_id, o.n, round((o.e ->> 'bruto_kg')::numeric, 1), round(coalesce(nullif(o.e ->> 'tara_kg', ''), '0')::numeric, 1),
-           nullif(o.e ->> 'sacos', '')::integer
-      from jsonb_array_elements(v_pesadas) with ordinality o (e, n);
+    select v_id, (e ->> 'numero')::smallint, (e ->> 'bruto_kg')::numeric, (e ->> 'tara_kg')::numeric, (e ->> 'sacos')::integer
+      from jsonb_array_elements(v_pesadas_ok) e;
     if not v_rechaza then
       perform public.registrar_salida_recepcion(v_id, jsonb_build_object('ticket', v_ticket,
         'confirmar_alertas', coalesce(nullif(p_datos ->> 'confirmar_alertas', '')::boolean, false)));
@@ -807,7 +1089,8 @@ begin
   return v_alertas;
 end $$;
 
--- Problemas de la muestra (impiden «Aceptar»): igual que antes, para la materia prima.
+-- Problemas de la muestra (impiden «Aceptar»): igual que antes, para la materia prima, más los rubros del producto
+-- sobre su «máximo para aceptar» (ej. aflatoxina del maní).
 create or replace function public.problemas_recepcion(p_id uuid)
 returns jsonb language plpgsql stable security definer
 set search_path = public as $$
@@ -821,11 +1104,10 @@ begin
   end if;
   select * into r from public.recepciones_planta where id = p_id;
   if r.id is null or r.tipo <> 'materia_prima' then return v_out; end if;
-  g := public.grado_recepcion(r.producto_id, public.valores_recepcion(r));
-  if g is not null then
-    v_out := v_out || (select coalesce(jsonb_agg(jsonb_build_object('tipo', 'maximo', 'rubro', x)), '[]')
-                         from jsonb_array_elements_text(g -> 'sobre_maximo') x);
-  end if;
+  -- Rubros sobre su máximo: los de la tabla de castigos (como siempre) y los de «máximo para aceptar» del producto.
+  g := public.sobre_maximo_recepcion(r);
+  v_out := v_out || (select coalesce(jsonb_agg(jsonb_build_object('tipo', 'maximo', 'rubro', x) order by o), '[]')
+                       from jsonb_array_elements_text(g) with ordinality e (x, o));
   if r.insectos_vivos then v_out := v_out || jsonb_build_object('tipo', 'insectos'); end if;
   if coalesce(r.olor, 'normal') <> 'normal' then v_out := v_out || jsonb_build_object('tipo', 'olor', 'olor', r.olor); end if;
   return v_out;
@@ -879,7 +1161,9 @@ begin
   return v_nueva;
 end $$;
 
--- Alarmas: camión de materia prima en planta fuera de norma (copia de la versión vigente; antes decía soya).
+-- Alarmas (copia de la versión vigente) con: «Recepción fuera de norma» (antes decía soya) que también cuenta los rubros
+-- sobre su «máximo para aceptar», y la placa vacía de una entrega en sacos, que ya no deja el título nulo (un título
+-- nulo hacía fallar alarmas_sincronizar entera).
 CREATE OR REPLACE FUNCTION public.alarmas_fuentes_base(p_todas boolean DEFAULT false)
  RETURNS TABLE(tipo text, ref_id text, titulo text, detalle text, quien text, enlace text, desde timestamp with time zone, datos jsonb)
  LANGUAGE sql
@@ -920,7 +1204,7 @@ AS $function$
   union all
   -- Recepción rechazada en las últimas 24 h (se marca vista a mano).
   select 'recepcion_rechazada', r.id::text,
-         'Recepción rechazada · ' || r.placa,
+         'Recepción rechazada · ' || coalesce(r.placa, 'entrega en sacos'),
          concat_ws(' · ', pv.nombre, nullif(r.decision_motivo, '')),
          (select 'Autorizó ' || u.nombre from public.usuarios u where u.id = r.decision_autoriza),
          '/produccion/recepciones/' || r.id, coalesce(r.salida_en, r.entrada_en), '{}'::jsonb
@@ -970,20 +1254,20 @@ AS $function$
   union all
   -- Camión de materia prima en planta que no se puede aceptar sin condición.
   select 'recepcion_fuera_norma', r.id::text,
-         'Recepción fuera de norma · ' || r.placa,
+         'Recepción fuera de norma · ' || coalesce(r.placa, 'entrega en sacos'),
          concat_ws(' · ', pv.nombre,
            nullif(concat_ws(', ',
-             (select string_agg(replace(x, '_', ' '), ', ') from jsonb_array_elements_text(g.v -> 'sobre_maximo') x)
-               || case when jsonb_array_length(coalesce(g.v -> 'sobre_maximo', '[]')) > 0 then ' sobre el máximo' end,
+             (select string_agg(replace(x, '_', ' '), ', ') from jsonb_array_elements_text(g.v) x)
+               || case when jsonb_array_length(g.v) > 0 then ' sobre el máximo' end,
              case when r.insectos_vivos then 'insectos vivos' end,
              case when coalesce(r.olor, 'normal') <> 'normal' then 'olor ' || r.olor end), '')),
          'Camión en planta',
          '/produccion/recepciones/' || r.id, r.entrada_en, '{}'::jsonb
     from public.recepciones_planta r
     left join public.proveedores pv on pv.id = r.proveedor_id
-    cross join lateral (select public.grado_recepcion(r.producto_id, public.valores_recepcion(r)) as v) g
+    cross join lateral (select public.sobre_maximo_recepcion(r) as v) g
    where r.tipo = 'materia_prima' and r.estado = 'en_planta' and r.anulada_en is null
-     and (jsonb_array_length(coalesce(g.v -> 'sobre_maximo', '[]')) > 0
+     and (jsonb_array_length(g.v) > 0
           or r.insectos_vivos or coalesce(r.olor, 'normal') <> 'normal')
   union all
   -- WhatsApp sin respuesta: sube a los N minutos laborales (alarma_tipos.plazo_min, 30).
@@ -1357,11 +1641,13 @@ end $function$
 
 -- ---------------------------------------------------------------------------
 -- Guardar rubros, clases y «se recibe en sacos» de un producto de recepción.
--- p_datos: {rubros: [{rubro, nombre, unidad?, minimo, maximo, obligatorio?, tope_alerta?}],
+-- p_datos: {rubros: [{rubro, nombre, unidad?, minimo, maximo, obligatorio?, tope_alerta?, maximo_aceptar?}],
 --           clases: [{codigo, nombre?, regla?}], plataforma?: boolean}
 -- Los rubros que no vienen se quitan (los valores ya guardados en las recepciones no cambian).
 -- Las clases que no vienen se desactivan (las recepciones que las usan las conservan).
 -- El tope de humedad e impurezas queda también en el producto (lo usa la tabla de descuentos).
+-- En materia prima la humedad es obligatoria (no se quita ni queda opcional): la usa el balance de planta
+-- (calcular_balance_planta) para la materia seca. Un rubro con castigos en la tabla del producto no se quita.
 -- ---------------------------------------------------------------------------
 create or replace function public.guardar_rubros_recepcion(p_producto uuid, p_datos jsonb)
 returns void language plpgsql security definer
@@ -1381,6 +1667,8 @@ declare
   v_min numeric;
   v_max numeric;
   v_tope numeric;
+  v_maxac numeric;
+  v_hum_oblig boolean;
   v_ht numeric;
   v_it numeric;
   v_codigo text;
@@ -1413,6 +1701,7 @@ begin
     v_min := nullif(x ->> 'minimo', '')::numeric;
     v_max := nullif(x ->> 'maximo', '')::numeric;
     v_tope := nullif(x ->> 'tope_alerta', '')::numeric;
+    v_maxac := nullif(x ->> 'maximo_aceptar', '')::numeric;
     if v_rubro !~ '^[a-z][a-z0-9_]{1,29}$' then
       raise exception 'Rubro %: el código solo admite letras minúsculas sin tilde, números y guion bajo.', n;
     end if;
@@ -1451,13 +1740,33 @@ begin
     if v_rubro = 'humedad' and v_tope is not null and v_tope < 5 then
       raise exception 'El tope de alerta de la humedad va de 5 a 30 %%.';
     end if;
+    if v_maxac is not null and (v_maxac < v_min or v_maxac > v_max) then
+      raise exception '«%»: el máximo para aceptar debe estar entre el mínimo y el máximo.', v_nombre;
+    end if;
+    if v_rubro = 'humedad' then v_hum_oblig := coalesce((x ->> 'obligatorio')::boolean, false); end if;
     if v_rubro = 'humedad' then v_ht := v_tope; elsif v_rubro = 'impurezas' then v_it := v_tope; end if;
-    insert into public.rubros_recepcion (producto_id, rubro, nombre, unidad, minimo, maximo, obligatorio, tope_alerta, orden, activo)
-    values (p_producto, v_rubro, v_nombre, v_unidad, v_min, v_max, coalesce((x ->> 'obligatorio')::boolean, false), v_tope, n, true)
+    insert into public.rubros_recepcion (producto_id, rubro, nombre, unidad, minimo, maximo, obligatorio, tope_alerta, maximo_aceptar, orden, activo)
+    values (p_producto, v_rubro, v_nombre, v_unidad, v_min, v_max, coalesce((x ->> 'obligatorio')::boolean, false), v_tope, v_maxac, n, true)
     on conflict (producto_id, rubro) do update set
       nombre = excluded.nombre, unidad = excluded.unidad, minimo = excluded.minimo, maximo = excluded.maximo,
-      obligatorio = excluded.obligatorio, tope_alerta = excluded.tope_alerta, orden = excluded.orden, activo = true;
+      obligatorio = excluded.obligatorio, tope_alerta = excluded.tope_alerta, maximo_aceptar = excluded.maximo_aceptar,
+      orden = excluded.orden, activo = true;
   end loop;
+  -- Un rubro que tiene castigos en la tabla del producto no se puede quitar de la muestra.
+  select min(c.rubro) into v_rubro from public.castigos_recepcion c
+   where c.producto_id = p_producto and not (c.rubro = any (v_vistos));
+  if v_rubro is not null then
+    raise exception 'El rubro «%» tiene castigos en la tabla del producto: quítelo primero de la tabla de castigos (Editar castigos).', v_rubro;
+  end if;
+  -- Un castigo de un rubro propio debe quedar dentro del rango nuevo del rubro.
+  select min(r.nombre) into v_nombre from public.castigos_recepcion c
+    join public.rubros_recepcion r on r.producto_id = c.producto_id and r.rubro = c.rubro
+   where c.producto_id = p_producto and not (c.rubro = any (v_fijos))
+     and (c.maximo > r.maximo or exists (select 1 from jsonb_array_elements(c.tramos) t
+                                         where (t ->> 'desde')::numeric < r.minimo or (t ->> 'desde')::numeric > r.maximo));
+  if v_nombre is not null then
+    raise exception '«%»: la tabla de castigos usa valores fuera del rango nuevo. Corrija primero la tabla de castigos.', v_nombre;
+  end if;
   delete from public.rubros_recepcion where producto_id = p_producto and not (rubro = any (v_vistos));
 
   n := 0;
@@ -1484,6 +1793,14 @@ begin
   end loop;
   update public.clases_producto set activo = false
    where producto_id = p_producto and activo and not (codigo = any (v_codigos));
+
+  -- En materia prima la humedad no se quita ni queda opcional: la usa el balance de planta (materia seca).
+  if p.tipo_material = 'materia_prima' and v_hum_oblig is null then
+    raise exception 'La humedad es obligatoria en la materia prima: no se puede quitar de la muestra (la usa el balance de planta).';
+  end if;
+  if p.tipo_material = 'materia_prima' and not v_hum_oblig then
+    raise exception 'La humedad es obligatoria en la materia prima: no se puede dejar opcional (la usa el balance de planta).';
+  end if;
 
   update public.productos
      set recepcion_humedad_tope = v_ht, recepcion_impurezas_tope = v_it,
@@ -1516,3 +1833,6 @@ revoke execute on function public.tipo_recepcion_normal(text), public.rubros_por
 grant execute on function public.tipo_recepcion_normal(text), public.rubros_por_omision(text, numeric, numeric),
   public.rubros_de_recepcion(uuid[]), public.guardar_rubros_recepcion(uuid, jsonb) to authenticated;
 revoke execute on function public.muestra_recepcion(uuid, jsonb), public.trg_productos_tope_rubros() from authenticated;
+-- Ayudas internas (las usan las funciones de recepción y alarmas; no se llaman desde el panel).
+revoke execute on function public.numero_recepcion(text, text), public.entero_recepcion(text, text),
+  public.sobre_maximo_recepcion(public.recepciones_planta) from public, anon, authenticated;

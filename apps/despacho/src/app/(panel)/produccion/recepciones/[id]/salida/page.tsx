@@ -34,7 +34,7 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
   if (r.estado !== 'en_planta' || r.anulada_en) redirect(`/produccion/recepciones/${id}`);
 
   const [{ data: habitual }, { data: codigo }] = await Promise.all([
-    supabase.rpc('tara_habitual_placa', { p_placa: r.placa, p_excluir: r.id }),
+    supabase.rpc('tara_habitual_placa', { p_placa: r.placa ?? '', p_excluir: r.id }),
     supabase.rpc('sugerir_codigo_recepcion', { p_producto: r.producto_id, p_fecha: hoyBolivia() }),
   ]);
   const h = (habitual as { mediana: number | null; viajes: number }[] | null)?.[0];
@@ -77,7 +77,7 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
           <FormularioSalidaRecepcion
             accion={registrarSalida.bind(null, r.id)}
             datos={{
-              tipo: r.tipo, placa: r.placa, brutoKg: Number(r.bruto_kg), humedad: Number(r.humedad_pct),
+              tipo: r.tipo, placa: r.placa ?? '', brutoKg: Number(r.bruto_kg), humedad: Number(r.humedad_pct),
               impurezas: r.impurezas_pct == null ? null : Number(r.impurezas_pct), producto: r.producto?.nombre ?? '—',
               codigoLote: typeof codigo === 'string' ? codigo : '…',
               silo: silo ? { codigo: silo.codigo, capacidadKg: silo.capacidadKg, saldoKg: silo.saldoKg } : null,

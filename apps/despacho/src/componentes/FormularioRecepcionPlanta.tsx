@@ -5,8 +5,8 @@ import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resulta
 import { leerKg } from '@/lib/pesos';
 import {
   avisoHumedad, ayudaRubro, decisionVigente, descuentoRecepcion, esMateriaPrima, esRubroFijo, faltaParaDescargar, gradoMuestra, kg, limitesRecepcion, pct,
-  pesoLiquido, problemasMuestra, RUBROS, rubrosPorOmision, sobreTope, textoGrado, textoRango, totalPesadas,
-  type CastigoRubro, type ClaseProducto, type DecisionCamion as Decision, type RubroRecepcion, type TablaDescuento, type TaraHabitual, type TipoRecepcion, type Valores,
+  castigoRubro, leerSacos, pesoLiquido, problemasMuestra, problemasRubros, RUBROS, rubrosPorOmision, sobreMaximoAceptar, sobreTope, textoGrado, textoRango, totalPesadas,
+  type CastigoPropio, type CastigoRubro, type ClaseProducto, type DecisionCamion as Decision, type RubroRecepcion, type TablaDescuento, type TaraHabitual, type TipoRecepcion, type Valores,
 } from '@/lib/recepciones';
 import DecisionCamion from './DecisionCamion';
 import type { Autoriza } from './FormularioSalidaRecepcion';
@@ -16,6 +16,8 @@ export interface ProductoOpcion {
   id: string; nombre: string; tabla: TablaDescuento; castigos: CastigoRubro[];
   /** Fase 0 · D: rubros de la muestra, clases o calibres y si se recibe en báscula de plataforma (sacos). */
   rubros?: RubroRecepcion[]; clases?: ClaseProducto[]; plataforma?: boolean;
+  /** Castigos de rubros propios del producto (por ejemplo, aflatoxina), con su máximo. */
+  castigosPropios?: CastigoPropio[];
 }
 export interface SiloOpcion { id: string; codigo: string; nombre: string | null; tipo: string; capacidadKg: number | null; productoId: string | null; saldoKg: number; productosDentro: string[] }
 export interface EntregaPrevia { origen: string; productoId: string; lote: string; netoKg: number; humedad: number }
@@ -91,7 +93,7 @@ export default function FormularioRecepcionPlanta({
   const pr = productos.find((x) => x.id === producto);
   const plat = !!pr?.plataforma && pesaje === 'plataforma';
   const pesadas = filasPesada.map((x) => ({ bruto: x.bruto.trim() ? leerKg(x.bruto) : null, tara: x.tara.trim() ? leerKg(x.tara) : null,
-    sacos: x.sacos.trim() ? Number(x.sacos.trim()) : null }));
+    sacos: leerSacos(x.sacos) }));
   const totPesadas = totalPesadas(pesadas);
   const b = plat ? totPesadas.bruto : leerKg(bruto);
   const placaMay = placa.trim().toUpperCase();
@@ -117,8 +119,14 @@ export default function FormularioRecepcionPlanta({
   // Tabla local de Santa Cruz: grado = 100 − suma de castigos; peso líquido = neto × grado / 100.
   const castigos = soya ? pr?.castigos ?? [] : [];
   const valores: Valores = Object.fromEntries(RUBROS.map((r) => [r, num(med[r] ?? '')]));
-  const g = castigos.length && h != null && i != null ? gradoMuestra(castigos, valores) : null;
-  const problemas = soya ? problemasMuestra(g, insectos, olor) : [];
+  const valorRubro = (r: string) => num(med[r] ?? '');
+  // Rubros propios con castigo (por ejemplo, aflatoxina): también restan del grado y tienen su máximo.
+  const propios = soya ? pr?.castigosPropios ?? [] : [];
+  const g0 = castigos.length && h != null && i != null ? gradoMuestra(castigos, valores) : null;
+  const castigoPropios = propios.reduce((s, c) => s + castigoRubro(c.tramos, valorRubro(c.rubro)), 0);
+  const g = g0 ? { ...g0, grado: Math.max(Math.round((g0.grado - castigoPropios) * 100) / 100, 0) } : null;
+  // Lo que impide «Aceptar» (igual que la base): máximos de la tabla de castigos y máximos para aceptar de los rubros.
+  const problemas = soya ? [...problemasMuestra(g, insectos, olor), ...problemasRubros(rubrosVista, valorRubro, propios, g?.sobreMaximo ?? [])] : [];
   const avisoH = soya && castigos.length ? avisoHumedad(castigos, h) : null;
   // Si la muestra cambia y aparece un problema, «Aceptar» deja de valer y hay que volver a decidir.
   const decision = decisionVigente(eleccion, problemas);
@@ -349,10 +357,19 @@ export default function FormularioRecepcionPlanta({
                   const r = rb.rubro;
                   const fijo = esRubroFijo(r);
                   const c = fijo ? castigos.find((x) => x.rubro === r) : undefined;
-                  const obligatorio = rb.obligatorio || !!c?.obligatorio;
+                  const cp = fijo ? undefined : propios.find((x) => x.rubro === r);
+                  const obligatorio = rb.obligatorio || !!c?.obligatorio || !!cp?.obligatorio;
                   const v = num(med[r] ?? '');
                   const tope = sobreTope(rb, v);
-                  const ay = r === 'humedad' ? ayudaH : r === 'impurezas' ? ayudaI : fijo ? ayudaRubro(c, v) : tope ? { texto: tope, clase: 'rojo' } : null;
+                  const sobreTabla = (fijo ? c?.maximo : cp?.maximo) != null && v != null && v > (fijo ? c!.maximo! : cp!.maximo!);
+                  const sobreAceptar = !sobreTabla && !!sobreMaximoAceptar(rb, v);
+                  const xp = cp && v != null ? castigoRubro(cp.tramos, v) : 0;
+                  const ay = r === 'humedad' ? ayudaH : r === 'impurezas' ? ayudaI
+                    : sobreAceptar ? { texto: 'Sobre el máximo para aceptar: con condición o rechazo', clase: 'rojo' as const }
+                    : fijo ? ayudaRubro(c, v)
+                    : sobreTabla ? { texto: 'Sobre su máximo: con condición o rechazo', clase: 'rojo' as const }
+                    : tope ? { texto: tope, clase: 'rojo' as const }
+                    : xp > 0 ? { texto: `Castigo ${textoGrado(xp)}`, clase: 'oro' as const } : null;
                   return (
                     <label key={r} className="rp-campo"><span>{rb.nombre} {rb.unidad} {obligatorio && <Req />}</span>
                       <span className="rp-unidad"><input name={fijo ? `${r}_pct` : `calidad_${r}`} required={obligatorio} inputMode="decimal"
