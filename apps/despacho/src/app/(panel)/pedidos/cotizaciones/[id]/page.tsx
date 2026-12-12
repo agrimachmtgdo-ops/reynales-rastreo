@@ -424,7 +424,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                           : `A ${enlaceFirmado.contacto_nombre} · se reintenta sola cada minuto`}</small></li>
                     )}
                   </ol>
-                  {contrato.contenido.plantilla_borrador && <p className="nota-estimado">Las cláusulas son de la plantilla en borrador, pendiente de la revisión del abogado.</p>}
+                  {contrato.contenido.plantilla_borrador && <p className="nota-estimado">Las cláusulas son de la plantilla en borrador, pendiente de la revisión del abogado: Reynales no firma solo y este contrato no se envía al cliente. Publique la plantilla, anule este contrato y genere uno nuevo.</p>}
                   {puede && !(contrato.pdf_ruta && contrato.pdf_estado === contrato.estado) && <GuardarCopiaContrato guardar={guardarCopiaContrato.bind(null, id)} />}
                 </>
               ) : (
