@@ -66,6 +66,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270726000100_cobranzas_r2.sql ]] && continue
   [[ "$f" == *20270727000100_seguridad_funciones.sql ]] && continue
   [[ "$f" == *20270728000100_seguridad_wa_avisos.sql ]] && continue
+  [[ "$f" == *20270729000100_piso_bolivianos.sql ]] && continue
   [[ "$f" == *20270803000100_cobranzas_r4.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
@@ -1639,6 +1640,14 @@ echo "→ ida y vuelta de la reversión de clientes de cualquier país"
 "${PSQL[@]}" -d "$DB" -f revertir/20270802000100_cliente_cualquier_pais.sql
 "${PSQL[@]}" -d "$DB" -tAc "select pg_get_constraintdef(oid) like '%''CL''%' from pg_constraint where conname = 'clientes_pais_check'" | grep -qx t || { echo "FALLÓ: la reversión no restauró la regla del país"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql
+# C1 · Piso también en bolivianos: aplicar, probar, revertir (vuelve el piso solo en USD) y reaplicar.
+echo "→ C1 · precio piso también en bolivianos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270729000100_piso_bolivianos.sql
+"${PSQL[@]}" -d "$DB" -f tests/296_piso_bolivianos.sql
+echo "→ ida y vuelta de la reversión del piso en bolivianos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270729000100_piso_bolivianos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('SIN_TC' in pg_get_functiondef('public.emitir_cotizacion(uuid,text)'::regprocedure)) = 0 and position('when c.moneda = ''USD'' then' in pg_get_functiondef('public.fijar_emision_cotizacion(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró la emisión"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270729000100_piso_bolivianos.sql
 # Cobranzas R4 (tesorería): aplicar, probar, la reversión se niega con datos de R4, revertir y reaplicar.
 echo "→ Cobranzas R4 · tesorería y cierre de mes"
 "${PSQL[@]}" -d "$DB" -f migrations/20270803000100_cobranzas_r4.sql
