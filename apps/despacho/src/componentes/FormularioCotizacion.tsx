@@ -56,7 +56,7 @@ const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, producto_id: '',
  */
 export default function FormularioCotizacion({
   id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, conversacion = null,
-  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null, cargaInicial = null, parcialesInicial = null,
+  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null, cargaInicial = null, parcialesInicial = null, reglaMantenidaPara = null, reglaMantenidaPor = null,
 }: {
   id: string | null;
   /** Corrección 3: lugar que pidió el cliente y la decisión «Mantener» ya guardada. */
@@ -67,6 +67,9 @@ export default function FormularioCotizacion({
   cargaInicial?: string | null;
   /** I7 · embarques parciales ya guardados. */
   parcialesInicial?: { permitidos: boolean | null; detalle: string | null } | null;
+  /** I4 · decisión «Mantener» una regla marítima con carga en el interior, ya guardada. */
+  reglaMantenidaPara?: string | null;
+  reglaMantenidaPor?: string | null;
   mantenidoPara?: string | null;
   mantenidoPor?: string | null;
   inicial?: Partial<DatosCotizacion>;
@@ -124,6 +127,8 @@ export default function FormularioCotizacion({
   const [lugarPedido, setLugarPedido] = useState(lugarPedidoInicial ?? '');
   // «Mantener»: vale para el Incoterm y lugar en que se decidió; si se cambian, el aviso vuelve.
   const [mantener, setMantener] = useState<{ para: string; quien: string | null } | null>(mantenidoPara ? { para: mantenidoPara, quien: mantenidoPor } : null);
+  // I4 · «Mantener» una regla marítima con carga en el interior: vale para la regla y el lugar de carga en que se decidió.
+  const [reglaMantener, setReglaMantener] = useState<{ para: string; quien: string | null } | null>(reglaMantenidaPara ? { para: reglaMantenidaPara, quien: reglaMantenidaPor } : null);
   const resumen = useRef<HTMLDivElement>(null);
 
   const cambiar = (k: Campos, v: string) => setD((x) => ({ ...x, [k]: v }));
@@ -152,6 +157,10 @@ export default function FormularioCotizacion({
   const otrosOrigenes = lugares.filter((l) => l.tipo !== 'fabrica' && (l.pais ?? '').toUpperCase() === 'BO');
   const lugar = lugares.find((l) => l.id === d.lugar_id);
   const maritima = esReglaMaritima(d.incoterm);
+  const paraRegla = `${d.incoterm}|${d.lugar_carga_id}`;
+  // Todo lugar de carga está en Bolivia (sin puertos): con una regla marítima la carga se entrega antes del puerto.
+  const avisoRegla = maritima && !!d.lugar_carga_id;
+  const reglaMantenida = avisoRegla && reglaMantener?.para === paraRegla;
   const actualPara = `${d.incoterm}|${d.lugar_id}`;
   const lugarDistinto = !!lugar && !lugarCumple(lugarPedido, lugar.nombre);
   const mantenido = lugarDistinto && mantener?.para === actualPara;
@@ -262,6 +271,7 @@ export default function FormularioCotizacion({
     iniciar(async () => {
       const r = await guardarCotizacion(id, datos, filas, emitir, conversacion,
         { pedido: lugarPedido.trim() || null, mantener: mantenido },
+        { mantener: reglaMantenida },
         { puerto_embarque_id: maritima ? d.puerto_embarque_id || null : null, lugar_carga_id: d.lugar_carga_id,
           embarques_parciales: d.embarques_parciales === 'si', embarques_parciales_detalle: d.embarques_parciales_detalle.trim() || null });
       if (r.ok) router.push(`/pedidos/cotizaciones/${r.id}`);
@@ -396,6 +406,23 @@ export default function FormularioCotizacion({
             <div className="aviso-lugar decidido">
               <span>Decidido: {d.incoterm} {lugarCorto(lugar!.nombre)} aunque pidió {lugarPedido.trim()}{mantener?.quien ? ` · ${mantener.quien}` : ' · se guarda al guardar la cotización'}</span>
               <button type="button" className="enlace-boton" onClick={() => setMantener(null)}>Cambiar</button>
+            </div>
+          )}
+          {avisoRegla && !reglaMantenida && (
+            <div className="aviso-lugar" role="status">
+              <strong>{d.incoterm} es una regla para carga que se entrega en el puerto</strong>
+              <span>La ICC recomienda CPT o CIP cuando la carga se entrega antes del puerto, por ejemplo en camión o contenedor.</span>
+              <span className="ayuda-campo">No bloquea: elija una opción.</span>
+              <div className="aviso-lugar-botones">
+                <button type="button" className="boton boton-chico" onClick={() => elegirIncoterm('CPT')}>Cambiar a CPT</button>
+                <button type="button" className="boton secundario boton-chico" onClick={() => setReglaMantener({ para: paraRegla, quien: null })}>Mantener</button>
+              </div>
+            </div>
+          )}
+          {reglaMantenida && (
+            <div className="aviso-lugar decidido">
+              <span>Decidido: mantener {d.incoterm} con carga en {carga ? lugarCorto(carga.nombre) : 'el interior'}{reglaMantener?.quien ? ` · ${reglaMantener.quien}` : ' · se guarda al guardar la cotización'}</span>
+              <button type="button" className="enlace-boton" onClick={() => setReglaMantener(null)}>Cambiar</button>
             </div>
           )}
           {ayuda && <p className="aviso-incoterm">{ayuda}</p>}
