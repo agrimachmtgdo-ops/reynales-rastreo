@@ -17,7 +17,8 @@ create table cron.job (
   jobname  text,
   unique (jobname, username)
 );
--- Como pg_cron 1.6: con el mismo nombre (y usuario) actualiza horario y comando, conserva jobid y active.
+-- Como pg_cron 1.6: con el mismo nombre (y usuario) actualiza horario y comando, conserva jobid y active
+-- (on conflict ... do update set schedule, command, database).
 create function cron.schedule(job_name text, schedule text, command text) returns bigint
 language plpgsql as $$
 declare
@@ -27,6 +28,18 @@ begin
   on conflict (jobname, username) do update set schedule = excluded.schedule, command = excluded.command
   returning jobid into v_id;
   return v_id;
+end $$;
+-- Como pg_cron: cambia solo lo que se le pasa (null = se deja como está); no toca active si no se le pasa.
+create function cron.alter_job(job_id bigint, schedule text default null, command text default null,
+                               database text default null, username text default null, active boolean default null)
+returns void language plpgsql as $$
+begin
+  update cron.job j
+     set schedule = coalesce(alter_job.schedule, j.schedule), command = coalesce(alter_job.command, j.command),
+         database = coalesce(alter_job.database, j.database), username = coalesce(alter_job.username, j.username),
+         active = coalesce(alter_job.active, j.active)
+   where j.jobid = job_id;
+  if not found then raise exception 'could not find valid entry for job %', job_id; end if;
 end $$;
 create function cron.unschedule(job_id bigint) returns boolean
 language plpgsql as $$

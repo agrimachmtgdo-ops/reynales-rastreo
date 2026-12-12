@@ -59,6 +59,6 @@ jobs:
         run: npx expo export --platform android
         env:
           EXPO_PUBLIC_SUPABASE_URL: https://ejemplo.supabase.co
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: clave-de-ejemplo
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_clave_de_ejemplo
           EXPO_NO_TELEMETRY: 1
           CI: 1

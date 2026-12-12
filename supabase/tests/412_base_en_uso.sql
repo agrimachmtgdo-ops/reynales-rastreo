@@ -83,10 +83,39 @@ select pg_temp.verificar(not exists (select 1 from cron.job where jobname = 'mer
   'al terminar se detiene y programar_tareas() no la vuelve a crear');
 
 -- Cambiar la dirección: solo desde el SQL Editor y bien escrita.
-select pg_temp.verificar(pg_temp.error_de($$select public.guardar_url_proyecto('https://x.supabase.co/functions')$$) like 'Escriba la dirección%',
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_url_proyecto('https://otraprueba0123456789.supabase.co/functions')$$) like 'Escriba la dirección%',
   'guardar_url_proyecto(): dirección con ruta, error claro');
-select count(*) from public.guardar_url_proyecto('https://otra-prueba.supabase.co/') \g /dev/null
-select pg_temp.verificar(public.url_proyecto() = 'https://otra-prueba.supabase.co'
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_url_proyecto('https://otra-prueba.supabase.co')$$) like 'Escriba la dirección%'
+  and public.url_proyecto() = :'url_antes', 'guardar_url_proyecto(): una dirección que no es de un proyecto no cambia el secreto');
+select count(*) from public.guardar_url_proyecto('https://otraprueba0123456789.supabase.co/') \g /dev/null
+select pg_temp.verificar(public.url_proyecto() = 'https://otraprueba0123456789.supabase.co'
   and (select count(*) from vault.secrets where name = 'url_proyecto') = 1, 'guardar_url_proyecto() cambia el secreto sin duplicarlo');
 select count(*) from public.guardar_url_proyecto(:'url_antes') \g /dev/null
 select pg_temp.verificar(public.url_proyecto() = :'url_antes', 'y se deja como estaba');
+
+-- Una tarea pausada a mano en pg_cron (cron.alter_job(..., active := false)) no se reactiva ni se quita sin aviso.
+select jobid as pausada_id from cron.job where jobname = 'wa-alertas-1-min' \gset
+select cron.alter_job(:pausada_id, active := false) \g /dev/null
+select pg_temp.verificar((select estado from public.programar_tareas() where tarea = 'wa-alertas-1-min') = 'pausada',
+  'programar_tareas() informa la tarea pausada como «pausada»');
+select pg_temp.verificar((select not active from cron.job where jobid = :pausada_id), 'y sigue pausada');
+select public.cambiar_modulo('whatsapp', false) \g /dev/null
+select pg_temp.verificar((select count(*) from cron.job where jobname like 'wa-%') = 1
+  and (select not active from cron.job where jobid = :pausada_id),
+  'WhatsApp apagado: salen sus otras 7 tareas; la pausada se deja como está (no se borra)');
+select public.cambiar_modulo('whatsapp', true) \g /dev/null
+select pg_temp.verificar((select count(*) from cron.job where jobname like 'wa-%') = 8
+  and (select not active from cron.job where jobid = :pausada_id),
+  'WhatsApp prendido otra vez: vuelven las 7 y la pausada sigue pausada (no se reactiva)');
+-- Si su comando cambia en la lista, se actualiza con cron.alter_job y sigue pausada.
+update public.tareas_programadas set horario = '*/2 * * * *' where nombre = 'wa-alertas-1-min';
+select estado as estado_pausada from public.programar_tareas() where tarea = 'wa-alertas-1-min' \gset
+select pg_temp.verificar(:'estado_pausada' = 'pausada'
+  and (select schedule = '*/2 * * * *' and not active from cron.job where jobid = :pausada_id),
+  'con otro horario en la lista: se actualiza, mismo número de tarea, y sigue pausada');
+update public.tareas_programadas set horario = '* * * * *' where nombre = 'wa-alertas-1-min';
+select cron.alter_job(:pausada_id, active := true) \g /dev/null
+select estado as estado_reactivada from public.programar_tareas() where tarea = 'wa-alertas-1-min' \gset
+select pg_temp.verificar(:'estado_reactivada' = 'programada'
+  and (select schedule = '* * * * *' and active from cron.job where jobid = :pausada_id),
+  'reactivada a mano: programar_tareas() la deja programada con su horario');

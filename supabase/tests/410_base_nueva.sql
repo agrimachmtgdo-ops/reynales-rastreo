@@ -56,21 +56,37 @@ select pg_temp.verificar(public.tarea_sin_direccion($c$select net.http_post(url 
   'tarea_sin_direccion() cambia la dirección escrita por url_proyecto()');
 select pg_temp.verificar(public.tarea_sin_direccion('select public.revisar_sin_contacto()') = 'select public.revisar_sin_contacto()',
   'tarea_sin_direccion() no toca un comando sin dirección');
-select pg_temp.verificar(pg_temp.error_de($$select public.guardar_url_proyecto('http://x.supabase.co/rest')$$) like '%Escriba la dirección de la base así%',
-  'guardar_url_proyecto(): dirección mal escrita, error claro');
-select pg_temp.verificar(pg_temp.error_de($$select public.guardar_url_proyecto('https://nueva.supabase.co')$$) like '%no tiene Vault%',
-  'guardar_url_proyecto(): sin Vault, error claro');
+-- Solo https://<20 letras y números>.supabase.co (se aceptan mayúsculas, espacios y una barra al final).
+select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_url_proyecto(%L)', u)) like '22023 Escriba la dirección de la base así%',
+  'guardar_url_proyecto(): se rechaza «' || coalesce(u, 'null') || '» con un error claro')
+  from unnest(array[
+    'http://abcdefghij0123456789.supabase.co',           -- http
+    'https://abcdefghij0123456789.supabase.co/rest',      -- con ruta
+    'https://abcdefghij0123456789.supabase.co/functions/v1',
+    'https://nueva.supabase.co',                          -- referencia corta
+    'https://abcdefghij0123456789x.supabase.co',          -- referencia de 21
+    'https://abcdefghij-123456789.supabase.co',           -- con guion
+    'https://abcdefghij0123456789.supabase.co.otro.com',  -- otro dominio
+    'https://abcdefghij0123456789.mi-dominio.com',
+    'https://abcdefghij0123456789.supabase.co:8443',
+    '', null]) u;
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_url_proyecto(' HTTPS://ABCDEFGHIJ0123456789.supabase.co/ ')$$) like '%no tiene Vault%',
+  'guardar_url_proyecto(): una dirección bien escrita pasa la revisión (aquí falla solo por no tener Vault)');
+
+-- ¿Base en uso? Con datos de trabajo (la base de pruebas ya tiene misiones), no con usuarios.
+select pg_temp.verificar(public.base_con_datos_de_trabajo() is not null, 'base_con_datos_de_trabajo(): la base de pruebas tiene datos de trabajo');
 
 -- 3 · Permisos: nada para anon; el administrador cambia módulos; nadie escribe directo.
 select pg_temp.verificar(not has_function_privilege('anon', p.oid, 'execute'), 'anon no ejecuta ' || p.oid::regprocedure::text)
   from pg_proc p
  where p.pronamespace = 'public'::regnamespace
    and p.proname in ('url_proyecto', 'guardar_url_proyecto', 'programar_tareas', 'cambiar_modulo', 'modulo_activo',
-                     'tarea_sin_direccion', 'mercado_terminar_carga_inicial');
+                     'tarea_sin_direccion', 'mercado_terminar_carga_inicial', 'base_con_datos_de_trabajo');
 select pg_temp.verificar(not has_function_privilege('authenticated', p.oid, 'execute'), 'una sesión no ejecuta ' || p.oid::regprocedure::text)
   from pg_proc p
  where p.pronamespace = 'public'::regnamespace
-   and p.proname in ('url_proyecto', 'guardar_url_proyecto', 'programar_tareas', 'tarea_sin_direccion', 'mercado_terminar_carga_inicial');
+   and p.proname in ('url_proyecto', 'guardar_url_proyecto', 'programar_tareas', 'tarea_sin_direccion', 'mercado_terminar_carga_inicial',
+                     'base_con_datos_de_trabajo');
 select pg_temp.verificar((select bool_and(prosecdef and exists (select 1 from unnest(proconfig) c where c like 'search_path=%'))
                             from pg_proc where pronamespace = 'public'::regnamespace
                              and proname in ('url_proyecto', 'guardar_url_proyecto', 'programar_tareas', 'cambiar_modulo', 'modulo_activo')),

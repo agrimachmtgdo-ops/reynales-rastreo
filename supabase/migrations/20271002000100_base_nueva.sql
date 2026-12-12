@@ -8,7 +8,8 @@
 --   1. public.url_proyecto(): lee la dirección de la base del secreto «url_proyecto» de Vault. Las tareas la usan
 --      cada vez que corren: url := public.url_proyecto() || '/functions/v1/<función>'.
 --   2. En esta base (Yacuiba) la migración guarda el secreto con la dirección que ya usan sus tareas, SIN escribirla
---      aquí: la toma de cron.job. Solo lo hace si la base ya está en uso (tiene usuarios). En una base recién creada
+--      aquí: la toma de cron.job. Solo lo hace si la base ya está en uso (tiene datos de trabajo: misiones, pedidos,
+--      recepciones, lotes o cotizaciones; tener usuarios no basta). En una base recién creada
 --      no la guarda (sus tareas traen la dirección de Yacuiba copiada de las migraciones viejas): las tareas que
 --      llaman funciones del servidor no se programan y queda un aviso. Se guarda luego con
 --      select * from public.guardar_url_proyecto('https://<proyecto-nuevo>.supabase.co');
@@ -61,8 +62,12 @@ begin
   if not public.es_llamada_interna() then
     raise exception 'La dirección de la base se guarda desde el SQL Editor de Supabase.' using errcode = '42501';
   end if;
-  if v_url !~ '^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' then
-    raise exception 'Escriba la dirección de la base así: https://<proyecto>.supabase.co (sin nada después).';
+  -- Solo la dirección de un proyecto de Supabase: https:// + la referencia del proyecto (20 letras minúsculas y
+  -- números) + .supabase.co. Así no se guarda por error otra dirección (con ruta, http, un dominio propio…).
+  if v_url !~ '^https://[a-z0-9]{20}\.supabase\.co$' then
+    raise exception 'Escriba la dirección de la base así: https://<referencia>.supabase.co, donde <referencia> son las '
+      '20 letras y números del proyecto (Supabase → Project Settings → API → Project URL), sin nada después. Recibido: «%».',
+      coalesce(p_url, '') using errcode = '22023';
   end if;
   if not exists (select 1 from pg_namespace where nspname = 'vault') then
     raise exception 'Esta base no tiene Vault: no se puede guardar la dirección.';
@@ -78,6 +83,28 @@ begin
 end $$;
 revoke all on function public.guardar_url_proyecto(text) from public, anon, authenticated;
 grant execute on function public.guardar_url_proyecto(text) to service_role;
+
+-- ¿La base ya tiene datos de trabajo? Devuelve la primera tabla con datos (o null si la base está recién creada).
+-- Es la misma lista que usa supabase/nueva-base/preparar.sql. No se miran los usuarios: una base nueva puede tener
+-- ya un administrador o una sesión anónima de la app del chofer y sigue siendo nueva.
+create or replace function public.base_con_datos_de_trabajo()
+returns text language plpgsql stable
+set search_path = public as $$
+declare
+  v_tabla text;
+  v_hay   boolean;
+begin
+  foreach v_tabla in array array['misiones', 'pedidos', 'recepciones_planta', 'lotes_producidos', 'cotizaciones'] loop
+    if to_regclass('public.' || v_tabla) is not null then
+      execute format('select exists (select 1 from public.%I)', v_tabla) into v_hay;
+      if v_hay then return v_tabla; end if;
+    end if;
+  end loop;
+  return null;
+end $$;
+comment on function public.base_con_datos_de_trabajo() is
+  'Primera tabla de trabajo con datos (misiones, pedidos, recepciones_planta, lotes_producidos, cotizaciones), o null si la base es nueva.';
+revoke all on function public.base_con_datos_de_trabajo() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 2 · Módulos por base
@@ -289,7 +316,9 @@ revoke all on function public.tarea_sin_direccion(text) from public, anon, authe
 -- 4 · Dejar pg_cron igual a la lista
 -- ---------------------------------------------------------------------------
 -- Devuelve una fila por tarea con lo que quedó: programada, modulo_apagado, detenida, falta_url_proyecto,
--- falta_pg_net o sin_pg_cron (base sin pg_cron: pruebas locales).
+-- falta_pg_net, pausada o sin_pg_cron (base sin pg_cron: pruebas locales).
+-- «pausada»: alguien la pausó a mano en pg_cron (cron.job.active = false). No se reactiva ni se quita: si su horario
+-- o su comando cambiaron se actualizan con cron.alter_job (sigue pausada) y siempre se avisa.
 create or replace function public.programar_tareas()
 returns table (tarea text, estado text)
 language plpgsql security definer
@@ -299,9 +328,12 @@ declare
   v_cron      boolean := exists (select 1 from pg_extension where extname = 'pg_cron');
   v_net       boolean := exists (select 1 from pg_extension where extname = 'pg_net');
   v_url       text := public.url_proyecto();
+  v_jobid     bigint;
+  v_activa    boolean;
   v_horario   text;
   v_comando   text;
   v_sin_url   text[] := '{}';
+  v_pausadas  text[] := '{}';
 begin
   perform public.exigir_permiso(public.es_administrador(), 'Solo el administrador vuelve a programar las tareas.');
   for t in
@@ -318,20 +350,35 @@ begin
       when t.usa_url and v_url is null then 'falta_url_proyecto'
       when t.usa_url and not v_net then 'falta_pg_net'
       else 'programada' end;
-    if estado = 'falta_url_proyecto' then v_sin_url := v_sin_url || t.nombre; end if;
     if not v_cron then
       estado := 'sin_pg_cron';
-    elsif estado = 'programada' then
-      v_horario := null; v_comando := null;
-      select j.schedule, j.command into v_horario, v_comando from cron.job j where j.jobname = t.nombre limit 1;
-      if v_horario is distinct from t.horario or v_comando is distinct from t.comando then
-        perform cron.schedule(t.nombre, t.horario, t.comando);
-      end if;
     else
-      perform cron.unschedule(j.jobid) from cron.job j where j.jobname = t.nombre;
+      v_jobid := null; v_activa := null; v_horario := null; v_comando := null;
+      select j.jobid, j.active, j.schedule, j.command into v_jobid, v_activa, v_horario, v_comando
+        from cron.job j where j.jobname = t.nombre order by j.jobid limit 1;
+      if v_jobid is not null and not v_activa then
+        -- Pausada a mano: no se reactiva (cron.schedule la volvería a activar) ni se quita.
+        if estado = 'programada' and (v_horario is distinct from t.horario or v_comando is distinct from t.comando) then
+          perform cron.alter_job(v_jobid, schedule := t.horario, command := t.comando);
+        end if;
+        v_pausadas := v_pausadas || t.nombre;
+        estado := 'pausada';
+      elsif estado = 'programada' then
+        if v_horario is distinct from t.horario or v_comando is distinct from t.comando then
+          perform cron.schedule(t.nombre, t.horario, t.comando);
+        end if;
+      else
+        perform cron.unschedule(j.jobid) from cron.job j where j.jobname = t.nombre;
+      end if;
     end if;
+    if estado = 'falta_url_proyecto' then v_sin_url := v_sin_url || t.nombre; end if;
     return next;
   end loop;
+  if cardinality(v_pausadas) > 0 then
+    raise warning 'Tarea(s) pausada(s) a mano en pg_cron: % (no se reactivaron ni se quitaron). Para reactivar una: '
+      'select cron.alter_job(jobid, active := true) from cron.job where jobname = ''<tarea>''; y luego '
+      'select * from public.programar_tareas();', array_to_string(v_pausadas, ', ');
+  end if;
   if v_cron and cardinality(v_sin_url) > 0 then
     raise warning 'Falta la dirección de esta base (secreto url_proyecto): no se programaron % tarea(s): %. '
       'Guárdela en el SQL Editor con: select * from public.guardar_url_proyecto(''https://<proyecto>.supabase.co'');',
@@ -384,7 +431,9 @@ grant execute on function public.mercado_terminar_carga_inicial() to service_rol
 do $tareas$
 declare
   v_urls text[];
-  v_en_uso boolean := exists (select 1 from auth.users);
+  -- «En uso» = tiene datos de trabajo (no basta con tener usuarios: ver base_con_datos_de_trabajo()).
+  v_tabla_con_datos text := public.base_con_datos_de_trabajo();
+  v_en_uso boolean := v_tabla_con_datos is not null;
   v_hay_url boolean;
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
@@ -420,10 +469,11 @@ begin
       -- Base en uso: sus tareas ya llaman a su propia dirección; se guarda tal cual (no está escrita aquí).
       execute 'select vault.create_secret($1, ''url_proyecto'', ''Dirección de esta base: la usan las tareas de pg_cron.'')'
         using v_urls[1];
-      raise notice 'Se guardó la dirección de esta base en el secreto url_proyecto (la que ya usaban sus tareas).';
+      raise notice 'Se guardó la dirección de esta base en el secreto url_proyecto (la que ya usaban sus tareas; la base '
+        'está en uso: public.% tiene datos).', v_tabla_con_datos;
     elsif not v_hay_url and not v_en_uso then
-      raise notice 'Base nueva (sin usuarios): no se guardó ninguna dirección. Las tareas que llaman funciones del servidor '
-        'quedan sin programar hasta que corra select * from public.guardar_url_proyecto(''https://<proyecto>.supabase.co'');';
+      raise notice 'Base nueva (sin datos de trabajo): no se guardó ninguna dirección. Las tareas que llaman funciones del '
+        'servidor quedan sin programar hasta que corra select * from public.guardar_url_proyecto(''https://<proyecto>.supabase.co'');';
     end if;
   end if;
   perform public.programar_tareas();

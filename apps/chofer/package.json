@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "exportar": "expo export --platform android",
     "actualizar:piloto": "node scripts/verificar-entorno.mjs piloto && eas update --channel piloto --message",
+    "actualizar:produccion": "node scripts/verificar-entorno.mjs produccion && eas update --channel produccion --message",
     "verificar-entorno": "node scripts/verificar-entorno.mjs"
   },
   "dependencies": {

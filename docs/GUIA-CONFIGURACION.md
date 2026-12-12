@@ -181,6 +181,8 @@ Desde la APK 0.2.0 los cambios de pantallas y de lógica llegan solos a los tel�
    `update configuracion set valor = 'true' where clave = 'app_chofer_actualizacion_critica';`
    Vuelva a ponerla en `'false'` cuando todos los teléfonos la tengan (el panel muestra la versión de cada teléfono en la ficha del camión).
 
+**Dirección y clave de la base al publicar.** Las actualizaciones a distancia llevan adentro la dirección y la clave pública de la base (`EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY`). `eas update` **no** usa el bloque `env` de `eas.json` (eso es solo para `eas build`): las toma de las variables de entorno de EAS (expo.dev → proyecto → Environment variables; el flujo automático usa el entorno `production`) o, a mano, de `apps/chofer/.env.production.local` o de la terminal. Si faltan o están mal, la publicación se detiene sola (`app.config.js`) y no llega nada a los teléfonos. A mano use siempre `pnpm actualizar:piloto "…"` o `pnpm actualizar:produccion "…"`: antes de publicar revisan que la dirección y la clave sean las del perfil de `eas.json`.
+
 **No cambie `version` en `app.json`** salvo para construir una APK nueva: las actualizaciones a distancia solo llegan a las APK con la misma versión. Los permisos, notificaciones y módulos nativos nuevos siempre requieren APK nueva.
 
 ## Si algo falla

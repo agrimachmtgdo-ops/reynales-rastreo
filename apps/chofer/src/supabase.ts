@@ -4,8 +4,10 @@ import Storage from 'expo-sqlite/kv-store';
 
 // La dirección y la clave pública de la base vienen SOLO de las variables de entorno: cada base (Yacuiba, Monteagudo,
 // AGRIMACH) tiene su perfil en eas.json. Antes había aquí una dirección de respaldo fija: una app armada para otra base
-// sin variables habría hablado con la base de Yacuiba. Ahora, sin variables, la app no se conecta a ninguna base, y
-// «pnpm actualizar:piloto» no publica (scripts/verificar-entorno.mjs).
+// sin variables habría hablado con la base de Yacuiba. Ahora, sin variables, la app no se conecta a ninguna base; por
+// eso no se puede publicar ni compilar sin ellas: app.config.js detiene «eas update», «expo export» y «eas build» en
+// modo producción, y «pnpm actualizar:piloto» / «actualizar:produccion» revisan además que sean las del perfil
+// (scripts/verificar-entorno.mjs). Ojo: «eas update» no usa el bloque env de eas.json (solo «eas build»).
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL || undefined;
 const clave = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || undefined;
 

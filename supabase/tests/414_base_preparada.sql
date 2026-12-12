@@ -74,7 +74,7 @@ select pg_temp.verificar(exists (select 1 from public.configuracion where clave 
   'queda anotado que la base se preparó (no se puede correr dos veces)');
 
 -- 4 · Con la dirección de la base nueva, las tareas de los módulos activos se programan y la usan.
-select count(*) from public.guardar_url_proyecto('https://nueva-ejemplo.supabase.co') \g /dev/null
+select count(*) from public.guardar_url_proyecto('https://nuevaejemplo01234567.supabase.co') \g /dev/null
 select pg_temp.verificar((select count(*) from cron.job where position('public.url_proyecto()' in command) > 0) = 4,
   'con la dirección se programan las 4 tareas de módulos activos que llaman funciones del servidor');
 truncate net.llamadas;
@@ -82,7 +82,7 @@ truncate net.llamadas;
 select command from cron.job where jobname in ('tipo-cambio-bcb', 'retencion-fotos-mensual') order by jobname \gexec
 \o
 select pg_temp.verificar((select array_agg(url order by url) from net.llamadas)
-  = array['https://nueva-ejemplo.supabase.co/functions/v1/retencion-fotos', 'https://nueva-ejemplo.supabase.co/functions/v1/tipo-cambio-bcb'],
+  = array['https://nuevaejemplo01234567.supabase.co/functions/v1/retencion-fotos', 'https://nuevaejemplo01234567.supabase.co/functions/v1/tipo-cambio-bcb'],
   'al correr, las tareas llaman a la base nueva');
 
 -- 5 · El administrador prende WhatsApp desde el panel y sus tareas aparecen; lo apaga y se van.
@@ -103,3 +103,9 @@ select public.cambiar_modulo('whatsapp', false) \g /dev/null
 reset role;
 select set_config('request.jwt.claims', '', false) \g /dev/null
 select pg_temp.verificar((select count(*) from cron.job where jobname like 'wa-%') = 0, 'WhatsApp apagado otra vez: sus tareas se quitan');
+
+-- 6 · preparar.sql no se corre dos veces (y la segunda vez no cambia nada).
+\set preparar `cat nueva-base/preparar.sql`
+select pg_temp.error_de(:'preparar') as error \gset
+select pg_temp.verificar(:'error' like 'P0001 Esta base ya se preparó el %. No se cambió nada.',
+  'preparar.sql por segunda vez: se niega con un mensaje claro');

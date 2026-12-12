@@ -24,7 +24,12 @@ begin
       else
         v_comando := t.comando;
       end if;
-      perform cron.schedule(t.nombre, t.horario, v_comando);
+      if exists (select 1 from cron.job where jobname = t.nombre and not active) then
+        -- Pausada a mano: se le devuelve el comando de antes y sigue pausada.
+        perform cron.alter_job(jobid, schedule := t.horario, command := v_comando) from cron.job where jobname = t.nombre;
+      else
+        perform cron.schedule(t.nombre, t.horario, v_comando);
+      end if;
     end loop;
     -- Cualquier otra tarea que use url_proyecto() (por ejemplo, creada a mano) recupera la dirección escrita.
     for t in select jobid, jobname, schedule, command from cron.job where position('public.url_proyecto()' in command) > 0 loop
@@ -32,8 +37,9 @@ begin
         v_sin_url := v_sin_url || t.jobname;
         perform cron.unschedule(t.jobid);
       else
-        perform cron.schedule(t.jobname, t.schedule,
-          regexp_replace(t.command, 'public\.url_proyecto\(\) \|\| ''', '''' || v_url, 'g'));
+        -- alter_job conserva si la tarea está activa o pausada.
+        perform cron.alter_job(t.jobid,
+          command := regexp_replace(t.command, 'public\.url_proyecto\(\) \|\| ''', '''' || v_url, 'g'));
       end if;
     end loop;
     if cardinality(v_sin_url) > 0 then
@@ -61,6 +67,7 @@ drop function if exists public.guardar_url_proyecto(text);
 drop function if exists public.programar_tareas();
 drop function if exists public.tarea_sin_direccion(text);
 drop function if exists public.modulo_activo(text);
+drop function if exists public.base_con_datos_de_trabajo();
 drop table if exists public.tareas_programadas;
 drop table if exists public.configuracion_modulos;
 drop function if exists public.url_proyecto();

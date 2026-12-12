@@ -7,8 +7,9 @@
 -- Qué hace:
 --   1. Se niega a correr si la base ya tiene datos de trabajo (misiones, pedidos, recepciones, lotes, cotizaciones)
 --      o si ya se preparó antes. Así nunca cambia la base de Yacuiba por error.
---   2. Quita de pg_cron cualquier tarea que tenga una dirección de Supabase escrita (las migraciones viejas traían
---      la de Yacuiba) y borra el secreto url_proyecto si quedó con la dirección de Yacuiba.
+--   2. Se niega a correr si el secreto url_proyecto tiene la dirección de Yacuiba (base equivocada o dirección mal
+--      guardada). Quita de pg_cron cualquier tarea que tenga una dirección de Supabase escrita (las migraciones viejas
+--      traían la de Yacuiba).
 --   3. Desactiva (activo = false) las líneas, etapas, equipos, turnos, silos y productos que las migraciones
 --      sembraron para la planta de soya, y el tipo de proveedor «Productor de soya».
 --   4. Vacía los datos de la tabla empresa (si existe) para llenarlos desde Configuración → Datos de la empresa.
@@ -25,30 +26,29 @@ declare
   v_n       integer;
   v_total   integer := 0;
   v_url     text;
-  v_hay     boolean;
   r         record;
 begin
   -- 1 · Solo en una base recién creada ------------------------------------------------------------------
-  foreach v_tabla in array array['misiones', 'pedidos', 'recepciones_planta', 'lotes_producidos', 'cotizaciones'] loop
-    if to_regclass('public.' || v_tabla) is not null then
-      execute format('select exists (select 1 from public.%I)', v_tabla) into v_hay;
-      if v_hay then
-        raise exception 'Esta base ya tiene datos de trabajo (public.%): preparar.sql es solo para una base recién creada. No se cambió nada.', v_tabla;
-      end if;
-    end if;
-  end loop;
+  -- La misma lista que usa la migración 20271002000100 para saber si la base está en uso.
+  v_tabla := public.base_con_datos_de_trabajo();
+  if v_tabla is not null then
+    raise exception 'Esta base ya tiene datos de trabajo (public.%): preparar.sql es solo para una base recién creada. No se cambió nada.', v_tabla;
+  end if;
   if exists (select 1 from public.configuracion where clave = 'nueva_base_preparada') then
     raise exception 'Esta base ya se preparó el %. No se cambió nada.',
       (select valor ->> 'fecha' from public.configuracion where clave = 'nueva_base_preparada');
   end if;
 
   -- 2 · Nada que apunte a la base de Yacuiba ------------------------------------------------------------------
-  -- La dirección de Yacuiba no se escribe aquí: se reconoce por su huella (md5).
+  -- La dirección de Yacuiba no se escribe aquí: se reconoce por su huella (md5). Si el secreto url_proyecto la tiene,
+  -- no se borra nada: o este SQL Editor está abierto en la base equivocada, o alguien guardó esa dirección por error.
   if exists (select 1 from pg_namespace where nspname = 'vault') then
     execute 'select decrypted_secret from vault.decrypted_secrets where name = ''url_proyecto'' limit 1' into v_url;
     if md5(rtrim(lower(btrim(coalesce(v_url, ''))), '/')) = '6fab81cf3701a1a858f01b4802322db7' then
-      execute 'delete from vault.secrets where name = ''url_proyecto''';
-      raise warning 'El secreto url_proyecto tenía la dirección de la base de Yacuiba: se borró. Guarde la de esta base.';
+      raise exception 'El secreto url_proyecto de esta base tiene la dirección de la base de Yacuiba. No se cambió nada. '
+        'Revise que el SQL Editor esté abierto en el proyecto NUEVO (arriba a la izquierda, en Supabase). Si es el nuevo, '
+        'guarde primero su propia dirección con select * from public.guardar_url_proyecto(''https://<proyecto-nuevo>.supabase.co''); '
+        'y vuelva a correr este archivo.';
     end if;
   end if;
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
