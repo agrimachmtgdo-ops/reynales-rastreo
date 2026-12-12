@@ -16,13 +16,15 @@ export const marcadoProforma = (contactos: ContactoWhatsApp[]) => contactos.find
  * (si no se sabe, nadie y el botón dice «Elija a quién enviar»), cada contacto con su ventana de 24 h,
  * y la vista previa del mensaje que recibe la persona marcada.
  */
-export default function EnviarProformaWhatsApp({ accion, contactos, cliente, codigo, resumen, archivo, hojas }: {
+export default function EnviarProformaWhatsApp({ accion, contactos, cliente, codigo, resumen, entrega = '', archivo, hojas }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   contactos: ContactoWhatsApp[];
   cliente: string;
   codigo: string;
   /** «USD 1.000,00, válida hasta el 08/12/2026», como en el mensaje real. */
   resumen: string;
+  /** D3 · Texto de entrega de la proforma («Entrega: CFR Buenaventura, Colombia (Incoterms® 2020) · …»). */
+  entrega?: string;
   archivo: string;
   hojas: number;
 }) {
@@ -52,6 +54,7 @@ export default function EnviarProformaWhatsApp({ accion, contactos, cliente, cod
             <div className="burbuja-wa">
               <div className="adjunto-wa"><b>PDF</b><span>{archivo} · {hojas} {hojas === 1 ? 'página' : 'páginas'}</span></div>
               <p>Estimado(a) {c.nombre}:<br />Le enviamos la proforma N.º {codigo} de Industrias Reynales por {resumen}.</p>
+              {entrega && c.ventana_abierta && <p>{entrega}</p>}
               <p>Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».</p>
             </div>
             <span className="boton-chat-wa">Acepto la proforma</span>

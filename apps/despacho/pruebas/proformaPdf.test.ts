@@ -12,7 +12,7 @@ test('nombre del PDF de la proforma: número con 3 cifras, año corto y versión
 // I8 · El PDF se arma con componentes .tsx: el cargador compila JSX y traduce «@/» (ver pruebas/cargadorTsx.mjs).
 register('./cargadorTsx.mjs', import.meta.url);
 const { pdfProforma } = await import('../src/lib/pdf/ProformaPdf.tsx');
-const { contenidoProforma } = await import('../src/lib/proformaContenido.ts');
+const { contenidoProforma, textoEntregaMensaje } = await import('../src/lib/proformaContenido.ts');
 type Datos = Parameters<typeof pdfProforma>[0];
 
 /** Datos de ejemplo (no son de un cliente real): exportador, cliente y dos productos con descuento. */
@@ -93,4 +93,15 @@ test('I8 · CFR con tres productos sigue en una sola hoja', async () => {
   const extra = [linea(3, 'Soya en grano calidad C-2', 100, 505, [{ concepto: 'Impurezas', tipo: 'monto', valor: 3 }])];
   const conTres = { ...datos, lineas: [...datos.lineas, ...extra], total: datos.total + extra.reduce((t, l) => t + l.subtotal, 0), toneladas: datos.toneladas + 100 } as Datos;
   assert.equal(hojas(await pdfProforma(conTres)), 1);
+});
+
+test('D3 · el mensaje de WhatsApp usa el mismo texto de entrega que la proforma', () => {
+  const cfr = contenidoProforma(cotizacion('CFR'));
+  const regla = cfr.entrega.flat().find((d) => d.titulo === 'Incoterms® 2020')!;
+  const msg = textoEntregaMensaje(cfr);
+  assert.ok(msg.startsWith(`Entrega: ${regla.fuerte} (Incoterms® 2020)`));
+  assert.match(msg, /Puerto de embarque: Arica, Chile/);
+  assert.match(msg, /Plazo de despacho: Del 15\/12\/2026 al 15\/01\/2027\.$/);
+  const fca = textoEntregaMensaje(contenidoProforma(cotizacion('FCA')));
+  assert.ok(!fca.includes('Puerto de embarque'), 'FCA sin puerto de embarque');
 });
