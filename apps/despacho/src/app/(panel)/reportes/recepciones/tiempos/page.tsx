@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
-import { fechaHora } from '@/lib/recepciones';
+import { fechaHora, placaTexto } from '@/lib/recepciones';
 import { NOMBRE_EVENTO, kgEntero, leerFiltros, porHoraLlegada, registroControl, textoMinutos, textoPeriodo, tiempos, type RecepcionReporte } from '@/lib/recepcionesReportes';
 import { cargarMetasRecepcion, cargarRecepciones, cuarentenaAditivos, opcionesFiltro } from '@/lib/recepcionesReportesServidor';
 import NavReportes from '@/componentes/NavReportes';
@@ -57,7 +57,7 @@ export default async function PaginaTiemposRecepcion({ searchParams }: { searchP
         <article className="rr-cifra informativo">
           <h3>Más de 2 horas</h3>
           <p className="rr-cifra-valor">{t.largas}</p>
-          <p className="rr-cifra-pie">{t.peor ? `Peor: ${textoMinutos(t.peor.m)} (${fechaHora(t.peor.r.entrada_en ?? t.peor.r.fecha).split(' ')[0]}, ${t.peor.r.placa})` : 'Ningún camión esperó más de 2 horas'}</p>
+          <p className="rr-cifra-pie">{t.peor ? `Peor: ${textoMinutos(t.peor.m)} (${fechaHora(t.peor.r.entrada_en ?? t.peor.r.fecha).split(' ')[0]}, ${placaTexto(t.peor.r.placa)})` : 'Ningún camión esperó más de 2 horas'}</p>
         </article>
         <article className="rr-cifra informativo">
           <h3>Alertas de tara</h3>

@@ -6,6 +6,7 @@ import { leerKg } from '@/lib/pesos';
 import {
   alertasSalida, avisoHumedad, descuentoRecepcion, gradoMuestra, kg, NOMBRE_RUBRO, pct, pesoLiquido, problemasMuestra, RUBROS, sugerenciaMiles, textoGrado,
   textoRelacion, NOMBRE_DECISION, type CastigoRubro, type TablaDescuento, type TaraHabitual, type Valores,
+  esMateriaPrima, type TipoRecepcion,
 } from '@/lib/recepciones';
 import DecisionCamion from './DecisionCamion';
 
@@ -13,7 +14,7 @@ const Req = () => <><span className="obligatorio" aria-hidden="true">*</span><sp
 const n1 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export interface DatosSalida {
-  tipo: 'soya' | 'aditivo'; placa: string; brutoKg: number; humedad: number; impurezas: number | null;
+  tipo: TipoRecepcion; placa: string; brutoKg: number; humedad: number; impurezas: number | null;
   producto: string; codigoLote: string; silo: { codigo: string; capacidadKg: number | null; saldoKg: number } | null;
   /** Los 8 rubros medidos en la entrada, olor e insectos vivos (soya). */
   valores: Valores; olor: string | null; insectos: boolean | null;
@@ -40,7 +41,7 @@ export default function FormularioSalidaRecepcion({
   /** C2 · Decisión ya tomada en la entrada (null = camión antiguo que entró sin decisión: se decide aquí, como antes). */
   tomada?: DecisionTomada | null;
 }) {
-  const soya = datos.tipo === 'soya';
+  const soya = esMateriaPrima(datos.tipo);
   const [estado, enviar, pendiente] = useActionState(accion, null);
   const formulario = useRef<HTMLFormElement>(null);
   useErrorCampo(formulario, estado);

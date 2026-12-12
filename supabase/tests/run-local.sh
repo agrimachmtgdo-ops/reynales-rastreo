@@ -11,6 +11,8 @@ PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -d postgres -c "drop database if exists $DB" -c "create database $DB"
 "${PSQL[@]}" -d "$DB" -f tests/00_simular_supabase.sql
 for f in migrations/*.sql; do
+  # Fase 0 · D (recepción configurable): se aplica al final, después de su prueba «antes».
+  [[ "$f" == *20271003000100_recepcion_configurable.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -1971,4 +1973,27 @@ echo "→ ida y vuelta de la reversión de F7"
 "${PSQL[@]}" -d "$DB" -f revertir/20270831000100_seguimiento_responsable.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguimiento_campos(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('seguimiento_responsable', 'seguimiento_canal')) and position('F7' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F7"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
+# Fase 0 · D · Recepción configurable por producto: escenario de soya con las funciones de hoy, aplicar,
+# comprobar que la soya da lo mismo, probar rubros, clases y báscula de plataforma, revertir (ida y vuelta) y reaplicar.
+echo "→ Fase 0 · D · recepción configurable por producto"
+"${PSQL[@]}" -d "$DB" -f tests/420_escenario_recepcion.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271003000100_recepcion_configurable.sql
+"${PSQL[@]}" -d "$DB" -f tests/421_recepcion_soya_igual.sql
+"${PSQL[@]}" -d "$DB" -f tests/422_rubros_clases_producto.sql
+"${PSQL[@]}" -d "$DB" -f tests/423_recepcion_plataforma.sql
+echo "→ ida y vuelta de la reversión de la recepción configurable"
+# Con recepciones en sacos o con rubros nuevos, la reversión se detiene sin cambiar nada.
+if "${PSQL[@]}" -d "$DB" -f revertir/20271003000100_recepcion_configurable.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con recepciones en plataforma"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.rubros_recepcion') is not null and exists (select 1 from public.pesadas_recepcion) and not exists (select 1 from public.recepciones_planta where tipo = 'soya')" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió algo"; exit 1; }
+# Sin esas recepciones, todavía se detiene por la tabla de castigos con rubros propios (aflatoxina).
+"${PSQL[@]}" -d "$DB" -c "delete from public.recepciones_planta where pesaje <> 'camion' or sacos is not null or clase_id is not null or calidad <> '{}'"
+if "${PSQL[@]}" -d "$DB" -f revertir/20271003000100_recepcion_configurable.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con castigos de rubros propios"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.rubros_recepcion') is not null and exists (select 1 from public.castigos_recepcion where rubro = 'aflatoxina') and (select data_type from information_schema.columns where table_name = 'castigos_recepcion' and column_name = 'maximo') = 'numeric' and (select numeric_scale from information_schema.columns where table_name = 'castigos_recepcion' and column_name = 'maximo') is null" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió la tabla de castigos"; exit 1; }
+# Sin esas recepciones ni esos castigos (solo existen en la prueba), la reversión deja todo como antes.
+"${PSQL[@]}" -d "$DB" -c "delete from public.castigos_recepcion where rubro not in ('humedad', 'impurezas', 'danado', 'inmaduro', 'partido', 'calor', 'otros_colores', 'enfermedades')"
+"${PSQL[@]}" -d "$DB" -f revertir/20271003000100_recepcion_configurable.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.rubros_recepcion') is null and to_regclass('public.clases_producto') is null and to_regclass('public.pesadas_recepcion') is null and to_regclass('public.tipos_recepcion') is null and to_regprocedure('public.guardar_rubros_recepcion(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'recepciones_planta' and column_name in ('pesaje', 'sacos', 'clase_id', 'calidad')) and position('plataforma' in pg_get_functiondef('public.registrar_entrada_recepcion(jsonb)'::regprocedure)) = 0 and not exists (select 1 from public.recepciones_planta where tipo = 'materia_prima') and not exists (select 1 from public.tipos_proveedor where recepcion = 'materia_prima') and to_regprocedure('public.numero_recepcion(text,text)') is null and to_regprocedure('public.sobre_maximo_recepcion(public.recepciones_planta)') is null and (select numeric_precision = 4 and numeric_scale = 1 from information_schema.columns where table_name = 'castigos_recepcion' and column_name = 'maximo') and position('rubros_de_recepcion' in pg_get_functiondef('public.guardar_descuentos_recepcion(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la recepción configurable"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from prueba420.filas_antes a left join public.recepciones_planta r on r.id = a.id where r.id is null or r.tipo is distinct from a.tipo or to_jsonb(r) - 'tipo' <> a.fila) and not exists (select 1 from prueba420.tipos_proveedor_antes a join public.tipos_proveedor t using (id) where t.recepcion is distinct from a.recepcion)" | grep -qx t || { echo "FALLÓ: la ida y vuelta cambió recepciones o tipos de proveedor que ya existían"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271003000100_recepcion_configurable.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from public.recepciones_planta where tipo = 'soya') and (select count(*) from public.rubros_recepcion) > 0 and (select count(*) from public.clases_producto) > 0" | grep -qx t || { echo "FALLÓ: la recepción configurable no se reaplicó"; exit 1; }
 echo "✔ Todas las pruebas pasaron"

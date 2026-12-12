@@ -10,6 +10,7 @@ import BotonImprimir from '@/componentes/BotonImprimir';
 import SelectorMes from '@/componentes/SelectorMes';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { esMateriaPrima } from '@/lib/recepciones';
 import { leerFiltros, pct1, textoMinutos, tiempos, toneladas, totales } from '@/lib/recepcionesReportes';
 import { cargarMetasRecepcion, cargarRecepciones } from '@/lib/recepcionesReportesServidor';
 
@@ -38,7 +39,7 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
     const [a, b, { metas }] = await Promise.all([
       cargarRecepciones(supabase, f), cargarRecepciones(supabase, f, { desde: d.previo.desde, hasta: d.previo.hasta }), cargarMetasRecepcion(supabase),
     ]);
-    const soya = (rs: typeof a.filas) => rs.filter((r) => r.tipo === 'soya');
+    const soya = (rs: typeof a.filas) => rs.filter((r) => esMateriaPrima(r.tipo));
     return { t: totales(soya(a.filas)), ta: totales(soya(b.filas)), ti: tiempos(a.filas), tia: tiempos(b.filas), metas, error: a.error ?? b.error };
   })() : null;
 

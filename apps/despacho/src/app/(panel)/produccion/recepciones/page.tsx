@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { SELECT_RECEPCION, espera, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, textoGrado, type Recepcion } from '@/lib/recepciones';
+import { SELECT_RECEPCION, esMateriaPrima, espera, estadoRecepcion, fechaHora, kg, origenRecepcion, pct, placaTexto, textoGrado, type Recepcion } from '@/lib/recepciones';
 import { basesDescuento, existenciasPorTipo, silosConSaldo } from '@/lib/recepcionesServidor';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +53,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
   const enPlanta = (planta ?? []) as unknown as Recepcion[];
   const nueva = sp.entrada ? enPlanta.find((r) => r.id === sp.entrada) : undefined;
   const diaDe = (iso: string) => new Date(Date.parse(iso) - 4 * 3_600_000).toISOString().slice(0, 10);
-  const soyaTodas = todas.filter((r) => r.tipo === 'soya');
+  const soyaTodas = todas.filter((r) => esMateriaPrima(r.tipo));
   const deHoy = soyaTodas.filter((r) => diaDe(r.fecha) === hoy);
   const validasHoy = deHoy.filter((r) => !r.anulada_en);
   const enCuarentena = todas.filter((r) => r.tipo === 'aditivo' && estadoRecepcion(r).texto === 'Cuarentena');
@@ -63,7 +63,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
 
   const lista = todas
     .filter((r) => diaDe(r.fecha) >= desde)
-    .filter((r) => (ver === 'anuladas' ? !!r.anulada_en : ver === 'soya' ? r.tipo === 'soya' && !r.anulada_en : ver === 'aditivos' ? r.tipo === 'aditivo' && !r.anulada_en : true))
+    .filter((r) => (ver === 'anuladas' ? !!r.anulada_en : ver === 'soya' ? esMateriaPrima(r.tipo) && !r.anulada_en : ver === 'aditivos' ? r.tipo === 'aditivo' && !r.anulada_en : true))
     .filter((r) => !productoSel || r.producto_id === productoSel)
     .filter((r) => !q || [r.proveedor?.nombre, r.proveedor?.codigo, r.producto?.nombre, r.placa, r.guia, r.lote?.codigo].some((x) => x?.toLowerCase().includes(q)));
   const enlace = (cambios: Record<string, string>) => {
@@ -93,7 +93,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
         </div>,
       )}
 
-      {nueva && <div role="status" className="mensaje-ok">Entrada registrada: {nueva.placa} quedó en planta con {kg(nueva.bruto_kg)}. Cuando salga vacío, use «Pesar salida».</div>}
+      {nueva && <div role="status" className="mensaje-ok">Entrada registrada: {placaTexto(nueva.placa)} quedó en planta con {kg(nueva.bruto_kg)}. Cuando salga vacío, use «Pesar salida».</div>}
       {enPlanta.length > 0 && (
         <section className="rp-cola" aria-labelledby="rp-cola-titulo">
           <h2 id="rp-cola-titulo">Camiones en planta · falta la tara <span className="rp-pildora oro">{enPlanta.length}</span></h2>
@@ -102,7 +102,7 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
               const entrada = r.entrada_en ?? r.fecha;
               return (
                 <li key={r.id}>
-                  <div><strong>{r.placa}</strong><small>{origenRecepcion(r)}</small></div>
+                  <div><strong>{placaTexto(r.placa)}</strong><small>{origenRecepcion(r)}</small></div>
                   <div><small>Entró {fechaHora(entrada).slice(6)}</small><span>{kg(r.bruto_kg)} bruto · {r.silo?.codigo}</span></div>
                   <div className="rp-cola-espera"><small>En planta</small><strong>{espera(entrada)}</strong></div>
                   <div className="rp-cola-acciones">
@@ -167,9 +167,9 @@ export default async function PaginaRecepciones({ searchParams }: { searchParams
               const est = estadoRecepcion(r);
               return (
                 <Link key={r.id} href={`/produccion/recepciones/${r.id}`} className={`rp-fila-tabla ${anulada ? 'anulada' : ''}`} role="row">
-                  <span role="cell" data-etiqueta="Lote"><strong>{r.lote?.codigo ?? r.placa}</strong><small>{diaDe(r.fecha) === hoy ? `Hoy ${fechaHora(r.fecha).slice(6)}` : fechaHora(r.fecha)}</small></span>
+                  <span role="cell" data-etiqueta="Lote"><strong>{r.lote?.codigo ?? placaTexto(r.placa)}</strong><small>{diaDe(r.fecha) === hoy ? `Hoy ${fechaHora(r.fecha).slice(6)}` : fechaHora(r.fecha)}</small></span>
                   <span role="cell" data-etiqueta="Origen"><span>{origenRecepcion(r)}</span>
-                    <small>{anulada ? `Anulada: ${r.motivo_anulacion}` : r.estado === 'rechazada' ? `Rechazado: ${r.decision_motivo ?? ''}` : [`Placa ${r.placa}`, r.guia && `Guía ${r.guia}`].filter(Boolean).join(' · ')}</small></span>
+                    <small>{anulada ? `Anulada: ${r.motivo_anulacion}` : r.estado === 'rechazada' ? `Rechazado: ${r.decision_motivo ?? ''}` : [r.placa ? `Placa ${r.placa}` : r.sacos != null ? `${r.sacos} sacos` : 'En sacos', r.guia && `Guía ${r.guia}`].filter(Boolean).join(' · ')}</small></span>
                   <span role="cell" data-etiqueta="Neto físico"><strong>{anulada || r.estado === 'rechazada' ? '0 kg' : kg(r.neto_kg)}</strong>
                     {r.grado != null && !anulada && <small>Grado {textoGrado(Number(r.grado))} · líquido {kg(Number(r.neto_kg) - Number(r.descuento_kg))}</small>}</span>
                   <span role="cell" data-etiqueta="Hum. · Imp." className={sobre && !anulada ? 'oro' : undefined}>{pct(r.humedad_pct)} · {pct(r.impurezas_pct)}</span>
