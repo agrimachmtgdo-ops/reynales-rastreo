@@ -7,7 +7,7 @@ import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion } from '@/lib/cotizaciones';
 import { especificacion, porGrupo, type FichaEspecificacion } from '@/lib/fichas';
 import { cargarCotizacionImpresa, fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
+import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoSeguro, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
 import { LOGO_PNG } from './logo';
 
 /**
@@ -179,7 +179,7 @@ function HojaProforma({ datos }: { datos: DatosProforma }) {
         <Condicion titulo="TÉRMINOS DE PAGO">{`${pago.principal}${pago.detalle ? ` · ${pago.detalle}` : ''}`}</Condicion>
         <Condicion titulo="MEDIO DE PAGO">{nombreMedio(c.medio_pago)}</Condicion>
         <Condicion titulo="VALIDEZ DE LA OFERTA">{`${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}${c.vence_el ? ` (hasta el ${formatoFecha(c.vence_el)})` : ' desde su emisión'}`}</Condicion>
-        <Condicion titulo="SEGURO">{nombreSeguro(c.seguro)}</Condicion>
+        <Condicion titulo="SEGURO">{textoSeguro(c.incoterm, nombreSeguro(c.seguro), puerto || null)}</Condicion>
         {c.recargo_pct_semana != null && recogeElComprador(c.incoterm) ? (
           <Condicion titulo="RETRASO EN EL RECOJO">{`Recargo de ${cifra(Number(c.recargo_pct_semana), 1)} % del valor por semana de retraso del comprador, hasta un máximo de ${cifra(Number(c.recargo_tope_pct ?? 0), 1)} %.`}</Condicion>
         ) : null}

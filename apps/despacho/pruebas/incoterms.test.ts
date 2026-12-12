@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cargaCorta, esReglaMaritima, REGLAS_INCOTERMS, resumenIncoterm, textoEmbarquesParciales, textoLugarCarga, textoRiesgo } from '../src/lib/incoterms.ts';
+import { cargaCorta, esReglaMaritima, REGLAS_INCOTERMS, resumenIncoterm, seguroFijo, textoEmbarquesParciales, textoSeguro, textoLugarCarga, textoRiesgo } from '../src/lib/incoterms.ts';
 import { ayudaIncoterm } from '../src/lib/cotizaciones.ts';
 
 const base = { lugar: 'Buenaventura, Colombia', carga: 'la planta de Yacuiba', puertoEmbarque: 'Arica, Chile' };
@@ -141,4 +141,16 @@ test('I7 · embarques parciales: permitidos, no permitidos, con detalle y sin da
   assert.equal(textoEmbarquesParciales(false, ' un solo contenedor '), 'Embarques parciales: no permitidos (un solo contenedor).');
   assert.equal(textoEmbarquesParciales(true, 'hasta 3 embarques'), 'Embarques parciales: permitidos (hasta 3 embarques).');
   assert.equal(textoEmbarquesParciales(null), 'Embarques parciales permitidos.');
+});
+
+test('I3 · seguro: fijo del vendedor en CIF y CIP con su cobertura; CFR y FOB dicen hasta dónde va el riesgo', () => {
+  assert.equal(seguroFijo('CIF'), 'vendedor');
+  assert.equal(seguroFijo('cip'), 'vendedor');
+  assert.equal(seguroFijo('CFR'), null);
+  assert.match(textoSeguro('CIF', 'Por cuenta del comprador'), /^Por cuenta del vendedor: .*Cláusulas C.*110 %/);
+  assert.match(textoSeguro('CIP', 'Por cuenta del comprador'), /^Por cuenta del vendedor: .*Cláusulas A.*110 %/);
+  assert.equal(textoSeguro('CFR', 'Por cuenta del comprador', 'Arica, Chile'),
+    'Por cuenta del comprador. El vendedor asume el riesgo hasta que la mercadería queda a bordo en Arica, Chile.');
+  assert.match(textoSeguro('FOB', 'Por cuenta del comprador', null), /a bordo en el puerto de embarque\.$/);
+  assert.equal(textoSeguro('CPT', 'Por cuenta del comprador'), 'Por cuenta del comprador');
 });

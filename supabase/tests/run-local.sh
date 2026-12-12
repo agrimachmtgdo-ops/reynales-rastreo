@@ -19,6 +19,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270805000100_puerto_embarque.sql ]] && continue
   [[ "$f" == *20270806000100_lugar_carga.sql ]] && continue
   [[ "$f" == *20270808000100_embarques_parciales.sql ]] && continue
+  [[ "$f" == *20270809000100_seguro_regla.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
   [[ "$f" == *20270202000100_rutas_encadenadas.sql ]] && continue
   [[ "$f" == *20270203000100_adopcion_piloto.sql ]] && continue
@@ -1749,4 +1750,12 @@ echo "→ ida y vuelta de la reversión de embarques parciales"
 "${PSQL[@]}" -d "$DB" -f revertir/20270808000100_embarques_parciales.sql
 "${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name like 'embarques_parciales%') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó los embarques parciales"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270808000100_embarques_parciales.sql
+# I3 · Seguro coherente con la regla: aplicar, probar, revertir y reaplicar.
+echo "→ I3 · Seguro coherente con la regla"
+"${PSQL[@]}" -d "$DB" -f migrations/20270809000100_seguro_regla.sql
+"${PSQL[@]}" -d "$DB" -f tests/306_seguro_regla.sql
+echo "→ ida y vuelta de la reversión del seguro por regla"
+"${PSQL[@]}" -d "$DB" -f revertir/20270809000100_seguro_regla.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguro_regla()') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó la regla del seguro"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270809000100_seguro_regla.sql
 echo "✔ Todas las pruebas pasaron"
