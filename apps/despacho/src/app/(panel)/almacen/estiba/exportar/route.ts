@@ -27,7 +27,7 @@ const u = (x: Unidades) => [num(x.saco_50 ?? 0), num(x.saco_40 ?? 0), num(x.big_
 export async function GET(peticion: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
-  if (!permisos.veCostos) return new Response('Sin permiso.', { status: 403 });
+  if (!permisos.manejaDineroEstiba) return new Response('Sin permiso.', { status: 403 });
   const pedida = new URL(peticion.url).searchParams.get('semana');
   const semana = lunesDe(pedida && /^\d{4}-\d{2}-\d{2}$/.test(pedida) ? pedida : hoyBolivia());
   const { data, error } = await supabase.rpc('liquidacion_estiba', { p_semana: semana });

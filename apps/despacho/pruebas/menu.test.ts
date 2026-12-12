@@ -103,3 +103,12 @@ test('recientes: sin repetir, la más nueva primero, máximo 5', () => {
   for (const h of ['/a', '/b', '/c', '/a', '/d', '/e', '/f']) l = agregarReciente(l, h);
   assert.deepEqual(l, ['/f', '/e', '/d', '/a', '/c']);
 });
+
+test('dinero de la estiba: solo gerencia y el administrador (logística y almacén ven sacos, no montos)', () => {
+  assert.equal(de('administrador').manejaDineroEstiba, true);
+  assert.equal(de('gerencia').manejaDineroEstiba, true);
+  assert.equal(de('logistica').manejaDineroEstiba, false);
+  assert.equal(de('almacen').manejaDineroEstiba, false);
+  assert.equal(de('comercial').manejaDineroEstiba, false);
+  assert.equal(de('logistica').veCostos, true, 'el costo del flete no cambia');
+});

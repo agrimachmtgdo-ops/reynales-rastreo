@@ -25,7 +25,7 @@ export default async function PaginaAnticipoEstiba({ searchParams }: { searchPar
   const idCuadrilla = uuid(sp.cuadrilla);
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
-  if (!permisos.veCostos) notFound();
+  if (!permisos.manejaDineroEstiba) notFound();
   if (semana > hoy) notFound();
   const volver = `/almacen/estiba?semana=${semana}`;
   const encabezado = (

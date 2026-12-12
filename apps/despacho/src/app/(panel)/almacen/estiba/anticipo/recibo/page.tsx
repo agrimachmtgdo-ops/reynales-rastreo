@@ -24,7 +24,7 @@ export default async function PaginaReciboAnticipo({ searchParams }: { searchPar
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
-  if (!permisos.veCostos) notFound();
+  if (!permisos.manejaDineroEstiba) notFound();
   const { data, error } = await supabase.from('anticipos_estiba')
     .select('id, numero, semana, fecha, monto_bs, medio, referencia, recibio, recibio_ci, nota, supera_tope, comprobante, anulado_en, motivo_anulacion, cuadrilla_id, cuadrillas(nombre, jefe), creador:usuarios!anticipos_estiba_creado_por_fkey(nombre)')
     .eq('id', id).maybeSingle();

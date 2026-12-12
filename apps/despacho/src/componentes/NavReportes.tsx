@@ -55,7 +55,8 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean, vePlanta
   if (veCostos) grupos.push({ id: 'costos', texto: 'Costos', icono: ICONOS_REPORTES.costos, pestanas: [
     { id: 'costos', href: '/reportes/costos', texto: 'Costo del flete' },
     { id: 'viajes', href: '/reportes/viajes', texto: 'Viajes y costos' },
-    { id: 'estiba', href: '/reportes/estiba', texto: 'Pagos de estiba' },
+    // Dinero de la estiba: solo gerencia y el administrador (el mismo permiso que el centro de alarmas).
+    ...(vePendientes ? [{ id: 'estiba' as const, href: '/reportes/estiba', texto: 'Pagos de estiba' }] : []),
   ] });
   // Centro de alarmas E3: solo gerencia y administración.
   if (vePendientes) grupos.push({ id: 'gerencia', texto: 'Gerencia', icono: ICONOS_REPORTES.gerencia, pestanas: [

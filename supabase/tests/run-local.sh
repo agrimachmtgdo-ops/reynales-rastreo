@@ -42,6 +42,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270822000100_aprobacion_otro_dia_constancia.sql ]] && continue
   [[ "$f" == *20270823000100_enlace_vence_despacho.sql ]] && continue
   [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
+  # Estiba · control y pagos (PR 1): se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270901000100_estiba_control.sql ]] && continue
   [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
   [[ "$f" == *20270826000100_saldo_vence.sql ]] && continue
   [[ "$f" == *20270827000100_documentos_modo.sql ]] && continue
@@ -2040,6 +2042,16 @@ echo "→ la reversión conserva el almacenamiento y la tabla mercado_crudos con
 echo "→ volver a aplicar la migración sobre la tabla que quedó"
 "${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
 "${PSQL[@]}" -d "$DB" -tAc "select (select count(*) from public.mercado_crudos) = 1 and exists (select 1 from pg_policies where tablename = 'mercado_crudos' and policyname = 'mercado_crudos_leer') and to_regprocedure('public.mercado_crudo_registrar(text,text,text,bigint,text,text,text)') is not null and to_regclass('public.mercado_crudo_fallos') is not null" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar C0 sobre la tabla que quedó"; exit 1; }
+# Estiba · control y pagos (PR 1): aplicar, probar, revertir (con datos) y reaplicar.
+echo "→ Estiba · control y pagos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270901000100_estiba_control.sql
+"${PSQL[@]}" -d "$DB" -f tests/329_estiba_control.sql
+echo "→ ida y vuelta de la reversión de Estiba · control (se detiene si una cuadrilla cambió de tipo)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270901000100_estiba_control.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cuadrillas_tipo_historial where anterior is not null" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270901000100_estiba_control.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.puede_dinero_estiba()') is null and to_regclass('public.cuadrillas_tipo_historial') is null and position('puede_ver_costos' in pg_get_functiondef('public.cerrar_estiba(date,uuid)'::regprocedure)) > 0 and position('puede_ver_costos' in pg_get_functiondef('public.registrar_pago_estiba(date,uuid,date,text,text,text,text,text,text)'::regprocedure)) > 0 and not exists (select 1 from public.alarma_tipos where tipo like 'estiba_sin%')" | grep -qx t || { echo "FALLÓ: la reversión no dejó la estiba como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270901000100_estiba_control.sql
 # Ficha del cliente con ciudad: aplicar, probar, revertir y reaplicar.
 echo "→ Ciudad del cliente"
 "${PSQL[@]}" -d "$DB" -f migrations/20271004000100_cliente_ciudad.sql
