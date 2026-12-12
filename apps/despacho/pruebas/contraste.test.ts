@@ -66,3 +66,46 @@ test('textos que estaban en verde o dorado claro pasan a colores con contraste',
 test('los avisos usan --aviso-texto en lugar de dorados sueltos', () => {
   assert.doesNotMatch(css, /(?<![-\w])color:\s*#(8b6[0-9a-f]{3}|8a6[0-9a-f]{3}|7a5[0-9a-f]{3})\b/i);
 });
+
+// Tablero en vivo v4 (revisión 12-dic-2026): paleta reducida en su propio archivo.
+const cssTablero = readFileSync(new URL('../src/componentes/tableroEnVivo.css', import.meta.url), 'utf8');
+const colorTablero = (nombre: string) => {
+  const m = cssTablero.match(new RegExp(`--tv-${nombre}:\\s*(#[0-9a-fA-F]{6})`));
+  assert.ok(m, `falta --tv-${nombre}`);
+  return m![1]!;
+};
+
+test('tablero: textos de estado y secundarios con 4,5 a 1 sobre blanco y crema', () => {
+  for (const v of ['tinta', 'cafe', 'gris', 'rojo', 'verde-texto']) {
+    for (const fondo of [BLANCO, colorTablero('crema')]) {
+      assert.ok(contraste(colorTablero(v), fondo) >= 4.5, `--tv-${v} sobre ${fondo}: ${contraste(colorTablero(v), fondo).toFixed(2)}`);
+    }
+  }
+});
+
+test('tablero: texto blanco sobre los botones (rojo, verde, café y filtro activo) con 4,5 a 1', () => {
+  for (const v of ['rojo', 'verde-texto', 'cafe', 'tinta']) {
+    assert.ok(contraste(BLANCO, colorTablero(v)) >= 4.5, `blanco sobre --tv-${v}`);
+  }
+});
+
+test('tablero: foco y selección con 3 a 1, también junto al rojo', () => {
+  assert.match(cssTablero, /\.tablero-vivo :focus-visible \{ outline: 2px solid var\(--tv-tinta\)/);
+  assert.match(cssTablero, /\.tv-camion\.abierto \{ box-shadow: inset 0 0 0 2px var\(--tv-cafe\)/);
+  for (const fondo of [BLANCO, colorTablero('crema')]) {
+    assert.ok(contraste(colorTablero('tinta'), fondo) >= 3);
+    assert.ok(contraste(colorTablero('cafe'), fondo) >= 3);
+  }
+  // El anillo va separado 2 px del botón rojo: se ve sobre el fondo de la página, no sobre el rojo.
+  assert.match(cssTablero, /outline-offset: 2px/);
+  assert.doesNotMatch(cssTablero, /outline:[^;]*(#e2a900|--tv-oro)/);
+});
+
+test('tablero: solo los colores de la paleta y 5 tamaños de letra', () => {
+  const hex = new Set((cssTablero.match(/#[0-9a-fA-F]{6}\b/g) ?? []).map((h) => h.toLowerCase()));
+  const paleta = ['#00963f', '#007a33', '#e2a900', '#9c7400', '#a3261a', '#f6f1ec', '#e9ddd2', '#5a371b', '#3a2311', '#ffffff', '#6b5d52',
+    '#8a7a66', /* respaldo de --borde-control (C3) */ '#1a73e8' /* muestra de la ruta de Google en la leyenda */];
+  for (const h of hex) assert.ok(paleta.includes(h), `color fuera de la paleta: ${h}`);
+  const tamanos = new Set((cssTablero.match(/font-size:\s*(\d+)px/g) ?? []).map((t) => Number(t.replace(/\D/g, ''))));
+  for (const t of tamanos) assert.ok([12, 14, 16, 20, 24].includes(t), `tamaño de letra fuera de la escala: ${t}`);
+});

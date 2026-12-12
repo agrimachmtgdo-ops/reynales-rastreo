@@ -5,6 +5,7 @@ import AvisosAlarmas from '@/componentes/AvisosAlarmas';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import '@/componentes/avisosCabecera.css';
 
 export default async function LayoutPanel({ children }: { children: React.ReactNode }) {
   const supabase = await crearClienteServidor();
@@ -29,11 +30,12 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
     <MarcoPanel nombre={nombre} permisos={permisos}
       // Avisos 15/45 de WhatsApp y de tareas vencidas para quien atiende (administración, gerencia, comercial).
       // Campana del centro de alarmas (E1) para gerencia y administración.
+      // Revisión 12-dic-2026: los tres avisos son botones compactos en la cabecera de todas las páginas (antes, franjas apiladas).
       arriba={perfil?.activo && (permisos.vePrecios || permisos.vePendientes) ? (
-        <>
+        <div className="avisos-cabecera" role="group" aria-label="Avisos">
           {permisos.vePendientes && <AvisosAlarmas />}
           {permisos.vePrecios && <><AvisosWhatsApp usuario={user.sub} conActivar={!permisos.vePendientes} /><AvisosTareas usuario={user.sub} /></>}
-        </>
+        </div>
       ) : undefined}>
       {perfil?.activo ? (
         children

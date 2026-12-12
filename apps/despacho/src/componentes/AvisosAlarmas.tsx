@@ -8,7 +8,6 @@ import { sonar } from './AvisosWhatsApp';
 type Aviso = { id: string; tipo: string; nivel: 'urgente' | 'decidir' | 'escalada'; titulo: string; detalle: string | null };
 /** Bandeja v3: los chats por responder viven en la bandeja de WhatsApp; esta barra no los mezcla. */
 const TIPOS_CHAT = ['whatsapp_escalada', 'whatsapp_urgente'];
-const CLAVE_CERRADA = 'alarmas-barra-cerrada';
 const CLAVE = 'alarmas-avisadas';
 const CLAVE_RESUMEN = 'alarmas-resumen-avisado';
 type Campana = { suena: boolean; fuera_oficina: boolean; silencio?: boolean; resumen: string | null };
@@ -45,8 +44,6 @@ export default function AvisosAlarmas() {
   const ruta = usePathname();
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [permiso, setPermiso] = useState<NotificationPermission | 'no'>('no');
-  // Cerrada: se guarda qué avisos había; vuelve a aparecer si llega uno nuevo. Un urgente no se puede cerrar.
-  const [cerrada, setCerrada] = useState<string | null>(null);
   const avisadas = useRef<Set<string> | null>(null);
 
   const leer = useCallback(async () => {
@@ -93,7 +90,6 @@ export default function AvisosAlarmas() {
 
   useEffect(() => {
     setPermiso('Notification' in window ? Notification.permission : 'no');
-    try { setCerrada(sessionStorage.getItem(CLAVE_CERRADA)); } catch { /* sin almacenamiento: no se recuerda */ }
     void leer();
     const id = setInterval(() => { void leer(); }, 60_000);
     return () => clearInterval(id);
@@ -101,30 +97,20 @@ export default function AvisosAlarmas() {
 
   if (avisos.length === 0 || ruta.startsWith('/pendientes')) return null;
   const urgentes = avisos.filter((a) => a.nivel === 'urgente');
-  const firma = avisos.map((a) => a.id).sort().join(',');
-  if (!urgentes.length && cerrada === firma) return null;
   const primera = urgentes[0] ?? avisos[0]!;
   const resto = avisos.length - 1;
-  const cerrar = () => {
-    setCerrada(firma);
-    try { sessionStorage.setItem(CLAVE_CERRADA, firma); } catch { /* sin almacenamiento */ }
-  };
+  // Revisión 12-dic-2026: botón compacto en la cabecera (antes, una franja en cada página). El detalle va en el nombre accesible.
   return (
-    <div className={`alr-campana${urgentes.length ? ' urgente' : ''}`} role="status">
-      <span className="alr-campana-numero" aria-hidden="true">{avisos.length}</span>
-      <strong className="alr-campana-titulo">Pendientes de gerencia</strong>
-      <span className="alr-campana-texto">
-        {urgentes.length ? `Urgente: ${primera.titulo}` : primera.titulo}{resto > 0 ? ` · y ${resto} más` : ''}
-      </span>
-      <Link href="/pendientes">Ver pendientes</Link>
+    <>
+      <Link className={`aviso-chip${urgentes.length ? ' urgente' : ''}`} href="/pendientes"
+        aria-label={`Pendientes de gerencia: ${avisos.length}. ${urgentes.length ? 'Urgente: ' : ''}${primera.titulo}${resto > 0 ? `, y ${resto} más` : ''}.`}>
+        Pendientes <span className="aviso-chip-n">{avisos.length}</span>{urgentes.length > 0 && <span className="aviso-chip-nota">urgente</span>}
+      </Link>
       {permiso === 'default' && !ruta.startsWith('/comercial/whatsapp') && (
-        <button type="button" className="boton-texto" onClick={() => void Notification.requestPermission().then(setPermiso)}>
+        <button type="button" className="aviso-chip aviso-chip-texto" onClick={() => void Notification.requestPermission().then(setPermiso)}>
           Activar avisos
         </button>
       )}
-      {!urgentes.length && (
-        <button type="button" className="alr-campana-cerrar" onClick={cerrar} aria-label="Ocultar hasta que llegue un aviso nuevo">✕</button>
-      )}
-    </div>
+    </>
   );
 }

@@ -3,11 +3,11 @@
 //
 // Las rutas calculadas con Google solo pueden mostrarse sobre un mapa de Google
 // (condiciones de Google Maps Platform, Routes API, secc. 19.2). Misma interfaz que MapaFlota.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { APIProvider, Map, useMap } from '@vis.gl/react-google-maps';
 import { MARCA } from '@reynales/shared';
 import { estaDetenido, haceCuanto, MINUTOS_DETENIDO, type AsignacionEnVivo } from '@/lib/tipos';
-import { agrupar, colorCamion, LEYENDA_FLOTA } from '@/lib/colores-flota';
+import { agrupar, colorCamion, leyendaPresente } from '@/lib/colores-flota';
 import { deslizar, puntoAnterior, rumbo } from '@/lib/movimiento';
 import { detalleCamion } from '@/lib/detalle-camion';
 import type { AvanceCamion, EstelaCamion, RutaDeMision, TramoRecorrido } from '@/lib/mapa-google';
@@ -33,6 +33,10 @@ interface Props {
   estelas?: EstelaCamion[];
   /** Hora actual (se renueva cada minuto) para la frescura de la señal. */
   ahora?: number;
+  /** Camiones que requieren acción: su marca lleva «!» además del color (no solo color). */
+  alertas?: Set<string>;
+  /** Sube cuando se pide «Ver en el mapa»: vuelve a centrar el camión elegido aunque no cambie la selección. */
+  enfoque?: number;
 }
 
 /** Desde esta velocidad se muestra la flecha de dirección en vez del círculo. */
@@ -58,7 +62,7 @@ function encuadrar(mapa: google.maps.Map, puntos: google.maps.LatLngLiteral[]) {
   mapa.fitBounds(limites, 50);
 }
 
-function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, tramosElegido, minDetenido = MINUTOS_DETENIDO, rutas, avance, estelas = [], ahora }: Props) {
+function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, tramosElegido, minDetenido = MINUTOS_DETENIDO, rutas, avance, estelas = [], ahora, alertas, enfoque }: Props) {
   const mapa = useMap();
   const info = useRef<google.maps.InfoWindow | null>(null);
   /** Camiones (ids) cuyo globo está abierto: se actualiza con cada posición nueva. */
@@ -199,11 +203,12 @@ function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, tramosElegi
             labelOrigin: new google.maps.Point(0, -2.4),
           };
       const placas = g.camiones.map((a) => a.vehiculo?.placa ?? '—').join(' · ');
+      const conAlerta = g.camiones.some((a) => alertas?.has(a.id));
       const opciones: google.maps.MarkerOptions = {
-        title: `${placas} · posición de ${haceCuanto(principal.ultima_senal, momento)}`,
+        title: `${conAlerta ? 'Requiere acción: ' : ''}${placas} · posición de ${haceCuanto(principal.ultima_senal, momento)}`,
         zIndex: principal.emergencia_en ? 8 : elegido ? 7 : 5,
         icon: icono,
-        label: { text: placas + (varios ? ` (${g.camiones.length})` : ''), className: 'etiqueta-mapa-google', color: MARCA.cafe, fontSize: '12px', fontWeight: '600' },
+        label: { text: (conAlerta ? '! ' : '') + placas + (varios ? ` (${g.camiones.length})` : ''), className: `etiqueta-mapa-google${conAlerta ? ' con-alerta' : ''}`, color: MARCA.cafe, fontSize: '12px', fontWeight: '600' },
       };
       datosClic.current.set(clave, { ids, camiones: g.camiones, posicion });
 
@@ -245,7 +250,7 @@ function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, tramosElegi
       vivos.current.delete(clave);
       datosClic.current.delete(clave);
     }
-  }, [mapa, asignaciones, seleccion, minDetenido, avanceDe, rutaDe, estelaDe, ahora]);
+  }, [mapa, asignaciones, seleccion, minDetenido, avanceDe, rutaDe, estelaDe, ahora, alertas]);
 
   // Al desmontar el mapa, se quitan todos los marcadores.
   useEffect(() => () => {
@@ -260,8 +265,21 @@ function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, tramosElegi
       .filter((a) => a.ultima_lat !== null && a.ultima_lon !== null)
       .map((a) => ({ lat: a.ultima_lat!, lng: a.ultima_lon! }));
     if (puntos.length === 0) return;
-    encuadrado.current = true;
-    encuadrar(mapa, puntos);
+    // Mapa oculto (vista «Lista» del tablero en el celular): se encuadra cuando se vea.
+    const div = mapa.getDiv();
+    if (div.offsetWidth > 0) {
+      encuadrado.current = true;
+      encuadrar(mapa, puntos);
+      return;
+    }
+    const observador = new ResizeObserver(() => {
+      if (div.offsetWidth === 0 || encuadrado.current) return;
+      encuadrado.current = true;
+      encuadrar(mapa, puntos);
+      observador.disconnect();
+    });
+    observador.observe(div);
+    return () => observador.disconnect();
   }, [mapa, asignaciones]);
 
   // Al elegir un camión en la lista, el mapa va hacia él (solo cuando cambia la selección).
@@ -272,7 +290,7 @@ function Capas({ asignaciones, seleccion, alSeleccionar, recorridos, tramosElegi
     mapa.panTo({ lat: a.ultima_lat, lng: a.ultima_lon });
     if ((mapa.getZoom() ?? 6) < 9) mapa.setZoom(9);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapa, seleccion]);
+  }, [mapa, seleccion, enfoque]);
 
   return null;
 }
@@ -293,13 +311,24 @@ function BotonVerTodos({ asignaciones }: { asignaciones: AsignacionEnVivo[] }) {
 
 export default function MapaFlotaGoogle(props: Props & { clave: string }) {
   const { clave, ...resto } = props;
+  // En el celular, «cooperative»: un dedo desplaza la página y dos mueven el mapa (el mapa no atrapa el dedo).
+  const [celular, setCelular] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 767px)');
+    setCelular(m.matches);
+    const cambio = () => setCelular(m.matches);
+    m.addEventListener('change', cambio);
+    return () => m.removeEventListener('change', cambio);
+  }, []);
+  const estados = leyendaPresente(resto.asignaciones, resto.minDetenido ?? MINUTOS_DETENIDO, resto.ahora);
+  const hayHueco = (resto.estelas ?? []).some((e) => e.tramos?.some((t) => t.tipo === 'hueco')) || !!resto.tramosElegido?.some((t) => t.tipo === 'hueco');
   return (
     <div className="mapa-flota-google">
       <APIProvider apiKey={clave} language="es" region="BO">
         <Map
           defaultCenter={CENTRO}
           defaultZoom={6}
-          gestureHandling="greedy"
+          gestureHandling={celular ? 'cooperative' : 'greedy'}
           streetViewControl={false}
           mapTypeControl
           fullscreenControl={false}
@@ -310,21 +339,18 @@ export default function MapaFlotaGoogle(props: Props & { clave: string }) {
         </Map>
         <BotonVerTodos asignaciones={resto.asignaciones} />
       </APIProvider>
-      <div className="leyenda" aria-label="Leyenda del mapa">
-        {resto.rutas.length > 0 && (
-          <>
-            <span><span className="linea-leyenda elegida" />Ruta del camión elegido</span>
-            <span><span className="linea-leyenda aprobada" />Rutas aprobadas</span>
-          </>
-        )}
-        <span><span className="linea-leyenda estela" />Últimas 2 h</span>
-        {(resto.estelas ?? []).some((e) => e.tramos?.some((t) => t.tipo === 'hueco')) || resto.tramosElegido?.some((t) => t.tipo === 'hueco')
-          ? <span><span className="linea-leyenda sin-senal" />Sin señal</span> : null}
-        <span><span className="flecha-leyenda" aria-hidden="true">➤</span>En marcha (dirección)</span>
-        {LEYENDA_FLOTA.map((i) => (
-          <span key={i.t}><span className="punto" style={{ background: i.c }} />{i.t}</span>
-        ))}
-      </div>
+      {/* Revisión 12-dic-2026: leyenda plegable, solo con lo que hay en el mapa ahora. */}
+      <details className="tv-leyenda">
+        <summary>Leyenda</summary>
+        <ul>
+          {estados.map((i) => <li key={i.e}><span className="tv-leyenda-punto" style={{ background: i.c }} aria-hidden="true" />{i.t}</li>)}
+          {(resto.alertas?.size ?? 0) > 0 && <li><span className="tv-leyenda-signo" aria-hidden="true">!</span>Requiere acción</li>}
+          {resto.rutas.length > 0 && <li><span className="tv-leyenda-linea ruta" aria-hidden="true" />Ruta aprobada (la del elegido, más gruesa)</li>}
+          {(resto.estelas ?? []).length > 0 && <li><span className="tv-leyenda-linea estela" aria-hidden="true" />Últimas 2 h</li>}
+          {hayHueco && <li><span className="tv-leyenda-linea hueco" aria-hidden="true" />Sin señal</li>}
+          <li><span className="tv-leyenda-signo" aria-hidden="true">➤</span>En marcha (dirección)</li>
+        </ul>
+      </details>
     </div>
   );
 }
