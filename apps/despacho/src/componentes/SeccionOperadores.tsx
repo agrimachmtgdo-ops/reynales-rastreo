@@ -1,5 +1,6 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FormularioCatalogo from './FormularioCatalogo';
+import BotonActivo from './BotonActivo';
 import { Req } from './Obligatorio';
 import { alternarOperador, registrarOperador } from '@/app/(panel)/catalogos/acciones';
 
@@ -59,9 +60,7 @@ export default async function SeccionOperadores({ transportistas }: { transporti
               <td>{o.activo ? 'Activo' : 'Inactivo'}</td>
               {esAdmin && (
                 <td className="acciones">
-                  <form action={alternarOperador.bind(null, o.id, !o.activo)} style={{ display: 'inline' }}>
-                    <button className="enlace-boton">{o.activo ? 'Desactivar' : 'Activar'}</button>
-                  </form>
+                  <BotonActivo accion={alternarOperador.bind(null, o.id, !o.activo)} activo={o.activo} nombre={`al operador «${o.nombre}»`} consecuencia="Ya no podrá entrar a la pantalla de transbordo." />
                 </td>
               )}
             </tr>

@@ -1,4 +1,5 @@
 import FormularioAccion from './FormularioAccion';
+import BotonActivo from './BotonActivo';
 import { ALCANCE_REQUISITO, CLAVES_REQUISITO, NOMBRE_MOMENTO, TIPO_DOCUMENTO, momentoDocumento } from '@/lib/documentos';
 import { alternarRequisitoGeneral, guardarRequisitoGeneral, guardarRequisitosCliente } from '@/app/(panel)/catalogos/acciones';
 
@@ -88,9 +89,7 @@ export function ReglasGenerales({ generales }: { generales: Requisito[] }) {
               <td data-etiqueta="Se exige a">{textoAlcance(r)}</td>
               <td data-etiqueta="Estado">{r.activo ? 'Activa' : 'Inactiva'}</td>
               <td className="acciones">
-                <form action={alternarRequisitoGeneral.bind(null, r.documento, r.alcance, r.pais, !r.activo)} style={{ display: 'inline' }}>
-                  <button className="enlace-boton">{r.activo ? 'Desactivar' : 'Activar'}</button>
-                </form>
+                <BotonActivo accion={alternarRequisitoGeneral.bind(null, r.documento, r.alcance, r.pais, !r.activo)} activo={r.activo} nombre={`la regla de «${TIPO_DOCUMENTO[r.documento] ?? r.documento}»`} consecuencia="Ese documento dejará de exigirse por esta regla general." />
               </td>
             </tr>
           ))}

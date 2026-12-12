@@ -12,7 +12,7 @@ const texto = (f: FormData, k: string) => {
 
 function mensaje(error: { code?: string; message: string }) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
-    return 'Falta aplicar en Supabase la migración de Cobranzas (20270723000100_cobranzas_c1a.sql).';
+    return 'Falta aplicar en Supabase la migración de Cobranzas R4 (20270803000100_cobranzas_r4.sql).';
   }
   return error.message;
 }
@@ -191,4 +191,92 @@ export async function guardarCuotas(pedido: string, cuotas: CuotaEditada[]): Pro
   if (error) return { ok: false, mensaje: mensaje(error) };
   refrescar();
   return { ok: true, mensaje: 'Cuotas guardadas.' };
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * R4 · Tesorería
+ * ---------------------------------------------------------------------------------------------- */
+
+/**
+ * Confirma en banco con el monto que entró. Las cuotas que quedan debiendo llegan como «dif_<cuota>»:
+ * vacío = dejar la diferencia; si trae el motivo, hasta USD 50 la cierra Tesorería y más va a gerencia.
+ */
+export async function confirmarAbonoBanco(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const montoBanco = leerNumero(texto(f, 'monto_banco'));
+  if (montoBanco == null || Number.isNaN(montoBanco) || montoBanco <= 0) {
+    return { ok: false, mensaje: 'Escriba el monto que entró al banco.', campo: 'monto_banco', errorCampo: 'Número mayor que cero.' };
+  }
+  const diferencias: { cuota_id: string; categoria: string }[] = [];
+  for (const [k, v] of f.entries()) {
+    if (k.startsWith('dif_') && typeof v === 'string' && v) diferencias.push({ cuota_id: k.slice(4), categoria: v });
+  }
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('confirmar_abono_banco', { p_abono: id, p_monto_banco: montoBanco, p_diferencias: diferencias });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  refrescar();
+  const r = (data ?? {}) as { cerradas?: number; propuestas?: number; descontado?: number };
+  const partes = ['Abono confirmado en banco.'];
+  if (r.cerradas) partes.push(`${r.cerradas} diferencia${r.cerradas === 1 ? '' : 's'} cerrada${r.cerradas === 1 ? '' : 's'} por Tesorería.`);
+  if (r.propuestas) partes.push(`${r.propuestas} diferencia${r.propuestas === 1 ? '' : 's'} mayor${r.propuestas === 1 ? '' : 'es'} a USD 50 enviada${r.propuestas === 1 ? '' : 's'} a gerencia.`);
+  if (r.descontado) partes.push('Entró menos de lo aplicado: se descontó de las últimas cuotas.');
+  return { ok: true, mensaje: partes.join(' ') };
+}
+
+export async function rechazarAbono(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 10) return { ok: false, mensaje: 'Escriba el motivo (al menos 10 letras).', campo: 'motivo', errorCampo: 'Al menos 10 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('rechazar_abono', { p_abono: id, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  refrescar();
+  return { ok: true, mensaje: 'Abono rechazado: dejó de pagar sus cuotas y el comercial ve el aviso.' };
+}
+
+/** Quita lo aplicado (queda a favor del cliente) o lo pasa a otra cuota del mismo cliente. */
+export async function moverAplicacion(aplicacion: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  const destino = texto(f, 'destino');
+  const montoMover = leerNumero(texto(f, 'monto'));
+  if (montoMover == null || Number.isNaN(montoMover) || montoMover <= 0) return { ok: false, mensaje: 'Escriba el monto.', campo: 'monto', errorCampo: 'Número mayor que cero.' };
+  if (!motivo || motivo.length < 10) return { ok: false, mensaje: 'Escriba el motivo (al menos 10 letras).', campo: 'motivo', errorCampo: 'Al menos 10 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('mover_aplicacion', { p_aplicacion: aplicacion, p_motivo: motivo, p_cuota_destino: destino, p_monto: montoMover });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  refrescar();
+  return { ok: true, mensaje: destino ? 'Pasado a la otra cuota.' : 'Quitado: queda a favor del cliente.' };
+}
+
+/** Saldo a favor inicial: dinero que el cliente pagó antes del sistema y aún no se usó. */
+export async function cargarSaldoFavor(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const cliente = texto(f, 'cliente_id');
+  const montoFavor = leerNumero(texto(f, 'monto'));
+  if (!cliente) return { ok: false, mensaje: 'Elija el cliente.', campo: 'cliente_id', errorCampo: 'Dato obligatorio.' };
+  if (montoFavor == null || Number.isNaN(montoFavor) || montoFavor <= 0) return { ok: false, mensaje: 'Escriba el monto a favor.', campo: 'monto', errorCampo: 'Número mayor que cero.' };
+  if (!texto(f, 'fecha')) return { ok: false, mensaje: 'Escriba la fecha del saldo.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
+  if (!texto(f, 'referencia')) return { ok: false, mensaje: 'Escriba la referencia.', campo: 'referencia', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cargar_saldo_favor_inicial', {
+    p_datos: { cliente_id: cliente, moneda: texto(f, 'moneda') ?? 'USD', monto: montoFavor, fecha: texto(f, 'fecha'), referencia: texto(f, 'referencia') },
+  });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  refrescar();
+  return { ok: true, mensaje: 'Saldo a favor cargado: aparece en «A favor del cliente».' };
+}
+
+export async function cerrarMes(mes: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cerrar_mes_cxc', { p_mes: mes });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  refrescar();
+  return { ok: true, mensaje: 'Mes cerrado. Se guardó el saldo de cada cliente.' };
+}
+
+export async function reabrirMes(mes: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 10) return { ok: false, mensaje: 'Escriba el motivo (al menos 10 letras).', campo: 'motivo', errorCampo: 'Al menos 10 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('reabrir_mes_cxc', { p_mes: mes, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  refrescar();
+  return { ok: true, mensaje: 'Mes reabierto. Quedó en la bitácora con su motivo.' };
 }

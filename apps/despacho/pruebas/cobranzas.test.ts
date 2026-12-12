@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   cartera, convertir, disponibleAbonos, estadoCuota, movimientos, nombreCuota, resumenCliente, sugerirAplicacion,
   type AbonoCxc, type CuotaCxc,
+  abonoVigente, diferenciasAlConfirmar, nombreMes, pendientesMes, disponibleAbonos as disponibleR4,
 } from '../src/lib/cobranzas.ts';
 
 const HOY = '2026-12-10';
@@ -175,4 +176,31 @@ test('R3: lo sobrante confirmado queda a favor y el cargo sin factura usa su fec
 test('R3: la cartera cuenta solo lo confirmado en banco', () => {
   const q = Q({ id: 'qc', saldo: 0, saldo_confirmado: 1000, estado: 'por_confirmar' });
   assert.equal(cartera([q], HOY)[0]!.saldo, 1000);
+});
+
+test('R4 · diferencia al confirmar: USD 20 la cierra Tesorería; si entró menos, la diferencia crece', () => {
+  const q = Q({ id: 'q70', monto: 32220, saldo: 20, estado: 'por_vencer', factura_numero: '70' });
+  const b = B({ id: 'b1', monto: 32200, estado: 'declarado' });
+  const ap = [{ id: 'a1', abono_id: 'b1', cuota_id: 'q70', monto: 32200 }];
+  const d = diferenciasAlConfirmar(b, ap, [q], 32200);
+  assert.equal(d.length, 1);
+  assert.equal(d[0]!.debe, 20);
+  assert.equal(d[0]!.cierraTesoreria, true);
+  const d2 = diferenciasAlConfirmar(b, ap, [q], 32100);
+  assert.equal(d2[0]!.debe, 120);
+  assert.equal(d2[0]!.cierraTesoreria, false);
+  assert.equal(diferenciasAlConfirmar(b, ap, [Q({ id: 'q70', saldo: 0 })], 32200).length, 0);
+});
+
+test('R4 · rechazado no cuenta como disponible ni a favor', () => {
+  assert.equal(abonoVigente({ estado: 'rechazado' }), false);
+  assert.equal(abonoVigente({ estado: 'declarado' }), true);
+  const disp = disponibleR4([B({ id: 'r', monto: 900, estado: 'rechazado' })], [], []);
+  assert.equal(disp.has('r'), false);
+});
+
+test('R4 · nombre del mes y pendientes', () => {
+  assert.equal(nombreMes('2026-11-01'), 'noviembre 2026');
+  assert.equal(pendientesMes({ abonos_por_confirmar: 2, ajustes_por_aprobar: 1 }), '2 abonos por confirmar · 1 ajuste por aprobar');
+  assert.equal(pendientesMes({ abonos_por_confirmar: 0, ajustes_por_aprobar: 0 }), null);
 });

@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 import { Req } from './Obligatorio';
+import { useConfirmar } from './Confirmar';
 import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/app/(panel)/pedidos/cotizaciones/acciones';
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
 import { dinero, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
-import { ayudaIncoterm, precioNeto, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
+import { ayudaIncoterm, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
 export interface ProductoCotizable { id: string; nombre: string; codigo: string | null; presentacion: string | null; partida_arancelaria: string | null; ficha: string | null }
 export interface PrecioReferencia { precio_lista: number | null; precio_piso: number | null; incoterm: string | null; lugar_id?: string | null; vigente_hasta?: string | null }
@@ -156,10 +157,12 @@ export default function FormularioCotizacion({
     const piso = ref?.precio_piso != null ? Number(ref.precio_piso) : null;
     const envase = l.presentacion || producto?.presentacion || null;
     const kg = kgEnvase(envase);
+    // C1 · El piso está en USD: en Bs se compara el neto pasado a USD con el tipo de cambio (el que se congela al emitir).
+    const piso_ = base > 0 ? revisarPiso(neto, piso, moneda, tipoCambio) : null;
     return {
-      producto, ref, otrosLugares, ton, base, desc, neto, piso, envase,
+      producto, ref, otrosLugares, ton, base, desc, neto, piso, envase, revision: piso_,
       subtotal: Math.round(neto * ton * 100) / 100,
-      bajoPiso: moneda === 'USD' && piso != null && base > 0 && neto < piso,
+      bajoPiso: !!piso_?.bajo,
       camiones: ton > 0 ? Math.max(1, Math.ceil(ton / (TONELADAS_POR_CAMION * 1.05))) : 0,
       sacos: kg ? Math.round((ton * 1000) / kg) : null,
     };
@@ -168,6 +171,8 @@ export default function FormularioCotizacion({
   const total = Math.round(calc.reduce((t, x) => t + x.subtotal, 0) * 100) / 100;
   const camionesTotal = calc.reduce((t, x) => t + x.camiones, 0);
   const bajoPiso = calc.some((x) => x.bajoPiso);
+  // En Bs sin tipo de cambio no se puede comparar con el piso: no se emite (la base de datos lo exige igual).
+  const faltaTc = moneda === 'BOB' && !(tipoCambio && tipoCambio > 0);
   const sinPrecio = calc.filter((x) => x.producto && x.piso == null).length;
   const conPrecio = calc.some((x) => x.producto && x.base > 0);
   const venceHabil = sumarDiasHabiles(hoyLaPaz(), Number(d.validez_dias) || validez, new Set(feriados));
@@ -207,14 +212,16 @@ export default function FormularioCotizacion({
     return e;
   }
 
-  function enviar(emitir: boolean) {
+  const { pedir, dialogo } = useConfirmar();
+  async function enviar(emitir: boolean) {
     setMensaje(null);
     const e = validar();
+    if (emitir && faltaTc) e.push({ campo: 'moneda', mensaje: MENSAJE_SIN_TC });
     setErrores(e);
     if (e.length) { setTimeout(() => resumen.current?.focus(), 0); return; }
-    if (emitir && !window.confirm(bajoPiso
-      ? 'Hay un producto con precio neto bajo el piso: la cotización pasa a gerencia para su autorización (si usted es administrador o gerencia, se guarda y la emite desde la ficha anotando el motivo). ¿Continuar?'
-      : 'Al emitir recibe su número y los datos quedan fijos (para cambiarlos se crea otra versión). ¿Emitir?')) return;
+    if (emitir && !(await pedir(bajoPiso
+      ? { titulo: '¿Enviar la cotización a gerencia?', texto: 'Hay un producto con precio neto bajo el piso: la cotización pasa a gerencia para su autorización (si usted es administrador o gerencia, se guarda y la emite desde la ficha anotando el motivo).', accion: 'Sí, enviar a gerencia' }
+      : { titulo: '¿Emitir la cotización?', texto: 'Recibe su número y los datos quedan fijos (para cambiarlos se crea otra versión).', accion: 'Sí, emitir' })).ok) return;
     const datos: DatosCotizacion = {
       cliente_id: d.cliente_id, contacto: d.contacto.trim() || null, incoterm: d.incoterm, lugar_id: d.lugar_id,
       despacho_desde: d.despacho_desde || null, despacho_hasta: d.despacho_hasta, moneda, terminos_pago: d.terminos_pago,
@@ -236,7 +243,7 @@ export default function FormularioCotizacion({
       }
     });
   }
-  const alEnviar = (ev: FormEvent<HTMLFormElement>) => { ev.preventDefault(); enviar(false); };
+  const alEnviar = (ev: FormEvent<HTMLFormElement>) => { ev.preventDefault(); void enviar(false); };
   const err = (campo: string) => errores.find((x) => x.campo === campo)?.mensaje;
   const aviso = (campo: string) => (err(campo) ? <span className="error-campo" id={`error-${campo}`}>{err(campo)}</span> : null);
   const inv = (campo: string) => ({ 'aria-invalid': err(campo) ? true : undefined, 'aria-describedby': err(campo) ? `error-${campo}` : undefined });
@@ -246,6 +253,7 @@ export default function FormularioCotizacion({
 
   return (
     <form onSubmit={alEnviar} noValidate className="formulario-pedido formulario-cotizacion">
+      {dialogo}
       <div className="campos-pedido">
         {mensaje && <div role="alert" className="mensaje-error">{mensaje}</div>}
         {errores.length > 0 && (
@@ -412,9 +420,15 @@ export default function FormularioCotizacion({
                         Sin precio de lista para {d.incoterm}{lugar ? ` en ${lugar.nombre}` : ''}
                         {c.otrosLugares.length > 0 && ` (hay en ${c.otrosLugares.join(', ')})`} · <Link href="/precios">Ver Precios</Link>
                       </span>
-                      : <span className={c.bajoPiso ? 'texto-error' : 'texto-ok'}>
-                        Lista {unidad} {c.ref?.precio_lista != null ? Number(c.ref.precio_lista).toLocaleString('es-BO') : '—'} · piso {unidad} {c.piso.toLocaleString('es-BO')} · {c.bajoPiso ? 'bajo el piso' : 'sobre el piso'}
-                      </span>)}
+                      : moneda === 'USD' || !c.revision
+                        ? <span className={c.bajoPiso ? 'texto-error' : 'texto-ok'}>
+                          Lista USD {c.ref?.precio_lista != null ? Number(c.ref.precio_lista).toLocaleString('es-BO') : '—'} · piso USD {c.piso.toLocaleString('es-BO')}{c.revision ? ` · ${c.bajoPiso ? 'bajo el piso' : 'sobre el piso'}` : ''}
+                        </span>
+                        : c.revision.faltaTc
+                          ? <span className="texto-alerta">Piso USD {c.piso.toLocaleString('es-BO')}: falta el tipo de cambio para comparar el precio en Bs</span>
+                          : <span className={c.bajoPiso ? 'texto-error' : 'texto-ok'}>
+                            Neto {c.revision.texto} · {c.bajoPiso ? 'bajo el piso' : 'sobre el piso'}
+                          </span>)}
                     {lineas.length > 1 && <button type="button" className="boton-enlace texto-error" onClick={() => setLineas((ls) => ls.filter((_, j) => j !== i))}>Quitar</button>}
                   </div>
                 </div>
@@ -501,8 +515,9 @@ export default function FormularioCotizacion({
                 <dd>{c.subtotal > 0 ? dinero(c.subtotal, moneda, 2) : '—'}</dd></div>
             ))}
             <div className="linea-piso linea-neto"><dt>Frente a la lista</dt>
-              <dd className={bajoPiso ? 'bajo-piso' : sinPrecio || !conPrecio ? 'sin-precio' : 'sobre-piso'}>
+              <dd className={bajoPiso ? 'bajo-piso' : faltaTc || sinPrecio || !conPrecio ? 'sin-precio' : 'sobre-piso'}>
                 {!conPrecio && !sinPrecio ? 'Se revisa al poner el precio'
+                  : faltaTc ? 'Falta el tipo de cambio para comparar con el piso (en USD)'
                   : bajoPiso ? 'Un producto bajo el piso: espera a gerencia'
                   : sinPrecio ? `${plural(sinPrecio, 'producto', 'productos')} sin precio de lista`
                   : 'Sobre el piso, no requiere aprobación'}
@@ -519,7 +534,7 @@ export default function FormularioCotizacion({
             <p>Al aprobarla, el contrato N.º {numeroAnterior ?? siguienteNumero} se genera con estos datos{lineas.length > 1 ? ` y «Generar pedidos» crea ${lineas.length} pedidos, uno por producto` : ' y «Generar pedido» crea un pedido por producto'}.</p>
           </div>
           <div className="acciones-resumen acciones-cotizacion">
-            <button type="button" className="boton" disabled={pendiente} onClick={() => enviar(true)}>
+            <button type="button" className="boton" disabled={pendiente} onClick={() => void enviar(true)}>
               {pendiente ? 'Guardando…' : bajoPiso ? 'Enviar a gerencia' : `Emitir${numeroAnterior ? ` ${numeroAnterior} v.nueva` : ` como ${siguienteNumero}`}`}
             </button>
             <button type="submit" className="boton secundario" disabled={pendiente}>Guardar borrador</button>

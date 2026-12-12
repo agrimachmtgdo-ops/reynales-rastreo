@@ -66,7 +66,10 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270725000100_cobranzas_r1.sql ]] && continue
   [[ "$f" == *20270726000100_cobranzas_r2.sql ]] && continue
   [[ "$f" == *20270727000100_seguridad_funciones.sql ]] && continue
+  [[ "$f" == *20270730000100_recepcion_decision_entrada.sql ]] && continue
   [[ "$f" == *20270728000100_seguridad_wa_avisos.sql ]] && continue
+  [[ "$f" == *20270729000100_piso_bolivianos.sql ]] && continue
+  [[ "$f" == *20270803000100_cobranzas_r4.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -1627,6 +1630,17 @@ echo "→ ida y vuelta de la reversión de wa_avisos_estado"
 "${PSQL[@]}" -d "$DB" -tAc "select position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó el control"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270728000100_seguridad_wa_avisos.sql
 "${PSQL[@]}" -d "$DB" -f tests/295_seguridad_wa_avisos.sql > /dev/null
+# (incluido cerrar ese camión antiguo en la salida), se revierte y se reaplica.
+echo "→ C2 · recepción de grano: decisión antes de descargar"
+"${PSQL[@]}" -d "$DB" -f tests/297_pre_recepcion_antigua.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270730000100_recepcion_decision_entrada.sql
+"${PSQL[@]}" -d "$DB" -f tests/297_recepcion_decision_entrada.sql
+echo "→ ida y vuelta de la reversión de la decisión antes de descargar"
+"${PSQL[@]}" -d "$DB" -f revertir/20270730000100_recepcion_decision_entrada.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cambiar_decision_recepcion(uuid,text,text)') is null and position('v_rechaza' in pg_get_functiondef('public.registrar_entrada_recepcion(jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró la recepción"; exit 1; }
+# La reversión no borra el historial, las columnas de la decisión ni los rechazados sin silo.
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.recepciones_decisiones') is not null and (select count(*) > 0 from public.recepciones_decisiones) and exists (select 1 from public.recepciones_planta where silo_id is null and estado = 'rechazada') and exists (select 1 from pg_attribute where attrelid = 'public.recepciones_planta'::regclass and attname = 'decision_momento' and not attisdropped)" | grep -qx t || { echo "FALLÓ: la reversión borró datos de la decisión"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270730000100_recepcion_decision_entrada.sql
 # C5 · cierre del turno con identificador (cola sin señal): aplicar, probar, revertir y reaplicar.
 echo "→ C5 · cierre del turno sin duplicar al reintentar"
 "${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
@@ -1635,6 +1649,7 @@ echo "→ ida y vuelta de la reversión del cierre con identificador"
 "${PSQL[@]}" -d "$DB" -f revertir/20270731000100_cierre_turno_uid.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb)') is not null and to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'cierre_uid')" | grep -qx t || { echo "FALLÓ: la reversión no restauró cerrar_turno"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
+# C2 · Recepción: decidir antes de descargar. Un camión entra como antes (sin decisión), se aplica, se prueba
 # Clientes de cualquier país: aplicar, probar, la reversión se niega con un cliente de Colombia, revertir y reaplicar.
 echo "→ Clientes de cualquier país"
 "${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql
@@ -1647,4 +1662,24 @@ echo "→ ida y vuelta de la reversión de clientes de cualquier país"
 "${PSQL[@]}" -d "$DB" -f revertir/20270802000100_cliente_cualquier_pais.sql
 "${PSQL[@]}" -d "$DB" -tAc "select pg_get_constraintdef(oid) like '%''CL''%' from pg_constraint where conname = 'clientes_pais_check'" | grep -qx t || { echo "FALLÓ: la reversión no restauró la regla del país"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql
+# C1 · Piso también en bolivianos: aplicar, probar, revertir (vuelve el piso solo en USD) y reaplicar.
+echo "→ C1 · precio piso también en bolivianos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270729000100_piso_bolivianos.sql
+"${PSQL[@]}" -d "$DB" -f tests/296_piso_bolivianos.sql
+echo "→ ida y vuelta de la reversión del piso en bolivianos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270729000100_piso_bolivianos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('SIN_TC' in pg_get_functiondef('public.emitir_cotizacion(uuid,text)'::regprocedure)) = 0 and position('when c.moneda = ''USD'' then' in pg_get_functiondef('public.fijar_emision_cotizacion(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró la emisión"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270729000100_piso_bolivianos.sql
+# Cobranzas R4 (tesorería): aplicar, probar, la reversión se niega con datos de R4, revertir y reaplicar.
+echo "→ Cobranzas R4 · tesorería y cierre de mes"
+"${PSQL[@]}" -d "$DB" -f migrations/20270803000100_cobranzas_r4.sql
+"${PSQL[@]}" -d "$DB" -f tests/301_cobranzas_r4.sql
+echo "→ la reversión de Cobranzas R4 se niega si hay meses cerrados"
+"${PSQL[@]}" -d "$DB" -c "insert into public.cxc_meses (mes) values ('2020-01-01')" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20270803000100_cobranzas_r4.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cxc_meses" >/dev/null
+echo "→ ida y vuelta de la reversión de Cobranzas R4"
+"${PSQL[@]}" -d "$DB" -f revertir/20270803000100_cobranzas_r4.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cxc_meses') is null and to_regprocedure('public.rechazar_abono(uuid,text)') is null and pg_get_constraintdef((select oid from pg_constraint where conname = 'cxc_abonos_estado_check')) not like '%rechazado%' and position('rechazado' in pg_get_functiondef('public.registrar_abono(jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró Cobranzas R2"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270803000100_cobranzas_r4.sql
 echo "✔ Todas las pruebas pasaron"
