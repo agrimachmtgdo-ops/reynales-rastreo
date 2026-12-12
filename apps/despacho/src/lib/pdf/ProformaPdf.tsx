@@ -1,13 +1,9 @@
-import { documentoConNumero } from '@/lib/paises';
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { nandina } from '@/componentes/HojaFicha';
-import { formatoFecha } from '@/lib/pedidos';
-import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
-import { codigoCotizacion } from '@/lib/cotizaciones';
 import { especificacion, porGrupo, type FichaEspecificacion } from '@/lib/fichas';
-import { cargarCotizacionImpresa, fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, cargaCorta, documentosEntrega, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoSeguro, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
+import { fichasDeLineas } from '@/lib/cotizacionesImpresion';
+import { contenidoProforma, type Dato, type DatosProforma } from '@/lib/proformaContenido';
 import { LOGO_PNG } from './logo';
 
 /**
@@ -16,7 +12,7 @@ import { LOGO_PNG } from './logo';
  * y se guarda una copia fija en los documentos de la cotización.
  */
 
-export type DatosProforma = NonNullable<Awaited<ReturnType<typeof cargarCotizacionImpresa>>>;
+export type { DatosProforma };
 
 // Sin cortes de palabra con guion: en español los corta mal.
 Font.registerHyphenationCallback((palabra) => [palabra]);
@@ -24,7 +20,7 @@ Font.registerHyphenationCallback((palabra) => [palabra]);
 const C = { cafe: '#5a371b', dorado: '#e2a900', verde: '#00963f', verdeOscuro: '#007a33', gris: '#6b6b6b', borde: '#e6dccb', texto: '#2b1d0f', crema: '#f7f2e9', par: '#faf6ef', pie: '#f3ede2', descuento: '#8a6400' };
 
 const s = StyleSheet.create({
-  pagina: { paddingTop: 34, paddingBottom: 46, paddingHorizontal: 40, fontFamily: 'Helvetica', fontSize: 9, color: C.texto, lineHeight: 1.3 },
+  pagina: { paddingTop: 26, paddingBottom: 46, paddingHorizontal: 40, fontFamily: 'Helvetica', fontSize: 9, color: C.texto, lineHeight: 1.3 },
   cabeza: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: C.dorado, marginBottom: 12 },
   logo: { width: 120, height: 38, objectFit: 'contain' },
   titulo: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 8 },
@@ -42,27 +38,50 @@ const s = StyleSheet.create({
   filaCabeza: { flexDirection: 'row', backgroundColor: C.verde },
   th: { fontFamily: 'Helvetica-Bold', color: '#fff', fontSize: 8, paddingVertical: 4, paddingHorizontal: 5 },
   fila: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.borde },
-  td: { paddingVertical: 4, paddingHorizontal: 5, fontSize: 8.5 },
+  td: { paddingVertical: 3, paddingHorizontal: 5, fontSize: 8.5 },
+  envase: { fontSize: 7.8 },
   filaPie: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.borde, backgroundColor: C.pie },
   tf: { fontFamily: 'Helvetica-Bold', color: C.cafe, paddingVertical: 4, paddingHorizontal: 5, fontSize: 8.5 },
   derecha: { textAlign: 'right' },
   detalle: { fontSize: 7.5, color: C.gris },
   detalleDescuento: { fontSize: 7.5, color: C.descuento },
-  son: { fontSize: 8.5, marginBottom: 10 },
+  son: { fontSize: 8.5, marginBottom: 8 },
   condiciones: { backgroundColor: C.crema, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 12, gap: 4, marginBottom: 8 },
   condicion: { flexDirection: 'row', gap: 8 },
   dt: { width: 130, fontFamily: 'Helvetica-Bold', fontSize: 7.5, color: C.cafe, paddingTop: 1 },
   dd: { flex: 1, fontSize: 8.5 },
-  firmaUnica: { alignSelf: 'center', alignItems: 'center', marginTop: 34, paddingTop: 5, minWidth: 200, borderTopWidth: 1, borderTopColor: C.cafe },
   firmaCargo: { fontSize: 7.5, color: C.gris },
   firmas: { flexDirection: 'row', gap: 36, marginTop: 36 },
   firma: { flex: 1, alignItems: 'center', paddingTop: 5, borderTopWidth: 1, borderTopColor: C.cafe },
   pie: { position: 'absolute', left: 40, right: 40, top: 752, flexDirection: 'row', justifyContent: 'space-between', paddingTop: 5, borderTopWidth: 1, borderTopColor: C.borde, fontSize: 7.5, color: C.gris },
+  // I8 · proforma en una hoja: banda de datos clave, partes con borde dorado, condiciones en dos columnas, banco y firma.
+  banda: { flexDirection: 'row', backgroundColor: C.crema, borderTopWidth: 2, borderTopColor: C.dorado, borderRadius: 3, marginBottom: 8 },
+  bandaCelda: { flex: 1, paddingVertical: 5, paddingHorizontal: 8 },
+  bandaSeparada: { borderLeftWidth: 1, borderLeftColor: C.borde },
+  bandaTotal: { flex: 0.9 },
+  bandaTitulo: { fontFamily: 'Helvetica-Bold', fontSize: 6.5, letterSpacing: 0.5, color: C.cafe, marginBottom: 1 },
+  bandaValor: { fontFamily: 'Helvetica-Bold', fontSize: 8.5 },
+  bandaValorTotal: { fontFamily: 'Helvetica-Bold', fontSize: 11, color: C.verdeOscuro },
+  bandaDetalle: { fontSize: 7, color: C.gris },
+  partes: { flexDirection: 'row', gap: 10, marginBottom: 8 },
+  parte: { flex: 1, gap: 0.5, fontSize: 8.3, borderWidth: 1, borderColor: C.dorado, borderRadius: 4, paddingVertical: 5, paddingHorizontal: 9 },
+  rejilla: { flexDirection: 'row', gap: 10 },
+  columnaCondiciones: { flex: 1, backgroundColor: C.crema, borderRadius: 4, paddingVertical: 6, paddingHorizontal: 9, gap: 3.5 },
+  columnaDerecha: { flex: 1, gap: 8 },
+  sinEstirar: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  rotuloColumna: { fontFamily: 'Helvetica-Bold', fontSize: 7.5, letterSpacing: 0.5, color: C.verdeOscuro, paddingBottom: 2, marginBottom: 1, borderBottomWidth: 1, borderBottomColor: C.borde },
+  dato: { gap: 0.5 },
+  datoTitulo: { fontFamily: 'Helvetica-Bold', fontSize: 6.8, letterSpacing: 0.3, color: C.cafe },
+  datoTexto: { fontSize: 7.8, lineHeight: 1.25 },
+  banco: { flexShrink: 0, backgroundColor: '#eef6f0', borderRadius: 4, paddingVertical: 6, paddingHorizontal: 9, gap: 2 },
+  filaBanco: { flexDirection: 'row', gap: 8 },
+  tituloBanco: { width: 62, fontFamily: 'Helvetica-Bold', fontSize: 6.5, letterSpacing: 0.3, color: C.cafe, paddingTop: 1 },
+  textoBanco: { flex: 1, fontSize: 7.8 },
+  firmaProforma: { alignSelf: 'center', minWidth: 190, alignItems: 'center', marginTop: 'auto', paddingTop: 4, borderTopWidth: 1, borderTopColor: C.cafe },
   dosTablas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   mediaTabla: { width: '48.8%' },
 });
 
-const cifra = (n: number, dec = 2) => n.toLocaleString('es-BO', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 function Condicion({ titulo, children }: { titulo: string; children: string }) {
@@ -75,137 +94,123 @@ function Condicion({ titulo, children }: { titulo: string; children: string }) {
 }
 
 /** Columnas de la tabla de productos (anchos en puntos; la descripción toma el resto). */
-const COL = { id: 20, nandina: 62, envase: 70, unidad: 30, peso: 52, unitario: 58, subtotal: 66 };
+const COL = { id: 18, nandina: 60, envase: 100, peso: 60, unitario: 64, subtotal: 66 };
 
+/** Un dato de las condiciones: rótulo arriba y texto abajo (columnas angostas). */
+function DatoPdf({ titulo, texto }: Dato) {
+  return (
+    <View style={s.dato} wrap={false}>
+      <Text style={s.datoTitulo}>{titulo.toUpperCase()}</Text>
+      <Text style={s.datoTexto}>{texto}</Text>
+    </View>
+  );
+}
+
+/** I8 · Proforma en una sola hoja carta (mismo contenido que la página imprimible: lib/proformaContenido.ts). */
 function HojaProforma({ datos }: { datos: DatosProforma }) {
-  const { c, lineas, exportador: e } = datos;
-  const codigo = codigoCotizacion(c, false);
-  const total = Math.round(datos.total * 100) / 100;
-  const moneda = c.moneda === 'USD' ? 'USD' : 'Bs';
-  const pago = textoPago(c);
-  const lugar = lugarCompleto(c.lugar);
-  const maritima = esReglaMaritima(c.incoterm);
-  const puerto = maritima ? lugarCompleto(c.puerto) : '';
-  const filas = lineas.map((l) => {
-    const envase = l.presentacion ?? l.producto?.presentacion ?? null;
-    return { ...l, envase, sacos: cantidadSacos(envase, l.toneladas) };
-  });
-  const sacos = filas.every((f) => f.sacos != null) ? filas.reduce((t, f) => t + f.sacos!, 0) : null;
-  const anexos = fichasDeLineas(lineas);
-  const sinFicha = lineas.filter((l) => !l.ficha);
-  const calidad = anexos.length === 0 ? 'Según especificación acordada entre las partes.'
-    : `Según ${anexos.length === 1 ? 'ficha técnica adjunta' : 'fichas técnicas adjuntas'} ${anexos.map((a) => `${a.ficha.codigo}, versión ${a.ficha.version}`).join('; ')}.`
-      + (sinFicha.length > 0 ? ` ${sinFicha.map(nombreLinea).join(', ')}: según especificación acordada entre las partes.` : '');
-
+  const k = contenidoProforma(datos);
   return (
     <Page size="LETTER" style={s.pagina}>
-      <View style={s.cabeza} fixed>
+      <View style={s.cabeza}>
         {/* eslint-disable-next-line jsx-a11y/alt-text */}
         <Image src={LOGO_PNG} style={s.logo} />
         <View style={s.titulo}>
-          <Text style={s.h1}>FACTURA PROFORMA</Text>
+          <Text style={s.h1}>{k.titulo}</Text>
           <Text style={s.subGris}>SIN DERECHO A CRÉDITO FISCAL</Text>
         </View>
         <View style={s.numero}>
-          {e.nit ? <Text style={s.numeroGris}>NIT {e.nit}</Text> : null}
-          <Text style={s.numeroFuerte}>N.º {codigo ?? '—'}{c.version > 1 ? ` v${c.version}` : ''}</Text>
-          <Text style={s.numeroGris}>{e.lugar_emision ? `${e.lugar_emision}, ` : ''}{fechaLarga(c.emitida_en!)}</Text>
+          {k.nit ? <Text style={s.numeroGris}>NIT {k.nit}</Text> : null}
+          <Text style={s.numeroFuerte}>{k.numero}</Text>
         </View>
       </View>
 
-      <View style={s.dosColumnas}>
-        <View style={s.columna}>
-          <Text style={s.rotulo}>EXPORTADOR</Text>
-          <Text style={s.fuerte}>{[e.titular, e.razon_social].filter(Boolean).join(' · ')}</Text>
-          {e.nit ? <Text>NIT {e.nit}{e.matricula && e.matricula !== e.nit ? ` · Matrícula ${e.matricula}` : ''}</Text> : null}
-          <Text>{[e.direccion, e.ciudad, e.pais].filter(Boolean).join(', ')}</Text>
-          <Text>{[e.telefono && `Tel. ${e.telefono}`, e.correo].filter(Boolean).join(' · ')}</Text>
-        </View>
-        <View style={s.columna}>
-          <Text style={s.rotulo}>IMPORTADOR</Text>
-          <Text style={s.fuerte}>{c.cliente?.razon_social ?? ''}</Text>
-          {c.cliente?.nit_ruc ? <Text>{documentoConNumero(c.cliente.pais, c.cliente.nit_ruc)}</Text> : null}
-          <Text>{[c.cliente?.direccion, nombrePais(c.cliente?.pais)].filter(Boolean).join(', ')}</Text>
-          {c.contacto ? <Text>Atención: {c.contacto}</Text> : null}
-        </View>
+      <View style={s.banda}>
+        {k.clave.map((d, i) => (
+          <View key={d.titulo} style={[s.bandaCelda, i > 0 ? s.bandaSeparada : {}, d.destacado ? s.bandaTotal : {}]}>
+            <Text style={s.bandaTitulo}>{d.titulo.toUpperCase()}</Text>
+            <Text style={d.destacado ? s.bandaValorTotal : s.bandaValor}>{d.valor}</Text>
+            {d.detalle ? <Text style={s.bandaDetalle}>{d.detalle}</Text> : null}
+          </View>
+        ))}
+      </View>
+
+      <View style={s.partes}>
+        {k.partes.map((p) => (
+          <View key={p.titulo} style={s.parte}>
+            <Text style={s.rotulo}>{p.titulo.toUpperCase()}</Text>
+            <Text style={s.fuerte}>{p.nombre}</Text>
+            {p.lineas.map((l, i) => <Text key={i}>{l}</Text>)}
+          </View>
+        ))}
       </View>
 
       <View style={s.tabla}>
-        <View style={s.filaCabeza} fixed>
+        <View style={s.filaCabeza}>
           <Text style={[s.th, { width: COL.id }]}>Id</Text>
           <Text style={[s.th, { width: COL.nandina }]}>NANDINA</Text>
           <Text style={[s.th, { flex: 1 }]}>Descripción</Text>
           <Text style={[s.th, { width: COL.envase }]}>Envase</Text>
-          <Text style={[s.th, { width: COL.unidad }]}>Unidad</Text>
-          <Text style={[s.th, s.derecha, { width: COL.peso }]}>Peso total</Text>
-          <Text style={[s.th, s.derecha, { width: COL.unitario }]}>{moneda} unitario</Text>
+          <Text style={[s.th, s.derecha, { width: COL.peso }]}>Peso TM</Text>
+          <Text style={[s.th, s.derecha, { width: COL.unitario }]}>{k.moneda} unitario</Text>
           <Text style={[s.th, s.derecha, { width: COL.subtotal }]}>Subtotal</Text>
         </View>
-        {filas.map((l, i) => (
+        {k.filas.map((l, i) => (
           <View key={l.id} style={[s.fila, i % 2 === 1 ? { backgroundColor: C.par } : {}]} wrap={false}>
             <Text style={[s.td, { width: COL.id }]}>{l.orden}</Text>
-            <Text style={[s.td, { width: COL.nandina }]}>{nandina(l.producto?.partida_arancelaria) || '—'}</Text>
+            <Text style={[s.td, { width: COL.nandina }]}>{l.nandina}</Text>
             <View style={[s.td, { flex: 1 }]}>
-              <Text style={s.fuerte}>{nombreLinea(l)}</Text>
+              <Text style={s.fuerte}>{l.nombre}</Text>
               <Text style={s.detalle}>Origen: Bolivia</Text>
-              {l.descuentos.length > 0 ? (
-                <Text style={s.detalleDescuento}>Precio base {moneda} {cifra(l.precio_base)} · {l.descuentos.map((d) => `${d.concepto} ${d.tipo === 'pct' ? `${cifra(d.valor, 1)} %` : `${moneda} ${cifra(d.valor)}/TM`}`).join(' · ')}</Text>
-              ) : null}
+              {l.descuento ? <Text style={s.detalleDescuento}>{l.descuento}</Text> : null}
             </View>
-            <View style={[s.td, { width: COL.envase }]}>
-              <Text>{l.envase ?? '—'}</Text>
-              {l.sacos != null ? <Text style={s.detalle}>{l.sacos.toLocaleString('es-BO')} sacos</Text> : null}
+            <Text style={[s.td, s.envase, { width: COL.envase }]}>{l.envase}</Text>
+            <View style={[s.td, { width: COL.peso }]}>
+              <Text style={s.derecha}>{l.toneladas}</Text>
+              {l.sacos ? <Text style={[s.detalle, s.derecha]}>{l.sacos}</Text> : null}
             </View>
-            <Text style={[s.td, { width: COL.unidad }]}>TM</Text>
-            <Text style={[s.td, s.derecha, { width: COL.peso }]}>{cifra(l.toneladas)}</Text>
-            <Text style={[s.td, s.derecha, { width: COL.unitario }]}>{cifra(l.neto)}</Text>
-            <Text style={[s.td, s.derecha, { width: COL.subtotal }]}>{cifra(Math.round(l.subtotal * 100) / 100)}</Text>
+            <Text style={[s.td, s.derecha, { width: COL.unitario }]}>{l.unitario}</Text>
+            <Text style={[s.td, s.derecha, { width: COL.subtotal }]}>{l.subtotal}</Text>
           </View>
         ))}
         <View style={s.filaPie} wrap={false}>
-          <Text style={[s.tf, { flex: 1 }]}>Total · {lineas.length} {lineas.length === 1 ? 'producto' : 'productos'}{sacos != null ? ` · ${sacos.toLocaleString('es-BO')} sacos` : ''}</Text>
-          <Text style={[s.tf, s.derecha, { width: COL.peso + 40 }]}>TM {cifra(datos.toneladas)}</Text>
-          <Text style={[s.tf, s.derecha, { width: COL.unitario + COL.subtotal + 30 }]}>TOTAL {moneda} {cifra(total)}</Text>
+          <Text style={[s.tf, { flex: 1 }]}>{k.totalProductos}</Text>
+          <Text style={[s.tf, s.derecha, { width: COL.peso + 40 }]}>{k.totalToneladas}</Text>
+          <Text style={[s.tf, s.derecha, { width: COL.unitario + COL.subtotal + 30 }]}>{k.total}</Text>
         </View>
       </View>
-      <Text style={s.son}>Son: {montoEnLetras(total, c.moneda)}.</Text>
+      <Text style={s.son}>{k.son}</Text>
 
-      <View style={s.condiciones}>
-        <Condicion titulo="CONDICIONES DE VENTA">{`${c.incoterm} ${lugar} — Incoterms® 2020. ${textoRiesgo(c.incoterm, { lugar, carga: cargaCorta(c.carga, e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null })}`}</Condicion>
-        <Condicion titulo="LUGAR DE CARGA">{textoLugarCarga(c.carga, e)}</Condicion>
-        {maritima && <Condicion titulo="PUERTO DE EMBARQUE">{puerto || '—'}</Condicion>}
-        <Condicion titulo="PLAZO DE DESPACHO">{`${c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}. ${textoEmbarquesParciales(c.embarques_parciales, c.embarques_parciales_detalle)}`}</Condicion>
-        <Condicion titulo="CANTIDAD">{toleranciaLineas(lineas, textoTolerancia)}</Condicion>
-        <Condicion titulo="TÉRMINOS DE PAGO">{`${pago.principal}${pago.detalle ? ` · ${pago.detalle}` : ''}`}</Condicion>
-        <Condicion titulo="MEDIO DE PAGO">{nombreMedio(c.medio_pago)}</Condicion>
-        <Condicion titulo="VALIDEZ DE LA OFERTA">{`${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}${c.vence_el ? ` (hasta el ${formatoFecha(c.vence_el)})` : ' desde su emisión'}`}</Condicion>
-        <Condicion titulo="SEGURO">{textoSeguro(c.incoterm, nombreSeguro(c.seguro), puerto || null)}</Condicion>
-        {c.recargo_pct_semana != null && recogeElComprador(c.incoterm) ? (
-          <Condicion titulo="RETRASO EN EL RECOJO">{`Recargo de ${cifra(Number(c.recargo_pct_semana), 1)} % del valor por semana de retraso del comprador, hasta un máximo de ${cifra(Number(c.recargo_tope_pct ?? 0), 1)} %.`}</Condicion>
-        ) : null}
-        <Condicion titulo="DOCUMENTOS QUE SE ENTREGAN">{documentosEntrega(e.documentos_entrega, c.incoterm)}</Condicion>
-        <Condicion titulo="CALIDAD">{calidad}</Condicion>
-      </View>
-
-      {c.medio_pago === 'transferencia' && e.banco ? (
-        <View style={s.condiciones} wrap={false}>
-          <Condicion titulo="DATOS PARA EL PAGO">{`Beneficiario: ${e.titular ?? e.razon_social ?? ''}`}</Condicion>
-          <Condicion titulo="BANCO">{`${e.banco}${e.banco_direccion ? ` · ${e.banco_direccion}` : ''}`}</Condicion>
-          <Condicion titulo="CUENTA">{`${[e.tipo_cuenta, e.cuenta && `N.º ${e.cuenta}`].filter(Boolean).join(' ')}${e.swift ? ` · SWIFT ${e.swift}` : ''}`}</Condicion>
-          {e.banco_intermediario ? (
-            <Condicion titulo="BANCO INTERMEDIARIO">{`${e.banco_intermediario}${e.swift_intermediario ? ` · SWIFT ${e.swift_intermediario}` : ''}${e.aba_intermediario ? ` · ABA ${e.aba_intermediario}` : ''}`}</Condicion>
+      <View style={s.rejilla}>
+        <View style={s.columnaCondiciones}>
+          <Text style={s.rotuloColumna}>CONDICIONES DE ENTREGA</Text>
+          {k.entrega.map((d) => <DatoPdf key={d.titulo} {...d} />)}
+        </View>
+        <View style={s.columnaDerecha}>
+          <View style={[s.columnaCondiciones, s.sinEstirar]}>
+            <Text style={s.rotuloColumna}>CONDICIONES DE PAGO</Text>
+            {k.pago.map((d) => <DatoPdf key={d.titulo} {...d} />)}
+          </View>
+          {k.banco ? (
+            <View style={s.banco} wrap={false}>
+              <Text style={s.rotuloColumna}>DATOS BANCARIOS PARA EL PAGO</Text>
+              {k.banco.map((d) => (
+                <View key={d.titulo} style={s.filaBanco}>
+                  <Text style={s.tituloBanco}>{d.titulo.toUpperCase()}</Text>
+                  <Text style={s.textoBanco}>{d.texto}</Text>
+                </View>
+              ))}
+            </View>
           ) : null}
+          <View style={s.firmaProforma} wrap={false}>
+            <Text style={s.fuerte}>{k.firma.nombre}</Text>
+            <Text style={s.firmaCargo}>{k.firma.cargo}</Text>
+          </View>
         </View>
-      ) : null}
-
-      <View style={s.firmaUnica} wrap={false}>
-        <Text style={s.fuerte}>{e.firmante ?? e.titular ?? ''}</Text>
-        <Text style={s.firmaCargo}>{(e.cargo ?? '').toUpperCase()}</Text>
       </View>
 
       <View style={s.pie} fixed>
-        <Text>Emitida el {fechaLarga(c.emitida_en!)}</Text>
-        <Text>{anexos.length ? `Adjunto: ${anexos.length === 1 ? 'Ficha técnica' : 'Fichas técnicas'} ${anexos.map((a) => `${a.ficha.codigo} v${a.ficha.version}`).join(', ')}` : ''}</Text>
+        <Text>{k.pie.emision}</Text>
+        <Text>{k.pie.adjunto}</Text>
         <Text render={({ pageNumber, totalPages }) => `Hoja ${pageNumber} de ${totalPages}`} />
       </View>
     </Page>
@@ -308,8 +313,7 @@ function HojaFichaPdf({ ficha, producto, exportador: e, anexoDe }: {
 export async function pdfProforma(datos: DatosProforma): Promise<Buffer> {
   const { c, lineas, exportador } = datos;
   if (!c.emitida_en) throw new Error('La cotización todavía no se emitió.');
-  const codigo = codigoCotizacion(c, false);
-  const anexoDe = codigo ? `${codigo}${c.version > 1 ? ` v${c.version}` : ''}` : null;
+  const { anexoDe } = contenidoProforma(datos);
   return renderToBuffer(
     <Document title={`Proforma ${anexoDe ?? ''} · ${c.cliente?.razon_social ?? ''}`} author={exportador.razon_social || 'Industrias Reynales'} creator="Panel Reynales" producer="Panel Reynales" language="es">
       <HojaProforma datos={datos} />
