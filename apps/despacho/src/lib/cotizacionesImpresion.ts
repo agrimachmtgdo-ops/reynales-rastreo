@@ -51,6 +51,8 @@ export interface CotizacionImpresa extends Cotizacion {
   lugar: { nombre: string; ciudad: string | null; pais: string | null; tipo: string | null } | null;
   /** I1 · puerto de embarque (FAS, FOB, CFR y CIF). */
   puerto?: { nombre: string; ciudad: string | null; pais: string | null; tipo: string | null } | null;
+  /** I6 · lugar de carga (planta u otro origen en Bolivia). */
+  carga?: { nombre: string; ciudad: string | null; pais: string | null; tipo: string | null } | null;
 }
 
 export { nombrePais } from '@/lib/paises';
@@ -74,10 +76,10 @@ export async function cargarCotizacionImpresa(id: string) {
   const base = '*, cliente:clientes(razon_social, nit_ruc, pais, direccion), producto:productos(nombre, nombre_documentos, partida_arancelaria, presentacion), '
     + 'lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre, ciudad, pais, tipo)';
   const leer = (conPuerto: boolean) => supabase.from('cotizaciones')
-    .select(conPuerto ? `${base}, puerto:ubicaciones!cotizaciones_puerto_embarque_id_fkey(nombre, ciudad, pais, tipo)` : base)
+    .select(conPuerto ? `${base}, puerto:ubicaciones!cotizaciones_puerto_embarque_id_fkey(nombre, ciudad, pais, tipo), carga:ubicaciones!cotizaciones_lugar_carga_id_fkey(nombre, ciudad, pais, tipo)` : base)
     .eq('id', id).maybeSingle();
   const [{ data }, lineas, { data: exportadorActual }] = await Promise.all([
-    // I1 · Sin la migración del puerto de embarque aplicada, se lee como antes (sin puerto).
+    // I1 e I6 · Sin las migraciones del puerto de embarque y del lugar de carga, se lee como antes.
     leer(true).then((r) => (r.error ? leer(false) : r)),
     cargarLineasCotizacion(supabase, id),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),

@@ -5,7 +5,7 @@ import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion } from '@/lib/cotizaciones';
 import type { cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
 import { fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCarga, lugarCompleto, plantaCorta, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
+import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
 
 /**
  * W5a · Contenido del contrato de compraventa armado desde la proforma y la plantilla de cláusulas.
@@ -103,8 +103,8 @@ export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato
     ...(tiene('características') ? [] : [{ titulo: 'Características', texto: caracteristicas }]),
     { titulo: 'Envases', texto: porProducto((l) => `${l.envase ?? '—'}${l.sacos != null ? ` · ${l.sacos.toLocaleString('es-BO')} sacos` : ''}`) },
     { titulo: 'Cantidad', texto: `${varios ? `${porProducto((l) => `${cifra(l.toneladas)} TM`)} · Total ${cifra(ton)} TM. ` : `${cifra(ton)} TM · `}${toleranciaLineas(lineas, textoTolerancia)}` },
-    { titulo: 'Término de venta', texto: `${c.incoterm} ${lugar}, Incoterms® 2020. ${textoRiesgo(c.incoterm, { lugar, carga: plantaCorta(e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null })}` },
-    { titulo: 'Lugar de carga', texto: lugarCarga(e) },
+    { titulo: 'Término de venta', texto: `${c.incoterm} ${lugar}, Incoterms® 2020. ${textoRiesgo(c.incoterm, { lugar, carga: cargaCorta(c.carga, e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null })}` },
+    { titulo: 'Lugar de carga', texto: textoLugarCarga(c.carga, e) },
     ...(puerto ? [{ titulo: 'Puerto de embarque', texto: puerto }] : []),
     { titulo: 'Plazo de despacho', texto: c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}` },
     { titulo: 'Precio y valor', texto: `${porProducto((l) => `${simbolo} ${cifra(l.neto)} por TM${varios ? ` (${simbolo} ${cifra(Math.round(l.subtotal * 100) / 100)})` : ''}`)} · Valor total ${simbolo} ${cifra(total)} (${montoEnLetras(total, c.moneda)})` },

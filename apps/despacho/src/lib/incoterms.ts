@@ -116,6 +116,28 @@ export function lugarCarga(e: Record<string, string>): string {
   return [`Planta ${e.razon_social || 'Industrias Reynales'}`, e.ciudad || e.lugar_emision, e.pais || 'Bolivia'].filter(Boolean).join(', ');
 }
 
+/** Ubicación tal como la traen la proforma y el contrato. */
+type Ubicacion = { nombre: string; ciudad: string | null; pais: string | null; tipo?: string | null } | null | undefined;
+
+/**
+ * I6 · Lugar de carga de la cotización para la proforma y el contrato. Planta: «Planta Industrias Reynales, Yacuiba,
+ * Bolivia»; otro lugar: «Almacén Santa Cruz, Santa Cruz de la Sierra, Bolivia». Sin lugar (cotizaciones anteriores), el de Configuración.
+ */
+export function textoLugarCarga(l: Ubicacion, e: Record<string, string>): string {
+  if (!l) return lugarCarga(e);
+  if (l.tipo !== 'fabrica') return lugarCompleto(l);
+  const pais = (l.pais ?? '').toUpperCase();
+  return [`Planta ${e.razon_social || 'Industrias Reynales'}`, l.ciudad?.trim() || l.nombre.replace(/^planta\s+/i, '').trim(), nombrePais(pais) || l.pais]
+    .filter(Boolean).join(', ');
+}
+
+/** I6 · Lugar de carga para la frase del riesgo: «la planta de Monteagudo» o el lugar completo; sin lugar, el de Configuración. */
+export function cargaCorta(l: Ubicacion, e: Record<string, string>): string {
+  if (!l) return plantaCorta(e);
+  if (l.tipo === 'fabrica') return `la planta de ${(l.ciudad?.split(',')[0] || l.nombre.replace(/^planta\s+/i, '')).trim()}`;
+  return lugarCompleto(l);
+}
+
 /** «la planta de Yacuiba», para la frase del riesgo. */
 export function plantaCorta(e: Record<string, string>): string {
   return `la planta de ${(e.lugar_emision || e.ciudad?.split(',')[0] || 'Yacuiba').trim()}`;
