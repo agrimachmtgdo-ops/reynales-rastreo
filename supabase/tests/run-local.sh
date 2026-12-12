@@ -15,6 +15,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271003000100_recepcion_configurable.sql ]] && continue
   # Ciudad del cliente: se aplica al final, junto con sus pruebas (cambia cliente_faltantes_contrato de E5).
   [[ "$f" == *20271004000100_cliente_ciudad.sql ]] && continue
+  # Horario de la SUNAT: cambia la lista de tareas de la base nueva (que se aplica al final); va después de ella.
+  [[ "$f" == *20271005000100_mercado_sunat_horario.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2078,6 +2080,15 @@ echo "→ ida y vuelta de la reversión de la base nueva"
 "${PSQL[@]}" -d "$DB" -f migrations/20271002000100_base_nueva.sql
 echo "→ base en uso (cron y vault simulados), base recién creada y preparar.sql"
 DB="$DB" bash tests/415_base_nueva.sh
+# Horario de la SUNAT (martes cada 2 horas y rezago el miércoles): aplicar, probar, revertir y reaplicar.
+echo "→ Horario de la lectura semanal de la SUNAT"
+"${PSQL[@]}" -d "$DB" -f migrations/20271005000100_mercado_sunat_horario.sql
+"${PSQL[@]}" -d "$DB" -f tests/424_mercado_sunat_horario.sql
+echo "→ ida y vuelta de la reversión del horario de la SUNAT"
+"${PSQL[@]}" -d "$DB" -f revertir/20271005000100_mercado_sunat_horario.sql
+"${PSQL[@]}" -d "$DB" -tAc "select (select horario from public.tareas_programadas where nombre = 'mercado-sunat') = '0 12,16,22 * * 2' and not exists (select 1 from public.tareas_programadas where nombre = 'mercado-sunat-rezago') and (select count(*) from public.tareas_programadas) = 21" | grep -qx t || { echo "FALLÓ: la reversión no dejó el horario de la SUNAT como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271005000100_mercado_sunat_horario.sql
+"${PSQL[@]}" -d "$DB" -tAc "select count(*) from public.tareas_programadas where nombre in ('mercado-sunat', 'mercado-sunat-rezago') and horario in ('0 12-22/2 * * 2', '0 12,18 * * 3')" | grep -qx 2 || { echo "FALLÓ: no se pudo volver a aplicar el horario de la SUNAT"; exit 1; }
 echo "→ ninguna migración nueva trae la dirección de la base actual"
 bash tests/419_guardia_direccion.sh
 # Estiba · control y pagos (PR 1): aplicar, probar, revertir (con datos) y reaplicar.

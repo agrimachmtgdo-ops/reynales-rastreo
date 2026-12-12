@@ -10,7 +10,7 @@
 //   * C0: antes de leer un archivo lo guarda tal como lo publica Aduanet (ZIP de ~22 MB) en el
 //     almacenamiento privado «mercado-crudo», con su tamaño y su SHA-256 en mercado_crudos
 //     (migración 20270826000300_mercado_crudos.sql). Si el mismo hash ya está, no lo vuelve a subir.
-//     Antes de subirlo revisa que sea el ZIP esperado (firma PK, DBF ma/mb adentro, tamaños, CRC-32);
+//     Antes de subirlo revisa que sea el ZIP esperado (firma PK, DBF ma/mb adentro, tamaños, que no esté cortado; sin descomprimir, por el límite de CPU);
 //     si no pasa, no lo sube ni lo anota. La subida nunca pisa un objeto (upsert: false; si la ruta ya
 //     está ocupada, va a una carpeta con el SHA-256). Si el guardado falla, la lectura sigue igual.
 //   * Cada fallo al guardar un crudo se cuenta por archivo (mercado_crudo_fallos). Tras 3 fallos
@@ -19,25 +19,37 @@
 //   * Barrido: después de leer, guarda el crudo de toda semana visible que todavía no lo tenga,
 //     aunque ya tenga lectura correcta.
 //   * El ZIP se baja entero a la memoria (~22 MB) y el DBF de adentro (~300 MB) se descomprime
-//     en flujo, sin juntarlo en memoria.
+//     en flujo, sin juntarlo en memoria, pasando el ZIP en trozos de 4 KB (enTrozos en crudo.ts).
+//   * Memoria (límite de ~256 MB): un solo ZIP a la vez; el barrido guarda a lo más un crudo por llamada
+//     (cada turno de 10 minutos empieza por otro archivo, para que uno que mate la función no trabe al resto);
+//     no se baja un ZIP de más de 60 MB (se anota el fallo); y después del primer ZIP no se empieza otro
+//     si la memoria en uso creció más de 64 MB desde el comienzo de la llamada, si pasa de 96 MB en total
+//     o si no se puede medir: ese archivo y los que faltan quedan para la siguiente llamada (salen en
+//     «aplazados»), en vez de que la función muera sin anotar nada. Con ZIP de ~22 MB lo esperable es un
+//     archivo por llamada; por eso el martes la tarea corre cada 2 horas (08:00 a 18:00 de La Paz) y el
+//     miércoles hay dos llamadas de rezago (08:00 y 14:00), migración 20271005000100_mercado_sunat_horario.sql.
 //   * pg_net corta a los 150 s: solo se empieza un archivo (lectura o barrido) si quedan 50 s para
-//     terminarlo, más 10 s para cerrar; lo que falte queda para la siguiente llamada.
+//     terminarlo, más 10 s para cerrar; lo que falte queda para la siguiente llamada (también en «aplazados»).
+//   * Los ZIP se piden sin compresión de transporte (Accept-Encoding: identity); si igual llegan comprimidos,
+//     content-length no se usa para reservar el arreglo.
 //   * La tarea temporal del barrido se borra cuando no quedan archivos que se puedan intentar o
 //     cuando pasan 48 h desde que se creó (ajuste «mercado_crudo_barrido_hasta»).
 //   * Reprocesar: cuerpo {"reprocesar": <id de mercado_crudos>} vuelve a leer un crudo guardado.
 //     Solo un administrador con su sesión o la clave de servicio (no la tarea programada). No toca
 //     mercado_lecturas (la lectura semanal queda como estaba); el resultado se anota en el crudo.
 //
-// La llama pg_cron (martes 08:00, 12:00 y 18:00 de La Paz) con la cabecera x-clave-tarea,
+// La llama pg_cron (martes cada 2 horas de 08:00 a 18:00 de La Paz y miércoles 08:00 y 14:00, tareas
+// mercado-sunat y mercado-sunat-rezago; llamadas sin nada pendiente solo abren la página de Aduanet) con la
+// cabecera x-clave-tarea,
 // o un administrador con su sesión, o la clave de servicio (prueba desde el panel de Supabase).
 // Salida (JSON): { ok, leidos: [{archivo, lineas, guardadas, ms}], crudos: [{archivo, bytes, nuevo}],
-//                  pendientes, crudos_pendientes, errores }
+//                  pendientes, crudos_pendientes, aplazados: [{archivo, motivo}], errores }
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import { BASE_ADUANET, PAGINA_BASES, filaImportacion, filaItem, semanasPublicadas } from './lector.ts';
 import {
-  anotarFallo, archivosDe, borrarTareaBarrido, BUCKET_CRUDO, faltaMigracion, FUENTE_SUNAT, intentable, leerZip,
-  MAX_FALLOS_DEFECTO, msParaBajar, pedidoReprocesar, pendientesCrudo, quedaTiempo, rutaCrudo, rutaSiFalta, sha256Hex,
-  validarZip, yaExiste, type Archivo, type Fallos, type Quien,
+  anotarFallo, archivosDe, borrarTareaBarrido, BUCKET_CRUDO, faltaMigracion, FUENTE_SUNAT, intentable, juntarCuerpo, largoAnunciado, leerZip,
+  MAX_FALLOS_DEFECTO, MAX_ZIP_BYTES, memoriaAlcanza, msParaBajar, pedidoReprocesar, pendientesCrudo, quedaTiempo, rutaCrudo,
+  rutaSiFalta, sha256Hex, turnoBarrido, validarZip, yaExiste, type Archivo, type Fallos, type Quien,
 } from './crudo.ts';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; reynales-mercado/1.0)' };
@@ -50,6 +62,7 @@ type EstadoBarrido = { max_fallos?: number; hasta?: string | null; fallos?: Fall
 
 Deno.serve(async (req) => {
   const t0 = Date.now();
+  const memoriaAlEmpezar = memoriaUsada();
   const url = Deno.env.get('SUPABASE_URL');
   const clave = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !clave) return json({ ok: false, error: 'Falta la configuración del servidor.' }, 500);
@@ -110,14 +123,33 @@ Deno.serve(async (req) => {
   const hechos = [];
   const crudos: { archivo: string; bytes: number; nuevo: boolean }[] = [];
 
+  // Antes de empezar un archivo: ¿queda tiempo y memoria? Si no, se para, y ese archivo y los que faltan quedan
+  // para la siguiente llamada (todos salen en «aplazados», cada uno una vez, con el motivo).
+  const aplazados: { archivo: string; motivo: string }[] = [];
+  let zipsEnLaLlamada = 0;
+  const motivoParar = (): string | null => {
+    if (!quedaTiempo(Date.now() - t0)) return 'tiempo: queda para la siguiente llamada';
+    if (!memoriaAlcanza({ usado: memoriaUsada(), alEmpezar: memoriaAlEmpezar, zipsEnLaLlamada })) return 'memoria: queda para la siguiente llamada';
+    return null;
+  };
+  const aplazar = (resto: Archivo[], motivo: string) => {
+    for (const a of resto) {
+      if (!aplazados.some((x) => x.archivo === a.archivo)) aplazados.push({ archivo: a.archivo, motivo });
+    }
+  };
+
   const intentados = new Set<string>();
-  for (const a of pendientes) {
-    if (!quedaTiempo(Date.now() - t0)) break;
+  for (const [i, a] of pendientes.entries()) {
+    const motivo = motivoParar();
+    if (motivo) { aplazar(pendientes.slice(i), motivo); break; }
     intentados.add(a.archivo);
     const t1 = Date.now();
     let crudoId: number | null = null;
+    // Un solo ZIP a la vez: se suelta al terminar el archivo, antes de bajar el siguiente.
+    let zip: Uint8Array | null = null;
     try {
-      const zip = await bajar(BASE_ADUANET + a.archivo, msParaBajar(Date.now() - t0));
+      zipsEnLaLlamada++;
+      zip = await bajar(BASE_ADUANET + a.archivo, msParaBajar(Date.now() - t0));
       if (guardados && intentable(a.archivo, fallos, maxFallos)) {
         try {
           const g = await guardarCrudo(supabase, a, zip, guardados);
@@ -136,24 +168,31 @@ Deno.serve(async (req) => {
       await anotar(supabase, a.semana, a.archivo, a.tipo, false, 0, 0, Date.now() - t1, mensaje(e));
       if (crudoId) await supabase.rpc('mercado_crudo_procesado', { p_id: crudoId, p_ok: false, p_mensaje: mensaje(e) });
       errores.push({ archivo: a.archivo, error: mensaje(e) });
+    } finally {
+      zip = null;
     }
   }
 
   // Barrido: semanas visibles sin crudo guardado (aunque ya estén leídas), salvo los archivos que ya
-  // fallaron demasiadas veces. Cada archivo se empieza solo si queda tiempo para terminarlo.
+  // fallaron demasiadas veces y los que la lectura de arriba ya intentó. A lo más uno por llamada, cada
+  // turno de 10 minutos otro (turnoBarrido), y solo si queda tiempo y memoria para terminarlo.
   let crudosPendientes: number | null = null;
   if (guardados) {
-    // (No se reintenta en esta misma corrida un archivo que ya se intentó arriba.)
-    const faltan = pendientesCrudo(visibles, guardados, fallos, maxFallos).filter((a) => !intentados.has(a.archivo));
-    for (const a of faltan) {
-      if (!quedaTiempo(Date.now() - t0)) break;
+    const turno = turnoBarrido(visibles, guardados, fallos, maxFallos, intentados);
+    for (const [i, a] of turno.entries()) {
+      const motivo = motivoParar();
+      if (motivo) { aplazar(turno.slice(i), motivo); break; }
+      let zip: Uint8Array | null = null;
       try {
-        const zip = await bajar(BASE_ADUANET + a.archivo, msParaBajar(Date.now() - t0));
+        zipsEnLaLlamada++;
+        zip = await bajar(BASE_ADUANET + a.archivo, msParaBajar(Date.now() - t0));
         const g = await guardarCrudo(supabase, a, zip, guardados);
         crudos.push({ archivo: a.archivo, bytes: zip.length, nuevo: g.nuevo });
       } catch (e) {
         errores.push({ archivo: a.archivo, error: `No se guardó el crudo: ${mensaje(e)}` });
         await falloCrudo(supabase, a, e, fallos);
+      } finally {
+        zip = null;
       }
     }
     crudosPendientes = pendientesCrudo(visibles, guardados, fallos, maxFallos).length;
@@ -165,15 +204,26 @@ Deno.serve(async (req) => {
     await supabase.rpc('mercado_crudo_terminar_barrido');
   }
   return json({ ok: errores.length === 0, semanas: semanas.length, leidos: hechos, crudos, pendientes: quedan,
-    crudos_pendientes: crudosPendientes, errores, ms: Date.now() - t0 });
+    crudos_pendientes: crudosPendientes, aplazados, errores, ms: Date.now() - t0 });
 });
 
-/** Baja el ZIP entero (~22 MB) de Aduanet a la memoria, sin pasar el tiempo que queda. */
+/**
+ * Baja el ZIP entero (~22 MB) de Aduanet a la memoria, sin pasar el tiempo que queda.
+ * Con content-length lo junta en un solo arreglo reservado de una vez; si pasa MAX_ZIP_BYTES no lo baja.
+ * Pide el archivo sin compresión de transporte (Accept-Encoding: identity).
+ */
 async function bajar(url: string, plazoMs: number): Promise<Uint8Array> {
-  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(plazoMs) });
-  if (!r.ok) throw new Error(`El archivo no está disponible (${r.status}).`);
-  const largo = Number(r.headers.get('content-length') ?? 0);
-  const bytes = new Uint8Array(await r.arrayBuffer());
+  // Sin compresión de transporte: el ZIP ya viene comprimido y así content-length es el tamaño que llega.
+  const r = await fetch(url, { headers: { ...UA, 'Accept-Encoding': 'identity' }, signal: AbortSignal.timeout(plazoMs) });
+  if (!r.ok) {
+    await r.body?.cancel().catch(() => {});
+    throw new Error(`El archivo no está disponible (${r.status}).`);
+  }
+  // Si igual vino comprimido (content-encoding), content-length no es el tamaño del cuerpo: se toma como desconocido.
+  const codificacion = r.headers.get('content-encoding');
+  const largo = largoAnunciado(r.headers.get('content-length'), codificacion);
+  if (!r.body) throw new Error('Aduanet entregó un archivo vacío.');
+  const bytes = await juntarCuerpo(r.body, largo, MAX_ZIP_BYTES, codificacion);
   if (!bytes.length) throw new Error('Aduanet entregó un archivo vacío.');
   if (largo && bytes.length !== largo) throw new Error(`Descarga incompleta: ${bytes.length} de ${largo} bytes.`);
   return bytes;
@@ -189,7 +239,10 @@ async function guardarCrudo(supabase: Cliente, a: Archivo, zip: Uint8Array, guar
   const sha = await sha256Hex(zip);
   let ruta = rutaSiFalta(a, sha, guardados);
   if (!ruta) return { id: guardados.find((g) => g.sha256 === sha)!.id, nuevo: false };
-  await validarZip(zip, a);
+  // Solo la estructura del ZIP (sin descomprimir): el CRC-32 del DBF entero en JavaScript pasa el límite de
+  // 2 s de CPU de la función con los archivos grandes (visto en producción el 12-dic, v19). La lectura
+  // semanal igual descomprime el archivo entero al procesarlo, y un ZIP dañado falla ahí.
+  await validarZip(zip, a, false);
   const subir = (r: string) => supabase.storage.from(BUCKET_CRUDO).upload(r, zip, { contentType: 'application/zip', upsert: false });
   let { error: eSubir } = await subir(ruta);
   if (eSubir && yaExiste(eSubir)) {
@@ -238,9 +291,7 @@ async function reprocesar(supabase: Cliente, id: number, subpartidas: Set<string
   if (error) return json({ ok: false, error: `No se pudo buscar el crudo: ${error.message}` }, 500);
   if (!c) return json({ ok: false, error: `No existe el crudo ${id}.` }, 404);
   try {
-    const { data: blob, error: eBajar } = await supabase.storage.from(BUCKET_CRUDO).download(c.ruta);
-    if (eBajar || !blob) throw new Error(`No se pudo abrir el crudo guardado: ${eBajar?.message ?? 'sin datos'}`);
-    const zip = new Uint8Array(await blob.arrayBuffer());
+    const zip = await abrirCrudo(supabase, c.ruta);
     if ((await sha256Hex(zip)) !== c.sha256) throw new Error('El crudo guardado no coincide con su SHA-256: no se reprocesa.');
     const r = await procesar(supabase, c.archivo, c.tipo, zip, subpartidas, aduanas);
     await supabase.rpc('mercado_crudo_procesado', { p_id: id, p_ok: true, p_mensaje: `Reprocesado: ${r.lineas} líneas, ${r.guardadas} guardadas.` });
@@ -248,6 +299,23 @@ async function reprocesar(supabase: Cliente, id: number, subpartidas: Set<string
   } catch (e) {
     await supabase.rpc('mercado_crudo_procesado', { p_id: id, p_ok: false, p_mensaje: `Reproceso: ${mensaje(e)}` });
     return json({ ok: false, error: mensaje(e) }, 500);
+  }
+}
+
+/** Baja un crudo guardado a la memoria (sin quedarse con el Blob de la descarga). */
+async function abrirCrudo(supabase: Cliente, ruta: string): Promise<Uint8Array> {
+  const { data: blob, error } = await supabase.storage.from(BUCKET_CRUDO).download(ruta);
+  if (error || !blob) throw new Error(`No se pudo abrir el crudo guardado: ${error?.message ?? 'sin datos'}`);
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+/** Memoria en uso de esta función (montón de V8 + arreglos), o null si el entorno no la informa. */
+function memoriaUsada(): number | null {
+  try {
+    const u = Deno.memoryUsage();
+    return u.heapUsed + u.external;
+  } catch {
+    return null;
   }
 }
 

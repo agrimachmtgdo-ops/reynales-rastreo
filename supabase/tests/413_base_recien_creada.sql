@@ -26,8 +26,8 @@ select pg_temp.verificar(not exists (select 1 from vault.secrets s, prueba.url_v
   'ningún secreto tiene la dirección de Yacuiba');
 select pg_temp.verificar((select count(*) from cron.job where position('url_proyecto' in command) > 0) = 0,
   'las tareas que llaman funciones del servidor no se programan sin la dirección');
-select pg_temp.verificar((select count(*) from public.programar_tareas() where estado = 'falta_url_proyecto') = 13,
-  'programar_tareas() avisa: a 13 tareas les falta la dirección');
+select pg_temp.verificar((select count(*) from public.programar_tareas() where estado = 'falta_url_proyecto') = 14,
+  'programar_tareas() avisa: a 14 tareas les falta la dirección (13 + el rezago de la SUNAT de 20271005000100)');
 select pg_temp.verificar((select count(*) from cron.job) = 7, 'las 7 tareas que solo usan la base sí quedan programadas');
 select pg_temp.verificar((select count(*) from public.tareas_programadas where comando ~ 'supabase\.co') = 0,
   'la lista de tareas tampoco tiene direcciones escritas');
