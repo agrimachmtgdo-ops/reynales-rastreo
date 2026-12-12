@@ -191,3 +191,12 @@ test('Proforma sobria · el Incoterm va con un detalle corto (el texto completo 
   assert.ok(!fca.texto.includes('transporte principal'), 'FCA: sin el texto largo');
   assert.match(fca.texto, /^· Franco transportista\./);
 });
+
+test('Datos para el pago · el código SWIFT va en su propia celda, debajo de la cuenta', () => {
+  const banco = contenidoProforma(proforma144()).banco!;
+  assert.deepEqual(banco[0]!.map((d) => d.titulo), ['Beneficiario', 'Cuenta']);
+  assert.ok(!banco[0]![1]!.texto.includes('SWIFT'), 'la cuenta ya no lleva el SWIFT');
+  assert.deepEqual(banco[1]!.map((d) => d.titulo), ['Banco', 'Código SWIFT']);
+  assert.equal(banco[1]![1]!.fuerte, 'XXXXPAPA');
+  assert.equal(banco[2]![1]!.fuerte, 'SWIFT XXXXUS33 · ABA 000000000');
+});

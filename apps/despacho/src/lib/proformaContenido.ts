@@ -147,12 +147,16 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
       ? [[{ titulo: 'Retraso en el recojo', texto: `Recargo de ${cifra(Number(c.recargo_pct_semana), 1)} % del valor por semana de retraso del comprador, hasta un máximo de ${cifra(Number(c.recargo_tope_pct ?? 0), 1)} %.` }] as FilaDatos]
       : []),
   ];
+  // Datos bancarios (pedido de Ronald 2026-12-12): el código SWIFT/ABA va en su propia celda, debajo de la cuenta.
+  const codigoIntermediario = [e.swift_intermediario && `SWIFT ${e.swift_intermediario}`, e.aba_intermediario && `ABA ${e.aba_intermediario}`].filter(Boolean).join(' · ');
   const banco: FilaDatos[] | null = c.medio_pago === 'transferencia' && e.banco ? [
     [{ titulo: 'Beneficiario', texto: e.titular ?? e.razon_social ?? '' },
-      { titulo: 'Cuenta', texto: `${[e.tipo_cuenta, e.cuenta && `N.º ${e.cuenta}`].filter(Boolean).join(' ')}${e.swift ? ` · SWIFT ${e.swift}` : ''}` }],
-    [{ titulo: 'Banco', texto: `${e.banco}${e.banco_direccion ? ` · ${e.banco_direccion}` : ''}` }],
+      { titulo: 'Cuenta', texto: [e.tipo_cuenta, e.cuenta && `N.º ${e.cuenta}`].filter(Boolean).join(' ') }],
+    [{ titulo: 'Banco', texto: `${e.banco}${e.banco_direccion ? ` · ${e.banco_direccion}` : ''}` },
+      { titulo: 'Código SWIFT', fuerte: e.swift || '—', texto: '' }],
     ...(e.banco_intermediario
-      ? [[{ titulo: 'Intermediario', texto: `${e.banco_intermediario}${e.swift_intermediario ? ` · SWIFT ${e.swift_intermediario}` : ''}${e.aba_intermediario ? ` · ABA ${e.aba_intermediario}` : ''}` }] as FilaDatos]
+      ? [[{ titulo: 'Intermediario', texto: e.banco_intermediario },
+          { titulo: 'SWIFT / ABA intermediario', fuerte: codigoIntermediario || '—', texto: '' }] as FilaDatos]
       : []),
   ] : null;
 
