@@ -39,6 +39,12 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270823000100_enlace_vence_despacho.sql ]] && continue
   [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
   [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
+  [[ "$f" == *20270826000100_saldo_vence.sql ]] && continue
+  [[ "$f" == *20270827000100_documentos_modo.sql ]] && continue
+  [[ "$f" == *20270828000100_anticipo_plazo.sql ]] && continue
+  [[ "$f" == *20270829000100_cuotas_segun_condiciones.sql ]] && continue
+  [[ "$f" == *20270830000100_carta_credito.sql ]] && continue
+  [[ "$f" == *20270831000100_seguimiento_responsable.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1914,6 +1920,57 @@ echo "→ ida y vuelta de la reversión de E13"
 "${PSQL[@]}" -d "$DB" -f revertir/20270825000100_pin_firmante_seis.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.firmante_pin_espera(integer)') is null and not exists (select 1 from information_schema.columns where (table_name = 'firmantes_empresa' and column_name = 'pin_seis') or (table_name = 'firmantes_secretos' and column_name = 'pin_bloqueos')) and position('{4}' in pg_get_functiondef('public.firmar_contrato_reynales(uuid,text)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E13"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270825000100_pin_firmante_seis.sql
+# F1 · ¿Cuándo paga el saldo?: aplicar, probar, revertir y reaplicar.
+echo "→ F1 · Cuándo paga el saldo"
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000100_saldo_vence.sql
+"${PSQL[@]}" -d "$DB" -f tests/322_saldo_vence.sql
+echo "→ ida y vuelta de la reversión de F1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270826000100_saldo_vence.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pago_saldo_dias(text,integer,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('saldo_vence', 'saldo_fecha')) and position('F1' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0 and position('F1' in pg_get_functiondef('public.guardar_condiciones_pedido(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F1"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000100_saldo_vence.sql
+# F2 · Cómo recibe el cliente los documentos: aplicar, probar, revertir y reaplicar.
+echo "→ F2 · Cómo recibe los documentos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000100_documentos_modo.sql
+"${PSQL[@]}" -d "$DB" -f tests/323_documentos_modo.sql
+echo "→ ida y vuelta de la reversión de F2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270827000100_documentos_modo.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pago_documentos_modo(text,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name = 'documentos_modo') and position('F2' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0 and position('F2' in pg_get_functiondef('public.guardar_condiciones_pedido(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F2"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000100_documentos_modo.sql
+# F3 · Anticipo con plazo, punto de partida y medio propio: aplicar, probar, revertir y reaplicar.
+echo "→ F3 · Plazo y medio del anticipo"
+"${PSQL[@]}" -d "$DB" -f migrations/20270828000100_anticipo_plazo.sql
+"${PSQL[@]}" -d "$DB" -f tests/324_anticipo_plazo.sql
+echo "→ ida y vuelta de la reversión de F3"
+"${PSQL[@]}" -d "$DB" -f revertir/20270828000100_anticipo_plazo.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pago_anticipo_campos(text,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('anticipo_vence', 'anticipo_medio', 'saldo_medio')) and position('F3' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0 and position('F3' in pg_get_functiondef('public.guardar_condiciones_pedido(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F3"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270828000100_anticipo_plazo.sql
+# F6 · Cuotas de cobro según las condiciones: aplicar (las cuotas existentes no cambian), probar, revertir y reaplicar.
+echo "→ F6 · Cuotas según las condiciones"
+CUOTAS_ANTES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(coalesce(string_agg(to_jsonb(q)::text, '|' order by id), '')) from public.cxc_cuotas q")
+"${PSQL[@]}" -d "$DB" -f migrations/20270829000100_cuotas_segun_condiciones.sql
+CUOTAS_DESPUES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(coalesce(string_agg(to_jsonb(q)::text, '|' order by id), '')) from public.cxc_cuotas q")
+[[ "$CUOTAS_ANTES" == "$CUOTAS_DESPUES" ]] || { echo "FALLÓ: la migración F6 cambió cuotas existentes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f tests/325_cuotas_segun_condiciones.sql
+echo "→ ida y vuelta de la reversión de F6"
+"${PSQL[@]}" -d "$DB" -f revertir/20270829000100_cuotas_segun_condiciones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cxc_cuotas_segun_condiciones(uuid)') is null and position('F6' in pg_get_functiondef('public.cxc_crear_cuotas_pedido(uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F6"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270829000100_cuotas_segun_condiciones.sql
+# F4 · Carta de crédito como forma de pago: aplicar, probar, revertir y reaplicar.
+echo "→ F4 · Carta de crédito"
+"${PSQL[@]}" -d "$DB" -f migrations/20270830000100_carta_credito.sql
+"${PSQL[@]}" -d "$DB" -f tests/326_carta_credito.sql
+echo "→ ida y vuelta de la reversión de F4"
+"${PSQL[@]}" -d "$DB" -f revertir/20270830000100_carta_credito.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pago_lc_campos(text,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('lc_plazo', 'lc_banco_emisor')) and position('F4' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0 and position('F4' in pg_get_functiondef('public.guardar_condiciones_pedido(uuid,jsonb)'::regprocedure)) = 0 and position('F4' in pg_get_functiondef('public.cxc_crear_cuotas_pedido(uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F4"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270830000100_carta_credito.sql
+# F7 + F8 · Seguimiento con responsable y canal, contacto de la lista: aplicar, probar, revertir y reaplicar.
+echo "→ F7 · Responsable y canal del seguimiento"
+"${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
+"${PSQL[@]}" -d "$DB" -f tests/327_seguimiento_responsable.sql
+echo "→ ida y vuelta de la reversión de F7"
+"${PSQL[@]}" -d "$DB" -f revertir/20270831000100_seguimiento_responsable.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguimiento_campos(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('seguimiento_responsable', 'seguimiento_canal')) and position('F7' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F7"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

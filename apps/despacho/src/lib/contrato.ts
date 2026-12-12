@@ -1,7 +1,7 @@
 import { documentoConNumero } from '@/lib/paises';
 import { nandina } from '@/componentes/HojaFicha';
 import { formatoFecha } from '@/lib/pedidos';
-import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
+import { condicionesPago, nombreMedio, nombreSeguro } from '@/lib/comercial';
 import { codigoCotizacion } from '@/lib/cotizaciones';
 import type { cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
 import { fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
@@ -73,7 +73,8 @@ export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato
   const total = Math.round(datos.total * 100) / 100;
   const varios = lineas.length > 1;
   const simbolo = c.moneda === 'USD' ? 'US$' : 'Bs';
-  const pago = textoPago({ ...c, maritima: esReglaMaritima(c.incoterm) });
+  // F5 · Texto único de pago (el mismo de la proforma).
+  const pago = condicionesPago(c, { total, moneda: c.moneda, maritima: esReglaMaritima(c.incoterm) });
   const producto = unir(lineas.map(nombreLinea));
   const nombreCorto = unir(lineas.map((l) => l.producto?.nombre ?? nombreLinea(l)));
   const recoge = recogeElComprador(c.incoterm);
@@ -112,9 +113,10 @@ export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato
     if (titulo === 'entrega de documentos') return entregaDocumentosPorRegla(t, c.incoterm, puerto || null);
     return t;
   };
-  const medio = c.medio_pago === 'transferencia'
-    ? `${nombreMedio(c.medio_pago)} a la cuenta del vendedor${e.banco ? ` en ${e.banco}` : ''} indicada en la proforma N.º ${codigo}`
-    : nombreMedio(c.medio_pago);
+  // F5 · Si algo se paga por transferencia, se dice a qué cuenta (la de la proforma).
+  const conTransferencia = [c.medio_pago, c.anticipo_medio, c.saldo_medio].includes('transferencia');
+  const cuenta = conTransferencia ? ` Las transferencias van a la cuenta del vendedor${e.banco ? ` en ${e.banco}` : ''} indicada en la proforma N.º ${codigo}.` : '';
+  const otroMedio = c.medio_pago === 'otro' ? ` Medio de pago: ${nombreMedio(c.medio_pago).toLowerCase()}.` : '';
   const seguro = c.seguro === 'comprador' && !['CIP', 'CIF', 'DAP', 'DPU', 'DDP'].includes(c.incoterm.toUpperCase())
     ? `${nombreSeguro(c.seguro)}, desde que el riesgo pasa a él según el término de venta.`
     : nombreSeguro(c.seguro);
@@ -135,7 +137,7 @@ export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato
     { titulo: 'Plazo de despacho', texto: c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}` },
     ...(plantillaNombraEmbarques ? [] : [{ titulo: 'Embarques parciales', texto: embarques.replace(/^Embarques parciales:?\s*/, '').replace(/^./, (x) => x.toUpperCase()) }]),
     { titulo: 'Precio y valor', texto: `${porProducto((l) => `${simbolo} ${cifra(l.neto)} por TM${varios ? ` (${simbolo} ${cifra(Math.round(l.subtotal * 100) / 100)})` : ''}`)} · Valor total ${simbolo} ${cifra(total)} (${montoEnLetras(total, c.moneda)})` },
-    { titulo: 'Forma y condición de pago', texto: `${medio} · ${pago.principal}${pago.detalle ? ` · ${pago.detalle}` : ''}` },
+    { titulo: 'Forma y condición de pago', texto: `${pago.texto}${otroMedio}${cuenta}` },
     { titulo: 'Seguro', texto: seguro },
     ...(tiene('documentos que se entregan') ? [] : [{ titulo: 'Documentos que se entregan', texto: documentosEntrega(e.documentos_entrega, c.incoterm) }]),
     ...deLaPlantilla.map((x) => ({ titulo: x.titulo, texto: textoClausula(x) })),
