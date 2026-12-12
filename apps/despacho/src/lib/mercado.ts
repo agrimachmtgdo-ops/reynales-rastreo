@@ -380,7 +380,93 @@ export interface AnalisisMercado {
   revisado_por: string | null;
   revisado_en: string | null;
   comentario: string | null;
+  /** Versión 3 (C0): una sección por producto, con datos de todas las aduanas del Perú. */
+  productos?: SeccionProductoMercado[];
+  /** C0: costo estimado de las consultas a la IA, en USD (vacío si respondió un modelo sin precio conocido). */
+  costo_usd?: number | null;
+  /** C0: false si el costo quedó incompleto (respondió un modelo sin precio conocido). */
+  costo_completo?: boolean | null;
 }
+/** Sección por producto del análisis (cifras del programa y textos de la IA). Los campos opcionales son de C0 revisado. */
+export interface SeccionProductoMercado {
+  subpartida: string;
+  producto: string;
+  planta: string | null;
+  /** Ventana de la sección (la misma fecha final que la soya). */
+  desde?: string | null;
+  hasta?: string | null;
+  toneladas: number;
+  declaraciones: number;
+  fob_t: number | null;
+  cif_t: number | null;
+  /** Toneladas de nuestras propias ventas (declaraciones con nuestra marca) dentro de «toneladas». */
+  toneladas_nuestras?: number;
+  /** Precio FOB del mercado sin nuestras ventas. */
+  fob_t_sin_nuestras?: number | null;
+  toneladas_anterior: number | null;
+  fob_t_anterior: number | null;
+  importadores: { nombre: string; toneladas: number; participacion_pct: number | null; es_cliente?: boolean }[];
+  origenes: { pais: string; toneladas: number; participacion_pct: number | null; fob_t: number | null }[];
+  bolivia: { aparece: boolean; toneladas: number; participacion_pct: number | null; fob_t: number | null; toneladas_nuestras?: number };
+  /** Bolivia como origen sin contar nuestras ventas. */
+  bolivia_sin_nuestras?: { aparece: boolean; toneladas: number; participacion_pct: number | null; fob_t: number | null };
+  punto_comparacion: { aduana: string; nombre: string; fob_t: number | null; cif_t: number | null } | null;
+  comentario: string;
+  comentario_bolivia: string;
+  comentario_punto: string;
+  oportunidad: string;
+}
+/** Columnas de C0 (se piden aparte: si la migración no está aplicada, la página sigue funcionando). */
+export const COLUMNAS_ANALISIS_C0 = 'id, productos, costo_usd, costo_completo';
+
+const PAISES_SUNAT: Record<string, string> = {
+  BO: 'Bolivia', AR: 'Argentina', BR: 'Brasil', PY: 'Paraguay', CN: 'China', US: 'EE. UU.', IN: 'India', CA: 'Canadá',
+  MM: 'Myanmar', ET: 'Etiopía', NI: 'Nicaragua', MX: 'México', CL: 'Chile', EC: 'Ecuador', CO: 'Colombia', UY: 'Uruguay',
+};
+/** Código de país de la SUNAT (ISO) → nombre corto. */
+export const nombrePaisSunat = (c: string) => PAISES_SUNAT[c] ?? c;
+
+/** «US$ 0,18»; vacío si no hay costo; «incompleto…» si respondió un modelo sin precio conocido. */
+export function textoCosto(c: number | null | undefined, completo?: boolean | null): string {
+  if (completo === false) return 'incompleto (respondió un modelo sin precio conocido)';
+  if (c == null || !Number.isFinite(Number(c))) return '';
+  const n = Number(c);
+  return `US$ ${n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: n < 0.1 ? 3 : 2 })}`;
+}
+
+const entero = (x: number) => Math.round(x).toLocaleString('es-BO');
+const pct = (x: number | null | undefined) => (x ?? 0).toLocaleString('es-BO', { maximumFractionDigits: 1 });
+
+/**
+ * Línea corta de una sección: «75 t (10 nuestras) · FOB sin nuestras 1.167 · Bolivia sin nuestras 40 %»,
+ * «65 t · FOB 1.167 · sin Bolivia» o «Sin importaciones en la ventana».
+ */
+export function lineaSeccion(s: SeccionProductoMercado): string {
+  if (!s.toneladas) return 'Sin importaciones en la ventana';
+  const nuestras = s.toneladas_nuestras ?? 0;
+  const partes = [nuestras > 0 ? `${entero(s.toneladas)} t (${entero(nuestras)} nuestras)` : `${entero(s.toneladas)} t`];
+  const fob = nuestras > 0 && s.fob_t_sin_nuestras !== undefined ? s.fob_t_sin_nuestras : s.fob_t;
+  if (fob != null) partes.push(nuestras > 0 ? `FOB sin nuestras ${entero(fob)}` : `FOB ${entero(fob)}`);
+  const bsn = s.bolivia_sin_nuestras;
+  if (nuestras > 0 && bsn) {
+    partes.push(bsn.aparece ? `Bolivia sin nuestras ${pct(bsn.participacion_pct)} %` : s.bolivia.aparece ? 'Bolivia: solo nuestras ventas' : 'sin Bolivia');
+  } else {
+    partes.push(s.bolivia.aparece ? `Bolivia ${entero(s.bolivia.participacion_pct ?? 0)} %` : 'sin Bolivia');
+  }
+  return partes.join(' · ');
+}
+
+/** «Bolivia sin nuestras ventas: 30 t (40 %), FOB 1.233 USD/t · nuestras desde Bolivia: 10 t»; vacío en análisis viejos. */
+export function lineaBolivia(s: SeccionProductoMercado): string {
+  const b = s.bolivia_sin_nuestras;
+  if (!b) return '';
+  const base = b.aparece
+    ? `Bolivia sin nuestras ventas: ${entero(b.toneladas)} t (${pct(b.participacion_pct)} %)${b.fob_t != null ? `, FOB ${entero(b.fob_t)} USD/t` : ''}`
+    : 'Bolivia sin nuestras ventas: no aparece como origen';
+  const nuestras = s.bolivia.toneladas_nuestras ?? 0;
+  return nuestras > 0 ? `${base} · nuestras desde Bolivia: ${entero(nuestras)} t` : base;
+}
+
 export interface SugerenciaMercado {
   incoterm: string;
   /** Versión 2: lugar del precio de lista. */

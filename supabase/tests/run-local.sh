@@ -130,6 +130,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270711000100_mercado_productos.sql ]] && continue
   [[ "$f" == *20270714000100_compradores_periodo.sql ]] && continue
   [[ "$f" == *20270715000100_compradores_vendemos.sql ]] && continue
+  # C0 parte B · el análisis de la IA cubre todos los productos (depende de 20270711, se prueba en su bloque)
+  [[ "$f" == *20270827000300_mercado_analisis_productos.sql ]] && continue
   [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
   [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
   [[ "$f" == *20270519000100_contrato_w5b.sql ]] && continue
@@ -1591,6 +1593,13 @@ echo "→ ida y vuelta de la reversión de «vendemos»"
 "${PSQL[@]}" -d "$DB" -f revertir/20270715000100_compradores_vendemos.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from information_schema.columns where table_name = 'mercado_subpartidas' and column_name = 'vendemos') and not exists (select 1 from public.mercado_subpartidas where subpartida like '1508%') and position('Primera compra registrada' in pg_get_functiondef('public.mercado_detectar_oportunidades()'::regprocedure)) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270715000100_compradores_vendemos.sql
+echo "→ C0 · el análisis de la IA cubre todos los productos (resumen por producto, costo, comparación de modelos)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000300_mercado_analisis_productos.sql
+"${PSQL[@]}" -d "$DB" -f tests/329_mercado_analisis_productos.sql
+echo "→ ida y vuelta de la reversión del análisis por producto"
+"${PSQL[@]}" -d "$DB" -f revertir/20270827000300_mercado_analisis_productos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regprocedure('public.mercado_resumen_productos(integer, date)') is null and to_regprocedure('public.mercado_reservar_comparacion(text, text, integer)') is null and to_regclass('public.mercado_comparaciones_modelos') is null and to_regprocedure('public.mercado_resumen(integer, boolean, date)') is null and to_regprocedure('public.mercado_resumen(integer, boolean)') is not null and has_function_privilege('authenticated', 'public.mercado_resumen(integer, boolean)', 'execute') and not exists (select 1 from information_schema.columns where (table_name = 'mercado_analisis' and column_name in ('productos', 'costo_usd', 'costo_completo', 'costo_detalle', 'prueba_grupo')) or (table_name = 'mercado_subpartidas' and column_name = 'en_analisis_productos')) and (select count(*) from public.mercado_subpartidas where en_analisis) = 2 and position('costo_usd' in pg_get_functiondef('public.mercado_guardar_analisis(jsonb)'::regprocedure)) = 0 and not has_function_privilege('authenticated', 'public.mercado_guardar_analisis(jsonb)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000300_mercado_analisis_productos.sql
 echo "→ Turnos · plazo de 24 h, turno atrasado y Corregir para producción"
 "${PSQL[@]}" -d "$DB" -f migrations/20270720000100_turnos_plazo_24h.sql
 "${PSQL[@]}" -d "$DB" -f tests/287_turnos_plazo_24h.sql
