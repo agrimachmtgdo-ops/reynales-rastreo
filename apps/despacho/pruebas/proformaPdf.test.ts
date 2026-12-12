@@ -182,3 +182,12 @@ test('F5 · borrador: la validez muestra la fecha real (días hábiles sin feria
   assert.equal(p.clave[2]!.valor, '16/12/2026');
   assert.equal(p.validez, 'Hasta el 16/12/2026, si se emite hoy');
 });
+
+test('Proforma sobria · el Incoterm va con un detalle corto (el texto completo queda en el contrato)', () => {
+  const regla = contenidoProforma(cotizacion('CFR')).entrega.flat().find((d) => d.titulo === 'Incoterms® 2020')!;
+  assert.match(regla.fuerte!, /^CFR Buenaventura/);
+  assert.equal(regla.texto, '· Costo y flete. El riesgo pasa al comprador a bordo en Arica, Chile.');
+  const fca = contenidoProforma(cotizacion('FCA')).entrega.flat().find((d) => d.titulo === 'Incoterms® 2020')!;
+  assert.ok(!fca.texto.includes('transporte principal'), 'FCA: sin el texto largo');
+  assert.match(fca.texto, /^· Franco transportista\./);
+});

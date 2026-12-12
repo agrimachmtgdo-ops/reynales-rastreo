@@ -4,7 +4,7 @@ import { formatoFecha } from '@/lib/pedidos';
 import { condicionesPago, nombreMedio, nombreSeguro } from '@/lib/comercial';
 import { codigoCotizacion, sumarDiasHabiles, validezCortada } from '@/lib/cotizaciones';
 import { fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas, type cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, cargaCorta, documentosEntrega, esReglaMaritima, lugarCompleto, recogeElComprador, textoEmbarquesParciales, textoLugarCarga, textoRiesgo, textoSeguro, textoTolerancia } from '@/lib/incoterms';
+import { cantidadSacos, cargaCorta, detalleCortoIncoterm, documentosEntrega, esReglaMaritima, lugarCompleto, recogeElComprador, textoEmbarquesParciales, textoLugarCarga, textoSeguro, textoTolerancia } from '@/lib/incoterms';
 
 /**
  * I8 · Contenido de la proforma en una sola hoja carta. Lo usan el PDF (lib/pdf/ProformaPdf.tsx) y la página
@@ -124,7 +124,7 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
     return filasPar;
   };
   const entrega: FilaDatos[] = [
-    [{ titulo: 'Incoterms® 2020', fuerte: `${c.incoterm} ${lugar}`.trim(), texto: textoRiesgo(c.incoterm, { lugar, carga: cargaCorta(c.carga, e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null }) }],
+    [{ titulo: 'Incoterms® 2020', fuerte: `${c.incoterm} ${lugar}`.trim(), texto: '· ' + detalleCortoIncoterm(c.incoterm, { lugar, carga: cargaCorta(c.carga, e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null }) }],
     ...pares([
       { titulo: 'Lugar de carga', texto: textoLugarCarga(c.carga, e) },
       ...(maritima ? [{ titulo: 'Puerto de embarque', texto: puerto || '—' }] : []),

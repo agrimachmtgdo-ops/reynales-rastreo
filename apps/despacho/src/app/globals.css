@@ -9411,3 +9411,20 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .formulario-cotizacion .vence-caja span, .formulario-cotizacion .vence-caja small { font-size: 12.5px; color: var(--gris); }
 .formulario-cotizacion .vence-caja strong { font-size: 20px; color: var(--tinta); }
 @media (max-width: 900px) { .formulario-cotizacion .pie-cotizacion { grid-template-columns: minmax(0, 1fr); } }
+
+/* Proforma más sobria (2026-12-12): sin fondos de color; líneas finas y rótulos en gris, como el PDF. */
+.hoja-proforma .banda-clave-doc { background: transparent; border-top: 1px solid var(--borde); border-bottom: 1px solid var(--borde); }
+.hoja-proforma .banda-clave-doc .destacado { background: transparent; text-align: right; }
+.hoja-proforma .banda-clave-doc .destacado dt, .hoja-proforma .banda-clave-doc .destacado dd span { color: var(--gris); }
+.hoja-proforma .banda-clave-doc .destacado dd strong { color: var(--cafe); font-size: 18px; }
+.hoja-proforma .partes-doc > div { border-left: none; padding-left: 0; }
+.hoja-proforma .tabla-doc { border: none; }
+.hoja-proforma .tabla-doc thead th { background: transparent; color: var(--cafe); border-bottom: 1px solid var(--cafe); }
+.hoja-proforma .tabla-doc tbody tr:nth-child(even) td { background: transparent; }
+.hoja-proforma .tabla-doc tfoot th { background: transparent; border-top: 1px solid var(--cafe); }
+.hoja-proforma .tabla-condiciones-doc thead th, .hoja-proforma .tabla-condiciones-doc.verde thead th { background: transparent; color: var(--cafe); padding: 10px 0 3px; border-bottom: 1px solid var(--cafe); }
+.hoja-proforma .tabla-condiciones-doc tbody tr:nth-child(odd), .hoja-proforma .tabla-condiciones-doc.verde tbody tr:nth-child(odd) { background: transparent; }
+.hoja-proforma .tabla-condiciones-doc tbody tr { border-bottom: 1px solid var(--borde); }
+.hoja-proforma .tabla-condiciones-doc tbody th, .hoja-proforma .tabla-condiciones-doc.verde tbody th { font-weight: 400; color: var(--gris); padding-left: 0; }
+.hoja-proforma .rotulo-doc { color: var(--gris); }
+.hoja-proforma .numero-documento > strong { color: var(--cafe); }
