@@ -9,9 +9,10 @@ import { cargarCatalogosCamion } from '@/lib/catalogos';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
 import { datosOError } from '@/lib/errores';
 import {
-  duracion, enlaceWhatsApp, enTransbordo, estimarLlegada, llegadaPorRuta, formatoHora, kmRecorridos, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
-  ETA_FIJA, fronteraPendiente, rangoEta, textoTelefono, diagnosticoTelefono, demoraActiva, textoDemora, type AsignacionEnVivo, type ParametrosEta,
+  duracion, enlaceWhatsApp, enTransbordo, formatoHora, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
+  textoTelefono, diagnosticoTelefono, demoraActiva, textoDemora, type AsignacionEnVivo,
 } from '@/lib/tipos';
+import { calcularLlegada, detalleLlegada, distanciaKm, ETA_FIJA, FACTOR_CARRETERA, kmRecorridos, textoLlegada, type ParametrosEta } from '@reynales/shared';
 import CamposCamion from '@/componentes/CamposCamion';
 import CargaCamion from '@/componentes/CargaCamion';
 import { cargarDisponibles } from '@/lib/inventarioServidor';
@@ -744,19 +745,24 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           const posicion: [number, number] | null = a.ultima_lat !== null && a.ultima_lon !== null ? [a.ultima_lat, a.ultima_lon] : null;
           // Un tramo intermedio termina en el transbordo (lugar variable): sin estimación al destino final.
           // M2: con ruta aprobada, lo que falta se mide sobre la ruta (también hasta el transbordo).
+          // C6: el cálculo es el compartido (@reynales/shared), el mismo del tablero, la lista, el transbordo y la app.
           const av = avanceDe(a.id);
           const ruta = rutaPorId(av?.ruta_id);
-          const porRuta = enViaje && av?.restante_km !== null && av?.restante_km !== undefined;
-          const estimacion = porRuta
-            ? llegadaPorRuta(av!.restante_km!, a.ultima_senal)
-            : enViaje && !intermedio(a.id) ? estimarLlegada(posicion, puntoDestino, a.ultima_senal) : null;
-          // Rango de llegada: al destino con la velocidad real y la frontera; al transbordo, velocidades fijas.
-          const rango = estimacion && a.ultima_senal
-            ? rangoEta(estimacion.kmRestantes, a.ultima_senal, intermedio(a.id) ? ETA_FIJA : eta,
-                intermedio(a.id) ? null : fronteraPendiente(m.destino?.pais, a.etapa))
-            : null;
+          const llegada = calcularLlegada({
+            etapa: a.etapa, intermedio: intermedio(a.id), posicion, destino: puntoDestino, ultimaSenal: a.ultima_senal,
+            restanteKmRuta: enViaje ? av?.restante_km : null, destinoPais: m.destino?.pais, parametros: eta,
+            bloqueado: !!bloqueoDe.get(a.id),
+          });
+          // Los km que faltan se muestran aparte del estado de la estimación: sin señal reciente la hora dice
+          // «Sin estimación», pero los km hasta la última posición conocida siguen siendo útiles (como antes de C6).
+          const rutaKm = enViaje && av?.restante_km !== null && av?.restante_km !== undefined ? av.restante_km : null;
+          const conKm: { kmRestantes: number; porRuta: boolean } | null =
+            rutaKm !== null ? { kmRestantes: rutaKm, porRuta: true }
+            : enViaje && !intermedio(a.id) && posicion && puntoDestino
+              ? { kmRestantes: distanciaKm(posicion, puntoDestino) * FACTOR_CARRETERA, porRuta: false }
+              : null;
           const fueraDeRuta = enViaje && (av?.fuera_ruta_km ?? 0) > KM_FUERA_DE_RUTA ? av!.fuera_ruta_km! : null;
-          if (recorrido.length < 2 && !estimacion && !ruta) return null;
+          if (recorrido.length < 2 && !enViaje && !ruta) return null;
           return (
             <div className="datos-viaje">
               {recorrido.length > 1 && <span>Recorrido: <strong>{Math.round(km)} km</strong></span>}
@@ -780,19 +786,14 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
               {fueraDeRuta !== null && (
                 <span className="fuera-ruta">A {fueraDeRuta.toLocaleString('es-BO', { maximumFractionDigits: 1 })} km de la ruta aprobada</span>
               )}
-              {estimacion && (
-                <>
-                  <span>{porRuta ? (intermedio(a.id) ? 'Faltan al transbordo: ' : 'Faltan por la ruta: ') : 'Faltan aprox.: '}<strong>{Math.round(estimacion.kmRestantes)} km</strong></span>
-                  {rango && bloqueoDe.get(a.id) && (
-                    <span className="alerta">Llegada estimada: <strong>en espera por bloqueo</strong> (se recalcula cuando el camión vuelva a moverse)</span>
-                  )}
-                  {rango && !bloqueoDe.get(a.id) && (
-                    <span title={`${porRuta ? 'Km que faltan por la ruta aprobada' : 'Distancia en línea recta × 1,25'}, desde la última señal, entre ${(intermedio(a.id) ? ETA_FIJA : eta).vel_rapida} y ${(intermedio(a.id) ? ETA_FIJA : eta).vel_lenta} km/h${!intermedio(a.id) && eta.base === 'viajes' ? ` (velocidad real de ${eta.viajes} viajes a este destino)` : ' (velocidad de referencia: aún no hay 3 viajes entregados a este destino)'}${rango.conFrontera && fronteraPendiente(m.destino?.pais, a.etapa) && !intermedio(a.id) ? `; incluye la espera habitual en frontera (${eta.frontera_viajes} viajes)` : ''}`}>
-                      Llegada estimada: <strong>entre {formatoHora(rango.desde)} y {formatoHora(rango.hasta)}</strong>
-                      {!rango.conFrontera && ' (sin contar la espera en frontera)'}
-                    </span>
-                  )}
-                </>
+              {conKm && (
+                <span>{conKm.porRuta ? (intermedio(a.id) ? 'Faltan al transbordo: ' : 'Faltan por la ruta: ') : 'Faltan aprox.: '}<strong>{Math.round(conKm.kmRestantes)} km</strong></span>
+              )}
+              {enViaje && (
+                <span className={llegada.estado === 'bloqueo' ? 'alerta' : undefined} title={detalleLlegada(llegada)}>
+                  Llegada estimada: <strong>{textoLlegada(llegada, formatoHora)}</strong>
+                  {llegada.estado === 'bloqueo' && ' (se recalcula cuando el camión vuelva a moverse)'}
+                </span>
               )}
             </div>
           );

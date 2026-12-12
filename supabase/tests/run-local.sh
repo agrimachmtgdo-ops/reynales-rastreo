@@ -66,6 +66,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270725000100_cobranzas_r1.sql ]] && continue
   [[ "$f" == *20270726000100_cobranzas_r2.sql ]] && continue
   [[ "$f" == *20270727000100_seguridad_funciones.sql ]] && continue
+  [[ "$f" == *20270801000100_llegada_estimada.sql ]] && continue
   [[ "$f" == *20270730000100_recepcion_decision_entrada.sql ]] && continue
   [[ "$f" == *20270728000100_seguridad_wa_avisos.sql ]] && continue
   [[ "$f" == *20270729000100_piso_bolivianos.sql ]] && continue
@@ -1649,6 +1650,14 @@ echo "→ ida y vuelta de la reversión del cierre con identificador"
 "${PSQL[@]}" -d "$DB" -f revertir/20270731000100_cierre_turno_uid.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb)') is not null and to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'cierre_uid')" | grep -qx t || { echo "FALLÓ: la reversión no restauró cerrar_turno"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
+# Llegada estimada (C6): aplicar, probar (mismos km que la ficha, quién ve qué), revertir y reaplicar.
+echo "→ Llegada estimada · datos para todas las pantallas en una sola consulta"
+"${PSQL[@]}" -d "$DB" -f migrations/20270801000100_llegada_estimada.sql
+"${PSQL[@]}" -d "$DB" -f tests/299_llegada_estimada.sql
+echo "→ ida y vuelta de la reversión de la llegada estimada"
+"${PSQL[@]}" -d "$DB" -f revertir/20270801000100_llegada_estimada.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.llegada_estimada_datos(uuid[],boolean)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó llegada_estimada_datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270801000100_llegada_estimada.sql
 # C2 · Recepción: decidir antes de descargar. Un camión entra como antes (sin decisión), se aplica, se prueba
 # Clientes de cualquier país: aplicar, probar, la reversión se niega con un cliente de Colombia, revertir y reaplicar.
 echo "→ Clientes de cualquier país"

@@ -13,6 +13,7 @@ import { avisosPrecio, type PrecioRef } from '@/lib/precios';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import Link from 'next/link';
 import { horasEntre, textoCausa, textoHoras } from '@/lib/bloqueos';
+import type { DatosLlegadaConsulta } from '@reynales/shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +45,11 @@ export default async function PaginaTablero() {
     const { data: r } = await supabase.rpc('rutas_en_curso');
     if (r) rutas = r as RutaMision;
   }
+
+  // C6: destino, tramo y velocidades de todos los camiones en una sola consulta. Con mapa de Google los km por
+  // la ruta vienen de rutas_en_curso; sin él, los mide esta misma consulta (igual que la ficha de la misión).
+  // Si la migración aún no está, cada camión muestra «Sin estimación».
+  const { data: llegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: !CLAVE_MAPA_GOOGLE });
 
   if (error) return <div className="mensaje-error">No se pudo cargar el tablero: {error.message}</div>;
   const iniciales = await conBloqueos(supabase, await conDesvios(supabase, (data ?? []) as unknown as AsignacionEnVivo[]));
@@ -84,7 +90,8 @@ export default async function PaginaTablero() {
           <Link className="boton secundario" href="/misiones/bloqueos">Ver bloqueos</Link>
         </div>
       )}
-      <TableroEnVivo iniciales={iniciales} minDetenido={minDetenido} rutasIniciales={rutas} minSinContacto={minSinContacto} veAlertaRoja={permisos.veCostos} />
+      <TableroEnVivo iniciales={iniciales} minDetenido={minDetenido} rutasIniciales={rutas} minSinContacto={minSinContacto} veAlertaRoja={permisos.veCostos}
+        llegadaInicial={(llegada as DatosLlegadaConsulta | null) ?? null} />
       {puedeEditar === true && (
         <details className="agregar tarjeta" style={{ marginTop: 16 }}>
           <summary>Ajustar aviso de «Detenido» (ahora: {minDetenido} min)</summary>
