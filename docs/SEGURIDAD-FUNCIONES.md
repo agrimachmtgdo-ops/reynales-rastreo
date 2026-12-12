@@ -139,13 +139,13 @@ Corren en el CI en cada PR; si algo no cumple, el PR queda en rojo y el mensaje 
   `manejador.test.ts`, que comprueba el control de acceso: sin la clave de tarea o la sesión que corresponde, responde
   401/403 sin leer la base ni llamar a servicios externos.
 
-### Quién puede llamar a cada función del servidor (`verify_jwt = false` en todas menos comprador-ia)
+### Quién puede llamar a cada función del servidor (en producción todas tienen `verify_jwt = false`: cada una revisa quién llama)
 | Función | Acepta | Sin sesión ni clave |
 |---|---|---|
 | alarmas-push, retencion-fotos, whatsapp-media | Solo pg_cron con `x-clave-tarea` (Vault) | 401 |
 | tipo-cambio-bcb | pg_cron con `x-clave-tarea` o administrador con sesión | 401 |
 | mercado-sunat, mercado-analisis, wa-analizar | pg_cron con `x-clave-tarea`, clave de servicio o administrador con sesión | 401 |
 | calcular-ruta | Sesión de administración o logística; modo «renovar» solo con `x-clave-tarea` | 401 / 403 |
-| comprador-ia | Sesión (Supabase la exige: `verify_jwt` por defecto) + `puede_ver_mercado` | 401 |
+| comprador-ia | Sesión válida (la función la revisa; en producción está con `verify_jwt = false`) + `puede_ver_mercado` | 401 |
 | whatsapp-enviar | Panel con sesión + `wa_puede_enviar` y `wa_exigir`; tareas con `x-clave-tarea`; **`contrato_codigo` es pública por diseño** (página /f/ del cliente: la base valida el enlace y limita los pedidos) | 401 / 403 |
 | whatsapp-webhook | Cabecera `x-clave-webhook` (360dialog, mínimo 24 caracteres) o firma `x-hub-signature-256` de Meta | 401 |
