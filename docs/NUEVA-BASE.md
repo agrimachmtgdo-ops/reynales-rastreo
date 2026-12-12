@@ -379,6 +379,18 @@ configuración; solo el administrador o gerencia escriben otro en una boleta, qu
 configuración». El acopio lo ven administrador, gerencia, almacén y producción. El panel solo lo muestra si la fila
 `acopio` de `configuracion_modulos` está prendida: publicar el panel antes de aplicar la migración no lo muestra.
 
+**Calidad y microlotes del acopio (Fase 1 · B).** Llegan con la migración `20271007000100_acopio_calidad_microlote.sql`
+(también inerte con el módulo apagado). En **Acopio de maní → Configuración** el administrador carga los **destinos** con
+su **límite de aflatoxina en ppb** y lo que corresponde fuera de límite (retener, rechazar, otro destino u otro precio):
+no hay límites por omisión y sin al menos un destino no se crean microlotes. Ahí mismo elige si el **análisis de
+aflatoxina es obligatorio** (por omisión sí: cada microlote nace «pendiente de laboratorio» y no se libera sin
+resultado) y la **tolerancia de la suma de calibres** (por omisión 0: exactamente 100 %). Los rubros de la muestra y los
+calibres son los del producto en Catálogos → Planta → Materias primas (Paso 11). La muestra se registra en la tableta
+desde la boleta («Registrar la calidad»); la boleta se divide en microlotes con código `ML-<boleta>-<n>`, calibre y
+destino; el resultado de aflatoxina lo registran almacén, producción o el administrador, y un retenido lo libera,
+rechaza o cambia de destino gerencia o el administrador, con motivo. Para volver atrás:
+`supabase/revertir/20271007000100_acopio_calidad_microlote.sql` (se niega si ya hay análisis o microlotes).
+
 ## Paso 11. Configurar la recepción: productos, rubros y calibres
 
 Con el PR #366, cada materia prima define qué se mide al recibirla.

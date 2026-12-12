@@ -136,6 +136,14 @@ export function cambiaTaraAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boo
   return p.esAdmin || p.perfiles.includes('gerencia');
 }
 
+/**
+ * Fase 1 · B · ¿Decide sobre un microlote retenido (liberar, rechazar, cambiar de destino) y anula microlotes?
+ * Gerencia o el administrador, igual que decidir_microlote_acopio() y anular_microlote_acopio() en la base.
+ */
+export function decideAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.includes('gerencia');
+}
+
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
 export function permisosDe(valor: unknown, modulosApagados: Modulo[] = []): Permisos {
   const perfiles = normalizarPerfiles(valor);

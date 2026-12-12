@@ -55,7 +55,7 @@ export default async function PaginaProductores({ searchParams }: { searchParams
             {lista.length === 0 && <tr><td colSpan={7} className="vacio-catalogo">{q ? 'Ningún productor coincide.' : 'Todavía no hay productores. Cárguelos con la planilla.'}</td></tr>}
             {lista.slice(0, 1000).map((p) => (
               <tr key={p.id}>
-                <td>{p.codigo}</td><td>{p.nombre}</td><td>{p.documento ?? '—'}</td><td>{p.zona ?? '—'}</td><td>{p.municipio ?? '—'}</td><td>{p.telefono ?? '—'}</td>
+                <td>{p.codigo}</td><td><Link href={`/acopio/microlotes?productor=${p.id}&estado=todos`} title="Ver sus microlotes">{p.nombre}</Link></td><td>{p.documento ?? '—'}</td><td>{p.zona ?? '—'}</td><td>{p.municipio ?? '—'}</td><td>{p.telefono ?? '—'}</td>
                 <td>{p.activo ? 'Activo' : <span className="rp-pildora oro">Inactivo</span>}</td>
               </tr>
             ))}

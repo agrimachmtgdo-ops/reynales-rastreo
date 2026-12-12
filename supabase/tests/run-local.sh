@@ -17,6 +17,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271004000100_cliente_ciudad.sql ]] && continue
   # Fase 1 · A · Acopio (productores y boleta): usa los módulos de la base nueva (que se aplica al final); va después de ella.
   [[ "$f" == *20271006000100_acopio_productores_boleta.sql ]] && continue
+  # Fase 1 · B · Acopio (calidad, microlotes y aflatoxina): se apoya en la Parte A; va después de ella, al final.
+  [[ "$f" == *20271007000100_acopio_calidad_microlote.sql ]] && continue
   # Horario de la SUNAT: cambia la lista de tareas de la base nueva (que se aplica al final); va después de ella.
   [[ "$f" == *20271005000100_mercado_sunat_horario.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
@@ -2137,6 +2139,22 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20271006000100_acopio_productores_boleta.sq
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.boletas_acopio') is null and to_regclass('public.pesadas_boleta_acopio') is null and to_regclass('public.acopio_configuracion') is null and to_regprocedure('public.registrar_boleta_acopio(jsonb)') is null and to_regprocedure('public.acopio_activo()') is null and to_regprocedure('public.acopio_importar_productores(jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'proveedores' and column_name = 'municipio') and position('municipio' in pg_get_functiondef('public.guardar_proveedor(uuid,jsonb,uuid[])'::regprocedure)) = 0 and (select count(*) from public.proveedores where codigo in ('PM-0001', 'PR-X1')) = 2" | grep -qx t || { echo "FALLÓ: la reversión no quitó el acopio (o borró los productores cargados)"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271006000100_acopio_productores_boleta.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.boletas_acopio') is not null and (select count(*) from public.acopio_configuracion) = 1 and not public.acopio_activo()" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar el acopio"; exit 1; }
+# Fase 1 · B · Acopio de maní: calidad, microlotes y aflatoxina. Aplicar, probar apagado (como en Yacuiba) y prendido,
+# revertir (se detiene con análisis o microlotes; ida y vuelta) y reaplicar.
+echo "→ Fase 1 · B · Acopio: calidad, microlotes y aflatoxina"
+"${PSQL[@]}" -d "$DB" -f migrations/20271007000100_acopio_calidad_microlote.sql
+"${PSQL[@]}" -d "$DB" -f tests/432_acopio_calidad_apagado.sql
+"${PSQL[@]}" -d "$DB" -f tests/433_acopio_calidad_encendido.sql
+echo "→ ida y vuelta de la reversión de la calidad del acopio (se detiene si hay análisis o microlotes)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20271007000100_acopio_calidad_microlote.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con análisis"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.microlotes_acopio') is not null and (select count(*) from public.microlotes_acopio) = 5 and (select count(*) from public.analisis_calidad_acopio) = 3 and exists (select 1 from information_schema.columns where table_name = 'acopio_configuracion' and column_name = 'aflatoxina_obligatoria')" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió algo"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "delete from public.analisis_calidad_acopio" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20271007000100_acopio_calidad_microlote.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con microlotes"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.microlotes_acopio" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20271007000100_acopio_calidad_microlote.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.microlotes_acopio') is null and to_regclass('public.microlotes_acopio_eventos') is null and to_regclass('public.analisis_calidad_acopio') is null and to_regclass('public.valores_calidad_acopio') is null and to_regclass('public.calibres_calidad_acopio') is null and to_regclass('public.acopio_destinos') is null and to_regprocedure('public.crear_microlotes_acopio(jsonb)') is null and to_regprocedure('public.registrar_calidad_acopio(jsonb)') is null and to_regprocedure('public.acopio_rubros(uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'acopio_configuracion' and column_name in ('aflatoxina_obligatoria', 'calibres_tolerancia_pct')) and position('microlotes' in pg_get_functiondef('public.anular_boleta_acopio(uuid,text)'::regprocedure)) = 0 and (select count(*) from public.boletas_acopio) = 2 and to_regprocedure('public.registrar_boleta_acopio(jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó la calidad del acopio (o tocó la Parte A)"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271007000100_acopio_calidad_microlote.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.microlotes_acopio') is not null and (select aflatoxina_obligatoria and calibres_tolerancia_pct = 0 from public.acopio_configuracion) and position('microlotes' in pg_get_functiondef('public.anular_boleta_acopio(uuid,text)'::regprocedure)) > 0 and not public.acopio_activo()" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar la calidad del acopio"; exit 1; }
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

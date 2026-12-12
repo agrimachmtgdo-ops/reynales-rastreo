@@ -41,3 +41,159 @@ export async function leerBoleta(supabase: Cliente, id: string): Promise<Boleta 
     anulada: b.anulada_en ? { en: b.anulada_en, motivo: b.anulada_motivo ?? '' } : null,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Fase 1 · B · Calidad, microlotes y aflatoxina
+// ---------------------------------------------------------------------------
+
+export type ValorCalidad = { rubro: string; nombre: string; unidad: string; valor: number; orden: number };
+export type CalibreCalidad = { clase_id: string; codigo: string; pct: number; orden: number };
+export type Analisis = {
+  id: string; boleta_id: string; microlote_id: string | null; observaciones: string | null; registradoPor: string; registradoEn: string;
+  valores: ValorCalidad[]; calibres: CalibreCalidad[];
+};
+export type Microlote = {
+  id: string; codigo: string; boleta_id: string; numero: number; proveedor_id: string; kg: number; ubicacion: string | null;
+  estado: string; requiere_laboratorio: boolean; clase: { id: string; codigo: string } | null;
+  destino: { id: string; nombre: string; limite_ppb: number; accion: string } | null;
+  aflatoxina_ppb: number | null; aflatoxina_limite_ppb: number | null; aflatoxina_dictamen: string | null; aflatoxina_metodo: string | null;
+  aflatoxina_laboratorio: string | null; aflatoxina_certificado: string | null; aflatoxina_fecha: string | null; aflatoxina_en: string | null;
+  decision_motivo: string | null; decision_en: string | null; creado_en: string; anulado_motivo: string | null;
+};
+export type Destino = { id: string; nombre: string; limite_ppb: number; accion: string; activo: boolean; orden: number };
+export type RubroMuestra = { rubro: string; nombre: string; unidad: string; minimo: number; maximo: number; obligatorio: boolean; orden: number };
+export type ClaseOpcion = { id: string; codigo: string; nombre: string | null };
+
+/** Nombres de los usuarios (para «registró», «decidió»…); un id que no se puede leer queda «—». */
+export async function nombresUsuarios(supabase: Cliente, ids: (string | null | undefined)[]): Promise<Map<string, string>> {
+  const unicos = [...new Set(ids.filter((x): x is string => !!x))];
+  if (unicos.length === 0) return new Map();
+  const { data } = await supabase.from('usuarios').select('id, nombre').in('id', unicos);
+  return new Map(((data ?? []) as { id: string; nombre: string | null }[]).map((u) => [u.id, u.nombre || '—']));
+}
+
+const COLUMNAS_ANALISIS = 'id, boleta_id, microlote_id, observaciones, registrado_por, registrado_en, valores:valores_calidad_acopio(rubro, nombre, unidad, valor, orden), calibres:calibres_calidad_acopio(clase_id, codigo, pct, orden)';
+type FilaAnalisis = {
+  id: string; boleta_id: string; microlote_id: string | null; observaciones: string | null; registrado_por: string | null; registrado_en: string;
+  valores: ValorCalidad[] | null; calibres: CalibreCalidad[] | null;
+};
+const aAnalisis = (a: FilaAnalisis, nombres: Map<string, string>): Analisis => ({
+  id: a.id, boleta_id: a.boleta_id, microlote_id: a.microlote_id, observaciones: a.observaciones,
+  registradoPor: (a.registrado_por && nombres.get(a.registrado_por)) || '—', registradoEn: a.registrado_en,
+  valores: (a.valores ?? []).map((v) => ({ ...v, valor: Number(v.valor) })).sort((x, y) => x.orden - y.orden),
+  calibres: (a.calibres ?? []).map((c) => ({ ...c, pct: Number(c.pct) })).sort((x, y) => x.orden - y.orden),
+});
+
+/** Análisis vigentes de una boleta: el de la boleta (microlote_id vacío) y los de sus microlotes. */
+export async function leerCalidadBoleta(supabase: Cliente, boletaId: string): Promise<Analisis[]> {
+  const { data } = await supabase.from('analisis_calidad_acopio').select(COLUMNAS_ANALISIS)
+    .eq('boleta_id', boletaId).is('reemplazado_en', null);
+  const filas = (data ?? []) as unknown as FilaAnalisis[];
+  const nombres = await nombresUsuarios(supabase, filas.map((a) => a.registrado_por));
+  return filas.map((a) => aAnalisis(a, nombres));
+}
+
+const COLUMNAS_MICROLOTE = `id, codigo, boleta_id, numero, proveedor_id, kg, ubicacion, estado, requiere_laboratorio,
+  clase:clases_producto(id, codigo), destino:acopio_destinos(id, nombre, limite_ppb, accion),
+  aflatoxina_ppb, aflatoxina_limite_ppb, aflatoxina_dictamen, aflatoxina_metodo, aflatoxina_laboratorio, aflatoxina_certificado,
+  aflatoxina_fecha, aflatoxina_en, decision_motivo, decision_en, creado_en, anulado_motivo`;
+const aMicrolote = (m: Microlote): Microlote => ({
+  ...m, kg: Number(m.kg),
+  aflatoxina_ppb: m.aflatoxina_ppb == null ? null : Number(m.aflatoxina_ppb),
+  aflatoxina_limite_ppb: m.aflatoxina_limite_ppb == null ? null : Number(m.aflatoxina_limite_ppb),
+  destino: m.destino ? { ...m.destino, limite_ppb: Number(m.destino.limite_ppb) } : null,
+});
+
+/** Microlotes de una boleta (también los anulados), en orden. */
+export async function leerMicrolotesBoleta(supabase: Cliente, boletaId: string): Promise<Microlote[]> {
+  const { data } = await supabase.from('microlotes_acopio').select(COLUMNAS_MICROLOTE).eq('boleta_id', boletaId).order('numero');
+  return ((data ?? []) as unknown as Microlote[]).map(aMicrolote);
+}
+
+export type MicroloteDetalle = Microlote & {
+  boleta: { id: string; numero: number; fecha: string; neto_kg: number; producto_id: string; anulada_en: string | null };
+  productor: { id: string; nombre: string; codigo: string; documento: string | null; zona: string | null; municipio: string | null };
+  eventos: { id: number; evento: string; estado: string; motivo: string | null; detalle: Record<string, unknown>; usuario: string; en: string }[];
+  calidad: Analisis | null; calidadDeBoleta: boolean; creadoPor: string; decisionPor: string; aflatoxinaPor: string;
+};
+
+/** Un microlote con su boleta, su productor, su historia y su calidad vigente (la suya o, si no tiene, la de la boleta). */
+export async function leerMicrolote(supabase: Cliente, id: string): Promise<MicroloteDetalle | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data, error } = await supabase.from('microlotes_acopio')
+    .select(`${COLUMNAS_MICROLOTE}, creado_por, decision_por, aflatoxina_por,
+      boleta:boletas_acopio(id, numero, fecha, neto_kg, producto_id, anulada_en),
+      productor:proveedores(id, nombre, codigo, documento, zona, municipio),
+      eventos:microlotes_acopio_eventos(id, evento, estado, motivo, detalle, usuario, en)`)
+    .eq('id', id).maybeSingle();
+  if (error || !data) return null;
+  type Fila = Microlote & {
+    creado_por: string | null; decision_por: string | null; aflatoxina_por: string | null;
+    boleta: MicroloteDetalle['boleta']; productor: MicroloteDetalle['productor'];
+    eventos: { id: number; evento: string; estado: string; motivo: string | null; detalle: Record<string, unknown> | null; usuario: string | null; en: string }[] | null;
+  };
+  const m = data as unknown as Fila;
+  const { data: an } = await supabase.from('analisis_calidad_acopio').select(COLUMNAS_ANALISIS)
+    .eq('boleta_id', m.boleta_id).is('reemplazado_en', null);
+  const analisis = (an ?? []) as unknown as FilaAnalisis[];
+  const propio = analisis.find((a) => a.microlote_id === m.id);
+  const deBoleta = analisis.find((a) => a.microlote_id === null);
+  const eventos = m.eventos ?? [];
+  const nombres = await nombresUsuarios(supabase, [m.creado_por, m.decision_por, m.aflatoxina_por, ...eventos.map((e) => e.usuario),
+    propio?.registrado_por, deBoleta?.registrado_por]);
+  const elegido = propio ?? deBoleta;
+  return {
+    ...aMicrolote(m),
+    boleta: { ...m.boleta, neto_kg: Number(m.boleta.neto_kg) },
+    productor: m.productor,
+    eventos: eventos.sort((x, y) => x.id - y.id).map((e) => ({
+      id: e.id, evento: e.evento, estado: e.estado, motivo: e.motivo, detalle: e.detalle ?? {},
+      usuario: (e.usuario && nombres.get(e.usuario)) || '—', en: e.en,
+    })),
+    calidad: elegido ? aAnalisis(elegido, nombres) : null,
+    calidadDeBoleta: !propio && !!deBoleta,
+    creadoPor: (m.creado_por && nombres.get(m.creado_por)) || '—',
+    decisionPor: (m.decision_por && nombres.get(m.decision_por)) || '—',
+    aflatoxinaPor: (m.aflatoxina_por && nombres.get(m.aflatoxina_por)) || '—',
+  };
+}
+
+/** Destinos con su límite de aflatoxina (los activos primero, en su orden). */
+export async function leerDestinos(supabase: Cliente): Promise<Destino[]> {
+  const { data } = await supabase.from('acopio_destinos').select('id, nombre, limite_ppb, accion, activo, orden').order('orden').order('nombre');
+  return ((data ?? []) as Destino[]).map((d) => ({ ...d, limite_ppb: Number(d.limite_ppb) }))
+    .sort((x, y) => Number(y.activo) - Number(x.activo));
+}
+
+/**
+ * Qué se mide en la muestra del producto: los rubros de la Fase 0 (rubros_de_recepcion, sin la aflatoxina, que va por
+ * microlote) y sus calibres (los del producto o de su producto base, de materia prima o aditivo), como la base.
+ */
+export async function leerMuestraProducto(supabase: Cliente, productoId: string): Promise<{ rubros: RubroMuestra[]; clases: ClaseOpcion[] }> {
+  const { data: p } = await supabase.from('productos').select('id, producto_base_id').eq('id', productoId).maybeSingle();
+  const familia = [productoId, (p as { producto_base_id: string | null } | null)?.producto_base_id].filter((x): x is string => !!x);
+  const [{ data: rubros }, { data: clases }] = await Promise.all([
+    supabase.rpc('rubros_de_recepcion', { p_productos: [productoId] }),
+    supabase.from('clases_producto').select('id, codigo, nombre, orden, productos!inner(tipo_material)')
+      .in('producto_id', familia).in('productos.tipo_material', ['materia_prima', 'aditivo']).eq('activo', true).order('orden'),
+  ]);
+  return {
+    rubros: ((rubros ?? []) as RubroMuestra[]).filter((r) => r.rubro !== 'aflatoxina')
+      .map((r) => ({ ...r, minimo: Number(r.minimo), maximo: Number(r.maximo) })).sort((x, y) => x.orden - y.orden),
+    clases: ((clases ?? []) as unknown as (ClaseOpcion & { orden: number })[]).map(({ id, codigo, nombre }) => ({ id, codigo, nombre })),
+  };
+}
+
+/** Lo mínimo de una boleta para la calidad y los microlotes: número, neto, producto, productor y si está anulada. */
+export type BoletaBase = {
+  id: string; numero: number; fecha: string; neto_kg: number; producto_id: string; anulada_en: string | null;
+  productor: { id: string; nombre: string; codigo: string } | null;
+};
+export async function leerBoletaBase(supabase: Cliente, id: string): Promise<BoletaBase | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data, error } = await supabase.from('boletas_acopio')
+    .select('id, numero, fecha, neto_kg, producto_id, anulada_en, productor:proveedores(id, nombre, codigo)').eq('id', id).maybeSingle();
+  if (error || !data) return null;
+  const b = data as unknown as BoletaBase;
+  return { ...b, neto_kg: Number(b.neto_kg) };
+}

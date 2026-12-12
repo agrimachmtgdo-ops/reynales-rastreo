@@ -1,10 +1,18 @@
+import Link from 'next/link';
 import ConfiguracionAcopio from '@/componentes/ConfiguracionAcopio';
+import { ConfiguracionCalidadAcopio, DestinoAflatoxina } from '@/componentes/ConfiguracionCalidadAcopio';
+import { ACCIONES_FUERA_LIMITE, numeroTexto, ppbTexto, type AccionFueraLimite } from '@/lib/acopioCalidad';
+import { leerDestinos, leerMuestraProducto } from '@/lib/acopioServidor';
 import { guardarConfiguracion } from '../acciones';
-import { CabeceraAcopio, contextoAcopio, leerConfiguracion, SinAcopio } from '../comun';
+import { guardarConfiguracionCalidad, guardarDestino } from '../accionesCalidad';
+import { CabeceraAcopio, contextoAcopio, leerConfiguracion, leerConfiguracionCalidad, SinAcopio, SinCalidad } from '../comun';
 
 export const dynamic = 'force-dynamic';
 
-/** Fase 1 · A · Configuración del acopio de esta base (solo el administrador). */
+/**
+ * Fase 1 · A · Configuración del acopio de esta base (solo el administrador).
+ * Fase 1 · B · Más la calidad: aflatoxina obligatoria, tolerancia de calibres y destinos con su límite de aflatoxina.
+ */
 export default async function PaginaConfiguracionAcopio() {
   const { supabase, permisos, activo, ve } = await contextoAcopio();
   if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
@@ -34,6 +42,44 @@ export default async function PaginaConfiguracionAcopio() {
         valores={config}
         minimo={((ultima as { numero: number } | null)?.numero ?? 0) + 1}
       />
+      <CalidadConfiguracion supabase={supabase} productoId={config.producto_id} />
     </section>
+  );
+}
+
+/** Fase 1 · B · Configuración de la calidad; sin la Parte B en la base, solo el aviso. */
+async function CalidadConfiguracion({ supabase, productoId }: { supabase: Awaited<ReturnType<typeof contextoAcopio>>['supabase']; productoId: string | null }) {
+  const calidad = await leerConfiguracionCalidad(supabase);
+  if (!calidad) return <SinCalidad />;
+  const [destinos, muestra] = await Promise.all([leerDestinos(supabase), productoId ? leerMuestraProducto(supabase, productoId) : null]);
+  return (
+    <>
+      <ConfiguracionCalidadAcopio accion={guardarConfiguracionCalidad} valores={calidad} />
+
+      <div className="rp-tarjeta rp-seccion">
+        <div className="rp-seccion-titulo"><strong>Destinos y límites de aflatoxina</strong>
+          <small>Cada microlote va a un destino; su resultado de aflatoxina se compara con el límite de ese destino. No hay límites por omisión: cárguelos según los clientes y la norma de cada mercado.</small></div>
+        {destinos.length === 0 && <p className="rp-ayuda">Todavía no hay destinos: sin al menos uno no se pueden crear microlotes.</p>}
+        {destinos.map((d) => (
+          <div key={d.id} className="rp-fila">
+            <span className="rp-crece"><strong>{d.nombre}</strong> · límite {ppbTexto(d.limite_ppb)} · fuera de límite: {(ACCIONES_FUERA_LIMITE[d.accion as AccionFueraLimite] ?? d.accion).toLowerCase()}
+              {!d.activo && <span className="rp-pildora gris"> Inactivo</span>}</span>
+            <DestinoAflatoxina accion={guardarDestino} destino={d} />
+          </div>
+        ))}
+        <DestinoAflatoxina accion={guardarDestino} destino={null} />
+      </div>
+
+      <div className="rp-tarjeta rp-seccion">
+        <div className="rp-seccion-titulo"><strong>Rubros de la muestra y calibres</strong>
+          <small>Son los del producto que se acopia en el catálogo de la planta (los mismos de la recepción de materia prima). Se cambian en <Link href="/catalogos/planta/materias">Catálogos → Planta → Materias primas</Link>.</small></div>
+        {!muestra ? <p className="rp-ayuda">Elija primero el producto que se acopia.</p> : (
+          <>
+            <p className="rp-ayuda">Rubros: {muestra.rubros.length ? muestra.rubros.map((r) => `${r.nombre} (${numeroTexto(r.minimo)} a ${numeroTexto(r.maximo)} ${r.unidad}${r.obligatorio ? ', obligatorio' : ''})`).join(' · ') : 'ninguno'}.</p>
+            <p className="rp-ayuda">Calibres: {muestra.clases.length ? muestra.clases.map((c) => c.codigo).join(' · ') : 'ninguno (la muestra no pide distribución por calibre)'}.</p>
+          </>
+        )}
+      </div>
+    </>
   );
 }

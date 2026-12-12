@@ -52,6 +52,8 @@ export interface BoletaPdf {
   /** Peso de un saco vacío de la configuración al registrarla (si difiere, lo cambió el administrador o gerencia). */
   tara_saco_config_kg: number;
   registradoPor: string; registradoEn: string; anulada: { en: string; motivo: string } | null;
+  /** Fase 1 · B · Resumen de la muestra de calidad de la boleta, si la tiene. */
+  calidad?: string | null;
 }
 
 const hora = (iso: string) => new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' })
@@ -121,6 +123,7 @@ export async function pdfBoletaAcopio(b: BoletaPdf, empresa: Empresa): Promise<B
           {taraDistinta(b) ? ` (distinto de la configuración: ${b.tara_saco_config_kg.toLocaleString('es-BO', { maximumFractionDigits: 3 })} kg)` : ''}.
           {b.anulada ? ` Anulada el ${hora(b.anulada.en)}: ${b.anulada.motivo}` : ''}
         </Text>
+        {b.calidad ? <Text style={s.nota}>Calidad de la muestra: {b.calidad}.</Text> : null}
 
         <View style={s.firmas} wrap={false}>
           <View style={s.firma}><Text>Entregué conforme · Productor</Text></View>
