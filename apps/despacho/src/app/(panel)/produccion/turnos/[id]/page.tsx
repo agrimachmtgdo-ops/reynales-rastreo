@@ -8,7 +8,7 @@ import BotonImprimir from '@/componentes/BotonImprimir';
 import AutoImprimir from './AutoImprimir';
 import {
   CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, diferenciaTurno, limitesTurno, mermaPct, hisExtPct, pctSigno,
-  SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, enCorreccion, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto, kwh, limiteRegistros,
+  SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, enCorreccion, horarioTurno, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto, kwh, limiteRegistros,
   resumenEventos, tituloTurno, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
 import ListaEventos from '@/app/planta/ListaEventos';
@@ -82,7 +82,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         <div>
           <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/turnos">Turnos</Link> › <span>{tituloTurno(t)}</span></p>
           <h1>{tituloTurno(t)} <span className={`rp-pildora ${est.clase}`}>{est.texto}</span>{t.registro_tardio && <span className="rp-pildora oro">Registro tardío</span>}</h1>
-          <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())} · {t.turno?.hora_inicio.slice(0, 5)} a {venc.fin != null ? finTexto(venc.fin, t.fecha) : t.turno?.hora_fin.slice(0, 5)}</p>
+          <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())} · {horarioTurno(t)?.hora_inicio.slice(0, 5)} a {venc.fin != null ? finTexto(venc.fin, t.fecha) : horarioTurno(t)?.hora_fin.slice(0, 5)}</p>
         </div>
         <div className="t3-ficha-acciones no-imprimir">
           <BotonImprimir texto="Imprimir parte del turno" />

@@ -22,6 +22,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270809000100_seguro_regla.sql ]] && continue
   [[ "$f" == *20270810000100_regla_maritima_mantener.sql ]] && continue
   [[ "$f" == *20270811000100_destino_puerto.sql ]] && continue
+  # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
+  [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1788,4 +1790,16 @@ echo "→ ida y vuelta de la reversión del destino al puerto"
 "${PSQL[@]}" -d "$DB" -f revertir/20270811000100_destino_puerto.sql
 "${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'lugar_incoterm_id') and position('puerto_embarque_id else c.lugar_id' in pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no devolvió el destino al lugar Incoterm"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270811000100_destino_puerto.sql
+# Turnos propios por línea: aplicar, probar, la reversión se niega con un turno de línea, revertir y reaplicar.
+echo "→ Turnos propios por línea"
+"${PSQL[@]}" -d "$DB" -f migrations/20270815000100_turnos_por_linea.sql
+"${PSQL[@]}" -d "$DB" -f tests/310_turnos_por_linea.sql
+echo "→ la reversión de turnos por línea se niega con un turno que tiene línea"
+"${PSQL[@]}" -d "$DB" -c "insert into public.turnos_plantilla (nombre, hora_inicio, hora_fin, linea_id, orden) select 'Reversion310', '01:00', '02:00', id, 999 from public.lineas_planta order by orden limit 1"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270815000100_turnos_por_linea.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.turnos_plantilla where nombre = 'Reversion310'"
+echo "→ ida y vuelta de la reversión de turnos por línea"
+"${PSQL[@]}" -d "$DB" -f revertir/20270815000100_turnos_por_linea.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turnos_de_linea(uuid)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and ((table_name = 'turnos_plantilla' and column_name = 'linea_id') or (table_name = 'turnos_planta' and column_name in ('hora_inicio', 'hora_fin'))))" | grep -qx t || { echo "FALLÓ: la reversión no quitó los turnos por línea"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270815000100_turnos_por_linea.sql
 echo "✔ Todas las pruebas pasaron"
