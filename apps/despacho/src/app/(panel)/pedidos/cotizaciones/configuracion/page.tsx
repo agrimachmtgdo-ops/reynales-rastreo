@@ -132,7 +132,7 @@ export default async function PaginaConfiguracionComercial() {
                 <li key={`${f.fecha}-${f.pais ?? 'BO'}`} className={f.fecha < hoy ? 'pasado' : undefined}>
                   <span>{formatoFecha(f.fecha)}</span><span>{f.nombre}{f.pais && <span className="sub-celda"> · {f.pais === 'BO' ? 'Bolivia' : f.pais === 'PE' ? 'Perú' : f.pais}</span>}</span>
                   {admin && f.fecha >= hoy && (
-                    <FormularioAccion accion={quitarFeriado.bind(null, f.fecha, f.pais ?? 'BO')} boton="Quitar" claseBoton="boton-enlace">{null}</FormularioAccion>
+                    <FormularioAccion accion={quitarFeriado.bind(null, f.fecha, f.pais ?? 'BO')} boton="Quitar" claseBoton="boton-enlace" confirmar={{ titulo: `¿Quitar el feriado «${f.nombre}» del ${formatoFecha(f.fecha)}?`, texto: 'Ese día vuelve a contar como hábil para la validez de las cotizaciones y la carga en planta. Puede volver a agregarlo después.', accion: 'Sí, quitar' }}>{null}</FormularioAccion>
                   )}
                 </li>
               ))}

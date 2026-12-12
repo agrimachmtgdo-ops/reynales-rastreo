@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useConfirmar } from '@/componentes/Confirmar';
 import { leerNumero } from '@/lib/numeros';
 import { cifra, cuadreCuotas, monto, TERMINOS, type Moneda } from '@/lib/cobranzas';
 import { guardarCuotas, type CuotaEditada } from '../../acciones';
@@ -55,6 +56,7 @@ export default function EditorCuotas({
     }]);
   }
 
+  const { pedir, dialogo } = useConfirmar();
   async function guardar() {
     setEstado(null);
     for (const f of filas) {
@@ -65,7 +67,8 @@ export default function EditorCuotas({
       if (f.vence_regla === 'fecha' && !f.vence_el) return setEstado({ tipo: 'error', texto: `Indique la fecha de vencimiento de la cuota ${f.numero}.` });
     }
     if (!c.cuadra) return setEstado({ tipo: 'error', texto: `Las cuotas suman ${monto(c.suma, moneda)} y deben sumar ${monto(c.objetivo, moneda)}.` });
-    if (!window.confirm(`¿Guardar ${filas.length} cuota${filas.length === 1 ? '' : 's'} por un total de ${monto(c.suma, moneda)}?`)) return;
+    if (!(await pedir({ titulo: `¿Guardar ${filas.length} cuota${filas.length === 1 ? '' : 's'} por un total de ${monto(c.suma, moneda)}?`,
+      texto: 'Las cuotas del pedido quedan como están en esta pantalla. Los pagos ya aplicados se conservan.', accion: 'Sí, guardar cuotas' })).ok) return;
     setOcupado(true);
     const datos: CuotaEditada[] = filas.map((f) => ({
       numero: f.numero, toneladas: Number.isFinite(num(f.toneladas)) && num(f.toneladas) > 0 ? num(f.toneladas) : null,
@@ -85,6 +88,7 @@ export default function EditorCuotas({
 
   return (
     <div className="cob-rejilla">
+      {dialogo}
       <div className="cob-principal">
         <section className="tarjeta cob-paso">
           <div className="cob-paso-cabeza">
