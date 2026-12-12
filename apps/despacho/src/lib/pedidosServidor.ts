@@ -45,3 +45,11 @@ export async function nombresComerciales(): Promise<Map<string, string>> {
   const { data } = await supabase.rpc('comerciales');
   return new Map(((data ?? []) as { id: string; nombre: string }[]).map((c) => [c.id, c.nombre]));
 }
+
+/** O4 · «Nombre (ciudad) · país» de una ubicación por id, o null (se lee aparte para no depender de una relación nueva). */
+export async function nombreUbicacion(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, id: string | null | undefined): Promise<string | null> {
+  if (!id) return null;
+  const { data } = await supabase.from('ubicaciones').select('nombre, ciudad, pais').eq('id', id).maybeSingle();
+  const u = data as { nombre: string; ciudad: string | null; pais: string } | null;
+  return u ? `${u.nombre}${u.ciudad && u.ciudad !== u.nombre ? ` (${u.ciudad})` : ''} · ${u.pais}` : null;
+}

@@ -23,6 +23,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270810000100_regla_maritima_mantener.sql ]] && continue
   [[ "$f" == *20270811000100_destino_puerto.sql ]] && continue
   [[ "$f" == *20270812000100_saldo_desde.sql ]] && continue
+  [[ "$f" == *20270813000100_frontera_salida.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
@@ -1799,6 +1800,14 @@ echo "→ ida y vuelta de la reversión del saldo con fecha de referencia"
 "${PSQL[@]}" -d "$DB" -f revertir/20270812000100_saldo_desde.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_saldo_desde(uuid,text)') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'saldo_desde')" | grep -qx t || { echo "FALLÓ: la reversión no quitó el saldo con fecha de referencia"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270812000100_saldo_desde.sql
+# O4 · Frontera de salida: aplicar, probar, revertir y reaplicar.
+echo "→ O4 · Frontera de salida"
+"${PSQL[@]}" -d "$DB" -f migrations/20270813000100_frontera_salida.sql
+"${PSQL[@]}" -d "$DB" -f tests/311_frontera_salida.sql
+echo "→ ida y vuelta de la reversión de la frontera de salida"
+"${PSQL[@]}" -d "$DB" -f revertir/20270813000100_frontera_salida.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_frontera_salida(uuid,uuid)') is null and position('frontera_salida_id' in pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where column_name = 'frontera_salida_id' and table_name in ('cotizaciones', 'pedidos'))" | grep -qx t || { echo "FALLÓ: la reversión no quitó la frontera de salida"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270813000100_frontera_salida.sql
 # Turnos propios por línea: aplicar, probar, la reversión se niega con un turno de línea, revertir y reaplicar.
 echo "→ Turnos propios por línea"
 "${PSQL[@]}" -d "$DB" -f migrations/20270815000100_turnos_por_linea.sql

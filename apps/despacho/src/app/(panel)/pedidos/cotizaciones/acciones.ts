@@ -56,7 +56,8 @@ export async function guardarCotizacion(id: string | null, datos: DatosCotizacio
   lugar?: { pedido: string | null; mantener: boolean },
   regla?: { mantener: boolean },
   entrega?: { puerto_embarque_id: string | null; lugar_carga_id?: string | null; embarques_parciales?: boolean; embarques_parciales_detalle?: string | null },
-  pago?: { saldo_desde: string | null }):
+  pago?: { saldo_desde: string | null },
+  ruta?: { frontera_salida_id: string | null }):
   Promise<{ ok: true; id: string; estado: string } | { ok: false; mensaje: string; id?: string }> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('guardar_cotizacion', { p_id: id, p_datos: datos, p_descuentos: [], p_lineas: lineas });
@@ -85,6 +86,11 @@ export async function guardarCotizacion(id: string | null, datos: DatosCotizacio
   if (pago) {
     const { error: e6 } = await supabase.rpc('cotizacion_saldo_desde', { p_id: nuevo, p_valor: pago.saldo_desde ?? '' });
     if (e6 && !e6.message.includes('Could not find')) return { ok: false, mensaje: `Se guardó el borrador, pero no la fecha de referencia del saldo: ${amable(e6.message)}`, id: nuevo };
+  }
+  // O4 · Frontera de salida (opcional). Sin la migración, se sigue como antes.
+  if (ruta && (ruta.frontera_salida_id || id)) {
+    const { error: e7 } = await supabase.rpc('cotizacion_frontera_salida', { p_id: nuevo, p_frontera: ruta.frontera_salida_id });
+    if (e7 && !e7.message.includes('Could not find')) return { ok: false, mensaje: `Se guardó el borrador, pero no la frontera de salida: ${amable(e7.message)}`, id: nuevo };
   }
   let estado = 'borrador';
   if (emitir) {

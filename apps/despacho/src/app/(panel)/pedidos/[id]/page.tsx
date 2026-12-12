@@ -9,7 +9,7 @@ import {
   CAUSAS, COLUMNAS_DESPACHO, ESTADO_ENVIO, MOTIVOS_CIERRE, nombreEstadoPedido, formatoFecha, formatoToneladas, NOMBRE_HITO, NOMBRE_PRIORIDAD, nombreCausa, plural, PRIORIDADES, resumenDespacho, sumarDias, TOPE_URGENTES, type Prioridad,
   toneladasVivas, type CamionDespacho, type EnvioPedido,
 } from '@/lib/pedidos';
-import { nombresComerciales } from '@/lib/pedidosServidor';
+import { nombreUbicacion, nombresComerciales } from '@/lib/pedidosServidor';
 import { tramosPlaneados } from '@/lib/tramosPlaneados';
 import { calcularPedido } from '@/lib/cartera';
 import { ajustarPedido, anotarOrdenCompra, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, fijarPresentacion, fijarPuntoMedicion, reprogramarEnvio, vincularCotizacion } from '../acciones';
@@ -89,6 +89,8 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   // Tolerancia del pedido (copiada del contrato o la cotización); sin dato, 3 %.
   const tolerancia = p.tolerancia_pct != null ? Number(p.tolerancia_pct) : 3;
+  // O4 · Frontera de salida que viene de la cotización.
+  const frontera = await nombreUbicacion(supabase, p.frontera_salida_id);
   // B4: el pedido debe coincidir con lo cotizado (dentro de la tolerancia). Logística no ve cotizaciones: queda vacío.
   const { data: lineaCot } = p.origen === 'cotizacion' || p.cotizacion_id
     ? await supabase.from('cotizacion_lineas').select('toneladas, cotizacion:cotizaciones(id, numero, anio)').eq('pedido_id', id).maybeSingle()
@@ -259,6 +261,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
               {p.lugar_incoterm && (
                 <div><dt>Lugar Incoterm</dt><dd>{p.incoterm} {p.lugar_incoterm.nombre}{p.lugar_incoterm.ciudad && p.lugar_incoterm.ciudad !== p.lugar_incoterm.nombre ? ` (${p.lugar_incoterm.ciudad})` : ''} · {p.lugar_incoterm.pais}</dd></div>
               )}
+              {frontera && <div><dt>Frontera de salida</dt><dd>{frontera}</dd></div>}
               <div><dt>Tolerancia</dt><dd>± {tolerancia.toLocaleString('es-BO')} % {p.tolerancia_pct != null ? '(del contrato o la cotización)' : '(general: el contrato no indica otra)'}</dd></div>
               <div><dt>Plazo del cliente</dt><dd>{p.entrega_desde ? `Del ${formatoFecha(p.entrega_desde)} al ${formatoFecha(p.entrega_hasta)}` : `Hasta el ${formatoFecha(p.entrega_hasta)}`}</dd></div>
               {'punto_medicion' in p ? (() => {

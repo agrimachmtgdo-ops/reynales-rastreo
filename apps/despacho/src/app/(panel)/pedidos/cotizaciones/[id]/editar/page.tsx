@@ -53,7 +53,7 @@ export default async function PaginaEditarCotizacion({ params }: { params: Promi
           anticipo_pct: c.anticipo_pct != null ? Number(c.anticipo_pct) : null, recargo_pct_semana: c.recargo_pct_semana != null ? Number(c.recargo_pct_semana) : null,
           recargo_tope_pct: c.recargo_tope_pct != null ? Number(c.recargo_tope_pct) : null }}
         lineasIniciales={normalizarLineas(filas)}
-        puertoInicial={c.puerto_embarque_id ?? null} cargaInicial={c.lugar_carga_id ?? null}
+        puertoInicial={c.puerto_embarque_id ?? null} fronteraInicial={c.frontera_salida_id ?? null} cargaInicial={c.lugar_carga_id ?? null}
         parcialesInicial={{ permitidos: c.embarques_parciales ?? null, detalle: c.embarques_parciales_detalle ?? null }} lugarPedidoInicial={c.lugar_pedido ?? null} mantenidoPara={c.lugar_mantenido_para ?? null} mantenidoPor={quienMantuvo}
         reglaMantenidaPara={c.regla_mantenida_para ?? null} reglaMantenidaPor={quienRegla} />
     </div>
