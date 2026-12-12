@@ -10,7 +10,7 @@
 //   * C0: antes de leer un archivo lo guarda tal como lo publica Aduanet (ZIP de ~22 MB) en el
 //     almacenamiento privado «mercado-crudo», con su tamaño y su SHA-256 en mercado_crudos
 //     (migración 20270826000300_mercado_crudos.sql). Si el mismo hash ya está, no lo vuelve a subir.
-//     Antes de subirlo revisa que sea el ZIP esperado (firma PK, DBF ma/mb adentro, tamaños, CRC-32);
+//     Antes de subirlo revisa que sea el ZIP esperado (firma PK, DBF ma/mb adentro, tamaños, que no esté cortado; sin descomprimir, por el límite de CPU);
 //     si no pasa, no lo sube ni lo anota. La subida nunca pisa un objeto (upsert: false; si la ruta ya
 //     está ocupada, va a una carpeta con el SHA-256). Si el guardado falla, la lectura sigue igual.
 //   * Cada fallo al guardar un crudo se cuenta por archivo (mercado_crudo_fallos). Tras 3 fallos
@@ -239,7 +239,10 @@ async function guardarCrudo(supabase: Cliente, a: Archivo, zip: Uint8Array, guar
   const sha = await sha256Hex(zip);
   let ruta = rutaSiFalta(a, sha, guardados);
   if (!ruta) return { id: guardados.find((g) => g.sha256 === sha)!.id, nuevo: false };
-  await validarZip(zip, a);
+  // Solo la estructura del ZIP (sin descomprimir): el CRC-32 del DBF entero en JavaScript pasa el límite de
+  // 2 s de CPU de la función con los archivos grandes (visto en producción el 12-dic, v19). La lectura
+  // semanal igual descomprime el archivo entero al procesarlo, y un ZIP dañado falla ahí.
+  await validarZip(zip, a, false);
   const subir = (r: string) => supabase.storage.from(BUCKET_CRUDO).upload(r, zip, { contentType: 'application/zip', upsert: false });
   let { error: eSubir } = await subir(ruta);
   if (eSubir && yaExiste(eSubir)) {
