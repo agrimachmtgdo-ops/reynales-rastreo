@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { activoDe, barraPara, esNuevo, gruposPara, plegadosPorDefecto, type Enlace, type Grupo, type NombreIcono } from '@/lib/menu';
 import type { Permisos } from '@/lib/perfiles';
+import { BotonBuscar } from '@/componentes/BuscadorPantallas';
 
 /** Íconos de trazo (24×24), decorativos: el texto del enlace ya dice a dónde va. */
 const ICONOS: Record<NombreIcono, React.ReactNode> = {
@@ -200,6 +201,7 @@ export function BarraInferior({ permisos, children }: { permisos: Permisos; chil
         <>
           <div className="hoja-mas-fondo" aria-hidden="true" onClick={cerrar} />
           <div className="hoja-mas" id="hoja-mas" role="dialog" aria-modal="true" aria-label="Más opciones" ref={hoja} tabIndex={-1}>
+            <BotonBuscar className="buscar-hoja" antes={cerrar} />
             <nav aria-label="Más secciones" className="hoja-mas-grupos">
               {gruposMas.map((g) => (
                 <div key={g.titulo} className="hoja-mas-grupo">
