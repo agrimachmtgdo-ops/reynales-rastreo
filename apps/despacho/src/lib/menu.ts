@@ -3,7 +3,7 @@
  * Siete grupos que siguen el proceso y cada enlace se muestra según los permisos del usuario.
  * Ocultar un enlace NO es seguridad: cada página y la base siguen protegiendo los datos.
  */
-import type { Perfil, Permisos } from './perfiles.ts';
+import type { Modulo, Perfil, Permisos } from './perfiles.ts';
 
 export type NombreIcono =
   | 'tablero' | 'pendientes' | 'cotizaciones' | 'pedidos' | 'prospectos' | 'compradores' | 'whatsapp' | 'tareas' | 'precios'
@@ -14,7 +14,8 @@ export type NombreIcono =
 /** corto: nombre para la barra inferior del celular. nuevoHasta: muestra «nuevo» hasta esa fecha (AAAA-MM-DD). */
 export type Enlace = { href: string; texto: string; icono: NombreIcono; corto?: string; nuevoHasta?: string };
 export type Grupo = { titulo: string; enlaces: Enlace[] };
-type Def = Enlace & { ver: (p: Permisos) => boolean };
+/** modulo: el enlace desaparece si ese módulo está apagado en esta base (configuracion_modulos). */
+type Def = Enlace & { ver: (p: Permisos) => boolean; modulo?: Modulo };
 
 const tiene = (p: Permisos, ...perfiles: Perfil[]) => perfiles.some((x) => p.perfiles.includes(x));
 /** Administrador y gerencia ven todo el panel (salvo Usuarios y Ajustes del tablero). */
@@ -24,33 +25,33 @@ const NUEVO = '2027-01-11';
 const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
   { titulo: 'Inicio', enlaces: [
     { href: '/', texto: 'Tablero', icono: 'tablero', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'almacen') },
-    { href: '/pendientes', texto: 'Pendientes', icono: 'pendientes', ver: (p) => p.vePendientes },
+    { href: '/pendientes', modulo: 'alarmas', texto: 'Pendientes', icono: 'pendientes', ver: (p) => p.vePendientes },
   ] },
   { titulo: 'Comercial', enlaces: [
-    { href: '/pedidos/cotizaciones', texto: 'Cotizaciones', corto: 'Cotizar', icono: 'cotizaciones', nuevoHasta: NUEVO, ver: (p) => p.vePrecios },
+    { href: '/pedidos/cotizaciones', modulo: 'comercial', texto: 'Cotizaciones', corto: 'Cotizar', icono: 'cotizaciones', nuevoHasta: NUEVO, ver: (p) => p.vePrecios },
     { href: '/pedidos', texto: 'Pedidos', icono: 'pedidos', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'tesoreria') },
-    { href: '/comercial/prospectos', texto: 'Prospectos', icono: 'prospectos', ver: (p) => p.vePrecios },
-    { href: '/comercial/compradores', texto: 'Compradores', icono: 'compradores', ver: (p) => p.vePrecios },
-    { href: '/comercial/whatsapp', texto: 'WhatsApp', icono: 'whatsapp', ver: (p) => p.vePrecios },
-    { href: '/comercial/tareas', texto: 'Mis tareas', corto: 'Tareas', icono: 'tareas', ver: (p) => p.vePrecios },
-    { href: '/precios', texto: 'Precios', icono: 'precios', ver: (p) => p.vePrecios },
+    { href: '/comercial/prospectos', modulo: 'comercial', texto: 'Prospectos', icono: 'prospectos', ver: (p) => p.vePrecios },
+    { href: '/comercial/compradores', modulo: 'inteligencia_mercado', texto: 'Compradores', icono: 'compradores', ver: (p) => p.vePrecios },
+    { href: '/comercial/whatsapp', modulo: 'whatsapp', texto: 'WhatsApp', icono: 'whatsapp', ver: (p) => p.vePrecios },
+    { href: '/comercial/tareas', modulo: 'comercial', texto: 'Mis tareas', corto: 'Tareas', icono: 'tareas', ver: (p) => p.vePrecios },
+    { href: '/precios', modulo: 'comercial', texto: 'Precios', icono: 'precios', ver: (p) => p.vePrecios },
   ] },
   { titulo: 'Despacho', enlaces: [
-    { href: '/programa', texto: 'Programa de envíos', corto: 'Programa', icono: 'programa', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'almacen') },
-    { href: '/misiones', texto: 'Misiones', icono: 'misiones', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial') },
-    { href: '/almacen', texto: 'Almacén', icono: 'almacen', ver: (p) => todo(p) || tiene(p, 'logistica', 'almacen', 'produccion') },
-    { href: '/almacen/estiba', texto: 'Estiba', icono: 'estiba', nuevoHasta: NUEVO, ver: (p) => p.registraCarga || p.veCostos },
-    { href: '/misiones/bloqueos', texto: 'Bloqueos de ruta', corto: 'Bloqueos', icono: 'bloqueos', ver: (p) => todo(p) || tiene(p, 'logistica') },
+    { href: '/programa', modulo: 'despacho', texto: 'Programa de envíos', corto: 'Programa', icono: 'programa', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'almacen') },
+    { href: '/misiones', modulo: 'despacho', texto: 'Misiones', icono: 'misiones', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial') },
+    { href: '/almacen', modulo: 'despacho', texto: 'Almacén', icono: 'almacen', ver: (p) => todo(p) || tiene(p, 'logistica', 'almacen', 'produccion') },
+    { href: '/almacen/estiba', modulo: 'despacho', texto: 'Estiba', icono: 'estiba', nuevoHasta: NUEVO, ver: (p) => p.registraCarga || p.veCostos },
+    { href: '/misiones/bloqueos', modulo: 'despacho', texto: 'Bloqueos de ruta', corto: 'Bloqueos', icono: 'bloqueos', ver: (p) => todo(p) || tiene(p, 'logistica') },
   ] },
   { titulo: 'Planta', enlaces: [
-    { href: '/produccion/recepciones', texto: 'Recepciones', corto: 'Recepción', icono: 'recepciones', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
-    { href: '/produccion', texto: 'Plan de producción', corto: 'Plan', icono: 'produccion', ver: (p) => todo(p) || tiene(p, 'produccion') },
-    { href: '/produccion/turnos', texto: 'Turnos', icono: 'turnos', ver: (p) => todo(p) || tiene(p, 'produccion') },
+    { href: '/produccion/recepciones', modulo: 'planta', texto: 'Recepciones', corto: 'Recepción', icono: 'recepciones', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
+    { href: '/produccion', modulo: 'planta', texto: 'Plan de producción', corto: 'Plan', icono: 'produccion', ver: (p) => todo(p) || tiene(p, 'produccion') },
+    { href: '/produccion/turnos', modulo: 'planta', texto: 'Turnos', icono: 'turnos', ver: (p) => todo(p) || tiene(p, 'produccion') },
     { href: '/lotes', texto: 'Lotes', icono: 'lotes', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'almacen', 'produccion') },
-    { href: '/produccion/silos', texto: 'Conteo de silos', corto: 'Silos', icono: 'silos', ver: (p) => p.veBalance },
-    { href: '/produccion/mantenimiento', texto: 'Mantenimiento', icono: 'mantenimiento', ver: (p) => p.veBalance },
-    { href: '/produccion/parte', texto: 'Parte diario', corto: 'Parte', icono: 'parte', ver: (p) => p.veBalance },
-    { href: '/produccion/balance', texto: 'Balance oficial', corto: 'Balance', icono: 'balance', ver: (p) => p.veBalance },
+    { href: '/produccion/silos', modulo: 'planta', texto: 'Conteo de silos', corto: 'Silos', icono: 'silos', ver: (p) => p.veBalance },
+    { href: '/produccion/mantenimiento', modulo: 'planta', texto: 'Mantenimiento', icono: 'mantenimiento', ver: (p) => p.veBalance },
+    { href: '/produccion/parte', modulo: 'planta', texto: 'Parte diario', corto: 'Parte', icono: 'parte', ver: (p) => p.veBalance },
+    { href: '/produccion/balance', modulo: 'planta', texto: 'Balance oficial', corto: 'Balance', icono: 'balance', ver: (p) => p.veBalance },
   ] },
   { titulo: 'Finanzas', enlaces: [
     { href: '/cobranzas', texto: 'Cobranzas', icono: 'cobranzas', ver: (p) => p.veCobranzas },
@@ -72,7 +73,12 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
 export function gruposPara(p: Permisos): Grupo[] {
   if (p.soloPlanta) return [{ titulo: 'Planta', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }] }];
   return DEFINICION
-    .map((g) => ({ titulo: g.titulo, enlaces: g.enlaces.filter((e) => e.ver(p)).map(({ ver: _ver, ...e }) => e) }))
+    .map((g) => ({
+      titulo: g.titulo,
+      enlaces: g.enlaces
+        .filter((e) => e.ver(p) && !(e.modulo && (p.modulosApagados ?? []).includes(e.modulo)))
+        .map(({ ver: _ver, modulo: _modulo, ...e }) => e),
+    }))
     .filter((g) => g.enlaces.length > 0);
 }
 

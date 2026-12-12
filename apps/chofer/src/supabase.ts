@@ -2,17 +2,15 @@ import 'react-native-url-polyfill/auto';
 import { createClient } from '@supabase/supabase-js';
 import Storage from 'expo-sqlite/kv-store';
 
-// Valores del proyecto de producción (públicos: la clave «publishable» está hecha para ir
-// dentro de la app). Se usan si una actualización a distancia se publica sin las variables
-// de entorno: así un descuido al publicar nunca deja a los choferes sin conexión.
-const URL_PRODUCCION = 'https://senprobwnznwtmhqcnry.supabase.co';
-const CLAVE_PRODUCCION = 'sb_publishable_xjWsUQCXxQFLkAGc_bxEtQ_MOskzxGU';
-
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL || (__DEV__ ? undefined : URL_PRODUCCION);
-const clave = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || (__DEV__ ? undefined : CLAVE_PRODUCCION);
+// La dirección y la clave pública de la base vienen SOLO de las variables de entorno: cada base (Yacuiba, Monteagudo,
+// AGRIMACH) tiene su perfil en eas.json. Antes había aquí una dirección de respaldo fija: una app armada para otra base
+// sin variables habría hablado con la base de Yacuiba. Ahora, sin variables, la app no se conecta a ninguna base, y
+// «pnpm actualizar:piloto» no publica (scripts/verificar-entorno.mjs).
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL || undefined;
+const clave = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || undefined;
 
 if (!url || !clave) {
-  console.warn('Faltan EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY en apps/chofer/.env');
+  console.warn('Faltan EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY (apps/chofer/.env o el perfil de eas.json).');
 }
 
 /** Ninguna petición espera más de 20 s: con señal inestable, un envío colgado bloqueaba los demás. */

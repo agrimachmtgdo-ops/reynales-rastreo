@@ -4,7 +4,8 @@ import AvisosTareas from '@/componentes/AvisosTareas';
 import AvisosAlarmas from '@/componentes/AvisosAlarmas';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { consultarPermisos } from '@/lib/permisosServidor';
+import { consultarPermisosYModulos } from '@/lib/permisosServidor';
+import { moduloActivo } from '@/lib/perfiles';
 import '@/componentes/avisosCabecera.css';
 
 export default async function LayoutPanel({ children }: { children: React.ReactNode }) {
@@ -15,7 +16,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
 
   const [{ data: perfil }, { data: permisos }] = await Promise.all([
     supabase.from('usuarios').select('nombre, activo').eq('id', user.sub).maybeSingle(),
-    consultarPermisos(supabase),
+    consultarPermisosYModulos(supabase),
   ]);
   // La tableta de planta solo ve sus turnos.
   if (perfil?.activo && permisos.soloPlanta) redirect('/planta');
@@ -26,15 +27,20 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
   }
 
   const nombre = perfil?.nombre ?? user.email ?? '';
+  // Un módulo apagado en esta base (configuracion_modulos) no muestra su aviso.
+  const conAlarmas = permisos.vePendientes && moduloActivo(permisos, 'alarmas');
+  const conWhatsApp = permisos.vePrecios && moduloActivo(permisos, 'whatsapp');
+  const conTareas = permisos.vePrecios && moduloActivo(permisos, 'comercial');
   return (
     <MarcoPanel nombre={nombre} permisos={permisos}
       // Avisos 15/45 de WhatsApp y de tareas vencidas para quien atiende (administración, gerencia, comercial).
       // Campana del centro de alarmas (E1) para gerencia y administración.
       // Revisión 12-dic-2026: los tres avisos son botones compactos en la cabecera de todas las páginas (antes, franjas apiladas).
-      arriba={perfil?.activo && (permisos.vePrecios || permisos.vePendientes) ? (
+      arriba={perfil?.activo && (conAlarmas || conWhatsApp || conTareas) ? (
         <div className="avisos-cabecera" role="group" aria-label="Avisos">
-          {permisos.vePendientes && <AvisosAlarmas />}
-          {permisos.vePrecios && <><AvisosWhatsApp usuario={user.sub} conActivar={!permisos.vePendientes} /><AvisosTareas usuario={user.sub} /></>}
+          {conAlarmas && <AvisosAlarmas />}
+          {conWhatsApp && <AvisosWhatsApp usuario={user.sub} conActivar={!conAlarmas} />}
+          {conTareas && <AvisosTareas usuario={user.sub} />}
         </div>
       ) : undefined}>
       {perfil?.activo ? (

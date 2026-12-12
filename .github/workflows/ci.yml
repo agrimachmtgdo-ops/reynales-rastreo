@@ -46,6 +46,8 @@ jobs:
         run: node --experimental-strip-types supabase/functions/wa-analizar/analisis.test.ts
       - name: Borrador de Compradores (F1b)
         run: node --experimental-strip-types supabase/functions/comprador-ia/borrador.test.ts
+      - name: Dirección de la base en la app del chofer (Fase 0 · C)
+        run: node --test apps/chofer/scripts/verificar-entorno.test.mjs
       - name: Compilar panel de despacho
         run: pnpm build:despacho
         env:

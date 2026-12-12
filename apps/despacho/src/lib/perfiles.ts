@@ -90,10 +90,28 @@ export interface Permisos {
   veCobranzas: boolean;
   /** Anula abonos y aprueba ajustes de cobranza: administrador o gerencia (aprueba_cobranzas). */
   apruebaCobranzas: boolean;
+  /** Módulos apagados en esta base (configuracion_modulos): sus menús y avisos no se muestran. */
+  modulosApagados: Modulo[];
+}
+
+/** Módulos que se pueden apagar por base (tabla configuracion_modulos, Fase 0 · parte C). */
+export type Modulo = 'despacho' | 'planta' | 'acopio' | 'comercial' | 'whatsapp' | 'inteligencia_mercado' | 'alarmas';
+export const MODULOS: Modulo[] = ['despacho', 'planta', 'acopio', 'comercial', 'whatsapp', 'inteligencia_mercado', 'alarmas'];
+
+/** Lista de módulos apagados a partir de las filas de configuracion_modulos (los desconocidos se ignoran). */
+export function modulosApagadosDe(filas: unknown): Modulo[] {
+  if (!Array.isArray(filas)) return [];
+  return MODULOS.filter((m) => filas.some((f) => f && typeof f === 'object' && (f as { modulo?: unknown }).modulo === m
+    && (f as { activo?: unknown }).activo === false));
+}
+
+/** ¿Está prendido el módulo en esta base? */
+export function moduloActivo(p: Pick<Permisos, 'modulosApagados'>, modulo: Modulo): boolean {
+  return !p.modulosApagados.includes(modulo);
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
-export function permisosDe(valor: unknown): Permisos {
+export function permisosDe(valor: unknown, modulosApagados: Modulo[] = []): Permisos {
   const perfiles = normalizarPerfiles(valor);
   const tiene = (p: Perfil) => perfiles.includes(p);
   const esAdmin = tiene('administrador');
@@ -127,5 +145,6 @@ export function permisosDe(valor: unknown): Permisos {
     gestionaCobranzas: esAdmin || tiene('gerencia') || tiene('tesoreria'),
     veCobranzas: esAdmin || tiene('gerencia') || tiene('tesoreria') || esComercial,
     apruebaCobranzas: esAdmin || tiene('gerencia'),
+    modulosApagados,
   };
 }
