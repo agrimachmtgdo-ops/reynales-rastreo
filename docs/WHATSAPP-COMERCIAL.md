@@ -260,7 +260,7 @@ Diseño «W3 - mis tareas» (lienzo «WhatsApp comercial» en Subframe), plan W3
   | «Acepto» después de la validez o en una versión reemplazada | No se aprueba; respuesta automática y tarea para hoy |
   | «Tengo una consulta» | Tarea «Responder consulta»; la conversación queda pendiente (cuenta el tiempo) |
   | Desde un número que no es contacto del cliente | No se aprueba; solo tarea de aviso |
-  Solo vale la primera respuesta a cada envío. Las tareas van al comercial de la cotización o del cliente (o a quien envió).
+  Vale la primera respuesta a cada envío, salvo que «Acepto la proforma» después de «Tengo una consulta» sí se procesa (E7); una consulta repetida no crea otra tarea. Las tareas van al comercial de la cotización o del cliente (o a quien envió).
 - Las respuestas automáticas las manda el cron **`wa-proforma-1-min`** (acción `proforma_respuestas`).
 - Migración `20270509000100_proforma_whatsapp_w4b.sql`, reversión en `supabase/revertir/`, prueba `219_proforma_whatsapp_w4b.sql`.
 

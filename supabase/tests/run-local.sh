@@ -23,6 +23,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270810000100_regla_maritima_mantener.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
+  [[ "$f" == *20270820000100_acepto_tras_consulta.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1793,4 +1794,12 @@ echo "→ ida y vuelta de la reversión de turnos por línea"
 "${PSQL[@]}" -d "$DB" -f revertir/20270815000100_turnos_por_linea.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turnos_de_linea(uuid)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and ((table_name = 'turnos_plantilla' and column_name = 'linea_id') or (table_name = 'turnos_planta' and column_name in ('hora_inicio', 'hora_fin'))))" | grep -qx t || { echo "FALLÓ: la reversión no quitó los turnos por línea"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270815000100_turnos_por_linea.sql
+# E7 · «Acepto» después de «Tengo una consulta»: aplicar, probar, revertir y reaplicar.
+echo "→ E7 · Acepto después de una consulta"
+"${PSQL[@]}" -d "$DB" -f migrations/20270820000100_acepto_tras_consulta.sql
+"${PSQL[@]}" -d "$DB" -f tests/316_acepto_tras_consulta.sql
+echo "→ ida y vuelta de la reversión de E7"
+"${PSQL[@]}" -d "$DB" -f revertir/20270820000100_acepto_tras_consulta.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E7' in pg_get_functiondef('public.wa_proforma_respuesta()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E7"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270820000100_acepto_tras_consulta.sql
 echo "✔ Todas las pruebas pasaron"
