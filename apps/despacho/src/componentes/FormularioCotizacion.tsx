@@ -9,7 +9,7 @@ import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/ap
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
 import { dinero, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
-import { esReglaMaritima } from '@/lib/incoterms';
+import { esReglaMaritima, SEGURO_CIF, SEGURO_CIP, seguroFijo } from '@/lib/incoterms';
 import { ayudaIncoterm, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
 export interface ProductoCotizable { id: string; nombre: string; codigo: string | null; presentacion: string | null; partida_arancelaria: string | null; ficha: string | null }
@@ -139,6 +139,8 @@ export default function FormularioCotizacion({
     const planta = esPlanta(x.lugar_carga_id) ? x.lugar_carga_id : '';
     return {
       ...x, incoterm: v,
+      // I3 · CIF y CIP: seguro del vendedor; al dejarlas se propone «por cuenta del comprador».
+      seguro: seguroFijo(v) ?? (seguroFijo(x.incoterm) ? 'comprador' : x.seguro),
       lugar_id: EN_PLANTA.includes(v) && planta && !x.lugar_id ? planta : !EN_PLANTA.includes(v) && planta && x.lugar_id === planta ? '' : x.lugar_id,
     };
   });
@@ -249,7 +251,7 @@ export default function FormularioCotizacion({
     const datos: DatosCotizacion = {
       cliente_id: d.cliente_id, contacto: d.contacto.trim() || null, incoterm: d.incoterm, lugar_id: d.lugar_id,
       despacho_desde: d.despacho_desde || null, despacho_hasta: d.despacho_hasta, moneda, terminos_pago: d.terminos_pago,
-      anticipo_pct: num(d.anticipo_pct), saldo_dias: num(d.saldo_dias), medio_pago: d.medio_pago, seguro: d.seguro,
+      anticipo_pct: num(d.anticipo_pct), saldo_dias: num(d.saldo_dias), medio_pago: d.medio_pago, seguro: seguroFijo(d.incoterm) ?? d.seguro,
       recargo_pct_semana: num(d.recargo_pct_semana), recargo_tope_pct: num(d.recargo_tope_pct), validez_dias: num(d.validez_dias),
       proximo_seguimiento: d.proximo_seguimiento ? new Date(d.proximo_seguimiento).toISOString() : null, nota_interna: d.nota_interna.trim() || null,
     };
@@ -533,9 +535,12 @@ export default function FormularioCotizacion({
           )}
           <div className="rejilla rejilla-cot-seguro">
             <label>Seguro
-              <select {...p('seguro')} onChange={(e) => cambiar('seguro', e.target.value)}>
+              <select {...p('seguro')} value={seguroFijo(d.incoterm) ?? d.seguro} disabled={!!seguroFijo(d.incoterm)} onChange={(e) => cambiar('seguro', e.target.value)}>
                 {SEGUROS.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
               </select>
+              {seguroFijo(d.incoterm)
+                ? <span className="ayuda-campo">En {d.incoterm} es obligación del vendedor: {d.incoterm.toUpperCase() === 'CIF' ? SEGURO_CIF : SEGURO_CIP}.</span>
+                : (d.incoterm === 'CFR' || d.incoterm === 'FOB') && <span className="ayuda-campo">La proforma agrega: el vendedor asume el riesgo hasta que la mercadería queda a bordo en el puerto de embarque.</span>}
             </label>
             <div className="campo-recargo">
               <span className="etiqueta-campo">Recargo por retraso en el recojo</span>

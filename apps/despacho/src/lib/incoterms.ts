@@ -58,6 +58,22 @@ export function resumenIncoterm(incoterm: string): { flete: 'vendedor' | 'compra
   };
 }
 
+/** I3 · En CIF y CIP el seguro es del vendedor (fijo); en las demás reglas se elige y se propone «comprador». */
+export const seguroFijo = (incoterm: string): 'vendedor' | null => (['CIF', 'CIP'].includes(incoterm.toUpperCase()) ? 'vendedor' : null);
+
+/**
+ * I3 · Texto del seguro en la proforma. CIF y CIP: del vendedor, con la cobertura que exige la regla.
+ * CFR y FOB: agrega hasta dónde asume el riesgo el vendedor (a bordo en el puerto de embarque).
+ * `nombre` es el texto del valor elegido («Por cuenta del comprador»).
+ */
+export function textoSeguro(incoterm: string, nombre: string, puertoEmbarque?: string | null): string {
+  const r = incoterm.toUpperCase();
+  if (r === 'CIF') return `Por cuenta del vendedor: seguro a favor del comprador con ${SEGURO_CIF}.`;
+  if (r === 'CIP') return `Por cuenta del vendedor: seguro a favor del comprador con ${SEGURO_CIP}.`;
+  if (r === 'CFR' || r === 'FOB') return `${nombre}. El vendedor asume el riesgo hasta que la mercadería queda a bordo en ${puertoEmbarque || 'el puerto de embarque'}.`;
+  return nombre;
+}
+
 /** Cobertura mínima de seguro que exige Incoterms® 2020 al vendedor. */
 export const SEGURO_CIF = 'cobertura mínima de las Cláusulas C del Instituto (Institute Cargo Clauses), por el 110 % del valor del contrato';
 export const SEGURO_CIP = 'cobertura de las Cláusulas A del Instituto (Institute Cargo Clauses), por el 110 % del valor del contrato';

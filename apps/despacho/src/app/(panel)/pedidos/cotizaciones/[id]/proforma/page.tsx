@@ -7,7 +7,7 @@ import { formatoFecha } from '@/lib/pedidos';
 import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion, estadoVisible, hoyLaPaz } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
+import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoSeguro, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
 
 export const dynamic = 'force-dynamic';
 
@@ -123,7 +123,7 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
           <div><dt>TÉRMINOS DE PAGO</dt><dd>{pago.principal}{pago.detalle ? ` · ${pago.detalle}` : ''}</dd></div>
           <div><dt>MEDIO DE PAGO</dt><dd>{nombreMedio(c.medio_pago)}</dd></div>
           <div><dt>VALIDEZ DE LA OFERTA</dt><dd>{c.validez_dias} {c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}{c.vence_el ? ` (hasta el ${formatoFecha(c.vence_el)})` : ' desde su emisión'}</dd></div>
-          <div><dt>SEGURO</dt><dd>{nombreSeguro(c.seguro)}</dd></div>
+          <div><dt>SEGURO</dt><dd>{textoSeguro(c.incoterm, nombreSeguro(c.seguro), puerto || null)}</dd></div>
           {c.recargo_pct_semana != null && recogeElComprador(c.incoterm) && (
             <div><dt>RETRASO EN EL RECOJO</dt><dd>Recargo de {cifra(Number(c.recargo_pct_semana), 1)} % del valor por semana de retraso del comprador, hasta un máximo de {cifra(Number(c.recargo_tope_pct ?? 0), 1)} %.</dd></div>
           )}
