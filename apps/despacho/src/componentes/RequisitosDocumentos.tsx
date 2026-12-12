@@ -1,3 +1,4 @@
+import { nombrePais } from '@/lib/paises';
 import FormularioAccion from './FormularioAccion';
 import { ALCANCE_REQUISITO, CLAVES_REQUISITO, NOMBRE_MOMENTO, TIPO_DOCUMENTO, momentoDocumento } from '@/lib/documentos';
 import { alternarRequisitoGeneral, guardarRequisitoGeneral, guardarRequisitosCliente } from '@/app/(panel)/catalogos/acciones';
@@ -12,8 +13,7 @@ export interface Requisito {
   activo: boolean;
 }
 
-const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
-const textoAlcance = (r: Requisito) => (r.alcance === 'pais' ? `Destino ${NOMBRE_PAIS[r.pais ?? ''] ?? r.pais}` : ALCANCE_REQUISITO[r.alcance]);
+const textoAlcance = (r: Requisito) => (r.alcance === 'pais' ? `Destino ${nombrePais(r.pais)}` : ALCANCE_REQUISITO[r.alcance]);
 
 /** Reglas generales que se le aplican al cliente (por su país, como referencia). */
 function generalesPara(generales: Requisito[], clave: string) {

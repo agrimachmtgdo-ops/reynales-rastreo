@@ -12,13 +12,32 @@ export function esInternacional(pais: string | null | undefined): boolean {
   return !!pais && pais !== 'BO';
 }
 
+/** «BO» → «Bolivia». Otros países (destino final del barco, clientes) por su nombre en español si el entorno lo conoce. */
 export function nombrePais(pais: string | null | undefined): string {
-  return esPais(pais) ? PAISES[pais] : (pais ?? '');
+  if (esPais(pais)) return PAISES[pais];
+  if (!pais) return '';
+  try {
+    return new Intl.DisplayNames(['es'], { type: 'region' }).of(pais.toUpperCase()) ?? pais;
+  } catch {
+    return pais;
+  }
 }
 
 /** Zona horaria con que se muestran las horas al cliente según el país de destino. */
+// Las mismas zonas que zona_de_pais() en la base (20270804000100).
+const ZONAS: Record<string, string> = {
+  'America/Lima': 'hora de Perú',
+  'America/Santiago': 'hora de Chile',
+  'America/Bogota': 'hora de Colombia',
+  'America/Guayaquil': 'hora de Ecuador',
+  'America/Argentina/Buenos_Aires': 'hora de Argentina',
+  'America/Sao_Paulo': 'hora de Brasil',
+  'America/Asuncion': 'hora de Paraguay',
+  'America/Montevideo': 'hora de Uruguay',
+  'America/Caracas': 'hora de Venezuela',
+  'America/Mexico_City': 'hora de México',
+  'America/Panama': 'hora de Panamá',
+};
 export function nombreZonaHoraria(zona: string | null | undefined): string {
-  if (zona === 'America/Lima') return 'hora de Perú';
-  if (zona === 'America/Santiago') return 'hora de Chile';
-  return 'hora de Bolivia';
+  return (zona && ZONAS[zona]) || 'hora de Bolivia';
 }

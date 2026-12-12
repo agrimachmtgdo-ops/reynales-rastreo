@@ -324,7 +324,11 @@ export function agrupar(filas: FilaDespacho[], por: Agrupar): Grupo[] {
 // Formato
 // ---------------------------------------------------------------------------
 const PAISES: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile', AR: 'Argentina', BR: 'Brasil', PY: 'Paraguay' };
-export const nombrePais = (p: string | null) => (p ? PAISES[p] ?? p : 'Sin país');
+// Nombre en español de otros países (por ejemplo, el destino final del barco): lo da el propio entorno.
+const nombreRegion = (c: string) => {
+  try { return new Intl.DisplayNames(['es'], { type: 'region' }).of(c.toUpperCase()) ?? c; } catch { return c; }
+};
+export const nombrePais = (p: string | null) => (p ? PAISES[p] ?? nombreRegion(p) : 'Sin país');
 export const nombreEstado = (e: EstadoDespacho) => ESTADOS.find((x) => x.id === e)?.texto ?? e;
 
 const zona = 'America/La_Paz';

@@ -1,6 +1,6 @@
 /** Textos de la proforma y el contrato que dependen del Incoterm y del lugar (Incoterms® 2020). */
 
-const PAISES: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile', AR: 'Argentina', BR: 'Brasil', PY: 'Paraguay' };
+import { nombrePais } from './paises';
 const GENTILICIO: Record<string, string> = { BO: 'boliviano', PE: 'peruano', CL: 'chileno', AR: 'argentino', BR: 'brasileño', PY: 'paraguayo' };
 
 export const DOCUMENTOS_ENTREGA_DEFECTO =
@@ -16,15 +16,15 @@ export const recogeElComprador = (incoterm: string) => ['EXW', 'FCA'].includes(i
 export function lugarCompleto(l: { nombre: string; ciudad: string | null; pais: string | null; tipo?: string | null } | null | undefined): string {
   if (!l) return '';
   const pais = (l.pais ?? '').toUpperCase();
-  const nombrePais = PAISES[pais] ?? l.pais ?? '';
+  const nombreDelPais = nombrePais(pais) || l.pais || '';
   if (l.tipo === 'frontera' && pais) {
     // «Paso fronterizo Desaguadero» → «Desaguadero»; el lado es el país donde está el punto.
     const base = l.ciudad?.trim() || l.nombre.replace(/^paso\s+fronteriz[oa]\s+/i, '').trim();
-    if (/puerto/i.test(l.nombre)) return [l.nombre, nombrePais].filter(Boolean).join(', ');
-    return `${base}, lado ${GENTILICIO[pais] ?? pais} (${nombrePais})`;
+    if (/puerto/i.test(l.nombre)) return [l.nombre, nombreDelPais].filter(Boolean).join(', ');
+    return `${base}, lado ${GENTILICIO[pais] ?? pais} (${nombreDelPais})`;
   }
   const ciudad = l.ciudad && !l.nombre.toLowerCase().includes(l.ciudad.toLowerCase()) ? l.ciudad : null;
-  return [l.nombre, ciudad, nombrePais].filter(Boolean).join(', ');
+  return [l.nombre, ciudad, nombreDelPais].filter(Boolean).join(', ');
 }
 
 /** Quién paga el flete y cuándo pasa el riesgo, en una frase para la proforma y el contrato. */
