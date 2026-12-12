@@ -204,9 +204,10 @@ export function textoWhatsApp(
   origen: string | null,
   transbordo: string | null = null,
   tipos?: TipoTarifa[],
+  empresa = '',
 ): string {
   const destinoFinal = `${f.destino} (${f.destino_pais})`;
-  const lineas = ['Buen día. Industrias Reynales solicita camiones:'];
+  const lineas = [empresa ? `Buen día. ${empresa} solicita camiones:` : 'Buen día. Solicitamos camiones:'];
   if (s.tramo === 2) {
     const lugar = transbordo ?? 'el punto de transbordo';
     lineas.push(

@@ -9,6 +9,7 @@ import {
   NOMBRE_EVENTO, alertasTara, condicionesYRechazos, humedadPorTramo, kgPorRubro, leerFiltros, liquidoDe, minutosEnPlanta, porGrupo, problemasTexto, recibida,
   registroControl, resumenAditivos, rubroPrincipal, textoDecision, textoFiltros, tiempos, totales, type FiltrosRecepcion, type RecepcionReporte,
 } from './recepcionesReportes';
+import { empresaPublica } from './empresa';
 import { cargarConAnterior, cargarMetasRecepcion, nombreUsuario, opcionesFiltro, type OpcionesFiltro } from './recepcionesReportesServidor';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
@@ -16,7 +17,7 @@ type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 /** Lo que necesitan el Excel y el PDF: permisos, filtros, filas, opciones, metas y autor. */
 export async function datosExportacion(url: string): Promise<
   { ok: false; respuesta: Response } |
-  { ok: true; supabase: Cliente; f: FiltrosRecepcion; filas: Recepcion[]; anteriores: Recepcion[]; opciones: OpcionesFiltro; metas: Awaited<ReturnType<typeof cargarMetasRecepcion>>['metas']; autor: string; hoy: string; filtros: string }
+  { ok: true; supabase: Cliente; f: FiltrosRecepcion; filas: Recepcion[]; anteriores: Recepcion[]; opciones: OpcionesFiltro; metas: Awaited<ReturnType<typeof cargarMetasRecepcion>>['metas']; autor: string; hoy: string; filtros: string; empresa: string }
 > {
   const hoy = hoyBolivia();
   const sp = new URL(url).searchParams;
@@ -30,7 +31,7 @@ export async function datosExportacion(url: string): Promise<
     cargarConAnterior(supabase, f), opcionesFiltro(supabase, f), cargarMetasRecepcion(supabase), nombreUsuario(supabase),
   ]);
   if (error) return { ok: false, respuesta: new Response(`No se pudo leer: ${error}`, { status: 500 }) };
-  return { ok: true, supabase, f, filas, anteriores, opciones, metas, autor, hoy, filtros: textoFiltros(f, opciones) };
+  return { ok: true, supabase, f, filas, anteriores, opciones, metas, autor, hoy, filtros: textoFiltros(f, opciones), empresa: (await empresaPublica()).nombre_corto };
 }
 
 const r2 = (n: number | null) => (n == null ? null : Math.round(n * 100) / 100);
@@ -70,7 +71,7 @@ export function libroResumen(d: Extract<Awaited<ReturnType<typeof datosExportaci
   const soya = d.filas.filter((r) => r.tipo === 'soya');
   const t = totales(soya);
   const ad = resumenAditivos(d.filas);
-  const titulo = ['Industrias Reynales · Resumen de recepciones', d.filtros, `Emitido ${formatoHora(new Date().toISOString())} por ${d.autor} · cifras en kg`];
+  const titulo = [`${d.empresa} · Resumen de recepciones`, d.filtros, `Emitido ${formatoHora(new Date().toISOString())} por ${d.autor} · cifras en kg`];
   const filasResumen: (string | number | null)[][] = [
     ['Soya · camiones recibidos', t.recibidos], ['Soya · camiones rechazados', t.rechazados], ['Soya · aceptados con condición', t.condicion],
     ['Soya · neto físico (kg)', kg0(t.netoKg)], ['Soya · descuento (kg)', kg0(t.descuentoKg)], ['Soya · peso líquido (kg)', kg0(t.liquidoKg)],
@@ -97,7 +98,7 @@ export function libroResumen(d: Extract<Awaited<ReturnType<typeof datosExportaci
 
 /** Libro de Proveedores: ranking + Detalle. */
 export function libroProveedores(d: Extract<Awaited<ReturnType<typeof datosExportacion>>, { ok: true }>, base: Recepcion[]): Buffer {
-  const titulo = ['Industrias Reynales · Recepciones por proveedor', d.filtros, `Emitido ${formatoHora(new Date().toISOString())} por ${d.autor} · ranking por peso líquido · kg`];
+  const titulo = [`${d.empresa} · Recepciones por proveedor`, d.filtros, `Emitido ${formatoHora(new Date().toISOString())} por ${d.autor} · ranking por peso líquido · kg`];
   const ranking = porGrupo(base, 'proveedor');
   return libroXlsx([
     {
@@ -129,7 +130,7 @@ export function libroCalidad(d: Datos): Buffer {
   const t = totales(soya);
   const hum = humedadPorTramo(soya);
   const cr = condicionesYRechazos(soya);
-  const titulo = ['Industrias Reynales · Calidad y castigos (soya)', d.filtros, `Emitido ${formatoHora(new Date().toISOString())} por ${d.autor} · kg`];
+  const titulo = [`${d.empresa} · Calidad y castigos (soya)`, d.filtros, `Emitido ${formatoHora(new Date().toISOString())} por ${d.autor} · kg`];
   return libroXlsx([
     {
       nombre: 'Rubros', titulo, encabezado: ['Rubro', 'kg descontados', '% del descuento'], anchos: [30, 16, 16],
@@ -155,7 +156,7 @@ export function libroCalidad(d: Datos): Buffer {
 
 /** Libro de Tiempos y control: camiones con su tiempo en planta + registro de control. */
 export function libroTiempos(d: Datos): Buffer {
-  const titulo = ['Industrias Reynales · Tiempos y control de recepción', d.filtros, `Emitido ${formatoHora(new Date().toISOString())} por ${d.autor}`];
+  const titulo = [`${d.empresa} · Tiempos y control de recepción`, d.filtros, `Emitido ${formatoHora(new Date().toISOString())} por ${d.autor}`];
   const t = tiempos(d.filas);
   return libroXlsx([
     {

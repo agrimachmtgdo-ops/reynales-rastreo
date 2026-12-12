@@ -9406,3 +9406,9 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .formulario-cotizacion .vence-caja span, .formulario-cotizacion .vence-caja small { font-size: 12.5px; color: var(--gris); }
 .formulario-cotizacion .vence-caja strong { font-size: 20px; color: var(--tinta); }
 @media (max-width: 900px) { .formulario-cotizacion .pie-cotizacion { grid-template-columns: minmax(0, 1fr); } }
+
+/* Fase 0 B · Datos de la empresa: nombre en letras cuando la empresa no tiene logo, y su pantalla de Configuración. */
+.logo-texto { display: inline-block; font-family: var(--fuente-montserrat), sans-serif; font-weight: 700; font-size: 20px; color: #5A371B; line-height: 1.2; }
+.pagina-empresa { display: grid; gap: 16px; max-width: 900px; }
+.logo-empresa-actual { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.form-logo-empresa fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }

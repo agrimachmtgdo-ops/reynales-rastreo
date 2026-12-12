@@ -3,6 +3,7 @@ import { libroXlsx } from '@/lib/xlsx';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
 import { SELECT_RECEPCION, estadoRecepcion, type Recepcion } from '@/lib/recepciones';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ export async function GET(peticion: Request) {
   const filas = (data ?? []) as unknown as Recepcion[];
   const libro = libroXlsx([{
     nombre: 'Recepciones',
-    titulo: ['Industrias Reynales · Recepciones de soya y aditivos', `Desde ${desde.split('-').reverse().join('/')} · kg y %`],
+    titulo: [`${(await empresaPublica()).nombre_corto} · Recepciones de soya y aditivos`, `Desde ${desde.split('-').reverse().join('/')} · kg y %`],
     encabezado: ['Fecha', 'Tipo', 'Producto', 'Lote', 'Proveedor', 'Código', 'Zona', 'Placa', 'Guía', 'Ticket entrada', 'Ticket salida', 'Salida', 'Bruto', 'Tara', 'Neto físico', 'Humedad', 'Impurezas',
       'Dañado', 'Inmaduro', 'Partido', 'Dañado por calor', 'Otros colores', 'Enfermedades', 'Olor', 'Insectos vivos',
       'Desc. humedad %', 'Desc. impurezas %', 'Grado', 'Descuento comercial', 'Peso líquido', 'Decisión', 'Motivo de la decisión',

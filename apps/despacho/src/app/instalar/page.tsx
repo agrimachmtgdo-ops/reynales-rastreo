@@ -2,13 +2,18 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import QRCode from 'qrcode';
 import { obtenerEnlaceApp } from '@/lib/enlaceApp';
+import { LogoEmpresa } from '@/componentes/EmpresaContexto';
+import { empresaPublica } from '@/lib/empresa';
+import { tituloPagina } from '@/lib/empresaDatos';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Instalar la app de choferes · Industrias Reynales',
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: tituloPagina(await empresaPublica(), 'Instalar la app de choferes'),
+    robots: { index: false, follow: false },
+  };
+}
 
 const fecha = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/La_Paz' }) : null;
@@ -27,8 +32,7 @@ export default async function InstalarApp() {
   return (
     <main className="instalar">
       <div className="tarjeta instalar-tarjeta">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Industrias Reynales" width={610} height={194} className="instalar-logo" />
+        <LogoEmpresa width={610} height={194} className="instalar-logo" />
         <h1>App de rastreo para choferes</h1>
         <p className="instalar-intro">Solo para teléfonos Android. La app registra la ubicación del camión únicamente entre «Iniciar viaje» y «Entregado».</p>
 

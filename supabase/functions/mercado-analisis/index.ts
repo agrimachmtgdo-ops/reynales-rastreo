@@ -12,7 +12,7 @@
 // Salida (JSON): { ok, semana_hasta, id, modelo, tokens, prueba } o { ok: false, error }
 import Anthropic from 'npm:@anthropic-ai/sdk@1.17.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
-import { ESQUEMA, MODELO, mensajeUsuario, revisarAnalisis, SISTEMA, VERSION_ANALISIS } from './analisis.ts';
+import { ESQUEMA, MODELO, mensajeUsuario, revisarAnalisis, sistemaPara, VERSION_ANALISIS } from './analisis.ts';
 
 // deno-lint-ignore no-explicit-any
 type Cliente = any;
@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA } },
-      system: SISTEMA,
+      system: sistemaPara(await nombreEmpresa(supabase)),
       messages: [{ role: 'user', content: mensajeUsuario(resumen) }],
     // deno-lint-ignore no-explicit-any
     } as any);
@@ -111,4 +111,10 @@ function mensaje(e: unknown) {
 
 function json(cuerpo: unknown, estado = 200) {
   return new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
+}
+
+/** Nombre corto de la empresa (tabla empresa, Fase 0 B). Si no se puede leer, las instrucciones dicen «la empresa». */
+async function nombreEmpresa(supabase: Cliente): Promise<string | null> {
+  const { data } = await supabase.from('empresa').select('nombre_corto').maybeSingle();
+  return typeof data?.nombre_corto === 'string' ? data.nombre_corto : null;
 }

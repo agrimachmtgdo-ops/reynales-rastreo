@@ -2,7 +2,7 @@ import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { nombreMotivo, TIPOS_MOVIMIENTO } from '@/lib/lotesProducidos';
 import { cantidadSinSigno, ingresosEgresos, detalleMovimiento, esAjuste, esCorreccion, kgTexto, type FilaKardex, type ResumenLoteKardex, type TotalesKardex } from '@/lib/kardexLotes';
-import { LOGO_PNG } from './logo';
+import { marcaPdf } from './marca';
 
 /** L2 · Kardex de lotes en PDF carta apaisado: filtros, totales, resumen por lote y movimientos. */
 
@@ -48,6 +48,7 @@ type Col = { t: string; w?: number; der?: boolean };
 const est = (c: Col) => [c.w ? { width: c.w } : { flex: 1 }, c.der ? s.der : {}];
 
 export async function pdfKardex(e: EncabezadoKardex, filas: FilaKardex[], tot: TotalesKardex, resumen: ResumenLoteKardex[]): Promise<Buffer> {
+  const m = await marcaPdf();
   const colsMov: Col[] = [{ t: 'Fecha', w: 58 }, { t: 'Lote', w: 66 }, { t: 'Producto / calibre', w: 88 }, { t: 'Movimiento', w: 76 },
     { t: 'Ingreso', w: 56, der: true }, { t: 'Egreso', w: 56, der: true }, { t: 'Saldo del lote', w: 62, der: true }, { t: 'Detalle / motivo' }, { t: 'Registró', w: 64 }];
   const ie = ingresosEgresos(filas.map((x) => x.m));
@@ -59,10 +60,10 @@ export async function pdfKardex(e: EncabezadoKardex, filas: FilaKardex[], tot: T
       <Page size="LETTER" orientation="landscape" style={s.pagina}>
         <View style={s.cabeza} fixed>
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
-          <Image style={s.logo} src={LOGO_PNG} />
+          {m.logo ? <Image style={s.logo} src={m.logo} /> : null}
           <View style={s.titulo}>
             <Text style={s.h1}>Kardex de lotes</Text>
-            <Text style={s.sub}>Industrias Reynales · movimientos de lotes · cifras en kg</Text>
+            <Text style={s.sub}>{m.nombre} · movimientos de lotes · cifras en kg</Text>
           </View>
         </View>
         <Text style={s.filtros}>{e.filtros} · Emitido {e.emitido} por {e.autor}</Text>

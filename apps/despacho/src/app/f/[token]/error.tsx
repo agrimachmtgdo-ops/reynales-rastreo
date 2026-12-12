@@ -1,5 +1,6 @@
 'use client';
 import { useEffect } from 'react';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 /**
  * Pantalla para el cliente cuando la página de firma del contrato no se pudo cargar.
@@ -13,7 +14,7 @@ export default function ErrorFirma({ error, reset }: { error: Error & { digest?:
   return (
     <main className="firmar-contrato">
       <header className="cabeza-firma">
-        <span>Industrias Reynales</span>
+        <span><NombreEmpresa /></span>
         <h1>Contrato</h1>
       </header>
       <section className="paso-firma" role="alert">

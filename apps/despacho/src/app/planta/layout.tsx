@@ -4,8 +4,12 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import MarcoPanel from '@/componentes/MarcoPanel';
 import ColaPlanta from './ColaPlanta';
+import { empresaPublica } from '@/lib/empresa';
+import { tituloPagina } from '@/lib/empresaDatos';
 
-export const metadata: Metadata = { title: 'Turnos · Industrias Reynales' };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: tituloPagina(await empresaPublica(), 'Turnos') };
+}
 
 /**
  * Registro de turnos de cada línea, dentro del panel (diseño Subframe «Registro de turnos - v2»):

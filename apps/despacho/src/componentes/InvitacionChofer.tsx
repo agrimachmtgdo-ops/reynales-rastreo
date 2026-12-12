@@ -4,6 +4,7 @@ import Link from 'next/link';
 import QRCode from 'qrcode';
 import { useConfirmar } from './Confirmar';
 import { enlaceWhatsApp, formatoHora } from '@/lib/tipos';
+import { useEmpresa } from '@/componentes/EmpresaContexto';
 
 interface Props {
   nombreChofer: string;
@@ -23,6 +24,7 @@ const enlaceQr = (codigo: string) => QRCode.toDataURL(`reynaleschofer://activar?
  * y prepara el mensaje de WhatsApp para el chofer.
  */
 export default function InvitacionChofer({ nombreChofer, telefonoChofer, codigoMision, generar, vigente, sinWhatsapp }: Props) {
+  const empresa = useEmpresa();
   const [codigo, setCodigo] = useState<string | null>(vigente?.codigo ?? null);
   const [vence, setVence] = useState<string | null>(vigente?.vence_en ?? null);
   const [activadaEn, setActivadaEn] = useState<string | null>(vigente?.usado_en ?? null);
@@ -64,7 +66,7 @@ export default function InvitacionChofer({ nombreChofer, telefonoChofer, codigoM
   useEffect(() => setEnlaceApp(`${window.location.origin}/instalar`), []);
   const mensaje = codigo
     ? [
-        `Hola ${nombreChofer}, le saluda despacho de Industrias Reynales.`,
+        `Hola ${nombreChofer}, le saluda despacho de ${empresa.nombre_corto}.`,
         `Para la misión ${codigoMision}:`,
         enlaceApp
           ? `1) Instale la app de rastreo desde esta página (botón verde «Descargar la app»): ${enlaceApp}`

@@ -3,6 +3,7 @@ import InstalarApp from '@/componentes/InstalarApp';
 import BuscadorPantallas, { BotonBuscar } from '@/componentes/BuscadorPantallas';
 import { nombrePerfiles } from '@/lib/perfiles';
 import type { Permisos } from '@/lib/perfiles';
+import { LogoEmpresa } from '@/componentes/EmpresaContexto';
 
 /** Iniciales para el círculo del usuario (máximo dos letras). */
 function iniciales(nombre: string) {
@@ -46,8 +47,7 @@ export default function MarcoPanel({ nombre, permisos, arriba, children }: {
       {/* Primer elemento con Tab: salta el menú (hasta 25 enlaces) y va directo a la página. */}
       <a href="#contenido" className="saltar-contenido">Saltar al contenido</a>
       <aside className="barra-lateral">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="logo-lateral" src="/logo.png" alt="Industrias Reynales" />
+        <LogoEmpresa className="logo-lateral" />
         <BotonBuscar />
         <Navegacion permisos={permisos} />
         <div className="pie-lateral">

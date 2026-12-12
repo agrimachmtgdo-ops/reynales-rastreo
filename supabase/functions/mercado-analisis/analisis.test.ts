@@ -1,6 +1,6 @@
 // Pruebas del análisis: node --experimental-strip-types supabase/functions/mercado-analisis/analisis.test.ts
 import { strict as assert } from 'node:assert';
-import { cifrasCitadas, ESQUEMA, mensajeUsuario, MODELO, revisarAnalisis, SISTEMA, VERSION_ANALISIS } from './analisis.ts';
+import { cifrasCitadas, ESQUEMA, mensajeUsuario, MODELO, revisarAnalisis, SISTEMA, sistemaPara, VERSION_ANALISIS } from './analisis.ts';
 
 const resumen = {
   hasta: '2026-11-28', ventana_desde: '2026-11-02', version: 2,
@@ -96,3 +96,8 @@ assert.equal(MODELO, 'claude-opus-5-5');
 assert.equal(VERSION_ANALISIS, 2);
 
 console.log('✔ análisis de mercado: todas las pruebas pasaron');
+
+// Fase 0 B: el nombre de la empresa sale de la tabla empresa, no está fijo en las instrucciones.
+assert.ok(!SISTEMA.includes('Reynales'), 'las instrucciones no traen el nombre fijo');
+assert.ok(sistemaPara('Industrias Reynales').includes('Eres analista de mercado de Industrias Reynales'), 'pone el nombre de la base');
+assert.ok(sistemaPara('  ').includes('Eres analista de mercado de la empresa') && !sistemaPara(null).includes('{{empresa}}'), 'sin nombre: «la empresa»');

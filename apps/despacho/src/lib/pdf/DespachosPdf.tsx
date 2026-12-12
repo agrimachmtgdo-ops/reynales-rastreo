@@ -1,7 +1,7 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { agrupar, camiones, camionesFaltantes, diaMes, entero, horaMin, nombreEstado, nombrePais, t1, t2, textoPresentacion, type FilaDespacho, type FiltrosDespacho, type Totales } from '@/lib/despachos';
-import { LOGO_PNG } from './logo';
+import { marcaPdf } from './marca';
 
 /** PDF carta (horizontal) de Despachos de planta: logo, filtros, fecha y hora de emisión, autor, cifras, resumen y detalle. Sin costos. */
 
@@ -65,6 +65,7 @@ function filasDe(x: FilaDespacho): { celdas: string[]; gris: boolean }[] {
 }
 
 export async function pdfDespachos(d: { f: FiltrosDespacho; filas: FilaDespacho[]; t: Totales; programado: number; filtros: string; autor: string; emitido: string }): Promise<Buffer> {
+  const m = await marcaPdf();
   const { t } = d;
   const faltan = camionesFaltantes(t.toneladas, d.programado);
   const revisar = d.filas.filter((x) => x.revisar.length);
@@ -73,10 +74,10 @@ export async function pdfDespachos(d: { f: FiltrosDespacho; filas: FilaDespacho[
       <Page size="LETTER" orientation="landscape" style={s.pagina}>
         <View style={s.cabeza} fixed>
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
-          <Image style={s.logo} src={LOGO_PNG} />
+          {m.logo ? <Image style={s.logo} src={m.logo} /> : null}
           <View>
             <Text style={s.h1}>Despachos de planta</Text>
-            <Text style={s.sub}>Industrias Reynales · camiones que salieron de planta · toneladas de balanza</Text>
+            <Text style={s.sub}>{m.nombre} · camiones que salieron de planta · toneladas de balanza</Text>
           </View>
         </View>
         <Text style={s.filtros}>{d.filtros} · Emitido {d.emitido} por {d.autor}</Text>

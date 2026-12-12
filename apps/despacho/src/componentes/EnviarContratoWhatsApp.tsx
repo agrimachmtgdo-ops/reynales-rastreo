@@ -3,6 +3,7 @@ import FormularioAccion from './FormularioAccion';
 import type { ResultadoFormulario as Resultado } from './errorCampo';
 import type { ContactoWhatsApp } from './EnviarProformaWhatsApp';
 import { ListaContactosWa, useElegido } from './destinatarioWa';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 /** Quien viene marcado en el contrato: quien aceptó la proforma por WhatsApp. Si no se sabe, nadie. */
 export const marcadoContrato = (contactos: ContactoWhatsApp[]) => contactos.find((k) => k.acepto) ?? null;
@@ -53,7 +54,7 @@ export default function EnviarContratoWhatsApp({ accion, contactos, cliente, num
           <div className="fondo-chat-wa">
             <div className="burbuja-wa">
               <div className="adjunto-wa"><b>PDF</b><span>{archivo}</span></div>
-              <p>Estimado(a) {c.nombre}:<br />Le enviamos el contrato N.º {numero} de Industrias Reynales, ya firmado por nuestra parte.</p>
+              <p>Estimado(a) {c.nombre}:<br />Le enviamos el contrato N.º {numero} de <NombreEmpresa />, ya firmado por nuestra parte.</p>
               <p>Para firmarlo desde su celular, pulse «Revisar y firmar» (enlace personal de un solo uso, vence el {vence}).</p>
             </div>
             <span className="boton-chat-wa">Revisar y firmar</span>

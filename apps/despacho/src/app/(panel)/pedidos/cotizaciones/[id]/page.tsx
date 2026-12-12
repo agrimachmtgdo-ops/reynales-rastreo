@@ -33,6 +33,7 @@ import {
   anularContrato, anularCotizacion, aprobarCotizacion, autorizarCotizacion, confirmarFotoContrato, emitirCotizacion, enviarContratoWhatsApp, enviarProformaWhatsApp,
   firmarContrato, generarContrato, generarPedidoCotizacion, guardarCopiaContrato, nuevaVersionCotizacion, perderCotizacion, registrarAnticipo, registrarDocumentoCotizacion,
 } from '../acciones';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 export const dynamic = 'force-dynamic';
 
@@ -695,7 +696,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
             yoFirmante ? (
               <section className="tarjeta acciones-cot firmar-representante">
                 <h2>Firmar como representante</h2>
-                <p className="ayuda">Firma por Industrias Reynales: {yoFirmante.nombre}, {yoFirmante.cargo} ({yoFirmante.rol}).</p>
+                <p className="ayuda">Firma por <NombreEmpresa />: {yoFirmante.nombre}, {yoFirmante.cargo} ({yoFirmante.rol}).</p>
                 {!yoFirmante.tiene_firma || !yoFirmante.tiene_pin ? (
                   <p className="clave-aviso">Antes de firmar, {!yoFirmante.tiene_firma ? 'cargue la imagen de su firma' : ''}{!yoFirmante.tiene_firma && !yoFirmante.tiene_pin ? ' y ' : ''}{!yoFirmante.tiene_pin ? 'defina su PIN' : ''} en <Link href="/pedidos/cotizaciones/firmantes">Firmantes</Link>.</p>
                 ) : yoFirmante.pin_seis === false ? (

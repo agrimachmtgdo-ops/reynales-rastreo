@@ -1,13 +1,18 @@
 import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
+import { LogoEmpresa, NombreEmpresa } from '@/componentes/EmpresaContexto';
+import { empresaPublica } from '@/lib/empresa';
+import { tituloPagina } from '@/lib/empresaDatos';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Verificación de contrato · Industrias Reynales',
-  robots: { index: false, follow: false },
-  referrer: 'no-referrer',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: tituloPagina(await empresaPublica(), 'Verificación de contrato'),
+    robots: { index: false, follow: false },
+    referrer: 'no-referrer',
+  };
+}
 
 interface Verificacion {
   numero: string;
@@ -43,19 +48,18 @@ export default async function VerificarContrato({ params }: { params: Promise<{ 
   return (
     <main className="instalar">
       <div className="tarjeta instalar-tarjeta verificar-contrato">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Industrias Reynales" width={610} height={194} className="instalar-logo" />
+        <LogoEmpresa width={610} height={194} className="instalar-logo" />
         {!v ? (
           <>
             <h1>Contrato no encontrado</h1>
-            <p className="alerta">El código {valido ? codigo.toUpperCase() : ''} no corresponde a ningún contrato de Industrias Reynales. Revise que el QR o el enlace estén completos.</p>
+            <p className="alerta">El código {valido ? codigo.toUpperCase() : ''} no corresponde a ningún contrato de <NombreEmpresa />. Revise que el QR o el enlace estén completos.</p>
           </>
         ) : (
           <>
             <h1>Contrato N.º {v.numero}</h1>
             {v.estado === 'anulado'
               ? <p className="alerta">Este contrato fue ANULADO el {hora(v.anulado_en!)}. No tiene validez.</p>
-              : <p className="verificado-contrato">✓ Contrato registrado por Industrias Reynales</p>}
+              : <p className="verificado-contrato">✓ Contrato registrado por <NombreEmpresa /></p>}
             <dl className="datos-verificacion">
               <dt>Emitido</dt><dd>{hora(v.generado_en)}</dd>
               <dt>Vendedor</dt><dd>{v.vendedor}</dd>

@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import BotonImprimir from '@/componentes/BotonImprimir';
+import { empresaPublica } from '@/lib/empresa';
+import { LogoEmpresa, NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +23,7 @@ const FILAS_CHOFERES = 6;
 export default async function HojaPolitica({ searchParams }: { searchParams: Promise<{ version?: string }> }) {
   const { version } = await searchParams;
   const supabase = await crearClienteServidor();
+  const empresa = await empresaPublica();
   const { data, error } = await supabase.rpc('politicas_panel');
   const versiones = (data ?? []) as Version[];
   const pol = versiones.find((v) => v.version === version) ?? versiones.find((v) => v.vigente);
@@ -45,11 +48,10 @@ export default async function HojaPolitica({ searchParams }: { searchParams: Pro
       )}
 
       <div className="reporte-mes-cabeza" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Industrias Reynales" style={{ height: 48 }} />
+        <LogoEmpresa style={{ height: 48 }} />
         <div>
           <h1 style={{ margin: 0, fontSize: 20 }}>Conformidad con la política de rastreo</h1>
-          <p className="ayuda" style={{ margin: '2px 0 0' }}>Industrias Reynales · versión {pol.version}</p>
+          <p className="ayuda" style={{ margin: '2px 0 0' }}><NombreEmpresa /> · versión {pol.version}</p>
         </div>
       </div>
 
@@ -65,7 +67,7 @@ export default async function HojaPolitica({ searchParams }: { searchParams: Pro
       </table>
 
       <p>
-        La empresa transportista declara que conoce la política de rastreo de Industrias Reynales transcrita abajo, que la explicó a sus
+        La empresa transportista declara que conoce la política de rastreo de <NombreEmpresa /> transcrita abajo, que la explicó a sus
         choferes y que cada chofer la aceptará en la app «Reynales Chofer» antes de cada viaje. Sabe que la app registra datos solo entre
         «Iniciar viaje» y «Entregado», y que el chofer puede pedir ver, corregir o borrar sus datos escribiendo al coordinador de despacho.
       </p>
@@ -89,7 +91,7 @@ export default async function HojaPolitica({ searchParams }: { searchParams: Pro
       </table>
 
       <div style={{ display: 'flex', gap: 40, margin: '28px 0 18px', flexWrap: 'wrap' }}>
-        {['Firma y sello de la empresa transportista', 'Por Industrias Reynales'].map((f) => (
+        {['Firma y sello de la empresa transportista', `Por ${empresa.nombre_corto}`].map((f) => (
           <div key={f} style={{ flex: '1 1 220px' }}>
             <div style={{ borderBottom: '1px solid #333', height: 44 }} />
             <p className="ayuda" style={{ margin: '4px 0 0' }}>{f}</p>

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { empresaPublica } from '@/lib/empresa';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { formatoFecha } from '@/lib/pedidos';
 import { hoyLaPaz } from '@/lib/cotizaciones';
@@ -13,7 +14,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 const CAMPOS: [string, string, string][] = [
-  ['razon_social', 'Razón social', 'Industrias Reynales'], ['titular', 'Titular (propietario)', ''], ['nit', 'NIT', ''], ['matricula', 'Matrícula de comercio', ''],
+  ['razon_social', 'Razón social', ''], ['titular', 'Titular (propietario)', ''], ['nit', 'NIT', ''], ['matricula', 'Matrícula de comercio', ''],
   ['direccion', 'Dirección', ''], ['ciudad', 'Ciudad', 'Yacuiba, Tarija'], ['pais', 'País', 'Bolivia'], ['telefono', 'Teléfono', ''], ['correo', 'Correo', ''],
   ['banco', 'Banco', ''], ['banco_direccion', 'Dirección del banco', ''], ['tipo_cuenta', 'Tipo de cuenta', 'Cuenta corriente'], ['cuenta', 'Cuenta en USD', ''],
   ['swift', 'Código SWIFT', ''], ['banco_intermediario', 'Banco intermediario', ''], ['swift_intermediario', 'SWIFT del intermediario', ''],
@@ -27,6 +28,7 @@ const aTexto = (n: number | null | undefined) => (n == null ? '' : String(n).rep
 /** Configuración comercial (solo el administrador; gerencia la ve): datos que salen en las proformas. Los precios están en /precios. */
 export default async function PaginaConfiguracionComercial() {
   const supabase = await crearClienteServidor();
+  const empresa = await empresaPublica();
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.autorizaPrecios) {
     return <section className="tarjeta"><h1>Configuración comercial</h1><p>Solo el administrador o gerencia la ven.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
@@ -73,7 +75,7 @@ export default async function PaginaConfiguracionComercial() {
             <fieldset disabled={!admin} className="rejilla rejilla-2">
               {CAMPOS.map(([k, nombre, ejemplo]) => (
                 <label key={k}>{nombre}{k === 'razon_social' && <Req />}
-                  <input name={k} defaultValue={e[k] ?? ''} placeholder={ejemplo ? `Ej. ${ejemplo}` : undefined} maxLength={k === 'documentos_entrega' ? 300 : 160} required={k === 'razon_social'} />
+                  <input name={k} defaultValue={e[k] ?? ''} placeholder={k === 'razon_social' ? `Ej. ${empresa.razon_social}` : ejemplo ? `Ej. ${ejemplo}` : undefined} maxLength={k === 'documentos_entrega' ? 300 : 160} required={k === 'razon_social'} />
                 </label>
               ))}
             </fieldset>

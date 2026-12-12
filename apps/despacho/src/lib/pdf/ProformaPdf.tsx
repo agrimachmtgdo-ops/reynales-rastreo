@@ -4,7 +4,7 @@ import { nandina } from '@/componentes/HojaFicha';
 import { especificacion, porGrupo, type FichaEspecificacion } from '@/lib/fichas';
 import { fichasDeLineas } from '@/lib/cotizacionesImpresion';
 import { contenidoProforma, type DatosProforma, type FilaDatos } from '@/lib/proformaContenido';
-import { LOGO_PNG } from './logo';
+import { marcaPdf, type MarcaPdf } from './marca';
 
 /**
  * W4a · PDF de la proforma (formato Reynales) con la ficha técnica de cada producto como anexo.
@@ -118,13 +118,13 @@ function TablaDatos({ titulo, filas, verde = false }: { titulo: string; filas: F
 }
 
 /** I8 · Proforma en una sola hoja carta, según la referencia 143/26 (mismo contenido que la página imprimible). */
-function HojaProforma({ datos }: { datos: DatosProforma }) {
+function HojaProforma({ datos, m }: { datos: DatosProforma; m: MarcaPdf }) {
   const k = contenidoProforma(datos);
   return (
     <Page size="LETTER" style={[s.pagina, s.paginaProforma]}>
       <View style={s.cabezaProforma}>
         {/* eslint-disable-next-line jsx-a11y/alt-text */}
-        <Image src={LOGO_PNG} style={s.logo} />
+        {m.logo ? <Image src={m.logo} style={s.logo} /> : null}
         <View style={s.tituloProforma}>
           <Text style={s.h1Proforma}>{k.titulo}</Text>
           <Text style={s.subGris}>SIN DERECHO A CRÉDITO FISCAL</Text>
@@ -207,8 +207,8 @@ function HojaProforma({ datos }: { datos: DatosProforma }) {
   );
 }
 
-function HojaFichaPdf({ ficha, producto, exportador: e, anexoDe }: {
-  ficha: FichaEspecificacion; producto: { nombre: string; partida_arancelaria: string | null }; exportador: Record<string, string>; anexoDe: string | null;
+function HojaFichaPdf({ ficha, producto, exportador: e, anexoDe, m }: {
+  ficha: FichaEspecificacion; producto: { nombre: string; partida_arancelaria: string | null }; exportador: Record<string, string>; anexoDe: string | null; m: MarcaPdf;
 }) {
   const [primero, ...resto] = porGrupo(ficha.parametros);
   const calidad = producto.nombre.match(/C-?\d$/i)?.[0];
@@ -216,7 +216,7 @@ function HojaFichaPdf({ ficha, producto, exportador: e, anexoDe }: {
     <Page size="LETTER" style={s.pagina}>
       <View style={s.cabeza} fixed>
         {/* eslint-disable-next-line jsx-a11y/alt-text */}
-        <Image src={LOGO_PNG} style={s.logo} />
+        {m.logo ? <Image src={m.logo} style={s.logo} /> : null}
         <View style={s.titulo}>
           <Text style={s.h1}>FICHA TÉCNICA DE PRODUCTO</Text>
           <Text style={s.subVerde}>{calidad ? `${producto.nombre.replace(/\s*C-?\d$/i, '')} · Calidad ${calidad.toUpperCase()}` : producto.nombre}</Text>
@@ -236,7 +236,7 @@ function HojaFichaPdf({ ficha, producto, exportador: e, anexoDe }: {
         </View>
         <View style={s.columna}>
           <Text style={s.rotulo}>ORIGEN Y FABRICANTE</Text>
-          <Text>{e.razon_social ?? 'Industrias Reynales'}{e.nit ? ` · NIT ${e.nit}` : ''}</Text>
+          <Text>{e.razon_social || m.razonSocial}{e.nit ? ` · NIT ${e.nit}` : ''}</Text>
           <Text>Planta de {e.lugar_emision ?? 'Yacuiba'}{e.ciudad ? `, ${e.ciudad.split(',').slice(1).join(',').trim() || e.ciudad}` : ''}, {e.pais ?? 'Bolivia'}</Text>
           {ficha.norma ? <Text>Referencia normativa: {ficha.norma}</Text> : null}
         </View>
@@ -286,13 +286,13 @@ function HojaFichaPdf({ ficha, producto, exportador: e, anexoDe }: {
       ) : null}
 
       <View style={s.firmas} wrap={false}>
-        <View style={s.firma}><Text style={s.fuerte}>Elaborado: Control de calidad</Text><Text style={s.firmaCargo}>{e.razon_social ?? 'Industrias Reynales'}</Text></View>
+        <View style={s.firma}><Text style={s.fuerte}>Elaborado: Control de calidad</Text><Text style={s.firmaCargo}>{e.razon_social || m.razonSocial}</Text></View>
         <View style={s.firma}><Text style={s.fuerte}>Aprobado: {e.firmante ?? ''}</Text><Text style={s.firmaCargo}>{e.cargo ?? ''}</Text></View>
       </View>
 
       <View style={s.pie} fixed>
         <Text>{ficha.codigo} · versión {ficha.version}</Text>
-        <Text>{anexoDe ? `Anexo de la proforma N.º ${anexoDe}` : (e.razon_social ?? 'Industrias Reynales')}</Text>
+        <Text>{anexoDe ? `Anexo de la proforma N.º ${anexoDe}` : (e.razon_social || m.razonSocial)}</Text>
         <Text render={({ pageNumber, totalPages }) => `Hoja ${pageNumber} de ${totalPages}`} />
       </View>
     </Page>
@@ -304,10 +304,11 @@ export async function pdfProforma(datos: DatosProforma): Promise<Buffer> {
   const { c, lineas, exportador } = datos;
   if (!c.emitida_en) throw new Error('La cotización todavía no se emitió.');
   const { anexoDe } = contenidoProforma(datos);
+  const m = await marcaPdf();
   return renderToBuffer(
-    <Document title={`Proforma ${anexoDe ?? ''} · ${c.cliente?.razon_social ?? ''}`} author={exportador.razon_social || 'Industrias Reynales'} creator="Panel Reynales" producer="Panel Reynales" language="es">
-      <HojaProforma datos={datos} />
-      {fichasDeLineas(lineas).map((a) => <HojaFichaPdf key={a.ficha.id} ficha={a.ficha} producto={a.producto} exportador={exportador} anexoDe={anexoDe} />)}
+    <Document title={`Proforma ${anexoDe ?? ''} · ${c.cliente?.razon_social ?? ''}`} author={exportador.razon_social || m.razonSocial} creator="Panel Reynales" producer="Panel Reynales" language="es">
+      <HojaProforma datos={datos} m={m} />
+      {fichasDeLineas(lineas).map((a) => <HojaFichaPdf key={a.ficha.id} ficha={a.ficha} producto={a.producto} exportador={exportador} anexoDe={anexoDe} m={m} />)}
     </Document>,
   );
 }

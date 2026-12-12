@@ -209,7 +209,7 @@ Deno.serve(async (req) => {
     const g = data as { estado: string; enlace?: string; codigo?: string; telefono?: string; conversacion?: string; numero?: string;
       ventana_abierta?: boolean; plantilla?: string };
     if (g.estado !== 'ok' || !g.codigo || !g.telefono || !g.enlace) return json({ estado: g.estado });
-    const texto = `Su código para firmar el contrato N.º ${g.numero} de Industrias Reynales es ${g.codigo}. Vence en 10 minutos. No lo comparta con nadie.`;
+    const texto = `Su código para firmar el contrato N.º ${g.numero} de ${await nombreEmpresa(servicio)} es ${g.codigo}. Vence en 10 minutos. No lo comparta con nadie.`;
     let r: { id?: string; error?: string; estado: number };
     let plantillaUsada: string | null = null;
     if (g.ventana_abierta) {
@@ -284,7 +284,8 @@ Deno.serve(async (req) => {
       : '';
     // Las variables de una plantilla no admiten saltos de línea: el detalle va en una sola línea.
     const entregaLinea = entrega.split('\n').join(' · ').slice(0, 700);
-    const texto = `Estimado(a) ${d.contacto}:\nLe enviamos la proforma N.º ${d.codigo} de Industrias Reynales por ${d.total}, válida hasta el ${d.vence}.\n\n`
+    const empresa = await nombreEmpresa(servicio);
+    const texto = `Estimado(a) ${d.contacto}:\nLe enviamos la proforma N.º ${d.codigo} de ${empresa} por ${d.total}, válida hasta el ${d.vence}.\n\n`
       + (entrega ? `${entrega}\n\n` : '')
       + 'Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».';
     let r: { id?: string; error?: string; estado: number };
@@ -299,7 +300,7 @@ Deno.serve(async (req) => {
           type: 'button',
           header: { type: 'document', document: documento },
           body: { text: texto },
-          footer: { text: 'Industrias Reynales' },
+          footer: { text: empresa.slice(0, 60) },
           action: { buttons: [
             { type: 'reply', reply: { id: 'acepto', title: 'Acepto la proforma' } },
             { type: 'reply', reply: { id: 'consulta', title: 'Tengo una consulta' } },
@@ -356,7 +357,8 @@ Deno.serve(async (req) => {
       numero: string; cliente: string; archivo: string; vence: string; panel: string; plantilla: string };
     const enlace = `${d.panel}/f/${d.token}`;
     const documento = { link: `${enlace}/pdf`, filename: d.archivo };
-    const texto = `Estimado(a) ${d.contacto}:\nLe enviamos el contrato N.º ${d.numero} de Industrias Reynales, ya firmado por nuestra parte.\n\n`
+    const empresa = await nombreEmpresa(servicio);
+    const texto = `Estimado(a) ${d.contacto}:\nLe enviamos el contrato N.º ${d.numero} de ${empresa}, ya firmado por nuestra parte.\n\n`
       + `Para firmarlo desde su celular, pulse «Revisar y firmar» (enlace personal de un solo uso, vence el ${d.vence}).\n`
       + 'Si prefiere papel, imprímalo, fírmelo y envíenos la foto por este chat.';
     let r: { id?: string; error?: string; estado: number };
@@ -371,7 +373,7 @@ Deno.serve(async (req) => {
           type: 'cta_url',
           header: { type: 'document', document: documento },
           body: { text: texto },
-          footer: { text: 'Industrias Reynales' },
+          footer: { text: empresa.slice(0, 60) },
           action: { name: 'cta_url', parameters: { display_text: 'Revisar y firmar', url: enlace } },
         },
       });
@@ -462,3 +464,11 @@ Deno.serve(async (req) => {
 
   return fallo('Acción no reconocida.');
 });
+
+/** Nombre corto de la empresa (tabla empresa, Fase 0 B). Si no se puede leer: «nuestra empresa». */
+// deno-lint-ignore no-explicit-any
+async function nombreEmpresa(servicio: any): Promise<string> {
+  const { data } = await servicio.from('empresa').select('nombre_corto').maybeSingle();
+  const nombre = typeof data?.nombre_corto === 'string' ? data.nombre_corto.trim() : '';
+  return nombre || 'nuestra empresa';
+}
