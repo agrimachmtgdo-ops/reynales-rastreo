@@ -20,7 +20,7 @@ import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, 
 import { nombreArchivoProforma } from '@/lib/proformaArchivo';
 import { esReglaMaritima } from '@/lib/incoterms';
 import {
-  avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MENSAJE_SIN_TC, MOTIVOS_PERDIDA, nombreMotivoPerdida, revisarPiso, type Cotizacion, type RequisitosPedido,
+  avisosCotizacion, codigoCotizacion, validezCortada, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MENSAJE_SIN_TC, MOTIVOS_PERDIDA, nombreMotivoPerdida, revisarPiso, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
 import { cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
 import { huellaCorta, nombreArchivoContrato, type Contrato, type EventoContrato } from '@/lib/contrato';
@@ -268,7 +268,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
             <ol className="linea-fechas-cot">
               <li className={c.emitida_en ? 'hecho' : undefined}><span>Emitida</span><strong>{c.emitida_en ? formatoFecha(diaLaPaz(c.emitida_en)) : 'Sin emitir'}</strong></li>
               <li className={c.vence_el ? 'hecho' : undefined}><span>Válida hasta</span><strong>{c.vence_el ? formatoFecha(c.vence_el) : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}`}</strong>
-                {!c.vence_el && <small>sin pasar el fin del despacho</small>}</li>
+                {!c.vence_el ? <small>sin pasar el fin del despacho</small> : validezCortada(c) && <small>fin del plazo de despacho</small>}</li>
               <li className={c.aprobada_en ? 'hecho' : undefined}><span>Aprobada por el cliente</span><strong>{c.aprobada_en ? formatoHora(c.aprobada_en) : '—'}</strong>
                 {c.aprobada_en && c.aprobada_registrada_en && diaLaPaz(c.aprobada_registrada_en) !== diaLaPaz(c.aprobada_en) && <small>registrada el {formatoHora(c.aprobada_registrada_en)}</small>}</li>
               <li><span>Despacho</span><strong>{c.despacho_desde ? `${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `hasta el ${formatoFecha(c.despacho_hasta)}`}</strong></li>
@@ -323,7 +323,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               <div><dt>Medio de pago</dt><dd>{nombreMedio(c.medio_pago)}</dd></div>
               <div><dt>Seguro</dt><dd>{nombreSeguro(c.seguro)}</dd></div>
               <div><dt>Recargo por retraso</dt><dd>{c.recargo_pct_semana != null ? `${Number(c.recargo_pct_semana).toLocaleString('es-BO')} % por semana, tope ${Number(c.recargo_tope_pct ?? 0).toLocaleString('es-BO')} %` : '—'}</dd></div>
-              <div><dt>Validez</dt><dd>{c.vence_el ? `Vence el ${formatoFecha(c.vence_el)}` : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'} desde que se emita`}</dd></div>
+              <div><dt>Validez</dt><dd>{c.vence_el ? `Vence el ${formatoFecha(c.vence_el)}${validezCortada(c) ? ' (fin del plazo de despacho)' : ''}` : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'} desde que se emita`}</dd></div>
               <div><dt>Comercial</dt><dd>{c.comercial_id ? comerciales.get(c.comercial_id) ?? '—' : '—'}</dd></div>
               {c.proximo_seguimiento && <div><dt>Próximo seguimiento</dt><dd>{formatoHora(c.proximo_seguimiento)}</dd></div>}
               {c.nota_interna && <div><dt>Nota interna</dt><dd>{c.nota_interna}</dd></div>}

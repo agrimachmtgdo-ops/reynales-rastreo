@@ -2,7 +2,7 @@ import { documentoConNumero } from '@/lib/paises';
 import { nandina } from '@/componentes/HojaFicha';
 import { formatoFecha } from '@/lib/pedidos';
 import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
-import { codigoCotizacion } from '@/lib/cotizaciones';
+import { codigoCotizacion, validezCortada } from '@/lib/cotizaciones';
 import { fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas, type cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
 import { cantidadSacos, cargaCorta, documentosEntrega, esReglaMaritima, lugarCompleto, recogeElComprador, textoEmbarquesParciales, textoLugarCarga, textoRiesgo, textoSeguro, textoTolerancia } from '@/lib/incoterms';
 
@@ -101,7 +101,10 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
     : `Según ${anexos.length === 1 ? 'ficha técnica adjunta' : 'fichas técnicas adjuntas'} ${anexos.map((a) => `${a.ficha.codigo}, versión ${a.ficha.version}`).join('; ')}.`
       + (sinFicha.length > 0 ? ` ${sinFicha.map(nombreLinea).join(', ')}: según especificación acordada entre las partes.` : '');
   const plazo = c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`;
-  const validez = c.vence_el ? `Hasta el ${formatoFecha(c.vence_el)}` : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'} desde su emisión`;
+  // O3 · Si el fin del plazo de despacho cortó la validez, se dice así (no «N días hábiles»).
+  const cortada = validezCortada(c);
+  const validez = c.vence_el ? `Hasta el ${formatoFecha(c.vence_el)}${cortada ? ' (fin del plazo de despacho)' : ''}`
+    : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'} desde su emisión`;
 
   // Pares de datos cortos en una fila; los textos largos ocupan la fila entera (como la referencia 143/26).
   const pares = (datos: Dato[]): FilaDatos[] => {
@@ -147,7 +150,7 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
     clave: [
       { titulo: 'Fecha de emisión', valor: fechaEmision(emision), detalle: [e.ciudad || e.lugar_emision, e.pais].filter(Boolean).join(', ') || null },
       { titulo: 'Incoterms® 2020', valor: `${c.incoterm} ${c.lugar?.nombre ?? ''}`.trim(), detalle: maritima ? `Embarque en ${puerto || '—'}` : null },
-      { titulo: 'Oferta válida hasta', valor: c.vence_el ? formatoFecha(c.vence_el) : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}`, detalle: `Despacho ${plazoCorto(c.despacho_desde, c.despacho_hasta)}` },
+      { titulo: 'Oferta válida hasta', valor: c.vence_el ? formatoFecha(c.vence_el) : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}`, detalle: cortada ? 'Fin del plazo de despacho' : `Despacho ${plazoCorto(c.despacho_desde, c.despacho_hasta)}` },
       { titulo: 'Total a pagar', valor: `${moneda} ${cifra(total)}`, detalle: `${cifra(datos.toneladas)} TM${textoSacos}`, destacado: true },
     ],
     partes: [
