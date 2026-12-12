@@ -29,18 +29,18 @@ const s = StyleSheet.create({
   subVerde: { fontFamily: 'Helvetica-Bold', fontSize: 9, color: C.verdeOscuro, marginTop: 2, textAlign: 'center' },
   numero: { alignItems: 'flex-end', width: 150 },
   numeroGris: { fontSize: 8, color: C.gris, textAlign: 'right' },
-  numeroFuerte: { fontFamily: 'Helvetica-Bold', fontSize: 12, color: C.verdeOscuro, marginVertical: 1 },
+  numeroFuerte: { fontFamily: 'Helvetica-Bold', fontSize: 12, color: C.cafe, marginVertical: 1 },
   dosColumnas: { flexDirection: 'row', gap: 18, marginBottom: 12 },
   columna: { flex: 1, gap: 1 },
-  rotulo: { fontFamily: 'Helvetica-Bold', fontSize: 7.5, letterSpacing: 0.5, color: C.verdeOscuro, marginBottom: 1 },
+  rotulo: { fontFamily: 'Helvetica-Bold', fontSize: 7, letterSpacing: 0.6, color: C.gris, marginBottom: 1 },
   fuerte: { fontFamily: 'Helvetica-Bold' },
-  tabla: { borderWidth: 1, borderColor: C.borde, marginBottom: 6 },
-  filaCabeza: { flexDirection: 'row', backgroundColor: C.verde },
-  th: { fontFamily: 'Helvetica-Bold', color: '#fff', fontSize: 8, paddingVertical: 4, paddingHorizontal: 5 },
-  fila: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.borde },
+  tabla: { marginBottom: 6 },
+  filaCabeza: { flexDirection: 'row', borderBottomWidth: 0.8, borderBottomColor: C.cafe },
+  th: { fontFamily: 'Helvetica-Bold', color: C.cafe, fontSize: 7.5, paddingVertical: 4, paddingHorizontal: 5 },
+  fila: { flexDirection: 'row', borderBottomWidth: 0.4, borderBottomColor: C.borde },
   td: { paddingVertical: 3, paddingHorizontal: 5, fontSize: 8.5, lineHeight: 1.2 },
   envase: { fontSize: 7.8 },
-  filaPie: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.borde, backgroundColor: C.pie },
+  filaPie: { flexDirection: 'row', borderTopWidth: 0.8, borderTopColor: C.cafe },
   tf: { fontFamily: 'Helvetica-Bold', color: C.cafe, paddingVertical: 4, paddingHorizontal: 5, fontSize: 8.5 },
   derecha: { textAlign: 'right' },
   detalle: { fontSize: 7.5, color: C.gris },
@@ -60,21 +60,21 @@ const s = StyleSheet.create({
   cabezaProforma: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: 8, borderBottomWidth: 1.5, borderBottomColor: C.dorado, marginBottom: 10 },
   tituloProforma: { alignItems: 'flex-end' },
   h1Proforma: { fontFamily: 'Helvetica-Bold', fontSize: 17, lineHeight: 1.15, color: C.cafe, letterSpacing: 0.3 },
-  banda: { flexDirection: 'row', backgroundColor: C.crema, marginBottom: 8 },
+  banda: { flexDirection: 'row', borderTopWidth: 0.6, borderBottomWidth: 0.6, borderColor: C.borde, marginBottom: 10 },
   bandaCelda: { flex: 1, paddingVertical: 5, paddingHorizontal: 8 },
-  bandaTotal: { backgroundColor: C.verdeOscuro },
+  bandaTotal: { alignItems: 'flex-end' },
   bandaTitulo: { fontFamily: 'Helvetica-Bold', fontSize: 6.5, letterSpacing: 0.8, color: C.gris, marginBottom: 1 },
   bandaValor: { fontFamily: 'Helvetica-Bold', fontSize: 10.5, lineHeight: 1.2, color: C.cafe },
   bandaDetalle: { fontSize: 6.8, lineHeight: 1.2, color: C.gris },
   partes: { flexDirection: 'row', gap: 22, marginBottom: 8 },
-  parte: { flex: 1, gap: 0, fontSize: 8.2, lineHeight: 1.25, borderLeftWidth: 2.5, borderLeftColor: C.dorado, paddingVertical: 3, paddingLeft: 8 },
+  parte: { flex: 1, gap: 0, fontSize: 8.2, lineHeight: 1.25, paddingVertical: 2 },
   nombreParte: { fontFamily: 'Helvetica-Bold', fontSize: 10, color: C.cafe, marginBottom: 1 },
   cursiva: { fontFamily: 'Helvetica-Oblique' },
   tablaDatos: { marginBottom: 0 },
-  barraDatos: { backgroundColor: C.cafe, color: '#fff', fontFamily: 'Helvetica-Bold', fontSize: 7.5, letterSpacing: 0.8, paddingVertical: 3, paddingHorizontal: 6 },
-  filaDatos: { flexDirection: 'row', paddingVertical: 2, paddingHorizontal: 6 },
+  barraDatos: { color: C.cafe, fontFamily: 'Helvetica-Bold', fontSize: 7.5, letterSpacing: 0.8, paddingTop: 6, paddingBottom: 2, borderBottomWidth: 0.8, borderBottomColor: C.cafe, marginBottom: 1 },
+  filaDatos: { flexDirection: 'row', paddingVertical: 2, borderBottomWidth: 0.4, borderBottomColor: C.borde },
   parDatos: { flexDirection: 'row', paddingRight: 6 },
-  rotuloDato: { fontFamily: 'Helvetica-Bold', fontSize: 7.2, lineHeight: 1.22, color: C.cafe, paddingTop: 0.5, paddingRight: 6 },
+  rotuloDato: { fontSize: 7.2, lineHeight: 1.22, color: C.gris, paddingTop: 0.5, paddingRight: 6 },
   textoDato: { flex: 1, fontSize: 7.9, lineHeight: 1.22 },
   firmaProforma: { alignSelf: 'center', minWidth: 210, alignItems: 'center', marginTop: 24, paddingTop: 4, borderTopWidth: 1, borderTopColor: C.texto },
   firmaCargoProforma: { fontSize: 7, color: C.gris, letterSpacing: 0.8, marginTop: 1 },
@@ -99,15 +99,15 @@ const COL = { id: 22, nandina: 70, envase: 92, cantidad: 52, unitario: 72, subto
 const RC = { rotulo: 92, rotulo2: 92 };
 
 /** Tabla de condiciones con barra de título; cada fila lleva uno o dos datos. */
-function TablaDatos({ titulo, filas, verde = false }: { titulo: string; filas: FilaDatos[]; verde?: boolean }) {
+function TablaDatos({ titulo, filas }: { titulo: string; filas: FilaDatos[] }) {
   return (
     <View style={s.tablaDatos} wrap={false}>
-      <Text style={[s.barraDatos, verde ? { backgroundColor: C.verdeOscuro } : {}]}>{titulo.toUpperCase()}</Text>
+      <Text style={s.barraDatos}>{titulo.toUpperCase()}</Text>
       {filas.map((f, i) => (
-        <View key={i} style={[s.filaDatos, i % 2 === 0 ? { backgroundColor: verde ? '#eaf4ed' : C.crema } : {}]}>
+        <View key={i} style={s.filaDatos}>
           {f.map((d, j) => (
             <View key={d.titulo} style={[s.parDatos, f.length === 1 ? { flex: 1 } : j === 0 ? { width: '52%' } : { flex: 1 }]}>
-              <Text style={[s.rotuloDato, { width: j === 0 ? RC.rotulo : RC.rotulo2 }, verde ? { color: C.verdeOscuro } : {}]}>{d.titulo}</Text>
+              <Text style={[s.rotuloDato, { width: j === 0 ? RC.rotulo : RC.rotulo2 }]}>{d.titulo}</Text>
               <Text style={s.textoDato}>{d.fuerte ? <Text style={s.fuerte}>{d.fuerte} </Text> : null}{d.texto}</Text>
             </View>
           ))}
@@ -135,9 +135,9 @@ function HojaProforma({ datos, m }: { datos: DatosProforma; m: MarcaPdf }) {
       <View style={s.banda}>
         {k.clave.map((d) => (
           <View key={d.titulo} style={[s.bandaCelda, d.destacado ? s.bandaTotal : {}]}>
-            <Text style={[s.bandaTitulo, d.destacado ? { color: '#fff' } : {}]}>{d.titulo.toUpperCase()}</Text>
-            <Text style={[s.bandaValor, d.destacado ? { color: '#fff' } : {}]}>{d.valor}</Text>
-            {d.detalle ? <Text style={[s.bandaDetalle, d.destacado ? { color: '#fff' } : {}]}>{d.detalle}</Text> : null}
+            <Text style={[s.bandaTitulo, d.destacado ? { textAlign: 'right' } : {}]}>{d.titulo.toUpperCase()}</Text>
+            <Text style={[s.bandaValor, d.destacado ? { textAlign: 'right', fontSize: 12 } : {}]}>{d.valor}</Text>
+            {d.detalle ? <Text style={[s.bandaDetalle, d.destacado ? { textAlign: 'right' } : {}]}>{d.detalle}</Text> : null}
           </View>
         ))}
       </View>
@@ -164,7 +164,7 @@ function HojaProforma({ datos, m }: { datos: DatosProforma; m: MarcaPdf }) {
           <Text style={[s.th, s.derecha, { width: COL.subtotal }]}>Subtotal {k.moneda}</Text>
         </View>
         {k.filas.map((l, i) => (
-          <View key={l.id} style={[s.fila, i % 2 === 1 ? { backgroundColor: C.par } : {}]} wrap={false}>
+          <View key={l.id} style={s.fila} wrap={false}>
             <Text style={[s.td, { width: COL.id }]}>{l.orden}</Text>
             <Text style={[s.td, { width: COL.nandina }]}>{l.nandina}</Text>
             <View style={[s.td, { flex: 1 }]}>
@@ -185,14 +185,14 @@ function HojaProforma({ datos, m }: { datos: DatosProforma; m: MarcaPdf }) {
           <Text style={[s.tf, { flex: 1 }]}>{k.totalProductos}</Text>
           <Text style={[s.tf, s.derecha, { width: COL.cantidad }]}>{k.totalToneladas}</Text>
           <Text style={[s.tf, s.derecha, { width: COL.unitario }]}>TOTAL {k.moneda}</Text>
-          <Text style={[s.tf, s.derecha, { width: COL.subtotal, color: C.verdeOscuro, fontSize: 10 }]}>{k.total}</Text>
+          <Text style={[s.tf, s.derecha, { width: COL.subtotal, fontSize: 10 }]}>{k.total}</Text>
         </View>
       </View>
       <Text style={s.son}><Text style={s.fuerte}>Son: </Text><Text style={s.cursiva}>{k.son}</Text></Text>
 
       <TablaDatos titulo="Condiciones de entrega" filas={k.entrega} />
       <TablaDatos titulo="Condiciones de pago" filas={k.pago} />
-      {k.banco ? <View style={{ marginTop: 8 }}><TablaDatos titulo="Datos para el pago" filas={k.banco} verde /></View> : null}
+      {k.banco ? <View style={{ marginTop: 8 }}><TablaDatos titulo="Datos para el pago" filas={k.banco} /></View> : null}
 
       <View style={s.firmaProforma} wrap={false}>
         <Text style={s.fuerte}>{k.firma.nombre}</Text>

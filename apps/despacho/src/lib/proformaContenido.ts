@@ -4,7 +4,7 @@ import { formatoFecha } from '@/lib/pedidos';
 import { condicionesPago, nombreMedio, nombreSeguro } from '@/lib/comercial';
 import { codigoCotizacion, sumarDiasHabiles, validezCortada } from '@/lib/cotizaciones';
 import { fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas, type cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, cargaCorta, documentosEntrega, esReglaMaritima, lugarCompleto, recogeElComprador, textoEmbarquesParciales, textoLugarCarga, textoRiesgo, textoSeguro, textoTolerancia } from '@/lib/incoterms';
+import { cantidadSacos, cargaCorta, detalleCortoIncoterm, documentosEntrega, esReglaMaritima, lugarCompleto, recogeElComprador, textoEmbarquesParciales, textoLugarCarga, textoSeguro, textoTolerancia } from '@/lib/incoterms';
 
 /**
  * I8 · Contenido de la proforma en una sola hoja carta. Lo usan el PDF (lib/pdf/ProformaPdf.tsx) y la página
@@ -124,7 +124,7 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
     return filasPar;
   };
   const entrega: FilaDatos[] = [
-    [{ titulo: 'Incoterms® 2020', fuerte: `${c.incoterm} ${lugar}`.trim(), texto: textoRiesgo(c.incoterm, { lugar, carga: cargaCorta(c.carga, e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null }) }],
+    [{ titulo: 'Incoterms® 2020', fuerte: `${c.incoterm} ${lugar}`.trim(), texto: '· ' + detalleCortoIncoterm(c.incoterm, { lugar, carga: cargaCorta(c.carga, e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null }) }],
     ...pares([
       { titulo: 'Lugar de carga', texto: textoLugarCarga(c.carga, e) },
       ...(maritima ? [{ titulo: 'Puerto de embarque', texto: puerto || '—' }] : []),
@@ -147,12 +147,16 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
       ? [[{ titulo: 'Retraso en el recojo', texto: `Recargo de ${cifra(Number(c.recargo_pct_semana), 1)} % del valor por semana de retraso del comprador, hasta un máximo de ${cifra(Number(c.recargo_tope_pct ?? 0), 1)} %.` }] as FilaDatos]
       : []),
   ];
+  // Datos bancarios (pedido de Ronald 2026-12-12): el código SWIFT/ABA va en su propia celda, debajo de la cuenta.
+  const codigoIntermediario = [e.swift_intermediario && `SWIFT ${e.swift_intermediario}`, e.aba_intermediario && `ABA ${e.aba_intermediario}`].filter(Boolean).join(' · ');
   const banco: FilaDatos[] | null = c.medio_pago === 'transferencia' && e.banco ? [
     [{ titulo: 'Beneficiario', texto: e.titular ?? e.razon_social ?? '' },
-      { titulo: 'Cuenta', texto: `${[e.tipo_cuenta, e.cuenta && `N.º ${e.cuenta}`].filter(Boolean).join(' ')}${e.swift ? ` · SWIFT ${e.swift}` : ''}` }],
-    [{ titulo: 'Banco', texto: `${e.banco}${e.banco_direccion ? ` · ${e.banco_direccion}` : ''}` }],
+      { titulo: 'Cuenta', texto: [e.tipo_cuenta, e.cuenta && `N.º ${e.cuenta}`].filter(Boolean).join(' ') }],
+    [{ titulo: 'Banco', texto: `${e.banco}${e.banco_direccion ? ` · ${e.banco_direccion}` : ''}` },
+      { titulo: 'Código SWIFT', fuerte: e.swift || '—', texto: '' }],
     ...(e.banco_intermediario
-      ? [[{ titulo: 'Intermediario', texto: `${e.banco_intermediario}${e.swift_intermediario ? ` · SWIFT ${e.swift_intermediario}` : ''}${e.aba_intermediario ? ` · ABA ${e.aba_intermediario}` : ''}` }] as FilaDatos]
+      ? [[{ titulo: 'Intermediario', texto: e.banco_intermediario },
+          { titulo: 'SWIFT / ABA intermediario', fuerte: codigoIntermediario || '—', texto: '' }] as FilaDatos]
       : []),
   ] : null;
 

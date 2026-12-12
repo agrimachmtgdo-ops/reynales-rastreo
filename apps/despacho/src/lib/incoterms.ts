@@ -178,6 +178,31 @@ export function textoRiesgo(incoterm: string, datos: DatosRiesgo): string {
 }
 
 /**
+ * Proforma con menos texto (pedido de Ronald 2026-12-12): la regla y un detalle corto (nombre de la regla y dónde pasa
+ * el riesgo). El texto completo (textoRiesgo) sigue en el contrato.
+ */
+export function detalleCortoIncoterm(incoterm: string, datos: DatosRiesgo): string {
+  const r = incoterm.toUpperCase();
+  const l = datos.lugar || 'el lugar convenido';
+  const carga = datos.carga || 'el lugar de carga';
+  const puerto = datos.puertoEmbarque || (['FAS', 'FOB'].includes(r) ? datos.lugar : '') || 'el puerto de embarque';
+  switch (r) {
+    case 'EXW': return `En fábrica. El riesgo pasa al comprador en ${carga}.`;
+    case 'FCA': return `Franco transportista. El riesgo pasa al comprador al entregar en ${l}.`;
+    case 'CPT': return `Transporte pagado hasta ${l}. El riesgo pasa al comprador al entregar al primer transportista.`;
+    case 'CIP': return `Transporte y seguro pagados hasta ${l}. El riesgo pasa al comprador al entregar al primer transportista.`;
+    case 'DAP': return `Entregada en ${l}, lista para descargar.`;
+    case 'DPU': return `Entregada y descargada en ${l}.`;
+    case 'DDP': return `Entregada en ${l}, con derechos de importación pagados.`;
+    case 'FAS': return `Libre al costado del buque en ${puerto}.`;
+    case 'FOB': return `Libre a bordo en ${puerto}.`;
+    case 'CFR': return `Costo y flete. El riesgo pasa al comprador a bordo en ${puerto}.`;
+    case 'CIF': return `Costo, seguro y flete. El riesgo pasa al comprador a bordo en ${puerto}.`;
+    default: return '';
+  }
+}
+
+/**
  * I7 · Embarques parciales: «Embarques parciales: permitidos (hasta 3 embarques).» o «…: no permitidos.».
  * Sin dato (cotizaciones anteriores a I7) dice lo que decía la proforma: «Embarques parciales permitidos.».
  */

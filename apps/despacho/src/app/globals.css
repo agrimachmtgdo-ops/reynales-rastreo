@@ -6131,6 +6131,10 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .mer-filtros { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 20px; }
 .mer-estado-datos { display: flex; align-items: center; gap: 8px; margin: 0 0 0 auto; font-size: 13px; color: var(--gris); }
 .mer-punto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--verde); }
+/* C0 · semanas SUNAT aseguradas (archivos crudos guardados) */
+.mer-crudos { flex-basis: 100%; margin: -8px 0 0; font-size: 13px; color: var(--gris); text-align: right; }
+.mer-crudos b { color: var(--texto, inherit); }
+.mer-crudos-aviso { color: var(--aviso-texto); font-weight: 700; }
 .mer-comparacion { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
 .mer-tarjeta-comp {
   display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px 20px;
@@ -6240,6 +6244,11 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .mer-acciones-rango span { flex-basis: 100%; font-size: 12.5px; }
 .mer-riesgos { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; color: var(--cafe); }
 .mer-riesgos li::marker { color: var(--dorado); }
+.mer-producto { border: 1px solid var(--borde); border-radius: 8px; padding: 6px 10px; font-size: 13px; line-height: 1.45; }
+.mer-producto summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.mer-producto summary small { color: var(--cafe); }
+.mer-producto summary span { margin-left: auto; color: var(--cafe); font-variant-numeric: tabular-nums; }
+.mer-producto p { margin: 6px 0 0; }
 .mer-form-revision label { margin: 0 0 4px; font-weight: 600; font-size: 13.5px; }
 .mer-form-revision textarea { width: 100%; }
 .mer-revisado { margin: 0; font-size: 13.5px; color: #00692c; font-weight: 600; }
@@ -6258,6 +6267,7 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 }
 @media (max-width: 720px) {
   .mer-estado-datos { margin: 0; }
+  .mer-crudos { text-align: left; margin: 0; }
   .mer-comparacion { grid-template-columns: 1fr; gap: 0; border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; }
   .mer-tarjeta-comp { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; border: 0; border-bottom: 1px solid var(--borde); border-radius: 0; padding: 12px 16px; }
   .mer-tarjeta-comp:last-child { border-bottom: 0; }
@@ -9412,3 +9422,19 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .pagina-empresa { display: grid; gap: 16px; max-width: 900px; }
 .logo-empresa-actual { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
 .form-logo-empresa fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+/* Proforma más sobria (2026-12-12): sin fondos de color; líneas finas y rótulos en gris, como el PDF. */
+.hoja-proforma .banda-clave-doc { background: transparent; border-top: 1px solid var(--borde); border-bottom: 1px solid var(--borde); }
+.hoja-proforma .banda-clave-doc .destacado { background: transparent; text-align: right; }
+.hoja-proforma .banda-clave-doc .destacado dt, .hoja-proforma .banda-clave-doc .destacado dd span { color: var(--gris); }
+.hoja-proforma .banda-clave-doc .destacado dd strong { color: var(--cafe); font-size: 18px; }
+.hoja-proforma .partes-doc > div { border-left: none; padding-left: 0; }
+.hoja-proforma .tabla-doc { border: none; }
+.hoja-proforma .tabla-doc thead th { background: transparent; color: var(--cafe); border-bottom: 1px solid var(--cafe); }
+.hoja-proforma .tabla-doc tbody tr:nth-child(even) td { background: transparent; }
+.hoja-proforma .tabla-doc tfoot th { background: transparent; border-top: 1px solid var(--cafe); }
+.hoja-proforma .tabla-condiciones-doc thead th, .hoja-proforma .tabla-condiciones-doc.verde thead th { background: transparent; color: var(--cafe); padding: 10px 0 3px; border-bottom: 1px solid var(--cafe); }
+.hoja-proforma .tabla-condiciones-doc tbody tr:nth-child(odd), .hoja-proforma .tabla-condiciones-doc.verde tbody tr:nth-child(odd) { background: transparent; }
+.hoja-proforma .tabla-condiciones-doc tbody tr { border-bottom: 1px solid var(--borde); }
+.hoja-proforma .tabla-condiciones-doc tbody th, .hoja-proforma .tabla-condiciones-doc.verde tbody th { font-weight: 400; color: var(--gris); padding-left: 0; }
+.hoja-proforma .rotulo-doc { color: var(--gris); }
+.hoja-proforma .numero-documento > strong { color: var(--cafe); }

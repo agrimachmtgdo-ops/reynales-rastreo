@@ -99,7 +99,7 @@ test('I8 · banda de datos clave: fecha, Incoterm con puerto de embarque, valide
   const titulos = (filas: { titulo: string }[][]) => filas.flat().map((d) => d.titulo);
   assert.ok(titulos(cfr.entrega).includes('Puerto de embarque'));
   assert.ok(titulos(cfr.entrega).includes('Puerto de destino'), 'CFR: el lugar es el puerto de destino');
-  assert.deepEqual(titulos(cfr.banco ?? []), ['Beneficiario', 'Cuenta', 'Banco', 'Intermediario']);
+  assert.deepEqual(titulos(cfr.banco ?? []), ['Beneficiario', 'Cuenta', 'Banco', 'Código SWIFT', 'Intermediario', 'SWIFT / ABA intermediario']);
   const fca = contenidoProforma(cotizacion('FCA'));
   assert.equal(fca.clave[1]!.detalle, null, 'FCA no muestra puerto de embarque');
   assert.ok(!titulos(fca.entrega).some((t) => t.startsWith('Puerto')));
@@ -210,4 +210,22 @@ test('Fase 0 B · si la base no da los datos de la empresa, la proforma no se ar
   }
   // Con la base respondiendo vuelve a salir.
   assert.ok((await pdfProforma(cotizacion('FCA'))).length > 1000);
+});
+
+test('Proforma sobria · el Incoterm va con un detalle corto (el texto completo queda en el contrato)', () => {
+  const regla = contenidoProforma(cotizacion('CFR')).entrega.flat().find((d) => d.titulo === 'Incoterms® 2020')!;
+  assert.match(regla.fuerte!, /^CFR Buenaventura/);
+  assert.equal(regla.texto, '· Costo y flete. El riesgo pasa al comprador a bordo en Arica, Chile.');
+  const fca = contenidoProforma(cotizacion('FCA')).entrega.flat().find((d) => d.titulo === 'Incoterms® 2020')!;
+  assert.ok(!fca.texto.includes('transporte principal'), 'FCA: sin el texto largo');
+  assert.match(fca.texto, /^· Franco transportista\./);
+});
+
+test('Datos para el pago · el código SWIFT va en su propia celda, debajo de la cuenta', () => {
+  const banco = contenidoProforma(proforma144()).banco!;
+  assert.deepEqual(banco[0]!.map((d) => d.titulo), ['Beneficiario', 'Cuenta']);
+  assert.ok(!banco[0]![1]!.texto.includes('SWIFT'), 'la cuenta ya no lleva el SWIFT');
+  assert.deepEqual(banco[1]!.map((d) => d.titulo), ['Banco', 'Código SWIFT']);
+  assert.equal(banco[1]![1]!.fuerte, 'XXXXPAPA');
+  assert.equal(banco[2]![1]!.fuerte, 'SWIFT XXXXUS33 · ABA 000000000');
 });
