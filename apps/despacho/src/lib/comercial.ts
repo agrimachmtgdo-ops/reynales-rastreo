@@ -1,12 +1,30 @@
 /** Flujo comercial (V0): nombres y formatos de las condiciones y documentos comerciales del pedido. */
 
 export const TERMINOS_PAGO = [
-  { id: 'anticipado', nombre: 'Anticipado (100 %)' },
-  { id: 'anticipo_y_saldo', nombre: 'Anticipo y saldo' },
-  { id: 'credito', nombre: 'Crédito' },
-  { id: 'contra_documentos', nombre: 'Contra documentos' },
+  { id: 'anticipado', nombre: 'Anticipado (100 %)', tarjeta: 'Todo por adelantado', ayuda: '100 % antes de cargar' },
+  { id: 'anticipo_y_saldo', nombre: 'Anticipo y saldo', tarjeta: 'Anticipo y saldo', ayuda: 'Una parte antes y el resto después' },
+  { id: 'credito', nombre: 'Crédito', tarjeta: 'Crédito', ayuda: 'Todo a plazo' },
+  { id: 'contra_documentos', nombre: 'Contra documentos', tarjeta: 'Contra documentos', ayuda: '100 % al recibir los documentos' },
+  // F4 · La carta de crédito pasa de medio a forma de pago, con sus datos.
+  { id: 'carta_credito', nombre: 'Carta de crédito', tarjeta: 'Carta de crédito', ayuda: 'Paga el banco del cliente' },
 ] as const;
 export type TerminosPago = (typeof TERMINOS_PAGO)[number]['id'];
+
+/** F4 · Carta de crédito a la vista o a días (cotizaciones.lc_plazo y condiciones_pedido.lc_plazo). */
+export const LC_PLAZO = [
+  { id: 'a_la_vista', nombre: 'A la vista' },
+  { id: 'dias', nombre: 'A días' },
+] as const;
+export type LcPlazo = (typeof LC_PLAZO)[number]['id'];
+
+/** F7 · Por dónde se hace el próximo seguimiento (cotizaciones.seguimiento_canal). */
+export const CANALES_SEGUIMIENTO = [
+  { id: 'whatsapp', nombre: 'WhatsApp' },
+  { id: 'llamada', nombre: 'Llamada' },
+  { id: 'correo', nombre: 'Correo' },
+  { id: 'visita', nombre: 'Visita' },
+] as const;
+export type CanalSeguimiento = (typeof CANALES_SEGUIMIENTO)[number]['id'];
 
 /** O2 · Desde cuándo corren los días del saldo (cotizaciones.saldo_desde). */
 export const SALDO_DESDE = [
@@ -163,6 +181,12 @@ export interface CondicionesPedido {
   saldo_fecha?: string | null;
   /** F2 · Cómo recibe el cliente los documentos (vacío = sin indicar). */
   documentos_modo?: DocumentosModo | null;
+  /** F4 · Carta de crédito: a la vista o a días, bancos y fecha límite para abrirla. */
+  lc_plazo?: LcPlazo | null;
+  lc_dias?: number | null;
+  lc_banco_emisor?: string | null;
+  lc_banco_confirmador?: string | null;
+  lc_apertura_hasta?: string | null;
   medio_pago: string;
   seguro: string;
   tolerancia_pct: number | null;
@@ -199,6 +223,7 @@ export function dinero(monto: number, moneda: 'USD' | 'BOB', decimales = 0): str
 
 /** Texto corto de la forma de pago: «Anticipado (100 %)», «30 % anticipo · saldo a 15 días». */
 export function textoPago(c: Pick<CondicionesPedido, 'terminos_pago' | 'anticipo_pct' | 'saldo_dias'> & {
+  lc_plazo?: string | null; lc_dias?: number | null;
   saldo_desde?: string | null; saldo_vence?: string | null; saldo_fecha?: string | null; maritima?: boolean;
 }): { principal: string; detalle: string | null } {
   const desde = textoSaldoDesde(c.saldo_desde, !!c.maritima);
@@ -217,6 +242,8 @@ export function textoPago(c: Pick<CondicionesPedido, 'terminos_pago' | 'anticipo
     }
     case 'credito':
       return { principal: 'Crédito', detalle: vence === 'fecha' ? `Hasta el ${fechaCorta(c.saldo_fecha)}` : `A ${c.saldo_dias} días${conDesde}` };
+    case 'carta_credito':
+      return { principal: 'Carta de crédito', detalle: c.lc_plazo === 'dias' && c.lc_dias ? `A ${c.lc_dias} días` : c.lc_plazo === 'a_la_vista' ? 'A la vista' : null };
     default:
       return { principal: 'Contra documentos', detalle: null };
   }
@@ -225,7 +252,7 @@ export function textoPago(c: Pick<CondicionesPedido, 'terminos_pago' | 'anticipo
 /** F5 · Datos que necesita el texto de pago (cotización o condiciones del pedido). */
 export type DatosPago = Pick<CondicionesPedido, 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'medio_pago'> & Partial<Pick<CondicionesPedido,
   'saldo_vence' | 'saldo_desde' | 'saldo_fecha' | 'documentos_modo' | 'anticipo_vence' | 'anticipo_plazo_dias' | 'anticipo_desde' | 'anticipo_fecha'
-  | 'anticipo_medio' | 'saldo_medio'>>;
+  | 'anticipo_medio' | 'saldo_medio' | 'lc_plazo' | 'lc_dias' | 'lc_banco_emisor' | 'lc_banco_confirmador' | 'lc_apertura_hasta'>>;
 
 /** «por transferencia bancaria», «con carta de crédito», «en efectivo». */
 function porMedio(medio: string | null | undefined): string {
@@ -292,10 +319,58 @@ export function condicionesPago(c: DatosPago, o: { total?: number | null; moneda
     case 'credito':
       partes = [{ titulo: 'Términos de pago', texto: frase(['Crédito', monto(total), porMedio(c.medio_pago)].filter(Boolean).join(' '), cuandoSaldo(c, maritima)) }];
       break;
+    case 'carta_credito': {
+      // F4 · «100 % (USD 23.690,00) con carta de crédito a la vista, emitida por …, confirmada por …. El comprador abre la carta hasta el …»
+      const plazo = c.lc_plazo === 'dias' && c.lc_dias ? `a ${c.lc_dias} días desde la presentación de los documentos` : c.lc_plazo === 'a_la_vista' ? 'a la vista' : '';
+      const emisor = (c.lc_banco_emisor ?? '').trim();
+      const confirmador = (c.lc_banco_confirmador ?? '').trim();
+      const apertura = fechaCorta(c.lc_apertura_hasta);
+      partes = [{ titulo: 'Términos de pago', texto: [
+        frase(['100 %', monto(total), 'con carta de crédito', plazo].filter(Boolean).join(' '), emisor && `emitida por ${emisor}`, confirmador && `confirmada por ${confirmador}`),
+        apertura ? `El comprador abre la carta de crédito hasta el ${apertura}.` : '',
+      ].filter(Boolean).join(' ') }];
+      break;
+    }
     default:
       partes = [{ titulo: 'Términos de pago', texto: frase(['100 %', monto(total), porMedio(c.medio_pago)].filter(Boolean).join(' '), textoDocumentosModo(c.documentos_modo) || 'contra entrega de los documentos de embarque') }];
   }
   return { partes, texto: partes.map((p) => p.texto).join(' ') };
+}
+
+/**
+ * F8 · Calendario de cobro del resumen: cada parte con su monto y cuándo vence, en palabras (mismo criterio que
+ * condicionesPago y las cuotas de cobranza). Sin total, los montos van en 0.
+ */
+export function calendarioCobro(c: DatosPago, o: { total?: number | null; maritima?: boolean } = {}): { titulo: string; monto: number; cuando: string }[] {
+  const total = o.total ?? 0;
+  const maritima = !!o.maritima;
+  switch (c.terminos_pago) {
+    case 'anticipado': return [{ titulo: 'Todo 100 %', monto: total, cuando: 'antes del despacho' }];
+    case 'anticipo_y_saldo': {
+      const pct = Number(c.anticipo_pct ?? 0);
+      const { anticipo, saldo } = partesPago(total, pct);
+      return [
+        { titulo: `Anticipo ${pctTexto(pct)}`, monto: anticipo, cuando: textoPlazoAnticipo(c) || 'falta el plazo' },
+        { titulo: `Saldo ${pctTexto(Math.round((100 - pct) * 100) / 100)}`, monto: saldo, cuando: cuandoSaldo(c, maritima) || 'falta cuándo' },
+      ];
+    }
+    case 'credito': return [{ titulo: 'Crédito 100 %', monto: total, cuando: cuandoSaldo(c, maritima) || 'falta el plazo' }];
+    case 'carta_credito': return [{
+      titulo: 'Carta de crédito 100 %', monto: total,
+      cuando: c.lc_plazo === 'dias' && c.lc_dias ? `${c.lc_dias} días desde la presentación de documentos al banco`
+        : c.lc_plazo === 'a_la_vista' ? 'al presentar los documentos al banco' : 'falta el plazo',
+    }];
+    default: return [{ titulo: 'Todo 100 %', monto: total, cuando: textoDocumentosModo(c.documentos_modo) || 'contra entrega de los documentos de embarque' }];
+  }
+}
+
+/** F7 · Seguimiento sugerido al enviar: el siguiente día hábil a las 10:00 («2026-12-14T10:00», para datetime-local). */
+export function seguimientoSugerido(hoy: string, feriados: Iterable<string> = []): string {
+  const libres = new Set(feriados);
+  const d = new Date(`${hoy}T12:00:00Z`);
+  do d.setUTCDate(d.getUTCDate() + 1);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6 || libres.has(d.toISOString().slice(0, 10)));
+  return `${d.toISOString().slice(0, 10)}T10:00`;
 }
 
 /** «1,2 MB», «340 KB». */
