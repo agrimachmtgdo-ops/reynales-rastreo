@@ -9,7 +9,7 @@ const fechaLaPaz = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { 
 const nn = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 export const COLUMNAS_ABONO =
-  'id, cliente_id, cuenta_id, fecha_valor, moneda, monto, tipo_cambio, medio, numero_operacion, banco_origen, ordenante, glosa, comprobante_ruta, origen, estado, registrado_en, anulado_motivo';
+  'id, cliente_id, cuenta_id, fecha_valor, moneda, monto, tipo_cambio, medio, numero_operacion, banco_origen, ordenante, glosa, comprobante_ruta, origen, estado, registrado_en, anulado_motivo, rechazado_motivo, monto_declarado';
 
 export function leerCuotas(data: unknown): CuotaCxc[] {
   return ((data ?? []) as Record<string, unknown>[]).map((q) => ({
@@ -21,7 +21,7 @@ export function leerCuotas(data: unknown): CuotaCxc[] {
 }
 
 export function leerAbonos(data: unknown): AbonoCxc[] {
-  return ((data ?? []) as Record<string, unknown>[]).map((b) => ({ ...(b as unknown as AbonoCxc), monto: n(b.monto), tipo_cambio: n(b.tipo_cambio) }));
+  return ((data ?? []) as Record<string, unknown>[]).map((b) => ({ ...(b as unknown as AbonoCxc), monto: n(b.monto), tipo_cambio: n(b.tipo_cambio), monto_declarado: nn(b.monto_declarado) }));
 }
 
 /** Cuotas, abonos, aplicaciones y ajustes visibles (de un cliente o de todos). Sin la migración, error = true. */
@@ -32,7 +32,7 @@ export async function leerCuentaCliente(supabase: ClienteServidor, cliente: stri
   const [cq, ab, ap, aj, al] = await Promise.all([
     supabase.rpc('cuotas_cxc', { p_cliente: cliente, p_pedido: null }),
     cliente ? abonosQ.eq('cliente_id', cliente) : abonosQ,
-    supabase.from('cxc_aplicaciones').select('abono_id, cuota_id, monto'),
+    supabase.from('cxc_aplicaciones').select('id, abono_id, cuota_id, monto').order('creado_en'),
     cliente ? ajustesQ.eq('cliente_id', cliente) : ajustesQ,
     cliente ? altasQ.eq('cliente_id', cliente) : altasQ,
   ]);

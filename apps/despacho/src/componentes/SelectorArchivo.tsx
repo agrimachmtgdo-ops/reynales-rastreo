@@ -38,7 +38,7 @@ export default function SelectorArchivo({
 
   return (
     <div className="selector-archivo">
-      <span className="selector-etiqueta">{etiqueta} <span className="obligatorio" aria-hidden="true">*</span></span>
+      <span className="selector-etiqueta">{etiqueta} <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
       <div className="selector-botones">
         <button type="button" className="boton secundario" disabled={deshabilitado} onClick={() => camara.current?.click()}>
           {archivos.length > 0 && !esPdf ? 'Tomar otra hoja' : 'Tomar foto'}

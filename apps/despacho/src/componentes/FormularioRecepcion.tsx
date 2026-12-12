@@ -106,8 +106,8 @@ export default function FormularioRecepcion({
               {PRESENTACIONES.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </select>
           </label>
-          <label><span className="etiqueta-campo">{porUnidad ? 'Cantidad recibida' : 'Kg recibidos'} <span className="obligatorio" aria-hidden="true">*</span></span>
-            <input value={cantidad} onChange={(e) => setCantidad(e.target.value)} inputMode="decimal" maxLength={8}
+          <label><span className="etiqueta-campo">{porUnidad ? 'Cantidad recibida' : 'Kg recibidos'} <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
+            <input aria-required="true" value={cantidad} onChange={(e) => setCantidad(e.target.value)} inputMode="decimal" maxLength={8}
               placeholder={porUnidad ? 'Ej. 580' : 'Ej. 29000'} />
           </label>
         </div>
@@ -124,13 +124,13 @@ export default function FormularioRecepcion({
           </p>
         )}
         {granel && (
-          <label><span className="etiqueta-campo">N.º del ticket de balanza <span className="obligatorio" aria-hidden="true">*</span></span>
-            <input value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={40} placeholder="Ej. 004512" />
+          <label><span className="etiqueta-campo">N.º del ticket de balanza <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
+            <input aria-required="true" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={40} placeholder="Ej. 004512" />
           </label>
         )}
         <div className="rejilla">
-          <label><span className="etiqueta-campo">Precinto al llegar <span className="obligatorio" aria-hidden="true">*</span></span>
-            <select value={precinto} onChange={(e) => setPrecinto(e.target.value as EstadoPrecinto | '')}>
+          <label><span className="etiqueta-campo">Precinto al llegar <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
+            <select aria-required="true" value={precinto} onChange={(e) => setPrecinto(e.target.value as EstadoPrecinto | '')}>
               <option value="">Elegir…</option>
               {(Object.keys(ESTADO_PRECINTO) as EstadoPrecinto[]).map((k) => <option key={k} value={k}>{ESTADO_PRECINTO[k]}</option>)}
             </select>

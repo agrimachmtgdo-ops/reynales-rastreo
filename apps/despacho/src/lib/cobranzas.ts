@@ -6,7 +6,7 @@
 
 export type Moneda = 'USD' | 'BOB';
 export type EstadoCuota = 'pagada' | 'por_confirmar' | 'sin_vencimiento' | 'vencida' | 'por_vencer';
-export type EstadoAbono = 'declarado' | 'confirmado' | 'anulado';
+export type EstadoAbono = 'declarado' | 'confirmado' | 'rechazado' | 'anulado';
 export type Semaforo = 'sin_cuotas' | 'vencido' | 'pendiente' | 'por_confirmar' | 'al_dia';
 
 export interface CuotaCxc {
@@ -25,9 +25,11 @@ export interface AbonoCxc {
   tipo_cambio: number; medio: string; numero_operacion: string | null; banco_origen: string | null; ordenante: string | null;
   glosa: string | null; comprobante_ruta: string | null; origen: string; estado: EstadoAbono;
   registrado_en: string; anulado_motivo: string | null;
+  /** R4 · motivo del rechazo de Tesorería y monto avisado cuando entró otro monto al banco. */
+  rechazado_motivo?: string | null; monto_declarado?: number | null;
 }
 
-export interface AplicacionCxc { abono_id: string; cuota_id: string; monto: number }
+export interface AplicacionCxc { id?: string; abono_id: string; cuota_id: string; monto: number }
 
 export interface AjusteCxc {
   id: string; cliente_id: string; cuota_id: string; tipo: 'credito' | 'debito'; monto: number; motivo: string;
@@ -48,8 +50,11 @@ export const MEDIOS_ABONO = [
 ] as const;
 
 export const ESTADO_ABONO: Record<EstadoAbono, string> = {
-  declarado: 'Por confirmar', confirmado: 'Confirmado en banco', anulado: 'Anulado',
+  declarado: 'Por confirmar', confirmado: 'Confirmado en banco', rechazado: 'Rechazado (no está en el banco)', anulado: 'Anulado',
 };
+
+/** Un abono rechazado o anulado no cuenta en ningún cálculo. */
+export const abonoVigente = (b: Pick<AbonoCxc, 'estado'>) => b.estado === 'declarado' || b.estado === 'confirmado';
 
 /** Nombre corto de la moneda para títulos y columnas. */
 export const nombreMoneda = (m: Moneda) => (m === 'USD' ? 'USD' : 'Bs');
@@ -131,7 +136,7 @@ export function disponibleAbonos(abonos: AbonoCxc[], aplicaciones: AplicacionCxc
   const monedaCuota = new Map(cuotas.map((q) => [q.id, q.moneda]));
   const r = new Map<string, number>();
   for (const b of abonos) {
-    if (b.estado === 'anulado') continue;
+    if (!abonoVigente(b)) continue;
     const aplicado = aplicaciones.filter((a) => a.abono_id === b.id)
       .reduce((s, a) => s + consumo(a.monto, monedaCuota.get(a.cuota_id) ?? b.moneda, b.moneda, b.tipo_cambio), 0);
     r.set(b.id, Math.max(redondear(b.monto - aplicado), 0));
@@ -158,7 +163,7 @@ export function resumenCliente(cuotas: CuotaCxc[], abonos: AbonoCxc[], aplicacio
     }
   }
   const disp = disponibleAbonos(abonos, aplicaciones, cuotas);
-  const aFavor = abonos.filter((b) => b.estado !== 'anulado')
+  const aFavor = abonos.filter(abonoVigente)
     .reduce((s, b) => s + convertir(disp.get(b.id) ?? 0, b.moneda, moneda, b.tipo_cambio), 0);
   const declarado = abonos.filter((b) => b.estado === 'declarado').reduce((s, b) => s + convertir(b.monto, b.moneda, moneda, b.tipo_cambio), 0);
   const proximaCuota = [...propias].filter((q) => q.vence_el).sort((a, b) => a.vence_el!.localeCompare(b.vence_el!))[0] ?? null;
@@ -208,7 +213,7 @@ export function movimientos(
     });
   }
   for (const b of abonos) {
-    if (b.estado === 'anulado') continue;
+    if (!abonoVigente(b)) continue;
     const m = convertir(b.monto, b.moneda, moneda, b.tipo_cambio);
     if (b.moneda !== moneda && !delaMoneda.length) continue;
     lista.push({
@@ -290,7 +295,7 @@ export function cuadreCuotas(valorPedido: number, ajustesPorNumero: Map<number, 
 export function monedasCliente(cuotas: Pick<CuotaCxc, 'moneda' | 'saldo'>[], abonos: Pick<AbonoCxc, 'moneda' | 'estado'>[]): Moneda[] {
   const saldo = new Map<Moneda, number>();
   for (const q of cuotas) saldo.set(q.moneda, (saldo.get(q.moneda) ?? 0) + Math.max(q.saldo, 0));
-  for (const b of abonos) if (b.estado !== 'anulado' && !saldo.has(b.moneda)) saldo.set(b.moneda, 0);
+  for (const b of abonos) if (abonoVigente(b) && !saldo.has(b.moneda)) saldo.set(b.moneda, 0);
   return [...saldo.entries()].sort((a, b) => b[1] - a[1] || (a[0] === 'USD' ? -1 : 1)).map(([m]) => m);
 }
 
@@ -356,7 +361,7 @@ export function estadoCuenta(
     });
   }
   for (const b of abonos) {
-    if (b.estado === 'anulado') continue;
+    if (!abonoVigente(b)) continue;
     const m = abonoEnMoneda(b, moneda, aplicaciones, monedaCuota, disp.get(b.id) ?? 0);
     if (m <= 0) continue;
     const confirmado = b.estado === 'confirmado';
@@ -417,3 +422,81 @@ export function estadoCuenta(
 
 /** ¿Cuadra el saldo final de la tabla (hasta hoy) con por cobrar − a favor? Solo vale cuando el período llega a hoy. */
 export const cuadraEstado = (e: Pick<EstadoCuenta, 'final' | 'porCobrar' | 'aFavor'>) => Math.abs(e.final - (e.porCobrar - e.aFavor)) <= 0.01;
+
+/* ------------------------------------------------------------------------------------------------
+ * R4 · Tesorería (diseño «Cobranzas - R4 abonos por confirmar»)
+ * ---------------------------------------------------------------------------------------------- */
+
+/** Hasta este monto (en USD) Tesorería cierra sola la diferencia; más, la aprueba gerencia. */
+export const UMBRAL_DIFERENCIA_USD = 50;
+
+export const CATEGORIAS_DIFERENCIA = [
+  { id: 'comision_banco', nombre: 'Comisión del banco' },
+  { id: 'itf', nombre: 'ITF' },
+  { id: 'corresponsal', nombre: 'Banco corresponsal' },
+  { id: 'redondeo', nombre: 'Redondeo' },
+  { id: 'diferencia_cambio', nombre: 'Diferencia de cambio' },
+] as const;
+
+export interface DiferenciaCuota {
+  cuota: CuotaCxc; debe: number; enUsd: number; cierraTesoreria: boolean;
+}
+
+/**
+ * Cuotas que este abono paga y que quedan debiendo si se confirma por el monto que entró al banco.
+ * Si entró menos de lo aplicado, se descuenta de las últimas aplicaciones (como hace el servidor).
+ */
+export function diferenciasAlConfirmar(
+  abono: AbonoCxc, aplicaciones: AplicacionCxc[], cuotas: CuotaCxc[], montoBanco: number,
+): DiferenciaCuota[] {
+  const cuotaPorId = new Map(cuotas.map((q) => [q.id, q]));
+  const propias = aplicaciones.filter((a) => a.abono_id === abono.id);
+  const aplicado = propias.reduce((s, a) => s + consumo(a.monto, cuotaPorId.get(a.cuota_id)?.moneda ?? abono.moneda, abono.moneda, abono.tipo_cambio), 0);
+  let exceso = aplicado - montoBanco;
+  const menos = new Map<string, number>();
+  for (const a of [...propias].reverse()) {
+    if (exceso <= 0.005) break;
+    const q = cuotaPorId.get(a.cuota_id);
+    if (!q) continue;
+    const c = consumo(a.monto, q.moneda, abono.moneda, abono.tipo_cambio);
+    const quita = c <= exceso + 0.005 ? a.monto : redondear(consumo(exceso, abono.moneda, q.moneda, abono.tipo_cambio));
+    menos.set(q.id, (menos.get(q.id) ?? 0) + quita);
+    exceso -= c <= exceso + 0.005 ? c : exceso;
+  }
+  const r: DiferenciaCuota[] = [];
+  for (const id of new Set(propias.map((a) => a.cuota_id))) {
+    const q = cuotaPorId.get(id);
+    if (!q) continue;
+    const debe = redondear(q.saldo + (menos.get(id) ?? 0));
+    if (debe <= 0) continue;
+    const enUsd = q.moneda === 'USD' ? debe : redondear(debe / abono.tipo_cambio);
+    r.push({ cuota: q, debe, enUsd, cierraTesoreria: enUsd <= UMBRAL_DIFERENCIA_USD });
+  }
+  return r;
+}
+
+export type EstadoMes = 'cerrado' | 'en_curso' | 'con_pendientes' | 'listo';
+
+export interface MesCxc {
+  mes: string; estado: EstadoMes; abonos_por_confirmar: number; ajustes_por_aprobar: number;
+  cerrado_en: string | null; cerrado_por: string | null; reabierto_en: string | null; reabierto_motivo: string | null;
+  saldos: { cliente_id: string; cliente: string; moneda: Moneda; cargos: number; abonos: number; saldo: number }[] | null;
+  movimientos: number;
+}
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** «noviembre 2026» a partir de AAAA-MM-DD. */
+export function nombreMes(f: string): string {
+  const [a, m] = f.split('-').map(Number);
+  return `${MESES[(m ?? 1) - 1]} ${a}`;
+}
+
+/** Qué falta para cerrar el mes, en palabras («2 abonos por confirmar · 1 ajuste por aprobar»). */
+export function pendientesMes(m: Pick<MesCxc, 'abonos_por_confirmar' | 'ajustes_por_aprobar'>): string | null {
+  const p = [
+    m.abonos_por_confirmar ? `${m.abonos_por_confirmar} abono${m.abonos_por_confirmar === 1 ? '' : 's'} por confirmar` : null,
+    m.ajustes_por_aprobar ? `${m.ajustes_por_aprobar} ajuste${m.ajustes_por_aprobar === 1 ? '' : 's'} por aprobar` : null,
+  ].filter(Boolean);
+  return p.length ? p.join(' · ') : null;
+}

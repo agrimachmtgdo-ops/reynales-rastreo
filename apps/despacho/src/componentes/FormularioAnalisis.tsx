@@ -132,7 +132,7 @@ export default function FormularioAnalisis({
       )}
       {pideEtapa && (
         <fieldset className="etapa-muestra">
-          <legend className="etiqueta-campo">Etapa de la muestra <span className="obligatorio" aria-hidden="true">*</span></legend>
+          <legend className="etiqueta-campo">Etapa de la muestra <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></legend>
           <div className="pastillas" role="radiogroup" aria-label="Etapa de la muestra">
             {ETAPAS.map((e) => (
               <label key={e.id} className="pastilla">
@@ -198,7 +198,7 @@ export default function FormularioAnalisis({
       {fuera.length > 0 && <div className="aviso-fuera" role="status">Fuera de límite: {fuera.map((p) => p.nombre).join(', ')}. {fuera.some((p) => p.retiene) ? 'El lote quedará retenido al guardar.' : 'Para liberar habrá que escribir el motivo.'}</div>}
 
       <div>
-        <span className="etiqueta-campo">{lab ? 'Certificado (foto o PDF, varias páginas)' : 'Foto de la muestra'} <span className="obligatorio" aria-hidden="true">*</span></span>
+        <span className="etiqueta-campo">{lab ? 'Certificado (foto o PDF, varias páginas)' : 'Foto de la muestra'} <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
         <div className="botones-fotos">
           <button type="button" className="boton secundario" onClick={() => camara.current?.click()} disabled={ocupado || archivos.length >= MAXIMO}>Sacar foto</button>
           <button type="button" className="boton secundario" onClick={() => elegir.current?.click()} disabled={ocupado || archivos.length >= MAXIMO}>{lab ? 'Adjuntar foto o PDF' : 'Elegir foto'}</button>
