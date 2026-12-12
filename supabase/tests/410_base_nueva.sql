@@ -118,8 +118,8 @@ select pg_temp.verificar(pg_temp.error_de($$select public.cambiar_modulo('no_exi
 select pg_temp.verificar(pg_temp.error_de($$select public.cambiar_modulo('whatsapp', null)$$) like '%Indique si el módulo%',
   'sin decir activo o apagado: error claro');
 select (public.cambiar_modulo('whatsapp', false)) as r \gset
-select pg_temp.verificar((:'r')::jsonb ->> 'activo' = 'false' and jsonb_array_length((:'r')::jsonb -> 'tareas') = 20
-  and (select count(*) from jsonb_array_elements((:'r')::jsonb -> 'tareas') e where e ->> 'estado' = 'sin_pg_cron') = 20,
+select pg_temp.verificar((:'r')::jsonb ->> 'activo' = 'false' and jsonb_array_length((:'r')::jsonb -> 'tareas') = 21
+  and (select count(*) from jsonb_array_elements((:'r')::jsonb -> 'tareas') e where e ->> 'estado' = 'sin_pg_cron') = 21,
   'el administrador apaga WhatsApp y recibe el estado de las tareas');
 select pg_temp.verificar(not public.modulo_activo('whatsapp')
   and (select actualizado_por = :'adm' from public.configuracion_modulos where modulo = 'whatsapp'),

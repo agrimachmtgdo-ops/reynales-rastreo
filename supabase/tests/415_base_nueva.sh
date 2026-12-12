@@ -68,7 +68,8 @@ echo "→ ida y vuelta de la reversión de la parte C (las tareas vuelven exacta
     and position('tareas_programadas' in pg_get_functiondef('public.mercado_terminar_carga_inicial()'::regprocedure)) = 0
     and position('tareas_programadas' in pg_get_functiondef('public.mercado_crudo_terminar_barrido()'::regprocedure)) = 0" | grep -qx t \
   || { echo "FALLÓ: la reversión no quitó la parte C"; exit 1; }
-resto "$A" >/dev/null
+# Solo esta migración: las que vienen después ya están aplicadas (no todas se pueden aplicar dos veces).
+"${PSQL[@]}" -d "$A" -f "migrations/$MIA" >/dev/null
 "${PSQL[@]}" -d "$A" -tAc "select count(*) from prueba.antes a full join cron.job j on j.jobname = a.jobname
     where a.jobname is null or j.jobname is null or a.schedule <> j.schedule
        or a.command <> regexp_replace(j.command, 'public\.url_proyecto\(\) \|\| ''', '''' || public.url_proyecto(), 'g')" | grep -qx 0 \

@@ -67,7 +67,7 @@ select pg_temp.verificar((select bool_and(headers ? 'x-clave-tarea' and length(h
 -- Apagar y prender un módulo quita y devuelve sus tareas, iguales.
 select public.cambiar_modulo('whatsapp', false) \g /dev/null
 select pg_temp.verificar((select count(*) from cron.job where jobname like 'wa-%') = 0, 'WhatsApp apagado: sus 8 tareas salen de pg_cron');
-select pg_temp.verificar((select count(*) from cron.job) = 10, 'las otras 10 siguen');
+select pg_temp.verificar((select count(*) from cron.job) = 11, 'las otras 11 siguen (con el barrido de crudos de C0)');
 select public.cambiar_modulo('whatsapp', true) \g /dev/null
 select pg_temp.verificar(
   (select count(*) from prueba.antes a full join cron.job j on j.jobname = a.jobname
