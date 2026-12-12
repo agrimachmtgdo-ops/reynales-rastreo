@@ -4,6 +4,7 @@ import {
   resumenCalidad,
   codigoMicrolote, cuentaCalibres, dictamenAflatoxina, errorRubro, estadoTrasResultado, kg2Texto, leerDecimal, numeroTexto, redondear2,
   repartirMicrolotes, rubrosDeMuestra, textoEstado, type RubroAcopio,
+  avisoRubro, decisionesMicrolote, puedeAnularMicrolote, rubrosFueraAceptacion,
 } from '../src/lib/acopioCalidad.ts';
 
 test('porcentajes y ppb escritos a mano: coma o punto decimal, sin miles', () => {
@@ -99,6 +100,46 @@ test('aflatoxina: dictamen contra el límite del destino y estado después del r
   assert.equal(estadoTrasResultado('liberado', 12.3, 10), 'retenido', 'un nuevo análisis sobre el límite retiene');
   assert.equal(estadoTrasResultado('retenido', 3, 10), 'retenido', 'un retenido solo lo saca gerencia');
   assert.equal(textoEstado('pendiente_laboratorio'), 'Pendiente de laboratorio');
+});
+
+test('aflatoxina B1: con límite de B1 también decide; sin B1 medida se compara el total', () => {
+  assert.equal(dictamenAflatoxina(8, 10, 1.5, 2), 'dentro_limite');
+  assert.equal(dictamenAflatoxina(8, 10, 2.5, 2), 'fuera_limite', 'B1 sobre su límite, aunque el total esté dentro');
+  assert.equal(dictamenAflatoxina(8, 10, null, 2), 'fuera_limite', 'sin B1 se toma el total contra el límite de B1');
+  assert.equal(dictamenAflatoxina(1.5, 10, null, 2), 'dentro_limite');
+  assert.equal(dictamenAflatoxina(8, 10, 9, null), 'dentro_limite', 'sin límite de B1 solo cuenta el total');
+  assert.equal(estadoTrasResultado('pendiente_laboratorio', 8, 10, 2.5, 2), 'retenido');
+});
+
+test('rubros: tope de alerta y máximo para aceptar (avisan; no impiden guardar)', () => {
+  const r: RubroAcopio = { rubro: 'dano', nombre: 'Daño', unidad: '%', minimo: 0, maximo: 100, obligatorio: false, orden: 1, tope_alerta: 8, maximo_aceptar: 20 };
+  assert.equal(avisoRubro(r, '5'), null);
+  assert.equal(avisoRubro(r, '8'), null, 'igual al tope no avisa');
+  assert.equal(avisoRubro(r, '8,5')?.nivel, 'alerta');
+  assert.equal(avisoRubro(r, '20,001')?.nivel, 'fuera');
+  assert.equal(avisoRubro(r, 'x'), null, 'el error del número lo da errorRubro');
+  assert.equal(avisoRubro({ ...r, tope_alerta: null, maximo_aceptar: null }, '90'), null);
+  assert.deepEqual(rubrosFueraAceptacion([r, { ...r, rubro: 'hum', maximo_aceptar: null }], { dano: '25', hum: '99' }), ['dano']);
+});
+
+test('decisiones de gerencia: la acción del destino manda al liberar un retenido fuera de límite', () => {
+  const ret = (accion: string) => ({ estado: 'retenido', dictamen: 'fuera_limite', accion, nombreDestino: 'UE' });
+  assert.deepEqual(decisionesMicrolote(ret('rechazar'), true).decisiones, ['cambiar_destino', 'remuestrear', 'rechazar']);
+  assert.match(decisionesMicrolote(ret('rechazar'), true).noLibera ?? '', /corresponde rechazar/);
+  assert.deepEqual(decisionesMicrolote(ret('otro_destino'), true).decisiones, ['cambiar_destino', 'remuestrear', 'rechazar']);
+  assert.deepEqual(decisionesMicrolote(ret('retener'), true).decisiones, ['liberar', 'cambiar_destino', 'remuestrear', 'rechazar'], 'el administrador libera');
+  assert.deepEqual(decisionesMicrolote(ret('precio_distinto'), false).decisiones, ['cambiar_destino', 'remuestrear', 'rechazar'], 'gerencia no');
+  assert.deepEqual(decisionesMicrolote({ estado: 'pendiente_laboratorio', dictamen: null, accion: 'retener', nombreDestino: 'UE' }, false).decisiones,
+    ['cambiar_destino', 'rechazar']);
+  assert.deepEqual(decisionesMicrolote({ estado: 'rechazado', dictamen: 'fuera_limite', accion: 'retener', nombreDestino: 'UE' }, true).decisiones, []);
+});
+
+test('anular un microlote: solo pendiente o liberado y sin resultados de laboratorio', () => {
+  assert.equal(puedeAnularMicrolote('pendiente_laboratorio', 0), true);
+  assert.equal(puedeAnularMicrolote('liberado', 0), true);
+  assert.equal(puedeAnularMicrolote('liberado', 1), false);
+  assert.equal(puedeAnularMicrolote('retenido', 0), false);
+  assert.equal(puedeAnularMicrolote('rechazado', 0), false);
 });
 
 test('resumen de la calidad para el PDF de la boleta', () => {

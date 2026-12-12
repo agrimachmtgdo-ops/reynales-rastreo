@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { startTransition, useActionState, useRef, useState, type FormEvent } from 'react';
 import { useErrorCampo, type ResultadoFormulario as Resultado } from './errorCampo';
-import { cuentaCalibres, errorRubro, numeroTexto, type RubroAcopio } from '@/lib/acopioCalidad';
+import { avisoRubro, cuentaCalibres, errorRubro, numeroTexto, type RubroAcopio } from '@/lib/acopioCalidad';
 
 const Req = () => <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></>;
 
@@ -61,6 +61,10 @@ export default function FormularioCalidadAcopio({ accion, uid, boletaId, microlo
                   aria-invalid={!!error && (valores[r.rubro] ?? '').trim() !== '' ? true : undefined}
                   onChange={(e) => setValores({ ...valores, [r.rubro]: e.target.value })} />
                 {error && (valores[r.rubro] ?? '').trim() !== '' && <small className="rp-ayuda rojo">{error}</small>}
+                {!error && (() => {
+                  const aviso = avisoRubro(r, valores[r.rubro]);
+                  return aviso && <small className={`rp-ayuda ${aviso.nivel === 'fuera' ? 'rojo' : 'oro'}`} role="status">{aviso.texto}</small>;
+                })()}
               </label>
             ))}
           </div>

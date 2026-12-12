@@ -70,12 +70,13 @@ export async function registrarCalidad(_: Resultado | null, f: FormData): Promis
     c.push({ clase_id: x.clase_id, pct: n as string });
   }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('registrar_calidad_acopio', {
+  const { data, error } = await supabase.rpc('registrar_calidad_acopio', {
     p_datos: { id: texto(f, 'uid'), boleta_id: boleta, microlote_id: microlote, valores: v, calibres: c, observaciones: texto(f, 'observaciones') },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   rutasMicrolote(microlote, boleta);
-  redirect(microlote ? `/acopio/microlotes/${microlote}?calidad=1` : `/acopio/${boleta}?calidad=1`);
+  const aviso = (data as { fuera_aceptacion?: boolean } | null)?.fuera_aceptacion ? '2' : '1';
+  redirect(microlote ? `/acopio/microlotes/${microlote}?calidad=${aviso}` : `/acopio/${boleta}?calidad=${aviso}`);
 }
 
 /** Divide la boleta en microlotes (uno sin kg lleva lo que queda). La base redondea a 0,01 kg. */
@@ -112,28 +113,38 @@ export async function crearMicrolotes(_: Resultado | null, f: FormData): Promise
   redirect(`/acopio/${boleta}?microlotes=1`);
 }
 
-/** Resultado de laboratorio de aflatoxina de un microlote: dentro del límite del destino queda liberado; si no, retenido. */
+/**
+ * Resultado de laboratorio de aflatoxina de un microlote, contra el límite de SU destino (el destino no se cambia
+ * aquí: lo cambian gerencia o el administrador, con motivo). Cada resultado queda guardado; manda el peor de la muestra.
+ */
 export async function registrarAflatoxina(_: Resultado | null, f: FormData): Promise<Resultado> {
   const id = texto(f, 'microlote_id');
   if (!id) return { ok: false, mensaje: 'Falta el microlote. Recargue la página.' };
   const ppb = decimalBase(texto(f, 'ppb'));
   if (ppb === null) return falta('ppb', 'Escriba el resultado de aflatoxina (ppb).');
   if (Number.isNaN(ppb)) return falta('ppb', 'El resultado debe ser un número (por ejemplo 4,5).');
+  const b1 = decimalBase(texto(f, 'b1_ppb'));
+  if (b1 !== null && Number.isNaN(b1)) return falta('b1_ppb', 'La aflatoxina B1 debe ser un número (por ejemplo 1,2).');
   if (!texto(f, 'metodo')) return falta('metodo', 'Escriba el método del análisis.');
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('registrar_aflatoxina_acopio', {
     p_datos: {
-      microlote_id: id, ppb, destino_id: texto(f, 'destino_id'), metodo: texto(f, 'metodo'), laboratorio: texto(f, 'laboratorio'),
-      certificado: texto(f, 'certificado'), fecha: texto(f, 'fecha'),
+      id: texto(f, 'uid'), microlote_id: id, ppb, b1_ppb: b1, metodo: texto(f, 'metodo'), laboratorio: texto(f, 'laboratorio'),
+      codigo_muestra: texto(f, 'codigo_muestra'), certificado: texto(f, 'certificado'), fecha: texto(f, 'fecha'),
+      ubicacion: texto(f, 'ubicacion'),
     },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   rutasMicrolote(id, texto(f, 'boleta_id'));
-  const estado = (data as { estado?: string } | null)?.estado;
+  const r = data as { estado?: string; dictamen_resultado?: string; dictamen?: string } | null;
   return {
     ok: true,
-    mensaje: estado === 'liberado' ? 'Resultado registrado: dentro del límite, el microlote queda liberado.'
-      : 'Resultado registrado: el microlote queda retenido hasta que gerencia decida.',
+    mensaje: r?.estado === 'liberado'
+      ? (r.dictamen === 'fuera_limite' ? 'Resultado registrado. El microlote sigue liberado por decisión del administrador.'
+        : 'Resultado registrado: dentro del límite, el microlote queda liberado.')
+      : r?.dictamen_resultado === 'dentro_limite'
+        ? 'Resultado registrado dentro del límite, pero manda el peor resultado de la muestra: el microlote sigue retenido hasta que gerencia decida.'
+        : 'Resultado registrado: el microlote queda retenido hasta que gerencia decida.',
   };
 }
 
@@ -144,13 +155,13 @@ export async function retenerMicrolote(_: Resultado | null, f: FormData): Promis
   if (!id) return { ok: false, mensaje: 'Falta el microlote.' };
   if (!motivo || motivo.length < 5) return falta('motivo', 'Escriba el motivo de la retención (al menos 5 letras).');
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('retener_microlote_acopio', { p_id: id, p_motivo: motivo });
+  const { error } = await supabase.rpc('retener_microlote_acopio', { p_id: id, p_motivo: motivo, p_ubicacion: texto(f, 'ubicacion') });
   if (error) return { ok: false, mensaje: mensaje(error) };
   rutasMicrolote(id, texto(f, 'boleta_id'));
   return { ok: true, mensaje: 'Microlote retenido: queda pendiente de laboratorio.' };
 }
 
-/** Decisión de gerencia sobre un retenido: liberar, rechazar o cambiar de destino, con motivo. */
+/** Decisión de gerencia o del administrador: liberar, cambiar de destino, tomar otra muestra o rechazar, con motivo. */
 export async function decidirMicrolote(_: Resultado | null, f: FormData): Promise<Resultado> {
   const id = texto(f, 'id');
   const decision = texto(f, 'decision');
@@ -170,7 +181,8 @@ export async function decidirMicrolote(_: Resultado | null, f: FormData): Promis
     ok: true,
     mensaje: estado === 'liberado' ? 'Decisión guardada: el microlote queda liberado.'
       : estado === 'rechazado' ? 'Decisión guardada: el microlote queda rechazado.'
-        : 'Decisión guardada: con el destino nuevo sigue fuera de límite y queda retenido.',
+        : estado === 'pendiente_laboratorio' ? 'Decisión guardada: el microlote queda pendiente de laboratorio.'
+          : 'Decisión guardada: el microlote queda retenido hasta que gerencia decida.',
   };
 }
 
@@ -192,12 +204,12 @@ export async function guardarConfiguracionCalidad(_: Resultado | null, f: FormDa
   const tol = decimalBase(texto(f, 'calibres_tolerancia_pct') ?? '0');
   if (tol === null || Number.isNaN(tol)) return falta('calibres_tolerancia_pct', 'La tolerancia debe ser un número (por ejemplo 0,5).');
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('guardar_configuracion_calidad_acopio', {
-    p_datos: { aflatoxina_obligatoria: f.get('aflatoxina_obligatoria') === 'on', calibres_tolerancia_pct: tol },
+  const { data, error } = await supabase.rpc('guardar_configuracion_calidad_acopio', {
+    p_datos: { aflatoxina_obligatoria: f.get('aflatoxina_obligatoria') === 'on', calibres_tolerancia_pct: tol, motivo: texto(f, 'motivo') },
   });
-  if (error) return { ok: false, mensaje: mensaje(error) };
+  if (error) return { ok: false, mensaje: mensaje(error), ...(/motivo/i.test(error.message ?? '') ? { campo: 'motivo', errorCampo: 'Revise este dato.' } : {}) };
   revalidatePath('/acopio/configuracion');
-  return { ok: true, mensaje: 'Configuración de la calidad guardada.' };
+  return { ok: true, mensaje: data === false ? 'No había cambios que guardar.' : 'Configuración de la calidad guardada (queda en la historia con su motivo).' };
 }
 
 /** Destino con su límite de aflatoxina y la acción fuera de límite (solo el administrador). */
@@ -205,11 +217,16 @@ export async function guardarDestino(_: Resultado | null, f: FormData): Promise<
   const limite = decimalBase(texto(f, 'limite_ppb'));
   if (!texto(f, 'nombre')) return falta('nombre', 'Escriba el destino.');
   if (limite === null || Number.isNaN(limite)) return falta('limite_ppb', 'Escriba el límite en ppb (por ejemplo 4 o 10,5).');
+  const limiteB1 = decimalBase(texto(f, 'limite_b1_ppb'));
+  if (limiteB1 !== null && Number.isNaN(limiteB1)) return falta('limite_b1_ppb', 'El límite de B1 debe ser un número (por ejemplo 2).');
   if (!texto(f, 'accion')) return falta('accion', 'Elija qué corresponde fuera de límite.');
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_destino_aflatoxina', {
     p_id: texto(f, 'id'),
-    p_datos: { nombre: texto(f, 'nombre'), limite_ppb: limite, accion: texto(f, 'accion'), activo: f.get('activo') === 'on' },
+    p_datos: {
+      nombre: texto(f, 'nombre'), limite_ppb: limite, limite_b1_ppb: limiteB1, accion: texto(f, 'accion'), activo: f.get('activo') === 'on',
+      motivo: texto(f, 'motivo'),
+    },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/acopio/configuracion');

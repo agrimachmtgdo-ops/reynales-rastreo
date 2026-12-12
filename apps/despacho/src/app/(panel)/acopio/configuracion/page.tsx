@@ -2,7 +2,8 @@ import Link from 'next/link';
 import ConfiguracionAcopio from '@/componentes/ConfiguracionAcopio';
 import { ConfiguracionCalidadAcopio, DestinoAflatoxina } from '@/componentes/ConfiguracionCalidadAcopio';
 import { ACCIONES_FUERA_LIMITE, numeroTexto, ppbTexto, type AccionFueraLimite } from '@/lib/acopioCalidad';
-import { leerDestinos, leerMuestraProducto } from '@/lib/acopioServidor';
+import { leerCambiosCalidad, leerDestinos, leerMuestraProducto } from '@/lib/acopioServidor';
+import { formatoHora } from '@/lib/tipos';
 import { guardarConfiguracion } from '../acciones';
 import { guardarConfiguracionCalidad, guardarDestino } from '../accionesCalidad';
 import { CabeceraAcopio, contextoAcopio, leerConfiguracion, leerConfiguracionCalidad, SinAcopio, SinCalidad } from '../comun';
@@ -51,7 +52,8 @@ export default async function PaginaConfiguracionAcopio() {
 async function CalidadConfiguracion({ supabase, productoId }: { supabase: Awaited<ReturnType<typeof contextoAcopio>>['supabase']; productoId: string | null }) {
   const calidad = await leerConfiguracionCalidad(supabase);
   if (!calidad) return <SinCalidad />;
-  const [destinos, muestra] = await Promise.all([leerDestinos(supabase), productoId ? leerMuestraProducto(supabase, productoId) : null]);
+  const [destinos, muestra, cambios] = await Promise.all([leerDestinos(supabase), productoId ? leerMuestraProducto(supabase, productoId) : null,
+    leerCambiosCalidad(supabase)]);
   return (
     <>
       <ConfiguracionCalidadAcopio accion={guardarConfiguracionCalidad} valores={calidad} />
@@ -59,10 +61,10 @@ async function CalidadConfiguracion({ supabase, productoId }: { supabase: Awaite
       <div className="rp-tarjeta rp-seccion">
         <div className="rp-seccion-titulo"><strong>Destinos y límites de aflatoxina</strong>
           <small>Cada microlote va a un destino; su resultado de aflatoxina se compara con el límite de ese destino. No hay límites por omisión: cárguelos según los clientes y la norma de cada mercado.</small></div>
-        {destinos.length === 0 && <p className="rp-ayuda">Todavía no hay destinos: sin al menos uno no se pueden crear microlotes.</p>}
+        {destinos.length === 0 && <p className="rp-ayuda">Todavía no hay destinos: con la aflatoxina obligatoria, sin al menos uno no se pueden crear microlotes.</p>}
         {destinos.map((d) => (
           <div key={d.id} className="rp-fila">
-            <span className="rp-crece"><strong>{d.nombre}</strong> · límite {ppbTexto(d.limite_ppb)} · fuera de límite: {(ACCIONES_FUERA_LIMITE[d.accion as AccionFueraLimite] ?? d.accion).toLowerCase()}
+            <span className="rp-crece"><strong>{d.nombre}</strong> · límite {ppbTexto(d.limite_ppb)}{d.limite_b1_ppb != null ? ` (B1 ${ppbTexto(d.limite_b1_ppb)})` : ''} · fuera de límite: {(ACCIONES_FUERA_LIMITE[d.accion as AccionFueraLimite] ?? d.accion).toLowerCase()}
               {!d.activo && <span className="rp-pildora gris"> Inactivo</span>}</span>
             <DestinoAflatoxina accion={guardarDestino} destino={d} />
           </div>
@@ -75,11 +77,47 @@ async function CalidadConfiguracion({ supabase, productoId }: { supabase: Awaite
           <small>Son los del producto que se acopia en el catálogo de la planta (los mismos de la recepción de materia prima). Se cambian en <Link href="/catalogos/planta/materias">Catálogos → Planta → Materias primas</Link>.</small></div>
         {!muestra ? <p className="rp-ayuda">Elija primero el producto que se acopia.</p> : (
           <>
-            <p className="rp-ayuda">Rubros: {muestra.rubros.length ? muestra.rubros.map((r) => `${r.nombre} (${numeroTexto(r.minimo)} a ${numeroTexto(r.maximo)} ${r.unidad}${r.obligatorio ? ', obligatorio' : ''})`).join(' · ') : 'ninguno'}.</p>
+            <p className="rp-ayuda">Rubros: {muestra.rubros.length ? muestra.rubros.map((r) => `${r.nombre} (${numeroTexto(r.minimo)} a ${numeroTexto(r.maximo)} ${r.unidad}${r.obligatorio ? ', obligatorio' : ''}${r.tope_alerta != null ? `, alerta sobre ${numeroTexto(r.tope_alerta)}` : ''}${r.maximo_aceptar != null ? `, acepta hasta ${numeroTexto(r.maximo_aceptar)}` : ''})`).join(' · ') : 'ninguno'}.</p>
             <p className="rp-ayuda">Calibres: {muestra.clases.length ? muestra.clases.map((c) => c.codigo).join(' · ') : 'ninguno (la muestra no pide distribución por calibre)'}.</p>
           </>
         )}
       </div>
+
+      {cambios.length > 0 && (
+        <div className="rp-tarjeta rp-seccion">
+          <div className="rp-seccion-titulo"><strong>Últimos cambios</strong><small>De la calidad y de los destinos, con su motivo.</small></div>
+          <div className="tabla-desplazable">
+            <table className="tabla-importar">
+              <thead><tr><th>Cuándo</th><th>Qué</th><th>Quién</th><th>Motivo</th></tr></thead>
+              <tbody>
+                {cambios.map((c) => (
+                  <tr key={c.id}>
+                    <td>{formatoHora(c.en)}</td>
+                    <td>{textoCambio(c)}</td>
+                    <td>{c.usuario}</td>
+                    <td>{c.motivo ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </>
   );
+}
+
+/** Una línea legible para un cambio de la historia de la calidad. */
+function textoCambio(c: { tipo: string; antes: Record<string, unknown> | null; despues: Record<string, unknown> }): string {
+  if (c.tipo === 'configuracion') {
+    const partes: string[] = [];
+    if (c.antes?.aflatoxina_obligatoria !== c.despues.aflatoxina_obligatoria) {
+      partes.push(c.despues.aflatoxina_obligatoria ? 'Aflatoxina obligatoria' : 'Aflatoxina sin obligación');
+    }
+    if (c.antes?.calibres_tolerancia_pct !== c.despues.calibres_tolerancia_pct) {
+      partes.push(`Tolerancia de calibres ${numeroTexto(Number(c.antes?.calibres_tolerancia_pct ?? 0))} → ${numeroTexto(Number(c.despues.calibres_tolerancia_pct ?? 0))}`);
+    }
+    return partes.join(' · ') || 'Configuración';
+  }
+  return `${c.antes ? 'Destino cambiado' : 'Destino nuevo'}: ${String(c.despues.nombre ?? '')}`;
 }

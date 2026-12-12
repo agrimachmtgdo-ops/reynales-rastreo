@@ -50,7 +50,11 @@ export const ppbTexto = (n: number | null | undefined) =>
 // Muestra: rubros y distribución por calibre
 // ---------------------------------------------------------------------------
 
-export type RubroAcopio = { rubro: string; nombre: string; unidad: string; minimo: number; maximo: number; obligatorio: boolean; orden: number };
+export type RubroAcopio = {
+  rubro: string; nombre: string; unidad: string; minimo: number; maximo: number; obligatorio: boolean; orden: number;
+  /** Del catálogo: sobre el tope de alerta solo se avisa; sobre el máximo para aceptar el análisis queda «fuera de aceptación». */
+  tope_alerta?: number | null; maximo_aceptar?: number | null;
+};
 
 /** La aflatoxina no va en la muestra: se registra por microlote, con su resultado de laboratorio. */
 export const rubrosDeMuestra = <T extends { rubro: string }>(rubros: T[]) => rubros.filter((r) => r.rubro !== 'aflatoxina');
@@ -65,6 +69,29 @@ export function errorRubro(r: RubroAcopio, texto: string | null | undefined): st
     return `«${r.nombre}» va de ${numeroTexto(r.minimo)} a ${numeroTexto(r.maximo)} ${r.unidad}.`;
   }
   return null;
+}
+
+/**
+ * Aviso de un rubro válido contra el catálogo, como la base (valor redondeado a 0,001): sobre el máximo para aceptar
+ * (el análisis queda fuera de aceptación y los microlotes de la boleta esperan laboratorio) o sobre el tope de alerta
+ * (solo avisa). null si no hay nada que avisar o el valor no es válido.
+ */
+export function avisoRubro(r: RubroAcopio, texto: string | null | undefined): { nivel: 'fuera' | 'alerta'; texto: string } | null {
+  const v = leerDecimal(texto);
+  if (v === null || Number.isNaN(v) || errorRubro(r, texto)) return null;
+  const mil = aUnidades(v, 3);
+  if (r.maximo_aceptar != null && mil > aUnidades(r.maximo_aceptar, 3)) {
+    return { nivel: 'fuera', texto: `Sobre el máximo para aceptar (${numeroTexto(r.maximo_aceptar)} ${r.unidad}): los microlotes nuevos de la boleta esperan laboratorio.` };
+  }
+  if (r.tope_alerta != null && mil > aUnidades(r.tope_alerta, 3)) {
+    return { nivel: 'alerta', texto: `Sobre el tope de alerta (${numeroTexto(r.tope_alerta)} ${r.unidad}).` };
+  }
+  return null;
+}
+
+/** Rubros de la muestra sobre su máximo para aceptar (como rubros_fuera de la base). */
+export function rubrosFueraAceptacion(rubros: RubroAcopio[], valores: Record<string, string>): string[] {
+  return rubros.filter((r) => avisoRubro(r, valores[r.rubro])?.nivel === 'fuera').map((r) => r.rubro);
 }
 
 export type CalibreFila = { codigo: string; pct: string };
@@ -168,25 +195,65 @@ export const claseEstado = (e: string) => ESTADOS_MICROLOTE[e as EstadoMicrolote
 
 export type AccionFueraLimite = 'retener' | 'rechazar' | 'otro_destino' | 'precio_distinto';
 export const ACCIONES_FUERA_LIMITE: Record<AccionFueraLimite, string> = {
-  retener: 'Retener hasta que gerencia decida',
+  retener: 'Retener (lo libera solo el administrador)',
   rechazar: 'Rechazar el microlote',
   otro_destino: 'Pasarlo a otro destino',
-  precio_distinto: 'Pagar otro precio',
+  precio_distinto: 'Pagar otro precio (lo libera solo el administrador)',
 };
 
-/** Dictamen como la base: el resultado (redondeado a 0,01 ppb) dentro del límite del destino o fuera. */
-export function dictamenAflatoxina(ppb: number, limitePpb: number): 'dentro_limite' | 'fuera_limite' {
-  return aUnidades(ppb, 2) <= aUnidades(limitePpb, 2) ? 'dentro_limite' : 'fuera_limite';
+/**
+ * Dictamen como la base (acopio_dictamen): fuera si las aflatoxinas totales pasan el límite del destino o si la B1
+ * pasa el suyo. Sin B1 y con límite de B1, se compara el total (la B1 es parte del total). Redondeo a 0,01 ppb.
+ */
+export function dictamenAflatoxina(ppb: number, limitePpb: number, b1: number | null = null, limiteB1: number | null = null): 'dentro_limite' | 'fuera_limite' {
+  if (aUnidades(ppb, 2) > aUnidades(limitePpb, 2)) return 'fuera_limite';
+  if (limiteB1 != null && aUnidades(b1 ?? ppb, 2) > aUnidades(limiteB1, 2)) return 'fuera_limite';
+  return 'dentro_limite';
 }
 
 /**
- * Estado del microlote después de registrar un resultado, como la base: un retenido sigue retenido (lo saca gerencia);
- * si no, dentro del límite queda liberado y fuera, retenido.
+ * Estado del microlote después de registrar un resultado, como la base (manda el peor resultado de la muestra):
+ * un retenido sigue retenido (un resultado nuevo no lo mejora: gerencia decide u ordena otra muestra); un liberado
+ * queda retenido si este resultado está fuera del límite; uno que espera laboratorio queda liberado o retenido.
  */
-export function estadoTrasResultado(estado: string, ppb: number, limitePpb: number): EstadoMicrolote {
+export function estadoTrasResultado(estado: string, ppb: number, limitePpb: number, b1: number | null = null, limiteB1: number | null = null): EstadoMicrolote {
   if (estado === 'retenido') return 'retenido';
-  return dictamenAflatoxina(ppb, limitePpb) === 'dentro_limite' ? 'liberado' : 'retenido';
+  return dictamenAflatoxina(ppb, limitePpb, b1, limiteB1) === 'dentro_limite' ? 'liberado' : 'retenido';
 }
+
+export type Decision = 'liberar' | 'cambiar_destino' | 'remuestrear' | 'rechazar';
+export const DECISIONES: Record<Decision, string> = {
+  liberar: 'Liberar', cambiar_destino: 'Cambiar de destino', remuestrear: 'Tomar otra muestra', rechazar: 'Rechazar',
+};
+
+/**
+ * Decisiones posibles sobre un microlote, como decidir_microlote_acopio: liberar solo un retenido y, fuera de límite,
+ * según la acción de su destino («rechazar» u «otro destino»: no se libera; «retener» o «precio distinto»: solo el
+ * administrador); otra muestra solo de un retenido; cambiar de destino un pendiente, retenido o liberado; rechazar
+ * un pendiente, retenido o liberado. Devuelve también por qué no se puede liberar (para mostrarlo).
+ */
+export function decisionesMicrolote(m: { estado: string; dictamen: string | null; accion: string | null; nombreDestino: string | null }, esAdmin: boolean):
+  { decisiones: Decision[]; noLibera: string | null } {
+  const vivo = ['pendiente_laboratorio', 'retenido', 'liberado'].includes(m.estado);
+  if (!vivo) return { decisiones: [], noLibera: null };
+  let noLibera: string | null = null;
+  if (m.estado === 'retenido' && m.dictamen === 'fuera_limite') {
+    const d = m.nombreDestino ?? 'su destino';
+    if (m.accion === 'rechazar') noLibera = `Con el destino «${d}», fuera de límite corresponde rechazar: se rechaza o se cambia de destino.`;
+    else if (m.accion === 'otro_destino') noLibera = `Con el destino «${d}», fuera de límite corresponde pasarlo a otro destino.`;
+    else if (!esAdmin) noLibera = 'Fuera de límite lo libera solo el administrador, con motivo.';
+  }
+  const decisiones: Decision[] = [];
+  if (m.estado === 'retenido' && !noLibera) decisiones.push('liberar');
+  decisiones.push('cambiar_destino');
+  if (m.estado === 'retenido') decisiones.push('remuestrear');
+  decisiones.push('rechazar');
+  return { decisiones, noLibera };
+}
+
+/** Como anular_microlote_acopio: solo un pendiente de laboratorio o un liberado sin ningún resultado de laboratorio. */
+export const puedeAnularMicrolote = (estado: string, resultados: number) =>
+  (estado === 'pendiente_laboratorio' || estado === 'liberado') && resultados === 0;
 
 /** Una línea con la calidad de una muestra, para el PDF de la boleta: «Humedad 8,5 % · Calibres: 38/42 40 % · 40/50 60 %». */
 export function resumenCalidad(a: { valores: { nombre: string; unidad: string; valor: number }[]; calibres: { codigo: string; pct: number }[] }): string {

@@ -111,6 +111,10 @@ export function EstadoMicrolote({ estado }: { estado: string }) {
 export function VistaCalidad({ analisis }: { analisis: Analisis }) {
   return (
     <div className="rp-columna">
+      {analisis.fuera_aceptacion && (
+        <p className="rp-ayuda rojo" role="note">Pasa el máximo para aceptar en: {analisis.valores.filter((v) => analisis.rubros_fuera.includes(v.rubro)).map((v) => v.nombre).join(', ') || analisis.rubros_fuera.join(', ')}.
+          {' '}Los microlotes de la boleta creados con esta calidad esperan laboratorio.</p>
+      )}
       {analisis.valores.length > 0 && (
         <div className="tabla-desplazable">
           <table className="tabla-importar">

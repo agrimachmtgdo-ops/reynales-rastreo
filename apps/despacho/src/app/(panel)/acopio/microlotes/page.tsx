@@ -6,7 +6,7 @@ import { CabeceraAcopio, contextoAcopio, EstadoMicrolote, leerConfiguracionCalid
 export const dynamic = 'force-dynamic';
 
 type Fila = {
-  id: string; codigo: string; kg: number; estado: string; aflatoxina_ppb: number | null; ubicacion: string | null; creado_en: string;
+  id: string; codigo: string; kg: number; estado: string; aflatoxina_ppb: number | null; requiere_laboratorio: boolean; ubicacion: string | null; creado_en: string;
   clase: { codigo: string } | null; destino: { nombre: string } | null;
   boleta: { id: string; numero: number; fecha: string } | null;
   productor: { id: string; nombre: string; codigo: string } | null;
@@ -29,7 +29,7 @@ export default async function PaginaMicrolotes({ searchParams }: { searchParams:
   const estado = sp.estado && sp.estado in ESTADOS_MICROLOTE ? sp.estado : sp.estado === 'todos' ? 'todos' : 'abiertos';
   const productor = sp.productor && /^[0-9a-f-]{36}$/i.test(sp.productor) ? sp.productor : null;
   let consulta = supabase.from('microlotes_acopio')
-    .select('id, codigo, kg, estado, aflatoxina_ppb, ubicacion, creado_en, clase:clases_producto(codigo), destino:acopio_destinos(nombre), boleta:boletas_acopio(id, numero, fecha), productor:proveedores(id, nombre, codigo)')
+    .select('id, codigo, kg, estado, aflatoxina_ppb, requiere_laboratorio, ubicacion, creado_en, clase:clases_producto(codigo), destino:acopio_destinos(nombre), boleta:boletas_acopio(id, numero, fecha), productor:proveedores(id, nombre, codigo)')
     .order('creado_en', { ascending: false }).limit(2000);
   if (estado === 'abiertos') consulta = consulta.in('estado', ['pendiente_laboratorio', 'retenido']);
   else if (estado !== 'todos') consulta = consulta.eq('estado', estado);
@@ -80,7 +80,7 @@ export default async function PaginaMicrolotes({ searchParams }: { searchParams:
                 <td className="numero">{kg2Texto(m.kg)}</td>
                 <td>{m.clase?.codigo ?? '—'}</td>
                 <td>{m.destino?.nombre ?? '—'}</td>
-                <td className="numero">{m.aflatoxina_ppb == null ? '—' : ppbTexto(m.aflatoxina_ppb)}</td>
+                <td className="numero">{m.aflatoxina_ppb == null ? (m.requiere_laboratorio ? '—' : 'Sin análisis de aflatoxina') : ppbTexto(m.aflatoxina_ppb)}</td>
                 <td><EstadoMicrolote estado={m.estado} /></td>
               </tr>
             ))}

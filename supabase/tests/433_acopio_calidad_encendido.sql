@@ -59,7 +59,7 @@ select public.guardar_rubros_recepcion(:'mani', '{"rubros":[
   {"rubro":"humedad","nombre":"Humedad","minimo":2,"maximo":30,"obligatorio":true},
   {"rubro":"impurezas","nombre":"Impurezas","minimo":0,"maximo":20},
   {"rubro":"impurezas_criticas","nombre":"Impurezas críticas","minimo":0,"maximo":100},
-  {"rubro":"dano_mayor","nombre":"Daño mayor","minimo":0,"maximo":100,"obligatorio":true},
+  {"rubro":"dano_mayor","nombre":"Daño mayor","minimo":0,"maximo":100,"obligatorio":true,"tope_alerta":8,"maximo_aceptar":20},
   {"rubro":"dano_menor","nombre":"Daño menor","minimo":0,"maximo":100},
   {"rubro":"aflatoxina","nombre":"Aflatoxina","unidad":"ppb","minimo":0,"maximo":1000}],
   "clases":[{"codigo":"38/42"},{"codigo":"40/50"},{"codigo":"50/60"}]}') \g /dev/null
@@ -72,6 +72,9 @@ select id as c50 from public.clases_producto where producto_id = :'mani' and cod
 select id as cs1 from public.clases_producto where producto_id = :'sesamo' and codigo = 'S-1' \gset
 select pg_temp.verificar((select string_agg(rubro, ',' order by orden) from public.acopio_rubros(:'mani'))
   = 'humedad,impurezas,impurezas_criticas,dano_mayor,dano_menor', 'la muestra usa los rubros del catálogo, sin la aflatoxina (va por microlote)');
+select pg_temp.verificar((select tope_alerta = 8 and maximo_aceptar = 20 from public.acopio_rubros(:'mani') where rubro = 'dano_mayor')
+  and (select tope_alerta is null and maximo_aceptar is null from public.acopio_rubros(:'mani') where rubro = 'dano_menor'),
+  'con su tope de alerta y su máximo para aceptar del catálogo');
 
 -- 3 · Configuración de la calidad: solo el administrador.
 select pg_temp.como(:'pro');
@@ -92,10 +95,18 @@ select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_
   like '%de 0 a 5 puntos%', 'tolerancia de la suma de calibres de 0 a 5 puntos');
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"aflatoxina_obligatoria":"tal vez"}')$$)
   like '%sí o no%', 'aflatoxina obligatoria: sí o no');
-select public.guardar_configuracion_calidad_acopio('{"calibres_tolerancia_pct":"0.5"}') \g /dev/null
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"calibres_tolerancia_pct":"0.5"}')$$)
+  = 'P0001 Escriba el motivo del cambio (queda en la historia).', 'todo cambio de la configuración pide motivo');
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"calibres_tolerancia_pct":"0.5","motivo":"ok"}')$$)
+  like '%motivo del cambio (al menos 5 letras)%', 'el motivo tiene al menos 5 letras');
+select public.guardar_configuracion_calidad_acopio('{"calibres_tolerancia_pct":"0.5","motivo":"Balanza de muestras de 0,1 g"}') \g /dev/null
+select pg_temp.verificar(not public.guardar_configuracion_calidad_acopio('{"calibres_tolerancia_pct":"0.50"}'), 'sin cambios no pide motivo ni deja historia');
 reset role;
 select pg_temp.verificar((select calibres_tolerancia_pct = 0.5 and aflatoxina_obligatoria and actualizado_por = :'adm' from public.acopio_configuracion),
   'configuración de calidad guardada (la aflatoxina sigue obligatoria: solo cambia lo que llega)');
+select pg_temp.verificar((select count(*) = 1 and bool_and(antes ->> 'calibres_tolerancia_pct' = '0.00' and despues ->> 'calibres_tolerancia_pct' = '0.50'
+  and motivo = 'Balanza de muestras de 0,1 g' and usuario = :'adm') from public.acopio_calidad_cambios where tipo = 'configuracion'),
+  'el cambio queda en la historia: antes, después, motivo y quién');
 
 -- 4 · Destinos y límites de aflatoxina (valores de prueba).
 select pg_temp.como(:'adm');
@@ -103,6 +114,10 @@ set role authenticated;
 select public.guardar_destino_aflatoxina(null, '{"nombre":"Destino A 433","limite_ppb":"10","accion":"retener"}') as da \gset
 select public.guardar_destino_aflatoxina(null, '{"nombre":"Destino B 433","limite_ppb":20,"accion":"precio_distinto"}') as db \gset
 select public.guardar_destino_aflatoxina(null, '{"nombre":"Destino C 433","limite_ppb":5,"accion":"rechazar","activo":false}') as dc \gset
+select public.guardar_destino_aflatoxina(null, '{"nombre":"Destino D 433","limite_ppb":15,"limite_b1_ppb":"2","accion":"rechazar"}') as dd \gset
+select public.guardar_destino_aflatoxina(null, '{"nombre":"Destino E 433","limite_ppb":30,"accion":"otro_destino","motivo":"Mercado local"}') as de \gset
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_destino_aflatoxina(null, '{"nombre":"Destino F","limite_ppb":4,"limite_b1_ppb":5,"accion":"retener"}')$$)
+  like '%límite de B1 va de más de 0 hasta el límite de aflatoxinas totales (4 ppb)%', 'el límite de B1 no pasa el total');
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_destino_aflatoxina(null, '{"nombre":" destino a 433 ","limite_ppb":4,"accion":"retener"}')$$)
   = 'P0001 Ya hay un destino «destino a 433».', 'no se repite un destino');
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_destino_aflatoxina(null, '{"nombre":"Destino D","limite_ppb":0,"accion":"retener"}')$$)
@@ -111,7 +126,15 @@ select pg_temp.verificar(pg_temp.error_de($$select public.guardar_destino_aflato
   like '%retener, rechazar, otro destino o precio distinto%', 'la acción es una de las previstas');
 reset role;
 select pg_temp.verificar((select limite_ppb = 10 and accion = 'retener' and activo and actualizado_por = :'adm' from public.acopio_destinos where id = :'da')
-  and (select not activo from public.acopio_destinos where id = :'dc'), 'destinos con su límite y su acción');
+  and (select not activo from public.acopio_destinos where id = :'dc') and (select limite_b1_ppb = 2 from public.acopio_destinos where id = :'dd'),
+  'destinos con su límite, su límite de B1 y su acción');
+select pg_temp.verificar((select count(*) from public.acopio_calidad_cambios where tipo = 'destino') = 5
+  and (select motivo = 'Mercado local' and antes is null and despues ->> 'accion' = 'otro_destino' from public.acopio_calidad_cambios where referencia = :'de'),
+  'cada destino guardado queda en la historia');
+select pg_temp.verificar(public.acopio_dictamen(1.5, null, 15, 2) = 'dentro_limite' and public.acopio_dictamen(3, null, 15, 2) = 'fuera_limite'
+  and public.acopio_dictamen(5, 1, 15, 2) = 'dentro_limite' and public.acopio_dictamen(5, 3, 15, 2) = 'fuera_limite'
+  and public.acopio_dictamen(16, 1, 15, 2) = 'fuera_limite' and public.acopio_dictamen(15, null, 15, null) = 'dentro_limite',
+  'dictamen: fuera si pasa el total o la B1; sin B1, el total se compara con el límite de B1');
 
 -- 5 · Boletas (Parte A) para la prueba.
 select pg_temp.como(:'alm');
@@ -159,14 +182,21 @@ select public.registrar_calidad_acopio(jsonb_build_object('id', :'an1', 'boleta_
     jsonb_build_object('clase_id', :'c50', 'pct', 10)), 'observaciones', ' Muestra de 500 g ')) \g /dev/null
 select public.registrar_calidad_acopio(jsonb_build_object('id', :'an1', 'boleta_id', :'b1', 'valores', '{}'::jsonb)) as an1b \gset
 reset role;
-select pg_temp.verificar((:'an1b'::jsonb ->> 'repetido')::boolean and (select count(*) from public.analisis_calidad_acopio where boleta_id = :'b1') = 1,
+select pg_temp.verificar((:'an1b'::jsonb ->> 'repetido')::boolean and not (:'an1b'::jsonb ->> 'fuera_aceptacion')::boolean
+  and (select count(*) from public.analisis_calidad_acopio where boleta_id = :'b1') = 1,
   'el mismo análisis enviado dos veces no se duplica');
 select pg_temp.verificar((select string_agg(rubro || '=' || valor, ',' order by orden) from public.valores_calidad_acopio where analisis_id = :'an1')
   = 'humedad=7.500,impurezas=1.235,impurezas_criticas=0.000,dano_mayor=9.000,dano_menor=2.000', 'valores redondeados en la base (1,2345 → 1,235)');
 select pg_temp.verificar((select string_agg(codigo || '=' || pct, ',' order by orden) from public.calibres_calidad_acopio where analisis_id = :'an1')
   = '38/42=59.60,40/50=30.00,50/60=10.00', 'distribución por calibre en % (30,004 → 30,00)');
 select pg_temp.verificar((select registrado_por = :'alm' and observaciones = 'Muestra de 500 g' and microlote_id is null and reemplazado_en is null
-  from public.analisis_calidad_acopio where id = :'an1'), 'con quién y cuándo; análisis de la boleta');
+  and not fuera_aceptacion and rubros_fuera = '{}' from public.analisis_calidad_acopio where id = :'an1'),
+  'con quién y cuándo; análisis de la boleta (daño mayor 9: sobre el tope de alerta 8, pero dentro del máximo para aceptar 20)');
+select pg_temp.como(:'alm');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_calidad_acopio(jsonb_build_object('id', %L, 'boleta_id', %L, 'valores', '{}'::jsonb))$$, :'an1', :'b2'))
+  = 'P0001 El identificador del análisis ya se usó en otra boleta o microlote. Recargue la página.', 'el reenvío del análisis solo vale en la misma boleta');
+reset role;
 
 -- Un análisis nuevo reemplaza al vigente (el anterior queda guardado).
 select pg_temp.como(:'pro');
@@ -198,10 +228,11 @@ set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', %L, 'partes', '[{"kg":"100"}]'::jsonb))$$, :'b1'))
   = 'P0001 Microlote 1: elija el calibre.', 'con calibres en el catálogo, cada microlote lleva su calibre');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', %L, 'partes',
-  jsonb_build_array(jsonb_build_object('clase_id', %L), jsonb_build_object('clase_id', %L))))$$, :'b1', :'c38', :'c40'))
+  jsonb_build_array(jsonb_build_object('clase_id', %L, 'destino_id', %L, 'ubicacion', 'Pila 1'), jsonb_build_object('clase_id', %L))))$$, :'b1', :'c38', :'da', :'c40'))
   like '%Solo un microlote puede ir sin kg%', 'solo uno va sin kg');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', %L, 'partes',
-  jsonb_build_array(jsonb_build_object('kg', '600', 'clase_id', %L), jsonb_build_object('kg', '397.01', 'clase_id', %L))))$$, :'b1', :'c38', :'c40'))
+  jsonb_build_array(jsonb_build_object('kg', '600', 'clase_id', %L, 'destino_id', %L, 'ubicacion', 'Pila 1'),
+    jsonb_build_object('kg', '397.01', 'clase_id', %L, 'destino_id', %L, 'ubicacion', 'Pila 2'))))$$, :'b1', :'c38', :'da', :'c40', :'da'))
   = 'P0001 Los microlotes suman más que lo que queda de la boleta: quedan 997 kg de 997 kg de neto.', 'la suma no pasa el neto de la boleta');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', %L, 'partes',
   jsonb_build_array(jsonb_build_object('kg', '100', 'clase_id', %L, 'destino_id', %L))))$$, :'b1', :'c38', :'dc'))
@@ -209,11 +240,20 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlote
 select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', %L, 'partes',
   jsonb_build_array(jsonb_build_object('kg', '100', 'clase_id', %L))))$$, :'b1', :'cs1'))
   like '%elija un calibre del producto%', 'el calibre es del producto de la boleta');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', %L, 'partes',
+  jsonb_build_array(jsonb_build_object('kg', '100', 'clase_id', %L, 'ubicacion', 'Pila 1'))))$$, :'b1', :'c38'))
+  = 'P0001 Microlote 1: elija el destino (su límite de aflatoxina decide si queda liberado).', 'con la aflatoxina obligatoria, el destino es obligatorio');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', %L, 'partes',
+  jsonb_build_array(jsonb_build_object('kg', '100', 'clase_id', %L, 'destino_id', %L))))$$, :'b1', :'c38', :'da'))
+  = 'P0001 Microlote 1: escriba la ubicación (almacén o pila): queda pendiente de laboratorio.', 'lo que espera laboratorio lleva ubicación');
 select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', :'b1', 'partes', jsonb_build_array(
-  jsonb_build_object('id', :'u1', 'kg', '400.555', 'clase_id', :'c38', 'ubicacion', ' Almacén  1 '),
-  jsonb_build_object('id', :'u2', 'kg', '', 'clase_id', :'c40', 'destino_id', :'da')))) as m1 \gset
+  jsonb_build_object('id', :'u1', 'kg', '400.555', 'clase_id', :'c38', 'ubicacion', ' Almacén  1 ', 'destino_id', :'da'),
+  jsonb_build_object('id', :'u2', 'kg', '', 'clase_id', :'c40', 'destino_id', :'da', 'ubicacion', 'Pila 2')))) as m1 \gset
 select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', :'b1', 'partes', jsonb_build_array(
   jsonb_build_object('id', :'u1', 'kg', '400.555', 'clase_id', :'c38'), jsonb_build_object('id', :'u2', 'clase_id', :'c40')))) as m1b \gset
+select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', %L, 'partes',
+  jsonb_build_array(jsonb_build_object('id', %L, 'kg', '1', 'clase_id', %L))))$$, :'b2', :'u1', :'c38'))
+  = 'P0001 El identificador del microlote ya se usó en otra boleta. Recargue la página.', 'el reenvío solo vale en la misma boleta');
 reset role;
 select pg_temp.verificar((select string_agg(x ->> 'codigo' || ':' || (x ->> 'kg') || ':' || (x ->> 'estado'), ',') from jsonb_array_elements(:'m1'::jsonb -> 'microlotes') x)
   = 'ML-002001-1:400.56:pendiente_laboratorio,ML-002001-2:596.44:pendiente_laboratorio',
@@ -221,7 +261,9 @@ select pg_temp.verificar((select string_agg(x ->> 'codigo' || ':' || (x ->> 'kg'
 select pg_temp.verificar((:'m1b'::jsonb ->> 'repetido')::boolean and jsonb_array_length(:'m1b'::jsonb -> 'microlotes') = 2
   and (select count(*) from public.microlotes_acopio where boleta_id = :'b1') = 2, 'enviado dos veces: devuelve los mismos y no crea otros');
 select pg_temp.verificar((select proveedor_id = :'maria' and clase_id = :'c38' and ubicacion = 'Almacén 1' and requiere_laboratorio and creado_por = :'alm'
-  and destino_id is null from public.microlotes_acopio where id = :'u1'), 'el microlote conserva productor, calibre, ubicación y quién lo armó');
+  and destino_id = :'da' and muestra = 1 from public.microlotes_acopio where id = :'u1'), 'el microlote conserva productor, calibre, ubicación, destino y quién lo armó');
+select pg_temp.verificar((select bool_and(not (detalle ->> 'sin_analisis')::boolean and not (detalle ->> 'fuera_aceptacion')::boolean)
+  from public.microlotes_acopio_eventos where microlote_id in (:'u1', :'u2') and evento = 'creado'), 'nacen esperando el análisis (sin_analisis = false)');
 select pg_temp.verificar((select count(*) from public.microlotes_acopio_eventos where microlote_id in (:'u1', :'u2') and evento = 'creado') = 2,
   'cada microlote empieza su historia');
 select pg_temp.como(:'alm');
@@ -258,38 +300,64 @@ select pg_temp.verificar((select boleta_id = :'b1' and microlote_id = :'u2' from
   and (select count(*) from public.analisis_calidad_acopio where boleta_id = :'b1' and reemplazado_en is null) = 2,
   'el análisis del microlote no reemplaza al de la boleta');
 
--- 8 · Aflatoxina.
+
+-- 8 · Aflatoxina: cada resultado se compara con el destino DEL MICROLOTE (no se elige al registrar).
+select gen_random_uuid() as ra1 \gset
 select pg_temp.como(:'alm');
 set role authenticated;
-select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 4, 'metodo', 'HPLC'))$$, :'u1'))
-  like 'P0001 Elija el destino del microlote%', 'sin destino no se sabe el límite');
-select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 4, 'destino_id', %L))$$, :'u1', :'da'))
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 4, 'metodo', 'HPLC', 'destino_id', %L))$$, :'u1', :'db'))
+  = 'P0001 El destino no se cambia al registrar un resultado: lo cambian gerencia o el administrador, con motivo.',
+  'almacén no cambia el destino al registrar el resultado');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'cambiar_destino', 'Otro mercado con más límite', %L)$$, :'u1', :'db'))
+  like '42501 Solo gerencia o el administrador deciden%', 'ni con una decisión: el destino lo cambian gerencia o el administrador');
+reset role;
+select pg_temp.verificar((select destino_id = :'da' and estado = 'pendiente_laboratorio' from public.microlotes_acopio where id = :'u1')
+  and not exists (select 1 from public.resultados_aflatoxina_acopio where microlote_id = :'u1'), 'el microlote sigue con su destino y sin resultado');
+select pg_temp.como(:'alm');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 4))$$, :'u1'))
   like '%método del análisis%', 'el método es obligatorio');
-select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 4, 'metodo', 'HPLC', 'destino_id', %L,
-  'fecha', (now() at time zone 'America/La_Paz')::date + 1))$$, :'u1', :'da'))
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 4, 'metodo', 'HPLC',
+  'fecha', (now() at time zone 'America/La_Paz')::date + 1))$$, :'u1'))
   like '%no puede ser posterior a hoy%', 'el resultado no tiene fecha futura');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 4, 'b1_ppb', 5, 'metodo', 'HPLC'))$$, :'u1'))
+  = 'P0001 La aflatoxina B1 va de 0 hasta el total (4 ppb).', 'la B1 no pasa el total');
 -- Dentro del límite (4,5 ≤ 10): liberado.
-select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u1', 'ppb', '4.5', 'metodo', ' HPLC ', 'laboratorio', 'Laboratorio 433',
-  'certificado', 'C-0001', 'destino_id', :'da')) as r1 \gset
+select public.registrar_aflatoxina_acopio(jsonb_build_object('id', :'ra1', 'microlote_id', :'u1', 'ppb', '4.5', 'b1_ppb', '1.2', 'metodo', ' HPLC ',
+  'laboratorio', 'Laboratorio 433', 'codigo_muestra', 'M-433-1', 'certificado', 'C-0001')) as r1 \gset
+select public.registrar_aflatoxina_acopio(jsonb_build_object('id', :'ra1', 'microlote_id', :'u1', 'ppb', '4.5', 'metodo', 'HPLC')) as r1b \gset
 -- Fuera del límite (12,3 > 10): retenido.
 select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u2', 'ppb', 12.3, 'metodo', 'Tira rápida')) as r2 \gset
 reset role;
-select pg_temp.verificar(:'r1'::jsonb = '{"estado":"liberado","dictamen":"dentro_limite","limite_ppb":10.00}'::jsonb
-  and (select estado = 'liberado' and aflatoxina_ppb = 4.5 and aflatoxina_limite_ppb = 10 and aflatoxina_metodo = 'HPLC' and aflatoxina_certificado = 'C-0001'
-       and destino_id = :'da' and aflatoxina_por = :'alm' from public.microlotes_acopio where id = :'u1'),
-  'resultado dentro del límite del destino: liberado, con método, laboratorio, certificado y quién');
+select pg_temp.verificar(:'r1'::jsonb ->> 'estado' = 'liberado' and :'r1'::jsonb ->> 'dictamen' = 'dentro_limite' and (:'r1'::jsonb ->> 'cuenta')::boolean
+  and (select estado = 'liberado' and aflatoxina_ppb = 4.5 and aflatoxina_b1_ppb = 1.2 and aflatoxina_limite_ppb = 10 and aflatoxina_resultado_id = :'ra1'
+       and destino_id = :'da' from public.microlotes_acopio where id = :'u1'),
+  'resultado dentro del límite del destino del microlote: liberado');
+select pg_temp.verificar((select metodo = 'HPLC' and laboratorio = 'Laboratorio 433' and codigo_muestra = 'M-433-1' and certificado = 'C-0001'
+  and registrado_por = :'alm' and muestra = 1 and cuenta and dictamen = 'dentro_limite' and limite_ppb = 10 and destino_id = :'da'
+  from public.resultados_aflatoxina_acopio where id = :'ra1'), 'el resultado queda guardado: quién, cuándo, ppb, B1, método, muestra y certificado');
+select pg_temp.verificar((:'r1b'::jsonb ->> 'repetido')::boolean and (select count(*) from public.resultados_aflatoxina_acopio where microlote_id = :'u1') = 1,
+  'el mismo resultado enviado dos veces no se duplica');
 select pg_temp.verificar(:'r2'::jsonb ->> 'estado' = 'retenido' and :'r2'::jsonb ->> 'dictamen' = 'fuera_limite',
   'resultado sobre el límite: retenido, fuera de límite');
 
--- Un retenido sigue retenido aunque llegue otro resultado: solo gerencia lo saca.
+-- Un resultado nuevo nunca mejora a un retenido: en el microlote manda el peor de la muestra.
 select pg_temp.como(:'pro');
 set role authenticated;
-select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u2', 'ppb', 3, 'metodo', 'HPLC')) ->> 'estado' as r3 \gset
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u2', 'ppb', 3, 'metodo', 'HPLC')) as r3 \gset
 reset role;
-select pg_temp.verificar(:'r3' = 'retenido' and (select aflatoxina_dictamen = 'dentro_limite' from public.microlotes_acopio where id = :'u2'),
-  'un nuevo resultado no libera a un retenido (queda el dictamen nuevo para gerencia)');
+select pg_temp.verificar(:'r3'::jsonb ->> 'estado' = 'retenido' and not (:'r3'::jsonb ->> 'cuenta')::boolean
+  and (select aflatoxina_ppb = 12.3 and aflatoxina_dictamen = 'fuera_limite' from public.microlotes_acopio where id = :'u2'),
+  'un resultado más bajo queda guardado pero no mejora al retenido (sigue 12,3 ppb, fuera de límite)');
+select pg_temp.como(:'pro');
+set role authenticated;
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u2', 'ppb', 15, 'metodo', 'HPLC')) \g /dev/null
+reset role;
+select pg_temp.verificar((select aflatoxina_ppb = 15 from public.microlotes_acopio where id = :'u2')
+  and (select count(*) from public.resultados_aflatoxina_acopio where microlote_id = :'u2') = 3,
+  'uno peor sí pasa a mandar; los tres resultados quedan guardados');
 
--- Decisión de gerencia.
+-- Decisiones de gerencia.
 select pg_temp.como(:'alm');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'liberar', 'Resultado nuevo dentro del límite')$$, :'u2'))
@@ -301,15 +369,19 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlo
   like '%motivo de la decisión%', 'la decisión pide motivo');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'liberar', 'Ya está liberado')$$, :'u1'))
   = 'P0001 Solo se libera un microlote retenido (con su resultado de laboratorio).', 'solo se libera un retenido');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'liberar', 'Se vende igual al cliente')$$, :'u2'))
+  like '42501 Un microlote fuera de límite lo libera solo el administrador%', 'destino «retener»: gerencia no libera un fuera de límite');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'cambiar_destino', 'Mismo destino', %L)$$, :'u2', :'da'))
   = 'P0001 El microlote ya tiene ese destino.', 'cambiar de destino a otro distinto');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'cambiar_destino', 'Destino inactivo', %L)$$, :'u2', :'dc'))
+  = 'P0001 Elija un destino activo.', 'solo a un destino activo');
 select public.decidir_microlote_acopio(:'u2', 'cambiar_destino', 'Se destina al mercado con límite mayor', :'db') ->> 'estado' as r4 \gset
 reset role;
-select pg_temp.verificar(:'r4' = 'liberado' and (select destino_id = :'db' and aflatoxina_limite_ppb = 20 and decision_por = :'ger'
-  and decision_motivo = 'Se destina al mercado con límite mayor' from public.microlotes_acopio where id = :'u2'),
-  'gerencia cambia el destino: dentro del límite nuevo queda liberado, con motivo y usuario');
+select pg_temp.verificar(:'r4' = 'liberado' and (select destino_id = :'db' and aflatoxina_limite_ppb = 20 and aflatoxina_ppb = 15 and aflatoxina_dictamen = 'dentro_limite'
+  and decision_por = :'ger' and decision_motivo = 'Se destina al mercado con límite mayor' from public.microlotes_acopio where id = :'u2'),
+  'gerencia cambia el destino: el peor resultado (15) dentro del límite nuevo (20) queda liberado, con motivo y usuario');
 
--- Retener a la espera de laboratorio y rechazar.
+-- Retener a la espera de laboratorio (muestra nueva) y rechazar.
 select pg_temp.como(:'alm');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format($$select public.retener_microlote_acopio(%L, 'mal')$$, :'u1')) like '%motivo de la retención%', 'retener pide motivo');
@@ -317,32 +389,48 @@ select public.retener_microlote_acopio(:'u1', 'Sacos mojados al revisar la pila'
 select pg_temp.verificar(pg_temp.error_de(format($$select public.retener_microlote_acopio(%L, 'Otra retención')$$, :'u1'))
   like '%Solo se retiene un microlote liberado (este está pendiente laboratorio)%', 'no se retiene dos veces');
 reset role;
-select pg_temp.verificar((select estado = 'pendiente_laboratorio' and requiere_laboratorio and aflatoxina_ppb is null from public.microlotes_acopio where id = :'u1')
+select pg_temp.verificar((select estado = 'pendiente_laboratorio' and requiere_laboratorio and aflatoxina_ppb is null and aflatoxina_resultado_id is null and muestra = 2
+       from public.microlotes_acopio where id = :'u1')
   and (select detalle ->> 'ppb_anterior' = '4.50' and motivo = 'Sacos mojados al revisar la pila' and usuario = :'alm'
-       from public.microlotes_acopio_eventos where microlote_id = :'u1' and evento = 'retenido'),
-  'retenido: vuelve a esperar laboratorio; el resultado anterior queda en la historia');
+       from public.microlotes_acopio_eventos where microlote_id = :'u1' and evento = 'retenido')
+  and exists (select 1 from public.resultados_aflatoxina_acopio where id = :'ra1'),
+  'retenido: vuelve a esperar laboratorio con una muestra nueva; el resultado anterior queda guardado');
 select pg_temp.como(:'ger');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'liberar', 'Liberar sin resultado')$$, :'u1'))
   like 'P0001 Solo se libera un microlote retenido%', 'pendiente de laboratorio: no se libera sin resultado');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_microlote_acopio(%L, 'Se rehace el microlote')$$, :'u1'))
+  = 'P0001 El microlote tiene resultados de laboratorio: no se anula (gerencia lo rechaza o decide).', 'con resultados no se anula');
 select public.decidir_microlote_acopio(:'u1', 'rechazar', 'Sacos mojados, no se compra') \g /dev/null
 reset role;
 select pg_temp.verificar((select estado = 'rechazado' and decision_por = :'ger' from public.microlotes_acopio where id = :'u1'), 'gerencia rechaza un microlote pendiente');
 select pg_temp.como(:'alm');
 set role authenticated;
-select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 1, 'metodo', 'HPLC', 'destino_id', %L))$$, :'u1', :'da'))
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 1, 'metodo', 'HPLC'))$$, :'u1'))
   = 'P0001 El microlote está rechazado: no se registra su resultado.', 'un rechazado no recibe resultados');
 reset role;
-select pg_temp.verificar(pg_temp.error_de(format($$update public.microlotes_acopio set estado = 'retenido', aflatoxina_ppb = null, aflatoxina_dictamen = null,
-  aflatoxina_limite_ppb = null where id = %L$$, :'u2')) like '23514 %microlotes_acopio_retenido%', 'la base no deja un retenido sin resultado');
+select pg_temp.verificar(pg_temp.error_de(format($$update public.microlotes_acopio set estado = 'retenido', aflatoxina_ppb = null, aflatoxina_b1_ppb = null,
+  aflatoxina_dictamen = null, aflatoxina_limite_ppb = null, aflatoxina_resultado_id = null where id = %L$$, :'u2'))
+  like '23514 %microlotes_acopio_retenido%', 'la base no deja un retenido sin resultado');
 select pg_temp.verificar((select string_agg(evento, ',' order by id) from public.microlotes_acopio_eventos where microlote_id = :'u2')
-  = 'creado,laboratorio,laboratorio,destino', 'la historia del microlote guarda cada paso');
+  = 'creado,laboratorio,laboratorio,laboratorio,destino', 'la historia del microlote guarda cada paso');
 
--- Aflatoxina no obligatoria: un microlote nuevo nace liberado. Un retenido fuera de límite lo libera gerencia con motivo.
+-- 9 · Aflatoxina no obligatoria: solo el administrador, con motivo, y queda en la historia.
+select pg_temp.como(:'ger');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"aflatoxina_obligatoria":false,"motivo":"El cliente analiza"}')$$)
+  like '42501 Solo el administrador%', 'gerencia no apaga la aflatoxina obligatoria');
+reset role;
 select pg_temp.como(:'adm');
 set role authenticated;
-select public.guardar_configuracion_calidad_acopio('{"aflatoxina_obligatoria":false}') \g /dev/null
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"aflatoxina_obligatoria":false}')$$)
+  = 'P0001 Escriba el motivo para dejar el análisis de aflatoxina sin obligación (queda en la historia).', 'apagarla pide motivo');
+select public.guardar_configuracion_calidad_acopio('{"aflatoxina_obligatoria":false,"motivo":"El cliente hace su propio análisis"}') \g /dev/null
 reset role;
+select pg_temp.verificar((select not aflatoxina_obligatoria from public.acopio_configuracion)
+  and (select (antes ->> 'aflatoxina_obligatoria')::boolean and not (despues ->> 'aflatoxina_obligatoria')::boolean and usuario = :'adm'
+       from public.acopio_calidad_cambios where tipo = 'configuracion' and motivo = 'El cliente hace su propio análisis'),
+  'el administrador la apaga con motivo: queda en la historia');
 select pg_temp.como(:'alm');
 set role authenticated;
 select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', :'b2', 'partes', jsonb_build_array(
@@ -350,22 +438,135 @@ select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', :'b2', 'pa
 reset role;
 select (:'m2'::jsonb -> 'microlotes' -> 0 ->> 'id') as u3 \gset
 select (:'m2'::jsonb -> 'microlotes' -> 1 ->> 'id') as u4 \gset
-select pg_temp.verificar((select estado = 'liberado' and not requiere_laboratorio and proveedor_id = :'rosa' and codigo = 'ML-002002-1' from public.microlotes_acopio where id = :'u3'),
-  'aflatoxina no obligatoria: el microlote nace liberado');
+select pg_temp.verificar((select estado = 'liberado' and not requiere_laboratorio and proveedor_id = :'rosa' and codigo = 'ML-002002-1' from public.microlotes_acopio where id = :'u3')
+  and (select destino_id is null and ubicacion is null from public.microlotes_acopio where id = :'u4'),
+  'aflatoxina no obligatoria: nacen liberados (destino y ubicación opcionales)');
+select pg_temp.verificar((select bool_and((detalle ->> 'sin_analisis')::boolean) and count(*) = 2 from public.microlotes_acopio_eventos
+  where microlote_id in (:'u3', :'u4') and evento = 'creado'), 'su historia dice que nacieron sin análisis de aflatoxina');
 select pg_temp.verificar((select sum(kg) = 300.5 from public.microlotes_acopio where boleta_id = :'b2'), 'parte de la boleta (300,5 de 498,5 kg) queda en microlotes');
+-- Un resultado sobre el límite retiene también a uno que nació liberado (y pide dónde está).
 select pg_temp.como(:'alm');
 set role authenticated;
-select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u3', 'ppb', 15, 'metodo', 'HPLC')) \g /dev/null
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 15, 'metodo', 'HPLC'))$$, :'u3'))
+  = 'P0001 Escriba la ubicación (almacén o pila) del microlote: queda retenido.', 'lo que queda retenido necesita ubicación');
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u3', 'ppb', 15, 'metodo', 'HPLC', 'ubicacion', 'Pila 3')) \g /dev/null
 reset role;
-select pg_temp.verificar((select estado = 'retenido' from public.microlotes_acopio where id = :'u3'), 'también sin obligación: sobre el límite queda retenido');
+select pg_temp.verificar((select estado = 'retenido' and ubicacion = 'Pila 3' from public.microlotes_acopio where id = :'u3'), 'también sin obligación: sobre el límite queda retenido');
 select pg_temp.como(:'ger');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'liberar', 'Se vende con análisis del cliente')$$, :'u3'))
+  like '42501 Un microlote fuera de límite lo libera solo el administrador%', 'gerencia no libera un fuera de límite');
+reset role;
+select pg_temp.como(:'adm');
 set role authenticated;
 select public.decidir_microlote_acopio(:'u3', 'liberar', 'Se vende con análisis del cliente') \g /dev/null
 reset role;
-select pg_temp.verificar((select estado = 'liberado' and aflatoxina_dictamen = 'fuera_limite' and decision_motivo = 'Se vende con análisis del cliente'
-  from public.microlotes_acopio where id = :'u3'), 'gerencia libera un retenido: queda liberado con el dictamen y el motivo');
+select pg_temp.verificar((select estado = 'liberado' and aflatoxina_dictamen = 'fuera_limite' and decision_motivo = 'Se vende con análisis del cliente' and decision_por = :'adm'
+  from public.microlotes_acopio where id = :'u3'), 'destino «retener»: el administrador lo libera con motivo, con el dictamen a la vista');
 
--- 9 · Anulaciones.
+-- Calidad fuera de aceptación (daño mayor 25 > máximo para aceptar 20).
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.registrar_calidad_acopio(jsonb_build_object('boleta_id', :'b2', 'valores', '{"humedad":7,"dano_mayor":25}'::jsonb,
+  'calibres', jsonb_build_array(jsonb_build_object('clase_id', :'c50', 'pct', 100)))) as an4 \gset
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_calidad_acopio(jsonb_build_object('boleta_id', %L, 'valores', '{"humedad":7,"dano_mayor":5}'::jsonb,
+  'calibres', jsonb_build_array(jsonb_build_object('clase_id', %L, 'pct', 100))))$$, :'b2', :'c50'))
+  = '42501 Ya hay un microlote liberado con esta calidad: la corrigen solo gerencia o el administrador.', 'almacén no corrige la calidad de un liberado');
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.registrar_calidad_acopio(jsonb_build_object('boleta_id', :'b2', 'valores', '{"humedad":7,"dano_mayor":22}'::jsonb,
+  'calibres', jsonb_build_array(jsonb_build_object('clase_id', :'c50', 'pct', 100)))) ->> 'id' as an5 \gset
+reset role;
+select pg_temp.verificar((:'an4'::jsonb ->> 'fuera_aceptacion')::boolean
+  and (select fuera_aceptacion and rubros_fuera = '{dano_mayor}' and reemplazado_por = :'an5' from public.analisis_calidad_acopio where id = (:'an4'::jsonb ->> 'id')::uuid)
+  and (select fuera_aceptacion and registrado_por = :'ger' from public.analisis_calidad_acopio where id = :'an5'),
+  'sobre el máximo para aceptar el análisis queda fuera de aceptación; gerencia sí corrige la calidad');
+-- Con la calidad fuera de aceptación, un microlote nuevo espera laboratorio aunque la aflatoxina no sea obligatoria.
+select pg_temp.como(:'alm');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', %L, 'partes',
+  jsonb_build_array(jsonb_build_object('kg', '50', 'clase_id', %L, 'ubicacion', 'Pila 5'))))$$, :'b2', :'c50'))
+  = 'P0001 Microlote 1: elija el destino (su límite de aflatoxina decide si queda liberado).', 'fuera de aceptación: el destino es obligatorio');
+select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', :'b2', 'partes', jsonb_build_array(
+  jsonb_build_object('kg', '50', 'clase_id', :'c50', 'destino_id', :'da', 'ubicacion', 'Pila 5')))) as m3 \gset
+reset role;
+select (:'m3'::jsonb -> 'microlotes' -> 0 ->> 'id') as u5 \gset
+select pg_temp.verificar((:'m3'::jsonb ->> 'fuera_aceptacion')::boolean
+  and (select estado = 'pendiente_laboratorio' and requiere_laboratorio from public.microlotes_acopio where id = :'u5')
+  and (select not (detalle ->> 'sin_analisis')::boolean and (detalle ->> 'fuera_aceptacion')::boolean and detalle -> 'rubros_fuera' = '["dano_mayor"]'
+       from public.microlotes_acopio_eventos where microlote_id = :'u5' and evento = 'creado'),
+  'fuera de aceptación: nace pendiente de laboratorio aunque la aflatoxina no sea obligatoria');
+
+-- 10 · Destino asignado por gerencia, límite de B1, remuestreo y lo que manda el destino fuera de límite (u4).
+select pg_temp.como(:'alm');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 5, 'metodo', 'HPLC'))$$, :'u4'))
+  like 'P0001 El microlote no tiene destino: gerencia o el administrador se lo asignan%', 'sin destino no hay límite: lo asigna gerencia');
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.decidir_microlote_acopio(:'u4', 'cambiar_destino', 'Mercado con límite de B1', :'dd') ->> 'estado' as r5 \gset
+reset role;
+select pg_temp.verificar(:'r5' = 'liberado' and (select destino_id = :'dd' from public.microlotes_acopio where id = :'u4'), 'gerencia le asigna destino (sin resultado sigue como estaba)');
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u4', 'ppb', 5, 'b1_ppb', 3, 'metodo', 'HPLC', 'ubicacion', 'Pila 4')) ->> 'estado' as r6 \gset
+reset role;
+select pg_temp.verificar(:'r6' = 'retenido' and (select aflatoxina_dictamen = 'fuera_limite' and aflatoxina_b1_ppb = 3 and aflatoxina_limite_b1_ppb = 2
+  from public.microlotes_acopio where id = :'u4'), 'total dentro (5 ≤ 15) pero B1 fuera (3 > 2): retenido');
+select pg_temp.como(:'ger');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'liberar', 'Se vende igual al cliente')$$, :'u4'))
+  = 'P0001 Con el destino «Destino D 433», fuera de límite corresponde rechazar: se rechaza o se cambia de destino (no se libera).',
+  'destino «rechazar»: no se libera');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_microlote_acopio(%L, 'Se anula para rehacer')$$, :'u4'))
+  = 'P0001 Un microlote retenido no se anula: queda en la historia.', 'un retenido no se «lava» anulándolo');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'remuestrear', 'ok')$$, :'u4'))
+  like '%motivo de la decisión%', 'otra muestra pide motivo');
+select public.decidir_microlote_acopio(:'u4', 'remuestrear', 'Contramuestra del laboratorio') ->> 'estado' as r7 \gset
+reset role;
+select pg_temp.verificar(:'r7' = 'pendiente_laboratorio' and (select muestra = 2 and aflatoxina_ppb is null from public.microlotes_acopio where id = :'u4')
+  and (select motivo = 'Contramuestra del laboratorio' and usuario = :'ger' from public.microlotes_acopio_eventos where microlote_id = :'u4' and evento = 'remuestreo'),
+  'gerencia ordena otra muestra, con motivo: vuelve a esperar laboratorio');
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u4', 'ppb', 1, 'b1_ppb', 0.5, 'metodo', 'HPLC')) ->> 'estado' as r8 \gset
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u4', 'ppb', 20, 'metodo', 'HPLC')) ->> 'estado' as r9 \gset
+reset role;
+select pg_temp.verificar(:'r8' = 'liberado' and :'r9' = 'retenido' and (select aflatoxina_ppb = 20 from public.microlotes_acopio where id = :'u4'),
+  'el resultado de la muestra nueva sí cuenta (liberado); uno nuevo fuera de límite lo retiene otra vez');
+select pg_temp.como(:'adm');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'liberar', 'Lo libera el administrador')$$, :'u4'))
+  like 'P0001 Con el destino «Destino D 433», fuera de límite corresponde rechazar%', 'tampoco lo libera el administrador');
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.decidir_microlote_acopio(:'u4', 'cambiar_destino', 'Mercado local con más límite', :'de') ->> 'estado' as r10 \gset
+reset role;
+select pg_temp.verificar(:'r10' = 'liberado', 'con otro destino (20 ≤ 30) queda liberado');
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u4', 'ppb', 35, 'metodo', 'HPLC')) \g /dev/null
+reset role;
+select pg_temp.como(:'adm');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.decidir_microlote_acopio(%L, 'liberar', 'Lo libera el administrador')$$, :'u4'))
+  = 'P0001 Con el destino «Destino E 433», fuera de límite corresponde pasarlo a otro destino: cambie el destino (no se libera).',
+  'destino «otro destino»: no se libera, se cambia de destino');
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.decidir_microlote_acopio(:'u4', 'rechazar', 'Fuera de todo límite') \g /dev/null
+select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_microlote_acopio(%L, 'Se anula para rehacer')$$, :'u4'))
+  = 'P0001 Un microlote rechazado no se anula: queda en la historia.', 'un rechazado no se anula');
+reset role;
+select pg_temp.verificar((select string_agg(muestra || ':' || trim_scale(ppb) || ':' || cuenta, ',' order by registrado_en, id) from public.resultados_aflatoxina_acopio where microlote_id = :'u4')
+  = '1:5:true,2:1:true,2:20:true,2:35:true' and (select estado = 'rechazado' from public.microlotes_acopio where id = :'u4'),
+  'todos los resultados quedan guardados con su muestra');
+
+-- 11 · Anulaciones.
 select pg_temp.como(:'ger');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_boleta_acopio(%L, 'Boleta mal registrada')$$, :'b2'))
@@ -373,43 +574,49 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_boleta_a
 reset role;
 select pg_temp.como(:'alm');
 set role authenticated;
-select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_microlote_acopio(%L, 'Error de kg')$$, :'u4')) like '42501 Solo gerencia o el administrador anulan%',
+select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_microlote_acopio(%L, 'Error de kg')$$, :'u5')) like '42501 Solo gerencia o el administrador anulan%',
   'almacén no anula microlotes');
 reset role;
 select pg_temp.como(:'ger');
 set role authenticated;
-select public.anular_microlote_acopio(:'u4', 'Kg mal escritos, se rehace') \g /dev/null
-select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_microlote_acopio(%L, 'Otra vez')$$, :'u4')) = 'P0001 El microlote ya está anulado.', 'no se anula dos veces');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_microlote_acopio(%L, 'Kg mal escritos')$$, :'u3'))
+  = 'P0001 El microlote tiene resultados de laboratorio: no se anula (gerencia lo rechaza o decide).', 'un liberado con resultados no se anula');
+select public.anular_microlote_acopio(:'u5', 'Kg mal escritos, se rehace') \g /dev/null
+select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_microlote_acopio(%L, 'Otra vez')$$, :'u5')) = 'P0001 El microlote ya está anulado.', 'no se anula dos veces');
 reset role;
-select pg_temp.verificar((select estado = 'anulado' and anulado_por = :'ger' and codigo = 'ML-002002-2' from public.microlotes_acopio where id = :'u4'),
-  'el microlote anulado conserva su código, con quién y por qué');
+select pg_temp.verificar((select estado = 'anulado' and anulado_por = :'ger' and codigo = 'ML-002002-3' from public.microlotes_acopio where id = :'u5'),
+  'un pendiente sin resultados se anula: conserva su código, con quién y por qué');
 select pg_temp.como(:'alm');
 set role authenticated;
-select (public.crear_microlotes_acopio(jsonb_build_object('boleta_id', :'b2', 'partes', jsonb_build_array(jsonb_build_object('clase_id', :'c50'))))
-  -> 'microlotes' -> 0) as m3 \gset
+select (public.crear_microlotes_acopio(jsonb_build_object('boleta_id', :'b2', 'partes', jsonb_build_array(jsonb_build_object('clase_id', :'c50',
+  'destino_id', :'da', 'ubicacion', 'Pila 6')))) -> 'microlotes' -> 0) as m4 \gset
 reset role;
-select pg_temp.verificar(:'m3'::jsonb ->> 'codigo' = 'ML-002002-3' and (:'m3'::jsonb ->> 'kg')::numeric = 298.5,
+select pg_temp.verificar(:'m4'::jsonb ->> 'codigo' = 'ML-002002-4' and (:'m4'::jsonb ->> 'kg')::numeric = 198 and :'m4'::jsonb ->> 'estado' = 'pendiente_laboratorio',
   'los kg del anulado vuelven a quedar libres; el código no se reutiliza');
 
--- 10 · Lectura por perfil.
+-- 12 · Lectura por perfil.
 select pg_temp.como(:'alm');
 set role authenticated;
-select pg_temp.verificar((select count(*) from public.microlotes_acopio) = 5 and (select count(*) from public.analisis_calidad_acopio) = 3
+select pg_temp.verificar((select count(*) from public.microlotes_acopio) = 6 and (select count(*) from public.analisis_calidad_acopio) = 5
   and (select count(*) from public.valores_calidad_acopio) > 0 and (select count(*) from public.calibres_calidad_acopio) > 0
-  and (select count(*) from public.microlotes_acopio_eventos) > 0 and (select count(*) from public.acopio_destinos) = 3, 'almacén ve calidad, microlotes, historia y destinos');
+  and (select count(*) from public.microlotes_acopio_eventos) > 0 and (select count(*) from public.acopio_destinos) = 5
+  and (select count(*) from public.resultados_aflatoxina_acopio) = 9 and (select count(*) from public.acopio_calidad_cambios) = 7,
+  'almacén ve calidad, microlotes, resultados, historia, destinos y los cambios de la configuración');
 reset role;
 select pg_temp.como(:'pro');
 set role authenticated;
-select pg_temp.verificar((select count(*) from public.microlotes_acopio) = 5, 'producción ve los microlotes');
+select pg_temp.verificar((select count(*) from public.microlotes_acopio) = 6, 'producción ve los microlotes');
 reset role;
 select pg_temp.como(:'ger');
 set role authenticated;
-select pg_temp.verificar((select count(*) from public.microlotes_acopio) = 5 and (select count(*) from public.analisis_calidad_acopio) = 3, 'gerencia ve los microlotes y la calidad');
+select pg_temp.verificar((select count(*) from public.microlotes_acopio) = 6 and (select count(*) from public.analisis_calidad_acopio) = 5, 'gerencia ve los microlotes y la calidad');
 reset role;
 select pg_temp.como(:'log');
 set role authenticated;
 select pg_temp.verificar((select count(*) from public.microlotes_acopio) = 0 and (select count(*) from public.analisis_calidad_acopio) = 0
-  and (select count(*) from public.acopio_destinos) = 0 and (select count(*) from public.microlotes_acopio_eventos) = 0, 'logística no ve la calidad ni los microlotes');
+  and (select count(*) from public.acopio_destinos) = 0 and (select count(*) from public.microlotes_acopio_eventos) = 0
+  and (select count(*) from public.resultados_aflatoxina_acopio) = 0 and (select count(*) from public.acopio_calidad_cambios) = 0,
+  'logística no ve la calidad ni los microlotes');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', %L, 'partes', '[{}]'::jsonb))$$, :'b2'))
   like '42501%', 'logística no arma microlotes');
 reset role;
@@ -426,7 +633,7 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflat
   like '42501%', 'tesorería no registra aflatoxina');
 reset role;
 
--- 11 · Apagado otra vez: todo inerte y los datos se conservan.
+-- 13 · Apagado otra vez: todo inerte y los datos se conservan.
 select pg_temp.como(:'adm');
 set role authenticated;
 select public.cambiar_modulo('acopio', false) \g /dev/null
@@ -437,4 +644,4 @@ select pg_temp.verificar((select count(*) from public.microlotes_acopio) = 0 and
 select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', %L, 'partes', '[{}]'::jsonb))$$, :'b2'))
   like '42501 El acopio no está activo%', 'apagado: no se arman microlotes');
 reset role;
-select pg_temp.verificar((select count(*) from public.microlotes_acopio) = 5 and (select count(*) from public.analisis_calidad_acopio) = 3, 'apagado: los datos se conservan');
+select pg_temp.verificar((select count(*) from public.microlotes_acopio) = 6 and (select count(*) from public.analisis_calidad_acopio) = 5, 'apagado: los datos se conservan');

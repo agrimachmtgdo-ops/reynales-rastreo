@@ -35,7 +35,8 @@ export default async function PaginaBoleta({ params, searchParams }: {
           <a className="boton" href={`/acopio/${b.id}/pdf`} target="_blank" rel="noreferrer">Imprimir</a>
         </>} />
       {sp.registrada && !b.anulada && <div role="status" className="mensaje-ok">Boleta {numeroBoleta(b.numero)} registrada: {kgTexto(b.neto_kg)} neto. Imprímala para el productor.</div>}
-      {sp.calidad && <div role="status" className="mensaje-ok">Calidad registrada.</div>}
+      {sp.calidad && <div role="status" className="mensaje-ok">Calidad registrada.
+        {sp.calidad === '2' ? ' Algún rubro pasa el máximo para aceptar: los microlotes nuevos de esta boleta esperan laboratorio.' : ''}</div>}
       {sp.microlotes && <div role="status" className="mensaje-ok">Microlotes creados.</div>}
       {b.anulada && <div role="status" className="mensaje-error">Anulada el {formatoHora(b.anulada.en)}: {b.anulada.motivo}</div>}
 
@@ -98,6 +99,8 @@ function SeccionesCalidad({ b, c, registra }: {
   const yaKg = validos.reduce((a, m) => a + Math.round(m.kg * 100), 0) / 100;
   const siguienteN = c.microlotes.reduce((a, m) => Math.max(a, m.numero), 0) + 1;
   const puede = registra && !b.anulada;
+  const fuera = deBoleta?.fuera_aceptacion === true;
+  const requiere = c.config.aflatoxina_obligatoria || fuera;
   return (
     <>
       <div className="rp-tarjeta rp-seccion">
@@ -121,7 +124,7 @@ function SeccionesCalidad({ b, c, registra }: {
                     <td className="numero">{kg2Texto(m.kg)}</td>
                     <td>{m.clase?.codigo ?? '—'}</td>
                     <td>{m.destino?.nombre ?? '—'}</td>
-                    <td className="numero">{m.aflatoxina_ppb == null ? '—' : ppbTexto(m.aflatoxina_ppb)}</td>
+                    <td className="numero">{m.aflatoxina_ppb == null ? (m.requiere_laboratorio ? '—' : 'Sin análisis de aflatoxina') : ppbTexto(m.aflatoxina_ppb)}</td>
                     <td><EstadoMicrolote estado={m.estado} /></td>
                   </tr>
                 ))}
@@ -129,10 +132,10 @@ function SeccionesCalidad({ b, c, registra }: {
             </table>
           </div>
         )}
-        {puede && c.muestra && (c.destinos.length === 0
+        {puede && c.muestra && (requiere && c.destinos.length === 0
           ? <p className="rp-ayuda">Para crear microlotes falta al menos un destino con su límite de aflatoxina (Acopio → Configuración, administrador).</p>
           : <FormularioMicrolotes accion={crearMicrolotes} uid={randomUUID()} boletaId={b.id} numeroBoleta={c.base.numero} siguienteN={siguienteN}
-              netoKg={c.base.neto_kg} yaKg={yaKg} clases={c.muestra.clases} destinos={c.destinos} aflatoxina={c.config.aflatoxina_obligatoria} />)}
+              netoKg={c.base.neto_kg} yaKg={yaKg} clases={c.muestra.clases} destinos={c.destinos} requiere={requiere} fueraAceptacion={fuera} />)}
       </div>
     </>
   );

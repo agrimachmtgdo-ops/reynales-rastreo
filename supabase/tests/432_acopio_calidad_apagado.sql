@@ -39,8 +39,11 @@ insert into public.proveedores (codigo, nombre, documento) values ('PR-432', 'Pr
 insert into public.boletas_acopio (numero, fecha, proveedor_id, producto_id, sacos, bruto_kg, tara_saco_kg, tara_saco_config_kg, tara_kg)
 values (99432, current_date, :'prov', :'mani', 2, 100, 0.2, 0.2, 0.4) returning id as bol \gset
 insert into public.acopio_destinos (nombre, limite_ppb, accion) values ('Destino 432', 10, 'retener') returning id as des \gset
-insert into public.microlotes_acopio (codigo, boleta_id, numero, proveedor_id, kg, estado, requiere_laboratorio)
-values ('ML-099432-1', :'bol', 1, :'prov', 99.6, 'pendiente_laboratorio', true) returning id as ml \gset
+insert into public.microlotes_acopio (codigo, boleta_id, numero, proveedor_id, kg, ubicacion, destino_id, estado, requiere_laboratorio)
+values ('ML-099432-1', :'bol', 1, :'prov', 99.6, 'Pila 432', :'des', 'pendiente_laboratorio', true) returning id as ml \gset
+insert into public.resultados_aflatoxina_acopio (microlote_id, muestra, ppb, metodo, fecha, destino_id, limite_ppb, dictamen, cuenta)
+values (:'ml', 2, 3, 'HPLC', current_date, :'des', 10, 'dentro_limite', false);
+insert into public.acopio_calidad_cambios (tipo, despues, motivo) values ('configuracion', '{}', 'Prueba 432');
 insert into public.microlotes_acopio_eventos (microlote_id, evento, estado) values (:'ml', 'creado', 'pendiente_laboratorio');
 insert into public.analisis_calidad_acopio (boleta_id) values (:'bol') returning id as an \gset
 insert into public.valores_calidad_acopio (analisis_id, rubro, nombre, unidad, valor) values (:'an', 'humedad', 'Humedad', '%', 7);
@@ -52,6 +55,12 @@ select pg_temp.verificar((select count(*) from public.microlotes_acopio_eventos)
 select pg_temp.verificar((select count(*) from public.analisis_calidad_acopio) = 0 and (select count(*) from public.valores_calidad_acopio) = 0
   and (select count(*) from public.calibres_calidad_acopio) = 0, 'ni los análisis de calidad');
 select pg_temp.verificar((select count(*) from public.acopio_destinos) = 0, 'ni los destinos de aflatoxina');
+select pg_temp.verificar((select count(*) from public.resultados_aflatoxina_acopio) = 0, 'ni los resultados de laboratorio');
+select pg_temp.verificar((select count(*) from public.acopio_calidad_cambios) = 0, 'ni la historia de la configuración');
+select pg_temp.verificar(pg_temp.error_de(format($$update public.microlotes_acopio set kg = 1 where id = %L$$, :'ml')) like '42501%'
+  and pg_temp.error_de($$insert into public.acopio_destinos (nombre, limite_ppb, accion) values ('X 432', 1, 'retener')$$) like '42501%'
+  and pg_temp.error_de($$delete from public.resultados_aflatoxina_acopio$$) like '42501%',
+  'authenticated solo lee: no escribe en las tablas nuevas');
 
 -- 3 · Todas las funciones nuevas se niegan.
 select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_calidad_acopio(jsonb_build_object('boleta_id', %L, 'valores', '{"humedad":7}'::jsonb))$$, :'bol'))
@@ -60,7 +69,7 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.crear_microlote
   like '42501 El acopio no está activo%', 'armar microlotes se niega');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', %L, 'ppb', 1, 'metodo', 'HPLC'))$$, :'ml'))
   like '42501 El acopio no está activo%', 'registrar aflatoxina se niega');
-select pg_temp.verificar(pg_temp.error_de(format($$select public.retener_microlote_acopio(%L, 'Sospecha de humedad')$$, :'ml'))
+select pg_temp.verificar(pg_temp.error_de(format($$select public.retener_microlote_acopio(%L, 'Sospecha de humedad', null)$$, :'ml'))
   like '42501 El acopio no está activo%', 'retener se niega');
 reset role;
 select pg_temp.como(:'ger');
@@ -72,7 +81,7 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_microlot
 reset role;
 select pg_temp.como(:'adm');
 set role authenticated;
-select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"aflatoxina_obligatoria":false}')$$)
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"aflatoxina_obligatoria":false,"motivo":"Prueba 432"}')$$)
   like '42501 El acopio no está activo%', 'cambiar la configuración de calidad se niega');
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_destino_aflatoxina(null, '{"nombre":"X","limite_ppb":4,"accion":"retener"}')$$)
   like '42501 El acopio no está activo%', 'guardar un destino de aflatoxina se niega');
@@ -86,16 +95,27 @@ set role anon;
 select pg_temp.verificar(pg_temp.error_de('select count(*) from public.microlotes_acopio') like '42501%', 'anon no lee microlotes');
 select pg_temp.verificar(pg_temp.error_de('select count(*) from public.analisis_calidad_acopio') like '42501%', 'anon no lee análisis');
 select pg_temp.verificar(pg_temp.error_de('select count(*) from public.acopio_destinos') like '42501%', 'anon no lee destinos');
+select pg_temp.verificar(pg_temp.error_de('select count(*) from public.resultados_aflatoxina_acopio') like '42501%', 'anon no lee resultados');
+select pg_temp.verificar(pg_temp.error_de('select count(*) from public.acopio_calidad_cambios') like '42501%', 'anon no lee la historia de la configuración');
 select pg_temp.verificar(pg_temp.error_de($$select public.registrar_calidad_acopio('{}')$$) like '42501%', 'anon no registra calidad');
 select pg_temp.verificar(pg_temp.error_de($$select public.crear_microlotes_acopio('{}')$$) like '42501%', 'anon no arma microlotes');
 reset role;
 
--- 5 · La tabla no deja liberado a un microlote que espera laboratorio sin su resultado (también con el módulo apagado).
+-- 5 · Las reglas de la tabla valen también con el módulo apagado.
 select pg_temp.verificar(pg_temp.error_de(format($$update public.microlotes_acopio set estado = 'liberado' where id = %L$$, :'ml'))
   like '23514 %microlotes_acopio_liberado%', 'la base no libera sin resultado de aflatoxina');
+select pg_temp.verificar(pg_temp.error_de(format($$update public.microlotes_acopio set ubicacion = null where id = %L$$, :'ml'))
+  like '23514 %microlotes_acopio_ubicacion%', 'lo que espera laboratorio tiene ubicación');
+select pg_temp.verificar(pg_temp.error_de(format($$insert into public.microlotes_acopio (codigo, boleta_id, numero, proveedor_id, kg, estado, requiere_laboratorio,
+  aflatoxina_ppb, aflatoxina_limite_ppb, aflatoxina_dictamen, aflatoxina_resultado_id)
+  values ('ML-099432-2', %L, 2, %L, 0.4, 'liberado', true, 3, 10, 'dentro_limite', (select id from public.resultados_aflatoxina_acopio limit 1))$$, :'bol', :'prov'))
+  like '23514 %microlotes_acopio_liberado%', 'un liberado que esperaba laboratorio tiene destino');
+select pg_temp.verificar(pg_temp.error_de($$insert into public.acopio_calidad_cambios (tipo, despues) values ('configuracion', '{}')$$)
+  like '23514 %acopio_calidad_cambios_motivo%', 'un cambio de configuración sin motivo no se guarda');
 
 -- Limpieza: lo puesto a mano se quita (la prueba 433 trabaja con el módulo prendido).
 delete from public.analisis_calidad_acopio where id = :'an';
+delete from public.acopio_calidad_cambios;
 delete from public.microlotes_acopio where id = :'ml';
 delete from public.acopio_destinos where id = :'des';
 delete from public.boletas_acopio where id = :'bol';
