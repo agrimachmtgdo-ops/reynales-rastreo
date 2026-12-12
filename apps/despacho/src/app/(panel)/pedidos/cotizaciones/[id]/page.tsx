@@ -605,7 +605,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                   </label>
                   <label>Hora<input type="time" name="hora" defaultValue={horaLaPaz(new Date().toISOString())} /></label>
                 </div>
-                <small className="ayuda">La del correo, la firma o la llamada, no la de hoy. Entre la emisión ({c.emitida_en ? formatoFecha(diaLaPaz(c.emitida_en)) : '—'}) y la validez ({formatoFecha(c.vence_el)}).</small>
+                <small className="ayuda">La del correo, la firma o la llamada, no la de hoy. Entre la emisión ({c.emitida_en ? formatoFecha(diaLaPaz(c.emitida_en)) : '—'}) y la validez ({formatoFecha(c.vence_el)}). Si no es la fecha de hoy, hace falta la constancia subida en Documentos{tieneConstancia ? ' (ya está)' : ''}.</small>
                 <label>Quién aprobó y por qué medio
                   <input name="nota" maxLength={300} placeholder="Ej. Juana Quispe por teléfono" />
                 </label>
