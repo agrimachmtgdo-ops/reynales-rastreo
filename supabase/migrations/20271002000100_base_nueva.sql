@@ -18,7 +18,7 @@
 --      deja pg_cron igual a la lista: programa las de módulos activos y quita las de módulos apagados o sin dirección.
 --   5. public.cambiar_modulo(modulo, activo): el administrador prende o apaga un módulo (y sus tareas).
 --   6. mercado_terminar_carga_inicial() también marca la tarea temporal «mercado-sunat-inicial» como detenida, para
---      que programar_tareas() no la vuelva a crear.
+--      que programar_tareas() no la vuelva a crear; lo mismo mercado_crudo_terminar_barrido() con «mercado-sunat-crudos».
 --
 -- En esta base el resultado es el mismo: las mismas tareas, con el mismo horario y el mismo comando; solo cambia la
 -- dirección escrita por public.url_proyecto(), que devuelve esa misma dirección. Las tareas que hoy no existen
@@ -222,6 +222,15 @@ insert into public.tareas_programadas (nombre, modulo, horario, comando, descrip
           timeout_milliseconds := 150000
         );
       $job$, 'Carga inicial de la SUNAT: se detiene sola al terminar.'),
+('mercado-sunat-crudos', 'inteligencia_mercado', '5-55/10 * * * *', $job$
+        select net.http_post(
+          url := public.url_proyecto() || '/functions/v1/mercado-sunat',
+          headers := jsonb_build_object('Content-Type', 'application/json', 'x-clave-tarea',
+                       (select decrypted_secret from vault.decrypted_secrets where name = 'tareas_clave')),
+          body := '{}'::jsonb,
+          timeout_milliseconds := 150000
+        );
+      $job$, 'C0 · primer barrido de crudos de la SUNAT: se detiene solo al terminar.'),
 ('mercado-analisis', 'inteligencia_mercado', '0 23 * * 2', $job$
         select net.http_post(
           url := public.url_proyecto() || '/functions/v1/mercado-analisis',

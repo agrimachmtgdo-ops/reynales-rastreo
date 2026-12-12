@@ -31,8 +31,8 @@ select pg_temp.verificar((select count(*) from cron.job where command ~ 'supabas
   'ninguna tarea de pg_cron tiene la dirección escrita');
 select pg_temp.verificar((select count(*) from cron.job where position('public.url_proyecto()' in command) > 0) = 12,
   'las 12 tareas que llaman funciones del servidor usan url_proyecto() (la carga inicial de la SUNAT ya no existía; el barrido de crudos de C0 sí)');
-select pg_temp.verificar((select encendida and modulo is null from public.tareas_programadas where nombre = 'mercado-sunat-crudos'),
-  'el barrido de crudos de C0 pasó a la lista como tarea que ya existía en pg_cron');
+select pg_temp.verificar((select encendida from public.tareas_programadas where nombre = 'mercado-sunat-crudos'),
+  'el barrido de crudos de C0, que sigue en pg_cron, queda encendido en la lista');
 select pg_temp.verificar(
   (select count(*) from prueba.antes a full join cron.job j on j.jobname = a.jobname
     where a.jobname is null or j.jobname is null or a.schedule <> j.schedule
@@ -47,7 +47,7 @@ select pg_temp.verificar((select bool_and(t.horario = j.schedule and t.comando =
 
 -- Volver a programar no cambia nada (ni los números de las tareas).
 create temp table jobs_1 as select jobid, jobname, schedule, command from cron.job;
-select pg_temp.verificar((select count(*) = 20 from public.programar_tareas()), 'programar_tareas() informa las 20 tareas');
+select pg_temp.verificar((select count(*) = 21 from public.programar_tareas()), 'programar_tareas() informa las 21 tareas');
 select pg_temp.verificar((select count(*) from jobs_1 a full join cron.job j using (jobid)
                            where a.jobid is null or j.jobid is null or a.command <> j.command or a.schedule <> j.schedule) = 0,
   'volver a programar no cambia ninguna tarea');

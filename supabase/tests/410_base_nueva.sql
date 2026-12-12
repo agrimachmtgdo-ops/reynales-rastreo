@@ -31,11 +31,11 @@ select pg_temp.verificar((select count(*) = 7 and bool_and(activo) from public.c
 select pg_temp.verificar((select array_agg(modulo order by modulo) from public.configuracion_modulos)
   = '{acopio,alarmas,comercial,despacho,inteligencia_mercado,planta,whatsapp}'::text[],
   'los módulos son despacho, planta, acopio, comercial, whatsapp, inteligencia_mercado y alarmas');
-select pg_temp.verificar((select count(*) from public.tareas_programadas) = 20, 'la lista tiene las 20 tareas de pg_cron');
+select pg_temp.verificar((select count(*) from public.tareas_programadas) = 21, 'la lista tiene las 21 tareas de pg_cron');
 select pg_temp.verificar((select count(*) from public.tareas_programadas where comando ~ 'supabase\.co') = 0,
   'ninguna tarea de la lista tiene una dirección escrita');
-select pg_temp.verificar((select count(*) from public.tareas_programadas where position('public.url_proyecto()' in comando) > 0) = 12,
-  'las 12 tareas que llaman funciones del servidor usan url_proyecto()');
+select pg_temp.verificar((select count(*) from public.tareas_programadas where position('public.url_proyecto()' in comando) > 0) = 13,
+  'las 13 tareas que llaman funciones del servidor usan url_proyecto()');
 select pg_temp.verificar((select bool_and(encendida) from public.tareas_programadas),
   'sin pg_cron (pruebas locales) todas quedan encendidas en la lista');
 select pg_temp.verificar((select count(*) from public.tareas_programadas t
@@ -43,13 +43,13 @@ select pg_temp.verificar((select count(*) from public.tareas_programadas t
                              and not exists (select 1 from public.configuracion_modulos m where m.modulo = t.modulo)) = 0,
   'cada tarea con módulo apunta a un módulo existente');
 select pg_temp.verificar((select string_agg(nombre, ',' order by nombre) from public.tareas_programadas where modulo = 'inteligencia_mercado')
-  = 'mercado-analisis,mercado-sunat,mercado-sunat-inicial', 'la SUNAT y el análisis con IA son del módulo inteligencia_mercado');
+  = 'mercado-analisis,mercado-sunat,mercado-sunat-crudos,mercado-sunat-inicial', 'la SUNAT y el análisis con IA son del módulo inteligencia_mercado');
 select pg_temp.verificar((select count(*) from public.tareas_programadas where modulo = 'whatsapp') = 8,
   'las 8 tareas de WhatsApp son del módulo whatsapp');
 
 -- 2 · Dirección de la base y programación sin pg_cron.
 select pg_temp.verificar(public.url_proyecto() is null, 'sin Vault, url_proyecto() es null');
-select pg_temp.verificar((select count(*) = 20 and bool_and(estado = 'sin_pg_cron') from public.programar_tareas()),
+select pg_temp.verificar((select count(*) = 21 and bool_and(estado = 'sin_pg_cron') from public.programar_tareas()),
   'sin pg_cron, programar_tareas() informa cada tarea como sin_pg_cron y no falla');
 select pg_temp.verificar(public.tarea_sin_direccion($c$select net.http_post(url := 'https://abc123.supabase.co/functions/v1/x-y', body := '{}'::jsonb)$c$)
   = $c$select net.http_post(url := public.url_proyecto() || '/functions/v1/x-y', body := '{}'::jsonb)$c$,
@@ -112,7 +112,7 @@ select pg_temp.verificar(pg_temp.error_de($$select * from public.programar_tarea
   'una sesión no llama a programar_tareas()');
 
 select pg_temp.como(:'adm');
-select pg_temp.verificar((select count(*) from public.tareas_programadas) = 20, 'el administrador ve la lista de tareas');
+select pg_temp.verificar((select count(*) from public.tareas_programadas) = 21, 'el administrador ve la lista de tareas');
 select pg_temp.verificar(pg_temp.error_de($$select public.cambiar_modulo('no_existe', false)$$) = 'P0001 El módulo «no_existe» no existe.',
   'módulo desconocido: error claro');
 select pg_temp.verificar(pg_temp.error_de($$select public.cambiar_modulo('whatsapp', null)$$) like '%Indique si el módulo%',
@@ -134,11 +134,9 @@ select public.mercado_terminar_carga_inicial() \g /dev/null
 select pg_temp.verificar((select not encendida from public.tareas_programadas where nombre = 'mercado-sunat-inicial'),
   'mercado_terminar_carga_inicial() detiene la carga inicial en la lista');
 update public.tareas_programadas set encendida = true where nombre = 'mercado-sunat-inicial';
-insert into public.tareas_programadas (nombre, modulo, horario, comando, descripcion)
-values ('mercado-sunat-crudos', 'inteligencia_mercado', '5-55/10 * * * *', 'select 1', 'Prueba 410: barrido de crudos.');
 select public.mercado_crudo_terminar_barrido() \g /dev/null
 select pg_temp.verificar((select not encendida from public.tareas_programadas where nombre = 'mercado-sunat-crudos'),
   'mercado_crudo_terminar_barrido() detiene el barrido de crudos en la lista');
 select pg_temp.verificar(not has_function_privilege('authenticated', 'public.mercado_crudo_terminar_barrido()', 'execute'),
   'una sesión no ejecuta mercado_crudo_terminar_barrido()');
-delete from public.tareas_programadas where nombre = 'mercado-sunat-crudos';
+update public.tareas_programadas set encendida = true where nombre = 'mercado-sunat-crudos';
