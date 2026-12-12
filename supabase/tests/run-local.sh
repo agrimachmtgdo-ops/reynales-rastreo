@@ -40,6 +40,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
   [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
   [[ "$f" == *20270826000100_saldo_vence.sql ]] && continue
+  [[ "$f" == *20270827000100_documentos_modo.sql ]] && continue
   [[ "$f" == *20270828000100_anticipo_plazo.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
@@ -1924,6 +1925,14 @@ echo "→ ida y vuelta de la reversión de F1"
 "${PSQL[@]}" -d "$DB" -f revertir/20270826000100_saldo_vence.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pago_saldo_dias(text,integer,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('saldo_vence', 'saldo_fecha')) and position('F1' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0 and position('F1' in pg_get_functiondef('public.guardar_condiciones_pedido(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F1"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270826000100_saldo_vence.sql
+# F2 · Cómo recibe el cliente los documentos: aplicar, probar, revertir y reaplicar.
+echo "→ F2 · Cómo recibe los documentos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000100_documentos_modo.sql
+"${PSQL[@]}" -d "$DB" -f tests/323_documentos_modo.sql
+echo "→ ida y vuelta de la reversión de F2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270827000100_documentos_modo.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pago_documentos_modo(text,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name = 'documentos_modo') and position('F2' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0 and position('F2' in pg_get_functiondef('public.guardar_condiciones_pedido(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F2"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000100_documentos_modo.sql
 # F3 · Anticipo con plazo, punto de partida y medio propio: aplicar, probar, revertir y reaplicar.
 echo "→ F3 · Plazo y medio del anticipo"
 "${PSQL[@]}" -d "$DB" -f migrations/20270828000100_anticipo_plazo.sql

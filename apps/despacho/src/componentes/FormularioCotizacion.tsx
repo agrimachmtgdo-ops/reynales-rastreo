@@ -8,7 +8,7 @@ import { useConfirmar } from './Confirmar';
 import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/app/(panel)/pedidos/cotizaciones/acciones';
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
-import { ANTICIPO_DESDE, ANTICIPO_VENCE, dinero, fechaCorta as fechaIso, MEDIOS_PAGO_COMERCIAL, opcionesSaldoVence, partesPago, SALDO_DESDE, saldoVence, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
+import { ANTICIPO_DESDE, ANTICIPO_VENCE, dinero, DOCUMENTOS_MODO, fechaCorta as fechaIso, MEDIOS_PAGO_COMERCIAL, opcionesSaldoVence, partesPago, pideDocumentosModo, SALDO_DESDE, saldoVence, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
 import { esReglaMaritima, SEGURO_CIF, SEGURO_CIP, seguroFijo } from '@/lib/incoterms';
 import { ayudaIncoterm, direccionSinCiudad, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
@@ -35,7 +35,7 @@ const kgEnvase = (envase: string | null | undefined) => {
 };
 
 type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'frontera_salida_id' | 'lugar_carga_id' | 'embarques_parciales' | 'embarques_parciales_detalle' | 'despacho_desde'
-  | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'saldo_desde' | 'saldo_vence' | 'saldo_fecha'
+  | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'saldo_desde' | 'saldo_vence' | 'saldo_fecha' | 'documentos_modo'
   | 'anticipo_vence' | 'anticipo_plazo_dias' | 'anticipo_desde' | 'anticipo_fecha' | 'anticipo_medio' | 'saldo_medio' | 'medio_pago' | 'seguro'
   | 'recargo_pct_semana' | 'recargo_tope_pct' | 'validez_dias' | 'proximo_seguimiento' | 'nota_interna';
 
@@ -120,6 +120,7 @@ export default function FormularioCotizacion({
     // F1 · Datos anteriores (sin saldo_vence) se leen por los días: 0 → antes de cargar; más de 0 → a días.
     saldo_vence: inicial?.terminos_pago ? saldoVence({ terminos_pago: inicial.terminos_pago, saldo_dias: inicial.saldo_dias, saldo_vence: inicial.saldo_vence }) ?? '' : '',
     saldo_fecha: inicial?.saldo_fecha ?? '',
+    documentos_modo: inicial?.documentos_modo ?? '',
     medio_pago: inicial?.medio_pago ?? 'transferencia',
     seguro: inicial?.seguro ?? 'comprador',
     recargo_pct_semana: aTexto(inicial?.recargo_pct_semana ?? recargo.pct_semana),
@@ -286,6 +287,8 @@ export default function FormularioCotizacion({
         else if (d.saldo_fecha < hoy) e.push({ campo: 'saldo_fecha', mensaje: 'La fecha del saldo no puede ser anterior a hoy.' });
       }
     }
+    // F2 · Contra documentos: hay que decir cómo llegan los documentos.
+    if ((d.terminos_pago === 'contra_documentos' || (d.terminos_pago === 'anticipo_y_saldo' && d.saldo_vence === 'contra_documentos')) && !d.documentos_modo) e.push({ campo: 'documentos_modo', mensaje: 'Elija cómo recibe el cliente los documentos.' });
     return e;
   }
 
@@ -324,7 +327,7 @@ export default function FormularioCotizacion({
       anticipo_pct: num(d.anticipo_pct),
       saldo_dias: vence === 'antes_embarque' ? 0 : vence === 'dias_desde' ? num(d.saldo_dias) : null,
       saldo_vence: vence || null, saldo_desde: vence === 'dias_desde' ? d.saldo_desde || null : null, saldo_fecha: vence === 'fecha' ? d.saldo_fecha || null : null,
-      medio_pago: d.medio_pago, seguro: seguroFijo(d.incoterm) ?? d.seguro,
+      documentos_modo: pideDocumentosModo(d.terminos_pago) ? d.documentos_modo || null : null, medio_pago: d.medio_pago, seguro: seguroFijo(d.incoterm) ?? d.seguro,
       recargo_pct_semana: num(d.recargo_pct_semana), recargo_tope_pct: num(d.recargo_tope_pct), validez_dias: num(d.validez_dias),
       proximo_seguimiento: d.proximo_seguimiento ? new Date(d.proximo_seguimiento).toISOString() : null, nota_interna: d.nota_interna.trim() || null,
     };
@@ -717,6 +720,18 @@ export default function FormularioCotizacion({
                   <option value="">Igual al medio de pago</option>
                   {MEDIOS_PAGO_COMERCIAL.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
                 </select>
+              </label>
+            </div>
+          )}
+          {pideDocumentosModo(d.terminos_pago) && (
+            <div className="rejilla rejilla-cot-pago">
+              <label>Cómo recibe los documentos{d.terminos_pago === 'contra_documentos' ? <> <Req /></> : null}
+                <select aria-required={d.terminos_pago === 'contra_documentos'} {...p('documentos_modo')} onChange={(e) => cambiar('documentos_modo', e.target.value)}>
+                  <option value="">{d.terminos_pago === 'contra_documentos' ? 'Elija…' : 'Sin indicar'}</option>
+                  {DOCUMENTOS_MODO.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+                {aviso('documentos_modo')}
+                <span className="ayuda-campo">Los documentos son los de la regla {d.incoterm}; aquí se dice cómo llegan al cliente.</span>
               </label>
             </div>
           )}

@@ -50,6 +50,8 @@ export interface DatosCotizacion {
   /** F1 · Cuándo se paga el saldo (antes_embarque, dias_desde, contra_documentos, fecha) y la fecha fija. */
   saldo_vence?: string | null;
   saldo_fecha?: string | null;
+  /** F2 · Cómo recibe el cliente los documentos (copias_electronicas, originales_banco, originales_courier). */
+  documentos_modo?: string | null;
   recargo_pct_semana: number | null; recargo_tope_pct: number | null; validez_dias: number | null;
   proximo_seguimiento: string | null; nota_interna: string | null;
 }

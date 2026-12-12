@@ -5,7 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { formatoHora } from '@/lib/tipos';
 import { formatoToneladas } from '@/lib/pedidos';
 import {
-  ANTICIPO_DESDE, ANTICIPO_VENCE, dinero, MEDIOS_PAGO_COMERCIAL, SALDO_DESDE, SALDO_VENCE, textoPlazoAnticipo, nombreMedio, nombreSeguro, nombreTipoDocumento, SEGUROS, tamanoArchivo, TERMINOS_PAGO, textoPago,
+  ANTICIPO_DESDE, ANTICIPO_VENCE, dinero, DOCUMENTOS_MODO, MEDIOS_PAGO_COMERCIAL, SALDO_DESDE, SALDO_VENCE, textoPlazoAnticipo, nombreMedio, nombreSeguro, nombreTipoDocumento, SEGUROS, tamanoArchivo, TERMINOS_PAGO, textoPago,
   type CondicionesPedido, type DocumentoComercial,
 } from '@/lib/comercial';
 import { anularDocumentoComercial, guardarCondiciones, registrarDocumentoComercial } from '@/app/(panel)/pedidos/comercial';
@@ -68,6 +68,7 @@ export function VistaComercialPedido({
                 <div><dt>Seguro</dt><dd>{nombreSeguro(c.seguro)}</dd></div>
                 {c.terminos_pago === 'anticipo_y_saldo' && c.anticipo_vence && <div><dt>Anticipo</dt><dd>Se paga {textoPlazoAnticipo(c)}{c.anticipo_medio ? ` · ${nombreMedio(c.anticipo_medio)}` : ''}</dd></div>}
                 {c.terminos_pago === 'anticipo_y_saldo' && c.saldo_medio && <div><dt>Medio del saldo</dt><dd>{nombreMedio(c.saldo_medio)}</dd></div>}
+                {c.documentos_modo && <div><dt>Documentos</dt><dd>{DOCUMENTOS_MODO.find((m) => m.id === c.documentos_modo)?.nombre}</dd></div>}
                 {c.nota && <div><dt>Nota</dt><dd>{c.nota}</dd></div>}
               </dl>
               <p className="meta-registro">Actualizado el {formatoHora(c.actualizado_en)}</p>
@@ -142,6 +143,12 @@ export function VistaComercialPedido({
                     <select name="saldo_medio" defaultValue={c?.saldo_medio ?? ''}>
                       <option value="">Igual al medio de pago</option>
                       {MEDIOS_PAGO_COMERCIAL.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Cómo recibe los documentos
+                    <select name="documentos_modo" defaultValue={c?.documentos_modo ?? ''}>
+                      <option value="">Sin indicar</option>
+                      {DOCUMENTOS_MODO.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
                     </select>
                   </label>
                   <label>Medio de pago<Req />

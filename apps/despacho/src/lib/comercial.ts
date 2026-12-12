@@ -86,6 +86,22 @@ export function fechaCorta(iso: string | null | undefined): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 
+/** F2 · Cómo recibe el cliente los documentos (cotizaciones.documentos_modo y condiciones_pedido.documentos_modo). */
+export const DOCUMENTOS_MODO = [
+  { id: 'copias_electronicas', nombre: 'Copias electrónicas', texto: 'contra entrega de copias electrónicas de los documentos de embarque' },
+  { id: 'originales_banco', nombre: 'Originales por banco', texto: 'contra entrega de los documentos originales por vía bancaria' },
+  { id: 'originales_courier', nombre: 'Originales por courier', texto: 'contra entrega de los documentos originales por courier' },
+] as const;
+export type DocumentosModo = (typeof DOCUMENTOS_MODO)[number]['id'];
+
+/** F2 · «contra entrega de copias electrónicas de los documentos de embarque» (vacío si no se indicó). */
+export function textoDocumentosModo(modo: string | null | undefined): string {
+  return DOCUMENTOS_MODO.find((m) => m.id === modo)?.texto ?? '';
+}
+
+/** F2 · Se pregunta con términos que tienen saldo o pago contra documentos; es obligatorio contra documentos. */
+export const pideDocumentosModo = (terminos: string) => terminos === 'anticipo_y_saldo' || terminos === 'credito' || terminos === 'contra_documentos';
+
 /** O2 · ¿Hay saldo con días que contar? (anticipo y saldo con días > 0, o crédito). */
 export function saldoConDias(terminos: string, saldoDias: number | null | undefined): boolean {
   return terminos === 'credito' || (terminos === 'anticipo_y_saldo' && (saldoDias ?? 0) > 0);
@@ -145,6 +161,8 @@ export interface CondicionesPedido {
   saldo_vence?: SaldoVence | null;
   saldo_desde?: SaldoDesde | null;
   saldo_fecha?: string | null;
+  /** F2 · Cómo recibe el cliente los documentos (vacío = sin indicar). */
+  documentos_modo?: DocumentosModo | null;
   medio_pago: string;
   seguro: string;
   tolerancia_pct: number | null;

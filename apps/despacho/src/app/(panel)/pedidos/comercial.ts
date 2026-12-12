@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerNumero } from '@/lib/numeros';
-import { esTipoDocumento, MEDIOS_PAGO_COMERCIAL, SALDO_DESDE, SALDO_VENCE, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
+import { DOCUMENTOS_MODO, esTipoDocumento, SALDO_DESDE, SALDO_VENCE, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
 /** Flujo comercial V0 · condiciones y documentos del pedido (solo administrador y comercial del cliente). */
@@ -58,6 +58,9 @@ export async function guardarCondiciones(pedido: string, _: Resultado | null, f:
       saldo_fecha: vence === 'fecha' ? texto(f, 'saldo_fecha') : null,
     }
     : { saldo_dias: numero(texto(f, 'saldo_dias')) };
+  // F2 · Cómo recibe el cliente los documentos (la base lo exige cuando se paga contra documentos).
+  const docs = texto(f, 'documentos_modo');
+  if (docs && !DOCUMENTOS_MODO.some((m) => m.id === docs)) return { ok: false, mensaje: 'Elija cómo recibe los documentos.', campo: 'documentos_modo' };
   const datos = {
     precio_t: precio,
     moneda: texto(f, 'moneda') === 'BOB' ? 'BOB' : 'USD',
@@ -66,6 +69,7 @@ export async function guardarCondiciones(pedido: string, _: Resultado | null, f:
     anticipo_pct: numero(texto(f, 'anticipo_pct')),
     ...anticipo,
     ...saldo,
+    ...(docs ? { documentos_modo: docs } : {}),
     medio_pago: medio,
     seguro: seguro ?? 'comprador',
     tolerancia_pct: numero(texto(f, 'tolerancia_pct')),
