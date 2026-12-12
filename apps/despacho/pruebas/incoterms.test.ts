@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { esReglaMaritima, REGLAS_INCOTERMS, resumenIncoterm, textoRiesgo } from '../src/lib/incoterms.ts';
+import { cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, documentosEntrega, esReglaMaritima, REGLAS_INCOTERMS, resumenIncoterm, seguroFijo, textoEmbarquesParciales, textoSeguro, textoLugarCarga, textoRiesgo } from '../src/lib/incoterms.ts';
 import { ayudaIncoterm } from '../src/lib/cotizaciones.ts';
 
 const base = { lugar: 'Buenaventura, Colombia', carga: 'la planta de Yacuiba', puertoEmbarque: 'Arica, Chile' };
@@ -111,4 +111,61 @@ test('I2 · ayuda del formulario: misma regla con Reynales y el cliente', () => 
   assert.doesNotMatch(a, /vendedor|comprador/);
   for (const r of REGLAS_INCOTERMS) assert.doesNotMatch(ayudaIncoterm(r, base)!, /vendedor|comprador/, r);
   assert.equal(ayudaIncoterm('XYZ', base), null);
+});
+
+const exportador = { razon_social: 'Industrias Reynales', ciudad: 'Yacuiba, Tarija', lugar_emision: 'Yacuiba', pais: 'Bolivia' };
+
+test('I6 · lugar de carga: planta con el nombre de la empresa; otro lugar, sin «Planta»', () => {
+  const monteagudo = { nombre: 'Planta Monteagudo', ciudad: 'Monteagudo', pais: 'BO', tipo: 'fabrica' };
+  assert.equal(textoLugarCarga(monteagudo, exportador), 'Planta Industrias Reynales, Monteagudo, Bolivia');
+  assert.equal(cargaCorta(monteagudo, exportador), 'la planta de Monteagudo');
+  const scz = { nombre: 'Almacén Santa Cruz', ciudad: 'Santa Cruz de la Sierra', pais: 'BO', tipo: 'destino' };
+  assert.equal(textoLugarCarga(scz, exportador), 'Almacén Santa Cruz, Santa Cruz de la Sierra, Bolivia');
+  assert.equal(cargaCorta(scz, exportador), 'Almacén Santa Cruz, Santa Cruz de la Sierra, Bolivia');
+  assert.doesNotMatch(textoLugarCarga(scz, exportador), /Planta Industrias Reynales/);
+});
+
+test('I6 · sin lugar de carga (cotizaciones anteriores) se usa Configuración, como antes', () => {
+  assert.equal(textoLugarCarga(null, exportador), 'Planta Industrias Reynales, Yacuiba, Tarija, Bolivia');
+  assert.equal(cargaCorta(null, exportador), 'la planta de Yacuiba');
+});
+
+test('I6 · la frase del riesgo usa el lugar de carga', () => {
+  const scz = { nombre: 'Almacén Santa Cruz', ciudad: 'Santa Cruz de la Sierra', pais: 'BO', tipo: 'destino' };
+  const t = textoRiesgo('CPT', { lugar: 'Puno, Perú', carga: cargaCorta(scz, exportador) });
+  assert.match(t, /primer transportista en Almacén Santa Cruz, Santa Cruz de la Sierra, Bolivia/);
+});
+
+test('I7 · embarques parciales: permitidos, no permitidos, con detalle y sin dato', () => {
+  assert.equal(textoEmbarquesParciales(true, null), 'Embarques parciales: permitidos.');
+  assert.equal(textoEmbarquesParciales(false, ' un solo contenedor '), 'Embarques parciales: no permitidos (un solo contenedor).');
+  assert.equal(textoEmbarquesParciales(true, 'hasta 3 embarques'), 'Embarques parciales: permitidos (hasta 3 embarques).');
+  assert.equal(textoEmbarquesParciales(null), 'Embarques parciales permitidos.');
+});
+
+test('I3 · seguro: fijo del vendedor en CIF y CIP con su cobertura; CFR y FOB dicen hasta dónde va el riesgo', () => {
+  assert.equal(seguroFijo('CIF'), 'vendedor');
+  assert.equal(seguroFijo('cip'), 'vendedor');
+  assert.equal(seguroFijo('CFR'), null);
+  assert.match(textoSeguro('CIF', 'Por cuenta del comprador'), /^Por cuenta del vendedor: .*Cláusulas C.*110 %/);
+  assert.match(textoSeguro('CIP', 'Por cuenta del comprador'), /^Por cuenta del vendedor: .*Cláusulas A.*110 %/);
+  assert.equal(textoSeguro('CFR', 'Por cuenta del comprador', 'Arica, Chile'),
+    'Por cuenta del comprador. El vendedor asume el riesgo hasta que la mercadería queda a bordo en Arica, Chile.');
+  assert.match(textoSeguro('FOB', 'Por cuenta del comprador', null), /a bordo en el puerto de embarque\.$/);
+  assert.equal(textoSeguro('CPT', 'Por cuenta del comprador'), 'Por cuenta del comprador');
+});
+
+test('I5 · documentos según la regla: B/L en marítimas, póliza en CIF y CIP, sin repetir', () => {
+  const base = 'Factura comercial, certificado de origen y lista de empaque.';
+  assert.equal(documentosEntrega(base, 'CPT'), base);
+  assert.equal(documentosEntrega(base, 'CFR'), 'Factura comercial, certificado de origen, lista de empaque y conocimiento de embarque (B/L).');
+  assert.equal(documentosEntrega(base, 'CIF'), 'Factura comercial, certificado de origen, lista de empaque, conocimiento de embarque (B/L) y póliza o certificado de seguro.');
+  assert.equal(documentosEntrega(base, 'CIP'), 'Factura comercial, certificado de origen, lista de empaque y póliza o certificado de seguro.');
+  assert.equal(documentosEntrega('Factura comercial y B/L', 'FOB'), 'Factura comercial y B/L.');
+  assert.equal(documentosEntrega('Factura, B/L y póliza de seguro.', 'CIF'), 'Factura, B/L y póliza de seguro.');
+  assert.equal(documentosEntrega('Factura comercial', 'FAS'), 'Factura comercial y conocimiento de embarque (B/L).');
+  // Sin lista de la empresa se parte de la lista por defecto.
+  assert.ok(documentosEntrega(null, 'FOB').startsWith(DOCUMENTOS_ENTREGA_DEFECTO.slice(0, 40)));
+  assert.match(documentosEntrega('', 'FOB'), /certificado de análisis \(COA\) por lote y conocimiento de embarque \(B\/L\)\.$/);
+  for (const r of ['EXW', 'FCA', 'CPT', 'DAP', 'DPU', 'DDP']) assert.equal(documentosEntrega(base, r), base, r);
 });

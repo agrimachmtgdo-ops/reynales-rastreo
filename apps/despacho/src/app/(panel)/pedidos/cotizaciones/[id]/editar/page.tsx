@@ -34,6 +34,11 @@ export default async function PaginaEditarCotizacion({ params }: { params: Promi
     ? `${(await supabase.from('usuarios').select('nombre').eq('id', c.lugar_mantenido_por).maybeSingle()).data?.nombre ?? 'Usuario'}${c.lugar_mantenido_en
       ? `, ${new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(c.lugar_mantenido_en))}` : ''}`
     : null;
+  // I4 · quién decidió «Mantener» la regla marítima y a qué hora.
+  const quienRegla = c.regla_mantenida_por
+    ? `${(await supabase.from('usuarios').select('nombre').eq('id', c.regla_mantenida_por).maybeSingle()).data?.nombre ?? 'Usuario'}${c.regla_mantenida_en
+      ? `, ${new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/La_Paz' }).format(new Date(c.regla_mantenida_en))}` : ''}`
+    : null;
   return (
     <div className="pagina-formulario-pedido">
       <div className="cabecera-pagina">
@@ -48,7 +53,9 @@ export default async function PaginaEditarCotizacion({ params }: { params: Promi
           anticipo_pct: c.anticipo_pct != null ? Number(c.anticipo_pct) : null, recargo_pct_semana: c.recargo_pct_semana != null ? Number(c.recargo_pct_semana) : null,
           recargo_tope_pct: c.recargo_tope_pct != null ? Number(c.recargo_tope_pct) : null }}
         lineasIniciales={normalizarLineas(filas)}
-        lugarPedidoInicial={c.lugar_pedido ?? null} mantenidoPara={c.lugar_mantenido_para ?? null} mantenidoPor={quienMantuvo} />
+        puertoInicial={c.puerto_embarque_id ?? null} cargaInicial={c.lugar_carga_id ?? null}
+        parcialesInicial={{ permitidos: c.embarques_parciales ?? null, detalle: c.embarques_parciales_detalle ?? null }} lugarPedidoInicial={c.lugar_pedido ?? null} mantenidoPara={c.lugar_mantenido_para ?? null} mantenidoPor={quienMantuvo}
+        reglaMantenidaPara={c.regla_mantenida_para ?? null} reglaMantenidaPor={quienRegla} />
     </div>
   );
 }

@@ -15,6 +15,12 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
   [[ "$f" == *20270804000100_ubicacion_cualquier_pais.sql ]] && continue
+  # I1 · Puerto de embarque: se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270805000100_puerto_embarque.sql ]] && continue
+  [[ "$f" == *20270806000100_lugar_carga.sql ]] && continue
+  [[ "$f" == *20270808000100_embarques_parciales.sql ]] && continue
+  [[ "$f" == *20270809000100_seguro_regla.sql ]] && continue
+  [[ "$f" == *20270810000100_regla_maritima_mantener.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1709,6 +1715,32 @@ MD5_SEGUIMIENTO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('pub
 "${PSQL[@]}" -d "$DB" -tAc "select pg_get_constraintdef(oid) like '%''CL''%' and public.zona_de_pais('CO') = 'America/La_Paz' and position('America/Santiago' in pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure)) > 0 from pg_constraint where conname = 'ubicaciones_pais_check'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las ubicaciones"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270804000100_ubicacion_cualquier_pais.sql
 "${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure))" | grep -qx "$MD5_SEGUIMIENTO" || { echo "FALLÓ: reaplicar cambió seguimiento_publico"; exit 1; }
+# I1 · Puerto de embarque: aplicar, probar, la reversión se niega con un puerto guardado, revertir y reaplicar.
+echo "→ I1 · Puerto de embarque"
+"${PSQL[@]}" -d "$DB" -f migrations/20270805000100_puerto_embarque.sql
+"${PSQL[@]}" -d "$DB" -f tests/302_puerto_embarque.sql
+echo "→ la reversión del puerto de embarque se niega si hay puertos guardados"
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set puerto_embarque_id = (select id from public.ubicaciones limit 1) where id = (select id from public.cotizaciones limit 1)" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270805000100_puerto_embarque.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set puerto_embarque_id = null" >/dev/null
+echo "→ ida y vuelta de la reversión del puerto de embarque"
+"${PSQL[@]}" -d "$DB" -f revertir/20270805000100_puerto_embarque.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'puerto_embarque_id') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó el puerto de embarque"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270805000100_puerto_embarque.sql
+# I6 · Lugar de carga por cotización: aplicar, probar, la reversión se niega con un lugar guardado, revertir y reaplicar.
+echo "→ I6 · Lugar de carga por cotización"
+MD5_PEDIDO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f migrations/20270806000100_lugar_carga.sql
+"${PSQL[@]}" -d "$DB" -f tests/303_lugar_carga.sql
+echo "→ la reversión del lugar de carga se niega si hay lugares guardados"
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set lugar_carga_id = (select id from public.ubicaciones where tipo = 'fabrica' limit 1) where id = (select id from public.cotizaciones limit 1)" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270806000100_lugar_carga.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set lugar_carga_id = null" >/dev/null
+echo "→ ida y vuelta de la reversión del lugar de carga"
+"${PSQL[@]}" -d "$DB" -f revertir/20270806000100_lugar_carga.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure))" | grep -qx "$MD5_PEDIDO" || { echo "FALLÓ: la reversión no restauró generar_pedido_cotizacion"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name in ('cotizaciones', 'pedidos') and column_name = 'lugar_carga_id') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó el lugar de carga"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270806000100_lugar_carga.sql
 # E1 · Sin firma automática con plantilla en borrador: aplicar, probar, revertir (funciones idénticas) y reaplicar.
 echo "→ E1 · Sin firma automática con plantilla en borrador"
 MD5_CONTRATO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure) || pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure))")
@@ -1719,4 +1751,32 @@ echo "→ ida y vuelta de la reversión de E1"
 "${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure) || pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure))" | grep -qx "$MD5_CONTRATO" || { echo "FALLÓ: la reversión no restauró las funciones del contrato"; exit 1; }
 "${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'contratos' and column_name = 'plantilla_vigente')" | grep -qx t || { echo "FALLÓ: la reversión no quitó plantilla_vigente"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270807000100_contrato_plantilla_vigente.sql
+# I7 · Embarques parciales: aplicar, probar, la reversión se niega con datos en emitidas, revertir y reaplicar.
+echo "→ I7 · Embarques parciales"
+"${PSQL[@]}" -d "$DB" -f migrations/20270808000100_embarques_parciales.sql
+"${PSQL[@]}" -d "$DB" -f tests/305_embarques_parciales.sql
+echo "→ la reversión de embarques parciales se niega si hay emitidas con el dato"
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set embarques_parciales = true where id = (select id from public.cotizaciones where emitida_en is not null limit 1)" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270808000100_embarques_parciales.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set embarques_parciales = null where emitida_en is not null" >/dev/null
+echo "→ ida y vuelta de la reversión de embarques parciales"
+"${PSQL[@]}" -d "$DB" -f revertir/20270808000100_embarques_parciales.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name like 'embarques_parciales%') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó los embarques parciales"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270808000100_embarques_parciales.sql
+# I3 · Seguro coherente con la regla: aplicar, probar, revertir y reaplicar.
+echo "→ I3 · Seguro coherente con la regla"
+"${PSQL[@]}" -d "$DB" -f migrations/20270809000100_seguro_regla.sql
+"${PSQL[@]}" -d "$DB" -f tests/306_seguro_regla.sql
+echo "→ ida y vuelta de la reversión del seguro por regla"
+"${PSQL[@]}" -d "$DB" -f revertir/20270809000100_seguro_regla.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguro_regla()') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó la regla del seguro"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270809000100_seguro_regla.sql
+# I4 · «Mantener» regla marítima con carga en el interior: aplicar, probar, revertir y reaplicar.
+echo "→ I4 · Aviso de regla marítima con carga en planta"
+"${PSQL[@]}" -d "$DB" -f migrations/20270810000100_regla_maritima_mantener.sql
+"${PSQL[@]}" -d "$DB" -f tests/307_regla_maritima_mantener.sql
+echo "→ ida y vuelta de la reversión de la decisión de regla marítima"
+"${PSQL[@]}" -d "$DB" -f revertir/20270810000100_regla_maritima_mantener.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_regla_mantener(uuid,boolean)') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name like 'regla_mantenida%')" | grep -qx t || { echo "FALLÓ: la reversión no quitó la decisión de regla marítima"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270810000100_regla_maritima_mantener.sql
 echo "✔ Todas las pruebas pasaron"

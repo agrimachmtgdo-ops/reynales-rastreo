@@ -74,7 +74,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await crearClienteServidor();
   const [{ data }, lineasCargadas, { data: docs }, { data: permisos }, comerciales] = await Promise.all([
-    supabase.from('cotizaciones').select('*, cliente:clientes(razon_social), producto:productos(nombre, partida_arancelaria), lugar:ubicaciones(nombre, pais)').eq('id', id).maybeSingle(),
+    supabase.from('cotizaciones').select('*, cliente:clientes(razon_social), producto:productos(nombre, partida_arancelaria), lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre, pais)').eq('id', id).maybeSingle(),
     cargarLineasCotizacion(supabase, id),
     supabase.from('documentos_comerciales').select('id, tipo, descripcion, sha256, bytes, mime, subido_en, subido_por, anulado_en, motivo_anulacion')
       .eq('cotizacion_id', id).order('subido_en', { ascending: false }),

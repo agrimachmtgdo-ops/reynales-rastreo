@@ -9,6 +9,7 @@ import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/ap
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
 import { dinero, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
+import { esReglaMaritima, SEGURO_CIF, SEGURO_CIP, seguroFijo } from '@/lib/incoterms';
 import { ayudaIncoterm, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
 export interface ProductoCotizable { id: string; nombre: string; codigo: string | null; presentacion: string | null; partida_arancelaria: string | null; ficha: string | null }
@@ -33,7 +34,7 @@ const kgEnvase = (envase: string | null | undefined) => {
   return m ? Number(m[1]!.replace(',', '.')) : null;
 };
 
-type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'despacho_desde'
+type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'lugar_carga_id' | 'embarques_parciales' | 'embarques_parciales_detalle' | 'despacho_desde'
   | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'medio_pago' | 'seguro'
   | 'recargo_pct_semana' | 'recargo_tope_pct' | 'validez_dias' | 'proximo_seguimiento' | 'nota_interna';
 
@@ -54,12 +55,21 @@ const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, producto_id: '',
  * (cada uno con toneladas, tolerancia, precio, descuentos y piso) y pago. Al aprobarla, cada producto genera su pedido.
  */
 export default function FormularioCotizacion({
-  id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, plantaId, conversacion = null,
-  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null,
+  id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, conversacion = null,
+  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null, cargaInicial = null, parcialesInicial = null, reglaMantenidaPara = null, reglaMantenidaPor = null,
 }: {
   id: string | null;
   /** Corrección 3: lugar que pidió el cliente y la decisión «Mantener» ya guardada. */
   lugarPedidoInicial?: string | null;
+  /** I1 · puerto de embarque ya guardado (FAS, FOB, CFR y CIF). */
+  puertoInicial?: string | null;
+  /** I6 · lugar de carga ya guardado. */
+  cargaInicial?: string | null;
+  /** I7 · embarques parciales ya guardados. */
+  parcialesInicial?: { permitidos: boolean | null; detalle: string | null } | null;
+  /** I4 · decisión «Mantener» una regla marítima con carga en el interior, ya guardada. */
+  reglaMantenidaPara?: string | null;
+  reglaMantenidaPor?: string | null;
   mantenidoPara?: string | null;
   mantenidoPor?: string | null;
   inicial?: Partial<DatosCotizacion>;
@@ -68,15 +78,13 @@ export default function FormularioCotizacion({
   numeroAnterior?: string | null;
   clientes: ClienteCotizable[];
   productos: ProductoCotizable[];
-  lugares: (Opcion & { tipo?: string | null })[];
+  lugares: (Opcion & { tipo?: string | null; pais?: string | null })[];
   precios: Record<string, PrecioReferencia>;
   tipoCambio: number | null;
   validez: number;
   recargo: { pct_semana: number; tope_pct: number };
   siguienteNumero: string;
   feriados: string[];
-  /** Fábrica que se propone como lugar en EXW y FCA. */
-  plantaId?: string | null;
   /** Corrección 1: la conversación de WhatsApp de la que sale («Cotizar con estos datos»). */
   conversacion?: string | null;
 }) {
@@ -86,7 +94,12 @@ export default function FormularioCotizacion({
     cliente_id: inicial?.cliente_id ?? '',
     contacto: inicial?.contacto ?? '',
     incoterm: incotermInicial,
-    lugar_id: inicial?.lugar_id ?? (EN_PLANTA.includes(incotermInicial) && plantaId ? plantaId : ''),
+    // I6 · En EXW y FCA el lugar sigue a la planta de carga elegida (ya no se propone una planta fija).
+    lugar_id: inicial?.lugar_id ?? '',
+    puerto_embarque_id: puertoInicial ?? '',
+    lugar_carga_id: cargaInicial ?? '',
+    embarques_parciales: parcialesInicial?.permitidos ? 'si' : 'no',
+    embarques_parciales_detalle: parcialesInicial?.detalle ?? '',
     despacho_desde: inicial?.despacho_desde ?? '',
     despacho_hasta: inicial?.despacho_hasta ?? '',
     moneda: inicial?.moneda ?? 'USD',
@@ -114,6 +127,8 @@ export default function FormularioCotizacion({
   const [lugarPedido, setLugarPedido] = useState(lugarPedidoInicial ?? '');
   // «Mantener»: vale para el Incoterm y lugar en que se decidió; si se cambian, el aviso vuelve.
   const [mantener, setMantener] = useState<{ para: string; quien: string | null } | null>(mantenidoPara ? { para: mantenidoPara, quien: mantenidoPor } : null);
+  // I4 · «Mantener» una regla marítima con carga en el interior: vale para la regla y el lugar de carga en que se decidió.
+  const [reglaMantener, setReglaMantener] = useState<{ para: string; quien: string | null } | null>(reglaMantenidaPara ? { para: reglaMantenidaPara, quien: reglaMantenidaPor } : null);
   const resumen = useRef<HTMLDivElement>(null);
 
   const cambiar = (k: Campos, v: string) => setD((x) => ({ ...x, [k]: v }));
@@ -123,11 +138,29 @@ export default function FormularioCotizacion({
     // El contacto se toma del cliente si todavía no se escribió otro.
     setD((x) => ({ ...x, cliente_id: v, contacto: !x.contacto.trim() || clientes.some((y) => y.contacto === x.contacto) ? (c?.contacto ?? '') : x.contacto }));
   };
-  const elegirIncoterm = (v: string) => setD((x) => ({
-    ...x, incoterm: v,
-    lugar_id: EN_PLANTA.includes(v) && plantaId && !x.lugar_id ? plantaId : !EN_PLANTA.includes(v) && x.lugar_id === plantaId ? '' : x.lugar_id,
+  const esPlanta = (id: string) => !!id && lugares.find((l) => l.id === id)?.tipo === 'fabrica';
+  // EXW y FCA: el lugar de entrega es la planta de carga (si se carga en una planta); al dejar esas reglas, se vacía.
+  const elegirIncoterm = (v: string) => setD((x) => {
+    const planta = esPlanta(x.lugar_carga_id) ? x.lugar_carga_id : '';
+    return {
+      ...x, incoterm: v,
+      // I3 · CIF y CIP: seguro del vendedor; al dejarlas se propone «por cuenta del comprador».
+      seguro: seguroFijo(v) ?? (seguroFijo(x.incoterm) ? 'comprador' : x.seguro),
+      lugar_id: EN_PLANTA.includes(v) && planta && !x.lugar_id ? planta : !EN_PLANTA.includes(v) && planta && x.lugar_id === planta ? '' : x.lugar_id,
+    };
+  });
+  const elegirCarga = (v: string) => setD((x) => ({
+    ...x, lugar_carga_id: v,
+    lugar_id: EN_PLANTA.includes(x.incoterm) && esPlanta(v) && (!x.lugar_id || x.lugar_id === x.lugar_carga_id) ? v : x.lugar_id,
   }));
+  const plantas = lugares.filter((l) => l.tipo === 'fabrica');
+  const otrosOrigenes = lugares.filter((l) => l.tipo !== 'fabrica' && (l.pais ?? '').toUpperCase() === 'BO');
   const lugar = lugares.find((l) => l.id === d.lugar_id);
+  const maritima = esReglaMaritima(d.incoterm);
+  const paraRegla = `${d.incoterm}|${d.lugar_carga_id}`;
+  // Todo lugar de carga está en Bolivia (sin puertos): con una regla marítima la carga se entrega antes del puerto.
+  const avisoRegla = maritima && !!d.lugar_carga_id;
+  const reglaMantenida = avisoRegla && reglaMantener?.para === paraRegla;
   const actualPara = `${d.incoterm}|${d.lugar_id}`;
   const lugarDistinto = !!lugar && !lugarCumple(lugarPedido, lugar.nombre);
   const mantenido = lugarDistinto && mantener?.para === actualPara;
@@ -197,7 +230,9 @@ export default function FormularioCotizacion({
         }
       });
     });
+    if (!d.lugar_carga_id) e.push({ campo: 'lugar_carga_id', mensaje: 'Elija el lugar de carga (la planta o el lugar donde se carga).' });
     if (!d.lugar_id) e.push({ campo: 'lugar_id', mensaje: 'Elija el lugar de entrega.' });
+    if (maritima && !d.puerto_embarque_id) e.push({ campo: 'puerto_embarque_id', mensaje: `En ${d.incoterm} elija el puerto de embarque (por ejemplo, Arica).` });
     if (!d.despacho_hasta) e.push({ campo: 'despacho_hasta', mensaje: 'Anote hasta qué fecha se despacha.' });
     if (d.despacho_desde && d.despacho_hasta && d.despacho_desde > d.despacho_hasta) e.push({ campo: 'despacho_desde', mensaje: '«Desde» no puede ser posterior a «Hasta».' });
     const hoy = hoyLaPaz();
@@ -225,7 +260,7 @@ export default function FormularioCotizacion({
     const datos: DatosCotizacion = {
       cliente_id: d.cliente_id, contacto: d.contacto.trim() || null, incoterm: d.incoterm, lugar_id: d.lugar_id,
       despacho_desde: d.despacho_desde || null, despacho_hasta: d.despacho_hasta, moneda, terminos_pago: d.terminos_pago,
-      anticipo_pct: num(d.anticipo_pct), saldo_dias: num(d.saldo_dias), medio_pago: d.medio_pago, seguro: d.seguro,
+      anticipo_pct: num(d.anticipo_pct), saldo_dias: num(d.saldo_dias), medio_pago: d.medio_pago, seguro: seguroFijo(d.incoterm) ?? d.seguro,
       recargo_pct_semana: num(d.recargo_pct_semana), recargo_tope_pct: num(d.recargo_tope_pct), validez_dias: num(d.validez_dias),
       proximo_seguimiento: d.proximo_seguimiento ? new Date(d.proximo_seguimiento).toISOString() : null, nota_interna: d.nota_interna.trim() || null,
     };
@@ -235,7 +270,10 @@ export default function FormularioCotizacion({
     }));
     iniciar(async () => {
       const r = await guardarCotizacion(id, datos, filas, emitir, conversacion,
-        { pedido: lugarPedido.trim() || null, mantener: mantenido });
+        { pedido: lugarPedido.trim() || null, mantener: mantenido },
+        { mantener: reglaMantenida },
+        { puerto_embarque_id: maritima ? d.puerto_embarque_id || null : null, lugar_carga_id: d.lugar_carga_id,
+          embarques_parciales: d.embarques_parciales === 'si', embarques_parciales_detalle: d.embarques_parciales_detalle.trim() || null });
       if (r.ok) router.push(`/pedidos/cotizaciones/${r.id}`);
       else {
         setMensaje(r.mensaje);
@@ -248,9 +286,10 @@ export default function FormularioCotizacion({
   const aviso = (campo: string) => (err(campo) ? <span className="error-campo" id={`error-${campo}`}>{err(campo)}</span> : null);
   const inv = (campo: string) => ({ 'aria-invalid': err(campo) ? true : undefined, 'aria-describedby': err(campo) ? `error-${campo}` : undefined });
   const p = (campo: Campos) => ({ id: campo, name: campo, value: d[campo], ...inv(campo) });
-  const planta = lugares.find((l) => l.id === plantaId);
+  const carga = lugares.find((l) => l.id === d.lugar_carga_id);
+  const puerto = maritima ? lugares.find((l) => l.id === d.puerto_embarque_id) : undefined;
   const ayuda = ayudaIncoterm(d.incoterm, {
-    lugar: lugar?.nombre ?? '', carga: planta ? lugarCorto(planta.nombre) : 'la planta', lugarEsPlanta: lugar?.tipo === 'fabrica',
+    lugar: lugar?.nombre ?? '', puertoEmbarque: puerto ? lugarCorto(puerto.nombre) : null, carga: carga ? (carga.tipo === 'fabrica' ? `la planta ${lugarCorto(carga.nombre)}` : lugarCorto(carga.nombre)) : 'el lugar de carga', lugarEsPlanta: lugar?.tipo === 'fabrica',
   });
   const cifra = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -299,13 +338,30 @@ export default function FormularioCotizacion({
                 </select>
               </div>
             </div>
+            <label>Lugar de carga <Req />
+              <select aria-required="true" {...p('lugar_carga_id')} onChange={(e) => elegirCarga(e.target.value)}>
+                <option value="">Seleccione…</option>
+                {plantas.length > 0 && <optgroup label="Plantas">{plantas.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}</optgroup>}
+                {otrosOrigenes.length > 0 && <optgroup label="Otros lugares en Bolivia">{otrosOrigenes.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}</optgroup>}
+              </select>
+              {aviso('lugar_carga_id') ?? <span className="ayuda-campo">Va a la proforma y al contrato. Si no está, créelo en Catálogos → Ubicaciones.</span>}
+            </label>
             <label>Lugar de entrega <Req />
               <select aria-required="true" {...p('lugar_id')} onChange={(e) => cambiar('lugar_id', e.target.value)}>
                 <option value="">Seleccione…</option>
                 {lugares.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
               </select>
-              {aviso('lugar_id') ?? (EN_PLANTA.includes(d.incoterm) && plantaId && d.lugar_id === plantaId && <span className="ayuda-campo ayuda-verde">En {d.incoterm} se elige sola la planta · puede cambiarla</span>)}
+              {aviso('lugar_id') ?? (EN_PLANTA.includes(d.incoterm) && esPlanta(d.lugar_id) && d.lugar_id === d.lugar_carga_id && <span className="ayuda-campo ayuda-verde">En {d.incoterm} se toma la planta de carga · puede cambiarlo</span>)}
             </label>
+            {maritima && (
+              <label>Puerto de embarque <Req />
+                <select aria-required="true" {...p('puerto_embarque_id')} onChange={(e) => cambiar('puerto_embarque_id', e.target.value)}>
+                  <option value="">Seleccione…</option>
+                  {lugares.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
+                </select>
+                {aviso('puerto_embarque_id') ?? <span className="ayuda-campo">Donde la mercadería sube al buque. Si no está, créelo en Catálogos → Ubicaciones.</span>}
+              </label>
+            )}
             <label>Despacho desde
               <input {...p('despacho_desde')} type="date" onChange={(e) => cambiar('despacho_desde', e.target.value)} />
               {aviso('despacho_desde')}
@@ -313,6 +369,16 @@ export default function FormularioCotizacion({
             <label>Hasta <Req />
               <input aria-required="true" {...p('despacho_hasta')} type="date" onChange={(e) => cambiar('despacho_hasta', e.target.value)} />
               {aviso('despacho_hasta')}
+            </label>
+            <label>Embarques parciales
+              <select {...p('embarques_parciales')} onChange={(e) => cambiar('embarques_parciales', e.target.value)}>
+                <option value="no">No permitidos</option>
+                <option value="si">Permitidos</option>
+              </select>
+            </label>
+            <label>Detalle de los embarques
+              <input {...p('embarques_parciales_detalle')} maxLength={80} placeholder="Ej. un solo contenedor" onChange={(e) => cambiar('embarques_parciales_detalle', e.target.value)} />
+              <span className="ayuda-campo">Opcional · sale en la proforma</span>
             </label>
           </div>
           <label className="campo-lugar-pedido">Lugar que pidió el cliente
@@ -340,6 +406,23 @@ export default function FormularioCotizacion({
             <div className="aviso-lugar decidido">
               <span>Decidido: {d.incoterm} {lugarCorto(lugar!.nombre)} aunque pidió {lugarPedido.trim()}{mantener?.quien ? ` · ${mantener.quien}` : ' · se guarda al guardar la cotización'}</span>
               <button type="button" className="enlace-boton" onClick={() => setMantener(null)}>Cambiar</button>
+            </div>
+          )}
+          {avisoRegla && !reglaMantenida && (
+            <div className="aviso-lugar" role="status">
+              <strong>{d.incoterm} es una regla para carga que se entrega en el puerto</strong>
+              <span>La ICC recomienda CPT o CIP cuando la carga se entrega antes del puerto, por ejemplo en camión o contenedor.</span>
+              <span className="ayuda-campo">No bloquea: elija una opción.</span>
+              <div className="aviso-lugar-botones">
+                <button type="button" className="boton boton-chico" onClick={() => elegirIncoterm('CPT')}>Cambiar a CPT</button>
+                <button type="button" className="boton secundario boton-chico" onClick={() => setReglaMantener({ para: paraRegla, quien: null })}>Mantener</button>
+              </div>
+            </div>
+          )}
+          {reglaMantenida && (
+            <div className="aviso-lugar decidido">
+              <span>Decidido: mantener {d.incoterm} con carga en {carga ? lugarCorto(carga.nombre) : 'el interior'}{reglaMantener?.quien ? ` · ${reglaMantener.quien}` : ' · se guarda al guardar la cotización'}</span>
+              <button type="button" className="enlace-boton" onClick={() => setReglaMantener(null)}>Cambiar</button>
             </div>
           )}
           {ayuda && <p className="aviso-incoterm">{ayuda}</p>}
@@ -479,9 +562,12 @@ export default function FormularioCotizacion({
           )}
           <div className="rejilla rejilla-cot-seguro">
             <label>Seguro
-              <select {...p('seguro')} onChange={(e) => cambiar('seguro', e.target.value)}>
+              <select {...p('seguro')} value={seguroFijo(d.incoterm) ?? d.seguro} disabled={!!seguroFijo(d.incoterm)} onChange={(e) => cambiar('seguro', e.target.value)}>
                 {SEGUROS.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
               </select>
+              {seguroFijo(d.incoterm)
+                ? <span className="ayuda-campo">En {d.incoterm} es obligación del vendedor: {d.incoterm.toUpperCase() === 'CIF' ? SEGURO_CIF : SEGURO_CIP}.</span>
+                : (d.incoterm === 'CFR' || d.incoterm === 'FOB') && <span className="ayuda-campo">La proforma agrega: el vendedor asume el riesgo hasta que la mercadería queda a bordo en el puerto de embarque.</span>}
             </label>
             <div className="campo-recargo">
               <span className="etiqueta-campo">Recargo por retraso en el recojo</span>

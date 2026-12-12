@@ -6,6 +6,27 @@ const GENTILICIO: Record<string, string> = { BO: 'boliviano', PE: 'peruano', CL:
 export const DOCUMENTOS_ENTREGA_DEFECTO =
   'Factura comercial, certificado de origen, certificado fitosanitario, lista de empaque y certificado de análisis (COA) por lote.';
 
+/**
+ * I5 · Documentos que se entregan según la regla: sobre la lista base de la empresa, agrega el conocimiento de
+ * embarque (B/L) en FAS, FOB, CFR y CIF, y la póliza o certificado de seguro en CIF y CIP. No repite lo que la
+ * lista ya trae. «Factura comercial, certificado de origen y lista de empaque.» → «…, lista de empaque y
+ * conocimiento de embarque (B/L).».
+ */
+export function documentosEntrega(base: string | null | undefined, incoterm: string): string {
+  const lista = (base?.trim() || DOCUMENTOS_ENTREGA_DEFECTO).replace(/\.\s*$/, '');
+  const r = incoterm.toUpperCase();
+  const extra: string[] = [];
+  if (['FAS', 'FOB', 'CFR', 'CIF'].includes(r) && !/conocimiento de embarque|\bB\/L\b|bill of lading/i.test(lista)) extra.push('conocimiento de embarque (B/L)');
+  if (['CIF', 'CIP'].includes(r) && !/p[óo]liza|certificado de seguro/i.test(lista)) extra.push('póliza o certificado de seguro');
+  if (!extra.length) return `${lista}.`;
+  // La lista se escribe «a, b y c»: el «y» pasa al último documento agregado.
+  const items = lista.split(/,\s*/);
+  const ultimo = items.pop()!;
+  const partes = items.length ? ultimo.split(/\s+y\s+/) : [ultimo];
+  const todos = [...items, ...(partes.length === 2 && items.length ? partes : [ultimo]), ...extra];
+  return `${todos.slice(0, -1).join(', ')} y ${todos[todos.length - 1]}.`;
+}
+
 /** Incoterms en los que el comprador recoge la carga (solo ahí aplica el recargo por retraso en el recojo). */
 export const recogeElComprador = (incoterm: string) => ['EXW', 'FCA'].includes(incoterm.toUpperCase());
 
@@ -58,6 +79,22 @@ export function resumenIncoterm(incoterm: string): { flete: 'vendedor' | 'compra
   };
 }
 
+/** I3 · En CIF y CIP el seguro es del vendedor (fijo); en las demás reglas se elige y se propone «comprador». */
+export const seguroFijo = (incoterm: string): 'vendedor' | null => (['CIF', 'CIP'].includes(incoterm.toUpperCase()) ? 'vendedor' : null);
+
+/**
+ * I3 · Texto del seguro en la proforma. CIF y CIP: del vendedor, con la cobertura que exige la regla.
+ * CFR y FOB: agrega hasta dónde asume el riesgo el vendedor (a bordo en el puerto de embarque).
+ * `nombre` es el texto del valor elegido («Por cuenta del comprador»).
+ */
+export function textoSeguro(incoterm: string, nombre: string, puertoEmbarque?: string | null): string {
+  const r = incoterm.toUpperCase();
+  if (r === 'CIF') return `Por cuenta del vendedor: seguro a favor del comprador con ${SEGURO_CIF}.`;
+  if (r === 'CIP') return `Por cuenta del vendedor: seguro a favor del comprador con ${SEGURO_CIP}.`;
+  if (r === 'CFR' || r === 'FOB') return `${nombre}. El vendedor asume el riesgo hasta que la mercadería queda a bordo en ${puertoEmbarque || 'el puerto de embarque'}.`;
+  return nombre;
+}
+
 /** Cobertura mínima de seguro que exige Incoterms® 2020 al vendedor. */
 export const SEGURO_CIF = 'cobertura mínima de las Cláusulas C del Instituto (Institute Cargo Clauses), por el 110 % del valor del contrato';
 export const SEGURO_CIP = 'cobertura de las Cláusulas A del Instituto (Institute Cargo Clauses), por el 110 % del valor del contrato';
@@ -97,6 +134,16 @@ export function textoRiesgo(incoterm: string, datos: DatosRiesgo): string {
   return `${t} ${aduana(r)}`;
 }
 
+/**
+ * I7 · Embarques parciales: «Embarques parciales: permitidos (hasta 3 embarques).» o «…: no permitidos.».
+ * Sin dato (cotizaciones anteriores a I7) dice lo que decía la proforma: «Embarques parciales permitidos.».
+ */
+export function textoEmbarquesParciales(permitidos: boolean | null | undefined, detalle?: string | null): string {
+  if (permitidos == null) return 'Embarques parciales permitidos.';
+  const d = detalle?.trim();
+  return `Embarques parciales: ${permitidos ? 'permitidos' : 'no permitidos'}${d ? ` (${d})` : ''}.`;
+}
+
 /** «Cantidad exacta, sin tolerancia» o «± 5 % sobre la cantidad, a precio de contrato». */
 export function textoTolerancia(tol: number | null): string {
   if (tol == null || tol === 0) return 'Cantidad exacta, sin tolerancia.';
@@ -114,6 +161,28 @@ export function cantidadSacos(presentacion: string | null | undefined, toneladas
 /** «Planta Industrias Reynales, Yacuiba, Tarija, Bolivia». */
 export function lugarCarga(e: Record<string, string>): string {
   return [`Planta ${e.razon_social || 'Industrias Reynales'}`, e.ciudad || e.lugar_emision, e.pais || 'Bolivia'].filter(Boolean).join(', ');
+}
+
+/** Ubicación tal como la traen la proforma y el contrato. */
+type Ubicacion = { nombre: string; ciudad: string | null; pais: string | null; tipo?: string | null } | null | undefined;
+
+/**
+ * I6 · Lugar de carga de la cotización para la proforma y el contrato. Planta: «Planta Industrias Reynales, Yacuiba,
+ * Bolivia»; otro lugar: «Almacén Santa Cruz, Santa Cruz de la Sierra, Bolivia». Sin lugar (cotizaciones anteriores), el de Configuración.
+ */
+export function textoLugarCarga(l: Ubicacion, e: Record<string, string>): string {
+  if (!l) return lugarCarga(e);
+  if (l.tipo !== 'fabrica') return lugarCompleto(l);
+  const pais = (l.pais ?? '').toUpperCase();
+  return [`Planta ${e.razon_social || 'Industrias Reynales'}`, l.ciudad?.trim() || l.nombre.replace(/^planta\s+/i, '').trim(), nombrePais(pais) || l.pais]
+    .filter(Boolean).join(', ');
+}
+
+/** I6 · Lugar de carga para la frase del riesgo: «la planta de Monteagudo» o el lugar completo; sin lugar, el de Configuración. */
+export function cargaCorta(l: Ubicacion, e: Record<string, string>): string {
+  if (!l) return plantaCorta(e);
+  if (l.tipo === 'fabrica') return `la planta de ${(l.ciudad?.split(',')[0] || l.nombre.replace(/^planta\s+/i, '')).trim()}`;
+  return lugarCompleto(l);
 }
 
 /** «la planta de Yacuiba», para la frase del riesgo. */

@@ -5078,6 +5078,38 @@ h1 .chip-prioridad { font-size: 13px; }
 .clausulas-contrato dt { font-size: 11.5px; font-weight: 700; color: var(--cafe); }
 .clausulas-contrato dd { margin: 0; }
 .ayuda-doc { color: var(--gris); }
+/* I8 · proforma en una sola hoja carta (referencia 143/26): banda de datos clave, partes con borde dorado, tablas de condiciones */
+.cabeza-proforma-doc { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 12px; border-bottom: 2px solid var(--dorado); }
+.cabeza-proforma-doc > div { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.cabeza-proforma-doc h1 { margin: 0; font-size: 22px; color: var(--cafe); letter-spacing: .01em; }
+.cabeza-proforma-doc strong { color: var(--verde-oscuro); font-size: 18px; }
+.banda-clave-doc { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; background: #f7f2e9; }
+.banda-clave-doc > div { display: grid; align-content: start; gap: 2px; padding: 10px 12px; }
+.banda-clave-doc dt { font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--gris); }
+.banda-clave-doc dd { display: grid; margin: 0; }
+.banda-clave-doc dd strong { font-size: 16px; color: var(--cafe); }
+.banda-clave-doc dd span { font-size: 11px; color: var(--gris); }
+.banda-clave-doc .destacado { background: var(--verde-oscuro); }
+.banda-clave-doc .destacado dt, .banda-clave-doc .destacado dd strong, .banda-clave-doc .destacado dd span { color: #fff; }
+.partes-doc { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.partes-doc > div { display: flex; flex-direction: column; gap: 1px; padding: 4px 0 4px 12px; border-left: 3px solid var(--dorado); }
+.partes-doc > div > strong { font-size: 15px; color: var(--cafe); }
+.partes-doc .tenue { color: var(--gris); }
+.tabla-proforma tfoot .total-proforma { color: var(--verde-oscuro); font-size: 14px; }
+.son-doc em { font-style: italic; }
+.tablas-condiciones-doc { display: grid; }
+.tabla-condiciones-doc { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tabla-condiciones-doc th, .tabla-condiciones-doc td, .tabla-condiciones-doc tbody tr:hover td { background: transparent; border-bottom: none; font-size: inherit; letter-spacing: normal; text-transform: none; }
+.tabla-condiciones-doc thead th { padding: 6px 10px; background: var(--cafe); color: #fff; font-size: 11px; letter-spacing: .1em; text-align: left; text-transform: uppercase; }
+.tabla-condiciones-doc.verde thead th { background: var(--verde-oscuro); }
+.tabla-condiciones-doc tbody th { width: 140px; padding: 5px 10px; font-size: 11px; font-weight: 700; color: var(--cafe); text-align: left; vertical-align: top; }
+.tabla-condiciones-doc.verde tbody th { color: var(--verde-oscuro); }
+.tabla-condiciones-doc td { padding: 5px 10px; vertical-align: top; }
+.tabla-condiciones-doc td.mitad { width: 33%; }
+.tabla-condiciones-doc tbody tr:nth-child(odd) { background: #f7f2e9; }
+.tabla-condiciones-doc.verde tbody tr:nth-child(odd) { background: #eaf4ed; }
+.firma-proforma-doc { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 28px auto 0; padding-top: 6px; min-width: 300px; border-top: 1px solid #2b1d0f; text-align: center; }
+.firma-proforma-doc span { font-size: 11px; letter-spacing: .1em; color: var(--gris); }
 /* Certificado de análisis (COA) del lote */
 .tres-columnas-doc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 .tres-columnas-doc > div { display: flex; flex-direction: column; gap: 2px; }
@@ -5100,6 +5132,9 @@ h1 .chip-prioridad { font-size: 13px; }
   .cabeza-documento { flex-wrap: wrap; }
   .dos-columnas-doc, .tres-columnas-doc, .tablas-ficha, .firmas-doc, .dictamen-final-coa { grid-template-columns: 1fr; }
   .condiciones-doc > div, .clausulas-contrato > div { grid-template-columns: 1fr; gap: 2px; }
+  .banda-clave-doc { grid-template-columns: 1fr 1fr; }
+  .partes-doc { grid-template-columns: 1fr; }
+  .tabla-condiciones-doc tbody th { width: 100px; }
 }
 @media print {
   .pagina-documento { max-width: none; }
@@ -5130,6 +5165,24 @@ h1 .chip-prioridad { font-size: 13px; }
   .hoja-proforma .firma-unica-doc { margin-top: 26px; padding-top: 4px; min-width: 220px; }
   .hoja-proforma .firma-unica-doc span, .hoja-contrato .firmas-doc span { font-size: 9px; }
   .hoja-proforma .pie-documento, .hoja-contrato .pie-documento { padding-top: 5px; font-size: 9px; }
+  .banda-clave-doc, .banda-clave-doc .destacado, .tabla-condiciones-doc thead th, .tabla-condiciones-doc tbody tr { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hoja-proforma { gap: 8px; }
+  .hoja-proforma .cabeza-proforma-doc { padding-bottom: 6px; }
+  .hoja-proforma .cabeza-proforma-doc h1 { font-size: 17px; }
+  .hoja-proforma .cabeza-proforma-doc strong { font-size: 14px; }
+  .hoja-proforma .banda-clave-doc > div { padding: 5px 9px; gap: 0; }
+  .hoja-proforma .banda-clave-doc dt { font-size: 7.5px; }
+  .hoja-proforma .banda-clave-doc dd strong { font-size: 13px; }
+  .hoja-proforma .banda-clave-doc dd span { font-size: 8.5px; }
+  .hoja-proforma .partes-doc > div { gap: 0; padding: 2px 0 2px 9px; font-size: 10.5px; }
+  .hoja-proforma .partes-doc > div > strong { font-size: 12.5px; }
+  .hoja-proforma .tabla-proforma tfoot .total-proforma { font-size: 12.5px; }
+  .hoja-proforma .tabla-condiciones-doc { font-size: 10px; line-height: 1.25; }
+  .hoja-proforma .tabla-condiciones-doc thead th { padding: 3px 7px; font-size: 9px; }
+  .hoja-proforma .tabla-condiciones-doc tbody th { width: 112px; padding: 2.5px 7px; font-size: 9px; }
+  .hoja-proforma .tabla-condiciones-doc td { padding: 2.5px 7px; }
+  .hoja-proforma .firma-proforma-doc { margin-top: 22px; padding-top: 4px; min-width: 260px; }
+  .hoja-proforma .firma-proforma-doc span { font-size: 8.5px; }
   .hoja-contrato .introduccion-contrato { gap: 2px; }
   .hoja-contrato .clausulas-contrato > div { grid-template-columns: 150px 1fr; gap: 10px; padding: 2.5px 0; }
   .hoja-contrato .firmas-doc { gap: 36px; padding-top: 30px; }
