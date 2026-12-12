@@ -529,6 +529,32 @@ set search_path = public as $$
    where b.fin is null
      and b.inicio < now() - make_interval(hours => public.config_entero('bloqueo_aviso_gerencia_h', 24))
   union all
+  -- C0 · Pasaron 9 días sin guardar una semana nueva de la SUNAT (lo que no se guarda se pierde).
+  select 'mercado_crudo_atrasado', coalesce(x.semana, 'sin_crudos'),
+         'Semanas de la SUNAT sin guardar hace ' || floor(extract(epoch from now() - x.desde) / 86400)::int || ' días',
+         case when x.semana is null then 'Todavía no se guardó ninguna semana.'
+              else 'La última semana guardada es la del ' || substr(x.semana, 1, 2) || ' al ' || substr(x.semana, 3, 2) || '/'
+                   || substr(x.semana, 5, 2) || '/20' || substr(x.semana, 7, 2) || '.' end
+           || ' La SUNAT solo publica unas 8 semanas: revise la lectura de Aduanet.',
+         null::text, '/precios/mercado', x.desde + interval '9 days',
+         jsonb_build_object('semana', x.semana)
+    from public.mercado_crudo_atraso() x
+   where p_todas and x.atrasado
+  union all
+  -- C0 · El crudo de un archivo falló demasiadas veces: la función ya no lo reintenta sola.
+  select 'mercado_crudo_fallido', f.archivo,
+         'Crudo de la SUNAT que no se pudo guardar · ' || f.archivo,
+         'Falló ' || f.fallos || ' veces y ya no se reintenta solo. Último error: ' || coalesce(f.ultimo_error, 'sin detalle')
+           || ' · La SUNAT lo deja publicado unas 8 semanas. Para reintentar: select public.mercado_crudo_reintentar('''
+           || f.archivo || ''');',
+         null::text, '/precios/mercado', f.ultimo_intento,
+         jsonb_build_object('semana', f.semana, 'fallos', f.fallos)
+    from public.mercado_crudo_fallos f
+   where p_todas
+     and f.fallos >= public.config_entero('mercado_crudo_max_fallos', 3)
+     and not exists (select 1 from public.mercado_crudos c where c.fuente = f.fuente and lower(c.archivo) = f.archivo)
+     and public.mercado_semana_orden(f.semana) >= to_char((now() at time zone 'America/La_Paz') - interval '70 days', 'YYMMDD')
+  union all
   -- I3: camiones de una semana de estiba ya cerrada que cambiaron después y SÍ cambian el pago.
   select 'estiba_diferencias', le.cuadrilla_id || ':' || le.semana,
          'Diferencia de estiba · ' || c.nombre,
