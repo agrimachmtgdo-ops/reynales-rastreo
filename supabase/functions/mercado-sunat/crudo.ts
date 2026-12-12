@@ -46,27 +46,69 @@ export const MAX_ZIP_BYTES = 60 * 1024 * 1024;
  * archivo anterior más el ZIP siguiente con sus copias se acercaría al límite.
  */
 export const MARGEN_MEMORIA_BYTES = 64 * 1024 * 1024;
+/**
+ * Además, después del primer ZIP no se empieza otro si la memoria en uso (montón de V8 + arreglos) pasa de esto
+ * en total, aunque haya crecido poco en la llamada: una llamada que empezó con mucha memoria no suma otro ZIP.
+ */
+export const MAX_MEMORIA_EN_USO_BYTES = 96 * 1024 * 1024;
+/** El archivo que toma el barrido cambia cada 10 minutos (lo que tarda la tarea del primer barrido en volver). */
+export const TURNO_BARRIDO_MS = 600_000;
 
 /**
  * Barrido de esta llamada: los archivos visibles sin crudo que se pueden intentar, menos los que la lectura
  * de esta misma llamada ya intentó, y a lo más `porLlamada` (uno). Lo demás queda para la siguiente llamada.
+ * No toma siempre el más antiguo: si la función muere con un archivo (y su fallo no llega a anotarse), ese
+ * archivo no debe trabar el resto. Cada turno de 10 minutos (`ahoraMs`) empieza por otro archivo, elegido
+ * por mezcla del número de turno, para que también varíe entre las llamadas del martes (cada 2 horas).
  */
 export function turnoBarrido(
   archivos: Archivo[], guardados: Guardado[], fallos: Fallos, max: number, intentados: Set<string>,
-  porLlamada = CRUDOS_BARRIDO_POR_LLAMADA,
+  porLlamada = CRUDOS_BARRIDO_POR_LLAMADA, ahoraMs = Date.now(),
 ): Archivo[] {
-  return pendientesCrudo(archivos, guardados, fallos, max).filter((a) => !intentados.has(a.archivo)).slice(0, Math.max(0, porLlamada));
+  const candidatos = pendientesCrudo(archivos, guardados, fallos, max).filter((a) => !intentados.has(a.archivo));
+  const n = Math.min(candidatos.length, Math.max(0, porLlamada));
+  if (n === 0) return [];
+  const turno = Math.floor((Number.isFinite(ahoraMs) ? ahoraMs : 0) / TURNO_BARRIDO_MS);
+  const inicio = mezclar(turno) % candidatos.length;
+  return Array.from({ length: n }, (_, i) => candidatos[(inicio + i) % candidatos.length]);
+}
+
+/** Mezcla un número entero en 32 bits (sin signo): reparte los turnos entre los archivos, también cada 12 turnos (2 horas). */
+function mezclar(x: number): number {
+  let h = (Math.trunc(x) ^ Math.trunc(x / 0x1_0000_0000)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
 }
 
 /**
  * ¿Hay memoria para empezar otro archivo? El primer ZIP de la llamada siempre se empieza (como antes).
- * Para los siguientes, la memoria en uso no debe pasar la del comienzo de la llamada más `margen`.
- * Si el entorno no informa la memoria (null), no se arriesga: un solo ZIP por llamada.
+ * Para los siguientes, la memoria en uso no debe pasar la del comienzo de la llamada más `margen`, ni
+ * `tope` en total. Si el entorno no informa la memoria (null), no se arriesga: un solo ZIP por llamada.
  */
-export function memoriaAlcanza(p: { usado: number | null; alEmpezar: number | null; zipsEnLaLlamada: number }, margen = MARGEN_MEMORIA_BYTES): boolean {
+export function memoriaAlcanza(
+  p: { usado: number | null; alEmpezar: number | null; zipsEnLaLlamada: number },
+  margen = MARGEN_MEMORIA_BYTES, tope = MAX_MEMORIA_EN_USO_BYTES,
+): boolean {
   if (p.zipsEnLaLlamada <= 0) return true;
   if (p.usado === null || p.alEmpezar === null || !Number.isFinite(p.usado) || !Number.isFinite(p.alEmpezar)) return false;
-  return p.usado - p.alEmpezar <= margen;
+  return p.usado - p.alEmpezar <= margen && p.usado <= tope;
+}
+
+/**
+ * ¿Viene comprimido para el transporte? (cabecera content-encoding distinta de «identity»). Entonces fetch
+ * entrega el cuerpo ya descomprimido y content-length es el tamaño comprimido: no sirve para reservar el arreglo.
+ */
+export function transporteComprimido(codificacion: string | null | undefined): boolean {
+  if (!codificacion) return false;
+  return codificacion.split(',').map((x) => x.trim().toLowerCase()).some((x) => x !== '' && x !== 'identity');
+}
+
+/** Tamaño anunciado que vale para el cuerpo que entrega fetch: content-length, o 0 (desconocido) si viene comprimido. */
+export function largoAnunciado(largo: string | null | undefined, codificacion: string | null | undefined): number {
+  if (transporteComprimido(codificacion)) return 0;
+  const n = Number(largo ?? 0);
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
 
 /**
@@ -74,8 +116,13 @@ export function memoriaAlcanza(p: { usado: number | null; alEmpezar: number | nu
  * Con el tamaño anunciado (content-length) reserva el arreglo una sola vez y lo va llenando
  * (r.arrayBuffer() junta los trozos y después los copia: el doble de memoria por un momento).
  * Si llegan menos bytes de los anunciados devuelve lo que llegó (quien llama compara el largo).
+ * Si `codificacion` (content-encoding) dice que vino comprimido, el tamaño anunciado no cuenta: se junta como
+ * desconocido, igual con el tope de `maximo`.
  */
-export async function juntarCuerpo(cuerpo: ReadableStream<Uint8Array>, anunciado: number, maximo = MAX_ZIP_BYTES): Promise<Uint8Array> {
+export async function juntarCuerpo(
+  cuerpo: ReadableStream<Uint8Array>, anunciado: number, maximo = MAX_ZIP_BYTES, codificacion: string | null = null,
+): Promise<Uint8Array> {
+  if (transporteComprimido(codificacion)) anunciado = 0;
   const grande = (n: number) => new Error(`El archivo pesa ${n} bytes o más; el máximo es ${maximo}: no se baja.`);
   if (anunciado > maximo) {
     await cuerpo.cancel().catch(() => {});

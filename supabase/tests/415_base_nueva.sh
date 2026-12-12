@@ -16,6 +16,9 @@ export PGTZ=${PGTZ:-America/La_Paz}
 cd "$(dirname "$0")/.."
 PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 MIA=20271002000100_base_nueva.sql
+# Horario de la SUNAT: cambia la lista de tareas. En la base A se aplica después de la ida y vuelta de la parte C
+# (que compara con las tareas de antes); en la base B va con el resto, como en Supabase.
+HORARIO=20271005000100_mercado_sunat_horario.sql
 A=${DB:-reynales_prueba}_uso
 B=${DB:-reynales_prueba}_nueva
 
@@ -30,11 +33,12 @@ construir() {
     salida=$("${PSQL[@]}" -d "$db" -f "$f" 2>&1) || { echo "$salida"; echo "FALLÓ: $f en la base $db"; exit 1; }
   done
 }
-# Aplica en la base $1 la migración $MIA y las que vengan después; imprime lo que dijeron.
+# Aplica en la base $1 la migración $MIA y las que vengan después, salvo $2 si se indica; imprime lo que dijeron.
 resto() {
-  local db=$1 f
+  local db=$1 saltar=${2:-} f
   for f in migrations/*.sql; do
     [[ "$(basename "$f")" < "$MIA" ]] && continue
+    [[ -n "$saltar" && "$(basename "$f")" == "$saltar" ]] && continue
     "${PSQL[@]}" -d "$db" -f "$f" 2>&1 || { echo "FALLÓ: $f en la base $db"; return 1; }
   done
 }
@@ -53,7 +57,7 @@ with c as (insert into public.clientes (razon_social, pais) values ('Cliente en 
      d as (insert into public.ubicaciones (nombre, pais, tipo, lat, lon) values ('Destino en uso', 'PE', 'destino', -15.8, -70.0) returning id)
 insert into public.misiones (cliente_id, origen_id, destino_id) select c.id, o.id, d.id from c, o, d;
 SQL
-SALIDA=$(resto "$A") || { echo "$SALIDA"; exit 1; }
+SALIDA=$(resto "$A" "$HORARIO") || { echo "$SALIDA"; exit 1; }
 [[ "$SALIDA" == *'Se guardó la dirección de esta base'* ]] \
   || { echo "$SALIDA"; echo "FALLÓ: la migración no guardó la dirección de la base en uso"; exit 1; }
 "${PSQL[@]}" -d "$A" -f tests/412_base_en_uso.sql
@@ -74,6 +78,15 @@ echo "→ ida y vuelta de la reversión de la parte C (las tareas vuelven exacta
     where a.jobname is null or j.jobname is null or a.schedule <> j.schedule
        or a.command <> regexp_replace(j.command, 'public\.url_proyecto\(\) \|\| ''', '''' || public.url_proyecto(), 'g')" | grep -qx 0 \
   || { echo "FALLÓ: al volver a aplicar la migración el resultado no es idéntico"; exit 1; }
+echo "→ base nueva A · horario de la SUNAT con pg_cron (martes cada 2 horas y rezago el miércoles)"
+"${PSQL[@]}" -d "$A" -f "migrations/$HORARIO" >/dev/null
+"${PSQL[@]}" -d "$A" -f tests/424_mercado_sunat_horario.sql
+"${PSQL[@]}" -d "$A" -f "revertir/$HORARIO" >/dev/null
+"${PSQL[@]}" -d "$A" -tAc "select count(*) from prueba.antes a full join cron.job j on j.jobname = a.jobname
+    where a.jobname is null or j.jobname is null or a.schedule <> j.schedule
+       or a.command <> regexp_replace(j.command, 'public\.url_proyecto\(\) \|\| ''', '''' || public.url_proyecto(), 'g')" | grep -qx 0 \
+  || { echo "FALLÓ: la reversión del horario de la SUNAT no dejó las tareas como antes"; exit 1; }
+"${PSQL[@]}" -d "$A" -f "migrations/$HORARIO" >/dev/null
 
 echo "→ base nueva B · una base recién creada (Monteagudo) con usuarios, desde cero + preparar.sql"
 construir "$B"

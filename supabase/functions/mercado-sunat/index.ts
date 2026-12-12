@@ -20,28 +20,34 @@
 //     aunque ya tenga lectura correcta.
 //   * El ZIP se baja entero a la memoria (~22 MB) y el DBF de adentro (~300 MB) se descomprime
 //     en flujo, sin juntarlo en memoria, pasando el ZIP en trozos de 4 KB (enTrozos en crudo.ts).
-//   * Memoria (límite de ~256 MB): un solo ZIP a la vez; el barrido guarda a lo más un crudo por llamada;
+//   * Memoria (límite de ~256 MB): un solo ZIP a la vez; el barrido guarda a lo más un crudo por llamada
+//     (cada turno de 10 minutos empieza por otro archivo, para que uno que mate la función no trabe al resto);
 //     no se baja un ZIP de más de 60 MB (se anota el fallo); y después del primer ZIP no se empieza otro
-//     si la memoria en uso creció más de 64 MB desde el comienzo de la llamada (o si no se puede medir):
-//     ese archivo queda para la siguiente llamada (sale en «aplazados»), en vez de que la función muera
-//     sin anotar nada. Con ZIP de ~22 MB lo esperable es un archivo por llamada (martes: ma en la llamada de
-//     las 08:00 y mb en la de las 12:00; la de las 18:00 queda de reserva y para el barrido).
+//     si la memoria en uso creció más de 64 MB desde el comienzo de la llamada, si pasa de 96 MB en total
+//     o si no se puede medir: ese archivo y los que faltan quedan para la siguiente llamada (salen en
+//     «aplazados»), en vez de que la función muera sin anotar nada. Con ZIP de ~22 MB lo esperable es un
+//     archivo por llamada; por eso el martes la tarea corre cada 2 horas (08:00 a 18:00 de La Paz) y el
+//     miércoles hay dos llamadas de rezago (08:00 y 14:00), migración 20271005000100_mercado_sunat_horario.sql.
 //   * pg_net corta a los 150 s: solo se empieza un archivo (lectura o barrido) si quedan 50 s para
-//     terminarlo, más 10 s para cerrar; lo que falte queda para la siguiente llamada.
+//     terminarlo, más 10 s para cerrar; lo que falte queda para la siguiente llamada (también en «aplazados»).
+//   * Los ZIP se piden sin compresión de transporte (Accept-Encoding: identity); si igual llegan comprimidos,
+//     content-length no se usa para reservar el arreglo.
 //   * La tarea temporal del barrido se borra cuando no quedan archivos que se puedan intentar o
 //     cuando pasan 48 h desde que se creó (ajuste «mercado_crudo_barrido_hasta»).
 //   * Reprocesar: cuerpo {"reprocesar": <id de mercado_crudos>} vuelve a leer un crudo guardado.
 //     Solo un administrador con su sesión o la clave de servicio (no la tarea programada). No toca
 //     mercado_lecturas (la lectura semanal queda como estaba); el resultado se anota en el crudo.
 //
-// La llama pg_cron (martes 08:00, 12:00 y 18:00 de La Paz) con la cabecera x-clave-tarea,
+// La llama pg_cron (martes cada 2 horas de 08:00 a 18:00 de La Paz y miércoles 08:00 y 14:00, tareas
+// mercado-sunat y mercado-sunat-rezago; llamadas sin nada pendiente solo abren la página de Aduanet) con la
+// cabecera x-clave-tarea,
 // o un administrador con su sesión, o la clave de servicio (prueba desde el panel de Supabase).
 // Salida (JSON): { ok, leidos: [{archivo, lineas, guardadas, ms}], crudos: [{archivo, bytes, nuevo}],
 //                  pendientes, crudos_pendientes, aplazados: [{archivo, motivo}], errores }
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import { BASE_ADUANET, PAGINA_BASES, filaImportacion, filaItem, semanasPublicadas } from './lector.ts';
 import {
-  anotarFallo, archivosDe, borrarTareaBarrido, BUCKET_CRUDO, faltaMigracion, FUENTE_SUNAT, intentable, juntarCuerpo, leerZip,
+  anotarFallo, archivosDe, borrarTareaBarrido, BUCKET_CRUDO, faltaMigracion, FUENTE_SUNAT, intentable, juntarCuerpo, largoAnunciado, leerZip,
   MAX_FALLOS_DEFECTO, MAX_ZIP_BYTES, memoriaAlcanza, msParaBajar, pedidoReprocesar, pendientesCrudo, quedaTiempo, rutaCrudo,
   rutaSiFalta, sha256Hex, turnoBarrido, validarZip, yaExiste, type Archivo, type Fallos, type Quien,
 } from './crudo.ts';
@@ -117,18 +123,25 @@ Deno.serve(async (req) => {
   const hechos = [];
   const crudos: { archivo: string; bytes: number; nuevo: boolean }[] = [];
 
-  // Antes de empezar un archivo: ¿queda memoria? Si no, se para y lo que falte queda para la siguiente llamada.
+  // Antes de empezar un archivo: ¿queda tiempo y memoria? Si no, se para, y ese archivo y los que faltan quedan
+  // para la siguiente llamada (todos salen en «aplazados», cada uno una vez, con el motivo).
   const aplazados: { archivo: string; motivo: string }[] = [];
   let zipsEnLaLlamada = 0;
-  const hayMemoria = (archivo: string) => {
-    if (memoriaAlcanza({ usado: memoriaUsada(), alEmpezar: memoriaAlEmpezar, zipsEnLaLlamada })) return true;
-    aplazados.push({ archivo, motivo: 'memoria: queda para la siguiente llamada' });
-    return false;
+  const motivoParar = (): string | null => {
+    if (!quedaTiempo(Date.now() - t0)) return 'tiempo: queda para la siguiente llamada';
+    if (!memoriaAlcanza({ usado: memoriaUsada(), alEmpezar: memoriaAlEmpezar, zipsEnLaLlamada })) return 'memoria: queda para la siguiente llamada';
+    return null;
+  };
+  const aplazar = (resto: Archivo[], motivo: string) => {
+    for (const a of resto) {
+      if (!aplazados.some((x) => x.archivo === a.archivo)) aplazados.push({ archivo: a.archivo, motivo });
+    }
   };
 
   const intentados = new Set<string>();
-  for (const a of pendientes) {
-    if (!quedaTiempo(Date.now() - t0) || !hayMemoria(a.archivo)) break;
+  for (const [i, a] of pendientes.entries()) {
+    const motivo = motivoParar();
+    if (motivo) { aplazar(pendientes.slice(i), motivo); break; }
     intentados.add(a.archivo);
     const t1 = Date.now();
     let crudoId: number | null = null;
@@ -161,12 +174,14 @@ Deno.serve(async (req) => {
   }
 
   // Barrido: semanas visibles sin crudo guardado (aunque ya estén leídas), salvo los archivos que ya
-  // fallaron demasiadas veces y los que la lectura de arriba ya intentó. A lo más uno por llamada
-  // (turnoBarrido), y solo si queda tiempo y memoria para terminarlo.
+  // fallaron demasiadas veces y los que la lectura de arriba ya intentó. A lo más uno por llamada, cada
+  // turno de 10 minutos otro (turnoBarrido), y solo si queda tiempo y memoria para terminarlo.
   let crudosPendientes: number | null = null;
   if (guardados) {
-    for (const a of turnoBarrido(visibles, guardados, fallos, maxFallos, intentados)) {
-      if (!quedaTiempo(Date.now() - t0) || !hayMemoria(a.archivo)) break;
+    const turno = turnoBarrido(visibles, guardados, fallos, maxFallos, intentados);
+    for (const [i, a] of turno.entries()) {
+      const motivo = motivoParar();
+      if (motivo) { aplazar(turno.slice(i), motivo); break; }
       let zip: Uint8Array | null = null;
       try {
         zipsEnLaLlamada++;
@@ -195,16 +210,20 @@ Deno.serve(async (req) => {
 /**
  * Baja el ZIP entero (~22 MB) de Aduanet a la memoria, sin pasar el tiempo que queda.
  * Con content-length lo junta en un solo arreglo reservado de una vez; si pasa MAX_ZIP_BYTES no lo baja.
+ * Pide el archivo sin compresión de transporte (Accept-Encoding: identity).
  */
 async function bajar(url: string, plazoMs: number): Promise<Uint8Array> {
-  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(plazoMs) });
+  // Sin compresión de transporte: el ZIP ya viene comprimido y así content-length es el tamaño que llega.
+  const r = await fetch(url, { headers: { ...UA, 'Accept-Encoding': 'identity' }, signal: AbortSignal.timeout(plazoMs) });
   if (!r.ok) {
     await r.body?.cancel().catch(() => {});
     throw new Error(`El archivo no está disponible (${r.status}).`);
   }
-  const largo = Number(r.headers.get('content-length') ?? 0) || 0;
+  // Si igual vino comprimido (content-encoding), content-length no es el tamaño del cuerpo: se toma como desconocido.
+  const codificacion = r.headers.get('content-encoding');
+  const largo = largoAnunciado(r.headers.get('content-length'), codificacion);
   if (!r.body) throw new Error('Aduanet entregó un archivo vacío.');
-  const bytes = await juntarCuerpo(r.body, largo, MAX_ZIP_BYTES);
+  const bytes = await juntarCuerpo(r.body, largo, MAX_ZIP_BYTES, codificacion);
   if (!bytes.length) throw new Error('Aduanet entregó un archivo vacío.');
   if (largo && bytes.length !== largo) throw new Error(`Descarga incompleta: ${bytes.length} de ${largo} bytes.`);
   return bytes;
