@@ -53,7 +53,7 @@ const NOMBRE_PENDIENTE = { contrato: 'el contrato firmado', anticipo: 'el compro
 const HITO_CONTRATO: Record<string, (d: Record<string, unknown>) => { titulo: string; detalle?: string; aviso?: boolean }> = {
   generado: () => ({ titulo: 'Contrato generado', detalle: 'Contenido congelado con su huella' }),
   firmado_reynales: (d) => ({ titulo: `Firmado por Reynales${d.modo === 'automatica' ? ' (automático)' : ''}`, detalle: `${d.firmante ?? ''}${d.cargo ? `, ${d.cargo}` : ''} · ${d.modo === 'automatica' ? 'precio de lista o mayor, sin PIN' : 'con PIN'}` }),
-  pin_fallido: (d) => ({ titulo: 'PIN incorrecto', detalle: `${d.firmante ?? ''}${d.bloqueado ? ' · firma bloqueada 15 minutos' : ''}`, aviso: true }),
+  pin_fallido: (d) => ({ titulo: 'PIN incorrecto', detalle: `${d.firmante ?? ''}${d.bloqueado ? ` · firma bloqueada ${typeof d.espera === 'string' ? d.espera : '15 minutos'}` : ''}`, aviso: true }),
   anulado: (d) => ({ titulo: 'Contrato anulado', detalle: String(d.motivo ?? ''), aviso: true }),
   // W5b · firma del cliente
   enviado: (d) => ({ titulo: `Enlace de firma enviado a ${d.contacto ?? 'el cliente'}`, detalle: `+${d.telefono ?? ''} · ${d.modo === 'plantilla' ? 'plantilla de Meta' : 'mensaje con PDF y botón'}` }),
@@ -66,7 +66,7 @@ interface EnlaceFicha {
   id: string; contacto_nombre: string; telefono: string; modo: string; enviado_en: string; vence_en: string; abierto_en: string | null;
   firmado_en: string | null; anulado_en: string | null; copia_estado: string | null; copia_error: string | null; estado_mensaje: string | null; enviado_por: string | null;
 }
-interface FirmanteActual { id: string; rol: 'titular' | 'suplente'; nombre: string; cargo: string; activo: boolean; tiene_firma: boolean; tiene_pin: boolean; usuario_id: string }
+interface FirmanteActual { id: string; rol: 'titular' | 'suplente'; nombre: string; cargo: string; activo: boolean; tiene_firma: boolean; tiene_pin: boolean; pin_seis?: boolean; usuario_id: string }
 
 /** Ficha de una cotización: datos fijos, precio neto, documentos, versiones y las acciones de su estado. */
 export default async function PaginaCotizacion({ params }: { params: Promise<{ id: string }> }) {
@@ -167,7 +167,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const [{ data: eventosContrato }, { data: firmantes }, { data: usuarioActual }] = contrato
     ? await Promise.all([
       supabase.from('contrato_eventos').select('id, tipo, detalle, en').eq('contrato_id', contrato.id).neq('tipo', 'pdf').order('en'),
-      supabase.from('firmantes_empresa').select('id, rol, nombre, cargo, activo, tiene_firma, tiene_pin, usuario_id'),
+      // E13: «*» trae pin_seis cuando la migración está aplicada (la tabla no guarda secretos).
+      supabase.from('firmantes_empresa').select('*'),
       supabase.auth.getUser(),
     ])
     : [{ data: [] }, { data: [] }, { data: { user: null } }];
@@ -619,14 +620,16 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 <p className="ayuda">Firma por Industrias Reynales: {yoFirmante.nombre}, {yoFirmante.cargo} ({yoFirmante.rol}).</p>
                 {!yoFirmante.tiene_firma || !yoFirmante.tiene_pin ? (
                   <p className="clave-aviso">Antes de firmar, {!yoFirmante.tiene_firma ? 'cargue la imagen de su firma' : ''}{!yoFirmante.tiene_firma && !yoFirmante.tiene_pin ? ' y ' : ''}{!yoFirmante.tiene_pin ? 'defina su PIN' : ''} en <Link href="/pedidos/cotizaciones/firmantes">Firmantes</Link>.</p>
+                ) : yoFirmante.pin_seis === false ? (
+                  <p className="clave-aviso">Su PIN es de 4 números: antes de firmar, cámbielo por uno de 6 en <Link href="/pedidos/cotizaciones/firmantes">Firmantes</Link> (use el de 4 como PIN actual).</p>
                 ) : (
                   <FormularioAccion accion={firmarContrato.bind(null, id)} boton="Firmar con PIN" clase="fila-pin-firma">
                     <label>PIN<Req />
-                      <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} minLength={4} autoComplete="off" required placeholder="• • • •" />
+                      <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} minLength={6} autoComplete="off" required placeholder="• • • • • •" />
                     </label>
                   </FormularioAccion>
                 )}
-                <small className="ayuda">PIN de 4 números · 3 intentos y se bloquea 15 minutos.</small>
+                <small className="ayuda">PIN de 6 números · 3 intentos y se bloquea 15 minutos; si se repite, 1 hora y después 24 horas.</small>
               </section>
             ) : (
               <section className="tarjeta acciones-cot">

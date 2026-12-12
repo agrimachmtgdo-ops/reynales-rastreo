@@ -417,15 +417,15 @@ export async function generarContrato(id: string, _: Resultado | null, __: FormD
 
 export async function firmarContrato(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const pin = texto(f, 'pin') ?? '';
-  if (!/^\d{4}$/.test(pin)) return { ok: false, mensaje: 'Escriba su PIN de 4 números.', campo: 'pin', errorCampo: '4 números.' };
+  if (!/^\d{6}$/.test(pin)) return { ok: false, mensaje: 'Escriba su PIN de 6 números.', campo: 'pin', errorCampo: '6 números.' };
   const k = await contratoVigente(id);
   if (!k) return { ok: false, mensaje: 'Todavía no hay contrato para firmar.' };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('firmar_contrato_reynales', { p_contrato: k.id, p_pin: pin });
   if (error) return { ok: false, mensaje: errorContrato(error.message) };
-  const r = data as { estado: string; quedan?: number; hasta?: string };
+  const r = data as { estado: string; quedan?: number; hasta?: string; espera?: string };
   if (r.estado === 'pin_incorrecto') {
-    return { ok: false, mensaje: `PIN incorrecto. ${r.quedan === 1 ? 'Le queda 1 intento' : `Le quedan ${r.quedan} intentos`} antes del bloqueo de 15 minutos.`, campo: 'pin' };
+    return { ok: false, mensaje: `PIN incorrecto. ${r.quedan === 1 ? 'Le queda 1 intento' : `Le quedan ${r.quedan} intentos`} antes del bloqueo de ${r.espera ?? '15 minutos'}.`, campo: 'pin' };
   }
   if (r.estado === 'bloqueado') {
     const hora = r.hasta ? new Date(r.hasta).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
@@ -433,6 +433,7 @@ export async function firmarContrato(id: string, _: Resultado | null, f: FormDat
   }
   if (r.estado === 'sin_firma') return { ok: false, mensaje: 'Primero cargue la imagen de su firma en Cotizaciones → Firmantes.' };
   if (r.estado === 'sin_pin') return { ok: false, mensaje: 'Primero defina su PIN en Cotizaciones → Firmantes.' };
+  if (r.estado === 'cambiar_pin') return { ok: false, mensaje: 'Su PIN es de 4 números: cámbielo por uno de 6 en Cotizaciones → Firmantes (use el de 4 como PIN actual).' };
   const firmado = await contratoVigente(id);
   if (firmado) await guardarPdfContrato(firmado);
   refrescar(id);
@@ -482,12 +483,12 @@ export async function guardarPinFirmante(_: Resultado | null, f: FormData): Prom
   const actual = texto(f, 'actual');
   const nuevo = texto(f, 'nuevo') ?? '';
   const repetir = texto(f, 'repetir') ?? '';
-  if (!/^\d{4}$/.test(nuevo)) return { ok: false, mensaje: 'El PIN tiene 4 números.', campo: 'nuevo', errorCampo: '4 números.' };
+  if (!/^\d{6}$/.test(nuevo)) return { ok: false, mensaje: 'El PIN tiene 6 números.', campo: 'nuevo', errorCampo: '6 números.' };
   if (nuevo !== repetir) return { ok: false, mensaje: 'Los dos PIN no coinciden.', campo: 'repetir', errorCampo: 'No coincide.' };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('fijar_pin_firmante', { p_pin_actual: actual, p_pin_nuevo: nuevo });
   if (error) return { ok: false, mensaje: errorContrato(error.message) };
-  if (data === false) return { ok: false, mensaje: 'El PIN actual no es correcto. Tras 3 errores se bloquea 15 minutos.', campo: 'actual' };
+  if (data === false) return { ok: false, mensaje: 'El PIN actual no es correcto. Tras 3 errores se bloquea 15 minutos; si se repite, 1 hora y después 24 horas.', campo: 'actual' };
   refrescarFirmantes();
   return { ok: true, mensaje: 'PIN guardado. Nadie más lo conoce: si lo olvida, el administrador lo borra y usted pone uno nuevo.' };
 }

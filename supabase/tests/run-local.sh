@@ -23,6 +23,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270810000100_regla_maritima_mantener.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
+  [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1793,4 +1794,12 @@ echo "→ ida y vuelta de la reversión de turnos por línea"
 "${PSQL[@]}" -d "$DB" -f revertir/20270815000100_turnos_por_linea.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turnos_de_linea(uuid)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and ((table_name = 'turnos_plantilla' and column_name = 'linea_id') or (table_name = 'turnos_planta' and column_name in ('hora_inicio', 'hora_fin'))))" | grep -qx t || { echo "FALLÓ: la reversión no quitó los turnos por línea"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270815000100_turnos_por_linea.sql
+# E13 · PIN de 6 números y bloqueo creciente: aplicar, probar, revertir y reaplicar.
+echo "→ E13 · PIN de firmante de 6 números"
+"${PSQL[@]}" -d "$DB" -f migrations/20270825000100_pin_firmante_seis.sql
+"${PSQL[@]}" -d "$DB" -f tests/321_pin_firmante_seis.sql
+echo "→ ida y vuelta de la reversión de E13"
+"${PSQL[@]}" -d "$DB" -f revertir/20270825000100_pin_firmante_seis.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.firmante_pin_espera(integer)') is null and not exists (select 1 from information_schema.columns where (table_name = 'firmantes_empresa' and column_name = 'pin_seis') or (table_name = 'firmantes_secretos' and column_name = 'pin_bloqueos')) and position('{4}' in pg_get_functiondef('public.firmar_contrato_reynales(uuid,text)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E13"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270825000100_pin_firmante_seis.sql
 echo "✔ Todas las pruebas pasaron"
