@@ -31,7 +31,7 @@ import { huellaCorta, nombreArchivoContrato, type Contrato, type EventoContrato 
 import { asegurarContrato, contratoVigente } from '@/lib/pdf/contratoServidor';
 import {
   anularContrato, anularCotizacion, aprobarCotizacion, autorizarCotizacion, confirmarFotoContrato, emitirCotizacion, enviarContratoWhatsApp, enviarProformaWhatsApp,
-  firmarContrato, generarContrato, generarPedidoCotizacion, guardarCopiaContrato, nuevaVersionCotizacion, perderCotizacion, registrarDocumentoCotizacion,
+  firmarContrato, generarContrato, generarPedidoCotizacion, guardarCopiaContrato, nuevaVersionCotizacion, perderCotizacion, registrarAnticipo, registrarDocumentoCotizacion,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +53,7 @@ interface EnvioWhatsApp {
   estado: string | null; error: string | null; respuesta: string | null; respondido_en: string | null; resultado: string | null;
   auto_estado: string | null; tarea_id: string | null; conversacion_id: string;
 }
-const NOMBRE_PENDIENTE = { contrato: 'el contrato firmado', anticipo: 'el comprobante del anticipo' } as const;
+const NOMBRE_PENDIENTE = { contrato: 'el contrato firmado', anticipo: 'el anticipo (comprobante con monto y fecha)' } as const;
 /** W5a · hitos del contrato para la ficha (el PDF guardado no se muestra como hito). */
 const HITO_CONTRATO: Record<string, (d: Record<string, unknown>) => { titulo: string; detalle?: string; aviso?: boolean }> = {
   generado: () => ({ titulo: 'Contrato generado', detalle: 'Contenido congelado con su huella' }),
@@ -220,6 +220,12 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   // C · Requisitos del pedido
   const { data: req } = e === 'aprobada' && !c.pedido_id ? await supabase.rpc('cotizacion_requisitos_pedido', { p_id: id }) : { data: null };
   const requisitos = req as RequisitosPedido | null;
+  // E6 · comprobantes de anticipo con su monto y fecha (sin la migración no se leen).
+  const { data: anticiposDatos, error: errAnticipos } = requisitos?.anticipo_exigido
+    ? await supabase.from('documentos_comerciales').select('id, descripcion, subido_en, anticipo_monto, anticipo_fecha')
+      .eq('cotizacion_id', id).eq('tipo', 'anticipo').is('anulado_en', null).order('subido_en')
+    : { data: [], error: null };
+  const anticipos = errAnticipos ? [] : (anticiposDatos ?? []) as { id: string; descripcion: string | null; subido_en: string; anticipo_monto: number | null; anticipo_fecha: string | null }[];
   const pendientes = requisitos?.pendientes ?? [];
   // W5a · contrato: si la proforma está aprobada y todavía no hay, se genera al abrir la ficha (lo hace quien puede).
   let contrato: Contrato | null = ['aprobada', 'perdida'].includes(e) || c.pedido_id ? await contratoVigente(id) : null;
@@ -723,9 +729,35 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                   {!requisitos?.hay_contrato && <a href={esperaCliente ? '#enviar-contrato' : '#documentos'}>{esperaCliente ? 'Enviar para firmar' : 'Subir'}</a>}</li>
                 {requisitos?.anticipo_exigido && (
                   <li className={requisitos.hay_anticipo ? 'cumple' : 'falta'}><span>{requisitos.hay_anticipo ? '✓' : '✗'} Comprobante del anticipo{requisitos.anticipo_pct != null ? ` (${Number(requisitos.anticipo_pct).toLocaleString('es-BO')} %)` : ''}</span>
-                    {!requisitos.hay_anticipo && <a href="#documentos">Subir</a>}</li>
+                    {!requisitos.hay_anticipo && <a href="#documentos">Subir</a>}
+                    {requisitos.anticipo_requerido != null && (
+                      <small>Recibido {dinero(Number(requisitos.anticipo_recibido ?? 0), c.moneda, 2)} de {dinero(Number(requisitos.anticipo_requerido), c.moneda, 2)}</small>
+                    )}</li>
+                )}
+                {requisitos?.exportacion === false && requisitos.modo === 'aviso' && (
+                  <li className="cumple"><small>Pedido nacional: los requisitos solo avisan.</small></li>
                 )}
               </ul>
+              {anticipos.length > 0 && (
+                <div className="anticipos-cot">
+                  <ul className="lista-anticipos-cot">
+                    {anticipos.map((a) => (
+                      <li key={a.id}><span>{a.descripcion ?? 'Comprobante de anticipo'} · subido {formatoFecha(diaLaPaz(a.subido_en))}</span>
+                        <strong>{a.anticipo_monto != null ? `${dinero(Number(a.anticipo_monto), c.moneda, 2)} · pagado el ${formatoFecha(a.anticipo_fecha!)}` : 'Sin monto: no cuenta todavía'}</strong></li>
+                    ))}
+                  </ul>
+                  <details open={anticipos.some((a) => a.anticipo_monto == null)}>
+                    <summary>Anotar monto y fecha del anticipo</summary>
+                    <FormularioAccion accion={registrarAnticipo.bind(null, id)} boton="Guardar anticipo" clase="pros-form-linea">
+                      <label>Comprobante<Req /><select name="documento" required defaultValue={anticipos.find((a) => a.anticipo_monto == null)?.id ?? anticipos[0]!.id}>
+                        {anticipos.map((a) => <option key={a.id} value={a.id}>{a.descripcion ?? 'Comprobante'} · {formatoFecha(diaLaPaz(a.subido_en))}</option>)}
+                      </select></label>
+                      <label>Monto ({c.moneda === 'USD' ? 'US$' : 'Bs'})<Req /><input name="monto" inputMode="decimal" required autoComplete="off" /></label>
+                      <label>Fecha de pago<Req /><input name="fecha" type="date" required max={hoy} /></label>
+                    </FormularioAccion>
+                  </details>
+                </div>
+              )}
               {pendientes.length > 0 && requisitos?.modo === 'bloqueo' ? (
                 <div className="bloqueo-pedido-cot">
                   <p>No se genera hasta subir {pendientes.map((x) => NOMBRE_PENDIENTE[x]).join(' y ')} en Documentos (tipo «Contrato»{pendientes.includes('anticipo') ? ' y «Comprobante de anticipo»' : ''}).</p>

@@ -114,7 +114,7 @@ export default async function PaginaConfiguracionComercial() {
                 <div className="interruptor-config-cot">
                   <div>
                     <strong>Exigir contrato y anticipo para generar el pedido</strong>
-                    <p className="ayuda">Apagado: solo avisa y queda anotado quién generó el pedido con requisitos pendientes. Encendido: no se genera sin el contrato firmado ni, cuando los términos llevan anticipo, sin su comprobante.</p>
+                    <p className="ayuda">Apagado: solo avisa y queda anotado quién generó el pedido con requisitos pendientes. Encendido: un pedido de <strong>exportación</strong> (cliente fuera de Bolivia) no se genera sin el contrato firmado ni, cuando los términos llevan anticipo, sin el anticipo recibido: los comprobantes con monto y fecha deben sumar el % de anticipo del total (100 % si es «anticipado»). Los pedidos nacionales solo avisan.</p>
                   </div>
                 </div>
                 <label className="opcion-radio"><input type="radio" name="activo" value="no" defaultChecked={!exigeRequisitos} /> Apagado: solo avisar</label>
