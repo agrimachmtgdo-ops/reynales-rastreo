@@ -15,7 +15,7 @@ import { tipoCambioParaEmitir } from '@/lib/cotizacionesServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { formatoHora } from '@/lib/tipos';
-import { formatoFecha, formatoToneladas } from '@/lib/pedidos';
+import { formatoFecha, formatoToneladas, sumarDias } from '@/lib/pedidos';
 import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, textoPago, TIPO_PROFORMA_EMITIDA, TIPOS_DOCUMENTO_COMERCIAL, type DocumentoComercial } from '@/lib/comercial';
 import { nombreArchivoProforma } from '@/lib/proformaArchivo';
 import {
@@ -88,6 +88,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
     : { data: [] };
 
   const hoy = hoyLaPaz();
+  // E11 · El enlace de firma vence a los 7 días o al terminar el plazo de despacho, lo que ocurra primero.
+  const venceEnlace = formatoFecha([sumarDias(hoy, 7), c.despacho_hasta].filter(Boolean).sort()[0]!);
   const e = estadoVisible(c, hoy);
   const pago = textoPago(c);
   const codigo = codigoCotizacion(c, false);
@@ -535,9 +537,9 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 ? (enlaceVigente
                   ? <details className="reenviar-contrato"><summary>Reenviar o enviar a otra persona</summary>
                     <EnviarContratoWhatsApp accion={enviarContratoWhatsApp.bind(null, id)} contactos={contactos} cliente={c.cliente?.razon_social ?? 'el cliente'}
-                      numero={contrato.numero} archivo={nombreArchivoContrato(contrato.numero)} reenvio /></details>
+                      numero={contrato.numero} archivo={nombreArchivoContrato(contrato.numero)} vence={venceEnlace} reenvio /></details>
                   : <EnviarContratoWhatsApp accion={enviarContratoWhatsApp.bind(null, id)} contactos={contactos} cliente={c.cliente?.razon_social ?? 'el cliente'}
-                    numero={contrato.numero} archivo={nombreArchivoContrato(contrato.numero)} reenvio={false} />)
+                    numero={contrato.numero} archivo={nombreArchivoContrato(contrato.numero)} vence={venceEnlace} reenvio={false} />)
                 : <p className="ayuda">El envío por WhatsApp desde el panel está en modo de prueba: por ahora solo envía el administrador.</p>}
             </section>
           )}
