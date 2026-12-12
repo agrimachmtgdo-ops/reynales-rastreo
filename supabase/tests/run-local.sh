@@ -36,6 +36,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270820000100_acepto_tras_consulta.sql ]] && continue
   [[ "$f" == *20270821000100_respuesta_por_boton.sql ]] && continue
   [[ "$f" == *20270822000100_aprobacion_otro_dia_constancia.sql ]] && continue
+  [[ "$f" == *20270823000100_enlace_vence_despacho.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1886,4 +1887,12 @@ echo "→ ida y vuelta de la reversión de E10"
 "${PSQL[@]}" -d "$DB" -f revertir/20270822000100_aprobacion_otro_dia_constancia.sql
 "${PSQL[@]}" -d "$DB" -tAc "select position('E10' in pg_get_functiondef('public.aprobar_cotizacion(uuid,text,text,timestamptz)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E10"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270822000100_aprobacion_otro_dia_constancia.sql
+# E11 · El enlace de firma vence al fin del plazo de despacho: aplicar, probar, revertir y reaplicar.
+echo "→ E11 · Vencimiento del enlace de firma"
+"${PSQL[@]}" -d "$DB" -f migrations/20270823000100_enlace_vence_despacho.sql
+"${PSQL[@]}" -d "$DB" -f tests/319_enlace_vence_despacho.sql
+echo "→ ida y vuelta de la reversión de E11"
+"${PSQL[@]}" -d "$DB" -f revertir/20270823000100_enlace_vence_despacho.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E11' in pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E11"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270823000100_enlace_vence_despacho.sql
 echo "✔ Todas las pruebas pasaron"
