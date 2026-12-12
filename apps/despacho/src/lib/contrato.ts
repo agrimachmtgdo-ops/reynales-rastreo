@@ -102,7 +102,7 @@ export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato
     ...(tiene('características') ? [] : [{ titulo: 'Características', texto: caracteristicas }]),
     { titulo: 'Envases', texto: porProducto((l) => `${l.envase ?? '—'}${l.sacos != null ? ` · ${l.sacos.toLocaleString('es-BO')} sacos` : ''}`) },
     { titulo: 'Cantidad', texto: `${varios ? `${porProducto((l) => `${cifra(l.toneladas)} TM`)} · Total ${cifra(ton)} TM. ` : `${cifra(ton)} TM · `}${toleranciaLineas(lineas, textoTolerancia)}` },
-    { titulo: 'Término de venta', texto: `${c.incoterm} ${lugar}, Incoterms® 2020. ${textoRiesgo(c.incoterm, lugar, plantaCorta(e))}` },
+    { titulo: 'Término de venta', texto: `${c.incoterm} ${lugar}, Incoterms® 2020. ${textoRiesgo(c.incoterm, { lugar, carga: plantaCorta(e), lugarEsPlanta: c.lugar?.tipo === 'fabrica' })}` },
     { titulo: 'Lugar de carga', texto: lugarCarga(e) },
     { titulo: 'Plazo de despacho', texto: c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}` },
     { titulo: 'Precio y valor', texto: `${porProducto((l) => `${simbolo} ${cifra(l.neto)} por TM${varios ? ` (${simbolo} ${cifra(Math.round(l.subtotal * 100) / 100)})` : ''}`)} · Valor total ${simbolo} ${cifra(total)} (${montoEnLetras(total, c.moneda)})` },

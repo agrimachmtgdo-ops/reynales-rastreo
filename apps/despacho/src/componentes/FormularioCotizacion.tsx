@@ -68,7 +68,7 @@ export default function FormularioCotizacion({
   numeroAnterior?: string | null;
   clientes: ClienteCotizable[];
   productos: ProductoCotizable[];
-  lugares: Opcion[];
+  lugares: (Opcion & { tipo?: string | null })[];
   precios: Record<string, PrecioReferencia>;
   tipoCambio: number | null;
   validez: number;
@@ -248,7 +248,10 @@ export default function FormularioCotizacion({
   const aviso = (campo: string) => (err(campo) ? <span className="error-campo" id={`error-${campo}`}>{err(campo)}</span> : null);
   const inv = (campo: string) => ({ 'aria-invalid': err(campo) ? true : undefined, 'aria-describedby': err(campo) ? `error-${campo}` : undefined });
   const p = (campo: Campos) => ({ id: campo, name: campo, value: d[campo], ...inv(campo) });
-  const ayuda = ayudaIncoterm(d.incoterm, lugar?.nombre ?? '');
+  const planta = lugares.find((l) => l.id === plantaId);
+  const ayuda = ayudaIncoterm(d.incoterm, {
+    lugar: lugar?.nombre ?? '', carga: planta ? lugarCorto(planta.nombre) : 'la planta', lugarEsPlanta: lugar?.tipo === 'fabrica',
+  });
   const cifra = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return (

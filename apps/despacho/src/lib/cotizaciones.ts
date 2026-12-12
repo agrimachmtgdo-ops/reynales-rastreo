@@ -1,5 +1,6 @@
 /** Flujo comercial V1a: estados, nombres y cálculos de las cotizaciones (= proformas). */
 import type { TerminosPago } from './comercial';
+import { textoRiesgo, type DatosRiesgo } from './incoterms.ts';
 
 export const ESTADOS_COTIZACION = {
   borrador: 'Borrador',
@@ -199,17 +200,18 @@ export function sumarDiasHabiles(desde: string, dias: number, feriados: Set<stri
   return d.toISOString().slice(0, 10);
 }
 
-/** Qué pasa con el riesgo y el flete según el Incoterm (texto de ayuda del formulario). */
-export function ayudaIncoterm(incoterm: string, lugar: string): string | null {
-  const l = lugar || 'el lugar acordado';
-  switch (incoterm) {
-    case 'FCA': return `En FCA ${l} el cliente recoge con su transporte y el riesgo pasa al cargar. El seguro y el flete siguiente son por su cuenta.`;
-    case 'CPT': return `En CPT ${l} Reynales paga el flete hasta ${l}, pero el riesgo pasa al cliente al entregar la carga al primer transportista.`;
-    case 'FOB': return `En FOB ${l} Reynales entrega la carga a bordo del buque; desde ahí el riesgo y el flete marítimo son del cliente.`;
-    case 'EXW': return 'En EXW el cliente retira en fábrica y asume carga, flete y trámites.';
-    case 'DAP': return `En DAP ${l} Reynales lleva la carga hasta ${l} y asume el riesgo del viaje; el cliente descarga y nacionaliza.`;
-    default: return null;
-  }
+/**
+ * Ayuda del formulario según el Incoterm (Incoterms® 2020): la misma frase de la proforma, dicha con
+ * «Reynales» y «el cliente», para que el comercial vea qué cotiza. Null si la regla no existe.
+ */
+export function ayudaIncoterm(incoterm: string, datos: DatosRiesgo): string | null {
+  const t = textoRiesgo(incoterm, datos);
+  if (!t) return null;
+  const dicho = t
+    .replace(/\bEl vendedor\b/g, 'Reynales').replace(/\bdel vendedor\b/g, 'de Reynales').replace(/\bel vendedor\b/g, 'Reynales')
+    .replace(/\bEl comprador\b/g, 'El cliente').replace(/\bal comprador\b/g, 'al cliente').replace(/\bdel comprador\b/g, 'del cliente')
+    .replace(/\bel comprador\b/g, 'el cliente');
+  return `En ${incoterm.toUpperCase()}: ${dicho}`;
 }
 
 /** Requisitos para generar el pedido (función cotizacion_requisitos_pedido). */

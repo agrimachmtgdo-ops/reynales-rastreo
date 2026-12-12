@@ -44,6 +44,7 @@ export async function opcionesCotizacion() {
   const ciudad = ((exportador ?? {}) as Record<string, string>).lugar_emision?.trim().toLowerCase();
   const fabricas = ((tipos ?? []) as { id: string; tipo: string; ciudad: string | null }[]).filter((u) => u.tipo === 'fabrica');
   const plantaId = (fabricas.find((u) => ciudad && u.ciudad?.trim().toLowerCase() === ciudad) ?? fabricas[0])?.id ?? null;
+  const tipoDe = new Map(((tipos ?? []) as { id: string; tipo: string }[]).map((u) => [u.id, u.tipo]));
   const ficha = new Map(((fichas ?? []) as { producto_id: string; version: string }[]).map((f) => [f.producto_id, f.version]));
   const productos: ProductoCotizable[] = ((prods ?? []) as Omit<ProductoCotizable, 'ficha'>[]).map((p) => ({ ...p, ficha: ficha.get(p.id) ?? null }));
   // Precio vigente hoy por producto, Incoterm y lugar de entrega (clave «producto|INCOTERM|lugar»).
@@ -55,7 +56,7 @@ export async function opcionesCotizacion() {
   return {
     clientes: clientes.map((c) => ({ id: c.id, nombre: c.razon_social, contacto: contacto.get(c.id) ?? null })),
     plantaId,
-    lugares: ubicaciones.map((u) => ({ id: u.id, nombre: `${u.nombre}${u.ciudad && u.ciudad !== u.nombre ? ` (${u.ciudad})` : ''} · ${u.pais}` })),
+    lugares: ubicaciones.map((u) => ({ id: u.id, tipo: tipoDe.get(u.id) ?? null, nombre: `${u.nombre}${u.ciudad && u.ciudad !== u.nombre ? ` (${u.ciudad})` : ''} · ${u.pais}` })),
     productos,
     precios: preciosPorProducto,
     tipoCambio: tc,
