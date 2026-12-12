@@ -4,9 +4,11 @@ import { startTransition, useActionState, useEffect, useRef, useState, type Form
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resultado } from './errorCampo';
 import { leerKg } from '@/lib/pesos';
 import {
-  avisoHumedad, ayudaRubro, descuentoRecepcion, gradoMuestra, kg, limitesRecepcion, NOMBRE_RUBRO, pct, pesoLiquido, problemasMuestra, RUBROS, textoGrado, textoRango,
-  type CastigoRubro, type Rubro, type TablaDescuento, type TaraHabitual, type Valores,
+  avisoHumedad, ayudaRubro, decisionVigente, descuentoRecepcion, faltaParaDescargar, gradoMuestra, kg, limitesRecepcion, NOMBRE_RUBRO, pct, pesoLiquido, problemasMuestra, RUBROS, textoGrado, textoRango,
+  type CastigoRubro, type DecisionCamion as Decision, type Rubro, type TablaDescuento, type TaraHabitual, type Valores,
 } from '@/lib/recepciones';
+import DecisionCamion from './DecisionCamion';
+import type { Autoriza } from './FormularioSalidaRecepcion';
 
 export interface ProveedorOpcion { id: string; codigo: string; nombre: string; zona: string | null; entregasMes: number }
 export interface ProductoOpcion { id: string; nombre: string; tabla: TablaDescuento; castigos: CastigoRubro[] }
@@ -24,9 +26,11 @@ const n1 = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, 
  * Entrada de camión, 1ª pesada (diseño «Recepción - v7 entrada corregida»): soya o aditivo de un proveedor del
  * catálogo, guía y ticket obligatorios, peso bruto con hora automática, análisis y silo. El camión queda «En planta»;
  * el lote se crea al pesar la tara en la salida. El neto y el descuento se estiman con la tara habitual de la placa.
+ * C2 (diseño «Recepción - decisión antes de descargar (tableta)»): en soya la decisión (aceptar, con condición o
+ * rechazar) se toma aquí, después de la muestra y antes de elegir el silo. Rechazado: no se pide silo ni se descarga.
  */
 export default function FormularioRecepcionPlanta({
-  accion, tipo, productos, proveedores, silos, entregas, codigos, uid, placasHoy, guiasHoy, placasEnPlanta, taras, humedadBase, impurezasBase,
+  accion, tipo, productos, proveedores, silos, entregas, codigos, uid, placasHoy, guiasHoy, placasEnPlanta, taras, humedadBase, impurezasBase, autorizan = [],
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   tipo: 'soya' | 'aditivo';
@@ -37,6 +41,8 @@ export default function FormularioRecepcionPlanta({
   /** Tara habitual por placa (mediana de sus últimas 10 taras). */
   taras: Record<string, TaraHabitual>;
   humedadBase: number; impurezasBase: number;
+  /** Quién puede autorizar «Aceptar con condición» o «Rechazar». */
+  autorizan?: Autoriza[];
 }) {
   const soya = tipo === 'soya';
   const [estado, enviar, pendiente] = useActionState(accion, null);
@@ -53,6 +59,9 @@ export default function FormularioRecepcionPlanta({
   const setHumedad = (v: string) => setMed((m) => ({ ...m, humedad: v }));
   const setImpurezas = (v: string) => setMed((m) => ({ ...m, impurezas: v }));
   const [silo, setSilo] = useState('');
+  const [eleccion, setEleccion] = useState<Decision>('');
+  const [autoriza, setAutoriza] = useState('');
+  const [motivo, setMotivo] = useState('');
   const [placa, setPlaca] = useState('');
   const [guia, setGuia] = useState('');
   const [ticket, setTicket] = useState('');
@@ -89,6 +98,9 @@ export default function FormularioRecepcionPlanta({
   const g = castigos.length && h != null && i != null ? gradoMuestra(castigos, valores) : null;
   const problemas = soya ? problemasMuestra(g, insectos, olor) : [];
   const avisoH = soya && castigos.length ? avisoHumedad(castigos, h) : null;
+  // Si la muestra cambia y aparece un problema, «Aceptar» deja de valer y hay que volver a decidir.
+  const decision = decisionVigente(eleccion, problemas);
+  const rechaza = soya && decision === 'rechazar';
   const liq = g && neto != null ? pesoLiquido(neto, g.grado) : null;
   const calc = !castigos.length && neto != null && h != null && (soya ? i != null : true) && tabla && (soya || conTabla)
     ? descuentoRecepcion(neto, h, i, soya, tabla, humedadBase, impurezasBase) : null;
@@ -138,8 +150,11 @@ export default function FormularioRecepcionPlanta({
     !ticket.trim() && 'ticket',
     h == null && 'humedad',
     soya && i == null && 'impurezas',
-    pr && !siloElegido && (soya ? 'silo' : 'almacén o silo'),
+    !soya && pr && !siloElegido && 'almacén o silo',
   ].filter(Boolean) as string[];
+  // Soya: lo que falta para autorizar la descarga (decisión y silo; quién autoriza y motivo si no es «Aceptar»).
+  const faltaDescargar = soya ? faltaParaDescargar({ decision, autoriza, motivo, silo: !!siloElegido }) : [];
+  const faltanTodo = [...faltan, ...faltaDescargar];
 
   function alEnviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -153,6 +168,12 @@ export default function FormularioRecepcionPlanta({
       <input type="hidden" name="tipo" value={tipo} />
       <input type="hidden" name="uid" value={uid} />
       <div className="rp-columna">
+        {soya && !vacioProductos && (
+          <div className={`rp-falta-descargar ${faltaDescargar.length ? '' : 'listo'}`} role="status">
+            <strong>{faltaDescargar.length ? 'Falta para descargar' : rechaza ? 'Listo para registrar el rechazo' : 'Listo para autorizar la descarga'}</strong>
+            {faltaDescargar.length > 0 && <span>{faltaDescargar.join(' · ').replace(/^./, (c) => c.toUpperCase())}</span>}
+          </div>
+        )}
         {estado && !estado.ok && <div role="alert" className="mensaje-error">{estado.mensaje}</div>}
         {vacioProductos && (
           <div className="mensaje-error">{soya
@@ -275,12 +296,12 @@ export default function FormularioRecepcionPlanta({
                   <div className={`rp-grado ${problemas.length ? 'rojo' : ''}`} role="status">
                     <strong>Grado estimado {textoGrado(g.grado)} · castigo {textoGrado(100 - g.grado)} %</strong>
                     <small>{problemas.length
-                      ? `${problemas.join(', ')}: la salida pide «Aceptar con condición» o «Rechazar».`
-                      : 'Ningún rubro pasa su máximo. Si uno lo pasa, la salida pide «Aceptar con condición» o «Rechazar».'}</small>
+                      ? `${problemas.join(', ')}: elija «Aceptar con condición» o «Rechazar» en el paso 5.`
+                      : 'Ningún rubro pasa su máximo. Si uno lo pasa, solo se puede «Aceptar con condición» o «Rechazar».'}</small>
                   </div>
                 ) : problemas.length > 0 ? (
                   <div className="rp-grado rojo" role="status"><strong>{problemas.join(', ')}</strong>
-                    <small>La salida pide «Aceptar con condición» o «Rechazar».</small></div>
+                    <small>Elija «Aceptar con condición» o «Rechazar» en el paso 5.</small></div>
                 ) : castigos.length > 0 && (
                   <div className="rp-grado sin-datos"><strong>Grado estimado: falta humedad e impurezas</strong>
                     <small>Al escribirlas se calcula el grado con la tabla de castigos del tipo elegido.</small></div>
@@ -302,11 +323,24 @@ export default function FormularioRecepcionPlanta({
           )}
         </fieldset>
 
+        {soya && (
+          <fieldset className="rp-tarjeta rp-seccion" id="rp-decision">
+            <legend className="rp-seccion-titulo"><strong>5 · ¿Qué hacemos con este camión?</strong>
+              <small>Se decide antes de descargar. Rechazado: no se elige silo ni se descarga.</small></legend>
+            <DecisionCamion decision={decision} onDecision={setEleccion} problemas={problemas} autorizan={autorizan}
+              autoriza={autoriza} onAutoriza={setAutoriza} motivo={motivo} onMotivo={setMotivo}
+              textoAceptar={g ? `Todos los rubros bajo su máximo. Grado ${textoGrado(g.grado)}.` : 'La muestra está dentro de lo permitido.'}
+              textoRechazar="El camión no descarga. Queda registrado con su motivo; no crea lote ni inventario." />
+          </fieldset>
+        )}
+
         <fieldset className="rp-tarjeta rp-seccion">
-          <legend className="rp-seccion-titulo" id="rp-silo-titulo"><strong>5 · {soya ? 'Silo de descarga' : 'Almacén o silo'} y observaciones</strong>
+          <legend className="rp-seccion-titulo" id="rp-silo-titulo"><strong>{soya ? '6 · Silo de descarga' : '5 · Almacén o silo'} y observaciones</strong>
             <small>{!pr ? 'Cada silo guarda un solo tipo' : soya ? `Solo silos libres o de ${pr.nombre}` : 'En cuarentena: silos vacíos o almacenes de sacos'}</small></legend>
           <div className="rp-campo" role="radiogroup" aria-labelledby="rp-silo-titulo">
-            {!pr ? (
+            {rechaza ? (
+              <p className="rp-ayuda">Camión rechazado: no se elige silo ni se descarga.</p>
+            ) : !pr ? (
               <p className="rp-ayuda">Elija primero el {soya ? 'tipo de soya' : 'tipo de aditivo'} en el paso 1.</p>
             ) : silosValidos.length === 0 ? (
               <p className="mensaje-error">No hay silos libres para {pr.nombre.toLowerCase()}. Revíselos en <Link href="/catalogos/planta?seccion=silos">Catálogos → Planta → Silos</Link>.</p>
@@ -348,8 +382,10 @@ export default function FormularioRecepcionPlanta({
               <div><dt>Grado estimado</dt><dd className={g ? (problemas.length ? 'rojo' : 'oro') : 'falta'}>{g ? `${textoGrado(g.grado)}${liq ? ` · ≈ ${kg(liq.castigoKg)} de castigo` : ''}` : 'Falta la muestra'}</dd></div>
             )}
             {!soya && <div><dt>Humedad</dt><dd className={h == null ? 'falta' : ''}>{h == null ? 'Falta' : pct(h)}</dd></div>}
-            <div><dt>Silo</dt><dd className={siloElegido ? '' : 'falta'}>{siloElegido?.codigo ?? 'Sin elegir'}</dd></div>
-            <div><dt>Al cerrar</dt><dd><span className={`rp-pildora ${soya ? 'verde' : 'oro'}`}>{soya ? 'Disponible' : 'En cuarentena'}</span></dd></div>
+            {soya && <div><dt>Decisión</dt><dd className={decision ? (rechaza ? 'rojo' : decision === 'condicion' ? 'oro' : '') : 'falta'}>
+              {decision === 'aceptar' ? 'Aceptar' : decision === 'condicion' ? 'Aceptar con condición' : rechaza ? 'Rechazar' : 'Sin elegir'}</dd></div>}
+            {!rechaza && <div><dt>Silo</dt><dd className={siloElegido ? '' : 'falta'}>{siloElegido?.codigo ?? 'Sin elegir'}</dd></div>}
+            {!rechaza && <div><dt>Al cerrar</dt><dd><span className={`rp-pildora ${soya ? 'verde' : 'oro'}`}>{soya ? 'Disponible' : 'En cuarentena'}</span></dd></div>}
           </dl>
           {neto != null && <p className="rp-resumen-nota">Estimado con la tara habitual de la placa. El neto real sale con la tara de salida.</p>}
           {(sobreTopeH || sobreTopeI) && (
@@ -372,16 +408,18 @@ export default function FormularioRecepcionPlanta({
               <small>Cargue su análisis y libérelo, o recházelo con motivo.</small>
             </div>
           )}
-          {faltan.length > 0 && (
+          {faltanTodo.length > 0 && (
             <div className="rp-faltan" role="status">
-              <strong>Para guardar falta:</strong>
-              <small>{faltan.join(', ').replace(/^./, (c) => c.toUpperCase())}.</small>
+              <strong>{soya ? (rechaza ? 'Para registrar el rechazo falta:' : 'Para autorizar la descarga falta:') : 'Para guardar falta:'}</strong>
+              <small>{faltanTodo.join(', ').replace(/^./, (c) => c.toUpperCase())}.</small>
             </div>
           )}
           <div className="rp-resumen-botones">
-            <button className="boton" disabled={pendiente || vacioProductos || (!!pr && silosValidos.length === 0) || enPlanta}>{pendiente ? 'Guardando…' : 'Guardar entrada'}</button>
+            <button className={`boton ${rechaza ? 'peligro' : ''}`}
+              disabled={pendiente || vacioProductos || (!rechaza && !!pr && silosValidos.length === 0) || enPlanta || (soya && faltanTodo.length > 0)}>
+              {pendiente ? 'Guardando…' : !soya ? 'Guardar entrada' : rechaza ? 'Registrar rechazo' : 'Autorizar descarga'}</button>
             <Link href="/produccion/recepciones" className="boton-cancelar">Cancelar</Link>
-            <small className="rp-ayuda rp-centro">El camión pasa a «Camiones en planta» para pesar la tara.</small>
+            <small className="rp-ayuda rp-centro">{rechaza ? 'El camión sale sin descargar. No crea lote ni inventario.' : 'El camión pasa a «Camiones en planta» para descargar y pesar la tara.'}</small>
           </div>
         </div>
         {previas.length > 0 && (
