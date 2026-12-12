@@ -162,6 +162,16 @@ export default function TableroEnVivo({
     return () => { vigente = false; };
   }, [seleccion]);
 
+  // Un error de consulta no es un corte del tiempo real: el estado de conexión no se toca y se reintenta
+  // la recarga completa en 15 s (una sola espera a la vez), para no perder el cambio.
+  const reintento = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recargarRef = useRef<() => Promise<void>>(async () => {});
+  const reintentarLuego = useCallback(() => {
+    if (reintento.current) return;
+    reintento.current = setTimeout(() => { reintento.current = null; void recargarRef.current(); }, 15_000);
+  }, []);
+  useEffect(() => () => { if (reintento.current) clearTimeout(reintento.current); }, []);
+
   // Recarga completa (al reconectar o al volver a la pestaña), para no quedar con datos viejos.
   const recargar = useCallback(async () => {
     const supabase = crearClienteNavegador();
@@ -171,15 +181,16 @@ export default function TableroEnVivo({
       .not('etapa', 'in', '(entregado,cancelado)')
       .order('ultima_senal', { ascending: false, nullsFirst: false });
     if (error) {
-      // Se conserva lo que se ve y se avisa que puede estar atrasado (no se vacía el tablero).
+      // Se conserva lo que se ve (no se vacía el tablero) y se reintenta.
       console.error('No se pudo recargar el tablero', error);
-      setConexion('reconectando');
+      reintentarLuego();
       return;
     }
     if (data) setAsignaciones(await conDesvios(supabase, data as unknown as AsignacionEnVivo[]));
     setAhora(Date.now());
     if (CLAVE_MAPA_GOOGLE) void recargarRutas();
-  }, []);
+  }, [reintentarLuego]);
+  recargarRef.current = recargar;
 
   // Avance por la ruta aprobada y estela de las últimas 2 h (M3): se recalculan cada 5 minutos y al recargar.
   async function recargarRutas() {
@@ -224,7 +235,7 @@ export default function TableroEnVivo({
       const { data, error } = await supabase.from('asignaciones').select(SELECT_ASIGNACION_EN_VIVO).eq('id', id).maybeSingle();
       if (error) {
         console.error('Tablero: no se pudo leer el camión', id, error.message);
-        setConexion('reconectando');
+        reintentarLuego();
         return;
       }
       setAsignaciones((previas) => {
@@ -260,7 +271,7 @@ export default function TableroEnVivo({
       document.removeEventListener('visibilitychange', alVolver);
       supabase.removeChannel(canal);
     };
-  }, [recargar]);
+  }, [recargar, reintentarLuego]);
 
   // Aviso cuando un camión en viaje pasa a "sin señal +30 min" (una vez por camión hasta que vuelva la señal).
   useEffect(() => {
