@@ -406,7 +406,7 @@ export function revisarAnalisis(crudo: unknown, resumen: Record<string, unknown>
 const textoIA = (v: unknown) => String(v ?? '').trim();
 const numero = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 /** Nombre de empresa comparable: mayúsculas, sin signos ni la forma societaria. */
-const nombreBase = (n: string) => n.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+const nombreBase = (n: string) => n.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/\b(S\.?\s?A\.?\s?C\.?|S\.?\s?A\.?|S\.?\s?R\.?\s?L\.?|E\.?\s?I\.?\s?R\.?\s?L\.?)(?=\s|$)/g, ' ')
   .replace(/[^A-Z0-9]+/g, ' ').trim();
 
