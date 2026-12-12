@@ -31,8 +31,10 @@ begin
            || E'    update public.condiciones_pedido set documentos_modo = public.pago_documentos_modo(v_terminos, p_datos) where pedido_id = p_pedido;\n'
            || E'  end if;' || v_de;
     end if;
+    -- Se quita solo el bloque F2 (otros bloques insertados después en el mismo lugar se conservan).
+    v_a := replace(v_a, v_de, '');
     if position(v_a in v_src) = 0 then raise exception '% cambió después de F2: revise la reversión.', f; end if;
-    execute replace(v_src, v_a, v_de);
+    execute replace(v_src, v_a, '');
   end loop;
 end $$;
 
