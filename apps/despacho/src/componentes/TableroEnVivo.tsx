@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { ETAPAS, ETIQUETA_ETAPA } from '@reynales/shared';
+import { ETAPAS, ETAPAS_EN_VIAJE, ETIQUETA_ETAPA, detalleLlegada, llegadaDeCamion, textoLlegada, type DatosLlegadaConsulta } from '@reynales/shared';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 import { conDesvios } from '@/lib/desvios';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
@@ -87,6 +87,7 @@ export default function TableroEnVivo({
   rutasIniciales,
   minSinContacto = MINUTOS_SIN_CONTACTO,
   veAlertaRoja = false,
+  llegadaInicial = null,
 }: {
   iniciales: AsignacionEnVivo[];
   /** Rutas aprobadas y avance de los camiones en curso (M2). */
@@ -97,6 +98,8 @@ export default function TableroEnVivo({
   minSinContacto?: MinutosSinContacto;
   /** Muestra la franja roja «Llamar al chofer» (administrador, logística y gerencia). */
   veAlertaRoja?: boolean;
+  /** C6: destino, tramo y velocidades de los camiones (una sola consulta, llegada_estimada_datos). */
+  llegadaInicial?: DatosLlegadaConsulta | null;
 }) {
   const [asignaciones, setAsignaciones] = useState(iniciales);
   // Lo que el tablero muestra ahora, para decidir en el tiempo real sin leer el estado dentro de setAsignaciones.
@@ -108,6 +111,7 @@ export default function TableroEnVivo({
   const [tramosElegido, setTramosElegido] = useState<TramoRecorrido[] | null>(null);
   const [rutasAprobadas, setRutasAprobadas] = useState<RutaMision>(rutasIniciales ?? { rutas: [], avance: [] });
   const [estelas, setEstelas] = useState<EstelaCamion[]>([]);
+  const [datosLlegada, setDatosLlegada] = useState<DatosLlegadaConsulta | null>(llegadaInicial);
   const [filtro, setFiltro] = useState<Grupo>('todos');
   const [busqueda, setBusqueda] = useState('');
   const [ahora, setAhora] = useState(() => Date.now());
@@ -162,6 +166,16 @@ export default function TableroEnVivo({
     return () => { vigente = false; };
   }, [seleccion]);
 
+  // Un error de consulta no es un corte del tiempo real: el estado de conexión no se toca y se reintenta
+  // la recarga completa en 15 s (una sola espera a la vez), para no perder el cambio.
+  const reintento = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recargarRef = useRef<() => Promise<void>>(async () => {});
+  const reintentarLuego = useCallback(() => {
+    if (reintento.current) return;
+    reintento.current = setTimeout(() => { reintento.current = null; void recargarRef.current(); }, 15_000);
+  }, []);
+  useEffect(() => () => { if (reintento.current) clearTimeout(reintento.current); }, []);
+
   // Recarga completa (al reconectar o al volver a la pestaña), para no quedar con datos viejos.
   const recargar = useCallback(async () => {
     const supabase = crearClienteNavegador();
@@ -171,15 +185,21 @@ export default function TableroEnVivo({
       .not('etapa', 'in', '(entregado,cancelado)')
       .order('ultima_senal', { ascending: false, nullsFirst: false });
     if (error) {
-      // Se conserva lo que se ve y se avisa que puede estar atrasado (no se vacía el tablero).
+      // Se conserva lo que se ve (no se vacía el tablero) y se reintenta.
       console.error('No se pudo recargar el tablero', error);
-      setConexion('reconectando');
+      reintentarLuego();
       return;
     }
     if (data) setAsignaciones(await conDesvios(supabase, data as unknown as AsignacionEnVivo[]));
+    // C6: los datos de la llegada estimada se renuevan solo junto con esta recarga (sin otro reloj).
+    // Sin mapa de Google no hay rutas_en_curso: los km por la ruta los mide esta misma consulta.
+    const { data: llegada, error: errLlegada } = await supabase.rpc('llegada_estimada_datos', { p_misiones: null, p_con_ruta: !CLAVE_MAPA_GOOGLE });
+    if (errLlegada) console.error('No se pudo leer la llegada estimada', errLlegada);
+    if (llegada) setDatosLlegada(llegada as DatosLlegadaConsulta);
     setAhora(Date.now());
     if (CLAVE_MAPA_GOOGLE) void recargarRutas();
-  }, []);
+  }, [reintentarLuego]);
+  recargarRef.current = recargar;
 
   // Avance por la ruta aprobada y estela de las últimas 2 h (M3): se recalculan cada 5 minutos y al recargar.
   async function recargarRutas() {
@@ -200,6 +220,21 @@ export default function TableroEnVivo({
     return () => clearInterval(t);
   }, []);
   const avanceDe = useMemo(() => new Map(rutasAprobadas.avance.map((x) => [x.asignacion_id, x])), [rutasAprobadas]);
+  const llegadaDe = useMemo(() => new Map((datosLlegada?.camiones ?? []).map((c) => [c.asignacion_id, c])), [datosLlegada]);
+  const llegadaDeRef = useRef(llegadaDe);
+  llegadaDeRef.current = llegadaDe;
+  // C6: un camión que aparece por tiempo real (misión nueva, transbordo) trae su llegada sin esperar la recarga.
+  const completarLlegada = useCallback(async (misionId: string) => {
+    const supabase = crearClienteNavegador();
+    const { data, error } = await supabase.rpc('llegada_estimada_datos', { p_misiones: [misionId], p_con_ruta: !CLAVE_MAPA_GOOGLE });
+    if (error) { console.error('No se pudo leer la llegada estimada del camión nuevo', error); return; }
+    const nuevos = data as DatosLlegadaConsulta | null;
+    if (!nuevos) return;
+    setDatosLlegada((previos) => ({
+      camiones: [...(previos?.camiones ?? []).filter((c) => c.mision_id !== misionId), ...nuevos.camiones],
+      eta: { ...(previos?.eta ?? {}), ...nuevos.eta },
+    }));
+  }, []);
 
   // Tiempo real: solo camiones en viaje (filtro por etapa; los viajes cerrados no se escuchan). Las posiciones se
   // aplican directo desde el evento; si cambia la etapa, hay una emergencia o aparece un camión nuevo, se consulta
@@ -224,7 +259,7 @@ export default function TableroEnVivo({
       const { data, error } = await supabase.from('asignaciones').select(SELECT_ASIGNACION_EN_VIVO).eq('id', id).maybeSingle();
       if (error) {
         console.error('Tablero: no se pudo leer el camión', id, error.message);
-        setConexion('reconectando');
+        reintentarLuego();
         return;
       }
       setAsignaciones((previas) => {
@@ -233,6 +268,8 @@ export default function TableroEnVivo({
         if (!fila || fila.etapa === 'entregado' || fila.etapa === 'cancelado') return resto;
         return [fila, ...resto];
       });
+      const leida = data as unknown as AsignacionEnVivo | null;
+      if (leida && !llegadaDeRef.current.has(leida.id)) void completarLlegada(leida.mision_id);
     };
     const canal = supabase
       .channel('tablero-asignaciones')
@@ -260,7 +297,7 @@ export default function TableroEnVivo({
       document.removeEventListener('visibilitychange', alVolver);
       supabase.removeChannel(canal);
     };
-  }, [recargar]);
+  }, [recargar, reintentarLuego, completarLlegada]);
 
   // Aviso cuando un camión en viaje pasa a "sin señal +30 min" (una vez por camión hasta que vuelva la señal).
   useEffect(() => {
@@ -579,6 +616,21 @@ export default function TableroEnVivo({
                     </span>
                   </>
                 )}
+                {(ETAPAS_EN_VIAJE as readonly string[]).includes(a.etapa) && (() => {
+                  // C6: el mismo cálculo y el mismo texto que la ficha de la misión, con la posición y la señal en vivo.
+                  const base = llegadaDe.get(a.id);
+                  const llegada = base
+                    ? llegadaDeCamion(base, datosLlegada?.eta, ahora, {
+                        etapa: a.etapa, lat: a.ultima_lat, lon: a.ultima_lon, ultima_senal: a.ultima_senal, bloqueado: !!a.bloqueo_id,
+                        restante_km: avanceDe.get(a.id)?.restante_km ?? base.restante_km,
+                      })
+                    : null;
+                  return (
+                    <span className="detalle" title={llegada ? detalleLlegada(llegada) : 'Faltan datos para estimar.'}>
+                      Llegada estimada: <strong>{llegada ? textoLlegada(llegada, formatoHora) : 'Sin estimación'}</strong>
+                    </span>
+                  );
+                })()}
               </button>
                 <span className="acciones-camion">
                   {contacto && contacto.nivel !== 'sin_senal' && telChofer && (

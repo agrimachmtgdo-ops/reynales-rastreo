@@ -84,11 +84,11 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
             {edita ? (
               <FormularioAccion accion={guardarAjustesRecepcion} boton="Guardar ajustes">
                 <div className="rp-fila">
-                  <label>Tolerancia de la tara (%) <span className="obligatorio" aria-hidden="true">*</span>
+                  <label>Tolerancia de la tara (%) <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                     <input name="tolerancia" required inputMode="decimal" defaultValue={String(bases.toleranciaTara).replace('.', ',')} /></label>
-                  <label>Humedad base (%) <span className="obligatorio" aria-hidden="true">*</span>
+                  <label>Humedad base (%) <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                     <input name="humedad_base" required inputMode="decimal" defaultValue={String(bases.humedad).replace('.', ',')} /></label>
-                  <label>Impurezas base (%) <span className="obligatorio" aria-hidden="true">*</span>
+                  <label>Impurezas base (%) <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                     <input name="impurezas_base" required inputMode="decimal" defaultValue={String(bases.impurezas).replace('.', ',')} /></label>
                 </div>
               </FormularioAccion>

@@ -64,7 +64,7 @@ export default function FormularioRojoFenol({
   return (
     <div className="form-calidad">
       {estado && <div role={estado.tipo === 'error' ? 'alert' : 'status'} className={estado.tipo === 'error' ? 'mensaje-error' : 'mensaje-ok'}>{estado.texto}</div>}
-      <span className="etiqueta-campo">1. Foto de la placa <span className="obligatorio" aria-hidden="true">*</span></span>
+      <span className="etiqueta-campo">1. Foto de la placa <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
       <div className="botones-fotos">
         <button type="button" className="boton" onClick={() => camara.current?.click()} disabled={ocupado || fotos.length >= MAXIMO}>Sacar foto de la placa</button>
         <button type="button" className="boton secundario" onClick={() => galeria.current?.click()} disabled={ocupado || fotos.length >= MAXIMO}>Elegir foto</button>
@@ -84,7 +84,7 @@ export default function FormularioRojoFenol({
         </ul>
       )}
       <fieldset className="resultado-calidad" disabled={ocupado}>
-        <legend className="etiqueta-campo">2. ¿Qué se ve en la placa? <span className="obligatorio" aria-hidden="true">*</span></legend>
+        <legend className="etiqueta-campo">2. ¿Qué se ve en la placa? <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></></legend>
         <div className="opciones-resultado">
           {RESULTADOS_ROJO_FENOL.map((r) => (
             <label key={r.id} className={`opcion-resultado ${r.clase}${resultado === r.id ? ' elegida' : ''}`}>

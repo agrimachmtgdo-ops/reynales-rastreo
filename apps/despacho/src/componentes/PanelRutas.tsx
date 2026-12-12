@@ -4,6 +4,7 @@ import { CLAVE_MAPA_GOOGLE } from '@/lib/mapa-google';
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from 'react';
 import { activarRuta, aprobarRuta, borrarRuta, calcularRuta, fijarDiasTransito } from '@/app/(panel)/catalogos/rutas/acciones';
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario } from './errorCampo';
+import { useConfirmar } from './Confirmar';
 
 const MapaRutas = dynamic(() => import('./MapaRutas'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
 const MapaRutasGoogle = dynamic(() => import('./MapaRutasGoogle'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
@@ -111,13 +112,13 @@ function FormularioCalcular({ ubicaciones, alCalcular }: { ubicaciones: Ubicacio
       <form ref={formulario} onSubmit={alEnviar} noValidate className="form-ruta">
         {estado && <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
         <div className="rejilla">
-          <label>Origen <span className="obligatorio" aria-hidden="true">*</span>
+          <label>Origen <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
             <select name="origen_id" required value={origen} onChange={(e) => setOrigen(e.target.value)}>
               <option value="">Elija…</option>
               {opciones([destino])}
             </select>
           </label>
-          <label>Destino <span className="obligatorio" aria-hidden="true">*</span>
+          <label>Destino <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
             <select name="destino_id" required value={destino} onChange={(e) => setDestino(e.target.value)}>
               <option value="">Elija…</option>
               {opciones([origen])}
@@ -143,7 +144,7 @@ function FormularioCalcular({ ubicaciones, alCalcular }: { ubicaciones: Ubicacio
           por ejemplo Cochabamba o Patacamaya.
         </p>
         <div className="rejilla">
-          <label>Nombre <span className="obligatorio" aria-hidden="true">*</span>
+          <label>Nombre <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
             <input name="nombre" required maxLength={100} value={nombre} onChange={(e) => { setNombre(e.target.value); setNombreEditado(true); }} placeholder="Fábrica → El Alto" />
           </label>
         </div>
@@ -196,8 +197,18 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
     iniciar(async () => setMensaje(await accion()));
   }
 
+  const { pedir, dialogo } = useConfirmar();
+  async function alternarRuta(r: RutaMapa) {
+    const nombre = `la ruta «${r.nombre}»`;
+    const ok = await pedir(r.activo
+      ? { titulo: `¿Desactivar ${nombre}?`, texto: 'Las misiones nuevas de este trayecto ya no la usarán para el avance ni para la alerta de desvío. Puede volver a activarla cuando quiera.', accion: 'Sí, desactivar' }
+      : { titulo: `¿Activar ${nombre}?`, texto: 'Volverá a estar disponible para las misiones de este trayecto.', accion: 'Sí, activar' });
+    if (ok.ok) ejecutar(() => activarRuta(r.id, !r.activo));
+  }
+
   return (
     <div className="panel-rutas">
+      {dialogo}
       <div className="lista-rutas">
         {puedeEditar && <FormularioCalcular ubicaciones={ubicaciones} alCalcular={(ids) => { setMensaje(null); setSeleccion(ids[0] ?? null); }} />}
         {mensaje && <div role="status" className={mensaje.ok ? 'mensaje-ok' : 'mensaje-error'}>{mensaje.mensaje}</div>}
@@ -256,7 +267,7 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
                           {r.estado === 'borrador' ? (
                             <button type="button" className="enlace-boton" disabled={ocupado} onClick={() => ejecutar(() => borrarRuta(r.id))}>Borrar</button>
                           ) : (
-                            <button type="button" className="enlace-boton" disabled={ocupado} onClick={() => ejecutar(() => activarRuta(r.id, !r.activo))}>
+                            <button type="button" className="enlace-boton" disabled={ocupado} onClick={() => void alternarRuta(r)}>
                               {r.activo ? 'Desactivar' : 'Activar'}
                             </button>
                           )}

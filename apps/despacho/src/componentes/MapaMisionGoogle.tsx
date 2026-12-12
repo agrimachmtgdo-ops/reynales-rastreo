@@ -30,6 +30,8 @@ interface Props {
 function Capas({ asignaciones, recorridos, tramos, rutas, avance, vivas }: Props) {
   const mapa = useMap();
   const marcadores = useRef(new globalThis.Map<string, google.maps.Marker>());
+  /** Crea el marcador de un camión en el mapa actual (null mientras el mapa no está listo). */
+  const fabrica = useRef<((a: Props['asignaciones'][number], posicion: google.maps.LatLngLiteral) => google.maps.Marker) | null>(null);
 
   useEffect(() => {
     if (!mapa) return;
@@ -68,12 +70,9 @@ function Capas({ asignaciones, recorridos, tramos, rutas, avance, vivas }: Props
       }));
     });
 
-    // Camiones.
-    for (const a of asignaciones) {
-      if (a.ultima_lat === null || a.ultima_lon === null) continue;
-      const posicion = { lat: a.ultima_lat, lng: a.ultima_lon };
-      limites.extend(posicion);
-      hayLimites = true;
+    // Camiones. La misma fábrica crea después el marcador de un camión que no tenía posición al cargar
+    // y recibe su primera posición en vivo.
+    const crear = (a: (typeof asignaciones)[number], posicion: google.maps.LatLngLiteral) => {
       const marcador = new google.maps.Marker({
         map: mapa,
         position: posicion,
@@ -98,6 +97,15 @@ function Capas({ asignaciones, recorridos, tramos, rutas, avance, vivas }: Props
       });
       objetos.push(marcador);
       marcadores.current.set(a.id, marcador);
+      return marcador;
+    };
+    fabrica.current = crear;
+    for (const a of asignaciones) {
+      if (a.ultima_lat === null || a.ultima_lon === null) continue;
+      const posicion = { lat: a.ultima_lat, lng: a.ultima_lon };
+      limites.extend(posicion);
+      hayLimites = true;
+      crear(a, posicion);
     }
 
     if (hayLimites) mapa.fitBounds(limites, 40);
@@ -105,6 +113,7 @@ function Capas({ asignaciones, recorridos, tramos, rutas, avance, vivas }: Props
     const lista = marcadores.current;
     return () => {
       info.close();
+      fabrica.current = null;
       objetos.forEach((o) => o.setMap(null));
       lista.clear();
     };
@@ -115,10 +124,12 @@ function Capas({ asignaciones, recorridos, tramos, rutas, avance, vivas }: Props
     if (!mapa || !vivas) return;
     for (const a of asignaciones) {
       const v = vivas[a.id];
-      const m = marcadores.current.get(a.id);
-      if (!v || !m) continue;
+      if (!v) continue;
       if (a.ultima_senal && v.senal && Date.parse(v.senal) <= Date.parse(a.ultima_senal)) continue;
-      m.setPosition({ lat: v.lat, lng: v.lon });
+      const m = marcadores.current.get(a.id);
+      // Sin posición al cargar: el marcador se crea con la primera posición en vivo.
+      if (!m) fabrica.current?.(a, { lat: v.lat, lng: v.lon });
+      else m.setPosition({ lat: v.lat, lng: v.lon });
     }
   }, [mapa, vivas, asignaciones]);
 

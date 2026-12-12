@@ -222,7 +222,7 @@ export default function FormularioPedido({
         </legend>
         <div className="rejilla">
           <label>Cliente <Req />
-            <select {...props('cliente_id')} onChange={(e) => elegirCliente(e.target.value)}>
+            <select aria-required="true" {...props('cliente_id')} onChange={(e) => elegirCliente(e.target.value)}>
               <option value="">Seleccione…</option>
               {clientes.map((c) => <option key={c.id} value={c.id}>{c.razon_social}</option>)}
             </select>
@@ -245,7 +245,7 @@ export default function FormularioPedido({
             {aviso('orden_compra') ?? <span className="ayuda-campo">Opcional. El número que da el cliente; no el de la proforma.</span>}
           </label>
           <label>Producto <Req />
-            <select {...props('producto')} onChange={(e) => cambiar('producto', e.target.value)}>
+            <select aria-required="true" {...props('producto')} onChange={(e) => cambiar('producto', e.target.value)}>
               <option value="">Seleccione…</option>
               {inicial?.producto && !productos.some((p) => p.nombre === inicial.producto) && (
                 <option value={inicial.producto}>«{inicial.producto}» (fuera del catálogo)</option>
@@ -261,7 +261,7 @@ export default function FormularioPedido({
           </label>
           <label>Toneladas pedidas <Req />
             <span className="campo-unidad">
-              <input {...props('toneladas')} inputMode="decimal" placeholder="Ej. 580" onChange={(e) => cambiar('toneladas', e.target.value)} />
+              <input aria-required="true" {...props('toneladas')} inputMode="decimal" placeholder="Ej. 580" onChange={(e) => cambiar('toneladas', e.target.value)} />
               <span aria-hidden="true">t</span>
             </span>
             {aviso('toneladas') ?? (camiones > 0 && (
@@ -269,7 +269,7 @@ export default function FormularioPedido({
             ))}
           </label>
           <label>Presentación <Req />
-            <select {...props('presentacion')} onChange={(e) => cambiar('presentacion', e.target.value)}>
+            <select aria-required="true" {...props('presentacion')} onChange={(e) => cambiar('presentacion', e.target.value)}>
               <option value="">Seleccione…</option>
               {PRESENTACIONES.map((x) => <option key={x} value={x}>{NOMBRE_PRESENTACION[x]}</option>)}
             </select>
@@ -302,14 +302,14 @@ export default function FormularioPedido({
         </legend>
         <div className="rejilla">
           <label>Destino <Req />
-            <select {...props('destino_id')} onChange={(e) => cambiar('destino_id', e.target.value)}>
+            <select aria-required="true" {...props('destino_id')} onChange={(e) => cambiar('destino_id', e.target.value)}>
               <option value="">Seleccione…</option>
               {ubicaciones.map((u) => <option key={u.id} value={u.id}>{nombreLugar(u)}</option>)}
             </select>
             {aviso('destino_id')}
           </label>
           <label>Incoterm <Req />
-            <select {...props('incoterm')} onChange={(e) => cambiar('incoterm', e.target.value)}>
+            <select aria-required="true" {...props('incoterm')} onChange={(e) => cambiar('incoterm', e.target.value)}>
               <option value="">Seleccione…</option>
               <optgroup label="Los que usamos">{INCOTERMS_FRECUENTES.map((i) => <option key={i} value={i}>{i}</option>)}</optgroup>
               <optgroup label="Otros">{otrosIncoterms.map((i) => <option key={i} value={i}>{i}</option>)}</optgroup>
@@ -325,7 +325,7 @@ export default function FormularioPedido({
             {aviso('entrega_desde') ?? <span className="ayuda-campo">Opcional: si el cliente no recibe antes de esa fecha.</span>}
           </label>
           <label>Fecha límite de entrega <Req />
-            <input {...props('entrega_hasta')} type="date" min={id ? undefined : hoyLaPaz()} onChange={(e) => cambiar('entrega_hasta', e.target.value)} />
+            <input aria-required="true" {...props('entrega_hasta')} type="date" min={id ? undefined : hoyLaPaz()} onChange={(e) => cambiar('entrega_hasta', e.target.value)} />
             {aviso('entrega_hasta') ?? <span className="ayuda-campo">Hasta cuándo debe estar entregado todo el pedido.</span>}
           </label>
         </div>
@@ -353,7 +353,7 @@ export default function FormularioPedido({
           </div>
           {prioridad !== 'normal' && (
             <label>Motivo de la prioridad <Req />
-              <input id="motivo_prioridad" name="motivo_prioridad" value={motivoPrioridad} maxLength={300}
+              <input aria-required="true" id="motivo_prioridad" name="motivo_prioridad" value={motivoPrioridad} maxLength={300}
                 placeholder="Ej. cliente sin stock; barco con fecha de cierre"
                 onChange={(e) => setMotivoPrioridad(e.target.value)}
                 onBlur={() => { setTocados((t) => new Set(t).add('motivo_prioridad')); setErrores(validar()); }}
@@ -439,7 +439,7 @@ function DesdeCotizacion({ cotizaciones, clientes, elegida, onElegir }: {
             <span><strong>Cotización aprobada</strong><small>Solo las que aún no tienen pedido</small></span>
           </legend>
           <label>Cotización <Req />
-            <select id="cotizacion" value={elegida} onChange={(e) => elegir(e.target.value)}>
+            <select aria-required="true" id="cotizacion" value={elegida} onChange={(e) => elegir(e.target.value)}>
               <option value="">Seleccione…</option>
               {cotizaciones.map((x) => (
                 <option key={x.id} value={x.id}>
@@ -476,7 +476,7 @@ function DesdeCotizacion({ cotizaciones, clientes, elegida, onElegir }: {
               <span><strong>Plazo del cliente</strong><small>La cotización dice cuándo se despacha; el pedido, cuándo debe estar entregado</small></span>
             </legend>
             <label>Fecha límite de entrega <Req />
-              <input id="entrega_hasta" type="date" value={fechaEntrega} min={c.despacho_desde ?? undefined} onChange={(e) => setHasta(e.target.value)} />
+              <input aria-required="true" id="entrega_hasta" type="date" value={fechaEntrega} min={c.despacho_desde ?? undefined} onChange={(e) => setHasta(e.target.value)} />
               <span className="ayuda-campo">
                 {c.incoterm === 'EXW' || c.incoterm === 'FCA'
                   ? 'Se propone el último día de despacho; cámbiela si el cliente acordó otra.'
