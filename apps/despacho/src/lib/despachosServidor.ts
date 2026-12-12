@@ -141,7 +141,7 @@ export async function cargarDespachos(supabase: Cliente, desde: string, hasta: s
 /** Envíos del Programa con fecha de carga en el rango (confirmados, sin los cancelados ni los planificados). */
 export async function cargarProgramado(supabase: Cliente, desde: string, hasta: string): Promise<{ envios: Programado[]; error?: string }> {
   const { filas, error } = await todasLasFilas((d, h) => supabase.from('programa_envios')
-    .select('id, toneladas, pedido:pedidos(cliente_id, producto_id, destino_id, presentacion, destino:ubicaciones(pais))')
+    .select('id, toneladas, pedido:pedidos(cliente_id, producto_id, destino_id, presentacion, destino:ubicaciones!pedidos_destino_id_fkey(pais))')
     .gte('fecha_carga_planificada', desde).lte('fecha_carga_planificada', hasta).in('estado', ['pendiente', 'en_curso', 'cumplido'])
     .order('id').range(d, h));
   if (error) return { envios: [], error };
