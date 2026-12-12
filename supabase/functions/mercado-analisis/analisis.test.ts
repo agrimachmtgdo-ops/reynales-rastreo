@@ -1,7 +1,8 @@
 // Pruebas del análisis: node --experimental-strip-types supabase/functions/mercado-analisis/analisis.test.ts
 import { strict as assert } from 'node:assert';
-import { cifrasCitadas, costoEstimado, ESQUEMA, leerPrecios, mensajeUsuario, MODELO, modeloValido, PRECIOS_USD_MTOK, revisarAnalisis,
-  SISTEMA, VERSION_ANALISIS } from './analisis.ts';
+import { cifrasCitadas, COMPARACIONES_POR_DIA, costoEstimado, ESQUEMA, ESQUEMA_PRODUCTOS, fechaValida, mensajeProductos, mensajeUsuario,
+  MODELO, MODELOS_COMPARACION, PRECIOS_USD_MTOK, revisarAnalisis, revisarProductos, SISTEMA, SISTEMA_PRODUCTOS, sumarCostos, tokensDe,
+  VERSION_ANALISIS } from './analisis.ts';
 
 const resumen = {
   hasta: '2026-11-28', ventana_desde: '2026-11-02', version: 2,
@@ -61,7 +62,9 @@ const inventada = revisarAnalisis({ ...structuredClone(bueno), resumen: bueno.re
 assert.ok(inventada.riesgos.some((r) => /no están en los datos \(560\)/.test(r)), 'avisa cifras que no están en los datos');
 
 assert.deepEqual(cifrasCitadas('FCA 400 + flete 81 = 481; 1.250 t; 2,6 %; 497,5; año 2026'), [400, 481, 1250, 497.5]);
-assert.deepEqual(cifrasCitadas('maní a 1.850 USD/t, ajonjolí 2.400, 2030,5 y 7.000'), [1850, 2400, 2030.5], 'hasta 5.000 USD/t, sin años');
+assert.deepEqual(cifrasCitadas('maní a 1.850 USD/t, ajonjolí 2.400, 2030,5 y 7.000'), [1850, 2400, 2030.5, 7000], 'sin años');
+assert.deepEqual(cifrasCitadas('el Perú importó 12.345 t y 250000 t'), [12345, 250000], 'también las toneladas grandes');
+assert.deepEqual(cifrasCitadas('subpartida 1202.42.00.00 y 0713.33.91'), [], 'los códigos de subpartida no son cifras');
 
 const mal = (cambio: Record<string, unknown>, motivo: RegExp, msg: string) =>
   assert.throws(() => revisarAnalisis({ ...structuredClone(bueno), ...cambio }, resumen), motivo, msg);
@@ -79,11 +82,17 @@ assert.throws(() => revisarAnalisis(null), /objeto/);
 // El esquema exige todos los campos y no admite campos extra (requisito de las salidas estructuradas).
 assert.equal(ESQUEMA.additionalProperties, false);
 assert.deepEqual([...ESQUEMA.required].sort(), Object.keys(ESQUEMA.properties).sort());
-for (const k of ['sugerencias', 'competidores', 'productos'] as const) {
+for (const k of ['sugerencias', 'competidores'] as const) {
   const it = ESQUEMA.properties[k].items;
   assert.equal(it.additionalProperties, false);
   assert.deepEqual([...it.required].sort(), Object.keys(it.properties).sort());
 }
+assert.ok(!('productos' in ESQUEMA.properties), 'la consulta de soya no trae las secciones por producto');
+assert.equal(ESQUEMA_PRODUCTOS.additionalProperties, false);
+assert.deepEqual([...ESQUEMA_PRODUCTOS.required].sort(), Object.keys(ESQUEMA_PRODUCTOS.properties).sort());
+assert.equal(ESQUEMA_PRODUCTOS.properties.productos.items.additionalProperties, false);
+assert.deepEqual([...ESQUEMA_PRODUCTOS.properties.productos.items.required].sort(),
+  Object.keys(ESQUEMA_PRODUCTOS.properties.productos.items.properties).sort());
 assert.deepEqual([...ESQUEMA.properties.lecturas.required].sort(), ['a', 'b']);
 
 const m = mensajeUsuario({ ...resumen, marcas: [{ marca: 'X'.repeat(500) }] });
@@ -97,50 +106,89 @@ assert.match(SISTEMA, /Nunca bajes de "precio_piso"/);
 assert.equal(MODELO, 'claude-opus-5-5');
 assert.equal(VERSION_ANALISIS, 3);
 
-// ---- Secciones por producto (versión 3) ----
+// ---- Secciones por producto (versión 3, segunda consulta) ----
 const productos = [
   { subpartida: '1202420000', producto: 'Maní', planta: 'Monteagudo',
-    actual: { toneladas: 65, declaraciones: 4, fob_t: 1167, cif_t: 1214, series_dudosas: 1 },
+    actual: { toneladas: 75, declaraciones: 5, fob_t: 1171, cif_t: 1212, series_dudosas: 1 },
+    nuestras: { toneladas: 10, declaraciones: 1, fob_t: 1200, cif_t: 1200 },
+    sin_nuestras: { toneladas: 65, declaraciones: 4, fob_t: 1167, cif_t: 1214 },
     anterior: { toneladas: 10, fob_t: 1100, cif_t: 1100 },
-    importadores: [{ nombre: 'ALFA SAC', toneladas: 50, participacion_pct: 76.9, fob_t: 1140 }, { nombre: 'BETA SAC', toneladas: 10, participacion_pct: 15.4, fob_t: 1300 },
-      { nombre: 'GAMA', toneladas: 5, participacion_pct: 7.7, fob_t: null }, { nombre: 'OMEGA', toneladas: 1, participacion_pct: 1, fob_t: null }],
-    paises_origen: [{ pais: 'AR', toneladas: 30, participacion_pct: 46.2, fob_t: 1100 }, { pais: 'BO', toneladas: 30, participacion_pct: 46.2, fob_t: 1233 }],
-    bolivia: { aparece: true, toneladas: 30, participacion_pct: 46.2, fob_t: 1233 },
+    importadores: [{ nombre: 'ALFA SAC', toneladas: 50, participacion_pct: 66.7, fob_t: 1140, es_cliente: false },
+      { nombre: 'EPSILON S.A.C.', toneladas: 10, participacion_pct: 13.3, fob_t: null, es_cliente: true, toneladas_nuestras: 10 },
+      { nombre: 'BETA SAC', toneladas: 10, participacion_pct: 13.3, fob_t: 1300, es_cliente: true },
+      { nombre: 'OMEGA', toneladas: 1, participacion_pct: 1, fob_t: null, es_cliente: false }],
+    paises_origen: [{ pais: 'AR', toneladas: 30, participacion_pct: 40, fob_t: 1100 }, { pais: 'BO', toneladas: 40, participacion_pct: 53.3, fob_t: 1233 }],
+    bolivia: { aparece: true, toneladas: 40, participacion_pct: 53.3, fob_t: 1225, toneladas_nuestras: 10 },
+    bolivia_sin_nuestras: { aparece: true, toneladas: 30, participacion_pct: 40, fob_t: 1233 },
     punto_comparacion: { aduana: '262', nombre: 'Desaguadero', motivo: 'x', fob_t: 1233, cif_t: 1262 } },
   { subpartida: '0713339100', producto: 'Poroto negro', planta: 'Monteagudo', actual: { toneladas: 0, declaraciones: 0, fob_t: null, cif_t: null },
     bolivia: { aparece: false, toneladas: 0 }, punto_comparacion: null },
 ];
-const resumen3 = { ...resumen, productos };
-const seccionMani = { subpartida: '1202.42.00.00', comentario: 'El Perú importó 65 t de maní a 1.167 USD/t FOB y 1.214 CIF; ALFA SAC compró 50 t.',
-  bolivia: 'Bolivia aportó 30 t (46,2 %) a 1.233 USD/t FOB.', punto_comparacion: 'Desaguadero, con FOB de 1.233.',
+const ventana = { semanas: 4, desde: '2026-11-02', hasta: '2026-11-28' };
+const seccionMani = { subpartida: '1202.42.00.00', comentario: 'El Perú importó 75 t de maní, 10 t nuestras; sin ellas, 1.167 USD/t FOB y 1.214 CIF; ALFA SAC compró 50 t.',
+  bolivia: 'Sin nuestras ventas, Bolivia aportó 30 t (40 %) a 1.233 USD/t FOB.', punto_comparacion: 'Desaguadero, con FOB de 1.233.',
   oportunidad: 'ALFA SAC compra a Argentina a 1.100 USD/t.' };
-const con = revisarAnalisis({ ...structuredClone(bueno), productos: [seccionMani] }, resumen3);
-assert.equal(con.productos.length, 2, 'una sección por producto de los datos');
-const pm = con.productos[0];
+const crudoP = { resumen: 'El maní boliviano entra por Desaguadero a 1.233 USD/t.', productos: [seccionMani], riesgos: ['Muestra chica.'] };
+const sp = revisarProductos(structuredClone(crudoP), productos, ventana);
+assert.equal(sp.productos.length, 2, 'una sección por producto de los datos');
+const pm = sp.productos[0];
 assert.equal(pm.subpartida, '1202420000', 'la subpartida se normaliza');
-assert.equal(pm.toneladas, 65, 'las cifras salen de los datos');
-assert.equal(pm.fob_t, 1167);
-assert.equal(pm.cif_t, 1214);
+assert.equal(pm.toneladas, 75, 'las cifras salen de los datos');
+assert.equal(pm.fob_t, 1171);
+assert.equal(pm.toneladas_nuestras, 10, 'nuestras ventas van aparte');
+assert.equal(pm.fob_t_sin_nuestras, 1167);
 assert.equal(pm.toneladas_anterior, 10);
+assert.equal(pm.desde, '2026-11-02', 'la sección lleva su ventana');
+assert.equal(pm.hasta, '2026-11-28');
 assert.equal(pm.importadores.length, 3, 'hasta 3 importadores');
-assert.deepEqual(pm.bolivia, { aparece: true, toneladas: 30, participacion_pct: 46.2, fob_t: 1233 });
+assert.equal(pm.importadores[1].es_cliente, true, 'marca a nuestros clientes');
+assert.deepEqual(pm.bolivia, { aparece: true, toneladas: 40, participacion_pct: 53.3, fob_t: 1225, toneladas_nuestras: 10 });
+assert.deepEqual(pm.bolivia_sin_nuestras, { aparece: true, toneladas: 30, participacion_pct: 40, fob_t: 1233 });
 assert.equal(pm.punto_comparacion?.nombre, 'Desaguadero', 'el punto de comparación sale de los datos');
 assert.match(pm.comentario_bolivia, /30 t/);
-assert.equal(con.productos[1].comentario, '', 'producto sin sección: solo cifras');
-assert.ok(con.riesgos.some((r) => /Falta el comentario de Poroto negro/.test(r)), 'avisa el producto sin comentario');
-assert.ok(!con.riesgos.some((r) => /no están en los datos \(/.test(r)), 'las cifras de los productos se reconocen');
+assert.equal(sp.resumen, crudoP.resumen);
+assert.equal(sp.productos[1].comentario, '', 'producto sin sección: solo cifras');
+assert.equal(sp.avisos[0], 'Muestra chica.', 'los riesgos de la IA van primero');
+assert.ok(sp.avisos.some((r) => /Falta el comentario de Poroto negro/.test(r)), 'avisa el producto sin comentario');
+assert.ok(!sp.avisos.some((r) => /no están en sus datos/.test(r)), 'las cifras de cada producto se reconocen');
 
-const ajena = revisarAnalisis({ ...structuredClone(bueno), productos: [seccionMani, { ...seccionMani, subpartida: '2305000000' }] }, resumen3);
-assert.ok(ajena.riesgos.some((r) => /no está en los datos \(2305000000\)/.test(r)), 'quita una sección de un producto que no está');
-const inventadaP = revisarAnalisis({ ...structuredClone(bueno), productos: [{ ...seccionMani, oportunidad: 'Se podría vender a 1.950 USD/t.' }] }, resumen3);
-assert.ok(inventadaP.riesgos.some((r) => /no están en los datos \(1950\)/.test(r)), 'revisa las cifras de las secciones');
-assert.throws(() => revisarAnalisis({ ...structuredClone(bueno), productos: [seccionMani, seccionMani] }, resumen3), /repetida/);
-assert.throws(() => revisarAnalisis({ ...structuredClone(bueno), productos: null }, resumen3), /secciones por producto/);
-assert.deepEqual(revisarAnalisis({ ...structuredClone(bueno), productos: [seccionMani] }, resumen).productos, [],
-  'sin datos de productos (migración sin aplicar) no hay secciones');
-assert.match(SISTEMA, /Monteagudo/);
-assert.match(SISTEMA, /Nunca supongas Desaguadero/);
-assert.match(SISTEMA, /Bolivia aparece como origen/);
+// Una sección repetida no anula nada: queda la primera y se avisa.
+const rep = revisarProductos({ ...crudoP, productos: [seccionMani, { ...seccionMani, comentario: 'Otra.' }] }, productos, ventana);
+assert.equal(rep.productos[0].comentario, seccionMani.comentario, 'queda la primera sección');
+assert.ok(rep.avisos.some((r) => /repitió la sección de Maní; se usó la primera/.test(r)));
+// Una sección de un producto que no está se quita.
+const ajena = revisarProductos({ ...crudoP, productos: [seccionMani, { ...seccionMani, subpartida: '2305000000' }] }, productos, ventana);
+assert.ok(ajena.avisos.some((r) => /no está en los datos \(2305000000\)/.test(r)));
+// Respuesta que no sirve o consulta fallida: solo cifras.
+for (const crudo of [null, { productos: null }, 'x']) {
+  const solo = revisarProductos(crudo, productos, ventana);
+  assert.equal(solo.productos.length, 2, 'sin respuesta útil, igual muestra las cifras');
+  assert.equal(solo.productos[0].toneladas, 75);
+  assert.equal(solo.productos[0].comentario, '');
+}
+assert.ok(revisarProductos({ productos: null }, productos).avisos.some((r) => /solo sus cifras/.test(r)));
+assert.deepEqual(revisarProductos(crudoP, []).productos, [], 'sin datos de productos no hay secciones');
+
+// Las cifras de cada sección se comparan solo con las de SU producto.
+const otroProducto = [...productos, { subpartida: '1207409000', producto: 'Ajonjolí', actual: { toneladas: 300, declaraciones: 3, fob_t: 1950, cif_t: 2010 } }];
+const cruzada = revisarProductos({ ...crudoP, productos: [{ ...seccionMani, oportunidad: 'Se podría vender a 1.950 USD/t.' }] }, otroProducto, ventana);
+assert.ok(cruzada.avisos.some((r) => /Revisar Maní: .*\(1950\)/.test(r)), 'una cifra de otro producto no vale para el maní');
+const grande = revisarProductos({ ...crudoP, productos: [{ ...seccionMani, comentario: 'El Perú importó 12.500 t de maní.' }] }, productos, ventana);
+assert.ok(grande.avisos.some((r) => /\(12500\)/.test(r)), 'las toneladas grandes también se revisan');
+// Un cliente nuestro presentado como oportunidad.
+const cliente = revisarProductos({ ...crudoP, productos: [{ ...seccionMani, oportunidad: 'Ofrecerle a Epsilon SAC, que compra mucho.' }] }, productos, ventana);
+assert.ok(cliente.avisos.some((r) => /oportunidad nombra a un cliente nuestro \(EPSILON S.A.C.\)/.test(r)));
+assert.ok(!sp.avisos.some((r) => /cliente nuestro/.test(r)), 'ALFA no es cliente');
+
+const mp = mensajeProductos(productos, ventana);
+assert.match(mp, /del 2026-11-02 al 2026-11-28/);
+assert.match(mp, /<datos>[\s\S]*"bolivia_sin_nuestras"[\s\S]*<\/datos>/);
+assert.ok(!mensajeUsuario({ ...resumen, productos }).includes('Monteagudo"'), 'la consulta de soya no lleva los productos');
+assert.match(SISTEMA_PRODUCTOS, /Nunca supongas Desaguadero/);
+assert.match(SISTEMA_PRODUCTOS, /Bolivia aparece como origen sin contar nuestras ventas/);
+assert.match(SISTEMA_PRODUCTOS, /"es_cliente": true/);
+assert.match(SISTEMA_PRODUCTOS, /No inventes cifras/);
+assert.ok(!/"productos"/.test(SISTEMA), 'la consulta de soya no pide secciones por producto');
 
 // ---- Costo estimado ----
 const p = PRECIOS_USD_MTOK[MODELO];
@@ -151,21 +199,48 @@ assert.ok(c1.completo);
 const c2 = costoEstimado({ input_tokens: 1000, output_tokens: 0, cache_read_input_tokens: 100000, cache_creation_input_tokens: 10000 },
   MODELO, `${MODELO}-x`);
 assert.equal(c2.costo_usd, 0.074, 'caché: lectura 0,2 y escritura 5 por millón; el modelo con sufijo usa el mismo precio');
-// Respaldo automático: el intento que se negó y el del modelo de respaldo (sin precio conocido).
-const usoRespaldo = { input_tokens: 9, output_tokens: 9, iterations: [
+// Respaldo automático a un modelo con precio conocido (Opus 5): costo completo.
+const usoRespaldo = (modelo: string) => ({ input_tokens: 9, output_tokens: 9, iterations: [
   { type: 'message', input_tokens: 20000, output_tokens: 0 },
-  { type: 'fallback_message', model: 'otro-modelo', input_tokens: 20000, output_tokens: 5000 }] };
-const c3 = costoEstimado(usoRespaldo, MODELO, 'otro-modelo');
+  { type: 'fallback_message', model: modelo, input_tokens: 20000, output_tokens: 5000 }] });
+const c3 = costoEstimado(usoRespaldo('claude-opus-5'), MODELO, 'claude-opus-5', {}, 'soya');
 assert.equal(c3.intentos.length, 2, 'cuenta cada intento');
 assert.equal(c3.intentos[0].modelo, MODELO);
-assert.equal(c3.costo_usd, 0.08, 'solo el intento con precio conocido');
-assert.equal(c3.completo, false, 'avisa que falta el precio del modelo de respaldo');
-const c4 = costoEstimado(usoRespaldo, MODELO, 'otro-modelo', { 'otro-modelo': { entrada: 1, salida: 5 } });
-assert.equal(c4.costo_usd, 0.125, 'con el precio del respaldo el costo queda completo');
-assert.ok(costoEstimado({ input_tokens: 10, output_tokens: 10 }, 'otro', 'otro').costo_usd === null, 'sin precio: sin costo');
-assert.deepEqual(leerPrecios({ entrada: 1, salida: 5, cache_lectura: 'x' }), { entrada: 1, salida: 5 });
-assert.equal(leerPrecios({ entrada: -1, salida: 5 }), null);
-assert.ok(modeloValido('modelo-alternativo-1'));
-assert.ok(!modeloValido('Modelo; drop') && !modeloValido('') && !modeloValido(5));
+assert.equal(c3.intentos[0].consulta, 'soya');
+assert.equal(c3.costo_usd, 0.305, '0,08 del intento negado + 20.000 × 5 + 5.000 × 25 del respaldo');
+assert.ok(c3.completo);
+assert.ok(costoEstimado(usoRespaldo('claude-opus-4-8'), MODELO, 'claude-opus-4-8').completo, 'Opus 4.8 también tiene precio');
+// Respaldo a un modelo sin precio: costo vacío e incompleto (nunca un costo parcial como si fuera el total).
+const c4 = costoEstimado(usoRespaldo('otro-modelo'), MODELO, 'otro-modelo');
+assert.equal(c4.costo_usd, null, 'sin el precio de un intento, sin costo total');
+assert.equal(c4.completo, false);
+assert.equal(c4.costo_parcial_usd, 0.08, 'queda la parte con precio como referencia');
+assert.equal(costoEstimado({ input_tokens: 10, output_tokens: 10 }, 'otro', 'otro').costo_usd, null, 'sin precio: sin costo');
+assert.ok(costoEstimado({ input_tokens: 0, output_tokens: 0 }, 'otro', 'otro').completo, 'sin tokens no falta nada');
+// Dos consultas: se suman; basta una incompleta para que el total quede incompleto.
+const suma = sumarCostos([c1, c3]);
+assert.equal(suma.costo_usd, 0.485);
+assert.equal(suma.intentos.length, 3);
+assert.deepEqual(tokensDe(suma), { entrada: 60000, salida: 10000 });
+const sumaInc = sumarCostos([c1, c4, null]);
+assert.equal(sumaInc.costo_usd, null);
+assert.equal(sumaInc.completo, false);
+assert.equal(sumaInc.costo_parcial_usd, 0.26);
+
+// ---- Comparación de modelos: lista cerrada con precios en el código ----
+assert.deepEqual(Object.keys(MODELOS_COMPARACION).sort(), ['claude-haiku-5-5', 'claude-sonnet-5-5']);
+assert.ok(!(MODELO in MODELOS_COMPARACION), 'el modelo de producción no se compara consigo mismo');
+const son = costoEstimado({ input_tokens: 20000, output_tokens: 5000 }, 'claude-sonnet-5-5', 'claude-sonnet-5-5',
+  { 'claude-sonnet-5-5': MODELOS_COMPARACION['claude-sonnet-5-5'] });
+assert.equal(son.costo_usd, 0.09, 'Sonnet 5.5: 2 y 10 por millón');
+const hai = MODELOS_COMPARACION['claude-haiku-5-5'];
+assert.equal(costoEstimado({ input_tokens: 20000, output_tokens: 5000 }, 'claude-haiku-5-5', 'claude-haiku-5-5',
+  { 'claude-haiku-5-5': hai }).costo_usd, 0.0045, 'Haiku 5.5: 0,10 y 0,50 por millón');
+assert.equal(costoEstimado({ input_tokens: 200000, output_tokens: 10000 }, 'claude-haiku-5-5', 'claude-haiku-5-5',
+  { 'claude-haiku-5-5': hai }).costo_usd, 0.125, 'Haiku 5.5 por encima de 100.000 tokens: 0,50 y 2,50');
+assert.ok(COMPARACIONES_POR_DIA >= 1 && COMPARACIONES_POR_DIA <= 3, 'límite diario chico');
+
+assert.ok(fechaValida('2026-11-28'));
+assert.ok(!fechaValida('2026-02-30') && !fechaValida('28/11/2026') && !fechaValida(20261128) && !fechaValida("2026-11-28' or 1=1"));
 
 console.log('✔ análisis de mercado: todas las pruebas pasaron');

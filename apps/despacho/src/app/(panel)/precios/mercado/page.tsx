@@ -41,10 +41,14 @@ export default async function PaginaMercado({ searchParams }: { searchParams: Pr
   // Secciones por producto y costo (C0): aparte, para que la página siga si la migración aún no está aplicada.
   if (analisisTodos.length > 0) {
     const { data: c0 } = await supabase.from('mercado_analisis').select(COLUMNAS_ANALISIS_C0).in('id', analisisTodos.map((a) => a.id));
-    const porId = new Map(((c0 ?? []) as Pick<AnalisisMercado, 'id' | 'productos' | 'costo_usd'>[]).map((x) => [x.id, x]));
+    const porId = new Map(((c0 ?? []) as Pick<AnalisisMercado, 'id' | 'productos' | 'costo_usd' | 'costo_completo'>[]).map((x) => [x.id, x]));
     for (const a of analisisTodos) {
       const x = porId.get(a.id);
-      if (x) { a.productos = Array.isArray(x.productos) ? x.productos : []; a.costo_usd = x.costo_usd == null ? null : Number(x.costo_usd); }
+      if (x) {
+        a.productos = Array.isArray(x.productos) ? x.productos : [];
+        a.costo_usd = x.costo_usd == null ? null : Number(x.costo_usd);
+        a.costo_completo = x.costo_completo ?? null;
+      }
     }
   }
   const revisores = [...new Set(analisisTodos.map((a) => a.revisado_por).filter(Boolean))] as string[];
