@@ -37,6 +37,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270821000100_respuesta_por_boton.sql ]] && continue
   [[ "$f" == *20270822000100_aprobacion_otro_dia_constancia.sql ]] && continue
   [[ "$f" == *20270823000100_enlace_vence_despacho.sql ]] && continue
+  [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1895,4 +1896,13 @@ echo "→ ida y vuelta de la reversión de E11"
 "${PSQL[@]}" -d "$DB" -f revertir/20270823000100_enlace_vence_despacho.sql
 "${PSQL[@]}" -d "$DB" -tAc "select position('E11' in pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E11"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270823000100_enlace_vence_despacho.sql
+# E12 · El contrato se compara con la cotización antes de congelarlo: aplicar, probar, revertir y reaplicar.
+# (Va al final: después de esta migración, emitir_contrato exige el bloque «datos» en el contenido.)
+echo "→ E12 · Contrato comparado con la cotización"
+"${PSQL[@]}" -d "$DB" -f migrations/20270824000100_contrato_compara_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/320_contrato_compara_cotizacion.sql
+echo "→ ida y vuelta de la reversión de E12"
+"${PSQL[@]}" -d "$DB" -f revertir/20270824000100_contrato_compara_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E12' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) = 0 and to_regprocedure('public.contrato_diferencias_cotizacion(uuid,jsonb)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó E12"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270824000100_contrato_compara_cotizacion.sql
 echo "✔ Todas las pruebas pasaron"

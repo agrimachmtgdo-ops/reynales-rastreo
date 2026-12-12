@@ -37,6 +37,21 @@ export interface ContenidoContrato {
   pie: [string, string];
   plantilla: number | null;
   plantilla_borrador: boolean;
+  /**
+   * E12 · Lo que se usó para redactar el contrato. emitir_contrato lo compara con la cotización antes de congelarlo
+   * (Incoterm, lugar, moneda, toneladas y precio neto de cada línea, toneladas y valor total). Los contratos
+   * anteriores no lo tienen.
+   */
+  datos?: DatosComparados;
+}
+
+export interface DatosComparados {
+  moneda: string;
+  incoterm: string;
+  lugar_id: string | null;
+  toneladas: number;
+  total: number;
+  lineas: { id: string; toneladas: number; precio: number }[];
 }
 
 /** Cláusula de firma (W5a). Se agrega si la plantilla no trae una propia; el abogado la revisa antes de W5b. */
@@ -148,6 +163,20 @@ export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato
     ],
     plantilla: plantilla?.version ?? null,
     plantilla_borrador: plantilla?.estado === 'borrador',
+    datos: datosComparados(datos),
+  };
+}
+
+/** E12 · Bloque «datos» del contrato: los mismos números con que se redactan las cláusulas. */
+export function datosComparados(datos: DatosContrato): DatosComparados {
+  const { c, lineas } = datos;
+  return {
+    moneda: c.moneda,
+    incoterm: c.incoterm,
+    lugar_id: c.lugar_id ?? null,
+    toneladas: datos.toneladas,
+    total: Math.round(datos.total * 100) / 100,
+    lineas: lineas.map((l) => ({ id: l.id, toneladas: Number(l.toneladas), precio: l.neto })),
   };
 }
 
