@@ -233,6 +233,12 @@ export interface RequisitosPedido {
   hay_anticipo: boolean;
   modo: 'aviso' | 'bloqueo';
   pendientes: ('contrato' | 'anticipo')[];
+  /** E6 · sin la migración no vienen. */
+  anticipo_requerido?: number | null;
+  anticipo_recibido?: number;
+  anticipo_sin_monto?: number;
+  moneda?: 'USD' | 'BOB';
+  exportacion?: boolean;
 }
 
 /** Datos por revisar antes de enviar la proforma (solo avisos, no impiden emitir). */

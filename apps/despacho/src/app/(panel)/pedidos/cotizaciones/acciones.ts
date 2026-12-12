@@ -197,7 +197,24 @@ export async function guardarExigirContratoAnticipo(_: Resultado | null, f: Form
   if (error) return { ok: false, mensaje: amable(error.message) };
   revalidatePath('/pedidos/cotizaciones/configuracion');
   revalidatePath('/pedidos/cotizaciones', 'layout');
-  return { ok: true, mensaje: activo ? 'Encendido: sin contrato firmado y anticipo no se genera el pedido.' : 'Apagado: solo se avisa.' };
+  return { ok: true, mensaje: activo ? 'Encendido: un pedido de exportación no se genera sin contrato firmado y anticipo.' : 'Apagado: solo se avisa.' };
+}
+
+/** E6 · Monto y fecha de pago de un comprobante de anticipo (se comparan con el % de anticipo del total). */
+export async function registrarAnticipo(cotizacion: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const documento = texto(f, 'documento');
+  if (!documento) return { ok: false, mensaje: 'Elija el comprobante.', campo: 'documento' };
+  const monto = leerNumero(texto(f, 'monto'));
+  if (monto == null || monto <= 0) return { ok: false, mensaje: 'Anote el monto del anticipo.', campo: 'monto', errorCampo: 'Dato obligatorio.' };
+  const fecha = texto(f, 'fecha');
+  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { ok: false, mensaje: 'Anote la fecha de pago.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anticipo_registrar', { p_documento: documento, p_monto: monto, p_fecha: fecha });
+  if (error) {
+    return { ok: false, mensaje: error.message.includes('Could not find') ? 'Falta aplicar en Supabase la migración E6 (20270819000100_requisitos_pedido).' : error.message };
+  }
+  refrescar(cotizacion);
+  return { ok: true, mensaje: 'Anticipo registrado.' };
 }
 
 /** Registra un documento ya subido a «comercial» (cotizaciones/<id>/…) con su huella calculada en el servidor. */
