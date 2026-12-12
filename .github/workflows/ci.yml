@@ -60,3 +60,16 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: clave-de-ejemplo
           EXPO_NO_TELEMETRY: 1
           CI: 1
+
+  migraciones-iguales:
+    name: Scripts de migraciones (Fase 0 · E)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Comparar migraciones aplicadas con el repositorio
+        run: node scripts/comparar-migraciones.test.mjs
+      - name: Aplicar migraciones (con la CLI de Supabase simulada; no se conecta a ninguna base)
+        run: bash scripts/aplicar-migraciones.test.sh
