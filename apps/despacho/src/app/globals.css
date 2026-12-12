@@ -4823,6 +4823,54 @@ h1 .chip-prioridad { font-size: 13px; }
   .enlace-historial { margin-left: 0; }
   .linea-planta > summary { padding: 10px 14px; flex-wrap: wrap; }
 }
+/* Estiba v5 (revisión del 12-dic): pendientes de semanas anteriores, pasos por cuadrilla, recibos por firmar o aprobar */
+.cifra-estiba.atencion { border: 2px solid var(--dorado); background: #fdf6e0; }
+.cifra-estiba.atencion span { color: #8a5a00; }
+.pendiente-anteriores-estiba { padding: 14px 20px; border: 2px solid var(--dorado); border-radius: var(--radio); background: #fdf6e0; box-shadow: var(--sombra-1); }
+.pendiente-anteriores-estiba h2 { margin: 0 0 8px; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8a5a00; }
+.pendiente-anteriores-estiba ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pendiente-anteriores-estiba li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--superficie); border: 1px solid #ecd9a6; }
+.pendiente-anteriores-estiba li > span:first-child { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.pendiente-anteriores-estiba li strong { color: var(--tinta); font-size: 15px; }
+.pendiente-anteriores-estiba li small { color: var(--gris); font-size: 13px; }
+.acciones-pendiente-anterior { display: flex; gap: 8px; flex-wrap: wrap; }
+.franja-cuadrilla-semana { display: flex; flex-direction: column; gap: 8px; padding: 0 20px 14px; }
+.pasos-estiba { list-style: none; margin: 0; padding: 10px 0 0; border-top: 1px solid var(--borde); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pasos-estiba li { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--gris); }
+.pasos-estiba li > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.pasos-estiba strong { font-size: 13.5px; color: inherit; }
+.pasos-estiba small { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.numero-paso { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; border: 1.5px solid var(--borde); background: var(--superficie); }
+.pasos-estiba li.hecho { color: var(--verde-oscuro); }
+.pasos-estiba li.hecho .numero-paso { background: var(--verde-oscuro); border-color: var(--verde-oscuro); color: #fff; }
+.pasos-estiba li.actual { color: var(--tinta); }
+.pasos-estiba li.actual .numero-paso { border-color: var(--dorado); background: #fdf6e0; color: #8a5a00; }
+.recibo-pendiente { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--dorado); background: #fffbef; }
+.recibo-pendiente.por-aprobar { border-style: solid; background: #fdf6e0; }
+.recibo-pendiente > span { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.recibo-pendiente small { font-size: 12.5px; color: var(--gris); }
+.acciones-recibo-pendiente { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.subir-comprobante-estiba { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pie-cuadrilla-semana { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.anticipo-cuadrilla-semana { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.anticipo-cuadrilla-semana .boton-anticipo { background: var(--superficie); color: #8a5a00; border: 1px solid var(--dorado); }
+.anticipo-cuadrilla-semana small, .cuenta-cuadrilla-semana { font-size: 12.5px; color: var(--gris); }
+.etiqueta-por-firmar { background: #fdf6e0; color: #8a5a00; border: 1px dashed var(--dorado); }
+.etiqueta-por-aprobar { background: #fdecea; color: var(--rojo); }
+.aviso-por-firmar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; border: 2px dashed var(--dorado); border-radius: 10px; background: #fffbef; }
+.aviso-por-firmar > div:first-child { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 2px; }
+.aviso-por-firmar.aviso-por-aprobar { border-style: solid; border-color: var(--rojo); background: #fdf3f2; }
+.cuenta-cuadrilla { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--superficie); border: 1px solid var(--borde); font-size: 14px; }
+.cuenta-cuadrilla.con-saldo { border-color: var(--dorado); background: #fdf6e0; }
+.comprobante-despues { margin: 0; }
+@media (max-width: 700px) {
+  .pendiente-anteriores-estiba { padding: 12px 14px; }
+  .acciones-pendiente-anterior, .acciones-pendiente-anterior .boton { width: 100%; }
+  .franja-cuadrilla-semana { padding: 0 16px 14px; }
+  .pasos-estiba { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acciones-recibo-pendiente, .subir-comprobante-estiba { width: 100%; }
+  .acciones-recibo-pendiente .boton, .subir-comprobante-estiba .boton { flex: 1; }
+}
 .tabla-historial-cuadrilla tr.fila-semana-abierta td { background: #fbfaf6; }
 .pagina-cuadrilla-estiba > .clave-aviso { margin: 0; }
 

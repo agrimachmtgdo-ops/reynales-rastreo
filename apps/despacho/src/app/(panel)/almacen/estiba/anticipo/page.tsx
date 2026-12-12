@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { anticiposVigentes, bs, estadoDe, lunesDe, sumarDias, TEXTO_MEDIO, textoSemana, topeAnticipo, type TipoCuadrilla } from '@/lib/estiba';
+import { anticiposVigentes, bs, estadoAnticipo, estadoDe, lunesDe, sumarDias, TEXTO_MEDIO, textoSemana, type DisponibleAnticipo, type TipoCuadrilla } from '@/lib/estiba';
 import { cargarLiquidacionCuadrilla } from '@/lib/estibaServidor';
 import FormularioPagoEstiba from '@/componentes/FormularioPagoEstiba';
 import { registrarAnticipoEstiba } from '../../acciones';
@@ -16,7 +16,8 @@ const uuid = (x: unknown) => (typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x
 
 /**
  * P4 · Registrar un anticipo a una cuadrilla externa: cualquier día de la semana en curso (o de una semana
- * anterior todavía abierta), con comprobante y recibo ANT; se descuenta en la liquidación de esa semana.
+ * anterior todavía abierta), con recibo ANT; se descuenta en la liquidación de esa semana.
+ * v5: lo disponible sale de la base (M5) y un anticipo grande queda por aprobar (C3); la foto firmada se sube después (I1).
  */
 export default async function PaginaAnticipoEstiba({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -51,15 +52,16 @@ export default async function PaginaAnticipoEstiba({ searchParams }: { searchPar
     );
   }
 
-  const [{ data: cData }, { error, fila }, { data: ciData }] = await Promise.all([
+  const [{ data: cData }, { error, fila }, { data: dispData, error: dispError }, { data: ciData }] = await Promise.all([
     supabase.from('cuadrillas').select('id, nombre, jefe, tipo, activa').eq('id', idCuadrilla).maybeSingle(),
     cargarLiquidacionCuadrilla(supabase, semana, idCuadrilla),
+    supabase.rpc('disponible_anticipo_estiba', { p_semana: semana, p_cuadrilla: idCuadrilla }),
     supabase.from('anticipos_estiba').select('recibio_ci').eq('cuadrilla_id', idCuadrilla).is('anulado_en', null)
       .order('creado_en', { ascending: false }).limit(1),
   ]);
   const c = cData as Cuadrilla | null;
   if (!c) notFound();
-  if (error) return <section className="pagina-almacen">{encabezado}<p className="mensaje-error">No se pudo cargar la semana: {error}</p></section>;
+  if (error || dispError) return <section className="pagina-almacen">{encabezado}<p className="mensaje-error">No se pudo cargar la semana: {error ?? dispError?.message}</p></section>;
   const titulo = <h1>Anticipo a {c.nombre} · semana del {textoSemana(semana)}</h1>;
   if (c.tipo === 'planta') {
     return <section className="pagina-almacen pagina-pago-estiba">{encabezado}{titulo}<p className="clave-aviso">La cuadrilla de planta no cobra estiba: no recibe anticipos.</p></section>;
@@ -73,10 +75,8 @@ export default async function PaginaAnticipoEstiba({ searchParams }: { searchPar
     );
   }
 
-  const cargado = Number(fila?.monto ?? 0);
+  const disp = dispData as DisponibleAnticipo;
   const anticipos = anticiposVigentes(fila?.anticipos);
-  const previos = anticipos.reduce((s, a) => s + Number(a.monto), 0);
-  const tope = topeAnticipo(cargado);
   const ciSugerido = (ciData?.[0] as { recibio_ci: string } | undefined)?.recibio_ci ?? null;
   return (
     <section className="pagina-almacen pagina-pago-estiba">
@@ -85,25 +85,28 @@ export default async function PaginaAnticipoEstiba({ searchParams }: { searchPar
         <header className="cabeza-pago-estiba">
           <span className="paso-pago">Anticipo</span>
           {titulo}
-          <p className="detalle">Se descuenta en la liquidación de esta semana. Si pasa el 80 % de lo ya cargado, el sistema avisa y pide confirmar.</p>
+          <p className="detalle">Se descuenta en la liquidación de esta semana. Si pasa el 80 % de lo acumulado, el sistema avisa y pide confirmar;
+            si pasa {bs(disp.aprobar_desde, 0)} o la mitad de lo acumulado, lo aprueba otra persona de gerencia o el administrador.</p>
         </header>
         <div className="cuerpo-pago-estiba">
           <FormularioPagoEstiba semana={semana} cuadrilla={c.id} total={0} jefe={c.jefe} ciSugerido={ciSugerido} hoy={hoy} fechaMax={sumarDias(semana, 6)}
-            destino="/almacen/estiba/anticipo/recibo?id={id}" registrar={registrarAnticipoEstiba.bind(null, c.id)} anticipo={{ cargado, previos }} />
+            destino="/almacen/estiba/anticipo/recibo?id={id}" registrar={registrarAnticipoEstiba.bind(null, c.id)} anticipo={disp} />
           <aside className="resumen-pago-estiba" aria-label="Resumen de la semana">
             <span className="titulo-resumen">Semana del {textoSemana(semana)}</span>
             <dl>
-              <div><dt>Ya cargado · {fila?.camiones ?? 0} {(fila?.camiones ?? 0) === 1 ? 'camión' : 'camiones'}</dt><dd>{bs(cargado)}</dd></div>
-              <div><dt>Tope de anticipos (80 %)</dt><dd>{bs(tope)}</dd></div>
-              <div><dt>Anticipos ya entregados</dt><dd className={previos ? 'texto-descuento' : undefined}>{previos ? `− ${bs(previos)}` : bs(0)}</dd></div>
-              <div className="total-resumen"><dt>Disponible sin pasar el tope</dt><dd>{bs(Math.max(tope - previos, 0))}</dd></div>
+              <div><dt>Acumulado · {fila?.camiones ?? 0} {(fila?.camiones ?? 0) === 1 ? 'camión' : 'camiones'}</dt><dd>{bs(disp.acumulado)}</dd></div>
+              <div><dt>Tope de anticipos (80 %)</dt><dd>{bs(disp.tope)}</dd></div>
+              <div><dt>Anticipos ya dados</dt><dd className={disp.anticipos ? 'texto-descuento' : undefined}>{disp.anticipos ? `− ${bs(disp.anticipos)}` : bs(0)}</dd></div>
+              {disp.por_aprobar > 0 && <div><dt>Por aprobar</dt><dd className="texto-descuento">− {bs(disp.por_aprobar)}</dd></div>}
+              <div className="total-resumen"><dt>Disponible</dt><dd>{bs(disp.disponible)}</dd></div>
             </dl>
-            {Number(fila?.saldo_anterior ?? 0) < 0 && <p className="clave-aviso">Trae un saldo en contra de {bs(-Number(fila?.saldo_anterior))} de semanas anteriores, que también se descuenta esta semana.</p>}
+            <p className="ayuda-campo">El acumulado ya incluye descuentos, extras y el saldo en contra de semanas anteriores.</p>
             {anticipos.length > 0 && (
               <div className="pasos-quien">
                 <strong>Anticipos de esta semana</strong>
                 {anticipos.map((a) => (
-                  <span key={a.id}><Link href={`/almacen/estiba/anticipo/recibo?id=${a.id}`}>{a.numero}</Link> · {a.fecha.split('-').reverse().join('/')} · {bs(Number(a.monto))} · {TEXTO_MEDIO[a.medio]}{a.supera_tope ? ' · sobre el tope' : ''}</span>
+                  <span key={a.id}><Link href={`/almacen/estiba/anticipo/recibo?id=${a.id}`}>{a.numero}</Link> · {a.fecha.split('-').reverse().join('/')} · {bs(Number(a.monto))} · {TEXTO_MEDIO[a.medio]}{a.supera_tope ? ' · sobre el tope' : ''}
+                    {estadoAnticipo(a) === 'por_aprobar' ? ' · por aprobar' : estadoAnticipo(a) === 'por_firmar' ? ' · por firmar' : ''}</span>
                 ))}
               </div>
             )}

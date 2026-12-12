@@ -31,10 +31,10 @@ export async function cargarLiquidacionCuadrilla(supabase: Cliente, semana: stri
 export async function cargarMovimientosEstiba(supabase: Cliente, desde: string, hasta: string, cuadrilla?: string) {
   // Los pagos anteriores a P3 no tienen fecha_pago: se buscan también por el día en que se marcaron.
   let qp = supabase.from('pagos_estiba')
-    .select('id, semana, cuadrilla_id, total_bs, pagada_en, numero, fecha_pago, medio, referencia, recibio, recibio_ci, comprobante, nota, anulado_en, motivo_anulacion, cuadrilla:cuadrillas(nombre, jefe), registro:usuarios!pagos_estiba_pagada_por_fkey(nombre)')
+    .select('id, semana, cuadrilla_id, total_bs, pagada_en, numero, fecha_pago, medio, referencia, recibio, recibio_ci, comprobante, nota, anulado_en, motivo_anulacion, cuadrilla_nombre, cuadrilla_jefe, cuadrilla:cuadrillas(nombre, jefe), registro:usuarios!pagos_estiba_pagada_por_fkey(nombre)')
     .or(`and(fecha_pago.gte.${desde},fecha_pago.lte.${hasta}),and(fecha_pago.is.null,pagada_en.gte."${desde}T04:00:00Z",pagada_en.lt."${sumar1(hasta)}T04:00:00Z")`);
   let qa = supabase.from('anticipos_estiba')
-    .select('id, numero, semana, cuadrilla_id, fecha, monto_bs, medio, referencia, recibio, recibio_ci, comprobante, nota, supera_tope, creado_en, anulado_en, motivo_anulacion, cuadrilla:cuadrillas(nombre, jefe), registro:usuarios!anticipos_estiba_creado_por_fkey(nombre)')
+    .select('id, numero, semana, cuadrilla_id, fecha, monto_bs, medio, referencia, recibio, recibio_ci, comprobante, nota, supera_tope, creado_en, anulado_en, motivo_anulacion, por_aprobar, aprobado_en, cuadrilla_nombre, cuadrilla_jefe, cuadrilla:cuadrillas(nombre, jefe), registro:usuarios!anticipos_estiba_creado_por_fkey(nombre)')
     .gte('fecha', desde).lte('fecha', hasta);
   if (cuadrilla) { qp = qp.eq('cuadrilla_id', cuadrilla); qa = qa.eq('cuadrilla_id', cuadrilla); }
   const [p, a] = await Promise.all([qp, qa]);

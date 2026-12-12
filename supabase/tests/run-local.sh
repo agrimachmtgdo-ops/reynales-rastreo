@@ -44,6 +44,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
   # Estiba · control y pagos (PR 1): se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270901000100_estiba_control.sql ]] && continue
+  # Estiba · PR 2 (anticipo y pago en dos pasos): se aplica al final, después del PR 1, junto con sus pruebas.
+  [[ "$f" == *20270902000100_estiba_pagos_firma.sql ]] && continue
   [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
   [[ "$f" == *20270826000100_saldo_vence.sql ]] && continue
   [[ "$f" == *20270827000100_documentos_modo.sql ]] && continue
@@ -2052,6 +2054,16 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20270901000100_estiba_control.sql 2>/dev/nu
 "${PSQL[@]}" -d "$DB" -f revertir/20270901000100_estiba_control.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.puede_dinero_estiba()') is null and to_regclass('public.cuadrillas_tipo_historial') is null and position('puede_ver_costos' in pg_get_functiondef('public.cerrar_estiba(date,uuid)'::regprocedure)) > 0 and position('puede_ver_costos' in pg_get_functiondef('public.registrar_pago_estiba(date,uuid,date,text,text,text,text,text,text)'::regprocedure)) > 0 and not exists (select 1 from public.alarma_tipos where tipo like 'estiba_sin%')" | grep -qx t || { echo "FALLÓ: la reversión no dejó la estiba como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270901000100_estiba_control.sql
+# Estiba · PR 2: aplicar, probar, revertir (se detiene con anticipos sin comprobante) y reaplicar.
+echo "→ Estiba · anticipo y pago en dos pasos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270902000100_estiba_pagos_firma.sql
+"${PSQL[@]}" -d "$DB" -f tests/331_estiba_pagos_firma.sql
+echo "→ ida y vuelta de la reversión de Estiba · PR 2 (se detiene si hay anticipos sin comprobante o por aprobar)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270902000100_estiba_pagos_firma.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "update public.anticipos_estiba set comprobante = coalesce(comprobante, semana || '/' || cuadrilla_id || '/prueba.jpg'), aprobado_en = case when por_aprobar then coalesce(aprobado_en, now()) end" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270902000100_estiba_pagos_firma.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pendientes_estiba()') is null and to_regclass('public.estiba_firma_respaldo') is null and not exists (select 1 from information_schema.columns where table_name = 'anticipos_estiba' and column_name = 'por_aprobar') and position('Suba la foto del recibo firmado o el comprobante del anticipo' in pg_get_functiondef('public.registrar_anticipo_estiba(uuid,date,numeric,text,text,text,text,text,text,boolean)'::regprocedure)) > 0 and (select attnotnull from pg_attribute where attrelid = 'public.anticipos_estiba'::regclass and attname = 'comprobante')" | grep -qx t || { echo "FALLÓ: la reversión no dejó los anticipos y pagos como estaban"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270902000100_estiba_pagos_firma.sql
 # Ficha del cliente con ciudad: aplicar, probar, revertir y reaplicar.
 echo "→ Ciudad del cliente"
 "${PSQL[@]}" -d "$DB" -f migrations/20271004000100_cliente_ciudad.sql

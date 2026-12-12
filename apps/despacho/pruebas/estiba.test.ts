@@ -229,3 +229,60 @@ test('P5: rango de la semana y mes válido', () => {
   assert.equal(mesValido('2027-01', '2026-12-03'), '2026-12');
   assert.equal(mesValido('nada', '2026-12-03'), '2026-12');
 });
+
+// ── v5 (revisión del 12-dic): pasos de la semana, anticipos por aprobar o por firmar, pendientes ──
+import { estadoAnticipo, pasaAAprobacion, pasosSemana, textoSemanaPendiente } from '../src/lib/estiba.ts';
+
+test('pasos de la semana: Cargando → Cerrar → Aprobar → Pagar, con el que falta marcado', () => {
+  const actual = (estado: Parameters<typeof pasosSemana>[0], terminada: boolean) => pasosSemana(estado, terminada).find((p) => p.estado === 'actual')?.id ?? null;
+  assert.equal(actual('abierta', false), 'cargando');
+  assert.equal(pasosSemana('abierta', false)[0]!.titulo, 'Cargando');
+  assert.equal(actual('abierta', true), 'cerrar');
+  assert.equal(pasosSemana('abierta', true)[0]!.titulo, 'Cargó');
+  assert.equal(actual('cerrada', true), 'aprobar');
+  assert.equal(actual('aprobada', true), 'pagar');
+  assert.equal(actual('pagada', true), null);
+  assert.ok(pasosSemana('pagada', true).every((p) => p.estado === 'hecho'));
+  assert.equal(pasosSemana('abierta', true)[1]!.quien, 'gerencia o administrador');
+});
+
+test('estado del anticipo: anulado, por aprobar, por firmar o firmado', () => {
+  assert.equal(estadoAnticipo({ anulado_en: '2026-12-01T10:00:00Z', por_aprobar: true, comprobante: false }), 'anulado');
+  assert.equal(estadoAnticipo({ anulado_en: null, por_aprobar: true, comprobante: false }), 'por_aprobar');
+  assert.equal(estadoAnticipo({ anulado_en: null, por_aprobar: false, comprobante: false }), 'por_firmar');
+  assert.equal(estadoAnticipo({ anulado_en: null, por_aprobar: false, comprobante: true }), 'firmado');
+  // Liquidaciones anteriores a la v5 no traen el campo: se toman como firmadas.
+  assert.equal(estadoAnticipo({ anulado_en: null }), 'firmado');
+});
+
+test('anticipo grande pasa a aprobación: más de Bs 1.000 o más de la mitad de lo acumulado', () => {
+  const d = { anticipos: 100, por_aprobar: 0, aprobar_desde: 1000, mitad: 125 };
+  assert.equal(pasaAAprobacion(20, d), false);
+  assert.equal(pasaAAprobacion(30, d), true);
+  assert.equal(pasaAAprobacion(1001, { ...d, mitad: 5000 }), true);
+  assert.equal(pasaAAprobacion(1000, { ...d, anticipos: 0, mitad: 5000 }), false);
+});
+
+test('pendiente de una semana anterior en una línea', () => {
+  assert.equal(textoSemanaPendiente({
+    semana: '2026-11-30',
+    sin_cuadrilla: [{ asignacion_id: 'a', placa: '5995RXD', mision: 'M1', fin_carga: '' }, { asignacion_id: 'b', placa: null, mision: 'M2', fin_carga: '' }],
+    por_cerrar: [{ cuadrilla_id: 'q', nombre: 'Los Valientes', monto: 2037 }], por_aprobar: [], por_pagar: [],
+  }), '2 camiones sin cuadrilla (5995RXD, M2) · Los Valientes por cerrar (Bs 2.037,00)');
+  assert.equal(textoSemanaPendiente({ semana: '2026-11-30', sin_cuadrilla: [], por_cerrar: [], por_aprobar: [], por_pagar: [{ cuadrilla_id: 'q', nombre: 'A', monto: null }] }), 'A por pagar');
+});
+
+test('v5: un anticipo por aprobar no sale de caja; el recibo usa el nombre del día', () => {
+  const lista = movimientos(
+    [pago({ cuadrilla_nombre: 'Externa vieja', cuadrilla_jefe: 'Robin' })],
+    [ant({}), ant({ id: 'a2', numero: 'ANT-2026-0002', monto_bs: 1500, comprobante: null, por_aprobar: true, aprobado_en: null }),
+      ant({ id: 'a3', numero: 'ANT-2026-0003', monto_bs: 1200, comprobante: null, por_aprobar: true, aprobado_en: '2026-12-03T10:00:00Z' })],
+  );
+  assert.equal(lista.find((m) => m.id === 'p')!.cuadrilla, 'Externa vieja');
+  assert.equal(lista.find((m) => m.id === 'a2')!.por_aprobar, true);
+  assert.equal(lista.find((m) => m.id === 'a3')!.por_aprobar, false);
+  const t = totalesMovimientos(lista);
+  assert.equal(t.anticipos, 1500, 'cuentan el firmado (300) y el aprobado (1.200), no el por aprobar');
+  assert.equal(t.porAprobar, 1);
+  assert.equal(t.sinComprobante, 1, 'el aprobado sin foto queda por firmar; el por aprobar no cuenta');
+});

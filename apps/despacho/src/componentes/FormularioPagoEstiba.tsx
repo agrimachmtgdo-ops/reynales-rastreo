@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { bs, MEDIOS_PAGO, topeAnticipo, type MedioPago } from '@/lib/estiba';
+import { bs, MEDIOS_PAGO, pasaAAprobacion, type DisponibleAnticipo, type MedioPago } from '@/lib/estiba';
 import { subirConAvance } from '@/lib/subir';
 import type { DatosPagoEstiba, ResultadoPagoEstiba } from '@/app/(panel)/almacen/acciones';
 
@@ -10,24 +10,25 @@ const ICONO: Record<MedioPago, string> = { efectivo: '💵', transferencia: '�
 /**
  * P3 · Registrar el pago de una semana aprobada (diseño «Estiba - v3 registrar pago»): fecha, medio,
  * quién recibió y su carnet, comprobante (foto del recibo firmado o captura) y nota.
- * El monto es fijo: el total aprobado, sin pagos parciales. Si la semana se liquida en 0 (los anticipos la
- * cubren), el comprobante es opcional.
- * P4 · Con `anticipo`, el mismo formulario registra un anticipo: monto editable, aviso del tope del 80 % de lo
- * cargado y, si el servidor lo pide, confirmación para entregarlo igual (sin volver a subir el comprobante).
+ * El monto es fijo: el total aprobado, sin pagos parciales.
+ * I1 (v5) · Dos pasos: al registrar se asigna el número; el recibo se imprime con ese número, se firma y su foto
+ * se sube después (en el recibo o en la tarjeta de la cuadrilla). Una captura de transferencia puede ir ya.
+ * P4 · Con `anticipo`, el mismo formulario registra un anticipo: monto editable, lo disponible según la base
+ * (M5: 80 % del acumulado de la semana menos lo ya dado), aviso de aprobación para un anticipo grande (C3) y, si
+ * el servidor lo pide, confirmación para entregarlo igual.
  * `destino` es la página a la que se va al terminar; «{id}» se cambia por el id del registro.
  */
 export default function FormularioPagoEstiba({
-  semana, cuadrilla, total, jefe, ciSugerido, hoy, fechaMax, reciboHref, destino, registrar, anticipo,
+  semana, cuadrilla, total, jefe, ciSugerido, hoy, fechaMax, destino, registrar, anticipo,
 }: {
   semana: string; cuadrilla: string; total: number; jefe: string; ciSugerido: string | null; hoy: string; fechaMax?: string;
-  reciboHref?: string; destino: string;
+  destino: string;
   registrar: (d: DatosPagoEstiba) => Promise<ResultadoPagoEstiba>;
-  anticipo?: { cargado: number; previos: number };
+  anticipo?: DisponibleAnticipo;
 }) {
   const router = useRouter();
   const esAnticipo = !!anticipo;
   const quien = esAnticipo ? 'el anticipo' : 'el pago';
-  const sinComprobante = !esAnticipo && total === 0;
   const [fecha, setFecha] = useState(fechaMax && fechaMax < hoy ? fechaMax : hoy);
   const [monto, setMonto] = useState('');
   const [tope, setTope] = useState<string | null>(null);
@@ -46,8 +47,11 @@ export default function FormularioPagoEstiba({
   useEffect(() => () => { if (vista) URL.revokeObjectURL(vista); }, [vista]);
 
   const montoNum = esAnticipo ? Number(monto.includes(',') ? monto.replace(/\./g, '').replace(',', '.') : monto) : total;
-  const topeBs = anticipo ? topeAnticipo(anticipo.cargado) : 0;
-  const pasaTope = !!anticipo && Number.isFinite(montoNum) && montoNum > 0 && anticipo.previos + montoNum > topeBs;
+  const montoValido = Number.isFinite(montoNum) && montoNum > 0;
+  const dados = anticipo ? anticipo.anticipos + anticipo.por_aprobar : 0;
+  const pasaTope = !!anticipo && montoValido && dados + montoNum > anticipo.tope;
+  // C3: un anticipo grande se registra sin comprobante: primero lo aprueba otra persona, después se entrega y se firma.
+  const aAprobar = !!anticipo && montoValido && pasaAAprobacion(montoNum, anticipo);
 
   async function guardar(e: React.FormEvent | null, confirmar = false) {
     e?.preventDefault();
@@ -57,13 +61,11 @@ export default function FormularioPagoEstiba({
     if (medio !== 'efectivo' && referencia.trim().length < 3) return setEstado({ tipo: 'error', texto: 'Anote el número de la transferencia o del QR.' });
     if (recibio.trim().length < 3) return setEstado({ tipo: 'error', texto: `Anote quién recibió ${quien}.` });
     if (ci.trim().length < 5) return setEstado({ tipo: 'error', texto: 'Anote el carnet de identidad de quien recibió.' });
-    if (!archivo && !sinComprobante) {
-      return setEstado({ tipo: 'error', texto: medio === 'efectivo' ? 'Suba la foto del recibo firmado por el jefe.' : 'Suba la captura del comprobante.' });
-    }
     setOcupado(true);
     try {
       let ruta: string | null = null;
-      if (archivo && subida?.archivo === archivo) ruta = subida.ruta;
+      if (aAprobar) ruta = null;
+      else if (archivo && subida?.archivo === archivo) ruta = subida.ruta;
       else if (archivo) {
         const { prepararArchivo } = await import('@/lib/comprimir');
         setEstado({ tipo: 'avance', texto: 'Preparando el comprobante…' });
@@ -93,7 +95,7 @@ export default function FormularioPagoEstiba({
       {estado && <div role={estado.tipo === 'error' ? 'alert' : 'status'} className={estado.tipo === 'error' ? 'mensaje-error' : 'mensaje-ok'}>{estado.texto}</div>}
       {tope && (
         <div role="alert" className="aviso-tope-anticipo">
-          <p><strong>Pasa el tope del 80 %.</strong> {tope}</p>
+          <p><strong>Pasa el tope del 80 % de lo acumulado.</strong> {tope}</p>
           <div className="acciones-pie">
             <button type="button" className="boton secundario" onClick={() => setTope(null)} disabled={ocupado}>Corregir el monto</button>
             <button type="button" className="boton" onClick={() => guardar(null, true)} disabled={ocupado}>Entregar igual (queda marcado)</button>
@@ -110,9 +112,13 @@ export default function FormularioPagoEstiba({
             <label><span className="etiqueta-campo">Monto del anticipo (Bs) <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
               <input value={monto} onChange={(e) => { setMonto(e.target.value); setTope(null); }} inputMode="decimal" required placeholder="Ej. 300" autoComplete="off" />
               <span className={`ayuda-campo${pasaTope ? ' texto-alerta' : ''}`}>
-                {pasaTope ? `Pasa el tope: con lo ya entregado (${bs(anticipo.previos)}) llega a ${bs(anticipo.previos + montoNum)} de ${bs(topeBs)}.`
-                  : `Tope sugerido: ${bs(Math.max(topeBs - anticipo.previos, 0))} más (80 % de ${bs(anticipo.cargado)} cargados).`}
+                {pasaTope ? `Pasa el tope: con lo ya dado (${bs(dados)}) llega a ${bs(dados + montoNum)} de ${bs(anticipo.tope)}.`
+                  : `Disponible: ${bs(anticipo.disponible)} (80 % de ${bs(anticipo.acumulado)} acumulados, menos lo ya dado).`}
               </span>
+              {aAprobar && (
+                <span className="ayuda-campo texto-alerta">Pasa a aprobación: más de {bs(anticipo.aprobar_desde, 0)} o más de la mitad de lo acumulado.
+                  Otra persona de gerencia o el administrador lo aprueba antes de entregarlo.</span>
+              )}
             </label>
           ) : (
             <div className="monto-fijo-pago">
@@ -151,10 +157,12 @@ export default function FormularioPagoEstiba({
           </label>
         </div>
 
+        {aAprobar ? (
+          <p className="ayuda-campo comprobante-despues">El comprobante se sube cuando el anticipo esté aprobado, entregado y firmado.</p>
+        ) : (
         <div className="comprobante-pago">
-          <span className="etiqueta-campo">{esAnticipo ? (medio === 'efectivo' ? 'Vale firmado por quien recibe' : 'Comprobante del anticipo')
-            : medio === 'efectivo' ? 'Recibo firmado por el jefe' : 'Comprobante del pago'} {sinComprobante
-            ? <span className="opcional">(opcional: la semana se liquida en 0)</span> : <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></>}</span>
+          <span className="etiqueta-campo">{medio === 'efectivo' ? 'Foto del recibo firmado' : 'Captura del comprobante'}{' '}
+            <span className="opcional">(puede subirla ahora o después de imprimir el recibo con su número)</span></span>
           {archivo ? (
             <div className="archivo-elegido">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -178,6 +186,7 @@ export default function FormularioPagoEstiba({
           <input ref={camara} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { setArchivo(e.target.files?.[0] ?? null); e.target.value = ''; }} />
           <input ref={galeria} type="file" accept="image/*,application/pdf" hidden onChange={(e) => { setArchivo(e.target.files?.[0] ?? null); e.target.value = ''; }} />
         </div>
+        )}
 
         <label><span className="etiqueta-campo">Nota <span className="opcional">(opcional)</span></span>
           <input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Ej. pagado en caja de planta" />
@@ -186,10 +195,9 @@ export default function FormularioPagoEstiba({
 
       <div className="pie-pago-estiba">
         <span className="ayuda-campo">{esAnticipo
-          ? 'Al guardar se asigna el número ANT y se abre el recibo para imprimir y firmar.'
-          : medio === 'efectivo' ? 'Imprima el recibo para que el jefe lo firme; luego suba su foto.' : 'Al guardar, la semana queda pagada y no cambia más.'}</span>
+          ? aAprobar ? 'Al guardar se asigna el número ANT y queda por aprobar.' : 'Al guardar se asigna el número ANT y se abre el recibo: imprímalo, hágalo firmar y suba la foto.'
+          : 'Al guardar se asigna el número EST, la semana queda pagada y se abre el recibo para imprimir, firmar y subir su foto.'}</span>
         <div className="acciones-pie">
-          {reciboHref && <a className="boton secundario" href={reciboHref} target="_blank" rel="noreferrer">Imprimir recibo</a>}
           <button type="submit" className="boton" disabled={ocupado}>{ocupado ? 'Registrando…'
             : esAnticipo ? `✓ Registrar anticipo${montoNum > 0 ? ` de ${bs(montoNum)}` : ''}` : `✓ Registrar pago de ${bs(total)}`}</button>
         </div>

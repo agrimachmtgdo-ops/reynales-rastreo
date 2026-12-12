@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import BotonImprimir from '@/componentes/BotonImprimir';
+import SubirComprobanteEstiba from '@/componentes/SubirComprobanteEstiba';
+import { subirComprobanteEstiba } from '../../acciones';
 import { anticiposVigentes, bs, cifra, montoEnLetras, sacosDe, sumarUnidades, TEXTO_MEDIO, textoAjuste, textoSemana, textoTrabajos, textoUnidades } from '@/lib/estiba';
 import { cargarLiquidacionCuadrilla, semanaYCuadrilla } from '@/lib/estibaServidor';
 
@@ -29,7 +31,11 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
   const borrador = fila.estado !== 'aprobada' && fila.estado !== 'pagada';
   const total = Number(fila.total ?? 0);
   const unidades = sumarUnidades(fila.detalle.map((d) => d.unidades));
-  const recibio = pago?.recibio ?? fila.jefe;
+  // M3: el recibo de un pago usa el nombre y el jefe del día del pago, aunque después se renombre la cuadrilla.
+  const nombre = pago?.cuadrilla_nombre ?? fila.nombre;
+  const jefe = pago?.cuadrilla_jefe ?? fila.jefe;
+  const recibio = pago?.recibio ?? jefe;
+  const porFirmar = !!pago && !pago.comprobante && Number(pago.total) > 0;
   const ci = pago?.recibio_ci ?? null;
   const anticipos = anticiposVigentes(fila.anticipos);
   const saldoAnterior = Number(fila.saldo_anterior ?? 0);
@@ -42,10 +48,18 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
         <div className="acciones-empaque">
           {fila.estado === 'aprobada' && <Link className="boton secundario" href={`/almacen/estiba/pagar?semana=${semana}&cuadrilla=${cuadrilla}`}>Registrar pago</Link>}
           {pago?.comprobante && <a className="boton secundario" href={`/almacen/estiba/comprobante/${pago.id}`} target="_blank" rel="noreferrer">Ver comprobante</a>}
+          {pago?.comprobante && permisos.esAdmin && <SubirComprobanteEstiba tipo="pago" id={pago.id} semana={semana} cuadrilla={cuadrilla} guardar={subirComprobanteEstiba} cambiar />}
           <BotonImprimir principal texto="Imprimir / PDF" />
         </div>
       </div>
       {borrador && <p className="clave-aviso no-imprimir">La semana todavía no está aprobada: este recibo es un borrador y sus montos pueden cambiar.</p>}
+      {!borrador && !pago && <p className="clave-aviso no-imprimir">Borrador sin número: el recibo para firmar se imprime después de registrar el pago, con su número EST.</p>}
+      {porFirmar && pago && (
+        <div className="aviso-por-firmar no-imprimir" role="status">
+          <div><strong>Por firmar</strong><span>1. Imprima este recibo con su número {pago.numero}. 2. Hágalo firmar por {recibio}. 3. Suba la foto.</span></div>
+          <SubirComprobanteEstiba tipo="pago" id={pago.id} semana={semana} cuadrilla={cuadrilla} guardar={subirComprobanteEstiba} />
+        </div>
+      )}
       {(fila.anulados ?? []).length > 0 && (
         <p className="nota-estimado no-imprimir">Pagos anulados de esta semana: {(fila.anulados ?? []).map((a) => `${a.numero ?? 'sin número'} (${a.motivo ?? 'sin motivo'})`).join(' · ')}.</p>
       )}
@@ -63,7 +77,7 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
         </header>
 
         <div className="datos-recibo">
-          <div><span className="rotulo">Cuadrilla</span><strong>{fila.nombre}</strong><span>Jefe: {fila.jefe}{ci && recibio === fila.jefe ? ` · C.I. ${ci}` : ''}</span></div>
+          <div><span className="rotulo">Cuadrilla</span><strong>{nombre}</strong><span>Jefe: {jefe}{ci && recibio === jefe ? ` · C.I. ${ci}` : ''}</span></div>
           <div><span className="rotulo">Semana</span><strong>{textoSemana(semana)} de {semana.slice(0, 4)}</strong>
             <span>{fila.camiones} {fila.camiones === 1 ? 'camión' : 'camiones'} · {textoUnidades(unidades)}</span></div>
         </div>
@@ -111,7 +125,7 @@ export default async function PaginaReciboEstiba({ searchParams }: { searchParam
         {pago?.nota && <p className="detalle">Nota: {pago.nota}</p>}
 
         <div className="firmas-recibo">
-          <div><strong>{recibio}</strong><span>{recibio === fila.jefe ? 'Jefe de cuadrilla' : 'Recibió'} · C.I. {ci ?? '______________'}</span></div>
+          <div><strong>{recibio}</strong><span>{recibio === jefe ? 'Jefe de cuadrilla' : 'Recibió'} · C.I. {ci ?? '______________'}</span></div>
           <div><strong>Entregué conforme</strong><span>Nombre y firma · Industrias Reynales</span></div>
         </div>
         <p className="pie-recibo">Cerró: {fila.cerrada_por ?? '—'} · Aprobó: {fila.aprobada_por ?? '—'}{pago?.pagada_por ? ` · Registró el pago: ${pago.pagada_por}` : ''} · Generado por el sistema de despacho el {ahora()}</p>

@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { mesVecino, nombreMes, periodoMes } from '@/lib/tendencia';
-import { bs, cifra, estadoDe, lunesDe, sumarDias, sacosDe, TEXTO_ESTADO, TEXTO_MEDIO, TEXTO_TIPO, type Liquidacion, type TipoCuadrilla, type Unidades } from '@/lib/estiba';
+import { bs, cifra, lunesDe, sumarDias, sacosDe, TEXTO_ESTADO, TEXTO_MEDIO, TEXTO_TIPO, type TipoCuadrilla, type Unidades } from '@/lib/estiba';
 import { cargaDelMes, mesValido, rangoSemana, saldoCuadrilla, totalesMovimientos, type FilaLiquidacion, type Movimiento } from '@/lib/estibaHistorial';
 import { cargarMovimientosEstiba } from '@/lib/estibaServidor';
 
@@ -18,6 +18,11 @@ const dia = (f: string) => {
 
 /** Semana todavía sin cerrar (en curso o terminada sin cerrar), calculada en vivo. */
 interface SemanaAbierta { semana: string; camiones: number; unidades: Unidades; total: number; enCurso: boolean }
+/** I4 + M2 · cuenta_cuadrilla_estiba: todas las semanas sin cerrar, el saldo en contra y las diferencias pendientes. */
+interface Cuenta {
+  semanas_abiertas: { semana: string; en_curso: boolean; camiones: number; unidades: Unidades; total: number; anticipos: number }[];
+  saldo_en_contra: number; diferencias: number;
+}
 
 type Fila =
   | { clase: 'abierta'; clave: string; orden: string; a: SemanaAbierta }
@@ -48,28 +53,27 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
   const desdeHist = lunesDe(new Date(Date.parse(`${hoy}T12:00:00Z`) - 26 * 7 * 86_400_000).toISOString().slice(0, 10));
   const { desde: desdeMes, hasta: hastaMes } = periodoMes(mes, hoy);
   const desde = desdeMes < desdeHist ? desdeMes : desdeHist;
-  // Semanas aún sin cerrar (esta y la anterior): se calculan en vivo para que la ficha muestre lo que se está acumulando.
+  // M2: todas las semanas sin cerrar de los últimos 6 meses, calculadas en vivo por la base (una vez cada una).
   const lunesHoy = lunesDe(hoy);
-  const semanasVivas = [lunesHoy, sumarDias(lunesHoy, -7)];
-  const [liqR, movR, ciR, ...vivasR] = await Promise.all([
+  const [liqR, movR, ciR, cuentaR] = await Promise.all([
     supabase.from('liquidaciones_estiba').select('id, semana, cuadrilla_id, estado, camiones, unidades, total_bs, anticipos_bs, saldo_anterior_bs, saldo_bs, saldo_llevado_a')
       .eq('cuadrilla_id', id).order('semana', { ascending: false }).limit(60),
     cargarMovimientosEstiba(supabase, desde, hoy, id),
     supabase.from('pagos_estiba').select('recibio, recibio_ci').eq('cuadrilla_id', id).not('recibio_ci', 'is', null).order('pagada_en', { ascending: false }).limit(1),
-    ...semanasVivas.map((s) => supabase.rpc('liquidacion_estiba', { p_semana: s })),
+    supabase.rpc('cuenta_cuadrilla_estiba', { p_cuadrilla: id, p_semanas: 26 }),
   ]);
-  const error = liqR.error?.message ?? movR.error;
+  const error = liqR.error?.message ?? movR.error ?? cuentaR.error?.message ?? null;
+  const cuenta = cuentaR.data as Cuenta | null;
   const liqs = (liqR.data ?? []) as FilaLiquidacion[];
   const movs = movR.lista;
-  const cerradas = new Set(liqs.map((l) => l.semana));
-  const abiertas: SemanaAbierta[] = semanasVivas.flatMap((s, i) => {
-    if (cerradas.has(s)) return [];
-    const f = ((vivasR[i]?.data as Liquidacion | null)?.cuadrillas ?? []).find((x) => x.cuadrilla_id === id);
-    if (!f || !f.camiones || estadoDe(f) !== 'abierta') return [];
-    return [{ semana: s, camiones: f.camiones, unidades: f.unidades, total: Number(f.total ?? 0), enCurso: s === lunesHoy }];
-  });
+  const abiertas: SemanaAbierta[] = (cuenta?.semanas_abiertas ?? []).filter((s) => s.camiones > 0)
+    .map((s) => ({ semana: s.semana, camiones: s.camiones, unidades: s.unidades, total: Number(s.total), enCurso: s.en_curso }));
   const enCurso = abiertas.find((a) => a.enCurso);
-  const sinCerrar = abiertas.find((a) => !a.enCurso);
+  const sinCerrarLista = abiertas.filter((a) => !a.enCurso);
+  const sinCerrar = sinCerrarLista.length ? { total: sinCerrarLista.reduce((s, a) => s + a.total, 0), semana: sinCerrarLista[sinCerrarLista.length - 1]!.semana, n: sinCerrarLista.length } : null;
+  // I4: lo que la cuadrilla debe o se le debe fuera de las semanas abiertas: saldo en contra por anticipos y diferencias posteriores al cierre.
+  const enContraCuenta = Number(cuenta?.saldo_en_contra ?? 0);
+  const diferencias = Number(cuenta?.diferencias ?? 0);
   const saldo = saldoCuadrilla(liqs);
   const delMes = movs.filter((m) => m.fecha >= desdeMes && m.fecha <= hastaMes);
   const t = totalesMovimientos(delMes);
@@ -127,7 +131,7 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
               <strong>{bs((enCurso?.total ?? 0) + (sinCerrar?.total ?? 0))}</strong>
               <small>{enCurso || sinCerrar
                 ? [enCurso ? `${enCurso.camiones} ${enCurso.camiones === 1 ? 'camión' : 'camiones'} · se cierra el lunes ${Number(sumarDias(lunesHoy, 7).slice(8))}` : '',
-                    sinCerrar ? `${rangoSemana(sinCerrar.semana)} sin cerrar: ${bs(sinCerrar.total)}` : ''].filter(Boolean).join(' · ')
+                    sinCerrar ? (sinCerrar.n === 1 ? `${rangoSemana(sinCerrar.semana)} sin cerrar: ${bs(sinCerrar.total)}` : `${sinCerrar.n} semanas sin cerrar: ${bs(sinCerrar.total)}`) : ''].filter(Boolean).join(' · ')
                 : 'Sin camiones esta semana'}</small></div>
             <div className="cifra-estiba"><span>Pagado en {nombreMes(mes).split(' ')[0]}</span><strong>{bs(t.total)}</strong>
               <small>{t.semanas || t.cantidadAnticipos
@@ -136,8 +140,16 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
             <div className="cifra-estiba"><span>Sacos cargados en {nombreMes(mes).split(' ')[0]}</span><strong>{cifra(carga.sacos)}</strong>
               <small>{carga.camiones} {carga.camiones === 1 ? 'camión' : 'camiones'}</small></div>
           </div>
+          <p className={`cuenta-cuadrilla${enContraCuenta < 0 || diferencias !== 0 ? ' con-saldo' : ''}`}>
+            <strong>Cuenta de la cuadrilla:</strong> saldo pendiente {bs(-Math.min(enContraCuenta, 0))}
+            {enContraCuenta < 0 ? ' en contra (anticipos mayores a lo ganado)' : ''}
+            {diferencias !== 0 ? ` · cambios después del cierre ${diferencias > 0 ? 'a favor' : 'en contra'} ${bs(Math.abs(diferencias))}` : ''}.
+            {' '}{enContraCuenta < 0 || diferencias !== 0
+              ? 'Se liquida al cerrar la próxima semana de la cuadrilla en Estiba, aunque no tenga camiones.'
+              : 'Nada pendiente fuera de las semanas abiertas.'}
+          </p>
           {sinComprobante > 0 && (
-            <p className="clave-aviso">{sinComprobante === 1 ? 'Un recibo con monto no tiene' : `${sinComprobante} recibos con monto no tienen`} foto o captura del comprobante.</p>
+            <p className="clave-aviso">{sinComprobante === 1 ? 'Un recibo con monto está' : `${sinComprobante} recibos con monto están`} por firmar: falta subir la foto del recibo firmado.</p>
           )}
 
           <section className="tarjeta-estiba" aria-labelledby="titulo-historial">
@@ -176,7 +188,8 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
                           <td data-etiqueta="Monto" className="numero"><strong>{bs(Number(l.total_bs))}</strong></td>
                           <td data-etiqueta="Pago">{pago
                             ? <>{dia(pago.fecha)} · {pago.medio ? TEXTO_MEDIO[pago.medio] : ''} · <Link href={`/almacen/estiba/recibo?semana=${l.semana}&cuadrilla=${c.id}`}>{pago.numero ?? 'recibo'}</Link>
-                                {pago.comprobante && <> · <a href={`/almacen/estiba/comprobante/${pago.id}`} target="_blank" rel="noreferrer">comprobante</a></>}</>
+                                {pago.comprobante ? <> · <a href={`/almacen/estiba/comprobante/${pago.id}`} target="_blank" rel="noreferrer">comprobante</a></>
+                                  : pago.monto > 0 && <> · <span className="etiqueta etiqueta-por-firmar">Por firmar</span></>}</>
                             : l.estado === 'aprobada' ? <Link href={`/almacen/estiba/pagar?semana=${l.semana}&cuadrilla=${c.id}`}>Registrar pago</Link> : '—'}</td>
                           <td data-etiqueta="Estado" className="numero"><span className={`etiqueta-estiba ${l.estado}`}>{l.estado === 'pagada' ? '✓ ' : ''}{TEXTO_ESTADO[l.estado]}</span></td>
                         </tr>
@@ -188,12 +201,15 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
                       <tr key={f.clave} className={`${anticipo ? 'fila-anticipo' : ''}${m.anulado ? ' movimiento-anulado' : ''}`}>
                         <td data-etiqueta="Movimiento"><strong>{anticipo ? 'Anticipo' : 'Pago anulado'} · {dia(m.fecha)}</strong> · {anticipo ? 'se descuenta de' : 'semana'} {rangoSemana(m.semana)}
                           {m.anulado && <span className="detalle-celda">Anulado: {m.motivo_anulacion}</span>}
-                          {anticipo && m.supera_tope && !m.anulado && <span className="etiqueta etiqueta-tope">Sobre el tope</span>}</td>
+                          {anticipo && m.supera_tope && !m.anulado && <span className="etiqueta etiqueta-tope">Sobre el tope</span>}
+                          {anticipo && m.por_aprobar && !m.anulado && <span className="etiqueta etiqueta-por-aprobar">Por aprobar</span>}</td>
                         <td data-etiqueta="Sacos" className="numero">—</td>
                         <td data-etiqueta="Monto" className="numero"><strong className={anticipo && !m.anulado ? 'texto-oro' : undefined}>{bs(m.monto)}</strong></td>
                         <td data-etiqueta="Pago">{m.medio ? TEXTO_MEDIO[m.medio] : ''} · <Link href={anticipo ? `/almacen/estiba/anticipo/recibo?id=${m.id}` : `/almacen/estiba/recibo?semana=${m.semana}&cuadrilla=${c.id}`}>{m.numero ?? 'recibo'}</Link>
-                          {m.comprobante && <> · <a href={`/almacen/estiba/comprobante/${m.id}`} target="_blank" rel="noreferrer">comprobante</a></>}</td>
-                        <td data-etiqueta="Estado" className="numero">{m.anulado ? <span className="etiqueta-estiba">Anulado</span> : <span className="texto-oro">Entregado</span>}</td>
+                          {m.comprobante ? <> · <a href={`/almacen/estiba/comprobante/${m.id}`} target="_blank" rel="noreferrer">comprobante</a></>
+                            : !m.anulado && !m.por_aprobar && <> · <span className="etiqueta etiqueta-por-firmar">Por firmar</span></>}</td>
+                        <td data-etiqueta="Estado" className="numero">{m.anulado ? <span className="etiqueta-estiba">Anulado</span>
+                          : m.por_aprobar ? <span className="etiqueta-estiba cerrada">Por aprobar</span> : <span className="texto-oro">Entregado</span>}</td>
                       </tr>
                     );
                   })}</tbody>

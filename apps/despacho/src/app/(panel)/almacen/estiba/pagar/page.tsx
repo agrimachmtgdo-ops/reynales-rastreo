@@ -58,11 +58,11 @@ export default async function PaginaPagarEstiba({ searchParams }: { searchParams
         <header className="cabeza-pago-estiba">
           <span className="paso-pago">Paso 4 · Registrar pago</span>
           <h1>{fila.nombre} · semana del {textoSemana(semana)}</h1>
-          <p className="detalle">Aprobada{fila.aprobada_por ? ` por ${fila.aprobada_por}` : ''}{fila.aprobada_en ? ` el ${horaCorta(fila.aprobada_en)}` : ''}. Al guardar, la semana queda Pagada y no cambia más.</p>
+          <p className="detalle">Aprobada{fila.aprobada_por ? ` por ${fila.aprobada_por}` : ''}{fila.aprobada_en ? ` el ${horaCorta(fila.aprobada_en)}` : ''}. Al guardar, la semana queda Pagada, se asigna el número EST y se abre el recibo para imprimir y firmar.</p>
         </header>
         <div className="cuerpo-pago-estiba">
           <FormularioPagoEstiba semana={semana} cuadrilla={cuadrilla} total={total} jefe={fila.jefe} ciSugerido={(ciData?.[0] as { recibio_ci: string } | undefined)?.recibio_ci ?? null}
-            hoy={hoy} reciboHref={reciboHref} destino={reciboHref} registrar={registrarPagoEstiba.bind(null, semana, cuadrilla)} />
+            hoy={hoy} destino={reciboHref} registrar={registrarPagoEstiba.bind(null, semana, cuadrilla)} />
           <aside className="resumen-pago-estiba" aria-label="Resumen de la semana">
             <span className="titulo-resumen">Resumen de la semana</span>
             <dl>
