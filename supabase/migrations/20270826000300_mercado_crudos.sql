@@ -7,26 +7,34 @@
 --     lo publica Aduanet, comprimido, antes de leerlo.
 --   * Almacenamiento privado «mercado-crudo» (hasta 50 MB por archivo, solo ZIP). Sin acceso para
 --     anon ni para usuarios con sesión: solo la clave de servicio (la función) lee y escribe.
---     Ruta: SUNAT_PE/<año>/<semana>/<archivo>. Si la SUNAT vuelve a publicar el mismo archivo con
---     otro contenido, la nueva versión va en SUNAT_PE/<año>/<semana>/<12 letras del hash>/<archivo>.
+--     Ruta: SUNAT_PE/<año>/<semana>/<archivo>. Nunca se pisa un objeto: si la SUNAT vuelve a publicar
+--     el mismo archivo con otro contenido, o si la ruta ya está ocupada, va en
+--     SUNAT_PE/<año>/<semana>/<sha256>/<archivo>.
 --   * Tabla mercado_crudos: un renglón por archivo guardado (fuente, semana, archivo, tipo, bytes,
 --     SHA-256, cuándo se guardó y si se pudo procesar). El mismo hash no se guarda dos veces.
+--   * Tabla mercado_crudo_fallos: cuántas veces falló guardar el crudo de cada archivo. Tras 3 fallos
+--     (ajuste «mercado_crudo_max_fallos») la función ya no lo reintenta sola y el centro de alarmas
+--     avisa «Crudo de la SUNAT que no se pudo guardar». Para reintentar:
+--     select public.mercado_crudo_reintentar('<archivo>');
 --   * Barrido: en cada corrida la función guarda el crudo de toda semana visible que aún no lo
 --     tenga, aunque ya tenga lectura correcta. Una tarea temporal (mercado-sunat-crudos, cada
---     10 minutos) hace el primer barrido y se borra sola cuando no queda nada por guardar.
+--     10 minutos) hace el primer barrido; se borra cuando no quedan archivos que se puedan intentar
+--     o a las 48 horas (ajuste «mercado_crudo_barrido_hasta»; pasada esa hora la tarea ya no llama
+--     a la función aunque siga programada).
 --   * Reprocesar: un administrador (o la clave de servicio) puede pedir a la función que vuelva a
---     leer un crudo guardado (cuerpo {"reprocesar": <id>}).
+--     leer un crudo guardado (cuerpo {"reprocesar": <id>}). No toca la lectura semanal (mercado_lecturas).
 --   * Precios → Mercado muestra «Semanas SUNAT aseguradas» (estado_mercado() trae «crudos»).
 --   * Centro de alarmas: «Semanas de la SUNAT sin guardar» si pasan 9 días sin una semana nueva guardada.
 --
--- No cambia ni borra datos existentes. Reversión: supabase/revertir/20270826000300_mercado_crudos.sql
+-- No cambia ni borra datos existentes. Se puede volver a aplicar después de una reversión que dejó
+-- la tabla mercado_crudos con filas. Reversión: supabase/revertir/20270826000300_mercado_crudos.sql
 -- =============================================================================
 set search_path = public, extensions;
 
 -- ---------------------------------------------------------------------------
 -- 1. Archivos crudos guardados.
 -- ---------------------------------------------------------------------------
-create table public.mercado_crudos (
+create table if not exists public.mercado_crudos (
   id           bigint generated always as identity primary key,
   fuente       text not null default 'SUNAT_PE' check (fuente ~ '^[A-Z][A-Z0-9_]{1,19}$'),
   semana       text not null check (semana ~ '^[0-9]{8}$'),
@@ -44,20 +52,49 @@ create table public.mercado_crudos (
 comment on table public.mercado_crudos is
   'Archivos semanales de la SUNAT guardados tal como los publica Aduanet (almacenamiento «mercado-crudo»). procesado_ok: null = guardado sin procesar en esta versión; true/false = resultado de la última lectura de este archivo.';
 comment on column public.mercado_crudos.semana is 'Semana de la SUNAT, «DDDDMMAA» (ej. 23291126 = del 23 al 29/11/2026).';
-create index mercado_crudos_semana on public.mercado_crudos (fuente, semana);
-create index mercado_crudos_archivo on public.mercado_crudos (archivo);
+create index if not exists mercado_crudos_semana on public.mercado_crudos (fuente, semana);
+create index if not exists mercado_crudos_archivo on public.mercado_crudos (archivo);
 
 alter table public.mercado_crudos enable row level security;
+drop policy if exists mercado_crudos_leer on public.mercado_crudos;
 create policy mercado_crudos_leer on public.mercado_crudos for select to authenticated using (public.puede_ver_mercado());
 revoke all on public.mercado_crudos from anon;
 revoke insert, update, delete, truncate on public.mercado_crudos from authenticated;
 grant select on public.mercado_crudos to authenticated;
 grant select, insert, update, delete on public.mercado_crudos to service_role;
 
+-- Fallos al guardar el crudo de cada archivo (descarga, validación del ZIP, subida o registro).
+-- Se cuentan aparte de mercado_lecturas para no mezclarlos con la lectura semanal.
+create table public.mercado_crudo_fallos (
+  fuente         text not null default 'SUNAT_PE' check (fuente ~ '^[A-Z][A-Z0-9_]{1,19}$'),
+  archivo        text not null check (archivo ~ '^[a-z0-9._-]{1,80}$'),
+  semana         text not null check (semana ~ '^[0-9]{8}$'),
+  fallos         integer not null default 0 check (fallos >= 0),
+  ultimo_error   text,
+  ultimo_intento timestamptz not null default now(),
+  primary key (fuente, archivo)
+);
+comment on table public.mercado_crudo_fallos is
+  'Cuántas veces falló guardar el crudo de cada archivo de la SUNAT. Tras mercado_crudo_max_fallos la función ya no lo reintenta sola (alarma «Crudo de la SUNAT que no se pudo guardar»). Se limpia al guardarlo.';
+alter table public.mercado_crudo_fallos enable row level security;
+create policy mercado_crudo_fallos_leer on public.mercado_crudo_fallos for select to authenticated using (public.puede_ver_mercado());
+revoke all on public.mercado_crudo_fallos from anon;
+revoke insert, update, delete, truncate on public.mercado_crudo_fallos from authenticated;
+grant select on public.mercado_crudo_fallos to authenticated;
+grant select, insert, update, delete on public.mercado_crudo_fallos to service_role;
+
 -- Desde cuándo se cuenta el atraso si todavía no se guardó ninguna semana.
 insert into public.configuracion (clave, valor, actualizado_en)
 values ('mercado_crudo_desde', to_jsonb(now()), now())
 on conflict (clave) do nothing;
+-- Fallos de un mismo archivo antes de dejar de reintentarlo solo.
+insert into public.configuracion (clave, valor, actualizado_en)
+values ('mercado_crudo_max_fallos', '3'::jsonb, now())
+on conflict (clave) do nothing;
+-- Hasta cuándo corre la tarea temporal del primer barrido (48 horas desde que se aplica esta migración).
+insert into public.configuracion (clave, valor, actualizado_en)
+values ('mercado_crudo_barrido_hasta', to_jsonb(now() + interval '48 hours'), now())
+on conflict (clave) do update set valor = excluded.valor, actualizado_en = now();
 
 -- ---------------------------------------------------------------------------
 -- 2. Almacenamiento privado. Sin políticas: anon y authenticated no ven ni suben nada;
@@ -77,13 +114,15 @@ set search_path = public as $$
   select case when p_semana ~ '^[0-9]{8}$' then substr(p_semana, 7, 2) || substr(p_semana, 5, 2) || substr(p_semana, 3, 2) end
 $$;
 
-/** Anota un crudo ya subido al almacenamiento. Si el mismo hash ya estaba, no hace nada. Devuelve el id. */
+/** Anota un crudo ya subido al almacenamiento. Si el mismo hash ya estaba, no hace nada. Devuelve el id.
+    Al guardarlo se borran sus fallos anteriores (la alarma de ese archivo se cierra sola). */
 create or replace function public.mercado_crudo_registrar(
   p_semana text, p_archivo text, p_tipo text, p_bytes bigint, p_sha256 text, p_ruta text, p_fuente text default 'SUNAT_PE')
 returns bigint language plpgsql security definer
 set search_path = public as $$
 declare v bigint;
 begin
+  delete from public.mercado_crudo_fallos where fuente = coalesce(p_fuente, 'SUNAT_PE') and archivo = lower(p_archivo);
   insert into public.mercado_crudos (fuente, semana, archivo, tipo, bytes, sha256, ruta)
   values (coalesce(p_fuente, 'SUNAT_PE'), p_semana, p_archivo, p_tipo, p_bytes, lower(p_sha256), p_ruta)
   on conflict (fuente, sha256) do nothing
@@ -113,13 +152,47 @@ begin
   end if;
 end $$;
 
+/** Cuenta un fallo al guardar el crudo de un archivo. Devuelve cuántos lleva. */
+create or replace function public.mercado_crudo_fallo(p_semana text, p_archivo text, p_mensaje text, p_fuente text default 'SUNAT_PE')
+returns integer language sql security definer
+set search_path = public as $$
+  insert into public.mercado_crudo_fallos as f (fuente, semana, archivo, fallos, ultimo_error, ultimo_intento)
+  values (coalesce(p_fuente, 'SUNAT_PE'), p_semana, lower(p_archivo), 1, left(p_mensaje, 500), now())
+  on conflict (fuente, archivo) do update
+     set fallos = f.fallos + 1, semana = excluded.semana, ultimo_error = excluded.ultimo_error, ultimo_intento = now()
+  returning fallos
+$$;
+
+/** Lo que la función necesita para el barrido: tope de fallos, plazo de la tarea temporal y fallos por archivo. */
+create or replace function public.mercado_crudo_barrido_estado(p_fuente text default 'SUNAT_PE')
+returns jsonb language sql stable security definer
+set search_path = public as $$
+  select jsonb_build_object(
+    'max_fallos', public.config_entero('mercado_crudo_max_fallos', 3),
+    'hasta', (select valor #>> '{}' from public.configuracion where clave = 'mercado_crudo_barrido_hasta'),
+    'fallos', coalesce((select jsonb_object_agg(f.archivo, f.fallos) from public.mercado_crudo_fallos f
+                         where f.fuente = coalesce(p_fuente, 'SUNAT_PE')), '{}'::jsonb))
+$$;
+
+/** Vuelve a habilitar un archivo que falló demasiadas veces (la próxima corrida lo intenta de nuevo). */
+create or replace function public.mercado_crudo_reintentar(p_archivo text, p_fuente text default 'SUNAT_PE')
+returns boolean language sql security definer
+set search_path = public as $$
+  with b as (delete from public.mercado_crudo_fallos where fuente = coalesce(p_fuente, 'SUNAT_PE') and archivo = lower(p_archivo) returning 1)
+  select exists (select 1 from b)
+$$;
+
 revoke all on function public.mercado_semana_orden(text) from public, anon;
 grant execute on function public.mercado_semana_orden(text) to authenticated, service_role;
 revoke all on function public.mercado_crudo_registrar(text, text, text, bigint, text, text, text),
-  public.mercado_crudo_procesado(bigint, boolean, text), public.mercado_crudo_terminar_barrido()
+  public.mercado_crudo_procesado(bigint, boolean, text), public.mercado_crudo_terminar_barrido(),
+  public.mercado_crudo_fallo(text, text, text, text), public.mercado_crudo_barrido_estado(text),
+  public.mercado_crudo_reintentar(text, text)
   from public, anon, authenticated;
 grant execute on function public.mercado_crudo_registrar(text, text, text, bigint, text, text, text),
-  public.mercado_crudo_procesado(bigint, boolean, text), public.mercado_crudo_terminar_barrido()
+  public.mercado_crudo_procesado(bigint, boolean, text), public.mercado_crudo_terminar_barrido(),
+  public.mercado_crudo_fallo(text, text, text, text), public.mercado_crudo_barrido_estado(text),
+  public.mercado_crudo_reintentar(text, text)
   to service_role;
 
 -- ---------------------------------------------------------------------------
@@ -184,10 +257,14 @@ revoke all on function public.estado_mercado() from public, anon;
 grant execute on function public.estado_mercado() to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 6. Centro de alarmas: 9 días sin una semana nueva guardada (fuente lenta, cada 5 minutos).
+-- 6. Centro de alarmas (fuente lenta, cada 5 minutos):
+--    * 9 días sin una semana nueva guardada;
+--    * el crudo de un archivo falló demasiadas veces y ya no se reintenta solo (mientras la SUNAT
+--      todavía lo pueda tener publicado: hasta 70 días después del fin de su semana).
 -- ---------------------------------------------------------------------------
 insert into public.alarma_tipos (tipo, nombre, nivel, area, perfiles, cierre, plazo_min, rapida, orden) values
-  ('mercado_crudo_atrasado', 'Semanas de la SUNAT sin guardar', 'resumen', 'precios', '{administrador,comercial}', 'origen', 600, false, 191)
+  ('mercado_crudo_atrasado', 'Semanas de la SUNAT sin guardar', 'resumen', 'precios', '{administrador,comercial}', 'origen', 600, false, 191),
+  ('mercado_crudo_fallido', 'Crudo de la SUNAT que no se pudo guardar', 'decidir', 'precios', '{administrador}', 'origen', 600, false, 192)
 on conflict (tipo) do nothing;
 
 create or replace function public.alarmas_fuentes(p_todas boolean default false)
@@ -235,24 +312,43 @@ set search_path = public as $$
          jsonb_build_object('semana', x.semana)
     from public.mercado_crudo_atraso() x
    where p_todas and x.atrasado
+  union all
+  -- C0 · El crudo de un archivo falló demasiadas veces: la función ya no lo reintenta sola.
+  select 'mercado_crudo_fallido', f.archivo,
+         'Crudo de la SUNAT que no se pudo guardar · ' || f.archivo,
+         'Falló ' || f.fallos || ' veces y ya no se reintenta solo. Último error: ' || coalesce(f.ultimo_error, 'sin detalle')
+           || ' · La SUNAT lo deja publicado unas 8 semanas. Para reintentar: select public.mercado_crudo_reintentar('''
+           || f.archivo || ''');',
+         null::text, '/precios/mercado', f.ultimo_intento,
+         jsonb_build_object('semana', f.semana, 'fallos', f.fallos)
+    from public.mercado_crudo_fallos f
+   where p_todas
+     and f.fallos >= public.config_entero('mercado_crudo_max_fallos', 3)
+     and not exists (select 1 from public.mercado_crudos c where c.fuente = f.fuente and lower(c.archivo) = f.archivo)
+     and public.mercado_semana_orden(f.semana) >= to_char((now() at time zone 'America/La_Paz') - interval '70 days', 'YYMMDD')
 $$;
 revoke all on function public.alarmas_fuentes(boolean) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 7. Primer barrido: cada 10 minutos hasta guardar el crudo de las semanas visibles
---    (la función borra la tarea cuando no queda nada; la lectura de los martes sigue igual).
+-- 7. Primer barrido: cada 10 minutos hasta guardar el crudo de las semanas visibles.
+--    La función borra la tarea cuando no quedan archivos que se puedan intentar o al pasar
+--    «mercado_crudo_barrido_hasta» (48 h). Además la tarea misma no llama a la función después de
+--    esa hora (el «where» de abajo), así que nunca corre para siempre. La lectura de los martes sigue igual.
 -- ---------------------------------------------------------------------------
 do $cron$
 declare
-  v_llamada text := $job$
+  v_hasta timestamptz := coalesce((select (valor #>> '{}')::timestamptz from public.configuracion where clave = 'mercado_crudo_barrido_hasta'),
+                                  now() + interval '48 hours');
+  v_llamada text := format($job$
         select net.http_post(
           url := 'https://senprobwnznwtmhqcnry.supabase.co/functions/v1/mercado-sunat',
           headers := jsonb_build_object('Content-Type', 'application/json', 'x-clave-tarea',
                        (select decrypted_secret from vault.decrypted_secrets where name = 'tareas_clave')),
           body := '{}'::jsonb,
           timeout_milliseconds := 150000
-        );
-      $job$;
+        )
+        where now() < %L::timestamptz;
+      $job$, v_hasta);
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron')
      and exists (select 1 from pg_extension where extname = 'pg_net') then

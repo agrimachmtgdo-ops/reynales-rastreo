@@ -29,7 +29,7 @@ export function ordenSemana(s: string): string {
 // ---------------------------------------------------------------------------
 // ZIP: solo lo necesario para ubicar el único archivo comprimido.
 // ---------------------------------------------------------------------------
-export type EntradaZip = { nombre: string; metodo: number; comprimido: number; tamano: number; local: number };
+export type EntradaZip = { nombre: string; metodo: number; crc: number; comprimido: number; tamano: number; local: number; indice: number };
 
 /** Lee el índice central desde la cola del ZIP (últimos bytes) y devuelve su primera entrada. */
 export function entradaZip(cola: Uint8Array, largoTotal: number): EntradaZip {
@@ -43,10 +43,12 @@ export function entradaZip(cola: Uint8Array, largoTotal: number): EntradaZip {
   const largoNombre = dv.getUint16(cd + 28, true);
   return {
     metodo: dv.getUint16(cd + 10, true),
+    crc: dv.getUint32(cd + 16, true),
     comprimido: dv.getUint32(cd + 20, true),
     tamano: dv.getUint32(cd + 24, true),
     local: dv.getUint32(cd + 42, true),
     nombre: latin1(cola.subarray(cd + 46, cd + 46 + largoNombre)),
+    indice: cd + inicioCola, // dónde empieza el índice central dentro del ZIP
   };
 }
 

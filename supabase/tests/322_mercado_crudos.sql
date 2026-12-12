@@ -126,7 +126,80 @@ select pg_temp.verificar(not has_function_privilege('authenticated', 'public.mer
                          and has_function_privilege('service_role', 'public.mercado_crudo_procesado(bigint, boolean, text)', 'execute'),
                          'permisos de las funciones');
 
--- Limpieza (la reversión se prueba después en run-local.sh).
-delete from public.alarma_eventos where alarma_id in (select id from public.alarmas where tipo = 'mercado_crudo_atrasado');
-delete from public.alarmas where tipo = 'mercado_crudo_atrasado';
-delete from storage.objects where bucket_id = 'mercado-crudo';
+-- 6. Fallos al guardar un crudo: se cuentan por archivo, aparte de la lectura semanal.
+select pg_temp.verificar((select relrowsecurity from pg_class where oid = 'public.mercado_crudo_fallos'::regclass), 'mercado_crudo_fallos con RLS');
+select pg_temp.verificar(not has_function_privilege('authenticated', 'public.mercado_crudo_fallo(text, text, text, text)', 'execute')
+                         and not has_function_privilege('authenticated', 'public.mercado_crudo_barrido_estado(text)', 'execute')
+                         and not has_function_privilege('authenticated', 'public.mercado_crudo_reintentar(text, text)', 'execute')
+                         and not has_function_privilege('anon', 'public.mercado_crudo_fallo(text, text, text, text)', 'execute')
+                         and has_function_privilege('service_role', 'public.mercado_crudo_fallo(text, text, text, text)', 'execute')
+                         and has_function_privilege('service_role', 'public.mercado_crudo_barrido_estado(text)', 'execute'),
+                         'solo la clave de servicio cuenta fallos y lee el estado del barrido');
+-- Una semana reciente (termina hace 3 días) y otra de hace 4 meses.
+select to_char(current_date - 9, 'DD') || to_char(current_date - 3, 'DDMMYY') as sem_nueva,
+       to_char(current_date - 126, 'DD') || to_char(current_date - 120, 'DDMMYY') as sem_vieja \gset
+select count(*) as lecturas_antes from public.mercado_lecturas \gset
+set role service_role;
+select public.mercado_crudo_fallo(:'sem_nueva', 'MA' || :'sem_nueva' || '.zip', 'ma no es el ZIP esperado: no empieza con la firma PK.') as f1 \gset
+select public.mercado_crudo_fallo(:'sem_nueva', 'ma' || :'sem_nueva' || '.zip', 'Descarga incompleta.') as f2 \gset
+select public.mercado_crudo_barrido_estado() as est \gset
+reset role;
+select pg_temp.verificar(:f1 = 1 and :f2 = 2, 'cada fallo suma uno (sin distinguir mayúsculas)');
+select pg_temp.verificar((select count(*) from public.mercado_lecturas) = :lecturas_antes, 'los fallos del crudo no se anotan en mercado_lecturas');
+select pg_temp.verificar((:'est'::jsonb ->> 'max_fallos')::int = 3 and (:'est'::jsonb -> 'fallos' ->> ('ma' || :'sem_nueva' || '.zip'))::int = 2,
+                         'el estado del barrido trae el tope (3) y los fallos por archivo');
+select pg_temp.verificar((:'est'::jsonb ->> 'hasta')::timestamptz between now() + interval '47 hours' and now() + interval '49 hours',
+                         'la tarea temporal del barrido tiene plazo de 48 horas');
+select pg_temp.verificar(not exists (select 1 from public.alarmas_fuentes(true) where tipo = 'mercado_crudo_fallido'), 'con 2 fallos todavía no hay alarma');
+set role service_role;
+select public.mercado_crudo_fallo(:'sem_nueva', 'ma' || :'sem_nueva' || '.zip', 'El almacenamiento no aceptó el archivo: Payload too large') as f3 \gset
+select public.mercado_crudo_fallo(:'sem_vieja', 'mb' || :'sem_vieja' || '.zip', 'x') as v1 \gset
+select public.mercado_crudo_fallo(:'sem_vieja', 'mb' || :'sem_vieja' || '.zip', 'x') as v2 \gset
+select public.mercado_crudo_fallo(:'sem_vieja', 'mb' || :'sem_vieja' || '.zip', 'x') as v3 \gset
+reset role;
+select pg_temp.verificar(:f3 = 3, 'tercer fallo');
+select pg_temp.verificar((select count(*) = 1 from public.alarmas_fuentes(true) f
+                           where f.tipo = 'mercado_crudo_fallido' and f.ref_id = 'ma' || :'sem_nueva' || '.zip'
+                             and f.titulo = 'Crudo de la SUNAT que no se pudo guardar · ma' || :'sem_nueva' || '.zip'
+                             and f.detalle like 'Falló 3 veces y ya no se reintenta solo. Último error: El almacenamiento no aceptó%'
+                             and (f.datos ->> 'fallos')::int = 3),
+                         'con 3 fallos aparece «Crudo de la SUNAT que no se pudo guardar»');
+select pg_temp.verificar(not exists (select 1 from public.alarmas_fuentes(true) where tipo = 'mercado_crudo_fallido' and ref_id like 'mb%'),
+                         'una semana que la SUNAT ya no publica (hace 4 meses) no avisa');
+select pg_temp.verificar(not exists (select 1 from public.alarmas_fuentes(false) where tipo = 'mercado_crudo_fallido'), 'también es fuente lenta');
+select public.alarmas_sincronizar(true) as n \gset
+select pg_temp.verificar(exists (select 1 from public.alarmas a join public.alarma_tipos t using (tipo)
+                                  where a.tipo = 'mercado_crudo_fallido' and a.estado <> 'resuelta' and a.area = 'precios'
+                                    and t.perfiles = '{administrador}'), 'la alarma queda abierta para el administrador');
+-- El tope se puede ajustar.
+update public.configuracion set valor = '5'::jsonb where clave = 'mercado_crudo_max_fallos';
+select pg_temp.verificar(not exists (select 1 from public.alarmas_fuentes(true) where tipo = 'mercado_crudo_fallido'), 'con tope 5, 3 fallos no avisan');
+update public.configuracion set valor = '3'::jsonb where clave = 'mercado_crudo_max_fallos';
+-- Se guarda al fin (por ejemplo, después de reintentar): los fallos se borran y la alarma se cierra sola.
+set role service_role;
+select public.mercado_crudo_registrar(:'sem_nueva', 'ma' || :'sem_nueva' || '.zip', 'ma', 22000000, repeat('9', 64),
+                                      'SUNAT_PE/20' || right(:'sem_nueva', 2) || '/' || :'sem_nueva' || '/ma' || :'sem_nueva' || '.zip') as c9 \gset
+reset role;
+select pg_temp.verificar(not exists (select 1 from public.mercado_crudo_fallos where archivo = 'ma' || :'sem_nueva' || '.zip'),
+                         'al guardar el crudo se borran sus fallos');
+select public.alarmas_sincronizar(true) as n \gset
+select pg_temp.verificar(not exists (select 1 from public.alarmas where tipo = 'mercado_crudo_fallido' and estado <> 'resuelta'),
+                         'la alarma del crudo fallido se cierra sola');
+-- Reintentar a mano: vuelve a habilitar el archivo.
+set role service_role;
+select public.mercado_crudo_reintentar('MB' || :'sem_vieja' || '.zip') as r1 \gset
+select public.mercado_crudo_reintentar('mb' || :'sem_vieja' || '.zip') as r2 \gset
+reset role;
+select pg_temp.verificar(:'r1'::boolean and not :'r2'::boolean and not exists (select 1 from public.mercado_crudo_fallos),
+                         'reintentar borra el conteo de ese archivo (una vez)');
+
+-- Limpieza (la reversión se prueba después en run-local.sh). En Supabase no se borra directo de
+-- storage (disparador protect_delete); aquí la simulación lo permite solo con este ajuste de prueba.
+delete from public.mercado_crudos;
+delete from public.alarma_eventos where alarma_id in (select id from public.alarmas where tipo in ('mercado_crudo_atrasado', 'mercado_crudo_fallido'));
+delete from public.alarmas where tipo in ('mercado_crudo_atrasado', 'mercado_crudo_fallido');
+do $$ begin
+  perform set_config('prueba.permitir_borrar_storage', 'si', false);
+  delete from storage.objects where bucket_id = 'mercado-crudo';
+  perform set_config('prueba.permitir_borrar_storage', '', false);
+end $$;

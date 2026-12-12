@@ -1,8 +1,15 @@
 -- Reversión de 20270826000300_mercado_crudos.sql (C0 parte A): deja de guardar los archivos crudos.
--- Borra la tabla mercado_crudos, la tarea temporal del barrido, la alarma y el ajuste «mercado_crudo_desde»,
--- y deja estado_mercado() y alarmas_fuentes() como antes.
--- El almacenamiento «mercado-crudo» NO se borra si tiene archivos: se pierde lo único que no se puede
--- recuperar. Si de verdad quiere borrarlo, vacíelo desde el panel de Supabase (Storage) y vuelva a correr esto.
+-- Borra la tarea temporal del barrido, las alarmas, las funciones, la tabla de fallos y los ajustes
+-- «mercado_crudo_*», y deja estado_mercado() y alarmas_fuentes() como antes.
+--
+-- Lo que NO borra, para no perder lo único que no se puede recuperar:
+--   * El almacenamiento «mercado-crudo» (ni sus archivos). En Supabase no se puede borrar por SQL:
+--     storage.buckets y storage.objects tienen un disparador (protect_delete) que rechaza cualquier
+--     DELETE directo. Si de verdad se quiere borrar, se vacía y se borra desde el panel de Supabase
+--     (Storage → mercado-crudo → Delete bucket).
+--   * La tabla mercado_crudos si tiene filas: es el índice de lo guardado (archivo, semana, SHA-256 y
+--     ruta de cada crudo). Queda con un aviso; si se vuelve a aplicar la migración, la usa tal como está.
+--     Para borrarla de verdad: drop table public.mercado_crudos;
 -- Antes de revertir, vuelva a publicar la versión anterior de la función mercado-sunat.
 set search_path = public, extensions;
 do $cron$
@@ -14,9 +21,9 @@ end
 $cron$;
 
 -- Centro de alarmas: la fuente vuelve a la de M3c.
-delete from public.alarma_eventos where alarma_id in (select id from public.alarmas where tipo = 'mercado_crudo_atrasado');
-delete from public.alarmas where tipo = 'mercado_crudo_atrasado';
-delete from public.alarma_tipos where tipo = 'mercado_crudo_atrasado';
+delete from public.alarma_eventos where alarma_id in (select id from public.alarmas where tipo in ('mercado_crudo_atrasado', 'mercado_crudo_fallido'));
+delete from public.alarmas where tipo in ('mercado_crudo_atrasado', 'mercado_crudo_fallido');
+delete from public.alarma_tipos where tipo in ('mercado_crudo_atrasado', 'mercado_crudo_fallido');
 create or replace function public.alarmas_fuentes(p_todas boolean default false)
 returns table (tipo text, ref_id text, titulo text, detalle text, quien text, enlace text, desde timestamptz, datos jsonb)
 language sql stable security definer
@@ -81,8 +88,23 @@ drop function if exists public.mercado_crudo_atraso();
 drop function if exists public.mercado_crudo_terminar_barrido();
 drop function if exists public.mercado_crudo_procesado(bigint, boolean, text);
 drop function if exists public.mercado_crudo_registrar(text, text, text, bigint, text, text, text);
+drop function if exists public.mercado_crudo_fallo(text, text, text, text);
+drop function if exists public.mercado_crudo_barrido_estado(text);
+drop function if exists public.mercado_crudo_reintentar(text, text);
 drop function if exists public.mercado_semana_orden(text);
-drop table if exists public.mercado_crudos;
-delete from public.configuracion where clave = 'mercado_crudo_desde';
-delete from storage.buckets b where b.id = 'mercado-crudo'
-   and not exists (select 1 from storage.objects o where o.bucket_id = b.id);
+drop table if exists public.mercado_crudo_fallos;
+delete from public.configuracion where clave in ('mercado_crudo_desde', 'mercado_crudo_max_fallos', 'mercado_crudo_barrido_hasta');
+
+-- La tabla mercado_crudos solo se borra si está vacía.
+do $$
+declare n bigint;
+begin
+  if to_regclass('public.mercado_crudos') is null then return; end if;
+  select count(*) into n from public.mercado_crudos;
+  if n = 0 then
+    drop table public.mercado_crudos;
+  else
+    raise notice 'mercado_crudos tiene % filas (el índice de los crudos guardados): NO se borra. Para borrarla: drop table public.mercado_crudos;', n;
+  end if;
+end $$;
+-- (El almacenamiento «mercado-crudo» no se toca: ver arriba.)
