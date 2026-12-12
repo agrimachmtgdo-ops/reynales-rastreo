@@ -231,6 +231,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270524000100_metas_recepcion.sql ]] && continue
   [[ "$f" == *20270525000100_aflatoxina_opcional.sql ]] && continue
   [[ "$f" == *20270526000100_parada_inicio_libre.sql ]] && continue
+  # Fase 0 · C · Base nueva: se aplica al final (reprograma las tareas de todas las migraciones anteriores).
+  [[ "$f" == *20271002000100_base_nueva.sql ]] && continue
   # Fase 0 B · Datos de la empresa: se aplica al final (lee el exportador y cambia funciones de migraciones posteriores).
   [[ "$f" == *20271001000100_empresa.sql ]] && continue
   # Control de despacho E1 se aplica al final, junto con sus pruebas (sus disparadores cambian el alta de camiones).
@@ -2060,6 +2062,22 @@ echo "→ la reversión conserva el almacenamiento y la tabla mercado_crudos con
 echo "→ volver a aplicar la migración sobre la tabla que quedó"
 "${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
 "${PSQL[@]}" -d "$DB" -tAc "select (select count(*) from public.mercado_crudos) = 1 and exists (select 1 from pg_policies where tablename = 'mercado_crudos' and policyname = 'mercado_crudos_leer') and to_regprocedure('public.mercado_crudo_registrar(text,text,text,bigint,text,text,text)') is not null and to_regclass('public.mercado_crudo_fallos') is not null" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar C0 sobre la tabla que quedó"; exit 1; }
+# Fase 0 · C · Base nueva sin rastros de la actual: aplicar, probar, revertir y reaplicar.
+echo "→ Fase 0 · C · Base nueva (módulos, tareas programadas y dirección de la base)"
+"${PSQL[@]}" -d "$DB" -f migrations/20271002000100_base_nueva.sql
+"${PSQL[@]}" -d "$DB" -f tests/410_base_nueva.sql
+echo "→ preparar.sql se niega en una base con datos"
+if "${PSQL[@]}" -d "$DB" -f nueva-base/preparar.sql >/dev/null 2>&1; then echo "FALLÓ: preparar.sql debía negarse en una base con datos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -tAc "select count(*) from public.configuracion_modulos where activo" | grep -qx 7 || { echo "FALLÓ: preparar.sql cambió los módulos de una base con datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f tests/416_preparar_base_con_datos.sql
+echo "→ ida y vuelta de la reversión de la base nueva"
+"${PSQL[@]}" -d "$DB" -f revertir/20271002000100_base_nueva.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.configuracion_modulos') is null and to_regclass('public.tareas_programadas') is null and to_regprocedure('public.url_proyecto()') is null and to_regprocedure('public.programar_tareas()') is null and to_regprocedure('public.base_con_datos_de_trabajo()') is null and position('tareas_programadas' in pg_get_functiondef('public.mercado_terminar_carga_inicial()'::regprocedure)) = 0 and position('tareas_programadas' in pg_get_functiondef('public.mercado_crudo_terminar_barrido()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la base nueva"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271002000100_base_nueva.sql
+echo "→ base en uso (cron y vault simulados), base recién creada y preparar.sql"
+DB="$DB" bash tests/415_base_nueva.sh
+echo "→ ninguna migración nueva trae la dirección de la base actual"
+bash tests/419_guardia_direccion.sh
 # Estiba · control y pagos (PR 1): aplicar, probar, revertir (con datos) y reaplicar.
 echo "→ Estiba · control y pagos"
 "${PSQL[@]}" -d "$DB" -f migrations/20270901000100_estiba_control.sql

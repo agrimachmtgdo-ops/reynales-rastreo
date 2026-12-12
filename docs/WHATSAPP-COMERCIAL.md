@@ -26,7 +26,10 @@ clientes, las asignadas a él y los números nuevos sin asignar. Logística y al
 2. **Secreto del webhook.** En Supabase → Edge Functions → Secrets, crear
    `WHATSAPP_WEBHOOK_CLAVE` con una clave larga al azar (32 caracteres o más).
 3. **Publicar la función** `whatsapp-webhook` (sin verificación JWT). Su dirección es
-   `https://senprobwnznwtmhqcnry.supabase.co/functions/v1/whatsapp-webhook`.
+   `<direccion-del-proyecto>/functions/v1/whatsapp-webhook`, donde `<direccion-del-proyecto>` es la
+   dirección de la base en la que se conecta WhatsApp (`https://<referencia>.supabase.co`). Se ve en
+   Supabase → Project Settings → API → Project URL, o en el SQL Editor con
+   `select public.url_proyecto();`. Cada base tiene la suya: no copie la de otra base.
 4. **Cuenta 360dialog.** Registrarse en 360dialog (plan Regular) y elegir conectar un número
    existente de la app WhatsApp Business (**coexistencia**). Se escanea un código QR con el celular
    comercial y se acepta compartir el historial de chats (hasta 6 meses).
@@ -38,7 +41,7 @@ clientes, las asignadas a él y los números nuevos sin asignar. Logística y al
    ```
    POST https://waba-v2.360dialog.io/v1/configs/webhook
    D360-API-KEY: <clave del paso 5>
-   {"url": "https://senprobwnznwtmhqcnry.supabase.co/functions/v1/whatsapp-webhook",
+   {"url": "<direccion-del-proyecto>/functions/v1/whatsapp-webhook",
     "headers": {"x-clave-webhook": "<clave del paso 2>"}}
    ```
 7. **Probar.** Escribir al número comercial desde otro celular y responder desde el celular
