@@ -2279,6 +2279,52 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
   .panel-con-menu { display: block; }
 }
 
+/* ---- Menú N1 (plan de navegación aprobado 2026-12-11): accesibilidad y celular ---- */
+.saltar-contenido {
+  position: fixed; top: 8px; left: 8px; z-index: 1400; padding: 10px 16px; border-radius: 8px;
+  background: var(--cafe); color: #fff; font-weight: 700; text-decoration: none; transform: translateY(-200%);
+}
+.saltar-contenido:focus { transform: none; outline: 3px solid var(--foco); outline-offset: 2px; }
+.contenido:focus { outline: none; }
+/* Solo la lista de enlaces se desplaza: la cuenta y «Salir» quedan siempre a la vista (laptops de 768 px de alto). */
+.barra-lateral { overflow: hidden; }
+.barra-lateral .menu-lateral { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 0 6px; scrollbar-width: thin; }
+.barra-lateral .pie-lateral { flex: none; margin-top: 0; }
+.boton-cuenta { border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; }
+.boton-cuenta:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.hoja-mas-fondo { display: none; }
+
+@media (max-width: 900px) {
+  .encabezado-movil { gap: 10px; }
+  .encabezado-movil img { flex: none; }
+  .titulo-movil { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 16px; color: var(--cafe); }
+  .boton-cuenta { width: 44px; height: 44px; }
+  /* Etiquetas en una sola línea: la barra mide siempre lo mismo y la hoja no se monta encima. */
+  .barra-inferior a, .barra-inferior button { font-size: 13px; min-width: 0; position: relative; }
+  .barra-inferior a span, .barra-inferior button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Activo visible con sol: raya superior verde además del color. */
+  .barra-inferior .activo::before { content: ""; position: absolute; top: -6px; left: 22%; right: 22%; height: 3px; border-radius: 0 0 3px 3px; background: var(--verde-oscuro); }
+  .barra-inferior a:focus-visible, .barra-inferior button:focus-visible { outline: 3px solid var(--foco); outline-offset: -3px; }
+  .hoja-mas-fondo { display: block; position: fixed; inset: 0; z-index: 1140; background: rgba(43, 29, 16, .4); }
+  .hoja-mas {
+    max-height: calc(100dvh - 64px - 56px - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain;
+    bottom: calc(65px + env(safe-area-inset-bottom));
+  }
+  .hoja-mas:focus { outline: none; }
+  .hoja-mas-grupos { display: flex; flex-direction: column; gap: 12px; }
+  .hoja-mas-grupo { display: flex; flex-direction: column; gap: 6px; }
+  .hoja-mas-grupo .titulo-grupo { padding: 0 2px; }
+  .hoja-mas-enlaces a { border-color: var(--borde-control); text-align: center; padding: 4px; }
+  .hoja-mas-enlaces a:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+  .hoja-mas-cuenta { padding-top: 4px; }
+  .hoja-mas-cuenta .boton-salir { min-height: 48px; }
+}
+
+@media print {
+  .saltar-contenido, .hoja-mas-fondo { display: none !important; }
+  .panel-cuerpo { padding-bottom: 0 !important; }
+}
+
 /* ===== Pedidos: lista rediseñada (Subframe «Pedidos - v2 escritorio») ===== */
 .contenido:has(.pagina-pedidos) { max-width: none; }
 .pagina-pedidos { display: flex; flex-direction: column; gap: 20px; }
