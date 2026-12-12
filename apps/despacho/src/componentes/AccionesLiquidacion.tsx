@@ -15,10 +15,17 @@ const kgTexto = (n: number) => `${numeroTexto(n)} kg`;
  * Fase 1 · C · Preparar una liquidación (o recalcular un borrador): se eligen las boletas del productor, la moneda y el
  * tipo de cambio, y se ve el cálculo antes de guardar. Es la misma cuenta que la base, que la vuelve a hacer al guardar.
  */
-export function FormularioLiquidacion({ accion, id, proveedorId, boletas, reglas, precios, moneda: monedaInicial, tipoCambioDia, tipoCambio: tcInicial,
-  seleccion, observaciones }: {
+export function FormularioLiquidacion({ accion, id, proveedorId, boletas, reglas, precios, moneda: monedaInicial, tipoCambioDia, maxDias, hoy,
+  fuente: fuenteInicial, tipoCambio: tcInicial, motivoTipoCambio, seleccion, observaciones }: {
   accion: Accion; id: string | null; proveedorId: string; boletas: (BoletaLiquidar & { fecha: string })[]; reglas: ReglasLiquidacion;
-  precios: PrecioCompra[]; moneda: Moneda; tipoCambioDia: number | null; tipoCambio: number | null; seleccion: string[]; observaciones: string | null;
+  precios: PrecioCompra[]; moneda: Moneda;
+  /** Tipo de cambio cargado (hoy o el último anterior) con su fecha, o null. */
+  tipoCambioDia: { valor: number; fecha: string } | null;
+  /** Días que puede tener el tipo de cambio cargado sin aviso (configuración). */
+  maxDias: number; hoy: string;
+  /** Del borrador que se recalcula: de dónde salía el tipo de cambio, el escrito y su motivo. */
+  fuente: 'manual' | 'tipos_cambio' | null; tipoCambio: number | null; motivoTipoCambio: string | null;
+  seleccion: string[]; observaciones: string | null;
 }) {
   const [estado, enviar, pendiente] = useActionState(accion, null);
   const formulario = useRef<HTMLFormElement>(null);
@@ -26,9 +33,14 @@ export function FormularioLiquidacion({ accion, id, proveedorId, boletas, reglas
   const [uid] = useState(() => id ?? crypto.randomUUID());
   const [elegidas, setElegidas] = useState<Set<string>>(() => new Set(seleccion));
   const [moneda, setMoneda] = useState<Moneda>(monedaInicial);
-  const [tc, setTc] = useState(tcInicial != null && tcInicial !== tipoCambioDia ? numeroTexto(tcInicial) : '');
+  // La fuente es explícita: un tipo escrito a mano sigue siendo manual (con su motivo) aunque sea igual al del día.
+  const [fuente, setFuente] = useState<'manual' | 'tipos_cambio'>(fuenteInicial ?? (tipoCambioDia ? 'tipos_cambio' : 'manual'));
+  const [tc, setTc] = useState(tcInicial != null ? numeroTexto(tcInicial) : '');
   const tcLeido = leerDecimal(tc);
-  const tcUsado = tcLeido == null ? tipoCambioDia : Number.isNaN(tcLeido) ? null : tcLeido;
+  const tcUsado = fuente === 'tipos_cambio' ? (tipoCambioDia?.valor ?? null) : tcLeido == null || Number.isNaN(tcLeido) ? null : tcLeido;
+  const diasTc = tipoCambioDia ? diasEntre(tipoCambioDia.fecha, hoy) : 0;
+  const avisoTc = fuente === 'tipos_cambio' && tipoCambioDia && diasTc > maxDias
+    ? `El tipo de cambio cargado es del ${fechaCorta(tipoCambioDia.fecha)} (${diasTc} días antes de la liquidación; más de ${maxDias} sin actualizar).` : null;
   const calculo = useMemo(() => (tcUsado == null || tcUsado < 1 || tcUsado > 50 ? null
     : calcularLiquidacion(boletas.filter((b) => elegidas.has(b.id)), reglas, precios, moneda, tcUsado)), [boletas, elegidas, reglas, precios, moneda, tcUsado]);
   const cambiar = (b: string) => setElegidas((s) => {
@@ -74,14 +86,29 @@ export function FormularioLiquidacion({ accion, id, proveedorId, boletas, reglas
             <select name="moneda" value={moneda} onChange={(e) => setMoneda(e.target.value as Moneda)}>
               {Object.entries(MONEDAS).map(([c, m]) => <option key={c} value={c}>{m.texto}</option>)}
             </select></label>
-          <label className="rp-campo rp-corto"><span>Tipo de cambio (Bs por USD)</span>
-            <input name="tipo_cambio" inputMode="decimal" autoComplete="off" value={tc} onChange={(e) => setTc(e.target.value)}
-              placeholder={tipoCambioDia != null ? `Del día: ${numeroTexto(tipoCambioDia)}` : 'Escríbalo'} /></label>
+          <label className="rp-campo rp-crece"><span>Tipo de cambio (Bs por USD) <Req /></span>
+            <select name="tipo_cambio_fuente" value={fuente} onChange={(e) => setFuente(e.target.value as 'manual' | 'tipos_cambio')}>
+              <option value="tipos_cambio" disabled={!tipoCambioDia}>
+                {tipoCambioDia ? `El cargado: ${numeroTexto(tipoCambioDia.valor)} (del ${fechaCorta(tipoCambioDia.fecha)})` : 'No hay tipo de cambio cargado'}</option>
+              <option value="manual">Escrito a mano para esta liquidación</option>
+            </select></label>
+          {fuente === 'manual' && (
+            <>
+              <label className="rp-campo rp-corto"><span>Bs por USD <Req /></span>
+                <input name="tipo_cambio" required inputMode="decimal" autoComplete="off" value={tc} onChange={(e) => setTc(e.target.value)} placeholder="Ej. 6,96" /></label>
+              <label className="rp-campo rp-crece"><span>Por qué se escribe a mano <Req /></span>
+                <input name="tipo_cambio_motivo" required minLength={5} maxLength={300} defaultValue={motivoTipoCambio ?? ''}
+                  placeholder="Ej. Tipo de cambio pactado con el productor" /></label>
+            </>
+          )}
+        </div>
+        <div className="rp-fila">
           <label className="rp-campo rp-crece"><span>Observaciones</span>
             <input name="observaciones" maxLength={300} defaultValue={observaciones ?? ''} placeholder="Opcional" /></label>
         </div>
+        {avisoTc && <p className="rp-ayuda rojo" role="status">{avisoTc}</p>}
         <small className="rp-ayuda">
-          {tipoCambioDia != null ? `Vacío: el tipo de cambio cargado del día (${numeroTexto(tipoCambioDia)}). ` : 'No hay tipo de cambio cargado: escriba el de esta liquidación. '}
+          {fuente === 'manual' && tipoCambioDia ? `El oficial cargado (${numeroTexto(tipoCambioDia.valor)}, del ${fechaCorta(tipoCambioDia.fecha)}) queda anotado al lado. ` : ''}
           Convierte los precios y descuentos de la otra moneda. Cada línea se redondea a 2 decimales y el total es la suma de las líneas.
         </small>
       </div>
@@ -111,9 +138,12 @@ export function FormularioLiquidacion({ accion, id, proveedorId, boletas, reglas
   );
 }
 
+/** Días de una fecha AAAA-MM-DD a otra. */
+const diasEntre = (desde: string, hasta: string) => Math.round((Date.parse(`${hasta}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 86400000);
+
 type LineaVista = {
   codigo: string; boleta_numero: number; kg: number; estado: string; clase_declarada: string | null; clase_liquidada: string | null;
-  reclasificacion: keyof typeof RECLASIFICACIONES; tramos: { codigo: string | null; kg: number; precio_kg: number; moneda: Moneda }[];
+  reclasificacion: keyof typeof RECLASIFICACIONES; tramos: { codigo: string | null; kg: number; precio_kg: number; moneda: Moneda; pactado?: boolean }[];
   descuentos: { nombre: string; valor: number; umbral: number; monto_kg: number; moneda: Moneda; aplica: boolean }[]; importe_bruto: number; importe: number;
   notas: string[];
 };
@@ -134,7 +164,8 @@ export function TablaLineas({ lineas, moneda }: { lineas: LineaVista[]; moneda: 
               <td>{l.clase_declarada ?? '—'}{l.clase_liquidada && l.clase_liquidada !== l.clase_declarada ? ` → ${l.clase_liquidada}` : ''}
                 <br /><small className="rp-ayuda">{RECLASIFICACIONES[l.reclasificacion] ?? l.reclasificacion}</small></td>
               <td>{l.tramos.length === 0 ? '—' : l.tramos.map((t, i) => (
-                <span key={i}>{l.tramos.length > 1 ? `${t.codigo ?? '—'} ${kgTexto(t.kg)}: ` : ''}{precioTexto(t.precio_kg, t.moneda)}<br /></span>))}</td>
+                <span key={i}>{l.tramos.length > 1 ? `${t.codigo ?? '—'} ${kgTexto(t.kg)}: ` : ''}{precioTexto(t.precio_kg, t.moneda)}
+                  {t.pactado && <> <strong className="oro">(pactado)</strong></>}<br /></span>))}</td>
               <td>{l.descuentos.filter((d) => d.aplica).map((d) => (
                 <span key={d.nombre}>{d.nombre} {numeroTexto(d.valor)} &gt; {numeroTexto(d.umbral)}: −{precioTexto(d.monto_kg, d.moneda)}<br /></span>))}
                 {l.notas.map((n) => <small key={n} className="rp-ayuda">{n}<br /></small>)}</td>
@@ -238,9 +269,57 @@ export function CerrarPrecio({ accion, id, desde }: { accion: Accion; id: string
   );
 }
 
+/** Un aviso abierto de una liquidación: gerencia o el administrador lo resuelven con motivo. */
+export function ResolverAlerta({ accion, id, alerta }: { accion: Accion; id: string; alerta: number }) {
+  const [estado, enviar, pendiente] = useActionState(accion, null);
+  const [abierto, setAbierto] = useState(false);
+  const formulario = useRef<HTMLFormElement>(null);
+  useErrorCampo(formulario, estado);
+  if (estado?.ok) return <span role="status" className="verde">{estado.mensaje}</span>;
+  if (!abierto) return <button type="button" className="boton secundario boton-chico" onClick={() => setAbierto(true)}>Resolver</button>;
+  return (
+    <form ref={formulario} action={enviar} className="rp-fila">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="alerta" value={alerta} />
+      {estado && !estado.ok && <div role="alert" className="mensaje-error">{estado.mensaje}</div>}
+      <label className="rp-campo rp-crece"><span>Cómo se resolvió <Req /></span>
+        <input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. Se descuenta en la próxima liquidación" /></label>
+      <button className="boton boton-chico" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Resolver aviso'}</button>
+      <button type="button" className="boton-cancelar" onClick={() => setAbierto(false)}>Cancelar</button>
+    </form>
+  );
+}
+
+/**
+ * Precio pactado de una boleta: lo ponen gerencia o el administrador, con moneda y motivo. Vale para los microlotes que
+ * se pagan al calibre declarado; uno reclasificado se paga con la tabla de precios. Vacío: se quita.
+ */
+export function FormularioPrecioPactado({ accion, boletaId, pactado, puede }: {
+  accion: Accion; boletaId: string; pactado: { precio_kg: number; moneda: Moneda; motivo: string } | null; puede: boolean;
+}) {
+  const [estado, enviar, pendiente] = useActionState(accion, null);
+  const formulario = useRef<HTMLFormElement>(null);
+  useErrorCampo(formulario, estado);
+  return (
+    <form ref={formulario} action={enviar} className="rp-columna">
+      <input type="hidden" name="boleta_id" value={boletaId} />
+      {estado && <div role={estado.ok ? 'status' : 'alert'} className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
+      <fieldset disabled={!puede} className="rp-fila">
+        <label className="rp-campo rp-corto"><span>Precio por kg</span>
+          <input name="precio_kg" inputMode="decimal" autoComplete="off" defaultValue={pactado ? numeroTexto(pactado.precio_kg) : ''} placeholder="Sin precio pactado" /></label>
+        <label className="rp-campo rp-corto"><span>Moneda</span>
+          <select name="moneda" defaultValue={pactado?.moneda ?? 'USD'}>{Object.entries(MONEDAS).map(([c, m]) => <option key={c} value={c}>{m.texto}</option>)}</select></label>
+        <label className="rp-campo rp-crece"><span>Motivo</span>
+          <input name="motivo" maxLength={300} placeholder="Obligatorio si cambia algo (al menos 5 letras)" /></label>
+        <button className="boton secundario boton-chico" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar'}</button>
+      </fieldset>
+    </form>
+  );
+}
+
 /** Reglas generales de la liquidación. */
-export function FormularioReglas({ accion, reglas, moneda, rubros, puede }: {
-  accion: Accion; reglas: ReglasLiquidacion; moneda: Moneda; rubros: { rubro: string; nombre: string }[]; puede: boolean;
+export function FormularioReglas({ accion, reglas, moneda, rubros, puede, maxDias }: {
+  accion: Accion; reglas: ReglasLiquidacion; moneda: Moneda; rubros: { rubro: string; nombre: string }[]; puede: boolean; maxDias: number;
 }) {
   const [estado, enviar, pendiente] = useActionState(accion, null);
   const formulario = useRef<HTMLFormElement>(null);
@@ -277,6 +356,8 @@ export function FormularioReglas({ accion, reglas, moneda, rubros, puede }: {
             </select></label>
           <label className="rp-campo rp-corto"><span>Moneda de las liquidaciones</span>
             <select name="liquidacion_moneda" defaultValue={moneda}>{Object.entries(MONEDAS).map(([c, m]) => <option key={c} value={c}>{m.texto}</option>)}</select></label>
+          <label className="rp-campo rp-corto"><span>Aviso si el tipo de cambio cargado tiene más de (días)</span>
+            <input name="tipo_cambio_max_dias" inputMode="numeric" defaultValue={String(maxDias)} /></label>
         </div>
         <label className="rp-campo rp-crece"><span>Motivo del cambio</span>
           <input name="motivo" maxLength={300} placeholder="Obligatorio si cambia algo (al menos 5 letras)" /></label>

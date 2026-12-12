@@ -327,7 +327,7 @@ select pg_temp.verificar((select conteo_rubro = 'granos_onza' from public.acopio
 --               24,4827… → 24,48 (bruto 34,48).
 --   ML-003002-3 C4 99,1 kg, conteo 84 = 80 × 1,05 → conforme (justo en el límite). 99,1 × 0,55 = 54,505 → 54,51.
 --   Total 550,00 + 397,60 + 50,69 + 24,48 + 54,51 = 1.077,28 USD; 1.296,1 kg; × 6,96 = 7.497,8688 → 7.497,87 Bs.
-\set datosM '{"moneda":"USD","tipo_cambio":"6.96"}'
+\set datosM '{"moneda":"USD","tipo_cambio":"6.96","tipo_cambio_motivo":"Tipo de cambio de prueba 435"}'
 select gen_random_uuid() as l1 \gset
 select pg_temp.como(:'pro');
 set role authenticated;
@@ -356,6 +356,8 @@ select public.preparar_liquidacion_acopio(:'datosM'::jsonb || jsonb_build_object
 reset role;
 select pg_temp.verificar((:'r1'::jsonb ->> 'numero')::int = 1 and (:'r1'::jsonb ->> 'total')::numeric = 1077.28, 'liquidación 1 preparada');
 select pg_temp.verificar((select estado = 'borrador' and moneda = 'USD' and tipo_cambio = 6.96 and tipo_cambio_fuente = 'manual' and total = 1077.28
+  and tipo_cambio_motivo = 'Tipo de cambio de prueba 435' and tipo_cambio_oficial = 6.96 and tipo_cambio_oficial_fecha = current_date
+  and tipo_cambio_fecha is null and tipo_cambio_aviso is null
   and total_kg = 1296.1 and total_otra_moneda = 7497.87 and preparado_por = :'pro' and calculado_por = :'pro' and observaciones = 'Campaña de prueba'
   and reglas ->> 'conteo_rubro' = 'granos_onza' and jsonb_array_length(reglas -> 'calibres') = 5 and fecha = current_date
   from public.liquidaciones_acopio where id = :'l1'), 'borrador con totales, tipo de cambio, reglas del momento y quién la preparó');
@@ -370,7 +372,7 @@ select pg_temp.como(:'pro');
 set role authenticated;
 select public.preparar_liquidacion_acopio(:'datosM'::jsonb || jsonb_build_object('id', :'l1', 'proveedor_id', :'maria', 'boletas', jsonb_build_array(:'ba', :'bb'),
   'observaciones', 'Campaña de prueba')) \g /dev/null
-select pg_temp.verificar(pg_temp.error_de(format($$select public.preparar_liquidacion_acopio(jsonb_build_object('proveedor_id', %L, 'boletas', jsonb_build_array(%L), 'tipo_cambio', 7))$$, :'maria', :'ba'))
+select pg_temp.verificar(pg_temp.error_de(format($$select public.preparar_liquidacion_acopio(jsonb_build_object('proveedor_id', %L, 'boletas', jsonb_build_array(%L), 'tipo_cambio', 7, 'tipo_cambio_motivo', 'Prueba 435'))$$, :'maria', :'ba'))
   = 'P0001 No se puede liquidar: ML-003001-1 ya está en la liquidación 1 (borrador). · ML-003001-2 ya está en la liquidación 1 (borrador).',
   'un microlote está en una sola liquidación');
 reset role;
@@ -416,7 +418,7 @@ reset role;
 select pg_temp.como(:'ger');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format($$select public.aprobar_liquidacion_acopio(%L)$$, :'l1'))
-  like '42501 Quien preparó o recalculó la liquidación no la aprueba%', 'quien recalculó no aprueba (separación de funciones)');
+  like '42501 Quien preparó, recalculó o envió a revisión la liquidación no la aprueba%', 'quien recalculó no aprueba (separación de funciones)');
 reset role;
 select pg_temp.como(:'ge2');
 set role authenticated;
@@ -427,6 +429,11 @@ select pg_temp.verificar((select estado = 'aprobada' and aprobado_por = :'ge2' a
 select pg_temp.verificar((select string_agg(evento || ':' || estado || coalesce(':' || motivo, ''), ',' order by id) from public.liquidaciones_acopio_eventos where liquidacion_id = :'l1')
   = 'preparada:borrador,recalculada:borrador,enviada:en_revision,devuelta:borrador:Cambió el descuento por daño menor,recalculada:borrador,enviada:en_revision,aprobada:aprobada',
   'la historia de la liquidación');
+select pg_temp.verificar((select detalle ->> 'sin_separacion' = 'false' and detalle ->> 'reglas_actualizadas' = 'false'
+    and (select string_agg(c ->> 'tipo' || ':' || (c ->> 'referencia'), ',' order by (c ->> 'id')::bigint) from jsonb_array_elements(detalle -> 'cambios_desde_preparacion') c)
+        = 'descuento:dano_menor,descuento:dano_menor'
+  from public.liquidaciones_acopio_eventos where liquidacion_id = :'l1' and evento = 'aprobada'),
+  'la aprobación guarda que hubo separación de funciones y los cambios de reglas hechos desde que se preparó');
 
 -- 13 · Aprobada: congelada.
 select pg_temp.como(:'ger');
@@ -501,6 +508,7 @@ select public.guardar_reglas_liquidacion_acopio('{"pendiente_bloquea":false,"mot
 select public.preparar_liquidacion_acopio(jsonb_build_object('proveedor_id', :'rosa', 'boletas', jsonb_build_array(:'bc'), 'moneda', 'BOB')) ->> 'id' as l2 \gset
 reset role;
 select pg_temp.verificar((select numero = 2 and moneda = 'BOB' and tipo_cambio = 6.96 and tipo_cambio_fuente = 'tipos_cambio' and total = 941.24
+  and tipo_cambio_fecha = current_date and tipo_cambio_motivo is null and tipo_cambio_aviso is null
   and total_kg = 149.4 and total_otra_moneda = 135.24 from public.liquidaciones_acopio where id = :'l2'),
   'liquidación 2 en bolivianos: 941,24 Bs por 149,4 kg (135,24 USD), con el tipo de cambio del día');
 select pg_temp.verificar((select string_agg(estado_microlote || ':' || reclasificacion || ':' || importe_bruto || ':' || importe, ',' order by orden)
@@ -515,6 +523,8 @@ select public.aprobar_liquidacion_acopio(:'l2') \g /dev/null
 reset role;
 select pg_temp.verificar((select estado = 'aprobada' and preparado_por = :'adm' and aprobado_por = :'adm' from public.liquidaciones_acopio where id = :'l2'),
   'el administrador aprueba aunque la haya preparado');
+select pg_temp.verificar((select detalle ->> 'sin_separacion' = 'true' from public.liquidaciones_acopio_eventos where liquidacion_id = :'l2' and evento = 'aprobada'),
+  'y su aprobación queda marcada sin separación de funciones');
 
 -- 16 · Reclasificación por distribución de la muestra (otro método configurable).
 select pg_temp.como(:'alm');
@@ -530,6 +540,11 @@ select public.guardar_reglas_liquidacion_acopio('{"reclasificacion_metodo":"dist
 --   C2 180,01 × 1,05 = 189,0105; C3 12 × 0,85 = 10,20; C4 8 × 0,55 = 4,40 → 203,6105 → 203,61.
 -- ML-003004-2 C3 99,99 kg al 100 %: 99,99 × 0,85 = 84,9915 → 84,99. Total 288,60.
 select public.previsualizar_liquidacion_acopio(:'datosM'::jsonb || jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bd'))) as pd \gset
+-- Un calibre peor sin límite cargado no se sabe si es mejor o peor: se paga como el declarado (nunca hacia arriba).
+--   Sin el límite del C4: C2 188,01 × 1,05 = 197,4105; C3 12 × 0,85 = 10,20 → 207,6105 → 207,61.
+select public.guardar_calibre_liquidacion_acopio(:'c4', '{"limite_conteo":"","motivo":"Prueba sin límite del C4"}') \g /dev/null
+select public.previsualizar_liquidacion_acopio(:'datosM'::jsonb || jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bd'))) as pd2 \gset
+select public.guardar_calibre_liquidacion_acopio(:'c4', '{"limite_conteo":80,"motivo":"Vuelve el límite del C4"}') \g /dev/null
 select public.guardar_reglas_liquidacion_acopio('{"reclasificacion_metodo":"ninguno","motivo":"Prueba sin reclasificar"}') \g /dev/null
 -- Sin reclasificar: 200,01 × 1,05 = 210,0105 → 210,01; total 295,00.
 select public.previsualizar_liquidacion_acopio(:'datosM'::jsonb || jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bd'))) as pn \gset
@@ -541,6 +556,9 @@ select pg_temp.verificar((:'pd'::jsonb ->> 'total')::numeric = 288.60
   and (select string_agg(t ->> 'codigo' || ':' || (t ->> 'kg'), ',') from jsonb_array_elements(pg_temp.linea(:'pd', 'ML-003004-1') -> 'tramos') t) = 'C2:180.01,C3:12.00,C4:8.00'
   and pg_temp.linea(:'pd', 'ML-003004-2') ->> 'reclasificacion' = 'conforme' and pg_temp.linea(:'pd', 'ML-003004-2') ->> 'importe' = '84.99',
   'por distribución: se reparte por calibre, nunca hacia arriba; 288,60 USD');
+select pg_temp.verificar(pg_temp.linea(:'pd2', 'ML-003004-1') ->> 'importe' = '207.61'
+  and (select string_agg(t ->> 'codigo' || ':' || (t ->> 'kg'), ',') from jsonb_array_elements(pg_temp.linea(:'pd2', 'ML-003004-1') -> 'tramos') t) = 'C2:188.01,C3:12.00',
+  'por distribución, la parte de un calibre no exento sin límite se paga como el declarado');
 select pg_temp.verificar((:'pn'::jsonb ->> 'total')::numeric = 295.00 and pg_temp.linea(:'pn', 'ML-003004-1') ->> 'reclasificacion' = 'sin_regla',
   'sin reclasificar: se paga el calibre declarado');
 
@@ -553,11 +571,184 @@ reset role;
 select pg_temp.verificar((select numero = 3 and estado = 'anulada' and estado_al_anular = 'borrador' from public.liquidaciones_acopio where id = :'l3')
   and (select siguiente_liquidacion from public.acopio_configuracion) = 4, 'la anulada en borrador conserva su número');
 
+-- 17b · Tipo de cambio: uno escrito a mano pide motivo y guarda el oficial al lado (aunque sea igual al del día); el de
+-- la tabla guarda su fecha y avisa si es viejo (más de tipo_cambio_max_dias días, 7 por omisión).
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.preparar_liquidacion_acopio(jsonb_build_object('proveedor_id', %L, 'boletas', jsonb_build_array(%L), 'tipo_cambio', '6.96'))$$, :'maria', :'bd'))
+  = 'P0001 Escriba por qué se usa un tipo de cambio escrito a mano (al menos 5 letras), por ejemplo «Tipo de cambio pactado con el productor».',
+  'un tipo de cambio escrito a mano pide motivo');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.preparar_liquidacion_acopio(jsonb_build_object('proveedor_id', %L, 'boletas', jsonb_build_array(%L), 'tipo_cambio_fuente', 'manual', 'tipo_cambio_motivo', 'Prueba 435'))$$, :'maria', :'bd'))
+  = 'P0001 Escriba el tipo de cambio de esta liquidación (bolivianos por dólar).', 'manual sin número: se pide el número');
+select public.previsualizar_liquidacion_acopio(jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bd'), 'tipo_cambio_fuente', 'tipos_cambio', 'tipo_cambio', '7.5')) as ptc \gset
+select pg_temp.verificar((:'ptc'::jsonb ->> 'tipo_cambio')::numeric = 6.96 and :'ptc'::jsonb ->> 'tipo_cambio_fuente' = 'tipos_cambio'
+  and (:'ptc'::jsonb ->> 'tipo_cambio_fecha')::date = current_date and :'ptc'::jsonb -> 'tipo_cambio_aviso' = 'null',
+  'con la fuente «del día» vale el de la tabla (con su fecha), aunque llegue un número escrito');
+select public.previsualizar_liquidacion_acopio(jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bd'), 'tipo_cambio_fuente', 'manual', 'tipo_cambio', '6.96')) as ptc \gset
+select pg_temp.verificar(:'ptc'::jsonb ->> 'tipo_cambio_fuente' = 'manual' and (:'ptc'::jsonb ->> 'tipo_cambio_oficial')::numeric = 6.96,
+  'uno escrito a mano igual al del día sigue siendo manual (con el oficial al lado)');
+reset role;
+begin;
+-- Un tipo de cambio de hace 10 días: aviso con 7 días; sin aviso si gerencia sube el máximo a 15 (se deshace al final).
+delete from public.tipos_cambio where fecha > current_date - 10;
+insert into public.tipos_cambio (fecha, bs_por_usd) values (current_date - 10, 6.95) on conflict (fecha) do update set bs_por_usd = excluded.bs_por_usd;
+select pg_temp.como(:'pro');
+set role authenticated;
+select public.previsualizar_liquidacion_acopio(jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bd'))) as ptc \gset
+reset role;
+select pg_temp.verificar((:'ptc'::jsonb ->> 'tipo_cambio')::numeric = 6.95
+  and :'ptc'::jsonb ->> 'tipo_cambio_aviso' = 'El tipo de cambio cargado es del ' || to_char(current_date - 10, 'DD/MM/YYYY') || ' (10 días antes de la liquidación; más de 7 sin actualizar).',
+  'un tipo de cambio de la tabla con más de 7 días lleva aviso');
+select pg_temp.como(:'ger');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_reglas_liquidacion_acopio('{"tipo_cambio_max_dias":0,"motivo":"Prueba 435"}')$$)
+  = 'P0001 Los días que puede tener el tipo de cambio sin aviso van de 1 a 90.', 'el máximo de días va de 1 a 90');
+select public.guardar_reglas_liquidacion_acopio('{"tipo_cambio_max_dias":15,"motivo":"Se actualiza cada quincena"}') \g /dev/null
+select public.previsualizar_liquidacion_acopio(jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bd'))) as ptc \gset
+reset role;
+select pg_temp.verificar(:'ptc'::jsonb -> 'tipo_cambio_aviso' = 'null', 'con un máximo de 15 días, sin aviso');
+rollback;
+
+-- 17c · Precio pactado de una boleta: gerencia o el administrador, con motivo; vale solo para lo que se paga al calibre
+-- declarado (una línea reclasificada se paga con la tabla de precios).
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_precio_pactado_acopio(%L, '{"precio_kg":1.5,"moneda":"USD","motivo":"Prueba 435"}')$$, :'ba'))
+  like '42501 El precio pactado de una boleta lo ponen gerencia o el administrador.%', 'producción no pone precio pactado');
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_precio_pactado_acopio(%L, '{"precio_kg":1.5,"moneda":"USD"}')$$, :'ba'))
+  like 'P0001 Escriba el motivo del precio pactado%', 'el precio pactado pide motivo');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_precio_pactado_acopio(%L, '{"precio_kg":1.5,"moneda":"EUR","motivo":"Prueba 435"}')$$, :'ba'))
+  = 'P0001 Elija la moneda del precio pactado (USD o BOB).', 'en USD o BOB');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_precio_pactado_acopio(%L, '{"precio_kg":1.5,"moneda":"USD","motivo":"Prueba 435"}')$$, :'bc'))
+  = 'P0001 La boleta 3003 está en la liquidación aprobada 2: su precio pactado ya no cambia (se anula la liquidación y se rehace).',
+  'una boleta ya liquidada y aprobada no cambia su precio pactado');
+select pg_temp.verificar(public.guardar_precio_pactado_acopio(:'ba', '{"precio_kg":"1.50","moneda":"USD","motivo":"Precio acordado con María"}'), 'gerencia pacta 1,50 USD/kg');
+select pg_temp.verificar(not public.guardar_precio_pactado_acopio(:'ba', '{"precio_kg":1.5,"moneda":"USD"}'), 'sin cambios no pide motivo');
+-- ML-003001-1 C1 conforme, sin descuentos: 500 × 1,50 = 750,00. ML-003001-2 baja a C3: tabla, 397,60. Total 1.147,60.
+select public.previsualizar_liquidacion_acopio(:'datosM'::jsonb || jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'ba'))) as ppa \gset
+select pg_temp.verificar(public.guardar_precio_pactado_acopio(:'ba', '{"precio_kg":"","motivo":"Se paga con la tabla de precios"}'), 'gerencia quita el precio pactado');
+reset role;
+select pg_temp.verificar((:'ppa'::jsonb ->> 'total')::numeric = 1147.60
+  and (pg_temp.linea(:'ppa', 'ML-003001-1') ->> 'importe')::numeric = 750.00
+  and pg_temp.linea(:'ppa', 'ML-003001-1') -> 'tramos' -> 0 @> '{"pactado":true,"precio_kg":1.5,"moneda":"USD","precio_id":null}'
+  and pg_temp.linea(:'ppa', 'ML-003001-1') -> 'precio_ids' = '[]'
+  and pg_temp.linea(:'ppa', 'ML-003001-1') -> 'notas' ->> 0 = 'Precio pactado de la boleta: 1,5 USD/kg.'
+  and (pg_temp.linea(:'ppa', 'ML-003001-2') ->> 'importe')::numeric = 397.60 and pg_temp.linea(:'ppa', 'ML-003001-2') -> 'tramos' -> 0 ->> 'precio_id' = :'p_c3'
+  and pg_temp.linea(:'ppa', 'ML-003001-2') -> 'notas' ->> 0 = 'La boleta tiene precio pactado, pero este microlote se reclasificó: se paga con la tabla de precios.',
+  'el precio pactado se paga en la línea conforme; la reclasificada se paga con la tabla');
+select pg_temp.verificar((select count(*) from public.acopio_precios_pactados) = 0
+  and (select string_agg(coalesce((despues ->> 'precio_kg')::numeric::float8::text, '-'), ',' order by id) from public.acopio_liquidacion_cambios where tipo = 'precio_pactado') = '1.5,-',
+  'el precio pactado y su retiro quedan en la historia');
+
+-- 17d · Separación de funciones y avisos: liquidación 4 (boleta 3004, método por conteo).
+--   ML-003004-1 C2 200,01 kg, conteo 50 → conforme: 210,0105 → 210,01. ML-003004-2 C3 99,99 kg: 84,99. Total 295,00.
+select pg_temp.como(:'pro');
+set role authenticated;
+select public.preparar_liquidacion_acopio(:'datosM'::jsonb || jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bd'))) ->> 'id' as l4 \gset
+reset role;
+select pg_temp.como(:'ge2');
+set role authenticated;
+select public.enviar_liquidacion_acopio(:'l4') \g /dev/null
+select pg_temp.verificar(pg_temp.error_de(format($$select public.aprobar_liquidacion_acopio(%L)$$, :'l4'))
+  like '42501 Quien preparó, recalculó o envió a revisión la liquidación no la aprueba%', 'quien la envió a revisión no la aprueba');
+reset role;
+-- En revisión, gerencia rechaza un microlote: el laboratorio no se bloquea, la liquidación queda con un aviso.
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.decidir_microlote_acopio(:'m10', 'rechazar', 'Hongos visibles en la pila') \g /dev/null
+select pg_temp.verificar(pg_temp.error_de(format($$select public.aprobar_liquidacion_acopio(%L)$$, :'l4'))
+  = 'P0001 La liquidación 4 tiene avisos sin resolver (Microlote ML-003004-2 cambió a rechazado después de enviar a revisión.): devuélvala a borrador y recalcúlela, o gerencia resuelve el aviso con motivo.',
+  'con un aviso sin resolver no se aprueba');
+reset role;
+select pg_temp.verificar((select estado = 'rechazado' from public.microlotes_acopio where id = :'m10')
+  and (select count(*) = 1 and bool_and(estado_liquidacion = 'en_revision' and estado_liquidado = 'liberado' and estado_nuevo = 'rechazado' and resuelta_en is null)
+       from public.liquidaciones_acopio_alertas where liquidacion_id = :'l4')
+  and exists (select 1 from public.liquidaciones_acopio_eventos where liquidacion_id = :'l4' and evento = 'alerta'
+              and motivo = 'Microlote ML-003004-2 cambió a rechazado después de enviar a revisión.'),
+  'el rechazo se registró y la liquidación tiene su aviso (y en la historia)');
+-- Se devuelve y se recalcula (el aviso queda resuelto): ML-003004-2 rechazado sale en 0. Total 210,01.
+select pg_temp.como(:'pro');
+set role authenticated;
+select public.devolver_liquidacion_acopio(:'l4', 'Rechazaron un microlote') \g /dev/null
+select public.preparar_liquidacion_acopio(:'datosM'::jsonb || jsonb_build_object('id', :'l4', 'proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bd'))) \g /dev/null
+select public.enviar_liquidacion_acopio(:'l4') \g /dev/null
+reset role;
+select pg_temp.verificar((select total = 210.01 from public.liquidaciones_acopio where id = :'l4')
+  and not exists (select 1 from public.liquidaciones_acopio_alertas where liquidacion_id = :'l4' and resuelta_en is null)
+  and (select resuelta_motivo like 'Recalculada en borrador%' from public.liquidaciones_acopio_alertas where liquidacion_id = :'l4'),
+  'recalculada en borrador: el aviso queda resuelto y el rechazado sale en 0');
+-- Bloqueos al aprobar (prueba secuencial: la concurrencia la garantiza el choque de bloqueos). Dentro de la misma
+-- transacción, después de aprobar, la sesión tiene SHARE sobre acopio_precios (choca con el SHARE ROW EXCLUSIVE de
+-- guardar_precio_acopio y cerrar_precio_acopio, que esperan a que la aprobación termine y entonces ven el precio ya
+-- usado), sobre los precios pactados y sobre los límites de calibre. Las filas de configuración, descuentos, boletas
+-- y microlotes van FOR SHARE (no se ven en pg_locks: viven en la fila).
+begin;
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.aprobar_liquidacion_acopio(:'l4') \g /dev/null
+reset role;
+select pg_temp.verificar((select count(*) from pg_locks where pid = pg_backend_pid() and granted and mode = 'ShareLock' and locktype = 'relation'
+    and relation in ('public.acopio_precios'::regclass, 'public.acopio_precios_pactados'::regclass, 'public.acopio_calibres_liquidacion'::regclass)) = 3,
+  'aprobar bloquea precios, precios pactados y límites de calibre mientras recalcula');
+commit;
+select pg_temp.verificar((select estado = 'aprobada' and aprobado_por = :'ger' and enviado_por = :'pro' from public.liquidaciones_acopio where id = :'l4')
+  and (select detalle ->> 'sin_separacion' = 'false' from public.liquidaciones_acopio_eventos where liquidacion_id = :'l4' and evento = 'aprobada'),
+  'otra persona de gerencia la aprueba');
+-- Después de aprobar: gerencia rechaza el otro microlote (se puede) y queda el aviso «… después de aprobar».
+select pg_temp.como(:'ge2');
+set role authenticated;
+select public.decidir_microlote_acopio(:'m9', 'rechazar', 'Aflatoxina en la contramuestra') \g /dev/null
+reset role;
+select pg_temp.verificar((select estado = 'aprobada' and total = 210.01 from public.liquidaciones_acopio where id = :'l4')
+  and (select texto = 'Microlote ML-003004-1 cambió a rechazado después de aprobar.' and estado_liquidacion = 'aprobada'
+       from public.liquidaciones_acopio_alertas where liquidacion_id = :'l4' and resuelta_en is null),
+  'aprobada: el rechazo posterior no la cambia, pero queda el aviso');
+select id as alerta from public.liquidaciones_acopio_alertas where liquidacion_id = :'l4' and resuelta_en is null \gset
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.resolver_alerta_liquidacion_acopio(%s, 'Prueba 435')$$, :'alerta'))
+  like '42501 Los avisos de una liquidación los resuelven gerencia o el administrador.%', 'producción no resuelve avisos');
+reset role;
+select pg_temp.como(:'ge2');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.resolver_alerta_liquidacion_acopio(%s, '')$$, :'alerta'))
+  like 'P0001 Escriba cómo se resolvió el aviso%', 'resolver pide motivo');
+select public.resolver_alerta_liquidacion_acopio(:'alerta', 'Se descuenta en la próxima liquidación') \g /dev/null
+select pg_temp.verificar(pg_temp.error_de(format($$select public.resolver_alerta_liquidacion_acopio(%s, 'Otra vez')$$, :'alerta'))
+  = 'P0001 El aviso ya está resuelto.', 'no se resuelve dos veces');
+reset role;
+select pg_temp.verificar((select resuelta_por = :'ge2' and resuelta_motivo = 'Se descuenta en la próxima liquidación' from public.liquidaciones_acopio_alertas where id = :'alerta')
+  and exists (select 1 from public.liquidaciones_acopio_eventos where liquidacion_id = :'l4' and evento = 'alerta_resuelta' and estado = 'aprobada'),
+  'aviso resuelto con motivo, en la historia');
+
+-- 17e · Un resultado de laboratorio tardío en una liquidación aprobada (Rosa, liquidación 2): no se bloquea, avisa.
+select pg_temp.como(:'alm');
+set role authenticated;
+-- ML-003003-3 se liquidó pendiente de laboratorio: su resultado (5 ppb ≤ 10) lo libera.
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'m8', 'ppb', 5, 'metodo', 'HPLC')) \g /dev/null
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+-- ML-003003-1 (liberado, sin destino): el cambio de destino no cambia su estado (sin aviso); un resultado después, sí.
+select public.decidir_microlote_acopio(:'m6', 'cambiar_destino', 'Va a la línea de exportación', :'d435') \g /dev/null
+reset role;
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'m6', 'ppb', 4, 'metodo', 'Tira rápida')) \g /dev/null
+reset role;
+select pg_temp.verificar((select string_agg(texto, ' | ' order by id) from public.liquidaciones_acopio_alertas where liquidacion_id = :'l2')
+  = 'Microlote ML-003003-3 cambió a liberado después de aprobar. | Microlote ML-003003-1 recibió un resultado de laboratorio (4 ppb, dentro del límite) después de aprobar; sigue liberado.',
+  'resultados de laboratorio tardíos: avisos en la liquidación aprobada (el laboratorio sigue su curso)');
+
 -- 18 · Lo que ven los demás perfiles.
 select pg_temp.como(:'alm');
 set role authenticated;
 select pg_temp.verificar((select count(*) from public.liquidaciones_acopio) = 0 and (select count(*) from public.acopio_precios) = 0
-  and (select count(*) from public.lineas_liquidacion_acopio) = 0, 'almacén no ve precios ni liquidaciones');
+  and (select count(*) from public.lineas_liquidacion_acopio) = 0 and (select count(*) from public.acopio_precios_pactados) = 0
+  and (select count(*) from public.liquidaciones_acopio_alertas) = 0, 'almacén no ve precios, precios pactados, liquidaciones ni avisos');
 reset role;
 select pg_temp.como(:'tes');
 set role authenticated;
@@ -570,7 +761,8 @@ select pg_temp.verificar((select count(*) from public.liquidaciones_acopio_event
 reset role;
 select pg_temp.como(:'pro');
 set role authenticated;
-select pg_temp.verificar((select count(*) from public.liquidaciones_acopio) = 3 and (select count(*) from public.acopio_precios) = 6, 'producción ve las liquidaciones y los precios');
+select pg_temp.verificar((select count(*) from public.liquidaciones_acopio) = 4 and (select count(*) from public.acopio_precios) = 6
+  and (select count(*) from public.liquidaciones_acopio_alertas) = 4, 'producción ve las liquidaciones, los precios y los avisos');
 reset role;
 
 -- 19 · Apagado otra vez: todo inerte y los datos se conservan.
@@ -584,4 +776,4 @@ select pg_temp.verificar((select count(*) from public.liquidaciones_acopio) = 0 
 select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_liquidacion_acopio(%L, 'Prueba apagado')$$, :'l2'))
   like '42501 El acopio no está activo%', 'apagado: no se anula');
 reset role;
-select pg_temp.verificar((select count(*) from public.liquidaciones_acopio) = 3 and (select count(*) from public.acopio_precios) = 6, 'apagado: los datos se conservan');
+select pg_temp.verificar((select count(*) from public.liquidaciones_acopio) = 4 and (select count(*) from public.acopio_precios) = 6, 'apagado: los datos se conservan');

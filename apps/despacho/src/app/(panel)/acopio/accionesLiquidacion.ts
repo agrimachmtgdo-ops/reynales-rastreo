@@ -53,12 +53,21 @@ export async function prepararLiquidacion(_: Resultado | null, f: FormData): Pro
   if (!proveedor) return falta('proveedor_id', 'Elija el productor.');
   const boletas = f.getAll('boletas').filter((x): x is string => typeof x === 'string' && x !== '');
   if (boletas.length === 0) return { ok: false, mensaje: 'Elija al menos una boleta.' };
-  const tc = decimal(texto(f, 'tipo_cambio'));
-  if (Number.isNaN(tc)) return falta('tipo_cambio', 'El tipo de cambio debe ser un número (bolivianos por dólar).');
+  // La fuente se elige a la vista: «del día» (tipos de cambio) o «escrito a mano», que pide número y motivo. Así un
+  // tipo escrito igual al del día sigue siendo manual (con su motivo) y no pasa a «del día» sin avisar.
+  const fuente = texto(f, 'tipo_cambio_fuente') === 'manual' ? 'manual' : 'tipos_cambio';
+  const tc = fuente === 'manual' ? decimal(texto(f, 'tipo_cambio')) : null;
+  if (fuente === 'manual') {
+    if (tc === null) return falta('tipo_cambio', 'Escriba el tipo de cambio de esta liquidación (bolivianos por dólar).');
+    if (Number.isNaN(tc)) return falta('tipo_cambio', 'El tipo de cambio debe ser un número (bolivianos por dólar).');
+    const motivo = texto(f, 'tipo_cambio_motivo');
+    if (!motivo || motivo.length < 5) return falta('tipo_cambio_motivo', 'Escriba por qué se usa un tipo de cambio escrito a mano (al menos 5 letras).');
+  }
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('preparar_liquidacion_acopio', {
     p_datos: {
-      id: texto(f, 'id'), proveedor_id: proveedor, boletas, moneda: texto(f, 'moneda'), tipo_cambio: tc, observaciones: texto(f, 'observaciones'),
+      id: texto(f, 'id'), proveedor_id: proveedor, boletas, moneda: texto(f, 'moneda'), tipo_cambio_fuente: fuente, tipo_cambio: tc,
+      tipo_cambio_motivo: fuente === 'manual' ? texto(f, 'tipo_cambio_motivo') : null, observaciones: texto(f, 'observaciones'),
     },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
@@ -85,6 +94,36 @@ export async function cambiarEstadoLiquidacion(_: Resultado | null, f: FormData)
   rutasLiquidacion(id);
   revalidatePath('/acopio/microlotes');
   redirect(`/acopio/liquidaciones/${id}?ok=${paso}`);
+}
+
+/** Resolver un aviso de una liquidación (un microlote cambió después de enviarla o aprobarla), con motivo. */
+export async function resolverAlerta(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const id = texto(f, 'id');
+  const alerta = Number(texto(f, 'alerta'));
+  if (!id || !Number.isInteger(alerta)) return { ok: false, mensaje: 'Falta el aviso. Recargue la página.' };
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return falta('motivo', 'Escriba cómo se resolvió el aviso (al menos 5 letras).');
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('resolver_alerta_liquidacion_acopio', { p_alerta: alerta, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  rutasLiquidacion(id);
+  return { ok: true, mensaje: 'Aviso resuelto.' };
+}
+
+/** Precio pactado de una boleta (gerencia o el administrador, con motivo). Vacío: se quita. */
+export async function guardarPrecioPactado(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const boleta = texto(f, 'boleta_id');
+  if (!boleta) return { ok: false, mensaje: 'Falta la boleta. Recargue la página.' };
+  const precio = decimal(texto(f, 'precio_kg'));
+  if (Number.isNaN(precio)) return falta('precio_kg', 'El precio pactado debe ser un número (por kg).');
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('guardar_precio_pactado_acopio', {
+    p_boleta: boleta, p_datos: { precio_kg: precio ?? '', moneda: texto(f, 'moneda'), motivo: texto(f, 'motivo') },
+  });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath(`/acopio/${boleta}`);
+  rutasPrecios();
+  return { ok: true, mensaje: !data ? 'No había cambios.' : precio === null ? 'Precio pactado quitado.' : 'Precio pactado guardado.' };
 }
 
 // ---------------------------------------------------------------------------
@@ -131,6 +170,7 @@ export async function guardarReglasLiquidacion(_: Resultado | null, f: FormData)
     p_datos: {
       reclasificacion_metodo: texto(f, 'reclasificacion_metodo'), reclasificacion_tolerancia_pct: tol, conteo_rubro: texto(f, 'conteo_rubro') ?? '',
       pendiente_bloquea: texto(f, 'pendiente_bloquea') === 'true', liquidacion_moneda: texto(f, 'liquidacion_moneda'), motivo: texto(f, 'motivo'),
+      ...(texto(f, 'tipo_cambio_max_dias') != null ? { tipo_cambio_max_dias: texto(f, 'tipo_cambio_max_dias') } : {}),
     },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };

@@ -11,7 +11,7 @@ import { CabeceraAcopio, contextoAcopio, SinAcopio, SinLiquidacion } from '../co
 
 export const dynamic = 'force-dynamic';
 
-const TIPOS: Record<string, string> = { reglas: 'Reglas', descuento: 'Descuento', calibre: 'Límite de calibre', precio: 'Precio' };
+const TIPOS: Record<string, string> = { reglas: 'Reglas', descuento: 'Descuento', calibre: 'Límite de calibre', precio: 'Precio', precio_pactado: 'Precio pactado de boleta' };
 const resumen = (v: Record<string, unknown> | null) => (v ? Object.entries(v).filter(([, x]) => x !== null && typeof x !== 'object')
   .map(([k, x]) => `${k.replace(/_/g, ' ')}: ${String(x)}`).join(' · ') : '—');
 
@@ -90,13 +90,14 @@ export default async function PaginaPrecios() {
         </div>
       </div>
 
-      <FormularioReglas accion={guardarReglasLiquidacion} reglas={config.reglas} moneda={config.moneda} rubros={config.rubros} puede={puede} />
+      <FormularioReglas accion={guardarReglasLiquidacion} reglas={config.reglas} moneda={config.moneda} rubros={config.rubros} puede={puede}
+        maxDias={config.tipoCambioMaxDias} />
 
       {config.reglas.metodo === 'conteo' && config.clases.length > 0 && (
         <div className="rp-tarjeta rp-seccion">
           <div className="rp-seccion-titulo"><strong>Límites por calibre</strong>
             <small>Máximo de granos por onza de cada calibre (más la tolerancia). Si la muestra lo pasa, el microlote se paga al primer calibre que lo cumple; si no cumple ninguno, al peor. Exento: se paga como se declaró (por ejemplo, Partido).</small></div>
-          {config.reglas.calibres.map((c) => <FormularioCalibre key={c.clase_id} accion={guardarCalibreLiquidacion} calibre={c} puede={puede} />)}
+          {config.reglas.calibres.filter((c) => c.activo !== false).map((c) => <FormularioCalibre key={c.clase_id} accion={guardarCalibreLiquidacion} calibre={c} puede={puede} />)}
         </div>
       )}
 

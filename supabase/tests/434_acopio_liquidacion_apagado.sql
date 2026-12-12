@@ -30,8 +30,8 @@ update public.usuarios set activo = true, perfiles = '{produccion}' where id = :
 -- 1 · Apagado y reglas neutras.
 select pg_temp.verificar(not public.acopio_activo(), 'el módulo «acopio» sigue apagado');
 select pg_temp.verificar((select reclasificacion_metodo = 'conteo' and reclasificacion_tolerancia_pct = 5 and conteo_rubro is null and pendiente_bloquea
-  and liquidacion_moneda = 'USD' and siguiente_liquidacion = 1 from public.acopio_configuracion),
-  'reglas por omisión: reclasificación por conteo con 5 % de tolerancia pero sin rubro de conteo (no reclasifica), pendiente bloquea');
+  and liquidacion_moneda = 'USD' and siguiente_liquidacion = 1 and tipo_cambio_max_dias = 7 from public.acopio_configuracion),
+  'reglas por omisión: reclasificación por conteo con 5 % de tolerancia pero sin rubro de conteo (no reclasifica), pendiente bloquea, tipo de cambio con aviso pasados 7 días');
 select pg_temp.verificar((select count(*) from public.acopio_precios) = 0 and (select count(*) from public.acopio_calibres_liquidacion) = 0,
   'no viene ningún precio ni límite de calibre');
 select pg_temp.verificar((select string_agg(regla || ':' || activo || ':' || coalesce(umbral::text, '-') || ':' || coalesce(monto_kg::text, '-'), ',' order by orden)
@@ -47,12 +47,15 @@ values (99434, current_date, :'prov', :'mani', 2, 100, 0.2, 0.2, 0.4) returning 
 insert into public.microlotes_acopio (codigo, boleta_id, numero, proveedor_id, kg, estado, requiere_laboratorio)
 values ('ML-099434-1', :'bol', 1, :'prov', 99.6, 'liberado', false) returning id as ml \gset
 insert into public.acopio_precios (producto_id, moneda, precio_kg, vigente_desde, motivo) values (:'mani', 'USD', 1, current_date, 'Prueba 434') returning id as precio \gset
-insert into public.liquidaciones_acopio (numero, proveedor_id, fecha, estado, moneda, tipo_cambio, tipo_cambio_fuente, total)
-values (99434, :'prov', current_date, 'borrador', 'USD', 6.96, 'manual', 99.6) returning id as liq \gset
+insert into public.liquidaciones_acopio (numero, proveedor_id, fecha, estado, moneda, tipo_cambio, tipo_cambio_fuente, tipo_cambio_motivo, total)
+values (99434, :'prov', current_date, 'borrador', 'USD', 6.96, 'manual', 'Prueba 434', 99.6) returning id as liq \gset
 insert into public.lineas_liquidacion_acopio (liquidacion_id, orden, microlote_id, boleta_id, kg, estado_microlote, reclasificacion, importe_bruto, importe, calculo)
 values (:'liq', 1, :'ml', :'bol', 99.6, 'liberado', 'sin_regla', 99.6, 99.6, '{}');
 insert into public.liquidaciones_acopio_eventos (liquidacion_id, evento, estado) values (:'liq', 'preparada', 'borrador');
 insert into public.acopio_liquidacion_cambios (tipo, despues, motivo) values ('reglas', '{}', 'Prueba 434');
+insert into public.liquidaciones_acopio_alertas (liquidacion_id, microlote_id, evento_microlote, estado_liquidado, estado_nuevo, estado_liquidacion, texto)
+values (:'liq', :'ml', 'rechazado', 'liberado', 'rechazado', 'aprobada', 'Prueba 434') returning id as alerta \gset
+insert into public.acopio_precios_pactados (boleta_id, precio_kg, moneda, motivo) values (:'bol', 1.5, 'USD', 'Prueba 434');
 
 select pg_temp.como(:'adm');
 set role authenticated;
@@ -61,6 +64,8 @@ select pg_temp.verificar((select count(*) from public.liquidaciones_acopio) = 0 
   and (select count(*) from public.liquidaciones_acopio_eventos) = 0, 'ni liquidaciones, ni sus líneas, ni su historia');
 select pg_temp.verificar((select count(*) from public.acopio_descuentos) = 0 and (select count(*) from public.acopio_calibres_liquidacion) = 0
   and (select count(*) from public.acopio_liquidacion_cambios) = 0, 'ni las reglas, ni los límites de calibre, ni la historia de cambios');
+select pg_temp.verificar((select count(*) from public.liquidaciones_acopio_alertas) = 0 and (select count(*) from public.acopio_precios_pactados) = 0,
+  'ni los avisos de las liquidaciones, ni los precios pactados de las boletas');
 select pg_temp.verificar(pg_temp.error_de(format($$update public.liquidaciones_acopio set total = 1 where id = %L$$, :'liq')) like '42501%'
   and pg_temp.error_de($$delete from public.acopio_precios$$) like '42501%'
   and pg_temp.error_de($$update public.acopio_descuentos set activo = false$$) like '42501%',
@@ -86,6 +91,9 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.enviar_liquidac
   and pg_temp.error_de(format($$select public.aprobar_liquidacion_acopio(%L)$$, :'liq')) like '42501 El acopio no está activo%'
   and pg_temp.error_de(format($$select public.anular_liquidacion_acopio(%L, 'Prueba 434')$$, :'liq')) like '42501 El acopio no está activo%',
   'enviar, devolver, aprobar y anular se niegan');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.resolver_alerta_liquidacion_acopio(%s, 'Prueba 434')$$, :'alerta')) like '42501 El acopio no está activo%'
+  and pg_temp.error_de(format($$select public.guardar_precio_pactado_acopio(%L, '{"precio_kg":2,"moneda":"USD","motivo":"Prueba 434"}')$$, :'bol')) like '42501 El acopio no está activo%',
+  'resolver un aviso y poner un precio pactado se niegan');
 reset role;
 select pg_temp.verificar((select estado = 'borrador' and total = 99.6 from public.liquidaciones_acopio where id = :'liq')
   and (select vigente_hasta is null from public.acopio_precios where id = :'precio'), 'la liquidación y el precio no se tocaron');
@@ -96,6 +104,8 @@ select pg_temp.verificar(pg_temp.error_de('select count(*) from public.acopio_pr
 select pg_temp.verificar(pg_temp.error_de('select count(*) from public.liquidaciones_acopio') like '42501%', 'anon no lee liquidaciones');
 select pg_temp.verificar(pg_temp.error_de('select count(*) from public.lineas_liquidacion_acopio') like '42501%', 'anon no lee líneas');
 select pg_temp.verificar(pg_temp.error_de('select count(*) from public.acopio_descuentos') like '42501%', 'anon no lee descuentos');
+select pg_temp.verificar(pg_temp.error_de('select count(*) from public.acopio_precios_pactados') like '42501%'
+  and pg_temp.error_de('select count(*) from public.liquidaciones_acopio_alertas') like '42501%', 'anon no lee precios pactados ni avisos');
 select pg_temp.verificar(pg_temp.error_de($$select public.preparar_liquidacion_acopio('{}')$$) like '42501%', 'anon no prepara liquidaciones');
 select pg_temp.verificar(pg_temp.error_de($$select public.acopio_ve_liquidacion()$$) like '42501%', 'anon no ejecuta ni la pregunta de permisos');
 reset role;
@@ -113,11 +123,16 @@ select pg_temp.verificar(pg_temp.error_de(format($$update public.liquidaciones_a
   like '23514 %liquidaciones_acopio_anulada%', 'una liquidación anulada lleva cuándo y motivo');
 select pg_temp.verificar(pg_temp.error_de($$update public.acopio_descuentos set activo = true where regla = 'dano_menor'$$)
   like '23514 %acopio_descuentos_completo%', 'un descuento prendido tiene rubro, umbral y monto');
+select pg_temp.verificar(pg_temp.error_de(format($$update public.liquidaciones_acopio set tipo_cambio_motivo = null where id = %L$$, :'liq'))
+  like '23514 %liquidaciones_acopio_tipo_cambio%', 'un tipo de cambio escrito a mano lleva motivo');
+select pg_temp.verificar(pg_temp.error_de(format($$update public.liquidaciones_acopio set tipo_cambio_fuente = 'tipos_cambio', tipo_cambio_motivo = null where id = %L$$, :'liq'))
+  like '23514 %liquidaciones_acopio_tipo_cambio%', 'uno de la tabla de tipos de cambio lleva su fecha');
 
 -- Limpieza: lo puesto a mano se quita (la prueba 435 trabaja con el módulo prendido).
 delete from public.liquidaciones_acopio where id = :'liq';
 delete from public.acopio_liquidacion_cambios;
 delete from public.acopio_precios where id = :'precio';
+delete from public.acopio_precios_pactados where boleta_id = :'bol';
 delete from public.microlotes_acopio where id = :'ml';
 delete from public.boletas_acopio where id = :'bol';
 delete from public.proveedores where id = :'prov';

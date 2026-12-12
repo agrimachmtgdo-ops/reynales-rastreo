@@ -42,7 +42,7 @@ export const precios: PrecioCompra[] = [
 
 const CLASE: Record<string, string> = { c1: 'C1', c2: 'C2', c3: 'C3', c4: 'C4', cp: 'PARTIDO' };
 type Muestra = { dm?: number; dn?: number; ic?: number; granos: number; calibres?: [string, number][] };
-function ml(codigo: string, boleta: number, kg: number, clase: string, estado: string, q: Muestra): MicroloteLiquidar {
+export function ml(codigo: string, boleta: number, kg: number, clase: string, estado: string, q: Muestra): MicroloteLiquidar {
   return {
     id: codigo, codigo, kg, estado, clase_id: clase, clase: CLASE[clase], boleta_id: `b${boleta}`, boleta_numero: boleta, fecha: HOY,
     calidad: {
@@ -121,10 +121,10 @@ export const casos: Caso[] = [
     moneda: 'USD', tipoCambio: 6.96, reglas: { metodo: 'distribucion' },
     boletas: [
       { id: 'b3004', numero: 3004, neto_kg: 300, microlotes: [
-        // C2 200,01 kg; muestra C1 10 %, C2 80 %, C3 6 %, C4 4 %: el C2 es 80 % < 95 % → se reparte.
-        // C1 20,001 → 20,00 kg (mejor que el declarado: se paga como C2); C2 160,008 → 160,01; C3 12,0006 → 12,00;
-        // C4 lleva lo que queda, 8,00. C2 180,01 × 1,05 = 189,0105; C3 12 × 0,85 = 10,20; C4 8 × 0,55 = 4,40 →
-        // 203,6105 → 203,61.
+        // C2 200,01 kg; muestra C1 10 %, C2 80 %, C3 6 %, C4 4 %: el C2 es 80 % < 95 % → se reparte por el mayor resto
+        // (en centésimas): pisos C1 20,00 · C2 160,00 · C3 12,00 · C4 8,00 y la centésima que sobra al de mayor resto, el
+        // C2 → 160,01. El C1 (mejor que el declarado) se paga como C2. C2 180,01 × 1,05 = 189,0105; C3 12 × 0,85 = 10,20;
+        // C4 8 × 0,55 = 4,40 → 203,6105 → 203,61.
         ml('ML-003004-1', 3004, 200.01, 'c2', 'liberado', { granos: 50, calibres: [['c1', 10], ['c2', 80], ['c3', 6], ['c4', 4]] }),
         // C3 99,99 kg al 100 %: 99,99 × 0,85 = 84,9915 → 84,99.
         ml('ML-003004-2', 3004, 99.99, 'c3', 'liberado', { granos: 55 }),

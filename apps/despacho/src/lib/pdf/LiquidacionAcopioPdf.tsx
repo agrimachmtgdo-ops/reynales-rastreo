@@ -45,6 +45,8 @@ const s = StyleSheet.create({
   totalFuerte: { borderColor: C.verdeOscuro, backgroundColor: C.verdeClaro },
   cifra: { fontFamily: 'Helvetica-Bold', fontSize: 11, marginTop: 2 },
   nota: { fontSize: 7, color: C.gris, marginBottom: 4 },
+  aviso: { fontSize: 8, color: C.rojo, borderWidth: 1, borderColor: C.rojo, borderRadius: 3, padding: 5, marginBottom: 6 },
+  avisoTitulo: { fontFamily: 'Helvetica-Bold', fontSize: 8 },
   firmas: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 30 },
   firma: { width: 150, borderTopWidth: 1, borderTopColor: C.texto, paddingTop: 3, alignItems: 'center', fontSize: 7.5 },
   pie: { position: 'absolute', left: 32, right: 32, bottom: 14, flexDirection: 'row', justifyContent: 'space-between', fontSize: 6.5, color: C.gris },
@@ -63,6 +65,11 @@ export async function pdfLiquidacionAcopio(l: LiquidacionDetalle, empresa: Empre
     <View style={s.dato}><Text style={s.rotulo}>{rotulo}</Text><Text style={s.valor}>{valor || '—'}</Text></View>
   );
   const marca = l.estado === 'aprobada' ? null : textoEstadoLiquidacion(l.estado).toUpperCase();
+  const abiertas = l.alertas.filter((a) => !a.resuelta);
+  const tcTexto = l.tipo_cambio_fuente === 'manual'
+    ? `${numeroTexto(l.tipo_cambio)} Bs por USD, escrito a mano (${l.tipo_cambio_motivo ?? '—'})${l.tipo_cambio_oficial != null && l.tipo_cambio_oficial_fecha
+      ? ` · oficial ${numeroTexto(l.tipo_cambio_oficial)} del ${fechaCorta(l.tipo_cambio_oficial_fecha)}` : ' · sin tipo de cambio oficial cargado'}`
+    : `${numeroTexto(l.tipo_cambio)} Bs por USD, cargado del ${l.tipo_cambio_fecha ? fechaCorta(l.tipo_cambio_fecha) : '—'}`;
   return renderToBuffer(
     <Document title={`Liquidación ${numeroLiquidacion(l.numero)}`} author={l.preparado.nombre} creator="Panel Reynales" producer="Panel Reynales" language="es">
       <Page size="LETTER" style={s.pagina}>
@@ -88,8 +95,21 @@ export async function pdfLiquidacionAcopio(l: LiquidacionDetalle, empresa: Empre
           {dato('Comunidad · Municipio', [l.productor.zona, l.productor.municipio].filter(Boolean).join(' · '))}
           {dato('Fecha', fechaCorta(l.fecha))}
           {dato('Boletas', l.boletas.map((b) => `${b.numero} (${fechaCorta(b.fecha)})`).join(', '))}
-          {dato('Tipo de cambio', `${numeroTexto(l.tipo_cambio)} Bs por USD`)}
+          {dato('Tipo de cambio', tcTexto)}
         </View>
+
+        {abiertas.length > 0 && (
+          <View style={s.aviso} wrap={false}>
+            <Text style={s.avisoTitulo}>ATENCIÓN: CAMBIÓ UN MICROLOTE DE ESTA LIQUIDACIÓN{l.estado === 'aprobada' ? ' DESPUÉS DE APROBARLA' : ''}</Text>
+            {abiertas.map((a) => <Text key={a.id}>{a.texto}</Text>)}
+          </View>
+        )}
+        {l.tipo_cambio_aviso ? <View style={s.aviso} wrap={false}><Text>{l.tipo_cambio_aviso}</Text></View> : null}
+        {l.sinSeparacion ? (
+          <View style={s.aviso} wrap={false}>
+            <Text>Sin separación de funciones: la aprobó el administrador, que también la preparó, recalculó o envió a revisión.</Text>
+          </View>
+        ) : null}
 
         <View style={s.tabla}>
           <View style={s.filaCabeza} fixed>
@@ -112,7 +132,7 @@ export async function pdfLiquidacionAcopio(l: LiquidacionDetalle, empresa: Empre
               </View>
               <View style={[s.td, { width: W.precio }]}>
                 {x.tramos.length === 0 ? <Text>—</Text> : x.tramos.map((t, i) => (
-                  <Text key={i}>{x.tramos.length > 1 ? `${t.codigo ?? '—'} ${numeroTexto(t.kg)} kg: ` : ''}{precioTexto(t.precio_kg, t.moneda)}</Text>
+                  <Text key={i}>{x.tramos.length > 1 ? `${t.codigo ?? '—'} ${numeroTexto(t.kg)} kg: ` : ''}{precioTexto(t.precio_kg, t.moneda)}{t.pactado ? ' (pactado)' : ''}</Text>
                 ))}
               </View>
               <View style={[s.td, { flex: 1 }]}>

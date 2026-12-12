@@ -23,12 +23,16 @@ export const METODOS: Record<MetodoReclasificacion, string> = {
 export type Descuento = {
   regla: string; nombre: string; rubro: string | null; umbral: number | null; monto_kg: number | null; moneda: Moneda; activo: boolean; orden: number;
 };
-/** Límite de granos por onza de un calibre (a más granos, grano más chico: peor calibre) y si está exento. */
-export type CalibreLiquidacion = { clase_id: string; codigo: string; limite_conteo: number | null; exento: boolean };
+/**
+ * Límite de granos por onza de un calibre (a más granos, grano más chico: peor calibre) y si está exento. activo false:
+ * calibre dado de baja en el producto; su límite vale para el microlote que lo declaró, pero no es destino de la
+ * escalera hacia abajo (como en la base).
+ */
+export type CalibreLiquidacion = { clase_id: string; codigo: string; limite_conteo: number | null; exento: boolean; activo?: boolean };
 export type ReglasLiquidacion = {
   metodo: MetodoReclasificacion; tolerancia: number; conteoRubro: string | null; pendienteBloquea: boolean;
   descuentos: Descuento[];
-  /** Calibres activos del producto que se acopia, con su límite (sin fila: sin límite, no exento). */
+  /** Calibres del producto que se acopia con su límite (sin fila: sin límite, no exento), también los inactivos con fila. */
   calibres: CalibreLiquidacion[];
 };
 export type PrecioCompra = {
@@ -40,7 +44,10 @@ export type CalidadMicrolote = {
 export type MicroloteLiquidar = {
   id: string; codigo: string; kg: number; estado: string; clase_id: string | null; clase: string | null;
   boleta_id: string; boleta_numero: number; fecha: string; calidad: CalidadMicrolote;
+  /** Precio pactado de la boleta (gerencia), o null. */
+  pactado?: PrecioPactado | null;
 };
+export type PrecioPactado = { precio_kg: number; moneda: Moneda; motivo: string };
 
 export type Reclasificacion = 'conforme' | 'reclasificado' | 'fuera_escala' | 'reparto' | 'exento' | 'sin_regla' | 'rechazado';
 export const RECLASIFICACIONES: Record<Reclasificacion, string> = {
@@ -53,7 +60,10 @@ export const RECLASIFICACIONES: Record<Reclasificacion, string> = {
   rechazado: 'Rechazado: no se paga',
 };
 
-export type Tramo = { clase_id: string | null; codigo: string | null; kg: number; precio_id: string; moneda: Moneda; precio_kg: number };
+/** Un tramo de la línea: kg pagados a un precio. precio_id null y pactado true: el precio pactado de la boleta. */
+export type Tramo = {
+  clase_id: string | null; codigo: string | null; kg: number; precio_id: string | null; moneda: Moneda; precio_kg: number; pactado?: boolean; motivo?: string;
+};
 export type DescuentoLinea = { regla: string; nombre: string; rubro: string; valor: number; umbral: number; monto_kg: number; moneda: Moneda; aplica: boolean };
 export type LineaLiquidacion = {
   microlote_id: string; codigo: string; boleta_id: string; boleta_numero: number; kg: number; estado: string;
@@ -162,8 +172,8 @@ export function calcularLinea(m: MicroloteLiquidar, reglas: ReglasLiquidacion, p
   let regla: Record<string, unknown> | null = null;
   let partes: { clase_id: string | null; codigo: string | null; kg: number }[] = [];
   let destino = { clase_id: m.clase_id, codigo: m.clase };
-  // Los calibres de la escalera, ordenados del mejor (límite menor) al peor.
-  const escalera = reglas.calibres.filter((c) => !c.exento && c.limite_conteo != null)
+  // Los calibres activos de la escalera, ordenados del mejor (límite menor) al peor.
+  const escalera = reglas.calibres.filter((c) => c.activo !== false && !c.exento && c.limite_conteo != null)
     .sort((a, b) => (a.limite_conteo! - b.limite_conteo!) || (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0));
 
   if (m.clase_id == null || reglas.metodo === 'ninguno') {
@@ -190,10 +200,14 @@ export function calcularLinea(m: MicroloteLiquidar, reglas: ReglasLiquidacion, p
       } else {
         // Pasa incluso al peor calibre con tolerancia: se paga el peor calibre («4*» del libro).
         r = [...escalera].reverse().find((c) => c.limite_conteo! >= limD);
+        if (!r) {
+          // El declarado está inactivo y no queda ningún calibre activo igual o peor con límite: no hay a qué bajarlo.
+          return { bloqueo: `${m.codigo}: el conteo ${textoNumero(conteo)} pasa el límite del calibre ${m.clase ?? '—'} y no hay un calibre activo igual o peor con límite para pagarlo: revise los límites de calibre en Precios y reglas.` };
+        }
         reclas = 'fuera_escala';
       }
-      destino = { clase_id: r?.clase_id ?? null, codigo: r?.codigo ?? null };
-      regla.limite_liquidado = r?.limite_conteo ?? null;
+      destino = { clase_id: r.clase_id, codigo: r.codigo };
+      regla.limite_liquidado = r.limite_conteo;
     }
   } else {
     if (!q || q.calibres.length === 0) return { bloqueo: `${m.codigo}: falta la distribución por calibre en su análisis de calidad.` };
@@ -204,17 +218,26 @@ export function calcularLinea(m: MicroloteLiquidar, reglas: ReglasLiquidacion, p
     if (pctD * 10000n >= (10000n - tol) * suma) {
       reclas = 'conforme';
     } else {
+      // Reparto de los kg (en centésimas) por el mayor resto: cada parte su piso y las centésimas que sobran (siempre
+      // menos que las partes) a las de mayor resto, en el orden de la muestra. Nada queda negativo y suman el microlote.
       const kgc = B(m.kg, 2);
-      const usados = q.calibres.filter((c) => B(c.pct, 2) > 0n);
-      let asignado = 0n;
+      const usados = q.calibres.filter((c) => B(c.pct, 2) > 0n).map((c, n) => {
+        const prod = kgc * B(c.pct, 2);
+        return { c, n, piso: prod / suma, resto: prod % suma };
+      });
+      const sobra = kgc - usados.reduce((a, u) => a + u.piso, 0n);
+      const porResto = [...usados].sort((a, b) => (a.resto === b.resto ? a.n - b.n : a.resto > b.resto ? -1 : 1));
+      const extra = new Set(porResto.slice(0, Number(sobra)).map((u) => u.n));
       const juntos: { clase_id: string | null; codigo: string | null; kgc: bigint }[] = [];
-      usados.forEach((c, i) => {
-        const parte = i === usados.length - 1 ? kgc - asignado : redondeo(kgc * B(c.pct, 2), suma);
-        asignado += parte;
+      usados.forEach(({ c, n, piso }) => {
+        const parte = piso + (extra.has(n) ? 1n : 0n);
         if (parte <= 0n) return;
         const cal = calibre(c.clase_id);
-        const mejor = c.clase_id === m.clase_id || (cal != null && !cal.exento && cal.limite_conteo != null && cal.limite_conteo < limD);
-        const a = mejor ? { clase_id: m.clase_id, codigo: m.clase } : { clase_id: c.clase_id, codigo: c.codigo };
+        // Se paga como el declarado (nunca hacia arriba): la parte del propio calibre, la de un calibre mejor (límite
+        // menor) y la de un calibre no exento SIN límite cargado (no se sabe si es mejor o peor). Las de un calibre peor
+        // y las de un calibre exento (Partido) se pagan a su propio precio.
+        const comoDeclarado = c.clase_id === m.clase_id || (!(cal?.exento ?? false) && (cal?.limite_conteo == null || cal.limite_conteo < limD));
+        const a = comoDeclarado ? { clase_id: m.clase_id, codigo: m.clase } : { clase_id: c.clase_id, codigo: c.codigo };
         const ya = juntos.find((j) => j.clase_id === a.clase_id && j.codigo === a.codigo);
         if (ya) ya.kgc += parte; else juntos.push({ ...a, kgc: parte });
       });
@@ -228,11 +251,21 @@ export function calcularLinea(m: MicroloteLiquidar, reglas: ReglasLiquidacion, p
   }
   if (partes.length === 0) partes = [{ clase_id: destino.clase_id, codigo: destino.codigo, kg: m.kg }];
 
-  // Precios vigentes en la fecha de la boleta.
   let propia = 0n;
   let otra = 0n;
   const tramos: Tramo[] = [];
-  for (const p of partes) {
+  const pp = m.pactado ?? null;
+  if (pp && (reclas === 'conforme' || reclas === 'exento' || reclas === 'sin_regla')) {
+    // Precio pactado de la boleta: solo para lo que se paga al calibre declarado.
+    const monto = B(m.kg, 2) * B(pp.precio_kg, 4);
+    if (pp.moneda === moneda) propia = monto; else otra = monto;
+    tramos.push({ ...partes[0]!, precio_id: null, pactado: true, moneda: pp.moneda, precio_kg: pp.precio_kg, motivo: pp.motivo });
+    notas.push(`Precio pactado de la boleta: ${textoNumero(pp.precio_kg)} ${MONEDAS[pp.moneda].simbolo}/kg.`);
+  } else if (pp) {
+    notas.push('La boleta tiene precio pactado, pero este microlote se reclasificó: se paga con la tabla de precios.');
+  }
+  // Precios vigentes en la fecha de la boleta.
+  for (const p of tramos.length > 0 ? [] : partes) {
     const pr = precioVigente(precios, p.clase_id, m.fecha);
     if (!pr) {
       return { bloqueo: `${m.codigo}: no hay precio de compra vigente para ${p.codigo ? `el calibre ${p.codigo}` : 'el producto'} al ${fechaCorta(m.fecha)}.` };

@@ -64,7 +64,10 @@ export default async function PaginaNuevaLiquidacion({ searchParams }: { searchP
       {productor && (
         <FormularioLiquidacion key={productor} accion={prepararLiquidacion} id={borrador?.id ?? null} proveedorId={productor} boletas={boletas}
           reglas={reglas.reglas} precios={precios} moneda={borrador?.moneda ?? reglas.moneda} tipoCambioDia={tcDia}
-          tipoCambio={borrador ? (borrador.tipo_cambio_fuente === 'manual' ? borrador.tipo_cambio : null) : null}
+          maxDias={reglas.tipoCambioMaxDias} hoy={hoy}
+          fuente={borrador ? (borrador.tipo_cambio_fuente === 'manual' ? 'manual' : 'tipos_cambio') : null}
+          tipoCambio={borrador?.tipo_cambio_fuente === 'manual' ? borrador.tipo_cambio : null}
+          motivoTipoCambio={borrador?.tipo_cambio_motivo ?? null}
           seleccion={seleccion} observaciones={borrador?.observaciones ?? null} />
       )}
     </section>

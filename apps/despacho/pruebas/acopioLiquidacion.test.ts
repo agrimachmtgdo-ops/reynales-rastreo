@@ -4,7 +4,7 @@ import {
   calcularLiquidacion, calcularLinea, equivalente, errorSolapePrecio, montoTexto, numeroLiquidacion, precioTexto, precioVigente,
   redondeoLinea, textoEstadoLiquidacion, textoRegla, type MicroloteLiquidar,
 } from '../src/lib/acopioLiquidacion.ts';
-import { casos, HOY, precios, reglas } from './casosLiquidacionAcopio.ts';
+import { casos, HOY, ml, precios, reglas } from './casosLiquidacionAcopio.ts';
 
 for (const c of casos) {
   test(`caso del Excel · ${c.nombre}`, () => {
@@ -99,4 +99,59 @@ test('textos', () => {
   assert.equal(textoRegla(r.lineas[1]), 'Conteo 61 > 52,5: baja de C2 a C3');
   assert.equal(textoRegla(r.lineas[0]), 'Conteo 44 ≤ 44,1: conforme');
   assert.equal(textoRegla(r.lineas[2]), 'Conteo 90: pasa todos los calibres, se paga C4');
+});
+
+test('precio pactado de la boleta: se paga en la línea conforme; la reclasificada va con la tabla (como la base)', () => {
+  const b = casos[0].boletas[1]!;
+  const pactado = { precio_kg: 1.5, moneda: 'USD' as const, motivo: 'Precio acordado con María' };
+  const r = calcularLiquidacion([{ ...b, microlotes: b.microlotes.map((m) => ({ ...m, pactado })) }], reglas, precios, 'USD', 6.96);
+  const [m1, m2] = r.lineas;
+  // ML-003001-1 C1 conforme: 500 × 1,50 = 750,00; daño mayor 9 > 8 → −0,10 × 500 → 700,00.
+  assert.equal(m1!.importe_bruto, 750);
+  assert.equal(m1!.importe, 700);
+  assert.deepEqual(m1!.tramos, [{ clase_id: 'c1', codigo: 'C1', kg: 500, precio_id: null, pactado: true, moneda: 'USD', precio_kg: 1.5, motivo: 'Precio acordado con María' }]);
+  assert.deepEqual(m1!.notas, ['Precio pactado de la boleta: 1,5 USD/kg.']);
+  // ML-003001-2 baja de C2 a C3: tabla de precios, 397,60 como sin pactado.
+  assert.equal(m2!.reclasificacion, 'reclasificado');
+  assert.equal(m2!.importe, 397.6);
+  assert.equal(m2!.tramos[0]!.precio_id, 'p-c3');
+  assert.deepEqual(m2!.notas, ['La boleta tiene precio pactado, pero este microlote se reclasificó: se paga con la tabla de precios.']);
+  assert.equal(r.total, 1097.6);
+});
+
+test('reparto: la parte de un calibre no exento sin límite cargado se paga como el declarado, nunca hacia arriba', () => {
+  // Caso 3 con el C4 sin límite: su parte (8,00 kg) va con el C2 declarado. C2 188,01 × 1,05 = 197,4105 + C3 12 × 0,85
+  // = 10,20 → 207,6105 → 207,61 (como la prueba 435 de la base).
+  const sinLimite = { ...reglas, metodo: 'distribucion' as const, calibres: reglas.calibres.map((c) => (c.clase_id === 'c4' ? { ...c, limite_conteo: null } : c)) };
+  const r = calcularLinea(casos[2].boletas[0]!.microlotes[0]!, sinLimite, precios, 'USD', 6.96);
+  assert.ok('linea' in r);
+  assert.equal(r.linea.tramos.map((t) => `${t.codigo}:${t.kg.toFixed(2)}`).join(','), 'C2:188.01,C3:12.00');
+  assert.equal(r.linea.importe, 207.61);
+});
+
+test('reparto por el mayor resto: ninguna parte queda negativa y suman los kg del microlote', () => {
+  // 0,02 kg C1 con 25 % de cada calibre: los pisos son 0 y las dos centésimas van a las dos primeras partes (mismo resto,
+  // en el orden de la muestra). Con «el último lleva lo que queda» el C4 quedaba en −0,01.
+  const m = ml('ML-1-1', 1, 0.02, 'c1', 'liberado', { granos: 40, calibres: [['c1', 25], ['c2', 25], ['c3', 25], ['c4', 25]] });
+  const r = calcularLinea(m, { ...reglas, metodo: 'distribucion' }, precios, 'USD', 6.96);
+  assert.ok('linea' in r);
+  assert.equal(r.linea.reclasificacion, 'reparto');
+  assert.equal(r.linea.tramos.map((t) => `${t.codigo}:${t.kg}`).join(','), 'C1:0.01,C2:0.01');
+});
+
+test('calibre declarado inactivo: su límite vale (como la base); si el conteo lo pasa y no queda a qué bajarlo, aviso claro', () => {
+  // C4 dado de baja (con su fila de límite) y sin ningún calibre activo peor: un conteo dentro de su límite es conforme.
+  const inactivo = { ...reglas, calibres: reglas.calibres.map((c) => (c.clase_id === 'c4' ? { ...c, activo: false } : c)) };
+  const conforme = calcularLinea(ml('ML-1-1', 1, 10, 'c4', 'liberado', { granos: 84 }), inactivo, precios, 'USD', 6.96);
+  assert.ok('linea' in conforme);
+  assert.equal(conforme.linea.reclasificacion, 'conforme');
+  assert.equal(conforme.linea.clase_liquidada, 'C4');
+  // Conteo 90 > 84: ningún calibre activo de límite igual o mayor que 80 → no se liquida, con el mismo texto que la base.
+  const pasa = calcularLinea(ml('ML-1-2', 1, 10, 'c4', 'liberado', { granos: 90 }), inactivo, precios, 'USD', 6.96);
+  assert.deepEqual(pasa, { bloqueo: 'ML-1-2: el conteo 90 pasa el límite del calibre C4 y no hay un calibre activo igual o peor con límite para pagarlo: revise los límites de calibre en Precios y reglas.' });
+  // Un C2 que pasa todo baja al peor activo (C3), no al C4 inactivo.
+  const c2 = calcularLinea(ml('ML-1-3', 1, 10, 'c2', 'liberado', { granos: 70 }), inactivo, precios, 'USD', 6.96);
+  assert.ok('linea' in c2);
+  assert.equal(c2.linea.reclasificacion, 'fuera_escala');
+  assert.equal(c2.linea.clase_liquidada, 'C3');
 });

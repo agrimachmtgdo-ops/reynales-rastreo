@@ -5,8 +5,8 @@ import { formatoHora } from '@/lib/tipos';
 import { numeroTexto } from '@/lib/acopioCalidad';
 import { fechaCorta, montoTexto, numeroLiquidacion, textoEstadoLiquidacion, type Moneda } from '@/lib/acopioLiquidacion';
 import { leerLiquidacion } from '@/lib/acopioLiquidacionServidor';
-import { PasoLiquidacion, TablaLineas } from '@/componentes/AccionesLiquidacion';
-import { cambiarEstadoLiquidacion } from '../../accionesLiquidacion';
+import { PasoLiquidacion, ResolverAlerta, TablaLineas } from '@/componentes/AccionesLiquidacion';
+import { cambiarEstadoLiquidacion, resolverAlerta } from '../../accionesLiquidacion';
 import { CabeceraAcopio, contextoAcopio, EstadoLiquidacion, SinAcopio } from '../../comun';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +20,7 @@ const AVISOS: Record<string, string> = {
 };
 const EVENTOS: Record<string, string> = {
   preparada: 'Preparada', recalculada: 'Recalculada', enviada: 'Enviada a revisión', devuelta: 'Devuelta a borrador', aprobada: 'Aprobada', anulada: 'Anulada',
+  alerta: 'Aviso: cambió un microlote', alerta_resuelta: 'Aviso resuelto',
 };
 
 /** Fase 1 · C · Detalle de una liquidación: líneas por microlote, totales, historia y los pasos que le tocan al usuario. */
@@ -39,8 +40,10 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
   if (!l) notFound();
   const yo = usuario.user?.id ?? null;
   const decide = decideAcopio(permisos);
-  const preparoYo = !!yo && (yo === l.preparado.id || yo === l.calculado.id);
+  // Separación de funciones: quien preparó, recalculó o envió a revisión no aprueba (el administrador sí, y queda marcado).
+  const preparoYo = !!yo && (yo === l.preparado.id || yo === l.calculado.id || yo === l.enviado?.id);
   const aprueba = decide && (permisos.esAdmin || !preparoYo);
+  const abiertas = l.alertas.filter((a) => !a.resuelta);
   const otra: Moneda = l.moneda === 'USD' ? 'BOB' : 'USD';
   const activas = l.lineas.filter((x) => x.activa);
   return (
@@ -52,9 +55,30 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
       <div className="rp-cifras">
         <div><small>Total</small><strong>{montoTexto(l.total, l.moneda)}</strong><span>{montoTexto(l.total_otra_moneda, otra)}</span></div>
         <div><small>Kg liquidados</small><strong>{numeroTexto(l.total_kg)} kg</strong><span>{activas.length} microlote(s) · {l.boletas.length} boleta(s)</span></div>
-        <div><small>Tipo de cambio</small><strong>{numeroTexto(l.tipo_cambio)}</strong><span>{l.tipo_cambio_fuente === 'manual' ? 'Escrito en la liquidación' : 'Del día (tipos de cambio)'}</span></div>
+        <div><small>Tipo de cambio</small><strong>{numeroTexto(l.tipo_cambio)}</strong>
+          <span>{l.tipo_cambio_fuente === 'manual'
+            ? `Escrito a mano: ${l.tipo_cambio_motivo ?? '—'}`
+            : `Cargado del ${l.tipo_cambio_fecha ? fechaCorta(l.tipo_cambio_fecha) : '—'}`}</span>
+          {l.tipo_cambio_fuente === 'manual' && (
+            <span>{l.tipo_cambio_oficial != null && l.tipo_cambio_oficial_fecha
+              ? `Oficial: ${numeroTexto(l.tipo_cambio_oficial)} (del ${fechaCorta(l.tipo_cambio_oficial_fecha)})` : 'Sin tipo de cambio oficial cargado'}</span>
+          )}</div>
         <div><small>Estado</small><strong><EstadoLiquidacion estado={l.estado} /></strong><span>{l.aprobado ? `Aprobó ${l.aprobado.nombre}` : `Preparó ${l.preparado.nombre}`}</span></div>
       </div>
+      {abiertas.length > 0 && (
+        <div className="mensaje-error" role="alert">
+          <strong>{l.estado === 'aprobada' ? 'Atención: cambió un microlote de esta liquidación después de aprobarla.' : 'Atención: cambió un microlote de esta liquidación.'}</strong>
+          {l.estado === 'en_revision' && ' No se puede aprobar mientras haya avisos sin resolver: devuélvala a borrador y recalcúlela, o gerencia resuelve el aviso con motivo.'}
+          <ul>{abiertas.map((a) => (
+            <li key={a.id}>{a.texto} <small>({formatoHora(a.en)})</small>{' '}
+              {decide && <ResolverAlerta accion={resolverAlerta} id={l.id} alerta={a.id} />}</li>
+          ))}</ul>
+        </div>
+      )}
+      {l.tipo_cambio_aviso && <div className="mensaje-error" role="note">{l.tipo_cambio_aviso}</div>}
+      {l.sinSeparacion && (
+        <div className="mensaje-error" role="note">Sin separación de funciones: la aprobó el administrador, que también la preparó, recalculó o envió a revisión.</div>
+      )}
       {l.anulada && <div className="mensaje-error" role="note">Anulada por {l.anulada.nombre} el {formatoHora(l.anulada.en)}: {l.anulada.motivo}</div>}
       {l.observaciones && <p className="rp-ayuda">Observaciones: {l.observaciones}</p>}
 
@@ -72,7 +96,7 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
               <PasoLiquidacion accion={cambiarEstadoLiquidacion} id={l.id} paso="aprobar" boton="Aprobar"
                 ayuda="Al aprobar se vuelve a calcular y los importes quedan fijos (los cambios de precios o reglas posteriores ya no la tocan)." />
             )}
-            {decide && !aprueba && <p className="rp-ayuda">Usted la preparó o la recalculó: la aprueba otra persona de gerencia o el administrador.</p>}
+            {decide && !aprueba && <p className="rp-ayuda">Usted la preparó, la recalculó o la envió a revisión: la aprueba otra persona de gerencia o el administrador.</p>}
             {!decide && <p className="rp-ayuda">La aprueban gerencia o el administrador.</p>}
             <PasoLiquidacion accion={cambiarEstadoLiquidacion} id={l.id} paso="devolver" boton="Devolver a borrador" motivo
               ayuda="Vuelve a borrador para corregirla o recalcularla." />
@@ -83,6 +107,15 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
             ayuda={l.estado === 'aprobada' ? 'Una liquidación aprobada se anula con motivo; sus microlotes quedan libres para otra liquidación.' : 'Queda anulada con su motivo; sus microlotes quedan libres para otra liquidación.'} />
         )}
       </div>
+
+      {l.alertas.some((a) => a.resuelta) && (
+        <div className="rp-tarjeta rp-seccion">
+          <div className="rp-seccion-titulo"><strong>Avisos resueltos</strong></div>
+          <ul>{l.alertas.filter((a) => a.resuelta).map((a) => (
+            <li key={a.id}>{a.texto} · Resuelto por {a.resuelta!.nombre} el {formatoHora(a.resuelta!.en)}: {a.resuelta!.motivo}</li>
+          ))}</ul>
+        </div>
+      )}
 
       <div className="rp-tarjeta rp-seccion">
         <div className="rp-seccion-titulo"><strong>Líneas</strong>
@@ -106,7 +139,11 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
                   <td>{formatoHora(e.en)}</td>
                   <td>{EVENTOS[e.evento] ?? e.evento}</td>
                   <td>{e.usuario}</td>
-                  <td>{e.motivo ?? (e.detalle.total != null ? `Total ${montoTexto(Number(e.detalle.total), String(e.detalle.moneda ?? l.moneda))}` : '')}</td>
+                  <td>{e.motivo ?? (e.detalle.total != null ? `Total ${montoTexto(Number(e.detalle.total), String(e.detalle.moneda ?? l.moneda))}` : '')}
+                    {e.evento === 'aprobada' && e.detalle.sin_separacion === true && <><br /><strong className="rojo">Sin separación de funciones</strong></>}
+                    {e.evento === 'aprobada' && Array.isArray(e.detalle.cambios_desde_preparacion) && e.detalle.cambios_desde_preparacion.length > 0 && (
+                      <><br /><small className="rp-ayuda">{e.detalle.cambios_desde_preparacion.length} cambio(s) de precios o reglas desde que se preparó</small></>
+                    )}</td>
                 </tr>
               ))}
             </tbody>
