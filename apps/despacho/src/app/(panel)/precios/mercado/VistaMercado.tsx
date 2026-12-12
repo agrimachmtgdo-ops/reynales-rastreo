@@ -3,10 +3,11 @@ import AvisoMercado from '@/componentes/AvisoMercado';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import SelectorProductoMercado from '@/componentes/SelectorProductoMercado';
 import {
-  barrasSemanas, comparacionDeSugerencia, detalleComparacion, filasMarcas, lineaSeccion, nombrePaisSunat, ordenIncoterm, parrafos,
-  SEMANAS_GRAFICO, SUBPARTIDA_HARINA, TEXTO_CONFIANZA, TEXTO_EXCLUSION, TEXTO_TENDENCIA, textoCosto, textoPct, tituloComparacion,
+  barrasSemanas, comparacionDeSugerencia, detalleComparacion, filasMarcas, ordenIncoterm, parrafos, SEMANAS_GRAFICO, SUBPARTIDA_HARINA,
+  TEXTO_CONFIANZA, TEXTO_EXCLUSION, TEXTO_TENDENCIA, textoPct, tituloComparacion,
   type AnalisisMercado, type ComparacionMercado, type EstadoMercado, type ResumenMercado,
 } from '@/lib/mercado';
+import { lineaSeccion, nombrePaisSunat, textoCosto } from '@/lib/mercado';
 import { clavePrecio } from '@/lib/precios';
 import { formatoFecha } from '@/lib/pedidos';
 import PestanasPrecios from '../PestanasPrecios';
