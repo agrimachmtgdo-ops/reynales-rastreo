@@ -28,6 +28,14 @@ insert into auth.users (email) values ('alm431@reynales.test') returning id as a
 update public.usuarios set activo = true, perfiles = '{almacen}' where id = :'alm';
 insert into auth.users (email) values ('ger431@reynales.test') returning id as ger \gset
 update public.usuarios set activo = true, perfiles = '{gerencia}' where id = :'ger';
+insert into auth.users (email) values ('gal431@reynales.test') returning id as gal \gset
+update public.usuarios set activo = true, perfiles = '{gerencia,almacen}' where id = :'gal';
+insert into auth.users (email) values ('log431@reynales.test') returning id as log \gset
+update public.usuarios set activo = true, perfiles = '{logistica}' where id = :'log';
+insert into auth.users (email) values ('com431@reynales.test') returning id as com \gset
+update public.usuarios set activo = true, perfiles = '{comercial}' where id = :'com';
+insert into auth.users (email) values ('tes431@reynales.test') returning id as tes \gset
+update public.usuarios set activo = true, perfiles = '{tesoreria}' where id = :'tes';
 
 insert into public.productos (nombre, codigo, tipo_material) values ('Maní descascarado 431', 'MD-431', 'materia_prima') returning id as mani \gset
 insert into public.productos (nombre, codigo, tipo_material) values ('Aditivo 431', 'AD-431', 'aditivo') returning id as adi \gset
@@ -51,6 +59,7 @@ set role authenticated;
 select public.guardar_catalogo_planta('tipos_proveedor', null, '{"nombre":"Productor de maní 431","recepcion":"materia_prima","orden":9}') as t_mani \gset
 -- Un productor de soya ya registrado con su CI (para la revisión de duplicados).
 select public.guardar_proveedor(null, '{"codigo":"PS-431","nombre":"Juan Pérez","documento":"7.123.456"}', array[:'t_mp']::uuid[]) as juan \gset
+select public.guardar_proveedor(null, '{"codigo":"PS-432","nombre":"Carlos Soya","documento":"6000001"}', array[:'t_mp']::uuid[]) as carlos \gset
 select pg_temp.verificar(pg_temp.error_de($$select public.acopio_revisar_productores('[{"nombre":"X","documento":"123"}]')$$)
   = 'P0001 Falta elegir el tipo de proveedor de los productores en Acopio → Configuración.', 'sin configuración no se revisa la planilla');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_configuracion_acopio('{"tara_saco_kg":0.2}')$$)) like '42501 Solo el administrador%',
@@ -72,7 +81,7 @@ select pg_temp.verificar((select tipo_proveedor_id = :'t_mani' and producto_id =
   and actualizado_por = :'adm' from public.acopio_configuracion), 'configuración guardada');
 
 -- 3 · Planilla de productores: vista previa (no guarda) y confirmación (crea solo los nuevos).
-\set planilla '[{"fila":2,"nombre":"Juan  Perez","documento":"7123456","zona":"Candua","municipio":"Monteagudo","telefono":"700-11-223"},{"fila":3,"nombre":"María Flores","documento":"5.499.001 CH","zona":"San Juan","municipio":"Monteagudo","telefono":"(+591) 71234567"},{"fila":4,"nombre":"Pedro Flores","documento":"5499001ch"},{"fila":5,"nombre":"","documento":"1234567"},{"fila":6,"nombre":"Ana Gómez","documento":" "},{"fila":7,"nombre":"Luis Vaca","documento":"8888888","telefono":"no tiene"},{"fila":8,"codigo":"pr-x1","nombre":"Rosa Cruz","documento":"9999999","zona":"Pedernal"}]'
+\set planilla '[{"fila":2,"nombre":"Juan  Perez","documento":"7123456","zona":"Candua","municipio":"Monteagudo","telefono":"700-11-223"},{"fila":3,"nombre":"María Flores","documento":"5.499.001 CH","zona":"San Juan","municipio":"Monteagudo","telefono":"(+591) 71234567"},{"fila":4,"nombre":"Pedro Flores","documento":"5499001ch"},{"fila":5,"nombre":"","documento":"1234567"},{"fila":6,"nombre":"Ana Gómez","documento":" "},{"fila":7,"nombre":"Luis Vaca","documento":"8888888","telefono":"no tiene"},{"fila":8,"codigo":"pr-x1","nombre":"Rosa Cruz","documento":"9999999","zona":"Pedernal"},{"fila":9,"nombre":"E","documento":"7777777"},{"fila":10,"nombre":"Elva Rocha","documento":"7.777.777"},{"fila":11,"nombre":"Elva R.","documento":"7777777"}]'
 select pg_temp.como(:'alm');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format('select public.acopio_revisar_productores(%L)', :'planilla')) like '42501 Solo el administrador, gerencia o producción%',
@@ -82,35 +91,47 @@ select pg_temp.como(:'pro');
 set role authenticated;
 select public.acopio_revisar_productores(:'planilla') as previa \gset
 reset role;
-select pg_temp.verificar((:'previa'::jsonb ->> 'nuevos')::int = 2 and (:'previa'::jsonb ->> 'existen')::int = 1
-  and (:'previa'::jsonb ->> 'repetidos')::int = 1 and (:'previa'::jsonb ->> 'errores')::int = 3, 'vista previa: 2 nuevos, 1 ya registrado, 1 repetido y 3 con error');
+select pg_temp.verificar((:'previa'::jsonb ->> 'nuevos')::int = 3 and (:'previa'::jsonb ->> 'existen')::int = 1
+  and (:'previa'::jsonb ->> 'repetidos')::int = 2 and (:'previa'::jsonb ->> 'errores')::int = 4 and (:'previa'::jsonb ->> 'agregan_tipo')::int = 1,
+  'vista previa: 3 nuevos, 1 ya registrado (de otro tipo), 2 repetidos y 4 con error');
 select pg_temp.verificar((select string_agg(x ->> 'fila' || ':' || (x ->> 'estado'), ',' order by (x ->> 'fila')::int)
-  from jsonb_array_elements(:'previa'::jsonb -> 'filas') x) = '2:existe,3:nuevo,4:repetido,5:error,6:error,7:error,8:nuevo', 'estado de cada fila');
+  from jsonb_array_elements(:'previa'::jsonb -> 'filas') x) = '2:existe,3:nuevo,4:repetido,5:error,6:error,7:error,8:nuevo,9:error,10:nuevo,11:repetido', 'estado de cada fila');
 select pg_temp.verificar((select x ->> 'mensaje' from jsonb_array_elements(:'previa'::jsonb -> 'filas') x where x ->> 'fila' = '2')
-  = 'Ya está registrado: Juan Pérez (PS-431).', 'el CI con puntos se reconoce como el mismo');
+  = 'Ya está registrado como otro tipo de proveedor: Juan Pérez (PS-431). Se le agrega el tipo «Productor de maní 431».',
+  'el CI con puntos se reconoce como el mismo; de otro tipo: se avisa que se le agrega el de productores');
+select pg_temp.verificar((select bool_and(not (x ? 'proveedor_id')) from jsonb_array_elements(:'previa'::jsonb -> 'filas') x), 'la vista previa no muestra identificadores internos');
+select pg_temp.verificar((select x ->> 'mensaje' from jsonb_array_elements(:'previa'::jsonb -> 'filas') x where x ->> 'fila' = '11')
+  = 'El CI o NIT 7777777 ya está en la fila 10 de la planilla.', 'una fila con error no hace repetida a la siguiente con el mismo CI: cuenta la buena');
 select pg_temp.verificar((select x ->> 'mensaje' from jsonb_array_elements(:'previa'::jsonb -> 'filas') x where x ->> 'fila' = '4')
   = 'El CI o NIT 5499001ch ya está en la fila 3 de la planilla.', 'el repetido dice en qué fila está el primero');
 select pg_temp.verificar((select string_agg(x ->> 'mensaje', ' | ' order by (x ->> 'fila')::int) from jsonb_array_elements(:'previa'::jsonb -> 'filas') x where x ->> 'estado' = 'error')
-  = 'Falta el nombre. | Falta el CI o NIT. | El teléfono no es válido: solo números (y + al inicio), de 6 a 20.', 'motivo de cada error');
+  = 'Falta el nombre. | Falta el CI o NIT. | El teléfono no es válido: solo números (y + al inicio), de 6 a 20. | El nombre debe tener de 2 a 120 caracteres.', 'motivo de cada error');
 select pg_temp.verificar((select string_agg(x ->> 'codigo', ',' order by (x ->> 'fila')::int) from jsonb_array_elements(:'previa'::jsonb -> 'filas') x where x ->> 'estado' = 'nuevo')
-  = 'PM-0001,PR-X1', 'código PM-0001 para el nuevo sin código; el escrito se respeta en mayúsculas');
+  = 'PM-0001,PR-X1,PM-0002', 'código PM-0001, PM-0002 para los nuevos sin código; el escrito se respeta en mayúsculas');
 select pg_temp.verificar((select count(*) from public.proveedores where documento in ('5.499.001 CH', '9999999')) = 0, 'la vista previa no guarda nada');
 
 select pg_temp.como(:'pro');
 set role authenticated;
 select public.acopio_importar_productores(:'planilla') as hecho \gset
 reset role;
-select pg_temp.verificar((:'hecho'::jsonb ->> 'creados')::int = 2, 'se crean los 2 nuevos');
+select pg_temp.verificar((:'hecho'::jsonb ->> 'creados')::int = 3 and (:'hecho'::jsonb ->> 'tipos_agregados')::int = 1, 'se crean los 3 nuevos y se agrega un tipo');
+select pg_temp.verificar((select x ->> 'mensaje' from jsonb_array_elements(:'hecho'::jsonb -> 'filas') x where x ->> 'fila' = '2')
+  = 'Ya está registrado como otro tipo de proveedor: Juan Pérez (PS-431). Se le agregó el tipo «Productor de maní 431».', 'el resultado dice que se agregó el tipo');
+select pg_temp.verificar((select nombre = 'Elva Rocha' and codigo = 'PM-0002' from public.proveedores where documento = '7.777.777'), 'la fila buena después de una con error se crea');
 select pg_temp.verificar((select codigo = 'PM-0001' and nombre = 'María Flores' and zona = 'San Juan' and municipio = 'Monteagudo'
   and telefono = '+591 71234567' and activo from public.proveedores where documento = '5.499.001 CH'), 'productor con comunidad, municipio y teléfono ordenado');
 select pg_temp.verificar((select count(*) from public.proveedores p join public.proveedores_tipos pt on pt.proveedor_id = p.id
   where p.codigo in ('PM-0001', 'PR-X1') and pt.tipo_id = :'t_mani') = 2, 'los nuevos quedan con el tipo de productores');
-select pg_temp.verificar((select municipio is null and nombre = 'Juan Pérez' from public.proveedores where id = :'juan'), 'el ya registrado no se toca');
+select pg_temp.verificar((select municipio is null and nombre = 'Juan Pérez' and zona is null and telefono is null from public.proveedores where id = :'juan'), 'el ya registrado no cambia sus datos');
+select pg_temp.verificar((select array_agg(tipo_id order by tipo_id) from public.proveedores_tipos where proveedor_id = :'juan')
+  = (select array_agg(t order by t) from unnest(array[:'t_mp', :'t_mani']::uuid[]) t), 'el proveedor de soya conserva su tipo y suma el de productores de maní');
 select pg_temp.como(:'pro');
 set role authenticated;
 select public.acopio_importar_productores(:'planilla') as otra \gset
 reset role;
-select pg_temp.verificar((:'otra'::jsonb ->> 'creados')::int = 0, 'la misma planilla otra vez no crea nada (todos ya existen)');
+select pg_temp.verificar((:'otra'::jsonb ->> 'creados')::int = 0 and (:'otra'::jsonb ->> 'tipos_agregados')::int = 0
+  and (select x ->> 'mensaje' from jsonb_array_elements(:'otra'::jsonb -> 'filas') x where x ->> 'fila' = '2') = 'Ya está registrado: Juan Pérez (PS-431).',
+  'la misma planilla otra vez no crea nada ni agrega tipos (todos ya existen)');
 select id as maria from public.proveedores where codigo = 'PM-0001' \gset
 select id as rosa from public.proveedores where codigo = 'PR-X1' \gset
 
@@ -124,7 +145,7 @@ reset role;
 select (:'b1'::jsonb ->> 'id') as b1id \gset
 select pg_temp.verificar((:'b1'::jsonb ->> 'numero')::int = 1001, 'la primera boleta lleva el número configurado (1001)');
 select pg_temp.verificar((select numero = 1001 and fecha = (now() at time zone 'America/La_Paz')::date and producto_id = :'mani' and sacos = 25
-  and bruto_kg = 1278.5 and tara_saco_kg = 0.15 and tara_kg = 3.8 and neto_kg = 1274.7 and placa = '2345ABC' and registrado_por = :'alm'
+  and bruto_kg = 1278.5 and tara_saco_kg = 0.15 and tara_saco_config_kg = 0.15 and tara_kg = 3.8 and neto_kg = 1274.7 and placa = '2345ABC' and registrado_por = :'alm'
   and anulada_en is null from public.boletas_acopio where id = :'b1id'),
   'bruto = suma de las pesadas; tara = 25 sacos × 0,15 kg = 3,8 kg; neto 1.274,7 kg; producto y fecha por omisión');
 select pg_temp.verificar((select array_agg(numero || ':' || bruto_kg || ':' || sacos order by numero) from public.pesadas_boleta_acopio
@@ -135,6 +156,12 @@ select pg_temp.verificar((select siguiente_numero from public.acopio_configuraci
 select pg_temp.como(:'alm');
 set role authenticated;
 select public.registrar_boleta_acopio(jsonb_build_object('id', :'uid1', 'proveedor_id', :'maria', 'pesadas', :'p3'::jsonb)) as b1b \gset
+-- Peso de saco vacío distinto de la configuración: almacén no puede (sí el mismo valor escrito de otra forma).
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', %L, 'tara_saco_kg', '0', 'pesadas', '[{"bruto_kg":61.2,"sacos":1}]'::jsonb))$$, :'rosa'))
+  = '42501 Solo el administrador o gerencia usan un peso de saco vacío distinto del de la configuración (0.150 kg).', 'almacén usa el peso de saco vacío de la configuración');
+reset role;
+select pg_temp.como(:'adm');
+set role authenticated;
 select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', :'rosa', 'fecha', (now() at time zone 'America/La_Paz')::date - 1,
   'tara_saco_kg', '0', 'producto_id', :'mani', 'observaciones', ' Entrega de prueba ',
   'pesadas', '[{"bruto_kg":61.2,"sacos":1}]'::jsonb)) as b2 \gset
@@ -142,13 +169,14 @@ reset role;
 select pg_temp.verificar((:'b1b'::jsonb ->> 'numero')::int = 1001 and (:'b1b'::jsonb ->> 'repetida')::boolean
   and (select count(*) from public.boletas_acopio) = 2, 'repetida: devuelve la misma boleta y no crea otra');
 select pg_temp.verificar((select numero = 1002 and fecha = (now() at time zone 'America/La_Paz')::date - 1 and tara_kg = 0 and neto_kg = 61.2
+  and tara_saco_kg = 0 and tara_saco_config_kg = 0.15 and registrado_por = :'adm'
   and observaciones = 'Entrega de prueba' and placa is null from public.boletas_acopio where id = (:'b2'::jsonb ->> 'id')::uuid),
-  'boleta de un saco, de ayer y sin tara: número 1002, neto = bruto');
+  'el administrador usa otro peso de saco vacío (0): número 1002, neto = bruto, y queda el de la configuración para compararlo');
 
 -- Errores claros.
 select pg_temp.como(:'alm');
 set role authenticated;
-select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', %L, 'pesadas', '[{"bruto_kg":50,"sacos":1}]'::jsonb))$$, :'juan'))
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', %L, 'pesadas', '[{"bruto_kg":50,"sacos":1}]'::jsonb))$$, :'carlos'))
   = 'P0001 El proveedor elegido no es del tipo «Productor de maní 431». Márquelo en Catálogos → Planta → Proveedores.', 'solo productores del tipo configurado');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', %L))$$, :'maria'))
   = 'P0001 Escriba al menos una pesada de la báscula de plataforma.', 'sin pesadas no hay boleta');
@@ -164,7 +192,30 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_bolet
   = 'P0001 La tara de los sacos (1.5 kg) no puede ser igual o mayor que el peso bruto (1.0 kg).', 'la tara de los sacos es menor que el bruto');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', %L, 'producto_id', %L, 'pesadas', '[{"bruto_kg":50,"sacos":1}]'::jsonb))$$, :'maria', :'adi'))
   like '%materia prima activa%', 'el producto de la boleta es materia prima');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', %L, 'pesadas',
+  (select jsonb_agg(jsonb_build_object('bruto_kg', 1000, 'sacos', 10000)) from generate_series(1, 11))))$$, :'maria'))
+  = 'P0001 Una boleta lleva hasta 100.000 sacos (esta suma 110000): registre otra boleta.', 'más de 100.000 sacos: mensaje claro');
 reset role;
+
+-- Pesos tal como se escribieron: la base redondea cada pesada a 0,1 kg (hacia arriba desde ,05) y la tara también.
+-- Gerencia con almacén puede usar otro peso de saco vacío. (Se deshace para no cambiar la numeración.)
+begin;
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', :'maria', 'tara_saco_kg', '0.150',
+  'pesadas', '[{"bruto_kg":100.25,"sacos":1},{"bruto_kg":"100.35","sacos":2}]'::jsonb)) as br \gset
+reset role;
+select pg_temp.verificar((select bruto_kg = 200.7 and tara_kg = 0.5 and neto_kg = 200.2 and tara_saco_kg = tara_saco_config_kg
+  from public.boletas_acopio where id = (:'br'::jsonb ->> 'id')::uuid)
+  and (select array_agg(bruto_kg order by numero) from public.pesadas_boleta_acopio where boleta_id = (:'br'::jsonb ->> 'id')::uuid) = array[100.3, 100.4]::numeric[],
+  'redondeo en la base: 100,25 → 100,3; 100,35 → 100,4; tara 3 × 0,15 = 0,45 → 0,5; el mismo peso de saco escrito 0.150 se acepta');
+select pg_temp.como(:'gal');
+set role authenticated;
+select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', :'maria', 'tara_saco_kg', 0.2, 'pesadas', '[{"bruto_kg":100,"sacos":4}]'::jsonb)) as bg \gset
+reset role;
+select pg_temp.verificar((select tara_saco_kg = 0.2 and tara_saco_config_kg = 0.15 and tara_kg = 0.8 from public.boletas_acopio where id = (:'bg'::jsonb ->> 'id')::uuid),
+  'gerencia (con almacén) usa otro peso de saco vacío');
+rollback;
 select pg_temp.como(:'ger');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', %L, 'pesadas', '[{"bruto_kg":50,"sacos":1}]'::jsonb))$$, :'maria'))
@@ -184,7 +235,26 @@ reset role;
 select pg_temp.como(:'alm');
 set role authenticated;
 select pg_temp.verificar((select count(*) from public.boletas_acopio) = 2 and (select count(*) from public.pesadas_boleta_acopio) = 4
-  and (select count(*) from public.acopio_configuracion) = 1, 'con el módulo prendido el personal ve boletas, pesadas y configuración');
+  and (select count(*) from public.acopio_configuracion) = 1 and public.ve_acopio(), 'con el módulo prendido almacén ve boletas, pesadas y configuración');
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+select pg_temp.verificar((select count(*) from public.boletas_acopio) = 2 and public.ve_acopio(), 'gerencia ve las boletas');
+reset role;
+select pg_temp.como(:'log');
+set role authenticated;
+select pg_temp.verificar((select count(*) from public.boletas_acopio) = 0 and (select count(*) from public.pesadas_boleta_acopio) = 0
+  and (select count(*) from public.acopio_configuracion) = 0 and not public.ve_acopio(), 'logística no lee el acopio');
+reset role;
+select pg_temp.como(:'com');
+set role authenticated;
+select pg_temp.verificar((select count(*) from public.boletas_acopio) = 0 and (select count(*) from public.pesadas_boleta_acopio) = 0
+  and (select count(*) from public.acopio_configuracion) = 0 and not public.ve_acopio(), 'comercial no lee el acopio');
+reset role;
+select pg_temp.como(:'tes');
+set role authenticated;
+select pg_temp.verificar((select count(*) from public.boletas_acopio) = 0 and (select count(*) from public.pesadas_boleta_acopio) = 0
+  and (select count(*) from public.acopio_configuracion) = 0 and not public.ve_acopio(), 'tesorería no lee el acopio');
 reset role;
 set role anon;
 select pg_temp.verificar(pg_temp.error_de('select count(*) from public.boletas_acopio') like '42501%', 'anon no lee boletas');

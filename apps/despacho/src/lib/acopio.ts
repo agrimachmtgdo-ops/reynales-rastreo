@@ -158,36 +158,72 @@ export function leerTaraSaco(texto: string | null | undefined): number | null {
 }
 
 export type CuentaBoleta = { pesadas: PesadaAcopio[]; sacos: number; bruto: number; tara: number; neto: number; error: string | null };
+export const SACOS_MAX_BOLETA = 100000;
 
 /**
- * Cuentas de la boleta, igual que la base: cada pesada lleva su peso (con sacos) y cuántos sacos;
- * tara = sacos × peso de un saco vacío, redondeada a 0,1 kg; neto = bruto − tara.
- * Las filas con todo vacío se saltan.
+ * n × 10^decimales, corriendo la coma sobre el texto decimal del número y no sobre su binario: 1,45 × 10 da 14,5
+ * exacto (en binario daría 14,4999…). Solo para pesos positivos.
  */
-export function cuentaBoleta(filas: PesadaTexto[], taraSaco: number | null): CuentaBoleta {
+function correr(n: number, decimales: number): number {
+  const t = String(n);
+  return t.includes('e') ? n * 10 ** decimales : Number(`${t}e${decimales}`);
+}
+
+/**
+ * Redondeo a 0,1 kg igual que round(x, 1) de la base para pesos positivos: hacia arriba desde ,05
+ * (100,25 → 100,3; 1,45 → 1,5). La base es la que redondea lo que se guarda; esto es solo para la vista previa.
+ */
+export function redondearKg(n: number): number {
+  if (!Number.isFinite(n)) return n;
+  return (Math.sign(n) * Math.round(correr(Math.abs(n), 1))) / 10;
+}
+
+/**
+ * Cuentas de la boleta, igual que la base (registrar_boleta_acopio): cada pesada lleva su peso (con sacos) y cuántos
+ * sacos; cada peso se redondea a 0,1 kg; tara = sacos × peso de un saco vacío (redondeado a 0,001 kg), redondeada a
+ * 0,1 kg; neto = bruto − tara. Las cuentas se hacen en décimas de kg enteras, sin errores de coma flotante.
+ * pesadas lleva los pesos tal como se escribieron (sin redondear): se envían así y la base redondea.
+ * Las filas con todo vacío se saltan. Con taraSaco null solo se revisan las pesadas (la base pone la tara).
+ */
+export function cuentaBoleta(filas: PesadaTexto[], taraSaco: number | null, revisarTara = true): CuentaBoleta {
   const pesadas: PesadaAcopio[] = [];
   let error: string | null = null;
+  let brutoDecimas = 0;
   const usadas = filas.filter((x) => x.bruto.trim() !== '' || x.sacos.trim() !== '');
   usadas.forEach((x, i) => {
     const k = i + 1;
     const b = leerKg(x.bruto);
     const s = leerEntero(x.sacos);
-    const bruto = b == null ? null : Math.round(b * 10) / 10;
-    if (!error && (bruto == null || !Number.isFinite(bruto) || bruto <= 0 || bruto > BRUTO_MAX_BOLETA)) error = `Pesada ${k}: escriba el peso (mayor que 0 y hasta 75.000 kg).`;
+    const decimas = b == null || !Number.isFinite(b) || b <= 0 ? null : Math.round(correr(b, 1));
+    if (!error && (decimas == null || decimas <= 0 || decimas > BRUTO_MAX_BOLETA * 10)) error = `Pesada ${k}: escriba el peso (mayor que 0 y hasta 75.000 kg).`;
     else if (!error && (s == null || !Number.isInteger(s) || s < 1 || s > 10000)) error = `Pesada ${k}: escriba cuántos sacos se pesaron (entero, de 1 a 10.000).`;
-    if (bruto != null && Number.isFinite(bruto) && s != null && Number.isInteger(s)) pesadas.push({ bruto_kg: bruto, sacos: s });
+    if (b != null && decimas != null && s != null && Number.isInteger(s)) {
+      pesadas.push({ bruto_kg: b, sacos: s });
+      brutoDecimas += decimas;
+    }
   });
   if (!error && usadas.length === 0) error = 'Escriba al menos una pesada.';
   if (!error && usadas.length > 200) error = 'Una boleta lleva hasta 200 pesadas.';
-  const bruto = Math.round(pesadas.reduce((a, p) => a + p.bruto_kg, 0) * 10) / 10;
+  const bruto = brutoDecimas / 10;
   const sacos = pesadas.reduce((a, p) => a + p.sacos, 0);
   if (!error && bruto > BRUTO_MAX_BOLETA) error = 'La suma de las pesadas pasa de 75.000 kg: registre otra boleta.';
-  if (!error && (taraSaco == null || !Number.isFinite(taraSaco))) error = 'Escriba el peso de un saco vacío.';
-  else if (!error && (taraSaco! < 0 || taraSaco! > 5)) error = 'El peso de un saco vacío va de 0 a 5 kg.';
-  const tara = taraSaco != null && Number.isFinite(taraSaco) ? Math.round(sacos * taraSaco * 10) / 10 : 0;
-  if (!error && tara >= bruto) error = `La tara de los sacos (${kgTexto(tara)}) no puede ser igual o mayor que el peso bruto (${kgTexto(bruto)}).`;
-  return { pesadas, sacos, bruto, tara, neto: Math.round((bruto - tara) * 10) / 10, error };
+  if (!error && sacos > SACOS_MAX_BOLETA) error = `Una boleta lleva hasta 100.000 sacos (esta suma ${sacos.toLocaleString('es-BO')}): registre otra boleta.`;
+  const escrita = taraSaco != null && Number.isFinite(taraSaco);
+  const conTara = escrita && taraSaco >= 0 && taraSaco <= 5;
+  if (revisarTara) {
+    if (!error && !escrita) error = 'Escriba el peso de un saco vacío.';
+    else if (!error && !conTara) error = 'El peso de un saco vacío va de 0 a 5 kg.';
+  }
+  // Tara en décimas: sacos × peso del saco en milésimas, redondeado hacia arriba desde ,05.
+  const taraDecimas = conTara ? Math.floor((sacos * Math.round(correr(taraSaco!, 3)) + 50) / 100) : 0;
+  const tara = taraDecimas / 10;
+  if (!error && conTara && taraDecimas >= brutoDecimas) error = `La tara de los sacos (${kgTexto(tara)}) no puede ser igual o mayor que el peso bruto (${kgTexto(bruto)}).`;
+  return { pesadas, sacos, bruto, tara, neto: (brutoDecimas - taraDecimas) / 10, error };
 }
+
+/** El peso de un saco vacío de la boleta difiere del de la configuración al registrarla (lo cambió administrador o gerencia). */
+export const taraDistinta = (b: { tara_saco_kg: number; tara_saco_config_kg: number }) =>
+  Math.round(correr(b.tara_saco_kg, 3)) !== Math.round(correr(b.tara_saco_config_kg, 3));
 
 /** «1.274,7 kg». */
 export const kgTexto = (n: number | null | undefined) =>

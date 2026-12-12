@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { fechaBoleta, kgTexto, numeroBoleta } from '@/lib/acopio';
+import { fechaBoleta, kgTexto, numeroBoleta, taraDistinta } from '@/lib/acopio';
 import { leerBoleta } from '@/lib/acopioServidor';
 import { formatoHora } from '@/lib/tipos';
 import AnularBoletaAcopio from '@/componentes/AnularBoletaAcopio';
@@ -30,7 +30,8 @@ export default async function PaginaBoleta({ params, searchParams }: { params: P
       <div className="rp-cifras">
         <div><small>Sacos</small><strong>{b.sacos.toLocaleString('es-BO')}</strong><span>{b.pesadas.length} {b.pesadas.length === 1 ? 'pesada' : 'pesadas'}</span></div>
         <div><small>Peso bruto</small><strong>{kgTexto(b.bruto_kg)}</strong></div>
-        <div><small>Tara de sacos</small><strong>{kgTexto(b.tara_kg)}</strong><span>{b.tara_saco_kg.toLocaleString('es-BO', { maximumFractionDigits: 3 })} kg por saco</span></div>
+        <div><small>Tara de sacos</small><strong>{kgTexto(b.tara_kg)}</strong><span>{b.tara_saco_kg.toLocaleString('es-BO', { maximumFractionDigits: 3 })} kg por saco</span>
+          {taraDistinta(b) && <span className="oro">Distinto de la configuración ({b.tara_saco_config_kg.toLocaleString('es-BO', { maximumFractionDigits: 3 })} kg)</span>}</div>
         <div><small>Peso neto</small><strong className="verde">{kgTexto(b.neto_kg)}</strong></div>
       </div>
 

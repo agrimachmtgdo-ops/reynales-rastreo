@@ -13,12 +13,14 @@ const sinTildes = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 /**
  * Fase 1 · A · Boleta de acopio en la tableta de recepción (mismo diseño que la recepción de soya en sacos):
  * productor, fecha, producto, una fila por pesada de la báscula de plataforma (peso con sacos y cuántos sacos) y el
- * peso de un saco vacío. El neto se ve antes de guardar; la base vuelve a calcularlo y asigna el número.
+ * peso de un saco vacío. El neto se ve antes de guardar (con el mismo redondeo); la base redondea los pesos, vuelve a
+ * calcularlo y asigna el número. El peso de un saco vacío es el de la configuración: solo el administrador o gerencia
+ * (cambiaTara) pueden escribir otro para esta boleta.
  */
-export default function FormularioBoletaAcopio({ accion, uid, hoy, productores, productos, productoId, taraSaco, siguiente }: {
+export default function FormularioBoletaAcopio({ accion, uid, hoy, productores, productos, productoId, taraSaco, cambiaTara, siguiente }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
   uid: string; hoy: string; productores: ProductorOpcion[]; productos: { id: string; nombre: string }[];
-  productoId: string; taraSaco: number; siguiente: string;
+  productoId: string; taraSaco: number; cambiaTara: boolean; siguiente: string;
 }) {
   const [estado, enviar, pendiente] = useActionState(accion, null);
   const formulario = useRef<HTMLFormElement>(null);
@@ -37,7 +39,9 @@ export default function FormularioBoletaAcopio({ accion, uid, hoy, productores, 
     const corta = r.slice(0, 300);
     return p && !corta.includes(p) ? [p, ...corta] : corta;
   }, [buscar, productores, p]);
-  const tara = leerTaraSaco(taraTxt);
+  const tara = cambiaTara ? leerTaraSaco(taraTxt) : taraSaco;
+  const distinta = cambiaTara && tara != null && !Number.isNaN(tara) && Math.round(tara * 1000) !== Math.round(taraSaco * 1000);
+  const taraConfig = `${taraSaco.toLocaleString('es-BO', { maximumFractionDigits: 3 })} kg`;
   const c = cuentaBoleta(filas, tara != null && !Number.isNaN(tara) ? tara : null);
   const escrito = filas.some((x) => x.bruto.trim() || x.sacos.trim());
   const faltan = [!productor && 'productor', !producto && 'producto', c.error && 'pesadas sin error'].filter(Boolean) as string[];
@@ -99,9 +103,17 @@ export default function FormularioBoletaAcopio({ accion, uid, hoy, productores, 
           ))}
           <button type="button" className="boton-texto verde md-agregar" disabled={filas.length >= 200} onClick={() => setFilas([...filas, VACIA])}>+ Agregar pesada</button>
           <div className="rp-fila">
-            <label className="rp-campo rp-corto"><span>Peso de un saco vacío (kg) <Req /></span>
-              <input name="tara_saco_kg" required inputMode="decimal" value={taraTxt} onChange={(e) => setTaraTxt(e.target.value)} />
-              <small className="rp-ayuda">Se descuenta por cada saco. Valor de Configuración; cámbielo solo si estos sacos son distintos.</small></label>
+            {cambiaTara ? (
+              <label className="rp-campo rp-corto"><span>Peso de un saco vacío (kg) <Req /></span>
+                <input name="tara_saco_kg" required inputMode="decimal" value={taraTxt} onChange={(e) => setTaraTxt(e.target.value)} />
+                <small className={`rp-ayuda ${distinta ? 'rojo' : ''}`}>{distinta
+                  ? `Distinto de la configuración (${taraConfig}): la boleta lo mostrará.`
+                  : 'Se descuenta por cada saco. Valor de Configuración; cámbielo solo si estos sacos son distintos.'}</small></label>
+            ) : (
+              <div className="rp-campo rp-corto"><span>Peso de un saco vacío</span>
+                <strong>{taraConfig}</strong>
+                <small className="rp-ayuda">Se descuenta por cada saco (Acopio → Configuración). Si estos sacos son distintos, avise a gerencia.</small></div>
+            )}
             <label className="rp-campo rp-crece"><span>Observaciones</span>
               <input name="observaciones" maxLength={300} placeholder="Opcional" /></label>
           </div>

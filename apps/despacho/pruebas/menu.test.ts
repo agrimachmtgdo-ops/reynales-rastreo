@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { activoDe, agregarReciente, barraPara, buscarEnlaces, esNuevo, gruposPara, plegadosPorDefecto } from '../src/lib/menu.ts';
-import { moduloActivo, modulosApagadosDe, permisosDe, type Modulo, type Perfil } from '../src/lib/perfiles.ts';
+import { cambiaTaraAcopio, moduloActivo, modulosApagadosDe, permisosDe, veAcopio, type Modulo, type Perfil } from '../src/lib/perfiles.ts';
 
 const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
@@ -128,6 +128,28 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   assert.ok(!produccion.includes('Planta') || gruposPara(permisosDe(['produccion'], ['planta'])).find((g) => g.titulo === 'Planta')!.enlaces.every((e) => e.href === '/lotes' || e.href === '/acopio'));
 });
 
+test('acopio: cerrado salvo que su fila diga activo = true, como acopio_activo() en la base', () => {
+  // La web publicada antes de la migración (Yacuiba sin la fila del acopio) no muestra el acopio.
+  const sinFila = permisosDe(['administrador'], modulosApagadosDe([{ modulo: 'despacho', activo: true }]));
+  assert.equal(moduloActivo(sinFila, 'acopio'), false);
+  assert.equal(moduloActivo(sinFila, 'despacho'), true);
+  assert.ok(!gruposPara(sinFila).flatMap((g) => g.enlaces).some((e) => e.href === '/acopio'));
+  for (const activo of [false, null, 'true', 1, undefined]) {
+    assert.equal(moduloActivo(permisosDe(['administrador'], modulosApagadosDe([{ modulo: 'acopio', activo }])), 'acopio'), false, String(activo));
+  }
+  const prendido = permisosDe(['administrador'], modulosApagadosDe([{ modulo: 'acopio', activo: true }]));
+  assert.equal(moduloActivo(prendido, 'acopio'), true);
+  assert.ok(gruposPara(prendido).flatMap((g) => g.enlaces).some((e) => e.href === '/acopio'));
+});
+
+test('acopio: quién lo ve (páginas y PDF) y quién cambia el peso del saco vacío', () => {
+  for (const p of ['administrador', 'gerencia', 'almacen', 'produccion'] as Perfil[]) assert.equal(veAcopio(de(p)), true, p);
+  for (const p of ['logistica', 'comercial', 'tesoreria', 'planta'] as Perfil[]) assert.equal(veAcopio(de(p)), false, p);
+  assert.equal(veAcopio(de('comercial', 'almacen')), true);
+  for (const p of ['administrador', 'gerencia'] as Perfil[]) assert.equal(cambiaTaraAcopio(de(p)), true, p);
+  for (const p of ['almacen', 'produccion', 'logistica'] as Perfil[]) assert.equal(cambiaTaraAcopio(de(p)), false, p);
+});
+
 test('acopio de maní: solo con el módulo «acopio» prendido (Fase 1 · A)', () => {
   const ve = (m: Modulo[], ...perfiles: Perfil[]) => gruposPara(permisosDe(perfiles, m)).flatMap((g) => g.enlaces.map((e) => e.href)).includes('/acopio');
   // Apagado (como en Yacuiba): nadie lo ve.
@@ -142,9 +164,12 @@ test('acopio de maní: solo con el módulo «acopio» prendido (Fase 1 · A)', (
 });
 
 test('lista de módulos apagados desde configuracion_modulos', () => {
-  assert.deepEqual(modulosApagadosDe(null), []);
-  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: true }]), []);
-  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: false }, { modulo: 'otro', activo: false }, { modulo: 'planta', activo: null }]), ['whatsapp']);
+  // Sin la tabla (o sin poder leerla): los módulos de siempre cuentan prendidos; el acopio, apagado.
+  assert.deepEqual(modulosApagadosDe(null), ['acopio']);
+  assert.deepEqual(modulosApagadosDe([]), ['acopio']);
+  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: true }]), ['acopio']);
+  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: false }, { modulo: 'otro', activo: false }, { modulo: 'planta', activo: null }]), ['acopio', 'whatsapp']);
+  assert.deepEqual(modulosApagadosDe([{ modulo: 'acopio', activo: true }]), []);
   assert.equal(moduloActivo(permisosDe(['administrador'], ['alarmas']), 'alarmas'), false);
   assert.equal(moduloActivo(permisosDe(['administrador']), 'alarmas'), true);
 });

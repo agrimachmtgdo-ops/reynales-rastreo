@@ -1,7 +1,7 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import type { Empresa } from '@/lib/empresaDatos';
-import { fechaBoleta, kgTexto, numeroBoleta } from '@/lib/acopio';
+import { fechaBoleta, kgTexto, numeroBoleta, taraDistinta } from '@/lib/acopio';
 import { marcaPdf } from './marca';
 
 /**
@@ -49,6 +49,8 @@ export interface BoletaPdf {
   producto: string; placa: string | null; observaciones: string | null;
   pesadas: { numero: number; bruto_kg: number; sacos: number }[];
   sacos: number; bruto_kg: number; tara_saco_kg: number; tara_kg: number; neto_kg: number;
+  /** Peso de un saco vacío de la configuración al registrarla (si difiere, lo cambió el administrador o gerencia). */
+  tara_saco_config_kg: number;
   registradoPor: string; registradoEn: string; anulada: { en: string; motivo: string } | null;
 }
 
@@ -115,7 +117,8 @@ export async function pdfBoletaAcopio(b: BoletaPdf, empresa: Empresa): Promise<B
           <View style={[s.total, s.totalNeto]}><Text style={s.rotulo}>PESO NETO</Text><Text style={s.cifra}>{kgTexto(b.neto_kg)}</Text></View>
         </View>
         <Text style={s.nota}>
-          Tara de sacos: {sacosTexto(b.sacos)} × {b.tara_saco_kg.toLocaleString('es-BO', { maximumFractionDigits: 3 })} kg por saco vacío.
+          Tara de sacos: {sacosTexto(b.sacos)} × {b.tara_saco_kg.toLocaleString('es-BO', { maximumFractionDigits: 3 })} kg por saco vacío
+          {taraDistinta(b) ? ` (distinto de la configuración: ${b.tara_saco_config_kg.toLocaleString('es-BO', { maximumFractionDigits: 3 })} kg)` : ''}.
           {b.anulada ? ` Anulada el ${hora(b.anulada.en)}: ${b.anulada.motivo}` : ''}
         </Text>
 

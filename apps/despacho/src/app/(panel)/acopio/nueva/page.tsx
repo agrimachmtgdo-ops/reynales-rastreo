@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { hoyBolivia } from '@/lib/reportes';
 import { numeroBoleta } from '@/lib/acopio';
+import { cambiaTaraAcopio } from '@/lib/perfiles';
 import FormularioBoletaAcopio from '@/componentes/FormularioBoletaAcopio';
 import { registrarBoleta } from '../acciones';
 import { CabeceraAcopio, contextoAcopio, leerConfiguracion, SinAcopio } from '../comun';
@@ -53,6 +54,7 @@ export default async function PaginaNuevaBoleta() {
           productos={(productos ?? []) as { id: string; nombre: string }[]}
           productoId={config.producto_id}
           taraSaco={config.tara_saco_kg}
+          cambiaTara={cambiaTaraAcopio(permisos)}
           siguiente={numeroBoleta(config.siguiente_numero)}
         />
       )}

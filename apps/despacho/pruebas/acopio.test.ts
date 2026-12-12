@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  campoDe, cuentaBoleta, fechaBoleta, kgTexto, leerCsv, leerEntero, leerPlanillaProductores, leerTaraSaco, numeroBoleta, separadorDe,
+  campoDe, cuentaBoleta, fechaBoleta, kgTexto, leerCsv, leerEntero, leerPlanillaProductores, leerTaraSaco, numeroBoleta, redondearKg, separadorDe,
+  taraDistinta,
 } from '../src/lib/acopio.ts';
 
 test('CSV: separador de Excel en español («;»), coma o tabulador', () => {
@@ -94,4 +95,45 @@ test('textos de la boleta', () => {
   assert.equal(fechaBoleta('2027-10-06'), '06/10/2027');
   assert.equal(kgTexto(1274.7), '1.274,7 kg');
   assert.equal(kgTexto(null), '—');
+});
+
+test('redondeo a 0,1 kg como la base (round de numeric): hacia arriba desde ,05, sin errores de coma flotante', () => {
+  assert.equal(redondearKg(1.45), 1.5); // 1,45 × 10 en binario da 14,4999…
+  assert.equal(redondearKg(100.25), 100.3);
+  assert.equal(redondearKg(100.35), 100.4);
+  assert.equal(redondearKg(1.04), 1);
+  assert.equal(redondearKg(520.5), 520.5);
+  assert.equal(redondearKg(0.05), 0.1);
+});
+
+test('boleta: los pesos se envían tal como se escribieron y la vista previa redondea igual que la base', () => {
+  // Mismo caso que la prueba SQL 431: 100,25 → 100,3; 100,35 → 100,4; tara 3 × 0,15 = 0,45 → 0,5.
+  const c = cuentaBoleta([{ bruto: '100,25', sacos: '1' }, { bruto: '100,35', sacos: '2' }], 0.15);
+  assert.equal(c.error, null);
+  assert.deepEqual(c.pesadas, [{ bruto_kg: 100.25, sacos: 1 }, { bruto_kg: 100.35, sacos: 2 }], 'sin redondear: redondea la base');
+  assert.equal(c.bruto, 200.7);
+  assert.equal(c.tara, 0.5);
+  assert.equal(c.neto, 200.2);
+  assert.equal(cuentaBoleta([{ bruto: '1,45', sacos: '1' }, { bruto: '1,45', sacos: '1' }], 0).bruto, 3);
+  // Un peso que redondeado queda en 0 no vale, como en la base.
+  assert.match(cuentaBoleta([{ bruto: '0,04', sacos: '1' }], 0).error!, /^Pesada 1: escriba el peso/);
+});
+
+test('boleta: hasta 100.000 sacos, con mensaje claro', () => {
+  const muchas = Array.from({ length: 11 }, () => ({ bruto: '1000', sacos: '10000' }));
+  assert.equal(cuentaBoleta(muchas, 0.15).error, 'Una boleta lleva hasta 100.000 sacos (esta suma 110.000): registre otra boleta.');
+});
+
+test('boleta sin peso de saco vacío (no lo cambia quien registra): solo se revisan las pesadas', () => {
+  const c = cuentaBoleta([{ bruto: '500', sacos: '10' }], null, false);
+  assert.equal(c.error, null);
+  assert.equal(c.tara, 0);
+  assert.match(cuentaBoleta([{ bruto: '', sacos: '3' }], null, false).error!, /^Pesada 1: escriba el peso/);
+  assert.match(cuentaBoleta([{ bruto: '500', sacos: '10' }], -1).error!, /de 0 a 5 kg/);
+});
+
+test('peso de saco vacío distinto de la configuración', () => {
+  assert.equal(taraDistinta({ tara_saco_kg: 0.15, tara_saco_config_kg: 0.15 }), false);
+  assert.equal(taraDistinta({ tara_saco_kg: 0.2, tara_saco_config_kg: 0.15 }), true);
+  assert.equal(taraDistinta({ tara_saco_kg: 0, tara_saco_config_kg: 0.15 }), true);
 });

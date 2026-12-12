@@ -34,9 +34,12 @@ export async function registrarBoleta(_: Resultado | null, f: FormData): Promise
   } catch {
     return { ok: false, mensaje: 'No se pudieron leer las pesadas. Recargue la página.' };
   }
-  const taraSaco = leerTaraSaco(texto(f, 'tara_saco_kg'));
-  if (taraSaco === null || Number.isNaN(taraSaco)) return falta('tara_saco_kg', 'Escriba el peso de un saco vacío (por ejemplo 0,15).');
-  const c = cuentaBoleta(filas, taraSaco);
+  // El peso de un saco vacío solo llega del formulario del administrador o gerencia; si no llega, la base usa el de
+  // la configuración (y rechaza otro valor de quien no puede cambiarlo).
+  const conTara = f.has('tara_saco_kg');
+  const taraSaco = conTara ? leerTaraSaco(texto(f, 'tara_saco_kg')) : null;
+  if (conTara && (taraSaco === null || Number.isNaN(taraSaco))) return falta('tara_saco_kg', 'Escriba el peso de un saco vacío (por ejemplo 0,15).');
+  const c = cuentaBoleta(filas, taraSaco, conTara);
   if (c.error) return { ok: false, mensaje: c.error, campo: /saco vacío/.test(c.error) ? 'tara_saco_kg' : undefined };
 
   const supabase = await crearClienteServidor();
@@ -46,7 +49,8 @@ export async function registrarBoleta(_: Resultado | null, f: FormData): Promise
       proveedor_id: texto(f, 'proveedor_id'),
       producto_id: texto(f, 'producto_id'),
       fecha: texto(f, 'fecha'),
-      tara_saco_kg: taraSaco,
+      ...(conTara ? { tara_saco_kg: taraSaco } : {}),
+      // Los pesos tal como se escribieron: la base los redondea (a 0,1 kg) y calcula la tara y el neto.
       pesadas: c.pesadas,
       placa: texto(f, 'placa'),
       observaciones: texto(f, 'observaciones'),
@@ -97,11 +101,13 @@ export async function guardarConfiguracion(_: Resultado | null, f: FormData): Pr
 export type FilaRevisada = {
   fila: number; codigo: string | null; nombre: string | null; documento: string | null; zona: string | null;
   municipio: string | null; telefono: string | null; estado: EstadoFila; mensaje: string | null;
+  /** Su CI o NIT ya es de un proveedor de otro tipo: al confirmar se le agrega el tipo de los productores. */
+  agrega_tipo?: boolean;
 };
 export type Revision =
-  | { ok: true; filas: FilaRevisada[]; nuevos: number; existen: number; repetidos: number; errores: number }
+  | { ok: true; filas: FilaRevisada[]; nuevos: number; existen: number; agregan_tipo: number; repetidos: number; errores: number }
   | { ok: false; mensaje: string };
-export type Importacion = { ok: true; creados: number; filas: FilaRevisada[] } | { ok: false; mensaje: string };
+export type Importacion = { ok: true; creados: number; tiposAgregados: number; filas: FilaRevisada[] } | { ok: false; mensaje: string };
 
 const conFila = (filas: FilaProductor[]) => {
   if (!Array.isArray(filas) || filas.length === 0) return null;
@@ -117,8 +123,8 @@ export async function revisarProductores(filas: FilaProductor[]): Promise<Revisi
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('acopio_revisar_productores', { p_filas: p });
   if (error) return { ok: false, mensaje: mensaje(error) };
-  const r = data as { filas: FilaRevisada[]; nuevos: number; existen: number; repetidos: number; errores: number };
-  return { ok: true, ...r };
+  const r = data as { filas: FilaRevisada[]; nuevos: number; existen: number; agregan_tipo?: number; repetidos: number; errores: number };
+  return { ok: true, ...r, agregan_tipo: r.agregan_tipo ?? 0 };
 }
 
 /** Confirma la carga: la base vuelve a revisar y crea solo los nuevos. */
@@ -130,6 +136,6 @@ export async function importarProductores(filas: FilaProductor[]): Promise<Impor
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/acopio/productores');
   revalidatePath('/catalogos/planta');
-  const r = data as { creados: number; filas: FilaRevisada[] };
-  return { ok: true, creados: r.creados, filas: r.filas };
+  const r = data as { creados: number; tipos_agregados?: number; filas: FilaRevisada[] };
+  return { ok: true, creados: r.creados, tiposAgregados: r.tipos_agregados ?? 0, filas: r.filas };
 }

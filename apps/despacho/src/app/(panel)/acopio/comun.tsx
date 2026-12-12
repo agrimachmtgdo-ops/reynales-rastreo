@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
-import { moduloActivo, type Permisos } from '@/lib/perfiles';
+import { moduloActivo, veAcopio, type Permisos } from '@/lib/perfiles';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 export type Seccion = 'boletas' | 'productores' | 'configuracion';
@@ -19,8 +19,7 @@ export type ConfiguracionAcopio = {
 export async function contextoAcopio(): Promise<{ supabase: Cliente; permisos: Permisos; activo: boolean; ve: boolean }> {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisosYModulos(supabase);
-  const ve = permisos.esAdmin || permisos.perfiles.some((p) => ['gerencia', 'almacen', 'produccion'].includes(p));
-  return { supabase, permisos, activo: moduloActivo(permisos, 'acopio'), ve };
+  return { supabase, permisos, activo: moduloActivo(permisos, 'acopio'), ve: veAcopio(permisos) };
 }
 
 export async function leerConfiguracion(supabase: Cliente): Promise<ConfiguracionAcopio | null> {

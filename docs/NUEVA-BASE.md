@@ -373,7 +373,11 @@ Un módulo apagado no tiene tareas programadas ni aparece en el menú. Los módu
 elige el tipo de proveedor de los productores (por ejemplo «Productor de maní», creado en Catálogos → Planta →
 Proveedores), el producto que se acopia (por ejemplo «Maní descascarado», materia prima en Catálogos → Productos), el
 peso de un saco vacío y el número con el que sigue el talonario. Los productores se cargan con una planilla CSV en
-**Acopio de maní → Productores** (vista previa y confirmación; no se duplica un CI o NIT ya registrado).
+**Acopio de maní → Productores** (vista previa y confirmación; no se duplica un CI o NIT ya registrado y, si es de un
+proveedor de otro tipo, solo se le agrega el tipo de los productores). Las boletas usan el peso de un saco vacío de la
+configuración; solo el administrador o gerencia escriben otro en una boleta, que queda marcada «distinto de la
+configuración». El acopio lo ven administrador, gerencia, almacén y producción. El panel solo lo muestra si la fila
+`acopio` de `configuracion_modulos` está prendida: publicar el panel antes de aplicar la migración no lo muestra.
 
 ## Paso 11. Configurar la recepción: productos, rubros y calibres
 

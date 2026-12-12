@@ -1,6 +1,6 @@
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
-import { moduloActivo } from '@/lib/perfiles';
+import { moduloActivo, veAcopio } from '@/lib/perfiles';
 import { empresaCompleta } from '@/lib/empresa';
 import { leerBoleta } from '@/lib/acopioServidor';
 import { pdfBoletaAcopio } from '@/lib/pdf/BoletaAcopioPdf';
@@ -15,6 +15,8 @@ export async function GET(peticion: Request, { params }: { params: Promise<{ id:
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisosYModulos(supabase);
   if (!moduloActivo(permisos, 'acopio')) return new Response('El acopio no está activo en esta base.', { status: 404 });
+  // Los mismos perfiles que las páginas del acopio (contextoAcopio); la base además filtra las filas (ve_acopio()).
+  if (!veAcopio(permisos)) return new Response('El acopio lo usan almacén, producción, gerencia y el administrador.', { status: 403 });
   const [b, empresa] = await Promise.all([leerBoleta(supabase, id), empresaCompleta(supabase)]);
   if (!b) return new Response('La boleta no existe o no tiene acceso.', { status: 404 });
   const pdf = await pdfBoletaAcopio(b, empresa);

@@ -37,8 +37,8 @@ select pg_temp.verificar((select tipo_proveedor_id is null and producto_id is nu
 -- 2 · Una boleta que existiera (puesta a mano) no se ve con el módulo apagado.
 insert into public.productos (nombre, codigo, tipo_material) values ('Maní 430', 'M-430', 'materia_prima') returning id as mani \gset
 insert into public.proveedores (codigo, nombre, documento) values ('PR-430', 'Productor 430', '430430') returning id as prov \gset
-insert into public.boletas_acopio (numero, fecha, proveedor_id, producto_id, sacos, bruto_kg, tara_saco_kg, tara_kg)
-values (430, current_date, :'prov', :'mani', 2, 100, 0.2, 0.4) returning id as bol \gset
+insert into public.boletas_acopio (numero, fecha, proveedor_id, producto_id, sacos, bruto_kg, tara_saco_kg, tara_saco_config_kg, tara_kg)
+values (430, current_date, :'prov', :'mani', 2, 100, 0.2, 0.2, 0.4) returning id as bol \gset
 insert into public.pesadas_boleta_acopio (boleta_id, numero, bruto_kg, sacos) values (:'bol', 1, 100, 2);
 
 select pg_temp.como(:'pro');
@@ -91,6 +91,10 @@ reset role;
 
 select pg_temp.verificar(public.documento_normal(' 5.499.272-1a ') = '54992721A' and public.documento_normal(' - ') is null,
   'el CI o NIT se compara solo con letras y números');
+select pg_temp.verificar(exists (select 1 from pg_indexes where schemaname = 'public' and tablename = 'proveedores'
+  and indexname = 'proveedores_documento_normal_idx' and indexdef like '%documento_normal(documento)%'), 'índice del CI o NIT normalizado');
+select pg_temp.verificar((select provolatile = 'i' from pg_proc where oid = 'public.documento_normal(text)'::regprocedure), 'documento_normal es inmutable (sirve para el índice)');
+select pg_temp.verificar(not public.ve_acopio(), 'apagado: nadie ve el acopio');
 
 -- Limpieza: la boleta puesta a mano se quita (la prueba 431 trabaja con el módulo prendido).
 delete from public.boletas_acopio where id = :'bol';

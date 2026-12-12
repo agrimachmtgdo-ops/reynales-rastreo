@@ -6,6 +6,9 @@
 -- Los productores cargados desde la planilla se conservan: son proveedores del catálogo con su tipo.
 begin;
 
+-- Nadie registra una boleta mientras se cuenta y se borra.
+lock table public.boletas_acopio in access exclusive mode;
+
 do $revertir$
 declare
   n integer;
@@ -30,10 +33,13 @@ drop function if exists public.guardar_configuracion_acopio(jsonb);
 drop table if exists public.pesadas_boleta_acopio;
 drop table if exists public.boletas_acopio;
 drop table if exists public.acopio_configuracion;
+drop index if exists public.proveedores_documento_normal_idx;
 drop function if exists public.documento_normal(text);
 drop function if exists public.acopio_numero(text, text);
 drop function if exists public.acopio_uuid(text, text);
 drop function if exists public.exigir_acopio();
+drop function if exists public.acopio_cambia_tara();
+drop function if exists public.ve_acopio();
 drop function if exists public.acopio_activo();
 
 alter table public.proveedores drop column if exists municipio;
