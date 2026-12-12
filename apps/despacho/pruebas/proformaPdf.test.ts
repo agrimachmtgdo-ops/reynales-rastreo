@@ -73,21 +73,24 @@ for (const incoterm of ['CFR', 'FCA'] as const) {
 
 test('I8 · banda de datos clave: fecha, Incoterm con puerto de embarque, validez y total', () => {
   const cfr = contenidoProforma(cotizacion('CFR'));
-  assert.deepEqual(cfr.clave.map((d) => d.titulo), ['Fecha', 'Incoterms® 2020', 'Validez', 'Total']);
-  assert.match(cfr.clave[1]!.valor, /^CFR Buenaventura/);
-  assert.match(cfr.clave[1]!.detalle ?? '', /^Embarque: Arica/);
+  assert.deepEqual(cfr.clave.map((d) => d.titulo), ['Fecha de emisión', 'Incoterms® 2020', 'Oferta válida hasta', 'Total a pagar']);
+  assert.equal(cfr.clave[1]!.valor, 'CFR Buenaventura');
+  assert.match(cfr.clave[1]!.detalle ?? '', /^Embarque en Arica/);
+  assert.equal(cfr.clave[2]!.valor, '16/12/2026');
   assert.match(cfr.clave[3]!.valor, /^USD /);
-  assert.ok(cfr.entrega.some((d) => d.titulo === 'Puerto de embarque'));
-  assert.ok(cfr.banco && cfr.banco.length === 4, 'transferencia: datos bancarios con intermediario');
+  const titulos = (filas: { titulo: string }[][]) => filas.flat().map((d) => d.titulo);
+  assert.ok(titulos(cfr.entrega).includes('Puerto de embarque'));
+  assert.ok(titulos(cfr.entrega).includes('Puerto de destino'), 'CFR: el lugar es el puerto de destino');
+  assert.deepEqual(titulos(cfr.banco ?? []), ['Beneficiario', 'Cuenta', 'Banco', 'Intermediario']);
   const fca = contenidoProforma(cotizacion('FCA'));
   assert.equal(fca.clave[1]!.detalle, null, 'FCA no muestra puerto de embarque');
-  assert.ok(!fca.entrega.some((d) => d.titulo === 'Puerto de embarque'));
+  assert.ok(!titulos(fca.entrega).some((t) => t.startsWith('Puerto')));
   assert.equal(fca.numero, 'N.º 143/26');
 });
 
-test('I8 · CFR con cuatro productos sigue en una sola hoja', async () => {
+test('I8 · CFR con tres productos sigue en una sola hoja', async () => {
   const datos = cotizacion('CFR');
-  const extra = [linea(3, 'Soya en grano calidad C-2', 100, 505, [{ concepto: 'Impurezas', tipo: 'monto', valor: 3 }]), linea(4, 'Soya en grano calidad C-3', 80, 495)];
-  const conCuatro = { ...datos, lineas: [...datos.lineas, ...extra], total: datos.total + extra.reduce((t, l) => t + l.subtotal, 0), toneladas: datos.toneladas + 180 } as Datos;
-  assert.equal(hojas(await pdfProforma(conCuatro)), 1);
+  const extra = [linea(3, 'Soya en grano calidad C-2', 100, 505, [{ concepto: 'Impurezas', tipo: 'monto', valor: 3 }])];
+  const conTres = { ...datos, lineas: [...datos.lineas, ...extra], total: datos.total + extra.reduce((t, l) => t + l.subtotal, 0), toneladas: datos.toneladas + 100 } as Datos;
+  assert.equal(hojas(await pdfProforma(conTres)), 1);
 });

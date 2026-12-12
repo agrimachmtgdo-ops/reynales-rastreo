@@ -1,12 +1,34 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import HojaFicha from '@/componentes/HojaFicha';
 import { codigoCotizacion, estadoVisible, hoyLaPaz } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, fichasDeLineas, nombreLinea } from '@/lib/cotizacionesImpresion';
-import { contenidoProforma } from '@/lib/proformaContenido';
+import { contenidoProforma, type FilaDatos } from '@/lib/proformaContenido';
 
 export const dynamic = 'force-dynamic';
+
+/** Tabla de condiciones con barra de título; cada fila lleva uno o dos datos (igual que el PDF). */
+function TablaDatos({ titulo, filas, verde = false }: { titulo: string; filas: FilaDatos[]; verde?: boolean }) {
+  return (
+    <table className={`tabla-condiciones-doc${verde ? ' verde' : ''}`}>
+      <thead><tr><th colSpan={4}>{titulo}</th></tr></thead>
+      <tbody>
+        {filas.map((f, i) => (
+          <tr key={i}>
+            {f.map((d, j) => (
+              <Fragment key={d.titulo}>
+                <th scope="row">{d.titulo}</th>
+                <td colSpan={f.length === 1 ? 3 : 1} className={j === 0 && f.length === 2 ? 'mitad' : undefined}>{d.fuerte && <strong>{d.fuerte} </strong>}{d.texto}</td>
+              </Fragment>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 /** Factura proforma imprimible en una sola hoja carta (I8), con la ficha técnica como anexo en hoja aparte. */
 export default async function PaginaProformaImpresa({ params }: { params: Promise<{ id: string }> }) {
@@ -37,15 +59,12 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
 
       {/* I8 · una sola hoja carta; mismo contenido que el PDF (lib/proformaContenido.ts). */}
       <article className="hoja-documento hoja-proforma">
-        <header className="cabeza-documento">
+        <header className="cabeza-proforma-doc">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="Industrias Reynales" className="logo-documento" />
-          <div className="titulo-documento">
+          <div>
             <h1>{k.titulo}</h1>
             <span className="subtitulo-gris">SIN DERECHO A CRÉDITO FISCAL</span>
-          </div>
-          <div className="numero-documento">
-            {k.nit && <span>NIT {k.nit}</span>}
             <strong>{k.numero}</strong>
           </div>
         </header>
@@ -65,13 +84,14 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
               <span className="rotulo-doc">{p.titulo}</span>
               <strong>{p.nombre}</strong>
               {p.lineas.map((l, i) => <p key={i}>{l}</p>)}
+              {p.nota && <p className="tenue">{p.nota}</p>}
             </div>
           ))}
         </div>
 
         <table className="tabla-doc tabla-proforma">
           <thead>
-            <tr><th>Id</th><th>NANDINA</th><th>Descripción</th><th>Envase</th><th className="numero">Peso TM</th><th className="numero">{k.moneda} unitario</th><th className="numero">Subtotal</th></tr>
+            <tr><th>N.º</th><th>NANDINA</th><th>Descripción</th><th>Envase</th><th className="numero">Cantidad (TM)</th><th className="numero">Precio {k.moneda}/TM</th><th className="numero">Subtotal {k.moneda}</th></tr>
           </thead>
           <tbody>
             {k.filas.map((l) => (
@@ -83,44 +103,31 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
                   <span className="detalle-origen">Origen: Bolivia</span>
                   {l.descuento && <span className="detalle-descuento">{l.descuento}</span>}
                 </td>
-                <td className="envase-proforma">{l.envase}</td>
-                <td className="numero">{l.toneladas}{l.sacos && <span className="detalle-origen">{l.sacos}</span>}</td>
+                <td>{l.envase}{l.sacos && <span className="detalle-origen">{l.sacos}</span>}</td>
+                <td className="numero">{l.toneladas}</td>
                 <td className="numero">{l.unitario}</td>
-                <td className="numero">{l.subtotal}</td>
+                <td className="numero fuerte">{l.subtotal}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
-            <tr><th colSpan={4}>{k.totalProductos}</th><th className="numero">{k.totalToneladas}</th><th colSpan={2} className="numero">{k.total}</th></tr>
+            <tr><th colSpan={4}>{k.totalProductos}</th><th className="numero">{k.totalToneladas}</th><th className="numero">TOTAL {k.moneda}</th><th className="numero total-proforma">{k.total}</th></tr>
           </tfoot>
         </table>
-        <p className="son-doc">{k.son}</p>
+        <p className="son-doc"><strong>Son:</strong> <em>{k.son}</em></p>
 
-        <div className="rejilla-condiciones-doc">
-          <div>
-            <span className="rotulo-doc">Condiciones de entrega</span>
-            <dl>{k.entrega.map((d) => <div key={d.titulo}><dt>{d.titulo}</dt><dd>{d.texto}</dd></div>)}</dl>
-          </div>
-          <div className="columna-pago-doc">
-            <div>
-              <span className="rotulo-doc">Condiciones de pago</span>
-              <dl>{k.pago.map((d) => <div key={d.titulo}><dt>{d.titulo}</dt><dd>{d.texto}</dd></div>)}</dl>
-            </div>
-            {k.banco && (
-              <div className="banco-proforma-doc">
-                <span className="rotulo-doc">Datos bancarios para el pago</span>
-                <dl>{k.banco.map((d) => <div key={d.titulo}><dt>{d.titulo}</dt><dd>{d.texto}</dd></div>)}</dl>
-              </div>
-            )}
-            <div className="firma-proforma-doc">
-              <strong>{k.firma.nombre}</strong>
-              <span>{k.firma.cargo}</span>
-            </div>
-          </div>
+        <div className="tablas-condiciones-doc">
+          <TablaDatos titulo="Condiciones de entrega" filas={k.entrega} />
+          <TablaDatos titulo="Condiciones de pago" filas={k.pago} />
+        </div>
+        {k.banco && <TablaDatos titulo="Datos para el pago" filas={k.banco} verde />}
+
+        <div className="firma-proforma-doc">
+          <strong>{k.firma.nombre}</strong>
+          <span>{k.firma.cargo}</span>
         </div>
         <footer className="pie-documento">
-          <span>{k.pie.emision}</span>
-          <span>{k.pie.adjunto}</span>
+          <span>{k.pie}</span>
         </footer>
       </article>
 

@@ -3,7 +3,7 @@ import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } f
 import { nandina } from '@/componentes/HojaFicha';
 import { especificacion, porGrupo, type FichaEspecificacion } from '@/lib/fichas';
 import { fichasDeLineas } from '@/lib/cotizacionesImpresion';
-import { contenidoProforma, type Dato, type DatosProforma } from '@/lib/proformaContenido';
+import { contenidoProforma, type DatosProforma, type FilaDatos } from '@/lib/proformaContenido';
 import { LOGO_PNG } from './logo';
 
 /**
@@ -38,14 +38,14 @@ const s = StyleSheet.create({
   filaCabeza: { flexDirection: 'row', backgroundColor: C.verde },
   th: { fontFamily: 'Helvetica-Bold', color: '#fff', fontSize: 8, paddingVertical: 4, paddingHorizontal: 5 },
   fila: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.borde },
-  td: { paddingVertical: 3, paddingHorizontal: 5, fontSize: 8.5 },
+  td: { paddingVertical: 3, paddingHorizontal: 5, fontSize: 8.5, lineHeight: 1.2 },
   envase: { fontSize: 7.8 },
   filaPie: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.borde, backgroundColor: C.pie },
   tf: { fontFamily: 'Helvetica-Bold', color: C.cafe, paddingVertical: 4, paddingHorizontal: 5, fontSize: 8.5 },
   derecha: { textAlign: 'right' },
   detalle: { fontSize: 7.5, color: C.gris },
   detalleDescuento: { fontSize: 7.5, color: C.descuento },
-  son: { fontSize: 8.5, marginBottom: 8 },
+  son: { fontSize: 8.5, marginBottom: 8, marginTop: -2 },
   condiciones: { backgroundColor: C.crema, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 12, gap: 4, marginBottom: 8 },
   condicion: { flexDirection: 'row', gap: 8 },
   dt: { width: 130, fontFamily: 'Helvetica-Bold', fontSize: 7.5, color: C.cafe, paddingTop: 1 },
@@ -54,30 +54,30 @@ const s = StyleSheet.create({
   firmas: { flexDirection: 'row', gap: 36, marginTop: 36 },
   firma: { flex: 1, alignItems: 'center', paddingTop: 5, borderTopWidth: 1, borderTopColor: C.cafe },
   pie: { position: 'absolute', left: 40, right: 40, top: 752, flexDirection: 'row', justifyContent: 'space-between', paddingTop: 5, borderTopWidth: 1, borderTopColor: C.borde, fontSize: 7.5, color: C.gris },
-  // I8 · proforma en una hoja: banda de datos clave, partes con borde dorado, condiciones en dos columnas, banco y firma.
-  banda: { flexDirection: 'row', backgroundColor: C.crema, borderTopWidth: 2, borderTopColor: C.dorado, borderRadius: 3, marginBottom: 8 },
+  // I8 · proforma en una hoja (referencia 143/26): banda de datos clave, partes con borde dorado, tablas de condiciones.
+  paginaProforma: { paddingBottom: 38 },
+  pieProforma: { top: 760 },
+  cabezaProforma: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: 8, borderBottomWidth: 1.5, borderBottomColor: C.dorado, marginBottom: 10 },
+  tituloProforma: { alignItems: 'flex-end' },
+  h1Proforma: { fontFamily: 'Helvetica-Bold', fontSize: 17, lineHeight: 1.15, color: C.cafe, letterSpacing: 0.3 },
+  banda: { flexDirection: 'row', backgroundColor: C.crema, marginBottom: 8 },
   bandaCelda: { flex: 1, paddingVertical: 5, paddingHorizontal: 8 },
-  bandaSeparada: { borderLeftWidth: 1, borderLeftColor: C.borde },
-  bandaTotal: { flex: 0.9 },
-  bandaTitulo: { fontFamily: 'Helvetica-Bold', fontSize: 6.5, letterSpacing: 0.5, color: C.cafe, marginBottom: 1 },
-  bandaValor: { fontFamily: 'Helvetica-Bold', fontSize: 8.5 },
-  bandaValorTotal: { fontFamily: 'Helvetica-Bold', fontSize: 11, color: C.verdeOscuro },
-  bandaDetalle: { fontSize: 7, color: C.gris },
-  partes: { flexDirection: 'row', gap: 10, marginBottom: 8 },
-  parte: { flex: 1, gap: 0.5, fontSize: 8.3, borderWidth: 1, borderColor: C.dorado, borderRadius: 4, paddingVertical: 5, paddingHorizontal: 9 },
-  rejilla: { flexDirection: 'row', gap: 10 },
-  columnaCondiciones: { flex: 1, backgroundColor: C.crema, borderRadius: 4, paddingVertical: 6, paddingHorizontal: 9, gap: 3.5 },
-  columnaDerecha: { flex: 1, gap: 8 },
-  sinEstirar: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
-  rotuloColumna: { fontFamily: 'Helvetica-Bold', fontSize: 7.5, letterSpacing: 0.5, color: C.verdeOscuro, paddingBottom: 2, marginBottom: 1, borderBottomWidth: 1, borderBottomColor: C.borde },
-  dato: { gap: 0.5 },
-  datoTitulo: { fontFamily: 'Helvetica-Bold', fontSize: 6.8, letterSpacing: 0.3, color: C.cafe },
-  datoTexto: { fontSize: 7.8, lineHeight: 1.25 },
-  banco: { flexShrink: 0, backgroundColor: '#eef6f0', borderRadius: 4, paddingVertical: 6, paddingHorizontal: 9, gap: 2 },
-  filaBanco: { flexDirection: 'row', gap: 8 },
-  tituloBanco: { width: 62, fontFamily: 'Helvetica-Bold', fontSize: 6.5, letterSpacing: 0.3, color: C.cafe, paddingTop: 1 },
-  textoBanco: { flex: 1, fontSize: 7.8 },
-  firmaProforma: { alignSelf: 'center', minWidth: 190, alignItems: 'center', marginTop: 'auto', paddingTop: 4, borderTopWidth: 1, borderTopColor: C.cafe },
+  bandaTotal: { backgroundColor: C.verdeOscuro },
+  bandaTitulo: { fontFamily: 'Helvetica-Bold', fontSize: 6.5, letterSpacing: 0.8, color: C.gris, marginBottom: 1 },
+  bandaValor: { fontFamily: 'Helvetica-Bold', fontSize: 10.5, lineHeight: 1.2, color: C.cafe },
+  bandaDetalle: { fontSize: 6.8, lineHeight: 1.2, color: C.gris },
+  partes: { flexDirection: 'row', gap: 22, marginBottom: 8 },
+  parte: { flex: 1, gap: 0, fontSize: 8.2, lineHeight: 1.25, borderLeftWidth: 2.5, borderLeftColor: C.dorado, paddingVertical: 3, paddingLeft: 8 },
+  nombreParte: { fontFamily: 'Helvetica-Bold', fontSize: 10, color: C.cafe, marginBottom: 1 },
+  cursiva: { fontFamily: 'Helvetica-Oblique' },
+  tablaDatos: { marginBottom: 0 },
+  barraDatos: { backgroundColor: C.cafe, color: '#fff', fontFamily: 'Helvetica-Bold', fontSize: 7.5, letterSpacing: 0.8, paddingVertical: 3, paddingHorizontal: 6 },
+  filaDatos: { flexDirection: 'row', paddingVertical: 2, paddingHorizontal: 6 },
+  parDatos: { flexDirection: 'row', paddingRight: 6 },
+  rotuloDato: { fontFamily: 'Helvetica-Bold', fontSize: 7.2, lineHeight: 1.22, color: C.cafe, paddingTop: 0.5, paddingRight: 6 },
+  textoDato: { flex: 1, fontSize: 7.9, lineHeight: 1.22 },
+  firmaProforma: { alignSelf: 'center', minWidth: 210, alignItems: 'center', marginTop: 24, paddingTop: 4, borderTopWidth: 1, borderTopColor: C.texto },
+  firmaCargoProforma: { fontSize: 7, color: C.gris, letterSpacing: 0.8, marginTop: 1 },
   dosTablas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   mediaTabla: { width: '48.8%' },
 });
@@ -94,42 +94,50 @@ function Condicion({ titulo, children }: { titulo: string; children: string }) {
 }
 
 /** Columnas de la tabla de productos (anchos en puntos; la descripción toma el resto). */
-const COL = { id: 18, nandina: 60, envase: 100, peso: 60, unitario: 64, subtotal: 66 };
+const COL = { id: 22, nandina: 70, envase: 92, cantidad: 52, unitario: 72, subtotal: 74 };
+/** Tabla de condiciones: rótulo, texto, rótulo, texto (rejilla de dos columnas). */
+const RC = { rotulo: 92, rotulo2: 92 };
 
-/** Un dato de las condiciones: rótulo arriba y texto abajo (columnas angostas). */
-function DatoPdf({ titulo, texto }: Dato) {
+/** Tabla de condiciones con barra de título; cada fila lleva uno o dos datos. */
+function TablaDatos({ titulo, filas, verde = false }: { titulo: string; filas: FilaDatos[]; verde?: boolean }) {
   return (
-    <View style={s.dato} wrap={false}>
-      <Text style={s.datoTitulo}>{titulo.toUpperCase()}</Text>
-      <Text style={s.datoTexto}>{texto}</Text>
+    <View style={s.tablaDatos} wrap={false}>
+      <Text style={[s.barraDatos, verde ? { backgroundColor: C.verdeOscuro } : {}]}>{titulo.toUpperCase()}</Text>
+      {filas.map((f, i) => (
+        <View key={i} style={[s.filaDatos, i % 2 === 0 ? { backgroundColor: verde ? '#eaf4ed' : C.crema } : {}]}>
+          {f.map((d, j) => (
+            <View key={d.titulo} style={[s.parDatos, f.length === 1 ? { flex: 1 } : j === 0 ? { width: '52%' } : { flex: 1 }]}>
+              <Text style={[s.rotuloDato, { width: j === 0 ? RC.rotulo : RC.rotulo2 }, verde ? { color: C.verdeOscuro } : {}]}>{d.titulo}</Text>
+              <Text style={s.textoDato}>{d.fuerte ? <Text style={s.fuerte}>{d.fuerte} </Text> : null}{d.texto}</Text>
+            </View>
+          ))}
+        </View>
+      ))}
     </View>
   );
 }
 
-/** I8 · Proforma en una sola hoja carta (mismo contenido que la página imprimible: lib/proformaContenido.ts). */
+/** I8 · Proforma en una sola hoja carta, según la referencia 143/26 (mismo contenido que la página imprimible). */
 function HojaProforma({ datos }: { datos: DatosProforma }) {
   const k = contenidoProforma(datos);
   return (
-    <Page size="LETTER" style={s.pagina}>
-      <View style={s.cabeza}>
+    <Page size="LETTER" style={[s.pagina, s.paginaProforma]}>
+      <View style={s.cabezaProforma}>
         {/* eslint-disable-next-line jsx-a11y/alt-text */}
         <Image src={LOGO_PNG} style={s.logo} />
-        <View style={s.titulo}>
-          <Text style={s.h1}>{k.titulo}</Text>
+        <View style={s.tituloProforma}>
+          <Text style={s.h1Proforma}>{k.titulo}</Text>
           <Text style={s.subGris}>SIN DERECHO A CRÉDITO FISCAL</Text>
-        </View>
-        <View style={s.numero}>
-          {k.nit ? <Text style={s.numeroGris}>NIT {k.nit}</Text> : null}
           <Text style={s.numeroFuerte}>{k.numero}</Text>
         </View>
       </View>
 
       <View style={s.banda}>
-        {k.clave.map((d, i) => (
-          <View key={d.titulo} style={[s.bandaCelda, i > 0 ? s.bandaSeparada : {}, d.destacado ? s.bandaTotal : {}]}>
-            <Text style={s.bandaTitulo}>{d.titulo.toUpperCase()}</Text>
-            <Text style={d.destacado ? s.bandaValorTotal : s.bandaValor}>{d.valor}</Text>
-            {d.detalle ? <Text style={s.bandaDetalle}>{d.detalle}</Text> : null}
+        {k.clave.map((d) => (
+          <View key={d.titulo} style={[s.bandaCelda, d.destacado ? s.bandaTotal : {}]}>
+            <Text style={[s.bandaTitulo, d.destacado ? { color: '#fff' } : {}]}>{d.titulo.toUpperCase()}</Text>
+            <Text style={[s.bandaValor, d.destacado ? { color: '#fff' } : {}]}>{d.valor}</Text>
+            {d.detalle ? <Text style={[s.bandaDetalle, d.destacado ? { color: '#fff' } : {}]}>{d.detalle}</Text> : null}
           </View>
         ))}
       </View>
@@ -138,21 +146,22 @@ function HojaProforma({ datos }: { datos: DatosProforma }) {
         {k.partes.map((p) => (
           <View key={p.titulo} style={s.parte}>
             <Text style={s.rotulo}>{p.titulo.toUpperCase()}</Text>
-            <Text style={s.fuerte}>{p.nombre}</Text>
+            <Text style={s.nombreParte}>{p.nombre}</Text>
             {p.lineas.map((l, i) => <Text key={i}>{l}</Text>)}
+            {p.nota ? <Text style={{ color: C.gris }}>{p.nota}</Text> : null}
           </View>
         ))}
       </View>
 
       <View style={s.tabla}>
         <View style={s.filaCabeza}>
-          <Text style={[s.th, { width: COL.id }]}>Id</Text>
+          <Text style={[s.th, { width: COL.id }]}>N.º</Text>
           <Text style={[s.th, { width: COL.nandina }]}>NANDINA</Text>
           <Text style={[s.th, { flex: 1 }]}>Descripción</Text>
           <Text style={[s.th, { width: COL.envase }]}>Envase</Text>
-          <Text style={[s.th, s.derecha, { width: COL.peso }]}>Peso TM</Text>
-          <Text style={[s.th, s.derecha, { width: COL.unitario }]}>{k.moneda} unitario</Text>
-          <Text style={[s.th, s.derecha, { width: COL.subtotal }]}>Subtotal</Text>
+          <Text style={[s.th, s.derecha, { width: COL.cantidad }]}>Cantidad (TM)</Text>
+          <Text style={[s.th, s.derecha, { width: COL.unitario }]}>Precio {k.moneda}/TM</Text>
+          <Text style={[s.th, s.derecha, { width: COL.subtotal }]}>Subtotal {k.moneda}</Text>
         </View>
         {k.filas.map((l, i) => (
           <View key={l.id} style={[s.fila, i % 2 === 1 ? { backgroundColor: C.par } : {}]} wrap={false}>
@@ -163,54 +172,35 @@ function HojaProforma({ datos }: { datos: DatosProforma }) {
               <Text style={s.detalle}>Origen: Bolivia</Text>
               {l.descuento ? <Text style={s.detalleDescuento}>{l.descuento}</Text> : null}
             </View>
-            <Text style={[s.td, s.envase, { width: COL.envase }]}>{l.envase}</Text>
-            <View style={[s.td, { width: COL.peso }]}>
-              <Text style={s.derecha}>{l.toneladas}</Text>
-              {l.sacos ? <Text style={[s.detalle, s.derecha]}>{l.sacos}</Text> : null}
+            <View style={[s.td, { width: COL.envase }]}>
+              <Text>{l.envase}</Text>
+              {l.sacos ? <Text style={s.detalle}>{l.sacos}</Text> : null}
             </View>
+            <Text style={[s.td, s.derecha, { width: COL.cantidad }]}>{l.toneladas}</Text>
             <Text style={[s.td, s.derecha, { width: COL.unitario }]}>{l.unitario}</Text>
-            <Text style={[s.td, s.derecha, { width: COL.subtotal }]}>{l.subtotal}</Text>
+            <Text style={[s.td, s.derecha, s.fuerte, { width: COL.subtotal }]}>{l.subtotal}</Text>
           </View>
         ))}
         <View style={s.filaPie} wrap={false}>
           <Text style={[s.tf, { flex: 1 }]}>{k.totalProductos}</Text>
-          <Text style={[s.tf, s.derecha, { width: COL.peso + 40 }]}>{k.totalToneladas}</Text>
-          <Text style={[s.tf, s.derecha, { width: COL.unitario + COL.subtotal + 30 }]}>{k.total}</Text>
+          <Text style={[s.tf, s.derecha, { width: COL.cantidad }]}>{k.totalToneladas}</Text>
+          <Text style={[s.tf, s.derecha, { width: COL.unitario }]}>TOTAL {k.moneda}</Text>
+          <Text style={[s.tf, s.derecha, { width: COL.subtotal, color: C.verdeOscuro, fontSize: 10 }]}>{k.total}</Text>
         </View>
       </View>
-      <Text style={s.son}>{k.son}</Text>
+      <Text style={s.son}><Text style={s.fuerte}>Son: </Text><Text style={s.cursiva}>{k.son}</Text></Text>
 
-      <View style={s.rejilla}>
-        <View style={s.columnaCondiciones}>
-          <Text style={s.rotuloColumna}>CONDICIONES DE ENTREGA</Text>
-          {k.entrega.map((d) => <DatoPdf key={d.titulo} {...d} />)}
-        </View>
-        <View style={s.columnaDerecha}>
-          <View style={[s.columnaCondiciones, s.sinEstirar]}>
-            <Text style={s.rotuloColumna}>CONDICIONES DE PAGO</Text>
-            {k.pago.map((d) => <DatoPdf key={d.titulo} {...d} />)}
-          </View>
-          {k.banco ? (
-            <View style={s.banco} wrap={false}>
-              <Text style={s.rotuloColumna}>DATOS BANCARIOS PARA EL PAGO</Text>
-              {k.banco.map((d) => (
-                <View key={d.titulo} style={s.filaBanco}>
-                  <Text style={s.tituloBanco}>{d.titulo.toUpperCase()}</Text>
-                  <Text style={s.textoBanco}>{d.texto}</Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
-          <View style={s.firmaProforma} wrap={false}>
-            <Text style={s.fuerte}>{k.firma.nombre}</Text>
-            <Text style={s.firmaCargo}>{k.firma.cargo}</Text>
-          </View>
-        </View>
+      <TablaDatos titulo="Condiciones de entrega" filas={k.entrega} />
+      <TablaDatos titulo="Condiciones de pago" filas={k.pago} />
+      {k.banco ? <View style={{ marginTop: 8 }}><TablaDatos titulo="Datos para el pago" filas={k.banco} verde /></View> : null}
+
+      <View style={s.firmaProforma} wrap={false}>
+        <Text style={s.fuerte}>{k.firma.nombre}</Text>
+        <Text style={s.firmaCargoProforma}>{k.firma.cargo}</Text>
       </View>
 
-      <View style={s.pie} fixed>
-        <Text>{k.pie.emision}</Text>
-        <Text>{k.pie.adjunto}</Text>
+      <View style={[s.pie, s.pieProforma]} fixed>
+        <Text style={{ flex: 1 }}>{k.pie}</Text>
         <Text render={({ pageNumber, totalPages }) => `Hoja ${pageNumber} de ${totalPages}`} />
       </View>
     </Page>

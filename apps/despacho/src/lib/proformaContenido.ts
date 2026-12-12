@@ -15,9 +15,11 @@ import { cantidadSacos, cargaCorta, documentosEntrega, esReglaMaritima, lugarCom
 
 export type DatosProforma = NonNullable<Awaited<ReturnType<typeof cargarCotizacionImpresa>>>;
 
-export interface Dato { titulo: string; texto: string }
+export interface Dato { titulo: string; texto: string; /** Parte inicial en negrita (por ejemplo «CFR Buenaventura, Colombia»). */ fuerte?: string }
+/** Una fila de una tabla de condiciones: uno o dos datos (rejilla de dos columnas). */
+export type FilaDatos = [Dato] | [Dato, Dato];
 export interface DatoClave { titulo: string; valor: string; detalle: string | null; destacado?: boolean }
-export interface Parte { titulo: string; nombre: string; lineas: string[] }
+export interface Parte { titulo: string; nombre: string; lineas: string[]; nota: string | null }
 export interface FilaProducto {
   id: string; orden: number; nandina: string; nombre: string; descuento: string | null;
   envase: string; sacos: string | null; toneladas: string; unitario: string; subtotal: string;
@@ -26,9 +28,8 @@ export interface FilaProducto {
 export interface ContenidoProforma {
   borrador: boolean;
   titulo: string;
-  nit: string | null;
   numero: string;
-  /** Encabezado y banda: los datos clave de un vistazo (fecha, Incoterm con puerto de embarque, validez y total). */
+  /** Banda de datos clave: fecha de emisión, Incoterm con puerto de embarque, validez y total. */
   clave: DatoClave[];
   partes: [Parte, Parte];
   moneda: string;
@@ -37,17 +38,31 @@ export interface ContenidoProforma {
   totalToneladas: string;
   total: string;
   son: string;
-  entrega: Dato[];
-  pago: Dato[];
+  entrega: FilaDatos[];
+  pago: FilaDatos[];
   /** Datos para el pago por transferencia (null si el medio no es transferencia o falta el banco). */
-  banco: Dato[] | null;
+  banco: FilaDatos[] | null;
   firma: { nombre: string; cargo: string };
-  pie: { emision: string; adjunto: string };
+  pie: string;
   /** Código para el pie de las fichas anexas («143/26» o «143/26 v2»). */
   anexoDe: string | null;
 }
 
 const cifra = (n: number, dec = 2) => n.toLocaleString('es-BO', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
+/** Arma los textos de la proforma. «hoy» solo se usa en borradores (todavía sin fecha de emisión). */
+/** «del 18 al 23/12/2026», «del 28/12 al 05/01/2027» o «hasta el 23/12/2026» (banda de datos clave). */
+export function plazoCorto(desde: string | null, hasta: string): string {
+  const h = formatoFecha(hasta);
+  if (!desde) return `hasta el ${h}`;
+  const [ad, md, dd] = desde.slice(0, 10).split('-');
+  const [ah, mh] = hasta.slice(0, 10).split('-');
+  if (ad === ah && md === mh) return `del ${dd} al ${h}`;
+  if (ad === ah) return `del ${dd}/${md} al ${h}`;
+  return `del ${formatoFecha(desde)} al ${h}`;
+}
+
+const fechaEmision = (iso: string) => new Date(iso).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /** Arma los textos de la proforma. «hoy» solo se usa en borradores (todavía sin fecha de emisión). */
 export function contenidoProforma(datos: DatosProforma, hoy: string = new Date().toISOString()): ContenidoProforma {
@@ -60,6 +75,7 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
   const pago = textoPago(c);
   const lugar = lugarCompleto(c.lugar);
   const maritima = esReglaMaritima(c.incoterm);
+  const destino = ['CFR', 'CIF'].includes(c.incoterm.toUpperCase());
   const puerto = maritima ? lugarCompleto(c.puerto) : '';
   const emision = c.emitida_en ?? hoy;
 
@@ -77,85 +93,98 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
   });
   const sacosTodos = lineas.map((l) => cantidadSacos(l.presentacion ?? l.producto?.presentacion ?? null, l.toneladas));
   const sacos = sacosTodos.every((x) => x != null) ? sacosTodos.reduce<number>((t, x) => t + x!, 0) : null;
+  const textoSacos = sacos != null ? ` · ${sacos.toLocaleString('es-BO')} sacos` : '';
 
   const anexos = fichasDeLineas(lineas);
   const sinFicha = lineas.filter((l) => !l.ficha);
   const calidad = anexos.length === 0 ? 'Según especificación acordada entre las partes.'
     : `Según ${anexos.length === 1 ? 'ficha técnica adjunta' : 'fichas técnicas adjuntas'} ${anexos.map((a) => `${a.ficha.codigo}, versión ${a.ficha.version}`).join('; ')}.`
       + (sinFicha.length > 0 ? ` ${sinFicha.map(nombreLinea).join(', ')}: según especificación acordada entre las partes.` : '');
+  const plazo = c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`;
+  const validez = c.vence_el ? `Hasta el ${formatoFecha(c.vence_el)}` : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'} desde su emisión`;
 
-  const entrega: Dato[] = [
-    { titulo: 'Condiciones de venta', texto: `${c.incoterm} ${lugar} — Incoterms® 2020. ${textoRiesgo(c.incoterm, { lugar, carga: cargaCorta(c.carga, e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null })}` },
-    { titulo: 'Lugar de carga', texto: textoLugarCarga(c.carga, e) },
-    ...(maritima ? [{ titulo: 'Puerto de embarque', texto: puerto || '—' }] : []),
-    { titulo: 'Plazo de despacho', texto: `${c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}. ${textoEmbarquesParciales(c.embarques_parciales, c.embarques_parciales_detalle)}` },
-    { titulo: 'Cantidad', texto: toleranciaLineas(lineas, textoTolerancia) },
-    { titulo: 'Seguro', texto: textoSeguro(c.incoterm, nombreSeguro(c.seguro), puerto || null) },
+  // Pares de datos cortos en una fila; los textos largos ocupan la fila entera (como la referencia 143/26).
+  const pares = (datos: Dato[]): FilaDatos[] => {
+    const filasPar: FilaDatos[] = [];
+    for (let i = 0; i < datos.length; i += 2) filasPar.push(datos[i + 1] ? [datos[i]!, datos[i + 1]!] : [datos[i]!]);
+    return filasPar;
+  };
+  const entrega: FilaDatos[] = [
+    [{ titulo: 'Incoterms® 2020', fuerte: `${c.incoterm} ${lugar}`.trim(), texto: textoRiesgo(c.incoterm, { lugar, carga: cargaCorta(c.carga, e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null }) }],
+    ...pares([
+      { titulo: 'Lugar de carga', texto: textoLugarCarga(c.carga, e) },
+      ...(maritima ? [{ titulo: 'Puerto de embarque', texto: puerto || '—' }] : []),
+      ...(destino ? [{ titulo: 'Puerto de destino', texto: lugar || '—' }] : []),
+      { titulo: 'Plazo de despacho', texto: plazo },
+      { titulo: 'Cantidad', texto: toleranciaLineas(lineas, textoTolerancia) },
+      { titulo: 'Embarques parciales', texto: textoEmbarquesParciales(c.embarques_parciales, c.embarques_parciales_detalle).replace(/^Embarques parciales:?\s*/, '').replace(/^./, (x) => x.toUpperCase()) },
+    ]),
+    [{ titulo: 'Calidad', texto: calidad }],
+    [{ titulo: 'Seguro', texto: textoSeguro(c.incoterm, nombreSeguro(c.seguro), puerto || null) }],
     // Los documentos son parte de la entrega (Incoterms® 2020, A6 y A8 del vendedor).
-    { titulo: 'Documentos que se entregan', texto: documentosEntrega(e.documentos_entrega, c.incoterm) },
+    [{ titulo: 'Documentos', texto: documentosEntrega(e.documentos_entrega, c.incoterm) }],
   ];
-  const pagoDatos: Dato[] = [
-    { titulo: 'Términos de pago', texto: `${pago.principal}${pago.detalle ? ` · ${pago.detalle}` : ''}` },
-    { titulo: 'Medio de pago', texto: nombreMedio(c.medio_pago) },
+  const pagoFilas: FilaDatos[] = [
+    [{ titulo: 'Términos de pago', texto: `${pago.principal}${pago.detalle ? ` · ${pago.detalle}` : ''}` }, { titulo: 'Medio de pago', texto: nombreMedio(c.medio_pago) }],
+    [{ titulo: 'Validez de la oferta', texto: validez }],
     ...(c.recargo_pct_semana != null && recogeElComprador(c.incoterm)
-      ? [{ titulo: 'Retraso en el recojo', texto: `Recargo de ${cifra(Number(c.recargo_pct_semana), 1)} % del valor por semana de retraso del comprador, hasta un máximo de ${cifra(Number(c.recargo_tope_pct ?? 0), 1)} %.` }]
+      ? [[{ titulo: 'Retraso en el recojo', texto: `Recargo de ${cifra(Number(c.recargo_pct_semana), 1)} % del valor por semana de retraso del comprador, hasta un máximo de ${cifra(Number(c.recargo_tope_pct ?? 0), 1)} %.` }] as FilaDatos]
       : []),
-    { titulo: 'Calidad', texto: calidad },
   ];
-  const banco: Dato[] | null = c.medio_pago === 'transferencia' && e.banco ? [
-    { titulo: 'Beneficiario', texto: e.titular ?? e.razon_social ?? '' },
-    { titulo: 'Banco', texto: `${e.banco}${e.banco_direccion ? ` · ${e.banco_direccion}` : ''}` },
-    { titulo: 'Cuenta', texto: `${[e.tipo_cuenta, e.cuenta && `N.º ${e.cuenta}`].filter(Boolean).join(' ')}${e.swift ? ` · SWIFT ${e.swift}` : ''}` },
+  const banco: FilaDatos[] | null = c.medio_pago === 'transferencia' && e.banco ? [
+    [{ titulo: 'Beneficiario', texto: e.titular ?? e.razon_social ?? '' },
+      { titulo: 'Cuenta', texto: `${[e.tipo_cuenta, e.cuenta && `N.º ${e.cuenta}`].filter(Boolean).join(' ')}${e.swift ? ` · SWIFT ${e.swift}` : ''}` }],
+    [{ titulo: 'Banco', texto: `${e.banco}${e.banco_direccion ? ` · ${e.banco_direccion}` : ''}` }],
     ...(e.banco_intermediario
-      ? [{ titulo: 'Banco intermediario', texto: `${e.banco_intermediario}${e.swift_intermediario ? ` · SWIFT ${e.swift_intermediario}` : ''}${e.aba_intermediario ? ` · ABA ${e.aba_intermediario}` : ''}` }]
+      ? [[{ titulo: 'Intermediario', texto: `${e.banco_intermediario}${e.swift_intermediario ? ` · SWIFT ${e.swift_intermediario}` : ''}${e.aba_intermediario ? ` · ABA ${e.aba_intermediario}` : ''}` }] as FilaDatos]
       : []),
   ] : null;
 
   return {
     borrador,
     titulo: borrador ? 'BORRADOR DE PROFORMA' : 'FACTURA PROFORMA',
-    nit: e.nit || null,
     numero: `N.º ${codigo ?? '—'}${c.version > 1 ? ` v${c.version}` : ''}`,
     clave: [
-      { titulo: 'Fecha', valor: fechaLarga(emision), detalle: e.lugar_emision || null },
-      { titulo: 'Incoterms® 2020', valor: `${c.incoterm} ${lugar}`.trim(), detalle: maritima ? `Embarque: ${puerto || '—'}` : null },
-      { titulo: 'Validez', valor: `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}`, detalle: c.vence_el ? `Hasta el ${formatoFecha(c.vence_el)}` : 'Desde su emisión' },
-      { titulo: 'Total', valor: `${moneda} ${cifra(total)}`, detalle: `${cifra(datos.toneladas)} TM`, destacado: true },
+      { titulo: 'Fecha de emisión', valor: fechaEmision(emision), detalle: [e.ciudad || e.lugar_emision, e.pais].filter(Boolean).join(', ') || null },
+      { titulo: 'Incoterms® 2020', valor: `${c.incoterm} ${c.lugar?.nombre ?? ''}`.trim(), detalle: maritima ? `Embarque en ${puerto || '—'}` : null },
+      { titulo: 'Oferta válida hasta', valor: c.vence_el ? formatoFecha(c.vence_el) : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}`, detalle: `Despacho ${plazoCorto(c.despacho_desde, c.despacho_hasta)}` },
+      { titulo: 'Total a pagar', valor: `${moneda} ${cifra(total)}`, detalle: `${cifra(datos.toneladas)} TM${textoSacos}`, destacado: true },
     ],
     partes: [
       {
-        titulo: 'Exportador',
-        nombre: [e.titular, e.razon_social].filter(Boolean).join(' · '),
+        titulo: 'Exportador · Vendedor',
+        nombre: e.razon_social || e.titular || '',
         lineas: [
-          e.nit ? `NIT ${e.nit}${e.matricula && e.matricula !== e.nit ? ` · Matrícula ${e.matricula}` : ''}` : '',
+          [e.razon_social && e.titular ? e.titular : null, e.nit ? `NIT ${e.nit}${e.matricula && e.matricula !== e.nit ? ` · Matrícula ${e.matricula}` : ''}` : null].filter(Boolean).join(' · '),
           [e.direccion, e.ciudad, e.pais].filter(Boolean).join(', '),
-          [e.telefono && `Tel. ${e.telefono}`, e.correo].filter(Boolean).join(' · '),
         ].filter(Boolean),
+        nota: [e.telefono && `Tel. ${e.telefono}`, e.correo].filter(Boolean).join(' · ') || null,
       },
       {
-        titulo: 'Importador',
+        titulo: 'Importador · Comprador',
         nombre: c.cliente?.razon_social ?? '',
         lineas: [
           c.cliente?.nit_ruc ? documentoConNumero(c.cliente.pais, c.cliente.nit_ruc) : '',
           [c.cliente?.direccion, nombrePais(c.cliente?.pais)].filter(Boolean).join(', '),
-          c.contacto ? `Atención: ${c.contacto}` : '',
         ].filter(Boolean),
+        nota: c.contacto ? `Atención: ${c.contacto}` : null,
       },
     ],
     moneda,
     filas,
-    totalProductos: `Total · ${lineas.length} ${lineas.length === 1 ? 'producto' : 'productos'}${sacos != null ? ` · ${sacos.toLocaleString('es-BO')} sacos` : ''}`,
-    totalToneladas: `TM ${cifra(datos.toneladas)}`,
-    total: `TOTAL ${moneda} ${cifra(total)}`,
-    son: `Son: ${montoEnLetras(total, c.moneda)}.`,
+    totalProductos: `Total · ${lineas.length} ${lineas.length === 1 ? 'producto' : 'productos'}${textoSacos}`,
+    totalToneladas: cifra(datos.toneladas),
+    total: cifra(total),
+    son: `${montoEnLetras(total, c.moneda)}.`,
     entrega,
-    pago: pagoDatos,
+    pago: pagoFilas,
     banco,
     firma: { nombre: e.firmante ?? e.titular ?? '', cargo: (e.cargo ?? '').toUpperCase() },
-    pie: {
-      emision: borrador ? 'Borrador generado por el panel' : `Emitida el ${fechaLarga(c.emitida_en!)}`,
-      adjunto: anexos.length ? `Adjunto: ${anexos.length === 1 ? 'Ficha técnica' : 'Fichas técnicas'} ${anexos.map((a) => `${a.ficha.codigo} v${a.ficha.version}`).join(', ')}` : '',
-    },
+    pie: [
+      e.razon_social, e.nit && `NIT ${e.nit}`, `Proforma ${codigo ? `N.º ${anexoDe}` : 'borrador'}`,
+      borrador ? 'Borrador generado por el panel' : `Emitida el ${fechaLarga(c.emitida_en!)}`,
+      anexos.length ? `Adjunto: ${anexos.length === 1 ? 'ficha técnica' : 'fichas técnicas'} ${anexos.map((a) => `${a.ficha.codigo} v${a.ficha.version}`).join(', ')}` : null,
+    ].filter(Boolean).join(' · '),
     anexoDe,
   };
 }
