@@ -16,6 +16,43 @@ export const SALDO_DESDE = [
 ] as const;
 export type SaldoDesde = (typeof SALDO_DESDE)[number]['id'];
 
+/** F3 · Cuándo se paga el anticipo (cotizaciones.anticipo_vence). */
+export const ANTICIPO_VENCE = [
+  { id: 'antes_despacho', nombre: 'Antes del despacho' },
+  { id: 'dias_desde', nombre: 'A días hábiles' },
+  { id: 'fecha', nombre: 'Fecha fija' },
+] as const;
+export type AnticipoVence = (typeof ANTICIPO_VENCE)[number]['id'];
+/** F3 · Desde cuándo corre el plazo del anticipo. */
+export const ANTICIPO_DESDE = [
+  { id: 'firma_contrato', nombre: 'Firma del contrato', texto: 'desde la firma del contrato' },
+  { id: 'emision_proforma', nombre: 'Emisión de la proforma', texto: 'desde la emisión de la proforma' },
+] as const;
+export type AnticipoDesde = (typeof ANTICIPO_DESDE)[number]['id'];
+
+/** F3 · Monto de cada parte: anticipo redondeado a centavos y saldo = total − anticipo (suman exacto). */
+export function partesPago(total: number, anticipoPct: number | null | undefined): { anticipo: number; saldo: number } {
+  const anticipo = Math.round(total * Number(anticipoPct ?? 0)) / 100;
+  return { anticipo, saldo: Math.round((total - anticipo) * 100) / 100 };
+}
+
+/** F3 · «en 5 días hábiles desde la firma del contrato», «antes del despacho», «hasta el 20/12/2026» (vacío = dato anterior). */
+export function textoPlazoAnticipo(c: { anticipo_vence?: string | null; anticipo_plazo_dias?: number | null; anticipo_desde?: string | null; anticipo_fecha?: string | null }): string {
+  switch (c.anticipo_vence) {
+    case 'antes_despacho': return 'antes del despacho';
+    case 'dias_desde': {
+      const n = Number(c.anticipo_plazo_dias ?? 0);
+      const desde = ANTICIPO_DESDE.find((x) => x.id === c.anticipo_desde)?.texto ?? '';
+      return `en ${n} ${n === 1 ? 'día hábil' : 'días hábiles'}${desde ? ` ${desde}` : ''}`;
+    }
+    case 'fecha': {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(c.anticipo_fecha ?? '');
+      return m ? `hasta el ${m[3]}/${m[2]}/${m[1]}` : '';
+    }
+    default: return '';
+  }
+}
+
 /** O2 · ¿Hay saldo con días que contar? (anticipo y saldo con días > 0, o crédito). */
 export function saldoConDias(terminos: string, saldoDias: number | null | undefined): boolean {
   return terminos === 'credito' || (terminos === 'anticipo_y_saldo' && (saldoDias ?? 0) > 0);
@@ -64,6 +101,13 @@ export interface CondicionesPedido {
   terminos_pago: TerminosPago;
   anticipo_pct: number | null;
   saldo_dias: number | null;
+  /** F3 · Plazo, punto de partida y medio de cada parte (vacío = dato anterior). */
+  anticipo_vence?: AnticipoVence | null;
+  anticipo_plazo_dias?: number | null;
+  anticipo_desde?: AnticipoDesde | null;
+  anticipo_fecha?: string | null;
+  anticipo_medio?: string | null;
+  saldo_medio?: string | null;
   medio_pago: string;
   seguro: string;
   tolerancia_pct: number | null;

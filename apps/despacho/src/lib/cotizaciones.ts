@@ -1,5 +1,5 @@
 /** Flujo comercial V1a: estados, nombres y cálculos de las cotizaciones (= proformas). */
-import type { SaldoDesde, TerminosPago } from './comercial';
+import type { AnticipoDesde, AnticipoVence, SaldoDesde, TerminosPago } from './comercial';
 import { textoRiesgo, type DatosRiesgo } from './incoterms.ts';
 
 export const ESTADOS_COTIZACION = {
@@ -109,6 +109,13 @@ export interface Cotizacion {
   saldo_dias: number | null;
   /** O2 · Desde cuándo corren los días del saldo (vacío = sin indicar). */
   saldo_desde?: SaldoDesde | null;
+  /** F3 · Plazo, punto de partida y medio de cada parte (vacío = dato anterior). */
+  anticipo_vence?: AnticipoVence | null;
+  anticipo_plazo_dias?: number | null;
+  anticipo_desde?: AnticipoDesde | null;
+  anticipo_fecha?: string | null;
+  anticipo_medio?: string | null;
+  saldo_medio?: string | null;
   medio_pago: string;
   seguro: string;
   recargo_pct_semana: number | null;

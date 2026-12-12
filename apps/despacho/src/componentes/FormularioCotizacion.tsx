@@ -8,7 +8,7 @@ import { useConfirmar } from './Confirmar';
 import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/app/(panel)/pedidos/cotizaciones/acciones';
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
-import { dinero, MEDIOS_PAGO_COMERCIAL, SALDO_DESDE, saldoConDias, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
+import { ANTICIPO_DESDE, ANTICIPO_VENCE, dinero, MEDIOS_PAGO_COMERCIAL, partesPago, SALDO_DESDE, saldoConDias, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
 import { esReglaMaritima, SEGURO_CIF, SEGURO_CIP, seguroFijo } from '@/lib/incoterms';
 import { ayudaIncoterm, direccionSinCiudad, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
@@ -35,7 +35,7 @@ const kgEnvase = (envase: string | null | undefined) => {
 };
 
 type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'frontera_salida_id' | 'lugar_carga_id' | 'embarques_parciales' | 'embarques_parciales_detalle' | 'despacho_desde'
-  | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'saldo_desde' | 'medio_pago' | 'seguro'
+  | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'saldo_desde' | 'anticipo_vence' | 'anticipo_plazo_dias' | 'anticipo_desde' | 'anticipo_fecha' | 'anticipo_medio' | 'saldo_medio' | 'medio_pago' | 'seguro'
   | 'recargo_pct_semana' | 'recargo_tope_pct' | 'validez_dias' | 'proximo_seguimiento' | 'nota_interna';
 
 interface LineaForm {
@@ -110,6 +110,12 @@ export default function FormularioCotizacion({
     anticipo_pct: aTexto(inicial?.anticipo_pct),
     saldo_dias: inicial?.saldo_dias != null ? String(inicial.saldo_dias) : '',
     saldo_desde: inicial?.saldo_desde ?? '',
+    anticipo_vence: inicial?.anticipo_vence ?? '',
+    anticipo_plazo_dias: inicial?.anticipo_plazo_dias != null ? String(inicial.anticipo_plazo_dias) : '',
+    anticipo_desde: inicial?.anticipo_desde ?? 'firma_contrato',
+    anticipo_fecha: inicial?.anticipo_fecha ?? '',
+    anticipo_medio: inicial?.anticipo_medio ?? '',
+    saldo_medio: inicial?.saldo_medio ?? '',
     medio_pago: inicial?.medio_pago ?? 'transferencia',
     seguro: inicial?.seguro ?? 'comprador',
     recargo_pct_semana: aTexto(inicial?.recargo_pct_semana ?? recargo.pct_semana),
@@ -247,6 +253,17 @@ export default function FormularioCotizacion({
       const a = num(d.anticipo_pct);
       if (a == null || a <= 0 || a >= 100) e.push({ campo: 'anticipo_pct', mensaje: 'El anticipo va entre 1 % y 99 %.' });
       if (d.saldo_dias === '') e.push({ campo: 'saldo_dias', mensaje: 'Anote en cuántos días se paga el saldo (0 = antes de cada embarque).' });
+      // F3 · El anticipo dice hasta cuándo se paga.
+      if (!d.anticipo_vence) e.push({ campo: 'anticipo_vence', mensaje: 'Elija cuándo se paga el anticipo.' });
+      if (d.anticipo_vence === 'dias_desde') {
+        const n = num(d.anticipo_plazo_dias);
+        if (n == null || !Number.isInteger(n) || n < 1 || n > 90) e.push({ campo: 'anticipo_plazo_dias', mensaje: 'Anote en cuántos días hábiles se paga el anticipo (1 a 90).' });
+        if (!d.anticipo_desde) e.push({ campo: 'anticipo_desde', mensaje: 'Elija desde cuándo corre el plazo del anticipo.' });
+      }
+      if (d.anticipo_vence === 'fecha') {
+        if (!d.anticipo_fecha) e.push({ campo: 'anticipo_fecha', mensaje: 'Anote la fecha en que se paga el anticipo.' });
+        else if (d.anticipo_fecha < hoy) e.push({ campo: 'anticipo_fecha', mensaje: 'La fecha del anticipo no puede ser anterior a hoy.' });
+      }
     }
     if (d.terminos_pago === 'credito' && !((num(d.saldo_dias) ?? 0) > 0)) e.push({ campo: 'saldo_dias', mensaje: 'Con crédito, anote el plazo en días.' });
     return e;
@@ -279,7 +296,17 @@ export default function FormularioCotizacion({
     const datos: DatosCotizacion = {
       cliente_id: d.cliente_id, contacto: d.contacto.trim() || null, incoterm: d.incoterm, lugar_id: d.lugar_id,
       despacho_desde: d.despacho_desde || null, despacho_hasta: d.despacho_hasta, moneda, terminos_pago: d.terminos_pago,
-      anticipo_pct: num(d.anticipo_pct), saldo_dias: num(d.saldo_dias), medio_pago: d.medio_pago, seguro: seguroFijo(d.incoterm) ?? d.seguro,
+      anticipo_pct: num(d.anticipo_pct), saldo_dias: num(d.saldo_dias),
+      ...(d.terminos_pago === 'anticipo_y_saldo'
+        ? {
+          anticipo_vence: d.anticipo_vence || null,
+          anticipo_plazo_dias: d.anticipo_vence === 'dias_desde' ? num(d.anticipo_plazo_dias) : null,
+          anticipo_desde: d.anticipo_vence === 'dias_desde' ? d.anticipo_desde || null : null,
+          anticipo_fecha: d.anticipo_vence === 'fecha' ? d.anticipo_fecha || null : null,
+          anticipo_medio: d.anticipo_medio || null, saldo_medio: d.saldo_medio || null,
+        }
+        : { anticipo_vence: null }),
+      medio_pago: d.medio_pago, seguro: seguroFijo(d.incoterm) ?? d.seguro,
       recargo_pct_semana: num(d.recargo_pct_semana), recargo_tope_pct: num(d.recargo_tope_pct), validez_dias: num(d.validez_dias),
       proximo_seguimiento: d.proximo_seguimiento ? new Date(d.proximo_seguimiento).toISOString() : null, nota_interna: d.nota_interna.trim() || null,
     };
@@ -582,6 +609,10 @@ export default function FormularioCotizacion({
                 <label>Anticipo (%) <Req />
                   <input aria-required="true" {...p('anticipo_pct')} inputMode="decimal" placeholder="Ej. 30" onChange={(e) => cambiar('anticipo_pct', e.target.value)} />
                   {aviso('anticipo_pct')}
+                  {total > 0 && (num(d.anticipo_pct) ?? 0) > 0 && (num(d.anticipo_pct) ?? 0) < 100 && (() => {
+                    const partes = partesPago(total, num(d.anticipo_pct));
+                    return <span className="ayuda-campo">Anticipo {dinero(partes.anticipo, moneda, 2)} · saldo {dinero(partes.saldo, moneda, 2)}</span>;
+                  })()}
                 </label>
               )}
               <label>{d.terminos_pago === 'credito' ? 'Plazo del crédito (días)' : 'Saldo a (días)'} <Req />
@@ -597,6 +628,54 @@ export default function FormularioCotizacion({
                   <span className="ayuda-campo">{d.saldo_desde ? `Sale en la proforma: «${d.terminos_pago === 'credito' ? `A ${num(d.saldo_dias)} días` : `Saldo a ${num(d.saldo_dias)} días`} ${textoSaldoDesde(d.saldo_desde, maritima)}»` : 'Opcional · si queda vacío, se avisa antes de emitir'}</span>
                 </label>
               )}
+            </div>
+          )}
+          {d.terminos_pago === 'anticipo_y_saldo' && (
+            <div className="rejilla rejilla-cot-pago">
+              <div className="campo-ancho grupo-segmento">
+                <span className="etiqueta-campo" id="et-anticipo-vence">¿Hasta cuándo paga el anticipo? <Req /></span>
+                <div className="segmento-opciones" role="radiogroup" aria-labelledby="et-anticipo-vence" aria-required="true" id="anticipo_vence" tabIndex={-1}>
+                  {ANTICIPO_VENCE.map((o) => (
+                    <label key={o.id}>
+                      <input type="radio" name="anticipo_vence" value={o.id} checked={d.anticipo_vence === o.id} onChange={() => cambiar('anticipo_vence', o.id)} />
+                      <span>{o.nombre}</span>
+                    </label>
+                  ))}
+                </div>
+                {aviso('anticipo_vence')}
+              </div>
+              {d.anticipo_vence === 'dias_desde' && (
+                <>
+                  <label>Plazo (días hábiles) <Req />
+                    <input aria-required="true" {...p('anticipo_plazo_dias')} inputMode="numeric" placeholder="Ej. 5" onChange={(e) => cambiar('anticipo_plazo_dias', e.target.value)} />
+                    {aviso('anticipo_plazo_dias')}
+                  </label>
+                  <label>Contados desde <Req />
+                    <select aria-required="true" {...p('anticipo_desde')} onChange={(e) => cambiar('anticipo_desde', e.target.value)}>
+                      {ANTICIPO_DESDE.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                    </select>
+                    {aviso('anticipo_desde')}
+                  </label>
+                </>
+              )}
+              {d.anticipo_vence === 'fecha' && (
+                <label>Anticipo hasta el <Req />
+                  <input aria-required="true" type="date" min={hoyLaPaz()} {...p('anticipo_fecha')} onChange={(e) => cambiar('anticipo_fecha', e.target.value)} />
+                  {aviso('anticipo_fecha')}
+                </label>
+              )}
+              <label>Medio del anticipo
+                <select {...p('anticipo_medio')} onChange={(e) => cambiar('anticipo_medio', e.target.value)}>
+                  <option value="">Igual al medio de pago</option>
+                  {MEDIOS_PAGO_COMERCIAL.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+              </label>
+              <label>Medio del saldo
+                <select {...p('saldo_medio')} onChange={(e) => cambiar('saldo_medio', e.target.value)}>
+                  <option value="">Igual al medio de pago</option>
+                  {MEDIOS_PAGO_COMERCIAL.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+              </label>
             </div>
           )}
           <div className="rejilla rejilla-cot-seguro">

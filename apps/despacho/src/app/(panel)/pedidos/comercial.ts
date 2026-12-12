@@ -32,6 +32,18 @@ export async function guardarCondiciones(pedido: string, _: Resultado | null, f:
   if (!TERMINOS_PAGO.some((t) => t.id === terminos)) return { ok: false, mensaje: 'Elija los términos de pago.', campo: 'terminos_pago', errorCampo: 'Dato obligatorio.' };
   if (!MEDIOS_PAGO_COMERCIAL.some((m) => m.id === medio)) return { ok: false, mensaje: 'Elija el medio de pago.', campo: 'medio_pago', errorCampo: 'Dato obligatorio.' };
   if (seguro && !SEGUROS.some((s) => s.id === seguro)) return { ok: false, mensaje: 'Elija quién paga el seguro.', campo: 'seguro' };
+  // F3 · Plazo y medio del anticipo: solo si se eligió «hasta cuándo» (vacío = como antes).
+  const antVence = texto(f, 'anticipo_vence');
+  const anticipo = antVence && terminos === 'anticipo_y_saldo'
+    ? {
+      anticipo_vence: antVence,
+      anticipo_plazo_dias: antVence === 'dias_desde' ? numero(texto(f, 'anticipo_plazo_dias')) : null,
+      anticipo_desde: antVence === 'dias_desde' ? texto(f, 'anticipo_desde') : null,
+      anticipo_fecha: antVence === 'fecha' ? texto(f, 'anticipo_fecha') : null,
+      anticipo_medio: texto(f, 'anticipo_medio'),
+      saldo_medio: texto(f, 'saldo_medio'),
+    }
+    : terminos === 'anticipo_y_saldo' ? {} : { anticipo_vence: null }; // otros términos: se vacía
   const datos = {
     precio_t: precio,
     moneda: texto(f, 'moneda') === 'BOB' ? 'BOB' : 'USD',
@@ -39,6 +51,7 @@ export async function guardarCondiciones(pedido: string, _: Resultado | null, f:
     terminos_pago: terminos,
     anticipo_pct: numero(texto(f, 'anticipo_pct')),
     saldo_dias: numero(texto(f, 'saldo_dias')),
+    ...anticipo,
     medio_pago: medio,
     seguro: seguro ?? 'comprador',
     tolerancia_pct: numero(texto(f, 'tolerancia_pct')),
