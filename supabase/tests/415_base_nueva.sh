@@ -65,7 +65,8 @@ echo "→ ida y vuelta de la reversión de la parte C (las tareas vuelven exacta
 "${PSQL[@]}" -d "$A" -tAc "select to_regclass('public.configuracion_modulos') is null and to_regclass('public.tareas_programadas') is null
     and to_regprocedure('public.url_proyecto()') is null and to_regprocedure('public.programar_tareas()') is null
     and to_regprocedure('public.base_con_datos_de_trabajo()') is null
-    and position('tareas_programadas' in pg_get_functiondef('public.mercado_terminar_carga_inicial()'::regprocedure)) = 0" | grep -qx t \
+    and position('tareas_programadas' in pg_get_functiondef('public.mercado_terminar_carga_inicial()'::regprocedure)) = 0
+    and position('tareas_programadas' in pg_get_functiondef('public.mercado_crudo_terminar_barrido()'::regprocedure)) = 0" | grep -qx t \
   || { echo "FALLÓ: la reversión no quitó la parte C"; exit 1; }
 resto "$A" >/dev/null
 "${PSQL[@]}" -d "$A" -tAc "select count(*) from prueba.antes a full join cron.job j on j.jobname = a.jobname

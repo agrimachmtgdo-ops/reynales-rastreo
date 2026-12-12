@@ -425,6 +425,21 @@ end $$;
 revoke all on function public.mercado_terminar_carga_inicial() from public, anon, authenticated;
 grant execute on function public.mercado_terminar_carga_inicial() to service_role;
 
+-- Lo mismo con el primer barrido de crudos de la SUNAT (C0, 20270826000300_mercado_crudos.sql): si la tarea
+-- «mercado-sunat-crudos» pasó a la lista (sección 6), al terminar el barrido queda detenida y no vuelve a programarse.
+create or replace function public.mercado_crudo_terminar_barrido()
+returns void language plpgsql security definer
+set search_path = public as $$
+begin
+  update public.tareas_programadas set encendida = false, actualizado_en = now()
+   where nombre = 'mercado-sunat-crudos' and encendida;
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'mercado-sunat-crudos';
+  end if;
+end $$;
+revoke all on function public.mercado_crudo_terminar_barrido() from public, anon, authenticated;
+grant execute on function public.mercado_crudo_terminar_barrido() to service_role;
+
 -- ---------------------------------------------------------------------------
 -- 6 · Esta base: guardar la dirección (solo si ya está en uso) y pasar las tareas a la lista
 -- ---------------------------------------------------------------------------

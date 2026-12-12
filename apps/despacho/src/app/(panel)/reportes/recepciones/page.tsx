@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { MINIMO_REPRESENTATIVO } from '@/lib/metas';
-import { fechaHora, textoGrado, type Recepcion } from '@/lib/recepciones';
+import { esMateriaPrima, fechaHora, textoGrado, type Recepcion } from '@/lib/recepciones';
 import {
   consultaFiltros, dec1, kgEntero, leerFiltros, liquidoDe, pct1, porGrupo, recibida, resumenAditivos, serie, textoDecision,
   textoPeriodo, toneladas, totales, variacionRel,
@@ -37,7 +37,7 @@ export default async function PaginaReporteRecepciones({ searchParams }: { searc
   ]);
   // Si se eligieron solo aditivos, las cifras de arriba son de esos productos; si no, de la soya.
   const soloAditivos = f.productos.length > 0 && f.productos.every((id) => opciones.productos.find((x) => x.id === id)?.tipo === 'aditivo');
-  const principal = (rs: Recepcion[]) => rs.filter((r) => (soloAditivos ? r.tipo === 'aditivo' : r.tipo === 'soya'));
+  const principal = (rs: Recepcion[]) => rs.filter((r) => (soloAditivos ? r.tipo === 'aditivo' : esMateriaPrima(r.tipo)));
   const t = totales(principal(filas));
   const ta = totales(principal(anteriores));
   const cambioNeto = variacionRel(t.netoKg, ta.netoKg);

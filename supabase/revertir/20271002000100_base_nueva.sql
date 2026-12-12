@@ -62,6 +62,18 @@ end $$;
 revoke all on function public.mercado_terminar_carga_inicial() from public, anon, authenticated;
 grant execute on function public.mercado_terminar_carga_inicial() to service_role;
 
+-- La versión anterior (20270826000300_mercado_crudos.sql).
+create or replace function public.mercado_crudo_terminar_barrido()
+returns void language plpgsql security definer
+set search_path = public as $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'mercado-sunat-crudos';
+  end if;
+end $$;
+revoke all on function public.mercado_crudo_terminar_barrido() from public, anon, authenticated;
+grant execute on function public.mercado_crudo_terminar_barrido() to service_role;
+
 drop function if exists public.cambiar_modulo(text, boolean);
 drop function if exists public.guardar_url_proyecto(text);
 drop function if exists public.programar_tareas();

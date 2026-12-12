@@ -134,3 +134,11 @@ select public.mercado_terminar_carga_inicial() \g /dev/null
 select pg_temp.verificar((select not encendida from public.tareas_programadas where nombre = 'mercado-sunat-inicial'),
   'mercado_terminar_carga_inicial() detiene la carga inicial en la lista');
 update public.tareas_programadas set encendida = true where nombre = 'mercado-sunat-inicial';
+insert into public.tareas_programadas (nombre, modulo, horario, comando, descripcion)
+values ('mercado-sunat-crudos', 'inteligencia_mercado', '5-55/10 * * * *', 'select 1', 'Prueba 410: barrido de crudos.');
+select public.mercado_crudo_terminar_barrido() \g /dev/null
+select pg_temp.verificar((select not encendida from public.tareas_programadas where nombre = 'mercado-sunat-crudos'),
+  'mercado_crudo_terminar_barrido() detiene el barrido de crudos en la lista');
+select pg_temp.verificar(not has_function_privilege('authenticated', 'public.mercado_crudo_terminar_barrido()', 'execute'),
+  'una sesión no ejecuta mercado_crudo_terminar_barrido()');
+delete from public.tareas_programadas where nombre = 'mercado-sunat-crudos';

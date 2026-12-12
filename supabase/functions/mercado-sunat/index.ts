@@ -1,33 +1,52 @@
-// Función de Supabase «mercado-sunat» (Precios → Mercado, M1).
+// Función de Supabase «mercado-sunat» (Precios → Mercado, M1; crudos desde C0).
 //
 // Lee los archivos semanales de importaciones de la SUNAT (Aduanet) y guarda solo las
-// subpartidas vigiladas de las aduanas elegidas (hoy 1208.10 y 1201.90; aduanas: «*» = todas, desde
-// Compradores F1a; antes solo Desaguadero 262),
-// con mercado_guardar_importaciones() y mercado_guardar_items()
+// subpartidas vigiladas de las aduanas elegidas (aduanas: «*» = todas, desde Compradores F1a;
+// antes solo Desaguadero 262), con mercado_guardar_importaciones() y mercado_guardar_items()
 // (migración 20270405000100_mercado_sunat.sql).
 //
 //   * Mira qué semanas están publicadas (unas 8) y lee las que aún no tienen lectura correcta,
 //     de la más antigua a la más reciente, primero «ma» (declaraciones) y luego «mb» (ítems).
-//   * Cada archivo pesa ~22 MB comprimido y ~300 MB descomprimido: se descarga por rangos y
-//     se descomprime en flujo, sin juntarlo en memoria.
-//   * Para no pasar el tiempo máximo, no empieza un archivo nuevo después de ~100 s;
-//     lo que falte queda para la siguiente llamada.
-//   * Cuando no queda nada pendiente, borra la tarea temporal de carga inicial.
+//   * C0: antes de leer un archivo lo guarda tal como lo publica Aduanet (ZIP de ~22 MB) en el
+//     almacenamiento privado «mercado-crudo», con su tamaño y su SHA-256 en mercado_crudos
+//     (migración 20270826000300_mercado_crudos.sql). Si el mismo hash ya está, no lo vuelve a subir.
+//     Antes de subirlo revisa que sea el ZIP esperado (firma PK, DBF ma/mb adentro, tamaños, CRC-32);
+//     si no pasa, no lo sube ni lo anota. La subida nunca pisa un objeto (upsert: false; si la ruta ya
+//     está ocupada, va a una carpeta con el SHA-256). Si el guardado falla, la lectura sigue igual.
+//   * Cada fallo al guardar un crudo se cuenta por archivo (mercado_crudo_fallos). Tras 3 fallos
+//     (ajuste «mercado_crudo_max_fallos») ese archivo ya no se reintenta solo y se avisa en el centro
+//     de alarmas («Crudo de la SUNAT que no se pudo guardar»).
+//   * Barrido: después de leer, guarda el crudo de toda semana visible que todavía no lo tenga,
+//     aunque ya tenga lectura correcta.
+//   * El ZIP se baja entero a la memoria (~22 MB) y el DBF de adentro (~300 MB) se descomprime
+//     en flujo, sin juntarlo en memoria.
+//   * pg_net corta a los 150 s: solo se empieza un archivo (lectura o barrido) si quedan 50 s para
+//     terminarlo, más 10 s para cerrar; lo que falte queda para la siguiente llamada.
+//   * La tarea temporal del barrido se borra cuando no quedan archivos que se puedan intentar o
+//     cuando pasan 48 h desde que se creó (ajuste «mercado_crudo_barrido_hasta»).
+//   * Reprocesar: cuerpo {"reprocesar": <id de mercado_crudos>} vuelve a leer un crudo guardado.
+//     Solo un administrador con su sesión o la clave de servicio (no la tarea programada). No toca
+//     mercado_lecturas (la lectura semanal queda como estaba); el resultado se anota en el crudo.
 //
 // La llama pg_cron (martes 08:00, 12:00 y 18:00 de La Paz) con la cabecera x-clave-tarea,
 // o un administrador con su sesión, o la clave de servicio (prueba desde el panel de Supabase).
-// Salida (JSON): { ok, leidos: [{archivo, lineas, guardadas, ms}], pendientes, errores }
+// Salida (JSON): { ok, leidos: [{archivo, lineas, guardadas, ms}], crudos: [{archivo, bytes, nuevo}],
+//                  pendientes, crudos_pendientes, errores }
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
+import { BASE_ADUANET, PAGINA_BASES, filaImportacion, filaItem, semanasPublicadas } from './lector.ts';
 import {
-  BASE_ADUANET, PAGINA_BASES, entradaZip, filaImportacion, filaItem, inicioDatos, LectorDbf, partida, semanasPublicadas, texto,
-} from './lector.ts';
+  anotarFallo, archivosDe, borrarTareaBarrido, BUCKET_CRUDO, faltaMigracion, FUENTE_SUNAT, intentable, leerZip,
+  MAX_FALLOS_DEFECTO, msParaBajar, pedidoReprocesar, pendientesCrudo, quedaTiempo, rutaCrudo, rutaSiFalta, sha256Hex,
+  validarZip, yaExiste, type Archivo, type Fallos, type Quien,
+} from './crudo.ts';
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; reynales-mercado/1.0)' };
-const PRESUPUESTO_MS = 100_000;
 const LOTE = 300;
 
 // deno-lint-ignore no-explicit-any
 type Cliente = any;
+type Guardado = { id: number; archivo: string; sha256: string };
+type EstadoBarrido = { max_fallos?: number; hasta?: string | null; fallos?: Fallos };
 
 Deno.serve(async (req) => {
   const t0 = Date.now();
@@ -35,13 +54,38 @@ Deno.serve(async (req) => {
   const clave = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !clave) return json({ ok: false, error: 'Falta la configuración del servidor.' }, 500);
   const supabase = createClient(url, clave, { auth: { persistSession: false } });
-  if (!(await autorizado(req, supabase, url, clave))) return json({ ok: false, error: 'No autorizado.' }, 401);
+  const quien = await autorizado(req, supabase, url, clave);
+  if (!quien) return json({ ok: false, error: 'No autorizado.' }, 401);
+  const cuerpo = await req.json().catch(() => ({})) as Record<string, unknown>;
 
   const { data: par, error: ePar } = await supabase.rpc('mercado_parametros');
   if (ePar) return json({ ok: false, error: `No se pudieron leer los parámetros: ${ePar.message}` }, 500);
   const subpartidas = new Set<string>(par.subpartidas);
   const aduanas = new Set<string>(par.aduanas);
   const leidos = new Set<string>(par.leidos);
+
+  if (cuerpo.reprocesar !== undefined) {
+    const p = pedidoReprocesar(quien, cuerpo.reprocesar);
+    if ('error' in p) return json({ ok: false, error: p.error }, p.estado);
+    return await reprocesar(supabase, p.id, subpartidas, aduanas);
+  }
+
+  // Crudos ya guardados y fallos por archivo. La función se publica antes que la migración de C0:
+  // si la tabla todavía no existe, se sigue leyendo como antes, sin guardar crudos.
+  const errores: { archivo: string; error: string }[] = [];
+  const { data: gData, error: eGuardados } = await supabase.from('mercado_crudos').select('id, archivo, sha256').eq('fuente', FUENTE_SUNAT);
+  const { data: bData, error: eBarrido } = eGuardados ? { data: null, error: null } : await supabase.rpc('mercado_crudo_barrido_estado');
+  const eCrudos = eGuardados ?? eBarrido;
+  if (eCrudos && !faltaMigracion(eCrudos)) errores.push({ archivo: '(crudos)', error: `No se pueden guardar los crudos: ${eCrudos.message}` });
+  const guardados: Guardado[] | null = eCrudos ? null : (gData ?? []) as Guardado[];
+  const barrido = (bData ?? {}) as EstadoBarrido;
+  const maxFallos = Number.isFinite(Number(barrido.max_fallos)) ? Number(barrido.max_fallos) : MAX_FALLOS_DEFECTO;
+  const fallos: Fallos = { ...(barrido.fallos ?? {}) };
+  const cerrarBarridoSiVencio = async () => {
+    if (guardados && borrarTareaBarrido({ pendientes: null, hasta: barrido.hasta, ahora: new Date() })) {
+      await supabase.rpc('mercado_crudo_terminar_barrido');
+    }
+  };
 
   let html: string;
   try {
@@ -50,98 +94,161 @@ Deno.serve(async (req) => {
     html = new TextDecoder('latin1').decode(new Uint8Array(await r.arrayBuffer()));
   } catch (e) {
     await anotar(supabase, null, null, null, false, 0, 0, null, `No se pudo abrir la página de bases de Aduanet: ${mensaje(e)}`);
+    await cerrarBarridoSiVencio();
     return json({ ok: false, error: mensaje(e) }, 502);
   }
   const semanas = semanasPublicadas(html);
   if (!semanas.length) {
     await anotar(supabase, null, null, null, false, 0, 0, null, 'La página de bases de Aduanet no muestra archivos semanales.');
+    await cerrarBarridoSiVencio();
     return json({ ok: false, error: 'Sin archivos publicados.' }, 502);
   }
 
-  const pendientes = semanas.flatMap((s) => [
-    { semana: s.semana, archivo: s.ma, tipo: 'ma' as const },
-    { semana: s.semana, archivo: s.mb, tipo: 'mb' as const },
-  ]).filter((a) => !leidos.has(a.archivo));
+  const visibles = archivosDe(semanas);
+  const pendientes = visibles.filter((a) => !leidos.has(a.archivo));
 
   const hechos = [];
-  const errores = [];
+  const crudos: { archivo: string; bytes: number; nuevo: boolean }[] = [];
+
+  const intentados = new Set<string>();
   for (const a of pendientes) {
-    if (Date.now() - t0 > PRESUPUESTO_MS) break;
+    if (!quedaTiempo(Date.now() - t0)) break;
+    intentados.add(a.archivo);
     const t1 = Date.now();
+    let crudoId: number | null = null;
     try {
-      const r = await leerArchivo(supabase, a.archivo, a.tipo, subpartidas, aduanas);
+      const zip = await bajar(BASE_ADUANET + a.archivo, msParaBajar(Date.now() - t0));
+      if (guardados && intentable(a.archivo, fallos, maxFallos)) {
+        try {
+          const g = await guardarCrudo(supabase, a, zip, guardados);
+          crudoId = g.id;
+          crudos.push({ archivo: a.archivo, bytes: zip.length, nuevo: g.nuevo });
+        } catch (e) {
+          errores.push({ archivo: a.archivo, error: `No se guardó el crudo: ${mensaje(e)}` });
+          await falloCrudo(supabase, a, e, fallos);
+        }
+      }
+      const r = await procesar(supabase, a.archivo, a.tipo, zip, subpartidas, aduanas);
       await anotar(supabase, a.semana, a.archivo, a.tipo, true, r.lineas, r.guardadas, Date.now() - t1, null);
+      if (crudoId) await supabase.rpc('mercado_crudo_procesado', { p_id: crudoId, p_ok: true, p_mensaje: null });
       hechos.push({ archivo: a.archivo, lineas: r.lineas, guardadas: r.guardadas, ms: Date.now() - t1 });
     } catch (e) {
       await anotar(supabase, a.semana, a.archivo, a.tipo, false, 0, 0, Date.now() - t1, mensaje(e));
+      if (crudoId) await supabase.rpc('mercado_crudo_procesado', { p_id: crudoId, p_ok: false, p_mensaje: mensaje(e) });
       errores.push({ archivo: a.archivo, error: mensaje(e) });
     }
   }
+
+  // Barrido: semanas visibles sin crudo guardado (aunque ya estén leídas), salvo los archivos que ya
+  // fallaron demasiadas veces. Cada archivo se empieza solo si queda tiempo para terminarlo.
+  let crudosPendientes: number | null = null;
+  if (guardados) {
+    // (No se reintenta en esta misma corrida un archivo que ya se intentó arriba.)
+    const faltan = pendientesCrudo(visibles, guardados, fallos, maxFallos).filter((a) => !intentados.has(a.archivo));
+    for (const a of faltan) {
+      if (!quedaTiempo(Date.now() - t0)) break;
+      try {
+        const zip = await bajar(BASE_ADUANET + a.archivo, msParaBajar(Date.now() - t0));
+        const g = await guardarCrudo(supabase, a, zip, guardados);
+        crudos.push({ archivo: a.archivo, bytes: zip.length, nuevo: g.nuevo });
+      } catch (e) {
+        errores.push({ archivo: a.archivo, error: `No se guardó el crudo: ${mensaje(e)}` });
+        await falloCrudo(supabase, a, e, fallos);
+      }
+    }
+    crudosPendientes = pendientesCrudo(visibles, guardados, fallos, maxFallos).length;
+  }
+
   const quedan = pendientes.length - hechos.length;
-  if (quedan === 0 || (await demasiadosFallos(supabase))) await supabase.rpc('mercado_terminar_carga_inicial');
-  return json({ ok: errores.length === 0, semanas: semanas.length, leidos: hechos, pendientes: quedan, errores, ms: Date.now() - t0 });
+  if (quedan === 0 || await demasiadosFallos(supabase)) await supabase.rpc('mercado_terminar_carga_inicial');
+  if (guardados && borrarTareaBarrido({ pendientes: crudosPendientes, hasta: barrido.hasta, ahora: new Date() })) {
+    await supabase.rpc('mercado_crudo_terminar_barrido');
+  }
+  return json({ ok: errores.length === 0, semanas: semanas.length, leidos: hechos, crudos, pendientes: quedan,
+    crudos_pendientes: crudosPendientes, errores, ms: Date.now() - t0 });
 });
 
-async function leerArchivo(supabase: Cliente, archivo: string, tipo: 'ma' | 'mb', subpartidas: Set<string>, aduanas: Set<string>) {
-  const url = BASE_ADUANET + archivo;
-  const head = await fetch(url, { method: 'HEAD', headers: UA, signal: AbortSignal.timeout(20000) });
-  if (!head.ok) throw new Error(`El archivo no está disponible (${head.status}).`);
-  const largo = Number(head.headers.get('content-length') ?? 0);
-  if (!largo) throw new Error('Aduanet no informó el tamaño del archivo.');
-
-  const cola = await rango(url, Math.max(0, largo - 4096), largo);
-  const ent = entradaZip(cola, largo);
-  const ini = inicioDatos(await rango(url, ent.local, ent.local + 30), ent.local);
-  const resp = await fetch(url, { headers: { ...UA, Range: `bytes=${ini}-${ini + ent.comprimido - 1}` }, signal: AbortSignal.timeout(120000) });
-  if (resp.status !== 206 && resp.status !== 200) throw new Error(`Descarga fallida (${resp.status}).`);
-  if (resp.status === 200) throw new Error('Aduanet ya no acepta descargas por partes.');
-  if (ent.metodo !== 8 && ent.metodo !== 0) throw new Error(`Compresión no soportada (${ent.metodo}).`);
-  const flujo = ent.metodo === 8 ? resp.body!.pipeThrough(new DecompressionStream('deflate-raw')) : resp.body!;
-  const lector = flujo.getReader();
-
-  let lote: Record<string, unknown>[] = [];
-  let guardadas = 0;
-  const pend: Promise<void>[] = [];
-  let errorGuardar: unknown = null;
-  const guardar = async (filas: Record<string, unknown>[]) => {
-    const fn = tipo === 'ma' ? 'mercado_guardar_importaciones' : 'mercado_guardar_items';
-    const { data, error } = await supabase.rpc(fn, { p_archivo: archivo, p_filas: filas });
-    if (error) throw new Error(`No se pudo guardar: ${error.message}`);
-    guardadas += Number(data) || 0;
-  };
-
-  const todasAduanas = aduanas.has('*');
-  let cAduana: ReturnType<LectorDbf['campo']> | null = null;
-  let cPartida: ReturnType<LectorDbf['campo']> | null = null;
-  const dbf: LectorDbf = new LectorDbf((b, p) => {
-    if (!cAduana) { cAduana = dbf.campo('CODI_ADUAN'); cPartida = dbf.campo('PART_NANDI'); }
-    if (!todasAduanas && !aduanas.has(texto(b, p, cAduana))) return;
-    if (!subpartidas.has(partida(texto(b, p, cPartida!)))) return;
-    const f = dbf.fila(b, p);
-    lote.push(tipo === 'ma' ? filaImportacion(f) : filaItem(f));
-    if (lote.length >= LOTE) { pend.push(guardar(lote).catch((e) => { errorGuardar = e; })); lote = []; }
-  });
-
-  try {
-    while (!dbf.terminado) {
-      const { value, done } = await lector.read();
-      if (done || !value) break;
-      dbf.agregar(value);
-    }
-  } finally {
-    lector.cancel().catch(() => {});
-  }
-  if (dbf.leidos < dbf.registros) throw new Error(`Lectura incompleta: ${dbf.leidos} de ${dbf.registros} líneas.`);
-  if (lote.length) pend.push(guardar(lote).catch((e) => { errorGuardar = e; }));
-  await Promise.all(pend);
-  if (errorGuardar) throw errorGuardar;
-  return { lineas: dbf.leidos, guardadas };
+/** Baja el ZIP entero (~22 MB) de Aduanet a la memoria, sin pasar el tiempo que queda. */
+async function bajar(url: string, plazoMs: number): Promise<Uint8Array> {
+  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(plazoMs) });
+  if (!r.ok) throw new Error(`El archivo no está disponible (${r.status}).`);
+  const largo = Number(r.headers.get('content-length') ?? 0);
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (!bytes.length) throw new Error('Aduanet entregó un archivo vacío.');
+  if (largo && bytes.length !== largo) throw new Error(`Descarga incompleta: ${bytes.length} de ${largo} bytes.`);
+  return bytes;
 }
 
-async function rango(url: string, a: number, b: number) {
-  const r = await fetch(url, { headers: { ...UA, Range: `bytes=${a}-${b - 1}` }, signal: AbortSignal.timeout(30000) });
-  if (r.status !== 206) throw new Error(`Aduanet no entregó la parte pedida (${r.status}).`);
-  return new Uint8Array(await r.arrayBuffer());
+/**
+ * Valida, sube (si ese contenido no estaba) y anota el crudo. Devuelve el id de mercado_crudos.
+ * Nunca pisa un objeto: si la ruta normal ya está ocupada (por ejemplo, una subida anterior que no
+ * se llegó a anotar), sube a SUNAT_PE/<año>/<semana>/<sha256>/<archivo>; si esa también existe,
+ * es el mismo contenido (la ruta lleva el hash) y solo se anota.
+ */
+async function guardarCrudo(supabase: Cliente, a: Archivo, zip: Uint8Array, guardados: Guardado[]) {
+  const sha = await sha256Hex(zip);
+  let ruta = rutaSiFalta(a, sha, guardados);
+  if (!ruta) return { id: guardados.find((g) => g.sha256 === sha)!.id, nuevo: false };
+  await validarZip(zip, a);
+  const subir = (r: string) => supabase.storage.from(BUCKET_CRUDO).upload(r, zip, { contentType: 'application/zip', upsert: false });
+  let { error: eSubir } = await subir(ruta);
+  if (eSubir && yaExiste(eSubir)) {
+    const conHash = rutaCrudo(a.semana, a.archivo, sha, true);
+    if (conHash !== ruta) {
+      ruta = conHash;
+      ({ error: eSubir } = await subir(ruta));
+    }
+    if (eSubir && yaExiste(eSubir)) eSubir = null; // ya está ese mismo contenido
+  }
+  if (eSubir) throw new Error(`El almacenamiento no aceptó el archivo: ${eSubir.message}`);
+  const { data: id, error } = await supabase.rpc('mercado_crudo_registrar', {
+    p_semana: a.semana, p_archivo: a.archivo, p_tipo: a.tipo, p_bytes: zip.length, p_sha256: sha, p_ruta: ruta,
+  });
+  if (error) throw new Error(`No se pudo anotar el crudo: ${error.message}`);
+  guardados.push({ id: Number(id), archivo: a.archivo, sha256: sha });
+  return { id: Number(id), nuevo: true };
+}
+
+/** Lee el DBF del ZIP y guarda las filas vigiladas. */
+async function procesar(supabase: Cliente, archivo: string, tipo: 'ma' | 'mb', zip: Uint8Array, subpartidas: Set<string>, aduanas: Set<string>) {
+  let guardadas = 0;
+  const fn = tipo === 'ma' ? 'mercado_guardar_importaciones' : 'mercado_guardar_items';
+  const r = await leerZip(zip, { subpartidas, aduanas }, async (filas) => {
+    const { data, error } = await supabase.rpc(fn, { p_archivo: archivo, p_filas: filas.map((f) => (tipo === 'ma' ? filaImportacion(f) : filaItem(f))) });
+    if (error) throw new Error(`No se pudo guardar: ${error.message}`);
+    guardadas += Number(data) || 0;
+  }, LOTE);
+  return { lineas: r.lineas, guardadas };
+}
+
+/** Cuenta un fallo al guardar el crudo de un archivo (en la base y en la copia local). */
+async function falloCrudo(supabase: Cliente, a: Archivo, e: unknown, fallos: Fallos) {
+  const { data } = await supabase.rpc('mercado_crudo_fallo', { p_semana: a.semana, p_archivo: a.archivo, p_mensaje: mensaje(e) });
+  anotarFallo(fallos, a.archivo, typeof data === 'number' ? data : null);
+}
+
+/**
+ * Vuelve a leer un crudo guardado (comprueba que el contenido sea el mismo que se guardó).
+ * No escribe en mercado_lecturas: la lectura semanal (estado del panel, alertas y reintentos de la
+ * carga) queda como estaba. El resultado se anota solo en el crudo (procesado_ok, procesado_en, mensaje).
+ */
+async function reprocesar(supabase: Cliente, id: number, subpartidas: Set<string>, aduanas: Set<string>) {
+  const t1 = Date.now();
+  const { data: c, error } = await supabase.from('mercado_crudos').select('id, semana, archivo, tipo, sha256, ruta').eq('id', id).maybeSingle();
+  if (error) return json({ ok: false, error: `No se pudo buscar el crudo: ${error.message}` }, 500);
+  if (!c) return json({ ok: false, error: `No existe el crudo ${id}.` }, 404);
+  try {
+    const { data: blob, error: eBajar } = await supabase.storage.from(BUCKET_CRUDO).download(c.ruta);
+    if (eBajar || !blob) throw new Error(`No se pudo abrir el crudo guardado: ${eBajar?.message ?? 'sin datos'}`);
+    const zip = new Uint8Array(await blob.arrayBuffer());
+    if ((await sha256Hex(zip)) !== c.sha256) throw new Error('El crudo guardado no coincide con su SHA-256: no se reprocesa.');
+    const r = await procesar(supabase, c.archivo, c.tipo, zip, subpartidas, aduanas);
+    await supabase.rpc('mercado_crudo_procesado', { p_id: id, p_ok: true, p_mensaje: `Reprocesado: ${r.lineas} líneas, ${r.guardadas} guardadas.` });
+    return json({ ok: true, reprocesado: { id, archivo: c.archivo, lineas: r.lineas, guardadas: r.guardadas, ms: Date.now() - t1 } });
+  } catch (e) {
+    await supabase.rpc('mercado_crudo_procesado', { p_id: id, p_ok: false, p_mensaje: `Reproceso: ${mensaje(e)}` });
+    return json({ ok: false, error: mensaje(e) }, 500);
+  }
 }
 
 async function anotar(supabase: Cliente, semana: string | null, archivo: string | null, tipo: string | null, ok: boolean,
@@ -159,20 +266,20 @@ async function demasiadosFallos(supabase: Cliente) {
 }
 
 // La tarea programada (clave de Vault), la clave de servicio o un administrador con sesión.
-async function autorizado(req: Request, supabase: Cliente, url: string, claveServicio: string): Promise<boolean> {
+async function autorizado(req: Request, supabase: Cliente, url: string, claveServicio: string): Promise<Quien | null> {
   const claveTarea = req.headers.get('x-clave-tarea');
   if (claveTarea) {
     const { data } = await supabase.rpc('clave_tarea_valida', { p_clave: claveTarea });
-    return data === true;
+    return data === true ? 'tarea' : null;
   }
   const sesion = req.headers.get('Authorization');
-  if (!sesion) return false;
-  if (sesion === `Bearer ${claveServicio}`) return true;
+  if (!sesion) return null;
+  if (sesion === `Bearer ${claveServicio}`) return 'servicio';
   const publica = Deno.env.get('SUPABASE_ANON_KEY');
-  if (!publica) return false;
+  if (!publica) return null;
   const usuario = createClient(url, publica, { auth: { persistSession: false }, global: { headers: { Authorization: sesion } } });
   const { data } = await usuario.rpc('es_administrador');
-  return data === true;
+  return data === true ? 'administrador' : null;
 }
 
 function mensaje(e: unknown) {

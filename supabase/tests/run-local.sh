@@ -11,6 +11,8 @@ PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -d postgres -c "drop database if exists $DB" -c "create database $DB"
 "${PSQL[@]}" -d "$DB" -f tests/00_simular_supabase.sql
 for f in migrations/*.sql; do
+  # Fase 0 · D (recepción configurable): se aplica al final, después de su prueba «antes».
+  [[ "$f" == *20271003000100_recepcion_configurable.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -45,6 +47,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270829000100_cuotas_segun_condiciones.sql ]] && continue
   [[ "$f" == *20270830000100_carta_credito.sql ]] && continue
   [[ "$f" == *20270831000100_seguimiento_responsable.sql ]] && continue
+  # C0 · Crudos de la SUNAT: se aplica al final, junto con sus pruebas (cambia alarmas_fuentes de M3c).
+  [[ "$f" == *20270826000300_mercado_crudos.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -130,6 +134,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270711000100_mercado_productos.sql ]] && continue
   [[ "$f" == *20270714000100_compradores_periodo.sql ]] && continue
   [[ "$f" == *20270715000100_compradores_vendemos.sql ]] && continue
+  # C0 parte B · el análisis de la IA cubre todos los productos (depende de 20270711, se prueba en su bloque)
+  [[ "$f" == *20270827000300_mercado_analisis_productos.sql ]] && continue
   [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
   [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
   [[ "$f" == *20270519000100_contrato_w5b.sql ]] && continue
@@ -1593,6 +1599,13 @@ echo "→ ida y vuelta de la reversión de «vendemos»"
 "${PSQL[@]}" -d "$DB" -f revertir/20270715000100_compradores_vendemos.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from information_schema.columns where table_name = 'mercado_subpartidas' and column_name = 'vendemos') and not exists (select 1 from public.mercado_subpartidas where subpartida like '1508%') and position('Primera compra registrada' in pg_get_functiondef('public.mercado_detectar_oportunidades()'::regprocedure)) > 0" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270715000100_compradores_vendemos.sql
+echo "→ C0 · el análisis de la IA cubre todos los productos (resumen por producto, costo, comparación de modelos)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000300_mercado_analisis_productos.sql
+"${PSQL[@]}" -d "$DB" -f tests/329_mercado_analisis_productos.sql
+echo "→ ida y vuelta de la reversión del análisis por producto"
+"${PSQL[@]}" -d "$DB" -f revertir/20270827000300_mercado_analisis_productos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regprocedure('public.mercado_resumen_productos(integer, date)') is null and to_regprocedure('public.mercado_reservar_comparacion(text, text, integer)') is null and to_regclass('public.mercado_comparaciones_modelos') is null and to_regprocedure('public.mercado_resumen(integer, boolean, date)') is null and to_regprocedure('public.mercado_resumen(integer, boolean)') is not null and has_function_privilege('authenticated', 'public.mercado_resumen(integer, boolean)', 'execute') and not exists (select 1 from information_schema.columns where (table_name = 'mercado_analisis' and column_name in ('productos', 'costo_usd', 'costo_completo', 'costo_detalle', 'prueba_grupo')) or (table_name = 'mercado_subpartidas' and column_name = 'en_analisis_productos')) and (select count(*) from public.mercado_subpartidas where en_analisis) = 2 and position('costo_usd' in pg_get_functiondef('public.mercado_guardar_analisis(jsonb)'::regprocedure)) = 0 and not has_function_privilege('authenticated', 'public.mercado_guardar_analisis(jsonb)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000300_mercado_analisis_productos.sql
 echo "→ Turnos · plazo de 24 h, turno atrasado y Corregir para producción"
 "${PSQL[@]}" -d "$DB" -f migrations/20270720000100_turnos_plazo_24h.sql
 "${PSQL[@]}" -d "$DB" -f tests/287_turnos_plazo_24h.sql
@@ -1973,6 +1986,60 @@ echo "→ ida y vuelta de la reversión de F7"
 "${PSQL[@]}" -d "$DB" -f revertir/20270831000100_seguimiento_responsable.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguimiento_campos(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('seguimiento_responsable', 'seguimiento_canal')) and position('F7' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F7"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
+# Fase 0 · D · Recepción configurable por producto: escenario de soya con las funciones de hoy, aplicar,
+# comprobar que la soya da lo mismo, probar rubros, clases y báscula de plataforma, revertir (ida y vuelta) y reaplicar.
+echo "→ Fase 0 · D · recepción configurable por producto"
+"${PSQL[@]}" -d "$DB" -f tests/420_escenario_recepcion.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271003000100_recepcion_configurable.sql
+"${PSQL[@]}" -d "$DB" -f tests/421_recepcion_soya_igual.sql
+"${PSQL[@]}" -d "$DB" -f tests/422_rubros_clases_producto.sql
+"${PSQL[@]}" -d "$DB" -f tests/423_recepcion_plataforma.sql
+echo "→ ida y vuelta de la reversión de la recepción configurable"
+# Con recepciones en sacos o con rubros nuevos, la reversión se detiene sin cambiar nada.
+if "${PSQL[@]}" -d "$DB" -f revertir/20271003000100_recepcion_configurable.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con recepciones en plataforma"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.rubros_recepcion') is not null and exists (select 1 from public.pesadas_recepcion) and not exists (select 1 from public.recepciones_planta where tipo = 'soya')" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió algo"; exit 1; }
+# Sin esas recepciones, todavía se detiene por la tabla de castigos con rubros propios (aflatoxina).
+"${PSQL[@]}" -d "$DB" -c "delete from public.recepciones_planta where pesaje <> 'camion' or sacos is not null or clase_id is not null or calidad <> '{}'"
+if "${PSQL[@]}" -d "$DB" -f revertir/20271003000100_recepcion_configurable.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con castigos de rubros propios"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.rubros_recepcion') is not null and exists (select 1 from public.castigos_recepcion where rubro = 'aflatoxina') and (select data_type from information_schema.columns where table_name = 'castigos_recepcion' and column_name = 'maximo') = 'numeric' and (select numeric_scale from information_schema.columns where table_name = 'castigos_recepcion' and column_name = 'maximo') is null" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió la tabla de castigos"; exit 1; }
+# Sin esas recepciones ni esos castigos (solo existen en la prueba), la reversión deja todo como antes.
+"${PSQL[@]}" -d "$DB" -c "delete from public.castigos_recepcion where rubro not in ('humedad', 'impurezas', 'danado', 'inmaduro', 'partido', 'calor', 'otros_colores', 'enfermedades')"
+"${PSQL[@]}" -d "$DB" -f revertir/20271003000100_recepcion_configurable.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.rubros_recepcion') is null and to_regclass('public.clases_producto') is null and to_regclass('public.pesadas_recepcion') is null and to_regclass('public.tipos_recepcion') is null and to_regprocedure('public.guardar_rubros_recepcion(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'recepciones_planta' and column_name in ('pesaje', 'sacos', 'clase_id', 'calidad')) and position('plataforma' in pg_get_functiondef('public.registrar_entrada_recepcion(jsonb)'::regprocedure)) = 0 and not exists (select 1 from public.recepciones_planta where tipo = 'materia_prima') and not exists (select 1 from public.tipos_proveedor where recepcion = 'materia_prima') and to_regprocedure('public.numero_recepcion(text,text)') is null and to_regprocedure('public.sobre_maximo_recepcion(public.recepciones_planta)') is null and (select numeric_precision = 4 and numeric_scale = 1 from information_schema.columns where table_name = 'castigos_recepcion' and column_name = 'maximo') and position('rubros_de_recepcion' in pg_get_functiondef('public.guardar_descuentos_recepcion(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la recepción configurable"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from prueba420.filas_antes a left join public.recepciones_planta r on r.id = a.id where r.id is null or r.tipo is distinct from a.tipo or to_jsonb(r) - 'tipo' <> a.fila) and not exists (select 1 from prueba420.tipos_proveedor_antes a join public.tipos_proveedor t using (id) where t.recepcion is distinct from a.recepcion)" | grep -qx t || { echo "FALLÓ: la ida y vuelta cambió recepciones o tipos de proveedor que ya existían"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271003000100_recepcion_configurable.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from public.recepciones_planta where tipo = 'soya') and (select count(*) from public.rubros_recepcion) > 0 and (select count(*) from public.clases_producto) > 0" | grep -qx t || { echo "FALLÓ: la recepción configurable no se reaplicó"; exit 1; }
+# C0 · Archivos crudos de la SUNAT: aplicar, probar, revertir y reaplicar.
+echo "→ C0 · Crudos de la SUNAT guardados"
+# Como en Supabase: storage.buckets y storage.objects tienen un disparador de sentencia (protect_delete)
+# que rechaza cualquier DELETE directo por SQL, aunque no encuentre filas. (Aquí la prueba lo puede
+# saltar con el ajuste prueba.permitir_borrar_storage, solo para limpiar.)
+"${PSQL[@]}" -d "$DB" <<'SQL'
+create function storage.protect_delete() returns trigger language plpgsql as $$
+begin
+  if coalesce(current_setting('prueba.permitir_borrar_storage', true), '') <> 'si' then
+    raise exception 'Direct deletion from storage tables is not allowed. Use the Storage API instead.' using errcode = '42501';
+  end if;
+  return null;
+end $$;
+create trigger protect_buckets_delete before delete on storage.buckets for each statement execute function storage.protect_delete();
+create trigger protect_objects_delete before delete on storage.objects for each statement execute function storage.protect_delete();
+SQL
+if "${PSQL[@]}" -d "$DB" -c "delete from storage.buckets where false" >/dev/null 2>&1; then echo "FALLÓ: la simulación de protect_delete no frena el DELETE"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -f tests/328_mercado_crudos.sql
+echo "→ ida y vuelta de la reversión de C0 (crudos), con protect_delete"
+"${PSQL[@]}" -d "$DB" -f revertir/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.mercado_crudos') is null and to_regclass('public.mercado_crudo_fallos') is null and to_regprocedure('public.mercado_crudo_atraso()') is null and to_regprocedure('public.mercado_crudo_fallo(text,text,text,text)') is null and exists (select 1 from storage.buckets where id = 'mercado-crudo') and not exists (select 1 from public.alarma_tipos where tipo in ('mercado_crudo_atrasado', 'mercado_crudo_fallido')) and not exists (select 1 from public.configuracion where clave like 'mercado_crudo%') and position('mercado_crudo' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and position('bloqueo_largo' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) > 0 and position('crudos' in pg_get_functiondef('public.estado_mercado()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó los crudos (o borró el almacenamiento)"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
+echo "→ la reversión conserva el almacenamiento y la tabla mercado_crudos con filas"
+"${PSQL[@]}" -d "$DB" -c "insert into storage.objects (bucket_id, name, owner, owner_id) values ('mercado-crudo', 'SUNAT_PE/2026/23291126/ma23291126.zip', null, null)" >/dev/null
+"${PSQL[@]}" -d "$DB" -c "set role service_role; select public.mercado_crudo_registrar('23291126', 'ma23291126.zip', 'ma', 22000000, repeat('7', 64), 'SUNAT_PE/2026/23291126/ma23291126.zip')" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select exists (select 1 from storage.buckets where id = 'mercado-crudo') and exists (select 1 from storage.objects where bucket_id = 'mercado-crudo') and (select count(*) from public.mercado_crudos) = 1 and to_regprocedure('public.mercado_crudo_registrar(text,text,text,bigint,text,text,text)') is null and to_regclass('public.mercado_crudo_fallos') is null" | grep -qx t || { echo "FALLÓ: la reversión borró el almacenamiento o el índice de crudos con filas"; exit 1; }
+echo "→ volver a aplicar la migración sobre la tabla que quedó"
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select (select count(*) from public.mercado_crudos) = 1 and exists (select 1 from pg_policies where tablename = 'mercado_crudos' and policyname = 'mercado_crudos_leer') and to_regprocedure('public.mercado_crudo_registrar(text,text,text,bigint,text,text,text)') is not null and to_regclass('public.mercado_crudo_fallos') is not null" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar C0 sobre la tabla que quedó"; exit 1; }
 # Fase 0 · C · Base nueva sin rastros de la actual: aplicar, probar, revertir y reaplicar.
 echo "→ Fase 0 · C · Base nueva (módulos, tareas programadas y dirección de la base)"
 "${PSQL[@]}" -d "$DB" -f migrations/20271002000100_base_nueva.sql
@@ -1983,10 +2050,52 @@ if "${PSQL[@]}" -d "$DB" -f nueva-base/preparar.sql >/dev/null 2>&1; then echo "
 "${PSQL[@]}" -d "$DB" -f tests/416_preparar_base_con_datos.sql
 echo "→ ida y vuelta de la reversión de la base nueva"
 "${PSQL[@]}" -d "$DB" -f revertir/20271002000100_base_nueva.sql
-"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.configuracion_modulos') is null and to_regclass('public.tareas_programadas') is null and to_regprocedure('public.url_proyecto()') is null and to_regprocedure('public.programar_tareas()') is null and to_regprocedure('public.base_con_datos_de_trabajo()') is null and position('tareas_programadas' in pg_get_functiondef('public.mercado_terminar_carga_inicial()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la base nueva"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.configuracion_modulos') is null and to_regclass('public.tareas_programadas') is null and to_regprocedure('public.url_proyecto()') is null and to_regprocedure('public.programar_tareas()') is null and to_regprocedure('public.base_con_datos_de_trabajo()') is null and position('tareas_programadas' in pg_get_functiondef('public.mercado_terminar_carga_inicial()'::regprocedure)) = 0 and position('tareas_programadas' in pg_get_functiondef('public.mercado_crudo_terminar_barrido()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la base nueva"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271002000100_base_nueva.sql
 echo "→ base en uso (cron y vault simulados), base recién creada y preparar.sql"
 DB="$DB" bash tests/415_base_nueva.sh
 echo "→ ninguna migración nueva trae la dirección de la base actual"
 bash tests/419_guardia_direccion.sh
+# Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
+# search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
+echo "→ guardia de seguridad (base de prueba)"
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+# Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
+# por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
+DB_SUPABASE="${DB}_como_supabase"
+echo "→ guardia de seguridad (base desde cero con los permisos por defecto de Supabase)"
+"${PSQL[@]}" -d postgres -c "drop database if exists $DB_SUPABASE" -c "create database $DB_SUPABASE"
+"${PSQL[@]}" -d "$DB_SUPABASE" -f tests/00_simular_supabase.sql
+"${PSQL[@]}" -d "$DB_SUPABASE" -c "alter default privileges in schema public grant execute on functions to anon, authenticated, service_role"
+for f in migrations/*.sql; do
+  PGOPTIONS="-c client_min_messages=warning" "${PSQL[@]}" -d "$DB_SUPABASE" -f "$f" > /dev/null \
+    || { echo "FALLÓ: $f no se aplica en una base desde cero (orden de archivos)"; exit 1; }
+done
+"${PSQL[@]}" -d "$DB_SUPABASE" -f tests/900_guardia_seguridad.sql
+echo "→ la guardia detecta cada problema (cada caso debe fallar; no queda nada: se deshace)"
+for caso in \
+  "A|create table public.guardia_sin_rls (id int);" \
+  "B|create function public.guardia_sin_ruta() returns int language sql security definer as 'select 1';" \
+  "C|create function public.guardia_abierta() returns int language sql security definer set search_path = public as 'select 1'; grant execute on function public.guardia_abierta() to anon;" \
+  "D|create function public.guardia_volatil() returns void language sql as 'select'; grant execute on function public.guardia_volatil() to anon;" \
+  "E|create policy guardia_todo on public.misiones for select to anon using (true);" \
+  "E|create policy guardia_todo_sesion on public.misiones for select to authenticated using (true);" \
+  "E|create policy guardia_fotos on storage.objects for insert to authenticated with check (true);" \
+  "A|create view public.guardia_vista as select 1 as x;" \
+  "A|create materialized view public.guardia_materializada as select 1 as x;" \
+  "A|create foreign data wrapper guardia_fdw; create server guardia_srv foreign data wrapper guardia_fdw; create foreign table public.guardia_foranea (x int) server guardia_srv;" \
+  "C|revoke execute on function public.enlace_app_chofer() from public, anon;"; do
+  regla=${caso%%|*}
+  salida=$( { echo "begin;"; echo "${caso#*|}"; echo "\\i tests/900_guardia_seguridad.sql"; echo "rollback;"; } | "${PSQL[@]}" -d "$DB_SUPABASE" 2>&1 ) && { echo "FALLÓ: la guardia no detectó el caso $regla"; exit 1; }
+  grep -q -- "- $regla ·" <<< "$salida" || { echo "FALLÓ: el caso $regla no dio el mensaje esperado:"; echo "$salida"; exit 1; }
+done
+echo "→ la guardia acepta lo que sí es seguro (cada caso debe pasar; se deshace)"
+for caso in \
+  "create view public.guardia_vista_ok with (security_invoker = true) as select 1 as x;" \
+  "create materialized view public.guardia_materializada_ok as select 1 as x; revoke all on public.guardia_materializada_ok from public, anon, authenticated;" \
+  "create policy guardia_con_condicion on public.misiones for select to authenticated using (auth.uid() is not null and false);"; do
+  { echo "begin;"; echo "$caso"; echo "\\i tests/900_guardia_seguridad.sql"; echo "rollback;"; } | "${PSQL[@]}" -d "$DB_SUPABASE" > /dev/null 2>&1 \
+    || { echo "FALLÓ: la guardia marcó un caso seguro: $caso"; exit 1; }
+done
+"${PSQL[@]}" -d postgres -c "drop database if exists $DB_SUPABASE"
 echo "✔ Todas las pruebas pasaron"

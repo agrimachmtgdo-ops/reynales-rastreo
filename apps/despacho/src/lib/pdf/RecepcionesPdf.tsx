@@ -1,6 +1,6 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
-import { NOMBRE_RUBRO, RUBROS, resumenRubro, type CastigoRubro, type Recepcion } from '@/lib/recepciones';
+import { esMateriaPrima, NOMBRE_RUBRO, placaTexto, RUBROS, resumenRubro, type CastigoRubro, type Recepcion } from '@/lib/recepciones';
 import {
   NOMBRE_EVENTO, condicionesYRechazos, dec1, dec2, humedadPorTramo, kgEntero, liquidoDe, minutosEnPlanta, pct1, porGrupo, problemasTexto, recibida,
   registroControl, resumenAditivos, rubroPrincipal, textoDecision, textoMinutos, tiempos, toneladas, totales,
@@ -111,7 +111,7 @@ function Rubros({ t }: { t: Totales }) {
 
 /** Resumen de recepciones (pantalla Resumen). */
 export async function pdfResumenRecepciones(e: Encabezado, filas: Recepcion[], metas: MetasRecepcion): Promise<Buffer> {
-  const soya = filas.filter((r) => r.tipo === 'soya');
+  const soya = filas.filter((r) => esMateriaPrima(r.tipo));
   const t = totales(soya);
   const ad = resumenAditivos(filas);
   const todo = totales(filas);
@@ -192,7 +192,7 @@ export async function pdfResumenProveedor(e: Encabezado, p: { nombre: string; co
           <View style={s.cajaDato}><Text style={s.cifraRotulo}>GRADO</Text><Text style={s.fuerte}>{grado(t.grado)}</Text></View>
         </View>
         <Tabla cols={[{ t: 'Fecha', w: 52 }, { t: 'Placa · guía', w: 78 }, { t: 'Producto' }, { t: 'Neto kg', w: 50, der: true }, { t: 'Hum %', w: 32, der: true }, { t: 'Imp %', w: 32, der: true }, { t: 'Grado', w: 34, der: true }, { t: 'Líquido kg', w: 50, der: true }, { t: 'Observación', w: 80 }]}
-          filas={filas.map((r) => [fechaCorta(r.fecha), `${r.placa}${r.guia ? ` · ${r.guia}` : ''}`, r.producto?.nombre ?? '—',
+          filas={filas.map((r) => [fechaCorta(r.fecha), `${placaTexto(r.placa)}${r.guia ? ` · ${r.guia}` : ''}`, r.producto?.nombre ?? '—',
             recibida(r) ? kgEntero(Number(r.neto_kg)) : '0', dec1(Number(r.humedad_pct)), r.impurezas_pct == null ? '—' : dec1(Number(r.impurezas_pct)),
             grado(gradoFila(r)), recibida(r) ? kgEntero(liquidoDe(r)) : '0',
             r.estado === 'rechazada' ? 'Rechazado' : r.decision === 'condicion' ? `Con condición${r.decision_motivo ? `: ${r.decision_motivo}` : ''}` : ''])}
@@ -235,7 +235,7 @@ export const respuestaPdf = (pdf: Buffer, nombre: string, descargar: boolean) =>
 
 /** Calidad y castigos (soya). */
 export async function pdfCalidad(e: Encabezado, filas: Recepcion[]): Promise<Buffer> {
-  const soya = filas.filter((r) => r.tipo === 'soya') as RecepcionReporte[];
+  const soya = filas.filter((r) => esMateriaPrima(r.tipo)) as RecepcionReporte[];
   const t = totales(soya);
   const hum = humedadPorTramo(soya);
   const cr = condicionesYRechazos(soya);
@@ -276,7 +276,7 @@ export async function pdfTiempos(e: Encabezado, filas: Recepcion[], metas: Metas
         <Cabeza e={e} />
         <View style={s.cifras}>
           <View style={s.cifra}><Text style={s.cifraRotulo}>TIEMPO EN PLANTA · MEDIANA</Text><Text style={[s.cifraValor, t.mediana != null && t.mediana > metas.planta_min ? s.rojo : {}]}>{textoMinutos(t.mediana)}</Text><Text style={s.cifraPie}>Meta máx. {metas.planta_min} min · {t.medidos} camiones</Text></View>
-          <View style={s.cifra}><Text style={s.cifraRotulo}>MÁS DE 2 HORAS</Text><Text style={s.cifraValor}>{t.largas}</Text><Text style={s.cifraPie}>{t.peor ? `Peor: ${textoMinutos(t.peor.m)}, ${t.peor.r.placa}` : 'Ninguno'}</Text></View>
+          <View style={s.cifra}><Text style={s.cifraRotulo}>MÁS DE 2 HORAS</Text><Text style={s.cifraValor}>{t.largas}</Text><Text style={s.cifraPie}>{t.peor ? `Peor: ${textoMinutos(t.peor.m)}, ${placaTexto(t.peor.r.placa)}` : 'Ninguno'}</Text></View>
           <View style={s.cifra}><Text style={s.cifraRotulo}>ALERTAS DE TARA</Text><Text style={s.cifraValor}>{t.alertas}</Text><Text style={s.cifraPie}>Confirmadas al salir</Text></View>
           <View style={s.cifra}><Text style={s.cifraRotulo}>ANULADAS</Text><Text style={[s.cifraValor, t.anuladas ? s.rojo : {}]}>{t.anuladas}</Text><Text style={s.cifraPie}>Con motivo y responsable</Text></View>
         </View>
@@ -286,7 +286,7 @@ export async function pdfTiempos(e: Encabezado, filas: Recepcion[], metas: Metas
         {!eventos.length && <Text style={s.nota}>Sin anulaciones, alertas de tara ni esperas largas en el período.</Text>}
         <Text style={s.h2}>Tiempo de cada camión</Text>
         <Tabla cols={[{ t: 'Entrada', w: 56 }, { t: 'Placa', w: 56 }, { t: 'Proveedor · producto' }, { t: 'En planta', w: 60, der: true }, { t: 'Estado', w: 70 }]}
-          filas={filas.filter((r) => r.entrada_en).map((r) => [fechaCorta(r.entrada_en!), r.placa, `${r.proveedor?.nombre ?? '—'} · ${r.producto?.nombre ?? '—'}`, textoMinutos(minutosEnPlanta(r)), textoDecision(r).texto])} />
+          filas={filas.filter((r) => r.entrada_en && r.pesaje !== 'plataforma').map((r) => [fechaCorta(r.entrada_en!), placaTexto(r.placa), `${r.proveedor?.nombre ?? '—'} · ${r.producto?.nombre ?? '—'}`, textoMinutos(minutosEnPlanta(r)), textoDecision(r).texto])} />
         <Pie e={e} />
       </Page>
     </Document>,
