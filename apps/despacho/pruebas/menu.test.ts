@@ -7,14 +7,14 @@ const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
 
 test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 30); // + Datos de la empresa (Fase 0 B)
+  assert.equal(hrefs('administrador').length, 31); // + Datos de la empresa (Fase 0 B) y Acopio de maní (Fase 1 A)
   assert.ok(hrefs('administrador').includes('/empresa'));
   assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
-  assert.equal(hrefs('gerencia').length, 27);
+  assert.equal(hrefs('gerencia').length, 28);
   assert.equal(hrefs('logistica').length, 12);
   assert.equal(hrefs('comercial').length, 14);
-  assert.equal(hrefs('almacen').length, 7);
-  assert.equal(hrefs('produccion').length, 11);
+  assert.equal(hrefs('almacen').length, 8);
+  assert.equal(hrefs('produccion').length, 12);
   assert.equal(hrefs('tesoreria').length, 5);
 });
 
@@ -95,7 +95,7 @@ test('buscador: sin acentos, por nombre, palabra o grupo', () => {
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 30);
+  assert.equal(b('').length, 31);
   assert.equal(b('empresa')[0], '/empresa');
   // Tesorería no encuentra lo que no ve.
   assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
@@ -112,7 +112,7 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   // Todo prendido: igual que hoy.
   assert.deepEqual(sin(), hrefs('administrador'));
   const sinWa = sin('whatsapp', 'inteligencia_mercado');
-  assert.equal(sinWa.length, 28); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
+  assert.equal(sinWa.length, 29); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
   assert.ok(!sinWa.includes('/comercial/whatsapp') && !sinWa.includes('/comercial/compradores'));
   assert.ok(sinWa.includes('/pedidos') && sinWa.includes('/comercial/prospectos'));
   const sinPlanta = sin('planta');
@@ -125,7 +125,20 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   const comercialSolo = gruposPara(permisosDe(['comercial'], ['comercial', 'whatsapp', 'inteligencia_mercado'])).map((g) => g.titulo);
   assert.ok(comercialSolo.includes('Comercial'), 'Pedidos sigue en Comercial');
   const produccion = gruposPara(permisosDe(['produccion'], ['planta'])).map((g) => g.titulo);
-  assert.ok(!produccion.includes('Planta') || gruposPara(permisosDe(['produccion'], ['planta'])).find((g) => g.titulo === 'Planta')!.enlaces.every((e) => e.href === '/lotes'));
+  assert.ok(!produccion.includes('Planta') || gruposPara(permisosDe(['produccion'], ['planta'])).find((g) => g.titulo === 'Planta')!.enlaces.every((e) => e.href === '/lotes' || e.href === '/acopio'));
+});
+
+test('acopio de maní: solo con el módulo «acopio» prendido (Fase 1 · A)', () => {
+  const ve = (m: Modulo[], ...perfiles: Perfil[]) => gruposPara(permisosDe(perfiles, m)).flatMap((g) => g.enlaces.map((e) => e.href)).includes('/acopio');
+  // Apagado (como en Yacuiba): nadie lo ve.
+  for (const p of ['administrador', 'gerencia', 'almacen', 'produccion'] as Perfil[]) assert.equal(ve(['acopio'], p), false, p);
+  // Prendido: lo ven quienes reciben en planta, gerencia y el administrador.
+  for (const p of ['administrador', 'gerencia', 'almacen', 'produccion'] as Perfil[]) assert.equal(ve([], p), true, p);
+  for (const p of ['logistica', 'comercial', 'tesoreria'] as Perfil[]) assert.equal(ve([], p), false, p);
+  // Va en Planta, junto a Recepciones.
+  const planta = gruposPara(permisosDe(['produccion'])).find((g) => g.titulo === 'Planta')!.enlaces.map((e) => e.href);
+  assert.equal(planta.indexOf('/acopio'), planta.indexOf('/produccion/recepciones') + 1);
+  assert.equal(activoDe('/acopio/productores', gruposPara(permisosDe(['produccion'])).flatMap((g) => g.enlaces)), '/acopio');
 });
 
 test('lista de módulos apagados desde configuracion_modulos', () => {

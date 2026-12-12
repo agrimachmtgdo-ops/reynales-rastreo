@@ -9494,3 +9494,6 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 /* Cliente · ciudad: vista previa de cómo sale la dirección en la proforma. */
 .asi-sale-direccion { margin: -2px 0 6px; padding: 10px 12px; border: 1px solid var(--borde); border-left: 3px solid var(--dorado, #E2A900); border-radius: 10px; background: var(--superficie-suave); font-size: 14px; line-height: 1.45; }
 .asi-sale-direccion span { display: block; font-size: 12px; font-weight: 600; color: var(--texto-suave, #6b6b6b); margin-bottom: 2px; }
+
+/* Fase 1 · A · Boleta de acopio: pesadas con peso y sacos (sin tara por pesada). */
+.md-fila.ac-pesada { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }

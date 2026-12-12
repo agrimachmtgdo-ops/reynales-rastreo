@@ -58,10 +58,12 @@ end
 $empresa$;
 
 -- 2 · Módulos de una planta.
+-- Fase 1 · A: el acopio viene apagado en toda base (20271006000100); en la Planta Monteagudo se prende a mano con
+-- select public.cambiar_modulo('acopio', true);
 select pg_temp.verificar((select string_agg(modulo, ',' order by modulo) from public.configuracion_modulos where not activo)
-  = 'inteligencia_mercado,whatsapp', 'inteligencia de mercado y WhatsApp apagados');
-select pg_temp.verificar((select bool_and(activo) from public.configuracion_modulos where modulo in ('despacho', 'planta', 'acopio', 'alarmas')),
-  'despacho, planta, acopio y alarmas siguen activos');
+  = 'acopio,inteligencia_mercado,whatsapp', 'inteligencia de mercado, WhatsApp y acopio apagados');
+select pg_temp.verificar((select bool_and(activo) from public.configuracion_modulos where modulo in ('despacho', 'planta', 'alarmas')),
+  'despacho, planta y alarmas siguen activos');
 select pg_temp.verificar((select count(*) from cron.job where jobname ~ '^(wa-|mercado-)') = 0,
   'no corre ninguna tarea de la SUNAT, de la IA ni de WhatsApp');
 

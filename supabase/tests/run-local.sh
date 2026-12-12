@@ -15,6 +15,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271003000100_recepcion_configurable.sql ]] && continue
   # Ciudad del cliente: se aplica al final, junto con sus pruebas (cambia cliente_faltantes_contrato de E5).
   [[ "$f" == *20271004000100_cliente_ciudad.sql ]] && continue
+  # Fase 1 · A · Acopio (productores y boleta): usa los módulos de la base nueva (que se aplica al final); va después de ella.
+  [[ "$f" == *20271006000100_acopio_productores_boleta.sql ]] && continue
   # Horario de la SUNAT: cambia la lista de tareas de la base nueva (que se aplica al final); va después de ella.
   [[ "$f" == *20271005000100_mercado_sunat_horario.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
@@ -2119,6 +2121,22 @@ echo "→ ida y vuelta de la reversión de la ciudad del cliente"
 "${PSQL[@]}" -d "$DB" -f revertir/20271004000100_cliente_ciudad.sql
 "${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'clientes' and column_name = 'ciudad') and position('después de una coma' in pg_get_functiondef('public.cliente_faltantes_contrato(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la ciudad del cliente"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271004000100_cliente_ciudad.sql
+# Fase 1 · A · Acopio de maní: productores y boleta de acopio. Aplicar, probar apagado (como en Yacuiba) y prendido,
+# revertir (se detiene con boletas o municipios; ida y vuelta) y reaplicar.
+echo "→ Fase 1 · A · Acopio: productores y boleta de acopio"
+"${PSQL[@]}" -d "$DB" -f migrations/20271006000100_acopio_productores_boleta.sql
+"${PSQL[@]}" -d "$DB" -f tests/430_acopio_apagado.sql
+"${PSQL[@]}" -d "$DB" -f tests/431_acopio_encendido.sql
+echo "→ ida y vuelta de la reversión del acopio (se detiene si hay boletas o municipios)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20271006000100_acopio_productores_boleta.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con boletas"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.boletas_acopio') is not null and (select count(*) from public.boletas_acopio) = 2 and exists (select 1 from information_schema.columns where table_name = 'proveedores' and column_name = 'municipio')" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió algo"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "delete from public.boletas_acopio" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20271006000100_acopio_productores_boleta.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con municipios"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "update public.proveedores set municipio = null" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20271006000100_acopio_productores_boleta.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.boletas_acopio') is null and to_regclass('public.pesadas_boleta_acopio') is null and to_regclass('public.acopio_configuracion') is null and to_regprocedure('public.registrar_boleta_acopio(jsonb)') is null and to_regprocedure('public.acopio_activo()') is null and to_regprocedure('public.acopio_importar_productores(jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'proveedores' and column_name = 'municipio') and position('municipio' in pg_get_functiondef('public.guardar_proveedor(uuid,jsonb,uuid[])'::regprocedure)) = 0 and (select count(*) from public.proveedores where codigo in ('PM-0001', 'PR-X1')) = 2" | grep -qx t || { echo "FALLÓ: la reversión no quitó el acopio (o borró los productores cargados)"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271006000100_acopio_productores_boleta.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.boletas_acopio') is not null and (select count(*) from public.acopio_configuracion) = 1 and not public.acopio_activo()" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar el acopio"; exit 1; }
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

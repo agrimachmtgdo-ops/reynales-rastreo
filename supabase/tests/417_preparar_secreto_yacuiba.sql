@@ -28,7 +28,8 @@ select pg_temp.verificar(:'error' like 'P0001 El secreto url_proyecto de esta ba
   'preparar.sql se niega si el secreto tiene la dirección de Yacuiba, con un mensaje claro');
 select pg_temp.verificar((select count(*) from vault.secrets where name = 'url_proyecto') = 1,
   'y no borra el secreto');
-select pg_temp.verificar((select count(*) from public.configuracion_modulos where activo) = 7
+-- Seis módulos prendidos: el acopio viene apagado en toda base (se prende a mano en Monteagudo).
+select pg_temp.verificar((select count(*) from public.configuracion_modulos where activo) = 6
   and (select count(*) from cron.job) = :tareas_antes
   and exists (select 1 from public.productos where activo)
   and not exists (select 1 from public.configuracion where clave = 'nueva_base_preparada'),
