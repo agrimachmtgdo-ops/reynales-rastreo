@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useConfirmar } from './Confirmar';
 import { enlaceWhatsApp, formatoHora, haceCuanto } from '@/lib/tipos';
 
 interface Props {
@@ -29,6 +30,7 @@ export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCli
   // El PIN solo se conoce al generarlo (se guarda cifrado); luego solo se sabe que existe.
   const [pin, setPin] = useState<string | null>(null);
   const [hayPin, setHayPin] = useState<boolean>(!!vigente?.pin_creado_en);
+  const { pedir, dialogo } = useConfirmar();
 
   // La dirección del panel se toma del navegador (sirve igual en vista previa y en producción).
   useEffect(() => setOrigen(window.location.origin), []);
@@ -48,7 +50,8 @@ export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCli
   const esVigente = token !== null && token === vigente?.token;
 
   async function crear() {
-    if (token && !window.confirm('El enlace actual dejará de funcionar y deberá enviar el nuevo al cliente. ¿Continuar?')) return;
+    if (token && !(await pedir({ titulo: '¿Crear un enlace nuevo?', texto: 'El enlace actual dejará de funcionar y deberá enviar el nuevo al cliente.',
+      accion: 'Sí, crear enlace nuevo' })).ok) return;
     setCargando(true);
     setError(null);
     const r = await generar();
@@ -62,7 +65,8 @@ export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCli
   }
 
   async function nuevoPin() {
-    if (hayPin && !window.confirm('El PIN anterior dejará de servir y deberá enviar el nuevo al cliente. ¿Continuar?')) return;
+    if (hayPin && !(await pedir({ titulo: '¿Crear un PIN nuevo?', texto: 'El PIN anterior dejará de servir y deberá enviar el nuevo al cliente.',
+      accion: 'Sí, crear PIN nuevo' })).ok) return;
     setCargando(true);
     setError(null);
     const r = await generarPin();
@@ -73,7 +77,8 @@ export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCli
   }
 
   async function quitar() {
-    if (!window.confirm('El cliente ya no podrá ver el seguimiento con este enlace. ¿Anularlo?')) return;
+    if (!(await pedir({ titulo: '¿Anular el enlace del cliente?', texto: 'El cliente ya no podrá ver el seguimiento con este enlace. Esto no se puede deshacer: para volver a compartirlo hay que crear uno nuevo.',
+      accion: 'Sí, anular enlace', peligro: true })).ok) return;
     setCargando(true);
     setError(null);
     const r = await anular();
@@ -95,6 +100,7 @@ export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCli
 
   return (
     <div>
+      {dialogo}
       {error && <div className="mensaje-error">{error}</div>}
       {!token ? (
         <>

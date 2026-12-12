@@ -129,7 +129,7 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
             ? <FormularioAccion accion={crearTareaOportunidad} boton="Crear tarea" claseBoton="boton boton-chico"><input type="hidden" name="oportunidad" value={o.id} /><input type="hidden" name="ruc" value={o.ruc} /></FormularioAccion>
             : <FormularioAccion accion={crearProspectoComprador} boton="Crear prospecto" claseBoton="boton boton-chico"><input type="hidden" name="ruc" value={o.ruc} /><input type="hidden" name="subpartida" value={f.sub} /><input type="hidden" name="oportunidad" value={o.id} /></FormularioAccion>}
           <Link className="boton secundario boton-chico" href={`/comercial/compradores/${o.ruc}?sub=${f.sub}`}>Ver ficha</Link>
-          <FormularioAccion accion={descartarOportunidad} boton="No interesa" claseBoton="cpr-enlace" confirmar="¿Descartar esta oportunidad?"><input type="hidden" name="oportunidad" value={o.id} /><input type="hidden" name="ruc" value={o.ruc} /></FormularioAccion>
+          <FormularioAccion accion={descartarOportunidad} boton="No interesa" accionConfirmar="Sí, descartar" claseBoton="cpr-enlace" confirmar="¿Descartar esta oportunidad?"><input type="hidden" name="oportunidad" value={o.id} /><input type="hidden" name="ruc" value={o.ruc} /></FormularioAccion>
         </div>
       </div>
     );

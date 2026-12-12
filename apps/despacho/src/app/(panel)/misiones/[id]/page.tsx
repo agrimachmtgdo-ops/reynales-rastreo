@@ -1022,7 +1022,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             </span>
           </div>
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span className="no-imprimir"><RefrescoEnVivo misionId={id} etapas={Object.fromEntries(asignaciones.map((a) => [a.id, a.etapa]))} /></span>
+            <span className="no-imprimir"><RefrescoEnVivo misionId={id} /></span>
             <BotonImprimir />
             {puedeAgregarTransbordo && (
               <a className="boton secundario no-imprimir" href={`/misiones/${id}?transbordo=1#agregar-transbordo`}>+ Agregar transbordo</a>

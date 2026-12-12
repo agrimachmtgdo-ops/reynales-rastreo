@@ -3,8 +3,12 @@
  * y cuáles son solo telemetría (posición, velocidad, estado del teléfono) que se dibuja en el mapa sin recargar.
  */
 
-/** Columnas de asignaciones que cambian con cada posición o reporte del teléfono. */
-const TELEMETRIA = /^(ultima_|tel_)/;
+/**
+ * Columnas de asignaciones que cambian con cada posición o reporte del teléfono. También las que la base
+ * recalcula con cada punto: el disparador trg_detenido mueve detenido_lat/lon/desde cada vez que el camión avanza
+ * más de 300 m, y las candidatas de salida y de cruce de frontera se marcan y desmarcan solas.
+ */
+const TELEMETRIA = /^(ultima_|tel_|detenido_)|^(salida_candidata_desde|cruce_candidato_desde)$/;
 const IGNORADAS = new Set(['actualizado_en']);
 
 export type Fila = Record<string, unknown>;
@@ -17,11 +21,13 @@ export function columnasCambiadas(previa: Fila, nueva: Fila): string[] {
 
 /**
  * ¿Hay que recargar la página por este cambio del camión?
- * - Sin versión previa conocida (primer aviso de ese camión): solo si cambió la etapa respecto de la que mostró la página.
+ * - Sin versión previa conocida (primer aviso de ese camión): siempre. La página no sabe con qué emergencia, demora,
+ *   desvío o precinto se dibujó, y uno de esos cambios puede ser justo el primer aviso. Es una sola recarga por
+ *   camión (y varias se juntan en una, como máximo una cada 10 s).
  * - Con versión previa: si cambió algo que no sea telemetría (etapa, emergencia, demora, desvío, balanza, precinto…).
  */
-export function cambioImportante(previa: Fila | undefined, nueva: Fila, etapaMostrada: string | undefined): boolean {
-  if (!previa) return etapaMostrada !== undefined && nueva.etapa !== undefined && nueva.etapa !== etapaMostrada;
+export function cambioImportante(previa: Fila | undefined, nueva: Fila): boolean {
+  if (!previa) return true;
   return columnasCambiadas(previa, nueva).some((k) => !TELEMETRIA.test(k) && !IGNORADAS.has(k));
 }
 

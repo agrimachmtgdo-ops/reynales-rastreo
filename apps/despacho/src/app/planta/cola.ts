@@ -1,7 +1,7 @@
 'use client';
 import { useSyncExternalStore } from 'react';
 import {
-  CLAVE_COLA, EVENTO_COLA, agregarACola, guardarCola, leerCola, marcarError, quitarDeCola, type Almacen, type ItemCola,
+  CLAVE_COLA, EVENTO_COLA, agregarACola, guardarCola, leerCola, limpiarError, marcarError, quitarDeCola, type Almacen, type ItemCola,
 } from '@/lib/colaPlanta';
 
 const almacen = (): Almacen | null => {
@@ -21,11 +21,33 @@ export function encolar(item: ItemCola): boolean {
 }
 export function sacarDeCola(uid: string) {
   guardarCola(almacen(), quitarDeCola(leerCola(almacen()), uid));
+  olvidarPin(uid);
   avisar();
 }
-export function anotarError(uid: string, error: string) {
-  guardarCola(almacen(), marcarError(leerCola(almacen()), uid, error));
+export function anotarError(uid: string, error: string, pidePin = false) {
+  guardarCola(almacen(), marcarError(leerCola(almacen()), uid, error, pidePin));
   avisar();
+}
+/** Pide a la barra de la tableta que envíe la cola ahora (ColaPlanta lo escucha). */
+export const EVENTO_REINTENTAR = 'reynales-cola-reintentar';
+/** «Reintentar»: el registro vuelve a esperar su envío y se intenta enseguida. */
+export function reintentar(uid: string) {
+  guardarCola(almacen(), limpiarError(leerCola(almacen()), uid));
+  avisar();
+  window.dispatchEvent(new Event(EVENTO_REINTENTAR));
+}
+/** «Reintentar» de la barra: todos los registros con error (menos los que esperan el PIN) y se envía la cola. */
+export function reintentarErrores() {
+  let items = leerCola(almacen());
+  for (const x of items) if (x.error && !x.pidePin) items = limpiarError(items, x.evento.uid);
+  guardarCola(almacen(), items);
+  avisar();
+  window.dispatchEvent(new Event(EVENTO_REINTENTAR));
+}
+/** PIN escrito de nuevo para un registro firmado: queda en memoria (nunca en la tableta) y se reintenta. */
+export function firmarYReintentar(uid: string, pin: string) {
+  guardarPin(uid, pin);
+  reintentar(uid);
 }
 export const colaActual = () => leerCola(almacen());
 
@@ -55,3 +77,9 @@ function suscribir(cambio: () => void) {
 export function useCola(): ItemCola[] {
   return useSyncExternalStore(suscribir, instantanea, () => VACIA);
 }
+
+// C5 · PIN del jefe para un registro en cola: solo en la memoria de la pantalla, nunca en la tableta.
+const pines = new Map<string, string>();
+export const guardarPin = (uid: string, pin: string) => { if (pin) pines.set(uid, pin); };
+export const pinDe = (uid: string) => pines.get(uid) ?? '';
+export const olvidarPin = (uid: string) => { pines.delete(uid); };

@@ -3,7 +3,14 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import type { ResultadoFormulario } from '@/componentes/errorCampo';
+
+/**
+ * Resultado de las acciones de planta. C5, para la cola de la tableta:
+ * - pidePin: falta o venció la firma del jefe (o el PIN no es correcto): la tableta pide el PIN de nuevo.
+ * - sinSesion: la sesión venció o no tiene permiso: la cola se detiene sin marcar nada y avisa «inicie sesión».
+ */
+type Resultado = ResultadoFormulario & { pidePin?: boolean; sinSesion?: boolean };
 import { COOKIE_FIRMA_JEFE, leerFirmaVigente } from '@/lib/firmaJefe';
 import { leerEnProceso, leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
 
@@ -16,8 +23,14 @@ function errorBase(error: { code?: string; message: string }): Resultado {
   if (error.code === 'PGRST202' || error.code === '42883') {
     return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).' };
   }
+  if (error.code === '42501' || error.code === 'PGRST301' || error.code === 'PGRST303' || /jwt/i.test(error.message)) {
+    return { ok: false, mensaje: 'La sesión de la tableta venció o no tiene permiso: inicie sesión de nuevo.', sinSesion: true };
+  }
   return { ok: false, mensaje: error.message.replace(/^.*?ERROR:\s*/, '') };
 }
+
+/** ¿El PIN se puede volver a pedir (incorrecto o firma vencida)? Bloqueado o jefe inactivo no. */
+const repidePin = (r: RespuestaPin) => r.estado === 'pin_incorrecto' || r.estado === 'firma_vencida';
 
 /** Firma común: jefe y PIN. */
 function firma(f: FormData): { jefe: string; pin: string } | Resultado {
@@ -58,8 +71,12 @@ export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormDa
   redirect(`/planta/${r.turno_id}`);
 }
 
-/** Cierra y entrega el turno: lecturas finales, novedades y firma del jefe que cierra. */
-export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+/**
+ * Cierra y entrega el turno: lecturas finales, novedades y firma del jefe que cierra.
+ * C5: lleva el identificador del envío (`uid`) que genera la pantalla; si la respuesta se pierde y se
+ * reintenta (o lo envía la cola al volver la señal), la base no lo registra dos veces.
+ */
+async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultado> {
   const { lecturas, error: errLectura } = leerLecturas(f);
   if (errLectura) return { ok: false, mensaje: 'Escriba la lectura final del medidor (solo números).', campo: errLectura.campo, errorCampo: 'Revise la lectura.' };
   const novedades = texto(f, 'novedades');
@@ -68,23 +85,43 @@ export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormD
   if (proceso.error) return { ok: false, mensaje: 'Escriba los kg en proceso como número (de 0 a 100.000).', campo: proceso.error.campo, errorCampo: 'Revise los kg.' };
   const fir = firma(f);
   if ('ok' in fir) return fir;
+  const uid = texto(f, 'uid');
+  if (uid && !/^[0-9a-f-]{36}$/i.test(uid)) return { ok: false, mensaje: 'Falta el identificador del cierre. Recargue la pantalla.' };
 
   const supabase = await crearClienteServidor();
-  // T1b: lo que queda dentro de la línea pasa como «en proceso al abrir» del turno siguiente.
-  if (proceso.anotado) {
-    const { error: errProceso } = await supabase.rpc('guardar_en_proceso', { p_turno: turnoId, p_momento: 'cierre', p_items: proceso.items });
-    if (errProceso) return errorBase(errProceso);
+  // Reintento de un cierre que ya llegó: no se vuelve a guardar nada.
+  if (uid) {
+    const { data: previo } = await supabase.from('turnos_planta').select('cierre_uid').eq('id', turnoId).maybeSingle();
+    if ((previo as { cierre_uid?: string | null } | null)?.cierre_uid === uid) return { ok: true, mensaje: 'Turno cerrado.' };
   }
+  // T1b: lo que queda dentro de la línea pasa como «en proceso al abrir» del turno siguiente. Se guarda DENTRO del
+  // cierre (después del PIN y solo si el turno sigue abierto): un cierre en cola que llega tarde, con el turno ya
+  // cerrado por otro equipo, no reescribe nada.
   const { data, error } = await supabase.rpc('cerrar_turno', {
-    p_turno: turnoId, p_jefe: fir.jefe, p_pin: fir.pin, p_novedades: novedades, p_lecturas: lecturas,
+    p_turno: turnoId, p_jefe: fir.jefe, p_pin: fir.pin, p_novedades: novedades, p_lecturas: lecturas, p_uid: uid || null,
+    p_en_proceso: proceso.anotado ? proceso.items : null,
   });
   if (error) return errorBase(error);
   const r = data as RespuestaPin;
   const m = mensajePin(r);
-  if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
+  if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.', pidePin: repidePin(r) };
   revalidatePath('/planta');
   revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Turno cerrado.' };
+}
+
+export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const r = await cerrarTurnoNucleo(turnoId, f);
+  if (!r.ok) return r;
   redirect(`/planta?cerrado=${turnoId}`);
+}
+
+/** C5 · El cierre que quedó en la cola de la tableta (sin señal): los mismos datos, sin saltar de pantalla. */
+export async function cerrarTurnoEnCola(turnoId: string, entradas: [string, string][], pin: string): Promise<Resultado> {
+  const f = new FormData();
+  for (const [k, v] of entradas) if (k !== 'pin') f.append(k, v);
+  f.set('pin', pin);
+  return cerrarTurnoNucleo(turnoId, f);
 }
 
 /** Producto en proceso al abrir (T1b): reemplaza lo que dejó el turno anterior. */
@@ -235,14 +272,14 @@ export async function envasar(turnoId: string, datos: EnvasadoNuevo): Promise<Re
   if (!/^[0-9a-f-]{36}$/i.test(datos.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
   const vigente = await leerFirmaVigente();
   const firma = vigente && vigente.jefe === datos.jefe_id && !datos.pin ? vigente.firma : null;
-  if (!firma && !/^[0-9]{4,6}$/.test(datos.pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).' };
+  if (!firma && !/^[0-9]{4,6}$/.test(datos.pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).', pidePin: true };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('envasar_turno', { p_turno: turnoId, p_datos: { ...datos, firma } });
   if (error) return sinMigracionEnvasado(error);
   const r = data as RespuestaPin & { codigo?: string };
   const aviso = mensajePin(r);
   if (r.estado === 'firma_vencida') await olvidarFirma();
-  if (aviso) return { ok: false, mensaje: aviso };
+  if (aviso) return { ok: false, mensaje: aviso, pidePin: repidePin(r) };
   if (r.firma && r.vence) {
     (await cookies()).set(COOKIE_FIRMA_JEFE, JSON.stringify({ jefe: datos.jefe_id, firma: r.firma, vence: r.vence }), {
       httpOnly: true, secure: true, sameSite: 'lax', path: '/', expires: new Date(r.vence),

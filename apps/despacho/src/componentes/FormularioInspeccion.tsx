@@ -144,8 +144,8 @@ export default function FormularioInspeccion({
       </div>
 
       {fallas.length > 0 && (
-        <label><span className="etiqueta-campo">Motivo del rechazo <span className="obligatorio" aria-hidden="true">*</span></span>
-          <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={300} rows={2}
+        <label><span className="etiqueta-campo">Motivo del rechazo <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
+          <textarea aria-required="true" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={300} rows={2}
             placeholder="Qué hay que corregir antes de cargar" disabled={ocupado} />
         </label>
       )}

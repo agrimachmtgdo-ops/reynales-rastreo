@@ -192,12 +192,12 @@ export default function EditorPrograma({
                 <li key={f.clave} className={alerta ? 'fila-envio con-aviso' : 'fila-envio'}>
                   <span className="numero-envio" aria-hidden="true">{n}</span>
                   <label>Toneladas <Req />
-                    <input {...campo(`t-${f.clave}`, `Toneladas del envío ${n}`)} inputMode="decimal" value={f.toneladas}
+                    <input aria-required="true" {...campo(`t-${f.clave}`, `Toneladas del envío ${n}`)} inputMode="decimal" value={f.toneladas}
                       onChange={(e) => actualizar(filas.map((x) => (x.clave === f.clave ? { ...x, toneladas: e.target.value } : x)))} />
                     {aviso(`t-${f.clave}`) ?? (t > 0 && <span className="ayuda-campo">≈ {plural(camionesDe(t), 'camión', 'camiones')}</span>)}
                   </label>
                   <label>Entrega <Req />
-                    <input {...campo(`e-${f.clave}`, `Fecha de entrega del envío ${n}`)} type="date" value={f.entrega}
+                    <input aria-required="true" {...campo(`e-${f.clave}`, `Fecha de entrega del envío ${n}`)} type="date" value={f.entrega}
                       onChange={(e) => actualizar(filas.map((x) => (x.clave === f.clave ? { ...x, entrega: e.target.value } : x)))} />
                     {aviso(`e-${f.clave}`)}
                   </label>
@@ -221,7 +221,7 @@ export default function EditorPrograma({
         </div>
         {pideCausa && (
           <label className="causa-plazo">Causa de la entrega después de la fecha límite <Req />
-            <textarea id="causa-plazo" rows={2} maxLength={300} value={causaPlazo} onChange={(e) => { setCausaPlazo(e.target.value); setCambiado(true); }}
+            <textarea aria-required="true" id="causa-plazo" rows={2} maxLength={300} value={causaPlazo} onChange={(e) => { setCausaPlazo(e.target.value); setCambiado(true); }}
               placeholder="Por ejemplo: el cliente pidió recibir el último envío en abril (correo del 05/12)." />
             <span className="ayuda-campo">Queda guardada en el envío. Si la fecha es un error, corríjala en la fila.</span>
           </label>

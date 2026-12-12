@@ -17,7 +17,7 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
   const supabase = await crearClienteServidor();
   const hoy = hoyBolivia();
   const haceUnAno = `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4, 10)}T00:00:00-04:00`;
-  const [{ data: permisos }, { data: productos, error }, { data: provs }, { data: recientes }, bases, silos, taras, { data: enPlanta }] = await Promise.all([
+  const [{ data: permisos }, { data: productos, error }, { data: provs }, { data: recientes }, bases, silos, taras, { data: enPlanta }, { data: autorizan }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('productos').select('id, nombre, prefijo_lote, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct), castigos:castigos_recepcion(rubro, tramos, maximo, obligatorio)').eq('tipo_material', soya ? 'materia_prima' : 'aditivo').eq('activo', true).order('nombre'),
     supabase.from('proveedores').select('id, codigo, nombre, zona, proveedores_tipos!inner(tipos_proveedor!inner(recepcion, activo))')
@@ -29,6 +29,8 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
     silosConSaldo(supabase),
     tarasPorPlaca(supabase, haceUnAno),
     supabase.from('recepciones_planta').select('placa').eq('estado', 'en_planta').is('anulada_en', null).limit(500),
+    // C2 · Quién puede autorizar «Aceptar con condición» o «Rechazar» (la decisión se toma antes de descargar).
+    soya ? supabase.rpc('autorizan_recepcion') : Promise.resolve({ data: [] }),
   ]);
 
   const cabecera = (
@@ -36,7 +38,7 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
       <p className="rp-migas"><Link href="/produccion/recepciones">Producción › Recepciones</Link> › <span>Entrada de camión</span></p>
       <h1>Entrada de camión · 1ª pesada</h1>
       <p className="rp-bajada">{soya
-        ? 'Registre el camión lleno al llegar. Queda «En planta» hasta pesar la tara a la salida; ahí se crea el lote con el neto.'
+        ? 'Registre el camión lleno al llegar y decida si se acepta antes de descargar. Queda «En planta» hasta pesar la tara a la salida; ahí se crea el lote con el neto.'
         : 'Registre el aditivo al llegar. Al pesar la tara se crea su lote, que entra en cuarentena hasta que calidad lo libere.'}</p>
     </div>
   );
@@ -102,6 +104,7 @@ export default async function PaginaNuevaRecepcion({ searchParams }: { searchPar
         taras={taras}
         humedadBase={bases.humedad}
         impurezasBase={bases.impurezas}
+        autorizan={(autorizan ?? []) as { id: string; nombre: string; perfil: string }[]}
       />
     </section>
   );

@@ -177,7 +177,7 @@ export default function SelectorUbicacion({
                 <input name="ciudad" defaultValue={ciudadInicial} />
               )}
             </label>
-            <label className="ubic-ancho">Nombre <span className="obligatorio" aria-hidden="true">*</span>
+            <label className="ubic-ancho">Nombre <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
               <input ref={campoNombre} name="nombre" required defaultValue={nombreInicial} placeholder="Ej.: Almacén Desaguadero" />
             </label>
             <label>País
@@ -185,7 +185,7 @@ export default function SelectorUbicacion({
                 <option value="BO">Bolivia</option><option value="PE">Perú</option><option value="CL">Chile</option>
               </select>
             </label>
-            <label>Tipo <span className="obligatorio" aria-hidden="true">*</span>
+            <label>Tipo <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
               <select name="tipo" required value={tipo} onChange={(e) => cambiarTipo(e.target.value)}>
                 {Object.entries(tipos).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
               </select>
@@ -210,10 +210,10 @@ export default function SelectorUbicacion({
             <button type="button" className="boton secundario" onClick={usarMiUbicacion} disabled={buscando}>Mi ubicación</button>
           </div>
           <div className="ubic-coordenadas">
-            <label>Latitud <span className="obligatorio" aria-hidden="true">*</span>
+            <label>Latitud <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
               <input name="lat" required inputMode="decimal" placeholder="-16.5050" value={lat} onChange={(e) => setLat(e.target.value)} />
             </label>
-            <label>Longitud <span className="obligatorio" aria-hidden="true">*</span>
+            <label>Longitud <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
               <input name="lon" required inputMode="decimal" placeholder="-68.1900" value={lon} onChange={(e) => setLon(e.target.value)} />
             </label>
           </div>

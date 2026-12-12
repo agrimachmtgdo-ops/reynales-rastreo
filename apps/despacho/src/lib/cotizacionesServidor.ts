@@ -4,6 +4,20 @@ import { opcionesPedido } from '@/lib/pedidosServidor';
 import type { PrecioReferencia, ProductoCotizable } from '@/componentes/FormularioCotizacion';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 
+type ClienteServidor = Awaited<ReturnType<typeof crearClienteServidor>>;
+
+/**
+ * C1 · Tipo de cambio con el que se emite una cotización: el mismo criterio que emitir_cotizacion y
+ * fijar_emision_cotizacion en la base (la fila de tipos_cambio con fecha hasta hoy). Sin fila, null: en Bs no se
+ * puede emitir. No se usa tipo_cambio_del_dia, que nunca devuelve vacío (cae al primero cargado o a 6,96).
+ */
+export async function tipoCambioParaEmitir(supabase: ClienteServidor, fecha = hoyLaPaz()): Promise<number | null> {
+  const { data } = await supabase.from('tipos_cambio').select('bs_por_usd').lte('fecha', fecha)
+    .order('fecha', { ascending: false }).limit(1).maybeSingle();
+  const tc = Number((data as { bs_por_usd: number | string } | null)?.bs_por_usd);
+  return tc > 0 ? tc : null;
+}
+
 /** Todo lo que necesita el formulario de cotización: clientes propios, productos con NANDINA y ficha, precios, T/C y configuración. */
 export async function opcionesCotizacion() {
   const supabase = await crearClienteServidor();
@@ -15,8 +29,8 @@ export async function opcionesCotizacion() {
       supabase.from('fichas_tecnicas').select('producto_id, version').eq('vigente', true),
       supabase.from('precios_referencia').select('producto_id, precio_lista, precio_piso, incoterm, lugar_id, vigente_desde, vigente_hasta')
         .lte('vigente_desde', hoyLaPaz()).or(`vigente_hasta.is.null,vigente_hasta.gte.${hoyLaPaz()}`),
-      // Valor vigente HOY (la lectura del BCB de la noche ya trae el de mañana).
-      supabase.rpc('tipo_cambio_del_dia', { p_fecha: hoyLaPaz() }),
+      // Valor vigente HOY con el mismo criterio que la base al emitir (la lectura del BCB de la noche ya trae el de mañana).
+      tipoCambioParaEmitir(supabase).then((tc) => ({ data: tc })),
       supabase.rpc('config_comercial', { p_clave: 'cotizacion_validez_dias_habiles' }),
       supabase.rpc('config_comercial', { p_clave: 'recargo_recojo' }),
       supabase.rpc('siguiente_numero_proforma'),
@@ -44,7 +58,7 @@ export async function opcionesCotizacion() {
     lugares: ubicaciones.map((u) => ({ id: u.id, nombre: `${u.nombre}${u.ciudad && u.ciudad !== u.nombre ? ` (${u.ciudad})` : ''} · ${u.pais}` })),
     productos,
     precios: preciosPorProducto,
-    tipoCambio: Number(tc) > 0 ? Number(tc) : null,
+    tipoCambio: tc,
     validez: Number(validez ?? 2) || 2,
     recargo: { pct_semana: Number(r.pct_semana ?? 1), tope_pct: Number(r.tope_pct ?? 10) },
     siguienteNumero: (siguiente as string | null) ?? '—',
