@@ -12,7 +12,7 @@ test('nombre del PDF de la proforma: número con 3 cifras, año corto y versión
 // I8 · El PDF se arma con componentes .tsx: el cargador compila JSX y traduce «@/» (ver pruebas/cargadorTsx.mjs).
 register('./cargadorTsx.mjs', import.meta.url);
 const { pdfProforma } = await import('../src/lib/pdf/ProformaPdf.tsx');
-const { contenidoProforma, textoEntregaMensaje } = await import('../src/lib/proformaContenido.ts');
+const { contenidoProforma, detalleMensajeProforma, textoEntregaMensaje } = await import('../src/lib/proformaContenido.ts');
 type Datos = Parameters<typeof pdfProforma>[0];
 
 /** Datos de ejemplo (no son de un cliente real): exportador, cliente y dos productos con descuento. */
@@ -104,4 +104,18 @@ test('D3 · el mensaje de WhatsApp usa el mismo texto de entrega que la proforma
   assert.match(msg, /Plazo de despacho: Del 15\/12\/2026 al 15\/01\/2027\.$/);
   const fca = textoEntregaMensaje(contenidoProforma(cotizacion('FCA')));
   assert.ok(!fca.includes('Puerto de embarque'), 'FCA sin puerto de embarque');
+});
+
+test('E9 · el mensaje de WhatsApp lleva productos, toneladas, Incoterm y lugar, puerto de embarque y plazo', () => {
+  const cfr = detalleMensajeProforma(contenidoProforma(cotizacion('CFR')));
+  assert.equal(cfr.length, 4);
+  assert.match(cfr[0]!, /^Productos: .*Soya en grano calidad C-1, 250,00 TM; .*Harina integral de soya, 125,50 TM \(total 375,50 TM\)$/);
+  assert.match(cfr[1]!, /^Entrega: CFR Buenaventura.* \(Incoterms® 2020\)$/);
+  assert.equal(cfr[2], 'Puerto de embarque: Arica, Chile');
+  assert.equal(cfr[3], 'Plazo de despacho: Del 15/12/2026 al 15/01/2027');
+  const fca = detalleMensajeProforma(contenidoProforma(cotizacion('FCA')));
+  assert.ok(!fca.some((l) => l.startsWith('Puerto de embarque')), 'FCA sin puerto de embarque');
+  const uno = cotizacion('FCA');
+  const soloUna = { ...uno, lineas: uno.lineas.slice(0, 1), toneladas: 250 } as typeof uno;
+  assert.match(detalleMensajeProforma(contenidoProforma(soloUna))[0]!, /^Producto: .*, 250,00 TM$/);
 });

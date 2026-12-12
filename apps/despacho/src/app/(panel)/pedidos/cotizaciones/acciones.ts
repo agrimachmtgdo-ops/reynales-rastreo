@@ -10,7 +10,7 @@ import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo'
 import type { Descuento } from '@/lib/cotizaciones';
 import { asegurarProformaPdf } from '@/lib/pdf/proformaServidor';
 import { cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
-import { contenidoProforma, textoEntregaMensaje } from '@/lib/proformaContenido';
+import { contenidoProforma, detalleMensajeProforma } from '@/lib/proformaContenido';
 import { asegurarContrato, contratoVigente, guardarPdfContrato } from '@/lib/pdf/contratoServidor';
 
 /** Flujo comercial V1a · acciones de las cotizaciones (= proformas) y de la configuración comercial. */
@@ -377,9 +377,9 @@ export async function enviarProformaWhatsApp(id: string, _: Resultado | null, f:
   const supabase = await crearClienteServidor();
   const pdf = await asegurarProformaPdf(id);
   if (!pdf.ok) return { ok: false, mensaje: pdf.mensaje };
-  // D3 · El mensaje lleva el mismo texto de entrega que imprime la proforma (Incoterm, puerto de embarque y plazo).
+  // D3 + E9 · El mensaje lleva productos y toneladas, Incoterm y lugar, puerto de embarque y plazo, como la proforma.
   const impresa = await cargarCotizacionImpresa(id);
-  const entrega = impresa ? textoEntregaMensaje(contenidoProforma(impresa)) : '';
+  const entrega = impresa ? detalleMensajeProforma(contenidoProforma(impresa)).join('\n') : '';
   const { data, error } = await supabase.functions.invoke<{ ok?: boolean; modo?: string; aviso?: string; error?: string }>('whatsapp-enviar', {
     body: { accion: 'proforma', cotizacion: id, contacto, entrega },
   });
