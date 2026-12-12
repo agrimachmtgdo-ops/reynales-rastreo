@@ -40,6 +40,8 @@ export interface DatosCotizacion {
   cliente_id: string; contacto: string | null; incoterm: string; lugar_id: string;
   despacho_desde: string | null; despacho_hasta: string; moneda: 'USD' | 'BOB';
   terminos_pago: string; anticipo_pct: number | null; saldo_dias: number | null; medio_pago: string; seguro: string;
+  /** O2 · Solo para cargar el formulario: se guarda aparte con cotizacion_saldo_desde. */
+  saldo_desde?: string | null;
   recargo_pct_semana: number | null; recargo_tope_pct: number | null; validez_dias: number | null;
   proximo_seguimiento: string | null; nota_interna: string | null;
 }
@@ -53,7 +55,8 @@ export interface LineaGuardar {
 export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, lineas: LineaGuardar[], emitir: boolean, conversacion?: string | null,
   lugar?: { pedido: string | null; mantener: boolean },
   regla?: { mantener: boolean },
-  entrega?: { puerto_embarque_id: string | null; lugar_carga_id?: string | null; embarques_parciales?: boolean; embarques_parciales_detalle?: string | null }):
+  entrega?: { puerto_embarque_id: string | null; lugar_carga_id?: string | null; embarques_parciales?: boolean; embarques_parciales_detalle?: string | null },
+  pago?: { saldo_desde: string | null }):
   Promise<{ ok: true; id: string; estado: string } | { ok: false; mensaje: string; id?: string }> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('guardar_cotizacion', { p_id: id, p_datos: datos, p_descuentos: [], p_lineas: lineas });
@@ -77,6 +80,11 @@ export async function guardarCotizacion(id: string | null, datos: DatosCotizacio
   if (regla && (regla.mantener || id)) {
     const { error: e5 } = await supabase.rpc('cotizacion_regla_mantener', { p_id: nuevo, p_mantener: regla.mantener });
     if (e5 && !e5.message.includes('Could not find')) return { ok: false, mensaje: amable(e5.message), id: nuevo };
+  }
+  // O2 · Desde cuándo corren los días del saldo (después de guardar: la base mira los términos ya guardados).
+  if (pago) {
+    const { error: e6 } = await supabase.rpc('cotizacion_saldo_desde', { p_id: nuevo, p_valor: pago.saldo_desde ?? '' });
+    if (e6 && !e6.message.includes('Could not find')) return { ok: false, mensaje: `Se guardó el borrador, pero no la fecha de referencia del saldo: ${amable(e6.message)}`, id: nuevo };
   }
   let estado = 'borrador';
   if (emitir) {

@@ -72,7 +72,7 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
   const anexoDe = codigo ? `${codigo}${c.version > 1 ? ` v${c.version}` : ''}` : null;
   const moneda = c.moneda === 'USD' ? 'USD' : 'Bs';
   const total = Math.round(datos.total * 100) / 100;
-  const pago = textoPago(c);
+  const pago = textoPago({ ...c, maritima: esReglaMaritima(c.incoterm) });
   const lugar = lugarCompleto(c.lugar);
   const maritima = esReglaMaritima(c.incoterm);
   const destino = ['CFR', 'CIF'].includes(c.incoterm.toUpperCase());

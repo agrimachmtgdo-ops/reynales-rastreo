@@ -18,6 +18,7 @@ import { formatoHora } from '@/lib/tipos';
 import { formatoFecha, formatoToneladas } from '@/lib/pedidos';
 import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, textoPago, TIPO_PROFORMA_EMITIDA, TIPOS_DOCUMENTO_COMERCIAL, type DocumentoComercial } from '@/lib/comercial';
 import { nombreArchivoProforma } from '@/lib/proformaArchivo';
+import { esReglaMaritima } from '@/lib/incoterms';
 import {
   avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MENSAJE_SIN_TC, MOTIVOS_PERDIDA, nombreMotivoPerdida, revisarPiso, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
@@ -89,7 +90,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
 
   const hoy = hoyLaPaz();
   const e = estadoVisible(c, hoy);
-  const pago = textoPago(c);
+  const pago = textoPago({ ...c, maritima: esReglaMaritima(c.incoterm) });
   const codigo = codigoCotizacion(c, false);
   const vigentes = ((docs ?? []) as DocumentoComercial[]).filter((d) => !d.anulado_en);
   // W4a · la copia fija del PDF va en su propia tarjeta; la lista de documentos queda para lo que se sube a mano.

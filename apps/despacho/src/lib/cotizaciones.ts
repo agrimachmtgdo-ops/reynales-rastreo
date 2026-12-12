@@ -1,5 +1,5 @@
 /** Flujo comercial V1a: estados, nombres y cálculos de las cotizaciones (= proformas). */
-import type { TerminosPago } from './comercial';
+import type { SaldoDesde, TerminosPago } from './comercial';
 import { textoRiesgo, type DatosRiesgo } from './incoterms.ts';
 
 export const ESTADOS_COTIZACION = {
@@ -105,6 +105,8 @@ export interface Cotizacion {
   terminos_pago: TerminosPago;
   anticipo_pct: number | null;
   saldo_dias: number | null;
+  /** O2 · Desde cuándo corren los días del saldo (vacío = sin indicar). */
+  saldo_desde?: SaldoDesde | null;
   medio_pago: string;
   seguro: string;
   recargo_pct_semana: number | null;
@@ -237,7 +239,7 @@ export interface RequisitosPedido {
 
 /** Datos por revisar antes de enviar la proforma (solo avisos, no impiden emitir). */
 export function avisosCotizacion(
-  c: Pick<Cotizacion, 'comercial_id'>,
+  c: Pick<Cotizacion, 'comercial_id'> & Partial<Pick<Cotizacion, 'terminos_pago' | 'saldo_dias' | 'saldo_desde'>>,
   lineas: { producto_id: string; nombre: string; tolerancia_pct: number | null; tieneFicha: boolean }[],
 ): { id: string; texto: string; producto_id?: string }[] {
   const a: { id: string; texto: string; producto_id?: string }[] = [];
@@ -247,6 +249,10 @@ export function avisosCotizacion(
     if (tol == null || tol === 0) a.push({ id: `tolerancia-${l.producto_id}`, texto: `${varios ? `${l.nombre}: tolerancia` : 'Tolerancia'} 0 %: no se admite ni 1 kg de más o de menos` });
   }
   if (!c.comercial_id) a.push({ id: 'comercial', texto: 'Sin comercial asignado' });
+  // O2 · «Saldo a 30 días» sin decir desde cuándo: avisa, no bloquea.
+  if ((c.terminos_pago === 'credito' || (c.terminos_pago === 'anticipo_y_saldo' && Number(c.saldo_dias ?? 0) > 0)) && !c.saldo_desde) {
+    a.push({ id: 'saldo-desde', texto: 'Saldo sin fecha de referencia: no dice desde cuándo corren los días (factura, B/L o llegada)' });
+  }
   for (const l of lineas) {
     if (!l.tieneFicha) a.push({ id: `ficha-${l.producto_id}`, producto_id: l.producto_id, texto: `${l.nombre || 'El producto'} sin ficha técnica: la proforma sale sin ese anexo` });
   }
