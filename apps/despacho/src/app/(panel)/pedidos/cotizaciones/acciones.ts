@@ -24,7 +24,7 @@ const numero = (v: string | null): number | null => {
 };
 function amable(m: string): string {
   if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración de cotizaciones.';
-  return m.replace(/^(BAJO_PISO|SIN_TC):\s*/, '');
+  return m.replace(/^(BAJO_PISO|SIN_TC|PUERTO_EMBARQUE):\s*/, '');
 }
 /** W4a · copia fija del PDF al quedar emitida; si falla, la ficha ofrece «Generar PDF» y la emisión sigue valiendo. */
 async function pdfAlEmitir(id: string): Promise<string> {
@@ -51,7 +51,8 @@ export interface LineaGuardar {
 
 /** Guarda el borrador y, si se pide, lo emite (recibe número, o espera a gerencia si queda bajo el piso). */
 export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, lineas: LineaGuardar[], emitir: boolean, conversacion?: string | null,
-  lugar?: { pedido: string | null; mantener: boolean }):
+  lugar?: { pedido: string | null; mantener: boolean },
+  entrega?: { puerto_embarque_id: string | null }):
   Promise<{ ok: true; id: string; estado: string } | { ok: false; mensaje: string; id?: string }> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('guardar_cotizacion', { p_id: id, p_datos: datos, p_descuentos: [], p_lineas: lineas });
@@ -65,6 +66,11 @@ export async function guardarCotizacion(id: string | null, datos: DatosCotizacio
   if (lugar && (lugar.pedido || lugar.mantener || id)) {
     const { error: e3 } = await supabase.rpc('cotizacion_lugar', { p_id: nuevo, p_lugar_pedido: lugar.pedido, p_mantener: lugar.mantener });
     if (e3 && !e3.message.includes('Could not find')) return { ok: false, mensaje: amable(e3.message), id: nuevo };
+  }
+  // I1 · Puerto de embarque (FAS, FOB, CFR y CIF): se guarda antes de emitir, que lo exige.
+  if (entrega) {
+    const { error: e4 } = await supabase.rpc('cotizacion_entrega', { p_id: nuevo, p_datos: entrega });
+    if (e4) return { ok: false, mensaje: `Se guardó el borrador, pero no el puerto de embarque: ${amable(e4.message)}`, id: nuevo };
   }
   let estado = 'borrador';
   if (emitir) {

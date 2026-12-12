@@ -7,7 +7,7 @@ import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion } from '@/lib/cotizaciones';
 import { especificacion, porGrupo, type FichaEspecificacion } from '@/lib/fichas';
 import { cargarCotizacionImpresa, fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, DOCUMENTOS_ENTREGA_DEFECTO, lugarCarga, lugarCompleto, plantaCorta, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
+import { cantidadSacos, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCarga, lugarCompleto, plantaCorta, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
 import { LOGO_PNG } from './logo';
 
 /**
@@ -84,6 +84,8 @@ function HojaProforma({ datos }: { datos: DatosProforma }) {
   const moneda = c.moneda === 'USD' ? 'USD' : 'Bs';
   const pago = textoPago(c);
   const lugar = lugarCompleto(c.lugar);
+  const maritima = esReglaMaritima(c.incoterm);
+  const puerto = maritima ? lugarCompleto(c.puerto) : '';
   const filas = lineas.map((l) => {
     const envase = l.presentacion ?? l.producto?.presentacion ?? null;
     return { ...l, envase, sacos: cantidadSacos(envase, l.toneladas) };
@@ -169,8 +171,9 @@ function HojaProforma({ datos }: { datos: DatosProforma }) {
       <Text style={s.son}>Son: {montoEnLetras(total, c.moneda)}.</Text>
 
       <View style={s.condiciones}>
-        <Condicion titulo="CONDICIONES DE VENTA">{`${c.incoterm} ${lugar} — Incoterms® 2020. ${textoRiesgo(c.incoterm, { lugar, carga: plantaCorta(e), lugarEsPlanta: c.lugar?.tipo === 'fabrica' })}`}</Condicion>
+        <Condicion titulo="CONDICIONES DE VENTA">{`${c.incoterm} ${lugar} — Incoterms® 2020. ${textoRiesgo(c.incoterm, { lugar, carga: plantaCorta(e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null })}`}</Condicion>
         <Condicion titulo="LUGAR DE CARGA">{lugarCarga(e)}</Condicion>
+        {maritima && <Condicion titulo="PUERTO DE EMBARQUE">{puerto || '—'}</Condicion>}
         <Condicion titulo="PLAZO DE DESPACHO">{`${c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}. Embarques parciales permitidos.`}</Condicion>
         <Condicion titulo="CANTIDAD">{toleranciaLineas(lineas, textoTolerancia)}</Condicion>
         <Condicion titulo="TÉRMINOS DE PAGO">{`${pago.principal}${pago.detalle ? ` · ${pago.detalle}` : ''}`}</Condicion>

@@ -38,7 +38,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
   const supabase = await crearClienteServidor();
   const [{ data, error }, { data: permisos }, comerciales] = await Promise.all([
     supabase.from('cotizaciones')
-      .select('*, cliente:clientes(razon_social, pais), producto:productos(nombre), lugar:ubicaciones(nombre), lineas:cotizacion_lineas!cotizacion_lineas_cotizacion_id_fkey(orden, toneladas, precio_base, precio_piso, producto:productos(nombre), descuentos:cotizacion_descuentos(tipo, valor))')
+      .select('*, cliente:clientes(razon_social, pais), producto:productos(nombre), lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre), lineas:cotizacion_lineas!cotizacion_lineas_cotizacion_id_fkey(orden, toneladas, precio_base, precio_piso, producto:productos(nombre), descuentos:cotizacion_descuentos(tipo, valor))')
       .neq('estado', 'reemplazada').order('creado_en', { ascending: false }).limit(300),
     consultarPermisos(supabase),
     nombresComerciales(),

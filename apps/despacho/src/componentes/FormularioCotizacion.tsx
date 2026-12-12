@@ -9,6 +9,7 @@ import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/ap
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
 import { dinero, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
+import { esReglaMaritima } from '@/lib/incoterms';
 import { ayudaIncoterm, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
 export interface ProductoCotizable { id: string; nombre: string; codigo: string | null; presentacion: string | null; partida_arancelaria: string | null; ficha: string | null }
@@ -33,7 +34,7 @@ const kgEnvase = (envase: string | null | undefined) => {
   return m ? Number(m[1]!.replace(',', '.')) : null;
 };
 
-type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'despacho_desde'
+type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'despacho_desde'
   | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'medio_pago' | 'seguro'
   | 'recargo_pct_semana' | 'recargo_tope_pct' | 'validez_dias' | 'proximo_seguimiento' | 'nota_interna';
 
@@ -55,11 +56,13 @@ const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, producto_id: '',
  */
 export default function FormularioCotizacion({
   id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, plantaId, conversacion = null,
-  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null,
+  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null,
 }: {
   id: string | null;
   /** Corrección 3: lugar que pidió el cliente y la decisión «Mantener» ya guardada. */
   lugarPedidoInicial?: string | null;
+  /** I1 · puerto de embarque ya guardado (FAS, FOB, CFR y CIF). */
+  puertoInicial?: string | null;
   mantenidoPara?: string | null;
   mantenidoPor?: string | null;
   inicial?: Partial<DatosCotizacion>;
@@ -87,6 +90,7 @@ export default function FormularioCotizacion({
     contacto: inicial?.contacto ?? '',
     incoterm: incotermInicial,
     lugar_id: inicial?.lugar_id ?? (EN_PLANTA.includes(incotermInicial) && plantaId ? plantaId : ''),
+    puerto_embarque_id: puertoInicial ?? '',
     despacho_desde: inicial?.despacho_desde ?? '',
     despacho_hasta: inicial?.despacho_hasta ?? '',
     moneda: inicial?.moneda ?? 'USD',
@@ -128,6 +132,7 @@ export default function FormularioCotizacion({
     lugar_id: EN_PLANTA.includes(v) && plantaId && !x.lugar_id ? plantaId : !EN_PLANTA.includes(v) && x.lugar_id === plantaId ? '' : x.lugar_id,
   }));
   const lugar = lugares.find((l) => l.id === d.lugar_id);
+  const maritima = esReglaMaritima(d.incoterm);
   const actualPara = `${d.incoterm}|${d.lugar_id}`;
   const lugarDistinto = !!lugar && !lugarCumple(lugarPedido, lugar.nombre);
   const mantenido = lugarDistinto && mantener?.para === actualPara;
@@ -198,6 +203,7 @@ export default function FormularioCotizacion({
       });
     });
     if (!d.lugar_id) e.push({ campo: 'lugar_id', mensaje: 'Elija el lugar de entrega.' });
+    if (maritima && !d.puerto_embarque_id) e.push({ campo: 'puerto_embarque_id', mensaje: `En ${d.incoterm} elija el puerto de embarque (por ejemplo, Arica).` });
     if (!d.despacho_hasta) e.push({ campo: 'despacho_hasta', mensaje: 'Anote hasta qué fecha se despacha.' });
     if (d.despacho_desde && d.despacho_hasta && d.despacho_desde > d.despacho_hasta) e.push({ campo: 'despacho_desde', mensaje: '«Desde» no puede ser posterior a «Hasta».' });
     const hoy = hoyLaPaz();
@@ -235,7 +241,8 @@ export default function FormularioCotizacion({
     }));
     iniciar(async () => {
       const r = await guardarCotizacion(id, datos, filas, emitir, conversacion,
-        { pedido: lugarPedido.trim() || null, mantener: mantenido });
+        { pedido: lugarPedido.trim() || null, mantener: mantenido },
+        { puerto_embarque_id: maritima ? d.puerto_embarque_id || null : null });
       if (r.ok) router.push(`/pedidos/cotizaciones/${r.id}`);
       else {
         setMensaje(r.mensaje);
@@ -249,8 +256,9 @@ export default function FormularioCotizacion({
   const inv = (campo: string) => ({ 'aria-invalid': err(campo) ? true : undefined, 'aria-describedby': err(campo) ? `error-${campo}` : undefined });
   const p = (campo: Campos) => ({ id: campo, name: campo, value: d[campo], ...inv(campo) });
   const planta = lugares.find((l) => l.id === plantaId);
+  const puerto = maritima ? lugares.find((l) => l.id === d.puerto_embarque_id) : undefined;
   const ayuda = ayudaIncoterm(d.incoterm, {
-    lugar: lugar?.nombre ?? '', carga: planta ? lugarCorto(planta.nombre) : 'la planta', lugarEsPlanta: lugar?.tipo === 'fabrica',
+    lugar: lugar?.nombre ?? '', puertoEmbarque: puerto ? lugarCorto(puerto.nombre) : null, carga: planta ? lugarCorto(planta.nombre) : 'la planta', lugarEsPlanta: lugar?.tipo === 'fabrica',
   });
   const cifra = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -306,6 +314,15 @@ export default function FormularioCotizacion({
               </select>
               {aviso('lugar_id') ?? (EN_PLANTA.includes(d.incoterm) && plantaId && d.lugar_id === plantaId && <span className="ayuda-campo ayuda-verde">En {d.incoterm} se elige sola la planta · puede cambiarla</span>)}
             </label>
+            {maritima && (
+              <label>Puerto de embarque <Req />
+                <select aria-required="true" {...p('puerto_embarque_id')} onChange={(e) => cambiar('puerto_embarque_id', e.target.value)}>
+                  <option value="">Seleccione…</option>
+                  {lugares.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
+                </select>
+                {aviso('puerto_embarque_id') ?? <span className="ayuda-campo">Donde la mercadería sube al buque. Si no está, créelo en Catálogos → Ubicaciones.</span>}
+              </label>
+            )}
             <label>Despacho desde
               <input {...p('despacho_desde')} type="date" onChange={(e) => cambiar('despacho_desde', e.target.value)} />
               {aviso('despacho_desde')}

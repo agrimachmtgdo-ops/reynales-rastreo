@@ -7,7 +7,7 @@ import { formatoFecha } from '@/lib/pedidos';
 import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion, estadoVisible, hoyLaPaz } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, DOCUMENTOS_ENTREGA_DEFECTO, lugarCarga, lugarCompleto, plantaCorta, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
+import { cantidadSacos, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCarga, lugarCompleto, plantaCorta, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +28,8 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
   const moneda = c.moneda === 'USD' ? 'USD' : 'Bs';
   const pago = textoPago(c);
   const lugar = lugarCompleto(c.lugar);
+  const maritima = esReglaMaritima(c.incoterm);
+  const puerto = maritima ? lugarCompleto(c.puerto) : '';
   const planta = lugarCarga(e);
   const filas = lineas.map((l) => {
     const envase = l.presentacion ?? l.producto?.presentacion ?? null;
@@ -113,8 +115,9 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
         <p className="son-doc">Son: {montoEnLetras(total, c.moneda)}.</p>
 
         <dl className="condiciones-doc">
-          <div><dt>CONDICIONES DE VENTA</dt><dd>{c.incoterm} {lugar} — Incoterms® 2020. {textoRiesgo(c.incoterm, { lugar, carga: plantaCorta(e), lugarEsPlanta: c.lugar?.tipo === 'fabrica' })}</dd></div>
+          <div><dt>CONDICIONES DE VENTA</dt><dd>{c.incoterm} {lugar} — Incoterms® 2020. {textoRiesgo(c.incoterm, { lugar, carga: plantaCorta(e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null })}</dd></div>
           <div><dt>LUGAR DE CARGA</dt><dd>{planta}</dd></div>
+          {maritima && <div><dt>PUERTO DE EMBARQUE</dt><dd>{puerto || '—'}</dd></div>}
           <div><dt>PLAZO DE DESPACHO</dt><dd>{c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}. Embarques parciales permitidos.</dd></div>
           <div><dt>CANTIDAD</dt><dd>{toleranciaLineas(lineas, textoTolerancia)}</dd></div>
           <div><dt>TÉRMINOS DE PAGO</dt><dd>{pago.principal}{pago.detalle ? ` · ${pago.detalle}` : ''}</dd></div>
