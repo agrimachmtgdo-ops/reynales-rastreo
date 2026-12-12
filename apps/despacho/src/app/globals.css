@@ -9494,3 +9494,60 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 /* Cliente · ciudad: vista previa de cómo sale la dirección en la proforma. */
 .asi-sale-direccion { margin: -2px 0 6px; padding: 10px 12px; border: 1px solid var(--borde); border-left: 3px solid var(--dorado, #E2A900); border-radius: 10px; background: var(--superficie-suave); font-size: 14px; line-height: 1.45; }
 .asi-sale-direccion span { display: block; font-size: 12px; font-weight: 600; color: var(--texto-suave, #6b6b6b); margin-bottom: 2px; }
+
+/* ---- Catálogos → Planta → Proveedores (diseño Subframe «Proveedores - v2») ---- */
+.proveedores-planta { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.proveedores-planta .tarjeta-lista-catalogo { min-width: 0; }
+.chips-tipos { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.chips-tipos .rp-pildora { align-self: center; white-space: nowrap; }
+/* Tarjeta «Tipos de proveedor» */
+.tarjeta-tipos-proveedor { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 16px; }
+.cabeza-tipos-proveedor { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cabeza-tipos-proveedor h2 { margin: 0; font-size: 17px; color: var(--tinta); white-space: nowrap; }
+.cabeza-tipos-proveedor .boton { flex: none; gap: 4px; white-space: nowrap; }
+.tarjeta-tipos-proveedor > .ayuda-campo { margin: 0; }
+.lista-tipos-proveedor { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--borde); }
+.lista-tipos-proveedor > li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--borde); }
+.lista-tipos-proveedor > li.inactivo { opacity: .6; }
+.lista-tipos-proveedor > li > a { flex: none; font-size: 13px; font-weight: 700; color: #007a33; text-decoration: none; }
+.lista-tipos-proveedor > li > a:hover { text-decoration: underline; }
+.punto-tipo { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--verde); }
+.punto-tipo.oro { background: var(--dorado); }
+.punto-tipo.gris { background: #9aa39f; }
+.texto-tipo { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.texto-tipo strong { color: var(--tinta); font-size: 14.5px; }
+.texto-tipo small { color: var(--gris); font-size: 12.5px; line-height: 1.35; }
+.lista-tipos-proveedor > li.tipo-proveedor-form { display: block; border-bottom: 0; }
+.tipo-proveedor-form { padding: 16px; border: 1px solid #b9dfc6; border-radius: 10px; background: #eef8f1; }
+.lista-tipos-proveedor > li.tipo-proveedor-form { margin: 12px 0; }
+.titulo-tipo-form { display: block; margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #00632a; }
+.tipo-proveedor-form form { margin: 0 !important; }
+.tipo-proveedor-form .rejilla { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.tipo-proveedor-form .rejilla > label { margin: 0; }
+.tipo-proveedor-form input[name="orden"] { max-width: 96px; }
+.tipo-proveedor-form input, .tipo-proveedor-form select { background: #fff; }
+.tipo-proveedor-form .boton { margin-top: 12px; }
+/* Formulario: «Qué entrega» en tarjetas seleccionables */
+.opciones-entrega { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.form-secciones label.opcion-entrega, .opcion-entrega {
+  position: relative; display: flex; flex-direction: row; align-items: flex-start; gap: 12px; margin: 0; padding: 14px 16px;
+  border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie); cursor: pointer; font-weight: 400;
+  transition: border-color .15s, background-color .15s;
+}
+.opcion-entrega:hover { border-color: #9fd3b2; }
+.opcion-entrega input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 1px 0 0; accent-color: var(--verde); }
+.opcion-entrega input:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.opcion-entrega:has(input:checked) { border: 2px solid var(--verde); background: #eef8f1; padding: 13px 15px; }
+.opcion-entrega-texto { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.opcion-entrega-texto strong { color: var(--tinta); font-size: 15px; }
+.opcion-entrega-texto small { color: var(--gris); font-size: 13px; line-height: 1.35; }
+.opcion-entrega .rp-pildora { flex: none; align-self: flex-start; white-space: nowrap; }
+.formulario-catalogo-v2 .rejilla-proveedor { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; align-items: start; }
+.rejilla-proveedor .campo-ancho { grid-column: 1 / -1; }
+@media (max-width: 1100px) {
+  .proveedores-planta { grid-template-columns: 1fr; }
+  .tarjeta-tipos-proveedor { position: static; }
+}
+@media (max-width: 720px) {
+  .formulario-catalogo-v2 .rejilla-proveedor { grid-template-columns: 1fr; }
+}

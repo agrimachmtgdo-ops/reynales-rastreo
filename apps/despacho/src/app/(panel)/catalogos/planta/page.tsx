@@ -259,6 +259,11 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
     }
   };
 
+  // Proveedores trae su propia cabecera (botón «Nuevo proveedor» y vista propia para nuevo/editar).
+  if (seccion === 'proveedores' && !sinMigracion && !sinProveedores) {
+    return <SeccionProveedores proveedores={proveedores} tipos={tiposProveedor} edita={edita} sp={sp} />;
+  }
+
   return (
     <>
       <CabeceraCatalogo activa={seccion as PestanaCatalogo} titulo={t.titulo} descripcion={t.descripcion} />
@@ -268,9 +273,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       ) : sinTurnos ? (
         <div className="mensaje-error">Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).</div>
       ) : seccion === 'proveedores' ? (
-        sinProveedores
-          ? <div className="mensaje-error">Falta aplicar en Supabase la migración de proveedores (20270311000100_proveedores_planta.sql).</div>
-          : <SeccionProveedores proveedores={proveedores} tipos={tiposProveedor} edita={edita} sp={sp} />
+        <div className="mensaje-error">Falta aplicar en Supabase la migración de proveedores (20270311000100_proveedores_planta.sql).</div>
       ) : (
         <section className="tarjeta">
           {!edita && <p className="ayuda">Los catálogos de planta los editan administración, gerencia y producción.</p>}
