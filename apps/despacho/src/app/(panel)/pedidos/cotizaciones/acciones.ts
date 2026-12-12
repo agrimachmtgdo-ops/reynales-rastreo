@@ -52,6 +52,7 @@ export interface LineaGuardar {
 /** Guarda el borrador y, si se pide, lo emite (recibe número, o espera a gerencia si queda bajo el piso). */
 export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, lineas: LineaGuardar[], emitir: boolean, conversacion?: string | null,
   lugar?: { pedido: string | null; mantener: boolean },
+  regla?: { mantener: boolean },
   entrega?: { puerto_embarque_id: string | null; lugar_carga_id?: string | null; embarques_parciales?: boolean; embarques_parciales_detalle?: string | null }):
   Promise<{ ok: true; id: string; estado: string } | { ok: false; mensaje: string; id?: string }> {
   const supabase = await crearClienteServidor();
@@ -71,6 +72,11 @@ export async function guardarCotizacion(id: string | null, datos: DatosCotizacio
   if (entrega) {
     const { error: e4 } = await supabase.rpc('cotizacion_entrega', { p_id: nuevo, p_datos: entrega });
     if (e4) return { ok: false, mensaje: `Se guardó el borrador, pero no el lugar de carga ni el puerto de embarque: ${amable(e4.message)}`, id: nuevo };
+  }
+  // I4 · Decisión «Mantener» una regla marítima con carga en el interior (o quitarla si ya no vale).
+  if (regla && (regla.mantener || id)) {
+    const { error: e5 } = await supabase.rpc('cotizacion_regla_mantener', { p_id: nuevo, p_mantener: regla.mantener });
+    if (e5 && !e5.message.includes('Could not find')) return { ok: false, mensaje: amable(e5.message), id: nuevo };
   }
   let estado = 'borrador';
   if (emitir) {

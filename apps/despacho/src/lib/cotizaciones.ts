@@ -93,6 +93,10 @@ export interface Cotizacion {
   /** I7 · embarques parciales (vacío en cotizaciones anteriores a I7). */
   embarques_parciales?: boolean | null;
   embarques_parciales_detalle?: string | null;
+  /** I4 · «INCOTERM|lugar_carga_id» para el que se decidió mantener una regla marítima con carga en el interior. */
+  regla_mantenida_para?: string | null;
+  regla_mantenida_por?: string | null;
+  regla_mantenida_en?: string | null;
   despacho_desde: string | null;
   despacho_hasta: string;
   precio_base: number;
