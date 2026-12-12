@@ -29,8 +29,10 @@ select pg_temp.verificar(public.url_proyecto() = :'url_antes',
   'la migración guardó en Vault la dirección que ya usaban las tareas (sin escribirla en la migración)');
 select pg_temp.verificar((select count(*) from cron.job where command ~ 'supabase\.co') = 0,
   'ninguna tarea de pg_cron tiene la dirección escrita');
-select pg_temp.verificar((select count(*) from cron.job where position('public.url_proyecto()' in command) > 0) = 11,
-  'las 11 tareas que llaman funciones del servidor usan url_proyecto() (la carga inicial de la SUNAT ya no existía)');
+select pg_temp.verificar((select count(*) from cron.job where position('public.url_proyecto()' in command) > 0) = 12,
+  'las 12 tareas que llaman funciones del servidor usan url_proyecto() (la carga inicial de la SUNAT ya no existía; el barrido de crudos de C0 sí)');
+select pg_temp.verificar((select encendida and modulo is null from public.tareas_programadas where nombre = 'mercado-sunat-crudos'),
+  'el barrido de crudos de C0 pasó a la lista como tarea que ya existía en pg_cron');
 select pg_temp.verificar(
   (select count(*) from prueba.antes a full join cron.job j on j.jobname = a.jobname
     where a.jobname is null or j.jobname is null or a.schedule <> j.schedule
