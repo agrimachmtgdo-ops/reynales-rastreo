@@ -10,6 +10,7 @@
 //   «proforma_respuestas» {}                                     W4b: respuestas automáticas a los botones (pg_cron)
 //   «contrato»     { contrato, contacto }                        W5b: enlace de firma de un solo uso (con el PDF del contrato)
 //   «contrato_copias» {}                                         W5b: copia final firmada al cliente (pg_cron)
+//   «contrato_codigo» { token }                                  E3: código de 6 dígitos para firmar (página pública /f/, sin sesión)
 //
 // Las tres primeras exigen la sesión del panel (cabecera Authorization): la función revisa que la
 // persona pueda ver la conversación (wa_exigir) y enviar (wa_puede_enviar: modo prueba = solo
@@ -194,6 +195,48 @@ Deno.serve(async (req) => {
       enviados++;
     }
     return json({ enviados, errores });
+  }
+
+  // ── E3 · código para firmar el contrato (página pública del enlace, sin sesión) ──────────────
+  // La base valida el enlace, limita los pedidos (1 por minuto, 5 por enlace) y guarda el código cifrado.
+  // El código va solo al número del enlace y no queda escrito en la conversación del panel.
+  if (entrada.accion === 'contrato_codigo') {
+    const token = typeof entrada.token === 'string' ? entrada.token : '';
+    if (!/^[0-9a-f]{32}$/.test(token)) return fallo('El enlace no es válido.');
+    const { data, error } = await servicio.rpc('contrato_codigo_generar', { p_token: token });
+    if (error) return fallo(error.message, 500);
+    const g = data as { estado: string; enlace?: string; codigo?: string; telefono?: string; conversacion?: string; numero?: string;
+      ventana_abierta?: boolean; plantilla?: string };
+    if (g.estado !== 'ok' || !g.codigo || !g.telefono || !g.enlace) return json({ estado: g.estado });
+    const texto = `Su código para firmar el contrato N.º ${g.numero} de Industrias Reynales es ${g.codigo}. Vence en 10 minutos. No lo comparta con nadie.`;
+    let r: { id?: string; error?: string; estado: number };
+    let plantillaUsada: string | null = null;
+    if (g.ventana_abierta) {
+      r = await enviar(apiKey, { to: g.telefono, type: 'text', text: { body: texto, preview_url: false } });
+    } else {
+      // Fuera de las 24 h: plantilla de autenticación de Meta (cuerpo con el código y, si lo tiene, botón «Copiar código»).
+      const opciones = ((await listarPlantillas(apiKey)).plantillas ?? []).filter((x) => x.name === g.plantilla);
+      const pl = opciones.find((x) => x.language.startsWith('es')) ?? opciones[0];
+      if (!pl) {
+        r = { error: `La plantilla «${g.plantilla}» no está aprobada por Meta.`, estado: 400 };
+      } else {
+        const componentes: Record<string, unknown>[] = [{ type: 'body', parameters: [{ type: 'text', text: g.codigo }] }];
+        if (pl.components?.some((c) => c.type?.toUpperCase() === 'BUTTONS')) {
+          componentes.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: g.codigo }] });
+        }
+        r = await enviar(apiKey, { to: g.telefono, type: 'template', template: { name: pl.name, language: { code: pl.language }, components: componentes } });
+        plantillaUsada = pl.name;
+      }
+    }
+    await servicio.rpc('contrato_codigo_resultado', { p_enlace: g.enlace, p_wa_id: r.id ?? null, p_error: r.error ?? null });
+    if (!r.id) return json({ estado: 'fallido', error: r.error }, 502);
+    if (g.conversacion) {
+      await servicio.rpc('wa_registrar_envio', {
+        p_conversacion: g.conversacion, p_wa_id: r.id, p_tipo: plantillaUsada ? 'template' : 'text',
+        p_texto: `🔒 Código para firmar el contrato N.º ${g.numero} (oculto)`, p_usuario: null, p_plantilla: plantillaUsada, p_automatico: true,
+      });
+    }
+    return json({ estado: 'enviado' });
   }
 
   // ── Acciones del panel: sesión, acceso a la conversación y permiso de envío ──────────────────

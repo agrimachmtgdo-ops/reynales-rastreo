@@ -56,7 +56,10 @@ const TEXTO_EVENTO: Record<string, (d: Record<string, unknown>) => string> = {
   pin_fallido: (d) => `Intento de firma con PIN incorrecto (${d.firmante ?? ''})${d.bloqueado ? ': firma bloqueada 15 minutos' : ''}.`,
   enviado: (d) => `Enviado por WhatsApp a ${d.contacto ?? 'el comprador'}${d.telefono ? ` (+${d.telefono})` : ''}.`,
   abierto: (d) => `El comprador abrió el enlace de firma${d.contacto ? ` (${d.contacto})` : ''}.`,
-  firmado_cliente: (d) => `Firmado por el comprador${d.nombre ? `: ${d.nombre}` : ''}${d.telefono ? ` (+${d.telefono})` : ''} desde el enlace personal${d.ip ? ` · IP ${d.ip}` : ''}.`,
+  firmado_cliente: (d) => `Firmado por el comprador${d.nombre ? `: ${d.nombre}` : ''}${d.documento ? `, documento ${d.documento}` : ''}${d.telefono ? ` (+${d.telefono})` : ''} desde el enlace personal`
+    // E3 · identidad: código por WhatsApp confirmado y declaración de facultad.
+    + `${d.codigo_verificado ? ', con código de verificación enviado por WhatsApp a ese número' : ''}`
+    + `${d.declara_facultad ? `; declaró tener facultad para obligar a ${d.empresa ?? 'la empresa compradora'}` : ''}${d.ip ? ` · IP ${d.ip}` : ''}.`,
   foto_confirmada: (d) => `Firma en papel: foto recibida de ${d.nombre ?? 'el comprador'}${d.telefono ? ` (+${d.telefono})` : ''} y confirmada${d.qr ? ' (código QR correcto)' : ' (revisada a la vista)'}.`,
   copia_enviada: () => 'Copia final enviada al comprador por WhatsApp.',
   recordatorio: () => 'Recordatorio de firma enviado al comprador.',

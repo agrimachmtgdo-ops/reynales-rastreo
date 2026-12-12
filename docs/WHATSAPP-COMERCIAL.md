@@ -327,6 +327,24 @@ el comercial compara número y huella a ojo. Al confirmar, el contrato queda fir
 
 Los nombres se cambian en la tabla `configuracion` (`whatsapp_plantilla_contrato` y `whatsapp_plantilla_contrato_copia`).
 
+### E3 · Identidad al firmar (código por WhatsApp)
+
+Antes de firmar en `/f/<enlace>`, el cliente pide un **código de 6 dígitos** que llega por WhatsApp al mismo número del enlace.
+- El código vence a los **10 minutos** y admite **3 intentos**.
+- Se puede pedir uno nuevo cada 60 s, con un máximo de 5 por enlace.
+- El cliente escribe además su **nombre completo** y su **n.º de documento**, y marca «Declaro que tengo facultad para obligar a <empresa>».
+
+Todo queda en `contrato_firmas_cliente` y en la hoja de constancia. El código se guarda cifrado. En la conversación del panel solo
+aparece «🔒 Código para firmar el contrato… (oculto)»: nadie de Reynales lo ve.
+
+Dentro de las 24 h el código va como texto. Fuera de ellas va con la plantilla `codigo_firma_reynales`, que se crea en 360dialog así:
+- categoría **Autenticación**, idioma **Español**;
+- cuerpo estándar de Meta con el código;
+- botón **Copiar código**.
+
+El nombre de la plantilla se cambia en `configuracion` → `whatsapp_plantilla_codigo_firma`. Hay que volver a publicar la función
+`whatsapp-enviar` (acción `contrato_codigo`).
+
 ## P1 · Solo lo que de verdad espera respuesta
 
 Revisión del 5-dic-2026 (14 «Escalada a Rosalia», de las que solo 2 eran pendientes reales). Migración
