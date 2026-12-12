@@ -19,6 +19,9 @@ export interface ContactoDestino {
   ventana_abierta: boolean;
   pidio?: boolean;
   acepto?: boolean;
+  /** E2 · facultades del contacto (sin la migración no vienen). */
+  puede_aprobar?: boolean;
+  puede_firmar?: boolean;
 }
 
 export interface Elegido { id: string; nombre: string }
@@ -66,7 +69,7 @@ const hace = (iso: string | null) => {
 };
 
 /** Lista de contactos con su ventana de 24 h, el motivo de la marca y los dígitos que cambian. */
-export function ListaContactosWa({ clave, contactos, marcado, motivo, leyenda, ayuda }: {
+export function ListaContactosWa({ clave, contactos, marcado, motivo, leyenda, ayuda, avisarSinAprobar = false }: {
   clave: string;
   contactos: ContactoDestino[];
   /** El que viene marcado (quien pidió la cotización, o quien aceptó la proforma); sin él, nadie. */
@@ -74,6 +77,8 @@ export function ListaContactosWa({ clave, contactos, marcado, motivo, leyenda, a
   motivo: string;
   leyenda: string;
   ayuda: string;
+  /** E2 · marca a quien no puede aprobar: su «Acepto» deja una tarea en vez de aprobar. */
+  avisarSinAprobar?: boolean;
 }) {
   const inicial = marcado ? { id: marcado.contacto_id, nombre: marcado.nombre } : null;
   const elegido = useElegido(clave, inicial);
@@ -94,6 +99,9 @@ export function ListaContactosWa({ clave, contactos, marcado, motivo, leyenda, a
             </span>
             <span className="marcas-contacto-wa">
               {k.contacto_id === marcado?.contacto_id && <span className="motivo-marca-wa">{motivo}</span>}
+              {avisarSinAprobar && k.puede_aprobar === false && (
+                <span className="chip-ventana-wa plantilla" title="Su «Acepto» no aprueba la proforma: queda una tarea para el comercial.">No puede aprobar</span>
+              )}
               <span className={`chip-ventana-wa ${k.ventana_abierta ? 'abierta' : 'plantilla'}`}>
                 {k.ventana_abierta ? '24 h abierta · sin costo' : 'Necesita plantilla'}
               </span>

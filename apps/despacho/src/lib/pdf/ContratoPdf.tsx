@@ -2,6 +2,7 @@ import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import type { Contrato, EventoContrato } from '@/lib/contrato';
 import { LOGO_PNG } from './logo';
+import { firmanteComprador, lineaFirmante } from '../contratoArchivo';
 
 /**
  * W5a · PDF del contrato: hoja 1 con el contrato (contenido congelado al emitir), firmas y QR de verificación;
@@ -79,6 +80,8 @@ function HojaContrato({ d }: { d: DatosPdfContrato }) {
   const x = k.contenido;
   const firmoReynales = !!k.firma_reynales_en;
   const firmoCliente = !!k.firma_cliente_en;
+  // E2 · el bloque del comprador nombra a quien firma (o a quien se envió el enlace) con su cargo.
+  const firmante = firmanteComprador(k, d.eventos);
   return (
     <Page size="LETTER" style={s.pagina}>
       <View style={s.cabeza}>
@@ -116,10 +119,10 @@ function HojaContrato({ d }: { d: DatosPdfContrato }) {
             : firmoCliente ? <Text style={[s.cargo, { height: 40, paddingTop: 14 }]}>Firmado en papel (foto recibida por WhatsApp)</Text> : <View style={s.espacioFirma} />}
           <View style={s.lineaFirma}>
             <Text style={s.fuerte}>{x.firmas.comprador.nombre}</Text>
-            <Text style={s.cargo}>{x.firmas.comprador.cargo}</Text>
+            <Text style={s.cargo}>{firmante ? lineaFirmante(firmante) : x.firmas.comprador.cargo}</Text>
             <Text style={s.cargo}>{firmoCliente
-              ? `${k.firma_cliente_nombre ?? ''}${k.firma_cliente_cargo ? `, ${k.firma_cliente_cargo}` : ''} · ${horaLaPaz(k.firma_cliente_en!)}`
-              : 'Nombre y C.I./DNI: ______________________'}</Text>
+              ? `Firmado el ${horaLaPaz(k.firma_cliente_en!)}`
+              : firmante ? 'Pendiente de firma' : 'Nombre y C.I./DNI: ______________________'}</Text>
           </View>
         </View>
         <View style={s.qr}>

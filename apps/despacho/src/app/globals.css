@@ -6960,6 +6960,9 @@ button.pros-paso-item:hover { background: var(--crema); }
   padding: 10px 0; border-top: 1px solid var(--borde);
 }
 .pros-contactos form { margin: 0; }
+/* E2 · facultades del contacto: renglón completo debajo de sus datos. */
+.pros-contactos .contacto-facultades { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 14px; }
+.contacto-facultades .pros-check { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
 .pros-quitar { width: 36px; height: 36px; border-radius: 8px; border: 1px solid transparent; background: none; font-size: 20px; line-height: 1; color: var(--gris); cursor: pointer; }
 .pros-quitar:hover { border-color: var(--borde); color: var(--rojo); }
 

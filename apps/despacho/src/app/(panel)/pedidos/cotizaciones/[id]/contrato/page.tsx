@@ -4,7 +4,7 @@ import BotonImprimir from '@/componentes/BotonImprimir';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { estadoVisible, hoyLaPaz } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, nombreLinea } from '@/lib/cotizacionesImpresion';
-import { armarContrato, huellaCorta, unir } from '@/lib/contrato';
+import { armarContrato, firmanteComprador, huellaCorta, lineaFirmante, unir, type EventoContrato } from '@/lib/contrato';
 import { contratoVigente, plantillaContrato } from '@/lib/pdf/contratoServidor';
 
 export const dynamic = 'force-dynamic';
@@ -30,6 +30,11 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
   const emitido = await contratoVigente(id);
   const plantilla = emitido ? null : await plantillaContrato(supabase);
   const x = emitido?.contenido ?? armarContrato(datos, plantilla);
+  // E2 · bloque del comprador: quien firmó o a quien se envió el enlace (puede firmar), con su cargo.
+  const { data: enviados } = emitido
+    ? await supabase.from('contrato_eventos').select('tipo, detalle').eq('contrato_id', emitido.id).eq('tipo', 'enviado').order('en')
+    : { data: [] };
+  const firmante = emitido ? firmanteComprador(emitido, (enviados ?? []) as Pick<EventoContrato, 'tipo' | 'detalle'>[]) : null;
   const estado = estadoVisible(c, hoyLaPaz());
   const sinFicha = lineas.filter((l) => !l.ficha);
 
@@ -76,7 +81,9 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
         <p className="ayuda-doc">{x.cierre}</p>
         <div className="firmas-doc">
           <div><strong>{emitido?.firma_reynales_nombre ?? x.firmas.vendedor.nombre}</strong><span>{emitido?.firma_reynales_cargo ? `${emitido.firma_reynales_cargo.toUpperCase()} · EL VENDEDOR` : x.firmas.vendedor.cargo}</span></div>
-          <div><strong>{x.firmas.comprador.nombre}</strong><span>{x.firmas.comprador.cargo}</span><span className="linea-dato-firma">Nombre: ____________________</span><span className="linea-dato-firma">DNI / C.I.: ____________________</span></div>
+          {firmante
+            ? <div><strong>{x.firmas.comprador.nombre}</strong><span>{lineaFirmante(firmante)}</span></div>
+            : <div><strong>{x.firmas.comprador.nombre}</strong><span>{x.firmas.comprador.cargo}</span><span className="linea-dato-firma">Nombre: ____________________</span><span className="linea-dato-firma">DNI / C.I.: ____________________</span></div>}
         </div>
         <footer className="pie-documento">
           <span>{x.pie[0]}</span>
