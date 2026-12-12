@@ -1,6 +1,6 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
-import { NOMBRE_RUBRO, RUBROS, resumenRubro, type CastigoRubro, type Recepcion } from '@/lib/recepciones';
+import { esMateriaPrima, NOMBRE_RUBRO, RUBROS, resumenRubro, type CastigoRubro, type Recepcion } from '@/lib/recepciones';
 import {
   NOMBRE_EVENTO, condicionesYRechazos, dec1, dec2, humedadPorTramo, kgEntero, liquidoDe, minutosEnPlanta, pct1, porGrupo, problemasTexto, recibida,
   registroControl, resumenAditivos, rubroPrincipal, textoDecision, textoMinutos, tiempos, toneladas, totales,
@@ -111,7 +111,7 @@ function Rubros({ t }: { t: Totales }) {
 
 /** Resumen de recepciones (pantalla Resumen). */
 export async function pdfResumenRecepciones(e: Encabezado, filas: Recepcion[], metas: MetasRecepcion): Promise<Buffer> {
-  const soya = filas.filter((r) => r.tipo === 'soya');
+  const soya = filas.filter((r) => esMateriaPrima(r.tipo));
   const t = totales(soya);
   const ad = resumenAditivos(filas);
   const todo = totales(filas);
@@ -235,7 +235,7 @@ export const respuestaPdf = (pdf: Buffer, nombre: string, descargar: boolean) =>
 
 /** Calidad y castigos (soya). */
 export async function pdfCalidad(e: Encabezado, filas: Recepcion[]): Promise<Buffer> {
-  const soya = filas.filter((r) => r.tipo === 'soya') as RecepcionReporte[];
+  const soya = filas.filter((r) => esMateriaPrima(r.tipo)) as RecepcionReporte[];
   const t = totales(soya);
   const hum = humedadPorTramo(soya);
   const cr = condicionesYRechazos(soya);

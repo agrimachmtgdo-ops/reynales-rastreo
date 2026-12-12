@@ -4,7 +4,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { normalizarPerfiles } from '@/lib/perfiles';
-import { armarCastigos, autorizaDecisionRecepcion, armarTabla, espera, fechaHora, gradoMuestra, kg, pct, problemasMuestra, valoresDe, type Recepcion } from '@/lib/recepciones';
+import { armarCastigos, autorizaDecisionRecepcion, esMateriaPrima, armarTabla, espera, fechaHora, gradoMuestra, kg, pct, problemasMuestra, valoresDe, type Recepcion } from '@/lib/recepciones';
 import { basesDescuento, silosConSaldo } from '@/lib/recepcionesServidor';
 import FormularioSalidaRecepcion from '@/componentes/FormularioSalidaRecepcion';
 import CambiarDecisionRecepcion from '@/componentes/CambiarDecisionRecepcion';
@@ -43,12 +43,12 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
   const autorizan = (usuarios ?? []) as { id: string; nombre: string; perfil: string }[];
   // C2 · Decisión tomada en la entrada: aquí solo se muestra. Puede cambiarla quien autoriza (administración,
   // gerencia o producción: la misma regla que la base), con motivo.
-  const tomada = r.tipo === 'soya' && r.decision
+  const tomada = esMateriaPrima(r.tipo) && r.decision
     ? { decision: r.decision, motivo: r.decision_motivo ?? null, autorizo: r.autorizo?.nombre ?? null, en: r.decision_en ?? null } : null;
   const puedeCambiar = !!tomada && autorizaDecisionRecepcion(normalizarPerfiles(perfiles));
   const castigosR = armarCastigos(r.producto?.castigos);
   const valores = valoresDe(r as unknown as Record<string, unknown>);
-  const problemas = r.tipo === 'soya' ? problemasMuestra(castigosR.length ? gradoMuestra(castigosR, valores) : null, r.insectos_vivos ?? null, r.olor ?? null) : [];
+  const problemas = esMateriaPrima(r.tipo) ? problemasMuestra(castigosR.length ? gradoMuestra(castigosR, valores) : null, r.insectos_vivos ?? null, r.olor ?? null) : [];
 
   return (
     <section className="rp-pagina">
@@ -67,7 +67,7 @@ export default async function PaginaSalidaRecepcion({ params }: { params: Promis
               <div><dt>Peso bruto</dt><dd><strong>{kg(r.bruto_kg)}</strong></dd></div>
               <div><dt>Ticket de entrada</dt><dd>{r.ticket_entrada ?? '—'}</dd></div>
               <div><dt>Guía</dt><dd>{r.guia ?? '—'}</dd></div>
-              <div><dt>{r.tipo === 'soya' ? 'Humedad · impurezas' : 'Humedad'}</dt><dd>{r.tipo === 'soya' ? `${pct(r.humedad_pct)} · ${pct(r.impurezas_pct)}` : pct(r.humedad_pct)}</dd></div>
+              <div><dt>{esMateriaPrima(r.tipo) ? 'Humedad · impurezas' : 'Humedad'}</dt><dd>{esMateriaPrima(r.tipo) ? `${pct(r.humedad_pct)} · ${pct(r.impurezas_pct)}` : pct(r.humedad_pct)}</dd></div>
               <div><dt>Silo</dt><dd>{r.silo?.codigo}{r.silo?.nombre ? ` · ${r.silo.nombre}` : ''}</dd></div>
             </dl>
           </section>

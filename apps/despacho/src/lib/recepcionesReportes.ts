@@ -9,7 +9,7 @@
  *  - Rechazos y aceptados con condición: % de camiones cerrados (recibidos + rechazados).
  *  - Ranking de proveedores por peso líquido. Solo kg (sin Bs).
  */
-import { NOMBRE_RUBRO, RUBROS, type Recepcion, type Rubro } from './recepciones';
+import { esMateriaPrima, NOMBRE_RUBRO, RUBROS, type Recepcion, type Rubro } from './recepciones';
 
 // ---------------------------------------------------------------------------
 // Filtros comunes (en la URL)
@@ -320,7 +320,7 @@ export const textoPeriodo = (f: Pick<FiltrosRecepcion, 'desde' | 'hasta'>) => (f
 /** Base del ranking de proveedores: la soya; o los productos elegidos si se eligieron solo aditivos. */
 export function baseProveedores(filas: Recepcion[], f: Pick<FiltrosRecepcion, 'productos'>, productos: { id: string; tipo: 'soya' | 'aditivo' }[]): Recepcion[] {
   const soloAditivos = f.productos.length > 0 && f.productos.every((id) => productos.find((x) => x.id === id)?.tipo === 'aditivo');
-  return filas.filter((r) => (soloAditivos ? r.tipo === 'aditivo' : r.tipo === 'soya'));
+  return filas.filter((r) => (soloAditivos ? r.tipo === 'aditivo' : esMateriaPrima(r.tipo)));
 }
 
 // ---------------------------------------------------------------------------

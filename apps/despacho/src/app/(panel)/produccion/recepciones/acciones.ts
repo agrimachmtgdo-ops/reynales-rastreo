@@ -3,7 +3,10 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerKg } from '@/lib/pesos';
-import { limitesRecepcion, NOMBRE_RUBRO } from '@/lib/recepciones';
+import {
+  armarRubros, errorRubro, esMateriaPrima, esRubroFijo, limitesRecepcion, rubrosPorOmision, totalPesadas,
+  type Pesada, type RubroRecepcion, type TipoRecepcion,
+} from '@/lib/recepciones';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
 const texto = (f: FormData, k: string) => {
@@ -27,34 +30,63 @@ function mensaje(error: { code?: string; message: string }) {
   return error.message;
 }
 
-/** 1ª pesada: el camión llega lleno. Queda «En planta» esperando la tara (todavía sin lote). */
+/**
+ * 1ª pesada: el camión llega lleno. Queda «En planta» esperando la tara (todavía sin lote).
+ * Fase 0 · D: entrega chica en báscula de plataforma (una o varias pesadas, con sacos): se registra y se cierra en
+ * un solo paso. Los rubros de la muestra son los del producto (los de siempre si no tiene lista propia).
+ */
 export async function registrarEntrada(_: Resultado | null, f: FormData): Promise<Resultado> {
-  const tipo = texto(f, 'tipo') === 'aditivo' ? 'aditivo' : 'soya';
+  const tipo: TipoRecepcion = texto(f, 'tipo') === 'aditivo' ? 'aditivo' : 'materia_prima';
+  const mp = esMateriaPrima(tipo);
+  const plataforma = texto(f, 'pesaje') === 'plataforma';
   const bruto = leerKg(texto(f, 'bruto_kg') ?? '');
-  const humedad = decimal(f, 'humedad_pct');
-  const impurezas = decimal(f, 'impurezas_pct');
-  const danado = decimal(f, 'danado_pct');
   const falta = (campo: string, m: string): Resultado => ({ ok: false, mensaje: m, campo, errorCampo: 'Revise este dato.' });
   if (!texto(f, 'producto_id')) return falta('producto_id', 'Elija el tipo de producto.');
   if (!texto(f, 'proveedor_id')) return falta('proveedor_id', 'Elija el proveedor.');
-  if (!texto(f, 'guia')) return falta('guia', 'Escriba el número de guía.');
-  if (!texto(f, 'placa')) return falta('placa', 'Escriba la placa del camión.');
-  const lim = limitesRecepcion(tipo);
-  if (malo(bruto) || bruto! < lim.brutoMin || bruto! > lim.brutoMax) return falta('bruto_kg', `El peso bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a ${lim.brutoMax.toLocaleString('es-BO')} kg.`);
-  if (!texto(f, 'ticket')) return falta('ticket', 'Escriba el número de ticket de la balanza.');
-  if (malo(humedad) || humedad! < lim.humedadMin || humedad! > 30) return falta('humedad_pct', `La humedad va de ${lim.humedadMin} a 30 %.`);
-  if ((tipo === 'soya' || impurezas !== null) && (malo(impurezas) || impurezas! < 0 || impurezas! > 20)) return falta('impurezas_pct', 'Las impurezas van de 0 a 20 %.');
-  const extras: Record<string, number | null> = {};
-  for (const r of ['danado', 'inmaduro', 'partido', 'calor', 'otros_colores', 'enfermedades'] as const) {
-    const v = r === 'danado' ? danado : decimal(f, `${r}_pct`);
-    if (v !== null && (!Number.isFinite(v) || v < 0 || v > 100)) return falta(`${r}_pct`, `${NOMBRE_RUBRO[r]} va de 0 a 100 %.`);
-    extras[`${r}_pct`] = v;
+  let pesadas: Pesada[] = [];
+  if (!plataforma) {
+    if (!texto(f, 'guia')) return falta('guia', 'Escriba el número de guía.');
+    if (!texto(f, 'placa')) return falta('placa', 'Escriba la placa del camión.');
+    const lim = limitesRecepcion(tipo);
+    if (malo(bruto) || bruto! < lim.brutoMin || bruto! > lim.brutoMax) return falta('bruto_kg', `El peso bruto va de ${lim.brutoMin.toLocaleString('es-BO')} a ${lim.brutoMax.toLocaleString('es-BO')} kg.`);
+    if (!texto(f, 'ticket')) return falta('ticket', 'Escriba el número de ticket de la balanza.');
+  } else {
+    try {
+      const crudo = JSON.parse(texto(f, 'pesadas') ?? '[]') as { bruto?: string; tara?: string; sacos?: string }[];
+      pesadas = crudo.map((x) => ({ bruto: x.bruto?.trim() ? leerKg(x.bruto) : null, tara: x.tara?.trim() ? leerKg(x.tara) : null,
+        sacos: x.sacos?.trim() ? Number(x.sacos.trim()) : null }));
+    } catch {
+      return { ok: false, mensaje: 'No se pudieron leer las pesadas. Recargue la página.' };
+    }
+    const tot = totalPesadas(pesadas);
+    if (tot.error) return falta('pesada_0', tot.error);
+  }
+  const sacosTxt = texto(f, 'sacos');
+  const sacos = sacosTxt ? Number(sacosTxt.replace(/\./g, '')) : null;
+  if (sacos !== null && (!Number.isInteger(sacos) || sacos < 1 || sacos > 100000)) return falta('sacos', 'El número de sacos va de 1 a 100.000.');
+
+  // Muestra: rubros del producto elegido (la pantalla manda su lista; la base vuelve a revisar todo).
+  let rubros: RubroRecepcion[];
+  try {
+    rubros = armarRubros(JSON.parse(texto(f, 'rubros') ?? '[]') as Partial<RubroRecepcion>[], tipo);
+  } catch {
+    rubros = rubrosPorOmision(tipo);
+  }
+  const fijos: Record<string, number | null> = {};
+  const calidad: Record<string, number> = {};
+  for (const r of rubros) {
+    const campo = esRubroFijo(r.rubro) ? `${r.rubro}_pct` : `calidad_${r.rubro}`;
+    const v = decimal(f, campo);
+    const e = errorRubro(r, v);
+    if (e) return falta(campo, e);
+    if (esRubroFijo(r.rubro)) fijos[campo] = v;
+    else if (v !== null) calidad[r.rubro] = v;
   }
   const olor = texto(f, 'olor');
   const insectos = texto(f, 'insectos_vivos');
-  // C2 · Soya: la decisión se toma antes de descargar. Rechazado: no se pide silo.
-  const decision = tipo === 'soya' ? (['aceptar', 'condicion', 'rechazar'] as const).find((d) => d === texto(f, 'decision')) ?? null : null;
-  if (tipo === 'soya' && !decision) return falta('decision', 'Elija qué hacer con el camión: aceptar, aceptar con condición o rechazar.');
+  // C2 · Materia prima: la decisión se toma antes de descargar. Rechazado: no se pide silo.
+  const decision = mp ? (['aceptar', 'condicion', 'rechazar'] as const).find((d) => d === texto(f, 'decision')) ?? null : null;
+  if (mp && !decision) return falta('decision', plataforma ? 'Elija qué hacer con la entrega: aceptar, aceptar con condición o rechazar.' : 'Elija qué hacer con el camión: aceptar, aceptar con condición o rechazar.');
   if (decision === 'condicion' || decision === 'rechazar') {
     if (!texto(f, 'autoriza')) return falta('autoriza', 'Elija quién autoriza.');
     const m = texto(f, 'motivo');
@@ -66,16 +98,23 @@ export async function registrarEntrada(_: Resultado | null, f: FormData): Promis
   const { data, error } = await supabase.rpc('registrar_entrada_recepcion', {
     p_datos: {
       uid: texto(f, 'uid'), tipo, proveedor_id: texto(f, 'proveedor_id'), producto_id: texto(f, 'producto_id'),
-      guia: texto(f, 'guia'), placa: texto(f, 'placa'), chofer: texto(f, 'chofer'), ticket: texto(f, 'ticket'), bruto_kg: bruto,
-      humedad_pct: humedad, impurezas_pct: impurezas, ...extras, silo_id: decision === 'rechazar' ? null : texto(f, 'silo_id'), observaciones: texto(f, 'observaciones'),
+      guia: texto(f, 'guia'), placa: texto(f, 'placa'), chofer: texto(f, 'chofer'), ticket: texto(f, 'ticket'),
+      ...fijos, silo_id: decision === 'rechazar' ? null : texto(f, 'silo_id'), observaciones: texto(f, 'observaciones'),
+      ...(plataforma
+        ? { pesaje: 'plataforma', pesadas: pesadas.map((p) => ({ bruto_kg: p.bruto, tara_kg: p.tara, sacos: p.sacos })),
+            confirmar_alertas: f.get('confirmar_alertas') === 'on' }
+        : { bruto_kg: bruto }),
+      ...(sacos !== null ? { sacos } : {}),
+      ...(texto(f, 'clase_id') ? { clase_id: texto(f, 'clase_id') } : {}),
+      ...(Object.keys(calidad).length ? { calidad } : {}),
       ...(decision ? { decision, autoriza: decision === 'aceptar' ? null : texto(f, 'autoriza'), motivo: decision === 'aceptar' ? null : texto(f, 'motivo') } : {}),
-      ...(tipo === 'soya' ? { olor: olor ?? 'normal', insectos_vivos: insectos === 'true' } : {}),
+      ...(mp ? { olor: olor ?? 'normal', insectos_vivos: insectos === 'true' } : {}),
     },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/produccion/recepciones');
-  // Rechazado en la entrada: el camión no descarga; se abre su ficha.
-  if (decision === 'rechazar') redirect(`/produccion/recepciones/${data}`);
+  // Rechazado en la entrada (no descarga) o entrega en plataforma (ya cerrada): se abre su ficha.
+  if (decision === 'rechazar' || plataforma) redirect(`/produccion/recepciones/${data}${plataforma && decision !== 'rechazar' ? '?nueva=1' : ''}`);
   redirect(`/produccion/recepciones?entrada=${data}`);
 }
 

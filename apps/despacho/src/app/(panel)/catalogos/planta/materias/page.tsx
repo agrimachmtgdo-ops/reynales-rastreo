@@ -4,15 +4,17 @@ import { basesDescuento } from '@/lib/recepcionesServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import CabeceraCatalogo from '@/componentes/CabeceraCatalogo';
 import FormularioAccion from '@/componentes/FormularioAccion';
-import { armarCastigos, armarTabla, NOMBRE_RUBRO, resumenRubro, type RangoDescuento } from '@/lib/recepciones';
-import { guardarAjustesRecepcion, guardarDescuentos } from '../acciones';
+import { armarCastigos, armarRubros, armarTabla, NOMBRE_RUBRO, resumenRubro, type ClaseProducto, type RangoDescuento, type RubroRecepcion } from '@/lib/recepciones';
+import { guardarAjustesRecepcion, guardarDescuentos, guardarRubros } from '../acciones';
 import EditorDescuentos from './EditorDescuentos';
 import EditorCastigos from './EditorCastigos';
+import EditorRubros from './EditorRubros';
 
 export const dynamic = 'force-dynamic';
 
 interface Producto {
   id: string; nombre: string; codigo: string | null; tipo_material: 'materia_prima' | 'aditivo'; prefijo_lote: string | null;
+  producto_base_id: string | null; recepcion_plataforma: boolean | null;
   recepcion_humedad_tope: number | null; recepcion_impurezas_tope: number | null;
   descuentos: { factor: string; desde: number; descuento_pct: number }[] | null;
   castigos: { rubro: string; tramos: unknown; maximo: number | null; obligatorio: boolean }[] | null;
@@ -26,13 +28,13 @@ const resumen = (r: RangoDescuento[]) => (r.length
   : '');
 
 /** Catálogos → Planta → Materias primas: tipos de soya y de aditivo con su tabla de descuentos, silos y líneas (R1). */
-export default async function PaginaMateriasPrimas({ searchParams }: { searchParams: Promise<{ editar?: string; guardado?: string }> }) {
+export default async function PaginaMateriasPrimas({ searchParams }: { searchParams: Promise<{ editar?: string; muestra?: string; guardado?: string }> }) {
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data, error }, { data: lineas }, { data: silos }, bases] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('productos')
-      .select('id, nombre, codigo, tipo_material, prefijo_lote, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct), castigos:castigos_recepcion(rubro, tramos, maximo, obligatorio), versiones:descuentos_recepcion_versiones(version), lineas:lineas_materia_prima(linea_id)')
+      .select('id, nombre, codigo, tipo_material, prefijo_lote, producto_base_id, recepcion_plataforma, recepcion_humedad_tope, recepcion_impurezas_tope, descuentos:descuentos_recepcion(factor, desde, descuento_pct), castigos:castigos_recepcion(rubro, tramos, maximo, obligatorio), versiones:descuentos_recepcion_versiones(version), lineas:lineas_materia_prima(linea_id)')
       .in('tipo_material', ['materia_prima', 'aditivo']).eq('activo', true).order('tipo_material', { ascending: false }).order('nombre'),
     supabase.from('lineas_planta').select('id, nombre').eq('activo', true).order('orden'),
     supabase.from('silos').select('codigo, producto_id').eq('activo', true).order('codigo'),
@@ -43,6 +45,18 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
   const nombreLinea = new Map((lineas ?? []).map((l) => [l.id as string, l.nombre as string]));
   const silosDe = (id: string) => (silos ?? []).filter((s) => s.producto_id === id).map((s) => s.codigo as string);
   const editando = edita ? productos.find((p) => p.id === sp.editar) : undefined;
+  // Fase 0 · D: rubros de la muestra y clases o calibres de cada tipo (los de siempre si no tiene lista propia).
+  const ids = productos.map((p) => p.id);
+  const familias = [...new Set([...ids, ...productos.map((p) => p.producto_base_id).filter((x): x is string => !!x)])];
+  const [{ data: rubrosFilas }, { data: clasesFilas }] = ids.length ? await Promise.all([
+    supabase.rpc('rubros_de_recepcion', { p_productos: ids }),
+    supabase.from('clases_producto').select('id, producto_id, codigo, nombre, regla').in('producto_id', familias).eq('activo', true).order('orden'),
+  ]) : [{ data: [] }, { data: [] }];
+  const rubrosDe = (p: Producto) => armarRubros(((rubrosFilas ?? []) as (RubroRecepcion & { producto_id: string })[]).filter((r) => r.producto_id === p.id),
+    p.tipo_material, p.recepcion_humedad_tope, p.recepcion_impurezas_tope);
+  const clasesDe = (p: Producto) => ((clasesFilas ?? []) as (ClaseProducto & { producto_id: string })[]).filter((c) => c.producto_id === p.id);
+  const clasesBase = (p: Producto) => ((clasesFilas ?? []) as (ClaseProducto & { producto_id: string })[]).filter((c) => c.producto_id === p.producto_base_id);
+  const muestra = edita ? productos.find((p) => p.id === sp.muestra) : undefined;
 
   return (
     <section>
@@ -57,6 +71,17 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
           {sp.guardado && !editando && <div role="status" className="mensaje-ok">Cambios guardados. Las recepciones nuevas ya usan esta tabla.</div>}
           <p className="ayuda">Un tipo nuevo se crea en <Link href="/catalogos?pestana=productos">Catálogos → Productos</Link> con «Tipo de material» Materia prima o Aditivo
             y su prefijo de lote; aparece aquí y en la recepción. Cada silo guarda un solo tipo: se asigna en <Link href="/catalogos/planta?seccion=silos">Silos</Link>.</p>
+
+          {muestra && (
+            <div className="edicion panel-edicion" id="materia-form">
+              <h2>Muestra de la recepción · {muestra.nombre}</h2>
+              {clasesBase(muestra).length > 0 && <p className="ayuda">También se ofrecen las clases de su producto base: {clasesBase(muestra).map((c) => c.codigo).join(', ')}.</p>}
+              <FormularioAccion accion={guardarRubros.bind(null, muestra.id)} boton="Guardar muestra">
+                <EditorRubros rubros={rubrosDe(muestra)} clases={clasesDe(muestra)} plataforma={!!muestra.recepcion_plataforma} />
+              </FormularioAccion>
+              <p><Link href="/catalogos/planta/materias">Volver sin guardar</Link></p>
+            </div>
+          )}
 
           {editando && (() => {
             const tabla = armarTabla(editando.descuentos, editando.recepcion_humedad_tope, editando.recepcion_impurezas_tope);
@@ -115,7 +140,10 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
                   return (
                     <tr key={p.id}>
                       <td data-etiqueta="Tipo"><strong>{p.nombre}</strong>
-                        <div className="ayuda-campo">{soya ? 'Materia prima' : 'Aditivo'}</div></td>
+                        <div className="ayuda-campo">{soya ? 'Materia prima' : 'Aditivo'}</div>
+                        <div className="ayuda-campo">Muestra: {rubrosDe(p).map((r) => r.nombre.toLowerCase()).join(', ')}
+                          {[...clasesDe(p), ...clasesBase(p)].length > 0 ? ` · clases ${[...clasesDe(p), ...clasesBase(p)].map((c) => c.codigo).join(', ')}` : ''}
+                          {p.recepcion_plataforma ? ' · se recibe en sacos' : ''}</div></td>
                       <td data-etiqueta="Lotes y silos">{p.prefijo_lote ? `Lotes ${p.prefijo_lote}` : 'Sin prefijo'}
                         <div className="ayuda-campo">{s.length ? `Silos ${s.join(', ')}` : 'Sin silo asignado'}</div></td>
                       <td data-etiqueta="Humedad">{csH ? <>{resumenRubro(csH)}<div className="ayuda-campo">Tabla de castigos{otros.length ? ` · ${otros.length} rubros más: ${otros.map((c) => NOMBRE_RUBRO[c.rubro].toLowerCase()).join(', ')}` : ''}</div></>
@@ -125,7 +153,8 @@ export default async function PaginaMateriasPrimas({ searchParams }: { searchPar
                         {t.impurezasTope != null && <div className="ayuda-campo">Alerta sobre {n1(t.impurezasTope)} %</div>}</td>
                       <td data-etiqueta="Líneas">{(p.lineas ?? []).length ? (p.lineas ?? []).map((l) => nombreLinea.get(l.linea_id) ?? '—').join(', ') : <span className="ayuda-campo">Cualquiera</span>}</td>
                       {edita && <td className="acciones-tarifa">
-                        <Link href={`/catalogos/planta/materias?editar=${p.id}#materia-form`} className="boton secundario boton-chico" aria-label={`Editar la tabla de ${p.nombre}`}>{soya ? 'Editar castigos' : 'Editar tabla'}</Link></td>}
+                        <Link href={`/catalogos/planta/materias?editar=${p.id}#materia-form`} className="boton secundario boton-chico" aria-label={`Editar la tabla de ${p.nombre}`}>{soya ? 'Editar castigos' : 'Editar tabla'}</Link>
+                        <Link href={`/catalogos/planta/materias?muestra=${p.id}#materia-form`} className="boton secundario boton-chico" aria-label={`Editar la muestra de ${p.nombre}`}>Editar muestra</Link></td>}
                     </tr>
                   );
                 })}

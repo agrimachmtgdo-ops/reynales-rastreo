@@ -4,7 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { libroXlsx, type Hoja } from '@/lib/xlsx';
 import { formatoHora } from '@/lib/tipos';
-import { NOMBRE_RUBRO, RUBROS, type Recepcion, type Rubro } from './recepciones';
+import { esMateriaPrima, NOMBRE_RUBRO, RUBROS, type Recepcion, type Rubro } from './recepciones';
 import {
   NOMBRE_EVENTO, alertasTara, condicionesYRechazos, humedadPorTramo, kgPorRubro, leerFiltros, liquidoDe, minutosEnPlanta, porGrupo, problemasTexto, recibida,
   registroControl, resumenAditivos, rubroPrincipal, textoDecision, textoFiltros, tiempos, totales, type FiltrosRecepcion, type RecepcionReporte,
@@ -67,7 +67,7 @@ export function hojaDetalle(filas: Recepcion[], titulo: string[]): Hoja {
 
 /** Libro del Resumen: hoja Resumen (cifras, por producto, por rubro) + Detalle. */
 export function libroResumen(d: Extract<Awaited<ReturnType<typeof datosExportacion>>, { ok: true }>): Buffer {
-  const soya = d.filas.filter((r) => r.tipo === 'soya');
+  const soya = d.filas.filter((r) => esMateriaPrima(r.tipo));
   const t = totales(soya);
   const ad = resumenAditivos(d.filas);
   const titulo = ['Industrias Reynales · Resumen de recepciones', d.filtros, `Emitido ${formatoHora(new Date().toISOString())} por ${d.autor} · cifras en kg`];
@@ -125,7 +125,7 @@ type Datos = Extract<Awaited<ReturnType<typeof datosExportacion>>, { ok: true }>
 
 /** Libro de Calidad y castigos: rubros, humedad por tramo, condiciones y rechazos + Detalle. */
 export function libroCalidad(d: Datos): Buffer {
-  const soya = d.filas.filter((r) => r.tipo === 'soya') as RecepcionReporte[];
+  const soya = d.filas.filter((r) => esMateriaPrima(r.tipo)) as RecepcionReporte[];
   const t = totales(soya);
   const hum = humedadPorTramo(soya);
   const cr = condicionesYRechazos(soya);
