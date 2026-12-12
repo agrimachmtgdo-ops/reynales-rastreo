@@ -5,7 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { formatoHora } from '@/lib/tipos';
 import { formatoToneladas } from '@/lib/pedidos';
 import {
-  dinero, MEDIOS_PAGO_COMERCIAL, nombreMedio, nombreSeguro, nombreTipoDocumento, SEGUROS, tamanoArchivo, TERMINOS_PAGO, textoPago,
+  ANTICIPO_DESDE, ANTICIPO_VENCE, dinero, fechaCorta, LC_PLAZO, DOCUMENTOS_MODO, MEDIOS_PAGO_COMERCIAL, SALDO_DESDE, SALDO_VENCE, textoPlazoAnticipo, nombreMedio, nombreSeguro, nombreTipoDocumento, SEGUROS, tamanoArchivo, TERMINOS_PAGO, textoPago,
   type CondicionesPedido, type DocumentoComercial,
 } from '@/lib/comercial';
 import { anularDocumentoComercial, guardarCondiciones, registrarDocumentoComercial } from '@/app/(panel)/pedidos/comercial';
@@ -66,6 +66,12 @@ export function VistaComercialPedido({
               <dl className="lista-datos datos-comercial">
                 <div><dt>Medio de pago</dt><dd>{nombreMedio(c.medio_pago)}</dd></div>
                 <div><dt>Seguro</dt><dd>{nombreSeguro(c.seguro)}</dd></div>
+                {c.terminos_pago === 'anticipo_y_saldo' && c.anticipo_vence && <div><dt>Anticipo</dt><dd>Se paga {textoPlazoAnticipo(c)}{c.anticipo_medio ? ` · ${nombreMedio(c.anticipo_medio)}` : ''}</dd></div>}
+                {c.terminos_pago === 'anticipo_y_saldo' && c.saldo_medio && <div><dt>Medio del saldo</dt><dd>{nombreMedio(c.saldo_medio)}</dd></div>}
+                {c.terminos_pago === 'carta_credito' && c.lc_banco_emisor && <div><dt>Carta de crédito</dt><dd>
+                  {c.lc_plazo === 'dias' ? `A ${c.lc_dias} días` : 'A la vista'} · emite {c.lc_banco_emisor}{c.lc_banco_confirmador ? ` · confirma ${c.lc_banco_confirmador}` : ''}
+                  {c.lc_apertura_hasta ? ` · abrir hasta el ${fechaCorta(c.lc_apertura_hasta)}` : ''}</dd></div>}
+                {c.documentos_modo && <div><dt>Documentos</dt><dd>{DOCUMENTOS_MODO.find((m) => m.id === c.documentos_modo)?.nombre}</dd></div>}
                 {c.nota && <div><dt>Nota</dt><dd>{c.nota}</dd></div>}
               </dl>
               <p className="meta-registro">Actualizado el {formatoHora(c.actualizado_en)}</p>
@@ -95,8 +101,76 @@ export function VistaComercialPedido({
                   <label>Anticipo (%)
                     <input name="anticipo_pct" inputMode="decimal" defaultValue={c?.terminos_pago === 'anticipo_y_saldo' ? String(c.anticipo_pct ?? '') : ''} placeholder="Solo con anticipo y saldo" autoComplete="off" />
                   </label>
+                  <label>¿Cuándo paga el saldo?
+                    <select name="saldo_vence" defaultValue={c?.saldo_vence ?? ''}>
+                      <option value="">Según los días (como antes)</option>
+                      {SALDO_VENCE.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+                    </select>
+                  </label>
                   <label>Saldo a (días)
-                    <input name="saldo_dias" inputMode="numeric" defaultValue={c?.saldo_dias != null ? String(c.saldo_dias) : ''} placeholder="0 = antes de cada embarque" autoComplete="off" />
+                    <input name="saldo_dias" inputMode="numeric" defaultValue={c?.saldo_dias != null ? String(c.saldo_dias) : ''} placeholder="Con «A días» o «Según los días»" autoComplete="off" />
+                  </label>
+                  <label>Días desde
+                    <select name="saldo_desde" defaultValue={c?.saldo_desde ?? ''}>
+                      <option value="">Sin indicar</option>
+                      {SALDO_DESDE.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Fecha fija del saldo
+                    <input name="saldo_fecha" type="date" defaultValue={c?.saldo_fecha ?? ''} />
+                  </label>
+                  <label>Anticipo: hasta cuándo
+                    <select name="anticipo_vence" defaultValue={c?.anticipo_vence ?? ''}>
+                      <option value="">Sin indicar (como antes)</option>
+                      {ANTICIPO_VENCE.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Plazo del anticipo (días hábiles)
+                    <input name="anticipo_plazo_dias" inputMode="numeric" defaultValue={c?.anticipo_plazo_dias != null ? String(c.anticipo_plazo_dias) : ''} placeholder="Con «A días hábiles»" autoComplete="off" />
+                  </label>
+                  <label>Plazo contado desde
+                    <select name="anticipo_desde" defaultValue={c?.anticipo_desde ?? 'firma_contrato'}>
+                      {ANTICIPO_DESDE.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Anticipo hasta el (fecha fija)
+                    <input name="anticipo_fecha" type="date" defaultValue={c?.anticipo_fecha ?? ''} />
+                  </label>
+                  <label>Medio del anticipo
+                    <select name="anticipo_medio" defaultValue={c?.anticipo_medio ?? ''}>
+                      <option value="">Igual al medio de pago</option>
+                      {MEDIOS_PAGO_COMERCIAL.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Medio del saldo
+                    <select name="saldo_medio" defaultValue={c?.saldo_medio ?? ''}>
+                      <option value="">Igual al medio de pago</option>
+                      {MEDIOS_PAGO_COMERCIAL.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Carta de crédito: plazo
+                    <select name="lc_plazo" defaultValue={c?.lc_plazo ?? ''}>
+                      <option value="">Solo con carta de crédito</option>
+                      {LC_PLAZO.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label>Carta de crédito: días
+                    <input name="lc_dias" inputMode="numeric" defaultValue={c?.lc_dias != null ? String(c.lc_dias) : ''} placeholder="Con «A días»" autoComplete="off" />
+                  </label>
+                  <label>Banco emisor
+                    <input name="lc_banco_emisor" maxLength={120} defaultValue={c?.lc_banco_emisor ?? ''} placeholder="Solo con carta de crédito" autoComplete="off" />
+                  </label>
+                  <label>Banco confirmador
+                    <input name="lc_banco_confirmador" maxLength={120} defaultValue={c?.lc_banco_confirmador ?? ''} placeholder="Opcional" autoComplete="off" />
+                  </label>
+                  <label>Abrir la carta hasta el
+                    <input name="lc_apertura_hasta" type="date" defaultValue={c?.lc_apertura_hasta ?? ''} />
+                  </label>
+                  <label>Cómo recibe los documentos
+                    <select name="documentos_modo" defaultValue={c?.documentos_modo ?? ''}>
+                      <option value="">Sin indicar</option>
+                      {DOCUMENTOS_MODO.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                    </select>
                   </label>
                   <label>Medio de pago<Req />
                     <select name="medio_pago" required defaultValue={c?.medio_pago ?? 'transferencia'}>

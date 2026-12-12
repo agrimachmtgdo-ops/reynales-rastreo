@@ -1,8 +1,8 @@
 import { documentoConNumero } from '@/lib/paises';
 import { nandina } from '@/componentes/HojaFicha';
 import { formatoFecha } from '@/lib/pedidos';
-import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
-import { codigoCotizacion, validezCortada } from '@/lib/cotizaciones';
+import { condicionesPago, nombreMedio, nombreSeguro } from '@/lib/comercial';
+import { codigoCotizacion, sumarDiasHabiles, validezCortada } from '@/lib/cotizaciones';
 import { fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas, type cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
 import { cantidadSacos, cargaCorta, documentosEntrega, esReglaMaritima, lugarCompleto, recogeElComprador, textoEmbarquesParciales, textoLugarCarga, textoRiesgo, textoSeguro, textoTolerancia } from '@/lib/incoterms';
 
@@ -40,6 +40,10 @@ export interface ContenidoProforma {
   son: string;
   entrega: FilaDatos[];
   pago: FilaDatos[];
+  /** F5 · Las condiciones de pago en una sola frase (contrato y WhatsApp usan la misma). */
+  pagoTexto: string;
+  /** Validez en palabras («Hasta el 16/12/2026», con «(fin del plazo de despacho)» si quedó cortada). */
+  validez: string;
   /** Datos para el pago por transferencia (null si el medio no es transferencia o falta el banco). */
   banco: FilaDatos[] | null;
   firma: { nombre: string; cargo: string };
@@ -72,7 +76,8 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
   const anexoDe = codigo ? `${codigo}${c.version > 1 ? ` v${c.version}` : ''}` : null;
   const moneda = c.moneda === 'USD' ? 'USD' : 'Bs';
   const total = Math.round(datos.total * 100) / 100;
-  const pago = textoPago({ ...c, maritima: esReglaMaritima(c.incoterm) });
+  // F5 · Texto único de pago (el mismo del formulario, el contrato y WhatsApp).
+  const pago = condicionesPago(c, { total, moneda: c.moneda, maritima: esReglaMaritima(c.incoterm) });
   const lugar = lugarCompleto(c.lugar);
   const maritima = esReglaMaritima(c.incoterm);
   const destino = ['CFR', 'CIF'].includes(c.incoterm.toUpperCase());
@@ -103,8 +108,14 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
   const plazo = c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`;
   // O3 · Si el fin del plazo de despacho cortó la validez, se dice así (no «N días hábiles»).
   const cortada = validezCortada(c);
+  // F5 · En el borrador también se muestra la fecha real: la de hoy más los días hábiles, sin pasar el fin del despacho.
+  const venceBorrador = c.vence_el ? null : (() => {
+    const v = sumarDiasHabiles(new Date(hoy).toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' }), Number(c.validez_dias), new Set(datos.feriados ?? []));
+    return c.despacho_hasta && c.despacho_hasta.slice(0, 10) < v ? c.despacho_hasta.slice(0, 10) : v;
+  })();
+  const cortadaBorrador = !!venceBorrador && !!c.despacho_hasta && venceBorrador === c.despacho_hasta.slice(0, 10);
   const validez = c.vence_el ? `Hasta el ${formatoFecha(c.vence_el)}${cortada ? ' (fin del plazo de despacho)' : ''}`
-    : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'} desde su emisión`;
+    : `Hasta el ${formatoFecha(venceBorrador!)}${cortadaBorrador ? ' (fin del plazo de despacho)' : ''}, si se emite hoy`;
 
   // Pares de datos cortos en una fila; los textos largos ocupan la fila entera (como la referencia 143/26).
   const pares = (datos: Dato[]): FilaDatos[] => {
@@ -128,8 +139,10 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
     [{ titulo: 'Documentos', texto: documentosEntrega(e.documentos_entrega, c.incoterm) }],
   ];
   const pagoFilas: FilaDatos[] = [
-    [{ titulo: 'Términos de pago', texto: `${pago.principal}${pago.detalle ? ` · ${pago.detalle}` : ''}` }, { titulo: 'Medio de pago', texto: nombreMedio(c.medio_pago) }],
-    [{ titulo: 'Validez de la oferta', texto: validez }],
+    // F5 · Anticipo y saldo en filas separadas; los demás términos, en una sola fila «Términos de pago».
+    // La validez (fecha real) ya va en la banda de datos clave: no se repite aquí, para que la proforma siga en una hoja.
+    ...pago.partes.map((x) => [{ titulo: x.titulo, texto: x.texto }] as FilaDatos),
+    ...(c.medio_pago === 'otro' ? [[{ titulo: 'Medio de pago', texto: nombreMedio(c.medio_pago) }] as FilaDatos] : []),
     ...(c.recargo_pct_semana != null && recogeElComprador(c.incoterm)
       ? [[{ titulo: 'Retraso en el recojo', texto: `Recargo de ${cifra(Number(c.recargo_pct_semana), 1)} % del valor por semana de retraso del comprador, hasta un máximo de ${cifra(Number(c.recargo_tope_pct ?? 0), 1)} %.` }] as FilaDatos]
       : []),
@@ -150,7 +163,7 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
     clave: [
       { titulo: 'Fecha de emisión', valor: fechaEmision(emision), detalle: [e.ciudad || e.lugar_emision, e.pais].filter(Boolean).join(', ') || null },
       { titulo: 'Incoterms® 2020', valor: `${c.incoterm} ${c.lugar?.nombre ?? ''}`.trim(), detalle: maritima ? `Embarque en ${puerto || '—'}` : null },
-      { titulo: 'Oferta válida hasta', valor: c.vence_el ? formatoFecha(c.vence_el) : `${c.validez_dias} ${c.validez_dias === 1 ? 'día hábil' : 'días hábiles'}`, detalle: cortada ? 'Fin del plazo de despacho' : `Despacho ${plazoCorto(c.despacho_desde, c.despacho_hasta)}` },
+      { titulo: 'Oferta válida hasta', valor: formatoFecha(c.vence_el ?? venceBorrador!), detalle: cortada || cortadaBorrador ? 'Fin del plazo de despacho' : `Despacho ${plazoCorto(c.despacho_desde, c.despacho_hasta)}` },
       { titulo: 'Total a pagar', valor: `${moneda} ${cifra(total)}`, detalle: `${cifra(datos.toneladas)} TM${textoSacos}`, destacado: true },
     ],
     partes: [
@@ -181,6 +194,8 @@ export function contenidoProforma(datos: DatosProforma, hoy: string = new Date()
     son: `${montoEnLetras(total, c.moneda)}.`,
     entrega,
     pago: pagoFilas,
+    pagoTexto: pago.texto,
+    validez,
     banco,
     firma: { nombre: e.firmante ?? e.titular ?? '', cargo: (e.cargo ?? '').toUpperCase() },
     pie: [
@@ -213,7 +228,7 @@ export function textoEntregaMensaje(p: Pick<ContenidoProforma, 'entrega'>): stri
  * Incoterm y lugar, puerto de embarque (reglas marítimas) y plazo de despacho. El total y la validez van
  * en el saludo del mensaje («… por USD 1.000,00, válida hasta el …»). Une el texto de entrega de D3.
  */
-export function detalleMensajeProforma(p: Pick<ContenidoProforma, 'filas' | 'entrega' | 'totalToneladas'>): string[] {
+export function detalleMensajeProforma(p: Pick<ContenidoProforma, 'filas' | 'entrega' | 'totalToneladas'> & Partial<Pick<ContenidoProforma, 'pagoTexto'>>): string[] {
   const lineas: string[] = [];
   if (p.filas.length === 1) {
     lineas.push(`Producto: ${p.filas[0]!.nombre}, ${p.filas[0]!.toneladas} TM`);
@@ -227,5 +242,7 @@ export function detalleMensajeProforma(p: Pick<ContenidoProforma, 'filas' | 'ent
     const d = datos.find((x) => x.titulo === titulo);
     if (d?.texto && d.texto !== '—') lineas.push(`${titulo}: ${d.texto.replace(/\.$/, '')}`);
   }
+  // F5 · El pago con el mismo texto de la proforma.
+  if (p.pagoTexto) lineas.push(`Pago: ${p.pagoTexto.replace(/\.$/, '')}`);
   return lineas;
 }

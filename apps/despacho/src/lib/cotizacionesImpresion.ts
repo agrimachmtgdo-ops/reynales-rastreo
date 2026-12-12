@@ -78,11 +78,13 @@ export async function cargarCotizacionImpresa(id: string) {
   const leer = (conPuerto: boolean) => supabase.from('cotizaciones')
     .select(conPuerto ? `${base}, puerto:ubicaciones!cotizaciones_puerto_embarque_id_fkey(nombre, ciudad, pais, tipo), carga:ubicaciones!cotizaciones_lugar_carga_id_fkey(nombre, ciudad, pais, tipo)` : base)
     .eq('id', id).maybeSingle();
-  const [{ data }, lineas, { data: exportadorActual }] = await Promise.all([
+  const [{ data }, lineas, { data: exportadorActual }, { data: feriados }] = await Promise.all([
     // I1 e I6 · Sin las migraciones del puerto de embarque y del lugar de carga, se lee como antes.
     leer(true).then((r) => (r.error ? leer(false) : r)),
     cargarLineasCotizacion(supabase, id),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
+    // F5 · Para la fecha real de validez del borrador (días hábiles sin feriados).
+    supabase.from('feriados').select('fecha').gte('fecha', new Date(Date.now() - 86400000).toISOString().slice(0, 10)),
   ]);
   const c = data as CotizacionImpresa | null;
   if (!c) return null;
@@ -91,6 +93,7 @@ export async function cargarCotizacionImpresa(id: string) {
     lineas,
     total: lineas.reduce((s, l) => s + l.subtotal, 0),
     toneladas: lineas.reduce((s, l) => s + l.toneladas, 0),
+    feriados: ((feriados ?? []) as { fecha: string }[]).map((f) => f.fecha),
     // Los datos congelados al emitir mandan; los campos que se agregaron después (ABA, documentos) salen de la configuración actual.
     exportador: { ...((exportadorActual ?? {}) as Record<string, string>), ...((c.exportador ?? {}) as Record<string, string>) },
   };
