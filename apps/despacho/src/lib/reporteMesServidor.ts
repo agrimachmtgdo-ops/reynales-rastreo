@@ -1,6 +1,6 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { cargarReporte, conFronteraRegistrada } from './reportesServidor';
+import { cargarReporte } from './reportesServidor';
 import { cargarCumplimiento } from './cumplimientoServidor';
 import { cargarMetas } from './metasServidor';
 import { consultarPermisos } from './permisosServidor';
@@ -44,7 +44,8 @@ export async function cargarDatosMes(mes: string): Promise<DatosMes> {
     cargarMetas(),
     consultarPermisos(supabase),
   ]);
-  const [filas, filasAnt] = await Promise.all([conFronteraRegistrada(rep.filas), conFronteraRegistrada(repAnt.filas)]);
+  // La frontera de cada camión ya viene de la base (paso registrado o etapas, R2a).
+  const [filas, filasAnt] = [rep.filas, repAnt.filas];
   return {
     mes, actual, previo, filas, filasAnt,
     envios: cum.datos?.envios ?? [], enviosAnt: cumAnt.datos?.envios ?? [],
@@ -81,13 +82,13 @@ export function indicadoresDelMes(d: DatosMes): FilaIndicador[] {
     conMeta('OTIF (a tiempo y completo)', c.pctOtif, ca.pctOtif, d.metas.otif_pct / 100, `${c.otif} de ${c.conOtif} envíos del programa`),
     conMeta('Envíos a tiempo', c.pctATiempo, ca.pctATiempo, null, `${c.aTiempo} de ${c.medidos} envíos medidos`),
     conMeta('Envíos completos', c.pctCompleto, ca.pctCompleto, null, `${c.completos} de ${c.conPeso} con peso`),
-    conMeta('Puntualidad de las entregas', div(r.aTiempo, r.conCompromiso), div(ra.aTiempo, ra.conCompromiso), d.metas.puntualidad_pct / 100, `${r.aTiempo} de ${r.conCompromiso} con fecha comprometida`),
-    conMeta('Expedientes completos', div(r.docsCompletos, r.entregas), div(ra.docsCompletos, ra.entregas), d.metas.expedientes_pct / 100, `${r.docsCompletos} de ${r.entregas} entregas`),
+    conMeta('Llegada contra lo estimado al salir', div(r.aTiempo, r.conEstimada), div(ra.aTiempo, ra.conEstimada), d.metas.puntualidad_pct / 100, `${r.aTiempo} de ${r.conEstimada} con llegada estimada`),
+    conMeta('Expedientes completos', div(r.docsCompletos, r.entregas), div(ra.docsCompletos, ra.entregas), d.metas.expedientes_pct / 100, `${r.docsCompletos} de ${r.entregas} entregas, con lo que exige cada cliente`),
     conMeta('Señal GPS en ruta', cam.pctSenal, cama.pctSenal, d.metas.senal_pct / 100, `${cam.camiones} camiones de fábrica`),
     valor('Entregas', String(r.entregas), String(ra.entregas), 'misiones entregadas', cambioNum(r.entregas, ra.entregas)),
-    valor('Toneladas entregadas', `${formatoTn(r.toneladas)} TN`, `${formatoTn(ra.toneladas)} TN`, 'pesadas en fábrica', cambioNum(r.toneladas, ra.toneladas)),
+    valor('Toneladas despachadas', `${formatoTn(r.toneladas)} TN`, `${formatoTn(ra.toneladas)} TN`, 'de las misiones entregadas, pesadas en fábrica', cambioNum(r.toneladas, ra.toneladas)),
     valor('Tiempo de viaje (mediana)', formatoHoras(r.viajeMediana), formatoHoras(ra.viajeMediana), 'de la salida a la entrega'),
-    valor('Espera en frontera (mediana)', formatoHoras(r.fronteraMediana), formatoHoras(ra.fronteraMediana), 'de la llegada al cruce'),
+    valor('Espera en frontera (mediana)', formatoHoras(r.fronteraMediana), formatoHoras(ra.fronteraMediana), 'de la llegada al cruce, por camión'),
     valor('Entregas con incidencias', `${r.conIncidencias} de ${r.entregas}`, `${ra.conIncidencias} de ${ra.entregas}`, 'alertas o emergencias en el viaje'),
   ];
 }

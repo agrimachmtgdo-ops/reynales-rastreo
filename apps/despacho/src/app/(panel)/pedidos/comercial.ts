@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerNumero } from '@/lib/numeros';
-import { esTipoDocumento, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
+import { DOCUMENTOS_MODO, esTipoDocumento, SALDO_DESDE, SALDO_VENCE, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
 /** Flujo comercial V0 · condiciones y documentos del pedido (solo administrador y comercial del cliente). */
@@ -32,14 +32,54 @@ export async function guardarCondiciones(pedido: string, _: Resultado | null, f:
   if (!TERMINOS_PAGO.some((t) => t.id === terminos)) return { ok: false, mensaje: 'Elija los términos de pago.', campo: 'terminos_pago', errorCampo: 'Dato obligatorio.' };
   if (!MEDIOS_PAGO_COMERCIAL.some((m) => m.id === medio)) return { ok: false, mensaje: 'Elija el medio de pago.', campo: 'medio_pago', errorCampo: 'Dato obligatorio.' };
   if (seguro && !SEGUROS.some((s) => s.id === seguro)) return { ok: false, mensaje: 'Elija quién paga el seguro.', campo: 'seguro' };
+  // F3 · Plazo y medio del anticipo: solo si se eligió «hasta cuándo» (vacío = como antes).
+  const antVence = texto(f, 'anticipo_vence');
+  const anticipo = antVence && terminos === 'anticipo_y_saldo'
+    ? {
+      anticipo_vence: antVence,
+      anticipo_plazo_dias: antVence === 'dias_desde' ? numero(texto(f, 'anticipo_plazo_dias')) : null,
+      anticipo_desde: antVence === 'dias_desde' ? texto(f, 'anticipo_desde') : null,
+      anticipo_fecha: antVence === 'fecha' ? texto(f, 'anticipo_fecha') : null,
+      anticipo_medio: texto(f, 'anticipo_medio'),
+      saldo_medio: texto(f, 'saldo_medio'),
+    }
+    : terminos === 'anticipo_y_saldo' ? {} : { anticipo_vence: null }; // otros términos: se vacía
+  // F1 · ¿Cuándo paga el saldo? Vacío = como antes (se lee por los días); si se elige, va a la base con sus datos.
+  const vence = texto(f, 'saldo_vence');
+  if (vence && !SALDO_VENCE.some((o) => o.id === vence)) return { ok: false, mensaje: 'Elija cuándo se paga el saldo.', campo: 'saldo_vence' };
+  const desde = texto(f, 'saldo_desde');
+  if (desde && !SALDO_DESDE.some((o) => o.id === desde)) return { ok: false, mensaje: 'Elija desde cuándo corren los días del saldo.', campo: 'saldo_desde' };
+  const conSaldo = terminos === 'anticipo_y_saldo' || terminos === 'credito';
+  const saldo = vence && conSaldo
+    ? {
+      saldo_vence: vence,
+      saldo_dias: vence === 'antes_embarque' ? 0 : vence === 'dias_desde' ? numero(texto(f, 'saldo_dias')) : null,
+      saldo_desde: vence === 'dias_desde' ? desde : null,
+      saldo_fecha: vence === 'fecha' ? texto(f, 'saldo_fecha') : null,
+    }
+    : { saldo_dias: numero(texto(f, 'saldo_dias')) };
+  // F2 · Cómo recibe el cliente los documentos (la base lo exige cuando se paga contra documentos).
+  const docs = texto(f, 'documentos_modo');
+  if (docs && !DOCUMENTOS_MODO.some((m) => m.id === docs)) return { ok: false, mensaje: 'Elija cómo recibe los documentos.', campo: 'documentos_modo' };
+  // F4 · Carta de crédito como forma de pago: sus datos (la base los exige); con otros términos se vacían.
+  const lc = terminos === 'carta_credito'
+    ? {
+      lc_plazo: texto(f, 'lc_plazo'), lc_dias: texto(f, 'lc_plazo') === 'dias' ? numero(texto(f, 'lc_dias')) : null,
+      lc_banco_emisor: texto(f, 'lc_banco_emisor'), lc_banco_confirmador: texto(f, 'lc_banco_confirmador'), lc_apertura_hasta: texto(f, 'lc_apertura_hasta'),
+    }
+    : { lc_plazo: null };
+  if (terminos === 'carta_credito' && !lc.lc_plazo) return { ok: false, mensaje: 'Elija si la carta de crédito es a la vista o a días.', campo: 'lc_plazo', errorCampo: 'Dato obligatorio.' };
   const datos = {
     precio_t: precio,
     moneda: texto(f, 'moneda') === 'BOB' ? 'BOB' : 'USD',
     tipo_cambio: numero(texto(f, 'tipo_cambio')),
     terminos_pago: terminos,
     anticipo_pct: numero(texto(f, 'anticipo_pct')),
-    saldo_dias: numero(texto(f, 'saldo_dias')),
-    medio_pago: medio,
+    ...anticipo,
+    ...saldo,
+    ...(docs ? { documentos_modo: docs } : {}),
+    ...lc,
+    medio_pago: terminos === 'carta_credito' ? 'carta_credito' : medio,
     seguro: seguro ?? 'comprador',
     tolerancia_pct: numero(texto(f, 'tolerancia_pct')),
     nota: texto(f, 'nota'),

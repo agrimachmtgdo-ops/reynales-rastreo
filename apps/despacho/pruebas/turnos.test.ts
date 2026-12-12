@@ -36,18 +36,21 @@ test('resumen sin anulados, mermas estimadas aparte', () => {
     { tipo: 'parada', kg: null, clase: null, minutos: 25, estimada: false, anulado_en: null },
     { tipo: 'parada', kg: null, clase: null, minutos: 15, estimada: false, anulado_en: null },
   ]);
-  assert.deepEqual(r, { soyaKg: 6000, aditivosKg: 500, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 38, mermaEstimadaKg: 12, paradaMin: 40, paradas: 2, eventos: 6, anulados: 1 });
+  assert.deepEqual(r, { soyaKg: 6000, aditivosKg: 500, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 38, mermaEstimadaKg: 12, descarteKg: 50, hisExtKg: 0, reprocesoKg: 0, paradaMin: 40, paradas: 2, eventos: 6, anulados: 1 });
 });
 
-test('turno olvidado: 2 horas después de su fin', () => {
+test('turno olvidado: pasado el plazo de registros (24 h por defecto) desde su fin', () => {
   const t = { estado: 'abierto' as const, fecha: '2027-01-05', turno: { nombre: 'Mañana', hora_inicio: '06:00:00', hora_fin: '14:00:00' } };
-  // Fin 14:00 La Paz = 18:00 UTC; +2 h = 20:00 UTC.
-  assert.equal(turnoOlvidado(t, new Date('2027-01-05T19:59:00Z')), false);
-  assert.equal(turnoOlvidado(t, new Date('2027-01-05T20:01:00Z')), true);
+  // Fin 14:00 La Paz = 18:00 UTC del 5; +24 h = 18:00 UTC del 6.
+  assert.equal(turnoOlvidado(t, new Date('2027-01-05T20:01:00Z')), false);
+  assert.equal(turnoOlvidado(t, new Date('2027-01-06T17:59:00Z')), false);
+  assert.equal(turnoOlvidado(t, new Date('2027-01-06T18:01:00Z')), true);
+  // Con plazo de 2 h (configuración) vuelve la regla anterior.
+  assert.equal(turnoOlvidado({ ...t, plazo_h: 2 }, new Date('2027-01-05T20:01:00Z')), true);
   const noche = { ...t, turno: { nombre: 'Noche', hora_inicio: '22:00:00', hora_fin: '06:00:00' } };
-  // Fin 06:00 del día siguiente = 10:00 UTC del 6; +2 h = 12:00 UTC.
-  assert.equal(turnoOlvidado(noche, new Date('2027-01-06T11:00:00Z')), false);
-  assert.equal(turnoOlvidado(noche, new Date('2027-01-06T12:30:00Z')), true);
+  // Fin 06:00 del día siguiente = 10:00 UTC del 6; +24 h = 10:00 UTC del 7.
+  assert.equal(turnoOlvidado(noche, new Date('2027-01-07T09:30:00Z')), false);
+  assert.equal(turnoOlvidado(noche, new Date('2027-01-07T10:30:00Z')), true);
   assert.equal(turnoOlvidado({ ...t, estado: 'cerrado' }, new Date('2027-01-09T00:00:00Z')), false);
 });
 
@@ -78,22 +81,28 @@ test('T0: coma seguida de 3 cifras es separador de miles en la lectura', () => {
   assert.deepEqual(lecturas.map((l) => l.lectura), [48210, 48.2, 1048.21]);
 });
 
-test('T0: aviso amarillo desde 15 min y vencido desde 2 h del fin; la reapertura da 2 h', () => {
+test('T0: aviso amarillo desde 15 min y vencido pasado el plazo (24 h) del fin; la reapertura da 2 h', () => {
   const noche = { estado: 'abierto' as const, fecha: '2026-12-03', turno: { nombre: 'Noche', hora_inicio: '22:00:00', hora_fin: '06:00:00' } };
   // Fin 06:00 del 4 en La Paz = 10:00 UTC.
   assert.equal(vencimientoTurno(noche, Date.parse('2026-12-04T10:10:00Z')).estado, 'en_hora');
   assert.equal(vencimientoTurno(noche, Date.parse('2026-12-04T10:20:00Z')).estado, 'por_cerrar');
-  const v = vencimientoTurno(noche, Date.parse('2026-12-04T12:15:00Z'));
+  assert.equal(vencimientoTurno(noche, Date.parse('2026-12-04T12:15:00Z')).estado, 'por_cerrar');
+  const v = vencimientoTurno(noche, Date.parse('2026-12-05T10:15:00Z'));
   assert.equal(v.estado, 'vencido');
-  assert.equal(v.pasadoMin, 135);
-  assert.equal(haceTexto(v.pasadoMin), 'hace 2 h 15 min');
+  assert.equal(v.pasadoMin, 24 * 60 + 15);
+  const v2 = vencimientoTurno({ ...noche, plazo_h: 2 }, Date.parse('2026-12-04T12:15:00Z'));
+  assert.equal(v2.estado, 'vencido');
+  assert.equal(haceTexto(v2.pasadoMin), 'hace 2 h 15 min');
   assert.equal(haceTexto(40), 'hace 40 min');
   assert.equal(finTexto(v.fin!, noche.fecha), '06:00 del viernes 4');
-  assert.equal(vencimientoTurno({ ...noche, reabierto_en: '2026-12-04T15:00:00Z' }, Date.parse('2026-12-04T16:00:00Z')).estado, 'en_hora');
-  assert.equal(turnoAdmiteEventos({ ...noche, cerrado_en: null }, Date.parse('2026-12-04T12:15:00Z')), false);
+  assert.equal(vencimientoTurno({ ...noche, plazo_h: 2, reabierto_en: '2026-12-04T15:00:00Z' }, Date.parse('2026-12-04T16:00:00Z')).estado, 'en_hora');
+  assert.equal(turnoAdmiteEventos({ ...noche, cerrado_en: null }, Date.parse('2026-12-04T12:15:00Z')), true);
+  assert.equal(turnoAdmiteEventos({ ...noche, cerrado_en: null }, Date.parse('2026-12-05T10:15:00Z')), false);
   assert.equal(turnoAdmiteEventos({ ...noche, estado: 'cerrado', cerrado_en: '2026-12-04T10:30:00Z' }, Date.parse('2026-12-04T11:30:00Z')), true);
-  // Cerrado tarde (vencido): no abre otra ventana de 2 horas.
-  assert.equal(turnoAdmiteEventos({ ...noche, estado: 'cerrado', cerrado_en: '2026-12-04T12:30:00Z' }, Date.parse('2026-12-04T13:00:00Z')), false);
+  // Cerrado: acepta 2 horas desde el cierre, siempre dentro del plazo desde el fin.
+  assert.equal(turnoAdmiteEventos({ ...noche, estado: 'cerrado', cerrado_en: '2026-12-04T12:30:00Z' }, Date.parse('2026-12-04T13:00:00Z')), true);
+  assert.equal(turnoAdmiteEventos({ ...noche, estado: 'cerrado', cerrado_en: '2026-12-04T10:30:00Z' }, Date.parse('2026-12-04T13:00:00Z')), false);
+  assert.equal(turnoAdmiteEventos({ ...noche, plazo_h: 2, estado: 'cerrado', cerrado_en: '2026-12-04T12:30:00Z' }, Date.parse('2026-12-04T13:00:00Z')), false);
 });
 
 test('T0: firmas con el día cuando no es el día del turno; sacos y big bags por separado', () => {
@@ -118,4 +127,55 @@ test('limpiarNumero: campo numérico del registro (celular o computadora)', () =
   assert.equal(limpiarNumero(',5', true), '0,5');
   assert.equal(limpiarNumero('8,', true), '8,');
   assert.equal(limpiarNumero('abc', true), '');
+});
+
+// Turnos v3: diferencia, merma %, estados de la lista y «Presentación · lote».
+import { diferenciaTurno, estadoLista, hisExtPct, limitesTurno, mermaPct, pctSigno, presentacionesTurno, turnoCorto } from '../src/lib/turnos.ts';
+
+const base = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, descarteKg: 0, hisExtKg: 0, reprocesoKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0 };
+
+test('diferencia = entró − (envasado + silo + mermas) en % de lo que entró', () => {
+  const d = diferenciaTurno({ ...base, soyaKg: 1000, envasadoKg: 970, mermaKg: 20 }, 3);
+  assert.equal(d.diferenciaPct, 1); assert.equal(d.fuera, false);
+  const f = diferenciaTurno({ ...base, soyaKg: 900, aditivosKg: 100, envasadoKg: 900, mermaEstimadaKg: 20 }, 3);
+  assert.equal(f.diferenciaPct, 8); assert.equal(f.fuera, true);
+  const s = diferenciaTurno({ ...base, soyaKg: 1000, envasadoKg: 600, transferidoKg: 380, mermaKg: 20 }, 3);
+  assert.equal(s.diferenciaPct, 0, 'lo pasado a silo cuenta como salida');
+  const n = diferenciaTurno({ ...base, envasadoKg: 500 }, 3);
+  assert.equal(n.diferenciaPct, null); assert.equal(n.fuera, true, 'sin materia prima se revisa');
+  assert.equal(diferenciaTurno({ ...base, soyaKg: 1000, envasadoKg: 1032 }, 3).fuera, true, '−3,2 % queda fuera de ±3 %');
+});
+
+test('M3: merma (pérdida) y HIS-EXT en % de lo que entró', () => {
+  assert.equal(mermaPct({ ...base, soyaKg: 77254, descarteKg: 2034 }), 2.6);
+  assert.equal(hisExtPct({ ...base, soyaKg: 77254, hisExtKg: 18369 }), 23.8);
+  assert.equal(mermaPct({ ...base, descarteKg: 10 }), null, 'sin entrada no hay %');
+});
+
+test('límites desde configuración, con respaldo', () => {
+  assert.deepEqual(limitesTurno([{ clave: 'turnos_tolerancia_pct', valor: 5 }]), { toleranciaPct: 5, paradaAmbarMin: 20, mermaAlertaPct: 10 });
+  assert.deepEqual(limitesTurno(null), { toleranciaPct: 3, paradaAmbarMin: 20, mermaAlertaPct: 10 });
+});
+
+test('estados de la lista', () => {
+  const turno = { nombre: 'Mañana', hora_inicio: '03:00:00', hora_fin: '11:00:00' };
+  const fin = Date.parse('2026-12-08T15:00:00Z'); // 11:00 La Paz
+  assert.equal(estadoLista({ estado: 'abierto', fecha: '2026-12-08', turno }, fin - 60_000), 'abierto');
+  assert.equal(estadoLista({ estado: 'abierto', fecha: '2026-12-08', turno }, fin + 60_000), 'vencido');
+  assert.equal(estadoLista({ estado: 'cerrado', fecha: '2026-12-08', turno, correccion_hasta: new Date(fin + 3_600_000).toISOString() }, fin), 'en_correccion');
+  assert.equal(estadoLista({ estado: 'cerrado', fecha: '2026-12-08', turno, correccion_hasta: new Date(fin - 1).toISOString() }, fin), 'por_aprobar');
+  assert.equal(estadoLista({ estado: 'aprobado', fecha: '2026-12-08', turno }, fin), 'aprobado');
+});
+
+test('«Presentación · lote» con el mismo formato', () => {
+  const p = presentacionesTurno([
+    { presentacion: 'saco_50', unidades: 120, kg: 6000, anulado_en: null, detalle: [{ codigo: 'SG-261208-01', producto: 'Soya en grano C-1' }] },
+    { presentacion: 'saco_50', unidades: 60, kg: 3000, anulado_en: null, detalle: [{ codigo: 'SG-261208-02', producto: 'Soya en grano C-2' }] },
+    { presentacion: 'granel', unidades: null, kg: 4150, anulado_en: null, detalle: [{ codigo: 'SG-261208-02' }] },
+    { presentacion: 'saco_50', unidades: 5, kg: 250, anulado_en: 'x', detalle: [{ codigo: 'ANULADO' }] },
+  ]);
+  assert.deepEqual(p.lineas, ['Saco 50 kg · 180', 'Granel · 4.150 kg']);
+  assert.deepEqual(p.lotes, ['SG-261208-01', 'SG-261208-02']);
+  assert.equal(pctSigno(-3.2), '−3,2 %'); assert.equal(pctSigno(0.8), '+0,8 %');
+  assert.equal(turnoCorto('Tarde - SG', '2026-12-07'), 'Tarde 7/12');
 });

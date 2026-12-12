@@ -2,8 +2,9 @@
 import dynamic from 'next/dynamic';
 import { CLAVE_MAPA_GOOGLE } from '@/lib/mapa-google';
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from 'react';
-import { activarRuta, aprobarRuta, borrarRuta, calcularRuta } from '@/app/(panel)/catalogos/rutas/acciones';
+import { activarRuta, aprobarRuta, borrarRuta, calcularRuta, fijarDiasTransito } from '@/app/(panel)/catalogos/rutas/acciones';
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario } from './errorCampo';
+import { useConfirmar } from './Confirmar';
 
 const MapaRutas = dynamic(() => import('./MapaRutas'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
 const MapaRutasGoogle = dynamic(() => import('./MapaRutasGoogle'), { ssr: false, loading: () => <p style={{ padding: 12 }}>Cargando mapa…</p> });
@@ -36,6 +37,8 @@ export interface RutaMapa {
   perfil: string;
   /** El trazado de Google venció sin renovarse (se muestra en línea recta). */
   trazado_vencido: boolean;
+  /** Días reales de viaje (null: sin anotar; undefined: la base aún no tiene el dato). */
+  dias_transito?: number | null;
 }
 
 export interface UbicacionRuta {
@@ -109,13 +112,13 @@ function FormularioCalcular({ ubicaciones, alCalcular }: { ubicaciones: Ubicacio
       <form ref={formulario} onSubmit={alEnviar} noValidate className="form-ruta">
         {estado && <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
         <div className="rejilla">
-          <label>Origen <span className="obligatorio" aria-hidden="true">*</span>
+          <label>Origen <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
             <select name="origen_id" required value={origen} onChange={(e) => setOrigen(e.target.value)}>
               <option value="">Elija…</option>
               {opciones([destino])}
             </select>
           </label>
-          <label>Destino <span className="obligatorio" aria-hidden="true">*</span>
+          <label>Destino <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
             <select name="destino_id" required value={destino} onChange={(e) => setDestino(e.target.value)}>
               <option value="">Elija…</option>
               {opciones([origen])}
@@ -141,7 +144,7 @@ function FormularioCalcular({ ubicaciones, alCalcular }: { ubicaciones: Ubicacio
           por ejemplo Cochabamba o Patacamaya.
         </p>
         <div className="rejilla">
-          <label>Nombre <span className="obligatorio" aria-hidden="true">*</span>
+          <label>Nombre <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
             <input name="nombre" required maxLength={100} value={nombre} onChange={(e) => { setNombre(e.target.value); setNombreEditado(true); }} placeholder="Fábrica → El Alto" />
           </label>
         </div>
@@ -194,8 +197,18 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
     iniciar(async () => setMensaje(await accion()));
   }
 
+  const { pedir, dialogo } = useConfirmar();
+  async function alternarRuta(r: RutaMapa) {
+    const nombre = `la ruta «${r.nombre}»`;
+    const ok = await pedir(r.activo
+      ? { titulo: `¿Desactivar ${nombre}?`, texto: 'Las misiones nuevas de este trayecto ya no la usarán para el avance ni para la alerta de desvío. Puede volver a activarla cuando quiera.', accion: 'Sí, desactivar' }
+      : { titulo: `¿Activar ${nombre}?`, texto: 'Volverá a estar disponible para las misiones de este trayecto.', accion: 'Sí, activar' });
+    if (ok.ok) ejecutar(() => activarRuta(r.id, !r.activo));
+  }
+
   return (
     <div className="panel-rutas">
+      {dialogo}
       <div className="lista-rutas">
         {puedeEditar && <FormularioCalcular ubicaciones={ubicaciones} alCalcular={(ids) => { setMensaje(null); setSeleccion(ids[0] ?? null); }} />}
         {mensaje && <div role="status" className={mensaje.ok ? 'mensaje-ok' : 'mensaje-error'}>{mensaje.mensaje}</div>}
@@ -221,8 +234,24 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
                         <span className={`etiqueta ruta-${r.estado}`}>{ETIQUETA_ESTADO[r.estado]}</span>
                         {!r.activo && <span className="etiqueta">Desactivada</span>}
                         {r.nombre !== `${r.origen} → ${r.destino}` && <strong>{r.nombre}</strong>}
-                        <span className="ruta-datos"><b>{km(r.distancia_km)}</b> · {duracionTexto(r.duracion_min)} de manejo</span>
+                        <span className="ruta-datos"><b>{km(r.distancia_km)}</b> · {duracionTexto(r.duracion_min)} de manejo
+                          {r.dias_transito != null && <> · <b>{r.dias_transito} {r.dias_transito === 1 ? 'día' : 'días'}</b> de viaje</>}</span>
                       </button>
+                      {r.dias_transito !== undefined && r.estado === 'aprobada' && r.activo && (puedeEditar ? (
+                        <form className="dias-viaje-ruta" onSubmit={(e) => {
+                          e.preventDefault();
+                          const n = Number(new FormData(e.currentTarget).get('dias'));
+                          ejecutar(() => fijarDiasTransito(r.id, Number.isInteger(n) && n > 0 ? n : null));
+                        }}>
+                          <label htmlFor={`dias-${r.id}`}>Días reales de viaje</label>
+                          <input id={`dias-${r.id}`} name="dias" type="number" min={1} max={30} inputMode="numeric"
+                            defaultValue={r.dias_transito ?? ''} placeholder={String(Math.max(1, Math.ceil(r.duracion_min / 1440)))} />
+                          <button type="submit" className="enlace-boton" disabled={ocupado}>Guardar</button>
+                          {r.dias_transito == null && <span className="ayuda-campo">Sin anotar: el pedido usa {Math.max(1, Math.ceil(r.duracion_min / 1440))} (horas de Google).</span>}
+                        </form>
+                      ) : r.dias_transito == null && (
+                        <span className="ayuda-campo">Días de viaje sin anotar (se estiman con Google).</span>
+                      ))}
                       <span className="ruta-pie">
                         {r.estado === 'aprobada' && r.aprobada_en ? `Aprobada el ${fecha(r.aprobada_en)}${r.aprobada_por ? ` por ${r.aprobada_por}` : ''}` : `Calculada el ${fecha(r.creado_en)}`}
                         {r.puntos_paso.length > 0 && ` · pasa por ${r.puntos_paso.map((id) => ubicaciones.find((u) => u.id === id)?.nombre ?? '¿?').join(', ')}`}
@@ -238,7 +267,7 @@ export default function PanelRutas({ rutas, ubicaciones, puedeEditar }: { rutas:
                           {r.estado === 'borrador' ? (
                             <button type="button" className="enlace-boton" disabled={ocupado} onClick={() => ejecutar(() => borrarRuta(r.id))}>Borrar</button>
                           ) : (
-                            <button type="button" className="enlace-boton" disabled={ocupado} onClick={() => ejecutar(() => activarRuta(r.id, !r.activo))}>
+                            <button type="button" className="enlace-boton" disabled={ocupado} onClick={() => void alternarRuta(r)}>
                               {r.activo ? 'Desactivar' : 'Activar'}
                             </button>
                           )}

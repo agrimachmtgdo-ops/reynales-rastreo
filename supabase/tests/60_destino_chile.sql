@@ -28,8 +28,12 @@ values ('Paso fronterizo Tambo Quemado', 'Tambo Quemado', 'BO', 'frontera', -18.
 select pg_temp.verificar((select pais from public.clientes where id = :'cli_cl') = 'CL', 'se puede registrar un cliente de Chile');
 select pg_temp.verificar((select pais from public.ubicaciones where id = :'arica') = 'CL', 'se puede registrar un destino en Chile');
 select pg_temp.verificar(
-  pg_temp.error_de($$insert into public.clientes (razon_social, pais) values ('X', 'AR')$$) is not null,
-  'un país no previsto sigue rechazado');
+  pg_temp.error_de($$insert into public.ubicaciones (nombre, ciudad, pais, tipo, lat, lon, radio_m) values ('X', 'X', 'AR', 'destino', -20, -64, 1000)$$) is not null,
+  'un destino en un país no previsto sigue rechazado');
+-- Desde 20270802000100 el cliente puede ser de cualquier país (código de 2 letras).
+select pg_temp.verificar(
+  pg_temp.error_de($$insert into public.clientes (razon_social, pais) values ('X', 'ar')$$) is not null,
+  'un código de país mal escrito sigue rechazado');
 
 -- ---------- DEX obligatorio al salir de fábrica hacia Chile ----------
 select t.id as t1, c.id as c1, v.id as v1

@@ -72,7 +72,13 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     // Ventana de recepción (entrega 6): solo viene si la base ya tiene las columnas.
     // Dirección (V1b, para la proforma): solo viene si la base ya tiene la columna.
     ...(f.has('direccion') ? { direccion: texto(f, 'direccion') } : {}),
+    // Ficha con ciudad (2026-12-12): solo viene si la base ya tiene la columna.
+    ...(f.has('ciudad') ? { ciudad: texto(f, 'ciudad') } : {}),
     ...(f.has('ventana_desde') ? { ventana_desde: texto(f, 'ventana_desde'), ventana_hasta: texto(f, 'ventana_hasta') } : {}),
+    // Días de recepción (Nuevo pedido · paso 3): solo vienen si la base ya tiene la columna.
+    ...(f.has('dias_recepcion_enviado')
+      ? { dias_recepcion: [...new Set(f.getAll('dias_recepcion').map(Number))].filter((d) => Number.isInteger(d) && d >= 1 && d <= 7).sort() }
+      : {}),
   }),
   transportistas: (f) => ({
     razon_social: texto(f, 'razon_social'),
@@ -162,6 +168,7 @@ function mensajeError(error: { code?: string; message: string }): string {
   if (error.code === '23514' && error.message.includes('partida_arancelaria')) return 'La partida arancelaria solo lleva números y puntos, por ejemplo 1101.00.00.';
   if (error.code === '23514' && error.message.startsWith('Teléfono no válido')) return error.message;
   if (error.code === '23514' && error.message.includes('clientes_ventana_valida')) return 'La ventana de recepción lleva las dos horas y la de inicio debe ser antes que la de cierre.';
+  if (error.code === '23514' && error.message.includes('clientes_dias_recepcion_validos')) return 'Marque al menos un día en que el cliente recibe.';
   if (error.code === '23514') return 'Algún dato no tiene el formato correcto (revise placa, coordenadas o radio).';
   if (error.code === '42501') return 'Su usuario no tiene permiso para modificar catálogos.';
   return `No se pudo guardar: ${error.message}`;
@@ -222,11 +229,13 @@ export async function actualizarRegistro(tabla: Tabla, id: string, _: Resultado 
 }
 
 /** Activa o desactiva un chofer, una ubicación o un producto (no se borran, para conservar el historial). */
-export async function alternarActivo(tabla: 'conductores' | 'ubicaciones' | 'productos', id: string, activo: boolean) {
+export async function alternarActivo(tabla: 'conductores' | 'ubicaciones' | 'productos', id: string, activo: boolean): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from(tabla).update({ activo }).eq('id', id);
-  if (error) throw new Error(`No se pudo ${activo ? 'activar' : 'desactivar'}: ${mensajeError(error)}`);
+  // Se devuelve el mensaje (no se lanza): en producción Next oculta el texto de los errores lanzados.
+  if (error) return { ok: false, mensaje: `No se pudo ${activo ? 'activar' : 'desactivar'}: ${mensajeError(error)}` };
   revalidatePath('/catalogos');
+  return { ok: true, mensaje: activo ? 'Activado.' : 'Desactivado.' };
 }
 
 /**
@@ -253,11 +262,12 @@ export async function registrarOperador(_: Resultado | null, f: FormData): Promi
 }
 
 /** ADMINISTRADOR: activa o desactiva un operador (no se borra, para conservar el historial). */
-export async function alternarOperador(id: string, activo: boolean) {
+export async function alternarOperador(id: string, activo: boolean): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from('operadores_transbordo').update({ activo }).eq('id', id);
-  if (error) throw new Error(`No se pudo ${activo ? 'activar' : 'desactivar'} el operador: ${error.message}`);
+  if (error) return { ok: false, mensaje: `No se pudo ${activo ? 'activar' : 'desactivar'} el operador: ${mensajeError(error)}` };
   revalidatePath('/catalogos');
+  return { ok: true, mensaje: activo ? 'Operador activado.' : 'Operador desactivado.' };
 }
 
 /** Documentos que exige un cliente: «exige», «no_requerido» o vacío (regla general). Solo se guardan los cambios. */
@@ -295,11 +305,12 @@ export async function guardarRequisitoGeneral(_: Resultado | null, f: FormData):
 }
 
 /** ADMINISTRADOR: activa o desactiva una regla general. */
-export async function alternarRequisitoGeneral(documento: string, alcance: string, pais: string | null, activo: boolean) {
+export async function alternarRequisitoGeneral(documento: string, alcance: string, pais: string | null, activo: boolean): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_requisito_general', { p_documento: documento, p_alcance: alcance, p_pais: pais, p_activo: activo });
-  if (error) throw new Error(`No se pudo cambiar la regla: ${error.message}`);
+  if (error) return { ok: false, mensaje: `No se pudo cambiar la regla: ${mensajeError(error)}` };
   revalidatePath('/catalogos');
+  return { ok: true, mensaje: activo ? 'Regla activada.' : 'Regla desactivada.' };
 }
 
 // Solo se abren enlaces de Google Maps (evita que el servidor visite direcciones arbitrarias).

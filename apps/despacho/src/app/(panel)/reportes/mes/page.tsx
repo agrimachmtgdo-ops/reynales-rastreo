@@ -10,6 +10,7 @@ import BotonImprimir from '@/componentes/BotonImprimir';
 import SelectorMes from '@/componentes/SelectorMes';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { esMateriaPrima } from '@/lib/recepciones';
 import { leerFiltros, pct1, textoMinutos, tiempos, toneladas, totales } from '@/lib/recepcionesReportes';
 import { cargarMetasRecepcion, cargarRecepciones } from '@/lib/recepcionesReportesServidor';
 
@@ -38,7 +39,7 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
     const [a, b, { metas }] = await Promise.all([
       cargarRecepciones(supabase, f), cargarRecepciones(supabase, f, { desde: d.previo.desde, hasta: d.previo.hasta }), cargarMetasRecepcion(supabase),
     ]);
-    const soya = (rs: typeof a.filas) => rs.filter((r) => r.tipo === 'soya');
+    const soya = (rs: typeof a.filas) => rs.filter((r) => esMateriaPrima(r.tipo));
     return { t: totales(soya(a.filas)), ta: totales(soya(b.filas)), ti: tiempos(a.filas), tia: tiempos(b.filas), metas, error: a.error ?? b.error };
   })() : null;
 
@@ -132,11 +133,11 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
             <Encabezado id="entregas" />
             {toneladasCliente.length === 0 ? <p className="ayuda">No hay misiones entregadas en el mes.</p> : (
               <div className="tabla-desplazable"><table>
-                <thead><tr><th>Cliente</th><th className="numero">Entregas</th><th className="numero">Toneladas</th><th className="numero">Puntualidad</th><th className="numero">Viaje (mediana)</th></tr></thead>
+                <thead><tr><th>Cliente</th><th className="numero">Entregas</th><th className="numero">Toneladas</th><th className="numero">Llegada contra lo estimado</th><th className="numero">Viaje (mediana)</th></tr></thead>
                 <tbody>{toneladasCliente.map((g) => (
                   <tr key={g.clave}>
                     <td><strong>{g.nombre}</strong></td><td className="numero">{g.entregas}</td><td className="numero">{formatoTn(g.toneladas)}</td>
-                    <td className="numero">{g.conCompromiso ? formatoPct(g.aTiempo / g.conCompromiso) : '—'}</td><td className="numero">{formatoHoras(g.duracionMediana)}</td>
+                    <td className="numero">{g.conEstimada ? formatoPct(g.aTiempo / g.conEstimada) : '—'}</td><td className="numero">{formatoHoras(g.duracionMediana)}</td>
                   </tr>
                 ))}</tbody>
               </table></div>
@@ -147,10 +148,10 @@ export default async function PaginaReporteMes({ searchParams }: { searchParams:
             <section id="transportistas" className="tarjeta reporte-mes">
               <Encabezado id="transportistas" />
               <div className="tabla-desplazable"><table>
-                <thead><tr><th>Transportista</th><th className="numero">Viajes</th><th className="numero">Toneladas</th><th className="numero">Viaje (mediana)</th><th className="numero">Señal GPS</th><th className="numero">Con incidencias</th></tr></thead>
+                <thead><tr><th>Transportista</th><th className="numero">Viajes</th><th className="numero">TN desde fábrica</th><th className="numero">TN desde transbordo</th><th className="numero">Viaje (mediana)</th><th className="numero">Señal GPS</th><th className="numero">Con incidencias</th></tr></thead>
                 <tbody>{transportistas.map((t) => (
                   <tr key={t.id}>
-                    <td><strong>{t.nombre}</strong></td><td className="numero">{t.viajes}</td><td className="numero">{formatoTn(t.toneladas)}</td>
+                    <td><strong>{t.nombre}</strong></td><td className="numero">{t.viajes}</td><td className="numero">{formatoTn(t.toneladas)}</td><td className="numero">{t.toneladasTransbordo ? formatoTn(t.toneladasTransbordo) : '—'}</td>
                     <td className="numero">{formatoHoras(t.duracionMediana)}</td><td className="numero">{formatoPct(t.pctSenal)}</td><td className="numero">{t.conIncidencias}</td>
                   </tr>
                 ))}</tbody>

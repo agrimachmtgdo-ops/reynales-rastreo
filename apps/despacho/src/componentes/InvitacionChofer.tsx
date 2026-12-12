@@ -2,7 +2,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import QRCode from 'qrcode';
+import { useConfirmar } from './Confirmar';
 import { enlaceWhatsApp, formatoHora } from '@/lib/tipos';
+import { useEmpresa } from '@/componentes/EmpresaContexto';
 
 interface Props {
   nombreChofer: string;
@@ -22,6 +24,7 @@ const enlaceQr = (codigo: string) => QRCode.toDataURL(`reynaleschofer://activar?
  * y prepara el mensaje de WhatsApp para el chofer.
  */
 export default function InvitacionChofer({ nombreChofer, telefonoChofer, codigoMision, generar, vigente, sinWhatsapp }: Props) {
+  const empresa = useEmpresa();
   const [codigo, setCodigo] = useState<string | null>(vigente?.codigo ?? null);
   const [vence, setVence] = useState<string | null>(vigente?.vence_en ?? null);
   const [activadaEn, setActivadaEn] = useState<string | null>(vigente?.usado_en ?? null);
@@ -33,8 +36,9 @@ export default function InvitacionChofer({ nombreChofer, telefonoChofer, codigoM
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
 
+  const { pedir, dialogo } = useConfirmar();
   async function crear() {
-    if (codigo && !confirmarReemplazo()) return;
+    if (codigo && !(await confirmarReemplazo())) return;
     setCargando(true);
     setError(null);
     const r = await generar();
@@ -50,12 +54,11 @@ export default function InvitacionChofer({ nombreChofer, telefonoChofer, codigoM
     setQr(await enlaceQr(r.codigo));
   }
 
-  function confirmarReemplazo() {
-    return window.confirm(
-      activadaEn
-        ? 'El chofer ya activó el viaje en su teléfono. Un código nuevo solo sirve si cambió de teléfono. ¿Continuar?'
-        : 'Se anulará el código anterior. ¿Continuar?',
-    );
+  async function confirmarReemplazo() {
+    const r = await pedir(activadaEn
+      ? { titulo: '¿Crear un código nuevo?', texto: 'El chofer ya activó el viaje en su teléfono. Un código nuevo solo sirve si cambió de teléfono; el anterior deja de funcionar.', accion: 'Sí, crear código nuevo' }
+      : { titulo: '¿Crear un código nuevo?', texto: 'Se anulará el código anterior y habrá que enviar el nuevo al chofer.', accion: 'Sí, crear código nuevo' });
+    return r.ok;
   }
 
   // Página pública de instalación del propio panel (/instalar): botón de descarga, pasos y ayuda.
@@ -63,7 +66,7 @@ export default function InvitacionChofer({ nombreChofer, telefonoChofer, codigoM
   useEffect(() => setEnlaceApp(`${window.location.origin}/instalar`), []);
   const mensaje = codigo
     ? [
-        `Hola ${nombreChofer}, le saluda despacho de Industrias Reynales.`,
+        `Hola ${nombreChofer}, le saluda despacho de ${empresa.nombre_corto}.`,
         `Para la misión ${codigoMision}:`,
         enlaceApp
           ? `1) Instale la app de rastreo desde esta página (botón verde «Descargar la app»): ${enlaceApp}`
@@ -90,6 +93,7 @@ export default function InvitacionChofer({ nombreChofer, telefonoChofer, codigoM
 
   return (
     <div>
+      {dialogo}
       {error && <div className="mensaje-error">{error}</div>}
       {!codigo && (
         <button type="button" className="boton dorado" onClick={crear} disabled={cargando}>

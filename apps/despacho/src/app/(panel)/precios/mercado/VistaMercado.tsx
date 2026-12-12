@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import AvisoMercado from '@/componentes/AvisoMercado';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import SelectorProductoMercado from '@/componentes/SelectorProductoMercado';
 import {
   barrasSemanas, comparacionDeSugerencia, detalleComparacion, filasMarcas, ordenIncoterm, parrafos, SEMANAS_GRAFICO, SUBPARTIDA_HARINA,
-  TEXTO_CONFIANZA, TEXTO_EXCLUSION, TEXTO_TENDENCIA, textoPct, tituloComparacion,
+  TEXTO_CONFIANZA, TEXTO_EXCLUSION, TEXTO_TENDENCIA, textoCrudos, textoPct, tituloComparacion,
   type AnalisisMercado, type ComparacionMercado, type EstadoMercado, type ResumenMercado,
 } from '@/lib/mercado';
+import { lineaBolivia, lineaSeccion, nombrePaisSunat, textoCosto } from '@/lib/mercado';
 import { clavePrecio } from '@/lib/precios';
 import { formatoFecha } from '@/lib/pedidos';
 import PestanasPrecios from '../PestanasPrecios';
@@ -135,20 +137,15 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
   );
   const nombreSub = subpartidas.find((s) => s.subpartida === sub)?.nombre ?? sub;
   const ultimaLectura = estado?.ultima_lectura_ok ? formatoFecha(estado.ultima_lectura_ok) : null;
+  const crudos = textoCrudos(estado?.crudos ?? null);
 
   return (
     <div className="pagina-pedidos pagina-precios pagina-mercado">
       {cabecera}
 
       <div className="mer-filtros">
-        <nav className="segmento-estado" aria-label="Producto">
-          {subpartidas.map((s) => (
-            <Link key={s.subpartida} href={enlace({ sub: s.subpartida === SUBPARTIDA_HARINA ? null : s.subpartida })}
-              className={s.subpartida === sub ? 'activo' : undefined} aria-current={s.subpartida === sub ? 'page' : undefined}>
-              {s.subpartida === SUBPARTIDA_HARINA ? s.nombre : `${s.nombre} (referencia)`}
-            </Link>
-          ))}
-        </nav>
+        <SelectorProductoMercado actual={sub} conservar={{ semanas: sp.semanas, analisis: sp.analisis }}
+          productos={subpartidas.map((s) => ({ subpartida: s.subpartida, nombre: s.subpartida === SUBPARTIDA_HARINA ? s.nombre : `${s.nombre} (referencia)` }))} />
         <nav className="segmento-estado" aria-label="Semanas del gráfico">
           {SEMANAS_GRAFICO.map((n) => (
             <Link key={n} href={enlace({ semanas: n === 8 ? null : String(n) })} className={n === semanas ? 'activo' : undefined}>{n} semanas</Link>
@@ -158,6 +155,11 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
           <span className="mer-punto" aria-hidden="true" />
           Datos SUNAT hasta el {formatoFecha(resumen.hasta)}{ultimaLectura ? ` · leídos el ${ultimaLectura}` : ''} · próxima lectura mar {proximoMartes(hoy)}
         </p>
+        {crudos && (
+          <p className={`mer-crudos${crudos.aviso ? ' mer-crudos-aviso' : ''}`} title="Archivos semanales de la SUNAT guardados tal como los publica Aduanet. La SUNAT solo deja unas 8 semanas publicadas.">
+            <b>{crudos.cifra}</b> semanas SUNAT aseguradas{crudos.detalle ? ` · ${crudos.detalle}` : ''}
+          </p>
+        )}
       </div>
       {v2 && (
         <p className="ayuda">
@@ -193,7 +195,7 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
       ) : (
         <p className="ayuda">{sub === SUBPARTIDA_HARINA
           ? 'No hay precios de lista vigentes de Harina Integral para comparar. Cárguelos en Lista de precios.'
-          : `${nombreSub} es referencia de materia prima: no se compara con nuestra lista.`}</p>
+          : `${nombreSub}: solo datos de la SUNAT (referencia); no se compara con nuestra lista.`}</p>
       )}
 
       {v2 && lectura && (lectura.a.length > 0 || lectura.b) && (
@@ -208,7 +210,7 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
             </div>
             <div>
               <h3>(b) Mismo campo de la SUNAT</h3>
-              {!lectura.b ? <p className="ayuda">Sin declaraciones de Reynales en la ventana.</p> : (
+              {!lectura.b ? <p className="ayuda">Sin ventas propias declaradas en la ventana.</p> : (
                 <p>
                   Nuestros clientes declararon {t(lectura.b.toneladas_reynales)} t en {lectura.b.declaraciones_reynales} declaraciones:
                   FOB {t(lectura.b.fob_reynales)} frente a {t(lectura.b.fob_competencia)} (<b>{textoPct(lectura.b.fob_diferencia_pct)}</b>) y
@@ -227,8 +229,8 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
               <div>
                 <h2>{v2 ? 'Puesto en frontera (FOB SUNAT) por semana' : 'FOB de mercado por semana'}</h2>
                 <p className="ayuda">{v2
-                  ? `Promedio ponderado por toneladas de la competencia: solo entregas en Desaguadero, sin Reynales, sin marcas del propio importador ni atípicos. Las últimas ${resumen.ventanaSemanas} semanas son la ventana de comparación.`
-                  : `Promedio ponderado por toneladas, sin Reynales. Las últimas ${resumen.ventanaSemanas} semanas son la ventana de comparación.`}</p>
+                  ? `Promedio ponderado por toneladas de la competencia: solo entregas en Desaguadero, sin nuestras ventas, sin marcas del propio importador ni atípicos. Las últimas ${resumen.ventanaSemanas} semanas son la ventana de comparación.`
+                  : `Promedio ponderado por toneladas, sin nuestras ventas. Las últimas ${resumen.ventanaSemanas} semanas son la ventana de comparación.`}</p>
               </div>
               <div className="mer-leyenda" aria-hidden="true">
                 <span><i className="mer-ley-ventana" />Ventana</span>
@@ -262,7 +264,7 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
                 Ventana ({ddmm(resumen.ventana_desde)}–{ddmm(resumen.hasta)}): {t(ventana?.toneladas)} t · FOB {t(ventana?.fob_t)}{ventana?.fob_mediana != null ? ` (mediana ${t(ventana.fob_mediana)})` : ''} · CIF {t(ventana?.cif_t)}{ventana?.cif_mediana != null ? ` (mediana ${t(ventana.cif_mediana)})` : ''}
                 {tendencia && tendencia.sugerida !== 'sin_datos' && ` · última semana ${t(tendencia.fob_ultima)} frente a ${t(tendencia.fob_anteriores)} (${textoPct(tendencia.cambio_pct)})`}
               </span>
-              {ventana?.propia_toneladas ? <strong>Reynales aparte: {t(ventana.propia_toneladas)} t a FOB {t(ventana.propia_fob_t)}{ventana.propia_cif_t != null ? ` · CIF ${t(ventana.propia_cif_t)}` : ''}</strong> : null}
+              {ventana?.propia_toneladas ? <strong>Nuestras ventas aparte: {t(ventana.propia_toneladas)} t a FOB {t(ventana.propia_fob_t)}{ventana.propia_cif_t != null ? ` · CIF ${t(ventana.propia_cif_t)}` : ''}</strong> : null}
               {!v2 && <span className="mer-gris">{resumen.dudosos.series + resumen.dudosos.items} declaraciones dudosas (fuera de USD 150–1.500 por t)</span>}
             </p>
             {v2 && exclusiones.length > 0 && (
@@ -326,7 +328,7 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
             <p className="ayuda">Todavía no hay análisis. La IA lo redacta cada martes a las 19:00, después de la lectura de la SUNAT.</p>
           ) : (
             <>
-              <p className="mer-meta">Semana al {ddmm(analisis.semana_hasta)} · redactado el {fechaHora(analisis.actualizado_en)}{analisis.modelo ? ' · Claude' : ''}{analisis.version < 2 && v2 ? ' · versión anterior (promedio con Lima y Arequipa)' : ''}</p>
+              <p className="mer-meta">Semana al {ddmm(analisis.semana_hasta)} · redactado el {fechaHora(analisis.actualizado_en)}{analisis.modelo ? ' · Claude' : ''}{textoCosto(analisis.costo_usd, analisis.costo_completo) ? ` · costo estimado ${textoCosto(analisis.costo_usd, analisis.costo_completo)}` : ''}{analisis.version < 2 && v2 ? ' · versión anterior (promedio con Lima y Arequipa)' : ''}</p>
               {(analisis.estado === 'prueba' || analisis.estado === 'reemplazado') && (
                 <p className="ayuda">{analisis.estado === 'prueba' ? 'Análisis de prueba: no se muestra como el de la semana.' : 'Este análisis fue reemplazado por una versión corregida.'}{' '}
                   {vigentes[0] && vigentes[0].id !== analisis.id && <Link href={enlace({ analisis: null })} scroll={false}>Ver el vigente</Link>}</p>
@@ -397,6 +399,36 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
                           <span className="mer-gris">{edita ? 'Abre la lista de precios para cargar el nuevo precio.' : 'Abre la lista de precios para enviar su propuesta.'}</span>
                         </p>
                       )}
+                    </div>
+                  )}
+
+                  {(analisis.productos?.length ?? 0) > 0 && (
+                    <div className="mer-bloque mer-productos">
+                      <h3>Por producto (todas las aduanas del Perú)</h3>
+                      <p className="ayuda">
+                        {analisis.productos![0]?.desde && analisis.productos![0]?.hasta
+                          ? `Del ${ddmm(analisis.productos![0].desde)} al ${ddmm(analisis.productos![0].hasta)}, 4 semanas, todas las aduanas. `
+                          : 'Últimas 4 semanas, todas las aduanas. '}
+                        La soya de arriba es solo Desaguadero y usa 8 semanas; las dos ventanas terminan el mismo día. Los precios de comparación no cuentan nuestras propias ventas.
+                      </p>
+                      {analisis.productos!.map((p) => (
+                        <details key={p.subpartida} className="mer-producto">
+                          <summary><b>{p.producto}</b>{p.planta ? <small> · {p.planta}</small> : null}<span>{lineaSeccion(p)}</span></summary>
+                          {p.comentario && <p>{p.comentario}</p>}
+                          {p.comentario_bolivia && <p><b>Bolivia:</b> {p.comentario_bolivia}</p>}
+                          {lineaBolivia(p) && <p className="mer-gris">{lineaBolivia(p)}</p>}
+                          {p.comentario_punto && <p><b>Punto de comparación{p.punto_comparacion ? ` (${p.punto_comparacion.nombre})` : ''}:</b> {p.comentario_punto}</p>}
+                          {p.oportunidad && <p><b>Para mirar:</b> {p.oportunidad}</p>}
+                          {p.toneladas > 0 && (
+                            <p className="mer-gris">
+                              {p.declaraciones} declaraciones · CIF {t(p.cif_t)} USD/t
+                              {p.toneladas_anterior != null ? ` · antes ${t(p.toneladas_anterior)} t` : ''}
+                              {p.importadores.length > 0 ? ` · importadores: ${p.importadores.map((i) => `${i.nombre} (${t(i.toneladas)} t${i.es_cliente ? ', cliente nuestro' : ''})`).join(', ')}` : ''}
+                              {p.origenes.length > 0 ? ` · orígenes: ${p.origenes.map((o) => `${nombrePaisSunat(o.pais)} ${t(o.participacion_pct)} %`).join(', ')}` : ''}
+                            </p>
+                          )}
+                        </details>
+                      ))}
                     </div>
                   )}
 

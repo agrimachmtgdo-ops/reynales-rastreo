@@ -85,7 +85,7 @@ export default function CargaCamion({
                 <td data-etiqueta="Cantidad">{cantidadLote(l)}</td>
                 {puedeEditar && (
                   <td>
-                    <FormularioAccion accion={quitarLote.bind(null, l.id, misionId)} boton="Quitar" claseBoton="boton boton-chico secundario">
+                    <FormularioAccion accion={quitarLote.bind(null, l.id, misionId)} boton="Quitar" claseBoton="boton boton-chico secundario" confirmar={{ titulo: `¿Quitar el lote ${l.lote} de este camión?`, texto: 'El lote deja de figurar en la carga del camión y en sus documentos. Puede volver a agregarlo después.', accion: 'Sí, quitar' }}>
                       <></>
                     </FormularioAccion>
                   </td>

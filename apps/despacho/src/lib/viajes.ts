@@ -11,6 +11,10 @@ export interface ViajeCosto {
   destino: string;
   tramo: number;
   ultimo_tramo: number;
+  /** R3a (LOG-R7): origen y destino del tramo del camión y la distancia de su ruta aprobada. */
+  tramo_origen?: string | null;
+  tramo_destino?: string | null;
+  distancia_km?: number | null;
   transportista_id: string;
   transportista: string;
   placa: string | null;
@@ -45,7 +49,7 @@ export function leerViajes(valor: unknown): ViajeCosto[] {
     const v = x as ViajeCosto;
     return {
       ...v, tramo: Number(v.tramo ?? 1), ultimo_tramo: Number(v.ultimo_tramo ?? 1),
-      toneladas: n(v.toneladas), tarifa: n(v.tarifa), ajuste: n(v.ajuste), costo_bs: n(v.costo_bs), costo_usd: n(v.costo_usd),
+      toneladas: n(v.toneladas), distancia_km: n(v.distancia_km), tarifa: n(v.tarifa), ajuste: n(v.ajuste), costo_bs: n(v.costo_bs), costo_usd: n(v.costo_usd),
       ajuste_moneda: v.ajuste_moneda ?? 'BOB', origen_tarifa: v.origen_tarifa ?? null,
     };
   });

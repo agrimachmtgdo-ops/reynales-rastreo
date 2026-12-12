@@ -57,18 +57,21 @@ export default function AvisosTareas({ usuario }: { usuario: string }) {
   if (tareas.length === 0) return null;
   const t = tareas[0]!;
   const otras = tareas.length - 1;
+  // Revisión 12-dic-2026: botón compacto en la cabecera (antes, una franja en cada página).
   return (
-    <div className="wa-aviso-global tar-aviso" role="status">
-      <span className="wa-aviso-punto" aria-hidden="true" />
-      <span>
-        <strong>Ahora, {horaLaPaz(t.vence_en)}:</strong> {t.titulo}
-        {otras > 0 && ` · y ${otras} más`}
-      </span>
-      {!ruta.startsWith('/comercial/tareas') && <Link href={`/comercial/tareas?t=${t.id}`}>Abrir</Link>}
-      <button type="button" className="boton-texto tar-aviso-boton" disabled={pendiente}
+    <>
+      {ruta.startsWith('/comercial/tareas') ? (
+        <span className="aviso-chip aviso-chip-oro">Tarea {horaLaPaz(t.vence_en)}: {t.titulo}{otras > 0 && ` · y ${otras} más`}</span>
+      ) : (
+        <Link className="aviso-chip aviso-chip-oro" href={`/comercial/tareas?t=${t.id}`}
+          aria-label={`Tarea de las ${horaLaPaz(t.vence_en)}: ${t.titulo}${otras > 0 ? `, y ${otras} más` : ''}.`}>
+          Tarea {horaLaPaz(t.vence_en)}{tareas.length > 1 && <span className="aviso-chip-n">{tareas.length}</span>}
+        </Link>
+      )}
+      <button type="button" className="aviso-chip aviso-chip-texto" disabled={pendiente} aria-label={`Posponer 1 hora la tarea «${t.titulo}»`}
         onClick={() => iniciar(async () => { await posponerDesdeAviso(t.id); await leer(); })}>
         Posponer 1 h
       </button>
-    </div>
+    </>
   );
 }

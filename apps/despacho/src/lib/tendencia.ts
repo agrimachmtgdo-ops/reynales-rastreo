@@ -3,7 +3,7 @@
  * Agrupa por mes (hora de Bolivia) lo que ya calculan Operación (reporte_entregas)
  * y Cumplimiento (reporte_cumplimiento). No necesita datos nuevos.
  */
-import { hoyBolivia, mediana, resumir, tiempos, type FilaReporte } from './reportes';
+import { fronteraPorCamion, hoyBolivia, mediana, resumir, type FilaReporte } from './reportes';
 import { resumirCumplimiento, type EnvioCumplimiento } from './cumplimiento';
 
 export const MES_VALIDO = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -44,7 +44,8 @@ export interface MesTendencia {
   corto: string;
   entregas: number;
   toneladas: number;
-  conCompromiso: number;
+  /** Misiones con llegada estimada al salir y las que llegaron dentro (R2a). */
+  conEstimada: number;
   aTiempo: number;
   puntualidad: number | null;
   conOtif: number;
@@ -56,7 +57,7 @@ export interface MesTendencia {
 }
 
 /**
- * Una fila por mes. Entregas, toneladas, puntualidad y tiempos: por mes de entrega.
+ * Una fila por mes. Entregas, toneladas, llegada contra lo estimado y tiempos: por mes de entrega.
  * OTIF: por mes de la fecha comprometida del envío (como en Cumplimiento).
  */
 export function tendenciaMensual(filas: FilaReporte[], envios: EnvioCumplimiento[], meses: string[]): MesTendencia[] {
@@ -64,11 +65,11 @@ export function tendenciaMensual(filas: FilaReporte[], envios: EnvioCumplimiento
     const delMes = filas.filter((f) => mesDe(f.entrega) === mes);
     const r = resumir(delMes);
     const c = resumirCumplimiento(envios.filter((e) => e.comprometida.slice(0, 7) === mes));
-    const fronteras = delMes.map((f) => tiempos(f).frontera).filter((h): h is number => h !== null);
+    const fronteras = fronteraPorCamion(delMes);
     return {
       mes, nombre: nombreMes(mes), corto: nombreMes(mes, true),
       entregas: r.entregas, toneladas: r.toneladas,
-      conCompromiso: r.conCompromiso, aTiempo: r.aTiempo, puntualidad: r.conCompromiso ? r.aTiempo / r.conCompromiso : null,
+      conEstimada: r.conEstimada, aTiempo: r.aTiempo, puntualidad: r.conEstimada ? r.aTiempo / r.conEstimada : null,
       conOtif: c.conOtif, otif: c.otif, pctOtif: c.pctOtif,
       viajeMediana: r.viajeMediana, fronteraMediana: mediana(fronteras), conFrontera: fronteras.length,
     };

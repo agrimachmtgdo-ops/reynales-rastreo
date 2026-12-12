@@ -82,3 +82,31 @@ export function compararFilas(modo: 'espera' | 'llegada') {
     return llegada(b) - llegada(a);
   };
 }
+
+/**
+ * Bandeja v3 · una sola escala de espera (documento «Reglas del negocio y de pantallas», WhatsApp – Bandeja):
+ * hasta 15 min sin color, de 15 min a 1 h ámbar, más de 1 h rojo. La usan la lista, las cifras y los avisos.
+ * A la hora sin respuesta del dueño, la conversación queda «Sin dueño».
+ */
+export const ESPERA_AMBAR_MIN = 15;
+export const SIN_DUENO_MIN = 60;
+export type ColorEspera = 'ninguno' | 'ambar' | 'rojo';
+export function colorEspera(minutos: number | null | undefined): ColorEspera {
+  if (minutos == null || !Number.isFinite(minutos)) return 'ninguno';
+  return minutos >= SIN_DUENO_MIN ? 'rojo' : minutos >= ESPERA_AMBAR_MIN ? 'ambar' : 'ninguno';
+}
+
+/** Chat de prueba: unido a un cliente cuyo nombre empieza con «PRUEBA» (p. ej. «PRUEBA WhatsApp (no usar)»). */
+export const esChatPrueba = (nombreCliente: string | null | undefined) => /^\s*prueba\b/i.test(nombreCliente ?? '');
+
+/**
+ * Dueño que muestra cada fila: «Tuya», el nombre o «Sin dueño».
+ * Sin dueño = nadie asignado, o el dueño no respondió en 1 h (minutos laborales). Una pausada (llegó con el local cerrado) no.
+ */
+export function esSinDueno(f: { asignado_a: string | null; minutos: number; pausada: boolean }): boolean {
+  if (f.pausada) return false;
+  return !f.asignado_a || f.minutos >= SIN_DUENO_MIN;
+}
+
+/** «480.9 del sábado» → minutos enteros: nunca se muestran decimales de minuto. */
+export const minutosEnteros = (n: number) => Math.max(0, Math.round(n));

@@ -112,17 +112,17 @@ export default async function PaginaMateriaPrima() {
                 ) : (
                   <FormularioAccion accion={registrarLoteApertura} boton="Registrar apertura" claseBoton="boton secundario" clase="rp-apertura"
                     confirmar="¿Registrar este lote de apertura? Entra liberado con los kilos anotados.">
-                    <label>Producto <span className="obligatorio" aria-hidden="true">*</span>
+                    <label>Producto <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                       <select name="producto_id" required defaultValue="">
                         <option value="" disabled>Elija…</option>
                         {productosApertura.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.tipo_material === 'aditivo' ? ' (aditivo)' : ''}</option>)}
                       </select></label>
-                    <label>Silo o almacén <span className="obligatorio" aria-hidden="true">*</span>
+                    <label>Silo o almacén <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                       <select name="silo_id" required defaultValue="">
                         <option value="" disabled>Elija…</option>
                         {silos.map((s) => <option key={s.id} value={s.id}>{s.codigo}{s.nombre ? ` · ${s.nombre}` : ''}</option>)}
                       </select></label>
-                    <label>Kilos contados <span className="obligatorio" aria-hidden="true">*</span>
+                    <label>Kilos contados <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                       <input name="kg" required inputMode="decimal" placeholder="Ej. 120.000" /></label>
                     <label>Fecha del conteo<input type="date" name="fecha" defaultValue={hoyBolivia()} /></label>
                     <label>Observaciones<textarea name="observaciones" rows={2} maxLength={300} placeholder="Ej. conteo físico del 1 de diciembre" /></label>

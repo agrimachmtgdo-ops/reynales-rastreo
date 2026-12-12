@@ -2,7 +2,8 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { libroXlsx } from '@/lib/xlsx';
 import { hoyBolivia } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
-import { SELECT_RECEPCION, estadoRecepcion, type Recepcion } from '@/lib/recepciones';
+import { SELECT_RECEPCION, estadoRecepcion, placaTexto, type Recepcion } from '@/lib/recepciones';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,14 +21,14 @@ export async function GET(peticion: Request) {
   const filas = (data ?? []) as unknown as Recepcion[];
   const libro = libroXlsx([{
     nombre: 'Recepciones',
-    titulo: ['Industrias Reynales · Recepciones de soya y aditivos', `Desde ${desde.split('-').reverse().join('/')} · kg y %`],
+    titulo: [`${(await empresaPublica()).nombre_corto} · Recepciones de soya y aditivos`, `Desde ${desde.split('-').reverse().join('/')} · kg y %`],
     encabezado: ['Fecha', 'Tipo', 'Producto', 'Lote', 'Proveedor', 'Código', 'Zona', 'Placa', 'Guía', 'Ticket entrada', 'Ticket salida', 'Salida', 'Bruto', 'Tara', 'Neto físico', 'Humedad', 'Impurezas',
       'Dañado', 'Inmaduro', 'Partido', 'Dañado por calor', 'Otros colores', 'Enfermedades', 'Olor', 'Insectos vivos',
       'Desc. humedad %', 'Desc. impurezas %', 'Grado', 'Descuento comercial', 'Peso líquido', 'Decisión', 'Motivo de la decisión',
       'Silo', 'Saldo del lote', 'Estado', 'Motivo de anulación'],
     anchos: [14, 9, 26, 13, 26, 10, 14, 11, 11, 12, 12, 14, 10, 10, 12, 10, 10, 9, 9, 9, 10, 10, 11, 9, 9, 12, 12, 8, 14, 12, 14, 28, 9, 12, 10, 28],
     filas: filas.map((r) => [
-      formatoHora(r.fecha), r.tipo === 'aditivo' ? 'Aditivo' : 'Soya', r.producto?.nombre, r.lote?.codigo, r.proveedor?.nombre, r.proveedor?.codigo, r.proveedor?.zona, r.placa, r.guia,
+      formatoHora(r.fecha), r.tipo === 'aditivo' ? 'Aditivo' : 'Soya', r.producto?.nombre, r.lote?.codigo, r.proveedor?.nombre, r.proveedor?.codigo, r.proveedor?.zona, placaTexto(r.placa), r.guia,
       r.ticket_entrada ?? null, r.ticket_salida ?? null, r.salida_en ? formatoHora(r.salida_en) : null,
       Number(r.bruto_kg), r.tara_kg == null ? null : Number(r.tara_kg), r.anulada_en ? 0 : r.neto_kg == null ? null : Number(r.neto_kg), Number(r.humedad_pct), r.impurezas_pct == null ? null : Number(r.impurezas_pct),
       r.danado_pct == null ? null : Number(r.danado_pct),

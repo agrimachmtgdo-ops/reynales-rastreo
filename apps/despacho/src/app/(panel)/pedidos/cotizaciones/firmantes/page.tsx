@@ -4,11 +4,12 @@ import PadFirma from '@/componentes/PadFirma';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 import { guardarFirmante, guardarImagenFirma, guardarPinFirmante, guardarReglasContrato, quitarPinFirmante } from '../acciones';
 
 export const dynamic = 'force-dynamic';
 
-interface Firmante { id: string; rol: 'titular' | 'suplente'; usuario_id: string; nombre: string; cargo: string; activo: boolean; tiene_firma: boolean; tiene_pin: boolean }
+interface Firmante { id: string; rol: 'titular' | 'suplente'; usuario_id: string; nombre: string; cargo: string; activo: boolean; tiene_firma: boolean; tiene_pin: boolean; pin_seis?: boolean }
 interface Reglas { firma_automatica: boolean; recordatorio_horas: number; original_papel: boolean }
 
 const ROLES = [
@@ -16,24 +17,25 @@ const ROLES = [
   { rol: 'suplente' as const, titulo: 'Suplente', ayuda: 'Firma cuando el titular no está. Debe tener poder vigente para firmar contratos.' },
 ];
 
-/** W5a · Firmantes de Reynales (titular y suplente), su firma y su PIN, y las reglas de firma del contrato. */
+/** W5a · Firmantes de la empresa (titular y suplente), su firma y su PIN, y las reglas de firma del contrato. */
 export default async function PaginaFirmantes() {
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: lista, error }, { data: reglas }, { data: usuario }, { data: exp }] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('firmantes_empresa').select('id, rol, usuario_id, nombre, cargo, activo, tiene_firma, tiene_pin'),
+    // E13: «*» trae pin_seis cuando la migración está aplicada (la tabla no guarda secretos).
+    supabase.from('firmantes_empresa').select('*'),
     supabase.from('contrato_reglas').select('firma_automatica, recordatorio_horas, original_papel').maybeSingle(),
     supabase.auth.getUser(),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
   ]);
   if (error) {
-    return <section className="tarjeta"><h1>Firmantes de Reynales</h1><div className="mensaje-error">Falta aplicar en Supabase la migración del contrato (W5a).</div></section>;
+    return <section className="tarjeta"><h1>Firmantes de <NombreEmpresa /></h1><div className="mensaje-error">Falta aplicar en Supabase la migración del contrato (W5a).</div></section>;
   }
   const admin = permisos.esAdmin;
   const firmantes = (lista ?? []) as Firmante[];
   const yo = usuario?.user?.id ?? null;
   if (!admin && !permisos.autorizaPrecios && !firmantes.some((f) => f.usuario_id === yo)) {
-    return <section className="tarjeta"><h1>Firmantes de Reynales</h1><p>Solo el administrador, gerencia y los firmantes ven esta página.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
+    return <section className="tarjeta"><h1>Firmantes de <NombreEmpresa /></h1><p>Solo el administrador, gerencia y los firmantes ven esta página.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
   }
   const { data: usuarios } = admin
     ? await supabase.from('usuarios').select('id, nombre, perfiles').eq('activo', true).order('nombre')
@@ -54,7 +56,7 @@ export default async function PaginaFirmantes() {
       <div className="cabecera-pagina">
         <div>
           <p className="migas"><Link href="/pedidos">Pedidos</Link> › <Link href="/pedidos/cotizaciones">Cotizaciones</Link> › <Link href="/pedidos/cotizaciones/configuracion">Configuración</Link></p>
-          <h1>Firmantes de Reynales</h1>
+          <h1>Firmantes de <NombreEmpresa /></h1>
           <p className="ayuda">Quién firma los contratos en nombre de la empresa. Solo el administrador define quiénes son; cada firmante pone su propio PIN.</p>
         </div>
       </div>
@@ -68,8 +70,8 @@ export default async function PaginaFirmantes() {
             <section key={rol} className="tarjeta tarjeta-firmante">
               <div className="cabecera-comercial">
                 <h2>{titulo}</h2>
-                <span className={`etiqueta ${f?.activo && f.tiene_firma && f.tiene_pin ? 'contrato-firmado' : 'contrato-espera'}`}>
-                  {!f ? 'Sin cargar' : !f.activo ? 'Inactivo' : f.tiene_firma && f.tiene_pin ? 'Listo para firmar' : `Falta ${[!f.tiene_firma && 'la firma', !f.tiene_pin && 'el PIN'].filter(Boolean).join(' y ')}`}
+                <span className={`etiqueta ${f?.activo && f.tiene_firma && f.tiene_pin && f.pin_seis !== false ? 'contrato-firmado' : 'contrato-espera'}`}>
+                  {!f ? 'Sin cargar' : !f.activo ? 'Inactivo' : f.tiene_firma && f.tiene_pin && f.pin_seis === false ? 'Falta cambiar el PIN a 6 números' : f.tiene_firma && f.tiene_pin ? 'Listo para firmar' : `Falta ${[!f.tiene_firma && 'la firma', !f.tiene_pin && 'el PIN'].filter(Boolean).join(' y ')}`}
                 </span>
               </div>
               <p className="ayuda">{ayuda}</p>
@@ -114,11 +116,11 @@ export default async function PaginaFirmantes() {
                   <h3>Mi PIN</h3>
                   <FormularioAccion accion={guardarPinFirmante} boton={f.tiene_pin ? 'Cambiar PIN' : 'Guardar PIN'}>
                     <div className="rejilla rejilla-3">
-                      {f.tiene_pin && <label>PIN actual<Req /><input name="actual" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="off" /></label>}
-                      <label>PIN nuevo<Req /><input name="nuevo" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="off" /></label>
-                      <label>Repetir<Req /><input name="repetir" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="off" /></label>
+                      {f.tiene_pin && <label>PIN actual<Req /><input name="actual" type="password" inputMode="numeric" pattern="[0-9]{4}|[0-9]{6}" maxLength={6} required autoComplete="off" /></label>}
+                      <label>PIN nuevo<Req /><input name="nuevo" type="password" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required autoComplete="off" /></label>
+                      <label>Repetir<Req /><input name="repetir" type="password" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required autoComplete="off" /></label>
                     </div>
-                    <span className="ayuda-campo">4 números, que solo usted conozca. No use 1234 ni números repetidos.</span>
+                    <span className="ayuda-campo">6 números, que solo usted conozca. No use 123456 ni números repetidos.{f.tiene_pin && f.pin_seis === false ? ' Su PIN actual es de 4 números: escríbalo como «PIN actual» y ponga uno de 6.' : ''} Tras 3 errores se bloquea 15 minutos; si se repite, 1 hora y después 24 horas.</span>
                   </FormularioAccion>
                 </div>
               )}
@@ -137,7 +139,7 @@ export default async function PaginaFirmantes() {
         <FormularioAccion accion={guardarReglasContrato} boton="Guardar reglas">
           <fieldset disabled={!admin}>
             <label className="opcion-radio"><input type="checkbox" name="firma_automatica" value="si" defaultChecked={r.firma_automatica} />
-              <span><strong>Firma automática de Reynales</strong> · si todas las líneas de la proforma aprobada están a precio de lista o mayor, el contrato sale firmado por el titular sin PIN. Si alguna está bajo la lista (o el producto no tiene precio de lista), firma el titular o el suplente con su PIN.</span></label>
+              <span><strong>Firma automática de <NombreEmpresa /></strong> · si todas las líneas de la proforma aprobada están a precio de lista o mayor, el contrato sale firmado por el titular sin PIN. Si alguna está bajo la lista (o el producto no tiene precio de lista), firma el titular o el suplente con su PIN.</span></label>
             <label className="opcion-radio"><input type="checkbox" name="original_papel" value="si" defaultChecked={r.original_papel} />
               <span><strong>Original en papel con el primer camión</strong> · pedirá que el original firmado viaje con la carga (se usa desde la entrega W5c).</span></label>
             <p className="ayuda">Recordatorio al cliente que no firmó: {r.recordatorio_horas} h (llega con la firma desde el celular). Exigir contrato y anticipo para generar el pedido: en <Link href="/pedidos/cotizaciones/configuracion">Configuración</Link>.</p>

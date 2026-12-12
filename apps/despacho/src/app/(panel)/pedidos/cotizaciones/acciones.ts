@@ -9,7 +9,10 @@ import { leerNumero } from '@/lib/numeros';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { Descuento } from '@/lib/cotizaciones';
 import { asegurarProformaPdf } from '@/lib/pdf/proformaServidor';
+import { cargarCotizacionImpresa } from '@/lib/cotizacionesImpresion';
+import { contenidoProforma, detalleMensajeProforma } from '@/lib/proformaContenido';
 import { asegurarContrato, contratoVigente, guardarPdfContrato } from '@/lib/pdf/contratoServidor';
+import { empresaPublica } from '@/lib/empresa';
 
 /** Flujo comercial V1a · acciones de las cotizaciones (= proformas) y de la configuración comercial. */
 
@@ -24,7 +27,7 @@ const numero = (v: string | null): number | null => {
 };
 function amable(m: string): string {
   if (m.includes('Could not find') || m.includes('does not exist')) return 'Falta aplicar en Supabase la migración de cotizaciones.';
-  return m.replace(/^BAJO_PISO:\s*/, '');
+  return m.replace(/^(BAJO_PISO|SIN_TC|PUERTO_EMBARQUE|LUGAR_CARGA):\s*/, '');
 }
 /** W4a · copia fija del PDF al quedar emitida; si falla, la ficha ofrece «Generar PDF» y la emisión sigue valiendo. */
 async function pdfAlEmitir(id: string): Promise<string> {
@@ -40,6 +43,20 @@ export interface DatosCotizacion {
   cliente_id: string; contacto: string | null; incoterm: string; lugar_id: string;
   despacho_desde: string | null; despacho_hasta: string; moneda: 'USD' | 'BOB';
   terminos_pago: string; anticipo_pct: number | null; saldo_dias: number | null; medio_pago: string; seguro: string;
+  /** O2 · Desde cuándo corren los días. F1: guardar_cotizacion lo guarda junto con saldo_vence. */
+  saldo_desde?: string | null;
+  /** F3 · Plazo del anticipo (antes_despacho, dias_desde en días hábiles, fecha) y medio de cada parte. */
+  anticipo_vence?: string | null; anticipo_plazo_dias?: number | null; anticipo_desde?: string | null; anticipo_fecha?: string | null;
+  anticipo_medio?: string | null; saldo_medio?: string | null;
+  /** F1 · Cuándo se paga el saldo (antes_embarque, dias_desde, contra_documentos, fecha) y la fecha fija. */
+  saldo_vence?: string | null;
+  saldo_fecha?: string | null;
+  /** F2 · Cómo recibe el cliente los documentos (copias_electronicas, originales_banco, originales_courier). */
+  documentos_modo?: string | null;
+  /** F4 · Carta de crédito: a_la_vista | dias, días, bancos y fecha límite para abrirla (la clave lc_plazo activa la revisión). */
+  lc_plazo?: string | null; lc_dias?: number | null; lc_banco_emisor?: string | null; lc_banco_confirmador?: string | null; lc_apertura_hasta?: string | null;
+  /** F7 · Responsable y canal del seguimiento (la clave seguimiento_canal activa la revisión). F8 · contacto elegido de la lista. */
+  seguimiento_responsable?: string | null; seguimiento_canal?: string | null; contacto_id?: string | null;
   recargo_pct_semana: number | null; recargo_tope_pct: number | null; validez_dias: number | null;
   proximo_seguimiento: string | null; nota_interna: string | null;
 }
@@ -51,7 +68,11 @@ export interface LineaGuardar {
 
 /** Guarda el borrador y, si se pide, lo emite (recibe número, o espera a gerencia si queda bajo el piso). */
 export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, lineas: LineaGuardar[], emitir: boolean, conversacion?: string | null,
-  lugar?: { pedido: string | null; mantener: boolean }):
+  lugar?: { pedido: string | null; mantener: boolean },
+  regla?: { mantener: boolean },
+  entrega?: { puerto_embarque_id: string | null; lugar_carga_id?: string | null; embarques_parciales?: boolean; embarques_parciales_detalle?: string | null },
+  pago?: { saldo_desde: string | null },
+  ruta?: { frontera_salida_id: string | null }):
   Promise<{ ok: true; id: string; estado: string } | { ok: false; mensaje: string; id?: string }> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('guardar_cotizacion', { p_id: id, p_datos: datos, p_descuentos: [], p_lineas: lineas });
@@ -65,6 +86,26 @@ export async function guardarCotizacion(id: string | null, datos: DatosCotizacio
   if (lugar && (lugar.pedido || lugar.mantener || id)) {
     const { error: e3 } = await supabase.rpc('cotizacion_lugar', { p_id: nuevo, p_lugar_pedido: lugar.pedido, p_mantener: lugar.mantener });
     if (e3 && !e3.message.includes('Could not find')) return { ok: false, mensaje: amable(e3.message), id: nuevo };
+  }
+  // I1 e I6 · Puerto de embarque (FAS, FOB, CFR y CIF) y lugar de carga: se guardan antes de emitir, que los exige.
+  if (entrega) {
+    const { error: e4 } = await supabase.rpc('cotizacion_entrega', { p_id: nuevo, p_datos: entrega });
+    if (e4) return { ok: false, mensaje: `Se guardó el borrador, pero no el lugar de carga ni el puerto de embarque: ${amable(e4.message)}`, id: nuevo };
+  }
+  // I4 · Decisión «Mantener» una regla marítima con carga en el interior (o quitarla si ya no vale).
+  if (regla && (regla.mantener || id)) {
+    const { error: e5 } = await supabase.rpc('cotizacion_regla_mantener', { p_id: nuevo, p_mantener: regla.mantener });
+    if (e5 && !e5.message.includes('Could not find')) return { ok: false, mensaje: amable(e5.message), id: nuevo };
+  }
+  // O2 · Desde cuándo corren los días del saldo (después de guardar: la base mira los términos ya guardados).
+  if (pago) {
+    const { error: e6 } = await supabase.rpc('cotizacion_saldo_desde', { p_id: nuevo, p_valor: pago.saldo_desde ?? '' });
+    if (e6 && !e6.message.includes('Could not find')) return { ok: false, mensaje: `Se guardó el borrador, pero no la fecha de referencia del saldo: ${amable(e6.message)}`, id: nuevo };
+  }
+  // O4 · Frontera de salida (opcional). Sin la migración, se sigue como antes.
+  if (ruta && (ruta.frontera_salida_id || id)) {
+    const { error: e7 } = await supabase.rpc('cotizacion_frontera_salida', { p_id: nuevo, p_frontera: ruta.frontera_salida_id });
+    if (e7 && !e7.message.includes('Could not find')) return { ok: false, mensaje: `Se guardó el borrador, pero no la frontera de salida: ${amable(e7.message)}`, id: nuevo };
   }
   let estado = 'borrador';
   if (emitir) {
@@ -137,7 +178,7 @@ export async function aprobarCotizacion(id: string, _: Resultado | null, f: Form
   const k = await asegurarContrato(id);
   if (k.ok) await guardarPdfContrato(k.contrato);
   refrescar(id);
-  return { ok: true, mensaje: `Cotización aprobada.${k.ok ? textoContrato(k.firmaAutomatica) : ` (El contrato no se generó: ${k.mensaje})`}` };
+  return { ok: true, mensaje: `Cotización aprobada.${k.ok ? await textoContrato(k.firmaAutomatica) : ` (El contrato no se generó: ${k.mensaje})`}` };
 }
 
 export async function perderCotizacion(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
@@ -185,7 +226,24 @@ export async function guardarExigirContratoAnticipo(_: Resultado | null, f: Form
   if (error) return { ok: false, mensaje: amable(error.message) };
   revalidatePath('/pedidos/cotizaciones/configuracion');
   revalidatePath('/pedidos/cotizaciones', 'layout');
-  return { ok: true, mensaje: activo ? 'Encendido: sin contrato firmado y anticipo no se genera el pedido.' : 'Apagado: solo se avisa.' };
+  return { ok: true, mensaje: activo ? 'Encendido: un pedido de exportación no se genera sin contrato firmado y anticipo.' : 'Apagado: solo se avisa.' };
+}
+
+/** E6 · Monto y fecha de pago de un comprobante de anticipo (se comparan con el % de anticipo del total). */
+export async function registrarAnticipo(cotizacion: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const documento = texto(f, 'documento');
+  if (!documento) return { ok: false, mensaje: 'Elija el comprobante.', campo: 'documento' };
+  const monto = leerNumero(texto(f, 'monto'));
+  if (monto == null || monto <= 0) return { ok: false, mensaje: 'Anote el monto del anticipo.', campo: 'monto', errorCampo: 'Dato obligatorio.' };
+  const fecha = texto(f, 'fecha');
+  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { ok: false, mensaje: 'Anote la fecha de pago.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anticipo_registrar', { p_documento: documento, p_monto: monto, p_fecha: fecha });
+  if (error) {
+    return { ok: false, mensaje: error.message.includes('Could not find') ? 'Falta aplicar en Supabase la migración E6 (20270819000100_requisitos_pedido).' : error.message };
+  }
+  refrescar(cotizacion);
+  return { ok: true, mensaje: 'Anticipo registrado.' };
 }
 
 /** Registra un documento ya subido a «comercial» (cotizaciones/<id>/…) con su huella calculada en el servidor. */
@@ -242,18 +300,19 @@ export async function guardarParametrosComerciales(_: Resultado | null, f: FormD
 export async function guardarFeriado(_: Resultado | null, f: FormData): Promise<Resultado> {
   const fecha = texto(f, 'fecha');
   const nombre = texto(f, 'nombre');
+  const pais = texto(f, 'pais') ?? 'BO';
   if (!fecha) return { ok: false, mensaje: 'Elija la fecha.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
   if (!nombre) return { ok: false, mensaje: 'Escriba el nombre del feriado.', campo: 'nombre', errorCampo: 'Dato obligatorio.' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('fijar_feriado', { p_fecha: fecha, p_nombre: nombre, p_quitar: false });
+  const { error } = await supabase.rpc('fijar_feriado', { p_fecha: fecha, p_nombre: nombre, p_quitar: false, p_pais: pais });
   if (error) return { ok: false, mensaje: amable(error.message) };
   revalidatePath('/pedidos/cotizaciones/configuracion');
   return { ok: true, mensaje: 'Feriado guardado.' };
 }
 
-export async function quitarFeriado(fecha: string, _: Resultado | null, __: FormData): Promise<Resultado> {
+export async function quitarFeriado(fecha: string, pais: string, _: Resultado | null, __: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('fijar_feriado', { p_fecha: fecha, p_nombre: '', p_quitar: true });
+  const { error } = await supabase.rpc('fijar_feriado', { p_fecha: fecha, p_nombre: '', p_quitar: true, p_pais: pais });
   if (error) return { ok: false, mensaje: amable(error.message) };
   revalidatePath('/pedidos/cotizaciones/configuracion');
   return { ok: true, mensaje: 'Feriado quitado.' };
@@ -362,8 +421,11 @@ export async function enviarProformaWhatsApp(id: string, _: Resultado | null, f:
   const supabase = await crearClienteServidor();
   const pdf = await asegurarProformaPdf(id);
   if (!pdf.ok) return { ok: false, mensaje: pdf.mensaje };
+  // D3 + E9 · El mensaje lleva productos y toneladas, Incoterm y lugar, puerto de embarque y plazo, como la proforma.
+  const impresa = await cargarCotizacionImpresa(id);
+  const entrega = impresa ? detalleMensajeProforma(contenidoProforma(impresa)).join('\n') : '';
   const { data, error } = await supabase.functions.invoke<{ ok?: boolean; modo?: string; aviso?: string; error?: string }>('whatsapp-enviar', {
-    body: { accion: 'proforma', cotizacion: id, contacto },
+    body: { accion: 'proforma', cotizacion: id, contacto, entrega },
   });
   if (error) {
     let mensaje = 'No se pudo enviar.';
@@ -391,7 +453,10 @@ export async function enviarProformaWhatsApp(id: string, _: Resultado | null, f:
 // ---------------------------------------------------------------------------
 // W5a · Contrato: generar, firmar por Reynales (PIN), anular; firmantes y reglas
 // ---------------------------------------------------------------------------
-const textoContrato = (auto: boolean) => (auto ? ' El contrato quedó generado y firmado por Reynales (precio de lista o mayor).' : ' El contrato quedó generado: falta la firma de Reynales con PIN.');
+const textoContrato = async (auto: boolean) => {
+  const empresa = (await empresaPublica()).nombre_corto;
+  return auto ? ` El contrato quedó generado y firmado por ${empresa} (precio de lista o mayor).` : ` El contrato quedó generado: falta la firma de ${empresa} con PIN.`;
+};
 const errorContrato = (m: string) => (m.includes('Could not find') || m.includes('does not exist') ? 'Falta aplicar en Supabase la migración del contrato (W5a).' : m);
 
 export async function generarContrato(id: string, _: Resultado | null, __: FormData): Promise<Resultado> {
@@ -399,20 +464,20 @@ export async function generarContrato(id: string, _: Resultado | null, __: FormD
   if (!r.ok) return { ok: false, mensaje: r.mensaje };
   await guardarPdfContrato(r.contrato);
   refrescar(id);
-  return { ok: true, mensaje: r.nuevo ? `Listo.${textoContrato(r.firmaAutomatica)}` : 'El contrato ya estaba generado.' };
+  return { ok: true, mensaje: r.nuevo ? `Listo.${await textoContrato(r.firmaAutomatica)}` : 'El contrato ya estaba generado.' };
 }
 
 export async function firmarContrato(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const pin = texto(f, 'pin') ?? '';
-  if (!/^\d{4}$/.test(pin)) return { ok: false, mensaje: 'Escriba su PIN de 4 números.', campo: 'pin', errorCampo: '4 números.' };
+  if (!/^\d{6}$/.test(pin)) return { ok: false, mensaje: 'Escriba su PIN de 6 números.', campo: 'pin', errorCampo: '6 números.' };
   const k = await contratoVigente(id);
   if (!k) return { ok: false, mensaje: 'Todavía no hay contrato para firmar.' };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('firmar_contrato_reynales', { p_contrato: k.id, p_pin: pin });
   if (error) return { ok: false, mensaje: errorContrato(error.message) };
-  const r = data as { estado: string; quedan?: number; hasta?: string };
+  const r = data as { estado: string; quedan?: number; hasta?: string; espera?: string };
   if (r.estado === 'pin_incorrecto') {
-    return { ok: false, mensaje: `PIN incorrecto. ${r.quedan === 1 ? 'Le queda 1 intento' : `Le quedan ${r.quedan} intentos`} antes del bloqueo de 15 minutos.`, campo: 'pin' };
+    return { ok: false, mensaje: `PIN incorrecto. ${r.quedan === 1 ? 'Le queda 1 intento' : `Le quedan ${r.quedan} intentos`} antes del bloqueo de ${r.espera ?? '15 minutos'}.`, campo: 'pin' };
   }
   if (r.estado === 'bloqueado') {
     const hora = r.hasta ? new Date(r.hasta).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
@@ -420,10 +485,11 @@ export async function firmarContrato(id: string, _: Resultado | null, f: FormDat
   }
   if (r.estado === 'sin_firma') return { ok: false, mensaje: 'Primero cargue la imagen de su firma en Cotizaciones → Firmantes.' };
   if (r.estado === 'sin_pin') return { ok: false, mensaje: 'Primero defina su PIN en Cotizaciones → Firmantes.' };
+  if (r.estado === 'cambiar_pin') return { ok: false, mensaje: 'Su PIN es de 4 números: cámbielo por uno de 6 en Cotizaciones → Firmantes (use el de 4 como PIN actual).' };
   const firmado = await contratoVigente(id);
   if (firmado) await guardarPdfContrato(firmado);
   refrescar(id);
-  return { ok: true, mensaje: 'Contrato firmado por Reynales.' };
+  return { ok: true, mensaje: `Contrato firmado por ${(await empresaPublica()).nombre_corto}.` };
 }
 
 export async function anularContrato(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
@@ -469,12 +535,12 @@ export async function guardarPinFirmante(_: Resultado | null, f: FormData): Prom
   const actual = texto(f, 'actual');
   const nuevo = texto(f, 'nuevo') ?? '';
   const repetir = texto(f, 'repetir') ?? '';
-  if (!/^\d{4}$/.test(nuevo)) return { ok: false, mensaje: 'El PIN tiene 4 números.', campo: 'nuevo', errorCampo: '4 números.' };
+  if (!/^\d{6}$/.test(nuevo)) return { ok: false, mensaje: 'El PIN tiene 6 números.', campo: 'nuevo', errorCampo: '6 números.' };
   if (nuevo !== repetir) return { ok: false, mensaje: 'Los dos PIN no coinciden.', campo: 'repetir', errorCampo: 'No coincide.' };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('fijar_pin_firmante', { p_pin_actual: actual, p_pin_nuevo: nuevo });
   if (error) return { ok: false, mensaje: errorContrato(error.message) };
-  if (data === false) return { ok: false, mensaje: 'El PIN actual no es correcto. Tras 3 errores se bloquea 15 minutos.', campo: 'actual' };
+  if (data === false) return { ok: false, mensaje: 'El PIN actual no es correcto. Tras 3 errores se bloquea 15 minutos; si se repite, 1 hora y después 24 horas.', campo: 'actual' };
   refrescarFirmantes();
   return { ok: true, mensaje: 'PIN guardado. Nadie más lo conoce: si lo olvida, el administrador lo borra y usted pone uno nuevo.' };
 }

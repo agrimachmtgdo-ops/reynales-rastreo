@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { NOMBRE_RUBRO, type Rubro } from '@/lib/recepciones';
+import { esRubroFijo, NOMBRE_RUBRO, type Rubro } from '@/lib/recepciones';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { SeccionPlanta } from './secciones';
 
@@ -35,7 +35,7 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
     case 'jefes': return { mensaje: 'Los jefes de turno se guardan con su PIN.' };
     case 'tipos': {
       const recepcion = texto(f, 'recepcion');
-      if (!recepcion || !['soya', 'aditivo', 'otro'].includes(recepcion)) return { mensaje: 'Elija qué recepción usa este tipo.', campo: 'recepcion' };
+      if (!recepcion || !['materia_prima', 'aditivo', 'otro'].includes(recepcion)) return { mensaje: 'Elija qué recepción usa este tipo.', campo: 'recepcion' };
       return { tabla: 'tipos_proveedor', datos: { nombre, recepcion, orden: numero(f, 'orden') ?? 0, ...activo } };
     }
     case 'lineas':
@@ -78,7 +78,16 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
     }
     case 'motivos': {
       const tipo = texto(f, 'tipo') === 'parada' ? 'parada' : 'merma';
-      return { tabla: 'motivos_planta', datos: { tipo, nombre, destino: tipo === 'merma' ? texto(f, 'destino') : null, orden: numero(f, 'orden') ?? 0, ...activo } };
+      if (tipo === 'merma' && !texto(f, 'destino')) return { mensaje: 'Elija el grupo de la merma: Descarte, Aprovechado o Reproceso.', campo: 'destino' };
+      const destino = tipo === 'merma' ? texto(f, 'destino') : null;
+      const aSilo = destino === 'his_ext' || destino === 'partido' || destino === 'harina' || destino === 'descarte';
+      const silo_id = aSilo ? texto(f, 'silo_id') : null;
+      const producto_id = aSilo ? texto(f, 'producto_id') : null;
+      if ((destino === 'his_ext' || destino === 'partido') && (!silo_id || !producto_id)) {
+        return { mensaje: 'Lo aprovechado entra a un silo: elija el silo y el subproducto del lote.', campo: silo_id ? 'producto_id' : 'silo_id' };
+      }
+      if (!!silo_id !== !!producto_id) return { mensaje: 'Elija el silo y el subproducto juntos, o ninguno.', campo: 'silo_id' };
+      return { tabla: 'motivos_planta', datos: { tipo, nombre, destino, silo_id, producto_id, orden: numero(f, 'orden') ?? 0, ...activo } };
     }
     case 'turnos': {
       const inicio = texto(f, 'hora_inicio');
@@ -86,17 +95,18 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
       if (!inicio) return { mensaje: 'Escriba la hora de inicio.', campo: 'hora_inicio' };
       if (!fin) return { mensaje: 'Escriba la hora de fin.', campo: 'hora_fin' };
       if (inicio === fin) return { mensaje: 'El turno empieza y termina a la misma hora.', campo: 'hora_fin' };
-      return { tabla: 'turnos_plantilla', datos: { nombre, hora_inicio: inicio, hora_fin: fin, orden: numero(f, 'orden') ?? 0, ...activo } };
+      // Turnos por línea: vacío = turno general (lo usan las líneas sin turnos propios).
+      return { tabla: 'turnos_plantilla', datos: { nombre, linea_id: texto(f, 'linea_id'), hora_inicio: inicio, hora_fin: fin, orden: numero(f, 'orden') ?? 0, ...activo } };
     }
   }
 }
 
-function mensaje(error: { code?: string; message: string }) {
+function mensaje(error: { code?: string; message: string }, seccion?: SeccionPlanta) {
   if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
     return 'Falta aplicar en Supabase la migración de catálogos de planta (20270301000100_planta_catalogos.sql).';
   }
   if (error.code === '42501') return 'Solo el administrador, gerencia o producción editan los catálogos de planta.';
-  if (error.code === '23505') return 'Ya existe un registro con ese código o nombre.';
+  if (error.code === '23505') return seccion === 'turnos' ? 'Esa línea ya tiene un turno con ese nombre.' : 'Ya existe un registro con ese código o nombre.';
   if (error.code === 'P0001') return error.message;
   if (error.code === '23514') return 'Algún dato está fuera de lo permitido. Revise códigos, números y horas.';
   return error.message;
@@ -107,11 +117,24 @@ export async function guardarPlanta(seccion: SeccionPlanta, id: string | null, _
   const armado = armar(seccion, id === null, f);
   if ('mensaje' in armado) return { ok: false, mensaje: armado.mensaje, campo: armado.campo, errorCampo: armado.campo ? 'Revise este dato.' : undefined };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('guardar_catalogo_planta', { p_tabla: armado.tabla, p_id: id, p_datos: armado.datos });
-  if (error) return { ok: false, mensaje: mensaje(error) };
+  // Turnos por línea: si cambia el horario de un turno ya usado, se avisa que los registrados conservan el suyo.
+  const antes = seccion === 'turnos' && id
+    ? (await supabase.from('turnos_plantilla').select('hora_inicio, hora_fin').eq('id', id).maybeSingle()).data as { hora_inicio: string; hora_fin: string } | null
+    : null;
+  let { error } = await supabase.rpc('guardar_catalogo_planta', { p_tabla: armado.tabla, p_id: id, p_datos: armado.datos });
+  // Compatibilidad: la base de antes de la recepción configurable solo admite «soya» como recepción de materia prima.
+  if (error?.code === '23514' && armado.tabla === 'tipos_proveedor' && armado.datos.recepcion === 'materia_prima') {
+    ({ error } = await supabase.rpc('guardar_catalogo_planta', { p_tabla: armado.tabla, p_id: id, p_datos: { ...armado.datos, recepcion: 'soya' } }));
+  }
+  if (error) return { ok: false, mensaje: mensaje(error, seccion) };
   revalidatePath('/catalogos/planta');
   const volver = seccion === 'etapas' ? 'lineas' : seccion === 'tipos' ? 'proveedores' : seccion;
-  if (id) redirect(`/catalogos/planta?seccion=${volver}&guardado=1`);
+  let guardado = '1';
+  if (antes && (antes.hora_inicio.slice(0, 5) !== String(armado.datos.hora_inicio).slice(0, 5) || antes.hora_fin.slice(0, 5) !== String(armado.datos.hora_fin).slice(0, 5))) {
+    const { count } = await supabase.from('turnos_planta').select('id', { count: 'exact', head: true }).eq('turno_id', id!);
+    if (count) guardado = 'horario';
+  }
+  if (id) redirect(`/catalogos/planta?seccion=${volver}&guardado=${guardado}`);
   return { ok: true, mensaje: 'Agregado.' };
 }
 
@@ -207,6 +230,8 @@ export async function guardarDescuentos(productoId: string, _: Resultado | null,
   }
   // Tabla de castigos (soya): la base revisa todo; aquí solo lo que se puede avisar claro antes de enviar.
   for (const c of datos.castigos ?? []) {
+    // Rubros propios del producto (por ejemplo, aflatoxina en ppb): su rango lo revisa la base con el de la muestra.
+    if (!esRubroFijo(c.rubro)) continue;
     const nombre = NOMBRE_RUBRO[c.rubro as Rubro]?.toLowerCase() ?? c.rubro;
     for (const [k, t] of c.tramos.entries()) {
       if (!Number.isFinite(t.desde) || t.desde < 0 || t.desde > 100) return { ok: false, mensaje: `Revise la tolerancia o el tramo ${k + 1} de ${nombre} (0 a 100 %).` };
@@ -230,6 +255,36 @@ export async function guardarDescuentos(productoId: string, _: Resultado | null,
   const { error } = await supabase.rpc('guardar_descuentos_recepcion', { p_producto: productoId, p_datos: datos });
   if (error) {
     if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de tipos de producto en la recepción (20270328000100_tipos_recepcion.sql).' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta/materias');
+  revalidatePath('/produccion/recepciones/nueva');
+  redirect('/catalogos/planta/materias?guardado=1');
+}
+
+/**
+ * Fase 0 · D · Rubros de la muestra, clases o calibres y báscula de plataforma de una materia prima o aditivo.
+ * La base revisa todo (guardar_rubros_recepcion); aquí solo lo que se puede avisar claro antes de enviar.
+ */
+export async function guardarRubros(productoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  let datos: { rubros: { rubro: string; nombre: string; minimo: number | null; maximo: number | null; maximo_aceptar?: number | null }[]; clases: { codigo: string }[]; plataforma: boolean };
+  try {
+    datos = JSON.parse(texto(f, 'datos') ?? '');
+  } catch {
+    return { ok: false, mensaje: 'No se pudieron leer los rubros. Recargue la página.' };
+  }
+  if (!datos.rubros?.length) return { ok: false, mensaje: 'Defina al menos un rubro de la muestra (por ejemplo, humedad).' };
+  for (const r of datos.rubros) {
+    if (!r.rubro) return { ok: false, mensaje: `«${r.nombre}»: el nombre debe empezar con una letra.` };
+    if (r.minimo == null || r.maximo == null) return { ok: false, mensaje: `«${r.nombre}»: escriba el mínimo y el máximo.` };
+    if (r.maximo_aceptar != null && (r.maximo_aceptar < r.minimo || r.maximo_aceptar > r.maximo)) {
+      return { ok: false, mensaje: `«${r.nombre}»: el máximo para aceptar debe estar entre el mínimo y el máximo.` };
+    }
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_rubros_recepcion', { p_producto: productoId, p_datos: datos });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de la recepción configurable (20271003000100_recepcion_configurable.sql).' };
     return { ok: false, mensaje: mensaje(error) };
   }
   revalidatePath('/catalogos/planta/materias');

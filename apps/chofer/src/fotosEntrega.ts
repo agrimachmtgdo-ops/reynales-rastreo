@@ -1,5 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { Directory, File, Paths } from 'expo-file-system';
+import * as Location from 'expo-location';
+import * as Network from 'expo-network';
 import { supabase } from './supabase';
 
 /**
@@ -22,6 +24,11 @@ async function abrir() {
         creado INTEGER NOT NULL
       );
     `);
+    // M2: fotos tomadas fuera de Bolivia (roaming caro) se suben solo con Wi-Fi o de vuelta en Bolivia.
+    const columnas = await db.getAllAsync<{ name: string }>('PRAGMA table_info(fotos_pendientes)');
+    if (!columnas.some((c) => c.name === 'solo_wifi')) {
+      await db.execAsync('ALTER TABLE fotos_pendientes ADD COLUMN solo_wifi INTEGER NOT NULL DEFAULT 0');
+    }
   }
   return db;
 }
@@ -63,17 +70,54 @@ export function nombreFotoDemora() {
   return `demora-${idAleatorio()}.jpg`;
 }
 
-export async function encolarFotos(asignacion: string, fotos: { ruta: string; archivo: string }[]) {
+/**
+ * Deja fotos en la cola de subida.
+ * @param soloWifi foto tomada fuera de Bolivia: se sube solo con Wi-Fi o al volver a Bolivia.
+ */
+export async function encolarFotos(asignacion: string, fotos: { ruta: string; archivo: string }[], soloWifi = false) {
   if (fotos.length === 0) return;
   const base = await abrir();
   await base.withTransactionAsync(async () => {
     for (const f of fotos) {
       await base.runAsync(
-        'INSERT OR IGNORE INTO fotos_pendientes (ruta, asignacion, archivo, creado) VALUES (?, ?, ?, ?)',
-        f.ruta, asignacion, f.archivo, Date.now(),
+        'INSERT OR IGNORE INTO fotos_pendientes (ruta, asignacion, archivo, creado, solo_wifi) VALUES (?, ?, ?, ?, ?)',
+        f.ruta, asignacion, f.archivo, Date.now(), soloWifi ? 1 : 0,
       );
     }
   });
+}
+
+/** ¿El teléfono está conectado por Wi-Fi? */
+async function conWifi(): Promise<boolean> {
+  try {
+    const r = await Network.getNetworkStateAsync();
+    return r.type === Network.NetworkStateType.WIFI && r.isConnected !== false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * ¿El teléfono está de vuelta en Bolivia? Según la última ubicación conocida (de menos de 12 h),
+ * dentro de Bolivia y al este de la frontera con Perú (lejos de Desaguadero, donde las dos
+ * redes se cruzan). Sin ubicación se supone que no.
+ */
+async function enBolivia(): Promise<boolean> {
+  try {
+    const p = await Location.getLastKnownPositionAsync({ maxAge: 12 * 60 * 60 * 1000 });
+    if (!p) return false;
+    const { latitude: lat, longitude: lon } = p.coords;
+    return lat > -22.9 && lat < -9.6 && lon > -68.9 && lon < -57.4;
+  } catch {
+    return false;
+  }
+}
+
+/** Fotos que esperan Wi-Fi o volver a Bolivia (para avisar al chofer). */
+export async function contarFotosEsperandoWifi(): Promise<number> {
+  const base = await abrir();
+  const fila = await base.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM fotos_pendientes WHERE solo_wifi = 1');
+  return fila?.n ?? 0;
 }
 
 export async function contarFotosPendientes(): Promise<number> {
@@ -97,21 +141,28 @@ let subiendo: Promise<number> | null = null;
 
 /**
  * Sube las fotos pendientes, una por una. Se detiene al primer problema de señal.
- * Devuelve cuántas quedan.
+ * Las fotos tomadas fuera de Bolivia esperan Wi-Fi o la vuelta a Bolivia, salvo que el
+ * chofer pida enviarlas igual (forzar). Devuelve cuántas quedan.
  */
-export function subirFotosPendientes(): Promise<number> {
+export function subirFotosPendientes(forzar = false): Promise<number> {
   if (!subiendo) {
-    subiendo = subir().finally(() => { subiendo = null; });
+    subiendo = subir(forzar).finally(() => { subiendo = null; });
   }
   return subiendo;
 }
 
-async function subir(): Promise<number> {
+async function subir(forzar: boolean): Promise<number> {
   const base = await abrir();
-  const filas = await base.getAllAsync<{ ruta: string; asignacion: string; archivo: string; intentos: number }>(
-    'SELECT ruta, asignacion, archivo, intentos FROM fotos_pendientes ORDER BY creado',
+  const filas = await base.getAllAsync<{ ruta: string; asignacion: string; archivo: string; intentos: number; solo_wifi: number }>(
+    'SELECT ruta, asignacion, archivo, intentos, solo_wifi FROM fotos_pendientes ORDER BY creado',
   );
+  // Se averigua una sola vez, y solo si hay fotos que esperan Wi-Fi.
+  let sinRoaming: boolean | null = forzar ? true : null;
   for (const f of filas) {
+    if (f.solo_wifi === 1) {
+      if (sinRoaming === null) sinRoaming = (await conWifi()) || (await enBolivia());
+      if (!sinRoaming) continue;
+    }
     const local = new File(f.archivo);
     if (!local.exists) {
       // La foto ya no está en el teléfono: no hay nada que subir.

@@ -1,4 +1,5 @@
 import { fechaCorta, textoProducto, totalesEmpaque, type HojaEmpaque } from '@/lib/empaque';
+import { LogoEmpresa, NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 const cifra = (n: number) => Math.round(n).toLocaleString('es-BO');
 
@@ -16,8 +17,7 @@ export default function ListaEmpaque({ h, zona = 'America/La_Paz', firmas = fals
   return (
     <article className="hoja-empaque">
       <header className="cabeza-empaque">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="logo-empaque" src="/logo.png" alt="Industrias Reynales" />
+        <LogoEmpresa className="logo-empaque" />
         <div>
           <h2>Lista de empaque</h2>
           {(h.mision || h.placa) && (
@@ -89,7 +89,7 @@ export default function ListaEmpaque({ h, zona = 'America/La_Paz', firmas = fals
           <div><span>Recibió · Cliente</span><small>Nombre y fecha</small></div>
         </div>
       )}
-      <footer className="pie-hoja-empaque"><span>Industrias Reynales · Bolivia</span>{h.total ? <span>Camión {h.numero} de {h.total}</span> : null}</footer>
+      <footer className="pie-hoja-empaque"><span><NombreEmpresa /> · Bolivia</span>{h.total ? <span>Camión {h.numero} de {h.total}</span> : null}</footer>
     </article>
   );
 }

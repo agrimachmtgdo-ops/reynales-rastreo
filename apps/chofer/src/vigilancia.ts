@@ -3,6 +3,8 @@ import * as TaskManager from 'expo-task-manager';
 import { ETAPAS_CON_RASTREO } from '@reynales/shared';
 import { leerEstado } from './estado';
 import { enviarPendientes } from './envio';
+import { contarPendientes } from './cola';
+import { contarFotosPendientes, subirFotosPendientes } from './fotosEntrega';
 import { avisar, quitarAviso } from './notificaciones';
 import { ahorroActivo, problemaRastreo, revisarBateria } from './telefono';
 
@@ -21,6 +23,14 @@ TaskManager.defineTask(TAREA_VIGILANCIA, async () => {
   try {
     const estado = await leerEstado();
     if (!estado.asignacionId || estado.sinAcceso || !estado.etapa || !ETAPAS_CON_RASTREO.includes(estado.etapa)) {
+      // Viaje cerrado: se siguen enviando los puntos, la entrega y las fotos que quedaron en el
+      // teléfono (M2, APP-3). Cuando no queda nada, la revisión se apaga sola.
+      if (await quedaAlgoPorEnviar()) {
+        await enviarPendientes(true);
+        // Las fotos tomadas fuera de Bolivia esperan Wi-Fi o la vuelta a Bolivia (se decide foto por foto).
+        await subirFotosPendientes().catch(() => 0);
+      }
+      if (!(await quedaAlgoPorEnviar())) await detenerVigilancia();
       return BackgroundTask.BackgroundTaskResult.Success;
     }
     await revisarRastreo();
@@ -81,6 +91,22 @@ export async function activarVigilancia() {
   } catch {
     /* el teléfono no lo permite: quedan la pantalla y el panel */
   }
+}
+
+/** ¿Quedan puntos, una entrega, avisos o fotos sin enviar? */
+export async function quedaAlgoPorEnviar(): Promise<boolean> {
+  const estado = await leerEstado();
+  if (estado.entregaPendiente || estado.emergenciaPendiente || estado.demorasPendientes.length > 0) return true;
+  if ((await contarPendientes().catch(() => 0)) > 0) return true;
+  return (await contarFotosPendientes().catch(() => 0)) > 0;
+}
+
+/**
+ * Al cerrar el viaje (rastreo detenido): si quedó algo sin enviar, la revisión en segundo plano
+ * sigue encendida para enviarlo sin que el chofer abra la app (M2, APP-3).
+ */
+export async function mantenerVigilancia() {
+  if (await quedaAlgoPorEnviar()) await activarVigilancia();
 }
 
 export async function detenerVigilancia() {

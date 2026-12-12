@@ -10,7 +10,7 @@ export default async function PaginaEditarPedido({ params }: { params: Promise<{
   const { id } = await params;
   const supabase = await crearClienteServidor();
   const { data: p } = await supabase.from('pedidos')
-    .select('id, codigo, cliente_id, orden_compra, producto, toneladas, entrega_desde, entrega_hasta, destino_id, incoterm, notas, estado')
+    .select('*')
     .eq('id', id).maybeSingle();
   if (!p) notFound();
   const { data: puede } = await supabase.rpc('puede_editar_pedidos', { p_cliente: p.cliente_id });
@@ -33,7 +33,7 @@ export default async function PaginaEditarPedido({ params }: { params: Promise<{
           <p className="ayuda">El pedido sigue en borrador; puede cambiar cualquier dato.</p>
         </div>
       </div>
-      <FormularioPedido id={id} clientes={clientes} ubicaciones={ubicaciones} productos={productos}
+      <FormularioPedido id={id} clientes={clientes} ubicaciones={ubicaciones} productos={productos} presentacionInicial={p.presentacion ?? null}
         inicial={{
           cliente_id: p.cliente_id, orden_compra: p.orden_compra, producto: p.producto, toneladas: Number(p.toneladas),
           entrega_desde: p.entrega_desde, entrega_hasta: p.entrega_hasta, destino_id: p.destino_id, incoterm: p.incoterm, notas: p.notas,

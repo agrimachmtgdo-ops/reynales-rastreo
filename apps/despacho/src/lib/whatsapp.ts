@@ -155,7 +155,11 @@ export type EstadoAnalisis = {
   activo: boolean; modelo: string | null; limite_usd: number; solo_sugerir_hasta: string | null; apagado_motivo: string | null;
   gasto_mes: number; analizados_hoy: number; analizados_mes: number; corregidos_mes: number; errores_hoy: number;
   ultimo_error: string | null; puede_configurar: boolean;
+  /** Entrega 2: gasto por partes, mensajes que quedaron sin analizar y horario en una frase. */
+  gasto_analisis?: number; gasto_audios?: number; sin_analizar?: number; horario_texto?: string | null;
 };
+/** Entrega 2: conversación cuyo último análisis falló 3 veces (espera «Reintentar»). */
+export type AnalisisFallido = { conversacion_id: string; analisis_id: string; mensajes: number; error: string | null };
 export type ResumenCerrado = {
   desde: string; hasta: string | null; conversaciones: number; urgentes: number; cotizar: number; envio_pago: number; reclamos: number; no_requiere: number;
 };

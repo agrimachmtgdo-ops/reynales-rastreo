@@ -21,7 +21,7 @@ export default async function PaginaPagosEstiba({ searchParams }: { searchParams
   const mes = mesValido(sp.mes, hoy);
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
-  if (!permisos.veCostos) notFound();
+  if (!permisos.manejaDineroEstiba) notFound();
   const { desde, hasta } = periodoMes(mes, hoy);
   const { error, lista } = await cargarMovimientosEstiba(supabase, desde, hasta);
   const t = totalesMovimientos(lista);

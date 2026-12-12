@@ -70,7 +70,7 @@ export default function SubirDocumentoComercial({
       {estado && <div role={estado.tipo === 'error' ? 'alert' : 'status'} className={estado.tipo === 'error' ? 'mensaje-error' : 'mensaje-ok'}>{estado.texto}</div>}
       <fieldset disabled={ocupado}>
         {tipos.length > 1 && (
-          <label><span className="etiqueta-campo">Documento <span className="obligatorio" aria-hidden="true">*</span></span>
+          <label><span className="etiqueta-campo">Documento <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
             <select value={tipo} onChange={(e) => setTipo(e.target.value)} required>
               <option value="">Elija…</option>
               {tipos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
@@ -80,7 +80,7 @@ export default function SubirDocumentoComercial({
         <label><span className="etiqueta-campo">{etiquetaDetalle}</span>
           <input value={descripcion} onChange={(e) => setDescripcion(e.target.value)} maxLength={120} placeholder="Ej. Proforma 138/26 o correo de aceptación del 05/12" />
         </label>
-        <label><span className="etiqueta-campo">Archivo (PDF o foto, hasta 10 MB) <span className="obligatorio" aria-hidden="true">*</span></span>
+        <label><span className="etiqueta-campo">Archivo (PDF o foto, hasta 10 MB) <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
           <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} required />
         </label>
         <div className="acciones-pie">

@@ -248,19 +248,22 @@ Diseño «W3 - mis tareas» (lienzo «WhatsApp comercial» en Subframe), plan W3
 - En la ficha de una cotización **enviada** y vigente aparece **Enviar por WhatsApp**: se elige un **contacto del
   cliente** (Catálogos → Clientes; el principal primero) y se ve lo que recibirá.
 - Envía la función `whatsapp-enviar` (acción `proforma`): toma el PDF fijo de W4a con un enlace firmado y manda
-  - **dentro de 24 h** del último mensaje del contacto: mensaje interactivo con el PDF, el texto y dos botones
+  - **dentro de 24 h** del último mensaje del contacto: mensaje interactivo con el PDF, el texto (E9: saludo con total y validez,
+    y una línea por dato: productos y toneladas, Incoterm y lugar, puerto de embarque y plazo de despacho) y dos botones
     «Acepto la proforma» / «Tengo una consulta» (sin costo);
   - **fuera de 24 h**: la plantilla de utilidad **`proforma_reynales`** (nombre en `configuracion.whatsapp_plantilla_proforma`).
 - Puede enviar quien ve el precio (administración, gerencia, comercial del cliente) y respeta el modo de prueba.
 - Cada envío queda en `cotizacion_envios_wa` y en el historial «Proforma por WhatsApp» de la ficha (entregada, leída).
-- Cuando el cliente pulsa un botón, el disparador `wa_proforma_respuesta` (sobre `wa_mensajes`) decide:
+- Cuando el cliente pulsa un botón, el disparador `wa_proforma_respuesta` (sobre `wa_mensajes`) decide. Desde E8 reconoce la respuesta
+  por el identificador del botón (`wa_mensajes.boton_id`: id `acepto`/`consulta` del botón interactivo o payload de la plantilla)
+  y usa el texto del botón solo como respaldo:
   | Respuesta | Resultado |
   |---|---|
   | «Acepto» dentro de la validez, desde un contacto del cliente | Cotización **aprobada** (tipo `whatsapp`), respuesta automática de agradecimiento y tarea «generar pedido» |
   | «Acepto» después de la validez o en una versión reemplazada | No se aprueba; respuesta automática y tarea para hoy |
   | «Tengo una consulta» | Tarea «Responder consulta»; la conversación queda pendiente (cuenta el tiempo) |
   | Desde un número que no es contacto del cliente | No se aprueba; solo tarea de aviso |
-  Solo vale la primera respuesta a cada envío. Las tareas van al comercial de la cotización o del cliente (o a quien envió).
+  Vale la primera respuesta a cada envío, salvo que «Acepto la proforma» después de «Tengo una consulta» sí se procesa (E7); una consulta repetida no crea otra tarea. Las tareas van al comercial de la cotización o del cliente (o a quien envió).
 - Las respuestas automáticas las manda el cron **`wa-proforma-1-min`** (acción `proforma_respuestas`).
 - Migración `20270509000100_proforma_whatsapp_w4b.sql`, reversión en `supabase/revertir/`, prueba `219_proforma_whatsapp_w4b.sql`.
 
@@ -270,11 +273,16 @@ Crearla en 360dialog (WhatsApp Manager) con categoría **Utilidad**, idioma **Es
 
 - Encabezado: **Documento** (el PDF lo pone el panel en cada envío).
 - Cuerpo:
-  `Estimado(a) {{1}}: le enviamos la proforma N.º {{2}} de Industrias Reynales por {{3}}, válida hasta el {{4}}. Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».`
+  `Estimado(a) {{1}}: le enviamos la proforma N.º {{2}} de Industrias Reynales por {{3}}, válida hasta el {{4}}. Detalle: {{5}}. Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».`
+  (E9: `{{5}}` = productos y toneladas, Incoterm y lugar, puerto de embarque y plazo de despacho, en una línea. Una plantilla con solo
+  `{{1}}`–`{{4}}` sigue funcionando, sin el detalle.)
 - Pie: `Industrias Reynales`
 - Botones de respuesta rápida: **Acepto la proforma** y **Tengo una consulta** (con ese texto exacto).
 
 Mientras Meta no la apruebe, solo se puede enviar a contactos que escribieron en las últimas 24 h.
+
+E8: antes de enviar con plantilla, `whatsapp-enviar` revisa que tenga el **PDF como encabezado** y los **dos botones de respuesta
+rápida** («Acepto…» y «…consulta»). Si falta algo, avisa y **no envía**. Al enviar, pone el payload `acepto`/`consulta` en cada botón.
 
 ## W5a · Contrato con huella, QR y firma de Reynales
 
@@ -282,7 +290,7 @@ Mientras Meta no la apruebe, solo se puede enviar a contactos que escribieron en
   queda congelado en `contratos.contenido` y la base calcula su huella SHA-256. El PDF (contrato + hoja de constancia) se
   dibuja desde ese contenido con las firmas que tenga; la huella no cambia al firmar.
 - Firma de Reynales: automática si todas las líneas están a precio de lista o mayor (regla en Cotizaciones → Firmantes);
-  si no, el titular o el suplente firman en la ficha con su PIN de 4 números (3 intentos, bloqueo de 15 minutos).
+  si no, el titular o el suplente firman en la ficha con su PIN de 6 números (E13; 3 intentos y bloqueo creciente: 15 minutos, luego 1 hora y después 24 horas; un PIN antiguo de 4 números debe cambiarse antes de firmar).
 - Firmantes: el administrador elige titular y suplente (usuarios del panel); cada uno dibuja o sube su firma y pone su PIN.
   La imagen y el PIN están en `firmantes_secretos`, sin acceso directo.
 - Verificación pública: `/v/<código>` (QR del PDF) muestra número, partes, huella y estado de las firmas, sin precios.
@@ -326,6 +334,24 @@ el comercial compara número y huella a ojo. Al confirmar, el contrato queda fir
 - Pie: `Industrias Reynales`
 
 Los nombres se cambian en la tabla `configuracion` (`whatsapp_plantilla_contrato` y `whatsapp_plantilla_contrato_copia`).
+
+### E3 · Identidad al firmar (código por WhatsApp)
+
+Antes de firmar en `/f/<enlace>`, el cliente pide un **código de 6 dígitos** que llega por WhatsApp al mismo número del enlace.
+- El código vence a los **10 minutos** y admite **3 intentos**.
+- Se puede pedir uno nuevo cada 60 s, con un máximo de 5 por enlace.
+- El cliente escribe además su **nombre completo** y su **n.º de documento**, y marca «Declaro que tengo facultad para obligar a <empresa>».
+
+Todo queda en `contrato_firmas_cliente` y en la hoja de constancia. El código se guarda cifrado. En la conversación del panel solo
+aparece «🔒 Código para firmar el contrato… (oculto)»: nadie de Reynales lo ve.
+
+Dentro de las 24 h el código va como texto. Fuera de ellas va con la plantilla `codigo_firma_reynales`, que se crea en 360dialog así:
+- categoría **Autenticación**, idioma **Español**;
+- cuerpo estándar de Meta con el código;
+- botón **Copiar código**.
+
+El nombre de la plantilla se cambia en `configuracion` → `whatsapp_plantilla_codigo_firma`. Hay que volver a publicar la función
+`whatsapp-enviar` (acción `contrato_codigo`).
 
 ## P1 · Solo lo que de verdad espera respuesta
 
@@ -391,3 +417,33 @@ Alcance elegido por Ronald el 2026-12-06, después del informe «¿el A3 duplica
 - **Resumen de la mañana** (`/comercial/whatsapp/resumen`): lo que llegó desde el último cierre de un día anterior hasta la apertura del día (lunes: desde el sábado 12:00). Cifras (urgentes, quieren cotizar con toneladas pedidas, envío o pago, no requieren respuesta), orden sugerido para atender (urgentes → cotizar con datos completos → cotizar con faltantes → envío/pago → el resto), pendiente por persona y costo del análisis. Se puede ver un día anterior. Gerencia y administración ven todo; comercial, lo suyo y lo sin asignar. No usa IA: se arma con los análisis de A1 (`wa_resumen_manana`).
 - **Aviso 7:30** (cron `wa-resumen-730`, lunes a sábado): un solo aviso por mañana a los celulares de gerencia, solo si hay urgentes sin responder o pedidos de cotización (`wa_resumen_avisar`, alarma `whatsapp_resumen`, ya resuelta para que no quede en Pendientes).
 - **«Cotizar con estos datos»** (en «Datos para cotizar» de la conversación y en el resumen): abre la «Nueva cotización» de siempre llenada con lo que la IA leyó: producto por nombre, cantidad (camiones × 29 t), presentación, Incoterm (CPT si es Perú y no lo dijo) y lugar habitual, precio de lista vigente. Avisa qué falta y si el lugar que pidió el cliente no es el del Incoterm. Si la conversación es de un prospecto, crea el cliente como «Cotizar» del prospecto.
+
+## Entrega 1 «Avisos confiables» (2026-12-07)
+
+Migración `20270620000100_whatsapp_avisos_confiables` (reversión en `supabase/revertir/`, prueba `261`).
+
+- **Quién recibe fuera de horario** (Reglas de atención → Avisos): lista con casillas (`whatsapp_avisos.reciben`, al inicio solo Ronald). La misma lista recibe el resumen de las 7:30 y las alarmas de la IA. Antes iba a todo gerencia/administración y, por `alarmas_suena_a`, a un administrador no le llegaba.
+- **Una sola escalada**: `whatsapp_escalar_min` (30) para bandeja y celular. A los N min pasa a la suplente del día (pareja de turno), a los 2·N a «Después pasa a» (`whatsapp_escalar_a`, Ronald). `wa_alertas.nivel` suma `gerencia`.
+- **Urgente ampliado**: cliente con misión o envío programado en los últimos 15 días que pregunta por su envío; cliente que menciona chofer, camión, descarga o frontera.
+- **IA**: alarma al 80 % del límite (una por mes), alarma urgente al apagarse por el límite, reencendido automático el día 1 (solo si lo apagó el límite), alarma con 3 fallos seguidos de análisis o de audios (`wa_ia_vigilar`, dentro de `alarmas_encolar_push`).
+- **Audios**: `wa-analizar` usa `gpt-transcribe` (respaldo `gpt-4o-mini-transcribe`, que se apaga el 26-feb-2027).
+- **Centro de alarmas**: `alarmas-1-min` y `alarmas-resumen-5-min` llaman a `alarmas_sincronizar_cron`, que toma un candado para no correr a la vez.
+
+## Entrega 2 «limpieza» (2026-12-08)
+
+- **Horario único:** el mensaje fuera de horario ya no se escribe a mano. `wa_fuera_horario_texto()` lo arma con
+  `whatsapp_horario` y `wa_guardar_reglas` lo guarda en `whatsapp_fuera_horario` cada vez que se guarda el horario
+  (el parámetro `p_fuera_texto` se ignora). La IA recibe el mismo horario en los datos (`horario_atencion`); las
+  instrucciones de `wa-analizar` ya no tienen horas fijas. Tarea manual: pegar el texto en el mensaje de ausencia de
+  la app (botón «Copiar texto» en Reglas de atención).
+- **Ningún mensaje sin analizar:** `wa_analisis_candidatas` solo da por analizado lo hecho o en curso. Tras 3 fallos
+  la ráfaga no se reintenta sola; queda en `wa_analisis_fallidos()` («Sin analizar» en la bandeja) hasta
+  «Reintentar» (`wa_analisis_reintentar`, pone `intentos = 0`) o hasta que el contacto escribe de nuevo, y entonces
+  esos mensajes van como nuevos. `wa_analisis_tomar` toma un candado (`pg_try_advisory_xact_lock`).
+- **No comerciales sin espera:** el disparador `wa_conversacion_no_comercial` cierra la espera al marcar interno,
+  proveedor, transportista u otro (queda en `wa_sin_respuesta` con motivo `no_comercial`) y evita que sus mensajes
+  nuevos la abran.
+- **Gasto real:** `wa_ia_precio(modelo)` / `wa_ia_costo` cobran al precio del modelo que respondió (se puede corregir
+  con `whatsapp_analisis.precios`). Los audios guardan `transcripcion_costo_usd` (OpenAI, por minuto) y
+  `wa_analisis_gasto_mes()` suma ambos, así que el límite del mes cuenta los dos.
+- La app WhatsApp Business del celular debe abrirse al menos cada **13 días**.

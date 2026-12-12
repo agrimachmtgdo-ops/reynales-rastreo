@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { consultarPermisos } from '@/lib/permisosServidor';
+import { LogoEmpresa } from '@/componentes/EmpresaContexto';
 
-export type SeccionReportes = 'adopcion' | 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes' | 'estiba'
+export type SeccionReportes = 'despachos' | 'adopcion' | 'resumen' | 'cartera' | 'operacion' | 'calidad' | 'tiempos' | 'documentos' | 'cumplimiento' | 'transportistas' | 'indicadores' | 'tendencia' | 'mes' | 'costos' | 'viajes' | 'estiba'
   | 'recepciones' | 'proveedores-planta' | 'calidad-planta' | 'tiempos-planta' | 'alarmas';
 
 type GrupoReportes = 'panorama' | 'clientes' | 'operacion' | 'planta' | 'costos' | 'gerencia';
@@ -35,6 +36,8 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean, vePlanta
       { id: 'documentos', href: '/reportes/documentos', texto: 'Documentos' },
     ] },
     { id: 'operacion', texto: 'Operación', icono: ICONOS_REPORTES.operacion, pestanas: [
+      // Despachos de planta: todos los que ven reportes; el comercial, solo sus clientes (lo aplica la base).
+      { id: 'despachos', href: '/reportes/despachos', texto: 'Despachos de planta' },
       { id: 'operacion', href: '/reportes/operacion', texto: 'Entregas' },
       ...(esComercial ? [] : [
         { id: 'transportistas' as const, href: '/reportes/transportistas', texto: 'Transportistas' },
@@ -53,7 +56,8 @@ export function gruposReportes(esComercial: boolean, veCostos: boolean, vePlanta
   if (veCostos) grupos.push({ id: 'costos', texto: 'Costos', icono: ICONOS_REPORTES.costos, pestanas: [
     { id: 'costos', href: '/reportes/costos', texto: 'Costo del flete' },
     { id: 'viajes', href: '/reportes/viajes', texto: 'Viajes y costos' },
-    { id: 'estiba', href: '/reportes/estiba', texto: 'Pagos de estiba' },
+    // Dinero de la estiba: solo gerencia y el administrador (el mismo permiso que el centro de alarmas).
+    ...(vePendientes ? [{ id: 'estiba' as const, href: '/reportes/estiba', texto: 'Pagos de estiba' }] : []),
   ] });
   // Centro de alarmas E3: solo gerencia y administración.
   if (vePendientes) grupos.push({ id: 'gerencia', texto: 'Gerencia', icono: ICONOS_REPORTES.gerencia, pestanas: [
@@ -87,7 +91,7 @@ export default async function NavReportes({ activa, esComercial = false, veCosto
         <div className="cabecera-reportes-titulo">
           <div className={logo ? 'reporte-mes-cabeza' : undefined}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {logo && <img src="/logo.png" alt="Industrias Reynales" className="reporte-mes-logo" />}
+            {logo && <LogoEmpresa className="reporte-mes-logo" />}
             <div>
               <p className="antetitulo-reportes no-imprimir">{antetitulo}</p>
               <h1>{titulo}</h1>

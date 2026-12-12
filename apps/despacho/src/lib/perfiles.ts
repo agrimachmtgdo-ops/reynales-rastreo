@@ -3,7 +3,7 @@
  * «Logística» es el rol «despacho» de la base; «comercial» y «almacén» suman permisos
  * puntuales a la lectura de todo.
  */
-export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion' | 'planta';
+export type Perfil = 'administrador' | 'logistica' | 'gerencia' | 'comercial' | 'almacen' | 'produccion' | 'planta' | 'tesoreria';
 
 export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'administrador', nombre: 'Administrador', descripcion: 'Todo, incluidos los usuarios.' },
@@ -13,6 +13,7 @@ export const PERFILES: { id: Perfil; nombre: string; descripcion: string }[] = [
   { id: 'produccion', nombre: 'Producción', descripcion: 'Registra los lotes producidos y ve el inventario. Ve el resto sin editar.' },
   { id: 'gerencia', nombre: 'Gerencia', descripcion: 'Ve todo y los reportes, sin editar.' },
   { id: 'planta', nombre: 'Planta (turnos)', descripcion: 'Cuenta de una línea de planta: solo abre, registra y cierra turnos, desde la computadora o el celular. Va sola, sin otros perfiles.' },
+  { id: 'tesoreria', nombre: 'Tesorería', descripcion: 'Cobranzas: cuentas bancarias, abonos de clientes y confirmación en el banco. Ve el resto sin editar.' },
 ];
 
 export function nombrePerfil(perfil: string | null | undefined): string {
@@ -55,6 +56,8 @@ export interface Permisos {
   apruebaAjustesLote: boolean;
   /** Costo del flete: administrador, logística o gerencia (puede_ver_costos en la base). */
   veCostos: boolean;
+  /** Dinero de la estiba (montos, cerrar la semana, anticipos, ajustes y pagos): administrador o gerencia (puede_dinero_estiba en la base). */
+  manejaDineroEstiba: boolean;
   /** Precios y cotizaciones: administrador, gerencia o comercial (puede_ver_precio en la base; el comercial, de sus clientes). */
   vePrecios: boolean;
   /** Autoriza precios bajo el piso: administrador o gerencia. */
@@ -73,14 +76,22 @@ export interface Permisos {
   apruebaTurnos: boolean;
   /** Ve el balance de planta y el parte diario (T1a): administrador, producción o gerencia. */
   veBalance: boolean;
-  /** Reabre turnos y partes aprobados (T1a): administrador o gerencia. */
+  /** Corrige (reabre con motivo) un turno cerrado o aprobado: solo el administrador (Turnos v3). */
   reabreTurnos: boolean;
+  /** Corrige un turno cerrado (sin aprobar) dentro del plazo de registros: producción y administrador. */
+  corrigeTurnosEnPlazo: boolean;
   /** Solo la tableta de planta: no ve el panel. */
   soloPlanta: boolean;
   /** Centro de alarmas «Pendientes» (lo que requiere intervención de gerencia): administrador o gerencia. */
   vePendientes: boolean;
   /** Reportes de recepciones de planta (RR1–RR4): administrador, gerencia, producción, almacén o logística. */
   veReportesPlanta: boolean;
+  /** Cobranzas: lleva las cuentas, cuentas bancarias y confirma en banco: administrador, gerencia o tesorería (gestiona_cobranzas). */
+  gestionaCobranzas: boolean;
+  /** Ve Cobranzas: quien lleva las cuentas o el comercial (de sus clientes). */
+  veCobranzas: boolean;
+  /** Anula abonos y aprueba ajustes de cobranza: administrador o gerencia (aprueba_cobranzas). */
+  apruebaCobranzas: boolean;
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
@@ -100,6 +111,7 @@ export function permisosDe(valor: unknown): Permisos {
     registraCarga: editaOperacion || tiene('almacen'),
     registraLotes: editaOperacion || tiene('almacen') || tiene('produccion'),
     veCostos: editaOperacion || tiene('gerencia'),
+    manejaDineroEstiba: esAdmin || tiene('gerencia'),
     vePrecios: esAdmin || esComercial || tiene('gerencia'),
     autorizaPrecios: esAdmin || tiene('gerencia'),
     editaPlanta: esAdmin || tiene('gerencia') || tiene('produccion'),
@@ -109,10 +121,14 @@ export function permisosDe(valor: unknown): Permisos {
     operaPlanta: esAdmin || tiene('produccion') || tiene('planta'),
     apruebaTurnos: esAdmin || tiene('produccion'),
     veBalance: esAdmin || tiene('produccion') || tiene('gerencia'),
-    reabreTurnos: esAdmin || tiene('gerencia'),
+    reabreTurnos: esAdmin, // Turnos v3: el administrador corrige cualquier turno (reabre con motivo).
+    corrigeTurnosEnPlazo: esAdmin || tiene('produccion'), // Plazo de 24 h: producción corrige dentro del plazo.
     soloPlanta: perfiles.length === 1 && tiene('planta'),
     vePendientes: esAdmin || tiene('gerencia'),
     apruebaAjustesLote: esAdmin || tiene('gerencia'),
     veReportesPlanta: editaOperacion || tiene('gerencia') || tiene('produccion') || tiene('almacen'),
+    gestionaCobranzas: esAdmin || tiene('gerencia') || tiene('tesoreria'),
+    veCobranzas: esAdmin || tiene('gerencia') || tiene('tesoreria') || esComercial,
+    apruebaCobranzas: esAdmin || tiene('gerencia'),
   };
 }

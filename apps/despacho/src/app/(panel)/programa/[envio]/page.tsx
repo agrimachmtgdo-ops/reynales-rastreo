@@ -1,7 +1,9 @@
+import { nombrePais } from '@/lib/paises';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { empresaPublica } from '@/lib/empresa';
 import BotonCopiar from '@/componentes/BotonCopiar';
 import CamposRespuesta from '@/componentes/CamposRespuesta';
 import CamposPedirCamiones, { type TarifaAnterior, type TarifaReferencia, type VaHasta } from '@/componentes/CamposPedirCamiones';
@@ -15,21 +17,21 @@ import {
   textoWhatsApp, valorFechaHora, type FilaPrograma, type Solicitud,
 } from '@/lib/programa';
 import {
-  agregarCamion, anularSolicitud, cerrarConPesoPrevisto, crearMisionEnvio, guardarRequerimiento, pedirCamiones, registrarAusencia,
-  registrarEmbarque, registrarLlegada, responderSolicitud,
+  agregarCamion, anularSolicitud, cerrarConPesoPrevisto, crearMisionEnvio, dividirEnvio, guardarRequerimiento, pasarSolicitudAEnvio, pedirCamiones, registrarAusencia,
+  registrarEmbarque, registrarLlegada, responderSolicitud, unirCamionSolicitud,
 } from '../acciones';
+import { CAUSAS_DIVIDIR, camionesSinTarifa, divisionEnvio, estadoPorCamion } from '@/lib/controlDespacho';
 
 export const dynamic = 'force-dynamic';
 
 interface Camion {
   id: string; etapa: string; solicitud_id: string | null; llegada_fabrica: string | null; ausencia_causa: string | null;
   transportista_id: string; toneladas_cargadas: number | null; toneladas_declaradas: number | null; tramo: number;
-  ticket_balanza: string | null; peso_bruto_kg: number | null;
+  ticket_balanza: string | null; peso_bruto_kg: number | null; fin_carga: string | null;
   vehiculo: { placa: string } | null; conductor: { nombre: string; telefono: string | null } | null;
 }
 interface Opcion { id: string; transportista_id: string; nombre: string }
 
-const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 
 const ETAPA_CAMION: Record<string, string> = {
   programado: 'Programado', cargado: 'Cargado', en_ruta: 'En ruta', en_frontera: 'En frontera',
@@ -40,6 +42,7 @@ const ETAPA_CAMION: Record<string, string> = {
 export default async function PaginaEnvio({ params }: { params: Promise<{ envio: string }> }) {
   const { envio } = await params;
   const supabase = await crearClienteServidor();
+  const empresa = await empresaPublica();
   const [{ data: filas }, { data: dias }, { data: permisos }] = await Promise.all([
     supabase.rpc('resumen_programa', { p_desde: null, p_hasta: null, p_envio: envio }),
     supabase.rpc('dias_anticipacion_camiones'),
@@ -65,7 +68,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
     gestiona && !f.mision_id ? supabase.from('ubicaciones').select('id, nombre').eq('tipo', 'fabrica').order('nombre') : Promise.resolve({ data: [] }),
     f.mision_id
       ? supabase.from('asignaciones')
-        .select('id, etapa, tramo, solicitud_id, llegada_fabrica, ausencia_causa, transportista_id, toneladas_cargadas, toneladas_declaradas, ticket_balanza, peso_bruto_kg, vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono)')
+        .select('id, etapa, tramo, solicitud_id, llegada_fabrica, ausencia_causa, transportista_id, toneladas_cargadas, toneladas_declaradas, ticket_balanza, peso_bruto_kg, fin_carga, vehiculo:vehiculos(placa), conductor:conductores(nombre, telefono)')
         .eq('mision_id', f.mision_id).order('tramo').order('creado_en')
       : Promise.resolve({ data: [] }),
   ]);
@@ -122,6 +125,12 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const conductores = (cond ?? []) as Opcion[];
   const vehiculos = ((veh ?? []) as { id: string; transportista_id: string; placa: string }[]).map((v) => ({ ...v, nombre: v.placa }));
   const fabricas = (fab ?? []) as { id: string; nombre: string }[];
+  // I6 · Fábrica de origen que se propone: la planta de carga de la cotización del pedido (si es una planta).
+  const { data: cargaData } = gestiona && !f.mision_id && fabricas.length > 1
+    ? await supabase.from('pedidos').select('lugar_carga_id').eq('id', f.pedido_id).maybeSingle()
+    : { data: null };
+  const cargaPedido = (cargaData as { lugar_carga_id: string | null } | null)?.lugar_carga_id ?? null;
+  const fabricaPropuesta = cargaPedido && fabricas.some((u) => u.id === cargaPedido) ? cargaPedido : '';
   const camionesTodos = (cam ?? []) as unknown as Camion[];
   const origenMision = (misionData as unknown as { origen: { nombre: string } | null } | null)?.origen?.nombre ?? null;
   const origenId = (misionData as { origen_id: string } | null)?.origen_id ?? (fabricas.length === 1 ? fabricas[0]!.id : null);
@@ -158,7 +167,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   // Toneladas: programadas, enviadas (salieron de fábrica), entregadas y saldo por despachar.
   const { programadas, porCamion, enviadas, entregadas, enCamino, saldo, camionesSaldo, sinPeso, estimados, camionesSalidos, tnPesadas, tnEstimadas } =
     resumenDespacho(Number(f.toneladas), f.camiones_necesarios, camionesTodos, f.transbordo ? 2 : 1);
-  const rutaPedido = { origen: origen ?? 'Fábrica', destinoFinal: `${f.destino} (${NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})`, incoterm: f.incoterm, carga: formatoFecha(fechaCarga(f)), toneladasTexto: `≈ ${formatoToneladas(porCamion)} por camión` };
+  const rutaPedido = { origen: origen ?? 'Fábrica', destinoFinal: `${f.destino} (${nombrePais(f.destino_pais)})`, incoterm: f.incoterm, carga: formatoFecha(fechaCarga(f)), toneladasTexto: `≈ ${formatoToneladas(porCamion)} por camión` };
   const pct = (t: number) => (programadas > 0 ? Math.min(100, (t / programadas) * 100) : 0);
   const pctEntregadas = pct(entregadas);
   const pctEnCamino = Math.min(100 - pctEntregadas, pct(enCamino));
@@ -168,6 +177,16 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
   const segmentos = Array.from({ length: necesarios }, (_, i) =>
     i < f.camiones_asignados ? 'placa' : i < cubiertos ? 'confirmado' : i < cubiertos + pedidosEspera ? 'pedido' : 'falta');
   const enEspera = solicitudes.filter((s) => s.estado === 'pedido').length;
+  // Control de despacho (reglas 3, 6 y 9).
+  const vivosTramo1 = camionesTodos.filter((c) => c.tramo === 1 && c.etapa !== 'cancelado').length;
+  const envioLleno = abierto && !!f.mision_id && vivosTramo1 >= f.camiones_necesarios;
+  const { data: conCupoData } = gestiona && envioLleno
+    ? await supabase.rpc('envios_con_cupo', { p_envio: envio })
+    : { data: [] };
+  const enviosConCupo = (conCupoData ?? []) as { envio_id: string; numero: number; toneladas: number; fecha_carga: string | null; entrega: string; necesarios: number; asignados: number; mision_id: string | null }[];
+  const porCamionEstado = estadoPorCamion(camionesTodos);
+  const division = divisionEnvio(camionesTodos, f.camiones_necesarios, fechaCarga(f), hoy);
+  const sinTarifa = esLogistica ? camionesSinTarifa(camionesTodos) : [];
   const chipPedidos = faltan === 0
     ? { clase: 'chip-bien', texto: 'Completo' }
     : enEspera > 0 ? { clase: 'chip-dorado', texto: `${enEspera} en espera` } : { clase: 'chip-alerta', texto: `Faltan ${faltan}` };
@@ -198,7 +217,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
           {!f.fecha_carga && <dd className="sub-dato">Sin fecha de carga: se usa la de entrega</dd>}</div>
         <div><dt>Entrega vigente</dt><dd>{fechaCorta(f.entrega_vigente)}</dd>
           {f.entrega_comprometida && f.entrega_comprometida !== f.entrega_vigente && <dd className="sub-dato">Comprometida {formatoFecha(f.entrega_comprometida)}</dd>}</div>
-        <div className="ancho"><dt>Entrega</dt><dd><span className="incoterm">{f.incoterm}</span> {f.destino} ({NOMBRE_PAIS[f.destino_pais] ?? f.destino_pais})</dd></div>
+        <div className="ancho"><dt>Entrega</dt><dd><span className="incoterm">{f.incoterm}</span> {f.destino} ({nombrePais(f.destino_pais)})</dd></div>
         <div><dt>Toneladas</dt><dd>{formatoToneladas(Number(f.toneladas))}</dd></div>
         <div><dt>Costo del flete</dt><dd className={f.costo && Object.keys(f.costo).length ? undefined : 'sin-dato'}>{f.costo && Object.keys(f.costo).length ? formatoCosto(f.costo) : 'Sin tarifa'}</dd></div>
         {f.incoterm === 'FOB' && <div><dt>Embarque (puerto)</dt><dd>{formatoFecha(f.embarque_fecha)}</dd></div>}
@@ -236,7 +255,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                 const t2 = s.tramo === 2;
                 const vivos = propios.filter((c) => c.etapa !== 'cancelado');
                 const libres = s.estado === 'confirmado' ? (s.camiones_confirmados ?? 0) - vivos.length : 0;
-                const mensaje = textoWhatsApp(f, s, origen, transbordoNombre, tipos);
+                const mensaje = textoWhatsApp(f, s, origen, transbordoNombre, tipos, empresa.nombre_corto);
                 const wa = enlaceWhatsApp(s.transportista?.telefono, mensaje);
                 const nombre = s.transportista?.razon_social ?? 'Transportista';
                 const formulario = (
@@ -324,6 +343,24 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                     {gestiona && (s.estado === 'confirmado' || s.estado === 'rechazado') && (
                       <details className="agregar corregir-respuesta"><summary>Corregir la respuesta</summary>{formulario}{anular}</details>
                     )}
+                    {gestiona && !t2 && envioLleno && vivos.length === 0 && (s.estado === 'pedido' || s.estado === 'confirmado') && enviosConCupo.length > 0 && (
+                      <details className="agregar corregir-respuesta">
+                        <summary>Pasar este pedido a otro envío</summary>
+                        <FormularioAccion accion={pasarSolicitudAEnvio.bind(null, s.id, envio)} boton="Pasar al envío elegido" claseBoton="boton secundario">
+                          <label>Envío con cupo <Req />
+                            <select name="envio_destino" required defaultValue={enviosConCupo.length === 1 ? enviosConCupo[0]!.envio_id : ''}>
+                              <option value="">Seleccione…</option>
+                              {enviosConCupo.map((o) => (
+                                <option key={o.envio_id} value={o.envio_id}>
+                                  Envío {o.numero} · {formatoToneladas(Number(o.toneladas))} · carga {formatoFecha(o.fecha_carga ?? o.entrega)} · {o.asignados} de {o.necesarios} camiones
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <p className="ayuda-campo">Este envío ya está completo: el pedido a {nombre} y su tarifa pasan al envío elegido.</p>
+                        </FormularioAccion>
+                      </details>
+                    )}
 
                     {(propios.length > 0 || (gestiona && s.estado === 'confirmado')) && (
                       <div className="camiones-solicitud">
@@ -391,6 +428,21 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                               </label>
                             </div>
                             <label className="casilla"><input type="checkbox" name="asignar_igual" /> Asignar igual si ya está en otro viaje</label>
+                            {envioLleno && !t2 && (
+                              <>
+                                <p className="aviso-envio-completo">
+                                  <strong>El envío ya tiene sus {plural(f.camiones_necesarios, 'camión', 'camiones')}.</strong>
+                                  {enviosConCupo.length > 0
+                                    ? <> Si el camión es del saldo, cárguelo en el envío {enviosConCupo.map((o) => o.numero).join(' o ')}.</>
+                                    : null}
+                                  {' '}Para sumarlo aquí, escriba la causa: el envío pasará a {plural(vivosTramo1 + 1, 'camión', 'camiones')}.
+                                </p>
+                                <input type="hidden" name="envio_completo" value="1" />
+                                <label>Causa del camión de más <Req />
+                                  <input name="causa_extra" required minLength={5} maxLength={300} placeholder="Por ejemplo: el cliente pidió 29 t más" />
+                                </label>
+                              </>
+                            )}
                             <p className="ayuda-campo">Faltan {plural(libres, 'camión', 'camiones')} de este transportista. ¿No aparece la placa o el chofer? Regístrelo en <Link href="/catalogos">Catálogos</Link>.</p>
                           </FormularioAccion>
                         )}
@@ -399,7 +451,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                             <p className="ayuda-campo" style={{ marginTop: 0 }}>Para cargar placas y choferes, primero cree la misión del envío (una sola por envío).</p>
                             {fabricas.length > 1 && (
                               <label>Fábrica de origen <Req />
-                                <select name="origen_id" required defaultValue="">
+                                <select name="origen_id" required defaultValue={fabricaPropuesta}>
                                   <option value="">Seleccione…</option>
                                   {fabricas.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
                                 </select>
@@ -412,6 +464,33 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                   </article>
                 );
               })}
+
+              {sinTarifa.length > 0 && (
+                <div className="camiones-sin-tarifa" id="sin-tarifa">
+                  <h3><span className="etiqueta sin-peso">Sin tarifa</span> {plural(sinTarifa.length, 'camión no está unido', 'camiones no están unidos')} a un pedido al transportista</h3>
+                  <p className="ayuda-campo">Se agregaron desde la misión sin un pedido confirmado: no suman al costo del flete. Únalos al pedido de su transportista.</p>
+                  <ul>
+                    {sinTarifa.map((c) => {
+                      const opciones = solicitudes.filter((x) => x.estado === 'confirmado' && x.transportista_id === c.transportista_id && (x.tramo ?? 1) === c.tramo);
+                      return (
+                        <li key={c.id}>
+                          <strong>{c.vehiculo?.placa ?? 'Camión'}</strong> · {c.conductor?.nombre ?? 'sin chofer'} · tramo {c.tramo}
+                          {gestiona && opciones.length > 0 ? (
+                            <FormularioAccion accion={unirCamionSolicitud.bind(null, c.id, envio)} boton="Unir a su pedido" claseBoton="boton secundario boton-chico" clase="form-unir">
+                              <select name="solicitud_id" required defaultValue={opciones.length === 1 ? opciones[0]!.id : ''} aria-label="Pedido del transportista">
+                                <option value="">Seleccione el pedido…</option>
+                                {opciones.map((x) => <option key={x.id} value={x.id}>{x.transportista?.razon_social ?? 'Transportista'} · {formatoTarifa(x, tipos)}</option>)}
+                              </select>
+                            </FormularioAccion>
+                          ) : (
+                            <span className="ayuda-campo"> · Registre abajo el pedido a su transportista con la tarifa acordada y luego únalo aquí.</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
 
               {gestiona && (
                 <details id="pedir" className="pedir-camiones" open={solicitudes.length === 0 || faltan > 0}>
@@ -474,6 +553,36 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
             </section>
           )}
 
+          {gestiona && division.sugerir && (
+            <section className="tarjeta tarjeta-paso aviso-dividir" id="dividir">
+              <CabezaPaso tono="oro" icono="M16 3h5v5M8 3H3v5M21 3l-7 7M3 3l7 7M12 22v-8"
+                titulo="Dividir envío"
+                detalle={`La carga era el ${formatoFecha(fechaCarga(f))}: cargó ${division.cargados} de ${f.camiones_necesarios} camiones. El saldo pasa a un envío nuevo.`}
+                chip={{ clase: 'chip-alerta', texto: `Faltan ${division.faltan}` }} />
+              <FormularioAccion accion={dividirEnvio.bind(null, envio, f.pedido_id)} boton="Dividir envío" claseBoton="boton"
+                confirmar={`¿Dividir el envío ${f.numero}? Queda con los ${division.cargados} camiones cargados y el saldo pasa a un envío nuevo del pedido.`}>
+                <div className="rejilla">
+                  <label>Carga del envío nuevo <Req />
+                    <input name="carga" type="date" required min={hoy} defaultValue={hoy} />
+                  </label>
+                  <label>Entrega del envío nuevo <Req />
+                    <input name="entrega" type="date" required min={hoy} defaultValue={f.entrega_vigente >= hoy ? f.entrega_vigente : ''} />
+                  </label>
+                  <label>Causa <Req />
+                    <select name="causa" required defaultValue="">
+                      <option value="">Seleccione…</option>
+                      {CAUSAS_DIVIDIR.map((c) => <option key={c.valor} value={c.valor}>{c.texto}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <label>Nota (obligatoria si es del cliente, «Otra» o si pasa la fecha límite)
+                  <input name="nota" maxLength={300} placeholder="Quién lo pidió o qué pasó" />
+                </label>
+                <p className="ayuda-campo">El envío {f.numero} queda con el peso de sus camiones cargados y se cierra cuando lleguen. Los camiones del saldo se piden en el envío nuevo.</p>
+              </FormularioAccion>
+            </section>
+          )}
+
           {gestiona && (
             <section className="tarjeta tarjeta-paso">
               <CabezaPaso tono="cafe" numero={3} icono="M3 11l19-9-9 19-2-8-8-2z" titulo="Misión del envío"
@@ -509,7 +618,7 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
                   <p className="ayuda" style={{ marginTop: 0 }}>Toma el cliente, destino, producto, toneladas y fecha comprometida del envío. Se crea una sola misión por envío.</p>
                   {fabricas.length > 1 && (
                     <label>Fábrica de origen <Req />
-                      <select name="origen_id" required defaultValue="">
+                      <select name="origen_id" required defaultValue={fabricaPropuesta}>
                         <option value="">Seleccione…</option>
                         {fabricas.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
                       </select>
@@ -542,6 +651,11 @@ export default async function PaginaEnvio({ params }: { params: Promise<{ envio:
               </span>
             </div>
             <p className="cifra-avance"><strong>{cubiertos}</strong> de {f.camiones_necesarios} confirmados</p>
+            {porCamionEstado.length > 0 && (
+              <p className="estado-por-camion" aria-label="Estado de los camiones">
+                {porCamionEstado.map((p) => <span key={p.etapa} className={`etiqueta ${p.etapa}`}>{p.texto}</span>)}
+              </p>
+            )}
             {ausentesSinReemplazo > 0 && (
               <p className="texto-alerta">{ausentesSinReemplazo === 1 ? '1 camión no se presentó y no tiene reemplazo.' : `${ausentesSinReemplazo} camiones no se presentaron y no tienen reemplazo.`}</p>
             )}

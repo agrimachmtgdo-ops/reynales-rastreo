@@ -1,5 +1,6 @@
 import { NOVEDAD, textoCantidad, type Novedad } from '@/lib/entrega';
 import { nombrePresentacion } from '@/lib/lotes';
+import { ESTADO_PRECINTO, precintoConProblema, type EstadoPrecinto } from '@/lib/precinto';
 import { diferenciaPct, type Conteo, type LoteCamionTransbordo, type Recepcion } from '@/lib/transbordo';
 
 const hora = (iso: string) =>
@@ -28,11 +29,15 @@ export function RecepcionTransbordo({ recepcion, tolerancia }: { recepcion: Rece
   const r = recepcion;
   const dif = diferenciaPct(r.kg_recibidos, r.kg_esperados);
   const fuera = dif != null && Math.abs(dif) > tolerancia;
-  const conNovedad = fuera || r.novedad !== 'sin_novedad';
+  const precintoMal = precintoConProblema(r.precinto_estado);
+  const conNovedad = fuera || r.novedad !== 'sin_novedad' || precintoMal || r.conforme_chofer === false;
   return (
     <details className={`carga-camion agregar prueba-entrega${conNovedad ? ' con-novedad' : ''}`} open={conNovedad}>
       <summary>
-        Recepción en el transbordo: <strong>{conNovedad ? `con novedad (${NOVEDAD[r.novedad as Novedad] ?? r.novedad})` : 'conforme'}</strong>
+        Recepción en el transbordo: <strong>{conNovedad
+          ? `con novedad (${[r.novedad !== 'sin_novedad' || fuera ? NOVEDAD[r.novedad as Novedad] ?? r.novedad : null,
+              precintoMal ? 'precinto' : null, r.conforme_chofer === false ? 'chofer no conforme' : null].filter(Boolean).join(', ')})`
+          : 'conforme'}</strong>
       </summary>
       <ul className="datos-camion">
         <li>Recibido: <strong>{textoCantidad(r.presentacion, r.unidades, Number(r.kg_recibidos))}</strong>
@@ -41,8 +46,26 @@ export function RecepcionTransbordo({ recepcion, tolerancia }: { recepcion: Rece
             <> · <strong className={fuera ? 'texto-alerta' : undefined}>{dif > 0 ? '+' : ''}{miles(Number(r.kg_recibidos) - Number(r.kg_esperados))} kg ({dif.toFixed(1)} %)</strong></>
           )}
         </li>
+        {r.precinto_estado && (
+          <li>Precinto: <strong className={precintoMal ? 'texto-alerta' : undefined}>{ESTADO_PRECINTO[r.precinto_estado as EstadoPrecinto] ?? r.precinto_estado}</strong>
+            {r.precinto_leido && <> · se lee «{r.precinto_leido}»</>}
+            {r.enlace_precinto && <> · <a href={r.enlace_precinto} target="_blank" rel="noreferrer">ver foto</a></>}
+          </li>
+        )}
+        {r.ticket_balanza && (
+          <li>Ticket de balanza: <strong>{r.ticket_balanza}</strong>
+            {r.enlace_ticket && <> · <a href={r.enlace_ticket} target="_blank" rel="noreferrer">ver foto</a></>}
+          </li>
+        )}
         {r.nota && <li>Detalle: {r.nota}</li>}
-        <li>{r.operador ?? 'Operador'} (transbordo) · {hora(r.registrada_en)}</li>
+        <li>{r.origen === 'despacho' ? 'Registrado por despacho' : `${r.operador ?? 'Operador'} (transbordo)`} · {hora(r.registrada_en)}</li>
+        {r.conforme_chofer !== undefined && (
+          <li>Chofer: {r.conforme_chofer === null || r.conforme_chofer === undefined
+            ? 'todavía no revisó el conteo'
+            : r.conforme_chofer ? <strong>Conforme</strong>
+              : <><strong className="texto-alerta">No conforme</strong>{r.conforme_nota && <> · «{r.conforme_nota}»</>}</>}
+          </li>
+        )}
       </ul>
       <Fotos enlaces={r.enlaces} texto="Foto de la recepción" />
     </details>

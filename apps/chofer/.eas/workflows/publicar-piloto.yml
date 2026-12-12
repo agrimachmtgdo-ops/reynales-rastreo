@@ -1,0 +1,23 @@
+# Publica la actualización a distancia (OTA) de la app del chofer al canal «piloto»
+# cada vez que se fusiona en main un cambio de la app o del paquete compartido.
+# Los teléfonos la bajan solos entre viajes y con Wi-Fi (ver docs/GUIA-CONFIGURACION.md).
+# Los cambios de módulos nativos, permisos o app.json «version» siguen necesitando APK nueva.
+name: Publicar app del chofer (piloto)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - apps/chofer/**
+      - packages/shared/**
+  workflow_dispatch: {}
+
+jobs:
+  publicar:
+    name: Actualización a distancia (piloto)
+    type: update
+    environment: production
+    params:
+      channel: piloto
+      platform: android

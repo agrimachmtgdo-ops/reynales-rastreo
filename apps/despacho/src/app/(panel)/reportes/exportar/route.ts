@@ -1,14 +1,12 @@
+import { celdaCsv } from '@/lib/csv';
 import { cargarReporte } from '@/lib/reportesServidor';
-import { leerFiltros, textoMotivo, tiempos } from '@/lib/reportes';
+import { leerFiltros, llegadaEstimada, textoMotivo, tiempos } from '@/lib/reportes';
 import { formatoHora } from '@/lib/tipos';
 
 export const dynamic = 'force-dynamic';
 
-// Excel en español usa ";" como separador; el BOM hace que lea bien las tildes.
-const celda = (v: unknown) => {
-  const t = v === null || v === undefined ? '' : String(v);
-  return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
-};
+// Excel en español usa ";" como separador; el BOM hace que lea bien las tildes. celdaCsv neutraliza fórmulas (R1, QA-R9).
+const celda = celdaCsv;
 // Horas con coma decimal, para que Excel pueda sumarlas.
 const horas = (h: number | null) => (h === null ? '' : h.toFixed(1).replace('.', ','));
 
@@ -23,7 +21,7 @@ export async function GET(peticion: Request) {
     'Misión', 'Cliente', 'Producto', 'Destino', 'País', 'Factura', 'Salida de fábrica', 'Entrega', 'Duración (h)',
     'Transbordo', 'Tramo 1 (h)', 'Espera transbordo (h)', 'Último tramo (h)', 'Espera frontera (h)',
     'Toneladas', 'Placas', 'Transportistas', 'Documentos completos', 'Entrega comprometida', 'Retraso (h)',
-    'Incidencias', 'Motivos', '% recorrido con señal',
+    'Incidencias', 'Motivos', '% recorrido con señal', 'Fuera del Programa', 'Dentro de lo estimado al salir',
   ];
   const lineas = filas.map((f) => {
     const t = tiempos(f);
@@ -37,6 +35,7 @@ export async function GET(peticion: Request) {
       f.docs_completos ? 'Sí' : 'No', formatoHora(f.entrega_comprometida), horas(t.retraso),
       f.incidencias, f.motivos.map(textoMotivo).join(' / '),
       minViaje > 0 ? `${Math.round((1 - minSin / minViaje) * 100)} %` : '',
+      f.fuera_programa ? 'Sí' : 'No', (() => { const e = llegadaEstimada(f); return e === null ? '' : e.dentro ? 'Sí' : 'No'; })(),
     ].map(celda).join(';');
   });
 

@@ -1,5 +1,6 @@
 import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { todasLasFilas } from './paginar';
 import { claveDe, type ItemExpediente } from './documentos';
 import { BLOQUE, salidasDeFabrica } from './salidasServidor';
 import type { MisionDocumentos } from './documentosReporte';
@@ -48,12 +49,13 @@ export async function cargarDocumentosReporte(desde: string, hasta: string, filt
     if (filtro.cliente) q = q.eq('cliente_id', filtro.cliente);
     const [mis, dcs] = await Promise.all([
       q,
-      supabase.from('documentos').select('mision_id, tipo, etiqueta, asignacion_id, creado_en').in('mision_id', ids),
+      // En páginas: 200 misiones con ~20 documentos pasan el tope de 1.000 filas (R1, QA-R8).
+      todasLasFilas((d, h) => supabase.from('documentos').select('id, mision_id, tipo, etiqueta, asignacion_id, creado_en').in('mision_id', ids).order('id').range(d, h)),
     ]);
-    const e = mis.error ?? dcs.error;
-    if (e) return { misiones: [], error: e.message };
+    const e = mis.error?.message ?? dcs.error;
+    if (e) return { misiones: [], error: e };
     filas.push(...((mis.data ?? []) as unknown as FilaMision[]));
-    for (const d of (dcs.data ?? []) as FilaDoc[]) docs.set(d.mision_id, [...(docs.get(d.mision_id) ?? []), d]);
+    for (const d of dcs.filas as FilaDoc[]) docs.set(d.mision_id, [...(docs.get(d.mision_id) ?? []), d]);
   }
   const elegidas = filas.filter((m) => !filtro.pais || (uno(m.destino)?.pais ?? 'BO') === filtro.pais);
 

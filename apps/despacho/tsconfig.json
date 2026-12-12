@@ -5,6 +5,8 @@
     "jsx": "react-jsx",
     "allowJs": false,
     "noEmit": true,
+    // Para que las funciones puras que se prueban con `node --test` puedan importarse entre sí (p. ej. lib/franjaTablero.ts → ./tipos.ts).
+    "allowImportingTsExtensions": true,
     "incremental": true,
     "plugins": [{ "name": "next" }],
     "paths": { "@/*": ["./src/*"] }

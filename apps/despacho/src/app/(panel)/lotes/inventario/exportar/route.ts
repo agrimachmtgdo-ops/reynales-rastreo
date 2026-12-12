@@ -4,6 +4,7 @@ import { formatoFecha } from '@/lib/pedidos';
 import { nombrePresentacion } from '@/lib/lotes';
 import { libroXlsx } from '@/lib/xlsx';
 import { nombreEstadoLote, nombreMotivo, ordenarFefo, situacionVencimiento, TIPOS_MOVIMIENTO, type LoteProducido } from '@/lib/lotesProducidos';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,7 @@ export async function GET(peticion: Request) {
     : { data: [] };
   const porId = new Map(lotes.map((l) => [l.id, l]));
   const hoy = hoyBolivia();
-  const titulo = ['Industrias Reynales · Inventario de lotes', `Generado el ${formatoFecha(hoy)}`];
+  const titulo = [`${(await empresaPublica()).nombre_corto} · Inventario de lotes`, `Generado el ${formatoFecha(hoy)}`];
   const libro = libroXlsx([
     {
       nombre: 'Inventario',

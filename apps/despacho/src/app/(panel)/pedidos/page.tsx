@@ -1,3 +1,4 @@
+import { nombrePais } from '@/lib/paises';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
@@ -21,7 +22,6 @@ interface FilaPedido {
 }
 
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
-const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 /** Días entre hoy y una fecha (AAAA-MM-DD); negativo si ya pasó. */
 const diasHasta = (fecha: string, desde: string) => Math.round((Date.parse(`${fecha}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 86400000);
 const ESTADOS_FILTRO: [string, string][] = [['', 'Abiertos'], ['riesgo', 'En riesgo'], ['prioridad', 'Prioritarios'], ['borrador', 'Borradores'], ['cumplido', 'Cumplidos'], ['todos', 'Todos']];
@@ -45,7 +45,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
   let consulta = supabase.from('pedidos')
-    .select('id, codigo, orden_compra, producto, incoterm, estado, cerrado_en, prioridad, prioridad_motivo, creado_en, toneladas, tolerancia_pct, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
+    .select('id, codigo, orden_compra, producto, incoterm, estado, cerrado_en, prioridad, prioridad_motivo, creado_en, toneladas, tolerancia_pct, entrega_hasta, cliente_id, cliente:clientes(razon_social), destino:ubicaciones!pedidos_destino_id_fkey(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
     .order('creado_en', { ascending: false })
     .limit(200);
   // Por defecto se ven los abiertos («En riesgo» filtra los abiertos después); «Todos» incluye cumplidos y cancelados.
@@ -268,7 +268,7 @@ export default async function PaginaPedidos({ searchParams }: { searchParams: Pr
                     <td data-etiqueta="Destino">
                       <span className="celda-destino">
                         <span className="incoterm" title="Incoterm">{p.incoterm}</span>
-                        <span>{p.destino?.nombre ?? '—'}{p.destino?.pais && <span className="sub-celda">{NOMBRE_PAIS[p.destino.pais] ?? p.destino.pais}</span>}</span>
+                        <span>{p.destino?.nombre ?? '—'}{p.destino?.pais && <span className="sub-celda">{nombrePais(p.destino.pais)}</span>}</span>
                       </span>
                     </td>
                     <td data-etiqueta="Avance">

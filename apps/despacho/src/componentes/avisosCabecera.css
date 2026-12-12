@@ -1,0 +1,31 @@
+/*
+ * Revisión 12-dic-2026 · Avisos globales (Pendientes, WhatsApp, tareas) como botones compactos en la cabecera de todas las
+ * páginas del panel, en lugar de franjas apiladas. Archivo aparte para no chocar con globals.css.
+ */
+.avisos-cabecera { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 12px; }
+.avisos-cabecera:empty { display: none; }
+/* En el Tablero, los botones van en la misma línea que el título (la cabecera del tablero es flex y se acomoda al lado). */
+@media (min-width: 768px) {
+  .contenido:has(.tablero-vivo) > .avisos-cabecera { float: right; margin: 0 0 0 12px; min-height: 44px; }
+}
+
+.aviso-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  border: 1px solid #e9ddd2; border-radius: 8px; background: #ffffff; color: #3a2311;
+  font: inherit; font-size: 14px; font-weight: 600; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.aviso-chip:hover { background: #f6f1ec; }
+.aviso-chip:focus-visible { outline: 2px solid #5a371b; outline-offset: 2px; }
+.aviso-chip-n { color: #5a371b; font-weight: 700; }
+.aviso-chip-nota { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.aviso-chip.urgente { border-color: #a3261a; color: #a3261a; }
+.aviso-chip.urgente .aviso-chip-n { color: #a3261a; }
+.aviso-chip-oro { border-color: #9c7400; }
+.aviso-chip-texto { font-weight: 500; color: #5a371b; }
+.aviso-chip:disabled { opacity: .6; cursor: default; }
+span.aviso-chip { cursor: default; white-space: normal; }
+
+@media (max-width: 767px) {
+  .avisos-cabecera { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .aviso-chip { min-height: 44px; }
+}

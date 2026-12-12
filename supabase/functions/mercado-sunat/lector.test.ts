@@ -2,7 +2,7 @@
 import { strict as assert } from 'node:assert';
 import { deflateRawSync } from 'node:zlib';
 import {
-  entradaZip, fecha, filaImportacion, filaItem, inicioDatos, LectorDbf, numero, ordenSemana, semanasPublicadas, texto,
+  entradaZip, fecha, filaImportacion, filaItem, inicioDatos, LectorDbf, numero, ordenSemana, partida, semanasPublicadas, texto,
 } from './lector.ts';
 
 // --- Semanas publicadas ------------------------------------------------------
@@ -157,5 +157,13 @@ while (!l2.terminado) {
 }
 assert.deepEqual(vistosZ, ['012345', '012346', '012347'], 'lee el DBF dentro del ZIP');
 assert.throws(() => entradaZip(new Uint8Array(100), 100), /ZIP/);
+
+// Partidas de los capítulos 01–09: la SUNAT las guarda sin el cero inicial.
+assert.equal(partida('713319000'), '0713319000', 'poroto mungo sin cero inicial');
+assert.equal(partida(' 713339200'), '0713339200', 'con espacio a la izquierda');
+assert.equal(partida('1208100000'), '1208100000', 'harina queda igual');
+assert.equal(partida(''), '', 'vacío queda vacío');
+assert.equal(filaImportacion({ PART_NANDI: '713319000' } as Record<string, string>).subpartida, '0713319000', 'la fila guarda 10 dígitos');
+assert.equal(filaItem({ PART_NANDI: '713319000' } as Record<string, string>).subpartida, '0713319000', 'el ítem guarda 10 dígitos');
 
 console.log('✔ lector de la SUNAT: todas las pruebas pasaron');

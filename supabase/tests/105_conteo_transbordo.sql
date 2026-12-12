@@ -81,14 +81,14 @@ select asignacion_id as b3 from public.operador_agregar_camion(:'m2', :'cond', :
 \set g1 :m2 '/transb-r2.jpg'
 \set g2 :m2 '/transb-c3.jpg'
 select pg_temp.verificar(pg_temp.error_de(format($$select public.operador_registrar_recepcion(%L, '{"presentacion":"saco_50","unidades":580}')$$, :'a1')) like 'Tome al menos una foto%', 'la recepción exige foto');
-select pg_temp.verificar(pg_temp.error_de(format($$select public.operador_registrar_recepcion(%L, jsonb_build_object('presentacion','saco_50','unidades',580,'fotos',jsonb_build_array(%L)))$$, :'a1', :'m1' || '/entrega-x.jpg')) like 'Fotos no válidas%', 'las fotos deben ser del transbordo de esta misión');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.operador_registrar_recepcion(%L, jsonb_build_object('presentacion','saco_50','unidades',580,'precinto_estado','sin_precinto','fotos',jsonb_build_array(%L)))$$, :'a1', :'m1' || '/entrega-x.jpg')) like 'Fotos no válidas%', 'las fotos deben ser del transbordo de esta misión');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.operador_registrar_recepcion(%L, jsonb_build_object('presentacion','saco_50','fotos',jsonb_build_array(%L)))$$, :'a1', :'f1')) like 'Escriba cuántos sacos%', 'en sacos exige la cantidad');
-select pg_temp.verificar(pg_temp.error_de(format($$select public.operador_registrar_recepcion(%L, jsonb_build_object('presentacion','saco_50','unidades',570,'fotos',jsonb_build_array(%L)))$$, :'a1', :'f1')) like '%marque la novedad «Faltante»%', 'recibir menos exige «Faltante»');
-select public.operador_registrar_recepcion(:'a1', jsonb_build_object('presentacion', 'saco_50', 'unidades', 570, 'novedad', 'faltante',
+-- M3a: recibir menos ya no bloquea (queda la incidencia con la diferencia).
+select public.operador_registrar_recepcion(:'a1', jsonb_build_object('precinto_estado', 'sin_precinto', 'presentacion', 'saco_50', 'unidades', 570, 'novedad', 'faltante',
   'nota', 'Faltaron 10 sacos', 'fotos', jsonb_build_array(:'f1'))) as r1 \gset
 select pg_temp.verificar((:'r1'::jsonb ->> 'kg_esperados')::numeric = 29000 and (:'r1'::jsonb ->> 'kg_recibidos')::numeric = 28500, 'recibe 570 sacos = 28.500 kg de 29.000');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.operador_registrar_recepcion(%L, jsonb_build_object('presentacion','saco_50','unidades',580,'fotos',jsonb_build_array(%L)))$$, :'a1', :'f1')) like 'La recepción de este camión ya está registrada%', 'no se registra dos veces');
-select public.operador_registrar_recepcion(:'a2', jsonb_build_object('presentacion', 'saco_50', 'unidades', 580, 'fotos', jsonb_build_array(:'g1'))) \g /dev/null
+select public.operador_registrar_recepcion(:'a2', jsonb_build_object('precinto_estado', 'sin_precinto', 'presentacion', 'saco_50', 'unidades', 580, 'fotos', jsonb_build_array(:'g1'))) \g /dev/null
 select pg_temp.verificar((select count(*) from public.recepciones_transbordo) = 0, 'el operador no lee la tabla directo');
 reset role;
 select pg_temp.verificar((select etapa = 'entregado' from public.asignaciones where id = :'a1'), 'el camión de fábrica queda entregado en el transbordo');

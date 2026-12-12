@@ -1,14 +1,48 @@
 'use client';
 import Link from 'next/link';
-import { startTransition, useActionState, useEffect, useRef, type FormEvent } from 'react';
+import { startTransition, useActionState, useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
 import { useErrorCampo, validarObligatorios, type ResultadoFormulario as Resultado } from './errorCampo';
+import { inicialesCliente, tono } from '@/lib/pedidos';
+
+/** Qué muestra el resumen lateral: se lee del formulario mientras se escribe. */
+export interface ConfigResumen {
+  /** Campo con el nombre grande (razón social, nombre, placa…). */
+  nombre: string;
+  /** Texto cuando el nombre está vacío («Nuevo cliente»). */
+  sinNombre: string;
+  /** Campos que van bajo el nombre, separados por «·». */
+  sub?: string[];
+  filas: { etiqueta: string; campo: string; vacio?: string; sufijo?: string; telefono?: boolean; resaltar?: boolean }[];
+  /** Lista «Antes de guardar»: listo cuando todos sus campos tienen valor. */
+  control: { texto: string; campos: string[]; opcional?: boolean }[];
+}
+
+type Valores = Record<string, string>;
+
+/** Valor visible de un campo: texto de la opción en listas, valor marcado en radios, «sí» en casillas. */
+function leerCampo(f: HTMLFormElement, n: string): string {
+  const c = f.elements.namedItem(n);
+  if (!c) return '';
+  if (c instanceof RadioNodeList) {
+    const marcado = Array.from(c).find((e) => (e as HTMLInputElement).checked) as HTMLInputElement | undefined;
+    if (!marcado) return '';
+    if (marcado.value === '__otra') return (f.elements.namedItem(`${n}_otra`) as HTMLInputElement | null)?.value.trim() ?? '';
+    return marcado.value;
+  }
+  if (c instanceof HTMLSelectElement) return c.value ? (c.selectedOptions[0]?.text ?? '') : '';
+  if (c instanceof HTMLInputElement && c.type === 'checkbox') return c.checked ? 'sí' : '';
+  return (c as HTMLInputElement).value.trim();
+}
+const fechaCorta = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d.split('-').reverse().join('/') : d);
 
 export default function FormularioCatalogo({
   accion,
   boton,
   cancelar,
   secciones = false,
+  lateral,
+  despues,
   children,
 }: {
   accion: (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
@@ -20,6 +54,10 @@ export default function FormularioCatalogo({
    * «Dato obligatorio», Cancelar y Guardar alineados. Cancelar sin enlace limpia y cierra el panel.
    */
   secciones?: boolean;
+  /** Vista propia: tarjetas numeradas a la izquierda y resumen fijo con Guardar/Cancelar a la derecha. */
+  lateral?: ConfigResumen;
+  /** Contenido debajo del formulario en la columna izquierda (fuera del form, p. ej. documentos del cliente). */
+  despues?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const [estado, enviar, pendiente] = useActionState(accion, null);
@@ -38,7 +76,86 @@ export default function FormularioCatalogo({
     startTransition(() => enviar(datos));
   }
 
+  const idForm = useId();
+  const [valores, setValores] = useState<Valores>({});
+  const campos = lateral ? [lateral.nombre, ...(lateral.sub ?? []), ...lateral.filas.flatMap((x) => (x.telefono ? [x.campo, `${x.campo}_prefijo`] : [x.campo])), ...lateral.control.flatMap((x) => x.campos)] : [];
+  const clave = campos.join('|');
+  const leer = useCallback(() => {
+    requestAnimationFrame(() => {
+      const f = formulario.current;
+      if (!f) return;
+      setValores(Object.fromEntries(clave.split('|').filter(Boolean).map((n) => [n, leerCampo(f, n)])));
+    });
+  }, [clave]);
+  useEffect(() => { if (lateral) leer(); }, [lateral, leer, estado]);
+
   const mensaje = estado && <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>;
+
+  if (lateral) {
+    const nombre = valores[lateral.nombre] || '';
+    const sub = (lateral.sub ?? []).map((n) => valores[n]).filter(Boolean).join(' · ');
+    const valor = (x: ConfigResumen['filas'][number]) => {
+      let t = valores[x.campo] ?? '';
+      if (!t) return '';
+      if (x.telefono) {
+        const num = t.replace(/\s+/g, '');
+        if (!num.startsWith('+')) t = `${valores[`${x.campo}_prefijo`] ?? ''} ${num.replace(/(\d{3})(?=\d{3,})/g, '$1 ')}`.trim();
+      }
+      return `${fechaCorta(t)}${x.sufijo ?? ''}`;
+    };
+    return (
+      <div className="formulario-pedido formulario-catalogo-v2">
+        <div className="campos-pedido">
+          <form id={idForm} ref={formulario} onSubmit={alEnviar} noValidate onInput={leer} onChange={leer} onClick={leer}>
+            {mensaje}
+            <div className="form-secciones secciones-numeradas">{children}</div>
+          </form>
+          {despues}
+        </div>
+        <aside className="lateral-pedido resumen-catalogo" aria-label="Resumen">
+          <div className="tarjeta-resumen-pedido">
+            <div className="cabeza-resumen" aria-live="polite">
+              <span>Resumen</span>
+              <div className="persona-resumen">
+                <span className={`inicial-cliente tono-${tono(nombre || lateral.sinNombre)}`} aria-hidden="true">{nombre ? inicialesCliente(nombre) : '+'}</span>
+                <span><strong>{nombre || lateral.sinNombre}</strong>{sub && <small>{sub}</small>}</span>
+              </div>
+            </div>
+            <dl className="datos-resumen">
+              {lateral.filas.map((x) => {
+                const t = valor(x);
+                return (
+                  <div key={x.etiqueta}>
+                    <dt>{x.etiqueta}</dt>
+                    <dd className={t ? (x.resaltar ? 'resaltado' : undefined) : 'vacio'}>{t || x.vacio || '—'}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+            {lateral.control.length > 0 && (
+              <div className="control-resumen">
+                <span className="titulo-control">Antes de guardar</span>
+                <ul>
+                  {lateral.control.map((x) => {
+                    const listo = x.campos.every((n) => valores[n]);
+                    return <li key={x.texto} className={listo ? 'listo' : x.opcional ? 'opcional' : undefined}>{x.texto}{!listo && x.opcional && <span className="opcional"> (recomendado)</span>}</li>;
+                  })}
+                </ul>
+              </div>
+            )}
+            <div className="acciones-resumen">
+              <button className="boton" form={idForm} disabled={pendiente}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+                {pendiente ? 'Guardando…' : boton}
+              </button>
+              {cancelar && <Link href={cancelar} className="boton-cancelar">Cancelar</Link>}
+              <p className="nota-obligatorio"><span className="obligatorio" aria-hidden="true">*</span> Dato obligatorio</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    );
+  }
 
   if (secciones) {
     return (

@@ -62,7 +62,7 @@ export interface AnticipoEstiba {
 export const TOPE_ANTICIPO = 0.8;
 export const topeAnticipo = (cargado: number) => Math.round(Math.max(cargado, 0) * TOPE_ANTICIPO * 100) / 100;
 export const anticiposVigentes = (lista: AnticipoEstiba[] | null | undefined) => (lista ?? []).filter((a) => !a.anulado_en);
-/** P2: estado de la semana de una cuadrilla. Abierta → Cerrada (logística) → Aprobada (gerencia o admin) → Pagada. */
+/** P2: estado de la semana de una cuadrilla. Abierta → Cerrada (gerencia o admin) → Aprobada (la otra persona: gerencia o admin) → Pagada. */
 export type EstadoEstiba = 'abierta' | 'cerrada' | 'aprobada' | 'pagada';
 export const TEXTO_ESTADO: Record<EstadoEstiba, string> = { abierta: 'Abierta', cerrada: 'Cerrada', aprobada: 'Aprobada', pagada: 'Pagada' };
 export const PASOS_ESTADO: EstadoEstiba[] = ['abierta', 'cerrada', 'aprobada', 'pagada'];
@@ -158,11 +158,11 @@ export const sumaDiferencias = (c: Pick<CuadrillaLiquidacion, 'diferencias'>) =>
  * ¿Se puede cerrar la semana de esta cuadrilla? Solo quien ve costos, cuadrilla externa, semana terminada,
  * todavía abierta, con todas las tarifas y sin camiones sin cuadrilla en la semana.
  */
-export function motivoNoCierra(c: CuadrillaLiquidacion, terminada: boolean, sinCuadrilla: number): string | null {
+/** Camiones sin cuadrilla ya no traban el cierre de las demás cuadrillas (C2): se asignan aparte. */
+export function motivoNoCierra(c: CuadrillaLiquidacion, terminada: boolean): string | null {
   if (c.tipo === 'planta') return 'La cuadrilla de planta no cobra estiba.';
   if (estadoDe(c) !== 'abierta') return 'Ya está cerrada.';
   if (!terminada) return 'La semana todavía no terminó (se cierra desde el lunes siguiente).';
-  if (sinCuadrilla > 0) return `Hay ${sinCuadrilla === 1 ? 'un camión' : `${sinCuadrilla} camiones`} sin cuadrilla esta semana: asígnela${sinCuadrilla === 1 ? '' : 's'} antes de cerrar.`;
   if (c.sin_tarifa) return 'Falta una tarifa de esta semana.';
   return null;
 }

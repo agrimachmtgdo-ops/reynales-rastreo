@@ -11,8 +11,51 @@ PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -d postgres -c "drop database if exists $DB" -c "create database $DB"
 "${PSQL[@]}" -d "$DB" -f tests/00_simular_supabase.sql
 for f in migrations/*.sql; do
+  # Fase 0 · D (recepción configurable): se aplica al final, después de su prueba «antes».
+  [[ "$f" == *20271003000100_recepcion_configurable.sql ]] && continue
+  # Ciudad del cliente: se aplica al final, junto con sus pruebas (cambia cliente_faltantes_contrato de E5).
+  [[ "$f" == *20271004000100_cliente_ciudad.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
+  # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
+  [[ "$f" == *20270804000100_ubicacion_cualquier_pais.sql ]] && continue
+  # I1 · Puerto de embarque: se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270805000100_puerto_embarque.sql ]] && continue
+  [[ "$f" == *20270806000100_lugar_carga.sql ]] && continue
+  [[ "$f" == *20270808000100_embarques_parciales.sql ]] && continue
+  [[ "$f" == *20270809000100_seguro_regla.sql ]] && continue
+  [[ "$f" == *20270810000100_regla_maritima_mantener.sql ]] && continue
+  [[ "$f" == *20270811000100_destino_puerto.sql ]] && continue
+  [[ "$f" == *20270812000100_saldo_desde.sql ]] && continue
+  [[ "$f" == *20270813000100_frontera_salida.sql ]] && continue
+  # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
+  [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
+  # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
+  [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
+  # E3 · Identidad al firmar: se aplica al final, junto con sus pruebas (la prueba 232 firma sin código).
+  [[ "$f" == *20270818000100_firma_identidad.sql ]] && continue
+  # E6 · Requisitos del pedido: se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270819000100_requisitos_pedido.sql ]] && continue
+  [[ "$f" == *20270820000100_acepto_tras_consulta.sql ]] && continue
+  [[ "$f" == *20270821000100_respuesta_por_boton.sql ]] && continue
+  [[ "$f" == *20270822000100_aprobacion_otro_dia_constancia.sql ]] && continue
+  [[ "$f" == *20270823000100_enlace_vence_despacho.sql ]] && continue
+  [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
+  # Estiba · control y pagos (PR 1): se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270901000100_estiba_control.sql ]] && continue
+  [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
+  [[ "$f" == *20270826000100_saldo_vence.sql ]] && continue
+  [[ "$f" == *20270827000100_documentos_modo.sql ]] && continue
+  [[ "$f" == *20270828000100_anticipo_plazo.sql ]] && continue
+  [[ "$f" == *20270829000100_cuotas_segun_condiciones.sql ]] && continue
+  [[ "$f" == *20270830000100_carta_credito.sql ]] && continue
+  [[ "$f" == *20270831000100_seguimiento_responsable.sql ]] && continue
+  # C0 · Crudos de la SUNAT: se aplica al final, junto con sus pruebas (cambia alarmas_fuentes de M3c).
+  [[ "$f" == *20270826000300_mercado_crudos.sql ]] && continue
+  # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
+  [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
   [[ "$f" == *20270202000100_rutas_encadenadas.sql ]] && continue
   [[ "$f" == *20270203000100_adopcion_piloto.sql ]] && continue
   # El catálogo de productos se aplica al final, junto con sus pruebas.
@@ -56,6 +99,20 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270416000100_mercado_lugar.sql ]] && continue
   [[ "$f" == *20270416000200_lugar_frontera.sql ]] && continue
   [[ "$f" == *20270417000100_turnos_t0.sql ]] && continue
+  [[ "$f" == *20270630000100_turnos_aprobacion_motivo.sql ]] && continue
+  [[ "$f" == *20270720000100_turnos_plazo_24h.sql ]] && continue
+  [[ "$f" == *20270721000100_mermas_m1_grupos.sql ]] && continue
+  [[ "$f" == *20270722000100_mermas_m2_silos.sql ]] && continue
+  [[ "$f" == *20270723000100_cobranzas_c1a.sql ]] && continue
+  [[ "$f" == *20270724000100_turnos_atrasado_recibe.sql ]] && continue
+  [[ "$f" == *20270725000100_cobranzas_r1.sql ]] && continue
+  [[ "$f" == *20270726000100_cobranzas_r2.sql ]] && continue
+  [[ "$f" == *20270727000100_seguridad_funciones.sql ]] && continue
+  [[ "$f" == *20270801000100_llegada_estimada.sql ]] && continue
+  [[ "$f" == *20270730000100_recepcion_decision_entrada.sql ]] && continue
+  [[ "$f" == *20270728000100_seguridad_wa_avisos.sql ]] && continue
+  [[ "$f" == *20270729000100_piso_bolivianos.sql ]] && continue
+  [[ "$f" == *20270803000100_cobranzas_r4.sql ]] && continue
   [[ "$f" == *20270420000100_whatsapp_w11.sql ]] && continue
   [[ "$f" == *20270421000100_balance_t1a.sql ]] && continue
   [[ "$f" == *20270422000100_whatsapp_w2a.sql ]] && continue
@@ -77,6 +134,12 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270508000100_proforma_pdf_w4a.sql ]] && continue
   [[ "$f" == *20270509000100_proforma_whatsapp_w4b.sql ]] && continue
   [[ "$f" == *20270515000100_castigos_santa_cruz.sql ]] && continue
+  [[ "$f" == *20270705000100_compradores_f1a.sql ]] && continue
+  [[ "$f" == *20270711000100_mercado_productos.sql ]] && continue
+  [[ "$f" == *20270714000100_compradores_periodo.sql ]] && continue
+  [[ "$f" == *20270715000100_compradores_vendemos.sql ]] && continue
+  # C0 parte B · el análisis de la IA cubre todos los productos (depende de 20270711, se prueba en su bloque)
+  [[ "$f" == *20270827000300_mercado_analisis_productos.sql ]] && continue
   [[ "$f" == *20270516000100_contrato_w5a.sql ]] && continue
   [[ "$f" == *20270517000100_contrato_numero.sql ]] && continue
   [[ "$f" == *20270519000100_contrato_w5b.sql ]] && continue
@@ -103,7 +166,22 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270613000100_whatsapp_transportista.sql ]] && continue
   [[ "$f" == *20270615000100_pedidos_e2.sql ]] && continue
   [[ "$f" == *20270616000100_misiones_m1.sql ]] && continue
+  [[ "$f" == *20270618000100_misiones_m2.sql ]] && continue
+  [[ "$f" == *20270619000100_misiones_m3a.sql ]] && continue
+  [[ "$f" == *20270702000100_misiones_m3b.sql ]] && continue
+  [[ "$f" == *20270710000100_misiones_m3c.sql ]] && continue
+  [[ "$f" == *20270620000100_whatsapp_avisos_confiables.sql ]] && continue
+  [[ "$f" == *20270623000100_pedidos_desde_cotizacion.sql ]] && continue
+  [[ "$f" == *20270624000100_whatsapp_bandeja_v3.sql ]] && continue
+  [[ "$f" == *20270701000100_whatsapp_limpieza.sql ]] && continue
+  [[ "$f" == *20270628000100_reportes_r1.sql ]] && continue
+  [[ "$f" == *20270706000100_reportes_r2a.sql ]] && continue
+  [[ "$f" == *20270707000100_reportes_r2b.sql ]] && continue
+  [[ "$f" == *20270712000100_reportes_r3a.sql ]] && continue
+  [[ "$f" == *20270713000100_reportes_r3b.sql ]] && continue
+  [[ "$f" == *20270625000100_pedidos_calendario.sql ]] && continue
   [[ "$f" == *20270518000100_recepcion_bruto_70000.sql ]] && continue
+  [[ "$f" == *20270704000100_recepcion_bruto_75000.sql ]] && continue
   [[ "$f" == *20270123000100_carga_lotes_producidos.sql ]] && continue
   [[ "$f" == *20270124000100_precintos_muestra.sql ]] && continue
   [[ "$f" == *20270125000100_peso_sacos.sql ]] && continue
@@ -153,6 +231,10 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270524000100_metas_recepcion.sql ]] && continue
   [[ "$f" == *20270525000100_aflatoxina_opcional.sql ]] && continue
   [[ "$f" == *20270526000100_parada_inicio_libre.sql ]] && continue
+  # Fase 0 B · Datos de la empresa: se aplica al final (lee el exportador y cambia funciones de migraciones posteriores).
+  [[ "$f" == *20271001000100_empresa.sql ]] && continue
+  # Control de despacho E1 se aplica al final, junto con sus pruebas (sus disparadores cambian el alta de camiones).
+  [[ "$f" == *20270703000100_control_despacho_e1.sql ]] && continue
   echo "→ $f"
   "${PSQL[@]}" -d "$DB" -f "$f"
 done
@@ -451,11 +533,11 @@ echo "→ ida y vuelta de la reversión de crear misión en un paso"
 "${PSQL[@]}" -d "$DB" -f migrations/20270117000100_enlace_app_chofer.sql
 "${PSQL[@]}" -d "$DB" -f tests/130_enlace_app_chofer.sql
 echo "→ enlace de instalación para iPhone"
-"${PSQL[@]}" -d "$DB" -f tests/258_enlace_app_chofer_ios.sql
-"${PSQL[@]}" -d "$DB" -f revertir/20270617000100_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -f tests/430_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20271010000100_enlace_app_chofer_ios.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('enlace_app_chofer_ios', 'fijar_enlace_app_chofer_ios')" | grep -qx 0
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'enlace_app_chofer'" | grep -qx 1
-"${PSQL[@]}" -d "$DB" -f migrations/20270617000100_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271010000100_enlace_app_chofer_ios.sql
 echo "→ ida y vuelta de la reversión del enlace de la app"
 "${PSQL[@]}" -d "$DB" -f revertir/20270117000100_enlace_app_chofer.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('enlace_app_chofer', 'fijar_enlace_app_chofer')" | grep -qx 0
@@ -1380,4 +1462,668 @@ echo "→ ida y vuelta de la reversión de la Entrega M1 de Misiones"
 "${PSQL[@]}" -d "$DB" -f revertir/20270616000100_misiones_m1.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.validar_mision_abierta') is null and to_regproc('public.consentimiento_viaje') is null and not exists (select 1 from information_schema.columns where table_name = 'misiones' and column_name in ('clave_alta', 'fuera_programa_motivo')) and position('consentimiento_viaje' in (select prosrc from pg_proc where proname = 'registrar_posiciones')) = 0 and has_column_privilege('authenticated', 'public.misiones', 'etapa', 'UPDATE')" | grep -qx t
 "${PSQL[@]}" -d "$DB" -f migrations/20270616000100_misiones_m1.sql
+echo "→ Misiones · Entrega M2 (app del chofer confiable)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270618000100_misiones_m2.sql
+"${PSQL[@]}" -d "$DB" -f tests/259_misiones_m2.sql
+echo "→ ida y vuelta de la reversión de la Entrega M2 de Misiones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270618000100_misiones_m2.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.telefono_del_viaje') is null and to_regproc('public.aviso_cierre_viaje') is null and to_regprocedure('public.reportar_emergencia(uuid,text,double precision,double precision)') is not null and to_regprocedure('public.reportar_emergencia(uuid,text,double precision,double precision,integer)') is null and position('48 hours' in (select prosrc from pg_proc where proname = 'registrar_posiciones')) > 0 and has_function_privilege('authenticated', 'public.reportar_emergencia(uuid,text,double precision,double precision)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270618000100_misiones_m2.sql
+echo "→ Misiones · Entrega M3a (transbordo confiable)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270619000100_misiones_m3a.sql
+"${PSQL[@]}" -d "$DB" -f tests/260_misiones_m3a.sql
+echo "→ ida y vuelta de la reversión de la Entrega M3a de Misiones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270619000100_misiones_m3a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.registrar_recepcion_despacho') is null and to_regproc('public.chofer_llegue_transbordo') is null and to_regproc('public.registrar_recepcion_transbordo') is null and not exists (select 1 from information_schema.columns where column_name in ('llegada_transbordo', 'precinto_estado', 'conforme_chofer')) and position('marque la novedad' in (select prosrc from pg_proc where proname = 'operador_registrar_recepcion')) > 0 and position('es_ultimo_tramo' in (select prosrc from pg_proc where proname = 'marcar_etapa_chofer')) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270619000100_misiones_m3a.sql
+echo "→ WhatsApp avisos confiables (entrega 1)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270620000100_whatsapp_avisos_confiables.sql
+"${PSQL[@]}" -d "$DB" -f tests/261_whatsapp_avisos_confiables.sql
+echo "→ ida y vuelta de la reversión de la entrega 1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270620000100_whatsapp_avisos_confiables.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_ia_vigilar') is null and not exists (select 1 from public.alarma_tipos where tipo = 'whatsapp_ia_fallos') and pg_get_functiondef('public.alarmas_encolar_push'::regproc) not like '%wa_ia_vigilar%'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270620000100_whatsapp_avisos_confiables.sql
+echo "→ Nuevo pedido · paso 2 (desde la cotización, presentación, vincular)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270623000100_pedidos_desde_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/263_pedidos_desde_cotizacion.sql
+echo "→ ida y vuelta de la reversión del paso 2 de Nuevo pedido"
+"${PSQL[@]}" -d "$DB" -f revertir/20270623000100_pedidos_desde_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.vincular_pedido_cotizacion') is null and to_regproc('public.presentacion_codigo') is null and to_regprocedure('public.generar_pedido_cotizacion(uuid)') is not null and to_regprocedure('public.generar_pedido_cotizacion(uuid,date)') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'presentacion') and has_function_privilege('authenticated', 'public.generar_pedido_cotizacion(uuid)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270623000100_pedidos_desde_cotizacion.sql
+echo "→ WhatsApp bandeja v3 (sin dueño a la hora, chats de prueba)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_whatsapp_bandeja_v3.sql
+"${PSQL[@]}" -d "$DB" -f tests/264_whatsapp_bandeja_v3.sql
+echo "→ ida y vuelta de la reversión de la bandeja v3"
+"${PSQL[@]}" -d "$DB" -f revertir/20270624000100_whatsapp_bandeja_v3.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_es_prueba') is null and (select valor #>> '{}' from public.configuracion where clave = 'whatsapp_escalar_min') = '30' and position('wa_suplente_del_dia' in pg_get_functiondef('public.wa_escalada_destinos(uuid,numeric,timestamptz)'::regprocedure)) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270624000100_whatsapp_bandeja_v3.sql
+echo "→ Producción · Turnos: diferencia, aprobar con motivo, Corregir e historial"
+"${PSQL[@]}" -d "$DB" -f migrations/20270630000100_turnos_aprobacion_motivo.sql
+"${PSQL[@]}" -d "$DB" -f tests/265_turnos_aprobacion_motivo.sql
+echo "→ ida y vuelta de la reversión de Turnos v3"
+"${PSQL[@]}" -d "$DB" -f revertir/20270630000100_turnos_aprobacion_motivo.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.diferencia_turno') is null and to_regclass('public.turnos_historial') is null and to_regprocedure('public.aprobar_turno(uuid)') is not null and to_regprocedure('public.aprobar_turno(uuid,text)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'motivo_aprobacion') and position('gerencia' in (select prosrc from pg_proc where proname = 'reabrir_turno')) > 0 and has_function_privilege('authenticated', 'public.aprobar_turno(uuid)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270630000100_turnos_aprobacion_motivo.sql
+echo "→ WhatsApp entrega 2 «limpieza» (horario único, reintentos, no comerciales, gasto real)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270701000100_whatsapp_limpieza.sql
+"${PSQL[@]}" -d "$DB" -f tests/269_whatsapp_limpieza.sql
+echo "→ ida y vuelta de la reversión de la entrega 2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270701000100_whatsapp_limpieza.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.wa_analisis_reintentar') is null and to_regproc('public.wa_horario_texto') is null and to_regprocedure('public.wa_analisis_error(uuid,text,integer,integer)') is not null and to_regprocedure('public.wa_mensaje_transcripcion(uuid,text,text)') is not null and not exists (select 1 from information_schema.columns where table_name = 'wa_mensajes' and column_name = 'transcripcion_costo_usd') and has_function_privilege('authenticated', 'public.wa_guardar_reglas(jsonb,integer,integer,uuid,text,boolean)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270701000100_whatsapp_limpieza.sql
+echo "→ Reportes R1 (comercial solo sus clientes, llegada al transbordo, OTIF al cumplirse el envío)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270628000100_reportes_r1.sql
+"${PSQL[@]}" -d "$DB" -f tests/268_reportes_r1.sql
+echo "→ ida y vuelta de la reversión de Reportes R1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270628000100_reportes_r1.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270628000100_reportes_r1.sql
+echo "→ Reportes R2a (salida, frontera, llegada estimada, toneladas comprometidas, expediente, costo por salida)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270706000100_reportes_r2a.sql
+"${PSQL[@]}" -d "$DB" -f tests/274_reportes_r2a.sql
+echo "→ ida y vuelta de la reversión de Reportes R2a"
+"${PSQL[@]}" -d "$DB" -f revertir/20270706000100_reportes_r2a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.salida_camion') is null and to_regproc('public.eta_al_salir') is null and not exists (select 1 from pg_trigger where tgname = 'asignaciones_eta_al_salir') and position('salida_camion' in (select prosrc from pg_proc where proname = 'reporte_costos')) = 0 and has_function_privilege('authenticated', 'public.reporte_costos(date,date)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270706000100_reportes_r2a.sql
+echo "→ Reportes R2b (causa con responsable, exclusiones de gerencia, punto de medición)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270707000100_reportes_r2b.sql
+"${PSQL[@]}" -d "$DB" -f tests/275_reportes_r2b.sql
+echo "→ ida y vuelta de la reversión de Reportes R2b"
+"${PSQL[@]}" -d "$DB" -f revertir/20270707000100_reportes_r2b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.causas_falla') is null and to_regproc('public.fijar_punto_medicion') is null and not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'punto_medicion') and position('punto_medicion' in (select prosrc from pg_proc where proname = 'reporte_cumplimiento')) = 0 and position('salida_camion' in (select prosrc from pg_proc where proname = 'reporte_cumplimiento')) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270707000100_reportes_r2b.sql
+echo "→ Reportes R3a (responsable de la novedad, llegada estimada al transbordo, costo por tramo)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270712000100_reportes_r3a.sql
+"${PSQL[@]}" -d "$DB" -f tests/279_reportes_r3a.sql
+echo "→ ida y vuelta de la reversión de Reportes R3a"
+"${PSQL[@]}" -d "$DB" -f revertir/20270712000100_reportes_r3a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.responsables_novedad') is null and to_regproc('public.novedades_entrega') is null and position('tramo_destino' in (select prosrc from pg_proc where proname = 'viajes_costos')) = 0 and position('ultimo_tramo' in (select prosrc from pg_proc where proname = 'trg_eta_al_salir')) > 0 and has_function_privilege('authenticated', 'public.viajes_costos(date,date,uuid,text)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270712000100_reportes_r3a.sql
+echo "→ Control de despacho · Entrega 1 (envío completo, dividir envío, solicitud automática)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270703000100_control_despacho_e1.sql
+"${PSQL[@]}" -d "$DB" -f tests/271_control_despacho_e1.sql
+echo "→ ida y vuelta de la reversión de la Entrega 1 de Control de despacho"
+"${PSQL[@]}" -d "$DB" -f revertir/20270703000100_control_despacho_e1.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.dividir_envio') is null and to_regproc('public.envios_con_cupo') is null and to_regprocedure('public.agregar_camion_solicitud(uuid,uuid,uuid)') is not null and to_regprocedure('public.agregar_camion_solicitud(uuid,uuid,uuid,text)') is null and not exists (select 1 from pg_trigger where tgname in ('asignaciones_envio_completo', 'asignaciones_solicitud_auto')) and has_function_privilege('authenticated', 'public.agregar_camion_solicitud(uuid,uuid,uuid)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270703000100_control_despacho_e1.sql
+echo "→ Nuevo pedido · paso 3 (feriados por país, días de recepción, días de viaje, plazo)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270625000100_pedidos_calendario.sql
+"${PSQL[@]}" -d "$DB" -f tests/266_pedidos_calendario.sql
+echo "→ ida y vuelta de la reversión del paso 3 de Nuevo pedido"
+"${PSQL[@]}" -d "$DB" -f revertir/20270625000100_pedidos_calendario.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.plazo_pedido') is null and to_regprocedure('public.fijar_feriado(date,text,boolean)') is not null and not exists (select 1 from information_schema.columns where (table_name, column_name) in (('feriados','pais'),('clientes','dias_recepcion'),('rutas','dias_transito'))) and position('pais' in (select prosrc from pg_proc where proname = 'sumar_dias_habiles')) = 0 and has_function_privilege('authenticated', 'public.fijar_feriado(date,text,boolean)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270625000100_pedidos_calendario.sql
+echo "→ Recepción: peso bruto máximo 75.000 kg (ida y vuelta)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270704000100_recepcion_bruto_75000.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_entrada_recepcion','registrar_recepcion') and prosrc like '%v_bruto > 75000%' and prosrc like '%y 75.000 kg%' and prosrc not like '%70000%'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -tA -c "select pg_get_constraintdef(oid) like '%75000%' from pg_constraint where conname = 'recepciones_planta_bruto_kg_check'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f revertir/20270704000100_recepcion_bruto_75000.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('registrar_entrada_recepcion','registrar_recepcion') and prosrc like '%v_bruto > 70000%'" | grep -qx 2
+"${PSQL[@]}" -d "$DB" -f migrations/20270704000100_recepcion_bruto_75000.sql
+echo "→ Misiones · Entrega M3b (cambiar chofer y pasar la carga a otro camión)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270702000100_misiones_m3b.sql
+"${PSQL[@]}" -d "$DB" -f tests/270_misiones_m3b.sql
+echo "→ ida y vuelta de la reversión de la Entrega M3b de Misiones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270702000100_misiones_m3b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regproc('public.cambiar_camion') is null and to_regclass('public.cambios_camion') is null and position('cambio_del_telefono' in (select prosrc from pg_proc where proname = 'registrar_posiciones')) = 0 and position('cambios_camion' in (select prosrc from pg_proc where proname = 'precintos_camion')) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270702000100_misiones_m3b.sql
+echo "→ Comercial · Compradores del Perú F1a (todas las aduanas, lista, ficha, oportunidades)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270705000100_compradores_f1a.sql
+"${PSQL[@]}" -d "$DB" -f tests/272_compradores_f1a.sql
+echo "→ ida y vuelta de la reversión de Compradores F1a"
+"${PSQL[@]}" -d "$DB" -f revertir/20270705000100_compradores_f1a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.mercado_oportunidades') is null and to_regproc('public.mercado_compradores') is null and to_regproc('public.mercado_ruc') is null and (select valor #>> '{0}' from public.configuracion where clave = 'mercado_aduanas') = '262' and not exists (select 1 from public.mercado_importaciones where aduana <> '262') and position('aduana = ''262''' in pg_get_functiondef('public.mercado_resumen(integer)'::regprocedure)) = 0 and position('mercado_detectar' in pg_get_functiondef('public.mercado_terminar_carga_inicial()'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.mercado_resumen(integer)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270705000100_compradores_f1a.sql
+echo "→ Misiones · Entrega M3c (bloqueos de ruta)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270710000100_misiones_m3c.sql
+"${PSQL[@]}" -d "$DB" -f tests/277_misiones_m3c.sql
+echo "→ ida y vuelta de la reversión de la Entrega M3c de Misiones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270710000100_misiones_m3c.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.bloqueos') is null and to_regproc('public.alarmas_fuentes_base') is null and to_regproc('public.alarmas_fuentes') is not null and position('bloqueo_id' in (select prosrc from pg_proc where proname = 'trg_alerta_desvio')) = 0 and position('bloqueo_id' in (select prosrc from pg_proc where proname = 'revisar_sin_contacto')) = 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270710000100_misiones_m3c.sql
+echo "→ Reportes R3b (eventos y liquidación de transportistas)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270713000100_reportes_r3b.sql
+"${PSQL[@]}" -d "$DB" -f tests/280_reportes_r3b.sql
+echo "→ ida y vuelta de la reversión de Reportes R3b"
+"${PSQL[@]}" -d "$DB" -f revertir/20270713000100_reportes_r3b.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.reglas_liquidacion') is null and to_regclass('public.eventos_liquidacion') is null and to_regproc('public.eventos_transportistas') is null and to_regproc('public.fijar_regla_liquidacion') is null" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270713000100_reportes_r3b.sql
+echo "→ Mercado · más productos vigilados (torta, aceites, maní, ajonjolí, chía, porotos)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270711000100_mercado_productos.sql
+"${PSQL[@]}" -d "$DB" -f tests/278_mercado_productos.sql
+echo "→ ida y vuelta de la reversión de productos vigilados"
+"${PSQL[@]}" -d "$DB" -f revertir/20270711000100_mercado_productos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select (select count(*) from public.mercado_subpartidas) = 2 and to_regproc('public.mercado_precio_valido') is null and to_regprocedure('public.mercado_resumen(integer)') is not null and to_regprocedure('public.mercado_resumen(integer,boolean)') is null and position('150 and 1500' in pg_get_functiondef('public.mercado_compradores_filas(text,text,date,date)'::regprocedure)) > 0 and has_function_privilege('authenticated', 'public.mercado_resumen(integer)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270711000100_mercado_productos.sql
+echo "→ Compradores · periodo de semanas completas y tendencia dentro del periodo"
+"${PSQL[@]}" -d "$DB" -f migrations/20270714000100_compradores_periodo.sql
+"${PSQL[@]}" -d "$DB" -f tests/281_compradores_periodo.sql
+echo "→ ida y vuelta de la reversión del periodo de Compradores"
+"${PSQL[@]}" -d "$DB" -f revertir/20270714000100_compradores_periodo.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select position('p_hasta - 59 and p_hasta - 30' in pg_get_functiondef('public.mercado_compradores_filas(text,text,date,date)'::regprocedure)) > 0 and position('7 * p_semanas - 1' in pg_get_functiondef('public.mercado_compradores(text,text,integer)'::regprocedure)) > 0 and has_function_privilege('authenticated', 'public.mercado_compradores(text,text,integer)', 'execute') and not has_function_privilege('anon', 'public.mercado_comprador(text,text,integer)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270714000100_compradores_periodo.sql
+echo "→ Compradores · aceite de maní y oportunidades solo en lo que vendemos"
+"${PSQL[@]}" -d "$DB" -c "insert into public.mercado_oportunidades (tipo, ruc, importador, subpartida, semana, detalle) values ('crece', '20888888282', 'AJONJOLI SAC', '1207409000', current_date, 'siembra 282')"
+"${PSQL[@]}" -d "$DB" -f migrations/20270715000100_compradores_vendemos.sql
+"${PSQL[@]}" -d "$DB" -f tests/282_compradores_vendemos.sql
+echo "→ ida y vuelta de la reversión de «vendemos»"
+"${PSQL[@]}" -d "$DB" -f revertir/20270715000100_compradores_vendemos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from information_schema.columns where table_name = 'mercado_subpartidas' and column_name = 'vendemos') and not exists (select 1 from public.mercado_subpartidas where subpartida like '1508%') and position('Primera compra registrada' in pg_get_functiondef('public.mercado_detectar_oportunidades()'::regprocedure)) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270715000100_compradores_vendemos.sql
+echo "→ C0 · el análisis de la IA cubre todos los productos (resumen por producto, costo, comparación de modelos)"
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000300_mercado_analisis_productos.sql
+"${PSQL[@]}" -d "$DB" -f tests/329_mercado_analisis_productos.sql
+echo "→ ida y vuelta de la reversión del análisis por producto"
+"${PSQL[@]}" -d "$DB" -f revertir/20270827000300_mercado_analisis_productos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regprocedure('public.mercado_resumen_productos(integer, date)') is null and to_regprocedure('public.mercado_reservar_comparacion(text, text, integer)') is null and to_regclass('public.mercado_comparaciones_modelos') is null and to_regprocedure('public.mercado_resumen(integer, boolean, date)') is null and to_regprocedure('public.mercado_resumen(integer, boolean)') is not null and has_function_privilege('authenticated', 'public.mercado_resumen(integer, boolean)', 'execute') and not exists (select 1 from information_schema.columns where (table_name = 'mercado_analisis' and column_name in ('productos', 'costo_usd', 'costo_completo', 'costo_detalle', 'prueba_grupo')) or (table_name = 'mercado_subpartidas' and column_name = 'en_analisis_productos')) and (select count(*) from public.mercado_subpartidas where en_analisis) = 2 and position('costo_usd' in pg_get_functiondef('public.mercado_guardar_analisis(jsonb)'::regprocedure)) = 0 and not has_function_privilege('authenticated', 'public.mercado_guardar_analisis(jsonb)', 'execute')" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000300_mercado_analisis_productos.sql
+echo "→ Turnos · plazo de 24 h, turno atrasado y Corregir para producción"
+"${PSQL[@]}" -d "$DB" -f migrations/20270720000100_turnos_plazo_24h.sql
+"${PSQL[@]}" -d "$DB" -f tests/287_turnos_plazo_24h.sql
+echo "→ ida y vuelta de la reversión del plazo de 24 h"
+"${PSQL[@]}" -d "$DB" -f revertir/20270720000100_turnos_plazo_24h.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'registro_tardio') and exists (select 1 from pg_proc where proname = 'abrir_turno' and pronargs = 7)" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270720000100_turnos_plazo_24h.sql
+echo "→ Mermas M1 · tres grupos fijos por motivo"
+"${PSQL[@]}" -d "$DB" -f migrations/20270721000100_mermas_m1_grupos.sql
+"${PSQL[@]}" -d "$DB" -f tests/288_mermas_m1_grupos.sql
+echo "→ ida y vuelta de la reversión de mermas M1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270721000100_mermas_m1_grupos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.mermas_m1_respaldo') is null and exists (select 1 from public.motivos_planta where tipo = 'merma' and nombre = 'Polvo' and destino = 'descarte') and not exists (select 1 from public.eventos_turno where destino in ('his_ext', 'partido')) and position('alimento_animal' in pg_get_functiondef('public.registrar_evento_turno(uuid, jsonb)'::regprocedure)) > 0" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270721000100_mermas_m1_grupos.sql
+echo "→ Mermas M2 · lo aprovechado entra a su silo como lote"
+"${PSQL[@]}" -d "$DB" -f migrations/20270722000100_mermas_m2_silos.sql
+"${PSQL[@]}" -d "$DB" -f tests/289_mermas_m2_silos.sql
+echo "→ ida y vuelta de la reversión de mermas M2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270722000100_mermas_m2_silos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regprocedure('public.merma_a_silo(public.turnos_planta, public.motivos_planta, numeric, uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'motivos_planta' and column_name = 'silo_id') and not exists (select 1 from public.silos where codigo in ('HIS-01', 'DES-01')) and not exists (select 1 from public.eventos_turno where tipo = 'merma' and lote_id is not null) and to_regclass('public.mermas_m2_respaldo') is null and (select destino from public.motivos_planta where tipo = 'merma' and nombre = 'Granillo') = 'his_ext'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270722000100_mermas_m2_silos.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from public.lotes_producidos l join public.silos s on s.id = l.silo_id join public.turnos_planta t on t.id = l.turno_id join public.lineas_planta li on li.id = t.linea_id where s.codigo = 'HIS-01' and li.codigo = 't_dos_ocho_nueve' and l.saldo_kg = 200" | grep -qx 1
+echo "→ Cobranzas C1a · cuentas bancarias, cuotas del pedido, abonos y ajustes"
+"${PSQL[@]}" -d "$DB" -f migrations/20270723000100_cobranzas_c1a.sql
+"${PSQL[@]}" -d "$DB" -f tests/290_cobranzas_c1a.sql
+echo "→ ida y vuelta de la reversión de Cobranzas C1a (se detiene si hay datos de cobranza)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270723000100_cobranzas_c1a.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cxc_bitacora" -c "delete from public.cxc_aplicaciones" -c "delete from public.cxc_ajustes" -c "delete from public.cxc_abonos" -c "delete from public.cxc_cuotas" -c "update public.usuarios set perfiles = '{gerencia}' where 'tesoreria' = any(perfiles)" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270723000100_cobranzas_c1a.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select to_regclass('public.cxc_abonos') is null and to_regclass('public.cuentas_bancarias') is null and to_regprocedure('public.gestiona_cobranzas()') is null and pg_get_constraintdef((select oid from pg_constraint where conname = 'usuarios_perfiles_validos')) not like '%tesoreria%'" | grep -qx t
+"${PSQL[@]}" -d "$DB" -f migrations/20270723000100_cobranzas_c1a.sql
+# Turno atrasado recién terminado sin «recibo la línea»: aplicar, probar, revertir (vuelve a pedir la casilla) y reaplicar.
+"${PSQL[@]}" -d "$DB" -f migrations/20270724000100_turnos_atrasado_recibe.sql
+"${PSQL[@]}" -d "$DB" -f tests/291_turnos_atrasado_recibe.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270724000100_turnos_atrasado_recibe.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('v_motivo is not null and now() > v_fin' in pg_get_functiondef('public.abrir_turno(uuid,uuid,date,uuid,text,jsonb,boolean,text)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró abrir_turno"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270724000100_turnos_atrasado_recibe.sql
+# Cobranzas R1 (seguridad y cifras): aplicar, probar, revertir (vuelven las funciones de C1a) y reaplicar.
+echo "→ Cobranzas R1 · seguridad y cifras"
+"${PSQL[@]}" -d "$DB" -f migrations/20270725000100_cobranzas_r1.sql
+"${PSQL[@]}" -d "$DB" -f tests/292_cobranzas_r1.sql
+echo "→ ida y vuelta de la reversión de Cobranzas R1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270725000100_cobranzas_r1.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cxc_consumo(numeric,text,text,numeric)') is null and position('por_confirmar' in pg_get_functiondef('public.semaforo_pago_pedido(uuid)'::regprocedure)) = 0 and position('c.comercial_id is null' in pg_get_functiondef('public.ve_cobranzas(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró Cobranzas C1a"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270725000100_cobranzas_r1.sql
+# Cobranzas R2 (pedidos y cuotas unidos): aplicar, probar, revertir (vuelven los disparadores de R1) y reaplicar.
+echo "→ Cobranzas R2 · pedidos y cuotas siempre unidos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270726000100_cobranzas_r2.sql
+"${PSQL[@]}" -d "$DB" -f tests/293_cobranzas_r2.sql
+echo "→ ida y vuelta de la reversión de Cobranzas R2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270726000100_cobranzas_r2.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cxc_cuadrar_pedido(uuid)') is null and to_regprocedure('public.cxc_valor_pedido(uuid)') is null and exists (select 1 from pg_trigger where tgname = 'cxc_pedido_confirmado') and not exists (select 1 from pg_trigger where tgname = 'cxc_pedido_cambio')" | grep -qx t || { echo "FALLÓ: la reversión no restauró Cobranzas R1"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270726000100_cobranzas_r2.sql
+# Seguridad de funciones: permisos como en producción, aplicar, probar (sesión anónima vs personal), revertir y reaplicar.
+echo "→ Seguridad de funciones · sesión anónima sin acceso a funciones internas"
+"${PSQL[@]}" -d "$DB" -f tests/294_pre_permisos_produccion.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270727000100_seguridad_funciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql
+echo "→ ida y vuelta de la reversión de la seguridad de funciones"
+"${PSQL[@]}" -d "$DB" -f revertir/20270727000100_seguridad_funciones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.exigir_permiso(boolean,text)') is null and has_function_privilege('authenticated', 'public.wa_unir_por_contacto(uuid)', 'execute') and position('exigir_permiso' in pg_get_functiondef('public.config_comercial(text)'::regprocedure)) = 0 and position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0 and (select qual from pg_policies where policyname = 'contrato_reglas_leer') = 'true'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las funciones"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270727000100_seguridad_funciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql > /dev/null
+# Corrección: en producción wa_avisos_estado() tiene saltos \r\n y quedó sin control; se reproduce y se corrige.
+echo "→ Seguridad · wa_avisos_estado con saltos de línea de Windows"
+"${PSQL[@]}" -d "$DB" -f tests/295_pre_wa_avisos_crlf.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270728000100_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -f tests/295_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -f tests/294_seguridad_funciones.sql > /dev/null
+echo "→ ida y vuelta de la reversión de wa_avisos_estado"
+"${PSQL[@]}" -d "$DB" -f revertir/20270728000100_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('exigir_permiso' in pg_get_functiondef('public.wa_avisos_estado()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó el control"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270728000100_seguridad_wa_avisos.sql
+"${PSQL[@]}" -d "$DB" -f tests/295_seguridad_wa_avisos.sql > /dev/null
+# (incluido cerrar ese camión antiguo en la salida), se revierte y se reaplica.
+echo "→ C2 · recepción de grano: decisión antes de descargar"
+"${PSQL[@]}" -d "$DB" -f tests/297_pre_recepcion_antigua.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20270730000100_recepcion_decision_entrada.sql
+"${PSQL[@]}" -d "$DB" -f tests/297_recepcion_decision_entrada.sql
+echo "→ ida y vuelta de la reversión de la decisión antes de descargar"
+"${PSQL[@]}" -d "$DB" -f revertir/20270730000100_recepcion_decision_entrada.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cambiar_decision_recepcion(uuid,text,text)') is null and position('v_rechaza' in pg_get_functiondef('public.registrar_entrada_recepcion(jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró la recepción"; exit 1; }
+# La reversión no borra el historial, las columnas de la decisión ni los rechazados sin silo.
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.recepciones_decisiones') is not null and (select count(*) > 0 from public.recepciones_decisiones) and exists (select 1 from public.recepciones_planta where silo_id is null and estado = 'rechazada') and exists (select 1 from pg_attribute where attrelid = 'public.recepciones_planta'::regclass and attname = 'decision_momento' and not attisdropped)" | grep -qx t || { echo "FALLÓ: la reversión borró datos de la decisión"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270730000100_recepcion_decision_entrada.sql
+# C5 · cierre del turno con identificador (cola sin señal): aplicar, probar, revertir y reaplicar.
+echo "→ C5 · cierre del turno sin duplicar al reintentar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
+"${PSQL[@]}" -d "$DB" -f tests/298_cierre_turno_uid.sql
+echo "→ ida y vuelta de la reversión del cierre con identificador"
+"${PSQL[@]}" -d "$DB" -f revertir/20270731000100_cierre_turno_uid.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb)') is not null and to_regprocedure('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'turnos_planta' and column_name = 'cierre_uid')" | grep -qx t || { echo "FALLÓ: la reversión no restauró cerrar_turno"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270731000100_cierre_turno_uid.sql
+# Llegada estimada (C6): aplicar, probar (mismos km que la ficha, quién ve qué), revertir y reaplicar.
+echo "→ Llegada estimada · datos para todas las pantallas en una sola consulta"
+"${PSQL[@]}" -d "$DB" -f migrations/20270801000100_llegada_estimada.sql
+"${PSQL[@]}" -d "$DB" -f tests/299_llegada_estimada.sql
+echo "→ ida y vuelta de la reversión de la llegada estimada"
+"${PSQL[@]}" -d "$DB" -f revertir/20270801000100_llegada_estimada.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.llegada_estimada_datos(uuid[],boolean)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó llegada_estimada_datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270801000100_llegada_estimada.sql
+# C2 · Recepción: decidir antes de descargar. Un camión entra como antes (sin decisión), se aplica, se prueba
+# Clientes de cualquier país: aplicar, probar, la reversión se niega con un cliente de Colombia, revertir y reaplicar.
+echo "→ Clientes de cualquier país"
+"${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -f tests/300_cliente_cualquier_pais.sql
+echo "→ la reversión se niega si hay clientes de otros países"
+"${PSQL[@]}" -d "$DB" -c "insert into public.clientes (razon_social, pais) values ('Cliente CO 300', 'CO')" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270802000100_cliente_cualquier_pais.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "delete from public.clientes where razon_social = 'Cliente CO 300'" >/dev/null
+echo "→ ida y vuelta de la reversión de clientes de cualquier país"
+"${PSQL[@]}" -d "$DB" -f revertir/20270802000100_cliente_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -tAc "select pg_get_constraintdef(oid) like '%''CL''%' from pg_constraint where conname = 'clientes_pais_check'" | grep -qx t || { echo "FALLÓ: la reversión no restauró la regla del país"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270802000100_cliente_cualquier_pais.sql
+# C1 · Piso también en bolivianos: aplicar, probar, revertir (vuelve el piso solo en USD) y reaplicar.
+echo "→ C1 · precio piso también en bolivianos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270729000100_piso_bolivianos.sql
+"${PSQL[@]}" -d "$DB" -f tests/296_piso_bolivianos.sql
+echo "→ ida y vuelta de la reversión del piso en bolivianos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270729000100_piso_bolivianos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('SIN_TC' in pg_get_functiondef('public.emitir_cotizacion(uuid,text)'::regprocedure)) = 0 and position('when c.moneda = ''USD'' then' in pg_get_functiondef('public.fijar_emision_cotizacion(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró la emisión"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270729000100_piso_bolivianos.sql
+# Cobranzas R4 (tesorería): aplicar, probar, la reversión se niega con datos de R4, revertir y reaplicar.
+echo "→ Cobranzas R4 · tesorería y cierre de mes"
+"${PSQL[@]}" -d "$DB" -f migrations/20270803000100_cobranzas_r4.sql
+"${PSQL[@]}" -d "$DB" -f tests/301_cobranzas_r4.sql
+echo "→ la reversión de Cobranzas R4 se niega si hay meses cerrados"
+"${PSQL[@]}" -d "$DB" -c "insert into public.cxc_meses (mes) values ('2020-01-01')" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20270803000100_cobranzas_r4.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cxc_meses" >/dev/null
+echo "→ ida y vuelta de la reversión de Cobranzas R4"
+"${PSQL[@]}" -d "$DB" -f revertir/20270803000100_cobranzas_r4.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cxc_meses') is null and to_regprocedure('public.rechazar_abono(uuid,text)') is null and pg_get_constraintdef((select oid from pg_constraint where conname = 'cxc_abonos_estado_check')) not like '%rechazado%' and position('rechazado' in pg_get_functiondef('public.registrar_abono(jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró Cobranzas R2"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270803000100_cobranzas_r4.sql
+# Ubicaciones de cualquier país: aplicar, probar, la reversión se niega con un destino en Colombia, revertir y reaplicar.
+echo "→ Ubicaciones de cualquier país"
+"${PSQL[@]}" -d "$DB" -f migrations/20270804000100_ubicacion_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -f tests/301_ubicacion_cualquier_pais.sql
+echo "→ la reversión se niega si hay ubicaciones de otros países"
+"${PSQL[@]}" -d "$DB" -c "insert into public.ubicaciones (nombre, ciudad, pais, tipo, lat, lon, radio_m) values ('Buenaventura CO 301', 'Buenaventura', 'CO', 'destino', 3.88, -77.03, 2000)" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270804000100_ubicacion_cualquier_pais.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "delete from public.ubicaciones where nombre = 'Buenaventura CO 301'" >/dev/null
+echo "→ ida y vuelta de la reversión de ubicaciones de cualquier país"
+MD5_SEGUIMIENTO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f revertir/20270804000100_ubicacion_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -tAc "select pg_get_constraintdef(oid) like '%''CL''%' and public.zona_de_pais('CO') = 'America/La_Paz' and position('America/Santiago' in pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure)) > 0 from pg_constraint where conname = 'ubicaciones_pais_check'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las ubicaciones"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270804000100_ubicacion_cualquier_pais.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure))" | grep -qx "$MD5_SEGUIMIENTO" || { echo "FALLÓ: reaplicar cambió seguimiento_publico"; exit 1; }
+# I1 · Puerto de embarque: aplicar, probar, la reversión se niega con un puerto guardado, revertir y reaplicar.
+echo "→ I1 · Puerto de embarque"
+"${PSQL[@]}" -d "$DB" -f migrations/20270805000100_puerto_embarque.sql
+"${PSQL[@]}" -d "$DB" -f tests/302_puerto_embarque.sql
+echo "→ la reversión del puerto de embarque se niega si hay puertos guardados"
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set puerto_embarque_id = (select id from public.ubicaciones limit 1) where id = (select id from public.cotizaciones limit 1)" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270805000100_puerto_embarque.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set puerto_embarque_id = null" >/dev/null
+echo "→ ida y vuelta de la reversión del puerto de embarque"
+"${PSQL[@]}" -d "$DB" -f revertir/20270805000100_puerto_embarque.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'puerto_embarque_id') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó el puerto de embarque"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270805000100_puerto_embarque.sql
+# I6 · Lugar de carga por cotización: aplicar, probar, la reversión se niega con un lugar guardado, revertir y reaplicar.
+echo "→ I6 · Lugar de carga por cotización"
+MD5_PEDIDO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f migrations/20270806000100_lugar_carga.sql
+"${PSQL[@]}" -d "$DB" -f tests/303_lugar_carga.sql
+echo "→ la reversión del lugar de carga se niega si hay lugares guardados"
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set lugar_carga_id = (select id from public.ubicaciones where tipo = 'fabrica' limit 1) where id = (select id from public.cotizaciones limit 1)" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270806000100_lugar_carga.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set lugar_carga_id = null" >/dev/null
+echo "→ ida y vuelta de la reversión del lugar de carga"
+"${PSQL[@]}" -d "$DB" -f revertir/20270806000100_lugar_carga.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure))" | grep -qx "$MD5_PEDIDO" || { echo "FALLÓ: la reversión no restauró generar_pedido_cotizacion"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name in ('cotizaciones', 'pedidos') and column_name = 'lugar_carga_id') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó el lugar de carga"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270806000100_lugar_carga.sql
+# E1 · Sin firma automática con plantilla en borrador: aplicar, probar, revertir (funciones idénticas) y reaplicar.
+echo "→ E1 · Sin firma automática con plantilla en borrador"
+MD5_CONTRATO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure) || pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f migrations/20270807000100_contrato_plantilla_vigente.sql
+"${PSQL[@]}" -d "$DB" -f tests/304_contrato_plantilla_vigente.sql
+echo "→ ida y vuelta de la reversión de E1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270807000100_contrato_plantilla_vigente.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure) || pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure))" | grep -qx "$MD5_CONTRATO" || { echo "FALLÓ: la reversión no restauró las funciones del contrato"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'contratos' and column_name = 'plantilla_vigente')" | grep -qx t || { echo "FALLÓ: la reversión no quitó plantilla_vigente"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270807000100_contrato_plantilla_vigente.sql
+# I7 · Embarques parciales: aplicar, probar, la reversión se niega con datos en emitidas, revertir y reaplicar.
+echo "→ I7 · Embarques parciales"
+"${PSQL[@]}" -d "$DB" -f migrations/20270808000100_embarques_parciales.sql
+"${PSQL[@]}" -d "$DB" -f tests/305_embarques_parciales.sql
+echo "→ la reversión de embarques parciales se niega si hay emitidas con el dato"
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set embarques_parciales = true where id = (select id from public.cotizaciones where emitida_en is not null limit 1)" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270808000100_embarques_parciales.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set embarques_parciales = null where emitida_en is not null" >/dev/null
+echo "→ ida y vuelta de la reversión de embarques parciales"
+"${PSQL[@]}" -d "$DB" -f revertir/20270808000100_embarques_parciales.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name like 'embarques_parciales%') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó los embarques parciales"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270808000100_embarques_parciales.sql
+# I3 · Seguro coherente con la regla: aplicar, probar, revertir y reaplicar.
+echo "→ I3 · Seguro coherente con la regla"
+"${PSQL[@]}" -d "$DB" -f migrations/20270809000100_seguro_regla.sql
+"${PSQL[@]}" -d "$DB" -f tests/306_seguro_regla.sql
+echo "→ ida y vuelta de la reversión del seguro por regla"
+"${PSQL[@]}" -d "$DB" -f revertir/20270809000100_seguro_regla.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguro_regla()') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó la regla del seguro"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270809000100_seguro_regla.sql
+# I4 · «Mantener» regla marítima con carga en el interior: aplicar, probar, revertir y reaplicar.
+echo "→ I4 · Aviso de regla marítima con carga en planta"
+"${PSQL[@]}" -d "$DB" -f migrations/20270810000100_regla_maritima_mantener.sql
+"${PSQL[@]}" -d "$DB" -f tests/307_regla_maritima_mantener.sql
+echo "→ ida y vuelta de la reversión de la decisión de regla marítima"
+"${PSQL[@]}" -d "$DB" -f revertir/20270810000100_regla_maritima_mantener.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_regla_mantener(uuid,boolean)') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name like 'regla_mantenida%')" | grep -qx t || { echo "FALLÓ: la reversión no quitó la decisión de regla marítima"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270810000100_regla_maritima_mantener.sql
+# O1 · Destino del camión en reglas marítimas: aplicar, probar, revertir y reaplicar.
+echo "→ O1 · Destino del camión al puerto de embarque"
+"${PSQL[@]}" -d "$DB" -f migrations/20270811000100_destino_puerto.sql
+"${PSQL[@]}" -d "$DB" -f tests/308_destino_puerto.sql
+echo "→ ida y vuelta de la reversión del destino al puerto"
+"${PSQL[@]}" -d "$DB" -f revertir/20270811000100_destino_puerto.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'lugar_incoterm_id') and position('puerto_embarque_id else c.lugar_id' in pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no devolvió el destino al lugar Incoterm"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270811000100_destino_puerto.sql
+# O2 · Saldo con fecha de referencia: aplicar, probar, revertir y reaplicar.
+echo "→ O2 · Saldo con fecha de referencia"
+"${PSQL[@]}" -d "$DB" -f migrations/20270812000100_saldo_desde.sql
+"${PSQL[@]}" -d "$DB" -f tests/309_saldo_desde.sql
+echo "→ ida y vuelta de la reversión del saldo con fecha de referencia"
+"${PSQL[@]}" -d "$DB" -f revertir/20270812000100_saldo_desde.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_saldo_desde(uuid,text)') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'saldo_desde')" | grep -qx t || { echo "FALLÓ: la reversión no quitó el saldo con fecha de referencia"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270812000100_saldo_desde.sql
+# O4 · Frontera de salida: aplicar, probar, revertir y reaplicar.
+echo "→ O4 · Frontera de salida"
+"${PSQL[@]}" -d "$DB" -f migrations/20270813000100_frontera_salida.sql
+"${PSQL[@]}" -d "$DB" -f tests/311_frontera_salida.sql
+echo "→ ida y vuelta de la reversión de la frontera de salida"
+"${PSQL[@]}" -d "$DB" -f revertir/20270813000100_frontera_salida.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_frontera_salida(uuid,uuid)') is null and position('frontera_salida_id' in pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where column_name = 'frontera_salida_id' and table_name in ('cotizaciones', 'pedidos'))" | grep -qx t || { echo "FALLÓ: la reversión no quitó la frontera de salida"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270813000100_frontera_salida.sql
+# Turnos propios por línea: aplicar, probar, la reversión se niega con un turno de línea, revertir y reaplicar.
+echo "→ Turnos propios por línea"
+"${PSQL[@]}" -d "$DB" -f migrations/20270815000100_turnos_por_linea.sql
+"${PSQL[@]}" -d "$DB" -f tests/310_turnos_por_linea.sql
+echo "→ la reversión de turnos por línea se niega con un turno que tiene línea"
+"${PSQL[@]}" -d "$DB" -c "insert into public.turnos_plantilla (nombre, hora_inicio, hora_fin, linea_id, orden) select 'Reversion310', '01:00', '02:00', id, 999 from public.lineas_planta order by orden limit 1"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270815000100_turnos_por_linea.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.turnos_plantilla where nombre = 'Reversion310'"
+echo "→ ida y vuelta de la reversión de turnos por línea"
+"${PSQL[@]}" -d "$DB" -f revertir/20270815000100_turnos_por_linea.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turnos_de_linea(uuid)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and ((table_name = 'turnos_plantilla' and column_name = 'linea_id') or (table_name = 'turnos_planta' and column_name in ('hora_inicio', 'hora_fin'))))" | grep -qx t || { echo "FALLÓ: la reversión no quitó los turnos por línea"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270815000100_turnos_por_linea.sql
+# E2 · Contactos que pueden aprobar y firmar: aplicar, probar, revertir y reaplicar.
+echo "→ E2 · Contactos que pueden aprobar y firmar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270816000100_contactos_facultades.sql
+"${PSQL[@]}" -d "$DB" -f tests/312_contactos_facultades.sql
+echo "→ ida y vuelta de la reversión de facultades de contactos"
+"${PSQL[@]}" -d "$DB" -f revertir/20270816000100_contactos_facultades.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cliente_contacto_facultades(uuid,boolean,boolean)') is null and not exists (select 1 from information_schema.columns where table_name = 'clientes_contactos' and column_name in ('puede_aprobar', 'puede_firmar')) and position('v_aprueba' in pg_get_functiondef('public.wa_proforma_respuesta()'::regprocedure)) = 0 and position('puede_firmar' in pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure)) = 0 and position('e.contacto_cargo' in pg_get_functiondef('public.contrato_enlace_registrar(uuid,text,text,uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó las facultades de contactos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270816000100_contactos_facultades.sql
+# E5 · Contrato solo con datos completos del cliente: aplicar, probar, revertir y reaplicar.
+echo "→ E5 · Contrato solo con datos completos del cliente"
+"${PSQL[@]}" -d "$DB" -f migrations/20270817000100_contrato_datos_completos.sql
+"${PSQL[@]}" -d "$DB" -f tests/313_contrato_datos_completos.sql
+echo "→ ida y vuelta de la reversión de datos completos del contrato"
+"${PSQL[@]}" -d "$DB" -f revertir/20270817000100_contrato_datos_completos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cliente_faltantes_contrato(uuid)') is null and position('E5' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la revisión de datos del contrato"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270817000100_contrato_datos_completos.sql
+# E3 · Identidad al firmar: aplicar, probar, revertir y reaplicar.
+echo "→ E3 · Identidad al firmar"
+"${PSQL[@]}" -d "$DB" -f migrations/20270818000100_firma_identidad.sql
+"${PSQL[@]}" -d "$DB" -f tests/314_firma_identidad.sql
+echo "→ ida y vuelta de la reversión de identidad al firmar"
+"${PSQL[@]}" -d "$DB" -f revertir/20270818000100_firma_identidad.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.contrato_codigo_verificar(text,text)') is null and to_regprocedure('public.firmar_contrato_cliente(text,text,text,text)') is not null and not exists (select 1 from information_schema.columns where table_name in ('contrato_enlaces', 'contrato_firmas_cliente') and column_name in ('codigo_hash', 'documento'))" | grep -qx t || { echo "FALLÓ: la reversión no quitó la identidad al firmar"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270818000100_firma_identidad.sql
+# E6 · Requisitos del pedido: aplicar, probar, revertir y reaplicar.
+echo "→ E6 · Requisitos del pedido"
+"${PSQL[@]}" -d "$DB" -f migrations/20270819000100_requisitos_pedido.sql
+"${PSQL[@]}" -d "$DB" -f tests/315_requisitos_pedido.sql
+echo "→ ida y vuelta de la reversión de requisitos del pedido"
+"${PSQL[@]}" -d "$DB" -f revertir/20270819000100_requisitos_pedido.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.anticipo_registrar(uuid,numeric,date)') is null and position('exportacion' in pg_get_functiondef('public.cotizacion_requisitos_pedido(uuid)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'documentos_comerciales' and column_name like 'anticipo_%')" | grep -qx t || { echo "FALLÓ: la reversión no quitó los requisitos del pedido"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270819000100_requisitos_pedido.sql
+# E7 · «Acepto» después de «Tengo una consulta»: aplicar, probar, revertir y reaplicar.
+echo "→ E7 · Acepto después de una consulta"
+"${PSQL[@]}" -d "$DB" -f migrations/20270820000100_acepto_tras_consulta.sql
+"${PSQL[@]}" -d "$DB" -f tests/316_acepto_tras_consulta.sql
+echo "→ ida y vuelta de la reversión de E7"
+"${PSQL[@]}" -d "$DB" -f revertir/20270820000100_acepto_tras_consulta.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E7' in pg_get_functiondef('public.wa_proforma_respuesta()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E7"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270820000100_acepto_tras_consulta.sql
+# E8 · Respuesta a la proforma por el identificador del botón: aplicar, probar, revertir y reaplicar.
+echo "→ E8 · Respuesta por el identificador del botón"
+"${PSQL[@]}" -d "$DB" -f migrations/20270821000100_respuesta_por_boton.sql
+"${PSQL[@]}" -d "$DB" -f tests/317_respuesta_por_boton.sql
+echo "→ ida y vuelta de la reversión de E8"
+"${PSQL[@]}" -d "$DB" -f revertir/20270821000100_respuesta_por_boton.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E8' in pg_get_functiondef('public.wa_proforma_respuesta()'::regprocedure)) = 0 and position('boton_id' in pg_get_functiondef('public.wa_guardar_mensaje(jsonb,text,text,text,text,text)'::regprocedure)) = 0 and not exists (select 1 from information_schema.columns where table_name = 'wa_mensajes' and column_name = 'boton_id')" | grep -qx t || { echo "FALLÓ: la reversión no quitó E8"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270821000100_respuesta_por_boton.sql
+# E10 · Aprobación con fecha de otro día exige constancia: aplicar, probar, revertir y reaplicar.
+echo "→ E10 · Aprobación de otro día con constancia"
+"${PSQL[@]}" -d "$DB" -f migrations/20270822000100_aprobacion_otro_dia_constancia.sql
+"${PSQL[@]}" -d "$DB" -f tests/318_aprobacion_otro_dia.sql
+echo "→ ida y vuelta de la reversión de E10"
+"${PSQL[@]}" -d "$DB" -f revertir/20270822000100_aprobacion_otro_dia_constancia.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E10' in pg_get_functiondef('public.aprobar_cotizacion(uuid,text,text,timestamptz)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E10"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270822000100_aprobacion_otro_dia_constancia.sql
+# E11 · El enlace de firma vence al fin del plazo de despacho: aplicar, probar, revertir y reaplicar.
+echo "→ E11 · Vencimiento del enlace de firma"
+"${PSQL[@]}" -d "$DB" -f migrations/20270823000100_enlace_vence_despacho.sql
+"${PSQL[@]}" -d "$DB" -f tests/319_enlace_vence_despacho.sql
+echo "→ ida y vuelta de la reversión de E11"
+"${PSQL[@]}" -d "$DB" -f revertir/20270823000100_enlace_vence_despacho.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E11' in pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E11"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270823000100_enlace_vence_despacho.sql
+# E12 · El contrato se compara con la cotización antes de congelarlo: aplicar, probar, revertir y reaplicar.
+# (Va al final: después de esta migración, emitir_contrato exige el bloque «datos» en el contenido.)
+echo "→ E12 · Contrato comparado con la cotización"
+"${PSQL[@]}" -d "$DB" -f migrations/20270824000100_contrato_compara_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/320_contrato_compara_cotizacion.sql
+echo "→ ida y vuelta de la reversión de E12"
+"${PSQL[@]}" -d "$DB" -f revertir/20270824000100_contrato_compara_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E12' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) = 0 and to_regprocedure('public.contrato_diferencias_cotizacion(uuid,jsonb)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó E12"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270824000100_contrato_compara_cotizacion.sql
+# E13 · PIN de 6 números y bloqueo creciente: aplicar, probar, revertir y reaplicar.
+echo "→ E13 · PIN de firmante de 6 números"
+"${PSQL[@]}" -d "$DB" -f migrations/20270825000100_pin_firmante_seis.sql
+"${PSQL[@]}" -d "$DB" -f tests/321_pin_firmante_seis.sql
+echo "→ ida y vuelta de la reversión de E13"
+"${PSQL[@]}" -d "$DB" -f revertir/20270825000100_pin_firmante_seis.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.firmante_pin_espera(integer)') is null and not exists (select 1 from information_schema.columns where (table_name = 'firmantes_empresa' and column_name = 'pin_seis') or (table_name = 'firmantes_secretos' and column_name = 'pin_bloqueos')) and position('{4}' in pg_get_functiondef('public.firmar_contrato_reynales(uuid,text)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E13"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270825000100_pin_firmante_seis.sql
+# F1 · ¿Cuándo paga el saldo?: aplicar, probar, revertir y reaplicar.
+echo "→ F1 · Cuándo paga el saldo"
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000100_saldo_vence.sql
+"${PSQL[@]}" -d "$DB" -f tests/322_saldo_vence.sql
+echo "→ ida y vuelta de la reversión de F1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270826000100_saldo_vence.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pago_saldo_dias(text,integer,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('saldo_vence', 'saldo_fecha')) and position('F1' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0 and position('F1' in pg_get_functiondef('public.guardar_condiciones_pedido(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F1"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000100_saldo_vence.sql
+# F2 · Cómo recibe el cliente los documentos: aplicar, probar, revertir y reaplicar.
+echo "→ F2 · Cómo recibe los documentos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000100_documentos_modo.sql
+"${PSQL[@]}" -d "$DB" -f tests/323_documentos_modo.sql
+echo "→ ida y vuelta de la reversión de F2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270827000100_documentos_modo.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pago_documentos_modo(text,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name = 'documentos_modo') and position('F2' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0 and position('F2' in pg_get_functiondef('public.guardar_condiciones_pedido(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F2"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000100_documentos_modo.sql
+# F3 · Anticipo con plazo, punto de partida y medio propio: aplicar, probar, revertir y reaplicar.
+echo "→ F3 · Plazo y medio del anticipo"
+"${PSQL[@]}" -d "$DB" -f migrations/20270828000100_anticipo_plazo.sql
+"${PSQL[@]}" -d "$DB" -f tests/324_anticipo_plazo.sql
+echo "→ ida y vuelta de la reversión de F3"
+"${PSQL[@]}" -d "$DB" -f revertir/20270828000100_anticipo_plazo.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pago_anticipo_campos(text,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('anticipo_vence', 'anticipo_medio', 'saldo_medio')) and position('F3' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0 and position('F3' in pg_get_functiondef('public.guardar_condiciones_pedido(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F3"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270828000100_anticipo_plazo.sql
+# F6 · Cuotas de cobro según las condiciones: aplicar (las cuotas existentes no cambian), probar, revertir y reaplicar.
+echo "→ F6 · Cuotas según las condiciones"
+CUOTAS_ANTES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(coalesce(string_agg(to_jsonb(q)::text, '|' order by id), '')) from public.cxc_cuotas q")
+"${PSQL[@]}" -d "$DB" -f migrations/20270829000100_cuotas_segun_condiciones.sql
+CUOTAS_DESPUES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(coalesce(string_agg(to_jsonb(q)::text, '|' order by id), '')) from public.cxc_cuotas q")
+[[ "$CUOTAS_ANTES" == "$CUOTAS_DESPUES" ]] || { echo "FALLÓ: la migración F6 cambió cuotas existentes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f tests/325_cuotas_segun_condiciones.sql
+echo "→ ida y vuelta de la reversión de F6"
+"${PSQL[@]}" -d "$DB" -f revertir/20270829000100_cuotas_segun_condiciones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cxc_cuotas_segun_condiciones(uuid)') is null and position('F6' in pg_get_functiondef('public.cxc_crear_cuotas_pedido(uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F6"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270829000100_cuotas_segun_condiciones.sql
+# F4 · Carta de crédito como forma de pago: aplicar, probar, revertir y reaplicar.
+echo "→ F4 · Carta de crédito"
+"${PSQL[@]}" -d "$DB" -f migrations/20270830000100_carta_credito.sql
+"${PSQL[@]}" -d "$DB" -f tests/326_carta_credito.sql
+echo "→ ida y vuelta de la reversión de F4"
+"${PSQL[@]}" -d "$DB" -f revertir/20270830000100_carta_credito.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pago_lc_campos(text,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('lc_plazo', 'lc_banco_emisor')) and position('F4' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0 and position('F4' in pg_get_functiondef('public.guardar_condiciones_pedido(uuid,jsonb)'::regprocedure)) = 0 and position('F4' in pg_get_functiondef('public.cxc_crear_cuotas_pedido(uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F4"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270830000100_carta_credito.sql
+# F7 + F8 · Seguimiento con responsable y canal, contacto de la lista: aplicar, probar, revertir y reaplicar.
+echo "→ F7 · Responsable y canal del seguimiento"
+"${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
+"${PSQL[@]}" -d "$DB" -f tests/327_seguimiento_responsable.sql
+echo "→ ida y vuelta de la reversión de F7"
+"${PSQL[@]}" -d "$DB" -f revertir/20270831000100_seguimiento_responsable.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguimiento_campos(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('seguimiento_responsable', 'seguimiento_canal')) and position('F7' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F7"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
+# Fase 0 B · Datos de la empresa: el aviso fuera de horario y la verificación de contratos dan lo mismo que antes;
+# probar, revertir (vuelve el texto de antes) y reaplicar.
+echo "→ Fase 0 B · Datos de la empresa"
+WA_ANTES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+"${PSQL[@]}" -d "$DB" -f migrations/20271001000100_empresa.sql
+WA_DESPUES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+[[ "$WA_ANTES" == "$WA_DESPUES" ]] || { echo "FALLÓ: el aviso fuera de horario o la verificación de contratos cambió en la base actual"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f tests/400_empresa.sql
+WA_DESPUES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+[[ "$WA_ANTES" == "$WA_DESPUES" ]] || { echo "FALLÓ: la prueba 400 no dejó el aviso como estaba"; exit 1; }
+echo "→ ida y vuelta de la reversión de la Parte B"
+"${PSQL[@]}" -d "$DB" -f revertir/20271001000100_empresa.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.empresa') is null and to_regprocedure('public.empresa_publica()') is null and to_regprocedure('public.guardar_empresa(jsonb)') is null and position('empresa_' in pg_get_functiondef('public.verificar_contrato(text)'::regprocedure)) = 0 and position('empresa_' in pg_get_functiondef('public.wa_fuera_horario_texto(jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la Parte B"; exit 1; }
+WA_REVERTIDO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+[[ "$WA_ANTES" == "$WA_REVERTIDO" ]] || { echo "FALLÓ: la reversión no devolvió el aviso de antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271001000100_empresa.sql
+# Fase 0 · D · Recepción configurable por producto: escenario de soya con las funciones de hoy, aplicar,
+# comprobar que la soya da lo mismo, probar rubros, clases y báscula de plataforma, revertir (ida y vuelta) y reaplicar.
+echo "→ Fase 0 · D · recepción configurable por producto"
+"${PSQL[@]}" -d "$DB" -f tests/420_escenario_recepcion.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271003000100_recepcion_configurable.sql
+"${PSQL[@]}" -d "$DB" -f tests/421_recepcion_soya_igual.sql
+"${PSQL[@]}" -d "$DB" -f tests/422_rubros_clases_producto.sql
+"${PSQL[@]}" -d "$DB" -f tests/423_recepcion_plataforma.sql
+echo "→ ida y vuelta de la reversión de la recepción configurable"
+# Con recepciones en sacos o con rubros nuevos, la reversión se detiene sin cambiar nada.
+if "${PSQL[@]}" -d "$DB" -f revertir/20271003000100_recepcion_configurable.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con recepciones en plataforma"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.rubros_recepcion') is not null and exists (select 1 from public.pesadas_recepcion) and not exists (select 1 from public.recepciones_planta where tipo = 'soya')" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió algo"; exit 1; }
+# Sin esas recepciones, todavía se detiene por la tabla de castigos con rubros propios (aflatoxina).
+"${PSQL[@]}" -d "$DB" -c "delete from public.recepciones_planta where pesaje <> 'camion' or sacos is not null or clase_id is not null or calidad <> '{}'"
+if "${PSQL[@]}" -d "$DB" -f revertir/20271003000100_recepcion_configurable.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con castigos de rubros propios"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.rubros_recepcion') is not null and exists (select 1 from public.castigos_recepcion where rubro = 'aflatoxina') and (select data_type from information_schema.columns where table_name = 'castigos_recepcion' and column_name = 'maximo') = 'numeric' and (select numeric_scale from information_schema.columns where table_name = 'castigos_recepcion' and column_name = 'maximo') is null" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió la tabla de castigos"; exit 1; }
+# Sin esas recepciones ni esos castigos (solo existen en la prueba), la reversión deja todo como antes.
+"${PSQL[@]}" -d "$DB" -c "delete from public.castigos_recepcion where rubro not in ('humedad', 'impurezas', 'danado', 'inmaduro', 'partido', 'calor', 'otros_colores', 'enfermedades')"
+"${PSQL[@]}" -d "$DB" -f revertir/20271003000100_recepcion_configurable.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.rubros_recepcion') is null and to_regclass('public.clases_producto') is null and to_regclass('public.pesadas_recepcion') is null and to_regclass('public.tipos_recepcion') is null and to_regprocedure('public.guardar_rubros_recepcion(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'recepciones_planta' and column_name in ('pesaje', 'sacos', 'clase_id', 'calidad')) and position('plataforma' in pg_get_functiondef('public.registrar_entrada_recepcion(jsonb)'::regprocedure)) = 0 and not exists (select 1 from public.recepciones_planta where tipo = 'materia_prima') and not exists (select 1 from public.tipos_proveedor where recepcion = 'materia_prima') and to_regprocedure('public.numero_recepcion(text,text)') is null and to_regprocedure('public.sobre_maximo_recepcion(public.recepciones_planta)') is null and (select numeric_precision = 4 and numeric_scale = 1 from information_schema.columns where table_name = 'castigos_recepcion' and column_name = 'maximo') and position('rubros_de_recepcion' in pg_get_functiondef('public.guardar_descuentos_recepcion(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la recepción configurable"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from prueba420.filas_antes a left join public.recepciones_planta r on r.id = a.id where r.id is null or r.tipo is distinct from a.tipo or to_jsonb(r) - 'tipo' <> a.fila) and not exists (select 1 from prueba420.tipos_proveedor_antes a join public.tipos_proveedor t using (id) where t.recepcion is distinct from a.recepcion)" | grep -qx t || { echo "FALLÓ: la ida y vuelta cambió recepciones o tipos de proveedor que ya existían"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271003000100_recepcion_configurable.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from public.recepciones_planta where tipo = 'soya') and (select count(*) from public.rubros_recepcion) > 0 and (select count(*) from public.clases_producto) > 0" | grep -qx t || { echo "FALLÓ: la recepción configurable no se reaplicó"; exit 1; }
+# C0 · Archivos crudos de la SUNAT: aplicar, probar, revertir y reaplicar.
+echo "→ C0 · Crudos de la SUNAT guardados"
+# Como en Supabase: storage.buckets y storage.objects tienen un disparador de sentencia (protect_delete)
+# que rechaza cualquier DELETE directo por SQL, aunque no encuentre filas. (Aquí la prueba lo puede
+# saltar con el ajuste prueba.permitir_borrar_storage, solo para limpiar.)
+"${PSQL[@]}" -d "$DB" <<'SQL'
+create function storage.protect_delete() returns trigger language plpgsql as $$
+begin
+  if coalesce(current_setting('prueba.permitir_borrar_storage', true), '') <> 'si' then
+    raise exception 'Direct deletion from storage tables is not allowed. Use the Storage API instead.' using errcode = '42501';
+  end if;
+  return null;
+end $$;
+create trigger protect_buckets_delete before delete on storage.buckets for each statement execute function storage.protect_delete();
+create trigger protect_objects_delete before delete on storage.objects for each statement execute function storage.protect_delete();
+SQL
+if "${PSQL[@]}" -d "$DB" -c "delete from storage.buckets where false" >/dev/null 2>&1; then echo "FALLÓ: la simulación de protect_delete no frena el DELETE"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -f tests/328_mercado_crudos.sql
+echo "→ ida y vuelta de la reversión de C0 (crudos), con protect_delete"
+"${PSQL[@]}" -d "$DB" -f revertir/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.mercado_crudos') is null and to_regclass('public.mercado_crudo_fallos') is null and to_regprocedure('public.mercado_crudo_atraso()') is null and to_regprocedure('public.mercado_crudo_fallo(text,text,text,text)') is null and exists (select 1 from storage.buckets where id = 'mercado-crudo') and not exists (select 1 from public.alarma_tipos where tipo in ('mercado_crudo_atrasado', 'mercado_crudo_fallido')) and not exists (select 1 from public.configuracion where clave like 'mercado_crudo%') and position('mercado_crudo' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and position('bloqueo_largo' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) > 0 and position('crudos' in pg_get_functiondef('public.estado_mercado()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó los crudos (o borró el almacenamiento)"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
+echo "→ la reversión conserva el almacenamiento y la tabla mercado_crudos con filas"
+"${PSQL[@]}" -d "$DB" -c "insert into storage.objects (bucket_id, name, owner, owner_id) values ('mercado-crudo', 'SUNAT_PE/2026/23291126/ma23291126.zip', null, null)" >/dev/null
+"${PSQL[@]}" -d "$DB" -c "set role service_role; select public.mercado_crudo_registrar('23291126', 'ma23291126.zip', 'ma', 22000000, repeat('7', 64), 'SUNAT_PE/2026/23291126/ma23291126.zip')" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select exists (select 1 from storage.buckets where id = 'mercado-crudo') and exists (select 1 from storage.objects where bucket_id = 'mercado-crudo') and (select count(*) from public.mercado_crudos) = 1 and to_regprocedure('public.mercado_crudo_registrar(text,text,text,bigint,text,text,text)') is null and to_regclass('public.mercado_crudo_fallos') is null" | grep -qx t || { echo "FALLÓ: la reversión borró el almacenamiento o el índice de crudos con filas"; exit 1; }
+echo "→ volver a aplicar la migración sobre la tabla que quedó"
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select (select count(*) from public.mercado_crudos) = 1 and exists (select 1 from pg_policies where tablename = 'mercado_crudos' and policyname = 'mercado_crudos_leer') and to_regprocedure('public.mercado_crudo_registrar(text,text,text,bigint,text,text,text)') is not null and to_regclass('public.mercado_crudo_fallos') is not null" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar C0 sobre la tabla que quedó"; exit 1; }
+# Estiba · control y pagos (PR 1): aplicar, probar, revertir (con datos) y reaplicar.
+echo "→ Estiba · control y pagos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270901000100_estiba_control.sql
+"${PSQL[@]}" -d "$DB" -f tests/329_estiba_control.sql
+echo "→ ida y vuelta de la reversión de Estiba · control (se detiene si una cuadrilla cambió de tipo)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270901000100_estiba_control.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cuadrillas_tipo_historial where anterior is not null" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270901000100_estiba_control.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.puede_dinero_estiba()') is null and to_regclass('public.cuadrillas_tipo_historial') is null and position('puede_ver_costos' in pg_get_functiondef('public.cerrar_estiba(date,uuid)'::regprocedure)) > 0 and position('puede_ver_costos' in pg_get_functiondef('public.registrar_pago_estiba(date,uuid,date,text,text,text,text,text,text)'::regprocedure)) > 0 and not exists (select 1 from public.alarma_tipos where tipo like 'estiba_sin%')" | grep -qx t || { echo "FALLÓ: la reversión no dejó la estiba como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270901000100_estiba_control.sql
+# Ficha del cliente con ciudad: aplicar, probar, revertir y reaplicar.
+echo "→ Ciudad del cliente"
+"${PSQL[@]}" -d "$DB" -f migrations/20271004000100_cliente_ciudad.sql
+"${PSQL[@]}" -d "$DB" -f tests/330_cliente_ciudad.sql
+echo "→ ida y vuelta de la reversión de la ciudad del cliente"
+"${PSQL[@]}" -d "$DB" -f revertir/20271004000100_cliente_ciudad.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'clientes' and column_name = 'ciudad') and position('después de una coma' in pg_get_functiondef('public.cliente_faltantes_contrato(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la ciudad del cliente"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271004000100_cliente_ciudad.sql
+# Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
+# search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
+echo "→ guardia de seguridad (base de prueba)"
+"${PSQL[@]}" -d "$DB" -f tests/900_guardia_seguridad.sql
+# Segunda pasada en una base armada desde cero, en el orden de los archivos y con los permisos que Supabase da
+# por defecto a toda función nueva (EXECUTE explícito para anon y authenticated, como en producción).
+DB_SUPABASE="${DB}_como_supabase"
+echo "→ guardia de seguridad (base desde cero con los permisos por defecto de Supabase)"
+"${PSQL[@]}" -d postgres -c "drop database if exists $DB_SUPABASE" -c "create database $DB_SUPABASE"
+"${PSQL[@]}" -d "$DB_SUPABASE" -f tests/00_simular_supabase.sql
+"${PSQL[@]}" -d "$DB_SUPABASE" -c "alter default privileges in schema public grant execute on functions to anon, authenticated, service_role"
+for f in migrations/*.sql; do
+  PGOPTIONS="-c client_min_messages=warning" "${PSQL[@]}" -d "$DB_SUPABASE" -f "$f" > /dev/null \
+    || { echo "FALLÓ: $f no se aplica en una base desde cero (orden de archivos)"; exit 1; }
+done
+"${PSQL[@]}" -d "$DB_SUPABASE" -f tests/900_guardia_seguridad.sql
+echo "→ la guardia detecta cada problema (cada caso debe fallar; no queda nada: se deshace)"
+for caso in \
+  "A|create table public.guardia_sin_rls (id int);" \
+  "B|create function public.guardia_sin_ruta() returns int language sql security definer as 'select 1';" \
+  "C|create function public.guardia_abierta() returns int language sql security definer set search_path = public as 'select 1'; grant execute on function public.guardia_abierta() to anon;" \
+  "D|create function public.guardia_volatil() returns void language sql as 'select'; grant execute on function public.guardia_volatil() to anon;" \
+  "E|create policy guardia_todo on public.misiones for select to anon using (true);" \
+  "E|create policy guardia_todo_sesion on public.misiones for select to authenticated using (true);" \
+  "E|create policy guardia_fotos on storage.objects for insert to authenticated with check (true);" \
+  "A|create view public.guardia_vista as select 1 as x;" \
+  "A|create materialized view public.guardia_materializada as select 1 as x;" \
+  "A|create foreign data wrapper guardia_fdw; create server guardia_srv foreign data wrapper guardia_fdw; create foreign table public.guardia_foranea (x int) server guardia_srv;" \
+  "C|revoke execute on function public.enlace_app_chofer() from public, anon;"; do
+  regla=${caso%%|*}
+  salida=$( { echo "begin;"; echo "${caso#*|}"; echo "\\i tests/900_guardia_seguridad.sql"; echo "rollback;"; } | "${PSQL[@]}" -d "$DB_SUPABASE" 2>&1 ) && { echo "FALLÓ: la guardia no detectó el caso $regla"; exit 1; }
+  grep -q -- "- $regla ·" <<< "$salida" || { echo "FALLÓ: el caso $regla no dio el mensaje esperado:"; echo "$salida"; exit 1; }
+done
+echo "→ la guardia acepta lo que sí es seguro (cada caso debe pasar; se deshace)"
+for caso in \
+  "create view public.guardia_vista_ok with (security_invoker = true) as select 1 as x;" \
+  "create materialized view public.guardia_materializada_ok as select 1 as x; revoke all on public.guardia_materializada_ok from public, anon, authenticated;" \
+  "create policy guardia_con_condicion on public.misiones for select to authenticated using (auth.uid() is not null and false);"; do
+  { echo "begin;"; echo "$caso"; echo "\\i tests/900_guardia_seguridad.sql"; echo "rollback;"; } | "${PSQL[@]}" -d "$DB_SUPABASE" > /dev/null 2>&1 \
+    || { echo "FALLÓ: la guardia marcó un caso seguro: $caso"; exit 1; }
+done
+"${PSQL[@]}" -d postgres -c "drop database if exists $DB_SUPABASE"
 echo "✔ Todas las pruebas pasaron"

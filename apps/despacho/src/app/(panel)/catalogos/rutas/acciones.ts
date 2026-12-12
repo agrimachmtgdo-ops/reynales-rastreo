@@ -79,6 +79,15 @@ export async function aprobarRuta(id: string): Promise<Resultado> {
   return { ok: true, mensaje: 'Ruta aprobada: es la que vale para este trayecto.' };
 }
 
+/** Días reales de viaje de la ruta (con frontera y descanso); vacío = se estiman con las horas de Google. */
+export async function fijarDiasTransito(id: string, dias: number | null): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_dias_transito', { p_ruta: id, p_dias: dias });
+  if (error) return { ok: false, mensaje: mensajeRpc(error) };
+  revalidatePath(RUTA);
+  return { ok: true, mensaje: dias ? `Días de viaje guardados: ${dias}.` : 'Días de viaje borrados: se estiman con Google.' };
+}
+
 export async function activarRuta(id: string, activo: boolean): Promise<Resultado> {
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('activar_ruta', { p_id: id, p_activo: activo });

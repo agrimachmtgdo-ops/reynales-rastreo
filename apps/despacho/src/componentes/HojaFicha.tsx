@@ -1,4 +1,5 @@
 import { especificacion, porGrupo, type FichaEspecificacion } from '@/lib/fichas';
+import { LogoEmpresa, RazonSocialEmpresa } from '@/componentes/EmpresaContexto';
 
 const fecha = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -25,8 +26,7 @@ export default function HojaFicha({ ficha, producto, exportador, anexoDe }: {
   return (
     <article className="hoja-documento hoja-ficha">
       <header className="cabeza-documento">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Industrias Reynales" className="logo-documento" />
+        <LogoEmpresa className="logo-documento" />
         <div className="titulo-documento">
           <h1>FICHA TÉCNICA DE PRODUCTO</h1>
           <span className="subtitulo-verde">{calidad ? `${producto.nombre.replace(/\s*C-?\d$/i, '')} · Calidad ${calidad.toUpperCase()}` : producto.nombre}</span>
@@ -46,7 +46,7 @@ export default function HojaFicha({ ficha, producto, exportador, anexoDe }: {
         </div>
         <div>
           <span className="rotulo-doc">Origen y fabricante</span>
-          <p>{e.razon_social ?? 'Industrias Reynales'}{e.nit ? ` · NIT ${e.nit}` : ''}</p>
+          <p>{e.razon_social || <RazonSocialEmpresa />}{e.nit ? ` · NIT ${e.nit}` : ''}</p>
           <p>Planta de {e.lugar_emision ?? 'Yacuiba'}{e.ciudad ? `, ${e.ciudad.split(',').slice(1).join(',').trim() || e.ciudad}` : ''}, {e.pais ?? 'Bolivia'}</p>
           {ficha.norma && <p>Referencia normativa: {ficha.norma}</p>}
         </div>
@@ -84,12 +84,12 @@ export default function HojaFicha({ ficha, producto, exportador, anexoDe }: {
       )}
 
       <div className="firmas-doc">
-        <div><strong>Elaborado: Control de calidad</strong><span>{e.razon_social ?? 'Industrias Reynales'}</span></div>
+        <div><strong>Elaborado: Control de calidad</strong><span>{e.razon_social || <RazonSocialEmpresa />}</span></div>
         <div><strong>Aprobado: {e.firmante ?? ''}</strong><span>{e.cargo ?? ''}</span></div>
       </div>
       <footer className="pie-documento">
         <span>{ficha.codigo} · versión {ficha.version}</span>
-        <span>{anexoDe ? `Anexo de la proforma N.º ${anexoDe}` : (e.razon_social ?? 'Industrias Reynales')}</span>
+        <span>{anexoDe ? `Anexo de la proforma N.º ${anexoDe}` : (e.razon_social || <RazonSocialEmpresa />)}</span>
       </footer>
     </article>
   );

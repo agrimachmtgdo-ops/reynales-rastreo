@@ -43,6 +43,11 @@ export interface Medidas {
   esperaDestino: number | null;
 }
 
+function inicioEsperaDestino(c: CamionTiempos): string | null {
+  if (!c.llegada_destino) return null;
+  return c.cruza_frontera && c.cruza_frontera > c.llegada_destino ? c.cruza_frontera : c.llegada_destino;
+}
+
 export function medir(c: CamionTiempos): Medidas {
   const fabrica = c.tramo === 1;
   const carga = fabrica && c.inicio_carga && c.fin_carga && c.fin_carga > c.inicio_carga ? horasEntre(c.inicio_carga, c.fin_carga) : null;
@@ -53,7 +58,9 @@ export function medir(c: CamionTiempos): Medidas {
     frontera: horasEntre(c.llega_frontera, c.cruza_frontera),
     aduana: horasEntre(c.llega_frontera, c.levante),
     viaje: c.ultimoTramo ? horasEntre(c.salida, c.llegada_destino) : null,
-    esperaDestino: c.ultimoTramo ? horasEntre(c.llegada_destino, c.entrega) : null,
+    // R2a (LOG-R10): si el destino está en la frontera (CPT Desaguadero), la espera en destino
+    // empieza después del cruce, para no contar dos veces el tiempo de frontera.
+    esperaDestino: c.ultimoTramo ? horasEntre(inicioEsperaDestino(c), c.entrega) : null,
   };
 }
 

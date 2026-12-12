@@ -94,6 +94,12 @@ function cambioPts(actual: number | null | undefined, anterior: number | null | 
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** Centro de reportes: los 4 indicadores clave del mes y el acceso a cada sección. */
+/** Mismo día del mes (o el último, si el mes anterior es más corto) para comparar un mes en curso. */
+function mismoDia(desde: string, finMes: string, hoy: string): string {
+  const dia = Math.min(Number(hoy.slice(8)), Number(finMes.slice(8)));
+  return `${desde.slice(0, 8)}${String(dia).padStart(2, '0')}`;
+}
+
 export default async function PaginaCentroReportes({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const p = await searchParams;
   // Enlaces guardados del reporte anterior (con fechas): siguen funcionando en Operación.
@@ -106,7 +112,9 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
   const mesHoy = hoy.slice(0, 7);
   const mes = typeof p.mes === 'string' && MES.test(p.mes) && p.mes <= mesHoy ? p.mes : mesHoy;
   const actual = periodoMes(mes, hoy);
-  const previo = periodoMes(mesVecino(mes, -1), hoy);
+  // R2a (QA-R14): el mes en curso se compara con los mismos días del mes anterior, no con el mes entero.
+  const previoCompleto = periodoMes(mesVecino(mes, -1), hoy);
+  const previo = actual.enCurso ? { ...previoCompleto, hasta: mismoDia(previoCompleto.desde, previoCompleto.hasta, hoy) } : previoCompleto;
 
   const supabase = await crearClienteServidor();
   const [{ metas }, rep, repAnt, cum, cumAnt, { data: permisos }] = await Promise.all([
@@ -123,8 +131,6 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
   const ra = resumir(repAnt.filas);
   const c = cum.datos ? resumirCumplimiento(cum.datos.envios) : null;
   const ca = cumAnt.datos ? resumirCumplimiento(cumAnt.datos.envios) : null;
-  const puntualidad = r.conCompromiso ? r.aTiempo / r.conCompromiso : null;
-  const puntualidadAnt = ra.conCompromiso ? ra.aTiempo / ra.conCompromiso : null;
   const expedientes = r.entregas ? r.docsCompletos / r.entregas : null;
   const expedientesAnt = ra.entregas ? ra.docsCompletos / ra.entregas : null;
   const pct = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 1 })} %`;
@@ -191,9 +197,6 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
         <Clave id="otif" valor={formatoPct(c?.pctOtif)} proporcion={c?.pctOtif} base={c?.conOtif ?? 0} unidadBase="envíos con resultado"
           meta={pct(metas.otif_pct)} estado={estadoDe(c?.pctOtif ?? null, metas.otif_pct / 100)}
           cambio={cambioPts(c?.pctOtif, ca?.pctOtif)} anterior={ca && ca.pctOtif !== null ? `${ant}: ${formatoPct(ca.pctOtif)}` : null} />
-        <Clave id="puntualidad" valor={formatoPct(puntualidad)} proporcion={puntualidad} base={r.conCompromiso} unidadBase="entregas con fecha comprometida"
-          meta={pct(metas.puntualidad_pct)} estado={estadoDe(puntualidad, metas.puntualidad_pct / 100)}
-          cambio={cambioPts(puntualidad, puntualidadAnt)} anterior={puntualidadAnt !== null ? `${ant}: ${formatoPct(puntualidadAnt)}` : null} />
         <Clave id="expedientes" valor={formatoPct(expedientes)} proporcion={expedientes} base={r.entregas} unidadBase="misiones entregadas"
           meta={pct(metas.expedientes_pct)} estado={estadoDe(expedientes, metas.expedientes_pct / 100)}
           cambio={cambioPts(expedientes, expedientesAnt)} anterior={expedientesAnt !== null ? `${ant}: ${formatoPct(expedientesAnt)}` : null} />
@@ -201,8 +204,14 @@ export default async function PaginaCentroReportes({ searchParams }: { searchPar
           estado={r.entregas ? 'informativo' : 'sin-datos'}
           cambio={cambioTn ? { texto: `${cambioTn.replace(/^[+−±]/, '')} frente a ${ant}`, dir: cambioTn.startsWith('+') ? 'sube' : cambioTn.startsWith('−') ? 'baja' : 'igual' } : null}
           anterior={ra.entregas ? `${ant}: ${formatoTn(ra.toneladas)} TN` : null}
-          nota={actual.enCurso ? 'El mes en curso aún no termina.' : undefined} />
+          nota={actual.enCurso ? `El mes en curso aún no termina: se compara con el 1 al ${Number(previo.hasta.slice(8))} de ${previo.nombre}.` : undefined} />
       </div>
+      {r.fueraPrograma > 0 && (
+        <p className="ayuda">
+          Además hubo {r.fueraPrograma} {r.fueraPrograma === 1 ? 'misión entregada fuera del Programa' : 'misiones entregadas fuera del Programa'}: suman en toneladas, pero no en el OTIF.{' '}
+          <Link href={`/reportes/operacion?desde=${actual.desde}&hasta=${actual.hasta}&programa=fuera`}>Ver cuáles</Link>
+        </p>
+      )}
       <p className="ayuda no-imprimir">
         Las metas las fija el administrador en <Link href="/reportes/indicadores">Indicadores y metas</Link>.
       </p>

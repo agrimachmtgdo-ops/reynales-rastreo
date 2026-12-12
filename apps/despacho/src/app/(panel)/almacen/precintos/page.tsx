@@ -164,7 +164,7 @@ export default async function PaginaPrecintos({ searchParams }: { searchParams: 
                     <td data-etiqueta="Cargado">{horaCorta(m.fin_carga)}</td>
                     {edita && (
                       <td data-etiqueta="Acciones" className="no-imprimir">
-                        <FormularioAccion accion={descartarMuestra.bind(null, m.id)} boton="Descartada" claseBoton="boton boton-chico secundario"
+                        <FormularioAccion accion={descartarMuestra.bind(null, m.id)} boton="Descartada" accionConfirmar="Sí, marcar como descartada" claseBoton="boton boton-chico secundario"
                           confirmar={`¿Ya se descartó la muestra ${m.muestra_codigo}?`}>
                           <></>
                         </FormularioAccion>

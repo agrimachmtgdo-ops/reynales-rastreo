@@ -6,6 +6,10 @@ Industrias Reynales (no personal), como recomienda el plan.
 
 Tiempo estimado: 1 a 2 horas la primera vez.
 
+> **¿Va a crear otra base para otra planta o empresa (por ejemplo, la Planta Monteagudo)?** Siga
+> [NUEVA-BASE.md](NUEVA-BASE.md): explica, en orden, cómo armar una base nueva desde cero, qué cuesta al mes y cómo
+> mantener todas las bases con las mismas migraciones.
+
 ---
 
 ## Paso 1. Crear el proyecto en Supabase (base de datos)
@@ -164,16 +168,24 @@ Costo: el mapa tiene 10.000 aperturas gratis al mes (mover o acercar no cuenta; 
 
 1. **Clave gratuita de OpenRouteService**: cree una cuenta en https://openrouteservice.org/dev/#/signup, entre a «Dashboard» y copie la clave (plan *Standard*, gratis).
 2. **Guardarla en Supabase**: Project Settings → **Edge Functions** → **Secrets** → *Add new secret*, nombre `ORS_API_KEY`, valor = la clave. La clave no se guarda en el repositorio ni en Netlify.
-3. **Instalar la función** `supabase/functions/calcular-ruta` (con la CLI: `supabase functions deploy calcular-ruta --no-verify-jwt`, o pidiéndoselo a Claude con el conector de Supabase). La función revisa ella misma que quien la llama sea administración o logística.
+3. **Instalar la función** `supabase/functions/calcular-ruta` (con la CLI: `supabase functions deploy calcular-ruta --no-verify-jwt`, o pidiéndoselo a Claude con el conector de Supabase). La función revisa ella misma que quien la llama sea administración o logística. Hay que subir **`index.ts` y `manejador.ts`** juntos (ver «Publicar funciones del servidor» más abajo).
 4. **Aplicar la migración** `supabase/migrations/20261229000100_rutas_referencia.sql` (reversión en `supabase/revertir/`).
 
 Antes de calcular, revise que existan en Catálogos → Ubicaciones los puntos del trayecto (por ejemplo **El Alto** y **Arica** si aún no están). Cada cálculo usa una consulta del cupo gratuito (unas 2.000 por día).
+
+### Publicar funciones del servidor: qué archivos subir
+
+Desde la Fase 0 · A (dic-2026), seis funciones tienen la lógica en un archivo aparte: `alarmas-push`, `calcular-ruta`, `retencion-fotos`, `whatsapp-enviar`, `whatsapp-media` y `whatsapp-webhook`. Al publicarlas hay que subir **`index.ts` y `manejador.ts`**; en `whatsapp-enviar`, además, **`plantillaProforma.ts`**. Si falta uno, la función no arranca.
+
+- **Con la CLI** (`supabase functions deploy <función>`): sube la carpeta completa; no hay que hacer nada más.
+- **Con el conector de Supabase** (pidiéndoselo a Claude): ahí se envía cada archivo por separado, así que hay que pedir que incluya **todos** esos archivos en la misma publicación, no solo `index.ts`.
+- No se suben `manejador.test.ts` ni la carpeta `supabase/functions/_pruebas/`: son solo pruebas.
 
 ## App del chofer: actualizaciones a distancia (desde la 0.2.0)
 
 Desde la APK 0.2.0 los cambios de pantallas y de lógica llegan solos a los teléfonos, sin reinstalar. La app busca la versión nueva **solo entre viajes** (nunca con el rastreo encendido) y **solo con Wi-Fi**, salvo que se marque una actualización crítica.
 
-1. Publicar a los teléfonos de prueba (canal `piloto`), desde `apps/chofer`:
+1. Publicar a los teléfonos de prueba (canal `piloto`): **es automático**. Al fusionar en `main` un cambio de `apps/chofer` o `packages/shared`, el flujo de Expo `apps/chofer/.eas/workflows/publicar-piloto.yml` publica la actualización (se ve en expo.dev → proyecto Reynales Chofer → Workflows y Updates). A mano, desde `apps/chofer`, sigue sirviendo:
    `pnpm actualizar:piloto "Qué cambió, en una frase"`
 2. Abra la app en un teléfono de prueba con Wi-Fi, sin viaje en curso: se reinicia sola con la versión nueva. En Ajustes del teléfono se ve «App 0.2.0+xxxxxxxx».
 3. Si algo sale mal: en expo.dev → Updates, use «Republish» sobre la actualización anterior. Los teléfonos vuelven a ella la próxima vez que abran la app.

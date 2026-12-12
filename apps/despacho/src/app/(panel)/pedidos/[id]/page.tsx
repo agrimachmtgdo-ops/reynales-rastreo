@@ -9,13 +9,17 @@ import {
   CAUSAS, COLUMNAS_DESPACHO, ESTADO_ENVIO, MOTIVOS_CIERRE, nombreEstadoPedido, formatoFecha, formatoToneladas, NOMBRE_HITO, NOMBRE_PRIORIDAD, nombreCausa, plural, PRIORIDADES, resumenDespacho, sumarDias, TOPE_URGENTES, type Prioridad,
   toneladasVivas, type CamionDespacho, type EnvioPedido,
 } from '@/lib/pedidos';
-import { nombresComerciales } from '@/lib/pedidosServidor';
+import { nombreUbicacion, nombresComerciales } from '@/lib/pedidosServidor';
 import { tramosPlaneados } from '@/lib/tramosPlaneados';
 import { calcularPedido } from '@/lib/cartera';
-import { ajustarPedido, anotarOrdenCompra, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, reprogramarEnvio } from '../acciones';
+import { ajustarPedido, anotarOrdenCompra, cambiarFechaCarga, cambiarPrioridad, cancelarEnvio, cancelarPedido, cerrarPedido, confirmarPedido, fijarPresentacion, fijarPuntoMedicion, reprogramarEnvio, vincularCotizacion } from '../acciones';
+import { esPunto, nombrePunto, PUNTOS, puntoSugerido } from '@/lib/causasFalla';
+import { esPresentacion, NOMBRE_PRESENTACION, PRESENTACIONES, type Presentacion } from '@/lib/nuevoPedido';
+import { codigoCotizacion } from '@/lib/cotizaciones';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import ChipPrioridad from '@/componentes/ChipPrioridad';
 import SeccionComercialPedido from '@/componentes/SeccionComercialPedido';
+import PagosPedido from '@/componentes/PagosPedido';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +45,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const supabase = await crearClienteServidor();
   const [{ data: p }, { data: cambiosData }, comerciales, { data: prioridadesData }, { data: urgentesData }, { data: cambiosPedidoData }, { data: permisos }] = await Promise.all([
     supabase.from('pedidos')
-      .select('*, cliente:clientes(razon_social, nit_ruc), destino:ubicaciones(nombre, ciudad, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_comprometida, entrega_vigente, estado, camiones_necesarios)')
+      .select('*, cliente:clientes(razon_social, nit_ruc), destino:ubicaciones!pedidos_destino_id_fkey(nombre, ciudad, pais, tipo), lugar_incoterm:ubicaciones!pedidos_lugar_incoterm_id_fkey(nombre, ciudad, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_comprometida, entrega_vigente, estado, camiones_necesarios)')
       .eq('id', id).maybeSingle(),
     supabase.from('cambios_compromiso')
       .select('id, tipo, fecha_anterior, fecha_nueva, toneladas_anterior, toneladas_nueva, causa, nota, mueve_compromiso, creado_en, envio:programa_envios!inner(numero, pedido_id)')
@@ -85,12 +89,21 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
   // Tolerancia del pedido (copiada del contrato o la cotización); sin dato, 3 %.
   const tolerancia = p.tolerancia_pct != null ? Number(p.tolerancia_pct) : 3;
+  // O4 · Frontera de salida que viene de la cotización.
+  const frontera = await nombreUbicacion(supabase, p.frontera_salida_id);
   // B4: el pedido debe coincidir con lo cotizado (dentro de la tolerancia). Logística no ve cotizaciones: queda vacío.
-  const { data: lineaCot } = p.origen === 'cotizacion'
-    ? await supabase.from('cotizacion_lineas').select('toneladas, cotizacion:cotizaciones(id, numero)').eq('pedido_id', id).maybeSingle()
+  const { data: lineaCot } = p.origen === 'cotizacion' || p.cotizacion_id
+    ? await supabase.from('cotizacion_lineas').select('toneladas, cotizacion:cotizaciones(id, numero, anio)').eq('pedido_id', id).maybeSingle()
     : { data: null };
   const cotizado = lineaCot ? Number((lineaCot as { toneladas: number }).toneladas) : null;
-  const cotizacion = (lineaCot as unknown as { cotizacion: { id: string; numero: string | null } | null } | null)?.cotizacion ?? null;
+  const cotLeida = (lineaCot as unknown as { cotizacion: { id: string; numero: number | null; anio: number | null } | null } | null)?.cotizacion ?? null;
+  const cotizacion = cotLeida ? { id: cotLeida.id, numero: codigoCotizacion({ ...cotLeida, version: 1 }, false) } : null;
+  // Pedido cargado a mano con una cotización aprobada del mismo cliente: se puede vincular (sin duplicar).
+  const { data: vinculables } = editable && !p.cotizacion_id && p.estado !== 'cancelado'
+    ? await supabase.rpc('cotizaciones_para_vincular', { p_pedido: id })
+    : { data: null };
+  const paraVincular = (vinculables ?? []) as { id: string; codigo: string; toneladas: number | null; incoterm: string; despacho_desde: string | null; despacho_hasta: string | null }[];
+  const presentacionEditable = editable && (p.estado === 'borrador' || abierto) && !p.cerrado_en;
   const distintoCotizado = cotizado != null && Math.abs(Number(p.toneladas) - cotizado) > cotizado * (tolerancia / 100);
   const ultima = todos.filter((e) => e.estado !== 'cancelado').map((e) => e.entrega_vigente).sort().at(-1);
   const cambiables = !!programa && abierto && envios.some((e) => e.estado === 'pendiente' || e.estado === 'en_curso');
@@ -199,6 +212,44 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
                 )}
               </dd></div>
               <div><dt>Producto</dt><dd>{p.producto}</dd></div>
+              <div><dt>Presentación</dt><dd>{esPresentacion(p.presentacion) ? NOMBRE_PRESENTACION[p.presentacion as Presentacion] : 'Sin anotar'}
+                {presentacionEditable && (
+                  <details className="anotar-oc">
+                    <summary>{p.presentacion ? 'Cambiar' : 'Anotar'}</summary>
+                    <FormularioAccion accion={fijarPresentacion.bind(null, id)} boton="Guardar">
+                      <label>Presentación <Req />
+                        <select name="presentacion" required defaultValue={p.presentacion ?? ''}>
+                          <option value="">Seleccione…</option>
+                          {PRESENTACIONES.map((x) => <option key={x} value={x}>{NOMBRE_PRESENTACION[x]}</option>)}
+                        </select>
+                      </label>
+                    </FormularioAccion>
+                  </details>
+                )}
+              </dd></div>
+              <div><dt>Cotización</dt><dd>{cotizacion
+                ? <Link href={`/pedidos/cotizaciones/${cotizacion.id}`}>{cotizacion.numero ? `Ver ${cotizacion.numero}` : 'Ver la cotización'}</Link>
+                : p.cotizacion_id ? 'Vinculada' : 'Sin cotización'}
+                {paraVincular.length > 0 && (
+                  <details className="anotar-oc">
+                    <summary>Vincular a su cotización</summary>
+                    <FormularioAccion accion={vincularCotizacion.bind(null, id)} boton="Vincular">
+                      <label>Cotización aprobada del cliente <Req />
+                        <select name="cotizacion" required defaultValue={paraVincular.length === 1 ? paraVincular[0]!.id : ''}>
+                          {paraVincular.length > 1 && <option value="">Seleccione…</option>}
+                          {paraVincular.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.codigo} · {formatoToneladas(Number(c.toneladas ?? 0))} · {c.incoterm}{c.despacho_hasta ? ` · despacho hasta ${formatoFecha(c.despacho_hasta)}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>Nota (opcional)<input name="nota" maxLength={300} placeholder="Ej. el pedido se cargó antes de la proforma" /></label>
+                      <small>No crea otro pedido: une este pedido con la cotización, copia precio y condiciones si aún no tiene, y cierra la tarea «generar pedido».</small>
+                    </FormularioAccion>
+                  </details>
+                )}
+              </dd></div>
               <div><dt>Comercial</dt><dd>{(p.comercial_id && comerciales.get(p.comercial_id)) ?? 'Sin asignar'}</dd></div>
             </dl>
           </div>
@@ -206,10 +257,43 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
             <h2 className="titulo-grupo">Entrega</h2>
             <dl className="lista-datos">
               <div><dt>Incoterm</dt><dd>{p.incoterm}</dd></div>
-              <div><dt>Destino</dt><dd>{p.destino?.nombre}{p.destino?.ciudad && p.destino.ciudad !== p.destino.nombre ? ` (${p.destino.ciudad})` : ''} · {p.destino?.pais}</dd></div>
+              <div><dt>{p.lugar_incoterm ? 'Destino del camión (puerto de embarque)' : 'Destino'}</dt><dd>{p.destino?.nombre}{p.destino?.ciudad && p.destino.ciudad !== p.destino.nombre ? ` (${p.destino.ciudad})` : ''} · {p.destino?.pais}</dd></div>
+              {p.lugar_incoterm && (
+                <div><dt>Lugar Incoterm</dt><dd>{p.incoterm} {p.lugar_incoterm.nombre}{p.lugar_incoterm.ciudad && p.lugar_incoterm.ciudad !== p.lugar_incoterm.nombre ? ` (${p.lugar_incoterm.ciudad})` : ''} · {p.lugar_incoterm.pais}</dd></div>
+              )}
+              {frontera && <div><dt>Frontera de salida</dt><dd>{frontera}</dd></div>}
               <div><dt>Tolerancia</dt><dd>± {tolerancia.toLocaleString('es-BO')} % {p.tolerancia_pct != null ? '(del contrato o la cotización)' : '(general: el contrato no indica otra)'}</dd></div>
               <div><dt>Plazo del cliente</dt><dd>{p.entrega_desde ? `Del ${formatoFecha(p.entrega_desde)} al ${formatoFecha(p.entrega_hasta)}` : `Hasta el ${formatoFecha(p.entrega_hasta)}`}</dd></div>
-              <div><dt>Cumple a tiempo</dt><dd>{p.hito === 'carga' ? 'Si carga en fábrica' : p.hito === 'entrega' ? 'Si llega al destino' : `Se mide ${NOMBRE_HITO[p.hito] ?? p.hito}`} en la fecha comprometida</dd></div>
+              {'punto_medicion' in p ? (() => {
+                const sugerido = puntoSugerido(p.incoterm, p.destino?.tipo);
+                const actual = esPunto(p.punto_medicion) ? p.punto_medicion : null;
+                const puedePunto = (permisos.esAdmin || permisos.editaOperacion || esGerencia || permisos.esComercial) && p.estado !== 'cancelado';
+                return (
+                  <div id="punto-medicion"><dt>Dónde se mide la entrega</dt><dd>
+                    {actual ? nombrePunto(actual) : `${nombrePunto(sugerido)} (sugerido por ${p.incoterm}; sin confirmar)`}
+                    {actual && p.punto_medicion_motivo && <span className="ayuda-campo" style={{ display: 'block' }}>Motivo: {p.punto_medicion_motivo}</span>}
+                    <span className="ayuda-campo" style={{ display: 'block' }}>El OTIF de este pedido se mide al llegar a este punto.{actual ? '' : ' Mientras no se confirme, se mide como antes: ' + (p.hito === 'carga' ? 'la carga en fábrica.' : 'la llegada al destino.')}</span>
+                    {puedePunto && (
+                      <details className="anotar-oc">
+                        <summary>{actual ? 'Cambiar' : 'Confirmar'}</summary>
+                        <FormularioAccion accion={fijarPuntoMedicion.bind(null, id)} boton="Guardar">
+                          <fieldset className="r2b-puntos" aria-label="Punto de medición">
+                            {PUNTOS.map((x) => (
+                              <label key={x.id}><input type="radio" name="punto" value={x.id} defaultChecked={x.id === (actual ?? sugerido)} required />{x.nombre}</label>
+                            ))}
+                          </fieldset>
+                          <p className="ayuda-campo">Sugerido por {p.incoterm}: {nombrePunto(sugerido)}. Si elige otro punto o cambia uno ya confirmado, escriba el motivo; queda en el historial del pedido.</p>
+                          <input type="hidden" name="sugerido" value={sugerido} />
+                          <input type="hidden" name="actual" value={actual ?? ''} />
+                          <label>Motivo<input name="motivo" maxLength={500} autoComplete="off" placeholder="Ej. el contrato mide la entrega en El Alto" /></label>
+                        </FormularioAccion>
+                      </details>
+                    )}
+                  </dd></div>
+                );
+              })() : (
+                <div><dt>Cumple a tiempo</dt><dd>{p.hito === 'carga' ? 'Si carga en fábrica' : p.hito === 'entrega' ? 'Si llega al destino' : `Se mide ${NOMBRE_HITO[p.hito] ?? p.hito}`} en la fecha comprometida</dd></div>
+              )}
             </dl>
           </div>
         </div>
@@ -240,6 +324,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
       </section>
 
       <SeccionComercialPedido pedido={id} cliente={p.cliente_id} toneladas={pedidas} editable={editable} cancelado={p.estado === 'cancelado'} />
+      <PagosPedido pedido={id} cliente={p.cliente_id} />
 
       {conPrioridad && (
         <section className="tarjeta tarjeta-prioridad" id="prioridad" aria-labelledby="titulo-prioridad">

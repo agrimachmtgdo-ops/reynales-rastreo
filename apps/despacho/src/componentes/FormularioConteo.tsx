@@ -99,11 +99,11 @@ export default function FormularioConteo({
               {PRESENTACIONES.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </select>
           </label>
-          <label><span className="etiqueta-campo">{porUnidad ? 'Cantidad cargada' : 'Kg cargados'} <span className="obligatorio" aria-hidden="true">*</span></span>
-            <input value={cantidad} onChange={(e) => setCantidad(e.target.value)} inputMode="decimal" maxLength={8} placeholder={porUnidad ? 'Ej. 290' : 'Ej. 14500'} />
+          <label><span className="etiqueta-campo">{porUnidad ? 'Cantidad cargada' : 'Kg cargados'} <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
+            <input aria-required="true" value={cantidad} onChange={(e) => setCantidad(e.target.value)} inputMode="decimal" maxLength={8} placeholder={porUnidad ? 'Ej. 290' : 'Ej. 14500'} />
           </label>
-          <label><span className="etiqueta-campo">N.º de precinto <span className="obligatorio" aria-hidden="true">*</span></span>
-            <input value={nuevoPrecinto} onChange={(e) => setNuevoPrecinto(e.target.value)} maxLength={60} />
+          <label><span className="etiqueta-campo">N.º de precinto <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
+            <input aria-required="true" value={nuevoPrecinto} onChange={(e) => setNuevoPrecinto(e.target.value)} maxLength={60} />
           </label>
         </div>
         {kg != null && <p className="ayuda">Este camión: {miles(kg)} kg{recibidoKg ? ` · recibido de fábrica: ${miles(recibidoKg)} kg en total` : ''}.</p>}
@@ -113,7 +113,7 @@ export default function FormularioConteo({
         )}
         {dividida && (
           <div className="lotes-transbordo">
-            <span className="etiqueta-campo">Lotes que lleva este camión <span className="obligatorio" aria-hidden="true">*</span></span>
+            <span className="etiqueta-campo">Lotes que lleva este camión <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
             <p className="ayuda">La carga va en {camionesDelTramo} camiones. Deje en blanco los lotes que no lleva.</p>
             {disponibles.map((l) => {
               const k = clave(l);

@@ -1,119 +1,152 @@
-// Pruebas del puntaje de transportistas (R7b). Se corren con: pnpm --filter @reynales/despacho test
+// Pruebas del puntaje de transportistas v2 (R3a). Se corren con: pnpm --filter @reynales/despacho test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  accionSugerida, costosPorRuta, costosPorTransportista, estadoDe, evaluarServicio, metasServicio, puntajeDe, riesgosDe,
-  type DatosServicio, type EntregaServicio, type ViajeServicio,
+  accionSugerida, colorDe, costosPorRuta, costosPorTransportista, estadoDe, evaluarServicio, indicadorQueMasResta, metasServicio,
+  puntajeDe, puntosDe, responsableSugerido, riesgosDe, transitoDe, ventanaHasta, viajesQueRestan,
+  type DatosServicio, type ViajeServicio,
 } from '../src/lib/evaluacion.ts';
 
 const viaje = (id: string, t: string, tramo: 1 | 2, extra: Partial<ViajeServicio> = {}): ViajeServicio => ({
   id, tramo, transportista_id: t, transportista: t.toUpperCase(), salida: '2026-11-10T12:00:00Z', mision_id: 'm', mision: 'MSN', placa: 'P',
   inspeccionado: false, rechazado: false, ...extra,
 });
-const entrega = (id: string, t: string, tramo: 1 | 2, extra: Partial<EntregaServicio> = {}): EntregaServicio => ({
-  id, tramo, transportista_id: t, transportista: t.toUpperCase(), entrega: '2026-11-12T12:00:00Z', mision_id: 'm', mision: 'MSN', placa: 'P',
-  minutos_viaje: 600, minutos_sin_senal: 0, prueba: 'sin_novedad', ...extra,
-});
 const metas = metasServicio(80);
+const muchos = (n: number, t: string, tramo: 1 | 2, extra: (k: number) => Partial<ViajeServicio> = () => ({})) =>
+  Array.from({ length: n }, (_, k) => viaje(`${t}${tramo}-${k}`, t, tramo, extra(k)));
 
-test('puntaje: todo en meta da 100 y un indicador bueno no tapa a uno malo', () => {
-  assert.equal(puntajeDe([{ valor: 1, meta: 0.95, peso: 50 }, { valor: 0.9, meta: 0.9, peso: 50 }]), 100);
-  // Presentación 80 % (meta 95 %) con todo lo demás perfecto: 30 × 0,842 + 70 = 95,26.
-  const p = puntajeDe([
-    { valor: 0.8, meta: 0.95, peso: 30 }, { valor: 1, meta: 0.9, peso: 25 }, { valor: 1, meta: 0.95, peso: 15 },
-    { valor: 1, meta: 0.8, peso: 15 }, { valor: 1, meta: 0.98, peso: 15 },
-  ])!;
-  assert.ok(Math.abs(p - 95.263) < 0.01, String(p));
-  assert.equal(puntajeDe([{ valor: null, meta: 1, peso: 30 }]), null);
+test('escala lineal: 0 en el piso, 100 en la meta, 50 a mitad de camino', () => {
+  const u = { piso: 0.6, meta: 0.9 };
+  assert.equal(puntosDe(0.5, u), 0);
+  assert.equal(puntosDe(0.6, u), 0);
+  assert.ok(Math.abs(puntosDe(0.75, u) - 0.5) < 1e-9);
+  assert.equal(puntosDe(0.9, u), 1);
+  assert.equal(puntosDe(1, u), 1);
+  assert.equal(colorDe(0.95, u), 'verde');
+  assert.equal(colorDe(0.8, u), 'dorado');
+  assert.equal(colorDe(0.6, u), 'rojo');
 });
 
-test('estados: cumple desde 95, atención hasta 10 puntos debajo', () => {
-  assert.equal(estadoDe(95), 'cumple');
-  assert.equal(estadoDe(94.9), 'atencion');
-  assert.equal(estadoDe(85), 'atencion');
-  assert.equal(estadoDe(84.9), 'no_cumple');
-  assert.equal(estadoDe(null), 'pocos_datos');
+test('puntaje ponderado: un indicador en el piso pesa de verdad (no se tapa con los demás)', () => {
+  // Tránsito en el piso (0 de 25) y el resto en la meta: 75.
+  assert.equal(puntajeDe([
+    { valor: 0.6, meta: 0.9, piso: 0.6, peso: 25 }, { valor: 1, meta: 0.95, piso: 0.7, peso: 75 },
+  ]), 75);
+  assert.equal(puntajeDe([{ valor: null, meta: 1, piso: 0, peso: 30 }]), null);
 });
 
-test('pocos datos: 2 viajes no tienen puntaje ni puesto', () => {
+test('estados: 90/80 y desde 8 viajes; de 3 a 7, valor sin estado', () => {
+  assert.equal(estadoDe(90, 8), 'cumple');
+  assert.equal(estadoDe(89.9, 8), 'atencion');
+  assert.equal(estadoDe(80, 8), 'atencion');
+  assert.equal(estadoDe(79.9, 8), 'no_cumple');
+  assert.equal(estadoDe(95, 7), 'pocos_datos');
+  assert.equal(estadoDe(null, 20), 'pocos_datos');
+});
+
+test('tránsito: a tiempo hasta 2 h después de lo estimado, más las horas de bloqueo', () => {
+  const eta = '2026-11-12T12:00:00Z';
+  assert.deepEqual(transitoDe({ eta_hasta: eta, llegada: '2026-11-12T13:59:00Z' })?.aTiempo, true);
+  assert.equal(transitoDe({ eta_hasta: eta, llegada: '2026-11-12T14:01:00Z' })?.aTiempo, false);
+  assert.equal(transitoDe({ eta_hasta: eta, llegada: '2026-11-12T20:00:00Z', horas_bloqueo: 7 })?.aTiempo, true);
+  assert.equal(transitoDe({ eta_hasta: null, llegada: '2026-11-12T20:00:00Z' }), null);
+  assert.equal(transitoDe({ eta_hasta: eta, llegada: '2026-11-12T21:00:00Z' })?.horasTarde, 9);
+});
+
+test('responsable sugerido igual que en la base', () => {
+  assert.equal(responsableSugerido('sin_novedad', 29000, 29000, 'roto', 0.5), 'transportista');
+  assert.equal(responsableSugerido('dano', 29000, 29000, null, 0.5), 'transportista');
+  assert.equal(responsableSugerido('humedad', 29000, 29000, null, 0.5), 'fabrica');
+  assert.equal(responsableSugerido('sin_novedad', 29000, 28500, null, 0.5), 'transportista');
+  assert.equal(responsableSugerido('sin_novedad', 29000, 28950, null, 0.5), null);
+  assert.equal(responsableSugerido('faltante', 29000, 28950, null, 0.5), 'por_determinar');
+  assert.equal(responsableSugerido('otra', null, null, null, 0.5), 'por_determinar');
+});
+
+test('pocos datos: 2 viajes sin puntaje; 5 viajes con valor pero sin estado ni puesto', () => {
   const d: DatosServicio = {
-    cumplimiento: [{ transportista_id: 'a', transportista: 'A', asignados: 2, llegaron: 2, con_hora: 2, puntuales: 2, ausencias: 0 }],
-    viajes: [viaje('1', 'a', 1, { inspeccionado: true }), viaje('2', 'a', 1, { inspeccionado: true })],
-    entregas: [],
-  };
-  const [f] = evaluarServicio(d, metas);
-  assert.equal(f!.viajes, 2);
-  assert.equal(f!.puntaje, null);
-  assert.equal(f!.estado, 'pocos_datos');
-  assert.equal(f!.puesto, null);
-});
-
-test('indicador faltante: su peso se reparte y con 3 indicadores ya hay puntaje', () => {
-  const d: DatosServicio = {
-    cumplimiento: [{ transportista_id: 'a', transportista: 'A', asignados: 4, llegaron: 3, con_hora: 3, puntuales: 3, ausencias: 1 }],
-    viajes: ['1', '2', '3'].map((id) => viaje(id, 'a', 1, { inspeccionado: true })),
-    entregas: [],
-  };
-  const [f] = evaluarServicio(d, metas);
-  assert.equal(f!.medidos, 3);
-  const pesos = Object.fromEntries(f!.indicadores.map((i) => [i.id, Math.round(i.peso * 100) / 100]));
-  assert.deepEqual(pesos, { presentacion: 42.86, puntualidad: 35.71, calidad: 21.43, senal: 0, entrega: 0 });
-  // Presentación 75 % → 0,7895 × 42,86 + 35,71 + 21,43 = 90,98 → Atención.
-  assert.ok(Math.abs(f!.puntaje! - 90.98) < 0.01, String(f!.puntaje));
-  assert.equal(f!.estado, 'atencion');
-  assert.equal(f!.puesto, 1);
-});
-
-test('rankings por tramo: el del tramo 2 no entra al ranking del tramo 1', () => {
-  const d: DatosServicio = {
-    cumplimiento: [{ transportista_id: 'a', transportista: 'A', asignados: 3, llegaron: 3, con_hora: 3, puntuales: 3, ausencias: 0 }],
-    viajes: [
-      ...['1', '2', '3'].map((id) => viaje(id, 'a', 1, { inspeccionado: true })),
-      ...['4', '5', '6'].map((id) => viaje(id, 'b', 2)),
+    cumplimiento: [
+      { transportista_id: 'a', transportista: 'A', asignados: 2, llegaron: 2, con_hora: 2, puntuales: 2, ausencias: 0 },
+      { transportista_id: 'b', transportista: 'B', asignados: 5, llegaron: 5, con_hora: 5, puntuales: 5, ausencias: 0 },
     ],
-    entregas: [
-      entrega('4', 'b', 2), entrega('5', 'b', 2), entrega('6', 'b', 2, { prueba: 'con_novedad', minutos_sin_senal: 300 }),
-    ],
+    viajes: [...muchos(2, 'a', 1, () => ({ inspeccionado: true })), ...muchos(5, 'b', 1, () => ({ inspeccionado: true }))],
   };
   const filas = evaluarServicio(d, metas);
-  const t1 = filas.filter((f) => f.tramo === 1);
-  const t2 = filas.filter((f) => f.tramo === 2);
-  assert.deepEqual(t1.map((f) => f.transportista_id), ['a']);
-  assert.deepEqual(t2.map((f) => f.transportista_id), ['b']);
-  const b = t2[0]!;
-  // Señal: 1.500 de 1.800 min = 83 % (meta 80 %) → 1; entrega 2 de 3 = 66,7 % (meta 98 %) → 0,68. 50 + 34,01 = 84,01.
-  assert.ok(Math.abs(b.puntaje! - 84.01) < 0.01, String(b.puntaje));
-  assert.equal(b.estado, 'no_cumple');
-  assert.equal(b.puesto, 1);
-  assert.equal(b.entregasConNovedad, 1);
+  const a = filas.find((f) => f.transportista_id === 'a')!;
+  const b = filas.find((f) => f.transportista_id === 'b')!;
+  assert.equal(a.puntaje, null);
+  assert.equal(a.estado, 'pocos_datos');
+  assert.equal(b.puntaje, 100);
+  assert.equal(b.estado, 'pocos_datos');
+  assert.equal(b.puesto, null);
 });
 
-test('costos: diferencia contra el promedio de la misma ruta', () => {
-  const v = (t: string, costo: number | null, tn: number, ruta = 'X') => ({
-    transportista_id: t, transportista: t, tramo: 1, origen: 'Fábrica', destino: ruta, toneladas: tn, costo_bs: costo, costo_usd: costo === null ? null : costo / 6.96,
+test('tramo 1: pesos 25/15/25/15/10/10 y el que más resta', () => {
+  // 10 viajes: 6 llegan a tiempo y 4 tarde (60 % = piso → 0 de 25); el resto perfecto. Faltante: 10 de 10 sin novedad.
+  const d: DatosServicio = {
+    cumplimiento: [{ transportista_id: 'a', transportista: 'A', asignados: 10, llegaron: 10, con_hora: 10, puntuales: 10, ausencias: 0 }],
+    viajes: muchos(10, 'a', 1, (k) => ({
+      inspeccionado: true, eta_hasta: '2026-11-12T12:00:00Z', llegada: k < 6 ? '2026-11-12T12:00:00Z' : '2026-11-12T20:00:00Z',
+      control: 'ok', minutos_viaje: 600, minutos_sin_senal: 0,
+    })),
+  };
+  const [f] = evaluarServicio(d, metas);
+  const pesos = Object.fromEntries(f!.indicadores.map((i) => [i.id, Math.round(i.peso)]));
+  assert.deepEqual(pesos, { presentacion: 25, puntualidad: 15, transito: 25, faltante: 15, calidad: 10, incidencias: 0, senal: 10 });
+  assert.equal(f!.puntaje, 75);
+  assert.equal(f!.estado, 'no_cumple');
+  assert.equal(f!.puesto, 1);
+  assert.equal(indicadorQueMasResta(f!), 'transito');
+  const r = viajesQueRestan(d, 'a', 1, metas);
+  assert.equal(r.filter((x) => x.indicador === 'transito').length, 4);
+  assert.match(r[0]!.texto, /8 h después/);
+});
+
+test('tramo 2: faltante solo a cargo del transportista; fábrica no resta; incidencias cuentan', () => {
+  const d: DatosServicio = {
+    cumplimiento: [],
+    viajes: muchos(10, 'b', 2, (k) => ({
+      control: k === 0 ? 'transportista' : k === 1 ? 'fabrica' : 'ok',
+      incidencias: k === 2 ? ['desvio_ruta'] : [],
+      minutos_viaje: 600, minutos_sin_senal: 0,
+    })),
+  };
+  const [f] = evaluarServicio(d, metas);
+  const faltante = f!.indicadores.find((i) => i.id === 'faltante')!;
+  assert.equal(faltante.num, 9);
+  assert.equal(faltante.den, 10);
+  // Sin tránsito medido: pesos 30/15/15 → 50/25/25. Faltante 90 % (piso 85, meta 98) = 0,3846; incidencias 90 % = 0,75.
+  assert.ok(Math.abs(f!.puntaje! - (50 * (0.05 / 0.13) + 25 * 0.75 + 25)) < 1e-6, String(f!.puntaje));
+  assert.equal(f!.conNovedad, 1);
+});
+
+test('costos: ruta del tramo y comparación contra los DEMÁS (sin contarse a sí mismo)', () => {
+  const v = (t: string, costo: number | null, tn: number, tramo = 1, destino = 'El Alto', km: number | null = 900) => ({
+    transportista_id: t, transportista: t, tramo, origen: 'Fábrica', destino: 'Desaguadero', tramo_origen: tramo === 1 ? 'Fábrica' : 'El Alto',
+    tramo_destino: tramo === 1 ? destino : 'Desaguadero', distancia_km: km, toneladas: tn, costo_bs: costo, costo_usd: costo === null ? null : costo / 6.96,
   });
-  const viajes = [v('a', 3000, 30), v('a', 3000, 30), v('b', 4500, 30), v('b', null, 30), v('c', 9000, 30, 'Puno')];
+  const viajes = [v('a', 3000, 30), v('a', 3000, 30), v('b', 4500, 30), v('b', null, 30), v('c', 2000, 30, 2), v('d', 9000, 30, 1, 'Puno')];
   const rutas = costosPorRuta(viajes);
-  const x = rutas.find((r) => r.ruta === 'Fábrica → X')!;
-  assert.equal(x.porTnBs, 10500 / 90);
-  const c = costosPorTransportista(viajes);
+  assert.deepEqual(rutas.map((r) => r.ruta).sort(), ['El Alto → Desaguadero', 'Fábrica → El Alto', 'Fábrica → Puno']);
+  const c = costosPorTransportista(viajes, 1);
   const a = c.find((t) => t.transportista_id === 'a')!;
   const b = c.find((t) => t.transportista_id === 'b')!;
-  assert.ok(Math.abs(a.difRuta! - (6000 / (60 * (10500 / 90)) - 1)) < 1e-9);
-  assert.ok(b.difRuta! > 0.1);
+  // a: 100 Bs/t contra b 150 Bs/t → −33 %; b contra a → +50 %.
+  assert.ok(Math.abs(a.difRuta! - (100 / 150 - 1)) < 1e-9);
+  assert.ok(Math.abs(b.difRuta! - 0.5) < 1e-9);
+  assert.ok(Math.abs(a.porTnKmBs! - 6000 / (60 * 900)) < 1e-12);
   assert.equal(b.pctSinCosto, 0.5);
-  // Puno tiene un solo transportista: no hay con quién comparar.
-  assert.equal(c.find((t) => t.transportista_id === 'c')!.difRuta, null);
+  assert.equal(c.find((t) => t.transportista_id === 'd')!.difRuta, null);
+  assert.equal(c.find((t) => t.transportista_id === 'c'), undefined);
 });
 
-test('riesgos y acción sugerida', () => {
-  const r = riesgosDe({ viajes: 5, totalViajes: 10, ausencias: 2, pctSinCosto: 0.2, puntajesMeses: [98, 92, 88] });
-  assert.deepEqual(r.map((x) => x.id), ['dependencia', 'ausencias', 'sin_costo', 'caida']);
-  assert.deepEqual(riesgosDe({ viajes: 2, totalViajes: 4, ausencias: 0 }), []);
+test('riesgos, acción sugerida y ventana de 90 días', () => {
+  const r = riesgosDe({ viajes: 5, totalViajes: 10, ausencias: 2, pctSinCosto: 0.2 });
+  assert.deepEqual(r.map((x) => x.id), ['dependencia', 'ausencias', 'sin_costo']);
   assert.equal(accionSugerida('cumple', 0.05), 'Mantener o darle más viajes');
   assert.equal(accionSugerida('cumple', 0.15), 'Negociar el precio');
-  assert.equal(accionSugerida('cumple', null), 'Mantener o darle más viajes');
-  assert.equal(accionSugerida('atencion', -0.3), 'Conversar con datos en la reunión mensual');
-  assert.equal(accionSugerida('no_cumple', null), 'Reducir viajes o aplicar la penalidad acordada');
+  assert.equal(accionSugerida('atencion', 0.3), 'Conversar con datos en la reunión mensual');
+  assert.equal(accionSugerida('no_cumple', null), 'Darle menos viajes');
   assert.equal(accionSugerida('pocos_datos', null), 'Seguir midiendo');
+  assert.deepEqual(ventanaHasta('2026-12-09'), { desde: '2026-09-11', hasta: '2026-12-09' });
 });

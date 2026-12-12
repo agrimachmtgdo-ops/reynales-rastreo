@@ -1,5 +1,6 @@
 'use client';
-// Campo de texto con sugerencias de Google Places mientras se escribe (Bolivia, Perú y Chile).
+// Campo de texto con sugerencias de Google Places mientras se escribe. Con Bolivia, Perú o Chile elegidos
+// busca en esos 3 y en los países frecuentes (Colombia, Argentina…); con otro país, solo en ese país.
 //
 // Se usa como campo «Ciudad» del formulario de Ubicaciones. Al elegir una sugerencia, avisa el lugar
 // para mover el mapa: las coordenadas que se guardan son las del clic del usuario en el punto exacto
@@ -18,14 +19,19 @@ export interface LugarElegido {
   vista: google.maps.LatLngBoundsLiteral | null;
 }
 
-const PAISES = ['bo', 'pe', 'cl'];
+// Google acepta hasta 15 países por búsqueda.
+const PAISES_HABITUALES = ['bo', 'pe', 'cl', 'co', 'ar', 'br', 'py', 'ec', 'uy'];
+const regionesDe = (pais?: string) =>
+  !pais || ['BO', 'PE', 'CL'].includes(pais) ? PAISES_HABITUALES : [pais.toLowerCase()];
 
-export default function BuscadorLugar({ name, valorInicial = '', placeholder, alElegirLugar }: {
+export default function BuscadorLugar({ name, valorInicial = '', placeholder, alElegirLugar, pais }: {
   /** Nombre del campo en el formulario (el texto se guarda tal cual). */
   name?: string;
   valorInicial?: string;
   placeholder?: string;
   alElegirLugar?: (l: LugarElegido) => void;
+  /** País elegido en el formulario (código en mayúsculas). */
+  pais?: string;
 }) {
   const places = useMapsLibrary('places');
   const [texto, setTexto] = useState(valorInicial);
@@ -57,7 +63,7 @@ export default function BuscadorLugar({ name, valorInicial = '', placeholder, al
       places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
         input: texto.trim(),
         sessionToken: token.current,
-        includedRegionCodes: PAISES,
+        includedRegionCodes: regionesDe(pais),
         language: 'es',
         region: 'bo',
       })
@@ -72,7 +78,7 @@ export default function BuscadorLugar({ name, valorInicial = '', placeholder, al
         });
     }, 300);
     return () => { vigente = false; clearTimeout(t); };
-  }, [texto, places, abierta]);
+  }, [texto, places, abierta, pais]);
 
   async function elegir(s: google.maps.places.AutocompleteSuggestion) {
     const prediccion = s.placePrediction;

@@ -113,6 +113,12 @@ export interface DatosRecepcion {
   novedad: string;
   nota: string | null;
   fotos: string[];
+  /** M3a: cómo llegó el precinto (foto obligatoria salvo «sin precinto») y, en granel, el ticket de balanza. */
+  precinto_estado: string;
+  precinto_leido: string | null;
+  precinto_foto: string | null;
+  ticket_balanza: string | null;
+  ticket_foto: string | null;
 }
 
 /** Recepción de un camión del tramo anterior: lo contado, novedad y fotos. Lo marca «Entregado en transbordo». */
@@ -121,10 +127,10 @@ export async function registrarRecepcionOperador(asignacionId: string, misionId:
   const { data, error } = await supabase.rpc('operador_registrar_recepcion', { p_asignacion: asignacionId, p_datos: d });
   if (error) return { ok: false, mensaje: limpio(error.message) };
   revalidatePath(`/transbordo/${misionId}`);
-  const r = data as { diferencia_pct: number | null } | null;
+  const r = data as { fuera_tolerancia?: boolean } | null;
   return {
     ok: true,
-    mensaje: r?.diferencia_pct != null && Math.abs(r.diferencia_pct) > 0.5
+    mensaje: r?.fuera_tolerancia
       ? 'Recepción guardada. Despacho recibió el aviso de la diferencia.'
       : 'Recepción guardada: el camión quedó «Entregado en transbordo».',
   };

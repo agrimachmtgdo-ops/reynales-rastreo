@@ -17,7 +17,7 @@ export async function cargarRecepciones(supabase: Cliente, f: FiltrosRecepcion, 
   if (f.productos.length) q = q.in('producto_id', f.productos);
   if (f.silo) q = q.eq('silo_id', f.silo);
   if (f.placa) q = q.ilike('placa', `%${f.placa.replace(/[%_,()]/g, '')}%`);
-  if (f.guia) q = q.ilike('guia', `%${f.guia.replace(/[%_,()]/g, '')}%`);
+  if (f.guia) q = q.eq('guia', f.guia);
   const { data, error } = await q.order('fecha').limit(10000);
   if (error) return { filas: [], error: error.message };
   return { filas: filtrarEnMemoria((data ?? []) as unknown as Recepcion[], f), error: null };
@@ -34,14 +34,17 @@ export interface OpcionesFiltro {
   productos: { id: string; nombre: string; tipo: 'soya' | 'aditivo' }[];
   silos: { id: string; nombre: string }[];
   zonas: string[];
+  /** Guías del período (con los proveedores y productos elegidos), la más reciente primero. */
+  guias: { guia: string; detalle: string }[];
 }
 
-/** Listas para la barra de filtros: proveedores, productos de recepción (materia prima y aditivos) y silos. */
-export async function opcionesFiltro(supabase: Cliente): Promise<OpcionesFiltro> {
-  const [{ data: prov }, { data: prod }, { data: silos }] = await Promise.all([
+/** Listas para la barra de filtros: proveedores, productos de recepción (materia prima y aditivos), silos y guías del período. */
+export async function opcionesFiltro(supabase: Cliente, f?: FiltrosRecepcion): Promise<OpcionesFiltro> {
+  const [{ data: prov }, { data: prod }, { data: silos }, { data: guias }] = await Promise.all([
     supabase.from('proveedores').select('id, nombre, codigo, zona').order('nombre').limit(2000),
     supabase.from('productos').select('id, nombre, tipo_material').in('tipo_material', ['materia_prima', 'aditivo']).order('nombre'),
     supabase.from('silos').select('id, codigo, nombre').order('codigo'),
+    f ? guiasDelPeriodo(supabase, f) : Promise.resolve({ data: [] }),
   ]);
   const proveedores = ((prov ?? []) as { id: string; nombre: string; codigo: string; zona: string | null }[]);
   return {
@@ -50,6 +53,7 @@ export async function opcionesFiltro(supabase: Cliente): Promise<OpcionesFiltro>
       .map((p) => ({ id: p.id, nombre: p.nombre, tipo: p.tipo_material === 'aditivo' ? 'aditivo' as const : 'soya' as const })),
     silos: ((silos ?? []) as { id: string; codigo: string; nombre: string | null }[]).map((s) => ({ id: s.id, nombre: s.nombre ? `${s.codigo} · ${s.nombre}` : s.codigo })),
     zonas: [...new Set(proveedores.map((p) => p.zona?.trim()).filter((z): z is string => !!z))].sort((a, b) => a.localeCompare(b, 'es')),
+    guias: listaGuias((guias ?? []) as { guia: string; placa: string | null; fecha: string }[]),
   };
 }
 
@@ -90,4 +94,29 @@ export async function cuarentenaAditivos(supabase: Cliente, filas: Recepcion[], 
   }
   const rechazados = filas.filter((r) => r.tipo === 'aditivo' && !r.anulada_en && (r.estado === 'rechazada' || r.lote?.estado === 'rechazado')).length;
   return { espera, liberados: liberados.length, promedioDias: promedio, rechazados };
+}
+
+/** Una entrada por guía (una guía puede cubrir varios camiones), con cuántos camiones y el último día. */
+function listaGuias(filas: { guia: string; placa: string | null; fecha: string }[]): { guia: string; detalle: string }[] {
+  const porGuia = new Map<string, { n: number; fecha: string }>();
+  for (const r of filas) {
+    const g = r.guia?.trim();
+    if (!g) continue;
+    const x = porGuia.get(g);
+    if (x) x.n += 1; else porGuia.set(g, { n: 1, fecha: r.fecha });
+  }
+  return [...porGuia].map(([guia, x]) => {
+    const dia = new Date(x.fecha).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit' });
+    return { guia, detalle: `${x.n} ${x.n === 1 ? 'camión' : 'camiones'} · ${dia}` };
+  });
+}
+
+/** Guías registradas en el período, con los proveedores y productos elegidos (máx. 500, la más reciente primero). */
+async function guiasDelPeriodo(supabase: Cliente, f: FiltrosRecepcion) {
+  let q = supabase.from('recepciones_planta').select('guia, placa, fecha').not('guia', 'is', null)
+    .gte('fecha', `${f.desde}T00:00:00-04:00`).lt('fecha', `${sumarDias(f.hasta, 1)}T00:00:00-04:00`);
+  if (f.proveedores.length) q = q.in('proveedor_id', f.proveedores);
+  if (f.productos.length) q = q.in('producto_id', f.productos);
+  const { data } = await q.order('fecha', { ascending: false }).limit(500);
+  return { data: (data ?? []) as unknown as { guia: string; placa: string | null; fecha: string }[] };
 }

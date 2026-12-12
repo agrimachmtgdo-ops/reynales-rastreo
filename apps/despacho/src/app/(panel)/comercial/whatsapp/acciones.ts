@@ -339,6 +339,17 @@ export async function avisoPrueba(_: Resultado | null, _datos: FormData): Promis
   return { ok: true, mensaje: `Enviado a ${n} celular${n === 1 ? '' : 'es'}. Debe llegar en menos de un minuto.` };
 }
 
+/** Entrega 1 · «Quién recibe fuera de horario»: también el resumen de las 7:30 y las alarmas de la IA. */
+export async function guardarAvisos(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const reciben = datos.getAll('recibe').map(String).filter((v) => /^[0-9a-f-]{36}$/i.test(v));
+  if (reciben.length === 0) return { ok: false, mensaje: 'Marque al menos una persona: si no, ningún urgente de la noche le llegaría a nadie.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('wa_avisos_guardar', { p_reciben: reciben });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  revalidatePath('/comercial/whatsapp/reglas');
+  return { ok: true, mensaje: 'Guardado: los avisos fuera de horario van a las personas marcadas.' };
+}
+
 /**
  * A3 · «Cotizar con estos datos»: abre la cotización de hoy llenada con lo que la IA leyó del chat.
  * Cliente: el de la conversación; si es un prospecto, se crea el cliente como en «Cotizar» del prospecto.
@@ -390,4 +401,12 @@ export async function vincularTransportista(_: Resultado | null, datos: FormData
   if (!t) return { ok: false, mensaje: 'Elija el transportista.', campo: 'transportista', errorCampo: 'Dato obligatorio.' };
   const r = await llamar('wa_vincular_transportista', { p_conversacion: conv, p_transportista: t === 'ninguno' ? null : t });
   return r.ok ? { ok: true, mensaje: t === 'ninguno' ? 'Desvinculada del transportista.' : 'Vinculada al transportista.' } : r;
+}
+
+/** Entrega 2: vuelve a analizar los mensajes que la IA no pudo leer tras 3 intentos. */
+export async function reintentarAnalisis(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  const conv = texto(datos, 'conversacion');
+  if (!conv) return { ok: false, mensaje: 'Falta la conversación.' };
+  const r = await llamar('wa_analisis_reintentar', { p_conversacion: conv });
+  return r.ok ? { ok: true, mensaje: 'Se vuelve a analizar en el próximo minuto.' } : r;
 }

@@ -109,18 +109,48 @@ export function textoMovimiento(
   return `${nombre} ${signo}${unidad}${mision ? ` · ${mision}` : ''}`;
 }
 
-/** Último movimiento de cada lote y cuántos ajustes o correcciones tuvo en los últimos 7 días. */
-export function resumenMovimientos(movs: MovimientoInventario[], ahora: number = Date.now()):
-  Map<string, { ultimo: MovimientoInventario; ajustesSemana: number }> {
+/** Carga neta de una misión en el lote: lo cargado menos lo bajado del camión (devoluciones). */
+export interface CargaNeta { mision: string; kg: number; unidades: number | null; devoluciones: number }
+
+export interface ResumenMovLote { ultimo: MovimientoInventario; ajustesSemana: number; neta: CargaNeta | null }
+
+/**
+ * Último movimiento de cada lote y cuántos ajustes o correcciones tuvo en los últimos 7 días.
+ * Si lo último fue una carga o una devolución de una misión que tuvo devoluciones, «neta» trae la carga neta
+ * de esa misión en el lote, para mostrar lo que de verdad se fue en vez de cada corrección suelta.
+ */
+export function resumenMovimientos(movs: MovimientoInventario[], ahora: number = Date.now()): Map<string, ResumenMovLote> {
   const desde = ahora - 7 * 86_400_000;
-  const r = new Map<string, { ultimo: MovimientoInventario; ajustesSemana: number }>();
+  const r = new Map<string, ResumenMovLote>();
+  const porLote = new Map<string, MovimientoInventario[]>();
   for (const m of movs) {
     const actual = r.get(m.lote_id);
-    if (!actual) r.set(m.lote_id, { ultimo: m, ajustesSemana: 0 });
+    if (!actual) r.set(m.lote_id, { ultimo: m, ajustesSemana: 0, neta: null });
     else if (Date.parse(m.creado_en) > Date.parse(actual.ultimo.creado_en)) actual.ultimo = m;
     if ((m.tipo === 'ajuste' || m.tipo === 'correccion') && Date.parse(m.creado_en) >= desde) r.get(m.lote_id)!.ajustesSemana += 1;
+    if (!porLote.has(m.lote_id)) porLote.set(m.lote_id, []);
+    porLote.get(m.lote_id)!.push(m);
+  }
+  for (const [lote, x] of r) {
+    const mision = x.ultimo.asignacion?.mision?.codigo;
+    if (!mision || (x.ultimo.tipo !== 'carga' && x.ultimo.tipo !== 'devolucion')) continue;
+    const deMision = porLote.get(lote)!.filter((m) => (m.tipo === 'carga' || m.tipo === 'devolucion') && m.asignacion?.mision?.codigo === mision);
+    const devoluciones = deMision.filter((m) => m.tipo === 'devolucion').length;
+    if (devoluciones === 0) continue;
+    const kg = deMision.reduce((t, m) => t + Number(m.kg), 0);
+    const unidades = deMision.some((m) => m.unidades == null) ? null : deMision.reduce((t, m) => t + Number(m.unidades), 0);
+    x.neta = { mision, kg: Math.round(kg * 10) / 10, unidades, devoluciones };
   }
   return r;
+}
+
+/** «Carga neta −172 sacos · MSN-UXWU3R6E» o «Carga anulada (bajada del camión) · MSN-UXWU3R6E». */
+export function textoCargaNeta(n: CargaNeta, presentacion: string): string {
+  if (Math.abs(n.kg) < 0.05) return `Carga anulada (bajada del camión) · ${n.mision}`;
+  const cantidad = presentacion === 'granel' || n.unidades == null
+    ? `${Math.abs(n.kg).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`
+    : `${Math.abs(n.unidades).toLocaleString('es-BO')} ${UNIDAD[presentacion] ?? 'unidades'}`;
+  return `Carga neta ${n.kg < 0 ? '−' : '+'}${cantidad} · ${n.mision}`;
 }
 
 /** Texto de búsqueda normalizado como lo guarda la base (mayúsculas, sin espacios ni signos raros). */

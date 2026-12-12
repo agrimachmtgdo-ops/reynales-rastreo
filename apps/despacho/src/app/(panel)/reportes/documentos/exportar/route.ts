@@ -1,3 +1,4 @@
+import { celdaCsv } from '@/lib/csv';
 import { cargarDocumentosReporte } from '@/lib/documentosReporteServidor';
 import { analizarMision, nombreDoc, nombrePais } from '@/lib/documentosReporte';
 import type { ItemExpediente } from '@/lib/documentos';
@@ -6,11 +7,8 @@ import { fechaHoraBolivia } from '@/lib/programa';
 
 export const dynamic = 'force-dynamic';
 
-// Excel en español usa ";" como separador; el BOM hace que lea bien las tildes.
-const celda = (v: unknown) => {
-  const t = v === null || v === undefined ? '' : String(v);
-  return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
-};
+// Excel en español usa ";" como separador; el BOM hace que lea bien las tildes. celdaCsv neutraliza fórmulas (R1, QA-R9).
+const celda = celdaCsv;
 const lista = (items: ItemExpediente[]) => items.map((i) => `${nombreDoc(i.documento)}${i.placa ? ` (${i.placa})` : ''}`).join(', ');
 
 /** Exporta el expediente: un renglón por misión que salió de fábrica en el período. */

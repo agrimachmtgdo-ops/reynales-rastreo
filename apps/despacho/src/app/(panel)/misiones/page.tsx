@@ -1,6 +1,10 @@
+import { nombrePais } from '@/lib/paises';
 import { cargarProductos } from '@/lib/productosServidor';
 import Link from 'next/link';
-import { ETAPAS, ETIQUETA_ETAPA } from '@reynales/shared';
+import {
+  ETAPAS, ETAPAS_EN_VIAJE, ETIQUETA_ETAPA, detalleLlegada, juntarLlegadas, llegadaDeCamion, textoLlegada, type DatosLlegadaConsulta, type Llegada,
+} from '@reynales/shared';
+import { crearClienteServidor } from '@/lib/supabase/server';
 import { buscarMisiones, misionesActivas, POR_PAGINA, VISTAS_MISIONES, type FiltrosMisiones } from '@/lib/misiones';
 import { enTransbordo, formatoHora, haceCuanto } from '@/lib/tipos';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
@@ -10,7 +14,6 @@ import { formatoToneladas, inicialesCliente, plural, tono } from '@/lib/pedidos'
 
 export const dynamic = 'force-dynamic';
 
-const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile' };
 const ZONA = 'America/La_Paz';
 /** Día local (AAAA-MM-DD) de una fecha con hora. */
 const diaLocal = (f: string) => new Date(f).toLocaleDateString('en-CA', { timeZone: ZONA });
@@ -63,7 +66,25 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
   const conDocsPendientes = activas.filter((m) => faltanDocs(m.documentos, m.destino?.pais).length > 0).length;
   const atrasadas = activas.filter((m) => m.entrega_comprometida && diaLocal(m.entrega_comprometida) < hoy).length;
   const ultimaSenal = (m: (typeof misiones)[number]) =>
-    m.asignaciones.map((a) => a.ultima_senal).filter((t): t is string => !!t).sort().at(-1) ?? null;
+    m.asignaciones.filter((a) => a.etapa !== 'cancelado').map((a) => a.ultima_senal).filter((t): t is string => !!t).sort().at(-1) ?? null;
+  // C6: llegada estimada de los camiones en viaje de esta página, en una sola consulta (mismo cálculo que la ficha).
+  const enViajePagina = misiones.filter((m) => m.asignaciones.some((a) => (ETAPAS_EN_VIAJE as readonly string[]).includes(a.etapa))).map((m) => m.id);
+  let datosLlegada: DatosLlegadaConsulta | null = null;
+  if (enViajePagina.length > 0) {
+    const supabase = await crearClienteServidor();
+    const { data } = await supabase.rpc('llegada_estimada_datos', { p_misiones: enViajePagina, p_con_ruta: true });
+    datosLlegada = (data as DatosLlegadaConsulta | null) ?? null;
+  }
+  const ahora = Date.now();
+  /** Llegada de los camiones en viaje del tramo activo; sin datos de la consulta, «Sin estimación». */
+  const llegadaMision = (camiones: { id: string; etapa: string }[]): Llegada | null => {
+    const enViaje = camiones.filter((a) => (ETAPAS_EN_VIAJE as readonly string[]).includes(a.etapa));
+    if (enViaje.length === 0) return null;
+    return juntarLlegadas(enViaje.map((a) => {
+      const c = datosLlegada?.camiones.find((x) => x.asignacion_id === a.id);
+      return c ? llegadaDeCamion(c, datosLlegada?.eta, ahora) : { estado: 'sin_estimacion', motivo: 'sin_datos' } as const;
+    }));
+  };
   const atrasadasPagina = misiones.filter((m) => m.etapa !== 'entregado' && m.etapa !== 'cancelado' && m.entrega_comprometida && diaLocal(m.entrega_comprometida) < hoy).length;
 
   return (
@@ -77,6 +98,9 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
           <a className="enlace-plantilla" href={`/misiones/exportar${parametros ? `?${parametros}` : ''}`}>
             <Icono d="M12 3v12M7 10l5 5 5-5M5 21h14" />Exportar a Excel
           </a>
+          <Link className="enlace-plantilla" href="/reportes/despachos">
+            <Icono d="M3 7h11v9H3zM14 10h4l3 3v3h-7" />Ver despachos de planta
+          </Link>
           {permisos.editaOperacion && (
             <Link className="boton secundario" href="/misiones/nueva" title="Viaje fuera del Programa (los de un pedido se crean desde Programa de envíos)">
               <Icono d="M12 5v14M5 12h14" />Misión fuera del Programa
@@ -162,11 +186,15 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
               </thead>
               <tbody>
                 {misiones.map((m) => {
-                  const camiones = m.asignaciones.filter((a) => (a.tramo ?? 1) === 1 && a.etapa !== 'cancelado');
+                  // QA-10: con transbordo se muestran los camiones del tramo que va en camino; el peso sigue siendo el de fábrica.
+                  const vivos = m.asignaciones.filter((a) => a.etapa !== 'cancelado');
+                  const tramoActivo = Math.max(1, ...vivos.filter((a) => a.etapa !== 'programado').map((a) => a.tramo ?? 1));
+                  const fabrica = vivos.filter((a) => (a.tramo ?? 1) === 1);
+                  const camiones = vivos.filter((a) => (a.tramo ?? 1) === tramoActivo);
                   const entregados = camiones.filter((a) => a.etapa === 'entregado').length;
-                  const conPeso = camiones.filter((a) => a.toneladas_cargadas != null);
+                  const conPeso = fabrica.filter((a) => a.toneladas_cargadas != null);
                   const cargadas = conPeso.reduce((t, a) => t + Number(a.toneladas_cargadas), 0);
-                  const sinPeso = camiones.filter((a) => a.toneladas_cargadas == null && a.etapa !== 'programado').length;
+                  const sinPeso = fabrica.filter((a) => a.toneladas_cargadas == null && a.etapa !== 'programado').length;
                   const abierta = m.etapa !== 'entregado' && m.etapa !== 'cancelado';
                   const dia = m.entrega_comprometida ? diaLocal(m.entrega_comprometida) : null;
                   const atrasada = abierta && !!dia && dia < hoy;
@@ -176,6 +204,7 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
                   const nombre = m.cliente?.razon_social ?? '—';
                   const producto = m.producto?.nombre ?? m.tipo_carga ?? m.envio?.pedido?.producto;
                   const placas = camiones.map((a) => a.vehiculo?.placa).filter(Boolean);
+                  const llegada = abierta ? llegadaMision(camiones) : null;
                   return (
                     <tr key={m.id}>
                       <td>
@@ -191,7 +220,7 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
                           <span>
                             <strong>{nombre}</strong>
                             <span className="sub-celda">
-                              {m.destino?.nombre ?? '—'}{m.destino?.pais ? `, ${NOMBRE_PAIS[m.destino.pais] ?? m.destino.pais}` : ''}{producto ? ` · ${producto}` : ''}
+                              {m.destino?.nombre ?? '—'}{m.destino?.pais ? `, ${nombrePais(m.destino.pais)}` : ''}{producto ? ` · ${producto}` : ''}
                             </span>
                           </span>
                         </span>
@@ -205,12 +234,18 @@ export default async function PaginaMisiones({ searchParams }: { searchParams: P
                               : <span className="sub-celda">{formatoHora(m.entrega_comprometida)}</span>}
                           </span>
                         ) : <span className="sub-celda">Sin fecha</span>}
+                        {llegada && (
+                          <span className="sub-celda" title={detalleLlegada(llegada)}>
+                            Llegada estimada: <strong>{textoLlegada(llegada, formatoHora)}</strong>
+                          </span>
+                        )}
                       </td>
                       <td data-etiqueta="Camiones y carga">
                         {camiones.length === 0 ? <span className="sub-celda">Sin camión</span> : (
                           <>
                             <strong className="dato-principal">
                               {entregados > 0 ? `${entregados} de ${camiones.length} ${camiones.length === 1 ? 'entregado' : 'entregados'}` : plural(camiones.length, 'camión', 'camiones')}
+                              {tramoActivo > 1 ? ` (tramo ${tramoActivo})` : ''}
                               {conPeso.length > 0 ? ` · ${formatoToneladas(cargadas)}` : ''}
                             </strong>
                             <span className="sub-celda" title={camiones.map((a) => `${a.vehiculo?.placa ?? ''} · ${a.conductor?.nombre ?? ''}`).join('\n')}>

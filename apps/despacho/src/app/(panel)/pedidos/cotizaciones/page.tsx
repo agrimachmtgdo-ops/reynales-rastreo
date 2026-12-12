@@ -1,3 +1,4 @@
+import { nombrePais } from '@/lib/paises';
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import FiltrosAutomaticos from '@/componentes/FiltrosAutomaticos';
@@ -7,7 +8,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombresComerciales } from '@/lib/pedidosServidor';
 import { formatoFecha, formatoToneladas, inicialesCliente, plural, tono } from '@/lib/pedidos';
 import { dinero } from '@/lib/comercial';
-import { codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, nombreMotivoPerdida, precioNeto, type Cotizacion, type EstadoCotizacion } from '@/lib/cotizaciones';
+import { codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, nombreMotivoPerdida, precioNeto, revisarPiso, textoPisoLista, type Cotizacion, type EstadoCotizacion } from '@/lib/cotizaciones';
 import { generarPedidoCotizacion } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +20,6 @@ type Fila = Cotizacion & {
   lineas: { orden: number; toneladas: number; precio_base: number; precio_piso: number | null; producto: { nombre: string } | null; descuentos: { tipo: 'monto_t' | 'pct'; valor: number }[] }[];
 };
 
-const NOMBRE_PAIS: Record<string, string> = { BO: 'Bolivia', PE: 'Perú', CL: 'Chile', AR: 'Argentina', BR: 'Brasil', PY: 'Paraguay' };
 const FILTROS: [string, string][] = [['', 'Abiertas'], ['semana', 'Vencen esta semana'], ['aprobadas', 'Aprobadas'], ['cerradas', 'Perdidas y vencidas'], ['todas', 'Todas']];
 const ABIERTAS: EstadoCotizacion[] = ['borrador', 'pendiente_aprobacion', 'enviada'];
 const dias = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
@@ -38,7 +38,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
   const supabase = await crearClienteServidor();
   const [{ data, error }, { data: permisos }, comerciales] = await Promise.all([
     supabase.from('cotizaciones')
-      .select('*, cliente:clientes(razon_social, pais), producto:productos(nombre), lugar:ubicaciones(nombre), lineas:cotizacion_lineas!cotizacion_lineas_cotizacion_id_fkey(orden, toneladas, precio_base, precio_piso, producto:productos(nombre), descuentos:cotizacion_descuentos(tipo, valor))')
+      .select('*, cliente:clientes(razon_social, pais), producto:productos(nombre), lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre), lineas:cotizacion_lineas!cotizacion_lineas_cotizacion_id_fkey(orden, toneladas, precio_base, precio_piso, producto:productos(nombre), descuentos:cotizacion_descuentos(tipo, valor))')
       .neq('estado', 'reemplazada').order('creado_en', { ascending: false }).limit(300),
     consultarPermisos(supabase),
     nombresComerciales(),
@@ -183,8 +183,12 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                 const codigo = codigoCotizacion(c, false);
                 const n = neto(c);
                 const varios = c.lineas.length > 1;
-                const bajoPiso = c.lineas.some((l) => l.precio_piso != null && netoLinea(l) < Number(l.precio_piso));
-                const pisoBajo = c.lineas.find((l) => l.precio_piso != null && netoLinea(l) < Number(l.precio_piso))?.precio_piso ?? c.precio_piso;
+                // C1 · Misma regla que el formulario, la ficha y la base: en Bs se compara en USD con el tipo de cambio de la cotización.
+                const lineaBajo = c.lineas.find((l) => l.precio_piso != null
+                  && revisarPiso(netoLinea(l), Number(l.precio_piso), c.moneda, c.tipo_cambio != null ? Number(c.tipo_cambio) : null).bajo);
+                const bajoPiso = !!lineaBajo;
+                const pisoUsd = Number(lineaBajo?.precio_piso ?? c.precio_piso);
+                const pisoBajo = textoPisoLista(pisoUsd, c.moneda, c.tipo_cambio != null ? Number(c.tipo_cambio) : null);
                 const plazo = c.vence_el ? dias(hoy, c.vence_el) : null;
                 const cerrada = e === 'perdida' || e === 'vencida';
                 const venceYa = e === 'enviada' && plazo != null && plazo <= 0;
@@ -197,7 +201,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                           <strong>{nombre}</strong>
                           <span className="sub-celda">
                             {codigo ? `Proforma ${codigo}${c.version > 1 ? ` · v${c.version}` : ''}` : e === 'borrador' ? 'Borrador sin número' : 'N.º al emitir'}
-                            {c.cliente?.pais ? ` · ${NOMBRE_PAIS[c.cliente.pais] ?? c.cliente.pais}` : ''}
+                            {c.cliente?.pais ? ` · ${nombrePais(c.cliente.pais)}` : ''}
                           </span>
                         </span>
                       </Link>
@@ -212,7 +216,7 @@ export default async function PaginaCotizaciones({ searchParams }: { searchParam
                     <td data-etiqueta="Precio">
                       <span className={bajoPiso ? 'precio-bajo-piso' : undefined}>
                         <strong>{varios ? dinero(valor(c), c.moneda) : `${dinero(n, c.moneda)} /t`}</strong>
-                        <span className="sub-celda">{bajoPiso ? `Bajo el piso (${Number(pisoBajo).toLocaleString('es-BO')})${e !== 'pendiente_aprobacion' && c.autorizada_en ? ' · autorizado' : ''}`
+                        <span className="sub-celda">{bajoPiso ? `Bajo el piso (${pisoBajo})${e !== 'pendiente_aprobacion' && c.autorizada_en ? ' · autorizado' : ''}`
                           : varios ? `${c.lineas.length} productos` : c.lineas[0]?.descuentos.length ? 'Neto con descuentos' : dinero(valor(c), c.moneda)}</span>
                       </span>
                     </td>

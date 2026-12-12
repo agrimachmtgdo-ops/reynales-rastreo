@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { cargarReporte, conFronteraRegistrada } from '@/lib/reportesServidor';
+import { cargarReporte } from '@/lib/reportesServidor';
 import { cargarCumplimiento } from '@/lib/cumplimientoServidor';
 import { cargarMetas } from '@/lib/metasServidor';
 import { formatoHoras, formatoPct, formatoTn, hoyBolivia } from '@/lib/reportes';
@@ -30,7 +30,7 @@ export default async function PaginaTendencia({ searchParams }: { searchParams: 
     cargarMetas(),
     consultarPermisos(supabase),
   ]);
-  const filas = await conFronteraRegistrada(rep.filas);
+  const filas = rep.filas;
   const serie = tendenciaMensual(filas, cum.datos?.envios ?? [], meses);
   const error = rep.error ?? cum.error;
   const pocos = (n: number) => (n > 0 && n < MINIMO_REPRESENTATIVO ? ' · pocos datos' : '');
@@ -78,9 +78,9 @@ export default async function PaginaTendencia({ searchParams }: { searchParams: 
         </section>
         <div className="tendencia-lateral">
           <article className={`cifra-tendencia ${puntBajo ? 'bajo' : ''}`}>
-            <p className="antetitulo-reportes">Puntualidad</p>
+            <p className="antetitulo-reportes">Llegada contra lo estimado</p>
             <p className="cifra-tendencia-valor">{formatoPct(ult.puntualidad)}{cambioPunt && <small className={cambioPunt.startsWith('+') ? 'texto-cumple' : 'texto-bajo'}>{cambioPunt}</small>}</p>
-            <p className="ayuda">{mejorPunt ? `Mejor mes: ${mejorPunt.nombre} (${formatoPct(mejorPunt.puntualidad)})` : 'Sin entregas con fecha comprometida'}</p>
+            <p className="ayuda">{mejorPunt ? `Mejor mes: ${mejorPunt.nombre} (${formatoPct(mejorPunt.puntualidad)})` : 'Se mide desde R2a: cada camión guarda su llegada estimada al salir'}</p>
           </article>
           <article className="cifra-tendencia">
             <p className="antetitulo-reportes">Tiempo de viaje</p>
@@ -97,9 +97,9 @@ export default async function PaginaTendencia({ searchParams }: { searchParams: 
 
       <div className="rejilla-graficos">
         <section className="tarjeta tarjeta-grafico">
-          <GraficoLinea titulo="Puntualidad de las entregas" antetitulo="Servicio al cliente" porcentaje meta={metas.puntualidad_pct / 100} formato={(v) => formatoPct(v)}
+          <GraficoLinea titulo="Llegada contra lo estimado al salir" antetitulo="Operación" porcentaje meta={metas.puntualidad_pct / 100} formato={(v) => formatoPct(v)}
             destacado={destacadoPct(ult.puntualidad, metas.puntualidad_pct / 100)}
-            datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.puntualidad, detalle: `${s.aTiempo} de ${s.conCompromiso} entregas${pocos(s.conCompromiso)}` }))} />
+            datos={serie.map((s) => ({ etiqueta: s.corto, valor: s.puntualidad, detalle: `${s.aTiempo} de ${s.conEstimada} con llegada estimada${pocos(s.conEstimada)}` }))} />
         </section>
         <section className="tarjeta tarjeta-grafico">
           <GraficoLinea titulo="Toneladas entregadas" antetitulo="Volumen" formato={(v) => `${formatoTn(v)} TN`}
@@ -121,14 +121,14 @@ export default async function PaginaTendencia({ searchParams }: { searchParams: 
       <section className="tarjeta">
         <h2 style={{ marginTop: 0 }}>Tabla por mes</h2>
         <div className="tabla-desplazable"><table className="tabla-tarjetas">
-          <thead><tr><th>Mes</th><th className="numero">Entregas</th><th className="numero">Toneladas</th><th className="numero">OTIF</th><th className="numero">Puntualidad</th><th className="numero">Viaje (mediana)</th><th className="numero">Frontera (mediana)</th><th></th></tr></thead>
+          <thead><tr><th>Mes</th><th className="numero">Entregas</th><th className="numero">Toneladas</th><th className="numero">OTIF</th><th className="numero">Llegada contra lo estimado</th><th className="numero">Viaje (mediana)</th><th className="numero">Frontera (mediana)</th><th></th></tr></thead>
           <tbody>{[...serie].reverse().map((s) => (
             <tr key={s.mes}>
               <td>{s.nombre}</td>
               <td data-etiqueta="Entregas" className="numero">{s.entregas}</td>
               <td data-etiqueta="Toneladas" className="numero">{formatoTn(s.toneladas)}</td>
               <td data-etiqueta="OTIF" className="numero">{formatoPct(s.pctOtif)}{s.conOtif ? <span className="ayuda-campo" style={{ display: 'block' }}>{s.otif} de {s.conOtif}</span> : null}</td>
-              <td data-etiqueta="Puntualidad" className="numero">{formatoPct(s.puntualidad)}{s.conCompromiso ? <span className="ayuda-campo" style={{ display: 'block' }}>{s.aTiempo} de {s.conCompromiso}</span> : null}</td>
+              <td data-etiqueta="Llegada contra lo estimado" className="numero">{formatoPct(s.puntualidad)}{s.conEstimada ? <span className="ayuda-campo" style={{ display: 'block' }}>{s.aTiempo} de {s.conEstimada}</span> : null}</td>
               <td data-etiqueta="Viaje" className="numero">{formatoHoras(s.viajeMediana)}</td>
               <td data-etiqueta="Frontera" className="numero">{formatoHoras(s.fronteraMediana)}</td>
               <td className="acciones no-imprimir"><Link href={`/reportes/mes?mes=${s.mes}`}>Reporte del mes</Link></td>

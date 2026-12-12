@@ -1,9 +1,11 @@
 'use server';
+import { esPunto } from '@/lib/causasFalla';
 import { revalidatePath } from 'next/cache';
 import { leerNumero } from '@/lib/numeros';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { CAUSAS, MOTIVOS_CIERRE, esPrioridad, NOMBRE_PRIORIDAD, type Prioridad } from '@/lib/pedidos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
+import { esPresentacion, type Plazo, type Presentacion } from '@/lib/nuevoPedido';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -30,12 +32,16 @@ export interface EnvioNuevo { toneladas: number; entrega: string; carga: string 
 export type ResultadoGuardar = { ok: true; id: string; aviso?: string } | { ok: false; mensaje: string };
 
 /** Crea (id = null) o cambia un pedido en borrador: lo que pidió el cliente, sin el programa. */
-export async function guardarPedido(id: string | null, datos: DatosPedido, prioridad?: PrioridadNueva): Promise<ResultadoGuardar> {
+export async function guardarPedido(id: string | null, datos: DatosPedido, prioridad?: PrioridadNueva, presentacion?: Presentacion | null): Promise<ResultadoGuardar> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('guardar_pedido', { p_pedido: id, p_datos: datos });
   if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
   const nuevo = data as string;
   revalidatePath('/pedidos');
+  if (presentacion !== undefined) {
+    const { error: e1 } = await supabase.rpc('fijar_presentacion_pedido', { p_pedido: nuevo, p_presentacion: presentacion });
+    if (e1) return { ok: true, id: nuevo, aviso: `El pedido se guardó, pero no la presentación. ${mensajeAmable(e1.message)}` };
+  }
   if (prioridad && prioridad.prioridad !== 'normal') {
     const { error: e2 } = await supabase.rpc('cambiar_prioridad_pedido', { p_pedido: nuevo, p_prioridad: prioridad.prioridad, p_motivo: prioridad.motivo });
     // El pedido ya quedó guardado: se abre su ficha y desde ahí se puede volver a anotar la prioridad.
@@ -285,10 +291,73 @@ export async function cerrarPedido(id: string, _: Resultado | null, f: FormData)
 }
 
 /** Traduce los errores técnicos más comunes a un mensaje que el usuario entiende. */
+/** Crea el pedido (o los pedidos, uno por producto) desde una cotización aprobada, con la fecha límite de ENTREGA. */
+export async function crearPedidoDesdeCotizacion(cotizacion: string, entregaHasta: string): Promise<{ ok: true; ruta: string } | { ok: false; mensaje: string }> {
+  if (!esFecha(entregaHasta)) return { ok: false, mensaje: 'Elija la fecha límite de entrega.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('generar_pedido_cotizacion', { p_id: cotizacion, p_entrega_hasta: entregaHasta });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  revalidatePath('/pedidos');
+  revalidatePath(`/pedidos/cotizaciones/${cotizacion}`);
+  const { count } = await supabase.from('cotizacion_lineas').select('id', { count: 'exact', head: true }).eq('cotizacion_id', cotizacion);
+  // Con varios productos se generan varios pedidos: se abre la cotización, que los lista.
+  return { ok: true, ruta: (count ?? 1) > 1 ? `/pedidos/cotizaciones/${cotizacion}` : `/pedidos/${data as string}` };
+}
+
+/** Plazo del pedido: llegada posible, último día de carga y días de carga que quedan (paso 3). */
+export async function consultarPlazo(cliente: string | null, destino: string, fechaLimite: string): Promise<Plazo | null> {
+  if (!destino || !esFecha(fechaLimite)) return null;
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('plazo_pedido', { p_cliente: cliente || null, p_destino: destino, p_fecha_limite: fechaLimite });
+  if (error || !data) return null;
+  return data as Plazo;
+}
+
+/** Cambia la presentación (sacos, granel, big bag) de un pedido abierto. */
+export async function fijarPresentacion(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const v = texto(f, 'presentacion');
+  if (!esPresentacion(v)) return { ok: false, mensaje: 'Elija la presentación.', campo: 'presentacion', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_presentacion_pedido', { p_pedido: pedido, p_presentacion: v });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  revalidatePath(`/pedidos/${pedido}`);
+  return { ok: true, mensaje: 'Presentación guardada.' };
+}
+
+/** Vincula un pedido cargado a mano con su cotización aprobada (sin crear otro pedido). */
+export async function vincularCotizacion(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const cot = texto(f, 'cotizacion');
+  if (!cot) return { ok: false, mensaje: 'Elija la cotización.', campo: 'cotizacion', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('vincular_pedido_cotizacion', { p_pedido: pedido, p_cotizacion: cot, p_nota: texto(f, 'nota') });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  revalidatePath(`/pedidos/${pedido}`);
+  revalidatePath('/pedidos');
+  revalidatePath(`/pedidos/cotizaciones/${cot}`);
+  return { ok: true, mensaje: 'Pedido vinculado a la cotización.' };
+}
+
 function mensajeAmable(m: string): string {
   if (m.startsWith('FUERA_DE_PLAZO: ')) return m.slice('FUERA_DE_PLAZO: '.length).replace(/^./, (c) => c.toUpperCase());
   if (m.startsWith('PROGRAMA_CAMBIO: ')) return m.slice('PROGRAMA_CAMBIO: '.length).replace(/^./, (c) => c.toUpperCase());
   if (m.includes('pedidos_oc_unica')) return 'Ya existe un pedido de este cliente con esa orden de compra.';
   if (m.includes('Could not find the function')) return 'Falta aplicar la migración de pedidos en Supabase.';
   return m;
+}
+
+/** R2b: dónde se mide la entrega del pedido (OTIF). Pide motivo si se aparta del sugerido o cambia uno fijado. */
+export async function fijarPuntoMedicion(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const punto = texto(f, 'punto') ?? '';
+  const motivo = texto(f, 'motivo') ?? '';
+  if (!esPunto(punto)) return { ok: false, mensaje: 'Elija dónde se mide la entrega.' };
+  const actual = texto(f, 'actual') ?? '';
+  if ((actual || punto !== texto(f, 'sugerido')) && motivo.length < 5)
+    return { ok: false, mensaje: 'Escriba el motivo del cambio.', campo: 'motivo', errorCampo: 'Escriba el motivo.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_punto_medicion', { p_pedido: pedido, p_punto: punto, p_motivo: motivo || null });
+  if (error) return { ok: false, mensaje: mensajeAmable(error.message) };
+  revalidatePath(`/pedidos/${pedido}`);
+  revalidatePath('/pedidos/punto-medicion');
+  revalidatePath('/cumplimiento');
+  return { ok: true, mensaje: 'Punto de medición guardado.' };
 }

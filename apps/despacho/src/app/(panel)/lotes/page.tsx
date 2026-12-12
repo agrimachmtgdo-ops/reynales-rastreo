@@ -7,13 +7,16 @@ import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import type { FilaLote } from '@/lib/lotesServidor';
 import { buscarDestinos } from '@/lib/lotesServidor';
 import {
-  agruparDestinos, agruparPorProducto, calibreDe, coincideLote, haceTexto, normalizarBusqueda, resumenMovimientos, textoMovimiento, textoOrigen, textoSubtotal,
+  agruparDestinos, agruparPorProducto, calibreDe, coincideLote, haceTexto, normalizarBusqueda, resumenMovimientos, textoCargaNeta, textoMovimiento, textoOrigen, textoSubtotal,
   type MovimientoInventario, type TurnoOrigen,
 } from '@/lib/inventarioLotes';
 import { formatoKg, nombrePresentacion } from '@/lib/lotes';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
+import {
+  ajustesNetoKg, inicioDiaBolivia, numResumen, rangoPeriodo, resumenPorProducto, salidaNetaKg, ingresosKg, type CifrasResumen, type MovResumen,
+} from '@/lib/resumenProductoLotes';
 import {
   AVISO_VENCIMIENTO_DIAS, claseEstadoLote, coberturaPrograma, mapaBase, nombreEstadoLote, ordenarFefo, resumenInventario, saldoTexto, situacionVencimiento,
   MOTIVOS_AJUSTE, TIPOS_MOVIMIENTO, toneladas, type LoteProducido,
@@ -51,7 +54,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
   const ver: Vista = verTexto && verTexto in VISTAS ? (verTexto as Vista) : 'disponibles';
   const supabase = await crearClienteServidor();
   const hasta = sumarDiasIso(hoyBolivia(), 7);
-  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }, { data: envios }, { data: cfgBloqueo }, { data: familias }, { data: historicos }] = await Promise.all([
+  const [{ data: permisos }, { data: filas, error }, { data: productos }, { data: config }, { data: pruebasRf }, { data: envios }, { data: cfgBloqueo }, { data: familias }, { data: historicos }, { data: movsSemana }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('lotes_producidos')
       .select('id, producto_id, codigo, fecha_produccion, vence, presentacion, nave, estado, origen, unidades_producidas, kg_producidos, saldo_unidades, saldo_kg, observaciones, creado_en, turno_id, producto:productos(nombre, clase_tamano), turno:turnos_planta(fecha, turno:turnos_plantilla(nombre), linea:lineas_planta(nombre))').eq('clase', 'terminado')
@@ -69,6 +72,10 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
     supabase.from('productos').select('id, producto_base_id'),
     // L3: cargas anteriores al módulo, con código escrito a mano y sin lote del inventario.
     supabase.from('cargas_lote').select('lote').is('lote_producido_id', null).limit(200),
+    // Movimientos de esta semana (lunes a hoy) por producto, para la cabecera de cada grupo.
+    supabase.from('movimientos_lote')
+      .select('lote_id, tipo, kg, unidades, creado_en, lote:lotes_producidos!movimientos_lote_lote_id_fkey!inner(producto_id, presentacion)')
+      .eq('lote.clase', 'terminado').gte('creado_en', inicioDiaBolivia(rangoPeriodo('semana', hoyBolivia()).desde)).limit(5000),
   ]);
   // Última prueba de rojo fenol por lote en producción, para avisar si pasó el intervalo (B2).
   const ultimaPrueba = new Map<string, string>();
@@ -114,6 +121,9 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
   const kgDe = (v: Vista) => buscados.filter(filtro[v]).reduce((t, l) => t + Number(l.saldo_kg), 0);
   const visibles = ver === 'agotados' ? buscados.filter(filtro.agotados) : ordenarFefo(buscados.filter(filtro[ver]));
   const grupos = agruparPorProducto(visibles);
+  const semana = rangoPeriodo('semana', hoy);
+  const cifrasSemana = new Map<string, CifrasResumen>();
+  for (const g of resumenPorProducto((movsSemana ?? []) as unknown as MovResumen[], [], semana).grupos) cifrasSemana.set(g.id, g);
   // Último movimiento y ajustes de la semana de los lotes que se muestran.
   const ids = visibles.slice(0, 300).map((l) => l.id);
   const { data: movs } = ids.length
@@ -133,8 +143,19 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
   const exportar = `/lotes/inventario/exportar${producto ? `?producto=${producto}` : ''}`;
 
   const rb = resumenInventario(buscados, hoy, aviso);
+  const sacosLiberados = buscados.filter(filtro.liberados).filter((l) => l.presentacion !== 'granel').reduce((t, l) => t + Number(l.saldo_unidades ?? 0), 0);
+  /** «Esta semana: entró + 2.850 kg · salió − 8.100 kg · ajustes + 20.150 kg». */
+  const textoSemana = (c: CifrasResumen | undefined) => {
+    if (!c) return 'Esta semana: sin movimientos';
+    const partes = [];
+    if (ingresosKg(c)) partes.push(`entró ${numResumen(ingresosKg(c), true)} kg`);
+    if (salidaNetaKg(c)) partes.push(`salió ${numResumen(-salidaNetaKg(c), true)} kg`);
+    if (c.otrasSalidasKg) partes.push(`otras salidas ${numResumen(-c.otrasSalidasKg, true)} kg`);
+    if (c.ajustes) partes.push(`ajustes ${ajustesNetoKg(c) === 0 ? '± 0' : numResumen(ajustesNetoKg(c), true)} kg`);
+    return partes.length ? `Esta semana: ${partes.join(' · ')}` : 'Esta semana: sin movimientos';
+  };
   const tarjetas: { vista: Vista; titulo: string; cifra: string; tono?: string; detalle: string }[] = [
-    { vista: 'liberados', titulo: 'Liberado disponible', cifra: toneladas(rb.liberadoKg), tono: 'verde', detalle: `${cuenta('liberados')} ${cuenta('liberados') === 1 ? 'lote' : 'lotes'}` },
+    { vista: 'liberados', titulo: 'Liberado disponible', cifra: toneladas(rb.liberadoKg), tono: 'verde', detalle: `${cuenta('liberados')} ${cuenta('liberados') === 1 ? 'lote' : 'lotes'}${sacosLiberados > 0 ? ` · ${sacosLiberados.toLocaleString('es-BO')} sacos` : ''}` },
     { vista: 'en_proceso', titulo: 'En producción o análisis', cifra: toneladas(rb.enProcesoKg), detalle: `${cuenta('en_proceso')} ${cuenta('en_proceso') === 1 ? 'lote' : 'lotes'}` },
     { vista: 'retenidos', titulo: 'Retenido', cifra: toneladas(rb.retenidoKg), tono: rb.retenidoKg > 0 ? 'rojo' : undefined, detalle: cuenta('retenidos') ? `${cuenta('retenidos')} ${cuenta('retenidos') === 1 ? 'lote' : 'lotes'}` : 'ningún lote' },
     { vista: 'por_vencer', titulo: `Por vencer (${aviso} días)`, cifra: String(rb.porVencer + rb.vencidos), tono: rb.porVencer + rb.vencidos > 0 ? 'ambar' : undefined, detalle: rb.vencidos > 0 ? `${rb.vencidos} vencido${rb.vencidos === 1 ? '' : 's'}` : 'ninguno vencido' },
@@ -149,6 +170,10 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
           <p>Inventario de producto terminado: saldo, calidad, vencimiento y último movimiento. Primero el que vence antes.</p>
         </div>
         <div className="acciones-lotes no-imprimir">
+          <a href="#modo-lotes" className={`chip-modo-lotes${bloqueo ? ' bloqueo' : ''}`} title={bloqueo ? 'Un lote no liberado o vencido no se puede cargar.' : 'Un lote no liberado o vencido se puede cargar, pero deja una alerta en la misión.'}>
+            <strong>{bloqueo ? 'Bloqueo activo' : 'Modo alerta'}</strong>
+            <span>{bloqueo ? 'no se carga lo no liberado' : 'se puede cargar lo no liberado, con alerta'}</span>
+          </a>
           {conSaldo.length > 0 && <a className="boton secundario" href={exportar}>Excel</a>}
           {permisos.registraLotes && <Link className="boton" href={`/lotes/nuevo${producto ? `?producto=${producto}` : ''}`}>Nuevo lote</Link>}
         </div>
@@ -180,13 +205,44 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
           const activa = ver === t.vista;
           return (
             <Link key={t.vista} href={enlace({ ver: activa ? undefined : t.vista })} className={`tarjeta-lote-filtro${activa ? ' activa' : ''}`} aria-current={activa ? 'page' : undefined}>
-              <span className="tl-titulo">{t.titulo}</span>
+              <span className="tl-titulo">{t.titulo}{activa && <span className="tl-activo" aria-hidden="true">Filtro activo ✕</span>}</span>
               <strong className={t.tono ? `tl-cifra tl-${t.tono}` : 'tl-cifra'}>{t.cifra}</strong>
-              <span className="tl-detalle">{t.detalle} · {activa ? 'toque para ver todos' : 'toque para ver solo estos'}</span>
+              <span className="tl-detalle">{t.detalle}<span className="solo-lector"> · {activa ? 'toque para ver todos' : 'toque para ver solo estos'}</span></span>
             </Link>
           );
         })}
       </nav>
+
+      {cobertura.length > 0 && (
+        <details className="programa-lotes no-imprimir">
+          <summary>
+            <strong>Programa de los próximos 7 días</strong>
+            {cobertura.map((c) => (
+              <span key={c.producto_id} className={`chip-programa ${c.faltaKg > 0 ? 'falta' : c.liberadoKg < c.programaKg ? 'justo' : 'alcanza'}`}>
+                {calibreDe(nombreProducto(c.producto_id)) ?? nombreProducto(c.producto_id)}{' '}
+                {c.quiebre ? `faltan ${toneladas(c.faltaKg)} desde el ${fechaCorta(c.quiebre.fecha)}` : c.programaKg === 0 ? 'solo sin fecha' : c.liberadoKg < c.programaKg ? 'alcanza si se libera' : 'alcanza'}
+              </span>
+            ))}
+            <span className="programa-ver">Ver detalle</span>
+          </summary>
+          <section className="cobertura-programa" aria-label="Stock contra el Programa">
+            <ul>
+              {cobertura.map((c) => (
+                <li key={c.producto_id} className={c.faltaKg > 0 ? 'falta' : c.liberadoKg < c.programaKg ? 'justo' : 'alcanza'}>
+                  <strong>{nombreProducto(c.producto_id)}</strong>
+                  <span>
+                    {c.programaKg > 0 ? <>Por cargar {toneladas(c.programaKg)}{c.atrasadoKg > 0 && <> ({toneladas(c.atrasadoKg)} atrasado)</>}</> : 'Nada por cargar con fecha'}
+                    {' · '}liberado {toneladas(c.liberadoKg)}{c.enProcesoKg > 0 ? ` · en proceso ${toneladas(c.enProcesoKg)}` : ''}
+                    {c.sinFechaKg > 0 && <small className="sin-fecha-cobertura">Sin fecha de carga: {toneladas(c.sinFechaKg)}{c.sinFechaHasta && <> · pedido hasta el {fechaCorta(c.sinFechaHasta)}</>}</small>}
+                  </span>
+                  <em>{c.quiebre ? <>Faltan {toneladas(c.faltaKg)}<small>desde el {fechaCorta(c.quiebre.fecha)}</small></>
+                    : c.programaKg === 0 ? 'Solo sin fecha' : c.liberadoKg < c.programaKg ? 'Alcanza si se libera lo que está en proceso' : 'Alcanza'}</em>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </details>
+      )}
 
       <p className="vistas-lotes no-imprimir">
         Mostrando: <strong>{VISTAS[ver]}</strong>{q && <> que coinciden con «{q}»</>} · {visibles.length} {visibles.length === 1 ? 'lote' : 'lotes'}
@@ -211,8 +267,9 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
             {grupos.map((g) => (
               <tbody key={g.producto_id}>
                 <tr className="fila-grupo-producto">
-                  <th scope="rowgroup" colSpan={3}>{g.nombre}</th>
-                  <td colSpan={3} className="num">{textoSubtotal(g)}</td>
+                  <th scope="rowgroup" colSpan={2}>{g.nombre}</th>
+                  <td colSpan={2} className="semana-grupo">{textoSemana(cifrasSemana.get(g.producto_id))}</td>
+                  <td colSpan={2} className="num">{textoSubtotal(g).replace(/^Subtotal /, '')}</td>
                 </tr>
                 {g.lotes.map((l) => {
                   const v = situacionVencimiento(l.vence, hoy, aviso);
@@ -235,7 +292,11 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
                           {v.tipo === 'vencido' ? `vencido hace ${-v.dias} ${-v.dias === 1 ? 'día' : 'días'}` : v.dias === 0 ? 'vence hoy' : `en ${v.dias} ${v.dias === 1 ? 'día' : 'días'}`}
                         </div>}</td>
                       <td data-etiqueta="Último movimiento">
-                        {mov ? <>{textoMovimiento(mov.ultimo, l.presentacion, TIPOS_MOVIMIENTO, MOTIVOS_AJUSTE)} · {haceTexto(mov.ultimo.creado_en, ahora)}</> : <span className="detalle">Sin movimientos</span>}
+                        {mov ? (mov.neta
+                          ? <>{textoCargaNeta(mov.neta, l.presentacion)} · {haceTexto(mov.ultimo.creado_en, ahora)}
+                            <div className="detalle">incluye {mov.neta.devoluciones} {mov.neta.devoluciones === 1 ? 'bajada' : 'bajadas'} del camión</div></>
+                          : <>{textoMovimiento(mov.ultimo, l.presentacion, TIPOS_MOVIMIENTO, MOTIVOS_AJUSTE)} · {haceTexto(mov.ultimo.creado_en, ahora)}</>)
+                          : <span className="detalle">Sin movimientos</span>}
                         {mov && mov.ajustesSemana >= 2 && (
                           <div><Link href={`/lotes/movimientos?lote=${encodeURIComponent(l.codigo)}&ajustes=1`} className="aviso-ajustes-semana">{mov.ajustesSemana} ajustes esta semana</Link></div>
                         )}
@@ -253,27 +314,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
         </div>
       )}
 
-      {cobertura.length > 0 && (
-        <section className="cobertura-programa" aria-label="Stock contra el Programa">
-          <h2>Programa de los próximos 7 días</h2>
-          <ul>
-            {cobertura.map((c) => (
-              <li key={c.producto_id} className={c.faltaKg > 0 ? 'falta' : c.liberadoKg < c.programaKg ? 'justo' : 'alcanza'}>
-                <strong>{nombreProducto(c.producto_id)}</strong>
-                <span>
-                  {c.programaKg > 0 ? <>Por cargar {toneladas(c.programaKg)}{c.atrasadoKg > 0 && <> ({toneladas(c.atrasadoKg)} atrasado)</>}</> : 'Nada por cargar con fecha'}
-                  {' · '}liberado {toneladas(c.liberadoKg)}{c.enProcesoKg > 0 ? ` · en proceso ${toneladas(c.enProcesoKg)}` : ''}
-                  {c.sinFechaKg > 0 && <small className="sin-fecha-cobertura">Sin fecha de carga: {toneladas(c.sinFechaKg)}{c.sinFechaHasta && <> · pedido hasta el {fechaCorta(c.sinFechaHasta)}</>}</small>}
-                </span>
-                <em>{c.quiebre ? <>Faltan {toneladas(c.faltaKg)}<small>desde el {fechaCorta(c.quiebre.fecha)}</small></>
-                  : c.programaKg === 0 ? 'Solo sin fecha' : c.liberadoKg < c.programaKg ? 'Alcanza si se libera lo que está en proceso' : 'Alcanza'}</em>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <div className="modo-lotes no-imprimir">
+      <div className="modo-lotes no-imprimir" id="modo-lotes">
         <span className={`etiqueta-estado ${bloqueo ? 'pendiente' : 'alerta'}`}>{bloqueo ? 'Bloqueo activo' : 'Modo alerta'}</span>
         <span className="detalle">{bloqueo ? 'Un lote no liberado o vencido no se puede cargar.' : 'Un lote no liberado o vencido se puede cargar, pero deja una alerta en la misión.'}</span>
         {permisos.esAdmin && (
@@ -284,7 +325,7 @@ export default async function PaginaLotes({ searchParams }: { searchParams: Prom
         )}
       </div>
 
-      <DestinosLote q={q} filas={destinos.filas} error={destinos.error} por={destinos.por} historicos={(historicos ?? []).map((h) => h.lote as string)} />
+      {q.length >= 2 && <DestinosLote q={q} filas={destinos.filas} error={destinos.error} por={destinos.por} historicos={(historicos ?? []).map((h) => h.lote as string)} />}
     </section>
   );
 }
@@ -307,7 +348,6 @@ function DestinosLote({ q, filas, error, por, historicos }: { q: string; filas: 
           </span>
         )}
       </div>
-      {q.length < 2 && <p className="ayuda">Escriba arriba un número de lote, un cliente o una placa para ver en qué camiones salió, a qué clientes fue y si ya se entregó.</p>}
       {error && <div className="mensaje-error">{error}</div>}
       {q.length >= 2 && !error && filas.length === 0 && (
         <p className="detalle" role="status">No hay cargas de lotes que coincidan con «{q}».</p>

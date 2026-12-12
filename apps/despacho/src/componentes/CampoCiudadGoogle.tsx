@@ -10,6 +10,8 @@ export default function CampoCiudadGoogle({ clave, ...resto }: {
   valorInicial?: string;
   placeholder?: string;
   alElegirLugar?: (l: LugarElegido) => void;
+  /** País elegido en el formulario: las sugerencias se buscan ahí (ver BuscadorLugar). */
+  pais?: string;
 }) {
   return (
     <APIProvider apiKey={clave} language="es" region="BO">

@@ -5,8 +5,10 @@ import { MARCA } from '@reynales/shared';
 import { Boton } from './componentes';
 import { e, F } from './estilos';
 
-// Lado mayor buscado para las fotos: se leen bien y cada foto pesa poco (datos del chofer).
-const LADO_FOTO = 1600;
+// Lado mayor buscado para las fotos: la guía se lee bien y cada foto pesa unos 200–300 KB
+// (antes 1600 px y calidad 0,6: hasta 1 MB o más; M2, APP-5).
+const LADO_FOTO = 1280;
+const CALIDAD_FOTO = 0.5;
 
 /** Cámara a pantalla completa para una foto (guía o novedad). */
 export function Camara({ titulo, alTomar, alCancelar }: { titulo: string; alTomar: (uri: string) => void; alCancelar: () => void }) {
@@ -32,7 +34,7 @@ export function Camara({ titulo, alTomar, alCancelar }: { titulo: string; alToma
     if (!camara.current || tomando) return;
     setTomando(true);
     try {
-      const foto = await camara.current.takePictureAsync({ quality: 0.6, exif: false, shutterSound: false });
+      const foto = await camara.current.takePictureAsync({ quality: CALIDAD_FOTO, exif: false, shutterSound: false });
       if (foto?.uri) alTomar(foto.uri);
     } finally {
       setTomando(false);

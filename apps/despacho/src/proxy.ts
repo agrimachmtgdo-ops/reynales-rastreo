@@ -12,7 +12,9 @@ export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname.startsWith('/seguimiento/') || request.nextUrl.pathname === '/instalar' || /^\/v\/[0-9A-Za-z]{10}$/.test(request.nextUrl.pathname) || /^\/f\/[0-9a-f]{32}(\/pdf)?$/.test(request.nextUrl.pathname)) {
     const publica = NextResponse.next();
     publica.headers.set('X-Robots-Tag', 'noindex, nofollow');
-    publica.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    // La firma del contrato (/f) no usa mapas: no envía su dirección (con el código secreto) a ningún otro sitio.
+    // El seguimiento sí usa el mapa de Google, cuya clave necesita el dominio de origen.
+    publica.headers.set('Referrer-Policy', request.nextUrl.pathname.startsWith('/f/') ? 'no-referrer' : 'strict-origin-when-cross-origin');
     return publica;
   }
 

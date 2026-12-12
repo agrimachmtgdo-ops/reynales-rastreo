@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { textoCausa, textoHoras } from '@/lib/bloqueos';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarTiposTarifa, montoPorCamion, nombreTipoTarifa, TIPOS_BASE, unidadesPorTonelada } from '@/lib/tarifas';
 import { notFound } from 'next/navigation';
@@ -6,16 +7,20 @@ import { ETAPAS, ETIQUETA_ETAPA, esInternacional, type Etapa } from '@reynales/s
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarCatalogosCamion } from '@/lib/catalogos';
 import { SELECT_ASIGNACION_EN_VIVO } from '@/lib/consultas';
+import { datosOError } from '@/lib/errores';
 import {
-  duracion, enlaceWhatsApp, enTransbordo, estimarLlegada, llegadaPorRuta, formatoHora, kmRecorridos, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
-  ETA_FIJA, fronteraPendiente, rangoEta, textoTelefono, diagnosticoTelefono, demoraActiva, textoDemora, type AsignacionEnVivo, type ParametrosEta,
+  duracion, enlaceWhatsApp, enTransbordo, formatoHora, minutosSinSenal, textoEmergencia, TOLERANCIA_PESO,
+  textoTelefono, diagnosticoTelefono, demoraActiva, textoDemora, type AsignacionEnVivo,
 } from '@/lib/tipos';
+import { calcularLlegada, detalleLlegada, distanciaKm, ETA_FIJA, FACTOR_CARRETERA, kmRecorridos, textoLlegada, type ParametrosEta } from '@reynales/shared';
 import CamposCamion from '@/componentes/CamposCamion';
 import CargaCamion from '@/componentes/CargaCamion';
 import { cargarDisponibles } from '@/lib/inventarioServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import InspeccionCamion from '@/componentes/InspeccionCamion';
 import PruebaEntrega from '@/componentes/PruebaEntrega';
+import ResponsableNovedad from '@/componentes/ResponsableNovedad';
+import { cargarNovedadesMision } from '@/lib/novedadesServidor';
 import { cargarPruebas } from '@/lib/entregaServidor';
 import { cargarTransbordo } from '@/lib/transbordoServidor';
 import { ConteoTransbordo, RecepcionTransbordo } from '@/componentes/TransbordoCamion';
@@ -26,12 +31,15 @@ import SelectorProducto from '@/componentes/SelectorProducto';
 import { cargarProductos } from '@/lib/productosServidor';
 import { formatoBs, formatoUsd, textoTarifa } from '@/lib/costos';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import { Req } from '@/componentes/Obligatorio';
+import { formatoFecha as fechaDia, plural } from '@/lib/pedidos';
 import AvisosChofer, { type AvisoChofer } from '@/componentes/AvisosChofer';
 import InvitacionChofer from '@/componentes/InvitacionChofer';
 import MapaMision from '@/componentes/MapaMision';
 import { KM_FUERA_DE_RUTA, type RutaMision, type TramoRecorrido } from '@/lib/mapa-google';
 import RefrescoEnVivo from '@/componentes/RefrescoEnVivo';
 import BotonImprimir from '@/componentes/BotonImprimir';
+import { empresaPublica } from '@/lib/empresa';
 import BarraEtapas from '@/componentes/BarraEtapas';
 import EnlaceCliente from '@/componentes/EnlaceCliente';
 import SubirDocumento from '@/componentes/SubirDocumento';
@@ -42,10 +50,15 @@ import { CLAVES_DESPACHO, claveDe, documentosFaltantes, nombreDocumento, TIPO_DO
 import {
   agregarCamion, agregarTransbordo, anularEnlaceSeguimiento, generarPinEnlace, atenderEmergencia, cambiarEtapaManual, crearEnlaceSeguimiento, crearInvitacion,
   editarMision, editarTramo, fijarAjusteCosto, fijarCostoViaje, fijarToneladasDeclaradas, registrarDocumentoDespacho, registrarLlegadaDestino, registrarPasoFrontera,
+  registrarRecepcionDespacho, cambiarCamion,
 } from '../acciones';
+import CambiarCamion from '@/componentes/CambiarCamion';
+import FormularioRecepcion from '@/componentes/FormularioRecepcion';
 
 const cifraEs = (v: unknown) => Math.round(Number(v)).toLocaleString('es-BO');
 export const dynamic = 'force-dynamic';
+/** Etapas en las que el camión está viajando (M3a: recepción en el transbordo). */
+const EN_VIAJE: Etapa[] = ['cargado', 'en_ruta', 'en_frontera', 'cruzo_frontera'];
 
 interface Tramo {
   id: string;
@@ -100,8 +113,36 @@ function describirEvento(e: Evento, chofer: string, entregaEnTransbordo = false)
   }
   if (e.tipo === 'cambio_etapa' && e.etapa_nueva && d.motivo === 'recibido_en_transbordo') {
     const kg = d.kg_recibidos != null ? ` (${Math.round(Number(d.kg_recibidos)).toLocaleString('es-BO')} kg contados)` : '';
+    if (d.origen_recepcion === 'despacho') return `Despacho registró la recepción en el transbordo${kg}: «Entregado en transbordo»${d.nota ? `. Nota: ${String(d.nota)}` : ''}.`;
     return `${String(d.operador ?? 'El operador')} (transbordo) confirmó que recibió la carga${kg}: «Entregado en transbordo»${d.nota ? `. Nota: ${String(d.nota)}` : ''}.`;
   }
+  if (e.tipo === 'incidencia' && d.motivo === 'diferencia_transbordo' && d.diferencia_unidades != null) {
+    const dif = Number(d.diferencia_unidades);
+    return `Alerta: en el transbordo se contaron ${String(d.unidades_recibidas)} de ${String(d.unidades_esperadas)} unidades que salieron (${dif > 0 ? 'sobran' : 'faltan'} ${Math.abs(dif)}). Registró ${String(d.operador ?? 'el operador')}${d.nota ? `: ${String(d.nota)}` : ''}.`;
+  }
+  if (e.tipo === 'incidencia' && (d.motivo === 'precinto_transbordo' || d.motivo === 'precinto_entrega')) {
+    const donde = d.motivo === 'precinto_transbordo' ? 'en el transbordo' : 'en la entrega al cliente';
+    const estado = ({ no_coincide: 'no coincide con el colocado', roto: 'llegó roto o abierto', sin_precinto: 'no tenía precinto' } as Record<string, string>)[String(d.estado)] ?? String(d.estado);
+    const esperados = Array.isArray(d.esperados) && d.esperados.length ? ` (se colocó ${(d.esperados as string[]).join(', ')})` : '';
+    return `Alerta: ${donde} el precinto ${estado}${d.leido ? `: se lee «${String(d.leido)}»` : ''}${esperados}. Revise la carga.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'bloqueo') {
+    return `Despacho registró al camión como detenido en el bloqueo de ${String(d.lugar ?? '')} (${textoCausa(String(d.causa ?? ''))}): alarmas en pausa.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'bloqueo_fin') {
+    return `El camión salió del bloqueo de ${String(d.lugar ?? '')} después de ${textoHoras(Number(d.horas ?? 0))} detenido${d.nota ? ` (${String(d.nota)})` : ''}. Sus alarmas vuelven a funcionar.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'cambio_chofer') {
+    return `Despacho cambió el chofer (${String(d.choferes ?? '')}). Motivo: ${String(d.nota ?? '')}.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'cambio_camion') {
+    return `Despacho pasó la carga del camión ${String(d.placa_antes ?? '')} al ${String(d.placa_nueva ?? '')} (${String(d.choferes ?? '')}), precinto nuevo ${String(d.precinto_nuevo ?? '—')}. Motivo: ${String(d.nota ?? '')}.`;
+  }
+  if (e.tipo === 'nota' && d.motivo === 'llegada_transbordo') {
+    return d.automatica ? 'El sistema detectó que el camión llegó al punto de transbordo.' : `${chofer} marcó «Llegué al transbordo» desde la app.`;
+  }
+  if (d.motivo === 'recepcion_conforme') return `${chofer} revisó el conteo del transbordo y marcó «Conforme».`;
+  if (d.motivo === 'recepcion_no_conforme') return `Alerta: ${chofer} marcó «No conforme» con el conteo del transbordo: ${String(d.nota ?? '')}`;
   if (e.tipo === 'incidencia' && d.motivo === 'diferencia_transbordo') {
     const kgT = (v: unknown) => `${Math.round(Number(v)).toLocaleString('es-BO')} kg`;
     return `Alerta: en el transbordo se recibieron ${kgT(d.kg_recibidos)} de ${kgT(d.kg_esperados)} que salieron (${Number(d.diferencia_kg) > 0 ? '+' : ''}${kgT(d.diferencia_kg)}). Registró ${String(d.operador ?? 'el operador')}${d.nota ? `: ${String(d.nota)}` : ''}.`;
@@ -256,17 +297,19 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const { transbordo: abrirTransbordo } = await searchParams;
   const supabase = await crearClienteServidor();
 
-  const { data: mision } = await supabase
+  const consultaMision = await supabase
     .from('misiones')
     .select(`id, codigo, etapa, factura, guia, dex, tipo_carga, producto_id, tonelaje_objetivo, telefono_coordinador, notas, entrega_comprometida, envio_id, destino_id,
-             cliente:clientes(razon_social, pais, whatsapp), envio:programa_envios(estado),
+             cliente:clientes(razon_social, pais, whatsapp), envio:programa_envios(estado, numero, camiones_necesarios, toneladas, pedido_id),
              origen:ubicaciones!misiones_origen_id_fkey(nombre),
              destino:ubicaciones!misiones_destino_id_fkey(nombre, pais, lat, lon)`)
     .eq('id', id)
     .maybeSingle();
+  // Si la consulta falla (corte, permiso), se muestra la pantalla de error, no «la misión no existe».
+  const mision = datosOError(consultaMision, 'la misión');
   if (!mision) notFound();
 
-  const [{ data: asigData }, catalogos, { data: enlaceData }, { data: tramosData }, productos, { data: ubicacionesData }] = await Promise.all([
+  const [consultaAsig, catalogos, consultaEnlace, consultaTramos, productos, consultaUbicaciones] = await Promise.all([
     supabase.from('asignaciones').select(SELECT_ASIGNACION_EN_VIVO).eq('mision_id', id).order('creado_en'),
     cargarCatalogosCamion(),
     supabase.from('enlaces_seguimiento').select('token, creado_en, visitas, ultima_visita, pin_creado_en')
@@ -277,10 +320,14 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     // Puntos del catálogo para el transbordo («Cómo llegar» y aviso a 2 km en la app del chofer).
     supabase.from('ubicaciones').select('id, nombre, ciudad').eq('activo', true).not('punto', 'is', null).order('nombre'),
   ]);
+  const asigData = datosOError(consultaAsig, 'los camiones de la misión');
+  const enlaceData = datosOError(consultaEnlace, 'el enlace del cliente');
+  const tramosData = datosOError(consultaTramos, 'los tramos');
+  const ubicacionesData = datosOError(consultaUbicaciones, 'las ubicaciones');
   const ubicaciones = (ubicacionesData ?? []) as { id: string; nombre: string; ciudad: string | null }[];
-  const { data: documentosData } = await supabase.from('documentos')
+  const documentosData = datosOError(await supabase.from('documentos')
     .select('id, tipo, etiqueta, numero, nombre_original, ruta_archivo, asignacion_id, tipo_mime, creado_en, operador:operadores_transbordo(nombre)')
-    .eq('mision_id', id).is('reemplazado_por', null).order('creado_en', { ascending: false });
+    .eq('mision_id', id).is('reemplazado_por', null).order('creado_en', { ascending: false }), 'los documentos');
   const tramos = (tramosData ?? []) as unknown as Tramo[];
   const ultimoTramo = Math.max(1, ...tramos.map((t) => t.numero));
   const enlaceCliente = (enlaceData ?? null) as { token: string; creado_en: string; visitas: number; ultima_visita: string | null; pin_creado_en?: string | null } | null;
@@ -292,18 +339,18 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const transbordoEnCurso = enTransbordo(asignaciones, ultimoTramo);
 
   // Invitación más reciente (no anulada) de cada camión, para mostrarla al recargar la página.
-  const { data: invitacionesData } = ids.length
-    ? await supabase.from('invitaciones_chofer').select('asignacion_id, codigo, vence_en, usado_en, creado_en')
-        .in('asignacion_id', ids).eq('revocada', false).order('creado_en', { ascending: false })
-    : { data: [] };
+  const invitacionesData = ids.length
+    ? datosOError(await supabase.from('invitaciones_chofer').select('asignacion_id, codigo, vence_en, usado_en, creado_en')
+        .in('asignacion_id', ids).eq('revocada', false).order('creado_en', { ascending: false }), 'las invitaciones')
+    : [];
   const invitacionDe = (asigId: string) =>
     ((invitacionesData ?? []) as { asignacion_id: string; codigo: string; vence_en: string; usado_en: string | null }[])
       .find((i) => i.asignacion_id === asigId) ?? null;
 
-  const { data: eventosData } = ids.length
-    ? await supabase.from('eventos').select('id, asignacion_id, tipo, etapa_nueva, origen, ocurrido_en, hora_dispositivo, detalle, foto_ruta')
-        .in('asignacion_id', ids).order('ocurrido_en', { ascending: false }).order('creado_en', { ascending: false }).limit(50)
-    : { data: [] };
+  const eventosData = ids.length
+    ? datosOError(await supabase.from('eventos').select('id, asignacion_id, tipo, etapa_nueva, origen, ocurrido_en, hora_dispositivo, detalle, foto_ruta')
+        .in('asignacion_id', ids).order('ocurrido_en', { ascending: false }).order('creado_en', { ascending: false }).limit(50), 'el historial de eventos')
+    : [];
   const eventos = (eventosData ?? []) as Evento[];
   // Avisos de despacho a la app del chofer (entrega A4).
   const { data: avisosData } = ids.length
@@ -350,11 +397,26 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const idsFinales = asignaciones.filter((a) => !intermedio(a.id) && a.etapa === 'entregado').map((a) => a.id);
   // Conteo en el transbordo: recepción (tramos intermedios) y conteo con lotes (tramos 2 y 3).
   const idsTransbordo = ultimoTramo > 1 ? asignaciones.filter((a) => a.etapa !== 'cancelado').map((a) => a.id) : [];
-  const [pruebas, { data: tolEntregaData }, transbordo] = await Promise.all([
+  const [pruebas, { data: tolEntregaData }, transbordo, { data: tolTransbordoData }, novedades] = await Promise.all([
     cargarPruebas(supabase, idsFinales),
     supabase.from('configuracion').select('valor').eq('clave', 'entrega_tolerancia_pct').maybeSingle(),
     cargarTransbordo(supabase, idsTransbordo),
+    supabase.from('configuracion').select('valor').eq('clave', 'transbordo_tolerancia_granel_pct').maybeSingle(),
+    // R3a: quién responde por cada novedad de entrega o de transbordo.
+    cargarNovedadesMision(supabase, id, asignaciones.filter((a) => a.etapa === 'entregado').map((a) => a.id)),
   ]);
+  // M3a (LOG-1): llegada del camión al transbordo (la marca el chofer o el GPS). Sin la migración, no se muestra.
+  const idsIntermedios = asignaciones.filter((a) => intermedio(a.id) && a.etapa !== 'cancelado').map((a) => a.id);
+  const { data: llegTransData } = idsIntermedios.length
+    ? await supabase.from('asignaciones').select('id, llegada_transbordo').in('id', idsIntermedios)
+    : { data: [] };
+  const llegadaTransbordo = new Map(((llegTransData ?? []) as { id: string; llegada_transbordo: string | null }[]).map((x) => [x.id, x.llegada_transbordo]));
+  // M3c: bloqueo de ruta en el que está detenido cada camión. Sin la migración, no se muestra.
+  const { data: bloqData } = ids.length
+    ? await supabase.from('asignaciones').select('id, bloqueo:bloqueos ( id, lugar, causa, inicio )').in('id', ids).not('bloqueo_id', 'is', null)
+    : { data: [] };
+  const bloqueoDe = new Map(((bloqData ?? []) as unknown as { id: string; bloqueo: { lugar: string; causa: string; inicio: string } | null }[])
+    .filter((x) => x.bloqueo).map((x) => [x.id, x.bloqueo!]));
   // Llegada a destino (entrega 3 de la ola 2). Si la base aún no la tiene, no se muestra.
   const { data: llegadasData, error: errorLlegadas } = ids.length
     ? await supabase.from('asignaciones').select('id, llegada_destino').in('id', ids)
@@ -376,6 +438,7 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const cruzaFrontera = (a: AsignacionEnVivo) =>
     a.etapa !== 'programado' && a.etapa !== 'cancelado' && (pasosDe(a.id).length > 0 || (esInternacional(m.destino?.pais) && !intermedio(a.id)));
   const toleranciaEntrega = Number((tolEntregaData as { valor: unknown } | null)?.valor ?? 0.5) || 0.5;
+  const toleranciaTransbordo = tolTransbordoData ? Number((tolTransbordoData as { valor: unknown }).valor) || toleranciaEntrega : toleranciaEntrega;
   // Reportes R6: tarifa de la solicitud y ajuste del costo del flete (solo administrador y logística; tolerante sin la migración).
   type CostoCamion = { tarifa: number | null; tarifa_tipo: string | null; moneda: 'BOB' | 'USD' | null; estado: string | null };
   type AjusteCamion = { asignacion_id: string; monto: number; moneda: 'BOB' | 'USD'; motivo: string };
@@ -474,7 +537,8 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   const m = mision as unknown as {
     codigo: string; etapa: Etapa; factura: string | null; guia: string | null; dex: string | null;
     tipo_carga: string | null; producto_id: string | null; tonelaje_objetivo: number | null; telefono_coordinador: string | null; notas: string | null;
-    entrega_comprometida: string | null; envio_id: string | null; envio: { estado: string } | null;
+    entrega_comprometida: string | null; envio_id: string | null;
+    envio: { estado: string; numero: number; camiones_necesarios: number | null; toneladas: number; pedido_id: string } | null;
     cliente: { razon_social: string; pais: string; whatsapp: string | null } | null; origen: { nombre: string } | null; destino: { nombre: string; pais: string; lat: number; lon: number } | null;
   };
   const puntoDestino: [number, number] | null = m.destino ? [m.destino.lat, m.destino.lon] : null;
@@ -505,12 +569,13 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     documento: { tipo: string; etiqueta: string | null; numero: string | null };
   }[];
   const idsPersonal = [...new Set(accesos.filter((a) => !a.operador && a.usuario_id).map((a) => a.usuario_id!))];
-  // Solo el administrador ve los nombres del personal; los demás ven «Personal de Reynales».
+  // Solo el administrador ve los nombres del personal; los demás ven «Personal de <empresa>».
   const { data: personalData } = idsPersonal.length
     ? await supabase.from('usuarios').select('id, nombre').in('id', idsPersonal)
     : { data: [] };
+  const personalGenerico = `Personal de ${(await empresaPublica()).nombre_corto}`;
   const nombrePersonal = (uid: string | null) =>
-    ((personalData ?? []) as { id: string; nombre: string | null }[]).find((u) => u.id === uid)?.nombre || 'Personal de Reynales';
+    ((personalData ?? []) as { id: string; nombre: string | null }[]).find((u) => u.id === uid)?.nombre || personalGenerico;
 
   const tnFabrica = asignaciones
     .filter((a) => (a.tramo ?? 1) === 1 && a.etapa !== 'cancelado')
@@ -525,6 +590,13 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
   // Un envío del Programa aún abierto admite más camiones aunque los primeros ya hayan entregado (la base lo valida).
   const envioAbierto = !!m.envio && m.envio.estado !== 'cumplido' && m.envio.estado !== 'cancelado' && m.etapa !== 'cancelado';
   const sugerirTransbordo = puedeAgregarTransbordo && ultimoTramo === 1 && m.destino?.pais === 'PE';
+  // Regla 3 (control de despacho): un envío completo no recibe otro camión sin elegir dónde va.
+  const necesariosEnvio = m.envio ? (m.envio.camiones_necesarios ?? Math.max(1, Math.ceil(Number(m.envio.toneladas) / 29))) : 0;
+  const envioCompleto = !!m.envio && envioAbierto && fabricaActivos.length >= necesariosEnvio;
+  const { data: conCupoData } = envioCompleto && m.envio_id && permisos.editaOperacion
+    ? await supabase.rpc('envios_con_cupo', { p_envio: m.envio_id })
+    : { data: [] };
+  const enviosConCupo = (conCupoData ?? []) as { envio_id: string; numero: number; toneladas: number; fecha_carga: string | null; entrega: string; necesarios: number; asignados: number; mision_id: string | null }[];
 
   const tarjetaCamion = (a: AsignacionEnVivo, i: number, lista: AsignacionEnVivo[]) => {
     const min = minutosSinSenal(a.ultima_senal);
@@ -548,6 +620,15 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
             <ul className="datos-camion">
               <li>{a.ultima_senal ? <>Señal: <strong>{formatoHora(a.ultima_senal)}</strong>{min !== null && ` (hace ${min} min)`} · {a.ultima_velocidad_kmh ?? 0} km/h</> : <>Señal: <strong>sin señal aún</strong></>}</li>
               {a.etapa !== 'programado' && <li>Teléfono: {textoTelefono(a)}</li>}
+              {bloqueoDe.get(a.id) && (() => {
+                const b = bloqueoDe.get(a.id)!;
+                return (
+                  <li className="alerta">
+                    Detenido en el <Link href="/misiones/bloqueos">bloqueo de {b.lugar}</Link> ({textoCausa(b.causa)}, desde {formatoHora(b.inicio)}).
+                    Alarmas en pausa y llegada estimada en espera hasta que se levante.
+                  </li>
+                );
+              })()}
               {demoraActiva(a) && (
                 <li className="alerta">Demora avisada por el chofer: <strong>{textoDemora(a.demora_motivo)}</strong>. La alerta de detenido está en pausa hasta {formatoHora(a.demora_hasta ?? null)}.</li>
               )}
@@ -640,7 +721,21 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           <ConteoTransbordo conteo={transbordo.conteos.get(a.id) ?? null} lotes={transbordo.lotes.get(a.id) ?? []} />
         )}
         {transbordo && intermedio(a.id) && a.etapa === 'entregado' && (
-          <RecepcionTransbordo recepcion={transbordo.recepciones.get(a.id) ?? null} tolerancia={toleranciaEntrega} />
+          <RecepcionTransbordo recepcion={transbordo.recepciones.get(a.id) ?? null} tolerancia={toleranciaTransbordo} />
+        )}
+        {(novedades.get(a.id) ?? []).map(({ n, historial }) => (
+          <ResponsableNovedad key={n.origen} n={n} historial={historial} puedeEditar={permisos.veCostos} conMision />
+        ))}
+        {intermedio(a.id) && EN_VIAJE.includes(a.etapa) && llegadaTransbordo.get(a.id) && (
+          <p className="ayuda">Llegó al transbordo: <strong>{formatoHora(llegadaTransbordo.get(a.id)!)}</strong>. El viaje se cierra con la recepción.</p>
+        )}
+        {transbordo && intermedio(a.id) && EN_VIAJE.includes(a.etapa) && llegadaTransbordo.has(a.id) && permisos.editaOperacion && (
+          <details className="agregar no-imprimir">
+            <summary>Registrar la recepción en el transbordo</summary>
+            <p className="ayuda">Úselo si la empresa del transbordo no tiene cuenta de operador. Cierra el viaje de este camión.</p>
+            <FormularioRecepcion asignacionId={a.id} misionId={id} esperado={salidaDe(a)}
+              tolerancia={toleranciaTransbordo} registrar={registrarRecepcionDespacho} />
+          </details>
         )}
         {(a.tramo ?? 1) > 1 && (expediente || esInternacional(m.destino?.pais)) && a.etapa !== 'cancelado' && faltanDelCamion(a.id).length > 0 && (
           <p className="alerta">Falta {faltanDelCamion(a.id).map((t) => TIPO_DOCUMENTO[t] ?? t).join(' y ')} de este camión.</p>
@@ -652,19 +747,24 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
           const posicion: [number, number] | null = a.ultima_lat !== null && a.ultima_lon !== null ? [a.ultima_lat, a.ultima_lon] : null;
           // Un tramo intermedio termina en el transbordo (lugar variable): sin estimación al destino final.
           // M2: con ruta aprobada, lo que falta se mide sobre la ruta (también hasta el transbordo).
+          // C6: el cálculo es el compartido (@reynales/shared), el mismo del tablero, la lista, el transbordo y la app.
           const av = avanceDe(a.id);
           const ruta = rutaPorId(av?.ruta_id);
-          const porRuta = enViaje && av?.restante_km !== null && av?.restante_km !== undefined;
-          const estimacion = porRuta
-            ? llegadaPorRuta(av!.restante_km!, a.ultima_senal)
-            : enViaje && !intermedio(a.id) ? estimarLlegada(posicion, puntoDestino, a.ultima_senal) : null;
-          // Rango de llegada: al destino con la velocidad real y la frontera; al transbordo, velocidades fijas.
-          const rango = estimacion && a.ultima_senal
-            ? rangoEta(estimacion.kmRestantes, a.ultima_senal, intermedio(a.id) ? ETA_FIJA : eta,
-                intermedio(a.id) ? null : fronteraPendiente(m.destino?.pais, a.etapa))
-            : null;
+          const llegada = calcularLlegada({
+            etapa: a.etapa, intermedio: intermedio(a.id), posicion, destino: puntoDestino, ultimaSenal: a.ultima_senal,
+            restanteKmRuta: enViaje ? av?.restante_km : null, destinoPais: m.destino?.pais, parametros: eta,
+            bloqueado: !!bloqueoDe.get(a.id),
+          });
+          // Los km que faltan se muestran aparte del estado de la estimación: sin señal reciente la hora dice
+          // «Sin estimación», pero los km hasta la última posición conocida siguen siendo útiles (como antes de C6).
+          const rutaKm = enViaje && av?.restante_km !== null && av?.restante_km !== undefined ? av.restante_km : null;
+          const conKm: { kmRestantes: number; porRuta: boolean } | null =
+            rutaKm !== null ? { kmRestantes: rutaKm, porRuta: true }
+            : enViaje && !intermedio(a.id) && posicion && puntoDestino
+              ? { kmRestantes: distanciaKm(posicion, puntoDestino) * FACTOR_CARRETERA, porRuta: false }
+              : null;
           const fueraDeRuta = enViaje && (av?.fuera_ruta_km ?? 0) > KM_FUERA_DE_RUTA ? av!.fuera_ruta_km! : null;
-          if (recorrido.length < 2 && !estimacion && !ruta) return null;
+          if (recorrido.length < 2 && !enViaje && !ruta) return null;
           return (
             <div className="datos-viaje">
               {recorrido.length > 1 && <span>Recorrido: <strong>{Math.round(km)} km</strong></span>}
@@ -688,16 +788,14 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
               {fueraDeRuta !== null && (
                 <span className="fuera-ruta">A {fueraDeRuta.toLocaleString('es-BO', { maximumFractionDigits: 1 })} km de la ruta aprobada</span>
               )}
-              {estimacion && (
-                <>
-                  <span>{porRuta ? (intermedio(a.id) ? 'Faltan al transbordo: ' : 'Faltan por la ruta: ') : 'Faltan aprox.: '}<strong>{Math.round(estimacion.kmRestantes)} km</strong></span>
-                  {rango && (
-                    <span title={`${porRuta ? 'Km que faltan por la ruta aprobada' : 'Distancia en línea recta × 1,25'}, desde la última señal, entre ${(intermedio(a.id) ? ETA_FIJA : eta).vel_rapida} y ${(intermedio(a.id) ? ETA_FIJA : eta).vel_lenta} km/h${!intermedio(a.id) && eta.base === 'viajes' ? ` (velocidad real de ${eta.viajes} viajes a este destino)` : ' (velocidad de referencia: aún no hay 3 viajes entregados a este destino)'}${rango.conFrontera && fronteraPendiente(m.destino?.pais, a.etapa) && !intermedio(a.id) ? `; incluye la espera habitual en frontera (${eta.frontera_viajes} viajes)` : ''}`}>
-                      Llegada estimada: <strong>entre {formatoHora(rango.desde)} y {formatoHora(rango.hasta)}</strong>
-                      {!rango.conFrontera && ' (sin contar la espera en frontera)'}
-                    </span>
-                  )}
-                </>
+              {conKm && (
+                <span>{conKm.porRuta ? (intermedio(a.id) ? 'Faltan al transbordo: ' : 'Faltan por la ruta: ') : 'Faltan aprox.: '}<strong>{Math.round(conKm.kmRestantes)} km</strong></span>
+              )}
+              {enViaje && (
+                <span className={llegada.estado === 'bloqueo' ? 'alerta' : undefined} title={detalleLlegada(llegada)}>
+                  Llegada estimada: <strong>{textoLlegada(llegada, formatoHora)}</strong>
+                  {llegada.estado === 'bloqueo' && ' (se recalcula cuando el camión vuelva a moverse)'}
+                </span>
               )}
             </div>
           );
@@ -883,6 +981,15 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                 vigente={invitacionDe(a.id)}
               />
             </details>
+            {a.conductor_id && a.vehiculo_id && a.transportista_id && (
+              <details className="agregar">
+                <summary>Cambiar chofer o pasar la carga a otro camión</summary>
+                <FormularioAccion accion={cambiarCamion.bind(null, a.id, id)} boton="Guardar el cambio" claseBoton="boton secundario">
+                  <CambiarCamion catalogos={catalogos} transportistaActual={a.transportista_id} conductorActual={a.conductor_id}
+                    vehiculoActual={a.vehiculo_id} cargaCerrada={a.etapa !== 'programado'} />
+                </FormularioAccion>
+              </details>
+            )}
             <details className="agregar">
               <summary>Cambiar etapa a mano</summary>
               <FormularioAccion accion={cambiarEtapaManual.bind(null, a.id, id)} boton="Cambiar etapa" claseBoton="boton secundario" confirmarCierre>
@@ -1036,8 +1143,39 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
                             <span>{desde} → {hasta}</span>
                           </span>
                         </summary>
-                        <FormularioAccion accion={agregarCamion.bind(null, id, n)} boton="Agregar camión" cancelar>
+                        {n === 1 && envioCompleto && (
+                          <div className="aviso-envio-completo" role="note">
+                            <strong>El envío {m.envio!.numero} ya tiene sus {plural(necesariosEnvio, 'camión', 'camiones')}.</strong>
+                            {enviosConCupo.length > 0 ? (
+                              <>
+                                <span>¿En qué envío va este camión? Estos envíos del mismo pedido tienen cupo:</span>
+                                <ul>
+                                  {enviosConCupo.map((o) => (
+                                    <li key={o.envio_id}>
+                                      <Link href={o.mision_id ? `/misiones/${o.mision_id}` : `/programa/${o.envio_id}`}>
+                                        Envío {o.numero} · {Number(o.toneladas).toLocaleString('es-BO')} t · carga {fechaDia(o.fecha_carga ?? o.entrega)}
+                                      </Link>
+                                      {' '}<span className="sub-dato">{o.asignados} de {o.necesarios} camiones{o.mision_id ? '' : ' · sin misión aún'}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </>
+                            ) : (
+                              <span>No hay otro envío del pedido con cupo. Si el camión es del saldo, divida el envío o cree uno nuevo en el Programa.</span>
+                            )}
+                            <span>Si de verdad va en este envío, escriba la causa abajo: el envío pasará a {plural(fabricaActivos.length + 1, 'camión', 'camiones')}.</span>
+                          </div>
+                        )}
+                        <FormularioAccion accion={agregarCamion.bind(null, id, n)} boton={n === 1 && envioCompleto ? 'Agregar igual con la causa' : 'Agregar camión'} cancelar>
                           <CamposCamion catalogos={catalogos} transportistaInicial={n > 1 ? tramo?.transportista_id : undefined} declaradas={n > 1} />
+                          {n === 1 && envioCompleto && (
+                            <>
+                              <input type="hidden" name="envio_completo" value="1" />
+                              <label>Causa del camión de más <Req />
+                                <input name="causa_extra" required minLength={5} maxLength={300} placeholder="Por ejemplo: el cliente pidió 29 t más" />
+                              </label>
+                            </>
+                          )}
                         </FormularioAccion>
                       </details>
                       {n > 1 && tramo && abierto && (

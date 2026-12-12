@@ -7,11 +7,12 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarPlan } from '@/lib/planServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { SEMAFORO, diferenciaReferencia, entradasPorTipo, pct, textoObservacion, type Balance } from '@/lib/balance';
+import { SEMAFORO, diferenciaReferencia, entradasPorTipo, mermaYHisExt, pct, textoObservacion, type Balance } from '@/lib/balance';
 import { duracionTexto, pctOee } from '@/lib/oee';
 import { SELECT_PARTE, cambiosDespues, cumplimiento, disponibilidad, toneladasTexto, type ParteDiario } from '@/lib/parteDiario';
 import { SELECT_TURNO, fechaLarga, horaBolivia, presentacionTexto, type Presentacion, type TurnoPlanta } from '@/lib/turnos';
 import { aprobarParte, reabrirParte } from './acciones';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +41,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
     <div className="rp-cabecera rp-cabecera-fila pd-cabecera">
       <div>
         <p className="rp-migas no-imprimir"><Link href="/produccion">Producción</Link> › <Link href={`/produccion/turnos?fecha=${fecha}`}>Turnos</Link> › <span>Parte diario</span></p>
-        <p className="pd-empresa solo-imprimir">Industrias Reynales · Control de producción</p>
+        <p className="pd-empresa solo-imprimir"><NombreEmpresa /> · Control de producción</p>
         <h1>{titulo}</h1>
         <p className="rp-bajada">{estado}</p>
       </div>
@@ -108,6 +109,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
         <div className="pd-lineas">
           {lineas.map((b) => {
             const sem = SEMAFORO[b.semaforo];
+            const mh = mermaYHisExt(b);
             const meta = metas[b.linea_id];
             const cumple = cumplimiento(Number(b.envasado_kg), meta);
             // T2c: disponibilidad con la duración real de los turnos; el parte aprobado antes de T2c usa la de 8 horas.
@@ -143,9 +145,10 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
                       <dd>{e.unidades ? `${Number(e.unidades).toLocaleString('es-BO')} · ` : ''}{kg(e.kg)}</dd></div>
                   ))}
                   {b.transferido_kg > 0 && <div><dt>Subproducto a silo</dt><dd>{kg(b.transferido_kg)}</dd></div>}
-                  <div><dt>Mermas{b.mermas.length ? ` · ${[...new Set(b.mermas.flatMap((m) => m.motivos.map((x) => x.motivo ?? '')))].filter(Boolean).slice(0, 3).join(', ').toLowerCase()}` : ''}</dt>
-                    <dd>{kg(Number(b.merma_kg) + Number(b.merma_estimada_kg))}{b.merma_pct != null ? ` · ${pct(b.merma_pct, 1)}` : ''}
-                      {b.merma_destino && Number(b.merma_destino.recuperado_kg) > 0 ? ` · ${kg(b.merma_destino.recuperado_kg)} recuperado` : ''}</dd></div>
+                  <div><dt>Merma (pérdida){b.mermas.length ? ` · ${[...new Set(b.mermas.flatMap((m) => m.motivos.map((x) => x.motivo ?? '')))].filter(Boolean).slice(0, 3).join(', ').toLowerCase()}` : ''}</dt>
+                    <dd>{kg(mh.perdidaKg)}{mh.perdidaPct != null ? ` · ${pct(mh.perdidaPct, 1)} de lo que entró` : ''}</dd></div>
+                  <div><dt>HIS-EXT · aprovechado a silo</dt>
+                    <dd>{kg(mh.hisExtKg)}{mh.hisExtPct != null ? ` · ${pct(mh.hisExtPct, 1)} de lo que entró` : ''}</dd></div>
                   {b.merma_destino && Number(b.merma_destino.reproceso_kg) > 0 && (
                     <div><dt>Reproceso · vuelve a la línea</dt><dd>{kg(b.merma_destino.reproceso_kg)}</dd></div>
                   )}

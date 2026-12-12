@@ -5,7 +5,7 @@ import { MapContainer, CircleMarker, Popup, Polyline, Tooltip, useMap } from 're
 import CapaBase from './CapaBase';
 import { ETIQUETA_ETAPA, MARCA } from '@reynales/shared';
 import { estaDetenido, formatoHora, haceCuanto, MINUTOS_DETENIDO, textoEmergencia, type AsignacionEnVivo } from '@/lib/tipos';
-import { agrupar, colorCamion, COLORES_RECORRIDO, LEYENDA_FLOTA, MORADO_DETENIDO } from '@/lib/colores-flota';
+import { agrupar, colorCamion, COLORES_RECORRIDO, LEYENDA_FLOTA, leyendaPresente, MORADO_DETENIDO } from '@/lib/colores-flota';
 
 // Centro inicial: entre Monteagudo y Desaguadero.
 const CENTRO: [number, number] = [-17.6, -66.5];
@@ -13,12 +13,14 @@ export { MORADO_DETENIDO };
 const color = colorCamion;
 
 /** Vuela al camión solo cuando cambia la selección (no en cada actualización de posición). */
-function Enfocar({ seleccion, lat, lon }: { seleccion: string | null | undefined; lat: number | null; lon: number | null }) {
+function Enfocar({ seleccion, lat, lon, enfoque }: { seleccion: string | null | undefined; lat: number | null; lon: number | null; enfoque?: number }) {
   const mapa = useMap();
   useEffect(() => {
+    // El mapa pudo estar oculto (vista «Lista» del celular): se recalcula su tamaño antes de volar.
+    mapa.invalidateSize();
     if (seleccion && lat !== null && lon !== null) mapa.flyTo([lat, lon], Math.max(mapa.getZoom(), 13), { duration: 0.8 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapa, seleccion]);
+  }, [mapa, seleccion, enfoque]);
   return null;
 }
 
@@ -29,14 +31,30 @@ function encuadrar(mapa: LeafletMap, puntos: [number, number][]) {
   else if (puntos.length > 1) mapa.fitBounds(puntos, { padding: [40, 40], maxZoom: 13 });
 }
 
-/** Encuadra a todos los camiones la primera vez que hay datos (cuando el mapa ya tiene tamaño). */
+/**
+ * Encuadra a todos los camiones la primera vez que hay datos y el mapa tiene tamaño. Si el mapa estaba oculto
+ * (vista «Lista» del tablero en el celular), espera a que se vea y recalcula su tamaño.
+ */
 function Encuadrar({ puntos }: { puntos: [number, number][] }) {
   const mapa = useMap();
   const clave = puntos.length > 0;
+  const hecho = useRef(false);
+  const ultimos = useRef(puntos);
+  ultimos.current = puntos;
   useEffect(() => {
     if (!clave) return;
-    const t = setTimeout(() => encuadrar(mapa, puntos), 150);
-    return () => clearTimeout(t);
+    const contenedor = mapa.getContainer();
+    const intentar = () => {
+      if (contenedor.offsetWidth === 0) return;
+      mapa.invalidateSize();
+      if (hecho.current) return;
+      hecho.current = true;
+      encuadrar(mapa, ultimos.current);
+    };
+    const t = setTimeout(intentar, 150);
+    const observador = new ResizeObserver(intentar);
+    observador.observe(contenedor);
+    return () => { clearTimeout(t); observador.disconnect(); };
     // Solo al pasar de "sin datos" a "con datos", para no mover el mapa en cada actualización.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapa, clave]);
@@ -58,7 +76,19 @@ function BotonVerTodos({ puntos }: { puntos: [number, number][] }) {
   );
 }
 
-function Leyenda() {
+function Leyenda({ plegable, asignaciones, minDetenido, conAlertas }: { plegable?: boolean; asignaciones: AsignacionEnVivo[]; minDetenido: number; conAlertas: boolean }) {
+  if (plegable) {
+    // Tablero (revisión 12-dic-2026): plegable y solo con los estados que hay en el mapa.
+    return (
+      <details className="tv-leyenda">
+        <summary>Leyenda</summary>
+        <ul>
+          {leyendaPresente(asignaciones, minDetenido).map((i) => <li key={i.e}><span className="tv-leyenda-punto" style={{ background: i.c }} aria-hidden="true" />{i.t}</li>)}
+          {conAlertas && <li><span className="tv-leyenda-signo" aria-hidden="true">!</span>Requiere acción</li>}
+        </ul>
+      </details>
+    );
+  }
   const items = LEYENDA_FLOTA;
   return (
     <div className="leyenda" aria-label="Leyenda del mapa">
@@ -91,6 +121,9 @@ export default function MapaFlota({
   alSeleccionar,
   recorridos,
   minDetenido = MINUTOS_DETENIDO,
+  alertas,
+  enfoque,
+  leyendaPlegable = false,
 }: {
   asignaciones: AsignacionEnVivo[];
   seleccion?: string | null;
@@ -99,6 +132,12 @@ export default function MapaFlota({
   recorridos?: [number, number][][];
   /** Minutos sin moverse para marcar «Detenido». */
   minDetenido?: number;
+  /** Camiones que requieren acción: su etiqueta lleva «!» además del color. */
+  alertas?: Set<string>;
+  /** Sube con «Ver en el mapa» (tablero en el celular): vuelve a centrar el camión. */
+  enfoque?: number;
+  /** Leyenda plegable y solo con los estados presentes (tablero). */
+  leyendaPlegable?: boolean;
 }) {
   const conPosicion = asignaciones.filter((a) => a.ultima_lat !== null && a.ultima_lon !== null);
   const elegida = conPosicion.find((a) => a.id === seleccion);
@@ -107,8 +146,9 @@ export default function MapaFlota({
   const grupos = agrupar(conPosicion);
 
   return (
-    <div style={{ position: 'relative', height: '100%', minHeight: 400 }}>
-      <MapContainer center={CENTRO} zoom={6} style={{ height: '100%', width: '100%', minHeight: 400 }}>
+    // Alto: el del contenedor (antes minHeight 400 dentro de un área de 380 px, y el mapa se cortaba). Mínimo 320.
+    <div style={{ position: 'relative', height: '100%', minHeight: 320 }}>
+      <MapContainer center={CENTRO} zoom={6} style={{ height: '100%', width: '100%', minHeight: 320 }}>
         <CapaBase />
         {(recorridos ?? []).map((r, i) =>
           r.length > 1 ? (
@@ -121,6 +161,7 @@ export default function MapaFlota({
           const enEmergencia = g.camiones.find((a) => a.emergencia_en);
           const principal = enEmergencia ?? g.camiones.find((a) => a.id === seleccion) ?? g.camiones[0]!;
           const varios = g.camiones.length > 1;
+          const conAlerta = g.camiones.some((a) => alertas?.has(a.id));
           // Con varios camiones juntos, cada clic pasa al siguiente de la lista.
           const alTocar = () => {
             if (!alSeleccionar) return;
@@ -140,7 +181,8 @@ export default function MapaFlota({
               }}
               eventHandlers={{ click: alTocar }}
             >
-              <Tooltip permanent direction="right" offset={[10, 0]} className="placa-mapa">
+              <Tooltip permanent direction="right" offset={[10, 0]} className={`placa-mapa${conAlerta ? ' con-alerta' : ''}`}>
+                {conAlerta && '! '}
                 {g.camiones.map((a) => a.vehiculo?.placa ?? '—').join(' · ')}
                 {varios && ` (${g.camiones.length} juntos)`}
               </Tooltip>
@@ -156,9 +198,9 @@ export default function MapaFlota({
         })}
         <Encuadrar puntos={puntos} />
         <BotonVerTodos puntos={puntos} />
-        <Enfocar seleccion={seleccion} lat={punto ? punto[0] : null} lon={punto ? punto[1] : null} />
+        <Enfocar seleccion={seleccion} lat={punto ? punto[0] : null} lon={punto ? punto[1] : null} enfoque={enfoque} />
       </MapContainer>
-      <Leyenda />
+      <Leyenda plegable={leyendaPlegable} asignaciones={conPosicion} minDetenido={minDetenido} conAlertas={(alertas?.size ?? 0) > 0} />
     </div>
   );
 }

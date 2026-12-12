@@ -6,6 +6,7 @@ import { libroXlsx, type Hoja } from '@/lib/xlsx';
 import { cargarCostos } from '@/lib/costosServidor';
 import { hojaCamiones } from '@/lib/costosExcel';
 import { resumirCostos } from '@/lib/costos';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
   const mes = leerMes(url.searchParams.get('mes'));
   const d = await cargarDatosMes(mes);
   if (d.error && d.filas.length === 0 && d.envios.length === 0) return new Response(`No se pudo exportar: ${d.error}`, { status: 500 });
-  const titulo = [`Industrias Reynales · Reporte de ${d.actual.nombre}`, `Del ${formatoFecha(d.actual.desde)} al ${formatoFecha(d.actual.hasta)} · generado el ${formatoFecha(hoyBolivia())}${d.esComercial ? ' · solo sus clientes' : ''}`];
+  const titulo = [`${(await empresaPublica()).nombre_corto} · Reporte de ${d.actual.nombre}`, `Del ${formatoFecha(d.actual.desde)} al ${formatoFecha(d.actual.hasta)} · generado el ${formatoFecha(hoyBolivia())}${d.esComercial ? ' · solo sus clientes' : ''}`];
 
   const hojas: Hoja[] = [
     {
@@ -62,16 +63,16 @@ export async function GET(req: Request) {
     },
     {
       nombre: 'Por cliente', titulo,
-      encabezado: ['Cliente', 'Entregas', 'Toneladas', 'Con fecha comprometida', 'A tiempo', 'Puntualidad %', 'Viaje mediana (h)'],
-      filas: servicioPor(d.filas, 'cliente').map((g) => [g.nombre, g.entregas, redondear(g.toneladas, 2), g.conCompromiso, g.aTiempo,
-        g.conCompromiso ? porcentaje(g.aTiempo / g.conCompromiso) : null, redondear(g.duracionMediana)]),
+      encabezado: ['Cliente', 'Entregas', 'Toneladas', 'Con llegada estimada', 'Dentro de lo estimado', 'Llegada contra lo estimado %', 'Viaje mediana (h)'],
+      filas: servicioPor(d.filas, 'cliente').map((g) => [g.nombre, g.entregas, redondear(g.toneladas, 2), g.conEstimada, g.aTiempo,
+        g.conEstimada ? porcentaje(g.aTiempo / g.conEstimada) : null, redondear(g.duracionMediana)]),
     },
   ];
   if (!d.esComercial) {
     hojas.push({
       nombre: 'Transportistas', titulo,
-      encabezado: ['Transportista', 'Viajes', 'Toneladas', 'Viaje mediana (h)', 'Señal GPS %', 'Viajes con señal baja', 'Con incidencias', 'Etapas del chofer', 'Etapas automáticas', 'Etapas de despacho'],
-      filas: fichasTransportistas(d.filas, d.metas.senal_pct / 100).map((t) => [t.nombre, t.viajes, redondear(t.toneladas, 2), redondear(t.duracionMediana),
+      encabezado: ['Transportista', 'Viajes', 'TN desde fábrica', 'TN desde transbordo', 'Viaje mediana (h)', 'Señal GPS %', 'Viajes con señal baja', 'Con incidencias', 'Etapas del chofer', 'Etapas automáticas', 'Etapas de despacho'],
+      filas: fichasTransportistas(d.filas, d.metas.senal_pct / 100).map((t) => [t.nombre, t.viajes, redondear(t.toneladas, 2), redondear(t.toneladasTransbordo, 2), redondear(t.duracionMediana),
         porcentaje(t.pctSenal), t.viajesSenalBaja, t.conIncidencias, t.etapasChofer, t.etapasSistema, t.etapasDespacho]),
     });
   }

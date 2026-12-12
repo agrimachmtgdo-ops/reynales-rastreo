@@ -87,5 +87,8 @@ TaskManager.defineTask<{ locations: LocationObject[] }>(TAREA_UBICACION, async (
     // El viaje se cerró desde despacho: se apaga el GPS.
     const { detenerRastreo } = await import('./rastreo');
     await detenerRastreo();
+    // Lo que quedó sin enviar se sigue enviando desde la revisión en segundo plano (M2).
+    const { mantenerVigilancia } = await import('./vigilancia');
+    await mantenerVigilancia();
   }
 });

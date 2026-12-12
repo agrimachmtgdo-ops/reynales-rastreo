@@ -7,6 +7,8 @@ import type { DatosDocumento } from '@/lib/documentos';
 import { leerKg, leerToneladas } from '@/lib/pesos';
 import { revisarNumeros } from '@/lib/numeros';
 import { mensajeError, SIN_PERMISO_CAMBIO } from '@/lib/errores';
+import { mensajeEnvioCompleto } from '@/lib/controlDespacho';
+import type { DatosRecepcion } from '@/app/transbordo/acciones';
 
 export interface Resultado {
   ok: boolean;
@@ -72,7 +74,9 @@ async function avisoOcupado(f: FormData): Promise<Resultado | null> {
   const vehiculo = texto(f, 'vehiculo_id');
   if (!conductor || !vehiculo) return null;
   const supabase = await crearClienteServidor();
-  const { data } = await supabase.rpc('viajes_activos_de', { p_conductor: conductor, p_vehiculo: vehiculo });
+  const { data, error } = await supabase.rpc('viajes_activos_de', { p_conductor: conductor, p_vehiculo: vehiculo });
+  // Si no se pudo revisar, no se deja pasar en silencio: se pide reintentar.
+  if (error) return { ok: false, mensaje: `No se pudo revisar si el chofer o el camión ya están en otro viaje. ${mensajeError(error, 'Intente de nuevo.')}` };
   const lista = (data ?? []) as { mision_codigo: string; placa: string; chofer: string; por_chofer: boolean; por_vehiculo: boolean }[];
   if (lista.length === 0) return null;
   const detalle = lista
@@ -92,8 +96,9 @@ async function avisoFacturaRepetida(f: FormData): Promise<Resultado | null> {
   const factura = texto(f, 'factura');
   if (!factura || f.get('factura_igual') === 'on') return null;
   const supabase = await crearClienteServidor();
-  const { data } = await supabase.from('misiones').select('codigo')
+  const { data, error } = await supabase.from('misiones').select('codigo')
     .ilike('factura', factura.replace(/[%_\\]/g, (c) => `\\${c}`)).neq('etapa', 'cancelado').limit(3);
+  if (error) return { ok: false, mensaje: `No se pudo revisar si la factura ya está en otra misión. ${mensajeError(error, 'Intente de nuevo.')}` };
   const codigos = (data ?? []).map((m) => m.codigo as string);
   if (codigos.length === 0) return null;
   return {
@@ -217,8 +222,31 @@ export async function agregarCamion(misionId: string, tramo: number, _: Resultad
   const ocupado = await avisoOcupado(f);
   if (ocupado) return ocupado;
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.from('asignaciones').insert({ mision_id: misionId, ...datosAsignacion(f, tramo) });
-  if (error) return { ok: false, mensaje: `No se pudo agregar el camión: ${mensajeError(error)}` };
+  const datos = datosAsignacion(f, tramo);
+  const causaExtra = texto(f, 'causa_extra');
+  if (tramo === 1 && f.get('envio_completo') === '1') {
+    // Regla 3: envío completo → solo con causa (el envío pasa a un camión más).
+    if (!causaExtra || causaExtra.length < 5) {
+      return { ok: false, mensaje: 'Este envío ya tiene todos sus camiones. Agréguelo en el envío que tiene cupo, o escriba la causa para sumarlo aquí.', campo: 'causa_extra', errorCampo: 'Al menos 5 letras.' };
+    }
+    if (!datos.transportista_id || !datos.conductor_id || !datos.vehiculo_id) {
+      return { ok: false, mensaje: 'Elija transportista, camión y chofer.' };
+    }
+    const { error } = await supabase.rpc('agregar_camion_extra', {
+      p_mision: misionId, p_transportista: datos.transportista_id, p_conductor: datos.conductor_id,
+      p_vehiculo: datos.vehiculo_id, p_causa: causaExtra, p_toneladas: datos.toneladas_cargadas,
+    });
+    if (error) return { ok: false, mensaje: `No se pudo agregar el camión: ${mensajeError(error)}` };
+    revalidatePath(`/misiones/${misionId}`);
+    revalidatePath('/programa');
+    return { ok: true, mensaje: 'Camión agregado con su causa: el envío suma un camión más. Genere ahora la invitación para el chofer.' };
+  }
+  const { error } = await supabase.from('asignaciones').insert({ mision_id: misionId, ...datos });
+  if (error) {
+    const completo = mensajeEnvioCompleto(error.message ?? '');
+    if (completo) return { ok: false, mensaje: `Envío completo: ${completo}` };
+    return { ok: false, mensaje: `No se pudo agregar el camión: ${mensajeError(error)}` };
+  }
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Camión agregado. Genere ahora la invitación para el chofer.' };
 }
@@ -307,6 +335,7 @@ export async function fijarMinutosDetenido(_: Resultado | null, f: FormData): Pr
   const { error } = await supabase.rpc('fijar_minutos_detenido', { p_minutos: minutos });
   if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/');
+  revalidatePath('/ajustes-tablero');
   return { ok: true, mensaje: `Listo: se avisará «Detenido» a los ${minutos} minutos sin moverse.` };
 }
 
@@ -324,6 +353,7 @@ export async function fijarHorasSinContacto(_: Resultado | null, f: FormData): P
   const { error } = await supabase.rpc('fijar_minutos_sin_contacto', { p_aviso: Math.round(aviso * 60), p_alerta: Math.round(alerta * 60) });
   if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath('/');
+  revalidatePath('/ajustes-tablero');
   return { ok: true, mensaje: `Listo: amarillo a las ${aviso} h y rojo a las ${alerta} h sin contacto.` };
 }
 
@@ -574,4 +604,52 @@ export async function enviarAvisoChofer(asignacionId: string, misionId: string, 
   if (error) return { ok: false, mensaje: mensajeError(error) };
   revalidatePath(`/misiones/${misionId}`);
   return { ok: true, mensaje: 'Aviso enviado. Llega al teléfono con el siguiente envío de ubicaciones (unos 4 minutos en Bolivia).' };
+}
+
+/**
+ * M3a (LOG-1): despacho registra la recepción en el transbordo cuando la empresa del tramo siguiente
+ * no tiene cuenta de operador. Mismas reglas que el operador: precinto con foto, ticket en granel y
+ * aviso (sin bloqueo) si falta carga. Cierra el viaje del camión que entregó.
+ */
+export async function registrarRecepcionDespacho(asignacionId: string, misionId: string, d: DatosRecepcion): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('registrar_recepcion_despacho', { p_asignacion: asignacionId, p_datos: d });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath(`/misiones/${misionId}`);
+  const r = data as { fuera_tolerancia?: boolean } | null;
+  return {
+    ok: true,
+    mensaje: r?.fuera_tolerancia
+      ? 'Recepción guardada con diferencia: quedó la incidencia en el historial del camión.'
+      : 'Recepción guardada: el camión quedó «Entregado en transbordo».',
+  };
+}
+
+/**
+ * M3b (LOG-3): «Cambiar chofer» (relevo, mismo camión) o «Pasar la carga a otro camión» (avería). El viaje,
+ * la carga, los lotes y la balanza siguen iguales; el código del chofer anterior se revoca.
+ */
+export async function cambiarCamion(asignacionId: string, misionId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const tipo = texto(f, 'tipo');
+  const motivo = texto(f, 'motivo') ?? '';
+  if (motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo del cambio: queda en el historial.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cambiar_camion', {
+    p_asignacion: asignacionId,
+    p_datos: {
+      tipo,
+      conductor_id: texto(f, 'conductor_id'),
+      vehiculo_id: tipo === 'camion' ? texto(f, 'vehiculo_id') : null,
+      precinto_nuevo: tipo === 'camion' ? texto(f, 'precinto_nuevo') : null,
+      motivo,
+    },
+  });
+  if (error) return { ok: false, mensaje: mensajeError(error) };
+  revalidatePath(`/misiones/${misionId}`);
+  return {
+    ok: true,
+    mensaje: tipo === 'chofer'
+      ? 'Chofer cambiado. Genere el código nuevo en «Acceso del chofer» y envíeselo.'
+      : 'Carga pasada al otro camión. Genere el código nuevo en «Acceso del chofer» y envíeselo al chofer.',
+  };
 }

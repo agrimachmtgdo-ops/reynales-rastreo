@@ -47,8 +47,8 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
   const porTramo = tiempoPorTramo(filas);
   const META_PUNTUALIDAD = metas.puntualidad_pct / 100;
   const SENAL_MINIMA = metas.senal_pct / 100;
-  const hayFiltros = !!(filtros.cliente || filtros.pais || filtros.transportista || filtros.producto);
-  const puntualidad = r.conCompromiso > 0 ? r.aTiempo / r.conCompromiso : null;
+  const hayFiltros = !!(filtros.cliente || filtros.pais || filtros.transportista || filtros.producto || filtros.programa);
+  const puntualidad = r.conEstimada > 0 ? r.aTiempo / r.conEstimada : null;
   const cam = resumenCamiones(filas);
   const notas = hallazgos(filas, filasAnteriores, META_PUNTUALIDAD, SENAL_MINIMA);
   const motivos = incidenciasPorMotivo(filas);
@@ -93,13 +93,21 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
               {(productos ?? []).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </select>
           </label>
+          <label>
+            Programa
+            <select name="programa" defaultValue={filtros.programa ?? ''}>
+              <option value="">Todas las misiones</option>
+              <option value="programa">Solo del Programa</option>
+              <option value="fuera">Solo fuera del Programa</option>
+            </select>
+          </label>
           <div className="acciones-filtro">
             <button className="boton">Aplicar</button>
             {hayFiltros && <Link href={`/reportes/operacion?desde=${filtros.desde}&hasta=${filtros.hasta}`} className="enlace-cancelar">Quitar filtros</Link>}
           </div>
       </FiltrosAutomaticos>
       <p className="ayuda no-imprimir nota-filtros">
-        Las fechas se aplican al elegirlas; cliente, país, transportista y producto, con «Aplicar». El enlace de esta página guarda los filtros: puede copiarlo y compartirlo.
+        Las fechas se aplican al elegirlas; cliente, país, transportista, producto y programa, con «Aplicar». El enlace de esta página guarda los filtros: puede copiarlo y compartirlo.
         {ra.entregas === 0 && filas.length > 0 && ' No hubo entregas en el período anterior: por eso no se muestran comparaciones.'}
       </p>
 
@@ -117,8 +125,8 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
       <section className="tarjeta grupo-cifras-op servicio">
         <h2><span className="grupo-secciones-icono" aria-hidden="true">{ICONO.servicio}</span>Servicio al cliente</h2>
         <div className="cifras">
-          <Cifra titulo="Entregas a tiempo" valor={formatoPct(puntualidad)} alerta={puntualidad !== null && puntualidad < META_PUNTUALIDAD}
-            detalle={r.conCompromiso ? `${r.aTiempo} de ${r.conCompromiso} con fecha comprometida · meta ${formatoPct(META_PUNTUALIDAD)}` : 'ninguna misión tiene «Entrega comprometida»'} />
+          <Cifra titulo="Llegada contra lo estimado" valor={formatoPct(puntualidad)} alerta={puntualidad !== null && puntualidad < META_PUNTUALIDAD}
+            detalle={r.conEstimada ? `${r.aTiempo} de ${r.conEstimada} llegaron dentro de lo estimado al salir · meta ${formatoPct(META_PUNTUALIDAD)}` : 'sin llegada estimada: se guarda desde R2a al salir cada camión'} />
           <Cifra titulo="Duración del viaje" menosEsMejor valor={formatoHoras(r.viajeMediana)} detalle={r.viajeMediana === null ? undefined : `típica (mediana) · los más lentos: ${formatoHoras(r.viajePeor10)}`}
             cambio={variacion(r.viajeMediana, ra.viajeMediana)} />
           <Cifra titulo="Espera en frontera" menosEsMejor valor={r.fronteraMediana === null ? 'Sin cruces' : formatoHoras(r.fronteraMediana)}
@@ -131,7 +139,7 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
       <section className="tarjeta grupo-cifras-op control">
         <h2><span className="grupo-secciones-icono" aria-hidden="true">{ICONO.control}</span>Control</h2>
         <div className="cifras">
-          <Cifra titulo="Documentos completos" valor={`${r.docsCompletos} de ${r.entregas}`} ayuda="factura; y DEX si sale de Bolivia" alerta={r.docsCompletos < r.entregas} />
+          <Cifra titulo="Documentos completos" valor={`${r.docsCompletos} de ${r.entregas}`} ayuda="los documentos que exige cada cliente y destino" alerta={r.docsCompletos < r.entregas} />
           <Cifra titulo="Con incidencias" valor={`${r.conIncidencias} de ${r.entregas}`} ayuda="alertas o emergencias en el viaje" alerta={r.conIncidencias > 0} />
           <Cifra titulo="Camiones sin peso" valor={`${cam.sinPeso} de ${cam.camiones}`} ayuda="sin ticket de balanza registrado" alerta={cam.sinPeso > 0} />
           <Cifra titulo="Señal GPS" valor={formatoPct(cam.pctSenal)} ayuda={`del recorrido con señal · mínimo ${formatoPct(SENAL_MINIMA)}`}
@@ -192,8 +200,8 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
                 : <GraficoBarras titulo="Incidencias por motivo" unidad="misiones" unidadUno="misión" datos={motivos.map((m) => ({ etiqueta: textoMotivo(m.motivo), valor: m.misiones }))} />}
             </div>
             <div>
-              <BarraMeta titulo="Puntualidad" valor={puntualidad} meta={META_PUNTUALIDAD}
-                detalle={r.conCompromiso ? `${r.aTiempo} de ${r.conCompromiso} misiones con fecha comprometida` : 'Para medirla, cargue «Entrega comprometida» al crear o editar la misión.'} />
+              <BarraMeta titulo="Llegada contra lo estimado" valor={puntualidad} meta={META_PUNTUALIDAD}
+                detalle={r.conEstimada ? `${r.aTiempo} de ${r.conEstimada} misiones llegaron dentro de lo estimado al salir` : 'Se mide desde R2a: al salir, cada camión guarda su llegada estimada.'} />
             </div>
           </section>
 
@@ -236,14 +244,14 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
             <div className="tabla-desplazable"><table className="tabla-reporte">
               <thead><tr>
                 <th>Misión</th><th>Cliente</th><th>Destino</th><th>Salida de fábrica</th><th>Entrega</th><th>Duración</th>
-                <th>Espera transbordo</th><th>Espera frontera</th><th>TN</th><th>Camiones</th><th>Docs</th><th>Puntualidad</th><th>Incidencias</th>
+                <th>Espera transbordo</th><th>Espera frontera</th><th>TN</th><th>Camiones</th><th>Docs</th><th>Contra lo comprometido</th><th>Incidencias</th>
               </tr></thead>
               <tbody>
                 {filas.map((f) => {
                   const t = tiempos(f);
                   return (
                     <tr key={f.id}>
-                      <td><Link href={`/misiones/${f.id}`}>{f.codigo}</Link></td>
+                      <td><Link href={`/misiones/${f.id}`}>{f.codigo}</Link>{f.fuera_programa && <span className="ayuda-campo" style={{ display: 'block' }}>Fuera del Programa</span>}</td>
                       <td>{f.cliente}</td>
                       <td>{f.destino} ({f.pais})</td>
                       <td>{formatoHora(f.salida)}</td>
@@ -268,22 +276,22 @@ export default function ContenidoReporte({ filtros, filas, filasAnteriores, meta
   );
 }
 
-/** Entregas, toneladas y puntualidad de un grupo (cliente o destino). */
+/** Entregas, toneladas y llegada contra lo estimado de un grupo (cliente, destino o producto). */
 function TablaServicio({ titulo, columna, grupos, meta }: { titulo: string; columna: string; grupos: GrupoServicio[]; meta: number }) {
   return (
     <div>
       <h2>{titulo}</h2>
       <div className="tabla-desplazable"><table className="tabla-tarjetas">
-        <thead><tr><th>{columna}</th><th className="numero">Entregas</th><th className="numero">TN</th><th className="numero">A tiempo</th><th className="numero">Atraso típico</th><th className="numero">Duración típica</th></tr></thead>
+        <thead><tr><th>{columna}</th><th className="numero">Entregas</th><th className="numero">TN</th><th className="numero">Dentro de lo estimado</th><th className="numero">Atraso típico</th><th className="numero">Duración típica</th></tr></thead>
         <tbody>{grupos.map((g) => {
-          const p = g.conCompromiso ? g.aTiempo / g.conCompromiso : null;
+          const p = g.conEstimada ? g.aTiempo / g.conEstimada : null;
           return (
             <tr key={g.clave}>
               <td>{g.nombre}</td>
               <td data-etiqueta="Entregas" className="numero">{g.entregas}</td>
               <td data-etiqueta="TN" className="numero">{formatoTn(g.toneladas)}</td>
-              <td data-etiqueta="A tiempo" className={`numero${p !== null && p < meta ? ' docs-faltan' : ''}`}>
-                {p === null ? '—' : `${formatoPct(p)} (${g.aTiempo}/${g.conCompromiso})`}
+              <td data-etiqueta="Dentro de lo estimado" className={`numero${p !== null && p < meta ? ' docs-faltan' : ''}`}>
+                {p === null ? '—' : `${formatoPct(p)} (${g.aTiempo}/${g.conEstimada})`}
               </td>
               <td data-etiqueta="Atraso típico" className="numero">{g.retrasoMediano === null ? '—' : formatoHoras(g.retrasoMediano)}</td>
               <td data-etiqueta="Duración típica" className="numero">{formatoHoras(g.duracionMediana)}</td>

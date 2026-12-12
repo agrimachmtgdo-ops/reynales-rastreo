@@ -1,10 +1,9 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
-import { SELECT_EVENTO, SELECT_TURNO, horaConDia, kgTexto, kwh, resumenEventos, tituloTurno, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
-import { cerrarTurno } from '../../acciones';
+import { SELECT_EVENTO, SELECT_TURNO, horaConDia, leerPlazoRegistroH, plazoTurnoH, kgTexto, kwh, resumenEventos, tituloTurno, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
+import CierreConCola from '../../CierreConCola';
 import CamposFirma from '../../CamposFirma';
 import CamposEnProceso from '../../CamposEnProceso';
 import { SinPendientes } from '../../PendientesTurno';
@@ -18,6 +17,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   const { data } = await supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', id).maybeSingle();
   if (!data) notFound();
   const t = data as unknown as TurnoPlanta;
+  t.plazo_h = await leerPlazoRegistroH(supabase);
   if (t.estado !== 'abierto') redirect(`/planta/${id}`);
   const [{ data: equ }, { data: lect }, { data: jef }, { data: ev }, { data: eta }, { data: proc }] = await Promise.all([
     supabase.from('equipos_planta').select('id, nombre').eq('linea_id', t.linea_id).eq('activo', true).eq('medidor_energia', true).order('nombre'),
@@ -49,7 +49,7 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
       </div>
 
       <SinPendientes turnoId={id}>
-      <FormularioAccion accion={cerrarTurno.bind(null, id)} boton="Cerrar y firmar" claseBoton="boton" clase="tarjeta tn-form-cierre">
+      <CierreConCola turnoId={id} titulo={tituloTurno(t)}>
           <div className="pl-cierre-datos">
             <h2>Resumen del turno</h2>
             <div className="tn-cifras">
@@ -57,8 +57,8 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
                 <span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
               <div><small>Envasado</small><strong>{kgTexto(r.envasadoKg)}</strong>
                 <span>{[unidadesTexto(r), r.transferidoKg ? `subproducto a silo ${kgTexto(r.transferidoKg)}` : ''].filter(Boolean).join(' · ') || 'Sin envasado'}</span></div>
-              <div><small>Mermas</small><strong>{kgTexto(r.mermaKg + r.mermaEstimadaKg)}</strong>
-                <span>{kgTexto(r.mermaKg)} pesadas · {kgTexto(r.mermaEstimadaKg)} estimadas</span></div>
+              <div><small>Merma (pérdida)</small><strong>{kgTexto(r.descarteKg)}</strong>
+                <span>HIS-EXT {kgTexto(r.hisExtKg)}{r.reprocesoKg > 0 ? ` · reproceso ${kgTexto(r.reprocesoKg)}` : ''}</span></div>
               <div><small>Paradas</small><strong className={r.paradaMin ? 'oro' : undefined}>{r.paradaMin} min</strong>
                 <span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
             </div>
@@ -84,9 +84,9 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
             <h2>Firma del jefe de turno que entrega</h2>
             <CamposFirma jefes={jefes} jefe={jefes.some((j) => j.id === t.jefe_apertura_id) ? t.jefe_apertura_id : undefined} />
             <p className="ayuda">{vencido ? 'El turno está vencido: al cerrarlo ya no se pueden agregar registros.'
-              : 'Hasta 2 horas después de la hora de fin del turno se pueden completar o anular registros.'} Luego lo aprueba producción; solo administración puede reabrirlo, con motivo.</p>
+              : 'Hasta 2 horas después de cerrar se pueden completar o anular registros.'} Luego lo aprueba producción. Para cambiarlo después, producción lo corrige (con motivo) dentro de {plazoTurnoH(t)} horas desde la hora de fin; luego solo el administrador.</p>
           </div>
-      </FormularioAccion>
+      </CierreConCola>
       </SinPendientes>
     </>
   );

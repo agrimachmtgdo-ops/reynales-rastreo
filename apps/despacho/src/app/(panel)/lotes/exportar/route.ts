@@ -1,3 +1,4 @@
+import { nombrePais } from '@/lib/paises';
 import { ETIQUETA_ETAPA, type Etapa } from '@reynales/shared';
 import { buscarLote } from '@/lib/lotesServidor';
 import { nombrePresentacion } from '@/lib/lotes';
@@ -22,7 +23,7 @@ export async function GET(peticion: Request) {
     'Misión', 'Pedido', 'Factura', 'Placa', 'Transportista', 'Salida de fábrica', 'Entrega', 'Etapa'];
   const lineas = filas.map((f) => [
     f.lote, f.fecha_produccion, f.producto, nombrePresentacion(f.presentacion), f.unidades,
-    Number(f.kg).toLocaleString('es-BO', { maximumFractionDigits: 1 }), f.cliente, f.pais_cliente, f.destino,
+    Number(f.kg).toLocaleString('es-BO', { maximumFractionDigits: 1 }), f.cliente, nombrePais(f.pais_cliente), f.destino,
     f.mision, f.pedido, f.factura, f.placa, f.transportista, f.salida ? formatoHora(f.salida) : '', f.entrega ? formatoHora(f.entrega) : '',
     ETIQUETA_ETAPA[f.etapa as Etapa] ?? f.etapa,
   ].map(celda).join(';'));

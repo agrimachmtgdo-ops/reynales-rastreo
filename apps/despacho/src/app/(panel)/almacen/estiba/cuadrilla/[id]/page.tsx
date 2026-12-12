@@ -39,7 +39,7 @@ export default async function PaginaCuadrillaEstiba({ params, searchParams }: {
   const mes = mesValido(sp.mes, hoy);
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
-  if (!permisos.veCostos) notFound();
+  if (!permisos.manejaDineroEstiba) notFound();
   const { data: cData } = await supabase.from('cuadrillas').select('id, nombre, jefe, telefono, activa, tipo').eq('id', id).maybeSingle();
   const c = cData as Cuadrilla | null;
   if (!c) notFound();

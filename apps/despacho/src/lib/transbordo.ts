@@ -14,6 +14,17 @@ export interface Recepcion {
   registrada_en: string;
   operador?: string | null;
   enlaces?: (string | null)[];
+  /** M3a: precinto al llegar, ticket de balanza (granel), quién registró y la respuesta del chofer. */
+  precinto_estado?: string | null;
+  precinto_leido?: string | null;
+  precinto_foto?: string | null;
+  ticket_balanza?: string | null;
+  ticket_foto?: string | null;
+  origen?: 'operador' | 'despacho' | null;
+  conforme_chofer?: boolean | null;
+  conforme_nota?: string | null;
+  enlace_precinto?: string | null;
+  enlace_ticket?: string | null;
 }
 
 /** Lo que el operador cargó en un camión suyo. */

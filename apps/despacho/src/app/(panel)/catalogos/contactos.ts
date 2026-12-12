@@ -23,7 +23,7 @@ export async function guardarContactoCliente(_: Resultado | null, f: FormData): 
   if (tel.ok === false) return { ok: false, mensaje: tel.mensaje, campo: 'telefono', errorCampo: tel.mensaje };
   const telefono = tel.ok ? `+${tel.digitos}` : null;
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('cliente_contacto_guardar', {
+  const { data: id, error } = await supabase.rpc('cliente_contacto_guardar', {
     p_cliente: cliente, p_id: texto(f, 'contacto'), p_nombre: nombre, p_cargo: texto(f, 'cargo'),
     p_telefono: telefono, p_correo: texto(f, 'correo'), p_principal: f.get('principal') === 'si',
   });
@@ -31,9 +31,34 @@ export async function guardarContactoCliente(_: Resultado | null, f: FormData): 
     if (error.hint === 'telefono' || error.hint === 'otro_cliente') return { ok: false, mensaje: error.message, campo: 'telefono', errorCampo: error.message };
     return { ok: false, mensaje: amable(error.message) };
   }
+  // E2 · Facultades del contacto nuevo (sin la migración E2 se guarda el contacto igual y se avisa).
+  const aprobar = f.get('puede_aprobar') === 'si';
+  const firmar = f.get('puede_firmar') === 'si';
+  if (typeof id === 'string' && (aprobar || firmar)) {
+    const { error: e2 } = await supabase.rpc('cliente_contacto_facultades', { p_contacto: id, p_aprobar: aprobar, p_firmar: firmar });
+    if (e2) return { ok: false, mensaje: `Contacto guardado, pero no sus facultades: ${amableFacultades(e2.message)}` };
+  }
   revalidatePath('/catalogos');
   revalidatePath('/comercial/whatsapp');
   return { ok: true, mensaje: 'Contacto guardado. Si ese número ya escribió por WhatsApp, su conversación quedó unida al cliente.' };
+}
+
+const amableFacultades = (m: string) => (m.includes('Could not find') || m.includes('does not exist')
+  ? 'falta aplicar en Supabase la migración E2 (20270816000100_contactos_facultades).'
+  : m);
+
+/** E2 · «Puede aprobar» (su «Acepto» por WhatsApp aprueba la proforma) y «Puede firmar» (recibe el enlace del contrato). */
+export async function guardarFacultadesContacto(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const id = texto(f, 'contacto');
+  if (!id) return { ok: false, mensaje: 'Falta el contacto.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cliente_contacto_facultades', {
+    p_contacto: id, p_aprobar: f.get('puede_aprobar') === 'si', p_firmar: f.get('puede_firmar') === 'si',
+  });
+  if (error) return { ok: false, mensaje: amableFacultades(error.message) };
+  revalidatePath('/catalogos');
+  revalidatePath('/pedidos/cotizaciones', 'layout');
+  return { ok: true, mensaje: 'Facultades guardadas.' };
 }
 
 export async function quitarContactoCliente(f: FormData): Promise<void> {

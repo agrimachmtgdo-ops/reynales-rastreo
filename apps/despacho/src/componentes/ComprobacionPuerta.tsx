@@ -81,8 +81,8 @@ export default function ComprobacionPuerta({
         </button>
       </div>
       {noCoincide && (
-        <label><span className="etiqueta-campo">¿Qué no coincide? <span className="obligatorio" aria-hidden="true">*</span></span>
-          <textarea value={nota} onChange={(e) => setNota(e.target.value)} rows={2} maxLength={300} disabled={ocupado}
+        <label><span className="etiqueta-campo">¿Qué no coincide? <><span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></></span>
+          <textarea aria-required="true" value={nota} onChange={(e) => setNota(e.target.value)} rows={2} maxLength={300} disabled={ocupado}
             placeholder="Ej. vino otro chofer: Pedro Quispe, CI 5.123.456" />
         </label>
       )}

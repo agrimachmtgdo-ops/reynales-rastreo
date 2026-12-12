@@ -2,6 +2,8 @@ import Link from 'next/link';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { empresaCompleta } from '@/lib/empresa';
+import { diferenciasConExportador } from '@/lib/empresaDatos';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { formatoFecha } from '@/lib/pedidos';
 import { hoyLaPaz } from '@/lib/cotizaciones';
@@ -13,7 +15,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 const CAMPOS: [string, string, string][] = [
-  ['razon_social', 'Razón social', 'Industrias Reynales'], ['titular', 'Titular (propietario)', ''], ['nit', 'NIT', ''], ['matricula', 'Matrícula de comercio', ''],
+  ['razon_social', 'Razón social', ''], ['titular', 'Titular (propietario)', ''], ['nit', 'NIT', ''], ['matricula', 'Matrícula de comercio', ''],
   ['direccion', 'Dirección', ''], ['ciudad', 'Ciudad', 'Yacuiba, Tarija'], ['pais', 'País', 'Bolivia'], ['telefono', 'Teléfono', ''], ['correo', 'Correo', ''],
   ['banco', 'Banco', ''], ['banco_direccion', 'Dirección del banco', ''], ['tipo_cuenta', 'Tipo de cuenta', 'Cuenta corriente'], ['cuenta', 'Cuenta en USD', ''],
   ['swift', 'Código SWIFT', ''], ['banco_intermediario', 'Banco intermediario', ''], ['swift_intermediario', 'SWIFT del intermediario', ''],
@@ -27,6 +29,7 @@ const aTexto = (n: number | null | undefined) => (n == null ? '' : String(n).rep
 /** Configuración comercial (solo el administrador; gerencia la ve): datos que salen en las proformas. Los precios están en /precios. */
 export default async function PaginaConfiguracionComercial() {
   const supabase = await crearClienteServidor();
+  const empresa = await empresaCompleta(supabase);
   const { data: permisos } = await consultarPermisos(supabase);
   if (!permisos.autorizaPrecios) {
     return <section className="tarjeta"><h1>Configuración comercial</h1><p>Solo el administrador o gerencia la ven.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
@@ -39,7 +42,7 @@ export default async function PaginaConfiguracionComercial() {
     supabase.rpc('config_comercial', { p_clave: 'recargo_recojo' }),
     supabase.rpc('config_comercial', { p_clave: 'proforma_numero_inicial' }),
     supabase.rpc('siguiente_numero_proforma'),
-    supabase.from('feriados').select('fecha, nombre').gte('fecha', hoyLaPaz().slice(0, 4) + '-01-01').order('fecha'),
+    supabase.from('feriados').select('*').gte('fecha', hoyLaPaz().slice(0, 4) + '-01-01').order('fecha'),
     supabase.from('productos').select('id, nombre, presentacion, partida_arancelaria').eq('activo', true).eq('tipo_material', 'terminado').order('nombre'),
     supabase.from('fichas_especificacion').select('producto_id, codigo, version').eq('vigente', true),
   ]);
@@ -48,6 +51,8 @@ export default async function PaginaConfiguracionComercial() {
     return <section className="tarjeta"><h1>Configuración comercial</h1><div className="mensaje-error">Falta aplicar en Supabase la migración de cotizaciones (V1a).</div></section>;
   }
   const e = (exp ?? {}) as Record<string, string>;
+  // Fase 0 B · los datos que comparte con Configuración → Datos de la empresa (se copian desde allá al guardarla).
+  const distintos = diferenciasConExportador(empresa, e);
   const r = (recargo ?? {}) as { pct_semana?: number; tope_pct?: number };
   const ini = (inicial ?? {}) as { anio?: number; ultimo?: number };
   const ficha = new Map(((fichas ?? []) as { producto_id: string; codigo: string; version: number }[]).map((f) => [f.producto_id, f]));
@@ -69,11 +74,17 @@ export default async function PaginaConfiguracionComercial() {
         <section className="tarjeta">
           <h2>Datos del exportador</h2>
           {!admin && <p className="ayuda">Solo el administrador los cambia.</p>}
+          <p className="ayuda">La razón social, el NIT, la dirección, la ciudad, el país, el teléfono y el correo se copian aquí cada vez que se guardan los <Link href="/empresa">datos de la empresa</Link>.</p>
+          {distintos.length > 0 && (
+            <div role="status" className="mensaje-aviso">
+              Hoy son distintos de los datos de la empresa: {distintos.join(', ')}. Las proformas y los contratos usan los de aquí; al guardar los datos de la empresa se reemplazan por los de allá. Para que no queden distintos, cámbielos en <Link href="/empresa">Datos de la empresa</Link>.
+            </div>
+          )}
           <FormularioAccion accion={guardarExportador} boton="Guardar datos del exportador">
             <fieldset disabled={!admin} className="rejilla rejilla-2">
               {CAMPOS.map(([k, nombre, ejemplo]) => (
                 <label key={k}>{nombre}{k === 'razon_social' && <Req />}
-                  <input name={k} defaultValue={e[k] ?? ''} placeholder={ejemplo ? `Ej. ${ejemplo}` : undefined} maxLength={k === 'documentos_entrega' ? 300 : 160} required={k === 'razon_social'} />
+                  <input name={k} defaultValue={e[k] ?? ''} placeholder={k === 'razon_social' ? `Ej. ${empresa.razon_social}` : ejemplo ? `Ej. ${ejemplo}` : undefined} maxLength={k === 'documentos_entrega' ? 300 : 160} required={k === 'razon_social'} />
                 </label>
               ))}
             </fieldset>
@@ -114,7 +125,7 @@ export default async function PaginaConfiguracionComercial() {
                 <div className="interruptor-config-cot">
                   <div>
                     <strong>Exigir contrato y anticipo para generar el pedido</strong>
-                    <p className="ayuda">Apagado: solo avisa y queda anotado quién generó el pedido con requisitos pendientes. Encendido: no se genera sin el contrato firmado ni, cuando los términos llevan anticipo, sin su comprobante.</p>
+                    <p className="ayuda">Apagado: solo avisa y queda anotado quién generó el pedido con requisitos pendientes. Encendido: un pedido de <strong>exportación</strong> (cliente fuera de Bolivia) no se genera sin el contrato firmado ni, cuando los términos llevan anticipo, sin el anticipo recibido: los comprobantes con monto y fecha deben sumar el % de anticipo del total (100 % si es «anticipado»). Los pedidos nacionales solo avisan.</p>
                   </div>
                 </div>
                 <label className="opcion-radio"><input type="radio" name="activo" value="no" defaultChecked={!exigeRequisitos} /> Apagado: solo avisar</label>
@@ -126,13 +137,13 @@ export default async function PaginaConfiguracionComercial() {
 
           <section className="tarjeta">
             <h2>Feriados</h2>
-            <p className="ayuda">No cuentan para la validez. Vienen cargados los nacionales; sume los departamentales o los que decrete el Gobierno.</p>
+            <p className="ayuda">Los de Bolivia no cuentan para la validez de las cotizaciones ni como días de carga de la planta. Los de Perú corren la llegada de los pedidos con destino en Perú. Vienen cargados los nacionales; sume los departamentales o los que decrete cada Gobierno.</p>
             <ul className="lista-feriados">
-              {((feriados ?? []) as { fecha: string; nombre: string }[]).map((f) => (
-                <li key={f.fecha} className={f.fecha < hoy ? 'pasado' : undefined}>
-                  <span>{formatoFecha(f.fecha)}</span><span>{f.nombre}</span>
+              {((feriados ?? []) as { fecha: string; nombre: string; pais?: string }[]).map((f) => (
+                <li key={`${f.fecha}-${f.pais ?? 'BO'}`} className={f.fecha < hoy ? 'pasado' : undefined}>
+                  <span>{formatoFecha(f.fecha)}</span><span>{f.nombre}{f.pais && <span className="sub-celda"> · {f.pais === 'BO' ? 'Bolivia' : f.pais === 'PE' ? 'Perú' : f.pais}</span>}</span>
                   {admin && f.fecha >= hoy && (
-                    <FormularioAccion accion={quitarFeriado.bind(null, f.fecha)} boton="Quitar" claseBoton="boton-enlace">{null}</FormularioAccion>
+                    <FormularioAccion accion={quitarFeriado.bind(null, f.fecha, f.pais ?? 'BO')} boton="Quitar" claseBoton="boton-enlace" confirmar={{ titulo: `¿Quitar el feriado «${f.nombre}» del ${formatoFecha(f.fecha)}?`, texto: 'Ese día vuelve a contar como hábil para la validez de las cotizaciones y la carga en planta. Puede volver a agregarlo después.', accion: 'Sí, quitar' }}>{null}</FormularioAccion>
                   )}
                 </li>
               ))}
@@ -142,6 +153,11 @@ export default async function PaginaConfiguracionComercial() {
                 <summary>Agregar feriado</summary>
                 <FormularioAccion accion={guardarFeriado} boton="Agregar" clase="rejilla rejilla-2">
                   <label>Fecha<Req /><input name="fecha" type="date" required /></label>
+                  <label>País<Req />
+                    <select name="pais" defaultValue="BO" required>
+                      <option value="BO">Bolivia</option><option value="PE">Perú</option><option value="CL">Chile</option>
+                    </select>
+                  </label>
                   <label>Nombre<Req /><input name="nombre" maxLength={80} required placeholder="Ej. Aniversario de Santa Cruz" /></label>
                 </FormularioAccion>
               </details>
@@ -163,7 +179,7 @@ export default async function PaginaConfiguracionComercial() {
           <h2>Fichas técnicas</h2>
           <Link className="boton secundario" href="/pedidos/cotizaciones/fichas">Editar fichas técnicas</Link>
         </div>
-        <p className="ayuda">Ficha propia de Reynales por producto, con versiones. La vigente va como anexo de cada proforma.</p>
+        <p className="ayuda">Ficha propia de {empresa.nombre_corto} por producto, con versiones. La vigente va como anexo de cada proforma.</p>
         <div className="tabla-desplazable">
           <table className="tabla tabla-precios-ref">
             <thead><tr><th>Producto</th><th>Ficha técnica</th></tr></thead>

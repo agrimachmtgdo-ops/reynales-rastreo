@@ -1,12 +1,12 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
-import { NOMBRE_RUBRO, RUBROS, resumenRubro, type CastigoRubro, type Recepcion } from '@/lib/recepciones';
+import { esMateriaPrima, NOMBRE_RUBRO, placaTexto, RUBROS, resumenRubro, type CastigoRubro, type Recepcion } from '@/lib/recepciones';
 import {
   NOMBRE_EVENTO, condicionesYRechazos, dec1, dec2, humedadPorTramo, kgEntero, liquidoDe, minutosEnPlanta, pct1, porGrupo, problemasTexto, recibida,
   registroControl, resumenAditivos, rubroPrincipal, textoDecision, textoMinutos, tiempos, toneladas, totales,
   type MetasRecepcion, type RecepcionReporte, type Totales,
 } from '@/lib/recepcionesReportes';
-import { LOGO_PNG } from './logo';
+import { marcaPdf, type MarcaPdf } from './marca';
 
 /**
  * RR1–RR2 · PDF tamaño carta de los reportes de recepciones: logo, filtros usados, fecha y autor.
@@ -58,15 +58,15 @@ const s = StyleSheet.create({
 
 export interface Encabezado { titulo: string; filtros: string; autor: string; emitido: string }
 
-function Cabeza({ e }: { e: Encabezado }) {
+function Cabeza({ e, m }: { e: Encabezado; m: MarcaPdf }) {
   return (
     <>
       <View style={s.cabeza} fixed>
         {/* eslint-disable-next-line jsx-a11y/alt-text */}
-        <Image style={s.logo} src={LOGO_PNG} />
+        {m.logo ? <Image style={s.logo} src={m.logo} /> : null}
         <View style={s.titulo}>
           <Text style={s.h1}>{e.titulo}</Text>
-          <Text style={s.sub}>Industrias Reynales · Recepciones de planta · cifras en kg</Text>
+          <Text style={s.sub}>{m.nombre} · Recepciones de planta · cifras en kg</Text>
         </View>
       </View>
       <Text style={s.filtros}>{e.filtros} · Emitido {e.emitido} por {e.autor}</Text>
@@ -111,7 +111,8 @@ function Rubros({ t }: { t: Totales }) {
 
 /** Resumen de recepciones (pantalla Resumen). */
 export async function pdfResumenRecepciones(e: Encabezado, filas: Recepcion[], metas: MetasRecepcion): Promise<Buffer> {
-  const soya = filas.filter((r) => r.tipo === 'soya');
+  const m = await marcaPdf();
+  const soya = filas.filter((r) => esMateriaPrima(r.tipo));
   const t = totales(soya);
   const ad = resumenAditivos(filas);
   const todo = totales(filas);
@@ -119,7 +120,7 @@ export async function pdfResumenRecepciones(e: Encabezado, filas: Recepcion[], m
   return renderToBuffer(
     <Document title={e.titulo} author={e.autor} creator="Panel Reynales" producer="Panel Reynales" language="es">
       <Page size="LETTER" style={s.pagina}>
-        <Cabeza e={e} />
+        <Cabeza e={e} m={m} />
         <View style={s.cifras}>
           <View style={s.cifra}><Text style={s.cifraRotulo}>SOYA · NETO FÍSICO</Text><Text style={s.cifraValor}>{toneladas(t.netoKg)} t</Text><Text style={s.cifraPie}>{t.recibidos} camiones recibidos</Text></View>
           <View style={s.cifra}><Text style={s.cifraRotulo}>PESO LÍQUIDO</Text><Text style={s.cifraValor}>{toneladas(t.liquidoKg)} t</Text><Text style={s.cifraPie}>Descuento {kgEntero(t.descuentoKg)} kg</Text></View>
@@ -152,12 +153,13 @@ export async function pdfResumenRecepciones(e: Encabezado, filas: Recepcion[], m
 
 /** Ranking de proveedores (pantalla Proveedores, varios proveedores). */
 export async function pdfRankingProveedores(e: Encabezado, base: Recepcion[]): Promise<Buffer> {
+  const m = await marcaPdf();
   const ranking = porGrupo(base, 'proveedor');
   const t = totales(base);
   return renderToBuffer(
     <Document title={e.titulo} author={e.autor} creator="Panel Reynales" producer="Panel Reynales" language="es">
       <Page size="LETTER" style={s.pagina}>
-        <Cabeza e={e} />
+        <Cabeza e={e} m={m} />
         <Tabla cols={[{ t: '#', w: 18 }, { t: 'Proveedor' }, { t: 'Cam.', w: 28, der: true }, { t: 'Neto t', w: 44, der: true }, { t: 'Líquido t', w: 46, der: true }, { t: 'Grado', w: 34, der: true }, { t: 'Con castigo', w: 54, der: true }, { t: 'Rubro que más castiga', w: 92 }, { t: 'Rech.', w: 28, der: true }]}
           filas={ranking.map((g, i) => {
             const rp = rubroPrincipal(g);
@@ -174,12 +176,13 @@ export async function pdfRankingProveedores(e: Encabezado, base: Recepcion[]): P
 
 /** «Resumen del proveedor» (un solo proveedor), para entregarle con firmas. */
 export async function pdfResumenProveedor(e: Encabezado, p: { nombre: string; codigo: string | null; zona: string | null } | undefined, base: Recepcion[], tablas: { producto: string; castigos: CastigoRubro[] }[]): Promise<Buffer> {
+  const m = await marcaPdf();
   const t = totales(base);
   const filas = [...base].filter((r) => r.estado !== 'en_planta' && !r.anulada_en);
   return renderToBuffer(
     <Document title={e.titulo} author={e.autor} creator="Panel Reynales" producer="Panel Reynales" language="es">
       <Page size="LETTER" style={s.pagina}>
-        <Cabeza e={e} />
+        <Cabeza e={e} m={m} />
         <View style={s.caja} wrap={false}>
           <View>
             <Text style={s.cajaNombre}>{p?.nombre ?? 'Proveedor'}</Text>
@@ -192,7 +195,7 @@ export async function pdfResumenProveedor(e: Encabezado, p: { nombre: string; co
           <View style={s.cajaDato}><Text style={s.cifraRotulo}>GRADO</Text><Text style={s.fuerte}>{grado(t.grado)}</Text></View>
         </View>
         <Tabla cols={[{ t: 'Fecha', w: 52 }, { t: 'Placa · guía', w: 78 }, { t: 'Producto' }, { t: 'Neto kg', w: 50, der: true }, { t: 'Hum %', w: 32, der: true }, { t: 'Imp %', w: 32, der: true }, { t: 'Grado', w: 34, der: true }, { t: 'Líquido kg', w: 50, der: true }, { t: 'Observación', w: 80 }]}
-          filas={filas.map((r) => [fechaCorta(r.fecha), `${r.placa}${r.guia ? ` · ${r.guia}` : ''}`, r.producto?.nombre ?? '—',
+          filas={filas.map((r) => [fechaCorta(r.fecha), `${placaTexto(r.placa)}${r.guia ? ` · ${r.guia}` : ''}`, r.producto?.nombre ?? '—',
             recibida(r) ? kgEntero(Number(r.neto_kg)) : '0', dec1(Number(r.humedad_pct)), r.impurezas_pct == null ? '—' : dec1(Number(r.impurezas_pct)),
             grado(gradoFila(r)), recibida(r) ? kgEntero(liquidoDe(r)) : '0',
             r.estado === 'rechazada' ? 'Rechazado' : r.decision === 'condicion' ? `Con condición${r.decision_motivo ? `: ${r.decision_motivo}` : ''}` : ''])}
@@ -215,7 +218,7 @@ export async function pdfResumenProveedor(e: Encabezado, p: { nombre: string; co
           </View>
         </View>
         <View style={s.firmas} wrap={false}>
-          <View style={s.firma}><Text style={s.fuerte}>Recepción de planta</Text><Text style={s.firmaCargo}>Industrias Reynales</Text></View>
+          <View style={s.firma}><Text style={s.fuerte}>Recepción de planta</Text><Text style={s.firmaCargo}>{m.nombre}</Text></View>
           <View style={s.firma}><Text style={s.fuerte}>Proveedor (conformidad)</Text><Text style={s.firmaCargo}>{p?.nombre ?? ''}</Text></View>
         </View>
         <Text style={s.nota}>Documento informativo en kg; no es una liquidación de pago.</Text>
@@ -235,14 +238,15 @@ export const respuestaPdf = (pdf: Buffer, nombre: string, descargar: boolean) =>
 
 /** Calidad y castigos (soya). */
 export async function pdfCalidad(e: Encabezado, filas: Recepcion[]): Promise<Buffer> {
-  const soya = filas.filter((r) => r.tipo === 'soya') as RecepcionReporte[];
+  const m = await marcaPdf();
+  const soya = filas.filter((r) => esMateriaPrima(r.tipo)) as RecepcionReporte[];
   const t = totales(soya);
   const hum = humedadPorTramo(soya);
   const cr = condicionesYRechazos(soya);
   return renderToBuffer(
     <Document title={e.titulo} author={e.autor} creator="Panel Reynales" producer="Panel Reynales" language="es">
       <Page size="LETTER" style={s.pagina}>
-        <Cabeza e={e} />
+        <Cabeza e={e} m={m} />
         <View style={s.dosCol}>
           <View style={s.col}>
             <Text style={s.h2}>Kilos descontados por rubro</Text>
@@ -268,15 +272,16 @@ export async function pdfCalidad(e: Encabezado, filas: Recepcion[]): Promise<Buf
 
 /** Tiempos y control (soya y aditivos). */
 export async function pdfTiempos(e: Encabezado, filas: Recepcion[], metas: MetasRecepcion): Promise<Buffer> {
+  const m = await marcaPdf();
   const t = tiempos(filas);
   const eventos = registroControl(filas as RecepcionReporte[]);
   return renderToBuffer(
     <Document title={e.titulo} author={e.autor} creator="Panel Reynales" producer="Panel Reynales" language="es">
       <Page size="LETTER" style={s.pagina}>
-        <Cabeza e={e} />
+        <Cabeza e={e} m={m} />
         <View style={s.cifras}>
           <View style={s.cifra}><Text style={s.cifraRotulo}>TIEMPO EN PLANTA · MEDIANA</Text><Text style={[s.cifraValor, t.mediana != null && t.mediana > metas.planta_min ? s.rojo : {}]}>{textoMinutos(t.mediana)}</Text><Text style={s.cifraPie}>Meta máx. {metas.planta_min} min · {t.medidos} camiones</Text></View>
-          <View style={s.cifra}><Text style={s.cifraRotulo}>MÁS DE 2 HORAS</Text><Text style={s.cifraValor}>{t.largas}</Text><Text style={s.cifraPie}>{t.peor ? `Peor: ${textoMinutos(t.peor.m)}, ${t.peor.r.placa}` : 'Ninguno'}</Text></View>
+          <View style={s.cifra}><Text style={s.cifraRotulo}>MÁS DE 2 HORAS</Text><Text style={s.cifraValor}>{t.largas}</Text><Text style={s.cifraPie}>{t.peor ? `Peor: ${textoMinutos(t.peor.m)}, ${placaTexto(t.peor.r.placa)}` : 'Ninguno'}</Text></View>
           <View style={s.cifra}><Text style={s.cifraRotulo}>ALERTAS DE TARA</Text><Text style={s.cifraValor}>{t.alertas}</Text><Text style={s.cifraPie}>Confirmadas al salir</Text></View>
           <View style={s.cifra}><Text style={s.cifraRotulo}>ANULADAS</Text><Text style={[s.cifraValor, t.anuladas ? s.rojo : {}]}>{t.anuladas}</Text><Text style={s.cifraPie}>Con motivo y responsable</Text></View>
         </View>
@@ -286,7 +291,7 @@ export async function pdfTiempos(e: Encabezado, filas: Recepcion[], metas: Metas
         {!eventos.length && <Text style={s.nota}>Sin anulaciones, alertas de tara ni esperas largas en el período.</Text>}
         <Text style={s.h2}>Tiempo de cada camión</Text>
         <Tabla cols={[{ t: 'Entrada', w: 56 }, { t: 'Placa', w: 56 }, { t: 'Proveedor · producto' }, { t: 'En planta', w: 60, der: true }, { t: 'Estado', w: 70 }]}
-          filas={filas.filter((r) => r.entrada_en).map((r) => [fechaCorta(r.entrada_en!), r.placa, `${r.proveedor?.nombre ?? '—'} · ${r.producto?.nombre ?? '—'}`, textoMinutos(minutosEnPlanta(r)), textoDecision(r).texto])} />
+          filas={filas.filter((r) => r.entrada_en && r.pesaje !== 'plataforma').map((r) => [fechaCorta(r.entrada_en!), placaTexto(r.placa), `${r.proveedor?.nombre ?? '—'} · ${r.producto?.nombre ?? '—'}`, textoMinutos(minutosEnPlanta(r)), textoDecision(r).texto])} />
         <Pie e={e} />
       </Page>
     </Document>,

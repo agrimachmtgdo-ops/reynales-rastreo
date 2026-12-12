@@ -197,6 +197,12 @@ export default function FormularioNuevaMision({
         <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>
       )}
       {envio}
+      {pais && !['BO', 'PE', 'CL'].includes(pais) && (
+        <p className="tarjeta-aviso alerta" role="status">
+          El destino está en {nombrePais(pais)}. Los camiones suelen entregar en el puerto o la frontera (ej. Arica).
+          ¿Seguro que el camión llega hasta aquí? Si no, elija como destino el puerto o la frontera de entrega.
+        </p>
+      )}
 
       <fieldset className="seccion-pedido">
         <CabezaSeccion numero={2} titulo="Documentos" detalle="Números y archivos de la factura, la guía y la DEX. Puede completarlos más tarde."

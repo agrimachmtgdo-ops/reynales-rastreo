@@ -5,7 +5,9 @@ import { usePathname } from 'next/navigation';
 import { crearClienteNavegador } from '@/lib/supabase/client';
 import { sonar } from './AvisosWhatsApp';
 
-type Aviso = { id: string; nivel: 'urgente' | 'decidir' | 'escalada'; titulo: string; detalle: string | null };
+type Aviso = { id: string; tipo: string; nivel: 'urgente' | 'decidir' | 'escalada'; titulo: string; detalle: string | null };
+/** Bandeja v3: los chats por responder viven en la bandeja de WhatsApp; esta barra no los mezcla. */
+const TIPOS_CHAT = ['whatsapp_escalada', 'whatsapp_urgente'];
 const CLAVE = 'alarmas-avisadas';
 const CLAVE_RESUMEN = 'alarmas-resumen-avisado';
 type Campana = { suena: boolean; fuera_oficina: boolean; silencio?: boolean; resumen: string | null };
@@ -49,9 +51,10 @@ export default function AvisosAlarmas() {
     const [{ data, error }, { data: c }] = await Promise.all([
       supabase
         .from('alarmas')
-        .select('id, nivel, titulo, detalle')
+        .select('id, tipo, nivel, titulo, detalle')
         .eq('estado', 'abierta')
         .in('nivel', ['urgente', 'decidir', 'escalada'])
+        .not('tipo', 'in', `(${TIPOS_CHAT.join(',')})`)
         .order('desde')
         .limit(100),
       supabase.rpc('alarmas_campana'),
@@ -95,22 +98,19 @@ export default function AvisosAlarmas() {
   if (avisos.length === 0 || ruta.startsWith('/pendientes')) return null;
   const urgentes = avisos.filter((a) => a.nivel === 'urgente');
   const primera = urgentes[0] ?? avisos[0]!;
+  const resto = avisos.length - 1;
+  // Revisión 12-dic-2026: botón compacto en la cabecera (antes, una franja en cada página). El detalle va en el nombre accesible.
   return (
-    <div className={`alr-campana${urgentes.length ? ' urgente' : ''}`} role="status">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" />
-      </svg>
-      <span className="alr-campana-numero" aria-hidden="true">{avisos.length}</span>
-      <span className="alr-campana-texto">
-        <strong>{avisos.length === 1 ? '1 pendiente espera su intervención' : `${avisos.length} pendientes esperan su intervención`}</strong>
-        {' · '}{urgentes.length ? `Urgente: ${primera.titulo}` : primera.titulo}
-      </span>
-      <Link href="/pendientes">Ver pendientes</Link>
-      {permiso === 'default' && (
-        <button type="button" className="boton-texto" onClick={() => void Notification.requestPermission().then(setPermiso)}>
-          Activar avisos del navegador
+    <>
+      <Link className={`aviso-chip${urgentes.length ? ' urgente' : ''}`} href="/pendientes"
+        aria-label={`Pendientes de gerencia: ${avisos.length}. ${urgentes.length ? 'Urgente: ' : ''}${primera.titulo}${resto > 0 ? `, y ${resto} más` : ''}.`}>
+        Pendientes <span className="aviso-chip-n">{avisos.length}</span>{urgentes.length > 0 && <span className="aviso-chip-nota">urgente</span>}
+      </Link>
+      {permiso === 'default' && !ruta.startsWith('/comercial/whatsapp') && (
+        <button type="button" className="aviso-chip aviso-chip-texto" onClick={() => void Notification.requestPermission().then(setPermiso)}>
+          Activar avisos
         </button>
       )}
-    </div>
+    </>
   );
 }

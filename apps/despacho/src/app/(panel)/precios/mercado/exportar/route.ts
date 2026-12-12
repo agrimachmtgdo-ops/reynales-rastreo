@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   if (!permisos.vePrecios) return new Response('Solo administración, gerencia y comercial ven el mercado.', { status: 403 });
   const pedidas = Number(new URL(req.url).searchParams.get('semanas'));
   const semanas = SEMANAS_GRAFICO.includes(pedidas as (typeof SEMANAS_GRAFICO)[number]) ? pedidas : 8;
-  const { data, error } = await supabase.rpc('mercado_resumen', { p_semanas: semanas });
+  const { data, error } = await supabase.rpc('mercado_resumen', { p_semanas: semanas, p_todas: true });
   if (error) return new Response(`No se pudo exportar: ${error.message}`, { status: 500 });
   const r = leerResumenMercado(data);
   if (!r) return new Response('Todavía no hay datos de la SUNAT.', { status: 404 });
@@ -44,12 +44,12 @@ export async function GET(req: Request) {
   }
   for (const s of [...r.semanas].sort((a, b) => a.subpartida.localeCompare(b.subpartida) || a.semana.localeCompare(b.semana))) {
     lineas.push(['Semana', nombre.get(s.subpartida) ?? s.subpartida, formatoFecha(s.semana), '', '', num(s.toneladas), num(s.fob_t_mercado), num(s.cif_t_mercado), '', '',
-      s.toneladas_propias ? `Reynales ${num(s.toneladas_propias)} t aparte` : '']);
+      s.toneladas_propias ? `Propias ${num(s.toneladas_propias)} t aparte` : '']);
   }
   for (const sp of r.subpartidas) {
     for (const m of filasMarcas(r, sp.subpartida)) {
       lineas.push(['Marca (ventana)', sp.nombre, m.marca, m.incoterm, m.lugar, num(m.toneladas), '', '', num(m.precio_t), formatoFecha(m.ultima_fecha),
-        [m.propia && 'Reynales', m.otroDestino && 'Otro destino', m.excluida && (TEXTO_EXCLUSION[m.excluida] ?? m.excluida), m.vigilar && 'Vigilar']
+        [m.propia && 'Propia', m.otroDestino && 'Otro destino', m.excluida && (TEXTO_EXCLUSION[m.excluida] ?? m.excluida), m.vigilar && 'Vigilar']
           .filter(Boolean).join(', ')]);
     }
   }

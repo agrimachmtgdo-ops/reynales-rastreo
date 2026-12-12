@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  agruparDestinos, agruparPorProducto, calibreDe, coincideLote, haceTexto, resumenMovimientos, textoMovimiento, textoOrigen, textoSubtotal,
+  agruparDestinos, agruparPorProducto, calibreDe, coincideLote, haceTexto, resumenMovimientos, textoCargaNeta, textoMovimiento, textoOrigen, textoSubtotal,
   type MovimientoInventario,
 } from '../src/lib/inventarioLotes.ts';
 
@@ -49,6 +49,26 @@ test('último movimiento y ajustes de la semana', () => {
   assert.equal(textoMovimiento(r.ultimo, 'saco_50'), 'Carga −406 sacos · MSN-BQG7YYYN');
   assert.equal(textoMovimiento(m('ajuste', -12550, 'x', { motivo_tipo: 'conteo' }), 'saco_50', {}, [{ id: 'conteo', nombre: 'Conteo físico' }]), 'Ajuste conteo físico −251 sacos');
   assert.equal(textoMovimiento(m('produccion', 2850, 'x'), 'saco_50'), 'Envasado +57 sacos');
+});
+
+test('carga neta: lo cargado menos lo bajado del camión en la misma misión', () => {
+  const ahora = Date.parse('2026-12-10T22:00:00Z');
+  const mis = (codigo: string) => ({ mision: { codigo } });
+  const m = (tipo: string, kg: number, creado_en: string, codigo: string | null): MovimientoInventario =>
+    ({ lote_id: 'a', tipo, motivo_tipo: null, unidades: kg / 50, kg, creado_en, asignacion: codigo ? mis(codigo) : null });
+  const r = resumenMovimientos([
+    m('produccion', 21900, '2026-12-09T20:00:00Z', null),
+    m('carga', -8700, '2026-12-10T15:00:00Z', 'MSN-UXWU3R6E'),
+    m('carga', -100, '2026-12-10T16:00:00Z', 'MSN-UXWU3R6E'),
+    m('devolucion', 100, '2026-12-10T16:01:00Z', 'MSN-UXWU3R6E'),
+    m('carga', -5000, '2026-12-09T22:00:00Z', 'MSN-OTRA'),
+  ], ahora).get('a')!;
+  assert.deepEqual(r.neta, { mision: 'MSN-UXWU3R6E', kg: -8700, unidades: -174, devoluciones: 1 });
+  assert.equal(textoCargaNeta(r.neta!, 'saco_50'), 'Carga neta −174 sacos · MSN-UXWU3R6E');
+  const anulada = resumenMovimientos([m('carga', -100, '2026-12-10T16:00:00Z', 'MSN-X'), m('devolucion', 100, '2026-12-10T16:01:00Z', 'MSN-X')], ahora).get('a')!;
+  assert.equal(textoCargaNeta(anulada.neta!, 'saco_50'), 'Carga anulada (bajada del camión) · MSN-X');
+  const sinDevolucion = resumenMovimientos([m('carga', -100, '2026-12-10T16:00:00Z', 'MSN-X')], ahora).get('a')!;
+  assert.equal(sinDevolucion.neta, null);
 });
 
 test('búsqueda por número o por las cargas encontradas', () => {

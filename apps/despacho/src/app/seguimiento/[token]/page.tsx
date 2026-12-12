@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
+import { ErrorConsulta } from '@/lib/errores';
 import { ETIQUETA_ETAPA, nombreZonaHoraria, type Etapa } from '@reynales/shared';
 import DocumentosCliente from '@/componentes/DocumentosCliente';
 import MapaSeguimiento from '@/componentes/MapaSeguimiento';
@@ -7,15 +8,21 @@ import RefrescoPeriodico from '@/componentes/RefrescoPeriodico';
 import EtapasCliente, { fechaHoraCorta } from '@/componentes/EtapasCliente';
 import IconoSeguimiento from '@/componentes/IconoSeguimiento';
 import { avancePedido, type EnvioAvance } from '@/lib/pedidos';
-import { enlaceWhatsApp, ETA_FIJA, FACTOR_CARRETERA, fronteraPendiente, haceCuanto, rangoEta, type ParametrosEta } from '@/lib/tipos';
+import { enlaceWhatsApp, haceCuanto } from '@/lib/tipos';
+import { ETA_FIJA, FACTOR_CARRETERA, fronteraPendiente, rangoEta, type ParametrosEta } from '@reynales/shared';
+import { LogoEmpresa, NombreEmpresa } from '@/componentes/EmpresaContexto';
+import { empresaPublica } from '@/lib/empresa';
+import { tituloPagina } from '@/lib/empresaDatos';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Seguimiento de su carga · Industrias Reynales',
-  robots: { index: false, follow: false },
-  referrer: 'strict-origin-when-cross-origin',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: tituloPagina(await empresaPublica(), 'Seguimiento de su carga'),
+    robots: { index: false, follow: false },
+    referrer: 'strict-origin-when-cross-origin',
+  };
+}
 
 interface CamionPublico {
   nombre: string;
@@ -113,7 +120,9 @@ async function consultar(token: string): Promise<{ s: Seguimiento; pedido: Pedid
     supabase.rpc('seguimiento_documentos_resumen', { p_token: token }),
     supabase.rpc('seguimiento_eta_publico', { p_token: token }),
   ]);
-  if (error || !data) return null;
+  // Un fallo de la consulta (corte, servidor) no es «enlace vencido»: se muestra la pantalla de error con «Reintentar».
+  if (error) throw new ErrorConsulta('el seguimiento', error);
+  if (!data) return null;
   return {
     s: data as Seguimiento,
     pedido: ped.error ? null : ((ped.data as PedidoPublico | null) ?? null),
@@ -171,8 +180,7 @@ function Encabezado({ whatsapp, actualizado }: { whatsapp?: string | null; actua
     <header className="cabecera-sgc">
       <div className="cabecera-sgc-interior">
         <div className="marca-cabecera-sgc">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="Industrias Reynales" />
+          <LogoEmpresa />
           <span className="separador-sgc" aria-hidden="true" />
           <span className="titulo-cabecera-sgc">
             <strong>Seguimiento de envío</strong>
@@ -204,8 +212,8 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
           <section className="tarjeta-sgc">
             <h1>Este enlace ya no está disponible</h1>
             <p className="ayuda">
-              El seguimiento termina 48 horas después de la entrega, o cuando Industrias Reynales anula el enlace.
-              Si necesita información sobre su envío, comuníquese con su contacto en Industrias Reynales.
+              El seguimiento termina 48 horas después de la entrega, o cuando <NombreEmpresa /> anula el enlace.
+              Si necesita información sobre su envío, comuníquese con su contacto en <NombreEmpresa />.
             </p>
           </section>
         </main>
@@ -463,7 +471,7 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
                   </a>
                 </>
               ) : (
-                <p className="ayuda">Comuníquese con su contacto en Industrias Reynales.</p>
+                <p className="ayuda">Comuníquese con su contacto en <NombreEmpresa />.</p>
               )}
             </section>
           </aside>
@@ -471,7 +479,7 @@ export default async function PaginaSeguimiento({ params }: { params: Promise<{ 
 
         <footer className="pie-sgc">
           <span>Todas las horas están en {nombreZona} · Esta página se actualiza sola cada 2 minutos</span>
-          <span>Industrias Reynales</span>
+          <span><NombreEmpresa /></span>
         </footer>
       </main>
 

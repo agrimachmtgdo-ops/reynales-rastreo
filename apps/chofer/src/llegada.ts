@@ -24,8 +24,16 @@ export function estaLlegando(viaje: Viaje | null, etapa: Etapa | null, punto: { 
 /** Texto del aviso «Está llegando». */
 export function textoLlegada(viaje: Viaje) {
   const lugar = viaje.transbordo ? 'el transbordo' : viaje.llegar?.texto ?? viaje.destino;
-  const boton = viaje.transbordo ? '«Entregué en transbordo»' : '«Entregado»';
-  return { titulo: `Está llegando a ${lugar}`, cuerpo: `Al descargar, toque ${boton}.` };
+  return viaje.transbordo
+    ? { titulo: `Está llegando a ${lugar}`, cuerpo: 'Al llegar, toque «Llegué al transbordo». Su viaje se cierra cuando el operador reciba la carga.' }
+    : { titulo: `Está llegando a ${lugar}`, cuerpo: 'Al descargar, toque «Entregado».' };
+}
+
+/** Km en línea recta hasta el destino (o el transbordo); null si no hay coordenadas o ubicación. */
+export function kmAlDestino(viaje: Viaje, punto: { lat: number; lon: number } | null): number | null {
+  const l = viaje.llegar;
+  if (!l || l.lat == null || l.lon == null || !punto) return null;
+  return distanciaM(punto, { lat: l.lat, lon: l.lon }) / 1000;
 }
 
 /**
