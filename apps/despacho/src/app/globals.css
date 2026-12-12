@@ -2294,6 +2294,21 @@ td.acciones-tarifa { text-align: right; min-width: 90px; }
 .boton-cuenta:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
 .hoja-mas-fondo { display: none; }
 
+/* Menú N2/N3: grupos plegables, etiqueta «nuevo». */
+.enlaces-grupo { display: flex; flex-direction: column; gap: 2px; }
+.boton-grupo {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; margin: 0; padding: 0 10px; border: 0; border-radius: 6px;
+  background: none; font: inherit; font-size: 12px; font-weight: 600; color: var(--gris); text-align: left; cursor: pointer;
+}
+.boton-grupo > span:first-child { flex: 1; }
+.boton-grupo:hover:not(:disabled) { background: #f6efe3; color: var(--cafe); }
+.boton-grupo:disabled { cursor: default; }
+.boton-grupo:focus-visible { outline: 3px solid var(--foco); outline-offset: 1px; }
+.cuenta-grupo { font-weight: 500; color: #8a7663; }
+.flecha-grupo { flex: none; color: #8a7663; }
+.boton-grupo:disabled .flecha-grupo { opacity: .45; }
+.etiqueta-nuevo { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: #fcf1d3; color: var(--cafe); font-size: 11px; font-weight: 700; line-height: 1.5; }
+
 @media (max-width: 900px) {
   .encabezado-movil { gap: 10px; }
   .encabezado-movil img { flex: none; }

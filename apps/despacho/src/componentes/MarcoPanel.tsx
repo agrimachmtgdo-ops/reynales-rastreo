@@ -39,7 +39,6 @@ export default function MarcoPanel({ nombre, permisos, arriba, children }: {
       {salir}
     </div>
   );
-  const menu = { esAdmin: permisos.esAdmin, vePrecios: permisos.vePrecios, soloPlanta: permisos.soloPlanta, veBalance: permisos.veBalance, vePendientes: permisos.vePendientes, veCobranzas: permisos.veCobranzas };
 
   return (
     <div className="panel-con-menu">
@@ -48,20 +47,20 @@ export default function MarcoPanel({ nombre, permisos, arriba, children }: {
       <aside className="barra-lateral">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="logo-lateral" src="/logo.png" alt="Industrias Reynales" />
-        <Navegacion {...menu} />
+        <Navegacion permisos={permisos} />
         <div className="pie-lateral">
           <InstalarApp />
           {cuenta}
         </div>
       </aside>
-      <EncabezadoMovil {...menu} iniciales={iniciales(nombre)} />
+      <EncabezadoMovil permisos={permisos} iniciales={iniciales(nombre)} />
       <div className="panel-cuerpo">
         <main className="contenido" id="contenido" tabIndex={-1}>
           {arriba}
           {children}
         </main>
       </div>
-      <BarraInferior {...menu}>
+      <BarraInferior permisos={permisos}>
         <div className="hoja-mas-cuenta">
           <InstalarApp />
           {cuenta}
