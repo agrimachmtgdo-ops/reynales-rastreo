@@ -94,6 +94,8 @@ export interface Cotizacion {
   embarques_parciales?: boolean | null;
   embarques_parciales_detalle?: string | null;
   /** I4 · «INCOTERM|lugar_carga_id» para el que se decidió mantener una regla marítima con carga en el interior. */
+  /** O4 · Frontera de salida de Bolivia (opcional). */
+  frontera_salida_id?: string | null;
   regla_mantenida_para?: string | null;
   regla_mantenida_por?: string | null;
   regla_mantenida_en?: string | null;

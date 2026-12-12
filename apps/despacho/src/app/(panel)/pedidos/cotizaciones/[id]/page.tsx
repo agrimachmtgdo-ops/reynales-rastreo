@@ -13,7 +13,7 @@ import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { tipoCambioParaEmitir } from '@/lib/cotizacionesServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { nombresComerciales } from '@/lib/pedidosServidor';
+import { nombreUbicacion, nombresComerciales } from '@/lib/pedidosServidor';
 import { formatoHora } from '@/lib/tipos';
 import { formatoFecha, formatoToneladas } from '@/lib/pedidos';
 import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, textoPago, TIPO_PROFORMA_EMITIDA, TIPOS_DOCUMENTO_COMERCIAL, type DocumentoComercial } from '@/lib/comercial';
@@ -90,6 +90,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const hoy = hoyLaPaz();
   const e = estadoVisible(c, hoy);
   const pago = textoPago(c);
+  // O4 · Frontera de salida (se lee aparte: sin la migración la ficha sigue igual).
+  const frontera = await nombreUbicacion(supabase, c.frontera_salida_id);
   const codigo = codigoCotizacion(c, false);
   const vigentes = ((docs ?? []) as DocumentoComercial[]).filter((d) => !d.anulado_en);
   // W4a · la copia fija del PDF va en su propia tarjeta; la lista de documentos queda para lo que se sube a mano.
@@ -319,6 +321,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
             </div>
             <dl className="lista-datos datos-comercial">
               <div><dt>Entrega</dt><dd>{c.incoterm} {c.lugar?.nombre} · {c.despacho_desde ? `${formatoFecha(c.despacho_desde)} al ` : 'hasta el '}{formatoFecha(c.despacho_hasta)}</dd></div>
+              {frontera && <div><dt>Frontera de salida</dt><dd>{frontera}</dd></div>}
               <div><dt>Medio de pago</dt><dd>{nombreMedio(c.medio_pago)}</dd></div>
               <div><dt>Seguro</dt><dd>{nombreSeguro(c.seguro)}</dd></div>
               <div><dt>Recargo por retraso</dt><dd>{c.recargo_pct_semana != null ? `${Number(c.recargo_pct_semana).toLocaleString('es-BO')} % por semana, tope ${Number(c.recargo_tope_pct ?? 0).toLocaleString('es-BO')} %` : '—'}</dd></div>

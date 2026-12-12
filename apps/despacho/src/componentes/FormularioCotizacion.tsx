@@ -34,7 +34,7 @@ const kgEnvase = (envase: string | null | undefined) => {
   return m ? Number(m[1]!.replace(',', '.')) : null;
 };
 
-type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'lugar_carga_id' | 'embarques_parciales' | 'embarques_parciales_detalle' | 'despacho_desde'
+type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'frontera_salida_id' | 'lugar_carga_id' | 'embarques_parciales' | 'embarques_parciales_detalle' | 'despacho_desde'
   | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'medio_pago' | 'seguro'
   | 'recargo_pct_semana' | 'recargo_tope_pct' | 'validez_dias' | 'proximo_seguimiento' | 'nota_interna';
 
@@ -56,13 +56,15 @@ const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, producto_id: '',
  */
 export default function FormularioCotizacion({
   id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, conversacion = null,
-  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null, cargaInicial = null, parcialesInicial = null, reglaMantenidaPara = null, reglaMantenidaPor = null,
+  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null, fronteraInicial = null, cargaInicial = null, parcialesInicial = null, reglaMantenidaPara = null, reglaMantenidaPor = null,
 }: {
   id: string | null;
   /** Corrección 3: lugar que pidió el cliente y la decisión «Mantener» ya guardada. */
   lugarPedidoInicial?: string | null;
   /** I1 · puerto de embarque ya guardado (FAS, FOB, CFR y CIF). */
   puertoInicial?: string | null;
+  /** O4 · Frontera de salida de Bolivia (opcional). */
+  fronteraInicial?: string | null;
   /** I6 · lugar de carga ya guardado. */
   cargaInicial?: string | null;
   /** I7 · embarques parciales ya guardados. */
@@ -97,6 +99,7 @@ export default function FormularioCotizacion({
     // I6 · En EXW y FCA el lugar sigue a la planta de carga elegida (ya no se propone una planta fija).
     lugar_id: inicial?.lugar_id ?? '',
     puerto_embarque_id: puertoInicial ?? '',
+    frontera_salida_id: fronteraInicial ?? '',
     lugar_carga_id: cargaInicial ?? '',
     embarques_parciales: parcialesInicial?.permitidos ? 'si' : 'no',
     embarques_parciales_detalle: parcialesInicial?.detalle ?? '',
@@ -154,6 +157,7 @@ export default function FormularioCotizacion({
     lugar_id: EN_PLANTA.includes(x.incoterm) && esPlanta(v) && (!x.lugar_id || x.lugar_id === x.lugar_carga_id) ? v : x.lugar_id,
   }));
   const plantas = lugares.filter((l) => l.tipo === 'fabrica');
+  const fronteras = lugares.filter((l) => l.tipo === 'frontera');
   const otrosOrigenes = lugares.filter((l) => l.tipo !== 'fabrica' && (l.pais ?? '').toUpperCase() === 'BO');
   const lugar = lugares.find((l) => l.id === d.lugar_id);
   const maritima = esReglaMaritima(d.incoterm);
@@ -273,7 +277,8 @@ export default function FormularioCotizacion({
         { pedido: lugarPedido.trim() || null, mantener: mantenido },
         { mantener: reglaMantenida },
         { puerto_embarque_id: maritima ? d.puerto_embarque_id || null : null, lugar_carga_id: d.lugar_carga_id,
-          embarques_parciales: d.embarques_parciales === 'si', embarques_parciales_detalle: d.embarques_parciales_detalle.trim() || null });
+          embarques_parciales: d.embarques_parciales === 'si', embarques_parciales_detalle: d.embarques_parciales_detalle.trim() || null },
+        { frontera_salida_id: d.frontera_salida_id || null });
       if (r.ok) router.push(`/pedidos/cotizaciones/${r.id}`);
       else {
         setMensaje(r.mensaje);
@@ -360,6 +365,15 @@ export default function FormularioCotizacion({
                   {lugares.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
                 </select>
                 {aviso('puerto_embarque_id') ?? <span className="ayuda-campo">Donde la mercadería sube al buque. Si no está, créelo en Catálogos → Ubicaciones.</span>}
+              </label>
+            )}
+            {fronteras.length > 0 && (
+              <label>Frontera de salida
+                <select {...p('frontera_salida_id')} onChange={(e) => cambiar('frontera_salida_id', e.target.value)}>
+                  <option value="">Sin indicar</option>
+                  {fronteras.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
+                </select>
+                <span className="ayuda-campo">Opcional · por dónde sale de Bolivia; pasa al pedido</span>
               </label>
             )}
             <label>Despacho desde
