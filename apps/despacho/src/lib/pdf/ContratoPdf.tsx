@@ -200,7 +200,8 @@ function HojaConstancia({ d, m }: { d: DatosPdfContrato; m: MarcaPdf }) {
 }
 
 export async function pdfContrato(d: DatosPdfContrato): Promise<Buffer> {
-  const m = await marcaPdf();
+  // Documento con huella que se guarda o se envía al cliente: sin los datos reales de la empresa no se arma.
+  const m = await marcaPdf({ copiaFija: true });
   return renderToBuffer(
     <Document title={`Contrato ${d.contrato.numero} · ${d.contrato.contenido.partes.comprador}`} author={d.contrato.contenido.partes.vendedor}
       creator="Panel Reynales" producer="Panel Reynales" language="es">

@@ -8,6 +8,7 @@ import {
   nombreProducto, type Comprador, type ListaCompradores, type Oportunidad, type ProductoVigilado,
 } from '@/lib/compradores';
 import SelectorProductoMercado from '@/componentes/SelectorProductoMercado';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 import { crearProspectoComprador, crearTareaOportunidad, descartarOportunidad } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -67,7 +68,7 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
       <nav className="segmento-estado" aria-label="Aduanas">
         {ADUANAS.map((a) => <Link key={a} href={enlace({ ad: a === 'desaguadero' ? null : a })} className={f.aduanas === a ? 'activo' : ''}>{TEXTO_ADUANAS[a]}</Link>)}
       </nav>
-      <nav className="segmento-estado" aria-label="Relación con Reynales">
+      <nav className="segmento-estado" aria-label="Relación con nuestra empresa">
         {RELACIONES.map((r) => <Link key={r} href={enlace({ rel: r === 'todos' ? null : r })} className={f.relacion === r ? 'activo' : ''}>{TEXTO_RELACION[r]}</Link>)}
       </nav>
       <form className="pros-buscar cpr-buscar" action="/comercial/compradores">
@@ -143,7 +144,7 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
       <div className="cpr-tarjetas">
         <div className="cpr-cifra"><span>COMPRADORES</span><strong>{r.compradores}</strong><small>{r.compradores > 10 && r.top10_pct != null ? `10 compran el ${Math.round(r.top10_pct)} % del volumen` : 'en el periodo'}</small></div>
         <div className="cpr-cifra"><span>IMPORTADO EN {textoMeses}</span><strong>{toneladas(r.toneladas)}</strong><small>{r.camiones_mes != null ? `unos ${r.camiones_mes.toLocaleString('es-BO')} camiones de 29 t por mes` : ''}</small></div>
-        <div className="cpr-cifra cpr-cifra-verde"><span>NUESTRA PARTICIPACIÓN</span><strong>{r.propia_pct != null ? `${r.propia_pct.toLocaleString('es-BO', { maximumFractionDigits: 1 })} %` : '—'}</strong><small>{toneladas(r.propia_t)} con marca Reynales · {r.compradores_propia} {r.compradores_propia === 1 ? 'comprador' : 'compradores'}</small></div>
+        <div className="cpr-cifra cpr-cifra-verde"><span>NUESTRA PARTICIPACIÓN</span><strong>{r.propia_pct != null ? `${r.propia_pct.toLocaleString('es-BO', { maximumFractionDigits: 1 })} %` : '—'}</strong><small>{toneladas(r.propia_t)} con marca propia · {r.compradores_propia} {r.compradores_propia === 1 ? 'comprador' : 'compradores'}</small></div>
         <div className="cpr-cifra cpr-cifra-oro"><span>OPORTUNIDADES ABIERTAS</span><strong>{r.oportunidades}</strong><small>{textoOps || 'Ninguna por ahora'}</small></div>
       </div>
 
@@ -193,7 +194,7 @@ export default async function PaginaCompradores({ searchParams }: { searchParams
           <h2>Oportunidades</h2>
           <p className="ayuda">Detectadas al leer la SUNAT cada martes. Cada una puede pasar a tarea comercial o a prospecto.</p>
           {productos.find((p) => p.subpartida === f.sub)?.vendemos === false
-            ? <p className="ayuda">Este producto no lo vende Reynales: se muestra como información de mercado y no genera oportunidades.</p>
+            ? <p className="ayuda">Este producto no lo vende <NombreEmpresa />: se muestra como información de mercado y no genera oportunidades.</p>
             : destacadas.length === 0 && nuevos.length === 0 && <p className="ayuda">No hay oportunidades abiertas.</p>}
           {destacadas.map(tarjetaOportunidad)}
           {nuevos.length > 0 && (f.todos || nuevos.length <= 2 ? nuevos.map(tarjetaOportunidad) : (

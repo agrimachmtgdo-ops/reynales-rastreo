@@ -2,7 +2,7 @@ import * as Location from 'expo-location';
 import { INTERVALOS, MARCA } from '@reynales/shared';
 import { TAREA_UBICACION } from './tareaUbicacion';
 import { activarVigilancia, detenerVigilancia } from './vigilancia';
-import { cargarEmpresa, tituloViaje } from './empresa';
+import { actualizarEmpresaSinEsperar, nombreEmpresaLocal, tituloViaje } from './empresa';
 
 export type ResultadoPermisos = 'ok' | 'sin_permiso' | 'sin_segundo_plano' | 'gps_apagado';
 
@@ -21,7 +21,10 @@ export async function iniciarRastreo(): Promise<ResultadoPermisos> {
   if (permisos !== 'ok') return permisos;
   await activarVigilancia();
   if (await Location.hasStartedLocationUpdatesAsync(TAREA_UBICACION)) return 'ok';
-  const empresa = await cargarEmpresa();
+  // El rastreo no espera a la red: usa el nombre guardado en el teléfono (o el de la instalación)
+  // y lo actualiza aparte para el próximo viaje.
+  const empresa = nombreEmpresaLocal();
+  actualizarEmpresaSinEsperar();
 
   await Location.startLocationUpdatesAsync(TAREA_UBICACION, {
     accuracy: Location.Accuracy.High,

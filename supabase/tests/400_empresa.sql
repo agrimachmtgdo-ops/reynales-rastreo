@@ -18,7 +18,12 @@ end $$;
 create function pg_temp.como(usuario uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', usuario, 'role', 'authenticated')::text, false)
 $$;
-grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text), pg_temp.como(uuid) to authenticated, anon;
+-- Sesión anónima, como la del chofer en Supabase (la claim is_anonymous viene en el JWT).
+create function pg_temp.como_anonimo(usuario uuid) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', usuario, 'role', 'authenticated', 'is_anonymous', true)::text, false)
+$$;
+grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text), pg_temp.como(uuid), pg_temp.como_anonimo(uuid)
+  to authenticated, anon;
 
 insert into auth.users (email) values ('adm400@reynales.test') returning id as adm \gset
 insert into auth.users (email) values ('com400@reynales.test') returning id as com \gset
@@ -26,6 +31,7 @@ insert into auth.users (email, is_anonymous) values (null, true) returning id as
 update public.usuarios set activo = true, perfiles = '{administrador}' where id = :'adm';
 update public.usuarios set activo = true, perfiles = '{comercial}' where id = :'com';
 select coalesce(nullif(btrim(valor ->> 'nit'), ''), '') as nit_inicial from public.configuracion where clave = 'exportador' \gset
+select valor::text as exportador_inicial from public.configuracion where clave = 'exportador' \gset
 
 -- 1 · La fila inicial sale de lo que ya existía (datos del exportador, logo del sitio, colores de la marca).
 select pg_temp.verificar((select count(*) from public.empresa) = 1, 'hay una sola fila de empresa');
@@ -56,6 +62,9 @@ select pg_temp.verificar(not has_function_privilege('anon', 'public.guardar_empr
 select pg_temp.verificar(not has_function_privilege('anon', 'public.empresa_nombre()', 'execute')
                          and not has_function_privilege('anon', 'public.empresa_razon_social()', 'execute'), 'anon no ejecuta las internas');
 select pg_temp.verificar(has_function_privilege('anon', 'public.empresa_publica()', 'execute'), 'anon sí ejecuta empresa_publica');
+select pg_temp.verificar(has_table_privilege('service_role', 'public.empresa', 'select')
+                         and not has_table_privilege('service_role', 'public.empresa', 'update'),
+  'service_role (funciones de Supabase) lee la tabla con permiso explícito y no la cambia');
 select pg_temp.verificar(not has_table_privilege('authenticated', 'public.empresa', 'insert')
                          and not has_table_privilege('authenticated', 'public.empresa', 'update')
                          and not has_table_privilege('authenticated', 'public.empresa', 'delete'), 'nadie escribe directo en la tabla');
@@ -64,7 +73,7 @@ select pg_temp.verificar((select bool_and(p.proconfig is not null and exists (se
                                                            'public.empresa_razon_social()'::regprocedure, 'public.guardar_empresa(jsonb)'::regprocedure)),
   'las funciones nuevas fijan search_path');
 
--- 3 · Con sesión (personal o chofer) se lee; quien no es administrador no guarda.
+-- 3 · El personal con sesión lee; el chofer (sesión anónima) solo usa empresa_publica; quien no es administrador no guarda.
 select pg_temp.como(:'com');
 set role authenticated;
 select pg_temp.verificar((select nombre_corto from public.empresa) = 'Industrias Reynales', 'el personal lee los datos');
@@ -72,9 +81,16 @@ select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"nom
                          = 'Solo el administrador cambia los datos de la empresa.', 'el comercial no guarda');
 select pg_temp.verificar(pg_temp.error_de($$update public.empresa set nombre_corto = 'Otra'$$) is not null, 'ni escribe directo');
 reset role;
-select pg_temp.como(:'chofer');
+select pg_temp.como_anonimo(:'chofer');
 set role authenticated;
-select pg_temp.verificar((select nombre_corto from public.empresa) = 'Industrias Reynales', 'el chofer (sesión anónima) lee el nombre');
+select pg_temp.verificar((select count(*) from public.empresa) = 0, 'el chofer (sesión anónima) no lee la tabla (NIT, teléfono, correo)');
+select pg_temp.verificar(public.empresa_publica() ->> 'nombre_corto' = 'Industrias Reynales', 'el chofer lee el nombre con empresa_publica');
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"nombre_corto": "Otra"}')$$)
+                         = 'Solo el administrador cambia los datos de la empresa.', 'el chofer no guarda');
+reset role;
+select set_config('request.jwt.claims', json_build_object('sub', :'com', 'role', 'authenticated', 'is_anonymous', false)::text, false) \g /dev/null
+set role authenticated;
+select pg_temp.verificar((select count(*) from public.empresa) = 1, 'is_anonymous = false sigue leyendo');
 reset role;
 
 -- 4 · El administrador: validación con mensajes en español.
@@ -89,6 +105,11 @@ select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"sit
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"logo_url": "javascript:alert(1)"}')$$) like 'El logo debe ser%', 'logo con dirección peligrosa');
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"logo_url": "http://otro.com/l.png"}')$$) like 'El logo debe ser%', 'logo sin https');
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"logo_url": "//otro.com/l.png"}')$$) like 'El logo debe ser%', 'logo de otro sitio sin protocolo');
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"logo_url": "https://otro.com/logo-1.png"}')$$) like 'El logo debe ser%',
+  'logo con dirección completa (aunque sea https): solo el nombre del archivo');
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"logo_url": "/otra/cosa.png"}')$$) like 'El logo debe ser%', 'otro archivo del sitio');
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"logo_url": "logo-1.gif"}')$$) like 'El logo debe ser%', 'logo que no es PNG ni JPG');
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"logo_url": "../logo-1.png"}')$$) like 'El logo debe ser%', 'nombre con carpetas');
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"tipo": "fabrica"}')$$) = 'El tipo es «planta» o «comercial».', 'tipo inválido');
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('{"color_primario": "rojo"}')$$) like 'Los colores van como #RRGGBB%', 'color inválido');
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_empresa('[1]')$$) = 'No llegaron los datos de la empresa.', 'datos que no son objeto');
@@ -98,14 +119,31 @@ select pg_temp.verificar((select nombre_corto = 'Industrias Reynales' and coales
 -- 5 · Guarda solo lo que manda; el aviso de WhatsApp fuera de horario toma el nombre nuevo.
 select (public.guardar_empresa('{"razon_social": " Planta Monteagudo S.R.L. ", "nombre_corto": "Planta Monteagudo", "nit": "1234 5678",
                                  "correo": "Ventas@Planta.BO", "sitio_web": "https://planta.bo", "tipo": "comercial",
-                                 "logo_url": "https://ejemplo.supabase.co/storage/v1/object/public/empresa/logo-1.png",
+                                 "logo_url": "logo-1.png", "pais": "",
                                  "color_secundario": ""}') ->> 'nombre_corto') as guardado \gset
 select pg_temp.verificar(:'guardado' = 'Planta Monteagudo', 'devuelve los datos guardados');
 select pg_temp.verificar((select razon_social = 'Planta Monteagudo S.R.L.' and nit = '12345678' and correo = 'ventas@planta.bo'
                                  and tipo = 'comercial' and color_secundario is null and color_primario = '#5A371B'
-                                 and logo_url like 'https://%' and actualizado_por = :'adm'::uuid from public.empresa),
-  'limpia espacios, guarda NIT sin espacios, correo en minúsculas y deja igual lo que no mandó');
+                                 and logo_url = 'logo-1.png' and pais is null and actualizado_por = :'adm'::uuid from public.empresa),
+  'limpia espacios, guarda NIT sin espacios, correo en minúsculas, solo el nombre del logo y deja igual lo que no mandó');
 reset role;
+select pg_temp.verificar((select valor ->> 'razon_social' = 'Planta Monteagudo S.R.L.' and valor ->> 'nit' = '12345678'
+                                 and valor ->> 'correo' = 'ventas@planta.bo' and valor ->> 'pais' = ''
+                                 and valor ->> 'direccion' = coalesce((select direccion from public.empresa), '')
+                            from public.configuracion where clave = 'exportador'),
+  'la razón social, el NIT, el correo y los demás datos compartidos se copian al exportador (proformas y contratos nuevos)');
+select pg_temp.verificar((select valor - array['razon_social', 'nit', 'direccion', 'ciudad', 'pais', 'telefono', 'correo']
+                            from public.configuracion where clave = 'exportador')
+                         = (:'exportador_inicial'::jsonb - array['razon_social', 'nit', 'direccion', 'ciudad', 'pais', 'telefono', 'correo']),
+  'los datos propios del exportador (banco, firmante, lugar de emisión…) no se tocan');
+select pg_temp.verificar(position('for update' in pg_get_functiondef('public.guardar_empresa(jsonb)'::regprocedure)) > 0,
+  'guardar_empresa bloquea la fila mientras guarda (select … for update)');
+select pg_temp.como(:'adm');
+set role authenticated;
+select (public.guardar_empresa('{"sitio_web": "https://planta.bo/inicio"}') ->> 'sitio_web') as sitio \gset
+reset role;
+select pg_temp.verificar((select valor ->> 'razon_social' from public.configuracion where clave = 'exportador') = 'Planta Monteagudo S.R.L.'
+                         and :'sitio' = 'https://planta.bo/inicio', 'guardar otro dato (sitio web) no cambia al exportador');
 select pg_temp.verificar(public.wa_fuera_horario_texto(null) like 'Gracias por escribir a Planta Monteagudo. %', 'el aviso fuera de horario usa el nombre nuevo');
 select pg_temp.verificar((select valor #>> '{}' from public.configuracion where clave = 'whatsapp_fuera_horario') like 'Gracias por escribir a Planta Monteagudo. %',
   'y el texto guardado para el envío automático se actualizó');
@@ -118,11 +156,27 @@ select pg_temp.verificar((select public from storage.buckets where id = 'empresa
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de($$insert into storage.objects (bucket_id, name) values ('empresa', 'logo-400.png')$$) is null, 'el administrador sube el logo');
 select pg_temp.verificar(pg_temp.error_de($$insert into storage.objects (bucket_id, name) values ('empresa', 'otra/cosa.pdf')$$) is not null, 'solo archivos logo-….png o .jpg');
+select pg_temp.verificar(pg_temp.error_de($$update storage.objects set name = 'otra/cosa.pdf' where bucket_id = 'empresa' and name = 'logo-400.png'$$) is not null,
+  'el administrador tampoco renombra el logo a otro nombre (la regla de cambiar limita el nombre como la de subir)');
+select pg_temp.verificar(pg_temp.error_de($$update storage.objects set name = 'logo-400b.png' where bucket_id = 'empresa' and name = 'logo-400.png'$$) is null,
+  'el administrador sí lo cambia por otro logo-….png');
+update storage.objects set name = 'logo-400.png' where bucket_id = 'empresa' and name = 'logo-400b.png';
 reset role;
 select pg_temp.como(:'com');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de($$insert into storage.objects (bucket_id, name) values ('empresa', 'logo-401.png')$$) is not null, 'el comercial no sube logos');
+update storage.objects set name = 'logo-401.png' where bucket_id = 'empresa' and name = 'logo-400.png';
+delete from storage.objects where bucket_id = 'empresa' and name = 'logo-400.png';
 reset role;
+select pg_temp.verificar((select count(*) from storage.objects where bucket_id = 'empresa' and name = 'logo-400.png') = 1
+                         and not exists (select 1 from storage.objects where bucket_id = 'empresa' and name = 'logo-401.png'),
+  'el comercial no cambia ni borra el logo');
+select pg_temp.como_anonimo(:'chofer');
+set role authenticated;
+update storage.objects set name = 'logo-402.png' where bucket_id = 'empresa' and name = 'logo-400.png';
+delete from storage.objects where bucket_id = 'empresa' and name = 'logo-400.png';
+reset role;
+select pg_temp.verificar((select count(*) from storage.objects where bucket_id = 'empresa' and name = 'logo-400.png') = 1, 'el chofer tampoco');
 
 -- 7 · Ninguna función de la base tiene el nombre escrito.
 select pg_temp.verificar(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -131,8 +185,10 @@ select pg_temp.verificar(not exists (select 1 from pg_proc p join pg_namespace n
 
 -- Deja los datos como estaban para la ida y vuelta de la reversión.
 delete from storage.objects where bucket_id = 'empresa';
+update public.configuracion set valor = :'exportador_inicial'::jsonb where clave = 'exportador';
 update public.empresa set razon_social = (select coalesce(nullif(btrim(valor ->> 'razon_social'), ''), 'Industrias Reynales') from public.configuracion where clave = 'exportador'),
                           nombre_corto = 'Industrias Reynales', nit = (select nullif(btrim(valor ->> 'nit'), '') from public.configuracion where clave = 'exportador'),
                           correo = (select nullif(btrim(valor ->> 'correo'), '') from public.configuracion where clave = 'exportador'),
+                          pais = (select nullif(btrim(valor ->> 'pais'), '') from public.configuracion where clave = 'exportador'),
                           sitio_web = null, tipo = 'planta', logo_url = '/logo.png', color_secundario = '#00963F';
 select public.wa_fuera_horario_sincronizar() \g /dev/null

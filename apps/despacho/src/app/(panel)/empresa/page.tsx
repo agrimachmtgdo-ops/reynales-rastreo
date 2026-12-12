@@ -67,6 +67,7 @@ export default async function PaginaEmpresa() {
 
       <section className="tarjeta">
         <h2>Datos</h2>
+        <p className="ayuda">Al guardar, la razón social, el NIT, la dirección, la ciudad, el país, el teléfono y el correo también se copian a los datos del exportador de <Link href="/pedidos/cotizaciones/configuracion">Configuración comercial</Link>, para que las proformas y los contratos nuevos salgan con los mismos datos. Los documentos ya emitidos no cambian.</p>
         <FormularioAccion accion={guardarDatosEmpresa} boton="Guardar datos de la empresa">
           <fieldset className="rejilla rejilla-2">
             {CAMPOS.map(([k, nombre, ejemplo, largo, obligatorio]) => (

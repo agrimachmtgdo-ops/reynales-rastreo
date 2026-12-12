@@ -1,12 +1,14 @@
 'use client';
 import { createContext, useContext } from 'react';
-import { LOGO_SITIO, type Empresa, type EmpresaPublica } from '@/lib/empresaDatos';
+import { LOGO_SITIO, type EmpresaPublica } from '@/lib/empresaDatos';
 
 /**
- * Fase 0 B · Datos de la empresa para los componentes del navegador. El layout raíz pone los datos públicos
- * (nombre corto, razón social, logo); el panel, con sesión, la fila completa.
+ * Fase 0 B · Datos de la empresa para los componentes del navegador. Solo los pone el layout raíz (app/layout.tsx),
+ * con lo mismo que da empresa_publica(): nombre corto, razón social y logo (y respaldo: true si la base no respondió).
+ * La fila completa (NIT, dirección, teléfono, correo…) no pasa al navegador: las páginas del servidor que la
+ * necesitan la leen con empresaCompleta() (lib/empresa.ts).
  */
-type DatosEmpresa = EmpresaPublica & Partial<Omit<Empresa, keyof EmpresaPublica>>;
+type DatosEmpresa = EmpresaPublica & { respaldo?: boolean };
 const Contexto = createContext<DatosEmpresa | null>(null);
 
 export function EmpresaProveedor({ empresa, children }: { empresa: DatosEmpresa; children: React.ReactNode }) {
@@ -29,7 +31,7 @@ export function LogoEmpresa({ className, width, height, style }: { className?: s
   return <img src={e.logo_url} alt={e.nombre_corto} className={className} style={style} {...medidas} />;
 }
 
-/** El nombre corto de la empresa, para textos dentro de componentes de servidor (sin pasar datos). */
+/** El nombre corto de la empresa como componente: se puede poner dentro del JSX de una página del servidor sin leer los datos. */
 export function NombreEmpresa() {
   return <>{useEmpresa().nombre_corto}</>;
 }

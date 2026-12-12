@@ -203,7 +203,7 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
             </div>
             <div>
               <h3>(b) Mismo campo de la SUNAT</h3>
-              {!lectura.b ? <p className="ayuda">Sin declaraciones de Reynales en la ventana.</p> : (
+              {!lectura.b ? <p className="ayuda">Sin ventas propias declaradas en la ventana.</p> : (
                 <p>
                   Nuestros clientes declararon {t(lectura.b.toneladas_reynales)} t en {lectura.b.declaraciones_reynales} declaraciones:
                   FOB {t(lectura.b.fob_reynales)} frente a {t(lectura.b.fob_competencia)} (<b>{textoPct(lectura.b.fob_diferencia_pct)}</b>) y
@@ -222,8 +222,8 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
               <div>
                 <h2>{v2 ? 'Puesto en frontera (FOB SUNAT) por semana' : 'FOB de mercado por semana'}</h2>
                 <p className="ayuda">{v2
-                  ? `Promedio ponderado por toneladas de la competencia: solo entregas en Desaguadero, sin Reynales, sin marcas del propio importador ni atípicos. Las últimas ${resumen.ventanaSemanas} semanas son la ventana de comparación.`
-                  : `Promedio ponderado por toneladas, sin Reynales. Las últimas ${resumen.ventanaSemanas} semanas son la ventana de comparación.`}</p>
+                  ? `Promedio ponderado por toneladas de la competencia: solo entregas en Desaguadero, sin nuestras ventas, sin marcas del propio importador ni atípicos. Las últimas ${resumen.ventanaSemanas} semanas son la ventana de comparación.`
+                  : `Promedio ponderado por toneladas, sin nuestras ventas. Las últimas ${resumen.ventanaSemanas} semanas son la ventana de comparación.`}</p>
               </div>
               <div className="mer-leyenda" aria-hidden="true">
                 <span><i className="mer-ley-ventana" />Ventana</span>
@@ -257,7 +257,7 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
                 Ventana ({ddmm(resumen.ventana_desde)}–{ddmm(resumen.hasta)}): {t(ventana?.toneladas)} t · FOB {t(ventana?.fob_t)}{ventana?.fob_mediana != null ? ` (mediana ${t(ventana.fob_mediana)})` : ''} · CIF {t(ventana?.cif_t)}{ventana?.cif_mediana != null ? ` (mediana ${t(ventana.cif_mediana)})` : ''}
                 {tendencia && tendencia.sugerida !== 'sin_datos' && ` · última semana ${t(tendencia.fob_ultima)} frente a ${t(tendencia.fob_anteriores)} (${textoPct(tendencia.cambio_pct)})`}
               </span>
-              {ventana?.propia_toneladas ? <strong>Reynales aparte: {t(ventana.propia_toneladas)} t a FOB {t(ventana.propia_fob_t)}{ventana.propia_cif_t != null ? ` · CIF ${t(ventana.propia_cif_t)}` : ''}</strong> : null}
+              {ventana?.propia_toneladas ? <strong>Nuestras ventas aparte: {t(ventana.propia_toneladas)} t a FOB {t(ventana.propia_fob_t)}{ventana.propia_cif_t != null ? ` · CIF ${t(ventana.propia_cif_t)}` : ''}</strong> : null}
               {!v2 && <span className="mer-gris">{resumen.dudosos.series + resumen.dudosos.items} declaraciones dudosas (fuera de USD 150–1.500 por t)</span>}
             </p>
             {v2 && exclusiones.length > 0 && (

@@ -7,7 +7,12 @@
 --                                de contratos, seguimiento): nombre corto, razón social y logo. Es la ÚNICA función
 --                                nueva ejecutable por anon, a propósito: no devuelve NIT, teléfono, correo ni dirección.
 --   guardar_empresa(jsonb)       solo el administrador; valida y responde en español. Cambia solo las claves que manda.
+--                                Razón social, NIT, dirección, ciudad, país, teléfono y correo se copian también a los
+--                                datos del exportador (Configuración comercial), para que proformas y contratos nuevos
+--                                no salgan con datos distintos. Los documentos ya emitidos no cambian (guardan su copia).
 --   almacenamiento «empresa»     público (el logo se ve sin sesión); solo el administrador sube o cambia archivos.
+--                                logo_url guarda solo el nombre del archivo (logo-….png/jpg) o /logo.png (el del sitio):
+--                                la dirección completa la arma la app con la dirección de Supabase de esta base.
 -- Datos: la fila se llena con lo que ya existe en el sistema (los datos del exportador de Configuración comercial,
 -- el logo del sitio /logo.png y los colores de la marca). Lo que no existe queda vacío; no se inventa nada.
 -- Las dos funciones de la base que tenían el nombre escrito (verificar_contrato y wa_fuera_horario_texto) pasan a
@@ -38,14 +43,18 @@ create table public.empresa (
 );
 comment on table public.empresa is 'Fase 0 B: datos de la empresa dueña de esta base (una sola fila). Se cambia con guardar_empresa().';
 comment on column public.empresa.nombre_corto is 'Nombre que sale en títulos, mensajes de WhatsApp, PDFs y la app del chofer.';
-comment on column public.empresa.logo_url is 'Dirección del logo: /logo.png (archivo del sitio) o la dirección pública del archivo subido a «empresa».';
+comment on column public.empresa.logo_url is 'Logo: /logo.png (archivo del sitio) o el nombre del archivo subido al almacenamiento «empresa» (logo-….png/jpg). La app arma la dirección.';
 comment on column public.empresa.tipo is 'planta (produce) o comercial (AGRIMACH: compra y vende).';
 
 alter table public.empresa enable row level security;
--- Leen todos los que tienen sesión (personal y chofer); nadie escribe directo: solo por guardar_empresa().
+-- Lee el personal con sesión propia. Las sesiones anónimas (el chofer) no leen la tabla (NIT, teléfono, correo…):
+-- la app del chofer usa solo empresa_publica(). Nadie escribe directo: solo por guardar_empresa().
+-- service_role (funciones de Supabase: whatsapp-enviar, comprador-ia, mercado-analisis, wa-analizar) lee el nombre corto.
 revoke all on public.empresa from public, anon, authenticated;
 grant select on public.empresa to authenticated;
-create policy empresa_leer on public.empresa for select to authenticated using (auth.uid() is not null);
+grant select on public.empresa to service_role;
+create policy empresa_leer on public.empresa for select to authenticated
+  using (auth.uid() is not null and coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false);
 
 -- Valor inicial: lo que ya está en el sistema. El nombre corto es el que hoy muestran las pantallas.
 insert into public.empresa (razon_social, nombre_corto, nit, direccion, ciudad, pais, telefono, correo, logo_url, tipo,
@@ -105,6 +114,7 @@ declare
   v public.empresa;
   v_nombre_antes text;
   v_txt text;
+  v_exportador jsonb;
 begin
   if not (public.es_administrador() or public.tiene_perfil('administrador')) then
     raise exception 'Solo el administrador cambia los datos de la empresa.';
@@ -112,10 +122,13 @@ begin
   if p_datos is null or jsonb_typeof(p_datos) <> 'object' then
     raise exception 'No llegaron los datos de la empresa.';
   end if;
-  select * into v from public.empresa;
+  -- Bloquea la fila (y los datos del exportador) hasta terminar: dos administradores guardando a la vez no se pisan
+  -- a medias ni dejan la empresa y el exportador con datos distintos.
+  select * into v from public.empresa where unica for update;
   if not found then
     raise exception 'Falta la fila de la empresa: vuelva a aplicar la migración de datos de la empresa.';
   end if;
+  select valor into v_exportador from public.configuracion where clave = 'exportador' for update;
   v_nombre_antes := v.nombre_corto;
 
   if p_datos ? 'razon_social' then
@@ -164,7 +177,9 @@ begin
   end if;
   if p_datos ? 'logo_url' then
     v.logo_url := nullif(btrim(coalesce(p_datos ->> 'logo_url', '')), '');
-    if v.logo_url is not null and v.logo_url !~ '^(https://[^\s]+|/[A-Za-z0-9._-][A-Za-z0-9._/-]*)$' then
+    -- Solo el nombre del archivo subido (la app arma la dirección con la de esta base) o el logo del sitio:
+    -- así no puede apuntar a otro sitio.
+    if v.logo_url is not null and v.logo_url !~ '^(/logo\.png|logo-[A-Za-z0-9_-]+\.(png|jpg|jpeg))$' then
       raise exception 'El logo debe ser un archivo subido desde esta pantalla o un archivo del sitio (/logo.png).';
     end if;
   end if;
@@ -192,6 +207,19 @@ begin
          actualizado_en = now(), actualizado_por = auth.uid()
    where unica;
 
+  -- Los datos que la empresa comparte con el exportador (Configuración comercial) se copian allá, para que las
+  -- proformas y los contratos que se emitan desde ahora salgan con los mismos datos. Los ya emitidos no cambian.
+  if v_exportador is not null and jsonb_typeof(v_exportador) = 'object'
+     and p_datos ?| array['razon_social', 'nit', 'direccion', 'ciudad', 'pais', 'telefono', 'correo'] then
+    update public.configuracion
+       set valor = v_exportador || jsonb_build_object(
+             'razon_social', v.razon_social, 'nit', coalesce(v.nit, ''), 'direccion', coalesce(v.direccion, ''),
+             'ciudad', coalesce(v.ciudad, ''), 'pais', coalesce(v.pais, ''), 'telefono', coalesce(v.telefono, ''),
+             'correo', coalesce(v.correo, '')),
+           actualizado_en = now()
+     where clave = 'exportador';
+  end if;
+
   -- El aviso automático de WhatsApp fuera de horario lleva el nombre: se vuelve a escribir con el nuevo.
   if v.nombre_corto is distinct from v_nombre_antes and to_regprocedure('public.wa_fuera_horario_sincronizar()') is not null then
     perform public.wa_fuera_horario_sincronizar();
@@ -216,7 +244,8 @@ create policy empresa_archivo_subir on storage.objects for insert to authenticat
               and name ~ '^logo-[A-Za-z0-9_-]+\.(png|jpg|jpeg)$');
 create policy empresa_archivo_cambiar on storage.objects for update to authenticated
   using (bucket_id = 'empresa' and (public.es_administrador() or public.tiene_perfil('administrador')))
-  with check (bucket_id = 'empresa' and (public.es_administrador() or public.tiene_perfil('administrador')));
+  with check (bucket_id = 'empresa' and (public.es_administrador() or public.tiene_perfil('administrador'))
+              and name ~ '^logo-[A-Za-z0-9_-]+\.(png|jpg|jpeg)$');
 create policy empresa_archivo_borrar on storage.objects for delete to authenticated
   using (bucket_id = 'empresa' and (public.es_administrador() or public.tiene_perfil('administrador')));
 

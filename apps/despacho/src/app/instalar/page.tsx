@@ -53,7 +53,7 @@ export default async function InstalarApp() {
         <h2>Cómo instalarla</h2>
         <ol className="instalar-pasos">
           <li>Toque <strong>«Descargar la app»</strong> y espere a que la descarga termine por completo.</li>
-          <li>Toque el aviso de descarga en la parte de arriba de la pantalla. Si no lo ve, abra <strong>Archivos → Descargas</strong> y toque el archivo de Reynales.</li>
+          <li>Toque el aviso de descarga en la parte de arriba de la pantalla. Si no lo ve, abra <strong>Archivos → Descargas</strong> y toque el archivo de la app Reynales Chofer.</li>
           <li>Si el teléfono dice que no permite instalar apps de esta fuente, toque <strong>Configuración</strong>, active <strong>«Permitir de esta fuente»</strong> y vuelva atrás.</li>
           <li>Si aparece Play Protect, toque <strong>«Más detalles» → «Instalar de todas formas»</strong>.</li>
           <li>Abra la app <strong>Reynales Chofer</strong> y escriba el código que le envió despacho.</li>

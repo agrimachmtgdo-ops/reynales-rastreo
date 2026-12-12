@@ -3,6 +3,7 @@
 -- Antes de aplicarla, publique la versión anterior del sitio y de las funciones (las nuevas leen la tabla empresa).
 -- El almacenamiento «empresa» y los logos subidos se conservan (Supabase no deja borrar archivos por SQL);
 -- si ya no se usan, bórrelos desde Storage en el panel de Supabase.
+-- Los datos que guardar_empresa copió al exportador (Configuración comercial) se quedan: son los que ya se ven allí.
 set search_path = public, extensions;
 do $$
 declare

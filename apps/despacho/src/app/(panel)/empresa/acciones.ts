@@ -2,7 +2,7 @@
 import { revalidatePath, updateTag } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { ETIQUETA_EMPRESA } from '@/lib/empresa';
-import { BUCKET_LOGO, LOGO_SITIO, datosFormularioEmpresa } from '@/lib/empresaDatos';
+import { LOGO_SITIO, NOMBRE_LOGO, datosFormularioEmpresa } from '@/lib/empresaDatos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
 /** Campo del formulario al que apunta cada mensaje de la base (para marcarlo en rojo). */
@@ -33,14 +33,20 @@ export async function guardarDatosEmpresa(_: Resultado | null, f: FormData): Pro
   const r = await guardar(datosFormularioEmpresa(f));
   if (r) return r;
   renovar();
-  return { ok: true, mensaje: 'Datos de la empresa guardados. Ya salen en las pantallas, los PDF y los mensajes.' };
+  return {
+    ok: true,
+    mensaje: 'Datos de la empresa guardados. Ya salen en las pantallas, los PDF y los mensajes; la razón social, el NIT, la dirección, '
+      + 'la ciudad, el país, el teléfono y el correo también quedaron en los datos del exportador (proformas y contratos nuevos).',
+  };
 }
 
-/** Después de subir el archivo al almacenamiento «empresa», lo deja como logo. */
+/**
+ * Después de subir el archivo al almacenamiento «empresa», lo deja como logo. En la base se guarda solo el nombre del
+ * archivo (logo-….png); la dirección la arma la app con la dirección de Supabase de esta base (empresaDatos.urlLogo).
+ */
 export async function fijarLogoEmpresa(nombre: string): Promise<{ ok: boolean; mensaje: string }> {
-  if (!/^logo-[A-Za-z0-9_-]+\.(png|jpg)$/.test(nombre)) return { ok: false, mensaje: 'El archivo del logo no es válido.' };
-  const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${BUCKET_LOGO}/${nombre}`;
-  const r = await guardar({ logo_url: url });
+  if (!NOMBRE_LOGO.test(nombre)) return { ok: false, mensaje: 'El archivo del logo no es válido.' };
+  const r = await guardar({ logo_url: nombre });
   if (r) return { ok: false, mensaje: r.mensaje };
   renovar();
   return { ok: true, mensaje: 'Logo cambiado.' };

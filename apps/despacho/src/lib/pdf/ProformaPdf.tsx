@@ -304,7 +304,8 @@ export async function pdfProforma(datos: DatosProforma): Promise<Buffer> {
   const { c, lineas, exportador } = datos;
   if (!c.emitida_en) throw new Error('La cotización todavía no se emitió.');
   const { anexoDe } = contenidoProforma(datos);
-  const m = await marcaPdf();
+  // Documento con huella que se guarda o se envía al cliente: sin los datos reales de la empresa no se arma.
+  const m = await marcaPdf({ copiaFija: true });
   return renderToBuffer(
     <Document title={`Proforma ${anexoDe ?? ''} · ${c.cliente?.razon_social ?? ''}`} author={exportador.razon_social || m.razonSocial} creator="Panel Reynales" producer="Panel Reynales" language="es">
       <HojaProforma datos={datos} m={m} />

@@ -3,8 +3,14 @@
  * `node --test` y las usan el servidor y el navegador. El nombre de la empresa nunca se escribe en el código.
  */
 
-/** Lo que se ve antes de iniciar sesión (función pública empresa_publica). */
+/** Lo que se ve antes de iniciar sesión (función pública empresa_publica). logo_url ya es la dirección para mostrarlo. */
 export type EmpresaPublica = { nombre_corto: string; razon_social: string; logo_url: string | null };
+
+/**
+ * Lo que devuelve empresaPublica(): los datos y si son de RESPALDO (la base no respondió a tiempo o falta la
+ * migración). Con respaldo no se guardan copias fijas de documentos (proforma, contrato): saldrían con «Panel» o sin logo.
+ */
+export type EmpresaLeida = EmpresaPublica & { respaldo: boolean };
 
 /** La fila completa (solo con sesión). */
 export type Empresa = EmpresaPublica & {
@@ -33,27 +39,27 @@ const texto = (v: unknown): string | null => (typeof v === 'string' && v.trim() 
  * Respaldo si la base todavía no tiene la tabla (migración sin aplicar) o no responde: variables de entorno
  * opcionales del sitio y, si no hay, un nombre neutro. En la base actual no se usa: la migración llena la fila.
  */
-export function respaldoEmpresa(env: { nombre?: string; razonSocial?: string; logo?: string } = {}): EmpresaPublica {
+export function respaldoEmpresa(env: { nombre?: string; razonSocial?: string; logo?: string; supabaseUrl?: string } = {}): EmpresaPublica {
   const nombre = texto(env.nombre) ?? 'Panel';
-  return { nombre_corto: nombre, razon_social: texto(env.razonSocial) ?? nombre, logo_url: texto(env.logo) };
+  return { nombre_corto: nombre, razon_social: texto(env.razonSocial) ?? nombre, logo_url: urlLogo(texto(env.logo), env.supabaseUrl) };
 }
 
-/** Datos públicos ordenados; lo que falte sale del respaldo. */
-export function normalizarEmpresaPublica(x: unknown, respaldo: EmpresaPublica): EmpresaPublica {
+/** Datos públicos ordenados; lo que falte sale del respaldo. supabaseUrl arma la dirección del logo subido. */
+export function normalizarEmpresaPublica(x: unknown, respaldo: EmpresaPublica, supabaseUrl?: string): EmpresaPublica {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
   const nombre = texto(o.nombre_corto) ?? respaldo.nombre_corto;
   return {
     nombre_corto: nombre,
     razon_social: texto(o.razon_social) ?? (texto(o.nombre_corto) ? nombre : respaldo.razon_social),
-    logo_url: logoSeguro(texto(o.logo_url)) ?? (o.nombre_corto ? null : respaldo.logo_url),
+    logo_url: urlLogo(texto(o.logo_url), supabaseUrl) ?? (o.nombre_corto ? null : respaldo.logo_url),
   };
 }
 
 /** Fila completa ordenada (con sesión). */
-export function normalizarEmpresa(x: unknown, respaldo: EmpresaPublica): Empresa {
+export function normalizarEmpresa(x: unknown, respaldo: EmpresaPublica, supabaseUrl?: string): Empresa {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
   return {
-    ...normalizarEmpresaPublica(o, respaldo),
+    ...normalizarEmpresaPublica(o, respaldo, supabaseUrl),
     nit: texto(o.nit), direccion: texto(o.direccion), ciudad: texto(o.ciudad), pais: texto(o.pais),
     telefono: texto(o.telefono), correo: texto(o.correo), sitio_web: texto(o.sitio_web),
     tipo: o.tipo === 'comercial' ? 'comercial' : 'planta',
@@ -61,10 +67,31 @@ export function normalizarEmpresa(x: unknown, respaldo: EmpresaPublica): Empresa
   };
 }
 
-/** Solo direcciones https o archivos del propio sitio («/logo.png»): nada de javascript: ni data:. */
-export function logoSeguro(url: string | null | undefined): string | null {
-  if (!url) return null;
-  return /^https:\/\/\S+$/.test(url) || /^\/[A-Za-z0-9._-][A-Za-z0-9._/-]*$/.test(url) ? url : null;
+/** Nombre de un logo subido al almacenamiento «empresa» (lo único que se guarda en la base, además de /logo.png). */
+export const NOMBRE_LOGO = /^logo-[A-Za-z0-9_-]+\.(png|jpg|jpeg)$/;
+
+/**
+ * Dirección del logo a partir de lo guardado en la base: «/logo.png» (el del sitio) o el nombre del archivo subido
+ * (logo-….png/jpg), que se arma con la dirección de Supabase de ESTA base. Cualquier otra cosa (otra dirección,
+ * javascript:, data:, carpetas) no se muestra: el logo nunca apunta a otro sitio.
+ */
+export function urlLogo(valor: string | null | undefined, supabaseUrl: string | null | undefined): string | null {
+  if (!valor) return null;
+  if (valor === LOGO_SITIO) return LOGO_SITIO;
+  if (!NOMBRE_LOGO.test(valor)) return null;
+  const base = (supabaseUrl ?? '').trim().replace(/\/+$/, '');
+  if (!/^https:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base)) return null;
+  return `${base}/storage/v1/object/public/${BUCKET_LOGO}/${valor}`;
+}
+
+/**
+ * Para guardar una copia fija (proforma, contrato) los datos tienen que ser los de la base y, si hay logo, tiene que
+ * haberse podido incrustar. Si no, devuelve el motivo: la copia no se guarda y el usuario ve «Vuelva a intentarlo».
+ */
+export function motivoSinCopiaFija(e: Pick<EmpresaLeida, 'respaldo' | 'logo_url'>, logoIncrustado: string | null): string | null {
+  if (e.respaldo) return 'No se pudieron leer los datos de la empresa (nombre y logo).';
+  if (e.logo_url && !logoIncrustado) return 'No se pudo cargar el logo de la empresa.';
+  return null;
 }
 
 export function colorSeguro(c: string | null | undefined): string | null {
@@ -105,4 +132,18 @@ export function datosFormularioEmpresa(f: { get(nombre: string): unknown }): Rec
   // Los colores son opcionales: una casilla «sin color» manda el campo vacío.
   for (const c of ['color_primario', 'color_secundario'] as const) if (f.get(`${c}_quitar`) === 'on') datos[c] = '';
   return datos;
+}
+
+/** Datos que la empresa comparte con el exportador de Configuración comercial (guardar_empresa los copia allá). */
+export const CAMPOS_COMPARTIDOS_EXPORTADOR: [keyof Empresa & string, string][] = [
+  ['razon_social', 'razón social'], ['nit', 'NIT'], ['direccion', 'dirección'], ['ciudad', 'ciudad'], ['pais', 'país'],
+  ['telefono', 'teléfono'], ['correo', 'correo'],
+];
+
+/** Nombres de los datos compartidos que hoy son distintos entre la empresa y el exportador (vacío = iguales). */
+export function diferenciasConExportador(e: Pick<Empresa, 'razon_social' | 'nit' | 'direccion' | 'ciudad' | 'pais' | 'telefono' | 'correo'>,
+  exportador: Record<string, unknown> | null | undefined): string[] {
+  if (!exportador) return [];
+  const igual = (a: unknown, b: unknown) => (typeof a === 'string' ? a.trim() : '').toLowerCase() === (typeof b === 'string' ? b.trim() : '').toLowerCase();
+  return CAMPOS_COMPARTIDOS_EXPORTADOR.filter(([k]) => !igual((e as Record<string, unknown>)[k], exportador[k])).map(([, nombre]) => nombre);
 }

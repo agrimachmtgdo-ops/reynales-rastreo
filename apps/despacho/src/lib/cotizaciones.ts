@@ -240,13 +240,13 @@ export function sumarDiasHabiles(desde: string, dias: number, feriados: Set<stri
 
 /**
  * Ayuda del formulario según el Incoterm (Incoterms® 2020): la misma frase de la proforma, dicha con
- * «Reynales» y «el cliente», para que el comercial vea qué cotiza. Null si la regla no existe.
+ * el nombre corto de la empresa y «el cliente», para que el comercial vea qué cotiza. Null si la regla no existe.
  */
-export function ayudaIncoterm(incoterm: string, datos: DatosRiesgo): string | null {
+export function ayudaIncoterm(incoterm: string, datos: DatosRiesgo, empresa: string): string | null {
   const t = textoRiesgo(incoterm, datos);
   if (!t) return null;
   const dicho = t
-    .replace(/\bEl vendedor\b/g, 'Reynales').replace(/\bdel vendedor\b/g, 'de Reynales').replace(/\bel vendedor\b/g, 'Reynales')
+    .replace(/\bEl vendedor\b/g, empresa).replace(/\bdel vendedor\b/g, `de ${empresa}`).replace(/\bel vendedor\b/g, empresa)
     .replace(/\bEl comprador\b/g, 'El cliente').replace(/\bal comprador\b/g, 'al cliente').replace(/\bdel comprador\b/g, 'del cliente')
     .replace(/\bel comprador\b/g, 'el cliente');
   return `En ${incoterm.toUpperCase()}: ${dicho}`;
