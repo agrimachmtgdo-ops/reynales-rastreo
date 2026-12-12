@@ -1595,7 +1595,7 @@ echo "→ ida y vuelta de la reversión de «vendemos»"
 "${PSQL[@]}" -d "$DB" -f migrations/20270715000100_compradores_vendemos.sql
 echo "→ C0 · el análisis de la IA cubre todos los productos (resumen por producto, costo, comparación de modelos)"
 "${PSQL[@]}" -d "$DB" -f migrations/20270827000300_mercado_analisis_productos.sql
-"${PSQL[@]}" -d "$DB" -f tests/323_mercado_analisis_productos.sql
+"${PSQL[@]}" -d "$DB" -f tests/329_mercado_analisis_productos.sql
 echo "→ ida y vuelta de la reversión del análisis por producto"
 "${PSQL[@]}" -d "$DB" -f revertir/20270827000300_mercado_analisis_productos.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select to_regprocedure('public.mercado_resumen_productos(integer, date)') is null and to_regprocedure('public.mercado_reservar_comparacion(text, text, integer)') is null and to_regclass('public.mercado_comparaciones_modelos') is null and to_regprocedure('public.mercado_resumen(integer, boolean, date)') is null and to_regprocedure('public.mercado_resumen(integer, boolean)') is not null and has_function_privilege('authenticated', 'public.mercado_resumen(integer, boolean)', 'execute') and not exists (select 1 from information_schema.columns where (table_name = 'mercado_analisis' and column_name in ('productos', 'costo_usd', 'costo_completo', 'costo_detalle', 'prueba_grupo')) or (table_name = 'mercado_subpartidas' and column_name = 'en_analisis_productos')) and (select count(*) from public.mercado_subpartidas where en_analisis) = 2 and position('costo_usd' in pg_get_functiondef('public.mercado_guardar_analisis(jsonb)'::regprocedure)) = 0 and not has_function_privilege('authenticated', 'public.mercado_guardar_analisis(jsonb)', 'execute')" | grep -qx t

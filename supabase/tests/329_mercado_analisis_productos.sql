@@ -20,8 +20,8 @@ create function pg_temp.como(usuario uuid) returns void language sql as $$
 $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text), pg_temp.como(uuid) to authenticated, anon, service_role;
 
-insert into auth.users (email) values ('com323@reynales.test') returning id as com \gset
-insert into auth.users (email) values ('alm323@reynales.test') returning id as alm \gset
+insert into auth.users (email) values ('com329@reynales.test') returning id as com \gset
+insert into auth.users (email) values ('alm329@reynales.test') returning id as alm \gset
 update public.usuarios set activo = true, perfiles = '{comercial}' where id = :'com';
 update public.usuarios set activo = true, perfiles = '{almacen}' where id = :'alm';
 
@@ -42,23 +42,23 @@ select pg_temp.verificar(not exists (select 1 from public.mercado_subpartidas
 -- Marca propia (mismo criterio que mercado_resumen) y un cliente registrado.
 insert into public.configuracion (clave, valor) values ('mercado_marcas_propias', '["REYNALES"]')
 on conflict (clave) do update set valor = excluded.valor;
-insert into public.clientes (razon_social, pais, nit_ruc, comercial_id) values ('Beta 323', 'PE', '20-222222222', :'com') returning id as cli \gset
+insert into public.clientes (razon_social, pais, nit_ruc, comercial_id) values ('Beta 329', 'PE', '20-222222222', :'com') returning id as cli \gset
 
 -- Maní en varias aduanas y orígenes (fechas lejanas para no mezclarse con otras pruebas).
 insert into public.mercado_importaciones (aduana, anio, numero, serie, fecha_numeracion, importador_ruc, importador, pais_origen,
   subpartida, fob_usd, flete_usd, seguro_usd, peso_neto_kg, archivo) values
-  ('262', '2033', '323001', 1, '2033-06-09', '20111', 'ALFA SAC', 'BO', '1202420000', 24000, 500, 100, 20000, 'p323'),
-  ('262', '2033', '323002', 1, '2033-06-02', '20222222222', 'BETA SAC', 'BO', '1202420000', 13000, 200, 50, 10000, 'p323'),
-  ('118', '2033', '323003', 1, '2033-06-05', '20111', 'Alfa S.A.C.', 'AR', '1202420000', 33000, 1800, 200, 30000, 'p323'),
-  ('118', '2033', '323004', 1, '2033-06-06', '20333', 'GAMA', 'CN', '1202420000', 100, 0, 0, 5000, 'p323'),
-  ('262', '2033', '323005', 1, '2033-05-01', '20111', 'ALFA SAC', 'BO', '1202420000', 11000, 0, 0, 10000, 'p323'),
-  ('172', '2033', '323006', 1, '2033-06-08', '20444', 'DELTA', 'PE', '1207409000', 15000, 0, 0, 10000, 'p323'),
+  ('262', '2033', '329001', 1, '2033-06-09', '20111', 'ALFA SAC', 'BO', '1202420000', 24000, 500, 100, 20000, 'p329'),
+  ('262', '2033', '329002', 1, '2033-06-02', '20222222222', 'BETA SAC', 'BO', '1202420000', 13000, 200, 50, 10000, 'p329'),
+  ('118', '2033', '329003', 1, '2033-06-05', '20111', 'Alfa S.A.C.', 'AR', '1202420000', 33000, 1800, 200, 30000, 'p329'),
+  ('118', '2033', '329004', 1, '2033-06-06', '20333', 'GAMA', 'CN', '1202420000', 100, 0, 0, 5000, 'p329'),
+  ('262', '2033', '329005', 1, '2033-05-01', '20111', 'ALFA SAC', 'BO', '1202420000', 11000, 0, 0, 10000, 'p329'),
+  ('172', '2033', '329006', 1, '2033-06-08', '20444', 'DELTA', 'PE', '1207409000', 15000, 0, 0, 10000, 'p329'),
   -- Nuestra propia venta (marca REYNALES en el ítem).
-  ('262', '2033', '323007', 1, '2033-06-08', '20555', 'EPSILON SAC', 'BO', '1202420000', 12000, 0, 0, 10000, 'p323');
+  ('262', '2033', '329007', 1, '2033-06-08', '20555', 'EPSILON SAC', 'BO', '1202420000', 12000, 0, 0, 10000, 'p329');
 insert into public.mercado_items (aduana, anio, numero, sec_proveedor, sec_factura, item, fecha_numeracion, subpartida, fob_item_usd,
   marca, cantidad, unidad, pais_origen, incoterm, lugar_entrega, archivo) values
-  ('262', '2033', '323007', 1, 1, '1', '2033-06-08', '1202420000', 12000, 'Reynales', 10000, 'KG', 'BO', 'FCA', 'MONTEAGUDO', 'p323'),
-  ('262', '2033', '323001', 1, 1, '1', '2033-06-09', '1202420000', 24000, 'OTRA', 20000, 'KG', 'BO', 'FCA', 'SANTA CRUZ', 'p323');
+  ('262', '2033', '329007', 1, 1, '1', '2033-06-08', '1202420000', 12000, 'Reynales', 10000, 'KG', 'BO', 'FCA', 'MONTEAGUDO', 'p329'),
+  ('262', '2033', '329001', 1, 1, '1', '2033-06-09', '1202420000', 24000, 'OTRA', 20000, 'KG', 'BO', 'FCA', 'SANTA CRUZ', 'p329');
 
 -- Permisos.
 select pg_temp.verificar(pg_temp.error_de('set role anon; select public.mercado_resumen_productos(); reset role') is not null,
@@ -214,8 +214,8 @@ reset role;
 reset role;
 delete from public.mercado_analisis where semana_hasta in ('2033-06-09', '2033-06-16', '2033-06-23');
 delete from public.mercado_comparaciones_modelos where id in (:'c1', :'c2');
-delete from public.mercado_importaciones where archivo = 'p323';
-delete from public.mercado_items where archivo = 'p323';
+delete from public.mercado_importaciones where archivo = 'p329';
+delete from public.mercado_items where archivo = 'p329';
 delete from public.clientes where id = :'cli';
 delete from public.usuarios where id in (:'com', :'alm');
 delete from auth.users where id in (:'com', :'alm');
