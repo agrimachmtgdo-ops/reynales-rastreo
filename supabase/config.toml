@@ -88,3 +88,9 @@ verify_jwt = false
 
 [functions.wa-analizar]
 verify_jwt = false
+
+# Borrador de Compradores con IA (F1b). Exige una sesión válida (auth.getUser) y puede_ver_mercado; la
+# función lo comprueba ella misma, como calcular-ruta. Así está publicada en la base actual, y así
+# «supabase functions deploy» (sin --no-verify-jwt) la publica igual en una base nueva.
+[functions.comprador-ia]
+verify_jwt = false
