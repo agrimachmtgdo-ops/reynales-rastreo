@@ -290,7 +290,7 @@ rápida** («Acepto…» y «…consulta»). Si falta algo, avisa y **no envía*
   queda congelado en `contratos.contenido` y la base calcula su huella SHA-256. El PDF (contrato + hoja de constancia) se
   dibuja desde ese contenido con las firmas que tenga; la huella no cambia al firmar.
 - Firma de Reynales: automática si todas las líneas están a precio de lista o mayor (regla en Cotizaciones → Firmantes);
-  si no, el titular o el suplente firman en la ficha con su PIN de 4 números (3 intentos, bloqueo de 15 minutos).
+  si no, el titular o el suplente firman en la ficha con su PIN de 6 números (E13; 3 intentos y bloqueo creciente: 15 minutos, luego 1 hora y después 24 horas; un PIN antiguo de 4 números debe cambiarse antes de firmar).
 - Firmantes: el administrador elige titular y suplente (usuarios del panel); cada uno dibuja o sube su firma y pone su PIN.
   La imagen y el PIN están en `firmantes_secretos`, sin acceso directo.
 - Verificación pública: `/v/<código>` (QR del PDF) muestra número, partes, huella y estado de las firmas, sin precios.

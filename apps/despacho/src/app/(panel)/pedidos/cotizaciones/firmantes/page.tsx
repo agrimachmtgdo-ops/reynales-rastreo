@@ -8,7 +8,7 @@ import { guardarFirmante, guardarImagenFirma, guardarPinFirmante, guardarReglasC
 
 export const dynamic = 'force-dynamic';
 
-interface Firmante { id: string; rol: 'titular' | 'suplente'; usuario_id: string; nombre: string; cargo: string; activo: boolean; tiene_firma: boolean; tiene_pin: boolean }
+interface Firmante { id: string; rol: 'titular' | 'suplente'; usuario_id: string; nombre: string; cargo: string; activo: boolean; tiene_firma: boolean; tiene_pin: boolean; pin_seis?: boolean }
 interface Reglas { firma_automatica: boolean; recordatorio_horas: number; original_papel: boolean }
 
 const ROLES = [
@@ -21,7 +21,8 @@ export default async function PaginaFirmantes() {
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: lista, error }, { data: reglas }, { data: usuario }, { data: exp }] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('firmantes_empresa').select('id, rol, usuario_id, nombre, cargo, activo, tiene_firma, tiene_pin'),
+    // E13: «*» trae pin_seis cuando la migración está aplicada (la tabla no guarda secretos).
+    supabase.from('firmantes_empresa').select('*'),
     supabase.from('contrato_reglas').select('firma_automatica, recordatorio_horas, original_papel').maybeSingle(),
     supabase.auth.getUser(),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
@@ -68,8 +69,8 @@ export default async function PaginaFirmantes() {
             <section key={rol} className="tarjeta tarjeta-firmante">
               <div className="cabecera-comercial">
                 <h2>{titulo}</h2>
-                <span className={`etiqueta ${f?.activo && f.tiene_firma && f.tiene_pin ? 'contrato-firmado' : 'contrato-espera'}`}>
-                  {!f ? 'Sin cargar' : !f.activo ? 'Inactivo' : f.tiene_firma && f.tiene_pin ? 'Listo para firmar' : `Falta ${[!f.tiene_firma && 'la firma', !f.tiene_pin && 'el PIN'].filter(Boolean).join(' y ')}`}
+                <span className={`etiqueta ${f?.activo && f.tiene_firma && f.tiene_pin && f.pin_seis !== false ? 'contrato-firmado' : 'contrato-espera'}`}>
+                  {!f ? 'Sin cargar' : !f.activo ? 'Inactivo' : f.tiene_firma && f.tiene_pin && f.pin_seis === false ? 'Falta cambiar el PIN a 6 números' : f.tiene_firma && f.tiene_pin ? 'Listo para firmar' : `Falta ${[!f.tiene_firma && 'la firma', !f.tiene_pin && 'el PIN'].filter(Boolean).join(' y ')}`}
                 </span>
               </div>
               <p className="ayuda">{ayuda}</p>
@@ -114,11 +115,11 @@ export default async function PaginaFirmantes() {
                   <h3>Mi PIN</h3>
                   <FormularioAccion accion={guardarPinFirmante} boton={f.tiene_pin ? 'Cambiar PIN' : 'Guardar PIN'}>
                     <div className="rejilla rejilla-3">
-                      {f.tiene_pin && <label>PIN actual<Req /><input name="actual" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="off" /></label>}
-                      <label>PIN nuevo<Req /><input name="nuevo" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="off" /></label>
-                      <label>Repetir<Req /><input name="repetir" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="off" /></label>
+                      {f.tiene_pin && <label>PIN actual<Req /><input name="actual" type="password" inputMode="numeric" pattern="[0-9]{4}|[0-9]{6}" maxLength={6} required autoComplete="off" /></label>}
+                      <label>PIN nuevo<Req /><input name="nuevo" type="password" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required autoComplete="off" /></label>
+                      <label>Repetir<Req /><input name="repetir" type="password" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required autoComplete="off" /></label>
                     </div>
-                    <span className="ayuda-campo">4 números, que solo usted conozca. No use 1234 ni números repetidos.</span>
+                    <span className="ayuda-campo">6 números, que solo usted conozca. No use 123456 ni números repetidos.{f.tiene_pin && f.pin_seis === false ? ' Su PIN actual es de 4 números: escríbalo como «PIN actual» y ponga uno de 6.' : ''} Tras 3 errores se bloquea 15 minutos; si se repite, 1 hora y después 24 horas.</span>
                   </FormularioAccion>
                 </div>
               )}

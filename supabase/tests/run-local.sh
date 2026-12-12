@@ -38,6 +38,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270822000100_aprobacion_otro_dia_constancia.sql ]] && continue
   [[ "$f" == *20270823000100_enlace_vence_despacho.sql ]] && continue
   [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
+  [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1905,4 +1906,12 @@ echo "→ ida y vuelta de la reversión de E12"
 "${PSQL[@]}" -d "$DB" -f revertir/20270824000100_contrato_compara_cotizacion.sql
 "${PSQL[@]}" -d "$DB" -tAc "select position('E12' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) = 0 and to_regprocedure('public.contrato_diferencias_cotizacion(uuid,jsonb)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó E12"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270824000100_contrato_compara_cotizacion.sql
+# E13 · PIN de 6 números y bloqueo creciente: aplicar, probar, revertir y reaplicar.
+echo "→ E13 · PIN de firmante de 6 números"
+"${PSQL[@]}" -d "$DB" -f migrations/20270825000100_pin_firmante_seis.sql
+"${PSQL[@]}" -d "$DB" -f tests/321_pin_firmante_seis.sql
+echo "→ ida y vuelta de la reversión de E13"
+"${PSQL[@]}" -d "$DB" -f revertir/20270825000100_pin_firmante_seis.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.firmante_pin_espera(integer)') is null and not exists (select 1 from information_schema.columns where (table_name = 'firmantes_empresa' and column_name = 'pin_seis') or (table_name = 'firmantes_secretos' and column_name = 'pin_bloqueos')) and position('{4}' in pg_get_functiondef('public.firmar_contrato_reynales(uuid,text)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E13"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270825000100_pin_firmante_seis.sql
 echo "✔ Todas las pruebas pasaron"
