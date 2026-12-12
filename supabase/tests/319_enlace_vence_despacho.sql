@@ -30,6 +30,8 @@ update public.contratos set estado = 'firmado_reynales', plantilla_vigente = tru
  where id = :'k';
 delete from public.clientes_contactos where telefono = '59170000319';
 insert into public.clientes_contactos (cliente_id, nombre, cargo, telefono) values (:'cli', 'Contacto 319', 'Gerente', '59170000319') returning id as ct \gset
+-- E2 · El contacto puede aprobar y firmar (sin esa marca no se envía el enlace ni vale «Acepto»).
+update public.clientes_contactos set puede_aprobar = true, puede_firmar = true where id = :'ct';
 do $$ begin
   if exists (select 1 from information_schema.columns where table_name = 'clientes_contactos' and column_name = 'puede_firmar') then
     execute 'update public.clientes_contactos set puede_firmar = true where telefono = ''59170000319''';

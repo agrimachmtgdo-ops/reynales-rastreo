@@ -22,6 +22,12 @@ select usuario_id as adm from public.firmantes_empresa where rol = 'titular' and
 select c.id as c1 from public.cotizaciones c where c.emitida_en is not null and c.numero is not null
    and exists (select 1 from public.cotizacion_lineas l where l.cotizacion_id = c.id) order by c.creado_en limit 1 \gset
 update public.cotizaciones set estado = 'aprobada', aprobada_en = now() where id = :'c1';
+-- E5 · Cliente con datos completos para que el contrato se pueda generar (dirección con ciudad, NIT y quien firma).
+update public.clientes set direccion = coalesce(nullif(btrim(direccion), ''), 'Av. Prueba 320') || ', La Paz', nit_ruc = coalesce(nullif(btrim(nit_ruc), ''), '320320')
+ where id = (select cliente_id from public.cotizaciones where id = :'c1');
+delete from public.clientes_contactos where telefono = '59170000320';
+insert into public.clientes_contactos (cliente_id, nombre, cargo, telefono, puede_aprobar, puede_firmar)
+select cliente_id, 'Firmante 320', 'Gerente', '59170000320', true, true from public.cotizaciones where id = :'c1';
 update public.contratos set estado = 'anulado', anulado_en = now(), motivo_anulacion = 'prueba 320' where cotizacion_id = :'c1' and anulado_en is null;
 
 -- El bloque «datos» tal como lo arma el panel (calculado como administrador, que ve los precios).

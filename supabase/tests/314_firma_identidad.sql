@@ -32,6 +32,8 @@ delete from public.contrato_firmas_cliente where contrato_id = :'k';
 select cliente_id as cli from public.cotizaciones where id = :'kcot' \gset
 delete from public.clientes_contactos where telefono = '59170000314';
 insert into public.clientes_contactos (cliente_id, nombre, cargo, telefono) values (:'cli', 'Ana Firmante', 'Gerente general', '59170000314') returning id as ct \gset
+-- E2 · El contacto puede aprobar y firmar (sin esa marca no se envía el enlace ni vale «Acepto»).
+update public.clientes_contactos set puede_aprobar = true, puede_firmar = true where id = :'ct';
 update public.configuracion set valor = '"activo"' where clave = 'whatsapp_envio_modo';
 select pg_temp.como(:'adm');
 set role authenticated;

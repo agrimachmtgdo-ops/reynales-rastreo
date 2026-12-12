@@ -51,7 +51,7 @@ end $$;
 insert into public.wa_conversaciones (telefono, cliente_id, ultimo_entrante_en) values ('51987000716', :'cli', now() - interval '5 minutes')
 on conflict (telefono) do update set ultimo_entrante_en = excluded.ultimo_entrante_en, cliente_id = excluded.cliente_id;
 select id as conv from public.wa_conversaciones where telefono = '51987000716' \gset
-select id as doc from public.documentos_comerciales where cotizacion_id = :'cot' and tipo = 'proforma_emitida' and anulado_en is null limit 1 \gset
+select coalesce((select id::text from public.documentos_comerciales where cotizacion_id = :'cot' and tipo = 'proforma_emitida' and anulado_en is null limit 1), '') as doc \gset
 
 select public.wa_proforma_registrar(:'cot', :'k1', :'conv', nullif(:'doc', '')::uuid, 'wamid.E7A', 'interactivo', :'isa') as env \gset
 
