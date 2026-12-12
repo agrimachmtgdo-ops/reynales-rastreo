@@ -81,7 +81,7 @@ test('I8 · banda de datos clave: fecha, Incoterm con puerto de embarque, valide
   const titulos = (filas: { titulo: string }[][]) => filas.flat().map((d) => d.titulo);
   assert.ok(titulos(cfr.entrega).includes('Puerto de embarque'));
   assert.ok(titulos(cfr.entrega).includes('Puerto de destino'), 'CFR: el lugar es el puerto de destino');
-  assert.deepEqual(titulos(cfr.banco ?? []), ['Beneficiario', 'Cuenta', 'Banco', 'Intermediario']);
+  assert.deepEqual(titulos(cfr.banco ?? []), ['Beneficiario', 'Cuenta', 'Banco', 'Código SWIFT', 'Intermediario', 'SWIFT / ABA intermediario']);
   const fca = contenidoProforma(cotizacion('FCA'));
   assert.equal(fca.clave[1]!.detalle, null, 'FCA no muestra puerto de embarque');
   assert.ok(!titulos(fca.entrega).some((t) => t.startsWith('Puerto')));
