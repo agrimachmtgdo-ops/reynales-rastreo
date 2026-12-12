@@ -9125,3 +9125,31 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .cob-hoja-datos .derecha, .cob-membrete-titulo { text-align: left; }
   .cob-membrete { flex-direction: column; }
 }
+
+/* ---------- Cobranzas R4 · Tesorería y cierre de mes ---------- */
+.cob-rechazados { margin: 0 0 1rem; }
+.cob-revisar > summary, .cob-mover > summary { cursor: pointer; font-weight: 600; color: #00963f; }
+.cob-mover { margin-top: 0.25rem; }
+.cob-mover > summary { font-weight: 500; font-size: 0.85rem; }
+.cob-diferencia {
+  display: grid; gap: 0.35rem; margin: 0.5rem 0; padding: 0.6rem 0.75rem;
+  background: #fff8e1; border: 1px solid #e2a900; border-radius: 8px;
+}
+.cob-diferencia strong { color: #5a371b; }
+.cob-diferencia small { color: #5a5a5a; }
+.cob-cierre { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 1.25rem; align-items: start; }
+.cob-mes-elegido td { background: #fff8e1; }
+.cob-mes-elegido td:first-child { box-shadow: inset 3px 0 0 #e2a900; }
+.cob-cerrar-mes { display: grid; gap: 0.75rem; }
+.cob-cerrar-mes h2 { margin: 0; }
+.cob-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.cob-checks li::before { content: '✓ '; color: #00963f; font-weight: 700; }
+.cob-checks li.falta::before { content: '✗ '; color: #b3261e; }
+.cob-aviso-cierre { background: #fff8e1; border-radius: 8px; padding: 0.6rem 0.75rem; }
+.cob-aviso-cierre strong { color: #5a371b; }
+.cob-aviso-cierre p { margin: 0.25rem 0 0; font-size: 0.9rem; }
+.cob-reabrir { border-top: 1px solid #e3e6e4; padding-top: 0.75rem; }
+.cob-reabrir h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+@media (max-width: 900px) {
+  .cob-cierre { grid-template-columns: 1fr; }
+}
