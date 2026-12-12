@@ -3,8 +3,9 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
 import {
-  anioSemana, anotarFallo, archivosDe, borrarTareaBarrido, crc32, estructuraZip, faltaMigracion, intentable, leerZip, msParaBajar,
-  pedidoReprocesar, pendientesCrudo, quedaTiempo, rutaCrudo, rutaSiFalta, sha256Hex, sinCrudo, validarZip, yaExiste, type Fallos,
+  anioSemana, anotarFallo, archivosDe, borrarTareaBarrido, crc32, CRUDOS_BARRIDO_POR_LLAMADA, enTrozos, estructuraZip, faltaMigracion,
+  intentable, juntarCuerpo, leerZip, MARGEN_MEMORIA_BYTES, MAX_ZIP_BYTES, memoriaAlcanza, msParaBajar, pedidoReprocesar, pendientesCrudo,
+  quedaTiempo, rutaCrudo, rutaSiFalta, sha256Hex, sinCrudo, TROZO_ZIP, turnoBarrido, validarZip, yaExiste, type Fallos,
 } from './crudo.ts';
 import { filaImportacion, semanasPublicadas } from './lector.ts';
 
@@ -34,6 +35,46 @@ assert.equal(rutaSiFalta(visibles[2], '44'.repeat(32), guardados), 'SUNAT_PE/202
 // --- SHA-256 igual al de Node ----------------------------------------------------
 const muestra = new TextEncoder().encode('Aduanet SUNAT semana 23291126');
 assert.equal(await sha256Hex(muestra), createHash('sha256').update(muestra).digest('hex'));
+{
+  // Más de 1 MB (se suma por partes) y sobre una vista dentro de un arreglo más grande.
+  const grande = new Uint8Array(3 * 1024 * 1024 + 17);
+  for (let i = 0; i < grande.length; i++) grande[i] = (i * 31 + (i >>> 11)) & 0xff;
+  const vista = grande.subarray(5, grande.length - 3);
+  assert.equal(await sha256Hex(vista), createHash('sha256').update(vista).digest('hex'), 'SHA-256 por partes = de una vez');
+  assert.equal(await sha256Hex(new Uint8Array(0)), createHash('sha256').update(new Uint8Array(0)).digest('hex'), 'vacío');
+}
+
+// --- ZIP en trozos chicos (no new Blob([...]).stream(), que en Deno lo entrega de una vez) ---
+{
+  const datos = new Uint8Array(10_000);
+  for (let i = 0; i < datos.length; i++) datos[i] = i & 0xff;
+  const vista = datos.subarray(100, 9_900);
+  const trozos: Uint8Array[] = [];
+  const lector = enTrozos(vista, 1024).getReader();
+  for (;;) { const { value, done } = await lector.read(); if (done) break; trozos.push(value); }
+  assert.ok(trozos.every((t) => t.length <= 1024), 'ningún trozo pasa el tamaño pedido');
+  assert.equal(trozos.length, Math.ceil(vista.length / 1024));
+  assert.deepEqual(Buffer.concat(trozos), Buffer.from(vista), 'los trozos juntos son los datos, en orden');
+  assert.equal(trozos[0].buffer, datos.buffer, 'son vistas del mismo arreglo (sin copiarlo)');
+  assert.equal(datos[150], 150, 'los datos quedan intactos');
+  const vacio = enTrozos(new Uint8Array(0)).getReader();
+  assert.equal((await vacio.read()).done, true, 'sin datos: termina de una');
+  assert.equal(TROZO_ZIP, 4096, 'el ZIP pasa a la descompresión de a 4 KB');
+}
+
+// --- Juntar la descarga sin copiarla dos veces -----------------------------------
+{
+  const flujo = (partes: number[][]) => new ReadableStream<Uint8Array>({
+    start(c) { for (const p of partes) c.enqueue(new Uint8Array(p)); c.close(); },
+  });
+  assert.deepEqual([...await juntarCuerpo(flujo([[1, 2], [3], [4, 5]]), 5)], [1, 2, 3, 4, 5], 'con el tamaño anunciado');
+  assert.deepEqual([...await juntarCuerpo(flujo([[1, 2], [3]]), 0)], [1, 2, 3], 'sin tamaño anunciado');
+  assert.equal((await juntarCuerpo(flujo([[1, 2]]), 5)).length, 2, 'llegó menos de lo anunciado: devuelve lo que llegó (bajar() lo rechaza)');
+  await assert.rejects(() => juntarCuerpo(flujo([[1, 2], [3, 4]]), 3), /más bytes de los anunciados/);
+  await assert.rejects(() => juntarCuerpo(flujo([[1]]), 11, 10), /máximo es 10: no se baja/, 'anunciado más grande que el máximo: ni se lee');
+  await assert.rejects(() => juntarCuerpo(flujo([[1, 2, 3], [4, 5, 6]]), 0, 5), /máximo es 5/, 'sin tamaño anunciado y más grande que el máximo');
+  assert.equal(MAX_ZIP_BYTES, 60 * 1024 * 1024);
+}
 
 // --- Leer un ZIP completo en memoria (como al bajarlo o al reprocesar) -----------
 type Def = [string, number];
@@ -97,6 +138,18 @@ await assert.rejects(() => leerZip(z.subarray(0, 200), { subpartidas: new Set(),
 
 // El mismo ZIP da el mismo hash (base para no guardarlo dos veces).
 assert.equal(await sha256Hex(z), await sha256Hex(z.slice()));
+
+// Un DBF más grande que los trozos (unos 2 MB): leer y validar lo recorren entero y no tocan el ZIP.
+const muchas: string[][] = [];
+for (let i = 0; i < 40_000; i++) muchas.push(['262', '26', String(100000 + (i % 900000)), String(i % 50), i % 7 === 0 ? '1208100000' : '9999999999', String(i), '1']);
+const zGrande = zip('ma23291126.DBF', dbf(muchas));
+const shaGrande = await sha256Hex(zGrande);
+let filasGrande = 0;
+const rGrande = await leerZip(zGrande, { subpartidas: new Set(['1208100000']), aduanas: new Set(['*']) }, async (f) => { filasGrande += f.length; }, 300);
+assert.equal(rGrande.lineas, 40_000, 'lee todas las líneas de un DBF de varios trozos');
+assert.equal(filasGrande, Math.ceil(40_000 / 7));
+assert.equal((await validarZip(zGrande, { semana: '23291126', archivo: 'ma23291126.zip', tipo: 'ma' })).tamano > TROZO_ZIP * 100, true);
+assert.equal(await sha256Hex(zGrande), shaGrande, 'leer y validar no cambian el ZIP (se sube después tal cual)');
 
 // --- Validar el ZIP antes de subirlo ---------------------------------------------
 assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926, 'CRC-32 estándar');
@@ -165,6 +218,31 @@ assert.deepEqual(pendientesCrudo(visibles, [], fallos, 3).map((a) => a.archivo),
   'el barrido deja fuera los archivos que fallaron demasiado');
 assert.deepEqual(pendientesCrudo(visibles, guardados, fallos, 3).map((a) => a.archivo), ['ma16221126.zip']);
 assert.deepEqual(pendientesCrudo(visibles, guardados, fallos, 10).map((a) => a.archivo), ['mb09151126.zip', 'ma16221126.zip'], 'el tope se puede ajustar');
+
+// --- Barrido: a lo más un crudo por llamada ---------------------------------------
+assert.equal(CRUDOS_BARRIDO_POR_LLAMADA, 1);
+assert.deepEqual(turnoBarrido(visibles, [], {}, 3, new Set()).map((a) => a.archivo), ['ma09151126.zip'], 'uno por llamada, el más antiguo');
+assert.deepEqual(turnoBarrido(visibles, [], {}, 3, new Set(['ma09151126.zip'])).map((a) => a.archivo), ['mb09151126.zip'],
+  'no repite el que la lectura de esta llamada ya intentó');
+assert.deepEqual(turnoBarrido(visibles, guardados, fallos, 3, new Set()).map((a) => a.archivo), ['ma16221126.zip'],
+  'deja fuera los guardados y los que fallaron demasiado');
+assert.deepEqual(turnoBarrido(visibles, [], {}, 3, new Set(), 2).map((a) => a.archivo), ['ma09151126.zip', 'mb09151126.zip'], 'el cupo se puede ajustar');
+assert.deepEqual(turnoBarrido(visibles, [], {}, 3, new Set(), 0), [], 'cupo 0: nada');
+assert.deepEqual(turnoBarrido(visibles, visibles.map((a) => ({ archivo: a.archivo, sha256: '00'.repeat(32) })), {}, 3, new Set()), [], 'nada que guardar');
+
+// --- Memoria: después del primer ZIP de la llamada, otro solo si la memoria no creció demasiado ---
+const MB = 1024 * 1024;
+assert.equal(MARGEN_MEMORIA_BYTES, 64 * MB);
+assert.equal(memoriaAlcanza({ usado: 500 * MB, alEmpezar: 10 * MB, zipsEnLaLlamada: 0 }), true, 'el primer ZIP de la llamada siempre se empieza');
+assert.equal(memoriaAlcanza({ usado: 70 * MB, alEmpezar: 10 * MB, zipsEnLaLlamada: 1 }), true, 'creció 60 MB: entra otro');
+assert.equal(memoriaAlcanza({ usado: 74 * MB, alEmpezar: 10 * MB, zipsEnLaLlamada: 1 }), true, 'justo en el margen');
+assert.equal(memoriaAlcanza({ usado: 74 * MB + 1, alEmpezar: 10 * MB, zipsEnLaLlamada: 1 }), false, 'pasó el margen: queda para la siguiente llamada');
+assert.equal(memoriaAlcanza({ usado: 100 * MB, alEmpezar: 10 * MB, zipsEnLaLlamada: 2 }), false);
+assert.equal(memoriaAlcanza({ usado: null, alEmpezar: 10 * MB, zipsEnLaLlamada: 1 }), false, 'sin medida de memoria: un solo ZIP por llamada');
+assert.equal(memoriaAlcanza({ usado: 20 * MB, alEmpezar: null, zipsEnLaLlamada: 1 }), false);
+assert.equal(memoriaAlcanza({ usado: NaN, alEmpezar: 10 * MB, zipsEnLaLlamada: 1 }), false);
+assert.equal(memoriaAlcanza({ usado: null, alEmpezar: null, zipsEnLaLlamada: 0 }), true, 'pero el primero sí');
+assert.equal(memoriaAlcanza({ usado: 50 * MB, alEmpezar: 10 * MB, zipsEnLaLlamada: 1 }, 32 * MB), false, 'el margen se puede ajustar');
 
 // --- ¿Borrar la tarea temporal del barrido? --------------------------------------
 const ahora = new Date('2026-12-14T12:00:00Z');

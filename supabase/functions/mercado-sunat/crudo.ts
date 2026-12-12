@@ -1,7 +1,8 @@
 // Archivos crudos de la SUNAT (C0 parte A): guardar cada ZIP semanal tal como lo publica Aduanet
 // y leerlo desde la memoria (al bajarlo de Aduanet o al reprocesar un crudo guardado).
-// Sin dependencias: se usa en la función de Supabase (Deno) y en las pruebas (Node).
+// Sin dependencias (solo node:crypto, que traen Deno y Node): se usa en la función de Supabase (Deno) y en las pruebas (Node).
 // Las decisiones (qué guardar, cuándo parar, quién puede reprocesar) son funciones puras para poder probarlas.
+import { createHash } from 'node:crypto';
 import { entradaZip, inicioDatos, LectorDbf, partida, texto, type EntradaZip, type Semana } from './lector.ts';
 
 export const FUENTE_SUNAT = 'SUNAT_PE';
@@ -22,6 +23,113 @@ export const LIMITE_MS = 150_000;
 export const MARGEN_ARCHIVO_MS = 50_000;
 export const CIERRE_MS = 10_000; // anotar resultados y responder
 export const MAX_FALLOS_DEFECTO = 3;
+
+// ---------------------------------------------------------------------------
+// Memoria: la función de Supabase tiene ~256 MB. Con el ZIP entero en memoria (~22 MB) cada archivo suma
+// el ZIP, una copia pasajera para la subida (fetch copia el cuerpo) y los trozos que se descomprimen
+// (~340 MB por archivo que el recolector suelta con atraso). Por eso una llamada maneja un solo ZIP a la vez,
+// el barrido guarda a lo más uno por llamada y después del primer ZIP otro solo entra si la memoria bajó.
+// ---------------------------------------------------------------------------
+/**
+ * Trozo con que se pasa el ZIP a la descompresión (4 KB → trozos descomprimidos de ~60 KB).
+ * Con trozos grandes la descompresión suelta cientos de MB de basura más rápido de lo que se recoge:
+ * medido en Deno 2 con un ZIP de 25 MB (DBF de 337 MB), memoria del proceso: 64 KB → 239 MB; 4 KB → 84 MB.
+ */
+export const TROZO_ZIP = 4 * 1024;
+/** El barrido guarda a lo más un crudo por llamada (la tarea corre cada 10 min; alcanza). */
+export const CRUDOS_BARRIDO_POR_LLAMADA = 1;
+/** Un ZIP más grande no se baja (los de la SUNAT pesan ~22 MB): se anota el fallo en vez de pasar el límite. */
+export const MAX_ZIP_BYTES = 60 * 1024 * 1024;
+/**
+ * Después del primer ZIP de una llamada, no se empieza otro si la memoria en uso (montón de V8 + arreglos)
+ * pasa en más de esto a la que había al empezar la llamada: lo que el recolector todavía no soltó del
+ * archivo anterior más el ZIP siguiente con sus copias se acercaría al límite.
+ */
+export const MARGEN_MEMORIA_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Barrido de esta llamada: los archivos visibles sin crudo que se pueden intentar, menos los que la lectura
+ * de esta misma llamada ya intentó, y a lo más `porLlamada` (uno). Lo demás queda para la siguiente llamada.
+ */
+export function turnoBarrido(
+  archivos: Archivo[], guardados: Guardado[], fallos: Fallos, max: number, intentados: Set<string>,
+  porLlamada = CRUDOS_BARRIDO_POR_LLAMADA,
+): Archivo[] {
+  return pendientesCrudo(archivos, guardados, fallos, max).filter((a) => !intentados.has(a.archivo)).slice(0, Math.max(0, porLlamada));
+}
+
+/**
+ * ¿Hay memoria para empezar otro archivo? El primer ZIP de la llamada siempre se empieza (como antes).
+ * Para los siguientes, la memoria en uso no debe pasar la del comienzo de la llamada más `margen`.
+ * Si el entorno no informa la memoria (null), no se arriesga: un solo ZIP por llamada.
+ */
+export function memoriaAlcanza(p: { usado: number | null; alEmpezar: number | null; zipsEnLaLlamada: number }, margen = MARGEN_MEMORIA_BYTES): boolean {
+  if (p.zipsEnLaLlamada <= 0) return true;
+  if (p.usado === null || p.alEmpezar === null || !Number.isFinite(p.usado) || !Number.isFinite(p.alEmpezar)) return false;
+  return p.usado - p.alEmpezar <= margen;
+}
+
+/**
+ * Junta el cuerpo de una descarga en un solo arreglo, sin pasar `maximo` bytes.
+ * Con el tamaño anunciado (content-length) reserva el arreglo una sola vez y lo va llenando
+ * (r.arrayBuffer() junta los trozos y después los copia: el doble de memoria por un momento).
+ * Si llegan menos bytes de los anunciados devuelve lo que llegó (quien llama compara el largo).
+ */
+export async function juntarCuerpo(cuerpo: ReadableStream<Uint8Array>, anunciado: number, maximo = MAX_ZIP_BYTES): Promise<Uint8Array> {
+  const grande = (n: number) => new Error(`El archivo pesa ${n} bytes o más; el máximo es ${maximo}: no se baja.`);
+  if (anunciado > maximo) {
+    await cuerpo.cancel().catch(() => {});
+    throw grande(anunciado);
+  }
+  const lector = cuerpo.getReader();
+  try {
+    if (anunciado > 0) {
+      const t = new Uint8Array(anunciado);
+      let n = 0;
+      for (;;) {
+        const { value, done } = await lector.read();
+        if (done) break;
+        if (n + value.length > anunciado) throw new Error(`Llegaron más bytes de los anunciados (${anunciado}).`);
+        t.set(value, n);
+        n += value.length;
+      }
+      return n === anunciado ? t : t.subarray(0, n);
+    }
+    const partes: Uint8Array[] = [];
+    let n = 0;
+    for (;;) {
+      const { value, done } = await lector.read();
+      if (done) break;
+      n += value.length;
+      if (n > maximo) throw grande(n);
+      partes.push(value);
+    }
+    const t = new Uint8Array(n);
+    let p = 0;
+    for (const x of partes) { t.set(x, p); p += x.length; }
+    return t;
+  } catch (e) {
+    lector.cancel().catch(() => {});
+    throw e;
+  }
+}
+
+/**
+ * Entrega `datos` en trozos de `tam` bytes, a pedido (vistas sobre el mismo arreglo, sin copiarlo).
+ * No usar new Blob([datos]).stream(): en Deno entrega todo de una vez y DecompressionStream descomprime
+ * el DBF entero (~340 MB) en un solo trozo, y la función muere con «Memory limit exceeded».
+ */
+export function enTrozos(datos: Uint8Array, tam = TROZO_ZIP): ReadableStream<Uint8Array<ArrayBuffer>> {
+  let p = 0;
+  return new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull(c) {
+      if (p >= datos.length) { c.close(); return; }
+      const fin = Math.min(p + tam, datos.length);
+      c.enqueue(datos.subarray(p, fin) as Uint8Array<ArrayBuffer>);
+      p = fin;
+    },
+  }, { highWaterMark: 0 });
+}
 
 /** ¿Queda tiempo para un archivo completo? (con los valores por defecto: empezar a los 90 s como mucho) */
 export function quedaTiempo(transcurridoMs: number, margenMs = MARGEN_ARCHIVO_MS, limiteMs = LIMITE_MS, cierreMs = CIERRE_MS): boolean {
@@ -52,12 +160,14 @@ export function rutaCrudo(semana: string, archivo: string, sha256: string, conHa
   return `${base}/${sha256}/${archivo}`;
 }
 
-/** SHA-256 en hexadecimal (crypto.subtle existe en Deno y en Node). */
+/**
+ * SHA-256 en hexadecimal, con node:crypto (existe en Deno y en Node). No con crypto.subtle.digest:
+ * en Deno copia el ZIP entero (~22 MB más mientras calcula); createHash lo lee sin copiarlo.
+ */
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
-  let s = '';
-  for (const b of d) s += b.toString(16).padStart(2, '0');
-  return s;
+  const h = createHash('sha256');
+  for (let p = 0; p < bytes.length; p += 1 << 20) h.update(bytes.subarray(p, Math.min(bytes.length, p + (1 << 20))));
+  return h.digest('hex');
 }
 
 /** Los archivos (ma y mb) de las semanas visibles, de la más antigua a la más reciente. */
@@ -187,7 +297,7 @@ export function estructuraZip(zip: Uint8Array, a: Archivo): { ent: EntradaZip; i
 export async function validarZip(zip: Uint8Array, a: Archivo, conCrc = true): Promise<EntradaZip> {
   const { ent, ini } = estructuraZip(zip, a);
   if (!conCrc) return ent;
-  const base = new Blob([zip.subarray(ini, ini + ent.comprimido) as Uint8Array<ArrayBuffer>]).stream();
+  const base = enTrozos(zip.subarray(ini, ini + ent.comprimido));
   const flujo = ent.metodo === 8 ? base.pipeThrough(new DecompressionStream('deflate-raw')) : base;
   const lector = flujo.getReader();
   let crc = 0;
@@ -226,7 +336,7 @@ export async function leerZip(
   const ini = inicioDatos(zip.subarray(ent.local, ent.local + 30), ent.local);
   if (ini + ent.comprimido > zip.length) throw new Error('El ZIP está cortado: falta parte del archivo.');
   const datos = zip.subarray(ini, ini + ent.comprimido);
-  const base = new Blob([datos as Uint8Array<ArrayBuffer>]).stream();
+  const base = enTrozos(datos);
   const flujo = ent.metodo === 8 ? base.pipeThrough(new DecompressionStream('deflate-raw')) : base;
   const lector = flujo.getReader();
 
