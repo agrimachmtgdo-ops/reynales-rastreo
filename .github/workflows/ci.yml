@@ -46,6 +46,8 @@ jobs:
         run: node --experimental-strip-types supabase/functions/wa-analizar/analisis.test.ts
       - name: Borrador de Compradores (F1b)
         run: node --experimental-strip-types supabase/functions/comprador-ia/borrador.test.ts
+      - name: Dirección de la base en la app del chofer (Fase 0 · C)
+        run: node --test apps/chofer/scripts/verificar-entorno.test.mjs
       - name: Compilar panel de despacho
         run: pnpm build:despacho
         env:
@@ -57,6 +59,6 @@ jobs:
         run: npx expo export --platform android
         env:
           EXPO_PUBLIC_SUPABASE_URL: https://ejemplo.supabase.co
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: clave-de-ejemplo
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_clave_de_ejemplo
           EXPO_NO_TELEMETRY: 1
           CI: 1

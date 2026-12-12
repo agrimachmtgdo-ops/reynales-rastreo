@@ -221,6 +221,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270524000100_metas_recepcion.sql ]] && continue
   [[ "$f" == *20270525000100_aflatoxina_opcional.sql ]] && continue
   [[ "$f" == *20270526000100_parada_inicio_libre.sql ]] && continue
+  # Fase 0 · C · Base nueva: se aplica al final (reprograma las tareas de todas las migraciones anteriores).
+  [[ "$f" == *20271002000100_base_nueva.sql ]] && continue
   # Control de despacho E1 se aplica al final, junto con sus pruebas (sus disparadores cambian el alta de camiones).
   [[ "$f" == *20270703000100_control_despacho_e1.sql ]] && continue
   echo "→ $f"
@@ -1971,4 +1973,20 @@ echo "→ ida y vuelta de la reversión de F7"
 "${PSQL[@]}" -d "$DB" -f revertir/20270831000100_seguimiento_responsable.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguimiento_campos(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('seguimiento_responsable', 'seguimiento_canal')) and position('F7' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F7"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
+# Fase 0 · C · Base nueva sin rastros de la actual: aplicar, probar, revertir y reaplicar.
+echo "→ Fase 0 · C · Base nueva (módulos, tareas programadas y dirección de la base)"
+"${PSQL[@]}" -d "$DB" -f migrations/20271002000100_base_nueva.sql
+"${PSQL[@]}" -d "$DB" -f tests/410_base_nueva.sql
+echo "→ preparar.sql se niega en una base con datos"
+if "${PSQL[@]}" -d "$DB" -f nueva-base/preparar.sql >/dev/null 2>&1; then echo "FALLÓ: preparar.sql debía negarse en una base con datos"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -tAc "select count(*) from public.configuracion_modulos where activo" | grep -qx 7 || { echo "FALLÓ: preparar.sql cambió los módulos de una base con datos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f tests/416_preparar_base_con_datos.sql
+echo "→ ida y vuelta de la reversión de la base nueva"
+"${PSQL[@]}" -d "$DB" -f revertir/20271002000100_base_nueva.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.configuracion_modulos') is null and to_regclass('public.tareas_programadas') is null and to_regprocedure('public.url_proyecto()') is null and to_regprocedure('public.programar_tareas()') is null and to_regprocedure('public.base_con_datos_de_trabajo()') is null and position('tareas_programadas' in pg_get_functiondef('public.mercado_terminar_carga_inicial()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la base nueva"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271002000100_base_nueva.sql
+echo "→ base en uso (cron y vault simulados), base recién creada y preparar.sql"
+DB="$DB" bash tests/415_base_nueva.sh
+echo "→ ninguna migración nueva trae la dirección de la base actual"
+bash tests/419_guardia_direccion.sh
 echo "✔ Todas las pruebas pasaron"

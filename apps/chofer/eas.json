@@ -20,7 +20,35 @@
       "android": {
         "buildType": "app-bundle"
       },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://senprobwnznwtmhqcnry.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_xjWsUQCXxQFLkAGc_bxEtQ_MOskzxGU"
+      },
       "channel": "produccion"
+    },
+    "monteagudo": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_ENTORNO": "monteagudo",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://ejemplo-monteagudo.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_ejemplo_monteagudo"
+      },
+      "channel": "monteagudo"
+    },
+    "agrimach": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_ENTORNO": "agrimach",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://ejemplo-agrimach.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_ejemplo_agrimach"
+      },
+      "channel": "agrimach"
     }
   }
 }
