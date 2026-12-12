@@ -235,7 +235,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
               <small>Rechazar el aditivo</small>
               <FormularioAccion accion={rechazarAditivo.bind(null, r.id, r.lote_id!)} boton="Rechazar aditivo" claseBoton="boton secundario"
                 confirmar="¿Rechazar este aditivo? El lote quedará «Rechazado» y no se podrá usar.">
-                <label>Motivo <span className="obligatorio" aria-hidden="true">*</span>
+                <label>Motivo <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                   <textarea name="motivo" required rows={2} maxLength={300} placeholder="Ej. humedad alta, olor a moho" /></label>
               </FormularioAccion>
             </div>
@@ -247,7 +247,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
                 <FormularioAccion accion={anularRecepcion.bind(null, r.id)} boton="Anular entrada" claseBoton="boton secundario"
                   confirmar="¿Anular esta entrada? El camión deja de figurar en planta; no se creó ningún lote.">
                   <input type="hidden" name="en_planta" value="1" />
-                  <label>Motivo <span className="obligatorio" aria-hidden="true">*</span>
+                  <label>Motivo <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                     <textarea name="motivo" required rows={2} maxLength={300} placeholder="Ej. se fue sin descargar, placa mal escrita" /></label>
                 </FormularioAccion>
               ) : usado ? (
@@ -255,7 +255,7 @@ export default async function FichaRecepcion({ params, searchParams }: { params:
               ) : (
                 <FormularioAccion accion={anularRecepcion.bind(null, r.id)} boton="Anular recepción" claseBoton="boton secundario"
                   confirmar="¿Anular esta recepción? El lote quedará en 0 y se guardará el motivo.">
-                  <label>Motivo <span className="obligatorio" aria-hidden="true">*</span>
+                  <label>Motivo <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                     <textarea name="motivo" required rows={2} maxLength={300} placeholder="Ej. tara mal digitada" /></label>
                 </FormularioAccion>
               )}

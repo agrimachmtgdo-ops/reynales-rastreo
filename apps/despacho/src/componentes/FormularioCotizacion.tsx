@@ -267,7 +267,7 @@ export default function FormularioCotizacion({
           <legend><span className="paso-cotizacion" aria-hidden="true">1</span><span><strong>Cliente</strong></span></legend>
           <div className="rejilla rejilla-cot-1">
             <label>Cliente <Req />
-              <select {...p('cliente_id')} onChange={(e) => elegirCliente(e.target.value)} disabled={!!numeroAnterior}>
+              <select aria-required="true" {...p('cliente_id')} onChange={(e) => elegirCliente(e.target.value)} disabled={!!numeroAnterior}>
                 <option value="">Seleccione el cliente…</option>
                 {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
               </select>
@@ -297,7 +297,7 @@ export default function FormularioCotizacion({
               </div>
             </div>
             <label>Lugar de entrega <Req />
-              <select {...p('lugar_id')} onChange={(e) => cambiar('lugar_id', e.target.value)}>
+              <select aria-required="true" {...p('lugar_id')} onChange={(e) => cambiar('lugar_id', e.target.value)}>
                 <option value="">Seleccione…</option>
                 {lugares.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
               </select>
@@ -308,7 +308,7 @@ export default function FormularioCotizacion({
               {aviso('despacho_desde')}
             </label>
             <label>Hasta <Req />
-              <input {...p('despacho_hasta')} type="date" onChange={(e) => cambiar('despacho_hasta', e.target.value)} />
+              <input aria-required="true" {...p('despacho_hasta')} type="date" onChange={(e) => cambiar('despacho_hasta', e.target.value)} />
               {aviso('despacho_hasta')}
             </label>
           </div>
@@ -446,12 +446,12 @@ export default function FormularioCotizacion({
           <legend><span className="paso-cotizacion" aria-hidden="true">4</span><span><strong>Pago, validez y seguimiento</strong></span></legend>
           <div className="rejilla rejilla-cot-pago">
             <label>Términos de pago <Req />
-              <select {...p('terminos_pago')} onChange={(e) => cambiar('terminos_pago', e.target.value)}>
+              <select aria-required="true" {...p('terminos_pago')} onChange={(e) => cambiar('terminos_pago', e.target.value)}>
                 {TERMINOS_PAGO.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
               </select>
             </label>
             <label>Medio de pago <Req />
-              <select {...p('medio_pago')} onChange={(e) => cambiar('medio_pago', e.target.value)}>
+              <select aria-required="true" {...p('medio_pago')} onChange={(e) => cambiar('medio_pago', e.target.value)}>
                 {MEDIOS_PAGO_COMERCIAL.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
               </select>
             </label>
@@ -464,12 +464,12 @@ export default function FormularioCotizacion({
             <div className="rejilla rejilla-cot-pago">
               {d.terminos_pago === 'anticipo_y_saldo' && (
                 <label>Anticipo (%) <Req />
-                  <input {...p('anticipo_pct')} inputMode="decimal" placeholder="Ej. 30" onChange={(e) => cambiar('anticipo_pct', e.target.value)} />
+                  <input aria-required="true" {...p('anticipo_pct')} inputMode="decimal" placeholder="Ej. 30" onChange={(e) => cambiar('anticipo_pct', e.target.value)} />
                   {aviso('anticipo_pct')}
                 </label>
               )}
               <label>{d.terminos_pago === 'credito' ? 'Plazo del crédito (días)' : 'Saldo a (días)'} <Req />
-                <input {...p('saldo_dias')} inputMode="numeric" placeholder={d.terminos_pago === 'credito' ? 'Ej. 30' : '0 = antes de cada embarque'} onChange={(e) => cambiar('saldo_dias', e.target.value)} />
+                <input aria-required="true" {...p('saldo_dias')} inputMode="numeric" placeholder={d.terminos_pago === 'credito' ? 'Ej. 30' : '0 = antes de cada embarque'} onChange={(e) => cambiar('saldo_dias', e.target.value)} />
                 {aviso('saldo_dias')}
               </label>
             </div>

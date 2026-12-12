@@ -192,7 +192,7 @@ export default function CamposPedirCamiones({
         {vaHasta && (
           <label className="campo-hasta">Este camión va hasta <Req />
             {vaHasta.fijo && <input type="hidden" name="hasta_id" value={vaHasta.defecto} />}
-            <select name={vaHasta.fijo ? undefined : 'hasta_id'} defaultValue={vaHasta.defecto} disabled={vaHasta.fijo}>
+            <select aria-required="true" name={vaHasta.fijo ? undefined : 'hasta_id'} defaultValue={vaHasta.defecto} disabled={vaHasta.fijo}>
               <option value="">Destino final: {ruta.destinoFinal}</option>
               {vaHasta.puntos.length > 0 && (
                 <optgroup label="Transbordo en…">

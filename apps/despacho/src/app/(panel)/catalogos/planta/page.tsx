@@ -150,7 +150,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       </>);
       case 'motivos': return (<>
         <label>Tipo <Req />
-          <select name="tipo" defaultValue={v(f, 'tipo') ?? 'merma'} disabled={!!f}>
+          <select aria-required="true" name="tipo" defaultValue={v(f, 'tipo') ?? 'merma'} disabled={!!f}>
             <option value="merma">Merma</option>
             <option value="parada">Parada</option>
           </select>
