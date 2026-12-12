@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 interface EventoInstalar extends Event {
   prompt: () => Promise<void>;
@@ -15,6 +15,8 @@ export default function InstalarApp() {
   const [evento, setEvento] = useState<EventoInstalar | null>(null);
   const [iphone, setIphone] = useState(false);
   const [ayuda, setAyuda] = useState(false);
+  // El botón aparece dos veces (barra lateral y hoja «Más»): cada copia con su propio id.
+  const idAyuda = useId();
 
   useEffect(() => {
     const instalada = window.matchMedia('(display-mode: standalone)').matches
@@ -43,14 +45,14 @@ export default function InstalarApp() {
 
   return (
     <div className="instalar-app">
-      <button type="button" className="boton-instalar" aria-label="Instalar app" onClick={instalar} aria-expanded={evento ? undefined : ayuda} aria-controls={evento ? undefined : 'ayuda-instalar'}>
+      <button type="button" className="boton-instalar" aria-label="Instalar app" onClick={instalar} aria-expanded={evento ? undefined : ayuda} aria-controls={evento ? undefined : idAyuda}>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
           <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
         </svg>
         <span>Instalar app</span>
       </button>
       {!evento && ayuda && (
-        <p className="ayuda-instalar" id="ayuda-instalar" role="note">
+        <p className="ayuda-instalar" id={idAyuda} role="note">
           En iPhone: toque <strong>Compartir</strong> (el cuadrado con la flecha) y luego <strong>«Agregar a inicio»</strong>.
         </p>
       )}

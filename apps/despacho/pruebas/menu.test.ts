@@ -1,0 +1,105 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { activoDe, agregarReciente, barraPara, buscarEnlaces, esNuevo, gruposPara, plegadosPorDefecto } from '../src/lib/menu.ts';
+import { permisosDe, type Perfil } from '../src/lib/perfiles.ts';
+
+const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
+const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
+
+test('cantidad de enlaces por perfil (tabla del plan)', () => {
+  assert.equal(hrefs('administrador').length, 29);
+  assert.equal(hrefs('gerencia').length, 27);
+  assert.equal(hrefs('logistica').length, 12);
+  assert.equal(hrefs('comercial').length, 14);
+  assert.equal(hrefs('almacen').length, 7);
+  assert.equal(hrefs('produccion').length, 11);
+  assert.equal(hrefs('tesoreria').length, 5);
+});
+
+test('grupos en orden del proceso', () => {
+  assert.deepEqual(gruposPara(de('administrador')).map((g) => g.titulo), ['Inicio', 'Comercial', 'Despacho', 'Planta', 'Finanzas', 'Análisis', 'Configuración']);
+});
+
+test('tesorería ve su trabajo y nada de planta', () => {
+  assert.deepEqual(hrefs('tesoreria'), ['/pedidos', '/cobranzas', '/catalogos/cuentas-bancarias', '/tipo-cambio', '/reportes']);
+});
+
+test('ajustes del tablero solo administración y logística; usuarios solo administración', () => {
+  assert.ok(hrefs('logistica').includes('/ajustes-tablero'));
+  assert.ok(!hrefs('gerencia').includes('/ajustes-tablero'));
+  assert.ok(!hrefs('gerencia').includes('/usuarios'));
+});
+
+test('varios perfiles suman enlaces', () => {
+  const uno = new Set([...hrefs('almacen'), ...hrefs('tesoreria')]);
+  assert.deepEqual(new Set(hrefs('almacen', 'tesoreria')), uno);
+});
+
+test('la cuenta planta solo ve Turnos', () => {
+  assert.deepEqual(hrefs('planta'), ['/planta']);
+  assert.equal(activoDe('/planta/turno/3', gruposPara(de('planta')).flatMap((g) => g.enlaces)), '/planta');
+});
+
+test('sección activa: la ruta más larga gana', () => {
+  const e = gruposPara(de('administrador')).flatMap((g) => g.enlaces);
+  assert.equal(activoDe('/', e), '/');
+  assert.equal(activoDe('/pedidos/12', e), '/pedidos');
+  assert.equal(activoDe('/pedidos/cotizaciones/5/proforma', e), '/pedidos/cotizaciones');
+  assert.equal(activoDe('/almacen/estiba/pagar', e), '/almacen/estiba');
+  assert.equal(activoDe('/almacen/precintos', e), '/almacen');
+  assert.equal(activoDe('/misiones/bloqueos', e), '/misiones/bloqueos');
+  assert.equal(activoDe('/produccion', e), '/produccion');
+  assert.equal(activoDe('/produccion/turnos/4', e), '/produccion/turnos');
+  assert.equal(activoDe('/produccion/materia-prima', e), '/produccion/recepciones');
+  assert.equal(activoDe('/planta', e), '/produccion/turnos');
+  assert.equal(activoDe('/cumplimiento', e), '/reportes');
+  assert.equal(activoDe('/catalogos/cuentas-bancarias', e), '/catalogos/cuentas-bancarias');
+  assert.equal(activoDe('/catalogos/rutas', e), '/catalogos');
+  assert.equal(activoDe('/precios/mercado', e), '/precios');
+  assert.equal(activoDe('/pedidosx', e), null);
+});
+
+test('barra inferior según el perfil principal', () => {
+  const barra = (...p: Perfil[]) => { const x = de(...p); return barraPara(x, gruposPara(x)).map((e) => e.href); };
+  assert.deepEqual(barra('administrador'), ['/', '/pedidos', '/programa', '/misiones']);
+  assert.deepEqual(barra('comercial'), ['/pedidos', '/pedidos/cotizaciones', '/comercial/whatsapp', '/comercial/tareas']);
+  assert.deepEqual(barra('almacen'), ['/almacen', '/programa', '/lotes', '/produccion/recepciones']);
+  assert.deepEqual(barra('produccion'), ['/produccion/turnos', '/produccion/recepciones', '/lotes', '/produccion/silos']);
+  assert.deepEqual(barra('tesoreria'), ['/cobranzas', '/pedidos', '/tipo-cambio', '/reportes']);
+  // Logística manda sobre comercial.
+  assert.deepEqual(barra('comercial', 'logistica'), ['/', '/programa', '/misiones', '/almacen']);
+  assert.deepEqual(barra('planta'), ['/planta']);
+});
+
+test('grupos plegados por defecto solo con menú largo', () => {
+  assert.deepEqual(plegadosPorDefecto(gruposPara(de('administrador'))), ['Planta', 'Finanzas', 'Configuración']);
+  assert.deepEqual(plegadosPorDefecto(gruposPara(de('comercial'))), []);
+  assert.deepEqual(plegadosPorDefecto(gruposPara(de('produccion'))), []);
+});
+
+test('etiqueta nuevo con fecha límite', () => {
+  const cot = gruposPara(de('administrador'))[1]!.enlaces[0]!;
+  assert.equal(esNuevo(cot, '2026-12-11'), true);
+  assert.equal(esNuevo(cot, '2027-01-12'), false);
+});
+
+test('buscador: sin acentos, por nombre, palabra o grupo', () => {
+  const g = gruposPara(de('administrador'));
+  const b = (t: string) => buscarEnlaces(g, t).map((r) => r.href);
+  assert.equal(b('cobr')[0], '/cobranzas');
+  assert.equal(b('almacen')[0], '/almacen');
+  assert.equal(b('BALANCE')[0], '/produccion/balance');
+  assert.ok(b('silos').includes('/produccion/silos'));
+  assert.ok(b('envios').includes('/programa'));
+  assert.ok(b('finanzas').includes('/tipo-cambio'));
+  assert.deepEqual(b('zzz'), []);
+  assert.equal(b('').length, 29);
+  // Tesorería no encuentra lo que no ve.
+  assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
+});
+
+test('recientes: sin repetir, la más nueva primero, máximo 5', () => {
+  let l: string[] = [];
+  for (const h of ['/a', '/b', '/c', '/a', '/d', '/e', '/f']) l = agregarReciente(l, h);
+  assert.deepEqual(l, ['/f', '/e', '/d', '/a', '/c']);
+});

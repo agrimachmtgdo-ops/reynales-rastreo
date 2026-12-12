@@ -1,5 +1,6 @@
-import Navegacion, { BarraInferior } from '@/componentes/Navegacion';
+import Navegacion, { BarraInferior, EncabezadoMovil } from '@/componentes/Navegacion';
 import InstalarApp from '@/componentes/InstalarApp';
+import BuscadorPantallas, { BotonBuscar } from '@/componentes/BuscadorPantallas';
 import { nombrePerfiles } from '@/lib/perfiles';
 import type { Permisos } from '@/lib/perfiles';
 
@@ -39,36 +40,35 @@ export default function MarcoPanel({ nombre, permisos, arriba, children }: {
       {salir}
     </div>
   );
-  const menu = { esAdmin: permisos.esAdmin, vePrecios: permisos.vePrecios, soloPlanta: permisos.soloPlanta, veBalance: permisos.veBalance, vePendientes: permisos.vePendientes, veCobranzas: permisos.veCobranzas };
 
   return (
     <div className="panel-con-menu">
+      {/* Primer elemento con Tab: salta el menú (hasta 25 enlaces) y va directo a la página. */}
+      <a href="#contenido" className="saltar-contenido">Saltar al contenido</a>
       <aside className="barra-lateral">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="logo-lateral" src="/logo.png" alt="Industrias Reynales" />
-        <Navegacion {...menu} />
+        <BotonBuscar />
+        <Navegacion permisos={permisos} />
         <div className="pie-lateral">
           <InstalarApp />
           {cuenta}
         </div>
       </aside>
-      <header className="encabezado-movil">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Industrias Reynales" />
-        <span className="avatar" aria-hidden="true">{iniciales(nombre)}</span>
-      </header>
+      <EncabezadoMovil permisos={permisos} iniciales={iniciales(nombre)} />
       <div className="panel-cuerpo">
-        <main className="contenido">
+        <main className="contenido" id="contenido" tabIndex={-1}>
           {arriba}
           {children}
         </main>
       </div>
-      <BarraInferior {...menu}>
+      <BarraInferior permisos={permisos}>
         <div className="hoja-mas-cuenta">
           <InstalarApp />
           {cuenta}
         </div>
       </BarraInferior>
+      <BuscadorPantallas permisos={permisos} />
     </div>
   );
 }
