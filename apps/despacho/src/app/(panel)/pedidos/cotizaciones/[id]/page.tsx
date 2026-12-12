@@ -18,6 +18,10 @@ import { formatoHora } from '@/lib/tipos';
 import { formatoFecha, formatoToneladas } from '@/lib/pedidos';
 import { dinero, nombreMedio, nombreSeguro, nombreTipoDocumento, tamanoArchivo, textoPago, TIPO_PROFORMA_EMITIDA, TIPOS_DOCUMENTO_COMERCIAL, type DocumentoComercial } from '@/lib/comercial';
 import { nombreArchivoProforma } from '@/lib/proformaArchivo';
+import NetbackCotizacion, { type FilaNetback } from '@/componentes/NetbackCotizacion';
+import { elegirTarifa, fleteUsdPorTn, netoUsd, type TarifaFlete } from '@/lib/netback';
+import { esReglaMaritima } from '@/lib/incoterms';
+import { TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import {
   avisosCotizacion, codigoCotizacion, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MENSAJE_SIN_TC, MOTIVOS_PERDIDA, nombreMotivoPerdida, revisarPiso, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
@@ -147,6 +151,51 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const pedidosActivos = e === 'aprobada' && permisos.autorizaPrecios
     ? (((await supabase.rpc('cotizacion_pedidos_activos', { p_cotizacion: id })).data ?? []) as { pedido_id: string; codigo: string }[])
     : [];
+  // O5 · Netback para gerencia: solo quien ve costos (puede_ver_costos), y solo informativo.
+  const netback = permisos.veCostos ? await datosNetback() : null;
+  async function datosNetback() {
+    const cc = c!;
+    const maritima = esReglaMaritima(cc.incoterm);
+    const destinoId = maritima ? cc.puerto_embarque_id ?? null : cc.lugar_id;
+    const carga = cc.lugar_carga_id ?? null;
+    const fecha = cc.emitida_en ? diaLaPaz(cc.emitida_en) : hoy;
+    const tcNb = tc ?? await tipoCambioParaEmitir(supabase, hoy);
+    const [{ data: destinoU }, { data: tarifasData }] = await Promise.all([
+      destinoId ? supabase.from('ubicaciones').select('nombre').eq('id', destinoId).maybeSingle() : Promise.resolve({ data: null }),
+      destinoId && destinoId !== carga
+        ? supabase.from('tarifas_ruta').select('tarifa, tarifa_tipo, moneda, origen_id, transportista_id, vigente_desde, tipo:tipos_tarifa(kg_por_unidad)')
+          .eq('hasta_id', destinoId).lte('vigente_desde', fecha).or(`vigente_hasta.is.null,vigente_hasta.gte.${fecha}`)
+        : Promise.resolve({ data: [] }),
+    ]);
+    const tarifas: TarifaFlete[] = ((tarifasData ?? []) as unknown as (Omit<TarifaFlete, 'kg_por_unidad'> & { tipo: { kg_por_unidad: number | null } | null })[])
+      .map((t) => ({ ...t, tarifa: Number(t.tarifa), kg_por_unidad: t.tipo?.kg_por_unidad != null ? Number(t.tipo.kg_por_unidad) : null }));
+    const destinoNombre = (destinoU as { nombre: string } | null)?.nombre ?? (maritima ? 'el puerto de embarque' : 'el lugar de entrega');
+    let flete: number | null = null;
+    let fleteTexto: string;
+    if (!destinoId) fleteTexto = 'Sin puerto de embarque: anote el flete a mano';
+    else if (destinoId === carga) { flete = 0; fleteTexto = 'Se entrega en el lugar de carga: sin flete'; }
+    else {
+      const t = elegirTarifa(tarifas, carga);
+      flete = t ? fleteUsdPorTn(t, tcNb, TONELADAS_POR_CAMION) : null;
+      fleteTexto = !t ? `Sin tarifa vigente hasta ${destinoNombre} en Catálogos → Tarifas: anótelo a mano`
+        : flete == null ? 'La tarifa está en Bs y no hay tipo de cambio: anótelo a mano'
+        : `Tarifa de ${Number(t.tarifa).toLocaleString('es-BO')} ${t.moneda === 'USD' ? 'USD' : 'Bs'} por ${t.kg_por_unidad == null ? `viaje (entre ${TONELADAS_POR_CAMION} t)` : t.tarifa_tipo}${t.moneda === 'BOB' && tcNb ? ` a T/C ${tcNb.toLocaleString('es-BO', { minimumFractionDigits: 2 })}` : ''}`;
+    }
+    // Piso de la planta: precio de referencia FCA (o EXW) en el lugar de carga, vigente a la fecha.
+    const pisoPlanta = async (producto: string) => {
+      if (!carga) return null;
+      for (const regla of ['FCA', 'EXW']) {
+        const { data: v } = await supabase.rpc('precio_vigente', { p_producto: producto, p_incoterm: regla, p_lugar: carga, p_fecha: fecha }).maybeSingle();
+        const piso = (v as { precio_piso: number | null } | null)?.precio_piso;
+        if (piso != null) return Number(piso);
+      }
+      return null;
+    };
+    const filas: FilaNetback[] = await Promise.all(lineas.map(async (l) => ({
+      producto_id: l.producto_id, nombre: l.nombre, netoUsd: netoUsd(Number(l.neto), c!.moneda, tcNb), pisoPlanta: await pisoPlanta(l.producto_id),
+    })));
+    return { filas, flete, fleteTexto, maritima, destino: destinoNombre };
+  }
   const { data: quien } = c.autorizada_por ? await supabase.from('usuarios').select('nombre').eq('id', c.autorizada_por).maybeSingle() : { data: null };
   const autorizadoPor = (quien as { nombre: string | null } | null)?.nombre ?? null;
   const origen = c.autorizacion_origen ?? null;
@@ -332,6 +381,8 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               {c.perdida_motivo && <div><dt>{c.anulada_en ? 'Anulada' : 'Perdida'}</dt><dd>{nombreMotivoPerdida(c.perdida_motivo)}{c.anulada_en ? ` · ${formatoHora(c.anulada_en)}` : ''}{c.perdida_detalle ? ` · ${c.perdida_detalle}` : ''}</dd></div>}
             </dl>
           </section>
+
+          {netback && <NetbackCotizacion {...netback} />}
 
           {emitida && (
             <section className="tarjeta proforma-pdf" id="proforma-pdf">

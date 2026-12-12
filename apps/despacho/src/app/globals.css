@@ -9315,3 +9315,10 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 @media (max-width: 900px) {
   .cob-cierre { grid-template-columns: 1fr; }
 }
+
+/* O5 · Netback para gerencia (ficha de la cotización). */
+.netback-cot .rejilla-netback { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 12px 0; }
+.tabla-netback { width: 100%; font-size: 14px; }
+.tabla-netback th, .tabla-netback td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--borde); }
+.tabla-netback .netback-sobre { color: var(--verde-oscuro); font-weight: 600; }
+.tabla-netback .netback-bajo { color: var(--rojo); font-weight: 600; }
