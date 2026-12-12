@@ -7,7 +7,7 @@ import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion } from '@/lib/cotizaciones';
 import { especificacion, porGrupo, type FichaEspecificacion } from '@/lib/fichas';
 import { cargarCotizacionImpresa, fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoSeguro, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
+import { cantidadSacos, cargaCorta, documentosEntrega, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoSeguro, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
 import { LOGO_PNG } from './logo';
 
 /**
@@ -183,7 +183,7 @@ function HojaProforma({ datos }: { datos: DatosProforma }) {
         {c.recargo_pct_semana != null && recogeElComprador(c.incoterm) ? (
           <Condicion titulo="RETRASO EN EL RECOJO">{`Recargo de ${cifra(Number(c.recargo_pct_semana), 1)} % del valor por semana de retraso del comprador, hasta un máximo de ${cifra(Number(c.recargo_tope_pct ?? 0), 1)} %.`}</Condicion>
         ) : null}
-        <Condicion titulo="DOCUMENTOS QUE SE ENTREGAN">{e.documentos_entrega || DOCUMENTOS_ENTREGA_DEFECTO}</Condicion>
+        <Condicion titulo="DOCUMENTOS QUE SE ENTREGAN">{documentosEntrega(e.documentos_entrega, c.incoterm)}</Condicion>
         <Condicion titulo="CALIDAD">{calidad}</Condicion>
       </View>
 

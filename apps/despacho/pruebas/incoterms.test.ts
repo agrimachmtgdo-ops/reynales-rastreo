@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cargaCorta, esReglaMaritima, REGLAS_INCOTERMS, resumenIncoterm, seguroFijo, textoEmbarquesParciales, textoSeguro, textoLugarCarga, textoRiesgo } from '../src/lib/incoterms.ts';
+import { cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, documentosEntrega, esReglaMaritima, REGLAS_INCOTERMS, resumenIncoterm, seguroFijo, textoEmbarquesParciales, textoSeguro, textoLugarCarga, textoRiesgo } from '../src/lib/incoterms.ts';
 import { ayudaIncoterm } from '../src/lib/cotizaciones.ts';
 
 const base = { lugar: 'Buenaventura, Colombia', carga: 'la planta de Yacuiba', puertoEmbarque: 'Arica, Chile' };
@@ -153,4 +153,19 @@ test('I3 · seguro: fijo del vendedor en CIF y CIP con su cobertura; CFR y FOB d
     'Por cuenta del comprador. El vendedor asume el riesgo hasta que la mercadería queda a bordo en Arica, Chile.');
   assert.match(textoSeguro('FOB', 'Por cuenta del comprador', null), /a bordo en el puerto de embarque\.$/);
   assert.equal(textoSeguro('CPT', 'Por cuenta del comprador'), 'Por cuenta del comprador');
+});
+
+test('I5 · documentos según la regla: B/L en marítimas, póliza en CIF y CIP, sin repetir', () => {
+  const base = 'Factura comercial, certificado de origen y lista de empaque.';
+  assert.equal(documentosEntrega(base, 'CPT'), base);
+  assert.equal(documentosEntrega(base, 'CFR'), 'Factura comercial, certificado de origen, lista de empaque y conocimiento de embarque (B/L).');
+  assert.equal(documentosEntrega(base, 'CIF'), 'Factura comercial, certificado de origen, lista de empaque, conocimiento de embarque (B/L) y póliza o certificado de seguro.');
+  assert.equal(documentosEntrega(base, 'CIP'), 'Factura comercial, certificado de origen, lista de empaque y póliza o certificado de seguro.');
+  assert.equal(documentosEntrega('Factura comercial y B/L', 'FOB'), 'Factura comercial y B/L.');
+  assert.equal(documentosEntrega('Factura, B/L y póliza de seguro.', 'CIF'), 'Factura, B/L y póliza de seguro.');
+  assert.equal(documentosEntrega('Factura comercial', 'FAS'), 'Factura comercial y conocimiento de embarque (B/L).');
+  // Sin lista de la empresa se parte de la lista por defecto.
+  assert.ok(documentosEntrega(null, 'FOB').startsWith(DOCUMENTOS_ENTREGA_DEFECTO.slice(0, 40)));
+  assert.match(documentosEntrega('', 'FOB'), /certificado de análisis \(COA\) por lote y conocimiento de embarque \(B\/L\)\.$/);
+  for (const r of ['EXW', 'FCA', 'CPT', 'DAP', 'DPU', 'DDP']) assert.equal(documentosEntrega(base, r), base, r);
 });

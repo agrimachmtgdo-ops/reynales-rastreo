@@ -7,7 +7,7 @@ import { formatoFecha } from '@/lib/pedidos';
 import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion, estadoVisible, hoyLaPaz } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoSeguro, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
+import { cantidadSacos, cargaCorta, documentosEntrega, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoSeguro, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
 
 export const dynamic = 'force-dynamic';
 
@@ -127,7 +127,7 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
           {c.recargo_pct_semana != null && recogeElComprador(c.incoterm) && (
             <div><dt>RETRASO EN EL RECOJO</dt><dd>Recargo de {cifra(Number(c.recargo_pct_semana), 1)} % del valor por semana de retraso del comprador, hasta un máximo de {cifra(Number(c.recargo_tope_pct ?? 0), 1)} %.</dd></div>
           )}
-          <div><dt>DOCUMENTOS QUE SE ENTREGAN</dt><dd>{e.documentos_entrega || DOCUMENTOS_ENTREGA_DEFECTO}</dd></div>
+          <div><dt>DOCUMENTOS QUE SE ENTREGAN</dt><dd>{documentosEntrega(e.documentos_entrega, c.incoterm)}</dd></div>
           <div><dt>CALIDAD</dt><dd>{anexos.length === 0 ? 'Según especificación acordada entre las partes.'
             : `Según ${anexos.length === 1 ? 'ficha técnica adjunta' : 'fichas técnicas adjuntas'} ${anexos.map((a) => `${a.ficha.codigo}, versión ${a.ficha.version}`).join('; ')}.`}
             {sinFicha.length > 0 && anexos.length > 0 ? ` ${sinFicha.map(nombreLinea).join(', ')}: según especificación acordada entre las partes.` : ''}</dd></div>

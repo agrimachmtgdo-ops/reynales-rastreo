@@ -6,6 +6,27 @@ const GENTILICIO: Record<string, string> = { BO: 'boliviano', PE: 'peruano', CL:
 export const DOCUMENTOS_ENTREGA_DEFECTO =
   'Factura comercial, certificado de origen, certificado fitosanitario, lista de empaque y certificado de análisis (COA) por lote.';
 
+/**
+ * I5 · Documentos que se entregan según la regla: sobre la lista base de la empresa, agrega el conocimiento de
+ * embarque (B/L) en FAS, FOB, CFR y CIF, y la póliza o certificado de seguro en CIF y CIP. No repite lo que la
+ * lista ya trae. «Factura comercial, certificado de origen y lista de empaque.» → «…, lista de empaque y
+ * conocimiento de embarque (B/L).».
+ */
+export function documentosEntrega(base: string | null | undefined, incoterm: string): string {
+  const lista = (base?.trim() || DOCUMENTOS_ENTREGA_DEFECTO).replace(/\.\s*$/, '');
+  const r = incoterm.toUpperCase();
+  const extra: string[] = [];
+  if (['FAS', 'FOB', 'CFR', 'CIF'].includes(r) && !/conocimiento de embarque|\bB\/L\b|bill of lading/i.test(lista)) extra.push('conocimiento de embarque (B/L)');
+  if (['CIF', 'CIP'].includes(r) && !/p[óo]liza|certificado de seguro/i.test(lista)) extra.push('póliza o certificado de seguro');
+  if (!extra.length) return `${lista}.`;
+  // La lista se escribe «a, b y c»: el «y» pasa al último documento agregado.
+  const items = lista.split(/,\s*/);
+  const ultimo = items.pop()!;
+  const partes = items.length ? ultimo.split(/\s+y\s+/) : [ultimo];
+  const todos = [...items, ...(partes.length === 2 && items.length ? partes : [ultimo]), ...extra];
+  return `${todos.slice(0, -1).join(', ')} y ${todos[todos.length - 1]}.`;
+}
+
 /** Incoterms en los que el comprador recoge la carga (solo ahí aplica el recargo por retraso en el recojo). */
 export const recogeElComprador = (incoterm: string) => ['EXW', 'FCA'].includes(incoterm.toUpperCase());
 
