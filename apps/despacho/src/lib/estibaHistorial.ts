@@ -15,6 +15,8 @@ export interface FilaPago {
   recibio: string | null; recibio_ci: string | null; comprobante: string | null; nota: string | null;
   anulado_en: string | null; motivo_anulacion: string | null;
   cuadrilla?: { nombre: string; jefe: string } | null; registro?: { nombre: string | null } | null;
+  /** M3 (v5): nombre y jefe de la cuadrilla el día del pago. */
+  cuadrilla_nombre?: string | null; cuadrilla_jefe?: string | null;
 }
 /** Fila de anticipos_estiba como la lee el panel. */
 export interface FilaAnticipo {
@@ -22,6 +24,8 @@ export interface FilaAnticipo {
   referencia: string | null; recibio: string; recibio_ci: string; comprobante: string | null; nota: string | null;
   supera_tope: boolean; creado_en: string; anulado_en: string | null; motivo_anulacion: string | null;
   cuadrilla?: { nombre: string; jefe: string } | null; registro?: { nombre: string | null } | null;
+  /** C3 (v5): anticipo grande; mientras no tenga aprobado_en no se entrega ni cuenta. M3: nombre y jefe del día. */
+  por_aprobar?: boolean | null; aprobado_en?: string | null; cuadrilla_nombre?: string | null; cuadrilla_jefe?: string | null;
 }
 /** Fila de liquidaciones_estiba (semana cerrada) para el historial de la cuadrilla. */
 export interface FilaLiquidacion {
@@ -35,6 +39,8 @@ export interface Movimiento {
   cuadrilla_id: string; cuadrilla: string; jefe: string; monto: number; medio: MedioPago | null; referencia: string | null;
   recibio: string | null; recibio_ci: string | null; comprobante: boolean; nota: string | null; supera_tope: boolean;
   registro: string | null; anulado: boolean; motivo_anulacion: string | null;
+  /** Anticipo grande que todavía espera aprobación: no salió de caja. */
+  por_aprobar?: boolean;
 }
 
 /** Día (Bolivia) de un instante ISO. */
@@ -45,15 +51,16 @@ export function movimientos(pagos: FilaPago[], anticipos: FilaAnticipo[]): Movim
   const lista: Movimiento[] = [
     ...pagos.map((p): Movimiento => ({
       id: p.id, tipo: 'pago', fecha: p.fecha_pago ?? diaBolivia(p.pagada_en), numero: p.numero, semana: p.semana,
-      cuadrilla_id: p.cuadrilla_id, cuadrilla: p.cuadrilla?.nombre ?? '', jefe: p.cuadrilla?.jefe ?? '', monto: Number(p.total_bs),
+      cuadrilla_id: p.cuadrilla_id, cuadrilla: p.cuadrilla_nombre ?? p.cuadrilla?.nombre ?? '', jefe: p.cuadrilla_jefe ?? p.cuadrilla?.jefe ?? '', monto: Number(p.total_bs),
       medio: p.medio, referencia: p.referencia, recibio: p.recibio, recibio_ci: p.recibio_ci, comprobante: !!p.comprobante, nota: p.nota,
       supera_tope: false, registro: p.registro?.nombre ?? null, anulado: !!p.anulado_en, motivo_anulacion: p.motivo_anulacion,
     })),
     ...anticipos.map((a): Movimiento => ({
       id: a.id, tipo: 'anticipo', fecha: a.fecha, numero: a.numero, semana: a.semana,
-      cuadrilla_id: a.cuadrilla_id, cuadrilla: a.cuadrilla?.nombre ?? '', jefe: a.cuadrilla?.jefe ?? '', monto: Number(a.monto_bs),
+      cuadrilla_id: a.cuadrilla_id, cuadrilla: a.cuadrilla_nombre ?? a.cuadrilla?.nombre ?? '', jefe: a.cuadrilla_jefe ?? a.cuadrilla?.jefe ?? '', monto: Number(a.monto_bs),
       medio: a.medio, referencia: a.referencia, recibio: a.recibio, recibio_ci: a.recibio_ci, comprobante: !!a.comprobante, nota: a.nota,
       supera_tope: a.supera_tope, registro: a.registro?.nombre ?? null, anulado: !!a.anulado_en, motivo_anulacion: a.motivo_anulacion,
+      por_aprobar: !!a.por_aprobar && !a.aprobado_en,
     })),
   ];
   return lista.sort((x, y) => y.fecha.localeCompare(x.fecha) || (x.tipo === y.tipo ? (y.numero ?? '').localeCompare(x.numero ?? '') : x.tipo === 'anticipo' ? 1 : -1));
@@ -66,7 +73,8 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  * total que salió de caja, por medio y por cuadrilla, y cuántos con monto no tienen comprobante.
  */
 export function totalesMovimientos(lista: Movimiento[]) {
-  const vigentes = lista.filter((m) => !m.anulado);
+  // Un anticipo por aprobar todavía no salió de caja: no suma (ni cuenta como sin comprobante).
+  const vigentes = lista.filter((m) => !m.anulado && !m.por_aprobar);
   const pagos = vigentes.filter((m) => m.tipo === 'pago');
   const anticipos = vigentes.filter((m) => m.tipo === 'anticipo');
   const porMedio: Record<string, number> = {};
@@ -86,7 +94,8 @@ export function totalesMovimientos(lista: Movimiento[]) {
     cantidadAnticipos: anticipos.length,
     total: r2(vigentes.reduce((s, m) => s + m.monto, 0)),
     sinComprobante: vigentes.filter((m) => m.monto > 0 && !m.comprobante).length,
-    anulados: lista.length - vigentes.length,
+    anulados: lista.filter((m) => m.anulado).length,
+    porAprobar: lista.filter((m) => !m.anulado && m.por_aprobar).length,
     porMedio,
     porCuadrilla: [...porCuadrilla.values()].sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre)),
   };

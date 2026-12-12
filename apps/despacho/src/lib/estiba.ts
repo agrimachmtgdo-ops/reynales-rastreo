@@ -57,7 +57,25 @@ export interface AnticipoEstiba {
   id: string; numero: string; fecha: string; monto: number; medio: MedioPago; referencia: string | null;
   recibio: string; recibio_ci: string; nota: string | null; supera_tope: boolean; creado_por: string | null;
   anulado_en: string | null; anulado_por: string | null; motivo_anulacion: string | null;
+  /** I1: ya tiene la foto del recibo firmado (si no, está «por firmar»). */
+  comprobante?: boolean;
+  /** C3: anticipo grande que espera aprobación (no se descuenta ni se entrega todavía); quien lo registró no puede aprobarlo. */
+  por_aprobar?: boolean; puede_aprobar?: boolean; aprobado_en?: string | null; aprobado_por?: string | null;
 }
+/** Estado de un anticipo para la pantalla: anulado, por aprobar, por firmar (sin foto) o firmado. */
+export type EstadoAnticipo = 'anulado' | 'por_aprobar' | 'por_firmar' | 'firmado';
+export function estadoAnticipo(a: Pick<AnticipoEstiba, 'anulado_en' | 'por_aprobar' | 'comprobante'>): EstadoAnticipo {
+  if (a.anulado_en) return 'anulado';
+  if (a.por_aprobar) return 'por_aprobar';
+  return a.comprobante === false ? 'por_firmar' : 'firmado';
+}
+/** M5: lo disponible para anticipos según la base (80 % del acumulado menos lo ya dado, también lo por aprobar). */
+export interface DisponibleAnticipo {
+  acumulado: number; anticipos: number; por_aprobar: number; tope: number; disponible: number; aprobar_desde: number; mitad: number;
+}
+/** C3: ¿este anticipo nuevo pasaría a aprobación? Más del monto fijado o, con los anteriores, más de la mitad del acumulado. */
+export const pasaAAprobacion = (monto: number, d: Pick<DisponibleAnticipo, 'anticipos' | 'por_aprobar' | 'aprobar_desde' | 'mitad'>) =>
+  monto > d.aprobar_desde || d.anticipos + d.por_aprobar + monto > d.mitad;
 /** Decisión 5: los anticipos de la semana no deberían pasar el 80 % de lo ya cargado. */
 export const TOPE_ANTICIPO = 0.8;
 export const topeAnticipo = (cargado: number) => Math.round(Math.max(cargado, 0) * TOPE_ANTICIPO * 100) / 100;
@@ -104,6 +122,49 @@ export interface PagoEstiba {
   id: string; numero: string | null; fecha_pago: string | null; medio: MedioPago | null; referencia: string | null;
   recibio: string | null; recibio_ci: string | null; comprobante: boolean; nota: string | null;
   total: number; pagada_en: string; pagada_por: string | null;
+  /** M3: nombre y jefe de la cuadrilla el día del pago (el recibo reimpreso no cambia si se renombra). */
+  cuadrilla_nombre?: string | null; cuadrilla_jefe?: string | null; comprobante_subido_en?: string | null;
+}
+
+/** Los cuatro pasos de la semana de una cuadrilla, con quién hace cada uno (diseño v5). */
+export type EstadoPasoEstiba = 'hecho' | 'actual' | 'pendiente';
+export interface PasoEstiba { id: 'cargando' | 'cerrar' | 'aprobar' | 'pagar'; titulo: string; quien: string; estado: EstadoPasoEstiba }
+export function pasosSemana(estado: EstadoEstiba, terminada: boolean): PasoEstiba[] {
+  const i = estado === 'abierta' ? (terminada ? 1 : 0) : estado === 'cerrada' ? 2 : estado === 'aprobada' ? 3 : 4;
+  const base: Omit<PasoEstiba, 'estado'>[] = [
+    { id: 'cargando', titulo: terminada || estado !== 'abierta' ? 'Cargó' : 'Cargando', quien: 'almacén' },
+    { id: 'cerrar', titulo: 'Cerrar', quien: 'gerencia o administrador' },
+    { id: 'aprobar', titulo: 'Aprobar', quien: 'otra persona' },
+    { id: 'pagar', titulo: 'Pagar', quien: 'gerencia o administrador' },
+  ];
+  return base.map((p, n) => ({ ...p, estado: n < i ? 'hecho' : n === i ? 'actual' : 'pendiente' }));
+}
+
+/** C1: lo que quedó de semanas anteriores (pendientes_estiba). Sin el permiso de dinero solo llegan los camiones sin cuadrilla. */
+export interface CamionPendiente { asignacion_id: string; placa: string | null; mision: string | null; fin_carga: string }
+export interface CuadrillaPendiente { cuadrilla_id: string; nombre: string; monto: number | null; camiones?: number; puede_aprobar?: boolean }
+export interface SemanaPendiente {
+  semana: string; sin_cuadrilla: CamionPendiente[]; por_cerrar: CuadrillaPendiente[]; por_aprobar: CuadrillaPendiente[]; por_pagar: CuadrillaPendiente[];
+}
+export interface ReciboPendiente { tipo: 'anticipo' | 'pago'; id: string; numero: string | null; semana: string; cuadrilla_id: string; nombre: string; monto: number }
+export interface AnticipoPendiente { id: string; numero: string; semana: string; cuadrilla_id: string; nombre: string; monto: number; puede_aprobar: boolean }
+export interface Pendientes { semanas: SemanaPendiente[]; anticipos_por_aprobar: AnticipoPendiente[] | null; por_firmar: ReciboPendiente[] | null }
+
+/** Una línea por semana pendiente: «3 camiones sin cuadrilla · 1 por cerrar (Bs 2.037) · 1 por pagar». */
+export function textoSemanaPendiente(s: SemanaPendiente): string {
+  const partes: string[] = [];
+  const n = (k: number, uno: string, varios: string) => `${k} ${k === 1 ? uno : varios}`;
+  if (s.sin_cuadrilla.length) partes.push(`${n(s.sin_cuadrilla.length, 'camión', 'camiones')} sin cuadrilla (${s.sin_cuadrilla.map((c) => c.placa ?? c.mision ?? 'camión').join(', ')})`);
+  const suma = (l: CuadrillaPendiente[]) => l.reduce((x, c) => x + Number(c.monto ?? 0), 0);
+  const grupo = (l: CuadrillaPendiente[], que: string) => {
+    if (!l.length) return;
+    const monto = suma(l);
+    partes.push(`${l.map((c) => c.nombre).join(', ')} por ${que}${monto > 0 ? ` (${bs(monto)})` : ''}`);
+  };
+  grupo(s.por_cerrar, 'cerrar');
+  grupo(s.por_aprobar, 'aprobar');
+  grupo(s.por_pagar, 'pagar');
+  return partes.join(' · ');
 }
 export interface PagoAnulado { id: string; numero: string | null; total: number; anulado_en: string; anulado_por: string | null; motivo: string | null }
 
@@ -251,7 +312,9 @@ export function sumarUnidades(lista: Unidades[]): Unidades {
 }
 
 /**
- * Relevo de cuadrilla (igual que reparto_estiba en la base): la primera se lleva `sacosPrimera`
+ * Relevo de cuadrilla (igual que reparto_estiba en la base). M4: solo para la vista previa del formulario de cierre,
+ * antes de guardar; lo guardado se muestra con reparto_camion_estiba (las pruebas 331 y estiba.test usan los mismos casos).
+ * La primera se lleva `sacosPrimera`
  * repartidos entre presentaciones en la proporción de los lotes (la última presentación ajusta para
  * que sumen justo); la segunda, el resto. El granel va entero a la segunda (la que cerró la carga).
  */

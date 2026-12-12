@@ -419,14 +419,14 @@ export async function reabrirEstiba(semana: string, cuadrilla: string, _: Result
 
 export interface DatosPagoEstiba {
   fecha: string; medio: string; referencia: string | null; recibio: string; ci: string;
-  /** Opcional solo si la semana se liquida en 0 (los anticipos la cubren). */
+  /** I1 · Opcional: el recibo con número se imprime después de registrar y la foto firmada se sube luego. */
   comprobante: string | null; nota: string | null;
   /** P4 · anticipo: monto y confirmación cuando pasa el tope del 80 %. */
   monto?: number; confirmar?: boolean;
 }
 export type ResultadoPagoEstiba = Resultado & { numero?: string; id?: string; tope?: boolean };
 
-/** P3 · ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: registra el pago de la semana aprobada (con comprobante ya subido). */
+/** P3 · GERENCIA O ADMINISTRADOR: registra el pago de la semana aprobada; el comprobante puede subirse después (I1). */
 export async function registrarPagoEstiba(semana: string, cuadrilla: string, d: DatosPagoEstiba): Promise<ResultadoPagoEstiba> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fecha)) return { ok: false, mensaje: 'Indique la fecha del pago.' };
   const supabase = await crearClienteServidor();
@@ -436,13 +436,14 @@ export async function registrarPagoEstiba(semana: string, cuadrilla: string, d: 
   });
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath('/almacen/estiba', 'layout');
-  const numero = (data as { numero?: string } | null)?.numero;
-  return { ok: true, mensaje: `Pago registrado${numero ? ` con el recibo ${numero}` : ''}. La semana quedó pagada.`, numero };
+  const r = data as { numero?: string; id?: string } | null;
+  return { ok: true, id: r?.id, numero: r?.numero, mensaje: `Pago registrado${r?.numero ? ` con el recibo ${r.numero}` : ''}. La semana quedó pagada.${d.comprobante ? '' : ' Imprima el recibo, hágalo firmar y suba la foto.'}` };
 }
 
 /**
- * P4 · ADMINISTRACIÓN, GERENCIA O LOGÍSTICA: anticipo a una cuadrilla (comprobante ya subido). Si pasa el tope
- * del 80 % de lo cargado en la semana, devuelve tope: true para que el usuario confirme y se vuelva a llamar.
+ * P4 · GERENCIA O ADMINISTRADOR: anticipo a una cuadrilla (el comprobante puede subirse después, I1). Si pasa el
+ * tope del 80 % de lo acumulado en la semana, devuelve tope: true para que el usuario confirme y se vuelva a llamar.
+ * Un anticipo grande queda «por aprobar» (C3): lo aprueba otra persona antes de entregarlo.
  */
 export async function registrarAnticipoEstiba(cuadrilla: string, d: DatosPagoEstiba): Promise<ResultadoPagoEstiba> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fecha)) return { ok: false, mensaje: 'Indique la fecha del anticipo.' };
@@ -457,8 +458,53 @@ export async function registrarAnticipoEstiba(cuadrilla: string, d: DatosPagoEst
     return { ok: false, mensaje: error.message };
   }
   revalidatePath('/almacen/estiba', 'layout');
-  const r = data as { id: string; numero: string; supera_tope: boolean };
-  return { ok: true, id: r.id, numero: r.numero, mensaje: `Anticipo registrado con el recibo ${r.numero}.${r.supera_tope ? ' Quedó marcado como «sobre el tope».' : ''}` };
+  const r = data as { id: string; numero: string; supera_tope: boolean; por_aprobar?: boolean };
+  return {
+    ok: true, id: r.id, numero: r.numero,
+    mensaje: `Anticipo registrado con el recibo ${r.numero}.${r.supera_tope ? ' Quedó marcado como «sobre el tope».' : ''}${r.por_aprobar
+      ? ' Es grande: queda por aprobar (otra persona de gerencia o el administrador) antes de entregarlo.' : ''}`,
+  };
+}
+
+/** C3 · GERENCIA O ADMINISTRADOR (no quien lo registró): aprueba un anticipo grande; desde ahí se descuenta. */
+export async function aprobarAnticipoEstiba(anticipo: string): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('aprobar_anticipo_estiba', { p_anticipo: anticipo });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba', 'layout');
+  return { ok: true, mensaje: 'Anticipo aprobado: ya se puede entregar y se descuenta en su semana.' };
+}
+
+/** C3 · GERENCIA O ADMINISTRADOR: rechaza un anticipo por aprobar, con motivo (queda anulado). */
+export async function rechazarAnticipoEstiba(anticipo: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba el motivo del rechazo.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('rechazar_anticipo_estiba', { p_anticipo: anticipo, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba', 'layout');
+  return { ok: true, mensaje: 'Anticipo rechazado: no se entrega ni se descuenta.' };
+}
+
+/** I1 · Paso 2: guarda la foto del recibo firmado (ya subida al almacenamiento) de un anticipo o un pago. */
+export async function subirComprobanteEstiba(tipo: 'anticipo' | 'pago', id: string, ruta: string): Promise<Resultado> {
+  if (tipo !== 'anticipo' && tipo !== 'pago') return { ok: false, mensaje: 'Recibo desconocido.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('subir_comprobante_estiba', { p_tipo: tipo, p_id: id, p_comprobante: ruta });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba', 'layout');
+  return { ok: true, mensaje: 'Comprobante guardado: el recibo quedó firmado.' };
+}
+
+/** C3 · SOLO ADMINISTRADOR: monto desde el que un anticipo pasa a aprobación. */
+export async function fijarAnticipoAprobarDesde(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const monto = numeroBs(texto(f, 'monto'));
+  if (!Number.isFinite(monto) || monto < 0) return { ok: false, mensaje: 'Escriba el monto en bolivianos.', campo: 'monto', errorCampo: 'Ej. 1000' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_anticipo_aprobar_desde', { p_monto: monto });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/almacen/estiba', 'layout');
+  return { ok: true, mensaje: 'Listo: los anticipos de más de ese monto pasan a aprobación.' };
 }
 
 /** P4 · SOLO ADMINISTRADOR: anula un anticipo con motivo, mientras su semana siga abierta. */

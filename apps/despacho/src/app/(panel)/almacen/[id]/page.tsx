@@ -8,8 +8,8 @@ import { cargarProductos } from '@/lib/productosServidor';
 import { compararLotesBalanza, TOLERANCIA_LOTES_PCT, type LoteCamion } from '@/lib/lotes';
 import { avancePasos, pasosFicha, textoDiferencia, type EstadoPaso, type IdPaso, type PasoFicha } from '@/lib/fichaCamion';
 import {
-  bs, fechaBolivia, montoCuadrilla, montoTrabajos, repartoRelevo, textoTrabajos, textoUnidades, unidadesEstiba, type TarifasEn, type TipoCuadrilla,
-  type UnidadTrabajo,
+  bs, fechaBolivia, montoCuadrilla, montoTrabajos, textoTrabajos, textoUnidades, unidadesEstiba, type TarifasEn, type TipoCuadrilla,
+  type UnidadTrabajo, type Unidades,
 } from '@/lib/estiba';
 import { controlPeso, textoConfiguracion } from '@/lib/pesos';
 import InspeccionCamion, { puedeCerrarCarga } from '@/componentes/InspeccionCamion';
@@ -47,7 +47,7 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     mision: { codigo: string; producto_id: string | null; cliente: { razon_social: string } | null; destino: { nombre: string } | null } | null;
   };
 
-  const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga, { data: fotosOblData }, { data: muestraSugerida }, { data: taraData }, { data: taraTolData }, { data: cuadData }, { data: estibaOblData }, { data: tarifasData }, { data: trabData }, { data: marcadosData }] = await Promise.all([
+  const [{ data: permisos }, { data: lotesData }, { data: tolData }, productos, carga, { data: fotosOblData }, { data: muestraSugerida }, { data: taraData }, { data: taraTolData }, { data: cuadData }, { data: estibaOblData }, { data: tarifasData }, { data: trabData }, { data: marcadosData }, { data: repartoData }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('cargas_lote').select('id, asignacion_id, producto_id, lote, fecha_produccion, presentacion, unidades, kg, lote_producido_id, producto:productos(nombre)')
       .eq('asignacion_id', id).order('creado_en'),
@@ -64,6 +64,8 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
     supabase.rpc('tarifas_estiba_en', { p_fecha: c.fin_carga ? fechaBolivia(c.fin_carga) : hoyBolivia() }),
     supabase.from('trabajos_estiba').select('id, nombre, unidad, activo').order('nombre'),
     supabase.from('trabajos_camion').select('trabajo_id, cantidad, cuadrilla_id').eq('asignacion_id', id),
+    // M4: con relevo, el reparto de sacos entre las dos cuadrillas es el que calcula la base (el mismo que se paga).
+    c.cuadrilla_relevo_id ? supabase.rpc('reparto_camion_estiba', { p_asignacion: id }) : Promise.resolve({ data: null }),
   ]);
   const tarifasEn = tarifasData as TarifasEn | null;
   const marcados = ((marcadosData ?? []) as { trabajo_id: string; cantidad: number; cuadrilla_id: string | null }[]);
@@ -163,8 +165,11 @@ export default async function PaginaCamionAlmacen({ params }: { params: Promise<
   const { pct, actual: pasoActual } = avancePasos(pasosF);
   const cerrada = Boolean(cierre?.fin_carga);
   const unidades = unidadesEstiba(estiba.lotes, c.sacos_contados);
-  // Relevo: cada cuadrilla con su parte (la de planta no cobra).
-  const reparto = c.relevo ? repartoRelevo(unidades, c.sacos_antes_relevo ?? 0) : null;
+  // Relevo: cada cuadrilla con su parte según la base (la de planta no cobra).
+  const repartoBase = (repartoData ?? []) as { cuadrilla_id: string; presentacion: keyof Unidades; cantidad: number }[];
+  const parteDe = (q: string | null): Unidades => repartoBase.filter((x) => x.cuadrilla_id === q)
+    .reduce<Unidades>((u, x) => ({ ...u, [x.presentacion]: (u[x.presentacion] ?? 0) + Number(x.cantidad) }), {});
+  const reparto = c.relevo ? { primera: parteDe(c.cuadrilla_id), segunda: parteDe(c.cuadrilla_relevo_id) } : null;
   const partesEstiba = c.cuadrilla
     ? [{ q: c.cuadrilla, u: reparto ? reparto.primera : unidades }, ...(c.relevo && reparto ? [{ q: c.relevo, u: reparto.segunda }] : [])]
         .map((x, i) => {

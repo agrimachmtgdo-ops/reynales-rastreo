@@ -6,14 +6,15 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { horaCorta } from '@/lib/inspeccion';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import SubirComprobanteEstiba from '@/componentes/SubirComprobanteEstiba';
 import { Req } from '@/componentes/Obligatorio';
 import {
-  anticiposVigentes, bs, estadoDe, lunesDe, motivoNoCierra, textoAjuste, TIPOS_AJUSTE, PRESENTACIONES_ESTIBA, TEXTO_ESTADO, TEXTO_MEDIO, resumenSemana, semanaTerminada, sumarDias, textoSemana, textoTrabajos, textoUnidades,
-  type CuadrillaLiquidacion, type Liquidacion, TEXTO_TIPO, TEXTO_UNIDAD_TRABAJO, type TarifasEn, type TipoCuadrilla, type UnidadTrabajo,
+  anticiposVigentes, bs, estadoAnticipo, estadoDe, lunesDe, motivoNoCierra, pasosSemana, textoAjuste, textoSemanaPendiente, TIPOS_AJUSTE, PRESENTACIONES_ESTIBA, TEXTO_ESTADO, TEXTO_MEDIO, resumenSemana, semanaTerminada, sumarDias, textoSemana, textoTrabajos, textoUnidades,
+  type CuadrillaLiquidacion, type DisponibleAnticipo, type Liquidacion, type Pendientes, TEXTO_TIPO, TEXTO_UNIDAD_TRABAJO, type TarifasEn, type TipoCuadrilla, type UnidadTrabajo,
 } from '@/lib/estiba';
 import {
   agregarAjusteEstiba, aprobarEstiba, asignarCuadrillaVarios, cerrarEstiba, reabrirEstiba, fijarEstibaObligatoria, fijarTarifaDesde, guardarCuadrilla, guardarTrabajoEstiba, anularPagoEstiba,
-  quitarAjusteEstiba, quitarTarifaEstiba, anularAnticipoEstiba,
+  quitarAjusteEstiba, quitarTarifaEstiba, anularAnticipoEstiba, aprobarAnticipoEstiba, rechazarAnticipoEstiba, subirComprobanteEstiba, fijarAnticipoAprobarDesde,
 } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +37,9 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
  * Almacén → Estiba. Pensada para el operador: arriba lo que hay que hacer, tres cifras y una tarjeta por cuadrilla
  * con un solo botón del siguiente paso (cerrar, aprobar, pagar, ver recibo). El detalle y los formularios se abren
  * solo cuando se piden; tarifas, trabajos y cuadrillas van en pestañas aparte.
+ * v5 (revisión del 12-dic): franja «Pendiente de semanas anteriores» (C1), «Acumulado» mientras la semana sigue
+ * abierta y «A pagar» solo al cerrarla, fila de pasos por cuadrilla, anticipos y pagos «por aprobar» y «por firmar»
+ * con su acción en la tarjeta (I1, C3), «+ Anticipo» con lo disponible (M5) y la cuenta de la cuadrilla (I4).
  */
 export default async function PaginaEstiba({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -47,7 +51,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   if (!permisos.registraCarga && !permisos.manejaDineroEstiba) notFound();
   const ve = permisos.manejaDineroEstiba;
   const edita = permisos.registraCarga;
-  const [{ data: liqData, error }, { data: cuadData }, { data: tarData }, { data: trabData }, { data: vigData }, { data: pagoData }] = await Promise.all([
+  const [{ data: liqData, error }, { data: cuadData }, { data: tarData }, { data: trabData }, { data: vigData }, { data: pagoData }, { data: pendData }, { data: aprobarDesdeData }] = await Promise.all([
     supabase.rpc('liquidacion_estiba', { p_semana: semana }),
     supabase.from('cuadrillas').select('id, nombre, jefe, telefono, activa, tipo').order('activa', { ascending: false }).order('nombre'),
     ve ? supabase.rpc('tarifas_estiba_en', { p_fecha: hoy }) : Promise.resolve({ data: null }),
@@ -55,7 +59,14 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
     ve ? supabase.from('tarifas_estiba_vigencia').select('id, presentacion, trabajo_id, monto_bs, vigente_desde').order('vigente_desde', { ascending: false })
       : Promise.resolve({ data: [] }),
     ve ? supabase.from('pagos_estiba').select('semana').is('anulado_en', null).order('semana', { ascending: false }).limit(1) : Promise.resolve({ data: [] }),
+    vista === 'semana' ? supabase.rpc('pendientes_estiba') : Promise.resolve({ data: null }),
+    ve && vista === 'tarifas' ? supabase.rpc('anticipo_aprobar_desde_estiba') : Promise.resolve({ data: null }),
   ]);
+  const pend = pendData as Pendientes | null;
+  // C1: solo semanas anteriores a la que se está mirando (la elegida ya se ve abajo).
+  const semanasPend = (pend?.semanas ?? []).filter((s) => s.semana !== semana);
+  const porAprobarAnt = pend?.anticipos_por_aprobar ?? [];
+  const porFirmar = pend?.por_firmar ?? [];
   const liq = liqData as Liquidacion | null;
   const cuadrillas = (cuadData ?? []) as Cuadrilla[];
   const activas = cuadrillas.filter((c) => c.activa);
@@ -84,6 +95,12 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   const cambiosDespues = filas.filter((f) => Number(f.cambios_despues ?? 0) !== 0);
   const porCerrar = externas.filter((f) => estadoDe(f) === 'abierta' && terminada && !motivoNoCierra(f, terminada));
   const signo = (n: number) => `${n > 0 ? '+' : '−'} ${bs(Math.abs(n))}`;
+  // M5: lo disponible para anticipos lo calcula la base (una consulta por cuadrilla externa con la semana abierta).
+  const conAnticipo = ve && !error && semana <= hoy ? externas.filter((f) => estadoDe(f) === 'abierta') : [];
+  const disponibles = new Map<string, DisponibleAnticipo>((await Promise.all(conAnticipo.map(async (f) => {
+    const { data } = await supabase.rpc('disponible_anticipo_estiba', { p_semana: semana, p_cuadrilla: f.cuadrilla_id });
+    return [f.cuadrilla_id, data as DisponibleAnticipo] as const;
+  }))).filter(([, d]) => d != null));
   const url = (v: Vista, s = semana) => `/almacen/estiba?semana=${s}${v === 'semana' ? '' : `&vista=${v}`}`;
 
   /** Camiones de una cuadrilla (con relevo y trabajos adicionales). */
@@ -123,6 +140,84 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
     return <Link className="boton secundario" href={`/almacen/estiba/recibo?semana=${semana}&cuadrilla=${f.cuadrilla_id}`}>Ver recibo</Link>;
   };
 
+  /**
+   * v5 · Lo que siempre se ve bajo la cabecera de la tarjeta (solo gerencia y administrador): la fila de pasos con
+   * quién hace cada uno, los anticipos y el pago que esperan aprobación o firma (con su botón), «+ Anticipo» con
+   * lo disponible y la cuenta de la cuadrilla.
+   */
+  const franjaCuadrilla = (f: CuadrillaLiquidacion) => {
+    const estado = estadoDe(f);
+    const abierta = estado === 'abierta';
+    const pasos = pasosSemana(estado, terminada);
+    const pendientesAnt = (f.anticipos ?? []).filter((a) => ['por_aprobar', 'por_firmar'].includes(estadoAnticipo(a)));
+    const pagoPorFirmar = f.pago && !f.pago.comprobante && Number(f.pago.total) > 0 ? f.pago : null;
+    const disp = disponibles.get(f.cuadrilla_id);
+    const cuenta = -Math.min(Number((abierta ? f.saldo_anterior : f.saldo) ?? 0), 0);
+    return (
+      <div className="franja-cuadrilla-semana">
+        <ol className="pasos-estiba" aria-label="Pasos de la semana">
+          {pasos.map((p, i) => (
+            <li key={p.id} className={p.estado} aria-current={p.estado === 'actual' ? 'step' : undefined}>
+              <span className="numero-paso" aria-hidden="true">{p.estado === 'hecho' ? '✓' : i + 1}</span>
+              <span><strong>{p.titulo}</strong><small>{p.quien}</small></span>
+            </li>
+          ))}
+        </ol>
+        {pendientesAnt.map((a) => {
+          const porAprobar = estadoAnticipo(a) === 'por_aprobar';
+          return (
+            <div key={a.id} className={`recibo-pendiente${porAprobar ? ' por-aprobar' : ''}`}>
+              <span><strong>Anticipo {a.numero} · {bs(Number(a.monto))}</strong>
+                <small>{porAprobar
+                  ? `Por aprobar: lo aprueba otra persona de gerencia o el administrador. No lo entregue todavía.`
+                  : `Por firmar: imprima el recibo, hágalo firmar por ${a.recibio} y suba la foto.`}</small></span>
+              <div className="acciones-recibo-pendiente">
+                {porAprobar ? (a.puede_aprobar ? (
+                  <>
+                    <FormularioAccion accion={aprobarAnticipoEstiba.bind(null, a.id)} boton="Aprobar" claseBoton="boton boton-chico"
+                      confirmar={`¿Aprobar el anticipo ${a.numero} de ${bs(Number(a.monto))} para ${f.nombre}?`}><></></FormularioAccion>
+                    <details className="accion-plegada">
+                      <summary className="boton boton-chico secundario">Rechazar</summary>
+                      <FormularioAccion accion={rechazarAnticipoEstiba.bind(null, a.id)} boton="Rechazar" claseBoton="boton boton-chico secundario" clase="form-ajuste">
+                        <label>Motivo <Req /><input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. monto muy alto para lo cargado" /></label>
+                      </FormularioAccion>
+                    </details>
+                  </>
+                ) : <small className="motivo-paso">Usted lo registró: aprueba otra persona</small>) : (
+                  <>
+                    <Link className="boton boton-chico secundario" href={`/almacen/estiba/anticipo/recibo?id=${a.id}`}>Imprimir recibo</Link>
+                    <SubirComprobanteEstiba tipo="anticipo" id={a.id} semana={semana} cuadrilla={f.cuadrilla_id} guardar={subirComprobanteEstiba} chico />
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {pagoPorFirmar && (
+          <div className="recibo-pendiente">
+            <span><strong>Pago {pagoPorFirmar.numero ?? ''} · {bs(Number(pagoPorFirmar.total))}</strong>
+              <small>Por firmar: imprima el recibo, hágalo firmar por {pagoPorFirmar.recibio ?? f.jefe} y suba la foto.</small></span>
+            <div className="acciones-recibo-pendiente">
+              <Link className="boton boton-chico secundario" href={`/almacen/estiba/recibo?semana=${semana}&cuadrilla=${f.cuadrilla_id}`}>Imprimir recibo</Link>
+              <SubirComprobanteEstiba tipo="pago" id={pagoPorFirmar.id} semana={semana} cuadrilla={f.cuadrilla_id} guardar={subirComprobanteEstiba} chico />
+            </div>
+          </div>
+        )}
+        <div className="pie-cuadrilla-semana">
+          {abierta && semana <= hoy && (
+            <span className="anticipo-cuadrilla-semana">
+              <Link className="boton boton-chico boton-anticipo" href={`/almacen/estiba/anticipo?semana=${semana}&cuadrilla=${f.cuadrilla_id}`}>+ Anticipo</Link>
+              {disp && <small>Disponible {bs(disp.disponible)} · más de {bs(disp.aprobar_desde, 0)} pasa a gerencia para aprobar</small>}
+            </span>
+          )}
+          <small className="cuenta-cuadrilla-semana">Cuenta de la cuadrilla: saldo pendiente {bs(cuenta)}
+            {cuenta > 0 && (abierta ? ' · se descuenta al cerrar esta semana' : f.saldo_llevado ? ' · ya pasó a la semana siguiente' : ' · pasa a la próxima semana que cierre')}
+            {' · '}<Link href={`/almacen/estiba/cuadrilla/${f.cuadrilla_id}`}>Ver cuenta</Link></small>
+        </div>
+      </div>
+    );
+  };
+
   /** Tarjeta de una cuadrilla externa: cabecera con monto y siguiente paso; el detalle se abre a pedido. */
   const tarjetaCuadrilla = (f: CuadrillaLiquidacion) => {
     const estado = estadoDe(f);
@@ -145,7 +240,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
             <span className={`etiqueta-estiba ${estado}`}>{estado === 'pagada' ? '✓ ' : ''}{abierta && !terminada ? 'En curso' : TEXTO_ESTADO[estado]}</span>
             {ve && (
               <div className="monto-cuadrilla-semana">
-                <small>{estado === 'pagada' ? 'Pagado' : 'A pagar'}</small>
+                <small>{estado === 'pagada' ? 'Pagado' : abierta ? (terminada ? 'Acumulado · falta cerrar' : 'Acumulado') : 'A pagar'}</small>
                 <strong>{f.sin_tarifa && abierta ? <span className="texto-alerta">Falta tarifa</span> : bs(f.total)}</strong>
               </div>
             )}
@@ -186,8 +281,10 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                   <li key={a.id} className={a.anulado_en ? 'anulado' : undefined}>
                     <span>Anticipo <Link href={`/almacen/estiba/anticipo/recibo?id=${a.id}`}>{a.numero}</Link> · {textoFecha(a.fecha)} · {TEXTO_MEDIO[a.medio]} · recibió {a.recibio}
                       {a.supera_tope && !a.anulado_en && <span className="etiqueta etiqueta-tope">Sobre el tope</span>}
+                      {estadoAnticipo(a) === 'por_aprobar' && <span className="etiqueta etiqueta-por-aprobar">Por aprobar · no se descuenta</span>}
+                      {estadoAnticipo(a) === 'por_firmar' && <span className="etiqueta etiqueta-por-firmar">Por firmar</span>}
                       {a.anulado_en && <small className="detalle-celda">Anulado {horaCorta(a.anulado_en)}{a.anulado_por ? ` por ${a.anulado_por}` : ''}: {a.motivo_anulacion}</small>}</span>
-                    <strong className={a.anulado_en ? undefined : 'texto-descuento'}>{a.anulado_en ? bs(Number(a.monto)) : signo(-Number(a.monto))}</strong>
+                    <strong className={a.anulado_en || a.por_aprobar ? undefined : 'texto-descuento'}>{a.anulado_en || a.por_aprobar ? bs(Number(a.monto)) : signo(-Number(a.monto))}</strong>
                     {abierta && !a.anulado_en && permisos.esAdmin && (
                       <details className="accion-plegada">
                         <summary>Anular</summary>
@@ -204,16 +301,14 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
             {ve && f.pago && (
               <p className="pago-registrado">Pago {f.pago.numero ?? ''} · {bs(f.pago.total)}{f.pago.medio ? ` · ${TEXTO_MEDIO[f.pago.medio]}` : ''}{f.pago.referencia ? ` N.º ${f.pago.referencia}` : ''}
                 {f.pago.fecha_pago ? ` · ${textoFecha(f.pago.fecha_pago)}` : ''}{f.pago.recibio ? ` · recibió ${f.pago.recibio}` : ''}
-                {f.pago.comprobante && <> · <a href={`/almacen/estiba/comprobante/${f.pago.id}`} target="_blank" rel="noreferrer">Comprobante</a></>}</p>
+                {f.pago.comprobante ? <> · <a href={`/almacen/estiba/comprobante/${f.pago.id}`} target="_blank" rel="noreferrer">Comprobante</a></>
+                  : Number(f.pago.total) > 0 && <span className="etiqueta etiqueta-por-firmar">Por firmar</span>}</p>
             )}
             {ve && (f.anulados ?? []).map((a) => (
               <p key={a.id} className="pago-anulado">Pago {a.numero ?? ''} de {bs(a.total)} anulado {horaCorta(a.anulado_en)}{a.anulado_por ? ` por ${a.anulado_por}` : ''}: {a.motivo}</p>
             ))}
             {ve && (
               <div className="acciones-cuadrilla-semana no-imprimir">
-                {abierta && semana <= hoy && (
-                  <Link className="boton boton-chico boton-anticipo" href={`/almacen/estiba/anticipo?semana=${semana}&cuadrilla=${f.cuadrilla_id}`}>+ Anticipo</Link>
-                )}
                 {abierta && (
                   <details className="accion-plegada">
                     <summary className="boton boton-chico secundario">+ Descuento o extra</summary>
@@ -256,6 +351,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
           </div>
         </details>
         {ve && <div className="paso-cuadrilla-semana">{siguientePaso(f)}</div>}
+        {ve && franjaCuadrilla(f)}
       </article>
     );
   };
@@ -280,6 +376,26 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   }
   if (ve && r.listas > 0) {
     pendientes.push({ clave: 'pagar', titulo: `${plural(r.listas, 'cuadrilla lista', 'cuadrillas listas')} para pagar`, detalle: 'Use «Registrar pago» en cada cuadrilla.' });
+  }
+  if (ve && porAprobarAnt.length > 0) {
+    const otras = porAprobarAnt.filter((a) => a.semana !== semana);
+    pendientes.push({
+      clave: 'anticipos-aprobar',
+      titulo: `${plural(porAprobarAnt.length, 'anticipo grande espera', 'anticipos grandes esperan')} aprobación`,
+      detalle: `${porAprobarAnt.map((a) => `${a.nombre} ${bs(Number(a.monto))}`).join(' · ')}. Aprueba otra persona de gerencia o el administrador; mientras tanto no se entrega ni se descuenta.`,
+      accion: otras.length ? <Link className="boton secundario" href={`/almacen/estiba/anticipo/recibo?id=${otras[0]!.id}`}>Ver anticipo</Link> : undefined,
+    });
+  }
+  if (ve && porFirmar.length > 0) {
+    pendientes.push({
+      clave: 'por-firmar',
+      titulo: `${plural(porFirmar.length, 'recibo espera', 'recibos esperan')} la foto firmada`,
+      detalle: `${porFirmar.slice(0, 4).map((r) => `${r.numero ?? 'Pago'} ${r.nombre}`).join(' · ')}${porFirmar.length > 4 ? ' …' : ''}. Imprima el recibo, hágalo firmar y suba la foto.`,
+      accion: porFirmar[0]!.semana !== semana ? (
+        <Link className="boton secundario" href={porFirmar[0]!.tipo === 'anticipo' ? `/almacen/estiba/anticipo/recibo?id=${porFirmar[0]!.id}`
+          : `/almacen/estiba/recibo?semana=${porFirmar[0]!.semana}&cuadrilla=${porFirmar[0]!.cuadrilla_id}`}>Abrir recibo</Link>
+      ) : undefined,
+    });
   }
   if (ve && cambiosDespues.length > 0) {
     pendientes.push({
@@ -323,9 +439,30 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
 
       {vista === 'semana' && (error ? <p className="mensaje-error">No se pudo armar la liquidación: {error.message}</p> : (
         <>
-          {(pendientes.length > 0 || notaSemana) && (
+          {semanasPend.length > 0 && (
+            <section className="pendiente-anteriores-estiba" aria-labelledby="titulo-pendiente-anteriores">
+              <h2 id="titulo-pendiente-anteriores"><span aria-hidden="true">⚠</span> Pendiente de semanas anteriores</h2>
+              <ul>
+                {semanasPend.map((s) => (
+                  <li key={s.semana}>
+                    <span><strong>Semana del {textoSemana(s.semana)}</strong><small>{textoSemanaPendiente(s)}</small></span>
+                    <span className="acciones-pendiente-anterior">
+                      {s.sin_cuadrilla.length > 0 && edita && <Link className="boton boton-chico dorado" href={url('semana', s.semana)}>Elegir cuadrilla</Link>}
+                      {ve && s.por_cerrar.length > 0 && <Link className="boton boton-chico" href={url('semana', s.semana)}>Cerrar semana</Link>}
+                      {ve && !s.por_cerrar.length && (s.por_aprobar.length > 0 || s.por_pagar.length > 0) && (
+                        <Link className="boton boton-chico" href={url('semana', s.semana)}>{s.por_aprobar.length ? 'Aprobar' : 'Pagar'}</Link>
+                      )}
+                      {!edita && !ve && <Link className="boton boton-chico secundario" href={url('semana', s.semana)}>Ver semana</Link>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {(pendientes.length > 0 || notaSemana || semanasPend.length === 0) && (
             <section className={`para-hacer-estiba${pendientes.length ? '' : ' al-dia'}`} aria-labelledby="titulo-para-hacer">
-              <h2 id="titulo-para-hacer">{pendientes.length ? 'Para hacer' : 'Todo al día'}</h2>
+              <h2 id="titulo-para-hacer">{pendientes.length ? 'Para hacer' : semanasPend.length ? 'Esta semana, al día' : 'Todo al día'}</h2>
               {pendientes.map((p) => (
                 <div key={p.clave} className="pendiente-estiba">
                   <span className="icono-pendiente" aria-hidden="true">⚠</span>
@@ -354,6 +491,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                       </FormularioAccion>
                     </details>
                   ) : edita ? <Link className="boton dorado" href={url('cuadrillas')}>Registrar cuadrilla</Link> : null)}
+                  {p.accion}
                 </div>
               ))}
               {notaSemana && <p className="nota-semana-estiba"><span aria-hidden="true">📅</span> {notaSemana}</p>}
@@ -361,14 +499,33 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
           )}
 
           <div className="cifras-estiba">
-            {ve && (
-              <div className="cifra-estiba principal"><span>{terminada ? 'A pagar' : 'A pagar esta semana'}</span><strong>{bs(r.porPagar)}</strong>
+            {ve && (r.abiertas > 0 && r.abiertas === r.externas - r.pagadas ? (
+              // Mientras la semana sigue abierta no es una deuda: es lo acumulado (v5).
+              <div className="cifra-estiba principal"><span>Acumulado de la semana</span><strong>{bs(r.porPagar)}</strong>
+                <small>{[
+                  enCurso ? 'todavía puede subir' : terminada ? 'falta cerrar' : '',
+                  r.pagado ? `${bs(r.pagado)} ya pagados` : '',
+                  'a pagar recién al cerrar',
+                ].filter(Boolean).join(' · ')}</small></div>
+            ) : (
+              <div className="cifra-estiba principal"><span>A pagar</span><strong>{bs(r.porPagar)}</strong>
                 <small>{[
                   `${plural(r.externas - r.pagadas, 'cuadrilla sin pagar', 'cuadrillas sin pagar')}`,
+                  r.abiertas ? `${r.abiertas} sin cerrar (acumulado)` : '',
                   r.pagado ? `${bs(r.pagado)} ya pagados` : '',
-                  enCurso ? 'todavía puede subir' : '',
                 ].filter(Boolean).join(' · ')}</small></div>
-            )}
+            ))}
+            {ve && (() => {
+              const ants = externas.flatMap((f) => anticiposVigentes(f.anticipos));
+              const dados = ants.filter((a) => !a.por_aprobar).reduce((s, a) => s + Number(a.monto), 0);
+              const sinFoto = ants.filter((a) => estadoAnticipo(a) === 'por_firmar').length;
+              const esperan = ants.filter((a) => a.por_aprobar).length;
+              return (
+                <div className={`cifra-estiba${sinFoto || esperan ? ' atencion' : ''}`}><span>Anticipos dados</span><strong>{bs(dados)}</strong>
+                  <small>{[sinFoto ? plural(sinFoto, 'recibo por firmar', 'recibos por firmar') : '', esperan ? `${esperan} por aprobar` : '',
+                    !ants.length ? 'Ninguno esta semana' : ''].filter(Boolean).join(' · ') || 'Todos firmados'}</small></div>
+              );
+            })()}
             <div className="cifra-estiba"><span>Cargado</span><strong>{plural(r.camiones, 'camión', 'camiones')}</strong>
               <small>{textoUnidades(r.unidades)}</small></div>
             <div className={`cifra-estiba${sinCuadrilla.length ? ' aviso' : ''}`}><span>Sin cuadrilla</span>
@@ -457,6 +614,15 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                       );
                     })}
                   </ul>
+                </details>
+              )}
+              {permisos.esAdmin && (
+                <details className="agregar no-imprimir">
+                  <summary>Anticipos que pasan a aprobación{aprobarDesdeData != null ? `: más de ${bs(Number(aprobarDesdeData), 0)}` : ''}</summary>
+                  <FormularioAccion accion={fijarAnticipoAprobarDesde} boton="Guardar" cancelar clase="form-ajuste">
+                    <label>Monto (Bs) <Req /><input name="monto" inputMode="decimal" required defaultValue={aprobarDesdeData != null ? String(aprobarDesdeData) : '1000'} autoComplete="off" /></label>
+                    <p className="ayuda-campo">Un anticipo mayor a este monto, o que con los anteriores pase la mitad de lo acumulado en la semana, lo aprueba otra persona de gerencia o el administrador.</p>
+                  </FormularioAccion>
                 </details>
               )}
               {permisos.esAdmin && (
