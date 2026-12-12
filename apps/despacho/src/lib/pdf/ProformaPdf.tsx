@@ -17,7 +17,7 @@ export type { DatosProforma };
 // Sin cortes de palabra con guion: en español los corta mal.
 Font.registerHyphenationCallback((palabra) => [palabra]);
 
-const C = { cafe: '#5a371b', dorado: '#e2a900', verde: '#00963f', verdeOscuro: '#007a33', gris: '#6b6b6b', borde: '#e6dccb', texto: '#2b1d0f', crema: '#f7f2e9', par: '#faf6ef', pie: '#f3ede2', descuento: '#8a6400' };
+const C = { cafe: '#5a371b', dorado: '#e2a900', verde: '#00963f', verdeOscuro: '#007a33', gris: '#6b6b6b', borde: '#e6dccb', texto: '#2b1d0f', crema: '#f7f2e9', par: '#faf6ef', pie: '#f3ede2', descuento: '#8a6400', fondo: '#f1f1f1' };
 
 const s = StyleSheet.create({
   pagina: { paddingTop: 26, paddingBottom: 46, paddingHorizontal: 40, fontFamily: 'Helvetica', fontSize: 9, color: C.texto, lineHeight: 1.3 },
@@ -35,12 +35,12 @@ const s = StyleSheet.create({
   rotulo: { fontFamily: 'Helvetica-Bold', fontSize: 7, letterSpacing: 0.6, color: C.gris, marginBottom: 1 },
   fuerte: { fontFamily: 'Helvetica-Bold' },
   tabla: { marginBottom: 6 },
-  filaCabeza: { flexDirection: 'row', borderBottomWidth: 0.8, borderBottomColor: C.cafe },
+  filaCabeza: { flexDirection: 'row', backgroundColor: C.fondo, borderBottomWidth: 0.8, borderBottomColor: C.cafe },
   th: { fontFamily: 'Helvetica-Bold', color: C.cafe, fontSize: 7.5, paddingVertical: 4, paddingHorizontal: 5 },
   fila: { flexDirection: 'row', borderBottomWidth: 0.4, borderBottomColor: C.borde },
   td: { paddingVertical: 3, paddingHorizontal: 5, fontSize: 8.5, lineHeight: 1.2 },
   envase: { fontSize: 7.8 },
-  filaPie: { flexDirection: 'row', borderTopWidth: 0.8, borderTopColor: C.cafe },
+  filaPie: { flexDirection: 'row', backgroundColor: C.fondo, borderTopWidth: 0.8, borderTopColor: C.cafe },
   tf: { fontFamily: 'Helvetica-Bold', color: C.cafe, paddingVertical: 4, paddingHorizontal: 5, fontSize: 8.5 },
   derecha: { textAlign: 'right' },
   detalle: { fontSize: 7.5, color: C.gris },
@@ -60,21 +60,21 @@ const s = StyleSheet.create({
   cabezaProforma: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: 8, borderBottomWidth: 1.5, borderBottomColor: C.dorado, marginBottom: 10 },
   tituloProforma: { alignItems: 'flex-end' },
   h1Proforma: { fontFamily: 'Helvetica-Bold', fontSize: 17, lineHeight: 1.15, color: C.cafe, letterSpacing: 0.3 },
-  banda: { flexDirection: 'row', borderTopWidth: 0.6, borderBottomWidth: 0.6, borderColor: C.borde, marginBottom: 10 },
-  bandaCelda: { flex: 1, paddingVertical: 5, paddingHorizontal: 8 },
+  banda: { flexDirection: 'row', backgroundColor: C.fondo, borderRadius: 3, marginBottom: 12 },
+  bandaCelda: { flex: 1, paddingVertical: 7, paddingHorizontal: 9 },
   bandaTotal: { alignItems: 'flex-end' },
   bandaTitulo: { fontFamily: 'Helvetica-Bold', fontSize: 6.5, letterSpacing: 0.8, color: C.gris, marginBottom: 1 },
   bandaValor: { fontFamily: 'Helvetica-Bold', fontSize: 10.5, lineHeight: 1.2, color: C.cafe },
   bandaDetalle: { fontSize: 6.8, lineHeight: 1.2, color: C.gris },
   partes: { flexDirection: 'row', gap: 22, marginBottom: 8 },
-  parte: { flex: 1, gap: 0, fontSize: 8.2, lineHeight: 1.25, paddingVertical: 2 },
+  parte: { flex: 1, gap: 0, fontSize: 8.2, lineHeight: 1.25, paddingVertical: 2, paddingHorizontal: 6 },
   nombreParte: { fontFamily: 'Helvetica-Bold', fontSize: 10, color: C.cafe, marginBottom: 1 },
   cursiva: { fontFamily: 'Helvetica-Oblique' },
   tablaDatos: { marginBottom: 0 },
-  barraDatos: { color: C.cafe, fontFamily: 'Helvetica-Bold', fontSize: 7.5, letterSpacing: 0.8, paddingTop: 6, paddingBottom: 2, borderBottomWidth: 0.8, borderBottomColor: C.cafe, marginBottom: 1 },
-  filaDatos: { flexDirection: 'row', paddingVertical: 2, borderBottomWidth: 0.4, borderBottomColor: C.borde },
+  barraDatos: { color: C.cafe, fontFamily: 'Helvetica-Bold', fontSize: 7.5, letterSpacing: 0.8, backgroundColor: C.fondo, paddingVertical: 3.5, paddingHorizontal: 6, marginTop: 6, marginBottom: 1 },
+  filaDatos: { flexDirection: 'row', paddingVertical: 2, paddingLeft: 6, borderBottomWidth: 0.4, borderBottomColor: C.borde },
   parDatos: { flexDirection: 'row', paddingRight: 6 },
-  rotuloDato: { fontSize: 7.2, lineHeight: 1.22, color: C.gris, paddingTop: 0.5, paddingRight: 6 },
+  rotuloDato: { fontSize: 7.2, lineHeight: 1.22, color: C.gris, fontFamily: 'Helvetica-Bold', paddingTop: 0.5, paddingRight: 6 },
   textoDato: { flex: 1, fontSize: 7.9, lineHeight: 1.22 },
   firmaProforma: { alignSelf: 'center', minWidth: 210, alignItems: 'center', marginTop: 24, paddingTop: 4, borderTopWidth: 1, borderTopColor: C.texto },
   firmaCargoProforma: { fontSize: 7, color: C.gris, letterSpacing: 0.8, marginTop: 1 },
@@ -96,7 +96,7 @@ function Condicion({ titulo, children }: { titulo: string; children: string }) {
 /** Columnas de la tabla de productos (anchos en puntos; la descripción toma el resto). */
 const COL = { id: 22, nandina: 70, envase: 92, cantidad: 52, unitario: 72, subtotal: 74 };
 /** Tabla de condiciones: rótulo, texto, rótulo, texto (rejilla de dos columnas). */
-const RC = { rotulo: 92, rotulo2: 92 };
+const RC = { rotulo: 92, rotulo2: 106 };
 
 /** Tabla de condiciones con barra de título; cada fila lleva uno o dos datos. */
 function TablaDatos({ titulo, filas }: { titulo: string; filas: FilaDatos[] }) {
@@ -136,7 +136,7 @@ function HojaProforma({ datos, m }: { datos: DatosProforma; m: MarcaPdf }) {
         {k.clave.map((d) => (
           <View key={d.titulo} style={[s.bandaCelda, d.destacado ? s.bandaTotal : {}]}>
             <Text style={[s.bandaTitulo, d.destacado ? { textAlign: 'right' } : {}]}>{d.titulo.toUpperCase()}</Text>
-            <Text style={[s.bandaValor, d.destacado ? { textAlign: 'right', fontSize: 12 } : {}]}>{d.valor}</Text>
+            <Text style={[s.bandaValor, d.destacado ? { textAlign: 'right', fontSize: 14 } : {}]}>{d.valor}</Text>
             {d.detalle ? <Text style={[s.bandaDetalle, d.destacado ? { textAlign: 'right' } : {}]}>{d.detalle}</Text> : null}
           </View>
         ))}

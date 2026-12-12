@@ -9470,20 +9470,24 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .pagina-empresa { display: grid; gap: 16px; max-width: 900px; }
 .logo-empresa-actual { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
 .form-logo-empresa fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
-/* Proforma más sobria (2026-12-12): sin fondos de color; líneas finas y rótulos en gris, como el PDF. */
-.hoja-proforma .banda-clave-doc { background: transparent; border-top: 1px solid var(--borde); border-bottom: 1px solid var(--borde); }
+/* Proforma sobria con jerarquía (2026-12-12): un solo fondo gris claro (#f1f1f1) para la banda de datos clave, la cabecera
+   y el total de la tabla y las barras de título de las condiciones; el resto, líneas finas. Igual que el PDF. */
+.hoja-proforma { --fondo-proforma: #f1f1f1; }
+.hoja-proforma .banda-clave-doc { background: var(--fondo-proforma); border: none; border-radius: 4px; }
+.hoja-proforma .banda-clave-doc > div { background: transparent; }
 .hoja-proforma .banda-clave-doc .destacado { background: transparent; text-align: right; }
 .hoja-proforma .banda-clave-doc .destacado dt, .hoja-proforma .banda-clave-doc .destacado dd span { color: var(--gris); }
-.hoja-proforma .banda-clave-doc .destacado dd strong { color: var(--cafe); font-size: 18px; }
-.hoja-proforma .partes-doc > div { border-left: none; padding-left: 0; }
+.hoja-proforma .banda-clave-doc .destacado dd strong { color: var(--cafe); font-size: 20px; }
+.hoja-proforma .partes-doc > div { border-left: none; padding-left: 8px; }
 .hoja-proforma .tabla-doc { border: none; }
-.hoja-proforma .tabla-doc thead th { background: transparent; color: var(--cafe); border-bottom: 1px solid var(--cafe); }
+.hoja-proforma .tabla-doc thead th { background: var(--fondo-proforma); color: var(--cafe); border-bottom: 1px solid var(--cafe); }
 .hoja-proforma .tabla-doc tbody tr:nth-child(even) td { background: transparent; }
-.hoja-proforma .tabla-doc tfoot th { background: transparent; border-top: 1px solid var(--cafe); }
-.hoja-proforma .tabla-condiciones-doc thead th, .hoja-proforma .tabla-condiciones-doc.verde thead th { background: transparent; color: var(--cafe); padding: 10px 0 3px; border-bottom: 1px solid var(--cafe); }
+.hoja-proforma .tabla-doc tfoot th { background: var(--fondo-proforma); border-top: 1px solid var(--cafe); }
+.hoja-proforma .tabla-doc tfoot .total-proforma { color: var(--cafe); }
+.hoja-proforma .tabla-condiciones-doc thead th, .hoja-proforma .tabla-condiciones-doc.verde thead th { background: var(--fondo-proforma); color: var(--cafe); padding: 5px 8px; border-bottom: none; }
 .hoja-proforma .tabla-condiciones-doc tbody tr:nth-child(odd), .hoja-proforma .tabla-condiciones-doc.verde tbody tr:nth-child(odd) { background: transparent; }
 .hoja-proforma .tabla-condiciones-doc tbody tr { border-bottom: 1px solid var(--borde); }
-.hoja-proforma .tabla-condiciones-doc tbody th, .hoja-proforma .tabla-condiciones-doc.verde tbody th { font-weight: 400; color: var(--gris); padding-left: 0; }
+.hoja-proforma .tabla-condiciones-doc tbody th, .hoja-proforma .tabla-condiciones-doc.verde tbody th { font-weight: 600; color: var(--gris); padding-left: 8px; }
 .hoja-proforma .rotulo-doc { color: var(--gris); }
 .hoja-proforma .numero-documento > strong { color: var(--cafe); }
 
