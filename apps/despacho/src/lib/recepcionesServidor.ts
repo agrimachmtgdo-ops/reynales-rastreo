@@ -22,9 +22,12 @@ export async function basesDescuento(supabase: Cliente) {
 
 /** Tara habitual de cada placa (mediana de sus últimas 10 taras cerradas en el último año). */
 export async function tarasPorPlaca(supabase: Cliente, desdeIso: string): Promise<Record<string, TaraHabitual>> {
-  const { data } = await supabase.from('recepciones_planta').select('placa, tara_kg, estado, anulada_en')
+  const consulta = (columnas: string) => supabase.from('recepciones_planta').select(columnas)
     .eq('estado', 'cerrada').is('anulada_en', null).gte('fecha', desdeIso).order('fecha', { ascending: false }).limit(5000);
-  return tarasHabituales((data ?? []) as { placa: string; tara_kg: number | null; estado: string; anulada_en: string | null }[]);
+  // Sin la migración de la recepción configurable (no hay columna pesaje), todas son de camión.
+  const primera = await consulta('placa, tara_kg, estado, anulada_en, pesaje');
+  const data = primera.error ? (await consulta('placa, tara_kg, estado, anulada_en')).data : primera.data;
+  return tarasHabituales((data ?? []) as unknown as { placa: string | null; tara_kg: number | null; estado: string; anulada_en: string | null; pesaje?: string | null }[]);
 }
 
 /** Silos activos con el saldo de materia prima que tienen hoy. */

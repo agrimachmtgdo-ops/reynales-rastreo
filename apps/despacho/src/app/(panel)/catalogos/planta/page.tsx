@@ -73,7 +73,9 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
   const sinProveedores = !!prov.error || !!tip.error;
   const proveedores = ((prov.data ?? []) as (Proveedor & { proveedores_tipos: { tipo_id: string }[] })[])
     .map(({ proveedores_tipos, ...p }) => ({ ...p, tipos: proveedores_tipos.map((x) => x.tipo_id) }));
-  const tiposProveedor = (tip.data ?? []) as TipoProveedor[];
+  // Compatibilidad: con la base de antes de la recepción configurable, la materia prima se llama «soya».
+  const tiposProveedor = ((tip.data ?? []) as (Omit<TipoProveedor, 'recepcion'> & { recepcion: string })[])
+    .map((t) => ({ ...t, recepcion: t.recepcion === 'soya' ? 'materia_prima' : t.recepcion }) as TipoProveedor);
   const lineas = (lin.data ?? []) as Linea[];
   const etapas = (eta.data ?? []) as Etapa[];
   const equipos = (equ.data ?? []) as Fila[];

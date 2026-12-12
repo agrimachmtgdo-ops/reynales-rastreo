@@ -9,5 +9,5 @@ export const DESTINO_MERMA: Record<string, string> = {
   reproceso: 'Reproceso · vuelve a la línea', harina: 'Aprovechado · Pasa a harina',
 };
 export const RECEPCION_TIPO: Record<string, string> = {
-  soya: 'Recepción de soya en grano', aditivo: 'Recepción de aditivo (cuarentena)', otro: 'Otro material · sin recepción todavía',
+  materia_prima: 'Recepción de materia prima (soya en grano)', aditivo: 'Recepción de aditivo (cuarentena)', otro: 'Otro material · sin recepción todavía',
 };
