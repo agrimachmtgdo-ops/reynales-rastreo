@@ -5,7 +5,7 @@ import { activarVigilancia, detenerVigilancia } from './vigilancia';
 
 export type ResultadoPermisos = 'ok' | 'sin_permiso' | 'sin_segundo_plano' | 'gps_apagado';
 
-/** Pide permisos: primero "mientras se usa", luego "todo el tiempo" (Android lo exige en dos pasos). */
+/** Pide permisos: primero "mientras se usa", luego "todo el tiempo" (Android y iPhone lo piden en dos pasos). */
 export async function pedirPermisos(): Promise<ResultadoPermisos> {
   if (!(await Location.hasServicesEnabledAsync())) return 'gps_apagado';
   const primerPlano = await Location.requestForegroundPermissionsAsync();
@@ -28,6 +28,8 @@ export async function iniciarRastreo(): Promise<ResultadoPermisos> {
     deferredUpdatesInterval: 60_000, // Android entrega los puntos agrupados: ahorra batería
     pausesUpdatesAutomatically: false,
     activityType: Location.ActivityType.AutomotiveNavigation,
+    // Solo iPhone: barra azul de ubicación mientras dura el viaje (Android lo ignora).
+    showsBackgroundLocationIndicator: true,
     foregroundService: {
       notificationTitle: 'Viaje en curso · Industrias Reynales',
       notificationBody: 'Se registra la ubicación del camión hasta que marque "Entregado".',

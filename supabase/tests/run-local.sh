@@ -520,6 +520,12 @@ echo "→ ida y vuelta de la reversión de crear misión en un paso"
 "${PSQL[@]}" -d "$DB" -f migrations/20270116000100_crear_mision_completa.sql
 "${PSQL[@]}" -d "$DB" -f migrations/20270117000100_enlace_app_chofer.sql
 "${PSQL[@]}" -d "$DB" -f tests/130_enlace_app_chofer.sql
+echo "→ enlace de instalación para iPhone"
+"${PSQL[@]}" -d "$DB" -f tests/258_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20270617000100_enlace_app_chofer_ios.sql
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('enlace_app_chofer_ios', 'fijar_enlace_app_chofer_ios')" | grep -qx 0
+"${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname = 'enlace_app_chofer'" | grep -qx 1
+"${PSQL[@]}" -d "$DB" -f migrations/20270617000100_enlace_app_chofer_ios.sql
 echo "→ ida y vuelta de la reversión del enlace de la app"
 "${PSQL[@]}" -d "$DB" -f revertir/20270117000100_enlace_app_chofer.sql
 "${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_proc where proname in ('enlace_app_chofer', 'fijar_enlace_app_chofer')" | grep -qx 0

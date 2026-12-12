@@ -82,3 +82,22 @@ export async function fijarEnlaceApp(_: Resultado | null, f: FormData): Promise<
   revalidatePath('/instalar');
   return { ok: true, mensaje: enlace ? 'Listo: la página de instalación ya usa el enlace nuevo.' : 'Listo: se quitó el enlace de descarga.' };
 }
+
+/** ADMINISTRADOR: guarda el enlace de instalación para iPhone que muestra /instalar en un iPhone. */
+export async function fijarEnlaceAppIos(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const enlace = texto(f, 'enlace') ?? '';
+  if (enlace && !/^https:\/\/\S+$/.test(enlace)) {
+    return { ok: false, mensaje: 'Revise el enlace.', campo: 'enlace', errorCampo: 'Debe empezar con https:// y no tener espacios.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_enlace_app_chofer_ios', { p_enlace: enlace });
+  if (error) {
+    if (/fijar_enlace_app_chofer_ios|PGRST202|42883/.test(`${error.code} ${error.message}`)) {
+      return { ok: false, mensaje: 'Falta aplicar la migración 20270617000100_enlace_app_chofer_ios en Supabase.' };
+    }
+    return { ok: false, mensaje: error.message };
+  }
+  revalidatePath('/usuarios');
+  revalidatePath('/instalar');
+  return { ok: true, mensaje: enlace ? 'Listo: los iPhone ya ven el enlace nuevo en la página de instalación.' : 'Listo: se quitó el enlace para iPhone.' };
+}
