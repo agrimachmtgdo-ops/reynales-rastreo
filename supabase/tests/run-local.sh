@@ -45,6 +45,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270829000100_cuotas_segun_condiciones.sql ]] && continue
   [[ "$f" == *20270830000100_carta_credito.sql ]] && continue
   [[ "$f" == *20270831000100_seguimiento_responsable.sql ]] && continue
+  # C0 · Crudos de la SUNAT: se aplica al final, junto con sus pruebas (cambia alarmas_fuentes de M3c).
+  [[ "$f" == *20270826000300_mercado_crudos.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1971,4 +1973,35 @@ echo "→ ida y vuelta de la reversión de F7"
 "${PSQL[@]}" -d "$DB" -f revertir/20270831000100_seguimiento_responsable.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguimiento_campos(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('seguimiento_responsable', 'seguimiento_canal')) and position('F7' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F7"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
+# C0 · Archivos crudos de la SUNAT: aplicar, probar, revertir y reaplicar.
+echo "→ C0 · Crudos de la SUNAT guardados"
+# Como en Supabase: storage.buckets y storage.objects tienen un disparador de sentencia (protect_delete)
+# que rechaza cualquier DELETE directo por SQL, aunque no encuentre filas. (Aquí la prueba lo puede
+# saltar con el ajuste prueba.permitir_borrar_storage, solo para limpiar.)
+"${PSQL[@]}" -d "$DB" <<'SQL'
+create function storage.protect_delete() returns trigger language plpgsql as $$
+begin
+  if coalesce(current_setting('prueba.permitir_borrar_storage', true), '') <> 'si' then
+    raise exception 'Direct deletion from storage tables is not allowed. Use the Storage API instead.' using errcode = '42501';
+  end if;
+  return null;
+end $$;
+create trigger protect_buckets_delete before delete on storage.buckets for each statement execute function storage.protect_delete();
+create trigger protect_objects_delete before delete on storage.objects for each statement execute function storage.protect_delete();
+SQL
+if "${PSQL[@]}" -d "$DB" -c "delete from storage.buckets where false" >/dev/null 2>&1; then echo "FALLÓ: la simulación de protect_delete no frena el DELETE"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -f tests/328_mercado_crudos.sql
+echo "→ ida y vuelta de la reversión de C0 (crudos), con protect_delete"
+"${PSQL[@]}" -d "$DB" -f revertir/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.mercado_crudos') is null and to_regclass('public.mercado_crudo_fallos') is null and to_regprocedure('public.mercado_crudo_atraso()') is null and to_regprocedure('public.mercado_crudo_fallo(text,text,text,text)') is null and exists (select 1 from storage.buckets where id = 'mercado-crudo') and not exists (select 1 from public.alarma_tipos where tipo in ('mercado_crudo_atrasado', 'mercado_crudo_fallido')) and not exists (select 1 from public.configuracion where clave like 'mercado_crudo%') and position('mercado_crudo' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and position('bloqueo_largo' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) > 0 and position('crudos' in pg_get_functiondef('public.estado_mercado()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó los crudos (o borró el almacenamiento)"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
+echo "→ la reversión conserva el almacenamiento y la tabla mercado_crudos con filas"
+"${PSQL[@]}" -d "$DB" -c "insert into storage.objects (bucket_id, name, owner, owner_id) values ('mercado-crudo', 'SUNAT_PE/2026/23291126/ma23291126.zip', null, null)" >/dev/null
+"${PSQL[@]}" -d "$DB" -c "set role service_role; select public.mercado_crudo_registrar('23291126', 'ma23291126.zip', 'ma', 22000000, repeat('7', 64), 'SUNAT_PE/2026/23291126/ma23291126.zip')" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select exists (select 1 from storage.buckets where id = 'mercado-crudo') and exists (select 1 from storage.objects where bucket_id = 'mercado-crudo') and (select count(*) from public.mercado_crudos) = 1 and to_regprocedure('public.mercado_crudo_registrar(text,text,text,bigint,text,text,text)') is null and to_regclass('public.mercado_crudo_fallos') is null" | grep -qx t || { echo "FALLÓ: la reversión borró el almacenamiento o el índice de crudos con filas"; exit 1; }
+echo "→ volver a aplicar la migración sobre la tabla que quedó"
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select (select count(*) from public.mercado_crudos) = 1 and exists (select 1 from pg_policies where tablename = 'mercado_crudos' and policyname = 'mercado_crudos_leer') and to_regprocedure('public.mercado_crudo_registrar(text,text,text,bigint,text,text,text)') is not null and to_regclass('public.mercado_crudo_fallos') is not null" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar C0 sobre la tabla que quedó"; exit 1; }
 echo "✔ Todas las pruebas pasaron"
