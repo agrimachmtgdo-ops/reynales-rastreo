@@ -8,7 +8,8 @@ import { useConfirmar } from './Confirmar';
 import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/app/(panel)/pedidos/cotizaciones/acciones';
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
-import { ANTICIPO_DESDE, ANTICIPO_VENCE, dinero, DOCUMENTOS_MODO, fechaCorta as fechaIso, MEDIOS_PAGO_COMERCIAL, opcionesSaldoVence, partesPago, pideDocumentosModo, SALDO_DESDE, saldoVence, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
+import type { TerminosPago as TerminosPagoId } from '@/lib/comercial';
+import { ANTICIPO_DESDE, ANTICIPO_VENCE, condicionesPago, dinero, DOCUMENTOS_MODO, fechaCorta as fechaIso, MEDIOS_PAGO_COMERCIAL, opcionesSaldoVence, partesPago, pideDocumentosModo, SALDO_DESDE, saldoVence, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
 import { esReglaMaritima, SEGURO_CIF, SEGURO_CIP, seguroFijo } from '@/lib/incoterms';
 import { ayudaIncoterm, direccionSinCiudad, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
@@ -735,6 +736,25 @@ export default function FormularioCotizacion({
               </label>
             </div>
           )}
+          {(() => {
+            // F5 · El mismo texto que saldrá en la proforma, el contrato y el WhatsApp.
+            const vence = d.saldo_vence;
+            const pago = condicionesPago({
+              terminos_pago: d.terminos_pago as TerminosPagoId, anticipo_pct: num(d.anticipo_pct), medio_pago: d.medio_pago,
+              saldo_dias: vence === 'antes_embarque' ? 0 : vence === 'dias_desde' ? num(d.saldo_dias) : null,
+              saldo_vence: (vence || null) as never, saldo_desde: (d.saldo_desde || null) as never, saldo_fecha: d.saldo_fecha || null,
+              documentos_modo: (d.documentos_modo || null) as never,
+              anticipo_vence: (d.anticipo_vence || null) as never, anticipo_plazo_dias: num(d.anticipo_plazo_dias),
+              anticipo_desde: (d.anticipo_desde || null) as never, anticipo_fecha: d.anticipo_fecha || null,
+              anticipo_medio: d.anticipo_medio || null, saldo_medio: d.saldo_medio || null,
+            }, { total, moneda, maritima });
+            return (
+              <div className="asi-sale-pago" aria-live="polite">
+                <strong>Así sale en la proforma y en el contrato</strong>
+                {pago.partes.map((x) => <p key={x.titulo}><span>{x.titulo}</span> {x.texto}</p>)}
+              </div>
+            );
+          })()}
           <div className="rejilla rejilla-cot-seguro">
             <label>Seguro
               <select {...p('seguro')} value={seguroFijo(d.incoterm) ?? d.seguro} disabled={!!seguroFijo(d.incoterm)} onChange={(e) => cambiar('seguro', e.target.value)}>

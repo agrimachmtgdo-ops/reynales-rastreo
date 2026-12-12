@@ -222,6 +222,82 @@ export function textoPago(c: Pick<CondicionesPedido, 'terminos_pago' | 'anticipo
   }
 }
 
+/** F5 · Datos que necesita el texto de pago (cotización o condiciones del pedido). */
+export type DatosPago = Pick<CondicionesPedido, 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'medio_pago'> & Partial<Pick<CondicionesPedido,
+  'saldo_vence' | 'saldo_desde' | 'saldo_fecha' | 'documentos_modo' | 'anticipo_vence' | 'anticipo_plazo_dias' | 'anticipo_desde' | 'anticipo_fecha'
+  | 'anticipo_medio' | 'saldo_medio'>>;
+
+/** «por transferencia bancaria», «con carta de crédito», «en efectivo». */
+function porMedio(medio: string | null | undefined): string {
+  switch (medio) {
+    case 'transferencia': return 'por transferencia bancaria';
+    case 'carta_credito': return 'con carta de crédito';
+    case 'cheque': return 'con cheque';
+    case 'efectivo': return 'en efectivo';
+    case 'otro': case null: case undefined: case '': return '';
+    default: return `por ${nombreMedio(medio).toLowerCase()}`;
+  }
+}
+const pctTexto = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 2 })} %`;
+/** Une las partes con coma y cierra con punto: «40 % de anticipo (USD 9.476,00) por transferencia bancaria, antes del despacho.» */
+const frase = (...partes: (string | null | undefined | false)[]) => {
+  const t = partes.filter(Boolean).join(', ').replace(/ ,/g, ',');
+  return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}.` : '';
+};
+
+/** F5 · Cuándo vence el saldo, en palabras («a 30 días desde la fecha del B/L», «contra entrega de copias electrónicas…»). */
+function cuandoSaldo(c: DatosPago, maritima: boolean): string {
+  switch (saldoVence(c)) {
+    case 'antes_embarque': return 'antes de cada embarque';
+    case 'contra_documentos': return textoDocumentosModo(c.documentos_modo) || 'contra entrega de los documentos de embarque';
+    case 'fecha': return `hasta el ${fechaCorta(c.saldo_fecha)}`;
+    case 'dias_desde': {
+      const desde = textoSaldoDesde(c.saldo_desde, maritima);
+      return `a ${c.saldo_dias} días${desde ? ` ${desde}` : ''}`;
+    }
+    default: return '';
+  }
+}
+
+/**
+ * F5 · Texto único de las condiciones de pago: lo usan el formulario, la proforma (PDF e imprimible), el contrato y
+ * el mensaje de WhatsApp. Con «Anticipo y saldo» da dos partes (Anticipo y Saldo); con los demás términos, una sola.
+ * Ejemplo 144/26: «40 % de anticipo (USD 9.476,00) por transferencia bancaria, antes del despacho. Saldo 60 %
+ * (USD 14.214,00) por transferencia bancaria, contra entrega de copias electrónicas de los documentos de embarque.»
+ * Los datos anteriores a F1–F3 (sin plazo del anticipo, sin «cuándo paga el saldo») dan el mismo contenido de siempre.
+ */
+export function condicionesPago(c: DatosPago, o: { total?: number | null; moneda?: 'USD' | 'BOB'; maritima?: boolean } = {}): {
+  partes: { titulo: string; texto: string }[]; texto: string;
+} {
+  const moneda = o.moneda ?? 'USD';
+  const monto = (n: number) => (o.total != null && o.total > 0 ? `(${dinero(n, moneda, 2)})` : '');
+  const maritima = !!o.maritima;
+  const total = o.total ?? 0;
+  let partes: { titulo: string; texto: string }[];
+  switch (c.terminos_pago) {
+    case 'anticipado':
+      partes = [{ titulo: 'Términos de pago', texto: frase(`100 % anticipado ${monto(total)}`.trim() + (porMedio(c.medio_pago) ? ` ${porMedio(c.medio_pago)}` : ''), 'antes del despacho') }];
+      break;
+    case 'anticipo_y_saldo': {
+      const pct = Number(c.anticipo_pct ?? 0);
+      const { anticipo, saldo } = partesPago(total, pct);
+      const medioA = porMedio(c.anticipo_medio || c.medio_pago);
+      const medioS = porMedio(c.saldo_medio || c.medio_pago);
+      partes = [
+        { titulo: 'Anticipo', texto: frase([`${pctTexto(pct)} de anticipo`, monto(anticipo), medioA].filter(Boolean).join(' '), textoPlazoAnticipo(c)) },
+        { titulo: 'Saldo', texto: frase([`Saldo ${pctTexto(Math.round((100 - pct) * 100) / 100)}`, monto(saldo), medioS].filter(Boolean).join(' '), cuandoSaldo(c, maritima)) },
+      ];
+      break;
+    }
+    case 'credito':
+      partes = [{ titulo: 'Términos de pago', texto: frase(['Crédito', monto(total), porMedio(c.medio_pago)].filter(Boolean).join(' '), cuandoSaldo(c, maritima)) }];
+      break;
+    default:
+      partes = [{ titulo: 'Términos de pago', texto: frase(['100 %', monto(total), porMedio(c.medio_pago)].filter(Boolean).join(' '), textoDocumentosModo(c.documentos_modo) || 'contra entrega de los documentos de embarque') }];
+  }
+  return { partes, texto: partes.map((p) => p.texto).join(' ') };
+}
+
 /** «1,2 MB», «340 KB». */
 export function tamanoArchivo(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toLocaleString('es-BO', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
