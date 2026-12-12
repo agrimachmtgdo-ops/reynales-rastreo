@@ -72,6 +72,8 @@ const DATOS: Record<Tabla, (f: FormData) => Record<string, unknown>> = {
     // Ventana de recepción (entrega 6): solo viene si la base ya tiene las columnas.
     // Dirección (V1b, para la proforma): solo viene si la base ya tiene la columna.
     ...(f.has('direccion') ? { direccion: texto(f, 'direccion') } : {}),
+    // Ficha con ciudad (2026-12-12): solo viene si la base ya tiene la columna.
+    ...(f.has('ciudad') ? { ciudad: texto(f, 'ciudad') } : {}),
     ...(f.has('ventana_desde') ? { ventana_desde: texto(f, 'ventana_desde'), ventana_hasta: texto(f, 'ventana_hasta') } : {}),
     // Días de recepción (Nuevo pedido · paso 3): solo vienen si la base ya tiene la columna.
     ...(f.has('dias_recepcion_enviado')

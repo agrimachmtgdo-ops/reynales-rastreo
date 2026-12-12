@@ -274,6 +274,18 @@ export function validezCortada(c: { vence_el: string | null; despacho_hasta: str
 }
 
 /**
+ * Ficha con ciudad (2026-12-12): dirección del comprador con su ciudad, como sale en la proforma y el contrato.
+ * Si la ciudad ya está escrita en la dirección (clientes anteriores), no se repite.
+ */
+export function direccionConCiudad(direccion: string | null | undefined, ciudad: string | null | undefined): string | null {
+  const d = (direccion ?? '').trim();
+  const c = (ciudad ?? '').trim();
+  if (!c) return d || null;
+  if (d.toLowerCase().includes(c.toLowerCase())) return d;
+  return d ? `${d}, ${c}` : c;
+}
+
+/**
  * D1 · ¿La dirección del cliente no trae la ciudad? La dirección es texto libre: se considera completa cuando
  * tiene al menos dos partes separadas por coma («Calle 1 # 2-3, Cali»). Vacía o de una sola parte: falta la ciudad.
  */
