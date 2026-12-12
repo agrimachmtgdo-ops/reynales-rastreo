@@ -6,20 +6,11 @@ import { Req } from '@/componentes/Obligatorio';
 import { SELECT_TURNO, ESTADO_TURNO, enCorreccion, leerPlazoRegistroH, turnoCorto, fechaLarga, horaBolivia, horaConDia, kgTexto, resumenEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { abrirTurno } from './acciones';
 import CamposFirma from './CamposFirma';
+import { fechaSugerida as fechaDelTurno, horarioTexto, turnoDeAhora, turnosDeLinea, type PlantillaTurno } from '@/lib/turnosLinea';
 import { ErroresCola } from './PendientesTurno';
 
 interface Linea { id: string; nombre: string }
-interface Plantilla { id: string; nombre: string; hora_inicio: string; hora_fin: string }
 interface Equipo { id: string; nombre: string; linea_id: string }
-
-const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
-/** El turno que corresponde a esta hora (un turno que pasa la medianoche cuenta ambos lados). */
-function turnoDeAhora(turnos: Plantilla[], ahora: number): Plantilla | undefined {
-  return turnos.find((t) => {
-    const a = minutos(t.hora_inicio), b = minutos(t.hora_fin);
-    return a < b ? ahora >= a && ahora < b : ahora >= a || ahora < b;
-  });
-}
 
 /**
  * T2a: el último turno cerrado de la línea que nadie recibió todavía (últimas 24 horas): sus novedades,
@@ -63,7 +54,7 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
   const supabase = await crearClienteServidor();
   const [lin, pla, jef, equ, tur] = await Promise.all([
     supabase.from('lineas_planta').select('id, nombre').eq('activo', true).order('orden'),
-    supabase.from('turnos_plantilla').select('id, nombre, hora_inicio, hora_fin').eq('activo', true).order('orden'),
+    supabase.from('turnos_plantilla').select('id, nombre, hora_inicio, hora_fin, linea_id, orden, activo').eq('activo', true).order('orden'),
     supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
     supabase.from('equipos_planta').select('id, nombre, linea_id').eq('activo', true).eq('medidor_energia', true).order('nombre'),
     // Turnos abiertos (sin límite de fecha) y el turno que se acaba de cerrar, si viene en la dirección.
@@ -73,7 +64,7 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
     return <div className="mensaje-error">No se pudieron cargar los turnos: {(tur.error ?? jef.error)!.message}. Avise a producción.</div>;
   }
   const lineas = (lin.data ?? []) as Linea[];
-  const plantillas = (pla.data ?? []) as Plantilla[];
+  const plantillas = (pla.data ?? []) as PlantillaTurno[];
   const jefes = (jef.data ?? []) as { id: string; nombre: string }[];
   const equipos = (equ.data ?? []) as Equipo[];
   const abiertos = (tur.data ?? []) as unknown as TurnoPlanta[];
@@ -91,10 +82,12 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
     : { data: [] };
   const eventos = (ev ?? []) as unknown as (EventoTurno & { turno_id: string })[];
   const ahora = (() => { const d = new Date(Date.now() - 4 * 3_600_000); return d.getUTCHours() * 60 + d.getUTCMinutes(); })();
-  const sugerido = turnoDeAhora(plantillas, ahora);
-  // Antes de la hora de fin del turno de noche, el turno suele ser de ayer.
-  const fechaSugerida = sugerido && minutos(sugerido.hora_fin) < minutos(sugerido.hora_inicio) && ahora < minutos(sugerido.hora_fin) ? ayer : hoy;
   const elegida = lineas.find((l) => l.id === linea && (atrasado || !abiertos.some((t) => t.linea_id === l.id)));
+  // Turnos por línea: solo los turnos de la línea elegida (los propios o, si no tiene, los generales).
+  const turnosLinea = elegida ? turnosDeLinea(plantillas, elegida.id) : [];
+  const sugerido = turnoDeAhora(turnosLinea, ahora);
+  // Antes de la hora de fin de un turno que pasa la medianoche (noche de 8 o de 12 h), el turno es de ayer.
+  const fechaSugerida = fechaDelTurno(sugerido, ahora, hoy, ayer);
   const turnoCerrado = cerr.data as unknown as TurnoPlanta | null;
   const entrega = elegida && !atrasado ? await cargarEntrega(supabase, elegida.id) : null;
 
@@ -197,17 +190,18 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
               <fieldset className="tn-opciones">
                 <legend>Turno <Req /></legend>
                 <div>
-                  {plantillas.map((t) => (
+                  {turnosLinea.map((t) => (
                     <label key={t.id}><input type="radio" name="turno_id" value={t.id} required defaultChecked={!atrasado && t.id === sugerido?.id} />
-                      <span><strong>{t.nombre}</strong><small>{t.hora_inicio.slice(0, 5)} a {t.hora_fin.slice(0, 5)}</small></span></label>
+                      <span><strong>{t.nombre}</strong><small>{horarioTexto(t)}</small></span></label>
                   ))}
+                  {turnosLinea.length === 0 && <p className="ayuda">Esta línea no tiene turnos. Producción los carga en Catálogos → Planta → Turnos.</p>}
                 </div>
               </fieldset>
               <fieldset className="tn-opciones">
                 <legend>Fecha del turno</legend>
                 <div>
                   <label><input type="radio" name="fecha" value={hoy} defaultChecked={fechaSugerida === hoy} /><span><strong>Hoy</strong><small>{fechaLarga(hoy)}</small></span></label>
-                  <label><input type="radio" name="fecha" value={ayer} defaultChecked={atrasado ? false : fechaSugerida === ayer} /><span><strong>Ayer</strong><small>{atrasado ? fechaLarga(ayer) : 'Turno de noche que empezó ayer'}</small></span></label>
+                  <label><input type="radio" name="fecha" value={ayer} defaultChecked={atrasado ? false : fechaSugerida === ayer} /><span><strong>Ayer</strong><small>{atrasado ? fechaLarga(ayer) : 'Turno que empezó ayer y pasa la medianoche'}</small></span></label>
                 </div>
               </fieldset>
               {atrasado && (

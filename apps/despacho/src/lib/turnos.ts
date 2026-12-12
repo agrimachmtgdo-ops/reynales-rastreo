@@ -18,13 +18,15 @@ export interface TurnoPlanta {
   recibido_por?: string | null; recibido_en?: string | null;
   jefe_recibio?: { nombre: string } | null;
   linea?: { nombre: string } | null;
-  turno?: { nombre: string; hora_inicio: string; hora_fin: string } | null;
+  turno?: { nombre: string; hora_inicio: string; hora_fin: string; linea_id?: string | null } | null;
+  /** Turnos por línea: horario con que se abrió el turno (no cambia si después se corrige la plantilla). */
+  hora_inicio?: string | null; hora_fin?: string | null;
   jefe_apertura?: { nombre: string } | null;
   jefe_cierre?: { nombre: string } | null;
   aprobador?: { nombre: string } | null;
 }
 
-export const SELECT_TURNO = '*, linea:lineas_planta(nombre), turno:turnos_plantilla(nombre, hora_inicio, hora_fin), '
+export const SELECT_TURNO = '*, linea:lineas_planta(nombre), turno:turnos_plantilla(nombre, hora_inicio, hora_fin, linea_id), '
   + 'jefe_apertura:jefes_turno!turnos_planta_jefe_apertura_id_fkey(nombre), jefe_cierre:jefes_turno!turnos_planta_jefe_cierre_id_fkey(nombre), '
   + 'aprobador:usuarios!turnos_planta_aprobado_por_fkey(nombre), jefe_recibio:jefes_turno!turnos_planta_recibido_por_fkey(nombre)';
 
@@ -260,10 +262,26 @@ export function unidadesTexto(r: Pick<ResumenTurno, 'sacos' | 'bigBags'>): strin
 const HORA = 3_600_000;
 const minutosDe = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
 
-/** Instante (ms) en que termina el turno según su horario, en hora de La Paz (UTC−4). La noche termina al día siguiente. */
-export function finTurno(t: Pick<TurnoPlanta, 'fecha' | 'turno'>): number | null {
-  if (!t.turno) return null;
-  const ini = minutosDe(t.turno.hora_inicio), fin = minutosDe(t.turno.hora_fin);
+type ConHorario = Pick<TurnoPlanta, 'turno'> & { hora_inicio?: string | null; hora_fin?: string | null };
+/**
+ * Horario del turno registrado: el guardado al abrirlo; la plantilla solo si viniera vacío (igual que
+ * public.fin_turno_planta). Null si no hay ninguno.
+ */
+export function horarioTurno(t: ConHorario): { hora_inicio: string; hora_fin: string } | null {
+  const ini = t.hora_inicio ?? t.turno?.hora_inicio, fin = t.hora_fin ?? t.turno?.hora_fin;
+  return ini && fin ? { hora_inicio: ini, hora_fin: fin } : null;
+}
+/** «19:00 a 07:00» del turno registrado (vacío si no hay horario). */
+export const horarioTurnoTexto = (t: ConHorario) => {
+  const h = horarioTurno(t);
+  return h ? `${h.hora_inicio.slice(0, 5)} a ${h.hora_fin.slice(0, 5)}` : '';
+};
+
+/** Instante (ms) en que termina el turno según su horario guardado, en hora de La Paz (UTC−4). La noche termina al día siguiente. */
+export function finTurno(t: Pick<TurnoPlanta, 'fecha'> & ConHorario): number | null {
+  const h = horarioTurno(t);
+  if (!h) return null;
+  const ini = minutosDe(h.hora_inicio), fin = minutosDe(h.hora_fin);
   return Date.parse(`${t.fecha}T00:00:00Z`) + (fin <= ini ? 86_400_000 : 0) + fin * 60_000 + 4 * HORA;
 }
 
@@ -290,7 +308,7 @@ export async function leerPlazoRegistroH(supabase: SupabaseClient): Promise<numb
  * turnos_plazo_registro_h; la base ya no acepta registros: solo se cierra). Tras una reapertura hay
  * 2 horas para corregir. Misma regla que turno_rechaza_eventos.
  */
-export function vencimientoTurno(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'> & { reabierto_en?: string | null } & ConPlazo,
+export function vencimientoTurno(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno' | 'hora_inicio' | 'hora_fin'> & { reabierto_en?: string | null } & ConPlazo,
                                  ahora = Date.now()): { estado: Vencimiento; fin: number | null; pasadoMin: number } {
   const fin = finTurno(t);
   if (t.estado !== 'abierto' || fin == null) return { estado: 'en_hora', fin, pasadoMin: 0 };
@@ -302,7 +320,7 @@ export function vencimientoTurno(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turn
 }
 
 /** Hasta cuándo (ms) el turno acepta registros: el plazo después del fin, o 2 horas después de la reapertura. */
-export function limiteRegistros(t: Pick<TurnoPlanta, 'fecha' | 'turno'> & { reabierto_en?: string | null } & ConPlazo): number | null {
+export function limiteRegistros(t: Pick<TurnoPlanta, 'fecha' | 'turno' | 'hora_inicio' | 'hora_fin'> & { reabierto_en?: string | null } & ConPlazo): number | null {
   const fin = finTurno(t);
   if (fin == null) return null;
   return Math.max(fin + plazoTurnoH(t) * HORA, t.reabierto_en ? Date.parse(t.reabierto_en) + 2 * HORA : 0);
@@ -312,7 +330,7 @@ export function limiteRegistros(t: Pick<TurnoPlanta, 'fecha' | 'turno'> & { reab
  * ¿El turno acepta registros y anulaciones? Abierto y dentro del plazo, o cerrado hace menos de 2 horas y
  * todavía dentro del plazo desde su fin. Igual que la base.
  */
-export function turnoAdmiteEventos(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno' | 'cerrado_en'> & { reabierto_en?: string | null; correccion_hasta?: string | null } & ConPlazo, ahora = Date.now()): boolean {
+export function turnoAdmiteEventos(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno' | 'hora_inicio' | 'hora_fin' | 'cerrado_en'> & { reabierto_en?: string | null; correccion_hasta?: string | null } & ConPlazo, ahora = Date.now()): boolean {
   if (enCorreccion(t, ahora)) return true;
   if (t.estado === 'abierto') return vencimientoTurno(t, ahora).estado !== 'vencido';
   if (t.estado !== 'cerrado' || !t.cerrado_en || Date.parse(t.cerrado_en) <= ahora - 2 * HORA) return false;
@@ -350,7 +368,7 @@ export function finTexto(fin: number, fechaTurno: string): string {
 }
 
 /** Turno abierto que pasó el plazo de registros desde su hora de fin (se olvidó cerrar). */
-export function turnoOlvidado(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'> & { reabierto_en?: string | null } & ConPlazo, ahora = new Date()): boolean {
+export function turnoOlvidado(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno' | 'hora_inicio' | 'hora_fin'> & { reabierto_en?: string | null } & ConPlazo, ahora = new Date()): boolean {
   return vencimientoTurno(t, ahora.getTime()).estado === 'vencido';
 }
 
@@ -436,7 +454,7 @@ export const ESTADOS_LISTA: { id: EstadoLista; texto: string }[] = [
 ];
 export const esEstadoLista = (v: unknown): v is EstadoLista => ESTADOS_LISTA.some((e) => e.id === v);
 
-export function estadoLista(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno'> & { correccion_hasta?: string | null }, ahora = Date.now()): EstadoLista {
+export function estadoLista(t: Pick<TurnoPlanta, 'estado' | 'fecha' | 'turno' | 'hora_inicio' | 'hora_fin'> & { correccion_hasta?: string | null }, ahora = Date.now()): EstadoLista {
   if (t.estado === 'aprobado') return 'aprobado';
   if (t.estado === 'cerrado') return enCorreccion(t, ahora) ? 'en_correccion' : 'por_aprobar';
   const fin = finTurno(t);

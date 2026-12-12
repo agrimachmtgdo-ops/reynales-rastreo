@@ -9,6 +9,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { desbloquearPin } from '@/app/planta/acciones';
 import { DESTINO_MERMA, MEDICION, TIPO_SILO, type SeccionPlanta } from './secciones';
 import SeccionProveedores, { type Proveedor, type TipoProveedor } from './Proveedores';
+import { duracionMin, horarioTexto, horasTexto, resumenHoras, tieneTurnosPropios, type PlantillaTurno } from '@/lib/turnosLinea';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,7 @@ const TITULO: Record<string, { titulo: string; descripcion: string; singular: st
   equipos: { titulo: 'Equipos', singular: 'equipo', descripcion: 'Máquinas de cada línea, su etapa, capacidad y si tienen medidor de energía.' },
   silos: { titulo: 'Silos', singular: 'silo o almacén', descripcion: 'Dónde se guarda el grano. Solo los marcados para alérgenos reciben productos con maní o sésamo.' },
   motivos: { titulo: 'Motivos', singular: 'motivo', descripcion: 'Motivos de merma (cada uno con su grupo fijo: Descarte, Aprovechado a silo o Reproceso) y de parada que el jefe de turno elige al registrar.' },
-  turnos: { titulo: 'Turnos', singular: 'turno', descripcion: 'Horario de los turnos de la planta. Un turno que pasa la medianoche termina al día siguiente.' },
+  turnos: { titulo: 'Turnos', singular: 'turno', descripcion: 'Horario de los turnos de cada línea. Un turno que pasa la medianoche termina al día siguiente.' },
   jefes: { titulo: 'Jefes de turno', singular: 'jefe de turno', descripcion: 'Quién firma la apertura y el cierre del turno, con su PIN personal de 4 a 6 números. El PIN no se muestra a nadie.' },
 };
 
@@ -180,8 +181,16 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       </>);
       case 'turnos': return (<>
         <label>Nombre <Req /><input name="nombre" required maxLength={30} placeholder="Ej. Mañana" defaultValue={v(f, 'nombre')} /></label>
+        <label>Línea
+          <select name="linea_id" defaultValue={v(f, 'linea_id') ?? ''}>
+            <option value="">Todas las líneas (general)</option>
+            {lineas.filter((l) => l.activo || l.id === f?.linea_id).map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
+          </select>
+          <small className="ayuda-campo">Los turnos generales los usan las líneas que todavía no tienen turnos propios.</small>
+        </label>
         <label>Empieza <Req /><input name="hora_inicio" type="time" required defaultValue={hora(f?.hora_inicio)} /></label>
-        <label>Termina <Req /><input name="hora_fin" type="time" required defaultValue={hora(f?.hora_fin)} /></label>
+        <label>Termina <Req /><input name="hora_fin" type="time" required defaultValue={hora(f?.hora_fin)} />
+          {f && <small className="ayuda-campo">Si termina antes de empezar, termina al día siguiente. Los turnos ya registrados conservan su horario.</small>}</label>
         <label>Orden<input name="orden" type="number" min={0} step={1} defaultValue={v(f, 'orden') ?? String(turnos.length + 1)} /></label>
         <CasillaActivo f={f} />
       </>);
@@ -223,7 +232,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
     equipos: ['Equipo', 'Línea', 'Etapa', 'Capacidad', 'Estado'],
     silos: ['Silo', 'Tipo', 'Capacidad', 'Producto', 'Estado'],
     motivos: ['Motivo', 'Tipo', 'Destino', 'Estado'],
-    turnos: ['Turno', 'Horario', 'Estado'],
+    turnos: ['Turno', 'Horario', 'Duración', 'Estado'],
     jefes: ['Jefe de turno', 'PIN', 'Estado'],
   };
   const celdas = (x: Fila): React.ReactNode[] => {
@@ -233,7 +242,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       case 'silos': return [<><strong>{v(x, 'codigo')}</strong>{x.nombre && <div className="ayuda-campo">{x.nombre}</div>}</>,
         TIPO_SILO[String(x.tipo)] ?? '—', x.capacidad_kg == null ? '—' : `${kg(Number(x.capacidad_kg) / 1000)} t`, x.producto_id ? nombreProducto.get(String(x.producto_id)) ?? '—' : 'Cualquiera'];
       case 'motivos': return [<strong>{x.nombre}</strong>, x.tipo === 'parada' ? 'Parada' : 'Merma', x.destino ? `${DESTINO_MERMA[String(x.destino)] ?? x.destino}${x.silo_id ? ` → ${String(silos.find((s) => s.id === x.silo_id)?.codigo ?? 'silo')}` : ''}` : '—'];
-      case 'turnos': return [<strong>{x.nombre}</strong>, `${hora(x.hora_inicio)} a ${hora(x.hora_fin)}${String(x.hora_fin) < String(x.hora_inicio) ? ' (día siguiente)' : ''}`];
+      case 'turnos': return [<strong>{x.nombre}</strong>, horarioTexto(x as unknown as PlantillaTurno), horasTexto(duracionMin(x as unknown as PlantillaTurno))];
       case 'jefes': {
         const bloqueado = typeof x.pin_bloqueado_hasta === 'string' && Date.parse(x.pin_bloqueado_hasta) > Date.now();
         return [<strong>{x.nombre}</strong>, bloqueado
@@ -263,7 +272,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       ) : (
         <section className="tarjeta">
           {!edita && <p className="ayuda">Los catálogos de planta los editan administración, gerencia y producción.</p>}
-          {sp.guardado && !editando && !editandoEtapa && <div role="status" className="mensaje-ok">Cambios guardados.</div>}
+          {sp.guardado && !editando && !editandoEtapa && <div role="status" className="mensaje-ok">Cambios guardados.{sp.guardado === 'horario' ? ' Los turnos ya registrados conservan su horario.' : ''}</div>}
 
           {editando ? (
             <div className="edicion panel-edicion" id="planta-form">
@@ -364,6 +373,9 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                 </div>
               );
             })
+          ) : seccion === 'turnos' && lista.length > 0 ? (
+            <TablaTurnos turnos={turnos as unknown as (PlantillaTurno & { activo: boolean })[]} lineas={lineas} editandoId={editando?.id}
+              encabezado={encabezado.turnos} celdas={celdas} enlaceEditar={enlaceEditar} edita={edita} />
           ) : lista.length === 0 ? (
             <p className="vacio-catalogo">Todavía no hay registros. {edita ? 'Use «Agregar» para cargar el primero.' : ''}</p>
           ) : (
@@ -382,4 +394,43 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       )}
     </>
   );
+}
+
+/**
+ * Turnos por línea: una tabla por línea (Turno, Horario, Duración, Estado) con el total de horas debajo,
+ * y al final los turnos generales. Una línea sin turnos propios dice que usa los generales.
+ */
+function TablaTurnos({ turnos, lineas, editandoId, encabezado, celdas, enlaceEditar, edita }: {
+  turnos: (PlantillaTurno & { activo: boolean })[]; lineas: Fila[]; editandoId?: string; encabezado: string[];
+  celdas: (x: Fila) => React.ReactNode[]; enlaceEditar: (x: Fila) => React.ReactNode; edita: boolean;
+}) {
+  const generales = turnos.filter((t) => !t.linea_id);
+  const grupos = [
+    ...lineas.filter((l) => l.activo || turnos.some((t) => t.linea_id === l.id))
+      .map((l) => ({ clave: l.id, titulo: l.nombre, inactiva: !l.activo, filas: turnos.filter((t) => t.linea_id === l.id) })),
+    ...(generales.length ? [{ clave: 'generales', titulo: 'Todas las líneas (generales)', inactiva: false, filas: generales }] : []),
+  ];
+  return (<>
+    {grupos.map((g) => (
+      <div key={g.clave} className="bloque-linea-planta">
+        <div className="cabecera-seccion"><h2>{g.titulo} {g.inactiva && <Estado activo={false} />}</h2></div>
+        {g.filas.length === 0 ? (
+          <p className="ayuda">{tieneTurnosPropios(turnos, g.clave) ? '' : generales.some((t) => t.activo)
+            ? 'Usa los turnos generales.' : 'Sin turnos: agregue los de esta línea.'}</p>
+        ) : (<>
+          <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">
+            <thead><tr>{encabezado.map((h) => <th key={h}>{h}</th>)}{edita && <th><span className="solo-lector">Acciones</span></th>}</tr></thead>
+            <tbody>{g.filas.map((x) => (
+              <tr key={x.id} className={[x.activo ? '' : 'inactivo', x.id === editandoId ? 'fila-activa' : ''].join(' ').trim() || undefined}>
+                {celdas(x as unknown as Fila).map((c, i) => (i === 0 ? <td key={i}>{c}</td> : <td key={i} data-etiqueta={encabezado[i]}>{c}</td>))}
+                <td data-etiqueta="Estado"><Estado activo={x.activo} /></td>
+                {edita && <td className="acciones-tarifa">{enlaceEditar(x as unknown as Fila)}</td>}
+              </tr>
+            ))}</tbody>
+          </table></div>
+          <p className="ayuda">{resumenHoras(g.filas)}{g.clave === 'generales' ? ' · los usan las líneas sin turnos propios' : ''}</p>
+        </>)}
+      </div>
+    ))}
+  </>);
 }

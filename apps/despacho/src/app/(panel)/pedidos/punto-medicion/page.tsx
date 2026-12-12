@@ -17,7 +17,7 @@ interface Fila {
 export default async function PaginaPuntoMedicion() {
   const supabase = await crearClienteServidor();
   const [{ data, error }, { data: permisos }] = await Promise.all([
-    supabase.from('pedidos').select('id, codigo, incoterm, estado, cliente:clientes(razon_social), destino:ubicaciones(nombre, ciudad, tipo)')
+    supabase.from('pedidos').select('id, codigo, incoterm, estado, cliente:clientes(razon_social), destino:ubicaciones!pedidos_destino_id_fkey(nombre, ciudad, tipo)')
       .is('punto_medicion', null).in('estado', ['borrador', 'confirmado', 'en_ejecucion']).order('creado_en'),
     consultarPermisos(supabase),
   ]);

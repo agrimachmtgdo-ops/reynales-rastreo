@@ -21,7 +21,7 @@ interface FilaPedido {
 export async function cargarCartera(filtro: { cliente?: string; producto?: string } = {}): Promise<{ pedidos: PedidoCartera[]; borradores: number; error?: string }> {
   const supabase = await crearClienteServidor();
   let consulta = supabase.from('pedidos')
-    .select('id, codigo, orden_compra, estado, incoterm, toneladas, tolerancia_pct, entrega_hasta, cliente_id, producto, cliente:clientes(razon_social), catalogo:productos(nombre), destino:ubicaciones(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
+    .select('id, codigo, orden_compra, estado, incoterm, toneladas, tolerancia_pct, entrega_hasta, cliente_id, producto, cliente:clientes(razon_social), catalogo:productos(nombre), destino:ubicaciones!pedidos_destino_id_fkey(nombre, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_vigente, estado, camiones_necesarios)')
     .in('estado', ['confirmado', 'en_ejecucion'])
     .order('codigo')
     .limit(1000);

@@ -1,6 +1,6 @@
 import { libroXlsx } from '@/lib/xlsx';
 import { consultarPermisos } from '@/lib/permisosServidor';
-import { horaBolivia } from '@/lib/turnos';
+import { horaBolivia, horarioTurnoTexto } from '@/lib/turnos';
 import { cargarTurnos, leerFiltros, totalesTurnos } from '@/lib/turnosLista';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     anchos: [11, 18, 12, 8, 8, 16, 24, 22, 22, 11, 11, 8, 8, 12, 11, 11, 11, 11, 11, 11, 10, 18, 16, 30],
     filas: [
       ...lista.filas.map((x) => [
-        x.t.fecha, x.t.linea?.nombre ?? '', x.t.turno?.nombre ?? '', horaBolivia(x.t.abierto_en), horaBolivia(x.t.cerrado_en), x.t.jefe_apertura?.nombre ?? '',
+        x.t.fecha, x.t.linea?.nombre ?? '', [x.t.turno?.nombre, horarioTurnoTexto(x.t) ? `(${horarioTurnoTexto(x.t)})` : ''].filter(Boolean).join(' '), horaBolivia(x.t.abierto_en), horaBolivia(x.t.cerrado_en), x.t.jefe_apertura?.nombre ?? '',
         x.presentaciones.join(' / '), x.lotes.join(', '), x.productos.join(', '),
         Math.round(x.r.soyaKg + x.r.subproductoKg + x.r.aditivosKg), t1(x.r.envasadoKg), x.r.sacos, x.r.bigBags,
         Math.round(x.r.descarteKg), x.mermaPct ?? '', Math.round(x.r.hisExtKg), x.hisExtPct ?? '', Math.round(x.r.reprocesoKg), x.r.paradaMin, x.diferenciaPct ?? (x.sinDatos ? 'Sin datos' : 'Al cerrar'),
