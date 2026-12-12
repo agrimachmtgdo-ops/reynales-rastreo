@@ -244,9 +244,18 @@ export function validezCortada(c: { vence_el: string | null; despacho_hasta: str
   return !!c.vence_el && !!c.despacho_hasta && c.vence_el.slice(0, 10) === c.despacho_hasta.slice(0, 10);
 }
 
+/**
+ * D1 · ¿La dirección del cliente no trae la ciudad? La dirección es texto libre: se considera completa cuando
+ * tiene al menos dos partes separadas por coma («Calle 1 # 2-3, Cali»). Vacía o de una sola parte: falta la ciudad.
+ */
+export function direccionSinCiudad(direccion: string | null | undefined): boolean {
+  const partes = (direccion ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return partes.length < 2;
+}
+
 /** Datos por revisar antes de enviar la proforma (solo avisos, no impiden emitir). */
 export function avisosCotizacion(
-  c: Pick<Cotizacion, 'comercial_id'> & Partial<Pick<Cotizacion, 'terminos_pago' | 'saldo_dias' | 'saldo_desde'>>,
+  c: Pick<Cotizacion, 'comercial_id'> & Partial<Pick<Cotizacion, 'terminos_pago' | 'saldo_dias' | 'saldo_desde'>> & { direccionCliente?: string | null },
   lineas: { producto_id: string; nombre: string; tolerancia_pct: number | null; tieneFicha: boolean }[],
 ): { id: string; texto: string; producto_id?: string }[] {
   const a: { id: string; texto: string; producto_id?: string }[] = [];
@@ -259,6 +268,10 @@ export function avisosCotizacion(
   // O2 · «Saldo a 30 días» sin decir desde cuándo: avisa, no bloquea.
   if ((c.terminos_pago === 'credito' || (c.terminos_pago === 'anticipo_y_saldo' && Number(c.saldo_dias ?? 0) > 0)) && !c.saldo_desde) {
     a.push({ id: 'saldo-desde', texto: 'Saldo sin fecha de referencia: no dice desde cuándo corren los días (factura, B/L o llegada)' });
+  }
+  // D1 · La proforma lleva la dirección del importador: sin ciudad queda incompleta (avisa, no bloquea).
+  if (c.direccionCliente !== undefined && direccionSinCiudad(c.direccionCliente)) {
+    a.push({ id: 'cliente-ciudad', texto: 'La dirección del cliente no trae la ciudad: complétela en Catálogos → Clientes' });
   }
   for (const l of lineas) {
     if (!l.tieneFicha) a.push({ id: `ficha-${l.producto_id}`, producto_id: l.producto_id, texto: `${l.nombre || 'El producto'} sin ficha técnica: la proforma sale sin ese anexo` });

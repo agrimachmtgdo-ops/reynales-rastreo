@@ -35,10 +35,11 @@ export async function opcionesCotizacion() {
       supabase.rpc('config_comercial', { p_clave: 'recargo_recojo' }),
       supabase.rpc('siguiente_numero_proforma'),
       supabase.from('feriados').select('fecha').gte('fecha', new Date(Date.now() - 86400000).toISOString().slice(0, 10)),
-      supabase.from('clientes').select('id, contacto'),
+      supabase.from('clientes').select('id, contacto, direccion'),
       supabase.from('ubicaciones').select('id, tipo, ciudad').eq('activo', true),
     ]);
   const contacto = new Map(((contactos ?? []) as { id: string; contacto: string | null }[]).map((c) => [c.id, c.contacto]));
+  const direccion = new Map(((contactos ?? []) as { id: string; direccion: string | null }[]).map((c) => [c.id, c.direccion]));
   const tipoDe = new Map(((tipos ?? []) as { id: string; tipo: string }[]).map((u) => [u.id, u.tipo]));
   const ficha = new Map(((fichas ?? []) as { producto_id: string; version: string }[]).map((f) => [f.producto_id, f.version]));
   const productos: ProductoCotizable[] = ((prods ?? []) as Omit<ProductoCotizable, 'ficha'>[]).map((p) => ({ ...p, ficha: ficha.get(p.id) ?? null }));
@@ -49,7 +50,7 @@ export async function opcionesCotizacion() {
   }
   const r = (recargo ?? {}) as { pct_semana?: number; tope_pct?: number };
   return {
-    clientes: clientes.map((c) => ({ id: c.id, nombre: c.razon_social, contacto: contacto.get(c.id) ?? null })),
+    clientes: clientes.map((c) => ({ id: c.id, nombre: c.razon_social, contacto: contacto.get(c.id) ?? null, direccion: direccion.get(c.id) ?? null })),
     lugares: ubicaciones.map((u) => ({ id: u.id, tipo: tipoDe.get(u.id) ?? null, pais: u.pais, nombre: `${u.nombre}${u.ciudad && u.ciudad !== u.nombre ? ` (${u.ciudad})` : ''} · ${u.pais}` })),
     productos,
     precios: preciosPorProducto,

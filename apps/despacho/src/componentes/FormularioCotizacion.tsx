@@ -10,12 +10,12 @@ import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
 import { dinero, MEDIOS_PAGO_COMERCIAL, SALDO_DESDE, saldoConDias, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
 import { esReglaMaritima, SEGURO_CIF, SEGURO_CIP, seguroFijo } from '@/lib/incoterms';
-import { ayudaIncoterm, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
+import { ayudaIncoterm, direccionSinCiudad, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
 export interface ProductoCotizable { id: string; nombre: string; codigo: string | null; presentacion: string | null; partida_arancelaria: string | null; ficha: string | null }
 export interface PrecioReferencia { precio_lista: number | null; precio_piso: number | null; incoterm: string | null; lugar_id?: string | null; vigente_hasta?: string | null }
 interface Opcion { id: string; nombre: string }
-interface ClienteCotizable extends Opcion { contacto?: string | null }
+interface ClienteCotizable extends Opcion { contacto?: string | null; direccion?: string | null }
 interface ErrorForm { campo: string; mensaje: string }
 
 const FRECUENTES = ['CPT', 'FCA', 'FOB'];
@@ -266,6 +266,13 @@ export default function FormularioCotizacion({
       texto: `La proforma dirá «${d.terminos_pago === 'credito' ? `A ${num(d.saldo_dias)} días` : `Saldo a ${num(d.saldo_dias)} días`}» sin fecha de referencia (factura, B/L o documento de transporte, o llegada a destino).`,
       accion: 'Emitir igual',
     })).ok) { document.getElementById('saldo_desde')?.focus(); return; }
+    // D1 · Avisos antes de emitir (no bloquean): la dirección del cliente sin ciudad deja incompleta la proforma.
+    const clienteElegido = clientes.find((x) => x.id === d.cliente_id);
+    if (emitir && clienteElegido && clienteElegido.direccion !== undefined && direccionSinCiudad(clienteElegido.direccion) && !(await pedir({
+      titulo: '¿Emitir con la dirección del cliente incompleta?',
+      texto: `La proforma muestra la dirección del importador${clienteElegido.direccion ? ` («${clienteElegido.direccion}»)` : ''} y no trae la ciudad. Puede completarla en Catálogos → Clientes y volver a emitir.`,
+      accion: 'Emitir igual',
+    })).ok) return;
     if (emitir && !(await pedir(bajoPiso
       ? { titulo: '¿Enviar la cotización a gerencia?', texto: 'Hay un producto con precio neto bajo el piso: la cotización pasa a gerencia para su autorización (si usted es administrador o gerencia, se guarda y la emite desde la ficha anotando el motivo).', accion: 'Sí, enviar a gerencia' }
       : { titulo: '¿Emitir la cotización?', texto: 'Recibe su número y los datos quedan fijos (para cambiarlos se crea otra versión).', accion: 'Sí, emitir' })).ok) return;
