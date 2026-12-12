@@ -7,7 +7,7 @@ import { formatoFecha } from '@/lib/pedidos';
 import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion, estadoVisible, hoyLaPaz } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
+import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
 
 export const dynamic = 'force-dynamic';
 
@@ -118,7 +118,7 @@ export default async function PaginaProformaImpresa({ params }: { params: Promis
           <div><dt>CONDICIONES DE VENTA</dt><dd>{c.incoterm} {lugar} — Incoterms® 2020. {textoRiesgo(c.incoterm, { lugar, carga: cargaCorta(c.carga, e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null })}</dd></div>
           <div><dt>LUGAR DE CARGA</dt><dd>{planta}</dd></div>
           {maritima && <div><dt>PUERTO DE EMBARQUE</dt><dd>{puerto || '—'}</dd></div>}
-          <div><dt>PLAZO DE DESPACHO</dt><dd>{c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}. Embarques parciales permitidos.</dd></div>
+          <div><dt>PLAZO DE DESPACHO</dt><dd>{c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}. {textoEmbarquesParciales(c.embarques_parciales, c.embarques_parciales_detalle)}</dd></div>
           <div><dt>CANTIDAD</dt><dd>{toleranciaLineas(lineas, textoTolerancia)}</dd></div>
           <div><dt>TÉRMINOS DE PAGO</dt><dd>{pago.principal}{pago.detalle ? ` · ${pago.detalle}` : ''}</dd></div>
           <div><dt>MEDIO DE PAGO</dt><dd>{nombreMedio(c.medio_pago)}</dd></div>

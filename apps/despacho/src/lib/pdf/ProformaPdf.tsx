@@ -7,7 +7,7 @@ import { nombreMedio, nombreSeguro, textoPago } from '@/lib/comercial';
 import { codigoCotizacion } from '@/lib/cotizaciones';
 import { especificacion, porGrupo, type FichaEspecificacion } from '@/lib/fichas';
 import { cargarCotizacionImpresa, fechaLarga, fichasDeLineas, montoEnLetras, nombreLinea, nombrePais, toleranciaLineas } from '@/lib/cotizacionesImpresion';
-import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
+import { cantidadSacos, cargaCorta, DOCUMENTOS_ENTREGA_DEFECTO, esReglaMaritima, lugarCompleto, textoEmbarquesParciales, textoLugarCarga, recogeElComprador, textoRiesgo, textoTolerancia } from '@/lib/incoterms';
 import { LOGO_PNG } from './logo';
 
 /**
@@ -174,7 +174,7 @@ function HojaProforma({ datos }: { datos: DatosProforma }) {
         <Condicion titulo="CONDICIONES DE VENTA">{`${c.incoterm} ${lugar} — Incoterms® 2020. ${textoRiesgo(c.incoterm, { lugar, carga: cargaCorta(c.carga, e), lugarEsPlanta: c.lugar?.tipo === 'fabrica', puertoEmbarque: puerto || null })}`}</Condicion>
         <Condicion titulo="LUGAR DE CARGA">{textoLugarCarga(c.carga, e)}</Condicion>
         {maritima && <Condicion titulo="PUERTO DE EMBARQUE">{puerto || '—'}</Condicion>}
-        <Condicion titulo="PLAZO DE DESPACHO">{`${c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}. Embarques parciales permitidos.`}</Condicion>
+        <Condicion titulo="PLAZO DE DESPACHO">{`${c.despacho_desde ? `Del ${formatoFecha(c.despacho_desde)} al ${formatoFecha(c.despacho_hasta)}` : `Hasta el ${formatoFecha(c.despacho_hasta)}`}. ${textoEmbarquesParciales(c.embarques_parciales, c.embarques_parciales_detalle)}`}</Condicion>
         <Condicion titulo="CANTIDAD">{toleranciaLineas(lineas, textoTolerancia)}</Condicion>
         <Condicion titulo="TÉRMINOS DE PAGO">{`${pago.principal}${pago.detalle ? ` · ${pago.detalle}` : ''}`}</Condicion>
         <Condicion titulo="MEDIO DE PAGO">{nombreMedio(c.medio_pago)}</Condicion>

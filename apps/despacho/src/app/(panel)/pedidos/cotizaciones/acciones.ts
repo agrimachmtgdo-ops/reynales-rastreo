@@ -52,7 +52,7 @@ export interface LineaGuardar {
 /** Guarda el borrador y, si se pide, lo emite (recibe número, o espera a gerencia si queda bajo el piso). */
 export async function guardarCotizacion(id: string | null, datos: DatosCotizacion, lineas: LineaGuardar[], emitir: boolean, conversacion?: string | null,
   lugar?: { pedido: string | null; mantener: boolean },
-  entrega?: { puerto_embarque_id: string | null; lugar_carga_id?: string | null }):
+  entrega?: { puerto_embarque_id: string | null; lugar_carga_id?: string | null; embarques_parciales?: boolean; embarques_parciales_detalle?: string | null }):
   Promise<{ ok: true; id: string; estado: string } | { ok: false; mensaje: string; id?: string }> {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('guardar_cotizacion', { p_id: id, p_datos: datos, p_descuentos: [], p_lineas: lineas });

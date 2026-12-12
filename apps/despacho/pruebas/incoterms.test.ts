@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cargaCorta, esReglaMaritima, REGLAS_INCOTERMS, resumenIncoterm, textoLugarCarga, textoRiesgo } from '../src/lib/incoterms.ts';
+import { cargaCorta, esReglaMaritima, REGLAS_INCOTERMS, resumenIncoterm, textoEmbarquesParciales, textoLugarCarga, textoRiesgo } from '../src/lib/incoterms.ts';
 import { ayudaIncoterm } from '../src/lib/cotizaciones.ts';
 
 const base = { lugar: 'Buenaventura, Colombia', carga: 'la planta de Yacuiba', puertoEmbarque: 'Arica, Chile' };
@@ -134,4 +134,11 @@ test('I6 · la frase del riesgo usa el lugar de carga', () => {
   const scz = { nombre: 'Almacén Santa Cruz', ciudad: 'Santa Cruz de la Sierra', pais: 'BO', tipo: 'destino' };
   const t = textoRiesgo('CPT', { lugar: 'Puno, Perú', carga: cargaCorta(scz, exportador) });
   assert.match(t, /primer transportista en Almacén Santa Cruz, Santa Cruz de la Sierra, Bolivia/);
+});
+
+test('I7 · embarques parciales: permitidos, no permitidos, con detalle y sin dato', () => {
+  assert.equal(textoEmbarquesParciales(true, null), 'Embarques parciales: permitidos.');
+  assert.equal(textoEmbarquesParciales(false, ' un solo contenedor '), 'Embarques parciales: no permitidos (un solo contenedor).');
+  assert.equal(textoEmbarquesParciales(true, 'hasta 3 embarques'), 'Embarques parciales: permitidos (hasta 3 embarques).');
+  assert.equal(textoEmbarquesParciales(null), 'Embarques parciales permitidos.');
 });

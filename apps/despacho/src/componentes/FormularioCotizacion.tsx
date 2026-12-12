@@ -34,7 +34,7 @@ const kgEnvase = (envase: string | null | undefined) => {
   return m ? Number(m[1]!.replace(',', '.')) : null;
 };
 
-type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'lugar_carga_id' | 'despacho_desde'
+type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'lugar_carga_id' | 'embarques_parciales' | 'embarques_parciales_detalle' | 'despacho_desde'
   | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'medio_pago' | 'seguro'
   | 'recargo_pct_semana' | 'recargo_tope_pct' | 'validez_dias' | 'proximo_seguimiento' | 'nota_interna';
 
@@ -56,7 +56,7 @@ const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, producto_id: '',
  */
 export default function FormularioCotizacion({
   id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, conversacion = null,
-  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null, cargaInicial = null,
+  lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null, cargaInicial = null, parcialesInicial = null,
 }: {
   id: string | null;
   /** Corrección 3: lugar que pidió el cliente y la decisión «Mantener» ya guardada. */
@@ -65,6 +65,8 @@ export default function FormularioCotizacion({
   puertoInicial?: string | null;
   /** I6 · lugar de carga ya guardado. */
   cargaInicial?: string | null;
+  /** I7 · embarques parciales ya guardados. */
+  parcialesInicial?: { permitidos: boolean | null; detalle: string | null } | null;
   mantenidoPara?: string | null;
   mantenidoPor?: string | null;
   inicial?: Partial<DatosCotizacion>;
@@ -93,6 +95,8 @@ export default function FormularioCotizacion({
     lugar_id: inicial?.lugar_id ?? '',
     puerto_embarque_id: puertoInicial ?? '',
     lugar_carga_id: cargaInicial ?? '',
+    embarques_parciales: parcialesInicial?.permitidos ? 'si' : 'no',
+    embarques_parciales_detalle: parcialesInicial?.detalle ?? '',
     despacho_desde: inicial?.despacho_desde ?? '',
     despacho_hasta: inicial?.despacho_hasta ?? '',
     moneda: inicial?.moneda ?? 'USD',
@@ -256,7 +260,8 @@ export default function FormularioCotizacion({
     iniciar(async () => {
       const r = await guardarCotizacion(id, datos, filas, emitir, conversacion,
         { pedido: lugarPedido.trim() || null, mantener: mantenido },
-        { puerto_embarque_id: maritima ? d.puerto_embarque_id || null : null, lugar_carga_id: d.lugar_carga_id });
+        { puerto_embarque_id: maritima ? d.puerto_embarque_id || null : null, lugar_carga_id: d.lugar_carga_id,
+          embarques_parciales: d.embarques_parciales === 'si', embarques_parciales_detalle: d.embarques_parciales_detalle.trim() || null });
       if (r.ok) router.push(`/pedidos/cotizaciones/${r.id}`);
       else {
         setMensaje(r.mensaje);
@@ -352,6 +357,16 @@ export default function FormularioCotizacion({
             <label>Hasta <Req />
               <input aria-required="true" {...p('despacho_hasta')} type="date" onChange={(e) => cambiar('despacho_hasta', e.target.value)} />
               {aviso('despacho_hasta')}
+            </label>
+            <label>Embarques parciales
+              <select {...p('embarques_parciales')} onChange={(e) => cambiar('embarques_parciales', e.target.value)}>
+                <option value="no">No permitidos</option>
+                <option value="si">Permitidos</option>
+              </select>
+            </label>
+            <label>Detalle de los embarques
+              <input {...p('embarques_parciales_detalle')} maxLength={80} placeholder="Ej. un solo contenedor" onChange={(e) => cambiar('embarques_parciales_detalle', e.target.value)} />
+              <span className="ayuda-campo">Opcional · sale en la proforma</span>
             </label>
           </div>
           <label className="campo-lugar-pedido">Lugar que pidió el cliente
