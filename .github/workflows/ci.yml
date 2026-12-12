@@ -40,6 +40,8 @@ jobs:
       - run: pnpm typecheck
       - name: Pruebas del panel de despacho
         run: pnpm --filter @reynales/despacho test
+      - name: Análisis de mercado con IA (M2b · C0)
+        run: node --experimental-strip-types supabase/functions/mercado-analisis/analisis.test.ts
       - name: Lector del tipo de cambio del BCB
         run: node --experimental-strip-types supabase/functions/tipo-cambio-bcb/lector.test.ts
       - name: Análisis de WhatsApp (A1)
