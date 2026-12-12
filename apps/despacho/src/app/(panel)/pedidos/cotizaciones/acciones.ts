@@ -42,8 +42,16 @@ export interface DatosCotizacion {
   cliente_id: string; contacto: string | null; incoterm: string; lugar_id: string;
   despacho_desde: string | null; despacho_hasta: string; moneda: 'USD' | 'BOB';
   terminos_pago: string; anticipo_pct: number | null; saldo_dias: number | null; medio_pago: string; seguro: string;
-  /** O2 · Solo para cargar el formulario: se guarda aparte con cotizacion_saldo_desde. */
+  /** O2 · Desde cuándo corren los días. F1: guardar_cotizacion lo guarda junto con saldo_vence. */
   saldo_desde?: string | null;
+  /** F3 · Plazo del anticipo (antes_despacho, dias_desde en días hábiles, fecha) y medio de cada parte. */
+  anticipo_vence?: string | null; anticipo_plazo_dias?: number | null; anticipo_desde?: string | null; anticipo_fecha?: string | null;
+  anticipo_medio?: string | null; saldo_medio?: string | null;
+  /** F1 · Cuándo se paga el saldo (antes_embarque, dias_desde, contra_documentos, fecha) y la fecha fija. */
+  saldo_vence?: string | null;
+  saldo_fecha?: string | null;
+  /** F2 · Cómo recibe el cliente los documentos (copias_electronicas, originales_banco, originales_courier). */
+  documentos_modo?: string | null;
   recargo_pct_semana: number | null; recargo_tope_pct: number | null; validez_dias: number | null;
   proximo_seguimiento: string | null; nota_interna: string | null;
 }

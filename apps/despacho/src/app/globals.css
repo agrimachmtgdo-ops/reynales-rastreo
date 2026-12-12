@@ -4885,6 +4885,8 @@ h1 .chip-prioridad { font-size: 13px; }
 .formulario-cotizacion .rejilla.rejilla-cot-2 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
 .formulario-cotizacion .rejilla.rejilla-cot-entrega { grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
 .formulario-cotizacion .rejilla.rejilla-cot-precio, .formulario-cotizacion .rejilla.rejilla-cot-pago { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.formulario-cotizacion .rejilla-cot-pago .campo-ancho { grid-column: 1 / -1; }
+.formulario-cotizacion .rejilla-cot-pago p.ayuda-campo { margin: 0; }
 .formulario-cotizacion .rejilla.rejilla-cot-seguro { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 .formulario-cotizacion .rejilla.rejilla-cot-seguimiento { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 .leyenda-con-nota { flex-wrap: wrap; }
@@ -9334,3 +9336,9 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .tabla-netback th, .tabla-netback td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--borde); }
 .tabla-netback .netback-sobre { color: var(--verde-oscuro); font-weight: 600; }
 .tabla-netback .netback-bajo { color: var(--rojo); font-weight: 600; }
+
+/* F5 · Vista previa del texto de pago en la cotización */
+.formulario-cotizacion .asi-sale-pago { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--borde); border-left: 3px solid var(--dorado, #E2A900); border-radius: 10px; background: var(--superficie-suave); }
+.formulario-cotizacion .asi-sale-pago strong { display: block; font-size: 13px; margin-bottom: 4px; }
+.formulario-cotizacion .asi-sale-pago p { margin: 2px 0 0; font-size: 14px; line-height: 1.45; }
+.formulario-cotizacion .asi-sale-pago p span { font-weight: 600; color: var(--gris); }

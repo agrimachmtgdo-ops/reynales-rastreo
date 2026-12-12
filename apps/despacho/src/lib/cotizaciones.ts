@@ -1,5 +1,5 @@
 /** Flujo comercial V1a: estados, nombres y cálculos de las cotizaciones (= proformas). */
-import type { SaldoDesde, TerminosPago } from './comercial';
+import { saldoVence, type AnticipoDesde, type AnticipoVence, type DocumentosModo, type SaldoDesde, type SaldoVence, type TerminosPago } from './comercial.ts';
 import { textoRiesgo, type DatosRiesgo } from './incoterms.ts';
 
 export const ESTADOS_COTIZACION = {
@@ -109,6 +109,18 @@ export interface Cotizacion {
   saldo_dias: number | null;
   /** O2 · Desde cuándo corren los días del saldo (vacío = sin indicar). */
   saldo_desde?: SaldoDesde | null;
+  /** F3 · Plazo, punto de partida y medio de cada parte (vacío = dato anterior). */
+  anticipo_vence?: AnticipoVence | null;
+  anticipo_plazo_dias?: number | null;
+  anticipo_desde?: AnticipoDesde | null;
+  anticipo_fecha?: string | null;
+  anticipo_medio?: string | null;
+  saldo_medio?: string | null;
+  /** F1 · Cuándo se paga el saldo (vacío = dato anterior: se lee por saldo_dias). */
+  saldo_vence?: SaldoVence | null;
+  saldo_fecha?: string | null;
+  /** F2 · Cómo recibe el cliente los documentos (vacío = sin indicar). */
+  documentos_modo?: DocumentosModo | null;
   medio_pago: string;
   seguro: string;
   recargo_pct_semana: number | null;
@@ -261,7 +273,7 @@ export function direccionSinCiudad(direccion: string | null | undefined): boolea
 
 /** Datos por revisar antes de enviar la proforma (solo avisos, no impiden emitir). */
 export function avisosCotizacion(
-  c: Pick<Cotizacion, 'comercial_id'> & Partial<Pick<Cotizacion, 'terminos_pago' | 'saldo_dias' | 'saldo_desde'>> & { direccionCliente?: string | null },
+  c: Pick<Cotizacion, 'comercial_id'> & Partial<Pick<Cotizacion, 'terminos_pago' | 'saldo_dias' | 'saldo_desde' | 'saldo_vence'>> & { direccionCliente?: string | null },
   lineas: { producto_id: string; nombre: string; tolerancia_pct: number | null; tieneFicha: boolean }[],
 ): { id: string; texto: string; producto_id?: string }[] {
   const a: { id: string; texto: string; producto_id?: string }[] = [];
@@ -272,7 +284,8 @@ export function avisosCotizacion(
   }
   if (!c.comercial_id) a.push({ id: 'comercial', texto: 'Sin comercial asignado' });
   // O2 · «Saldo a 30 días» sin decir desde cuándo: avisa, no bloquea.
-  if ((c.terminos_pago === 'credito' || (c.terminos_pago === 'anticipo_y_saldo' && Number(c.saldo_dias ?? 0) > 0)) && !c.saldo_desde) {
+  // F1 · Solo cuando el saldo va a días (contra documentos o fecha fija no cuentan días).
+  if (c.terminos_pago && saldoVence({ ...c, terminos_pago: c.terminos_pago }) === 'dias_desde' && !c.saldo_desde) {
     a.push({ id: 'saldo-desde', texto: 'Saldo sin fecha de referencia: no dice desde cuándo corren los días (factura, B/L o llegada)' });
   }
   // D1 · La proforma lleva la dirección del importador: sin ciudad queda incompleta (avisa, no bloquea).

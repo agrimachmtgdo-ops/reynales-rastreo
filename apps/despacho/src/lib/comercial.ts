@@ -16,6 +16,92 @@ export const SALDO_DESDE = [
 ] as const;
 export type SaldoDesde = (typeof SALDO_DESDE)[number]['id'];
 
+/** F3 · Cuándo se paga el anticipo (cotizaciones.anticipo_vence). */
+export const ANTICIPO_VENCE = [
+  { id: 'antes_despacho', nombre: 'Antes del despacho' },
+  { id: 'dias_desde', nombre: 'A días hábiles' },
+  { id: 'fecha', nombre: 'Fecha fija' },
+] as const;
+export type AnticipoVence = (typeof ANTICIPO_VENCE)[number]['id'];
+/** F3 · Desde cuándo corre el plazo del anticipo. */
+export const ANTICIPO_DESDE = [
+  { id: 'firma_contrato', nombre: 'Firma del contrato', texto: 'desde la firma del contrato' },
+  { id: 'emision_proforma', nombre: 'Emisión de la proforma', texto: 'desde la emisión de la proforma' },
+] as const;
+export type AnticipoDesde = (typeof ANTICIPO_DESDE)[number]['id'];
+
+/** F3 · Monto de cada parte: anticipo redondeado a centavos y saldo = total − anticipo (suman exacto). */
+export function partesPago(total: number, anticipoPct: number | null | undefined): { anticipo: number; saldo: number } {
+  const anticipo = Math.round(total * Number(anticipoPct ?? 0)) / 100;
+  return { anticipo, saldo: Math.round((total - anticipo) * 100) / 100 };
+}
+
+/** F3 · «en 5 días hábiles desde la firma del contrato», «antes del despacho», «hasta el 20/12/2026» (vacío = dato anterior). */
+export function textoPlazoAnticipo(c: { anticipo_vence?: string | null; anticipo_plazo_dias?: number | null; anticipo_desde?: string | null; anticipo_fecha?: string | null }): string {
+  switch (c.anticipo_vence) {
+    case 'antes_despacho': return 'antes del despacho';
+    case 'dias_desde': {
+      const n = Number(c.anticipo_plazo_dias ?? 0);
+      const desde = ANTICIPO_DESDE.find((x) => x.id === c.anticipo_desde)?.texto ?? '';
+      return `en ${n} ${n === 1 ? 'día hábil' : 'días hábiles'}${desde ? ` ${desde}` : ''}`;
+    }
+    case 'fecha': {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(c.anticipo_fecha ?? '');
+      return m ? `hasta el ${m[3]}/${m[2]}/${m[1]}` : '';
+    }
+    default: return '';
+  }
+}
+
+/** F1 · Cuándo se paga el saldo (cotizaciones.saldo_vence y condiciones_pedido.saldo_vence). */
+export const SALDO_VENCE = [
+  { id: 'antes_embarque', nombre: 'Antes de cargar' },
+  { id: 'dias_desde', nombre: 'A días' },
+  { id: 'contra_documentos', nombre: 'Contra documentos' },
+  { id: 'fecha', nombre: 'Fecha fija' },
+] as const;
+export type SaldoVence = (typeof SALDO_VENCE)[number]['id'];
+
+/** F1 · Opciones que admite cada término: con crédito no hay «antes de cargar» ni «contra documentos». */
+export function opcionesSaldoVence(terminos: string): readonly { id: SaldoVence; nombre: string }[] {
+  if (terminos === 'credito') return SALDO_VENCE.filter((o) => o.id === 'dias_desde' || o.id === 'fecha');
+  if (terminos === 'anticipo_y_saldo') return SALDO_VENCE;
+  return [];
+}
+
+/**
+ * F1 · Cuándo se paga el saldo, también para datos guardados antes de F1 (saldo_vence vacío):
+ * se lee por los días, como siempre (0 → antes de cargar; más de 0 → a días).
+ */
+export function saldoVence(c: { terminos_pago: string; saldo_dias?: number | null; saldo_vence?: string | null }): SaldoVence | null {
+  if (c.terminos_pago !== 'anticipo_y_saldo' && c.terminos_pago !== 'credito') return null;
+  if (c.saldo_vence && SALDO_VENCE.some((o) => o.id === c.saldo_vence)) return c.saldo_vence as SaldoVence;
+  if (c.terminos_pago === 'anticipo_y_saldo' && Number(c.saldo_dias ?? 0) === 0) return 'antes_embarque';
+  return 'dias_desde';
+}
+
+/** «23/12/2026» a partir de «2026-12-23» (sin cambio de zona horaria). */
+export function fechaCorta(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
+/** F2 · Cómo recibe el cliente los documentos (cotizaciones.documentos_modo y condiciones_pedido.documentos_modo). */
+export const DOCUMENTOS_MODO = [
+  { id: 'copias_electronicas', nombre: 'Copias electrónicas', texto: 'contra entrega de copias electrónicas de los documentos de embarque' },
+  { id: 'originales_banco', nombre: 'Originales por banco', texto: 'contra entrega de los documentos originales por vía bancaria' },
+  { id: 'originales_courier', nombre: 'Originales por courier', texto: 'contra entrega de los documentos originales por courier' },
+] as const;
+export type DocumentosModo = (typeof DOCUMENTOS_MODO)[number]['id'];
+
+/** F2 · «contra entrega de copias electrónicas de los documentos de embarque» (vacío si no se indicó). */
+export function textoDocumentosModo(modo: string | null | undefined): string {
+  return DOCUMENTOS_MODO.find((m) => m.id === modo)?.texto ?? '';
+}
+
+/** F2 · Se pregunta con términos que tienen saldo o pago contra documentos; es obligatorio contra documentos. */
+export const pideDocumentosModo = (terminos: string) => terminos === 'anticipo_y_saldo' || terminos === 'credito' || terminos === 'contra_documentos';
+
 /** O2 · ¿Hay saldo con días que contar? (anticipo y saldo con días > 0, o crédito). */
 export function saldoConDias(terminos: string, saldoDias: number | null | undefined): boolean {
   return terminos === 'credito' || (terminos === 'anticipo_y_saldo' && (saldoDias ?? 0) > 0);
@@ -64,6 +150,19 @@ export interface CondicionesPedido {
   terminos_pago: TerminosPago;
   anticipo_pct: number | null;
   saldo_dias: number | null;
+  /** F3 · Plazo, punto de partida y medio de cada parte (vacío = dato anterior). */
+  anticipo_vence?: AnticipoVence | null;
+  anticipo_plazo_dias?: number | null;
+  anticipo_desde?: AnticipoDesde | null;
+  anticipo_fecha?: string | null;
+  anticipo_medio?: string | null;
+  saldo_medio?: string | null;
+  /** F1 · vacío en datos anteriores: se lee por saldo_dias. */
+  saldo_vence?: SaldoVence | null;
+  saldo_desde?: SaldoDesde | null;
+  saldo_fecha?: string | null;
+  /** F2 · Cómo recibe el cliente los documentos (vacío = sin indicar). */
+  documentos_modo?: DocumentosModo | null;
   medio_pago: string;
   seguro: string;
   tolerancia_pct: number | null;
@@ -99,22 +198,104 @@ export function dinero(monto: number, moneda: 'USD' | 'BOB', decimales = 0): str
 }
 
 /** Texto corto de la forma de pago: «Anticipado (100 %)», «30 % anticipo · saldo a 15 días». */
-export function textoPago(c: Pick<CondicionesPedido, 'terminos_pago' | 'anticipo_pct' | 'saldo_dias'> & { saldo_desde?: string | null; maritima?: boolean }): { principal: string; detalle: string | null } {
+export function textoPago(c: Pick<CondicionesPedido, 'terminos_pago' | 'anticipo_pct' | 'saldo_dias'> & {
+  saldo_desde?: string | null; saldo_vence?: string | null; saldo_fecha?: string | null; maritima?: boolean;
+}): { principal: string; detalle: string | null } {
   const desde = textoSaldoDesde(c.saldo_desde, !!c.maritima);
   const conDesde = desde ? ` ${desde}` : '';
+  const vence = saldoVence(c);
   switch (c.terminos_pago) {
     case 'anticipado':
       return { principal: 'Anticipado', detalle: '100 % antes del despacho' };
-    case 'anticipo_y_saldo':
-      return {
-        principal: `${Number(c.anticipo_pct ?? 0).toLocaleString('es-BO')} % anticipo`,
-        detalle: c.saldo_dias === 0 ? 'Saldo antes de cada embarque' : `Saldo a ${c.saldo_dias} días${conDesde}`,
-      };
+    case 'anticipo_y_saldo': {
+      const detalle =
+        vence === 'antes_embarque' ? 'Saldo antes de cada embarque'
+        : vence === 'contra_documentos' ? 'Saldo contra documentos'
+        : vence === 'fecha' ? `Saldo el ${fechaCorta(c.saldo_fecha)}`
+        : `Saldo a ${c.saldo_dias} días${conDesde}`;
+      return { principal: `${Number(c.anticipo_pct ?? 0).toLocaleString('es-BO')} % anticipo`, detalle };
+    }
     case 'credito':
-      return { principal: 'Crédito', detalle: `A ${c.saldo_dias} días${conDesde}` };
+      return { principal: 'Crédito', detalle: vence === 'fecha' ? `Hasta el ${fechaCorta(c.saldo_fecha)}` : `A ${c.saldo_dias} días${conDesde}` };
     default:
       return { principal: 'Contra documentos', detalle: null };
   }
+}
+
+/** F5 · Datos que necesita el texto de pago (cotización o condiciones del pedido). */
+export type DatosPago = Pick<CondicionesPedido, 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'medio_pago'> & Partial<Pick<CondicionesPedido,
+  'saldo_vence' | 'saldo_desde' | 'saldo_fecha' | 'documentos_modo' | 'anticipo_vence' | 'anticipo_plazo_dias' | 'anticipo_desde' | 'anticipo_fecha'
+  | 'anticipo_medio' | 'saldo_medio'>>;
+
+/** «por transferencia bancaria», «con carta de crédito», «en efectivo». */
+function porMedio(medio: string | null | undefined): string {
+  switch (medio) {
+    case 'transferencia': return 'por transferencia bancaria';
+    case 'carta_credito': return 'con carta de crédito';
+    case 'cheque': return 'con cheque';
+    case 'efectivo': return 'en efectivo';
+    case 'otro': case null: case undefined: case '': return '';
+    default: return `por ${nombreMedio(medio).toLowerCase()}`;
+  }
+}
+const pctTexto = (n: number) => `${n.toLocaleString('es-BO', { maximumFractionDigits: 2 })} %`;
+/** Une las partes con coma y cierra con punto: «40 % de anticipo (USD 9.476,00) por transferencia bancaria, antes del despacho.» */
+const frase = (...partes: (string | null | undefined | false)[]) => {
+  const t = partes.filter(Boolean).join(', ').replace(/ ,/g, ',');
+  return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}.` : '';
+};
+
+/** F5 · Cuándo vence el saldo, en palabras («a 30 días desde la fecha del B/L», «contra entrega de copias electrónicas…»). */
+function cuandoSaldo(c: DatosPago, maritima: boolean): string {
+  switch (saldoVence(c)) {
+    case 'antes_embarque': return 'antes de cada embarque';
+    case 'contra_documentos': return textoDocumentosModo(c.documentos_modo) || 'contra entrega de los documentos de embarque';
+    case 'fecha': return `hasta el ${fechaCorta(c.saldo_fecha)}`;
+    case 'dias_desde': {
+      const desde = textoSaldoDesde(c.saldo_desde, maritima);
+      return `a ${c.saldo_dias} días${desde ? ` ${desde}` : ''}`;
+    }
+    default: return '';
+  }
+}
+
+/**
+ * F5 · Texto único de las condiciones de pago: lo usan el formulario, la proforma (PDF e imprimible), el contrato y
+ * el mensaje de WhatsApp. Con «Anticipo y saldo» da dos partes (Anticipo y Saldo); con los demás términos, una sola.
+ * Ejemplo 144/26: «40 % de anticipo (USD 9.476,00) por transferencia bancaria, antes del despacho. Saldo 60 %
+ * (USD 14.214,00) por transferencia bancaria, contra entrega de copias electrónicas de los documentos de embarque.»
+ * Los datos anteriores a F1–F3 (sin plazo del anticipo, sin «cuándo paga el saldo») dan el mismo contenido de siempre.
+ */
+export function condicionesPago(c: DatosPago, o: { total?: number | null; moneda?: 'USD' | 'BOB'; maritima?: boolean } = {}): {
+  partes: { titulo: string; texto: string }[]; texto: string;
+} {
+  const moneda = o.moneda ?? 'USD';
+  const monto = (n: number) => (o.total != null && o.total > 0 ? `(${dinero(n, moneda, 2)})` : '');
+  const maritima = !!o.maritima;
+  const total = o.total ?? 0;
+  let partes: { titulo: string; texto: string }[];
+  switch (c.terminos_pago) {
+    case 'anticipado':
+      partes = [{ titulo: 'Términos de pago', texto: frase(`100 % anticipado ${monto(total)}`.trim() + (porMedio(c.medio_pago) ? ` ${porMedio(c.medio_pago)}` : ''), 'antes del despacho') }];
+      break;
+    case 'anticipo_y_saldo': {
+      const pct = Number(c.anticipo_pct ?? 0);
+      const { anticipo, saldo } = partesPago(total, pct);
+      const medioA = porMedio(c.anticipo_medio || c.medio_pago);
+      const medioS = porMedio(c.saldo_medio || c.medio_pago);
+      partes = [
+        { titulo: 'Anticipo', texto: frase([`${pctTexto(pct)} de anticipo`, monto(anticipo), medioA].filter(Boolean).join(' '), textoPlazoAnticipo(c)) },
+        { titulo: 'Saldo', texto: frase([`Saldo ${pctTexto(Math.round((100 - pct) * 100) / 100)}`, monto(saldo), medioS].filter(Boolean).join(' '), cuandoSaldo(c, maritima)) },
+      ];
+      break;
+    }
+    case 'credito':
+      partes = [{ titulo: 'Términos de pago', texto: frase(['Crédito', monto(total), porMedio(c.medio_pago)].filter(Boolean).join(' '), cuandoSaldo(c, maritima)) }];
+      break;
+    default:
+      partes = [{ titulo: 'Términos de pago', texto: frase(['100 %', monto(total), porMedio(c.medio_pago)].filter(Boolean).join(' '), textoDocumentosModo(c.documentos_modo) || 'contra entrega de los documentos de embarque') }];
+  }
+  return { partes, texto: partes.map((p) => p.texto).join(' ') };
 }
 
 /** «1,2 MB», «340 KB». */
