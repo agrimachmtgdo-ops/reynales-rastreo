@@ -21,6 +21,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270808000100_embarques_parciales.sql ]] && continue
   [[ "$f" == *20270809000100_seguro_regla.sql ]] && continue
   [[ "$f" == *20270810000100_regla_maritima_mantener.sql ]] && continue
+  [[ "$f" == *20270812000100_saldo_desde.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1779,4 +1780,12 @@ echo "→ ida y vuelta de la reversión de la decisión de regla marítima"
 "${PSQL[@]}" -d "$DB" -f revertir/20270810000100_regla_maritima_mantener.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_regla_mantener(uuid,boolean)') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name like 'regla_mantenida%')" | grep -qx t || { echo "FALLÓ: la reversión no quitó la decisión de regla marítima"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270810000100_regla_maritima_mantener.sql
+# O2 · Saldo con fecha de referencia: aplicar, probar, revertir y reaplicar.
+echo "→ O2 · Saldo con fecha de referencia"
+"${PSQL[@]}" -d "$DB" -f migrations/20270812000100_saldo_desde.sql
+"${PSQL[@]}" -d "$DB" -f tests/309_saldo_desde.sql
+echo "→ ida y vuelta de la reversión del saldo con fecha de referencia"
+"${PSQL[@]}" -d "$DB" -f revertir/20270812000100_saldo_desde.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_saldo_desde(uuid,text)') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name = 'saldo_desde')" | grep -qx t || { echo "FALLÓ: la reversión no quitó el saldo con fecha de referencia"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270812000100_saldo_desde.sql
 echo "✔ Todas las pruebas pasaron"

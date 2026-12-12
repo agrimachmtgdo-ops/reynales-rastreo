@@ -55,7 +55,7 @@ export function armarContrato(datos: DatosContrato, plantilla: PlantillaContrato
   const total = Math.round(datos.total * 100) / 100;
   const varios = lineas.length > 1;
   const simbolo = c.moneda === 'USD' ? 'US$' : 'Bs';
-  const pago = textoPago(c);
+  const pago = textoPago({ ...c, maritima: esReglaMaritima(c.incoterm) });
   const producto = unir(lineas.map(nombreLinea));
   const nombreCorto = unir(lineas.map((l) => l.producto?.nombre ?? nombreLinea(l)));
   const recoge = recogeElComprador(c.incoterm);

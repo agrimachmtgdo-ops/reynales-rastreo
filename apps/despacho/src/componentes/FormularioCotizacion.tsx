@@ -8,7 +8,7 @@ import { useConfirmar } from './Confirmar';
 import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/app/(panel)/pedidos/cotizaciones/acciones';
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
-import { dinero, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
+import { dinero, MEDIOS_PAGO_COMERCIAL, SALDO_DESDE, saldoConDias, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
 import { esReglaMaritima, SEGURO_CIF, SEGURO_CIP, seguroFijo } from '@/lib/incoterms';
 import { ayudaIncoterm, MENSAJE_SIN_TC, precioNeto, revisarPiso, sumarDiasHabiles, hoyLaPaz, type Descuento, type LineaCotizacion } from '@/lib/cotizaciones';
 
@@ -35,7 +35,7 @@ const kgEnvase = (envase: string | null | undefined) => {
 };
 
 type Campos = 'cliente_id' | 'contacto' | 'incoterm' | 'lugar_id' | 'puerto_embarque_id' | 'lugar_carga_id' | 'embarques_parciales' | 'embarques_parciales_detalle' | 'despacho_desde'
-  | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'medio_pago' | 'seguro'
+  | 'despacho_hasta' | 'moneda' | 'terminos_pago' | 'anticipo_pct' | 'saldo_dias' | 'saldo_desde' | 'medio_pago' | 'seguro'
   | 'recargo_pct_semana' | 'recargo_tope_pct' | 'validez_dias' | 'proximo_seguimiento' | 'nota_interna';
 
 interface LineaForm {
@@ -106,6 +106,7 @@ export default function FormularioCotizacion({
     terminos_pago: inicial?.terminos_pago ?? 'anticipado',
     anticipo_pct: aTexto(inicial?.anticipo_pct),
     saldo_dias: inicial?.saldo_dias != null ? String(inicial.saldo_dias) : '',
+    saldo_desde: inicial?.saldo_desde ?? '',
     medio_pago: inicial?.medio_pago ?? 'transferencia',
     seguro: inicial?.seguro ?? 'comprador',
     recargo_pct_semana: aTexto(inicial?.recargo_pct_semana ?? recargo.pct_semana),
@@ -254,6 +255,13 @@ export default function FormularioCotizacion({
     if (emitir && faltaTc) e.push({ campo: 'moneda', mensaje: MENSAJE_SIN_TC });
     setErrores(e);
     if (e.length) { setTimeout(() => resumen.current?.focus(), 0); return; }
+    // O2 · Sin fecha de referencia del saldo: avisa antes de emitir (no bloquea).
+    const conSaldo = saldoConDias(d.terminos_pago, num(d.saldo_dias));
+    if (emitir && conSaldo && !d.saldo_desde && !(await pedir({
+      titulo: '¿Emitir sin decir desde cuándo corre el saldo?',
+      texto: `La proforma dirá «${d.terminos_pago === 'credito' ? `A ${num(d.saldo_dias)} días` : `Saldo a ${num(d.saldo_dias)} días`}» sin fecha de referencia (factura, B/L o documento de transporte, o llegada a destino).`,
+      accion: 'Emitir igual',
+    })).ok) { document.getElementById('saldo_desde')?.focus(); return; }
     if (emitir && !(await pedir(bajoPiso
       ? { titulo: '¿Enviar la cotización a gerencia?', texto: 'Hay un producto con precio neto bajo el piso: la cotización pasa a gerencia para su autorización (si usted es administrador o gerencia, se guarda y la emite desde la ficha anotando el motivo).', accion: 'Sí, enviar a gerencia' }
       : { titulo: '¿Emitir la cotización?', texto: 'Recibe su número y los datos quedan fijos (para cambiarlos se crea otra versión).', accion: 'Sí, emitir' })).ok) return;
@@ -273,7 +281,8 @@ export default function FormularioCotizacion({
         { pedido: lugarPedido.trim() || null, mantener: mantenido },
         { mantener: reglaMantenida },
         { puerto_embarque_id: maritima ? d.puerto_embarque_id || null : null, lugar_carga_id: d.lugar_carga_id,
-          embarques_parciales: d.embarques_parciales === 'si', embarques_parciales_detalle: d.embarques_parciales_detalle.trim() || null });
+          embarques_parciales: d.embarques_parciales === 'si', embarques_parciales_detalle: d.embarques_parciales_detalle.trim() || null },
+        { saldo_desde: conSaldo ? d.saldo_desde || null : null });
       if (r.ok) router.push(`/pedidos/cotizaciones/${r.id}`);
       else {
         setMensaje(r.mensaje);
@@ -558,6 +567,15 @@ export default function FormularioCotizacion({
                 <input aria-required="true" {...p('saldo_dias')} inputMode="numeric" placeholder={d.terminos_pago === 'credito' ? 'Ej. 30' : '0 = antes de cada embarque'} onChange={(e) => cambiar('saldo_dias', e.target.value)} />
                 {aviso('saldo_dias')}
               </label>
+              {saldoConDias(d.terminos_pago, num(d.saldo_dias)) && (
+                <label>Días desde
+                  <select {...p('saldo_desde')} onChange={(e) => cambiar('saldo_desde', e.target.value)}>
+                    <option value="">Sin indicar</option>
+                    {SALDO_DESDE.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                  </select>
+                  <span className="ayuda-campo">{d.saldo_desde ? `Sale en la proforma: «${d.terminos_pago === 'credito' ? `A ${num(d.saldo_dias)} días` : `Saldo a ${num(d.saldo_dias)} días`} ${textoSaldoDesde(d.saldo_desde, maritima)}»` : 'Opcional · si queda vacío, se avisa antes de emitir'}</span>
+                </label>
+              )}
             </div>
           )}
           <div className="rejilla rejilla-cot-seguro">

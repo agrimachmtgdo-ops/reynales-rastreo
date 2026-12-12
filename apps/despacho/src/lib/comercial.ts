@@ -8,6 +8,29 @@ export const TERMINOS_PAGO = [
 ] as const;
 export type TerminosPago = (typeof TERMINOS_PAGO)[number]['id'];
 
+/** O2 · Desde cuándo corren los días del saldo (cotizaciones.saldo_desde). */
+export const SALDO_DESDE = [
+  { id: 'factura', nombre: 'Fecha de factura' },
+  { id: 'documento_transporte', nombre: 'Fecha del B/L o documento de transporte' },
+  { id: 'llegada_destino', nombre: 'Llegada a destino' },
+] as const;
+export type SaldoDesde = (typeof SALDO_DESDE)[number]['id'];
+
+/** O2 · ¿Hay saldo con días que contar? (anticipo y saldo con días > 0, o crédito). */
+export function saldoConDias(terminos: string, saldoDias: number | null | undefined): boolean {
+  return terminos === 'credito' || (terminos === 'anticipo_y_saldo' && (saldoDias ?? 0) > 0);
+}
+
+/** O2 · «desde la fecha del B/L»; en reglas no marítimas, «desde la fecha del documento de transporte». */
+export function textoSaldoDesde(desde: string | null | undefined, maritima: boolean): string {
+  switch (desde) {
+    case 'factura': return 'desde la fecha de factura';
+    case 'documento_transporte': return maritima ? 'desde la fecha del B/L' : 'desde la fecha del documento de transporte';
+    case 'llegada_destino': return 'desde la llegada a destino';
+    default: return '';
+  }
+}
+
 export const MEDIOS_PAGO_COMERCIAL = [
   { id: 'transferencia', nombre: 'Transferencia bancaria' },
   { id: 'carta_credito', nombre: 'Carta de crédito' },
@@ -76,17 +99,19 @@ export function dinero(monto: number, moneda: 'USD' | 'BOB', decimales = 0): str
 }
 
 /** Texto corto de la forma de pago: «Anticipado (100 %)», «30 % anticipo · saldo a 15 días». */
-export function textoPago(c: Pick<CondicionesPedido, 'terminos_pago' | 'anticipo_pct' | 'saldo_dias'>): { principal: string; detalle: string | null } {
+export function textoPago(c: Pick<CondicionesPedido, 'terminos_pago' | 'anticipo_pct' | 'saldo_dias'> & { saldo_desde?: string | null; maritima?: boolean }): { principal: string; detalle: string | null } {
+  const desde = textoSaldoDesde(c.saldo_desde, !!c.maritima);
+  const conDesde = desde ? ` ${desde}` : '';
   switch (c.terminos_pago) {
     case 'anticipado':
       return { principal: 'Anticipado', detalle: '100 % antes del despacho' };
     case 'anticipo_y_saldo':
       return {
         principal: `${Number(c.anticipo_pct ?? 0).toLocaleString('es-BO')} % anticipo`,
-        detalle: c.saldo_dias === 0 ? 'Saldo antes de cada embarque' : `Saldo a ${c.saldo_dias} días`,
+        detalle: c.saldo_dias === 0 ? 'Saldo antes de cada embarque' : `Saldo a ${c.saldo_dias} días${conDesde}`,
       };
     case 'credito':
-      return { principal: 'Crédito', detalle: `A ${c.saldo_dias} días` };
+      return { principal: 'Crédito', detalle: `A ${c.saldo_dias} días${conDesde}` };
     default:
       return { principal: 'Contra documentos', detalle: null };
   }
