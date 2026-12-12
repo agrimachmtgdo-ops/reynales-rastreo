@@ -90,6 +90,9 @@ export interface Cotizacion {
   puerto_embarque_id?: string | null;
   /** I6 · lugar de carga (planta u otro origen en Bolivia). */
   lugar_carga_id?: string | null;
+  /** I7 · embarques parciales (vacío en cotizaciones anteriores a I7). */
+  embarques_parciales?: boolean | null;
+  embarques_parciales_detalle?: string | null;
   despacho_desde: string | null;
   despacho_hasta: string;
   precio_base: number;

@@ -18,6 +18,7 @@ for f in migrations/*.sql; do
   # I1 · Puerto de embarque: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270805000100_puerto_embarque.sql ]] && continue
   [[ "$f" == *20270806000100_lugar_carga.sql ]] && continue
+  [[ "$f" == *20270808000100_embarques_parciales.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
   [[ "$f" == *20270202000100_rutas_encadenadas.sql ]] && continue
   [[ "$f" == *20270203000100_adopcion_piloto.sql ]] && continue
@@ -1736,4 +1737,16 @@ echo "→ ida y vuelta de la reversión del lugar de carga"
 "${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure))" | grep -qx "$MD5_PEDIDO" || { echo "FALLÓ: la reversión no restauró generar_pedido_cotizacion"; exit 1; }
 "${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name in ('cotizaciones', 'pedidos') and column_name = 'lugar_carga_id') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó el lugar de carga"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270806000100_lugar_carga.sql
+# I7 · Embarques parciales: aplicar, probar, la reversión se niega con datos en emitidas, revertir y reaplicar.
+echo "→ I7 · Embarques parciales"
+"${PSQL[@]}" -d "$DB" -f migrations/20270808000100_embarques_parciales.sql
+"${PSQL[@]}" -d "$DB" -f tests/305_embarques_parciales.sql
+echo "→ la reversión de embarques parciales se niega si hay emitidas con el dato"
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set embarques_parciales = true where id = (select id from public.cotizaciones where emitida_en is not null limit 1)" >/dev/null
+! "${PSQL[@]}" -d "$DB" -f revertir/20270808000100_embarques_parciales.sql 2>/dev/null
+"${PSQL[@]}" -d "$DB" -c "update public.cotizaciones set embarques_parciales = null where emitida_en is not null" >/dev/null
+echo "→ ida y vuelta de la reversión de embarques parciales"
+"${PSQL[@]}" -d "$DB" -f revertir/20270808000100_embarques_parciales.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name like 'embarques_parciales%') and to_regprocedure('public.cotizacion_entrega(uuid,jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó los embarques parciales"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270808000100_embarques_parciales.sql
 echo "✔ Todas las pruebas pasaron"

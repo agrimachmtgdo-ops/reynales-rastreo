@@ -97,6 +97,16 @@ export function textoRiesgo(incoterm: string, datos: DatosRiesgo): string {
   return `${t} ${aduana(r)}`;
 }
 
+/**
+ * I7 · Embarques parciales: «Embarques parciales: permitidos (hasta 3 embarques).» o «…: no permitidos.».
+ * Sin dato (cotizaciones anteriores a I7) dice lo que decía la proforma: «Embarques parciales permitidos.».
+ */
+export function textoEmbarquesParciales(permitidos: boolean | null | undefined, detalle?: string | null): string {
+  if (permitidos == null) return 'Embarques parciales permitidos.';
+  const d = detalle?.trim();
+  return `Embarques parciales: ${permitidos ? 'permitidos' : 'no permitidos'}${d ? ` (${d})` : ''}.`;
+}
+
 /** «Cantidad exacta, sin tolerancia» o «± 5 % sobre la cantidad, a precio de contrato». */
 export function textoTolerancia(tol: number | null): string {
   if (tol == null || tol === 0) return 'Cantidad exacta, sin tolerancia.';
