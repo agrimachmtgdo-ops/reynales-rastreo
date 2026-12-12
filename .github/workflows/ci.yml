@@ -64,6 +64,14 @@ jobs:
   migraciones-iguales:
     name: Scripts de migraciones (Fase 0 · E)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -73,3 +81,8 @@ jobs:
         run: node scripts/comparar-migraciones.test.mjs
       - name: Aplicar migraciones (con la CLI de Supabase simulada; no se conecta a ninguna base)
         run: bash scripts/aplicar-migraciones.test.sh
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Aplicar migraciones con la CLI real 3.6.0 contra el Postgres desechable del CI (nunca contra Supabase)
+        run: bash scripts/aplicar-migraciones.cli-real.test.sh
+        env:
+          PRUEBA_PG_BASE: postgresql://postgres:postgres@127.0.0.1:5432
