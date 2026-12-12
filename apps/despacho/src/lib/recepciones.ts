@@ -46,6 +46,9 @@ export interface Recepcion {
   decision?: 'aceptada' | 'condicion' | 'rechazada' | null;
   decision_motivo?: string | null;
   decision_autoriza?: string | null;
+  /** C2 · Cuándo y dónde se tomó la decisión: «entrada» (antes de descargar) o «salida» (camiones antiguos). */
+  decision_en?: string | null;
+  decision_momento?: 'entrada' | 'salida' | 'cambio' | null;
   humedad_base: number;
   impurezas_base: number;
   descuento_kg: number;
@@ -354,6 +357,13 @@ export function problemasMuestra(g: Grado | null, insectos: boolean | null | und
   return out;
 }
 
+/** Los mismos textos a partir de los problemas que guardó la base (columna problemas). */
+export function textoProblemasGuardados(problemas: Recepcion['problemas']): string[] {
+  return (problemas ?? []).map((p) => p.tipo === 'insectos' ? 'insectos vivos'
+    : p.tipo === 'olor' ? `olor ${p.olor === 'moho' ? 'a moho' : 'anormal'}`
+    : p.rubro && p.rubro in NOMBRE_RUBRO ? `${NOMBRE_RUBRO[p.rubro as keyof typeof NOMBRE_RUBRO]} sobre su máximo` : 'muestra con problemas');
+}
+
 /**
  * Aviso de humedad alta: la planta no tiene secadora (decisión de Ronald, 2026-12-05).
  * Sobre la tolerancia de humedad (13 % en la tabla de Santa Cruz) y hasta su máximo: solo avisa,
@@ -382,4 +392,43 @@ export function valoresDe(r: Record<string, unknown>): Valores {
 export function resumenRubro(c: CastigoRubro): string {
   const f = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
   return `${c.tramos.map((t) => `${f(t.desde)} → ${textoRelacion(t.relacion)}`).join(', ')}${c.maximo != null ? ` · máx. ${f(c.maximo)}` : ''}`;
+}
+
+/** C2 · Quién puede autorizar o cambiar la decisión sobre un camión: la misma regla que la base (autoriza_recepcion). */
+export const PERFILES_AUTORIZAN_RECEPCION = ['administrador', 'gerencia', 'produccion'] as const;
+export function autorizaDecisionRecepcion(perfiles: readonly string[]): boolean {
+  return perfiles.some((p) => (PERFILES_AUTORIZAN_RECEPCION as readonly string[]).includes(p));
+}
+
+/** Texto del rechazo en la ficha según cuándo se decidió (y si el grano ya estaba en el silo). */
+export function textoRechazo(momento: 'entrada' | 'salida' | 'cambio' | null | undefined, conSilo: boolean): string {
+  if (momento === 'entrada') return 'Rechazado en la entrada, sin descargar';
+  if (momento === 'cambio') return conSilo ? 'Rechazado al cambiar la decisión, con el camión ya en el silo' : 'Rechazado al cambiar la decisión';
+  return 'Rechazado en la salida';
+}
+
+/** C2 · Decisión sobre el camión (soya): se toma en la entrada, después de la muestra y antes de descargar. */
+export type DecisionCamion = '' | 'aceptar' | 'condicion' | 'rechazar';
+export const NOMBRE_DECISION: Record<'aceptada' | 'condicion' | 'rechazada', string> = {
+  aceptada: 'Aceptado', condicion: 'Aceptado con condición', rechazada: 'Rechazado',
+};
+
+/**
+ * Decisión que vale: «Aceptar» no se puede con problemas en la muestra (la regla de siempre), así que si la
+ * muestra cambia y aparece un problema, la decisión vuelve a quedar sin elegir.
+ */
+export function decisionVigente(decision: DecisionCamion, problemas: string[]): DecisionCamion {
+  return decision === 'aceptar' && problemas.length > 0 ? '' : decision;
+}
+
+/** Lo que falta para autorizar la descarga (o para registrar el rechazo), en el orden de la pantalla. */
+export function faltaParaDescargar(d: { decision: DecisionCamion; autoriza: string; motivo: string; silo: boolean }): string[] {
+  const out: string[] = [];
+  if (d.decision === '') out.push('decisión');
+  if (d.decision === 'condicion' || d.decision === 'rechazar') {
+    if (!d.autoriza) out.push('quién autoriza');
+    if (d.motivo.trim().length < 5) out.push('motivo');
+  }
+  if (d.decision !== 'rechazar' && !d.silo) out.push('silo');
+  return out;
 }
