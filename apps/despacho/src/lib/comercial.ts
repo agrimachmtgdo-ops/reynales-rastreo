@@ -53,6 +53,39 @@ export function textoPlazoAnticipo(c: { anticipo_vence?: string | null; anticipo
   }
 }
 
+/** F1 · Cuándo se paga el saldo (cotizaciones.saldo_vence y condiciones_pedido.saldo_vence). */
+export const SALDO_VENCE = [
+  { id: 'antes_embarque', nombre: 'Antes de cargar' },
+  { id: 'dias_desde', nombre: 'A días' },
+  { id: 'contra_documentos', nombre: 'Contra documentos' },
+  { id: 'fecha', nombre: 'Fecha fija' },
+] as const;
+export type SaldoVence = (typeof SALDO_VENCE)[number]['id'];
+
+/** F1 · Opciones que admite cada término: con crédito no hay «antes de cargar» ni «contra documentos». */
+export function opcionesSaldoVence(terminos: string): readonly { id: SaldoVence; nombre: string }[] {
+  if (terminos === 'credito') return SALDO_VENCE.filter((o) => o.id === 'dias_desde' || o.id === 'fecha');
+  if (terminos === 'anticipo_y_saldo') return SALDO_VENCE;
+  return [];
+}
+
+/**
+ * F1 · Cuándo se paga el saldo, también para datos guardados antes de F1 (saldo_vence vacío):
+ * se lee por los días, como siempre (0 → antes de cargar; más de 0 → a días).
+ */
+export function saldoVence(c: { terminos_pago: string; saldo_dias?: number | null; saldo_vence?: string | null }): SaldoVence | null {
+  if (c.terminos_pago !== 'anticipo_y_saldo' && c.terminos_pago !== 'credito') return null;
+  if (c.saldo_vence && SALDO_VENCE.some((o) => o.id === c.saldo_vence)) return c.saldo_vence as SaldoVence;
+  if (c.terminos_pago === 'anticipo_y_saldo' && Number(c.saldo_dias ?? 0) === 0) return 'antes_embarque';
+  return 'dias_desde';
+}
+
+/** «23/12/2026» a partir de «2026-12-23» (sin cambio de zona horaria). */
+export function fechaCorta(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
 /** O2 · ¿Hay saldo con días que contar? (anticipo y saldo con días > 0, o crédito). */
 export function saldoConDias(terminos: string, saldoDias: number | null | undefined): boolean {
   return terminos === 'credito' || (terminos === 'anticipo_y_saldo' && (saldoDias ?? 0) > 0);
@@ -108,6 +141,10 @@ export interface CondicionesPedido {
   anticipo_fecha?: string | null;
   anticipo_medio?: string | null;
   saldo_medio?: string | null;
+  /** F1 · vacío en datos anteriores: se lee por saldo_dias. */
+  saldo_vence?: SaldoVence | null;
+  saldo_desde?: SaldoDesde | null;
+  saldo_fecha?: string | null;
   medio_pago: string;
   seguro: string;
   tolerancia_pct: number | null;
@@ -143,19 +180,25 @@ export function dinero(monto: number, moneda: 'USD' | 'BOB', decimales = 0): str
 }
 
 /** Texto corto de la forma de pago: «Anticipado (100 %)», «30 % anticipo · saldo a 15 días». */
-export function textoPago(c: Pick<CondicionesPedido, 'terminos_pago' | 'anticipo_pct' | 'saldo_dias'> & { saldo_desde?: string | null; maritima?: boolean }): { principal: string; detalle: string | null } {
+export function textoPago(c: Pick<CondicionesPedido, 'terminos_pago' | 'anticipo_pct' | 'saldo_dias'> & {
+  saldo_desde?: string | null; saldo_vence?: string | null; saldo_fecha?: string | null; maritima?: boolean;
+}): { principal: string; detalle: string | null } {
   const desde = textoSaldoDesde(c.saldo_desde, !!c.maritima);
   const conDesde = desde ? ` ${desde}` : '';
+  const vence = saldoVence(c);
   switch (c.terminos_pago) {
     case 'anticipado':
       return { principal: 'Anticipado', detalle: '100 % antes del despacho' };
-    case 'anticipo_y_saldo':
-      return {
-        principal: `${Number(c.anticipo_pct ?? 0).toLocaleString('es-BO')} % anticipo`,
-        detalle: c.saldo_dias === 0 ? 'Saldo antes de cada embarque' : `Saldo a ${c.saldo_dias} días${conDesde}`,
-      };
+    case 'anticipo_y_saldo': {
+      const detalle =
+        vence === 'antes_embarque' ? 'Saldo antes de cada embarque'
+        : vence === 'contra_documentos' ? 'Saldo contra documentos'
+        : vence === 'fecha' ? `Saldo el ${fechaCorta(c.saldo_fecha)}`
+        : `Saldo a ${c.saldo_dias} días${conDesde}`;
+      return { principal: `${Number(c.anticipo_pct ?? 0).toLocaleString('es-BO')} % anticipo`, detalle };
+    }
     case 'credito':
-      return { principal: 'Crédito', detalle: `A ${c.saldo_dias} días${conDesde}` };
+      return { principal: 'Crédito', detalle: vence === 'fecha' ? `Hasta el ${fechaCorta(c.saldo_fecha)}` : `A ${c.saldo_dias} días${conDesde}` };
     default:
       return { principal: 'Contra documentos', detalle: null };
   }

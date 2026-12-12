@@ -4885,6 +4885,8 @@ h1 .chip-prioridad { font-size: 13px; }
 .formulario-cotizacion .rejilla.rejilla-cot-2 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
 .formulario-cotizacion .rejilla.rejilla-cot-entrega { grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
 .formulario-cotizacion .rejilla.rejilla-cot-precio, .formulario-cotizacion .rejilla.rejilla-cot-pago { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.formulario-cotizacion .rejilla-cot-pago .campo-ancho { grid-column: 1 / -1; }
+.formulario-cotizacion .rejilla-cot-pago p.ayuda-campo { margin: 0; }
 .formulario-cotizacion .rejilla.rejilla-cot-seguro { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 .formulario-cotizacion .rejilla.rejilla-cot-seguimiento { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 .leyenda-con-nota { flex-wrap: wrap; }
