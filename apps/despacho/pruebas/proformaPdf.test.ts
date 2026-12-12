@@ -94,3 +94,15 @@ test('I8 · CFR con tres productos sigue en una sola hoja', async () => {
   const conTres = { ...datos, lineas: [...datos.lineas, ...extra], total: datos.total + extra.reduce((t, l) => t + l.subtotal, 0), toneladas: datos.toneladas + 100 } as Datos;
   assert.equal(hojas(await pdfProforma(conTres)), 1);
 });
+
+test('O3 · validez cortada por el fin del despacho: lo dice en vez de «N días hábiles»', () => {
+  const datos = cotizacion('CFR');
+  const cortada = { ...datos, c: { ...datos.c, despacho_hasta: '2026-12-15', vence_el: '2026-12-15' } } as Datos;
+  const p = contenidoProforma(cortada);
+  const validez = p.pago.flat().find((d) => d.titulo === 'Validez de la oferta');
+  assert.equal(validez?.texto, 'Hasta el 15/12/2026 (fin del plazo de despacho)');
+  assert.equal(p.clave[2]!.detalle, 'Fin del plazo de despacho');
+  const normal = contenidoProforma(datos);
+  assert.equal(normal.pago.flat().find((d) => d.titulo === 'Validez de la oferta')?.texto, 'Hasta el 16/12/2026');
+  assert.match(normal.clave[2]!.detalle ?? '', /^Despacho /);
+});

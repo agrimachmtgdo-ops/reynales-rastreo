@@ -235,6 +235,11 @@ export interface RequisitosPedido {
   pendientes: ('contrato' | 'anticipo')[];
 }
 
+/** O3 · ¿La validez quedó cortada por el fin del plazo de despacho? (la base corta vence_el en despacho_hasta). */
+export function validezCortada(c: { vence_el: string | null; despacho_hasta: string | null }): boolean {
+  return !!c.vence_el && !!c.despacho_hasta && c.vence_el.slice(0, 10) === c.despacho_hasta.slice(0, 10);
+}
+
 /** Datos por revisar antes de enviar la proforma (solo avisos, no impiden emitir). */
 export function avisosCotizacion(
   c: Pick<Cotizacion, 'comercial_id'>,
