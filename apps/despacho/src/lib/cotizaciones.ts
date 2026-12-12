@@ -235,9 +235,18 @@ export interface RequisitosPedido {
   pendientes: ('contrato' | 'anticipo')[];
 }
 
+/**
+ * D1 · ¿La dirección del cliente no trae la ciudad? La dirección es texto libre: se considera completa cuando
+ * tiene al menos dos partes separadas por coma («Calle 1 # 2-3, Cali»). Vacía o de una sola parte: falta la ciudad.
+ */
+export function direccionSinCiudad(direccion: string | null | undefined): boolean {
+  const partes = (direccion ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return partes.length < 2;
+}
+
 /** Datos por revisar antes de enviar la proforma (solo avisos, no impiden emitir). */
 export function avisosCotizacion(
-  c: Pick<Cotizacion, 'comercial_id'>,
+  c: Pick<Cotizacion, 'comercial_id'> & { direccionCliente?: string | null },
   lineas: { producto_id: string; nombre: string; tolerancia_pct: number | null; tieneFicha: boolean }[],
 ): { id: string; texto: string; producto_id?: string }[] {
   const a: { id: string; texto: string; producto_id?: string }[] = [];
@@ -247,6 +256,10 @@ export function avisosCotizacion(
     if (tol == null || tol === 0) a.push({ id: `tolerancia-${l.producto_id}`, texto: `${varios ? `${l.nombre}: tolerancia` : 'Tolerancia'} 0 %: no se admite ni 1 kg de más o de menos` });
   }
   if (!c.comercial_id) a.push({ id: 'comercial', texto: 'Sin comercial asignado' });
+  // D1 · La proforma lleva la dirección del importador: sin ciudad queda incompleta (avisa, no bloquea).
+  if (c.direccionCliente !== undefined && direccionSinCiudad(c.direccionCliente)) {
+    a.push({ id: 'cliente-ciudad', texto: 'La dirección del cliente no trae la ciudad: complétela en Catálogos → Clientes' });
+  }
   for (const l of lineas) {
     if (!l.tieneFicha) a.push({ id: `ficha-${l.producto_id}`, producto_id: l.producto_id, texto: `${l.nombre || 'El producto'} sin ficha técnica: la proforma sale sin ese anexo` });
   }
