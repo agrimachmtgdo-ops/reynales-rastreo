@@ -21,6 +21,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270808000100_embarques_parciales.sql ]] && continue
   [[ "$f" == *20270809000100_seguro_regla.sql ]] && continue
   [[ "$f" == *20270810000100_regla_maritima_mantener.sql ]] && continue
+  [[ "$f" == *20270811000100_destino_puerto.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1779,4 +1780,12 @@ echo "→ ida y vuelta de la reversión de la decisión de regla marítima"
 "${PSQL[@]}" -d "$DB" -f revertir/20270810000100_regla_maritima_mantener.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_regla_mantener(uuid,boolean)') is null and not exists (select 1 from information_schema.columns where table_name = 'cotizaciones' and column_name like 'regla_mantenida%')" | grep -qx t || { echo "FALLÓ: la reversión no quitó la decisión de regla marítima"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270810000100_regla_maritima_mantener.sql
+# O1 · Destino del camión en reglas marítimas: aplicar, probar, revertir y reaplicar.
+echo "→ O1 · Destino del camión al puerto de embarque"
+"${PSQL[@]}" -d "$DB" -f migrations/20270811000100_destino_puerto.sql
+"${PSQL[@]}" -d "$DB" -f tests/308_destino_puerto.sql
+echo "→ ida y vuelta de la reversión del destino al puerto"
+"${PSQL[@]}" -d "$DB" -f revertir/20270811000100_destino_puerto.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'pedidos' and column_name = 'lugar_incoterm_id') and position('puerto_embarque_id else c.lugar_id' in pg_get_functiondef('public.generar_pedido_cotizacion(uuid,date)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no devolvió el destino al lugar Incoterm"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270811000100_destino_puerto.sql
 echo "✔ Todas las pruebas pasaron"

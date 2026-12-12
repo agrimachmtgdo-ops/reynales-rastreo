@@ -45,7 +45,7 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
   const supabase = await crearClienteServidor();
   const [{ data: p }, { data: cambiosData }, comerciales, { data: prioridadesData }, { data: urgentesData }, { data: cambiosPedidoData }, { data: permisos }] = await Promise.all([
     supabase.from('pedidos')
-      .select('*, cliente:clientes(razon_social, nit_ruc), destino:ubicaciones!pedidos_destino_id_fkey(nombre, ciudad, pais, tipo), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_comprometida, entrega_vigente, estado, camiones_necesarios)')
+      .select('*, cliente:clientes(razon_social, nit_ruc), destino:ubicaciones!pedidos_destino_id_fkey(nombre, ciudad, pais, tipo), lugar_incoterm:ubicaciones!pedidos_lugar_incoterm_id_fkey(nombre, ciudad, pais), envios:programa_envios(id, numero, toneladas, fecha_carga_planificada, entrega_comprometida, entrega_vigente, estado, camiones_necesarios)')
       .eq('id', id).maybeSingle(),
     supabase.from('cambios_compromiso')
       .select('id, tipo, fecha_anterior, fecha_nueva, toneladas_anterior, toneladas_nueva, causa, nota, mueve_compromiso, creado_en, envio:programa_envios!inner(numero, pedido_id)')
@@ -255,7 +255,10 @@ export default async function PaginaPedido({ params, searchParams }: { params: P
             <h2 className="titulo-grupo">Entrega</h2>
             <dl className="lista-datos">
               <div><dt>Incoterm</dt><dd>{p.incoterm}</dd></div>
-              <div><dt>Destino</dt><dd>{p.destino?.nombre}{p.destino?.ciudad && p.destino.ciudad !== p.destino.nombre ? ` (${p.destino.ciudad})` : ''} · {p.destino?.pais}</dd></div>
+              <div><dt>{p.lugar_incoterm ? 'Destino del camión (puerto de embarque)' : 'Destino'}</dt><dd>{p.destino?.nombre}{p.destino?.ciudad && p.destino.ciudad !== p.destino.nombre ? ` (${p.destino.ciudad})` : ''} · {p.destino?.pais}</dd></div>
+              {p.lugar_incoterm && (
+                <div><dt>Lugar Incoterm</dt><dd>{p.incoterm} {p.lugar_incoterm.nombre}{p.lugar_incoterm.ciudad && p.lugar_incoterm.ciudad !== p.lugar_incoterm.nombre ? ` (${p.lugar_incoterm.ciudad})` : ''} · {p.lugar_incoterm.pais}</dd></div>
+              )}
               <div><dt>Tolerancia</dt><dd>± {tolerancia.toLocaleString('es-BO')} % {p.tolerancia_pct != null ? '(del contrato o la cotización)' : '(general: el contrato no indica otra)'}</dd></div>
               <div><dt>Plazo del cliente</dt><dd>{p.entrega_desde ? `Del ${formatoFecha(p.entrega_desde)} al ${formatoFecha(p.entrega_hasta)}` : `Hasta el ${formatoFecha(p.entrega_hasta)}`}</dd></div>
               {'punto_medicion' in p ? (() => {
