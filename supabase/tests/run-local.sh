@@ -39,6 +39,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270823000100_enlace_vence_despacho.sql ]] && continue
   [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
   [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
+  [[ "$f" == *20270827000100_documentos_modo.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1914,4 +1915,12 @@ echo "→ ida y vuelta de la reversión de E13"
 "${PSQL[@]}" -d "$DB" -f revertir/20270825000100_pin_firmante_seis.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.firmante_pin_espera(integer)') is null and not exists (select 1 from information_schema.columns where (table_name = 'firmantes_empresa' and column_name = 'pin_seis') or (table_name = 'firmantes_secretos' and column_name = 'pin_bloqueos')) and position('{4}' in pg_get_functiondef('public.firmar_contrato_reynales(uuid,text)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E13"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270825000100_pin_firmante_seis.sql
+# F2 · Cómo recibe el cliente los documentos: aplicar, probar, revertir y reaplicar.
+echo "→ F2 · Cómo recibe los documentos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000100_documentos_modo.sql
+"${PSQL[@]}" -d "$DB" -f tests/323_documentos_modo.sql
+echo "→ ida y vuelta de la reversión de F2"
+"${PSQL[@]}" -d "$DB" -f revertir/20270827000100_documentos_modo.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.pago_documentos_modo(text,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name = 'documentos_modo') and position('F2' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0 and position('F2' in pg_get_functiondef('public.guardar_condiciones_pedido(uuid,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F2"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270827000100_documentos_modo.sql
 echo "✔ Todas las pruebas pasaron"

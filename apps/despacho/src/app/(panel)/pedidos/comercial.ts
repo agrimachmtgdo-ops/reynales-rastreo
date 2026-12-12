@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { leerNumero } from '@/lib/numeros';
-import { esTipoDocumento, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
+import { DOCUMENTOS_MODO, esTipoDocumento, MEDIOS_PAGO_COMERCIAL, SEGUROS, TERMINOS_PAGO } from '@/lib/comercial';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
 /** Flujo comercial V0 · condiciones y documentos del pedido (solo administrador y comercial del cliente). */
@@ -32,6 +32,9 @@ export async function guardarCondiciones(pedido: string, _: Resultado | null, f:
   if (!TERMINOS_PAGO.some((t) => t.id === terminos)) return { ok: false, mensaje: 'Elija los términos de pago.', campo: 'terminos_pago', errorCampo: 'Dato obligatorio.' };
   if (!MEDIOS_PAGO_COMERCIAL.some((m) => m.id === medio)) return { ok: false, mensaje: 'Elija el medio de pago.', campo: 'medio_pago', errorCampo: 'Dato obligatorio.' };
   if (seguro && !SEGUROS.some((s) => s.id === seguro)) return { ok: false, mensaje: 'Elija quién paga el seguro.', campo: 'seguro' };
+  // F2 · Cómo recibe el cliente los documentos (la base lo exige cuando se paga contra documentos).
+  const docs = texto(f, 'documentos_modo');
+  if (docs && !DOCUMENTOS_MODO.some((m) => m.id === docs)) return { ok: false, mensaje: 'Elija cómo recibe los documentos.', campo: 'documentos_modo' };
   const datos = {
     precio_t: precio,
     moneda: texto(f, 'moneda') === 'BOB' ? 'BOB' : 'USD',
@@ -39,6 +42,7 @@ export async function guardarCondiciones(pedido: string, _: Resultado | null, f:
     terminos_pago: terminos,
     anticipo_pct: numero(texto(f, 'anticipo_pct')),
     saldo_dias: numero(texto(f, 'saldo_dias')),
+    ...(docs ? { documentos_modo: docs } : {}),
     medio_pago: medio,
     seguro: seguro ?? 'comprador',
     tolerancia_pct: numero(texto(f, 'tolerancia_pct')),

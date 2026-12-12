@@ -5,7 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { formatoHora } from '@/lib/tipos';
 import { formatoToneladas } from '@/lib/pedidos';
 import {
-  dinero, MEDIOS_PAGO_COMERCIAL, nombreMedio, nombreSeguro, nombreTipoDocumento, SEGUROS, tamanoArchivo, TERMINOS_PAGO, textoPago,
+  dinero, DOCUMENTOS_MODO, MEDIOS_PAGO_COMERCIAL, nombreMedio, nombreSeguro, nombreTipoDocumento, SEGUROS, tamanoArchivo, TERMINOS_PAGO, textoPago,
   type CondicionesPedido, type DocumentoComercial,
 } from '@/lib/comercial';
 import { anularDocumentoComercial, guardarCondiciones, registrarDocumentoComercial } from '@/app/(panel)/pedidos/comercial';
@@ -66,6 +66,7 @@ export function VistaComercialPedido({
               <dl className="lista-datos datos-comercial">
                 <div><dt>Medio de pago</dt><dd>{nombreMedio(c.medio_pago)}</dd></div>
                 <div><dt>Seguro</dt><dd>{nombreSeguro(c.seguro)}</dd></div>
+                {c.documentos_modo && <div><dt>Documentos</dt><dd>{DOCUMENTOS_MODO.find((m) => m.id === c.documentos_modo)?.nombre}</dd></div>}
                 {c.nota && <div><dt>Nota</dt><dd>{c.nota}</dd></div>}
               </dl>
               <p className="meta-registro">Actualizado el {formatoHora(c.actualizado_en)}</p>
@@ -97,6 +98,12 @@ export function VistaComercialPedido({
                   </label>
                   <label>Saldo a (días)
                     <input name="saldo_dias" inputMode="numeric" defaultValue={c?.saldo_dias != null ? String(c.saldo_dias) : ''} placeholder="0 = antes de cada embarque" autoComplete="off" />
+                  </label>
+                  <label>Cómo recibe los documentos
+                    <select name="documentos_modo" defaultValue={c?.documentos_modo ?? ''}>
+                      <option value="">Sin indicar</option>
+                      {DOCUMENTOS_MODO.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                    </select>
                   </label>
                   <label>Medio de pago<Req />
                     <select name="medio_pago" required defaultValue={c?.medio_pago ?? 'transferencia'}>
