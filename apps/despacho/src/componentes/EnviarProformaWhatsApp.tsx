@@ -23,7 +23,7 @@ export default function EnviarProformaWhatsApp({ accion, contactos, cliente, cod
   codigo: string;
   /** «USD 1.000,00, válida hasta el 08/12/2026», como en el mensaje real. */
   resumen: string;
-  /** D3 · Texto de entrega de la proforma («Entrega: CFR Buenaventura, Colombia (Incoterms® 2020) · …»). */
+  /** D3 + E9 · Detalle de la proforma, una línea por dato (productos, entrega, puerto de embarque, plazo). */
   entrega?: string;
   archivo: string;
   hojas: number;
@@ -55,13 +55,13 @@ export default function EnviarProformaWhatsApp({ accion, contactos, cliente, cod
             <div className="burbuja-wa">
               <div className="adjunto-wa"><b>PDF</b><span>{archivo} · {hojas} {hojas === 1 ? 'página' : 'páginas'}</span></div>
               <p>Estimado(a) {c.nombre}:<br />Le enviamos la proforma N.º {codigo} de Industrias Reynales por {resumen}.</p>
-              {entrega && c.ventana_abierta && <p>{entrega}</p>}
+              {entrega && <p className="detalle-wa">{entrega}</p>}
               <p>Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».</p>
             </div>
             <span className="boton-chat-wa">Acepto la proforma</span>
             <span className="boton-chat-wa">Tengo una consulta</span>
           </div>
-          <small className="ayuda">El saludo cambia con la persona marcada.{c.ventana_abierta ? '' : ' Fuera de las 24 h va la plantilla «proforma_reynales» aprobada por Meta, con el mismo PDF y los mismos botones (costo pequeño).'}</small>
+          <small className="ayuda">El saludo cambia con la persona marcada.{c.ventana_abierta ? '' : ' Fuera de las 24 h va la plantilla «proforma_reynales» aprobada por Meta, con el mismo PDF y los mismos botones (costo pequeño); el detalle va en una línea si la plantilla tiene la variable {{5}}.'}</small>
         </div>
       )}
     </FormularioAccion>

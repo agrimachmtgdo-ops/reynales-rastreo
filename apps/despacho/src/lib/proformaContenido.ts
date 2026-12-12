@@ -207,3 +207,25 @@ export function textoEntregaMensaje(p: Pick<ContenidoProforma, 'entrega'>): stri
   }
   return partes.length ? `${partes.join(' · ')}.` : '';
 }
+
+/**
+ * E9 · Detalle del mensaje de WhatsApp de la proforma, una idea por línea: productos con sus toneladas,
+ * Incoterm y lugar, puerto de embarque (reglas marítimas) y plazo de despacho. El total y la validez van
+ * en el saludo del mensaje («… por USD 1.000,00, válida hasta el …»). Une el texto de entrega de D3.
+ */
+export function detalleMensajeProforma(p: Pick<ContenidoProforma, 'filas' | 'entrega' | 'totalToneladas'>): string[] {
+  const lineas: string[] = [];
+  if (p.filas.length === 1) {
+    lineas.push(`Producto: ${p.filas[0]!.nombre}, ${p.filas[0]!.toneladas} TM`);
+  } else if (p.filas.length > 1) {
+    lineas.push(`Productos: ${p.filas.map((f) => `${f.nombre}, ${f.toneladas} TM`).join('; ')} (total ${p.totalToneladas} TM)`);
+  }
+  const datos = p.entrega.flat();
+  const regla = datos.find((d) => d.titulo === 'Incoterms® 2020');
+  if (regla?.fuerte) lineas.push(`Entrega: ${regla.fuerte} (Incoterms® 2020)`);
+  for (const titulo of ['Puerto de embarque', 'Plazo de despacho']) {
+    const d = datos.find((x) => x.titulo === titulo);
+    if (d?.texto && d.texto !== '—') lineas.push(`${titulo}: ${d.texto.replace(/\.$/, '')}`);
+  }
+  return lineas;
+}

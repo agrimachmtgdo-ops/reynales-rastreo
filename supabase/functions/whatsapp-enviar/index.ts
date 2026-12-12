@@ -275,10 +275,15 @@ Deno.serve(async (req) => {
     const { data: firmado, error: errFirma } = await servicio.storage.from('comercial').createSignedUrl(d.ruta, 6 * 3600);
     if (errFirma || !firmado?.signedUrl) return fallo('No se pudo leer el PDF de la proforma.', 500);
     const documento = { link: firmado.signedUrl, filename: d.archivo };
-    // D3 · Texto de entrega que arma el panel con las mismas filas que imprime la proforma (texto plano, acotado).
+    // D3 + E9 · Detalle que arma el panel con los mismos datos que imprime la proforma: productos y toneladas,
+    // Incoterm y lugar, puerto de embarque y plazo (una línea por dato; texto plano, acotado).
     const entrega = typeof entrada.entrega === 'string'
-      ? entrada.entrega.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400)
+      ? entrada.entrega.split('\n')
+          .map((l) => l.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim())
+          .filter(Boolean).slice(0, 6).join('\n').slice(0, 700)
       : '';
+    // Las variables de una plantilla no admiten saltos de línea: el detalle va en una sola línea.
+    const entregaLinea = entrega.split('\n').join(' · ').slice(0, 700);
     const texto = `Estimado(a) ${d.contacto}:\nLe enviamos la proforma N.º ${d.codigo} de Industrias Reynales por ${d.total}, válida hasta el ${d.vence}.\n\n`
       + (entrega ? `${entrega}\n\n` : '')
       + 'Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».';
@@ -314,7 +319,8 @@ Deno.serve(async (req) => {
       if (!revision.ok) return fallo(avisoPlantilla(p.name, revision.faltas));
       const cuerpo = p.components?.find((c) => c.type?.toUpperCase() === 'BODY')?.text ?? '';
       const necesarios = new Set([...cuerpo.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1])).size;
-      const valores = [d.contacto, d.codigo, d.total, d.vence].slice(0, necesarios);
+      // E9: {{5}} (si la plantilla la tiene) = detalle de la proforma en una línea.
+      const valores = [d.contacto, d.codigo, d.total, d.vence, entregaLinea || '—'].slice(0, necesarios);
       const componentes: Record<string, unknown>[] = [];
       componentes.push({ type: 'header', parameters: [{ type: 'document', document: documento }] });
       if (valores.length) componentes.push({ type: 'body', parameters: valores.map((t) => ({ type: 'text', text: t })) });

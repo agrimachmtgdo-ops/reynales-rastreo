@@ -248,7 +248,8 @@ Diseño «W3 - mis tareas» (lienzo «WhatsApp comercial» en Subframe), plan W3
 - En la ficha de una cotización **enviada** y vigente aparece **Enviar por WhatsApp**: se elige un **contacto del
   cliente** (Catálogos → Clientes; el principal primero) y se ve lo que recibirá.
 - Envía la función `whatsapp-enviar` (acción `proforma`): toma el PDF fijo de W4a con un enlace firmado y manda
-  - **dentro de 24 h** del último mensaje del contacto: mensaje interactivo con el PDF, el texto y dos botones
+  - **dentro de 24 h** del último mensaje del contacto: mensaje interactivo con el PDF, el texto (E9: saludo con total y validez,
+    y una línea por dato: productos y toneladas, Incoterm y lugar, puerto de embarque y plazo de despacho) y dos botones
     «Acepto la proforma» / «Tengo una consulta» (sin costo);
   - **fuera de 24 h**: la plantilla de utilidad **`proforma_reynales`** (nombre en `configuracion.whatsapp_plantilla_proforma`).
 - Puede enviar quien ve el precio (administración, gerencia, comercial del cliente) y respeta el modo de prueba.
@@ -272,7 +273,9 @@ Crearla en 360dialog (WhatsApp Manager) con categoría **Utilidad**, idioma **Es
 
 - Encabezado: **Documento** (el PDF lo pone el panel en cada envío).
 - Cuerpo:
-  `Estimado(a) {{1}}: le enviamos la proforma N.º {{2}} de Industrias Reynales por {{3}}, válida hasta el {{4}}. Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».`
+  `Estimado(a) {{1}}: le enviamos la proforma N.º {{2}} de Industrias Reynales por {{3}}, válida hasta el {{4}}. Detalle: {{5}}. Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».`
+  (E9: `{{5}}` = productos y toneladas, Incoterm y lugar, puerto de embarque y plazo de despacho, en una línea. Una plantilla con solo
+  `{{1}}`–`{{4}}` sigue funcionando, sin el detalle.)
 - Pie: `Industrias Reynales`
 - Botones de respuesta rápida: **Acepto la proforma** y **Tengo una consulta** (con ese texto exacto).
 

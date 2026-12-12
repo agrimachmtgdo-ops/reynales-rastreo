@@ -26,7 +26,7 @@ import {
   avisosCotizacion, codigoCotizacion, validezCortada, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MENSAJE_SIN_TC, MOTIVOS_PERDIDA, nombreMotivoPerdida, revisarPiso, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
-import { contenidoProforma, textoEntregaMensaje } from '@/lib/proformaContenido';
+import { contenidoProforma, detalleMensajeProforma } from '@/lib/proformaContenido';
 import { huellaCorta, nombreArchivoContrato, type Contrato, type EventoContrato } from '@/lib/contrato';
 import { asegurarContrato, contratoVigente } from '@/lib/pdf/contratoServidor';
 import {
@@ -209,9 +209,9 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
     })));
     return { filas, flete, fleteTexto, maritima, destino: destinoNombre };
   }
-  // D3 · Vista previa del mensaje de WhatsApp con el mismo texto de entrega que la proforma.
+  // D3 + E9 · Vista previa del mensaje de WhatsApp con el detalle de la proforma.
   const impresaWa = emitida && puedeWa === true && e === 'enviada' ? await cargarCotizacionImpresa(id) : null;
-  const entregaWa = impresaWa ? textoEntregaMensaje(contenidoProforma(impresaWa)) : '';
+  const entregaWa = impresaWa ? detalleMensajeProforma(contenidoProforma(impresaWa)).join('\n') : '';
   const { data: quien } = c.autorizada_por ? await supabase.from('usuarios').select('nombre').eq('id', c.autorizada_por).maybeSingle() : { data: null };
   const autorizadoPor = (quien as { nombre: string | null } | null)?.nombre ?? null;
   const origen = c.autorizacion_origen ?? null;
