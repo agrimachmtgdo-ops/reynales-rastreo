@@ -1,5 +1,6 @@
 import Navegacion, { BarraInferior, EncabezadoMovil } from '@/componentes/Navegacion';
 import InstalarApp from '@/componentes/InstalarApp';
+import BuscadorPantallas, { BotonBuscar } from '@/componentes/BuscadorPantallas';
 import { nombrePerfiles } from '@/lib/perfiles';
 import type { Permisos } from '@/lib/perfiles';
 
@@ -47,6 +48,7 @@ export default function MarcoPanel({ nombre, permisos, arriba, children }: {
       <aside className="barra-lateral">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="logo-lateral" src="/logo.png" alt="Industrias Reynales" />
+        <BotonBuscar />
         <Navegacion permisos={permisos} />
         <div className="pie-lateral">
           <InstalarApp />
@@ -66,6 +68,7 @@ export default function MarcoPanel({ nombre, permisos, arriba, children }: {
           {cuenta}
         </div>
       </BarraInferior>
+      <BuscadorPantallas permisos={permisos} />
     </div>
   );
 }

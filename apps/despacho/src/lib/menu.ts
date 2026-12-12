@@ -129,3 +129,38 @@ export function plegadosPorDefecto(grupos: Grupo[]): string[] {
   if (total <= 14) return [];
   return grupos.filter((g) => ['Planta', 'Finanzas', 'Configuración'].includes(g.titulo) && g.enlaces.length > 1).map((g) => g.titulo);
 }
+
+/** Texto sin acentos ni mayúsculas, para buscar («cobr» encuentra «Cobranzas», «almacen» encuentra «Almacén»). */
+export function normalizar(t: string) {
+  return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+}
+
+export type Resultado = Enlace & { grupo: string };
+
+/**
+ * Buscador de pantallas (N4): filtra los enlaces que ve el usuario por nombre o grupo.
+ * Primero los que empiezan con el texto, luego los que tienen una palabra que empieza así, luego el resto.
+ */
+export function buscarEnlaces(grupos: Grupo[], texto: string): Resultado[] {
+  const todos = grupos.flatMap((g) => g.enlaces.map((e) => ({ ...e, grupo: g.titulo })));
+  const q = normalizar(texto);
+  if (!q) return todos;
+  const puntaje = (r: Resultado) => {
+    const n = normalizar(r.texto);
+    if (n.startsWith(q)) return 0;
+    if (n.split(/\s+/).some((p) => p.startsWith(q))) return 1;
+    if (n.includes(q)) return 2;
+    if (normalizar(r.grupo).startsWith(q) || (r.corto && normalizar(r.corto).startsWith(q))) return 3;
+    return -1;
+  };
+  return todos
+    .map((r, i) => ({ r, p: puntaje(r), i }))
+    .filter((x) => x.p >= 0)
+    .sort((a, b) => a.p - b.p || a.i - b.i)
+    .map((x) => x.r);
+}
+
+/** Agrega una ruta a «recientes» (la más nueva primero, sin repetir, máximo 5). */
+export function agregarReciente(lista: string[], href: string, max = 5): string[] {
+  return [href, ...lista.filter((h) => h !== href)].slice(0, max);
+}

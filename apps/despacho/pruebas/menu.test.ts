@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activoDe, barraPara, esNuevo, gruposPara, plegadosPorDefecto } from '../src/lib/menu.ts';
+import { activoDe, agregarReciente, barraPara, buscarEnlaces, esNuevo, gruposPara, plegadosPorDefecto } from '../src/lib/menu.ts';
 import { permisosDe, type Perfil } from '../src/lib/perfiles.ts';
 
 const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
@@ -81,4 +81,25 @@ test('etiqueta nuevo con fecha límite', () => {
   const cot = gruposPara(de('administrador'))[1]!.enlaces[0]!;
   assert.equal(esNuevo(cot, '2026-12-11'), true);
   assert.equal(esNuevo(cot, '2027-01-12'), false);
+});
+
+test('buscador: sin acentos, por nombre, palabra o grupo', () => {
+  const g = gruposPara(de('administrador'));
+  const b = (t: string) => buscarEnlaces(g, t).map((r) => r.href);
+  assert.equal(b('cobr')[0], '/cobranzas');
+  assert.equal(b('almacen')[0], '/almacen');
+  assert.equal(b('BALANCE')[0], '/produccion/balance');
+  assert.ok(b('silos').includes('/produccion/silos'));
+  assert.ok(b('envios').includes('/programa'));
+  assert.ok(b('finanzas').includes('/tipo-cambio'));
+  assert.deepEqual(b('zzz'), []);
+  assert.equal(b('').length, 29);
+  // Tesorería no encuentra lo que no ve.
+  assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
+});
+
+test('recientes: sin repetir, la más nueva primero, máximo 5', () => {
+  let l: string[] = [];
+  for (const h of ['/a', '/b', '/c', '/a', '/d', '/e', '/f']) l = agregarReciente(l, h);
+  assert.deepEqual(l, ['/f', '/e', '/d', '/a', '/c']);
 });
