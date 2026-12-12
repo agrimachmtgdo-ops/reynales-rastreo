@@ -41,10 +41,12 @@ insert into auth.users (email, raw_user_meta_data) values ('ros427@reynales.test
 insert into auth.users (email, raw_user_meta_data) values ('mar427@reynales.test', '{"nombre": "Sin celular 427"}') returning id as mar \gset
 insert into auth.users (email, raw_user_meta_data) values ('aus427@reynales.test', '{"nombre": "Ausente 427"}') returning id as aus \gset
 insert into auth.users (email, raw_user_meta_data) values ('fin427@reynales.test', '{"nombre": "Ronald 427"}') returning id as fin \gset
+insert into auth.users (email, raw_user_meta_data) values ('adm427@reynales.test', '{"nombre": "Administración 427"}') returning id as adm \gset
 update public.usuarios set activo = true, perfiles = '{comercial}' where id in (:'isa', :'ros', :'mar', :'aus');
 update public.usuarios set activo = true, perfiles = '{gerencia}' where id = :'fin';
+update public.usuarios set activo = true, perfiles = '{administrador}' where id = :'adm';
 insert into public.alarma_suscripciones (usuario_id, endpoint, p256dh, auth)
-select u, 'https://push.prueba/427/' || u, repeat('p', 30), repeat('a', 16) from unnest(array[:'isa', :'ros', :'aus', :'fin']::uuid[]) u;
+select u, 'https://push.prueba/427/' || u, repeat('p', 30), repeat('a', 16) from unnest(array[:'isa', :'ros', :'aus', :'fin', :'adm']::uuid[]) u;
 insert into public.wa_ausencias (usuario_id, desde, hasta) values (:'aus', now() - interval '1 day', now() + interval '1 day');
 insert into public.wa_turno_cambios (fecha, responsable, motivo) values (:'hoy', :'isa', 'Prueba 427');
 update public.configuracion set valor = to_jsonb(:'fin'::text) where clave in ('whatsapp_escalar_a', 'whatsapp_escalar_respaldo');
@@ -145,6 +147,29 @@ select pg_temp.verificar((select count(*) = 1 from public.alarmas where tipo = '
                          and (select count(*) = 2 from public.alarma_push p join public.alarmas x on x.id = p.alarma_id
                                where x.tipo = 'whatsapp_precio_vencido' and x.ref_id = :'s14'),
                          'A4 · precio vencido: una alarma, que suena en el celular de la responsable y de «Después pasa a»');
+-- A13 (prueba 27 del informe) · Espera de 30 min, marcada urgente, con la alarma de escalada activa: Ronald recibe un
+-- solo aviso de nivel escalada y la administración ninguno; la fila sigue visible en el centro de alarmas.
+select pg_temp.msg('59170427027', '427.27a', 'Se me cayó el camión en la frontera, necesito ayuda urgente', now() - interval '31 minutes');
+select pg_temp.conv('59170427027') as c27 \gset
+update public.wa_conversaciones set tipo_contacto = 'prospecto', asignado_a = :'isa' where id = :'c27';
+insert into public.wa_analisis (conversacion_id, desde_momento, hasta_momento, estado, resumen, prioridad, motivo_prioridad, requiere_respuesta)
+values (:'c27', now() - interval '32 minutes', now() - interval '30 minutes', 'hecho', 'Camión detenido', 'urgente', 'Problema en ruta', true);
+select public.wa_revisar_alertas() \g /dev/null
+select public.alarmas_sincronizar_cron() \g /dev/null
+update public.alarmas set creada_en = now() - interval '31 minutes' where tipo = 'whatsapp_urgente' and ref_id = :'c27';
+select public.alarmas_encolar_push() \g /dev/null
+select public.alarmas_sincronizar_cron() \g /dev/null
+select public.alarmas_encolar_push() \g /dev/null
+select pg_temp.verificar((select count(*) = 1 from public.alarma_push p join public.alarmas x on x.id = p.alarma_id
+                            join public.alarma_suscripciones s on s.id = p.suscripcion_id
+                           where s.usuario_id = :'fin' and p.nivel = 'escalada'
+                             and (x.ref_id = :'c27' or x.datos ->> 'conversacion_id' = :'c27')),
+                         'A13 · urgente y escalada a la vez: Ronald recibe un solo aviso de nivel escalada');
+select pg_temp.verificar(pg_temp.pushes(:'c27', :'adm') = 0, 'A13 · la administración no recibe ninguno');
+select pg_temp.verificar(exists (select 1 from public.alarmas where tipo = 'whatsapp_escalada' and ref_id = :'c27' and estado <> 'resuelta')
+                         and exists (select 1 from public.alarmas where tipo = 'whatsapp_urgente' and ref_id = :'c27' and estado <> 'resuelta'),
+                         'A13 · las filas siguen visibles en el centro de alarmas');
+
 -- Interruptor whatsapp_push_bandeja: sin él, la alarma se crea pero no suena en el celular.
 update public.configuracion set valor = 'false' where clave = 'whatsapp_push_bandeja';
 select pg_temp.msg('59170427015', '427.15a', 'Precio de soya por favor', now() - interval '16 minutes');
@@ -221,6 +246,10 @@ select pg_temp.verificar((select 'No hay titular: Isabel 427 está ausente' = an
                          'A11 · una titular ausente es una falta');
 delete from public.wa_controles_apertura where fecha = :'hoy';
 delete from public.alarmas where tipo = 'whatsapp_apertura' and ref_id = :'hoy';
+insert into public.feriados (fecha, nombre) values (:'hoy', 'Feriado 427') on conflict do nothing;
+select pg_temp.verificar(public.wa_control_apertura() = 0 and not exists (select 1 from public.wa_controles_apertura where fecha = :'hoy'),
+                         'A11 · en domingo o feriado no revisa');
+delete from public.feriados where nombre = 'Feriado 427';
 update public.configuracion set valor = 'false' where clave = 'whatsapp_apertura_control';
 select pg_temp.verificar(public.wa_control_apertura() = 0 and not exists (select 1 from public.wa_controles_apertura where fecha = :'hoy'),
                          'Interruptores · con whatsapp_apertura_control en falso no se revisa');
@@ -240,6 +269,7 @@ delete from public.alarmas where tipo like 'whatsapp%' and (ref_id in (select id
 delete from public.alarmas where tipo = 'whatsapp_apertura' and ref_id = :'hoy';
 delete from public.wa_controles_apertura where fecha = :'hoy';
 delete from public.wa_alertas where conversacion_id in (select id from convs);
+delete from public.wa_analisis where conversacion_id in (select id from convs);
 delete from public.tareas_comerciales where conversacion_id in (select id from convs);
 delete from public.prospectos where conversacion_id in (select id from convs);
 delete from public.wa_conversaciones where id in (select id from convs);
@@ -249,4 +279,4 @@ delete from public.alarma_suscripciones where endpoint like 'https://push.prueba
 delete from public.wa_turno_cambios where fecha = :'hoy';
 insert into public.wa_turno_cambios select * from turno_antes;
 update public.configuracion c set valor = a.valor from conf_antes a where a.clave = c.clave;
-update public.usuarios set activo = false where id in (:'isa', :'ros', :'mar', :'aus', :'fin');
+update public.usuarios set activo = false where id in (:'isa', :'ros', :'mar', :'aus', :'fin', :'adm');

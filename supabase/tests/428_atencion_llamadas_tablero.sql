@@ -208,6 +208,12 @@ select proximo_seguimiento as prox2 from public.cotizaciones where id = :'cot2' 
 update public.cotizaciones set emitida_en = now() where id = :'cot2';
 select pg_temp.verificar((select proximo_seguimiento = :'prox2'::timestamptz from public.cotizaciones where id = :'cot2'),
                          'A12 · si ya tenía fecha de seguimiento, no se toca');
+-- Dos envíos por WhatsApp de la misma cotización: una sola tarea pendiente.
+insert into public.wa_conversaciones (telefono) values ('59170428040') on conflict (telefono) do nothing;
+insert into public.cotizacion_envios_wa (cotizacion_id, contacto_nombre, telefono, conversacion_id, modo, wa_id)
+select :'cot', 'Prueba 428', '59170428040', pg_temp.conv('59170428040'), 'interactivo', w from unnest(array['wamid.428A', 'wamid.428B']) w;
+select pg_temp.verificar((select count(*) = 1 from public.tareas_comerciales where cotizacion_id = :'cot' and origen = 'cotizacion' and estado = 'pendiente'),
+                         'A12 · dos envíos por WhatsApp de la misma cotización dejan una sola tarea pendiente');
 update public.cotizaciones set emitida_en = null where id in (:'cot', :'cot2');
 update public.cotizaciones set proximo_seguimiento = null where id = :'cot';
 update public.configuracion set valor = '0' where clave = 'cotizacion_seguimiento_dias';
