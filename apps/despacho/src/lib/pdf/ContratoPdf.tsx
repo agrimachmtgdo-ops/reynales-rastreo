@@ -1,7 +1,7 @@
 import 'server-only';
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import type { Contrato, EventoContrato } from '@/lib/contrato';
-import { LOGO_PNG } from './logo';
+import { marcaPdf, type MarcaPdf } from './marca';
 import { firmanteComprador, lineaFirmante } from '../contratoArchivo';
 
 /**
@@ -78,7 +78,7 @@ export interface DatosPdfContrato {
   urlVerificacion: string;
 }
 
-function HojaContrato({ d }: { d: DatosPdfContrato }) {
+function HojaContrato({ d, m }: { d: DatosPdfContrato; m: MarcaPdf }) {
   const k = d.contrato;
   const x = k.contenido;
   const firmoReynales = !!k.firma_reynales_en;
@@ -88,7 +88,7 @@ function HojaContrato({ d }: { d: DatosPdfContrato }) {
   return (
     <Page size="LETTER" style={s.pagina}>
       <View style={s.cabeza}>
-        <Image src={LOGO_PNG} style={s.logo} />
+        {m.logo ? <Image src={m.logo} style={s.logo} /> : <View style={s.logo} />}
         <View style={s.numero}>
           <Text style={s.titulo}>{x.titulo[0]}</Text>
           <Text style={s.titulo}>{x.titulo[1]}</Text>
@@ -147,13 +147,13 @@ function HojaContrato({ d }: { d: DatosPdfContrato }) {
   );
 }
 
-function HojaConstancia({ d }: { d: DatosPdfContrato }) {
+function HojaConstancia({ d, m }: { d: DatosPdfContrato; m: MarcaPdf }) {
   const k = d.contrato;
   const hitos = d.eventos.filter((e) => e.tipo !== 'pdf');
   return (
     <Page size="LETTER" style={s.pagina}>
       <View style={s.cabeza}>
-        <Image src={LOGO_PNG} style={s.logo} />
+        {m.logo ? <Image src={m.logo} style={s.logo} /> : <View style={s.logo} />}
         <View style={s.numero}>
           <Text style={s.titulo}>HOJA DE CONSTANCIA DE FIRMA</Text>
           <Text style={s.titulo}>CONTRATO N.º {k.numero}</Text>
@@ -200,11 +200,13 @@ function HojaConstancia({ d }: { d: DatosPdfContrato }) {
 }
 
 export async function pdfContrato(d: DatosPdfContrato): Promise<Buffer> {
+  // Documento con huella que se guarda o se envía al cliente: sin los datos reales de la empresa no se arma.
+  const m = await marcaPdf({ copiaFija: true });
   return renderToBuffer(
     <Document title={`Contrato ${d.contrato.numero} · ${d.contrato.contenido.partes.comprador}`} author={d.contrato.contenido.partes.vendedor}
       creator="Panel Reynales" producer="Panel Reynales" language="es">
-      <HojaContrato d={d} />
-      <HojaConstancia d={d} />
+      <HojaContrato d={d} m={m} />
+      <HojaConstancia d={d} m={m} />
     </Document>,
   );
 }

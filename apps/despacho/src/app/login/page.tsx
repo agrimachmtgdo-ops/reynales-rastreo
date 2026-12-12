@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { crearClienteNavegador } from '@/lib/supabase/client';
+import { LogoEmpresa } from '@/componentes/EmpresaContexto';
 
 type CampoConError = 'correo' | 'clave' | null;
 
@@ -66,8 +67,7 @@ export default function PaginaLogin() {
   return (
     <main className="login">
       <form onSubmit={ingresar} className="tarjeta login-tarjeta" noValidate aria-busy={cargando}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Industrias Reynales" className="login-logo" width={610} height={194} />
+        <LogoEmpresa className="login-logo" width={610} height={194} />
         <h1>Panel de despacho</h1>
         <p className="login-ayuda">Ingrese con su correo de trabajo y su contraseña.</p>
 

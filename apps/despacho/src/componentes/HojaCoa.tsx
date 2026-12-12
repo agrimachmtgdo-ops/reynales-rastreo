@@ -2,6 +2,7 @@ import { ETAPAS, NOMBRE_ETAPA, TEXTO_DICTAMEN, type DatosHojaCoa, type Dictamen,
 import { nombrePresentacion, formatoKg } from '@/lib/lotes';
 import { saldoTexto } from '@/lib/lotesProducidos';
 import { nandina } from './HojaFicha';
+import { LogoEmpresa, RazonSocialEmpresa } from '@/componentes/EmpresaContexto';
 
 const fecha = (f: string | null | undefined) => {
   if (!f) return '—';
@@ -43,8 +44,7 @@ export default function HojaCoa({ datos }: { datos: DatosHojaCoa }) {
   return (
     <article className="hoja-documento hoja-coa">
       <header className="cabeza-documento">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Industrias Reynales" className="logo-documento" />
+        <LogoEmpresa className="logo-documento" />
         <div className="titulo-documento">
           <h1>CERTIFICADO DE ANÁLISIS</h1>
           <span className="subtitulo-verde">{calidad ? `${producto.nombre.replace(/\s*C-?\d$/i, '')} · Calidad ${calidad.toUpperCase()}` : producto.nombre}</span>
@@ -73,7 +73,7 @@ export default function HojaCoa({ datos }: { datos: DatosHojaCoa }) {
         </div>
         <div>
           <span className="rotulo-doc">Fabricante</span>
-          <p>{e.razon_social || 'Industrias Reynales'}{e.nit ? ` · NIT ${e.nit}` : ''}</p>
+          <p>{e.razon_social || <RazonSocialEmpresa />}{e.nit ? ` · NIT ${e.nit}` : ''}</p>
           <p>Planta de {e.lugar_emision || 'Yacuiba'}{e.ciudad ? `, ${e.ciudad.split(',').slice(1).join(',').trim() || e.ciudad}` : ''}, {e.pais || 'Bolivia'}</p>
         </div>
       </div>
@@ -129,12 +129,12 @@ export default function HojaCoa({ datos }: { datos: DatosHojaCoa }) {
       </div>
 
       <div className="firmas-doc">
-        <div><strong>Analizó: {e.calidad_nombre || 'Responsable de calidad'}</strong><span>{e.calidad_cargo || 'Control de calidad'} · {e.razon_social || 'Industrias Reynales'}</span></div>
+        <div><strong>Analizó: {e.calidad_nombre || 'Responsable de calidad'}</strong><span>{e.calidad_cargo || 'Control de calidad'} · {e.razon_social || <RazonSocialEmpresa />}</span></div>
         <div><strong>Aprobó: {e.firmante || ''}</strong><span>{e.cargo || ''}</span></div>
       </div>
       <footer className="pie-documento">
         <span>{valido ? numero : 'Borrador'} · lote {lote.codigo}{ficha ? ` · ficha ${ficha.codigo} v${ficha.version}` : ''}</span>
-        <span>{e.razon_social || 'Industrias Reynales'} · {e.lugar_emision || 'Yacuiba'}, {e.pais || 'Bolivia'}</span>
+        <span>{e.razon_social || <RazonSocialEmpresa />} · {e.lugar_emision || 'Yacuiba'}, {e.pais || 'Bolivia'}</span>
       </footer>
     </article>
   );

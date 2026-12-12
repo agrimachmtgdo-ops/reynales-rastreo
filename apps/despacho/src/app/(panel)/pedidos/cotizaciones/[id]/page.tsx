@@ -23,7 +23,7 @@ import { elegirTarifa, fleteUsdPorTn, netoUsd, type TarifaFlete } from '@/lib/ne
 import { esReglaMaritima } from '@/lib/incoterms';
 import { TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import {
-  avisosCotizacion, codigoCotizacion, validezCortada, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MENSAJE_SIN_TC, MOTIVOS_PERDIDA, nombreMotivoPerdida, revisarPiso, type Cotizacion, type RequisitosPedido,
+  avisosCotizacion, codigoCotizacion, direccionConCiudad, validezCortada, ESTADOS_COTIZACION, estadoVisible, hoyLaPaz, MENSAJE_SIN_TC, MOTIVOS_PERDIDA, nombreMotivoPerdida, revisarPiso, type Cotizacion, type RequisitosPedido,
 } from '@/lib/cotizaciones';
 import { cargarCotizacionImpresa, cargarLineasCotizacion } from '@/lib/cotizacionesImpresion';
 import { contenidoProforma, detalleMensajeProforma } from '@/lib/proformaContenido';
@@ -33,6 +33,8 @@ import {
   anularContrato, anularCotizacion, aprobarCotizacion, autorizarCotizacion, confirmarFotoContrato, emitirCotizacion, enviarContratoWhatsApp, enviarProformaWhatsApp,
   firmarContrato, generarContrato, generarPedidoCotizacion, guardarCopiaContrato, nuevaVersionCotizacion, perderCotizacion, registrarAnticipo, registrarDocumentoCotizacion,
 } from '../acciones';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,9 +57,9 @@ interface EnvioWhatsApp {
 }
 const NOMBRE_PENDIENTE = { contrato: 'el contrato firmado', anticipo: 'el anticipo (comprobante con monto y fecha)' } as const;
 /** W5a · hitos del contrato para la ficha (el PDF guardado no se muestra como hito). */
-const HITO_CONTRATO: Record<string, (d: Record<string, unknown>) => { titulo: string; detalle?: string; aviso?: boolean }> = {
+const HITO_CONTRATO: Record<string, (d: Record<string, unknown>, empresa: string) => { titulo: string; detalle?: string; aviso?: boolean }> = {
   generado: () => ({ titulo: 'Contrato generado', detalle: 'Contenido congelado con su huella' }),
-  firmado_reynales: (d) => ({ titulo: `Firmado por Reynales${d.modo === 'automatica' ? ' (automático)' : ''}`, detalle: `${d.firmante ?? ''}${d.cargo ? `, ${d.cargo}` : ''} · ${d.modo === 'automatica' ? 'precio de lista o mayor, sin PIN' : 'con PIN'}` }),
+  firmado_reynales: (d, empresa) => ({ titulo: `Firmado por ${empresa}${d.modo === 'automatica' ? ' (automático)' : ''}`, detalle: `${d.firmante ?? ''}${d.cargo ? `, ${d.cargo}` : ''} · ${d.modo === 'automatica' ? 'precio de lista o mayor, sin PIN' : 'con PIN'}` }),
   pin_fallido: (d) => ({ titulo: 'PIN incorrecto', detalle: `${d.firmante ?? ''}${d.bloqueado ? ` · firma bloqueada ${typeof d.espera === 'string' ? d.espera : '15 minutos'}` : ''}`, aviso: true }),
   anulado: (d) => ({ titulo: 'Contrato anulado', detalle: String(d.motivo ?? ''), aviso: true }),
   // W5b · firma del cliente
@@ -77,16 +79,17 @@ interface FirmanteActual { id: string; rol: 'titular' | 'suplente'; nombre: stri
 export default async function PaginaCotizacion({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const nombreEmpresa = (await empresaPublica()).nombre_corto;
   const supabase = await crearClienteServidor();
   const [{ data }, lineasCargadas, { data: docs }, { data: permisos }, comerciales] = await Promise.all([
-    supabase.from('cotizaciones').select('*, cliente:clientes(razon_social, direccion), producto:productos(nombre, partida_arancelaria), lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre, pais)').eq('id', id).maybeSingle(),
+    supabase.from('cotizaciones').select('*, cliente:clientes(*), producto:productos(nombre, partida_arancelaria), lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre, pais)').eq('id', id).maybeSingle(),
     cargarLineasCotizacion(supabase, id),
     supabase.from('documentos_comerciales').select('id, tipo, descripcion, sha256, bytes, mime, subido_en, subido_por, anulado_en, motivo_anulacion')
       .eq('cotizacion_id', id).order('subido_en', { ascending: false }),
     consultarPermisos(supabase),
     nombresComerciales(),
   ]);
-  const c = data as (Cotizacion & { cliente: { razon_social: string; direccion?: string | null } | null; producto: { nombre: string; partida_arancelaria: string | null } | null; lugar: { nombre: string } | null }) | null;
+  const c = data as (Cotizacion & { cliente: { razon_social: string; direccion?: string | null; ciudad?: string | null } | null; producto: { nombre: string; partida_arancelaria: string | null } | null; lugar: { nombre: string } | null }) | null;
   if (!c) notFound();
   const { data: versiones } = c.numero != null
     ? await supabase.from('cotizaciones').select('id, version, estado, emitida_en, creado_en').eq('anio', c.anio!).eq('numero', c.numero).order('version')
@@ -262,7 +265,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const firmaReynalesPendiente = contrato?.estado === 'generado';
   // D · Avisos de datos incompletos (antes de enviar)
   const avisos = ['borrador', 'pendiente_aprobacion', 'enviada'].includes(e)
-    ? avisosCotizacion({ ...c, direccionCliente: c.cliente?.direccion ?? null }, lineas.map((l) => ({ producto_id: l.producto_id, nombre: l.nombre, tolerancia_pct: l.tolerancia_pct, tieneFicha: !!l.ficha })))
+    ? avisosCotizacion({ ...c, direccionCliente: c.cliente ? direccionConCiudad(c.cliente.direccion, c.cliente.ciudad) : null }, lineas.map((l) => ({ producto_id: l.producto_id, nombre: l.nombre, tolerancia_pct: l.tolerancia_pct, tieneFicha: !!l.ficha })))
     : [];
   // Corrección 3: lugar distinto al que pidió el cliente, sin decidir → «por revisar» (no bloquea).
   const lugarCot = (c as { lugar?: { nombre: string; pais?: string | null } | null }).lugar;
@@ -453,7 +456,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                 </div>
                 {contrato && (
                   <span className={`etiqueta ${contrato.estado === 'generado' ? 'contrato-espera' : 'contrato-firmado'}`}>
-                    {contrato.estado === 'generado' ? 'Falta la firma de Reynales' : contrato.estado === 'firmado_reynales' ? 'Esperando firma del cliente' : 'Firmado por ambas partes'}
+                    {contrato.estado === 'generado' ? `Falta la firma de ${nombreEmpresa}` : contrato.estado === 'firmado_reynales' ? 'Esperando firma del cliente' : 'Firmado por ambas partes'}
                   </span>
                 )}
               </div>
@@ -473,7 +476,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                   </div>
                   <ol className="linea-contrato">
                     {hitosContrato.map((h) => {
-                      const x: { titulo: string; detalle?: string; aviso?: boolean } = (HITO_CONTRATO[h.tipo] ?? (() => ({ titulo: h.tipo })))(h.detalle ?? {});
+                      const x: { titulo: string; detalle?: string; aviso?: boolean } = (HITO_CONTRATO[h.tipo] ?? (() => ({ titulo: h.tipo })))(h.detalle ?? {}, nombreEmpresa);
                       return (
                         <li key={h.id} className={x.aviso ? 'aviso' : 'hecho'}>
                           <strong>{x.titulo}</strong>
@@ -482,10 +485,10 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                       );
                     })}
                     {firmaReynalesPendiente && (
-                      <li className="pendiente"><strong>Firma de Reynales pendiente</strong><small>El titular o el suplente firman con su PIN (la proforma no está toda a precio de lista).</small></li>
+                      <li className="pendiente"><strong>Firma de <NombreEmpresa /> pendiente</strong><small>El titular o el suplente firman con su PIN (la proforma no está toda a precio de lista).</small></li>
                     )}
                     {firmaReynalesPendiente && (
-                      <li className="siguiente"><strong>Firma del cliente</strong><small>Se envía por WhatsApp cuando firme Reynales.</small></li>
+                      <li className="siguiente"><strong>Firma del cliente</strong><small>Se envía por WhatsApp cuando firme <NombreEmpresa />.</small></li>
                     )}
                     {esperaCliente && (
                       <li className="pendiente"><strong>{enlaceVigente ? `Esperando la firma de ${enlaceVigente.contacto_nombre}` : 'Falta enviar el contrato al cliente'}</strong>
@@ -501,7 +504,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                           : `A ${enlaceFirmado.contacto_nombre} · se reintenta sola cada minuto`}</small></li>
                     )}
                   </ol>
-                  {contrato.contenido.plantilla_borrador && <p className="nota-estimado">Las cláusulas son de la plantilla en borrador, pendiente de la revisión del abogado: Reynales no firma solo y este contrato no se envía al cliente. Publique la plantilla, anule este contrato y genere uno nuevo.</p>}
+                  {contrato.contenido.plantilla_borrador && <p className="nota-estimado">Las cláusulas son de la plantilla en borrador, pendiente de la revisión del abogado: <NombreEmpresa /> no firma solo y este contrato no se envía al cliente. Publique la plantilla, anule este contrato y genere uno nuevo.</p>}
                   {puede && !(contrato.pdf_ruta && contrato.pdf_estado === contrato.estado) && <GuardarCopiaContrato guardar={guardarCopiaContrato.bind(null, id)} />}
                 </>
               ) : (
@@ -695,7 +698,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
             yoFirmante ? (
               <section className="tarjeta acciones-cot firmar-representante">
                 <h2>Firmar como representante</h2>
-                <p className="ayuda">Firma por Industrias Reynales: {yoFirmante.nombre}, {yoFirmante.cargo} ({yoFirmante.rol}).</p>
+                <p className="ayuda">Firma por <NombreEmpresa />: {yoFirmante.nombre}, {yoFirmante.cargo} ({yoFirmante.rol}).</p>
                 {!yoFirmante.tiene_firma || !yoFirmante.tiene_pin ? (
                   <p className="clave-aviso">Antes de firmar, {!yoFirmante.tiene_firma ? 'cargue la imagen de su firma' : ''}{!yoFirmante.tiene_firma && !yoFirmante.tiene_pin ? ' y ' : ''}{!yoFirmante.tiene_pin ? 'defina su PIN' : ''} en <Link href="/pedidos/cotizaciones/firmantes">Firmantes</Link>.</p>
                 ) : yoFirmante.pin_seis === false ? (
@@ -711,7 +714,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
               </section>
             ) : (
               <section className="tarjeta acciones-cot">
-                <h2>Falta la firma de Reynales</h2>
+                <h2>Falta la firma de <NombreEmpresa /></h2>
                 <p className="ayuda">La proforma no está toda a precio de lista: la firma el titular o el suplente con su PIN, desde esta ficha.</p>
               </section>
             )

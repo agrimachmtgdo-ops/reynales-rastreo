@@ -18,6 +18,7 @@ import EstadoServicio from '@/componentes/EstadoServicio';
 import { cargarEventos } from '../eventos/datos';
 import { detalleEvento, liquidacion, NOMBRE_ESTADO_EVENTO, NOMBRE_EVENTO, rangoMes } from '@/lib/liquidacion';
 import { formatoPuntaje, leerFiltrosEvaluacion, parametrosEvaluacion, pctEntero, textoIndicador, variacion } from '../filtros';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 export const dynamic = 'force-dynamic';
 
@@ -106,7 +107,7 @@ export default async function FichaTransportista({ params, searchParams }: {
             <p className="ayuda" style={{ margin: '4px 0 0' }}>
               Tramo {tramo} · {fila?.viajes ?? 0} viajes del {formatoFecha(f.desde)} al {formatoFecha(f.hasta)}
               {interno && fila?.puesto ? ` · puesto ${fila.puesto} de ${conEstado} con estado` : ''}
-              {paraTransportista ? ' · Industrias Reynales · versión para el transportista' : ''}
+              {paraTransportista ? <> · <NombreEmpresa /> · versión para el transportista</> : ''}
             </p>
           </div>
           <div className="acciones-reporte no-imprimir">

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { activoDe, barraPara, esNuevo, gruposPara, plegadosPorDefecto, type Enlace, type Grupo, type NombreIcono } from '@/lib/menu';
 import type { Permisos } from '@/lib/perfiles';
 import { BotonBuscar } from '@/componentes/BuscadorPantallas';
+import { LogoEmpresa } from '@/componentes/EmpresaContexto';
 
 /** Íconos de trazo (24×24), decorativos: el texto del enlace ya dice a dónde va. */
 const ICONOS: Record<NombreIcono, React.ReactNode> = {
@@ -36,6 +37,7 @@ const ICONOS: Record<NombreIcono, React.ReactNode> = {
   estiba: <><path d="M3 20h18" /><path d="M5 20v-5h6v5M13 20v-5h6v5M9 15v-5h6v5" /><path d="M10 10V7l2-2 2 2v3" /></>,
   cuentas: <><path d="M3 10l9-6 9 6" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" /></>,
   ajustes: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>,
+  empresa: <><path d="M3 21h18M5 21V8l7-4 7 4v13" /><path d="M9 21v-5h6v5M9 11h.01M12 11h.01M15 11h.01" /></>,
   usuarios: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.9 2.6 2.7 3 5.2" /></>,
 };
 
@@ -136,8 +138,7 @@ export function EncabezadoMovil({ permisos, iniciales }: { permisos: Permisos; i
   const titulo = enlaces.find((e) => e.href === activo)?.texto ?? '';
   return (
     <header className="encabezado-movil">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo.png" alt="Industrias Reynales" />
+      <LogoEmpresa />
       {titulo && <span className="titulo-movil">{titulo}</span>}
       <button type="button" className="avatar boton-cuenta" aria-label="Cuenta y más opciones" onClick={() => window.dispatchEvent(new Event(ABRIR_CUENTA))}>
         {iniciales}

@@ -6,6 +6,7 @@ import { libroXlsx, type Hoja } from '@/lib/xlsx';
 import { cargarCostos } from '@/lib/costosServidor';
 import { hojaCamiones } from '@/lib/costosExcel';
 import { resumirCostos } from '@/lib/costos';
+import { empresaPublica } from '@/lib/empresa';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
   const mes = leerMes(url.searchParams.get('mes'));
   const d = await cargarDatosMes(mes);
   if (d.error && d.filas.length === 0 && d.envios.length === 0) return new Response(`No se pudo exportar: ${d.error}`, { status: 500 });
-  const titulo = [`Industrias Reynales · Reporte de ${d.actual.nombre}`, `Del ${formatoFecha(d.actual.desde)} al ${formatoFecha(d.actual.hasta)} · generado el ${formatoFecha(hoyBolivia())}${d.esComercial ? ' · solo sus clientes' : ''}`];
+  const titulo = [`${(await empresaPublica()).nombre_corto} · Reporte de ${d.actual.nombre}`, `Del ${formatoFecha(d.actual.desde)} al ${formatoFecha(d.actual.hasta)} · generado el ${formatoFecha(hoyBolivia())}${d.esComercial ? ' · solo sus clientes' : ''}`];
 
   const hojas: Hoja[] = [
     {

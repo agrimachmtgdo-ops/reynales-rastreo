@@ -1,8 +1,6 @@
 // Pruebas del análisis: node --experimental-strip-types supabase/functions/mercado-analisis/analisis.test.ts
 import { strict as assert } from 'node:assert';
-import { cifrasCitadas, COMPARACIONES_POR_DIA, costoEstimado, ESQUEMA, ESQUEMA_PRODUCTOS, fechaValida, mensajeProductos, mensajeUsuario,
-  MODELO, MODELOS_COMPARACION, PRECIOS_USD_MTOK, revisarAnalisis, revisarProductos, SISTEMA, SISTEMA_PRODUCTOS, sumarCostos, tokensDe,
-  VERSION_ANALISIS } from './analisis.ts';
+import { cifrasCitadas, COMPARACIONES_POR_DIA, costoEstimado, ESQUEMA, ESQUEMA_PRODUCTOS, fechaValida, mensajeProductos, mensajeUsuario, MODELO, MODELOS_COMPARACION, PRECIOS_USD_MTOK, revisarAnalisis, revisarProductos, SISTEMA, SISTEMA_PRODUCTOS, sumarCostos, tokensDe, VERSION_ANALISIS, MARCA_EMPRESA, sistemaPara } from './analisis.ts';
 
 const resumen = {
   hasta: '2026-11-28', ventana_desde: '2026-11-02', version: 2,
@@ -242,5 +240,16 @@ assert.ok(COMPARACIONES_POR_DIA >= 1 && COMPARACIONES_POR_DIA <= 3, 'límite dia
 
 assert.ok(fechaValida('2026-11-28'));
 assert.ok(!fechaValida('2026-02-30') && !fechaValida('28/11/2026') && !fechaValida(20261128) && !fechaValida("2026-11-28' or 1=1"));
+
+// Fase 0 B: el nombre de la empresa sale de la tabla empresa, no está fijo en las instrucciones.
+for (const inst of [SISTEMA, SISTEMA_PRODUCTOS]) {
+  assert.ok(!inst.includes('Reynales'), 'las instrucciones no traen el nombre fijo');
+  assert.ok(inst.includes(MARCA_EMPRESA));
+  const con = sistemaPara('Industrias Reynales', inst);
+  assert.ok(con.includes('(Industrias Reynales y relacionadas)') && !con.includes(MARCA_EMPRESA), 'pone el nombre de la base');
+  const sin = sistemaPara('  ', inst);
+  assert.ok(sin.includes('(la empresa y relacionadas)') && !sistemaPara(null, inst).includes(MARCA_EMPRESA), 'sin nombre: «la empresa»');
+}
+assert.equal(sistemaPara('X'), sistemaPara('X', SISTEMA));
 
 console.log('✔ análisis de mercado: todas las pruebas pasaron');

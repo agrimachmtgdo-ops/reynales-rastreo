@@ -24,7 +24,7 @@ export async function GET(req: Request) {
   const l = data as ListaCompradores;
   if (!l?.hay_datos) return new Response('Todavía no hay datos de la SUNAT.', { status: 404 });
   const encabezado = ['RUC', 'Comprador', 'Relación', 'Cliente registrado', 'Toneladas del periodo', 'Compra por mes (t)', 'Últimos 30 días (t)', '30 días anteriores (t)',
-    'Tendencia %', 'FOB (USD/t)', 'CIF (USD/t)', 'Precio en frontera', 'Marcas (t)', 'Con marca Reynales (t)', 'Aduanas', 'Primera', 'Última', 'Oportunidad'];
+    'Tendencia %', 'FOB (USD/t)', 'CIF (USD/t)', 'Precio en frontera', 'Marcas (t)', 'Con marca propia (t)', 'Aduanas', 'Primera', 'Última', 'Oportunidad'];
   const filas = (l.compradores ?? []).map((c) => [
     c.ruc, nombreEmpresa(c.importador), textoRelacion(c.relacion), c.cliente ?? '', num(c.toneladas), num(c.compra_mes), num(c.t_30), num(c.t_30_previos),
     num(c.tendencia_pct), num(c.fob_t), num(c.cif_t), c.comparable ? 'Sí' : 'No',

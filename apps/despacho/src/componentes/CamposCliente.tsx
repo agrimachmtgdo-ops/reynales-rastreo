@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Req } from './Obligatorio';
 import CampoTelefono, { separarTelefono } from './CampoTelefono';
 import SelectorPais from './SelectorPais';
-import { documentoTributario, ejemploDocumento, prefijoTelefonoPais } from '@/lib/paises';
+import { direccionConCiudad } from '@/lib/cotizaciones';
+import { documentoTributario, ejemploDocumento, nombrePais, prefijoTelefonoPais } from '@/lib/paises';
 
 type Fila = Record<string, unknown> & { id: string };
 const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : String(f[k]));
@@ -14,13 +15,15 @@ const v = (f: Fila | undefined, k: string) => (f?.[k] == null ? undefined : Stri
  */
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
-export default function CamposCliente({ f, conVentana, conDias = false, conDireccion = false, comerciales }: {
+export default function CamposCliente({ f, conVentana, conDias = false, conDireccion = false, conCiudad = false, comerciales }: {
   f?: Fila;
   conVentana: boolean;
   /** La base ya tiene los días de recepción del cliente (Nuevo pedido · paso 3). */
   conDias?: boolean;
   /** La base ya tiene la dirección del cliente (V1b): sale en la proforma y el contrato. */
   conDireccion?: boolean;
+  /** La base ya tiene la ciudad del cliente (ficha con ciudad, 2026-12-12): sale junto a la dirección. */
+  conCiudad?: boolean;
   /** Lista de comerciales; solo el administrador la recibe (y solo él asigna el responsable). */
   comerciales?: { id: string; nombre: string }[];
 }) {
@@ -31,6 +34,8 @@ export default function CamposCliente({ f, conVentana, conDias = false, conDirec
   const hastaInicial = v(f, 'ventana_hasta')?.slice(0, 5) ?? '';
 
   const [pais, setPais] = useState(paisInicial);
+  const [direccion, setDireccion] = useState(v(f, 'direccion') ?? '');
+  const [ciudad, setCiudad] = useState(v(f, 'ciudad') ?? '');
   const [prefijo, setPrefijo] = useState(inicial.prefijo);
   const [conHorario, setConHorario] = useState(Boolean(desdeInicial));
   const [desde, setDesde] = useState(desdeInicial);
@@ -43,11 +48,12 @@ export default function CamposCliente({ f, conVentana, conDias = false, conDirec
     if (!formulario) return;
     const limpiar = () => {
       setPais(paisInicial); setPrefijo(inicial.prefijo);
+      setDireccion(v(f, 'direccion') ?? ''); setCiudad(v(f, 'ciudad') ?? '');
       setConHorario(Boolean(desdeInicial)); setDesde(desdeInicial); setHasta(hastaInicial);
     };
     formulario.addEventListener('reset', limpiar);
     return () => formulario.removeEventListener('reset', limpiar);
-  }, [paisInicial, inicial.prefijo, desdeInicial, hastaInicial]);
+  }, [paisInicial, inicial.prefijo, desdeInicial, hastaInicial, f]);
 
   function cambiarPais(p: string) {
     setPais(p);
@@ -65,16 +71,30 @@ export default function CamposCliente({ f, conVentana, conDias = false, conDirec
           <label className="campo-ancho"><span className="etiqueta-campo">Razón social <Req /></span>
             <input name="razon_social" required placeholder="Ej. Molinos del Sur S.A.C." defaultValue={v(f, 'razon_social')} />
           </label>
-          <label><span className="etiqueta-campo">{documentoTributario(pais)}</span>
-            <input name="nit_ruc" autoComplete="off" placeholder={ejemploDocumento(pais)} defaultValue={v(f, 'nit_ruc')} />
-          </label>
           <label><span className="etiqueta-campo">País</span>
             <SelectorPais valor={pais} alCambiar={cambiarPais} />
           </label>
+          {conCiudad && (
+            <label><span className="etiqueta-campo">Ciudad</span>
+              <input name="ciudad" maxLength={80} autoComplete="off" placeholder="Ej. Pereira, Risaralda" value={ciudad} onChange={(e) => setCiudad(e.target.value)} aria-describedby={`ayuda-ciudad${sufijo}`} />
+              <span className="ayuda-campo" id={`ayuda-ciudad${sufijo}`}>La proforma y el contrato la piden: sale junto a la dirección del comprador.</span>
+            </label>
+          )}
+          <label><span className="etiqueta-campo">{documentoTributario(pais)}</span>
+            <input name="nit_ruc" autoComplete="off" placeholder={ejemploDocumento(pais)} defaultValue={v(f, 'nit_ruc')} />
+          </label>
           {conDireccion && (
             <label className="campo-ancho"><span className="etiqueta-campo">Dirección</span>
-              <input name="direccion" maxLength={200} placeholder="Ej. Jr. Independencia 214, Desaguadero, Puno" defaultValue={v(f, 'direccion')} />
+              <input name="direccion" maxLength={200} placeholder={conCiudad ? 'Ej. Jr. Independencia 214, bodega 3' : 'Ej. Jr. Independencia 214, Desaguadero, Puno'}
+                value={direccion} onChange={(e) => setDireccion(e.target.value)} />
+              {conCiudad && <span className="ayuda-campo">Calle, número y bodega. La ciudad y el país van en sus propios campos.</span>}
             </label>
+          )}
+          {conCiudad && (direccion.trim() || ciudad.trim()) && (
+            <p className="campo-ancho asi-sale-direccion" aria-live="polite">
+              <span>Así sale en la proforma</span>
+              {[direccionConCiudad(direccion, ciudad), nombrePais(pais)].filter(Boolean).join(', ')}
+            </p>
           )}
         </div>
       </fieldset>

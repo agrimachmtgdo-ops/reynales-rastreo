@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useConfirmar } from './Confirmar';
 import { enlaceWhatsApp, formatoHora, haceCuanto } from '@/lib/tipos';
+import { useEmpresa } from '@/componentes/EmpresaContexto';
 
 interface Props {
   codigoMision: string;
@@ -23,6 +24,7 @@ interface Props {
 export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCliente, vigente, generar, anular, generarPin }: Props) {
   const [token, setToken] = useState<string | null>(vigente?.token ?? null);
   const [creado, setCreado] = useState<string | null>(vigente?.creado_en ?? null);
+  const empresa = useEmpresa();
   const [origen, setOrigen] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -38,7 +40,7 @@ export default function EnlaceCliente({ codigoMision, nombreCliente, whatsappCli
   const url = token && origen ? `${origen}/seguimiento/${token}` : '';
   const mensaje = url
     ? [
-        `Estimado cliente${nombreCliente ? ` (${nombreCliente})` : ''}, le saluda Industrias Reynales.`,
+        `Estimado cliente${nombreCliente ? ` (${nombreCliente})` : ''}, le saluda ${empresa.nombre_corto}.`,
         `Puede seguir el avance de su carga, misión ${codigoMision}, en este enlace:`,
         url,
         'La ubicación es aproximada y se muestra con 15 minutos de retraso. El enlace deja de funcionar 48 horas después de la entrega.',

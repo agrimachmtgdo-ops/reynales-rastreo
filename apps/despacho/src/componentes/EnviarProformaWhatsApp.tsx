@@ -2,6 +2,7 @@
 import FormularioAccion from './FormularioAccion';
 import type { ResultadoFormulario as Resultado } from './errorCampo';
 import { ListaContactosWa, useElegido, type ContactoDestino } from './destinatarioWa';
+import { NombreEmpresa } from '@/componentes/EmpresaContexto';
 
 export type ContactoWhatsApp = ContactoDestino;
 
@@ -54,7 +55,7 @@ export default function EnviarProformaWhatsApp({ accion, contactos, cliente, cod
           <div className="fondo-chat-wa">
             <div className="burbuja-wa">
               <div className="adjunto-wa"><b>PDF</b><span>{archivo} · {hojas} {hojas === 1 ? 'página' : 'páginas'}</span></div>
-              <p>Estimado(a) {c.nombre}:<br />Le enviamos la proforma N.º {codigo} de Industrias Reynales por {resumen}.</p>
+              <p>Estimado(a) {c.nombre}:<br />Le enviamos la proforma N.º {codigo} de <NombreEmpresa /> por {resumen}.</p>
               {entrega && <p className="detalle-wa">{entrega}</p>}
               <p>Si está de acuerdo, pulse «Acepto la proforma». Si tiene dudas, pulse «Tengo una consulta».</p>
             </div>

@@ -7,7 +7,9 @@ const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
 
 test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 29);
+  assert.equal(hrefs('administrador').length, 30); // + Datos de la empresa (Fase 0 B)
+  assert.ok(hrefs('administrador').includes('/empresa'));
+  assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
   assert.equal(hrefs('gerencia').length, 27);
   assert.equal(hrefs('logistica').length, 12);
   assert.equal(hrefs('comercial').length, 14);
@@ -93,7 +95,8 @@ test('buscador: sin acentos, por nombre, palabra o grupo', () => {
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 29);
+  assert.equal(b('').length, 30);
+  assert.equal(b('empresa')[0], '/empresa');
   // Tesorería no encuentra lo que no ve.
   assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
 });
@@ -109,7 +112,7 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   // Todo prendido: igual que hoy.
   assert.deepEqual(sin(), hrefs('administrador'));
   const sinWa = sin('whatsapp', 'inteligencia_mercado');
-  assert.equal(sinWa.length, 27);
+  assert.equal(sinWa.length, 28); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
   assert.ok(!sinWa.includes('/comercial/whatsapp') && !sinWa.includes('/comercial/compradores'));
   assert.ok(sinWa.includes('/pedidos') && sinWa.includes('/comercial/prospectos'));
   const sinPlanta = sin('planta');
@@ -131,4 +134,13 @@ test('lista de módulos apagados desde configuracion_modulos', () => {
   assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: false }, { modulo: 'otro', activo: false }, { modulo: 'planta', activo: null }]), ['whatsapp']);
   assert.equal(moduloActivo(permisosDe(['administrador'], ['alarmas']), 'alarmas'), false);
   assert.equal(moduloActivo(permisosDe(['administrador']), 'alarmas'), true);
+});
+
+test('dinero de la estiba: solo gerencia y el administrador (logística y almacén ven sacos, no montos)', () => {
+  assert.equal(de('administrador').manejaDineroEstiba, true);
+  assert.equal(de('gerencia').manejaDineroEstiba, true);
+  assert.equal(de('logistica').manejaDineroEstiba, false);
+  assert.equal(de('almacen').manejaDineroEstiba, false);
+  assert.equal(de('comercial').manejaDineroEstiba, false);
+  assert.equal(de('logistica').veCostos, true, 'el costo del flete no cambia');
 });

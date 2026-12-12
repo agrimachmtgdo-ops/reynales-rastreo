@@ -2,7 +2,7 @@ import 'server-only';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { opcionesPedido } from '@/lib/pedidosServidor';
 import type { ContactoCotizable, PrecioReferencia, ProductoCotizable } from '@/componentes/FormularioCotizacion';
-import { hoyLaPaz } from '@/lib/cotizaciones';
+import { direccionConCiudad, hoyLaPaz } from '@/lib/cotizaciones';
 
 type ClienteServidor = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -35,7 +35,8 @@ export async function opcionesCotizacion() {
       supabase.rpc('config_comercial', { p_clave: 'recargo_recojo' }),
       supabase.rpc('siguiente_numero_proforma'),
       supabase.from('feriados').select('fecha').gte('fecha', new Date(Date.now() - 86400000).toISOString().slice(0, 10)),
-      supabase.from('clientes').select('id, contacto, direccion'),
+      // Ficha con ciudad: «*» trae la ciudad si la base ya tiene la columna (sin ella, la consulta no falla).
+      supabase.from('clientes').select('*'),
       supabase.from('ubicaciones').select('id, tipo, ciudad').eq('activo', true),
       // F8 · Contactos de cada cliente (para elegirlos de la lista) y quién puede aprobar.
       supabase.from('clientes_contactos').select('id, cliente_id, nombre, cargo, puede_aprobar').order('principal', { ascending: false }).order('nombre'),
@@ -44,7 +45,7 @@ export async function opcionesCotizacion() {
       supabase.auth.getClaims(),
     ]);
   const contacto = new Map(((contactos ?? []) as { id: string; contacto: string | null }[]).map((c) => [c.id, c.contacto]));
-  const direccion = new Map(((contactos ?? []) as { id: string; direccion: string | null }[]).map((c) => [c.id, c.direccion]));
+  const direccion = new Map(((contactos ?? []) as { id: string; direccion: string | null; ciudad?: string | null }[]).map((c) => [c.id, direccionConCiudad(c.direccion, c.ciudad)]));
   const tipoDe = new Map(((tipos ?? []) as { id: string; tipo: string }[]).map((u) => [u.id, u.tipo]));
   const ficha = new Map(((fichas ?? []) as { producto_id: string; version: string }[]).map((f) => [f.producto_id, f.version]));
   const productos: ProductoCotizable[] = ((prods ?? []) as Omit<ProductoCotizable, 'ficha'>[]).map((p) => ({ ...p, ficha: ficha.get(p.id) ?? null }));

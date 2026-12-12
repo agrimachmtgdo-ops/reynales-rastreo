@@ -44,8 +44,8 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   const vista = vistaValida(sp.vista);
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
-  if (!permisos.registraCarga && !permisos.veCostos) notFound();
-  const ve = permisos.veCostos;
+  if (!permisos.registraCarga && !permisos.manejaDineroEstiba) notFound();
+  const ve = permisos.manejaDineroEstiba;
   const edita = permisos.registraCarga;
   const [{ data: liqData, error }, { data: cuadData }, { data: tarData }, { data: trabData }, { data: vigData }, { data: pagoData }] = await Promise.all([
     supabase.rpc('liquidacion_estiba', { p_semana: semana }),
@@ -82,7 +82,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
   const r = resumenSemana(filas, sinCuadrilla, tarifas);
   const sinTarifa = filas.some((f) => f.sin_tarifa && estadoDe(f) === 'abierta');
   const cambiosDespues = filas.filter((f) => Number(f.cambios_despues ?? 0) !== 0);
-  const porCerrar = externas.filter((f) => estadoDe(f) === 'abierta' && terminada && !motivoNoCierra(f, terminada, sinCuadrilla.length));
+  const porCerrar = externas.filter((f) => estadoDe(f) === 'abierta' && terminada && !motivoNoCierra(f, terminada));
   const signo = (n: number) => `${n > 0 ? '+' : '−'} ${bs(Math.abs(n))}`;
   const url = (v: Vista, s = semana) => `/almacen/estiba?semana=${s}${v === 'semana' ? '' : `&vista=${v}`}`;
 
@@ -107,7 +107,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
     if (!ve) return null;
     if (estado === 'abierta') {
       if (!terminada) return null;
-      const noCierra = motivoNoCierra(f, terminada, sinCuadrilla.length);
+      const noCierra = motivoNoCierra(f, terminada);
       return noCierra ? <small className="motivo-paso">{noCierra}</small> : (
         <FormularioAccion accion={cerrarEstiba.bind(null, semana, f.cuadrilla_id)} boton="Cerrar semana" claseBoton="boton"
           confirmar={`¿Cerrar la semana de ${f.nombre} por ${bs(f.total)}? El detalle por camión queda congelado; los cambios posteriores pasan a la semana siguiente.`}><></></FormularioAccion>
@@ -299,7 +299,7 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
           <nav className="migas-ficha" aria-label="Ruta"><Link href="/almacen">Almacén</Link><span aria-hidden="true">›</span><span>Estiba</span></nav>
           <h1>Estiba</h1>
           <p>Lo que se paga a las cuadrillas por cargar camiones, semana por semana.
-            {!ve && ' Los montos los ven administración, gerencia y logística.'}</p>
+            {!ve && ' Los montos los ven gerencia y el administrador.'}</p>
         </div>
         <div className="acciones-estiba no-imprimir">
           {vista === 'semana' && (
@@ -536,9 +536,14 @@ export default async function PaginaEstiba({ searchParams }: { searchParams: Pro
                         <label>Nombre <Req /><input name="nombre" required maxLength={80} defaultValue={q.nombre} /></label>
                         <label>Jefe <Req /><input name="jefe" required maxLength={80} defaultValue={q.jefe} /></label>
                         <label>Teléfono <input name="telefono" inputMode="tel" maxLength={20} defaultValue={q.telefono ?? ''} /></label>
-                        <label>Tipo <select name="tipo" defaultValue={q.tipo}>
-                          <option value="externa">Externa (cobra por saco)</option><option value="planta">Planta (personal propio, no cobra)</option>
-                        </select></label>
+                        {ve ? (
+                          <label>Tipo <select name="tipo" defaultValue={q.tipo}>
+                            <option value="externa">Externa (cobra por saco)</option><option value="planta">Planta (personal propio, no cobra)</option>
+                          </select><span className="ayuda-campo">Rige desde hoy: lo cargado antes conserva el tipo que tenía.</span></label>
+                        ) : (
+                          <p className="detalle">Tipo: {TEXTO_TIPO[q.tipo]}. Solo gerencia o el administrador lo cambian, porque cambia lo que se paga.
+                            <input type="hidden" name="tipo" value={q.tipo} /></p>
+                        )}
                         <label className="casilla casilla-secundaria"><input type="checkbox" name="activa" defaultChecked={q.activa} />
                           <span>Activa<span className="ayuda-campo">Una cuadrilla inactiva no aparece al cerrar la carga.</span></span></label>
                       </FormularioAccion>

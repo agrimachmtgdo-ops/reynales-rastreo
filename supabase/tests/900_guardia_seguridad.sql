@@ -61,7 +61,9 @@ begin
     ('C', 'public.verificar_contrato(text)',
       'Verificación pública del contrato por el código del QR (pública por diseño; solo devuelve datos de constancia).'),
     ('C', 'public.enlace_app_chofer()',
-      'Enlace de instalación de la app del chofer (público por diseño; no devuelve datos de nadie).');
+      'Enlace de instalación de la app del chofer (público por diseño; no devuelve datos de nadie).'),
+    ('C', 'public.empresa_publica()',
+      'Fase 0 B · nombre corto, razón social y logo de la empresa para el login y las páginas públicas (sin datos de nadie).');
     -- D. SECURITY INVOKER volátiles ejecutables por anon: ninguna hoy.
     -- E. Políticas sin condición para anon, authenticated o todos: ninguna hoy.
 

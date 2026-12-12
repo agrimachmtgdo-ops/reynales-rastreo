@@ -39,6 +39,7 @@ import MapaMision from '@/componentes/MapaMision';
 import { KM_FUERA_DE_RUTA, type RutaMision, type TramoRecorrido } from '@/lib/mapa-google';
 import RefrescoEnVivo from '@/componentes/RefrescoEnVivo';
 import BotonImprimir from '@/componentes/BotonImprimir';
+import { empresaPublica } from '@/lib/empresa';
 import BarraEtapas from '@/componentes/BarraEtapas';
 import EnlaceCliente from '@/componentes/EnlaceCliente';
 import SubirDocumento from '@/componentes/SubirDocumento';
@@ -568,12 +569,13 @@ export default async function PaginaDetalleMision({ params, searchParams }: {
     documento: { tipo: string; etiqueta: string | null; numero: string | null };
   }[];
   const idsPersonal = [...new Set(accesos.filter((a) => !a.operador && a.usuario_id).map((a) => a.usuario_id!))];
-  // Solo el administrador ve los nombres del personal; los demás ven «Personal de Reynales».
+  // Solo el administrador ve los nombres del personal; los demás ven «Personal de <empresa>».
   const { data: personalData } = idsPersonal.length
     ? await supabase.from('usuarios').select('id, nombre').in('id', idsPersonal)
     : { data: [] };
+  const personalGenerico = `Personal de ${(await empresaPublica()).nombre_corto}`;
   const nombrePersonal = (uid: string | null) =>
-    ((personalData ?? []) as { id: string; nombre: string | null }[]).find((u) => u.id === uid)?.nombre || 'Personal de Reynales';
+    ((personalData ?? []) as { id: string; nombre: string | null }[]).find((u) => u.id === uid)?.nombre || personalGenerico;
 
   const tnFabrica = asignaciones
     .filter((a) => (a.tramo ?? 1) === 1 && a.etapa !== 'cancelado')

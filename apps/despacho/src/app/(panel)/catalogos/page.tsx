@@ -160,6 +160,8 @@ export default async function PaginaCatalogos({
   // Días de recepción (Nuevo pedido · paso 3); no se muestran si falta la migración.
   const conDias = pestana === 'clientes' && !(await supabase.from('clientes').select('dias_recepcion').limit(1)).error;
   const conDireccion = pestana === 'clientes' && !(await supabase.from('clientes').select('direccion').limit(1)).error;
+  // Ficha con ciudad (2026-12-12): el campo no se muestra si falta la migración.
+  const conCiudad = conDireccion && !(await supabase.from('clientes').select('ciudad').limit(1)).error;
   const hora = (f: Fila, k: string) => v(f, k)?.slice(0, 5);
   const comerciales = (comercialesData ?? []) as { id: string; nombre: string }[];
   const nombreComercial = (id: unknown) => comerciales.find((c) => c.id === id)?.nombre ?? '';
@@ -327,7 +329,7 @@ export default async function PaginaCatalogos({
 
   // ---- Campos de cada formulario (sirven para agregar y para editar) ----
   const campos: Record<Pestana, (f?: Fila) => React.ReactNode> = {
-    clientes: (f) => <CamposCliente f={f} conVentana={conVentana} conDias={conDias} conDireccion={conDireccion} comerciales={esAdmin ? comerciales : undefined} />,
+    clientes: (f) => <CamposCliente f={f} conVentana={conVentana} conDias={conDias} conDireccion={conDireccion} conCiudad={conCiudad} comerciales={esAdmin ? comerciales : undefined} />,
     transportistas: (f) => <CamposTransportista f={f} />,
     conductores: (f) => <CamposChofer f={f} transportistas={transportistas} />,
     vehiculos: (f) => <CamposVehiculo f={f} transportistas={transportistas} />,
@@ -367,7 +369,7 @@ export default async function PaginaCatalogos({
   // ---- Resumen lateral de cada formulario (se lee de los campos mientras se escribe) ----
   const RESUMEN: Partial<Record<Pestana, ConfigResumen>> = {
     clientes: {
-      nombre: 'razon_social', sinNombre: 'Nuevo cliente', sub: ['pais', 'nit_ruc'],
+      nombre: 'razon_social', sinNombre: 'Nuevo cliente', sub: conCiudad ? ['ciudad', 'pais', 'nit_ruc'] : ['pais', 'nit_ruc'],
       filas: [
         { etiqueta: 'Contacto', campo: 'contacto' },
         { etiqueta: 'WhatsApp', campo: 'whatsapp', telefono: true, resaltar: true, vacio: 'Sin WhatsApp' },
@@ -377,6 +379,9 @@ export default async function PaginaCatalogos({
       control: [
         { texto: 'Razón social', campos: ['razon_social'] },
         { texto: 'NIT / RUC', campos: ['nit_ruc'], opcional: true },
+        // La proforma y el contrato piden dirección y ciudad del comprador.
+        ...(conDireccion ? [{ texto: 'Dirección', campos: ['direccion'], opcional: true }] : []),
+        ...(conCiudad ? [{ texto: 'Ciudad (la pide la proforma)', campos: ['ciudad'], opcional: true }] : []),
         { texto: 'Persona de contacto y WhatsApp', campos: ['contacto', 'whatsapp'], opcional: true },
         ...(esAdmin ? [{ texto: 'Comercial responsable', campos: ['comercial_id'], opcional: true }] : []),
       ],

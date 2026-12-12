@@ -22,7 +22,7 @@ const uuid = (x: string | null) => (x && /^[0-9a-f-]{36}$/i.test(x) ? x : undefi
 export async function GET(peticion: Request) {
   const supabase = await crearClienteServidor();
   const { data: permisos } = await consultarPermisos(supabase);
-  if (!permisos.veCostos) return new Response('Sin permiso.', { status: 403 });
+  if (!permisos.manejaDineroEstiba) return new Response('Sin permiso.', { status: 403 });
   const url = new URL(peticion.url);
   const hoy = hoyBolivia();
   const mes = mesValido(url.searchParams.get('mes'), hoy);

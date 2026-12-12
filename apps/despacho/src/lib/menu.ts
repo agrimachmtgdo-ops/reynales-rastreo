@@ -9,7 +9,7 @@ export type NombreIcono =
   | 'tablero' | 'pendientes' | 'cotizaciones' | 'pedidos' | 'prospectos' | 'compradores' | 'whatsapp' | 'tareas' | 'precios'
   | 'programa' | 'misiones' | 'almacen' | 'estiba' | 'bloqueos'
   | 'recepciones' | 'produccion' | 'turnos' | 'lotes' | 'silos' | 'mantenimiento' | 'parte' | 'balance'
-  | 'cobranzas' | 'cuentas' | 'tipoCambio' | 'reportes' | 'catalogos' | 'ajustes' | 'usuarios';
+  | 'cobranzas' | 'cuentas' | 'tipoCambio' | 'reportes' | 'catalogos' | 'ajustes' | 'usuarios' | 'empresa';
 
 /** corto: nombre para la barra inferior del celular. nuevoHasta: muestra «nuevo» hasta esa fecha (AAAA-MM-DD). */
 export type Enlace = { href: string; texto: string; icono: NombreIcono; corto?: string; nuevoHasta?: string };
@@ -40,7 +40,7 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/programa', modulo: 'despacho', texto: 'Programa de envíos', corto: 'Programa', icono: 'programa', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'almacen') },
     { href: '/misiones', modulo: 'despacho', texto: 'Misiones', icono: 'misiones', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial') },
     { href: '/almacen', modulo: 'despacho', texto: 'Almacén', icono: 'almacen', ver: (p) => todo(p) || tiene(p, 'logistica', 'almacen', 'produccion') },
-    { href: '/almacen/estiba', modulo: 'despacho', texto: 'Estiba', icono: 'estiba', nuevoHasta: NUEVO, ver: (p) => p.registraCarga || p.veCostos },
+    { href: '/almacen/estiba', modulo: 'despacho', texto: 'Estiba', icono: 'estiba', nuevoHasta: NUEVO, ver: (p) => p.registraCarga || p.manejaDineroEstiba },
     { href: '/misiones/bloqueos', modulo: 'despacho', texto: 'Bloqueos de ruta', corto: 'Bloqueos', icono: 'bloqueos', ver: (p) => todo(p) || tiene(p, 'logistica') },
   ] },
   { titulo: 'Planta', enlaces: [
@@ -66,6 +66,8 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     // Los avisos de «Detenido» y «Sin contacto» los cambian administración y logística.
     { href: '/ajustes-tablero', texto: 'Ajustes del tablero', corto: 'Ajustes', icono: 'ajustes', nuevoHasta: NUEVO, ver: (p) => p.esAdmin || tiene(p, 'logistica') },
     { href: '/usuarios', texto: 'Usuarios', icono: 'usuarios', ver: (p) => p.esAdmin },
+    // Fase 0 B · nombre, logo y datos de la empresa dueña de esta base.
+    { href: '/empresa', texto: 'Datos de la empresa', corto: 'Empresa', icono: 'empresa', ver: (p) => p.esAdmin },
   ] },
 ];
 

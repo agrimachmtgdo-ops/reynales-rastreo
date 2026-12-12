@@ -13,6 +13,8 @@ PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 for f in migrations/*.sql; do
   # Fase 0 · D (recepción configurable): se aplica al final, después de su prueba «antes».
   [[ "$f" == *20271003000100_recepcion_configurable.sql ]] && continue
+  # Ciudad del cliente: se aplica al final, junto con sus pruebas (cambia cliente_faltantes_contrato de E5).
+  [[ "$f" == *20271004000100_cliente_ciudad.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -40,6 +42,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270822000100_aprobacion_otro_dia_constancia.sql ]] && continue
   [[ "$f" == *20270823000100_enlace_vence_despacho.sql ]] && continue
   [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
+  # Estiba · control y pagos (PR 1): se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270901000100_estiba_control.sql ]] && continue
   [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
   [[ "$f" == *20270826000100_saldo_vence.sql ]] && continue
   [[ "$f" == *20270827000100_documentos_modo.sql ]] && continue
@@ -229,6 +233,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270526000100_parada_inicio_libre.sql ]] && continue
   # Fase 0 · C · Base nueva: se aplica al final (reprograma las tareas de todas las migraciones anteriores).
   [[ "$f" == *20271002000100_base_nueva.sql ]] && continue
+  # Fase 0 B · Datos de la empresa: se aplica al final (lee el exportador y cambia funciones de migraciones posteriores).
+  [[ "$f" == *20271001000100_empresa.sql ]] && continue
   # Control de despacho E1 se aplica al final, junto con sus pruebas (sus disparadores cambian el alta de camiones).
   [[ "$f" == *20270703000100_control_despacho_e1.sql ]] && continue
   echo "→ $f"
@@ -1986,6 +1992,22 @@ echo "→ ida y vuelta de la reversión de F7"
 "${PSQL[@]}" -d "$DB" -f revertir/20270831000100_seguimiento_responsable.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.cotizacion_seguimiento_campos(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where column_name in ('seguimiento_responsable', 'seguimiento_canal')) and position('F7' in pg_get_functiondef('public.guardar_cotizacion(uuid,jsonb,jsonb,jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó F7"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270831000100_seguimiento_responsable.sql
+# Fase 0 B · Datos de la empresa: el aviso fuera de horario y la verificación de contratos dan lo mismo que antes;
+# probar, revertir (vuelve el texto de antes) y reaplicar.
+echo "→ Fase 0 B · Datos de la empresa"
+WA_ANTES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+"${PSQL[@]}" -d "$DB" -f migrations/20271001000100_empresa.sql
+WA_DESPUES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+[[ "$WA_ANTES" == "$WA_DESPUES" ]] || { echo "FALLÓ: el aviso fuera de horario o la verificación de contratos cambió en la base actual"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f tests/400_empresa.sql
+WA_DESPUES=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+[[ "$WA_ANTES" == "$WA_DESPUES" ]] || { echo "FALLÓ: la prueba 400 no dejó el aviso como estaba"; exit 1; }
+echo "→ ida y vuelta de la reversión de la Parte B"
+"${PSQL[@]}" -d "$DB" -f revertir/20271001000100_empresa.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.empresa') is null and to_regprocedure('public.empresa_publica()') is null and to_regprocedure('public.guardar_empresa(jsonb)') is null and position('empresa_' in pg_get_functiondef('public.verificar_contrato(text)'::regprocedure)) = 0 and position('empresa_' in pg_get_functiondef('public.wa_fuera_horario_texto(jsonb)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la Parte B"; exit 1; }
+WA_REVERTIDO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(public.wa_fuera_horario_texto(null)) || md5((select valor::text from public.configuracion where clave = 'whatsapp_fuera_horario')) || md5(coalesce((select string_agg(public.verificar_contrato(codigo)::text, '|' order by codigo) from public.contratos), ''))")
+[[ "$WA_ANTES" == "$WA_REVERTIDO" ]] || { echo "FALLÓ: la reversión no devolvió el aviso de antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271001000100_empresa.sql
 # Fase 0 · D · Recepción configurable por producto: escenario de soya con las funciones de hoy, aplicar,
 # comprobar que la soya da lo mismo, probar rubros, clases y báscula de plataforma, revertir (ida y vuelta) y reaplicar.
 echo "→ Fase 0 · D · recepción configurable por producto"
@@ -2056,6 +2078,24 @@ echo "→ base en uso (cron y vault simulados), base recién creada y preparar.s
 DB="$DB" bash tests/415_base_nueva.sh
 echo "→ ninguna migración nueva trae la dirección de la base actual"
 bash tests/419_guardia_direccion.sh
+# Estiba · control y pagos (PR 1): aplicar, probar, revertir (con datos) y reaplicar.
+echo "→ Estiba · control y pagos"
+"${PSQL[@]}" -d "$DB" -f migrations/20270901000100_estiba_control.sql
+"${PSQL[@]}" -d "$DB" -f tests/329_estiba_control.sql
+echo "→ ida y vuelta de la reversión de Estiba · control (se detiene si una cuadrilla cambió de tipo)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20270901000100_estiba_control.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cuadrillas_tipo_historial where anterior is not null" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270901000100_estiba_control.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.puede_dinero_estiba()') is null and to_regclass('public.cuadrillas_tipo_historial') is null and position('puede_ver_costos' in pg_get_functiondef('public.cerrar_estiba(date,uuid)'::regprocedure)) > 0 and position('puede_ver_costos' in pg_get_functiondef('public.registrar_pago_estiba(date,uuid,date,text,text,text,text,text,text)'::regprocedure)) > 0 and not exists (select 1 from public.alarma_tipos where tipo like 'estiba_sin%')" | grep -qx t || { echo "FALLÓ: la reversión no dejó la estiba como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270901000100_estiba_control.sql
+# Ficha del cliente con ciudad: aplicar, probar, revertir y reaplicar.
+echo "→ Ciudad del cliente"
+"${PSQL[@]}" -d "$DB" -f migrations/20271004000100_cliente_ciudad.sql
+"${PSQL[@]}" -d "$DB" -f tests/330_cliente_ciudad.sql
+echo "→ ida y vuelta de la reversión de la ciudad del cliente"
+"${PSQL[@]}" -d "$DB" -f revertir/20271004000100_cliente_ciudad.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'clientes' and column_name = 'ciudad') and position('después de una coma' in pg_get_functiondef('public.cliente_faltantes_contrato(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la ciudad del cliente"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271004000100_cliente_ciudad.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
