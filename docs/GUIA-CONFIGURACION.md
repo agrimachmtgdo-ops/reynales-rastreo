@@ -164,10 +164,18 @@ Costo: el mapa tiene 10.000 aperturas gratis al mes (mover o acercar no cuenta; 
 
 1. **Clave gratuita de OpenRouteService**: cree una cuenta en https://openrouteservice.org/dev/#/signup, entre a «Dashboard» y copie la clave (plan *Standard*, gratis).
 2. **Guardarla en Supabase**: Project Settings → **Edge Functions** → **Secrets** → *Add new secret*, nombre `ORS_API_KEY`, valor = la clave. La clave no se guarda en el repositorio ni en Netlify.
-3. **Instalar la función** `supabase/functions/calcular-ruta` (con la CLI: `supabase functions deploy calcular-ruta --no-verify-jwt`, o pidiéndoselo a Claude con el conector de Supabase). La función revisa ella misma que quien la llama sea administración o logística.
+3. **Instalar la función** `supabase/functions/calcular-ruta` (con la CLI: `supabase functions deploy calcular-ruta --no-verify-jwt`, o pidiéndoselo a Claude con el conector de Supabase). La función revisa ella misma que quien la llama sea administración o logística. Hay que subir **`index.ts` y `manejador.ts`** juntos (ver «Publicar funciones del servidor» más abajo).
 4. **Aplicar la migración** `supabase/migrations/20261229000100_rutas_referencia.sql` (reversión en `supabase/revertir/`).
 
 Antes de calcular, revise que existan en Catálogos → Ubicaciones los puntos del trayecto (por ejemplo **El Alto** y **Arica** si aún no están). Cada cálculo usa una consulta del cupo gratuito (unas 2.000 por día).
+
+### Publicar funciones del servidor: qué archivos subir
+
+Desde la Fase 0 · A (dic-2026), seis funciones tienen la lógica en un archivo aparte: `alarmas-push`, `calcular-ruta`, `retencion-fotos`, `whatsapp-enviar`, `whatsapp-media` y `whatsapp-webhook`. Al publicarlas hay que subir **`index.ts` y `manejador.ts`**; en `whatsapp-enviar`, además, **`plantillaProforma.ts`**. Si falta uno, la función no arranca.
+
+- **Con la CLI** (`supabase functions deploy <función>`): sube la carpeta completa; no hay que hacer nada más.
+- **Con el conector de Supabase** (pidiéndoselo a Claude): ahí se envía cada archivo por separado, así que hay que pedir que incluya **todos** esos archivos en la misma publicación, no solo `index.ts`.
+- No se suben `manejador.test.ts` ni la carpeta `supabase/functions/_pruebas/`: son solo pruebas.
 
 ## App del chofer: actualizaciones a distancia (desde la 0.2.0)
 

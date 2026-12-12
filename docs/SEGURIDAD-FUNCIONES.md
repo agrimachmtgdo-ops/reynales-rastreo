@@ -129,15 +129,26 @@ Corren en el CI en cada PR; si algo no cumple, el PR queda en rojo y el mensaje 
   prueba y en una base armada desde cero con los permisos que Supabase da por defecto (EXECUTE explícito a `anon` y
   `authenticated` en toda función nueva, como en producción). Reglas: RLS en toda tabla de `public`; `search_path` fijo en
   toda `SECURITY DEFINER`; ninguna `SECURITY DEFINER` ejecutable por `anon` fuera de la lista permitida (hoy 12, las de la
-  tabla 4 más `contrato_codigo_verificar` de E3); ninguna función que cambie datos ejecutable por `anon`; ninguna política
-  `using (true)` para `anon`. Para agregar una excepción: súmela a la lista del archivo **con su motivo**. Una excepción que
-  ya no hace falta también hace fallar la prueba.
-- **Secretos en el código** — `scripts/guardia-secretos.mjs` revisa todo lo que sigue git (claves de Supabase, Anthropic,
-  OpenAI, Google, GitHub, claves privadas, contraseñas en direcciones de base de datos y valores asignados a los secretos del
-  proyecto). La clave pública `sb_publishable_…` no es secreta y se acepta.
+  tabla 4 más `contrato_codigo_verificar` de E3); ninguna función que cambie datos ejecutable por `anon`; ninguna vista sin
+  `security_invoker`, vista materializada ni tabla foránea de `public` legible por `anon` o `authenticated`; ninguna política
+  `using (true)` / `with check (true)` en `public` ni en `storage` para `anon`, `authenticated` o todos. «Sin sesión» no es
+  solo `anon`: `supabase/config.toml` permite sesiones anónimas, así que `authenticated` lo obtiene cualquiera sin cuenta.
+  Para agregar una excepción: súmela a la lista del archivo **con su motivo**. Una excepción que ya no hace falta también
+  hace fallar la prueba.
+- **Secretos en el código** — `scripts/guardia-secretos.mjs` revisa todo lo que sigue git (claves de Supabase, incluidos
+  los tokens personales `sbp_…`, Anthropic, OpenAI, Google, GitHub, Meta `EAA…`, 360dialog en la cabecera `D360-API-KEY`,
+  OpenRouteService, claves privadas, contraseñas en direcciones de base de datos o asignadas a `SUPABASE_DB_PASSWORD`, y
+  valores asignados a los secretos del proyecto, también en JSON o en minúscula). Dice cuántos archivos revisó y falla si
+  no revisó ninguno. La clave pública `sb_publishable_…` no es secreta y se acepta.
 - **Funciones del servidor** — cada función tiene su lógica en `manejador.ts` (sin Deno ni npm) y su prueba en
   `manejador.test.ts`, que comprueba el control de acceso: sin la clave de tarea o la sesión que corresponde, responde
   401/403 sin leer la base ni llamar a servicios externos.
+- **Al publicar** `alarmas-push`, `calcular-ruta`, `retencion-fotos`, `whatsapp-enviar`, `whatsapp-media` o
+  `whatsapp-webhook` hay que subir **`index.ts` y `manejador.ts`** (y en `whatsapp-enviar`, también
+  **`plantillaProforma.ts`**): `index.ts` solo tiene 3 líneas e importa `manejador.ts`; sin él la función no arranca. Vale
+  igual con la CLI (`supabase functions deploy <función>` sube la carpeta completa) que con el **conector de Supabase**
+  (Claude): ahí cada archivo se envía por separado, así que hay que incluir los dos (o los tres) en la misma publicación.
+  `manejador.test.ts` y la carpeta `supabase/functions/_pruebas/` no se suben (son solo pruebas).
 
 ### Quién puede llamar a cada función del servidor (en producción todas tienen `verify_jwt = false`: cada una revisa quién llama)
 | Función | Acepta | Sin sesión ni clave |

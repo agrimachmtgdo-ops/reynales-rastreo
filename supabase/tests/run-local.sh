@@ -1994,10 +1994,23 @@ for caso in \
   "C|create function public.guardia_abierta() returns int language sql security definer set search_path = public as 'select 1'; grant execute on function public.guardia_abierta() to anon;" \
   "D|create function public.guardia_volatil() returns void language sql as 'select'; grant execute on function public.guardia_volatil() to anon;" \
   "E|create policy guardia_todo on public.misiones for select to anon using (true);" \
+  "E|create policy guardia_todo_sesion on public.misiones for select to authenticated using (true);" \
+  "E|create policy guardia_fotos on storage.objects for insert to authenticated with check (true);" \
+  "A|create view public.guardia_vista as select 1 as x;" \
+  "A|create materialized view public.guardia_materializada as select 1 as x;" \
+  "A|create foreign data wrapper guardia_fdw; create server guardia_srv foreign data wrapper guardia_fdw; create foreign table public.guardia_foranea (x int) server guardia_srv;" \
   "C|revoke execute on function public.enlace_app_chofer() from public, anon;"; do
   regla=${caso%%|*}
   salida=$( { echo "begin;"; echo "${caso#*|}"; echo "\\i tests/900_guardia_seguridad.sql"; echo "rollback;"; } | "${PSQL[@]}" -d "$DB_SUPABASE" 2>&1 ) && { echo "FALLÓ: la guardia no detectó el caso $regla"; exit 1; }
   grep -q -- "- $regla ·" <<< "$salida" || { echo "FALLÓ: el caso $regla no dio el mensaje esperado:"; echo "$salida"; exit 1; }
+done
+echo "→ la guardia acepta lo que sí es seguro (cada caso debe pasar; se deshace)"
+for caso in \
+  "create view public.guardia_vista_ok with (security_invoker = true) as select 1 as x;" \
+  "create materialized view public.guardia_materializada_ok as select 1 as x; revoke all on public.guardia_materializada_ok from public, anon, authenticated;" \
+  "create policy guardia_con_condicion on public.misiones for select to authenticated using (auth.uid() is not null and false);"; do
+  { echo "begin;"; echo "$caso"; echo "\\i tests/900_guardia_seguridad.sql"; echo "rollback;"; } | "${PSQL[@]}" -d "$DB_SUPABASE" > /dev/null 2>&1 \
+    || { echo "FALLÓ: la guardia marcó un caso seguro: $caso"; exit 1; }
 done
 "${PSQL[@]}" -d postgres -c "drop database if exists $DB_SUPABASE"
 echo "✔ Todas las pruebas pasaron"

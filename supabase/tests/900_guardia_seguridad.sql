@@ -7,14 +7,18 @@
 -- Si algo no cumple, la prueba falla y dice qué objeto es y qué regla rompe.
 --
 -- Reglas:
---   A. Toda tabla del esquema public tiene seguridad por filas (RLS) activada.
+--   A. Toda tabla del esquema public tiene seguridad por filas (RLS) activada. Además, ninguna vista sin
+--      security_invoker, vista materializada ni tabla foránea de public se puede leer (SELECT) con anon o
+--      authenticated: esas no pasan por RLS (la vista corre con los permisos de su dueño), así que mostrarían
+--      todo. Ojo: supabase/config.toml permite sesiones anónimas, así que authenticated lo obtiene cualquiera.
 --   B. Toda función SECURITY DEFINER (fuera de las extensiones) fija su search_path.
 --   C. Ninguna función SECURITY DEFINER de public es ejecutable por anon (sin sesión), salvo las de la lista
 --      permitida de abajo, cada una con su motivo.
 --   D. Ninguna función SECURITY INVOKER de public que pueda cambiar datos (VOLATILE) es ejecutable por anon,
 --      salvo los disparadores (no se pueden llamar por la API) y la lista permitida. Las IMMUTABLE y STABLE
 --      solo calculan o leen con los permisos de quien llama (RLS), así que se aceptan.
---   E. Ninguna política deja leer o escribir a anon (o a todos) sin condición (USING true / WITH CHECK true).
+--   E. Ninguna política de public o de storage deja leer o escribir a anon, a authenticated (que cualquiera
+--      obtiene con una sesión anónima) o a todos sin condición (USING true / WITH CHECK true).
 --
 -- Para agregar una excepción: súmela a la lista que corresponda con un comentario claro de POR QUÉ es segura.
 -- Una excepción sin motivo no se acepta en la revisión.
@@ -59,7 +63,7 @@ begin
     ('C', 'public.enlace_app_chofer()',
       'Enlace de instalación de la app del chofer (público por diseño; no devuelve datos de nadie).');
     -- D. SECURITY INVOKER volátiles ejecutables por anon: ninguna hoy.
-    -- E. Políticas sin condición para anon: ninguna hoy.
+    -- E. Políticas sin condición para anon, authenticated o todos: ninguna hoy.
 
   -- A. Tablas de public sin RLS -------------------------------------------------------------------------
   for r in
@@ -71,6 +75,28 @@ begin
     if not exists (select 1 from guardia_permitidas where regla = 'A' and objeto = r.objeto) then
       v_fallas := v_fallas || format('A · la tabla %s no tiene seguridad por filas (alter table ... enable row level security)', r.objeto);
     end if;
+  end loop;
+
+  -- A (ampliada). Vistas sin security_invoker, vistas materializadas y tablas foráneas legibles por anon o
+  -- authenticated. Sin lista permitida: si hace falta exponer datos, que sea con una vista security_invoker
+  -- (respeta RLS) o con una función que revise el permiso.
+  for r in
+    select format('%I.%I', n.nspname, c.relname) as objeto,
+           case c.relkind when 'v' then 'la vista' when 'm' then 'la vista materializada' else 'la tabla foránea' end as tipo,
+           array_to_string(array_remove(array[
+             case when has_table_privilege('anon', c.oid, 'select') then 'anon' end,
+             case when has_table_privilege('authenticated', c.oid, 'select') then 'authenticated' end], null), ' y ') as roles
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('v', 'm', 'f')
+      and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype = 'e')
+      and (has_table_privilege('anon', c.oid, 'select') or has_table_privilege('authenticated', c.oid, 'select'))
+      and not (c.relkind = 'v' and exists (
+            select 1 from pg_options_to_table(c.reloptions) o
+             where o.option_name = 'security_invoker' and lower(o.option_value) in ('true', 'on', 'yes', '1', 't', 'y')))
+  loop
+    v_fallas := v_fallas || format('A · %s %s la puede leer %s sin pasar por RLS: '
+      || case when r.tipo = 'la vista' then 'créela «with (security_invoker = true)»'
+              else 'revoque el SELECT a anon y authenticated' end, r.tipo, r.objeto, r.roles);
   end loop;
 
   -- B. SECURITY DEFINER sin search_path -------------------------------------------------------------------
@@ -117,16 +143,18 @@ begin
     end if;
   end loop;
 
-  -- E. Políticas sin condición para anon o para todos ---------------------------------------------------------
+  -- E. Políticas sin condición para anon, authenticated o todos (public y storage) -------------------------------
   for r in
-    select format('%I.%I · %s', schemaname, tablename, policyname) as objeto
+    select format('%I.%I · %s', schemaname, tablename, policyname) as objeto,
+           array_to_string(array(select x from unnest(roles) x where x in ('public', 'anon', 'authenticated') order by 1), ', ') as roles
     from pg_policies
-    where schemaname = 'public'
-      and roles && array['public', 'anon']::name[]
+    where schemaname in ('public', 'storage')
+      and roles && array['public', 'anon', 'authenticated']::name[]
       and (btrim(coalesce(qual, '')) = 'true' or btrim(coalesce(with_check, '')) = 'true')
   loop
     if not exists (select 1 from guardia_permitidas where regla = 'E' and objeto = r.objeto) then
-      v_fallas := v_fallas || format('E · la política %s deja entrar a anon sin condición', r.objeto);
+      v_fallas := v_fallas || format('E · la política %s deja entrar a %s sin condición '
+        || '(authenticated lo obtiene cualquiera con una sesión anónima)', r.objeto, r.roles);
     end if;
   end loop;
 
