@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
   barrasSemanas, comparacionDeSugerencia, detalleComparacion, filasMarcas, leerEstadoMercado, leerResumenMercado, nombreMarca, normalizarLugar,
-  ordenIncoterm, parrafos, textoAvisoMercado, textoPct, textoSemana, tituloComparacion,
+  ordenIncoterm, parrafos, textoAvisoMercado, textoCrudos, textoPct, textoSemana, tituloComparacion,
 } from '../src/lib/mercado.ts';
 
 test('lee el estado que devuelve estado_mercado()', () => {
@@ -180,4 +180,22 @@ test('tarjetas y sugerencias por lugar', () => {
   assert.equal(comparacionDeSugerencia({ incoterm: 'FCA', lugar_id: 'fab', precio_minimo: 400, precio_maximo: 405, justificacion: '' }, r.comparacion), fca);
   assert.equal(comparacionDeSugerencia({ incoterm: 'FCA', lugar: 'puno', precio_minimo: 400, precio_maximo: 405, justificacion: '' }, r.comparacion), puno);
   assert.equal(comparacionDeSugerencia({ incoterm: 'CPT', precio_minimo: 500, precio_maximo: 505, justificacion: '' }, r.comparacion), cpt, 'versión 1: por Incoterm');
+});
+
+// ---- C0: semanas SUNAT aseguradas ----
+
+test('lee los crudos guardados y arma el indicador', () => {
+  const e = leerEstadoMercado({ alerta: false, crudos: { semanas: '7', parciales: 1, mas_antigua: '19251026', mas_reciente: '30061226', ultimo_guardado: '2026-12-08T16:00:00Z', atrasado: false } });
+  assert.equal(e?.crudos?.semanas, 7);
+  const t = textoCrudos(e!.crudos);
+  assert.equal(t?.cifra, '7');
+  assert.match(t!.detalle, /desde la del 19 al 25\/10\/2026/);
+  assert.match(t!.detalle, /1 a medias/);
+  assert.equal(t?.aviso, false);
+  assert.equal(leerEstadoMercado({ alerta: false })?.crudos, null, 'sin la migración de C0 no hay indicador');
+  assert.equal(textoCrudos(null), null);
+  const atraso = textoCrudos({ semanas: 0, parciales: 0, mas_antigua: null, mas_reciente: null, ultimo_guardado: null, atrasado: true });
+  assert.equal(atraso?.cifra, '0');
+  assert.equal(atraso?.aviso, true);
+  assert.match(textoCrudos({ semanas: 3, parciales: 0, mas_antigua: '23291126', mas_reciente: null, ultimo_guardado: null, atrasado: true })!.detalle, /más de 9 días/);
 });

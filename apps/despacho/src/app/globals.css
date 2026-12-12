@@ -6129,6 +6129,10 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .mer-filtros { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 20px; }
 .mer-estado-datos { display: flex; align-items: center; gap: 8px; margin: 0 0 0 auto; font-size: 13px; color: var(--gris); }
 .mer-punto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--verde); }
+/* C0 · semanas SUNAT aseguradas (archivos crudos guardados) */
+.mer-crudos { flex-basis: 100%; margin: -8px 0 0; font-size: 13px; color: var(--gris); text-align: right; }
+.mer-crudos b { color: var(--texto, inherit); }
+.mer-crudos-aviso { color: var(--aviso-texto); font-weight: 700; }
 .mer-comparacion { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
 .mer-tarjeta-comp {
   display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px 20px;
@@ -6256,6 +6260,7 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 }
 @media (max-width: 720px) {
   .mer-estado-datos { margin: 0; }
+  .mer-crudos { text-align: left; margin: 0; }
   .mer-comparacion { grid-template-columns: 1fr; gap: 0; border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; }
   .mer-tarjeta-comp { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; border: 0; border-bottom: 1px solid var(--borde); border-radius: 0; padding: 12px 16px; }
   .mer-tarjeta-comp:last-child { border-bottom: 0; }

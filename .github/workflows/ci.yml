@@ -46,6 +46,10 @@ jobs:
         run: node --experimental-strip-types supabase/functions/wa-analizar/analisis.test.ts
       - name: Borrador de Compradores (F1b)
         run: node --experimental-strip-types supabase/functions/comprador-ia/borrador.test.ts
+      - name: Lector de la SUNAT (Mercado M1)
+        run: node --experimental-strip-types supabase/functions/mercado-sunat/lector.test.ts
+      - name: Crudos de la SUNAT (C0)
+        run: node --experimental-strip-types supabase/functions/mercado-sunat/crudo.test.ts
       - name: Compilar panel de despacho
         run: pnpm build:despacho
         env:

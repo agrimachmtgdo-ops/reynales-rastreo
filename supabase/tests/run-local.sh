@@ -39,6 +39,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270823000100_enlace_vence_despacho.sql ]] && continue
   [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
   [[ "$f" == *20270825000100_pin_firmante_seis.sql ]] && continue
+  # C0 · Crudos de la SUNAT: se aplica al final, junto con sus pruebas (cambia alarmas_fuentes de M3c).
+  [[ "$f" == *20270826000300_mercado_crudos.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1914,4 +1916,17 @@ echo "→ ida y vuelta de la reversión de E13"
 "${PSQL[@]}" -d "$DB" -f revertir/20270825000100_pin_firmante_seis.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.firmante_pin_espera(integer)') is null and not exists (select 1 from information_schema.columns where (table_name = 'firmantes_empresa' and column_name = 'pin_seis') or (table_name = 'firmantes_secretos' and column_name = 'pin_bloqueos')) and position('{4}' in pg_get_functiondef('public.firmar_contrato_reynales(uuid,text)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó E13"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270825000100_pin_firmante_seis.sql
+# C0 · Archivos crudos de la SUNAT: aplicar, probar, revertir y reaplicar.
+echo "→ C0 · Crudos de la SUNAT guardados"
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -f tests/322_mercado_crudos.sql
+echo "→ ida y vuelta de la reversión de C0 (crudos)"
+"${PSQL[@]}" -d "$DB" -f revertir/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.mercado_crudos') is null and to_regprocedure('public.mercado_crudo_atraso()') is null and not exists (select 1 from storage.buckets where id = 'mercado-crudo') and not exists (select 1 from public.alarma_tipos where tipo = 'mercado_crudo_atrasado') and position('mercado_crudo' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) = 0 and position('bloqueo_largo' in pg_get_functiondef('public.alarmas_fuentes(boolean)'::regprocedure)) > 0 and position('crudos' in pg_get_functiondef('public.estado_mercado()'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó los crudos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
+echo "→ la reversión conserva el almacenamiento si tiene archivos"
+"${PSQL[@]}" -d "$DB" -c "insert into storage.objects (bucket_id, name, owner, owner_id) values ('mercado-crudo', 'SUNAT_PE/2026/23291126/ma23291126.zip', null, null)" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20270826000300_mercado_crudos.sql
+"${PSQL[@]}" -d "$DB" -tAc "select exists (select 1 from storage.buckets where id = 'mercado-crudo')" | grep -qx t || { echo "FALLÓ: la reversión borró el almacenamiento con archivos"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270826000300_mercado_crudos.sql
 echo "✔ Todas las pruebas pasaron"

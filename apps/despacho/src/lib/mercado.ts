@@ -10,6 +10,43 @@ export interface EstadoMercado {
   desde: string | null;
   hasta: string | null;
   alerta: boolean;
+  /** C0: archivos crudos de la SUNAT guardados (null si la migración aún no está aplicada). */
+  crudos: CrudosMercado | null;
+}
+
+/** Semanas de la SUNAT aseguradas: con sus dos archivos (ma y mb) guardados tal como los publica Aduanet. */
+export interface CrudosMercado {
+  semanas: number;
+  parciales: number;
+  mas_antigua: string | null;
+  mas_reciente: string | null;
+  ultimo_guardado: string | null;
+  atrasado: boolean;
+}
+
+function leerCrudos(d: unknown): CrudosMercado | null {
+  if (!d || typeof d !== 'object') return null;
+  const c = d as Record<string, unknown>;
+  return {
+    semanas: Number(c.semanas ?? 0) || 0,
+    parciales: Number(c.parciales ?? 0) || 0,
+    mas_antigua: (c.mas_antigua as string | null) ?? null,
+    mas_reciente: (c.mas_reciente as string | null) ?? null,
+    ultimo_guardado: (c.ultimo_guardado as string | null) ?? null,
+    atrasado: c.atrasado === true,
+  };
+}
+
+/** Texto del indicador «Semanas SUNAT aseguradas». */
+export function textoCrudos(c: CrudosMercado | null): { cifra: string; detalle: string; aviso: boolean } | null {
+  if (!c) return null;
+  const parciales = c.parciales ? ` · ${c.parciales} a medias` : '';
+  if (!c.semanas) {
+    return { cifra: '0', detalle: `Todavía no hay semanas guardadas${parciales}.`, aviso: c.atrasado };
+  }
+  const desde = c.mas_antigua ? `desde la del ${textoSemana(c.mas_antigua)}` : '';
+  const atraso = c.atrasado ? ' · más de 9 días sin una semana nueva' : '';
+  return { cifra: String(c.semanas), detalle: `${desde}${parciales}${atraso}`, aviso: c.atrasado };
 }
 
 export function leerEstadoMercado(d: unknown): EstadoMercado | null {
@@ -29,6 +66,7 @@ export function leerEstadoMercado(d: unknown): EstadoMercado | null {
     desde: (e.desde as string | null) ?? null,
     hasta: (e.hasta as string | null) ?? null,
     alerta: e.alerta === true,
+    crudos: leerCrudos(e.crudos),
   };
 }
 

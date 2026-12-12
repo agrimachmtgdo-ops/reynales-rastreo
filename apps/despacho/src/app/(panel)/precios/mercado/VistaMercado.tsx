@@ -4,7 +4,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import SelectorProductoMercado from '@/componentes/SelectorProductoMercado';
 import {
   barrasSemanas, comparacionDeSugerencia, detalleComparacion, filasMarcas, ordenIncoterm, parrafos, SEMANAS_GRAFICO, SUBPARTIDA_HARINA,
-  TEXTO_CONFIANZA, TEXTO_EXCLUSION, TEXTO_TENDENCIA, textoPct, tituloComparacion,
+  TEXTO_CONFIANZA, TEXTO_EXCLUSION, TEXTO_TENDENCIA, textoCrudos, textoPct, tituloComparacion,
   type AnalisisMercado, type ComparacionMercado, type EstadoMercado, type ResumenMercado,
 } from '@/lib/mercado';
 import { clavePrecio } from '@/lib/precios';
@@ -136,6 +136,7 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
   );
   const nombreSub = subpartidas.find((s) => s.subpartida === sub)?.nombre ?? sub;
   const ultimaLectura = estado?.ultima_lectura_ok ? formatoFecha(estado.ultima_lectura_ok) : null;
+  const crudos = textoCrudos(estado?.crudos ?? null);
 
   return (
     <div className="pagina-pedidos pagina-precios pagina-mercado">
@@ -153,6 +154,11 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
           <span className="mer-punto" aria-hidden="true" />
           Datos SUNAT hasta el {formatoFecha(resumen.hasta)}{ultimaLectura ? ` · leídos el ${ultimaLectura}` : ''} · próxima lectura mar {proximoMartes(hoy)}
         </p>
+        {crudos && (
+          <p className={`mer-crudos${crudos.aviso ? ' mer-crudos-aviso' : ''}`} title="Archivos semanales de la SUNAT guardados tal como los publica Aduanet. La SUNAT solo deja unas 8 semanas publicadas.">
+            <b>{crudos.cifra}</b> semanas SUNAT aseguradas{crudos.detalle ? ` · ${crudos.detalle}` : ''}
+          </p>
+        )}
       </div>
       {v2 && (
         <p className="ayuda">
