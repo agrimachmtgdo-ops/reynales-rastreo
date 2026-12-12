@@ -15,6 +15,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
   [[ "$f" == *20270804000100_ubicacion_cualquier_pais.sql ]] && continue
+  # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
+  [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
   [[ "$f" == *20270202000100_rutas_encadenadas.sql ]] && continue
   [[ "$f" == *20270203000100_adopcion_piloto.sql ]] && continue
@@ -1707,4 +1709,14 @@ MD5_SEGUIMIENTO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('pub
 "${PSQL[@]}" -d "$DB" -tAc "select pg_get_constraintdef(oid) like '%''CL''%' and public.zona_de_pais('CO') = 'America/La_Paz' and position('America/Santiago' in pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure)) > 0 from pg_constraint where conname = 'ubicaciones_pais_check'" | grep -qx t || { echo "FALLÓ: la reversión no restauró las ubicaciones"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270804000100_ubicacion_cualquier_pais.sql
 "${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.seguimiento_publico(text)'::regprocedure))" | grep -qx "$MD5_SEGUIMIENTO" || { echo "FALLÓ: reaplicar cambió seguimiento_publico"; exit 1; }
+# E1 · Sin firma automática con plantilla en borrador: aplicar, probar, revertir (funciones idénticas) y reaplicar.
+echo "→ E1 · Sin firma automática con plantilla en borrador"
+MD5_CONTRATO=$("${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure) || pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure))")
+"${PSQL[@]}" -d "$DB" -f migrations/20270807000100_contrato_plantilla_vigente.sql
+"${PSQL[@]}" -d "$DB" -f tests/304_contrato_plantilla_vigente.sql
+echo "→ ida y vuelta de la reversión de E1"
+"${PSQL[@]}" -d "$DB" -f revertir/20270807000100_contrato_plantilla_vigente.sql
+"${PSQL[@]}" -d "$DB" -tAc "select md5(pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure) || pg_get_functiondef('public.contrato_enlace_preparar(uuid,uuid)'::regprocedure))" | grep -qx "$MD5_CONTRATO" || { echo "FALLÓ: la reversión no restauró las funciones del contrato"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'contratos' and column_name = 'plantilla_vigente')" | grep -qx t || { echo "FALLÓ: la reversión no quitó plantilla_vigente"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270807000100_contrato_plantilla_vigente.sql
 echo "✔ Todas las pruebas pasaron"
