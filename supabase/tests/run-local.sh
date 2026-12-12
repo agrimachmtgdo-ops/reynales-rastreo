@@ -23,6 +23,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270810000100_regla_maritima_mantener.sql ]] && continue
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
+  [[ "$f" == *20270824000100_contrato_compara_cotizacion.sql ]] && continue
   # E1 · Plantilla vigente para firmar solo: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270807000100_contrato_plantilla_vigente.sql ]] && continue
   [[ "$f" == *20270731000100_cierre_turno_uid.sql ]] && continue
@@ -1793,4 +1794,13 @@ echo "→ ida y vuelta de la reversión de turnos por línea"
 "${PSQL[@]}" -d "$DB" -f revertir/20270815000100_turnos_por_linea.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turnos_de_linea(uuid)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and ((table_name = 'turnos_plantilla' and column_name = 'linea_id') or (table_name = 'turnos_planta' and column_name in ('hora_inicio', 'hora_fin'))))" | grep -qx t || { echo "FALLÓ: la reversión no quitó los turnos por línea"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20270815000100_turnos_por_linea.sql
+# E12 · El contrato se compara con la cotización antes de congelarlo: aplicar, probar, revertir y reaplicar.
+# (Va al final: después de esta migración, emitir_contrato exige el bloque «datos» en el contenido.)
+echo "→ E12 · Contrato comparado con la cotización"
+"${PSQL[@]}" -d "$DB" -f migrations/20270824000100_contrato_compara_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/320_contrato_compara_cotizacion.sql
+echo "→ ida y vuelta de la reversión de E12"
+"${PSQL[@]}" -d "$DB" -f revertir/20270824000100_contrato_compara_cotizacion.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('E12' in pg_get_functiondef('public.emitir_contrato(uuid,jsonb)'::regprocedure)) = 0 and to_regprocedure('public.contrato_diferencias_cotizacion(uuid,jsonb)') is null" | grep -qx t || { echo "FALLÓ: la reversión no quitó E12"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20270824000100_contrato_compara_cotizacion.sql
 echo "✔ Todas las pruebas pasaron"
