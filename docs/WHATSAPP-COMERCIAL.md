@@ -253,7 +253,9 @@ Diseño «W3 - mis tareas» (lienzo «WhatsApp comercial» en Subframe), plan W3
   - **fuera de 24 h**: la plantilla de utilidad **`proforma_reynales`** (nombre en `configuracion.whatsapp_plantilla_proforma`).
 - Puede enviar quien ve el precio (administración, gerencia, comercial del cliente) y respeta el modo de prueba.
 - Cada envío queda en `cotizacion_envios_wa` y en el historial «Proforma por WhatsApp» de la ficha (entregada, leída).
-- Cuando el cliente pulsa un botón, el disparador `wa_proforma_respuesta` (sobre `wa_mensajes`) decide:
+- Cuando el cliente pulsa un botón, el disparador `wa_proforma_respuesta` (sobre `wa_mensajes`) decide. Desde E8 reconoce la respuesta
+  por el identificador del botón (`wa_mensajes.boton_id`: id `acepto`/`consulta` del botón interactivo o payload de la plantilla)
+  y usa el texto del botón solo como respaldo:
   | Respuesta | Resultado |
   |---|---|
   | «Acepto» dentro de la validez, desde un contacto del cliente | Cotización **aprobada** (tipo `whatsapp`), respuesta automática de agradecimiento y tarea «generar pedido» |
@@ -275,6 +277,9 @@ Crearla en 360dialog (WhatsApp Manager) con categoría **Utilidad**, idioma **Es
 - Botones de respuesta rápida: **Acepto la proforma** y **Tengo una consulta** (con ese texto exacto).
 
 Mientras Meta no la apruebe, solo se puede enviar a contactos que escribieron en las últimas 24 h.
+
+E8: antes de enviar con plantilla, `whatsapp-enviar` revisa que tenga el **PDF como encabezado** y los **dos botones de respuesta
+rápida** («Acepto…» y «…consulta»). Si falta algo, avisa y **no envía**. Al enviar, pone el payload `acepto`/`consulta` en cada botón.
 
 ## W5a · Contrato con huella, QR y firma de Reynales
 
