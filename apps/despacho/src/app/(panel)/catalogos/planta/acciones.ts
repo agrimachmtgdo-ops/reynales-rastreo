@@ -345,3 +345,22 @@ export async function guardarTablaAltura(siloId: string, _: Resultado | null, f:
   revalidatePath('/produccion/silos');
   return { ok: true, mensaje: leida.filas.length ? `Tabla guardada: ${leida.filas.length} filas.` : 'Tabla quitada: el silo se mide en kg.' };
 }
+
+/** E3a: cómo se registra la producción de la línea (pesada o estimada por horas), factor de ajuste y receta de aditivos. */
+export async function guardarEstimadoLinea(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const registro = texto(f, 'registro_produccion');
+  if (registro !== 'pesado' && registro !== 'estimado') return { ok: false, mensaje: 'Elija cómo se registra la producción.', campo: 'registro_produccion' };
+  const factor = numero(f, 'factor_capacidad');
+  if (factor === null || Number.isNaN(factor) || factor < 0.5 || factor > 1.5) return { ok: false, mensaje: 'El factor de ajuste va de 0,50 a 1,50.', campo: 'factor_capacidad', errorCampo: 'De 0,50 a 1,50.' };
+  const aditivos = numero(f, 'aditivos_receta_pct');
+  if (aditivos !== null && (Number.isNaN(aditivos) || aditivos < 0 || aditivos > 50)) return { ok: false, mensaje: 'La proporción de aditivos va de 0 a 50 %.', campo: 'aditivos_receta_pct', errorCampo: 'De 0 a 50.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_estimado_linea', { p_linea: lineaId, p_registro: registro, p_factor: factor, p_aditivos_pct: aditivos });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de la harina estimada (20271211000100_harina_estimado_e3a.sql).' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta');
+  revalidatePath('/produccion/turnos');
+  return { ok: true, mensaje: 'Estimación de la línea guardada.' };
+}
