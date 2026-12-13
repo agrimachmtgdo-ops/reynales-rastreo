@@ -5,6 +5,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { esRubroFijo, NOMBRE_RUBRO, type Rubro } from '@/lib/recepciones';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import type { SeccionPlanta } from './secciones';
+import { leerTablaAltura } from '@/lib/conteoSilos';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -327,4 +328,20 @@ export async function guardarCapacidadLinea(lineaId: string, _: Resultado | null
   }
   revalidatePath('/catalogos/planta');
   return { ok: true, mensaje: 'Capacidad guardada.' };
+}
+
+/** E2: tabla de equivalencia altura → kg de un silo (reemplaza la anterior; vacía = quitar la tabla). */
+export async function guardarTablaAltura(siloId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const leida = leerTablaAltura(texto(f, 'tabla') ?? '');
+  if ('error' in leida) return { ok: false, mensaje: leida.error, campo: 'tabla', errorCampo: 'Revise la tabla.' };
+  if (leida.filas.length === 1) return { ok: false, mensaje: 'La tabla necesita al menos 2 filas.', campo: 'tabla' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_tabla_altura_silo', { p_silo: siloId, p_filas: leida.filas });
+  if (error) {
+    const falta = error.code === 'PGRST202' || error.code === '42883';
+    return { ok: false, mensaje: falta ? 'Falta aplicar en Supabase la migración de medida por altura (20271209000100_silos_altura_cierre_lote.sql).' : mensaje(error), campo: 'tabla' };
+  }
+  revalidatePath('/catalogos/planta');
+  revalidatePath('/produccion/silos');
+  return { ok: true, mensaje: leida.filas.length ? `Tabla guardada: ${leida.filas.length} filas.` : 'Tabla quitada: el silo se mide en kg.' };
 }

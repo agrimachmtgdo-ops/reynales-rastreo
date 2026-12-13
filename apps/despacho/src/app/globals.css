@@ -7164,6 +7164,22 @@ button.pros-paso-item:hover { background: var(--crema); }
   .cs-kg { width: 100%; }
 }
 
+/* Turnos E2 — medida de silo por altura y cierre de lote (diseño D2 «Medir silo») */
+.st-medida { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.cs-tabla td .st-medida small { color: var(--gris); max-width: 280px; }
+.cs-tabla td .st-medida small.rojo { color: #a3261b; }
+.cs-tabla td label.st-anotar { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--gris); }
+.st-cierre { display: flex; flex-direction: column; gap: 10px; border-left: 4px solid var(--verde, #00963F); }
+.st-cierre label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.st-cierre-resumen { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: #f4f6f5; }
+.st-cierre-resumen .st-merma { border-bottom: 0; padding-bottom: 0; font-weight: 600; }
+.st-cierre-resumen .rojo { color: #a3261b; }
+.st-anular summary { cursor: pointer; font-size: 13px; color: var(--gris); }
+.st-anular[open] { padding: 8px 10px; border-radius: 8px; background: #fdf6f5; }
+.st-tabla-altura { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--borde); }
+.st-tabla-altura h3 { margin: 0 0 8px; font-size: 15px; }
+.st-textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
 /* T3b — mantenimiento preventivo (diseño «Turnos T3b - mantenimiento preventivo») */
 .mt-pildoras { display: flex; gap: 8px; align-self: center; }
 .mt-pildoras .rp-pildora { font-size: 13px; padding: 6px 14px; }

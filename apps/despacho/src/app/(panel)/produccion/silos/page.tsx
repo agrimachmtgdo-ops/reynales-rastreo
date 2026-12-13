@@ -5,11 +5,14 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import CamposFirma from '@/app/planta/CamposFirma';
 import { kgTexto } from '@/lib/turnos';
-import { ESTADO_CONTEO, estadoSilo, kgConSigno, pctConSigno, repartoAjuste, textoSemanaConteo, type ConteoSemana } from '@/lib/conteoSilos';
-import { aprobarAjuste, pedirRecontar, registrarConteos } from './acciones';
+import { alturaTexto, ESTADO_CONTEO, estadoSilo, kgConSigno, pctConSigno, repartoAjuste, textoSemanaConteo, type ConteoSemana } from '@/lib/conteoSilos';
+import { anularCierreLote, aprobarAjuste, pedirRecontar, registrarCierreLote, registrarConteos } from './acciones';
+import MedidaAltura from './MedidaAltura';
+import ResumenCierreLote from './ResumenCierreLote';
 
 export const dynamic = 'force-dynamic';
 
+const fechaHora = (f: string) => new Date(f).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', timeZone: 'America/La_Paz' });
 const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', timeZone: 'UTC' });
 
 /**
@@ -29,7 +32,7 @@ export default async function PaginaConteoSilos() {
       <div>
         <p className="rp-migas"><Link href="/produccion">Producción</Link> › <span>Conteo de silos</span></p>
         <h1>Conteo de silos{c ? <> · {textoSemanaConteo(c.semana).split(' · ')[0]}</> : null}</h1>
-        <p className="rp-bajada">Cada lunes, en el primer turno, se mide cada silo y se compara con el saldo de sus lotes. Dentro de ±{c ? Number(c.tolerancia_pct).toLocaleString('es-BO') : '0,5'} % queda al día; fuera, producción aprueba el ajuste con un motivo.</p>
+        <p className="rp-bajada">Cada lunes, en el primer turno, se mide cada silo y se compara con el saldo de sus lotes. Dentro de ±{c ? Number(c.tolerancia_pct).toLocaleString('es-BO') : '0,5'} % queda al día; fuera, producción aprueba el ajuste con un motivo. Los silos con tabla de altura se miden en metros y la medida se puede solo anotar: la diferencia real se corrige en el cierre de lote, cuando el silo queda vacío.</p>
       </div>
       {c && <span className={`rp-pildora ${c.contados >= c.total ? 'verde' : 'oro'} cs-progreso`}>{c.contados} de {c.total} silos contados</span>}
     </div>
@@ -72,13 +75,15 @@ export default async function PaginaConteoSilos() {
                           {editable(s) ? (
                             <>
                               <input type="hidden" name="silo" value={s.id} />
+                              {s.tabla?.length ? <MedidaAltura siloId={s.id} codigo={s.codigo} tabla={s.tabla} sistemaKg={Number(s.saldo_kg)}
+                                alturaAntes={co && co.estado !== 'recontar' ? co.altura_m : null} anotarAntes={co?.altura_m != null ? !!co.solo_anotar : true} /> : null}
                               <label><span className="solo-lector">Kg contados de {s.codigo}</span>
                                 <input name={`kg_${s.id}`} inputMode="decimal" autoComplete="off" className="cs-kg"
-                                  placeholder={co && co.estado !== 'recontar' ? Math.round(Number(co.kg_contado)).toLocaleString('es-BO') : 'kg'} />
+                                  placeholder={co && co.estado !== 'recontar' ? Math.round(Number(co.kg_contado)).toLocaleString('es-BO') : s.tabla?.length ? 'o kg' : 'kg'} />
                               </label>
-                              {co && co.estado !== 'recontar' && <small>Contado {kgTexto(Number(co.kg_contado))}</small>}
+                              {co && co.estado !== 'recontar' && <small>Contado {kgTexto(Number(co.kg_contado))}{co.altura_m != null ? ` · ${alturaTexto(co.altura_m)}` : ''}</small>}
                             </>
-                          ) : co ? kgTexto(Number(co.kg_contado)) : '—'}
+                          ) : co ? <>{kgTexto(Number(co.kg_contado))}{co.altura_m != null ? <small>{alturaTexto(co.altura_m)}</small> : null}</> : '—'}
                         </td>
                         <td data-etiqueta="Diferencia" className={`num ${est === 'por_aprobar' ? 'rojo' : ''}`}>
                           {co && co.estado !== 'recontar' ? <>{pctConSigno(co.diferencia_pct)}<small>{kgConSigno(co.diferencia_kg)}</small></> : '—'}
@@ -86,7 +91,9 @@ export default async function PaginaConteoSilos() {
                         <td data-etiqueta="Estado"><span className={`rp-pildora ${ESTADO_CONTEO[est].clase}`}>{ESTADO_CONTEO[est].texto}</span>
                           {co?.recontar_nota && co.estado === 'recontar' ? <small>{co.recontar_nota}</small> : null}
                           {co?.estado === 'aprobado' && co.motivo ? <small>{co.motivo}{co.aprobado_por ? ` · ${co.aprobado_por}` : ''}</small> : null}
-                          {co && co.estado !== 'aprobado' && co.jefe ? <small>Firmó {co.jefe}</small> : null}</td>
+                          {co && co.estado !== 'aprobado' && co.jefe ? <small>Firmó {co.jefe}</small> : null}
+                          {co?.solo_anotar && co.estado === 'ok' && Math.abs(Number(co.diferencia_pct ?? 0)) > Number(c.tolerancia_pct) ? <small>Solo anotado (aproximado): se corrige en el cierre de lote</small> : null}
+                          {s.ultimo_cierre ? <small>Último cierre de lote {fechaHora(s.ultimo_cierre.hasta)} · {kgConSigno(s.ultimo_cierre.diferencia_kg)}</small> : null}</td>
                       </tr>
                     );
                   })}
@@ -129,9 +136,34 @@ export default async function PaginaConteoSilos() {
               </div>
             );
           })}
+          {permisos.apruebaTurnos && c.silos.some((s) => s.desde_cierre) && (
+            <div className="tarjeta st-cierre">
+              <h2>Cierre de lote</h2>
+              <p className="ayuda">Cuando un silo queda vacío, la diferencia con el sistema es exacta: es la merma no registrada desde el último cierre. Al confirmar, los lotes del silo quedan en 0 con un ajuste y el motivo; sale en el balance oficial de la semana.</p>
+              <FormularioAccion accion={registrarCierreLote} boton="Confirmar cierre de lote" confirmar="¿Confirmar que el silo quedó vacío? Sus lotes quedarán en 0.">
+                <label>Silo vacío
+                  <select name="silo" id="cierre-silo" required defaultValue={c.silos.find((s) => Number(s.saldo_kg) > 0)?.id ?? c.silos[0]?.id}>
+                    {c.silos.filter((s) => s.desde_cierre).map((s) => <option key={s.id} value={s.id}>{s.codigo}{s.nombre ? ` · ${s.nombre}` : ''} · {kgTexto(Number(s.saldo_kg))} en sistema</option>)}
+                  </select>
+                </label>
+                <ResumenCierreLote silos={c.silos.filter((s) => s.desde_cierre).map((s) => ({ id: s.id, codigo: s.codigo, resumen: s.desde_cierre! }))} />
+                <label>Motivo o nota<input name="motivo" required minLength={3} maxLength={300} placeholder="Ej. silo vaciado para limpieza" /></label>
+              </FormularioAccion>
+              {permisos.esAdmin && c.silos.filter((s) => s.ultimo_cierre).map((s) => (
+                <details key={s.id} className="st-anular">
+                  <summary>Anular el cierre de {s.codigo} del {fechaHora(s.ultimo_cierre!.hasta)} ({kgConSigno(s.ultimo_cierre!.diferencia_kg)})</summary>
+                  <FormularioAccion accion={anularCierreLote.bind(null, s.ultimo_cierre!.id)} boton="Anular cierre de lote" claseBoton="boton secundario"
+                    confirmar={`¿Anular el cierre de lote de ${s.codigo}? Los lotes recuperan su saldo.`}>
+                    <label>Motivo<input name="motivo_anular" required minLength={3} maxLength={300} placeholder="Ej. el silo no estaba vacío" /></label>
+                  </FormularioAccion>
+                </details>
+              ))}
+            </div>
+          )}
           <div className="tarjeta cs-balance">
             <h2>En el balance de la semana</h2>
             <div className="cs-balance-fila"><span>Ajuste de inventario</span><strong className={Number(c.ajuste_kg) < 0 ? 'rojo' : undefined}>{kgConSigno(c.ajuste_kg)}</strong></div>
+            {Number(c.cierres ?? 0) > 0 && <div className="cs-balance-fila"><span>de ellos, por cierre de lote ({c.cierres})</span><strong className={Number(c.cierre_kg) < 0 ? 'rojo' : undefined}>{kgConSigno(c.cierre_kg)}</strong></div>}
             <div className="cs-balance-fila"><span>Silos contados</span><strong>{c.contados} de {c.total}</strong></div>
             <div className="cs-balance-fila"><span>Ajustes por aprobar</span><strong className={c.por_aprobar ? 'oro' : undefined}>{c.por_aprobar}</strong></div>
             <p className="ayuda">Semana del {fechaCorta(c.semana)} al {fechaCorta(c.hasta)}. El ajuste sale como línea propia en el balance oficial de la semana.</p>

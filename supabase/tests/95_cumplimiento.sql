@@ -116,6 +116,10 @@ select public.confirmar_programa(:'pb') \g /dev/null
 reset role;
 update public.programa_envios set entrega_comprometida = :'hoy'::date - 4, entrega_vigente = :'hoy'::date - 4 where pedido_id = :'pb';
 select id as e9 from public.programa_envios where pedido_id = :'pb' \gset
+-- Otras pruebas dejan pedidos con fechas fijas que, según el día, caen en la ventana de ±30 días:
+-- las cifras de esta prueba se miden solo sobre sus dos pedidos.
+select codigo as cpa from public.pedidos where id = :'pa' \gset
+select codigo as cpb from public.pedidos where id = :'pb' \gset
 -- Sale de fábrica el día comprometido; todavía no llega (el hito es la carga).
 select pg_temp.despachar(:'e9', :'cli2', :'puno', :'fab', :'t2', :'c2', :'v2', 28.8, ((:'hoy'::date - 4) + time '10:00') at time zone 'America/La_Paz', null) \g /dev/null
 
@@ -129,7 +133,8 @@ create temp table filas as
          (x ->> 'a_tiempo')::boolean as a_tiempo, (x ->> 'completo')::boolean as completo, (x ->> 'otif')::boolean as otif,
          (x ->> 'dias_atraso')::int as atraso, x ->> 'causa' as causa, (x ->> 'toneladas_comprometidas')::numeric as tcomp,
          (x ->> 'envio_id')::uuid as envio_id
-    from jsonb_array_elements((:'rep'::jsonb) -> 'envios') x;
+    from jsonb_array_elements((:'rep'::jsonb) -> 'envios') x
+   where x ->> 'pedido_codigo' in (:'cpa', :'cpb');
 
 select pg_temp.verificar((select count(*) from filas) = 7,
   'se miden 7 envíos: sin el cancelado por el cliente ni el que aún no vence');
@@ -157,9 +162,11 @@ select pg_temp.como(:'ger');
 set role authenticated;
 select pg_temp.verificar(jsonb_array_length(public.reporte_cumplimiento(:'hoy'::date - 30, :'hoy'::date + 30, :'cli2') -> 'envios') = 1,
   'filtra por cliente');
-select pg_temp.verificar(jsonb_array_length(public.reporte_cumplimiento(:'hoy'::date - 30, :'hoy'::date + 30, null, 'FCA') -> 'envios') = 1,
+select pg_temp.verificar((select count(*) from jsonb_array_elements(public.reporte_cumplimiento(:'hoy'::date - 30, :'hoy'::date + 30, null, 'FCA') -> 'envios') x
+                           where x ->> 'pedido_codigo' in (:'cpa', :'cpb')) = 1,
   'filtra por Incoterm');
-select pg_temp.verificar(jsonb_array_length(public.reporte_cumplimiento(:'hoy'::date - 9, :'hoy'::date - 7) -> 'envios') = 2,
+select pg_temp.verificar((select count(*) from jsonb_array_elements(public.reporte_cumplimiento(:'hoy'::date - 9, :'hoy'::date - 7) -> 'envios') x
+                           where x ->> 'pedido_codigo' in (:'cpa', :'cpb')) = 2,
   'filtra por fecha comprometida');
 select pg_temp.verificar(pg_temp.error_de(format('select public.reporte_cumplimiento(%L, %L)', :'hoy', (:'hoy'::date - 1)::text)) like 'Elija un período%',
   'rechaza un período inválido');
@@ -180,7 +187,9 @@ update public.configuracion set valor = '0' where clave = 'otif_tolerancia_dias'
 select pg_temp.como(:'com');
 set role authenticated;
 select pg_temp.verificar(
-  (select bool_and(x ->> 'cliente' = 'Cliente 95 Propio') and count(*) = 6
+  (select count(*) filter (where x ->> 'cliente' = 'Cliente 95 Ajeno') = 0
+          and count(*) filter (where x ->> 'pedido_codigo' in (:'cpa', :'cpb')) = 6
+          and bool_and(x ->> 'cliente' = 'Cliente 95 Propio') filter (where x ->> 'pedido_codigo' in (:'cpa', :'cpb'))
      from jsonb_array_elements(public.reporte_cumplimiento(:'hoy'::date - 30, :'hoy'::date + 30) -> 'envios') x),
   'el comercial ve solo los envíos de sus clientes');
 select pg_temp.verificar(pg_temp.error_de(format('select public.reporte_transportistas(%L, %L)', (:'hoy'::date - 30)::text, :'hoy'))

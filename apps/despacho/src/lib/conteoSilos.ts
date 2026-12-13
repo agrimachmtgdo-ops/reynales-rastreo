@@ -6,14 +6,29 @@ export interface ConteoSilo {
   id: string; kg_sistema: number; kg_contado: number; diferencia_kg: number; diferencia_pct: number | null; estado: EstadoConteo;
   jefe: string | null; contado_por: string | null; contado_en: string; nota: string | null;
   aprobado_por: string | null; aprobado_en: string | null; motivo: string | null; recontar_nota: string | null;
+  /** E2: altura medida (m) y medida aproximada que solo se anota. Faltan con la base de antes de E2. */
+  altura_m?: number | null; solo_anotar?: boolean;
+}
+/** E2: fila de la tabla de equivalencia del silo. */
+export interface FilaAltura { altura_m: number; kg: number }
+/** E2: lo que pasó por el silo desde el último cierre de lote (resumen_cierre_lote). */
+export interface DesdeCierre {
+  desde: string | null; recibido_kg: number; recepciones: number; salida_kg: number; ajustes_kg: number; otros_kg: number;
+  saldo_kg: number; lotes_no_granel: number;
+}
+export interface UltimoCierre {
+  id: string; hasta: string; diferencia_kg: number; diferencia_pct: number | null; recibido_kg: number; motivo: string; registrado_por: string | null;
 }
 export interface SiloConteo {
   id: string; codigo: string; nombre: string | null; tipo: string; producto: string | null;
   saldo_kg: number; lotes: LoteSilo[]; conteo: ConteoSilo | null;
+  capacidad_kg?: number | null; tabla?: FilaAltura[]; desde_cierre?: DesdeCierre; ultimo_cierre?: UltimoCierre | null;
 }
 export interface ConteoSemana {
   semana: string; hasta: string; tolerancia_pct: number; silos: SiloConteo[];
   total: number; contados: number; por_aprobar: number; ajuste_kg: number;
+  /** E2: kg ajustados por cierres de lote de la semana (ya incluidos en ajuste_kg) y cuántos cierres hubo. */
+  cierre_kg?: number; cierres?: number;
 }
 
 export const ESTADO_CONTEO: Record<EstadoConteo | 'sin_contar', { texto: string; clase: string }> = {
@@ -81,4 +96,61 @@ export function textoSemanaConteo(lunes: string): string {
   const n = Math.ceil(((jueves.getTime() - enero.getTime()) / 86_400_000 + 1) / 7);
   const corta = (x: Date) => `${x.getUTCDate()}/${x.getUTCMonth() + 1}`;
   return `Semana ${n} · ${corta(d)} al ${corta(new Date(d.getTime() + 6 * 86_400_000))}`;
+}
+
+/**
+ * E2: kg según la altura, igual que kg_por_altura en la base: interpolación lineal entre las dos filas más cercanas
+ * (debajo de la primera fila, desde 0 m = 0 kg). null = sin tabla o la altura pasa la última fila.
+ */
+export function kgPorAltura(tabla: FilaAltura[] | undefined, altura: number | null): { kg: number; abajo: FilaAltura; arriba: FilaAltura } | null {
+  if (!tabla?.length || altura == null || !Number.isFinite(altura) || altura < 0) return null;
+  const filas = [...tabla].map((f) => ({ altura_m: Number(f.altura_m), kg: Number(f.kg) })).sort((a, b) => a.altura_m - b.altura_m);
+  const cero = { altura_m: 0, kg: 0 };
+  if (altura === 0) return { kg: 0, abajo: cero, arriba: cero };
+  const arriba = filas.find((f) => f.altura_m >= altura);
+  if (!arriba) return null;
+  const abajo = [...filas].reverse().find((f) => f.altura_m < altura) ?? cero;
+  if (arriba.altura_m === altura) return { kg: Math.round(arriba.kg * 10) / 10, abajo: arriba, arriba };
+  const kg = abajo.kg + ((arriba.kg - abajo.kg) * (altura - abajo.altura_m)) / (arriba.altura_m - abajo.altura_m);
+  return { kg: Math.round(kg * 10) / 10, abajo, arriba };
+}
+
+/** Altura escrita a mano: «4,85», «4.85» o «4,85 m». */
+export function leerAltura(texto: string | null | undefined): number | null {
+  const v = (texto ?? '').trim().replace(/\s*m$/i, '').replace(',', '.');
+  if (!v) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** «4,85 m» */
+export const alturaTexto = (m: number) => `${Number(m).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
+
+/**
+ * E2: tabla pegada en Catálogos (desde Excel o escrita): una fila por línea, «altura kg» separadas por tabulador,
+ * punto y coma o espacio. La altura acepta coma o punto decimal; los kg, punto de miles («180.000»).
+ */
+export function leerTablaAltura(texto: string): { filas: FilaAltura[] } | { error: string } {
+  const filas: FilaAltura[] = [];
+  const lineas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  for (const [i, linea] of lineas.entries()) {
+    const partes = linea.split(/\t|;|\s+/).map((x) => x.trim()).filter(Boolean);
+    if (partes.length === 2 && /altura/i.test(partes[0]!) && i === 0) continue; // fila de títulos
+    if (partes.length !== 2) return { error: `Fila ${i + 1} («${linea}»): escriba la altura y los kg, por ejemplo «4,80 180.000».` };
+    const altura = leerAltura(partes[0]);
+    const kg = leerKgTabla(partes[1]!);
+    if (altura == null || altura <= 0 || altura > 60) return { error: `Fila ${i + 1}: la altura «${partes[0]}» no es válida (de 0,01 a 60 m).` };
+    if (kg == null || kg < 0) return { error: `Fila ${i + 1}: los kg «${partes[1]}» no son válidos.` };
+    filas.push({ altura_m: Math.round(altura * 100) / 100, kg });
+  }
+  return { filas };
+}
+
+/** Kg de la tabla: «180.000», «180000», «180.000,5». */
+function leerKgTabla(t: string): number | null {
+  const v = t.replace(/\s*kg$/i, '');
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(v)) return Number(v.replace(/\./g, '').replace(',', '.'));
+  if (/^\d+(,\d+)?$/.test(v)) return Number(v.replace(',', '.'));
+  if (/^\d+\.\d{1,2}$/.test(v)) return Number(v);
+  return null;
 }
