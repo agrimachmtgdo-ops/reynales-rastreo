@@ -47,6 +47,7 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
   // Producción v2 (plan aprobado 2026-12-13): el antiguo grupo «Planta» se parte en Producción, Control,
   // Mantenimiento y Materia prima. Tablero de producción y Reportes de producción se suman en P2 y P3.
   { titulo: 'Producción', enlaces: [
+    { href: '/produccion/tablero', modulo: 'planta', texto: 'Tablero de producción', corto: 'Tablero', icono: 'reportes', ver: (p) => p.veBalance },
     { href: '/produccion/turnos', modulo: 'planta', texto: 'Turnos', icono: 'turnos', ver: (p) => todo(p) || tiene(p, 'produccion') },
     { href: '/produccion', modulo: 'planta', texto: 'Plan de producción', corto: 'Plan', icono: 'produccion', ver: (p) => todo(p) || tiene(p, 'produccion') },
   ] },
