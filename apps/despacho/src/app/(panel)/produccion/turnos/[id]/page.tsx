@@ -30,7 +30,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }, { data: lect }, { data: ev }, { data: bal }, { data: conf }, his] = await Promise.all([
+  const [{ data: permisos }, { data }, { data: lect }, { data: ev }, { data: bal }, { data: conf }, his, { data: registro }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', id).maybeSingle(),
     supabase.from('lecturas_energia_turno').select('equipo_id, lectura, momento, equipo:equipos_planta(nombre)').eq('turno_id', id),
@@ -39,6 +39,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     supabase.from('configuracion').select('clave, valor').in('clave', [...CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO]),
     // Sin la migración 20270630000100 la tabla no existe: el historial muestra solo apertura y cierre.
     supabase.from('turnos_historial').select('id, accion, motivo, diferencia_pct, creado_en, usuario:usuarios(nombre)').eq('turno_id', id).order('creado_en'),
+    // Turnos E0: ¿el usuario registró este turno? Producción no lo aprueba; el administrador sí, con motivo.
+    supabase.rpc('registro_turno', { p_turno: id }),
   ]);
   const limites = limitesTurno(conf as { clave: string; valor: unknown }[] | null);
   const historial = (his.error ? [] : his.data ?? []) as unknown as Historial[];
@@ -64,6 +66,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const hisExt = hisExtPct(r);
   const mermaAlta = merma != null && merma > limites.mermaAlertaPct;
   const conMotivo = t.estado === 'aprobado' && !!t.motivo_aprobacion;
+  const propio = registro === true;
+  const pideMotivo = dif.fuera || propio;
   const admite = turnoAdmiteEventos(t);
   // Hasta cuándo la tableta puede corregir un turno cerrado (para confirmar la aprobación).
   const limite = limiteRegistros(t);
@@ -94,16 +98,24 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       </div>
       {sp.imprimir === '1' && <AutoImprimir />}
 
-      {t.estado === 'cerrado' && !correccion && permisos.apruebaTurnos && (
-        <details className={`agregar panel-nuevo tr-aprobar t3-aprobar${dif.fuera ? ' fuera' : ''} no-imprimir`} id="aprobar" open={dif.fuera}>
-          <summary><span className="si-cerrado">Aprobar turno</span><span className="si-abierto"><strong>{dif.fuera ? 'Aprobar fuera de la tolerancia' : '¿Aprobar el turno?'}</strong>
+      {t.estado === 'cerrado' && !correccion && permisos.apruebaTurnos && propio && !permisos.reabreTurnos && (
+        <div role="status" className="t3-con-motivo no-imprimir" id="aprobar">
+          <strong>Usted registró este turno</strong>
+          <p>Lo aprueba otra persona de producción o el administrador.</p>
+        </div>
+      )}
+      {t.estado === 'cerrado' && !correccion && permisos.apruebaTurnos && (!propio || permisos.reabreTurnos) && (
+        <details className={`agregar panel-nuevo tr-aprobar t3-aprobar${pideMotivo ? ' fuera' : ''} no-imprimir`} id="aprobar" open={pideMotivo}>
+          <summary><span className="si-cerrado">Aprobar turno</span><span className="si-abierto"><strong>{dif.fuera ? 'Aprobar fuera de la tolerancia' : propio ? 'Aprobar un turno que usted registró' : '¿Aprobar el turno?'}</strong>
             <span>{dif.fuera
               ? `La diferencia (${dif.diferenciaPct == null ? 'sin materia prima registrada' : pctSigno(dif.diferenciaPct)}) está fuera de la tolerancia de ±${limites.toleranciaPct.toLocaleString('es-BO')} %. Revise lo registrado y, para aprobar, escriba el motivo: quedará con su nombre.`
-              : corrigeHasta != null && corrigeHasta > Date.now()
-                ? `La línea puede corregir este turno hasta las ${horaBolivia(new Date(corrigeHasta).toISOString())}. Si aprueba ahora, ya no podrá corregirse.`
-                : 'La línea ya no puede corregir este turno. Después de aprobar, solo el administrador puede corregirlo, con motivo.'}</span></span></summary>
-          <FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton={dif.fuera ? 'Aprobar con motivo' : 'Sí, aprobar'} cancelar>
-            {dif.fuera ? <label>Motivo <Req /><textarea name="motivo" required minLength={5} rows={3} maxLength={300} placeholder="Ej. Merma de limpieza de silo registrada en el turno siguiente" /></label> : null}
+              : propio
+                ? 'Usted abrió este turno o anotó registros en él. Como administrador puede aprobarlo: escriba el motivo, quedará en el historial como «Aprobación propia».'
+                : corrigeHasta != null && corrigeHasta > Date.now()
+                  ? `La línea puede corregir este turno hasta las ${horaBolivia(new Date(corrigeHasta).toISOString())}. Si aprueba ahora, ya no podrá corregirse.`
+                  : 'La línea ya no puede corregir este turno. Después de aprobar, solo el administrador puede corregirlo, con motivo.'}</span></span></summary>
+          <FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton={pideMotivo ? 'Aprobar con motivo' : 'Sí, aprobar'} cancelar>
+            {pideMotivo ? <label>Motivo <Req /><textarea name="motivo" required minLength={5} rows={3} maxLength={300} placeholder={propio && !dif.fuera ? 'Ej. Jefe de turno ausente: registré el turno con sus datos' : 'Ej. Merma de limpieza de silo registrada en el turno siguiente'} /></label> : null}
           </FormularioAccion>
         </details>
       )}
