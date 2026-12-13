@@ -57,16 +57,24 @@ update public.usuarios set activo = true, perfiles = '{administrador}' where id 
 update public.usuarios set activo = true, perfiles = '{logistica}' where id = :'log';
 
 -- ── 03 · Mismo chat con descarga y precio ───────────────────────────────────────────────────
+-- El plazo de precio corre en horario laboral (wa_sumar_minutos_laborales). Para que la prueba no dependa de la hora
+-- en que corre, el mensaje se pone hace 3 horas si sus 2 h laborales ya vencieron hace más de 2 horas; si no (de noche
+-- o en fin de semana), 2 h antes del fin del último tramo laboral que termina más de 2 horas antes de ahora.
+select case when public.wa_sumar_minutos_laborales(now() - interval '3 hours', 120) <= now() - interval '2 hours 1 minute'
+            then now() - interval '3 hours'
+            else (select max(x.fin) - interval '120 minutes'
+                    from public.wa_tramos_horario(((now() at time zone 'America/La_Paz')::date - 10), (now() at time zone 'America/La_Paz')::date) x
+                   where x.fin - x.ini >= interval '120 minutes' and x.fin <= now() - interval '2 hours 1 minute') end as t03 \gset
 select pg_temp.msg('59170426003', '426.03a', 'entrante', 'cliente',
-                   'Buenas, ¿a qué hora pueden descargar el camión? Y pásenme precio de 30 t de harina integral', now() - interval '3 hours');
+                   'Buenas, ¿a qué hora pueden descargar el camión? Y pásenme precio de 30 t de harina integral', :'t03'::timestamptz);
 select pg_temp.conv('59170426003') as c03 \gset
 update public.wa_conversaciones set asignado_a = :'isa' where id = :'c03';
-select pg_temp.analisis(:'c03', now() - interval '3 hours') as an03 \gset
+select pg_temp.analisis(:'c03', :'t03'::timestamptz) as an03 \gset
 select pg_temp.guardar(:'an03', 'cotizar', '{"producto": "harina integral", "volumen": "30 t"}');
 select pg_temp.sol(:'c03') as s03 \gset
 select pg_temp.verificar((select responsable_id = :'isa' and estado = 'abierta' and origen = 'ia'
                                  and abierta_en = (select momento from public.wa_mensajes where wa_id = '426.03a')
-                                 and vence_precio = abierta_en + interval '120 minutes' and tarea_id is not null
+                                 and vence_precio = public.wa_sumar_minutos_laborales(abierta_en, 120) and tarea_id is not null
                             from public.wa_solicitudes where id = :'s03'),
                          '03 · el análisis abre la solicitud de precio desde el mensaje del cliente, con su plazo y su tarea');
 select pg_temp.msg('59170426003', '426.03b', 'saliente', 'celular', 'La descarga es mañana a las 8:00 en su almacén de El Alto, sin costo.', now() - interval '2 hours');
