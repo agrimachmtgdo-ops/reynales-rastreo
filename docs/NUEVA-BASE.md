@@ -367,7 +367,7 @@ select public.cambiar_modulo('whatsapp', true);    -- false para apagarlo
 Un módulo apagado no tiene tareas programadas ni aparece en el menú. Los módulos son: `despacho`, `planta`,
 `acopio`, `comercial`, `whatsapp`, `inteligencia_mercado` y `alarmas`.
 
-**Acopio de maní (Fase 1).** Viene apagado en toda base desde la migración `20271006000100_acopio_productores_boleta.sql`
+**Acopio de maní (Fase 1).** Viene apagado en toda base desde la migración `20271201000100_acopio_productores_boleta.sql`
 (en Yacuiba no cambia nada). En una planta que acopia maní (Monteagudo), el administrador lo prende con
 `select public.cambiar_modulo('acopio', true);` y después, en el panel, **Planta → Acopio de maní → Configuración**
 elige el tipo de proveedor de los productores (por ejemplo «Productor de maní», creado en Catálogos → Planta →
@@ -379,7 +379,7 @@ configuración; solo el administrador o gerencia escriben otro en una boleta, qu
 configuración». El acopio lo ven administrador, gerencia, almacén y producción. El panel solo lo muestra si la fila
 `acopio` de `configuracion_modulos` está prendida: publicar el panel antes de aplicar la migración no lo muestra.
 
-**Calidad y microlotes del acopio (Fase 1 · B).** Llegan con la migración `20271007000100_acopio_calidad_microlote.sql`
+**Calidad y microlotes del acopio (Fase 1 · B).** Llegan con la migración `20271202000100_acopio_calidad_microlote.sql`
 (también inerte con el módulo apagado). En **Acopio de maní → Configuración** el administrador carga los **destinos** con
 su **límite de aflatoxina en ppb** (total y, si el mercado lo pide, también de **B1**) y lo que corresponde fuera de
 límite (retener, rechazar, otro destino u otro precio): no hay límites por omisión. Ahí mismo elige si el **análisis de
@@ -395,7 +395,7 @@ microlote** (el destino lo cambian solo gerencia o el administrador, con motivo)
 el **peor** de la muestra. Un retenido lo decide gerencia o el administrador, con motivo: liberar (si la acción del
 destino es «rechazar» u «otro destino», no se libera; con «retener» u «otro precio», solo el administrador), cambiar de
 destino, tomar otra muestra o rechazar. Un microlote retenido, rechazado o con resultados no se anula. Para volver atrás:
-`supabase/revertir/20271007000100_acopio_calidad_microlote.sql` (se niega si ya hay análisis, microlotes o resultados, y
+`supabase/revertir/20271202000100_acopio_calidad_microlote.sql` (se niega si ya hay análisis, microlotes o resultados, y
 avisa cuántos destinos quita).
 
 ## Paso 11. Configurar la recepción: productos, rubros y calibres
