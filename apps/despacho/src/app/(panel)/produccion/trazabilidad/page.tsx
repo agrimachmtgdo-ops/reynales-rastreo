@@ -1,0 +1,117 @@
+import Link from 'next/link';
+import { crearClienteServidor } from '@/lib/supabase/server';
+
+export const dynamic = 'force-dynamic';
+
+interface LoteCadena {
+  nivel: number; lote_id: string; codigo: string; producto: string | null; origen: string | null; fecha: string | null; vence: string | null;
+  kg: number; para?: string[]; desde?: string[];
+}
+interface Trazabilidad {
+  lote: { id: string; codigo: string; producto: string | null; origen: string | null; estado: string; fecha: string | null; vence: string | null; kg_producidos: number; saldo_kg: number };
+  atras: LoteCadena[];
+  recepciones: { lote: string; fecha: string; proveedor: string | null; proveedor_codigo: string | null; guia: string | null; placa: string | null; neto_kg: number | null }[];
+  proveedores: string[];
+  sin_origen: { codigo: string; origen: string | null }[];
+  adelante: LoteCadena[];
+  despachos: { lote: string; fecha: string; mision: string | null; cliente: string | null; placa: string | null; kg: number; unidades: number | null; por_texto: boolean }[];
+  clientes: string[];
+}
+
+const kg = (n: number | null | undefined) => (n == null ? '—' : `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`);
+const dia = (f: string | null | undefined) => (f ? new Date(f.length === 10 ? `${f}T12:00:00Z` : f).toLocaleDateString('es-BO', { timeZone: 'America/La_Paz' }) : '—');
+const ORIGEN: Record<string, string> = { recepcion: 'Recepción', produccion: 'Producción', inventario_inicial: 'Inventario inicial' };
+
+/**
+ * Producción fase 3 (hallazgo 4): trazabilidad de un lote para un retiro de producto. Hacia atrás, de qué lotes se hizo,
+ * hasta la recepción y el proveedor; hacia adelante, qué lotes se hicieron con él y a qué clientes se despachó.
+ */
+export default async function PaginaTrazabilidad({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+  const supabase = await crearClienteServidor();
+  const codigo = (sp.codigo ?? '').trim().toUpperCase().slice(0, 40);
+  let loteId = sp.lote && /^[0-9a-f-]{36}$/i.test(sp.lote) ? sp.lote : null;
+  let opciones: { id: string; codigo: string; producto: { nombre: string } | null }[] = [];
+  if (!loteId && codigo) {
+    const { data } = await supabase.from('lotes_producidos').select('id, codigo, producto:productos(nombre)').ilike('codigo', codigo.replace(/[%_]/g, '')).limit(20);
+    opciones = (data ?? []) as unknown as typeof opciones;
+    if (opciones.length === 1) loteId = opciones[0]!.id;
+  }
+  const { data, error } = loteId ? await supabase.rpc('trazabilidad_lote', { p_lote: loteId }) : { data: null, error: null };
+  const tz = data as Trazabilidad | null;
+  return (
+    <section className="rp-pagina">
+      <div className="rp-cabecera">
+        <h1>Trazabilidad de un lote</h1>
+        <p className="rp-bajada">Para un retiro de producto: de qué se hizo el lote (hasta la recepción y el proveedor) y a quién llegó (lotes hechos con él, cargas y clientes).</p>
+      </div>
+      <form method="get" className="cd-elegir">
+        <label>Código del lote<input name="codigo" defaultValue={tz?.lote.codigo ?? codigo} maxLength={40} autoCapitalize="characters" placeholder="Ej. SG-0112-01" /></label>
+        <button className="boton secundario" type="submit">Buscar</button>
+      </form>
+      {codigo && !loteId && (opciones.length === 0
+        ? <p className="vacio-catalogo">No hay un lote con el código {codigo}.</p>
+        : (
+          <div>
+            <p>Hay {opciones.length} lotes con el código {codigo}. Elija uno:</p>
+            <ul>{opciones.map((o) => <li key={o.id}><Link href={`/produccion/trazabilidad?lote=${o.id}`}>{o.codigo} · {o.producto?.nombre ?? 'sin producto'}</Link></li>)}</ul>
+          </div>
+        ))}
+      {error ? <div className="mensaje-error">{error.code === 'PGRST202' ? 'Falta aplicar en Supabase la migración de la fase 3 de producción (20280212000100_produccion_f3_trazabilidad_seguridad.sql).' : error.message.replace(/^.*?ERROR:\s*/, '')}</div> : null}
+      {tz && (
+        <>
+          <h2><Link href={`/lotes/${tz.lote.id}`}>{tz.lote.codigo}</Link> · {tz.lote.producto ?? ''}</h2>
+          <p className="sf-gris">
+            {ORIGEN[tz.lote.origen ?? ''] ?? tz.lote.origen ?? 'Sin origen'} · producido el {dia(tz.lote.fecha)} · vence {dia(tz.lote.vence)} · {kg(tz.lote.kg_producidos)} producidos, {kg(tz.lote.saldo_kg)} en saldo · {tz.lote.estado}
+          </p>
+          {tz.sin_origen.length > 0 && (
+            <p className="mensaje-aviso">
+              El rastro hacia atrás se corta en {tz.sin_origen.map((s) => `${s.codigo} (${ORIGEN[s.origen ?? ''] ?? s.origen ?? 'sin origen'})`).join(', ')}: no tiene recepción ni lotes de entrada registrados.
+            </p>
+          )}
+
+          <h3>Hacia atrás: de qué se hizo</h3>
+          <p className="ayuda">Por turno: cada lote se une con lo que se consumió en el turno en que recibió producción. Si el turno hizo dos lotes, los dos comparten esas entradas.</p>
+          {tz.atras.length === 0 ? <p className="vacio-catalogo">Sin lotes de entrada registrados.</p> : (
+            <table className="tabla">
+              <thead><tr><th>Nivel</th><th>Lote</th><th>Producto</th><th>Origen</th><th>Kg usados</th><th>Para</th></tr></thead>
+              <tbody>{tz.atras.map((l) => (
+                <tr key={l.lote_id}><td>{l.nivel}</td><td><Link href={`/produccion/trazabilidad?lote=${l.lote_id}`}>{l.codigo}</Link></td><td>{l.producto ?? '—'}</td>
+                  <td>{ORIGEN[l.origen ?? ''] ?? l.origen ?? '—'}</td><td>{kg(l.kg)}</td><td>{(l.para ?? []).join(', ')}</td></tr>
+              ))}</tbody>
+            </table>
+          )}
+          <h3>Recepciones y proveedores</h3>
+          {tz.recepciones.length === 0 ? <p className="vacio-catalogo">Ninguna recepción en la cadena.</p> : (
+            <table className="tabla">
+              <thead><tr><th>Fecha</th><th>Lote</th><th>Proveedor</th><th>Guía</th><th>Placa</th><th>Neto</th></tr></thead>
+              <tbody>{tz.recepciones.map((r, i) => (
+                <tr key={i}><td>{dia(r.fecha)}</td><td>{r.lote}</td><td>{r.proveedor ?? '—'}{r.proveedor_codigo ? ` (${r.proveedor_codigo})` : ''}</td><td>{r.guia ?? '—'}</td><td>{r.placa ?? '—'}</td><td>{kg(r.neto_kg)}</td></tr>
+              ))}</tbody>
+            </table>
+          )}
+
+          <h3>Hacia adelante: qué se hizo con él</h3>
+          {tz.adelante.length === 0 ? <p className="vacio-catalogo">No se usó en otros lotes.</p> : (
+            <table className="tabla">
+              <thead><tr><th>Nivel</th><th>Lote</th><th>Producto</th><th>Kg producidos</th><th>Desde</th></tr></thead>
+              <tbody>{tz.adelante.map((l) => (
+                <tr key={l.lote_id}><td>{l.nivel}</td><td><Link href={`/produccion/trazabilidad?lote=${l.lote_id}`}>{l.codigo}</Link></td><td>{l.producto ?? '—'}</td><td>{kg(l.kg)}</td><td>{(l.desde ?? []).join(', ')}</td></tr>
+              ))}</tbody>
+            </table>
+          )}
+          <h3>Despachos y clientes</h3>
+          {tz.clientes.length > 0 && <p><strong>Clientes:</strong> {tz.clientes.join(', ')}</p>}
+          {tz.despachos.length === 0 ? <p className="vacio-catalogo">Sin cargas registradas.</p> : (
+            <table className="tabla">
+              <thead><tr><th>Fecha</th><th>Lote</th><th>Misión</th><th>Cliente</th><th>Placa</th><th>Kg</th><th>Unidades</th></tr></thead>
+              <tbody>{tz.despachos.map((d, i) => (
+                <tr key={i}><td>{dia(d.fecha)}</td><td>{d.lote}{d.por_texto ? ' (anotado a mano)' : ''}</td><td>{d.mision ?? '—'}</td><td>{d.cliente ?? '—'}</td><td>{d.placa ?? '—'}</td><td>{kg(d.kg)}</td><td>{d.unidades ?? '—'}</td></tr>
+              ))}</tbody>
+            </table>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

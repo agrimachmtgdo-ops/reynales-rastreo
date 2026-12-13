@@ -17,8 +17,10 @@ const kg = (n: number) => `${Number(n).toLocaleString('es-BO', { maximumFraction
 const ayer = (hoy: string) => new Date(Date.parse(`${hoy}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
 interface TurnoDia { id: string; estado: string; hora_inicio: string | null; correccion_hasta: string | null; turno: { nombre: string } | null }
-interface Motivo { id: string; nombre: string; destino: string | null; silo: { codigo: string } | null }
+interface Motivo { id: string; nombre: string; destino: string | null; etapa_id: string | null; silo: { codigo: string } | null }
 interface SiloSoya { id: string; codigo: string; nombre: string | null; saldo: number }
+
+const ETIQUETA_FUENTE: Record<string, string> = { tolva: 'báscula de tolva', nivel_silo: 'nivel del silo', bascula: 'báscula', otro: 'otra forma' };
 
 const GRUPOS = [
   { id: 'descarte', titulo: 'Descarte (pérdida)', destino: 'va a su silo de descarte', clase: 'rojo' },
@@ -51,17 +53,22 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
   }
   const porDia = cierraPorDia(linea, fecha);
 
-  const [{ data: permisos }, { data: turnosData }, { data: cierreData }, { data: anuladosData }, { data: motivosData }, { data: silosData }, { data: jefesData }, { data: ultimo }, { data: usuario }] = await Promise.all([
+  const [{ data: permisos }, { data: turnosData }, { data: cierreData }, { data: anuladosData }, { data: motivosData }, { data: silosData }, { data: jefesData }, { data: ultimo }, { data: usuario }, { data: etapasData }, { data: medicionObligatoria }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('turnos_planta').select('id, estado, hora_inicio, correccion_hasta, turno:turnos_plantilla(nombre)').eq('linea_id', linea.id).eq('fecha', fecha).order('hora_inicio'),
     supabase.from('cierres_dia_planta').select(SELECT_CIERRE).eq('linea_id', linea.id).eq('fecha', fecha).neq('estado', 'anulado').maybeSingle(),
     supabase.from('cierres_dia_planta').select(SELECT_CIERRE).eq('linea_id', linea.id).eq('fecha', fecha).eq('estado', 'anulado').order('anulado_en', { ascending: false }),
-    supabase.from('motivos_planta').select('id, nombre, destino, silo:silos(codigo)').eq('tipo', 'merma').eq('activo', true).order('orden').order('nombre'),
+    supabase.from('motivos_planta').select('id, nombre, destino, etapa_id, silo:silos(codigo)').eq('tipo', 'merma').eq('activo', true).order('orden').order('nombre'),
     supabase.rpc('silos_para_consumo'),
     supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
     supabase.from('cierres_dia_planta').select('silo_id').eq('linea_id', linea.id).neq('estado', 'anulado').order('fecha', { ascending: false }).limit(1).maybeSingle(),
     supabase.auth.getUser(),
+    // Fase 1: puntos de rechazo (etapas de la línea) y si la soya medida es obligatoria.
+    supabase.from('etapas_planta').select('id, nombre').eq('linea_id', linea.id).eq('activo', true).order('orden'),
+    supabase.rpc('control_activo', { p_clave: 'cierre_dia_consumo_medido' }),
   ]);
+  const etapas = (etapasData ?? []) as { id: string; nombre: string }[];
+  const medir = medicionObligatoria === true;
   const turnos = (turnosData ?? []) as unknown as TurnoDia[];
   const ids = turnos.map((t) => t.id);
   const { data: envData } = ids.length
@@ -168,13 +175,35 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
                           <span>{m.nombre}</span>
                           <span className="cd-kg"><input name={`merma_${m.id}`} inputMode="decimal" autoComplete="off" placeholder="0" aria-label={`${m.nombre}, kg`} /><small>kg</small></span>
                           <small>{g.id === 'reproceso' ? 'No suma' : m.silo?.codigo ? `Silo ${m.silo.codigo}` : 'Sin silo'}</small>
+                          {etapas.length > 0 && (
+                            <select name={`etapa_${m.id}`} defaultValue={m.etapa_id ?? ''} aria-label={`Punto donde salió ${m.nombre}`}>
+                              <option value="">Punto: sin indicar</option>
+                              {etapas.map((e) => <option key={e.id} value={e.id}>Punto: {e.nombre}</option>)}
+                            </select>
+                          )}
                         </label>
                       ))}
                     </section>
                   );
                 })}
                 <section className="cd-tarjeta">
-                  <h2>5. Silo de soya y firma del jefe de día</h2>
+                  <h2>5. Soya medida {medir ? <small>· obligatoria</small> : <small>· recomendada</small>}</h2>
+                  <label>Kg de soya que salieron del silo
+                    <span className="cd-kg"><input name="consumo_kg" inputMode="decimal" autoComplete="off" placeholder="Ej. 36.100" required={medir} /><small>kg</small></span>
+                    <small>Lo medido es lo que se descuenta del silo. Si es más que lo envasado y las mermas, la diferencia queda como merma no explicada.</small>
+                  </label>
+                  <label>Cómo se midió
+                    <select name="consumo_fuente" defaultValue="tolva">
+                      <option value="tolva">Báscula de tolva</option>
+                      <option value="nivel_silo">Nivel del silo (altura)</option>
+                      <option value="bascula">Báscula</option>
+                      <option value="otro">Otra forma (escríbala)</option>
+                    </select>
+                  </label>
+                  <label>Nota de la medición (opcional)<input name="consumo_nota" maxLength={300} autoComplete="off" placeholder="Ej. Lectura de tolva 06:00 a 06:00" /></label>
+                </section>
+                <section className="cd-tarjeta">
+                  <h2>6. Silo de soya y firma del jefe de día</h2>
                   <label>Silo del que salió la soya
                     <select name="silo_id" defaultValue={siloPorDefecto} required>
                       <option value="">Elija…</option>
@@ -184,7 +213,7 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
                   </label>
                   <div className="cd-firma">
                     <label>Jefe de día<select name="jefe_id" required defaultValue=""><option value="">Elija…</option>{jefes.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>)}</select></label>
-                    <label>PIN<input name="pin" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,6}" required /></label>
+                    <label>PIN<input name="pin" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" required /></label>
                   </div>
                   <label>Novedades del día (opcional)<textarea name="novedades" rows={2} maxLength={500} placeholder="Por ejemplo: cambio de criba en la Tarde." /></label>
                 </section>
@@ -206,7 +235,8 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
               : listoParaCerrar && permisos.operaPlanta && <ResumenVivo formId="cierre-dia" envasadoKg={envasadoKg} grupos={Object.fromEntries(motivos.map((m) => [m.id, grupoMerma(m.destino)]))} />}
             <div className="cd-control">
               <strong>Control real</strong>
-              <p>Como la salida se calcula, el día siempre cuadra. La diferencia real aparece al medir el silo de soya (altura semanal) o en su cierre de lote.</p>
+              <p>Sin soya medida, la salida se calcula y el día siempre cuadra. Con la báscula de tolva o el nivel del silo, la diferencia real aparece el mismo día como merma no explicada.</p>
+              <p><Link href={`/produccion/rechazos?linea=${linea.id}`}>Rechazos por punto</Link> · <Link href="/produccion/controles">Controles de producción</Link> · <Link href="/produccion/trazabilidad">Trazabilidad de un lote</Link></p>
             </div>
           </aside>
         </div>
@@ -225,7 +255,10 @@ function ResumenFijo({ c }: { c: CierreDia }) {
         <div><dt>+ Descarte</dt><dd className="rojo">{kg(c.descarte_kg)}</dd></div>
         <div><dt>+ HIS-EXT</dt><dd className="oro">{kg(c.his_ext_kg)}</dd></div>
         <div className="cd-total"><dt>= Salida de soya</dt><dd>{kg(c.salida_kg)}</dd></div>
+        {c.consumo_medido_kg != null && <div><dt>Soya medida ({ETIQUETA_FUENTE[c.consumo_fuente ?? ''] ?? 'otra forma'})</dt><dd>{kg(c.consumo_medido_kg)}</dd></div>}
+        {c.merma_no_explicada_kg != null && <div><dt>Merma no explicada</dt><dd className="rojo">{kg(c.merma_no_explicada_kg)} · {(pct(c.merma_no_explicada_kg, c.consumo_medido_kg ?? 0) ?? 0).toLocaleString('es-BO')} %</dd></div>}
       </dl>
+      {c.consumo_medido_kg == null && <p className="cd-nota">Sin soya medida: la salida se calculó de lo envasado y las mermas.</p>}
       {Number(c.reproceso_kg) > 0 && <p className="cd-nota">Reproceso {kg(c.reproceso_kg)}: volvió a la línea, no suma.</p>}
       <p className="cd-nota">Se descontó de {c.silo?.codigo ?? 'el silo'} por orden de llegada: {c.lotes.map((l) => `${l.codigo} ${kg(l.kg)}`).join(' y ')}.</p>
       <div className="cd-barra" aria-hidden="true">
@@ -270,7 +303,8 @@ function CierreRegistrado({ cierre: c, lineaId, propio, permisos }: { cierre: Ci
           <summary><span className="si-cerrado">Aprobar el día</span><span className="si-abierto"><strong>{propio ? 'Aprobar un día que usted registró' : '¿Aprobar el día?'}</strong>
             <span>{propio ? 'Como administrador puede aprobarlo: escriba el motivo, quedará en el historial de cada turno.' : 'Se aprueban juntos el cierre y sus turnos. Después, solo el administrador puede anularlo, con motivo.'}</span></span></summary>
           <FormularioAccion accion={aprobarCierreDia.bind(null, c.id, lineaId, c.fecha)} boton={propio ? 'Aprobar con motivo' : 'Sí, aprobar el día'} cancelar>
-            {propio ? <label>Motivo<textarea name="motivo" required minLength={5} rows={2} maxLength={300} placeholder="Ej. Jefe de día ausente: registré el cierre con sus datos" /></label> : null}
+            {propio ? <label>Motivo<textarea name="motivo" required minLength={5} rows={2} maxLength={300} placeholder="Ej. Jefe de día ausente: registré el cierre con sus datos" /></label>
+              : <label>Motivo <small>(solo si la merma no explicada o el rendimiento están fuera de lo esperado)</small><textarea name="motivo_extra" rows={2} maxLength={300} placeholder="Ej. La soya del día vino más húmeda" /></label>}
           </FormularioAccion>
         </details>
       )}

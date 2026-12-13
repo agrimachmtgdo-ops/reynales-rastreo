@@ -11,6 +11,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { horasTexto, metaTurno, turnosDeLinea, type PlantillaTurno } from '@/lib/turnosLinea';
 import { terminarCorreccion } from './acciones';
 import ListaEventos from './ListaEventos';
+import { jefesParaAnular } from '@/lib/anulacionFirma';
 import { PendientesTurno } from './PendientesTurno';
 
 export type TurnoConLinea = TurnoPlanta & { linea_producto: { producto_id: string | null; codigo: string; registro_consumo?: RegistroConsumo | null; cierre_dia_desde?: string | null; registro_produccion?: 'pesado' | 'estimado' | null } | null };
@@ -22,6 +23,8 @@ export interface DatosTurno {
   mantVencido?: { id: string; equipo: string; nombre: string }[];
   /** T3c: PIN del jefe del turno desbloqueado en las últimas 24 horas. */
   pinDesbloqueado?: { jefe: string; por: string | null; en: string } | null;
+  /** Producción fase 3: jefes que firman una anulación (solo con el control encendido). */
+  jefesAnula?: { id: string; nombre: string }[] | null;
 }
 /** Qué está abierto en «Registrar»: nada (inicio), un tipo de evento, envasado o transferir. */
 export type Activo = 'inicio' | (typeof BOTONES_EVENTO)[number]['id'] | 'envasado' | 'transferir';
@@ -37,10 +40,11 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   const t = data as unknown as TurnoConLinea;
   t.plazo_h = await leerPlazoRegistroH(supabase);
   // T3b: sin la migración de mantenimiento, no hay aviso.
-  const [{ data: mv }, { data: pd }] = await Promise.all([
+  const [{ data: mv }, { data: pd }, jefesAnula] = await Promise.all([
     supabase.rpc('mantenimiento_vencido_linea', { p_linea: t.linea_id }),
     // T3c: sin la migración, no hay aviso.
     supabase.rpc('pin_desbloqueado_turno', { p_turno: t.id }),
+    jefesParaAnular(supabase),
   ]);
   // Turnos por línea: la meta es el plan del día × horas del turno ÷ horas de los turnos activos de su línea.
   const turnosLinea = turnosDeLinea((pla ?? []) as PlantillaTurno[], t.linea_id);
@@ -57,7 +61,7 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
     if (p) meta = dia?.parada ? 'Día de parada' : `${(metaKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t`;
   }
   return { t, eventos: (ev ?? []) as unknown as EventoTurno[], meta, metaKg, metaParte, mantVencido: Array.isArray(mv) ? mv : [],
-    pinDesbloqueado: pd && typeof pd === 'object' && 'jefe' in pd ? pd as DatosTurno['pinDesbloqueado'] : null };
+    pinDesbloqueado: pd && typeof pd === 'object' && 'jefe' in pd ? pd as DatosTurno['pinDesbloqueado'] : null, jefesAnula };
 }
 
 /** Íconos de los tipos de registro (trazo de 24 px, como el menú). */
@@ -91,7 +95,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   extra?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado } = datos;
+  const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado, jefesAnula = null } = datos;
   const abierto = t.estado === 'abierto';
   const venc = vencimientoTurno(t);
   const vencido = venc.estado === 'vencido';
@@ -285,7 +289,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
             <small>{r.eventos} evento{r.eventos === 1 ? '' : 's'}{r.anulados ? ` · ${r.anulados} anulado${r.anulados === 1 ? '' : 's'}` : ''}</small>
           </div>
           <PendientesTurno turnoId={t.id} />
-          <ListaEventos eventos={eventos} turnoId={t.id} anula={admite} fecha={t.fecha} />
+          <ListaEventos eventos={eventos} turnoId={t.id} anula={admite} fecha={t.fecha} jefesAnula={jefesAnula} />
         </aside>
       </div>
       {abierto && <Link href={`${base}/cerrar`} className={`boton ${vencido ? 'peligro' : ''} tn-cerrar-movil`}>Cerrar y entregar</Link>}

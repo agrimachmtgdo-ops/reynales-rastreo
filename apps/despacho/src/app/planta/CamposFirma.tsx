@@ -13,7 +13,7 @@ export default function CamposFirma({ jefes, jefe }: { jefes: { id: string; nomb
         </select>
       </label>
       <label>PIN <Req />
-        <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4,6}" minLength={4} maxLength={6} required
+        <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4,8}" minLength={4} maxLength={8} required
           autoComplete="new-password" data-1p-ignore data-lpignore="true" placeholder="••••" className="pl-pin" />
       </label>
     </div>

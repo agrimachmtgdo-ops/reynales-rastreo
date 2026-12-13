@@ -77,6 +77,8 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
   const [fin, setFin] = useState('');
   const hayAbierta = paradas.some((x) => x.inicio && !x.fin);
   const [nota, setNota] = useState('');
+  // Producción · Fase 2: hora real del hecho si se carga después (la hora de carga la pone la base).
+  const [horaReal, setHoraReal] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
   const u = UNIDAD[tipo];
@@ -139,6 +141,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
       : tipo === 'energia' ? { uid: id, tipo: 'energia', valor: n, equipo_id: equipoId }
       : { uid: id, tipo: 'nota', nota: nota.trim() };
     if (nota.trim() && tipo !== 'nota') evento.nota = nota.trim();
+    if (horaReal && tipo !== 'parada') evento.hora_real = horaReal;
     const resumen = tipo === 'nota' ? 'nota' : tipo === 'parada' ? (fin ? `parada de ${inicio} a ${fin}` : `parada desde ${inicio} (sigue abierta)`) : `${mostrar(valor)} ${u.sufijo}`;
 
     // Sin señal: queda guardado en la tableta y se envía solo al volver (mismo uid, no se duplica).
@@ -151,7 +154,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
         return setError('Sin señal y este equipo no pudo guardar el registro. Anótelo en papel y regístrelo cuando vuelva la señal.');
       }
       setGuardado(`Sin señal: «${titulo}» quedó guardado en este equipo y se enviará solo cuando vuelva la señal. Puede registrar otro aquí.`);
-      setValor(''); setNota(''); setLoteId(''); setEstimada(false); setFin(''); setId(uid());
+      setValor(''); setNota(''); setHoraReal(''); setLoteId(''); setEstimada(false); setFin(''); setId(uid());
     };
     if (typeof navigator !== 'undefined' && !navigator.onLine) return guardarSinSenal();
     iniciar(async () => {
@@ -294,6 +297,13 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
           <details className="pl-nota-extra">
             <summary>Agregar una nota (opcional)</summary>
             <textarea value={nota} onChange={(e) => setNota(e.target.value)} rows={2} maxLength={500} />
+          </details>
+        )}
+        {tipo !== 'parada' && (
+          <details className="pl-nota-extra" open={!!horaReal}>
+            <summary>¿Pasó antes? Anote la hora real (opcional)</summary>
+            <label>Hora real <input type="time" value={horaReal} onChange={(e) => { setHoraReal(e.target.value); setError(null); }} /></label>
+            <small>Si lo carga tarde, escriba en la nota por qué.</small>
           </details>
         )}
 

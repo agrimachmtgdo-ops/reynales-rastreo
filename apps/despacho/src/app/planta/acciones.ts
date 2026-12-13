@@ -43,7 +43,7 @@ function firma(f: FormData): { jefe: string; pin: string } | Resultado {
   const jefe = texto(f, 'jefe_id');
   if (!jefe) return { ok: false, mensaje: 'Elija el jefe de turno.', campo: 'jefe_id', errorCampo: 'Dato obligatorio.' };
   const pin = texto(f, 'pin');
-  if (!pin || !/^[0-9]{4,6}$/.test(pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+  if (!pin || !/^[0-9]{4,8}$/.test(pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 8 números).', campo: 'pin', errorCampo: 'De 4 a 8 números.' };
   return { jefe, pin };
 }
 
@@ -252,6 +252,8 @@ export interface EventoNuevo {
   destino?: string | null;
   /** Parada (T2c): tipo y horas «09:15» de La Paz; sin fin, la parada queda abierta. */
   parada_tipo?: 'planificada' | 'no_planificada' | 'externa'; inicio?: string | null; fin?: string | null;
+  /** Producción · Fase 2: hora real «09:15» de La Paz, si el hecho pasó antes de cargarlo. */
+  hora_real?: string | null;
 }
 
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: registra un evento del turno. Un envío repetido (mismo uid) no se duplica. */
@@ -284,9 +286,21 @@ export async function terminarParada(turnoId: string, eventoId: string, fin: str
 export async function anularEvento(eventoId: string, turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const motivo = texto(f, 'motivo');
   if (!motivo || motivo.length < 3) return { ok: false, mensaje: 'Escriba por qué se anula (ej. un cero de más).', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  // Producción fase 3: con «Anular con la firma del jefe» encendido, el formulario trae jefe y PIN.
+  let firmaAnula: { jefe: string; pin: string } | null = null;
+  if (f.has('jefe_id')) {
+    const fir = firma(f);
+    if ('ok' in fir) return fir;
+    firmaAnula = fir;
+  }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('anular_evento_turno', { p_evento: eventoId, p_motivo: motivo.slice(0, 300) });
+  const { data, error } = await supabase.rpc('anular_evento_turno', {
+    p_evento: eventoId, p_motivo: motivo.slice(0, 300), ...(firmaAnula ? { p_jefe: firmaAnula.jefe, p_pin: firmaAnula.pin } : {}),
+  });
   if (error) return errorBase(error);
+  const r = data as RespuestaPin | null;
+  const aviso = r ? mensajePin(r) : null;
+  if (aviso) return { ok: false, mensaje: aviso, ...(repidePin(r!) ? { campo: 'pin', errorCampo: 'Revise el PIN.' } : {}) };
   revalidatePath(`/planta/${turnoId}`);
   revalidatePath(`/produccion/turnos/${turnoId}`);
   revalidatePath('/produccion/turnos');
@@ -322,7 +336,7 @@ export async function envasar(turnoId: string, datos: EnvasadoNuevo): Promise<Re
   if (!/^[0-9a-f-]{36}$/i.test(datos.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
   const vigente = await leerFirmaVigente();
   const firma = vigente && vigente.jefe === datos.jefe_id && !datos.pin ? vigente.firma : null;
-  if (!firma && !/^[0-9]{4,6}$/.test(datos.pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).', pidePin: true };
+  if (!firma && !/^[0-9]{4,8}$/.test(datos.pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 8 números).', pidePin: true };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('envasar_turno', { p_turno: turnoId, p_datos: { ...datos, firma } });
   if (error) return sinMigracionEnvasado(error);
@@ -363,18 +377,31 @@ const rutasCierre = (lineaId: string, fecha: string) => {
 
 /**
  * JEFE DE DÍA (tableta, producción o administrador): registra las mermas pesadas del día y firma con su PIN.
- * Campos: silo_id, merma_<motivo_id> (kg, como se escriben en Bolivia), jefe_id, pin, novedades, uid.
+ * Campos: silo_id, merma_<motivo_id> (kg, como se escriben en Bolivia), etapa_<motivo_id> (punto de rechazo, opcional),
+ * consumo_kg, consumo_fuente, consumo_nota (Fase 1: soya medida en la tolva o por nivel del silo, opcional salvo que el
+ * control esté encendido), jefe_id, pin, novedades, uid.
  */
 export async function registrarCierreDia(lineaId: string, fecha: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const silo = texto(f, 'silo_id');
   if (!silo) return { ok: false, mensaje: 'Elija el silo de soya del que salió la materia prima.', campo: 'silo_id', errorCampo: 'Dato obligatorio.' };
-  const mermas: { motivo_id: string; kg: number }[] = [];
+  const mermas: { motivo_id: string; kg: number; etapa_id?: string }[] = [];
   for (const [k, v] of f.entries()) {
     if (!k.startsWith('merma_') || typeof v !== 'string' || v.trim() === '') continue;
     const kg = leerKg(v);
     if (kg == null) continue;
     if (Number.isNaN(kg) || kg < 0) return { ok: false, mensaje: 'Revise los kg de las mermas: escriba solo números (ej. 3.100,4).', campo: k, errorCampo: 'Número no válido.' };
-    if (kg > 0) mermas.push({ motivo_id: k.slice(6), kg: Math.round(kg * 10) / 10 });
+    if (kg > 0) {
+      const etapa = texto(f, `etapa_${k.slice(6)}`);
+      mermas.push({ motivo_id: k.slice(6), kg: Math.round(kg * 10) / 10, ...(etapa ? { etapa_id: etapa } : {}) });
+    }
+  }
+  // Fase 1: soya medida (báscula de tolva o nivel del silo). Si se escribe, es lo que sale del silo.
+  const consumoTexto = texto(f, 'consumo_kg');
+  let consumo: { kg: number; fuente: string; nota: string | null } | null = null;
+  if (consumoTexto) {
+    const kg = leerKg(consumoTexto);
+    if (kg == null || Number.isNaN(kg) || kg <= 0) return { ok: false, mensaje: 'Revise los kg de soya medidos: escriba solo números (ej. 36.100).', campo: 'consumo_kg', errorCampo: 'Número no válido.' };
+    consumo = { kg: Math.round(kg * 10) / 10, fuente: texto(f, 'consumo_fuente') ?? 'tolva', nota: (texto(f, 'consumo_nota') ?? '').slice(0, 300) || null };
   }
   const fir = firma(f);
   if ('ok' in fir) return { ...fir, mensaje: fir.mensaje?.replace('jefe de turno', 'jefe de día') };
@@ -383,20 +410,22 @@ export async function registrarCierreDia(lineaId: string, fecha: string, _: Resu
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('registrar_cierre_dia', {
     p_linea: lineaId, p_fecha: fecha, p_silo: silo, p_mermas: mermas, p_jefe: fir.jefe, p_pin: fir.pin,
-    p_novedades: (texto(f, 'novedades') ?? '').slice(0, 500) || null, p_uid: uid,
+    p_novedades: (texto(f, 'novedades') ?? '').slice(0, 500) || null, p_uid: uid, p_consumo: consumo,
   });
   if (error) return errorBase(error);
-  const r = data as RespuestaPin & { salida_kg?: number; aviso_silo?: string | null };
+  const r = data as RespuestaPin & { salida_kg?: number; merma_no_explicada_kg?: number | null; aviso_silo?: string | null };
   const m = mensajePin(r);
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
   rutasCierre(lineaId, fecha);
   // E3 (M6): la salida salió de otro silo que el de la línea: se registra igual y se avisa.
-  return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.${r.aviso_silo ? ` ${r.aviso_silo}` : ''}` };
+  const sinExplicar = r.merma_no_explicada_kg != null ? ` Medido en el silo: ${Number(r.merma_no_explicada_kg).toLocaleString('es-BO')} kg más que lo envasado y las mermas (merma no explicada).` : '';
+  return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.${sinExplicar}${r.aviso_silo ? ` ${r.aviso_silo}` : ''}` };
 }
 
 /** PRODUCCIÓN O ADMINISTRADOR: aprueba el día (y con él sus turnos). Si lo registró, solo el administrador y con motivo. */
 export async function aprobarCierreDia(cierreId: string, lineaId: string, fecha: string, _?: Resultado | null, f?: FormData): Promise<Resultado> {
-  const motivo = f ? texto(f, 'motivo') : null;
+  // Producción · Fase 2: «motivo_extra» es opcional (lo pide la base si el día está fuera de tolerancia).
+  const motivo = f ? (texto(f, 'motivo') ?? texto(f, 'motivo_extra')) : null;
   if (f?.has('motivo') && (!motivo || motivo.length < 5)) {
     return { ok: false, mensaje: 'Escriba el motivo de la aprobación: queda con su nombre en el historial.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
   }
