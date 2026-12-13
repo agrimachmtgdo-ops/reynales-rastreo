@@ -152,6 +152,23 @@ export function veLiquidacionAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): 
   return p.esAdmin || p.perfiles.some((x) => x === 'gerencia' || x === 'produccion');
 }
 
+/**
+ * Fase 1 · D · ¿Ve las cuentas por pagar a productores, los pagos y anticipos y el estado de cuenta? Administrador,
+ * gerencia, producción o tesorería, igual que acopio_ve_pagos() en la base. Almacén no.
+ */
+export function veCuentasAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.some((x) => x === 'gerencia' || x === 'produccion' || x === 'tesoreria');
+}
+
+/**
+ * Fase 1 · D · ¿Registra pagos y anticipos a productores y los aplica a liquidaciones? Tesorería o el administrador,
+ * igual que acopio_registra_pagos() en la base. Los anulan gerencia o el administrador (decideAcopio), y quien registró
+ * un pago no lo anula (salvo el administrador, que queda marcado).
+ */
+export function registraPagosAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.includes('tesoreria');
+}
+
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
 export function permisosDe(valor: unknown, modulosApagados: Modulo[] = []): Permisos {
   const perfiles = normalizarPerfiles(valor);

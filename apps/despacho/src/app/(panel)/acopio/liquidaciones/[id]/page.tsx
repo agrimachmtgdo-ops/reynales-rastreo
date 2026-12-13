@@ -5,6 +5,7 @@ import { formatoHora } from '@/lib/tipos';
 import { numeroTexto } from '@/lib/acopioCalidad';
 import { fechaCorta, montoTexto, numeroLiquidacion, textoEstadoLiquidacion, type Moneda } from '@/lib/acopioLiquidacion';
 import { leerLiquidacion } from '@/lib/acopioLiquidacionServidor';
+import { centavosTexto } from '@/lib/acopioPagos';
 import { PasoLiquidacion, ResolverAlerta, TablaLineas } from '@/componentes/AccionesLiquidacion';
 import { cambiarEstadoLiquidacion, resolverAlerta } from '../../accionesLiquidacion';
 import { CabeceraAcopio, contextoAcopio, EstadoLiquidacion, SinAcopio } from '../../comun';
@@ -38,6 +39,13 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
   }
   const [l, { data: usuario }] = await Promise.all([leerLiquidacion(supabase, id), supabase.auth.getUser()]);
   if (!l) notFound();
+  // Fase 1 · D · Cuenta por pagar de una liquidación aprobada (sin la migración de la Parte D, o sin cuenta: nada).
+  const cuenta = l.estado === 'aprobada' || l.estado === 'anulada'
+    ? (((await supabase.rpc('cuentas_pagar_productor_acopio', { p_proveedor: l.productor.id })).data ?? []) as
+      { liquidacion_id: string; moneda: Moneda; monto_cts: number | string; saldo_cts: number | string; vence_el: string | null; estado: string }[])
+      .find((c) => c.liquidacion_id === l.id) ?? null
+    : null;
+  const pagado = cuenta ? Number(cuenta.monto_cts) - Number(cuenta.saldo_cts) : 0;
   const yo = usuario.user?.id ?? null;
   const decide = decideAcopio(permisos);
   // Separación de funciones: quien preparó, recalculó o envió a revisión no aprueba (el administrador sí, y queda marcado).
@@ -81,6 +89,10 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
       )}
       {l.anulada && <div className="mensaje-error" role="note">Anulada por {l.anulada.nombre} el {formatoHora(l.anulada.en)}: {l.anulada.motivo}</div>}
       {l.observaciones && <p className="rp-ayuda">Observaciones: {l.observaciones}</p>}
+      {cuenta && cuenta.estado === 'vigente' && (
+        <p className="rp-ayuda">Cuenta por pagar: saldo {centavosTexto(Number(cuenta.saldo_cts), cuenta.moneda)} de {centavosTexto(Number(cuenta.monto_cts), cuenta.moneda)}
+          {cuenta.vence_el ? ` · vence el ${fechaCorta(cuenta.vence_el)}` : ''} · <Link href={`/acopio/cuentas/${l.productor.id}`}>Cuenta del productor</Link></p>
+      )}
 
       <div className="rp-fila">
         {l.estado === 'borrador' && (
@@ -104,7 +116,7 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
         )}
         {(l.estado === 'borrador' || l.estado === 'en_revision' || (l.estado === 'aprobada' && decide)) && (
           <PasoLiquidacion accion={cambiarEstadoLiquidacion} id={l.id} paso="anular" boton="Anular" motivo peligro
-            ayuda={l.estado === 'aprobada' ? 'Una liquidación aprobada se anula con motivo; sus microlotes quedan libres para otra liquidación.' : 'Queda anulada con su motivo; sus microlotes quedan libres para otra liquidación.'} />
+            ayuda={l.estado === 'aprobada' ? `Una liquidación aprobada se anula con motivo; sus microlotes quedan libres para otra liquidación.${pagado > 0 ? ' Tiene pagos o anticipos aplicados: no se anula hasta que gerencia anule esos pagos o sus aplicaciones (Pagos a productores).' : ''}` : 'Queda anulada con su motivo; sus microlotes quedan libres para otra liquidación.'} />
         )}
       </div>
 

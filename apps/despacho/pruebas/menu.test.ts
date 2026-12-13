@@ -1,21 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { activoDe, agregarReciente, barraPara, buscarEnlaces, esNuevo, gruposPara, plegadosPorDefecto } from '../src/lib/menu.ts';
-import { cambiaTaraAcopio, moduloActivo, modulosApagadosDe, permisosDe, veAcopio, type Modulo, type Perfil } from '../src/lib/perfiles.ts';
+import {
+  cambiaTaraAcopio, moduloActivo, modulosApagadosDe, permisosDe, registraPagosAcopio, veAcopio, veCuentasAcopio, type Modulo, type Perfil,
+} from '../src/lib/perfiles.ts';
 
 const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
 
 test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 31); // + Datos de la empresa (Fase 0 B) y Acopio de maní (Fase 1 A)
+  assert.equal(hrefs('administrador').length, 32); // + Datos de la empresa (Fase 0 B), Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D)
   assert.ok(hrefs('administrador').includes('/empresa'));
   assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
-  assert.equal(hrefs('gerencia').length, 28);
+  assert.equal(hrefs('gerencia').length, 29);
   assert.equal(hrefs('logistica').length, 12);
   assert.equal(hrefs('comercial').length, 14);
   assert.equal(hrefs('almacen').length, 8);
-  assert.equal(hrefs('produccion').length, 12);
-  assert.equal(hrefs('tesoreria').length, 5);
+  assert.equal(hrefs('produccion').length, 13);
+  assert.equal(hrefs('tesoreria').length, 6);
 });
 
 test('grupos en orden del proceso', () => {
@@ -23,7 +25,8 @@ test('grupos en orden del proceso', () => {
 });
 
 test('tesorería ve su trabajo y nada de planta', () => {
-  assert.deepEqual(hrefs('tesoreria'), ['/pedidos', '/cobranzas', '/catalogos/cuentas-bancarias', '/tipo-cambio', '/reportes']);
+  // Fase 1 · D · los pagos a productores de maní van en Finanzas (con el acopio prendido; acá los módulos de la prueba lo están).
+  assert.deepEqual(hrefs('tesoreria'), ['/pedidos', '/cobranzas', '/acopio/cuentas', '/catalogos/cuentas-bancarias', '/tipo-cambio', '/reportes']);
 });
 
 test('ajustes del tablero solo administración y logística; usuarios solo administración', () => {
@@ -95,7 +98,7 @@ test('buscador: sin acentos, por nombre, palabra o grupo', () => {
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 31);
+  assert.equal(b('').length, 32);
   assert.equal(b('empresa')[0], '/empresa');
   // Tesorería no encuentra lo que no ve.
   assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
@@ -112,7 +115,7 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   // Todo prendido: igual que hoy.
   assert.deepEqual(sin(), hrefs('administrador'));
   const sinWa = sin('whatsapp', 'inteligencia_mercado');
-  assert.equal(sinWa.length, 29); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
+  assert.equal(sinWa.length, 30); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
   assert.ok(!sinWa.includes('/comercial/whatsapp') && !sinWa.includes('/comercial/compradores'));
   assert.ok(sinWa.includes('/pedidos') && sinWa.includes('/comercial/prospectos'));
   const sinPlanta = sin('planta');
@@ -181,4 +184,22 @@ test('dinero de la estiba: solo gerencia y el administrador (logística y almac�
   assert.equal(de('almacen').manejaDineroEstiba, false);
   assert.equal(de('comercial').manejaDineroEstiba, false);
   assert.equal(de('logistica').veCostos, true, 'el costo del flete no cambia');
+});
+
+test('pagos a productores (Fase 1 · D): quién ve, quién registra y solo con el acopio prendido', () => {
+  for (const p of ['administrador', 'gerencia', 'produccion', 'tesoreria'] as Perfil[]) assert.equal(veCuentasAcopio(de(p)), true, p);
+  for (const p of ['almacen', 'logistica', 'comercial', 'planta'] as Perfil[]) assert.equal(veCuentasAcopio(de(p)), false, p);
+  for (const p of ['administrador', 'tesoreria'] as Perfil[]) assert.equal(registraPagosAcopio(de(p)), true, p);
+  // Gerencia anula pagos, no los registra (separación de funciones); producción y almacén tampoco.
+  for (const p of ['gerencia', 'produccion', 'almacen', 'logistica', 'comercial'] as Perfil[]) assert.equal(registraPagosAcopio(de(p)), false, p);
+  const ve = (m: Modulo[], ...perfiles: Perfil[]) => gruposPara(permisosDe(perfiles, m)).flatMap((g) => g.enlaces.map((e) => e.href)).includes('/acopio/cuentas');
+  for (const p of ['administrador', 'gerencia', 'produccion', 'tesoreria'] as Perfil[]) {
+    assert.equal(ve([], p), true, p);
+    assert.equal(ve(['acopio'], p), false, `${p} con el acopio apagado`);
+  }
+  assert.equal(ve([], 'almacen'), false);
+  // Va en Finanzas, junto a Cobranzas; dentro de sus páginas el menú marca «Pagos a productores», no «Acopio de maní».
+  const finanzas = gruposPara(permisosDe(['tesoreria'])).find((g) => g.titulo === 'Finanzas')!.enlaces.map((e) => e.href);
+  assert.equal(finanzas.indexOf('/acopio/cuentas'), finanzas.indexOf('/cobranzas') + 1);
+  assert.equal(activoDe('/acopio/cuentas/123', gruposPara(permisosDe(['gerencia'])).flatMap((g) => g.enlaces)), '/acopio/cuentas');
 });

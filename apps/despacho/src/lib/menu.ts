@@ -3,7 +3,7 @@
  * Siete grupos que siguen el proceso y cada enlace se muestra según los permisos del usuario.
  * Ocultar un enlace NO es seguridad: cada página y la base siguen protegiendo los datos.
  */
-import { veAcopio, type Modulo, type Perfil, type Permisos } from './perfiles.ts';
+import { veAcopio, veCuentasAcopio, type Modulo, type Perfil, type Permisos } from './perfiles.ts';
 
 export type NombreIcono =
   | 'tablero' | 'pendientes' | 'cotizaciones' | 'pedidos' | 'prospectos' | 'compradores' | 'whatsapp' | 'tareas' | 'precios'
@@ -57,6 +57,8 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
   ] },
   { titulo: 'Finanzas', enlaces: [
     { href: '/cobranzas', texto: 'Cobranzas', icono: 'cobranzas', ver: (p) => p.veCobranzas },
+    // Fase 1 · D · cuentas por pagar a productores de maní, anticipos y pagos (solo con el módulo «acopio» prendido).
+    { href: '/acopio/cuentas', modulo: 'acopio', texto: 'Pagos a productores', corto: 'Productores', icono: 'cuentas', nuevoHasta: NUEVO, ver: veCuentasAcopio },
     { href: '/catalogos/cuentas-bancarias', texto: 'Cuentas bancarias', corto: 'Cuentas', icono: 'cuentas', nuevoHasta: NUEVO, ver: (p) => p.gestionaCobranzas },
     { href: '/tipo-cambio', texto: 'Tipo de cambio', corto: 'Cambio', icono: 'tipoCambio', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'tesoreria') },
   ] },
