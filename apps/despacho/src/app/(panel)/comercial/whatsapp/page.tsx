@@ -353,11 +353,15 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
 
   const enlace = (cambios: Record<string, string | null>) => {
     const p = new URLSearchParams();
-    const base: Record<string, string | null> = { ver, ia, q: q || null, c: id, modo: null, ...cambios };
+    const base: Record<string, string | null> = { ver, ia, q: q || null, c: id, modo: null, ficha: sp.ficha ?? null, ...cambios };
     for (const [k, v] of Object.entries(base)) if (v && !(k === 'ver' && v === 'sin')) p.set(k, v);
     const s = p.toString();
     return `/comercial/whatsapp${s ? `?${s}` : ''}`;
   };
+  // v4 (E3): la ficha de la derecha va en pestañas, elegidas en la URL (?ficha=). En celular, «chat» muestra la conversación.
+  const fichas: Ficha[] = conv && esProveedor(conv.tipo_contacto) ? ['contacto', 'historial'] : ['cotizar', 'mercado', 'contacto', 'historial'];
+  const ficha: Ficha = fichas.includes(sp.ficha as Ficha) ? (sp.ficha as Ficha) : (fichas[0] ?? 'contacto');
+  const verFichaCel = !!conv && fichas.includes(sp.ficha as Ficha);
   const titulo = (c: Conversacion) => c.clientes?.nombre ? `${c.nombre_perfil ? `${c.nombre_perfil} · ` : ''}${c.clientes.nombre}` : c.nombre_perfil || telefonoLegible(c.telefono);
 
   // Línea de tiempo: mensajes y notas internas juntos.
@@ -494,7 +498,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   }) : [];
 
   return (
-    <div className={`wa-bandeja${conv ? ' con-conversacion' : ''}`}>
+    <div className={`wa-bandeja${conv ? ' con-conversacion' : ''}${verFichaCel ? ' wa4-ver-ficha' : ''}`}>
       <RefrescoPeriodico segundos={30} />
       <header className="wa-cabecera wa-cab2 wa4-cab">
         <div className="wa4-cab-titulo">
@@ -892,6 +896,12 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                   </details>
                 </div>
               </header>
+              <nav className="wa4-tabs-cel" aria-label="Ver">
+                <Link href={enlace({ ficha: 'chat' })} className={!verFichaCel ? 'activa' : undefined}>Chat</Link>
+                {fichas.map((f) => (
+                  <Link key={f} href={enlace({ ficha: f })} className={verFichaCel && ficha === f ? 'activa' : undefined}>{NOMBRE_FICHA[f]}</Link>
+                ))}
+              </nav>
               {fallido && (
                 <div className="wa-sin-analizar" role="alert">
                   <div>
@@ -1052,10 +1062,14 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
 
         {/* Contacto */}
         {conv && (
-          <aside className="wa-contacto" aria-label="Contacto">
-            <h2>Contacto</h2>
-            <strong>{telefonoLegible(conv.telefono)}</strong>
-            {!conv.tipo_contacto && !conv.cliente_id && !conv.archivada ? (
+          <aside className="wa-contacto wa4-ficha" aria-label="Ficha del contacto">
+            <nav className="wa4-fichas" aria-label="Ficha">
+              {fichas.map((f) => (
+                <Link key={f} href={enlace({ ficha: f })} className={ficha === f ? 'activa' : undefined}>{NOMBRE_FICHA[f]}</Link>
+              ))}
+            </nav>
+            <div className="wa4-ficha-cuerpo">
+            {!conv.tipo_contacto && !conv.cliente_id && !conv.archivada && (
               // v4: clasificar pasa de la fila de la lista a la ficha del contacto.
               <div className="wa4-clasificar" aria-label="Clasificar este contacto">
                 <span>Sin clasificar{anConv?.tipo_sugerido ? ` · parece ${nombreTipo(anConv.tipo_sugerido)}` : paisDe(conv.telefono) ? ` · ${paisDe(conv.telefono)}` : ''}</span>
@@ -1079,7 +1093,64 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                   </div>
                 </details>
               </div>
-            ) : (<>
+            )}
+
+            {ficha === 'cotizar' && (<>
+            {anConv ? <PanelAnalisis a={anConv} conv={conv} prospecto={prospecto} /> : <p className="wa-ayuda">Todavía no hay análisis de esta conversación: los datos para cotizar aparecen cuando la IA la lea.</p>}
+            {precios.length > 0 && !esProveedor(conv.tipo_contacto) && (
+              <div className="wa-caja">
+                <h3>Precio de lista vigente</h3>
+                <ul className="wa-precios">
+                  {(prospecto?.producto_id && precios.some((x) => x.producto_id === prospecto?.producto_id)
+                    ? precios.filter((x) => x.producto_id === prospecto?.producto_id) : precios).slice(0, 6).map((x) => <li key={x.id}>{x.etiqueta}</li>)}
+                </ul>
+                <p className="wa-ayuda">Solo lectura. Para responder, use «+ Precio de lista» al escribir. El precio lo fija gerencia en Precios.</p>
+              </div>
+            )}
+            {!conv.cliente_id && !esProveedor(conv.tipo_contacto) && (
+              <details className="wa-caja oro wa4-prospecto">
+                <summary>{prospecto ? 'Prospecto guardado · editar' : 'Guardar como prospecto'}</summary>
+                <p className="wa-ayuda">Lo mínimo para no perderlo. Se completa después en {prospecto?.id ? <Link href={`/comercial/prospectos/${prospecto.id}`}>su ficha de prospecto</Link> : 'Prospectos'}.</p>
+                <FormularioAccion accion={guardarProspecto} boton={prospecto ? 'Guardar cambios' : 'Guardar prospecto'} clase="wa-form-prospecto">
+                  <input type="hidden" name="conversacion" value={conv.id} />
+                  <label>Empresa o nombre<input name="empresa" maxLength={120} defaultValue={prospecto?.empresa ?? conv.nombre_perfil ?? ''} /></label>
+                  <div className="wa-dos">
+                    <label>País<input name="pais" maxLength={40} defaultValue={prospecto?.pais ?? paisSugerido(anConv?.datos?.destino, paisDe(conv.telefono), anConv?.pais)?.pais ?? ''} /></label>
+                    <label>Camiones al mes<input name="camiones" inputMode="decimal" defaultValue={prospecto?.camiones_mes != null ? String(prospecto.camiones_mes) : ''} /></label>
+                  </div>
+                  <label>
+                    Producto de interés
+                    <select name="producto" defaultValue={prospecto?.producto_id ?? ''}>
+                      <option value="">— Sin definir —</option>
+                      {productos.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                    </select>
+                  </label>
+                  <fieldset className="wa-temperatura">
+                    <legend>Temperatura</legend>
+                    {TEMPERATURAS.map((t) => (
+                      <label key={t.id} className={`wa-temp ${t.id}`}>
+                        <input type="radio" name="temperatura" value={t.id} defaultChecked={(prospecto?.temperatura ?? 'por_aclarar') === t.id} />
+                        {t.nombre}
+                      </label>
+                    ))}
+                  </fieldset>
+                  <label>Nota<textarea name="nota" rows={2} maxLength={500} defaultValue={prospecto?.nota ?? ''} /></label>
+                </FormularioAccion>
+              </details>
+            )}
+            </>)}
+
+            {ficha === 'mercado' && (<>
+            {!esProveedor(conv.tipo_contacto) && (
+              <Suspense key={`mercado-${conv.id}`} fallback={<div className="wa-caja"><h3>Mercado</h3><p className="wa-ayuda">Cargando el mercado…</p></div>}>
+                <PanelMercado conversacion={conv.id} />
+              </Suspense>
+            )}
+            </>)}
+
+            {ficha === 'contacto' && (<>
+            <strong className="wa4-ficha-tel">{telefonoLegible(conv.telefono)}</strong>
+            {(conv.tipo_contacto || conv.cliente_id || conv.archivada) && (<>
             <p className="wa-ayuda">Tipo de contacto (solo cliente y prospecto cuentan en la meta)</p>
             <div className="wa-tipos">
               {TIPOS_CONTACTO.map((t) => (
@@ -1094,7 +1165,6 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               ))}
             </div>
             </>)}
-
             {esProveedor(conv.tipo_contacto) && (
               <>
                 <div className="wa-caja">
@@ -1136,20 +1206,6 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 </div>
               </>
             )}
-
-            {reglasAt && !esProveedor(conv.tipo_contacto) && (
-              <div className="wa-caja">
-                <h3>Llamadas</h3>
-                <RegistrarLlamada conversacion={conv.id} cliente={conv.cliente_id} productos={productos.map((x) => x.nombre)} />
-              </div>
-            )}
-            {anConv && <PanelAnalisis a={anConv} conv={conv} prospecto={prospecto} />}
-            {!esProveedor(conv.tipo_contacto) && (
-              <Suspense key={`mercado-${conv.id}`} fallback={<div className="wa-caja"><h3>Mercado</h3><p className="wa-ayuda">Cargando el mercado…</p></div>}>
-                <PanelMercado conversacion={conv.id} />
-              </Suspense>
-            )}
-
             {!esProveedor(conv.tipo_contacto) && <div className="wa-caja">
               <h3>Cliente del catálogo</h3>
               {conv.clientes ? <p><strong>{conv.clientes.nombre}</strong></p> : <p className="wa-ayuda">No está unida a un cliente.</p>}
@@ -1185,52 +1241,17 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 </div>
               ) : null)}
             </div>}
-
-            {!conv.cliente_id && !esProveedor(conv.tipo_contacto) && (
-              <div className="wa-caja oro">
-                <h3>Prospecto rápido</h3>
-                <p className="wa-ayuda">Lo mínimo para no perderlo. Se completa después en {prospecto?.id ? <Link href={`/comercial/prospectos/${prospecto.id}`}>su ficha de prospecto</Link> : 'Prospectos'}.</p>
-                <FormularioAccion accion={guardarProspecto} boton={prospecto ? 'Guardar cambios' : 'Guardar prospecto'} clase="wa-form-prospecto">
-                  <input type="hidden" name="conversacion" value={conv.id} />
-                  <label>Empresa o nombre<input name="empresa" maxLength={120} defaultValue={prospecto?.empresa ?? conv.nombre_perfil ?? ''} /></label>
-                  <div className="wa-dos">
-                    <label>País<input name="pais" maxLength={40} defaultValue={prospecto?.pais ?? paisSugerido(anConv?.datos?.destino, paisDe(conv.telefono), anConv?.pais)?.pais ?? ''} /></label>
-                    <label>Camiones al mes<input name="camiones" inputMode="decimal" defaultValue={prospecto?.camiones_mes != null ? String(prospecto.camiones_mes) : ''} /></label>
-                  </div>
-                  <label>
-                    Producto de interés
-                    <select name="producto" defaultValue={prospecto?.producto_id ?? ''}>
-                      <option value="">— Sin definir —</option>
-                      {productos.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
-                    </select>
-                  </label>
-                  <fieldset className="wa-temperatura">
-                    <legend>Temperatura</legend>
-                    {TEMPERATURAS.map((t) => (
-                      <label key={t.id} className={`wa-temp ${t.id}`}>
-                        <input type="radio" name="temperatura" value={t.id} defaultChecked={(prospecto?.temperatura ?? 'por_aclarar') === t.id} />
-                        {t.nombre}
-                      </label>
-                    ))}
-                  </fieldset>
-                  <label>Nota<textarea name="nota" rows={2} maxLength={500} defaultValue={prospecto?.nota ?? ''} /></label>
-                </FormularioAccion>
-              </div>
-            )}
-
-            {precios.length > 0 && !esProveedor(conv.tipo_contacto) && (
+            {reglasAt && !esProveedor(conv.tipo_contacto) && (
               <div className="wa-caja">
-                <h3>Precio de lista vigente</h3>
-                <ul className="wa-precios">
-                  {(prospecto?.producto_id && precios.some((x) => x.producto_id === prospecto?.producto_id)
-                    ? precios.filter((x) => x.producto_id === prospecto?.producto_id) : precios).slice(0, 6).map((x) => <li key={x.id}>{x.etiqueta}</li>)}
-                </ul>
-                <p className="wa-ayuda">Solo lectura. Para responder, use «+ Precio de lista» al escribir. El precio lo fija gerencia en Precios.</p>
+                <h3>Llamadas</h3>
+                <RegistrarLlamada conversacion={conv.id} cliente={conv.cliente_id} productos={productos.map((x) => x.nombre)} />
               </div>
             )}
+            </>)}
 
+            {ficha === 'historial' && (<>
             <div className="wa-caja gris">
-              <h3>Tiempos de esta conversación</h3>
+              <h3>Tiempos</h3>
               <dl className="wa-tiempos">
                 {conv.pendiente_desde ? (
                   <>
@@ -1250,7 +1271,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               </dl>
             </div>
 
-            <h3>Historial</h3>
+            <h3>Cambios de responsable y notas</h3>
             <ul className="wa-historial">
               {asignaciones.length === 0 && <li className="wa-ayuda">Sin cambios de responsable.</li>}
               {asignaciones.map((a) => (
@@ -1261,12 +1282,17 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               ))}
               {notas.slice(-5).reverse().map((n) => <li key={n.id}>{momentoCorto(n.creado_en, hoy)} Nota interna de {nombre(n.autor) ?? 'el equipo'}</li>)}
             </ul>
+            </>)}
+            </div>
           </aside>
         )}
       </div>
     </div>
   );
 }
+
+type Ficha = 'cotizar' | 'mercado' | 'contacto' | 'historial';
+const NOMBRE_FICHA: Record<Ficha, string> = { cotizar: 'Cotizar', mercado: 'Mercado', contacto: 'Contacto', historial: 'Historial' };
 
 function AlertaFila({ a, nombre, aviso }: { a: Alerta; nombre: (id: string | null) => string | undefined; aviso: number }) {
   const esc = a.nivel === 'escalada' || a.nivel === 'gerencia';

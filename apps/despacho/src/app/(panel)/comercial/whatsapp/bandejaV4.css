@@ -164,3 +164,35 @@
   .wa4-conv .wa-redactar { padding: 10px 12px; }
   .wa4-ventana { flex-basis: 100%; margin-left: 0; }
 }
+
+/* ================= Entrega 3: ficha en pestañas + celular ================= */
+.wa4-ficha { padding: 0; gap: 0; overflow-x: hidden; }
+.wa4-fichas { position: sticky; top: 0; z-index: 5; display: flex; gap: 18px; padding: 12px 16px 0; background: var(--blanco);
+  border-bottom: 1px solid var(--borde); }
+.wa4-fichas a, .wa4-tabs-cel a { padding: 0 0 9px; border-bottom: 2px solid transparent; font-size: 13px; color: var(--gris);
+  text-decoration: none; white-space: nowrap; }
+.wa4-fichas a.activa, .wa4-tabs-cel a.activa { border-bottom-color: var(--verde); color: var(--tinta); font-weight: 700; }
+.wa4-ficha-cuerpo { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 18px; min-width: 0; }
+.wa4-ficha-cuerpo > * { min-width: 0; max-width: 100%; }
+.wa4-ficha .wa-caja { margin: 0; }
+.wa4-ficha-tel { font-size: 16px; }
+.wa4-ficha .wa4-clasificar { margin: 0; }
+.wa4-prospecto > summary { list-style: none; cursor: pointer; font-size: 14px; font-weight: 700; color: var(--cafe); }
+.wa4-prospecto > summary::-webkit-details-marker { display: none; }
+.wa4-prospecto > summary::after { content: ' ▾'; color: var(--gris); }
+.wa4-prospecto[open] > summary { margin-bottom: 8px; }
+.wa4-ficha input, .wa4-ficha select, .wa4-ficha textarea { max-width: 100%; }
+
+/* Pestañas del celular (Chat / Cotizar / Mercado / Contacto / Historial): solo ≤ 900 px. */
+.wa4-tabs-cel { display: none; }
+
+@media (max-width: 900px) {
+  .wa4-tabs-cel { display: flex; gap: 16px; padding: 10px 12px 0; border-bottom: 1px solid var(--borde); overflow-x: auto; background: var(--blanco); }
+  .wa4-fichas { display: none; }
+  /* Chat: se ve la conversación y no la ficha. */
+  .wa-bandeja.con-conversacion:not(.wa4-ver-ficha) .wa4-ficha { display: none; }
+  /* Una pestaña de ficha: queda la cabecera del chat con las pestañas y debajo la ficha. */
+  .wa4-ver-ficha .wa4-conv > :not(.wa-conv-cabecera):not(.wa4-tabs-cel) { display: none; }
+  .wa4-ver-ficha .wa4-ficha { border-top: 0; }
+  .wa4-ficha-cuerpo { padding: 12px; }
+}
