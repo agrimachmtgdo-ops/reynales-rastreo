@@ -10499,6 +10499,18 @@ a.tb-dia:hover { background: #f8faf8; }
   .vacio-cuentas { padding: 28px 18px; }
 }
 
+/* Cobranzas K1 · aviso de pedidos sin cuotas en ámbar y tarjeta «Por facturar». */
+.cob-sin-cuotas { border: 1px solid #e2a900; border-left-width: 5px; background: #fffaf0; }
+.cob-sin-cuotas h2 { color: var(--aviso-texto); font-size: 18px; }
+.cob-sin-cuotas li { background: #fff; }
+.cob-por-facturar h3 { margin: 0 0 6px; }
+.cob-por-facturar > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; color: #5f6b66; font-variant-numeric: tabular-nums; }
+.cob-armar fieldset { border: 1px solid #dfe5e2; border-radius: 10px; padding: 14px 16px; margin: 0 0 14px; display: flex; flex-direction: column; gap: 10px; }
+.cob-armar legend { font-weight: 700; padding: 0 6px; }
+.cob-armar .cob-opcion, .cob-armar .cob-check { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; }
+.cob-armar .cob-opcion span { display: flex; flex-direction: column; gap: 2px; }
+.cob-armar .span-2 { grid-column: span 2; }
+@media (max-width: 720px) { .cob-armar .span-2 { grid-column: auto; } }
 /* ---------- ERP · E1 · Tesorería (diseño Subframe «ERP - Tesorería»: empresas, cuentas y cajas, terceros) ---------- */
 .pagina-tesoreria { display: flex; flex-direction: column; gap: 16px; }
 .teso-antetitulo { margin: 0 0 2px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--verde-oscuro); }

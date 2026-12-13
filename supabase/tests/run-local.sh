@@ -82,6 +82,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271229000100_produccion_p4.sql ]] && continue
   # Centro de alarmas: «Importaciones de SUNAT sin semana nueva» (copia la fuente de 20271006000100): al final, con su prueba.
   [[ "$f" == *20271231000100_alarma_sunat_sin_semana.sql ]] && continue
+  # Cobranzas K1: redefine funciones de R2 (que se aplican más abajo); va al final, con su prueba.
+  [[ "$f" == *20280101000100_cobranzas_k1.sql ]] && continue
   # ERP · E1 (una sola empresa: plantas, centros, conceptos, terceros, cuentas y cajas): amplía cuentas_bancarias de Cobranzas; al final, con su prueba.
   [[ "$f" == *20280201000100_erp_e1_base.sql ]] && continue
   # ERP · E2a (libro de tesorería): depende de E1; al final, con su prueba y la ida y vuelta de su reversión.
@@ -2478,6 +2480,15 @@ echo "→ Centro de alarmas: importaciones de SUNAT sin semana nueva"
 "${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from public.alarma_tipos where tipo = 'mercado_sunat_sin_semana') and not exists (select 1 from public.configuracion where clave = 'mercado_sunat_sin_semana_dias') and position('mercado_sunat_sin_semana' in pg_get_functiondef('public.alarmas_fuentes_base(boolean)'::regprocedure)) = 0 and position('ajuste_lote_por_aprobar' in pg_get_functiondef('public.alarmas_fuentes_base(boolean)'::regprocedure)) > 0 and not has_function_privilege('authenticated', 'public.alarmas_fuentes_base(boolean)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de la alarma de SUNAT no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271231000100_alarma_sunat_sin_semana.sql
 "${PSQL[@]}" -d "$DB" -f tests/480_alarma_sunat_sin_semana.sql
+echo "→ Cobranzas K1 · saldo inicial parcial y pedidos sin cuotas"
+"${PSQL[@]}" -d "$DB" -f migrations/20280101000100_cobranzas_k1.sql
+"${PSQL[@]}" -d "$DB" -f tests/481_cobranzas_k1.sql
+echo "→ la reversión de K1 se detiene si ya se armaron cuotas con un saldo parcial"
+if "${PSQL[@]}" -d "$DB" -f revertir/20280101000100_cobranzas_k1.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cxc_bitacora where accion = 'armar_con_saldo_inicial'"
+"${PSQL[@]}" -d "$DB" -f revertir/20280101000100_cobranzas_k1.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.armar_cuotas_con_saldo(uuid,uuid,jsonb)') is null and to_regprocedure('public.cxc_saldo_inicial_suelto(uuid)') is null and position('cxc_saldo_inicial_suelto' in pg_get_functiondef('public.cxc_cuadrar_pedido(uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró R2"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280101000100_cobranzas_k1.sql
 # ERP · E1 (una sola empresa): plantas, centros de costo, conceptos, terceros, cuentas y cajas, saldos de apertura.
 echo "→ ERP · E1 base de tesorería"
 "${PSQL[@]}" -d "$DB" -f migrations/20280201000100_erp_e1_base.sql
