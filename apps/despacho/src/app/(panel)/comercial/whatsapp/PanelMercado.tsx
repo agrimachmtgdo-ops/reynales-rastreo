@@ -3,6 +3,21 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { nombreEmpresa } from '@/lib/compradores';
 import { unirImportador } from './accionesMercado';
+import { libresDeTexto } from '@/lib/libresServidor';
+import { textoLibres, type LibresProducto } from '@/lib/libres';
+import { TONELADAS_POR_CAMION } from '@/lib/pedidos';
+
+/** Etapa 3 · Lo libre a 30 días del producto de la solicitud (solo kg y fechas; la fecha, para un camión). */
+function LineaLibres({ libres }: { libres: LibresProducto | null }) {
+  if (!libres) return null;
+  return (
+    <p className="libres-cot">
+      {textoLibres(libres, TONELADAS_POR_CAMION * 1000)}
+      {libres.sinMedir && <span className="etiqueta-sin-medir">capacidad sin medir</span>}
+      <span className="wa-ayuda">({libres.nombre}; fecha para 1 camión de {TONELADAS_POR_CAMION} t)</span>
+    </p>
+  );
+}
 
 type Exportador = { puesto?: number; exportador: string; toneladas: number; participacion?: number | null; fob_t: number | null; propia?: boolean; ultima?: string };
 type Precio = { incoterm: string; lugar: string | null; lista: number | null; minimo: number | null; principal: boolean };
@@ -59,11 +74,13 @@ export default async function PanelMercado({ conversacion }: { conversacion: str
   }
   const k = data as Contexto | null;
   if (!k) return null;
+  const libres = await libresDeTexto(k.producto, supabase);
   if (!k.disponible) {
     return (
       <div className="wa-caja wa-mercado">
         <h3>Mercado</h3>
         <p className="wa-ayuda">{k.motivo ?? 'Sin datos de mercado para esta consulta.'}</p>
+        <LineaLibres libres={libres} />
       </div>
     );
   }
@@ -77,6 +94,7 @@ export default async function PanelMercado({ conversacion }: { conversacion: str
       <h3>Mercado · {k.subpartida_nombre}</h3>
       <p className="wa-ayuda">SUNAT, frontera de Desaguadero, del {ddmm(m.desde)} al {ddmm(m.hasta)} · semana leída del {ddmm(m.semana_leida)}.</p>
       {linea && <p className="wa-mercado-lectura">{linea}</p>}
+      <LineaLibres libres={libres} />
 
       <table className="wa-mercado-tabla">
         <tbody>

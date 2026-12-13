@@ -17,6 +17,8 @@ export interface DatosPlan {
   paradas: Parada[];
   /** Productos con pedidos en el Programa que no están marcados para planificar. */
   sinPlanificar: { id: string; nombre: string; kg: number }[];
+  /** Productos activos con su producto base (las presentaciones suman a su base). */
+  productos: { id: string; nombre: string; base: string }[];
   error: string | null;
 }
 
@@ -94,5 +96,6 @@ function armarPlan(hoy: string, lista: FilaProducto[], lotes: FilaLote[], envios
   for (const d of demanda) if (!idsPlan.has(d.producto_id)) kgSin.set(d.producto_id, (kgSin.get(d.producto_id) ?? 0) + d.kg);
   const sinPlanificar = [...kgSin].map(([id, kg]) => ({ id, nombre: lista.find((p) => p.id === id)?.nombre ?? 'Producto', kg }));
 
-  return { hoy, planes, paradas: listaParadas, sinPlanificar, error };
+  const productos = lista.filter((p) => p.activo).map((p) => ({ id: p.id, nombre: p.nombre, base: baseDe(p.id) }));
+  return { hoy, planes, paradas: listaParadas, sinPlanificar, productos, error };
 }

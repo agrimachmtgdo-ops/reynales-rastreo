@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import FormularioCotizacion from '@/componentes/FormularioCotizacion';
 import { opcionesCotizacion } from '@/lib/cotizacionesServidor';
+import { cargarLibres } from '@/lib/libresServidor';
 import { permisosPedidos } from '@/lib/pedidosServidor';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { TONELADAS_POR_CAMION } from '@/lib/pedidos';
@@ -18,7 +19,7 @@ export default async function PaginaNuevaCotizacion({ searchParams }: { searchPa
     return <section className="tarjeta"><h1>Nueva cotización</h1><p>Solo el administrador o un comercial cotizan.</p><Link href="/pedidos/cotizaciones">Volver</Link></section>;
   }
   const sp = await searchParams;
-  const o = await opcionesCotizacion();
+  const [o, libres] = await Promise.all([opcionesCotizacion(), cargarLibres()]);
 
   // «Cotizar» desde un prospecto (W3a): el cliente ya se creó; se ponen cliente, contacto, Incoterm, lugar y el producto con su volumen.
   let prospecto: DesdeProspecto | null = null;
@@ -131,7 +132,7 @@ export default async function PaginaNuevaCotizacion({ searchParams }: { searchPa
       </div>
       {o.clientes.length === 0
         ? <section className="tarjeta"><p>No tiene clientes disponibles. Pida al administrador que le asigne clientes en Catálogos → Clientes.</p></section>
-        : <FormularioCotizacion id={null} {...o} inicial={inicial} lineasIniciales={lineasIniciales} conversacion={desdeChat?.conversacion ?? null}
+        : <FormularioCotizacion id={null} {...o} libres={libres} inicial={inicial} lineasIniciales={lineasIniciales} conversacion={desdeChat?.conversacion ?? null}
             lugarPedidoInicial={desdeChat?.datos.destino ?? null} />}
     </div>
   );

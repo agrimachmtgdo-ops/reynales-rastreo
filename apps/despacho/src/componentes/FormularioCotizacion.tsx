@@ -8,6 +8,7 @@ import { useConfirmar } from './Confirmar';
 import { guardarCotizacion, type DatosCotizacion, type LineaGuardar } from '@/app/(panel)/pedidos/cotizaciones/acciones';
 import { INCOTERMS, plural, TONELADAS_POR_CAMION } from '@/lib/pedidos';
 import { etiquetaProducto } from '@/lib/productos';
+import { pideMasDeLoLibre, textoLibres, type LibresProducto } from '@/lib/libres';
 import type { TerminosPago as TerminosPagoId } from '@/lib/comercial';
 import { ANTICIPO_DESDE, ANTICIPO_VENCE, calendarioCobro, CANALES_SEGUIMIENTO, condicionesPago, dinero, LC_PLAZO, seguimientoSugerido, DOCUMENTOS_MODO, fechaCorta as fechaIso, MEDIOS_PAGO_COMERCIAL, opcionesSaldoVence, partesPago, pideDocumentosModo, SALDO_DESDE, saldoVence, SEGUROS, TERMINOS_PAGO, textoSaldoDesde } from '@/lib/comercial';
 import { esReglaMaritima, SEGURO_CIF, SEGURO_CIP, seguroFijo } from '@/lib/incoterms';
@@ -70,7 +71,7 @@ const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, producto_id: '',
  */
 export default function FormularioCotizacion({
   id, inicial, lineasIniciales = [], numeroAnterior, clientes, productos, lugares, precios, tipoCambio, validez, recargo, siguienteNumero, feriados, conversacion = null,
-  contactos = [], equipo = [], usuarioActual = null,
+  contactos = [], equipo = [], usuarioActual = null, libres = {},
   lugarPedidoInicial = null, mantenidoPara = null, mantenidoPor = null, puertoInicial = null, fronteraInicial = null, cargaInicial = null, parcialesInicial = null, reglaMantenidaPara = null, reglaMantenidaPor = null,
 }: {
   id: string | null;
@@ -106,6 +107,8 @@ export default function FormularioCotizacion({
   conversacion?: string | null;
   /** F8 · Contactos de los clientes (se elige de la lista). */
   contactos?: ContactoCotizable[];
+  /** Etapa 3 · Toneladas libres a 30 días por producto (solo los que se planifican). Solo informa: no bloquea. */
+  libres?: Record<string, LibresProducto>;
   /** F7 · Equipo para el responsable del seguimiento y el usuario que llena el formulario. */
   equipo?: Opcion[];
   usuarioActual?: string | null;
@@ -672,6 +675,18 @@ export default function FormularioCotizacion({
                         </>
                       ) : 'Al elegirlo se ven NANDINA, ficha técnica y el precio de lista'}
                     </span>
+                  {(() => {
+                    // Etapa 3: lo libre del producto (las presentaciones suman a su base) frente a lo que pide la cotización.
+                    const lib = libres[l.producto_id];
+                    if (!lib) return null;
+                    const pideKg = calc.reduce((t, x, j) => t + (libres[lineas[j]!.producto_id]?.producto_id === lib.producto_id ? x.ton * 1000 : 0), 0);
+                    return (
+                      <>
+                        <span className="libres-cot">{textoLibres(lib, pideKg)}{lib.sinMedir && <span className="etiqueta-sin-medir">capacidad sin medir</span>}</span>
+                        {pideMasDeLoLibre(lib, pideKg) && <p className="aviso-libres" role="status">Pide más de lo libre a 30 días; la gerencia decide.</p>}
+                      </>
+                    );
+                  })()}
                   {aviso(`toneladas-${i}`)}{aviso(`precio-${i}`)}
                   {l.descuentos.map((x, k) => (
                     <div className="fila-descuento" key={k} id={`descuento-${i}-${k}`}>
