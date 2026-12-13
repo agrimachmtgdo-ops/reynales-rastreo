@@ -6,8 +6,10 @@
 /**
  * incompleto: línea en base seca sin humedad de entrada o de salida (T0): no se juzga.
  * error_datos (T1a): salió más de lo que entró; falta un consumo o hay un registro duplicado. No se aprueba.
+ * estimado (Turnos · E2): línea con producción estimada (harina): consumo y llenado salen de la receta; no se juzga,
+ * la diferencia real se revisa en el corte quincenal.
  */
-export type Semaforo = 'verde' | 'amarillo' | 'rojo' | 'sin_datos' | 'incompleto' | 'error_datos';
+export type Semaforo = 'verde' | 'amarillo' | 'rojo' | 'sin_datos' | 'incompleto' | 'error_datos' | 'estimado';
 
 /**
  * Grupo de la merma (M1): fijo por motivo, el jefe no lo cambia al registrar.
@@ -107,6 +109,7 @@ export const SEMAFORO: Record<Semaforo, { texto: string; clase: string }> = {
   sin_datos: { texto: 'Sin datos', clase: 'gris' },
   incompleto: { texto: 'Incompleto: falta la humedad', clase: 'gris' },
   error_datos: { texto: 'Error de datos', clase: 'rojo' },
+  estimado: { texto: 'Estimado: la diferencia real se revisa en el corte quincenal', clase: 'gris' },
 };
 
 /** M3: merma que se pierde (descarte, pesada o estimada) y lo aprovechado (HIS-EXT), con % sobre lo que entró. */
@@ -344,5 +347,6 @@ export function textoDiferencia(b: Balance): string {
   }
   if (b.semaforo === 'sin_datos' || b.diferencia_kg == null) return 'Sin consumos registrados';
   if (b.semaforo === 'incompleto') return `${n0(Number(b.diferencia_kg))} kg sin juzgar (falta la humedad)`;
+  if (b.semaforo === 'estimado') return 'Estimado por receta: se revisa en el corte quincenal';
   return `${n0(Number(b.diferencia_kg))} kg · ${pct(b.diferencia_pct)}`;
 }

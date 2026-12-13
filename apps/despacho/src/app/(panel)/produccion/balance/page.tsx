@@ -21,7 +21,7 @@ interface OficialSemana { periodo: 'semana'; linea: string; desde: string; hasta
 
 const clasePildora = (s: Semaforo) => (SEMAFORO[s].clase === 'amarillo' ? 'oro' : SEMAFORO[s].clase);
 const textoSemaforo = (s: Semaforo, d: number | null | undefined) =>
-  s === 'sin_datos' ? 'Sin datos' : s === 'incompleto' ? 'Incompleto' : s === 'error_datos' ? 'Error de datos' : pct(d);
+  s === 'sin_datos' ? 'Sin datos' : s === 'incompleto' ? 'Incompleto' : s === 'error_datos' ? 'Error de datos' : s === 'estimado' ? 'Estimado' : pct(d);
 const hora = (h: string) => h.slice(0, 5);
 const diaCorto = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
 const fechaCorta = (f: string) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', timeZone: 'UTC' });
@@ -96,7 +96,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
   const juzga = b && ['verde', 'amarillo', 'rojo'].includes(b.semaforo);
   const resumen = b && (
     <div className={`bl-resumen bl-${SEMAFORO[b.semaforo].clase}`}>
-      <span className="bl-icono" aria-hidden="true">{b.semaforo === 'verde' ? '✓' : b.semaforo === 'sin_datos' ? '–' : b.semaforo === 'incompleto' ? '?' : '!'}</span>
+      <span className="bl-icono" aria-hidden="true">{b.semaforo === 'verde' ? '✓' : b.semaforo === 'sin_datos' || b.semaforo === 'estimado' ? '–' : b.semaforo === 'incompleto' ? '?' : '!'}</span>
       <div className="bl-resumen-texto">
         <p className="bl-titulo"><strong>Diferencia {vista === 'dia' ? 'del día' : 'de la semana'}: {b.diferencia_kg == null ? '—' : kgTexto(Number(b.diferencia_kg))} · {pct(diferenciaReferencia(b))}</strong></p>
         <p>{juzga ? `${SEMAFORO[b.semaforo].texto} de ± ${Number(b.tolerancia_pct).toLocaleString('es-BO')} %.` : SEMAFORO[b.semaforo].texto + '.'}
