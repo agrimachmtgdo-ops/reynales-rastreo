@@ -17,7 +17,8 @@ export interface TurnoPlanta {
   /** T2a: jefe del turno siguiente que recibió la línea. */
   recibido_por?: string | null; recibido_en?: string | null;
   jefe_recibio?: { nombre: string } | null;
-  linea?: { nombre: string } | null;
+  /** Turnos · E2: la tolerancia del turno es la de la línea; en la línea estimada (harina) sale el llenado del silo. */
+  linea?: { nombre: string; tolerancia_turno_pct?: number | null; registro_produccion?: string | null } | null;
   turno?: { nombre: string; hora_inicio: string; hora_fin: string; linea_id?: string | null } | null;
   /** Turnos por línea: horario con que se abrió el turno (no cambia si después se corrige la plantilla). */
   hora_inicio?: string | null; hora_fin?: string | null;
@@ -26,7 +27,7 @@ export interface TurnoPlanta {
   aprobador?: { nombre: string } | null;
 }
 
-export const SELECT_TURNO = '*, linea:lineas_planta(nombre), turno:turnos_plantilla(nombre, hora_inicio, hora_fin, linea_id), '
+export const SELECT_TURNO = '*, linea:lineas_planta(nombre, tolerancia_turno_pct, registro_produccion), turno:turnos_plantilla(nombre, hora_inicio, hora_fin, linea_id), '
   + 'jefe_apertura:jefes_turno!turnos_planta_jefe_apertura_id_fkey(nombre), jefe_cierre:jefes_turno!turnos_planta_jefe_cierre_id_fkey(nombre), '
   + 'aprobador:usuarios!turnos_planta_aprobado_por_fkey(nombre), jefe_recibio:jefes_turno!turnos_planta_recibido_por_fkey(nombre)';
 
@@ -220,11 +221,13 @@ export interface ResumenTurno {
   mermaKg: number; mermaEstimadaKg: number; paradaMin: number; paradas: number; eventos: number; anulados: number;
   /** M3: merma por grupo. Descarte = pérdida; HIS-EXT = aprovechado (silo HIS); reproceso vuelve a la línea. */
   descarteKg: number; hisExtKg: number; reprocesoKg: number;
+  /** Turnos · E2: llenado estimado del silo de producto (harina). */
+  llenadoKg: number;
 }
 
 /** Totales del turno sin los eventos anulados. */
 export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clase' | 'minutos' | 'estimada' | 'anulado_en'> & { parada_inicio?: string | null; unidades?: number | null; presentacion?: Presentacion | null; destino?: string | null })[]): ResumenTurno {
-  const r: ResumenTurno = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0, descarteKg: 0, hisExtKg: 0, reprocesoKg: 0 };
+  const r: ResumenTurno = { soyaKg: 0, aditivosKg: 0, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 0, mermaEstimadaKg: 0, paradaMin: 0, paradas: 0, eventos: 0, anulados: 0, descarteKg: 0, hisExtKg: 0, reprocesoKg: 0, llenadoKg: 0 };
   for (const e of eventos) {
     if (e.anulado_en) { r.anulados += 1; continue; }
     r.eventos += 1;
@@ -247,6 +250,8 @@ export function resumenEventos(eventos: (Pick<EventoTurno, 'tipo' | 'kg' | 'clas
       else r.sacos += Number(e.unidades ?? 0);
     } else if (e.tipo === 'transferencia') {
       r.transferidoKg += kg;
+    } else if (e.tipo === 'llenado') {
+      r.llenadoKg += kg;
     } else if (e.tipo === 'parada') {
       // T2c: una parada abierta cuenta hasta ahora.
       r.paradaMin += e.minutos != null ? Number(e.minutos)
@@ -418,13 +423,22 @@ export function limitesTurno(filas: { clave: string; valor: unknown }[] | null |
  * Diferencia del turno = materia prima que entró − (envasado + pasado a silo + mermas), en % de lo que entró.
  * Es la misma cuenta que public.diferencia_turno en la base. Sin materia prima registrada no hay porcentaje
  * y se trata como fuera de tolerancia (hay que revisarlo).
+ * Turnos · E2: en una línea estimada (harina) sale de la línea el llenado del silo, no lo envasado, y el turno no se
+ * juzga (la diferencia real se revisa en el corte quincenal).
  */
-export function diferenciaTurno(r: ResumenTurno, toleranciaPct: number): { entraKg: number; diferenciaKg: number; diferenciaPct: number | null; fuera: boolean } {
+export function diferenciaTurno(r: ResumenTurno, toleranciaPct: number, estimado = false): { entraKg: number; diferenciaKg: number; diferenciaPct: number | null; fuera: boolean } {
   const entraKg = r.soyaKg + r.subproductoKg + r.aditivosKg;
-  const diferenciaKg = entraKg - (r.envasadoKg + r.transferidoKg + r.mermaKg + r.mermaEstimadaKg);
+  const diferenciaKg = entraKg - ((estimado ? r.llenadoKg : r.envasadoKg) + r.transferidoKg + r.mermaKg + r.mermaEstimadaKg);
   const diferenciaPct = entraKg > 0 ? Math.round((diferenciaKg / entraKg) * 10_000) / 100 : null;
-  return { entraKg, diferenciaKg, diferenciaPct, fuera: diferenciaPct == null || Math.abs(diferenciaPct) > toleranciaPct };
+  return { entraKg, diferenciaKg, diferenciaPct, fuera: !estimado && (diferenciaPct == null || Math.abs(diferenciaPct) > toleranciaPct) };
 }
+
+/** Turnos · E2 (M4): una sola tolerancia por turno, la de su línea; la de Configuración queda de respaldo. */
+export function toleranciaTurno(t: Pick<TurnoPlanta, 'linea'>, limites: LimitesTurno): number {
+  const v = Number(t.linea?.tolerancia_turno_pct);
+  return t.linea?.tolerancia_turno_pct != null && Number.isFinite(v) ? v : limites.toleranciaPct;
+}
+export const turnoEstimado = (t: Pick<TurnoPlanta, 'linea'>) => t.linea?.registro_produccion === 'estimado';
 
 type BaseEntrada = Pick<ResumenTurno, 'soyaKg' | 'subproductoKg' | 'aditivosKg'>;
 /** M3: kg en % de la materia prima que entró (un decimal). Null si no entró nada. */

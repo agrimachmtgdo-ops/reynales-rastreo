@@ -217,7 +217,7 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
             <ul>
               <li><strong>Materia prima</strong>: lo que entró a la línea (soya, subproducto y aditivos). En Soya para leche es la salida del Cierre del día, repartida a los turnos según lo envasado. En líneas con producción estimada (≈) se calcula por receta al cerrar el turno.</li>
               <li><strong>Merma</strong> = pérdida (solo Descarte) y <strong>HIS-EXT</strong> = aprovechado al silo HIS, ambos en % de la materia prima. El reproceso no suma.</li>
-              <li><strong>Control</strong>: cómo se controla el turno. «±%» = materia prima − (envasado + mermas), tolerancia ±{tol} % (Configuración). «Repartido del día» y «Medida de silo»: el día siempre cuadra y el control real es la medida del silo. «Estimado por horas»: horas de extrusora × capacidad.</li>
+              <li><strong>Control</strong>: cómo se controla el turno. «±%» = materia prima − (envasado + mermas), tolerancia de cada línea (Catálogos → Planta → Líneas). «Repartido del día» y «Medida de silo»: el día siempre cuadra y el control real es la medida del silo. «Estimado por horas»: horas de extrusora × capacidad.</li>
               <li>Paradas en ámbar desde {lista.limites.paradaAmbarMin} min; merma a revisar sobre {lista.limites.mermaAlertaPct.toLocaleString('es-BO')} %. El balance oficial es el del día.</li>
             </ul>
           </details>
@@ -266,7 +266,7 @@ function Filtros({ f, opciones, hoy, tol, fueraTotal }: { f: FiltrosTurnos; opci
           <label>Jefe de turno<select data-auto name="jefe" defaultValue={f.jefe}><option value="">Todos</option>{opciones.jefes.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>)}</select></label>
           <label>Desde<input type="date" name="desde" defaultValue={f.desde} max={hoy} /></label>
           <label>Hasta<input type="date" name="hasta" defaultValue={f.hasta} max={hoy} /></label>
-          <label className="t4-check"><input type="checkbox" data-auto name="fuera" value="1" defaultChecked={f.fuera} /> Solo fuera de tolerancia (±{tol} %){fueraTotal ? ` · ${fueraTotal}` : ''}</label>
+          <label className="t4-check"><input type="checkbox" data-auto name="fuera" value="1" defaultChecked={f.fuera} /> Solo fuera de tolerancia{fueraTotal ? ` · ${fueraTotal}` : ''}</label>
         </div>
       </details>
       <button className="solo-lector">Buscar</button>
@@ -321,7 +321,7 @@ function Fila({ x, permisos, tol, cierreDia, linea }: { x: FilaTurno; permisos: 
         {cierreDia ? (cierreDia === 'falta' ? <span className="t4-control">Al cierre del día</span> : <span className="t4-control oro" title="Salida y mermas del Cierre del día, repartidas según lo envasado">Repartido del día</span>)
           : estimado ? <span className="t4-control" title="Horas de extrusora × capacidad; materia prima por receta">Estimado por horas</span>
             : abierto ? <span className="t4-control">Al cerrar</span>
-              : <span className={`t4-control ${x.fuera ? 'rojo' : 'verde'}`} title={x.fuera ? `Fuera de la tolerancia de ±${tol} %` : `Dentro de la tolerancia de ±${tol} %`}>{x.sinDatos ? 'Sin datos' : `${pctSigno(x.diferenciaPct)} diferencia`}</span>}
+              : <span className={`t4-control ${x.fuera ? 'rojo' : 'verde'}`} title={x.fuera ? `Fuera de la tolerancia de ±${x.tolPct.toLocaleString('es-BO')} %` : `Dentro de la tolerancia de ±${x.tolPct.toLocaleString('es-BO')} %`}>{x.sinDatos ? 'Sin datos' : `${pctSigno(x.diferenciaPct)} diferencia`}</span>}
       </span>
       <span role="cell" data-etiqueta="Estado" className="t4-estado">
         {estado ? <Pildora e={estado} /> : <small>Se aprueba con el día</small>}

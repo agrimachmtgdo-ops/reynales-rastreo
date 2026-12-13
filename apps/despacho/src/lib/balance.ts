@@ -95,6 +95,8 @@ export interface Balance {
   agua_kg: number; diferencia_kg: number | null; diferencia_pct: number | null;
   diferencia_ms_kg: number | null; diferencia_ms_pct: number | null; materia_seca_entrada_kg: number | null;
   semaforo: Semaforo;
+  /** Turnos · E2: línea con producción estimada (harina) y lo que llenó el silo. Balances anteriores no lo traen. */
+  estimado?: boolean; llenado_kg?: number;
   rendimiento_pct: number | null; rendimiento_soya_pct: number | null; transferido_pct: number | null; merma_pct: number | null;
   parada_min: number; kwh: number | null; kwh_t: number | null;
   /** T2c: OEE (balance_turno y balance_dia). */
