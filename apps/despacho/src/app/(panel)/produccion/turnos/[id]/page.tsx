@@ -234,7 +234,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
             {estimado && (
               <div className="he-dos">
                 <TarjetaEstimado e={estimado} turnoId={t.id} opera={permisos.operaPlanta} />
-                {silosProducto && <TarjetaSilosProducto silos={silosProducto} lineaId={t.linea_id} turnoId={t.id} opera={permisos.operaPlanta} />}
+                {silosProducto && <TarjetaSilosProducto silos={silosProducto} />}
               </div>
             )}
           </div>

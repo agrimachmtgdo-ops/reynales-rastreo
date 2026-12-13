@@ -199,7 +199,9 @@ export default async function PaginaCorteQuincenal({ searchParams }: { searchPar
               <FormularioAccion accion={aprobarCorte.bind(null, c.id, false)} boton={c.factor_propuesto != null ? `Mantener ${factorTexto(c.factor_actual)}` : 'Aprobar corte'}
                 claseBoton={c.factor_propuesto != null ? 'boton secundario' : 'boton'}
                 confirmar={`¿Aprobar el corte${c.factor_propuesto != null ? ` y mantener el factor ${factorTexto(c.factor_actual)}` : ''}? Los ajustes cambian el saldo de los lotes.`}>
-                {c.propio && <label>Motivo (usted registró el corte)<input name="motivo" required minLength={5} maxLength={300} /></label>}
+                {c.factor_propuesto != null && Number(c.factor_propuesto) !== Number(c.factor_actual)
+                  ? <label>Motivo para mantener {factorTexto(c.factor_actual)} *<input name="motivo" required minLength={5} maxLength={300} placeholder="Ej.: el conteo del silo EX-02 está en revisión" /></label>
+                  : c.propio && <label>Motivo (usted registró el corte)<input name="motivo" required minLength={5} maxLength={300} /></label>}
               </FormularioAccion>
               {c.factor_propuesto != null && (
                 <FormularioAccion accion={aprobarCorte.bind(null, c.id, true)} boton={`Aprobar corte y factor ${factorTexto(c.factor_propuesto)}`}

@@ -82,7 +82,10 @@ test('por atender: de la base y deducidos, lo rojo primero', () => {
   assert.equal(avisos.length, 5);
   assert.deepEqual(avisos.map((a) => a.tono), ['bajo', 'bajo', 'atencion', 'atencion', 'atencion']);
   assert.ok(avisos.some((a) => a.texto.includes('Factor de harina integral desactualizado: en uso 0,70 · último real ≈ 0,44')));
-  assert.ok(avisos.some((a) => a.texto.startsWith('Silo EX-01') && a.href === '/produccion/silos'));
+  assert.ok(avisos.some((a) => a.texto.startsWith('Harina integral: el silo está lleno (estimado 23.000 kg de 17.000 kg)') && a.href === '/planta/envasar-silo'));
+  // P4 · cascada: con un silo lleno y otro con lugar no hay aviso (la harina pasa sola al siguiente).
+  const conLugar = { ...harina, harina: { ...harina.harina!, silos: [...harina.harina!.silos, { silo_id: 't', codigo: 'EX-02', capacidad_kg: 17000, kg: 6000, lotes: 1, desde: '2026-12-13', dias: 0 }] } };
+  assert.ok(!avisosPorAtender([conLugar]).some((a) => a.texto.includes('lleno')));
   assert.ok(avisos.some((a) => a.texto === 'Soya para leche: 2 días sin cierre del día' && a.href === '/produccion/turnos/cierre'));
   assert.ok(avisos.some((a) => a.texto.includes('revise los kg/h')));
   assert.deepEqual(avisosPorAtender([base({})]), []);

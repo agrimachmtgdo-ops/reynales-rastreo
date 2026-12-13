@@ -7,13 +7,18 @@ import BotonImprimir from '@/componentes/BotonImprimir';
 import type { ResumenLinea } from '@/lib/resumenProduccion';
 import { leerPestana, type ParadaProduccion, type PestanaReporte, type TurnoProduccion } from '@/lib/reportesProduccion';
 import { PestanaParadas, PestanaProduccion, PestanaRendimiento } from './Pestanas';
+import { PestanaConciliacion, PestanaSilos, type LineaSilos } from './PestanasP4';
+import { cargarMetasProduccion } from '@/lib/metasProduccionServidor';
+import { cuadres as calcularCuadres, filasConciliacion, type LoteEnSilos, type MotivoTurno } from '@/lib/conciliacionProduccion';
+import type { SiloProducto } from '@/lib/estimado';
 
 export const dynamic = 'force-dynamic';
 
 const PESTANAS: { id: PestanaReporte; texto: string }[] = [
   { id: 'produccion', texto: 'Producción' }, { id: 'paradas', texto: 'Disponibilidad y paradas' }, { id: 'rendimiento', texto: 'Rendimiento y mermas' },
+  { id: 'silos', texto: 'Silos y factor' }, { id: 'conciliacion', texto: 'Conciliación' },
 ];
-const PROXIMAS = ['Silos y factor', 'Energía', 'Conciliación'];
+const PROXIMAS = ['Energía · al cargar potencias'];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const DIA = 86_400_000;
@@ -34,17 +39,43 @@ export default async function PaginaReportes({ searchParams }: { searchParams: P
   const args = { p_desde: desde, p_hasta: hasta, p_linea: linea };
   const [{ data: permisos }, { data: lineasCat }, turnosR, paradasR, resumenR] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('lineas_planta').select('id, nombre').eq('activo', true).order('orden'),
+    supabase.from('lineas_planta').select('id, nombre, registro_produccion').eq('activo', true).order('orden'),
     supabase.rpc('turnos_produccion', args),
     pestana === 'paradas' ? supabase.rpc('paradas_produccion', args) : Promise.resolve({ data: null, error: null }),
-    pestana === 'rendimiento' ? supabase.rpc('resumen_produccion', args) : Promise.resolve({ data: null, error: null }),
+    pestana === 'rendimiento' || pestana === 'silos' || pestana === 'conciliacion' ? supabase.rpc('resumen_produccion', args) : Promise.resolve({ data: null, error: null }),
   ]);
   if (!permisos.veBalance) redirect('/produccion/turnos');
 
   const error = turnosR.error ?? paradasR.error ?? resumenR.error;
   const turnos = (turnosR.data ?? []) as TurnoProduccion[];
   const paradas = (paradasR.data ?? []) as ParadaProduccion[];
-  const resumen = ((resumenR.data ?? []) as ResumenLinea[]).filter((r) => r.turnos > 0);
+  const resumenTodo = (resumenR.data ?? []) as ResumenLinea[];
+  const resumen = resumenTodo.filter((r) => r.turnos > 0);
+
+  // P4 · Silos y factor, y Conciliación.
+  let silosHarina: LineaSilos[] = [];
+  let p4Error: string | null = null;
+  let metasPorLinea = {};
+  let motivos: MotivoTurno[] = [];
+  if (pestana === 'silos' || pestana === 'conciliacion') {
+    const estimadas = resumenTodo.filter((r) => r.estimado && r.harina);
+    const [metas, ...extra] = await Promise.all([
+      cargarMetasProduccion(supabase),
+      ...estimadas.flatMap((r) => [supabase.rpc('silos_producto_linea', { p_linea: r.linea_id }), supabase.rpc('lotes_en_silos', { p_linea: r.linea_id })]),
+      supabase.rpc('conciliacion_turnos', { p_desde: desde, p_hasta: hasta }),
+    ]);
+    metasPorLinea = metas.porLinea;
+    const conc = extra.pop()!;
+    if (conc.error && pestana === 'conciliacion') p4Error = conc.error.code === 'PGRST202' ? 'falta aplicar la migración de P4 (20271229000100_produccion_p4.sql)' : conc.error.message;
+    motivos = (conc.data ?? []) as MotivoTurno[];
+    silosHarina = estimadas.map((r, i) => {
+      const lotesR = extra[i * 2 + 1]!;
+      if (lotesR.error && !p4Error) p4Error = lotesR.error.code === 'PGRST202' ? 'falta aplicar la migración de P4 (20271229000100_produccion_p4.sql)' : lotesR.error.message;
+      return { r, silos: (extra[i * 2]!.data ?? []) as SiloProducto[], lotes: (lotesR.data ?? []) as LoteEnSilos[] };
+    });
+  }
+  const filasConc = pestana === 'conciliacion' ? filasConciliacion(turnos, motivos, resumenTodo.flatMap((r) => r.harina?.cortes ?? [])) : [];
+  const silosKg = resumenTodo.reduce((s, r) => s + (r.harina?.silos ?? []).reduce((a, x) => a + Number(x.kg), 0), 0);
 
   const consulta = (extra: Record<string, string>) => {
     const q = new URLSearchParams({ ...(desde !== restar(hoy, 6) || hasta !== hoy ? { desde, hasta } : {}), ...(linea ? { linea } : {}), ...extra });
@@ -72,7 +103,7 @@ export default async function PaginaReportes({ searchParams }: { searchParams: P
           {PESTANAS.map((p) => (
             <Link key={p.id} href={`/produccion/reportes${consulta(p.id === 'produccion' ? {} : { pestana: p.id })}`} aria-current={p.id === pestana ? 'page' : undefined}>{p.texto}</Link>
           ))}
-          {PROXIMAS.map((t) => <span key={t} className="rpp-proxima" title="Llega en la entrega P4">{t}</span>)}
+          {PROXIMAS.map((t) => <span key={t} className="rpp-proxima" title="Se activa cuando las extrusoras tengan su potencia (kW) en Catálogos → Equipos">{t}</span>)}
         </nav>
         <form className="rpp-filtros" method="get">
           {pestana !== 'produccion' && <input type="hidden" name="pestana" value={pestana} />}
@@ -92,6 +123,12 @@ export default async function PaginaReportes({ searchParams }: { searchParams: P
         <div className="mensaje-error">No se pudo leer el reporte: {error.message}</div>
       ) : pestana === 'paradas' ? (
         <PestanaParadas paradas={paradas} turnos={turnos} />
+      ) : p4Error ? (
+        <div className="mensaje-error">No se pudo leer la pestaña: {p4Error}.</div>
+      ) : pestana === 'silos' ? (
+        <PestanaSilos harina={silosHarina} pesadas={resumen.filter((r) => !r.estimado)} turnos={turnos} porLinea={metasPorLinea} desde={desde} hasta={hasta} />
+      ) : pestana === 'conciliacion' ? (
+        <PestanaConciliacion cuadres={calcularCuadres(resumenTodo, turnos, filasConc, silosKg)} filas={filasConc} puede={!!permisos.veBalance} />
       ) : pestana === 'rendimiento' ? (
         <PestanaRendimiento resumen={resumen} turnos={turnos} />
       ) : (

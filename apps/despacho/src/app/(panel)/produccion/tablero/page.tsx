@@ -3,7 +3,8 @@ import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
-import { avisosPorAtender, filasPorDia, leerPeriodo, periodo, type ClavePeriodo, type ResumenLinea } from '@/lib/resumenProduccion';
+import { avisosPorAtender, filasPorDia, leerPeriodo, metasDe, periodo, type ClavePeriodo, type ResumenLinea } from '@/lib/resumenProduccion';
+import { cargarMetasProduccion } from '@/lib/metasProduccionServidor';
 import { PorAtender, PorDia, TarjetaHarina, TarjetaPesada } from './Tarjetas';
 
 export const dynamic = 'force-dynamic';
@@ -19,14 +20,15 @@ export default async function PaginaTablero({ searchParams }: { searchParams: Pr
   const hoy = hoyBolivia();
   const per = periodo(clave, hoy);
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data, error }] = await Promise.all([
+  const [{ data: permisos }, { data, error }, metas] = await Promise.all([
     consultarPermisos(supabase),
     supabase.rpc('resumen_produccion', { p_desde: per.desde, p_hasta: per.hasta }),
+    cargarMetasProduccion(supabase),
   ]);
   if (!permisos.veBalance) redirect('/produccion/turnos');
 
   const lineas = ((data ?? []) as ResumenLinea[]).filter((r) => r.turnos > 0 || (r.harina?.silos ?? []).some((s) => Number(s.kg) > 0));
-  const avisos = avisosPorAtender(lineas);
+  const avisos = avisosPorAtender(lineas, metas.porLinea);
   const dias = filasPorDia(lineas);
   const hayHarina = lineas.some((r) => r.estimado);
   const hayPesada = lineas.some((r) => !r.estimado);
@@ -46,6 +48,7 @@ export default async function PaginaTablero({ searchParams }: { searchParams: Pr
             ))}
           </nav>
           <Link className="boton secundario" href="/produccion/reportes">Reportes</Link>
+          <Link className="boton secundario" href="/produccion/metas">Metas</Link>
           <Link className="boton secundario" href="/produccion/turnos">Turnos</Link>
         </div>
       </div>
@@ -59,7 +62,7 @@ export default async function PaginaTablero({ searchParams }: { searchParams: Pr
             <p className="vacio-catalogo">No hay turnos en este período.</p>
           ) : (
             <div className="tb-lineas">
-              {lineas.map((r) => (r.estimado && r.harina ? <TarjetaHarina key={r.linea_id} r={r} hoy={clave === 'hoy'} /> : <TarjetaPesada key={r.linea_id} r={r} />))}
+              {lineas.map((r) => (r.estimado && r.harina ? <TarjetaHarina key={r.linea_id} r={r} hoy={clave === 'hoy'} m={metasDe(metas.porLinea, r.linea_id)} /> : <TarjetaPesada key={r.linea_id} r={r} m={metasDe(metas.porLinea, r.linea_id)} />))}
             </div>
           )}
 
