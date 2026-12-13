@@ -70,6 +70,8 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/cobranzas', texto: 'Cobranzas', icono: 'cobranzas', ver: (p) => p.veCobranzas },
     // Fase 1 · D · cuentas por pagar a productores de maní, anticipos y pagos (solo con el módulo «acopio» prendido).
     { href: '/acopio/cuentas', modulo: 'acopio', texto: 'Pagos a productores', corto: 'Productores', icono: 'cuentas', nuevoHasta: NUEVO, ver: veCuentasAcopio },
+    // ERP · E1: empresas, cuentas y cajas, terceros, conceptos y centros de costo.
+    { href: '/tesoreria', texto: 'Tesorería', icono: 'cuentas', nuevoHasta: NUEVO, ver: (p) => p.gestionaTesoreria },
     { href: '/catalogos/cuentas-bancarias', texto: 'Cuentas bancarias', corto: 'Cuentas', icono: 'cuentas', nuevoHasta: NUEVO, ver: (p) => p.gestionaCobranzas },
     { href: '/tipo-cambio', texto: 'Tipo de cambio', corto: 'Cambio', icono: 'tipoCambio', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'tesoreria') },
   ] },
