@@ -11,18 +11,29 @@
 --      liquidaciones ya aprobadas, al aplicar esta migración. Vence a los pago_plazo_dias días de la aprobación (vacío =
 --      sin plazo; lo cambia gerencia con motivo y vale para las cuentas nuevas). Si la liquidación se anula (solo
 --      cuando no tiene pagos ni anticipos aplicados), la cuenta queda anulada.
---  2 · Pagos y anticipos (pagos_acopio): numerados (comprobante CP-00001…), con fecha (no futura), moneda (USD o BOB),
---      monto, medio (efectivo, transferencia, cheque o depósito), referencia (obligatoria salvo en efectivo: no se
---      repite el mismo número de operación o cheque del mismo medio entre pagos sin anular), tipo de cambio (el cargado
---      a la fecha del pago, o uno escrito a mano con motivo) y observaciones.
+--  2 · Pagos y anticipos (pagos_acopio): numerados con un contador propio (comprobante CP-00001…), solo a productores
+--      del tipo de proveedor del acopio, con fecha (no futura; tesorería hasta pago_fecha_atras_dias días atrás, 7 por
+--      omisión; más atrás, alguien que además decide: gerencia o el administrador, y queda marcado), moneda (USD o
+--      BOB), monto, medio (efectivo, transferencia, cheque o depósito), referencia (obligatoria salvo en efectivo, con
+--      al menos 2 letras o números: no se repite el mismo número de operación o cheque del mismo medio entre pagos sin
+--      anular), tipo de cambio y observaciones.
+--      Tipo de cambio: el cargado a la fecha del pago (o el último anterior) si no tiene más de tipo_cambio_max_dias días
+--      (Parte C); uno más viejo no se usa (si el pago lo necesita, se escribe a mano). Uno escrito a mano lleva motivo y
+--      guarda al lado el oficial; tesorería lo escribe solo dentro de ±tc_manual_tolerancia_pct % (2 por omisión) del
+--      cargado vigente; fuera de esa banda, o sin cargado vigente, lo registra alguien que además decide (gerencia o el
+--      administrador) y queda marcado «fuera de banda» (tc_fuera_banda). A un anticipo registrado sin tipo de cambio se
+--      lo pone después gerencia o el administrador, con motivo (fijar_tipo_cambio_pago_acopio).
 --      · Un «pago» se aplica al registrarlo a una o más liquidaciones del productor; lo que sobre queda a favor de la
---        empresa (como un anticipo), para aplicarlo después.
+--        empresa (como un anticipo), para aplicarlo después. Un pago no tiene fecha anterior a la aprobación de las
+--        liquidaciones que paga (lo entregado antes es un anticipo).
 --      · Un «anticipo» se entrega antes de liquidar y se aplica después, a mano, a una o varias liquidaciones (el panel
 --        sugiere empezar por la más antigua). Se puede aplicar en partes: lo no aplicado queda disponible.
 --  3 · Aplicaciones (aplicaciones_pago_acopio): qué parte de un pago o anticipo (monto_pago_cts, en la moneda del pago)
 --      paga qué cuenta (monto_cts, en la moneda de la cuenta). En la misma moneda son iguales; en otra se convierte con
 --      el tipo de cambio del pago, en enteros y redondeando a centavos una sola vez (desde ,5 hacia arriba): Bs → USD
---      = Bs ÷ tc; USD → Bs = USD × tc. Lo aplicado a una cuenta nunca pasa su saldo.
+--      = Bs ÷ tc; USD → Bs = USD × tc. Lo aplicado a una cuenta nunca pasa su saldo; si lo pasa por menos de un centavo
+--      de la moneda del pago (pagar en USD una cuenta en Bs), el abono se topa en el saldo y la cuenta se cierra (la
+--      historia guarda lo calculado y lo topado).
 --      No se paga (ni se aplica un anticipo a) una liquidación con avisos sin resolver de la Parte C (un microlote
 --      cambió después de aprobarla), ni una anulada.
 --  4 · Anulación con motivo (gerencia o el administrador), nunca se borra: un pago o anticipo anulado deja sin efecto
@@ -34,15 +45,18 @@
 --      lo vigila también para escrituras directas en la tabla.
 --  6 · Historia (acopio_pagos_eventos): cuentas creadas y anuladas, pagos, anticipos, aplicaciones, anulaciones y
 --      cambios del plazo, con usuario, hora, motivo y detalle.
---  7 · Lectura: saldos_productores_acopio() (saldo por productor y moneda) y cuentas_pagar_productor_acopio() (las
---      cuentas de un productor con su saldo y si tienen avisos, que tesorería no lee en las tablas de la Parte C).
+--  7 · Lectura: saldos_productores_acopio() (saldo por productor y moneda; cuenta también las pagadas con avisos) y
+--      cuentas_pagar_productor_acopio() (las cuentas de un productor con su saldo y si tienen avisos, que tesorería no
+--      lee en las tablas de la Parte C).
+--  8 · Parte C: el aviso automático de un microlote (acopio_alerta_liquidacion) bloquea la liquidación (for no key
+--      update) antes de dejar el aviso, para no cruzarse con un pago que la está aplicando.
 --
 -- Permisos: ven las cuentas administrador, gerencia, producción y tesorería (acopio_ve_pagos()); registran pagos,
 -- anticipos y aplicaciones tesorería o el administrador; anulan gerencia o el administrador. Almacén, logística y
 -- comercial no ven nada. Tesorería ve lo que se debe por liquidación (número, fecha, monto), no los precios ni las
 -- líneas de la liquidación.
 -- Reversión: supabase/revertir/20271009000100_acopio_cuentas_productores.sql (se detiene si hay pagos o anticipos,
--- también anulados).
+-- también anulados; devuelve acopio_alerta_liquidacion y anular_liquidacion_acopio a la Parte C).
 -- =============================================================================
 
 -- ¿Quién ve las cuentas por pagar a productores? (políticas de lectura; el panel pide lo mismo)
@@ -90,15 +104,37 @@ set search_path = public as $$
 $$;
 revoke all on function public.acopio_texto_cts(bigint, text) from public, anon, authenticated;
 
+-- «CP-00012» (5 cifras como mínimo; un número más largo sale entero, sin cortarse como con lpad).
+create or replace function public.acopio_texto_comprobante(p_numero integer)
+returns text language sql immutable
+set search_path = public as $$
+  select 'CP-' || case when p_numero between 0 and 99999 then lpad(p_numero::text, 5, '0') else p_numero::text end
+$$;
+revoke all on function public.acopio_texto_comprobante(integer) from public, anon, authenticated;
+
 -- ---------------------------------------------------------------------------
--- 1 · Configuración: número del siguiente comprobante y plazo de pago
+-- 1 · Configuración: plazo de pago, banda del tipo de cambio escrito, días atrás; contador de comprobantes
 -- ---------------------------------------------------------------------------
 alter table public.acopio_configuracion
-  add column siguiente_pago integer not null default 1 check (siguiente_pago between 1 and 99999999),
-  add column pago_plazo_dias smallint check (pago_plazo_dias is null or pago_plazo_dias between 0 and 365);
-comment on column public.acopio_configuracion.siguiente_pago is 'Siguiente número de comprobante de pago o anticipo a productores (CP-00001…).';
+  add column pago_plazo_dias smallint check (pago_plazo_dias is null or pago_plazo_dias between 0 and 365),
+  add column tc_manual_tolerancia_pct numeric(4, 2) not null default 2 check (tc_manual_tolerancia_pct between 0 and 20),
+  add column pago_fecha_atras_dias smallint not null default 7 check (pago_fecha_atras_dias between 0 and 366);
 comment on column public.acopio_configuracion.pago_plazo_dias is
   'Días desde la aprobación de una liquidación hasta su vencimiento (vacío = sin plazo). Vale para las cuentas que se crean después del cambio.';
+comment on column public.acopio_configuracion.tc_manual_tolerancia_pct is
+  'Cuánto (en %, 2 por omisión) puede apartarse del tipo de cambio cargado vigente uno escrito a mano por tesorería en un pago. Fuera de la banda, o sin cargado vigente, lo registra alguien que además decide (gerencia o el administrador) y queda marcado.';
+comment on column public.acopio_configuracion.pago_fecha_atras_dias is
+  'Días hacia atrás (7 por omisión) que tesorería puede poner como fecha de un pago o anticipo. Más atrás, alguien que además decide (gerencia o el administrador), y queda marcado.';
+
+-- Contador de comprobantes de pago (una fila): se bloquea solo al numerar un pago, no la configuración del acopio.
+create table public.acopio_pagos_numeracion (
+  id        boolean primary key default true check (id),
+  siguiente integer not null default 1 check (siguiente between 1 and 99999999)
+);
+comment on table public.acopio_pagos_numeracion is 'Siguiente número de comprobante de pago o anticipo a productores (CP-00001…). Una fila; sin huecos (se numera dentro de la misma transacción que el pago).';
+insert into public.acopio_pagos_numeracion (id, siguiente) values (true, 1);
+alter table public.acopio_pagos_numeracion enable row level security;
+revoke all on public.acopio_pagos_numeracion from anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 2 · Tablas
@@ -136,6 +172,16 @@ create table public.pagos_acopio (
   tipo_cambio_fuente text check (tipo_cambio_fuente in ('tipos_cambio', 'manual')),
   tipo_cambio_fecha  date,
   tipo_cambio_motivo text check (tipo_cambio_motivo is null or length(tipo_cambio_motivo) between 5 and 300),
+  -- Con uno escrito a mano: el oficial (el cargado a la fecha del pago o el último anterior) y su fecha, para mostrarlo
+  -- al lado; tc_fuera_banda = se apartó más de la banda o no había cargado vigente (lo registró quien decide).
+  tipo_cambio_oficial numeric(8, 4),
+  tipo_cambio_oficial_fecha date,
+  tc_fuera_banda     boolean not null default false,
+  -- Tipo de cambio puesto después de registrar (un anticipo registrado sin él), por gerencia o el administrador.
+  tipo_cambio_puesto_por uuid references public.usuarios (id) on delete set null,
+  tipo_cambio_puesto_en timestamptz,
+  -- Fecha más atrás de lo que registra tesorería (pago_fecha_atras_dias): la puso quien decide.
+  fecha_atrasada     boolean not null default false,
   observaciones      text check (observaciones is null or length(observaciones) <= 300),
   registrado_por     uuid references public.usuarios (id) on delete set null,
   registrado_en      timestamptz not null default now(),
@@ -143,10 +189,13 @@ create table public.pagos_acopio (
   anulado_en         timestamptz,
   anulado_motivo     text check (anulado_motivo is null or length(anulado_motivo) between 5 and 300),
   anulado_sin_separacion boolean not null default false,
-  constraint pagos_acopio_referencia check (medio = 'efectivo' or referencia is not null),
+  constraint pagos_acopio_referencia check (medio = 'efectivo' or coalesce(length(public.documento_normal(referencia)), 0) >= 2),
   constraint pagos_acopio_tipo_cambio check ((tipo_cambio is null) = (tipo_cambio_fuente is null)
                                              and (tipo_cambio_fuente = 'manual') = (tipo_cambio_motivo is not null)
-                                             and (tipo_cambio_fuente is distinct from 'tipos_cambio' or tipo_cambio_fecha is not null)),
+                                             and (tipo_cambio_fuente is distinct from 'tipos_cambio' or tipo_cambio_fecha is not null)
+                                             and (tipo_cambio_oficial is null) = (tipo_cambio_oficial_fecha is null)
+                                             and (not tc_fuera_banda or tipo_cambio_fuente = 'manual')
+                                             and (tipo_cambio_puesto_en is null or tipo_cambio_fuente = 'manual')),
   constraint pagos_acopio_anulado check ((anulado_en is null) = (anulado_motivo is null))
 );
 comment on table public.pagos_acopio is
@@ -181,7 +230,7 @@ create index aplicaciones_pago_acopio_cuenta_idx on public.aplicaciones_pago_aco
 create table public.acopio_pagos_eventos (
   id           bigint generated always as identity primary key,
   evento       text not null check (evento in ('cuenta_creada', 'cuenta_anulada', 'pago', 'anticipo', 'aplicacion', 'pago_anulado',
-                                               'aplicacion_anulada', 'plazo')),
+                                               'aplicacion_anulada', 'plazo', 'reglas', 'tipo_cambio')),
   proveedor_id uuid references public.proveedores (id) on delete restrict,
   cuenta_id    uuid references public.cuentas_pagar_acopio (id) on delete restrict,
   pago_id      uuid references public.pagos_acopio (id) on delete restrict,
@@ -192,7 +241,7 @@ create table public.acopio_pagos_eventos (
   en           timestamptz not null default now()
 );
 comment on table public.acopio_pagos_eventos is
-  'Historia de las cuentas por pagar a productores: cuentas creadas y anuladas, pagos, anticipos, aplicaciones, anulaciones (detalle.sin_separacion = la anuló el administrador que la registró) y cambios del plazo de pago, con usuario y hora.';
+  'Historia de las cuentas por pagar a productores: cuentas creadas y anuladas, pagos, anticipos, aplicaciones (detalle.tope_saldo = el abono se topó en el saldo por menos de un centavo de la moneda del pago), anulaciones (detalle.sin_separacion = la anuló el administrador que la registró), tipos de cambio puestos después y cambios del plazo y de las reglas de los pagos, con usuario y hora.';
 create index acopio_pagos_eventos_proveedor_idx on public.acopio_pagos_eventos (proveedor_id, en);
 
 alter table public.cuentas_pagar_acopio enable row level security;
@@ -326,7 +375,7 @@ begin
     -- Parte D: con pagos o anticipos aplicados no se anula (primero se anulan esos pagos o aplicaciones).
     select * into v_cuenta from public.cuentas_pagar_acopio where liquidacion_id = l.id for update;
     if v_cuenta.id is not null then
-      select coalesce(sum(a.monto_cts), 0), string_agg(distinct 'CP-' || lpad(p.numero::text, 5, '0'), ', ')
+      select coalesce(sum(a.monto_cts), 0), string_agg(distinct public.acopio_texto_comprobante(p.numero), ', ')
         into v_aplicado, v_pagos
         from public.aplicaciones_pago_acopio a join public.pagos_acopio p on p.id = a.pago_id
        where a.cuenta_id = v_cuenta.id and a.anulada_en is null;
@@ -347,6 +396,46 @@ end $$;
 revoke all on function public.anular_liquidacion_acopio(uuid, text) from public, anon;
 grant execute on function public.anular_liquidacion_acopio(uuid, text) to authenticated;
 
+-- Copia de acopio_alerta_liquidacion de 20271008000100 que bloquea la liquidación (for no key update, en orden) antes de
+-- dejar el aviso: un pago que la está aplicando (for share de la liquidación en acopio_aplicar) termina antes o ve el
+-- aviso y se niega; así no se paga una liquidación cuyo microlote acaba de cambiar. La reversión vuelve a la de la Parte C.
+create or replace function public.acopio_alerta_liquidacion()
+returns trigger language plpgsql security definer
+set search_path = public as $$
+declare
+  r record;
+  v_texto text;
+  v_cuando text;
+begin
+  for r in select l.id, l.estado, li.estado_microlote, m.codigo
+             from public.lineas_liquidacion_acopio li
+             join public.liquidaciones_acopio l on l.id = li.liquidacion_id and l.estado in ('en_revision', 'aprobada')
+             join public.microlotes_acopio m on m.id = li.microlote_id
+            where li.microlote_id = new.microlote_id and li.activa
+            order by l.id
+              for no key update of l loop
+    if new.evento = 'laboratorio' or new.estado is distinct from r.estado_microlote then
+      v_cuando := case r.estado when 'aprobada' then 'después de aprobar' else 'después de enviar a revisión' end;
+      if new.estado is distinct from r.estado_microlote then
+        v_texto := format('Microlote %s cambió a %s %s.', r.codigo, replace(new.estado, '_', ' '), v_cuando);
+      else
+        v_texto := format('Microlote %s recibió un resultado de laboratorio (%s ppb, %s) %s; sigue %s.', r.codigo,
+          coalesce(public.acopio_texto_numero((new.detalle ->> 'ppb')::numeric), '—'),
+          case new.detalle ->> 'dictamen' when 'fuera_limite' then 'fuera de límite' else 'dentro del límite' end, v_cuando,
+          replace(new.estado, '_', ' '));
+      end if;
+      insert into public.liquidaciones_acopio_alertas (liquidacion_id, microlote_id, evento_microlote, estado_liquidado, estado_nuevo,
+                                                       estado_liquidacion, texto, detalle)
+      values (r.id, new.microlote_id, new.evento, r.estado_microlote, new.estado, r.estado, v_texto,
+              jsonb_build_object('evento_microlote_id', new.id, 'motivo', new.motivo));
+      insert into public.liquidaciones_acopio_eventos (liquidacion_id, evento, estado, motivo, detalle, usuario)
+      values (r.id, 'alerta', r.estado, v_texto, jsonb_build_object('microlote_id', new.microlote_id, 'evento_microlote', new.evento), new.usuario);
+    end if;
+  end loop;
+  return null;
+end $$;
+revoke all on function public.acopio_alerta_liquidacion() from public, anon, authenticated;
+
 -- ---------------------------------------------------------------------------
 -- 6 · Registrar pagos y anticipos, y aplicarlos
 -- ---------------------------------------------------------------------------
@@ -363,22 +452,93 @@ begin
 end $$;
 revoke all on function public.acopio_monto_cts(text, text) from public, anon, authenticated;
 
+-- Tipo de cambio de un pago a su fecha (p_fecha). El oficial es el cargado a esa fecha o el último anterior; vale si no
+-- tiene más de tipo_cambio_max_dias días (Parte C) antes del pago. Fuente «tipos_cambio» (o sin fuente ni número
+-- escrito): el oficial vigente; si no hay uno vigente, el pago queda sin tipo de cambio, salvo que lo necesite
+-- (p_necesita: va a liquidaciones en la otra moneda), y entonces se niega: hay que escribirlo a mano. Fuente «manual» (o
+-- un número escrito): ese número, con motivo; dentro de ±tc_manual_tolerancia_pct % del oficial vigente lo escribe
+-- tesorería; fuera de la banda o sin oficial vigente, solo quien decide (acopio_decide(): gerencia o el administrador),
+-- y queda fuera_banda. Con uno manual devuelve también el oficial (aunque sea viejo) y su fecha, para mostrarlo al lado.
+create or replace function public.acopio_tc_pago(p_fecha date, p_fuente text, p_escrito numeric, p_motivo text, p_necesita boolean,
+                                                 out tipo_cambio numeric, out fuente text, out tc_fecha date, out tc_motivo text,
+                                                 out oficial numeric, out oficial_fecha date, out fuera_banda boolean)
+language plpgsql stable
+set search_path = public as $$
+declare
+  v_max smallint;
+  v_tol numeric;
+  v_vigente boolean;
+begin
+  select c.tipo_cambio_max_dias, c.tc_manual_tolerancia_pct into v_max, v_tol from public.acopio_configuracion c where c.id;
+  select t.bs_por_usd, t.fecha into oficial, oficial_fecha from public.tipos_cambio t where t.fecha <= p_fecha order by t.fecha desc limit 1;
+  v_vigente := oficial is not null and p_fecha - oficial_fecha <= v_max;
+  fuera_banda := false;
+  if p_fuente is not null and p_fuente not in ('tipos_cambio', 'manual') then
+    raise exception 'Elija de dónde sale el tipo de cambio: el cargado a la fecha del pago o uno escrito.';
+  end if;
+  fuente := coalesce(p_fuente, case when p_escrito is null then 'tipos_cambio' else 'manual' end);
+  if fuente = 'manual' then
+    if p_escrito is null then raise exception 'Escriba el tipo de cambio del pago (bolivianos por dólar).'; end if;
+    tipo_cambio := round(p_escrito, 4);
+    if tipo_cambio < 1 or tipo_cambio > 50 then raise exception 'El tipo de cambio va de 1 a 50 bolivianos por dólar.'; end if;
+    tc_motivo := public.acopio_motivo(p_motivo, 'Escriba por qué se usa un tipo de cambio escrito a mano (al menos 5 letras).');
+    if tc_motivo is null then raise exception 'Escriba por qué se usa un tipo de cambio escrito a mano (al menos 5 letras).'; end if;
+    if not v_vigente or abs(tipo_cambio - oficial) * 100 > v_tol * oficial then
+      if not public.acopio_decide() then
+        if v_vigente then
+          raise exception 'El tipo de cambio escrito (%) se aparta más de % %% del cargado (% del %): tesorería escribe uno dentro de esa banda; fuera de ella lo registra el administrador (o alguien de tesorería que también sea de gerencia).',
+            public.acopio_texto_numero(tipo_cambio), public.acopio_texto_numero(v_tol), public.acopio_texto_numero(oficial), to_char(oficial_fecha, 'DD/MM/YYYY')
+            using errcode = '42501';
+        end if;
+        raise exception 'No hay tipo de cambio cargado de los % días anteriores al pago para compararlo: uno escrito a mano lo registra entonces el administrador (o alguien de tesorería que también sea de gerencia). Pida que carguen el tipo de cambio del día.',
+          v_max using errcode = '42501';
+      end if;
+      fuera_banda := true;
+    end if;
+  elsif v_vigente then
+    tipo_cambio := oficial;
+    tc_fecha := oficial_fecha;
+    oficial := null;
+    oficial_fecha := null;
+  elsif p_necesita then
+    if oficial is null then
+      raise exception 'No hay tipo de cambio cargado a la fecha del pago y el pago va a liquidaciones en la otra moneda: escriba el tipo de cambio a mano, con su motivo.';
+    end if;
+    raise exception 'El tipo de cambio cargado es del % (% días antes del pago; más de %): no se usa. Escriba el tipo de cambio a mano, con su motivo.',
+      to_char(oficial_fecha, 'DD/MM/YYYY'), p_fecha - oficial_fecha, v_max;
+  else
+    -- Sin oficial vigente y sin necesidad: el pago queda sin tipo de cambio (gerencia se lo pone después si hace falta).
+    fuente := null;
+    oficial := null;
+    oficial_fecha := null;
+  end if;
+end $$;
+revoke all on function public.acopio_tc_pago(date, text, numeric, text, boolean) from public, anon, authenticated;
+
 -- Aplica parte de un pago (ya bloqueado) a cuentas del mismo productor. p_aplicaciones: [{cuenta_id, monto}] con el
 -- monto en la moneda del pago. Cada cuenta: vigente, de una liquidación aprobada sin avisos sin resolver, y lo que se le
--- abona (convertido si hace falta) no pasa su saldo. La suma no pasa lo disponible del pago. Devuelve cuántas aplicó.
+-- abona (convertido si hace falta) no pasa su saldo; si lo pasa por menos de un centavo de la moneda del pago (pagar en
+-- USD una cuenta en Bs), el abono se topa en el saldo para que la cuenta se cierre (la historia guarda lo calculado). La
+-- suma no pasa lo disponible del pago. Al registrar un pago, su fecha no es anterior a la aprobación de las
+-- liquidaciones que paga. Se revisan todas primero y las cuentas se bloquean en orden de id (como al anular un pago),
+-- para que dos pagos a las mismas liquidaciones no se traben. Devuelve cuántas aplicó.
 create or replace function public.acopio_aplicar(p public.pagos_acopio, p_aplicaciones jsonb, p_al_registrar boolean)
 returns integer language plpgsql
 set search_path = public as $$
 declare
   x jsonb;
+  r record;
   v_cuenta_id uuid;
   v_monto bigint;
+  v_ids uuid[] := '{}';
+  v_montos bigint[] := '{}';
+  v_calculado bigint;
   v_credito bigint;
   v_saldo bigint;
   v_disponible bigint := public.acopio_disponible_pago(p.id);
-  v_vistas uuid[] := '{}';
   v_avisos text;
   v_estado text;
+  v_aprobada date;
   c public.cuentas_pagar_acopio;
   v_ap public.aplicaciones_pago_acopio;
   n integer := 0;
@@ -390,12 +550,16 @@ begin
     v_cuenta_id := public.acopio_uuid(x ->> 'cuenta_id', 'Una de las liquidaciones no es válida.');
     v_monto := public.acopio_monto_cts(x ->> 'monto', 'El monto aplicado a cada liquidación debe ser un número mayor que cero, con hasta 2 decimales.');
     if v_cuenta_id is null or v_monto is null then continue; end if;
-    if v_cuenta_id = any (v_vistas) then raise exception 'Una liquidación va una sola vez en la misma aplicación.'; end if;
-    v_vistas := v_vistas || v_cuenta_id;
-    -- La liquidación primero (se cruza con su anulación, que la bloquea igual) y después la cuenta.
-    select l.estado into v_estado from public.cuentas_pagar_acopio k join public.liquidaciones_acopio l on l.id = k.liquidacion_id
-     where k.id = v_cuenta_id for share of l;
-    select * into c from public.cuentas_pagar_acopio where id = v_cuenta_id for update;
+    if v_cuenta_id = any (v_ids) then raise exception 'Una liquidación va una sola vez en la misma aplicación.'; end if;
+    v_ids := v_ids || v_cuenta_id;
+    v_montos := v_montos || v_monto;
+  end loop;
+  for r in select u.cuenta_id, u.monto from unnest(v_ids, v_montos) as u (cuenta_id, monto) order by u.cuenta_id loop
+    -- La liquidación primero (se cruza con su anulación y con un aviso nuevo, que la bloquean igual) y después la cuenta.
+    select l.estado, (l.aprobado_en at time zone 'America/La_Paz')::date into v_estado, v_aprobada
+      from public.cuentas_pagar_acopio k join public.liquidaciones_acopio l on l.id = k.liquidacion_id
+     where k.id = r.cuenta_id for share of l;
+    select * into c from public.cuentas_pagar_acopio where id = r.cuenta_id for update;
     if c.id is null then raise exception 'La liquidación elegida no tiene cuenta por pagar.'; end if;
     if c.proveedor_id <> p.proveedor_id then raise exception 'La liquidación % es de otro productor.', c.numero; end if;
     if c.estado <> 'vigente' or v_estado <> 'aprobada' then raise exception 'La liquidación % está anulada: no se paga.', c.numero; end if;
@@ -403,27 +567,42 @@ begin
     if v_avisos is not null then
       raise exception 'La liquidación % tiene avisos sin resolver (%): no se paga hasta que gerencia los resuelva o la anule y rehaga.', c.numero, v_avisos;
     end if;
-    if c.moneda <> p.moneda and p.tipo_cambio is null then
-      raise exception 'La liquidación % es en % y el pago en %: el pago necesita su tipo de cambio.', c.numero, c.moneda, p.moneda;
+    v_aprobada := greatest(c.fecha, coalesce(v_aprobada, (c.aprobada_en at time zone 'America/La_Paz')::date));
+    if p_al_registrar and p.fecha < v_aprobada then
+      raise exception 'El pago es del % y la liquidación % se aprobó el %: un pago no tiene fecha anterior a la liquidación que paga (lo entregado antes se registra como anticipo y se aplica después).',
+        to_char(p.fecha, 'DD/MM/YYYY'), c.numero, to_char(v_aprobada, 'DD/MM/YYYY');
     end if;
-    v_credito := public.acopio_convertir_cts(v_monto, p.moneda, c.moneda, p.tipo_cambio);
-    if v_credito <= 0 then raise exception 'El monto aplicado a la liquidación % no llega a un centavo en %.', c.numero, c.moneda; end if;
+    if c.moneda <> p.moneda and p.tipo_cambio is null then
+      raise exception 'La liquidación % es en % y el pago en %: el pago necesita su tipo de cambio (a un anticipo sin él se lo ponen gerencia o el administrador).',
+        c.numero, c.moneda, p.moneda;
+    end if;
+    v_calculado := public.acopio_convertir_cts(r.monto, p.moneda, c.moneda, p.tipo_cambio);
+    if v_calculado <= 0 then raise exception 'El monto aplicado a la liquidación % no llega a un centavo en %.', c.numero, c.moneda; end if;
     v_saldo := public.acopio_saldo_cuenta(c.id);
+    v_credito := v_calculado;
+    -- Lo que pasa del saldo, en centavos de Bs, contra un centavo de la moneda del pago en centavos de Bs.
+    if v_calculado > v_saldo and v_saldo > 0 and c.moneda <> p.moneda
+       and (v_calculado - v_saldo) * (case c.moneda when 'USD' then p.tipo_cambio else 1 end) < (case p.moneda when 'USD' then p.tipo_cambio else 1 end) then
+      v_credito := v_saldo;
+    end if;
     if v_credito > v_saldo then
       raise exception 'A la liquidación % se le abonaría % y su saldo es %: aplique menos.', c.numero,
         public.acopio_texto_cts(v_credito, c.moneda), public.acopio_texto_cts(v_saldo, c.moneda);
     end if;
-    if v_monto > v_disponible then
-      raise exception 'Lo aplicado pasa lo disponible del comprobante CP-% (%).', lpad(p.numero::text, 5, '0'), public.acopio_texto_cts(v_disponible, p.moneda);
+    if r.monto > v_disponible then
+      raise exception 'Lo aplicado pasa lo disponible del comprobante % (%).', public.acopio_texto_comprobante(p.numero), public.acopio_texto_cts(v_disponible, p.moneda);
     end if;
-    v_disponible := v_disponible - v_monto;
+    v_disponible := v_disponible - r.monto;
     insert into public.aplicaciones_pago_acopio (pago_id, cuenta_id, monto_pago_cts, monto_cts, tipo_cambio, al_registrar, aplicado_por)
-    values (p.id, c.id, v_monto, v_credito, case when c.moneda <> p.moneda then p.tipo_cambio end, p_al_registrar, auth.uid())
+    values (p.id, c.id, r.monto, v_credito, case when c.moneda <> p.moneda then p.tipo_cambio end, p_al_registrar, auth.uid())
     returning * into v_ap;
     insert into public.acopio_pagos_eventos (evento, proveedor_id, cuenta_id, pago_id, aplicacion_id, detalle, usuario)
     values ('aplicacion', p.proveedor_id, c.id, p.id, v_ap.id,
-            jsonb_build_object('liquidacion', c.numero, 'comprobante', p.numero, 'monto_pago_cts', v_monto, 'moneda_pago', p.moneda,
-                               'monto_cts', v_credito, 'moneda', c.moneda, 'tipo_cambio', v_ap.tipo_cambio, 'saldo_despues_cts', v_saldo - v_credito),
+            jsonb_build_object('liquidacion', c.numero, 'comprobante', p.numero, 'monto_pago_cts', r.monto, 'moneda_pago', p.moneda,
+                               'monto_cts', v_credito, 'moneda', c.moneda, 'tipo_cambio', v_ap.tipo_cambio, 'saldo_despues_cts', v_saldo - v_credito)
+            || case when v_credito <> v_calculado
+                    then jsonb_build_object('tope_saldo', true, 'credito_calculado_cts', v_calculado, 'ajuste_cts', v_calculado - v_credito)
+                    else '{}'::jsonb end,
             auth.uid());
     n := n + 1;
   end loop;
@@ -433,26 +612,28 @@ revoke all on function public.acopio_aplicar(public.pagos_acopio, jsonb, boolean
 
 -- Registrar un pago o anticipo. p_datos: {tipo (pago | anticipo), proveedor_id, fecha?, moneda, monto, medio, referencia?,
 -- tipo_cambio_fuente? (tipos_cambio | manual), tipo_cambio?, tipo_cambio_motivo?, observaciones?, aplicaciones?:
--- [{cuenta_id, monto}] (en la moneda del pago)}. Un pago lleva al menos una aplicación; un anticipo, ninguna. Sin fuente
--- ni número escrito: el tipo de cambio cargado a la fecha del pago (si hay). Devuelve {id, numero, disponible_cts}.
+-- [{cuenta_id, monto}] (en la moneda del pago)}. Un pago lleva al menos una aplicación; un anticipo, ninguna. Solo a
+-- productores (el tipo de proveedor del acopio). Tipo de cambio: acopio_tc_pago. Fecha: tesorería hasta
+-- pago_fecha_atras_dias días atrás; más atrás, quien además decide (queda fecha_atrasada). Devuelve {id, numero,
+-- disponible_cts}.
 create or replace function public.registrar_pago_acopio(p_datos jsonb)
 returns jsonb language plpgsql security definer
 set search_path = public as $$
 declare
   v_hoy date := (now() at time zone 'America/La_Paz')::date;
+  cfg public.acopio_configuracion;
   v_tipo text;
   v_prov uuid;
+  v_nombre_tipo text;
   v_fecha date;
+  v_atrasada boolean := false;
   v_moneda text;
   v_monto bigint;
   v_medio text;
   v_ref text;
   v_obs text;
-  v_fuente text;
-  v_tc numeric;
-  v_tc_fecha date;
-  v_tc_motivo text;
-  v_escrito numeric;
+  v_necesita boolean;
+  tc record;
   v_num integer;
   v_apl jsonb := coalesce(p_datos -> 'aplicaciones', '[]'::jsonb);
   v_n integer;
@@ -461,10 +642,17 @@ begin
   perform public.exigir_acopio();
   perform public.exigir_permiso(public.acopio_registra_pagos(), 'Los pagos y anticipos a productores los registran tesorería o el administrador.');
   if p_datos is null or jsonb_typeof(p_datos) <> 'object' then raise exception 'Faltan los datos del pago.'; end if;
+  select * into cfg from public.acopio_configuracion where id;
   v_tipo := nullif(btrim(p_datos ->> 'tipo'), '');
   if v_tipo is null or v_tipo not in ('pago', 'anticipo') then raise exception 'Elija si es un pago de liquidaciones o un anticipo.'; end if;
   v_prov := public.acopio_uuid(p_datos ->> 'proveedor_id', 'El productor no es válido.');
   if v_prov is null or not exists (select 1 from public.proveedores where id = v_prov) then raise exception 'Elija el productor.'; end if;
+  if cfg.tipo_proveedor_id is null
+     or not exists (select 1 from public.proveedores_tipos where proveedor_id = v_prov and tipo_id = cfg.tipo_proveedor_id) then
+    select nombre into v_nombre_tipo from public.tipos_proveedor where id = cfg.tipo_proveedor_id;
+    raise exception 'Los pagos y anticipos del acopio son solo para productores (proveedores del tipo «%»): el elegido no lo es.',
+      coalesce(v_nombre_tipo, 'sin elegir en Acopio → Configuración');
+  end if;
   begin
     v_fecha := coalesce(nullif(btrim(p_datos ->> 'fecha'), '')::date, v_hoy);
   exception when others then
@@ -472,6 +660,13 @@ begin
   end;
   if v_fecha > v_hoy then raise exception 'La fecha del pago no puede ser posterior a hoy.'; end if;
   if v_fecha < v_hoy - 366 then raise exception 'La fecha del pago tiene más de un año: revísela.'; end if;
+  if v_fecha < v_hoy - cfg.pago_fecha_atras_dias then
+    if not public.acopio_decide() then
+      raise exception 'La fecha del pago es de hace % días y tesorería registra hasta % días atrás: con esa fecha lo registra el administrador (o alguien de tesorería que también sea de gerencia).',
+        v_hoy - v_fecha, cfg.pago_fecha_atras_dias using errcode = '42501';
+    end if;
+    v_atrasada := true;
+  end if;
   v_moneda := nullif(btrim(p_datos ->> 'moneda'), '');
   if v_moneda is null or v_moneda not in ('USD', 'BOB') then raise exception 'Elija la moneda del pago (USD o BOB).'; end if;
   v_monto := public.acopio_monto_cts(p_datos ->> 'monto', 'El monto debe ser un número mayor que cero, con hasta 2 decimales.');
@@ -485,6 +680,9 @@ begin
     raise exception 'Escriba la referencia: número de operación, de cheque o de depósito.';
   end if;
   if length(v_ref) not between 2 and 60 then raise exception 'La referencia va de 2 a 60 caracteres.'; end if;
+  if v_medio <> 'efectivo' and coalesce(length(public.documento_normal(v_ref)), 0) < 2 then
+    raise exception 'La referencia lleva al menos 2 letras o números: el número de operación, de cheque o de depósito.';
+  end if;
   v_obs := nullif(btrim(regexp_replace(coalesce(p_datos ->> 'observaciones', ''), '\s+', ' ', 'g')), '');
   if length(v_obs) > 300 then raise exception 'Las observaciones van hasta 300 caracteres.'; end if;
   if jsonb_typeof(v_apl) <> 'array' then raise exception 'Las liquidaciones a pagar no son válidas.'; end if;
@@ -495,39 +693,32 @@ begin
     raise exception 'Un anticipo se registra sin liquidaciones: se aplica después, cuando haya liquidaciones aprobadas.';
   end if;
 
-  -- Tipo de cambio: el cargado a la fecha del pago (o el último anterior), o uno escrito a mano con motivo.
-  v_fuente := nullif(btrim(p_datos ->> 'tipo_cambio_fuente'), '');
-  if v_fuente is not null and v_fuente not in ('tipos_cambio', 'manual') then
-    raise exception 'Elija de dónde sale el tipo de cambio: el cargado a la fecha del pago o uno escrito.';
-  end if;
-  v_escrito := public.acopio_numero(p_datos ->> 'tipo_cambio', 'El tipo de cambio debe ser un número (bolivianos por dólar).');
-  v_fuente := coalesce(v_fuente, case when v_escrito is null then 'tipos_cambio' else 'manual' end);
-  if v_fuente = 'manual' then
-    if v_escrito is null then raise exception 'Escriba el tipo de cambio del pago (bolivianos por dólar).'; end if;
-    v_tc := round(v_escrito, 4);
-    v_tc_motivo := public.acopio_motivo(p_datos ->> 'tipo_cambio_motivo', 'Escriba por qué se usa un tipo de cambio escrito a mano (al menos 5 letras).');
-    if v_tc_motivo is null then raise exception 'Escriba por qué se usa un tipo de cambio escrito a mano (al menos 5 letras).'; end if;
-  else
-    select t.bs_por_usd, t.fecha into v_tc, v_tc_fecha from public.tipos_cambio t where t.fecha <= v_fecha order by t.fecha desc limit 1;
-    if v_tc is null then v_fuente := null; end if;
-  end if;
-  if v_tc is not null and (v_tc < 1 or v_tc > 50) then raise exception 'El tipo de cambio va de 1 a 50 bolivianos por dólar.'; end if;
+  -- Tipo de cambio (acopio_tc_pago): ¿el pago va a alguna liquidación en la otra moneda?
+  select exists (select 1 from jsonb_array_elements(v_apl) e join public.cuentas_pagar_acopio k
+                   on jsonb_typeof(e) = 'object' and k.id = public.acopio_uuid(e ->> 'cuenta_id', 'Una de las liquidaciones no es válida.')
+                  where k.moneda <> v_moneda) into v_necesita;
+  select * into tc from public.acopio_tc_pago(v_fecha, nullif(btrim(p_datos ->> 'tipo_cambio_fuente'), ''),
+    public.acopio_numero(p_datos ->> 'tipo_cambio', 'El tipo de cambio debe ser un número (bolivianos por dólar).'),
+    p_datos ->> 'tipo_cambio_motivo', v_necesita);
 
-  -- Número de comprobante.
-  select siguiente_pago into v_num from public.acopio_configuracion where id for update;
+  -- Número de comprobante (contador propio, sin huecos: se numera en la misma transacción que el pago).
+  select siguiente into v_num from public.acopio_pagos_numeracion where id for update;
   while exists (select 1 from public.pagos_acopio where numero = v_num) loop v_num := v_num + 1; end loop;
-  update public.acopio_configuracion set siguiente_pago = v_num + 1 where id;
+  update public.acopio_pagos_numeracion set siguiente = v_num + 1 where id;
   begin
     insert into public.pagos_acopio (numero, tipo, proveedor_id, fecha, moneda, monto_cts, medio, referencia, tipo_cambio, tipo_cambio_fuente,
-                                      tipo_cambio_fecha, tipo_cambio_motivo, observaciones, registrado_por)
-    values (v_num, v_tipo, v_prov, v_fecha, v_moneda, v_monto, v_medio, v_ref, v_tc, v_fuente, v_tc_fecha, v_tc_motivo, v_obs, auth.uid())
+                                      tipo_cambio_fecha, tipo_cambio_motivo, tipo_cambio_oficial, tipo_cambio_oficial_fecha, tc_fuera_banda,
+                                      fecha_atrasada, observaciones, registrado_por)
+    values (v_num, v_tipo, v_prov, v_fecha, v_moneda, v_monto, v_medio, v_ref, tc.tipo_cambio, tc.fuente, tc.tc_fecha, tc.tc_motivo,
+            tc.oficial, tc.oficial_fecha, tc.fuera_banda, v_atrasada, v_obs, auth.uid())
     returning * into p;
   exception when unique_violation then
     raise exception 'Ya hay un pago sin anular con la referencia «%» por %: revise que no lo esté registrando dos veces.', v_ref, v_medio;
   end;
   insert into public.acopio_pagos_eventos (evento, proveedor_id, pago_id, detalle, usuario)
   values (v_tipo, v_prov, p.id, jsonb_build_object('comprobante', p.numero, 'monto_cts', v_monto, 'moneda', v_moneda, 'medio', v_medio,
-          'referencia', v_ref, 'fecha', v_fecha, 'tipo_cambio', v_tc, 'tipo_cambio_fuente', v_fuente), auth.uid());
+          'referencia', v_ref, 'fecha', v_fecha, 'tipo_cambio', tc.tipo_cambio, 'tipo_cambio_fuente', tc.fuente,
+          'tipo_cambio_oficial', tc.oficial, 'tc_fuera_banda', tc.fuera_banda, 'fecha_atrasada', v_atrasada), auth.uid());
   if v_tipo = 'pago' then
     v_n := public.acopio_aplicar(p, v_apl, true);
     if v_n = 0 then raise exception 'Escriba cuánto del pago va a cada liquidación.'; end if;
@@ -536,6 +727,42 @@ begin
 end $$;
 revoke all on function public.registrar_pago_acopio(jsonb) from public, anon;
 grant execute on function public.registrar_pago_acopio(jsonb) to authenticated;
+
+-- Poner el tipo de cambio a un pago o anticipo registrado sin él (no había uno cargado vigente y no hacía falta), para
+-- poder aplicarlo a liquidaciones en la otra moneda. Gerencia o el administrador, con motivo; queda escrito a mano, con
+-- el oficial al lado y fuera de banda si se aparta (o no había oficial vigente a la fecha del pago).
+-- p_datos: {tipo_cambio, motivo}. Devuelve {id, tipo_cambio, tc_fuera_banda}.
+create or replace function public.fijar_tipo_cambio_pago_acopio(p_pago uuid, p_datos jsonb)
+returns jsonb language plpgsql security definer
+set search_path = public as $$
+declare
+  p public.pagos_acopio;
+  tc record;
+begin
+  perform public.exigir_acopio();
+  perform public.exigir_permiso(public.acopio_decide(), 'El tipo de cambio de un anticipo registrado sin él lo ponen gerencia o el administrador.');
+  if p_datos is null or jsonb_typeof(p_datos) <> 'object' then raise exception 'Faltan el tipo de cambio y el motivo.'; end if;
+  select * into p from public.pagos_acopio where id = p_pago for update;
+  if p.id is null then raise exception 'El pago no existe.'; end if;
+  if p.anulado_en is not null then raise exception 'El comprobante % está anulado.', public.acopio_texto_comprobante(p.numero); end if;
+  if p.tipo_cambio is not null then
+    raise exception 'El comprobante % ya tiene tipo de cambio (%): no se cambia.', public.acopio_texto_comprobante(p.numero), public.acopio_texto_numero(p.tipo_cambio);
+  end if;
+  select * into tc from public.acopio_tc_pago(p.fecha, 'manual',
+    public.acopio_numero(p_datos ->> 'tipo_cambio', 'El tipo de cambio debe ser un número (bolivianos por dólar).'), p_datos ->> 'motivo', true);
+  update public.pagos_acopio
+     set tipo_cambio = tc.tipo_cambio, tipo_cambio_fuente = 'manual', tipo_cambio_motivo = tc.tc_motivo, tipo_cambio_oficial = tc.oficial,
+         tipo_cambio_oficial_fecha = tc.oficial_fecha, tc_fuera_banda = tc.fuera_banda, tipo_cambio_puesto_por = auth.uid(), tipo_cambio_puesto_en = now()
+   where id = p.id;
+  insert into public.acopio_pagos_eventos (evento, proveedor_id, pago_id, motivo, detalle, usuario)
+  values ('tipo_cambio', p.proveedor_id, p.id, tc.tc_motivo,
+          jsonb_build_object('comprobante', p.numero, 'tipo_cambio', tc.tipo_cambio, 'tipo_cambio_oficial', tc.oficial,
+                             'tipo_cambio_oficial_fecha', tc.oficial_fecha, 'tc_fuera_banda', tc.fuera_banda,
+                             'sin_separacion', auth.uid() is not distinct from p.registrado_por), auth.uid());
+  return jsonb_build_object('id', p.id, 'tipo_cambio', tc.tipo_cambio, 'tc_fuera_banda', tc.fuera_banda);
+end $$;
+revoke all on function public.fijar_tipo_cambio_pago_acopio(uuid, jsonb) from public, anon;
+grant execute on function public.fijar_tipo_cambio_pago_acopio(uuid, jsonb) to authenticated;
 
 -- Aplicar lo disponible de un pago o anticipo a liquidaciones del mismo productor (tesorería o el administrador).
 create or replace function public.aplicar_pago_acopio(p_pago uuid, p_aplicaciones jsonb)
@@ -549,8 +776,8 @@ begin
   perform public.exigir_permiso(public.acopio_registra_pagos(), 'Los anticipos y pagos los aplican tesorería o el administrador.');
   select * into p from public.pagos_acopio where id = p_pago for update;
   if p.id is null then raise exception 'El pago no existe.'; end if;
-  if p.anulado_en is not null then raise exception 'El comprobante CP-% está anulado.', lpad(p.numero::text, 5, '0'); end if;
-  if public.acopio_disponible_pago(p.id) <= 0 then raise exception 'El comprobante CP-% ya está aplicado completo.', lpad(p.numero::text, 5, '0'); end if;
+  if p.anulado_en is not null then raise exception 'El comprobante % está anulado.', public.acopio_texto_comprobante(p.numero); end if;
+  if public.acopio_disponible_pago(p.id) <= 0 then raise exception 'El comprobante % ya está aplicado completo.', public.acopio_texto_comprobante(p.numero); end if;
   v_n := public.acopio_aplicar(p, p_aplicaciones, false);
   if v_n = 0 then raise exception 'Escriba cuánto se aplica a cada liquidación.'; end if;
   return jsonb_build_object('id', p.id, 'aplicadas', v_n, 'disponible_cts', public.acopio_disponible_pago(p.id));
@@ -578,7 +805,7 @@ begin
   if v_motivo is null then raise exception 'Escriba el motivo de la anulación (al menos 5 letras).'; end if;
   select * into p from public.pagos_acopio where id = p_id for update;
   if p.id is null then raise exception 'El pago no existe.'; end if;
-  if p.anulado_en is not null then raise exception 'El comprobante CP-% ya está anulado.', lpad(p.numero::text, 5, '0'); end if;
+  if p.anulado_en is not null then raise exception 'El comprobante % ya está anulado.', public.acopio_texto_comprobante(p.numero); end if;
   v_sin_sep := auth.uid() is not distinct from p.registrado_por;
   if v_sin_sep and not public.acopio_es_admin() then
     raise exception 'Quien registró el pago no lo anula: lo anula otra persona de gerencia o el administrador.' using errcode = '42501';
@@ -671,14 +898,62 @@ end $$;
 revoke all on function public.guardar_plazo_pago_acopio(jsonb) from public, anon;
 grant execute on function public.guardar_plazo_pago_acopio(jsonb) to authenticated;
 
+-- Reglas de los pagos (gerencia o el administrador, con motivo; solo cambia lo que llega). p_datos:
+-- {tc_manual_tolerancia_pct? (0 a 20), fecha_atras_dias? (0 a 366), motivo}.
+create or replace function public.guardar_reglas_pagos_acopio(p_datos jsonb)
+returns void language plpgsql security definer
+set search_path = public as $$
+declare
+  v_motivo text;
+  v_tol numeric;
+  v_dias numeric;
+  c public.acopio_configuracion;
+  v_antes jsonb;
+  v_despues jsonb;
+begin
+  perform public.exigir_acopio();
+  perform public.exigir_permiso(public.acopio_decide(), 'Las reglas de los pagos las cambian gerencia o el administrador.');
+  if p_datos is null or jsonb_typeof(p_datos) <> 'object' then raise exception 'Faltan los datos de las reglas.'; end if;
+  v_motivo := public.acopio_motivo(p_datos ->> 'motivo', 'Escriba el motivo del cambio (al menos 5 letras).');
+  if v_motivo is null then raise exception 'Escriba el motivo del cambio (al menos 5 letras).'; end if;
+  select * into c from public.acopio_configuracion where id for update;
+  v_antes := jsonb_build_object('tc_manual_tolerancia_pct', c.tc_manual_tolerancia_pct, 'fecha_atras_dias', c.pago_fecha_atras_dias);
+  if p_datos ? 'tc_manual_tolerancia_pct' then
+    v_tol := public.acopio_numero(p_datos ->> 'tc_manual_tolerancia_pct', 'La banda del tipo de cambio escrito va en %, de 0 a 20, con hasta 2 decimales.');
+    if v_tol is null or v_tol < 0 or v_tol > 20 or v_tol <> round(v_tol, 2) then
+      raise exception 'La banda del tipo de cambio escrito va en %%, de 0 a 20, con hasta 2 decimales.';
+    end if;
+    c.tc_manual_tolerancia_pct := v_tol;
+  end if;
+  if p_datos ? 'fecha_atras_dias' then
+    v_dias := public.acopio_numero(p_datos ->> 'fecha_atras_dias', 'Los días hacia atrás van en días enteros, de 0 a 366.');
+    if v_dias is null or v_dias <> trunc(v_dias) or v_dias < 0 or v_dias > 366 then
+      raise exception 'Los días hacia atrás van en días enteros, de 0 a 366.';
+    end if;
+    c.pago_fecha_atras_dias := v_dias;
+  end if;
+  v_despues := jsonb_build_object('tc_manual_tolerancia_pct', c.tc_manual_tolerancia_pct, 'fecha_atras_dias', c.pago_fecha_atras_dias);
+  if v_despues = v_antes then raise exception 'No hay cambios en las reglas de los pagos.'; end if;
+  update public.acopio_configuracion
+     set tc_manual_tolerancia_pct = c.tc_manual_tolerancia_pct, pago_fecha_atras_dias = c.pago_fecha_atras_dias,
+         actualizado_en = now(), actualizado_por = auth.uid()
+   where id;
+  insert into public.acopio_pagos_eventos (evento, motivo, detalle, usuario)
+  values ('reglas', v_motivo, jsonb_build_object('antes', v_antes, 'despues', v_despues), auth.uid());
+end $$;
+revoke all on function public.guardar_reglas_pagos_acopio(jsonb) from public, anon;
+grant execute on function public.guardar_reglas_pagos_acopio(jsonb) to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- 8 · Lecturas
 -- ---------------------------------------------------------------------------
 -- Saldo por productor y moneda: por_pagar = saldos de sus cuentas vigentes; a_favor = lo no aplicado de sus pagos y
--- anticipos sin anular; saldo = por_pagar − a_favor. Solo productores con algún movimiento.
+-- anticipos sin anular; saldo = por_pagar − a_favor. con_avisos cuenta las cuentas vigentes con avisos sin resolver,
+-- tengan saldo o no (pagadas_con_aviso: las ya pagadas, que gerencia igual revisa). Solo productores con algún
+-- movimiento.
 create or replace function public.saldos_productores_acopio()
 returns table (proveedor_id uuid, moneda text, por_pagar_cts bigint, a_favor_cts bigint, saldo_cts bigint, cuentas_abiertas integer,
-               vencidas integer, con_avisos integer, ultimo_movimiento date)
+               vencidas integer, con_avisos integer, pagadas_con_aviso integer, ultimo_movimiento date)
 language plpgsql stable security definer
 set search_path = public as $$
 declare
@@ -696,13 +971,13 @@ begin
   ), juntos as (
     select k.proveedor_id, k.moneda, k.saldo, 0::bigint as disponible, k.fecha,
            (k.saldo > 0)::int as abierta, (k.saldo > 0 and k.vence_el < v_hoy)::int as vencida,
-           (k.saldo > 0 and public.acopio_avisos_cuenta(k.liquidacion_id) is not null)::int as aviso
-      from cuentas k
+           k.aviso::int as aviso, (k.aviso and k.saldo <= 0)::int as pagada_aviso
+      from (select c.*, public.acopio_avisos_cuenta(c.liquidacion_id) is not null as aviso from cuentas c) k
     union all
-    select g.proveedor_id, g.moneda, 0, g.disponible, g.fecha, 0, 0, 0 from pagos g
+    select g.proveedor_id, g.moneda, 0, g.disponible, g.fecha, 0, 0, 0, 0 from pagos g
   )
   select j.proveedor_id, j.moneda, sum(j.saldo)::bigint, sum(j.disponible)::bigint, (sum(j.saldo) - sum(j.disponible))::bigint,
-         sum(j.abierta)::int, sum(j.vencida)::int, sum(j.aviso)::int, max(j.fecha)
+         sum(j.abierta)::int, sum(j.vencida)::int, sum(j.aviso)::int, sum(j.pagada_aviso)::int, max(j.fecha)
     from juntos j
    group by j.proveedor_id, j.moneda
    order by j.proveedor_id, j.moneda;
@@ -729,15 +1004,23 @@ end $$;
 revoke all on function public.cuentas_pagar_productor_acopio(uuid) from public, anon;
 grant execute on function public.cuentas_pagar_productor_acopio(uuid) to authenticated;
 
--- Tipo de cambio cargado a una fecha (o el último anterior), para la vista previa del pago: {valor, fecha} o null.
+-- Tipo de cambio cargado a una fecha (o el último anterior) y las reglas de los pagos, para el formulario del pago:
+-- {valor, fecha (null si no hay), vigente (no tiene más de max_dias días), max_dias, tolerancia_pct, atras_dias}.
+-- Tesorería no lee la configuración del acopio: las reglas salen de aquí.
 create or replace function public.tipo_cambio_pago_acopio(p_fecha date)
 returns jsonb language plpgsql stable security definer
 set search_path = public as $$
+declare
+  v_fecha date := coalesce(p_fecha, (now() at time zone 'America/La_Paz')::date);
+  c public.acopio_configuracion;
+  t record;
 begin
   perform public.exigir_acopio();
   perform public.exigir_permiso(public.acopio_ve_pagos(), 'Las cuentas de productores las ven administrador, gerencia, producción y tesorería.');
-  return (select jsonb_build_object('valor', t.bs_por_usd, 'fecha', t.fecha) from public.tipos_cambio t
-           where t.fecha <= coalesce(p_fecha, (now() at time zone 'America/La_Paz')::date) order by t.fecha desc limit 1);
+  select * into c from public.acopio_configuracion where id;
+  select x.bs_por_usd, x.fecha into t from public.tipos_cambio x where x.fecha <= v_fecha order by x.fecha desc limit 1;
+  return jsonb_build_object('valor', t.bs_por_usd, 'fecha', t.fecha, 'vigente', t.fecha is not null and v_fecha - t.fecha <= c.tipo_cambio_max_dias,
+                            'max_dias', c.tipo_cambio_max_dias, 'tolerancia_pct', c.tc_manual_tolerancia_pct, 'atras_dias', c.pago_fecha_atras_dias);
 end $$;
 revoke all on function public.tipo_cambio_pago_acopio(date) from public, anon;
 grant execute on function public.tipo_cambio_pago_acopio(date) to authenticated;
