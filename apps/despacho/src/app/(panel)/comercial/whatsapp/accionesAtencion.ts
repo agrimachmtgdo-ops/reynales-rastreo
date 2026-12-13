@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
-import { reglasDesdeFormulario } from '@/lib/atencionComercial';
+import { mensajeLlamada, reglasDesdeFormulario } from '@/lib/atencionComercial';
 
 /**
  * Atención comercial (encargo v3.1, PR 2): solicitudes, llamadas, rescate y reglas de atención.
@@ -91,17 +91,24 @@ export async function registrarLlamada(_: Resultado | null, f: FormData): Promis
   const tipo = texto(f, 'tipo');
   if (tipo !== 'recibida' && tipo !== 'perdida') return { ok: false, mensaje: 'Elija si la llamada fue atendida o perdida.', campo: 'tipo', errorCampo: 'Dato obligatorio.' };
   const pidio = f.get('pidio_precio') === 'si';
-  const r = await llamar('llamada_registrar', {
+  const supabase = await crearClienteServidor();
+  const { data: id, error } = await supabase.rpc('llamada_registrar', {
     p_tipo: tipo, p_nombre: texto(f, 'nombre'), p_numero: texto(f, 'numero'), p_cliente: texto(f, 'cliente'),
     p_prospecto: texto(f, 'prospecto'), p_conversacion: texto(f, 'conversacion'), p_producto: texto(f, 'producto'),
     p_nota: texto(f, 'nota'), p_pidio_precio: pidio, p_momento: deLaPaz(texto(f, 'momento')),
-  }, 'Llamada registrada.');
-  if (!r.ok) return r;
-  return {
-    ok: true,
-    mensaje: [tipo === 'perdida' ? 'Llamada registrada: quedó la tarea «Devolver llamada».' : 'Llamada registrada.',
-      pidio ? 'Se abrió la solicitud de precio.' : ''].filter(Boolean).join(' '),
-  };
+  });
+  if (error) return { ok: false, mensaje: amable(error.message) };
+  refrescar();
+  // C9: el mensaje dice lo que la base hizo (tarea creada o no; solicitud nueva o insistencia en la abierta).
+  const { data: llamada } = await supabase.from('llamadas_comerciales')
+    .select('tarea_id, solicitud_id, creado_en').eq('id', id as string).maybeSingle();
+  let solicitud: 'nueva' | 'insistencia' | null = null;
+  if (llamada?.solicitud_id) {
+    const { data: sol } = await supabase.from('wa_solicitudes').select('creado_en').eq('id', llamada.solicitud_id).maybeSingle();
+    // La solicitud nueva nace en la misma transacción que la llamada; la insistencia es de antes.
+    solicitud = sol && new Date(sol.creado_en) < new Date(llamada.creado_en) ? 'insistencia' : 'nueva';
+  }
+  return { ok: true, mensaje: mensajeLlamada({ tipo, pidioPrecio: pidio, tareaCreada: !!llamada?.tarea_id, solicitud, leida: !!llamada }) };
 }
 
 /** «Devuelta»: registra la devolución y cierra la tarea «Devolver llamada». */

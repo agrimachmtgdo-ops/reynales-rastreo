@@ -177,8 +177,10 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   // Atención comercial (encargo v3.1): «Mi turno», reglas (textos automáticos del celular). Sin la migración fallan y no se muestran.
   const verTodoTurno = !!estado?.puede_configurar;
   const personaTurno = verTodoTurno && (sp.turno === 'sin' || /^[0-9a-f-]{36}$/i.test(sp.turno ?? '')) ? sp.turno! : '';
+  // C10: «Mi turno» solo se muestra sin conversación abierta; con una abierta no se consulta.
   const [{ data: turnoData, error: errTurno }, { data: reglasAtData }] = await Promise.all([
-    supabase.rpc('wa_mi_turno', { p_usuario: personaTurno && personaTurno !== 'sin' ? personaTurno : null }),
+    sp.c ? Promise.resolve({ data: null, error: null })
+      : supabase.rpc('wa_mi_turno', { p_usuario: personaTurno && personaTurno !== 'sin' ? personaTurno : null }),
     supabase.rpc('wa_reglas_atencion'),
   ]);
   const reglasAt = (reglasAtData ?? null) as { textos_automaticos?: string[]; solicitudes_activo?: boolean } | null;
@@ -1261,7 +1263,8 @@ function Burbuja({ m, autor }: { m: Mensaje; autor: string | null }) {
   // Enviado por el sistema (fuera de horario, proforma aceptada, copia del contrato): no es respuesta de una persona.
   const automatico = sale && m.origen === 'panel' && !m.enviado_por;
   // B3: autor visible en cada saliente (nombre de quien envió desde el panel, «desde el celular (autor desconocido)» o «automático»).
-  const desde = sale ? autor : null;
+  // C10: si ya lleva el rótulo «Automático (no cuenta como respuesta)», el pie no lo repite.
+  const desde = sale && !automatico ? autor : null;
   return (
     <div className={`wa-burbuja ${sale ? 'sale' : 'entra'}${automatico ? ' automatica' : ''}${m.borrado_en ? ' borrada' : ''}`}>
       {automatico && <span className="wa-burbuja-auto">Automático (no cuenta como respuesta)</span>}

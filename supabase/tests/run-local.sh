@@ -19,6 +19,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271005000100_mercado_sunat_horario.sql ]] && continue
   # Atención comercial por WhatsApp (PR 1): se aplica al final, después de su prueba «antes» (corrección única de A1).
   [[ "$f" == *20271006000100_whatsapp_atencion_comercial.sql ]] && continue
+  # Correcciones de la atención comercial: van después de la 20271006000100 y de sus pruebas.
+  [[ "$f" == *20271011000100_atencion_correcciones.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2138,6 +2140,13 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20271006000100_whatsapp_atencion_comercial.
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.wa_solicitudes') is null and to_regclass('public.wa_aut_respaldo_tiempos') is null and to_regprocedure('public.wa_mi_turno(uuid)') is null and position('wa_control_apertura' in pg_get_functiondef('public.wa_revisar_alertas(timestamptz)'::regprocedure)) = 0 and (select pendiente_desde is null from public.wa_conversaciones where telefono = '59170425001') and (select count(*) = 3 from public.wa_tiempos t join public.wa_conversaciones w on w.id = t.conversacion_id where w.telefono in ('59170425001', '59170425002', '59170425003')) and (select coalesce(valor::text, 'null') = '$ESCALAR_ANTES' from public.configuracion where clave = 'whatsapp_escalar_min')" | grep -qx t || { echo "FALLÓ: la reversión no dejó la bandeja de WhatsApp como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271006000100_whatsapp_atencion_comercial.sql
 "${PSQL[@]}" -d "$DB" -tAc "select (select pendiente_desde is not null from public.wa_conversaciones where telefono = '59170425001') and to_regclass('public.wa_solicitudes') is not null" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar la atención comercial"; exit 1; }
+# Correcciones C1–C6 (20271011000100): aplicar, probar (429), revertir y reaplicar.
+echo "→ correcciones de la atención comercial"
+"${PSQL[@]}" -d "$DB" -f migrations/20271011000100_atencion_correcciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/429_atencion_correcciones.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20271011000100_atencion_correcciones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select has_function_privilege('authenticated', 'public.wa_solicitud_exigir(uuid)', 'execute') and position('Corrección' in pg_get_functiondef('public.alarmas_encolar_push()'::regprocedure)) = 0 and position('resuelta_en' in pg_get_indexdef('public.wa_alertas_precio'::regclass)) = 0 and position('pais text' in pg_get_function_result('public.wa_tablero_casos(date, date, uuid, text)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.wa_tablero_casos(date, date, uuid, text)', 'execute') and not has_function_privilege('anon', 'public.wa_tablero_casos(date, date, uuid, text)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de las correcciones no dejó todo como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271011000100_atencion_correcciones.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
