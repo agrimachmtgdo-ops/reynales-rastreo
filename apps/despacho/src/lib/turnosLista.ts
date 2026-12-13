@@ -13,7 +13,7 @@ import {
 
 export type Rango = 'hoy' | '7' | '30' | 'personalizado';
 export interface FiltrosTurnos {
-  estado: EstadoLista | 'todos'; fuera: boolean; rango: Rango; desde: string; hasta: string;
+  estado: EstadoLista | 'todos' | 'atender'; fuera: boolean; rango: Rango; desde: string; hasta: string;
   linea: string; producto: string; plantilla: string; jefe: string; q: string; pagina: number;
 }
 
@@ -41,7 +41,7 @@ export function leerFiltros(sp: Record<string, string | undefined>): FiltrosTurn
   }
   const pagina = Math.max(1, Math.min(1000, Number.parseInt(sp.pagina ?? '1', 10) || 1));
   return {
-    estado: esEstadoLista(sp.estado) ? sp.estado : 'todos', fuera: sp.fuera === '1', rango, desde, hasta,
+    estado: esEstadoLista(sp.estado) || sp.estado === 'atender' ? sp.estado : 'todos', fuera: sp.fuera === '1', rango, desde, hasta,
     linea: esId(sp.lin) ? sp.lin : '', producto: esId(sp.producto) ? sp.producto : '', plantilla: esId(sp.turno) ? sp.turno : '',
     jefe: esId(sp.jefe) ? sp.jefe : '', q: (sp.q ?? '').trim().slice(0, 60), pagina,
   };
@@ -101,7 +101,7 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
   const [tur, conf, lin, pro, pla, jef] = await Promise.all([
     consulta,
     supabase.from('configuracion').select('clave, valor').in('clave', [...CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO]),
-    supabase.from('lineas_planta').select('id, nombre, registro_consumo, cierre_dia_desde').order('orden'),
+    supabase.from('lineas_planta').select('id, nombre, registro_consumo, cierre_dia_desde, registro_produccion').order('orden'),
     supabase.from('productos').select('id, nombre').eq('tipo_material', 'terminado').eq('activo', true).order('nombre'),
     supabase.from('turnos_plantilla').select('id, nombre, linea_id').order('orden'),
     supabase.from('jefes_turno').select('id, nombre').order('nombre'),
@@ -166,7 +166,8 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
   const base = f.fuera ? filas.filter((x) => x.fuera) : filas;
   const porEstado = { ...vacio };
   for (const x of base) porEstado[x.estado] += 1;
-  const delEstado = f.estado === 'todos' ? filas : filas.filter((x) => x.estado === f.estado);
+  // Turnos v4: «Por atender» = todo lo que no está aprobado (abierto, vencido, por aprobar, en corrección).
+  const delEstado = f.estado === 'todos' ? filas : f.estado === 'atender' ? filas.filter((x) => x.estado !== 'aprobado') : filas.filter((x) => x.estado === f.estado);
   const fueraTotal = delEstado.filter((x) => x.fuera).length;
   const final = f.fuera ? delEstado.filter((x) => x.fuera) : delEstado;
   const inicio = (f.pagina - 1) * POR_PAGINA;
@@ -184,6 +185,9 @@ export function totalesTurnos(filas: FilaTurno[]) {
   const pct = (kg: number) => (s.entraKg > 0 ? Math.round((kg / s.entraKg) * 1000) / 10 : null);
   return { ...s, mermaPct: pct(s.mermaKg), hisExtPct: pct(s.hisExtKg) };
 }
+
+/** Turnos v4: materia prima que usó el turno (soya + subproducto + aditivos; en soya por día, lo repartido del cierre). */
+export const materiaPrimaKg = (r: Pick<ResumenTurno, 'soyaKg' | 'subproductoKg' | 'aditivosKg'>) => r.soyaKg + r.subproductoKg + r.aditivosKg;
 
 /** «248,6 t» (un decimal). */
 export const toneladas = (kg: number) => `${(Math.round(kg / 100) / 10).toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} t`;
