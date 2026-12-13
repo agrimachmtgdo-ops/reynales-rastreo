@@ -43,7 +43,7 @@ function firma(f: FormData): { jefe: string; pin: string } | Resultado {
   const jefe = texto(f, 'jefe_id');
   if (!jefe) return { ok: false, mensaje: 'Elija el jefe de turno.', campo: 'jefe_id', errorCampo: 'Dato obligatorio.' };
   const pin = texto(f, 'pin');
-  if (!pin || !/^[0-9]{4,6}$/.test(pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+  if (!pin || !/^[0-9]{4,8}$/.test(pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 8 números).', campo: 'pin', errorCampo: 'De 4 a 8 números.' };
   return { jefe, pin };
 }
 
@@ -286,9 +286,21 @@ export async function terminarParada(turnoId: string, eventoId: string, fin: str
 export async function anularEvento(eventoId: string, turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const motivo = texto(f, 'motivo');
   if (!motivo || motivo.length < 3) return { ok: false, mensaje: 'Escriba por qué se anula (ej. un cero de más).', campo: 'motivo', errorCampo: 'Dato obligatorio.' };
+  // Producción fase 3: con «Anular con la firma del jefe» encendido, el formulario trae jefe y PIN.
+  let firmaAnula: { jefe: string; pin: string } | null = null;
+  if (f.has('jefe_id')) {
+    const fir = firma(f);
+    if ('ok' in fir) return fir;
+    firmaAnula = fir;
+  }
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('anular_evento_turno', { p_evento: eventoId, p_motivo: motivo.slice(0, 300) });
+  const { data, error } = await supabase.rpc('anular_evento_turno', {
+    p_evento: eventoId, p_motivo: motivo.slice(0, 300), ...(firmaAnula ? { p_jefe: firmaAnula.jefe, p_pin: firmaAnula.pin } : {}),
+  });
   if (error) return errorBase(error);
+  const r = data as RespuestaPin | null;
+  const aviso = r ? mensajePin(r) : null;
+  if (aviso) return { ok: false, mensaje: aviso, ...(repidePin(r!) ? { campo: 'pin', errorCampo: 'Revise el PIN.' } : {}) };
   revalidatePath(`/planta/${turnoId}`);
   revalidatePath(`/produccion/turnos/${turnoId}`);
   revalidatePath('/produccion/turnos');
@@ -324,7 +336,7 @@ export async function envasar(turnoId: string, datos: EnvasadoNuevo): Promise<Re
   if (!/^[0-9a-f-]{36}$/i.test(datos.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
   const vigente = await leerFirmaVigente();
   const firma = vigente && vigente.jefe === datos.jefe_id && !datos.pin ? vigente.firma : null;
-  if (!firma && !/^[0-9]{4,6}$/.test(datos.pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).', pidePin: true };
+  if (!firma && !/^[0-9]{4,8}$/.test(datos.pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 8 números).', pidePin: true };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('envasar_turno', { p_turno: turnoId, p_datos: { ...datos, firma } });
   if (error) return sinMigracionEnvasado(error);

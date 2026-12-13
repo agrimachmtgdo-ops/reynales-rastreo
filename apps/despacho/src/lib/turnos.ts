@@ -59,7 +59,7 @@ export function mensajePin(r: RespuestaPin): string | null {
   switch (r.estado) {
     case 'ok': return null;
     case 'pin_incorrecto':
-      return `PIN incorrecto. ${r.restantes === 1 ? 'Le queda 1 intento' : `Le quedan ${r.restantes ?? 0} intentos`} antes de que se bloquee por 15 minutos.`;
+      return `PIN incorrecto. ${r.restantes === 1 ? 'Le queda 1 intento' : `Le quedan ${r.restantes ?? 0} intentos`} antes de que se bloquee.`;
     case 'bloqueado':
       return `El PIN está bloqueado por intentos fallidos hasta las ${horaBolivia(r.hasta)}. Producción o el administrador pueden desbloquearlo en Catálogos → Planta → Jefes de turno.`;
     case 'firma_vencida':

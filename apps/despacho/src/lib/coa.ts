@@ -178,4 +178,8 @@ export interface DatosHojaCoa {
   liberacion: { creado_en: string; motivo: string | null; usuario: string | null } | null;
   exportador: Record<string, string>;
   coa: Coa;
+  /** Producción fase 3: cuándo quedó guardado el certificado (control «Certificado congelado»). */
+  congeladoEn?: string | null;
+  /** Los análisis cambiaron después de guardarlo: se muestra lo guardado. */
+  cambiosPosteriores?: boolean;
 }

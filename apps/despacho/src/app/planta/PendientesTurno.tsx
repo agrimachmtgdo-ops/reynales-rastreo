@@ -14,12 +14,12 @@ function AccionesRegistro({ x }: { x: ItemCola }) {
   const [pin, setPin] = useState('');
   if (x.pidePin) {
     return (
-      <form className="pl-pin-cola" onSubmit={(e) => { e.preventDefault(); if (/^[0-9]{4,6}$/.test(pin)) { firmarYReintentar(x.evento.uid, pin); setPin(''); } }}>
+      <form className="pl-pin-cola" onSubmit={(e) => { e.preventDefault(); if (/^[0-9]{4,8}$/.test(pin)) { firmarYReintentar(x.evento.uid, pin); setPin(''); } }}>
         <label>PIN del jefe <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
-          <input type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,6}" maxLength={6} required aria-required="true"
+          <input type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} required aria-required="true"
             value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} />
         </label>
-        <button type="submit" className="boton boton-chico" disabled={!/^[0-9]{4,6}$/.test(pin)}>Firmar y enviar</button>
+        <button type="submit" className="boton boton-chico" disabled={!/^[0-9]{4,8}$/.test(pin)}>Firmar y enviar</button>
         <button type="button" className="boton secundario boton-chico" onClick={() => sacarDeCola(x.evento.uid)}>Descartar</button>
       </form>
     );

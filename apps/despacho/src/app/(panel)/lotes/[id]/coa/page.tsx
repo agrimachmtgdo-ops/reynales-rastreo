@@ -20,6 +20,12 @@ export default async function PaginaCoa({ params }: { params: Promise<{ id: stri
         <Link className="volver-empaque" href={`/lotes/${id}`}>‹ Volver al lote {datos.lote.codigo}</Link>
         <div className="acciones-empaque"><BotonImprimir principal texto="Descargar PDF" /></div>
       </div>
+      {datos.cambiosPosteriores && (
+        <p className="mensaje-aviso no-imprimir">
+          Este certificado es el que se emitió{datos.congeladoEn ? ` el ${new Date(datos.congeladoEn).toLocaleString('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'short', timeStyle: 'short' })}` : ''}.
+          Los análisis del lote cambiaron después: si el cambio corresponde, vuelva a liberar el lote para emitir uno nuevo.
+        </p>
+      )}
       <HojaCoa datos={datos} />
     </section>
   );

@@ -87,6 +87,7 @@ for f in migrations/*.sql; do
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
+  [[ "$f" == *20280212000100_produccion_f3_trazabilidad_seguridad.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2504,6 +2505,12 @@ echo "→ Producción · Fase 2: controles de turno, parte diario y cierre del d
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.alertas_turno(uuid)') is null and to_regprocedure('public.fin_ultimo_turno(uuid,date)') is null and to_regprocedure('public.control_valor(text,numeric)') is null and not exists (select 1 from information_schema.columns where (table_name = 'eventos_turno' and column_name = 'ocurrido_en') or (table_name = 'controles_produccion' and column_name in ('valor', 'unidad'))) and position('alertas_turno' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) = 0 and position('mp_cuarentena' in pg_get_functiondef('public.registrar_recepcion(jsonb)'::regprocedure)) = 0 and (select count(*) from public.controles_produccion) = 1" | grep -qx t || { echo "FALLÓ: la reversión de la fase 2 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280211000100_produccion_f2_controles.sql
 "${PSQL[@]}" -d "$DB" -f tests/484_produccion_f2_controles.sql
+echo "→ Producción · Fase 3: trazabilidad, certificado congelado, seguridad y fechas"
+"${PSQL[@]}" -d "$DB" -f migrations/20280212000100_produccion_f3_trazabilidad_seguridad.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280212000100_produccion_f3_trazabilidad_seguridad.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.trazabilidad_lote(uuid)') is null and to_regprocedure('public.congelar_coa(uuid,jsonb)') is null and to_regprocedure('public.lotes_entrada_lote(uuid)') is null and to_regprocedure('public.anular_evento_turno(uuid,text)') is not null and to_regprocedure('public.anular_evento_turno(uuid,text,uuid,text)') is null and not exists (select 1 from information_schema.columns where (table_name = 'coa_lotes' and column_name in ('contenido', 'congelado_en', 'congelado_por')) or (table_name = 'jefes_turno' and column_name = 'pin_bloqueos') or (table_name = 'eventos_turno' and column_name = 'anulado_jefe_id')) and not exists (select 1 from pg_trigger where tgname in ('movimientos_lote_turno', 'lotes_producidos_codigo_unico', 'lotes_producidos_vence')) and position('{4,6}' in pg_get_functiondef('public.verificar_pin_jefe(uuid,text)'::regprocedure)) > 0 and position('current_date' in pg_get_functiondef('public.lotes_en_silos(uuid)'::regprocedure)) > 0 and not exists (select 1 from public.controles_produccion where fase = 3)" | grep -qx t || { echo "FALLÓ: la reversión de la fase 3 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280212000100_produccion_f3_trazabilidad_seguridad.sql
+"${PSQL[@]}" -d "$DB" -f tests/485_produccion_f3_trazabilidad_seguridad.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
