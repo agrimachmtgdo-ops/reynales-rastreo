@@ -73,6 +73,8 @@ export interface ProcesoBalance { inicio_kg: number | null; fin_kg: number | nul
 export interface RendimientoBalance {
   ms_pct: number | null; ms_salida_kg: number | null; ms_entrada_kg: number | null;
   kg_t: number | null; envasado_t: number | null; soya_t: number | null; teorico_kg_t: number | null; teorico_pct: number | null;
+  /** E4 (B1): lo recuperado (HIS-EXT, partido, harina) sumado al producto. */
+  recuperado_kg?: number | null; con_recuperado_kg_t?: number | null; con_recuperado_pct?: number | null;
 }
 
 export interface Balance {
@@ -324,7 +326,9 @@ export function cifrasRendimiento(b: Pick<Balance, 'rendimiento'>) {
     { clave: 'kgt', titulo: 'Producto por tonelada de soya', valor: r.kg_t == null ? '—' : `${n0(r.kg_t)} kg/t`,
       detalle: r.soya_t ? `${t(r.envasado_t)} t de ${t(r.soya_t)} t` : 'Sin consumo de soya' },
     { clave: 'teo', titulo: 'Del teórico', valor: pct(r.teorico_pct, 1),
-      detalle: r.teorico_kg_t != null ? `Teórico ${n0(r.teorico_kg_t)} kg/t` : 'Sin teórico: anótelo en Catálogos → Planta' },
+      detalle: r.teorico_kg_t == null ? 'Sin teórico: anótelo en Catálogos → Planta'
+        : r.con_recuperado_pct != null ? `Teórico ${n0(r.teorico_kg_t)} kg/t · con lo recuperado (HIS-EXT y otros) ${pct(r.con_recuperado_pct, 1)}`
+        : `Teórico ${n0(r.teorico_kg_t)} kg/t` },
   ];
 }
 
