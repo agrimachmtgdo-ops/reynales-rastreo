@@ -513,3 +513,41 @@ Sin migraciones: usa las funciones del PR 1 (20271006000100). Si esa migración 
 - **B8 · Celular:** botones a todo el ancho y sin desplazamiento horizontal en «Mi turno», el panel de solicitudes y «Registrar llamada» (revisado a 390 px).
 - **Menú:** un solo enlace nuevo, «Atención» (Comercial); Llamadas y Rescate son pestañas suyas y también están en «Más» de la bandeja. Comercial pasa de 14 a 15 enlaces, así que en la computadora el grupo Finanzas empieza plegado.
 - Lógica pura en `src/lib/atencionComercial.ts`; pruebas en `pruebas/atencionComercial.test.ts` (orden y textos de «Mi turno», plazos y atrasos, tarjetas del tablero, llamadas, reglas y apertura).
+
+## Atención comercial · Antes del primer turno
+
+- **Lista de relevo:** mientras `whatsapp_relevo_a` esté vacía (así quedó al aplicar el PR 1), **toda espera sin
+  atención útil escala a «Después pasa a» (gerencia) al minuto 20**, porque no hay nadie a quien pasar el relevo.
+  Antes del primer turno supervisado hay que cargar la lista en Reglas de atención (hasta 5 personas, en orden) o
+  poner `whatsapp_relevo_min` en 0 (relevo apagado) hasta ese turno.
+- **Avisos del celular:** el control de apertura de cada día avisa a «Después pasa a» si la titular de turno no tiene
+  los avisos del celular activos (o si falta el relevo disponible). Reglas de atención muestra el resultado del día y
+  los celulares por persona: conviene que cada vendedora active los avisos antes de empezar.
+
+## Atención comercial · Correcciones C1–C10 (2026-12-13)
+
+Migración `20271011000100_atencion_correcciones` (reversión en `supabase/revertir/`, prueba `429`). Se pidió como
+20271007000100, pero ese número ya lo usa una rama abierta de acopio. No cambia la configuración real.
+
+- **C1 · Urgentes atascados:** `wa_urgentes_encolar` ya no elige un urgente que la bandeja ya avisó a esa persona en
+  ese nivel (con `whatsapp_aviso_unico`); así no tapa los demás urgentes del mismo celular.
+- **C2 · Escalada muda:** `alarmas_encolar_push` deja fuera `whatsapp_escalada` solo si `whatsapp_aviso_unico` **y**
+  `whatsapp_push_bandeja` están encendidos. Con la bandeja apagada, la escalada vuelve al aviso general (gerencia).
+- **C3 · Tipo de contacto:** `wa_analisis_guardar` decide si abre la solicitud con el tipo que ese mismo análisis
+  acaba de poner (proveedor, interno u otro → no abre).
+- **C4 · Envío fallido:** `wa_solicitud_envio_fallido` solo reabre solicitudes en «precio enviado» (perdida,
+  postergada o descartada quedan como están, con la nota en el historial). Al reabrir limpia el motivo de cierre,
+  calcula un plazo nuevo desde ese momento y resuelve la alerta de precio anterior; el índice `wa_alertas_precio`
+  ahora cuenta solo alertas sin resolver, para que la reabierta pueda tener una alerta nueva.
+- **C5 · Número real en el cliente de prueba (A5):** la alarma `whatsapp_numero_real_prueba` suena solo en el celular
+  de administración.
+- **C6 · Permiso:** `wa_solicitud_exigir` es interna (sin acceso para usuarios del panel).
+- **C7:** esta sección y la anterior.
+- **C8 · Embudo:** «Precio enviado» cuenta y lista con el mismo criterio: la solicitud llegó a esa etapa (tiene precio
+  enviado o cotización), aunque después pasó a pedido o perdida. `wa_tablero_casos` usa ese criterio y devuelve también
+  el país, y la lista que abre una cifra del embudo filtra por producto **y** país con la misma regla que la cifra
+  (vacío = «Sin producto» / «Sin país»). Prueba 429 y `pruebas/atencionComercial.test.ts`.
+- **C9 · Registrar llamada:** el mensaje dice lo que pasó en la base: «tarea creada», «se sumó a la consulta abierta»
+  o solo «registrada».
+- **C10 · Detalles:** «Perdidas» muestra su número en el tablero; `?r=` se valida antes de consultar; un mensaje
+  automático ya no dice «Automático» dos veces; con una conversación abierta no se consulta «Mi turno».
