@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { bs, MEDIOS_PAGO, pasaAAprobacion, type DisponibleAnticipo, type MedioPago } from '@/lib/estiba';
 import { subirConAvance } from '@/lib/subir';
 import type { DatosPagoEstiba, ResultadoPagoEstiba } from '@/app/(panel)/almacen/acciones';
+import CampoCuentaPago from './CampoCuentaPago';
+import type { CuentaPago } from '@/lib/tesoreria';
 
 const ICONO: Record<MedioPago, string> = { efectivo: '💵', transferencia: '🏦', qr: '▦' };
 
@@ -19,12 +21,14 @@ const ICONO: Record<MedioPago, string> = { efectivo: '💵', transferencia: '�
  * `destino` es la página a la que se va al terminar; «{id}» se cambia por el id del registro.
  */
 export default function FormularioPagoEstiba({
-  semana, cuadrilla, total, jefe, ciSugerido, hoy, fechaMax, destino, registrar, anticipo,
+  semana, cuadrilla, total, jefe, ciSugerido, hoy, fechaMax, destino, registrar, anticipo, cuentasPago = [], inicioLibro = null,
 }: {
   semana: string; cuadrilla: string; total: number; jefe: string; ciSugerido: string | null; hoy: string; fechaMax?: string;
   destino: string;
   registrar: (d: DatosPagoEstiba) => Promise<ResultadoPagoEstiba>;
   anticipo?: DisponibleAnticipo;
+  /** E2b: cuentas o cajas de donde sale el dinero; inicioLibro = fecha desde la que se exige (si todavía no llegó). */
+  cuentasPago?: CuentaPago[]; inicioLibro?: string | null;
 }) {
   const router = useRouter();
   const esAnticipo = !!anticipo;
@@ -34,6 +38,7 @@ export default function FormularioPagoEstiba({
   const [tope, setTope] = useState<string | null>(null);
   const [subida, setSubida] = useState<{ archivo: File; ruta: string } | null>(null);
   const [medio, setMedio] = useState<MedioPago>('efectivo');
+  const [cuenta, setCuenta] = useState('');
   const [referencia, setReferencia] = useState('');
   const [recibio, setRecibio] = useState(jefe);
   const [ci, setCi] = useState(ciSugerido ?? '');
@@ -59,6 +64,8 @@ export default function FormularioPagoEstiba({
     if (!fecha) return setEstado({ tipo: 'error', texto: `Indique la fecha d${quien.slice(1)}.` });
     if (esAnticipo && (!Number.isFinite(montoNum) || montoNum <= 0)) return setEstado({ tipo: 'error', texto: 'Escriba el monto del anticipo.' });
     if (medio !== 'efectivo' && referencia.trim().length < 3) return setEstado({ tipo: 'error', texto: 'Anote el número de la transferencia o del QR.' });
+    // E2b: un anticipo «por aprobar» todavía no sale; el resto dice de qué cuenta o caja sale (desde el inicio del libro).
+    if (!inicioLibro && !aAprobar && total + montoNum > 0 && !cuenta) return setEstado({ tipo: 'error', texto: 'Elija de qué cuenta o caja sale el dinero.' });
     if (recibio.trim().length < 3) return setEstado({ tipo: 'error', texto: `Anote quién recibió ${quien}.` });
     if (ci.trim().length < 5) return setEstado({ tipo: 'error', texto: 'Anote el carnet de identidad de quien recibió.' });
     setOcupado(true);
@@ -77,7 +84,7 @@ export default function FormularioPagoEstiba({
       setEstado({ tipo: 'avance', texto: esAnticipo ? 'Registrando el anticipo…' : 'Registrando el pago…' });
       const r = await registrar({
         fecha, medio, referencia: medio === 'efectivo' ? (referencia.trim() || null) : referencia.trim(), recibio: recibio.trim(), ci: ci.trim(),
-        comprobante: ruta, nota: nota.trim() || null, ...(esAnticipo ? { monto: montoNum, confirmar } : {}),
+        comprobante: ruta, nota: nota.trim() || null, cuenta: cuenta || null, ...(esAnticipo ? { monto: montoNum, confirmar } : {}),
       });
       if (r.tope) { setTope(r.mensaje); setEstado(null); return; }
       setTope(null);
@@ -140,6 +147,10 @@ export default function FormularioPagoEstiba({
             ))}
           </div>
         </div>
+
+        {(esAnticipo || total > 0) && (
+          <CampoCuentaPago cuentas={cuentasPago} moneda="BOB" medio={medio} inicio={inicioLibro} valor={cuenta} alCambiar={setCuenta} />
+        )}
 
         {medio !== 'efectivo' && (
           <label><span className="etiqueta-campo">N.º de {medio === 'qr' ? 'la operación QR' : 'la transferencia'} <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>

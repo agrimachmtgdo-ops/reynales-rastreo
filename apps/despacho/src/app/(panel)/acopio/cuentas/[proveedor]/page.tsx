@@ -8,6 +8,7 @@ import {
   centavosTexto, diasParaVencer, estadoDeCuenta, fechaLaPaz, numeroComprobante, saldosPorMoneda, textoMedio, textoTipoCambio, TIPOS_PAGO,
 } from '@/lib/acopioPagos';
 import { faltaMigracion, leerCuentaProductor, tipoCambioPago } from '@/lib/acopioPagosServidor';
+import { datosCuentaPago } from '@/lib/cuentasPagoServidor';
 import { AnularConMotivo, AplicarPago, FijarTipoCambio, FormularioPago } from '@/componentes/AccionesPagosAcopio';
 import { anularAplicacion, anularPago, aplicarPago, fijarTipoCambio, registrarPago } from '../../accionesPagos';
 import { CabeceraAcopio, contextoAcopio, SinAcopio, SinCuentas } from '../../comun';
@@ -46,8 +47,9 @@ export default async function PaginaCuentaProductor({ params, searchParams }: {
   const hoy = fechaLaPaz(new Date().toISOString());
   const registra = registraPagosAcopio(permisos);
   const anula = decideAcopio(permisos);
-  const [{ datos, error }, { data: usuario }, tcHoy] = await Promise.all([
+  const [{ datos, error }, { data: usuario }, tcHoy, pagoCuenta] = await Promise.all([
     leerCuentaProductor(supabase, proveedor), supabase.auth.getUser(), registra || anula ? tipoCambioPago(supabase, hoy) : Promise.resolve(null),
+    registra ? datosCuentaPago(supabase, hoy) : Promise.resolve({ cuentasPago: [], inicioLibro: null }),
   ]);
   if (faltaMigracion(error)) {
     return <section className="rp-pagina"><CabeceraAcopio titulo="Cuenta del productor" seccion="cuentas" permisos={permisos} bajada="" /><SinCuentas /></section>;
@@ -122,7 +124,8 @@ export default async function PaginaCuentaProductor({ params, searchParams }: {
       {cuentas.some((c) => c.estado === 'vigente' && c.saldo_cts === 0 && c.avisos) && (
         <div className="mensaje-aviso" role="status">Hay liquidaciones ya pagadas con avisos sin resolver (un microlote cambió después de aprobarlas): gerencia las revisa aunque ya no tengan saldo.</div>
       )}
-      {registra && <FormularioPago accion={registrarPago} proveedorId={productor.id} cuentas={cuentas} hoy={hoy} tipoCambioHoy={tcHoy} decide={anula} />}
+      {registra && <FormularioPago accion={registrarPago} proveedorId={productor.id} cuentas={cuentas} hoy={hoy} tipoCambioHoy={tcHoy} decide={anula}
+        cuentasPago={pagoCuenta.cuentasPago} inicioLibro={pagoCuenta.inicioLibro} />}
 
       <div className="rp-tarjeta rp-seccion">
         <div className="rp-seccion-titulo"><strong>Pagos y anticipos</strong>

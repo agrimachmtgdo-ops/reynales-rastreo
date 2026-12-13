@@ -645,7 +645,7 @@ function RevisarEnBanco({ abono: b, aplicaciones, cuotas, cliente, etiqueta }: {
       <details className="cob-revisar" open>
         <summary>¿Lo ve en el banco?</summary>
         <FormularioAccion accion={confirmarAbonoBanco.bind(null, b.id)} boton="Confirmar en banco" claseBoton="boton boton-chico"
-          confirmar={`Confirmar ${cliente} · ${etiqueta.replace(/^Abono · /, '')} · depósito del ${formatoFecha(b.fecha_valor)}. Al confirmar, el abono descuenta la deuda. ¿Continuar?`}>
+          confirmar={`Confirmar ${cliente} · ${etiqueta.replace(/^Abono · /, '')} · depósito del ${formatoFecha(b.fecha_valor)}. Al confirmar, el abono descuenta la deuda y entra al libro de tesorería con el monto que entró. ¿Continuar?`}>
           <label>Monto que entró al banco ({nombreMoneda(b.moneda)})<Req />
             <input name="monto_banco" required inputMode="decimal" defaultValue={cifra(b.monto)} />
           </label>

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { datosCuentaPago } from '@/lib/cuentasPagoServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyBolivia } from '@/lib/reportes';
 import { horaCorta } from '@/lib/inspeccion';
@@ -51,6 +52,7 @@ export default async function PaginaPagarEstiba({ searchParams }: { searchParams
   const anticipos = anticiposVigentes(fila.anticipos);
   const saldoAnterior = Number(fila.saldo_anterior ?? 0);
   const saldo = Number(fila.saldo ?? 0);
+  const pagoCuenta = await datosCuentaPago(supabase, hoy);
   return (
     <section className="pagina-almacen pagina-pago-estiba">
       {encabezado}
@@ -62,7 +64,8 @@ export default async function PaginaPagarEstiba({ searchParams }: { searchParams
         </header>
         <div className="cuerpo-pago-estiba">
           <FormularioPagoEstiba semana={semana} cuadrilla={cuadrilla} total={total} jefe={fila.jefe} ciSugerido={(ciData?.[0] as { recibio_ci: string } | undefined)?.recibio_ci ?? null}
-            hoy={hoy} destino={reciboHref} registrar={registrarPagoEstiba.bind(null, semana, cuadrilla)} />
+            hoy={hoy} destino={reciboHref} registrar={registrarPagoEstiba.bind(null, semana, cuadrilla)}
+            cuentasPago={pagoCuenta.cuentasPago} inicioLibro={pagoCuenta.inicioLibro} />
           <aside className="resumen-pago-estiba" aria-label="Resumen de la semana">
             <span className="titulo-resumen">Resumen de la semana</span>
             <dl>

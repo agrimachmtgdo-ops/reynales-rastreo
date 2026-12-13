@@ -421,6 +421,8 @@ export interface DatosPagoEstiba {
   fecha: string; medio: string; referencia: string | null; recibio: string; ci: string;
   /** I1 · Opcional: el recibo con número se imprime después de registrar y la foto firmada se sube luego. */
   comprobante: string | null; nota: string | null;
+  /** E2b · Cuenta o caja de la que sale el dinero (lleva el pago al libro de Tesorería). */
+  cuenta?: string | null;
   /** P4 · anticipo: monto y confirmación cuando pasa el tope del 80 %. */
   monto?: number; confirmar?: boolean;
 }
@@ -430,9 +432,9 @@ export type ResultadoPagoEstiba = Resultado & { numero?: string; id?: string; to
 export async function registrarPagoEstiba(semana: string, cuadrilla: string, d: DatosPagoEstiba): Promise<ResultadoPagoEstiba> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fecha)) return { ok: false, mensaje: 'Indique la fecha del pago.' };
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('registrar_pago_estiba', {
+  const { data, error } = await supabase.rpc('registrar_pago_estiba_libro', {
     p_semana: semana, p_cuadrilla: cuadrilla, p_fecha: d.fecha, p_medio: d.medio, p_referencia: d.referencia,
-    p_recibio: d.recibio, p_ci: d.ci, p_comprobante: d.comprobante, p_nota: d.nota,
+    p_recibio: d.recibio, p_ci: d.ci, p_comprobante: d.comprobante, p_nota: d.nota, p_cuenta: d.cuenta ?? null,
   });
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath('/almacen/estiba', 'layout');
@@ -449,9 +451,10 @@ export async function registrarAnticipoEstiba(cuadrilla: string, d: DatosPagoEst
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fecha)) return { ok: false, mensaje: 'Indique la fecha del anticipo.' };
   if (!d.monto || !Number.isFinite(d.monto) || d.monto <= 0) return { ok: false, mensaje: 'Escriba el monto del anticipo.' };
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('registrar_anticipo_estiba', {
+  const { data, error } = await supabase.rpc('registrar_anticipo_estiba_libro', {
     p_cuadrilla: cuadrilla, p_fecha: d.fecha, p_monto: d.monto, p_medio: d.medio, p_referencia: d.referencia,
     p_recibio: d.recibio, p_ci: d.ci, p_comprobante: d.comprobante, p_nota: d.nota, p_confirmar: d.confirmar ?? false,
+    p_cuenta: d.cuenta ?? null,
   });
   if (error) {
     if (error.message.startsWith('TOPE:')) return { ok: false, tope: true, mensaje: error.message.slice(5).trim() };

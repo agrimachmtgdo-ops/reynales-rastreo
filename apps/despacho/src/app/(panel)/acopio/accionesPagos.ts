@@ -75,9 +75,10 @@ export async function registrarPago(_: Resultado | null, f: FormData): Promise<R
   if ('error' in apl) return falta(apl.campo, apl.error);
   if (tipo === 'pago' && apl.lista.length === 0) return { ok: false, mensaje: 'Escriba cuánto del pago va a cada liquidación (o regístrelo como anticipo).' };
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('registrar_pago_acopio', {
+  // E2b: con la cuenta o caja de la que sale, el pago llega al libro de Tesorería.
+  const { data, error } = await supabase.rpc('registrar_pago_acopio_libro', {
     p_datos: {
-      tipo, proveedor_id: proveedor, fecha: texto(f, 'fecha'), moneda: texto(f, 'moneda'), monto: m.valor, medio,
+      cuenta_id: texto(f, 'cuenta_id'), tipo, proveedor_id: proveedor, fecha: texto(f, 'fecha'), moneda: texto(f, 'moneda'), monto: m.valor, medio,
       referencia: texto(f, 'referencia'), tipo_cambio_fuente: fuente, tipo_cambio: tc,
       tipo_cambio_motivo: fuente === 'manual' ? texto(f, 'tipo_cambio_motivo') : null, observaciones: texto(f, 'observaciones'),
       aplicaciones: apl.lista,

@@ -1,6 +1,8 @@
 'use client';
 import { useActionState, useRef, useState } from 'react';
 import { useErrorCampo, type ResultadoFormulario as Resultado } from './errorCampo';
+import CampoCuentaPago from './CampoCuentaPago';
+import type { CuentaPago } from '@/lib/tesoreria';
 import { leerDecimal, numeroTexto } from '@/lib/acopioCalidad';
 import { fechaCorta, MONEDAS, type Moneda } from '@/lib/acopioLiquidacion';
 import {
@@ -90,8 +92,10 @@ function Reparto({ cuentas, monedaPago, tipoCambio, disponible, montos, setMonto
  * la otra moneda, el tipo de cambio (el cargado a la fecha del pago o uno escrito con motivo). La app registra el pago:
  * no mueve dinero.
  */
-export function FormularioPago({ accion, proveedorId, cuentas, hoy, tipoCambioHoy, decide }: {
+export function FormularioPago({ accion, proveedorId, cuentas, hoy, tipoCambioHoy, decide, cuentasPago = [], inicioLibro = null }: {
   accion: Accion; proveedorId: string; cuentas: CuentaAbierta[]; hoy: string; tipoCambioHoy: TipoCambioDelPago | null; decide: boolean;
+  /** E2b: cuentas o cajas de donde puede salir el pago; inicioLibro = fecha desde la que se exige (si todavía no llegó). */
+  cuentasPago?: CuentaPago[]; inicioLibro?: string | null;
 }) {
   const [estado, enviar, pendiente] = useActionState(accion, null);
   const formulario = useRef<HTMLFormElement>(null);
@@ -140,6 +144,7 @@ export function FormularioPago({ accion, proveedorId, cuentas, hoy, tipoCambioHo
             pattern={medio === 'efectivo' ? undefined : '.*[0-9A-Za-z].*[0-9A-Za-z].*'} title="Al menos 2 letras o números"
             placeholder={medio === 'efectivo' ? 'Opcional: número de recibo' : 'Tal como figura en el comprobante'} /></label>
       </div>
+      <CampoCuentaPago cuentas={cuentasPago} moneda={moneda} medio={medio} inicio={inicioLibro} />
       <small id="ayuda-fecha-pago" className="rp-ayuda">
         Tesorería registra con fecha de hasta {atras} día(s) atrás{decide ? '; usted también puede más atrás (queda marcado «fecha atrasada»)' : '; más atrás lo registra el administrador'}.
         Un pago no tiene fecha anterior a la aprobación de las liquidaciones que paga: lo entregado antes es un anticipo.

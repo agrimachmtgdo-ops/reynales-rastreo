@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  avisoTipoCambio, controlSalida, fechaCorta, filtrarLibro, filtroLibroValido, leerMonto, monto, montoRecibido, periodoLibro, resumenLibro, sumarDias,
+  avisoTipoCambio, controlSalida, fechaCorta, filtrarLibro, filtroLibroValido, leerMonto, monto, montoRecibido, periodoLibro, resumenLibro, sumarDias, cuentasDelMedio, nombreCuentaPago, type CuentaPago,
   textoAprobaciones, textoCuentas, textoFaltan, totalEnBs, totalesPorMoneda, vistaValida, type FilaLibro,
 } from '../src/lib/tesoreria.ts';
 
@@ -119,4 +119,18 @@ test('periodo del libro: antes del corte no se registra y abre en el primer día
   assert.deepEqual(periodoLibro('2027-03-05', '2026-12-31'), { inicio: '2027-01-01', abierto: true, desde: '2027-03-01', hasta: '2027-03-05' });
   assert.equal(periodoLibro('2027-03-05', null).abierto, true);
   assert.equal(periodoLibro('2027-03-05', '2026-12-31', '2027-02-01', '2027-02-28').desde, '2027-02-01');
+});
+
+test('cuentas del medio: efectivo solo cajas, lo demás solo bancos, misma moneda', () => {
+  const cs: CuentaPago[] = [
+    { id: 'b', nombre: 'Banco Unión', moneda: 'BOB', clase: 'banco', ultimos4: '5997' },
+    { id: 'u', nombre: 'Towerbank', moneda: 'USD', clase: 'banco', ultimos4: '4410' },
+    { id: 'c', nombre: 'Caja Yacuiba', moneda: 'BOB', clase: 'caja', ultimos4: null },
+  ];
+  assert.deepEqual(cuentasDelMedio(cs, 'BOB', 'efectivo').map((c) => c.id), ['c']);
+  assert.deepEqual(cuentasDelMedio(cs, 'BOB', 'transferencia').map((c) => c.id), ['b']);
+  assert.deepEqual(cuentasDelMedio(cs, 'BOB', 'qr').map((c) => c.id), ['b']);
+  assert.deepEqual(cuentasDelMedio(cs, 'USD', 'transferencia').map((c) => c.id), ['u']);
+  assert.deepEqual(cuentasDelMedio(cs, 'USD', 'efectivo'), []);
+  assert.equal(nombreCuentaPago(cs[0]), 'Banco Unión · Bs ••••5997');
 });

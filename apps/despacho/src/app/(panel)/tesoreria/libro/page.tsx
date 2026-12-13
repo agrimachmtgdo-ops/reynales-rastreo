@@ -4,7 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import {
-  ESTADO_OPERACION, FILTROS_LIBRO, ORIGEN_OPERACION, enTransito, fechaCorta, filtrarLibro, filtroLibroValido, monto, periodoLibro, sumarDias,
+  ESTADO_OPERACION, FILTROS_LIBRO, ORIGEN_OPERACION, VER_EN_MODULO, enTransito, fechaCorta, filtrarLibro, filtroLibroValido, monto, periodoLibro, sumarDias,
   resumenLibro, type FilaLibro, type Moneda,
 } from '@/lib/tesoreria';
 import PestanasTesoreria from '../Pestanas';
@@ -54,6 +54,10 @@ export default async function PaginaLibro({ searchParams }: {
     ? await supabase.rpc('libro_cuenta', { p_cuenta: cuenta.id, p_desde: desde, p_hasta: hasta })
     : { data: [], error: null };
   const filas = ((lib ?? []) as FilaLibro[]).map((f) => ({ ...f, monto: Number(f.monto), saldo_anterior: Number(f.saldo_anterior) }));
+  // E2b: enlace al módulo de donde vino cada hecho (Cobranzas, Acopio, Estiba).
+  const deModulo = [...new Set(filas.filter((f) => f.origen !== 'manual').map((f) => f.operacion_id))];
+  const ori = deModulo.length ? await supabase.rpc('tesoreria_origenes', { p_operaciones: deModulo }) : { data: [] };
+  const rutas = new Map(((ori.data ?? []) as { operacion_id: string; origen: string; ruta: string | null }[]).filter((o) => o.ruta).map((o) => [o.operacion_id, o]));
   const anterior = filas[0]?.saldo_anterior ?? (cuenta ? await saldoAnterior(cuenta.id, desde) : 0);
   const resumen = resumenLibro(filas, anterior);
   const visibles = new Set(filtrarLibro(filas, filtro).map((f) => f.movimiento_id));
@@ -170,8 +174,9 @@ export default async function PaginaLibro({ searchParams }: {
                       </td>
                       <td className="teso-acciones">
                         {f.comprobante && <a href={`/tesoreria/comprobante/${f.operacion_id}`} target="_blank" rel="noreferrer">Comprobante</a>}
+                        {rutas.get(f.operacion_id) && <Link href={rutas.get(f.operacion_id)!.ruta!}>{VER_EN_MODULO[rutas.get(f.operacion_id)!.origen] ?? 'Ver origen'}</Link>}
                         {(f.estado === 'por_aprobar' || f.estado === 'por_revisar' || (enTransito(f) && f.estado === 'confirmado')) && <Link href="/tesoreria/revisar">Ir a revisar</Link>}
-                        {configura && f.estado === 'confirmado' && f.tipo !== 'reversa' && (
+                        {configura && f.estado === 'confirmado' && f.tipo !== 'reversa' && f.origen === 'manual' && (
                           <details className="teso-editar">
                             <summary>Anular</summary>
                             <FormularioAccion accion={anularOperacion.bind(null, f.operacion_id, false)} boton="Anular con reversa" claseBoton="boton peligro" clase="teso-form"
