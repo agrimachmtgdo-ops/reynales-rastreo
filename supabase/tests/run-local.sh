@@ -72,6 +72,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271221000100_turnos_e1_existencias.sql ]] && continue
   [[ "$f" == *20271222000100_turnos_e2_balance_harina.sql ]] && continue
   [[ "$f" == *20271224000100_turnos_e3_entradas.sql ]] && continue
+  [[ "$f" == *20271225000100_turnos_e4_orden.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2418,6 +2419,15 @@ echo "→ ida y vuelta de la reversión de E3 de Turnos"
 "${PSQL[@]}" -d "$DB" -f revertir/20271224000100_turnos_e3_entradas.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.fijar_marcha_turno(uuid,time)') is null and to_regprocedure('public.guardar_silo_aditivos(uuid,uuid)') is null and not exists (select 1 from information_schema.columns where table_schema='public' and ((table_name='turnos_planta' and column_name='marcha_desde') or (table_name='lineas_planta' and column_name='silo_aditivos_id')))" | grep -qx t || { echo "FALLÓ: la reversión de E3 de Turnos no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271224000100_turnos_e3_entradas.sql
+# Turnos · E4 (prueba de punta a punta 13-dic): rendimiento con lo recuperado, mermas por motivo, un lote por día y
+# asiento vigente al cerrar. Después de E3. Aplicar, probar (465), revertir y reaplicar.
+echo "→ Turnos · E4: orden y limpieza"
+"${PSQL[@]}" -d "$DB" -f migrations/20271225000100_turnos_e4_orden.sql
+"${PSQL[@]}" -d "$DB" -f tests/465_turnos_e4_orden.sql
+echo "→ ida y vuelta de la reversión de E4 de Turnos"
+"${PSQL[@]}" -d "$DB" -f revertir/20271225000100_turnos_e4_orden.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('con_recuperado' in pg_get_functiondef('public.calcular_balance_planta(uuid,uuid[],text)'::regprocedure)) = 0 and position('fecha_produccion = t.fecha' in pg_get_functiondef('public.asentar_estimado_turno(uuid,boolean)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de E4 de Turnos no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271225000100_turnos_e4_orden.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

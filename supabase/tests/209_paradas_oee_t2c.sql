@@ -77,8 +77,16 @@ select public.registrar_evento_turno(:'t', jsonb_build_object('uid', gen_random_
   'parada_tipo', 'no_planificada', 'inicio', :'h150', 'fin', :'h120')) ->> 'evento_id' as p1 \gset
 select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_evento_turno(%L, jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parada',
   'motivo_id', %L, 'inicio', %L, 'fin', %L))$$, :'t', :'m_par', :'h140', :'h100')) like 'Se cruza con la parada «Falla 209»%', 'no se cruza con otra parada');
+-- E4 (B6): esta versión de hora_en_turno toma la hora en el día de la apertura; si la apertura (hace 3 h) y la hora
+-- de hace 200 min caen en días distintos (entre las 03:00 y las 03:20 La Paz), la hora queda «después de ahora».
+-- La migración 20270526000100 cambió esa regla (prueba de inicio libre); aquí solo se verifica cuando no cruza la medianoche.
+select ((now() - interval '3 hours') at time zone 'America/La_Paz')::date = ((now() - interval '200 minutes') at time zone 'America/La_Paz')::date as mismo_dia \gset
+\if :mismo_dia
 select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_evento_turno(%L, jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parada',
   'motivo_id', %L, 'inicio', %L, 'fin', %L))$$, :'t', :'m_par', :'h200', :'h150')) like 'La parada no puede empezar antes%', 'no empieza antes de abrir el turno');
+\else
+\echo 'omitida: no empieza antes de abrir el turno (la hora cruza la medianoche)'
+\endif
 select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_evento_turno(%L, jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parada',
   'motivo_id', %L, 'inicio', %L, 'fin', %L))$$, :'t', :'m_par', :'h60', :'hmas30')) like 'La hora de fin es después de ahora%', 'el fin no pasa de ahora');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_evento_turno(%L, jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parada',
