@@ -39,10 +39,10 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
   const supabase = await crearClienteServidor();
   const [{ data: permisos }, { data: lin }] = await Promise.all([
     consultarPermisos(supabase),
-    supabase.from('lineas_planta').select('id, nombre').eq('activo', true).order('orden'),
+    supabase.from('lineas_planta').select('id, nombre, registro_produccion').eq('activo', true).order('orden'),
   ]);
   if (!permisos.veBalance) redirect('/produccion');
-  const lineas = (lin ?? []) as { id: string; nombre: string }[];
+  const lineas = (lin ?? []) as { id: string; nombre: string; registro_produccion?: string | null }[];
   const linea = lineas.find((l) => l.id === sp.linea) ?? lineas[0];
   const url = (cambios: Record<string, string>) => `/produccion/balance?${new URLSearchParams({ linea: linea?.id ?? '', fecha, vista, ...cambios })}`;
 
@@ -73,6 +73,8 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
         {lineas.length === 1 && <input type="hidden" name="linea" value={linea!.id} />}
         <label><span className="solo-lector">Fecha</span><input type="date" name="fecha" defaultValue={fecha} max={hoy} /></label>
         <button className="boton secundario boton-chico">Ver</button>
+        {/* Turnos · E4: en una línea estimada por horas, el balance oficial es el corte quincenal. */}
+        {linea?.registro_produccion === 'estimado' && <Link className="boton boton-chico" href={`/produccion/balance/corte?linea=${linea.id}`}>Corte quincenal</Link>}
       </form>
     </div>
   );

@@ -63,6 +63,7 @@ for f in migrations/*.sql; do
   # Turnos · E3a (harina estimada por horas de extrusora): se aplica al final, con su prueba.
   [[ "$f" == *20271211000100_harina_estimado_e3a.sql ]] && continue
   [[ "$f" == *20271212000100_harina_silos_e3b.sql ]] && continue
+  [[ "$f" == *20271216000100_harina_corte_quincenal_e4.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2351,6 +2352,21 @@ echo "→ ida y vuelta de la reversión del permiso de costo de planta"
 "${PSQL[@]}" -d "$DB" -f revertir/20271215000100_permiso_costo_planta.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.puede_ver_costo_planta()') is null and position('puede_ver_costos()' in pg_get_functiondef('public.turno_datos_costo(uuid)'::regprocedure)) > 0 and position('puede_ver_costos()' in pg_get_functiondef('public.lote_datos_costo(uuid)'::regprocedure)) > 0 and has_function_privilege('authenticated', 'public.turno_datos_costo(uuid)', 'execute') and not has_function_privilege('anon', 'public.lote_datos_costo(uuid)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión del permiso de costo de planta no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271215000100_permiso_costo_planta.sql
+# Turnos · E4: corte quincenal de la harina y factor de capacidad propuesto. Después de E3b.
+echo "→ Turnos · E4: corte quincenal de la harina"
+"${PSQL[@]}" -d "$DB" -f migrations/20271216000100_harina_corte_quincenal_e4.sql
+"${PSQL[@]}" -d "$DB" -f tests/451_harina_corte_quincenal_e4.sql
+echo "→ reversión de E4 (se detiene con cortes aprobados; sin ellos, deja todo como antes; se deshace con rollback)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20271216000100_harina_corte_quincenal_e4.sql 2>/dev/null; then echo "FALLÓ: la reversión de E4 debía detenerse con cortes aprobados"; exit 1; fi
+{ echo "begin;"
+  echo "set session_replication_role = replica;"
+  echo "delete from public.movimientos_lote where corte_quincena_id is not null;"
+  echo "delete from public.cortes_quincena;"
+  echo "set session_replication_role = origin;"
+  cat revertir/20271216000100_harina_corte_quincenal_e4.sql
+  echo "do \$\$ begin if not (to_regclass('public.cortes_quincena') is null and to_regprocedure('public.corte_quincena(uuid,date)') is null and to_regprocedure('public.quincena_de(date)') is null and to_regprocedure('public.calcular_corte_quincena(uuid,date,timestamptz)') is null and not exists (select 1 from information_schema.columns where table_name = 'movimientos_lote' and column_name = 'corte_quincena_id') and to_regprocedure('public.estimado_real_silo(uuid,uuid)') is not null) then raise exception 'FALLÓ: la reversión de E4 no dejó todo como antes'; end if; end \$\$;"
+  echo "rollback;"
+} | "${PSQL[@]}" -d "$DB"
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
