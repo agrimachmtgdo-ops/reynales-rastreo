@@ -3,12 +3,12 @@
  * Siete grupos que siguen el proceso y cada enlace se muestra según los permisos del usuario.
  * Ocultar un enlace NO es seguridad: cada página y la base siguen protegiendo los datos.
  */
-import type { Modulo, Perfil, Permisos } from './perfiles.ts';
+import { veAcopio, type Modulo, type Perfil, type Permisos } from './perfiles.ts';
 
 export type NombreIcono =
   | 'tablero' | 'pendientes' | 'cotizaciones' | 'pedidos' | 'prospectos' | 'compradores' | 'whatsapp' | 'atencion' | 'tareas' | 'precios'
   | 'programa' | 'misiones' | 'almacen' | 'estiba' | 'bloqueos'
-  | 'recepciones' | 'produccion' | 'turnos' | 'lotes' | 'silos' | 'mantenimiento' | 'parte' | 'balance'
+  | 'recepciones' | 'acopio' | 'produccion' | 'turnos' | 'lotes' | 'silos' | 'mantenimiento' | 'parte' | 'balance'
   | 'cobranzas' | 'cuentas' | 'tipoCambio' | 'reportes' | 'catalogos' | 'ajustes' | 'usuarios' | 'empresa';
 
 /** corto: nombre para la barra inferior del celular. nuevoHasta: muestra «nuevo» hasta esa fecha (AAAA-MM-DD). */
@@ -46,6 +46,8 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
   ] },
   { titulo: 'Planta', enlaces: [
     { href: '/produccion/recepciones', modulo: 'planta', texto: 'Recepciones', corto: 'Recepción', icono: 'recepciones', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
+    // Fase 1 · A · boletas de acopio y productores de maní (solo donde el módulo «acopio» está prendido: Monteagudo).
+    { href: '/acopio', modulo: 'acopio', texto: 'Acopio de maní', corto: 'Acopio', icono: 'acopio', ver: veAcopio },
     { href: '/produccion', modulo: 'planta', texto: 'Plan de producción', corto: 'Plan', icono: 'produccion', ver: (p) => todo(p) || tiene(p, 'produccion') },
     { href: '/produccion/turnos', modulo: 'planta', texto: 'Turnos', icono: 'turnos', ver: (p) => todo(p) || tiene(p, 'produccion') },
     { href: '/lotes', texto: 'Lotes', icono: 'lotes', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'almacen', 'produccion') },

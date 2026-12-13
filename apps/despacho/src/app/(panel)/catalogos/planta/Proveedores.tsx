@@ -10,6 +10,8 @@ import { RECEPCION_TIPO } from './secciones';
 export interface TipoProveedor { id: string; nombre: string; recepcion: 'materia_prima' | 'aditivo' | 'otro'; orden: number; activo: boolean }
 export interface Proveedor {
   id: string; codigo: string; nombre: string; documento: string | null; zona: string | null; telefono: string | null; correo: string | null;
+  /** Fase 1 · A · solo existe con la migración del acopio. */
+  municipio?: string | null;
   activo: boolean; tipos: string[];
 }
 
@@ -38,15 +40,17 @@ const claseTipo = (t?: TipoProveedor) => (t?.recepcion === 'materia_prima' ? 've
  * Catálogos → Planta → Proveedores (diseño Subframe «Proveedores - v2 lista y tipos» y «- v2 nuevo proveedor»): un solo catálogo
  * para quien entrega en planta, con tipos que define el usuario. Cada tipo dice qué recepción usa.
  */
-export default function SeccionProveedores({ proveedores, tipos, edita, sp }: {
+export default function SeccionProveedores({ proveedores, tipos, edita, sp, conMunicipio = false }: {
   proveedores: Proveedor[]; tipos: TipoProveedor[]; edita: boolean;
+  /** Fase 1 · A · con el acopio prendido: municipio del productor (comunidad va en «Zona o ciudad»). */
+  conMunicipio?: boolean;
   sp: { tipo?: string; q?: string; editar?: string; nuevo?: string; tipo_editar?: string; tipo_nuevo?: string; guardado?: string };
 }) {
   const tipoPorId = new Map(tipos.map((t) => [t.id, t]));
   const q = (sp.q ?? '').trim().toLowerCase();
   const filtroTipo = tipos.some((t) => t.id === sp.tipo) ? sp.tipo : undefined;
   const visibles = proveedores.filter((p) => (!filtroTipo || p.tipos.includes(filtroTipo))
-    && (!q || [p.nombre, p.codigo, p.documento, p.zona].some((x) => x?.toLowerCase().includes(q))));
+    && (!q || [p.nombre, p.codigo, p.documento, p.zona, p.municipio].some((x) => x?.toLowerCase().includes(q))));
   const editando = edita ? proveedores.find((p) => p.id === sp.editar) : undefined;
   const nuevo = edita && !editando && sp.nuevo === '1';
   const tipoEditando = edita ? tipos.find((t) => t.id === sp.tipo_editar) : undefined;
@@ -106,9 +110,12 @@ export default function SeccionProveedores({ proveedores, tipos, edita, sp }: {
         <p>Para ubicar y llamar al proveedor. Todo es opcional.</p>
       </div>
       <div className="seccion-campos rejilla rejilla-proveedor">
-        <label><span className="etiqueta-campo">Zona o ciudad</span>
-          <input name="zona" maxLength={80} placeholder="Ej. San Julián" defaultValue={p?.zona ?? undefined} />
+        <label><span className="etiqueta-campo">{conMunicipio ? 'Comunidad o zona' : 'Zona o ciudad'}</span>
+          <input name="zona" maxLength={80} placeholder={conMunicipio ? 'Ej. El Rosal' : 'Ej. San Julián'} defaultValue={p?.zona ?? undefined} />
         </label>
+        {conMunicipio && <label><span className="etiqueta-campo">Municipio</span>
+          <input name="municipio" maxLength={80} placeholder="Ej. Monteagudo" defaultValue={p?.municipio ?? undefined} />
+        </label>}
         <label><span className="etiqueta-campo">Teléfono</span>
           <input name="telefono" inputMode="tel" maxLength={20} placeholder="Ej. +591 70000000" defaultValue={p?.telefono ?? undefined} />
         </label>
@@ -194,7 +201,7 @@ export default function SeccionProveedores({ proveedores, tipos, edita, sp }: {
                     <span key={t!.id} className={`rp-pildora ${claseTipo(t)}`}>{t!.nombre}</span>
                   ))}</span></td>
                   <td data-etiqueta="CI o NIT">{p.documento ?? '—'}</td>
-                  <td data-etiqueta="Zona">{p.zona ?? '—'}</td>
+                  <td data-etiqueta="Zona">{[p.zona, conMunicipio ? p.municipio : null].filter(Boolean).join(' · ') || '—'}</td>
                   <td data-etiqueta="Estado"><span className={`etiqueta ${p.activo ? 'vigencia-vigente' : 'vigencia-vencida'}`}>{p.activo ? 'Activo' : 'Inactivo'}</span></td>
                   {edita && <td className="acciones-tarifa"><Link href={enlace({ editar: p.id })} className="boton secundario boton-chico" aria-label={`Editar ${p.nombre}`}>Editar</Link></td>}
                 </tr>

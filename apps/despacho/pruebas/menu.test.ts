@@ -1,20 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { activoDe, agregarReciente, barraPara, buscarEnlaces, esNuevo, gruposPara, plegadosPorDefecto } from '../src/lib/menu.ts';
-import { moduloActivo, modulosApagadosDe, permisosDe, type Modulo, type Perfil } from '../src/lib/perfiles.ts';
+import { cambiaTaraAcopio, moduloActivo, modulosApagadosDe, permisosDe, veAcopio, type Modulo, type Perfil } from '../src/lib/perfiles.ts';
 
 const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
 
 test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 31); // + Datos de la empresa (Fase 0 B) + Atención comercial
+  assert.equal(hrefs('administrador').length, 32); // + Datos de la empresa (Fase 0 B), Atención comercial y Acopio de maní (Fase 1 A)
   assert.ok(hrefs('administrador').includes('/empresa'));
   assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
-  assert.equal(hrefs('gerencia').length, 28);
+  assert.equal(hrefs('gerencia').length, 29);
   assert.equal(hrefs('logistica').length, 12);
   assert.equal(hrefs('comercial').length, 15);
-  assert.equal(hrefs('almacen').length, 7);
-  assert.equal(hrefs('produccion').length, 11);
+  assert.equal(hrefs('almacen').length, 8);
+  assert.equal(hrefs('produccion').length, 12);
   assert.equal(hrefs('tesoreria').length, 5);
 });
 
@@ -96,7 +96,7 @@ test('buscador: sin acentos, por nombre, palabra o grupo', () => {
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 31);
+  assert.equal(b('').length, 32);
   assert.equal(b('empresa')[0], '/empresa');
   // Tesorería no encuentra lo que no ve.
   assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
@@ -113,7 +113,7 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   // Todo prendido: igual que hoy.
   assert.deepEqual(sin(), hrefs('administrador'));
   const sinWa = sin('whatsapp', 'inteligencia_mercado');
-  assert.equal(sinWa.length, 28); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
+  assert.equal(sinWa.length, 29); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
   assert.ok(!sinWa.includes('/comercial/whatsapp') && !sinWa.includes('/comercial/compradores'));
   assert.ok(sinWa.includes('/pedidos') && sinWa.includes('/comercial/prospectos'));
   const sinPlanta = sin('planta');
@@ -126,13 +126,51 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   const comercialSolo = gruposPara(permisosDe(['comercial'], ['comercial', 'whatsapp', 'inteligencia_mercado'])).map((g) => g.titulo);
   assert.ok(comercialSolo.includes('Comercial'), 'Pedidos sigue en Comercial');
   const produccion = gruposPara(permisosDe(['produccion'], ['planta'])).map((g) => g.titulo);
-  assert.ok(!produccion.includes('Planta') || gruposPara(permisosDe(['produccion'], ['planta'])).find((g) => g.titulo === 'Planta')!.enlaces.every((e) => e.href === '/lotes'));
+  assert.ok(!produccion.includes('Planta') || gruposPara(permisosDe(['produccion'], ['planta'])).find((g) => g.titulo === 'Planta')!.enlaces.every((e) => e.href === '/lotes' || e.href === '/acopio'));
+});
+
+test('acopio: cerrado salvo que su fila diga activo = true, como acopio_activo() en la base', () => {
+  // La web publicada antes de la migración (Yacuiba sin la fila del acopio) no muestra el acopio.
+  const sinFila = permisosDe(['administrador'], modulosApagadosDe([{ modulo: 'despacho', activo: true }]));
+  assert.equal(moduloActivo(sinFila, 'acopio'), false);
+  assert.equal(moduloActivo(sinFila, 'despacho'), true);
+  assert.ok(!gruposPara(sinFila).flatMap((g) => g.enlaces).some((e) => e.href === '/acopio'));
+  for (const activo of [false, null, 'true', 1, undefined]) {
+    assert.equal(moduloActivo(permisosDe(['administrador'], modulosApagadosDe([{ modulo: 'acopio', activo }])), 'acopio'), false, String(activo));
+  }
+  const prendido = permisosDe(['administrador'], modulosApagadosDe([{ modulo: 'acopio', activo: true }]));
+  assert.equal(moduloActivo(prendido, 'acopio'), true);
+  assert.ok(gruposPara(prendido).flatMap((g) => g.enlaces).some((e) => e.href === '/acopio'));
+});
+
+test('acopio: quién lo ve (páginas y PDF) y quién cambia el peso del saco vacío', () => {
+  for (const p of ['administrador', 'gerencia', 'almacen', 'produccion'] as Perfil[]) assert.equal(veAcopio(de(p)), true, p);
+  for (const p of ['logistica', 'comercial', 'tesoreria', 'planta'] as Perfil[]) assert.equal(veAcopio(de(p)), false, p);
+  assert.equal(veAcopio(de('comercial', 'almacen')), true);
+  for (const p of ['administrador', 'gerencia'] as Perfil[]) assert.equal(cambiaTaraAcopio(de(p)), true, p);
+  for (const p of ['almacen', 'produccion', 'logistica'] as Perfil[]) assert.equal(cambiaTaraAcopio(de(p)), false, p);
+});
+
+test('acopio de maní: solo con el módulo «acopio» prendido (Fase 1 · A)', () => {
+  const ve = (m: Modulo[], ...perfiles: Perfil[]) => gruposPara(permisosDe(perfiles, m)).flatMap((g) => g.enlaces.map((e) => e.href)).includes('/acopio');
+  // Apagado (como en Yacuiba): nadie lo ve.
+  for (const p of ['administrador', 'gerencia', 'almacen', 'produccion'] as Perfil[]) assert.equal(ve(['acopio'], p), false, p);
+  // Prendido: lo ven quienes reciben en planta, gerencia y el administrador.
+  for (const p of ['administrador', 'gerencia', 'almacen', 'produccion'] as Perfil[]) assert.equal(ve([], p), true, p);
+  for (const p of ['logistica', 'comercial', 'tesoreria'] as Perfil[]) assert.equal(ve([], p), false, p);
+  // Va en Planta, junto a Recepciones.
+  const planta = gruposPara(permisosDe(['produccion'])).find((g) => g.titulo === 'Planta')!.enlaces.map((e) => e.href);
+  assert.equal(planta.indexOf('/acopio'), planta.indexOf('/produccion/recepciones') + 1);
+  assert.equal(activoDe('/acopio/productores', gruposPara(permisosDe(['produccion'])).flatMap((g) => g.enlaces)), '/acopio');
 });
 
 test('lista de módulos apagados desde configuracion_modulos', () => {
-  assert.deepEqual(modulosApagadosDe(null), []);
-  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: true }]), []);
-  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: false }, { modulo: 'otro', activo: false }, { modulo: 'planta', activo: null }]), ['whatsapp']);
+  // Sin la tabla (o sin poder leerla): los módulos de siempre cuentan prendidos; el acopio, apagado.
+  assert.deepEqual(modulosApagadosDe(null), ['acopio']);
+  assert.deepEqual(modulosApagadosDe([]), ['acopio']);
+  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: true }]), ['acopio']);
+  assert.deepEqual(modulosApagadosDe([{ modulo: 'whatsapp', activo: false }, { modulo: 'otro', activo: false }, { modulo: 'planta', activo: null }]), ['acopio', 'whatsapp']);
+  assert.deepEqual(modulosApagadosDe([{ modulo: 'acopio', activo: true }]), []);
   assert.equal(moduloActivo(permisosDe(['administrador'], ['alarmas']), 'alarmas'), false);
   assert.equal(moduloActivo(permisosDe(['administrador']), 'alarmas'), true);
 });

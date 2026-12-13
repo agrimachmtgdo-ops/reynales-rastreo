@@ -356,9 +356,9 @@ Cada base enciende solo lo que usa. Para ver cómo quedaron, en **SQL Editor**:
 select modulo, nombre, activo from public.configuracion_modulos order by orden;
 ```
 
-Después de `preparar.sql`, una planta queda con **despacho, planta, acopio, comercial y alarmas encendidos**, e
-**inteligencia de mercado y WhatsApp apagados** (así no se lee la SUNAT ni se gasta en IA dos veces). Para cambiar
-uno (por ejemplo, prender WhatsApp más adelante):
+Después de `preparar.sql`, una planta queda con **despacho, planta, comercial y alarmas encendidos**, e
+**inteligencia de mercado, WhatsApp y acopio apagados** (así no se lee la SUNAT ni se gasta en IA dos veces). Para
+cambiar uno (por ejemplo, prender WhatsApp más adelante):
 
 ```sql
 select public.cambiar_modulo('whatsapp', true);    -- false para apagarlo
@@ -366,6 +366,18 @@ select public.cambiar_modulo('whatsapp', true);    -- false para apagarlo
 
 Un módulo apagado no tiene tareas programadas ni aparece en el menú. Los módulos son: `despacho`, `planta`,
 `acopio`, `comercial`, `whatsapp`, `inteligencia_mercado` y `alarmas`.
+
+**Acopio de maní (Fase 1).** Viene apagado en toda base desde la migración `20271201000100_acopio_productores_boleta.sql`
+(en Yacuiba no cambia nada). En una planta que acopia maní (Monteagudo), el administrador lo prende con
+`select public.cambiar_modulo('acopio', true);` y después, en el panel, **Planta → Acopio de maní → Configuración**
+elige el tipo de proveedor de los productores (por ejemplo «Productor de maní», creado en Catálogos → Planta →
+Proveedores), el producto que se acopia (por ejemplo «Maní descascarado», materia prima en Catálogos → Productos), el
+peso de un saco vacío y el número con el que sigue el talonario. Los productores se cargan con una planilla CSV en
+**Acopio de maní → Productores** (vista previa y confirmación; no se duplica un CI o NIT ya registrado y, si es de un
+proveedor de otro tipo, solo se le agrega el tipo de los productores). Las boletas usan el peso de un saco vacío de la
+configuración; solo el administrador o gerencia escriben otro en una boleta, que queda marcada «distinto de la
+configuración». El acopio lo ven administrador, gerencia, almacén y producción. El panel solo lo muestra si la fila
+`acopio` de `configuracion_modulos` está prendida: publicar el panel antes de aplicar la migración no lo muestra.
 
 ## Paso 11. Configurar la recepción: productos, rubros y calibres
 

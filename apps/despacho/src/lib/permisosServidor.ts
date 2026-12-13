@@ -17,7 +17,8 @@ export async function consultarPermisos(supabase?: ClienteServidor): Promise<{ d
 /**
  * Igual que consultarPermisos, más los módulos apagados de esta base (tabla configuracion_modulos),
  * para armar el menú y los avisos del panel. Si la tabla no se puede leer (por ejemplo, antes de
- * aplicar su migración), todos los módulos cuentan como prendidos.
+ * aplicar su migración), los módulos cuentan como prendidos, salvo el acopio, que cuenta como apagado
+ * (modulosApagadosDe y MODULOS_CERRADOS).
  */
 export async function consultarPermisosYModulos(supabase?: ClienteServidor): Promise<{ data: Permisos }> {
   const cliente = supabase ?? (await crearClienteServidor());

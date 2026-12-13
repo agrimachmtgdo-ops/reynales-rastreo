@@ -9761,3 +9761,6 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .ac-metas strong, .ac-equipo strong { font-size: 20px; }
 }
 .ac-llamada .ac-form, .ac-accion .ac-form { max-width: 560px; }
+
+/* Fase 1 · A · Boleta de acopio: pesadas con peso y sacos (sin tara por pesada). */
+.md-fila.ac-pesada { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }

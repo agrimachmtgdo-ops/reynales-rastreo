@@ -100,16 +100,40 @@ export interface Permisos {
 export type Modulo = 'despacho' | 'planta' | 'acopio' | 'comercial' | 'whatsapp' | 'inteligencia_mercado' | 'alarmas';
 export const MODULOS: Modulo[] = ['despacho', 'planta', 'acopio', 'comercial', 'whatsapp', 'inteligencia_mercado', 'alarmas'];
 
-/** Lista de módulos apagados a partir de las filas de configuracion_modulos (los desconocidos se ignoran). */
+/**
+ * Módulos que cuentan como apagados salvo que su fila diga activo = true (igual que acopio_activo() en la base).
+ * Así, si el panel se publica antes de aplicar la migración del acopio (o la tabla no se puede leer), no se muestra.
+ */
+export const MODULOS_CERRADOS: Modulo[] = ['acopio'];
+
+/**
+ * Lista de módulos apagados a partir de las filas de configuracion_modulos (los desconocidos se ignoran).
+ * Los demás módulos solo se apagan con su fila en activo = false; los de MODULOS_CERRADOS, sin una fila en
+ * activo = true (también si la tabla no se pudo leer).
+ */
 export function modulosApagadosDe(filas: unknown): Modulo[] {
-  if (!Array.isArray(filas)) return [];
-  return MODULOS.filter((m) => filas.some((f) => f && typeof f === 'object' && (f as { modulo?: unknown }).modulo === m
-    && (f as { activo?: unknown }).activo === false));
+  const lista = Array.isArray(filas) ? filas : [];
+  const activoDe = (m: Modulo) => lista.find((f) => f && typeof f === 'object' && (f as { modulo?: unknown }).modulo === m)
+    ?.activo as unknown;
+  return MODULOS.filter((m) => (MODULOS_CERRADOS.includes(m) ? activoDe(m) !== true : activoDe(m) === false));
 }
 
 /** ¿Está prendido el módulo en esta base? */
 export function moduloActivo(p: Pick<Permisos, 'modulosApagados'>, modulo: Modulo): boolean {
   return !p.modulosApagados.includes(modulo);
+}
+
+/**
+ * Fase 1 · A · ¿Ve el acopio de maní (boletas, productores, PDF)? Administrador, gerencia, almacén o producción,
+ * igual que ve_acopio() en la base (que además exige el módulo prendido).
+ */
+export function veAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.some((x) => x === 'gerencia' || x === 'almacen' || x === 'produccion');
+}
+
+/** Fase 1 · A · ¿Puede usar en una boleta un peso de saco vacío distinto del de la configuración? Administrador o gerencia. */
+export function cambiaTaraAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.includes('gerencia');
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
