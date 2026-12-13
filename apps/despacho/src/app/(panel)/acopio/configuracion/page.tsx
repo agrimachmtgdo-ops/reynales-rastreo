@@ -117,6 +117,11 @@ function textoCambio(c: { tipo: string; antes: Record<string, unknown> | null; d
     if (c.antes?.calibres_tolerancia_pct !== c.despues.calibres_tolerancia_pct) {
       partes.push(`Tolerancia de calibres ${numeroTexto(Number(c.antes?.calibres_tolerancia_pct ?? 0))} → ${numeroTexto(Number(c.despues.calibres_tolerancia_pct ?? 0))}`);
     }
+    if ('aflatoxina_margen_contramuestra_pct' in c.despues
+      && (c.antes?.aflatoxina_margen_contramuestra_pct ?? null) !== c.despues.aflatoxina_margen_contramuestra_pct) {
+      const margen = (v: unknown) => (v == null || Number(v) === 0 ? 'no' : `${numeroTexto(Number(v))} %`);
+      partes.push(`Retener para contramuestra ${margen(c.antes?.aflatoxina_margen_contramuestra_pct)} → ${margen(c.despues.aflatoxina_margen_contramuestra_pct)}`);
+    }
     return partes.join(' · ') || 'Configuración';
   }
   return `${c.antes ? 'Destino cambiado' : 'Destino nuevo'}: ${String(c.despues.nombre ?? '')}`;

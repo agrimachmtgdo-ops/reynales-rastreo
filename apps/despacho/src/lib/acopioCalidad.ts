@@ -212,14 +212,46 @@ export function dictamenAflatoxina(ppb: number, limitePpb: number, b1: number | 
 }
 
 /**
- * Estado del microlote después de registrar un resultado, como la base (manda el peor resultado de la muestra):
- * un retenido sigue retenido (un resultado nuevo no lo mejora: gerencia decide u ordena otra muestra); un liberado
- * queda retenido si este resultado está fuera del límite; uno que espera laboratorio queda liberado o retenido.
+ * ¿Dentro del límite pero a menos de `margenPct` % de él? Como acopio_cerca_limite en la base: total > límite ×
+ * (1 − X/100), o B1 (el total si no llegó la B1) > límite de B1 × (1 − X/100) si el destino tiene límite de B1.
+ * Margen vacío o 0 = apagado. Se cuenta en centésimas (como la base), sin errores de coma flotante.
  */
-export function estadoTrasResultado(estado: string, ppb: number, limitePpb: number, b1: number | null = null, limiteB1: number | null = null): EstadoMicrolote {
-  if (estado === 'retenido') return 'retenido';
-  return dictamenAflatoxina(ppb, limitePpb, b1, limiteB1) === 'dentro_limite' ? 'liberado' : 'retenido';
+export function cercaDelLimite(ppb: number, limitePpb: number, b1: number | null, limiteB1: number | null, margenPct: number | null | undefined): boolean {
+  if (!margenPct || margenPct <= 0) return false;
+  if (dictamenAflatoxina(ppb, limitePpb, b1, limiteB1) !== 'dentro_limite') return false;
+  // ppb (centésimas) × 10000 contra límite (centésimas) × (10000 − X en centésimas): enteros, sin coma flotante.
+  const umbral = (limite: number) => aUnidades(limite, 2) * (10000 - aUnidades(margenPct, 2));
+  if (aUnidades(ppb, 2) * 10000 > umbral(limitePpb)) return true;
+  return limiteB1 != null && aUnidades(b1 ?? ppb, 2) * 10000 > umbral(limiteB1);
 }
+
+/** Opciones del margen para contramuestra al registrar un resultado. */
+export type Contramuestra = {
+  /** Margen de la configuración (%); vacío o 0 = no se retiene para contramuestra. */
+  margenPct?: number | null;
+  /** El microlote está retenido para contramuestra: este resultado es la contramuestra. */
+  retenidoContramuestra?: boolean;
+};
+
+/**
+ * Estado del microlote después de registrar un resultado, como la base (manda el peor resultado de la muestra):
+ * un retenido sigue retenido (un resultado nuevo no lo mejora: gerencia decide u ordena otra muestra), salvo uno
+ * retenido para contramuestra, cuyo resultado siguiente se evalúa como el primero; un liberado queda retenido si este
+ * resultado está fuera del límite; uno que espera laboratorio queda liberado o retenido (fuera del límite, o dentro
+ * pero a menos del margen para contramuestra).
+ */
+export function estadoTrasResultado(estado: string, ppb: number, limitePpb: number, b1: number | null = null, limiteB1: number | null = null,
+  contramuestra: Contramuestra = {}): EstadoMicrolote {
+  const esContramuestra = estado === 'retenido' && contramuestra.retenidoContramuestra === true;
+  if (estado === 'retenido' && !esContramuestra) return 'retenido';
+  if (dictamenAflatoxina(ppb, limitePpb, b1, limiteB1) === 'fuera_limite') return 'retenido';
+  if (estado !== 'liberado' && cercaDelLimite(ppb, limitePpb, b1, limiteB1, contramuestra.margenPct)) return 'retenido';
+  return 'liberado';
+}
+
+/** Por qué está retenido un microlote dentro del límite: «Retenido para contramuestra: …». */
+export const textoContramuestra = (margenPct: number, destino: string | null | undefined) =>
+  `Retenido para contramuestra: el resultado quedó a menos de ${numeroTexto(margenPct)} % del límite de ${destino || 'su destino'}.`;
 
 export type Decision = 'liberar' | 'cambiar_destino' | 'remuestrear' | 'rechazar';
 export const DECISIONES: Record<Decision, string> = {

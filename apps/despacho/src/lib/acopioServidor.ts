@@ -130,6 +130,8 @@ export type MicroloteDetalle = Microlote & {
   calidad: Analisis | null; calidadDeBoleta: boolean; creadoPor: string; decisionPor: string;
   /** Todos los resultados de laboratorio, del más nuevo al más viejo. */
   resultados: ResultadoAflatoxina[];
+  /** Si está retenido para contramuestra: el margen (%) con que quedó retenido; null si no (o si la base no lo tiene). */
+  contramuestraPct: number | null;
 };
 
 /** Un microlote con su boleta, su productor, su historia y su calidad vigente (la suya o, si no tiene, la de la boleta). */
@@ -163,7 +165,11 @@ export async function leerMicrolote(supabase: Cliente, id: string): Promise<Micr
   const nombres = await nombresUsuarios(supabase, [m.creado_por, m.decision_por, ...eventos.map((e) => e.usuario),
     ...resultados.map((r) => r.registrado_por), propio?.registrado_por, deBoleta?.registrado_por]);
   const elegido = propio ?? deBoleta;
+  // Retener para contramuestra (20271210000100) se lee aparte: sin esa migración en la base, el microlote se ve igual.
+  const { data: cm, error: errorCm } = await supabase.from('microlotes_acopio').select('aflatoxina_contramuestra_pct').eq('id', id).maybeSingle();
+  const contramuestraPct = errorCm ? null : num((cm as { aflatoxina_contramuestra_pct: number | string | null } | null)?.aflatoxina_contramuestra_pct);
   return {
+    contramuestraPct,
     ...aMicrolote(m),
     boleta: { ...m.boleta, neto_kg: Number(m.boleta.neto_kg) },
     productor: m.productor,

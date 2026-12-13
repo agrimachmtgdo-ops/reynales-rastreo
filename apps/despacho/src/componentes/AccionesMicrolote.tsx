@@ -2,8 +2,8 @@
 import { useActionState, useRef, useState } from 'react';
 import { useErrorCampo, type ResultadoFormulario as Resultado } from './errorCampo';
 import {
-  ACCIONES_FUERA_LIMITE, DECISIONES, decisionesMicrolote, dictamenAflatoxina, estadoTrasResultado, leerDecimal, ppbTexto, textoEstado,
-  type AccionFueraLimite,
+  ACCIONES_FUERA_LIMITE, DECISIONES, cercaDelLimite, decisionesMicrolote, dictamenAflatoxina, estadoTrasResultado, leerDecimal, numeroTexto,
+  ppbTexto, textoEstado, type AccionFueraLimite, type Contramuestra,
 } from '@/lib/acopioCalidad';
 
 type Accion = (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
@@ -17,9 +17,11 @@ const limiteTexto = (d: { limite_ppb: number; limite_b1_ppb: number | null }) =>
  * muestra, certificado y fecha), contra el límite de SU destino. Aquí no se elige el destino: lo cambian gerencia o el
  * administrador, con motivo. Antes de guardar se ve el dictamen; la base lo vuelve a calcular y guarda cada resultado.
  */
-export function AflatoxinaMicrolote({ accion, id, boletaId, estado: estadoMl, destino, ubicacion, hoy, fechaBoleta }: {
+export function AflatoxinaMicrolote({ accion, id, boletaId, estado: estadoMl, destino, ubicacion, hoy, fechaBoleta, contramuestra = {} }: {
   accion: Accion; id: string; boletaId: string; estado: string; destino: DestinoOpcion | null; ubicacion: string | null;
   hoy: string; fechaBoleta: string;
+  /** Margen para contramuestra de la configuración y si el microlote está retenido para contramuestra. */
+  contramuestra?: Contramuestra;
 }) {
   const [estado, enviar, pendiente] = useActionState(accion, null);
   const formulario = useRef<HTMLFormElement>(null);
@@ -41,7 +43,10 @@ export function AflatoxinaMicrolote({ accion, id, boletaId, estado: estadoMl, de
   const b1Num = vb1 != null && !Number.isNaN(vb1) ? vb1 : null;
   const ok = v != null && !Number.isNaN(v);
   const dictamen = ok ? dictamenAflatoxina(v, destino.limite_ppb, b1Num, destino.limite_b1_ppb) : null;
-  const tras = ok ? estadoTrasResultado(estadoMl, v, destino.limite_ppb, b1Num, destino.limite_b1_ppb) : null;
+  const tras = ok ? estadoTrasResultado(estadoMl, v, destino.limite_ppb, b1Num, destino.limite_b1_ppb, contramuestra) : null;
+  const esContramuestra = estadoMl === 'retenido' && contramuestra.retenidoContramuestra === true;
+  const cerca = ok && estadoMl !== 'liberado' && (estadoMl !== 'retenido' || esContramuestra)
+    && cercaDelLimite(v, destino.limite_ppb, b1Num, destino.limite_b1_ppb, contramuestra.margenPct);
   const pideUbicacion = !ubicacion && (tras === 'retenido' || estadoMl === 'retenido');
   return (
     <form ref={formulario} action={enviar} className="rp-tarjeta rp-seccion">
@@ -77,8 +82,11 @@ export function AflatoxinaMicrolote({ accion, id, boletaId, estado: estadoMl, de
       )}
       {tras && (
         <p className={`rp-ayuda ${tras === 'liberado' ? 'verde' : 'rojo'}`} role="status">
-          {estadoMl === 'retenido'
+          {esContramuestra ? 'Contramuestra (muestra nueva): ' : ''}
+          {estadoMl === 'retenido' && !esContramuestra
             ? 'Está retenido: el resultado queda guardado, pero sigue retenido hasta que gerencia decida (manda el peor resultado de la muestra).'
+            : cerca && contramuestra.margenPct
+              ? `Dentro del límite de ${destino.nombre} (${limiteTexto(destino)}), pero a menos de ${numeroTexto(contramuestra.margenPct)} %: quedará retenido para contramuestra.`
             : tras === 'liberado' ? `Dentro del límite de ${destino.nombre} (${limiteTexto(destino)}): quedará liberado.`
               : `Fuera del límite de ${destino.nombre} (${limiteTexto(destino)}): quedará retenido. Lo que corresponde: ${ACCIONES_FUERA_LIMITE[destino.accion as AccionFueraLimite] ?? destino.accion}.`}
           {dictamen === 'fuera_limite' && estadoMl === 'retenido' ? ' Este resultado también está fuera de límite.' : ''}

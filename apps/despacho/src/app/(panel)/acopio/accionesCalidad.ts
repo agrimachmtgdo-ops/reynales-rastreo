@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { leerDecimal, repartirMicrolotes, type ParteTexto } from '@/lib/acopioCalidad';
+import { leerDecimal, numeroTexto, repartirMicrolotes, type ParteTexto } from '@/lib/acopioCalidad';
 import { leerKg } from '@/lib/pesos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
@@ -136,10 +136,15 @@ export async function registrarAflatoxina(_: Resultado | null, f: FormData): Pro
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   rutasMicrolote(id, texto(f, 'boleta_id'));
-  const r = data as { estado?: string; dictamen_resultado?: string; dictamen?: string } | null;
+  const r = data as { estado?: string; dictamen_resultado?: string; dictamen?: string; contramuestra_pct?: number | string | null; contramuestra?: boolean } | null;
+  const contra = r?.contramuestra ? 'Contramuestra registrada (muestra nueva). ' : '';
   return {
     ok: true,
-    mensaje: r?.estado === 'liberado'
+    mensaje: r?.estado === 'retenido' && r.contramuestra_pct != null
+      ? `${contra}Dentro del límite, pero a menos de ${numeroTexto(Number(r.contramuestra_pct))} % de él: el microlote queda retenido para contramuestra. El próximo resultado que se registre es la contramuestra.`
+      : r?.estado === 'liberado' && r.contramuestra
+        ? 'Contramuestra registrada (muestra nueva): dentro del límite, el microlote queda liberado.'
+      : r?.estado === 'liberado'
       ? (r.dictamen === 'fuera_limite' ? 'Resultado registrado. El microlote sigue liberado por decisión del administrador.'
         : 'Resultado registrado: dentro del límite, el microlote queda liberado.')
       : r?.dictamen_resultado === 'dentro_limite'
@@ -199,15 +204,28 @@ export async function anularMicrolote(_: Resultado | null, f: FormData): Promise
   return { ok: true, mensaje: 'Microlote anulado. Sus kg vuelven a quedar libres en la boleta.' };
 }
 
-/** Configuración de la calidad (solo el administrador): aflatoxina obligatoria y tolerancia de la suma de calibres. */
+/**
+ * Configuración de la calidad (solo el administrador): aflatoxina obligatoria, tolerancia de la suma de calibres y
+ * margen para contramuestra (vacío = no se retiene para contramuestra; solo si el formulario lo trae).
+ */
 export async function guardarConfiguracionCalidad(_: Resultado | null, f: FormData): Promise<Resultado> {
   const tol = decimalBase(texto(f, 'calibres_tolerancia_pct') ?? '0');
   if (tol === null || Number.isNaN(tol)) return falta('calibres_tolerancia_pct', 'La tolerancia debe ser un número (por ejemplo 0,5).');
+  const datos: Record<string, unknown> = { aflatoxina_obligatoria: f.get('aflatoxina_obligatoria') === 'on', calibres_tolerancia_pct: tol, motivo: texto(f, 'motivo') };
+  if (f.has('aflatoxina_margen_contramuestra_pct')) {
+    const t = texto(f, 'aflatoxina_margen_contramuestra_pct');
+    const v = leerDecimal(t);
+    if (v !== null && (Number.isNaN(v) || v < 0 || v > 50)) {
+      return falta('aflatoxina_margen_contramuestra_pct', 'El margen para contramuestra va de 0 a 50 % (vacío o 0 = no se retiene).');
+    }
+    datos.aflatoxina_margen_contramuestra_pct = decimalBase(t);
+  }
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.rpc('guardar_configuracion_calidad_acopio', {
-    p_datos: { aflatoxina_obligatoria: f.get('aflatoxina_obligatoria') === 'on', calibres_tolerancia_pct: tol, motivo: texto(f, 'motivo') },
-  });
-  if (error) return { ok: false, mensaje: mensaje(error), ...(/motivo/i.test(error.message ?? '') ? { campo: 'motivo', errorCampo: 'Revise este dato.' } : {}) };
+  const { data, error } = await supabase.rpc('guardar_configuracion_calidad_acopio', { p_datos: datos });
+  if (error) {
+    const campo = /motivo/i.test(error.message ?? '') ? 'motivo' : /contramuestra/i.test(error.message ?? '') ? 'aflatoxina_margen_contramuestra_pct' : null;
+    return { ok: false, mensaje: mensaje(error), ...(campo ? { campo, errorCampo: 'Revise este dato.' } : {}) };
+  }
   revalidatePath('/acopio/configuracion');
   return { ok: true, mensaje: data === false ? 'No había cambios que guardar.' : 'Configuración de la calidad guardada (queda en la historia con su motivo).' };
 }

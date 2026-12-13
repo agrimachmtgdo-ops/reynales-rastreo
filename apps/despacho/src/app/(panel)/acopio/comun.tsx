@@ -36,7 +36,13 @@ export async function leerConfiguracion(supabase: Cliente): Promise<Configuracio
 }
 
 /** Fase 1 · B · Opciones de la calidad del acopio. */
-export type ConfiguracionCalidad = { aflatoxina_obligatoria: boolean; calibres_tolerancia_pct: number };
+export type ConfiguracionCalidad = {
+  aflatoxina_obligatoria: boolean; calibres_tolerancia_pct: number;
+  /** Retener para contramuestra si el resultado queda a menos de este % del límite (null o 0 = no). */
+  aflatoxina_margen_contramuestra_pct: number | null;
+  /** false si la base todavía no tiene el margen para contramuestra (20271210000100): no se muestra el campo. */
+  margen_disponible: boolean;
+};
 
 /**
  * Fase 1 · B · Configuración de la calidad (aflatoxina obligatoria y tolerancia de la suma de calibres). null si no se
@@ -47,7 +53,13 @@ export async function leerConfiguracionCalidad(supabase: Cliente): Promise<Confi
   const { data, error } = await supabase.from('acopio_configuracion').select('aflatoxina_obligatoria, calibres_tolerancia_pct').maybeSingle();
   if (error || !data) return null;
   const c = data as { aflatoxina_obligatoria: boolean; calibres_tolerancia_pct: number | string };
-  return { aflatoxina_obligatoria: c.aflatoxina_obligatoria === true, calibres_tolerancia_pct: Number(c.calibres_tolerancia_pct) };
+  // El margen para contramuestra se lee aparte: si la base todavía no lo tiene, lo demás sigue funcionando.
+  const { data: margen, error: errorMargen } = await supabase.from('acopio_configuracion').select('aflatoxina_margen_contramuestra_pct').maybeSingle();
+  const m = (margen as { aflatoxina_margen_contramuestra_pct: number | string | null } | null)?.aflatoxina_margen_contramuestra_pct;
+  return {
+    aflatoxina_obligatoria: c.aflatoxina_obligatoria === true, calibres_tolerancia_pct: Number(c.calibres_tolerancia_pct),
+    aflatoxina_margen_contramuestra_pct: errorMargen || m == null ? null : Number(m), margen_disponible: !errorMargen && !!margen,
+  };
 }
 
 /** Fase 1 · B · Aviso cuando la base todavía no tiene la calidad ni los microlotes del acopio. */

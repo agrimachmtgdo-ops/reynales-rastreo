@@ -633,6 +633,108 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.registrar_aflat
   like '42501%', 'tesorería no registra aflatoxina');
 reset role;
 
+-- 12b · Retener para contramuestra (20271210000100): dentro del límite pero a menos de X % de él → retenido para
+-- contramuestra; la contramuestra (el resultado siguiente) va a una muestra nueva y se evalúa como el primero.
+select pg_temp.verificar(public.acopio_cerca_limite(8.01, null, 10, null, 20) and not public.acopio_cerca_limite(8, null, 10, null, 20)
+  and public.acopio_cerca_limite(10, null, 10, null, 20) and not public.acopio_cerca_limite(10.01, null, 10, null, 20)
+  and public.acopio_cerca_limite(5, 1.7, 15, 2, 20) and not public.acopio_cerca_limite(5, 1.6, 15, 2, 20)
+  and public.acopio_cerca_limite(1.7, null, 15, 2, 20) and not public.acopio_cerca_limite(5, 2.1, 15, 2, 20)
+  and not public.acopio_cerca_limite(9, null, 10, null, null) and not public.acopio_cerca_limite(9, null, 10, null, 0),
+  'cerca del límite: total > límite × (1 − X/100) o B1 > límite de B1 × (1 − X/100); fuera de límite no cuenta; vacío o 0 = apagado');
+select pg_temp.verificar((select aflatoxina_margen_contramuestra_pct = 20 from public.acopio_configuracion), 'el margen para contramuestra viene en 20 %');
+select (:'m4'::jsonb ->> 'id') as u6 \gset
+select pg_temp.como(:'ger');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"aflatoxina_margen_contramuestra_pct":10,"motivo":"Prueba de gerencia"}')$$)
+  like '42501 Solo el administrador%', 'gerencia no cambia el margen para contramuestra');
+reset role;
+select pg_temp.como(:'adm');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"aflatoxina_margen_contramuestra_pct":60,"motivo":"Más margen"}')$$)
+  = 'P0001 El margen para contramuestra va de 0 a 50 % (vacío o 0 = no se retiene para contramuestra).', 'el margen va de 0 a 50 %');
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"aflatoxina_margen_contramuestra_pct":"mucho","motivo":"Más margen"}')$$)
+  = 'P0001 El margen para contramuestra debe ser un número (%).', 'el margen es un número');
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"aflatoxina_margen_contramuestra_pct":25}')$$)
+  = 'P0001 Escriba el motivo del cambio (queda en la historia).', 'cambiar el margen pide motivo');
+select pg_temp.verificar(not public.guardar_configuracion_calidad_acopio('{"aflatoxina_margen_contramuestra_pct":"20.00"}'), 'el mismo margen no es un cambio');
+reset role;
+
+-- Dentro del margen (8,5 ppb con límite 10 y 20 %: más de 8) → retenido para contramuestra.
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u6', 'ppb', '8.5', 'metodo', 'HPLC')) as r11 \gset
+reset role;
+select pg_temp.verificar(:'r11'::jsonb ->> 'estado' = 'retenido' and :'r11'::jsonb ->> 'dictamen' = 'dentro_limite' and (:'r11'::jsonb ->> 'contramuestra_pct')::numeric = 20
+  and (select estado = 'retenido' and aflatoxina_dictamen = 'dentro_limite' and aflatoxina_contramuestra_pct = 20 and muestra = 1 and aflatoxina_ppb = 8.5
+       from public.microlotes_acopio where id = :'u6')
+  and (select (detalle ->> 'contramuestra_pct')::numeric = 20 and not (detalle ->> 'contramuestra')::boolean and estado = 'retenido'
+       from public.microlotes_acopio_eventos where microlote_id = :'u6' and evento = 'laboratorio'),
+  'a menos de 20 % del límite (8,5 de 10 ppb): queda retenido para contramuestra, con el margen guardado');
+-- Justo en el borde del margen (8 = 10 × 0,8: no lo pasa) → la contramuestra lo libera (muestra nueva).
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u6', 'ppb', 8, 'metodo', 'HPLC', 'codigo_muestra', 'CM-1')) as r12 \gset
+reset role;
+select pg_temp.verificar(:'r12'::jsonb ->> 'estado' = 'liberado' and (:'r12'::jsonb ->> 'contramuestra')::boolean and :'r12'::jsonb ->> 'contramuestra_pct' is null
+  and (select estado = 'liberado' and aflatoxina_contramuestra_pct is null and muestra = 2 and aflatoxina_ppb = 8 from public.microlotes_acopio where id = :'u6')
+  and (select string_agg(muestra || ':' || trim_scale(ppb) || ':' || cuenta, ',' order by registrado_en, id) from public.resultados_aflatoxina_acopio where microlote_id = :'u6')
+      = '1:8.5:true,2:8:true',
+  'la contramuestra va a una muestra nueva y se evalúa como la primera: 8 ppb no pasa el margen (8 = 10 × 0,8) → liberado');
+-- Otra vez cerca: gerencia lo libera con motivo (está dentro del límite).
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.retener_microlote_acopio(:'u6', 'Revisión de la contramuestra', null) \g /dev/null
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u6', 'ppb', 9, 'metodo', 'HPLC')) ->> 'estado' as r13 \gset
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.decidir_microlote_acopio(:'u6', 'liberar', 'Contramuestra del cliente conforme') ->> 'estado' as r14 \gset
+reset role;
+select pg_temp.verificar(:'r13' = 'retenido' and :'r14' = 'liberado'
+  and (select aflatoxina_contramuestra_pct is null and muestra = 3 and decision_por = :'ger' from public.microlotes_acopio where id = :'u6')
+  and (select (detalle ->> 'contramuestra_pct_antes')::numeric = 20 from public.microlotes_acopio_eventos where microlote_id = :'u6' and evento = 'liberado'),
+  'un retenido para contramuestra (dentro del límite) lo libera gerencia, con motivo');
+-- Sobre el límite: como antes (retenido; un resultado nuevo no lo mejora ni cuenta como contramuestra).
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.retener_microlote_acopio(:'u6', 'Nueva sospecha de humedad', null) \g /dev/null
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u6', 'ppb', 17, 'metodo', 'HPLC')) ->> 'estado' as r15 \gset
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u6', 'ppb', 1, 'metodo', 'HPLC')) ->> 'estado' as r16 \gset
+reset role;
+select pg_temp.verificar(:'r15' = 'retenido' and :'r16' = 'retenido'
+  and (select estado = 'retenido' and aflatoxina_dictamen = 'fuera_limite' and aflatoxina_contramuestra_pct is null and muestra = 4 and aflatoxina_ppb = 17
+       from public.microlotes_acopio where id = :'u6'),
+  'fuera de límite sigue igual: retenido, sin contramuestra, y un resultado mejor no lo saca');
+-- Cambiar de destino también mira el margen: 17 ppb con límite 20 → dentro, pero a menos de 20 % (más de 16).
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.decidir_microlote_acopio(:'u6', 'cambiar_destino', 'Mercado con límite mayor', :'db') ->> 'estado' as r17 \gset
+reset role;
+select pg_temp.verificar(:'r17' = 'retenido'
+  and (select estado = 'retenido' and aflatoxina_dictamen = 'dentro_limite' and aflatoxina_contramuestra_pct = 20 and destino_id = :'db'
+       from public.microlotes_acopio where id = :'u6'),
+  'con el destino nuevo queda dentro del límite pero cerca: retenido para contramuestra');
+-- Margen apagado: pide motivo, queda en la historia y la contramuestra se evalúa sin margen.
+select pg_temp.como(:'adm');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_configuracion_calidad_acopio('{"aflatoxina_margen_contramuestra_pct":null}')$$)
+  = 'P0001 Escriba el motivo para dejar de retener para contramuestra (queda en la historia).', 'apagar el margen pide motivo');
+select public.guardar_configuracion_calidad_acopio('{"aflatoxina_margen_contramuestra_pct":"","motivo":"El laboratorio repite cada análisis"}') \g /dev/null
+reset role;
+select pg_temp.verificar((select aflatoxina_margen_contramuestra_pct is null from public.acopio_configuracion)
+  and (select (antes ->> 'aflatoxina_margen_contramuestra_pct')::numeric = 20 and despues -> 'aflatoxina_margen_contramuestra_pct' = 'null'::jsonb and usuario = :'adm'
+       from public.acopio_calidad_cambios where tipo = 'configuracion' and motivo = 'El laboratorio repite cada análisis'),
+  'el administrador apaga el margen con motivo: queda en la historia');
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.registrar_aflatoxina_acopio(jsonb_build_object('microlote_id', :'u6', 'ppb', 19, 'metodo', 'HPLC')) as r18 \gset
+reset role;
+select pg_temp.verificar(:'r18'::jsonb ->> 'estado' = 'liberado' and (:'r18'::jsonb ->> 'contramuestra')::boolean
+  and (select estado = 'liberado' and aflatoxina_contramuestra_pct is null and muestra = 5 and aflatoxina_ppb = 19 from public.microlotes_acopio where id = :'u6'),
+  'sin margen: 19 ppb con límite 20 queda liberado');
+select pg_temp.verificar(pg_temp.error_de(format($$update public.microlotes_acopio set aflatoxina_contramuestra_pct = 20, aflatoxina_dictamen = 'fuera_limite' where id = %L$$, :'u6'))
+  like '23514%', 'la base no guarda una contramuestra fuera de límite');
+
 -- 13 · Apagado otra vez: todo inerte y los datos se conservan.
 select pg_temp.como(:'adm');
 set role authenticated;

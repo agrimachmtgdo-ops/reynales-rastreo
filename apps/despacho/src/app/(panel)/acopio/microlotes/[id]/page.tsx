@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { hoyBolivia } from '@/lib/reportes';
 import { fechaBoleta, numeroBoleta } from '@/lib/acopio';
-import { ACCIONES_FUERA_LIMITE, kg2Texto, ppbTexto, puedeAnularMicrolote, textoEstado, type AccionFueraLimite } from '@/lib/acopioCalidad';
+import { ACCIONES_FUERA_LIMITE, kg2Texto, ppbTexto, puedeAnularMicrolote, textoContramuestra, textoEstado, type AccionFueraLimite } from '@/lib/acopioCalidad';
 import { leerDestinos, leerMicrolote } from '@/lib/acopioServidor';
 import { decideAcopio } from '@/lib/perfiles';
 import { formatoHora } from '@/lib/tipos';
@@ -37,6 +37,7 @@ export default async function PaginaMicrolote({ params, searchParams }: { params
   const accion = m.destino ? ACCIONES_FUERA_LIMITE[m.destino.accion as AccionFueraLimite] ?? m.destino.accion : null;
   const resultadosMuestra = m.resultados.filter((r) => r.muestra === m.muestra).length;
   const vivoEstado = m.estado === 'pendiente_laboratorio' || m.estado === 'retenido' || m.estado === 'liberado';
+  const contramuestra = m.estado === 'retenido' && m.contramuestraPct != null ? textoContramuestra(m.contramuestraPct, m.destino?.nombre) : null;
   return (
     <section className="rp-pagina">
       <CabeceraAcopio titulo={`Microlote ${m.codigo}`} seccion="microlotes" permisos={permisos}
@@ -44,6 +45,8 @@ export default async function PaginaMicrolote({ params, searchParams }: { params
       {sp.calidad && <div role="status" className="mensaje-ok">Calidad del microlote registrada.
         {sp.calidad === '2' ? ' Algún rubro pasa el máximo para aceptar: los microlotes nuevos de la boleta esperan laboratorio.' : ''}</div>}
       {m.estado === 'anulado' && <div role="status" className="mensaje-error">Anulado: {m.anulado_motivo}</div>}
+      {contramuestra && <div role="status" className="mensaje-error">{contramuestra} El próximo resultado que se registre es la contramuestra
+        (muestra nueva) y se evalúa de nuevo; también puede decidir gerencia.</div>}
 
       <div className="rp-cifras">
         <div><small>Kg</small><strong>{kg2Texto(m.kg)}</strong><span>{m.clase ? `Calibre ${m.clase.codigo}` : 'Sin calibre'}</span></div>
@@ -56,14 +59,16 @@ export default async function PaginaMicrolote({ params, searchParams }: { params
             : m.aflatoxina_dictamen === 'dentro_limite' ? `Dentro del límite (${limites(m.aflatoxina_limite_ppb, m.aflatoxina_limite_b1_ppb)})` : 'Sin resultado'}
             {resultadosMuestra > 1 ? ` · el peor de ${resultadosMuestra} resultados` : ''}</span></div>
         <div><small>Destino</small><strong>{m.destino?.nombre ?? '—'}</strong><span>{m.destino ? `Límite ${limites(m.destino.limite_ppb, m.destino.limite_b1_ppb)}` : 'Sin destino'}</span>
-          {m.estado === 'retenido' && accion && <span className="oro">Fuera de límite: {accion.toLowerCase()}</span>}</div>
+          {m.estado === 'retenido' && contramuestra && <span className="oro">Retenido para contramuestra</span>}
+          {m.estado === 'retenido' && !contramuestra && accion && <span className="oro">Fuera de límite: {accion.toLowerCase()}</span>}</div>
       </div>
 
       <div className="rp-dos">
         <div className="rp-principal rp-columna">
           {vivo && registra && vivoEstado && (
             <AflatoxinaMicrolote accion={registrarAflatoxina} id={m.id} boletaId={m.boleta.id} estado={m.estado} destino={m.destino}
-              ubicacion={m.ubicacion} hoy={hoyBolivia()} fechaBoleta={m.boleta.fecha} />
+              ubicacion={m.ubicacion} hoy={hoyBolivia()} fechaBoleta={m.boleta.fecha}
+              contramuestra={{ margenPct: config.aflatoxina_margen_contramuestra_pct, retenidoContramuestra: m.contramuestraPct != null }} />
           )}
 
           <div className="rp-tarjeta rp-seccion">

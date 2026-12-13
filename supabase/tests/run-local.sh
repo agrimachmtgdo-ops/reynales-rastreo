@@ -27,6 +27,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271205000100_acopio_reportes_roles.sql ]] && continue
   # Parte C (cambio) · Acopio (descuentos por porcentaje y pactados): cambia la Parte C; se aplica junto con ella, al final.
   [[ "$f" == *20271209000100_acopio_descuentos_porcentaje.sql ]] && continue
+  # Parte B (cambio) · Acopio (retener para contramuestra): cambia la Parte B; se aplica junto con ella, al final.
+  [[ "$f" == *20271210000100_acopio_aflatoxina_contramuestra.sql ]] && continue
   # Horario de la SUNAT: cambia la lista de tareas de la base nueva (que se aplica al final); va después de ella.
   [[ "$f" == *20271005000100_mercado_sunat_horario.sql ]] && continue
   # Atención comercial por WhatsApp (PR 1): se aplica al final, después de su prueba «antes» (corrección única de A1).
@@ -2211,11 +2213,20 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20271201000100_acopio_productores_boleta.sq
 # revertir (se detiene con análisis o microlotes; ida y vuelta) y reaplicar.
 echo "→ Fase 1 · B · Acopio: calidad, microlotes y aflatoxina"
 "${PSQL[@]}" -d "$DB" -f migrations/20271202000100_acopio_calidad_microlote.sql
+# Retener para contramuestra (cambia la Parte B): se prueba en 432 y 433.
+"${PSQL[@]}" -d "$DB" -f migrations/20271210000100_acopio_aflatoxina_contramuestra.sql
 "${PSQL[@]}" -d "$DB" -f tests/432_acopio_calidad_apagado.sql
 "${PSQL[@]}" -d "$DB" -f tests/433_acopio_calidad_encendido.sql
+echo "→ ida y vuelta de la reversión de retener para contramuestra (se detiene con microlotes retenidos para contramuestra)"
+"${PSQL[@]}" -d "$DB" -c "update public.microlotes_acopio set estado = 'retenido', aflatoxina_contramuestra_pct = 20 where codigo = 'ML-002002-4'" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20271210000100_acopio_aflatoxina_contramuestra.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con un retenido para contramuestra"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -tAc "select exists (select 1 from information_schema.columns where table_name = 'microlotes_acopio' and column_name = 'aflatoxina_contramuestra_pct') and to_regprocedure('public.acopio_cerca_limite(numeric,numeric,numeric,numeric,numeric)') is not null" | grep -qx t || { echo "FALLÓ: la reversión detenida de contramuestra cambió algo"; exit 1; }
+"${PSQL[@]}" -d "$DB" -c "update public.microlotes_acopio set estado = 'liberado', aflatoxina_contramuestra_pct = null where codigo = 'ML-002002-4'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20271210000100_acopio_aflatoxina_contramuestra.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where (table_name = 'microlotes_acopio' and column_name = 'aflatoxina_contramuestra_pct') or (table_name = 'acopio_configuracion' and column_name = 'aflatoxina_margen_contramuestra_pct')) and to_regprocedure('public.acopio_cerca_limite(numeric,numeric,numeric,numeric,numeric)') is null and position('contramuestra_pct' in pg_get_functiondef('public.registrar_aflatoxina_acopio(jsonb)'::regprocedure)) = 0 and position('margen' in pg_get_functiondef('public.guardar_configuracion_calidad_acopio(jsonb)'::regprocedure)) = 0 and position('contramuestra_pct' in pg_get_functiondef('public.decidir_microlote_acopio(uuid,text,text,uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de contramuestra no dejó la Parte B como antes"; exit 1; }
 echo "→ ida y vuelta de la reversión de la calidad del acopio (se detiene si hay análisis o microlotes)"
 if "${PSQL[@]}" -d "$DB" -f revertir/20271202000100_acopio_calidad_microlote.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con análisis"; exit 1; fi
-"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.microlotes_acopio') is not null and (select count(*) from public.microlotes_acopio) = 6 and (select count(*) from public.analisis_calidad_acopio) = 5 and (select count(*) from public.resultados_aflatoxina_acopio) = 9 and (select count(*) from public.acopio_destinos) = 5 and exists (select 1 from information_schema.columns where table_name = 'acopio_configuracion' and column_name = 'aflatoxina_obligatoria')" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió algo"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.microlotes_acopio') is not null and (select count(*) from public.microlotes_acopio) = 6 and (select count(*) from public.analisis_calidad_acopio) = 5 and (select count(*) from public.resultados_aflatoxina_acopio) = 15 and (select count(*) from public.acopio_destinos) = 5 and exists (select 1 from information_schema.columns where table_name = 'acopio_configuracion' and column_name = 'aflatoxina_obligatoria')" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió algo"; exit 1; }
 "${PSQL[@]}" -d "$DB" -c "delete from public.analisis_calidad_acopio" >/dev/null
 if "${PSQL[@]}" -d "$DB" -f revertir/20271202000100_acopio_calidad_microlote.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con microlotes"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -c "delete from public.microlotes_acopio" >/dev/null
@@ -2224,6 +2235,8 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20271202000100_acopio_calidad_microlote.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.microlotes_acopio') is null and to_regclass('public.microlotes_acopio_eventos') is null and to_regclass('public.analisis_calidad_acopio') is null and to_regclass('public.valores_calidad_acopio') is null and to_regclass('public.calibres_calidad_acopio') is null and to_regclass('public.acopio_destinos') is null and to_regclass('public.resultados_aflatoxina_acopio') is null and to_regclass('public.acopio_calidad_cambios') is null and to_regprocedure('public.acopio_decide()') is null and to_regprocedure('public.crear_microlotes_acopio(jsonb)') is null and to_regprocedure('public.registrar_calidad_acopio(jsonb)') is null and to_regprocedure('public.acopio_rubros(uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'acopio_configuracion' and column_name in ('aflatoxina_obligatoria', 'calibres_tolerancia_pct')) and position('microlotes' in pg_get_functiondef('public.anular_boleta_acopio(uuid,text)'::regprocedure)) = 0 and (select count(*) from public.boletas_acopio) = 2 and to_regprocedure('public.registrar_boleta_acopio(jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó la calidad del acopio (o tocó la Parte A)"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271202000100_acopio_calidad_microlote.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.microlotes_acopio') is not null and (select aflatoxina_obligatoria and calibres_tolerancia_pct = 0 from public.acopio_configuracion) and position('microlotes' in pg_get_functiondef('public.anular_boleta_acopio(uuid,text)'::regprocedure)) > 0 and not public.acopio_activo()" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar la calidad del acopio"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271210000100_acopio_aflatoxina_contramuestra.sql
+"${PSQL[@]}" -d "$DB" -tAc "select aflatoxina_margen_contramuestra_pct = 20 and position('acopio_cerca_limite' in pg_get_functiondef('public.registrar_aflatoxina_acopio(jsonb)'::regprocedure)) > 0 from public.acopio_configuracion" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar retener para contramuestra"; exit 1; }
 # Fase 1 · C · Acopio de maní: precios de compra y liquidación a productores. Aplicar, probar apagado (como en Yacuiba) y
 # prendido, revertir (se detiene con liquidaciones, precios o historia de cambios; ida y vuelta) y reaplicar.
 echo "→ Fase 1 · C · Acopio: precios de compra y liquidación a productores"

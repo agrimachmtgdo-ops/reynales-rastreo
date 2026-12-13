@@ -1,19 +1,26 @@
 'use client';
 import { useActionState, useRef, useState } from 'react';
 import { useErrorCampo, type ResultadoFormulario as Resultado } from './errorCampo';
-import { ACCIONES_FUERA_LIMITE, numeroTexto } from '@/lib/acopioCalidad';
+import { ACCIONES_FUERA_LIMITE, leerDecimal, numeroTexto } from '@/lib/acopioCalidad';
 
 type Accion = (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
 
 /** Fase 1 · B · Opciones de la calidad del acopio (solo el administrador). */
 export function ConfiguracionCalidadAcopio({ accion, valores }: {
-  accion: Accion; valores: { aflatoxina_obligatoria: boolean; calibres_tolerancia_pct: number };
+  accion: Accion; valores: {
+    aflatoxina_obligatoria: boolean; calibres_tolerancia_pct: number;
+    aflatoxina_margen_contramuestra_pct: number | null; margen_disponible: boolean;
+  };
 }) {
   const [estado, enviar, pendiente] = useActionState(accion, null);
   const formulario = useRef<HTMLFormElement>(null);
   useErrorCampo(formulario, estado);
   const [obligatoria, setObligatoria] = useState(valores.aflatoxina_obligatoria);
-  const apaga = valores.aflatoxina_obligatoria && !obligatoria;
+  const margenAntes = valores.aflatoxina_margen_contramuestra_pct ?? 0;
+  const [margen, setMargen] = useState(margenAntes > 0 ? numeroTexto(margenAntes) : '');
+  const margenNuevo = leerDecimal(margen);
+  const apagaMargen = valores.margen_disponible && margenAntes > 0 && (margenNuevo === null || margenNuevo === 0);
+  const apaga = (valores.aflatoxina_obligatoria && !obligatoria) || apagaMargen;
   return (
     <form ref={formulario} action={enviar} className="rp-tarjeta rp-seccion">
       <div className="rp-seccion-titulo"><strong>Calidad y aflatoxina</strong>
@@ -25,9 +32,20 @@ export function ConfiguracionCalidadAcopio({ accion, valores }: {
       <label className="rp-campo rp-corto"><span>Tolerancia de la suma de calibres (puntos %)</span>
         <input name="calibres_tolerancia_pct" inputMode="decimal" defaultValue={numeroTexto(valores.calibres_tolerancia_pct)} />
         <small className="rp-ayuda">0 = la suma debe dar exactamente 100 %. Hasta 5.</small></label>
+      {valores.margen_disponible && (
+        <label className="rp-campo rp-crece"><span>Retener para contramuestra si el resultado queda a menos de … % del límite</span>
+          <input name="aflatoxina_margen_contramuestra_pct" inputMode="decimal" className="rp-corto" value={margen} onChange={(e) => setMargen(e.target.value)}
+            placeholder="Vacío = no se retiene" />
+          <small className={`rp-ayuda${apagaMargen ? ' rojo' : ''}`}>
+            {margenNuevo != null && !Number.isNaN(margenNuevo) && margenNuevo > 0 && margenNuevo <= 50
+              ? `Con un límite de 10 ppb, un resultado de más de ${numeroTexto(Math.round(10 * (100 - margenNuevo)) / 100)} ppb (y hasta 10) queda retenido para contramuestra en vez de liberado. `
+              : 'Vacío o 0: dentro del límite se libera siempre. '}
+            Cuenta el total y la B1 (si el destino tiene límite de B1). De 0 a 50 %. Afecta a los resultados que se registren después.</small></label>
+      )}
       <label className="rp-campo rp-crece"><span>Motivo del cambio <span className="obligatorio" aria-hidden="true">*</span></span>
         <input name="motivo" minLength={5} maxLength={300} required={apaga}
-          placeholder={apaga ? 'Obligatorio para dejar la aflatoxina sin obligación' : 'Obligatorio si cambia algo'} /></label>
+          placeholder={apagaMargen ? 'Obligatorio para dejar de retener para contramuestra'
+            : apaga ? 'Obligatorio para dejar la aflatoxina sin obligación' : 'Obligatorio si cambia algo'} /></label>
       <div className="rp-fila"><button className="boton" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar'}</button></div>
     </form>
   );
