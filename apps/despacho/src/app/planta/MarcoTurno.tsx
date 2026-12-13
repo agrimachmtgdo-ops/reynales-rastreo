@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { cierraPorDia, type RegistroConsumo } from '@/lib/cierreDia';
 import { notFound } from 'next/navigation';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { cargarPlanPlanta } from '@/lib/planServidor';
@@ -12,7 +13,7 @@ import { terminarCorreccion } from './acciones';
 import ListaEventos from './ListaEventos';
 import { PendientesTurno } from './PendientesTurno';
 
-export type TurnoConLinea = TurnoPlanta & { linea_producto: { producto_id: string | null; codigo: string } | null };
+export type TurnoConLinea = TurnoPlanta & { linea_producto: { producto_id: string | null; codigo: string; registro_consumo?: RegistroConsumo | null; cierre_dia_desde?: string | null } | null };
 export interface DatosTurno {
   t: TurnoConLinea; eventos: EventoTurno[]; meta: string | null; metaKg: number;
   /** Turnos por línea: «12 h de 24 h del plan» (horas del turno y de los turnos activos de la línea). */
@@ -28,7 +29,7 @@ export type Activo = 'inicio' | (typeof BOTONES_EVENTO)[number]['id'] | 'envasad
 /** Turno, sus eventos y la meta del turno (la del día del plan repartida según las horas de los turnos de la línea). */
 export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, id: string): Promise<DatosTurno> {
   const [{ data }, { data: ev }, { data: pla }] = await Promise.all([
-    supabase.from('turnos_planta').select(`${SELECT_TURNO}, linea_producto:lineas_planta(producto_id, codigo)`).eq('id', id).maybeSingle(),
+    supabase.from('turnos_planta').select(`${SELECT_TURNO}, linea_producto:lineas_planta(producto_id, codigo, registro_consumo, cierre_dia_desde)`).eq('id', id).maybeSingle(),
     supabase.from('eventos_turno').select(SELECT_EVENTO).eq('turno_id', id).order('registrado_en'),
     supabase.from('turnos_plantilla').select('id, nombre, hora_inicio, hora_fin, linea_id, orden, activo').eq('activo', true),
   ]);
@@ -103,11 +104,14 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   const base = `/planta/${t.id}`;
   const turnos = soloPlanta ? '/planta' : '/produccion/turnos';
   const conForm = activo !== 'inicio';
+  // Turnos · E1: en una línea con cierre del día, la soya, los aditivos y las mermas se registran en el Cierre del día.
+  const porDia = cierraPorDia(t.linea_producto, t.fecha);
+  const delDia = new Set(['soya', 'aditivo', 'merma']);
   const tipos = [
     ...BOTONES_EVENTO.filter((b) => 'grande' in b).map((b) => ({ id: b.id as string, href: `${base}/registrar?tipo=${b.id}`, principal: b.id === 'soya' })),
     { id: 'envasado', href: `${base}/envasar`, principal: true },
     ...BOTONES_EVENTO.filter((b) => !('grande' in b)).map((b) => ({ id: b.id as string, href: `${base}/registrar?tipo=${b.id}`, principal: false })),
-  ];
+  ].filter((x) => !(porDia && delDia.has(x.id)));
   // T2c: parada abierta (la línea sigue parada).
   const paradaAbierta = eventos.find((e) => e.tipo === 'parada' && e.parada_inicio && !e.parada_fin && !e.anulado_en);
   // T2a: reabierto para corregir (sigue cerrado, la línea no se bloquea).
@@ -228,6 +232,10 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
             </nav>
           ) : (
             <p className="ayuda tn-sin-registro">Este turno ya no admite registros.</p>
+          )}
+          {porDia && (
+            <p className="ayuda tn-cierre-dia">La salida de soya y las mermas se registran una vez al día, en el{' '}
+              <Link href={`/produccion/turnos/cierre?linea=${t.linea_id}&fecha=${t.fecha}`}>Cierre del día</Link>.</p>
           )}
           {conForm ? <div className="tn-form">{children}</div>
             : admite && <p className="ayuda tn-elija">Elija arriba qué pasó. El formulario se abre aquí mismo; lo registrado aparece a la derecha.</p>}

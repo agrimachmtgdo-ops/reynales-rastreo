@@ -1,0 +1,286 @@
+import Link from 'next/link';
+import { randomUUID } from 'node:crypto';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { hoyBolivia } from '@/lib/reportes';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { fechaLarga, horaConDia } from '@/lib/turnos';
+import { SELECT_CIERRE, cierraPorDia, cierreAtrasado, grupoMerma, pct, type CierreDia, type LineaCierre } from '@/lib/cierreDia';
+import { aprobarCierreDia, anularCierreDia, registrarCierreDia } from '@/app/planta/acciones';
+import ResumenVivo from './ResumenVivo';
+
+export const dynamic = 'force-dynamic';
+
+const esId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
+const esFecha = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const kg = (n: number) => `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} kg`;
+const ayer = (hoy: string) => new Date(Date.parse(`${hoy}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+interface TurnoDia { id: string; estado: string; hora_inicio: string | null; correccion_hasta: string | null; turno: { nombre: string } | null }
+interface Motivo { id: string; nombre: string; destino: string | null; silo: { codigo: string } | null }
+interface SiloSoya { id: string; codigo: string; nombre: string | null; saldo: number }
+
+const GRUPOS = [
+  { id: 'descarte', titulo: 'Descarte (pérdida)', destino: 'va a su silo de descarte', clase: 'rojo' },
+  { id: 'his_ext', titulo: 'HIS-EXT (aprovechado)', destino: 'va a HIS-01', clase: 'oro' },
+  { id: 'reproceso', titulo: 'Reproceso (vuelve a la línea)', destino: 'no suma a la salida', clase: '' },
+] as const;
+
+/**
+ * Turnos · E1: Cierre del día de una línea «por día» (diseño Subframe «Cierre diario D1 - registrar cierre del día»).
+ * El jefe de día registra las mermas pesadas del día y firma; la salida de soya se calcula y se reparte a los turnos.
+ * Producción (otra persona) aprueba el día y con él sus turnos. Para corregir, se anula y se registra de nuevo.
+ */
+export default async function PaginaCierreDia({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+  const hoy = hoyBolivia();
+  const supabase = await crearClienteServidor();
+  const { data: lineasData } = await supabase.from('lineas_planta').select('id, nombre, registro_consumo, cierre_dia_desde').eq('activo', true).order('orden');
+  const lineas = ((lineasData ?? []) as LineaCierre[]).filter((l) => l.registro_consumo === 'dia');
+  const linea = lineas.find((l) => l.id === sp.linea) ?? lineas[0];
+  const fecha = esFecha(sp.fecha) && sp.fecha <= hoy ? sp.fecha : ayer(hoy);
+
+  const migas = <p className="rp-migas"><Link href="/produccion">Producción</Link> › <Link href="/produccion/turnos">Turnos</Link> › <span>Cierre del día</span></p>;
+  if (!linea || !esId(linea.id)) {
+    return (
+      <section className="rp-pagina">
+        <div className="rp-cabecera">{migas}<h1>Cierre del día</h1></div>
+        <p className="vacio-catalogo">Ninguna línea registra el consumo y las mermas por día. Hoy todas las líneas lo hacen en cada turno.</p>
+      </section>
+    );
+  }
+  const porDia = cierraPorDia(linea, fecha);
+
+  const [{ data: permisos }, { data: turnosData }, { data: cierreData }, { data: anuladosData }, { data: motivosData }, { data: silosData }, { data: jefesData }, { data: ultimo }, { data: usuario }] = await Promise.all([
+    consultarPermisos(supabase),
+    supabase.from('turnos_planta').select('id, estado, hora_inicio, correccion_hasta, turno:turnos_plantilla(nombre)').eq('linea_id', linea.id).eq('fecha', fecha).order('hora_inicio'),
+    supabase.from('cierres_dia_planta').select(SELECT_CIERRE).eq('linea_id', linea.id).eq('fecha', fecha).neq('estado', 'anulado').maybeSingle(),
+    supabase.from('cierres_dia_planta').select(SELECT_CIERRE).eq('linea_id', linea.id).eq('fecha', fecha).eq('estado', 'anulado').order('anulado_en', { ascending: false }),
+    supabase.from('motivos_planta').select('id, nombre, destino, silo:silos(codigo)').eq('tipo', 'merma').eq('activo', true).order('orden').order('nombre'),
+    supabase.rpc('silos_para_consumo'),
+    supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
+    supabase.from('cierres_dia_planta').select('silo_id').eq('linea_id', linea.id).neq('estado', 'anulado').order('fecha', { ascending: false }).limit(1).maybeSingle(),
+    supabase.auth.getUser(),
+  ]);
+  const turnos = (turnosData ?? []) as unknown as TurnoDia[];
+  const ids = turnos.map((t) => t.id);
+  const { data: envData } = ids.length
+    ? await supabase.from('eventos_turno').select('turno_id, kg, unidades').in('turno_id', ids).eq('tipo', 'envasado').is('anulado_en', null)
+    : { data: [] };
+  const env = new Map<string, { kg: number; unidades: number }>();
+  for (const e of (envData ?? []) as { turno_id: string; kg: number; unidades: number | null }[]) {
+    const x = env.get(e.turno_id) ?? { kg: 0, unidades: 0 };
+    env.set(e.turno_id, { kg: x.kg + Number(e.kg), unidades: x.unidades + (e.unidades ?? 0) });
+  }
+  const envasadoKg = [...env.values()].reduce((s, x) => s + x.kg, 0);
+  const cierre = cierreData as unknown as CierreDia | null;
+  const anulados = (anuladosData ?? []) as unknown as CierreDia[];
+  const motivos = (motivosData ?? []) as unknown as Motivo[];
+  const silos: SiloSoya[] = ((silosData ?? []) as { id: string; codigo: string; nombre: string | null; lotes: { clase: string; estado: string; saldo_kg: number }[] }[])
+    .map((s) => ({ id: s.id, codigo: s.codigo, nombre: s.nombre, saldo: s.lotes.filter((l) => l.clase === 'materia_prima' && l.estado === 'liberado').reduce((a, l) => a + Number(l.saldo_kg), 0) }))
+    .filter((s) => s.saldo > 0);
+  const siloPorDefecto = (ultimo as { silo_id: string } | null)?.silo_id ?? [...silos].sort((a, b) => b.saldo - a.saldo)[0]?.id ?? '';
+  const jefes = (jefesData ?? []) as { id: string; nombre: string }[];
+  const uid = usuario?.user?.id ?? null;
+
+  // ¿Quien mira registró el día (el cierre o alguno de sus turnos)? Producción no lo aprueba; el administrador sí, con motivo.
+  let propio = !!cierre && cierre.registrado_por === uid;
+  if (cierre && !propio && cierre.estado === 'registrado') {
+    const r = await Promise.all(ids.map((id) => supabase.rpc('registro_turno', { p_turno: id })));
+    propio = r.some((x) => x.data === true);
+  }
+
+  const abiertos = turnos.filter((t) => t.estado === 'abierto');
+  const enCorreccion = turnos.filter((t) => t.correccion_hasta && Date.parse(t.correccion_hasta) > Date.now());
+  const listoParaCerrar = turnos.length > 0 && abiertos.length === 0 && enCorreccion.length === 0;
+  const nombreTurno = (t: TurnoDia) => t.turno?.nombre?.split(' - ')[0] ?? 'Turno';
+  const fechaTitulo = fechaLarga(fecha);
+  const siguiente = new Date(Date.parse(`${fecha}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+  const estadoPildora = cierre
+    ? cierre.estado === 'aprobado' ? { texto: 'Aprobado', clase: 'gris' } : { texto: 'Por aprobar', clase: 'oro' }
+    : cierreAtrasado(fecha) ? { texto: 'Falta registrar · atrasado', clase: 'rojo' } : { texto: 'Falta registrar', clase: 'oro' };
+
+  return (
+    <section className="rp-pagina cd-pagina">
+      <div className="rp-cabecera rp-cabecera-fila">
+        <div>
+          {migas}
+          <h1>Cierre del día · {fechaTitulo} <span className={`rp-pildora ${estadoPildora.clase}`}>{estadoPildora.texto}</span></h1>
+          <p className="rp-bajada">{linea.nombre} · turnos del {fechaTitulo} (hasta las 03:00 del {fechaLarga(siguiente)}). Registre las mermas pesadas del día; la salida de soya se calcula sola.</p>
+        </div>
+        <form className="cd-elegir no-imprimir" method="get">
+          {lineas.length > 1 && (
+            <label>Línea<select name="linea" defaultValue={linea.id}>{lineas.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}</select></label>
+          )}
+          {lineas.length === 1 && <input type="hidden" name="linea" value={linea.id} />}
+          <label>Día<input type="date" name="fecha" defaultValue={fecha} max={hoy} min={linea.cierre_dia_desde ?? undefined} /></label>
+          <button className="boton secundario boton-chico">Ver</button>
+        </form>
+      </div>
+
+      {!porDia ? (
+        <p className="vacio-catalogo">El {fechaTitulo} la línea todavía registraba el consumo y las mermas en cada turno (el cierre del día rige desde el {fechaLarga(linea.cierre_dia_desde ?? fecha)}).</p>
+      ) : (
+        <div className="cd-columnas">
+          <div className="cd-principal">
+            <section className="cd-tarjeta">
+              <h2>1. Turnos del día</h2>
+              {turnos.length === 0 && <p className="ayuda">No hay turnos registrados en este día.</p>}
+              {turnos.map((t) => {
+                const e = env.get(t.id);
+                const est = t.estado === 'abierto' ? { texto: 'Abierto', clase: 'verde' } : t.estado === 'aprobado' ? { texto: 'Aprobado', clase: 'gris' } : { texto: 'Cerrado', clase: 'oro' };
+                return (
+                  <div key={t.id} className="cd-turno">
+                    <Link href={`/produccion/turnos/${t.id}`}><strong>{nombreTurno(t)}</strong></Link>
+                    <span>{kg(e?.kg ?? 0)}{e?.unidades ? ` · ${e.unidades.toLocaleString('es-BO')} sacos` : ''}
+                      {cierre && cierre.estado !== 'anulado' && <small> · parte del día {pct(e?.kg ?? 0, cierre.envasado_kg)?.toLocaleString('es-BO') ?? '—'} %</small>}</span>
+                    <span className={`rp-pildora ${est.clase}`}>{est.texto}</span>
+                  </div>
+                );
+              })}
+              <p className="ayuda">Si un turno sigue abierto o en corrección, el cierre del día espera a que termine.</p>
+            </section>
+
+            {cierre ? (
+              <CierreRegistrado cierre={cierre} lineaId={linea.id} propio={propio} permisos={permisos} />
+            ) : !listoParaCerrar ? (
+              <p className="mensaje-aviso">
+                {turnos.length === 0 ? 'Sin turnos en este día: no hay nada que cerrar.'
+                  : abiertos.length ? `Falta cerrar: ${abiertos.map(nombreTurno).join(', ')}.`
+                    : `En corrección: ${enCorreccion.map(nombreTurno).join(', ')}. Termine la corrección antes del cierre del día.`}
+              </p>
+            ) : !permisos.operaPlanta ? (
+              <p className="mensaje-aviso">El cierre del día lo registra el jefe de día (tableta de planta, producción o el administrador).</p>
+            ) : (
+              <FormularioAccion accion={registrarCierreDia.bind(null, linea.id, fecha)} boton="Registrar cierre del día" clase="cd-form" id="cierre-dia">
+                <input type="hidden" name="uid" value={randomUUID()} />
+                {GRUPOS.map((g, i) => {
+                  const lista = motivos.filter((m) => grupoMerma(m.destino) === g.id);
+                  if (!lista.length) return null;
+                  return (
+                    <section key={g.id} className="cd-tarjeta">
+                      <h2>{i + 2}. {g.titulo} <small>· {g.destino}</small></h2>
+                      {lista.map((m) => (
+                        <label key={m.id} className="cd-merma">
+                          <span>{m.nombre}</span>
+                          <span className="cd-kg"><input name={`merma_${m.id}`} inputMode="decimal" autoComplete="off" placeholder="0" aria-label={`${m.nombre}, kg`} /><small>kg</small></span>
+                          <small>{g.id === 'reproceso' ? 'No suma' : m.silo?.codigo ? `Silo ${m.silo.codigo}` : 'Sin silo'}</small>
+                        </label>
+                      ))}
+                    </section>
+                  );
+                })}
+                <section className="cd-tarjeta">
+                  <h2>5. Silo de soya y firma del jefe de día</h2>
+                  <label>Silo del que salió la soya
+                    <select name="silo_id" defaultValue={siloPorDefecto} required>
+                      <option value="">Elija…</option>
+                      {silos.map((s) => <option key={s.id} value={s.id}>{s.codigo}{s.nombre ? ` · ${s.nombre}` : ''} · {kg(s.saldo)} disponibles</option>)}
+                    </select>
+                    <small>Se descuenta por orden de llegada de los lotes.</small>
+                  </label>
+                  <div className="cd-firma">
+                    <label>Jefe de día<select name="jefe_id" required defaultValue=""><option value="">Elija…</option>{jefes.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>)}</select></label>
+                    <label>PIN<input name="pin" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,6}" required /></label>
+                  </div>
+                  <label>Novedades del día (opcional)<textarea name="novedades" rows={2} maxLength={500} placeholder="Por ejemplo: cambio de criba en la Tarde." /></label>
+                </section>
+              </FormularioAccion>
+            )}
+
+            {anulados.length > 0 && (
+              <section className="cd-tarjeta cd-anulados">
+                <h2>Cierres anulados de este día</h2>
+                <ul>{anulados.map((a) => (
+                  <li key={a.id}>Salida {kg(a.salida_kg)} · registrado por {a.registrador?.nombre ?? '—'} {horaConDia(a.registrado_en, fecha)} · anulado {a.anulado_en ? horaConDia(a.anulado_en, fecha) : ''}: «{a.motivo_anulacion}»</li>
+                ))}</ul>
+              </section>
+            )}
+          </div>
+
+          <aside className="cd-lateral">
+            {cierre ? <ResumenFijo c={cierre} />
+              : listoParaCerrar && permisos.operaPlanta && <ResumenVivo formId="cierre-dia" envasadoKg={envasadoKg} grupos={Object.fromEntries(motivos.map((m) => [m.id, grupoMerma(m.destino)]))} />}
+            <div className="cd-control">
+              <strong>Control real</strong>
+              <p>Como la salida se calcula, el día siempre cuadra. La diferencia real aparece al medir el silo de soya (altura semanal) o en su cierre de lote.</p>
+            </div>
+          </aside>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ResumenFijo({ c }: { c: CierreDia }) {
+  const p = (n: number) => `${(pct(n, c.salida_kg) ?? 0).toLocaleString('es-BO')} %`;
+  return (
+    <div className="cd-resumen">
+      <h2>Resumen del día</h2>
+      <dl>
+        <div><dt>Envasado ({c.turnos.length} turno{c.turnos.length === 1 ? '' : 's'})</dt><dd>{kg(c.envasado_kg)}</dd></div>
+        <div><dt>+ Descarte</dt><dd className="rojo">{kg(c.descarte_kg)}</dd></div>
+        <div><dt>+ HIS-EXT</dt><dd className="oro">{kg(c.his_ext_kg)}</dd></div>
+        <div className="cd-total"><dt>= Salida de soya</dt><dd>{kg(c.salida_kg)}</dd></div>
+      </dl>
+      {Number(c.reproceso_kg) > 0 && <p className="cd-nota">Reproceso {kg(c.reproceso_kg)}: volvió a la línea, no suma.</p>}
+      <p className="cd-nota">Se descontó de {c.silo?.codigo ?? 'el silo'} por orden de llegada: {c.lotes.map((l) => `${l.codigo} ${kg(l.kg)}`).join(' y ')}.</p>
+      <div className="cd-barra" aria-hidden="true">
+        <span className="env" style={{ width: `${pct(c.envasado_kg, c.salida_kg) ?? 0}%` }} /><span className="his" style={{ width: `${pct(c.his_ext_kg, c.salida_kg) ?? 0}%` }} /><span className="des" />
+      </div>
+      <p className="cd-nota">Envasado {p(c.envasado_kg)} · HIS-EXT {p(c.his_ext_kg)} · Descarte {p(c.descarte_kg)}</p>
+    </div>
+  );
+}
+
+type Permisos = Awaited<ReturnType<typeof consultarPermisos>>['data'];
+
+function CierreRegistrado({ cierre: c, lineaId, propio, permisos }: { cierre: CierreDia; lineaId: string; propio: boolean; permisos: Permisos }) {
+  const admin = permisos.reabreTurnos;
+  const puedeAprobar = c.estado === 'registrado' && permisos.apruebaTurnos && (!propio || admin);
+  const puedeAnular = (c.estado === 'registrado' && permisos.apruebaTurnos) || (c.estado === 'aprobado' && admin);
+  return (
+    <>
+      {GRUPOS.map((g, i) => {
+        const lista = c.mermas.filter((m) => grupoMerma(m.destino) === g.id);
+        if (!lista.length) return null;
+        const total = lista.reduce((s, m) => s + Number(m.kg), 0);
+        return (
+          <section key={g.id} className="cd-tarjeta">
+            <h2>{i + 2}. {g.titulo} <strong className={`cd-total-grupo ${g.clase}`}>{kg(total)}{g.id !== 'reproceso' ? ` · ${(pct(total, c.salida_kg) ?? 0).toLocaleString('es-BO')} %` : ''}</strong></h2>
+            {lista.map((m) => <div key={m.motivo_id} className="cd-merma"><span>{m.motivo}</span><strong>{kg(m.kg)}</strong></div>)}
+          </section>
+        );
+      })}
+      <section className="cd-tarjeta">
+        <h2>Firma</h2>
+        <p>Jefe de día <strong>{c.jefe?.nombre ?? '—'}</strong> · registrado por {c.registrador?.nombre ?? '—'} el {horaConDia(c.registrado_en, c.fecha)}</p>
+        {c.novedades && <p>Novedades: «{c.novedades}»</p>}
+        {c.estado === 'aprobado' && <p>Aprobado por <strong>{c.aprobador?.nombre ?? 'Producción'}</strong>{c.aprobado_en ? ` el ${horaConDia(c.aprobado_en, c.fecha)}` : ''}{c.motivo_aprobacion ? ` · con motivo: «${c.motivo_aprobacion}»` : ''}. Sus turnos quedaron aprobados.</p>}
+      </section>
+
+      {c.estado === 'registrado' && permisos.apruebaTurnos && propio && !admin && (
+        <p className="mensaje-aviso">Usted registró este día: lo aprueba otra persona de producción o el administrador.</p>
+      )}
+      {puedeAprobar && (
+        <details className="agregar panel-nuevo t3-aprobar no-imprimir" open={propio}>
+          <summary><span className="si-cerrado">Aprobar el día</span><span className="si-abierto"><strong>{propio ? 'Aprobar un día que usted registró' : '¿Aprobar el día?'}</strong>
+            <span>{propio ? 'Como administrador puede aprobarlo: escriba el motivo, quedará en el historial de cada turno.' : 'Se aprueban juntos el cierre y sus turnos. Después, solo el administrador puede anularlo, con motivo.'}</span></span></summary>
+          <FormularioAccion accion={aprobarCierreDia.bind(null, c.id, lineaId, c.fecha)} boton={propio ? 'Aprobar con motivo' : 'Sí, aprobar el día'} cancelar>
+            {propio ? <label>Motivo<textarea name="motivo" required minLength={5} rows={2} maxLength={300} placeholder="Ej. Jefe de día ausente: registré el cierre con sus datos" /></label> : null}
+          </FormularioAccion>
+        </details>
+      )}
+      {puedeAnular && (
+        <details className="agregar panel-nuevo no-imprimir">
+          <summary><span className="si-cerrado">Anular para corregir</span><span className="si-abierto"><strong>Anular el cierre del día</strong>
+            <span>La soya vuelve al silo y las mermas salen de sus silos. {c.estado === 'aprobado' ? 'Los turnos vuelven a «Por aprobar». ' : ''}Después se registra de nuevo.</span></span></summary>
+          <FormularioAccion accion={anularCierreDia.bind(null, c.id, lineaId, c.fecha)} boton="Anular cierre" claseBoton="boton peligro" cancelar>
+            <label>Motivo<textarea name="motivo" required minLength={3} rows={2} maxLength={300} placeholder="Ej. Granillo mal pesado" /></label>
+          </FormularioAccion>
+        </details>
+      )}
+    </>
+  );
+}
