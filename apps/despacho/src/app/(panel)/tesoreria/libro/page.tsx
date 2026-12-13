@@ -4,7 +4,7 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { hoyLaPaz } from '@/lib/cotizaciones';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import {
-  ESTADO_OPERACION, FILTROS_LIBRO, ORIGEN_OPERACION, enTransito, fechaCorta, filtrarLibro, filtroLibroValido, inicioMes, monto,
+  ESTADO_OPERACION, FILTROS_LIBRO, ORIGEN_OPERACION, enTransito, fechaCorta, filtrarLibro, filtroLibroValido, monto, periodoLibro, sumarDias,
   resumenLibro, type FilaLibro, type Moneda,
 } from '@/lib/tesoreria';
 import PestanasTesoreria from '../Pestanas';
@@ -32,15 +32,16 @@ export default async function PaginaLibro({ searchParams }: {
   }
   const configura = permisos.configuraTesoreria;
   const hoy = hoyLaPaz();
-  const hasta = fechaValida(sp.hasta) ?? hoy;
-  const desde = fechaValida(sp.desde) ?? inicioMes(hasta);
   const filtro = filtroLibroValido(sp.ver);
 
-  const [ctas, sal, pend] = await Promise.all([
+  const [ctas, sal, pend, cor] = await Promise.all([
     supabase.from('cuentas_bancarias').select('id, banco, moneda, ultimos4, clase, activa').order('clase').order('banco'),
     supabase.rpc('tesoreria_saldos'),
     supabase.from('tesoreria_operaciones').select('id', { count: 'exact', head: true }).in('estado', ['por_aprobar', 'por_revisar']),
+    supabase.rpc('tesoreria_fecha_corte'),
   ]);
+  const corte = (cor.data as string | null) ?? null;
+  const { inicio, abierto, desde, hasta } = periodoLibro(hoy, corte, fechaValida(sp.desde), fechaValida(sp.hasta));
   if (sal.error) {
     return <section className="tarjeta"><h1>Libro de tesorería</h1><div className="mensaje-error">Falta aplicar en Supabase la migración del libro de tesorería (20280202000100_erp_e2a_libro.sql).</div></section>;
   }
@@ -59,6 +60,8 @@ export default async function PaginaLibro({ searchParams }: {
   const moneda = cuenta?.moneda ?? 'BOB';
   const total = cuenta ? saldos.find((s) => s.cuenta_id === cuenta.id) : undefined;
   const pendientes = pend.count ?? 0;
+  // Sin saldo inicial vigente el saldo no se puede calcular: se muestra «Falta», nunca cero.
+  const faltaInicial = !!total && total.saldo_inicial === null;
   const enlace = (extra: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ cuenta: cuenta?.id, desde, hasta, ver: filtro === 'todos' ? undefined : filtro, ...extra })) if (v) p.set(k, v);
@@ -91,6 +94,12 @@ export default async function PaginaLibro({ searchParams }: {
         <section className="tarjeta"><p>Todavía no hay cuentas ni cajas. Agréguelas en <Link href="/tesoreria?ver=cuentas">Cuentas y cajas</Link>.</p></section>
       ) : (
         <>
+          {!abierto && inicio && (
+            <div className="teso-aviso" role="note"><p>
+              El libro empieza el <strong>{fechaCorta(inicio)}</strong>, el día siguiente al corte del {fechaCorta(corte)}. Hasta entonces no se registran
+              movimientos: el dinero de esa fecha entra como saldo inicial en <Link href="/tesoreria?ver=cuentas">Cuentas y cajas</Link>.
+            </p></div>
+          )}
           <div className="teso-filtros">
             <form action="/tesoreria/libro" className="teso-form-linea teso-libro-filtro">
               <label>Cuenta o caja
@@ -113,11 +122,14 @@ export default async function PaginaLibro({ searchParams }: {
           </div>
 
           <div className="franja-cifras teso-cifras teso-cifras-4">
-            <div><span>Saldo al {fechaCorta(addDias(desde, -1))}</span><strong>{monto(resumen.anterior, moneda)}</strong><small>Inicial del período</small></div>
+            <div><span>Saldo al {fechaCorta(sumarDias(desde, -1))}</span>
+              {faltaInicial
+                ? <><strong>Falta</strong><small>Sin saldo inicial al {fechaCorta(corte)}: <Link href="/tesoreria?ver=cuentas">cargarlo</Link></small></>
+                : <><strong>{monto(resumen.anterior, moneda)}</strong><small>Inicial del período</small></>}</div>
             <div><span>Entradas</span><strong className="teso-verde">+{cifra(resumen.entradas)}</strong><small>Confirmadas en el período</small></div>
             <div><span>Salidas</span><strong className="teso-rojo">−{cifra(resumen.salidas)}</strong><small>Confirmadas en el período</small></div>
-            <div className="destacada"><span>Saldo del libro al {fechaCorta(hasta)}</span><strong>{monto(resumen.final, moneda)}</strong>
-              <small>{[
+            <div className="destacada"><span>Saldo del libro al {fechaCorta(hasta)}</span><strong>{faltaInicial ? 'Falta' : monto(resumen.final, moneda)}</strong>
+              <small>{faltaInicial ? 'Se calcula al cargar el saldo inicial' : [
                 resumen.pendienteEntra ? `Por confirmar +${cifra(resumen.pendienteEntra)}` : null,
                 resumen.pendienteSale ? `Por revisar −${cifra(resumen.pendienteSale)}` : null,
                 resumen.transito ? `En tránsito +${cifra(resumen.transito)}` : null,
@@ -132,7 +144,7 @@ export default async function PaginaLibro({ searchParams }: {
               <table className="tabla-tarjetas teso-tabla teso-libro">
                 <thead><tr><th>Fecha</th><th>N.º</th><th>Detalle</th><th>Centro</th><th className="num">Entra</th><th className="num">Sale</th><th className="num">Saldo</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
                 <tbody>
-                  <tr className="teso-grupo"><td>{fechaCorta(addDias(desde, -1))}</td><td colSpan={5}>Saldo anterior</td><td className="num">{cifra(resumen.anterior)}</td><td colSpan={2} /></tr>
+                  <tr className="teso-grupo"><td>{fechaCorta(sumarDias(desde, -1))}</td><td colSpan={5}>Saldo anterior</td><td className="num">{faltaInicial ? 'Falta' : cifra(resumen.anterior)}</td><td colSpan={2} /></tr>
                   {filas.map((f, i) => !visibles.has(f.movimiento_id) ? null : (
                     <tr key={f.movimiento_id} className={f.estado === 'anulado' || f.anulado || f.estado === 'rechazado' ? 'teso-inactiva teso-tachada' : !f.cuenta ? 'teso-falta' : undefined}>
                       <td data-etiqueta="Fecha">{fechaCorta(f.fecha_valor ?? f.fecha_esperada)}{enTransito(f) && <span className="sub-celda">esperada</span>}</td>
@@ -181,12 +193,6 @@ export default async function PaginaLibro({ searchParams }: {
       )}
     </div>
   );
-}
-
-function addDias(iso: string, n: number) {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 }
 
 function detalle(f: FilaLibro) {
