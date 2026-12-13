@@ -3859,8 +3859,48 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 }
 
 /* ===== Carga desde el inventario y Programa (Almacén, Fase B3) ===== */
-.form-carga-inventario { display: grid; gap: 12px; max-width: 40rem; margin-top: 8px; }
+.form-carga-inventario { display: grid; gap: 12px; max-width: 48rem; margin-top: 8px; }
 .form-carga-inventario label { display: flex; flex-direction: column; gap: 6px; }
+/* Cargar lote: primero el producto (A), luego el lote (B) y la cantidad (C). */
+.carga-inv-paso { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; min-width: 0; }
+.carga-inv-paso legend { float: left; width: 100%; padding: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; font-weight: 700; color: var(--cafe); }
+.carga-inv-paso legend + * { clear: both; }
+.carga-inv-paso legend small { font-weight: 400; font-size: 13px; color: var(--gris); }
+.carga-inv-paso .boton-enlace { justify-self: start; text-align: left; }
+.carga-inv-subtitulo { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: var(--gris); }
+.carga-inv-productos { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 10px; }
+.form-carga-inventario .carga-inv-productos label {
+  position: relative; display: grid; gap: 2px; align-content: start; padding: 12px 14px; border: 1px solid var(--borde); border-radius: 10px;
+  background: var(--blanco); cursor: pointer; transition: border-color .15s ease, background-color .15s ease;
+}
+.carga-inv-productos input, .carga-inv-lotes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.carga-inv-productos strong { color: var(--cafe); font-size: 15px; }
+.carga-inv-productos span { font-size: 13px; color: var(--gris); }
+.carga-inv-productos em { font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--verde-oscuro); }
+.form-carga-inventario .carga-inv-productos label.elegido { border: 2px solid var(--verde); background: #eef8f2; padding: 11px 13px; }
+.carga-inv-productos label:focus-within, .carga-inv-lotes label:focus-within { outline: 2px solid var(--verde); outline-offset: 2px; }
+.carga-inv-lotes { display: grid; border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; background: var(--blanco); }
+.form-carga-inventario .carga-inv-lotes label {
+  position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto minmax(6.5rem, auto); align-items: center; gap: 12px;
+  padding: 11px 14px; border-top: 1px solid var(--borde); border-left: 4px solid transparent; cursor: pointer;
+}
+.form-carga-inventario .carga-inv-lotes label:first-child { border-top: 0; }
+.carga-inv-lotes label::before { content: ""; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #c9b8a6; box-sizing: border-box; }
+.form-carga-inventario .carga-inv-lotes label.elegido { background: #eef8f2; border-left-color: var(--verde); }
+.carga-inv-lotes label.elegido::before { border: 5px solid var(--verde); background: var(--blanco); }
+.carga-inv-lote-dato { display: grid; gap: 2px; min-width: 0; }
+.carga-inv-lote-dato strong { display: flex; align-items: center; gap: 8px; color: var(--cafe); }
+.carga-inv-lote-dato small { color: var(--gris); font-size: 12.5px; }
+.etiqueta.carga-inv-sugerido { background: var(--verde-oscuro); color: #fff; border-radius: 999px; font-size: 11.5px; padding: 1px 8px; }
+.etiqueta.carga-inv-estado { border-radius: 999px; font-size: 12px; padding: 2px 9px; background: #fff4d1; color: var(--aviso-texto); border: 1px solid #f0d78a; }
+.etiqueta.carga-inv-estado.ok { background: #eef8f2; color: var(--verde-oscuro); border-color: #b5dfc4; }
+.carga-inv-saldo { font-weight: 700; color: var(--cafe); text-align: right; white-space: nowrap; }
+.carga-inv-cantidad input { font-size: 22px; font-weight: 700; min-height: 52px; border: 2px solid var(--verde); }
+@media (max-width: 640px) {
+  .form-carga-inventario .carga-inv-lotes label { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .carga-inv-lotes .carga-inv-estado { grid-column: 2; justify-self: start; }
+  .carga-inv-saldo { grid-column: 3; grid-row: 1; }
+}
 .cobertura-programa { border: 1px solid var(--borde); border-radius: 10px; background: var(--blanco); padding: 12px 16px; margin: 0 0 14px; }
 .cobertura-programa h2 { font-size: 15px; margin: 0 0 8px; color: var(--cafe); }
 .cobertura-programa ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
