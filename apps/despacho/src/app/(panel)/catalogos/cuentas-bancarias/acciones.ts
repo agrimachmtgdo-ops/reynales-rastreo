@@ -1,5 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
@@ -36,5 +37,7 @@ export async function guardarCuentaBancaria(id: string | null, _: Resultado | nu
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   revalidatePath('/catalogos/cuentas-bancarias');
-  return { ok: true, mensaje: id ? 'Cuenta guardada.' : 'Cuenta agregada.' };
+  // Vuelve a la lista con el aviso de lo que pasó.
+  const guardado = !id ? 'agregada' : f.get('origen') === 'reactivar' ? 'reactivada' : f.get('activa') === 'on' ? 'corregida' : 'desactivada';
+  redirect(`/catalogos/cuentas-bancarias?guardado=${guardado}`);
 }
