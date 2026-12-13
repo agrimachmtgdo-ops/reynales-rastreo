@@ -96,28 +96,28 @@ export default async function PanelMercado({ conversacion }: { conversacion: str
       {linea && <p className="wa-mercado-lectura">{linea}</p>}
       <LineaLibres libres={libres} />
 
-      <table className="wa-mercado-tabla">
-        <tbody>
-          <tr><th scope="row">Importado</th><td>{t(m.toneladas)} t · {m.importadores} importadores</td></tr>
-          <tr><th scope="row">FOB frontera</th><td>{t(m.fob_promedio)} USD/t <span className="wa-ayuda">({t(m.fob_minimo)}–{t(m.fob_maximo)}, {t(m.toneladas_comparables)} t)</span></td></tr>
-          {principal && (
-            <tr><th scope="row">Lista / mínimo</th><td>{t(principal.lista)} / {t(principal.minimo)} <span className="wa-ayuda">{principal.incoterm} {principal.lugar ?? ''}</span></td></tr>
-          )}
-        </tbody>
-      </table>
+      {/* v4: cifras del mercado en filas «dato · valor» con la aclaración debajo (antes, una tabla que se cortaba). */}
+      <dl className="wa4-mercado-cifras">
+        <div><dt>Importado</dt><dd>{t(m.toneladas)} t</dd><small>{m.importadores} importadores</small></div>
+        <div><dt>FOB frontera</dt><dd>{t(m.fob_promedio)} USD/t</dd><small>rango {t(m.fob_minimo)}–{t(m.fob_maximo)} · {t(m.toneladas_comparables)} t comparables</small></div>
+        {principal && (
+          <div><dt>Lista / mínimo</dt><dd>{t(principal.lista)} / {t(principal.minimo)}</dd><small>{principal.incoterm} {principal.lugar ?? ''}</small></div>
+        )}
+      </dl>
 
       {m.exportadores.length > 0 && (
-        <table className="wa-mercado-tabla">
+        <table className="wa-mercado-tabla wa4-mercado-tabla">
+          <colgroup><col /><col className="n-t" /><col className="n-p" /><col className="n-f" /></colgroup>
           <thead><tr><th>Exportador</th><th>t</th><th>%</th><th>FOB</th></tr></thead>
           <tbody>
             {m.exportadores.map((e) => (
               <tr key={e.exportador} className={e.propia ? 'wa-mercado-propia' : undefined}>
-                <th scope="row">{e.puesto}. {e.exportador}</th><td>{t(e.toneladas)}</td><td>{pct(e.participacion)}</td><td>{e.fob_t != null ? t(e.fob_t) : '*'}</td>
+                <th scope="row" title={e.exportador}><span className="puesto">{e.puesto}.</span> {e.exportador}</th><td>{t(e.toneladas)}</td><td>{pct(e.participacion)}</td><td>{e.fob_t != null ? t(e.fob_t) : '*'}</td>
               </tr>
             ))}
             {m.propia && !propiaEnTop && (
               <tr className="wa-mercado-propia">
-                <th scope="row">{m.propia.puesto}. {m.propia.exportador}</th><td>{t(m.propia.toneladas)}</td><td>{pct(m.propia.participacion)}</td><td>{t(m.propia.fob_t)}</td>
+                <th scope="row" title={m.propia.exportador}><span className="puesto">{m.propia.puesto}.</span> {m.propia.exportador}</th><td>{t(m.propia.toneladas)}</td><td>{pct(m.propia.participacion)}</td><td>{t(m.propia.fob_t)}</td>
               </tr>
             )}
           </tbody>
@@ -135,12 +135,13 @@ export default async function PanelMercado({ conversacion }: { conversacion: str
           {k.comprador.toneladas > 0 ? (
             <>
               <p>{t(k.comprador.toneladas)} t · última compra {ddmm(k.comprador.ultima_compra)} · nuestra parte {pct(k.comprador.propia_pct ?? 0)}</p>
-              <table className="wa-mercado-tabla">
+              <table className="wa-mercado-tabla wa4-mercado-tabla">
+                <colgroup><col /><col className="n-t" /><col className="n-f" /><col className="n-d" /></colgroup>
                 <thead><tr><th>Exportador</th><th>t</th><th>FOB</th><th>Última</th></tr></thead>
                 <tbody>
                   {k.comprador.exportadores.map((e) => (
                     <tr key={e.exportador} className={e.propia ? 'wa-mercado-propia' : undefined}>
-                      <th scope="row">{e.exportador}</th><td>{t(e.toneladas)}</td><td>{e.fob_t != null ? t(e.fob_t) : '*'}</td><td>{ddmm(e.ultima)}</td>
+                      <th scope="row" title={e.exportador}>{e.exportador}</th><td>{t(e.toneladas)}</td><td>{e.fob_t != null ? t(e.fob_t) : '*'}</td><td>{ddmm(e.ultima)}</td>
                     </tr>
                   ))}
                 </tbody>
