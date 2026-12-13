@@ -16,6 +16,11 @@ import Redactor, { type PrecioLista, type RespuestaRapida } from './Redactor';
 import SelectorPlantilla from './Plantillas';
 import { AlFinal, MarcarLeida } from './Cliente';
 import BotonAvisos from './BotonAvisos';
+import MiTurno from './MiTurno';
+import PanelSolicitudes from './PanelSolicitudes';
+import RegistrarLlamada from './RegistrarLlamada';
+import { autorSaliente, esAutoCelular, type FilaTurno, type Solicitud } from '@/lib/atencionComercial';
+import { codigoCotizacion } from '@/lib/cotizaciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -169,6 +174,16 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   // Sin dueño: nadie asignado, o el dueño no respondió en 1 h laboral. Cualquiera puede tomarla.
   const sinDueno = (c: Conversacion) => esperaReal(c) && esSinDueno({ asignado_a: c.asignado_a, minutos: minDe(c), pausada: pausada(c) });
   const grupo = (c: Conversacion): Grupo => (esperaReal(c) ? (pausada(c) ? 'pausada' : 'responder') : cerradaCliente(c) ? 'cerrada' : 'otra');
+  // Atención comercial (encargo v3.1): «Mi turno», reglas (textos automáticos del celular). Sin la migración fallan y no se muestran.
+  const verTodoTurno = !!estado?.puede_configurar;
+  const personaTurno = verTodoTurno && (sp.turno === 'sin' || /^[0-9a-f-]{36}$/i.test(sp.turno ?? '')) ? sp.turno! : '';
+  const [{ data: turnoData, error: errTurno }, { data: reglasAtData }] = await Promise.all([
+    supabase.rpc('wa_mi_turno', { p_usuario: personaTurno && personaTurno !== 'sin' ? personaTurno : null }),
+    supabase.rpc('wa_reglas_atencion'),
+  ]);
+  const reglasAt = (reglasAtData ?? null) as { textos_automaticos?: string[]; solicitudes_activo?: boolean } | null;
+  const frasesAuto = reglasAt?.textos_automaticos ?? [];
+  const autor = (m: Mensaje) => autorSaliente(m, nombre, (t) => esAutoCelular(t, frasesAuto));
   const resumen = ((resumenData ?? []) as { respuestas: number; dentro_meta_pct: number | null; mediana_util_laboral_min: number | null; util_pct: number | null }[])[0];
 
   // Lista según el filtro.
@@ -252,6 +267,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   let prospecto: Prospecto | null = null;
   let contactoConv: ContactoConversacion | null = null;
   let fichaTransp: FichaTransportista | null = null;
+  let solicitudes: Solicitud[] = [];
+  let cotizacionesConv: { id: string; codigo: string }[] = [];
   if (conv) {
     const [m, n, a, t, al, cl, rr, pr, pd, pp, ub] = await Promise.all([
       supabase.from('wa_mensajes').select('id, direccion, origen, tipo, texto, nombre_archivo, media_mime, media_estado, media_ruta, media_bytes, estado, editado_en, borrado_en, momento, enviado_por, error, plantilla')
@@ -296,6 +313,17 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
       const porId = new Map(((lecturas ?? []) as { id: string; media_lectura: string | null; transcripcion: string | null }[]).map((x) => [x.id, x]));
       mensajes = mensajes.map((x) => ({ ...x, lectura: porId.get(x.id)?.media_lectura ?? null, transcripcion: porId.get(x.id)?.transcripcion ?? null }));
     }
+    // B2: solicitudes de la conversación y cotizaciones del cliente para «Precio enviado» (sin la migración, no se muestran).
+    const [sol, cot] = await Promise.all([
+      supabase.from('wa_solicitudes').select('id, conversacion_id, intencion, estado, datos, responsable_id, abierta_en, primera_respuesta_en, atencion_util_en, vence_respuesta, vence_precio, minutos_pausados, pausada_desde, dato_pedido, precio_enviado_en, insistencias, cotizacion_id, motivo_cierre, nota_cierre, fecha_postergada, cerrada_en, origen, version')
+        .eq('conversacion_id', conv.id).order('abierta_en', { ascending: false }).limit(20),
+      conv.cliente_id
+        ? supabase.from('cotizaciones').select('id, anio, numero, version, estado').eq('cliente_id', conv.cliente_id).neq('estado', 'reemplazada').order('creado_en', { ascending: false }).limit(10)
+        : Promise.resolve({ data: [] }),
+    ]);
+    solicitudes = sol.error ? [] : ((sol.data ?? []) as Solicitud[]);
+    cotizacionesConv = ((cot.data ?? []) as { id: string; anio: number | null; numero: number | null; version: number; estado: string }[])
+      .map((c) => ({ id: c.id, codigo: `${codigoCotizacion(c) ?? 'Borrador'} · ${c.estado.replace('_', ' ')}` }));
     notas = (n.data ?? []) as Nota[];
     asignaciones = (a.data ?? []) as Asignacion[];
     tiempo = ((t.data ?? []) as Tiempo[])[0] ?? null;
@@ -498,6 +526,9 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 <Link href="/comercial/whatsapp/resumen">Resumen de la mañana</Link>
                 <Link href="/comercial/whatsapp/clasificar">Clasificar contactos</Link>
                 <Link href="/comercial/whatsapp/reglas">Reglas de atención (horario, avisos y costo del análisis)</Link>
+                <Link href="/comercial/atencion">Tablero de atención (metas y embudo)</Link>
+                <Link href="/comercial/llamadas">Llamadas</Link>
+                <Link href="/comercial/rescate">Rescate de consultas antiguas</Link>
                 <p className="wa-ayuda">Horario: {horarioLinea} (Perú: una hora menos). Número: +591 633 65043.</p>
                 {abierto && aperturaHoyMs != null && (
                   <p className="wa-ayuda">Lo que llegó de noche empezó a contar a las {horaLaPaz(new Date(aperturaHoyMs).toISOString()).replace(/^0/, '')}: ámbar a los {aviso} min y sin dueño a la hora.</p>
@@ -609,6 +640,10 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
             )}
           </div>
         </div>
+      )}
+
+      {!conv && !errTurno && reglasAt?.solicitudes_activo !== false && (
+        <MiTurno filas={(turnoData ?? []) as FilaTurno[]} verTodo={verTodoTurno} persona={personaTurno} equipo={equipo} />
       )}
 
       <div className="wa-columnas">
@@ -944,6 +979,10 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               {respondida && (
                 <div className="wa-franja verde">Respondida a las {respondida.hora} ({minutosLegibles(respondida.min)}) · ya no está pendiente.</div>
               )}
+              {reglasAt && reglasAt.solicitudes_activo !== false && cuentaMeta(conv.tipo_contacto) && (
+                <PanelSolicitudes conversacion={conv.id} solicitudes={solicitudes} yo={yo} equipo={equipo} cotizaciones={cotizacionesConv}
+                  manana={fechaLaPaz(new Date(Date.now() + 86400_000).toISOString())} />
+              )}
               <div className="wa-mensajes">
                 {items.length === 0 && <p className="wa-vacio">Todavía no hay mensajes guardados de esta conversación.</p>}
                 {items.map((it, i) => {
@@ -957,7 +996,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                           <strong>Nota interna · {nombre(it.nota.autor) ?? 'Equipo'} · {horaLaPaz(it.nota.creado_en)}</strong>
                           <p>{it.nota.texto}</p>
                         </div>
-                      ) : it.mensaje ? <Burbuja m={it.mensaje} nombre={nombre} /> : null}
+                      ) : it.mensaje ? <Burbuja m={it.mensaje} autor={autor(it.mensaje)} /> : null}
                     </div>
                   );
                 })}
@@ -1077,6 +1116,12 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               </>
             )}
 
+            {reglasAt && !esProveedor(conv.tipo_contacto) && (
+              <div className="wa-caja">
+                <h3>Llamadas</h3>
+                <RegistrarLlamada conversacion={conv.id} cliente={conv.cliente_id} productos={productos.map((x) => x.nombre)} />
+              </div>
+            )}
             {anConv && <PanelAnalisis a={anConv} conv={conv} prospecto={prospecto} />}
 
             {!esProveedor(conv.tipo_contacto) && <div className="wa-caja">
@@ -1208,14 +1253,15 @@ function AlertaFila({ a, nombre, aviso }: { a: Alerta; nombre: (id: string | nul
   );
 }
 
-function Burbuja({ m, nombre }: { m: Mensaje; nombre: (id: string | null) => string | undefined }) {
+function Burbuja({ m, autor }: { m: Mensaje; autor: string | null }) {
   const sale = m.direccion === 'saliente';
   const adjunto = ETIQUETA_ADJUNTO[m.tipo];
   const disponible = m.media_estado === 'descargado' && !!m.media_ruta;
   const marca = sale ? (m.estado === 'leido' ? '✓✓ leído' : m.estado === 'entregado' ? '✓✓ entregado' : m.estado === 'fallido' ? '⚠ no enviado' : '✓ enviado') : null;
   // Enviado por el sistema (fuera de horario, proforma aceptada, copia del contrato): no es respuesta de una persona.
   const automatico = sale && m.origen === 'panel' && !m.enviado_por;
-  const desde = sale ? (automatico ? null : m.origen === 'panel' ? `panel${m.enviado_por ? ` · ${nombre(m.enviado_por) ?? ''}` : ''}` : m.origen === 'historial' ? 'historial' : 'celular') : null;
+  // B3: autor visible en cada saliente (nombre de quien envió desde el panel, «desde el celular (autor desconocido)» o «automático»).
+  const desde = sale ? autor : null;
   return (
     <div className={`wa-burbuja ${sale ? 'sale' : 'entra'}${automatico ? ' automatica' : ''}${m.borrado_en ? ' borrada' : ''}`}>
       {automatico && <span className="wa-burbuja-auto">Automático (no cuenta como respuesta)</span>}
