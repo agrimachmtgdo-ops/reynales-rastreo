@@ -379,6 +379,25 @@ configuración; solo el administrador o gerencia escriben otro en una boleta, qu
 configuración». El acopio lo ven administrador, gerencia, almacén y producción. El panel solo lo muestra si la fila
 `acopio` de `configuracion_modulos` está prendida: publicar el panel antes de aplicar la migración no lo muestra.
 
+**Calidad y microlotes del acopio (Fase 1 · B).** Llegan con la migración `20271202000100_acopio_calidad_microlote.sql`
+(también inerte con el módulo apagado). En **Acopio de maní → Configuración** el administrador carga los **destinos** con
+su **límite de aflatoxina en ppb** (total y, si el mercado lo pide, también de **B1**) y lo que corresponde fuera de
+límite (retener, rechazar, otro destino u otro precio): no hay límites por omisión. Ahí mismo elige si el **análisis de
+aflatoxina es obligatorio** (por omisión sí: cada microlote nace «pendiente de laboratorio», con destino y ubicación, y
+no se libera sin resultado) y la **tolerancia de la suma de calibres** (por omisión 0: exactamente 100 %). Cada cambio
+pide **motivo** y queda en la historia (dejar la aflatoxina sin obligación, solo el administrador); sin obligación, los
+microlotes nacen liberados y marcados «Sin análisis de aflatoxina», salvo que la calidad de la boleta pase el **máximo
+para aceptar** de algún rubro: entonces esperan laboratorio igual. Los rubros de la muestra y los calibres son los del
+producto en Catálogos → Planta → Materias primas (Paso 11). La muestra se registra en la tableta desde la boleta
+(«Registrar la calidad»); la boleta se divide en microlotes con código `ML-<boleta>-<n>`, calibre, destino y ubicación.
+El resultado de aflatoxina lo registran almacén, producción o el administrador **contra el límite del destino del
+microlote** (el destino lo cambian solo gerencia o el administrador, con motivo); cada resultado queda guardado y manda
+el **peor** de la muestra. Un retenido lo decide gerencia o el administrador, con motivo: liberar (si la acción del
+destino es «rechazar» u «otro destino», no se libera; con «retener» u «otro precio», solo el administrador), cambiar de
+destino, tomar otra muestra o rechazar. Un microlote retenido, rechazado o con resultados no se anula. Para volver atrás:
+`supabase/revertir/20271202000100_acopio_calidad_microlote.sql` (se niega si ya hay análisis, microlotes o resultados, y
+avisa cuántos destinos quita).
+
 ## Paso 11. Configurar la recepción: productos, rubros y calibres
 
 Con el PR #366, cada materia prima define qué se mide al recibirla.

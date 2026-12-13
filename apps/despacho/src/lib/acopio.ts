@@ -164,7 +164,7 @@ export const SACOS_MAX_BOLETA = 100000;
  * n × 10^decimales, corriendo la coma sobre el texto decimal del número y no sobre su binario: 1,45 × 10 da 14,5
  * exacto (en binario daría 14,4999…). Solo para pesos positivos.
  */
-function correr(n: number, decimales: number): number {
+export function correr(n: number, decimales: number): number {
   const t = String(n);
   return t.includes('e') ? n * 10 ** decimales : Number(`${t}e${decimales}`);
 }
