@@ -10052,3 +10052,55 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .t4-indicadores { grid-template-columns: 1fr 1fr; }
   .t4-atender { grid-column: 1 / -1; }
 }
+
+/* ===== Turnos v4 · ficha del turno (diseño Subframe «Turnos v4 - ficha del turno (resumen primero)») ===== */
+.t4-ficha.con-barra { padding-bottom: 96px; }
+.t4-cifras { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.t4-indicador .rojo-suave { color: #b42318; }
+.t4-indicador > span.rojo { color: #b42318; font-weight: 600; }
+.t4-aviso-info { padding: 12px 16px; border-radius: 10px; background: #eef8f1; border: 1px solid #bfe3cb; font-size: 14px; color: var(--tinta); }
+.t4-aviso-info a { font-weight: 700; color: #00632a; }
+.t4-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--borde); }
+.t4-tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0 10px; border-bottom: 2px solid transparent; color: var(--gris); text-decoration: none; font-size: 14.5px; }
+.t4-tabs a > span { font-size: 12px; }
+.t4-tabs a[aria-current="page"] { border-bottom-color: var(--verde); color: #00632a; font-weight: 700; }
+.t4-pestana { display: flex; flex-direction: column; gap: 16px; }
+.t4-pestana-oculta { display: none; }
+@media print { .t4-pestana-oculta { display: flex; } .t4-barra-aprobar { display: none; } }
+.t4-dos { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.t4-col, .t4-lado { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.t4-ver-mas { display: inline-block; margin-top: 10px; font-size: 13px; font-weight: 700; color: #00632a; text-decoration: none; }
+.t4-firmas { display: grid; gap: 8px; margin: 0; }
+.t4-firmas > div { display: grid; grid-template-columns: 120px 1fr; gap: 8px; font-size: 14px; }
+.t4-firmas dt { color: var(--gris); font-size: 12.5px; }
+.t4-firmas dd { margin: 0; color: var(--tinta); }
+.t4-entro-salio { padding: 0; overflow: hidden; }
+.t4-es-cabeza { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--borde); }
+.t4-es-cabeza h2 { margin: 0; }
+.t4-es-cabeza small { color: var(--gris); }
+.t4-es-grupo { display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; background: #f8f9f8; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #5a4632; font-variant-numeric: tabular-nums; }
+.t4-es-grupo.verde { color: #00632a; }
+.t4-es-grupo.rojo { color: #b42318; }
+.t4-es-grupo.oro { color: #8a5a00; }
+.t4-es-fila { display: grid; grid-template-columns: 140px 1fr auto; gap: 12px; padding: 8px 16px; border-bottom: 1px solid #f0eee9; font-size: 14px; font-variant-numeric: tabular-nums; }
+.t4-es-fila > span:nth-child(2) { color: var(--gris); }
+.t4-es-fila > span:last-child { text-align: right; }
+.t4-es-vacio { grid-template-columns: 1fr; color: var(--gris); font-style: italic; }
+.t4-es-total { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; background: #eef8f1; font-weight: 700; font-size: 14px; }
+.t4-corregir { display: flex; flex-direction: column; gap: 8px; }
+.t4-corregir .t4-cancelar { font-size: 13px; color: var(--gris); }
+.t4-barra-aprobar { position: sticky; bottom: 16px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 12px 20px; background: #fff; border: 1px solid #bfe3cb; border-radius: 12px; box-shadow: 0 8px 24px rgba(43, 29, 16, .16); }
+.t4-barra-aprobar.fuera { border-color: #f0d98a; }
+.t4-barra-texto { display: flex; flex-direction: column; gap: 2px; flex: 1 1 320px; }
+.t4-barra-texto span { font-size: 13px; color: var(--gris); }
+.t4-barra-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.t4-barra-form label { display: flex; }
+.t4-barra-form input { width: 340px; max-width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--borde-control); border-radius: 8px; font: inherit; }
+@media (max-width: 1100px) {
+  .t4-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .t4-dos { grid-template-columns: 1fr; }
+  .t4-tabs { overflow-x: auto; gap: 18px; }
+  .t4-tabs a { white-space: nowrap; }
+  .t4-es-fila { grid-template-columns: 1fr auto; }
+  .t4-es-fila > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+}
