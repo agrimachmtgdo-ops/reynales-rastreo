@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import FormularioCotizacion from '@/componentes/FormularioCotizacion';
 import { opcionesCotizacion } from '@/lib/cotizacionesServidor';
+import { cargarLibres } from '@/lib/libresServidor';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { codigoCotizacion, COLUMNAS_LINEAS, normalizarLineas, type Cotizacion } from '@/lib/cotizaciones';
 
@@ -10,10 +11,11 @@ export const dynamic = 'force-dynamic';
 export default async function PaginaEditarCotizacion({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await crearClienteServidor();
-  const [{ data }, { data: filas }, o] = await Promise.all([
+  const [{ data }, { data: filas }, o, libres] = await Promise.all([
     supabase.from('cotizaciones').select('*').eq('id', id).maybeSingle(),
     supabase.from('cotizacion_lineas').select(COLUMNAS_LINEAS).eq('cotizacion_id', id),
     opcionesCotizacion(),
+    cargarLibres(supabase),
   ]);
   const c = data as Cotizacion | null;
   if (!c) notFound();
@@ -48,7 +50,7 @@ export default async function PaginaEditarCotizacion({ params }: { params: Promi
           <p className="ayuda">{codigo ? `Al emitirla conserva el número ${codigo} y reemplaza a la versión ${c.version - 1}.` : `Al emitirla recibe el número ${o.siguienteNumero}.`}</p>
         </div>
       </div>
-      <FormularioCotizacion id={id} {...o} clientes={clientes} numeroAnterior={codigo}
+      <FormularioCotizacion id={id} {...o} clientes={clientes} numeroAnterior={codigo} libres={libres}
         inicial={{ ...c,
           anticipo_pct: c.anticipo_pct != null ? Number(c.anticipo_pct) : null, recargo_pct_semana: c.recargo_pct_semana != null ? Number(c.recargo_pct_semana) : null,
           recargo_tope_pct: c.recargo_tope_pct != null ? Number(c.recargo_tope_pct) : null }}

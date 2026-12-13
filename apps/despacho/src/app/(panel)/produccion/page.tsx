@@ -6,6 +6,8 @@ import { consultarPermisos } from '@/lib/permisosServidor';
 import { cargarPlan } from '@/lib/planServidor';
 import { toneladas } from '@/lib/lotesProducidos';
 import { celdaT, claseStock, fechaCorta, nombreDia, sumarDias, type PlanProducto } from '@/lib/planProduccion';
+import { armarLibres, cargarCapacidadLineas } from '@/lib/libresServidor';
+import { textoCapacidad, textoEntrega, type CapacidadLinea, type LibresProducto } from '@/lib/libres';
 import { marcarParada, quitarParada } from './acciones';
 
 export const dynamic = 'force-dynamic';
@@ -19,8 +21,12 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
   const { vista } = await searchParams;
   const semanal = vista === 'semanas';
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, datos] = await Promise.all([consultarPermisos(supabase), cargarPlan(supabase)]);
+  const [{ data: permisos }, datos, lineas] = await Promise.all([consultarPermisos(supabase), cargarPlan(supabase), cargarCapacidadLineas(supabase)]);
   const { hoy, planes, paradas, sinPlanificar, error } = datos;
+  // Etapa 3: toneladas libres a 30 días y capacidad de cada línea del producto (las presentaciones suman a su base).
+  const libres = armarLibres(datos, lineas);
+  const baseDe = new Map(datos.productos.map((p) => [p.id, p.base]));
+  const lineasDe = (id: string) => lineas.filter((l) => l.producto_id && (baseDe.get(l.producto_id) ?? l.producto_id) === id);
   const diaHoy = DIAS_LARGOS[new Date(`${hoy}T12:00:00Z`).getUTCDay()];
   const urgentes = planes.filter((p) => p.quiebre && p.quiebre.fecha <= sumarDias(hoy, 7));
   const hoyProducir = planes.filter((p) => (p.dias[0]?.producirKg ?? 0) > 0);
@@ -70,7 +76,7 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
         </div>
       ) : (
         <div className="resumen-plan">
-          {planes.map((p) => <TarjetaResumen key={p.producto.producto_id} plan={p} />)}
+          {planes.map((p) => <TarjetaResumen key={p.producto.producto_id} plan={p} libres={libres[p.producto.producto_id]} lineas={lineasDe(p.producto.producto_id)} />)}
         </div>
       )}
 
@@ -131,7 +137,7 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
   );
 }
 
-function TarjetaResumen({ plan: p }: { plan: PlanProducto }) {
+function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libres?: LibresProducto; lineas: CapacidadLinea[] }) {
   const estado = p.quiebre ? 'rojo' : p.producirKg > 0 ? 'dorado' : 'verde';
   return (
     <div className={`tarjeta-plan borde-${estado}`}>
@@ -153,6 +159,24 @@ function TarjetaResumen({ plan: p }: { plan: PlanProducto }) {
           <small>{p.producto.capacidadKg ? `a ${t(p.producto.capacidadKg)}/día` : 'Sin capacidad cargada'}</small>
         </div>
       </div>
+      {libres && (
+        <div className="libres-plan">
+          <div className="cifra-libres-plan">
+            <span>Libres 30 d</span>
+            <strong>{libres.libresKg == null ? '—' : t(libres.libresKg)}</strong>
+            {libres.sinMedir && <span className="etiqueta-sin-medir">capacidad sin medir</span>}
+          </div>
+          <div className="detalle-libres-plan">
+            <small>
+              {libres.libresKg == null ? 'Sin capacidad cargada en Catálogos → Productos' : `Ya descuenta ${t(p.producto.seguridadKg)} de seguridad · ${textoEntrega(libres, 0)}`}
+              {libres.faltaDesde ? ` · aun a capacidad falta desde el ${fechaCorta(libres.faltaDesde)}` : ''}
+            </small>
+            {lineas.map((l) => (
+              <small key={l.linea_id}>{lineas.length > 1 ? `${l.linea}: ` : ''}{textoCapacidad(l)}{lineas.length > 1 && !l.medida ? ' · sin medir' : ''}</small>
+            ))}
+          </div>
+        </div>
+      )}
       {p.tardeKg > 0 && <p className="tarde-plan">Aun produciendo hoy no se llega a tiempo: faltan hasta {t(p.tardeKg)} algunos días. Revise el Programa con comercial.</p>}
     </div>
   );

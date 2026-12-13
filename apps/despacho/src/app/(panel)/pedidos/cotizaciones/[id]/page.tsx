@@ -11,6 +11,8 @@ import FotoContratoPapel, { type FotoRecibida } from '@/componentes/FotoContrato
 import GuardarCopiaContrato from '@/componentes/GuardarCopiaContrato';
 import { Req } from '@/componentes/Obligatorio';
 import { crearClienteServidor } from '@/lib/supabase/server';
+import { cargarLibres } from '@/lib/libresServidor';
+import { pideMasDeLoLibre, textoLibres } from '@/lib/libres';
 import { tipoCambioParaEmitir } from '@/lib/cotizacionesServidor';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { nombreUbicacion, nombresComerciales } from '@/lib/pedidosServidor';
@@ -81,13 +83,14 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const nombreEmpresa = (await empresaPublica()).nombre_corto;
   const supabase = await crearClienteServidor();
-  const [{ data }, lineasCargadas, { data: docs }, { data: permisos }, comerciales] = await Promise.all([
+  const [{ data }, lineasCargadas, { data: docs }, { data: permisos }, comerciales, libres] = await Promise.all([
     supabase.from('cotizaciones').select('*, cliente:clientes(*), producto:productos(nombre, partida_arancelaria), lugar:ubicaciones!cotizaciones_lugar_id_fkey(nombre, pais)').eq('id', id).maybeSingle(),
     cargarLineasCotizacion(supabase, id),
     supabase.from('documentos_comerciales').select('id, tipo, descripcion, sha256, bytes, mime, subido_en, subido_por, anulado_en, motivo_anulacion')
       .eq('cotizacion_id', id).order('subido_en', { ascending: false }),
     consultarPermisos(supabase),
     nombresComerciales(),
+    cargarLibres(supabase),
   ]);
   const c = data as (Cotizacion & { cliente: { razon_social: string; direccion?: string | null; ciudad?: string | null } | null; producto: { nombre: string; partida_arancelaria: string | null } | null; lugar: { nombre: string } | null }) | null;
   if (!c) notFound();
@@ -158,6 +161,14 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const ton = lineas.reduce((s, l) => s + l.toneladas, 0);
   const total = lineas.reduce((s, l) => s + l.subtotal, 0);
   const bajo = lineas.filter((l) => l.bajoPiso);
+  // Etapa 3 · Toneladas libres a 30 días por producto (solo mientras la línea no generó su pedido: después ya
+  // cuenta en el Programa). Lo que pide la cotización se suma por producto base. Solo avisa.
+  const pideKgBase = new Map<string, number>();
+  const muestraLibres = ['borrador', 'pendiente_aprobacion', 'enviada', 'aprobada'].includes(e);
+  for (const l of lineas) {
+    const lib = libres[l.producto_id];
+    if (lib && !l.pedido_id) pideKgBase.set(lib.producto_id, (pideKgBase.get(lib.producto_id) ?? 0) + l.toneladas * 1000);
+  }
   const bajoPiso = bajo.length > 0;
   const textoBajo = bajo.map((l) => `${varios ? `${l.nombre}: ` : ''}${l.revision.texto ?? ''}`).join(' · ');
   // En Bs sin tipo de cambio no se compara con el piso: no se deja emitir (la base de datos lo exige igual).
@@ -264,7 +275,7 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
   const yoFirmante = ((firmantes ?? []) as FirmanteActual[]).find((f) => f.usuario_id === usuarioActual?.user?.id && f.activo) ?? null;
   const firmaReynalesPendiente = contrato?.estado === 'generado';
   // D · Avisos de datos incompletos (antes de enviar)
-  const avisos = ['borrador', 'pendiente_aprobacion', 'enviada'].includes(e)
+  const avisos = ['borrador', 'pendiente_aprobacion', 'enviada', 'aprobada'].includes(e)
     ? avisosCotizacion({ ...c, direccionCliente: c.cliente ? direccionConCiudad(c.cliente.direccion, c.cliente.ciudad) : null }, lineas.map((l) => ({ producto_id: l.producto_id, nombre: l.nombre, tolerancia_pct: l.tolerancia_pct, tieneFicha: !!l.ficha })))
     : [];
   // Corrección 3: lugar distinto al que pidió el cliente, sin decidir → «por revisar» (no bloquea).
@@ -374,7 +385,18 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
                   {lineas.map((l) => (
                     <tr key={l.id} className={l.bajoPiso ? 'bajo-piso' : undefined}>
                       <td><strong>{l.nombre}</strong>
-                        <small>{[l.presentacion ?? l.producto?.presentacion, l.producto?.partida_arancelaria && `NANDINA ${l.producto.partida_arancelaria}`, l.ficha ? `Ficha ${l.ficha.codigo} v${l.ficha.version}` : 'Sin ficha técnica'].filter(Boolean).join(' · ')}</small></td>
+                        <small>{[l.presentacion ?? l.producto?.presentacion, l.producto?.partida_arancelaria && `NANDINA ${l.producto.partida_arancelaria}`, l.ficha ? `Ficha ${l.ficha.codigo} v${l.ficha.version}` : 'Sin ficha técnica'].filter(Boolean).join(' · ')}</small>
+                        {(() => {
+                          const lib = libres[l.producto_id];
+                          if (!lib || l.pedido_id || !muestraLibres) return null;
+                          const pideKg = pideKgBase.get(lib.producto_id) ?? 0;
+                          return (
+                            <>
+                              <span className="libres-cot">{textoLibres(lib, pideKg)}{lib.sinMedir && <span className="etiqueta-sin-medir">capacidad sin medir</span>}</span>
+                              {pideMasDeLoLibre(lib, pideKg) && <p className="aviso-libres" role="status">Pide más de lo libre a 30 días; la gerencia decide.</p>}
+                            </>
+                          );
+                        })()}</td>
                       <td className="numero">{formatoToneladas(l.toneladas)}</td>
                       <td className="numero">{l.tolerancia_pct != null && l.tolerancia_pct > 0 ? `± ${l.tolerancia_pct.toLocaleString('es-BO')} %` : 'Exacta'}</td>
                       <td className="numero">{dinero(l.precio_base, c.moneda, 2)}</td>

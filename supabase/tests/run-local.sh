@@ -41,6 +41,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271210000100_datos_costo.sql ]] && continue
   # Permiso de costo de planta: redefine funciones de la Etapa 2; va al final, después de ella.
   [[ "$f" == *20271215000100_permiso_costo_planta.sql ]] && continue
+  # Etapa 3 · Capacidad medida por línea: lee turnos y líneas de planta; va al final, con su prueba.
+  [[ "$f" == *20271220000100_capacidad_medida.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2351,6 +2353,14 @@ echo "→ ida y vuelta de la reversión del permiso de costo de planta"
 "${PSQL[@]}" -d "$DB" -f revertir/20271215000100_permiso_costo_planta.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.puede_ver_costo_planta()') is null and position('puede_ver_costos()' in pg_get_functiondef('public.turno_datos_costo(uuid)'::regprocedure)) > 0 and position('puede_ver_costos()' in pg_get_functiondef('public.lote_datos_costo(uuid)'::regprocedure)) > 0 and has_function_privilege('authenticated', 'public.turno_datos_costo(uuid)', 'execute') and not has_function_privilege('anon', 'public.lote_datos_costo(uuid)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión del permiso de costo de planta no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271215000100_permiso_costo_planta.sql
+# Etapa 3 · Capacidad medida por línea (toneladas libres a 30 días). Aplicar, probar (460), revertir y reaplicar.
+echo "→ Etapa 3: capacidad medida por línea"
+"${PSQL[@]}" -d "$DB" -f migrations/20271220000100_capacidad_medida.sql
+"${PSQL[@]}" -d "$DB" -f tests/460_capacidad_medida.sql
+echo "→ ida y vuelta de la reversión de la capacidad medida"
+"${PSQL[@]}" -d "$DB" -f revertir/20271220000100_capacidad_medida.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.capacidad_medida_lineas()') is null" | grep -qx t || { echo "FALLÓ: la reversión de la capacidad medida no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271220000100_capacidad_medida.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
