@@ -210,6 +210,10 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
                   <textarea name="motivo_tardio" required minLength={5} maxLength={250} rows={2} placeholder="Ej. El turno noche no se abrió a tiempo" />
                 </fieldset>
               )}
+              {/* Etapa 2: sin medidor la energía no se anota; avisa sin bloquear el turno. */}
+              {!equipos.some((e) => e.linea_id === elegida.id) && (
+                <p role="status" className="mensaje-aviso">Esta línea no tiene medidor cargado: regístrelo en Catálogos → Planta para anotar la energía.</p>
+              )}
               {equipos.some((e) => e.linea_id === elegida.id) && (
                 <fieldset className="tn-lecturas">
                   <legend>Lectura inicial de energía <Req /></legend>

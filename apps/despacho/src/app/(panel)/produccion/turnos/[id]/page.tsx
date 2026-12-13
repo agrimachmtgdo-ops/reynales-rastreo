@@ -18,8 +18,13 @@ import type { Balance } from '@/lib/balance';
 import TarjetaBalance from '../TarjetaBalance';
 import TarjetaOee from '../TarjetaOee';
 import type { Oee } from '@/lib/oee';
+import DatosCostoBloque from '@/componentes/DatosCosto';
+import type { DatosCosto } from '@/lib/datosCosto';
 
 export const dynamic = 'force-dynamic';
+
+/** Etapa 2: rendimiento del turno (rendimiento_turno en la base). */
+interface Rendimiento { rendimiento_pct: number | null; con_rango: boolean; min_pct: number | null; max_pct: number | null; pide_motivo: boolean; sin_merma: boolean; aviso: string | null }
 
 interface Historial { id: string; accion: string; motivo: string | null; diferencia_pct: number | null; creado_en: string; usuario: { nombre: string } | null }
 const ACCION_HISTORIAL: Record<string, string> = {
@@ -31,7 +36,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await crearClienteServidor();
-  const [{ data: permisos }, { data }, { data: lect }, { data: ev }, { data: bal }, { data: conf }, his, { data: registro }] = await Promise.all([
+  const [{ data: permisos }, { data }, { data: lect }, { data: ev }, { data: bal }, { data: conf }, his, { data: registro }, { data: rend }] = await Promise.all([
     consultarPermisos(supabase),
     supabase.from('turnos_planta').select(SELECT_TURNO).eq('id', id).maybeSingle(),
     supabase.from('lecturas_energia_turno').select('equipo_id, lectura, momento, equipo:equipos_planta(nombre)').eq('turno_id', id),
@@ -42,7 +47,12 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     supabase.from('turnos_historial').select('id, accion, motivo, diferencia_pct, creado_en, usuario:usuarios(nombre)').eq('turno_id', id).order('creado_en'),
     // Turnos E0: ¿el usuario registró este turno? Producción no lo aprueba; el administrador sí, con motivo.
     supabase.rpc('registro_turno', { p_turno: id }),
+    // Etapa 2: rendimiento = envasado ÷ consumo; con rango en la línea, fuera de él o sin mermas pide motivo.
+    supabase.rpc('rendimiento_turno', { p_turno: id }),
   ]);
+  const rendimiento = rend as Rendimiento | null;
+  // Etapa 2: datos para el costo, solo para quien ve costos (la base lo exige).
+  const costo = permisos.veCostos ? (await supabase.rpc('turno_datos_costo', { p_turno: id })).data as DatosCosto | null : null;
   const limites = limitesTurno(conf as { clave: string; valor: unknown }[] | null);
   const historial = (his.error ? [] : his.data ?? []) as unknown as Historial[];
   // Si no es administrador, producción o gerencia, la base no devuelve el balance (T1a): no se muestra.
@@ -72,7 +82,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const { data: lineaDia } = await supabase.from('lineas_planta').select('registro_consumo, cierre_dia_desde').eq('id', t.linea_id).maybeSingle();
   const porDia = cierraPorDia(lineaDia as LineaCierre | null, t.fecha);
   const hrefDia = `/produccion/turnos/cierre?linea=${t.linea_id}&fecha=${t.fecha}`;
-  const pideMotivo = dif.fuera || propio;
+  const rendRevisar = t.estado !== 'abierto' && !!rendimiento?.pide_motivo;
+  const pideMotivo = dif.fuera || propio || rendRevisar;
   const admite = turnoAdmiteEventos(t);
   // Hasta cuándo la tableta puede corregir un turno cerrado (para confirmar la aprobación).
   const limite = limiteRegistros(t);
@@ -117,16 +128,18 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       )}
       {t.estado === 'cerrado' && !correccion && !porDia && permisos.apruebaTurnos && (!propio || permisos.reabreTurnos) && (
         <details className={`agregar panel-nuevo tr-aprobar t3-aprobar${pideMotivo ? ' fuera' : ''} no-imprimir`} id="aprobar" open={pideMotivo}>
-          <summary><span className="si-cerrado">Aprobar turno</span><span className="si-abierto"><strong>{dif.fuera ? 'Aprobar fuera de la tolerancia' : propio ? 'Aprobar un turno que usted registró' : '¿Aprobar el turno?'}</strong>
+          <summary><span className="si-cerrado">Aprobar turno</span><span className="si-abierto"><strong>{dif.fuera ? 'Aprobar fuera de la tolerancia' : rendRevisar ? 'Aprobar con el rendimiento por revisar' : propio ? 'Aprobar un turno que usted registró' : '¿Aprobar el turno?'}</strong>
             <span>{dif.fuera
               ? `La diferencia (${dif.diferenciaPct == null ? 'sin materia prima registrada' : pctSigno(dif.diferenciaPct)}) está fuera de la tolerancia de ±${limites.toleranciaPct.toLocaleString('es-BO')} %. Revise lo registrado y, para aprobar, escriba el motivo: quedará con su nombre.`
+              : rendRevisar
+                ? `${rendimiento?.aviso}. Para aprobar, escriba el motivo: quedará con su nombre.`
               : propio
                 ? 'Usted abrió este turno o anotó registros en él. Como administrador puede aprobarlo: escriba el motivo, quedará en el historial como «Aprobación propia».'
                 : corrigeHasta != null && corrigeHasta > Date.now()
                   ? `La línea puede corregir este turno hasta las ${horaBolivia(new Date(corrigeHasta).toISOString())}. Si aprueba ahora, ya no podrá corregirse.`
                   : 'La línea ya no puede corregir este turno. Después de aprobar, solo el administrador puede corregirlo, con motivo.'}</span></span></summary>
           <FormularioAccion accion={aprobarTurno.bind(null, t.id)} boton={pideMotivo ? 'Aprobar con motivo' : 'Sí, aprobar'} cancelar>
-            {pideMotivo ? <label>Motivo <Req /><textarea name="motivo" required minLength={5} rows={3} maxLength={300} placeholder={propio && !dif.fuera ? 'Ej. Jefe de turno ausente: registré el turno con sus datos' : 'Ej. Merma de limpieza de silo registrada en el turno siguiente'} /></label> : null}
+            {pideMotivo ? <label>Motivo <Req /><textarea name="motivo" required minLength={5} rows={3} maxLength={300} placeholder={rendRevisar && !dif.fuera ? 'Ej. Consumo confirmado con el parte escrito; merma registrada en el turno siguiente' : propio && !dif.fuera ? 'Ej. Jefe de turno ausente: registré el turno con sus datos' : 'Ej. Merma de limpieza de silo registrada en el turno siguiente'} /></label> : null}
           </FormularioAccion>
         </details>
       )}
@@ -158,12 +171,21 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         </div>
       )}
 
+      {rendRevisar && (
+        <div role="alert" className="mensaje-aviso">Rendimiento de {rendimiento?.rendimiento_pct == null ? '—' : `${Number(rendimiento.rendimiento_pct).toLocaleString('es-BO')} %`}: revise consumo y mermas antes de aprobar{rendimiento?.sin_merma ? ' (el turno no tiene mermas registradas)' : ''}.</div>
+      )}
+
       <div className="rp-cifras t3-cifras-ficha">
         <div><small>Diferencia</small>
           <strong className={t.estado === 'abierto' ? undefined : dif.fuera ? 'rojo' : undefined}>{t.estado === 'abierto' ? 'Al cerrar' : dif.diferenciaPct == null ? 'Sin datos' : pctSigno(dif.diferenciaPct)}</strong>
           <span>{t.estado === 'abierto' ? 'Se calcula al cerrar el turno' : `${kgTexto(dif.diferenciaKg)} · tolerancia ±${limites.toleranciaPct.toLocaleString('es-BO')} %`}</span></div>
         <div><small>Entró</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong><span>Soya {kgTexto(r.soyaKg + r.subproductoKg)} · aditivos {kgTexto(r.aditivosKg)}</span></div>
         <div><small>Envasado</small><strong>{kgTexto(r.envasadoKg)}</strong><span>{[unidadesTexto(r), r.transferidoKg ? `subproducto a silo ${kgTexto(r.transferidoKg)}` : ''].filter(Boolean).join(' · ') || 'Sin envasado'}</span></div>
+        {rendimiento?.con_rango && (
+          <div><small>Rendimiento</small>
+            <strong className={rendRevisar ? 'rojo' : undefined}>{t.estado === 'abierto' ? 'Al cerrar' : rendimiento.rendimiento_pct == null ? 'Sin datos' : `${Number(rendimiento.rendimiento_pct).toLocaleString('es-BO')} %`}</strong>
+            <span>Envasado ÷ consumo · rango {rendimiento.min_pct ?? 0} a {rendimiento.max_pct ?? 100} %</span></div>
+        )}
         <div><small>Merma (pérdida)</small><strong className={mermaAlta ? 'rojo' : undefined}>{kgTexto(r.descarteKg)}{merma != null ? ` · ${merma.toLocaleString('es-BO')} %` : ''}</strong>
           <span>{mermaAlta ? `Más de ${limites.mermaAlertaPct.toLocaleString('es-BO')} %: revisar · ` : ''}Descarte, en % de lo que entró</span></div>
         <div><small>HIS-EXT (aprovechado)</small><strong>{kgTexto(r.hisExtKg)}{hisExt != null ? ` · ${hisExt.toLocaleString('es-BO')} %` : ''}</strong>
@@ -217,6 +239,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
               </table></div>
             )}
           </div>
+          {costo && <DatosCostoBloque d={costo} hrefCsv={`/produccion/turnos/${t.id}/costo`} />}
         </div>
         <aside className="rp-lateral">
           {puedeCorregir && t.estado !== 'abierto' && !correccion && (

@@ -11,6 +11,8 @@ import {
   TIPOS_MOVIMIENTO, type LoteProducido,
 } from '@/lib/lotesProducidos';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import DatosCostoBloque from '@/componentes/DatosCosto';
+import type { DatosCosto } from '@/lib/datosCosto';
 import { Req } from '@/componentes/Obligatorio';
 import CalidadLote, { ResumenCalidad } from '@/componentes/CalidadLote';
 import { cargarCalidad } from '@/lib/calidadServidor';
@@ -54,6 +56,8 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
     supabase.from('lotes_producidos').select('nave').not('nave', 'is', null).order('creado_en', { ascending: false }).limit(60),
   ]);
   if (!lote) notFound();
+  // Etapa 2: datos para el costo (solo quien ve costos; la base lo exige). Solo si el lote salió de turnos de planta.
+  const costo = permisos.veCostos ? (await supabase.rpc('lote_datos_costo', { p_lote: id })).data as DatosCosto | null : null;
   // La materia prima se ve en su recepción; los aditivos sí usan esta ficha para su análisis y liberación.
   if ((lote as { clase?: string }).clase === 'materia_prima') {
     const { data: rec } = await supabase.from('recepciones_planta').select('id').eq('lote_id', id).maybeSingle();
@@ -274,6 +278,10 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
           </div>
         </section>
       </CalidadLote>
+      {costo && costo.turnos.length > 0 && (
+        <DatosCostoBloque d={costo} hrefCsv={`/lotes/${id}/costo`}
+          nota={`Suma de ${costo.turnos.length === 1 ? 'el turno que produjo' : `los ${costo.turnos.length} turnos que produjeron`} el lote. Si esos turnos envasaron otros lotes, sus cifras van completas; la harina liberada y las bolsas son solo de este lote.`} />
+      )}
     </section>
   );
 }

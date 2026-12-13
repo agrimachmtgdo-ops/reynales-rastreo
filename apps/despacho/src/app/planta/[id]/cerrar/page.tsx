@@ -63,6 +63,8 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
                 <span>{r.paradas} parada{r.paradas === 1 ? '' : 's'}</span></div>
             </div>
             <p className="ayuda">Producción revisa el balance (con materia seca y semáforo) en Producción → Turnos después del cierre.</p>
+            {/* Etapa 2: sin medidor la energía no se anota; avisa sin bloquear el cierre. */}
+            {equipos.length === 0 && <p role="status" className="mensaje-aviso">Esta línea no tiene medidor cargado: regístrelo en Catálogos → Planta para anotar la energía.</p>}
             {equipos.length > 0 && (<>
               <h2>Lectura final de energía <Req /></h2>
               <div className="pl-lecturas-cierre">

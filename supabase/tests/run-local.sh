@@ -37,6 +37,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271013000100_mercado_contexto_conversacion.sql ]] && continue
   # Correcciones del panel Mercado: van después de la 20271013000100, con su prueba.
   [[ "$f" == *20271207000100_mercado_correcciones.sql ]] && continue
+  # Etapa 2 · Datos para el costo: redefine aprobar_turno; va al final, después de E0 y E1.
+  [[ "$f" == *20271210000100_datos_costo.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2291,6 +2293,15 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20271208000100_cierre_dia_soya.sql 2>/dev/n
 "${PSQL[@]}" -d "$DB" -f revertir/20271208000100_cierre_dia_soya.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cierres_dia_planta') is null and to_regprocedure('public.linea_cierre_dia(uuid,date)') is null and to_regprocedure('public.registrar_cierre_dia(uuid,date,uuid,jsonb,uuid,text,text,uuid)') is null and not exists (select 1 from information_schema.columns where (table_name = 'lineas_planta' and column_name in ('registro_consumo', 'cierre_dia_desde')) or (table_name = 'eventos_turno' and column_name = 'cierre_dia_id')) and position('Aprobación propia' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) > 0 and position('Cierre del día' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión del cierre del día no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271208000100_cierre_dia_soya.sql
+# Etapa 2 · Datos para el costo: control de rendimiento al aprobar y resumen por turno y lote. Va después de E0 y
+# E1, que también redefinen aprobar_turno. Aplicar, probar, revertir (ida y vuelta) y reaplicar.
+echo "→ Etapa 2: datos para el costo (rendimiento al aprobar, turno_datos_costo, lote_datos_costo)"
+"${PSQL[@]}" -d "$DB" -f migrations/20271210000100_datos_costo.sql
+"${PSQL[@]}" -d "$DB" -f tests/446_datos_costo.sql
+echo "→ ida y vuelta de la reversión de los datos para el costo"
+"${PSQL[@]}" -d "$DB" -f revertir/20271210000100_datos_costo.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turno_datos_costo(uuid)') is null and to_regprocedure('public.lote_datos_costo(uuid)') is null and to_regprocedure('public.datos_costo_turnos(uuid[])') is null and to_regprocedure('public.rendimiento_turno(uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'lineas_planta' and column_name in ('rendimiento_min_pct', 'rendimiento_max_pct')) and position('rendimiento' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) = 0 and position('Cierre del día' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) > 0 and position('rendimiento' in pg_get_functiondef('public.aprobar_parte_diario(date,text[],jsonb)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.aprobar_turno(uuid,text)', 'execute') and not has_function_privilege('anon', 'public.aprobar_parte_diario(date,text[],jsonb)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de los datos para el costo no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271210000100_datos_costo.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
