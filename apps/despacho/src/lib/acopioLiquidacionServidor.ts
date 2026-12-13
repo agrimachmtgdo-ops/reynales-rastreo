@@ -5,6 +5,7 @@ import type {
   BoletaLiquidar, CalibreLiquidacion, CalidadMicrolote, Descuento, DescuentoLinea, DescuentoPactado, FormaDescuento, LineaLiquidacion,
   MetodoReclasificacion, Moneda, PrecioCompra, PrecioPactado, ReglasLiquidacion,
 } from '@/lib/acopioLiquidacion';
+import type { OrigenPlazo } from '@/lib/acopioPagos';
 
 /**
  * Fase 1 · C · Lecturas de los precios de compra, las reglas y las liquidaciones del acopio. Las tablas solo muestran
@@ -145,6 +146,8 @@ export type LiquidacionDetalle = {
   lineas: (LineaLiquidacion & { orden: number; activa: boolean })[];
   boletas: { id: string; numero: number; fecha: string; neto_kg: number }[];
   eventos: { id: number; evento: string; estado: string; motivo: string | null; usuario: string; en: string; detalle: Record<string, unknown> }[];
+  /** Plazo de pago de la liquidación (20271211000100; undefined si la base todavía no lo tiene). dias null = sin plazo. */
+  plazo?: { dias: number | null; origen: OrigenPlazo; motivo: string | null };
 };
 
 /** Una liquidación con sus líneas (el cálculo guardado), sus boletas y su historia. null si no existe o no se ve. */
@@ -161,12 +164,15 @@ export async function leerLiquidacion(supabase: Cliente, id: string): Promise<Li
     preparado_por: string | null; calculado_por: string | null; enviado_por: string | null; aprobado_por: string | null; anulada_por: string | null;
     productor: LiquidacionDetalle['productor'];
   };
-  const [{ data: lineas }, { data: eventos }, { data: alertas }] = await Promise.all([
+  const [{ data: lineas }, { data: eventos }, { data: alertas }, { data: plazo, error: errorPlazo }] = await Promise.all([
     supabase.from('lineas_liquidacion_acopio').select('orden, activa, calculo').eq('liquidacion_id', id).order('orden'),
     supabase.from('liquidaciones_acopio_eventos').select('id, evento, estado, motivo, detalle, usuario, en').eq('liquidacion_id', id).order('id'),
     supabase.from('liquidaciones_acopio_alertas').select('id, texto, estado_liquidacion, en, resuelta_en, resuelta_por, resuelta_motivo')
       .eq('liquidacion_id', id).order('id'),
+    // Aparte: sin la migración del plazo pactado, la liquidación se sigue viendo (sin plazo).
+    supabase.from('liquidaciones_acopio').select('pago_plazo_dias, pago_plazo_origen, pago_plazo_motivo').eq('id', id).maybeSingle(),
   ]);
+  const pl = plazo as { pago_plazo_dias: number | null; pago_plazo_origen: OrigenPlazo; pago_plazo_motivo: string | null } | null;
   const evs = (eventos ?? []) as { id: number; evento: string; estado: string; motivo: string | null; detalle: Record<string, unknown>; usuario: string | null; en: string }[];
   const als = (alertas ?? []) as { id: number; texto: string; estado_liquidacion: string; en: string; resuelta_en: string | null; resuelta_por: string | null; resuelta_motivo: string | null }[];
   const nombres = await nombresUsuarios(supabase, [l.preparado_por, l.calculado_por, l.enviado_por, l.aprobado_por, l.anulada_por,
@@ -199,6 +205,7 @@ export async function leerLiquidacion(supabase: Cliente, id: string): Promise<Li
     lineas: filas,
     boletas: ((boletas ?? []) as { id: string; numero: number; fecha: string; neto_kg: number | string }[]).map((b) => ({ ...b, neto_kg: Number(b.neto_kg) })),
     eventos: evs.map((e) => ({ ...e, usuario: nombre(e.usuario) })),
+    plazo: !errorPlazo && pl ? { dias: pl.pago_plazo_dias == null ? null : Number(pl.pago_plazo_dias), origen: pl.pago_plazo_origen, motivo: pl.pago_plazo_motivo } : undefined,
   };
 }
 

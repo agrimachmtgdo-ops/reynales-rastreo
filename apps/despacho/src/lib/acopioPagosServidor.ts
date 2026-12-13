@@ -168,3 +168,26 @@ export async function leerReglasPago(supabase: Cliente): Promise<ReglasPago | un
   const v = data as { pago_plazo_dias: number | null; tc_manual_tolerancia_pct: number | string; pago_fecha_atras_dias: number };
   return { plazo: v.pago_plazo_dias == null ? null : Number(v.pago_plazo_dias), toleranciaPct: Number(v.tc_manual_tolerancia_pct), atrasDias: Number(v.pago_fecha_atras_dias) };
 }
+
+/** Plazo de pago pactado con un productor (20271211000100). */
+export type PlazoPactado = {
+  id: string; proveedor_id: string; productor: string; codigo: string; plazo_dias: number; vigente_desde: string; vigente_hasta: string | null;
+  motivo: string; creadoPor: string; creadoEn: string;
+};
+/** Plazos pactados con productores (con su historia), de los más nuevos a los más viejos. null si la base no los tiene. */
+export async function leerPlazosPactados(supabase: Cliente, limite = 300): Promise<PlazoPactado[] | null> {
+  const { data, error } = await supabase.from('acopio_plazos_pago_pactados')
+    .select('id, proveedor_id, plazo_dias, vigente_desde, vigente_hasta, motivo, creado_por, creado_en, productor:proveedores(nombre, codigo)')
+    .order('vigente_desde', { ascending: false }).limit(limite);
+  if (error) return null;
+  const filas = (data ?? []) as unknown as {
+    id: string; proveedor_id: string; plazo_dias: number; vigente_desde: string; vigente_hasta: string | null; motivo: string;
+    creado_por: string | null; creado_en: string; productor: { nombre: string; codigo: string } | null;
+  }[];
+  const nombres = await nombresUsuarios(supabase, filas.map((p) => p.creado_por));
+  return filas.map((p) => ({
+    id: p.id, proveedor_id: p.proveedor_id, productor: p.productor?.nombre ?? '—', codigo: p.productor?.codigo ?? '', plazo_dias: Number(p.plazo_dias),
+    vigente_desde: p.vigente_desde, vigente_hasta: p.vigente_hasta, motivo: p.motivo,
+    creadoPor: (p.creado_por && nombres.get(p.creado_por)) || '—', creadoEn: p.creado_en,
+  }));
+}

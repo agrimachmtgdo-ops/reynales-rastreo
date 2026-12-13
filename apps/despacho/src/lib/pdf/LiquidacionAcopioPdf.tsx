@@ -6,6 +6,7 @@ import {
   fechaCorta, montoTexto, numeroLiquidacion, precioTexto, RECLASIFICACIONES, textoDescuentoLinea, textoEstadoLiquidacion, type Moneda,
 } from '@/lib/acopioLiquidacion';
 import type { LiquidacionDetalle } from '@/lib/acopioLiquidacionServidor';
+import { textoPlazoPago, venceDesdeAprobacion } from '@/lib/acopioPagos';
 import { marcaPdf } from './marca';
 
 /**
@@ -96,6 +97,9 @@ export async function pdfLiquidacionAcopio(l: LiquidacionDetalle, empresa: Empre
           {dato('Fecha', fechaCorta(l.fecha))}
           {dato('Boletas', l.boletas.map((b) => `${b.numero} (${fechaCorta(b.fecha)})`).join(', '))}
           {dato('Tipo de cambio', tcTexto)}
+          {/* Plazo de pago (al contado o a crédito) y, aprobada, su vencimiento. */}
+          {l.plazo && dato('Pago', `${textoPlazoPago(l.plazo.dias)}${l.aprobado && l.plazo.dias != null
+            ? ` · vence el ${fechaCorta(venceDesdeAprobacion(l.aprobado.en, l.plazo.dias) ?? '')}` : ''}`)}
         </View>
 
         {abiertas.length > 0 && (

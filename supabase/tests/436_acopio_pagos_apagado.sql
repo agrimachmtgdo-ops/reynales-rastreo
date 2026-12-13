@@ -139,6 +139,46 @@ select pg_temp.verificar(public.acopio_texto_comprobante(12) = 'CP-00012' and pu
   and public.acopio_texto_comprobante(123456) = 'CP-123456' and public.acopio_texto_comprobante(12345678) = 'CP-12345678',
   'número de comprobante con 5 cifras como mínimo, sin cortar los más largos (lpad cortaba CP-123456 en CP-12345)');
 
+-- 6 · Plazo de pago pactado y plazo de cada liquidación (20271211000100), con el módulo apagado.
+select pg_temp.verificar((select pago_plazo_dias is null and pago_plazo_origen = 'general' from public.liquidaciones_acopio where id = :'liq'),
+  'la liquidación puesta a mano tomó el plazo general (sin plazo)');
+select pg_temp.como(:'adm');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_plazo_pago_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'plazo_dias', 0, 'vigente_desde', current_date, 'motivo', 'Prueba 436'))$$, :'prov'))
+    like '42501 El acopio no está activo%'
+  and pg_temp.error_de($$select public.cerrar_plazo_pago_pactado_acopio(gen_random_uuid(), current_date, 'Prueba 436')$$) like '42501 El acopio no está activo%'
+  and pg_temp.error_de(format($$select public.cambiar_plazo_pago_liquidacion_acopio(%L, '{"plazo_dias":0,"motivo":"Prueba 436"}')$$, :'liq0')) like '42501 El acopio no está activo%',
+  'cargar y cerrar un plazo pactado y cambiar el plazo de una liquidación se niegan');
+reset role;
+insert into public.acopio_plazos_pago_pactados (proveedor_id, plazo_dias, vigente_desde, motivo)
+values (:'prov', 15, current_date - 10, 'Prueba 436') returning id as pp \gset
+select pg_temp.verificar(pg_temp.error_de(format($$insert into public.acopio_plazos_pago_pactados (proveedor_id, plazo_dias, vigente_desde, vigente_hasta, motivo)
+  values (%L, 0, current_date - 20, current_date - 10, 'Prueba 436')$$, :'prov')) like '23P01 El productor ya tiene un plazo de pago pactado vigente del %'
+  and pg_temp.error_de(format($$insert into public.acopio_plazos_pago_pactados (proveedor_id, plazo_dias, vigente_desde, vigente_hasta, motivo)
+  values (%L, 400, current_date - 30, current_date - 25, 'Prueba 436')$$, :'prov')) like '23514%',
+  'los pactados de un productor no se superponen (ni escribiendo directo) y van de 0 a 365 días');
+insert into public.liquidaciones_acopio (numero, proveedor_id, fecha, estado, moneda, tipo_cambio, tipo_cambio_fuente, tipo_cambio_motivo, total, aprobado_en)
+values (99438, :'prov', current_date, 'aprobada', 'USD', 6.96, 'manual', 'Prueba 436', 5, now()) returning id as liq15 \gset
+select pg_temp.verificar((select pago_plazo_dias = 15 and pago_plazo_origen = 'pactado' and pago_plazo_pactado_id = :'pp' from public.liquidaciones_acopio where id = :'liq15')
+  and (select vence_el = (now() at time zone 'America/La_Paz')::date + 15 and detalle ->> 'plazo_origen' = 'pactado'
+         from public.cuentas_pagar_acopio k join public.acopio_pagos_eventos e on e.cuenta_id = k.id and e.evento = 'cuenta_creada' where k.liquidacion_id = :'liq15'),
+  'una liquidación toma el pactado vigente en su fecha y su cuenta vence a los 15 días de la aprobación');
+select pg_temp.verificar(pg_temp.error_de(format($$update public.liquidaciones_acopio set pago_plazo_dias = 0 where id = %L$$, :'liq15'))
+  like '23514 La liquidación 99438 está aprobada: su plazo de pago ya no cambia.%',
+  'el plazo de una liquidación aprobada no cambia ni escribiendo directo');
+select pg_temp.como(:'adm');
+set role authenticated;
+select pg_temp.verificar((select count(*) from public.acopio_plazos_pago_pactados) = 0, 'el administrador no ve los plazos pactados con el módulo apagado');
+reset role;
+set role anon;
+select pg_temp.verificar(pg_temp.error_de('select count(*) from public.acopio_plazos_pago_pactados') like '42501%'
+  and pg_temp.error_de($$select public.guardar_plazo_pago_pactado_acopio('{}')$$) like '42501%', 'anon no lee ni carga plazos pactados');
+reset role;
+delete from public.acopio_pagos_eventos where cuenta_id = (select id from public.cuentas_pagar_acopio where liquidacion_id = :'liq15');
+delete from public.cuentas_pagar_acopio where liquidacion_id = :'liq15';
+delete from public.liquidaciones_acopio where id = :'liq15';
+delete from public.acopio_plazos_pago_pactados where id = :'pp';
+
 -- Limpieza: lo puesto a mano se quita (la prueba 437 trabaja con el módulo prendido).
 delete from public.acopio_pagos_eventos where cuenta_id = :'cuenta' or pago_id = :'pago';
 delete from public.pagos_acopio where id = :'pago';

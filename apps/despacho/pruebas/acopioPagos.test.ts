@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aCentavos, centavosTexto, convertirCts, diasParaVencer, disponiblePago, estadoDeCuenta, fechaLaPaz, montoParaSaldar, numeroComprobante, abonoCts, excesoTolerable, bandaTipoCambio, textoTipoCambio,
-  saldoCuenta, saldosPorMoneda, sugerenciaFifo, type AplicacionMov, type CuentaAbierta, type CuentaMov, type PagoMov,
+  saldoCuenta, saldosPorMoneda, sugerenciaFifo, textoPlazoPago, venceDesdeAprobacion, leerPlazoDias, type AplicacionMov, type CuentaAbierta, type CuentaMov, type PagoMov,
 } from '../src/lib/acopioPagos.ts';
 
 // Fase 1 · D · Cuentas por pagar a productores. Las cuentas están hechas a mano en cada caso; las mismas conversiones
@@ -176,4 +176,22 @@ test('tipo de cambio del pago: banda de tesorería y texto con el oficial al lad
   assert.match(manual, /escrito a mano \(oficial 6,96 del 01\/12\/2026\)/);
   assert.match(manual, /cambio del banco · FUERA DE BANDA · puesto después por gerencia/);
   assert.match(textoTipoCambio({ tipo_cambio: 6.9, tipo_cambio_fuente: 'manual', tipo_cambio_motivo: 'x' }) ?? '', /sin oficial cargado/);
+});
+
+// Plazo de pago pactado y por liquidación (20271211000100): los mismos casos prueba la base en 436 y 437.
+test('plazo de pago: al contado, a N días o sin plazo, y el vencimiento desde la aprobación en La Paz', () => {
+  assert.equal(textoPlazoPago(0), 'Pago: al contado');
+  assert.equal(textoPlazoPago(1), 'Pago a 1 día');
+  assert.equal(textoPlazoPago(30), 'Pago a 30 días');
+  assert.equal(textoPlazoPago(null), 'Sin plazo');
+  // Aprobada el 13/12 a las 22:30 de La Paz (14/12 02:30 UTC): al contado vence el 13/12, a 20 días el 02/01.
+  assert.equal(venceDesdeAprobacion('2026-12-14T02:30:00Z', 0), '2026-12-13');
+  assert.equal(venceDesdeAprobacion('2026-12-14T02:30:00Z', 20), '2027-01-02');
+  assert.equal(venceDesdeAprobacion('2026-12-14T02:30:00Z', null), null);
+  assert.equal(leerPlazoDias(''), null);
+  assert.equal(leerPlazoDias(' 0 '), 0);
+  assert.equal(leerPlazoDias('365'), 365);
+  assert.ok(Number.isNaN(leerPlazoDias('366')));
+  assert.ok(Number.isNaN(leerPlazoDias('7,5')));
+  assert.ok(Number.isNaN(leerPlazoDias('-1')));
 });

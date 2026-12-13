@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { decideAcopio, veCuentasAcopio } from '@/lib/perfiles';
 import { fechaCorta } from '@/lib/acopioLiquidacion';
-import { centavosTexto } from '@/lib/acopioPagos';
-import { faltaMigracion, leerReglasPago, leerSaldosProductores, type SaldoProductor } from '@/lib/acopioPagosServidor';
+import { centavosTexto, textoPlazoPago } from '@/lib/acopioPagos';
+import { hoyBolivia } from '@/lib/reportes';
+import { formatoHora } from '@/lib/tipos';
+import { faltaMigracion, leerPlazosPactados, leerReglasPago, leerSaldosProductores, type SaldoProductor } from '@/lib/acopioPagosServidor';
 import { leerTableroAcopio } from '@/lib/acopioReportesServidor';
-import { FormularioPlazo, FormularioReglasPagos } from '@/componentes/AccionesPagosAcopio';
-import { guardarPlazo, guardarReglasPagos } from '../accionesPagos';
-import { CabeceraAcopio, contextoAcopio, SinAcopio, SinCuentas } from '../comun';
+import { CerrarPlazoPactado, FormularioPlazo, FormularioPlazoPactado, FormularioReglasPagos } from '@/componentes/AccionesPagosAcopio';
+import { cerrarPlazoPactado, guardarPlazo, guardarPlazoPactado, guardarReglasPagos } from '../accionesPagos';
+import { CabeceraAcopio, contextoAcopio, leerConfiguracion, SinAcopio, SinCuentas } from '../comun';
 import { Tablero } from '../tablero';
 
 export const dynamic = 'force-dynamic';
@@ -27,12 +29,23 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
   );
   if (!ve) return <section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Las cuentas de productores las ven tesorería, producción, gerencia y el administrador.</div></section>;
   const decide = decideAcopio(permisos);
-  const [{ filas, error }, reglas, tablero] = await Promise.all([
+  const [{ filas, error }, reglas, tablero, plazosPactados, productores] = await Promise.all([
     leerSaldosProductores(supabase), decide ? leerReglasPago(supabase) : Promise.resolve(undefined),
     // Fase 1 · E · La parte de pagos del tablero (saldo por moneda, vencidas y que vencen esta semana): la ve tesorería,
     // que no entra a la página de boletas.
     leerTableroAcopio(supabase),
+    // Plazos de pago pactados con productores (null: la base todavía no los tiene).
+    leerPlazosPactados(supabase),
+    // Los productores del acopio, para pactar un plazo (solo gerencia o el administrador).
+    decide
+      ? leerConfiguracion(supabase).then((c) => (c?.tipo_proveedor_id
+        ? supabase.from('proveedores').select('id, codigo, nombre, proveedores_tipos!inner(tipo_id)')
+          .eq('proveedores_tipos.tipo_id', c.tipo_proveedor_id).order('nombre').limit(5000)
+          .then(({ data }) => (data ?? []) as { id: string; codigo: string; nombre: string }[])
+        : [] as { id: string; codigo: string; nombre: string }[]))
+      : Promise.resolve([] as { id: string; codigo: string; nombre: string }[]),
   ]);
+  const hoy = hoyBolivia();
   if (faltaMigracion(error)) return <section className="rp-pagina">{cabecera}<SinCuentas /></section>;
   // Un productor por fila, con sus monedas.
   const porProductor = new Map<string, SaldoProductor[]>();
@@ -113,6 +126,32 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
         ))}
       </form>
       {decide && reglas !== undefined && <FormularioPlazo accion={guardarPlazo} plazo={reglas.plazo} />}
+      {plazosPactados && (
+        <div className="rp-tarjeta rp-seccion">
+          <div className="rp-seccion-titulo"><strong>Plazos de pago pactados con productores</strong>
+            <small>Al contado o a crédito, según lo negociado con cada productor: reemplazan al plazo general para sus liquidaciones con fecha dentro de la vigencia. Cada liquidación guarda su plazo al prepararla o recalcularla; las aprobadas no cambian.</small></div>
+          <div className="tabla-desplazable">
+            <table className="tabla-importar">
+              <thead><tr><th>Productor</th><th>Plazo</th><th>Desde</th><th>Hasta</th><th>Motivo</th><th>Cargó</th>{decide && <th />}</tr></thead>
+              <tbody>
+                {plazosPactados.length === 0 && <tr><td colSpan={decide ? 7 : 6}>No hay plazos pactados: todos los productores usan el plazo general.</td></tr>}
+                {plazosPactados.map((p) => (
+                  <tr key={p.id}>
+                    <td>{p.productor}{p.codigo ? ` (${p.codigo})` : ''}</td>
+                    <td>{textoPlazoPago(p.plazo_dias)}</td>
+                    <td>{fechaCorta(p.vigente_desde)}</td>
+                    <td>{p.vigente_hasta ? fechaCorta(p.vigente_hasta) : 'Abierto'}</td>
+                    <td>{p.motivo}</td>
+                    <td>{p.creadoPor} · {formatoHora(p.creadoEn)}</td>
+                    {decide && <td>{(!p.vigente_hasta || p.vigente_hasta >= hoy) && <CerrarPlazoPactado accion={cerrarPlazoPactado} id={p.id} desde={p.vigente_desde} />}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {decide && plazosPactados && <FormularioPlazoPactado accion={guardarPlazoPactado} productores={productores} hoy={hoy} />}
       {decide && reglas !== undefined && <FormularioReglasPagos accion={guardarReglasPagos} toleranciaPct={reglas.toleranciaPct} atrasDias={reglas.atrasDias} />}
     </section>
   );

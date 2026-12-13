@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { aCentavos } from '@/lib/acopioPagos';
+import { aCentavos, leerPlazoDias, textoPlazoPago } from '@/lib/acopioPagos';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 
 /**
@@ -141,7 +141,60 @@ export async function guardarPlazo(_: Resultado | null, f: FormData): Promise<Re
   const { error } = await supabase.rpc('guardar_plazo_pago_acopio', { p_datos: { plazo_dias: dias ?? '', motivo } });
   if (error) return { ok: false, mensaje: mensaje(error) };
   rutas(null);
-  return { ok: true, mensaje: dias === null ? 'Sin plazo de pago desde ahora (vale para las liquidaciones que se aprueben).' : `Plazo de ${dias} día(s) desde ahora (vale para las liquidaciones que se aprueben).` };
+  return { ok: true, mensaje: dias === null ? 'Sin plazo general desde ahora (vale para las liquidaciones que se preparen o recalculen).' : `Plazo general de ${dias} día(s) desde ahora (vale para las liquidaciones que se preparen o recalculen).` };
+}
+
+/** Plazo de pago pactado con un productor (0 = al contado), con vigencia. Gerencia o el administrador, con motivo. */
+export async function guardarPlazoPactado(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const proveedor = texto(f, 'proveedor_id');
+  if (!proveedor) return falta('proveedor_id', 'Elija el productor.');
+  const dias = leerPlazoDias(texto(f, 'plazo_dias'));
+  if (dias === null) return falta('plazo_dias', 'Escriba el plazo en días (0 = al contado).');
+  if (Number.isNaN(dias)) return falta('plazo_dias', 'El plazo va en días enteros, de 0 (al contado) a 365.');
+  if (!texto(f, 'vigente_desde')) return falta('vigente_desde', 'Escriba desde qué fecha vale el plazo pactado.');
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return falta('motivo', 'Escriba el motivo del plazo pactado (al menos 5 letras).');
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_plazo_pago_pactado_acopio', {
+    p_datos: { proveedor_id: proveedor, plazo_dias: dias, vigente_desde: texto(f, 'vigente_desde'), vigente_hasta: texto(f, 'vigente_hasta'), motivo },
+  });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  rutas(null);
+  return { ok: true, mensaje: `Plazo pactado guardado (${textoPlazoPago(dias).toLowerCase()}). Vale para las liquidaciones que se preparen o recalculen.` };
+}
+
+/** Cerrar un plazo pactado (o adelantar su cierre) en una fecha, con motivo. */
+export async function cerrarPlazoPactado(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const id = texto(f, 'id');
+  const hasta = texto(f, 'vigente_hasta');
+  if (!id) return { ok: false, mensaje: 'Falta el plazo pactado. Recargue la página.' };
+  if (!hasta) return falta('vigente_hasta', 'Escriba hasta qué fecha vale el plazo pactado.');
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return falta('motivo', 'Escriba el motivo (al menos 5 letras).');
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cerrar_plazo_pago_pactado_acopio', { p_id: id, p_hasta: hasta, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  rutas(null);
+  return { ok: true, mensaje: 'Plazo pactado cerrado.' };
+}
+
+/** Plazo de pago de una liquidación en borrador o en revisión (gerencia o el administrador, con motivo). */
+export async function cambiarPlazoLiquidacion(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const id = texto(f, 'id');
+  if (!id) return { ok: false, mensaje: 'Falta la liquidación. Recargue la página.' };
+  const automatico = texto(f, 'modo') === 'automatico';
+  const dias = automatico ? null : leerPlazoDias(texto(f, 'plazo_dias'));
+  if (Number.isNaN(dias)) return falta('plazo_dias', 'El plazo va en días enteros, de 0 (al contado) a 365 (vacío = sin plazo).');
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return falta('motivo', 'Escriba el motivo del cambio (al menos 5 letras).');
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cambiar_plazo_pago_liquidacion_acopio', {
+    p_id: id, p_datos: automatico ? { automatico: true, motivo } : { plazo_dias: dias ?? '', motivo },
+  });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  revalidatePath(`/acopio/liquidaciones/${id}`);
+  revalidatePath('/acopio/liquidaciones');
+  return { ok: true, mensaje: automatico ? 'La liquidación vuelve al plazo pactado del productor o al general.' : `Plazo cambiado: ${textoPlazoPago(dias).toLowerCase()}.` };
 }
 
 /** Tipo de cambio escrito («6,96») → texto con punto para la base, o null si no vale. */

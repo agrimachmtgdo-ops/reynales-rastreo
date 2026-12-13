@@ -120,7 +120,7 @@ select pg_temp.calidad(:'m4', :'c1');
 select pg_temp.calidad(:'m5', :'c2');
 reset role;
 
--- 4 · Plazo de pago: gerencia o el administrador, con motivo; vale para las cuentas nuevas.
+-- 4 · Plazo de pago general: gerencia o el administrador, con motivo; vale para las liquidaciones que se preparen desde ahora.
 select pg_temp.como(:'tes');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_plazo_pago_acopio('{"plazo_dias":30,"motivo":"Prueba 437"}')$$)
@@ -170,9 +170,12 @@ set role authenticated;
 select public.guardar_plazo_pago_acopio('{"plazo_dias":"","motivo":"Sin plazo desde ahora"}') \g /dev/null
 select public.aprobar_liquidacion_acopio(:'ld') \g /dev/null
 reset role;
-select pg_temp.verificar((select vence_el is null and monto_cts = 4980 from public.cuentas_pagar_acopio where liquidacion_id = :'ld')
-  and (select vence_el = current_date + 30 from public.cuentas_pagar_acopio where liquidacion_id = :'la'),
-  'el cambio de plazo vale para las cuentas nuevas (la de Ld no vence; la de La sigue a 30 días)');
+-- 20271211000100: el plazo es de cada liquidación (lo tomó al prepararla); el cambio del general vale para las que se
+-- preparen o recalculen desde ahora.
+select pg_temp.verificar((select vence_el = current_date + 30 and monto_cts = 4980 from public.cuentas_pagar_acopio where liquidacion_id = :'ld')
+  and (select vence_el = current_date + 30 from public.cuentas_pagar_acopio where liquidacion_id = :'la')
+  and (select pago_plazo_dias = 30 and pago_plazo_origen = 'general' from public.liquidaciones_acopio where id = :'ld'),
+  'el cambio del plazo general no toca las liquidaciones ya preparadas (Ld se preparó a 30 días y vence a los 30)');
 select pg_temp.cuenta(:'la') as ka \gset
 select pg_temp.cuenta(:'lb') as kb \gset
 select pg_temp.cuenta(:'lc') as kc \gset
@@ -601,6 +604,139 @@ reset role;
 -- Parte C: el aviso automático de un microlote bloquea la liquidación antes de dejar el aviso (no se cruza con un pago).
 select pg_temp.verificar(position('for no key update of l' in pg_get_functiondef('public.acopio_alerta_liquidacion()'::regprocedure)) > 0,
   'el aviso automático de la Parte C bloquea la liquidación (for no key update)');
+
+-- 18b · Plazo de pago pactado con el productor y plazo de cada liquidación (20271211000100). Al contado (0) o a crédito,
+-- según lo negociado. Se prueba dentro de una transacción que se deshace: lo de arriba (y la ida y vuelta de las
+-- reversiones en run-local.sh) no cambia. Plazo general de 45 días; María pacta al contado; Rosa, 60 días.
+begin;
+select gen_random_uuid() as m6 \gset
+select gen_random_uuid() as m7 \gset
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', :'maria', 'pesadas', '[{"bruto_kg":100,"sacos":1}]'::jsonb)) ->> 'id' as b6 \gset
+select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', :'rosa', 'pesadas', '[{"bruto_kg":100,"sacos":1}]'::jsonb)) ->> 'id' as b7 \gset
+select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', :'b6', 'partes', jsonb_build_array(jsonb_build_object('id', :'m6', 'clase_id', :'c1')))) \g /dev/null
+select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', :'b7', 'partes', jsonb_build_array(jsonb_build_object('id', :'m7', 'clase_id', :'c1')))) \g /dev/null
+select pg_temp.calidad(:'m6', :'c1');
+select pg_temp.calidad(:'m7', :'c1');
+reset role;
+\set pactoM '{"plazo_dias":0,"motivo":"Al contado, acordado con María"}'
+-- Solo gerencia o el administrador cargan pactados y cambian el plazo de una liquidación.
+select pg_temp.como(:'tes');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_plazo_pago_pactado_acopio(%L::jsonb || jsonb_build_object('proveedor_id', %L, 'vigente_desde', current_date - 5))$$, :'pactoM', :'maria'))
+  like '42501 Los plazos de pago pactados con un productor los ponen gerencia o el administrador.%', 'tesorería no carga plazos pactados');
+reset role;
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_plazo_pago_pactado_acopio(%L::jsonb || jsonb_build_object('proveedor_id', %L, 'vigente_desde', current_date - 5))$$, :'pactoM', :'maria'))
+  like '42501 Los plazos de pago pactados con un productor los ponen gerencia o el administrador.%', 'producción tampoco');
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.guardar_plazo_pago_acopio('{"plazo_dias":45,"motivo":"Plazo general de la campaña 437"}') \g /dev/null
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_plazo_pago_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'plazo_dias', 0, 'vigente_desde', current_date))$$, :'maria'))
+    like 'P0001 Escriba el motivo del plazo pactado%'
+  and pg_temp.error_de(format($$select public.guardar_plazo_pago_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'plazo_dias', '7.5', 'vigente_desde', current_date, 'motivo', 'Prueba 437'))$$, :'maria'))
+    like 'P0001 El plazo va en días enteros, de 0 (al contado) a 365.%'
+  and pg_temp.error_de(format($$select public.guardar_plazo_pago_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'plazo_dias', 400, 'vigente_desde', current_date, 'motivo', 'Prueba 437'))$$, :'maria'))
+    like 'P0001 El plazo va en días enteros%'
+  and pg_temp.error_de(format($$select public.guardar_plazo_pago_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'plazo_dias', '', 'vigente_desde', current_date, 'motivo', 'Prueba 437'))$$, :'maria'))
+    like 'P0001 Escriba el plazo en días (0 = al contado).%'
+  and pg_temp.error_de(format($$select public.guardar_plazo_pago_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'plazo_dias', 0, 'motivo', 'Prueba 437'))$$, :'maria'))
+    like 'P0001 Escriba desde qué fecha vale el plazo pactado.%',
+  'el plazo pactado pide motivo, días enteros de 0 a 365 y la fecha desde la que vale');
+select public.guardar_plazo_pago_pactado_acopio(:'pactoM'::jsonb || jsonb_build_object('proveedor_id', :'maria', 'vigente_desde', current_date - 5)) as ppm \gset
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_plazo_pago_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'plazo_dias', 15, 'vigente_desde', current_date - 10, 'vigente_hasta', current_date - 3, 'motivo', 'Prueba 437'))$$, :'maria'))
+  like '23P01 El productor ya tiene un plazo de pago pactado vigente del % al hoy (sin fecha de cierre)%',
+  'dos plazos pactados del mismo productor no se superponen');
+-- Rosa: 60 días desde hace 3 días; uno nuevo de 90 desde mañana cierra el anterior hoy.
+select public.guardar_plazo_pago_pactado_acopio(jsonb_build_object('proveedor_id', :'rosa', 'plazo_dias', 60, 'vigente_desde', current_date - 3, 'motivo', 'Crédito a 60 días con Rosa')) as ppr \gset
+select public.guardar_plazo_pago_pactado_acopio(jsonb_build_object('proveedor_id', :'rosa', 'plazo_dias', 90, 'vigente_desde', current_date + 1, 'motivo', 'Crédito a 90 días desde mañana')) as ppr2 \gset
+select pg_temp.verificar(pg_temp.error_de(format($$select public.cerrar_plazo_pago_pactado_acopio(%L, current_date - 1, 'Prueba 437')$$, :'ppr2'))
+  like 'P0001 El plazo pactado empieza el %: no se cierra antes.%'
+  and pg_temp.error_de(format($$select public.cerrar_plazo_pago_pactado_acopio(%L, current_date + 5, 'Pr')$$, :'ppr2')) like 'P0001 Escriba el motivo%',
+  'un pactado no se cierra antes de empezar, y se cierra con motivo');
+select public.cerrar_plazo_pago_pactado_acopio(:'ppr2', current_date + 30, 'Termina la campaña de Rosa') \g /dev/null
+reset role;
+select pg_temp.verificar((select vigente_hasta = current_date and cerrado_por = :'ger' from public.acopio_plazos_pago_pactados where id = :'ppr')
+  and (select vigente_hasta = current_date + 30 from public.acopio_plazos_pago_pactados where id = :'ppr2')
+  and (select string_agg(coalesce(detalle ->> 'plazo_dias', '') || ':' || coalesce(detalle #>> '{cierra,id}', '-') || ':' || coalesce(detalle ->> 'vigente_hasta', '-'), ',' order by id)
+         from public.acopio_pagos_eventos where evento = 'plazo_pactado' and proveedor_id = :'rosa')
+      = format('60:-:-,90:%s:-,90:-:%s', :'ppr', current_date + 30)
+  and (select count(*) from public.acopio_pagos_eventos where evento = 'plazo_pactado' and proveedor_id = :'maria' and motivo = 'Al contado, acordado con María' and usuario = :'ger') = 1,
+  'el pactado nuevo de Rosa cerró el anterior el día antes; altas y cierres quedan en la historia de los pagos');
+select pg_temp.como(:'tes');
+set role authenticated;
+select pg_temp.verificar((select count(*) from public.acopio_plazos_pago_pactados) = 3, 'tesorería ve los plazos pactados');
+reset role;
+select pg_temp.como(:'alm');
+set role authenticated;
+select pg_temp.verificar((select count(*) from public.acopio_plazos_pago_pactados) = 0, 'almacén no los ve');
+reset role;
+
+-- Al preparar, cada liquidación toma el pactado vigente en su fecha o, si no hay, el general.
+select pg_temp.como(:'pro');
+set role authenticated;
+select public.preparar_liquidacion_acopio(:'datosU'::jsonb || jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'b6'))) ->> 'id' as lm \gset
+select public.preparar_liquidacion_acopio(:'datosU'::jsonb || jsonb_build_object('proveedor_id', :'rosa', 'boletas', jsonb_build_array(:'b7'))) ->> 'id' as lr \gset
+select pg_temp.verificar(pg_temp.error_de(format($$select public.cambiar_plazo_pago_liquidacion_acopio(%L, '{"plazo_dias":10,"motivo":"Prueba 437"}')$$, :'lr'))
+  like '42501 El plazo de pago de una liquidación lo cambian gerencia o el administrador.%', 'producción no cambia el plazo de una liquidación');
+reset role;
+select pg_temp.verificar((select pago_plazo_dias = 0 and pago_plazo_origen = 'pactado' and pago_plazo_pactado_id = :'ppm' from public.liquidaciones_acopio where id = :'lm')
+  and (select pago_plazo_dias = 60 and pago_plazo_origen = 'pactado' and pago_plazo_pactado_id = :'ppr' from public.liquidaciones_acopio where id = :'lr'),
+  'el pactado le gana al general: María al contado, Rosa a 60 días');
+-- Sin pactado vigente, el general: se cierra el de Rosa antes de ayer (la fecha de la liquidación es la de La Paz) y se recalcula.
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.cerrar_plazo_pago_pactado_acopio(:'ppr', current_date - 2, 'Prueba 437: sin pactado hoy') \g /dev/null
+reset role;
+select pg_temp.como(:'pro');
+set role authenticated;
+select public.preparar_liquidacion_acopio(:'datosU'::jsonb || jsonb_build_object('id', :'lr', 'proveedor_id', :'rosa', 'boletas', jsonb_build_array(:'b7'))) \g /dev/null
+reset role;
+select pg_temp.verificar((select pago_plazo_dias = 45 and pago_plazo_origen = 'general' and pago_plazo_pactado_id is null from public.liquidaciones_acopio where id = :'lr'),
+  'al recalcular sin pactado vigente, toma el plazo general (45 días)');
+
+-- Gerencia cambia el plazo de un borrador con motivo; un recálculo lo respeta.
+select pg_temp.como(:'ger');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.cambiar_plazo_pago_liquidacion_acopio(%L, '{"plazo_dias":10}')$$, :'lr')) like 'P0001 Escriba el motivo del cambio%'
+  and pg_temp.error_de(format($$select public.cambiar_plazo_pago_liquidacion_acopio(%L, '{"plazo_dias":366,"motivo":"Prueba 437"}')$$, :'lr')) like 'P0001 El plazo va en días enteros, de 0 (al contado) a 365%',
+  'el cambio del plazo de una liquidación pide motivo y días de 0 a 365');
+select public.cambiar_plazo_pago_liquidacion_acopio(:'lr', '{"plazo_dias":10,"motivo":"Rosa pidió 10 días en esta entrega"}') \g /dev/null
+reset role;
+select pg_temp.como(:'pro');
+set role authenticated;
+select public.preparar_liquidacion_acopio(:'datosU'::jsonb || jsonb_build_object('id', :'lr', 'proveedor_id', :'rosa', 'boletas', jsonb_build_array(:'b7'))) \g /dev/null
+select public.enviar_liquidacion_acopio(:'lm') \g /dev/null
+select public.enviar_liquidacion_acopio(:'lr') \g /dev/null
+reset role;
+select pg_temp.verificar((select pago_plazo_dias = 10 and pago_plazo_origen = 'manual' and pago_plazo_motivo = 'Rosa pidió 10 días en esta entrega' from public.liquidaciones_acopio where id = :'lr')
+  and (select detalle = '{"antes": 45, "despues": 10, "origen": "manual", "origen_antes": "general"}' and estado = 'borrador' and motivo = 'Rosa pidió 10 días en esta entrega' and usuario = :'ger'
+         from public.liquidaciones_acopio_eventos where liquidacion_id = :'lr' and evento = 'plazo'),
+  'el plazo cambiado a mano queda con su motivo e historia, y un recálculo no lo pisa');
+-- En revisión también se cambia (con motivo): vuelve al general y después Rosa a 20 días.
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.cambiar_plazo_pago_liquidacion_acopio(:'lr', '{"automatico":true,"motivo":"Vuelve al plazo general"}') \g /dev/null
+select pg_temp.verificar((select pago_plazo_dias = 45 and pago_plazo_origen = 'general' and pago_plazo_motivo is null and estado = 'en_revision' from public.liquidaciones_acopio where id = :'lr'),
+  'en revisión, gerencia la vuelve al plazo del productor o al general (45 días)');
+select public.cambiar_plazo_pago_liquidacion_acopio(:'lr', '{"plazo_dias":"20","motivo":"Rosa: 20 días según lo negociado"}') \g /dev/null
+select public.aprobar_liquidacion_acopio(:'lm') \g /dev/null
+select public.aprobar_liquidacion_acopio(:'lr') \g /dev/null
+-- El plazo general cambia después de aprobar: las cuentas ya creadas no cambian.
+select public.guardar_plazo_pago_acopio('{"plazo_dias":5,"motivo":"Prueba 437 después de aprobar"}') \g /dev/null
+select pg_temp.verificar(pg_temp.error_de(format($$select public.cambiar_plazo_pago_liquidacion_acopio(%L, '{"plazo_dias":30,"motivo":"Prueba 437"}')$$, :'lm'))
+  like 'P0001 La liquidación % está aprobada: el plazo de pago solo se cambia antes de aprobarla.%',
+  'una liquidación aprobada no cambia su plazo');
+reset role;
+select pg_temp.verificar((select vence_el = (aprobada_en at time zone 'America/La_Paz')::date and vence_el = (now() at time zone 'America/La_Paz')::date
+         from public.cuentas_pagar_acopio where liquidacion_id = :'lm')
+  and (select vence_el = (now() at time zone 'America/La_Paz')::date + 20 from public.cuentas_pagar_acopio where liquidacion_id = :'lr')
+  and (select pago_plazo_dias = 0 from public.liquidaciones_acopio where id = :'lm'),
+  'al contado (0) vence el día que se aprueba; Rosa vence a los 20 días; el cambio posterior del general no las toca');
+rollback;
 
 -- 19 · Apagado otra vez: todo inerte y los datos se conservan.
 select pg_temp.como(:'adm');
