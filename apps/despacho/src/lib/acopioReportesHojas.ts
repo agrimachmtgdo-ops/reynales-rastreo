@@ -14,7 +14,7 @@ import { textoEstado } from './acopioCalidad.ts';
 import { MONEDAS, numeroLiquidacion, RECLASIFICACIONES, textoEstadoLiquidacion } from './acopioLiquidacion.ts';
 import { numeroComprobante, textoMedio, TIPOS_PAGO } from './acopioPagos.ts';
 import {
-  AGRUPACIONES, columnasLiquidacion, descuentosKgPorMoneda, fechaTexto, REPORTES, TEXTO_VENCIMIENTO, TRAMOS_ANTIGUEDAD, vencimiento,
+  AGRUPACIONES, claveDescuento, columnasLiquidacion, descuentosKgPorMoneda, kgDescontadosLinea, fechaTexto, REPORTES, TEXTO_VENCIMIENTO, TRAMOS_ANTIGUEDAD, vencimiento,
   type DatosReporte, type FiltrosAcopio, type GrupoCalidad,
 } from './acopioReportes.ts';
 
@@ -118,21 +118,26 @@ export function hojasReporte(d: DatosReporte, f: FiltrosAcopio, c: ContextoHojas
         encabezado: ['Fecha', 'Liquidación', 'Estado', 'Productor', 'Código', 'CI o NIT', 'Comunidad o zona', 'Municipio', 'Boleta', 'Fecha boleta', 'Microlote',
           'Calibre declarado', 'Calibre liquidado', 'Reclasificación', 'Conteo', 'Peso líq. (kg)', ...rubros.map((r) => `% ${nombreRubro(r)}`), 'P/U', 'Moneda P/U',
           // Cada descuento con su moneda en el encabezado; el total por kg, uno por moneda (no se suman monedas distintas).
-          ...descuentos.map((x) => `Desc. ${x.nombre} (${monedaTexto(x.moneda)}/kg)`), ...monedasDescuento.map((m) => `Total desc. (${monedaTexto(m)}/kg)`),
+          // Uno por porcentaje va en % de los kg; al final, el % de los kg descontado en la línea y los kg descontados y pagados.
+          ...descuentos.map((x) => (x.moneda ? `Desc. ${x.nombre} (${monedaTexto(x.moneda)}/kg)` : `Desc. ${x.nombre} (% kg)`)),
+          ...monedasDescuento.map((m) => `Total desc. (${monedaTexto(m)}/kg)`), '% descontado', 'Kg descontados', 'Kg pagados',
           'Importe bruto', 'Descuentos', 'Importe', 'Moneda', 'T.C.', 'Aprobada', 'Motivo de anulación'],
         filas: d.filas.map((l) => {
-          const desc = new Map(l.descuentos.filter((x) => x.aplica).map((x) => [`${x.regla}|${x.moneda}`, x.monto_kg]));
+          const desc = new Map(l.descuentos.filter((x) => x.aplica)
+            .map((x) => [claveDescuento(x), x.forma === 'pct_kg_por_punto' ? x.pct_aplicado ?? 0 : x.monto_kg]));
           const porMoneda = descuentosKgPorMoneda(l);
+          const kgd = kgDescontadosLinea(l);
           return [fechaTexto(l.fecha), numeroLiquidacion(l.numero), textoEstadoLiquidacion(l.estado), l.productor, l.codigo_productor, l.documento, l.zona,
             l.municipio, l.boleta_numero, fechaTexto(l.boleta_fecha), l.microlote, l.clase_declarada, l.clase_liquidada,
             RECLASIFICACIONES[l.reclasificacion as keyof typeof RECLASIFICACIONES] ?? l.reclasificacion, l.conteo, l.kg,
             ...rubros.map((r) => l.valores[r] ?? null), l.precio_kg ?? (l.tramos > 1 ? 'Varios' : null), l.precio_moneda ? monedaTexto(l.precio_moneda) : null,
-            ...descuentos.map((x) => desc.get(x.clave) ?? null), ...monedasDescuento.map((m) => porMoneda.get(m) ?? null), l.importe_bruto,
+            ...descuentos.map((x) => desc.get(x.clave) ?? null), ...monedasDescuento.map((m) => porMoneda.get(m) ?? null), kgd.pct,
+            kgd.kg_descontados, kgd.kg_pagados, l.importe_bruto,
             Math.round((l.importe_bruto - l.importe) * 100) / 100, l.importe, monedaTexto(l.moneda), l.tipo_cambio,
             l.aprobado_en ? fechaTexto(l.aprobado_en) : null, l.anulada_motivo];
         }),
         anchos: [12, 11, 13, 28, 10, 12, 20, 16, 9, 12, 16, 10, 10, 14, 8, 12, ...rubros.map(() => 11), 9, 9, ...descuentos.map(() => 16),
-          ...monedasDescuento.map(() => 14), 13, 12, 13, 8, 8, 12, 26],
+          ...monedasDescuento.map(() => 14), 12, 14, 12, 13, 12, 13, 8, 8, 12, 26],
       };
       const totales: Hoja = {
         nombre: 'Totales', titulo: titulo('Por estado y moneda (suma de las líneas)'),
