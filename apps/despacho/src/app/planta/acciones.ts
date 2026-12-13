@@ -252,6 +252,8 @@ export interface EventoNuevo {
   destino?: string | null;
   /** Parada (T2c): tipo y horas «09:15» de La Paz; sin fin, la parada queda abierta. */
   parada_tipo?: 'planificada' | 'no_planificada' | 'externa'; inicio?: string | null; fin?: string | null;
+  /** Producción · Fase 2: hora real «09:15» de La Paz, si el hecho pasó antes de cargarlo. */
+  hora_real?: string | null;
 }
 
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: registra un evento del turno. Un envío repetido (mismo uid) no se duplica. */
@@ -410,7 +412,8 @@ export async function registrarCierreDia(lineaId: string, fecha: string, _: Resu
 
 /** PRODUCCIÓN O ADMINISTRADOR: aprueba el día (y con él sus turnos). Si lo registró, solo el administrador y con motivo. */
 export async function aprobarCierreDia(cierreId: string, lineaId: string, fecha: string, _?: Resultado | null, f?: FormData): Promise<Resultado> {
-  const motivo = f ? texto(f, 'motivo') : null;
+  // Producción · Fase 2: «motivo_extra» es opcional (lo pide la base si el día está fuera de tolerancia).
+  const motivo = f ? (texto(f, 'motivo') ?? texto(f, 'motivo_extra')) : null;
   if (f?.has('motivo') && (!motivo || motivo.length < 5)) {
     return { ok: false, mensaje: 'Escriba el motivo de la aprobación: queda con su nombre en el historial.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
   }

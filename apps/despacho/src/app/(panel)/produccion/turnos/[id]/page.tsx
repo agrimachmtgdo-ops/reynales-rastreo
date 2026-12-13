@@ -29,6 +29,8 @@ export const dynamic = 'force-dynamic';
 /** Etapa 2: rendimiento del turno (rendimiento_turno en la base). */
 interface Rendimiento { rendimiento_pct: number | null; con_rango: boolean; min_pct: number | null; max_pct: number | null; pide_motivo: boolean; sin_merma: boolean; aviso: string | null }
 
+/** Producción · Fase 2: alertas_turno en la base. Con el control de una alerta encendido, pide motivo para aprobar. */
+interface AlertasTurno { alertas: { clave: string; texto: string }[]; pide_motivo: boolean; texto: string | null }
 interface Historial { id: string; accion: string; motivo: string | null; diferencia_pct: number | null; creado_en: string; usuario: { nombre: string } | null }
 const ACCION_HISTORIAL: Record<string, string> = {
   aprobado: 'Aprobado', aprobado_con_motivo: 'Aprobado con motivo', corregir: 'Corregir (reabierto)', terminar_correccion: 'Corrección terminada',
@@ -58,6 +60,10 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     supabase.rpc('rendimiento_turno', { p_turno: id }),
   ]);
   const rendimiento = rend as Rendimiento | null;
+  // Producción · Fase 2: alertas del turno (duración, capacidad, registros tardíos). Sin la migración
+  // 20280211000100 la función no existe y no se muestran.
+  const { data: alr } = await supabase.rpc('alertas_turno', { p_turno: id });
+  const alertas = (alr as AlertasTurno | null) ?? null;
   // Etapa 2: datos para el costo, solo administración y gerencia (puede_ver_costo_planta en la base).
   const costo = permisos.veCostoPlanta ? (await supabase.rpc('turno_datos_costo', { p_turno: id })).data as DatosCosto | null : null;
   const limites = limitesTurno(conf as { clave: string; valor: unknown }[] | null);
@@ -97,7 +103,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const silosProducto = estimado ? ((await supabase.rpc('silos_producto_linea', { p_linea: t.linea_id })).data as SiloProducto[] | null) : null;
   const hrefDia = `/produccion/turnos/cierre?linea=${t.linea_id}&fecha=${t.fecha}`;
   const rendRevisar = t.estado !== 'abierto' && !!rendimiento?.pide_motivo;
-  const pideMotivo = dif.fuera || propio || rendRevisar;
+  const alertaRevisar = t.estado !== 'abierto' && !!alertas?.pide_motivo;
+  const pideMotivo = dif.fuera || propio || rendRevisar || alertaRevisar;
   const admite = turnoAdmiteEventos(t);
   // Hasta cuándo la tableta puede corregir un turno cerrado (para confirmar la aprobación).
   const limite = limiteRegistros(t);
@@ -185,6 +192,13 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         </div>
       </div>
       {sp.imprimir === '1' && <AutoImprimir />}
+
+      {alertas && alertas.alertas.length > 0 && (
+        <div role="status" className="t3-con-motivo t4-aviso-motivo">
+          <strong>{alertas.pide_motivo ? 'Alertas del turno: se aprueba con motivo' : 'Alertas del turno (solo aviso)'}</strong>
+          <ul>{alertas.alertas.map((a) => <li key={a.clave}>{a.texto}</li>)}</ul>
+        </div>
+      )}
 
       {puedeCorregir && t.estado !== 'abierto' && !correccion && sp.corregir === '1' && (
         <div className="panel-nuevo t4-corregir no-imprimir" id="corregir">
@@ -299,9 +313,9 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
         <div className={`t4-barra-aprobar${pideMotivo ? ' fuera' : ''} no-imprimir`} id="aprobar">
           <div className="t4-barra-texto">
             <strong>{dif.fuera ? `Diferencia ${dif.diferenciaPct == null ? 'sin materia prima registrada' : pctSigno(dif.diferenciaPct)}: fuera de la tolerancia de ±${tol} %`
-              : rendRevisar ? 'Rendimiento por revisar' : propio ? 'Usted registró este turno' : 'Turno por aprobar'}</strong>
+              : rendRevisar ? 'Rendimiento por revisar' : alertaRevisar ? 'Alertas por revisar' : propio ? 'Usted registró este turno' : 'Turno por aprobar'}</strong>
             <span>{pideMotivo
-              ? (propio && !dif.fuera && !rendRevisar ? 'Como administrador puede aprobarlo: escriba el motivo, quedará en el historial como «Aprobación propia».' : 'Para aprobar, escriba el motivo. Quedará con su nombre en el historial.')
+              ? (propio && !dif.fuera && !rendRevisar && !alertaRevisar ? 'Como administrador puede aprobarlo: escriba el motivo, quedará en el historial como «Aprobación propia».' : 'Para aprobar, escriba el motivo. Quedará con su nombre en el historial.')
               : corrigeHasta != null && corrigeHasta > Date.now()
                 ? `La línea puede corregirlo hasta las ${horaBolivia(new Date(corrigeHasta).toISOString())}. Si aprueba ahora, ya no podrá corregirse.`
                 : 'Después de aprobar, solo el administrador puede corregirlo, con motivo.'}</span>
