@@ -13,13 +13,14 @@ export const dynamic = 'force-dynamic';
 
 interface Cuenta {
   id: string; banco: string; moneda: 'USD' | 'BOB'; tipo: 'corriente' | 'ahorro'; ultimos4: string;
-  titular: string | null; uso: 'cobros' | 'otro'; activa: boolean;
+  titular: string | null; uso: keyof typeof USO; activa: boolean;
 }
 
 const MONEDA = { USD: 'Dólares (USD)', BOB: 'Bolivianos (Bs)' } as const;
 const MONEDA_CORTA = { USD: 'USD', BOB: 'Bs' } as const;
 const TIPO = { corriente: 'Cuenta corriente', ahorro: 'Caja de ahorro' } as const;
-const USO = { cobros: 'Recibe pagos de clientes', otro: 'Otro uso' } as const;
+// ERP · E1: Tesorería agrega «Cobros y pagos» y «Solo pagos»; se muestran aquí para no perder el valor al guardar.
+const USO = { cobros: 'Recibe pagos de clientes', cobros_pagos: 'Cobros y pagos', pagos: 'Solo pagos', otro: 'Otro uso' } as const;
 const RUTA = '/catalogos/cuentas-bancarias';
 const fecha = (d: string) => d.split('-').reverse().join('/');
 
@@ -111,7 +112,7 @@ export default async function PaginaCuentasBancarias({ searchParams }: {
   const { data: permisos } = await consultarPermisos(supabase);
   const [{ data, error }, { data: abonos }] = await Promise.all([
     supabase.from('cuentas_bancarias')
-      .select('id, banco, moneda, tipo, ultimos4, titular, uso, activa').order('activa', { ascending: false }).order('banco'),
+      .select('id, banco, moneda, tipo, ultimos4, titular, uso, activa').eq('clase', 'banco').order('activa', { ascending: false }).order('banco'),
     // Último abono por cuenta (solo los que el usuario puede ver).
     supabase.from('cxc_abonos').select('cuenta_id, fecha_valor')
       .not('cuenta_id', 'is', null).neq('estado', 'anulado').order('fecha_valor', { ascending: false }).limit(2000),

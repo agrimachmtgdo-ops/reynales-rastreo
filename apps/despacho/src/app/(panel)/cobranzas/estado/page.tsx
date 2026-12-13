@@ -28,7 +28,7 @@ export default async function EstadoParaCliente({ searchParams }: { searchParams
   const hoy = hoyLaPaz();
   const [{ data: cli }, { data: ctas }, { data: exp }, todo] = await Promise.all([
     supabase.from('clientes').select('id, razon_social, nit_ruc, pais').eq('id', sp.cliente).maybeSingle(),
-    supabase.from('cuentas_bancarias').select('id, banco, moneda, ultimos4').eq('activa', true).eq('uso', 'cobros').order('banco'),
+    supabase.from('cuentas_bancarias').select('id, banco, moneda, ultimos4').eq('activa', true).eq('clase', 'banco').in('uso', ['cobros', 'cobros_pagos']).order('banco'),
     supabase.rpc('config_comercial', { p_clave: 'exportador' }),
     leerCuentaCliente(supabase, sp.cliente),
   ]);

@@ -94,6 +94,10 @@ export interface Permisos {
   veCobranzas: boolean;
   /** Anula abonos y aprueba ajustes de cobranza: administrador o gerencia (aprueba_cobranzas). */
   apruebaCobranzas: boolean;
+  /** ERP · Tesorería: cuentas y cajas, saldos iniciales y terceros: administrador, gerencia o tesorería (gestiona_tesoreria). */
+  gestionaTesoreria: boolean;
+  /** ERP · Tesorería: empresas, centros, conceptos, accesos y unir terceros: administrador o gerencia (configura_tesoreria). */
+  configuraTesoreria: boolean;
   /** Módulos apagados en esta base (configuracion_modulos): sus menús y avisos no se muestran. */
   modulosApagados: Modulo[];
 }
@@ -208,6 +212,8 @@ export function permisosDe(valor: unknown, modulosApagados: Modulo[] = []): Perm
     gestionaCobranzas: esAdmin || tiene('gerencia') || tiene('tesoreria'),
     veCobranzas: esAdmin || tiene('gerencia') || tiene('tesoreria') || esComercial,
     apruebaCobranzas: esAdmin || tiene('gerencia'),
+    gestionaTesoreria: esAdmin || tiene('gerencia') || tiene('tesoreria'),
+    configuraTesoreria: esAdmin || tiene('gerencia'),
     modulosApagados,
   };
 }
