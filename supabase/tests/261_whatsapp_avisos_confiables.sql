@@ -99,7 +99,7 @@ update public.wa_conversaciones set pendiente_desde = null where id = :'c1';
 select public.alarmas_encolar_push() \g /dev/null
 
 -- ── En horario: suplente a los 30 min, «después pasa a» a los 60 ───────────────
-update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","23:59"]]'::jsonb) from generate_series(0, 7) d)
+update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","24:00"]]'::jsonb) from generate_series(0, 7) d)
  where clave = 'whatsapp_horario';
 update public.alarma_push set creado_en = creado_en - interval '31 minutes';
 select pg_temp.conversacion('59170247002', null, :'isa', 'cliente', 'Hola, consulta', interval '35 minutes') as c2 \gset
