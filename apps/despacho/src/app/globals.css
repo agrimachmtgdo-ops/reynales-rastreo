@@ -10425,3 +10425,76 @@ a.tb-dia:hover { background: #f8faf8; }
 .pm-campo input:not([type="checkbox"]):not([type="radio"]), .cz-form select, .cz-form input:not([type="checkbox"]):not([type="radio"]) { min-height: 0; height: 32px; padding: 3px 8px; }
 .cz-form .boton, .pm-form > .boton { min-height: 34px; }
 .pm-form > .boton { align-self: flex-end; padding: 0 22px; }
+
+/* ---------- Catálogos → Cuentas bancarias v2 (diseño Subframe «Cuentas bancarias - v2») ---------- */
+.nota-candado { display: inline-flex; align-items: center; gap: 6px; color: var(--gris); font-size: 12.5px; }
+.nota-candado svg { color: var(--verde-oscuro); flex: none; }
+.barra-cuentas { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin: 4px 0 18px; }
+.barra-cuentas .nota-candado { padding: 8px 12px; background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; }
+.conteo-cuentas { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.conteo-cuentas h2 { margin: 0; font-size: 18px; color: var(--tinta); }
+.chip-moneda { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.chip-moneda.moneda-usd { background: var(--verde-suave); color: #00632a; }
+.chip-moneda.moneda-bob { background: #fbefc7; color: var(--aviso-texto); }
+
+.rejilla-cuentas { list-style: none; margin: 0 0 20px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+.tarjeta-cuenta { display: flex; flex-direction: column; gap: 16px; padding: 20px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-1); }
+.cabeza-cuenta { display: flex; align-items: center; gap: 12px; }
+.inicial-cliente.inicial-banco { width: 44px; height: 44px; border-radius: 10px; }
+.inicial-cliente.inicial-banco.inactiva { width: 32px; height: 32px; border-radius: 8px; background: #e3e6e4; color: #67706b; font-size: 12px; }
+.nombre-cuenta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.nombre-cuenta strong { color: var(--tinta); font-size: 15px; overflow-wrap: anywhere; }
+.nombre-cuenta small { color: var(--gris); font-size: 12.5px; }
+.numero-cuenta { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: 10px; background: var(--superficie-suave); }
+.numero-cuenta span { color: var(--gris); font-size: 12.5px; }
+.numero-cuenta strong { color: var(--tinta); font-size: 22px; font-weight: 600; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+.datos-cuenta { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.datos-cuenta > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.datos-cuenta dt { color: var(--gris); }
+.datos-cuenta dd { margin: 0; font-weight: 700; color: var(--tinta); text-align: right; }
+.datos-cuenta dd.vacio { font-weight: 400; color: #67706b; }
+.pie-cuenta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; margin-top: auto; border-top: 1px solid var(--borde); }
+.estado-cuenta { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--verde-suave); color: #00632a; font-size: 12.5px; font-weight: 700; }
+.estado-cuenta::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--verde); }
+.estado-cuenta.inactiva { background: #e9ecea; color: #5f6b66; }
+.estado-cuenta.inactiva::before { display: none; }
+
+.cuentas-inactivas { padding: 14px 20px; }
+.cuentas-inactivas summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; cursor: pointer; }
+.cuentas-inactivas summary strong { color: var(--tinta); }
+.cuentas-inactivas summary small { color: var(--gris); font-size: 12.5px; }
+.cuentas-inactivas ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cuentas-inactivas li { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-radius: 10px; background: var(--superficie-suave); }
+.dato-inactiva { flex: 1; min-width: 0; color: #5f6b66; font-weight: 600; font-size: 14px; }
+.form-reactivar { margin: 0; }
+
+.vacio-cuentas { max-width: 640px; margin: 12px auto 24px; padding: 40px 32px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.vacio-cuentas h2 { margin: 0; font-size: 20px; color: var(--tinta); }
+.vacio-cuentas p { margin: 0; color: var(--gris); max-width: 520px; }
+.icono-vacio-cuentas { width: 64px; height: 64px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--verde-suave); color: var(--verde); }
+
+/* Formulario: dos columnas, dígitos con «••••» delante y segmentos a todo el ancho */
+.formulario-catalogo-v2 .rejilla-cuenta { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.formulario-catalogo-v2 .rejilla-cuenta > .grupo-segmento { min-width: 0; }
+.campo-digitos { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--borde-control); border-radius: 8px; background: var(--superficie); }
+.campo-digitos:focus-within { outline: 3px solid var(--foco); outline-offset: 1px; }
+.campo-digitos > span { color: var(--gris); letter-spacing: .12em; }
+.campo-digitos input { border: 0; outline: 0; padding-left: 0; padding-right: 0; letter-spacing: .12em; font-weight: 700; min-width: 0; flex: 1; box-shadow: none; }
+.segmento-opciones.segmento-cuenta { display: flex; width: 100%; }
+.segmento-opciones.segmento-cuenta label { flex: 1 1 0; }
+.segmento-opciones.segmento-cuenta input:checked + span { color: var(--verde-oscuro); }
+
+/* Resumen con la cuenta como tarjeta bancaria verde */
+.resumen-cuenta-bancaria .cabeza-resumen { background: var(--verde-oscuro); color: #fff; border-bottom: 0; }
+.resumen-cuenta-bancaria .cabeza-resumen > span { color: #d9f0e1; }
+.resumen-cuenta-bancaria .cabeza-resumen strong { color: #fff; }
+.resumen-cuenta-bancaria .cabeza-resumen small { color: #d9f0e1; }
+.resumen-cuenta-bancaria .persona-resumen .inicial-cliente { border-radius: 10px; }
+.destacado-resumen { margin: 4px 0 0; font-size: 20px; font-weight: 600; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 700px) {
+  .formulario-catalogo-v2 .rejilla-cuenta { grid-template-columns: 1fr; }
+  .rejilla-cuentas { grid-template-columns: 1fr; }
+  .cuentas-inactivas li { flex-wrap: wrap; }
+  .vacio-cuentas { padding: 28px 18px; }
+}

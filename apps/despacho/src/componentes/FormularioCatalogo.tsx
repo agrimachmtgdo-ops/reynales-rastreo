@@ -16,6 +16,12 @@ export interface ConfigResumen {
   filas: { etiqueta: string; campo: string; vacio?: string; sufijo?: string; telefono?: boolean; resaltar?: boolean }[];
   /** Lista «Antes de guardar»: listo cuando todos sus campos tienen valor. */
   control: { texto: string; campos: string[]; opcional?: boolean }[];
+  /** Texto visible por valor de un campo (radios cuyo valor es un código, p. ej. moneda «BOB» → «Bs»). */
+  textos?: Record<string, Record<string, string>>;
+  /** Dato grande bajo el nombre (p. ej. «•••• 1831» de una cuenta bancaria). */
+  destacado?: { campo: string; prefijo?: string; vacio?: string };
+  /** Clase extra del resumen (variante visual). */
+  clase?: string;
 }
 
 type Valores = Record<string, string>;
@@ -78,15 +84,19 @@ export default function FormularioCatalogo({
 
   const idForm = useId();
   const [valores, setValores] = useState<Valores>({});
-  const campos = lateral ? [lateral.nombre, ...(lateral.sub ?? []), ...lateral.filas.flatMap((x) => (x.telefono ? [x.campo, `${x.campo}_prefijo`] : [x.campo])), ...lateral.control.flatMap((x) => x.campos)] : [];
+  const campos = lateral ? [lateral.nombre, ...(lateral.sub ?? []), ...(lateral.destacado ? [lateral.destacado.campo] : []), ...lateral.filas.flatMap((x) => (x.telefono ? [x.campo, `${x.campo}_prefijo`] : [x.campo])), ...lateral.control.flatMap((x) => x.campos)] : [];
   const clave = campos.join('|');
+  const textos = lateral?.textos;
   const leer = useCallback(() => {
     requestAnimationFrame(() => {
       const f = formulario.current;
       if (!f) return;
-      setValores(Object.fromEntries(clave.split('|').filter(Boolean).map((n) => [n, leerCampo(f, n)])));
+      setValores(Object.fromEntries(clave.split('|').filter(Boolean).map((n) => {
+        const v = leerCampo(f, n);
+        return [n, textos?.[n]?.[v] ?? v];
+      })));
     });
-  }, [clave]);
+  }, [clave, textos]);
   useEffect(() => { if (lateral) leer(); }, [lateral, leer, estado]);
 
   const mensaje = estado && <div role="status" className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>;
@@ -112,7 +122,7 @@ export default function FormularioCatalogo({
           </form>
           {despues}
         </div>
-        <aside className="lateral-pedido resumen-catalogo" aria-label="Resumen">
+        <aside className={`lateral-pedido resumen-catalogo${lateral.clase ? ` ${lateral.clase}` : ''}`} aria-label="Resumen">
           <div className="tarjeta-resumen-pedido">
             <div className="cabeza-resumen" aria-live="polite">
               <span>Resumen</span>
@@ -120,6 +130,11 @@ export default function FormularioCatalogo({
                 <span className={`inicial-cliente tono-${tono(nombre || lateral.sinNombre)}`} aria-hidden="true">{nombre ? inicialesCliente(nombre) : '+'}</span>
                 <span><strong>{nombre || lateral.sinNombre}</strong>{sub && <small>{sub}</small>}</span>
               </div>
+              {lateral.destacado && (
+                <p className="destacado-resumen">
+                  {valores[lateral.destacado.campo] ? `${lateral.destacado.prefijo ?? ''}${valores[lateral.destacado.campo]}` : (lateral.destacado.vacio ?? '—')}
+                </p>
+              )}
             </div>
             <dl className="datos-resumen">
               {lateral.filas.map((x) => {
