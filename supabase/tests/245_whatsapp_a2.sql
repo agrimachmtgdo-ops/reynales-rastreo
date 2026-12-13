@@ -113,7 +113,7 @@ select pg_temp.verificar((select count(*) = 1 from public.alarmas where tipo = '
                          'la misma espera no vuelve a abrir alarma');
 
 -- ── En horario: a quien atiende; a los 30 min laborales, también gerencia ───────
-update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","23:59"]]'::jsonb) from generate_series(0, 7) d)
+update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","24:00"]]'::jsonb) from generate_series(0, 7) d)
  where clave = 'whatsapp_horario';
 select pg_temp.envejecer();
 select pg_temp.conversacion('59170244005', 'urgente', :'com') as c3 \gset

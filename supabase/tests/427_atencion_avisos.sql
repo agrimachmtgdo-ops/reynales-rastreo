@@ -33,7 +33,7 @@ create temp table conf_antes as select clave, valor from public.configuracion
 select (now() at time zone 'America/La_Paz')::date as hoy \gset
 create temp table turno_antes as select * from public.wa_turno_cambios where fecha = :'hoy';
 delete from public.wa_turno_cambios where fecha = :'hoy';
-update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","23:59"]]'::jsonb) from generate_series(1, 7) d)
+update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","24:00"]]'::jsonb) from generate_series(1, 7) d)
  where clave = 'whatsapp_horario';
 
 insert into auth.users (email, raw_user_meta_data) values ('isa427@reynales.test', '{"nombre": "Isabel 427"}') returning id as isa \gset

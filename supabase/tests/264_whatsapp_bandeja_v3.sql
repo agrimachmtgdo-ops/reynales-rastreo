@@ -34,7 +34,7 @@ delete from public.wa_turno_cambios where fecha = (select fecha from hoy);
 insert into public.wa_turno_cambios (fecha, responsable, respaldo) values ((select fecha from hoy), :'isa', :'ros');
 insert into public.configuracion (clave, valor) values ('whatsapp_escalar_a', to_jsonb(:'adm'::text))
 on conflict (clave) do update set valor = excluded.valor;
-update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","23:59"]]'::jsonb) from generate_series(0, 7) d)
+update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","24:00"]]'::jsonb) from generate_series(0, 7) d)
  where clave = 'whatsapp_horario';
 
 -- ── Configuración ──────────────────────────────────────────────────────────────
