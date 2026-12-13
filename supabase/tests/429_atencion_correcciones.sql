@@ -32,7 +32,7 @@ select set_config('request.jwt.claims', '{}', false) \g /dev/null
 create temp table conf_antes as select clave, valor from public.configuracion
  where clave in ('whatsapp_horario', 'whatsapp_push_bandeja', 'whatsapp_aviso_unico', 'whatsapp_apertura_control',
                  'whatsapp_apertura_antes_min', 'whatsapp_analisis', 'whatsapp_escalar_a', 'whatsapp_solicitudes_activo');
-update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","23:59"]]'::jsonb) from generate_series(1, 7) d)
+update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","24:00"]]'::jsonb) from generate_series(1, 7) d)
  where clave = 'whatsapp_horario';
 insert into public.configuracion (clave, valor) values ('whatsapp_solicitudes_activo', 'true')
 on conflict (clave) do update set valor = 'true';

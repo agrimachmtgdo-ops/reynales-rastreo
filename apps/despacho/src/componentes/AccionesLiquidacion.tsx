@@ -3,8 +3,10 @@ import { useActionState, useMemo, useRef, useState } from 'react';
 import { useErrorCampo, type ResultadoFormulario as Resultado } from './errorCampo';
 import { leerDecimal, numeroTexto } from '@/lib/acopioCalidad';
 import {
-  calcularLiquidacion, errorSolapePrecio, fechaCorta, METODOS, MONEDAS, montoTexto, precioTexto, RECLASIFICACIONES,
-  type BoletaLiquidar, type CalibreLiquidacion, type Descuento, type MetodoReclasificacion, type Moneda, type PrecioCompra, type ReglasLiquidacion,
+  calcularLiquidacion, errorSolapePrecio, fechaCorta, FORMAS_DESCUENTO, METODOS, MONEDAS, montoTexto, pctTexto, precioTexto, RECLASIFICACIONES,
+  textoDescuentoLinea,
+  type BoletaLiquidar, type CalibreLiquidacion, type Descuento, type DescuentoLinea, type FormaDescuento, type MetodoReclasificacion, type Moneda,
+  type PrecioCompra, type ReglasLiquidacion,
 } from '@/lib/acopioLiquidacion';
 
 type Accion = (previo: Resultado | null, datos: FormData) => Promise<Resultado>;
@@ -144,8 +146,9 @@ const diasEntre = (desde: string, hasta: string) => Math.round((Date.parse(`${ha
 type LineaVista = {
   codigo: string; boleta_numero: number; kg: number; estado: string; clase_declarada: string | null; clase_liquidada: string | null;
   reclasificacion: keyof typeof RECLASIFICACIONES; tramos: { codigo: string | null; kg: number; precio_kg: number; moneda: Moneda; pactado?: boolean }[];
-  descuentos: { nombre: string; valor: number; umbral: number; monto_kg: number; moneda: Moneda; aplica: boolean }[]; importe_bruto: number; importe: number;
-  notas: string[];
+  descuentos: Pick<DescuentoLinea, 'nombre' | 'valor' | 'umbral' | 'forma' | 'pct_por_punto' | 'monto_kg' | 'moneda' | 'aplica' | 'pct_aplicado'
+    | 'kg_descontados' | 'exento' | 'origen'>[]; importe_bruto: number; importe: number;
+  notas: string[]; pct_descontado?: number; kg_descontados?: number; kg_pagados?: number;
 };
 
 /** Líneas de una liquidación (vista previa o guardadas). */
@@ -154,7 +157,7 @@ export function TablaLineas({ lineas, moneda }: { lineas: LineaVista[]; moneda: 
   return (
     <div className="tabla-desplazable">
       <table className="tabla-importar">
-        <thead><tr><th>Microlote</th><th>Boleta</th><th className="numero">Kg</th><th>Calibre</th><th>Precio</th><th>Descuentos</th><th className="numero">Importe</th></tr></thead>
+        <thead><tr><th>Microlote</th><th>Boleta</th><th className="numero">Kg</th><th>Calibre</th><th>Precio</th><th>Descuentos</th><th className="numero">% descontado</th><th className="numero">Kg pagados</th><th className="numero">Importe</th></tr></thead>
         <tbody>
           {lineas.map((l) => (
             <tr key={l.codigo}>
@@ -166,9 +169,10 @@ export function TablaLineas({ lineas, moneda }: { lineas: LineaVista[]; moneda: 
               <td>{l.tramos.length === 0 ? '—' : l.tramos.map((t, i) => (
                 <span key={i}>{l.tramos.length > 1 ? `${t.codigo ?? '—'} ${kgTexto(t.kg)}: ` : ''}{precioTexto(t.precio_kg, t.moneda)}
                   {t.pactado && <> <strong className="oro">(pactado)</strong></>}<br /></span>))}</td>
-              <td>{l.descuentos.filter((d) => d.aplica).map((d) => (
-                <span key={d.nombre}>{d.nombre} {numeroTexto(d.valor)} &gt; {numeroTexto(d.umbral)}: −{precioTexto(d.monto_kg, d.moneda)}<br /></span>))}
+              <td>{l.descuentos.filter((d) => d.aplica || d.exento).map((d) => <span key={d.nombre}>{textoDescuentoLinea(d)}<br /></span>)}
                 {l.notas.map((n) => <small key={n} className="rp-ayuda">{n}<br /></small>)}</td>
+              <td className="numero">{l.pct_descontado ? pctTexto(l.pct_descontado) : '—'}</td>
+              <td className="numero">{kgTexto(l.kg_pagados ?? l.kg)}{l.kg_descontados ? <><br /><small className="rp-ayuda">−{kgTexto(l.kg_descontados)}</small></> : null}</td>
               <td className="numero">{montoTexto(l.importe, moneda)}{l.importe_bruto !== l.importe && <><br /><small className="rp-ayuda">bruto {montoTexto(l.importe_bruto, moneda)}</small></>}</td>
             </tr>
           ))}
@@ -367,7 +371,10 @@ export function FormularioReglas({ accion, reglas, moneda, rubros, puede, maxDia
   );
 }
 
-/** Un descuento por calidad: rubro, umbral (se aplica si el valor lo supera), monto por kg y moneda. */
+/**
+ * Un descuento por calidad: rubro, umbral y forma. Porcentaje de kilos por cada punto: con 1 % desde 1 % y un análisis
+ * de 4 %, se descuenta (4 − 1) × 1 = 3 % de los kg. Monto fijo por kg: si pasa el umbral, se descuenta el monto a todos los kg.
+ */
 export function FormularioDescuento({ accion, descuento, rubros, puede }: {
   accion: Accion; descuento: Descuento; rubros: { rubro: string; nombre: string }[]; puede: boolean;
 }) {
@@ -375,13 +382,17 @@ export function FormularioDescuento({ accion, descuento, rubros, puede }: {
   const formulario = useRef<HTMLFormElement>(null);
   useErrorCampo(formulario, estado);
   const d = descuento;
+  const [forma, setForma] = useState<FormaDescuento>(d.forma ?? 'monto_kg');
+  const actual = (d.forma ?? 'monto_kg') === 'pct_kg_por_punto'
+    ? (d.umbral != null && d.pct_por_punto != null
+      ? `Activo: se descuenta ${pctTexto(d.pct_por_punto)} de los kg por cada punto que pase de ${numeroTexto(d.umbral)}.` : null)
+    : (d.umbral != null && d.monto_kg != null
+      ? `Activo: si pasa de ${numeroTexto(d.umbral)}, se descuentan ${precioTexto(d.monto_kg, d.moneda)} a todos los kg del microlote.` : null);
   return (
     <form ref={formulario} action={enviar} className="rp-tarjeta rp-seccion">
       <input type="hidden" name="regla" value={d.regla} />
       <div className="rp-seccion-titulo"><strong>{d.nombre}</strong>
-        <small>{d.activo && d.umbral != null && d.monto_kg != null
-          ? `Activo: si pasa de ${numeroTexto(d.umbral)}, se descuentan ${precioTexto(d.monto_kg, d.moneda)} a todos los kg del microlote.`
-          : 'Inactivo: no descuenta nada.'}</small></div>
+        <small>{d.activo && actual ? actual : 'Inactivo: no descuenta nada.'}</small></div>
       {estado && <div role={estado.ok ? 'status' : 'alert'} className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
       <fieldset disabled={!puede} className="rp-columna">
         <div className="rp-fila">
@@ -391,12 +402,25 @@ export function FormularioDescuento({ accion, descuento, rubros, puede }: {
               {rubros.map((r) => <option key={r.rubro} value={r.rubro}>{r.nombre}</option>)}
               {d.rubro && !rubros.some((r) => r.rubro === d.rubro) && <option value={d.rubro}>{d.rubro}</option>}
             </select></label>
-          <label className="rp-campo rp-corto"><span>Umbral (más de)</span>
+          <label className="rp-campo rp-crece"><span>Forma</span>
+            <select name="forma" value={forma} onChange={(e) => setForma(e.target.value as FormaDescuento)}>
+              {Object.entries(FORMAS_DESCUENTO).map(([c, t]) => <option key={c} value={c}>{t}</option>)}
+            </select></label>
+        </div>
+        <div className="rp-fila">
+          <label className="rp-campo rp-corto"><span>{forma === 'pct_kg_por_punto' ? 'Desde (umbral)' : 'Umbral (más de)'}</span>
             <input name="umbral" inputMode="decimal" defaultValue={d.umbral != null ? numeroTexto(d.umbral) : ''} /></label>
-          <label className="rp-campo rp-corto"><span>Descuento por kg</span>
-            <input name="monto_kg" inputMode="decimal" defaultValue={d.monto_kg != null ? numeroTexto(d.monto_kg) : ''} /></label>
-          <label className="rp-campo rp-corto"><span>Moneda</span>
-            <select name="moneda" defaultValue={d.moneda}>{Object.entries(MONEDAS).map(([c, m]) => <option key={c} value={c}>{m.simbolo}</option>)}</select></label>
+          {forma === 'pct_kg_por_punto' ? (
+            <label className="rp-campo rp-corto"><span>% de los kg por cada punto</span>
+              <input name="pct_por_punto" inputMode="decimal" placeholder="Ej. 1" defaultValue={d.pct_por_punto != null ? numeroTexto(d.pct_por_punto) : ''} /></label>
+          ) : (
+            <>
+              <label className="rp-campo rp-corto"><span>Descuento por kg</span>
+                <input name="monto_kg" inputMode="decimal" defaultValue={d.monto_kg != null ? numeroTexto(d.monto_kg) : ''} /></label>
+              <label className="rp-campo rp-corto"><span>Moneda</span>
+                <select name="moneda" defaultValue={d.moneda}>{Object.entries(MONEDAS).map(([c, m]) => <option key={c} value={c}>{m.simbolo}</option>)}</select></label>
+            </>
+          )}
           <label className="rp-campo rp-corto"><span>Estado</span>
             <select name="activo" defaultValue={String(d.activo)}><option value="true">Activo</option><option value="false">Inactivo</option></select></label>
         </div>
@@ -404,6 +428,92 @@ export function FormularioDescuento({ accion, descuento, rubros, puede }: {
           <input name="motivo" maxLength={300} placeholder="Obligatorio si cambia algo (al menos 5 letras)" /></label>
         <div className="rp-fila"><button className="boton secundario" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar descuento'}</button></div>
       </fieldset>
+    </form>
+  );
+}
+
+/**
+ * Descuento pactado con un productor para una regla, con vigencia: exento, o sus propios valores (porcentaje por punto o
+ * monto por kg). Si el productor tiene uno abierto de esa regla que empezó antes, se cierra el día anterior.
+ */
+export function FormularioDescuentoPactado({ accion, productores, descuentos, hoy }: {
+  accion: Accion; productores: { id: string; codigo: string; nombre: string }[]; descuentos: Descuento[]; hoy: string;
+}) {
+  const [estado, enviar, pendiente] = useActionState(accion, null);
+  const formulario = useRef<HTMLFormElement>(null);
+  useErrorCampo(formulario, estado);
+  const [tipo, setTipo] = useState<'exento' | FormaDescuento>('pct_kg_por_punto');
+  const [desde, setDesde] = useState(hoy);
+  return (
+    <form ref={formulario} action={enviar} className="rp-tarjeta rp-seccion">
+      <div className="rp-seccion-titulo"><strong>Descuento pactado nuevo</strong>
+        <small>Vale para las boletas del productor con fecha dentro de la vigencia, en lugar del descuento general de esa regla. Lo ponen gerencia o el administrador, con motivo.</small></div>
+      {estado && <div role={estado.ok ? 'status' : 'alert'} className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
+      <div className="rp-fila">
+        <label className="rp-campo rp-crece"><span>Productor <Req /></span>
+          <select name="proveedor_id" required defaultValue="">
+            <option value="" disabled>— Elija el productor —</option>
+            {productores.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.codigo ? ` (${p.codigo})` : ''}</option>)}
+          </select></label>
+        <label className="rp-campo rp-corto"><span>Descuento <Req /></span>
+          <select name="regla" required defaultValue={descuentos[0]?.regla ?? ''}>
+            {descuentos.map((d) => <option key={d.regla} value={d.regla}>{d.nombre}</option>)}
+          </select></label>
+        <label className="rp-campo rp-crece"><span>Qué se pacta <Req /></span>
+          <select name="tipo" value={tipo} onChange={(e) => setTipo(e.target.value as 'exento' | FormaDescuento)}>
+            <option value="pct_kg_por_punto">{FORMAS_DESCUENTO.pct_kg_por_punto}</option>
+            <option value="monto_kg">{FORMAS_DESCUENTO.monto_kg}</option>
+            <option value="exento">Exento (no se le descuenta)</option>
+          </select></label>
+      </div>
+      {tipo !== 'exento' && (
+        <div className="rp-fila">
+          <label className="rp-campo rp-corto"><span>{tipo === 'pct_kg_por_punto' ? 'Desde (umbral)' : 'Umbral (más de)'} <Req /></span>
+            <input name="umbral" required inputMode="decimal" autoComplete="off" /></label>
+          {tipo === 'pct_kg_por_punto' ? (
+            <label className="rp-campo rp-corto"><span>% de los kg por cada punto <Req /></span>
+              <input name="pct_por_punto" required inputMode="decimal" autoComplete="off" placeholder="Ej. 0,5" /></label>
+          ) : (
+            <>
+              <label className="rp-campo rp-corto"><span>Descuento por kg <Req /></span>
+                <input name="monto_kg" required inputMode="decimal" autoComplete="off" /></label>
+              <label className="rp-campo rp-corto"><span>Moneda <Req /></span>
+                <select name="moneda" defaultValue="USD">{Object.entries(MONEDAS).map(([c, m]) => <option key={c} value={c}>{m.texto}</option>)}</select></label>
+            </>
+          )}
+        </div>
+      )}
+      <div className="rp-fila">
+        <label className="rp-campo rp-corto"><span>Vale desde <Req /></span>
+          <input type="date" name="vigente_desde" required value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
+        <label className="rp-campo rp-corto"><span>Hasta</span>
+          <input type="date" name="vigente_hasta" min={desde} /></label>
+        <label className="rp-campo rp-crece"><span>Motivo <Req /></span>
+          <input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. Acuerdo de la campaña con el productor" /></label>
+      </div>
+      <div className="rp-fila"><button className="boton" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar descuento pactado'}</button></div>
+    </form>
+  );
+}
+
+/** Cerrar un descuento pactado (o adelantar su cierre) en una fecha, con motivo. */
+export function CerrarDescuentoPactado({ accion, id, desde }: { accion: Accion; id: string; desde: string }) {
+  const [estado, enviar, pendiente] = useActionState(accion, null);
+  const [abierto, setAbierto] = useState(false);
+  const formulario = useRef<HTMLFormElement>(null);
+  useErrorCampo(formulario, estado);
+  if (estado?.ok) return <span role="status" className="verde">{estado.mensaje}</span>;
+  if (!abierto) return <button type="button" className="boton secundario boton-chico" onClick={() => setAbierto(true)}>Cerrar</button>;
+  return (
+    <form ref={formulario} action={enviar} className="rp-columna">
+      <input type="hidden" name="id" value={id} />
+      {estado && !estado.ok && <div role="alert" className="mensaje-error">{estado.mensaje}</div>}
+      <label className="rp-campo"><span>Hasta <Req /></span><input type="date" name="vigente_hasta" required min={desde} /></label>
+      <label className="rp-campo"><span>Motivo <Req /></span><input name="motivo" required minLength={5} maxLength={300} /></label>
+      <div className="rp-fila">
+        <button className="boton boton-chico" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Cerrar descuento'}</button>
+        <button type="button" className="boton-cancelar" onClick={() => setAbierto(false)}>Cancelar</button>
+      </div>
     </form>
   );
 }

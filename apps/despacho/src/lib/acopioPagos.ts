@@ -276,3 +276,32 @@ export function diasParaVencer(venceEl: string | null, hoy: string): number | nu
   if (!venceEl) return null;
   return Math.round((Date.parse(`${venceEl.slice(0, 10)}T00:00:00Z`) - Date.parse(`${hoy}T00:00:00Z`)) / 86400000);
 }
+
+// ---------------------------------------------------------------------------
+// Plazo de pago (20271211000100): al contado (0 días) o a crédito, según lo pactado con cada productor
+// ---------------------------------------------------------------------------
+
+export type OrigenPlazo = 'general' | 'pactado' | 'manual';
+export const ORIGENES_PLAZO: Record<OrigenPlazo, string> = {
+  general: 'plazo general de la campaña', pactado: 'pactado con el productor', manual: 'cambiado por gerencia',
+};
+
+/** «Pago: al contado» (0), «Pago a N días» o «Sin plazo» (vacío). */
+export function textoPlazoPago(dias: number | null | undefined): string {
+  if (dias == null) return 'Sin plazo';
+  if (dias === 0) return 'Pago: al contado';
+  return `Pago a ${dias} ${dias === 1 ? 'día' : 'días'}`;
+}
+
+/** Vencimiento de una liquidación aprobada: la fecha de la aprobación en La Paz más el plazo (null = sin plazo). */
+export function venceDesdeAprobacion(aprobadoEn: string, dias: number | null | undefined): string | null {
+  if (dias == null) return null;
+  return new Date(Date.parse(`${fechaLaPaz(aprobadoEn)}T00:00:00Z`) + dias * 86400000).toISOString().slice(0, 10);
+}
+
+/** Días de plazo escritos («0» a «365»; vacío = sin plazo): el número, null si está vacío o NaN si no vale. */
+export function leerPlazoDias(t: string | null | undefined): number | null {
+  const v = (t ?? '').trim();
+  if (v === '') return null;
+  return /^\d{1,3}$/.test(v) && Number(v) <= 365 ? Number(v) : Number.NaN;
+}

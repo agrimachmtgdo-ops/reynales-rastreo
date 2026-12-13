@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calcularLiquidacion, calcularLinea, equivalente, errorSolapePrecio, montoTexto, numeroLiquidacion, precioTexto, precioVigente,
-  redondeoLinea, textoEstadoLiquidacion, textoRegla, type MicroloteLiquidar,
+  redondeoLinea, redondeoLineaPct, textoDescuentoLinea, textoEstadoLiquidacion, textoRegla, type DescuentoPactado, type MicroloteLiquidar,
+  type ReglasLiquidacion,
 } from '../src/lib/acopioLiquidacion.ts';
 import { casos, HOY, ml, precios, reglas } from './casosLiquidacionAcopio.ts';
 
@@ -154,4 +155,81 @@ test('calibre declarado inactivo: su límite vale (como la base); si el conteo l
   assert.ok('linea' in c2);
   assert.equal(c2.linea.reclasificacion, 'fuera_escala');
   assert.equal(c2.linea.clase_liquidada, 'C3');
+});
+
+// ---------------------------------------------------------------------------
+// Descuentos por porcentaje de los kg, por cada punto sobre el umbral (20271209000100)
+// ---------------------------------------------------------------------------
+
+test('redondeo con porcentaje en enteros, igual que acopio_redondeo_linea_pct de la base (434)', () => {
+  const M = (n: number) => BigInt(Math.round(n * 1_000_000));
+  const P = (n: number) => BigInt(Math.round(n * 1_000_000));
+  assert.equal(redondeoLineaPct(M(1200), 0n, 0n, 0n, P(3), 'USD', 6.96), 1164);
+  assert.equal(redondeoLineaPct(M(55), M(-30), 0n, 0n, 0n, 'USD', 6.96), redondeoLinea(M(55), M(-30), 'USD', 6.96));
+  assert.equal(redondeoLineaPct(M(10.005), 0n, 0n, 0n, 1n, 'USD', 6.96), 10); // 10,004999… → 10,00 (un redondeo intermedio daría 10,01)
+  assert.equal(redondeoLineaPct(M(100), 0n, 0n, 0n, P(100), 'USD', 6.96), 0);
+  assert.equal(redondeoLineaPct(M(100), 0n, M(50), 0n, P(60), 'USD', 6.96), 0); // nunca menos de 0
+  assert.equal(redondeoLineaPct(0n, M(10000), 0n, M(30), P(2.5), 'USD', 6.96), 1396.55);
+});
+
+/** Reglas de prueba con daño mayor 1 % desde 1 % y daño menor 0,5 % desde 5 % (porcentaje de los kg), impurezas por monto. */
+const reglasPct: ReglasLiquidacion = {
+  ...reglas,
+  descuentos: [
+    { regla: 'dano_mayor', nombre: 'Daño mayor', rubro: 'dano_mayor', umbral: 1, monto_kg: null, moneda: 'USD', activo: true, orden: 1, forma: 'pct_kg_por_punto', pct_por_punto: 1 },
+    { regla: 'dano_menor', nombre: 'Daño menor', rubro: 'dano_menor', umbral: 5, monto_kg: null, moneda: 'USD', activo: true, orden: 2, forma: 'pct_kg_por_punto', pct_por_punto: 0.5 },
+    { regla: 'impurezas_criticas', nombre: 'Impurezas críticas', rubro: 'impurezas_criticas', umbral: 1, monto_kg: 0.05, moneda: 'USD', activo: true, orden: 3, forma: 'monto_kg' },
+  ],
+};
+const PRECIO_C4 = [{ id: 'p', clase_id: 'c4', moneda: 'USD' as const, precio_kg: 0.55, vigente_desde: HOY, vigente_hasta: null }];
+const mlPct = (valores: Record<string, number>, pactados?: DescuentoPactado[]): MicroloteLiquidar => ({
+  id: 'x', codigo: 'ML-P', kg: 100, estado: 'liberado', clase_id: 'c4', clase: 'C4', boleta_id: 'b', boleta_numero: 1, fecha: HOY,
+  calidad: { origen: 'microlote', valores: { dano_mayor: 0, dano_menor: 0, impurezas_criticas: 0, granos_onza: 70, ...valores }, calibres: [] },
+  descuentosPactados: pactados,
+});
+
+test('daño mayor 1 % desde 1 % con análisis 4 %: (4 − 1) × 1 = 3 % de los kg; un monto por kg se resta aparte', () => {
+  const r = calcularLinea(mlPct({ dano_mayor: 4, impurezas_criticas: 2 }), reglasPct, PRECIO_C4, 'USD', 6.96);
+  assert.ok('linea' in r);
+  // 100 kg × 0,55 = 55; × (1 − 3 %) = 53,35; − 100 kg × 0,05 = 48,35.
+  assert.equal(r.linea.importe_bruto, 55);
+  assert.equal(r.linea.importe, 48.35);
+  assert.deepEqual([r.linea.pct_descontado, r.linea.kg_descontados, r.linea.kg_pagados], [3, 3, 97]);
+  const dm = r.linea.descuentos.find((d) => d.regla === 'dano_mayor')!;
+  assert.deepEqual([dm.aplica, dm.forma, dm.pct_aplicado, dm.kg_descontados, dm.origen], [true, 'pct_kg_por_punto', 3, 3, 'general']);
+  assert.equal(textoDescuentoLinea(dm), 'Daño mayor 4 (1 % por punto desde 1): −3 % = 3 kg');
+  // Justo en el umbral no aplica.
+  const r2 = calcularLinea(mlPct({ dano_mayor: 1 }), reglasPct, PRECIO_C4, 'USD', 6.96);
+  assert.ok('linea' in r2);
+  assert.deepEqual([r2.linea.importe, r2.linea.pct_descontado, r2.linea.kg_pagados], [55, 0, 100]);
+});
+
+test('los porcentajes se suman con tope en 100 %: la línea queda en 0, con nota', () => {
+  const r = calcularLinea(mlPct({ dano_mayor: 61, dano_menor: 95 }), reglasPct, PRECIO_C4, 'USD', 6.96);
+  assert.ok('linea' in r);
+  // 60 % + 45 % = 105 % → 100 %.
+  assert.deepEqual([r.linea.importe, r.linea.pct_descontado, r.linea.kg_descontados, r.linea.kg_pagados], [0, 100, 100, 0]);
+  assert.ok(r.linea.notas.includes('Los descuentos por porcentaje suman 105 %: se descuenta el 100 %.'));
+});
+
+test('descuento pactado con el productor: sus valores en lugar de los generales, o exento, según la fecha de la boleta', () => {
+  const pactado: DescuentoPactado = { id: 'pp1', regla: 'dano_mayor', activo: true, forma: 'pct_kg_por_punto', umbral: 2, pct_por_punto: 0.5,
+    monto_kg: null, moneda: null, vigente_desde: HOY, vigente_hasta: null };
+  const r = calcularLinea(mlPct({ dano_mayor: 4 }, [pactado]), reglasPct, PRECIO_C4, 'USD', 6.96);
+  assert.ok('linea' in r);
+  // (4 − 2) × 0,5 = 1 %: 55 × 0,99 = 54,45.
+  assert.equal(r.linea.importe, 54.45);
+  const dm = r.linea.descuentos.find((d) => d.regla === 'dano_mayor')!;
+  assert.deepEqual([dm.origen, dm.pactado_id, dm.pct_aplicado], ['pactado', 'pp1', 1]);
+  const exento: DescuentoPactado = { ...pactado, id: 'pp2', activo: false, forma: null, umbral: null, pct_por_punto: null };
+  const r2 = calcularLinea(mlPct({ dano_mayor: 4 }, [exento]), reglasPct, PRECIO_C4, 'USD', 6.96);
+  assert.ok('linea' in r2);
+  assert.equal(r2.linea.importe, 55);
+  assert.ok(r2.linea.notas.includes('Exento del descuento por daño mayor (pactado con el productor).'));
+  assert.equal(textoDescuentoLinea(r2.linea.descuentos.find((d) => d.regla === 'dano_mayor')!), 'Daño mayor: exento (pactado)');
+  // Un pactado que todavía no vale en la fecha de la boleta no cuenta: se usa el general (3 %).
+  const futuro: DescuentoPactado = { ...pactado, id: 'pp3', vigente_desde: '2999-01-01' };
+  const r3 = calcularLinea(mlPct({ dano_mayor: 4 }, [futuro]), reglasPct, PRECIO_C4, 'USD', 6.96);
+  assert.ok('linea' in r3);
+  assert.equal(r3.linea.importe, 53.35);
 });

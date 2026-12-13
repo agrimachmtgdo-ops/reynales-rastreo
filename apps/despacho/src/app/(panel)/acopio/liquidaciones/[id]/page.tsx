@@ -5,9 +5,11 @@ import { formatoHora } from '@/lib/tipos';
 import { numeroTexto } from '@/lib/acopioCalidad';
 import { fechaCorta, montoTexto, numeroLiquidacion, textoEstadoLiquidacion, type Moneda } from '@/lib/acopioLiquidacion';
 import { leerLiquidacion } from '@/lib/acopioLiquidacionServidor';
-import { centavosTexto } from '@/lib/acopioPagos';
+import { centavosTexto, ORIGENES_PLAZO, textoPlazoPago, venceDesdeAprobacion } from '@/lib/acopioPagos';
 import { PasoLiquidacion, ResolverAlerta, TablaLineas } from '@/componentes/AccionesLiquidacion';
+import { CambiarPlazoLiquidacion } from '@/componentes/AccionesPagosAcopio';
 import { cambiarEstadoLiquidacion, resolverAlerta } from '../../accionesLiquidacion';
+import { cambiarPlazoLiquidacion } from '../../accionesPagos';
 import { CabeceraAcopio, contextoAcopio, EstadoLiquidacion, SinAcopio } from '../../comun';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +23,7 @@ const AVISOS: Record<string, string> = {
 };
 const EVENTOS: Record<string, string> = {
   preparada: 'Preparada', recalculada: 'Recalculada', enviada: 'Enviada a revisión', devuelta: 'Devuelta a borrador', aprobada: 'Aprobada', anulada: 'Anulada',
-  alerta: 'Aviso: cambió un microlote', alerta_resuelta: 'Aviso resuelto',
+  alerta: 'Aviso: cambió un microlote', alerta_resuelta: 'Aviso resuelto', plazo: 'Plazo de pago cambiado',
 };
 
 /** Fase 1 · C · Detalle de una liquidación: líneas por microlote, totales, historia y los pasos que le tocan al usuario. */
@@ -54,6 +56,8 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
   const abiertas = l.alertas.filter((a) => !a.resuelta);
   const otra: Moneda = l.moneda === 'USD' ? 'BOB' : 'USD';
   const activas = l.lineas.filter((x) => x.activa);
+  // Vencimiento de la cuenta: el de la cuenta si ya existe; si no, el que dará el plazo de la liquidación al aprobarla.
+  const vence = cuenta?.vence_el ?? (l.aprobado && l.plazo ? venceDesdeAprobacion(l.aprobado.en, l.plazo.dias) : null);
   return (
     <section className="rp-pagina">
       <CabeceraAcopio titulo={`Liquidación ${numeroLiquidacion(l.numero)}`} seccion="liquidaciones" permisos={permisos}
@@ -72,7 +76,16 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
               ? `Oficial: ${numeroTexto(l.tipo_cambio_oficial)} (del ${fechaCorta(l.tipo_cambio_oficial_fecha)})` : 'Sin tipo de cambio oficial cargado'}</span>
           )}</div>
         <div><small>Estado</small><strong><EstadoLiquidacion estado={l.estado} /></strong><span>{l.aprobado ? `Aprobó ${l.aprobado.nombre}` : `Preparó ${l.preparado.nombre}`}</span></div>
+        {l.plazo && (
+          <div><small>Plazo de pago</small><strong>{textoPlazoPago(l.plazo.dias)}</strong>
+            <span>{l.plazo.origen === 'manual' ? `Cambiado por gerencia: ${l.plazo.motivo ?? '—'}` : `Según el ${ORIGENES_PLAZO[l.plazo.origen]}`}</span>
+            {l.aprobado && l.plazo.dias != null && vence && <span>Vence el {fechaCorta(vence)}</span>}
+            {!l.aprobado && l.plazo.dias != null && <span>{l.plazo.dias === 0 ? 'Vence el día que se apruebe' : `Vence ${l.plazo.dias} día(s) después de aprobarla`}</span>}</div>
+        )}
       </div>
+      {decide && l.plazo && (l.estado === 'borrador' || l.estado === 'en_revision') && (
+        <CambiarPlazoLiquidacion accion={cambiarPlazoLiquidacion} id={l.id} plazo={l.plazo.dias} />
+      )}
       {abiertas.length > 0 && (
         <div className="mensaje-error" role="alert">
           <strong>{l.estado === 'aprobada' ? 'Atención: cambió un microlote de esta liquidación después de aprobarla.' : 'Atención: cambió un microlote de esta liquidación.'}</strong>
@@ -151,7 +164,8 @@ export default async function PaginaLiquidacion({ params, searchParams }: { para
                   <td>{formatoHora(e.en)}</td>
                   <td>{EVENTOS[e.evento] ?? e.evento}</td>
                   <td>{e.usuario}</td>
-                  <td>{e.motivo ?? (e.detalle.total != null ? `Total ${montoTexto(Number(e.detalle.total), String(e.detalle.moneda ?? l.moneda))}` : '')}
+                  <td>{e.evento === 'plazo' && <>{textoPlazoPago(e.detalle.antes == null ? null : Number(e.detalle.antes))} → {textoPlazoPago(e.detalle.despues == null ? null : Number(e.detalle.despues))}<br /></>}
+                    {e.motivo ?? (e.detalle.total != null ? `Total ${montoTexto(Number(e.detalle.total), String(e.detalle.moneda ?? l.moneda))}` : '')}
                     {e.evento === 'aprobada' && e.detalle.sin_separacion === true && <><br /><strong className="rojo">Sin separación de funciones</strong></>}
                     {e.evento === 'aprobada' && Array.isArray(e.detalle.cambios_desde_preparacion) && e.detalle.cambios_desde_preparacion.length > 0 && (
                       <><br /><small className="rp-ayuda">{e.detalle.cambios_desde_preparacion.length} cambio(s) de precios o reglas desde que se preparó</small></>

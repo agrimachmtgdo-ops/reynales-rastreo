@@ -2,9 +2,10 @@ import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { leerMuestraProducto, nombresUsuarios } from '@/lib/acopioServidor';
 import type {
-  BoletaLiquidar, CalibreLiquidacion, CalidadMicrolote, Descuento, LineaLiquidacion, MetodoReclasificacion, Moneda, PrecioCompra,
-  PrecioPactado, ReglasLiquidacion,
+  BoletaLiquidar, CalibreLiquidacion, CalidadMicrolote, Descuento, DescuentoLinea, DescuentoPactado, FormaDescuento, LineaLiquidacion,
+  MetodoReclasificacion, Moneda, PrecioCompra, PrecioPactado, ReglasLiquidacion,
 } from '@/lib/acopioLiquidacion';
+import type { OrigenPlazo } from '@/lib/acopioPagos';
 
 /**
  * Fase 1 · C · Lecturas de los precios de compra, las reglas y las liquidaciones del acopio. Las tablas solo muestran
@@ -25,7 +26,7 @@ export async function leerConfiguracionLiquidacion(supabase: Cliente): Promise<C
   const [{ data: c, error }, { data: descuentos }, { data: limites }] = await Promise.all([
     supabase.from('acopio_configuracion')
       .select('producto_id, reclasificacion_metodo, reclasificacion_tolerancia_pct, conteo_rubro, pendiente_bloquea, liquidacion_moneda, tipo_cambio_max_dias').maybeSingle(),
-    supabase.from('acopio_descuentos').select('regla, nombre, rubro, umbral, monto_kg, moneda, activo, orden').order('orden'),
+    supabase.from('acopio_descuentos').select('regla, nombre, rubro, umbral, forma, pct_por_punto, monto_kg, moneda, activo, orden').order('orden'),
     supabase.from('acopio_calibres_liquidacion').select('clase_id, limite_conteo, exento, clase:clases_producto(codigo)'),
   ]);
   if (error || !c) return null;
@@ -56,7 +57,9 @@ export async function leerConfiguracionLiquidacion(supabase: Cliente): Promise<C
     reglas: {
       metodo: f.reclasificacion_metodo, tolerancia: Number(f.reclasificacion_tolerancia_pct), conteoRubro: f.conteo_rubro,
       pendienteBloquea: f.pendiente_bloquea !== false,
-      descuentos: ((descuentos ?? []) as Descuento[]).map((d) => ({ ...d, umbral: num(d.umbral), monto_kg: num(d.monto_kg) })),
+      descuentos: ((descuentos ?? []) as Descuento[]).map((d) => ({
+        ...d, umbral: num(d.umbral), monto_kg: num(d.monto_kg), forma: d.forma ?? 'monto_kg', pct_por_punto: num(d.pct_por_punto),
+      })),
       calibres,
     },
   };
@@ -76,6 +79,33 @@ export async function leerPrecios(supabase: Cliente, productoId: string | null):
     id: p.id, clase_id: p.clase_id, moneda: p.moneda, precio_kg: Number(p.precio_kg), vigente_desde: p.vigente_desde, vigente_hasta: p.vigente_hasta,
     clase: p.clase?.codigo ?? null, motivo: p.motivo, creadoPor: (p.creado_por && nombres.get(p.creado_por)) || '—', creadoEn: p.creado_en,
     cerradoEn: p.cerrado_en,
+  }));
+}
+
+export type DescuentoPactadoFila = DescuentoPactado & {
+  proveedor_id: string; productor: string; codigo: string; motivo: string; creadoPor: string; creadoEn: string; cerradoEn: string | null;
+};
+const aPactado = (p: Record<string, unknown>): DescuentoPactado => ({
+  id: String(p.id), regla: String(p.regla), activo: p.activo === true, forma: (p.forma as FormaDescuento | null) ?? null,
+  umbral: num(p.umbral as number | string | null), pct_por_punto: num(p.pct_por_punto as number | string | null),
+  monto_kg: num(p.monto_kg as number | string | null), moneda: (p.moneda as Moneda | null) ?? null,
+  vigente_desde: String(p.vigente_desde), vigente_hasta: (p.vigente_hasta as string | null) ?? null,
+});
+const COLUMNAS_PACTADO = 'id, proveedor_id, regla, activo, forma, umbral, pct_por_punto, monto_kg, moneda, vigente_desde, vigente_hasta';
+
+/** Descuentos pactados con productores (todos, con su historia), de los más nuevos a los más viejos. [] si no se pueden leer. */
+export async function leerDescuentosPactados(supabase: Cliente, limite = 300): Promise<DescuentoPactadoFila[]> {
+  const { data, error } = await supabase.from('acopio_descuentos_pactados')
+    .select(`${COLUMNAS_PACTADO}, motivo, creado_por, creado_en, cerrado_en, productor:proveedores(nombre, codigo)`)
+    .order('vigente_desde', { ascending: false }).limit(limite);
+  if (error) return [];
+  const filas = (data ?? []) as unknown as (Record<string, unknown> & {
+    proveedor_id: string; motivo: string; creado_por: string | null; creado_en: string; cerrado_en: string | null; productor: { nombre: string; codigo: string } | null;
+  })[];
+  const nombres = await nombresUsuarios(supabase, filas.map((p) => p.creado_por));
+  return filas.map((p) => ({
+    ...aPactado(p), proveedor_id: p.proveedor_id, productor: p.productor?.nombre ?? '—', codigo: p.productor?.codigo ?? '', motivo: p.motivo,
+    creadoPor: (p.creado_por && nombres.get(p.creado_por)) || '—', creadoEn: p.creado_en, cerradoEn: p.cerrado_en,
   }));
 }
 
@@ -116,6 +146,8 @@ export type LiquidacionDetalle = {
   lineas: (LineaLiquidacion & { orden: number; activa: boolean })[];
   boletas: { id: string; numero: number; fecha: string; neto_kg: number }[];
   eventos: { id: number; evento: string; estado: string; motivo: string | null; usuario: string; en: string; detalle: Record<string, unknown> }[];
+  /** Plazo de pago de la liquidación (20271211000100; undefined si la base todavía no lo tiene). dias null = sin plazo. */
+  plazo?: { dias: number | null; origen: OrigenPlazo; motivo: string | null };
 };
 
 /** Una liquidación con sus líneas (el cálculo guardado), sus boletas y su historia. null si no existe o no se ve. */
@@ -132,12 +164,15 @@ export async function leerLiquidacion(supabase: Cliente, id: string): Promise<Li
     preparado_por: string | null; calculado_por: string | null; enviado_por: string | null; aprobado_por: string | null; anulada_por: string | null;
     productor: LiquidacionDetalle['productor'];
   };
-  const [{ data: lineas }, { data: eventos }, { data: alertas }] = await Promise.all([
+  const [{ data: lineas }, { data: eventos }, { data: alertas }, { data: plazo, error: errorPlazo }] = await Promise.all([
     supabase.from('lineas_liquidacion_acopio').select('orden, activa, calculo').eq('liquidacion_id', id).order('orden'),
     supabase.from('liquidaciones_acopio_eventos').select('id, evento, estado, motivo, detalle, usuario, en').eq('liquidacion_id', id).order('id'),
     supabase.from('liquidaciones_acopio_alertas').select('id, texto, estado_liquidacion, en, resuelta_en, resuelta_por, resuelta_motivo')
       .eq('liquidacion_id', id).order('id'),
+    // Aparte: sin la migración del plazo pactado, la liquidación se sigue viendo (sin plazo).
+    supabase.from('liquidaciones_acopio').select('pago_plazo_dias, pago_plazo_origen, pago_plazo_motivo').eq('id', id).maybeSingle(),
   ]);
+  const pl = plazo as { pago_plazo_dias: number | null; pago_plazo_origen: OrigenPlazo; pago_plazo_motivo: string | null } | null;
   const evs = (eventos ?? []) as { id: number; evento: string; estado: string; motivo: string | null; detalle: Record<string, unknown>; usuario: string | null; en: string }[];
   const als = (alertas ?? []) as { id: number; texto: string; estado_liquidacion: string; en: string; resuelta_en: string | null; resuelta_por: string | null; resuelta_motivo: string | null }[];
   const nombres = await nombresUsuarios(supabase, [l.preparado_por, l.calculado_por, l.enviado_por, l.aprobado_por, l.anulada_por,
@@ -170,6 +205,7 @@ export async function leerLiquidacion(supabase: Cliente, id: string): Promise<Li
     lineas: filas,
     boletas: ((boletas ?? []) as { id: string; numero: number; fecha: string; neto_kg: number | string }[]).map((b) => ({ ...b, neto_kg: Number(b.neto_kg) })),
     eventos: evs.map((e) => ({ ...e, usuario: nombre(e.usuario) })),
+    plazo: !errorPlazo && pl ? { dias: pl.pago_plazo_dias == null ? null : Number(pl.pago_plazo_dias), origen: pl.pago_plazo_origen, motivo: pl.pago_plazo_motivo } : undefined,
   };
 }
 
@@ -182,9 +218,23 @@ function aLinea(c: Record<string, unknown>, orden: number, activa: boolean): Lin
     estado: String(c.estado), clase_declarada: (c.clase_declarada as string | null) ?? null, clase_liquidada: (c.clase_liquidada as string | null) ?? null,
     reclasificacion: c.reclasificacion as LineaLiquidacion['reclasificacion'],
     tramos: ((c.tramos ?? []) as LineaLiquidacion['tramos']).map((t) => ({ ...t, precio_id: t.precio_id ?? null, pactado: t.pactado === true, kg: n(t.kg), precio_kg: n(t.precio_kg) })),
-    descuentos: ((c.descuentos ?? []) as LineaLiquidacion['descuentos']).map((d) => ({ ...d, valor: n(d.valor), umbral: n(d.umbral), monto_kg: n(d.monto_kg) })),
+    descuentos: ((c.descuentos ?? []) as Partial<DescuentoLinea>[]).map(aDescuentoLinea),
     importe_bruto: n(c.importe_bruto), importe: n(c.importe), notas: (c.notas ?? []) as string[],
     regla_calibre: (c.regla_calibre ?? null) as Record<string, unknown> | null,
+    // Las líneas calculadas antes de 20271209000100 no traen los kg descontados: todo se pagaba por kg.
+    pct_descontado: n(c.pct_descontado), kg_descontados: n(c.kg_descontados),
+    kg_pagados: c.kg_pagados == null ? (c.estado === 'rechazado' ? 0 : n(c.kg)) : n(c.kg_pagados),
+  };
+}
+
+/** Un descuento guardado en una línea (también los de antes de 20271209000100, sin forma ni origen). */
+export function aDescuentoLinea(d: Partial<DescuentoLinea>): DescuentoLinea {
+  const nn = (v: unknown) => (v == null ? null : Number(v));
+  return {
+    regla: String(d.regla ?? ''), nombre: String(d.nombre ?? ''), rubro: d.rubro ?? null, valor: nn(d.valor), umbral: nn(d.umbral),
+    forma: d.exento ? null : (d.forma ?? 'monto_kg'), pct_por_punto: nn(d.pct_por_punto), monto_kg: nn(d.monto_kg), moneda: d.moneda ?? null,
+    aplica: d.aplica === true, exento: d.exento === true, pct_aplicado: Number(d.pct_aplicado ?? 0), kg_descontados: Number(d.kg_descontados ?? 0),
+    origen: d.origen === 'pactado' ? 'pactado' : 'general', pactado_id: d.pactado_id ?? null,
   };
 }
 
@@ -207,6 +257,9 @@ export async function leerBoletasParaLiquidar(supabase: Cliente, proveedorId: st
       .in('boleta_id', ids).is('reemplazado_en', null),
     supabase.from('acopio_precios_pactados').select('boleta_id, precio_kg, moneda, motivo').in('boleta_id', ids),
   ]);
+  // Descuentos pactados del productor (sin la migración 20271209000100 no hay: se usan las reglas generales).
+  const { data: dps } = await supabase.from('acopio_descuentos_pactados').select(COLUMNAS_PACTADO).eq('proveedor_id', proveedorId);
+  const descuentosPactados = ((dps ?? []) as Record<string, unknown>[]).map(aPactado);
   const pacto = new Map(((pactados ?? []) as { boleta_id: string; precio_kg: number | string; moneda: Moneda; motivo: string }[])
     .map((p) => [p.boleta_id, { precio_kg: Number(p.precio_kg), moneda: p.moneda, motivo: p.motivo } satisfies PrecioPactado]));
   const microlotes = (mls ?? []) as unknown as { id: string; codigo: string; boleta_id: string; numero: number; kg: number | string; estado: string; clase_id: string | null; clase: { codigo: string } | null }[];
@@ -233,6 +286,7 @@ export async function leerBoletasParaLiquidar(supabase: Cliente, proveedorId: st
         boleta_id: b.id, boleta_numero: b.numero, fecha: b.fecha,
         calidad: propio ? aCalidad(propio, 'microlote') : aCalidad(deBoleta, 'boleta'),
         pactado: pacto.get(b.id) ?? null,
+        descuentosPactados,
         liquidacion: enOtra.get(m.id) ?? null,
       };
     }),

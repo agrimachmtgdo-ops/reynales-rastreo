@@ -178,24 +178,87 @@ export async function guardarReglasLiquidacion(_: Resultado | null, f: FormData)
   return { ok: true, mensaje: data ? 'Reglas guardadas.' : 'No había cambios.' };
 }
 
-/** Un descuento por calidad (daño mayor, daño menor, impurezas críticas). */
+/**
+ * Un descuento por calidad (daño mayor, daño menor, impurezas críticas): forma (porcentaje de kilos por cada punto o monto
+ * fijo por kg) y el valor de esa forma. El campo de la otra forma no se manda: la base lo conserva.
+ */
 export async function guardarDescuento(_: Resultado | null, f: FormData): Promise<Resultado> {
   const regla = texto(f, 'regla');
   if (!regla) return { ok: false, mensaje: 'Falta el descuento. Recargue la página.' };
   const umbral = decimal(texto(f, 'umbral'));
   if (Number.isNaN(umbral)) return falta('umbral', 'El umbral debe ser un número.');
-  const monto = decimal(texto(f, 'monto_kg'));
-  if (Number.isNaN(monto)) return falta('monto_kg', 'El descuento por kg debe ser un número.');
+  const forma = texto(f, 'forma') === 'pct_kg_por_punto' ? 'pct_kg_por_punto' : 'monto_kg';
+  const valores: Record<string, unknown> = { forma };
+  if (forma === 'pct_kg_por_punto') {
+    const pct = decimal(texto(f, 'pct_por_punto'));
+    if (Number.isNaN(pct)) return falta('pct_por_punto', 'El porcentaje por punto debe ser un número.');
+    valores.pct_por_punto = pct;
+  } else {
+    const monto = decimal(texto(f, 'monto_kg'));
+    if (Number.isNaN(monto)) return falta('monto_kg', 'El descuento por kg debe ser un número.');
+    valores.monto_kg = monto;
+    valores.moneda = texto(f, 'moneda');
+  }
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('guardar_descuento_acopio', {
     p_regla: regla,
-    p_datos: {
-      rubro: texto(f, 'rubro') ?? '', umbral, monto_kg: monto, moneda: texto(f, 'moneda'), activo: texto(f, 'activo') === 'true', motivo: texto(f, 'motivo'),
-    },
+    p_datos: { rubro: texto(f, 'rubro') ?? '', umbral, ...valores, activo: texto(f, 'activo') === 'true', motivo: texto(f, 'motivo') },
   });
   if (error) return { ok: false, mensaje: mensaje(error) };
   rutasPrecios();
   return { ok: true, mensaje: data ? 'Descuento guardado.' : 'No había cambios.' };
+}
+
+/** Descuento pactado con un productor (cierra el abierto anterior de esa regla el día antes). Exento: sin valores. */
+export async function guardarDescuentoPactado(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const proveedor = texto(f, 'proveedor_id');
+  if (!proveedor) return falta('proveedor_id', 'Elija el productor.');
+  const regla = texto(f, 'regla');
+  if (!regla) return falta('regla', 'Elija el descuento.');
+  if (!texto(f, 'vigente_desde')) return falta('vigente_desde', 'Escriba desde qué fecha vale el descuento pactado.');
+  const exento = texto(f, 'tipo') === 'exento';
+  const forma = texto(f, 'tipo') === 'monto_kg' ? 'monto_kg' : 'pct_kg_por_punto';
+  const datos: Record<string, unknown> = {
+    proveedor_id: proveedor, regla, activo: !exento, vigente_desde: texto(f, 'vigente_desde'), vigente_hasta: texto(f, 'vigente_hasta'),
+    motivo: texto(f, 'motivo'),
+  };
+  if (!exento) {
+    const umbral = decimal(texto(f, 'umbral'));
+    if (umbral === null) return falta('umbral', 'Escriba el umbral del descuento pactado.');
+    if (Number.isNaN(umbral)) return falta('umbral', 'El umbral debe ser un número.');
+    datos.forma = forma;
+    datos.umbral = umbral;
+    if (forma === 'pct_kg_por_punto') {
+      const pct = decimal(texto(f, 'pct_por_punto'));
+      if (pct === null) return falta('pct_por_punto', 'Escriba el porcentaje de kilos que se descuenta por cada punto.');
+      if (Number.isNaN(pct)) return falta('pct_por_punto', 'El porcentaje por punto debe ser un número.');
+      datos.pct_por_punto = pct;
+    } else {
+      const monto = decimal(texto(f, 'monto_kg'));
+      if (monto === null) return falta('monto_kg', 'Escriba el monto que se descuenta por kg.');
+      if (Number.isNaN(monto)) return falta('monto_kg', 'El descuento por kg debe ser un número.');
+      datos.monto_kg = monto;
+      datos.moneda = texto(f, 'moneda');
+    }
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_descuento_pactado_acopio', { p_datos: datos });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  rutasPrecios();
+  return { ok: true, mensaje: 'Descuento pactado guardado.' };
+}
+
+/** Cerrar un descuento pactado en una fecha (con motivo). */
+export async function cerrarDescuentoPactado(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const id = texto(f, 'id');
+  const hasta = texto(f, 'vigente_hasta');
+  if (!id) return { ok: false, mensaje: 'Falta el descuento pactado. Recargue la página.' };
+  if (!hasta) return falta('vigente_hasta', 'Escriba hasta qué fecha vale el descuento pactado.');
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cerrar_descuento_pactado_acopio', { p_id: id, p_hasta: hasta, p_motivo: texto(f, 'motivo') });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  rutasPrecios();
+  return { ok: true, mensaje: 'Descuento pactado cerrado.' };
 }
 
 /** Límite de granos por onza de un calibre, o exento. */

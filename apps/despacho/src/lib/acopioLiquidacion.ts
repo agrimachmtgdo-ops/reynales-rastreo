@@ -1,8 +1,9 @@
 /**
  * Fase 1 · C · Acopio de maní: precios de compra y liquidación a productores. Lógica pura, sin base de datos, para la
  * vista previa del panel. Es la misma cuenta que la base (acopio_linea_liquidacion, acopio_redondeo_linea,
- * acopio_equivalente en 20271203000100_acopio_precios_liquidacion.sql), que vuelve a calcular todo al preparar, al
- * enviar a revisión y al aprobar, y es la que guarda los importes.
+ * acopio_equivalente en 20271203000100_acopio_precios_liquidacion.sql; descuentos por porcentaje de los kilos y
+ * pactados con el productor, acopio_redondeo_linea_pct, en 20271209000100_acopio_descuentos_porcentaje.sql), que vuelve
+ * a calcular todo al preparar, al enviar a revisión y al aprobar, y es la que guarda los importes.
  * Todo se cuenta en enteros (kg en centésimas, precios en diezmilésimas, importes en millonésimas) y se redondea UNA vez
  * por línea a 2 decimales (desde ,005 hacia arriba); el total es la suma de las líneas redondeadas.
  */
@@ -20,8 +21,24 @@ export const METODOS: Record<MetodoReclasificacion, string> = {
   ninguno: 'Sin reclasificar (se paga el calibre declarado)',
 };
 
+/** Forma de un descuento por calidad: % de los kg por cada punto sobre el umbral, o monto fijo por kg. */
+export type FormaDescuento = 'pct_kg_por_punto' | 'monto_kg';
+export const FORMAS_DESCUENTO: Record<FormaDescuento, string> = {
+  pct_kg_por_punto: 'Porcentaje de kilos por cada punto',
+  monto_kg: 'Monto fijo por kg',
+};
 export type Descuento = {
   regla: string; nombre: string; rubro: string | null; umbral: number | null; monto_kg: number | null; moneda: Moneda; activo: boolean; orden: number;
+  /** Sin dato (filas de antes de 20271209000100): monto_kg. */
+  forma?: FormaDescuento; pct_por_punto?: number | null;
+};
+/**
+ * Descuento pactado con el productor para una regla, con vigencia. activo false: el productor está exento de la regla.
+ * Con activo, forma y umbral más pct_por_punto (porcentaje) o monto_kg y moneda (monto).
+ */
+export type DescuentoPactado = {
+  id: string; regla: string; activo: boolean; forma: FormaDescuento | null; umbral: number | null; pct_por_punto: number | null;
+  monto_kg: number | null; moneda: Moneda | null; vigente_desde: string; vigente_hasta: string | null;
 };
 /**
  * Límite de granos por onza de un calibre (a más granos, grano más chico: peor calibre) y si está exento. activo false:
@@ -46,6 +63,8 @@ export type MicroloteLiquidar = {
   boleta_id: string; boleta_numero: number; fecha: string; calidad: CalidadMicrolote;
   /** Precio pactado de la boleta (gerencia), o null. */
   pactado?: PrecioPactado | null;
+  /** Descuentos pactados del productor de la boleta (todas las vigencias); vale el vigente en la fecha de la boleta. */
+  descuentosPactados?: DescuentoPactado[];
 };
 export type PrecioPactado = { precio_kg: number; moneda: Moneda; motivo: string };
 
@@ -64,12 +83,27 @@ export const RECLASIFICACIONES: Record<Reclasificacion, string> = {
 export type Tramo = {
   clase_id: string | null; codigo: string | null; kg: number; precio_id: string | null; moneda: Moneda; precio_kg: number; pactado?: boolean; motivo?: string;
 };
-export type DescuentoLinea = { regla: string; nombre: string; rubro: string; valor: number; umbral: number; monto_kg: number; moneda: Moneda; aplica: boolean };
+/**
+ * Un descuento de la línea. forma null: exento (pactado). pct_aplicado: % de los kg por esta regla (puntos sobre el
+ * umbral × pct_por_punto); kg_descontados: kg × pct_aplicado / 100 (tope 100 %), a 0,01 kg. origen: la regla general o
+ * el pactado con el productor (pactado_id). Las líneas guardadas antes de 20271209000100 no traen forma ni origen.
+ */
+export type DescuentoLinea = {
+  regla: string; nombre: string; rubro: string | null; valor: number | null; umbral: number | null; monto_kg: number | null; moneda: Moneda | null;
+  aplica: boolean; forma: FormaDescuento | null; pct_por_punto: number | null; pct_aplicado: number; kg_descontados: number;
+  origen: 'general' | 'pactado'; pactado_id: string | null; exento: boolean;
+};
 export type LineaLiquidacion = {
   microlote_id: string; codigo: string; boleta_id: string; boleta_numero: number; kg: number; estado: string;
   clase_declarada: string | null; clase_liquidada: string | null; reclasificacion: Reclasificacion;
   tramos: Tramo[]; descuentos: DescuentoLinea[]; importe_bruto: number; importe: number; notas: string[];
   regla_calibre: Record<string, unknown> | null;
+  /** % de los kg descontado (suma de los descuentos por porcentaje, tope 100 %). */
+  pct_descontado: number;
+  /** kg × pct_descontado / 100, a 0,01 kg (informativo: el importe sale del porcentaje). */
+  kg_descontados: number;
+  /** kg − kg_descontados (0 si está rechazado). */
+  kg_pagados: number;
 };
 export type ResultadoLinea = { linea: LineaLiquidacion } | { bloqueo: string };
 
@@ -80,6 +114,31 @@ export type ResultadoLinea = { linea: LineaLiquidacion } | { bloqueo: string };
 const B = (n: number, decimales: number) => BigInt(aUnidades(n, decimales));
 /** División entera redondeada desde ,5 hacia arriba (num y den positivos). */
 const redondeo = (num: bigint, den: bigint) => (2n * num + den) / (2n * den);
+
+/**
+ * Importe de una línea con descuentos por porcentaje (como acopio_redondeo_linea_pct de la base): (propia × f − dPropia)
+ * + (otra × f − dOtra) convertido, con f = 1 − pct / 100. Montos en millonésimas; pct en millonésimas de punto (100 % =
+ * 100.000.000). Todo en enteros y redondeado UNA vez. Negativo → 0. Con pct 0 da lo mismo que redondeoLinea.
+ */
+export function redondeoLineaPct(propiaMillon: bigint, otraMillon: bigint, dPropiaMillon: bigint, dOtraMillon: bigint, pctMillon: bigint,
+  moneda: Moneda, tipoCambio: number): number {
+  const p = pctMillon < 0n ? 0n : pctMillon > 100_000_000n ? 100_000_000n : pctMillon;
+  const f = 100_000_000n - p;
+  const a = propiaMillon * f - dPropiaMillon * 100_000_000n;
+  const d = otraMillon * f - dOtraMillon * 100_000_000n;
+  const t = B(tipoCambio, 4);
+  const den = t * 10_000_000_000_000_000n;
+  const num = a * t * 10000n + (moneda === 'BOB' ? d * t * t : d * 100000000n);
+  if (num <= 0n) return 0;
+  return Number(redondeo(num, den)) / 100;
+}
+
+/** Pactado del productor para una regla vigente en una fecha (AAAA-MM-DD), o null. */
+export function descuentoPactadoVigente(pactados: DescuentoPactado[] | undefined, regla: string, fecha: string): DescuentoPactado | null {
+  return (pactados ?? [])
+    .filter((p) => p.regla === regla && p.vigente_desde <= fecha && (p.vigente_hasta == null || p.vigente_hasta >= fecha))
+    .sort((a, b) => (a.vigente_desde < b.vigente_desde ? 1 : -1))[0] ?? null;
+}
 
 /**
  * Importe de una línea a 2 decimales en la moneda de la liquidación: lo propio (ya en esa moneda) más lo otro
@@ -154,7 +213,7 @@ export function calcularLinea(m: MicroloteLiquidar, reglas: ReglasLiquidacion, p
   const notas: string[] = [];
   if (m.estado === 'rechazado') {
     return { linea: { ...base, clase_liquidada: null, reclasificacion: 'rechazado', tramos: [], descuentos: [], importe_bruto: 0, importe: 0,
-      notas: ['Rechazado por gerencia: no se paga.'], regla_calibre: null } };
+      pct_descontado: 0, kg_descontados: 0, kg_pagados: 0, notas: ['Rechazado por gerencia: no se paga.'], regla_calibre: null } };
   }
   if (m.estado === 'retenido') return { bloqueo: `${m.codigo} está retenido por aflatoxina: espera la decisión de gerencia.` };
   if (m.estado === 'anulado') return { bloqueo: `${m.codigo} está anulado.` };
@@ -275,30 +334,63 @@ export function calcularLinea(m: MicroloteLiquidar, reglas: ReglasLiquidacion, p
     tramos.push({ ...p, precio_id: pr.id, moneda: pr.moneda, precio_kg: pr.precio_kg });
   }
 
-  // Descuentos por calidad, sobre todos los kg del microlote.
+  // Descuentos por calidad, sobre todos los kg del microlote: el pactado del productor vigente en la fecha de la boleta
+  // o, si no hay, la regla general (si está prendida). Un pactado exento no descuenta (ni pide el dato del análisis).
   let dPropia = 0n;
   let dOtra = 0n;
+  let pctSuma = 0n; // millonésimas de punto
+  const kgc = B(m.kg, 2);
   const descuentos: DescuentoLinea[] = [];
-  for (const d of [...reglas.descuentos].filter((x) => x.activo).sort((a, b) => a.orden - b.orden)) {
+  for (const d of [...reglas.descuentos].sort((a, b) => a.orden - b.orden)) {
+    const dp = descuentoPactadoVigente(m.descuentosPactados, d.regla, m.fecha);
+    if (!dp && !d.activo) continue;
+    if (dp && !dp.activo) {
+      const v = d.rubro ? q?.valores[d.rubro] : undefined;
+      descuentos.push({ regla: d.regla, nombre: d.nombre, rubro: d.rubro, valor: v ?? null, umbral: null, forma: null, monto_kg: null, moneda: null,
+        pct_por_punto: null, aplica: false, exento: true, pct_aplicado: 0, kg_descontados: 0, origen: 'pactado', pactado_id: dp.id });
+      notas.push(`Exento del descuento por ${d.nombre.toLowerCase()} (pactado con el productor).`);
+      continue;
+    }
+    const forma: FormaDescuento = dp ? dp.forma! : (d.forma ?? 'monto_kg');
+    const umbral = dp ? dp.umbral! : d.umbral ?? 0;
+    const pct = forma === 'pct_kg_por_punto' ? (dp ? dp.pct_por_punto : d.pct_por_punto) ?? 0 : null;
+    const montoKg = forma === 'monto_kg' ? (dp ? dp.monto_kg : d.monto_kg) ?? 0 : null;
+    const dMoneda = forma === 'monto_kg' ? (dp ? dp.moneda : d.moneda) ?? 'USD' : null;
     const valor = d.rubro ? q?.valores[d.rubro] : undefined;
     if (valor == null) {
       return { bloqueo: `${m.codigo}: falta «${d.rubro}» en su análisis de calidad (descuento por ${d.nombre.toLowerCase()}).` };
     }
-    const aplica = B(valor, 3) > B(d.umbral ?? 0, 3);
+    const aplica = B(valor, 3) > B(umbral, 3);
+    let pctAp = 0n;
+    let kgD = 0n;
     if (aplica) {
-      const monto = B(m.kg, 2) * B(d.monto_kg ?? 0, 4);
-      if (d.moneda === moneda) dPropia += monto; else dOtra += monto;
+      if (forma === 'pct_kg_por_punto') {
+        // Por cada punto sobre el umbral, pct_por_punto % de los kg (en millonésimas de punto: milésimas × milésimas).
+        pctAp = (B(valor, 3) - B(umbral, 3)) * B(pct!, 3);
+        pctSuma += pctAp;
+        kgD = redondeo(kgc * (pctAp > 100_000_000n ? 100_000_000n : pctAp), 100_000_000n);
+      } else {
+        const monto = kgc * B(montoKg!, 4);
+        if (dMoneda === moneda) dPropia += monto; else dOtra += monto;
+      }
     }
-    descuentos.push({ regla: d.regla, nombre: d.nombre, rubro: d.rubro!, valor, umbral: d.umbral ?? 0, monto_kg: d.monto_kg ?? 0, moneda: d.moneda, aplica });
+    descuentos.push({ regla: d.regla, nombre: d.nombre, rubro: d.rubro, valor, umbral, forma, monto_kg: montoKg, moneda: dMoneda, pct_por_punto: pct,
+      aplica, exento: false, pct_aplicado: Number(pctAp) / 1_000_000, kg_descontados: Number(kgD) / 100, origen: dp ? 'pactado' : 'general',
+      pactado_id: dp?.id ?? null });
   }
+  // Los porcentajes se suman, con tope en 100 %.
+  const pctTotal = pctSuma > 100_000_000n ? 100_000_000n : pctSuma;
+  if (pctSuma > 100_000_000n) notas.push(`Los descuentos por porcentaje suman ${textoNumero(Number(pctSuma) / 1_000_000)} %: se descuenta el 100 %.`);
+  const kgDesc = redondeo(kgc * pctTotal, 100_000_000n);
 
   const bruto = redondeoLinea(propia, otra, moneda, tipoCambio);
-  const importe = redondeoLinea(propia - dPropia, otra - dOtra, moneda, tipoCambio);
+  const importe = redondeoLineaPct(propia, otra, dPropia, dOtra, pctTotal, moneda, tipoCambio);
   if (importe === 0 && bruto > 0) notas.push('Los descuentos superan el precio: la línea queda en 0.');
   return {
     linea: {
       ...base, reclasificacion: reclas, clase_liquidada: reclas === 'reparto' ? tramos.map((t) => t.codigo).join(' + ') : destino.codigo,
       tramos, descuentos, importe_bruto: bruto, importe, notas, regla_calibre: regla,
+      pct_descontado: Number(pctTotal) / 1_000_000, kg_descontados: Number(kgDesc) / 100, kg_pagados: Number(kgc - kgDesc) / 100,
     },
   };
 }
@@ -391,4 +483,23 @@ export function textoRegla(l: Pick<LineaLiquidacion, 'reclasificacion' | 'regla_
     default:
       return RECLASIFICACIONES[l.reclasificacion] ?? l.reclasificacion;
   }
+}
+
+/** «3 %» o «1,5 %» (porcentaje descontado, hasta 6 decimales). */
+export const pctTexto = (n: number) => `${textoNumero(n)} %`;
+
+/** Texto corto de un descuento de una línea, para la pantalla, el PDF y el Excel. */
+export function textoDescuentoLinea(d: Pick<DescuentoLinea, 'nombre' | 'valor' | 'umbral' | 'forma' | 'pct_por_punto' | 'monto_kg' | 'moneda' | 'aplica'
+  | 'pct_aplicado' | 'kg_descontados' | 'exento' | 'origen'> & { origen?: string | null; exento?: boolean | null; forma?: FormaDescuento | null }): string {
+  const pactado = d.origen === 'pactado' ? ' (pactado)' : '';
+  if (d.exento) return `${d.nombre}: exento${pactado}`;
+  const valor = d.valor == null ? '—' : textoNumero(d.valor);
+  if ((d.forma ?? 'monto_kg') === 'pct_kg_por_punto') {
+    const regla = `${textoNumero(Number(d.pct_por_punto ?? 0))} % por punto desde ${textoNumero(Number(d.umbral ?? 0))}`;
+    return d.aplica
+      ? `${d.nombre} ${valor} (${regla})${pactado}: −${pctTexto(Number(d.pct_aplicado ?? 0))} = ${textoNumero(Number(d.kg_descontados ?? 0))} kg`
+      : `${d.nombre} ${valor} (${regla})${pactado}: no aplica`;
+  }
+  const regla = `> ${textoNumero(Number(d.umbral ?? 0))} → ${precioTexto(Number(d.monto_kg ?? 0), d.moneda ?? 'USD')}`;
+  return `${d.nombre} ${valor} (${regla})${pactado}: ${d.aplica ? 'aplica' : 'no aplica'}`;
 }

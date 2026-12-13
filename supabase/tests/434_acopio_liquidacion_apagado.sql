@@ -128,9 +128,59 @@ select pg_temp.verificar(pg_temp.error_de(format($$update public.liquidaciones_a
 select pg_temp.verificar(pg_temp.error_de(format($$update public.liquidaciones_acopio set tipo_cambio_fuente = 'tipos_cambio', tipo_cambio_motivo = null where id = %L$$, :'liq'))
   like '23514 %liquidaciones_acopio_tipo_cambio%', 'uno de la tabla de tipos de cambio lleva su fecha');
 
+-- 6 · Descuentos por porcentaje de los kilos y pactados con un productor (20271209000100), con el módulo apagado.
+select pg_temp.verificar((select bool_and(forma = 'monto_kg' and pct_por_punto is null) from public.acopio_descuentos),
+  'los descuentos que ya estaban siguen como monto fijo por kg (no cambia nada)');
+insert into public.acopio_descuentos_pactados (proveedor_id, regla, activo, vigente_desde, motivo)
+values (:'prov', 'dano_menor', false, current_date, 'Prueba 434') returning id as dpac \gset
+select pg_temp.como(:'adm');
+set role authenticated;
+select pg_temp.verificar((select count(*) from public.acopio_descuentos_pactados) = 0, 'el administrador no ve los descuentos pactados con el módulo apagado');
+select pg_temp.verificar(pg_temp.error_de($$delete from public.acopio_descuentos_pactados$$) like '42501%', 'authenticated no escribe en los pactados');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'regla', 'dano_mayor', 'activo', false, 'vigente_desde', current_date, 'motivo', 'Prueba 434'))$$, :'prov'))
+  like '42501 El acopio no está activo%'
+  and pg_temp.error_de(format($$select public.cerrar_descuento_pactado_acopio(%L, current_date, 'Prueba 434')$$, :'dpac')) like '42501 El acopio no está activo%',
+  'poner y cerrar un descuento pactado se niegan');
+reset role;
+set role anon;
+select pg_temp.verificar(pg_temp.error_de('select count(*) from public.acopio_descuentos_pactados') like '42501%'
+  and pg_temp.error_de(format($$select public.guardar_descuento_pactado_acopio('{}')$$)) like '42501%', 'anon no lee ni pone descuentos pactados');
+reset role;
+select pg_temp.verificar(pg_temp.error_de($$update public.acopio_descuentos set forma = 'pct_kg_por_punto' where regla = 'dano_mayor'$$)
+  like '23514 %acopio_descuentos_completo%', 'un descuento prendido como porcentaje lleva su porcentaje por punto');
+select pg_temp.verificar(pg_temp.error_de($$update public.acopio_descuentos set forma = 'otra' where regla = 'dano_menor'$$) like '23514%'
+  and pg_temp.error_de($$update public.acopio_descuentos set pct_por_punto = 0 where regla = 'dano_menor'$$) like '23514%'
+  and pg_temp.error_de($$update public.acopio_descuentos set pct_por_punto = 100.001 where regla = 'dano_menor'$$) like '23514%',
+  'forma conocida y porcentaje por punto de más de 0 a 100');
+select pg_temp.verificar(pg_temp.error_de(format($$insert into public.acopio_descuentos_pactados (proveedor_id, regla, activo, vigente_desde, motivo)
+  values (%L, 'dano_menor', false, current_date + 5, 'Se superpone')$$, :'prov')) like '23P01 El productor ya tiene un descuento pactado de esa regla vigente%',
+  'dos pactados del mismo productor y regla no se superponen (también escribiendo directo en la tabla)');
+select pg_temp.verificar(pg_temp.error_de(format($$insert into public.acopio_descuentos_pactados (proveedor_id, regla, activo, forma, umbral, vigente_desde, motivo)
+  values (%L, 'dano_mayor', true, 'pct_kg_por_punto', 1, current_date, 'Sin porcentaje')$$, :'prov')) like '23514 %acopio_descuentos_pactados_completo%'
+  and pg_temp.error_de(format($$insert into public.acopio_descuentos_pactados (proveedor_id, regla, activo, forma, umbral, pct_por_punto, vigente_desde, motivo)
+  values (%L, 'dano_mayor', false, 'pct_kg_por_punto', 1, 1, current_date, 'Exento con valores')$$, :'prov')) like '23514 %acopio_descuentos_pactados_completo%'
+  and pg_temp.error_de(format($$insert into public.acopio_descuentos_pactados (proveedor_id, regla, activo, forma, umbral, monto_kg, vigente_desde, motivo)
+  values (%L, 'dano_mayor', true, 'monto_kg', 1, 0.1, current_date, 'Sin moneda')$$, :'prov')) like '23514 %acopio_descuentos_pactados_completo%',
+  'un pactado lleva los valores de su forma, y uno exento no lleva valores');
+select pg_temp.verificar(pg_temp.error_de(format($$insert into public.acopio_descuentos_pactados (proveedor_id, regla, activo, vigente_desde, motivo)
+  values (%L, 'humedad', false, current_date, 'Otra regla')$$, :'prov')) like '23503%', 'solo las tres reglas de descuento');
+select pg_temp.verificar(pg_temp.error_de($$insert into public.acopio_liquidacion_cambios (tipo, despues, motivo) values ('otra', '{}', 'Prueba 434')$$) like '23514%'
+  and pg_temp.error_de($$insert into public.acopio_liquidacion_cambios (tipo, despues, motivo) values ('descuento_pactado', '{}', 'Prueba 434')$$) is null,
+  'la historia acepta los cambios de descuentos pactados');
+-- La cuenta en enteros (como redondeoLineaPct del panel): 1.000 kg × 1,20 USD con 3 % → 1.164,00; con 0 % igual que antes;
+-- 10,005 con 0,000001 % da 10,004999… → 10,00 (sin redondear antes: un redondeo intermedio daría 10,01).
+select pg_temp.verificar(public.acopio_redondeo_linea_pct(1200, 0, 0, 0, 3, 'USD', 6.96) = 1164.00
+  and public.acopio_redondeo_linea_pct(55, -30, 0, 0, 0, 'USD', 6.96) = public.acopio_redondeo_linea(55, -30, 'USD', 6.96)
+  and public.acopio_redondeo_linea_pct(10.005, 0, 0, 0, 0.000001, 'USD', 6.96) = 10.00
+  and public.acopio_redondeo_linea_pct(100, 0, 0, 0, 100, 'USD', 6.96) = 0
+  and public.acopio_redondeo_linea_pct(100, 0, 50, 0, 60, 'USD', 6.96) = 0
+  and public.acopio_redondeo_linea_pct(0, 10000, 0, 30, 2.5, 'USD', 6.96) = 1396.55,
+  'redondeo con porcentaje: una sola vez, en enteros, nunca menos de 0');
+
 -- Limpieza: lo puesto a mano se quita (la prueba 435 trabaja con el módulo prendido).
 delete from public.liquidaciones_acopio where id = :'liq';
 delete from public.acopio_liquidacion_cambios;
+delete from public.acopio_descuentos_pactados where proveedor_id = :'prov';
 delete from public.acopio_precios where id = :'precio';
 delete from public.acopio_precios_pactados where boleta_id = :'bol';
 delete from public.microlotes_acopio where id = :'ml';

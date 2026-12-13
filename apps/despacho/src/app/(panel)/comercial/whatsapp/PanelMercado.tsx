@@ -15,13 +15,14 @@ type Contexto = {
   mercado?: {
     desde: string; hasta: string; semana_leida: string; toneladas: number; importadores: number; toneladas_comparables: number;
     fob_promedio: number | null; fob_minimo: number | null; fob_maximo: number | null;
+    atipicas?: number; otras_aduanas_t?: number | null; otras_aduanas_pct?: number | null;
     exportadores: Exportador[]; propia: Exportador | null;
   };
   precios?: Precio[];
   ruc?: string | null;
   comprador?: {
     ruc: string; origen: 'cliente' | 'prospecto'; importador: string | null; toneladas: number; ultima_compra: string | null;
-    exportadores: Exportador[]; propia_t: number; propia_pct: number | null;
+    exportadores: Exportador[]; propia_t: number; propia_pct: number | null; atipicas?: number;
   } | null;
   sugeridos?: { ruc: string; importador: string; toneladas: number; ultima: string }[];
   es_cliente?: boolean;
@@ -30,6 +31,10 @@ type Contexto = {
 const t = (x: number | null | undefined) => (x == null ? '—' : Math.round(Number(x)).toLocaleString('es-BO'));
 const pct = (x: number | null | undefined) => (x == null ? '—' : `${Math.round(Number(x))} %`);
 const ddmm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '—');
+/** «1 declaración con FOB fuera de rango no entra…» / «N declaraciones … no entran…» (más de 30 % de la mediana). */
+const avisoAtipicas = (n: number | undefined) => (!n ? null
+  : n === 1 ? '1 declaración con FOB fuera de rango no entra en el promedio.'
+    : `${n} declaraciones con FOB fuera de rango no entran en el promedio.`);
 
 /** Una sola línea de lectura: lista frente al promedio y margen hasta el mínimo. */
 function lectura(p: Precio | undefined, promedio: number | null | undefined): string | null {
@@ -100,12 +105,14 @@ export default async function PanelMercado({ conversacion }: { conversacion: str
           </tbody>
         </table>
       )}
+      {avisoAtipicas(m.atipicas) && <p className="wa-ayuda">{avisoAtipicas(m.atipicas)}</p>}
+      {(m.otras_aduanas_pct ?? 0) > 20 && <p className="wa-ayuda">Además entraron {t(m.otras_aduanas_t)} t por otras aduanas.</p>}
       {!m.propia && <p className="wa-ayuda">Nuestra marca no aparece en estos 30 días.</p>}
       <p className="wa-ayuda">* Entregado lejos de la frontera: sin FOB comparable.</p>
 
       {k.comprador ? (
         <>
-          <h4>Este comprador · 9 semanas</h4>
+          <h4>Este comprador · 9 semanas, todas las aduanas</h4>
           <p><strong>{nombreEmpresa(k.comprador.importador)}</strong> <span className="wa-ayuda">RUC {k.comprador.ruc} · {k.comprador.origen === 'cliente' ? 'del cliente' : 'del prospecto'}</span></p>
           {k.comprador.toneladas > 0 ? (
             <>
@@ -120,8 +127,12 @@ export default async function PanelMercado({ conversacion }: { conversacion: str
                   ))}
                 </tbody>
               </table>
+              {avisoAtipicas(k.comprador.atipicas) && <p className="wa-ayuda">{avisoAtipicas(k.comprador.atipicas)}</p>}
+              {k.comprador.exportadores.some((e) => e.fob_t == null) && (
+                <p className="wa-ayuda">* Sin FOB comparable con frontera (otra aduana o entregado lejos).</p>
+              )}
             </>
-          ) : <p className="wa-ayuda">No importó este producto por Desaguadero en 9 semanas.</p>}
+          ) : <p className="wa-ayuda">No importó este producto en 9 semanas.</p>}
           <p><Link href={`/comercial/compradores/${k.comprador.ruc}?sub=${k.subpartida}`}>Ver su ficha de comprador</Link></p>
         </>
       ) : k.es_cliente ? (

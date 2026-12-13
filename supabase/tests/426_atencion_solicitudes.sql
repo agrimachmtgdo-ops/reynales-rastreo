@@ -43,7 +43,7 @@ create temp table conf_antes as select clave, valor from public.configuracion
  where clave in ('whatsapp_horario', 'whatsapp_solicitudes_activo', 'whatsapp_plazo_precio_min');
 select pg_temp.como(null);
 -- Horario de 24 h: las pruebas no dependen de la hora en que corren. Plazo de precio de 2 h (valor inicial).
-update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","23:59"]]'::jsonb) from generate_series(1, 7) d)
+update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","24:00"]]'::jsonb) from generate_series(1, 7) d)
  where clave = 'whatsapp_horario';
 update public.configuracion set valor = '120' where clave = 'whatsapp_plazo_precio_min';
 update public.configuracion set valor = 'true' where clave = 'whatsapp_solicitudes_activo';

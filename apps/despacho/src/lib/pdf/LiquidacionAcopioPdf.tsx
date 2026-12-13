@@ -3,9 +3,10 @@ import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } f
 import type { Empresa } from '@/lib/empresaDatos';
 import { numeroTexto } from '@/lib/acopioCalidad';
 import {
-  fechaCorta, montoTexto, numeroLiquidacion, precioTexto, RECLASIFICACIONES, textoEstadoLiquidacion, type Moneda,
+  fechaCorta, montoTexto, numeroLiquidacion, precioTexto, RECLASIFICACIONES, textoDescuentoLinea, textoEstadoLiquidacion, type Moneda,
 } from '@/lib/acopioLiquidacion';
 import type { LiquidacionDetalle } from '@/lib/acopioLiquidacionServidor';
+import { textoPlazoPago, venceDesdeAprobacion } from '@/lib/acopioPagos';
 import { marcaPdf } from './marca';
 
 /**
@@ -96,6 +97,9 @@ export async function pdfLiquidacionAcopio(l: LiquidacionDetalle, empresa: Empre
           {dato('Fecha', fechaCorta(l.fecha))}
           {dato('Boletas', l.boletas.map((b) => `${b.numero} (${fechaCorta(b.fecha)})`).join(', '))}
           {dato('Tipo de cambio', tcTexto)}
+          {/* Plazo de pago (al contado o a crédito) y, aprobada, su vencimiento. */}
+          {l.plazo && dato('Pago', `${textoPlazoPago(l.plazo.dias)}${l.aprobado && l.plazo.dias != null
+            ? ` · vence el ${fechaCorta(venceDesdeAprobacion(l.aprobado.en, l.plazo.dias) ?? '')}` : ''}`)}
         </View>
 
         {abiertas.length > 0 && (
@@ -125,7 +129,10 @@ export async function pdfLiquidacionAcopio(l: LiquidacionDetalle, empresa: Empre
             <View key={x.orden} style={s.fila} wrap={false}>
               <Text style={[s.td, { width: W.ml }]}>{x.codigo}</Text>
               <Text style={[s.td, { width: W.boleta }]}>{x.boleta_numero}</Text>
-              <Text style={[s.td, { width: W.kg }, s.der]}>{numeroTexto(x.kg)}</Text>
+              <View style={[s.td, { width: W.kg }]}>
+                <Text style={s.der}>{numeroTexto(x.kg)}</Text>
+                {x.kg_descontados > 0 ? <Text style={[s.chico, s.der]}>−{numeroTexto(x.kg_descontados)} ({numeroTexto(x.pct_descontado)} %)</Text> : null}
+              </View>
               <View style={[s.td, { width: W.calibre }]}>
                 <Text>{x.clase_declarada ?? '—'}{x.clase_liquidada && x.clase_liquidada !== x.clase_declarada ? ` → ${x.clase_liquidada}` : ''}</Text>
                 <Text style={s.chico}>{RECLASIFICACIONES[x.reclasificacion] ?? x.reclasificacion}</Text>
@@ -136,9 +143,8 @@ export async function pdfLiquidacionAcopio(l: LiquidacionDetalle, empresa: Empre
                 ))}
               </View>
               <View style={[s.td, { flex: 1 }]}>
-                {x.descuentos.filter((d) => d.aplica).map((d) => (
-                  <Text key={d.regla}>{d.nombre} {numeroTexto(d.valor)} &gt; {numeroTexto(d.umbral)}: −{precioTexto(d.monto_kg, d.moneda)}</Text>
-                ))}
+                {x.descuentos.filter((d) => d.aplica || d.exento).map((d) => <Text key={d.regla}>{textoDescuentoLinea(d)}</Text>)}
+                {x.pct_descontado > 0 ? <Text style={s.chico}>Descontado: {numeroTexto(x.pct_descontado)} % de los kg; se pagan {numeroTexto(x.kg_pagados)} kg.</Text> : null}
               </View>
               <Text style={[s.td, { width: W.importe }, s.der]}>{montoTexto(x.importe, l.moneda)}</Text>
             </View>
@@ -152,7 +158,8 @@ export async function pdfLiquidacionAcopio(l: LiquidacionDetalle, empresa: Empre
         </View>
         <Text style={s.nota}>
           Cada línea se redondea a 2 decimales; el total es la suma de las líneas. Precios por calibre vigentes en la fecha de cada boleta; los de la otra moneda
-          se convierten con el tipo de cambio de la liquidación. Los microlotes rechazados no se pagan.
+          se convierten con el tipo de cambio de la liquidación. Un descuento por porcentaje descuenta ese % de los kg por cada punto que el análisis pasa el
+          umbral (tope 100 %). Los microlotes rechazados no se pagan.
           {l.anulada ? ` Anulada el ${hora(l.anulada.en)} por ${l.anulada.nombre}: ${l.anulada.motivo}` : ''}
         </Text>
         {l.observaciones ? <Text style={s.nota}>Observaciones: {l.observaciones}</Text> : null}

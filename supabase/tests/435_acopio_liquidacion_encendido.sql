@@ -691,8 +691,9 @@ set role authenticated;
 select public.aprobar_liquidacion_acopio(:'l4') \g /dev/null
 reset role;
 select pg_temp.verificar((select count(*) from pg_locks where pid = pg_backend_pid() and granted and mode = 'ShareLock' and locktype = 'relation'
-    and relation in ('public.acopio_precios'::regclass, 'public.acopio_precios_pactados'::regclass, 'public.acopio_calibres_liquidacion'::regclass)) = 3,
-  'aprobar bloquea precios, precios pactados y límites de calibre mientras recalcula');
+    and relation in ('public.acopio_precios'::regclass, 'public.acopio_precios_pactados'::regclass, 'public.acopio_calibres_liquidacion'::regclass,
+                     'public.acopio_descuentos_pactados'::regclass)) = 4,
+  'aprobar bloquea precios, precios pactados, descuentos pactados y límites de calibre mientras recalcula');
 commit;
 select pg_temp.verificar((select estado = 'aprobada' and aprobado_por = :'ger' and enviado_por = :'pro' from public.liquidaciones_acopio where id = :'l4')
   and (select detalle ->> 'sin_separacion' = 'false' from public.liquidaciones_acopio_eventos where liquidacion_id = :'l4' and evento = 'aprobada'),
@@ -742,6 +743,146 @@ reset role;
 select pg_temp.verificar((select string_agg(texto, ' | ' order by id) from public.liquidaciones_acopio_alertas where liquidacion_id = :'l2')
   = 'Microlote ML-003003-3 cambió a liberado después de aprobar. | Microlote ML-003003-1 recibió un resultado de laboratorio (4 ppb, dentro del límite) después de aprobar; sigue liberado.',
   'resultados de laboratorio tardíos: avisos en la liquidación aprobada (el laboratorio sigue su curso)');
+
+-- 17f · Descuentos como porcentaje de los kilos por cada punto sobre el umbral, y descuentos pactados con un productor
+-- (20271209000100). Todo dentro de una transacción que se deshace al final: lo de arriba y lo de abajo no cambia.
+--   Reglas: daño mayor «1 % desde 1 %», daño menor «0,5 % desde 5 %» (porcentaje); impurezas críticas > 1 → 0,30 Bs/kg.
+--   Boleta nueva de María: ML-a 500 kg C1 (conteo 40, conforme, 1,20 USD/kg = 600,00) y ML-b 497 kg C2 (1,05 = 521,85).
+begin;
+select gen_random_uuid() as ma \gset
+select gen_random_uuid() as mb \gset
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_descuento_acopio('dano_mayor', '{"forma":"pct_kg_por_punto","umbral":1,"pct_por_punto":1,"motivo":"Prueba 435"}')$$)
+  like '42501 Los descuentos los cambian gerencia o el administrador.%', 'producción no cambia la forma de un descuento');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'regla', 'dano_mayor', 'activo', false, 'vigente_desde', current_date, 'motivo', 'Prueba 435'))$$, :'maria'))
+  like '42501 Los descuentos pactados con un productor los ponen gerencia o el administrador.%', 'producción no pacta descuentos');
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_descuento_acopio('dano_mayor', '{"forma":"pct_kg_por_punto","motivo":"Prueba 435"}')$$)
+  = 'P0001 Para aplicar el descuento por daño mayor escriba el rubro, el umbral y el porcentaje de kilos por cada punto.',
+  'un descuento por porcentaje prendido necesita su porcentaje por punto');
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_descuento_acopio('dano_mayor', '{"forma":"otra","motivo":"Prueba 435"}')$$)
+  = 'P0001 Elija la forma del descuento: porcentaje de kilos por cada punto o monto fijo por kg.', 'solo las dos formas');
+select pg_temp.verificar(pg_temp.error_de($$select public.guardar_descuento_acopio('dano_mayor', '{"forma":"pct_kg_por_punto","pct_por_punto":101,"motivo":"Prueba 435"}')$$)
+  = 'P0001 El porcentaje por punto va de más de 0 a 100 %.', 'porcentaje por punto hasta 100');
+select pg_temp.verificar(public.guardar_descuento_acopio('dano_mayor', '{"forma":"pct_kg_por_punto","umbral":"1","pct_por_punto":"1","motivo":"Campaña 2027: 1 % desde 1 %"}')
+  and public.guardar_descuento_acopio('dano_menor', '{"forma":"pct_kg_por_punto","umbral":5,"pct_por_punto":"0.5","motivo":"Campaña 2027: 0,5 % desde 5 %"}'),
+  'gerencia pasa daño mayor y daño menor a porcentaje de los kilos por punto');
+reset role;
+select pg_temp.verificar((select string_agg(regla || ':' || forma || ':' || umbral::float8 || ':' || coalesce(pct_por_punto::float8::text, '-') || ':' || coalesce(monto_kg::float8::text, '-'), ',' order by orden)
+  from public.acopio_descuentos) = 'dano_mayor:pct_kg_por_punto:1:1:0.1,dano_menor:pct_kg_por_punto:5:0.5:0.05,impurezas_criticas:monto_kg:1:-:0.3'
+  and (select despues ->> 'forma' = 'pct_kg_por_punto' and antes ->> 'forma' = 'monto_kg' and despues ->> 'pct_por_punto' = '1.000'
+       from public.acopio_liquidacion_cambios where tipo = 'descuento' and referencia = 'dano_mayor' order by id desc limit 1)
+  and public.acopio_reglas_actuales() -> 'descuentos' -> 0 @> '{"forma":"pct_kg_por_punto","pct_por_punto":1}',
+  'la forma y el porcentaje quedan guardados (el monto anterior se conserva) y en la historia');
+select pg_temp.como(:'alm');
+set role authenticated;
+select public.registrar_boleta_acopio(jsonb_build_object('proveedor_id', :'maria', 'pesadas', '[{"bruto_kg":1000,"sacos":20}]'::jsonb)) ->> 'id' as bf \gset
+select public.crear_microlotes_acopio(jsonb_build_object('boleta_id', :'bf', 'partes', jsonb_build_array(
+  jsonb_build_object('id', :'ma', 'kg', 500, 'clase_id', :'c1'), jsonb_build_object('id', :'mb', 'clase_id', :'c2')))) \g /dev/null
+select pg_temp.calidad(:'ma', '{"humedad":7,"dano_mayor":4,"dano_menor":7,"impurezas_criticas":1.5,"granos_onza":40}', pg_temp.al100(:'c1'));
+select pg_temp.calidad(:'mb', '{"humedad":7,"dano_mayor":80,"dano_menor":50,"impurezas_criticas":2,"granos_onza":50}', pg_temp.al100(:'c2'));
+reset role;
+select codigo as cma from public.microlotes_acopio where id = :'ma' \gset
+select codigo as cmb from public.microlotes_acopio where id = :'mb' \gset
+-- ML-a: (4 − 1) × 1 = 3 % + (7 − 5) × 0,5 = 1 % → 4 %: 600 × 0,96 = 576 − 500 × 0,30 Bs / 6,96 (21,5517…) = 554,448… → 554,45.
+--       kg descontados 500 × 4 % = 20,00 (15,00 por daño mayor y 5,00 por daño menor); kg pagados 480,00.
+-- ML-b: 79 × 1 + 45 × 0,5 = 101,5 % → tope 100 %: 0 − 149,10 Bs → la línea queda en 0; kg descontados 497,00.
+select pg_temp.como(:'pro');
+set role authenticated;
+select public.previsualizar_liquidacion_acopio(:'datosA'::jsonb || jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bf'))) as pf \gset
+reset role;
+select pg_temp.verificar((pg_temp.linea(:'pf', :'cma') ->> 'importe_bruto')::numeric = 600.00 and (pg_temp.linea(:'pf', :'cma') ->> 'importe')::numeric = 554.45
+  and (pg_temp.linea(:'pf', :'cma') ->> 'pct_descontado')::numeric = 4 and (pg_temp.linea(:'pf', :'cma') ->> 'kg_descontados')::numeric = 20
+  and (pg_temp.linea(:'pf', :'cma') ->> 'kg_pagados')::numeric = 480
+  and (select string_agg(d ->> 'regla' || ':' || (d ->> 'forma') || ':' || (d ->> 'pct_aplicado')::numeric::float8 || ':' || (d ->> 'kg_descontados')::numeric::float8 || ':' || (d ->> 'origen'), ',')
+       from jsonb_array_elements(pg_temp.linea(:'pf', :'cma') -> 'descuentos') d)
+      = 'dano_mayor:pct_kg_por_punto:3:15:general,dano_menor:pct_kg_por_punto:1:5:general,impurezas_criticas:monto_kg:0:0:general',
+  'daño mayor 1 % desde 1 % con 4 % descuenta 3 % de los kg; daño menor 0,5 % desde 5 % con 7 %, 1 %; se suman y se resta el monto por kg');
+select pg_temp.verificar((pg_temp.linea(:'pf', :'cmb') ->> 'importe_bruto')::numeric = 521.85 and (pg_temp.linea(:'pf', :'cmb') ->> 'importe')::numeric = 0
+  and (pg_temp.linea(:'pf', :'cmb') ->> 'pct_descontado')::numeric = 100 and (pg_temp.linea(:'pf', :'cmb') ->> 'kg_descontados')::numeric = 497
+  and (pg_temp.linea(:'pf', :'cmb') ->> 'kg_pagados')::numeric = 0
+  and (pg_temp.linea(:'pf', :'cmb') -> 'descuentos' -> 1 ->> 'kg_descontados')::numeric = 111.83
+  and pg_temp.linea(:'pf', :'cmb') -> 'notas' = '["Los descuentos por porcentaje suman 101,5 %: se descuenta el 100 %.", "Los descuentos superan el precio: la línea queda en 0."]',
+  'los porcentajes se topan en 100 % y la línea no queda negativa');
+
+-- Descuentos pactados: María paga daño mayor «0,5 % desde 2 %» y está exenta del daño menor; Rosa, exenta del daño mayor.
+select pg_temp.como(:'ger');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'regla', 'dano_mayor', 'forma', 'pct_kg_por_punto', 'umbral', 2, 'pct_por_punto', 0.5, 'vigente_desde', current_date - 30))$$, :'maria'))
+  like 'P0001 Escriba el motivo del descuento pactado%', 'el pactado pide motivo');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'regla', 'dano_mayor', 'umbral', 2, 'vigente_desde', current_date - 30, 'motivo', 'Prueba 435'))$$, :'maria'))
+  = 'P0001 Elija la forma del descuento: porcentaje de kilos por cada punto o monto fijo por kg.', 'el pactado dice su forma');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'regla', 'dano_mayor', 'forma', 'monto_kg', 'umbral', 2, 'monto_kg', 0.1, 'vigente_desde', current_date - 30, 'motivo', 'Prueba 435'))$$, :'maria'))
+  = 'P0001 Elija la moneda del descuento (USD o BOB).', 'un pactado por monto lleva moneda');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'regla', 'humedad', 'activo', false, 'vigente_desde', current_date, 'motivo', 'Prueba 435'))$$, :'maria'))
+  = 'P0001 Elija el descuento (daño mayor, daño menor o impurezas críticas).', 'solo las tres reglas');
+select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', :'maria', 'regla', 'dano_mayor', 'forma', 'pct_kg_por_punto', 'umbral', '2',
+  'pct_por_punto', '0.5', 'vigente_desde', current_date - 30, 'motivo', 'Acordado con María para la campaña')) as pmay \gset
+select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', :'maria', 'regla', 'dano_menor', 'activo', false,
+  'vigente_desde', current_date - 30, 'motivo', 'María exenta del daño menor')) as pmen \gset
+select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', :'rosa', 'regla', 'dano_mayor', 'activo', 'false',
+  'vigente_desde', current_date - 30, 'motivo', 'Rosa exenta del daño mayor')) as pros \gset
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'regla', 'dano_mayor', 'activo', false, 'vigente_desde', current_date - 40, 'vigente_hasta', current_date - 10, 'motivo', 'Se superpone'))$$, :'maria'))
+  like '23P01 El productor ya tiene un descuento pactado de esa regla vigente del %', 'dos pactados del mismo productor y regla no se superponen');
+reset role;
+-- ML-a con lo pactado: daño mayor (4 − 2) × 0,5 = 1 %; daño menor exento → 600 × 0,99 = 594 − 21,5517… = 572,448… → 572,45.
+select pg_temp.como(:'pro');
+set role authenticated;
+select public.previsualizar_liquidacion_acopio(:'datosA'::jsonb || jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bf'))) as pf \gset
+reset role;
+select pg_temp.verificar((pg_temp.linea(:'pf', :'cma') ->> 'importe')::numeric = 572.45 and (pg_temp.linea(:'pf', :'cma') ->> 'kg_descontados')::numeric = 5
+  and pg_temp.linea(:'pf', :'cma') -> 'descuentos' -> 0 @> jsonb_build_object('origen', 'pactado', 'pactado_id', :'pmay', 'umbral', 2, 'pct_por_punto', 0.5, 'pct_aplicado', 1)
+  and pg_temp.linea(:'pf', :'cma') -> 'descuentos' -> 1 @> jsonb_build_object('origen', 'pactado', 'pactado_id', :'pmen', 'exento', true, 'aplica', false, 'kg_descontados', 0)
+  and pg_temp.linea(:'pf', :'cma') -> 'descuentos' -> 2 @> '{"origen":"general","forma":"monto_kg","aplica":true}'
+  and pg_temp.linea(:'pf', :'cma') -> 'notas' = '["Exento del descuento por daño menor (pactado con el productor)."]',
+  'el pactado de María manda sobre la regla general; exenta del daño menor; el de Rosa no cuenta para María');
+-- Liquidación con lo pactado (ML-b: daño mayor (80 − 2) × 0,5 = 39 %, exento del menor → 521,85 × 0,61 − 149,10 Bs / 6,96
+-- = 296,91; total 869,36). Entre calcular y enviar gerencia cierra la exención del daño menor: se pide recalcular.
+select pg_temp.como(:'pro');
+set role authenticated;
+select public.preparar_liquidacion_acopio(:'datosM'::jsonb || jsonb_build_object('proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bf'))) ->> 'id' as lf \gset
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.cerrar_descuento_pactado_acopio(:'pmen', current_date - 1, 'Vuelve el daño menor general') \g /dev/null
+reset role;
+select pg_temp.como(:'pro');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format($$select public.enviar_liquidacion_acopio(%L)$$, :'lf')) like 'P0001 Desde que se calculó la liquidación % cambiaron precios, reglas, calidad o microlotes (total guardado 869,36, ahora 745,94 USD)%',
+  'un cambio de un pactado entre calcular y enviar pide recalcular');
+-- Recalculada: ML-a 1 % + 1 % = 2 % → 588 − 21,5517… = 566,45; ML-b 39 % + 22,5 % = 61,5 % → 200,91… − 21,42… = 179,49. Total 745,94.
+select public.preparar_liquidacion_acopio(:'datosM'::jsonb || jsonb_build_object('id', :'lf', 'proveedor_id', :'maria', 'boletas', jsonb_build_array(:'bf'))) \g /dev/null
+select public.enviar_liquidacion_acopio(:'lf') \g /dev/null
+reset role;
+select pg_temp.como(:'ger');
+set role authenticated;
+select public.aprobar_liquidacion_acopio(:'lf') \g /dev/null
+select pg_temp.verificar(pg_temp.error_de(format($$select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', %L, 'regla', 'dano_mayor', 'activo', false, 'vigente_desde', current_date, 'motivo', 'Cambia el pactado'))$$, :'maria'))
+  = format('P0001 El descuento pactado anterior ya se usó en liquidaciones aprobadas hasta el %s: el nuevo vale desde el %s.', to_char(current_date, 'DD/MM/YYYY'), to_char(current_date + 1, 'DD/MM/YYYY')),
+  'un pactado usado en una liquidación aprobada no se cierra antes de esa boleta (uno nuevo vale desde el día siguiente)');
+select pg_temp.verificar(pg_temp.error_de(format($$select public.cerrar_descuento_pactado_acopio(%L, current_date - 1, 'Prueba 435')$$, :'pmay'))
+  = format('P0001 El descuento pactado ya se usó en liquidaciones aprobadas hasta el %s: no se cierra antes.', to_char(current_date, 'DD/MM/YYYY')),
+  'ni se cierra antes');
+select public.guardar_descuento_pactado_acopio(jsonb_build_object('proveedor_id', :'maria', 'regla', 'dano_mayor', 'activo', false,
+  'vigente_desde', current_date + 1, 'motivo', 'Desde mañana, exenta')) \g /dev/null
+reset role;
+select pg_temp.verificar((select total = 745.94 and estado = 'aprobada' from public.liquidaciones_acopio where id = :'lf')
+  and (select calculo -> 'descuentos' -> 0 ->> 'pactado_id' = :'pmay' and (calculo ->> 'kg_pagados')::numeric = 490 from public.lineas_liquidacion_acopio where liquidacion_id = :'lf' and orden = 1)
+  and (select vigente_hasta = current_date from public.acopio_descuentos_pactados where id = :'pmay')
+  and public.acopio_liquidacion_cambio(:'lf') is null
+  and (select count(*) from public.acopio_liquidacion_cambios where tipo = 'descuento_pactado') = 5
+  and (select despues -> 'cierra' ->> 'id' = :'pmay' from public.acopio_liquidacion_cambios where tipo = 'descuento_pactado' order by id desc limit 1),
+  'aprobada con lo pactado: congelada; el pactado nuevo cierra el anterior el día de la última boleta; todo en la historia');
+select pg_temp.como(:'alm');
+set role authenticated;
+select pg_temp.verificar((select count(*) from public.acopio_descuentos_pactados) = 0, 'almacén no ve los descuentos pactados');
+reset role;
+rollback;
+select pg_temp.verificar((select count(*) from public.acopio_descuentos_pactados) = 0 and (select bool_and(forma = 'monto_kg') from public.acopio_descuentos)
+  and (select count(*) from public.liquidaciones_acopio) = 4, 'lo de la prueba de porcentajes y pactados se deshizo');
 
 -- 18 · Lo que ven los demás perfiles.
 select pg_temp.como(:'alm');

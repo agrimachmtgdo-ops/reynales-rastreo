@@ -245,8 +245,8 @@ export function FormularioPlazo({ accion, plazo }: { accion: Accion; plazo: numb
   useErrorCampo(formulario, estado);
   return (
     <form ref={formulario} action={enviar} className="rp-tarjeta rp-seccion">
-      <div className="rp-seccion-titulo"><strong>Plazo de pago</strong>
-        <small>Días desde que se aprueba la liquidación hasta su vencimiento. Vale para las que se aprueben desde ahora; vacío = sin plazo.</small></div>
+      <div className="rp-seccion-titulo"><strong>Plazo de pago general</strong>
+        <small>Días desde que se aprueba la liquidación hasta su vencimiento (0 = al contado; vacío = sin plazo). Es el plazo de la campaña para los productores sin plazo pactado; vale para las liquidaciones que se preparen o recalculen desde ahora (las demás conservan el suyo).</small></div>
       {estado && <div role={estado.ok ? 'status' : 'alert'} className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
       <div className="rp-fila">
         <label className="rp-campo rp-corto"><span>Días</span>
@@ -307,6 +307,111 @@ export function FormularioReglasPagos({ accion, toleranciaPct, atrasDias }: { ac
         <label className="rp-campo rp-crece"><span>Motivo <Req /></span>
           <input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. Política de tesorería de la campaña" /></label>
         <button className="boton" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar reglas'}</button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Plazo de pago pactado con un productor (0 = al contado), con vigencia. Si el productor tiene uno abierto que empezó
+ * antes, se cierra el día anterior. Gerencia o el administrador, con motivo.
+ */
+export function FormularioPlazoPactado({ accion, productores, hoy }: {
+  accion: Accion; productores: { id: string; codigo: string; nombre: string }[]; hoy: string;
+}) {
+  const [estado, enviar, pendiente] = useActionState(accion, null);
+  const formulario = useRef<HTMLFormElement>(null);
+  useErrorCampo(formulario, estado);
+  const [desde, setDesde] = useState(hoy);
+  return (
+    <form ref={formulario} action={enviar} className="rp-tarjeta rp-seccion">
+      <div className="rp-seccion-titulo"><strong>Plazo pactado nuevo</strong>
+        <small>Vale para las liquidaciones del productor con fecha dentro de la vigencia, en lugar del plazo general. 0 días = al contado (vence el día que se aprueba). Lo ponen gerencia o el administrador, con motivo.</small></div>
+      {estado && <div role={estado.ok ? 'status' : 'alert'} className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
+      <div className="rp-fila">
+        <label className="rp-campo rp-crece"><span>Productor <Req /></span>
+          <select name="proveedor_id" required defaultValue="">
+            <option value="" disabled>— Elija el productor —</option>
+            {productores.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.codigo ? ` (${p.codigo})` : ''}</option>)}
+          </select></label>
+        <label className="rp-campo rp-corto"><span>Días <Req /></span>
+          <input name="plazo_dias" required inputMode="numeric" autoComplete="off" placeholder="0 = al contado" /></label>
+      </div>
+      <div className="rp-fila">
+        <label className="rp-campo rp-corto"><span>Vale desde <Req /></span>
+          <input type="date" name="vigente_desde" required value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
+        <label className="rp-campo rp-corto"><span>Hasta</span>
+          <input type="date" name="vigente_hasta" min={desde} /></label>
+        <label className="rp-campo rp-crece"><span>Motivo <Req /></span>
+          <input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. Acordado al contado con el productor" /></label>
+      </div>
+      <div className="rp-fila"><button className="boton" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar plazo pactado'}</button></div>
+    </form>
+  );
+}
+
+/** Cerrar un plazo pactado (o adelantar su cierre) en una fecha, con motivo. */
+export function CerrarPlazoPactado({ accion, id, desde }: { accion: Accion; id: string; desde: string }) {
+  const [estado, enviar, pendiente] = useActionState(accion, null);
+  const [abierto, setAbierto] = useState(false);
+  const formulario = useRef<HTMLFormElement>(null);
+  useErrorCampo(formulario, estado);
+  if (estado?.ok) return <span role="status" className="verde">{estado.mensaje}</span>;
+  if (!abierto) return <button type="button" className="boton secundario boton-chico" onClick={() => setAbierto(true)}>Cerrar</button>;
+  return (
+    <form ref={formulario} action={enviar} className="rp-columna">
+      <input type="hidden" name="id" value={id} />
+      {estado && !estado.ok && <div role="alert" className="mensaje-error">{estado.mensaje}</div>}
+      <label className="rp-campo"><span>Hasta <Req /></span><input type="date" name="vigente_hasta" required min={desde} /></label>
+      <label className="rp-campo"><span>Motivo <Req /></span><input name="motivo" required minLength={5} maxLength={300} /></label>
+      <div className="rp-fila">
+        <button className="boton boton-chico" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Cerrar plazo'}</button>
+        <button type="button" className="boton-cancelar" onClick={() => setAbierto(false)}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Cambiar el plazo de pago de una liquidación en borrador o en revisión (gerencia o el administrador, con motivo), o
+ * volver al pactado del productor o al general. Un recálculo respeta el plazo cambiado a mano.
+ */
+export function CambiarPlazoLiquidacion({ accion, id, plazo }: { accion: Accion; id: string; plazo: number | null }) {
+  const [estado, enviar, pendiente] = useActionState(accion, null);
+  const [abierto, setAbierto] = useState(false);
+  const [modo, setModo] = useState<'dias' | 'automatico'>('dias');
+  const formulario = useRef<HTMLFormElement>(null);
+  useErrorCampo(formulario, estado);
+  if (!abierto) {
+    return (
+      <span className="rp-fila">
+        {estado?.ok && <span role="status" className="verde">{estado.mensaje}</span>}
+        <button type="button" className="boton secundario boton-chico" onClick={() => setAbierto(true)}>Cambiar plazo</button>
+      </span>
+    );
+  }
+  return (
+    <form ref={formulario} action={enviar} className="rp-tarjeta rp-seccion">
+      <input type="hidden" name="id" value={id} />
+      <div className="rp-seccion-titulo"><strong>Plazo de pago de esta liquidación</strong>
+        <small>0 días = al contado (vence el día que se aprueba); vacío = sin plazo. Queda en la historia con su motivo.</small></div>
+      {estado && <div role={estado.ok ? 'status' : 'alert'} className={estado.ok ? 'mensaje-ok' : 'mensaje-error'}>{estado.mensaje}</div>}
+      <div className="rp-fila">
+        <label className="rp-campo rp-crece"><span>Plazo</span>
+          <select name="modo" value={modo} onChange={(e) => setModo(e.target.value as 'dias' | 'automatico')}>
+            <option value="dias">Escribir los días</option>
+            <option value="automatico">Volver al pactado del productor o al general</option>
+          </select></label>
+        {modo === 'dias' && (
+          <label className="rp-campo rp-corto"><span>Días</span>
+            <input name="plazo_dias" inputMode="numeric" autoComplete="off" defaultValue={plazo ?? ''} placeholder="Sin plazo" /></label>
+        )}
+        <label className="rp-campo rp-crece"><span>Motivo <Req /></span>
+          <input name="motivo" required minLength={5} maxLength={300} placeholder="Ej. Acordado al contado en esta entrega" /></label>
+      </div>
+      <div className="rp-fila">
+        <button className="boton boton-chico" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar plazo'}</button>
+        <button type="button" className="boton-cancelar" onClick={() => setAbierto(false)}>Cerrar</button>
       </div>
     </form>
   );

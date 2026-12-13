@@ -115,7 +115,14 @@ export type FilaCalidad = DeProductor & {
   boleta_id: string; boleta_numero: number; fecha: string; microlote_id: string | null; microlote: string | null; analisis_id: string; calibre: string | null;
   kg: number; origen: 'microlote' | 'boleta'; rubro: string; nombre: string; unidad: string; valor: number; orden: number;
 };
-export type DescuentoFila = { regla: string; nombre: string; rubro: string; valor: number; umbral: number; monto_kg: number; moneda: string; aplica: boolean };
+/**
+ * Un descuento de una línea, como lo guardó el cálculo. Las líneas de antes de 20271209000100 no traen forma (monto por kg)
+ * ni pct_aplicado / kg_descontados.
+ */
+export type DescuentoFila = {
+  regla: string; nombre: string; rubro: string; valor: number; umbral: number; monto_kg: number; moneda: string; aplica: boolean;
+  forma?: 'monto_kg' | 'pct_kg_por_punto'; pct_por_punto?: number; pct_aplicado?: number; kg_descontados?: number; exento?: boolean; origen?: string;
+};
 export type FilaLiquidacion = DeProductor & {
   liquidacion_id: string; numero: number; fecha: string; estado: string; documento: string | null; moneda: string; tipo_cambio: number;
   tipo_cambio_fuente: string; total: number; aprobado_en: string | null; anulada_motivo: string | null; avisos: number; orden: number;
@@ -163,6 +170,8 @@ export function normalizarFilas<T>(reporte: ReporteAcopio, filas: unknown[]): T[
       g.valores = Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== '').map(([k, x]) => [k, Number(x)]));
       g.descuentos = ((f.descuentos ?? []) as Record<string, unknown>[]).map((d) => ({
         ...d, valor: num(d.valor), umbral: num(d.umbral), monto_kg: num(d.monto_kg), aplica: d.aplica === true,
+        forma: d.forma === 'pct_kg_por_punto' ? 'pct_kg_por_punto' : 'monto_kg', pct_por_punto: num(d.pct_por_punto),
+        pct_aplicado: num(d.pct_aplicado), kg_descontados: num(d.kg_descontados), exento: d.exento === true,
       }));
     }
     return g as T;
@@ -261,21 +270,27 @@ export function mensajeErrorReporte(e: { code?: string } | null | undefined): st
 // ---------------------------------------------------------------------------
 export const ORDEN_ESTADOS = ['pendiente_laboratorio', 'retenido', 'liberado', 'rechazado', 'anulado'];
 
+const esPct = (d: DescuentoFila) => d.forma === 'pct_kg_por_punto';
+/** Clave de la columna de un descuento: regla y moneda (monto por kg) o regla y «%» (porcentaje de los kg). */
+export const claveDescuento = (d: DescuentoFila) => `${d.regla}|${esPct(d) ? '%' : d.moneda}`;
+
 /**
- * Rubros de calidad y descuentos que aparecen en las líneas (columnas del libro). Cada descuento va con su moneda (un
- * mismo rubro puede descontar en Bs en una liquidación y en USD en otra): una columna por descuento y moneda, y un total
- * por kg para cada moneda (no se suman monedas distintas).
+ * Rubros de calidad y descuentos que aparecen en las líneas (columnas del libro). Cada descuento por monto va con su
+ * moneda (un mismo rubro puede descontar en Bs en una liquidación y en USD en otra): una columna por descuento y moneda,
+ * y un total por kg para cada moneda (no se suman monedas distintas). Uno por porcentaje va en su propia columna (% de
+ * los kg); moneda null.
  */
 export function columnasLiquidacion(filas: FilaLiquidacion[]): {
-  rubros: string[]; descuentos: { clave: string; regla: string; nombre: string; moneda: string }[]; monedasDescuento: string[];
+  rubros: string[]; descuentos: { clave: string; regla: string; nombre: string; moneda: string | null }[]; monedasDescuento: string[];
 } {
   const rubros = new Set<string>();
-  const desc = new Map<string, { clave: string; regla: string; nombre: string; moneda: string }>();
+  const desc = new Map<string, { clave: string; regla: string; nombre: string; moneda: string | null }>();
   for (const f of filas) {
     for (const k of Object.keys(f.valores)) rubros.add(k);
     for (const d of f.descuentos) {
-      const clave = `${d.regla}|${d.moneda}`;
-      if (!desc.has(clave)) desc.set(clave, { clave, regla: d.regla, nombre: d.nombre || d.regla, moneda: d.moneda });
+      if (d.exento) continue;
+      const clave = claveDescuento(d);
+      if (!desc.has(clave)) desc.set(clave, { clave, regla: d.regla, nombre: d.nombre || d.regla, moneda: esPct(d) ? null : d.moneda });
     }
   }
   const prioridad = ['humedad', 'dano_mayor', 'dano_menor', 'impurezas_criticas', 'impurezas'];
@@ -284,16 +299,28 @@ export function columnasLiquidacion(filas: FilaLiquidacion[]): {
   return {
     rubros: [...rubros].sort((a, b) => orden(a) - orden(b) || a.localeCompare(b)),
     descuentos,
-    monedasDescuento: [...new Set(descuentos.map((d) => d.moneda))].sort(),
+    monedasDescuento: [...new Set(descuentos.flatMap((d) => (d.moneda ? [d.moneda] : [])))].sort(),
   };
 }
 
-/** Descuento por kg de una línea en cada moneda (suma de los que se aplicaron, sin mezclar monedas). */
+/** Descuento por kg de una línea en cada moneda (suma de los de monto por kg que se aplicaron, sin mezclar monedas). */
 export function descuentosKgPorMoneda(f: Pick<FilaLiquidacion, 'descuentos'>): Map<string, number> {
   const m = new Map<string, number>();
-  for (const d of f.descuentos.filter((x) => x.aplica)) m.set(d.moneda, (m.get(d.moneda) ?? 0) + d.monto_kg);
+  for (const d of f.descuentos.filter((x) => x.aplica && !esPct(x))) m.set(d.moneda, (m.get(d.moneda) ?? 0) + d.monto_kg);
   for (const [k, v] of m) m.set(k, r2(v));
   return m;
+}
+
+/**
+ * % de los kg descontado en una línea (suma de los descuentos por porcentaje que se aplicaron, tope 100 %), los kg
+ * descontados (kg × % / 100, a 0,01 kg, como en la base) y los kg pagados. Una línea rechazada no paga kg.
+ */
+export function kgDescontadosLinea(f: Pick<FilaLiquidacion, 'descuentos' | 'kg' | 'estado_microlote'>): { pct: number; kg_descontados: number; kg_pagados: number } {
+  if (f.estado_microlote === 'rechazado') return { pct: 0, kg_descontados: 0, kg_pagados: 0 };
+  const suma = f.descuentos.filter((x) => x.aplica && esPct(x)).reduce((a, d) => a + (d.pct_aplicado ?? 0), 0);
+  const pct = Math.min(Math.round(suma * 1e6) / 1e6, 100);
+  const kgDesc = Math.round((f.kg * pct / 100) * 100 + Number.EPSILON) / 100;
+  return { pct, kg_descontados: kgDesc, kg_pagados: r2(f.kg - kgDesc) };
 }
 
 // ---------------------------------------------------------------------------

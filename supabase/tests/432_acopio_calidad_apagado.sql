@@ -32,6 +32,9 @@ select pg_temp.verificar(not public.acopio_activo(), 'el módulo «acopio» sigu
 select pg_temp.verificar((select aflatoxina_obligatoria and calibres_tolerancia_pct = 0 from public.acopio_configuracion),
   'configuración nueva: aflatoxina obligatoria (lo más seguro) y la suma de calibres exacta');
 select pg_temp.verificar((select count(*) from public.acopio_destinos) = 0, 'no viene ningún destino ni límite de aflatoxina cargado');
+select pg_temp.verificar((select aflatoxina_margen_contramuestra_pct = 20 from public.acopio_configuracion)
+  and exists (select 1 from information_schema.columns where table_name = 'microlotes_acopio' and column_name = 'aflatoxina_contramuestra_pct'),
+  'retener para contramuestra (20271210000100): el margen viene en 20 % y el microlote guarda con cuál quedó retenido');
 
 -- 2 · Datos puestos a mano: no se ven con el módulo apagado.
 insert into public.productos (nombre, codigo, tipo_material) values ('Maní 432', 'M-432', 'materia_prima') returning id as mani \gset

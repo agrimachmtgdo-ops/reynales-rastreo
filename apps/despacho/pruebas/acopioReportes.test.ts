@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { permisosDe, type Modulo } from '../src/lib/perfiles.ts';
 import { accionesPermitidas, permisosAcopio, reportesPermitidos } from '../src/lib/acopioPermisos.ts';
 import {
-  columnasLiquidacion, consultaFiltros, descuentosKgPorMoneda, fechaValida, leerFiltrosAcopio, leerResumen, leerTablero, lunesDeFecha, mensajeErrorReporte,
+  columnasLiquidacion, consultaFiltros, descuentosKgPorMoneda, kgDescontadosLinea, fechaValida, leerFiltrosAcopio, leerResumen, leerTablero, lunesDeFecha, mensajeErrorReporte,
   normalizarFilas, vencimiento, type FilaCalidad, type FilaLiquidacion, type FilaMicrolote, type FilaPago, type FilaRecepcion,
   type FilaSaldo, type FiltrosAcopio,
 } from '../src/lib/acopioReportes.ts';
@@ -331,7 +331,7 @@ test('Excel de liquidaciones: columnas del libro (peso líquido, % de cada rubro
   const h = hojas[0]!;
   assert.deepEqual(h.encabezado, ['Fecha', 'Liquidación', 'Estado', 'Productor', 'Código', 'CI o NIT', 'Comunidad o zona', 'Municipio', 'Boleta', 'Fecha boleta',
     'Microlote', 'Calibre declarado', 'Calibre liquidado', 'Reclasificación', 'Conteo', 'Peso líq. (kg)', '% Humedad', '% Daño mayor', 'P/U', 'Moneda P/U',
-    'Desc. Daño mayor (USD/kg)', 'Total desc. (USD/kg)', 'Importe bruto', 'Descuentos', 'Importe', 'Moneda', 'T.C.', 'Aprobada', 'Motivo de anulación']);
+    'Desc. Daño mayor (USD/kg)', 'Total desc. (USD/kg)', '% descontado', 'Kg descontados', 'Kg pagados', 'Importe bruto', 'Descuentos', 'Importe', 'Moneda', 'T.C.', 'Aprobada', 'Motivo de anulación']);
   const col = (n: string) => h.encabezado.indexOf(n);
   const l1 = h.filas[0]!;
   assert.deepEqual([l1[col('Liquidación')], l1[col('Estado')], l1[col('Peso líq. (kg)')], l1[col('% Humedad')], l1[col('P/U')], l1[col('Desc. Daño mayor (USD/kg)')],
@@ -357,10 +357,34 @@ test('descuentos en monedas distintas: una columna por descuento y moneda, y el 
   assert.deepEqual([...descuentosKgPorMoneda(filas[1]!)], [['BOB', 0.7]]); // el que no se aplicó no suma
   const h = hojasReporte(leerResumen('liquidaciones', RESUMEN_LIQ, filas), filtros({ reporte: 'liquidaciones' }), CTX).hojas[0]!;
   const col = (n: string) => h.encabezado.indexOf(n);
-  assert.deepEqual(h.encabezado.slice(col('Desc. Daño mayor (USD/kg)'), col('Importe bruto')),
+  assert.deepEqual(h.encabezado.slice(col('Desc. Daño mayor (USD/kg)'), col('% descontado')),
     ['Desc. Daño mayor (USD/kg)', 'Desc. Humedad (USD/kg)', 'Desc. Daño mayor (Bs/kg)', 'Desc. Humedad (Bs/kg)', 'Total desc. (Bs/kg)', 'Total desc. (USD/kg)']);
-  assert.deepEqual(h.filas[0]!.slice(col('Desc. Daño mayor (USD/kg)'), col('Importe bruto')), [0.1, 0.05, null, null, null, 0.15]);
-  assert.deepEqual(h.filas[1]!.slice(col('Desc. Daño mayor (USD/kg)'), col('Importe bruto')), [null, null, 0.7, null, 0.7, null]);
+  assert.deepEqual(h.filas[0]!.slice(col('Desc. Daño mayor (USD/kg)'), col('% descontado')), [0.1, 0.05, null, null, null, 0.15]);
+  assert.deepEqual(h.filas[1]!.slice(col('Desc. Daño mayor (USD/kg)'), col('% descontado')), [null, null, 0.7, null, 0.7, null]);
+  assert.deepEqual(h.filas[0]!.slice(col('% descontado'), col('Importe bruto')), [0, 0, h.filas[0]![col('Peso líq. (kg)')]]); // sin porcentaje
+});
+
+test('descuentos por porcentaje de los kg: su columna en % kg, el % descontado (tope 100) y los kg descontados y pagados', () => {
+  const pct = (regla: string, nombre: string, pct_aplicado: number, aplica = true, exento = false) =>
+    ({ regla, nombre, rubro: regla, valor: 4, umbral: 1, monto_kg: 0, moneda: '', aplica, forma: 'pct_kg_por_punto' as const, pct_por_punto: 1, pct_aplicado,
+      kg_descontados: 0, exento });
+  const filas = [
+    linea({ kg: 500, descuentos: [pct('dano_mayor', 'Daño mayor', 3), pct('dano_menor', 'Daño menor', 1)] }),
+    linea({ liquidacion_id: 'l5', numero: 943905, kg: 497, descuentos: [pct('dano_mayor', 'Daño mayor', 60), pct('dano_menor', 'Daño menor', 50)] }),
+    linea({ liquidacion_id: 'l6', numero: 943906, kg: 100, descuentos: [pct('dano_mayor', 'Daño mayor', 0, false, true)] }),
+  ];
+  const c = columnasLiquidacion(filas);
+  assert.deepEqual(c.descuentos.map((d) => d.clave), ['dano_mayor|%', 'dano_menor|%']); // el exento no hace columna
+  assert.deepEqual(c.monedasDescuento, []);
+  assert.deepEqual(kgDescontadosLinea(filas[0]!), { pct: 4, kg_descontados: 20, kg_pagados: 480 });
+  assert.deepEqual(kgDescontadosLinea(filas[1]!), { pct: 100, kg_descontados: 497, kg_pagados: 0 });
+  assert.deepEqual(kgDescontadosLinea({ ...filas[0]!, estado_microlote: 'rechazado' }), { pct: 0, kg_descontados: 0, kg_pagados: 0 });
+  const h = hojasReporte(leerResumen('liquidaciones', RESUMEN_LIQ, filas), filtros({ reporte: 'liquidaciones' }), CTX).hojas[0]!;
+  const col = (n: string) => h.encabezado.indexOf(n);
+  assert.deepEqual(h.encabezado.slice(col('Desc. Daño mayor (% kg)'), col('Importe bruto')),
+    ['Desc. Daño mayor (% kg)', 'Desc. Daño menor (% kg)', '% descontado', 'Kg descontados', 'Kg pagados']);
+  assert.deepEqual(h.filas[0]!.slice(col('Desc. Daño mayor (% kg)'), col('Importe bruto')), [3, 1, 4, 20, 480]);
+  assert.deepEqual(h.filas[2]!.slice(col('Desc. Daño mayor (% kg)'), col('Importe bruto')), [null, null, 0, 0, 100]);
 });
 
 test('Excel de saldos y pagos: montos en la moneda (no en centavos)', () => {

@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   resumenCalidad,
-  codigoMicrolote, cuentaCalibres, dictamenAflatoxina, errorRubro, estadoTrasResultado, kg2Texto, leerDecimal, numeroTexto, redondear2,
-  repartirMicrolotes, rubrosDeMuestra, textoEstado, type RubroAcopio,
+  cercaDelLimite, codigoMicrolote, cuentaCalibres, dictamenAflatoxina, errorRubro, estadoTrasResultado, kg2Texto, leerDecimal, numeroTexto, redondear2,
+  repartirMicrolotes, rubrosDeMuestra, textoContramuestra, textoEstado, type RubroAcopio,
   avisoRubro, decisionesMicrolote, puedeAnularMicrolote, rubrosFueraAceptacion,
 } from '../src/lib/acopioCalidad.ts';
 
@@ -100,6 +100,28 @@ test('aflatoxina: dictamen contra el límite del destino y estado después del r
   assert.equal(estadoTrasResultado('liberado', 12.3, 10), 'retenido', 'un nuevo análisis sobre el límite retiene');
   assert.equal(estadoTrasResultado('retenido', 3, 10), 'retenido', 'un retenido solo lo saca gerencia');
   assert.equal(textoEstado('pendiente_laboratorio'), 'Pendiente de laboratorio');
+});
+
+test('aflatoxina: retener para contramuestra si queda dentro del límite pero a menos del margen', () => {
+  assert.equal(cercaDelLimite(8.01, 10, null, null, 20), true, '8,01 > 10 × 0,8');
+  assert.equal(cercaDelLimite(8, 10, null, null, 20), false, 'justo en el borde (8 = 10 × 0,8) no cuenta');
+  assert.equal(cercaDelLimite(10, 10, null, null, 20), true, 'igual al límite está dentro y cerca');
+  assert.equal(cercaDelLimite(10.01, 10, null, null, 20), false, 'fuera de límite no es contramuestra');
+  assert.equal(cercaDelLimite(5, 15, 1.7, 2, 20), true, 'B1 a menos de 20 % de su límite (1,7 > 1,6)');
+  assert.equal(cercaDelLimite(5, 15, 1.6, 2, 20), false);
+  assert.equal(cercaDelLimite(1.7, 15, null, 2, 20), true, 'sin B1 medida se compara el total contra el límite de B1');
+  assert.equal(cercaDelLimite(9, 10, null, null, null), false, 'sin margen: apagado');
+  assert.equal(cercaDelLimite(9, 10, null, null, 0), false, 'margen 0: apagado');
+  assert.equal(cercaDelLimite(8.72, 10, null, null, 12.9), true, 'margen con decimales: 10 × 0,871 = 8,71');
+  assert.equal(cercaDelLimite(8.71, 10, null, null, 12.9), false, 'en el borde exacto, sin coma flotante');
+  assert.equal(estadoTrasResultado('pendiente_laboratorio', 8.5, 10, null, null, { margenPct: 20 }), 'retenido');
+  assert.equal(estadoTrasResultado('pendiente_laboratorio', 8, 10, null, null, { margenPct: 20 }), 'liberado');
+  assert.equal(estadoTrasResultado('pendiente_laboratorio', 8.5, 10, null, null, { margenPct: null }), 'liberado', 'margen apagado');
+  assert.equal(estadoTrasResultado('liberado', 9, 10, null, null, { margenPct: 20 }), 'liberado', 'un liberado solo se retiene fuera de límite');
+  assert.equal(estadoTrasResultado('retenido', 3, 10, null, null, { margenPct: 20, retenidoContramuestra: true }), 'liberado', 'la contramuestra se evalúa como el primero');
+  assert.equal(estadoTrasResultado('retenido', 9, 10, null, null, { margenPct: 20, retenidoContramuestra: true }), 'retenido', 'otra vez cerca');
+  assert.equal(estadoTrasResultado('retenido', 3, 10, null, null, { margenPct: 20 }), 'retenido', 'fuera de límite: sigue retenido');
+  assert.equal(textoContramuestra(20, 'Destino A'), 'Retenido para contramuestra: el resultado quedó a menos de 20 % del límite de Destino A.');
 });
 
 test('aflatoxina B1: con límite de B1 también decide; sin B1 medida se compara el total', () => {
