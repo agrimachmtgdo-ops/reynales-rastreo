@@ -5432,6 +5432,8 @@ h1 .chip-prioridad { font-size: 13px; }
 .rp-cifras strong.verde { color: #00772f; }
 .rp-cifras span { font-size: 13px; color: var(--gris); }
 .rp-cifras span.oro { color: #8a5a00; }
+.rp-cifras strong.rojo { color: #b42318; }
+.rp-cifras strong.ambar { color: #8a5a00; }
 
 .rp-dos { display: flex; align-items: flex-start; gap: 24px; }
 .rp-principal, .rp-columna { display: flex; flex-direction: column; gap: 16px; flex: 1 1 0; min-width: 0; }

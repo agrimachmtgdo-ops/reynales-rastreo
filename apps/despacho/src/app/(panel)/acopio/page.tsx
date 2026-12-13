@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { hoyBolivia } from '@/lib/reportes';
 import { fechaBoleta, kgTexto, numeroBoleta } from '@/lib/acopio';
+import { leerTableroAcopio } from '@/lib/acopioReportesServidor';
 import { CabeceraAcopio, contextoAcopio, leerConfiguracion, SinAcopio } from './comun';
+import { Tablero } from './tablero';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,11 +25,13 @@ export default async function PaginaAcopio({ searchParams }: { searchParams: Pro
   const periodo = PERIODOS[sp.periodo ?? ''] ? sp.periodo! : 'semana';
   const q = (sp.q ?? '').trim().toLowerCase();
   const hoy = hoyBolivia();
-  const [config, { data, error }] = await Promise.all([
+  const [config, { data, error }, tablero] = await Promise.all([
     leerConfiguracion(supabase),
     supabase.from('boletas_acopio')
       .select('id, numero, fecha, sacos, bruto_kg, tara_kg, neto_kg, anulada_en, proveedor:proveedores(nombre, codigo, zona)')
       .gte('fecha', desdeDias(hoy, PERIODOS[periodo]!.dias)).order('numero', { ascending: false }).limit(2000),
+    // Fase 1 · E · Tablero (cada cifra solo para quien la puede ver).
+    leerTableroAcopio(supabase),
   ]);
   const filas = ((data ?? []) as unknown as Fila[]).filter((b) => !q
     || String(b.numero).includes(q) || (b.proveedor?.nombre ?? '').toLowerCase().includes(q) || (b.proveedor?.codigo ?? '').toLowerCase().includes(q));
@@ -53,6 +57,8 @@ export default async function PaginaAcopio({ searchParams }: { searchParams: Pro
         </div>
       )}
       {error && <div className="mensaje-error" role="alert">No se pudieron leer las boletas. Vuelva a intentarlo.</div>}
+
+      <Tablero t={tablero} />
 
       <div className="rp-cifras">
         <div><small>Boletas de hoy</small><strong>{deHoy.length}</strong><span>{kgTexto(deHoy.reduce((a, b) => a + Number(b.neto_kg), 0))} neto</span></div>
