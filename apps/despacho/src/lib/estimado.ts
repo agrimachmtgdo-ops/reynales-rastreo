@@ -29,6 +29,17 @@ export interface EstimadoReal {
   diferencia_kg: number; diferencia_pct: number | null; kg_por_hora: number | null; factor_propuesto: number | null;
 }
 
+/** E1 (prueba de punta a punta): el silo en uso pasa su capacidad → el silo sugerido es el de menos harina entre los otros. */
+export function siloSiguiente(silos: SiloProducto[]): SiloProducto | null {
+  const enUso = silos.find((s) => s.en_uso);
+  const cap = Number(enUso?.capacidad_kg ?? 0);
+  if (!enUso || cap <= 0 || Number(enUso.saldo_kg) <= cap) return null;
+  return [...silos].filter((s) => !s.en_uso).sort((x, y) => Number(x.saldo_kg) - Number(y.saldo_kg) || x.codigo.localeCompare(y.codigo))[0] ?? null;
+}
+
+/** Respuesta del asiento al cerrar un turno de harina (asentar_estimado_turno): aviso de silo lleno. */
+export interface AsientoCierre { silo?: string; capacidad_kg?: number | null; saldo_silo_kg?: number; silo_siguiente?: string | null; sobre_capacidad?: boolean }
+
 /** «Llenando», «Envasando», «Con harina» o «Vacío». */
 export function estadoSilo(s: SiloProducto): { texto: string; clase: string } {
   if (s.en_uso) return { texto: 'llenando', clase: 'oro' };

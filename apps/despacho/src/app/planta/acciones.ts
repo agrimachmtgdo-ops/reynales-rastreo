@@ -12,7 +12,8 @@ import type { ResultadoFormulario } from '@/componentes/errorCampo';
  */
 type Resultado = ResultadoFormulario & { pidePin?: boolean; sinSesion?: boolean };
 import { COOKIE_FIRMA_JEFE, leerFirmaVigente } from '@/lib/firmaJefe';
-import { leerEnProceso, leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
+import { kgTexto, leerEnProceso, leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
+import type { AsientoCierre } from '@/lib/estimado';
 import { leerKg } from '@/lib/pesos';
 
 const texto = (f: FormData, k: string) => {
@@ -81,7 +82,10 @@ export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormDa
  * C5: lleva el identificador del envío (`uid`) que genera la pantalla; si la respuesta se pierde y se
  * reintenta (o lo envía la cola al volver la señal), la base no lo registra dos veces.
  */
-async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultado> {
+/** E1 · Silo de producto que quedó sobre su capacidad al cerrar (harina estimada). */
+type SiloLleno = { silo: string; siguiente: string | null; lineaId: string };
+
+async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultado & { siloLleno?: SiloLleno }> {
   const { lecturas, error: errLectura } = leerLecturas(f);
   if (errLectura) return { ok: false, mensaje: 'Escriba la lectura final del medidor (solo números).', campo: errLectura.campo, errorCampo: 'Revise la lectura.' };
   const novedades = texto(f, 'novedades');
@@ -112,12 +116,29 @@ async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultad
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.', pidePin: repidePin(r) };
   revalidatePath('/planta');
   revalidatePath('/produccion/turnos');
+  // E1 (A1): con harina estimada, el silo en uso puede pasar su capacidad: se avisa y se sugiere el siguiente (no frena).
+  const asiento = (data as { asiento?: AsientoCierre } | null)?.asiento;
+  if (asiento?.sobre_capacidad && asiento.silo) {
+    const { data: tl } = await supabase.from('turnos_planta').select('linea_id').eq('id', turnoId).maybeSingle();
+    const cap = Number(asiento.capacidad_kg ?? 0);
+    return {
+      ok: true,
+      mensaje: `Turno cerrado. El silo ${asiento.silo} quedó con ${kgTexto(Number(asiento.saldo_silo_kg ?? 0))}${cap > 0 ? ` de ${kgTexto(cap)}` : ''}: `
+        + (asiento.silo_siguiente ? `cambie al silo ${asiento.silo_siguiente} antes del próximo turno.` : 'cambie de silo antes del próximo turno.'),
+      siloLleno: tl?.linea_id ? { silo: asiento.silo, siguiente: asiento.silo_siguiente ?? null, lineaId: tl.linea_id as string } : undefined,
+    };
+  }
   return { ok: true, mensaje: 'Turno cerrado.' };
 }
 
 export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const r = await cerrarTurnoNucleo(turnoId, f);
   if (!r.ok) return r;
+  if (r.siloLleno) {
+    const q = new URLSearchParams({ cerrado: turnoId, lleno: r.siloLleno.silo, silo_linea: r.siloLleno.lineaId });
+    if (r.siloLleno.siguiente) q.set('siguiente', r.siloLleno.siguiente);
+    redirect(`/planta?${q.toString()}`);
+  }
   redirect(`/planta?cerrado=${turnoId}`);
 }
 
@@ -126,7 +147,8 @@ export async function cerrarTurnoEnCola(turnoId: string, entradas: [string, stri
   const f = new FormData();
   for (const [k, v] of entradas) if (k !== 'pin') f.append(k, v);
   f.set('pin', pin);
-  return cerrarTurnoNucleo(turnoId, f);
+  const { siloLleno: _lleno, ...r } = await cerrarTurnoNucleo(turnoId, f);
+  return r;
 }
 
 /** Producto en proceso al abrir (T1b): reemplaza lo que dejó el turno anterior. */

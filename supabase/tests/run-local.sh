@@ -68,6 +68,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271211000100_harina_estimado_e3a.sql ]] && continue
   [[ "$f" == *20271212000100_harina_silos_e3b.sql ]] && continue
   [[ "$f" == *20271216000100_harina_corte_quincenal_e4.sql ]] && continue
+  # Turnos · E1 de la prueba de punta a punta (existencias de harina y silos): después de E4, con su prueba.
+  [[ "$f" == *20271221000100_turnos_e1_existencias.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2379,6 +2381,15 @@ echo "→ ida y vuelta de la reversión de la capacidad medida"
 "${PSQL[@]}" -d "$DB" -f revertir/20271220000100_capacidad_medida.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.capacidad_medida_lineas()') is null" | grep -qx t || { echo "FALLÓ: la reversión de la capacidad medida no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271220000100_capacidad_medida.sql
+# Turnos · E1 (prueba de punta a punta 13-dic): llenado parcial al envasar con el turno abierto, corte y conteo sin doble
+# ajuste, aviso de silo lleno. Después de E4. Aplicar, probar (461), revertir (ida y vuelta) y reaplicar.
+echo "→ Turnos · E1: existencias de harina y silos"
+"${PSQL[@]}" -d "$DB" -f migrations/20271221000100_turnos_e1_existencias.sql
+"${PSQL[@]}" -d "$DB" -f tests/461_turnos_e1_existencias.sql
+echo "→ ida y vuelta de la reversión de E1 de Turnos"
+"${PSQL[@]}" -d "$DB" -f revertir/20271221000100_turnos_e1_existencias.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.asentar_estimado_turno(uuid,boolean)') is null and to_regprocedure('public.asentar_estimado_turno(uuid)') is not null and position('asentar_estimado_turno' in pg_get_functiondef('public.envasar_turno(uuid,jsonb)'::regprocedure)) = 0 and position('Resuelto por el corte quincenal' in pg_get_functiondef('public.aprobar_corte_quincena(uuid,boolean,text)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de E1 de Turnos no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271221000100_turnos_e1_existencias.sql
 # Etapa 2B · Costo de cierre mensual y piso con respaldo. Aplicar, probar (463, en transacción revertida), revertir y reaplicar.
 echo "→ Etapa 2B: costo de cierre"
 "${PSQL[@]}" -d "$DB" -f migrations/20271223000100_costo_cierre.sql
