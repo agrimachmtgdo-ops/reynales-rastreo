@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import AvisoMercado from '@/componentes/AvisoMercado';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import SelectorProductoMercado from '@/componentes/SelectorProductoMercado';
@@ -12,6 +13,7 @@ import { clavePrecio } from '@/lib/precios';
 import { formatoFecha } from '@/lib/pedidos';
 import PestanasPrecios from '../PestanasPrecios';
 import { revisarAnalisis } from './acciones';
+import Competencia from './Competencia';
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 /** «2026-10-05» → «5 oct». */
@@ -315,6 +317,11 @@ export default function VistaMercado({ resumen, resError, estado, analisisTodos,
               </ul>
             )}
           </section>
+
+          <Suspense fallback={<section className="tarjeta mer-tarjeta"><h2>Competencia</h2><p className="ayuda">Cargando la participación por exportador…</p></section>}>
+            <Competencia subpartida={sub} nombreProducto={nombreSub} hasta={resumen.hasta} edita={edita}
+              nombresSubpartidas={Object.fromEntries(subpartidas.map((s) => [s.subpartida, s.nombre]))} />
+          </Suspense>
         </div>
 
         <aside className="tarjeta mer-analisis" aria-labelledby="titulo-analisis">

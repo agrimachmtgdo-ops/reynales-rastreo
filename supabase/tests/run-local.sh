@@ -21,6 +21,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271006000100_whatsapp_atencion_comercial.sql ]] && continue
   # Correcciones de la atención comercial: van después de la 20271006000100 y de sus pruebas.
   [[ "$f" == *20271011000100_atencion_correcciones.sql ]] && continue
+  # Etapa 1 · PR 1 (equivalencias de marcas y participación por exportador): se aplica al final, con su prueba.
+  [[ "$f" == *20271012000100_mercado_exportadores.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2147,6 +2149,14 @@ echo "→ correcciones de la atención comercial"
 "${PSQL[@]}" -d "$DB" -f revertir/20271011000100_atencion_correcciones.sql
 "${PSQL[@]}" -d "$DB" -tAc "select has_function_privilege('authenticated', 'public.wa_solicitud_exigir(uuid)', 'execute') and position('Corrección' in pg_get_functiondef('public.alarmas_encolar_push()'::regprocedure)) = 0 and position('resuelta_en' in pg_get_indexdef('public.wa_alertas_precio'::regclass)) = 0 and position('pais text' in pg_get_function_result('public.wa_tablero_casos(date, date, uuid, text)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.wa_tablero_casos(date, date, uuid, text)', 'execute') and not has_function_privilege('anon', 'public.wa_tablero_casos(date, date, uuid, text)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de las correcciones no dejó todo como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271011000100_atencion_correcciones.sql
+# Etapa 1 · PR 1 (20271012000100): equivalencias de marcas y participación por exportador; aplicar, probar (440), revertir y reaplicar.
+echo "→ Mercado · equivalencias de marcas y participación por exportador"
+"${PSQL[@]}" -d "$DB" -f migrations/20271012000100_mercado_exportadores.sql
+"${PSQL[@]}" -d "$DB" -f tests/440_mercado_exportadores.sql
+echo "→ ida y vuelta de la reversión de las equivalencias de marcas"
+"${PSQL[@]}" -d "$DB" -f revertir/20271012000100_mercado_exportadores.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.mercado_marcas') is null and to_regprocedure('public.mercado_exportador(text)') is null and to_regprocedure('public.mercado_participacion(text,date,date,text)') is null and position('mercado_exportador' in pg_get_functiondef('public.mercado_compradores_filas(text,text,date,date)'::regprocedure)) = 0 and position('mercado_marcas_propias' in pg_get_functiondef('public.mercado_compradores_filas(text,text,date,date)'::regprocedure)) > 0 and has_function_privilege('authenticated', 'public.mercado_compradores(text,text,integer)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de las equivalencias no dejó Compradores como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271012000100_mercado_exportadores.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

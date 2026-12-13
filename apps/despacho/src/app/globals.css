@@ -6311,6 +6311,14 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .mer-chip-borrador { background: #fdf6e0; border: 1px solid var(--dorado); color: var(--cafe); }
 .mer-chip-error { background: #fbecea; color: var(--rojo); }
 .mer-ver-mas { margin-top: 8px; }
+/* Precios → Mercado · Competencia (Etapa 1). */
+#competencia h3 { margin: 18px 0 6px; font-size: 14.5px; color: var(--verde-oscuro); }
+.mer-tabla td.mer-competidores { white-space: normal; min-width: 240px; }
+.mer-competidores .mer-chip { margin: 2px 4px 2px 0; display: inline-block; }
+.mer-por-clasificar { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.mer-por-clasificar li { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.mer-form-clasificar { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.mer-form-clasificar label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; }
 .mer-ver-mas summary, .mer-analisis summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--verde-oscuro); padding: 6px 0; }
 .mer-compradores { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .mer-compradores li { display: grid; grid-template-columns: minmax(0, 1fr) 190px 80px 56px; align-items: center; gap: 12px; }
