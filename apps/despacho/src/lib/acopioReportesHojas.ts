@@ -1,6 +1,8 @@
 /**
  * Fase 1 · E · Hojas del Excel y del CSV de los reportes del acopio (sin dependencias del servidor: las prueba
- * pruebas/acopioReportes.test.ts). El libro se arma con lib/xlsx.ts (números como números, para que Excel sume).
+ * pruebas/acopioReportes.test.ts). Las hojas de resumen salen del resumen que calcula la base (resumen_reporte_acopio);
+ * la hoja de detalle, de las filas (todas en el Excel; las primeras en la pantalla). El libro se arma con lib/xlsx.ts
+ * (números como números, para que Excel sume).
  *
  * Liquidaciones: una fila por microlote con las columnas del libro Excel de liquidaciones que se usa hoy
  * (Compras_Liquidaciones: fecha, productor, boleta, calibre, % de cada rubro, peso líquido, P/U, descuentos, total
@@ -12,18 +14,11 @@ import { textoEstado } from './acopioCalidad.ts';
 import { MONEDAS, numeroLiquidacion, RECLASIFICACIONES, textoEstadoLiquidacion } from './acopioLiquidacion.ts';
 import { numeroComprobante, textoMedio, TIPOS_PAGO } from './acopioPagos.ts';
 import {
-  AGRUPACIONES, agruparRecepcion, antiguedadSaldos, calidadPromedio, columnasLiquidacion, descuentoKgLinea, fechaTexto, kgPorCalibre,
-  microlotesPorEstado, pagosPorMedio, REPORTES, saldosPorProductor, TEXTO_VENCIMIENTO, totalesLiquidaciones, totalesRecepcion, vencimiento,
-  type FiltrosAcopio, type FilaCalidad, type FilaLiquidacion, type FilaMicrolote, type FilaPago, type FilaRecepcion, type FilaSaldo,
+  AGRUPACIONES, columnasLiquidacion, descuentosKgPorMoneda, fechaTexto, REPORTES, TEXTO_VENCIMIENTO, TRAMOS_ANTIGUEDAD, vencimiento,
+  type DatosReporte, type FiltrosAcopio, type GrupoCalidad,
 } from './acopioReportes.ts';
 
-export type DatosReporte =
-  | { reporte: 'recepcion'; filas: FilaRecepcion[]; microlotes: FilaMicrolote[] }
-  | { reporte: 'calidad'; filas: FilaCalidad[] }
-  | { reporte: 'microlotes'; filas: FilaMicrolote[] }
-  | { reporte: 'liquidaciones'; filas: FilaLiquidacion[] }
-  | { reporte: 'saldos'; filas: FilaSaldo[] }
-  | { reporte: 'pagos'; filas: FilaPago[] };
+export type { DatosReporte } from './acopioReportes.ts';
 
 /** Lo que va en el título de cada hoja: empresa, filtros en palabras, quién y cuándo. */
 export type ContextoHojas = { empresa: string; filtros: string; emitido: string };
@@ -51,27 +46,29 @@ export function hojasReporte(d: DatosReporte, f: FiltrosAcopio, c: ContextoHojas
   const titulo = (sub: string) => [`${c.empresa} · ${REPORTES[d.reporte].titulo}${sub ? ` · ${sub}` : ''}`, c.filtros, c.emitido];
   switch (d.reporte) {
     case 'recepcion': {
-      const t = totalesRecepcion(d.filas);
-      const grupos = agruparRecepcion(d.filas, f.agrupar);
+      const r = d.resumen;
+      const delCalibre = r.base_kg === 'microlotes';
+      const kgTitulo = delCalibre ? 'Kg del calibre (microlotes)' : 'Neto (kg)';
       const resumen: Hoja = {
-        nombre: 'Resumen', titulo: titulo(AGRUPACIONES[f.agrupar]),
-        encabezado: [AGRUPACIONES[f.agrupar].replace(/^Por /, '').replace(/^./, (x) => x.toUpperCase()), 'Boletas', 'Productores', 'Sacos', 'Neto (kg)', '% del neto'],
+        nombre: 'Resumen', titulo: titulo(`${AGRUPACIONES[f.agrupar]}${delCalibre ? ' · kg de los microlotes del calibre' : ''}`),
+        encabezado: [AGRUPACIONES[f.agrupar].replace(/^Por /, '').replace(/^./, (x) => x.toUpperCase()), 'Boletas', 'Productores', 'Sacos', kgTitulo,
+          delCalibre ? '% de los kg' : '% del neto'],
         filas: [
-          ...grupos.map((g) => [g.etiqueta, g.boletas, g.productores, g.sacos, g.netoKg, g.pct]),
-          ['Total', t.boletas, t.productores, t.sacos, t.netoKg, t.netoKg > 0 ? 100 : 0],
+          ...r.grupos.map((g) => [g.etiqueta, g.boletas, g.productores, g.sacos, g.kg, g.pct]),
+          ['Total', r.totales.boletas, r.totales.productores, r.totales.sacos, r.totales.kg, r.totales.kg > 0 ? 100 : 0],
         ],
-        anchos: [34, 10, 12, 10, 14, 11],
+        anchos: [34, 10, 12, 10, 16, 11],
       };
       const calibres: Hoja = {
         nombre: 'Por calibre', titulo: titulo('Kg por calibre (microlotes sin anular)'),
         encabezado: ['Calibre', 'Microlotes', 'Kg', '% de los kg'],
-        filas: kgPorCalibre(d.microlotes).map((x) => [x.calibre, x.microlotes, x.kg, x.pct]),
+        filas: r.por_calibre.map((x) => [x.calibre, x.microlotes, x.kg, x.pct]),
         anchos: [16, 12, 14, 12],
       };
       const boletas: Hoja = {
         nombre: 'Boletas', titulo: titulo('Detalle por boleta (las anuladas no suman)'),
         encabezado: ['Fecha', 'Boleta', 'Productor', 'Código', 'Comunidad o zona', 'Municipio', 'Sacos', 'Bruto (kg)', 'Tara (kg)', 'Neto (kg)',
-          'Kg en microlotes', 'Microlotes', 'Calibres', 'Estado'],
+          delCalibre ? 'Kg del calibre' : 'Kg en microlotes', 'Microlotes', 'Calibres', 'Estado'],
         filas: d.filas.map((b) => [fechaTexto(b.fecha), b.numero, b.productor, b.codigo_productor, b.zona, b.municipio, b.sacos, b.bruto_kg, b.tara_kg,
           b.neto_kg, b.kg_microlotes, b.microlotes, b.calibres, b.anulada ? 'Anulada' : 'Válida']),
         anchos: [12, 10, 28, 10, 20, 16, 8, 11, 10, 11, 14, 11, 14, 10],
@@ -79,14 +76,12 @@ export function hojasReporte(d: DatosReporte, f: FiltrosAcopio, c: ContextoHojas
       return { hojas: [resumen, calibres, boletas], csv: boletas };
     }
     case 'calidad': {
-      const prod = calidadPromedio(d.filas, 'productor');
-      const zona = calidadPromedio(d.filas, 'zona');
-      const enc = (primera: string) => [primera, 'Muestras', 'Kg', ...prod.rubros.map((r) => `${r.nombre} (${r.unidad})`)];
-      const fila = (g: { etiqueta: string; muestras: number; kg: number; valores: Record<string, number | null> }): Celda[] =>
-        [g.etiqueta, g.muestras, g.kg, ...prod.rubros.map((r) => g.valores[r.rubro])];
-      const anchos = [32, 10, 12, ...prod.rubros.map(() => 14)];
-      const porProductor: Hoja = { nombre: 'Por productor', titulo: titulo('Promedio ponderado por kg'), encabezado: enc('Productor'), filas: [...prod.grupos.map(fila), fila(prod.total)], anchos };
-      const porZona: Hoja = { nombre: 'Por zona', titulo: titulo('Promedio ponderado por kg'), encabezado: enc('Comunidad o zona'), filas: [...zona.grupos.map(fila), fila(zona.total)], anchos };
+      const r = d.resumen;
+      const enc = (primera: string) => [primera, 'Análisis', 'Kg', ...r.rubros.map((x) => `${x.nombre} (${x.unidad})`)];
+      const fila = (g: GrupoCalidad): Celda[] => [g.etiqueta, g.analisis, g.kg, ...r.rubros.map((x) => g.valores[x.rubro] ?? null)];
+      const anchos = [32, 10, 12, ...r.rubros.map(() => 14)];
+      const porProductor: Hoja = { nombre: 'Por productor', titulo: titulo('Promedio ponderado por kg'), encabezado: enc('Productor'), filas: [...r.por_productor.map(fila), fila(r.total)], anchos };
+      const porZona: Hoja = { nombre: 'Por zona', titulo: titulo('Promedio ponderado por kg'), encabezado: enc('Comunidad o zona'), filas: [...r.por_zona.map(fila), fila(r.total)], anchos };
       const detalle: Hoja = {
         nombre: 'Detalle', titulo: titulo('Un rubro por fila'),
         encabezado: ['Fecha', 'Boleta', 'Microlote', 'Productor', 'Código', 'Comunidad o zona', 'Calibre', 'Kg', 'Análisis de', 'Rubro', 'Valor', 'Unidad'],
@@ -100,46 +95,49 @@ export function hojasReporte(d: DatosReporte, f: FiltrosAcopio, c: ContextoHojas
       const estados: Hoja = {
         nombre: 'Por estado', titulo: titulo('Microlotes por estado'),
         encabezado: ['Estado', 'Microlotes', 'Kg'],
-        filas: microlotesPorEstado(d.filas).map((x) => [textoEstado(x.estado), x.microlotes, x.kg]),
+        filas: d.resumen.por_estado.map((x) => [textoEstado(x.estado), x.microlotes, x.kg]),
         anchos: [24, 12, 14],
       };
-      const detalle: Hoja = {
-        nombre: 'Microlotes', titulo: titulo('Detalle con aflatoxina'),
-        encabezado: ['Fecha', 'Boleta', 'Microlote', 'Productor', 'Código', 'Comunidad o zona', 'Calibre', 'Kg', 'Estado', 'Requiere laboratorio',
-          'Ubicación', 'Destino', 'Aflatoxina (ppb)', 'B1 (ppb)', 'Límite (ppb)', 'Dictamen', 'Fecha del resultado', 'Laboratorio', 'Certificado', 'Resultados', 'Muestra'],
-        filas: d.filas.map((m) => [fechaTexto(m.fecha), m.boleta_numero, m.codigo, m.productor, m.codigo_productor, m.zona, m.calibre, m.kg, textoEstado(m.estado),
-          siNo(m.requiere_laboratorio), m.ubicacion, m.destino, m.aflatoxina_ppb, m.aflatoxina_b1_ppb, m.limite_ppb,
-          m.dictamen === 'fuera_limite' ? 'Fuera de límite' : m.dictamen === 'dentro_limite' ? 'Dentro del límite' : null,
-          fechaTexto(m.resultado_fecha), m.laboratorio, m.certificado, m.resultados, m.muestra]),
-        anchos: [12, 10, 16, 28, 10, 20, 9, 11, 22, 10, 16, 20, 12, 10, 11, 16, 12, 18, 14, 10, 8],
-      };
-      const retenidos: Hoja = { ...detalle, nombre: 'Retenidos', titulo: titulo('Retenidos (decide gerencia)'), filas: detalle.filas.filter((_, i) => d.filas[i]!.estado === 'retenido') };
+      const encabezado = ['Fecha', 'Boleta', 'Microlote', 'Productor', 'Código', 'Comunidad o zona', 'Calibre', 'Kg', 'Estado', 'Requiere laboratorio',
+        'Ubicación', 'Destino', 'Aflatoxina (ppb)', 'B1 (ppb)', 'Límite (ppb)', 'Dictamen', 'Fecha del resultado', 'Laboratorio', 'Certificado', 'Resultados', 'Muestra'];
+      const anchos = [12, 10, 16, 28, 10, 20, 9, 11, 22, 10, 16, 20, 12, 10, 11, 16, 12, 18, 14, 10, 8];
+      const filaMicrolote = (m: (typeof d.filas)[number]): Celda[] => [fechaTexto(m.fecha), m.boleta_numero, m.codigo, m.productor, m.codigo_productor, m.zona,
+        m.calibre, m.kg, textoEstado(m.estado), siNo(m.requiere_laboratorio), m.ubicacion, m.destino, m.aflatoxina_ppb, m.aflatoxina_b1_ppb, m.limite_ppb,
+        m.dictamen === 'fuera_limite' ? 'Fuera de límite' : m.dictamen === 'dentro_limite' ? 'Dentro del límite' : null,
+        fechaTexto(m.resultado_fecha), m.laboratorio, m.certificado, m.resultados, m.muestra];
+      const detalle: Hoja = { nombre: 'Microlotes', titulo: titulo('Detalle con aflatoxina'), encabezado, filas: d.filas.map(filaMicrolote), anchos };
+      // Con el detalle completo (Excel), los retenidos salen de él; en la pantalla, del resumen (que los trae aparte).
+      const ret = d.completo ? d.filas.filter((m) => m.estado === 'retenido') : d.resumen.retenidos;
+      const retenidos: Hoja = { nombre: 'Retenidos', titulo: titulo('Retenidos (decide gerencia)'), encabezado, filas: ret.map(filaMicrolote), anchos };
       return { hojas: [estados, detalle, retenidos], csv: detalle };
     }
     case 'liquidaciones': {
-      const { rubros, descuentos } = columnasLiquidacion(d.filas);
+      const { rubros, descuentos, monedasDescuento } = columnasLiquidacion(d.filas);
       const lineas: Hoja = {
         nombre: 'Liquidaciones', titulo: titulo('Una fila por microlote'),
         encabezado: ['Fecha', 'Liquidación', 'Estado', 'Productor', 'Código', 'CI o NIT', 'Comunidad o zona', 'Municipio', 'Boleta', 'Fecha boleta', 'Microlote',
           'Calibre declarado', 'Calibre liquidado', 'Reclasificación', 'Conteo', 'Peso líq. (kg)', ...rubros.map((r) => `% ${nombreRubro(r)}`), 'P/U', 'Moneda P/U',
-          ...descuentos.map((x) => `Desc. ${x.nombre} (por kg)`), 'Total desc. (por kg)', 'Importe bruto', 'Descuentos', 'Importe', 'Moneda', 'T.C.',
-          'Aprobada', 'Motivo de anulación'],
+          // Cada descuento con su moneda en el encabezado; el total por kg, uno por moneda (no se suman monedas distintas).
+          ...descuentos.map((x) => `Desc. ${x.nombre} (${monedaTexto(x.moneda)}/kg)`), ...monedasDescuento.map((m) => `Total desc. (${monedaTexto(m)}/kg)`),
+          'Importe bruto', 'Descuentos', 'Importe', 'Moneda', 'T.C.', 'Aprobada', 'Motivo de anulación'],
         filas: d.filas.map((l) => {
-          const desc = new Map(l.descuentos.filter((x) => x.aplica).map((x) => [x.regla, x.monto_kg]));
+          const desc = new Map(l.descuentos.filter((x) => x.aplica).map((x) => [`${x.regla}|${x.moneda}`, x.monto_kg]));
+          const porMoneda = descuentosKgPorMoneda(l);
           return [fechaTexto(l.fecha), numeroLiquidacion(l.numero), textoEstadoLiquidacion(l.estado), l.productor, l.codigo_productor, l.documento, l.zona,
             l.municipio, l.boleta_numero, fechaTexto(l.boleta_fecha), l.microlote, l.clase_declarada, l.clase_liquidada,
             RECLASIFICACIONES[l.reclasificacion as keyof typeof RECLASIFICACIONES] ?? l.reclasificacion, l.conteo, l.kg,
             ...rubros.map((r) => l.valores[r] ?? null), l.precio_kg ?? (l.tramos > 1 ? 'Varios' : null), l.precio_moneda ? monedaTexto(l.precio_moneda) : null,
-            ...descuentos.map((x) => desc.get(x.regla) ?? null), descuentoKgLinea(l) || null, l.importe_bruto,
+            ...descuentos.map((x) => desc.get(x.clave) ?? null), ...monedasDescuento.map((m) => porMoneda.get(m) ?? null), l.importe_bruto,
             Math.round((l.importe_bruto - l.importe) * 100) / 100, l.importe, monedaTexto(l.moneda), l.tipo_cambio,
             l.aprobado_en ? fechaTexto(l.aprobado_en) : null, l.anulada_motivo];
         }),
-        anchos: [12, 11, 13, 28, 10, 12, 20, 16, 9, 12, 16, 10, 10, 14, 8, 12, ...rubros.map(() => 11), 9, 9, ...descuentos.map(() => 14), 12, 13, 12, 13, 8, 8, 12, 26],
+        anchos: [12, 11, 13, 28, 10, 12, 20, 16, 9, 12, 16, 10, 10, 14, 8, 12, ...rubros.map(() => 11), 9, 9, ...descuentos.map(() => 16),
+          ...monedasDescuento.map(() => 14), 13, 12, 13, 8, 8, 12, 26],
       };
       const totales: Hoja = {
         nombre: 'Totales', titulo: titulo('Por estado y moneda (suma de las líneas)'),
         encabezado: ['Estado', 'Moneda', 'Liquidaciones', 'Kg', 'Importe bruto', 'Importe'],
-        filas: totalesLiquidaciones(d.filas).map((x) => [textoEstadoLiquidacion(x.estado), monedaTexto(x.moneda), x.liquidaciones, x.kg, x.bruto, x.importe]),
+        filas: d.resumen.totales.map((x) => [textoEstadoLiquidacion(x.estado), monedaTexto(x.moneda), x.liquidaciones, x.kg, x.bruto, x.importe]),
         anchos: [14, 8, 14, 14, 15, 15],
       };
       return { hojas: [lineas, totales], csv: lineas };
@@ -148,21 +146,21 @@ export function hojasReporte(d: DatosReporte, f: FiltrosAcopio, c: ContextoHojas
       const porProductor: Hoja = {
         nombre: 'Por productor', titulo: titulo('Saldos a hoy por productor'),
         encabezado: ['Productor', 'Código', 'Comunidad o zona', 'Moneda', 'Liquidaciones con saldo', 'Por pagar', 'A favor de la empresa', 'Neto', 'Vencido', 'Vence esta semana', 'Días de la más antigua'],
-        filas: saldosPorProductor(d.filas).map((x) => [x.productor, x.codigo, x.zona, monedaTexto(x.moneda), x.cuentas, cts(x.porPagarCts), cts(x.aFavorCts), cts(x.netoCts),
-          cts(x.vencidoCts), cts(x.venceSemanaCts), x.masAntigua]),
+        filas: d.resumen.por_productor.map((x) => [x.productor, x.codigo, x.zona, monedaTexto(x.moneda), x.cuentas, cts(x.por_pagar_cts), cts(x.a_favor_cts),
+          cts(x.neto_cts), cts(x.vencido_cts), cts(x.vence_semana_cts), x.mas_antigua]),
         anchos: [28, 10, 20, 8, 12, 14, 14, 14, 14, 14, 12],
       };
-      const ant = antiguedadSaldos(d.filas);
+      const titulos = new Map(TRAMOS_ANTIGUEDAD.map((t) => [t.id, t.titulo]));
       const antiguedad: Hoja = {
         nombre: 'Antigüedad', titulo: titulo('Saldo de las liquidaciones por días desde su aprobación'),
         encabezado: ['Moneda', 'Tramo', 'Liquidaciones', 'Saldo'],
-        filas: ant.flatMap((a) => [
-          ...a.tramos.map((t) => [monedaTexto(a.moneda), t.titulo, t.cuentas, cts(t.saldoCts)] as Celda[]),
-          [monedaTexto(a.moneda), 'Total por pagar', a.tramos.reduce((x, t) => x + t.cuentas, 0), cts(a.porPagarCts)],
-          [monedaTexto(a.moneda), 'Vencido', a.vencidas, cts(a.vencidoCts)],
-          [monedaTexto(a.moneda), 'Vence esta semana', a.vencenSemana, cts(a.venceSemanaCts)],
-          [monedaTexto(a.moneda), 'A favor de la empresa (anticipos y pagos sin aplicar)', null, cts(a.aFavorCts)],
-          [monedaTexto(a.moneda), 'Neto a pagar', null, cts(a.netoCts)],
+        filas: d.resumen.por_moneda.flatMap((a) => [
+          ...a.tramos.map((t) => [monedaTexto(a.moneda), titulos.get(t.id) ?? t.id, t.cuentas, cts(t.saldo_cts)] as Celda[]),
+          [monedaTexto(a.moneda), 'Total por pagar', a.tramos.reduce((x, t) => x + t.cuentas, 0), cts(a.por_pagar_cts)],
+          [monedaTexto(a.moneda), 'Vencido', a.vencidas, cts(a.vencido_cts)],
+          [monedaTexto(a.moneda), 'Vence esta semana', a.vencen_semana, cts(a.vence_semana_cts)],
+          [monedaTexto(a.moneda), 'A favor de la empresa (anticipos y pagos sin aplicar)', null, cts(a.a_favor_cts)],
+          [monedaTexto(a.moneda), 'Neto a pagar', null, cts(a.neto_cts)],
         ]),
         anchos: [8, 46, 14, 14],
       };
@@ -180,7 +178,7 @@ export function hojasReporte(d: DatosReporte, f: FiltrosAcopio, c: ContextoHojas
       const medios: Hoja = {
         nombre: 'Por medio', titulo: titulo('Pagos y anticipos vigentes por medio'),
         encabezado: ['Medio', 'Moneda', 'Pagos', 'Anticipos', 'Monto', 'Aplicado', 'A favor de la empresa'],
-        filas: pagosPorMedio(d.filas).map((x) => [textoMedio(x.medio), monedaTexto(x.moneda), x.pagos, x.anticipos, cts(x.montoCts), cts(x.aplicadoCts), cts(x.disponibleCts)]),
+        filas: d.resumen.por_medio.map((x) => [textoMedio(x.medio), monedaTexto(x.moneda), x.pagos, x.anticipos, cts(x.monto_cts), cts(x.aplicado_cts), cts(x.disponible_cts)]),
         anchos: [16, 8, 9, 10, 14, 14, 16],
       };
       const detalle: Hoja = {

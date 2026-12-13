@@ -1,5 +1,6 @@
 import 'server-only';
 import { deflateRawSync } from 'node:zlib';
+import { escaparXml } from './textoXml.ts';
 
 /**
  * Archivo Excel (.xlsx) mínimo, sin librerías: una o varias hojas con encabezado en negrita,
@@ -18,11 +19,7 @@ export interface Hoja {
   anchos?: number[];
 }
 
-const escapar = (s: string) =>
-  s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
-    // Caracteres de control no válidos en XML.
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+const escapar = escaparXml;
 
 function columna(n: number): string {
   let s = '';

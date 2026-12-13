@@ -3,9 +3,11 @@ import { decideAcopio, veCuentasAcopio } from '@/lib/perfiles';
 import { fechaCorta } from '@/lib/acopioLiquidacion';
 import { centavosTexto } from '@/lib/acopioPagos';
 import { faltaMigracion, leerReglasPago, leerSaldosProductores, type SaldoProductor } from '@/lib/acopioPagosServidor';
+import { leerTableroAcopio } from '@/lib/acopioReportesServidor';
 import { FormularioPlazo, FormularioReglasPagos } from '@/componentes/AccionesPagosAcopio';
 import { guardarPlazo, guardarReglasPagos } from '../accionesPagos';
 import { CabeceraAcopio, contextoAcopio, SinAcopio, SinCuentas } from '../comun';
+import { Tablero } from '../tablero';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +27,12 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
   );
   if (!ve) return <section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Las cuentas de productores las ven tesorería, producción, gerencia y el administrador.</div></section>;
   const decide = decideAcopio(permisos);
-  const [{ filas, error }, reglas] = await Promise.all([leerSaldosProductores(supabase), decide ? leerReglasPago(supabase) : Promise.resolve(undefined)]);
+  const [{ filas, error }, reglas, tablero] = await Promise.all([
+    leerSaldosProductores(supabase), decide ? leerReglasPago(supabase) : Promise.resolve(undefined),
+    // Fase 1 · E · La parte de pagos del tablero (saldo por moneda, vencidas y que vencen esta semana): la ve tesorería,
+    // que no entra a la página de boletas.
+    leerTableroAcopio(supabase),
+  ]);
   if (faltaMigracion(error)) return <section className="rp-pagina">{cabecera}<SinCuentas /></section>;
   // Un productor por fila, con sus monedas.
   const porProductor = new Map<string, SaldoProductor[]>();
@@ -52,6 +59,7 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
     <section className="rp-pagina">
       {cabecera}
       {error && <div className="mensaje-error" role="alert">No se pudieron leer los saldos. Vuelva a intentarlo.</div>}
+      <Tablero t={tablero?.pagos ? { pagos: tablero.pagos } : null} />
       <div className="rp-cifras">
         <div><small>Por pagar</small><strong>{centavosTexto(total('USD', 'porPagar'), 'USD')}</strong><span>{centavosTexto(total('BOB', 'porPagar'), 'BOB')}</span></div>
         <div><small>Anticipos y pagos sin aplicar</small><strong>{centavosTexto(total('USD', 'aFavor'), 'USD')}</strong><span>{centavosTexto(total('BOB', 'aFavor'), 'BOB')}</span></div>

@@ -37,16 +37,18 @@ select pg_temp.verificar(not public.acopio_activo(), 'el módulo «acopio» sigu
 select pg_temp.como(:'adm');
 set role authenticated;
 select pg_temp.verificar(pg_temp.en_true(public.acopio_permisos()) = ''
-  and (select count(*) from jsonb_object_keys(public.acopio_permisos())) = 18
+  and (select count(*) from jsonb_object_keys(public.acopio_permisos())) = 19
   and (select count(*) from jsonb_object_keys(public.acopio_permisos() -> 'reportes')) = 6,
-  'apagado: la tabla de permisos tiene sus 18 claves (6 reportes) y todo en false, también para el administrador');
+  'apagado: la tabla de permisos tiene sus 19 claves (6 reportes) y todo en false, también para el administrador');
 select pg_temp.verificar(pg_temp.error_de($$select * from public.reporte_acopio_recepcion(current_date - 30, current_date)$$) like '42501 El acopio no está activo en esta base.%'
   and pg_temp.error_de($$select * from public.reporte_acopio_calidad(current_date - 30, current_date)$$) like '42501 El acopio no está activo%'
   and pg_temp.error_de($$select * from public.reporte_acopio_microlotes(current_date - 30, current_date)$$) like '42501 El acopio no está activo%'
   and pg_temp.error_de($$select * from public.reporte_acopio_liquidaciones(current_date - 30, current_date)$$) like '42501 El acopio no está activo%'
   and pg_temp.error_de($$select * from public.reporte_acopio_pagos(current_date - 30, current_date)$$) like '42501 El acopio no está activo%'
-  and pg_temp.error_de($$select * from public.reporte_acopio_saldos()$$) like '42501 El acopio no está activo%',
-  'apagado: los seis reportes se niegan al administrador');
+  and pg_temp.error_de($$select * from public.reporte_acopio_saldos()$$) like '42501 El acopio no está activo%'
+  and pg_temp.error_de($$select public.resumen_reporte_acopio('recepcion', current_date - 30, current_date)$$) like '42501 El acopio no está activo%'
+  and pg_temp.error_de($$select public.resumen_reporte_acopio('saldos')$$) like '42501 El acopio no está activo%',
+  'apagado: los seis reportes y su resumen se niegan al administrador');
 select pg_temp.verificar(pg_temp.error_de($$select public.tablero_acopio()$$) like '42501 El acopio no está activo%'
   and pg_temp.error_de($$select public.opciones_reportes_acopio()$$) like '42501 El acopio no está activo%',
   'apagado: el tablero y las opciones de los filtros se niegan');
@@ -63,7 +65,12 @@ reset role;
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de($$select public.acopio_ve_reporte('saldos')$$) like '42501%'
   and pg_temp.error_de($$select public.acopio_exigir_reporte('saldos', null, null)$$) like '42501%'
-  and pg_temp.error_de($$select public.acopio_zona_normal('x')$$) like '42501%',
+  and pg_temp.error_de($$select public.acopio_zona_normal('x')$$) like '42501%'
+  and pg_temp.error_de($$select * from public.acopio_filas_recepcion(current_date, current_date, null, null, null)$$) like '42501%'
+  and pg_temp.error_de($$select public.acopio_filas_json('saldos', null, null, null, null, null, 10)$$) like '42501%'
+  and pg_temp.error_de($$select public.acopio_reporte_completo('saldos', null, null, null, null, null)$$) like '42501%'
+  and pg_temp.error_de($$select public.acopio_resumen_saldos(null, null)$$) like '42501%'
+  and pg_temp.error_de($$select public.acopio_max_filas_reporte()$$) like '42501%',
   'las ayudas internas de los reportes no se ejecutan desde la API');
 reset role;
 
@@ -73,6 +80,7 @@ select pg_temp.verificar(pg_temp.error_de($$select public.acopio_permisos()$$) l
   and pg_temp.error_de($$select public.tablero_acopio()$$) like '42501%'
   and pg_temp.error_de($$select public.opciones_reportes_acopio()$$) like '42501%'
   and pg_temp.error_de($$select * from public.reporte_acopio_recepcion(current_date, current_date)$$) like '42501%'
-  and pg_temp.error_de($$select * from public.reporte_acopio_saldos()$$) like '42501%',
-  'anon no ejecuta la tabla de permisos, el tablero, las opciones ni los reportes');
+  and pg_temp.error_de($$select * from public.reporte_acopio_saldos()$$) like '42501%'
+  and pg_temp.error_de($$select public.resumen_reporte_acopio('saldos')$$) like '42501%',
+  'anon no ejecuta la tabla de permisos, el tablero, las opciones, los reportes ni su resumen');
 reset role;

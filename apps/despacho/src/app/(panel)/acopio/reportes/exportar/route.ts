@@ -6,16 +6,17 @@ import { empresaPublica } from '@/lib/empresa';
 import { libroXlsx } from '@/lib/xlsx';
 import { respuestaXlsx } from '@/lib/recepcionesExportar';
 import { permisosAcopio, reportesPermitidos } from '@/lib/acopioPermisos';
-import { leerFiltrosAcopio } from '@/lib/acopioReportes';
+import { leerFiltrosAcopio, mensajeErrorReporte } from '@/lib/acopioReportes';
 import { csvDeHoja, hojasReporte, nombreArchivo, textoFiltrosAcopio } from '@/lib/acopioReportesHojas';
-import { leerDatosReporte, leerOpcionesReportes, nombreEmisor } from '@/lib/acopioReportesServidor';
+import { leerOpcionesReportes, leerReporteCompleto, nombreEmisor } from '@/lib/acopioReportesServidor';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 /**
  * Fase 1 · E · Excel (?formato=xlsx, todas las hojas del reporte) o CSV (?formato=csv, el detalle) de un reporte del
- * acopio, con los mismos filtros de la pantalla. Solo el reporte que el perfil puede ver (la base igual se niega).
+ * acopio, con los mismos filtros de la pantalla. Solo el reporte que el perfil puede ver (la base igual se niega). Lee
+ * el resumen y el detalle completo una vez cada uno; con más filas que el tope, pide acotar el período.
  */
 export async function GET(peticion: Request) {
   const url = new URL(peticion.url);
@@ -28,9 +29,14 @@ export async function GET(peticion: Request) {
   const hoy = hoyBolivia();
   const f = leerFiltrosAcopio(Object.fromEntries(url.searchParams), hoy, permitidos);
   const [{ datos, error }, { opciones }, emisor, empresa] = await Promise.all([
-    leerDatosReporte(supabase, f), leerOpcionesReportes(supabase), nombreEmisor(supabase), empresaPublica(),
+    leerReporteCompleto(supabase, f), leerOpcionesReportes(supabase), nombreEmisor(supabase), empresaPublica(),
   ]);
-  if (!datos) return new Response(`No se pudo exportar: ${error?.message ?? 'sin datos'}`, { status: error?.code === '42501' ? 403 : 500 });
+  if (!datos) {
+    // Sin el mensaje crudo de la base: el tope de filas y el permiso con su texto; lo demás, genérico (el detalle, al log).
+    if (error && error.code !== '42501' && error.code !== '54000') console.error('Exportar reporte del acopio:', error.code, error.message);
+    return new Response(`No se pudo exportar. ${mensajeErrorReporte(error ?? {})}`,
+      { status: error?.code === '42501' ? 403 : error?.code === '54000' ? 413 : 500, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  }
   const filtros = textoFiltrosAcopio(f, {
     productor: opciones.productores.find((p) => p.id === f.productor)?.nombre ?? null,
     calibre: opciones.calibres.find((c) => c.id === f.calibre)?.codigo ?? null,

@@ -67,13 +67,19 @@ dinero**.
 ## 7. Reportes y tablero
 
 **Acopio de maní → Reportes** (solo lectura). Filtros: período (hoy, 7 días, 30 días, este año o fechas a mano, hasta
-800 días), productor, comunidad o zona y calibre. Cada reporte baja en **Excel** (todas sus hojas) y en **CSV** (el
-detalle, con «;» y decimales con coma).
+800 días), productor, comunidad o zona y calibre. La pantalla muestra los resúmenes (calculados en la base sobre todas
+las filas) y las primeras 300 filas del detalle; cada reporte baja en **Excel** (todas sus hojas, con todo el detalle) y en
+**CSV** (el detalle, con «;» y decimales con coma). Un reporte de más de 100.000 filas no se baja: acote el período o
+los filtros.
+
+Con un **calibre** elegido, el acopio por período suma los **kg de los microlotes de ese calibre** (no el neto de la
+boleta, que mezcla calibres) y lo dice en la cifra y en la columna. En las liquidaciones, cada descuento lleva su moneda
+en el encabezado y el total de descuentos por kg va por moneda (no se suman Bs con USD).
 
 | Reporte | Qué muestra | Lo ven |
 |---|---|---|
 | Acopio por período | Kg netos por día, semana, zona, municipio o productor; kg por calibre; detalle por boleta (las anuladas no suman). | Administrador, gerencia, almacén, producción |
-| Calidad promedio | Cada rubro **ponderado por kg**, por productor y por zona. Cada microlote vale con su análisis o, si no tiene, con el de su boleta. | Administrador, gerencia, almacén, producción |
+| Calidad promedio | Cada rubro **ponderado por kg**, por productor y por zona, con cuántos **análisis** distintos valen. Cada microlote vale con su análisis o, si no tiene, con el de su boleta. | Administrador, gerencia, almacén, producción |
 | Microlotes y aflatoxina | Microlotes por estado, resultado que manda, límite, dictamen, destino, ubicación; hoja de retenidos. | Administrador, gerencia, almacén, producción |
 | Liquidaciones | Una fila por microlote con las columnas del libro de liquidaciones (peso líquido, % de cada rubro, P/U, descuentos, importe, T.C., estado) y totales por estado y moneda. | Administrador, gerencia, producción |
 | Saldos a pagar | Saldo por productor y moneda, **antigüedad** (0–15, 16–30, 31–60, 61–90 y más de 90 días desde la aprobación), vencido y **vence esta semana**; anticipos a favor de la empresa. | Administrador, gerencia, producción, tesorería |
@@ -81,7 +87,8 @@ detalle, con «;» y decimales con coma).
 
 La página **Boletas** muestra arriba el **tablero**: kg de hoy y de los últimos 7 días, microlotes que esperan
 laboratorio, retenidos, liquidaciones en revisión y saldo a pagar por moneda (con vencidas). Cada cifra sale solo para
-quien la puede ver.
+quien la puede ver. La parte del saldo a pagar sale también arriba de **Pagos a productores**, donde la ve tesorería
+(que no entra a Boletas).
 
 ## Quién ve y hace qué
 
@@ -106,6 +113,7 @@ niega a quien no corresponde); la tabla sale de `acopio_permisos()` en la base y
 | Cargar productores | ✓ | ✓ | ✓ | | |
 | Retener un microlote | ✓ | ✓ | ✓ | ✓ | |
 | Decidir un retenido | ✓ | ✓ | | | |
+| Corregir la calidad de un microlote ya liberado | ✓ | ✓ | | | |
 | Liberar fuera de límite (retener u otro precio) | ✓ | | | | |
 | Ver y preparar liquidaciones | ✓ | ✓ | ✓ | | |
 | Aprobar liquidaciones y cambiar precios | ✓ | ✓ | | | |

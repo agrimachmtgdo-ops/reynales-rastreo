@@ -1,17 +1,17 @@
 import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
-import { todasLasFilas } from '@/lib/paginar';
 import { faltaMigracion } from '@/lib/acopioPagosServidor';
-import { leerTablero, normalizarFilas, type FiltrosAcopio, type ReporteAcopio, type TableroAcopio } from '@/lib/acopioReportes';
-import type { DatosReporte } from '@/lib/acopioReportesHojas';
+import { leerResumen, leerTablero, type DatosReporte, type FiltrosAcopio, type ReporteAcopio, type TableroAcopio } from '@/lib/acopioReportes';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 type Error = { code?: string; message?: string } | null;
 
 /**
  * Fase 1 · E · Lecturas de los reportes del acopio. Todo sale de funciones de solo lectura de la base
- * (migración 20271010000100), que exigen el módulo prendido y el permiso de cada reporte. Sin la migración
- * (panel publicado antes), sinMigracion = true y la página lo avisa.
+ * (migración 20271010000100), que exigen el módulo prendido y el permiso de cada reporte. Cada lectura es UNA llamada:
+ * el resumen (agrupaciones y totales calculados en la base, con las primeras filas del detalle) para la pantalla, y
+ * además el detalle completo (un arreglo jsonb, con tope de filas) para el Excel y el CSV. Sin la migración (panel
+ * publicado antes), sinMigracion = true y la página lo avisa.
  */
 
 export type OpcionesReportes = {
@@ -25,32 +25,31 @@ const FUNCION: Record<ReporteAcopio, string> = {
   liquidaciones: 'reporte_acopio_liquidaciones', pagos: 'reporte_acopio_pagos', saldos: 'reporte_acopio_saldos',
 };
 
-async function filasDe<T>(supabase: Cliente, reporte: ReporteAcopio, f: FiltrosAcopio): Promise<{ filas: T[]; error: Error }> {
-  const args = reporte === 'saldos'
-    ? { p_proveedor: f.productor, p_zona: f.zona }
-    : { p_desde: f.desde, p_hasta: f.hasta, p_proveedor: f.productor, p_zona: f.zona, p_calibre: f.calibre };
-  let error = null as Error;
-  const { filas } = await todasLasFilas<unknown>(async (d, h) => {
-    const r = await supabase.rpc(FUNCION[reporte], args).range(d, h);
-    if (r.error) error = r.error;
-    return { data: (r.data ?? null) as unknown[] | null, error: r.error };
-  });
-  return { filas: error ? [] : normalizarFilas<T>(reporte, filas), error };
+/** Filas del detalle que trae la pantalla (el resto, en el Excel y el CSV). */
+export const FILAS_PANTALLA = 300;
+
+const argsResumen = (f: FiltrosAcopio, filas: number) => ({
+  p_reporte: f.reporte, p_desde: f.reporte === 'saldos' ? null : f.desde, p_hasta: f.reporte === 'saldos' ? null : f.hasta,
+  p_proveedor: f.productor, p_zona: f.zona, p_calibre: f.calibre, p_agrupar: f.agrupar, p_filas: filas,
+});
+
+type Lectura = { datos: DatosReporte | null; error: Error; sinMigracion: boolean };
+const fin = (datos: DatosReporte | null, error: Error): Lectura => ({ datos: error ? null : datos, error, sinMigracion: faltaMigracion(error) });
+
+/** Lo que muestra la pantalla: el resumen del reporte con sus primeras FILAS_PANTALLA filas (una llamada). */
+export async function leerResumenReporte(supabase: Cliente, f: FiltrosAcopio): Promise<Lectura> {
+  const { data, error } = await supabase.rpc('resumen_reporte_acopio', argsResumen(f, FILAS_PANTALLA));
+  return fin(error ? null : leerResumen(f.reporte, data), error);
 }
 
-/** Las filas del reporte pedido (acopio por período trae también los microlotes, para los kg por calibre). */
-export async function leerDatosReporte(supabase: Cliente, f: FiltrosAcopio): Promise<{ datos: DatosReporte | null; error: Error; sinMigracion: boolean }> {
-  const fin = (datos: DatosReporte | null, error: Error) => ({ datos: error ? null : datos, error, sinMigracion: faltaMigracion(error) });
-  switch (f.reporte) {
-    case 'recepcion': {
-      const [b, m] = await Promise.all([filasDe(supabase, 'recepcion', f), filasDe(supabase, 'microlotes', f)]);
-      return fin({ reporte: 'recepcion', filas: b.filas as never, microlotes: m.filas as never }, b.error ?? m.error);
-    }
-    default: {
-      const r = await filasDe(supabase, f.reporte, f);
-      return fin({ reporte: f.reporte, filas: r.filas } as DatosReporte, r.error);
-    }
-  }
+/** Para el Excel y el CSV: el resumen (sin filas) y el detalle completo (una llamada cada uno, un arreglo jsonb). */
+export async function leerReporteCompleto(supabase: Cliente, f: FiltrosAcopio): Promise<Lectura> {
+  const args = f.reporte === 'saldos'
+    ? { p_proveedor: f.productor, p_zona: f.zona }
+    : { p_desde: f.desde, p_hasta: f.hasta, p_proveedor: f.productor, p_zona: f.zona, p_calibre: f.calibre };
+  const [r, d] = await Promise.all([supabase.rpc('resumen_reporte_acopio', argsResumen(f, 0)), supabase.rpc(FUNCION[f.reporte], args)]);
+  const error = (d.error ?? r.error) as Error;
+  return fin(error ? null : leerResumen(f.reporte, r.data, Array.isArray(d.data) ? d.data : []), error);
 }
 
 /** Productores, zonas y calibres para los filtros. */

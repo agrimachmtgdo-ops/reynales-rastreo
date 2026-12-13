@@ -20,7 +20,7 @@ export type PermisosAcopio = {
   // Parte A · boletas y productores
   ve_acopio: boolean; registra_boletas: boolean; anula_boletas: boolean; carga_productores: boolean; configura: boolean;
   // Parte B · calidad, microlotes y aflatoxina
-  registra_calidad: boolean; retiene_microlotes: boolean; decide_microlotes: boolean; libera_fuera_limite: boolean;
+  registra_calidad: boolean; retiene_microlotes: boolean; decide_microlotes: boolean; corrige_calidad_liberada: boolean; libera_fuera_limite: boolean;
   // Parte C · precios y liquidaciones
   ve_liquidaciones: boolean; prepara_liquidaciones: boolean; aprueba_liquidaciones: boolean; cambia_precios: boolean;
   // Parte D · cuentas y pagos a productores
@@ -49,6 +49,8 @@ export function permisosAcopio(p: Base): PermisosAcopio {
     registra_calidad: recibe,
     retiene_microlotes: recibe || (a && p.perfiles.includes('gerencia')),
     decide_microlotes: decide,
+    // Corregir la calidad de un microlote ya liberado: gerencia o el administrador (Parte B).
+    corrige_calidad_liberada: decide,
     libera_fuera_limite: a && p.esAdmin,
     ve_liquidaciones: liq,
     // preparar_liquidacion_acopio: administrador, gerencia o producción (los mismos que ven las liquidaciones).
