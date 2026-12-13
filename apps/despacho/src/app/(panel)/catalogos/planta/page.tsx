@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CATEGORIAS, TIPOS_PARADA, type TipoParada } from '@/lib/reportesProduccion';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
 import { moduloActivo } from '@/lib/perfiles';
@@ -196,6 +197,19 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
           {f && <input type="hidden" name="tipo" value={v(f, 'tipo')} />}
         </label>
         <label>Nombre <Req /><input name="nombre" required maxLength={60} defaultValue={v(f, 'nombre')} /></label>
+        <label>Categoría (obligatoria en parada)
+          <select name="categoria" defaultValue={v(f, 'categoria') ?? ''}>
+            <option value="">— No aplica a mermas —</option>
+            {Object.entries(CATEGORIAS).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+          </select>
+          <small className="ayuda-campo">En fallas mecánicas o eléctricas el turno debe indicar el equipo.</small>
+        </label>
+        <label>Tipo habitual de la parada
+          <select name="parada_tipo" defaultValue={v(f, 'parada_tipo') ?? ''}>
+            <option value="">— No aplica a mermas —</option>
+            {Object.entries(TIPOS_PARADA).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+          </select>
+        </label>
         <label>Grupo (obligatorio en merma)
           <select name="destino" defaultValue={v(f, 'destino') ?? ''}>
             <option value="">— Elija el grupo (no aplica a paradas) —</option>
@@ -269,7 +283,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
     lineas: [],
     equipos: ['Equipo', 'Línea', 'Etapa', 'Capacidad', 'Potencia', 'Estado'],
     silos: ['Silo', 'Tipo', 'Capacidad', 'Producto', 'Estado'],
-    motivos: ['Motivo', 'Tipo', 'Destino', 'Estado'],
+    motivos: ['Motivo', 'Tipo', 'Categoría o destino', 'Estado'],
     turnos: ['Turno', 'Horario', 'Duración', 'Estado'],
     jefes: ['Jefe de turno', 'PIN', 'Estado'],
   };
@@ -282,7 +296,9 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       case 'silos': return [<><strong>{v(x, 'codigo')}</strong>{x.nombre && <div className="ayuda-campo">{x.nombre}</div>}
         {tablaSilo.has(x.id) && <div className="ayuda-campo">Tabla de altura · {tablaSilo.get(x.id)!.length} filas, hasta {alturaTexto(tablaSilo.get(x.id)!.at(-1)!.altura_m)}</div>}</>,
         TIPO_SILO[String(x.tipo)] ?? '—', x.capacidad_kg == null ? '—' : `${kg(Number(x.capacidad_kg) / 1000)} t`, x.producto_id ? nombreProducto.get(String(x.producto_id)) ?? '—' : 'Cualquiera'];
-      case 'motivos': return [<strong>{x.nombre}</strong>, x.tipo === 'parada' ? 'Parada' : 'Merma', x.destino ? `${DESTINO_MERMA[String(x.destino)] ?? x.destino}${x.silo_id ? ` → ${String(silos.find((s) => s.id === x.silo_id)?.codigo ?? 'silo')}` : ''}` : '—'];
+      case 'motivos': return [<strong>{x.nombre}</strong>, x.tipo === 'parada' ? 'Parada' : 'Merma', x.tipo === 'parada'
+        ? (x.categoria ? `${CATEGORIAS[String(x.categoria)] ?? x.categoria}${x.parada_tipo ? ` · ${TIPOS_PARADA[String(x.parada_tipo) as TipoParada] ?? x.parada_tipo}` : ''}` : <span className="rojo-texto">Falta categoría</span>)
+        : x.destino ? `${DESTINO_MERMA[String(x.destino)] ?? x.destino}${x.silo_id ? ` → ${String(silos.find((s) => s.id === x.silo_id)?.codigo ?? 'silo')}` : ''}` : '—'];
       case 'turnos': return [<strong>{x.nombre}</strong>, horarioTexto(x as unknown as PlantillaTurno), horasTexto(duracionMin(x as unknown as PlantillaTurno))];
       case 'jefes': {
         const bloqueado = typeof x.pin_bloqueado_hasta === 'string' && Date.parse(x.pin_bloqueado_hasta) > Date.now();

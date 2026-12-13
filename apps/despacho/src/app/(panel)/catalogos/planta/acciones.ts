@@ -93,7 +93,16 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
         return { mensaje: 'Lo aprovechado entra a un silo: elija el silo y el subproducto del lote.', campo: silo_id ? 'producto_id' : 'silo_id' };
       }
       if (!!silo_id !== !!producto_id) return { mensaje: 'Elija el silo y el subproducto juntos, o ninguno.', campo: 'silo_id' };
-      return { tabla: 'motivos_planta', datos: { tipo, nombre, destino, silo_id, producto_id, orden: numero(f, 'orden') ?? 0, ...activo } };
+      // Producción v2 P3: la categoría y el tipo habitual ordenan el reporte de paradas (solo en motivos de parada).
+      const categoria = tipo === 'parada' ? texto(f, 'categoria') : null;
+      const parada_tipo = tipo === 'parada' ? texto(f, 'parada_tipo') : null;
+      if (tipo === 'parada' && !['mecanica', 'electrica', 'operacion', 'materiales', 'limpieza', 'externa'].includes(categoria ?? '')) {
+        return { mensaje: 'Elija la categoría de la parada: Mecánica, Eléctrica, Operación, Materiales, Limpieza o Externa.', campo: 'categoria' };
+      }
+      if (tipo === 'parada' && !['planificada', 'no_planificada', 'externa'].includes(parada_tipo ?? '')) {
+        return { mensaje: 'Elija el tipo habitual de la parada.', campo: 'parada_tipo' };
+      }
+      return { tabla: 'motivos_planta', datos: { tipo, nombre, destino, silo_id, producto_id, categoria, parada_tipo, orden: numero(f, 'orden') ?? 0, ...activo } };
     }
     case 'turnos': {
       const inicio = texto(f, 'hora_inicio');
