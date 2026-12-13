@@ -6,7 +6,7 @@ import { Req } from '@/componentes/Obligatorio';
 import { SELECT_TURNO, ESTADO_TURNO, enCorreccion, leerPlazoRegistroH, turnoCorto, fechaLarga, horaBolivia, horaConDia, kgTexto, resumenEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import { abrirTurno } from './acciones';
 import CamposFirma from './CamposFirma';
-import { fechaSugerida as fechaDelTurno, horarioTexto, turnoDeAhora, turnosDeLinea, type PlantillaTurno } from '@/lib/turnosLinea';
+import { fechaSugerida as fechaDelTurno, turnoDeAhora, turnosDeLinea, type PlantillaTurno } from '@/lib/turnosLinea';
 import { ErroresCola } from './PendientesTurno';
 
 interface Linea { id: string; nombre: string }
@@ -182,40 +182,40 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
             <h2 id="tn-abrir-titulo">{atrasado ? 'Registrar turno atrasado' : 'Abrir turno'} · {elegida.nombre}</h2>
             <Link href={base} className="tn-cerrar-x" aria-label="Cancelar">×</Link>
           </div>
-          <FormularioAccion accion={abrirTurno.bind(null, elegida.id)} boton={atrasado ? 'Registrar turno atrasado' : entrega ? 'Abrir y recibir el turno' : 'Abrir turno y firmar'} claseBoton="boton" clase="tn-abrir-form">
+          <FormularioAccion accion={abrirTurno.bind(null, elegida.id)} boton={atrasado ? 'Registrar turno atrasado' : entrega ? 'Abrir y recibir el turno' : 'Abrir turno y firmar'} claseBoton="boton" clase="tn-abrir-form tn4-abrir-form">
             {atrasado && (
               <p className="ayuda">Para un turno que ya terminó y no se abrió a tiempo: hasta {plazoH} horas después de su hora de fin (el administrador, hasta 7 días). Queda marcado «Registro tardío», en corrección: cargue los registros y luego pulse «Terminar corrección». No cambia el turno abierto de la línea.</p>
             )}
-            <div className="tn-abrir-campos">
-              <fieldset className="tn-opciones">
+            <div className="tn-abrir-campos tn4-abrir">
+              <fieldset className="tn4-grupo tn4-g-turno">
                 <legend>Turno <Req /></legend>
-                <div>
+                <div className="tn4-chips">
                   {turnosLinea.map((t) => (
                     <label key={t.id}><input type="radio" name="turno_id" value={t.id} required defaultChecked={!atrasado && t.id === sugerido?.id} />
-                      <span><strong>{t.nombre}</strong><small>{horarioTexto(t)}</small></span></label>
+                      <span><strong>{t.nombre.split(' - ')[0]}</strong><small>{t.hora_inicio.slice(0, 5)}–{t.hora_fin.slice(0, 5)}{t.hora_fin < t.hora_inicio ? ' (+1 día)' : ''}</small></span></label>
                   ))}
                   {turnosLinea.length === 0 && <p className="ayuda">Esta línea no tiene turnos. Producción los carga en Catálogos → Planta → Turnos.</p>}
                 </div>
               </fieldset>
-              <fieldset className="tn-opciones">
-                <legend>Fecha del turno</legend>
-                <div>
+              <fieldset className="tn4-grupo tn4-g-fecha">
+                <legend>Fecha</legend>
+                <div className="tn4-chips">
                   <label><input type="radio" name="fecha" value={hoy} defaultChecked={fechaSugerida === hoy} /><span><strong>Hoy</strong><small>{fechaLarga(hoy)}</small></span></label>
-                  <label><input type="radio" name="fecha" value={ayer} defaultChecked={atrasado ? false : fechaSugerida === ayer} /><span><strong>Ayer</strong><small>{atrasado ? fechaLarga(ayer) : 'Turno que empezó ayer y pasa la medianoche'}</small></span></label>
+                  <label><input type="radio" name="fecha" value={ayer} defaultChecked={atrasado ? false : fechaSugerida === ayer} /><span><strong>Ayer</strong><small>{atrasado ? fechaLarga(ayer) : 'Cruzó la medianoche'}</small></span></label>
                 </div>
               </fieldset>
+              <fieldset className="tn4-grupo tn4-g-firma">
+                <legend>{entrega ? 'Jefe que recibe' : 'Firma del jefe de turno'}</legend>
+                <CamposFirma jefes={jefes} />
+              </fieldset>
               {atrasado && (
-                <fieldset className="tn-lecturas">
+                <fieldset className="tn4-grupo tn4-ancho">
                   <legend>Motivo del registro tardío <Req /></legend>
                   <textarea name="motivo_tardio" required minLength={5} maxLength={250} rows={2} placeholder="Ej. El turno noche no se abrió a tiempo" />
                 </fieldset>
               )}
-              {/* Etapa 2: sin medidor la energía no se anota; avisa sin bloquear el turno. */}
-              {!equipos.some((e) => e.linea_id === elegida.id) && (
-                <p role="status" className="mensaje-aviso">Esta línea no tiene medidor cargado: regístrelo en Catálogos → Planta para anotar la energía.</p>
-              )}
               {equipos.some((e) => e.linea_id === elegida.id) && (
-                <fieldset className="tn-lecturas">
+                <fieldset className="tn4-grupo tn4-ancho tn4-energia">
                   <legend>Lectura inicial de energía <Req /></legend>
                   {equipos.filter((e) => e.linea_id === elegida.id).map((e) => (
                     <label key={e.id}>{e.nombre}
@@ -225,7 +225,7 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
                 </fieldset>
               )}
               {entrega && (
-                <fieldset className="tn-entrega">
+                <fieldset className="tn-entrega tn4-ancho">
                   <legend>Lo que le entrega {entrega.turno.toLowerCase()} · cerró {entrega.jefe} {horaBolivia(entrega.cerrado_en)}</legend>
                   <p className="tn-entrega-novedades">{entrega.novedades ? `«${entrega.novedades}»` : 'Sin novedades escritas.'}</p>
                   <dl>
@@ -235,11 +235,11 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
                   <label className="tn-recibo"><input type="checkbox" name="recibe" value="si" required /> Leí las novedades y recibo la línea <Req /></label>
                 </fieldset>
               )}
-              <fieldset className="tn-lecturas">
-                <legend>{entrega ? 'Jefe que recibe' : 'Firma del jefe de turno'}</legend>
-                <CamposFirma jefes={jefes} />
-              </fieldset>
             </div>
+            {/* Etapa 2: sin medidor la energía no se anota; avisa sin bloquear el turno. */}
+            {!equipos.some((e) => e.linea_id === elegida.id) && (
+              <p role="status" className="tn4-nota">Sin medidor de energía en esta línea: se registra en Catálogos → Planta.</p>
+            )}
           </FormularioAccion>
         </section>
       )}

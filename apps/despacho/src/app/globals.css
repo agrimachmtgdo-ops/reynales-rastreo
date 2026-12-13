@@ -10123,3 +10123,46 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .tn-turno:not(.con-form) .tn-cerrar-movil { position: sticky; bottom: 12px; z-index: 20; box-shadow: 0 6px 18px rgba(43, 29, 16, .2); }
 }
 .tn-registrar { overflow: visible; }
+
+/* Turnos v4 · formulario «Abrir turno» compacto: una fila (turno | fecha | firma), botón a la derecha. */
+.tn4-abrir-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px 16px; padding: 16px 20px; }
+.tn4-abrir-form > * { grid-column: 1 / -1; margin: 0; }
+.tn4-abrir-form > .tn4-nota { grid-column: 1; }
+.tn4-abrir-form > button { grid-column: 2; justify-self: end; min-width: 200px; min-height: 42px; padding: 0 22px; margin: 0; }
+.tn4-abrir { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 14px 20px; align-items: start; }
+.tn4-ancho { grid-column: 1 / -1; }
+.tn4-grupo { position: relative; border: 0; margin: 0; padding: 0; min-width: 0; }
+.tn4-grupo legend { display: block; float: none; padding: 0; margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--gris); line-height: 1.25; }
+.tn4-grupo legend .obligatorio { margin-left: 2px; }
+.tn4-chips { display: flex; gap: 6px; }
+.tn4-chips label { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 10px; min-height: 42px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--tinta); }
+.tn4-chips label:hover { border-color: #cfc6b6; }
+.tn4-chips label:has(input:checked) { border-color: var(--verde); background: #eef8f2; box-shadow: inset 0 0 0 1px var(--verde); }
+.tn4-chips input[type="radio"] { display: inline-block; flex: none; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--verde); }
+.tn4-chips span { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.tn4-chips strong { font-size: 14px; }
+.tn4-chips small { font-size: 12px; font-weight: 500; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tn4-g-firma .pl-firma { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 6px; margin: 0; }
+.tn4-g-firma > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tn4-g-firma .pl-firma label { display: block; margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--gris); line-height: 1.25; }
+.tn4-g-firma .pl-firma select, .tn4-g-firma .pl-firma input:not(.sr-only) { display: block; width: 100%; min-height: 42px; height: 42px; margin: 6px 0 0; text-transform: none; letter-spacing: normal; color: var(--tinta); padding: 4px 10px; font-size: 14px; font-weight: 600; border: 1px solid var(--borde-control); border-radius: 8px; }
+.tn4-g-firma .pl-firma .pl-pin { font-size: 16px; letter-spacing: .3em; text-align: center; }
+.tn4-energia { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.tn4-energia legend { width: 100%; }
+.tn4-energia label { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 13px; }
+.tn4-energia input { min-height: 40px; width: 200px; margin: 0; }
+.tn4-ancho textarea { margin: 0; }
+.tn4-nota { font-size: 12.5px; color: var(--gris); display: flex; align-items: center; gap: 6px; }
+.tn4-nota::before { content: "i"; flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #f3e7bf; color: #6b5300; font-size: 11px; font-weight: 700; font-style: italic; }
+@media (max-width: 1100px) {
+  .tn4-abrir { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .tn4-g-turno { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .tn4-abrir { grid-template-columns: 1fr; }
+  .tn4-chips { flex-wrap: wrap; }
+  .tn4-chips label { flex: 1 1 140px; }
+  .tn4-chips small { white-space: normal; }
+  .tn4-abrir-form > .tn4-nota, .tn4-abrir-form > button { grid-column: 1 / -1; }
+  .tn4-abrir-form > button { width: 100%; justify-self: stretch; }
+}
