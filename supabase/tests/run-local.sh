@@ -78,6 +78,8 @@ for f in migrations/*.sql; do
   # Producción v2 · P1: resumen por período (solo lectura), al final con sus pruebas de cuadre.
   [[ "$f" == *20271227000100_resumen_produccion.sql ]] && continue
   [[ "$f" == *20271228000100_reportes_paradas.sql ]] && continue
+  # Centro de alarmas: «Importaciones de SUNAT sin semana nueva» (copia la fuente de 20271006000100): al final, con su prueba.
+  [[ "$f" == *20271231000100_alarma_sunat_sin_semana.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2456,6 +2458,13 @@ echo "→ Producción: reportes por turno y paradas con categoría"
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turnos_produccion(date,date,uuid)') is null and to_regprocedure('public.paradas_produccion(date,date,uuid)') is null and to_regprocedure('public.exigir_equipo_falla()') is null and not exists (select 1 from information_schema.columns where table_schema='public' and table_name='motivos_planta' and column_name in ('categoria','parada_tipo'))" | grep -qx t || { echo "FALLÓ: la reversión de reportes y paradas no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271228000100_reportes_paradas.sql
 "${PSQL[@]}" -d "$DB" -f tests/468_reportes_paradas.sql
+# Centro de alarmas: «Importaciones de SUNAT sin semana nueva» (mercado_lecturas sin semana nueva o con error).
+echo "→ Centro de alarmas: importaciones de SUNAT sin semana nueva"
+"${PSQL[@]}" -d "$DB" -f migrations/20271231000100_alarma_sunat_sin_semana.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20271231000100_alarma_sunat_sin_semana.sql
+"${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from public.alarma_tipos where tipo = 'mercado_sunat_sin_semana') and not exists (select 1 from public.configuracion where clave = 'mercado_sunat_sin_semana_dias') and position('mercado_sunat_sin_semana' in pg_get_functiondef('public.alarmas_fuentes_base(boolean)'::regprocedure)) = 0 and position('ajuste_lote_por_aprobar' in pg_get_functiondef('public.alarmas_fuentes_base(boolean)'::regprocedure)) > 0 and not has_function_privilege('authenticated', 'public.alarmas_fuentes_base(boolean)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de la alarma de SUNAT no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271231000100_alarma_sunat_sin_semana.sql
+"${PSQL[@]}" -d "$DB" -f tests/480_alarma_sunat_sin_semana.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
