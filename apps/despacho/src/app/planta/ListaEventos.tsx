@@ -2,10 +2,14 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { Req } from '@/componentes/Obligatorio';
 import { horaConDia, textoEvento, type EventoTurno } from '@/lib/turnos';
 import { anularEvento } from './acciones';
+import CamposFirma from './CamposFirma';
 
 /** «Lo registrado» del turno, lo más nuevo arriba. Con anular cuando el turno todavía admite cambios. */
 /** fecha: la del turno; un evento de otro día muestra el día («vie 4 · 04:07»). */
-export default function ListaEventos({ eventos, turnoId, anula, fecha }: { eventos: EventoTurno[]; turnoId: string; anula: boolean; fecha: string }) {
+/** jefesAnula: con «Anular con la firma del jefe» encendido, los jefes que firman la anulación (jefe y PIN). */
+export default function ListaEventos({ eventos, turnoId, anula, fecha, jefesAnula = null }: {
+  eventos: EventoTurno[]; turnoId: string; anula: boolean; fecha: string; jefesAnula?: { id: string; nombre: string }[] | null;
+}) {
   if (eventos.length === 0) return <p className="ayuda pl-vacio">Todavía no hay registros en este turno.</p>;
   return (
     <ul className="pl-registro">
@@ -22,6 +26,7 @@ export default function ListaEventos({ eventos, turnoId, anula, fecha }: { event
                 <summary>Anular</summary>
                 <FormularioAccion accion={anularEvento.bind(null, e.id, turnoId)} boton="Anular registro" claseBoton="boton secundario boton-chico" cancelar>
                   <label>Por qué se anula <Req /><input name="motivo" required maxLength={300} placeholder="Ej. Un cero de más" autoComplete="off" /></label>
+                  {jefesAnula && <CamposFirma jefes={jefesAnula} />}
                 </FormularioAccion>
               </details>
             )}

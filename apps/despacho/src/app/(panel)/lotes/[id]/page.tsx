@@ -127,6 +127,7 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
         </div>
         <div className="acciones-cabecera-lote no-imprimir">
           <Link className="boton secundario" href={`/lotes/${l.id}/coa`}>{l.estado === 'liberado' ? 'Certificado (COA)' : 'Certificado (borrador)'}</Link>
+          <Link className="boton secundario" href={`/produccion/trazabilidad?lote=${l.id}`}>Trazabilidad</Link>
         {permisos.registraLotes && (
           <>
             <details className="agregar agregar-boton menu-accion-lote">

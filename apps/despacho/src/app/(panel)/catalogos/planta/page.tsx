@@ -38,7 +38,7 @@ const TITULO: Record<string, { titulo: string; descripcion: string; singular: st
   silos: { titulo: 'Silos', singular: 'silo o almacén', descripcion: 'Dónde se guarda el grano. Solo los marcados para alérgenos reciben productos con maní o sésamo.' },
   motivos: { titulo: 'Motivos', singular: 'motivo', descripcion: 'Motivos de merma (cada uno con su grupo fijo: Descarte, Aprovechado a silo o Reproceso) y de parada que el jefe de turno elige al registrar.' },
   turnos: { titulo: 'Turnos', singular: 'turno', descripcion: 'Horario de los turnos de cada línea. Un turno que pasa la medianoche termina al día siguiente.' },
-  jefes: { titulo: 'Jefes de turno', singular: 'jefe de turno', descripcion: 'Quién firma la apertura y el cierre del turno, con su PIN personal de 4 a 6 números. El PIN no se muestra a nadie.' },
+  jefes: { titulo: 'Jefes de turno', singular: 'jefe de turno', descripcion: 'Quién firma la apertura y el cierre del turno, con su PIN personal de 4 a 8 números. El PIN no se muestra a nadie.' },
 };
 
 const kg = (n: unknown) => (n == null ? '' : Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 }));
@@ -249,8 +249,8 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
       case 'jefes': return (<>
         <label>Nombre <Req /><input name="nombre" required maxLength={80} placeholder="Ej. Marco Flores" defaultValue={v(f, 'nombre')} autoComplete="off" /></label>
         <label>{f ? 'PIN nuevo' : <>PIN <Req /></>}
-          <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4,6}" minLength={4} maxLength={6} required={!f} autoComplete="new-password"
-            placeholder={f ? 'Vacío = no cambia' : '4 a 6 números'} />
+          <input name="pin" type="password" inputMode="numeric" pattern="[0-9]{4,8}" minLength={4} maxLength={8} required={!f} autoComplete="new-password"
+            placeholder={f ? 'Vacío = no cambia' : '4 a 8 números'} />
         </label>
         {f && <p className="ayuda campo-ancho">Cambiar el PIN también quita el bloqueo por intentos fallidos.</p>}
         <CasillaActivo f={f} />

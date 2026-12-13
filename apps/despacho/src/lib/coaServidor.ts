@@ -43,7 +43,7 @@ export async function cargarCoa(supabase: Cliente, loteId: string): Promise<Dato
   const liberado = l.estado === 'liberado';
   const liberacion = liberado && ultima ? { creado_en: ultima.creado_en, motivo: ultima.motivo, usuario: ultima.usuario?.nombre ?? null } : null;
 
-  return {
+  const datos: DatosHojaCoa = {
     numero: liberado ? ((numero as { numero: string } | null)?.numero ?? null) : null,
     emitidoEn: (numero as { emitido_en: string } | null)?.emitido_en ?? null,
     lote: l,
@@ -60,4 +60,29 @@ export async function cargarCoa(supabase: Cliente, loteId: string): Promise<Dato
       composicion: composicionCoa((parametros ?? []) as Parametro[], (analisis ?? []) as AnalisisCoa[], l.producto.clase_tamano),
     }),
   };
+  return congelar(supabase, loteId, datos);
+}
+
+/** Mismo contenido aunque el orden de las claves cambie (la base guarda el JSON con otro orden). */
+function estable(x: unknown): unknown {
+  if (Array.isArray(x)) return x.map(estable);
+  if (x && typeof x === 'object') {
+    return Object.fromEntries(Object.keys(x as Record<string, unknown>).sort().map((k) => [k, estable((x as Record<string, unknown>)[k])]));
+  }
+  return x;
+}
+const igual = (a: unknown, b: unknown) => JSON.stringify(estable(JSON.parse(JSON.stringify(a)))) === JSON.stringify(estable(JSON.parse(JSON.stringify(b))));
+
+/**
+ * Producción fase 3 (control «Certificado congelado»): el certificado de un lote liberado queda guardado tal como se
+ * emitió la primera vez que se abre. Si después cambian los análisis, se muestra lo guardado y la página lo avisa.
+ * Con el control apagado, o sin la migración 20280212000100, se arma al momento como antes.
+ */
+async function congelar(supabase: Cliente, loteId: string, datos: DatosHojaCoa): Promise<DatosHojaCoa> {
+  if (!datos.numero) return datos;
+  const { data, error } = await supabase.rpc('congelar_coa', { p_lote: loteId, p_contenido: datos });
+  if (error) return datos;
+  const r = data as { estado?: string; contenido?: DatosHojaCoa; congelado_en?: string } | null;
+  if (r?.estado !== 'congelado' || !r.contenido) return datos;
+  return { ...r.contenido, congeladoEn: r.congelado_en ?? null, cambiosPosteriores: !igual(r.contenido, datos) };
 }

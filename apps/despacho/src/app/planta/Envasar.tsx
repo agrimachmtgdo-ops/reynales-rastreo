@@ -68,7 +68,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
     : !granel && !Number.isInteger(n) ? `Escriba ${p.unidad} enteros.`
     : bigBag && balanza.trim() && (kgBalanza == null || kgBalanza <= 0) ? 'Escriba el peso de balanza en kg, o déjelo vacío.'
     : !jefeId ? 'Elija el jefe de turno que firma.'
-    : !firmado && !/^[0-9]{4,6}$/.test(pin) ? 'Escriba el PIN del jefe de turno (4 a 6 números).'
+    : !firmado && !/^[0-9]{4,8}$/.test(pin) ? 'Escriba el PIN del jefe de turno (4 a 8 números).'
     : null;
 
   function registrar() {
@@ -197,7 +197,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
               </select>
             </label>
             <label>PIN
-              <input type="password" inputMode="numeric" autoComplete="new-password" data-1p-ignore data-lpignore="true" maxLength={6} value={pin} className="pl-pin"
+              <input type="password" inputMode="numeric" autoComplete="new-password" data-1p-ignore data-lpignore="true" maxLength={8} value={pin} className="pl-pin"
                 onChange={(e) => { setPin(e.target.value.replace(/\D/g, '')); setError(null); }} />
             </label>
           </div>

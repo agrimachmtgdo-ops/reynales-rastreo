@@ -213,7 +213,7 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
                   </label>
                   <div className="cd-firma">
                     <label>Jefe de día<select name="jefe_id" required defaultValue=""><option value="">Elija…</option>{jefes.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>)}</select></label>
-                    <label>PIN<input name="pin" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,6}" required /></label>
+                    <label>PIN<input name="pin" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" required /></label>
                   </div>
                   <label>Novedades del día (opcional)<textarea name="novedades" rows={2} maxLength={500} placeholder="Por ejemplo: cambio de criba en la Tarde." /></label>
                 </section>
@@ -236,7 +236,7 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
             <div className="cd-control">
               <strong>Control real</strong>
               <p>Sin soya medida, la salida se calcula y el día siempre cuadra. Con la báscula de tolva o el nivel del silo, la diferencia real aparece el mismo día como merma no explicada.</p>
-              <p><Link href={`/produccion/rechazos?linea=${linea.id}`}>Rechazos por punto</Link> · <Link href="/produccion/controles">Controles de producción</Link></p>
+              <p><Link href={`/produccion/rechazos?linea=${linea.id}`}>Rechazos por punto</Link> · <Link href="/produccion/controles">Controles de producción</Link> · <Link href="/produccion/trazabilidad">Trazabilidad de un lote</Link></p>
             </div>
           </aside>
         </div>

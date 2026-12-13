@@ -23,6 +23,7 @@ import type { DatosCosto } from '@/lib/datosCosto';
 import type { EstimadoTurno, SiloProducto } from '@/lib/estimado';
 import TarjetaEstimado from './TarjetaEstimado';
 import TarjetaSilosProducto from './TarjetaSilosProducto';
+import { jefesParaAnular } from '@/lib/anulacionFirma';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,6 +65,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   // 20280211000100 la función no existe y no se muestran.
   const { data: alr } = await supabase.rpc('alertas_turno', { p_turno: id });
   const alertas = (alr as AlertasTurno | null) ?? null;
+  // Producción · Fase 3: con «Anular con la firma del jefe» encendido, la anulación pide jefe y PIN.
+  const jefesAnula = permisos.operaPlanta ? await jefesParaAnular(supabase) : null;
   // Etapa 2: datos para el costo, solo administración y gerencia (puede_ver_costo_planta en la base).
   const costo = permisos.veCostoPlanta ? (await supabase.rpc('turno_datos_costo', { p_turno: id })).data as DatosCosto | null : null;
   const limites = limitesTurno(conf as { clave: string; valor: unknown }[] | null);
@@ -262,7 +265,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       <div className={oculta('registrado')}>
         <div className="pl-panel t4-registrado">
           <div className="pl-panel-cabeza pl-panel-cabeza-clara"><strong>Lo registrado</strong><small>{r.eventos} registro{r.eventos === 1 ? '' : 's'}{r.anulados ? ` · ${r.anulados} anulado${r.anulados === 1 ? '' : 's'}` : ''}</small></div>
-          <ListaEventos eventos={eventos} turnoId={t.id} anula={admite && permisos.operaPlanta} fecha={t.fecha} />
+          <ListaEventos eventos={eventos} turnoId={t.id} anula={admite && permisos.operaPlanta} fecha={t.fecha} jefesAnula={jefesAnula} />
         </div>
       </div>
 

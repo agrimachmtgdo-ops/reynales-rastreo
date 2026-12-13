@@ -39,8 +39,8 @@ export default function CierreConCola({ turnoId, titulo, children }: { turnoId: 
   async function accion(previo: Resultado | null, datos: FormData): Promise<Resultado> {
     datos.set('uid', uid);
     // Validación mínima antes de guardar en la cola (lo demás lo revisa la base al enviar).
-    if (!/^[0-9]{4,6}$/.test(String(datos.get('pin') ?? ''))) {
-      return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+    if (!/^[0-9]{4,8}$/.test(String(datos.get('pin') ?? ''))) {
+      return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 8 números).', campo: 'pin', errorCampo: 'De 4 a 8 números.' };
     }
     if (otros > 0 || (typeof navigator !== 'undefined' && !navigator.onLine)) return aCola(datos);
     try {

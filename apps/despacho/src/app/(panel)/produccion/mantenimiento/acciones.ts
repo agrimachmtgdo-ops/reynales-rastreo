@@ -44,7 +44,7 @@ export async function registrarMantenimiento(tareaId: string, uid: string, _: Re
   const jefe = texto(f, 'jefe_id');
   if (!jefe) return { ok: false, mensaje: 'Elija el jefe de turno.', campo: 'jefe_id', errorCampo: 'Dato obligatorio.' };
   const pin = texto(f, 'pin');
-  if (!pin || !/^[0-9]{4,6}$/.test(pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
+  if (!pin || !/^[0-9]{4,8}$/.test(pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 8 números).', campo: 'pin', errorCampo: 'De 4 a 8 números.' };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('registrar_mantenimiento', {
     p_tarea: tareaId, p_datos: { uid, parada_id: parada && parada !== 'fuera' ? parada : null, jefe_id: jefe, pin, nota },
