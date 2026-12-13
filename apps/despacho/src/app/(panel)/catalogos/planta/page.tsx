@@ -5,7 +5,8 @@ import { moduloActivo } from '@/lib/perfiles';
 import CabeceraCatalogo, { type PestanaCatalogo } from '@/componentes/CabeceraCatalogo';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import { Req } from '@/componentes/Obligatorio';
-import { guardarBalanceLinea, guardarCapacidadLinea, guardarJefeTurno, guardarPlanta, guardarTeorico } from './acciones';
+import { guardarBalanceLinea, guardarCapacidadLinea, guardarJefeTurno, guardarPlanta, guardarTablaAltura, guardarTeorico } from './acciones';
+import { alturaTexto, type FilaAltura } from '@/lib/conteoSilos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { desbloquearPin } from '@/app/planta/acciones';
 import { DESTINO_MERMA, MEDICION, TIPO_SILO, type SeccionPlanta } from './secciones';
@@ -71,6 +72,14 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
   ]);
   // T1b: rendimiento teórico por producto (consulta aparte: si falta la migración, el catálogo sigue andando).
   const { data: teo, error: errTeo } = await supabase.from('productos').select('id, rendimiento_teorico_kg_t').not('rendimiento_teorico_kg_t', 'is', null);
+  // E2: tabla de altura de cada silo (consulta aparte: sin la migración, el catálogo sigue andando).
+  const { data: tab, error: errTab } = seccion === 'silos'
+    ? await supabase.from('silos_tabla_altura').select('silo_id, altura_m, kg').order('altura_m')
+    : { data: null, error: null };
+  const tablaSilo = new Map<string, FilaAltura[]>();
+  for (const r of (tab ?? []) as (FilaAltura & { silo_id: string })[]) {
+    tablaSilo.set(r.silo_id, [...(tablaSilo.get(r.silo_id) ?? []), { altura_m: Number(r.altura_m), kg: Number(r.kg) }]);
+  }
   const teorico = new Map(((teo ?? []) as { id: string; rendimiento_teorico_kg_t: number }[]).map((x) => [x.id, Number(x.rendimiento_teorico_kg_t)]));
   const sinMigracion = !!lin.error;
   const sinProveedores = !!prov.error || !!tip.error;
@@ -244,7 +253,8 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
     switch (seccion) {
       case 'equipos': return [<><strong>{x.nombre}</strong>{x.medidor_energia === true && <div className="ayuda-campo">Con medidor de energía</div>}</>,
         nombreLinea.get(String(x.linea_id)) ?? '—', x.etapa_id ? nombreEtapa.get(String(x.etapa_id)) ?? '—' : '—', x.capacidad_kg_h == null ? '—' : `${kg(x.capacidad_kg_h)} kg/h`];
-      case 'silos': return [<><strong>{v(x, 'codigo')}</strong>{x.nombre && <div className="ayuda-campo">{x.nombre}</div>}</>,
+      case 'silos': return [<><strong>{v(x, 'codigo')}</strong>{x.nombre && <div className="ayuda-campo">{x.nombre}</div>}
+        {tablaSilo.has(x.id) && <div className="ayuda-campo">Tabla de altura · {tablaSilo.get(x.id)!.length} filas, hasta {alturaTexto(tablaSilo.get(x.id)!.at(-1)!.altura_m)}</div>}</>,
         TIPO_SILO[String(x.tipo)] ?? '—', x.capacidad_kg == null ? '—' : `${kg(Number(x.capacidad_kg) / 1000)} t`, x.producto_id ? nombreProducto.get(String(x.producto_id)) ?? '—' : 'Cualquiera'];
       case 'motivos': return [<strong>{x.nombre}</strong>, x.tipo === 'parada' ? 'Parada' : 'Merma', x.destino ? `${DESTINO_MERMA[String(x.destino)] ?? x.destino}${x.silo_id ? ` → ${String(silos.find((s) => s.id === x.silo_id)?.codigo ?? 'silo')}` : ''}` : '—'];
       case 'turnos': return [<strong>{x.nombre}</strong>, horarioTexto(x as unknown as PlantillaTurno), horasTexto(duracionMin(x as unknown as PlantillaTurno))];
@@ -288,6 +298,20 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
               <FormularioCatalogo key={editando.id} accion={accion(editando.id)} boton="Guardar cambios" cancelar={url()}>
                 {campos(editando)}
               </FormularioCatalogo>
+              {seccion === 'silos' && (
+                <div className="st-tabla-altura">
+                  <h3>Tabla de altura → kg</h3>
+                  {errTab ? <p className="mensaje-error">Falta aplicar en Supabase la migración de medida por altura (20271209000100_silos_altura_cierre_lote.sql).</p> : (
+                    <FormularioCatalogo key={`tabla-${editando.id}`} accion={guardarTablaAltura.bind(null, editando.id)} boton="Guardar tabla">
+                      <label className="campo-ancho">Una fila por línea: altura (m) y kg
+                        <textarea name="tabla" rows={8} className="st-textarea" placeholder={'1,00\t40.000\n2,00\t80.000\n4,80\t180.000\n4,90\t184.800'}
+                          defaultValue={(tablaSilo.get(editando.id) ?? []).map((r) => `${r.altura_m.toLocaleString('es-BO', { minimumFractionDigits: 2 })}\t${Math.round(r.kg).toLocaleString('es-BO')}`).join('\n')} />
+                        <small className="ayuda-campo">Se carga una vez (la da el fabricante del silo o se arma vaciándolo). Puede pegarla desde Excel. Al medir, el sistema interpola entre las dos alturas más cercanas; debajo de la primera fila parte de 0 m = 0 kg. Deje vacío para medir solo en kg.</small>
+                      </label>
+                    </FormularioCatalogo>
+                  )}
+                </div>
+              )}
             </div>
           ) : editandoEtapa ? (
             <div className="edicion panel-edicion" id="planta-form">

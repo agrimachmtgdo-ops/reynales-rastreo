@@ -136,7 +136,7 @@ export default async function PaginaBalanceOficial({ searchParams }: { searchPar
           </div>
           {conteo && conteo.total > 0 && (
             <div className="cs-linea-balance">
-              <span><strong>Ajuste de inventario</strong> · conteo de silos ({conteo.contados} de {conteo.total} contados{conteo.por_aprobar ? `, ${conteo.por_aprobar} por aprobar` : ''})</span>
+              <span><strong>Ajuste de inventario</strong> · conteo de silos ({conteo.contados} de {conteo.total} contados{conteo.por_aprobar ? `, ${conteo.por_aprobar} por aprobar` : ''}{Number(conteo.cierres ?? 0) > 0 ? `; ${conteo.cierres === 1 ? '1 cierre de lote' : `${conteo.cierres} cierres de lote`}: ${kgConSigno(conteo.cierre_kg)}` : ''})</span>
               <strong className={Number(conteo.ajuste_kg) < 0 ? 'rojo' : undefined}>{kgConSigno(conteo.ajuste_kg)}</strong>
               <Link href="/produccion/silos">Ver conteo</Link>
             </div>
