@@ -21,11 +21,13 @@ export interface CierreDia {
   salida_kg: number; mermas: MermaCierre[]; turnos: TurnoCierre[]; lotes: LoteCierre[]; novedades: string | null;
   registrado_por: string | null; registrado_en: string; aprobado_en: string | null; motivo_aprobacion: string | null;
   anulado_en: string | null; motivo_anulacion: string | null;
+  /** Fase 1: soya medida (tolva o nivel del silo) y lo que ningún registro explica. Nulos si no se midió. */
+  consumo_medido_kg?: number | null; consumo_fuente?: string | null; consumo_nota?: string | null; merma_no_explicada_kg?: number | null;
   silo?: { codigo: string } | null; jefe?: { nombre: string } | null;
   registrador?: { nombre: string } | null; aprobador?: { nombre: string } | null;
 }
 
-export const SELECT_CIERRE = 'id, linea_id, fecha, estado, silo_id, jefe_id, envasado_kg, descarte_kg, his_ext_kg, reproceso_kg, salida_kg, mermas, turnos, lotes, novedades, registrado_por, registrado_en, aprobado_en, motivo_aprobacion, anulado_en, motivo_anulacion, silo:silos(codigo), jefe:jefes_turno(nombre), registrador:usuarios!cierres_dia_planta_registrado_por_fkey(nombre), aprobador:usuarios!cierres_dia_planta_aprobado_por_fkey(nombre)';
+export const SELECT_CIERRE = 'id, linea_id, fecha, estado, silo_id, jefe_id, envasado_kg, descarte_kg, his_ext_kg, reproceso_kg, salida_kg, consumo_medido_kg, consumo_fuente, consumo_nota, merma_no_explicada_kg, mermas, turnos, lotes, novedades, registrado_por, registrado_en, aprobado_en, motivo_aprobacion, anulado_en, motivo_anulacion, silo:silos(codigo), jefe:jefes_turno(nombre), registrador:usuarios!cierres_dia_planta_registrado_por_fkey(nombre), aprobador:usuarios!cierres_dia_planta_aprobado_por_fkey(nombre)';
 
 /** ¿Esa fecha de esa línea se cierra por día? (misma regla que linea_cierre_dia en la base). */
 export function cierraPorDia(l: Pick<LineaCierre, 'registro_consumo' | 'cierre_dia_desde'> | null | undefined, fecha: string): boolean {
