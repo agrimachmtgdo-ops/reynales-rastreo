@@ -56,8 +56,8 @@ export default async function FichaLote({ params, searchParams }: { params: Prom
     supabase.from('lotes_producidos').select('nave').not('nave', 'is', null).order('creado_en', { ascending: false }).limit(60),
   ]);
   if (!lote) notFound();
-  // Etapa 2: datos para el costo (solo quien ve costos; la base lo exige). Solo si el lote salió de turnos de planta.
-  const costo = permisos.veCostos ? (await supabase.rpc('lote_datos_costo', { p_lote: id })).data as DatosCosto | null : null;
+  // Etapa 2: datos para el costo (solo administración y gerencia: puede_ver_costo_planta en la base). Solo si el lote salió de turnos de planta.
+  const costo = permisos.veCostoPlanta ? (await supabase.rpc('lote_datos_costo', { p_lote: id })).data as DatosCosto | null : null;
   // La materia prima se ve en su recepción; los aditivos sí usan esta ficha para su análisis y liberación.
   if ((lote as { clase?: string }).clase === 'materia_prima') {
     const { data: rec } = await supabase.from('recepciones_planta').select('id').eq('lote_id', id).maybeSingle();
