@@ -527,7 +527,7 @@ Sin migraciones: usa las funciones del PR 1 (20271006000100). Si esa migración 
 ## Atención comercial · Correcciones C1–C10 (2026-12-13)
 
 Migración `20271011000100_atencion_correcciones` (reversión en `supabase/revertir/`, prueba `429`). Se pidió como
-20271007000100, pero ese número ya lo usa una rama abierta de acopio. No cambia la configuración real.
+20271202000100, pero ese número ya lo usa una rama abierta de acopio. No cambia la configuración real.
 
 - **C1 · Urgentes atascados:** `wa_urgentes_encolar` ya no elige un urgente que la bandeja ya avisó a esa persona en
   ese nivel (con `whatsapp_aviso_unico`); así no tapa los demás urgentes del mismo celular.

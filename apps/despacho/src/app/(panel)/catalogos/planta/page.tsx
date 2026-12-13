@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
-import { consultarPermisos } from '@/lib/permisosServidor';
+import { consultarPermisosYModulos } from '@/lib/permisosServidor';
+import { moduloActivo } from '@/lib/perfiles';
 import CabeceraCatalogo, { type PestanaCatalogo } from '@/componentes/CabeceraCatalogo';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import { Req } from '@/componentes/Obligatorio';
@@ -51,8 +52,10 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
   const pedida = sp.seccion === 'productores' ? 'proveedores' : sp.seccion ?? '';
   const seccion = (SECCIONES as string[]).includes(pedida) ? (pedida as (typeof SECCIONES)[number]) : 'proveedores';
   const supabase = await crearClienteServidor();
-  const { data: permisos } = await consultarPermisos(supabase);
+  const { data: permisos } = await consultarPermisosYModulos(supabase);
   const edita = permisos.editaPlanta;
+  // Fase 1 · A · el municipio del productor solo se ve y se pide donde el acopio está prendido (Monteagudo).
+  const conMunicipio = moduloActivo(permisos, 'acopio');
 
   const [prov, tip, lin, eta, equ, sil, mot, tur, prods, jef] = await Promise.all([
     supabase.from('proveedores').select('*, proveedores_tipos(tipo_id)').order('activo', { ascending: false }).order('nombre'),
@@ -261,7 +264,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
 
   // Proveedores trae su propia cabecera (botón «Nuevo proveedor» y vista propia para nuevo/editar).
   if (seccion === 'proveedores' && !sinMigracion && !sinProveedores) {
-    return <SeccionProveedores proveedores={proveedores} tipos={tiposProveedor} edita={edita} sp={sp} />;
+    return <SeccionProveedores proveedores={proveedores} tipos={tiposProveedor} edita={edita} sp={sp} conMunicipio={conMunicipio} />;
   }
 
   return (

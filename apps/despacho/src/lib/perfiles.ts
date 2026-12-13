@@ -100,16 +100,73 @@ export interface Permisos {
 export type Modulo = 'despacho' | 'planta' | 'acopio' | 'comercial' | 'whatsapp' | 'inteligencia_mercado' | 'alarmas';
 export const MODULOS: Modulo[] = ['despacho', 'planta', 'acopio', 'comercial', 'whatsapp', 'inteligencia_mercado', 'alarmas'];
 
-/** Lista de módulos apagados a partir de las filas de configuracion_modulos (los desconocidos se ignoran). */
+/**
+ * Módulos que cuentan como apagados salvo que su fila diga activo = true (igual que acopio_activo() en la base).
+ * Así, si el panel se publica antes de aplicar la migración del acopio (o la tabla no se puede leer), no se muestra.
+ */
+export const MODULOS_CERRADOS: Modulo[] = ['acopio'];
+
+/**
+ * Lista de módulos apagados a partir de las filas de configuracion_modulos (los desconocidos se ignoran).
+ * Los demás módulos solo se apagan con su fila en activo = false; los de MODULOS_CERRADOS, sin una fila en
+ * activo = true (también si la tabla no se pudo leer).
+ */
 export function modulosApagadosDe(filas: unknown): Modulo[] {
-  if (!Array.isArray(filas)) return [];
-  return MODULOS.filter((m) => filas.some((f) => f && typeof f === 'object' && (f as { modulo?: unknown }).modulo === m
-    && (f as { activo?: unknown }).activo === false));
+  const lista = Array.isArray(filas) ? filas : [];
+  const activoDe = (m: Modulo) => lista.find((f) => f && typeof f === 'object' && (f as { modulo?: unknown }).modulo === m)
+    ?.activo as unknown;
+  return MODULOS.filter((m) => (MODULOS_CERRADOS.includes(m) ? activoDe(m) !== true : activoDe(m) === false));
 }
 
 /** ¿Está prendido el módulo en esta base? */
 export function moduloActivo(p: Pick<Permisos, 'modulosApagados'>, modulo: Modulo): boolean {
   return !p.modulosApagados.includes(modulo);
+}
+
+/**
+ * Fase 1 · A · ¿Ve el acopio de maní (boletas, productores, PDF)? Administrador, gerencia, almacén o producción,
+ * igual que ve_acopio() en la base (que además exige el módulo prendido).
+ */
+export function veAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.some((x) => x === 'gerencia' || x === 'almacen' || x === 'produccion');
+}
+
+/** Fase 1 · A · ¿Puede usar en una boleta un peso de saco vacío distinto del de la configuración? Administrador o gerencia. */
+export function cambiaTaraAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.includes('gerencia');
+}
+
+/**
+ * Fase 1 · B · ¿Decide sobre un microlote retenido (liberar, rechazar, cambiar de destino) y anula microlotes?
+ * Gerencia o el administrador, igual que decidir_microlote_acopio() y anular_microlote_acopio() en la base.
+ */
+export function decideAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.includes('gerencia');
+}
+
+/**
+ * Fase 1 · C · ¿Ve los precios de compra y las liquidaciones del acopio, y prepara liquidaciones? Administrador, gerencia
+ * o producción, igual que acopio_ve_liquidacion() y acopio_prepara_liquidacion() en la base. Almacén no ve precios.
+ */
+export function veLiquidacionAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.some((x) => x === 'gerencia' || x === 'produccion');
+}
+
+/**
+ * Fase 1 · D · ¿Ve las cuentas por pagar a productores, los pagos y anticipos y el estado de cuenta? Administrador,
+ * gerencia, producción o tesorería, igual que acopio_ve_pagos() en la base. Almacén no.
+ */
+export function veCuentasAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.some((x) => x === 'gerencia' || x === 'produccion' || x === 'tesoreria');
+}
+
+/**
+ * Fase 1 · D · ¿Registra pagos y anticipos a productores y los aplica a liquidaciones? Tesorería o el administrador,
+ * igual que acopio_registra_pagos() en la base. Los anulan gerencia o el administrador (decideAcopio), y quien registró
+ * un pago no lo anula (salvo el administrador, que queda marcado).
+ */
+export function registraPagosAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.includes('tesoreria');
 }
 
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
