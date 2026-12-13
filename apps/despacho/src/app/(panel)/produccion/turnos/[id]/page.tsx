@@ -20,8 +20,9 @@ import TarjetaOee from '../TarjetaOee';
 import type { Oee } from '@/lib/oee';
 import DatosCostoBloque from '@/componentes/DatosCosto';
 import type { DatosCosto } from '@/lib/datosCosto';
-import type { EstimadoTurno } from '@/lib/estimado';
+import type { EstimadoTurno, SiloProducto } from '@/lib/estimado';
 import TarjetaEstimado from './TarjetaEstimado';
+import TarjetaSilosProducto from './TarjetaSilosProducto';
 
 export const dynamic = 'force-dynamic';
 
@@ -87,6 +88,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   // Sin la migración 20271211000100 la función no existe: el bloque no se muestra.
   const { data: est3 } = await supabase.rpc('estimado_turno', { p_turno: t.id });
   const estimado = (est3 as EstimadoTurno | null)?.aplica ? (est3 as EstimadoTurno) : null;
+  // Turnos · E3b: silos de producto de la línea (sin la migración 20271212000100 no se muestran).
+  const silosProducto = estimado ? ((await supabase.rpc('silos_producto_linea', { p_linea: t.linea_id })).data as SiloProducto[] | null) : null;
   const hrefDia = `/produccion/turnos/cierre?linea=${t.linea_id}&fecha=${t.fecha}`;
   const rendRevisar = t.estado !== 'abierto' && !!rendimiento?.pide_motivo;
   const pideMotivo = dif.fuera || propio || rendRevisar;
@@ -200,7 +203,12 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       </div>
 
       {balance && <TarjetaBalance b={balance} referencia="Referencia: el balance oficial es el del día." enCurso={t.estado === 'abierto'} eventos={r.eventos} />}
-      {estimado && <TarjetaEstimado e={estimado} />}
+      {estimado && (
+        <div className="he-dos">
+          <TarjetaEstimado e={estimado} turnoId={t.id} opera={permisos.operaPlanta} />
+          {silosProducto && <TarjetaSilosProducto silos={silosProducto} lineaId={t.linea_id} turnoId={t.id} opera={permisos.operaPlanta} />}
+        </div>
+      )}
       {oee && <TarjetaOee o={oee} desde={t.abierto_en} hasta={t.cerrado_en} />}
 
       <div className="rp-dos">

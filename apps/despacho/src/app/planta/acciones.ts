@@ -259,6 +259,8 @@ export interface EnvasadoNuevo {
   pin: string; nota?: string | null;
   /** Big bag (T1b): peso de balanza; sin él queda «nominal». */
   kg_balanza?: number | null;
+  /** E3b: silo de producto del que sale lo envasado (harina integral). */
+  silo_id?: string | null;
 }
 export interface TransferenciaNueva { uid: string; producto_id: string; silo_id: string; kg: number; nota?: string | null }
 export type ResultadoLote = Resultado & { codigo?: string };
@@ -371,4 +373,33 @@ export async function anularCierreDia(cierreId: string, lineaId: string, fecha: 
   if (error) return errorBase(error);
   rutasCierre(lineaId, fecha);
   return { ok: true, mensaje: 'Cierre del día anulado: la soya y las mermas volvieron a sus silos. Ya puede registrarlo de nuevo.' };
+}
+
+/** E3b · TABLETA, PRODUCCIÓN O ADMINISTRADOR: elige el silo de producto que se está llenando (harina integral). */
+export async function cambiarSiloLlenado(lineaId: string, turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const silo = texto(f, 'silo_id');
+  if (!silo) return { ok: false, mensaje: 'Elija el silo que se está llenando.', campo: 'silo_id' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('cambiar_silo_llenado', { p_linea: lineaId, p_silo: silo });
+  if (error) {
+    return error.code === 'PGRST202'
+      ? { ok: false, mensaje: 'Falta aplicar en Supabase la migración de silos de producto (20271212000100_harina_silos_e3b.sql).' }
+      : errorBase(error);
+  }
+  // Un turno ya cerrado que no se había asentado por falta de silo se asienta ahora.
+  await supabase.rpc('asentar_estimado', { p_turno: turnoId });
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  revalidatePath(`/planta/${turnoId}`);
+  return { ok: true, mensaje: 'Silo en uso cambiado.' };
+}
+
+/** E3b: asienta el estimado de un turno cerrado (cuando al cerrarlo faltaba el silo). */
+export async function asentarEstimado(turnoId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('asentar_estimado', { p_turno: turnoId });
+  if (error) return errorBase(error);
+  revalidatePath(`/produccion/turnos/${turnoId}`);
+  const r = data as { falta_silo?: boolean } | null;
+  if (r?.falta_silo) return { ok: false, mensaje: 'Elija primero el silo que se está llenando.' };
+  return { ok: true, mensaje: 'Estimado asentado en el stock.' };
 }

@@ -24,6 +24,8 @@ interface Linea extends Fila {
   capacidad_kg_h?: number | null;
   /** E3a: producción pesada o estimada por horas de extrusora, factor de ajuste y receta de aditivos. */
   registro_produccion?: 'pesado' | 'estimado'; factor_capacidad?: number; aditivos_receta_pct?: number | null;
+  /** E3b: silo de soya de la receta y silo de producto que se está llenando. */
+  silo_materia_prima_id?: string | null; silo_llenado_id?: string | null;
 }
 interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; humedad_salida?: boolean; humedad_entrada?: boolean }
 
@@ -163,6 +165,15 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
             {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
           </select>
         </label>
+        {silos.some((x) => 'linea_id' in x) && (
+          <label>Silo de producto de la línea
+            <select name="linea_id" defaultValue={v(f, 'linea_id') ?? ''}>
+              <option value="">— No (silo de materia prima o de merma) —</option>
+              {lineas.filter((l) => l.registro_produccion === 'estimado').map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
+            </select>
+            <small className="ayuda-campo">Harina integral: recibe la producción estimada de cada turno y de él sale el envasado.</small>
+          </label>
+        )}
         <CasillaActivo f={f} />
       </>);
       case 'motivos': return (<>
@@ -393,6 +404,14 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                         <label>Aditivos de la receta (%) <input name="aditivos_receta_pct" inputMode="decimal" placeholder="Ej. 10"
                           defaultValue={l.aditivos_receta_pct != null ? String(l.aditivos_receta_pct).replace('.', ',') : ''} />
                           <small className="ayuda-campo">Proporción fija de la mezcla, en % de la producción. Sirve de control frente a lo pesado.</small></label>
+                        {'silo_materia_prima_id' in l && (
+                          <label>Silo de soya de la receta
+                            <select name="silo_materia_prima_id" defaultValue={l.silo_materia_prima_id ?? ''}>
+                              <option value="">— Ninguno (solo HIS-EXT) —</option>
+                              {silos.filter((x) => x.activo !== false && !x.linea_id).map((x) => <option key={x.id} value={x.id}>{String(x.codigo)}{x.nombre ? ` · ${x.nombre}` : ''}</option>)}
+                            </select>
+                            <small className="ayuda-campo">Al cerrar cada turno, la materia prima por receta baja primero del HIS-EXT y el resto de este silo.</small></label>
+                        )}
                       </FormularioCatalogo>
                     </details>
                   )}

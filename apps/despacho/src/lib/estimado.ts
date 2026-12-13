@@ -5,6 +5,36 @@ export interface EstimadoTurno {
   extrusoras?: ExtrusoraEstimada[]; total_kg?: number; aditivos_kg?: number; aditivos_pct?: number | null; aditivos_receta_pct?: number | null;
   rendimiento_teorico_kg_t?: number | null; materia_prima_kg?: number | null; his_ext_kg?: number | null; his_ext_saldo_kg?: number | null;
   soya_kg?: number | null; consumo_registrado_kg?: number; envasado_kg?: number;
+  /** E3b: estado del turno, silo que se está llenando y lo asentado al cerrar (null = todavía nada). */
+  base_kg?: number; estado_turno?: string;
+  silo_llenado?: { id: string; codigo: string; nombre: string | null } | null;
+  asiento?: AsientoEstimado | null;
+}
+
+/** E3b: lo que el cierre del turno asentó en el stock. */
+export interface AsientoEstimado {
+  llenado_kg: number | null; silo: string | null; lote: string | null; faltante_kg: number;
+  consumos: { silo: string; clase: 'materia_prima' | 'subproducto'; kg: number }[];
+}
+
+/** E3b: silo de producto de la línea (silos_producto_linea). */
+export interface SiloProducto {
+  id: string; codigo: string; nombre: string | null; capacidad_kg: number | null; en_uso: boolean; saldo_kg: number;
+  lotes: { codigo: string; saldo_kg: number }[]; envasado_24h_kg: number;
+}
+
+/** E3b: estimado al llenar frente a envasado real de un silo de producto (estimado_real_silo). */
+export interface EstimadoReal {
+  desde: string | null; hasta: string | null; llenados: number; horas_extrusora: number; estimado_kg: number; real_kg: number;
+  diferencia_kg: number; diferencia_pct: number | null; kg_por_hora: number | null; factor_propuesto: number | null;
+}
+
+/** «Llenando», «Envasando», «Con harina» o «Vacío». */
+export function estadoSilo(s: SiloProducto): { texto: string; clase: string } {
+  if (s.en_uso) return { texto: 'llenando', clase: 'oro' };
+  if (Number(s.saldo_kg) <= 0) return { texto: 'vacío', clase: 'gris' };
+  if (Number(s.envasado_24h_kg) > 0) return { texto: 'envasando', clase: 'verde' };
+  return { texto: 'con harina', clase: 'verde' };
 }
 
 /** «11,3 h» */
