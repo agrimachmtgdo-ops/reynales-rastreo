@@ -53,11 +53,15 @@
 .wa4-fila.activa { background: #eef8f1; }
 .wa4-fila .wa-fila-cuerpo { gap: 2px; }
 .wa4-fila .wa-fila-texto { color: #4a3b2c; display: block; -webkit-line-clamp: unset; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wa4-meta { flex-wrap: wrap; gap: 2px 0; white-space: nowrap; color: #8a7a66; }
+/* El separador «·» va antes de cada dato; la fila se corre 14 px a la izquierda
+   y recorta esos 14 px, así el «·» que queda al inicio de cada renglón no se ve. */
+.wa4-meta { flex-wrap: wrap; gap: 2px 0; white-space: nowrap; color: #8a7a66; margin-left: -14px; clip-path: inset(-4px -4px -4px 14px); }
 .wa4-meta > span, .wa4-meta > b { flex: none; }
-.wa4-meta > :not(:first-child):not(.wa-no-leidos)::before { content: '·'; margin: 0 5px; color: #b8a68c; }
+.wa4-meta > :not(.wa-no-leidos)::before { content: '·'; display: inline-block; width: 14px; text-align: center; color: #b8a68c; font-weight: 400; }
 .wa4-urgente { color: var(--rojo); font-weight: 700; }
-.wa4-sin-clasificar { padding: 1px 6px; border-radius: 4px; background: #fff6d6; color: var(--cafe); }
+.wa4-sin-clasificar { padding: 1px 6px 1px 0; border-radius: 0 4px 4px 0; color: var(--cafe);
+  background: linear-gradient(#fff6d6, #fff6d6) 14px 0 / calc(100% - 14px) 100% no-repeat; }
+.wa4-meta > .wa4-sin-clasificar::before { width: 20px; text-align: left; padding-left: 5px; box-sizing: border-box; }
 .wa4-orden-nota { margin: 0; padding: 10px 14px; font-size: 12px; color: var(--gris); }
 
 /* ---------- Vista sin conversación abierta ---------- */
