@@ -17,6 +17,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271004000100_cliente_ciudad.sql ]] && continue
   # Horario de la SUNAT: cambia la lista de tareas de la base nueva (que se aplica al final); va después de ella.
   [[ "$f" == *20271005000100_mercado_sunat_horario.sql ]] && continue
+  # Atención comercial por WhatsApp (PR 1): se aplica al final, después de su prueba «antes» (corrección única de A1).
+  [[ "$f" == *20271006000100_whatsapp_atencion_comercial.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2119,6 +2121,23 @@ echo "→ ida y vuelta de la reversión de la ciudad del cliente"
 "${PSQL[@]}" -d "$DB" -f revertir/20271004000100_cliente_ciudad.sql
 "${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'clientes' and column_name = 'ciudad') and position('después de una coma' in pg_get_functiondef('public.cliente_faltantes_contrato(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la ciudad del cliente"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271004000100_cliente_ciudad.sql
+# Atención comercial por WhatsApp (PR 1): datos «antes», aplicar, probar, revertir (se detiene con llamadas) y reaplicar.
+echo "→ Atención comercial por WhatsApp"
+"${PSQL[@]}" -d "$DB" -f tests/425a_atencion_antes.sql
+ESCALAR_ANTES=$("${PSQL[@]}" -d "$DB" -tAc "select coalesce(valor::text, 'null') from public.configuracion where clave = 'whatsapp_escalar_min'")
+"${PSQL[@]}" -d "$DB" -f migrations/20271006000100_whatsapp_atencion_comercial.sql
+"${PSQL[@]}" -d "$DB" -f tests/425_atencion_respuesta.sql
+"${PSQL[@]}" -d "$DB" -f tests/426_atencion_solicitudes.sql
+"${PSQL[@]}" -d "$DB" -f tests/427_atencion_avisos.sql
+"${PSQL[@]}" -d "$DB" -f tests/428_atencion_llamadas_tablero.sql
+echo "→ ida y vuelta de la reversión de la atención comercial (se detiene si hay llamadas registradas)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.llamadas_comerciales (tipo, nombre) values ('recibida', 'Reversión 425')" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20271006000100_whatsapp_atencion_comercial.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.llamadas_comerciales where nombre = 'Reversión 425'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20271006000100_whatsapp_atencion_comercial.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.wa_solicitudes') is null and to_regclass('public.wa_aut_respaldo_tiempos') is null and to_regprocedure('public.wa_mi_turno(uuid)') is null and position('wa_control_apertura' in pg_get_functiondef('public.wa_revisar_alertas(timestamptz)'::regprocedure)) = 0 and (select pendiente_desde is null from public.wa_conversaciones where telefono = '59170425001') and (select count(*) = 3 from public.wa_tiempos t join public.wa_conversaciones w on w.id = t.conversacion_id where w.telefono in ('59170425001', '59170425002', '59170425003')) and (select coalesce(valor::text, 'null') = '$ESCALAR_ANTES' from public.configuracion where clave = 'whatsapp_escalar_min')" | grep -qx t || { echo "FALLÓ: la reversión no dejó la bandeja de WhatsApp como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271006000100_whatsapp_atencion_comercial.sql
+"${PSQL[@]}" -d "$DB" -tAc "select (select pendiente_desde is not null from public.wa_conversaciones where telefono = '59170425001') and to_regclass('public.wa_solicitudes') is not null" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar la atención comercial"; exit 1; }
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

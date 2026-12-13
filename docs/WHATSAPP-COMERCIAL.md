@@ -450,3 +450,51 @@ Migración `20270620000100_whatsapp_avisos_confiables` (reversión en `supabase/
   con `whatsapp_analisis.precios`). Los audios guardan `transcripcion_costo_usd` (OpenAI, por minuto) y
   `wa_analisis_gasto_mes()` suma ambos, así que el límite del mes cuenta los dos.
 - La app WhatsApp Business del celular debe abrirse al menos cada **13 días**.
+
+## Atención comercial · PR 1 · Base de datos, funciones y avisos (encargo v3.1, 2026-12-12)
+
+Migración `20271006000100_whatsapp_atencion_comercial` (reversión en `supabase/revertir/`, pruebas `425a`, `425`–`428`).
+Reglamento: «Propuesta 3.0» e «Informe Comercial v3.1». No envía mensajes ni cambia la configuración real, salvo
+`whatsapp_escalar_min`, que pasa de 60 a 30 (aprobado por Ronald; la reversión lo devuelve).
+
+- **A0 · Minutos de atención:** `wa_sumar_minutos_laborales(desde, minutos)`. Lo que entra fuera de horario empieza a
+  contar al abrir el siguiente turno.
+- **A1 · El automático del celular no es respuesta:** clave `whatsapp_textos_automaticos` (comienzos de texto) y
+  `wa_es_auto_celular`. El mensaje se guarda, pero no cierra la espera ni crea `wa_tiempos`. Los automáticos del
+  panel (fuera de horario) tampoco cuentan (`wa_es_automatico`).
+- **A1 · Corrección única:** los `wa_tiempos` que terminaron en el automático pasan a `wa_aut_respaldo_tiempos`, y las
+  conversaciones cuyo último saliente de los últimos 7 días fue el automático vuelven a esperar desde el primer
+  mensaje del cliente posterior a la última respuesta humana (`wa_aut_respaldo_conversaciones`). Al aplicarla, la
+  migración imprime cuántas fueron.
+- **A1b · Atención útil:** un saludo o «un momento» registra la primera respuesta, pero la espera y el aviso siguen.
+  Interruptor `whatsapp_atencion_util`.
+- **A2 · Solicitudes** (`wa_solicitudes` e historial): una por consulta de precio, pedido o información, sin
+  duplicados. Las abre el análisis de la IA, una llamada o una persona («Nueva solicitud»). La de precio trae su
+  tarea «Enviar precio» y su plazo de 2 h de atención (`whatsapp_plazo_precio_min`). Solo «Pedir un dato» pausa el
+  plazo; se reanuda con el saldo cuando el cliente responde. La proforma enviada por WhatsApp la deja en «precio
+  enviado»; si el proveedor la rechaza después, se reabre y aparece la tarea «Reenviar la proforma». Ningún cierre
+  pasa sin motivo. Con una solicitud abierta no se archiva. Interruptor `whatsapp_solicitudes_activo`.
+- **A3 · Relevo único al minuto 20** (`whatsapp_relevo_min`, `whatsapp_relevo_a`): pasa a la primera de la lista que
+  esté activa, no ausente y con avisos en el celular; una sola vez por espera; el plazo conserva la hora inicial.
+  Sin nadie disponible, la escalada va a «Después pasa a» al minuto 20. La escalada normal es al minuto 30 y solo a
+  «Después pasa a».
+- **A4 · Avisos al celular** (`whatsapp_push_bandeja`): aviso, relevo y precio vencido suenan solo en el celular de
+  la destinataria (el precio vencido, también en el de «Después pasa a»).
+- **A5:** un número real que escribe a una conversación unida al cliente de prueba deja una alarma para
+  administración (lista `whatsapp_numeros_prueba`).
+- **A6 · Llamadas** (`llamada_registrar`, `llamada_devuelta`): la perdida crea «Devolver llamada»; la que pide precio
+  abre una solicitud.
+- **A7 · Rescate** (`wa_rescate_consultas`, `wa_rescate_registrar`): consultas antiguas sin respuesta humana; solo
+  lectura y registro del resultado.
+- **A8 · Tablero** (`wa_tablero_atencion`, `wa_tablero_casos`, `wa_embudo_comercial`): lo enviado desde el celular
+  figura como «Autor desconocido» y nunca suma a una persona.
+- **A9 · A10:** `wa_guardar_reglas_atencion` / `wa_reglas_atencion` (la firma de `wa_guardar_reglas` no cambia) y
+  `wa_mi_turno` (incluye las conversaciones «por revisar» sin solicitud).
+- **A11 · Control de apertura** (`whatsapp_apertura_control`, `whatsapp_apertura_antes_min`): una revisión por día
+  (titular, relevo disponible, avisos en el celular); si falta algo, alarma al celular de «Después pasa a». **Mientras
+  la lista de relevo esté vacía (así queda al aplicar), la alarma saldrá cada día.**
+- **A12 · Seguimiento al cotizar** (`cotizacion_seguimiento_dias`, 2): la cotización emitida sin fecha de seguimiento
+  recibe el inicio del 2.º día hábil y la tarea de siempre.
+- **A13 · Un solo aviso por nivel y destinatario** (`whatsapp_aviso_unico`, tabla `wa_avisos_enviados`).
+- **Orden de salida:** fusionar y aplicar la migración juntas → probar con un número interno → supervisar un turno →
+  dar por activo. Si algo falla en el piloto, se apaga la clave afectada.
