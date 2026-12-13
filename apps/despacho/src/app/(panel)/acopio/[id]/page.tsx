@@ -5,10 +5,15 @@ import { randomUUID } from 'node:crypto';
 import { kg2Texto, ppbTexto } from '@/lib/acopioCalidad';
 import { leerBoleta, leerBoletaBase, leerCalidadBoleta, leerDestinos, leerMicrolotesBoleta, leerMuestraProducto } from '@/lib/acopioServidor';
 import { formatoHora } from '@/lib/tipos';
+import { decideAcopio, veLiquidacionAcopio } from '@/lib/perfiles';
+import { precioTexto } from '@/lib/acopioLiquidacion';
+import { leerPrecioPactado } from '@/lib/acopioLiquidacionServidor';
+import { FormularioPrecioPactado } from '@/componentes/AccionesLiquidacion';
 import AnularBoletaAcopio from '@/componentes/AnularBoletaAcopio';
 import FormularioMicrolotes from '@/componentes/FormularioMicrolotes';
 import { anularBoleta } from '../acciones';
 import { crearMicrolotes } from '../accionesCalidad';
+import { guardarPrecioPactado } from '../accionesLiquidacion';
 import { CabeceraAcopio, contextoAcopio, EstadoMicrolote, leerConfiguracionCalidad, SinAcopio, VistaCalidad } from '../comun';
 
 export const dynamic = 'force-dynamic';
@@ -16,6 +21,7 @@ export const dynamic = 'force-dynamic';
 /**
  * Fase 1 · A · Detalle de una boleta de acopio: pesadas, totales, PDF para imprimir y anulación.
  * Fase 1 · B · Con su calidad (muestra de recepción) y sus microlotes (y el formulario para dividirla).
+ * Fase 1 · C · Con su precio pactado (lo ven quienes ven liquidaciones; lo ponen gerencia o el administrador).
  */
 export default async function PaginaBoleta({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ registrada?: string; calidad?: string; microlotes?: string }>;
@@ -25,7 +31,11 @@ export default async function PaginaBoleta({ params, searchParams }: {
   if (!activo || !ve) return <SinAcopio activo={activo} ve={ve} />;
   const b = await leerBoleta(supabase, id);
   if (!b) notFound();
-  const calidad = await leerCalidadDeBoleta(supabase, b.id, permisos.registraRecepciones && !b.anulada);
+  const [calidad, pactado] = await Promise.all([
+    leerCalidadDeBoleta(supabase, b.id, permisos.registraRecepciones && !b.anulada),
+    veLiquidacionAcopio(permisos) ? leerPrecioPactado(supabase, b.id) : Promise.resolve(undefined),
+  ]);
+  const decide = decideAcopio(permisos);
   return (
     <section className="rp-pagina">
       <CabeceraAcopio titulo={`Boleta ${numeroBoleta(b.numero)}`} seccion="boletas"
@@ -74,6 +84,14 @@ export default async function PaginaBoleta({ params, searchParams }: {
         </aside>
       </div>
       {calidad && <SeccionesCalidad b={b} c={calidad} registra={permisos.registraRecepciones} />}
+      {pactado !== undefined && (pactado || (decide && !b.anulada)) && (
+        <div className="rp-tarjeta rp-seccion">
+          <div className="rp-seccion-titulo"><strong>Precio pactado</strong>
+            <small>Precio por kg negociado con el productor para esta boleta. Se paga en los microlotes que quedan en el calibre declarado; uno reclasificado se paga con la tabla de precios. Lo ponen gerencia o el administrador, con motivo; no cambia una vez aprobada la liquidación de la boleta.</small></div>
+          {pactado && <p className="rp-ayuda">{precioTexto(pactado.precio_kg, pactado.moneda)} · {pactado.motivo} · {pactado.pactadoPor}, {formatoHora(pactado.pactadoEn)}</p>}
+          {decide && !b.anulada && <FormularioPrecioPactado accion={guardarPrecioPactado} boletaId={b.id} pactado={pactado} puede={decide} />}
+        </div>
+      )}
       <p><Link href="/acopio">← Volver a las boletas</Link></p>
     </section>
   );

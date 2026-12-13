@@ -144,6 +144,14 @@ export function decideAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean
   return p.esAdmin || p.perfiles.includes('gerencia');
 }
 
+/**
+ * Fase 1 · C · ¿Ve los precios de compra y las liquidaciones del acopio, y prepara liquidaciones? Administrador, gerencia
+ * o producción, igual que acopio_ve_liquidacion() y acopio_prepara_liquidacion() en la base. Almacén no ve precios.
+ */
+export function veLiquidacionAcopio(p: Pick<Permisos, 'esAdmin' | 'perfiles'>): boolean {
+  return p.esAdmin || p.perfiles.some((x) => x === 'gerencia' || x === 'produccion');
+}
+
 /** Permisos combinados a partir de lo que devuelve la función perfiles_actuales(). */
 export function permisosDe(valor: unknown, modulosApagados: Modulo[] = []): Permisos {
   const perfiles = normalizarPerfiles(valor);
