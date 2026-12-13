@@ -23,6 +23,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271011000100_atencion_correcciones.sql ]] && continue
   # Etapa 1 · PR 1 (equivalencias de marcas y participación por exportador): se aplica al final, con su prueba.
   [[ "$f" == *20271012000100_mercado_exportadores.sql ]] && continue
+  # Etapa 1 · PR 2 (panel «Mercado» de WhatsApp): va después de la 20271012000100, con su prueba.
+  [[ "$f" == *20271013000100_mercado_contexto_conversacion.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2157,6 +2159,14 @@ echo "→ ida y vuelta de la reversión de las equivalencias de marcas"
 "${PSQL[@]}" -d "$DB" -f revertir/20271012000100_mercado_exportadores.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.mercado_marcas') is null and to_regprocedure('public.mercado_exportador(text)') is null and to_regprocedure('public.mercado_participacion(text,date,date,text)') is null and position('mercado_exportador' in pg_get_functiondef('public.mercado_compradores_filas(text,text,date,date)'::regprocedure)) = 0 and position('mercado_marcas_propias' in pg_get_functiondef('public.mercado_compradores_filas(text,text,date,date)'::regprocedure)) > 0 and has_function_privilege('authenticated', 'public.mercado_compradores(text,text,integer)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de las equivalencias no dejó Compradores como estaba"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271012000100_mercado_exportadores.sql
+# Etapa 1 · PR 2 (20271013000100): panel «Mercado» de WhatsApp; aplicar, probar (441), revertir y reaplicar.
+echo "→ Mercado · panel de la conversación de WhatsApp"
+"${PSQL[@]}" -d "$DB" -f migrations/20271013000100_mercado_contexto_conversacion.sql
+"${PSQL[@]}" -d "$DB" -f tests/441_mercado_contexto_conversacion.sql
+echo "→ ida y vuelta de la reversión del panel Mercado de WhatsApp"
+"${PSQL[@]}" -d "$DB" -f revertir/20271013000100_mercado_contexto_conversacion.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.mercado_contexto_conversacion(uuid)') is null and to_regprocedure('public.mercado_unir_importador(uuid,text)') is null and to_regprocedure('public.mercado_participacion(text,date,date,text)') is not null" | grep -qx t || { echo "FALLÓ: la reversión del panel Mercado no quitó sus funciones"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271013000100_mercado_contexto_conversacion.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

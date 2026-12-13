@@ -1,0 +1,152 @@
+import Link from 'next/link';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { nombreEmpresa } from '@/lib/compradores';
+import { unirImportador } from './accionesMercado';
+
+type Exportador = { puesto?: number; exportador: string; toneladas: number; participacion?: number | null; fob_t: number | null; propia?: boolean; ultima?: string };
+type Precio = { incoterm: string; lugar: string | null; lista: number | null; minimo: number | null; principal: boolean };
+type Contexto = {
+  disponible: boolean;
+  motivo?: string;
+  producto?: string;
+  subpartida?: string;
+  subpartida_nombre?: string;
+  mercado?: {
+    desde: string; hasta: string; semana_leida: string; toneladas: number; importadores: number; toneladas_comparables: number;
+    fob_promedio: number | null; fob_minimo: number | null; fob_maximo: number | null;
+    exportadores: Exportador[]; reynales: Exportador | null;
+  };
+  precios?: Precio[];
+  ruc?: string | null;
+  comprador?: {
+    ruc: string; origen: 'cliente' | 'prospecto'; importador: string | null; toneladas: number; ultima_compra: string | null;
+    exportadores: Exportador[]; propia_t: number; propia_pct: number | null;
+  } | null;
+  sugeridos?: { ruc: string; importador: string; toneladas: number; ultima: string }[];
+  es_cliente?: boolean;
+};
+
+const t = (x: number | null | undefined) => (x == null ? '—' : Math.round(Number(x)).toLocaleString('es-BO'));
+const pct = (x: number | null | undefined) => (x == null ? '—' : `${Math.round(Number(x))} %`);
+const ddmm = (f: string | null | undefined) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '—');
+
+/** Una sola línea de lectura: lista frente al promedio y margen hasta el mínimo. */
+function lectura(p: Precio | undefined, promedio: number | null | undefined): string | null {
+  if (!p?.lista) return null;
+  const partes = [`Lista ${t(p.lista)}${promedio != null ? ` vs. promedio ${t(promedio)}` : ''}`];
+  if (p.minimo != null) partes.push(`margen hasta el mínimo USD ${t(p.lista - p.minimo)}/t`);
+  return `${partes.join('; ')}.`;
+}
+
+/**
+ * Panel «Mercado» de una conversación de WhatsApp (Etapa 1): qué se importa de ese producto en el Perú, a qué
+ * precio y de qué exportador, y cuánto le compra este importador a cada uno. Solo lectura, sin costos.
+ * Se carga aparte (Suspense) para no frenar la bandeja.
+ */
+export default async function PanelMercado({ conversacion }: { conversacion: string }) {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('mercado_contexto_conversacion', { p_conversacion: conversacion });
+  if (error) {
+    // Sin permiso de mercado o sin la migración: el panel no se muestra (no estorba la atención).
+    if (error.code === '42501' || error.message.includes('Could not find') || error.message.includes('does not exist')) return null;
+    return <div className="wa-caja"><h3>Mercado</h3><p className="wa-ayuda">No se pudo leer el mercado: {error.message}</p></div>;
+  }
+  const k = data as Contexto | null;
+  if (!k) return null;
+  if (!k.disponible) {
+    return (
+      <div className="wa-caja wa-mercado">
+        <h3>Mercado</h3>
+        <p className="wa-ayuda">{k.motivo ?? 'Sin datos de mercado para esta consulta.'}</p>
+      </div>
+    );
+  }
+  const m = k.mercado!;
+  const principal = (k.precios ?? []).find((p) => p.principal) ?? k.precios?.[0];
+  const linea = lectura(principal, m.fob_promedio);
+  const reynalesEnTop = m.exportadores.some((e) => e.propia);
+
+  return (
+    <div className="wa-caja wa-mercado">
+      <h3>Mercado · {k.subpartida_nombre}</h3>
+      <p className="wa-ayuda">SUNAT, frontera de Desaguadero, del {ddmm(m.desde)} al {ddmm(m.hasta)} · semana leída del {ddmm(m.semana_leida)}.</p>
+      {linea && <p className="wa-mercado-lectura">{linea}</p>}
+
+      <table className="wa-mercado-tabla">
+        <tbody>
+          <tr><th scope="row">Importado</th><td>{t(m.toneladas)} t · {m.importadores} importadores</td></tr>
+          <tr><th scope="row">FOB frontera</th><td>{t(m.fob_promedio)} USD/t <span className="wa-ayuda">({t(m.fob_minimo)}–{t(m.fob_maximo)}, {t(m.toneladas_comparables)} t)</span></td></tr>
+          {principal && (
+            <tr><th scope="row">Lista / mínimo</th><td>{t(principal.lista)} / {t(principal.minimo)} <span className="wa-ayuda">{principal.incoterm} {principal.lugar ?? ''}</span></td></tr>
+          )}
+        </tbody>
+      </table>
+
+      {m.exportadores.length > 0 && (
+        <table className="wa-mercado-tabla">
+          <thead><tr><th>Exportador</th><th>t</th><th>%</th><th>FOB</th></tr></thead>
+          <tbody>
+            {m.exportadores.map((e) => (
+              <tr key={e.exportador} className={e.propia ? 'wa-mercado-propia' : undefined}>
+                <th scope="row">{e.puesto}. {e.exportador}</th><td>{t(e.toneladas)}</td><td>{pct(e.participacion)}</td><td>{e.fob_t != null ? t(e.fob_t) : '*'}</td>
+              </tr>
+            ))}
+            {m.reynales && !reynalesEnTop && (
+              <tr className="wa-mercado-propia">
+                <th scope="row">{m.reynales.puesto}. {m.reynales.exportador}</th><td>{t(m.reynales.toneladas)}</td><td>{pct(m.reynales.participacion)}</td><td>{t(m.reynales.fob_t)}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      )}
+      {!m.reynales && <p className="wa-ayuda">Reynales no aparece en estos 30 días.</p>}
+      <p className="wa-ayuda">* Entregado lejos de la frontera: sin FOB comparable.</p>
+
+      {k.comprador ? (
+        <>
+          <h4>Este comprador · 9 semanas</h4>
+          <p><strong>{nombreEmpresa(k.comprador.importador)}</strong> <span className="wa-ayuda">RUC {k.comprador.ruc} · {k.comprador.origen === 'cliente' ? 'del cliente' : 'del prospecto'}</span></p>
+          {k.comprador.toneladas > 0 ? (
+            <>
+              <p>{t(k.comprador.toneladas)} t · última compra {ddmm(k.comprador.ultima_compra)} · Reynales {pct(k.comprador.propia_pct ?? 0)}</p>
+              <table className="wa-mercado-tabla">
+                <thead><tr><th>Exportador</th><th>t</th><th>FOB</th><th>Última</th></tr></thead>
+                <tbody>
+                  {k.comprador.exportadores.map((e) => (
+                    <tr key={e.exportador} className={e.propia ? 'wa-mercado-propia' : undefined}>
+                      <th scope="row">{e.exportador}</th><td>{t(e.toneladas)}</td><td>{e.fob_t != null ? t(e.fob_t) : '*'}</td><td>{ddmm(e.ultima)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ) : <p className="wa-ayuda">No importó este producto por Desaguadero en 9 semanas.</p>}
+          <p><Link href={`/comercial/compradores/${k.comprador.ruc}?sub=${k.subpartida}`}>Ver su ficha de comprador</Link></p>
+        </>
+      ) : k.es_cliente ? (
+        <p className="wa-ayuda">El cliente no tiene RUC en su ficha: anótelo en Catálogos → Clientes para ver qué importa.</p>
+      ) : (
+        <>
+          <h4>Sin RUC: pida la razón social o el RUC</h4>
+          {(k.sugeridos ?? []).length > 0 ? (
+            <>
+              <p className="wa-ayuda">Importadores con nombre parecido. Confirme solo si está seguro: nada se une solo.</p>
+              <ul className="wa-mercado-sugeridos">
+                {k.sugeridos!.map((s) => (
+                  <li key={s.ruc}>
+                    <span><strong>{nombreEmpresa(s.importador)}</strong> <span className="wa-ayuda">RUC {s.ruc} · {t(s.toneladas)} t · {ddmm(s.ultima)}</span></span>
+                    <FormularioAccion accion={unirImportador.bind(null, conversacion, s.ruc)} boton="Es este importador" claseBoton="boton secundario"
+                      confirmar={`Se anotará el RUC ${s.ruc} (${nombreEmpresa(s.importador)}) en el prospecto de esta conversación. ¿Es este importador?`}>
+                      <span />
+                    </FormularioAccion>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : <p className="wa-ayuda">No hay importadores con nombre parecido al del perfil.</p>}
+        </>
+      )}
+    </div>
+  );
+}

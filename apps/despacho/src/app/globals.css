@@ -6741,6 +6741,17 @@ a.rp-tipo:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .wa-caja p { margin: 0; }
 .wa-caja select { width: 100%; }
 .wa-caja.gris { background: #f4f1ec; border-color: transparent; }
+/* Panel «Mercado» de la conversación (Etapa 1): tablas cortas que caben en el celular. */
+.wa-mercado h4 { margin: 6px 0 0; font-size: 13px; color: var(--verde-oscuro); }
+.wa-mercado-lectura { font-weight: 700; color: #00632a; background: #eef8f2; border-radius: 6px; padding: 6px 8px; }
+.wa-mercado-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.wa-mercado-tabla th, .wa-mercado-tabla td { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--borde); }
+.wa-mercado-tabla thead th { font-size: 11.5px; color: var(--gris); font-weight: 700; }
+.wa-mercado-tabla td { text-align: right; white-space: nowrap; }
+.wa-mercado-tabla tbody th { font-weight: 600; }
+.wa-mercado-tabla tr.wa-mercado-propia { background: #eef8f2; }
+.wa-mercado-sugeridos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wa-mercado-sugeridos li { display: grid; gap: 6px; }
 .wa-tiempos { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; margin: 0; font-size: 13px; }
 .wa-tiempos dd { margin: 0; font-weight: 600; text-align: right; }
 .wa-tiempos .rojo { color: var(--rojo); }

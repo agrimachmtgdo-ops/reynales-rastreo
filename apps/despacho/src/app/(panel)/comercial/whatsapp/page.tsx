@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
@@ -19,6 +20,7 @@ import BotonAvisos from './BotonAvisos';
 import MiTurno from './MiTurno';
 import PanelSolicitudes from './PanelSolicitudes';
 import RegistrarLlamada from './RegistrarLlamada';
+import PanelMercado from './PanelMercado';
 import { autorSaliente, esAutoCelular, type FilaTurno, type Solicitud } from '@/lib/atencionComercial';
 import { codigoCotizacion } from '@/lib/cotizaciones';
 
@@ -1125,6 +1127,11 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               </div>
             )}
             {anConv && <PanelAnalisis a={anConv} conv={conv} prospecto={prospecto} />}
+            {!esProveedor(conv.tipo_contacto) && (
+              <Suspense key={`mercado-${conv.id}`} fallback={<div className="wa-caja"><h3>Mercado</h3><p className="wa-ayuda">Cargando el mercado…</p></div>}>
+                <PanelMercado conversacion={conv.id} />
+              </Suspense>
+            )}
 
             {!esProveedor(conv.tipo_contacto) && <div className="wa-caja">
               <h3>Cliente del catálogo</h3>
