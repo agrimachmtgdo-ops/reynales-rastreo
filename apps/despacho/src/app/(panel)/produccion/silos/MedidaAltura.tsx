@@ -8,8 +8,10 @@ const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
  * E2 (diseño D2 «Medir silo»): altura medida → kg según la tabla del silo, con la interpolación a la vista
  * y la diferencia frente al sistema. «Solo anotar» viene marcado: la medida por altura es aproximada.
  */
-export default function MedidaAltura({ siloId, codigo, tabla, sistemaKg, alturaAntes, anotarAntes }: {
+export default function MedidaAltura({ siloId, codigo, tabla, sistemaKg, alturaAntes, anotarAntes, sinAnotar = false }: {
   siloId: string; codigo: string; tabla: FilaAltura[]; sistemaKg: number; alturaAntes?: number | null; anotarAntes?: boolean;
+  /** E4 · corte quincenal: la medida siempre cuenta (sin «Solo anotar»). */
+  sinAnotar?: boolean;
 }) {
   const [texto, setTexto] = useState('');
   const altura = leerAltura(texto);
@@ -32,9 +34,11 @@ export default function MedidaAltura({ siloId, codigo, tabla, sistemaKg, alturaA
                 : ' · fila exacta de la tabla'}
               {dif != null ? ` · ${pctConSigno(dif)} frente al sistema` : ''}
             </small>)}
-      <label className="casilla st-anotar">
-        <input type="checkbox" name={`anotar_${siloId}`} defaultChecked={anotarAntes ?? true} /> Solo anotar (aproximado)
-      </label>
+      {!sinAnotar && (
+        <label className="casilla st-anotar">
+          <input type="checkbox" name={`anotar_${siloId}`} defaultChecked={anotarAntes ?? true} /> Solo anotar (aproximado)
+        </label>
+      )}
     </div>
   );
 }

@@ -61,6 +61,7 @@ for f in migrations/*.sql; do
   # Turnos · E3a (harina estimada por horas de extrusora): se aplica al final, con su prueba.
   [[ "$f" == *20271211000100_harina_estimado_e3a.sql ]] && continue
   [[ "$f" == *20271212000100_harina_silos_e3b.sql ]] && continue
+  [[ "$f" == *20271216000100_harina_corte_quincenal_e4.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2339,6 +2340,21 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20271212000100_harina_silos_e3b.sql 2>/dev/
   echo "set session_replication_role = origin;"
   cat revertir/20271212000100_harina_silos_e3b.sql
   echo "do \$\$ begin if not (to_regprocedure('public.asentar_estimado(uuid)') is null and to_regprocedure('public.calcular_estimado_turno(uuid)') is null and to_regprocedure('public.estimado_real_silo(uuid,uuid)') is null and to_regprocedure('public.estimado_turno(uuid)') is not null and not exists (select 1 from information_schema.columns where (table_name = 'eventos_turno' and column_name = 'asiento_estimado') or (table_name = 'silos' and column_name = 'linea_id') or (table_name = 'lineas_planta' and column_name in ('silo_llenado_id', 'silo_materia_prima_id'))) and position('asentar' in pg_get_functiondef('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)'::regprocedure)) = 0 and position('silos_producto' in pg_get_functiondef('public.opciones_envasado(uuid)'::regprocedure)) = 0 and position('silo de producto' in pg_get_functiondef('public.envasar_turno(uuid,jsonb)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)', 'execute') and not has_function_privilege('anon', 'public.envasar_turno(uuid,jsonb)', 'execute')) then raise exception 'FALLÓ: la reversión de E3b no dejó todo como antes'; end if; end \$\$;"
+  echo "rollback;"
+} | "${PSQL[@]}" -d "$DB"
+# Turnos · E4: corte quincenal de la harina y factor de capacidad propuesto. Después de E3b.
+echo "→ Turnos · E4: corte quincenal de la harina"
+"${PSQL[@]}" -d "$DB" -f migrations/20271216000100_harina_corte_quincenal_e4.sql
+"${PSQL[@]}" -d "$DB" -f tests/451_harina_corte_quincenal_e4.sql
+echo "→ reversión de E4 (se detiene con cortes aprobados; sin ellos, deja todo como antes; se deshace con rollback)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20271216000100_harina_corte_quincenal_e4.sql 2>/dev/null; then echo "FALLÓ: la reversión de E4 debía detenerse con cortes aprobados"; exit 1; fi
+{ echo "begin;"
+  echo "set session_replication_role = replica;"
+  echo "delete from public.movimientos_lote where corte_quincena_id is not null;"
+  echo "delete from public.cortes_quincena;"
+  echo "set session_replication_role = origin;"
+  cat revertir/20271216000100_harina_corte_quincenal_e4.sql
+  echo "do \$\$ begin if not (to_regclass('public.cortes_quincena') is null and to_regprocedure('public.corte_quincena(uuid,date)') is null and to_regprocedure('public.quincena_de(date)') is null and to_regprocedure('public.calcular_corte_quincena(uuid,date,timestamptz)') is null and not exists (select 1 from information_schema.columns where table_name = 'movimientos_lote' and column_name = 'corte_quincena_id') and to_regprocedure('public.estimado_real_silo(uuid,uuid)') is not null) then raise exception 'FALLÓ: la reversión de E4 no dejó todo como antes'; end if; end \$\$;"
   echo "rollback;"
 } | "${PSQL[@]}" -d "$DB"
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
