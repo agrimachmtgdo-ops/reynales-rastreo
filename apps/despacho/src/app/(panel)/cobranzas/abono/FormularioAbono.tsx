@@ -1,12 +1,12 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { subirConAvance } from '@/lib/subir';
 import { leerNumero } from '@/lib/numeros';
 import { cifra, convertir, MEDIOS_ABONO, monto as dinero, nombreCuota, sugerirAplicacion, type CuotaCxc, type Moneda } from '@/lib/cobranzas';
 import { formatoFecha } from '@/lib/pedidos';
-import { registrarAbono, type RespuestaAbono } from '../acciones';
+import { registrarAbono, tipoCambioFecha, type RespuestaAbono } from '../acciones';
 
 export interface CuentaOpcion { id: string; banco: string; moneda: Moneda; ultimos4: string }
 export interface ClienteOpcion { id: string; nombre: string }
@@ -44,8 +44,15 @@ export default function FormularioAbono({
 
   const monto = leerNumero(montoTexto);
   const montoOk = monto != null && !Number.isNaN(monto) && monto > 0 ? monto : 0;
-  // El T/C del día solo sirve de vista previa: el servidor usa el del BCB de la fecha valor.
-  const tc = tcHoy ?? 0;
+  // K1 · el T/C es el del BCB de la FECHA DEL DEPÓSITO (el mismo que usa el servidor), no el de hoy.
+  const [tcFecha, setTcFecha] = useState<{ fecha: string; valor: number | null }>({ fecha: hoy, valor: tcHoy });
+  useEffect(() => {
+    if (!fecha || fecha === tcFecha.fecha) return;
+    let vigente = true;
+    tipoCambioFecha(fecha).then((v) => { if (vigente) setTcFecha({ fecha, valor: v }); }).catch(() => { if (vigente) setTcFecha({ fecha, valor: null }); });
+    return () => { vigente = false; };
+  }, [fecha, tcFecha.fecha]);
+  const tc = tcFecha.fecha === fecha ? tcFecha.valor ?? 0 : 0;
   const abiertas = useMemo(() => cuotas.filter((q) => q.cliente_id === cliente && q.saldo > 0)
     .sort((a, b) => (a.vence_el ?? '9999').localeCompare(b.vence_el ?? '9999') || a.numero - b.numero), [cuotas, cliente]);
   // R3 · sin T/C no se convierte nunca 1 a 1: solo se sugieren cuotas de la misma moneda del depósito.
@@ -139,6 +146,7 @@ export default function FormularioAbono({
               </label>
               <label>Fecha del depósito <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span>
                 <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required />
+                <small>{tcFecha.fecha !== fecha ? 'Buscando el T/C BCB…' : tc ? `T/C BCB de esa fecha: ${tc.toLocaleString('es-BO')}` : 'Sin T/C BCB cargado para esa fecha'}</small>
               </label>
               <label>Medio
                 <select value={medio} onChange={(e) => setMedio(e.target.value)}>
@@ -172,7 +180,12 @@ export default function FormularioAbono({
             <label>Glosa o nota
               <input value={glosa} onChange={(e) => setGlosa(e.target.value)} maxLength={300} placeholder="Ej. pago factura 70" />
             </label>
-            {!cuentas.length && <p className="mensaje-error">No hay cuentas bancarias activas. Cárguelas en <Link href="/catalogos/cuentas-bancarias">Catálogos → Cuentas bancarias</Link>.</p>}
+            {conBanco && !cuentasMoneda.length && (
+              <p className="mensaje-error" role="status">
+                No hay ninguna cuenta de la empresa en {moneda === 'USD' ? 'USD' : 'Bs'}: sin ella no se puede registrar una transferencia o depósito en esa moneda.{' '}
+                <Link href="/catalogos/cuentas-bancarias">Crear la cuenta en Cuentas bancarias</Link>.
+              </p>
+            )}
           </div>
         </section>
 
@@ -220,7 +233,7 @@ export default function FormularioAbono({
               )}
           <p className="ayuda"><strong>Si sobra dinero</strong> queda a favor del cliente (no hace falta llenarlo a mano) y se aplica después desde la lista de abonos.</p>
           {abiertas.some((q) => q.moneda !== moneda) && (
-            <p className="cob-aviso-tc">Depósito en {moneda === 'USD' ? 'USD' : 'Bs'} a una cuota en otra moneda: se convierte al T/C BCB del día del depósito{tc ? ` (hoy ${tc.toLocaleString('es-BO')})` : ''}. Sin T/C cargado no se puede aplicar.</p>
+            <p className="cob-aviso-tc">Depósito en {moneda === 'USD' ? 'USD' : 'Bs'} a una cuota en otra moneda: se convierte al T/C BCB del día del depósito{tc ? ` (${tc.toLocaleString('es-BO')})` : ''}. Sin T/C cargado no se puede aplicar.</p>
           )}
         </section>
       </div>
@@ -232,7 +245,7 @@ export default function FormularioAbono({
           <div><span>Aplicado a cuotas</span><b>{cifra(aplicadoEnAbono)}</b></div>
           <div><span>A favor del cliente</span><b>{cifra(Math.max(aCuenta, 0))}</b></div>
           {cliente && debeDespues.map((d) => <div key={d.m}><span>Queda debiendo en {d.m === 'USD' ? 'USD' : 'Bs'}</span><b>{cifra(d.n)}</b></div>)}
-          {moneda === 'BOB' && tc > 0 && <small>Referencia: T/C de hoy {tc.toLocaleString('es-BO')}. Se guarda con el T/C BCB de la fecha valor.</small>}
+          {moneda === 'BOB' && tc > 0 && <small>Se guarda con el T/C BCB de la fecha del depósito: {tc.toLocaleString('es-BO')}.</small>}
         </div>
         <div className="tarjeta cob-controles">
           <h3>Controles</h3>

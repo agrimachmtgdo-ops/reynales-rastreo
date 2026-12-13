@@ -4,6 +4,14 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { leerCuotas } from '@/lib/cobranzasServidor';
 import EditorCuotas, { type FilaInicial } from './EditorCuotas';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { cifra, monto, TERMINOS, type CuotaCxc } from '@/lib/cobranzas';
+import { formatoFecha } from '@/lib/pedidos';
+import { hoyLaPaz } from '@/lib/cotizaciones';
+import { armarCuotasConSaldo } from '../../acciones';
+
+/** Término de la cuota del resto según los términos de pago del pedido. */
+const TERMINO_DE: Record<string, string> = { anticipado: 'anticipado', anticipo_y_saldo: 'saldo', credito: 'credito', contra_documentos: 'contra_documentos' };
 
 export const dynamic = 'force-dynamic';
 
@@ -52,12 +60,84 @@ export default async function PaginaCuotasPedido({ params }: { params: Promise<{
       {!c ? (
         <section className="tarjeta"><div className="mensaje-error">Este pedido no tiene precio cargado: el comercial debe cargar las condiciones comerciales antes de anotar cuotas.</div></section>
       ) : !cuotas.length ? (
-        <section className="tarjeta"><p>El pedido aún no tiene cuotas. Genérelas desde la tarjeta «Pagos» del pedido o desde el aviso de Cobranzas.</p><Link href={volver}>Volver al pedido</Link></section>
+        <SinCuotas pedido={p.id} cliente={p.cliente_id} moneda={c.moneda} precio={Number(c.precio_t)} toneladas={Number(p.toneladas)}
+          terminos={c.terminos_pago} volver={volver} supabase={supabase} />
       ) : (
         <EditorCuotas pedido={p.id} moneda={c.moneda} valorPedido={Math.round(Number(p.toneladas) * Number(c.precio_t) * 100) / 100}
           precio={Number(c.precio_t)} toneladas={Number(p.toneladas)} cerrado={!!p.cerrado_en}
           ajustes={Object.fromEntries(ajustesPorNumero)} filas={filas} volver={volver} />
       )}
     </div>
+  );
+}
+
+/**
+ * K1 · Pedido sin cuotas con una factura de antes del sistema que cubre solo una parte (caso Cari, PED-V9PR3W):
+ * la factura pasa a ser la cuota 2 y el resto la cuota 1; si el resto ya se pagó antes del sistema, queda pagado.
+ */
+async function SinCuotas({ pedido, cliente, moneda, precio, toneladas, terminos, volver, supabase }: {
+  pedido: string; cliente: string; moneda: 'USD' | 'BOB'; precio: number; toneladas: number; terminos: string; volver: string;
+  supabase: Awaited<ReturnType<typeof crearClienteServidor>>;
+}) {
+  const { data } = await supabase.rpc('cuotas_cxc', { p_cliente: cliente, p_pedido: null });
+  const valor = Math.round(toneladas * precio * 100) / 100;
+  const sueltos = leerCuotas(data).filter((q: CuotaCxc) => q.origen === 'saldo_inicial' && (!q.pedido_id || q.pedido_id === pedido) && q.moneda === moneda);
+  const parciales = sueltos.filter((q) => q.monto < valor - 0.01);
+  if (!parciales.length) {
+    return (
+      <section className="tarjeta">
+        <p>El pedido aún no tiene cuotas. Genérelas desde la tarjeta «Pagos» del pedido o desde el aviso de Cobranzas.</p>
+        {sueltos.length > 0 && <p className="ayuda">La factura de antes del sistema de este cliente vale lo mismo o más que el pedido: úsela con «Unir saldo inicial».</p>}
+        <Link href={volver}>Volver al pedido</Link>
+      </section>
+    );
+  }
+  const hoy = hoyLaPaz();
+  return (
+    <section className="tarjeta cob-armar" aria-labelledby="titulo-armar">
+      <h2 id="titulo-armar">Armar las cuotas con la factura de antes del sistema</h2>
+      <p className="ayuda">
+        El pedido vale {monto(valor, moneda)} ({toneladas.toLocaleString('es-BO')} t × {cifra(precio)}). La factura cubre solo una parte:
+        queda como <strong>cuota 2</strong> con su vencimiento y sus pagos, y el resto pasa a la <strong>cuota 1</strong>. Así la deuda no se cuenta dos veces.
+      </p>
+      <FormularioAccion accion={armarCuotasConSaldo.bind(null, pedido)} boton="Armar las 2 cuotas" claseBoton="boton"
+        confirmar="Se crean las 2 cuotas del pedido y la factura de antes del sistema queda unida a la cuota 2. ¿Continuar?">
+        <fieldset className="cob-armar-paso">
+          <legend>1 · Factura de antes del sistema (cuota 2)</legend>
+          {parciales.map((q, i) => (
+            <label key={q.id} className="cob-opcion">
+              <input type="radio" name="saldo_id" value={q.id} defaultChecked={i === 0} required />
+              <span>
+                <strong>Factura {q.factura_numero} · {monto(q.monto, q.moneda)}</strong>
+                <small>{[`${(q.monto / precio).toLocaleString('es-BO', { maximumFractionDigits: 3 })} t a ${cifra(precio)}`, TERMINOS[q.termino] ?? q.termino,
+                  q.vence_el ? `vence ${formatoFecha(q.vence_el)}` : 'sin vencimiento', `resto del pedido: ${monto(valor - q.monto, moneda)}`].join(' · ')}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="cob-armar-paso">
+          <legend>2 · El resto del pedido (cuota 1)</legend>
+          <div className="rejilla rejilla-3">
+            <label>Término
+              <select name="termino" defaultValue={TERMINO_DE[terminos] ?? 'otro'}>
+                {Object.entries(TERMINOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
+            <label>N.º de factura<input name="factura_numero" maxLength={40} placeholder="Si ya se facturó (ej. 68)" /></label>
+            <label>Fecha de la factura<input type="date" name="factura_fecha" max={hoy} /></label>
+            <label>Vence el<input type="date" name="vence_el" /></label>
+          </div>
+          <label className="cob-check">
+            <input type="checkbox" name="pagado_antes" value="si" />
+            <span>El resto ya se pagó antes del sistema (queda como pagado y confirmado)</span>
+          </label>
+          <div className="rejilla rejilla-3">
+            <label>Fecha del pago<input type="date" name="fecha_pago" max={hoy} /></label>
+            <label className="span-2">De dónde sale el pago (si ya se pagó)<input name="referencia" maxLength={300} placeholder="Ej. factura 68, pagada el 10-dic según extracto Towerbank" /></label>
+          </div>
+          <p className="ayuda">Si marca «ya se pagó», escriba la fecha y de dónde sale (factura, extracto). Si no, la cuota 1 queda por cobrar.</p>
+        </fieldset>
+      </FormularioAccion>
+    </section>
   );
 }
