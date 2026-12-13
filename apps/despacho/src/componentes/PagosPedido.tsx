@@ -40,7 +40,8 @@ export default async function PagosPedido({ pedido, cliente }: { pedido: string;
   const unir = saldosSueltos.length > 0 && (
     <div className="cob-unir-saldo">
       <strong>Saldos iniciales de este cliente sin pedido</strong>
-      <small>Si la factura corresponde a este pedido, únala a su cuota para no cobrar dos veces.</small>
+      <small>Si la factura corresponde a este pedido, únala a su cuota para no cobrar dos veces. Si cubre solo una parte del pedido, use «Armar cuotas con la factura».</small>
+      {!cuotas.length && !sinPrecio && <Link className="boton secundario boton-chico" href={`/cobranzas/pedido/${pedido}`}>Armar cuotas con la factura (parte del pedido)</Link>}
       {saldosSueltos.map((s) => (
         <FormularioAccion key={s.id} accion={unirSaldoInicial.bind(null, s.id, pedido)} boton={`Unir factura ${s.factura_numero ?? ''} a este pedido`}
           claseBoton="boton boton-chico" clase="cob-unir-fila"
@@ -52,7 +53,9 @@ export default async function PagosPedido({ pedido, cliente }: { pedido: string;
   );
   const hoy = hoyLaPaz();
   const total = cuotas.reduce((s, q) => s + q.monto + q.ajustes, 0);
-  const pagado = cuotas.reduce((s, q) => s + q.pagado, 0);
+  // K1 · la barra cuenta solo lo confirmado en banco; lo avisado se muestra aparte.
+  const pagado = cuotas.reduce((s, q) => s + q.pagado_confirmado, 0);
+  const porConfirmar = cuotas.reduce((s, q) => s + Math.max(q.pagado - q.pagado_confirmado, 0), 0);
   const pct = total > 0 ? Math.min(Math.round((pagado / total) * 100), 100) : 0;
   const moneda = cuotas[0]?.moneda ?? 'USD';
   return (
@@ -76,7 +79,7 @@ export default async function PagosPedido({ pedido, cliente }: { pedido: string;
       ) : (
         <>
           <div className="cob-barra" role="img" aria-label={`Pagado ${pct} %`}><span style={{ width: `${pct}%` }} /></div>
-          <p className="ayuda">Pagado {monto(pagado, moneda, 0)} de {monto(total, moneda, 0)} ({pct} %) · por cobrar {monto(Math.max(total - pagado, 0), moneda, 0)}</p>
+          <p className="ayuda">Pagado y confirmado {monto(pagado, moneda, 0)} de {monto(total, moneda, 0)} ({pct} %) · por cobrar {monto(Math.max(total - pagado, 0), moneda, 0)}{porConfirmar > 0 ? ` · ${monto(porConfirmar, moneda, 0)} avisado, por confirmar en banco` : ''}</p>
           {cuotas.map((q) => {
             const e = estadoCuota(q, hoy);
             return (

@@ -280,3 +280,49 @@ export async function reabrirMes(mes: string, _: Resultado | null, f: FormData):
   refrescar();
   return { ok: true, mensaje: 'Mes reabierto. Quedó en la bitácora con su motivo.' };
 }
+
+/**
+ * K1 · Une una factura de antes del sistema que cubre solo una parte del pedido: crea la cuota del resto (cuota 1)
+ * y la de la factura (cuota 2, con sus pagos). Si el resto ya se pagó antes del sistema, queda pagado.
+ */
+export async function armarCuotasConSaldo(pedido: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const saldo = texto(f, 'saldo_id');
+  if (!saldo) return { ok: false, mensaje: 'Elija la factura de antes del sistema.', campo: 'saldo_id', errorCampo: 'Dato obligatorio.' };
+  const pagadoAntes = f.get('pagado_antes') === 'si';
+  const facturaNumero = texto(f, 'factura_numero');
+  const facturaFecha = texto(f, 'factura_fecha');
+  if (!!facturaNumero !== !!facturaFecha) {
+    return { ok: false, mensaje: 'Anote número y fecha de la factura del resto, o deje los dos vacíos.', campo: facturaNumero ? 'factura_fecha' : 'factura_numero', errorCampo: 'Falta este dato.' };
+  }
+  if (pagadoAntes && !texto(f, 'referencia')) {
+    return { ok: false, mensaje: 'Escriba de dónde sale el pago anterior.', campo: 'referencia', errorCampo: 'Dato obligatorio.' };
+  }
+  if (pagadoAntes && !texto(f, 'fecha_pago') && !facturaFecha) {
+    return { ok: false, mensaje: 'Escriba la fecha del pago anterior.', campo: 'fecha_pago', errorCampo: 'Dato obligatorio.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('armar_cuotas_con_saldo', {
+    p_pedido: pedido, p_saldo: saldo,
+    p_resto: {
+      termino: texto(f, 'termino') ?? 'otro', vence_el: texto(f, 'vence_el'), factura_numero: facturaNumero, factura_fecha: facturaFecha,
+      pagado_antes: pagadoAntes, fecha_pago: texto(f, 'fecha_pago'), referencia: texto(f, 'referencia'),
+    },
+  });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de Cobranzas K1 (20280101000100_cobranzas_k1.sql).' };
+    return { ok: false, mensaje: error.message };
+  }
+  refrescar();
+  revalidatePath(`/cobranzas/pedido/${pedido}`);
+  return { ok: true, mensaje: pagadoAntes ? 'Cuotas armadas: la factura quedó unida y el resto, pagado antes del sistema.' : 'Cuotas armadas: la factura quedó unida a la cuota 2.' };
+}
+
+/** K1 · T/C BCB de una fecha (el que usará el servidor para el abono); null si no hay ninguno cargado hasta esa fecha. */
+export async function tipoCambioFecha(fecha: string): Promise<number | null> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return null;
+  const supabase = await crearClienteServidor();
+  const { data } = await supabase.rpc('tipo_cambio_del_dia', { p_fecha: fecha });
+  const v = Number(data);
+  // 6,96 es el último recurso de la base cuando no hay ningún T/C cargado: no sirve para convertir.
+  return Number.isFinite(v) && v > 0 && v !== 6.96 ? v : null;
+}

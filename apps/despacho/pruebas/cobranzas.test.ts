@@ -95,7 +95,7 @@ test('sugerencia FIFO: primero la vencida, luego la próxima, y lo que sobra que
 test('cartera ordena por lo vencido', () => {
   const filas = cartera([
     fac70,
-    Q({ id: 'm', cliente_id: 'moli', saldo: 72500, estado: 'vencida', vence_el: '2026-12-09', dias_vencida: 1 }),
+    Q({ id: 'm', cliente_id: 'moli', saldo: 72500, estado: 'vencida', vence_el: '2026-12-09', dias_vencida: 1, termino: 'anticipado' }),
     fac68,
   ], HOY);
   assert.equal(filas.length, 2);
@@ -174,7 +174,7 @@ test('R3: lo sobrante confirmado queda a favor y el cargo sin factura usa su fec
 });
 
 test('R3: la cartera cuenta solo lo confirmado en banco', () => {
-  const q = Q({ id: 'qc', saldo: 0, saldo_confirmado: 1000, estado: 'por_confirmar' });
+  const q = Q({ id: 'qc', saldo: 0, saldo_confirmado: 1000, pagado: 1000, estado: 'por_confirmar' });
   assert.equal(cartera([q], HOY)[0]!.saldo, 1000);
 });
 
@@ -203,4 +203,30 @@ test('R4 · nombre del mes y pendientes', () => {
   assert.equal(nombreMes('2026-11-01'), 'noviembre 2026');
   assert.equal(pendientesMes({ abonos_por_confirmar: 2, ajustes_por_aprobar: 1 }), '2 abonos por confirmar · 1 ajuste por aprobar');
   assert.equal(pendientesMes({ abonos_por_confirmar: 0, ajustes_por_aprobar: 0 }), null);
+});
+
+// K1 · exigible vs por facturar (revisión 13-dic: Molinorte figuraba debiendo USD 213.150 sin cargar ni facturar).
+import { esExigible, estadoCuenta as estadoK1, cartera as carteraK1 } from '../src/lib/cobranzas.ts';
+
+test('K1 · qué cuota es exigible', () => {
+  assert.equal(esExigible(Q({ termino: 'contra_documentos' })), false, 'sin factura ni pago: por facturar');
+  assert.equal(esExigible(Q({ termino: 'credito', factura_fecha: '2026-12-01' })), true, 'con factura');
+  assert.equal(esExigible(Q({ termino: 'anticipado' })), true, 'anticipo: se cobra antes de cargar');
+  assert.equal(esExigible(Q({ origen: 'saldo_inicial', pedido_id: null })), true, 'saldo de antes del sistema');
+  assert.equal(esExigible(Q({ termino: 'credito', pagado: 10 })), true, 'con algún pago');
+});
+
+test('K1 · el pedido sin facturar va aparte y no suma a la deuda ni al estado de cuenta', () => {
+  const molinorte = Q({ id: 'mol', monto: 213150, saldo: 213150, termino: 'contra_documentos', vence_regla: 'hecho', vence_hecho: 'entrega de documentos' });
+  const cuotas = [molinorte, fac70];
+  const ec = estadoK1('USD', cuotas, [], [], [], { desde: null, hasta: HOY, hoy: HOY }, { formato: f });
+  assert.equal(ec.porCobrar, 32220);
+  assert.equal(ec.porFacturar, 213150);
+  assert.deepEqual(ec.cuotasPorFacturar.map((q) => q.id), ['mol']);
+  assert.ok(!ec.filas.some((x) => x.id === 'mol'), 'no sale como cargo');
+  assert.equal(ec.final, 32220);
+  const fila = carteraK1(cuotas, HOY)[0]!;
+  assert.equal(fila.saldo, 32220);
+  assert.equal(fila.porFacturar, 213150);
+  assert.equal(fila.cuotas, 1);
 });

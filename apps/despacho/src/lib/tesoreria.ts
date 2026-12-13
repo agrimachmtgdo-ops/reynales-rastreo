@@ -137,3 +137,132 @@ export function leerMonto(texto: string | null | undefined): number | null {
   const n = Number(t);
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
+
+// ---------------------------------------------------------------------------
+// E2a · Libro de tesorería (diseño «Tesorería - E2 …» aprobado 2026-12-13). Reglas en
+// 20280202000100_erp_e2a_libro.sql: aquí solo se arma lo que se muestra.
+// ---------------------------------------------------------------------------
+
+/** Pestañas de Tesorería: el libro y lo pendiente tienen página propia; el resto va con ?ver=. */
+export type PestanaTesoreria = 'libro' | 'revisar' | VistaTesoreria;
+export const PESTANAS: { clave: PestanaTesoreria; texto: string; href: string }[] = [
+  { clave: 'libro', texto: 'Libro', href: '/tesoreria/libro' },
+  { clave: 'revisar', texto: 'Por revisar', href: '/tesoreria/revisar' },
+  ...VISTAS.map((v) => ({ clave: v.clave, texto: v.texto, href: `/tesoreria?ver=${v.clave}` })),
+];
+
+export type EstadoOperacion = 'por_aprobar' | 'por_revisar' | 'confirmado' | 'rechazado' | 'anulado';
+export const ESTADO_OPERACION: Record<EstadoOperacion, string> = {
+  por_aprobar: 'Por aprobar', por_revisar: 'Por revisar', confirmado: 'Confirmado', rechazado: 'Devuelto', anulado: 'Anulado',
+};
+export const ORIGEN_OPERACION: Record<string, string> = {
+  manual: 'Manual', cobranzas: 'Cobranzas', acopio: 'Acopio', estiba: 'Estiba', fletes: 'Fletes', cxp: 'Cuentas por pagar',
+};
+
+export interface FilaLibro {
+  movimiento_id: string; operacion_id: string; numero: string; tipo: 'movimiento' | 'transferencia' | 'reversa';
+  origen: string; estado: EstadoOperacion; fecha: string; fecha_valor: string | null; fecha_esperada: string | null;
+  direccion: 'entra' | 'sale'; monto: number; moneda: Moneda; concepto_codigo: string; concepto_nombre: string;
+  centro_codigo: string | null; tercero: string | null; referencia: string | null; nota: string | null; contraparte: string | null;
+  tc: number | null; anulado: boolean; cuenta: boolean; reversa_de_numero: string | null; reversa_numero: string | null;
+  motivo: string | null; registrado_por: string | null; comprobante: boolean; saldo_anterior: number;
+}
+
+export type FiltroLibro = 'todos' | 'revisar' | 'confirmar' | 'anulados';
+export const FILTROS_LIBRO: { clave: FiltroLibro; texto: string }[] = [
+  { clave: 'todos', texto: 'Todos' },
+  { clave: 'revisar', texto: 'Por revisar' },
+  { clave: 'confirmar', texto: 'Por confirmar' },
+  { clave: 'anulados', texto: 'Anulados' },
+];
+export const filtroLibroValido = (v: string | undefined): FiltroLibro =>
+  FILTROS_LIBRO.some((f) => f.clave === v) ? (v as FiltroLibro) : 'todos';
+
+/** Línea que espera a otra persona (por aprobar o por revisar): se muestra, pero no suma. */
+export const esPendiente = (f: Pick<FilaLibro, 'estado'>) => f.estado === 'por_aprobar' || f.estado === 'por_revisar';
+/** Entrada de una transferencia que todavía no se ve en el banco. */
+export const enTransito = (f: Pick<FilaLibro, 'fecha_valor' | 'anulado' | 'estado'>) =>
+  f.fecha_valor === null && !f.anulado && f.estado !== 'rechazado';
+
+export function filtrarLibro<T extends Pick<FilaLibro, 'estado' | 'tipo' | 'fecha_valor' | 'anulado'>>(filas: T[], filtro: FiltroLibro): T[] {
+  if (filtro === 'revisar') return filas.filter(esPendiente);
+  if (filtro === 'confirmar') return filas.filter((f) => esPendiente(f) || enTransito(f));
+  if (filtro === 'anulados') return filas.filter((f) => f.estado === 'anulado' || f.tipo === 'reversa' || f.estado === 'rechazado');
+  return filas;
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+export interface ResumenLibro {
+  anterior: number; entradas: number; salidas: number; final: number;
+  pendienteEntra: number; pendienteSale: number; transito: number;
+  /** Saldo corrido de cada línea que suma; null en las que no suman. */
+  saldos: (number | null)[];
+}
+
+/** Saldo corrido del período: solo suman las líneas confirmadas con fecha en el banco (cuenta = true). */
+export function resumenLibro(filas: Pick<FilaLibro, 'cuenta' | 'direccion' | 'monto' | 'estado' | 'fecha_valor' | 'anulado'>[], anterior: number): ResumenLibro {
+  let saldo = anterior;
+  let entradas = 0;
+  let salidas = 0;
+  let pendienteEntra = 0;
+  let pendienteSale = 0;
+  let transito = 0;
+  const saldos = filas.map((f) => {
+    const m = Number(f.monto);
+    if (f.cuenta) {
+      if (f.direccion === 'entra') { entradas += m; saldo += m; } else { salidas += m; saldo -= m; }
+      return r2(saldo);
+    }
+    if (esPendiente(f)) {
+      if (f.direccion === 'entra') pendienteEntra += m; else pendienteSale += m;
+    } else if (f.direccion === 'entra' && enTransito(f)) transito += m;
+    return null;
+  });
+  return {
+    anterior: r2(anterior), entradas: r2(entradas), salidas: r2(salidas), final: r2(saldo),
+    pendienteEntra: r2(pendienteEntra), pendienteSale: r2(pendienteSale), transito: r2(transito), saldos,
+  };
+}
+
+/** Monto que llega a la cuenta de destino (misma moneda: igual; cambio: × o ÷ el T/C en Bs por dólar). */
+export function montoRecibido(monto: number | null, de: Moneda, a: Moneda, tc: number | null): number | null {
+  if (monto === null || !(monto > 0)) return null;
+  if (de === a) return r2(monto);
+  if (!tc || !(tc > 0)) return null;
+  return r2(de === 'USD' ? monto * tc : monto / tc);
+}
+
+/** Aviso del T/C escrito frente al de referencia: invertido o más de 3 % lejos. null si está bien. */
+export function avisoTipoCambio(tc: number | null, referencia: number | null): string | null {
+  if (!tc || !(tc > 0)) return null;
+  if (tc < 1) return `El tipo de cambio ${tc} parece invertido: se escribe en Bs por dólar (por ejemplo 12,05).`;
+  if (referencia && Math.abs(tc - referencia) / referencia > 0.03) {
+    return `El tipo de cambio ${tc.toLocaleString('es-BO')} se aleja más de 3 % del de referencia (${referencia.toLocaleString('es-BO')}). Confírmelo antes de guardar.`;
+  }
+  return null;
+}
+
+export interface Limites { una_aprobacion: number; dos_aprobaciones: number; propietario: number }
+export const LIMITES_INICIALES: Limites = { una_aprobacion: 1000, dos_aprobaciones: 20000, propietario: 100000 };
+
+/** Qué control pide una salida de tantos Bs equivalentes (mismo cálculo que la base). */
+export function controlSalida(equivalenteBs: number, l: Limites = LIMITES_INICIALES): { aprobaciones: 0 | 1 | 2; propietario: boolean; texto: string } {
+  const miles = (n: number) => n.toLocaleString('es-BO', { maximumFractionDigits: 0 });
+  if (equivalenteBs >= l.propietario) return { aprobaciones: 2, propietario: true, texto: `Desde Bs ${miles(l.propietario)}: dos aprobaciones, una del propietario.` };
+  if (equivalenteBs >= l.dos_aprobaciones) return { aprobaciones: 2, propietario: false, texto: `Desde Bs ${miles(l.dos_aprobaciones)}: la aprueban dos personas distintas.` };
+  if (equivalenteBs >= l.una_aprobacion) return { aprobaciones: 1, propietario: false, texto: `Desde Bs ${miles(l.una_aprobacion)}: la aprueba administración o gerencia.` };
+  return { aprobaciones: 0, propietario: false, texto: 'Queda «Por revisar» hasta que otra persona lo compare con el comprobante.' };
+}
+
+/** «Falta 1 aprobación», «1 de 2 aprobaciones · falta el propietario». */
+export function textoAprobaciones(hay: number, requeridas: number, propietario: boolean, hayPropietario = false): string {
+  if (requeridas <= 0) return 'Revisar';
+  if (hay >= requeridas) return 'Aprobado';
+  if (requeridas === 1) return 'Aprobar';
+  const base = hay === 0 ? 'Aprobar (2 personas)' : '2.ª aprobación';
+  return propietario && !hayPropietario && hay === 1 ? `${base} · propietario` : base;
+}
+
+/** Primer día del mes de una fecha AAAA-MM-DD. */
+export const inicioMes = (iso: string) => `${iso.slice(0, 7)}-01`;
