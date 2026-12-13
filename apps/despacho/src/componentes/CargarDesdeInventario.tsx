@@ -4,6 +4,8 @@ import Link from 'next/link';
 import FormularioAccion from './FormularioAccion';
 import { Req } from './Obligatorio';
 import type { Resultado } from '@/app/(panel)/misiones/acciones';
+import { repartir, saldoEnUnidad as saldoUnidad } from '@/lib/repartoLotes';
+import { leerKg } from '@/lib/pesos';
 
 export interface LoteDisponible {
   id: string; producto_id: string; producto_nombre: string; codigo: string; fecha_produccion: string; vence: string | null;
@@ -16,50 +18,216 @@ const unidad = (p: string, n?: number | null) => (p === 'granel' ? 'kg' : p === 
 const saldo = (l: LoteDisponible) => l.presentacion === 'granel'
   ? `${Number(l.saldo_kg).toLocaleString('es-BO')} kg`
   : `${(l.saldo_unidades ?? 0).toLocaleString('es-BO')} ${unidad(l.presentacion, l.saldo_unidades)}`;
+const toneladas = (kg: number) => `${(kg / 1000).toLocaleString('es-BO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} t`;
+/** Cuántos lotes se ven antes de «Ver los restantes». */
+const VISIBLES = 5;
 
-/** B3: elegir el lote del inventario (primero el que vence antes) y la cantidad; el saldo baja solo. */
+interface GrupoProducto { id: string; nombre: string; lotes: LoteDisponible[]; kg: number }
+
+/** Lotes agrupados por producto, en el orden en que llegan (FEFO, liberados primero). */
+function agrupar(lotes: LoteDisponible[]): GrupoProducto[] {
+  const grupos = new Map<string, GrupoProducto>();
+  for (const l of lotes) {
+    const g = grupos.get(l.producto_id) ?? { id: l.producto_id, nombre: l.producto_nombre || 'Sin producto', lotes: [], kg: 0 };
+    g.lotes.push(l);
+    g.kg += Number(l.saldo_kg) || 0;
+    grupos.set(l.producto_id, g);
+  }
+  return [...grupos.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+/** El lote que conviene cargar: el primero liberado y sin vencer (la lista ya viene en orden FEFO). */
+const sugeridoDe = (lotes: LoteDisponible[], hoy: string) =>
+  lotes.find((l) => l.estado === 'liberado' && !(l.vence && l.vence < hoy)) ?? lotes[0];
+
+/**
+ * B3: cargar del inventario. Primero se elige el producto (marcado el del pedido). Por defecto se escribe
+ * cuánto sube y se reparte solo entre los lotes liberados, primero el que vence antes; «Elegir el lote a mano»
+ * carga un solo lote. El saldo baja solo.
+ */
 export default function CargarDesdeInventario({
-  lotes, hoy, bloqueo, cargar,
+  lotes, delPedido, hoy, bloqueo, cargar,
 }: {
   lotes: LoteDisponible[];
+  /** Producto de la misión y sus variantes; vacío si la misión no tiene producto. */
+  delPedido: string[];
   hoy: string;
   bloqueo: boolean;
   cargar: (previo: Resultado | null, f: FormData) => Promise<Resultado>;
 }) {
-  const sugerido = lotes.find((l) => l.estado === 'liberado' && !(l.vence && l.vence < hoy)) ?? lotes[0];
-  const [id, setId] = useState(sugerido?.id ?? '');
-  const l = lotes.find((x) => x.id === id);
+  const grupos = agrupar(lotes);
+  const sinPedido = delPedido.length === 0;
+  const principales = sinPedido ? grupos : grupos.filter((g) => delPedido.includes(g.id));
+  const otros = sinPedido ? [] : grupos.filter((g) => !delPedido.includes(g.id));
+  // Producto marcado de entrada: el del pedido cuyo lote sugerido vence antes (la lista ya viene ordenada).
+  const inicial = principales.length > 0
+    ? (lotes.find((l) => principales.some((g) => g.id === l.producto_id) && l.estado === 'liberado' && !(l.vence && l.vence < hoy))?.producto_id
+      ?? principales[0]!.id)
+    : '';
+  const [productoElegido, setProductoId] = useState(inicial);
+  const [verOtros, setVerOtros] = useState(false);
+  // Si el producto se quedó sin saldo (otro camión cargó lo último), volver al inicial.
+  const productoId = grupos.some((g) => g.id === productoElegido) ? productoElegido : inicial;
+  const grupo = grupos.find((g) => g.id === productoId);
+  const sugerido = grupo ? sugeridoDe(grupo.lotes, hoy) : undefined;
+  const [loteElegido, setId] = useState(sugerido?.id ?? '');
+  const id = grupo?.lotes.some((x) => x.id === loteElegido) ? loteElegido : (sugerido?.id ?? '');
+  const [verTodos, setVerTodos] = useState(false);
+  const [modo, setModo] = useState<'auto' | 'manual'>('auto');
+  const [cantidadTxt, setCantidadTxt] = useState('');
+  // Tras cargar, el inventario cambia (bajan saldos): se limpia la cantidad escrita.
+  const firma = lotes.map((x) => `${x.id}:${x.saldo_kg}`).join('|');
+  const [firmaPrevia, setFirmaPrevia] = useState(firma);
+  if (firma !== firmaPrevia) { setFirmaPrevia(firma); setCantidadTxt(''); }
+
   if (lotes.length === 0) {
     return (
       <p className="nota-estimado">
-        No hay lotes con saldo de este producto en el inventario. <Link href="/lotes/nuevo">Registre el lote</Link> o anótelo a mano más abajo.
+        No hay lotes con saldo en el inventario. <Link href="/lotes/nuevo">Registre el lote</Link> o anótelo a mano más abajo.
       </p>
     );
   }
+
+  const elegirProducto = (g: GrupoProducto) => {
+    setProductoId(g.id);
+    setId(sugeridoDe(g.lotes, hoy)?.id ?? '');
+    setVerTodos(false);
+  };
+  const cantidadNum = leerKg(cantidadTxt);
+  const reparto = grupo ? repartir(grupo.lotes, cantidadNum ?? 0, hoy) : null;
+  const tomaDe = new Map((reparto?.lineas ?? []).map((x) => [x.id, x.cantidad]));
+  const unidadAuto = reparto?.presentacion ? unidad(reparto.presentacion, 2) : 'sacos';
+  const auto = modo === 'auto';
+  const l = grupo?.lotes.find((x) => x.id === id);
   const vencido = Boolean(l?.vence && l.vence < hoy);
   const problema = l && (l.estado !== 'liberado' || vencido);
+  const fueraPedido = Boolean(grupo && !sinPedido && !delPedido.includes(grupo.id));
+  const listaLotes = grupo ? (verTodos ? grupo.lotes : grupo.lotes.slice(0, VISIBLES)) : [];
+  // Si el lote elegido (o uno del reparto) quedó fuera de los visibles, mostrarlo igual.
+  for (const x of grupo?.lotes ?? []) {
+    if (!listaLotes.includes(x) && ((!auto && x.id === l?.id) || (auto && tomaDe.has(x.id)))) listaLotes.push(x);
+  }
+  const restantes = grupo ? grupo.lotes.length - listaLotes.length : 0;
+
+  const mosaico = (g: GrupoProducto) => (
+    <label key={g.id} className={g.id === productoId ? 'elegido' : undefined}>
+      <input type="radio" name="producto_inventario" value={g.id} checked={g.id === productoId} onChange={() => elegirProducto(g)} />
+      <strong>{g.nombre}</strong>
+      <span>{g.lotes.length === 1 ? '1 lote' : `${g.lotes.length} lotes`} · {toneladas(g.kg)}</span>
+      {g.id === inicial && principales.length > 1 && <em>Vence antes</em>}
+    </label>
+  );
+
   return (
     <FormularioAccion accion={cargar} boton="Cargar al camión" clase="form-carga-inventario">
-      <label><span className="etiqueta-campo">Lote <Req /></span>
-        <select name="lote_producido_id" required value={id} onChange={(e) => setId(e.target.value)}>
-          {lotes.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.codigo} · {ESTADO[x.estado] ?? x.estado} · vence {fecha(x.vence)} · {saldo(x)}{x.id === sugerido?.id ? ' (sugerido)' : ''}
-            </option>
-          ))}
-        </select>
-        <span className="ayuda-campo">Primero los liberados que vencen antes.{l?.nave ? ` Está en ${l.nave}.` : ''}</span>
-      </label>
-      {problema && (
-        <p className={bloqueo ? 'mensaje-error' : 'aviso-fuera'} role="alert">
-          El lote {l.codigo} está {[l.estado !== 'liberado' ? (ESTADO[l.estado] ?? l.estado).toLowerCase() : null, vencido ? 'vencido' : null].filter(Boolean).join(' y ')}.
-          {bloqueo ? ' El bloqueo está activo: no se puede cargar.' : ' Se puede cargar, pero quedará una alerta en la misión.'}
-        </p>
+      <fieldset className="carga-inv-paso">
+        <legend>
+          <span>A · Producto <Req /></span>
+          {!sinPedido && principales.length > 0 && (
+            <small>Del pedido{principales.length > 1 ? ' (todas sus clases)' : ''}</small>
+          )}
+        </legend>
+        {principales.length > 0 ? (
+          <div className="carga-inv-productos">{principales.map(mosaico)}</div>
+        ) : (
+          <p className="nota-estimado">No hay lotes con saldo del producto del pedido. <Link href="/lotes/nuevo">Registre el lote</Link> o elija otro producto.</p>
+        )}
+        {otros.length > 0 && (
+          verOtros || fueraPedido || principales.length === 0 ? (
+            <>
+              <p className="carga-inv-subtitulo">Otro producto (fuera del pedido)</p>
+              <div className="carga-inv-productos">{otros.map(mosaico)}</div>
+            </>
+          ) : (
+            <button type="button" className="boton-enlace" onClick={() => setVerOtros(true)}>
+              + Otro producto (fuera del pedido): {otros.map((g) => g.nombre).join(', ')}
+            </button>
+          )
+        )}
+        {fueraPedido && (
+          <p className="aviso-fuera" role="alert">{grupo!.nombre} no es el producto del pedido. Revise antes de cargar.</p>
+        )}
+      </fieldset>
+      {grupo && auto && (
+        <>
+          <input type="hidden" name="modo" value="auto" />
+          <label className="carga-inv-cantidad"><span className="etiqueta-campo">B · Cantidad que sube ({unidadAuto}) <Req /></span>
+            <input name="cantidad" inputMode="decimal" required autoComplete="off" value={cantidadTxt}
+              onChange={(e) => setCantidadTxt(e.target.value)} placeholder={reparto?.presentacion === 'granel' ? 'Ej. 12.500' : 'Ej. 580'} />
+            <span className="ayuda-campo">
+              Se descuenta solo de los lotes liberados, primero el que vence antes. Disponible: {(reparto?.disponible ?? 0).toLocaleString('es-BO')} {unidadAuto}.
+            </span>
+          </label>
+          {reparto && reparto.falta > 0 && (
+            <p className="aviso-fuera" role="alert">
+              Faltan {reparto.falta.toLocaleString('es-BO')} {unidadAuto}: solo hay {reparto.disponible.toLocaleString('es-BO')} liberados de {grupo.nombre}. Baje la cantidad o elija el lote a mano.
+            </p>
+          )}
+          {reparto && reparto.disponible === 0 && (
+            <p className="aviso-fuera" role="alert">No hay lotes liberados y sin vencer de {grupo.nombre}. Elija el lote a mano.</p>
+          )}
+        </>
       )}
-      <label><span className="etiqueta-campo">Cantidad que sube ({l ? unidad(l.presentacion, 2) : 'sacos'}) <Req /></span>
-        <input name="cantidad" inputMode="decimal" required autoComplete="off" placeholder={l?.presentacion === 'granel' ? 'Ej. 12.500' : 'Ej. 580'} />
-        {l && <span className="ayuda-campo">Saldo del lote: {saldo(l)}.</span>}
-      </label>
+
+      {grupo && (
+        <fieldset className="carga-inv-paso">
+          <legend>
+            <span>{auto ? `C · Se descuenta de estos lotes` : <>B · Lote de {grupo.nombre} <Req /></>}</span>
+            <button type="button" className="boton-enlace" onClick={() => setModo(auto ? 'manual' : 'auto')}>
+              {auto ? 'Elegir el lote a mano' : 'Repartir solo entre los lotes'}
+            </button>
+          </legend>
+          <div className={`carga-inv-lotes${auto ? ' reparto' : ''}`}>
+            {listaLotes.map((x) => {
+              const venc = Boolean(x.vence && x.vence < hoy);
+              const toma = tomaDe.get(x.id);
+              const dato = (
+                <>
+                  <span className="carga-inv-lote-dato">
+                    <strong>{x.codigo}{!auto && x.id === sugerido?.id && <span className="etiqueta carga-inv-sugerido">Sugerido</span>}</strong>
+                    <small>Producción {fecha(x.fecha_produccion)} · vence {fecha(x.vence)}{x.nave ? ` · ${x.nave}` : ''}</small>
+                  </span>
+                  <span className={`etiqueta carga-inv-estado${x.estado === 'liberado' && !venc ? ' ok' : ''}`}>
+                    {venc ? 'Vencido' : (ESTADO[x.estado] ?? x.estado)}
+                  </span>
+                  <span className="carga-inv-saldo">
+                    {auto && toma != null
+                      ? <>−{toma.toLocaleString('es-BO')}<small>queda {Math.max(0, saldoUnidad(x) - toma).toLocaleString('es-BO')}</small></>
+                      : saldo(x)}
+                  </span>
+                </>
+              );
+              return auto ? (
+                <div key={x.id} className={toma != null ? 'elegido' : undefined}>{dato}</div>
+              ) : (
+                <label key={x.id} className={x.id === id ? 'elegido' : undefined}>
+                  <input type="radio" name="lote_producido_id" value={x.id} required checked={x.id === id} onChange={() => setId(x.id)} />
+                  {dato}
+                </label>
+              );
+            })}
+          </div>
+          {restantes > 0 && (
+            <button type="button" className="boton-enlace" onClick={() => setVerTodos(true)}>
+              Ver {restantes === 1 ? 'el lote restante' : `los ${restantes} lotes restantes`} de {grupo.nombre}
+            </button>
+          )}
+          {!auto && problema && (
+            <p className={bloqueo ? 'mensaje-error' : 'aviso-fuera'} role="alert">
+              El lote {l.codigo} está {[l.estado !== 'liberado' ? (ESTADO[l.estado] ?? l.estado).toLowerCase() : null, vencido ? 'vencido' : null].filter(Boolean).join(' y ')}.
+              {bloqueo ? ' El bloqueo está activo: no se puede cargar.' : ' Se puede cargar, pero quedará una alerta en la misión.'}
+            </p>
+          )}
+        </fieldset>
+      )}
+
+      {grupo && !auto && (
+        <label className="carga-inv-cantidad"><span className="etiqueta-campo">C · Cantidad que sube ({l ? unidad(l.presentacion, 2) : 'sacos'}) <Req /></span>
+          <input type="hidden" name="modo" value="manual" />
+          <input name="cantidad" inputMode="decimal" required autoComplete="off" placeholder={l?.presentacion === 'granel' ? 'Ej. 12.500' : 'Ej. 580'} />
+          {l && <span className="ayuda-campo">Saldo del lote {l.codigo}: {saldo(l)}.{l.nave ? ` Está en ${l.nave}.` : ''}</span>}
+        </label>
+      )}
     </FormularioAccion>
   );
 }
