@@ -10499,6 +10499,18 @@ a.tb-dia:hover { background: #f8faf8; }
   .vacio-cuentas { padding: 28px 18px; }
 }
 
+/* Cobranzas K1 · aviso de pedidos sin cuotas en ámbar y tarjeta «Por facturar». */
+.cob-sin-cuotas { border: 1px solid #e2a900; border-left-width: 5px; background: #fffaf0; }
+.cob-sin-cuotas h2 { color: var(--aviso-texto); font-size: 18px; }
+.cob-sin-cuotas li { background: #fff; }
+.cob-por-facturar h3 { margin: 0 0 6px; }
+.cob-por-facturar > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; color: #5f6b66; font-variant-numeric: tabular-nums; }
+.cob-armar fieldset { border: 1px solid #dfe5e2; border-radius: 10px; padding: 14px 16px; margin: 0 0 14px; display: flex; flex-direction: column; gap: 10px; }
+.cob-armar legend { font-weight: 700; padding: 0 6px; }
+.cob-armar .cob-opcion, .cob-armar .cob-check { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; }
+.cob-armar .cob-opcion span { display: flex; flex-direction: column; gap: 2px; }
+.cob-armar .span-2 { grid-column: span 2; }
+@media (max-width: 720px) { .cob-armar .span-2 { grid-column: auto; } }
 /* ---------- ERP · E1 · Tesorería (diseño Subframe «ERP - Tesorería»: empresas, cuentas y cajas, terceros) ---------- */
 .pagina-tesoreria { display: flex; flex-direction: column; gap: 16px; }
 .teso-antetitulo { margin: 0 0 2px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--verde-oscuro); }
@@ -10580,4 +10592,40 @@ a.tb-dia:hover { background: #f8faf8; }
   .teso-duplicado { flex-direction: column; align-items: stretch; }
   .teso-buscar { margin-left: 0; width: 100%; }
   .teso-buscar input { width: 100%; }
+}
+
+/* ERP · E2a · Libro de tesorería (diseño «Tesorería - E2 …» aprobado 2026-12-13) */
+.teso-conteo-aviso { background: var(--ambar-suave); color: var(--aviso-texto); }
+.teso-cifras-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.teso-verde { color: var(--verde-oscuro); }
+.teso-libro-filtro label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.teso-libro-filtro select, .teso-libro-filtro input { min-height: 44px; padding: 0 10px; border: 1px solid var(--borde-control); border-radius: 8px; font: inherit; font-weight: 400; background: #fff; }
+.teso-excel { margin-left: auto; }
+.teso-tabla tr.teso-tachada td:nth-child(5), .teso-tabla tr.teso-tachada td:nth-child(6) { text-decoration: line-through; }
+.teso-tabla tr.teso-demorada td { background: var(--rojo-suave); }
+.teso-libro .teso-acciones { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.teso-registrar { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+.teso-panel { display: flex; flex-direction: column; gap: 14px; }
+.teso-panel h2 { margin: 0; }
+.teso-panel-enfoque { border: 2px solid var(--aviso-texto); }
+.teso-form-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; align-items: start; }
+.teso-ancho { grid-column: 1 / -1; }
+.teso-campo { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
+.teso-alternar { align-self: flex-start; }
+.teso-alternar button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--gris); cursor: pointer; }
+.teso-alternar button.activo { background: var(--verde); color: #fff; }
+.teso-aviso-verde { background: var(--verde-suave); border-color: var(--verde); }
+.teso-pie { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; border-top: 1px solid var(--borde); }
+.teso-pie .boton { flex: none; white-space: nowrap; }
+.teso-check { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 8px; font-weight: 600; min-height: 44px; margin-right: 16px; }
+.teso-botones-fila { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.teso-botones-fila form { margin: 0; }
+.teso-llego input { min-height: 44px; padding: 0 8px; border: 1px solid var(--borde-control); border-radius: 8px; font: inherit; }
+.teso-chip-oro { background: var(--ambar-suave); color: var(--aviso-texto); }
+.teso-chip-rojo { background: var(--rojo-suave); color: var(--rojo); }
+.teso-chip-rojo-fuerte { background: var(--rojo); color: #fff; }
+@media (max-width: 1000px) {
+  .teso-registrar, .teso-form-2, .teso-cifras-4 { grid-template-columns: 1fr; }
+  .teso-pie { flex-direction: column; align-items: stretch; }
+  .teso-excel { margin-left: 0; }
 }

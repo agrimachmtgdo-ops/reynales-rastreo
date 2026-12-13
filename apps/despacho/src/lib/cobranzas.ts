@@ -53,6 +53,15 @@ export const ESTADO_ABONO: Record<EstadoAbono, string> = {
   declarado: 'Por confirmar', confirmado: 'Confirmado en banco', rechazado: 'Rechazado (no está en el banco)', anulado: 'Anulado',
 };
 
+/**
+ * K1 · ¿La cuota ya se le puede cobrar al cliente? Sí si tiene factura, si es un anticipo (se paga antes de cargar),
+ * si viene de antes del sistema o si ya recibió algún pago. Lo demás es «por facturar»: parte de un pedido confirmado
+ * que aún no se facturó; no suma a la deuda ni sale en el estado de cuenta del cliente.
+ */
+export function esExigible(q: Pick<CuotaCxc, 'factura_fecha' | 'termino' | 'origen' | 'pagado'>): boolean {
+  return !!q.factura_fecha || q.termino === 'anticipado' || q.termino === 'anticipo' || q.origen === 'saldo_inicial' || q.pagado > 0;
+}
+
 /** Un abono rechazado o anulado no cuenta en ningún cálculo. */
 export const abonoVigente = (b: Pick<AbonoCxc, 'estado'>) => b.estado === 'declarado' || b.estado === 'confirmado';
 
@@ -254,7 +263,7 @@ export function sugerirAplicacion(
 }
 
 /** Resumen de cartera por cliente (pestaña Cartera). */
-export interface FilaCartera { cliente_id: string; moneda: Moneda; saldo: number; vencido: number; proximo7: number; cuotas: number; masAntigua: number }
+export interface FilaCartera { cliente_id: string; moneda: Moneda; saldo: number; vencido: number; proximo7: number; cuotas: number; masAntigua: number; porFacturar: number }
 
 export function cartera(cuotas: CuotaCxc[], hoy: string): FilaCartera[] {
   const m = new Map<string, FilaCartera>();
@@ -263,7 +272,9 @@ export function cartera(cuotas: CuotaCxc[], hoy: string): FilaCartera[] {
     const saldo = q.saldo_confirmado ?? q.saldo;
     if (saldo <= 0) continue;
     const k = `${q.cliente_id}|${q.moneda}`;
-    const f = m.get(k) ?? { cliente_id: q.cliente_id, moneda: q.moneda, saldo: 0, vencido: 0, proximo7: 0, cuotas: 0, masAntigua: 0 };
+    const f = m.get(k) ?? { cliente_id: q.cliente_id, moneda: q.moneda, saldo: 0, vencido: 0, proximo7: 0, cuotas: 0, masAntigua: 0, porFacturar: 0 };
+    // K1 · lo no facturado se muestra aparte y no suma al saldo exigible.
+    if (!esExigible(q)) { f.porFacturar = redondear(f.porFacturar + saldo); m.set(k, f); continue; }
     f.saldo = redondear(f.saldo + saldo);
     f.cuotas += 1;
     if (q.estado === 'vencida') {
@@ -312,6 +323,8 @@ export interface EstadoCuenta {
   /** Lo que debe según lo confirmado en banco (suma de cuotas con saldo). */
   porCobrar: number; aFavor: number; porConfirmar: number; vencido: number; proximo7: number;
   proximaCuota: CuotaCxc | null;
+  /** K1 · cuotas de pedidos confirmados aún sin facturar (no suman a la deuda ni salen en la tabla). */
+  porFacturar: number; cuotasPorFacturar: CuotaCxc[];
   antiguedad: Resumen['antiguedad'];
 }
 
@@ -342,7 +355,7 @@ export function estadoCuenta(
   const cuotaPorId = new Map(cuotas.map((q) => [q.id, q]));
   const disp = disponibleAbonos(abonos, aplicaciones, cuotas);
   const lista: Omit<FilaEstado, 'saldo'>[] = [];
-  for (const q of cuotas.filter((x) => x.moneda === moneda)) {
+  for (const q of cuotas.filter((x) => x.moneda === moneda && esExigible(x))) {
     const e = estadoCuota(q, hoy);
     const base = q.toneladas && q.precio_t ? `${q.toneladas.toLocaleString('es-BO')} t × ${cifra(q.precio_t)} · ` : '';
     lista.push({
@@ -353,7 +366,7 @@ export function estadoCuenta(
   }
   for (const j of ajustes) {
     const q = cuotaPorId.get(j.cuota_id);
-    if (j.estado !== 'aprobado' || !q || q.moneda !== moneda) continue;
+    if (j.estado !== 'aprobado' || !q || q.moneda !== moneda || !esExigible(q)) continue;
     lista.push({
       id: j.id, fecha: (j.resuelto_en ?? j.propuesto_en).slice(0, 10), tipo: 'ajuste',
       titulo: `${j.tipo === 'credito' ? 'Nota de crédito' : 'Nota de débito'} · ${nombreCuota(q)}`, detalle: j.motivo,
@@ -390,7 +403,9 @@ export function estadoCuenta(
   let saldo = anterior;
   const filas = enPeriodo.map((f) => { saldo = redondear(saldo + f.cargo - f.abono); return { ...f, saldo }; });
 
-  const abiertas = cuotas.filter((q) => q.moneda === moneda && (q.saldo_confirmado ?? q.saldo) > 0);
+  const conSaldo = cuotas.filter((q) => q.moneda === moneda && (q.saldo_confirmado ?? q.saldo) > 0);
+  const abiertas = conSaldo.filter(esExigible);
+  const cuotasPorFacturar = conSaldo.filter((q) => !esExigible(q));
   const ant = { porVencer: 0, d1a30: 0, d31a60: 0, d61a90: 0, mas90: 0 };
   let vencido = 0, proximo7 = 0, porCobrar = 0;
   for (const q of abiertas) {
@@ -413,6 +428,7 @@ export function estadoCuenta(
     final: filas.at(-1)?.saldo ?? anterior,
     porCobrar: redondear(porCobrar), aFavor: redondear(aFavor), porConfirmar: redondear(porConfirmar),
     vencido: redondear(vencido), proximo7: redondear(proximo7),
+    porFacturar: redondear(cuotasPorFacturar.reduce((t, q) => t + (q.saldo_confirmado ?? q.saldo), 0)), cuotasPorFacturar,
     proximaCuota: [...abiertas].filter((q) => q.vence_el).sort((a, b) => a.vence_el!.localeCompare(b.vence_el!))[0] ?? null,
     antiguedad: {
       porVencer: redondear(ant.porVencer), d1a30: redondear(ant.d1a30), d31a60: redondear(ant.d31a60), d61a90: redondear(ant.d61a90), mas90: redondear(ant.mas90),
