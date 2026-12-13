@@ -13,6 +13,7 @@ import type { ResultadoFormulario } from '@/componentes/errorCampo';
 type Resultado = ResultadoFormulario & { pidePin?: boolean; sinSesion?: boolean };
 import { COOKIE_FIRMA_JEFE, leerFirmaVigente } from '@/lib/firmaJefe';
 import { leerEnProceso, leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
+import { leerKg } from '@/lib/pesos';
 
 const texto = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -305,4 +306,69 @@ export async function transferir(turnoId: string, datos: TransferenciaNueva): Pr
   revalidatePath(`/planta/${turnoId}`);
   revalidatePath('/produccion/turnos');
   return { ok: true, mensaje: 'Transferencia registrada.', codigo: (data as { codigo?: string })?.codigo };
+}
+
+// ---------------------------------------------------------------------------
+// Turnos · E1: Cierre del día (línea con consumo y mermas por día)
+// ---------------------------------------------------------------------------
+const rutasCierre = (lineaId: string, fecha: string) => {
+  revalidatePath('/produccion/turnos');
+  revalidatePath('/produccion/turnos/cierre');
+  revalidatePath(`/produccion/turnos/cierre?linea=${lineaId}&fecha=${fecha}`);
+};
+
+/**
+ * JEFE DE DÍA (tableta, producción o administrador): registra las mermas pesadas del día y firma con su PIN.
+ * Campos: silo_id, merma_<motivo_id> (kg, como se escriben en Bolivia), jefe_id, pin, novedades, uid.
+ */
+export async function registrarCierreDia(lineaId: string, fecha: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const silo = texto(f, 'silo_id');
+  if (!silo) return { ok: false, mensaje: 'Elija el silo de soya del que salió la materia prima.', campo: 'silo_id', errorCampo: 'Dato obligatorio.' };
+  const mermas: { motivo_id: string; kg: number }[] = [];
+  for (const [k, v] of f.entries()) {
+    if (!k.startsWith('merma_') || typeof v !== 'string' || v.trim() === '') continue;
+    const kg = leerKg(v);
+    if (kg == null) continue;
+    if (Number.isNaN(kg) || kg < 0) return { ok: false, mensaje: 'Revise los kg de las mermas: escriba solo números (ej. 3.100,4).', campo: k, errorCampo: 'Número no válido.' };
+    if (kg > 0) mermas.push({ motivo_id: k.slice(6), kg: Math.round(kg * 10) / 10 });
+  }
+  const fir = firma(f);
+  if ('ok' in fir) return { ...fir, mensaje: fir.mensaje?.replace('jefe de turno', 'jefe de día') };
+  const uid = texto(f, 'uid');
+  if (!uid) return { ok: false, mensaje: 'Recargue la página e inténtelo de nuevo.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('registrar_cierre_dia', {
+    p_linea: lineaId, p_fecha: fecha, p_silo: silo, p_mermas: mermas, p_jefe: fir.jefe, p_pin: fir.pin,
+    p_novedades: (texto(f, 'novedades') ?? '').slice(0, 500) || null, p_uid: uid,
+  });
+  if (error) return errorBase(error);
+  const r = data as RespuestaPin & { salida_kg?: number };
+  const m = mensajePin(r);
+  if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
+  rutasCierre(lineaId, fecha);
+  return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.` };
+}
+
+/** PRODUCCIÓN O ADMINISTRADOR: aprueba el día (y con él sus turnos). Si lo registró, solo el administrador y con motivo. */
+export async function aprobarCierreDia(cierreId: string, lineaId: string, fecha: string, _?: Resultado | null, f?: FormData): Promise<Resultado> {
+  const motivo = f ? texto(f, 'motivo') : null;
+  if (f?.has('motivo') && (!motivo || motivo.length < 5)) {
+    return { ok: false, mensaje: 'Escriba el motivo de la aprobación: queda con su nombre en el historial.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('aprobar_cierre_dia', { p_cierre: cierreId, p_motivo: motivo ? motivo.slice(0, 300) : null });
+  if (error) return errorBase(error);
+  rutasCierre(lineaId, fecha);
+  return { ok: true, mensaje: 'Día aprobado: sus turnos quedan aprobados.' };
+}
+
+/** Anular el cierre para corregirlo: producción antes de aprobar; el administrador siempre. Devuelve la soya y las mermas. */
+export async function anularCierreDia(cierreId: string, lineaId: string, fecha: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 3) return { ok: false, mensaje: 'Escriba por qué se anula el cierre del día.', campo: 'motivo', errorCampo: 'Al menos 3 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_cierre_dia', { p_cierre: cierreId, p_motivo: motivo.slice(0, 300) });
+  if (error) return errorBase(error);
+  rutasCierre(lineaId, fecha);
+  return { ok: true, mensaje: 'Cierre del día anulado: la soya y las mermas volvieron a sus silos. Ya puede registrarlo de nuevo.' };
 }

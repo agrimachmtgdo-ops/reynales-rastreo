@@ -10,6 +10,7 @@ import { POR_PAGINA, cargarTurnos, leerFiltros, minutosTexto, toneladas, totales
 import { aprobarTurno, terminarCorreccion } from '@/app/planta/acciones';
 import LineasAhora from '@/app/planta/LineasAhora';
 import { estadoSilo, type ConteoSemana } from '@/lib/conteoSilos';
+import { cierraPorDia, cierreAtrasado, pct, type CierreDia, type LineaCierre } from '@/lib/cierreDia';
 
 export const dynamic = 'force-dynamic';
 
@@ -94,6 +95,14 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
     const d = dias.find((g) => g.fecha === x.t.fecha);
     if (d) d.filas.push(x); else dias.push({ fecha: x.t.fecha, filas: [x] });
   }
+  // Turnos · E1: cierres del día de las líneas «por día» que aparecen en esta página.
+  const lineasPorDia = lista.opciones.lineas.filter((l) => l.registro_consumo === 'dia');
+  const { data: cierresData } = lineasPorDia.length && dias.length
+    ? await supabase.from('cierres_dia_planta').select('id, linea_id, fecha, estado, envasado_kg, descarte_kg, his_ext_kg, salida_kg')
+      .in('linea_id', lineasPorDia.map((l) => l.id)).in('fecha', dias.map((d) => d.fecha)).neq('estado', 'anulado')
+    : { data: [] };
+  const cierres = (cierresData ?? []) as Pick<CierreDia, 'id' | 'linea_id' | 'fecha' | 'estado' | 'envasado_kg' | 'descarte_kg' | 'his_ext_kg' | 'salida_kg'>[];
+  const lineaDe = (id: string) => lista.opciones.lineas.find((l) => l.id === id);
 
   return (
     <section className="rp-pagina">
@@ -141,7 +150,17 @@ export default async function PaginaTurnos({ searchParams }: { searchParams: Pro
                   <strong role="cell">{d.fecha === hoy ? 'Hoy · ' : ''}{fechaLarga(d.fecha)}</strong>
                   <span role="cell">{d.filas.length} turno{d.filas.length === 1 ? '' : 's'} · {toneladas(envKg)} envasadas</span>
                 </div>
-                {d.filas.map((x) => <Fila key={x.t.id} x={x} permisos={permisos} tol={tol} />)}
+                {d.filas.map((x) => {
+                  const ln = lineaDe(x.t.linea_id);
+                  const porDia = cierraPorDia(ln, x.t.fecha);
+                  return <Fila key={x.t.id} x={x} permisos={permisos} tol={tol}
+                    cierreDia={porDia ? (cierres.find((c) => c.linea_id === x.t.linea_id && c.fecha === x.t.fecha)?.estado ?? 'falta') : null} />;
+                })}
+                {[...new Set(d.filas.map((x) => x.t.linea_id))].map((lid) => lineaDe(lid)).filter((l): l is LineaCierre => cierraPorDia(l, d.fecha)).map((l) => (
+                  <FilaCierreDia key={`cierre-${l.id}`} linea={l} fecha={d.fecha} permisos={permisos}
+                    cierre={cierres.find((c) => c.linea_id === l.id && c.fecha === d.fecha) ?? null}
+                    abiertos={d.filas.some((x) => x.t.linea_id === l.id && (x.estado === 'abierto' || x.estado === 'vencido'))} />
+                ))}
               </div>
             );
           })}
@@ -209,7 +228,7 @@ function Filtros({ f, opciones, hoy }: { f: FiltrosTurnos; opciones: { lineas: {
 }
 
 /** Una fila de la lista: cifras, diferencia, estado, acción principal y menú ⋮ según el estado. */
-function Fila({ x, permisos, tol }: { x: FilaTurno; permisos: Permisos; tol: string }) {
+function Fila({ x, permisos, tol, cierreDia }: { x: FilaTurno; permisos: Permisos; tol: string; cierreDia: CierreDia['estado'] | 'falta' | null }) {
   const t = x.t;
   const ficha = `/produccion/turnos/${t.id}`;
   const conMotivo = x.estado === 'aprobado' && !!t.motivo_aprobacion;
@@ -242,13 +261,50 @@ function Fila({ x, permisos, tol }: { x: FilaTurno; permisos: Permisos; tol: str
       <span role="cell" data-etiqueta="Paradas" className={`num${x.paradaAlta ? ' oro' : ''}`}>{minutosTexto(x.r.paradaMin)}</span>
       <span role="cell" data-etiqueta="Diferencia">
         {abierto ? <small>Al cerrar</small>
+          : cierreDia ? (cierreDia === 'falta'
+            ? <small title="La salida de soya y las mermas se registran en el Cierre del día">Al cierre del día</small>
+            : <span className="rp-pildora gris" title="Salida y mermas del Cierre del día, repartidas según lo envasado">Repartido</span>)
           : <span className={`rp-pildora ${x.fuera ? 'rojo' : 'gris'}`} title={x.fuera ? `Fuera de la tolerancia de ±${tol} %` : `Dentro de la tolerancia de ±${tol} %`}>{x.sinDatos ? 'Sin datos' : pctSigno(x.diferenciaPct)}</span>}
       </span>
       <span role="cell" data-etiqueta="Estado" className="t3-estado"><span className={`rp-pildora ${estado.clase}`}>{estado.texto}</span>
         {conMotivo && <small>{t.aprobador?.nombre ?? 'Producción'} · <Link href={`${ficha}#aprobacion`} title={t.motivo_aprobacion ?? undefined}>Ver motivo</Link></small>}</span>
       <span role="cell" className="t3-accion">
-        <Principal x={x} permisos={permisos} ficha={ficha} />
+        {cierreDia && x.estado === 'por_aprobar'
+          ? <Link href={`/produccion/turnos/cierre?linea=${t.linea_id}&fecha=${t.fecha}`} className="boton secundario boton-chico" title="Se aprueba con el Cierre del día">Ver día</Link>
+          : <Principal x={x} permisos={permisos} ficha={ficha} />}
         <Menu x={x} permisos={permisos} ficha={ficha} />
+      </span>
+    </div>
+  );
+}
+
+/** Turnos · E1: fila «Cierre del día» al final de cada día de una línea «por día» (diseño «Cierre diario D1 - lista»). */
+function FilaCierreDia({ linea, fecha, cierre, abiertos, permisos }: {
+  linea: LineaCierre; fecha: string; abiertos: boolean; permisos: Permisos;
+  cierre: Pick<CierreDia, 'id' | 'estado' | 'envasado_kg' | 'descarte_kg' | 'his_ext_kg' | 'salida_kg'> | null;
+}) {
+  const href = `/produccion/turnos/cierre?linea=${linea.id}&fecha=${fecha}`;
+  const estado = cierre
+    ? cierre.estado === 'aprobado' ? { texto: 'Aprobado', clase: 'gris' } : { texto: 'Por aprobar', clase: 'oro' }
+    : abiertos ? { texto: 'Esperando turnos', clase: 'gris' }
+      : cierreAtrasado(fecha) ? { texto: 'Falta registrar', clase: 'rojo' } : { texto: 'Falta registrar', clase: 'oro' };
+  const p = (n: number) => (cierre ? pct(n, cierre.salida_kg) : null);
+  return (
+    <div className={`t3-fila cd-fila-dia${cierre?.estado === 'registrado' || (!cierre && !abiertos) ? ' por-aprobar' : ''}`} role="row">
+      <span role="cell" data-etiqueta="Línea y turno"><Link href={href}><strong>{linea.nombre} · Cierre del día</strong></Link>
+        <small>{cierre ? `Salida de soya ${Number(cierre.salida_kg).toLocaleString('es-BO', { maximumFractionDigits: 0 })} kg` : 'Mermas y salida de soya del día'}</small></span>
+      <span role="cell" data-etiqueta="Jefe"><small>Jefe de día</small></span>
+      <span role="cell" data-etiqueta="Presentación · lote"><small>{cierre ? 'Repartido a los turnos según lo envasado' : 'Se registra en la mañana siguiente'}</small></span>
+      <span role="cell" data-etiqueta="Envasado" className="num">{cierre ? <strong>{toneladas(Number(cierre.envasado_kg))}</strong> : '—'}</span>
+      <span role="cell" data-etiqueta="Merma (pérdida)" className="num">{cierre ? <><strong>{kgTexto(Number(cierre.descarte_kg))}</strong><small>{p(Number(cierre.descarte_kg))?.toLocaleString('es-BO')} %</small></> : '—'}</span>
+      <span role="cell" data-etiqueta="HIS-EXT" className="num">{cierre ? <><strong>{kgTexto(Number(cierre.his_ext_kg))}</strong><small>{p(Number(cierre.his_ext_kg))?.toLocaleString('es-BO')} %</small></> : '—'}</span>
+      <span role="cell" data-etiqueta="Paradas" className="num">—</span>
+      <span role="cell" data-etiqueta="Diferencia"><small title="La salida se calcula: el día siempre cuadra. El control real es la medida del silo.">Calculada</small></span>
+      <span role="cell" data-etiqueta="Estado" className="t3-estado"><span className={`rp-pildora ${estado.clase}`}>{estado.texto}</span></span>
+      <span role="cell" className="t3-accion">
+        {!cierre && !abiertos && permisos.operaPlanta ? <Link href={href} className="boton boton-chico">Registrar</Link>
+          : cierre?.estado === 'registrado' && permisos.apruebaTurnos ? <Link href={href} className="boton secundario boton-chico t3-revisar">Revisar</Link>
+            : <Link href={href} className="boton secundario boton-chico">Ver</Link>}
       </span>
     </div>
   );

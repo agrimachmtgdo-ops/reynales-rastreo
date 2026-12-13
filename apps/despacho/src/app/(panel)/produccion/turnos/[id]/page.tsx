@@ -1,3 +1,4 @@
+import { cierraPorDia, type LineaCierre } from '@/lib/cierreDia';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
@@ -67,6 +68,10 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const mermaAlta = merma != null && merma > limites.mermaAlertaPct;
   const conMotivo = t.estado === 'aprobado' && !!t.motivo_aprobacion;
   const propio = registro === true;
+  // Turnos · E1: en una línea con cierre del día, el turno se aprueba con el día.
+  const { data: lineaDia } = await supabase.from('lineas_planta').select('registro_consumo, cierre_dia_desde').eq('id', t.linea_id).maybeSingle();
+  const porDia = cierraPorDia(lineaDia as LineaCierre | null, t.fecha);
+  const hrefDia = `/produccion/turnos/cierre?linea=${t.linea_id}&fecha=${t.fecha}`;
   const pideMotivo = dif.fuera || propio;
   const admite = turnoAdmiteEventos(t);
   // Hasta cuándo la tableta puede corregir un turno cerrado (para confirmar la aprobación).
@@ -98,13 +103,19 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       </div>
       {sp.imprimir === '1' && <AutoImprimir />}
 
-      {t.estado === 'cerrado' && !correccion && permisos.apruebaTurnos && propio && !permisos.reabreTurnos && (
+      {t.estado === 'cerrado' && !correccion && porDia && (
+        <div role="status" className="t3-con-motivo no-imprimir" id="aprobar">
+          <strong>Se aprueba con el Cierre del día</strong>
+          <p>La salida de soya y las mermas de este turno vienen del cierre del día, repartidas según lo envasado. <Link href={hrefDia}>Ir al cierre del día</Link></p>
+        </div>
+      )}
+      {t.estado === 'cerrado' && !correccion && !porDia && permisos.apruebaTurnos && propio && !permisos.reabreTurnos && (
         <div role="status" className="t3-con-motivo no-imprimir" id="aprobar">
           <strong>Usted registró este turno</strong>
           <p>Lo aprueba otra persona de producción o el administrador.</p>
         </div>
       )}
-      {t.estado === 'cerrado' && !correccion && permisos.apruebaTurnos && (!propio || permisos.reabreTurnos) && (
+      {t.estado === 'cerrado' && !correccion && !porDia && permisos.apruebaTurnos && (!propio || permisos.reabreTurnos) && (
         <details className={`agregar panel-nuevo tr-aprobar t3-aprobar${pideMotivo ? ' fuera' : ''} no-imprimir`} id="aprobar" open={pideMotivo}>
           <summary><span className="si-cerrado">Aprobar turno</span><span className="si-abierto"><strong>{dif.fuera ? 'Aprobar fuera de la tolerancia' : propio ? 'Aprobar un turno que usted registró' : '¿Aprobar el turno?'}</strong>
             <span>{dif.fuera

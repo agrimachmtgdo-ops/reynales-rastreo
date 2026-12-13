@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { cierraPorDia } from '@/lib/cierreDia';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { esBotonEvento, turnoAdmiteEventos } from '@/lib/turnos';
@@ -20,6 +21,8 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
   const [datos, { data: permisos }] = await Promise.all([cargarTurno(supabase, id), consultarPermisos(supabase)]);
   const { t } = datos;
   if (!turnoAdmiteEventos(t)) redirect(`/planta/${id}`);
+  // Turnos · E1: en una línea con cierre del día, la soya, los aditivos y las mermas van al Cierre del día.
+  if ((tipo === 'soya' || tipo === 'aditivo' || tipo === 'merma') && cierraPorDia(t.linea_producto, t.fecha)) redirect(`/planta/${id}`);
 
   const consumo = tipo === 'soya' || tipo === 'aditivo';
   let silos: SiloConsumo[] = [];

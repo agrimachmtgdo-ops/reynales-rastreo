@@ -1,0 +1,44 @@
+/**
+ * Turnos · E1: Cierre del día (diseño Subframe «Cierre diario D1»). En una línea con registro «por día»
+ * (Soya para leche) los turnos registran lo envasado; el jefe de día registra las mermas del día y la salida
+ * de soya se calcula sola (envasado + descarte + HIS-EXT) y se reparte a los turnos según lo envasado.
+ */
+export type RegistroConsumo = 'turno' | 'dia';
+
+export interface LineaCierre { id: string; nombre: string; registro_consumo?: RegistroConsumo | null; cierre_dia_desde?: string | null }
+
+export interface MermaCierre { motivo_id: string; motivo: string; destino: string; kg: number }
+export interface TurnoCierre { turno_id: string; nombre: string | null; envasado_kg: number; parte_pct: number }
+export interface LoteCierre { lote_id: string; codigo: string; kg: number }
+
+export interface CierreDia {
+  id: string; linea_id: string; fecha: string; estado: 'registrado' | 'aprobado' | 'anulado';
+  silo_id: string; jefe_id: string; envasado_kg: number; descarte_kg: number; his_ext_kg: number; reproceso_kg: number;
+  salida_kg: number; mermas: MermaCierre[]; turnos: TurnoCierre[]; lotes: LoteCierre[]; novedades: string | null;
+  registrado_por: string | null; registrado_en: string; aprobado_en: string | null; motivo_aprobacion: string | null;
+  anulado_en: string | null; motivo_anulacion: string | null;
+  silo?: { codigo: string } | null; jefe?: { nombre: string } | null;
+  registrador?: { nombre: string } | null; aprobador?: { nombre: string } | null;
+}
+
+export const SELECT_CIERRE = 'id, linea_id, fecha, estado, silo_id, jefe_id, envasado_kg, descarte_kg, his_ext_kg, reproceso_kg, salida_kg, mermas, turnos, lotes, novedades, registrado_por, registrado_en, aprobado_en, motivo_aprobacion, anulado_en, motivo_anulacion, silo:silos(codigo), jefe:jefes_turno(nombre), registrador:usuarios!cierres_dia_planta_registrado_por_fkey(nombre), aprobador:usuarios!cierres_dia_planta_aprobado_por_fkey(nombre)';
+
+/** ¿Esa fecha de esa línea se cierra por día? (misma regla que linea_cierre_dia en la base). */
+export function cierraPorDia(l: Pick<LineaCierre, 'registro_consumo' | 'cierre_dia_desde'> | null | undefined, fecha: string): boolean {
+  return !!l && l.registro_consumo === 'dia' && !!l.cierre_dia_desde && fecha >= l.cierre_dia_desde;
+}
+
+/** Hasta cuándo se espera el cierre: las 12:00 del día siguiente (hora de La Paz). */
+export function cierreAtrasado(fecha: string, ahora = new Date()): boolean {
+  const limite = Date.parse(`${fecha}T12:00:00-04:00`) + 24 * 3_600_000;
+  return ahora.getTime() > limite;
+}
+
+export const pct = (parte: number, total: number) => (total > 0 ? Math.round((parte * 1000) / total) / 10 : null);
+
+/** Grupo de un motivo de merma en el cierre (como en M1–M3): descarte = pérdida; his_ext/partido = aprovechado. */
+export function grupoMerma(destino: string | null | undefined): 'descarte' | 'his_ext' | 'reproceso' {
+  if (destino === 'reproceso') return 'reproceso';
+  if (destino === 'his_ext' || destino === 'partido' || destino === 'harina') return 'his_ext';
+  return 'descarte';
+}
