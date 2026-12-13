@@ -7,7 +7,7 @@ import {
   cantidadLote, compararLotesBalanza, formatoKg, nombrePresentacion, PRESENTACIONES, presentacionSugerida, salioSinLotes,
   type LoteCamion,
 } from '@/lib/lotes';
-import { cargarLoteInventario, guardarLote, quitarLote, registrarBalanza } from '@/app/(panel)/misiones/acciones';
+import { cargarInventario, guardarLote, quitarLote, registrarBalanza } from '@/app/(panel)/misiones/acciones';
 import CargarDesdeInventario, { type LoteDisponible } from './CargarDesdeInventario';
 
 interface CamionCarga {
@@ -114,7 +114,7 @@ export default function CargaCamion({
         <details className="agregar agregar-carga no-imprimir" open={lotes.length === 0 && camion.etapa === 'programado'}>
           <summary>Cargar lote del inventario</summary>
           <CargarDesdeInventario lotes={inventario.lotes} delPedido={inventario.delPedido ?? []} bloqueo={inventario.bloqueo} hoy={inventario.hoy}
-            cargar={cargarLoteInventario.bind(null, camion.id, misionId)} />
+            cargar={cargarInventario.bind(null, camion.id, misionId)} />
         </details>
       )}
       {puedeEditar && camion.etapa !== 'cancelado' && (
