@@ -356,9 +356,9 @@ Cada base enciende solo lo que usa. Para ver cómo quedaron, en **SQL Editor**:
 select modulo, nombre, activo from public.configuracion_modulos order by orden;
 ```
 
-Después de `preparar.sql`, una planta queda con **despacho, planta, acopio, comercial y alarmas encendidos**, e
-**inteligencia de mercado y WhatsApp apagados** (así no se lee la SUNAT ni se gasta en IA dos veces). Para cambiar
-uno (por ejemplo, prender WhatsApp más adelante):
+Después de `preparar.sql`, una planta queda con **despacho, planta, comercial y alarmas encendidos**, e
+**inteligencia de mercado, WhatsApp y acopio apagados** (así no se lee la SUNAT ni se gasta en IA dos veces). Para
+cambiar uno (por ejemplo, prender WhatsApp más adelante):
 
 ```sql
 select public.cambiar_modulo('whatsapp', true);    -- false para apagarlo
@@ -366,6 +366,64 @@ select public.cambiar_modulo('whatsapp', true);    -- false para apagarlo
 
 Un módulo apagado no tiene tareas programadas ni aparece en el menú. Los módulos son: `despacho`, `planta`,
 `acopio`, `comercial`, `whatsapp`, `inteligencia_mercado` y `alarmas`.
+
+**Acopio de maní (Fase 1).** Viene apagado en toda base desde la migración `20271201000100_acopio_productores_boleta.sql`
+(en Yacuiba no cambia nada). En una planta que acopia maní (Monteagudo), el administrador lo prende con
+`select public.cambiar_modulo('acopio', true);` y después, en el panel, **Planta → Acopio de maní → Configuración**
+elige el tipo de proveedor de los productores (por ejemplo «Productor de maní», creado en Catálogos → Planta →
+Proveedores), el producto que se acopia (por ejemplo «Maní descascarado», materia prima en Catálogos → Productos), el
+peso de un saco vacío y el número con el que sigue el talonario. Los productores se cargan con una planilla CSV en
+**Acopio de maní → Productores** (vista previa y confirmación; no se duplica un CI o NIT ya registrado y, si es de un
+proveedor de otro tipo, solo se le agrega el tipo de los productores). Las boletas usan el peso de un saco vacío de la
+configuración; solo el administrador o gerencia escriben otro en una boleta, que queda marcada «distinto de la
+configuración». El acopio lo ven administrador, gerencia, almacén y producción. El panel solo lo muestra si la fila
+`acopio` de `configuracion_modulos` está prendida: publicar el panel antes de aplicar la migración no lo muestra.
+
+**Calidad y microlotes del acopio (Fase 1 · B).** Llegan con la migración `20271202000100_acopio_calidad_microlote.sql`
+(también inerte con el módulo apagado). En **Acopio de maní → Configuración** el administrador carga los **destinos** con
+su **límite de aflatoxina en ppb** (total y, si el mercado lo pide, también de **B1**) y lo que corresponde fuera de
+límite (retener, rechazar, otro destino u otro precio): no hay límites por omisión. Ahí mismo elige si el **análisis de
+aflatoxina es obligatorio** (por omisión sí: cada microlote nace «pendiente de laboratorio», con destino y ubicación, y
+no se libera sin resultado) y la **tolerancia de la suma de calibres** (por omisión 0: exactamente 100 %). Cada cambio
+pide **motivo** y queda en la historia (dejar la aflatoxina sin obligación, solo el administrador); sin obligación, los
+microlotes nacen liberados y marcados «Sin análisis de aflatoxina», salvo que la calidad de la boleta pase el **máximo
+para aceptar** de algún rubro: entonces esperan laboratorio igual. Los rubros de la muestra y los calibres son los del
+producto en Catálogos → Planta → Materias primas (Paso 11). La muestra se registra en la tableta desde la boleta
+(«Registrar la calidad»); la boleta se divide en microlotes con código `ML-<boleta>-<n>`, calibre, destino y ubicación.
+El resultado de aflatoxina lo registran almacén, producción o el administrador **contra el límite del destino del
+microlote** (el destino lo cambian solo gerencia o el administrador, con motivo); cada resultado queda guardado y manda
+el **peor** de la muestra. Un retenido lo decide gerencia o el administrador, con motivo: liberar (si la acción del
+destino es «rechazar» u «otro destino», no se libera; con «retener» u «otro precio», solo el administrador), cambiar de
+destino, tomar otra muestra o rechazar. Un microlote retenido, rechazado o con resultados no se anula. Para volver atrás:
+`supabase/revertir/20271202000100_acopio_calidad_microlote.sql` (se niega si ya hay análisis, microlotes o resultados, y
+avisa cuántos destinos quita).
+
+**Lista para prender el acopio en una planta (Fase 1 · A a E).** La guía de uso del día a día y la tabla de quién ve
+y hace qué están en [ACOPIO.md](ACOPIO.md). Para dejarlo andando en una base nueva:
+
+1. **Migraciones**, en orden: `20271201000100_acopio_productores_boleta.sql` (A · productores y boleta),
+   `20271202000100_acopio_calidad_microlote.sql` (B · calidad, microlotes y aflatoxina),
+   `20271203000100_acopio_precios_liquidacion.sql` (C · precios y liquidación),
+   `20271204000100_acopio_cuentas_productores.sql` (D · cuentas y pagos a productores) y
+   `20271205000100_acopio_reportes_roles.sql` (E · reportes, tablero y permisos; solo lecturas). Todas quedan inertes
+   con el módulo apagado.
+2. **Prender el módulo** (solo en la planta que acopia): `select public.cambiar_modulo('acopio', true);`.
+3. **Personas y perfiles** (Personal): no hay un perfil «acopio»; se usan los de hoy. Recepción y calidad → **almacén**
+   (o producción); liquidación → **producción**; aprobación de liquidaciones, retenidos, precios y anulaciones →
+   **gerencia**; pagos a productores → **tesorería**; configuración → **administrador**.
+4. **Catálogos** (Paso 11): el producto que se acopia como materia prima, con sus **rubros de la muestra** y sus
+   **calibres**; el tipo de proveedor de los productores (Catálogos → Planta → Proveedores).
+5. **Acopio de maní → Configuración** (administrador): tipo de proveedor, producto, peso de un saco vacío, número de la
+   siguiente boleta, **destinos con su límite de aflatoxina** y si el análisis de aflatoxina es obligatorio.
+6. **Acopio de maní → Precios y reglas** (gerencia o administrador): precio de compra por calibre con su vigencia, los
+   **descuentos por calidad**, los límites de calibre y la moneda de las liquidaciones.
+7. **Acopio de maní → Pagos a productores** (gerencia o administrador): el **plazo de pago** en días desde la aprobación
+   (vacío = sin vencimiento; sin plazo, los saldos salen «Sin plazo» en el reporte de antigüedad).
+8. **Productores**: la planilla CSV en **Acopio de maní → Productores** (código, nombre, CI o NIT, comunidad o zona,
+   municipio, teléfono). La comunidad o zona y el municipio son los que agrupan los reportes.
+9. **Revisar**: con una boleta de prueba, **Acopio de maní → Reportes** debe mostrar sus kg y el tablero de la página del
+   acopio, «Acopio de hoy». Para volver atrás solo la Parte E:
+   `supabase/revertir/20271205000100_acopio_reportes_roles.sql` (quita las funciones de lectura; no toca datos).
 
 ## Paso 11. Configurar la recepción: productos, rubros y calibres
 

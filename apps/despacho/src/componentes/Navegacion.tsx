@@ -17,6 +17,7 @@ const ICONOS: Record<NombreIcono, React.ReactNode> = {
   almacen: <><path d="M3 9l9-5 9 5v11H3z" /><path d="M7 20v-7h10v7M7 16h10" /></>,
   lotes: <><path d="M12 3l8 4-8 4-8-4z" /><path d="M4 12l8 4 8-4" /><path d="M4 17l8 4 8-4" /></>,
   recepciones: <><path d="M2 7h11v9H2z" /><path d="M13 10h4l3 3v3h-7" /><circle cx="6" cy="17.5" r="1.8" /><circle cx="16" cy="17.5" r="1.8" /><path d="M7.5 4v5M5.5 7l2 2 2-2" /></>,
+  acopio: <><path d="M8 4h8l-1.5 3c3 1.5 4.5 4.5 4.5 8 0 3-2 5-7 5s-7-2-7-5c0-3.5 1.5-6.5 4.5-8z" /><path d="M9.5 7h5M9 13h6M9 16h6" /></>,
   turnos: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l3 2M9 2h6" /></>,
   produccion: <><path d="M3 20V10l5 3v-3l5 3V6h3l1 4h4v10z" /><path d="M7 17h2M12 17h2M17 17h1" /></>,
   precios: <><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,

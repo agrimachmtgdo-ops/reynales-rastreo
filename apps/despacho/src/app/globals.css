@@ -5247,6 +5247,10 @@ h1 .chip-prioridad { font-size: 13px; }
   .tabla-doc tr, .condiciones-doc > div, .clausulas-contrato > div { break-inside: avoid; }
   /* Proforma y contrato: una sola hoja tamaño carta (las fichas técnicas anexas van en hojas aparte). */
   .pagina-documento.carta { page: carta; }
+  /* Toda la página en la hoja «carta»: si algo queda fuera de la hoja (los botones Pendientes/WhatsApp de la cabecera o la insignia de Netlify), el cambio de
+     página con nombre forzaba una primera hoja en blanco al guardar en PDF. */
+  html:has(.pagina-documento.carta), body:has(.pagina-documento.carta) { page: carta; }
+  #nl-badge-frame, .avisos-cabecera { display: none !important; }
   .hoja-proforma, .hoja-contrato { font-size: 10.5px; line-height: 1.35; gap: 8px; }
   .hoja-proforma { font-size: 11px; gap: 10px; }
   .hoja-proforma .cabeza-documento, .hoja-contrato .cabeza-documento { padding-bottom: 6px; }
@@ -5428,6 +5432,8 @@ h1 .chip-prioridad { font-size: 13px; }
 .rp-cifras strong.verde { color: #00772f; }
 .rp-cifras span { font-size: 13px; color: var(--gris); }
 .rp-cifras span.oro { color: #8a5a00; }
+.rp-cifras strong.rojo { color: #b42318; }
+.rp-cifras strong.ambar { color: #8a5a00; }
 
 .rp-dos { display: flex; align-items: flex-start; gap: 24px; }
 .rp-principal, .rp-columna { display: flex; flex-direction: column; gap: 16px; flex: 1 1 0; min-width: 0; }
@@ -9776,3 +9782,14 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .ac-metas strong, .ac-equipo strong { font-size: 20px; }
 }
 .ac-llamada .ac-form, .ac-accion .ac-form { max-width: 560px; }
+
+/* Fase 1 · A · Boleta de acopio: pesadas con peso y sacos (sin tara por pesada). */
+.md-fila.ac-pesada { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+
+/* Fase 1 · B · Calidad y microlotes del acopio. */
+.ac-rubros { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 16px; }
+.md-fila.ac-microlote { grid-template-columns: minmax(130px, 1fr) minmax(90px, .8fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: center; }
+.md-fila.ac-microlote > span { display: flex; flex-direction: column; min-width: 0; }
+@media (max-width: 720px) {
+  .md-fila.ac-microlote { grid-template-columns: 1fr 1fr; }
+}

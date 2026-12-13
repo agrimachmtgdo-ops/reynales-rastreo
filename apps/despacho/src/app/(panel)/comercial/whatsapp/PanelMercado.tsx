@@ -15,7 +15,7 @@ type Contexto = {
   mercado?: {
     desde: string; hasta: string; semana_leida: string; toneladas: number; importadores: number; toneladas_comparables: number;
     fob_promedio: number | null; fob_minimo: number | null; fob_maximo: number | null;
-    exportadores: Exportador[]; reynales: Exportador | null;
+    exportadores: Exportador[]; propia: Exportador | null;
   };
   precios?: Precio[];
   ruc?: string | null;
@@ -65,7 +65,7 @@ export default async function PanelMercado({ conversacion }: { conversacion: str
   const m = k.mercado!;
   const principal = (k.precios ?? []).find((p) => p.principal) ?? k.precios?.[0];
   const linea = lectura(principal, m.fob_promedio);
-  const reynalesEnTop = m.exportadores.some((e) => e.propia);
+  const propiaEnTop = m.exportadores.some((e) => e.propia);
 
   return (
     <div className="wa-caja wa-mercado">
@@ -92,15 +92,15 @@ export default async function PanelMercado({ conversacion }: { conversacion: str
                 <th scope="row">{e.puesto}. {e.exportador}</th><td>{t(e.toneladas)}</td><td>{pct(e.participacion)}</td><td>{e.fob_t != null ? t(e.fob_t) : '*'}</td>
               </tr>
             ))}
-            {m.reynales && !reynalesEnTop && (
+            {m.propia && !propiaEnTop && (
               <tr className="wa-mercado-propia">
-                <th scope="row">{m.reynales.puesto}. {m.reynales.exportador}</th><td>{t(m.reynales.toneladas)}</td><td>{pct(m.reynales.participacion)}</td><td>{t(m.reynales.fob_t)}</td>
+                <th scope="row">{m.propia.puesto}. {m.propia.exportador}</th><td>{t(m.propia.toneladas)}</td><td>{pct(m.propia.participacion)}</td><td>{t(m.propia.fob_t)}</td>
               </tr>
             )}
           </tbody>
         </table>
       )}
-      {!m.reynales && <p className="wa-ayuda">Reynales no aparece en estos 30 días.</p>}
+      {!m.propia && <p className="wa-ayuda">Nuestra marca no aparece en estos 30 días.</p>}
       <p className="wa-ayuda">* Entregado lejos de la frontera: sin FOB comparable.</p>
 
       {k.comprador ? (
@@ -109,7 +109,7 @@ export default async function PanelMercado({ conversacion }: { conversacion: str
           <p><strong>{nombreEmpresa(k.comprador.importador)}</strong> <span className="wa-ayuda">RUC {k.comprador.ruc} · {k.comprador.origen === 'cliente' ? 'del cliente' : 'del prospecto'}</span></p>
           {k.comprador.toneladas > 0 ? (
             <>
-              <p>{t(k.comprador.toneladas)} t · última compra {ddmm(k.comprador.ultima_compra)} · Reynales {pct(k.comprador.propia_pct ?? 0)}</p>
+              <p>{t(k.comprador.toneladas)} t · última compra {ddmm(k.comprador.ultima_compra)} · nuestra parte {pct(k.comprador.propia_pct ?? 0)}</p>
               <table className="wa-mercado-tabla">
                 <thead><tr><th>Exportador</th><th>t</th><th>FOB</th><th>Última</th></tr></thead>
                 <tbody>

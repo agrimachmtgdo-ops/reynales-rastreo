@@ -130,7 +130,7 @@ begin
     'exportadores', coalesce((select jsonb_agg(jsonb_build_object('puesto', puesto, 'exportador', exportador, 'toneladas', round(t, 1),
                                 'participacion', round(pct, 1), 'fob_t', round(fob_t, 2), 'propia', propia) order by puesto)
                                 from rk where puesto <= 5), '[]'::jsonb),
-    'reynales', (select jsonb_build_object('puesto', puesto, 'exportador', exportador, 'toneladas', round(t, 1),
+    'propia', (select jsonb_build_object('puesto', puesto, 'exportador', exportador, 'toneladas', round(t, 1),
                                            'participacion', round(pct, 1), 'fob_t', round(fob_t, 2))
                    from rk where propia order by puesto limit 1)
   ) into v_mercado;

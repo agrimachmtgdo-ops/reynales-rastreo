@@ -154,7 +154,9 @@ export async function guardarProveedor(id: string | null, _: Resultado | null, f
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('guardar_proveedor', {
     p_id: id,
-    p_datos: { codigo, nombre, documento: texto(f, 'documento'), zona: texto(f, 'zona'), telefono, correo, ...(id ? { activo: casilla(f, 'activo') } : {}) },
+    // Fase 1 · A · el municipio va solo si el formulario lo trae (acopio prendido); sin él, la base no lo toca.
+    p_datos: { codigo, nombre, documento: texto(f, 'documento'), zona: texto(f, 'zona'), telefono, correo,
+      ...(f.has('municipio') ? { municipio: texto(f, 'municipio') } : {}), ...(id ? { activo: casilla(f, 'activo') } : {}) },
     p_tipos: tipos,
   });
   if (error) {

@@ -98,7 +98,7 @@ select pg_temp.verificar((:'k_cli'::jsonb -> 'mercado' ->> 'toneladas')::numeric
                          and (:'k_cli'::jsonb -> 'mercado' ->> 'toneladas_comparables')::numeric = 88
                          and (:'k_cli'::jsonb -> 'mercado' ->> 'fob_minimo')::numeric = 483
                          and (:'k_cli'::jsonb -> 'mercado' ->> 'fob_maximo')::numeric = 560
-                         and (:'k_cli'::jsonb -> 'mercado' -> 'reynales' ->> 'puesto')::int = 4
+                         and (:'k_cli'::jsonb -> 'mercado' -> 'propia' ->> 'puesto')::int = 4
                          and :'k_cli'::jsonb -> 'mercado' ->> 'semana_leida' = '2026-11-30',
                          'bloque mercado: 30 días en frontera, FOB solo comparable (sin el CPT a Lima), puesto de Reynales');
 select pg_temp.verificar((:'k_cli'::jsonb -> 'precios' -> 0 ->> 'lista')::numeric = 500
