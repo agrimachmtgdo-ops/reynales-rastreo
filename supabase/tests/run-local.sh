@@ -84,6 +84,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271231000100_alarma_sunat_sin_semana.sql ]] && continue
   # ERP · E1 (una sola empresa: plantas, centros, conceptos, terceros, cuentas y cajas): amplía cuentas_bancarias de Cobranzas; al final, con su prueba.
   [[ "$f" == *20280201000100_erp_e1_base.sql ]] && continue
+  # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
+  [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2487,6 +2489,14 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20280201000100_erp_e1_base.sql 2>/dev/null;
 "${PSQL[@]}" -d "$DB" -f revertir/20280201000100_erp_e1_base.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.terceros') is null and to_regclass('public.unidades_negocio') is null and not exists (select 1 from public.configuracion where clave = 'tesoreria_fecha_corte') and not exists (select 1 from information_schema.columns where table_name in ('cuentas_bancarias', 'clientes') and column_name in ('tercero_id', 'clase')) and (select is_nullable from information_schema.columns where table_name = 'cuentas_bancarias' and column_name = 'ultimos4') = 'NO'" | grep -qx t || { echo "FALLÓ: la reversión de E1 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280201000100_erp_e1_base.sql
+# Producción · Fase 1 (revisión crítica): consumo medido en el cierre del día, punto de rechazo, factor fijo por turno,
+# kg/t sin aditivos e interruptores de control (nacen apagados).
+echo "→ Producción · Fase 1: medir en lugar de deducir"
+"${PSQL[@]}" -d "$DB" -f migrations/20280210000100_produccion_f1_medicion.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280210000100_produccion_f1_medicion.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.controles_produccion') is null and to_regprocedure('public.registrar_cierre_dia(uuid,date,uuid,jsonb,uuid,text,text,uuid)') is not null and to_regprocedure('public.registrar_cierre_dia(uuid,date,uuid,jsonb,uuid,text,text,uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name in ('cierres_dia_planta', 'turnos_planta', 'motivos_planta') and column_name in ('consumo_medido_kg', 'factor_capacidad', 'etapa_id') and table_name <> 'eventos_turno') and position('kg_t_con_aditivos' in pg_get_functiondef('public.calcular_balance_planta(uuid,uuid[],text)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.registrar_cierre_dia(uuid,date,uuid,jsonb,uuid,text,text,uuid)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de la fase 1 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280210000100_produccion_f1_medicion.sql
+"${PSQL[@]}" -d "$DB" -f tests/483_produccion_f1_medicion.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

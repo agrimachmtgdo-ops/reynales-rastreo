@@ -363,18 +363,31 @@ const rutasCierre = (lineaId: string, fecha: string) => {
 
 /**
  * JEFE DE DÍA (tableta, producción o administrador): registra las mermas pesadas del día y firma con su PIN.
- * Campos: silo_id, merma_<motivo_id> (kg, como se escriben en Bolivia), jefe_id, pin, novedades, uid.
+ * Campos: silo_id, merma_<motivo_id> (kg, como se escriben en Bolivia), etapa_<motivo_id> (punto de rechazo, opcional),
+ * consumo_kg, consumo_fuente, consumo_nota (Fase 1: soya medida en la tolva o por nivel del silo, opcional salvo que el
+ * control esté encendido), jefe_id, pin, novedades, uid.
  */
 export async function registrarCierreDia(lineaId: string, fecha: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const silo = texto(f, 'silo_id');
   if (!silo) return { ok: false, mensaje: 'Elija el silo de soya del que salió la materia prima.', campo: 'silo_id', errorCampo: 'Dato obligatorio.' };
-  const mermas: { motivo_id: string; kg: number }[] = [];
+  const mermas: { motivo_id: string; kg: number; etapa_id?: string }[] = [];
   for (const [k, v] of f.entries()) {
     if (!k.startsWith('merma_') || typeof v !== 'string' || v.trim() === '') continue;
     const kg = leerKg(v);
     if (kg == null) continue;
     if (Number.isNaN(kg) || kg < 0) return { ok: false, mensaje: 'Revise los kg de las mermas: escriba solo números (ej. 3.100,4).', campo: k, errorCampo: 'Número no válido.' };
-    if (kg > 0) mermas.push({ motivo_id: k.slice(6), kg: Math.round(kg * 10) / 10 });
+    if (kg > 0) {
+      const etapa = texto(f, `etapa_${k.slice(6)}`);
+      mermas.push({ motivo_id: k.slice(6), kg: Math.round(kg * 10) / 10, ...(etapa ? { etapa_id: etapa } : {}) });
+    }
+  }
+  // Fase 1: soya medida (báscula de tolva o nivel del silo). Si se escribe, es lo que sale del silo.
+  const consumoTexto = texto(f, 'consumo_kg');
+  let consumo: { kg: number; fuente: string; nota: string | null } | null = null;
+  if (consumoTexto) {
+    const kg = leerKg(consumoTexto);
+    if (kg == null || Number.isNaN(kg) || kg <= 0) return { ok: false, mensaje: 'Revise los kg de soya medidos: escriba solo números (ej. 36.100).', campo: 'consumo_kg', errorCampo: 'Número no válido.' };
+    consumo = { kg: Math.round(kg * 10) / 10, fuente: texto(f, 'consumo_fuente') ?? 'tolva', nota: (texto(f, 'consumo_nota') ?? '').slice(0, 300) || null };
   }
   const fir = firma(f);
   if ('ok' in fir) return { ...fir, mensaje: fir.mensaje?.replace('jefe de turno', 'jefe de día') };
@@ -383,15 +396,16 @@ export async function registrarCierreDia(lineaId: string, fecha: string, _: Resu
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc('registrar_cierre_dia', {
     p_linea: lineaId, p_fecha: fecha, p_silo: silo, p_mermas: mermas, p_jefe: fir.jefe, p_pin: fir.pin,
-    p_novedades: (texto(f, 'novedades') ?? '').slice(0, 500) || null, p_uid: uid,
+    p_novedades: (texto(f, 'novedades') ?? '').slice(0, 500) || null, p_uid: uid, p_consumo: consumo,
   });
   if (error) return errorBase(error);
-  const r = data as RespuestaPin & { salida_kg?: number; aviso_silo?: string | null };
+  const r = data as RespuestaPin & { salida_kg?: number; merma_no_explicada_kg?: number | null; aviso_silo?: string | null };
   const m = mensajePin(r);
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
   rutasCierre(lineaId, fecha);
   // E3 (M6): la salida salió de otro silo que el de la línea: se registra igual y se avisa.
-  return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.${r.aviso_silo ? ` ${r.aviso_silo}` : ''}` };
+  const sinExplicar = r.merma_no_explicada_kg != null ? ` Medido en el silo: ${Number(r.merma_no_explicada_kg).toLocaleString('es-BO')} kg más que lo envasado y las mermas (merma no explicada).` : '';
+  return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.${sinExplicar}${r.aviso_silo ? ` ${r.aviso_silo}` : ''}` };
 }
 
 /** PRODUCCIÓN O ADMINISTRADOR: aprueba el día (y con él sus turnos). Si lo registró, solo el administrador y con motivo. */
