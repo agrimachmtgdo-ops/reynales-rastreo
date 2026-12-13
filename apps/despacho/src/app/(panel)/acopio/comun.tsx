@@ -8,7 +8,7 @@ import type { Analisis } from '@/lib/acopioServidor';
 import { formatoHora } from '@/lib/tipos';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
-export type Seccion = 'boletas' | 'calidad' | 'microlotes' | 'liquidaciones' | 'cuentas' | 'precios' | 'productores' | 'configuracion';
+export type Seccion = 'boletas' | 'calidad' | 'microlotes' | 'liquidaciones' | 'cuentas' | 'reportes' | 'precios' | 'productores' | 'configuracion';
 
 /** Datos de la configuración del acopio (una fila). Sin la fila o sin poder leerla: null. */
 export type ConfiguracionAcopio = {
@@ -61,6 +61,7 @@ const SECCIONES: [Seccion, string, string][] = [
   ['microlotes', 'Microlotes', '/acopio/microlotes'],
   ['liquidaciones', 'Liquidaciones', '/acopio/liquidaciones'],
   ['cuentas', 'Pagos a productores', '/acopio/cuentas'],
+  ['reportes', 'Reportes', '/acopio/reportes'],
   ['precios', 'Precios y reglas', '/acopio/precios'],
   ['productores', 'Productores', '/acopio/productores'],
   ['configuracion', 'Configuración', '/acopio/configuracion'],
@@ -74,7 +75,10 @@ export function CabeceraAcopio({ titulo, bajada, seccion, permisos, acciones }: 
   // Fase 1 · D · Pagos a productores: además tesorería, que no ve las otras secciones del acopio.
   const pestanas = SECCIONES.filter(([s]) => (s !== 'configuracion' || permisos?.esAdmin)
     && ((s !== 'liquidaciones' && s !== 'precios') || (permisos && veLiquidacionAcopio(permisos)))
-    && (s === 'cuentas' ? !!permisos && veCuentasAcopio(permisos) : !!permisos && veAcopio(permisos)));
+    && (s === 'cuentas' ? !!permisos && veCuentasAcopio(permisos)
+      // Fase 1 · E · Reportes: quien ve algún reporte (tesorería, solo saldos y pagos).
+      : s === 'reportes' ? !!permisos && (veAcopio(permisos) || veCuentasAcopio(permisos))
+      : !!permisos && veAcopio(permisos)));
   const raiz = !permisos || veAcopio(permisos);
   return (
     <>

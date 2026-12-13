@@ -398,6 +398,33 @@ destino, tomar otra muestra o rechazar. Un microlote retenido, rechazado o con r
 `supabase/revertir/20271007000100_acopio_calidad_microlote.sql` (se niega si ya hay análisis, microlotes o resultados, y
 avisa cuántos destinos quita).
 
+**Lista para prender el acopio en una planta (Fase 1 · A a E).** La guía de uso del día a día y la tabla de quién ve
+y hace qué están en [ACOPIO.md](ACOPIO.md). Para dejarlo andando en una base nueva:
+
+1. **Migraciones**, en orden: `20271006000100_acopio_productores_boleta.sql` (A · productores y boleta),
+   `20271007000100_acopio_calidad_microlote.sql` (B · calidad, microlotes y aflatoxina),
+   `20271008000100_acopio_precios_liquidacion.sql` (C · precios y liquidación),
+   `20271009000100_acopio_cuentas_productores.sql` (D · cuentas y pagos a productores) y
+   `20271010000100_acopio_reportes_roles.sql` (E · reportes, tablero y permisos; solo lecturas). Todas quedan inertes
+   con el módulo apagado.
+2. **Prender el módulo** (solo en la planta que acopia): `select public.cambiar_modulo('acopio', true);`.
+3. **Personas y perfiles** (Personal): no hay un perfil «acopio»; se usan los de hoy. Recepción y calidad → **almacén**
+   (o producción); liquidación → **producción**; aprobación de liquidaciones, retenidos, precios y anulaciones →
+   **gerencia**; pagos a productores → **tesorería**; configuración → **administrador**.
+4. **Catálogos** (Paso 11): el producto que se acopia como materia prima, con sus **rubros de la muestra** y sus
+   **calibres**; el tipo de proveedor de los productores (Catálogos → Planta → Proveedores).
+5. **Acopio de maní → Configuración** (administrador): tipo de proveedor, producto, peso de un saco vacío, número de la
+   siguiente boleta, **destinos con su límite de aflatoxina** y si el análisis de aflatoxina es obligatorio.
+6. **Acopio de maní → Precios y reglas** (gerencia o administrador): precio de compra por calibre con su vigencia, los
+   **descuentos por calidad**, los límites de calibre y la moneda de las liquidaciones.
+7. **Acopio de maní → Pagos a productores** (gerencia o administrador): el **plazo de pago** en días desde la aprobación
+   (vacío = sin vencimiento; sin plazo, los saldos salen «Sin plazo» en el reporte de antigüedad).
+8. **Productores**: la planilla CSV en **Acopio de maní → Productores** (código, nombre, CI o NIT, comunidad o zona,
+   municipio, teléfono). La comunidad o zona y el municipio son los que agrupan los reportes.
+9. **Revisar**: con una boleta de prueba, **Acopio de maní → Reportes** debe mostrar sus kg y el tablero de la página del
+   acopio, «Acopio de hoy». Para volver atrás solo la Parte E:
+   `supabase/revertir/20271010000100_acopio_reportes_roles.sql` (quita las funciones de lectura; no toca datos).
+
 ## Paso 11. Configurar la recepción: productos, rubros y calibres
 
 Con el PR #366, cada materia prima define qué se mide al recibirla.
