@@ -10195,3 +10195,45 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .tn-marcha .ayuda { flex: 1 1 280px; margin: 0; }
 .pl-confirmo { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; margin: 4px 0; }
 .pl-confirmo input[type="checkbox"] { width: 22px; height: 22px; margin: 0; }
+
+/* Plan harina (diseño H1): horómetro, aditivos pesados y energía calculada al cerrar el turno. */
+.pl-sub { font-size: 13px; font-weight: 400; color: var(--gris); margin-left: 6px; }
+.pl-horometro, .pl-aditivos, .pl-energia { display: flex; flex-direction: column; gap: 8px; background: #fff; border: 1px solid #d9e6df; border-radius: 12px; padding: 14px 16px; }
+.pl-horometro-fila { display: grid; grid-template-columns: 1.3fr 1fr 1fr .8fr 1.4fr; gap: 10px; align-items: center; }
+.pl-horometro-cabeza { font-size: 12px; font-weight: 700; color: var(--verde-oscuro); border-bottom: 1px solid var(--borde); padding-bottom: 6px; }
+.pl-horometro input { min-height: 44px; font-size: 17px; padding: 6px 10px; text-align: right; border: 2px solid var(--verde); border-radius: 10px; width: 100%; }
+.pl-horometro input.pl-horometro-previo { border-color: var(--borde-control); color: var(--gris); }
+.pl-horometro .oro { color: #8a5a00; }
+.pl-horometro .verde { color: var(--verde); }
+.pl-horometro-aviso { margin: 0; background: #fff8e6; border: 1px solid #e2a900; border-radius: 8px; padding: 8px 12px; color: #5c4300; font-size: 14px; }
+.pl-aditivos-fila, .pl-energia-fila { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 4px 0; }
+.pl-energia-fila { display: grid; grid-template-columns: 1.6fr .7fr 1fr .8fr; }
+.pl-energia-fila > :not(:first-child) { text-align: right; }
+.pl-aditivos-total, .pl-energia-total { background: var(--verde-claro, #ecf7f0); border-radius: 8px; padding: 8px 12px; font-weight: 700; }
+.pl-energia-total { display: flex; }
+.pl-aditivos .boton { align-self: flex-start; }
+@media (max-width: 700px) {
+  .pl-horometro-fila { grid-template-columns: 1fr 1fr; }
+  .pl-horometro-cabeza { display: none; }
+  .pl-energia-fila { grid-template-columns: 1fr 1fr; }
+}
+/* Harina · factor de carga de la energía (Catálogos → Equipos). */
+.pl-factor-carga { margin-top: 18px; padding-top: 14px; border-top: 1px solid #e7e1d6; }
+.pl-factor-carga h2 { font-size: 1rem; margin: 0 0 4px; }
+.pl-factor-forms { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; align-items: start; }
+@media (max-width: 760px) { .pl-factor-forms { grid-template-columns: 1fr; } }
+/* Harina · envasado desde silo (sin turno): formulario compacto y resumen con el reparto por lote. */
+.es-form .es-fila { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 10px; }
+.es-form .es-fila label { flex: 1 1 160px; display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+.es-resumen h2 { font-size: 1rem; margin: 0 0 6px; }
+.es-total { font-size: 1.4rem; margin: 0 0 4px; }
+.es-total span { font-size: .95rem; color: #6b6257; font-weight: 400; }
+.es-fifo { list-style: none; margin: 6px 0; padding: 0; border-top: 1px solid #e7e1d6; }
+.es-fifo li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid #f0ebe2; font-size: 14px; }
+.es-fifo li.es-falta { color: #8a3d00; }
+.es-recientes { margin-top: 16px; }
+.es-recientes h2 { font-size: 1rem; margin: 0 0 8px; }
+.es-resumen { padding: 16px 20px; display: flex; flex-direction: column; gap: 8px; }
+.es-resumen .pl-boton-grande { width: 100%; }
+@media (max-width: 900px) { .es-form.pl-dos { grid-template-columns: 1fr; } }
+.es-acciones-cabecera { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

@@ -35,7 +35,11 @@ export default async function PaginaConteoSilos() {
         <h1>Conteo de silos{c ? <> · {textoSemanaConteo(c.semana).split(' · ')[0]}</> : null}</h1>
         <p className="rp-bajada">Cada lunes, en el primer turno, se mide cada silo y se compara con el saldo de sus lotes. Dentro de ±{c ? Number(c.tolerancia_pct).toLocaleString('es-BO') : '0,5'} % queda al día; fuera, producción aprueba el ajuste con un motivo. Los silos con tabla de altura se miden en metros y la medida se puede solo anotar: la diferencia real se corrige en el cierre de lote, cuando el silo queda vacío.</p>
       </div>
-      {c && <span className={`rp-pildora ${c.contados >= c.total ? 'verde' : 'oro'} cs-progreso`}>{c.contados} de {c.total} silos contados</span>}
+      <div className="es-acciones-cabecera">
+        {/* Harina: envasar de un silo de producto sin turno de producción abierto. */}
+        {permisos.operaPlanta && <Link href="/planta/envasar-silo" className="boton secundario">Envasar desde silo</Link>}
+        {c && <span className={`rp-pildora ${c.contados >= c.total ? 'verde' : 'oro'} cs-progreso`}>{c.contados} de {c.total} silos contados</span>}
+      </div>
     </div>
   );
   if (error) {

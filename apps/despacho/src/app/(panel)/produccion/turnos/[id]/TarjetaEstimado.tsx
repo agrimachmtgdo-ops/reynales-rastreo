@@ -1,5 +1,5 @@
 import { kgTexto } from '@/lib/turnos';
-import { aditivosFuera, horasCortas, minutosTexto, type EstimadoTurno } from '@/lib/estimado';
+import { aditivosFuera, avisoHorometro, horasCortas, minutosTexto, type EstimadoTurno } from '@/lib/estimado';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { asentarEstimado } from '@/app/planta/acciones';
 
@@ -34,7 +34,10 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
                 <td><strong>{x.nombre}</strong>{ext.some((y) => Number(y.capacidad_kg_h) !== Number(ext[0]!.capacidad_kg_h)) ? <small>{kgTexto(Number(x.capacidad_kg_h))}/h</small> : null}</td>
                 <td data-etiqueta="Turno" className="num">{horasCortas(x.turno_h)}</td>
                 <td data-etiqueta="Paradas" className={`num ${Number(x.paradas_min) >= 60 ? 'rojo' : ''}`}>{Number(x.paradas_min) ? minutosTexto(x.paradas_min) : '—'}</td>
-                <td data-etiqueta="En marcha" className="num"><strong>{horasCortas(x.marcha_h)}</strong></td>
+                <td data-etiqueta="En marcha" className="num"><strong>{horasCortas(x.marcha_h)}</strong>
+                  {x.fuente === 'horometro'
+                    ? <small className={avisoHorometro(x.diferencia_min) ? 'oro' : undefined}>horómetro{avisoHorometro(x.diferencia_min) ? ` · horario ${horasCortas(Number(x.horario_h))}` : ''}</small>
+                    : x.horometro ? <small>horario (sin lectura)</small> : null}</td>
                 <td data-etiqueta="Estimado" className="num">{kgTexto(Number(x.kg))}</td>
               </tr>
             ))}
@@ -44,7 +47,7 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
       <div className="he-total"><span>Producción estimada del turno</span><strong>{kgTexto(Number(e.total_kg ?? 0))}</strong></div>
       {e.marcha_desde ? <p className="ayuda">La línea corrió desde las {horaLaPaz(e.marcha_desde)} (anotado al cerrar): las horas cuentan desde ahí.</p>
         : e.abierto_tarde && e.abierto_en ? <p className="ayuda oro">El turno se abrió a las {horaLaPaz(e.abierto_en)}, pero el estimado cuenta todo el horario. Si la línea corrió menos, anote la hora de marcha al cerrar.</p> : null}
-      <p className="ayuda">Las horas salen del horario del turno menos las paradas de cada extrusora y las de toda la línea. {factorTexto(Number(e.factor ?? 1))} = factor de ajuste vigente (Catálogos → Planta → Líneas).</p>
+      <p className="ayuda">{e.con_horometro ? 'Las horas salen del horómetro de cada extrusora (lectura al cerrar menos la del cierre anterior); sin lectura, del horario menos las paradas.' : 'Las horas salen del horario del turno menos las paradas de cada extrusora y las de toda la línea.'} {factorTexto(Number(e.factor ?? 1))} = factor de ajuste vigente (Catálogos → Planta → Líneas).</p>
 
       <h3 className="he-sub">Entradas del turno</h3>
       <div className="he-filas">

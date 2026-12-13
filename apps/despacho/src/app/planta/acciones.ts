@@ -12,7 +12,7 @@ import type { ResultadoFormulario } from '@/componentes/errorCampo';
  */
 type Resultado = ResultadoFormulario & { pidePin?: boolean; sinSesion?: boolean };
 import { COOKIE_FIRMA_JEFE, leerFirmaVigente } from '@/lib/firmaJefe';
-import { kgTexto, leerEnProceso, leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
+import { kgTexto, leerEnProceso, leerHorometros, leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
 import type { AsientoCierre } from '@/lib/estimado';
 import { leerKg } from '@/lib/pesos';
 
@@ -86,8 +86,16 @@ export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormDa
 type SiloLleno = { silo: string; siguiente: string | null; lineaId: string };
 
 async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultado & { siloLleno?: SiloLleno }> {
-  const { lecturas, error: errLectura } = leerLecturas(f);
+  const { lecturas: medidor, error: errLectura } = leerLecturas(f);
   if (errLectura) return { ok: false, mensaje: 'Escriba la lectura final del medidor (solo números).', campo: errLectura.campo, errorCampo: 'Revise la lectura.' };
+  // Plan harina: horómetro de cada extrusora al cerrar (las horas de marcha y la energía salen de ahí).
+  const { lecturas: horometros, error: errHoro } = leerHorometros(f);
+  if (errHoro) return { ok: false, mensaje: 'Escriba la lectura del horómetro (horas, con coma decimal; ej. 4.523,6).', campo: errHoro.campo, errorCampo: 'Revise la lectura.' };
+  const lecturas: Record<string, unknown>[] = medidor.map((m) => ({ ...m }));
+  for (const h of horometros) {
+    const m = lecturas.find((x) => x.equipo_id === h.equipo_id);
+    if (m) Object.assign(m, h); else lecturas.push({ ...h });
+  }
   const novedades = texto(f, 'novedades');
   if (novedades && novedades.length > 1000) return { ok: false, mensaje: 'Las novedades van hasta 1.000 letras.', campo: 'novedades', errorCampo: 'Demasiado largo.' };
   const proceso = leerEnProceso(f);
@@ -434,4 +442,70 @@ export async function asentarEstimado(turnoId: string, _?: Resultado | null, _f?
   const r = data as { falta_silo?: boolean } | null;
   if (r?.falta_silo) return { ok: false, mensaje: 'Elija primero el silo que se está llenando.' };
   return { ok: true, mensaje: 'Estimado asentado en el stock.' };
+}
+
+// ---------------------------------------------------------------------------
+// Harina · envasado desde silo, sin turno de producción abierto (sale el lote más antiguo primero).
+// ---------------------------------------------------------------------------
+const PRESENTACIONES_SILO = ['saco_50', 'saco_40', 'big_bag_1200'] as const;
+
+/** TABLETA, PRODUCCIÓN O ADMINISTRADOR: envasa harina de un silo de producto con la firma del encargado. */
+export async function envasarDesdeSilo(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const uid = texto(f, 'uid');
+  if (!uid || !/^[0-9a-f-]{36}$/i.test(uid)) return { ok: false, mensaje: 'Recargue la página e inténtelo de nuevo.' };
+  const silo = texto(f, 'silo_id');
+  if (!silo) return { ok: false, mensaje: 'Elija el silo del que sale lo envasado.', campo: 'silo_id', errorCampo: 'Dato obligatorio.' };
+  const producto = texto(f, 'producto_id');
+  if (!producto) return { ok: false, mensaje: 'Elija el producto.', campo: 'producto_id', errorCampo: 'Dato obligatorio.' };
+  const pres = texto(f, 'presentacion');
+  if (!pres || !(PRESENTACIONES_SILO as readonly string[]).includes(pres)) return { ok: false, mensaje: 'Elija la presentación.', campo: 'presentacion', errorCampo: 'Dato obligatorio.' };
+  const unidades = Number((texto(f, 'unidades') ?? '').replace(/\./g, ''));
+  if (!Number.isInteger(unidades) || unidades < 1) return { ok: false, mensaje: 'Escriba cuántos sacos o big bags se envasaron.', campo: 'unidades', errorCampo: 'Número entero mayor que cero.' };
+  const balanzaTxt = texto(f, 'kg_balanza');
+  const balanza = balanzaTxt ? leerKg(balanzaTxt) : null;
+  if (balanza != null && (Number.isNaN(balanza) || balanza <= 0)) return { ok: false, mensaje: 'Revise el peso de balanza.', campo: 'kg_balanza', errorCampo: 'Número no válido.' };
+  const fecha = texto(f, 'envasado_en');
+  // datetime-local en hora de La Paz (UTC−4, sin horario de verano).
+  const envasadoEn = fecha && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(fecha) ? `${fecha}:00-04:00` : null;
+  if (!envasadoEn) return { ok: false, mensaje: 'Escriba la fecha y hora del envasado.', campo: 'envasado_en', errorCampo: 'Dato obligatorio.' };
+  const fir = firma(f);
+  if ('ok' in fir) return { ...fir, mensaje: fir.mensaje?.replace('jefe de turno', 'encargado') };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('envasar_desde_silo', { p_datos: {
+    uid, silo_id: silo, producto_id: producto, presentacion: pres, unidades, kg_balanza: balanza, envasado_en: envasadoEn,
+    destino: (texto(f, 'destino') ?? '').slice(0, 120) || null, nota: (texto(f, 'nota') ?? '').slice(0, 500) || null,
+    jefe_id: fir.jefe, pin: fir.pin,
+  } });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración 20271226000100_harina_horometro_envasado.sql.' };
+    return errorBase(error);
+  }
+  const r = data as RespuestaPin & { silo?: string; partes?: { codigo: string; kg: number; unidades: number }[]; ajuste_kg?: number; saldo_silo_kg?: number; propone_cierre_lote?: boolean };
+  const m = mensajePin(r);
+  if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Encargado inactivo.' : 'Revise el PIN.' };
+  if ((r.estado as string) === 'repetido') return { ok: true, mensaje: 'Este envasado ya estaba registrado.' };
+  revalidatePath('/planta/envasar-silo');
+  revalidatePath('/produccion/silos');
+  revalidatePath('/produccion/turnos');
+  revalidatePath('/lotes');
+  const partes = (r.partes ?? []).map((p) => `${p.codigo} (${kgTexto(p.kg)})`).join(', ');
+  return { ok: true, mensaje: [
+    `Envasado registrado desde ${r.silo ?? 'el silo'}: ${partes}.`,
+    r.ajuste_kg ? `El silo tenía ${kgTexto(r.ajuste_kg)} menos que lo envasado: se anotó como ajuste (se revisa en el corte).` : '',
+    `Queda en el silo ≈ ${kgTexto(Number(r.saldo_silo_kg ?? 0))}.`,
+    r.propone_cierre_lote ? 'El silo quedó vacío: registre el cierre de lote en Producción → Silos.' : '',
+  ].filter(Boolean).join(' ') };
+}
+
+/** PRODUCCIÓN O ADMINISTRADOR: anula un envasado desde silo (la harina vuelve al silo si los sacos no salieron). */
+export async function anularEnvasadoSilo(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return { ok: false, mensaje: 'Escriba por qué se anula (al menos 5 letras).', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_envasado_silo', { p_id: id, p_motivo: motivo.slice(0, 300) });
+  if (error) return errorBase(error);
+  revalidatePath('/planta/envasar-silo');
+  revalidatePath('/produccion/silos');
+  revalidatePath('/lotes');
+  return { ok: true, mensaje: 'Envasado anulado: la harina volvió al silo.' };
 }

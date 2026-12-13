@@ -59,9 +59,14 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
       if (!linea) return { mensaje: 'Elija la línea.', campo: 'linea_id' };
       const cap = numero(f, 'capacidad_kg_h');
       if (cap !== null && (Number.isNaN(cap) || cap < 1)) return { mensaje: 'La capacidad debe ser mayor que cero.', campo: 'capacidad_kg_h' };
+      // Harina · energía por potencia: la potencia (kW) es obligatoria al crear; los equipos viejos la completan al editar.
+      const kw = numero(f, 'potencia_kw');
+      if (kw === null && nuevo) return { mensaje: 'Escriba la potencia del equipo en kW (está en su placa).', campo: 'potencia_kw' };
+      if (kw !== null && (Number.isNaN(kw) || kw <= 0 || kw > 5000)) return { mensaje: 'La potencia va de 0,1 a 5.000 kW.', campo: 'potencia_kw' };
       return {
         tabla: 'equipos_planta',
-        datos: { linea_id: linea, etapa_id: texto(f, 'etapa_id'), nombre, capacidad_kg_h: cap, medidor_energia: casilla(f, 'medidor_energia'), ...activo },
+        datos: { linea_id: linea, etapa_id: texto(f, 'etapa_id'), nombre, capacidad_kg_h: cap, potencia_kw: kw, horometro: casilla(f, 'horometro'),
+          medidor_energia: casilla(f, 'medidor_energia'), ...activo },
       };
     }
     case 'silos': {
@@ -351,7 +356,7 @@ export async function guardarEstimadoLinea(lineaId: string, _: Resultado | null,
   const registro = texto(f, 'registro_produccion');
   if (registro !== 'pesado' && registro !== 'estimado') return { ok: false, mensaje: 'Elija cómo se registra la producción.', campo: 'registro_produccion' };
   const factor = numero(f, 'factor_capacidad');
-  if (factor === null || Number.isNaN(factor) || factor < 0.5 || factor > 1.5) return { ok: false, mensaje: 'El factor de ajuste va de 0,50 a 1,50.', campo: 'factor_capacidad', errorCampo: 'De 0,50 a 1,50.' };
+  if (factor === null || Number.isNaN(factor) || factor < 0.3 || factor > 1.5) return { ok: false, mensaje: 'El factor de ajuste va de 0,30 a 1,50.', campo: 'factor_capacidad', errorCampo: 'De 0,30 a 1,50.' };
   const aditivos = numero(f, 'aditivos_receta_pct');
   if (aditivos !== null && (Number.isNaN(aditivos) || aditivos < 0 || aditivos > 50)) return { ok: false, mensaje: 'La proporción de aditivos va de 0 a 50 %.', campo: 'aditivos_receta_pct', errorCampo: 'De 0 a 50.' };
   const supabase = await crearClienteServidor();
@@ -376,4 +381,39 @@ export async function guardarEstimadoLinea(lineaId: string, _: Resultado | null,
   revalidatePath('/catalogos/planta');
   revalidatePath('/produccion/turnos');
   return { ok: true, mensaje: 'Estimación de la línea guardada.' };
+}
+
+/** Harina · energía por potencia: kWh de placa del mes (potencia × horas de marcha) frente a la factura → factor de carga propuesto. */
+export async function calcularFactorCarga(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const mes = texto(f, 'mes');
+  if (!mes || !/^\d{4}-\d{2}$/.test(mes)) return { ok: false, mensaje: 'Elija el mes de la factura.', campo: 'mes' };
+  const factura = numero(f, 'kwh_factura');
+  if (factura === null || Number.isNaN(factura) || factura <= 0) return { ok: false, mensaje: 'Escriba los kWh de la factura.', campo: 'kwh_factura' };
+  const [a, m] = mes.split('-').map(Number) as [number, number];
+  const hasta = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('energia_periodo', { p_desde: `${mes}-01`, p_hasta: hasta });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración 20271226000100_harina_horometro_envasado.sql.' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  const r = data as { turnos: number; kwh_placa: number | null; factor_actual: number };
+  const placa = Number(r.kwh_placa ?? 0);
+  if (!placa) return { ok: false, mensaje: `En ${mes} no hay turnos cerrados con equipos que tengan potencia: no se puede proponer el factor.` };
+  const propuesto = Math.round((factura / placa) * 100) / 100;
+  const n = (x: number, d = 0) => x.toLocaleString('es-BO', { minimumFractionDigits: d, maximumFractionDigits: d });
+  return { ok: true, mensaje: `${r.turnos} turnos · calculado a plena carga ${n(placa)} kWh · factura ${n(factura)} kWh → factor propuesto ${n(propuesto, 2)} (hoy ${n(Number(r.factor_actual), 2)}). Escríbalo abajo y guarde para usarlo.` };
+}
+
+export async function guardarFactorCarga(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const factor = numero(f, 'factor_carga');
+  if (factor === null || Number.isNaN(factor) || factor < 0.1 || factor > 2) return { ok: false, mensaje: 'El factor de carga va de 0,10 a 2,00.', campo: 'factor_carga', errorCampo: 'De 0,10 a 2,00.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_factor_carga', { p_factor: factor });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración 20271226000100_harina_horometro_envasado.sql.' };
+    return { ok: false, mensaje: mensaje(error) };
+  }
+  revalidatePath('/catalogos/planta');
+  return { ok: true, mensaje: 'Factor de carga guardado. Se aplica a la energía de todos los turnos.' };
 }

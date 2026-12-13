@@ -110,11 +110,13 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   const estimada = t.linea_producto?.registro_produccion === 'estimado';
   const delDia = new Set(['soya', 'aditivo', 'merma']);
   const todos = [
-    { id: 'envasado', href: `${base}/envasar` },
+    // Harina: se envasa del silo de producto, con o sin turno abierto (sale el lote más antiguo primero).
+    { id: 'envasado', href: estimada ? `/planta/envasar-silo?linea=${t.linea_id}` : `${base}/envasar` },
     ...BOTONES_EVENTO.map((b) => ({ id: b.id as string, href: `${base}/registrar?tipo=${b.id}` })),
   ].filter((x) => !(porDia && delDia.has(x.id)));
   // Botones grandes solo para lo que la línea registra por turno; lo demás, en «Más».
-  const visibles = new Set(['envasado', 'parada', 'nota', ...(!porDia && !estimada ? ['soya', 'aditivo', 'merma'] : [])]);
+  // Harina: los aditivos (expeller de maní, poroto, sésamo…) se pesan en cada turno y van a la vista.
+  const visibles = new Set(['envasado', 'parada', 'nota', ...(!porDia && !estimada ? ['soya', 'aditivo', 'merma'] : []), ...(estimada ? ['aditivo'] : [])]);
   const tipos = todos.filter((x) => visibles.has(x.id)).map((x) => ({ ...x, principal: x.id === 'envasado' }));
   const mas = todos.filter((x) => !visibles.has(x.id));
   // T2c: parada abierta (la línea sigue parada).

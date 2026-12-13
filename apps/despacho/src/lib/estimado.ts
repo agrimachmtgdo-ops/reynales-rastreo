@@ -1,5 +1,22 @@
 /** Turnos · E3a: producción estimada de la harina integral por horas de extrusora (lo calcula estimado_turno). */
-export interface ExtrusoraEstimada { id: string; nombre: string; capacidad_kg_h: number; turno_h: number; paradas_min: number; marcha_h: number; kg: number }
+export interface ExtrusoraEstimada {
+  id: string; nombre: string; capacidad_kg_h: number; turno_h: number; paradas_min: number; marcha_h: number; kg: number;
+  /** Plan harina: horas por horómetro (si se leyó al cerrar) frente al horario − paradas. */
+  horometro?: boolean; fuente?: 'horometro' | 'horario'; horario_h?: number; horometro_h?: number | null;
+  horometro_apertura?: number | null; horometro_cierre?: number | null; diferencia_min?: number | null; potencia_kw?: number | null;
+}
+
+/** Plan harina: energía calculada del turno (energia_turno): potencia × horas de marcha × factor de carga. */
+export interface EquipoEnergia { id: string; nombre: string; potencia_kw: number; marcha_h: number; fuente: 'horometro' | 'horario'; kwh: number }
+export interface EnergiaTurno {
+  turno_h: number; factor_carga: number; equipos: EquipoEnergia[]; kwh: number | null; equipos_sin_potencia: number; kwh_medidor: number | null;
+}
+
+/** Plan harina: aviso si el horómetro y el horario menos paradas difieren en más de 30 minutos. */
+export const MINUTOS_AVISO_HOROMETRO = 30;
+export function avisoHorometro(diferenciaMin: number | null | undefined): boolean {
+  return diferenciaMin != null && Math.abs(diferenciaMin) > MINUTOS_AVISO_HOROMETRO;
+}
 export interface EstimadoTurno {
   aplica: boolean; desde?: string; hasta?: string; turno_h?: number; factor?: number; capacidad_linea_kg_h?: number | null;
   extrusoras?: ExtrusoraEstimada[]; total_kg?: number; aditivos_kg?: number; aditivos_pct?: number | null; aditivos_receta_pct?: number | null;
@@ -14,6 +31,8 @@ export interface EstimadoTurno {
   /** E3 (M2): aditivos que pide la receta, los que faltó pesar (se descuentan del almacén) y su silo. */
   aditivos_receta_kg?: number | null; aditivos_por_receta_kg?: number | null;
   silo_aditivos?: string | null;
+  /** Plan harina: aditivos solo pesados; la receta es referencia (aviso si se aleja más de 3 puntos). */
+  aditivos_fuera_receta?: boolean; con_horometro?: boolean;
 }
 
 /** E3b: lo que el cierre del turno asentó en el stock. */
@@ -66,3 +85,20 @@ export function minutosTexto(m: number): string {
 /** ¿Los aditivos pesados se apartan de la receta en más de 1 punto? */
 export const aditivosFuera = (e: EstimadoTurno) =>
   e.aditivos_pct != null && e.aditivos_receta_pct != null && Math.abs(Number(e.aditivos_pct) - Number(e.aditivos_receta_pct)) > 1;
+
+/** Harina · lote granel de un silo de producto (envasado desde silo). */
+export interface LoteSilo { id: string; codigo: string; fecha_produccion: string; saldo_kg: number }
+
+/** Lo que saldría de cada lote del silo, del más antiguo al más nuevo, y lo que falta (iría como ajuste). */
+export function repartoFifo(lotes: LoteSilo[], kg: number): { partes: { codigo: string; fecha: string; kg: number }[]; falta: number } {
+  let resta = kg;
+  const partes: { codigo: string; fecha: string; kg: number }[] = [];
+  for (const l of lotes) {
+    if (resta <= 0) break;
+    const sale = Math.min(l.saldo_kg, resta);
+    if (sale <= 0) continue;
+    partes.push({ codigo: l.codigo, fecha: l.fecha_produccion, kg: sale });
+    resta -= sale;
+  }
+  return { partes, falta: Math.max(0, Math.round(resta * 10) / 10) };
+}

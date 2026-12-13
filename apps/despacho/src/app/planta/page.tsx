@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
@@ -24,7 +25,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
     <section className="rp-pagina">
       <div className="rp-cabecera">
         <h1>Turnos</h1>
-        <p className="rp-bajada">{fechaLarga(hoyBolivia()).replace(/^./, (c) => c.toUpperCase())} · Cada línea tiene un solo turno abierto a la vez. Abra el de su línea y registre desde la computadora o el celular.</p>
+        <p className="rp-bajada">{fechaLarga(hoyBolivia()).replace(/^./, (c) => c.toUpperCase())} · Cada línea tiene un solo turno abierto a la vez. Abra el de su línea y registre desde la computadora o el celular. Harina guardada en silo: <Link href="/planta/envasar-silo">Envasar desde silo</Link>.</p>
       </div>
       {sp.cerrado && sp.lleno && sp.silo_linea && /^[0-9a-f-]{36}$/i.test(sp.silo_linea) && /^[0-9a-f-]{36}$/i.test(sp.cerrado) && (
         <AvisoSiloLleno lineaId={sp.silo_linea} turnoId={sp.cerrado} lleno={sp.lleno} siguiente={sp.siguiente} />
