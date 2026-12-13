@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import type { ResultadoFormulario as Resultado } from '@/componentes/errorCampo';
 import { leerKg } from '@/lib/pesos';
+import { leerAltura } from '@/lib/conteoSilos';
 import { mensajePin, type RespuestaPin } from '@/lib/turnos';
 
 const texto = (f: FormData, k: string) => {
@@ -20,34 +21,46 @@ export async function registrarConteos(_: Resultado | null, f: FormData): Promis
   if (!pin || !/^[0-9]{4,6}$/.test(pin)) return { ok: false, mensaje: 'Escriba el PIN del jefe de turno (4 a 6 números).', campo: 'pin', errorCampo: 'De 4 a 6 números.' };
   const nota = texto(f, 'nota');
   const silos = f.getAll('silo').filter((x): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x));
-  const datos: { silo: string; kg: number }[] = [];
+  const datos: { silo: string; p: Record<string, unknown> }[] = [];
   for (const s of silos) {
+    // E2: con altura, los kg salen de la tabla del silo (la base interpola); la altura manda sobre los kg.
+    const alt = texto(f, `alt_${s}`);
+    if (alt != null) {
+      const altura = leerAltura(alt);
+      if (altura == null || altura < 0 || altura > 60) return { ok: false, mensaje: 'Revise la altura: escriba los metros, como 4,85.', campo: `alt_${s}`, errorCampo: 'Altura no válida.' };
+      datos.push({ silo: s, p: { altura_m: altura, solo_anotar: f.get(`anotar_${s}`) === 'on' } });
+      continue;
+    }
     const crudo = texto(f, `kg_${s}`);
     if (crudo == null) continue;
     const kg = leerKg(crudo);
     if (kg == null || !Number.isFinite(kg) || kg < 0) return { ok: false, mensaje: 'Revise los kg contados: escriba solo números, como 45.000.', campo: `kg_${s}`, errorCampo: 'Número no válido.' };
-    datos.push({ silo: s, kg });
+    datos.push({ silo: s, p: { kg } });
   }
-  if (!datos.length) return { ok: false, mensaje: 'Escriba los kg contados de al menos un silo.' };
+  if (!datos.length) return { ok: false, mensaje: 'Escriba los kg contados o la altura de al menos un silo.' };
 
   const supabase = await crearClienteServidor();
   let alDia = 0;
+  const anotados: string[] = [];
   const porAprobar: string[] = [];
   for (const d of datos) {
-    const { data, error } = await supabase.rpc('registrar_conteo_silo', { p_silo: d.silo, p_datos: { kg: d.kg, jefe_id: jefe, pin, nota } });
+    const { data, error } = await supabase.rpc('registrar_conteo_silo', { p_silo: d.silo, p_datos: { ...d.p, jefe_id: jefe, pin, nota } });
     if (error) {
       if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: FALTA_MIGRACION };
       revalidatePath('/produccion/silos');
-      return { ok: false, mensaje: limpio(error.message), campo: `kg_${d.silo}`, errorCampo: 'Revise este conteo.' };
+      return { ok: false, mensaje: limpio(error.message), campo: `${'altura_m' in d.p ? 'alt' : 'kg'}_${d.silo}`, errorCampo: 'Revise este conteo.' };
     }
-    const r = data as RespuestaPin & { silo?: string };
+    const r = data as RespuestaPin & { silo?: string; solo_anotar?: boolean; diferencia_pct?: number | null };
     const m = mensajePin(r);
     if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
-    if ((r.estado as string) === 'por_aprobar') porAprobar.push(r.silo ?? ''); else alDia += 1;
+    if ((r.estado as string) === 'por_aprobar') porAprobar.push(r.silo ?? '');
+    else if (r.solo_anotar && r.diferencia_pct != null && Math.abs(Number(r.diferencia_pct)) > 0.5) anotados.push(r.silo ?? '');
+    else alDia += 1;
   }
   revalidatePath('/produccion/silos');
   revalidatePath('/produccion/turnos');
   const partes = [alDia ? `${alDia === 1 ? '1 silo al día' : `${alDia} silos al día`}` : '',
+    anotados.length ? `${anotados.join(', ')} anotado por altura (aproximado, sin ajuste; se corrige en el cierre de lote)` : '',
     porAprobar.length ? `${porAprobar.join(', ')} fuera de ±0,5 %: queda para que producción apruebe el ajuste` : ''].filter(Boolean);
   return { ok: true, mensaje: `Conteo registrado. ${partes.join('. ')}.` };
 }
@@ -72,4 +85,38 @@ export async function pedirRecontar(conteoId: string, _: Resultado | null, f: Fo
   if (error) return { ok: false, mensaje: error.code === 'PGRST202' || error.code === '42883' ? FALTA_MIGRACION : limpio(error.message) };
   revalidatePath('/produccion/silos');
   return { ok: true, mensaje: 'Pedido de recontar enviado: el silo vuelve a «Recontar».' };
+}
+
+const FALTA_E2 = 'Falta aplicar en Supabase la migración de medida por altura y cierre de lote (20271209000100_silos_altura_cierre_lote.sql).';
+
+/** E2 · PRODUCCIÓN O ADMINISTRADOR: cierre de lote = el silo quedó vacío; sus lotes quedan en 0. */
+export async function registrarCierreLote(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const silo = texto(f, 'silo');
+  if (!silo || !/^[0-9a-f-]{36}$/i.test(silo)) return { ok: false, mensaje: 'Elija el silo que quedó vacío.', campo: 'silo', errorCampo: 'Dato obligatorio.' };
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 3) return { ok: false, mensaje: 'Escriba una nota del cierre de lote.', campo: 'motivo', errorCampo: 'Ej. silo vaciado para limpieza.' };
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.rpc('registrar_cierre_lote_silo', { p_silo: silo, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: error.code === 'PGRST202' || error.code === '42883' ? FALTA_E2 : limpio(error.message) };
+  const r = data as { silo: string; diferencia_kg: number; diferencia_pct: number | null };
+  revalidatePath('/produccion/silos');
+  revalidatePath('/produccion/balance');
+  revalidatePath('/lotes');
+  const kg = Math.round(Math.abs(Number(r.diferencia_kg))).toLocaleString('es-BO');
+  return { ok: true, mensaje: Number(r.diferencia_kg) === 0
+    ? `Cierre de lote de ${r.silo} registrado: el sistema ya estaba en 0, sin merma no registrada.`
+    : `Cierre de lote de ${r.silo} registrado: merma no registrada de ${kg} kg${r.diferencia_pct != null ? ` (${Math.abs(Number(r.diferencia_pct)).toLocaleString('es-BO')} % de lo recibido)` : ''}. Los lotes del silo quedaron en 0.` };
+}
+
+/** E2 · ADMINISTRADOR: anula el último cierre de lote de un silo; el saldo vuelve a los mismos lotes. */
+export async function anularCierreLote(cierreId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const motivo = texto(f, 'motivo_anular');
+  if (!motivo || motivo.length < 3) return { ok: false, mensaje: 'Escriba el motivo de la anulación.', campo: 'motivo_anular', errorCampo: 'Dato obligatorio.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('anular_cierre_lote_silo', { p_cierre: cierreId, p_motivo: motivo });
+  if (error) return { ok: false, mensaje: error.code === 'PGRST202' || error.code === '42883' ? FALTA_E2 : limpio(error.message) };
+  revalidatePath('/produccion/silos');
+  revalidatePath('/produccion/balance');
+  revalidatePath('/lotes');
+  return { ok: true, mensaje: 'Cierre de lote anulado: los lotes recuperaron su saldo.' };
 }

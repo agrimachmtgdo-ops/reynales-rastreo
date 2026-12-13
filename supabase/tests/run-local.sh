@@ -52,6 +52,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
   [[ "$f" == *20271208000100_cierre_dia_soya.sql ]] && continue
+  # Turnos · E2 (medida por altura y cierre de lote): redefine conteo_silos de T3a; se aplica al final, con su prueba.
+  [[ "$f" == *20271209000100_silos_altura_cierre_lote.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2281,6 +2283,16 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20271208000100_cierre_dia_soya.sql 2>/dev/n
 "${PSQL[@]}" -d "$DB" -f revertir/20271208000100_cierre_dia_soya.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cierres_dia_planta') is null and to_regprocedure('public.linea_cierre_dia(uuid,date)') is null and to_regprocedure('public.registrar_cierre_dia(uuid,date,uuid,jsonb,uuid,text,text,uuid)') is null and not exists (select 1 from information_schema.columns where (table_name = 'lineas_planta' and column_name in ('registro_consumo', 'cierre_dia_desde')) or (table_name = 'eventos_turno' and column_name = 'cierre_dia_id')) and position('Aprobación propia' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) > 0 and position('Cierre del día' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión del cierre del día no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271208000100_cierre_dia_soya.sql
+# Turnos · E2: medida de silo por altura y cierre de lote. Después de T3a (que se revierte y reaplica más arriba).
+echo "→ Turnos · E2: medida de silo por altura y cierre de lote"
+"${PSQL[@]}" -d "$DB" -f migrations/20271209000100_silos_altura_cierre_lote.sql
+"${PSQL[@]}" -d "$DB" -f tests/445_silos_altura_cierre_lote.sql
+echo "→ ida y vuelta de la reversión de E2 (se detiene con cierres de lote vigentes)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20271209000100_silos_altura_cierre_lote.sql 2>/dev/null; then echo "FALLÓ: la reversión de E2 debía detenerse con cierres vigentes"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "select set_config('request.jwt.claims', json_build_object('sub', (select id from auth.users where email = 'adm445@reynales.test'), 'role', 'authenticated')::text, false)" -c "set role authenticated" -c "select public.anular_cierre_lote_silo(id, 'Prueba de reversión') from public.cierres_lote_silo where anulado_en is null" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20271209000100_silos_altura_cierre_lote.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cierres_lote_silo') is null and to_regclass('public.silos_tabla_altura') is null and to_regprocedure('public.kg_por_altura(uuid,numeric)') is null and to_regprocedure('public.registrar_cierre_lote_silo(uuid,text)') is null and not exists (select 1 from information_schema.columns where (table_name = 'conteos_silo' and column_name in ('altura_m', 'solo_anotar')) or (table_name = 'movimientos_lote' and column_name = 'cierre_lote_id')) and position('altura' in pg_get_functiondef('public.registrar_conteo_silo(uuid,jsonb)'::regprocedure)) = 0 and position('cierre' in pg_get_functiondef('public.conteo_silos(date)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.conteo_silos(date)', 'execute') and not has_function_privilege('anon', 'public.registrar_conteo_silo(uuid,jsonb)', 'execute') and (select sum(saldo_kg) from public.lotes_producidos l join public.silos s on s.id = l.silo_id where s.codigo = 'T445-A') = 90000" | grep -qx t || { echo "FALLÓ: la reversión de E2 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271209000100_silos_altura_cierre_lote.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
