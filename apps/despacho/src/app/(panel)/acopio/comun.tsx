@@ -1,14 +1,14 @@
 import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisosYModulos } from '@/lib/permisosServidor';
-import { moduloActivo, veAcopio, veLiquidacionAcopio, type Permisos } from '@/lib/perfiles';
+import { moduloActivo, veAcopio, veCuentasAcopio, veLiquidacionAcopio, type Permisos } from '@/lib/perfiles';
 import { claseEstado, numeroTexto, textoEstado } from '@/lib/acopioCalidad';
 import { claseEstadoLiquidacion, textoEstadoLiquidacion } from '@/lib/acopioLiquidacion';
 import type { Analisis } from '@/lib/acopioServidor';
 import { formatoHora } from '@/lib/tipos';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
-export type Seccion = 'boletas' | 'calidad' | 'microlotes' | 'liquidaciones' | 'precios' | 'productores' | 'configuracion';
+export type Seccion = 'boletas' | 'calidad' | 'microlotes' | 'liquidaciones' | 'cuentas' | 'precios' | 'productores' | 'configuracion';
 
 /** Datos de la configuración del acopio (una fila). Sin la fila o sin poder leerla: null. */
 export type ConfiguracionAcopio = {
@@ -60,6 +60,7 @@ const SECCIONES: [Seccion, string, string][] = [
   ['calidad', 'Calidad', '/acopio/calidad'],
   ['microlotes', 'Microlotes', '/acopio/microlotes'],
   ['liquidaciones', 'Liquidaciones', '/acopio/liquidaciones'],
+  ['cuentas', 'Pagos a productores', '/acopio/cuentas'],
   ['precios', 'Precios y reglas', '/acopio/precios'],
   ['productores', 'Productores', '/acopio/productores'],
   ['configuracion', 'Configuración', '/acopio/configuracion'],
@@ -70,13 +71,16 @@ export function CabeceraAcopio({ titulo, bajada, seccion, permisos, acciones }: 
   titulo: string; bajada: string; seccion: Seccion; permisos?: Permisos; acciones?: React.ReactNode;
 }) {
   // Fase 1 · C · Precios y liquidaciones: administrador, gerencia o producción (almacén no ve precios).
+  // Fase 1 · D · Pagos a productores: además tesorería, que no ve las otras secciones del acopio.
   const pestanas = SECCIONES.filter(([s]) => (s !== 'configuracion' || permisos?.esAdmin)
-    && ((s !== 'liquidaciones' && s !== 'precios') || (permisos && veLiquidacionAcopio(permisos))));
+    && ((s !== 'liquidaciones' && s !== 'precios') || (permisos && veLiquidacionAcopio(permisos)))
+    && (s === 'cuentas' ? !!permisos && veCuentasAcopio(permisos) : !!permisos && veAcopio(permisos)));
+  const raiz = !permisos || veAcopio(permisos);
   return (
     <>
       <div className="rp-cabecera rp-cabecera-fila">
         <div>
-          <p className="rp-migas"><Link href="/acopio">Acopio de maní</Link> › <span>{titulo}</span></p>
+          <p className="rp-migas">{raiz ? <Link href="/acopio">Acopio de maní</Link> : <span>Acopio de maní</span>} › <span>{titulo}</span></p>
           <h1>{titulo}</h1>
           <p className="rp-bajada">{bajada}</p>
         </div>
@@ -149,4 +153,9 @@ export function SinLiquidacion() {
 /** Fase 1 · C · Estado de una liquidación como píldora. */
 export function EstadoLiquidacion({ estado }: { estado: string }) {
   return <span className={`rp-pildora ${claseEstadoLiquidacion(estado)}`}>{textoEstadoLiquidacion(estado)}</span>;
+}
+
+/** Fase 1 · D · Aviso cuando la base todavía no tiene las cuentas por pagar a productores. */
+export function SinCuentas() {
+  return <div className="mensaje-error" role="alert">Las cuentas de productores no están disponibles en esta base. Avise al administrador del sistema.</div>;
 }
