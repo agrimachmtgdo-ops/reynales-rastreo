@@ -763,7 +763,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
         </section>
 
         {/* Conversación */}
-        <section className="wa-conversacion" aria-label="Conversación">
+        <section className="wa-conversacion wa4-conv" aria-label="Conversación">
           {!conv ? (
             <div className="wa-orden wa4-inicio">
               <h2>{abierto ? `Tu orden de hoy, ${primerNombre(nombre(yo))} · ${baseOrden.length}` : `Por dónde empezar el ${apertura ?? 'próximo turno'}`}</h2>
@@ -853,8 +853,12 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                       <input type="hidden" name="conversacion" value={conv.id} />
                     </FormularioAccion>
                   )}
+                  {/* v4: «No requiere respuesta» y «Pasar a» dentro de un solo menú «⋯». */}
+                  <details className="wa4-mas-conv">
+                    <summary aria-label="Más acciones" title="Más acciones">⋯</summary>
+                    <div className="wa4-mas-conv-menu">
                   {conv.pendiente_desde && (
-                    <details className="wa-pasar wa-sin-respuesta discreto">
+                    <details className="wa4-sub">
                       <summary>No requiere respuesta</summary>
                       <FormularioAccion accion={noRequiereRespuesta} boton="Quitar de pendientes">
                         <input type="hidden" name="conversacion" value={conv.id} />
@@ -869,8 +873,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                       </FormularioAccion>
                     </details>
                   )}
-                  <details className="wa-pasar">
-                    <summary>Pasar a</summary>
+                  <details className="wa4-sub">
+                    <summary>Pasar a otra persona</summary>
                     <FormularioAccion accion={pasar} boton="Pasar">
                       <input type="hidden" name="conversacion" value={conv.id} />
                       <label>
@@ -883,6 +887,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                         </select>
                       </label>
                     </FormularioAccion>
+                  </details>
+                    </div>
                   </details>
                 </div>
               </header>
@@ -899,14 +905,22 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               )}
               {/* Revisión v2: una sola banda (espera + análisis + «Corregir»). Sin análisis, la franja de espera de siempre. */}
               {anConv ? (
-                <div className={`wa-banda-analisis${prioridadDe(anConv) === 'urgente' && conv.pendiente_desde ? ' urgente' : ''}`}>
+                (() => {
+                  // v4: tarjeta del análisis en 3 líneas. Línea 1: Urgente · qué quiere · meta gris · Corregir.
+                  // Línea 2: resumen. Línea 3: un solo botón verde «Responder» y «Posponer ▾».
+                  const urgentePend = prioridadDe(anConv) === 'urgente' && !!conv.pendiente_desde;
+                  const intencion = nombreIntencion(intencionDe(anConv));
+                  const responder = !!conv.pendiente_desde && puedeEnviar && ventanaMs > 0;
+                  return (
+                <div className={`wa-banda-analisis wa4-ia${urgentePend ? ' urgente' : ''}`}>
                   <div className="wa-banda-linea">
-                    {esperaChip && <span className={`wa-chip-espera${esperaChip.rojo ? ' rojo' : ''}`} title={esperaRegla}>{esperaChip.texto}</span>}
+                    {urgentePend && <b className="wa4-ia-urgente">Urgente</b>}
+                    {intencion && <strong className="wa4-ia-intencion">{intencion}</strong>}
+                    {esperaChip && <span className={`wa4-ia-espera${esperaChip.rojo ? ' rojo' : ''}`} title={esperaRegla}>{esperaChip.texto}</span>}
                     <span className="wa-banda-meta">
-                      {[`Análisis ${momentoCorto(anConv.analizado_en ?? anConv.hasta_momento, hoy)}${anConv.fuera_horario ? ' (fuera de horario)' : ''}`,
+                      {[`IA · ${momentoCorto(anConv.analizado_en ?? anConv.hasta_momento, hoy)}${anConv.fuera_horario ? ' (fuera de horario)' : ''}`,
                         anConv.tipo_sugerido && !conv.tipo_contacto ? nombreTipo(anConv.tipo_sugerido) : null,
-                        nombreIntencion(intencionDe(anConv)),
-                        prioridadDe(anConv) === 'urgente' ? `Urgente: ${anConv.motivo_prioridad ?? ''}` : nombrePrioridad(prioridadDe(anConv)),
+                        prioridadDe(anConv) === 'urgente' ? (anConv.motivo_prioridad ?? null) : nombrePrioridad(prioridadDe(anConv)),
                         anConv.accion === 'cerro_espera' && !anConv.correccion ? 'Se quitó de pendientes (corrija si no es así)' : null,
                         anConv.correccion ? 'Corregido por el equipo' : null,
                         !anAlDia ? 'Llegaron mensajes nuevos: se están analizando' : null].filter(Boolean).join(' · ')}
@@ -914,22 +928,31 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                     {!anConv.correccion && <CorregirAnalisis a={anConv} />}
                   </div>
                   <p>{anConv.resumen ?? 'Sin resumen.'}</p>
-                  {prioridadDe(anConv) === 'urgente' && conv.pendiente_desde && (
-                    <div className="wa-urgente-acciones">
-                      {puedeEnviar && ventanaMs > 0 && (
-                        <Link href={`${enlace({ modo: 'responder' })}#redactar`} className="boton">Responder ahora</Link>
+                  {(responder || urgentePend) && (
+                    <div className="wa-urgente-acciones wa4-ia-acciones">
+                      {responder && (
+                        <Link href={`${enlace({ modo: 'responder' })}#redactar`} className="boton">Responder</Link>
                       )}
-                      <form action={posponerUrgente}>
-                        <input type="hidden" name="conversacion" value={conv.id} />
-                        <button type="submit" className="boton secundario">{!abierto && apertura ? `Lo veo ${apertura}` : 'Recordar en 1 h'}</button>
-                      </form>
-                      <form action={noEsUrgente}>
-                        <input type="hidden" name="analisis" value={anConv.id} />
-                        <button type="submit" className="boton secundario">No es urgente</button>
-                      </form>
+                      {urgentePend && (
+                        <details className="wa4-posponer">
+                          <summary className="boton secundario">Posponer ▾</summary>
+                          <div className="wa4-posponer-menu">
+                            <form action={posponerUrgente}>
+                              <input type="hidden" name="conversacion" value={conv.id} />
+                              <button type="submit">{!abierto && apertura ? `Lo veo ${apertura}` : 'Recordar en 1 h'}</button>
+                            </form>
+                            <form action={noEsUrgente}>
+                              <input type="hidden" name="analisis" value={anConv.id} />
+                              <button type="submit">No es urgente</button>
+                            </form>
+                          </div>
+                        </details>
+                      )}
                     </div>
                   )}
                 </div>
+                  );
+                })()
               ) : (
                 <>
               {espera != null && cuentaMeta(conv.tipo_contacto) && (
@@ -976,31 +999,31 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                     </div>
                   );
                 })}
-                {conv.ultimo_entrante_en && (
-                  <div className={`wa-ventana${ventanaMs > 0 ? '' : ' cerrada'}`}>
-                    <span className="wa-aviso-punto" aria-hidden="true" />
-                    {ventanaMs > 0
-                      ? `Ventana de 24 h abierta: quedan ${Math.floor(ventanaMs / 3600_000)} h ${Math.floor((ventanaMs % 3600_000) / 60_000)} min de texto libre. Después, solo plantilla aprobada.`
-                      : `Ventana de 24 h cerrada (venció ${aperturaLegible(new Date(Date.parse(conv.ultimo_entrante_en) + 24 * 3600_000).toISOString())}): para volver a escribir hará falta una plantilla aprobada por Meta.`}
-                  </div>
-                )}
                 <AlFinal clave={`${conv.id}-${items.length}`} />
               </div>
               <div id="redactar" className={`wa-redactar ${modo}`}>
-                <nav className="wa-modos" aria-label="Qué escribir">
+                <nav className="wa-modos wa4-modos" aria-label="Qué escribir">
                   {puedeEnviar ? (
                     <>
                       {ventanaMs > 0
-                        ? <Link href={enlace({ modo: 'responder' })} className={`wa-modo responder${modo === 'responder' ? ' activo' : ''}`}>Responder al cliente</Link>
-                        : <span className="wa-modo apagado" title="Pasaron más de 24 h: solo plantilla">Responder al cliente</span>}
+                        ? <Link href={enlace({ modo: 'responder' })} className={`wa-modo responder${modo === 'responder' ? ' activo' : ''}`} title={`Se envía por WhatsApp a ${telefonoLegible(conv.telefono)} y queda también en el celular de la oficina`}>Responder</Link>
+                        : <span className="wa-modo apagado" title="Pasaron más de 24 h: solo plantilla">Responder</span>}
                       <Link href={enlace({ modo: 'plantilla' })} className={`wa-modo plantilla${modo === 'plantilla' ? ' activo' : ''}`}>Plantilla</Link>
                     </>
-                  ) : <span className="wa-modo apagado">Responder al cliente</span>}
-                  <Link href={enlace({ modo: 'nota' })} className={`wa-modo nota${modo === 'nota' ? ' activo' : ''}`}>Nota interna (el cliente no la ve)</Link>
+                  ) : <span className="wa-modo apagado">Responder</span>}
+                  <Link href={enlace({ modo: 'nota' })} className={`wa-modo nota${modo === 'nota' ? ' activo' : ''}`} title="El cliente no la ve">Nota interna</Link>
+                  {conv.ultimo_entrante_en && (
+                    <span className={`wa4-ventana${ventanaMs > 0 ? '' : ' cerrada'}`}
+                      title={ventanaMs > 0 ? 'Mientras la ventana está abierta se escribe texto libre. Después, solo plantilla aprobada por Meta.'
+                        : `Venció ${aperturaLegible(new Date(Date.parse(conv.ultimo_entrante_en) + 24 * 3600_000).toISOString())}: para volver a escribir hace falta una plantilla aprobada por Meta.`}>
+                      {ventanaMs > 0
+                        ? `Ventana 24 h: quedan ${Math.floor(ventanaMs / 3600_000)} h ${Math.floor((ventanaMs % 3600_000) / 60_000)} min`
+                        : 'Ventana 24 h cerrada: solo plantilla'}
+                    </span>
+                  )}
                 </nav>
                 {modo === 'responder' && (
                   <>
-                    <p className="wa-ayuda verde">Modo respuesta: se envía por WhatsApp a {telefonoLegible(conv.telefono)} y queda también en el celular de la oficina.</p>
                     <Redactor conversacion={conv.id} respuestas={respuestas} precios={precios}
                       nombreContacto={(conv.nombre_perfil ?? '').split(' ')[0] ?? ''} yo={(nombre(yo) ?? '').split(' ')[0] ?? ''} />
                   </>
@@ -1361,7 +1384,7 @@ function CorregirAnalisis({ a }: { a: Analisis }) {
   const intencion = intencionDe(a);
   return (
     <details className="wa-corregir">
-      <summary>¿Algo está mal? Corregir</summary>
+      <summary title="¿Algo está mal? Corregir el análisis">✎ Corregir</summary>
       <FormularioAccion accion={corregirAnalisis} boton="Guardar corrección">
         <input type="hidden" name="analisis" value={a.id} />
         <label>Qué quiere

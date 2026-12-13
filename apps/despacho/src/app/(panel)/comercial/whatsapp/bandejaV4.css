@@ -94,3 +94,73 @@
   .wa4-cab-titulo .wa4-estado, .wa4-cab-titulo .wa-pildora-analisis { display: none; }
   .wa4-inicio { padding: 16px; }
 }
+
+/* ================= Entrega 2: conversación abierta ================= */
+/* Cabecera del chat: «Tomar» + «⋯» (No requiere respuesta / Pasar a). */
+.wa4-conv .wa-conv-cabecera { padding: 10px 20px; flex-wrap: nowrap; }
+.wa4-conv .wa-conv-titulo { flex: 1; min-width: 0; }
+.wa4-conv .wa-conv-acciones { align-items: center; flex-wrap: nowrap; }
+.wa4-conv .wa-conv-acciones .boton { min-height: 34px; padding: 4px 14px; }
+.wa4-mas-conv { position: relative; }
+.wa4-mas-conv > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border: 1px solid var(--borde-control); border-radius: 6px; background: var(--blanco);
+  font-size: 18px; line-height: 1; color: var(--cafe); }
+.wa4-mas-conv > summary::-webkit-details-marker { display: none; }
+.wa4-mas-conv-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; width: 320px; padding: 6px;
+  background: var(--blanco); border: 1px solid var(--borde); border-radius: 8px; box-shadow: 0 8px 24px rgba(90, 55, 27, .14); }
+.wa4-sub > summary { list-style: none; cursor: pointer; padding: 8px 10px; border-radius: 6px; font-size: 14px; font-weight: 600; color: var(--tinta); }
+.wa4-sub > summary::-webkit-details-marker { display: none; }
+.wa4-sub > summary:hover { background: #f6f1e9; }
+.wa4-sub[open] > summary { color: var(--verde-oscuro); }
+.wa4-sub > form { display: flex; flex-direction: column; gap: 8px; padding: 4px 10px 10px; }
+.wa4-sub select { width: 100%; }
+
+/* Análisis: tarjeta blanca, sin fondo rosado; el rojo solo en el borde y la palabra «Urgente». */
+.wa4-ia { margin: 0; padding: 12px 20px; border: 0; border-bottom: 1px solid var(--borde); border-left: 4px solid transparent;
+  border-radius: 0; background: var(--blanco); }
+.wa4-ia.urgente { border-left-color: var(--rojo); background: var(--blanco); }
+.wa4-ia .wa-banda-linea { gap: 4px 8px; }
+.wa4-ia strong.wa4-ia-intencion { font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--cafe); }
+.wa4-ia-urgente { padding: 1px 6px; border-radius: 4px; background: #fdecea; color: var(--rojo); font-size: 12px; }
+.wa4-ia-espera { font-size: 12px; font-weight: 600; color: var(--cafe); white-space: nowrap; }
+.wa4-ia-espera.rojo { color: var(--rojo); }
+.wa4-ia .wa-banda-meta { min-width: 0; }
+.wa4-ia p { margin: 6px 0 0; font-size: 14px; line-height: 1.45; }
+.wa4-ia-acciones { margin-top: 10px; align-items: center; }
+.wa4-ia-acciones .boton { min-height: 34px; padding: 4px 16px; }
+.wa4-posponer { position: relative; }
+.wa4-posponer > summary { list-style: none; cursor: pointer; min-height: 34px; padding: 4px 14px; }
+.wa4-posponer > summary::-webkit-details-marker { display: none; }
+.wa4-posponer-menu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; min-width: 200px; padding: 4px;
+  background: var(--blanco); border: 1px solid var(--borde); border-radius: 8px; box-shadow: 0 8px 24px rgba(90, 55, 27, .14); }
+.wa4-posponer-menu form { margin: 0; }
+.wa4-posponer-menu button { width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: none;
+  font: inherit; font-size: 14px; color: var(--tinta); cursor: pointer; }
+.wa4-posponer-menu button:hover { background: #f6f1e9; }
+
+/* Solicitudes: una línea plegada bajo el análisis. */
+.wa4-conv .ac-solicitudes { margin: 0; border: 0; border-bottom: 1px solid var(--borde); border-radius: 0; }
+.wa4-conv .ac-solicitudes > details > summary { min-height: 36px; padding: 6px 20px; font-size: 13px; }
+
+/* Franjas de espera (cuando aún no hay análisis): finas, sin caja. */
+.wa4-conv .wa-franja { margin: 0; border-radius: 0; border-left-width: 4px; }
+
+/* Redactor: pestañas de texto y ventana de 24 h a la derecha. */
+.wa4-conv .wa-redactar { border-top: 1px solid var(--borde); padding: 10px 20px 14px; }
+.wa4-modos { align-items: center; gap: 16px; }
+.wa4-modos .wa-modo, .wa4-modos a.wa-modo { min-height: 0; padding: 2px 0; border: 0; border-bottom: 2px solid transparent;
+  border-radius: 0; background: none; color: var(--gris); font-size: 13px; }
+.wa4-modos .wa-modo.activo, .wa4-modos a.wa-modo.activo { background: none; border-color: transparent; border-bottom-color: var(--verde); color: var(--verde-oscuro); }
+.wa4-modos .wa-modo.nota.activo { border-bottom-color: var(--dorado); color: var(--cafe); }
+.wa4-modos .wa-modo.plantilla.activo { border-bottom-color: var(--cafe); color: var(--cafe); }
+.wa4-modos .wa-modo.apagado { text-decoration: line-through; }
+.wa4-ventana { margin-left: auto; font-size: 12px; color: var(--gris); white-space: nowrap; }
+.wa4-ventana.cerrada { color: var(--rojo); }
+
+@media (max-width: 900px) {
+  .wa4-conv .wa-conv-cabecera { padding: 10px 12px; }
+  .wa4-mas-conv-menu { width: min(320px, 90vw); }
+  .wa4-ia { padding: 10px 12px; }
+  .wa4-conv .wa-redactar { padding: 10px 12px; }
+  .wa4-ventana { flex-basis: 100%; margin-left: 0; }
+}
