@@ -9551,3 +9551,156 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 @media (max-width: 720px) {
   .formulario-catalogo-v2 .rejilla-proveedor { grid-template-columns: 1fr; }
 }
+
+/* ── Atención comercial por WhatsApp (encargo v3.1, PR 2): «Mi turno», solicitudes, llamadas, tablero, rescate ── */
+.ac-turno { background: var(--blanco); border: 1px solid var(--borde); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; display: grid; gap: 10px; }
+.ac-turno-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.ac-turno-cab h2 { margin: 0; font-size: 16px; }
+.ac-turno-resumen { color: var(--gris); font-size: 13px; }
+.ac-turno-filtro { display: flex; gap: 8px; margin-left: auto; align-items: center; }
+.ac-turno-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ac-turno-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; border: 1px solid var(--borde); border-left: 4px solid var(--verde); border-radius: 10px; color: var(--tinta); text-decoration: none; min-height: 44px; }
+.ac-turno-fila:hover { background: var(--crema); }
+.ac-turno-fila.pronto { border-left-color: var(--dorado); }
+.ac-turno-fila.atrasada { border-left-color: var(--rojo); background: var(--rojo-suave); }
+.ac-turno-fila.pausada, .ac-turno-fila.ninguno { border-left-color: var(--borde-control); }
+.ac-turno-fila.revisar { border-left-style: dashed; }
+.ac-turno-principal { display: grid; min-width: 0; }
+.ac-turno-principal strong, .ac-turno-principal small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-turno-principal small, .ac-turno-accion { color: var(--gris); font-size: 13px; }
+.ac-turno-accion { grid-column: 1 / -1; }
+.ac-turno-detalles { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.ac-turno-detalles em { font-style: normal; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--ambar-suave); color: var(--aviso-texto); }
+.ac-turno-detalles em.relevo { background: var(--rojo-suave); color: var(--rojo); font-weight: 600; }
+.ac-plazo { font-weight: 700; font-size: 13px; white-space: nowrap; align-self: start; }
+.ac-plazo.ok { color: var(--verde-oscuro); }
+.ac-plazo.pronto { color: var(--aviso-texto); }
+.ac-plazo.atrasada { color: var(--rojo); }
+.ac-plazo.pausada, .ac-plazo.ninguno { color: var(--gris); font-weight: 600; }
+.ac-turno-mas > summary { cursor: pointer; color: var(--cafe); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.ac-turno-mas[open] > summary { margin-bottom: 6px; }
+
+/* Botones desplegables (details > summary con aspecto de botón). */
+.ac-llamada > summary, .ac-accion > summary { list-style: none; cursor: pointer; }
+.ac-llamada > summary::-webkit-details-marker, .ac-accion > summary::-webkit-details-marker { display: none; }
+.ac-llamada[open] > summary, .ac-accion[open] > summary { margin-bottom: 8px; }
+.ac-form { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--borde); border-radius: 10px; background: var(--crema); }
+.ac-form label { display: grid; gap: 4px; font-size: 14px; }
+.ac-form input:not([type='radio']):not([type='checkbox']), .ac-form select, .ac-form textarea { width: 100%; min-height: 44px; box-sizing: border-box; }
+.ac-form .ac-casilla, .ac-opciones label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.ac-opciones { border: 0; padding: 0; margin: 0; display: grid; gap: 2px; }
+.ac-opciones legend { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.ac-opciones label, .ac-form label.ac-casilla { display: flex; justify-content: flex-start; text-align: left; }
+.ac-opciones input[type='radio'], .ac-casilla input[type='checkbox'] { width: 20px; height: 20px; min-height: 0; flex: 0 0 auto; margin: 0; }
+.ac-form-linea, .ac-form-boton { display: inline-flex; gap: 8px; align-items: center; }
+
+/* Panel «Solicitudes» de la conversación. */
+.ac-solicitudes { margin: 8px 12px; border: 1px solid var(--borde); border-radius: 12px; background: var(--blanco); }
+.ac-solicitudes > details > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 10px 14px; min-height: 44px; }
+.ac-solicitudes > details > summary::-webkit-details-marker { display: none; }
+.ac-solicitudes > details > summary span { color: var(--gris); font-size: 13px; }
+.ac-solicitudes > details[open] > summary { border-bottom: 1px solid var(--borde); }
+.ac-solicitudes > details > *:not(summary) { margin: 10px 14px; }
+.ac-atiende { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--ambar-suave); border: 1px solid var(--ambar-borde); }
+.ac-solicitud { border: 1px solid var(--borde); border-left: 4px solid var(--verde); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.ac-solicitud.esperando_dato { border-left-color: var(--borde-control); }
+.ac-solicitud header { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; }
+.ac-solicitud-linea { margin: 0; font-size: 13px; color: var(--gris); }
+.ac-botones { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.ac-botones > .ac-accion[open] { flex-basis: 100%; }
+.ac-estado { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--verde-suave); color: var(--verde-oscuro); font-style: normal; }
+.ac-estado.esperando_dato, .ac-estado.postergada, .ac-estado.perdida_devuelta { background: var(--ambar-suave); color: var(--aviso-texto); }
+.ac-estado.perdida, .ac-estado.vencida, .ac-estado.perdida_sin_devolver { background: var(--rojo-suave); color: var(--rojo); }
+.ac-estado.descartada, .ac-estado.devuelta { background: #f1f1f1; color: var(--gris); }
+.ac-estado.vencida { margin-left: 6px; }
+.ac-cerradas { list-style: none; padding: 0; display: grid; gap: 6px; }
+.ac-cerradas li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 14px; }
+.ac-cerradas small { color: var(--gris); flex-basis: 100%; }
+
+/* Páginas Atención, Llamadas y Rescate. */
+.ac-pagina { display: grid; gap: 14px; }
+.ac-pagina h1 { margin: 0; }
+.ac-pestanas { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--borde); }
+.ac-pestanas a { padding: 10px 14px; min-height: 44px; display: inline-flex; align-items: center; color: var(--cafe); text-decoration: none; border-bottom: 3px solid transparent; font-weight: 600; }
+.ac-pestanas a.activa { border-bottom-color: var(--dorado); color: var(--tinta); }
+.ac-pestanas .ac-pestana-bandeja { margin-left: auto; font-weight: 400; }
+.ac-corte { margin: 0; font-size: 13px; color: var(--gris); }
+.ac-filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.ac-filtros label { display: grid; gap: 4px; font-size: 13px; }
+.ac-filtros input, .ac-filtros select { min-height: 44px; }
+.ac-equipo { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.ac-equipo > div { background: var(--blanco); border: 1px solid var(--borde); border-radius: 12px; padding: 12px; display: grid; gap: 2px; }
+.ac-equipo strong, .ac-metas strong { font-size: 24px; }
+.ac-equipo span { font-size: 13px; color: var(--gris); }
+.ac-equipo a, .ac-metas a, .ac-cifras a { color: inherit; }
+.ac-pagina .rojo { color: var(--rojo); }
+.ac-equipo .verde, .ac-metas .verde { color: var(--verde-oscuro); }
+.ac-semana h2 { font-size: 15px; margin: 6px 0 8px; }
+.ac-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ac-tarjeta { background: var(--blanco); border: 1px solid var(--borde); border-top: 3px solid var(--dorado); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+.ac-tarjeta.sin { border-top-color: var(--borde-control); }
+.ac-tarjeta h3 { margin: 0; font-size: 15px; }
+.ac-metas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ac-metas a { display: grid; text-decoration: none; padding: 6px 8px; border-radius: 8px; background: var(--crema); }
+.ac-metas small { font-size: 12px; color: var(--gris); }
+.ac-metas a.rojo strong { color: var(--rojo); }
+.ac-cifras { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: 14px; }
+.ac-pie { color: var(--gris); font-size: 12px; }
+.ac-tabla-envoltura { overflow-x: auto; }
+.ac-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ac-tabla th, .ac-tabla td { text-align: left; padding: 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+.ac-motivos { display: block; color: var(--gris); font-size: 12px; }
+.ac-casos h2 { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; }
+.ac-casos h2 span { color: var(--gris); font-weight: 400; font-size: 14px; }
+.ac-lista-casos, .ac-llamadas, .ac-rescate { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.ac-lista-casos li { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--borde); }
+.ac-lista-casos small, .ac-llamada-datos small { color: var(--gris); font-size: 13px; }
+.ac-llamadas li, .ac-rescate li { background: var(--blanco); border: 1px solid var(--borde); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+.ac-llamadas li.perdida_sin_devolver { border-left: 4px solid var(--rojo); }
+.ac-llamada-datos { display: grid; gap: 4px; justify-items: start; }
+.ac-llamada-datos p { margin: 0; }
+.ac-cita { font-style: italic; color: var(--tinta); }
+.ac-barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.ac-filtro-botones { display: flex; flex-wrap: wrap; gap: 6px; }
+.ac-filtro-botones a { padding: 8px 14px; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center; border: 1px solid var(--borde); border-radius: 99px; color: var(--cafe); text-decoration: none; }
+.ac-filtro-botones a.activo { background: var(--cafe); color: var(--blanco); border-color: var(--cafe); }
+
+/* Reglas de atención comercial. */
+.ac-reglas { display: grid; gap: 14px; }
+.ac-reglas h2 { margin: 0; }
+.ac-apertura { border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; background: var(--verde-suave); border: 1px solid var(--verde-borde); }
+.ac-apertura.falta { background: var(--rojo-suave); border-color: var(--rojo-borde); }
+.ac-apertura small { color: var(--gris); }
+.ac-apertura ul { margin: 4px 0 0; padding-left: 18px; }
+.ac-celulares ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.ac-celulares li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid var(--borde); }
+.ac-celulares h3, .ac-reglas-grilla h3 { font-size: 14px; margin: 0 0 6px; }
+.ac-reglas-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.ac-regla { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 4px 10px; align-items: center; padding: 6px 0; }
+.ac-regla.corta { grid-template-columns: 24px minmax(0, 1fr); }
+.ac-regla.columna { grid-template-columns: 1fr; }
+.ac-regla > span { display: grid; gap: 2px; }
+.ac-regla small { color: var(--gris); font-size: 12px; }
+.ac-regla input, .ac-regla select, .ac-regla textarea { min-height: 44px; width: 100%; box-sizing: border-box; }
+
+/* B8 · En el celular: botones a todo el ancho y sin desplazamiento horizontal. */
+@media (max-width: 700px) {
+  .ac-turno, .ac-solicitudes, .ac-pagina { max-width: 100%; overflow-x: hidden; }
+  .ac-turno-filtro { margin-left: 0; width: 100%; }
+  .ac-turno-filtro label { flex: 1; }
+  .ac-turno-filtro select { width: 100%; }
+  .ac-turno-fila { grid-template-columns: 1fr; }
+  .ac-botones { display: grid; grid-template-columns: 1fr; }
+  .ac-botones .boton, .ac-botones .ac-accion > summary, .ac-llamada > summary, .ac-accion > summary.boton,
+  .ac-form .boton, .ac-atiende .boton, .ac-form-boton, .ac-form-boton .boton, .ac-filtros .boton { width: 100%; box-sizing: border-box; }
+  .ac-atiende form { width: 100%; }
+  .ac-solicitudes { margin: 8px 0; }
+  .ac-filtros { display: grid; grid-template-columns: 1fr; }
+  .ac-filtro-botones { width: 100%; }
+  .ac-filtro-botones a { flex: 1; justify-content: center; }
+  .ac-pestanas a { flex: 1 1 auto; justify-content: center; }
+  .ac-pestanas .ac-pestana-bandeja { margin-left: 0; }
+  .ac-regla { grid-template-columns: 1fr; }
+  .ac-metas strong, .ac-equipo strong { font-size: 20px; }
+}
+.ac-llamada .ac-form, .ac-accion .ac-form { max-width: 560px; }
