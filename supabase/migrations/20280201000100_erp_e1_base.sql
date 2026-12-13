@@ -2,14 +2,14 @@
 -- ERP financiero · E1: base de tesorería (Plan Maestro v2 adoptado por Ronald el
 -- 2026-12-13 con ajustes; diseño E1 aprobado el mismo día)
 --
---  * empresas y unidades: la dueña de esta base (tabla empresa; Yacuiba y
---    Monteagudo), Grano King (Aceite, Expeller) y AGRIMACH (Comisión, Compra y
---    reventa). Cada cuenta, caja y saldo pertenece a una empresa.
---  * empresa_usuarios: a qué empresas entra cada usuario de tesorería. El
---    administrador y gerencia entran a todas. Los permisos de una empresa no se
---    heredan en otra.
---  * centros_costo: 16 centros iniciales (plantilla E0, hoja 11b).
---  * conceptos_financieros: 41 conceptos iniciales (plantilla E0, hoja 11a),
+--  * UNA SOLA EMPRESA (decisión de Ronald del 2026-12-13): esta base lleva las
+--    finanzas de su dueña (tabla empresa). Las otras empresas del grupo llevan
+--    sus finanzas por separado; si le compran o le venden, son un tercero más.
+--  * unidades_negocio: plantas de la empresa (Yacuiba y Monteagudo).
+--  * centros_costo: 12 centros iniciales (plantilla E0, hoja 11b).
+--  * Fecha de corte de los saldos iniciales: configuracion.tesoreria_fecha_corte
+--    (31-dic-2026); no se cambia cuando ya hay saldos cargados.
+--  * conceptos_financieros: 40 conceptos iniciales (plantilla E0, hoja 11a),
 --    con tipo (ingreso, egreso, neutro) y grupo del flujo (operación, inversión,
 --    financiamiento, sin efecto).
 --  * terceros: una sola ficha por persona o empresa con la que hay dinero de por
@@ -18,7 +18,7 @@
 --    crearse. Unir dos fichas lo decide una persona (administrador o gerencia),
 --    con motivo. Un NIT «0» no es válido y queda vacío.
 --  * cuentas_bancarias pasa a ser el catálogo de cuentas de dinero: bancos y
---    cajas, con empresa, planta, custodio y fondo fijo. Cobranzas sigue igual
+--    cajas, con planta, custodio y fondo fijo. Cobranzas sigue igual
 --    (sus pantallas muestran solo bancos).
 --  * saldos_apertura: saldo inicial de cada cuenta o caja al corte (31-dic-2026),
 --    con soporte, quién lo cargó y quién lo revisó (otra persona). Un cambio
@@ -44,7 +44,7 @@ set search_path = public as $$
       or public.tiene_perfil('gerencia') or public.tiene_perfil('tesoreria')
 $$;
 
--- Configura la estructura (empresas, centros, conceptos, unir terceros, accesos):
+-- Configura la estructura (plantas, centros, conceptos, fecha de corte, unir terceros):
 -- administrador o gerencia.
 create or replace function public.configura_tesoreria()
 returns boolean language sql stable security definer
@@ -57,7 +57,7 @@ $$;
 -- ---------------------------------------------------------------------------
 create table public.tesoreria_bitacora (
   id          bigint generated always as identity primary key,
-  entidad     text not null check (entidad in ('empresa', 'unidad', 'acceso', 'centro', 'concepto', 'tercero', 'cuenta', 'saldo')),
+  entidad     text not null check (entidad in ('corte', 'unidad', 'centro', 'concepto', 'tercero', 'cuenta', 'saldo')),
   entidad_id  uuid not null,
   accion      text not null,
   detalle     jsonb not null default '{}'::jsonb,
@@ -72,86 +72,29 @@ revoke all on public.tesoreria_bitacora from anon;
 revoke insert, update, delete, truncate on public.tesoreria_bitacora from authenticated;
 
 -- ---------------------------------------------------------------------------
--- Empresas, unidades y accesos
+-- Plantas (unidades de negocio) y fecha de corte
 -- ---------------------------------------------------------------------------
-create table public.empresas (
-  id            uuid primary key default gen_random_uuid(),
-  codigo        text not null unique check (codigo ~ '^[A-Z]{2,5}$'),
-  nombre        text not null unique check (length(btrim(nombre)) between 2 and 80),
-  razon_social  text check (razon_social is null or length(btrim(razon_social)) between 2 and 160),
-  nit           text check (nit is null or nit ~ '^[0-9]{5,15}$'),
-  moneda_base   text not null default 'BOB' check (moneda_base in ('BOB', 'USD')),
-  -- Corte de apertura: los saldos iniciales son al cierre de este día. Vacío = por decidir.
-  fecha_corte   date,
-  principal     boolean not null default false,
-  activa        boolean not null default true,
-  creado_en     timestamptz not null default now()
+create table public.unidades_negocio (
+  id      uuid primary key default gen_random_uuid(),
+  nombre  text not null unique check (length(btrim(nombre)) between 2 and 60),
+  activa  boolean not null default true,
+  orden   integer not null default 0
 );
-create unique index empresas_una_principal on public.empresas (principal) where principal;
-comment on table public.empresas is
-  'Empresas del grupo. Cada cuenta, caja, saldo y (desde E2) movimiento pertenece a una. La principal recibe lo que ya existía.';
+comment on table public.unidades_negocio is 'Plantas de la empresa (Yacuiba, Monteagudo). Ordenan centros de costo, cajas y cuentas.';
+alter table public.unidades_negocio enable row level security;
+create policy unidades_negocio_leer on public.unidades_negocio for select to authenticated using (public.gestiona_tesoreria());
+revoke all on public.unidades_negocio from anon;
+revoke insert, update, delete, truncate on public.unidades_negocio from authenticated;
+insert into public.unidades_negocio (nombre, orden) values ('Yacuiba', 1), ('Monteagudo', 2);
 
-create table public.empresa_unidades (
-  id          uuid primary key default gen_random_uuid(),
-  empresa_id  uuid not null references public.empresas (id) on delete restrict,
-  nombre      text not null check (length(btrim(nombre)) between 2 and 60),
-  activa      boolean not null default true,
-  unique (empresa_id, nombre)
-);
-comment on table public.empresa_unidades is 'Plantas o modalidades de cada empresa (Yacuiba, Monteagudo, Aceite, Comisión…).';
+-- Corte de apertura: los saldos iniciales son al cierre de este día.
+insert into public.configuracion (clave, valor) values ('tesoreria_fecha_corte', to_jsonb('2026-12-31'::text))
+on conflict (clave) do nothing;
 
-create table public.empresa_usuarios (
-  empresa_id   uuid not null references public.empresas (id) on delete cascade,
-  usuario_id   uuid not null references public.usuarios (id) on delete cascade,
-  asignado_por uuid references public.usuarios (id) on delete set null,
-  asignado_en  timestamptz not null default now(),
-  primary key (empresa_id, usuario_id)
-);
-create index empresa_usuarios_usuario_idx on public.empresa_usuarios (usuario_id);
-comment on table public.empresa_usuarios is
-  'Empresas a las que entra cada usuario de tesorería. Administrador y gerencia entran a todas.';
-
--- Entra a los datos de dinero de esa empresa.
-create or replace function public.ve_empresa(p_empresa uuid)
-returns boolean language sql stable security definer
+create or replace function public.tesoreria_fecha_corte()
+returns date language sql stable security definer
 set search_path = public as $$
-  select public.configura_tesoreria()
-      or (public.gestiona_tesoreria() and exists (
-            select 1 from public.empresa_usuarios eu where eu.empresa_id = p_empresa and eu.usuario_id = auth.uid()))
-$$;
-
-alter table public.empresas enable row level security;
-alter table public.empresa_unidades enable row level security;
-alter table public.empresa_usuarios enable row level security;
-create policy empresas_leer on public.empresas for select to authenticated using (public.gestiona_tesoreria());
-create policy empresa_unidades_leer on public.empresa_unidades for select to authenticated using (public.gestiona_tesoreria());
-create policy empresa_usuarios_leer on public.empresa_usuarios for select to authenticated
-  using (public.configura_tesoreria() or usuario_id = auth.uid());
-revoke all on public.empresas, public.empresa_unidades, public.empresa_usuarios from anon;
-revoke insert, update, delete, truncate on public.empresas, public.empresa_unidades, public.empresa_usuarios from authenticated;
-
--- La principal es la dueña de esta base (tabla empresa, Fase 0 B): su nombre no va fijo en el código.
-insert into public.empresas (codigo, nombre, razon_social, nit, fecha_corte, principal)
-select coalesce(nullif(left(regexp_replace(initcap(e.nombre_corto), '[^A-Z]', '', 'g'), 5), ''), 'PRIN'),
-       left(btrim(e.nombre_corto), 80),
-       case when length(btrim(e.razon_social)) between 2 and 160 then btrim(e.razon_social) end,
-       case when regexp_replace(coalesce(e.nit, ''), '[^0-9]', '', 'g') ~ '^[0-9]{5,15}$' then regexp_replace(e.nit, '[^0-9]', '', 'g') end,
-       date '2026-12-31', true
-  from public.empresa e;
-insert into public.empresas (codigo, nombre, fecha_corte, principal)
-select x.codigo, x.nombre, null, false
-  from (values ('GK', 'Grano King'), ('AGR', 'AGRIMACH')) x (codigo, nombre)
- where not exists (select 1 from public.empresas e where e.codigo = x.codigo or lower(e.nombre) = lower(x.nombre));
-insert into public.empresa_unidades (empresa_id, nombre)
-select e.id, u.nombre
-  from (values ('principal', 'Yacuiba'), ('principal', 'Monteagudo'), ('GK', 'Aceite'), ('GK', 'Expeller'),
-               ('AGR', 'Comisión'), ('AGR', 'Compra y reventa')) u (codigo, nombre)
-  join public.empresas e on (u.codigo = 'principal' and e.principal) or (u.codigo <> 'principal' and e.codigo = u.codigo and not e.principal);
-
-create or replace function public.empresa_principal()
-returns uuid language sql stable security definer
-set search_path = public as $$
-  select id from public.empresas where principal
+  select nullif(valor #>> '{}', '')::date from public.configuracion where clave = 'tesoreria_fecha_corte'
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -161,36 +104,31 @@ create table public.centros_costo (
   id              uuid primary key default gen_random_uuid(),
   codigo          text not null unique check (codigo ~ '^[A-Z]{2,4}-[0-9]{3}$'),
   nombre          text not null check (length(btrim(nombre)) between 2 and 60),
-  empresa_id      uuid not null references public.empresas (id) on delete restrict,
-  unidad_id       uuid references public.empresa_unidades (id) on delete restrict,
+  unidad_id       uuid references public.unidades_negocio (id) on delete restrict,
   responsable_id  uuid references public.usuarios (id) on delete set null,
   activo          boolean not null default true,
   orden           integer not null default 0,
   creado_en       timestamptz not null default now()
 );
-create index centros_costo_empresa_idx on public.centros_costo (empresa_id);
 comment on table public.centros_costo is
-  'A qué parte del negocio corresponde un gasto o ingreso. Sin unidad = general de la empresa. No se borra: se desactiva.';
+  'A qué parte del negocio corresponde un gasto o ingreso. Sin planta = general. No se borra: se desactiva.';
 alter table public.centros_costo enable row level security;
 create policy centros_costo_leer on public.centros_costo for select to authenticated using (public.gestiona_tesoreria());
 revoke all on public.centros_costo from anon;
 revoke insert, update, delete, truncate on public.centros_costo from authenticated;
 
-insert into public.centros_costo (codigo, nombre, empresa_id, unidad_id, orden)
-select c.codigo, c.nombre, e.id, u.id, c.orden
+insert into public.centros_costo (codigo, nombre, unidad_id, orden)
+select c.codigo, c.nombre, u.id, c.orden
   from (values
-    ('ADM-001', 'Administración', 'IR', null, 1), ('COM-001', 'Comercialización', 'IR', null, 2),
-    ('LOG-001', 'Transporte y logística', 'IR', null, 3),
-    ('YAC-001', 'Harina integral', 'IR', 'Yacuiba', 4), ('YAC-002', 'Soya para leche', 'IR', 'Yacuiba', 5),
-    ('MON-001', 'Maní en grano', 'IR', 'Monteagudo', 6), ('MON-002', 'Blancheado', 'IR', 'Monteagudo', 7),
-    ('MON-003', 'Acopio', 'IR', 'Monteagudo', 8), ('MON-004', 'Clasificación', 'IR', 'Monteagudo', 9),
-    ('CAL-001', 'Calidad', 'IR', null, 10), ('MAN-001', 'Mantenimiento', 'IR', null, 11),
-    ('INV-001', 'Proyecto de inversión', 'IR', null, 12),
-    ('GK-001', 'Aceite', 'GK', 'Aceite', 13), ('GK-002', 'Expeller', 'GK', 'Expeller', 14),
-    ('AGR-001', 'Comisiones', 'AGR', 'Comisión', 15), ('AGR-002', 'Compra y reventa', 'AGR', 'Compra y reventa', 16)
-  ) c (codigo, nombre, empresa, unidad, orden)
-  join public.empresas e on (c.empresa = 'IR' and e.principal) or (c.empresa <> 'IR' and e.codigo = c.empresa and not e.principal)
-  left join public.empresa_unidades u on u.empresa_id = e.id and u.nombre = c.unidad;
+    ('ADM-001', 'Administración', null, 1), ('COM-001', 'Comercialización', null, 2),
+    ('LOG-001', 'Transporte y logística', null, 3),
+    ('YAC-001', 'Harina integral', 'Yacuiba', 4), ('YAC-002', 'Soya para leche', 'Yacuiba', 5),
+    ('MON-001', 'Maní en grano', 'Monteagudo', 6), ('MON-002', 'Blancheado', 'Monteagudo', 7),
+    ('MON-003', 'Acopio', 'Monteagudo', 8), ('MON-004', 'Clasificación', 'Monteagudo', 9),
+    ('CAL-001', 'Calidad', null, 10), ('MAN-001', 'Mantenimiento', null, 11),
+    ('INV-001', 'Proyecto de inversión', null, 12)
+  ) c (codigo, nombre, unidad, orden)
+  left join public.unidades_negocio u on u.nombre = c.unidad;
 
 -- ---------------------------------------------------------------------------
 -- Conceptos financieros
@@ -223,7 +161,6 @@ select case c.tipo when 'ingreso' then 'ING' when 'egreso' then 'EGR' else 'NEU'
   from (values
     (1, 'ingreso', 'operacion', 'Cobro de exportación'), (2, 'ingreso', 'operacion', 'Cobro de venta nacional'),
     (3, 'ingreso', 'operacion', 'Venta de subproductos'), (4, 'ingreso', 'operacion', 'Anticipo de cliente'),
-    (5, 'ingreso', 'operacion', 'Comisión por intermediación (AGRIMACH)'),
     (6, 'ingreso', 'operacion', 'Devolución de impuestos (CEDEIM)'), (7, 'ingreso', 'operacion', 'Otros ingresos'),
     (8, 'egreso', 'operacion', 'Materia prima: soya'), (9, 'egreso', 'operacion', 'Materia prima: maní'),
     (10, 'egreso', 'operacion', 'Aditivos e insumos'), (11, 'egreso', 'operacion', 'Sacos y envases'),
@@ -553,13 +490,10 @@ end $$;
 -- Cuentas de dinero: bancos y cajas (amplía cuentas_bancarias de Cobranzas)
 -- ---------------------------------------------------------------------------
 alter table public.cuentas_bancarias
-  add column empresa_id   uuid references public.empresas (id) on delete restrict,
   add column clase        text not null default 'banco' check (clase in ('banco', 'caja')),
-  add column unidad_id    uuid references public.empresa_unidades (id) on delete restrict,
+  add column unidad_id    uuid references public.unidades_negocio (id) on delete restrict,
   add column custodio_id  uuid references public.usuarios (id) on delete set null,
   add column fondo_fijo   numeric(14, 2) check (fondo_fijo is null or fondo_fijo > 0);
-update public.cuentas_bancarias set empresa_id = public.empresa_principal() where empresa_id is null;
-alter table public.cuentas_bancarias alter column empresa_id set not null;
 alter table public.cuentas_bancarias alter column ultimos4 drop not null;
 alter table public.cuentas_bancarias drop constraint cuentas_bancarias_tipo_check;
 alter table public.cuentas_bancarias add constraint cuentas_bancarias_tipo_check
@@ -570,24 +504,12 @@ alter table public.cuentas_bancarias add constraint cuentas_bancarias_uso_check
 alter table public.cuentas_bancarias add constraint cuentas_bancarias_clase_datos check (
   (clase = 'banco' and ultimos4 is not null and tipo <> 'efectivo' and fondo_fijo is null)
   or (clase = 'caja' and ultimos4 is null and tipo = 'efectivo'));
-create unique index cuentas_bancarias_caja_unica on public.cuentas_bancarias (empresa_id, lower(banco), moneda) where clase = 'caja';
-create index cuentas_bancarias_empresa_idx on public.cuentas_bancarias (empresa_id);
+create unique index cuentas_bancarias_caja_unica on public.cuentas_bancarias (lower(banco), moneda) where clase = 'caja';
 comment on table public.cuentas_bancarias is
-  'Cuentas de dinero de cada empresa: bancos (solo los 4 últimos dígitos) y cajas de efectivo (banco = nombre de la caja). '
+  'Cuentas de dinero de la empresa: bancos (solo los 4 últimos dígitos) y cajas de efectivo (banco = nombre de la caja). '
   'Cobranzas ofrece solo los bancos.';
 
--- Lo que ya se crea desde Cobranzas (sin empresa) pertenece a la empresa principal.
-create or replace function public.trg_cuenta_empresa()
-returns trigger language plpgsql
-set search_path = public as $$
-begin
-  if new.empresa_id is null then new.empresa_id := public.empresa_principal(); end if;
-  return new;
-end $$;
-create trigger cuenta_empresa before insert on public.cuentas_bancarias
-  for each row execute function public.trg_cuenta_empresa();
-
--- p_datos: {empresa_id, clase, nombre (banco o nombre de la caja), moneda, tipo?, ultimos4?, titular?, uso,
+-- p_datos: {clase, nombre (banco o nombre de la caja), moneda, tipo?, ultimos4?, titular?, uso,
 --           unidad_id?, custodio_id?, fondo_fijo?, activa?}
 create or replace function public.guardar_cuenta_dinero(p_id uuid, p_datos jsonb)
 returns uuid language plpgsql security definer
@@ -595,7 +517,6 @@ set search_path = public as $$
 declare
   v_id      uuid;
   v_ant     public.cuentas_bancarias;
-  v_emp     uuid := nullif(p_datos ->> 'empresa_id', '')::uuid;
   v_clase   text := coalesce(nullif(p_datos ->> 'clase', ''), 'banco');
   v_unidad  uuid := nullif(p_datos ->> 'unidad_id', '')::uuid;
   v_cust    uuid := nullif(p_datos ->> 'custodio_id', '')::uuid;
@@ -609,23 +530,15 @@ begin
   if p_id is not null then
     select * into v_ant from public.cuentas_bancarias where id = p_id for update;
     if v_ant.id is null then raise exception 'No existe esa cuenta.'; end if;
-    if not public.ve_empresa(v_ant.empresa_id) then
-      raise exception 'No tiene acceso a esa empresa.' using errcode = '42501';
-    end if;
     v_clase := v_ant.clase;
-    v_emp := coalesce(v_emp, v_ant.empresa_id);
   end if;
-  if v_emp is null or not exists (select 1 from public.empresas where id = v_emp and activa) then
-    raise exception 'Elija la empresa.';
-  end if;
-  if not public.ve_empresa(v_emp) then raise exception 'No tiene acceso a esa empresa.' using errcode = '42501'; end if;
   if v_clase not in ('banco', 'caja') then raise exception 'Elija banco o caja.'; end if;
   if coalesce(length(btrim(p_datos ->> 'nombre')), 0) < 2 then
     raise exception '%', case v_clase when 'caja' then 'Escriba el nombre de la caja.' else 'Escriba el nombre del banco.' end;
   end if;
   if coalesce(p_datos ->> 'moneda', '') not in ('USD', 'BOB') then raise exception 'Elija la moneda (USD o Bs).'; end if;
-  if v_unidad is not null and not exists (select 1 from public.empresa_unidades where id = v_unidad and empresa_id = v_emp) then
-    raise exception 'La planta elegida no es de esa empresa.';
+  if v_unidad is not null and not exists (select 1 from public.unidades_negocio where id = v_unidad) then
+    raise exception 'No existe la planta elegida.';
   end if;
   if v_cust is not null and not exists (select 1 from public.usuarios where id = v_cust and activo) then
     raise exception 'El responsable elegido no es un usuario activo.';
@@ -647,20 +560,17 @@ begin
           or exists (select 1 from public.cxc_abonos where cuenta_id = p_id)) then
     raise exception 'Esta cuenta ya tiene saldo inicial o abonos: no se cambia su moneda. Cree otra cuenta.';
   end if;
-  if v_ant.id is not null and v_ant.empresa_id <> v_emp and exists (select 1 from public.saldos_apertura where cuenta_id = p_id) then
-    raise exception 'Esta cuenta ya tiene saldo inicial: no se cambia de empresa.';
-  end if;
   if p_id is null then
-    insert into public.cuentas_bancarias (banco, moneda, tipo, ultimos4, titular, uso, empresa_id, clase, unidad_id, custodio_id, fondo_fijo, creado_por)
+    insert into public.cuentas_bancarias (banco, moneda, tipo, ultimos4, titular, uso, clase, unidad_id, custodio_id, fondo_fijo, creado_por)
     values (btrim(p_datos ->> 'nombre'), p_datos ->> 'moneda', v_tipo, v_digitos, nullif(btrim(p_datos ->> 'titular'), ''),
             coalesce(nullif(p_datos ->> 'uso', ''), case v_clase when 'caja' then 'pagos_menores' else 'cobros' end),
-            v_emp, v_clase, v_unidad, v_cust, v_fondo, auth.uid())
+            v_clase, v_unidad, v_cust, v_fondo, auth.uid())
     returning id into v_id;
   else
     update public.cuentas_bancarias
        set banco = btrim(p_datos ->> 'nombre'), moneda = p_datos ->> 'moneda', tipo = v_tipo, ultimos4 = v_digitos,
            titular = nullif(btrim(p_datos ->> 'titular'), ''), uso = coalesce(nullif(p_datos ->> 'uso', ''), uso),
-           empresa_id = v_emp, unidad_id = v_unidad, custodio_id = v_cust, fondo_fijo = v_fondo,
+           unidad_id = v_unidad, custodio_id = v_cust, fondo_fijo = v_fondo,
            activa = coalesce((p_datos ->> 'activa')::boolean, activa)
      where id = p_id
     returning id into v_id;
@@ -674,12 +584,11 @@ exception when unique_violation then
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Saldos de apertura (al corte de la empresa)
+-- Saldos de apertura (al corte)
 -- ---------------------------------------------------------------------------
 create table public.saldos_apertura (
   id            uuid primary key default gen_random_uuid(),
   cuenta_id     uuid not null references public.cuentas_bancarias (id) on delete restrict,
-  empresa_id    uuid not null references public.empresas (id) on delete restrict,
   fecha_corte   date not null,
   moneda        text not null check (moneda in ('USD', 'BOB')),
   monto         numeric(14, 2) not null,
@@ -698,11 +607,11 @@ comment on table public.saldos_apertura is
   'No es un ingreso ni un gasto del año nuevo.';
 alter table public.saldos_apertura enable row level security;
 create policy saldos_apertura_leer on public.saldos_apertura for select to authenticated
-  using (public.gestiona_tesoreria() and public.ve_empresa(empresa_id));
+  using (public.gestiona_tesoreria());
 revoke all on public.saldos_apertura from anon;
 revoke insert, update, delete, truncate on public.saldos_apertura from authenticated;
 
--- Carga (o corrige) el saldo inicial de una cuenta al corte de su empresa.
+-- Carga (o corrige) el saldo inicial de una cuenta al corte.
 -- Si el vigente ya fue revisado, solo administración o gerencia lo cambian, con motivo.
 create or replace function public.cargar_saldo_apertura(p_cuenta uuid, p_monto numeric, p_soporte text, p_motivo text default null)
 returns uuid language plpgsql security definer
@@ -718,9 +627,8 @@ begin
   end if;
   select * into c from public.cuentas_bancarias where id = p_cuenta for update;
   if c.id is null then raise exception 'No existe esa cuenta.'; end if;
-  if not public.ve_empresa(c.empresa_id) then raise exception 'No tiene acceso a esa empresa.' using errcode = '42501'; end if;
-  select fecha_corte into v_cor from public.empresas where id = c.empresa_id;
-  if v_cor is null then raise exception 'Esta empresa todavía no tiene fecha de corte. Anótela en Empresas.'; end if;
+  v_cor := public.tesoreria_fecha_corte();
+  if v_cor is null then raise exception 'Todavía no hay fecha de corte. La anota administración o gerencia.'; end if;
   if p_monto is null then raise exception 'Escriba el saldo.'; end if;
   if c.clase = 'caja' and p_monto < 0 then raise exception 'Una caja no puede tener saldo negativo.'; end if;
   if coalesce(length(btrim(p_soporte)), 0) < 5 then
@@ -736,8 +644,8 @@ begin
     end if;
     update public.saldos_apertura set vigente = false where id = v_ant.id;
   end if;
-  insert into public.saldos_apertura (cuenta_id, empresa_id, fecha_corte, moneda, monto, soporte, motivo_cambio, cargado_por)
-  values (p_cuenta, c.empresa_id, v_cor, c.moneda, round(p_monto, 2), btrim(p_soporte), nullif(btrim(p_motivo), ''), auth.uid())
+  insert into public.saldos_apertura (cuenta_id, fecha_corte, moneda, monto, soporte, motivo_cambio, cargado_por)
+  values (p_cuenta, v_cor, c.moneda, round(p_monto, 2), btrim(p_soporte), nullif(btrim(p_motivo), ''), auth.uid())
   returning id into v_id;
   insert into public.tesoreria_bitacora (entidad, entidad_id, accion, detalle)
   values ('saldo', v_id, case when v_ant.id is null then 'cargar' else 'corregir' end,
@@ -758,7 +666,6 @@ begin
   end if;
   select * into s from public.saldos_apertura where id = p_id and vigente for update;
   if s.id is null then raise exception 'No existe ese saldo (o ya fue reemplazado).'; end if;
-  if not public.ve_empresa(s.empresa_id) then raise exception 'No tiene acceso a esa empresa.' using errcode = '42501'; end if;
   if s.revisado_por is not null then raise exception 'Este saldo ya fue revisado.'; end if;
   if s.cargado_por = auth.uid() then raise exception 'Lo revisa otra persona, no quien lo cargó.'; end if;
   update public.saldos_apertura set revisado_por = auth.uid(), revisado_en = now() where id = p_id;
@@ -767,57 +674,44 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Estructura: empresas, unidades, accesos, centros y conceptos
+-- Estructura: fecha de corte, plantas, centros y conceptos
 -- ---------------------------------------------------------------------------
--- p_datos: {nombre, razon_social?, nit?, fecha_corte?, activa?}. Solo cambia empresas existentes.
-create or replace function public.guardar_empresa_grupo(p_id uuid, p_datos jsonb)
+-- Cambia la fecha de corte. No se cambia si ya hay saldos iniciales cargados.
+create or replace function public.guardar_fecha_corte(p_fecha date)
 returns void language plpgsql security definer
 set search_path = public as $$
 declare
-  v_ant public.empresas;
-  v_nit text := nullif(regexp_replace(coalesce(p_datos ->> 'nit', ''), '[^0-9]', '', 'g'), '');
-  v_cor date := nullif(p_datos ->> 'fecha_corte', '')::date;
+  v_ant date := public.tesoreria_fecha_corte();
 begin
   if not public.configura_tesoreria() then
-    raise exception 'Las empresas las cambian administración o gerencia.' using errcode = '42501';
+    raise exception 'La fecha de corte la cambian administración o gerencia.' using errcode = '42501';
   end if;
-  select * into v_ant from public.empresas where id = p_id for update;
-  if v_ant.id is null then raise exception 'No existe esa empresa.'; end if;
-  if coalesce(length(btrim(p_datos ->> 'nombre')), 0) < 2 then raise exception 'Escriba el nombre.'; end if;
-  if v_nit is not null and length(v_nit) not between 5 and 15 then raise exception 'El NIT debe tener entre 5 y 15 dígitos.'; end if;
-  if v_cor is distinct from v_ant.fecha_corte and exists (select 1 from public.saldos_apertura where empresa_id = p_id) then
+  if p_fecha is null then raise exception 'Elija la fecha de corte.'; end if;
+  if p_fecha is distinct from v_ant and exists (select 1 from public.saldos_apertura) then
     raise exception 'Ya hay saldos iniciales al corte actual: no se cambia la fecha de corte.';
   end if;
-  if v_ant.principal and not coalesce((p_datos ->> 'activa')::boolean, true) then
-    raise exception 'La empresa principal no se desactiva.';
-  end if;
-  update public.empresas
-     set nombre = btrim(p_datos ->> 'nombre'), razon_social = nullif(btrim(p_datos ->> 'razon_social'), ''),
-         nit = v_nit, fecha_corte = v_cor, activa = coalesce((p_datos ->> 'activa')::boolean, activa)
-   where id = p_id;
+  insert into public.configuracion (clave, valor, actualizado_en) values ('tesoreria_fecha_corte', to_jsonb(p_fecha::text), now())
+  on conflict (clave) do update set valor = excluded.valor, actualizado_en = now();
   insert into public.tesoreria_bitacora (entidad, entidad_id, accion, detalle)
-  values ('empresa', p_id, 'cambiar', jsonb_build_object('nuevo', p_datos, 'anterior', to_jsonb(v_ant)));
-exception when unique_violation then
-  raise exception 'Ya hay otra empresa con ese nombre.';
+  values ('corte', '00000000-0000-0000-0000-000000000000', 'cambiar', jsonb_build_object('nuevo', p_fecha, 'anterior', v_ant));
 end $$;
 
--- p_datos: {empresa_id, nombre, activa?}
+-- p_datos: {nombre, activa?}
 create or replace function public.guardar_unidad(p_id uuid, p_datos jsonb)
 returns uuid language plpgsql security definer
 set search_path = public as $$
 declare
   v_id  uuid;
-  v_emp uuid := nullif(p_datos ->> 'empresa_id', '')::uuid;
 begin
   if not public.configura_tesoreria() then
     raise exception 'Las plantas las cambian administración o gerencia.' using errcode = '42501';
   end if;
   if coalesce(length(btrim(p_datos ->> 'nombre')), 0) < 2 then raise exception 'Escriba el nombre de la planta.'; end if;
   if p_id is null then
-    if not exists (select 1 from public.empresas where id = v_emp) then raise exception 'Elija la empresa.'; end if;
-    insert into public.empresa_unidades (empresa_id, nombre) values (v_emp, btrim(p_datos ->> 'nombre')) returning id into v_id;
+    insert into public.unidades_negocio (nombre, orden)
+    values (btrim(p_datos ->> 'nombre'), (select coalesce(max(orden), 0) + 1 from public.unidades_negocio)) returning id into v_id;
   else
-    update public.empresa_unidades
+    update public.unidades_negocio
        set nombre = btrim(p_datos ->> 'nombre'), activa = coalesce((p_datos ->> 'activa')::boolean, activa)
      where id = p_id returning id into v_id;
     if v_id is null then raise exception 'No existe esa planta.'; end if;
@@ -826,37 +720,16 @@ begin
   values ('unidad', v_id, case when p_id is null then 'crear' else 'cambiar' end, p_datos);
   return v_id;
 exception when unique_violation then
-  raise exception 'Esa empresa ya tiene una planta con ese nombre.';
+  raise exception 'Ya hay una planta con ese nombre.';
 end $$;
 
--- Da o quita a un usuario de tesorería el acceso a una empresa.
-create or replace function public.asignar_empresa_usuario(p_empresa uuid, p_usuario uuid, p_dar boolean)
-returns void language plpgsql security definer
-set search_path = public as $$
-begin
-  if not public.configura_tesoreria() then
-    raise exception 'Los accesos los dan administración o gerencia.' using errcode = '42501';
-  end if;
-  if not exists (select 1 from public.empresas where id = p_empresa) then raise exception 'No existe esa empresa.'; end if;
-  if not exists (select 1 from public.usuarios where id = p_usuario) then raise exception 'No existe ese usuario.'; end if;
-  if p_dar then
-    insert into public.empresa_usuarios (empresa_id, usuario_id, asignado_por) values (p_empresa, p_usuario, auth.uid())
-    on conflict do nothing;
-  else
-    delete from public.empresa_usuarios where empresa_id = p_empresa and usuario_id = p_usuario;
-  end if;
-  insert into public.tesoreria_bitacora (entidad, entidad_id, accion, detalle)
-  values ('acceso', p_empresa, case when p_dar then 'dar' else 'quitar' end, jsonb_build_object('usuario_id', p_usuario));
-end $$;
-
--- p_datos: {codigo, nombre, empresa_id, unidad_id?, responsable_id?, activo?}
+-- p_datos: {codigo, nombre, unidad_id?, responsable_id?, activo?}
 create or replace function public.guardar_centro_costo(p_id uuid, p_datos jsonb)
 returns uuid language plpgsql security definer
 set search_path = public as $$
 declare
   v_id   uuid;
   v_cod  text := upper(btrim(coalesce(p_datos ->> 'codigo', '')));
-  v_emp  uuid := nullif(p_datos ->> 'empresa_id', '')::uuid;
   v_uni  uuid := nullif(p_datos ->> 'unidad_id', '')::uuid;
   v_resp uuid := nullif(p_datos ->> 'responsable_id', '')::uuid;
 begin
@@ -865,20 +738,19 @@ begin
   end if;
   if v_cod !~ '^[A-Z]{2,4}-[0-9]{3}$' then raise exception 'El código va como ADM-001 (2 a 4 letras, guion y 3 números).'; end if;
   if coalesce(length(btrim(p_datos ->> 'nombre')), 0) < 2 then raise exception 'Escriba el nombre del centro.'; end if;
-  if not exists (select 1 from public.empresas where id = v_emp) then raise exception 'Elija la empresa.'; end if;
-  if v_uni is not null and not exists (select 1 from public.empresa_unidades where id = v_uni and empresa_id = v_emp) then
-    raise exception 'La planta elegida no es de esa empresa.';
+  if v_uni is not null and not exists (select 1 from public.unidades_negocio where id = v_uni) then
+    raise exception 'No existe la planta elegida.';
   end if;
   if v_resp is not null and not exists (select 1 from public.usuarios where id = v_resp and activo) then
     raise exception 'El responsable elegido no es un usuario activo.';
   end if;
   if p_id is null then
-    insert into public.centros_costo (codigo, nombre, empresa_id, unidad_id, responsable_id, orden)
-    values (v_cod, btrim(p_datos ->> 'nombre'), v_emp, v_uni, v_resp, (select coalesce(max(orden), 0) + 1 from public.centros_costo))
+    insert into public.centros_costo (codigo, nombre, unidad_id, responsable_id, orden)
+    values (v_cod, btrim(p_datos ->> 'nombre'), v_uni, v_resp, (select coalesce(max(orden), 0) + 1 from public.centros_costo))
     returning id into v_id;
   else
     update public.centros_costo
-       set codigo = v_cod, nombre = btrim(p_datos ->> 'nombre'), empresa_id = v_emp, unidad_id = v_uni,
+       set codigo = v_cod, nombre = btrim(p_datos ->> 'nombre'), unidad_id = v_uni,
            responsable_id = v_resp, activo = coalesce((p_datos ->> 'activo')::boolean, activo)
      where id = p_id returning id into v_id;
     if v_id is null then raise exception 'No existe ese centro.'; end if;
@@ -931,7 +803,7 @@ exception when unique_violation then
   raise exception 'Ya hay un concepto con ese nombre.';
 end $$;
 
--- Personas activas para elegir custodio, responsable o acceso (la tabla usuarios solo la lee el administrador).
+-- Personas activas para elegir custodio o responsable (la tabla usuarios solo la lee el administrador).
 create or replace function public.personas_tesoreria()
 returns table (id uuid, nombre text, perfiles text[], activo boolean)
 language plpgsql stable security definer
@@ -948,25 +820,25 @@ end $$;
 -- Permisos de las funciones
 -- ---------------------------------------------------------------------------
 revoke execute on function
-  public.trg_tercero_origen(), public.trg_cuenta_empresa(), public.tercero_datos_origen(text, jsonb)
+  public.trg_tercero_origen(), public.tercero_datos_origen(text, jsonb)
 from public, anon, authenticated;
 revoke execute on function
-  public.gestiona_tesoreria(), public.configura_tesoreria(), public.ve_empresa(uuid), public.empresa_principal(),
+  public.gestiona_tesoreria(), public.configura_tesoreria(), public.tesoreria_fecha_corte(),
   public.documento_normalizado(text), public.nombre_normalizado(text),
   public.terceros_lista(), public.terceros_posibles_duplicados(), public.guardar_tercero(uuid, jsonb),
   public.unir_terceros(uuid, uuid, text), public.marcar_terceros_distintos(uuid, uuid),
   public.guardar_cuenta_dinero(uuid, jsonb), public.cargar_saldo_apertura(uuid, numeric, text, text),
-  public.revisar_saldo_apertura(uuid), public.guardar_empresa_grupo(uuid, jsonb), public.guardar_unidad(uuid, jsonb),
-  public.asignar_empresa_usuario(uuid, uuid, boolean), public.guardar_centro_costo(uuid, jsonb), public.guardar_concepto(uuid, jsonb),
+  public.revisar_saldo_apertura(uuid), public.guardar_fecha_corte(date), public.guardar_unidad(uuid, jsonb),
+  public.guardar_centro_costo(uuid, jsonb), public.guardar_concepto(uuid, jsonb),
   public.personas_tesoreria()
 from public, anon;
 grant execute on function
-  public.gestiona_tesoreria(), public.configura_tesoreria(), public.ve_empresa(uuid), public.empresa_principal(),
+  public.gestiona_tesoreria(), public.configura_tesoreria(), public.tesoreria_fecha_corte(),
   public.documento_normalizado(text), public.nombre_normalizado(text),
   public.terceros_lista(), public.terceros_posibles_duplicados(), public.guardar_tercero(uuid, jsonb),
   public.unir_terceros(uuid, uuid, text), public.marcar_terceros_distintos(uuid, uuid),
   public.guardar_cuenta_dinero(uuid, jsonb), public.cargar_saldo_apertura(uuid, numeric, text, text),
-  public.revisar_saldo_apertura(uuid), public.guardar_empresa_grupo(uuid, jsonb), public.guardar_unidad(uuid, jsonb),
-  public.asignar_empresa_usuario(uuid, uuid, boolean), public.guardar_centro_costo(uuid, jsonb), public.guardar_concepto(uuid, jsonb),
+  public.revisar_saldo_apertura(uuid), public.guardar_fecha_corte(date), public.guardar_unidad(uuid, jsonb),
+  public.guardar_centro_costo(uuid, jsonb), public.guardar_concepto(uuid, jsonb),
   public.personas_tesoreria()
 to authenticated;

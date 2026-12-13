@@ -8,6 +8,7 @@ test('vista: por defecto Cuentas y cajas', () => {
   assert.equal(vistaValida(undefined), 'cuentas');
   assert.equal(vistaValida('terceros'), 'terceros');
   assert.equal(vistaValida('otra'), 'cuentas');
+  assert.equal(vistaValida('empresas'), 'cuentas');
 });
 
 test('totales por moneda: nunca suma monedas; una cuenta sin saldo no cuenta como cero', () => {

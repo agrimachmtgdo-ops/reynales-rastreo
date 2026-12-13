@@ -82,7 +82,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271229000100_produccion_p4.sql ]] && continue
   # Centro de alarmas: «Importaciones de SUNAT sin semana nueva» (copia la fuente de 20271006000100): al final, con su prueba.
   [[ "$f" == *20271231000100_alarma_sunat_sin_semana.sql ]] && continue
-  # ERP · E1 (empresas, centros, conceptos, terceros, cuentas y cajas): amplía cuentas_bancarias de Cobranzas; al final, con su prueba.
+  # ERP · E1 (una sola empresa: plantas, centros, conceptos, terceros, cuentas y cajas): amplía cuentas_bancarias de Cobranzas; al final, con su prueba.
   [[ "$f" == *20280201000100_erp_e1_base.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
@@ -2476,16 +2476,16 @@ echo "→ Centro de alarmas: importaciones de SUNAT sin semana nueva"
 "${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from public.alarma_tipos where tipo = 'mercado_sunat_sin_semana') and not exists (select 1 from public.configuracion where clave = 'mercado_sunat_sin_semana_dias') and position('mercado_sunat_sin_semana' in pg_get_functiondef('public.alarmas_fuentes_base(boolean)'::regprocedure)) = 0 and position('ajuste_lote_por_aprobar' in pg_get_functiondef('public.alarmas_fuentes_base(boolean)'::regprocedure)) > 0 and not has_function_privilege('authenticated', 'public.alarmas_fuentes_base(boolean)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de la alarma de SUNAT no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271231000100_alarma_sunat_sin_semana.sql
 "${PSQL[@]}" -d "$DB" -f tests/480_alarma_sunat_sin_semana.sql
-# ERP · E1: empresas, centros de costo, conceptos, terceros, cuentas y cajas, saldos de apertura.
+# ERP · E1 (una sola empresa): plantas, centros de costo, conceptos, terceros, cuentas y cajas, saldos de apertura.
 echo "→ ERP · E1 base de tesorería"
 "${PSQL[@]}" -d "$DB" -f migrations/20280201000100_erp_e1_base.sql
 "${PSQL[@]}" -d "$DB" -f tests/482_erp_e1_base.sql
 echo "→ ida y vuelta de la reversión de E1 (se detiene si hay datos cargados en E1)"
-"${PSQL[@]}" -d "$DB" -c "insert into public.tesoreria_bitacora (entidad, entidad_id, accion) values ('empresa', gen_random_uuid(), 'prueba')" >/dev/null
+"${PSQL[@]}" -d "$DB" -c "insert into public.tesoreria_bitacora (entidad, entidad_id, accion) values ('cuenta', gen_random_uuid(), 'prueba')" >/dev/null
 if "${PSQL[@]}" -d "$DB" -f revertir/20280201000100_erp_e1_base.sql 2>/dev/null; then echo "FALLÓ: la reversión de E1 debía detenerse"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -c "delete from public.tesoreria_bitacora" >/dev/null
 "${PSQL[@]}" -d "$DB" -f revertir/20280201000100_erp_e1_base.sql
-"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.terceros') is null and to_regclass('public.empresas') is null and not exists (select 1 from information_schema.columns where table_name in ('cuentas_bancarias', 'clientes') and column_name in ('empresa_id', 'tercero_id', 'clase')) and (select is_nullable from information_schema.columns where table_name = 'cuentas_bancarias' and column_name = 'ultimos4') = 'NO'" | grep -qx t || { echo "FALLÓ: la reversión de E1 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.terceros') is null and to_regclass('public.unidades_negocio') is null and not exists (select 1 from public.configuracion where clave = 'tesoreria_fecha_corte') and not exists (select 1 from information_schema.columns where table_name in ('cuentas_bancarias', 'clientes') and column_name in ('tercero_id', 'clase')) and (select is_nullable from information_schema.columns where table_name = 'cuentas_bancarias' and column_name = 'ultimos4') = 'NO'" | grep -qx t || { echo "FALLÓ: la reversión de E1 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280201000100_erp_e1_base.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.

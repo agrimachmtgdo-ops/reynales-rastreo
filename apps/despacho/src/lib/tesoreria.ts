@@ -1,18 +1,17 @@
 /**
  * ERP · E1 · Tesorería (Plan Maestro v2; diseño Subframe «ERP - Tesorería» aprobado 2026-12-13).
- * Textos y cálculos puros de las pantallas Empresas, Cuentas y cajas, Terceros, Conceptos y Centros de costo.
+ * Textos y cálculos puros de las pantallas Cuentas y cajas, Terceros, Conceptos y Centros de costo (una sola empresa).
  * Los permisos y las reglas viven en la base (20280201000100_erp_e1_base.sql); aquí solo se muestran.
  */
 
 export type Moneda = 'USD' | 'BOB';
-export type VistaTesoreria = 'empresas' | 'cuentas' | 'terceros' | 'conceptos' | 'centros';
+export type VistaTesoreria = 'cuentas' | 'terceros' | 'conceptos' | 'centros';
 
 export const VISTAS: { clave: VistaTesoreria; texto: string }[] = [
-  { clave: 'empresas', texto: 'Empresas' },
   { clave: 'cuentas', texto: 'Cuentas y cajas' },
   { clave: 'terceros', texto: 'Terceros' },
   { clave: 'conceptos', texto: 'Conceptos' },
-  { clave: 'centros', texto: 'Centros de costo' },
+  { clave: 'centros', texto: 'Centros y plantas' },
 ];
 
 export function vistaValida(v: string | undefined): VistaTesoreria {

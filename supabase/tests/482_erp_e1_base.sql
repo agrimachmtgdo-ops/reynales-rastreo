@@ -1,4 +1,4 @@
--- ERP · E1 (20280201000100): empresas, centros, conceptos, terceros, cuentas y cajas, saldos de apertura.
+-- ERP · E1 (20280201000100): una sola empresa; plantas, centros, conceptos, terceros, cuentas y cajas, saldos de apertura.
 -- Todo dentro de una transacción que se deshace.
 \set QUIET on
 \pset tuples_only on
@@ -25,28 +25,27 @@ insert into auth.users (email) values ('com482@reynales.test') returning id as c
 update public.usuarios set activo = true, perfiles = '{tesoreria}' where id in (:'tes', :'tes2');
 update public.usuarios set activo = true, perfiles = '{gerencia}' where id = :'ger';
 update public.usuarios set activo = true, perfiles = '{comercial}' where id = :'com';
-select id as ir from public.empresas where principal \gset
-select id as gk from public.empresas where codigo = 'GK' \gset
 
 -- 1. Datos iniciales.
-select pg_temp.verificar((select count(*) from public.empresas) = 3
-                     and (select fecha_corte = date '2026-12-31' and nombre = (select nombre_corto from public.empresa) from public.empresas where principal)
-                     and (select fecha_corte is null from public.empresas where codigo = 'GK'), '3 empresas; la principal es la dueña de la base, con corte 31-dic-2026');
-select pg_temp.verificar((select count(*) from public.empresa_unidades) = 6, '6 plantas o modalidades');
-select pg_temp.verificar((select count(*) from public.centros_costo) = 16
-                     and (select count(*) from public.centros_costo c join public.empresas e on e.id = c.empresa_id where e.principal) = 12
-                     and (select u.nombre from public.centros_costo c join public.empresa_unidades u on u.id = c.unidad_id where c.codigo = 'MON-003') = 'Monteagudo'
-                     and (select unidad_id is null from public.centros_costo where codigo = 'ADM-001'), '16 centros (12 de IR; MON-003 en Monteagudo; ADM-001 general)');
-select pg_temp.verificar((select count(*) from public.conceptos_financieros) = 41
-                     and (select count(*) from public.conceptos_financieros where tipo = 'ingreso') = 9
+select pg_temp.verificar(to_regclass('public.empresas') is null and to_regclass('public.empresa_usuarios') is null,
+                         'una sola empresa: no hay tabla de empresas ni accesos por empresa');
+select pg_temp.verificar(public.tesoreria_fecha_corte() = date '2026-12-31', 'fecha de corte 31-dic-2026');
+select pg_temp.verificar((select count(*) from public.unidades_negocio) = 2
+                     and exists (select 1 from public.unidades_negocio where nombre = 'Yacuiba')
+                     and exists (select 1 from public.unidades_negocio where nombre = 'Monteagudo'), '2 plantas: Yacuiba y Monteagudo');
+select pg_temp.verificar((select count(*) from public.centros_costo) = 12
+                     and (select u.nombre from public.centros_costo c join public.unidades_negocio u on u.id = c.unidad_id where c.codigo = 'MON-003') = 'Monteagudo'
+                     and (select unidad_id is null from public.centros_costo where codigo = 'ADM-001'), '12 centros (MON-003 en Monteagudo; ADM-001 general)');
+select pg_temp.verificar((select count(*) from public.conceptos_financieros) = 40
+                     and (select count(*) from public.conceptos_financieros where tipo = 'ingreso') = 8
                      and (select count(*) from public.conceptos_financieros where tipo = 'egreso') = 29
                      and (select count(*) from public.conceptos_financieros where tipo = 'neutro' and not pide_centro) = 3
-                     and (select codigo from public.conceptos_financieros where nombre = 'Cobro de exportación') = 'ING-01', '41 conceptos (9 ingresos, 29 egresos, 3 neutros sin centro)');
+                     and (select codigo from public.conceptos_financieros where nombre = 'Cobro de exportación') = 'ING-01', '40 conceptos (8 ingresos, 29 egresos, 3 neutros sin centro)');
 select pg_temp.verificar(not exists (select 1 from public.clientes where tercero_id is null)
                      and not exists (select 1 from public.transportistas where tercero_id is null)
                      and not exists (select 1 from public.proveedores where tercero_id is null)
                      and not exists (select 1 from public.cuadrillas where tercero_id is null), 'cada registro de catálogo que ya existía tiene su ficha de tercero');
-select pg_temp.verificar(not exists (select 1 from public.cuentas_bancarias where empresa_id is null), 'las cuentas que ya existían quedan en la empresa principal');
+select pg_temp.verificar(not exists (select 1 from public.cuentas_bancarias where clase <> 'banco'), 'las cuentas que ya existían quedan como bancos');
 select pg_temp.verificar(public.documento_normalizado('0') is null and public.documento_normalizado(' 000 ') is null
                      and public.documento_normalizado('7574 832') = '7574832' and public.documento_normalizado('900055494-6') = '9000554946',
                          'documento: «0» no es válido; se quitan espacios y guiones');
@@ -57,7 +56,8 @@ select pg_temp.verificar(not has_function_privilege('anon', 'public.terceros_lis
                      and not has_function_privilege('authenticated', 'public.trg_tercero_origen()', 'execute')
                      and has_function_privilege('authenticated', 'public.guardar_cuenta_dinero(uuid,jsonb)', 'execute')
                      and not has_table_privilege('authenticated', 'public.terceros', 'insert')
-                     and not has_table_privilege('anon', 'public.empresas', 'select'), 'permisos de E1');
+                     and not has_table_privilege('anon', 'public.unidades_negocio', 'select')
+                     and not has_function_privilege('anon', 'public.guardar_fecha_corte(date)', 'execute'), 'permisos de E1');
 
 -- 3. Un registro nuevo de catálogo recibe su ficha; «0» queda vacío; el cambio de nombre se copia.
 insert into public.clientes (razon_social, nit_ruc, pais) values ('Alexander Hugo Arancibia Ramírez', '7574 832', 'BO') returning id as cli, tercero_id as t_cli \gset
@@ -73,7 +73,7 @@ select set_config('request.jwt.claims', json_build_object('sub', :'com', 'role',
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de('select * from public.terceros_lista()') like 'Los terceros los ven%', 'el comercial no ve terceros');
 select pg_temp.verificar((select count(*) from public.terceros) = 0, 'el comercial no lee la tabla de terceros');
-select pg_temp.verificar((select count(*) from public.empresas) = 0, 'el comercial no lee empresas');
+select pg_temp.verificar((select count(*) from public.unidades_negocio) = 0, 'el comercial no lee plantas');
 reset role;
 
 select set_config('request.jwt.claims', json_build_object('sub', :'tes', 'role', 'authenticated')::text, false) \gset
@@ -103,41 +103,36 @@ select pg_temp.verificar((select roles from public.terceros_lista() where id = :
 reset role;
 select pg_temp.verificar((select tercero_id from public.transportistas where id = :'tra') = :'t_cli'::uuid, 'el transportista apunta a la ficha que queda');
 
--- 5. Cuentas y cajas por empresa.
-insert into public.cuentas_bancarias (banco, moneda, ultimos4) values ('Banco Unión 482', 'BOB', '5482') returning id as union_bs, empresa_id as emp_union \gset
-select pg_temp.verificar(:'emp_union' = :'ir', 'una cuenta creada desde Cobranzas queda en la empresa principal');
-select set_config('request.jwt.claims', json_build_object('sub', :'tes', 'role', 'authenticated')::text, false) \gset
+-- 5. Cuentas y cajas.
+insert into public.cuentas_bancarias (banco, moneda, ultimos4) values ('Banco Unión 482', 'BOB', '5482') returning id as union_bs, clase as clase_union \gset
+select pg_temp.verificar(:'clase_union' = 'banco', 'una cuenta creada desde Cobranzas queda como banco');
+select set_config('request.jwt.claims', json_build_object('sub', :'com', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_cuenta_dinero(null, %L)',
-  jsonb_build_object('empresa_id', :'ir', 'clase', 'caja', 'nombre', 'Caja Yacuiba', 'moneda', 'BOB'))) like 'No tiene acceso%', 'tesorería sin acceso a la empresa no crea cajas');
-reset role;
-select set_config('request.jwt.claims', json_build_object('sub', :'ger', 'role', 'authenticated')::text, false) \gset
-set role authenticated;
-select public.asignar_empresa_usuario(:'ir', :'tes', true);
-select public.asignar_empresa_usuario(:'ir', :'tes2', true);
+  jsonb_build_object('clase', 'caja', 'nombre', 'Caja Yacuiba', 'moneda', 'BOB'))) like 'Las cuentas y cajas las cambian%', 'el comercial no crea cajas');
 reset role;
 select set_config('request.jwt.claims', json_build_object('sub', :'tes', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
-select id as yac from public.empresa_unidades where nombre = 'Yacuiba' \gset
-select public.guardar_cuenta_dinero(null, jsonb_build_object('empresa_id', :'ir', 'clase', 'caja', 'nombre', 'Caja Yacuiba', 'moneda', 'BOB',
+select id as yac from public.unidades_negocio where nombre = 'Yacuiba' \gset
+select public.guardar_cuenta_dinero(null, jsonb_build_object('clase', 'caja', 'nombre', 'Caja Yacuiba', 'moneda', 'BOB',
   'unidad_id', :'yac', 'custodio_id', :'tes', 'fondo_fijo', 8000, 'ultimos4', '1234')) as caja \gset
 select pg_temp.verificar((select clase = 'caja' and tipo = 'efectivo' and ultimos4 is null and uso = 'pagos_menores' and fondo_fijo = 8000
                             from public.cuentas_bancarias where id = :'caja'), 'caja creada (sin número de cuenta, uso pagos menores, fondo fijo)');
 select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_cuenta_dinero(null, %L)',
-  jsonb_build_object('empresa_id', :'ir', 'clase', 'caja', 'nombre', 'caja yacuiba', 'moneda', 'BOB'))) like 'Esa cuenta o caja ya está registrada%', 'no se repite una caja');
+  jsonb_build_object('clase', 'caja', 'nombre', 'caja yacuiba', 'moneda', 'BOB'))) like 'Esa cuenta o caja ya está registrada%', 'no se repite una caja');
 select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_cuenta_dinero(null, %L)',
-  jsonb_build_object('empresa_id', :'ir', 'clase', 'banco', 'nombre', 'Towerbank', 'moneda', 'USD', 'ultimos4', '12'))) like 'Escriba los 4 últimos%', 'un banco pide 4 dígitos');
-select public.guardar_cuenta_dinero(null, jsonb_build_object('empresa_id', :'ir', 'clase', 'banco', 'nombre', 'Towerbank 482', 'moneda', 'USD',
+  jsonb_build_object('clase', 'banco', 'nombre', 'Towerbank', 'moneda', 'USD', 'ultimos4', '12'))) like 'Escriba los 4 últimos%', 'un banco pide 4 dígitos');
+select public.guardar_cuenta_dinero(null, jsonb_build_object('clase', 'banco', 'nombre', 'Towerbank 482', 'moneda', 'USD',
   'ultimos4', '0000 1111 4410', 'uso', 'cobros')) as tower \gset
 select pg_temp.verificar((select ultimos4 from public.cuentas_bancarias where id = :'tower') = '4410', 'del número completo se guardan los 4 últimos');
 select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_cuenta_dinero(null, %L)',
-  jsonb_build_object('empresa_id', :'gk', 'clase', 'caja', 'nombre', 'Caja aceite', 'moneda', 'BOB'))) like 'No tiene acceso%', 'el acceso a IR no da acceso a Grano King');
+  jsonb_build_object('clase', 'caja', 'nombre', 'Caja Sucre', 'moneda', 'BOB', 'unidad_id', gen_random_uuid()))) like 'No existe la planta%', 'la planta debe existir');
 
 -- 6. Saldos de apertura.
 select pg_temp.verificar(pg_temp.error_de(format('select public.cargar_saldo_apertura(%L, -5, %L)', :'caja', 'Arqueo 31-dic')) like 'Una caja no puede%', 'una caja no tiene saldo negativo');
 select pg_temp.verificar(pg_temp.error_de(format('select public.cargar_saldo_apertura(%L, 100, %L)', :'caja', 'x')) like 'Anote el soporte%', 'el saldo pide soporte');
 select public.cargar_saldo_apertura(:'caja', 6400, 'Arqueo del 31-dic-2026 por billete') as s1 \gset
-select pg_temp.verificar((select fecha_corte = date '2026-12-31' and moneda = 'BOB' and monto = 6400 and vigente from public.saldos_apertura where id = :'s1'), 'saldo de la caja al corte de su empresa');
+select pg_temp.verificar((select fecha_corte = date '2026-12-31' and moneda = 'BOB' and monto = 6400 and vigente from public.saldos_apertura where id = :'s1'), 'saldo de la caja al corte');
 select pg_temp.verificar(pg_temp.error_de(format('select public.revisar_saldo_apertura(%L)', :'s1')) like 'Lo revisa otra persona%', 'quien carga no revisa');
 select pg_temp.verificar(pg_temp.error_de(format('select public.cargar_saldo_apertura(%L, 6500, %L)', :'caja', 'Arqueo corregido')) like 'Escriba el motivo%', 'corregir pide motivo');
 select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_cuenta_dinero(%L, %L)', :'caja',
@@ -155,21 +150,13 @@ select public.cargar_saldo_apertura(:'caja', 6500, 'Arqueo corregido', 'Faltaba 
 select pg_temp.verificar((select count(*) from public.saldos_apertura where cuenta_id = :'caja') = 2
                      and (select monto from public.saldos_apertura where cuenta_id = :'caja' and vigente) = 6500
                      and (select revisado_por is null from public.saldos_apertura where id = :'s2'), 'gerencia corrige con motivo; la versión anterior se conserva y la nueva vuelve a revisión');
-select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_empresa_grupo(%L, %L)', :'ir',
-  jsonb_build_object('nombre', 'Planta 482', 'fecha_corte', '2027-01-31'))) like 'Ya hay saldos iniciales%', 'con saldos no se cambia la fecha de corte');
-select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_cuenta_dinero(null, %L)',
-  jsonb_build_object('empresa_id', :'gk', 'clase', 'caja', 'nombre', 'Caja aceite', 'moneda', 'BOB'))) is null, 'gerencia entra a todas las empresas');
-select id as caja_gk from public.cuentas_bancarias where banco = 'Caja aceite' \gset
-select pg_temp.verificar(pg_temp.error_de(format('select public.cargar_saldo_apertura(%L, 10, %L)', :'caja_gk', 'Arqueo 31-dic'))
-                         like 'Esta empresa todavía no tiene fecha de corte%', 'sin fecha de corte no se cargan saldos');
-select public.guardar_empresa_grupo(:'gk', jsonb_build_object('nombre', 'Grano King', 'nit', '1020-304-05', 'fecha_corte', '2026-12-31'));
-select public.cargar_saldo_apertura(:'caja_gk', 10, 'Arqueo 31-dic');
-select pg_temp.verificar((select nit from public.empresas where id = :'gk') = '102030405', 'NIT de la empresa guardado sin guiones');
+select pg_temp.verificar(pg_temp.error_de('select public.guardar_fecha_corte(date ''2027-01-31'')') like 'Ya hay saldos iniciales%', 'con saldos no se cambia la fecha de corte');
+select public.guardar_fecha_corte(date '2026-12-31');
 reset role;
 select set_config('request.jwt.claims', json_build_object('sub', :'tes', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
-select pg_temp.verificar((select count(*) from public.saldos_apertura where empresa_id = :'gk') = 0
-                     and (select count(*) from public.saldos_apertura where empresa_id = :'ir') = 2, 'tesorería ve solo los saldos de sus empresas');
+select pg_temp.verificar(pg_temp.error_de('select public.guardar_fecha_corte(date ''2026-12-31'')') like 'La fecha de corte la cambian%', 'tesorería no cambia la fecha de corte');
+select pg_temp.verificar((select count(*) from public.saldos_apertura) = 2, 'tesorería ve los saldos');
 reset role;
 select set_config('request.jwt.claims', json_build_object('sub', :'com', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
@@ -180,15 +167,17 @@ reset role;
 select set_config('request.jwt.claims', json_build_object('sub', :'tes', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_centro_costo(null, %L)',
-  jsonb_build_object('codigo', 'YAC-003', 'nombre', 'Envasado', 'empresa_id', :'ir'))) like 'Los centros de costo los cambian%', 'tesorería no cambia centros');
+  jsonb_build_object('codigo', 'YAC-003', 'nombre', 'Envasado'))) like 'Los centros de costo los cambian%', 'tesorería no cambia centros');
 reset role;
 select set_config('request.jwt.claims', json_build_object('sub', :'ger', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_centro_costo(null, %L)',
-  jsonb_build_object('codigo', 'yac3', 'nombre', 'Envasado', 'empresa_id', :'ir'))) like 'El código va como%', 'código de centro con formato');
+  jsonb_build_object('codigo', 'yac3', 'nombre', 'Envasado'))) like 'El código va como%', 'código de centro con formato');
 select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_centro_costo(null, %L)',
-  jsonb_build_object('codigo', 'GK-003', 'nombre', 'Envasado', 'empresa_id', :'gk', 'unidad_id', :'yac'))) like 'La planta elegida no es de esa empresa%', 'la planta debe ser de la empresa');
-select public.guardar_centro_costo(null, jsonb_build_object('codigo', 'yac-003', 'nombre', 'Envasado', 'empresa_id', :'ir', 'unidad_id', :'yac', 'responsable_id', :'tes'));
+  jsonb_build_object('codigo', 'SUC-001', 'nombre', 'Sucre', 'unidad_id', gen_random_uuid()))) like 'No existe la planta%', 'el centro pide una planta que exista');
+select public.guardar_unidad(null, '{"nombre": "Sucre"}');
+select pg_temp.verificar(pg_temp.error_de('select public.guardar_unidad(null, ''{"nombre": "Sucre"}'')') like 'Ya hay una planta%', 'no se repite una planta');
+select public.guardar_centro_costo(null, jsonb_build_object('codigo', 'yac-003', 'nombre', 'Envasado', 'unidad_id', :'yac', 'responsable_id', :'tes'));
 select pg_temp.verificar(exists (select 1 from public.centros_costo where codigo = 'YAC-003' and responsable_id = :'tes'::uuid), 'centro nuevo con responsable');
 select public.guardar_concepto(null, jsonb_build_object('nombre', 'Viáticos', 'tipo', 'egreso', 'grupo', 'operacion')) as con \gset
 select pg_temp.verificar((select codigo from public.conceptos_financieros where id = :'con') = 'EGR-30', 'código del concepto nuevo: EGR-30');
@@ -196,5 +185,5 @@ select pg_temp.verificar(pg_temp.error_de(format('select public.guardar_concepto
   jsonb_build_object('nombre', 'Viáticos', 'tipo', 'ingreso', 'grupo', 'operacion'))) like 'El tipo de un concepto no se cambia%', 'el tipo de un concepto no cambia');
 reset role;
 
-select pg_temp.verificar((select count(*) from public.tesoreria_bitacora where entidad in ('tercero', 'cuenta', 'saldo', 'acceso', 'centro', 'concepto', 'empresa')) >= 12, 'todo queda en la bitácora');
+select pg_temp.verificar((select count(*) from public.tesoreria_bitacora where entidad in ('tercero', 'cuenta', 'saldo', 'corte', 'unidad', 'centro', 'concepto')) >= 12, 'todo queda en la bitácora');
 rollback;

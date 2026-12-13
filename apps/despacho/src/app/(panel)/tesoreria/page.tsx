@@ -9,23 +9,19 @@ import {
   type Moneda, type VistaTesoreria,
 } from '@/lib/tesoreria';
 import {
-  asignarEmpresa, cargarSaldoApertura, guardarCentro, guardarConcepto, guardarCuentaDinero, guardarEmpresa,
+  cargarSaldoApertura, guardarCentro, guardarConcepto, guardarCuentaDinero, guardarFechaCorte,
   guardarTercero, guardarUnidad, marcarDistintos, revisarSaldoApertura, unirTerceros,
 } from './acciones';
 
 export const dynamic = 'force-dynamic';
 
-interface Empresa {
-  id: string; codigo: string; nombre: string; razon_social: string | null; nit: string | null;
-  fecha_corte: string | null; principal: boolean; activa: boolean;
-}
-interface Unidad { id: string; empresa_id: string; nombre: string; activa: boolean }
+interface Unidad { id: string; nombre: string; activa: boolean }
 interface Cuenta {
   id: string; banco: string; moneda: Moneda; tipo: string; ultimos4: string | null; titular: string | null; uso: string;
-  activa: boolean; empresa_id: string; clase: 'banco' | 'caja'; unidad_id: string | null; custodio_id: string | null; fondo_fijo: number | null;
+  activa: boolean; clase: 'banco' | 'caja'; unidad_id: string | null; custodio_id: string | null; fondo_fijo: number | null;
 }
 interface Saldo {
-  id: string; cuenta_id: string; empresa_id: string; fecha_corte: string; moneda: Moneda; monto: number; soporte: string;
+  id: string; cuenta_id: string; fecha_corte: string; moneda: Moneda; monto: number; soporte: string;
   cargado_por: string | null; revisado_por: string | null; revisado_en: string | null;
 }
 interface Persona { id: string; nombre: string; perfiles: string[] }
@@ -37,7 +33,7 @@ interface Tercero {
 interface Duplicado { tercero_a: string; nombre_a: string; tercero_b: string; nombre_b: string; motivo: string }
 interface Concepto { id: string; codigo: string; nombre: string; tipo: string; grupo: string; pide_centro: boolean; activo: boolean }
 interface Centro {
-  id: string; codigo: string; nombre: string; empresa_id: string; unidad_id: string | null; responsable_id: string | null; activo: boolean;
+  id: string; codigo: string; nombre: string; unidad_id: string | null; responsable_id: string | null; activo: boolean;
 }
 
 const INICIALES_BANCO = (n: string) => n.split(/\s+/).filter((p) => !/^(banco|caja|de|del|s\.?a\.?)$/i.test(p)).map((p) => p[0]).join('').slice(0, 2).toUpperCase() || n.slice(0, 2).toUpperCase();
@@ -52,9 +48,9 @@ function Opciones({ valores, vacio }: { valores: Record<string, string>; vacio?:
   );
 }
 
-/** Gestión · Tesorería (ERP · E1): empresas, cuentas y cajas, terceros, conceptos y centros de costo. */
+/** Gestión · Tesorería (ERP · E1, una sola empresa): cuentas y cajas, terceros, conceptos y centros de costo. */
 export default async function PaginaTesoreria({ searchParams }: {
-  searchParams: Promise<{ ver?: string; empresa?: string; rol?: string; q?: string; faltan?: string }>;
+  searchParams: Promise<{ ver?: string; rol?: string; q?: string; faltan?: string }>;
 }) {
   const sp = await searchParams;
   const ver: VistaTesoreria = vistaValida(sp.ver);
@@ -67,41 +63,37 @@ export default async function PaginaTesoreria({ searchParams }: {
   const { data: sesion } = await supabase.auth.getClaims();
   const yo = (sesion?.claims?.sub as string | undefined) ?? null;
 
-  const [emp, uni, ctas, sal, per, acc, con, cen, ter, dup, tcData] = await Promise.all([
-    supabase.from('empresas').select('id, codigo, nombre, razon_social, nit, fecha_corte, principal, activa').order('principal', { ascending: false }).order('nombre'),
-    supabase.from('empresa_unidades').select('id, empresa_id, nombre, activa').order('nombre'),
-    supabase.from('cuentas_bancarias').select('id, banco, moneda, tipo, ultimos4, titular, uso, activa, empresa_id, clase, unidad_id, custodio_id, fondo_fijo')
+  const [uni, cor, ctas, sal, per, con, cen, ter, dup, tcData] = await Promise.all([
+    supabase.from('unidades_negocio').select('id, nombre, activa').order('orden'),
+    supabase.rpc('tesoreria_fecha_corte'),
+    supabase.from('cuentas_bancarias').select('id, banco, moneda, tipo, ultimos4, titular, uso, activa, clase, unidad_id, custodio_id, fondo_fijo')
       .order('clase').order('banco'),
-    supabase.from('saldos_apertura').select('id, cuenta_id, empresa_id, fecha_corte, moneda, monto, soporte, cargado_por, revisado_por, revisado_en').eq('vigente', true),
+    supabase.from('saldos_apertura').select('id, cuenta_id, fecha_corte, moneda, monto, soporte, cargado_por, revisado_por, revisado_en').eq('vigente', true),
     supabase.rpc('personas_tesoreria'),
-    supabase.from('empresa_usuarios').select('empresa_id, usuario_id'),
     supabase.from('conceptos_financieros').select('id, codigo, nombre, tipo, grupo, pide_centro, activo').order('orden'),
-    supabase.from('centros_costo').select('id, codigo, nombre, empresa_id, unidad_id, responsable_id, activo').order('orden'),
+    supabase.from('centros_costo').select('id, codigo, nombre, unidad_id, responsable_id, activo').order('orden'),
     ver === 'terceros' ? supabase.rpc('terceros_lista') : Promise.resolve({ data: null, error: null }),
     supabase.rpc('terceros_posibles_duplicados'),
     supabase.rpc('estado_tipo_cambio'),
   ]);
-  if (emp.error) {
+  if (uni.error) {
     return <section className="tarjeta"><h1>Tesorería</h1><div className="mensaje-error">Falta aplicar en Supabase la migración del ERP (20280201000100_erp_e1_base.sql).</div></section>;
   }
-  const empresas = (emp.data ?? []) as Empresa[];
+  const fechaCorte = (cor.data as string | null) ?? null;
   const unidades = (uni.data ?? []) as Unidad[];
   const cuentas = ((ctas.data ?? []) as Cuenta[]).map((c) => ({ ...c, fondo_fijo: c.fondo_fijo === null ? null : Number(c.fondo_fijo) }));
   const saldos = ((sal.data ?? []) as Saldo[]).map((s) => ({ ...s, monto: Number(s.monto) }));
   const personas = (per.data ?? []) as Persona[];
-  const accesos = (acc.data ?? []) as { empresa_id: string; usuario_id: string }[];
   const conceptos = (con.data ?? []) as Concepto[];
   const centros = (cen.data ?? []) as Centro[];
   const terceros = (ter.data ?? []) as Tercero[];
   const duplicados = (dup.data ?? []) as Duplicado[];
   const tc = leerEstado(tcData.data)?.valor_hoy ?? null;
   const nombrePersona = (id: string | null) => (id && personas.find((p) => p.id === id)?.nombre) || null;
-  const accede = (empresaId: string) => configura || accesos.some((a) => a.empresa_id === empresaId && a.usuario_id === yo);
-  const empresa = empresas.find((e) => e.codigo === sp.empresa) ?? empresas.find((e) => accede(e.id)) ?? empresas[0];
   const nombreUnidad = (id: string | null) => unidades.find((u) => u.id === id)?.nombre ?? null;
   const cuentasActivas = cuentas.filter((c) => c.activa).length;
   const conteos: Record<VistaTesoreria, number> = {
-    empresas: empresas.length, cuentas: cuentasActivas, terceros: terceros.length || 0,
+    cuentas: cuentasActivas, terceros: terceros.length || 0,
     conceptos: conceptos.filter((c) => c.activo).length, centros: centros.filter((c) => c.activo).length,
   };
 
@@ -112,11 +104,10 @@ export default async function PaginaTesoreria({ searchParams }: {
           <p className="teso-antetitulo">Gestión · Tesorería</p>
           <h1>{VISTAS.find((v) => v.clave === ver)?.texto}</h1>
           <p className="ayuda">{{
-            empresas: 'Cada documento, saldo y movimiento pertenece a una empresa. El centro de costo dice a qué parte del negocio corresponde.',
-            cuentas: 'Dónde está el dinero de cada empresa. Cada cobro y cada pago sale o entra a una de estas cuentas.',
+            cuentas: 'Dónde está el dinero de la empresa. Cada cobro y cada pago sale o entra a una de estas cuentas.',
             terceros: 'Cada persona o empresa con la que hay dinero de por medio, una sola vez, aunque sea cliente y transportista a la vez.',
             conceptos: 'Para qué entra o sale el dinero. Concepto, centro de costo y cuenta contable son cosas distintas.',
-            centros: 'A qué parte del negocio corresponde cada gasto o ingreso.',
+            centros: 'A qué parte del negocio y a qué planta corresponde cada gasto o ingreso.',
           }[ver]}</p>
         </div>
       </div>
@@ -128,13 +119,9 @@ export default async function PaginaTesoreria({ searchParams }: {
         ))}
       </nav>
 
-      {ver === 'empresas' && (
-        <VistaEmpresas empresas={empresas} unidades={unidades} cuentas={cuentas} centros={centros} accesos={accesos}
-          personas={personas} configura={configura} nombreUnidad={nombreUnidad} nombrePersona={nombrePersona} />
-      )}
-      {ver === 'cuentas' && empresa && (
-        <VistaCuentas empresas={empresas} empresa={empresa} accede={accede(empresa.id)} cuentas={cuentas.filter((c) => c.empresa_id === empresa.id)}
-          saldos={saldos} unidades={unidades.filter((u) => u.empresa_id === empresa.id)} personas={personas} tc={tc} yo={yo}
+      {ver === 'cuentas' && (
+        <VistaCuentas fechaCorte={fechaCorte} cuentas={cuentas}
+          saldos={saldos} unidades={unidades} personas={personas} tc={tc} yo={yo}
           configura={configura} nombreUnidad={nombreUnidad} nombrePersona={nombrePersona} />
       )}
       {ver === 'terceros' && (
@@ -142,7 +129,7 @@ export default async function PaginaTesoreria({ searchParams }: {
       )}
       {ver === 'conceptos' && <VistaConceptos conceptos={conceptos} configura={configura} />}
       {ver === 'centros' && (
-        <VistaCentros centros={centros} empresas={empresas} unidades={unidades} personas={personas} configura={configura}
+        <VistaCentros centros={centros} unidades={unidades} personas={personas} configura={configura}
           nombreUnidad={nombreUnidad} nombrePersona={nombrePersona} />
       )}
     </div>
@@ -150,84 +137,10 @@ export default async function PaginaTesoreria({ searchParams }: {
 }
 
 // ---------------------------------------------------------------------------
-// Empresas
+// Centros de costo
 // ---------------------------------------------------------------------------
-function VistaEmpresas({ empresas, unidades, cuentas, centros, accesos, personas, configura, nombreUnidad, nombrePersona }: {
-  empresas: Empresa[]; unidades: Unidad[]; cuentas: Cuenta[]; centros: Centro[]; accesos: { empresa_id: string; usuario_id: string }[];
-  personas: Persona[]; configura: boolean; nombreUnidad: (id: string | null) => string | null; nombrePersona: (id: string | null) => string | null;
-}) {
-  const tesoreros = personas.filter((p) => p.perfiles.includes('tesoreria'));
-  return (
-    <>
-      <div className="teso-empresas">
-        {empresas.map((e, i) => {
-          const cts = cuentas.filter((c) => c.empresa_id === e.id && c.activa);
-          const bancos = cts.filter((c) => c.clase === 'banco').length;
-          const cajas = cts.length - bancos;
-          const conAcceso = accesos.filter((a) => a.empresa_id === e.id);
-          return (
-            <section key={e.id} className={`tarjeta teso-empresa${e.principal ? ' principal' : ''}`}>
-              <div className="teso-empresa-cabeza">
-                <span className={`teso-sello tono-${i % 3}`} aria-hidden="true">{e.codigo.slice(0, 2)}</span>
-                <div>
-                  <h2>{e.nombre}</h2>
-                  <p className="ayuda">{e.nit ? `NIT ${e.nit}` : 'NIT por confirmar en E0'} · moneda base Bs{e.activa ? '' : ' · inactiva'}</p>
-                </div>
-              </div>
-              <div className="teso-chips">
-                {unidades.filter((u) => u.empresa_id === e.id).map((u) => <span key={u.id} className="teso-chip">{u.nombre}</span>)}
-              </div>
-              <dl className="teso-datos">
-                <div><dt>Cuentas y cajas</dt><dd className={cts.length ? undefined : 'vacio'}>{cts.length ? `${bancos} ${bancos === 1 ? 'banco' : 'bancos'} · ${cajas} ${cajas === 1 ? 'caja' : 'cajas'}` : 'Sin cargar'}</dd></div>
-                <div><dt>Centros de costo</dt><dd>{centros.filter((c) => c.empresa_id === e.id && c.activo).length}</dd></div>
-                <div><dt>Corte de apertura</dt><dd className={e.fecha_corte ? undefined : 'vacio'}>{e.fecha_corte ? fechaCorta(e.fecha_corte) : 'Por decidir'}</dd></div>
-                <div><dt>Tesorería con acceso</dt><dd className={conAcceso.length ? undefined : 'vacio'}>{conAcceso.map((a) => nombrePersona(a.usuario_id) ?? 'Usuario').join(', ') || 'Nadie todavía'}</dd></div>
-              </dl>
-              {configura && (
-                <details className="teso-editar">
-                  <summary>Corregir datos, plantas y accesos</summary>
-                  <FormularioAccion accion={guardarEmpresa.bind(null, e.id)} boton="Guardar empresa" clase="teso-form">
-                    <label>Nombre<input name="nombre" defaultValue={e.nombre} required maxLength={80} /></label>
-                    <label>Razón social<input name="razon_social" defaultValue={e.razon_social ?? ''} maxLength={160} /></label>
-                    <label>NIT<input name="nit" defaultValue={e.nit ?? ''} inputMode="numeric" maxLength={20} /></label>
-                    <label>Fecha de corte<input type="date" name="fecha_corte" defaultValue={e.fecha_corte ?? ''} />
-                      <span className="ayuda-campo">Los saldos iniciales son al cierre de este día. No cambia si ya hay saldos.</span></label>
-                  </FormularioAccion>
-                  <FormularioAccion accion={guardarUnidad.bind(null, e.id)} boton="Agregar planta" clase="teso-form teso-form-linea">
-                    <label>Nueva planta o modalidad<input name="nombre" required maxLength={60} placeholder="Ej. Planta Santa Cruz" /></label>
-                  </FormularioAccion>
-                  {tesoreros.length > 0 ? (
-                    <div className="teso-form-linea">
-                      <FormularioAccion accion={asignarEmpresa.bind(null, e.id, true)} boton="Dar acceso" clase="teso-form teso-form-linea">
-                        <label>Tesorería que entra a {e.nombre}
-                          <select name="usuario_id" defaultValue=""><option value="">Elegir…</option>
-                            {tesoreros.filter((p) => !conAcceso.some((a) => a.usuario_id === p.id)).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                          </select></label>
-                      </FormularioAccion>
-                      {conAcceso.length > 0 && (
-                        <FormularioAccion accion={asignarEmpresa.bind(null, e.id, false)} boton="Quitar acceso" claseBoton="boton secundario" clase="teso-form teso-form-linea">
-                          <label>Quitar a
-                            <select name="usuario_id" defaultValue=""><option value="">Elegir…</option>
-                              {conAcceso.map((a) => <option key={a.usuario_id} value={a.usuario_id}>{nombrePersona(a.usuario_id) ?? 'Usuario'}</option>)}
-                            </select></label>
-                        </FormularioAccion>
-                      )}
-                    </div>
-                  ) : <p className="ayuda">No hay usuarios con perfil Tesorería. Se crean en Usuarios.</p>}
-                </details>
-              )}
-            </section>
-          );
-        })}
-      </div>
-      <p className="ayuda">Administración y gerencia entran a todas las empresas; cada usuario de tesorería, solo a las que se le dan. Los permisos de una empresa no pasan a otra. La vista conjunta llega con la posición integral (E9).</p>
-      <TablaCentros centros={centros} empresas={empresas} nombreUnidad={nombreUnidad} nombrePersona={nombrePersona} />
-    </>
-  );
-}
-
-function TablaCentros({ centros, empresas, nombreUnidad, nombrePersona, editar }: {
-  centros: Centro[]; empresas: Empresa[]; nombreUnidad: (id: string | null) => string | null;
+function TablaCentros({ centros, nombreUnidad, nombrePersona, editar }: {
+  centros: Centro[]; nombreUnidad: (id: string | null) => string | null;
   nombrePersona: (id: string | null) => string | null; editar?: (c: Centro) => React.ReactNode;
 }) {
   return (
@@ -235,21 +148,20 @@ function TablaCentros({ centros, empresas, nombreUnidad, nombrePersona, editar }
       <div className="teso-tabla-cabeza">
         <div>
           <h2 id="titulo-centros">Centros de costo</h2>
-          <p className="ayuda">Todo gasto o ingreso lleva empresa y centro. Un centro con movimientos no se borra: se desactiva.</p>
+          <p className="ayuda">Todo gasto o ingreso lleva centro. Un centro con movimientos no se borra: se desactiva.</p>
         </div>
         {centros.some((c) => !c.responsable_id) && <span className="teso-aviso-chip">Responsables por confirmar en E0</span>}
       </div>
       <div className="tabla-desplazable">
         <table className="tabla-tarjetas teso-tabla">
-          <thead><tr><th>Código</th><th>Centro</th><th>Empresa · planta</th><th>Responsable</th><th>Estado</th>{editar && <th><span className="sr-only">Editar</span></th>}</tr></thead>
+          <thead><tr><th>Código</th><th>Centro</th><th>Planta</th><th>Responsable</th><th>Estado</th>{editar && <th><span className="sr-only">Editar</span></th>}</tr></thead>
           <tbody>
             {centros.map((c) => {
-              const e = empresas.find((x) => x.id === c.empresa_id);
               return (
                 <tr key={c.id} className={c.activo ? undefined : 'teso-inactiva'}>
-                  <td><strong className={e?.principal ? 'teso-codigo' : 'teso-codigo otra'}>{c.codigo}</strong></td>
+                  <td><strong className="teso-codigo">{c.codigo}</strong></td>
                   <td data-etiqueta="Centro">{c.nombre}</td>
-                  <td data-etiqueta="Empresa">{e?.nombre ?? '—'} · {nombreUnidad(c.unidad_id) ?? 'general'}</td>
+                  <td data-etiqueta="Planta">{nombreUnidad(c.unidad_id) ?? 'General'}</td>
                   <td data-etiqueta="Responsable" className={c.responsable_id ? undefined : 'ayuda'}>{nombrePersona(c.responsable_id) ?? 'Falta'}</td>
                   <td><span className={`teso-estado${c.activo ? '' : ' inactivo'}`}>{c.activo ? 'Activo' : 'Inactivo'}</span></td>
                   {editar && <td>{editar(c)}</td>}
@@ -293,8 +205,8 @@ function CamposCuenta({ c, clase, unidades, personas }: { c?: Cuenta; clase: 'ba
   );
 }
 
-function VistaCuentas({ empresas, empresa, accede, cuentas, saldos, unidades, personas, tc, yo, configura, nombreUnidad, nombrePersona }: {
-  empresas: Empresa[]; empresa: Empresa; accede: boolean; cuentas: Cuenta[]; saldos: Saldo[]; unidades: Unidad[]; personas: Persona[];
+function VistaCuentas({ fechaCorte, cuentas, saldos, unidades, personas, tc, yo, configura, nombreUnidad, nombrePersona }: {
+  fechaCorte: string | null; cuentas: Cuenta[]; saldos: Saldo[]; unidades: Unidad[]; personas: Persona[];
   tc: number | null; yo: string | null; configura: boolean;
   nombreUnidad: (id: string | null) => string | null; nombrePersona: (id: string | null) => string | null;
 }) {
@@ -318,7 +230,7 @@ function VistaCuentas({ empresas, empresa, accede, cuentas, saldos, unidades, pe
         </td>
         <td data-etiqueta="Uso">{textoDe(USO_CUENTA, c.uso)}</td>
         <td data-etiqueta="Responsable" className={c.custodio_id ? undefined : 'ayuda'}>{nombrePersona(c.custodio_id) ?? 'Sin responsable'}</td>
-        <td className="num" data-etiqueta={`Saldo inicial ${fechaCorta(empresa.fecha_corte)}`}>{s ? monto(s.monto, c.moneda) : <span className="ayuda">Falta</span>}</td>
+        <td className="num" data-etiqueta={`Saldo inicial ${fechaCorta(fechaCorte)}`}>{s ? monto(s.monto, c.moneda) : <span className="ayuda">Falta</span>}</td>
         <td data-etiqueta="Estado">
           {!c.activa ? <span className="teso-estado inactivo">Inactiva</span>
             : !s ? <span className="teso-estado falta">Cargar saldo inicial</span>
@@ -326,7 +238,6 @@ function VistaCuentas({ empresas, empresa, accede, cuentas, saldos, unidades, pe
                 : <span className="teso-estado espera">Por revisar</span>}
         </td>
         <td className="teso-acciones">
-          {accede && (
             <details className="teso-editar">
               <summary>{s ? 'Saldo y datos' : 'Cargar saldo'}</summary>
               {s && <p className="ayuda">Soporte: {s.soporte}. Cargó {nombrePersona(s.cargado_por) ?? 'otra persona'}{s.revisado_por ? `; revisó ${nombrePersona(s.revisado_por) ?? 'otra persona'}` : ''}.</p>}
@@ -338,18 +249,16 @@ function VistaCuentas({ empresas, empresa, accede, cuentas, saldos, unidades, pe
               )}
               {(!s || !s.revisado_por || configura) && (
                 <FormularioAccion accion={cargarSaldoApertura.bind(null, c.id)} boton={s ? 'Corregir saldo' : 'Guardar saldo inicial'} clase="teso-form">
-                  <label>Saldo al {fechaCorta(empresa.fecha_corte)} ({MONEDA_CORTA[c.moneda]})<input name="monto" required inputMode="decimal" defaultValue={s ? String(s.monto) : ''} /></label>
+                  <label>Saldo al {fechaCorta(fechaCorte)} ({MONEDA_CORTA[c.moneda]})<input name="monto" required inputMode="decimal" defaultValue={s ? String(s.monto) : ''} /></label>
                   <label>Soporte<input name="soporte" required maxLength={300} defaultValue={s?.soporte ?? ''} placeholder={c.clase === 'caja' ? 'Arqueo del 31-dic por billete' : 'Extracto al 31-dic'} /></label>
                   {s && <label>Motivo del cambio<input name="motivo" required minLength={10} maxLength={300} /></label>}
                 </FormularioAccion>
               )}
               <FormularioAccion accion={guardarCuentaDinero.bind(null, c.id)} boton="Guardar datos" claseBoton="boton secundario" clase="teso-form">
                 <input type="hidden" name="clase" value={c.clase} />
-                <input type="hidden" name="empresa_id" value={c.empresa_id} />
                 <CamposCuenta c={c} clase={c.clase} unidades={unidades} personas={personas} />
               </FormularioAccion>
             </details>
-          )}
         </td>
       </tr>
     );
@@ -358,25 +267,22 @@ function VistaCuentas({ empresas, empresa, accede, cuentas, saldos, unidades, pe
   const cajas = cuentas.filter((c) => c.clase === 'caja');
 
   return (
-    <>
-      <div className="teso-selector">
-        <span className="teso-antetitulo">Empresa</span>
-        <nav className="segmento-estado" aria-label="Empresa">
-          {empresas.filter((e) => e.activa).map((e) => (
-            <Link key={e.id} href={`/tesoreria?ver=cuentas&empresa=${e.codigo}`} aria-current={e.id === empresa.id ? 'page' : undefined} className={e.id === empresa.id ? 'activo' : undefined}>{e.nombre}</Link>
-          ))}
-        </nav>
-      </div>
-      {!accede ? (
-        <div className="mensaje-error">No tiene acceso a {empresa.nombre}. Lo da administración o gerencia en Empresas.</div>
-      ) : (
-        <>
+      <>
           <div className="teso-aviso" role="note">
-            <p>{empresa.fecha_corte
-              ? `${empresa.nombre} · saldos iniciales al cierre del ${fechaCorta(empresa.fecha_corte)}, tomados de la plantilla E0. Un saldo que falta se muestra como «Falta», nunca como cero. Los movimientos llegan con el libro de tesorería (E2).`
-              : `${empresa.nombre} todavía no tiene fecha de corte. Anótela en Empresas antes de cargar saldos.`}</p>
+            <p>{fechaCorte
+              ? `Saldos iniciales al cierre del ${fechaCorta(fechaCorte)}, tomados de la plantilla E0. Un saldo que falta se muestra como «Falta», nunca como cero. Los movimientos llegan con el libro de tesorería (E2).`
+              : 'Todavía no hay fecha de corte. La anota administración o gerencia antes de cargar saldos.'}</p>
             <strong>{conSaldo} de {activas.length} con saldo inicial</strong>
           </div>
+          {configura && (
+            <details className="teso-editar">
+              <summary>Cambiar la fecha de corte</summary>
+              <FormularioAccion accion={guardarFechaCorte} boton="Guardar fecha de corte" clase="teso-form teso-form-linea">
+                <label>Fecha de corte<input type="date" name="fecha_corte" required defaultValue={fechaCorte ?? ''} />
+                  <span className="ayuda-campo">Los saldos iniciales son al cierre de este día. No cambia si ya hay saldos cargados.</span></label>
+              </FormularioAccion>
+            </details>
+          )}
           <div className="franja-cifras teso-cifras">
             {totales.map((t, i) => (
               <div key={t.moneda} className={i === 0 ? 'destacada' : undefined}>
@@ -396,12 +302,12 @@ function VistaCuentas({ empresas, empresa, accede, cuentas, saldos, unidades, pe
           <section className="tarjeta teso-tabla-tarjeta">
             <div className="tabla-desplazable">
               <table className="tabla-tarjetas teso-tabla">
-                <thead><tr><th>Cuenta o caja</th><th>Uso</th><th>Responsable</th><th className="num">Saldo inicial {fechaCorta(empresa.fecha_corte)}</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
+                <thead><tr><th>Cuenta o caja</th><th>Uso</th><th>Responsable</th><th className="num">Saldo inicial {fechaCorta(fechaCorte)}</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
                 <tbody>
                   <tr className="teso-grupo"><td colSpan={6}>Bancos</td></tr>
-                  {bancos.length ? bancos.map(fila) : <tr><td colSpan={6} className="ayuda">Sin cuentas bancarias en esta empresa.</td></tr>}
+                  {bancos.length ? bancos.map(fila) : <tr><td colSpan={6} className="ayuda">Sin cuentas bancarias.</td></tr>}
                   <tr className="teso-grupo"><td colSpan={6}>Cajas de efectivo <span className="ayuda">· fondo fijo, tope por gasto Bs 1.000, rendición semanal</span></td></tr>
-                  {cajas.length ? cajas.map(fila) : <tr><td colSpan={6} className="ayuda">Sin cajas en esta empresa.</td></tr>}
+                  {cajas.length ? cajas.map(fila) : <tr><td colSpan={6} className="ayuda">Sin cajas.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -411,7 +317,6 @@ function VistaCuentas({ empresas, empresa, accede, cuentas, saldos, unidades, pe
               <summary>+ Nueva cuenta bancaria</summary>
               <FormularioAccion accion={guardarCuentaDinero.bind(null, null)} boton="Agregar cuenta" clase="teso-form">
                 <input type="hidden" name="clase" value="banco" />
-                <input type="hidden" name="empresa_id" value={empresa.id} />
                 <CamposCuenta clase="banco" unidades={unidades} personas={personas} />
               </FormularioAccion>
             </details>
@@ -419,15 +324,12 @@ function VistaCuentas({ empresas, empresa, accede, cuentas, saldos, unidades, pe
               <summary>+ Nueva caja</summary>
               <FormularioAccion accion={guardarCuentaDinero.bind(null, null)} boton="Agregar caja" clase="teso-form">
                 <input type="hidden" name="clase" value="caja" />
-                <input type="hidden" name="empresa_id" value={empresa.id} />
                 <CamposCuenta clase="caja" unidades={unidades} personas={personas} />
               </FormularioAccion>
             </details>
           </div>
           <p className="ayuda">El saldo inicial lo carga tesorería con su soporte y lo revisa otra persona. Una vez revisado, solo administración o gerencia lo corrigen, con motivo; la versión anterior se conserva. Cobranzas sigue ofreciendo solo los bancos.</p>
-        </>
-      )}
-    </>
+      </>
   );
 }
 
@@ -519,7 +421,7 @@ function VistaTerceros({ terceros, duplicados, configura, rol, q, soloFaltan, er
           </table>
         </div>
       </section>
-      <p className="ayuda">Un tercero es uno solo para las tres empresas; lo que nos debe y lo que le debemos se verá por empresa y moneda, sin compensar solo. Los clientes, proveedores, transportistas y cuadrillas se siguen editando en Catálogos; aquí se completan los datos de dinero y se unen los repetidos.</p>
+      <p className="ayuda">Un tercero es una sola ficha aunque sea cliente y transportista a la vez; lo que nos debe y lo que le debemos se verá por moneda, sin compensar solo. Las otras empresas del grupo, si nos compran o nos venden, son un tercero más. Los clientes, proveedores, transportistas y cuadrillas se siguen editando en Catálogos; aquí se completan los datos de dinero y se unen los repetidos.</p>
     </>
   );
 }
@@ -579,18 +481,16 @@ function VistaConceptos({ conceptos, configura }: { conceptos: Concepto[]; confi
   );
 }
 
-function VistaCentros({ centros, empresas, unidades, personas, configura, nombreUnidad, nombrePersona }: {
-  centros: Centro[]; empresas: Empresa[]; unidades: Unidad[]; personas: Persona[]; configura: boolean;
+function VistaCentros({ centros, unidades, personas, configura, nombreUnidad, nombrePersona }: {
+  centros: Centro[]; unidades: Unidad[]; personas: Persona[]; configura: boolean;
   nombreUnidad: (id: string | null) => string | null; nombrePersona: (id: string | null) => string | null;
 }) {
   const campos = (c?: Centro) => (
     <>
       <label>Código<input name="codigo" required maxLength={8} defaultValue={c?.codigo ?? ''} placeholder="YAC-003" /></label>
       <label>Nombre<input name="nombre" required maxLength={60} defaultValue={c?.nombre ?? ''} /></label>
-      <label>Empresa<select name="empresa_id" defaultValue={c?.empresa_id ?? empresas.find((e) => e.principal)?.id}>
-        {empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
-      <label>Planta<select name="unidad_id" defaultValue={c?.unidad_id ?? ''}><option value="">General de la empresa</option>
-        {unidades.map((u) => <option key={u.id} value={u.id}>{empresas.find((e) => e.id === u.empresa_id)?.codigo} · {u.nombre}</option>)}</select></label>
+      <label>Planta<select name="unidad_id" defaultValue={c?.unidad_id ?? ''}><option value="">General</option>
+        {unidades.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}</select></label>
       <label>Responsable<select name="responsable_id" defaultValue={c?.responsable_id ?? ''}><option value="">Falta</option>
         {personas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
       {c && <label>Estado<select name="activo" defaultValue={c.activo ? 'on' : 'off'}><option value="on">Activo</option><option value="off">Inactivo</option></select></label>}
@@ -598,7 +498,23 @@ function VistaCentros({ centros, empresas, unidades, personas, configura, nombre
   );
   return (
     <>
-      <TablaCentros centros={centros} empresas={empresas} nombreUnidad={nombreUnidad} nombrePersona={nombrePersona}
+      <section className="tarjeta teso-tabla-tarjeta" aria-labelledby="titulo-plantas">
+        <div className="teso-tabla-cabeza">
+          <div>
+            <h2 id="titulo-plantas">Plantas</h2>
+            <p className="ayuda">Ordenan los centros de costo, las cajas y las cuentas. Un centro sin planta es general.</p>
+          </div>
+        </div>
+        <div className="teso-chips">
+          {unidades.map((u) => <span key={u.id} className="teso-chip">{u.nombre}{u.activa ? '' : ' (inactiva)'}</span>)}
+        </div>
+        {configura && (
+          <FormularioAccion accion={guardarUnidad} boton="Agregar planta" clase="teso-form teso-form-linea">
+            <label>Nueva planta<input name="nombre" required maxLength={60} placeholder="Ej. Planta Santa Cruz" /></label>
+          </FormularioAccion>
+        )}
+      </section>
+      <TablaCentros centros={centros} nombreUnidad={nombreUnidad} nombrePersona={nombrePersona}
         editar={configura ? (c) => (
           <details className="teso-editar">
             <summary>Editar</summary>

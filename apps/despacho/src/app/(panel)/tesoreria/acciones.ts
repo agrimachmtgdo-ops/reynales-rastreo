@@ -35,7 +35,7 @@ export async function guardarCuentaDinero(id: string | null, _: Resultado | null
   return rpc('guardar_cuenta_dinero', {
     p_id: id,
     p_datos: {
-      empresa_id: texto(f, 'empresa_id'), clase, nombre, moneda: texto(f, 'moneda'), tipo: texto(f, 'tipo'),
+      clase, nombre, moneda: texto(f, 'moneda'), tipo: texto(f, 'tipo'),
       ultimos4: texto(f, 'ultimos4'), titular: texto(f, 'titular'), uso: texto(f, 'uso'),
       unidad_id: texto(f, 'unidad_id'), custodio_id: texto(f, 'custodio_id'),
       fondo_fijo: fondo ? leerMonto(fondo) : null,
@@ -44,7 +44,7 @@ export async function guardarCuentaDinero(id: string | null, _: Resultado | null
   }, id ? 'Cuenta guardada.' : clase === 'caja' ? 'Caja agregada.' : 'Cuenta agregada.');
 }
 
-/** Saldo inicial al corte de la empresa (o su corrección, con motivo). */
+/** Saldo inicial al corte (o su corrección, con motivo). */
 export async function cargarSaldoApertura(cuenta: string, _: Resultado | null, f: FormData): Promise<Resultado> {
   const monto = leerMonto(texto(f, 'monto'));
   if (monto === null) return { ok: false, mensaje: 'Escriba el saldo.', campo: 'monto', errorCampo: 'Dato obligatorio.' };
@@ -77,28 +77,22 @@ export async function marcarDistintos(a: string, b: string, _: Resultado | null)
   return rpc('marcar_terceros_distintos', { p_a: a, p_b: b }, 'Listo: no se volverá a sugerir.');
 }
 
-export async function guardarEmpresa(id: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  return rpc('guardar_empresa_grupo', {
-    p_id: id,
-    p_datos: { nombre: texto(f, 'nombre'), razon_social: texto(f, 'razon_social'), nit: texto(f, 'nit'), fecha_corte: texto(f, 'fecha_corte') },
-  }, 'Empresa guardada.');
+/** Fecha de corte de los saldos iniciales (no cambia si ya hay saldos). */
+export async function guardarFechaCorte(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const fecha = texto(f, 'fecha_corte');
+  if (!fecha) return { ok: false, mensaje: 'Elija la fecha de corte.', campo: 'fecha_corte', errorCampo: 'Dato obligatorio.' };
+  return rpc('guardar_fecha_corte', { p_fecha: fecha }, 'Fecha de corte guardada.');
 }
 
-export async function guardarUnidad(empresa: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  return rpc('guardar_unidad', { p_id: null, p_datos: { empresa_id: empresa, nombre: texto(f, 'nombre') } }, 'Planta agregada.');
-}
-
-export async function asignarEmpresa(empresa: string, dar: boolean, _: Resultado | null, f: FormData): Promise<Resultado> {
-  const usuario = texto(f, 'usuario_id');
-  if (!usuario) return { ok: false, mensaje: 'Elija a la persona.', campo: 'usuario_id', errorCampo: 'Dato obligatorio.' };
-  return rpc('asignar_empresa_usuario', { p_empresa: empresa, p_usuario: usuario, p_dar: dar }, dar ? 'Acceso dado.' : 'Acceso quitado.');
+export async function guardarUnidad(_: Resultado | null, f: FormData): Promise<Resultado> {
+  return rpc('guardar_unidad', { p_id: null, p_datos: { nombre: texto(f, 'nombre') } }, 'Planta agregada.');
 }
 
 export async function guardarCentro(id: string | null, _: Resultado | null, f: FormData): Promise<Resultado> {
   return rpc('guardar_centro_costo', {
     p_id: id,
     p_datos: {
-      codigo: texto(f, 'codigo'), nombre: texto(f, 'nombre'), empresa_id: texto(f, 'empresa_id'), unidad_id: texto(f, 'unidad_id'),
+      codigo: texto(f, 'codigo'), nombre: texto(f, 'nombre'), unidad_id: texto(f, 'unidad_id'),
       responsable_id: texto(f, 'responsable_id'), ...(id ? { activo: f.get('activo') !== 'off' } : {}),
     },
   }, id ? 'Centro guardado.' : 'Centro agregado.');
