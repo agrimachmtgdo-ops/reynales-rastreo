@@ -45,6 +45,7 @@ export default async function PaginaTablero({ searchParams }: { searchParams: Pr
               <Link key={p.id} href={p.id === '7d' ? '/produccion/tablero' : `/produccion/tablero?periodo=${p.id}`} aria-current={p.id === clave ? 'page' : undefined}>{p.texto}</Link>
             ))}
           </nav>
+          <Link className="boton secundario" href="/produccion/reportes">Reportes</Link>
           <Link className="boton secundario" href="/produccion/turnos">Turnos</Link>
         </div>
       </div>

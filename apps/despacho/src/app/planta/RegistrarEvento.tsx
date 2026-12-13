@@ -10,10 +10,11 @@ import { horaAhoraBolivia, type ParadaTurno } from '@/lib/oee';
 import ParadasTurno from './ParadasTurno';
 import Teclado from './Teclado';
 import { GRUPOS_MERMA, grupoDeDestino, nombreDestino } from '@/lib/balance';
+import { CATEGORIAS, equipoObligatorio } from '@/lib/reportesProduccion';
 
 export interface LoteSilo { id: string; codigo: string; clase: 'materia_prima' | 'aditivo' | 'subproducto'; estado: string; saldo_kg: number; producto: string; producto_id?: string; proveedor: string | null; lineas?: string[] }
 export interface SiloConsumo { id: string; codigo: string; nombre: string | null; lotes: LoteSilo[] }
-interface Opcion { id: string; nombre: string; destino?: string | null; silo_id?: string | null; silo?: { codigo: string } | null }
+interface Opcion { id: string; nombre: string; destino?: string | null; silo_id?: string | null; silo?: { codigo: string } | null; categoria?: string | null; parada_tipo?: TipoParada | null }
 
 const UNIDAD: Record<BotonEvento, { etiqueta: string; sufijo: string; decimales: boolean }> = {
   soya: { etiqueta: 'Kilos', sufijo: 'kg', decimales: false },
@@ -55,7 +56,13 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
   // M1: el grupo de la merma sale del motivo (Catálogos → Planta → Motivos); el jefe no lo cambia.
   // M2: en el descarte el silo es opcional (por defecto el del motivo; '' = no entra a silo).
   const [siloDescarte, setSiloDescarte] = useState<string>(motivos.find((m) => m.id === motivoId)?.silo_id ?? '');
-  const setMotivoId = (v: string) => { setMotivoIdBase(v); setSiloDescarte(motivos.find((m) => m.id === v)?.silo_id ?? ''); };
+  const setMotivoId = (v: string) => {
+    setMotivoIdBase(v);
+    const m = motivos.find((x) => x.id === v);
+    setSiloDescarte(m?.silo_id ?? '');
+    // P3: el tipo de la parada sale del tipo habitual del motivo (el jefe puede cambiarlo).
+    if (tipo === 'parada' && m?.parada_tipo) setTipoParada(m.parada_tipo);
+  };
   const destinoElegido = motivos.find((m) => m.id === motivoId)?.destino ?? 'descarte';
   const grupoElegido = grupoDeDestino(destinoElegido);
   const siloElegido = grupoElegido === 'descarte'
@@ -65,7 +72,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
   const [equipoId, setEquipoId] = useState(tipo === 'energia' && equipos.length === 1 ? equipos[0]!.id : '');
   const [estimada, setEstimada] = useState(false);
   // T2c: parada con tipo, hora de inicio y de fin (vacío = la línea sigue parada).
-  const [tipoParada, setTipoParada] = useState<TipoParada>('no_planificada');
+  const [tipoParada, setTipoParada] = useState<TipoParada>(motivos.find((m) => m.id === motivoId)?.parada_tipo ?? 'no_planificada');
   const [inicio, setInicio] = useState(() => (tipo === 'parada' ? horaAhoraBolivia() : ''));
   const [fin, setFin] = useState('');
   const hayAbierta = paradas.some((x) => x.inicio && !x.fin);
@@ -98,11 +105,15 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
     return out;
   }, [esConsumo, n, loteId, usables]);
 
+  const categoriaParada = tipo === 'parada' ? motivos.find((m) => m.id === motivoId)?.categoria ?? null : null;
+  const pideEquipo = tipo === 'parada' && equipoObligatorio(categoriaParada, tipoParada, equipos.length > 0);
+
   // Qué falta para poder registrar.
   const falta = (() => {
     if (tipo === 'nota') return nota.trim().length < 2 ? 'Escriba la nota.' : null;
     if (tipo === 'parada') {
       if (!motivoId) return 'Elija el motivo.';
+      if (pideEquipo && !equipoId) return `Indique el equipo que falló: en las fallas ${categoriaParada === 'electrica' ? 'eléctricas' : 'mecánicas'} el equipo es obligatorio.`;
       if (!/^\d{1,2}:\d{2}$/.test(inicio)) return 'Escriba la hora de inicio (ej. 09:15).';
       if (fin && !/^\d{1,2}:\d{2}$/.test(fin)) return 'Escriba la hora de fin (ej. 09:40) o déjela vacía.';
       if (!fin && hayAbierta) return 'Ya hay una parada abierta: termínela abajo antes de abrir otra, o escriba la hora de fin.';
@@ -258,7 +269,9 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
           <label className="pl-casilla"><input type="checkbox" checked={estimada} onChange={(e) => setEstimada(e.target.checked)} /> No se pesó: es una estimación</label>
         </>)}
         {tipo === 'parada' && (<>
-          <h2 className="pl-paso">1. Tipo</h2>
+          {opciones('1. Motivo de la parada', motivos, motivoId, setMotivoId)}
+          {categoriaParada && <p className="ayuda">Categoría: <strong>{CATEGORIAS[categoriaParada] ?? categoriaParada}</strong> (sale del motivo)</p>}
+          <h2 className="pl-paso">2. Tipo</h2>
           <div className="pl-chips">
             {TIPOS_PARADA.map((x) => (
               <button key={x.id} type="button" className={tipoParada === x.id ? 'activo' : undefined} aria-pressed={tipoParada === x.id}
@@ -268,8 +281,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
           <p className="ayuda">{tipoParada === 'planificada' ? 'Limpieza, cambio de producto o mantenimiento programado: no resta disponibilidad.'
             : tipoParada === 'externa' ? 'Corte de luz, falta de agua o de materia prima: resta disponibilidad, pero se muestra aparte.'
             : 'Falla de un equipo u otra parada que no estaba prevista: resta disponibilidad.'}</p>
-          {opciones('2. Motivo de la parada', motivos, motivoId, setMotivoId)}
-          {opciones('3. Equipo', equipos, equipoId, setEquipoId, true)}
+          {opciones(pideEquipo ? '3. Equipo que falló *' : '3. Equipo', equipos, equipoId, setEquipoId, !pideEquipo)}
         </>)}
         {tipo === 'humedad' && opciones('1. ¿En qué etapa midió?', etapas, etapaId, setEtapaId)}
         {tipo === 'energia' && opciones('1. ¿Qué medidor?', equipos, equipoId, setEquipoId)}
