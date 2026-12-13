@@ -36,7 +36,7 @@ test('resumen sin anulados, mermas estimadas aparte', () => {
     { tipo: 'parada', kg: null, clase: null, minutos: 25, estimada: false, anulado_en: null },
     { tipo: 'parada', kg: null, clase: null, minutos: 15, estimada: false, anulado_en: null },
   ]);
-  assert.deepEqual(r, { soyaKg: 6000, aditivosKg: 500, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 38, mermaEstimadaKg: 12, descarteKg: 50, hisExtKg: 0, reprocesoKg: 0, paradaMin: 40, paradas: 2, eventos: 6, anulados: 1 });
+  assert.deepEqual(r, { soyaKg: 6000, aditivosKg: 500, subproductoKg: 0, envasadoKg: 0, envasadoUnidades: 0, sacos: 0, bigBags: 0, transferidoKg: 0, mermaKg: 38, mermaEstimadaKg: 12, descarteKg: 50, hisExtKg: 0, llenadoKg: 0, reprocesoKg: 0, paradaMin: 40, paradas: 2, eventos: 6, anulados: 1 });
 });
 
 test('turno olvidado: pasado el plazo de registros (24 h por defecto) desde su fin', () => {

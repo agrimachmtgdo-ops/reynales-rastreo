@@ -5,6 +5,7 @@ import { hoyLaPaz } from '@/lib/cotizaciones';
 import { COLUMNAS_PROPUESTA, type PrecioRef, type PropuestaPrecio } from '@/lib/precios';
 import { leerEstado } from '@/lib/tipoCambio';
 import { leerEstadoMercado } from '@/lib/mercado';
+import { leerPisoFrenteCosto } from '@/lib/costoCierre';
 import VistaPrecios, { type Lugar, type Producto } from './VistaPrecios';
 
 export const dynamic = 'force-dynamic';
@@ -48,11 +49,16 @@ export default async function PaginaPrecios({ searchParams }: { searchParams: Pr
   const ids = [...new Set([...precios.map((p) => p.creado_por), ...propuestas.flatMap((x) => [x.propuesto_por, x.resuelto_por])].filter(Boolean))] as string[];
   const { data: usData } = ids.length ? await supabase.from('usuarios').select('id, nombre').in('id', ids) : { data: [] };
   const nombres = Object.fromEntries(((usData ?? []) as { id: string; nombre: string | null }[]).map((u) => [u.id, u.nombre ?? '']));
+  // Etapa 2B · Piso FCA en planta frente al último costo de cierre aprobado (solo administración y gerencia).
+  // Sin la migración o sin permiso: sin aviso.
+  const pisoCosto = permisos.veCostoPlanta
+    ? (((await supabase.rpc('piso_frente_costo')).data ?? []) as Record<string, unknown>[]).map(leerPisoFrenteCosto)
+    : [];
   const tc = leerEstado(tcData);
   const mercado = leerEstadoMercado(mercadoData);
 
   return (
     <VistaPrecios productos={productos} lugares={lugares} precios={precios} propuestas={propuestas} nombres={nombres} tc={tc} mercado={mercado} edita={edita}
-      propone={permisos.esComercial && !edita} esAdmin={permisos.esAdmin} veCostos={permisos.veCostos} hoy={hoy} sp={sp} />
+      propone={permisos.esComercial && !edita} esAdmin={permisos.esAdmin} veCostos={permisos.veCostos} veCostoPlanta={permisos.veCostoPlanta} pisoCosto={pisoCosto} hoy={hoy} sp={sp} />
   );
 }
