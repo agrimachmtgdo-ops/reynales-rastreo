@@ -1,7 +1,7 @@
 /**
  * Fase 1 · D · Acopio de maní: cuentas por pagar a productores, anticipos y pagos. Lógica pura, sin base de datos, para
  * el panel (saldos, sugerencia de aplicación y estado de cuenta). Es la misma cuenta que la base
- * (acopio_convertir_cts, acopio_saldo_cuenta, acopio_disponible_pago en 20271009000100_acopio_cuentas_productores.sql),
+ * (acopio_convertir_cts, acopio_saldo_cuenta, acopio_disponible_pago en 20271204000100_acopio_cuentas_productores.sql),
  * que es la que guarda y la que se niega.
  * Todo en centavos enteros. Un pago en la otra moneda se convierte UNA vez por aplicación con el tipo de cambio del
  * pago (desde ,5 hacia arriba): USD → Bs = c × tc; Bs → USD = c ÷ tc.

@@ -28,7 +28,7 @@
 --
 -- No toca la recepción de soya ni recepciones_planta. Calidad, microlotes, precios y liquidación llegan en las
 -- partes B a E.
--- Reversión: supabase/revertir/20271006000100_acopio_productores_boleta.sql (se detiene si hay boletas o municipios).
+-- Reversión: supabase/revertir/20271201000100_acopio_productores_boleta.sql (se detiene si hay boletas o municipios).
 -- =============================================================================
 
 -- ---------------------------------------------------------------------------

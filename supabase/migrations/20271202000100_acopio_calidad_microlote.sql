@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Fase 1 · Parte B · Acopio de maní en la Planta Monteagudo: análisis de calidad, microlotes y aflatoxina
 -- (plan aprobado por Ronald el 12-dic-2026; encargo «Fase 1 · acopio de maní en la Planta Monteagudo», PR 2).
--- Se apoya en la Parte A (20271006000100_acopio_productores_boleta.sql) y, como ella, va detrás del módulo «acopio»:
+-- Se apoya en la Parte A (20271201000100_acopio_productores_boleta.sql) y, como ella, va detrás del módulo «acopio»:
 -- con el módulo apagado (Yacuiba) las tablas no muestran filas y todas las funciones se niegan (exigir_acopio()).
 --
 --  1 · Configuración (acopio_configuracion, solo el administrador, con guardar_configuracion_calidad_acopio()):
@@ -43,7 +43,7 @@
 -- anulan microlotes: gerencia o el administrador. Configuran: solo el administrador. Logística, comercial y tesorería
 -- no ven nada.
 -- Precios y liquidación llegan en la Parte C (solo se liquida un microlote liberado).
--- Reversión: supabase/revertir/20271007000100_acopio_calidad_microlote.sql (se detiene si hay análisis o microlotes).
+-- Reversión: supabase/revertir/20271202000100_acopio_calidad_microlote.sql (se detiene si hay análisis o microlotes).
 -- =============================================================================
 
 -- Quién decide sobre un microlote (gerencia o el administrador) y quién configura (el administrador).
@@ -1117,7 +1117,7 @@ revoke all on function public.anular_microlote_acopio(uuid, text) from public, a
 grant execute on function public.anular_microlote_acopio(uuid, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 7 · Anular una boleta: ahora se niega si tiene microlotes sin anular (copia de 20271006000100 con esa regla).
+-- 7 · Anular una boleta: ahora se niega si tiene microlotes sin anular (copia de 20271201000100 con esa regla).
 -- ---------------------------------------------------------------------------
 create or replace function public.anular_boleta_acopio(p_id uuid, p_motivo text)
 returns void language plpgsql security definer

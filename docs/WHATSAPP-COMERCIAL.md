@@ -450,3 +450,104 @@ Migración `20270620000100_whatsapp_avisos_confiables` (reversión en `supabase/
   con `whatsapp_analisis.precios`). Los audios guardan `transcripcion_costo_usd` (OpenAI, por minuto) y
   `wa_analisis_gasto_mes()` suma ambos, así que el límite del mes cuenta los dos.
 - La app WhatsApp Business del celular debe abrirse al menos cada **13 días**.
+
+## Atención comercial · PR 1 · Base de datos, funciones y avisos (encargo v3.1, 2026-12-12)
+
+Migración `20271006000100_whatsapp_atencion_comercial` (reversión en `supabase/revertir/`, pruebas `425a`, `425`–`428`).
+Reglamento: «Propuesta 3.0» e «Informe Comercial v3.1». No envía mensajes ni cambia la configuración real, salvo
+`whatsapp_escalar_min`, que pasa de 60 a 30 (aprobado por Ronald; la reversión lo devuelve).
+
+- **A0 · Minutos de atención:** `wa_sumar_minutos_laborales(desde, minutos)`. Lo que entra fuera de horario empieza a
+  contar al abrir el siguiente turno.
+- **A1 · El automático del celular no es respuesta:** clave `whatsapp_textos_automaticos` (comienzos de texto) y
+  `wa_es_auto_celular`. El mensaje se guarda, pero no cierra la espera ni crea `wa_tiempos`. Los automáticos del
+  panel (fuera de horario) tampoco cuentan (`wa_es_automatico`).
+- **A1 · Corrección única:** los `wa_tiempos` que terminaron en el automático pasan a `wa_aut_respaldo_tiempos`, y las
+  conversaciones cuyo último saliente de los últimos 7 días fue el automático vuelven a esperar desde el primer
+  mensaje del cliente posterior a la última respuesta humana (`wa_aut_respaldo_conversaciones`). Al aplicarla, la
+  migración imprime cuántas fueron.
+- **A1b · Atención útil:** un saludo o «un momento» registra la primera respuesta, pero la espera y el aviso siguen.
+  Interruptor `whatsapp_atencion_util`.
+- **A2 · Solicitudes** (`wa_solicitudes` e historial): una por consulta de precio, pedido o información, sin
+  duplicados. Las abre el análisis de la IA, una llamada o una persona («Nueva solicitud»). La de precio trae su
+  tarea «Enviar precio» y su plazo de 2 h de atención (`whatsapp_plazo_precio_min`). Solo «Pedir un dato» pausa el
+  plazo; se reanuda con el saldo cuando el cliente responde. La proforma enviada por WhatsApp la deja en «precio
+  enviado»; si el proveedor la rechaza después, se reabre y aparece la tarea «Reenviar la proforma». Ningún cierre
+  pasa sin motivo. Con una solicitud abierta no se archiva. Interruptor `whatsapp_solicitudes_activo`.
+- **A3 · Relevo único al minuto 20** (`whatsapp_relevo_min`, `whatsapp_relevo_a`): pasa a la primera de la lista que
+  esté activa, no ausente y con avisos en el celular; una sola vez por espera; el plazo conserva la hora inicial.
+  Sin nadie disponible, la escalada va a «Después pasa a» al minuto 20. La escalada normal es al minuto 30 y solo a
+  «Después pasa a».
+- **A4 · Avisos al celular** (`whatsapp_push_bandeja`): aviso, relevo y precio vencido suenan solo en el celular de
+  la destinataria (el precio vencido, también en el de «Después pasa a»).
+- **A5:** un número real que escribe a una conversación unida al cliente de prueba deja una alarma para
+  administración (lista `whatsapp_numeros_prueba`).
+- **A6 · Llamadas** (`llamada_registrar`, `llamada_devuelta`): la perdida crea «Devolver llamada»; la que pide precio
+  abre una solicitud.
+- **A7 · Rescate** (`wa_rescate_consultas`, `wa_rescate_registrar`): consultas antiguas sin respuesta humana; solo
+  lectura y registro del resultado.
+- **A8 · Tablero** (`wa_tablero_atencion`, `wa_tablero_casos`, `wa_embudo_comercial`): lo enviado desde el celular
+  figura como «Autor desconocido» y nunca suma a una persona.
+- **A9 · A10:** `wa_guardar_reglas_atencion` / `wa_reglas_atencion` (la firma de `wa_guardar_reglas` no cambia) y
+  `wa_mi_turno` (incluye las conversaciones «por revisar» sin solicitud).
+- **A11 · Control de apertura** (`whatsapp_apertura_control`, `whatsapp_apertura_antes_min`): una revisión por día
+  (titular, relevo disponible, avisos en el celular); si falta algo, alarma al celular de «Después pasa a». **Mientras
+  la lista de relevo esté vacía (así queda al aplicar), la alarma saldrá cada día.**
+- **A12 · Seguimiento al cotizar** (`cotizacion_seguimiento_dias`, 2): la cotización emitida sin fecha de seguimiento
+  recibe el inicio del 2.º día hábil y la tarea de siempre.
+- **A13 · Un solo aviso por nivel y destinatario** (`whatsapp_aviso_unico`, tabla `wa_avisos_enviados`).
+- **Orden de salida:** fusionar y aplicar la migración juntas → probar con un número interno → supervisar un turno →
+  dar por activo. Si algo falla en el piloto, se apaga la clave afectada.
+
+## Atención comercial · PR 2 · Pantallas (encargo v3.1, 2026-12-13)
+
+Sin migraciones: usa las funciones del PR 1 (20271006000100). Si esa migración no está aplicada, las partes nuevas no se muestran o avisan «Falta aplicar…»; la bandeja sigue igual.
+
+- **B1 · «Mi turno»** (`whatsapp/MiTurno.tsx`, `wa_mi_turno`): arriba de la bandeja, sin conversación abierta. Solicitudes abiertas por vencimiento (sin plazo al final), luego insistencias y antigüedad; «por revisar»; «Te llegó por relevo»; el plazo («Faltan 12 min», «Atrasada 1 h 05 min» en rojo, «Pausada»), y la próxima acción. Administración y gerencia ven el turno del equipo con filtro por persona y «Sin responsable» (`?turno=`). Tocar una fila abre la conversación (si nació de una llamada sin WhatsApp, abre Llamadas). Se oculta si `whatsapp_solicitudes_activo` está apagado.
+- **B2 · Panel «Solicitudes»** (`whatsapp/PanelSolicitudes.tsx`): encima de los mensajes en conversaciones de cliente o prospecto. Abiertas y cerradas, estado y plazos. Si otra persona la atiende: «La atiende X» y «Tomarla» (`wa_solicitud_pasar` con la versión). Botones: Precio enviado (elige la cotización del cliente), Cotizar (la acción de siempre), Pedir dato, Postergar (fecha y motivo), Perdida (motivo de la lista y texto), Pasar a suplente, Otro cierre (pedido o descartada) y Nueva solicitud.
+- **B3 · Autor de cada saliente** (`autorSaliente`): «Nombre (panel)», «desde el celular (autor desconocido)», «automático» o «automático del celular» (textos automáticos de Reglas).
+- **B4 · Registrar llamada** (`whatsapp/RegistrarLlamada.tsx`, `llamada_registrar`): en la conversación (columna Contacto), en la ficha del prospecto, en «Mi turno» y en Comercial → Llamadas. Atendida o perdida; «Pidió precio» abre la solicitud. Página **Comercial → Llamadas** con el filtro «Perdidas sin devolver» y el botón «Devuelta» (`llamada_devuelta`, cierra la tarea).
+- **B5 · Comercial → Atención** (`/comercial/atencion`): tarjetas por responsable y semana, metas en la pantalla (por defecto 80 % de respuestas en 15 min y 80 % de precios en 2 h; `?meta15=&meta2h=`), total del equipo (suma casos, no promedia), embudo por producto y país, y cada cifra abre su lista (`wa_tablero_casos`). Muestra la fecha de corte y el horario aplicado.
+- **B6 · Comercial → Rescate** (`/comercial/rescate`): filtros de fecha, producto y «sin resultado anotado»; abrir la conversación y registrar el resultado (`wa_rescate_registrar`). Sin botón de envío.
+- **B7 · Reglas de atención** (`reglas/TarjetaAtencion.tsx`, `wa_guardar_reglas_atencion`): plazo de precio, textos automáticos, avisos de la bandeja al celular, números de prueba, respuesta útil, minutos y personas de relevo (hasta 5, en orden), solicitudes, control de apertura y sus minutos, días de seguimiento y aviso único. Resultado del control de apertura de hoy («Turno completo» o la lista de faltas; si todavía no corrió, cómo está ahora) y celulares por persona, con aviso si la titular de turno no tiene avisos.
+- **B8 · Celular:** botones a todo el ancho y sin desplazamiento horizontal en «Mi turno», el panel de solicitudes y «Registrar llamada» (revisado a 390 px).
+- **Menú:** un solo enlace nuevo, «Atención» (Comercial); Llamadas y Rescate son pestañas suyas y también están en «Más» de la bandeja. Comercial pasa de 14 a 15 enlaces, así que en la computadora el grupo Finanzas empieza plegado.
+- Lógica pura en `src/lib/atencionComercial.ts`; pruebas en `pruebas/atencionComercial.test.ts` (orden y textos de «Mi turno», plazos y atrasos, tarjetas del tablero, llamadas, reglas y apertura).
+
+## Atención comercial · Antes del primer turno
+
+- **Lista de relevo:** mientras `whatsapp_relevo_a` esté vacía (así quedó al aplicar el PR 1), **toda espera sin
+  atención útil escala a «Después pasa a» (gerencia) al minuto 20**, porque no hay nadie a quien pasar el relevo.
+  Antes del primer turno supervisado hay que cargar la lista en Reglas de atención (hasta 5 personas, en orden) o
+  poner `whatsapp_relevo_min` en 0 (relevo apagado) hasta ese turno.
+- **Avisos del celular:** el control de apertura de cada día avisa a «Después pasa a» si la titular de turno no tiene
+  los avisos del celular activos (o si falta el relevo disponible). Reglas de atención muestra el resultado del día y
+  los celulares por persona: conviene que cada vendedora active los avisos antes de empezar.
+
+## Atención comercial · Correcciones C1–C10 (2026-12-13)
+
+Migración `20271011000100_atencion_correcciones` (reversión en `supabase/revertir/`, prueba `429`). Se pidió como
+20271202000100, pero ese número ya lo usa una rama abierta de acopio. No cambia la configuración real.
+
+- **C1 · Urgentes atascados:** `wa_urgentes_encolar` ya no elige un urgente que la bandeja ya avisó a esa persona en
+  ese nivel (con `whatsapp_aviso_unico`); así no tapa los demás urgentes del mismo celular.
+- **C2 · Escalada muda:** `alarmas_encolar_push` deja fuera `whatsapp_escalada` solo si `whatsapp_aviso_unico` **y**
+  `whatsapp_push_bandeja` están encendidos. Con la bandeja apagada, la escalada vuelve al aviso general (gerencia).
+- **C3 · Tipo de contacto:** `wa_analisis_guardar` decide si abre la solicitud con el tipo que ese mismo análisis
+  acaba de poner (proveedor, interno u otro → no abre).
+- **C4 · Envío fallido:** `wa_solicitud_envio_fallido` solo reabre solicitudes en «precio enviado» (perdida,
+  postergada o descartada quedan como están, con la nota en el historial). Al reabrir limpia el motivo de cierre,
+  calcula un plazo nuevo desde ese momento y resuelve la alerta de precio anterior; el índice `wa_alertas_precio`
+  ahora cuenta solo alertas sin resolver, para que la reabierta pueda tener una alerta nueva.
+- **C5 · Número real en el cliente de prueba (A5):** la alarma `whatsapp_numero_real_prueba` suena solo en el celular
+  de administración.
+- **C6 · Permiso:** `wa_solicitud_exigir` es interna (sin acceso para usuarios del panel).
+- **C7:** esta sección y la anterior.
+- **C8 · Embudo:** «Precio enviado» cuenta y lista con el mismo criterio: la solicitud llegó a esa etapa (tiene precio
+  enviado o cotización), aunque después pasó a pedido o perdida. `wa_tablero_casos` usa ese criterio y devuelve también
+  el país, y la lista que abre una cifra del embudo filtra por producto **y** país con la misma regla que la cifra
+  (vacío = «Sin producto» / «Sin país»). Prueba 429 y `pruebas/atencionComercial.test.ts`.
+- **C9 · Registrar llamada:** el mensaje dice lo que pasó en la base: «tarea creada», «se sumó a la consulta abierta»
+  o solo «registrada».
+- **C10 · Detalles:** «Perdidas» muestra su número en el tablero; `?r=` se valida antes de consultar; un mensaje
+  automático ya no dice «Automático» dos veces; con una conversación abierta no se consulta «Mi turno».

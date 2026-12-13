@@ -1,10 +1,10 @@
--- Reversión de 20271007000100_acopio_calidad_microlote.sql (Fase 1 · B · calidad, microlotes y aflatoxina del acopio).
+-- Reversión de 20271202000100_acopio_calidad_microlote.sql (Fase 1 · B · calidad, microlotes y aflatoxina del acopio).
 -- Se detiene sin cambiar nada si ya hay análisis de calidad o microlotes (se perderían datos de trazabilidad).
 -- Quita los análisis, los microlotes con sus resultados de laboratorio y su historia, los destinos con sus límites de
 -- aflatoxina (configuración que vuelve a cargar el administrador si se aplica otra vez: antes de borrarlos avisa cuántos
 -- son), la historia de los cambios de la configuración de la calidad y las dos opciones nuevas de la configuración.
--- anular_boleta_acopio vuelve a ser la de 20271006000100. Las boletas de la Parte A no se tocan.
--- Para revertir también la Parte A, primero esta y después supabase/revertir/20271006000100_acopio_productores_boleta.sql.
+-- anular_boleta_acopio vuelve a ser la de 20271201000100. Las boletas de la Parte A no se tocan.
+-- Para revertir también la Parte A, primero esta y después supabase/revertir/20271201000100_acopio_productores_boleta.sql.
 begin;
 
 -- Nadie registra un análisis ni arma un microlote mientras se cuenta y se borra.
@@ -63,7 +63,7 @@ alter table public.acopio_configuracion
   drop column if exists aflatoxina_obligatoria,
   drop column if exists calibres_tolerancia_pct;
 
--- anular_boleta_acopio como en 20271006000100_acopio_productores_boleta.sql
+-- anular_boleta_acopio como en 20271201000100_acopio_productores_boleta.sql
 create or replace function public.anular_boleta_acopio(p_id uuid, p_motivo text)
 returns void language plpgsql security definer
 set search_path = public as $$

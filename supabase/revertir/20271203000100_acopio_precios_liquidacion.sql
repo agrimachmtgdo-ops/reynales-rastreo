@@ -1,4 +1,4 @@
--- Reversión de 20271008000100_acopio_precios_liquidacion.sql (Fase 1 · C · precios de compra y liquidación a productores).
+-- Reversión de 20271203000100_acopio_precios_liquidacion.sql (Fase 1 · C · precios de compra y liquidación a productores).
 -- Se detiene sin cambiar nada si ya hay liquidaciones (aunque estén anuladas), precios de compra, precios pactados de
 -- boletas o historia de cambios de precios y reglas: son registros de dinero con su historia (quien de verdad quiera
 -- revertir los borra antes a mano, sabiendo lo que pierde).
@@ -6,8 +6,8 @@
 -- calibre y los descuentos por calidad (configuración que vuelve a cargar gerencia si se aplica otra vez: antes de
 -- borrarlos avisa qué se pierde), la historia de cambios (vacía), el disparador que avisa a las liquidaciones cuando
 -- cambia un microlote y las opciones nuevas de la configuración del acopio.
--- anular_microlote_acopio vuelve a ser la de 20271007000100. Las boletas, microlotes y análisis de las Partes A y B no
--- se tocan. Para revertir también la Parte B, primero esta y después supabase/revertir/20271007000100_acopio_calidad_microlote.sql.
+-- anular_microlote_acopio vuelve a ser la de 20271202000100. Las boletas, microlotes y análisis de las Partes A y B no
+-- se tocan. Para revertir también la Parte B, primero esta y después supabase/revertir/20271202000100_acopio_calidad_microlote.sql.
 begin;
 
 -- Nadie prepara una liquidación ni carga un precio mientras se cuenta y se borra.
@@ -95,7 +95,7 @@ alter table public.acopio_configuracion
   drop column if exists siguiente_liquidacion,
   drop column if exists tipo_cambio_max_dias;
 
--- anular_microlote_acopio como en 20271007000100_acopio_calidad_microlote.sql
+-- anular_microlote_acopio como en 20271202000100_acopio_calidad_microlote.sql
 create or replace function public.anular_microlote_acopio(p_id uuid, p_motivo text)
 returns void language plpgsql security definer
 set search_path = public as $$

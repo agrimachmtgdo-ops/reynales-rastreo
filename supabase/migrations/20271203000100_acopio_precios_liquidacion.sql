@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Fase 1 · Parte C · Acopio de maní en la Planta Monteagudo: precios de compra y liquidación a productores
 -- (plan aprobado por Ronald el 12-dic-2026; encargo «Fase 1 · acopio de maní en la Planta Monteagudo», PR 3).
--- Se apoya en las Partes A (20271006000100) y B (20271007000100) y, como ellas, va detrás del módulo «acopio»: con el
+-- Se apoya en las Partes A (20271201000100) y B (20271202000100) y, como ellas, va detrás del módulo «acopio»: con el
 -- módulo apagado (Yacuiba) las tablas no muestran filas y todas las funciones se niegan (exigir_acopio()).
 -- No trae ningún precio, umbral ni monto real: todo se carga en el panel (Acopio → Precios y reglas).
 --
@@ -67,7 +67,7 @@
 -- tesorería no ven precios ni liquidaciones.
 -- Pagos y cuentas por pagar llegan en la Parte D, que debe negarse a pagar una liquidación con avisos sin resolver y
 -- a anular una aprobada que ya tenga pagos.
--- Reversión: supabase/revertir/20271008000100_acopio_precios_liquidacion.sql (se detiene si hay liquidaciones, precios,
+-- Reversión: supabase/revertir/20271203000100_acopio_precios_liquidacion.sql (se detiene si hay liquidaciones, precios,
 -- precios pactados o historia de cambios de precios y reglas).
 -- =============================================================================
 
@@ -1537,7 +1537,7 @@ revoke all on function public.guardar_precio_pactado_acopio(uuid, jsonb) from pu
 grant execute on function public.guardar_precio_pactado_acopio(uuid, jsonb) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 7 · Un microlote en una liquidación sin anular no se anula (copia de 20271007000100 con esa regla).
+-- 7 · Un microlote en una liquidación sin anular no se anula (copia de 20271202000100 con esa regla).
 -- ---------------------------------------------------------------------------
 create or replace function public.anular_microlote_acopio(p_id uuid, p_motivo text)
 returns void language plpgsql security definer

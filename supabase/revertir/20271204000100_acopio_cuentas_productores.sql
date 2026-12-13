@@ -1,12 +1,12 @@
--- Reversión de 20271009000100_acopio_cuentas_productores.sql (Fase 1 · D · cuentas por pagar a productores, anticipos y
+-- Reversión de 20271204000100_acopio_cuentas_productores.sql (Fase 1 · D · cuentas por pagar a productores, anticipos y
 -- pagos). Se detiene sin cambiar nada si ya hay pagos o anticipos registrados (aunque estén anulados): son registros de
 -- dinero con su historia (quien de verdad quiera revertir los borra antes a mano, sabiendo lo que pierde).
 -- Quita las cuentas por pagar (se vuelven a crear solas desde las liquidaciones aprobadas si se aplica otra vez), la
 -- historia de las cuentas, el contador de comprobantes, el disparador que crea la cuenta al aprobar y las tres opciones
 -- nuevas de la configuración del acopio (antes avisa el plazo de pago y las reglas de los pagos que se pierden).
--- anular_liquidacion_acopio y acopio_alerta_liquidacion vuelven a ser las de 20271008000100.
+-- anular_liquidacion_acopio y acopio_alerta_liquidacion vuelven a ser las de 20271203000100.
 -- Las liquidaciones, boletas y microlotes de las Partes A, B y C no se tocan. Para revertir también la Parte C,
--- primero esta y después supabase/revertir/20271008000100_acopio_precios_liquidacion.sql.
+-- primero esta y después supabase/revertir/20271203000100_acopio_precios_liquidacion.sql.
 begin;
 
 -- Nadie registra un pago ni aprueba o anula una liquidación mientras se cuenta y se borra.
@@ -66,7 +66,7 @@ drop function if exists public.acopio_ve_pagos();
 alter table public.acopio_configuracion drop column if exists pago_plazo_dias, drop column if exists tc_manual_tolerancia_pct,
   drop column if exists pago_fecha_atras_dias;
 
--- acopio_alerta_liquidacion como en 20271008000100 (sin bloquear la liquidación: ya no hay pagos con los que cruzarse).
+-- acopio_alerta_liquidacion como en 20271203000100 (sin bloquear la liquidación: ya no hay pagos con los que cruzarse).
 create or replace function public.acopio_alerta_liquidacion()
 returns trigger language plpgsql security definer
 set search_path = public as $$
@@ -102,7 +102,7 @@ begin
 end $$;
 revoke all on function public.acopio_alerta_liquidacion() from public, anon, authenticated;
 
--- anular_liquidacion_acopio como en 20271008000100 (sin la negativa por pagos, que ya no existen).
+-- anular_liquidacion_acopio como en 20271203000100 (sin la negativa por pagos, que ya no existen).
 create or replace function public.anular_liquidacion_acopio(p_id uuid, p_motivo text)
 returns void language plpgsql security definer
 set search_path = public as $$

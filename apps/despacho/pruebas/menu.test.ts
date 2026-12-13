@@ -9,12 +9,12 @@ const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
 
 test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 32); // + Datos de la empresa (Fase 0 B), Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D)
+  assert.equal(hrefs('administrador').length, 33); // + Datos de la empresa (Fase 0 B), Atención comercial, Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D)
   assert.ok(hrefs('administrador').includes('/empresa'));
   assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
-  assert.equal(hrefs('gerencia').length, 29);
+  assert.equal(hrefs('gerencia').length, 30);
   assert.equal(hrefs('logistica').length, 12);
-  assert.equal(hrefs('comercial').length, 14);
+  assert.equal(hrefs('comercial').length, 15);
   assert.equal(hrefs('almacen').length, 8);
   assert.equal(hrefs('produccion').length, 13);
   assert.equal(hrefs('tesoreria').length, 6);
@@ -78,7 +78,8 @@ test('barra inferior según el perfil principal', () => {
 
 test('grupos plegados por defecto solo con menú largo', () => {
   assert.deepEqual(plegadosPorDefecto(gruposPara(de('administrador'))), ['Planta', 'Finanzas', 'Configuración']);
-  assert.deepEqual(plegadosPorDefecto(gruposPara(de('comercial'))), []);
+  // Con «Atención» comercial pasa de 14 a 15 enlaces: Finanzas empieza plegado en la computadora.
+  assert.deepEqual(plegadosPorDefecto(gruposPara(de('comercial'))), ['Finanzas']);
   assert.deepEqual(plegadosPorDefecto(gruposPara(de('produccion'))), []);
 });
 
@@ -98,7 +99,7 @@ test('buscador: sin acentos, por nombre, palabra o grupo', () => {
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 32);
+  assert.equal(b('').length, 33);
   assert.equal(b('empresa')[0], '/empresa');
   // Tesorería no encuentra lo que no ve.
   assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
@@ -202,4 +203,12 @@ test('pagos a productores (Fase 1 · D): quién ve, quién registra y solo con e
   const finanzas = gruposPara(permisosDe(['tesoreria'])).find((g) => g.titulo === 'Finanzas')!.enlaces.map((e) => e.href);
   assert.equal(finanzas.indexOf('/acopio/cuentas'), finanzas.indexOf('/cobranzas') + 1);
   assert.equal(activoDe('/acopio/cuentas/123', gruposPara(permisosDe(['gerencia'])).flatMap((g) => g.enlaces)), '/acopio/cuentas');
+});
+
+test('Atención comercial: un enlace; Llamadas y Rescate marcan «Atención»', () => {
+  const enlaces = gruposPara(de('comercial')).flatMap((g) => g.enlaces);
+  assert.ok(enlaces.some((e) => e.href === '/comercial/atencion'));
+  assert.equal(activoDe('/comercial/llamadas', enlaces), '/comercial/atencion');
+  assert.equal(activoDe('/comercial/rescate', enlaces), '/comercial/atencion');
+  assert.ok(!hrefs('logistica').includes('/comercial/atencion'));
 });

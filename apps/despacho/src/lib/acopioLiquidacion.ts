@@ -1,7 +1,7 @@
 /**
  * Fase 1 · C · Acopio de maní: precios de compra y liquidación a productores. Lógica pura, sin base de datos, para la
  * vista previa del panel. Es la misma cuenta que la base (acopio_linea_liquidacion, acopio_redondeo_linea,
- * acopio_equivalente en 20271008000100_acopio_precios_liquidacion.sql), que vuelve a calcular todo al preparar, al
+ * acopio_equivalente en 20271203000100_acopio_precios_liquidacion.sql), que vuelve a calcular todo al preparar, al
  * enviar a revisión y al aprobar, y es la que guarda los importes.
  * Todo se cuenta en enteros (kg en centésimas, precios en diezmilésimas, importes en millonésimas) y se redondea UNA vez
  * por línea a 2 decimales (desde ,005 hacia arriba); el total es la suma de las líneas redondeadas.
