@@ -84,6 +84,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271231000100_alarma_sunat_sin_semana.sql ]] && continue
   # Cobranzas K1: redefine funciones de R2 (que se aplican más abajo); va al final, con su prueba.
   [[ "$f" == *20280101000100_cobranzas_k1.sql ]] && continue
+  # ERP · E1 (una sola empresa: plantas, centros, conceptos, terceros, cuentas y cajas): amplía cuentas_bancarias de Cobranzas; al final, con su prueba.
+  [[ "$f" == *20280201000100_erp_e1_base.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2485,6 +2487,17 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20280101000100_cobranzas_k1.sql 2>/dev/null
 "${PSQL[@]}" -d "$DB" -f revertir/20280101000100_cobranzas_k1.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.armar_cuotas_con_saldo(uuid,uuid,jsonb)') is null and to_regprocedure('public.cxc_saldo_inicial_suelto(uuid)') is null and position('cxc_saldo_inicial_suelto' in pg_get_functiondef('public.cxc_cuadrar_pedido(uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión no restauró R2"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280101000100_cobranzas_k1.sql
+# ERP · E1 (una sola empresa): plantas, centros de costo, conceptos, terceros, cuentas y cajas, saldos de apertura.
+echo "→ ERP · E1 base de tesorería"
+"${PSQL[@]}" -d "$DB" -f migrations/20280201000100_erp_e1_base.sql
+"${PSQL[@]}" -d "$DB" -f tests/482_erp_e1_base.sql
+echo "→ ida y vuelta de la reversión de E1 (se detiene si hay datos cargados en E1)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.tesoreria_bitacora (entidad, entidad_id, accion) values ('cuenta', gen_random_uuid(), 'prueba')" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20280201000100_erp_e1_base.sql 2>/dev/null; then echo "FALLÓ: la reversión de E1 debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.tesoreria_bitacora" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280201000100_erp_e1_base.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.terceros') is null and to_regclass('public.unidades_negocio') is null and not exists (select 1 from public.configuracion where clave = 'tesoreria_fecha_corte') and not exists (select 1 from information_schema.columns where table_name in ('cuentas_bancarias', 'clientes') and column_name in ('tercero_id', 'clase')) and (select is_nullable from information_schema.columns where table_name = 'cuentas_bancarias' and column_name = 'ultimos4') = 'NO'" | grep -qx t || { echo "FALLÓ: la reversión de E1 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280201000100_erp_e1_base.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

@@ -18,7 +18,7 @@ export default async function PaginaRegistrarAbono({ searchParams }: { searchPar
   }
   const [{ data: cli }, { data: ctas, error }, { data: cq }, { data: tcData }] = await Promise.all([
     supabase.from('clientes').select('id, razon_social').order('razon_social'),
-    supabase.from('cuentas_bancarias').select('id, banco, moneda, ultimos4').eq('activa', true).order('banco'),
+    supabase.from('cuentas_bancarias').select('id, banco, moneda, ultimos4').eq('activa', true).eq('clase', 'banco').order('banco'),
     supabase.rpc('cuotas_cxc', { p_cliente: null, p_pedido: null }),
     supabase.rpc('estado_tipo_cambio'),
   ]);

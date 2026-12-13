@@ -64,10 +64,11 @@ const GRUPOS: Grupo[] = [
 export const PESTANAS_CATALOGO: Pestana[] = GRUPOS.flatMap((g) => g.pestanas);
 
 /** Tabla de cada pestaña para el conteo (solo registros activos donde existe la columna). */
-const TABLA: Partial<Record<PestanaCatalogo, { tabla: string; activos?: boolean }>> = {
+const TABLA: Partial<Record<PestanaCatalogo, { tabla: string; activos?: boolean; soloBancos?: boolean }>> = {
   clientes: { tabla: 'clientes' },
   productos: { tabla: 'productos', activos: true },
-  cuentas: { tabla: 'cuentas_bancarias' },
+  // ERP · E1: cuentas_bancarias también guarda las cajas (Tesorería); aquí se cuentan solo los bancos.
+  cuentas: { tabla: 'cuentas_bancarias', soloBancos: true },
   transportistas: { tabla: 'transportistas' },
   conductores: { tabla: 'conductores', activos: true },
   vehiculos: { tabla: 'vehiculos' },
@@ -97,6 +98,7 @@ export default async function CabeceraCatalogo({ activa, titulo, descripcion, ac
   const resultados = await Promise.all(ids.map((id) => {
     const t = TABLA[id]!;
     const q = supabase.from(t.tabla).select('id', { count: 'exact', head: true });
+    if (t.soloBancos) return q.eq('clase', 'banco');
     return t.activos ? q.eq('activo', true) : q;
   }));
   const conteo = new Map(ids.map((id, i) => [id, resultados[i]!.error ? null : resultados[i]!.count]));
