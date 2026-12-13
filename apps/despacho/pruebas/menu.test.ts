@@ -9,14 +9,14 @@ const de = (...perfiles: Perfil[]) => permisosDe(perfiles);
 const hrefs = (...perfiles: Perfil[]) => gruposPara(de(...perfiles)).flatMap((g) => g.enlaces.map((e) => e.href));
 
 test('cantidad de enlaces por perfil (tabla del plan)', () => {
-  assert.equal(hrefs('administrador').length, 33); // + Datos de la empresa (Fase 0 B), Atención comercial, Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D)
+  assert.equal(hrefs('administrador').length, 34); // + Datos de la empresa (Fase 0 B), Atención comercial, Acopio de maní (Fase 1 A) y Pagos a productores (Fase 1 D) y Tablero de producción (plan v2 P2)
   assert.ok(hrefs('administrador').includes('/empresa'));
   assert.ok(!hrefs('gerencia').includes('/empresa'), 'solo el administrador cambia los datos de la empresa');
-  assert.equal(hrefs('gerencia').length, 30);
+  assert.equal(hrefs('gerencia').length, 31);
   assert.equal(hrefs('logistica').length, 12);
   assert.equal(hrefs('comercial').length, 15);
   assert.equal(hrefs('almacen').length, 8);
-  assert.equal(hrefs('produccion').length, 13);
+  assert.equal(hrefs('produccion').length, 14);
   assert.equal(hrefs('tesoreria').length, 6);
 });
 
@@ -99,7 +99,7 @@ test('buscador: sin acentos, por nombre, palabra o grupo', () => {
   assert.ok(b('envios').includes('/programa'));
   assert.ok(b('finanzas').includes('/tipo-cambio'));
   assert.deepEqual(b('zzz'), []);
-  assert.equal(b('').length, 33);
+  assert.equal(b('').length, 34);
   assert.equal(b('empresa')[0], '/empresa');
   // Tesorería no encuentra lo que no ve.
   assert.deepEqual(buscarEnlaces(gruposPara(de('tesoreria')), 'usuarios'), []);
@@ -116,7 +116,7 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   // Todo prendido: igual que hoy.
   assert.deepEqual(sin(), hrefs('administrador'));
   const sinWa = sin('whatsapp', 'inteligencia_mercado');
-  assert.equal(sinWa.length, 30); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
+  assert.equal(sinWa.length, 31); // incluye «Datos de la empresa» (Fase 0 B), que no es de ningún módulo
   assert.ok(!sinWa.includes('/comercial/whatsapp') && !sinWa.includes('/comercial/compradores'));
   assert.ok(sinWa.includes('/pedidos') && sinWa.includes('/comercial/prospectos'));
   const sinPlanta = sin('planta');
