@@ -38,7 +38,7 @@ export default function CargaCamion({
   /** Abre el bloque (pantalla de almacén). */
   abierto?: boolean;
   /** B3: lotes con saldo para cargar desde el inventario. */
-  inventario?: { lotes: LoteDisponible[]; bloqueo: boolean; hoy: string };
+  inventario?: { lotes: LoteDisponible[]; bloqueo: boolean; hoy: string; delPedido?: string[] };
 }) {
   const comparacion = compararLotesBalanza(camion.kg_lotes, camion.toneladas_cargadas, tolerancia);
   const sinLotes = salioSinLotes(camion);
@@ -113,7 +113,7 @@ export default function CargaCamion({
       {puedeEditar && inventario && camion.etapa !== 'cancelado' && (
         <details className="agregar agregar-carga no-imprimir" open={lotes.length === 0 && camion.etapa === 'programado'}>
           <summary>Cargar lote del inventario</summary>
-          <CargarDesdeInventario lotes={inventario.lotes} bloqueo={inventario.bloqueo} hoy={inventario.hoy}
+          <CargarDesdeInventario lotes={inventario.lotes} delPedido={inventario.delPedido ?? []} bloqueo={inventario.bloqueo} hoy={inventario.hoy}
             cargar={cargarLoteInventario.bind(null, camion.id, misionId)} />
         </details>
       )}
