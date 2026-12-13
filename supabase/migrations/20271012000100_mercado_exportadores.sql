@@ -40,7 +40,7 @@ create table public.mercado_marcas (
   actualizado_por uuid references public.usuarios (id) on delete set null
 );
 comment on table public.mercado_marcas is
-  'Equivalencias de marcas de la SUNAT: a qué exportador boliviano pertenece cada forma de escribir una marca. Responsable: Ronald Reynales (gerencia).';
+  'Equivalencias de marcas de la SUNAT: a qué exportador boliviano pertenece cada forma de escribir una marca. La mantiene gerencia.';
 
 alter table public.mercado_marcas enable row level security;
 create policy mercado_marcas_leer on public.mercado_marcas for select to authenticated using (public.puede_ver_mercado());
@@ -61,7 +61,6 @@ insert into public.mercado_marcas (marca_norm, marca, exportador, tipo, confirma
   ('RTRADING',               'R TRADING',                 'R Trading',             'exportador', true,
      'Exportador que importa en el Perú con su propia empresa (R. Trading S.A.). Incluye R TRADING, R.TRADING y RTRADING.'),
   ('INCERSRL',               'INCER SRL',                 'Incer',                 'exportador', true,  null),
-  ('REYNALES',               'REYNALES',                  'Reynales',              'propia',     true,  null),
   ('AGROINDUSTRIASVARGASGG', 'AGROINDUSTRIAS VARGAS G.G', 'Agroindustrias Vargas', 'exportador', true,  null),
   ('CAINSASRL',              'CAINSA SRL',                'Cainsa',                'exportador', true,  'Incluye CAINSA SRL y «CAINSA  SRL».'),
   ('CAINSA',                 'CAINSA',                    'Cainsa',                'exportador', true,  null),
@@ -86,6 +85,12 @@ insert into public.mercado_marcas (marca_norm, marca, exportador, tipo, confirma
   ('COCINERO',               'COCINERO',                  'Cocinero',              'por_confirmar', false, 'Probable marca de producto (aceite refinado), no exportador.'),
   ('GOAGRO',                 'GO AGRO',                   'Go Agro',               'por_confirmar', false, null)
 on conflict (marca_norm) do nothing;
+-- Nuestra marca sale de la configuración (mercado_marcas_propias), sin escribir el nombre de la empresa aquí.
+insert into public.mercado_marcas (marca_norm, marca, exportador, tipo, confirmada)
+select public.mercado_marca_norm(x), btrim(x), initcap(lower(btrim(x))), 'propia', true
+  from jsonb_array_elements_text(coalesce((select valor from public.configuracion where clave = 'mercado_marcas_propias'), '[]'::jsonb)) x
+ where public.mercado_marca_norm(x) is not null
+on conflict (marca_norm) do update set tipo = 'propia', confirmada = true;
 
 -- ---------------------------------------------------------------------------
 -- 2. Exportador de una marca.
