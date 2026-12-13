@@ -47,16 +47,65 @@ export interface ResumenLinea {
   por_atender: Atender[];
 }
 
-/** Metas del plan v2 (aprobado 13-dic-2026). En P4 se guardan en Configuración. */
-export const METAS = {
+/** Metas y umbrales de los semáforos de una línea. */
+export interface Metas {
+  disponibilidad: { bien: number; bajo: number };
+  calidad: { bien: number; bajo: number };
+  /** Envasado frente a lo posible en las horas de turno (capacidad × horas). */
+  capacidad: { bien: number; bajo: number; revisar: number };
+  /** Velocidad meta de una línea pesada (lo real ÷ la capacidad); null = calibrando (mejor semana de 4). */
+  velocidad: number | null;
+  /** Desvío del factor en uso frente al último real del corte, en %. */
+  factorDesvio: { atencion: number; bajo: number };
+  siloDias: { atencion: number; bajo: number };
+}
+
+/** Metas del plan v2 (aprobado 13-dic-2026): las de cada línea hasta que gerencia las cambie (P4). */
+export const METAS: Metas = {
   disponibilidad: { bien: 85, bajo: 70 },
   calidad: { bien: 97, bajo: 95 },
-  /** Envasado frente a lo posible en las horas de turno (capacidad × horas). */
   capacidad: { bien: 90, bajo: 75, revisar: 105 },
-  /** Desvío del factor en uso frente al último real del corte, en %. */
+  velocidad: null,
   factorDesvio: { atencion: 5, bajo: 10 },
   siloDias: { atencion: 7, bajo: 15 },
-} as const;
+};
+
+/** Claves con que se guardan las metas en la base (metas_produccion.valores). */
+export type ValoresMetas = {
+  disponibilidad_bien: number; disponibilidad_bajo: number; calidad_bien: number; calidad_bajo: number;
+  capacidad_bien: number; capacidad_bajo: number; capacidad_revisar: number; velocidad_meta: number | null;
+  factor_atencion: number; factor_bajo: number; silo_atencion: number; silo_bajo: number;
+};
+
+/** De lo guardado a metas; lo que falta o no es número queda con la meta del plan. */
+export function leerMetas(v: Partial<Record<keyof ValoresMetas, unknown>> | null | undefined): Metas {
+  const x = (k: keyof ValoresMetas, d: number) => (num(v?.[k]) ?? d);
+  return {
+    disponibilidad: { bien: x('disponibilidad_bien', METAS.disponibilidad.bien), bajo: x('disponibilidad_bajo', METAS.disponibilidad.bajo) },
+    calidad: { bien: x('calidad_bien', METAS.calidad.bien), bajo: x('calidad_bajo', METAS.calidad.bajo) },
+    capacidad: { bien: x('capacidad_bien', METAS.capacidad.bien), bajo: x('capacidad_bajo', METAS.capacidad.bajo), revisar: x('capacidad_revisar', METAS.capacidad.revisar) },
+    velocidad: num(v?.velocidad_meta),
+    factorDesvio: { atencion: x('factor_atencion', METAS.factorDesvio.atencion), bajo: x('factor_bajo', METAS.factorDesvio.bajo) },
+    siloDias: { atencion: x('silo_atencion', METAS.siloDias.atencion), bajo: x('silo_bajo', METAS.siloDias.bajo) },
+  };
+}
+
+/** De metas a lo que se guarda. */
+export function valoresDe(m: Metas): ValoresMetas {
+  return {
+    disponibilidad_bien: m.disponibilidad.bien, disponibilidad_bajo: m.disponibilidad.bajo,
+    calidad_bien: m.calidad.bien, calidad_bajo: m.calidad.bajo,
+    capacidad_bien: m.capacidad.bien, capacidad_bajo: m.capacidad.bajo, capacidad_revisar: m.capacidad.revisar,
+    velocidad_meta: m.velocidad,
+    factor_atencion: m.factorDesvio.atencion, factor_bajo: m.factorDesvio.bajo,
+    silo_atencion: m.siloDias.atencion, silo_bajo: m.siloDias.bajo,
+  };
+}
+
+/** Metas de cada línea por su id (las que no tienen metas guardadas usan las del plan). */
+export type MetasPorLinea = Record<string, Metas>;
+export const metasDe = (porLinea: MetasPorLinea | null | undefined, lineaId: string | null | undefined): Metas =>
+  (lineaId && porLinea?.[lineaId]) || METAS;
 
 const DIA = 86_400_000;
 const sumar = (f: string, d: number) => new Date(Date.parse(`${f}T00:00:00Z`) + d * DIA).toISOString().slice(0, 10);
@@ -86,29 +135,29 @@ function tonoMayor(v: number | null, m: { bien: number; bajo: number }): Tono {
   return v >= m.bien ? 'bien' : v < m.bajo ? 'bajo' : 'atencion';
 }
 
-export const tonoDisponibilidad = (pct: unknown) => tonoMayor(num(pct), METAS.disponibilidad);
-export const tonoCalidad = (pct: unknown) => tonoMayor(num(pct), METAS.calidad);
+export const tonoDisponibilidad = (pct: unknown, m: Metas = METAS) => tonoMayor(num(pct), m.disponibilidad);
+export const tonoCalidad = (pct: unknown, m: Metas = METAS) => tonoMayor(num(pct), m.calidad);
 
 /** Antigüedad de lo que está en un silo (días desde el lote más antiguo). */
-export function tonoSilo(s: Pick<SiloResumen, 'kg' | 'dias' | 'capacidad_kg'>): Tono {
+export function tonoSilo(s: Pick<SiloResumen, 'kg' | 'dias' | 'capacidad_kg'>, m: Metas = METAS): Tono {
   if (!(Number(s.kg) > 0)) return 'neutro';
   if (num(s.capacidad_kg) && Number(s.kg) > Number(s.capacidad_kg)) return 'bajo';
   const d = num(s.dias) ?? 0;
-  return d >= METAS.siloDias.bajo ? 'bajo' : d >= METAS.siloDias.atencion ? 'atencion' : 'bien';
+  return d >= m.siloDias.bajo ? 'bajo' : d >= m.siloDias.atencion ? 'atencion' : 'bien';
 }
 
 /**
  * Indicador principal: lo producido frente a lo posible en las horas de turno (capacidad × horas).
  * Pasar la capacidad no es «bien»: indica que el kg/h de la línea está mal cargado.
  */
-export function avanceCapacidad(r: Pick<ResumenLinea, 'produccion_kg' | 'capacidad_kg_h' | 'horas'>): { posibleKg: number | null; pct: number | null; tono: Tono; revisar: boolean } {
+export function avanceCapacidad(r: Pick<ResumenLinea, 'produccion_kg' | 'capacidad_kg_h' | 'horas'>, m: Metas = METAS): { posibleKg: number | null; pct: number | null; tono: Tono; revisar: boolean } {
   const cap = num(r.capacidad_kg_h);
   const h = num(r.horas?.horario_h);
   if (!cap || !h) return { posibleKg: null, pct: null, tono: 'neutro', revisar: false };
   const posibleKg = cap * h;
   const pct = Math.round((Number(r.produccion_kg) / posibleKg) * 1000) / 10;
-  if (pct > METAS.capacidad.revisar) return { posibleKg, pct, tono: 'atencion', revisar: true };
-  return { posibleKg, pct, tono: tonoMayor(pct, METAS.capacidad), revisar: false };
+  if (pct > m.capacidad.revisar) return { posibleKg, pct, tono: 'atencion', revisar: true };
+  return { posibleKg, pct, tono: tonoMayor(pct, m.capacidad), revisar: false };
 }
 
 /** Velocidad real (factor) de una línea pesada: lo envasado ÷ (capacidad × horas de marcha). */
@@ -125,11 +174,11 @@ export function ultimoFactorReal(cortes: CorteResumen[] | null | undefined): { f
 }
 
 /** Desvío del factor en uso frente al real, en % del real. */
-export function desvioFactor(enUso: unknown, real: unknown): { pct: number | null; tono: Tono } {
+export function desvioFactor(enUso: unknown, real: unknown, m: Metas = METAS): { pct: number | null; tono: Tono } {
   const u = num(enUso); const r = num(real);
   if (u === null || r === null || r === 0) return { pct: null, tono: 'neutro' };
   const pct = Math.round(Math.abs(u - r) / r * 1000) / 10;
-  return { pct, tono: pct > METAS.factorDesvio.bajo ? 'bajo' : pct > METAS.factorDesvio.atencion ? 'atencion' : 'bien' };
+  return { pct, tono: pct > m.factorDesvio.bajo ? 'bajo' : pct > m.factorDesvio.atencion ? 'atencion' : 'bien' };
 }
 
 export interface Aviso { tono: Tono; texto: string; href: string }
@@ -137,10 +186,11 @@ export interface Aviso { tono: Tono; texto: string; href: string }
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /** «Por atender»: lo que devuelve la base más lo que se deduce del resumen (factor, silos, capacidad). */
-export function avisosPorAtender(lineas: ResumenLinea[]): Aviso[] {
+export function avisosPorAtender(lineas: ResumenLinea[], porLinea?: MetasPorLinea | null): Aviso[] {
   const avisos: Aviso[] = [];
   for (const r of lineas) {
     const nombre = r.linea;
+    const m = metasDe(porLinea, r.linea_id);
     for (const a of r.por_atender ?? []) {
       const n = Number(a.cantidad ?? 0);
       if (a.tipo === 'sin_cerrar') avisos.push({ tono: 'bajo', texto: `${nombre}: ${plural(n, 'turno abierto', 'turnos abiertos')} hace más de 24 h`, href: '/produccion/turnos?estado=vencido' });
@@ -148,21 +198,23 @@ export function avisosPorAtender(lineas: ResumenLinea[]): Aviso[] {
       else if (a.tipo === 'cierre_dia') avisos.push({ tono: 'atencion', texto: `${nombre}: ${plural(n, 'día', 'días')} sin cierre del día`, href: '/produccion/turnos/cierre' });
       else if (a.tipo === 'corte_pendiente') avisos.push({ tono: (a.dias ?? 0) > 2 ? 'bajo' : 'atencion', texto: `${nombre}: corte quincenal pendiente (hasta el ${a.hasta?.slice(8, 10)}/${a.hasta?.slice(5, 7)})`, href: '/produccion/balance/corte' });
       else if (a.tipo === 'corte_por_aprobar') avisos.push({ tono: 'atencion', texto: `${nombre}: corte quincenal por aprobar`, href: '/produccion/balance/corte' });
-      else if (a.tipo === 'silo_antiguo') avisos.push({ tono: (a.dias ?? 0) >= METAS.siloDias.bajo ? 'bajo' : 'atencion', texto: `Silo ${a.silo}: harina de hace ${plural(Number(a.dias ?? 0), 'día', 'días')}`, href: '/produccion/silos' });
+      else if (a.tipo === 'silo_antiguo') avisos.push({ tono: (a.dias ?? 0) >= m.siloDias.bajo ? 'bajo' : 'atencion', texto: `Silo ${a.silo}: harina de hace ${plural(Number(a.dias ?? 0), 'día', 'días')}`, href: '/produccion/silos' });
     }
     if (r.estimado && r.harina) {
       const real = ultimoFactorReal(r.harina.cortes);
-      const d = desvioFactor(r.harina.factor_en_uso, real?.factor);
+      const d = desvioFactor(r.harina.factor_en_uso, real?.factor, m);
       if (real && (d.tono === 'bajo' || d.tono === 'atencion')) {
         avisos.push({ tono: d.tono, texto: `Factor de ${nombre.toLowerCase()} desactualizado: en uso ${dec(r.harina.factor_en_uso)} · último real ≈ ${dec(real.factor)}`, href: '/catalogos?pestana=lineas' });
       }
-      for (const s of r.harina.silos ?? []) {
-        if (num(s.capacidad_kg) && Number(s.kg) > Number(s.capacidad_kg)) {
-          avisos.push({ tono: 'bajo', texto: `Silo ${s.codigo}: estimado ${kg(s.kg)} pasa su capacidad de ${kg(s.capacidad_kg)}`, href: '/produccion/silos' });
-        }
+      // P4 · cascada: un silo lleno pasa solo al siguiente; se avisa cuando ya no queda ninguno con lugar.
+      const silos = r.harina.silos ?? [];
+      if (silos.length && silos.every((s) => num(s.capacidad_kg) && Number(s.kg) >= Number(s.capacidad_kg))) {
+        const total = silos.reduce((a, s) => a + Number(s.kg), 0);
+        const cap = silos.reduce((a, s) => a + Number(s.capacidad_kg), 0);
+        avisos.push({ tono: 'bajo', texto: `${nombre}: ${silos.length === 1 ? 'el silo está lleno' : `los ${silos.length} silos están llenos`} (estimado ${kg(total)} de ${kg(cap)}); envase desde silo`, href: '/planta/envasar-silo' });
       }
     } else {
-      const a = avanceCapacidad(r);
+      const a = avanceCapacidad(r, m);
       if (a.revisar) avisos.push({ tono: 'atencion', texto: `${nombre}: produjo ${a.pct?.toLocaleString('es-BO')} % de su capacidad; revise los kg/h de la línea`, href: '/catalogos?pestana=lineas' });
     }
   }

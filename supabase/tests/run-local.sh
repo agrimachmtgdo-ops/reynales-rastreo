@@ -78,6 +78,8 @@ for f in migrations/*.sql; do
   # Producción v2 · P1: resumen por período (solo lectura), al final con sus pruebas de cuadre.
   [[ "$f" == *20271227000100_resumen_produccion.sql ]] && continue
   [[ "$f" == *20271228000100_reportes_paradas.sql ]] && continue
+  # Producción v2 · P4: silos de harina en cascada, metas, conciliación y factor del corte desde 0,30. Al final.
+  [[ "$f" == *20271229000100_produccion_p4.sql ]] && continue
   # Centro de alarmas: «Importaciones de SUNAT sin semana nueva» (copia la fuente de 20271006000100): al final, con su prueba.
   [[ "$f" == *20271231000100_alarma_sunat_sin_semana.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
@@ -2458,6 +2460,13 @@ echo "→ Producción: reportes por turno y paradas con categoría"
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turnos_produccion(date,date,uuid)') is null and to_regprocedure('public.paradas_produccion(date,date,uuid)') is null and to_regprocedure('public.exigir_equipo_falla()') is null and not exists (select 1 from information_schema.columns where table_schema='public' and table_name='motivos_planta' and column_name in ('categoria','parada_tipo'))" | grep -qx t || { echo "FALLÓ: la reversión de reportes y paradas no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271228000100_reportes_paradas.sql
 "${PSQL[@]}" -d "$DB" -f tests/468_reportes_paradas.sql
+# Producción v2 · P4: llenado en cascada de los silos de harina, metas por línea, conciliación y factor del corte.
+echo "→ Producción: silos en cascada, metas y conciliación"
+"${PSQL[@]}" -d "$DB" -f migrations/20271229000100_produccion_p4.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20271229000100_produccion_p4.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.metas_produccion()') is null and to_regclass('public.conciliacion_turnos') is null and to_regprocedure('public.silo_siguiente_llenado(uuid,uuid)') is null and position('cascada' in pg_get_functiondef('public.asentar_estimado_turno(uuid,boolean)'::regprocedure)) = 0 and position('envasados_silo' in pg_get_functiondef('public.calcular_corte_quincena(uuid,date,timestamptz)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de P4 de Producción no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271229000100_produccion_p4.sql
+"${PSQL[@]}" -d "$DB" -f tests/469_produccion_p4.sql
 # Centro de alarmas: «Importaciones de SUNAT sin semana nueva» (mercado_lecturas sin semana nueva o con error).
 echo "→ Centro de alarmas: importaciones de SUNAT sin semana nueva"
 "${PSQL[@]}" -d "$DB" -f migrations/20271231000100_alarma_sunat_sin_semana.sql

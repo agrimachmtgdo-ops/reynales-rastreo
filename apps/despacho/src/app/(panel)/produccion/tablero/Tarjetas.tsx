@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {
   TONO, avanceCapacidad, dec, desvioFactor, factorVelocidad, horasTexto, kg, minutosTexto,
-  pctTexto, tonoCalidad, tonoDisponibilidad, tonoSilo, ultimoFactorReal, type Aviso, type FilaDia, type ResumenLinea, type Tono,
+  METAS, pctTexto, tonoCalidad, tonoDisponibilidad, tonoSilo, ultimoFactorReal, type Aviso, type FilaDia, type Metas, type ResumenLinea, type Tono,
 } from '@/lib/resumenProduccion';
 
 /** Piezas del Tablero de producción (sin base de datos, para poder verlas con datos de ejemplo). */
@@ -32,8 +32,8 @@ function productosTexto(r: ResumenLinea): string {
   return [...suma.entries()].sort((a, b) => b[1] - a[1]).map(([n, k]) => `${n.replace(/^Soya en grano /, '')} ${kg(k)}`).join(' · ');
 }
 
-export function TarjetaPesada({ r }: { r: ResumenLinea }) {
-  const av = avanceCapacidad(r);
+export function TarjetaPesada({ r, m = METAS }: { r: ResumenLinea; m?: Metas }) {
+  const av = avanceCapacidad(r, m);
   const factor = factorVelocidad(r);
   const kgH = r.horas.marcha_h > 0 ? r.produccion_kg / r.horas.marcha_h : null;
   const disp = r.horas.disponibilidad_pct ?? r.oee?.disponibilidad_pct ?? null;
@@ -60,13 +60,13 @@ export function TarjetaPesada({ r }: { r: ResumenLinea }) {
       </div>
       <div className="tb-apoyos">
         <Apoyo titulo="Disponibilidad" nota={`${horasTexto(r.horas.marcha_h)} de ${horasTexto(r.horas.horario_h)} · paradas ${minutosTexto(r.horas.parada_min)}`}>
-          <ValorTono tono={tonoDisponibilidad(disp)} valor={pctTexto(disp)} />
+          <ValorTono tono={tonoDisponibilidad(disp, m)} valor={pctTexto(disp)} />
         </Apoyo>
         <Apoyo titulo="Velocidad (factor)" nota={kgH !== null ? `${Math.round(kgH).toLocaleString('es-BO')} kg/h de ${Number(r.capacidad_kg_h ?? 0).toLocaleString('es-BO')} · meta en calibración` : 'Sin horas de marcha'}>
           <ValorTono tono={factor !== null && factor > 1.05 ? 'atencion' : 'neutro'} valor={dec(factor)} />
         </Apoyo>
         <Apoyo titulo="Calidad" nota={descartePct !== null ? `Descarte ${pctTexto(Math.round(descartePct * 10) / 10)} de la salida` : 'Sin salida registrada'}>
-          <ValorTono tono={tonoCalidad(calidad)} valor={pctTexto(calidad)} />
+          <ValorTono tono={tonoCalidad(calidad, m)} valor={pctTexto(calidad)} />
         </Apoyo>
         <Apoyo titulo="Rendimiento de soya" nota={r.dias_con_rendimiento > 0 ? `HIS-EXT ${pctTexto(hisPct === null ? null : Math.round(hisPct * 10) / 10)} · ${r.dias_con_rendimiento} días con cierre` : 'Sin cierre del día en el período'}>
           <ValorTono tono="neutro" valor={pctTexto(r.rendimiento_pct)} />
@@ -80,15 +80,15 @@ export function TarjetaPesada({ r }: { r: ResumenLinea }) {
   );
 }
 
-export function TarjetaHarina({ r, hoy }: { r: ResumenLinea; hoy: boolean }) {
+export function TarjetaHarina({ r, hoy, m = METAS }: { r: ResumenLinea; hoy: boolean; m?: Metas }) {
   const h = r.harina!;
   const real = ultimoFactorReal(h.cortes);
-  const desvio = desvioFactor(h.factor_en_uso, real?.factor);
+  const desvio = desvioFactor(h.factor_en_uso, real?.factor, m);
   const unidades = r.envasado_unidades + h.envasado_silo_unidades;
   const silosConKg = (h.silos ?? []).filter((s) => Number(s.kg) > 0);
   const existencia = silosConKg.reduce((s, x) => s + Number(x.kg), 0);
-  const peorSilo = silosConKg.map((s) => tonoSilo(s)).sort((a, b) => ['bajo', 'atencion', 'bien', 'neutro'].indexOf(a) - ['bajo', 'atencion', 'bien', 'neutro'].indexOf(b))[0] ?? 'neutro';
-  const sobreCapacidad = silosConKg.some((s) => Number(s.capacidad_kg) > 0 && Number(s.kg) > Number(s.capacidad_kg));
+  const peorSilo = silosConKg.map((s) => tonoSilo(s, m)).sort((a, b) => ['bajo', 'atencion', 'bien', 'neutro'].indexOf(a) - ['bajo', 'atencion', 'bien', 'neutro'].indexOf(b))[0] ?? 'neutro';
+  const sobreCapacidad = (h.silos ?? []).length > 0 && (h.silos ?? []).every((s) => Number(s.capacidad_kg) > 0 && Number(s.kg) >= Number(s.capacidad_kg));
   const antiguo = silosConKg.reduce((m, s) => Math.max(m, Number(s.dias ?? 0)), 0);
   const avance = r.llenado_kg > 0 ? Math.min(100, (h.envasado_real_kg / r.llenado_kg) * 100) : 0;
   const equipos = r.horas.equipos ?? [];
@@ -120,7 +120,7 @@ export function TarjetaHarina({ r, hoy }: { r: ResumenLinea; hoy: boolean }) {
       )}
       <div className="tb-apoyos">
         <Apoyo titulo="Disponibilidad" nota={equipos.length ? `${equipos.map((e) => `${e.nombre.replace(/\s*-\s*/, '-')} ${horasTexto(e.marcha_h)}`).join(' · ')}${conHorometro ? '' : ' · por horario del turno'}` : 'Sin equipos cargados'}>
-          <ValorTono tono={conHorometro ? tonoDisponibilidad(r.horas.disponibilidad_pct) : 'neutro'} valor={conHorometro ? pctTexto(r.horas.disponibilidad_pct) : 'Sin horómetro'} />
+          <ValorTono tono={conHorometro ? tonoDisponibilidad(r.horas.disponibilidad_pct, m) : 'neutro'} valor={conHorometro ? pctTexto(r.horas.disponibilidad_pct) : 'Sin horómetro'} />
         </Apoyo>
         <Apoyo titulo="Factor en uso" nota={real ? `Último real ≈ ${dec(real.factor)} (corte al ${real.hasta.slice(8, 10)}/${real.hasta.slice(5, 7)}) · desvío ${pctTexto(desvio.pct)}` : 'Sin corte quincenal todavía'}>
           <ValorTono tono={desvio.tono === 'bajo' ? 'bajo' : desvio.tono} valor={dec(h.factor_en_uso)} />
@@ -128,7 +128,7 @@ export function TarjetaHarina({ r, hoy }: { r: ResumenLinea; hoy: boolean }) {
         <Apoyo titulo="Envasado real" nota={`${kg(h.envasado_real_kg)}${h.envasado_silo_kg > 0 ? ` · ${kg(h.envasado_silo_kg)} desde silo` : ''}`}>
           <strong>{unidades.toLocaleString('es-BO')} bolsas</strong>
         </Apoyo>
-        <Apoyo titulo="Existencia en silos" nota={silosConKg.length ? `${silosConKg.map((s) => s.codigo).join(', ')}${sobreCapacidad ? ' · pasa la capacidad del silo' : ''} · lote más antiguo ${antiguo} ${antiguo === 1 ? 'día' : 'días'}` : 'Silos vacíos'}>
+        <Apoyo titulo="Existencia en silos" nota={silosConKg.length ? `${silosConKg.map((s) => s.codigo).join(', ')}${sobreCapacidad ? ' · todos llenos' : ''} · lote más antiguo ${antiguo} ${antiguo === 1 ? 'día' : 'días'}` : 'Silos vacíos'}>
           <ValorTono tono={peorSilo === 'bien' ? 'neutro' : peorSilo} palabra="" valor={`Est. ${kg(existencia)}`} />
         </Apoyo>
       </div>

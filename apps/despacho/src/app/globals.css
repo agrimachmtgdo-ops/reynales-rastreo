@@ -10355,3 +10355,73 @@ a.tb-dia:hover { background: #f8faf8; }
   .rpp-no-imprimir { display: none !important; }
   .rpp-indicadores { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
+
+/* Producción v2 · P4 — Silos y factor (sf-), Conciliación (cz-) y Metas por línea (pm-). Diseños Subframe del 13-dic-2026. */
+.sf-arriba { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.sf-tarjeta, .sf-factor { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; }
+.sf-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.sf-cab h2, .sf-factor h2 { margin: 0; font-size: 18px; }
+.sf-factor h2 { display: flex; align-items: center; gap: 10px; }
+.sf-cab small { font-size: 12.5px; color: var(--gris); }
+.sf-cascada { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 8px; background: #f6f6f4; font-size: 14px; color: #4b4f4b; }
+.sf-cascada strong { color: #2b2b2b; white-space: nowrap; }
+.sf-silos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sf-silos li { display: grid; grid-template-columns: 60px 1fr 170px 110px; align-items: center; gap: 12px; font-size: 14px; }
+.sf-silos .tb-barra > div.rojo { background: #b42318; }
+.sf-kg { text-align: right; font-variant-numeric: tabular-nums; }
+.sf-silos small { text-align: right; font-size: 12.5px; }
+.sf-gris { color: var(--gris); }
+.sf-nota { margin: 0; font-size: 12.5px; color: var(--gris); }
+.sf-factor-cifras { display: flex; gap: 22px; align-items: flex-end; }
+.sf-factor-cifras div { display: flex; flex-direction: column; gap: 2px; }
+.sf-factor-cifras small { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--gris); }
+.sf-factor-cifras div:first-child strong { font-size: 26px; }
+.sf-factor-cifras strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.sf-propuesta { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 8px; background: #fffbef; border: 1px solid #f1dc95; }
+.sf-propuesta > strong { color: #8a5a00; font-size: 14px; }
+.sf-propuesta p { margin: 0; font-size: 14px; line-height: 1.45; }
+.sf-propuesta .boton { align-self: flex-start; }
+.sf-pie { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 20px; background: #fafafa; border-top: 1px solid var(--borde); font-size: 12.5px; color: var(--gris); }
+.sf-pie strong { color: #2b2b2b; font-size: 14px; white-space: nowrap; }
+.cz-banner { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; padding: 12px 18px; border-radius: 10px; background: #fffbef; border: 1px solid #f1dc95; font-size: 14px; color: #4b4f4b; }
+.cz-banner strong { color: #8a5a00; }
+.cz-banner.bien { background: #eef8f1; border-color: #bfe3cb; }
+.cz-banner.bien strong { color: #00632a; }
+.cz-que { max-width: 300px; }
+.cz-res { font-weight: 700; font-size: 12.5px; }
+.cz-motivo { min-width: 320px; }
+.cz-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
+.cz-form select, .cz-form input { width: auto; height: 32px; font-size: 13px; padding: 4px 8px; }
+.cz-form select { min-width: 210px; }
+.cz-form input { flex: 1 1 140px; min-width: 120px; }
+.pm-form { display: flex; flex-direction: column; gap: 18px; }
+.pm-tabla td { vertical-align: middle; padding-top: 10px; padding-bottom: 10px; }
+.pm-ind { font-weight: 700; white-space: nowrap; }
+.pm-lee { font-size: 12.5px; color: var(--gris); max-width: 260px; }
+.pm-par { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pm-etq { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.pm-etq.verde { color: #00632a; } .pm-etq.rojo { color: #b42318; } .pm-etq.oro { color: #8a5a00; }
+.pm-campo { display: inline-flex; align-items: center; gap: 4px; }
+.pm-campo input { width: 64px; height: 32px; padding: 4px 8px; font-size: 14px; text-align: right; }
+.pm-campo.ancho input { width: 92px; }
+.pm-campo.alerta input { background: #fffbef; border-color: #ecd37a; }
+.pm-campo small { font-size: 12.5px; color: var(--gris); }
+.pm-valor { font-variant-numeric: tabular-nums; font-weight: 600; }
+.pm-nota { font-size: 12px; color: var(--gris); }
+.pm-nota.oro { color: #8a5a00; }
+.pm-no { color: var(--gris); font-size: 14px; }
+.pm-pie { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.pm-motivo { display: flex; flex-direction: column; gap: 8px; padding: 16px 20px; }
+.pm-motivo label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; }
+.pm-historial ul { list-style: none; margin: 0; padding: 0; }
+.pm-historial li { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; padding: 9px 20px; border-bottom: 1px solid #f0eee9; font-size: 13.5px; }
+.pm-historial li small { display: block; color: var(--gris); font-size: 12px; }
+.pm-historial .ayuda { margin: 0; padding: 8px 20px 12px; font-size: 12.5px; }
+@media (max-width: 900px) {
+  .sf-arriba, .pm-pie { grid-template-columns: 1fr; }
+  .sf-silos li { grid-template-columns: 54px 1fr 120px; }
+  .sf-silos small { grid-column: 2 / -1; text-align: left; }
+}
+.pm-campo input:not([type="checkbox"]):not([type="radio"]), .cz-form select, .cz-form input:not([type="checkbox"]):not([type="radio"]) { min-height: 0; height: 32px; padding: 3px 8px; }
+.cz-form .boton, .pm-form > .boton { min-height: 34px; }
+.pm-form > .boton { align-self: flex-end; padding: 0 22px; }

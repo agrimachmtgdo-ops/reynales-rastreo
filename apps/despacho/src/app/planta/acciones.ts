@@ -13,7 +13,7 @@ import type { ResultadoFormulario } from '@/componentes/errorCampo';
 type Resultado = ResultadoFormulario & { pidePin?: boolean; sinSesion?: boolean };
 import { COOKIE_FIRMA_JEFE, leerFirmaVigente } from '@/lib/firmaJefe';
 import { kgTexto, leerEnProceso, leerHorometros, leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
-import type { AsientoCierre } from '@/lib/estimado';
+import { textoCascada, type AsientoCierre } from '@/lib/estimado';
 import { leerKg } from '@/lib/pesos';
 
 const texto = (f: FormData, k: string) => {
@@ -82,8 +82,8 @@ export async function abrirTurno(lineaId: string, _: Resultado | null, f: FormDa
  * C5: lleva el identificador del envío (`uid`) que genera la pantalla; si la respuesta se pierde y se
  * reintenta (o lo envía la cola al volver la señal), la base no lo registra dos veces.
  */
-/** E1 · Silo de producto que quedó sobre su capacidad al cerrar (harina estimada). */
-type SiloLleno = { silo: string; siguiente: string | null; lineaId: string };
+/** P4 · Llenado en cascada al cerrar (harina estimada): silos por los que pasó y si quedaron todos llenos. */
+type SiloLleno = { cascada: string[]; llenos: boolean; lineaId: string };
 
 async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultado & { siloLleno?: SiloLleno }> {
   const { lecturas: medidor, error: errLectura } = leerLecturas(f);
@@ -131,16 +131,18 @@ async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultad
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.', pidePin: repidePin(r) };
   revalidatePath('/planta');
   revalidatePath('/produccion/turnos');
-  // E1 (A1): con harina estimada, el silo en uso puede pasar su capacidad: se avisa y se sugiere el siguiente (no frena).
+  // P4 · regla de planta: la harina pasa sola de un silo al siguiente; solo se avisa si todos quedaron llenos.
   const asiento = (data as { asiento?: AsientoCierre } | null)?.asiento;
-  if (asiento?.sobre_capacidad && asiento.silo) {
+  const cascada = (asiento?.reparto ?? []).map((r) => r.silo);
+  const llenos = !!(asiento?.todos_llenos ?? asiento?.sobre_capacidad);
+  if (asiento && (llenos || cascada.length > 1)) {
     const { data: tl } = await supabase.from('turnos_planta').select('linea_id').eq('id', turnoId).maybeSingle();
-    const cap = Number(asiento.capacidad_kg ?? 0);
     return {
       ok: true,
-      mensaje: `Turno cerrado. El silo ${asiento.silo} quedó con ${kgTexto(Number(asiento.saldo_silo_kg ?? 0))}${cap > 0 ? ` de ${kgTexto(cap)}` : ''}: `
-        + (asiento.silo_siguiente ? `cambie al silo ${asiento.silo_siguiente} antes del próximo turno.` : 'cambie de silo antes del próximo turno.'),
-      siloLleno: tl?.linea_id ? { silo: asiento.silo, siguiente: asiento.silo_siguiente ?? null, lineaId: tl.linea_id as string } : undefined,
+      mensaje: llenos
+        ? `Turno cerrado. Los silos de harina quedaron llenos (${asiento.silo ?? ''} con ${kgTexto(Number(asiento.saldo_silo_kg ?? 0))}): envase desde silo antes del próximo turno.`
+        : `Turno cerrado. La harina pasó sola de ${textoCascada(asiento.reparto)}.`,
+      siloLleno: tl?.linea_id ? { cascada, llenos, lineaId: tl.linea_id as string } : undefined,
     };
   }
   return { ok: true, mensaje: 'Turno cerrado.' };
@@ -150,8 +152,9 @@ export async function cerrarTurno(turnoId: string, _: Resultado | null, f: FormD
   const r = await cerrarTurnoNucleo(turnoId, f);
   if (!r.ok) return r;
   if (r.siloLleno) {
-    const q = new URLSearchParams({ cerrado: turnoId, lleno: r.siloLleno.silo, silo_linea: r.siloLleno.lineaId });
-    if (r.siloLleno.siguiente) q.set('siguiente', r.siloLleno.siguiente);
+    const q = new URLSearchParams({ cerrado: turnoId, silo_linea: r.siloLleno.lineaId });
+    if (r.siloLleno.cascada.length) q.set('cascada', r.siloLleno.cascada.join(','));
+    if (r.siloLleno.llenos) q.set('llenos', '1');
     redirect(`/planta?${q.toString()}`);
   }
   redirect(`/planta?cerrado=${turnoId}`);
@@ -415,24 +418,6 @@ export async function anularCierreDia(cierreId: string, lineaId: string, fecha: 
   return { ok: true, mensaje: 'Cierre del día anulado: la soya y las mermas volvieron a sus silos. Ya puede registrarlo de nuevo.' };
 }
 
-/** E3b · TABLETA, PRODUCCIÓN O ADMINISTRADOR: elige el silo de producto que se está llenando (harina integral). */
-export async function cambiarSiloLlenado(lineaId: string, turnoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
-  const silo = texto(f, 'silo_id');
-  if (!silo) return { ok: false, mensaje: 'Elija el silo que se está llenando.', campo: 'silo_id' };
-  const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('cambiar_silo_llenado', { p_linea: lineaId, p_silo: silo });
-  if (error) {
-    return error.code === 'PGRST202'
-      ? { ok: false, mensaje: 'Falta aplicar en Supabase la migración de silos de producto (20271212000100_harina_silos_e3b.sql).' }
-      : errorBase(error);
-  }
-  // Un turno ya cerrado que no se había asentado por falta de silo se asienta ahora.
-  await supabase.rpc('asentar_estimado', { p_turno: turnoId });
-  revalidatePath(`/produccion/turnos/${turnoId}`);
-  revalidatePath(`/planta/${turnoId}`);
-  return { ok: true, mensaje: 'Silo en uso cambiado.' };
-}
-
 /** E3b: asienta el estimado de un turno cerrado (cuando al cerrarlo faltaba el silo). */
 export async function asentarEstimado(turnoId: string, _?: Resultado | null, _f?: FormData): Promise<Resultado> {
   const supabase = await crearClienteServidor();
@@ -440,7 +425,7 @@ export async function asentarEstimado(turnoId: string, _?: Resultado | null, _f?
   if (error) return errorBase(error);
   revalidatePath(`/produccion/turnos/${turnoId}`);
   const r = data as { falta_silo?: boolean } | null;
-  if (r?.falta_silo) return { ok: false, mensaje: 'Elija primero el silo que se está llenando.' };
+  if (r?.falta_silo) return { ok: false, mensaje: 'La línea no tiene silos de producto: márquelos en Catálogos → Planta → Silos.' };
   return { ok: true, mensaje: 'Estimado asentado en el stock.' };
 }
 

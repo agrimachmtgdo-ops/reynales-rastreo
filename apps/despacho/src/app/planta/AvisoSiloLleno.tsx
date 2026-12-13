@@ -1,36 +1,34 @@
-import FormularioAccion from '@/componentes/FormularioAccion';
+import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { kgTexto } from '@/lib/turnos';
-import type { SiloProducto } from '@/lib/estimado';
-import { cambiarSiloLlenado } from './acciones';
+import { silosLlenos, type SiloProducto } from '@/lib/estimado';
 
 /**
- * Turnos · E1 (A1 de la prueba de punta a punta): al cerrar un turno de harina el silo en uso quedó sobre su
- * capacidad. No frena el cierre: avisa y deja cambiar el silo que se llena, con el sugerido ya elegido.
+ * P4 · regla de planta (13-dic-2026): al cerrar un turno de harina, los silos se llenan solos en cascada
+ * (EX-01 → EX-02 → …). Aquí solo se informa por dónde pasó la harina y, si quedaron todos llenos, se avisa.
+ * El operador no cambia el silo.
  */
-export default async function AvisoSiloLleno({ lineaId, turnoId, lleno, siguiente }: { lineaId: string; turnoId: string; lleno: string; siguiente?: string }) {
+export default async function AvisoSiloLleno({ lineaId, cascada, llenos }: { lineaId: string; cascada: string[]; llenos: boolean }) {
   const supabase = await crearClienteServidor();
   const silos = ((await supabase.rpc('silos_producto_linea', { p_linea: lineaId })).data as SiloProducto[] | null) ?? [];
-  const actual = silos.find((s) => s.codigo === lleno);
-  const sugerido = silos.find((s) => s.codigo === siguiente);
-  if (actual && !actual.en_uso) return null; // ya se cambió el silo
+  const todos = llenos && (silos.length === 0 || silosLlenos(silos));
+  const enUso = silos.find((s) => s.en_uso);
+  if (todos) {
+    const total = silos.reduce((a, s) => a + Number(s.saldo_kg), 0);
+    const cap = silos.reduce((a, s) => a + Number(s.capacidad_kg ?? 0), 0);
+    return (
+      <div role="alert" className="tarjeta mensaje-aviso">
+        <p><strong>Los {silos.length || ''} silos de harina están llenos</strong>{cap > 0 ? ` (${kgTexto(total)} estimados de ${kgTexto(cap)})` : ''}.
+          {' '}Lo que sobró del turno quedó en {enUso?.codigo ?? cascada[cascada.length - 1] ?? 'el último silo'}. Envase desde silo antes del próximo turno.</p>
+        <Link className="boton secundario boton-chico" href="/planta/envasar-silo">Envasar desde silo</Link>
+      </div>
+    );
+  }
+  if (cascada.length < 2) return null;
   return (
-    <div role="alert" className="tarjeta mensaje-aviso">
-      <p>
-        <strong>El silo {lleno} pasa su capacidad</strong>
-        {actual ? ` (${kgTexto(Number(actual.saldo_kg))}${Number(actual.capacidad_kg ?? 0) > 0 ? ` de ${kgTexto(Number(actual.capacidad_kg))}` : ''})` : ''}.
-        {' '}Cambie el silo que se está llenando antes del próximo turno{sugerido ? `: el más vacío es ${sugerido.codigo}` : ''}.
-      </p>
-      {silos.length > 1 && (
-        <FormularioAccion accion={cambiarSiloLlenado.bind(null, lineaId, turnoId)} boton="Cambiar silo" claseBoton="boton secundario boton-chico">
-          <label>Silo que se está llenando
-            <select name="silo_id" defaultValue={sugerido?.id ?? actual?.id ?? ''} required>
-              <option value="" disabled>Elija…</option>
-              {silos.map((s) => <option key={s.id} value={s.id}>{s.codigo} · {kgTexto(Number(s.saldo_kg))}{Number(s.capacidad_kg ?? 0) > 0 ? ` de ${kgTexto(Number(s.capacidad_kg))}` : ''}</option>)}
-            </select>
-          </label>
-        </FormularioAccion>
-      )}
+    <div role="status" className="tarjeta mensaje-ok">
+      <p>La harina del turno pasó sola de <strong>{cascada.join(' → ')}</strong>
+        {enUso ? <> · ahora se llena <strong>{enUso.codigo}</strong>{Number(enUso.capacidad_kg ?? 0) > 0 ? ` (${kgTexto(Number(enUso.saldo_kg))} de ${kgTexto(Number(enUso.capacidad_kg))})` : ''}</> : null}.</p>
     </div>
   );
 }

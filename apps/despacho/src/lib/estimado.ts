@@ -55,16 +55,34 @@ export interface EstimadoReal {
   diferencia_kg: number; diferencia_pct: number | null; kg_por_hora: number | null; factor_propuesto: number | null;
 }
 
-/** E1 (prueba de punta a punta): el silo en uso pasa su capacidad → el silo sugerido es el de menos harina entre los otros. */
+/** Silo de un reparto en cascada (P4): cuánto entró a cada silo y en qué lote. */
+export interface PartoSilo { silo: string; kg: number; lote?: string | null }
+
+/**
+ * P4 · regla de planta (13-dic-2026): los silos de harina se llenan solos en cascada. Siguiente silo cuando el que se
+ * llena está lleno: el primero vacío en orden; si no hay vacío, el primero con lugar; si todos están llenos, ninguno.
+ */
 export function siloSiguiente(silos: SiloProducto[]): SiloProducto | null {
   const enUso = silos.find((s) => s.en_uso);
-  const cap = Number(enUso?.capacidad_kg ?? 0);
-  if (!enUso || cap <= 0 || Number(enUso.saldo_kg) <= cap) return null;
-  return [...silos].filter((s) => !s.en_uso).sort((x, y) => Number(x.saldo_kg) - Number(y.saldo_kg) || x.codigo.localeCompare(y.codigo))[0] ?? null;
+  const otros = [...silos].filter((s) => s !== enUso).sort((x, y) => x.codigo.localeCompare(y.codigo));
+  const cap = (s: SiloProducto) => Number(s.capacidad_kg ?? 0);
+  return otros.find((s) => Number(s.saldo_kg) <= 0.5)
+    ?? otros.find((s) => cap(s) <= 0 || Number(s.saldo_kg) < cap(s))
+    ?? null;
 }
 
-/** Respuesta del asiento al cerrar un turno de harina (asentar_estimado_turno): aviso de silo lleno. */
-export interface AsientoCierre { silo?: string; capacidad_kg?: number | null; saldo_silo_kg?: number; silo_siguiente?: string | null; sobre_capacidad?: boolean }
+/** ¿Todos los silos de producto de la línea están llenos? (con capacidad cargada) */
+export const silosLlenos = (silos: SiloProducto[]) =>
+  silos.length > 0 && silos.every((s) => Number(s.capacidad_kg ?? 0) > 0 && Number(s.saldo_kg) >= Number(s.capacidad_kg));
+
+/** Respuesta del asiento al cerrar un turno de harina (asentar_estimado_turno): reparto en cascada y aviso de llenos. */
+export interface AsientoCierre {
+  silo?: string; capacidad_kg?: number | null; saldo_silo_kg?: number; silo_siguiente?: string | null;
+  sobre_capacidad?: boolean; todos_llenos?: boolean; llenando?: string | null; reparto?: PartoSilo[];
+}
+
+/** «EX-01 → EX-02» (orden en que se llenaron los silos del turno). */
+export const textoCascada = (reparto: PartoSilo[] | null | undefined) => (reparto ?? []).map((r) => r.silo).join(' → ');
 
 /** «Llenando», «Envasando», «Con harina» o «Vacío». */
 export function estadoSilo(s: SiloProducto): { texto: string; clase: string } {

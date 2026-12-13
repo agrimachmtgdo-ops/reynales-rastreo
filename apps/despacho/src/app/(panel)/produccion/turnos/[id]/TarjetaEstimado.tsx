@@ -72,7 +72,7 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
       <h3 className="he-sub">En el stock</h3>
       {a ? (
         <div className="he-filas">
-          <div><span>Entró al silo {a.silo ?? ''}{a.lote ? ` · lote ${a.lote}` : ''}</span><strong>{kgTexto(Number(a.llenado_kg ?? 0))}</strong><small className="he-estimada">Estimado</small></div>
+          <div><span>{(a.silo ?? '').includes('+') ? 'Entró en cascada a' : 'Entró al silo'} {a.silo ?? ''}{a.lote ? ` · lote ${a.lote}` : ''}</span><strong>{kgTexto(Number(a.llenado_kg ?? 0))}</strong><small className="he-estimada">Estimado</small></div>
           {a.consumos.map((c, i) => (
             <div key={i}><span>Bajó de {c.silo} ({CLASE_TEXTO[c.clase] ?? c.clase})</span><strong>{kgTexto(Number(c.kg))}</strong><small className="he-estimada">Por receta</small></div>
           ))}
@@ -83,12 +83,12 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
         </div>
       ) : abierto ? (
         <p className="ayuda">Al cerrar el turno, {kgTexto(Number(e.total_kg ?? 0))} (o lo que resulte con las paradas) entran a{' '}
-          {e.silo_llenado ? <strong>{e.silo_llenado.codigo}</strong> : <strong className="rojo">ningún silo: elija el silo que se está llenando</strong>} y la materia prima baja por receta.</p>
+          {e.silo_llenado ? <><strong>{e.silo_llenado.codigo}</strong> (al llenarse pasa solo al siguiente silo)</> : <strong className="rojo">ningún silo: marque los silos de producto en Catálogos → Planta → Silos</strong>} y la materia prima baja por receta.</p>
       ) : Number(e.total_kg ?? 0) > 0 ? (
         <div className="he-sin-asentar">
-          <p className="ayuda oro">Este turno no se asentó en el stock{e.silo_llenado ? '' : ': falta elegir el silo que se está llenando'}.</p>
+          <p className="ayuda oro">Este turno no se asentó en el stock{e.silo_llenado ? '' : ': la línea no tiene silos de producto'}.</p>
           {opera && turnoId && e.silo_llenado && (
-            <FormularioAccion accion={asentarEstimado.bind(null, turnoId)} boton={`Asentar en ${e.silo_llenado.codigo}`} claseBoton="boton secundario boton-chico">{null}</FormularioAccion>
+            <FormularioAccion accion={asentarEstimado.bind(null, turnoId)} boton={`Asentar desde ${e.silo_llenado.codigo}`} claseBoton="boton secundario boton-chico">{null}</FormularioAccion>
           )}
         </div>
       ) : <p className="ayuda">Sin producción estimada: no hay nada que asentar.</p>}
