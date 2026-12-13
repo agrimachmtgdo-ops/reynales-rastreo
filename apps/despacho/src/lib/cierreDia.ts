@@ -5,7 +5,11 @@
  */
 export type RegistroConsumo = 'turno' | 'dia';
 
-export interface LineaCierre { id: string; nombre: string; registro_consumo?: RegistroConsumo | null; cierre_dia_desde?: string | null }
+export interface LineaCierre {
+  id: string; nombre: string; registro_consumo?: RegistroConsumo | null; cierre_dia_desde?: string | null;
+  /** E3a: «estimado» = producción por horas de extrusora y materia prima por receta (Harina integral). */
+  registro_produccion?: 'pesado' | 'estimado' | null;
+}
 
 export interface MermaCierre { motivo_id: string; motivo: string; destino: string; kg: number }
 export interface TurnoCierre { turno_id: string; nombre: string | null; envasado_kg: number; parte_pct: number }
