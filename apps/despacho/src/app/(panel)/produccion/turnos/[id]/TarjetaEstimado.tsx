@@ -4,9 +4,10 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import { asentarEstimado } from '@/app/planta/acciones';
 
 const pct = (n: number) => `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %`;
+const horaLaPaz = (iso: string) => new Date(iso).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hour12: false });
 const factorTexto = (n: number) => Number(n).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const CLASE_TEXTO: Record<string, string> = { subproducto: 'HIS-EXT', materia_prima: 'Soya' };
+const CLASE_TEXTO: Record<string, string> = { subproducto: 'HIS-EXT', materia_prima: 'Soya', aditivo: 'Aditivos' };
 
 /**
  * Turnos · E3a/E3b (diseño D3): producción estimada por horas de cada extrusora y materia prima por receta.
@@ -41,12 +42,18 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
         </table></div>
       )}
       <div className="he-total"><span>Producción estimada del turno</span><strong>{kgTexto(Number(e.total_kg ?? 0))}</strong></div>
+      {e.marcha_desde ? <p className="ayuda">La línea corrió desde las {horaLaPaz(e.marcha_desde)} (anotado al cerrar): las horas cuentan desde ahí.</p>
+        : e.abierto_tarde && e.abierto_en ? <p className="ayuda oro">El turno se abrió a las {horaLaPaz(e.abierto_en)}, pero el estimado cuenta todo el horario. Si la línea corrió menos, anote la hora de marcha al cerrar.</p> : null}
       <p className="ayuda">Las horas salen del horario del turno menos las paradas de cada extrusora y las de toda la línea. {factorTexto(Number(e.factor ?? 1))} = factor de ajuste vigente (Catálogos → Planta → Líneas).</p>
 
       <h3 className="he-sub">Entradas del turno</h3>
       <div className="he-filas">
         <div><span>Mezcla de aditivos (pesada)</span><strong>{kgTexto(Number(e.aditivos_kg ?? 0))}</strong>
           <small className={fuera ? 'rojo' : undefined}>{e.aditivos_pct != null ? pct(e.aditivos_pct) : '—'}{e.aditivos_receta_pct != null ? ` · receta ${pct(e.aditivos_receta_pct)}${fuera ? ': revise el pesaje' : ' ✓'}` : ' · sin receta anotada'}</small></div>
+        {Number(e.aditivos_por_receta_kg ?? 0) > 0 && (
+          <div><span>Aditivos por receta (sin pesar)</span><strong>{kgTexto(Number(e.aditivos_por_receta_kg))}</strong>
+            <small className="he-estimada">Bajan del {e.silo_aditivos ? `silo ${e.silo_aditivos}` : 'almacén de aditivos (elíjalo en Catálogos → Planta → Líneas)'}</small></div>
+        )}
         {e.materia_prima_kg != null ? (<>
           <div><span>HIS-EXT (primero)</span><strong>{kgTexto(Number(e.his_ext_kg ?? 0))}</strong>
             <small className="he-estimada">Estimada{Number(e.his_ext_kg) >= Number(e.his_ext_saldo_kg) && Number(e.materia_prima_kg) > 0 ? ' · agota el saldo de HIS-EXT' : ''}</small></div>
@@ -54,7 +61,7 @@ export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: Esti
         </>) : <p className="ayuda oro">Falta el rendimiento teórico del producto de la línea (Catálogos → Planta → Líneas): sin él no se calcula la materia prima.</p>}
       </div>
       {e.materia_prima_kg != null && (
-        <p className="ayuda">Materia prima = ({kgTexto(Number(e.total_kg ?? 0))} − {kgTexto(Number(e.aditivos_kg ?? 0))}) ÷ {(Number(e.rendimiento_teorico_kg_t) / 1000).toLocaleString('es-BO', { maximumFractionDigits: 3 })} de rendimiento teórico = {kgTexto(Number(e.materia_prima_kg))}: primero HIS-EXT hasta su saldo de hoy ({kgTexto(Number(e.his_ext_saldo_kg ?? 0))}), luego soya.
+        <p className="ayuda">Materia prima = ({kgTexto(Number(e.total_kg ?? 0))} − {kgTexto(Number(e.aditivos_kg ?? 0) + Number(e.aditivos_por_receta_kg ?? 0))} de aditivos) ÷ {(Number(e.rendimiento_teorico_kg_t) / 1000).toLocaleString('es-BO', { maximumFractionDigits: 3 })} de rendimiento teórico = {kgTexto(Number(e.materia_prima_kg))}: primero HIS-EXT hasta su saldo de hoy ({kgTexto(Number(e.his_ext_saldo_kg ?? 0))}), luego soya.
           {Number(e.consumo_registrado_kg) > 0 ? ` En el turno se registraron además ${kgTexto(Number(e.consumo_registrado_kg))} de consumo a mano.` : ''}
           {Number(e.envasado_kg) > 0 ? ` Envasado del turno: ${kgTexto(Number(e.envasado_kg))}.` : ''}</p>
       )}

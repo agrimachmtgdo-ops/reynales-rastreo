@@ -45,6 +45,9 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
   const [nota, setNota] = useState('');
   const [balanza, setBalanza] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // E3 (M7): la base frena una cantidad imposible para la línea; el jefe puede confirmarla y registrar de nuevo.
+  const [pideConfirmar, setPideConfirmar] = useState(false);
+  const [confirmo, setConfirmo] = useState(false);
   const [pendiente, iniciar] = useTransition();
 
   const p = PRESENTACIONES.find((x) => x.id === pres)!;
@@ -75,6 +78,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
       uid, producto_id: productoId, presentacion: pres, unidades: granel ? null : n, kg: granel ? n : null,
       jefe_id: jefeId, pin: firmado ? '' : pin, nota: nota.trim() || null, kg_balanza: bigBag ? kgBalanza : null,
       ...(silos.length ? { silo_id: siloId } : {}),
+      ...(confirmo ? { confirmar_exceso: true } : {}),
     };
     // C5 · Sin señal: queda en la cola de la tableta (mismo uid) y se envía solo al volver. El PIN no se
     // guarda en el equipo: solo en la memoria de esta pantalla hasta que se envía.
@@ -96,6 +100,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
         if (!r.ok) {
           setPin('');
           if (/firma del jefe venció/.test(r.mensaje)) setVigente(null);
+          if (/Revise la cantidad/.test(r.mensaje)) setPideConfirmar(true);
           return setError(r.mensaje);
         }
         router.push(`/planta/${turnoId}?ok=${encodeURIComponent(`${cantidad(n!)} al lote ${r.codigo ?? ''}`.trim())}`);
@@ -177,7 +182,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
 
       <aside className="pl-panel pl-teclado">
         <Teclado etiqueta={granel ? 'Kilos' : `Cantidad de ${p.unidad}`} sufijo={granel ? 'kg' : p.unidad} valor={valor} decimales={granel}
-          onCambio={(v) => { setError(null); setValor(v); }} />
+          onCambio={(v) => { setError(null); setValor(v); setConfirmo(false); setPideConfirmar(false); }} />
         {firmado ? (
           <div className="pl-firma-vigente" role="status">
             <span>Firmado por {jefes.find((j) => j.id === jefeId)?.nombre} · vale hasta {horaBolivia(vigente!.vence)} en este navegador</span>
@@ -205,6 +210,12 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
           </label>
         )}
         {error && <div role="alert" className="mensaje-error">{error}</div>}
+        {pideConfirmar && (
+          <label className="pl-confirmo">
+            <input type="checkbox" checked={confirmo} onChange={(e) => { setConfirmo(e.target.checked); setError(null); }} />
+            <span>Confirmo la cantidad</span>
+          </label>
+        )}
         {guardado && <div role="status" className="mensaje-ok pl-guardado-tableta">{guardado}</div>}
         <button type="button" className="boton pl-boton-grande" onClick={registrar} disabled={pendiente}>
           {pendiente ? 'Registrando…' : `Registrar ${n ? (granel ? `${mostrarNumero(valor)} kg` : `${mostrarNumero(valor)} ${p.unidad}`) : ''}`}

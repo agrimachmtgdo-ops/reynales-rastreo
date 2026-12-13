@@ -103,6 +103,13 @@ async function cerrarTurnoNucleo(turnoId: string, f: FormData): Promise<Resultad
     const { data: previo } = await supabase.from('turnos_planta').select('cierre_uid').eq('id', turnoId).maybeSingle();
     if ((previo as { cierre_uid?: string | null } | null)?.cierre_uid === uid) return { ok: true, mensaje: 'Turno cerrado.' };
   }
+  // E3 (M1): turno de harina abierto tarde → hora desde la que corrió la línea (el estimado cuenta desde ahí).
+  if (f.has('marcha_desde')) {
+    const hora = texto(f, 'marcha_desde');
+    if (hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) return { ok: false, mensaje: 'Escriba la hora como HH:MM (por ejemplo 08:40).', campo: 'marcha_desde', errorCampo: 'Hora HH:MM.' };
+    const { error: errMarcha } = await supabase.rpc('fijar_marcha_turno', { p_turno: turnoId, p_hora: hora || null });
+    if (errMarcha) return { ...errorBase(errMarcha), campo: 'marcha_desde', errorCampo: 'Revise la hora.' };
+  }
   // T1b: lo que queda dentro de la línea pasa como «en proceso al abrir» del turno siguiente. Se guarda DENTRO del
   // cierre (después del PIN y solo si el turno sigue abierto): un cierre en cola que llega tarde, con el turno ya
   // cerrado por otro equipo, no reescribe nada.
@@ -283,6 +290,8 @@ export interface EnvasadoNuevo {
   kg_balanza?: number | null;
   /** E3b: silo de producto del que sale lo envasado (harina integral). */
   silo_id?: string | null;
+  /** E3 (M7): el jefe confirma una cantidad que pasa lo que la línea puede dar en el turno. */
+  confirmar_exceso?: boolean;
 }
 export interface TransferenciaNueva { uid: string; producto_id: string; silo_id: string; kg: number; nota?: string | null }
 export type ResultadoLote = Resultado & { codigo?: string };
@@ -366,11 +375,12 @@ export async function registrarCierreDia(lineaId: string, fecha: string, _: Resu
     p_novedades: (texto(f, 'novedades') ?? '').slice(0, 500) || null, p_uid: uid,
   });
   if (error) return errorBase(error);
-  const r = data as RespuestaPin & { salida_kg?: number };
+  const r = data as RespuestaPin & { salida_kg?: number; aviso_silo?: string | null };
   const m = mensajePin(r);
   if (m) return { ok: false, mensaje: m, campo: r.estado === 'jefe_inactivo' ? 'jefe_id' : 'pin', errorCampo: r.estado === 'jefe_inactivo' ? 'Jefe inactivo.' : 'Revise el PIN.' };
   rutasCierre(lineaId, fecha);
-  return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.` };
+  // E3 (M6): la salida salió de otro silo que el de la línea: se registra igual y se avisa.
+  return { ok: true, mensaje: `Cierre del día registrado: salida de soya ${Number(r.salida_kg ?? 0).toLocaleString('es-BO')} kg.${r.aviso_silo ? ` ${r.aviso_silo}` : ''}` };
 }
 
 /** PRODUCCIÓN O ADMINISTRADOR: aprueba el día (y con él sus turnos). Si lo registró, solo el administrador y con motivo. */

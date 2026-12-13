@@ -365,6 +365,14 @@ export async function guardarEstimadoLinea(lineaId: string, _: Resultado | null,
     const { error: e2 } = await supabase.rpc('guardar_silo_receta', { p_linea: lineaId, p_silo: texto(f, 'silo_materia_prima_id') });
     if (e2) return { ok: false, mensaje: mensaje(e2), campo: 'silo_materia_prima_id' };
   }
+  // Turnos · E3 (M2): silo o almacén de donde bajan los aditivos por receta.
+  if (f.has('silo_aditivos_id')) {
+    const { error: e3 } = await supabase.rpc('guardar_silo_aditivos', { p_linea: lineaId, p_silo: texto(f, 'silo_aditivos_id') });
+    if (e3) {
+      if (e3.code === 'PGRST202' || e3.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de Turnos E3 (20271224000100_turnos_e3_entradas.sql).' };
+      return { ok: false, mensaje: mensaje(e3), campo: 'silo_aditivos_id' };
+    }
+  }
   revalidatePath('/catalogos/planta');
   revalidatePath('/produccion/turnos');
   return { ok: true, mensaje: 'Estimación de la línea guardada.' };

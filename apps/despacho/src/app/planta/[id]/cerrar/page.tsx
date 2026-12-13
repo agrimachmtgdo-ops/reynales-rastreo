@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { Req } from '@/componentes/Obligatorio';
-import { SELECT_EVENTO, SELECT_TURNO, horaConDia, leerPlazoRegistroH, plazoTurnoH, kgTexto, kwh, resumenEventos, tituloTurno, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
+import { SELECT_EVENTO, SELECT_TURNO, horaConDia, leerPlazoRegistroH, plazoTurnoH, kgTexto, kwh, resumenEventos, tituloTurno, turnoEstimado, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta } from '@/lib/turnos';
 import CierreConCola from '../../CierreConCola';
 import CamposFirma from '../../CamposFirma';
 import CamposEnProceso from '../../CamposEnProceso';
 import { SinPendientes } from '../../PendientesTurno';
+import type { EstimadoTurno } from '@/lib/estimado';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,14 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
   const inicio = new Map(((lect ?? []) as { equipo_id: string; lectura: number }[]).map((l) => [l.equipo_id, Number(l.lectura)]));
   const jefes = (jef ?? []) as { id: string; nombre: string }[];
   const vencido = vencimientoTurno(t).estado === 'vencido';
+  // E3 (M1): harina estimada abierta más de 1 h tarde → se pregunta desde qué hora corrió la línea.
+  let est: EstimadoTurno | null = null;
+  if (turnoEstimado(t)) {
+    const { data: e } = await supabase.rpc('estimado_turno', { p_turno: id });
+    est = (e ?? null) as EstimadoTurno | null;
+  }
+  const horaLaPaz = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+  const pideMarcha = Boolean(est?.aplica && est.abierto_tarde);
 
   return (
     <>
@@ -75,6 +84,16 @@ export default async function PaginaCerrarTurno({ params }: { params: Promise<{ 
                     <input name={`lectura_${e.id}`} inputMode="decimal" required autoComplete="off" placeholder="Escriba la lectura" />
                   </label>
                 ))}
+              </div>
+            </>)}
+            {pideMarcha && est && (<>
+              <h2>¿Desde qué hora corrió la línea?</h2>
+              <div className="tn-marcha">
+                <label>
+                  <span>La línea corrió desde</span>
+                  <input name="marcha_desde" type="time" defaultValue={horaLaPaz(est.marcha_desde ?? est.abierto_en)} />
+                </label>
+                <p className="ayuda">El turno empieza a las {horaLaPaz(est.inicio_horario)} y se abrió a las {horaLaPaz(est.abierto_en)}. La producción estimada cuenta desde esta hora. Déjelo en {horaLaPaz(est.inicio_horario)} si la línea corrió todo el turno.</p>
               </div>
             </>)}
             <CamposEnProceso etapas={etapas} valores={procCierre} titulo="Producto en proceso al cerrar"
