@@ -19,3 +19,21 @@ export async function revisarAnalisis(id: string, _: Resultado | null, f: FormDa
   revalidatePath('/precios/mercado');
   return { ok: true, mensaje: 'Análisis marcado como revisado.' };
 }
+
+/** Precios → Mercado · Competencia: administración o gerencia asignan exportador y tipo a una marca nueva. */
+export async function clasificarMarca(marca: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const ex = f.get('exportador');
+  const exportador = typeof ex === 'string' ? ex.trim() : '';
+  const tp = f.get('tipo');
+  const tipo = typeof tp === 'string' ? tp : '';
+  if (!exportador) return { ok: false, mensaje: 'Indique el exportador.', campo: 'exportador', errorCampo: 'Obligatorio.' };
+  if (exportador.length > 80) return { ok: false, mensaje: 'El exportador admite hasta 80 caracteres.', campo: 'exportador', errorCampo: 'Máximo 80 caracteres.' };
+  if (!['exportador', 'propia', 'marca_producto', 'por_confirmar'].includes(tipo)) return { ok: false, mensaje: 'Elija el tipo.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('mercado_clasificar_marca', {
+    p_marca: marca, p_exportador: exportador, p_tipo: tipo, p_confirmada: tipo !== 'por_confirmar',
+  });
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath('/precios/mercado');
+  return { ok: true, mensaje: `«${marca}» quedó como ${exportador}.` };
+}
