@@ -3,7 +3,7 @@ import { csvDatosCosto, respuestaCsv, type DatosCosto } from '@/lib/datosCosto';
 
 export const dynamic = 'force-dynamic';
 
-/** Etapa 2: CSV «Datos para el costo» de un lote (suma de los turnos que lo produjeron). La base exige puede_ver_costos. */
+/** Etapa 2: CSV «Datos para el costo» de un lote (suma de los turnos que lo produjeron). La base exige puede_ver_costo_planta (administración y gerencia). */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await crearClienteServidor();
