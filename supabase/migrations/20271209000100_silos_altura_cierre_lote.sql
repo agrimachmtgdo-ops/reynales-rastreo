@@ -466,5 +466,7 @@ revoke execute on function public.kg_por_altura(uuid, numeric), public.guardar_t
   public.anular_cierre_lote_silo(uuid, text) from public, anon;
 grant execute on function public.kg_por_altura(uuid, numeric), public.guardar_tabla_altura_silo(uuid, jsonb),
   public.registrar_cierre_lote_silo(uuid, text), public.anular_cierre_lote_silo(uuid, text) to authenticated;
+-- Supabase da EXECUTE a authenticated en toda función nueva: el resumen es interno (lo usan conteo_silos y el cierre).
+revoke execute on function public.resumen_cierre_lote(uuid) from authenticated;
 revoke execute on function public.conteo_silos(date), public.registrar_conteo_silo(uuid, jsonb) from public, anon;
 grant execute on function public.conteo_silos(date), public.registrar_conteo_silo(uuid, jsonb) to authenticated;
