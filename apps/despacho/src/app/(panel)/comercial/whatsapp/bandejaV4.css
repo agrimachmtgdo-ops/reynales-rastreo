@@ -124,7 +124,12 @@
 .wa4-ia-urgente { padding: 1px 6px; border-radius: 4px; background: #fdecea; color: var(--rojo); font-size: 12px; }
 .wa4-ia-espera { font-size: 12px; font-weight: 600; color: var(--cafe); white-space: nowrap; }
 .wa4-ia-espera.rojo { color: var(--rojo); }
-.wa4-ia .wa-banda-meta { min-width: 0; }
+/* Línea 1: Urgente · qué quiere · espera · ✎ Corregir (a la derecha). Debajo, los datos grises a todo el ancho. */
+.wa4-ia .wa-banda-meta { flex: 1 1 100%; order: 5; min-width: 0; line-height: 1.4; }
+.wa4-ia .wa-banda-linea > .wa-corregir { order: 4; margin-left: auto; }
+.wa4-ia .wa-banda-linea > .wa-corregir[open] { flex-basis: 100%; margin-left: 0; }
+.wa4-ia .wa-corregir > summary { list-style: none; white-space: nowrap; }
+.wa4-ia .wa-corregir > summary::-webkit-details-marker { display: none; }
 .wa4-ia p { margin: 6px 0 0; font-size: 14px; line-height: 1.45; }
 .wa4-ia-acciones { margin-top: 10px; align-items: center; }
 .wa4-ia-acciones .boton { min-height: 34px; padding: 4px 16px; }
