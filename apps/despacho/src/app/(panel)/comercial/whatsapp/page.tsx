@@ -21,6 +21,7 @@ import MiTurno from './MiTurno';
 import PanelSolicitudes from './PanelSolicitudes';
 import RegistrarLlamada from './RegistrarLlamada';
 import PanelMercado from './PanelMercado';
+import './bandejaV4.css';
 import { autorSaliente, esAutoCelular, type FilaTurno, type Solicitud } from '@/lib/atencionComercial';
 import { codigoCotizacion } from '@/lib/cotizaciones';
 
@@ -352,11 +353,15 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
 
   const enlace = (cambios: Record<string, string | null>) => {
     const p = new URLSearchParams();
-    const base: Record<string, string | null> = { ver, ia, q: q || null, c: id, modo: null, ...cambios };
+    const base: Record<string, string | null> = { ver, ia, q: q || null, c: id, modo: null, ficha: sp.ficha ?? null, ...cambios };
     for (const [k, v] of Object.entries(base)) if (v && !(k === 'ver' && v === 'sin')) p.set(k, v);
     const s = p.toString();
     return `/comercial/whatsapp${s ? `?${s}` : ''}`;
   };
+  // v4 (E3): la ficha de la derecha va en pestañas, elegidas en la URL (?ficha=). En celular, «chat» muestra la conversación.
+  const fichas: Ficha[] = conv && esProveedor(conv.tipo_contacto) ? ['contacto', 'historial'] : ['cotizar', 'mercado', 'contacto', 'historial'];
+  const ficha: Ficha = fichas.includes(sp.ficha as Ficha) ? (sp.ficha as Ficha) : (fichas[0] ?? 'contacto');
+  const verFichaCel = !!conv && fichas.includes(sp.ficha as Ficha);
   const titulo = (c: Conversacion) => c.clientes?.nombre ? `${c.nombre_perfil ? `${c.nombre_perfil} · ` : ''}${c.clientes.nombre}` : c.nombre_perfil || telefonoLegible(c.telefono);
 
   // Línea de tiempo: mensajes y notas internas juntos.
@@ -418,11 +423,14 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   const noNecesitan = Math.max(0, escribieron - enPausa.length);
   // Turno: abierto, quien atiende; cerrado, quién abre.
   let turnoTexto = '';
+  // v4: quién abre, dentro de la única etiqueta de estado de la cabecera.
+  let abreNombre: string | null = null;
   if (abierto) {
     turnoTexto = `Encargada de turno: ${primerNombre(nombre(estado?.atiende_ahora ?? estado?.responsable ?? null))}`;
   } else if (typeof aperturaData === 'string') {
     const { data: turnoAp } = await supabase.rpc('wa_turno_de', { p_fecha: fechaLaPaz(aperturaData) });
     const abre = nombre(((turnoAp ?? []) as { responsable: string | null }[])[0]?.responsable ?? null);
+    abreNombre = abre ? primerNombre(abre) : null;
     const hoyTexto = !estado?.responsable ? `${mayuscula(diaSemana(new Date(ahora).toISOString()))} sin turno · ` : '';
     const cuando = fechaLaPaz(aperturaData) === hoy ? `Hoy ${horaLaPaz(aperturaData).replace(/^0/, '')}` : mayuscula(diaSemana(aperturaData));
     turnoTexto = `${hoyTexto}${cuando} abre ${abre ? primerNombre(abre) : '(sin turno cargado)'}`;
@@ -490,31 +498,30 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
   }) : [];
 
   return (
-    <div className={`wa-bandeja${conv ? ' con-conversacion' : ''}`}>
+    <div className={`wa-bandeja${conv ? ' con-conversacion' : ''}${verFichaCel ? ' wa4-ver-ficha' : ''}`}>
       <RefrescoPeriodico segundos={30} />
-      <header className="wa-cabecera wa-cab2">
-        <div className="wa-cab-titulo">
+      <header className="wa-cabecera wa-cab2 wa4-cab">
+        <div className="wa4-cab-titulo">
           <h1>WhatsApp comercial</h1>
           <p className={`wa-pildora-celular${abierto ? '' : ' cerrado'}`}>{abierto ? `Abierto · turno ${primerNombre(nombre(estado?.atiende_ahora ?? estado?.responsable ?? null))}` : `Cerrado${apertura ? ` · abre ${apertura}` : ''}`}</p>
-          <div className="wa-cab-chips">
-            <span className={`wa-chip-estado ${abierto ? 'abierto' : 'cerrado'}`}>
-              {abierto ? `Abierto${cierra ? ` · cierra ${cierra}` : ''}` : `Cerrado${apertura ? ` · abre ${apertura}${aperturaPeru ? ` (Perú ${aperturaPeru})` : ''}` : ''}`}
+          {/* v4: un solo estado (abierto/cerrado + quién atiende o abre); el detalle, al pasar el mouse. */}
+          <span className={`wa-chip-estado wa4-estado ${abierto ? 'abierto' : 'cerrado'}`}
+            title={`${turnoTexto}${aperturaPeru && !abierto ? ` · Perú ${aperturaPeru}` : ''} · Horario: ${horarioLinea}`}>
+            <span className="wa4-punto" aria-hidden="true" />
+            {abierto
+              ? `Abierto${cierra ? ` · cierra ${cierra}` : ''} · ${primerNombre(nombre(estado?.atiende_ahora ?? estado?.responsable ?? null))}`
+              : `Cerrado${apertura ? ` · abre ${apertura}` : ''}${abreNombre ? ` · ${abreNombre}` : ''}`}
+          </span>
+          {analisisEstado?.activo && (
+            <span className="wa-pildora-analisis" title="La IA lee y clasifica cada mensaje, de día y de noche. Nunca responde al cliente. El costo está en Reglas de atención.">
+              <span className="wa-aviso-punto" aria-hidden="true" /> IA 24/7
             </span>
-            {analisisEstado?.activo && (
-              <span className="wa-pildora-analisis" title="La IA lee y clasifica cada mensaje, de día y de noche. Nunca responde al cliente. El costo está en Reglas de atención.">
-                <span className="wa-aviso-punto" aria-hidden="true" /> IA 24/7
-              </span>
-            )}
-            {analisisEstado && !analisisEstado.activo && analisisEstado.apagado_motivo === 'limite' && (
-              <span className="wa-pildora-analisis apagado">Análisis 24/7 apagado: llegó al límite de gasto del mes</span>
-            )}
-            {estado?.envio_modo !== 'activo' && (
-              <span className="wa-chip-prueba" title="Responda desde el celular de la oficina. Los chats de prueba se ven con la etiqueta «Prueba · no cuenta».">{estado?.envio_modo === 'apagado' ? 'Envío apagado' : 'Modo prueba'}</span>
-            )}
-          </div>
-          <div className="wa-cab-fila">
-            <span className="wa-tu">Tú: {primerNombre(nombre(yo))}</span>
-            <span className="wa-cab-turno">{turnoTexto}</span>
+          )}
+          {analisisEstado && !analisisEstado.activo && analisisEstado.apagado_motivo === 'limite' && (
+            <span className="wa-pildora-analisis apagado">Análisis 24/7 apagado: llegó al límite de gasto del mes</span>
+          )}
+        </div>
+        <div className="wa4-cab-acciones">
             <form action={cambiarAusente}>
               <input type="hidden" name="ausente" value={estado?.yo_ausente ? 'no' : 'si'} />
               <button className={`wa-interruptor${estado?.yo_ausente ? ' activo' : ''}`} role="switch" aria-checked={!!estado?.yo_ausente}
@@ -527,6 +534,9 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
             <details className="wa-mas">
               <summary>Más ▾</summary>
               <div>
+                {estado?.envio_modo !== 'activo' && (
+                  <p className="wa-chip-prueba wa4-mas-prueba">{estado?.envio_modo === 'apagado' ? 'Envío apagado: responda desde el celular de la oficina.' : 'Modo prueba: responda desde el celular de la oficina. Los chats de prueba no cuentan.'}</p>
+                )}
                 <Link href="/comercial/whatsapp/resumen">Resumen de la mañana</Link>
                 <Link href="/comercial/whatsapp/clasificar">Clasificar contactos</Link>
                 <Link href="/comercial/whatsapp/reglas">Reglas de atención (horario, avisos y costo del análisis)</Link>
@@ -569,7 +579,6 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 )}
               </div>
             </details>
-          </div>
         </div>
       </header>
       {!conv && masAntigua && (
@@ -578,16 +587,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
           <small>{escaladaTexto(masAntigua) ?? `Aviso enviado a ${primerNombre(nombre(masAntigua.asignado_a))}`} · tocar para responder</small>
         </Link>
       )}
-      {!abierto && !conv && cerrado && (
-        <div className="wa-aviso-cierre">
-          Cerrado desde {aperturaLegible(cerrado.desde)} · {escribieron > 0
-            ? <>escribieron {escribieron} contacto{escribieron === 1 ? '' : 's'}: {enPausa.length} espera{enPausa.length === 1 ? '' : 'n'} respuesta y {noNecesitan} no la necesita{noNecesitan === 1 ? '' : 'n'}</>
-            : 'todavía no escribió nadie'}
-          {apertura ? ` · el tiempo corre desde ${apertura}` : ''}
-        </div>
-      )}
       {!conv && (
-        <div className="wa-cifras" aria-label="Resumen">
+        <div className="wa-cifras wa4-cifras" aria-label="Resumen">
           <div className="wa-cifra">
             <strong className={atender.length ? 'rojo' : undefined}>{atender.length}</strong>
             <span>
@@ -646,18 +647,16 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
         </div>
       )}
 
-      {!conv && !errTurno && reglasAt?.solicitudes_activo !== false && (
-        <MiTurno filas={(turnoData ?? []) as FilaTurno[]} verTodo={verTodoTurno} persona={personaTurno} equipo={equipo} />
-      )}
 
       <div className="wa-columnas">
         {/* Lista */}
         <section className="wa-lista" aria-label="Conversaciones">
           <div className="wa-lista-arriba">
-            <form className="wa-buscar" action="/comercial/whatsapp" role="search">
+            <form className="wa-buscar wa4-buscar" action="/comercial/whatsapp" role="search">
               {/* key: al cambiar de filtro el cuadro siempre muestra la búsqueda vigente. */}
-              <input key={q} type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Nombre, número o cliente" aria-label="Buscar en todos los chats" />
-              <button type="submit" className="boton secundario">Buscar</button>
+              <input key={q} type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Buscar nombre, número o cliente" aria-label="Buscar en todos los chats" />
+              {/* v4: se busca con Enter; el botón queda para lectores de pantalla. */}
+              <button type="submit" className="sr-only">Buscar</button>
               {q && <Link href={enlace({ q: null, c: null })} className="wa-buscar-quitar" aria-label="Quitar búsqueda">×</Link>}
             </form>
             {q && (
@@ -666,28 +665,39 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 <Link href={enlace({ q: null, c: null })}>Quitar búsqueda</Link>
               </p>
             )}
-            {!q && <nav className="wa-segmento" aria-label="Filtros">
+            {!q && <nav className="wa-segmento wa4-pestanas" aria-label="Filtros">
               {FILTROS.filter((f) => f !== 'archivo').map((f) => (
                 <Link key={f} href={enlace({ ver: f, c: null })} className={f === ver ? 'activo' : undefined} aria-current={f === ver ? 'true' : undefined}>
-                  {NOMBRE_FILTRO[f]}{cuenta[f] != null ? ` ${cuenta[f]}` : ''}
+                  {NOMBRE_FILTRO[f]}{cuenta[f] ? <span className="wa4-cuenta"> {cuenta[f]}</span> : null}
                 </Link>
               ))}
             </nav>}
             {!q && (
-              <nav className="wa-chips-tipo" aria-label="Filtros del análisis">
+              <nav className="wa4-filtros" aria-label="Filtros del análisis">
+                {/* v4: los temas del análisis en un solo desplegable; «Urgentes» aparte. */}
+                <details className="wa4-tema">
+                  <summary>Tema: {ia && ia !== 'urgentes' ? GRUPOS_IA.find((g) => g.id === ia)?.filtro : 'todos'}</summary>
+                  <div>
+                    <Link href={enlace({ ia: null, c: null })} className={!ia || ia === 'urgentes' ? 'activo' : undefined}>Todos</Link>
+                    {GRUPOS_IA.map((g) => (
+                      <Link key={g.id} href={enlace({ ia: g.id, c: null })} className={ia === g.id ? 'activo' : undefined}>
+                        {g.filtro}<span>{cuentaGrupo[g.id]}</span>
+                      </Link>
+                    ))}
+                  </div>
+                </details>
                 {urgentesAtender > 0 && (
-                  <Link href={enlace({ ia: ia === 'urgentes' ? null : 'urgentes', c: null })} className={`rojo${ia === 'urgentes' ? ' activo' : ''}`}>Urgentes {urgentesAtender}</Link>
+                  <Link href={enlace({ ia: ia === 'urgentes' ? null : 'urgentes', c: null })} className={`wa4-urgentes${ia === 'urgentes' ? ' activo' : ''}`}>
+                    <span className="wa4-punto rojo" aria-hidden="true" />Urgentes {urgentesAtender}
+                  </Link>
                 )}
-                {GRUPOS_IA.filter((g) => cuentaGrupo[g.id] > 0).map((g) => (
-                  <Link key={g.id} href={enlace({ ia: ia === g.id ? null : g.id, c: null })} className={ia === g.id ? 'activo' : undefined}>{g.filtro} {cuentaGrupo[g.id]}</Link>
-                ))}
-                <Link href={enlace({ ver: ver === 'archivo' ? 'sin' : 'archivo', ia: null, c: null })} className={`wa-enlace-archivo${ver === 'archivo' ? ' activo' : ''}`}>Archivo</Link>
+                <Link href={enlace({ ver: ver === 'archivo' ? 'sin' : 'archivo', ia: null, c: null })} className={`wa4-archivo${ver === 'archivo' ? ' activo' : ''}`}>Archivo</Link>
               </nav>
             )}
           </div>
           {mostradas.length === 0 && <p className="wa-vacio">{q ? 'No hay conversaciones con esa búsqueda.' : ver === 'sin' ? 'No hay conversaciones esperando respuesta.' : 'No hay conversaciones aquí.'}</p>}
           <ul className="wa-filas">
-            {mostradas.map((c, i) => {
+            {mostradas.map((c) => {
               const u = ultimos.get(c.id);
               const entrante = u?.direccion === 'entrante' ? u : entrantes.get(c.id);
               const g = grupo(c);
@@ -699,29 +709,19 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               const pruebaFila = esPrueba(c);
               // Pendiente y lo último fue nuestro: solo salió la respuesta automática (una respuesta de persona quita la espera).
               const soloAutomatica = !!c.pendiente_desde && u?.direccion === 'saliente';
-              const pasoAviso = color === 'rojo';
               const quien = nombre(c.asignado_a);
               const an = analisisVigente(c);
               const urgente = esUrgente(c);
               const intencion = intencionDe(an);
               const porClasificar = !c.tipo_contacto && !c.cliente_id && !c.archivada;
               const sugerido = porClasificar ? an?.tipo_sugerido ?? null : null;
-              const encabezado = i === 0 && !q && ver !== 'archivo' && !ia;
               // Bandeja v3: toda fila muestra su dueño (Tuya, nombre o Sin dueño).
               const escalada = escaladas.get(c.id)?.escalada_a ?? null;
               const dueno = sinDuenoFila ? `Sin dueño${escalada ? ` · avisado a ${primerNombre(nombre(escalada))}` : ''}`
                 : c.asignado_a === yo ? 'Tuya' : quien ? primerNombre(quien) : c.archivada ? 'Historial' : 'Sin dueño';
               return (
                 <li key={c.id}>
-                  {encabezado && (
-                    <div className="wa-grupo">
-                      <strong>
-                        {modoOrden === 'espera' ? `${NOMBRE_FILTRO[ver]} · ${lista.length} · la que más espera, primero` : `${NOMBRE_FILTRO[ver]} · lo último que llegó, arriba`}
-                      </strong>
-                      {modoOrden === 'espera' && <small>{`Ámbar desde los ${aviso} min, rojo y sin dueño a la hora. `}En «Todas»: lo último que llegó, arriba.</small>}
-                    </div>
-                  )}
-                  <Link href={enlace({ c: c.id })} className={`wa-fila${c.id === id ? ' activa' : ''}${urgente || color === 'rojo' ? ' borde-rojo' : color === 'ambar' ? ' borde-ambar' : enPausaFila ? ' borde-pausa' : ''}${(cuentaFila || pruebaFila) && g !== 'cerrada' ? '' : ' apagada'}`}>
+                  <Link href={enlace({ c: c.id })} className={`wa-fila wa4-fila${c.id === id ? ' activa' : ''}${urgente || color === 'rojo' ? ' borde-rojo' : color === 'ambar' ? ' borde-ambar' : enPausaFila ? ' borde-pausa' : ''}${(cuentaFila || pruebaFila) && g !== 'cerrada' ? '' : ' apagada'}`}>
                     <span className="wa-avatar">{iniciales(c.clientes?.nombre ?? c.nombre_perfil, c.telefono)}</span>
                     <span className="wa-fila-cuerpo">
                       <span className="wa-fila-linea">
@@ -736,127 +736,103 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                       <span className={`wa-fila-texto wa-fila-cita${c.no_leidos > 0 ? ' sin-leer' : ''}`} title={an?.resumen ?? undefined}>
                         {entrante ? `«${resumenMensaje(entrante)}»` : u ? resumenMensaje(u) : 'Sin mensajes'}
                       </span>
-                      {soloAutomatica && <span className="wa-fila-auto">Respuesta automática enviada · falta que responda una persona</span>}
-                      <span className="wa-fila-pie">
-                        {pruebaFila && <span className="wa-chip-prueba-fila">Prueba · no cuenta</span>}
-                        {sinAnalizar.has(c.id) && <span className="wa-chip-ia urgente" title="La IA falló 3 veces con estos mensajes">Sin analizar</span>}
-                        {urgente && <span className="wa-chip-ia urgente" title={an?.motivo_prioridad ?? undefined}>Urgente</span>}
-                        {!porClasificar && (
-                          <span className={`wa-chip-tipo ${c.tipo_contacto ?? (c.cliente_id ? 'cliente' : '')}`}>
-                            {c.tipo_contacto ? `${nombreTipo(c.tipo_contacto)}${cuentaFila ? '' : ' · no cuenta'}` : c.cliente_id ? 'Cliente' : 'Historial'}
-                          </span>
-                        )}
-                        {an && u?.direccion !== 'saliente' && intencion && intencion !== 'cierre' && <span className={`wa-chip-ia ${intencion}`}>{nombreIntencion(intencion)}</span>}
-                        {an && prioridadDe(an) === 'no_requiere' && g !== 'cerrada' && <span className="wa-chip-ia gris">No requiere respuesta (análisis)</span>}
-                        {g === 'cerrada' ? <span>No requiere respuesta</span>
-                          : <span className={`wa-dueno${sinDuenoFila ? ' sin' : c.asignado_a === yo ? ' tuya' : ''}`}>{dueno}</span>}
+                      {/* v4: una sola línea gris (urgente · tema · dueño); sin fondos ni etiquetas de colores. */}
+                      <span className="wa-fila-pie wa4-meta">
+                        {urgente && <b className="wa4-urgente" title={an?.motivo_prioridad ?? undefined}>Urgente</b>}
+                        {porClasificar
+                          ? <span className="wa4-sin-clasificar">Sin clasificar{sugerido ? ` · parece ${nombreTipo(sugerido)}` : paisDe(c.telefono) ? ` · ${paisDe(c.telefono)}` : ''}</span>
+                          : !cuentaFila && !pruebaFila && c.tipo_contacto ? <span>{nombreTipo(c.tipo_contacto)} · no cuenta</span> : null}
+                        {[
+                          pruebaFila ? 'Prueba · no cuenta' : null,
+                          sinAnalizar.has(c.id) ? 'Sin analizar' : null,
+                          an && u?.direccion !== 'saliente' && intencion && intencion !== 'cierre' ? nombreIntencion(intencion) : null,
+                          an && prioridadDe(an) === 'no_requiere' && g !== 'cerrada' ? 'No requiere respuesta (análisis)' : null,
+                          soloAutomatica ? 'solo respuesta automática' : null,
+                          g === 'cerrada' ? 'No requiere respuesta' : dueno,
+                        ].filter(Boolean).map((t) => <span key={t}>{t}</span>)}
                         {c.no_leidos > 0 && <span className="wa-no-leidos" aria-label={`${c.no_leidos} sin leer`}>{c.no_leidos}</span>}
                       </span>
                     </span>
                   </Link>
-                  {sinDuenoFila && c.asignado_a !== yo && (
-                    <form action={tomar} className="wa-fila-tomar">
-                      <input type="hidden" name="conversacion" value={c.id} />
-                      <button className="boton">Tomarla</button>
-                    </form>
-                  )}
-                  {porClasificar && (
-                    <div className={`wa-fila-clasificar${urgente || pasoAviso ? ' rojo' : ''}`} aria-label="Clasificar este contacto">
-                      {sugerido ? (
-                        <>
-                          <span className="wa-chip-ia sugerido">Sugerido: {nombreTipo(sugerido)}</span>
-                          <form action={ponerTipo}>
-                            <input type="hidden" name="conversacion" value={c.id} />
-                            <input type="hidden" name="tipo" value={sugerido} />
-                            <button className="wa-confirmar">Confirmar</button>
-                          </form>
-                        </>
-                      ) : <span className="wa-chip-tipo nuevo">Nuevo{paisDe(c.telefono) ? ` · ${paisDe(c.telefono)}` : ''} · sin clasificar</span>}
-                      <details className="wa-otro">
-                        <summary>{sugerido ? 'Otro…' : 'Clasificar…'}</summary>
-                        <div>
-                          {TIPOS_RAPIDOS.filter((t) => t !== sugerido).map((t) => (
-                            <form key={t} action={ponerTipo}>
-                              <input type="hidden" name="conversacion" value={c.id} />
-                              <input type="hidden" name="tipo" value={t} />
-                              <button>{nombreTipo(t)}</button>
-                            </form>
-                          ))}
-                        </div>
-                      </details>
-                    </div>
-                  )}
                 </li>
               );
             })}
           </ul>
+          {!q && ver !== 'archivo' && mostradas.length > 0 && (
+            <p className="wa4-orden-nota" title={`Ámbar desde los ${aviso} min, rojo y sin dueño a la hora.`}>
+              {modoOrden === 'espera' ? 'La que más espera, primero' : 'Lo último que llegó, arriba'}
+            </p>
+          )}
           {lista.length > mostradas.length && <p className="wa-mostrando">Mostrando {mostradas.length} de {lista.length} · use el buscador para encontrar las demás</p>}
         </section>
 
         {/* Conversación */}
-        <section className="wa-conversacion" aria-label="Conversación">
+        <section className="wa-conversacion wa4-conv" aria-label="Conversación">
           {!conv ? (
-            <div className="wa-orden">
+            <div className="wa-orden wa4-inicio">
               <h2>{abierto ? `Tu orden de hoy, ${primerNombre(nombre(yo))} · ${baseOrden.length}` : `Por dónde empezar el ${apertura ?? 'próximo turno'}`}</h2>
-              <p className="wa-ayuda">
-                {abierto ? 'Primero lo que lleva más tiempo esperando.' : 'Es el resumen de la mañana: orden sugerido por el análisis.'} Al elegir una conversación, aquí aparece el chat.
+              {/* v4: el aviso de cierre pasa a ser la línea bajo el título. */}
+              <p className="wa4-subtitulo">
+                {!abierto && cerrado
+                  ? <>Cerrado desde {aperturaLegible(cerrado.desde)} · {escribieron > 0
+                      ? `escribieron ${escribieron} contacto${escribieron === 1 ? '' : 's'}: ${enPausa.length} espera${enPausa.length === 1 ? '' : 'n'} respuesta y ${noNecesitan} no la necesita${noNecesitan === 1 ? '' : 'n'}`
+                      : 'todavía no escribió nadie'}{apertura ? ` · el tiempo corre desde ${apertura}` : ''}.</>
+                  : 'Primero lo que lleva más tiempo esperando.'}
               </p>
-              {pasosOrden.length === 0 && <p className="wa-vacio">{abierto ? 'No tiene conversaciones por responder.' : 'No hay nada esperando respuesta.'}</p>}
-              <ol className="wa-orden-lista">
-                {pasosOrden.map((p, i) => (
-                  <li key={p.clave}>
-                    <Link href={p.href} className={`wa-orden-paso${p.rojo ? ' rojo' : p.ambar ? ' ambar' : ''}`}>
-                      <span className="wa-orden-num">{i + 1}</span>
-                      <span className="wa-orden-texto"><strong>{p.titulo}</strong><small>{p.ayuda}</small></span>
-                      <span className="wa-orden-ir">{p.ir}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ol>
-              {sinDuenoLista.length > 0 && (
-                <ul className="wa-sin-dueno">
-                  {sinDuenoLista.map((c) => {
+              {pasosOrden.length === 0 && sinDuenoLista.length === 0 && <p className="wa-vacio">{abierto ? 'No tiene conversaciones por responder.' : 'No hay nada esperando respuesta.'}</p>}
+              {(pasosOrden.length > 0 || sinDuenoLista.length > 0) && (
+                <ol className="wa-orden-lista wa4-orden">
+                  {pasosOrden.map((p, i) => (
+                    <li key={p.clave}>
+                      <Link href={p.href} className={`wa-orden-paso${p.rojo ? ' rojo' : p.ambar ? ' ambar' : ''}`}>
+                        <span className="wa-orden-num">{i + 1}</span>
+                        <span className="wa-orden-texto"><strong>{p.titulo}</strong><small>{p.ayuda}</small></span>
+                        <span className="wa-orden-ir">{p.ir}</span>
+                      </Link>
+                    </li>
+                  ))}
+                  {/* v4: los «sin dueño» en la misma lista, con «Tomar» en la fila (antes, una caja aparte). */}
+                  {sinDuenoLista.map((c, i) => {
                     const escalada = escaladas.get(c.id)?.escalada_a ?? null;
                     return (
-                      <li key={c.id}>
-                        <Link href={enlace({ c: c.id })}>
-                          <strong>Sin dueño: {titulo(c)} espera {minutosLegibles(minDe(c))}</strong>
-                          <small>
-                            {c.asignado_a ? `${primerNombre(nombre(c.asignado_a))} no respondió en 1 h.` : 'No tiene dueño.'}
-                            {escalada ? ` Ya se avisó a ${primerNombre(nombre(escalada))}.` : ''}
-                          </small>
+                      <li key={`sd-${c.id}`} className="wa4-orden-sin-dueno">
+                        <Link href={enlace({ c: c.id })} className={`wa-orden-paso${esUrgente(c) || colorEspera(minDe(c)) === 'rojo' ? ' rojo' : ''}`}>
+                          <span className="wa-orden-num">{pasosOrden.length + i + 1}</span>
+                          <span className="wa-orden-texto">
+                            <strong>{titulo(c)}</strong>
+                            <small>
+                              Sin dueño · espera {minutosLegibles(minDe(c))}
+                              {c.asignado_a ? ` · ${primerNombre(nombre(c.asignado_a))} no respondió en 1 h` : ''}
+                              {escalada ? ` · avisado a ${primerNombre(nombre(escalada))}` : ''}
+                            </small>
+                          </span>
+                          {c.asignado_a === yo && <span className="wa-orden-ir">Abrir</span>}
                         </Link>
                         {c.asignado_a !== yo && (
-                          <form action={tomar}>
+                          <form action={tomar} className="wa4-orden-tomar">
                             <input type="hidden" name="conversacion" value={c.id} />
-                            <button className="boton">Tomarla</button>
+                            <button className="wa4-tomar">Tomar</button>
                           </form>
                         )}
                       </li>
                     );
                   })}
-                </ul>
+                </ol>
               )}
               {pruebasPendientes.length > 0 && (
-                <div className="wa-orden-prueba">
-                  <strong>Chats de prueba · no cuentan</strong>
-                  {pruebasPendientes.map((c) => (
-                    <Link key={c.id} href={enlace({ c: c.id })}>
-                      <span>{titulo(c)}</span><span className="wa-chip-prueba-fila">Prueba · no cuenta</span>
-                    </Link>
+                <p className="wa4-nota-gris">
+                  Chats de prueba (no cuentan): {pruebasPendientes.map((c, i) => (
+                    <span key={c.id}>{i > 0 ? ', ' : ''}<Link href={enlace({ c: c.id })}>{titulo(c)}</Link></span>
                   ))}
-                  <small>No suman en ninguna cifra, no entran al reparto y no cambian la orden de nadie.</small>
-                </div>
+                </p>
               )}
-              {abierto ? (
-                restoEquipo.length > 0 && (
-                  <div className="wa-orden-resto">
-                    <strong>Del resto del equipo</strong>
-                    <p>{restoEquipo.join(' · ')}</p>
-                  </div>
-                )
-              ) : (
-                <p className="wa-ayuda">«Ver» aplica el filtro de la lista.{noNecesitan > 0 ? ` ${noNecesitan === 1 ? 'El que no necesita respuesta está' : `Los ${noNecesitan} que no necesitan respuesta están`} en «Todas».` : ''}</p>
+              {abierto && restoEquipo.length > 0 && <p className="wa4-nota-gris">Resto del equipo: {restoEquipo.join(' · ')}</p>}
+              {!abierto && noNecesitan > 0 && (
+                <p className="wa4-nota-gris">{noNecesitan === 1 ? 'El que no necesita respuesta está' : `Los ${noNecesitan} que no necesitan respuesta están`} en «Todas».</p>
+              )}
+              {/* v4: «Mi turno» (solicitudes abiertas) baja aquí, debajo del orden del día. */}
+              {!errTurno && reglasAt?.solicitudes_activo !== false && (
+                <MiTurno filas={(turnoData ?? []) as FilaTurno[]} verTodo={verTodoTurno} persona={personaTurno} equipo={equipo} />
               )}
             </div>
           ) : (
@@ -881,8 +857,12 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                       <input type="hidden" name="conversacion" value={conv.id} />
                     </FormularioAccion>
                   )}
+                  {/* v4: «No requiere respuesta» y «Pasar a» dentro de un solo menú «⋯». */}
+                  <details className="wa4-mas-conv">
+                    <summary aria-label="Más acciones" title="Más acciones">⋯</summary>
+                    <div className="wa4-mas-conv-menu">
                   {conv.pendiente_desde && (
-                    <details className="wa-pasar wa-sin-respuesta discreto">
+                    <details className="wa4-sub">
                       <summary>No requiere respuesta</summary>
                       <FormularioAccion accion={noRequiereRespuesta} boton="Quitar de pendientes">
                         <input type="hidden" name="conversacion" value={conv.id} />
@@ -897,8 +877,8 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                       </FormularioAccion>
                     </details>
                   )}
-                  <details className="wa-pasar">
-                    <summary>Pasar a</summary>
+                  <details className="wa4-sub">
+                    <summary>Pasar a otra persona</summary>
                     <FormularioAccion accion={pasar} boton="Pasar">
                       <input type="hidden" name="conversacion" value={conv.id} />
                       <label>
@@ -912,8 +892,16 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                       </label>
                     </FormularioAccion>
                   </details>
+                    </div>
+                  </details>
                 </div>
               </header>
+              <nav className="wa4-tabs-cel" aria-label="Ver">
+                <Link href={enlace({ ficha: 'chat' })} className={!verFichaCel ? 'activa' : undefined}>Chat</Link>
+                {fichas.map((f) => (
+                  <Link key={f} href={enlace({ ficha: f })} className={verFichaCel && ficha === f ? 'activa' : undefined}>{NOMBRE_FICHA[f]}</Link>
+                ))}
+              </nav>
               {fallido && (
                 <div className="wa-sin-analizar" role="alert">
                   <div>
@@ -927,14 +915,22 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               )}
               {/* Revisión v2: una sola banda (espera + análisis + «Corregir»). Sin análisis, la franja de espera de siempre. */}
               {anConv ? (
-                <div className={`wa-banda-analisis${prioridadDe(anConv) === 'urgente' && conv.pendiente_desde ? ' urgente' : ''}`}>
+                (() => {
+                  // v4: tarjeta del análisis en 3 líneas. Línea 1: Urgente · qué quiere · meta gris · Corregir.
+                  // Línea 2: resumen. Línea 3: un solo botón verde «Responder» y «Posponer ▾».
+                  const urgentePend = prioridadDe(anConv) === 'urgente' && !!conv.pendiente_desde;
+                  const intencion = nombreIntencion(intencionDe(anConv));
+                  const responder = !!conv.pendiente_desde && puedeEnviar && ventanaMs > 0;
+                  return (
+                <div className={`wa-banda-analisis wa4-ia${urgentePend ? ' urgente' : ''}`}>
                   <div className="wa-banda-linea">
-                    {esperaChip && <span className={`wa-chip-espera${esperaChip.rojo ? ' rojo' : ''}`} title={esperaRegla}>{esperaChip.texto}</span>}
+                    {urgentePend && <b className="wa4-ia-urgente">Urgente</b>}
+                    {intencion && <strong className="wa4-ia-intencion">{intencion}</strong>}
+                    {esperaChip && <span className={`wa4-ia-espera${esperaChip.rojo ? ' rojo' : ''}`} title={esperaRegla}>{esperaChip.texto}</span>}
                     <span className="wa-banda-meta">
-                      {[`Análisis ${momentoCorto(anConv.analizado_en ?? anConv.hasta_momento, hoy)}${anConv.fuera_horario ? ' (fuera de horario)' : ''}`,
+                      {[`IA · ${momentoCorto(anConv.analizado_en ?? anConv.hasta_momento, hoy)}${anConv.fuera_horario ? ' (fuera de horario)' : ''}`,
                         anConv.tipo_sugerido && !conv.tipo_contacto ? nombreTipo(anConv.tipo_sugerido) : null,
-                        nombreIntencion(intencionDe(anConv)),
-                        prioridadDe(anConv) === 'urgente' ? `Urgente: ${anConv.motivo_prioridad ?? ''}` : nombrePrioridad(prioridadDe(anConv)),
+                        prioridadDe(anConv) === 'urgente' ? (anConv.motivo_prioridad ?? null) : nombrePrioridad(prioridadDe(anConv)),
                         anConv.accion === 'cerro_espera' && !anConv.correccion ? 'Se quitó de pendientes (corrija si no es así)' : null,
                         anConv.correccion ? 'Corregido por el equipo' : null,
                         !anAlDia ? 'Llegaron mensajes nuevos: se están analizando' : null].filter(Boolean).join(' · ')}
@@ -942,22 +938,31 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                     {!anConv.correccion && <CorregirAnalisis a={anConv} />}
                   </div>
                   <p>{anConv.resumen ?? 'Sin resumen.'}</p>
-                  {prioridadDe(anConv) === 'urgente' && conv.pendiente_desde && (
-                    <div className="wa-urgente-acciones">
-                      {puedeEnviar && ventanaMs > 0 && (
-                        <Link href={`${enlace({ modo: 'responder' })}#redactar`} className="boton">Responder ahora</Link>
+                  {(responder || urgentePend) && (
+                    <div className="wa-urgente-acciones wa4-ia-acciones">
+                      {responder && (
+                        <Link href={`${enlace({ modo: 'responder' })}#redactar`} className="boton">Responder</Link>
                       )}
-                      <form action={posponerUrgente}>
-                        <input type="hidden" name="conversacion" value={conv.id} />
-                        <button type="submit" className="boton secundario">{!abierto && apertura ? `Lo veo ${apertura}` : 'Recordar en 1 h'}</button>
-                      </form>
-                      <form action={noEsUrgente}>
-                        <input type="hidden" name="analisis" value={anConv.id} />
-                        <button type="submit" className="boton secundario">No es urgente</button>
-                      </form>
+                      {urgentePend && (
+                        <details className="wa4-posponer">
+                          <summary className="boton secundario">Posponer ▾</summary>
+                          <div className="wa4-posponer-menu">
+                            <form action={posponerUrgente}>
+                              <input type="hidden" name="conversacion" value={conv.id} />
+                              <button type="submit">{!abierto && apertura ? `Lo veo ${apertura}` : 'Recordar en 1 h'}</button>
+                            </form>
+                            <form action={noEsUrgente}>
+                              <input type="hidden" name="analisis" value={anConv.id} />
+                              <button type="submit">No es urgente</button>
+                            </form>
+                          </div>
+                        </details>
+                      )}
                     </div>
                   )}
                 </div>
+                  );
+                })()
               ) : (
                 <>
               {espera != null && cuentaMeta(conv.tipo_contacto) && (
@@ -1004,31 +1009,31 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                     </div>
                   );
                 })}
-                {conv.ultimo_entrante_en && (
-                  <div className={`wa-ventana${ventanaMs > 0 ? '' : ' cerrada'}`}>
-                    <span className="wa-aviso-punto" aria-hidden="true" />
-                    {ventanaMs > 0
-                      ? `Ventana de 24 h abierta: quedan ${Math.floor(ventanaMs / 3600_000)} h ${Math.floor((ventanaMs % 3600_000) / 60_000)} min de texto libre. Después, solo plantilla aprobada.`
-                      : `Ventana de 24 h cerrada (venció ${aperturaLegible(new Date(Date.parse(conv.ultimo_entrante_en) + 24 * 3600_000).toISOString())}): para volver a escribir hará falta una plantilla aprobada por Meta.`}
-                  </div>
-                )}
                 <AlFinal clave={`${conv.id}-${items.length}`} />
               </div>
               <div id="redactar" className={`wa-redactar ${modo}`}>
-                <nav className="wa-modos" aria-label="Qué escribir">
+                <nav className="wa-modos wa4-modos" aria-label="Qué escribir">
                   {puedeEnviar ? (
                     <>
                       {ventanaMs > 0
-                        ? <Link href={enlace({ modo: 'responder' })} className={`wa-modo responder${modo === 'responder' ? ' activo' : ''}`}>Responder al cliente</Link>
-                        : <span className="wa-modo apagado" title="Pasaron más de 24 h: solo plantilla">Responder al cliente</span>}
+                        ? <Link href={enlace({ modo: 'responder' })} className={`wa-modo responder${modo === 'responder' ? ' activo' : ''}`} title={`Se envía por WhatsApp a ${telefonoLegible(conv.telefono)} y queda también en el celular de la oficina`}>Responder</Link>
+                        : <span className="wa-modo apagado" title="Pasaron más de 24 h: solo plantilla">Responder</span>}
                       <Link href={enlace({ modo: 'plantilla' })} className={`wa-modo plantilla${modo === 'plantilla' ? ' activo' : ''}`}>Plantilla</Link>
                     </>
-                  ) : <span className="wa-modo apagado">Responder al cliente</span>}
-                  <Link href={enlace({ modo: 'nota' })} className={`wa-modo nota${modo === 'nota' ? ' activo' : ''}`}>Nota interna (el cliente no la ve)</Link>
+                  ) : <span className="wa-modo apagado">Responder</span>}
+                  <Link href={enlace({ modo: 'nota' })} className={`wa-modo nota${modo === 'nota' ? ' activo' : ''}`} title="El cliente no la ve">Nota interna</Link>
+                  {conv.ultimo_entrante_en && (
+                    <span className={`wa4-ventana${ventanaMs > 0 ? '' : ' cerrada'}`}
+                      title={ventanaMs > 0 ? 'Mientras la ventana está abierta se escribe texto libre. Después, solo plantilla aprobada por Meta.'
+                        : `Venció ${aperturaLegible(new Date(Date.parse(conv.ultimo_entrante_en) + 24 * 3600_000).toISOString())}: para volver a escribir hace falta una plantilla aprobada por Meta.`}>
+                      {ventanaMs > 0
+                        ? `Ventana 24 h: quedan ${Math.floor(ventanaMs / 3600_000)} h ${Math.floor((ventanaMs % 3600_000) / 60_000)} min`
+                        : 'Ventana 24 h cerrada: solo plantilla'}
+                    </span>
+                  )}
                 </nav>
                 {modo === 'responder' && (
                   <>
-                    <p className="wa-ayuda verde">Modo respuesta: se envía por WhatsApp a {telefonoLegible(conv.telefono)} y queda también en el celular de la oficina.</p>
                     <Redactor conversacion={conv.id} respuestas={respuestas} precios={precios}
                       nombreContacto={(conv.nombre_perfil ?? '').split(' ')[0] ?? ''} yo={(nombre(yo) ?? '').split(' ')[0] ?? ''} />
                   </>
@@ -1057,12 +1062,95 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
 
         {/* Contacto */}
         {conv && (
-          <aside className="wa-contacto" aria-label="Contacto">
-            <h2>Contacto</h2>
-            <strong>{telefonoLegible(conv.telefono)}</strong>
-            {!conv.tipo_contacto && !conv.cliente_id && !conv.archivada ? (
-              <p className="wa-ayuda">Sin clasificar: clasifíquelo en su fila de la lista (sugerencia + «Confirmar»).</p>
-            ) : (<>
+          <aside className="wa-contacto wa4-ficha" aria-label="Ficha del contacto">
+            <nav className="wa4-fichas" aria-label="Ficha">
+              {fichas.map((f) => (
+                <Link key={f} href={enlace({ ficha: f })} className={ficha === f ? 'activa' : undefined}>{NOMBRE_FICHA[f]}</Link>
+              ))}
+            </nav>
+            <div className="wa4-ficha-cuerpo">
+            {!conv.tipo_contacto && !conv.cliente_id && !conv.archivada && (
+              // v4: clasificar pasa de la fila de la lista a la ficha del contacto.
+              <div className="wa4-clasificar" aria-label="Clasificar este contacto">
+                <span>Sin clasificar{anConv?.tipo_sugerido ? ` · parece ${nombreTipo(anConv.tipo_sugerido)}` : paisDe(conv.telefono) ? ` · ${paisDe(conv.telefono)}` : ''}</span>
+                {anConv?.tipo_sugerido && (
+                  <form action={ponerTipo}>
+                    <input type="hidden" name="conversacion" value={conv.id} />
+                    <input type="hidden" name="tipo" value={anConv.tipo_sugerido} />
+                    <button className="wa4-enlace">Confirmar</button>
+                  </form>
+                )}
+                <details className="wa-otro wa4-otro">
+                  <summary>{anConv?.tipo_sugerido ? 'Otro…' : 'Clasificar…'}</summary>
+                  <div>
+                    {TIPOS_RAPIDOS.filter((t) => t !== anConv?.tipo_sugerido).map((t) => (
+                      <form key={t} action={ponerTipo}>
+                        <input type="hidden" name="conversacion" value={conv.id} />
+                        <input type="hidden" name="tipo" value={t} />
+                        <button>{nombreTipo(t)}</button>
+                      </form>
+                    ))}
+                  </div>
+                </details>
+              </div>
+            )}
+
+            {ficha === 'cotizar' && (<>
+            {anConv ? <PanelAnalisis a={anConv} conv={conv} prospecto={prospecto} /> : <p className="wa-ayuda">Todavía no hay análisis de esta conversación: los datos para cotizar aparecen cuando la IA la lea.</p>}
+            {precios.length > 0 && !esProveedor(conv.tipo_contacto) && (
+              <div className="wa-caja">
+                <h3>Precio de lista vigente</h3>
+                <ul className="wa-precios">
+                  {(prospecto?.producto_id && precios.some((x) => x.producto_id === prospecto?.producto_id)
+                    ? precios.filter((x) => x.producto_id === prospecto?.producto_id) : precios).slice(0, 6).map((x) => <li key={x.id}>{x.etiqueta}</li>)}
+                </ul>
+                <p className="wa-ayuda">Solo lectura. Para responder, use «+ Precio de lista» al escribir. El precio lo fija gerencia en Precios.</p>
+              </div>
+            )}
+            {!conv.cliente_id && !esProveedor(conv.tipo_contacto) && (
+              <details className="wa-caja oro wa4-prospecto">
+                <summary>{prospecto ? 'Prospecto guardado · editar' : 'Guardar como prospecto'}</summary>
+                <p className="wa-ayuda">Lo mínimo para no perderlo. Se completa después en {prospecto?.id ? <Link href={`/comercial/prospectos/${prospecto.id}`}>su ficha de prospecto</Link> : 'Prospectos'}.</p>
+                <FormularioAccion accion={guardarProspecto} boton={prospecto ? 'Guardar cambios' : 'Guardar prospecto'} clase="wa-form-prospecto">
+                  <input type="hidden" name="conversacion" value={conv.id} />
+                  <label>Empresa o nombre<input name="empresa" maxLength={120} defaultValue={prospecto?.empresa ?? conv.nombre_perfil ?? ''} /></label>
+                  <div className="wa-dos">
+                    <label>País<input name="pais" maxLength={40} defaultValue={prospecto?.pais ?? paisSugerido(anConv?.datos?.destino, paisDe(conv.telefono), anConv?.pais)?.pais ?? ''} /></label>
+                    <label>Camiones al mes<input name="camiones" inputMode="decimal" defaultValue={prospecto?.camiones_mes != null ? String(prospecto.camiones_mes) : ''} /></label>
+                  </div>
+                  <label>
+                    Producto de interés
+                    <select name="producto" defaultValue={prospecto?.producto_id ?? ''}>
+                      <option value="">— Sin definir —</option>
+                      {productos.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                    </select>
+                  </label>
+                  <fieldset className="wa-temperatura">
+                    <legend>Temperatura</legend>
+                    {TEMPERATURAS.map((t) => (
+                      <label key={t.id} className={`wa-temp ${t.id}`}>
+                        <input type="radio" name="temperatura" value={t.id} defaultChecked={(prospecto?.temperatura ?? 'por_aclarar') === t.id} />
+                        {t.nombre}
+                      </label>
+                    ))}
+                  </fieldset>
+                  <label>Nota<textarea name="nota" rows={2} maxLength={500} defaultValue={prospecto?.nota ?? ''} /></label>
+                </FormularioAccion>
+              </details>
+            )}
+            </>)}
+
+            {ficha === 'mercado' && (<>
+            {!esProveedor(conv.tipo_contacto) && (
+              <Suspense key={`mercado-${conv.id}`} fallback={<div className="wa-caja"><h3>Mercado</h3><p className="wa-ayuda">Cargando el mercado…</p></div>}>
+                <PanelMercado conversacion={conv.id} />
+              </Suspense>
+            )}
+            </>)}
+
+            {ficha === 'contacto' && (<>
+            <strong className="wa4-ficha-tel">{telefonoLegible(conv.telefono)}</strong>
+            {(conv.tipo_contacto || conv.cliente_id || conv.archivada) && (<>
             <p className="wa-ayuda">Tipo de contacto (solo cliente y prospecto cuentan en la meta)</p>
             <div className="wa-tipos">
               {TIPOS_CONTACTO.map((t) => (
@@ -1077,7 +1165,6 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               ))}
             </div>
             </>)}
-
             {esProveedor(conv.tipo_contacto) && (
               <>
                 <div className="wa-caja">
@@ -1119,20 +1206,6 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 </div>
               </>
             )}
-
-            {reglasAt && !esProveedor(conv.tipo_contacto) && (
-              <div className="wa-caja">
-                <h3>Llamadas</h3>
-                <RegistrarLlamada conversacion={conv.id} cliente={conv.cliente_id} productos={productos.map((x) => x.nombre)} />
-              </div>
-            )}
-            {anConv && <PanelAnalisis a={anConv} conv={conv} prospecto={prospecto} />}
-            {!esProveedor(conv.tipo_contacto) && (
-              <Suspense key={`mercado-${conv.id}`} fallback={<div className="wa-caja"><h3>Mercado</h3><p className="wa-ayuda">Cargando el mercado…</p></div>}>
-                <PanelMercado conversacion={conv.id} />
-              </Suspense>
-            )}
-
             {!esProveedor(conv.tipo_contacto) && <div className="wa-caja">
               <h3>Cliente del catálogo</h3>
               {conv.clientes ? <p><strong>{conv.clientes.nombre}</strong></p> : <p className="wa-ayuda">No está unida a un cliente.</p>}
@@ -1168,52 +1241,17 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
                 </div>
               ) : null)}
             </div>}
-
-            {!conv.cliente_id && !esProveedor(conv.tipo_contacto) && (
-              <div className="wa-caja oro">
-                <h3>Prospecto rápido</h3>
-                <p className="wa-ayuda">Lo mínimo para no perderlo. Se completa después en {prospecto?.id ? <Link href={`/comercial/prospectos/${prospecto.id}`}>su ficha de prospecto</Link> : 'Prospectos'}.</p>
-                <FormularioAccion accion={guardarProspecto} boton={prospecto ? 'Guardar cambios' : 'Guardar prospecto'} clase="wa-form-prospecto">
-                  <input type="hidden" name="conversacion" value={conv.id} />
-                  <label>Empresa o nombre<input name="empresa" maxLength={120} defaultValue={prospecto?.empresa ?? conv.nombre_perfil ?? ''} /></label>
-                  <div className="wa-dos">
-                    <label>País<input name="pais" maxLength={40} defaultValue={prospecto?.pais ?? paisSugerido(anConv?.datos?.destino, paisDe(conv.telefono), anConv?.pais)?.pais ?? ''} /></label>
-                    <label>Camiones al mes<input name="camiones" inputMode="decimal" defaultValue={prospecto?.camiones_mes != null ? String(prospecto.camiones_mes) : ''} /></label>
-                  </div>
-                  <label>
-                    Producto de interés
-                    <select name="producto" defaultValue={prospecto?.producto_id ?? ''}>
-                      <option value="">— Sin definir —</option>
-                      {productos.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
-                    </select>
-                  </label>
-                  <fieldset className="wa-temperatura">
-                    <legend>Temperatura</legend>
-                    {TEMPERATURAS.map((t) => (
-                      <label key={t.id} className={`wa-temp ${t.id}`}>
-                        <input type="radio" name="temperatura" value={t.id} defaultChecked={(prospecto?.temperatura ?? 'por_aclarar') === t.id} />
-                        {t.nombre}
-                      </label>
-                    ))}
-                  </fieldset>
-                  <label>Nota<textarea name="nota" rows={2} maxLength={500} defaultValue={prospecto?.nota ?? ''} /></label>
-                </FormularioAccion>
-              </div>
-            )}
-
-            {precios.length > 0 && !esProveedor(conv.tipo_contacto) && (
+            {reglasAt && !esProveedor(conv.tipo_contacto) && (
               <div className="wa-caja">
-                <h3>Precio de lista vigente</h3>
-                <ul className="wa-precios">
-                  {(prospecto?.producto_id && precios.some((x) => x.producto_id === prospecto?.producto_id)
-                    ? precios.filter((x) => x.producto_id === prospecto?.producto_id) : precios).slice(0, 6).map((x) => <li key={x.id}>{x.etiqueta}</li>)}
-                </ul>
-                <p className="wa-ayuda">Solo lectura. Para responder, use «+ Precio de lista» al escribir. El precio lo fija gerencia en Precios.</p>
+                <h3>Llamadas</h3>
+                <RegistrarLlamada conversacion={conv.id} cliente={conv.cliente_id} productos={productos.map((x) => x.nombre)} />
               </div>
             )}
+            </>)}
 
+            {ficha === 'historial' && (<>
             <div className="wa-caja gris">
-              <h3>Tiempos de esta conversación</h3>
+              <h3>Tiempos</h3>
               <dl className="wa-tiempos">
                 {conv.pendiente_desde ? (
                   <>
@@ -1233,7 +1271,7 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               </dl>
             </div>
 
-            <h3>Historial</h3>
+            <h3>Cambios de responsable y notas</h3>
             <ul className="wa-historial">
               {asignaciones.length === 0 && <li className="wa-ayuda">Sin cambios de responsable.</li>}
               {asignaciones.map((a) => (
@@ -1244,12 +1282,17 @@ export default async function PaginaWhatsapp({ searchParams }: { searchParams: P
               ))}
               {notas.slice(-5).reverse().map((n) => <li key={n.id}>{momentoCorto(n.creado_en, hoy)} Nota interna de {nombre(n.autor) ?? 'el equipo'}</li>)}
             </ul>
+            </>)}
+            </div>
           </aside>
         )}
       </div>
     </div>
   );
 }
+
+type Ficha = 'cotizar' | 'mercado' | 'contacto' | 'historial';
+const NOMBRE_FICHA: Record<Ficha, string> = { cotizar: 'Cotizar', mercado: 'Mercado', contacto: 'Contacto', historial: 'Historial' };
 
 function AlertaFila({ a, nombre, aviso }: { a: Alerta; nombre: (id: string | null) => string | undefined; aviso: number }) {
   const esc = a.nivel === 'escalada' || a.nivel === 'gerencia';
@@ -1367,7 +1410,7 @@ function CorregirAnalisis({ a }: { a: Analisis }) {
   const intencion = intencionDe(a);
   return (
     <details className="wa-corregir">
-      <summary>¿Algo está mal? Corregir</summary>
+      <summary title="¿Algo está mal? Corregir el análisis">✎ Corregir</summary>
       <FormularioAccion accion={corregirAnalisis} boton="Guardar corrección">
         <input type="hidden" name="analisis" value={a.id} />
         <label>Qué quiere
