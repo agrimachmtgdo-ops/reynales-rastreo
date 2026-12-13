@@ -10188,3 +10188,10 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 .acciones-costo .piso-frente-costo .netback-bajo { color: var(--rojo); font-weight: 600; }
 .aviso-piso-costo span + span { display: block; }
 .netback-costo-cierre { margin-top: 8px; }
+/* Turnos · E3: hora de marcha al cerrar un turno de harina abierto tarde; confirmar una cantidad fuera de lo posible. */
+.tn-marcha { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.tn-marcha label { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; }
+.tn-marcha input[type="time"] { width: auto; font-size: 17px; padding: 8px 10px; border: 2px solid var(--borde-control); border-radius: 10px; }
+.tn-marcha .ayuda { flex: 1 1 280px; margin: 0; }
+.pl-confirmo { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; margin: 4px 0; }
+.pl-confirmo input[type="checkbox"] { width: 22px; height: 22px; margin: 0; }

@@ -9,12 +9,19 @@ export interface EstimadoTurno {
   base_kg?: number; estado_turno?: string;
   silo_llenado?: { id: string; codigo: string; nombre: string | null } | null;
   asiento?: AsientoEstimado | null;
+  /** E3 (M1): horario del turno, apertura real y hora de marcha anotada (null = desde el inicio del horario). */
+  inicio_horario?: string; abierto_en?: string | null; marcha_desde?: string | null; abierto_tarde?: boolean;
+  /** E3 (M2): aditivos que pide la receta, los que faltó pesar (se descuentan del almacén) y su silo. */
+  aditivos_receta_kg?: number | null; aditivos_por_receta_kg?: number | null;
+  silo_aditivos?: string | null;
 }
 
 /** E3b: lo que el cierre del turno asentó en el stock. */
 export interface AsientoEstimado {
   llenado_kg: number | null; silo: string | null; lote: string | null; faltante_kg: number;
-  consumos: { silo: string; clase: 'materia_prima' | 'subproducto'; kg: number }[];
+  consumos: { silo: string; clase: 'materia_prima' | 'subproducto' | 'aditivo'; kg: number }[];
+  /** E3 (M2): aditivos descontados por receta. */
+  aditivos_kg?: number | null;
 }
 
 /** E3b: silo de producto de la línea (silos_producto_linea). */

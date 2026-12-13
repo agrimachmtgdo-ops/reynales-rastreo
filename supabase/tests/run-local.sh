@@ -71,6 +71,7 @@ for f in migrations/*.sql; do
   # Turnos · E1 de la prueba de punta a punta (existencias de harina y silos): después de E4, con su prueba.
   [[ "$f" == *20271221000100_turnos_e1_existencias.sql ]] && continue
   [[ "$f" == *20271222000100_turnos_e2_balance_harina.sql ]] && continue
+  [[ "$f" == *20271224000100_turnos_e3_entradas.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2408,6 +2409,15 @@ echo "→ ida y vuelta de la reversión del costo de cierre"
 "${PSQL[@]}" -d "$DB" -f revertir/20271223000100_costo_cierre.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.costos_cierre') is null and to_regprocedure('public.cargar_costo_cierre(date,uuid,uuid,numeric,numeric,numeric,numeric,numeric,numeric,numeric,numeric,text)') is null and (select count(*) from information_schema.parameters where specific_schema = 'public' and specific_name like 'capacidad\_medida\_lineas\_%' and parameter_mode = 'OUT') = 9" | grep -qx t || { echo "FALLÓ: la reversión del costo de cierre no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271223000100_costo_cierre.sql
+# Turnos · E3 (prueba de punta a punta 13-dic): hora real de marcha, aditivos por receta, factor de Silos desde el
+# último corte, silo de soya por defecto y envasado imposible. Después de E2. Aplicar, probar (464), revertir y reaplicar.
+echo "→ Turnos · E3: entradas del turno"
+"${PSQL[@]}" -d "$DB" -f migrations/20271224000100_turnos_e3_entradas.sql
+"${PSQL[@]}" -d "$DB" -f tests/464_turnos_e3_entradas.sql
+echo "→ ida y vuelta de la reversión de E3 de Turnos"
+"${PSQL[@]}" -d "$DB" -f revertir/20271224000100_turnos_e3_entradas.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.fijar_marcha_turno(uuid,time)') is null and to_regprocedure('public.guardar_silo_aditivos(uuid,uuid)') is null and not exists (select 1 from information_schema.columns where table_schema='public' and ((table_name='turnos_planta' and column_name='marcha_desde') or (table_name='lineas_planta' and column_name='silo_aditivos_id')))" | grep -qx t || { echo "FALLÓ: la reversión de E3 de Turnos no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271224000100_turnos_e3_entradas.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

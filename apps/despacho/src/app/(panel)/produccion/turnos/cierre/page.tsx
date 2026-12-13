@@ -35,7 +35,7 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const hoy = hoyBolivia();
   const supabase = await crearClienteServidor();
-  const { data: lineasData } = await supabase.from('lineas_planta').select('id, nombre, registro_consumo, cierre_dia_desde').eq('activo', true).order('orden');
+  const { data: lineasData } = await supabase.from('lineas_planta').select('*').eq('activo', true).order('orden');
   const lineas = ((lineasData ?? []) as LineaCierre[]).filter((l) => l.registro_consumo === 'dia');
   const linea = lineas.find((l) => l.id === sp.linea) ?? lineas[0];
   const fecha = esFecha(sp.fecha) && sp.fecha <= hoy ? sp.fecha : ayer(hoy);
@@ -79,7 +79,9 @@ export default async function PaginaCierreDia({ searchParams }: { searchParams: 
   const silos: SiloSoya[] = ((silosData ?? []) as { id: string; codigo: string; nombre: string | null; lotes: { clase: string; estado: string; saldo_kg: number }[] }[])
     .map((s) => ({ id: s.id, codigo: s.codigo, nombre: s.nombre, saldo: s.lotes.filter((l) => l.clase === 'materia_prima' && l.estado === 'liberado').reduce((a, l) => a + Number(l.saldo_kg), 0) }))
     .filter((s) => s.saldo > 0);
-  const siloPorDefecto = (ultimo as { silo_id: string } | null)?.silo_id ?? [...silos].sort((a, b) => b.saldo - a.saldo)[0]?.id ?? '';
+  // E3 (M6): primero el silo de soya de la línea (Catálogos → Planta), luego el del último cierre, luego el de más saldo.
+  const siloLinea = (linea as LineaCierre & { silo_materia_prima_id?: string | null }).silo_materia_prima_id ?? null;
+  const siloPorDefecto = (siloLinea && silos.some((s) => s.id === siloLinea) ? siloLinea : null) ?? (ultimo as { silo_id: string } | null)?.silo_id ?? [...silos].sort((a, b) => b.saldo - a.saldo)[0]?.id ?? '';
   const jefes = (jefesData ?? []) as { id: string; nombre: string }[];
   const uid = usuario?.user?.id ?? null;
 

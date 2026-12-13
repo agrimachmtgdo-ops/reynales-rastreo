@@ -25,7 +25,7 @@ interface Linea extends Fila {
   /** E3a: producción pesada o estimada por horas de extrusora, factor de ajuste y receta de aditivos. */
   registro_produccion?: 'pesado' | 'estimado'; factor_capacidad?: number; aditivos_receta_pct?: number | null;
   /** E3b: silo de soya de la receta y silo de producto que se está llenando. */
-  silo_materia_prima_id?: string | null; silo_llenado_id?: string | null;
+  silo_materia_prima_id?: string | null; silo_llenado_id?: string | null; silo_aditivos_id?: string | null; registro_consumo?: string | null;
 }
 interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; humedad_salida?: boolean; humedad_entrada?: boolean }
 
@@ -406,13 +406,24 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                         <label>Aditivos de la receta (%) <input name="aditivos_receta_pct" inputMode="decimal" placeholder="Ej. 10"
                           defaultValue={l.aditivos_receta_pct != null ? String(l.aditivos_receta_pct).replace('.', ',') : ''} />
                           <small className="ayuda-campo">Proporción fija de la mezcla, en % de la producción. Sirve de control frente a lo pesado.</small></label>
-                        {'silo_materia_prima_id' in l && (
-                          <label>Silo de soya de la receta
+                        {'silo_materia_prima_id' in l && (l.registro_produccion === 'estimado' || l.registro_consumo === 'dia') && (
+                          <label>{l.registro_produccion === 'estimado' ? 'Silo de soya de la receta' : 'Silo de soya de la línea'}
                             <select name="silo_materia_prima_id" defaultValue={l.silo_materia_prima_id ?? ''}>
-                              <option value="">— Ninguno (solo HIS-EXT) —</option>
+                              <option value="">{l.registro_produccion === 'estimado' ? '— Ninguno (solo HIS-EXT) —' : '— Sin silo por defecto —'}</option>
                               {silos.filter((x) => x.activo !== false && !x.linea_id).map((x) => <option key={x.id} value={x.id}>{String(x.codigo)}{x.nombre ? ` · ${x.nombre}` : ''}</option>)}
                             </select>
-                            <small className="ayuda-campo">Al cerrar cada turno, la materia prima por receta baja primero del HIS-EXT y el resto de este silo.</small></label>
+                            <small className="ayuda-campo">{l.registro_produccion === 'estimado'
+                              ? 'Al cerrar cada turno, la materia prima por receta baja primero del HIS-EXT y el resto de este silo.'
+                              : 'El cierre del día propone este silo para la salida de soya; si eligen otro, avisa.'}</small></label>
+                        )}
+                        {/* Turnos · E3 (M2): los aditivos que faltó pesar bajan por receta de este silo o almacén. */}
+                        {'silo_aditivos_id' in l && l.registro_produccion === 'estimado' && (
+                          <label>Almacén de aditivos
+                            <select name="silo_aditivos_id" defaultValue={l.silo_aditivos_id ?? ''}>
+                              <option value="">— Sin descontar aditivos —</option>
+                              {silos.filter((x) => x.activo !== false && !x.linea_id).map((x) => <option key={x.id} value={x.id}>{String(x.codigo)}{x.nombre ? ` · ${x.nombre}` : ''}</option>)}
+                            </select>
+                            <small className="ayuda-campo">Al cerrar cada turno, los aditivos de la receta que no se pesaron bajan de aquí.</small></label>
                         )}
                       </FormularioCatalogo>
                     </details>
