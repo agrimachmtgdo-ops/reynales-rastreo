@@ -60,6 +60,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271209000100_silos_altura_cierre_lote.sql ]] && continue
   # Turnos · E3a (harina estimada por horas de extrusora): se aplica al final, con su prueba.
   [[ "$f" == *20271211000100_harina_estimado_e3a.sql ]] && continue
+  [[ "$f" == *20271212000100_harina_silos_e3b.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2323,6 +2324,23 @@ echo "→ Turnos · E3a: harina estimada por horas de extrusora"
 "${PSQL[@]}" -d "$DB" -f revertir/20271211000100_harina_estimado_e3a.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.estimado_turno(uuid)') is null and to_regprocedure('public.guardar_estimado_linea(uuid,text,numeric,numeric)') is null and not exists (select 1 from information_schema.columns where table_name = 'lineas_planta' and column_name in ('registro_produccion', 'factor_capacidad', 'aditivos_receta_pct'))" | grep -qx t || { echo "FALLÓ: la reversión de E3a no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271211000100_harina_estimado_e3a.sql
+# Turnos · E3b: harina asentada por receta, silos de producto y envasado desde el silo (redefine cerrar_turno,
+# anular_evento_turno, envasar_turno, opciones_envasado y estimado_turno). Después de E3a.
+echo "→ Turnos · E3b: harina asentada por receta y silos de producto"
+"${PSQL[@]}" -d "$DB" -f migrations/20271212000100_harina_silos_e3b.sql
+"${PSQL[@]}" -d "$DB" -f tests/448_harina_silos_e3b.sql
+echo "→ reversión de E3b (se detiene con llenados; sin ellos, deja todo como antes; se deshace con rollback)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20271212000100_harina_silos_e3b.sql 2>/dev/null; then echo "FALLÓ: la reversión de E3b debía detenerse con llenados registrados"; exit 1; fi
+{ echo "begin;"
+  echo "set session_replication_role = replica;"
+  echo "delete from public.movimientos_lote where lote_id in (select l.id from public.lotes_producidos l join public.silos s on s.id = l.silo_id where s.linea_id is not null) or evento_turno_id in (select id from public.eventos_turno where tipo = 'llenado' or asiento_estimado);"
+  echo "delete from public.lotes_producidos where silo_id in (select id from public.silos where linea_id is not null);"
+  echo "delete from public.eventos_turno where tipo = 'llenado' or asiento_estimado;"
+  echo "set session_replication_role = origin;"
+  cat revertir/20271212000100_harina_silos_e3b.sql
+  echo "do \$\$ begin if not (to_regprocedure('public.asentar_estimado(uuid)') is null and to_regprocedure('public.calcular_estimado_turno(uuid)') is null and to_regprocedure('public.estimado_real_silo(uuid,uuid)') is null and to_regprocedure('public.estimado_turno(uuid)') is not null and not exists (select 1 from information_schema.columns where (table_name = 'eventos_turno' and column_name = 'asiento_estimado') or (table_name = 'silos' and column_name = 'linea_id') or (table_name = 'lineas_planta' and column_name in ('silo_llenado_id', 'silo_materia_prima_id'))) and position('asentar' in pg_get_functiondef('public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)'::regprocedure)) = 0 and position('silos_producto' in pg_get_functiondef('public.opciones_envasado(uuid)'::regprocedure)) = 0 and position('silo de producto' in pg_get_functiondef('public.envasar_turno(uuid,jsonb)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.cerrar_turno(uuid,uuid,text,text,jsonb,uuid,jsonb)', 'execute') and not has_function_privilege('anon', 'public.envasar_turno(uuid,jsonb)', 'execute')) then raise exception 'FALLÓ: la reversión de E3b no dejó todo como antes'; end if; end \$\$;"
+  echo "rollback;"
+} | "${PSQL[@]}" -d "$DB"
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

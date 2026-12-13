@@ -9885,3 +9885,21 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .cd-turno { grid-template-columns: 1fr auto; }
   .cd-turno > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
 }
+/* Turnos · E3b: harina asentada y silos de producto (diseño D3). */
+.he-dos { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 16px; }
+.he-dos > .he-tarjeta { margin-bottom: 0; }
+.he-filas strong.rojo { color: #a3261b; }
+.he-sin-asentar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sp-tarjeta { display: flex; flex-direction: column; gap: 12px; border-top: 4px solid #E2A900; }
+.sp-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.sp-fila { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.sp-fila small { color: var(--gris); font-size: 12.5px; }
+.sp-estado { font-style: normal; font-size: 12.5px; font-weight: 600; }
+.sp-estado.oro { color: #8a5a00; } .sp-estado.verde { color: #00963F; } .sp-estado.gris { color: var(--gris); }
+.sp-barra { height: 8px; border-radius: 99px; background: #edeae4; overflow: hidden; margin-top: 4px; }
+.sp-barra > div { height: 100%; border-radius: 99px; background: #00963F; }
+.sp-barra > div.oro { background: #E2A900; }
+.sp-lista small.rojo { color: #a3261b; font-size: 12.5px; }
+.sp-cambiar summary { cursor: pointer; font-weight: 600; color: #5A371B; }
+@media (max-width: 900px) { .he-dos { grid-template-columns: 1fr; } }
+.st-harina { margin-top: 16px; } .st-harina td small { display: block; color: var(--gris); font-size: 12.5px; } .st-harina .rojo { color: #a3261b; }

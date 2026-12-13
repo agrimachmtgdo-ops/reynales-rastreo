@@ -12,12 +12,16 @@ import { PRESENTACIONES, horaBolivia, type Presentacion } from '@/lib/turnos';
 export interface ProductoEnvasado { id: string; nombre: string; codigo: string | null; clase_tamano: string | null }
 export interface LoteTurno { id: string; codigo: string; producto_id: string; presentacion: Presentacion; estado: string; clase: string; silo_id: string | null; unidades: number | null; kg: number }
 interface Jefe { id: string; nombre: string }
+/** E3b: silo de producto de la línea (harina integral) del que sale lo envasado. */
+export interface SiloEnvasado { id: string; codigo: string; nombre: string | null; saldo_kg: number; lote: string | null }
 
 const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
 
 /** Envasado del turno (diseño «Registro de turnos - v2»): producto, presentación, sacos y PIN del jefe. */
-export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeInicial, muestras = [], firma = null }: {
+export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeInicial, muestras = [], firma = null, silos = [] }: {
   turnoId: string; linea: string; productos: ProductoEnvasado[]; lotes: LoteTurno[]; jefes: Jefe[]; jefeInicial: string;
+  /** E3b: silos de producto de la línea; con silos, lo envasado sale de uno de ellos. */
+  silos?: SiloEnvasado[];
   /** T2a: firma vigente del jefe en este navegador (30 minutos): no se pide el PIN. */
   firma?: { jefeId: string; vence: string } | null;
   /** Muestras de 5 sacos ya registradas en el turno (T1b). */
@@ -27,6 +31,11 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
   const [uid, setUid] = useState(nuevoUid);
   const [guardado, setGuardado] = useState<string | null>(null);
   const [productoId, setProductoId] = useState(productos.length === 1 ? productos[0]!.id : '');
+  // E3b: si un solo silo tiene harina, se propone ese.
+  const conSaldo = silos.filter((x) => Number(x.saldo_kg) > 0);
+  const [siloId, setSiloId] = useState(conSaldo.length === 1 ? conSaldo[0]!.id : '');
+  const silo = silos.find((x) => x.id === siloId);
+  const paso = (n: number) => (silos.length ? n + 1 : n);
   const [pres, setPres] = useState<Presentacion>('saco_50');
   const [valor, setValor] = useState('');
   const [jefeId, setJefeId] = useState(jefeInicial);
@@ -51,6 +60,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
   const cantidad = (x: number) => (granel ? `${n0(x)} kg` : `${n0(x)} ${p.unidad}`);
 
   const falta = !productoId ? 'Elija el producto.'
+    : silos.length > 0 && !siloId ? 'Elija el silo de producto del que sale.'
     : !n || n <= 0 ? (granel ? 'Escriba los kg.' : `Escriba cuántos ${p.unidad}.`)
     : !granel && !Number.isInteger(n) ? `Escriba ${p.unidad} enteros.`
     : bigBag && balanza.trim() && (kgBalanza == null || kgBalanza <= 0) ? 'Escriba el peso de balanza en kg, o déjelo vacío.'
@@ -64,13 +74,14 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
     const datos = {
       uid, producto_id: productoId, presentacion: pres, unidades: granel ? null : n, kg: granel ? n : null,
       jefe_id: jefeId, pin: firmado ? '' : pin, nota: nota.trim() || null, kg_balanza: bigBag ? kgBalanza : null,
+      ...(silos.length ? { silo_id: siloId } : {}),
     };
     // C5 · Sin señal: queda en la cola de la tableta (mismo uid) y se envía solo al volver. El PIN no se
     // guarda en el equipo: solo en la memoria de esta pantalla hasta que se envía.
     const guardarSinSenal = () => {
       const { pin: pinEscrito, ...sinPin } = datos;
       const titulo = `Envasado · ${cantidad(n!)}`;
-      const detalle = [producto?.nombre, p.texto, jefes.find((j) => j.id === jefeId)?.nombre].filter(Boolean).join(' · ');
+      const detalle = [producto?.nombre, p.texto, silo ? `de ${silo.codigo}` : null, jefes.find((j) => j.id === jefeId)?.nombre].filter(Boolean).join(' · ');
       if (!encolar({ turnoId, evento: { ...sinPin, tipo: 'envasado', pide_pin: !firmado }, creado: new Date().toISOString(), titulo, detalle })) {
         return setError('Sin señal y este equipo no pudo guardar el registro. Anótelo en papel y regístrelo cuando vuelva la señal.');
       }
@@ -110,7 +121,21 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
           {productos.length === 0 && <p className="ayuda">La línea no tiene producto asignado. Asígnelo en Catálogos → Planta → Líneas.</p>}
         </div>
 
-        <h2 className="pl-paso">2. ¿En qué presentación?</h2>
+        {silos.length > 0 && (<>
+          <h2 className="pl-paso">2. ¿De qué silo sale?</h2>
+          <div className="pl-silos">
+            {silos.map((x) => (
+              <button key={x.id} type="button" className={`pl-silo${siloId === x.id ? ' activo' : ''}`} aria-pressed={siloId === x.id}
+                onClick={() => { setSiloId(x.id); setError(null); }}>
+                <strong>{x.codigo}</strong>
+                <span>{Number(x.saldo_kg) > 0 ? `${n0(Number(x.saldo_kg))} kg estimados${x.lote ? ` · lote ${x.lote}` : ''}` : 'Vacío'}</span>
+              </button>
+            ))}
+          </div>
+          <p className="ayuda">Lo envasado baja la harina del silo. Si sale más de lo estimado, la diferencia se ve en el cierre de lote del silo.</p>
+        </>)}
+
+        <h2 className="pl-paso">{paso(2)}. ¿En qué presentación?</h2>
         <div className="pl-chips pl-chips-anchos">
           {PRESENTACIONES.map((x) => (
             <button key={x.id} type="button" className={pres === x.id ? 'activo' : undefined} aria-pressed={pres === x.id}
@@ -119,7 +144,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
         </div>
 
         {producto && (<>
-          <h2 className="pl-paso">3. Lote de este turno</h2>
+          <h2 className="pl-paso">{paso(3)}. Lote de este turno</h2>
           <div className="pl-lote-turno">
             <span>
               <strong>{lote ? `${lote.codigo} · ` : 'Lote nuevo · '}{producto.nombre} · {p.texto}</strong>
@@ -145,7 +170,7 @@ export default function Envasar({ turnoId, linea, productos, lotes, jefes, jefeI
           <div className="pl-va-registrar">
             <small>Va a registrar</small>
             <strong>{granel ? `${mostrarNumero(valor)} kg` : `${mostrarNumero(valor)} ${p.unidad} · ${n0(kg)} kg`}{bigBag ? (kgBalanza ? ' · pesado' : ' · nominal') : ''}</strong>
-            <span>de {producto.nombre} {granel ? 'a granel' : `en ${p.texto.toLowerCase()}`} {lote ? `al lote ${lote.codigo} (total ${cantidad((granel ? Number(lote.kg) : Number(lote.unidades ?? 0)) + n)})` : `en un lote nuevo de ${linea}`}</span>
+            <span>de {producto.nombre} {granel ? 'a granel' : `en ${p.texto.toLowerCase()}`}{silo ? ` desde ${silo.codigo}` : ''} {lote ? `al lote ${lote.codigo} (total ${cantidad((granel ? Number(lote.kg) : Number(lote.unidades ?? 0)) + n)})` : `en un lote nuevo de ${linea}`}</span>
           </div>
         )}
       </div>

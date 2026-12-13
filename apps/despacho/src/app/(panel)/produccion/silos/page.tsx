@@ -9,6 +9,7 @@ import { alturaTexto, ESTADO_CONTEO, estadoSilo, kgConSigno, pctConSigno, repart
 import { anularCierreLote, aprobarAjuste, pedirRecontar, registrarCierreLote, registrarConteos } from './acciones';
 import MedidaAltura from './MedidaAltura';
 import ResumenCierreLote from './ResumenCierreLote';
+import type { EstimadoReal } from '@/lib/estimado';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +43,17 @@ export default async function PaginaConteoSilos() {
     return <section className="rp-pagina">{cabecera()}<div className="mensaje-error">{falta ? 'Falta aplicar en Supabase la migración del conteo de silos (20270501000100_conteo_silos_t3a.sql).' : error.message}</div></section>;
   }
   const c = data as ConteoSemana;
+  // Turnos · E3b: silos de producto (harina integral): estimado al llenar frente a envasado real.
+  const { data: sp } = await supabase.from('silos').select('id, codigo').not('linea_id', 'is', null).eq('activo', true).order('codigo');
+  const silosProducto = await Promise.all(((sp ?? []) as { id: string; codigo: string }[]).map(async (x) => {
+    const ult = c.silos.find((y) => y.id === x.id)?.ultimo_cierre ?? null;
+    const [{ data: ahora }, cierre] = await Promise.all([
+      supabase.rpc('estimado_real_silo', { p_silo: x.id }),
+      ult ? supabase.rpc('estimado_real_silo', { p_silo: x.id, p_cierre: ult.id }) : Promise.resolve({ data: null }),
+    ]);
+    return { ...x, ahora: ahora as EstimadoReal | null, cierre: cierre.data as EstimadoReal | null, fechaCierre: ult?.hasta ?? null };
+  }));
+  const estReal = Object.fromEntries(silosProducto.filter((x) => x.ahora).map((x) => [x.id, x.ahora!]));
   const jefes = (jef ?? []) as { id: string; nombre: string }[];
   const sinContar = c.silos.filter((s) => ['sin_contar', 'recontar'].includes(estadoSilo(s)));
   const porAprobar = c.silos.filter((s) => s.conteo?.estado === 'por_aprobar');
@@ -136,6 +148,28 @@ export default async function PaginaConteoSilos() {
               </div>
             );
           })}
+          {silosProducto.some((x) => x.ahora) && (
+            <div className="tarjeta st-harina">
+              <h2>Harina: estimado frente a real</h2>
+              <p className="ayuda">Cada silo de producto recibe lo estimado por horas de extrusora y baja con lo envasado. Al vaciarlo, el cierre de lote da la producción real del llenado y el factor de capacidad que resultaría (se aprueba en el corte quincenal).</p>
+              <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">
+                <thead><tr><th>Silo</th><th className="num">Estimado</th><th className="num">Envasado</th><th className="num">Último cierre: estimado → real</th><th className="num">Factor resultante</th></tr></thead>
+                <tbody>
+                  {silosProducto.filter((x) => x.ahora).map((x) => (
+                    <tr key={x.id}>
+                      <td><strong>{x.codigo}</strong><small>{x.ahora!.llenados ? `${x.ahora!.llenados} turno${x.ahora!.llenados === 1 ? '' : 's'} desde el último cierre` : 'sin llenados desde el último cierre'}</small></td>
+                      <td data-etiqueta="Estimado" className="num">{kgTexto(Number(x.ahora!.estimado_kg))}</td>
+                      <td data-etiqueta="Envasado" className="num">{kgTexto(Number(x.ahora!.real_kg))}</td>
+                      <td data-etiqueta="Último cierre" className="num">{x.cierre ? <>{kgTexto(Number(x.cierre.estimado_kg))} → {kgTexto(Number(x.cierre.real_kg))}{' '}
+                        <span className={Number(x.cierre.diferencia_kg) < 0 ? 'rojo' : undefined}>({kgConSigno(Number(x.cierre.diferencia_kg))}{x.cierre.diferencia_pct != null ? ` · ${pctConSigno(Number(x.cierre.diferencia_pct))}` : ''})</span>
+                        <small>{fechaHora(x.fechaCierre!)}</small></> : '—'}</td>
+                      <td data-etiqueta="Factor" className="num">{x.cierre?.factor_propuesto != null ? Number(x.cierre.factor_propuesto).toLocaleString('es-BO', { minimumFractionDigits: 2 }) : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            </div>
+          )}
           {permisos.apruebaTurnos && c.silos.some((s) => s.desde_cierre) && (
             <div className="tarjeta st-cierre">
               <h2>Cierre de lote</h2>
@@ -146,7 +180,7 @@ export default async function PaginaConteoSilos() {
                     {c.silos.filter((s) => s.desde_cierre).map((s) => <option key={s.id} value={s.id}>{s.codigo}{s.nombre ? ` · ${s.nombre}` : ''} · {kgTexto(Number(s.saldo_kg))} en sistema</option>)}
                   </select>
                 </label>
-                <ResumenCierreLote silos={c.silos.filter((s) => s.desde_cierre).map((s) => ({ id: s.id, codigo: s.codigo, resumen: s.desde_cierre! }))} />
+                <ResumenCierreLote silos={c.silos.filter((s) => s.desde_cierre).map((s) => ({ id: s.id, codigo: s.codigo, resumen: s.desde_cierre!, estimado: estReal[s.id] ?? null }))} />
                 <label>Motivo o nota<input name="motivo" required minLength={3} maxLength={300} placeholder="Ej. silo vaciado para limpieza" /></label>
               </FormularioAccion>
               {permisos.esAdmin && c.silos.filter((s) => s.ultimo_cierre).map((s) => (

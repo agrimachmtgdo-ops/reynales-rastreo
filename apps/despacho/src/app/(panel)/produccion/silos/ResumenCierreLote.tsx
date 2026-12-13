@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { DesdeCierre } from '@/lib/conteoSilos';
+import type { EstimadoReal } from '@/lib/estimado';
 
 const kg = (n: number) => `${Math.round(n).toLocaleString('es-BO')} kg`;
 const fecha = (f: string) => new Date(f).toLocaleDateString('es-BO', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'America/La_Paz' });
@@ -9,7 +10,7 @@ const fecha = (f: string) => new Date(f).toLocaleDateString('es-BO', { day: 'num
  * E2: vista previa del cierre de lote del silo elegido en el select «cierre-silo» (diseño D2): lo recibido desde el
  * último cierre, la salida registrada y lo que el sistema todavía tiene; eso es la merma no registrada.
  */
-export default function ResumenCierreLote({ silos }: { silos: { id: string; codigo: string; resumen: DesdeCierre }[] }) {
+export default function ResumenCierreLote({ silos }: { silos: { id: string; codigo: string; resumen: DesdeCierre; estimado?: EstimadoReal | null }[] }) {
   const [id, setId] = useState(silos[0]?.id ?? '');
   useEffect(() => {
     const sel = document.getElementById('cierre-silo') as HTMLSelectElement | null;
@@ -26,6 +27,21 @@ export default function ResumenCierreLote({ silos }: { silos: { id: string; codi
   const saldo = Number(r.saldo_kg);
   const otros = Number(r.otros_kg) + Number(r.ajustes_kg);
   const pct = recibido > 0 ? (saldo / recibido) * 100 : null;
+  // E3b: silo de producto (harina): lo recibido es estimado; lo real es lo envasado.
+  const e = s.estimado;
+  if (e) {
+    const dif = Number(e.diferencia_kg);
+    return (
+      <div className="st-cierre-resumen" aria-live="polite">
+        <div className="cs-balance-fila"><span>Desde</span><strong>{e.desde ? `el cierre del ${fecha(e.desde)}` : 'el primer llenado'}</strong></div>
+        <div className="cs-balance-fila"><span>Estimado al llenar ({Number(e.horas_extrusora).toLocaleString('es-BO', { maximumFractionDigits: 1 })} h de extrusora)</span><strong>{kg(Number(e.estimado_kg))}</strong></div>
+        <div className="cs-balance-fila"><span>Envasado real</span><strong>{kg(Number(e.real_kg))}</strong></div>
+        <div className="cs-balance-fila st-merma"><span>Diferencia</span>
+          <strong className={dif < 0 ? 'rojo' : undefined}>{dif > 0 ? '+' : dif < 0 ? '−' : ''}{kg(Math.abs(dif))}{e.diferencia_pct != null ? ` (${Number(e.diferencia_pct).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %)` : ''}</strong></div>
+        {e.factor_propuesto != null && <p className="ayuda">Dato real para el factor: {kg(Number(e.real_kg))} ÷ capacidad nominal de las horas de marcha = {Number(e.factor_propuesto).toLocaleString('es-BO', { minimumFractionDigits: 2 })}. Se propone en el corte quincenal.</p>}
+      </div>
+    );
+  }
   return (
     <div className="st-cierre-resumen" aria-live="polite">
       <div className="cs-balance-fila"><span>Desde</span><strong>{r.desde ? `el cierre del ${fecha(r.desde)}` : 'el primer registro'}</strong></div>
