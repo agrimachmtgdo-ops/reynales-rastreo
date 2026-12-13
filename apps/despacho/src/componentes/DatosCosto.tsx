@@ -4,8 +4,8 @@ import { kgTexto, kwh, presentacionTexto } from '@/lib/turnos';
 const n1 = (n: number | null | undefined) => (n == null ? '—' : Number(n).toLocaleString('es-BO', { maximumFractionDigits: 2 }));
 
 /**
- * Etapa 2: bloque de solo lectura «Datos para el costo» (turno o lote). Solo se muestra a quien ve costos
- * (puede_ver_costos en la base). Son datos de planta, sin precios.
+ * Etapa 2: bloque de solo lectura «Datos para el costo» (turno o lote). Solo se muestra a administración y gerencia
+ * (puede_ver_costo_planta en la base). Son datos de planta, sin precios.
  */
 export default function DatosCostoBloque({ d, hrefCsv, nota }: { d: DatosCosto; hrefCsv: string; nota?: string }) {
   return (

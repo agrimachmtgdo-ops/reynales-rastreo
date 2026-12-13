@@ -54,8 +54,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     supabase.rpc('rendimiento_turno', { p_turno: id }),
   ]);
   const rendimiento = rend as Rendimiento | null;
-  // Etapa 2: datos para el costo, solo para quien ve costos (la base lo exige).
-  const costo = permisos.veCostos ? (await supabase.rpc('turno_datos_costo', { p_turno: id })).data as DatosCosto | null : null;
+  // Etapa 2: datos para el costo, solo administración y gerencia (puede_ver_costo_planta en la base).
+  const costo = permisos.veCostoPlanta ? (await supabase.rpc('turno_datos_costo', { p_turno: id })).data as DatosCosto | null : null;
   const limites = limitesTurno(conf as { clave: string; valor: unknown }[] | null);
   const historial = (his.error ? [] : his.data ?? []) as unknown as Historial[];
   // Si no es administrador, producción o gerencia, la base no devuelve el balance (T1a): no se muestra.
