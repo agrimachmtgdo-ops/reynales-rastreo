@@ -24,7 +24,7 @@ update public.usuarios set activo = true, perfiles = '{produccion}' where id in 
 
 insert into public.productos (nombre, tipo_material, prefijo_lote, se_planifica, vida_util_dias)
 values ('Soya 442', 'terminado', 'YQ', true, 90) returning id as prod \gset
-insert into public.lineas_planta (codigo, nombre, orden, base_seca, producto_id) values ('t_cuatro_42', 'Línea 442', 442, false, :'prod') returning id as lin \gset
+insert into public.lineas_planta (codigo, nombre, orden, base_seca, producto_id) values ('t_cuatro_cuatro_dos', 'Línea 442', 442, false, :'prod') returning id as lin \gset
 insert into public.turnos_plantilla (nombre, hora_inicio, hora_fin, orden, linea_id) values ('T442', '00:00', '06:00', 442, :'lin') returning id as pl \gset
 insert into public.silos (codigo, nombre, tipo) values ('SL-442', 'Silo 442', 'silo') returning id as silo \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, kg_producidos)
@@ -56,7 +56,9 @@ insert into public.eventos_turno (turno_id, uid, tipo, kg, producto_id, presenta
   (:'ta', gen_random_uuid(), 'envasado', 970, :'prod', 'granel', :'lote', :'jefe'),
   (:'tb', gen_random_uuid(), 'envasado', 970, :'prod', 'granel', :'lote', :'jefe'),
   (:'tc', gen_random_uuid(), 'envasado', 970, :'prod', 'granel', :'lote', :'jefe');
--- El administrador también anotó un evento en C (registrar un evento cuenta como registrar el turno).
+-- Cada evento lo anotó quien abrió el turno; en C el administrador también anotó la merma
+-- (registrar un evento cuenta como registrar el turno).
+update public.eventos_turno e set registrado_por = t.abierto_por from public.turnos_planta t where t.id = e.turno_id and t.id in (:'ta', :'tb', :'tc');
 update public.eventos_turno set registrado_por = :'adm' where turno_id = :'tc' and tipo = 'merma';
 set session_replication_role = origin;
 
