@@ -1,20 +1,26 @@
 import { kgTexto } from '@/lib/turnos';
 import { aditivosFuera, horasCortas, minutosTexto, type EstimadoTurno } from '@/lib/estimado';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { asentarEstimado } from '@/app/planta/acciones';
 
 const pct = (n: number) => `${Number(n).toLocaleString('es-BO', { maximumFractionDigits: 1 })} %`;
 const factorTexto = (n: number) => Number(n).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const CLASE_TEXTO: Record<string, string> = { subproducto: 'HIS-EXT', materia_prima: 'Soya' };
+
 /**
- * Turnos · E3a (diseño D3): producción estimada por horas de cada extrusora y materia prima por receta.
- * Solo informa: el stock todavía no se mueve con este cálculo (E3b).
+ * Turnos · E3a/E3b (diseño D3): producción estimada por horas de cada extrusora y materia prima por receta.
+ * Al cerrar el turno, el estimado entra al silo que se está llenando y la materia prima baja del stock (E3b).
  */
-export default function TarjetaEstimado({ e }: { e: EstimadoTurno }) {
+export default function TarjetaEstimado({ e, turnoId, opera = false }: { e: EstimadoTurno; turnoId?: string; opera?: boolean }) {
+  const a = e.asiento ?? null;
+  const abierto = e.estado_turno === 'abierto';
   const ext = e.extrusoras ?? [];
   const fuera = aditivosFuera(e);
   return (
     <div className="tarjeta he-tarjeta">
       <div className="bl-tabla-cabeza"><h2>Producción estimada por extrusoras</h2>
-        <small>Producción continua: se estima con las horas de marcha de cada extrusora y se confirma al vaciar cada silo de producto. Solo informa; todavía no mueve el stock.</small></div>
+        <small>Producción continua: se estima con las horas de marcha de cada extrusora y se confirma al vaciar cada silo de producto. Al cerrar el turno, el estimado entra al silo y la materia prima baja del stock.</small></div>
       {ext.length === 0 ? (
         <p className="ayuda oro">La línea no tiene extrusoras con capacidad cargadas. Cárguelas en Catálogos → Planta → Equipos (capacidad en kg/h).</p>
       ) : (
@@ -52,6 +58,30 @@ export default function TarjetaEstimado({ e }: { e: EstimadoTurno }) {
           {Number(e.consumo_registrado_kg) > 0 ? ` En el turno se registraron además ${kgTexto(Number(e.consumo_registrado_kg))} de consumo a mano.` : ''}
           {Number(e.envasado_kg) > 0 ? ` Envasado del turno: ${kgTexto(Number(e.envasado_kg))}.` : ''}</p>
       )}
+
+      <h3 className="he-sub">En el stock</h3>
+      {a ? (
+        <div className="he-filas">
+          <div><span>Entró al silo {a.silo ?? ''}{a.lote ? ` · lote ${a.lote}` : ''}</span><strong>{kgTexto(Number(a.llenado_kg ?? 0))}</strong><small className="he-estimada">Estimado</small></div>
+          {a.consumos.map((c, i) => (
+            <div key={i}><span>Bajó de {c.silo} ({CLASE_TEXTO[c.clase] ?? c.clase})</span><strong>{kgTexto(Number(c.kg))}</strong><small className="he-estimada">Por receta</small></div>
+          ))}
+          {Number(a.faltante_kg) > 0 && (
+            <div><span>Faltante de materia prima</span><strong className="rojo">{kgTexto(Number(a.faltante_kg))}</strong>
+              <small className="rojo">No había stock en HIS-EXT ni en el silo de soya de la receta: revise el stock o el silo (Catálogos → Planta → Líneas).</small></div>
+          )}
+        </div>
+      ) : abierto ? (
+        <p className="ayuda">Al cerrar el turno, {kgTexto(Number(e.total_kg ?? 0))} (o lo que resulte con las paradas) entran a{' '}
+          {e.silo_llenado ? <strong>{e.silo_llenado.codigo}</strong> : <strong className="rojo">ningún silo: elija el silo que se está llenando</strong>} y la materia prima baja por receta.</p>
+      ) : Number(e.total_kg ?? 0) > 0 ? (
+        <div className="he-sin-asentar">
+          <p className="ayuda oro">Este turno no se asentó en el stock{e.silo_llenado ? '' : ': falta elegir el silo que se está llenando'}.</p>
+          {opera && turnoId && e.silo_llenado && (
+            <FormularioAccion accion={asentarEstimado.bind(null, turnoId)} boton={`Asentar en ${e.silo_llenado.codigo}`} claseBoton="boton secundario boton-chico">{null}</FormularioAccion>
+          )}
+        </div>
+      ) : <p className="ayuda">Sin producción estimada: no hay nada que asentar.</p>}
     </div>
   );
 }

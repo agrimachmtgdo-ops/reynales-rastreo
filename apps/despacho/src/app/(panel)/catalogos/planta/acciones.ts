@@ -73,7 +73,7 @@ function armar(seccion: SeccionPlanta, nuevo: boolean, f: FormData): Armado {
         tabla: 'silos',
         datos: {
           codigo, nombre, tipo: texto(f, 'tipo') ?? 'silo', capacidad_kg: t === null ? null : Math.round(t * 1000),
-          producto_id: texto(f, 'producto_id'), ...activo,
+          producto_id: texto(f, 'producto_id'), ...(f.has('linea_id') ? { linea_id: texto(f, 'linea_id') } : {}), ...activo,
         },
       };
     }
@@ -359,6 +359,11 @@ export async function guardarEstimadoLinea(lineaId: string, _: Resultado | null,
   if (error) {
     if (error.code === 'PGRST202' || error.code === '42883') return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de la harina estimada (20271211000100_harina_estimado_e3a.sql).' };
     return { ok: false, mensaje: mensaje(error) };
+  }
+  // E3b: silo de soya de la receta.
+  if (f.has('silo_materia_prima_id')) {
+    const { error: e2 } = await supabase.rpc('guardar_silo_receta', { p_linea: lineaId, p_silo: texto(f, 'silo_materia_prima_id') });
+    if (e2) return { ok: false, mensaje: mensaje(e2), campo: 'silo_materia_prima_id' };
   }
   revalidatePath('/catalogos/planta');
   revalidatePath('/produccion/turnos');

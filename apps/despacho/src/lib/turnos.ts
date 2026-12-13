@@ -112,13 +112,15 @@ export const kwh = (n: number | null | undefined) => (n == null ? '—' : `${Num
 // ---------------------------------------------------------------------------
 // Eventos del turno (Fase 2b)
 // ---------------------------------------------------------------------------
-export type TipoEvento = 'consumo' | 'merma' | 'parada' | 'humedad' | 'energia' | 'nota' | 'envasado' | 'transferencia' | 'muestra';
+export type TipoEvento = 'consumo' | 'merma' | 'parada' | 'humedad' | 'energia' | 'nota' | 'envasado' | 'transferencia' | 'muestra' | 'llenado';
 export type Presentacion = 'saco_50' | 'saco_40' | 'big_bag_1200' | 'granel';
 export type ClaseConsumo = 'materia_prima' | 'aditivo' | 'subproducto';
 
 export interface EventoTurno {
   id: string; turno_id: string; tipo: TipoEvento; kg: number | null; clase: ClaseConsumo | null;
   minutos: number | null; valor: number | null; estimada: boolean; nota: string | null;
+  /** E3b: lo calcula el sistema al cerrar el turno (llenado del silo y materia prima por receta). */
+  asiento_estimado?: boolean;
   /** Merma (M1): grupo del motivo: descarte, his_ext, partido, reproceso (o harina). */
   destino?: string | null;
   /** Parada (T2c): hora de inicio y de fin (vacía = la línea sigue parada) y tipo. */
@@ -178,7 +180,7 @@ const loteDeEvento = (e: EventoTurno) => ((e as { lote_id?: string | null }).lot
 export function textoEvento(e: EventoTurno): { titulo: string; detalle: string } {
   switch (e.tipo) {
     case 'consumo': return {
-      titulo: `${e.clase === 'aditivo' ? 'Carga de aditivo' : e.clase === 'subproducto' ? 'Consumo de subproducto' : 'Consumo de soya'} · ${n0(Number(e.kg))} kg`,
+      titulo: `${e.clase === 'aditivo' ? 'Carga de aditivo' : e.clase === 'subproducto' ? 'Consumo de subproducto' : 'Consumo de soya'} · ${n0(Number(e.kg))} kg${e.asiento_estimado ? ' (estimado por receta)' : ''}`,
       detalle: [e.silo?.codigo, e.detalle.length ? `lote${e.detalle.length > 1 ? 's' : ''} ${e.detalle.map((d) => d.codigo).join(' y ')}` : null].filter(Boolean).join(' · '),
     };
     case 'merma': return { titulo: `Merma · ${n0(Number(e.kg))} kg${e.estimada ? ' (estimada)' : ''}`, detalle: [e.motivo?.nombre, e.etapa?.nombre, e.destino && e.destino !== 'descarte' ? DESTINO_TEXTO[e.destino] : null, loteDeEvento(e)].filter(Boolean).join(' · ') };
@@ -200,6 +202,10 @@ export function textoEvento(e: EventoTurno): { titulo: string; detalle: string }
     case 'muestra': return {
       titulo: `Muestra de 5 sacos · ${Number(e.valor).toLocaleString('es-BO')} kg promedio`,
       detalle: [presentacionTexto(e.presentacion), (e.detalle as unknown as { kg: number }[]).map((d) => Number(d.kg).toLocaleString('es-BO')).join(' · ')].filter(Boolean).join(' · '),
+    };
+    case 'llenado': return {
+      titulo: `Llenado de silo · ${n0(Number(e.kg))} kg (estimado)`,
+      detalle: [e.silo?.codigo, e.detalle[0] ? `lote ${e.detalle[0].codigo}` : null, 'por horas de extrusora'].filter(Boolean).join(' · '),
     };
     case 'transferencia': return {
       titulo: `Transferencia · ${n0(Number(e.kg))} kg`,

@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { turnoAdmiteEventos } from '@/lib/turnos';
 import { leerFirmaVigente } from '@/lib/firmaJefe';
-import Envasar, { type LoteTurno, type ProductoEnvasado } from '../../Envasar';
+import Envasar, { type LoteTurno, type ProductoEnvasado, type SiloEnvasado } from '../../Envasar';
 import MarcoTurno, { cargarTurno } from '../../MarcoTurno';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +24,7 @@ export default async function PaginaEnvasar({ params }: { params: Promise<{ id: 
   const listaJefes = (jefes ?? []) as { id: string; nombre: string }[];
   // T2a: firma del jefe vigente en este navegador (30 minutos); solo se muestra el jefe y la hora.
   const firma = vigente && listaJefes.some((j) => j.id === vigente.jefe) ? { jefeId: vigente.jefe, vence: vigente.vence } : null;
-  const o = (op ?? { productos: [], lotes: [] }) as { productos: ProductoEnvasado[]; lotes: LoteTurno[] };
+  const o = (op ?? { productos: [], lotes: [] }) as { productos: ProductoEnvasado[]; lotes: LoteTurno[]; silos_producto?: SiloEnvasado[] };
 
   return (
     <MarcoTurno datos={datos} activo="envasado" soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance}>
@@ -32,7 +32,8 @@ export default async function PaginaEnvasar({ params }: { params: Promise<{ id: 
         {error.code === 'PGRST202' ? 'Falta aplicar en Supabase la migración de envasado (20270314000100_envasado_turno.sql).' : error.message}
       </div>}
       <Envasar turnoId={id} linea={t.linea?.nombre ?? ''} productos={o.productos} lotes={o.lotes}
-        jefes={listaJefes} jefeInicial={firma?.jefeId ?? t.jefe_cierre_id ?? t.jefe_apertura_id} muestras={muestras} firma={firma} />
+        jefes={listaJefes} jefeInicial={firma?.jefeId ?? t.jefe_cierre_id ?? t.jefe_apertura_id} muestras={muestras} firma={firma}
+        silos={o.silos_producto ?? []} />
     </MarcoTurno>
   );
 }

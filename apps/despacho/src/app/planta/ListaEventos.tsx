@@ -17,7 +17,7 @@ export default function ListaEventos({ eventos, turnoId, anula, fecha }: { event
             <strong>{t.titulo}</strong>
             {t.detalle && <span>{t.detalle}</span>}
             {e.anulado_en && <span className="pl-evento-anulado">Anulado: {e.motivo_anulacion}</span>}
-            {anula && !e.anulado_en && (
+            {anula && !e.anulado_en && !e.asiento_estimado && (
               <details className="pl-anular">
                 <summary>Anular</summary>
                 <FormularioAccion accion={anularEvento.bind(null, e.id, turnoId)} boton="Anular registro" claseBoton="boton secundario boton-chico" cancelar>
