@@ -1,0 +1,92 @@
+/*
+ * WhatsApp comercial v4 «sin ruido» (diseño Subframe aprobado por Ronald, 13-dic-2026).
+ * Entrega 1: cabecera en una línea, lista con filas de 3 líneas y vista sin conversación abierta.
+ * Todo con prefijo .wa4- (clases nuevas) o colgado de ellas, para no tocar otras pantallas.
+ */
+
+/* ---------- Cabecera en una sola línea ---------- */
+.wa4-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.wa4-cab-titulo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.wa4-cab-titulo h1 { margin: 0; }
+.wa4-cab-titulo .wa-pildora-analisis { margin: 0; }
+.wa4-estado { display: inline-flex; align-items: center; gap: 6px; background: var(--blanco); }
+.wa4-estado.cerrado { border-color: #d9cdb8; color: var(--cafe); background: var(--blanco); }
+.wa4-punto { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #b8a68c; }
+.wa4-estado.abierto .wa4-punto { background: var(--verde); }
+.wa4-punto.rojo { width: 6px; height: 6px; background: var(--rojo); }
+.wa4-cab-acciones { display: flex; align-items: center; gap: 8px; }
+.wa4-cab-acciones .wa-interruptor, .wa4-cab-acciones .wa-mas > summary { min-height: 36px; }
+.wa4-cab-acciones .wa-mas[open] > div { left: auto; right: 0; top: 42px; }
+.wa4-campana { width: 36px; min-height: 36px; padding: 0; justify-content: center; }
+.wa4-campana-texto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.wa4-mas-prueba { margin: 0; border-radius: 8px; padding: 8px 10px; font-weight: 600; }
+
+/* ---------- Cifras: franja delgada ---------- */
+.wa4-cifras { border-radius: 8px; }
+.wa4-cifras .wa-cifra { padding: 10px 18px; }
+.wa4-cifras .wa-cifra > strong { font-size: 22px; }
+
+/* ---------- Lista ---------- */
+.wa4-buscar input { background: #faf7f1; border-color: transparent; }
+.wa4-buscar input:focus { border-color: var(--borde-control); background: var(--blanco); }
+.wa4-pestanas { padding: 0; border: 0; border-bottom: 1px solid var(--borde); border-radius: 0; gap: 16px; }
+.wa4-pestanas a { flex: none; padding: 4px 0 9px; border-radius: 0; font-weight: 400; color: #6b5a46; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.wa4-pestanas a.activo { background: none; font-weight: 700; color: var(--tinta); border-bottom-color: var(--verde); }
+.wa4-pestanas a.activo .wa4-cuenta { color: var(--verde-oscuro); }
+.wa4-cuenta { color: #9a8a74; }
+.wa4-filtros { display: flex; align-items: center; gap: 8px; }
+.wa4-tema { position: relative; }
+.wa4-tema > summary, .wa4-urgentes { list-style: none; cursor: pointer; min-height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid #d9cdb8; border-radius: 6px; background: var(--blanco); font-size: 13px; color: var(--tinta); text-decoration: none; }
+.wa4-tema > summary::-webkit-details-marker { display: none; }
+.wa4-tema > summary::after { content: '▾'; font-size: 11px; color: #9a8a74; }
+.wa4-tema[open] > div { position: absolute; left: 0; top: 36px; z-index: 6; width: 230px; padding: 6px; display: flex; flex-direction: column; background: var(--blanco); border: 1px solid var(--borde); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 12%); }
+.wa4-tema[open] > div a { display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; font-size: 13px; color: var(--tinta); text-decoration: none; }
+.wa4-tema[open] > div a:hover, .wa4-tema[open] > div a.activo { background: #faf6ef; }
+.wa4-tema[open] > div a span { color: var(--gris); }
+.wa4-urgentes.activo { border-color: var(--rojo); background: #fdf1ef; }
+.wa4-archivo { margin-left: auto; font-size: 13px; color: #6b5a46; text-decoration: none; }
+.wa4-archivo.activo { color: var(--verde-oscuro); font-weight: 700; }
+
+/* Filas de 3 líneas: el rojo solo en el borde y en la palabra «Urgente»; sin fondos de color. */
+.wa4-fila, .wa4-fila.borde-rojo, .wa4-fila.borde-oro { background: var(--blanco); }
+.wa4-fila:hover { background: #faf7f1; }
+.wa4-fila.activa { background: #eef8f1; }
+.wa4-fila .wa-fila-cuerpo { gap: 2px; }
+.wa4-fila .wa-fila-texto { color: #4a3b2c; display: block; -webkit-line-clamp: unset; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wa4-meta { flex-wrap: wrap; gap: 2px 0; white-space: nowrap; color: #8a7a66; }
+.wa4-meta > span, .wa4-meta > b { flex: none; }
+.wa4-meta > :not(:first-child):not(.wa-no-leidos)::before { content: '·'; margin: 0 5px; color: #b8a68c; }
+.wa4-urgente { color: var(--rojo); font-weight: 700; }
+.wa4-sin-clasificar { padding: 1px 6px; border-radius: 4px; background: #fff6d6; color: var(--cafe); }
+.wa4-orden-nota { margin: 0; padding: 10px 14px; font-size: 12px; color: var(--gris); }
+
+/* ---------- Vista sin conversación abierta ---------- */
+.wa4-inicio { flex: 1; padding: 24px 32px; gap: 14px; background: #faf7f1; }
+.wa4-inicio h2 { font-size: 18px; }
+.wa4-subtitulo { margin: -8px 0 0; font-size: 13px; color: #6b5a46; }
+.wa4-orden { gap: 0; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; background: var(--blanco); }
+.wa4-orden > li { position: relative; display: flex; align-items: center; border-bottom: 1px solid var(--borde); }
+.wa4-orden > li:last-child { border-bottom: 0; }
+.wa4-orden .wa-orden-paso { flex: 1; min-width: 0; border: 0; border-left: 4px solid transparent; border-radius: 0; padding: 12px 16px; }
+.wa4-orden .wa-orden-paso.rojo { border-left-color: var(--rojo); }
+.wa4-orden .wa-orden-paso.ambar { border-left-color: var(--dorado); background: var(--blanco); }
+.wa4-orden .wa-orden-num { font-size: 15px; color: #9a8a74; }
+.wa4-orden .wa-orden-paso.rojo .wa-orden-num { color: #9a8a74; }
+.wa4-orden .wa-orden-paso.rojo small { color: var(--gris); }
+.wa4-orden-tomar { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); }
+.wa4-orden-sin-dueno .wa-orden-paso { padding-right: 90px; }
+.wa4-tomar, .wa4-enlace { background: none; border: 0; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--verde-oscuro); cursor: pointer; }
+.wa4-tomar:hover, .wa4-enlace:hover { text-decoration: underline; }
+.wa4-nota-gris { margin: 0; font-size: 13px; color: var(--gris); }
+.wa4-inicio .ac-turno { margin: 6px 0 0; }
+
+/* ---------- Ficha: clasificar (antes en la fila de la lista) ---------- */
+.wa4-clasificar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 6px; background: #fff6d6; font-size: 13px; color: var(--cafe); }
+.wa4-clasificar > span { flex: 1; min-width: 0; }
+.wa4-clasificar form { margin: 0; }
+.wa4-otro[open] > div { left: auto; right: 0; }
+
+@media (max-width: 900px) {
+  .wa4-cab-titulo .wa4-estado, .wa4-cab-titulo .wa-pildora-analisis { display: none; }
+  .wa4-inicio { padding: 16px; }
+}
