@@ -7,8 +7,10 @@ const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
  * T0 («Turnos T0 - ficha del turno»): sin consumos, una sola frase y sin tabla; turno en curso, sin
  * colores de semáforo («se juzga al cerrar»); base seca sin humedad, «Incompleto» en gris, nunca rojo.
  */
-export default function TarjetaBalance({ b, referencia, enCurso = false, eventos }: {
+export default function TarjetaBalance({ b, referencia, enCurso = false, eventos, sinTolerancia }: {
   b: Balance; referencia?: string;
+  /** Turnos v4: en la ficha del turno no se muestra la tolerancia del producto (vale la de Configuración); este texto la reemplaza. */
+  sinTolerancia?: string;
   /** El turno sigue abierto: se muestra lo que va, sin juzgar. */
   enCurso?: boolean;
   /** Eventos registrados (para el estado sin consumo). */
@@ -62,7 +64,7 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
             <p className="bl-titulo"><strong>Diferencia no explicada: {textoDiferencia(b)}</strong>{obs && <span className="bl-obs">{obs}</span>}</p>
             <p>
               {b.semaforo === 'sin_datos' ? 'El balance aparece cuando la línea registra consumos.'
-                : `${sem.texto} de ± ${Number(b.tolerancia_pct).toLocaleString('es-BO')} %${informativo ? ' (informativo: el balance que cuenta es el del día)' : ''}.`}
+                : sinTolerancia ? `${informativo ? 'Informativo: ' : ''}${sinTolerancia}` : `${sem.texto} de ± ${Number(b.tolerancia_pct).toLocaleString('es-BO')} %${informativo ? ' (informativo: el balance que cuenta es el del día)' : ''}.`}
               {b.diferencia_ms_kg != null && ` En materia seca: ${n0(Number(b.diferencia_ms_kg))} kg · ${pct(b.diferencia_ms_pct)}.`}
               {referencia && ` ${referencia}`}
               {b.abiertos > 0 && ` ${b.abiertos === 1 ? 'Un turno sigue abierto' : `${b.abiertos} turnos siguen abiertos`}: el balance puede cambiar.`}
