@@ -85,7 +85,7 @@ export function monto(n: number, moneda: Moneda, decimales = 2): string {
 }
 
 /** Solo la cifra, con 2 decimales (columnas de la tabla). */
-export const cifra = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const cifra = (n: number, decimales = 2) => n.toLocaleString('es-BO', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 
 /** Días entre dos fechas AAAA-MM-DD (b − a). */
 export function diasEntre(a: string, b: string): number {
@@ -263,7 +263,13 @@ export function sugerirAplicacion(
 }
 
 /** Resumen de cartera por cliente (pestaña Cartera). */
-export interface FilaCartera { cliente_id: string; moneda: Moneda; saldo: number; vencido: number; proximo7: number; cuotas: number; masAntigua: number; porFacturar: number }
+export interface FilaCartera {
+  cliente_id: string; moneda: Moneda; saldo: number; vencido: number; proximo7: number; cuotas: number; masAntigua: number; porFacturar: number;
+  /** K2 · avisado por el cliente y aún no visto en el banco (no baja la deuda). */
+  porConfirmar: number;
+  /** K2 · fecha del próximo vencimiento de lo exigible que aún no venció (AAAA-MM-DD). */
+  proximoCobro: string | null;
+}
 
 export function cartera(cuotas: CuotaCxc[], hoy: string): FilaCartera[] {
   const m = new Map<string, FilaCartera>();
@@ -272,7 +278,8 @@ export function cartera(cuotas: CuotaCxc[], hoy: string): FilaCartera[] {
     const saldo = q.saldo_confirmado ?? q.saldo;
     if (saldo <= 0) continue;
     const k = `${q.cliente_id}|${q.moneda}`;
-    const f = m.get(k) ?? { cliente_id: q.cliente_id, moneda: q.moneda, saldo: 0, vencido: 0, proximo7: 0, cuotas: 0, masAntigua: 0, porFacturar: 0 };
+    const f = m.get(k) ?? { cliente_id: q.cliente_id, moneda: q.moneda, saldo: 0, vencido: 0, proximo7: 0, cuotas: 0, masAntigua: 0, porFacturar: 0, porConfirmar: 0, proximoCobro: null };
+    f.porConfirmar = redondear(f.porConfirmar + Math.max(saldo - Math.max(q.saldo, 0), 0));
     // K1 · lo no facturado se muestra aparte y no suma al saldo exigible.
     if (!esExigible(q)) { f.porFacturar = redondear(f.porFacturar + saldo); m.set(k, f); continue; }
     f.saldo = redondear(f.saldo + saldo);
@@ -280,10 +287,75 @@ export function cartera(cuotas: CuotaCxc[], hoy: string): FilaCartera[] {
     if (q.estado === 'vencida') {
       f.vencido = redondear(f.vencido + saldo);
       f.masAntigua = Math.max(f.masAntigua, q.dias_vencida ?? 0);
-    } else if (q.vence_el && diasEntre(hoy, q.vence_el) <= 7) f.proximo7 = redondear(f.proximo7 + saldo);
+    } else if (q.vence_el) {
+      if (diasEntre(hoy, q.vence_el) <= 7) f.proximo7 = redondear(f.proximo7 + saldo);
+      if (!f.proximoCobro || q.vence_el < f.proximoCobro) f.proximoCobro = q.vence_el;
+    }
     m.set(k, f);
   }
   return [...m.values()].sort((a, b) => b.vencido - a.vencido || b.saldo - a.saldo);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * K2 · Inicio de Cobranzas (diseño «Cobranzas - K2 inicio»): agenda de cobranza del día
+ * ---------------------------------------------------------------------------------------------- */
+
+export interface FilaAgenda { cuota: CuotaCxc; saldo: number; porConfirmar: number; dias: number | null }
+export interface Agenda { vencidas: FilaAgenda[]; semana: FilaAgenda[]; sinFecha: FilaAgenda[] }
+
+/**
+ * Qué cobrar hoy, por urgencia: lo exigible vencido (más antiguo primero), lo exigible que vence en
+ * 7 días (más cercano primero) y lo que aún no tiene fecha de cobro (más grande primero; puede ser
+ * «por facturar»). Cuenta solo lo confirmado en banco; lo avisado se informa aparte.
+ */
+export function agendaCobranza(cuotas: CuotaCxc[], hoy: string, dias = 7): Agenda {
+  const r: Agenda = { vencidas: [], semana: [], sinFecha: [] };
+  for (const q of cuotas) {
+    const saldo = q.saldo_confirmado ?? q.saldo;
+    if (saldo <= 0) continue;
+    const fila: FilaAgenda = { cuota: q, saldo, porConfirmar: redondear(Math.max(saldo - Math.max(q.saldo, 0), 0)), dias: null };
+    if (!q.vence_el) { r.sinFecha.push(fila); continue; }
+    if (!esExigible(q)) continue;
+    const d = diasEntre(hoy, q.vence_el);
+    fila.dias = d;
+    if (q.estado === 'vencida' || d < 0) r.vencidas.push(fila);
+    else if (d <= dias) r.semana.push(fila);
+  }
+  r.vencidas.sort((a, b) => (a.dias ?? 0) - (b.dias ?? 0) || b.saldo - a.saldo);
+  r.semana.sort((a, b) => (a.dias ?? 0) - (b.dias ?? 0) || b.saldo - a.saldo);
+  r.sinFecha.sort((a, b) => b.saldo - a.saldo);
+  return r;
+}
+
+/** K2 · Totales de la cartera por moneda (cifras del Inicio y pie de la tabla de clientes). */
+export function totalesCartera(filas: FilaCartera[], moneda: Moneda) {
+  const f = filas.filter((x) => x.moneda === moneda);
+  const suma = (k: 'saldo' | 'vencido' | 'proximo7' | 'porFacturar' | 'porConfirmar') => redondear(f.reduce((s, x) => s + x[k], 0));
+  return {
+    clientes: f.filter((x) => x.saldo > 0).length, saldo: suma('saldo'), vencido: suma('vencido'), proximo7: suma('proximo7'),
+    porFacturar: suma('porFacturar'), porConfirmar: suma('porConfirmar'),
+    conVencido: f.filter((x) => x.vencido > 0).length, masAntigua: Math.max(0, ...f.map((x) => x.masAntigua)),
+  };
+}
+
+/** K2 · Filtros de la lista de clientes. */
+export type FiltroCartera = 'todos' | 'vencido' | 'semana' | 'confirmar';
+export function filtrarCartera(filas: FilaCartera[], filtro: FiltroCartera): FilaCartera[] {
+  switch (filtro) {
+    case 'vencido': return filas.filter((f) => f.vencido > 0);
+    case 'semana': return filas.filter((f) => f.proximo7 > 0);
+    case 'confirmar': return filas.filter((f) => f.porConfirmar > 0);
+    default: return filas;
+  }
+}
+
+/** K2 · Vista previa de un ajuste por cambio de toneladas (nota de crédito si baja, de débito si sube). */
+export function vistaPreviaAjuste(q: Pick<CuotaCxc, 'toneladas' | 'precio_t' | 'monto' | 'ajustes' | 'pagado_confirmado'>, toneladasNuevas: number) {
+  if (q.toneladas == null || q.precio_t == null || !Number.isFinite(toneladasNuevas) || toneladasNuevas < 0) return null;
+  const diferencia = redondear((toneladasNuevas - q.toneladas) * q.precio_t);
+  if (diferencia === 0) return { tipo: null, monto: 0, montoNuevo: redondear(q.monto + q.ajustes), saldoNuevo: redondear(q.monto + q.ajustes - q.pagado_confirmado) };
+  const montoNuevo = redondear(q.monto + q.ajustes + diferencia);
+  return { tipo: diferencia < 0 ? ('credito' as const) : ('debito' as const), monto: Math.abs(diferencia), montoNuevo, saldoNuevo: redondear(montoNuevo - q.pagado_confirmado) };
 }
 
 /**
