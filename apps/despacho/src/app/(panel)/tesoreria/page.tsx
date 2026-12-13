@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import PestanasTesoreria from './Pestanas';
 import { leerEstado } from '@/lib/tipoCambio';
 import {
   CONDICION_TRIBUTARIA, GRUPO_FLUJO, MEDIO_PAGO, ROL_TERCERO, TIPO_CONCEPTO, TIPO_CUENTA, USO_CUENTA, VISTAS,
@@ -63,7 +64,7 @@ export default async function PaginaTesoreria({ searchParams }: {
   const { data: sesion } = await supabase.auth.getClaims();
   const yo = (sesion?.claims?.sub as string | undefined) ?? null;
 
-  const [uni, cor, ctas, sal, per, con, cen, ter, dup, tcData] = await Promise.all([
+  const [uni, cor, ctas, sal, per, con, cen, ter, dup, tcData, pend] = await Promise.all([
     supabase.from('unidades_negocio').select('id, nombre, activa').order('orden'),
     supabase.rpc('tesoreria_fecha_corte'),
     supabase.from('cuentas_bancarias').select('id, banco, moneda, tipo, ultimos4, titular, uso, activa, clase, unidad_id, custodio_id, fondo_fijo')
@@ -75,6 +76,7 @@ export default async function PaginaTesoreria({ searchParams }: {
     ver === 'terceros' ? supabase.rpc('terceros_lista') : Promise.resolve({ data: null, error: null }),
     supabase.rpc('terceros_posibles_duplicados'),
     supabase.rpc('estado_tipo_cambio'),
+    supabase.from('tesoreria_operaciones').select('id', { count: 'exact', head: true }).in('estado', ['por_aprobar', 'por_revisar']),
   ]);
   if (uni.error) {
     return <section className="tarjeta"><h1>Tesorería</h1><div className="mensaje-error">Falta aplicar en Supabase la migración del ERP (20280201000100_erp_e1_base.sql).</div></section>;
@@ -89,6 +91,7 @@ export default async function PaginaTesoreria({ searchParams }: {
   const terceros = (ter.data ?? []) as Tercero[];
   const duplicados = (dup.data ?? []) as Duplicado[];
   const tc = leerEstado(tcData.data)?.valor_hoy ?? null;
+  const pendientes = pend.error ? null : pend.count ?? 0;
   const nombrePersona = (id: string | null) => (id && personas.find((p) => p.id === id)?.nombre) || null;
   const nombreUnidad = (id: string | null) => unidades.find((u) => u.id === id)?.nombre ?? null;
   const cuentasActivas = cuentas.filter((c) => c.activa).length;
@@ -111,13 +114,7 @@ export default async function PaginaTesoreria({ searchParams }: {
           }[ver]}</p>
         </div>
       </div>
-      <nav className="pestanas-pedidos" aria-label="Secciones de Tesorería">
-        {VISTAS.map((v) => (
-          <Link key={v.clave} href={`/tesoreria?ver=${v.clave}`} aria-current={ver === v.clave ? 'page' : undefined}>
-            {v.texto}{v.clave !== 'terceros' || terceros.length ? <span className="conteo-pestana teso-conteo">{conteos[v.clave]}</span> : null}
-          </Link>
-        ))}
-      </nav>
+      <PestanasTesoreria activa={ver} conteos={{ ...conteos, ...(terceros.length ? {} : { terceros: undefined }), revisar: pendientes ?? undefined }} />
 
       {ver === 'cuentas' && (
         <VistaCuentas fechaCorte={fechaCorte} cuentas={cuentas}
@@ -270,7 +267,7 @@ function VistaCuentas({ fechaCorte, cuentas, saldos, unidades, personas, tc, yo,
       <>
           <div className="teso-aviso" role="note">
             <p>{fechaCorte
-              ? `Saldos iniciales al cierre del ${fechaCorta(fechaCorte)}, tomados de la plantilla E0. Un saldo que falta se muestra como «Falta», nunca como cero. Los movimientos llegan con el libro de tesorería (E2).`
+              ? `Saldos iniciales al cierre del ${fechaCorta(fechaCorte)}, tomados de la plantilla E0. Un saldo que falta se muestra como «Falta», nunca como cero. Los movimientos del año se registran en el Libro.`
               : 'Todavía no hay fecha de corte. La anota administración o gerencia antes de cargar saldos.'}</p>
             <strong>{conSaldo} de {activas.length} con saldo inicial</strong>
           </div>

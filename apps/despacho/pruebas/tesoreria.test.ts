@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  fechaCorta, leerMonto, monto, textoCuentas, textoFaltan, totalEnBs, totalesPorMoneda, vistaValida,
+  avisoTipoCambio, controlSalida, fechaCorta, filtrarLibro, filtroLibroValido, leerMonto, monto, montoRecibido, resumenLibro,
+  textoAprobaciones, textoCuentas, textoFaltan, totalEnBs, totalesPorMoneda, vistaValida, type FilaLibro,
 } from '../src/lib/tesoreria.ts';
 
 test('vista: por defecto Cuentas y cajas', () => {
@@ -53,4 +54,60 @@ test('leer montos escritos a mano', () => {
   assert.equal(leerMonto('-150,00'), -150);
   assert.equal(leerMonto(''), null);
   assert.equal(leerMonto('abc'), null);
+});
+
+const fila = (p: Partial<FilaLibro>): FilaLibro => ({
+  movimiento_id: 'm', operacion_id: 'o', numero: 'MOV-00001', tipo: 'movimiento', origen: 'manual', estado: 'confirmado',
+  fecha: '2027-01-05', fecha_valor: '2027-01-05', fecha_esperada: null, direccion: 'entra', monto: 0, moneda: 'USD',
+  concepto_codigo: 'ING-01', concepto_nombre: 'Cobro', centro_codigo: null, tercero: null, referencia: null, nota: null,
+  contraparte: null, tc: null, anulado: false, cuenta: true, reversa_de_numero: null, reversa_numero: null, motivo: null,
+  registrado_por: null, comprobante: false, saldo_anterior: 0, ...p,
+});
+
+test('E2a · el saldo corrido solo suma lo confirmado; lo pendiente y el tránsito van aparte', () => {
+  const filas = [
+    fila({ direccion: 'entra', monto: 72500 }),
+    fila({ direccion: 'sale', monto: 35 }),
+    fila({ direccion: 'sale', monto: 180, estado: 'por_revisar', cuenta: false }),
+    fila({ direccion: 'entra', monto: 32220, estado: 'por_aprobar', cuenta: false }),
+    fila({ direccion: 'entra', monto: 241000, fecha_valor: null, fecha_esperada: '2027-01-09', cuenta: false }),
+  ];
+  const r = resumenLibro(filas, 61200);
+  assert.deepEqual(r.saldos, [133700, 133665, null, null, null]);
+  assert.equal(r.final, 133665);
+  assert.equal(r.entradas, 72500);
+  assert.equal(r.salidas, 35);
+  assert.equal(r.pendienteSale, 180);
+  assert.equal(r.pendienteEntra, 32220);
+  assert.equal(r.transito, 241000);
+});
+
+test('E2a · filtros del libro', () => {
+  const filas = [fila({}), fila({ estado: 'por_revisar' }), fila({ estado: 'anulado' }), fila({ tipo: 'reversa' }),
+    fila({ fecha_valor: null, fecha_esperada: '2027-01-09' })];
+  assert.equal(filtrarLibro(filas, 'todos').length, 5);
+  assert.equal(filtrarLibro(filas, 'revisar').length, 1);
+  assert.equal(filtrarLibro(filas, 'confirmar').length, 2);
+  assert.equal(filtrarLibro(filas, 'anulados').length, 2);
+  assert.equal(filtroLibroValido('x'), 'todos');
+});
+
+test('E2a · monto recibido y aviso del tipo de cambio', () => {
+  assert.equal(montoRecibido(20000, 'USD', 'BOB', 12.05), 241000);
+  assert.equal(montoRecibido(241000, 'BOB', 'USD', 12.05), 20000);
+  assert.equal(montoRecibido(2000, 'BOB', 'BOB', null), 2000);
+  assert.equal(montoRecibido(2000, 'USD', 'BOB', null), null);
+  assert.match(avisoTipoCambio(0.083, 12.05) ?? '', /invertido/);
+  assert.match(avisoTipoCambio(13, 12.05) ?? '', /3 %/);
+  assert.equal(avisoTipoCambio(12.1, 12.05), null);
+});
+
+test('E2a · control de una salida según los límites (Bs 1.000 / 20.000 / 100.000)', () => {
+  assert.equal(controlSalida(999).aprobaciones, 0);
+  assert.equal(controlSalida(1250).aprobaciones, 1);
+  assert.deepEqual([controlSalida(20000).aprobaciones, controlSalida(20000).propietario], [2, false]);
+  assert.deepEqual([controlSalida(241000).aprobaciones, controlSalida(241000).propietario], [2, true]);
+  assert.equal(textoAprobaciones(1, 2, true), '2.ª aprobación · propietario');
+  assert.equal(textoAprobaciones(0, 1, false), 'Aprobar');
+  assert.equal(textoAprobaciones(0, 0, false), 'Revisar');
 });
