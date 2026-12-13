@@ -35,6 +35,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271012000100_mercado_exportadores.sql ]] && continue
   # Etapa 1 · PR 2 (panel «Mercado» de WhatsApp): va después de la 20271012000100, con su prueba.
   [[ "$f" == *20271013000100_mercado_contexto_conversacion.sql ]] && continue
+  # Correcciones del panel Mercado: van después de la 20271013000100, con su prueba.
+  [[ "$f" == *20271207000100_mercado_correcciones.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2177,6 +2179,14 @@ echo "→ ida y vuelta de la reversión del panel Mercado de WhatsApp"
 "${PSQL[@]}" -d "$DB" -f revertir/20271013000100_mercado_contexto_conversacion.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.mercado_contexto_conversacion(uuid)') is null and to_regprocedure('public.mercado_unir_importador(uuid,text)') is null and to_regprocedure('public.mercado_participacion(text,date,date,text)') is not null" | grep -qx t || { echo "FALLÓ: la reversión del panel Mercado no quitó sus funciones"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271013000100_mercado_contexto_conversacion.sql
+# Correcciones del panel Mercado (20271207000100): marcas por peso, comprador en todas las aduanas, FOB atípico; aplicar, probar (443), revertir y reaplicar.
+echo "→ Mercado · correcciones del panel (peso por serie, todas las aduanas, FOB atípico)"
+"${PSQL[@]}" -d "$DB" -f migrations/20271207000100_mercado_correcciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/443_mercado_correcciones.sql
+echo "→ ida y vuelta de la reversión de las correcciones del panel Mercado"
+"${PSQL[@]}" -d "$DB" -f revertir/20271207000100_mercado_correcciones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.mercado_series_aduanas(text,date,date,boolean)') is null and position('mercado_toneladas' in pg_get_functiondef('public.mercado_compradores_filas(text,text,date,date)'::regprocedure)) > 0 and position('otras_aduanas' in pg_get_functiondef('public.mercado_contexto_conversacion(uuid)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.mercado_contexto_conversacion(uuid)', 'execute') and not has_function_privilege('authenticated', 'public.mercado_series_exportador(text,date,date)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de las correcciones del panel Mercado no dejó todo como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271207000100_mercado_correcciones.sql
 # Fase 1 · A · Acopio de maní: productores y boleta de acopio. Aplicar, probar apagado (como en Yacuiba) y prendido,
 # revertir (se detiene con boletas o municipios; ida y vuelta) y reaplicar.
 echo "→ Fase 1 · A · Acopio: productores y boleta de acopio"
