@@ -216,10 +216,10 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
               )}
               {equipos.some((e) => e.linea_id === elegida.id) && (
                 <fieldset className="tn4-grupo tn4-ancho tn4-energia">
-                  <legend>Lectura inicial de energía <Req /></legend>
+                  <legend>Lectura inicial del medidor (opcional)</legend>
                   {equipos.filter((e) => e.linea_id === elegida.id).map((e) => (
                     <label key={e.id}>{e.nombre}
-                      <input name={`lectura_${e.id}`} inputMode="decimal" required autoComplete="off" placeholder="kWh del medidor" />
+                      <input name={`lectura_${e.id}`} inputMode="decimal" autoComplete="off" placeholder="kWh (opcional)" />
                     </label>
                   ))}
                 </fieldset>
@@ -236,10 +236,7 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
                 </fieldset>
               )}
             </div>
-            {/* Etapa 2: sin medidor la energía no se anota; avisa sin bloquear el turno. */}
-            {!equipos.some((e) => e.linea_id === elegida.id) && (
-              <p role="status" className="tn4-nota">Sin medidor de energía en esta línea: se registra en Catálogos → Planta.</p>
-            )}
+            {/* Plan harina: la energía se calcula con la potencia de cada equipo; el medidor es opcional. */}
           </FormularioAccion>
         </section>
       )}

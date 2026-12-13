@@ -1,0 +1,98 @@
+import Link from 'next/link';
+import { crearClienteServidor } from '@/lib/supabase/server';
+import { consultarPermisos } from '@/lib/permisosServidor';
+import { presentacionTexto, type Presentacion } from '@/lib/turnos';
+import FormularioAccion from '@/componentes/FormularioAccion';
+import { Req } from '@/componentes/Obligatorio';
+import EnvasarSilo, { type LoteSilo, type ProductoHarina, type SiloHarina } from '../EnvasarSilo';
+import { anularEnvasadoSilo } from '../acciones';
+
+export const dynamic = 'force-dynamic';
+
+interface Envasado {
+  id: string; silo_id: string; producto_id: string; presentacion: Presentacion; unidades: number; kg: number; envasado_en: string;
+  destino: string | null; anulado_en: string | null; motivo_anulacion?: string | null;
+  detalle: { partes?: { codigo: string; kg: number }[]; ajuste_kg?: number } | null;
+}
+
+const n0 = (n: number) => Math.round(n).toLocaleString('es-BO');
+const cuando = (iso: string) => new Date(iso).toLocaleString('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/La_Paz' });
+
+/**
+ * Harina · Envasado desde silo (diseño «H2»): la harina se envasa días después, sin turno de producción abierto.
+ * Sale el lote más antiguo del silo primero y cada saco lleva la fecha de producción de su lote.
+ */
+export default async function PaginaEnvasarSilo({ searchParams }: { searchParams: Promise<{ linea?: string; silo?: string }> }) {
+  const sp = await searchParams;
+  const supabase = await crearClienteServidor();
+  const { data: permisos } = await consultarPermisos(supabase);
+  const { data: lin, error } = await supabase.from('lineas_planta').select('id, nombre, producto_id').eq('registro_produccion', 'estimado').eq('activo', true).order('orden');
+  const lineas = (lin ?? []) as { id: string; nombre: string; producto_id: string | null }[];
+  const ids = lineas.map((l) => l.id);
+  const [{ data: sil }, { data: prods }, { data: jefes }, { data: env, error: errEnv }] = await Promise.all([
+    supabase.from('silos').select('id, codigo, nombre, linea_id').in('linea_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']).eq('activo', true).order('codigo'),
+    supabase.from('productos').select('id, nombre, producto_base_id, tipo_material').eq('activo', true),
+    supabase.from('jefes_turno').select('id, nombre').eq('activo', true).order('nombre'),
+    supabase.from('envasados_silo').select('id, silo_id, producto_id, presentacion, unidades, kg, envasado_en, destino, anulado_en, motivo_anulacion, detalle')
+      .order('envasado_en', { ascending: false }).limit(20),
+  ]);
+  const silosBase = (sil ?? []) as { id: string; codigo: string; nombre: string | null; linea_id: string }[];
+  const { data: lot } = await supabase.from('lotes_producidos').select('id, codigo, fecha_produccion, saldo_kg, silo_id, creado_en')
+    .in('silo_id', silosBase.length ? silosBase.map((s) => s.id) : ['00000000-0000-0000-0000-000000000000'])
+    .eq('clase', 'terminado').eq('presentacion', 'granel').gt('saldo_kg', 0).order('creado_en').order('codigo');
+  const lotes = (lot ?? []) as (LoteSilo & { silo_id: string })[];
+  const silos: SiloHarina[] = silosBase.map((s) => ({
+    ...s, linea: lineas.find((l) => l.id === s.linea_id)?.nombre ?? '',
+    lotes: lotes.filter((l) => l.silo_id === s.id).map((l) => ({ id: l.id, codigo: l.codigo, fecha_produccion: l.fecha_produccion, saldo_kg: Number(l.saldo_kg) })),
+  }));
+  // Productos que salen de cada línea: sus variantes terminadas o, si no tiene, el producto mismo (como en la base).
+  const todos = (prods ?? []) as { id: string; nombre: string; producto_base_id: string | null; tipo_material: string }[];
+  const productos: ProductoHarina[] = lineas.flatMap((l) => {
+    const variantes = todos.filter((p) => p.tipo_material === 'terminado' && p.producto_base_id === l.producto_id);
+    const lista = variantes.length ? variantes : todos.filter((p) => p.id === l.producto_id);
+    return lista.map((p) => ({ id: p.id, nombre: p.nombre, linea_id: l.id }));
+  });
+  const nombreProducto = new Map(todos.map((p) => [p.id, p.nombre]));
+  const codigoSilo = new Map(silosBase.map((s) => [s.id, s.codigo]));
+  const siloInicial = sp.silo && silos.some((s) => s.id === sp.silo) ? sp.silo
+    : sp.linea ? silos.filter((s) => s.linea_id === sp.linea && s.lotes.length).map((s) => s.id)[0] : undefined;
+  const envasados = (env ?? []) as Envasado[];
+
+  return (
+    <section className="rp-pagina">
+      <div className="rp-cabecera">
+        <h1>Envasado desde silo</h1>
+        <p className="rp-bajada">Para harina guardada en silos: se envasa cuando se necesita, aunque no haya turno de producción abierto. Sale primero el lote más antiguo.
+          {' '}<Link href={permisos.soloPlanta ? '/planta' : '/produccion/silos'}>Volver</Link></p>
+      </div>
+      {error ? <div role="alert" className="mensaje-error">{error.message}</div>
+        : errEnv ? <div role="alert" className="mensaje-error">Falta aplicar en Supabase la migración 20271226000100_harina_horometro_envasado.sql.</div>
+          : <EnvasarSilo silos={silos} productos={productos} jefes={(jefes ?? []) as { id: string; nombre: string }[]} siloInicial={siloInicial} />}
+
+      {envasados.length > 0 && (
+        <div className="tarjeta es-recientes">
+          <h2>Últimos envasados desde silo</h2>
+          <ul className="pl-registro">
+            {envasados.map((e) => (
+              <li key={e.id} className={`pl-evento${e.anulado_en ? ' anulado' : ''}`}>
+                <time className="pl-evento-hora" dateTime={e.envasado_en}>{cuando(e.envasado_en)}</time>
+                <strong>{codigoSilo.get(e.silo_id) ?? 'Silo'} → {e.unidades.toLocaleString('es-BO')} × {presentacionTexto(e.presentacion)} · {n0(Number(e.kg))} kg</strong>
+                <span>{nombreProducto.get(e.producto_id) ?? ''}{e.detalle?.partes?.length ? ` · ${e.detalle.partes.map((x) => x.codigo).join(', ')}` : ''}
+                  {e.detalle?.ajuste_kg ? ` · ajuste ${n0(e.detalle.ajuste_kg)} kg` : ''}{e.destino ? ` · ${e.destino}` : ''}</span>
+                {e.anulado_en && <span className="pl-evento-anulado">Anulado: {e.motivo_anulacion}</span>}
+                {permisos.apruebaTurnos && !e.anulado_en && (
+                  <details className="pl-anular">
+                    <summary>Anular</summary>
+                    <FormularioAccion accion={anularEnvasadoSilo.bind(null, e.id)} boton="Anular envasado" claseBoton="boton secundario boton-chico" cancelar>
+                      <label>Por qué se anula <Req /><input name="motivo" required maxLength={300} placeholder="Ej. Se contó dos veces" autoComplete="off" /></label>
+                    </FormularioAccion>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}

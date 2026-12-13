@@ -78,13 +78,44 @@ export function leerLecturas(f: FormData): { lecturas: { equipo_id: string; lect
   for (const [clave, valor] of f.entries()) {
     if (!clave.startsWith('lectura_') || typeof valor !== 'string') continue;
     const v = valor.trim().replace(/\s*kwh$/i, '');
-    if (!v) return { lecturas, error: { campo: clave } };
+    // Plan harina: la energía se calcula con la potencia; la lectura del medidor es opcional.
+    if (!v) continue;
     // «48.210» y «48,210» (coma seguida de 3 cifras) son miles, igual que los kg; «48210,5» lleva decimal.
     const n = /^\d{1,3}(?:(?:\.\d{3})+|(?:,\d{3})+|(?:\s\d{3})+)$/.test(v) ? Number(v.replace(/[.,\s]/g, ''))
       : /^\d{1,3}(\.\d{3})+,\d+$/.test(v) ? Number(v.replace(/\./g, '').replace(',', '.'))
       : Number(v.replace(',', '.'));
     if (!Number.isFinite(n) || n < 0) return { lecturas, error: { campo: clave } };
     lecturas.push({ equipo_id: clave.slice('lectura_'.length), lectura: n });
+  }
+  return { lecturas };
+}
+
+/** Lectura de horómetro (horas): «4.523,6» y «4523,6» son 4 523,6 h; «4523.6» también. */
+export function numeroHorometro(texto: string): number | null {
+  const v = texto.trim().replace(/\s*h(oras)?$/i, '');
+  if (!v) return null;
+  const n = v.includes(',') ? Number(v.replace(/\./g, '').replace(',', '.'))
+    : /^\d{1,3}(\.\d{3})+$/.test(v) ? Number(v.replace(/\./g, '')) : Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN;
+}
+
+export type LecturaHorometro = { equipo_id: string; horometro: number; horometro_apertura?: number };
+
+/**
+ * Plan harina: horómetro de cada extrusora al cerrar (campos horometro_<equipo>) y, solo en su primer turno o si se
+ * cambió, la lectura al abrir (horometro_ab_<equipo>). Vacío al cerrar = error en ese campo.
+ */
+export function leerHorometros(f: FormData): { lecturas: LecturaHorometro[]; error?: { campo: string } } {
+  const lecturas: LecturaHorometro[] = [];
+  for (const [clave, valor] of f.entries()) {
+    if (!clave.startsWith('horometro_') || clave.startsWith('horometro_ab_') || typeof valor !== 'string') continue;
+    const id = clave.slice('horometro_'.length);
+    const c = numeroHorometro(valor);
+    if (c === null || Number.isNaN(c)) return { lecturas, error: { campo: clave } };
+    const ab = f.get(`horometro_ab_${id}`);
+    const a = typeof ab === 'string' ? numeroHorometro(ab) : null;
+    if (Number.isNaN(a)) return { lecturas, error: { campo: `horometro_ab_${id}` } };
+    lecturas.push({ equipo_id: id, horometro: c, ...(a !== null ? { horometro_apertura: a } : {}) });
   }
   return { lecturas };
 }

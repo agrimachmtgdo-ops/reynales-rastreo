@@ -5,7 +5,7 @@ import { moduloActivo } from '@/lib/perfiles';
 import CabeceraCatalogo, { type PestanaCatalogo } from '@/componentes/CabeceraCatalogo';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import { Req } from '@/componentes/Obligatorio';
-import { guardarBalanceLinea, guardarCapacidadLinea, guardarEstimadoLinea, guardarJefeTurno, guardarPlanta, guardarTablaAltura, guardarTeorico } from './acciones';
+import { calcularFactorCarga, guardarBalanceLinea, guardarCapacidadLinea, guardarEstimadoLinea, guardarFactorCarga, guardarJefeTurno, guardarPlanta, guardarTablaAltura, guardarTeorico } from './acciones';
 import { alturaTexto, type FilaAltura } from '@/lib/conteoSilos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { desbloquearPin } from '@/app/planta/acciones';
@@ -33,7 +33,7 @@ const SECCIONES: Exclude<SeccionPlanta, 'etapas' | 'tipos'>[] = ['proveedores', 
 const TITULO: Record<string, { titulo: string; descripcion: string; singular: string }> = {
   proveedores: { titulo: 'Proveedores', singular: 'proveedor', descripcion: 'Quién entrega en planta: productores de soya, proveedores de aditivos y otros. Usted define los tipos.' },
   lineas: { titulo: 'Líneas y etapas', singular: 'línea', descripcion: 'Las líneas de la planta y sus etapas en orden, con cómo se mide cada una y cuánta diferencia se acepta en el balance.' },
-  equipos: { titulo: 'Equipos', singular: 'equipo', descripcion: 'Máquinas de cada línea, su etapa, capacidad y si tienen medidor de energía.' },
+  equipos: { titulo: 'Equipos', singular: 'equipo', descripcion: 'Máquinas de cada línea, su etapa, capacidad, potencia y si tienen horómetro. La energía de cada turno = potencia × horas de marcha × factor de carga.' },
   silos: { titulo: 'Silos', singular: 'silo o almacén', descripcion: 'Dónde se guarda el grano. Solo los marcados para alérgenos reciben productos con maní o sésamo.' },
   motivos: { titulo: 'Motivos', singular: 'motivo', descripcion: 'Motivos de merma (cada uno con su grupo fijo: Descarte, Aprovechado a silo o Reproceso) y de parada que el jefe de turno elige al registrar.' },
   turnos: { titulo: 'Turnos', singular: 'turno', descripcion: 'Horario de los turnos de cada línea. Un turno que pasa la medianoche termina al día siguiente.' },
@@ -95,6 +95,14 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
   const lineas = (lin.data ?? []) as Linea[];
   const etapas = (eta.data ?? []) as Etapa[];
   const equipos = (equ.data ?? []) as Fila[];
+  // Harina · energía por potencia: equipos activos sin potencia y factor de carga vigente (null sin la migración).
+  const sinPotencia = equipos.filter((e) => e.activo && 'potencia_kw' in e && e.potencia_kw == null).length;
+  const { data: fc } = seccion === 'equipos'
+    ? await supabase.from('configuracion').select('valor').eq('clave', 'factor_carga_energia').maybeSingle()
+    : { data: null };
+  const factorCarga = fc ? Number((fc.valor as { factor?: number }).factor ?? 1) : null;
+  const hoyLp = new Date(Date.now() - 4 * 3600_000);
+  const mesAnterior = new Date(Date.UTC(hoyLp.getUTCFullYear(), hoyLp.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
   const silos = (sil.data ?? []) as Fila[];
   const motivos = (mot.data ?? []) as Fila[];
   const turnos = (tur.data ?? []) as Fila[];
@@ -147,7 +155,10 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
           </select>
         </label>
         <label>Capacidad (kg por hora)<input name="capacidad_kg_h" inputMode="decimal" placeholder="Ej. 2.500" defaultValue={v(f, 'capacidad_kg_h')} /></label>
-        <label className="casilla"><input type="checkbox" name="medidor_energia" defaultChecked={f?.medidor_energia === true} /> Tiene medidor de energía propio</label>
+        <label>Potencia (kW) {!f && <Req />}<input name="potencia_kw" inputMode="decimal" required={!f} placeholder="Ej. 110" defaultValue={v(f, 'potencia_kw')} />
+          <small className="ayuda-campo">De la placa del motor. Energía del turno = potencia × horas de marcha × factor de carga.</small></label>
+        <label className="casilla"><input type="checkbox" name="horometro" defaultChecked={f?.horometro === true} /> Tiene horómetro (se lee al abrir y al cerrar el turno)</label>
+        <label className="casilla"><input type="checkbox" name="medidor_energia" defaultChecked={f?.medidor_energia === true} /> Tiene medidor de energía propio (opcional, solo para comparar)</label>
         <CasillaActivo f={f} />
       </>);
       case 'silos': return (<>
@@ -256,7 +267,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
   const encabezado: Record<typeof seccion, string[]> = {
     proveedores: [],
     lineas: [],
-    equipos: ['Equipo', 'Línea', 'Etapa', 'Capacidad', 'Estado'],
+    equipos: ['Equipo', 'Línea', 'Etapa', 'Capacidad', 'Potencia', 'Estado'],
     silos: ['Silo', 'Tipo', 'Capacidad', 'Producto', 'Estado'],
     motivos: ['Motivo', 'Tipo', 'Destino', 'Estado'],
     turnos: ['Turno', 'Horario', 'Duración', 'Estado'],
@@ -264,8 +275,10 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
   };
   const celdas = (x: Fila): React.ReactNode[] => {
     switch (seccion) {
-      case 'equipos': return [<><strong>{x.nombre}</strong>{x.medidor_energia === true && <div className="ayuda-campo">Con medidor de energía</div>}</>,
-        nombreLinea.get(String(x.linea_id)) ?? '—', x.etapa_id ? nombreEtapa.get(String(x.etapa_id)) ?? '—' : '—', x.capacidad_kg_h == null ? '—' : `${kg(x.capacidad_kg_h)} kg/h`];
+      case 'equipos': return [<><strong>{x.nombre}</strong>{(x.horometro === true || x.medidor_energia === true) && <div className="ayuda-campo">
+          {[x.horometro === true && 'Con horómetro', x.medidor_energia === true && 'Con medidor'].filter(Boolean).join(' · ')}</div>}</>,
+        nombreLinea.get(String(x.linea_id)) ?? '—', x.etapa_id ? nombreEtapa.get(String(x.etapa_id)) ?? '—' : '—', x.capacidad_kg_h == null ? '—' : `${kg(x.capacidad_kg_h)} kg/h`,
+        !('potencia_kw' in x) ? '—' : x.potencia_kw == null ? <span className="rojo-texto">Falta</span> : `${kg(x.potencia_kw)} kW`];
       case 'silos': return [<><strong>{v(x, 'codigo')}</strong>{x.nombre && <div className="ayuda-campo">{x.nombre}</div>}
         {tablaSilo.has(x.id) && <div className="ayuda-campo">Tabla de altura · {tablaSilo.get(x.id)!.length} filas, hasta {alturaTexto(tablaSilo.get(x.id)!.at(-1)!.altura_m)}</div>}</>,
         TIPO_SILO[String(x.tipo)] ?? '—', x.capacidad_kg == null ? '—' : `${kg(Number(x.capacidad_kg) / 1000)} t`, x.producto_id ? nombreProducto.get(String(x.producto_id)) ?? '—' : 'Cualquiera'];
@@ -400,12 +413,12 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                             <option value="pesado">Pesada en cada turno</option>
                             <option value="estimado">Estimada por horas de extrusora</option>
                           </select>
-                          <small className="ayuda-campo">Estimada: producción = horas de marcha de cada equipo con capacidad (Equipos) × su capacidad × el factor. La materia prima sale de la receta.</small></label>
+                          <small className="ayuda-campo">Estimada: producción = horas de marcha de cada equipo con capacidad (Equipos) × su capacidad × el factor. Si el equipo tiene horómetro, las horas salen de sus lecturas. La materia prima = (producción − aditivos pesados) ÷ rendimiento teórico.</small></label>
                         <label>Factor de ajuste <input name="factor_capacidad" inputMode="decimal" required defaultValue={String(l.factor_capacidad ?? 1).replace('.', ',')} />
-                          <small className="ayuda-campo">1,00 = capacidad de placa. Se corrige con los cierres de lote y el corte quincenal.</small></label>
+                          <small className="ayuda-campo">1,00 = capacidad de placa. De 0,30 a 1,50. Se corrige con los cierres de lote y el corte quincenal.</small></label>
                         <label>Aditivos de la receta (%) <input name="aditivos_receta_pct" inputMode="decimal" placeholder="Ej. 10"
                           defaultValue={l.aditivos_receta_pct != null ? String(l.aditivos_receta_pct).replace('.', ',') : ''} />
-                          <small className="ayuda-campo">Proporción fija de la mezcla, en % de la producción. Sirve de control frente a lo pesado.</small></label>
+                          <small className="ayuda-campo">Solo referencia: los aditivos se pesan y anotan en cada turno. El cierre avisa si lo pesado se aleja más de 3 puntos.</small></label>
                         {'silo_materia_prima_id' in l && (l.registro_produccion === 'estimado' || l.registro_consumo === 'dia') && (
                           <label>{l.registro_produccion === 'estimado' ? 'Silo de soya de la receta' : 'Silo de soya de la línea'}
                             <select name="silo_materia_prima_id" defaultValue={l.silo_materia_prima_id ?? ''}>
@@ -416,15 +429,7 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                               ? 'Al cerrar cada turno, la materia prima por receta baja primero del HIS-EXT y el resto de este silo.'
                               : 'El cierre del día propone este silo para la salida de soya; si eligen otro, avisa.'}</small></label>
                         )}
-                        {/* Turnos · E3 (M2): los aditivos que faltó pesar bajan por receta de este silo o almacén. */}
-                        {'silo_aditivos_id' in l && l.registro_produccion === 'estimado' && (
-                          <label>Almacén de aditivos
-                            <select name="silo_aditivos_id" defaultValue={l.silo_aditivos_id ?? ''}>
-                              <option value="">— Sin descontar aditivos —</option>
-                              {silos.filter((x) => x.activo !== false && !x.linea_id).map((x) => <option key={x.id} value={x.id}>{String(x.codigo)}{x.nombre ? ` · ${x.nombre}` : ''}</option>)}
-                            </select>
-                            <small className="ayuda-campo">Al cerrar cada turno, los aditivos de la receta que no se pesaron bajan de aquí.</small></label>
-                        )}
+                        {/* Los aditivos se pesan en cada turno: el «almacén de aditivos por receta» (E3) ya no se usa. */}
                       </FormularioCatalogo>
                     </details>
                   )}
@@ -478,6 +483,25 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                 </tr>
               ))}</tbody>
             </table></div>
+          )}
+          {seccion === 'equipos' && sinPotencia > 0 && (
+            <p className="aviso-faltan">{sinPotencia === 1 ? '1 equipo activo no tiene' : `${sinPotencia} equipos activos no tienen`} potencia: su energía cuenta 0 kWh hasta que la anoten (Editar).</p>
+          )}
+          {seccion === 'equipos' && factorCarga != null && edita && (
+            <div className="pl-factor-carga">
+              <h2>Factor de carga de la energía · {factorCarga.toLocaleString('es-BO', { minimumFractionDigits: 2 })}</h2>
+              <p className="ayuda">Los motores no trabajan siempre a plena potencia. Compare un mes con la factura de luz y ajuste el factor: kWh de la factura ÷ kWh calculados a plena carga.</p>
+              <div className="pl-factor-forms">
+                <FormularioCatalogo accion={calcularFactorCarga} boton="Calcular">
+                  <label>Mes de la factura <input type="month" name="mes" required defaultValue={mesAnterior} /></label>
+                  <label>kWh de la factura <input name="kwh_factura" inputMode="decimal" required placeholder="Ej. 85.000" /></label>
+                </FormularioCatalogo>
+                <FormularioCatalogo accion={guardarFactorCarga} boton="Guardar factor">
+                  <label>Factor de carga <input name="factor_carga" inputMode="decimal" required defaultValue={String(factorCarga).replace('.', ',')} />
+                    <small className="ayuda-campo">1,00 = plena potencia. De 0,10 a 2,00.</small></label>
+                </FormularioCatalogo>
+              </div>
+            </div>
           )}
         </section>
       )}

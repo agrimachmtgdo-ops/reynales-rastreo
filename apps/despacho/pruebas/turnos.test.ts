@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  finTexto, haceTexto, horaConDia, leerLecturas, limpiarNumero, mensajePin, resumenEventos, textoEvento, turnoAdmiteEventos, turnoOlvidado, unidadesTexto, vencimientoTurno,
+  finTexto, haceTexto, horaConDia, leerHorometros, leerLecturas, numeroHorometro, limpiarNumero, mensajePin, resumenEventos, textoEvento, turnoAdmiteEventos, turnoOlvidado, unidadesTexto, vencimientoTurno,
 } from '../src/lib/turnos.ts';
 
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.append(k, v); return f; };
@@ -12,8 +12,8 @@ test('lecturas con punto de miles y coma decimal', () => {
   assert.deepEqual(lecturas, [{ equipo_id: 'a', lectura: 48210 }, { equipo_id: 'b', lectura: 12904.5 }]);
 });
 
-test('lectura vacía o inválida marca el campo', () => {
-  assert.deepEqual(leerLecturas(form({ lectura_a: '' })).error, { campo: 'lectura_a' });
+test('lectura vacía se omite (medidor opcional) e inválida marca el campo', () => {
+  assert.deepEqual(leerLecturas(form({ lectura_a: '' })), { lecturas: [] });
   assert.deepEqual(leerLecturas(form({ lectura_a: 'abc' })).error, { campo: 'lectura_a' });
 });
 
@@ -178,4 +178,15 @@ test('«Presentación · lote» con el mismo formato', () => {
   assert.deepEqual(p.lotes, ['SG-261208-01', 'SG-261208-02']);
   assert.equal(pctSigno(-3.2), '−3,2 %'); assert.equal(pctSigno(0.8), '+0,8 %');
   assert.equal(turnoCorto('Tarde - SG', '2026-12-07'), 'Tarde 7/12');
+});
+
+test('horómetro: coma decimal, punto de miles y apertura opcional', () => {
+  assert.equal(numeroHorometro('4.523,6'), 4523.6);
+  assert.equal(numeroHorometro('4523.6'), 4523.6);
+  assert.equal(numeroHorometro('4.523'), 4523);
+  assert.equal(numeroHorometro(''), null);
+  assert.ok(Number.isNaN(numeroHorometro('abc')));
+  const r = leerHorometros(form({ horometro_a: '110,5', horometro_ab_a: '', horometro_b: '200', horometro_ab_b: '190' }));
+  assert.deepEqual(r, { lecturas: [{ equipo_id: 'a', horometro: 110.5 }, { equipo_id: 'b', horometro: 200, horometro_apertura: 190 }] });
+  assert.deepEqual(leerHorometros(form({ horometro_a: '' })).error, { campo: 'horometro_a' });
 });
