@@ -16,28 +16,28 @@ exception when others then
 end $$;
 grant execute on function pg_temp.verificar(boolean, text), pg_temp.error_de(text) to authenticated, anon;
 
-insert into auth.users (email) values ('adm443@reynales.test') returning id as adm \gset
-insert into auth.users (email) values ('pro443@reynales.test') returning id as pro \gset
-insert into auth.users (email) values ('tab443@reynales.test') returning id as tab \gset
+insert into auth.users (email) values ('adm444@reynales.test') returning id as adm \gset
+insert into auth.users (email) values ('pro444@reynales.test') returning id as pro \gset
+insert into auth.users (email) values ('tab444@reynales.test') returning id as tab \gset
 update public.usuarios set activo = true, perfiles = '{administrador}' where id = :'adm';
 update public.usuarios set activo = true, perfiles = '{produccion}' where id = :'pro';
 update public.usuarios set activo = true, perfiles = '{planta}' where id = :'tab';
 
 select (now() at time zone 'America/La_Paz')::date - 1 as ayer \gset
 insert into public.productos (nombre, tipo_material, prefijo_lote, se_planifica, vida_util_dias)
-values ('Soya C-1 443', 'terminado', 'YC', true, 90) returning id as prod \gset
+values ('Soya C-1 444', 'terminado', 'YC', true, 90) returning id as prod \gset
 select id as mp from public.productos where tipo_material = 'materia_prima' limit 1 \gset
 insert into public.lineas_planta (codigo, nombre, orden, base_seca, producto_id, registro_consumo, cierre_dia_desde)
-values ('soya_dia_prueba', 'Soya por día 443', 443, false, :'prod', 'dia', :'ayer'::date - 1) returning id as lin \gset
+values ('soya_por_dia_prueba', 'Soya por día 444', 444, false, :'prod', 'dia', :'ayer'::date - 1) returning id as lin \gset
 insert into public.turnos_plantilla (nombre, hora_inicio, hora_fin, orden, linea_id) values
-  ('M443', '03:00', '11:00', 1, :'lin'), ('T443', '11:00', '19:00', 2, :'lin'), ('N443', '19:00', '03:00', 3, :'lin');
-insert into public.silos (codigo, nombre, tipo, producto_id) values ('SY-443', 'Silo soya 443', 'silo', :'mp') returning id as silo \gset
+  ('M444', '03:00', '11:00', 1, :'lin'), ('T444', '11:00', '19:00', 2, :'lin'), ('N444', '19:00', '03:00', 3, :'lin');
+insert into public.silos (codigo, nombre, tipo, producto_id) values ('SY-444', 'Silo soya 444', 'silo', :'mp') returning id as silo \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, kg_producidos, clase, silo_id, origen)
-values (:'mp', 'SH-443-A', :'ayer'::date - 9, 'granel', 'liberado', 8000, 'materia_prima', :'silo', 'recepcion') returning id as la \gset
+values (:'mp', 'SH-444-A', :'ayer'::date - 9, 'granel', 'liberado', 8000, 'materia_prima', :'silo', 'recepcion') returning id as la \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, kg_producidos, clase, silo_id, origen)
-values (:'mp', 'SH-443-B', :'ayer'::date - 5, 'granel', 'liberado', 50000, 'materia_prima', :'silo', 'recepcion') returning id as lb \gset
+values (:'mp', 'SH-444-B', :'ayer'::date - 5, 'granel', 'liberado', 50000, 'materia_prima', :'silo', 'recepcion') returning id as lb \gset
 insert into public.lotes_producidos (producto_id, codigo, fecha_produccion, presentacion, estado, kg_producidos, unidades_producidas)
-values (:'prod', 'YC-443', :'ayer', 'saco_50', 'liberado', 40000, 800) returning id as lote \gset
+values (:'prod', 'YC-444', :'ayer', 'saco_50', 'liberado', 40000, 800) returning id as lote \gset
 -- La existencia sale de los movimientos (como una recepción).
 insert into public.movimientos_lote (lote_id, tipo, kg) select id, 'recepcion', kg_producidos from public.lotes_producidos
  where id in (:'la', :'lb') and saldo_kg = 0;
@@ -49,16 +49,16 @@ select coalesce(sum(saldo_kg), 0) as his_antes from public.lotes_producidos wher
 
 select set_config('request.jwt.claims', json_build_object('sub', :'adm', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
-select public.guardar_jefe_turno(null, 'Jefe de día 443', '4431', true) as jefe \gset
+select public.guardar_jefe_turno(null, 'Jefe de día 444', '4441', true) as jefe \gset
 reset role;
 
 -- Tres turnos de ayer, cerrados, con envasado 10.950 / 9.550 / 10.350 (como el 11/12 real). Los abrió la tableta.
 insert into public.turnos_planta (linea_id, fecha, turno_id, jefe_apertura_id, abierto_en, estado, cerrado_en, jefe_cierre_id, abierto_por, hora_inicio, hora_fin)
 select :'lin', :'ayer', p.id, :'jefe', now() - interval '20 hours', 'cerrado', now() - interval '2 hours', :'jefe', :'tab', p.hora_inicio, p.hora_fin
   from public.turnos_plantilla p where p.linea_id = :'lin';
-select id as tm from public.turnos_planta where linea_id = :'lin' and turno_id = (select id from public.turnos_plantilla where nombre = 'M443') \gset
-select id as tt from public.turnos_planta where linea_id = :'lin' and turno_id = (select id from public.turnos_plantilla where nombre = 'T443') \gset
-select id as tn from public.turnos_planta where linea_id = :'lin' and turno_id = (select id from public.turnos_plantilla where nombre = 'N443') \gset
+select id as tm from public.turnos_planta where linea_id = :'lin' and turno_id = (select id from public.turnos_plantilla where nombre = 'M444') \gset
+select id as tt from public.turnos_planta where linea_id = :'lin' and turno_id = (select id from public.turnos_plantilla where nombre = 'T444') \gset
+select id as tn from public.turnos_planta where linea_id = :'lin' and turno_id = (select id from public.turnos_plantilla where nombre = 'N444') \gset
 set session_replication_role = replica;
 insert into public.eventos_turno (turno_id, uid, tipo, kg, producto_id, presentacion, unidades, lote_id, jefe_id, registrado_por) values
   (:'tm', gen_random_uuid(), 'envasado', 10950, :'prod', 'saco_50', 219, :'lote', :'jefe', :'tab'),
@@ -79,22 +79,22 @@ select set_config('request.jwt.claims', json_build_object('sub', :'tab', 'role',
 set role authenticated;
 select pg_temp.verificar(public.registrar_cierre_dia(:'lin', :'ayer', :'silo', jsonb_build_array(jsonb_build_object('motivo_id', :'granillo', 'kg', 100)), :'jefe', '0000', null, gen_random_uuid()) ->> 'estado' <> 'ok', 'un PIN errado no registra');
 select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_cierre_dia(%L, %L, %L, %L, %L, %L, null, gen_random_uuid())', :'lin', :'ayer', :'silo',
-  jsonb_build_array(jsonb_build_object('motivo_id', :'granillo', 'kg', 1), jsonb_build_object('motivo_id', :'granillo', 'kg', 2)), :'jefe', '4431')) like '%está dos veces%', 'un motivo no va dos veces');
+  jsonb_build_array(jsonb_build_object('motivo_id', :'granillo', 'kg', 1), jsonb_build_object('motivo_id', :'granillo', 'kg', 2)), :'jefe', '4441')) like '%está dos veces%', 'un motivo no va dos veces');
 select gen_random_uuid() as uid1 \gset
 select public.registrar_cierre_dia(:'lin', :'ayer', :'silo', jsonb_build_array(
   jsonb_build_object('motivo_id', :'granillo', 'kg', 597.3),
   jsonb_build_object('motivo_id', :'partido', 'kg', 3100.4),
   jsonb_build_object('motivo_id', :'rechazo', 'kg', 4180),
   jsonb_build_object('motivo_id', :'sacos', 'kg', 25),
-  jsonb_build_object('motivo_id', :'sacos', 'kg', '')), :'jefe', '4431', 'Cambio de criba en la Tarde', :'uid1') as r1 \gset
+  jsonb_build_object('motivo_id', :'sacos', 'kg', '')), :'jefe', '4441', 'Cambio de criba en la Tarde', :'uid1') as r1 \gset
 select pg_temp.verificar((:'r1'::jsonb ->> 'estado') = 'ok' and (:'r1'::jsonb ->> 'salida_kg')::numeric = 38727.7, 'salida = 30.850 + 597,3 + 7.280,4 = 38.727,7 kg (el reproceso no suma)');
-select pg_temp.verificar(public.registrar_cierre_dia(:'lin', :'ayer', :'silo', '[]', :'jefe', '4431', null, :'uid1') ->> 'estado' = 'repetido', 'el mismo envío no registra dos veces');
-select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_cierre_dia(%L, %L, %L, %L, %L, %L, null, gen_random_uuid())', :'lin', :'ayer', :'silo', '[]', :'jefe', '4431')) like '%ya está registrado%', 'un día tiene un solo cierre vigente');
+select pg_temp.verificar(public.registrar_cierre_dia(:'lin', :'ayer', :'silo', '[]', :'jefe', '4441', null, :'uid1') ->> 'estado' = 'repetido', 'el mismo envío no registra dos veces');
+select pg_temp.verificar(pg_temp.error_de(format('select public.registrar_cierre_dia(%L, %L, %L, %L, %L, %L, null, gen_random_uuid())', :'lin', :'ayer', :'silo', '[]', :'jefe', '4441')) like '%ya está registrado%', 'un día tiene un solo cierre vigente');
 select id as cierre from public.cierres_dia_planta where uid = :'uid1' \gset
 reset role;
 
 select pg_temp.verificar((select envasado_kg = 30850 and descarte_kg = 597.3 and his_ext_kg = 7280.4 and reproceso_kg = 25 and estado = 'registrado' and registrado_por = :'tab' and novedades = 'Cambio de criba en la Tarde' from public.cierres_dia_planta where id = :'cierre'), 'el cierre guarda envasado, descarte, HIS-EXT, reproceso y novedades');
-select pg_temp.verificar((select string_agg((x ->> 'codigo') || ':' || (x ->> 'kg'), ',' order by x ->> 'codigo') = 'SH-443-A:8000.0,SH-443-B:30727.7' from public.cierres_dia_planta, jsonb_array_elements(lotes) x where id = :'cierre'), 'la soya sale por orden de llegada: primero el lote más antiguo');
+select pg_temp.verificar((select string_agg((x ->> 'codigo') || ':' || (x ->> 'kg'), ',' order by x ->> 'codigo') = 'SH-444-A:8000.0,SH-444-B:30727.7' from public.cierres_dia_planta, jsonb_array_elements(lotes) x where id = :'cierre'), 'la soya sale por orden de llegada: primero el lote más antiguo');
 select pg_temp.verificar((select saldo_kg = 0 from public.lotes_producidos where id = :'la') and (select saldo_kg = 50000 - 30727.7 from public.lotes_producidos where id = :'lb'), 'los saldos de los lotes del silo bajan');
 -- Reparto proporcional a lo envasado: 35,5 % / 31,0 % / 33,5 %.
 select pg_temp.verificar((select array_agg(kg order by t.hora_inicio) = '{13746.1,11988.6,12993.0}' from public.eventos_turno e join public.turnos_planta t on t.id = e.turno_id
@@ -128,7 +128,7 @@ select pg_temp.verificar((select count(*) = 0 from public.eventos_turno where ci
 
 select set_config('request.jwt.claims', json_build_object('sub', :'tab', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
-select public.registrar_cierre_dia(:'lin', :'ayer', :'silo', jsonb_build_array(jsonb_build_object('motivo_id', :'granillo', 'kg', 487.2)), :'jefe', '4431', null, gen_random_uuid()) ->> 'cierre_id' as cierre2 \gset
+select public.registrar_cierre_dia(:'lin', :'ayer', :'silo', jsonb_build_array(jsonb_build_object('motivo_id', :'granillo', 'kg', 487.2)), :'jefe', '4441', null, gen_random_uuid()) ->> 'cierre_id' as cierre2 \gset
 reset role;
 select set_config('request.jwt.claims', json_build_object('sub', :'pro', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
@@ -149,7 +149,7 @@ select pg_temp.verificar((select bool_and(estado = 'cerrado' and aprobado_por is
 -- Quien registró el día: producción no lo aprueba; el administrador sí, con motivo.
 select set_config('request.jwt.claims', json_build_object('sub', :'adm', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
-select public.registrar_cierre_dia(:'lin', :'ayer', :'silo', jsonb_build_array(jsonb_build_object('motivo_id', :'granillo', 'kg', 487.2)), :'jefe', '4431', null, gen_random_uuid()) ->> 'cierre_id' as cierre3 \gset
+select public.registrar_cierre_dia(:'lin', :'ayer', :'silo', jsonb_build_array(jsonb_build_object('motivo_id', :'granillo', 'kg', 487.2)), :'jefe', '4441', null, gen_random_uuid()) ->> 'cierre_id' as cierre3 \gset
 select pg_temp.verificar(pg_temp.error_de(format('select public.aprobar_cierre_dia(%L)', :'cierre3')) like 'Usted registró este día: escriba el motivo%', 'el administrador que registró necesita motivo');
 select public.aprobar_cierre_dia(:'cierre3', 'Jefe de día ausente');
 reset role;

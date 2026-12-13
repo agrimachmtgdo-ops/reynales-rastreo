@@ -6,7 +6,7 @@
 -- Para que la lista, la ficha, el balance, el parte diario y el OEE sigan funcionando, lo del día se guarda en cada
 -- turno en proporción a lo envasado («Repartido», eventos con cierre_dia_id). Las mermas que van a silo forman UN lote
 -- por día (anclado al primer turno). Los turnos de esa línea se aprueban juntos, con el cierre del día.
--- Reversible: revertir/20271207000100_cierre_dia_soya.sql (se detiene si hay cierres vigentes).
+-- Reversible: revertir/20271208000100_cierre_dia_soya.sql (se detiene si hay cierres vigentes).
 
 -- ---------------------------------------------------------------------------
 -- 1 · Línea: consumo y mermas por turno (como hasta hoy) o por día

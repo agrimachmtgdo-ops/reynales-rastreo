@@ -1,4 +1,4 @@
--- Revierte 20271207000100_cierre_dia_soya (Turnos · E1, cierre del día).
+-- Revierte 20271208000100_cierre_dia_soya (Turnos · E1, cierre del día).
 -- Se detiene si hay cierres del día vigentes (registrados o aprobados): anúlelos primero desde el panel, así sus
 -- consumos y mermas repartidos vuelven a los silos. Los cierres anulados y sus registros anulados se borran.
 do $$
