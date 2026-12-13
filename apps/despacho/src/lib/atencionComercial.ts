@@ -196,6 +196,8 @@ export type Tarjeta = {
   solicitudes: number;
   abiertas: number;
   vencidas: number;
+  /** C10 · perdidas de la semana (con y sin motivo), lo mismo que lista «Perdidas». */
+  perdidas: number;
   /** % de primeras respuestas dentro de los 15 min (null sin casos). */
   pctPrimera: number | null;
   /** % de precios enviados dentro de las 2 h (null sin casos). */
@@ -225,6 +227,7 @@ export function tarjetasTablero(filas: FilaTablero[], metas: { primera: number; 
       solicitudes: Number(f.solicitudes),
       abiertas: Number(f.abiertas),
       vencidas: Number(f.vencidas),
+      perdidas: Number(f.perdidas_con_motivo ?? 0) + Number(f.perdidas_sin_motivo ?? 0),
       pctPrimera,
       pctPrecio,
       cumplePrimera: pctPrimera == null ? null : pctPrimera >= metas.primera,
@@ -276,6 +279,51 @@ export const CIFRAS = [
 ] as const;
 export type Cifra = (typeof CIFRAS)[number]['id'];
 export const esCifra = (v: unknown): v is Cifra => CIFRAS.some((c) => c.id === v);
+
+/**
+ * C9 · Mensaje de «Registrar llamada» según lo que devolvió la base: «tarea creada» solo si se creó la tarea
+ * «Devolver llamada» (sin responsable no se crea), y «se sumó a la consulta abierta» cuando el pedido de precio fue una
+ * insistencia en la solicitud que ya estaba abierta. Si no se pudo leer el resultado, no se afirma nada más.
+ */
+export function mensajeLlamada(r: {
+  tipo: 'recibida' | 'perdida'; pidioPrecio: boolean; tareaCreada: boolean; solicitud: 'nueva' | 'insistencia' | null; leida: boolean;
+}): string {
+  if (!r.leida) return 'Llamada registrada.';
+  const partes = ['Llamada registrada.'];
+  if (r.tipo === 'perdida') {
+    partes.push(r.tareaCreada ? 'Tarea «Devolver llamada» creada.' : 'No se creó la tarea «Devolver llamada» (no hay responsable).');
+  }
+  if (r.pidioPrecio) {
+    if (r.solicitud === 'nueva') partes.push('Se abrió la solicitud de precio.');
+    else if (r.solicitud === 'insistencia') partes.push('Se sumó a la consulta de precio abierta (una insistencia más).');
+    else partes.push('No se abrió una solicitud de precio.');
+  }
+  return partes.join(' ');
+}
+
+/** Producto y país del embudo: la misma regla que wa_embudo_comercial (sin espacios; vacío = «Sin producto» / «Sin país»). */
+export const productoEmbudo = (p: string | null | undefined) => (p ?? '').trim() || 'Sin producto';
+export const paisEmbudo = (p: string | null | undefined) => (p ?? '').trim() || 'Sin país';
+
+/**
+ * C8 · Filtros de la lista que abre una cifra: persona («sin» = sin responsable), producto y país del embudo. La base
+ * ya aplica el criterio de la cifra (wa_tablero_casos, el mismo que wa_embudo_comercial); aquí se agrupa igual que la
+ * cifra, para que la lista tenga el mismo largo que el número que se tocó.
+ */
+export function filtrarCasos<T extends { responsable: string | null; producto: string | null; pais?: string | null }>(
+  casos: T[], f: { persona?: string | null; producto?: string | null; pais?: string | null },
+): T[] {
+  return casos
+    .filter((c) => f.persona !== 'sin' || !c.responsable)
+    .filter((c) => !f.producto || productoEmbudo(c.producto) === f.producto)
+    .filter((c) => !f.pais || paisEmbudo(c.pais) === f.pais);
+}
+
+/** C10 · `?r=` de la dirección: un UUID o «sin»; cualquier otra cosa se ignora (no se consulta con ella). */
+export function personaDe(v: string | null | undefined): string {
+  if (v === 'sin') return 'sin';
+  return v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v.toLowerCase() : '';
+}
 
 /** Resultados del rescate (wa_rescate_registrar). */
 export const RESULTADOS_RESCATE = [

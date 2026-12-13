@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aperturaTexto, autorSaliente, avisoCelularTitular, detallesTurno, duracion, esAutoCelular, estadoLlamada, filtrarLlamadas,
-  metaDe, ordenarTurno, plazoTexto, reglasDesdeFormulario, resumenTurno, semanaTexto, tarjetasTablero, tituloTurno, totalEquipo,
+  filtrarCasos, mensajeLlamada, metaDe, ordenarTurno, personaDe, plazoTexto, reglasDesdeFormulario, resumenTurno, semanaTexto, tarjetasTablero, tituloTurno, totalEquipo,
   type FilaTablero, type FilaTurno, type Llamada,
 } from '../src/lib/atencionComercial.ts';
 
@@ -164,4 +164,53 @@ test('Fechas del tablero: días y semanas', async () => {
   assert.equal(sumarDias('2026-12-28', 7), '2027-01-04');
   assert.equal(sumarDias('2026-12-07', -28), '2026-11-09');
   assert.deepEqual(rangoSemana('2026-12-07'), { desde: '2026-12-07', hasta: '2026-12-13' });
+});
+
+test('C8 · cada cifra del embudo (producto y país) abre una lista del mismo largo', () => {
+  // Lo que devuelve la base: wa_tablero_casos(cifra 'precio_enviado') para todo el período (criterio del embudo: precio
+  // enviado o cotización, aunque después pasó a pedido) y wa_embudo_comercial agrupado por producto y país.
+  const caso = (producto: string | null, pais: string | null, responsable: string | null = 'Isabel') => ({ producto, pais, responsable });
+  const casosPrecio = [
+    caso('Harina', 'PE'), caso('Harina', 'PE'), caso('Harina ', 'PE'), caso('Harina', 'BO'),
+    caso(null, null, null), caso('  ', ' '), caso('Soya', null),
+  ];
+  const embudo = [
+    { producto: 'Harina', pais: 'PE', cotizacion_enviada: 3 },
+    { producto: 'Harina', pais: 'BO', cotizacion_enviada: 1 },
+    { producto: 'Sin producto', pais: 'Sin país', cotizacion_enviada: 2 },
+    { producto: 'Soya', pais: 'Sin país', cotizacion_enviada: 1 },
+  ];
+  for (const e of embudo) {
+    assert.equal(filtrarCasos(casosPrecio, { producto: e.producto, pais: e.pais }).length, e.cotizacion_enviada, `${e.producto} · ${e.pais}`);
+  }
+  // La suma de las celdas es toda la lista (nada queda fuera ni se cuenta dos veces).
+  assert.equal(embudo.reduce((t, e) => t + e.cotizacion_enviada, 0), casosPrecio.length);
+  // Antes se filtraba solo por producto: Harina daba 4 en la lista y 3 en la cifra de Perú.
+  assert.equal(filtrarCasos(casosPrecio, { producto: 'Harina' }).length, 4);
+  // «Sin responsable» (r=sin) deja solo las que no tienen responsable.
+  assert.equal(filtrarCasos(casosPrecio, { persona: 'sin' }).length, 1);
+});
+
+test('C9 · el mensaje de «Registrar llamada» dice lo que hizo la base', () => {
+  const base = { tipo: 'perdida' as const, pidioPrecio: false, tareaCreada: true, solicitud: null, leida: true };
+  assert.equal(mensajeLlamada(base), 'Llamada registrada. Tarea «Devolver llamada» creada.');
+  assert.equal(mensajeLlamada({ ...base, tareaCreada: false }), 'Llamada registrada. No se creó la tarea «Devolver llamada» (no hay responsable).');
+  assert.equal(mensajeLlamada({ ...base, tipo: 'recibida', tareaCreada: false, pidioPrecio: true, solicitud: 'nueva' }),
+    'Llamada registrada. Se abrió la solicitud de precio.');
+  assert.equal(mensajeLlamada({ ...base, tipo: 'recibida', tareaCreada: false, pidioPrecio: true, solicitud: 'insistencia' }),
+    'Llamada registrada. Se sumó a la consulta de precio abierta (una insistencia más).');
+  assert.equal(mensajeLlamada({ ...base, pidioPrecio: true, solicitud: null }),
+    'Llamada registrada. Tarea «Devolver llamada» creada. No se abrió una solicitud de precio.');
+  // Sin poder leer el resultado, no afirma nada más.
+  assert.equal(mensajeLlamada({ ...base, pidioPrecio: true, leida: false }), 'Llamada registrada.');
+});
+
+test('C10 · ?r= solo como UUID o «sin»; «Perdidas» de la tarjeta suma con y sin motivo', () => {
+  assert.equal(personaDe('sin'), 'sin');
+  assert.equal(personaDe('0F8FAD5B-D9CB-469F-A165-70867728950E'), '0f8fad5b-d9cb-469f-a165-70867728950e');
+  assert.equal(personaDe('abc'), '');
+  assert.equal(personaDe("1' or '1'='1"), '');
+  assert.equal(personaDe(undefined), '');
+  const [t] = tarjetasTablero([{ ...tab({}), perdidas_con_motivo: 2, perdidas_sin_motivo: 1 }]);
+  assert.equal(t!.perdidas, 3);
 });

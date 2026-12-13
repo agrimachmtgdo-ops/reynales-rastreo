@@ -3,7 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import { fechaLaPaz, horaLaPaz, horarioTexto } from '@/lib/whatsapp';
 import {
-  CIFRAS, ESTADO_TEXTO, INTENCION_TEXTO, MOTIVOS_PERDIDA, duracion, esCifra, esFecha, metaDe, rangoSemana, semanaTexto, sumarDias,
+  CIFRAS, ESTADO_TEXTO, INTENCION_TEXTO, MOTIVOS_PERDIDA, duracion, esCifra, esFecha, filtrarCasos, metaDe, personaDe, rangoSemana, semanaTexto, sumarDias,
   tarjetasTablero, totalEquipo, type Cifra, type EstadoSolicitud, type FilaTablero, type Intencion, type Tarjeta,
 } from '@/lib/atencionComercial';
 import PestanasAtencion from './Pestanas';
@@ -18,6 +18,7 @@ type Caso = {
   id: string; conversacion_id: string | null; contacto: string | null; intencion: Intencion; estado: EstadoSolicitud; producto: string | null;
   responsable: string | null; abierta_en: string; primera_respuesta_en: string | null; precio_enviado_en: string | null;
   minutos_primera: number | string | null; minutos_precio: number | string | null; motivo_cierre: string | null; vencida: boolean;
+  pais?: string | null;
 };
 
 const fecha = (f: string) => f.split('-').reverse().join('/');
@@ -41,8 +42,10 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
   const meta2h = metaDe(sp.meta2h);
   const cifra: Cifra | null = esCifra(sp.cifra) ? sp.cifra : null;
   const sem = esFecha(sp.sem) ? sp.sem : null;
-  const persona = sp.r ?? '';
-  const producto = sp.prod ?? null;
+  // C10: `?r=` solo como UUID o «sin»; otro valor no llega a la consulta.
+  const persona = personaDe(sp.r);
+  const producto = sp.prod || null;
+  const pais = sp.pais || null;
 
   const [{ data: tabData, error }, { data: embData }, { data: horarioData }, { data: reglas }] = await Promise.all([
     supabase.rpc('wa_tablero_atencion', { p_desde: desde, p_hasta: hasta }),
@@ -72,13 +75,14 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
   // Lista de casos de la cifra tocada (semana y persona de la tarjeta, o todo el período).
   let casos: Caso[] = [];
   if (cifra) {
-    const rango = sem ? rangoSemana(sem) : { desde, hasta };
+    // La semana de una tarjeta se recorta al período, igual que la tarjeta.
+    const semana = sem ? rangoSemana(sem) : null;
+    const rango = semana ? { desde: semana.desde > desde ? semana.desde : desde, hasta: semana.hasta < hasta ? semana.hasta : hasta } : { desde, hasta };
     const { data } = await supabase.rpc('wa_tablero_casos', {
       p_desde: rango.desde, p_hasta: rango.hasta, p_responsable: persona && persona !== 'sin' ? persona : null, p_cifra: cifra,
     });
-    casos = ((data ?? []) as Caso[])
-      .filter((c) => persona !== 'sin' || !c.responsable)
-      .filter((c) => !producto || (producto === 'Sin producto' ? !c.producto : c.producto === producto));
+    // C8: mismos filtros que la cifra del embudo (producto y país, con la misma regla de vacíos).
+    casos = filtrarCasos((data ?? []) as Caso[], { persona, producto, pais });
   }
   const base = { desde, hasta, meta15: String(meta15), meta2h: String(meta2h) };
   const enlace = (cambios: Record<string, string | null>) => {
@@ -136,7 +140,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
                   <Link href={enlaceTarjeta(t, 'todas')}>{t.solicitudes} solicitudes</Link>
                   <Link href={enlaceTarjeta(t, 'abiertas')}>{t.abiertas} abiertas</Link>
                   <Link href={enlaceTarjeta(t, 'vencidas')} className={t.vencidas ? 'rojo' : undefined}>{t.vencidas} vencidas</Link>
-                  <Link href={enlaceTarjeta(t, 'perdidas')}>perdidas</Link>
+                  <Link href={enlaceTarjeta(t, 'perdidas')}>{t.perdidas} perdidas</Link>
                 </p>
                 <small className="ac-pie">{[t.avisos, t.salidas, t.llamadas].join(' · ')}</small>
               </article>
@@ -156,18 +160,18 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
                 {embudo.map((e) => (
                   <tr key={`${e.producto}-${e.pais}`}>
                     <td>{e.producto}</td><td>{e.pais}</td>
-                    <td><Link href={enlace({ cifra: 'todas', prod: e.producto })}>{e.solicitudes}</Link></td>
+                    <td><Link href={enlace({ cifra: 'todas', prod: e.producto, pais: e.pais })}>{e.solicitudes}</Link></td>
                     <td>{e.con_prospecto}</td>
-                    <td><Link href={enlace({ cifra: 'precio_enviado', prod: e.producto })}>{e.cotizacion_enviada}</Link></td>
-                    <td><Link href={enlace({ cifra: 'pedido', prod: e.producto })}>{e.pedido}</Link></td>
+                    <td><Link href={enlace({ cifra: 'precio_enviado', prod: e.producto, pais: e.pais })}>{e.cotizacion_enviada}</Link></td>
+                    <td><Link href={enlace({ cifra: 'pedido', prod: e.producto, pais: e.pais })}>{e.pedido}</Link></td>
                     <td>
-                      <Link href={enlace({ cifra: 'perdidas', prod: e.producto })}>{e.perdida}</Link>
+                      <Link href={enlace({ cifra: 'perdidas', prod: e.producto, pais: e.pais })}>{e.perdida}</Link>
                       {e.perdida > 0 && e.perdidas_por_motivo && (
                         <small className="ac-motivos">{Object.entries(e.perdidas_por_motivo).map(([m, n]) => `${motivoTexto(m)} ${n}`).join(' · ')}</small>
                       )}
                     </td>
-                    <td><Link href={enlace({ cifra: 'postergadas', prod: e.producto })}>{e.postergada}</Link></td>
-                    <td><Link href={enlace({ cifra: 'abiertas', prod: e.producto })}>{e.abiertas}</Link></td>
+                    <td><Link href={enlace({ cifra: 'postergadas', prod: e.producto, pais: e.pais })}>{e.postergada}</Link></td>
+                    <td><Link href={enlace({ cifra: 'abiertas', prod: e.producto, pais: e.pais })}>{e.abiertas}</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -179,10 +183,10 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
       {cifra && (
         <section id="casos" className="ac-casos tarjeta">
           <h2>
-            {cifraNombre}{sem ? ` · ${semanaTexto(sem).toLowerCase()}` : ''}{persona === 'sin' ? ' · sin responsable' : ''}{producto ? ` · ${producto}` : ''}
+            {cifraNombre}{sem ? ` · ${semanaTexto(sem).toLowerCase()}` : ''}{persona === 'sin' ? ' · sin responsable' : ''}{producto ? ` · ${producto}` : ''}{pais ? ` · ${pais}` : ''}
             <span>{casos.length} caso{casos.length === 1 ? '' : 's'}</span>
           </h2>
-          <Link href={enlace({ cifra: null, sem: null, r: null, prod: null }).replace('#casos', '')} className="boton-texto">Cerrar la lista</Link>
+          <Link href={enlace({ cifra: null, sem: null, r: null, prod: null, pais: null }).replace('#casos', '')} className="boton-texto">Cerrar la lista</Link>
           {casos.length === 0 ? <p className="wa-ayuda">No hay casos.</p> : (
             <ul className="ac-lista-casos">
               {casos.map((c) => (
