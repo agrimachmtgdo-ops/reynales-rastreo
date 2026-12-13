@@ -143,3 +143,40 @@ export async function guardarPlazo(_: Resultado | null, f: FormData): Promise<Re
   rutas(null);
   return { ok: true, mensaje: dias === null ? 'Sin plazo de pago desde ahora (vale para las liquidaciones que se aprueben).' : `Plazo de ${dias} día(s) desde ahora (vale para las liquidaciones que se aprueben).` };
 }
+
+/** Tipo de cambio escrito («6,96») → texto con punto para la base, o null si no vale. */
+function tipoCambioTexto(t: string | null): string | null {
+  const v = (t ?? '').replace(/\s+/g, '').replace(',', '.');
+  return /^\d{1,2}(\.\d{1,4})?$/.test(v) ? v : null;
+}
+
+/** Poner el tipo de cambio a un anticipo registrado sin él (gerencia o el administrador, con motivo). */
+export async function fijarTipoCambio(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const proveedor = texto(f, 'proveedor_id');
+  const id = texto(f, 'id');
+  if (!proveedor || !id) return { ok: false, mensaje: 'Falta el comprobante. Recargue la página.' };
+  const tc = tipoCambioTexto(texto(f, 'tipo_cambio'));
+  if (!tc) return falta('tipo_cambio', 'Escriba el tipo de cambio (bolivianos por dólar), por ejemplo 6,96.');
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return falta('motivo', 'Escriba por qué se usa ese tipo de cambio (al menos 5 letras).');
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('fijar_tipo_cambio_pago_acopio', { p_pago: id, p_datos: { tipo_cambio: tc, motivo } });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  rutas(proveedor);
+  redirect(`/acopio/cuentas/${proveedor}?ok=tipo_cambio`);
+}
+
+/** Reglas de los pagos: banda del tipo de cambio escrito por tesorería y días hacia atrás. Gerencia o el administrador. */
+export async function guardarReglasPagos(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const tol = (texto(f, 'tc_manual_tolerancia_pct') ?? '').replace(',', '.');
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(tol) || Number(tol) > 20) return falta('tc_manual_tolerancia_pct', 'La banda va en %, de 0 a 20, con hasta 2 decimales.');
+  const dias = texto(f, 'fecha_atras_dias') ?? '';
+  if (!/^\d{1,3}$/.test(dias) || Number(dias) > 366) return falta('fecha_atras_dias', 'Los días hacia atrás van en días enteros, de 0 a 366.');
+  const motivo = texto(f, 'motivo');
+  if (!motivo || motivo.length < 5) return falta('motivo', 'Escriba el motivo del cambio (al menos 5 letras).');
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_reglas_pagos_acopio', { p_datos: { tc_manual_tolerancia_pct: tol, fecha_atras_dias: dias, motivo } });
+  if (error) return { ok: false, mensaje: mensaje(error) };
+  rutas(null);
+  return { ok: true, mensaje: `Reglas guardadas: tesorería escribe un tipo de cambio dentro de ±${tol.replace('.', ',')} % del cargado y registra hasta ${dias} día(s) atrás.` };
+}

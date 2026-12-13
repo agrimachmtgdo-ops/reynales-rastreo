@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  aCentavos, centavosTexto, convertirCts, diasParaVencer, disponiblePago, estadoDeCuenta, fechaLaPaz, montoParaSaldar, numeroComprobante,
+  aCentavos, centavosTexto, convertirCts, diasParaVencer, disponiblePago, estadoDeCuenta, fechaLaPaz, montoParaSaldar, numeroComprobante, abonoCts, excesoTolerable, bandaTipoCambio, textoTipoCambio,
   saldoCuenta, saldosPorMoneda, sugerenciaFifo, type AplicacionMov, type CuentaAbierta, type CuentaMov, type PagoMov,
 } from '../src/lib/acopioPagos.ts';
 
@@ -23,9 +23,11 @@ test('conversión en centavos con el tipo de cambio, redondeo una vez desde ,5 h
 
 test('monto del pago para saldar una cuenta en la otra moneda: el abono no pasa el saldo', () => {
   assert.equal(montoParaSaldar(9850, 'BOB', 'BOB', null), 9850);
-  // Cuenta 98,50 Bs pagada en USD a 6,96: 98,50 ÷ 6,96 = 14,152… → 14,15 USD = 98,48 Bs (14,16 sería 98,55 > 98,50).
-  assert.equal(montoParaSaldar(9850, 'BOB', 'USD', 6.96), 1415);
-  assert.equal(convertirCts(1415, 'USD', 'BOB', 6.96), 9848); // quedan 0,02 Bs: se completan en Bs
+  // Cuenta 98,50 Bs pagada en USD a 6,96: 14,15 USD = 98,48 Bs (faltarían 0,02 Bs); 14,16 USD = 98,55 Bs pasa el saldo por
+  // 0,05 Bs, menos de 1 centavo de USD (0,0696 Bs): la base topa el abono en 98,50 y la cuenta se cierra.
+  assert.equal(montoParaSaldar(9850, 'BOB', 'USD', 6.96), 1416);
+  assert.equal(convertirCts(1416, 'USD', 'BOB', 6.96), 9855);
+  assert.equal(abonoCts(1416, 'USD', 'BOB', 6.96, 9850), 9850);
   // Cuenta 184,13 USD pagada en Bs: 184,13 × 6,96 = 1.281,5448 → 1.281,54 Bs = 184,1293… → 184,13 USD justo.
   assert.equal(montoParaSaldar(18413, 'USD', 'BOB', 6.96), 128154);
   assert.equal(convertirCts(128154, 'BOB', 'USD', 6.96), 18413);
@@ -64,11 +66,11 @@ test('sugerencia: salta las cuentas con avisos, anuladas, saldadas y, sin tipo d
   ];
   assert.deepEqual(sugerenciaFifo(cuentas, 5000, 'USD', null),
     { aplicaciones: [{ cuenta_id: 'e', numero: 5, monto_cts: 3000, credito_cts: 3000, moneda: 'USD' }], resto: 2000 });
-  // Con tipo de cambio, 20,00 USD a 6,96: a L-00004 (98,50 Bs) van 14,15 USD = 98,48 Bs; a L-00005 lo que queda, 5,85 USD.
+  // Con tipo de cambio, 20,00 USD a 6,96: a L-00004 (98,50 Bs) van 14,16 USD, abono topado en 98,50 Bs; a L-00005 lo que queda, 5,84 USD.
   assert.deepEqual(sugerenciaFifo(cuentas, 2000, 'USD', 6.96), {
     aplicaciones: [
-      { cuenta_id: 'd', numero: 4, monto_cts: 1415, credito_cts: 9848, moneda: 'BOB' },
-      { cuenta_id: 'e', numero: 5, monto_cts: 585, credito_cts: 585, moneda: 'USD' },
+      { cuenta_id: 'd', numero: 4, monto_cts: 1416, credito_cts: 9850, moneda: 'BOB' },
+      { cuenta_id: 'e', numero: 5, monto_cts: 584, credito_cts: 584, moneda: 'USD' },
     ],
     resto: 0,
   });
@@ -147,4 +149,31 @@ test('fecha en La Paz, montos escritos, textos y vencimiento', () => {
   assert.equal(diasParaVencer('2026-12-31', '2026-12-13'), 18);
   assert.equal(diasParaVencer('2026-12-10', '2026-12-13'), -3);
   assert.equal(diasParaVencer(null, '2026-12-13'), null);
+});
+
+test('polvo entre monedas: el abono se topa en el saldo si lo pasa por menos de un centavo del pago', () => {
+  // 998,50 Bs pagados en USD a 6,96: 143,47 USD dan 998,55 Bs (5 centavos de Bs de más, menos de 1 centavo de USD = 6,96 cts de Bs).
+  assert.equal(excesoTolerable(5, 'BOB', 'USD', 6.96), true);
+  assert.equal(excesoTolerable(7, 'BOB', 'USD', 6.96), false);
+  assert.equal(abonoCts(14347, 'USD', 'BOB', 6.96, 99850), 99850);
+  // 143,48 USD dan 998,62 Bs: 12 centavos de más, la base lo niega; aquí se devuelve lo convertido.
+  assert.equal(abonoCts(14348, 'USD', 'BOB', 6.96, 99850), 99862);
+  assert.equal(montoParaSaldar(99850, 'BOB', 'USD', 6.96), 14347);
+  // En la misma moneda nunca se topa.
+  assert.equal(excesoTolerable(1, 'BOB', 'BOB', 6.96), false);
+});
+
+test('tipo de cambio del pago: banda de tesorería y texto con el oficial al lado', () => {
+  const banda = bandaTipoCambio({ valor: 6.96, vigente: true, toleranciaPct: 2 });
+  assert.ok(banda && Math.abs(banda[0] - 6.8208) < 1e-9 && Math.abs(banda[1] - 7.0992) < 1e-9);
+  assert.equal(bandaTipoCambio({ valor: 6.96, vigente: false, toleranciaPct: 2 }), null);
+  assert.equal(textoTipoCambio({ tipo_cambio: null }), null);
+  assert.match(textoTipoCambio({ tipo_cambio: 6.96, tipo_cambio_fuente: 'tipos_cambio', tipo_cambio_fecha: '2026-12-01' }) ?? '', /cargado del 01\/12\/2026/);
+  const manual = textoTipoCambio({
+    tipo_cambio: 7.5, tipo_cambio_fuente: 'manual', tipo_cambio_motivo: 'cambio del banco', tipo_cambio_oficial: 6.96,
+    tipo_cambio_oficial_fecha: '2026-12-01', tc_fuera_banda: true, tipo_cambio_puesto_en: '2026-12-02T10:00:00Z',
+  }) ?? '';
+  assert.match(manual, /escrito a mano \(oficial 6,96 del 01\/12\/2026\)/);
+  assert.match(manual, /cambio del banco · FUERA DE BANDA · puesto después por gerencia/);
+  assert.match(textoTipoCambio({ tipo_cambio: 6.9, tipo_cambio_fuente: 'manual', tipo_cambio_motivo: 'x' }) ?? '', /sin oficial cargado/);
 });

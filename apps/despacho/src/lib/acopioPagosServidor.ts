@@ -2,7 +2,7 @@ import 'server-only';
 import type { crearClienteServidor } from '@/lib/supabase/server';
 import { nombresUsuarios } from '@/lib/acopioServidor';
 import type { Moneda } from '@/lib/acopioLiquidacion';
-import type { AplicacionMov, CuentaAbierta, CuentaMov, PagoMov, TipoPago } from '@/lib/acopioPagos';
+import type { AplicacionMov, CuentaAbierta, CuentaMov, PagoMov, TipoCambioDelPago, TipoCambioPago, TipoPago } from '@/lib/acopioPagos';
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
@@ -19,7 +19,7 @@ export type Productor = { id: string; nombre: string; codigo: string; documento:
 
 export type SaldoProductor = {
   proveedor_id: string; productor: Productor | null; moneda: Moneda; porPagar: number; aFavor: number; saldo: number;
-  abiertas: number; vencidas: number; conAvisos: number; ultimo: string | null;
+  abiertas: number; vencidas: number; conAvisos: number; pagadasConAviso: number; ultimo: string | null;
 };
 
 async function leerProductores(supabase: Cliente, ids: string[]): Promise<Map<string, Productor>> {
@@ -34,7 +34,7 @@ export async function leerSaldosProductores(supabase: Cliente): Promise<{ filas:
   if (error) return { filas: [], error };
   const filas = (data ?? []) as {
     proveedor_id: string; moneda: Moneda; por_pagar_cts: number | string; a_favor_cts: number | string; saldo_cts: number | string;
-    cuentas_abiertas: number; vencidas: number; con_avisos: number; ultimo_movimiento: string | null;
+    cuentas_abiertas: number; vencidas: number; con_avisos: number; pagadas_con_aviso: number | null; ultimo_movimiento: string | null;
   }[];
   const productores = await leerProductores(supabase, filas.map((f) => f.proveedor_id));
   return {
@@ -42,14 +42,15 @@ export async function leerSaldosProductores(supabase: Cliente): Promise<{ filas:
     filas: filas.map((f) => ({
       proveedor_id: f.proveedor_id, productor: productores.get(f.proveedor_id) ?? null, moneda: f.moneda,
       porPagar: Number(f.por_pagar_cts), aFavor: Number(f.a_favor_cts), saldo: Number(f.saldo_cts),
-      abiertas: Number(f.cuentas_abiertas), vencidas: Number(f.vencidas), conAvisos: Number(f.con_avisos), ultimo: f.ultimo_movimiento,
+      abiertas: Number(f.cuentas_abiertas), vencidas: Number(f.vencidas), conAvisos: Number(f.con_avisos),
+      pagadasConAviso: Number(f.pagadas_con_aviso ?? 0), ultimo: f.ultimo_movimiento,
     })),
   };
 }
 
 export type Cuenta = CuentaAbierta & CuentaMov & { liquidacion_id: string; monto_cts: number };
-export type Pago = PagoMov & {
-  proveedor_id: string; tipo_cambio: number | null; tipo_cambio_fuente: string | null; tipo_cambio_fecha: string | null; tipo_cambio_motivo: string | null;
+export type Pago = PagoMov & TipoCambioPago & {
+  proveedor_id: string; fecha_atrasada: boolean; tipoCambioPuestoPor: string | null; tipo_cambio_puesto_por: string | null;
   observaciones: string | null; registradoPor: string; registrado_por: string | null; anuladoPor: string | null; anulado_por: string | null; anulado_motivo: string | null;
   anulado_sin_separacion: boolean; disponible_cts: number;
 };
@@ -58,17 +59,19 @@ export type Aplicacion = AplicacionMov & {
   anulada_sin_separacion: boolean;
 };
 
-const COLUMNAS_PAGO = 'id, numero, tipo, proveedor_id, fecha, moneda, monto_cts, medio, referencia, tipo_cambio, tipo_cambio_fuente, tipo_cambio_fecha, tipo_cambio_motivo, observaciones, registrado_por, registrado_en, anulado_por, anulado_en, anulado_motivo, anulado_sin_separacion';
+const COLUMNAS_PAGO = 'id, numero, tipo, proveedor_id, fecha, moneda, monto_cts, medio, referencia, tipo_cambio, tipo_cambio_fuente, tipo_cambio_fecha, tipo_cambio_motivo, tipo_cambio_oficial, tipo_cambio_oficial_fecha, tc_fuera_banda, tipo_cambio_puesto_por, tipo_cambio_puesto_en, fecha_atrasada, observaciones, registrado_por, registrado_en, anulado_por, anulado_en, anulado_motivo, anulado_sin_separacion';
 const COLUMNAS_APLICACION = 'id, pago_id, cuenta_id, monto_pago_cts, monto_cts, tipo_cambio, al_registrar, aplicado_por, aplicado_en, anulada_por, anulada_en, anulada_motivo, anulada_sin_separacion';
 
-type FilaPago = Omit<Pago, 'registradoPor' | 'anuladoPor' | 'disponible_cts' | 'monto_cts' | 'tipo_cambio'> & { monto_cts: number | string; tipo_cambio: number | string | null; tipo: TipoPago };
+type FilaPago = Omit<Pago, 'registradoPor' | 'anuladoPor' | 'tipoCambioPuestoPor' | 'disponible_cts' | 'monto_cts' | 'tipo_cambio' | 'tipo_cambio_oficial'> & {
+  monto_cts: number | string; tipo_cambio: number | string | null; tipo_cambio_oficial: number | string | null; tipo: TipoPago;
+};
 type FilaAplicacion = Omit<Aplicacion, 'aplicadoPor' | 'anuladaPor' | 'monto_cts' | 'monto_pago_cts' | 'tipo_cambio'> & {
   monto_cts: number | string; monto_pago_cts: number | string; tipo_cambio: number | string | null;
 };
 
 async function completar(supabase: Cliente, pagos: FilaPago[], aplicaciones: FilaAplicacion[]): Promise<{ pagos: Pago[]; aplicaciones: Aplicacion[] }> {
   const nombres = await nombresUsuarios(supabase, [
-    ...pagos.flatMap((p) => [p.registrado_por, p.anulado_por]), ...aplicaciones.flatMap((a) => [a.aplicado_por, a.anulada_por]),
+    ...pagos.flatMap((p) => [p.registrado_por, p.anulado_por, p.tipo_cambio_puesto_por]), ...aplicaciones.flatMap((a) => [a.aplicado_por, a.anulada_por]),
   ]);
   const nombre = (id: string | null) => (id && nombres.get(id)) || '—';
   const apl: Aplicacion[] = aplicaciones.map((a) => ({
@@ -81,7 +84,9 @@ async function completar(supabase: Cliente, pagos: FilaPago[], aplicaciones: Fil
       const monto = Number(p.monto_cts);
       const usado = apl.filter((a) => a.pago_id === p.id && !a.anulada_en).reduce((s, a) => s + a.monto_pago_cts, 0);
       return {
-        ...p, monto_cts: monto, tipo_cambio: p.tipo_cambio == null ? null : Number(p.tipo_cambio), registradoPor: nombre(p.registrado_por),
+        ...p, monto_cts: monto, tipo_cambio: p.tipo_cambio == null ? null : Number(p.tipo_cambio),
+        tipo_cambio_oficial: p.tipo_cambio_oficial == null ? null : Number(p.tipo_cambio_oficial), registradoPor: nombre(p.registrado_por),
+        tipoCambioPuestoPor: p.tipo_cambio_puesto_en ? nombre(p.tipo_cambio_puesto_por) : null,
         anuladoPor: p.anulado_en ? nombre(p.anulado_por) : null, disponible_cts: p.anulado_en ? 0 : monto - usado,
       };
     }),
@@ -141,17 +146,25 @@ export async function leerPago(supabase: Cliente, id: string): Promise<PagoDetal
   };
 }
 
-/** Tipo de cambio cargado a una fecha (o el último anterior), o null. */
-export async function tipoCambioPago(supabase: Cliente, fecha: string): Promise<{ valor: number; fecha: string } | null> {
+/**
+ * Tipo de cambio cargado a una fecha (o el último anterior) y las reglas de los pagos (tesorería no lee la configuración):
+ * valor y fecha (null si no hay), vigente (no tiene más de maxDias días), banda del escrito a mano y días hacia atrás.
+ */
+export async function tipoCambioPago(supabase: Cliente, fecha: string): Promise<TipoCambioDelPago | null> {
   const { data } = await supabase.rpc('tipo_cambio_pago_acopio', { p_fecha: fecha });
-  const t = data as { valor: number | string; fecha: string } | null;
-  return t ? { valor: Number(t.valor), fecha: String(t.fecha).slice(0, 10) } : null;
+  const t = data as { valor: number | string | null; fecha: string | null; vigente?: boolean; max_dias?: number; tolerancia_pct?: number | string; atras_dias?: number } | null;
+  if (!t) return null;
+  return {
+    valor: t.valor == null ? null : Number(t.valor), fecha: t.fecha ? String(t.fecha).slice(0, 10) : null, vigente: t.vigente === true,
+    maxDias: Number(t.max_dias ?? 7), toleranciaPct: Number(t.tolerancia_pct ?? 2), atrasDias: Number(t.atras_dias ?? 7),
+  };
 }
 
-/** Plazo de pago de la configuración (días), null sin plazo, undefined si no se puede leer (tesorería no lee la configuración). */
-export async function leerPlazoPago(supabase: Cliente): Promise<number | null | undefined> {
-  const { data, error } = await supabase.from('acopio_configuracion').select('pago_plazo_dias').maybeSingle();
+/** Reglas de los pagos en la configuración (gerencia o el administrador la leen; tesorería no): undefined si no se puede. */
+export type ReglasPago = { plazo: number | null; toleranciaPct: number; atrasDias: number };
+export async function leerReglasPago(supabase: Cliente): Promise<ReglasPago | undefined> {
+  const { data, error } = await supabase.from('acopio_configuracion').select('pago_plazo_dias, tc_manual_tolerancia_pct, pago_fecha_atras_dias').maybeSingle();
   if (error || !data) return undefined;
-  const v = (data as { pago_plazo_dias: number | null }).pago_plazo_dias;
-  return v == null ? null : Number(v);
+  const v = data as { pago_plazo_dias: number | null; tc_manual_tolerancia_pct: number | string; pago_fecha_atras_dias: number };
+  return { plazo: v.pago_plazo_dias == null ? null : Number(v.pago_plazo_dias), toleranciaPct: Number(v.tc_manual_tolerancia_pct), atrasDias: Number(v.pago_fecha_atras_dias) };
 }

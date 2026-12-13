@@ -4,7 +4,7 @@ import type { Empresa } from '@/lib/empresaDatos';
 import { numeroTexto } from '@/lib/acopioCalidad';
 import { fechaCorta, MONEDAS, type Moneda } from '@/lib/acopioLiquidacion';
 import {
-  centavosTexto, estadoDeCuenta, numeroComprobante, saldosPorMoneda, textoMedio, TIPOS_PAGO,
+  centavosTexto, estadoDeCuenta, numeroComprobante, saldosPorMoneda, textoMedio, textoTipoCambio, TIPOS_PAGO,
 } from '@/lib/acopioPagos';
 import type { CuentaProductor, PagoDetalle, Productor } from '@/lib/acopioPagosServidor';
 import { marcaPdf } from './marca';
@@ -99,8 +99,8 @@ export async function pdfComprobantePagoAcopio(d: PagoDetalle, empresa: Empresa)
   const m = await marcaPdf();
   const p = d.pago;
   const aplicadas = d.aplicaciones.filter((a) => !a.anulada_en);
-  const tc = p.tipo_cambio == null ? null
-    : `${numeroTexto(p.tipo_cambio)} Bs por USD${p.tipo_cambio_fuente === 'manual' ? `, escrito a mano (${p.tipo_cambio_motivo ?? '—'})` : p.tipo_cambio_fecha ? `, cargado del ${fechaCorta(p.tipo_cambio_fecha)}` : ''}`;
+  // Uno escrito a mano sale con el oficial al lado (y «fuera de banda» si se apartó o no había oficial vigente).
+  const tc = textoTipoCambio(p);
   return renderToBuffer(
     <Document title={`Comprobante ${numeroComprobante(p.numero)}`} author={p.registradoPor} creator="Panel Reynales" producer="Panel Reynales" language="es">
       <Page size="LETTER" style={s.pagina}>
@@ -108,10 +108,16 @@ export async function pdfComprobantePagoAcopio(d: PagoDetalle, empresa: Empresa)
           marca={p.anulado_en ? 'ANULADO' : null} />
         <View style={s.datos}>
           {datosProductor(d.productor)}
-          <Dato rotulo="Fecha del pago" valor={fechaCorta(p.fecha)} />
+          <Dato rotulo="Fecha del pago" valor={`${fechaCorta(p.fecha)}${p.fecha_atrasada ? ' (fecha atrasada, autorizada)' : ''}`} />
           <Dato rotulo="Medio" valor={`${textoMedio(p.medio)}${p.referencia ? ` · ${p.referencia}` : ''}`} />
           <Dato rotulo="Tipo de cambio" valor={tc ?? 'Sin tipo de cambio'} />
         </View>
+        {(p.tc_fuera_banda || p.tipoCambioPuestoPor) && (
+          <Text style={s.nota}>
+            {p.tc_fuera_banda ? 'Tipo de cambio fuera de la banda de tesorería (o sin oficial vigente a la fecha del pago): lo registró quien decide. ' : ''}
+            {p.tipoCambioPuestoPor && p.tipo_cambio_puesto_en ? `Tipo de cambio puesto después por ${p.tipoCambioPuestoPor} el ${hora(p.tipo_cambio_puesto_en)}.` : ''}
+          </Text>
+        )}
         {p.anulado_en && (
           <View style={s.aviso} wrap={false}>
             <Text>Anulado el {hora(p.anulado_en)} por {p.anuladoPor}: {p.anulado_motivo}{p.anulado_sin_separacion ? ' (sin separación de funciones: lo anuló el administrador que lo registró)' : ''}</Text>
@@ -173,7 +179,8 @@ export async function pdfEstadoCuentaAcopio(d: CuentaProductor, empresa: Empresa
   const saldos = saldosPorMoneda(d.cuentas, d.pagos, d.aplicaciones);
   const movimientos = estadoDeCuenta(d.cuentas, d.pagos, d.aplicaciones);
   const monedas = (['USD', 'BOB'] as Moneda[]).filter((x) => movimientos.some((v) => v.cambio[x] !== undefined));
-  const abiertas = d.cuentas.filter((c) => c.estado === 'vigente' && c.saldo_cts > 0);
+  // Por pagar, y también las ya pagadas con avisos sin resolver (un microlote cambió después de aprobarlas).
+  const abiertas = d.cuentas.filter((c) => c.estado === 'vigente' && (c.saldo_cts > 0 || !!c.avisos));
   return renderToBuffer(
     <Document title={`Estado de cuenta ${d.productor.codigo}`} creator="Panel Reynales" producer="Panel Reynales" language="es">
       <Page size="LETTER" style={s.pagina}>
@@ -195,7 +202,7 @@ export async function pdfEstadoCuentaAcopio(d: CuentaProductor, empresa: Empresa
 
         {abiertas.length > 0 && (
           <>
-            <Text style={s.subtitulo}>Liquidaciones por pagar</Text>
+            <Text style={s.subtitulo}>Liquidaciones por pagar o con avisos</Text>
             <View style={s.tabla}>
               <View style={s.filaCabeza} fixed>
                 <Text style={[s.th, { width: 70 }]}>Liquidación</Text>
@@ -212,7 +219,7 @@ export async function pdfEstadoCuentaAcopio(d: CuentaProductor, empresa: Empresa
                   <Text style={[s.td, { width: 90 }, s.der]}>{centavosTexto(c.monto_cts, c.moneda)}</Text>
                   <Text style={[s.td, { width: 90 }, s.der]}>{centavosTexto(c.saldo_cts, c.moneda)}</Text>
                   <Text style={[s.td, { width: 60 }]}>{c.vence_el ? fechaCorta(c.vence_el) : 'Sin plazo'}</Text>
-                  <Text style={[s.td, { flex: 1 }]}>{c.avisos ?? ''}</Text>
+                  <Text style={[s.td, { flex: 1 }, c.avisos ? { color: C.rojo } : {}]}>{c.avisos ? `${c.saldo_cts === 0 ? 'PAGADA CON AVISO: ' : ''}${c.avisos}` : ''}</Text>
                 </View>
               ))}
             </View>

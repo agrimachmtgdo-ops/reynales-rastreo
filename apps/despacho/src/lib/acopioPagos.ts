@@ -9,7 +9,7 @@
  * empresa. La app registra pagos: no mueve dinero.
  */
 import { leerDecimal } from './acopioCalidad.ts';
-import { MONEDAS, type Moneda } from './acopioLiquidacion.ts';
+import { fechaCorta, MONEDAS, type Moneda } from './acopioLiquidacion.ts';
 
 export type Medio = 'efectivo' | 'transferencia' | 'cheque' | 'deposito';
 export const MEDIOS: Record<Medio, { texto: string; referencia: string | null }> = {
@@ -61,15 +61,41 @@ export function convertirCts(cts: number, de: Moneda, a: Moneda, tipoCambio: num
 }
 
 /**
- * Cuánto del pago (en su moneda) hace falta para abonar como mucho el saldo de la cuenta (en la suya): el mayor monto
- * cuyo abono convertido no pasa el saldo. En la misma moneda es el saldo. Pagar en dólares una cuenta en bolivianos
- * puede dejar unos centavos de Bs sin cubrir (1 centavo de dólar son casi 7 de boliviano): se completan en Bs.
+ * ¿Lo que un abono pasa del saldo (en centavos de la moneda de la cuenta) es menos que un centavo de la moneda del pago?
+ * Solo pasa al pagar en USD una cuenta en Bs: 1 centavo de dólar son tc centavos de boliviano. La base topa entonces el
+ * abono en el saldo para que la cuenta se cierre (acopio_aplicar).
+ */
+export function excesoTolerable(excesoCts: number, monedaCuenta: Moneda, monedaPago: Moneda, tipoCambio: number | null): boolean {
+  if (excesoCts <= 0 || monedaCuenta === monedaPago || tipoCambio == null || !(tipoCambio > 0)) return false;
+  const t = diezmil(tipoCambio);
+  // En diezmilésimas de centavo de Bs: exceso × (tc si la cuenta es en USD) < 1 centavo del pago (× tc si es en USD).
+  const exceso = BigInt(excesoCts) * (monedaCuenta === 'USD' ? t : 10000n);
+  const centavoPago = monedaPago === 'USD' ? t : 10000n;
+  return exceso < centavoPago;
+}
+
+/**
+ * Lo que se abona a la cuenta por un monto del pago: lo convertido, topado en el saldo si lo pasa por menos de un
+ * centavo de la moneda del pago (como la base). Si lo pasa por más, devuelve lo convertido (la base lo niega).
+ */
+export function abonoCts(montoPagoCts: number, monedaPago: Moneda, monedaCuenta: Moneda, tipoCambio: number | null, saldoCts: number): number {
+  const credito = convertirCts(montoPagoCts, monedaPago, monedaCuenta, tipoCambio);
+  return credito > saldoCts && saldoCts > 0 && excesoTolerable(credito - saldoCts, monedaCuenta, monedaPago, tipoCambio) ? saldoCts : credito;
+}
+
+/**
+ * Cuánto del pago (en su moneda) salda la cuenta (en la suya). En la misma moneda es el saldo. En la otra, el menor monto
+ * cuyo abono cubre el saldo si lo pasa por menos de un centavo del pago (la base lo topa y la cuenta se cierra: 998,50 Bs
+ * con 143,47 USD a 6,96); si no hay ninguno así, el mayor que no pasa el saldo (quedan unos centavos por completar).
  */
 export function montoParaSaldar(saldoCts: number, monedaCuenta: Moneda, monedaPago: Moneda, tipoCambio: number | null): number {
   if (saldoCts <= 0) return 0;
   if (monedaCuenta === monedaPago) return saldoCts;
   let p = convertirCts(saldoCts, monedaCuenta, monedaPago, tipoCambio);
   while (p > 0 && convertirCts(p, monedaPago, monedaCuenta, tipoCambio) > saldoCts) p -= 1;
+  const siguiente = convertirCts(p + 1, monedaPago, monedaCuenta, tipoCambio);
+  if (convertirCts(p, monedaPago, monedaCuenta, tipoCambio) < saldoCts && siguiente > saldoCts
+    && excesoTolerable(siguiente - saldoCts, monedaCuenta, monedaPago, tipoCambio)) return p + 1;
   return p;
 }
 
@@ -97,7 +123,7 @@ export function sugerenciaFifo(cuentas: CuentaAbierta[], disponibleCts: number, 
     const tope = montoParaSaldar(c.saldo_cts, c.moneda, monedaPago, tipoCambio);
     const monto = Math.min(resto, tope);
     if (monto <= 0) continue;
-    const credito = convertirCts(monto, monedaPago, c.moneda, tipoCambio);
+    const credito = abonoCts(monto, monedaPago, c.moneda, tipoCambio, c.saldo_cts);
     if (credito <= 0) continue;
     aplicaciones.push({ cuenta_id: c.id, numero: c.numero, monto_cts: monto, credito_cts: credito, moneda: c.moneda });
     resto -= monto;
@@ -115,7 +141,45 @@ export type CuentaMov = {
 export type PagoMov = {
   id: string; numero: number; tipo: TipoPago; fecha: string; moneda: Moneda; monto_cts: number; medio: string; referencia: string | null;
   registrado_en: string; anulado_en: string | null;
+} & Partial<TipoCambioPago>;
+
+/**
+ * Tipo de cambio cargado a la fecha de un pago y las reglas de los pagos (tipo_cambio_pago_acopio): valor y fecha (null
+ * si no hay), vigente (no tiene más de maxDias días: si no, no se usa), banda del escrito a mano por tesorería (±%) y
+ * días hacia atrás que registra tesorería.
+ */
+export type TipoCambioDelPago = {
+  valor: number | null; fecha: string | null; vigente: boolean; maxDias: number; toleranciaPct: number; atrasDias: number;
 };
+
+/** Banda del tipo de cambio que tesorería escribe a mano: [mínimo, máximo] alrededor del cargado vigente, o null. */
+export function bandaTipoCambio(t: Pick<TipoCambioDelPago, 'valor' | 'vigente' | 'toleranciaPct'> | null): [number, number] | null {
+  if (!t || !t.vigente || t.valor == null) return null;
+  return [t.valor * (1 - t.toleranciaPct / 100), t.valor * (1 + t.toleranciaPct / 100)];
+}
+
+/** El tipo de cambio de un pago como lo guarda la base (pagos_acopio). */
+export type TipoCambioPago = {
+  tipo_cambio: number | null; tipo_cambio_fuente: string | null; tipo_cambio_fecha: string | null; tipo_cambio_motivo: string | null;
+  tipo_cambio_oficial: number | null; tipo_cambio_oficial_fecha: string | null; tc_fuera_banda: boolean; tipo_cambio_puesto_en: string | null;
+};
+
+const decimalTexto = (n: number) => n.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+/**
+ * El tipo de cambio de un pago en texto: «6,96 del 13/12/2026 (cargado)» o, escrito a mano, «6,90 escrito a mano (oficial
+ * 6,96 del 13/12/2026) · motivo», con «fuera de banda» si se apartó de la banda o no había oficial vigente, y «puesto
+ * después» si gerencia se lo puso a un anticipo registrado sin él. null sin tipo de cambio.
+ */
+export function textoTipoCambio(p: Partial<TipoCambioPago>): string | null {
+  if (p.tipo_cambio == null) return null;
+  const tc = decimalTexto(Number(p.tipo_cambio));
+  if (p.tipo_cambio_fuente !== 'manual') return `${tc} Bs por USD${p.tipo_cambio_fecha ? `, cargado del ${fechaCorta(p.tipo_cambio_fecha)}` : ''}`;
+  const oficial = p.tipo_cambio_oficial != null && p.tipo_cambio_oficial_fecha
+    ? `oficial ${decimalTexto(Number(p.tipo_cambio_oficial))} del ${fechaCorta(p.tipo_cambio_oficial_fecha)}` : 'sin oficial cargado';
+  return [`${tc} Bs por USD escrito a mano (${oficial})`, p.tipo_cambio_motivo, p.tc_fuera_banda ? 'FUERA DE BANDA' : null,
+    p.tipo_cambio_puesto_en ? 'puesto después por gerencia' : null].filter(Boolean).join(' · ');
+}
 export type AplicacionMov = {
   id: number; pago_id: string; cuenta_id: string; monto_pago_cts: number; monto_cts: number; al_registrar: boolean; aplicado_en: string;
   anulada_en: string | null;
@@ -178,7 +242,8 @@ export function estadoDeCuenta(cuentas: CuentaMov[], pagos: PagoMov[], aplicacio
     }
   }
   for (const p of pagos) {
-    const ref = [textoMedio(p.medio), p.referencia].filter(Boolean).join(' ');
+    const tcManual = p.tipo_cambio_fuente === 'manual' ? textoTipoCambio(p) : null;
+    const ref = [[textoMedio(p.medio), p.referencia].filter(Boolean).join(' '), tcManual ? `TC ${tcManual}` : null].filter(Boolean).join(' · ');
     filas.push({ fecha: p.fecha, en: p.registrado_en, rango: 1, concepto: `${p.tipo === 'anticipo' ? 'Anticipo' : 'Pago'} ${numeroComprobante(p.numero)}`, detalle: ref, cambio: { [p.moneda]: -p.monto_cts } });
     if (p.anulado_en) {
       filas.push({ fecha: fechaLaPaz(p.anulado_en), en: p.anulado_en, rango: 4, concepto: `${p.tipo === 'anticipo' ? 'Anticipo' : 'Pago'} ${numeroComprobante(p.numero)} anulado`, detalle: null, cambio: { [p.moneda]: p.monto_cts } });

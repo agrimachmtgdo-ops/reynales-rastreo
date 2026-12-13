@@ -5,11 +5,11 @@ import { formatoHora } from '@/lib/tipos';
 import { numeroTexto } from '@/lib/acopioCalidad';
 import { fechaCorta, MONEDAS, type Moneda } from '@/lib/acopioLiquidacion';
 import {
-  centavosTexto, diasParaVencer, estadoDeCuenta, fechaLaPaz, numeroComprobante, saldosPorMoneda, textoMedio, TIPOS_PAGO,
+  centavosTexto, diasParaVencer, estadoDeCuenta, fechaLaPaz, numeroComprobante, saldosPorMoneda, textoMedio, textoTipoCambio, TIPOS_PAGO,
 } from '@/lib/acopioPagos';
 import { faltaMigracion, leerCuentaProductor, tipoCambioPago } from '@/lib/acopioPagosServidor';
-import { AnularConMotivo, AplicarPago, FormularioPago } from '@/componentes/AccionesPagosAcopio';
-import { anularAplicacion, anularPago, aplicarPago, registrarPago } from '../../accionesPagos';
+import { AnularConMotivo, AplicarPago, FijarTipoCambio, FormularioPago } from '@/componentes/AccionesPagosAcopio';
+import { anularAplicacion, anularPago, aplicarPago, fijarTipoCambio, registrarPago } from '../../accionesPagos';
 import { CabeceraAcopio, contextoAcopio, SinAcopio, SinCuentas } from '../../comun';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +20,7 @@ const AVISOS: Record<string, string> = {
   aplicado: 'Aplicado a las liquidaciones.',
   anulado: 'Comprobante anulado (y sus aplicaciones): las liquidaciones vuelven a tener ese saldo.',
   desaplicado: 'Aplicación anulada: el monto vuelve a estar disponible en el comprobante.',
+  tipo_cambio: 'Tipo de cambio guardado: el comprobante ya se puede aplicar a liquidaciones en la otra moneda.',
 };
 const textoLiq = (n: number) => `L-${String(n).padStart(5, '0')}`;
 
@@ -46,7 +47,7 @@ export default async function PaginaCuentaProductor({ params, searchParams }: {
   const registra = registraPagosAcopio(permisos);
   const anula = decideAcopio(permisos);
   const [{ datos, error }, { data: usuario }, tcHoy] = await Promise.all([
-    leerCuentaProductor(supabase, proveedor), supabase.auth.getUser(), registra ? tipoCambioPago(supabase, hoy) : Promise.resolve(null),
+    leerCuentaProductor(supabase, proveedor), supabase.auth.getUser(), registra || anula ? tipoCambioPago(supabase, hoy) : Promise.resolve(null),
   ]);
   if (faltaMigracion(error)) {
     return <section className="rp-pagina"><CabeceraAcopio titulo="Cuenta del productor" seccion="cuentas" permisos={permisos} bajada="" /><SinCuentas /></section>;
@@ -106,7 +107,9 @@ export default async function PaginaCuentaProductor({ params, searchParams }: {
                     <td>{c.vence_el ? fechaCorta(c.vence_el) : 'Sin plazo'}
                       {dias != null && dias < 0 && <span className="rp-pildora rojo"> Vencida hace {-dias} día(s)</span>}</td>
                     <td>{c.estado === 'anulada' ? <span className="rp-pildora rojo">Liquidación anulada</span>
-                      : c.saldo_cts === 0 ? <span className="rp-pildora">Pagada</span>
+                      : c.saldo_cts === 0 ? (c.avisos
+                        ? <><span className="rp-pildora rojo">Pagada con aviso</span><br /><small className="rojo">Avisos sin resolver: {c.avisos}</small></>
+                        : <span className="rp-pildora">Pagada</span>)
                         : c.avisos ? <span className="rojo">Avisos sin resolver: {c.avisos}</span> : <span className="rp-pildora oro">Por pagar</span>}</td>
                   </tr>
                 );
@@ -116,7 +119,10 @@ export default async function PaginaCuentaProductor({ params, searchParams }: {
         </div>
       </div>
 
-      {registra && <FormularioPago accion={registrarPago} proveedorId={productor.id} cuentas={cuentas} hoy={hoy} tipoCambioHoy={tcHoy} />}
+      {cuentas.some((c) => c.estado === 'vigente' && c.saldo_cts === 0 && c.avisos) && (
+        <div className="mensaje-aviso" role="status">Hay liquidaciones ya pagadas con avisos sin resolver (un microlote cambió después de aprobarlas): gerencia las revisa aunque ya no tengan saldo.</div>
+      )}
+      {registra && <FormularioPago accion={registrarPago} proveedorId={productor.id} cuentas={cuentas} hoy={hoy} tipoCambioHoy={tcHoy} decide={anula} />}
 
       <div className="rp-tarjeta rp-seccion">
         <div className="rp-seccion-titulo"><strong>Pagos y anticipos</strong>
@@ -129,9 +135,11 @@ export default async function PaginaCuentaProductor({ params, searchParams }: {
               {pagos.map((p) => (
                 <tr key={p.id}>
                   <td><a href={`/acopio/pagos/${p.id}/pdf`} target="_blank" rel="noreferrer">{numeroComprobante(p.numero)}</a><br /><small>{TIPOS_PAGO[p.tipo]}</small></td>
-                  <td>{fechaCorta(p.fecha)}</td>
+                  <td>{fechaCorta(p.fecha)}{p.fecha_atrasada && <><br /><small className="rojo">Fecha atrasada (la puso quien decide)</small></>}</td>
                   <td>{textoMedio(p.medio)}{p.referencia ? ` · ${p.referencia}` : ''}
-                    {p.tipo_cambio != null && <><br /><small className="rp-ayuda">TC {numeroTexto(p.tipo_cambio)}{p.tipo_cambio_fuente === 'manual' ? ` escrito: ${p.tipo_cambio_motivo ?? ''}` : p.tipo_cambio_fecha ? ` del ${fechaCorta(p.tipo_cambio_fecha)}` : ''}</small></>}</td>
+                    {p.tipo_cambio != null
+                      ? <><br /><small className={p.tc_fuera_banda ? 'rojo' : 'rp-ayuda'}>TC {textoTipoCambio(p)}{p.tipoCambioPuestoPor ? ` (${p.tipoCambioPuestoPor})` : ''}</small></>
+                      : <><br /><small className="rp-ayuda">Sin tipo de cambio</small></>}</td>
                   <td className="numero">{centavosTexto(p.monto_cts, p.moneda)}</td>
                   <td className="numero">{centavosTexto(p.disponible_cts, p.moneda)}</td>
                   <td>{p.registradoPor}<br /><small>{formatoHora(p.registrado_en)}</small></td>
@@ -144,6 +152,10 @@ export default async function PaginaCuentaProductor({ params, searchParams }: {
                       {registra && !p.anulado_en && p.disponible_cts > 0 && (
                         <AplicarPago accion={aplicarPago} proveedorId={productor.id} cuentas={cuentas}
                           pago={{ id: p.id, numero: p.numero, moneda: p.moneda, disponible_cts: p.disponible_cts, tipo_cambio: p.tipo_cambio }} />
+                      )}
+                      {anula && !p.anulado_en && p.tipo_cambio == null && p.disponible_cts > 0 && (
+                        <FijarTipoCambio accion={fijarTipoCambio} proveedorId={productor.id} id={p.id} numero={p.numero}
+                          oficial={p.fecha === hoy && tcHoy ? { valor: tcHoy.valor, fecha: tcHoy.fecha } : null} />
                       )}
                       {anula && !p.anulado_en && (permisos.esAdmin || p.registrado_por !== yo) && (
                         <AnularConMotivo accion={anularPago} proveedorId={productor.id} id={p.id} boton="Anular"

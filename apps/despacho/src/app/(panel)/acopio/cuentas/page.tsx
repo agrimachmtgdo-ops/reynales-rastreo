@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { decideAcopio, veCuentasAcopio } from '@/lib/perfiles';
 import { fechaCorta } from '@/lib/acopioLiquidacion';
 import { centavosTexto } from '@/lib/acopioPagos';
-import { faltaMigracion, leerPlazoPago, leerSaldosProductores, type SaldoProductor } from '@/lib/acopioPagosServidor';
-import { FormularioPlazo } from '@/componentes/AccionesPagosAcopio';
-import { guardarPlazo } from '../accionesPagos';
+import { faltaMigracion, leerReglasPago, leerSaldosProductores, type SaldoProductor } from '@/lib/acopioPagosServidor';
+import { FormularioPlazo, FormularioReglasPagos } from '@/componentes/AccionesPagosAcopio';
+import { guardarPlazo, guardarReglasPagos } from '../accionesPagos';
 import { CabeceraAcopio, contextoAcopio, SinAcopio, SinCuentas } from '../comun';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,7 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
   );
   if (!ve) return <section className="rp-pagina">{cabecera}<div className="mensaje-error" role="alert">Las cuentas de productores las ven tesorería, producción, gerencia y el administrador.</div></section>;
   const decide = decideAcopio(permisos);
-  const [{ filas, error }, plazo] = await Promise.all([leerSaldosProductores(supabase), decide ? leerPlazoPago(supabase) : Promise.resolve(undefined)]);
+  const [{ filas, error }, reglas] = await Promise.all([leerSaldosProductores(supabase), decide ? leerReglasPago(supabase) : Promise.resolve(undefined)]);
   if (faltaMigracion(error)) return <section className="rp-pagina">{cabecera}<SinCuentas /></section>;
   // Un productor por fila, con sus monedas.
   const porProductor = new Map<string, SaldoProductor[]>();
@@ -34,12 +34,13 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
   const todos = sp.ver === 'todos';
   const lista = [...porProductor.entries()]
     .map(([id, monedas]) => ({ id, productor: monedas[0]?.productor ?? null, monedas }))
-    .filter((p) => todos || p.monedas.some((m) => m.saldo !== 0 || m.abiertas > 0))
+    .filter((p) => todos || p.monedas.some((m) => m.saldo !== 0 || m.abiertas > 0 || m.conAvisos > 0))
     .filter((p) => !q || (p.productor?.nombre ?? '').toLowerCase().includes(q) || (p.productor?.codigo ?? '').toLowerCase().includes(q))
     .sort((a, b) => (a.productor?.nombre ?? '').localeCompare(b.productor?.nombre ?? '', 'es'));
   const total = (moneda: 'USD' | 'BOB', k: 'porPagar' | 'aFavor') => filas.filter((f) => f.moneda === moneda).reduce((s, f) => s + f[k], 0);
   const vencidas = filas.reduce((s, f) => s + f.vencidas, 0);
   const conAvisos = filas.reduce((s, f) => s + f.conAvisos, 0);
+  const pagadasConAviso = filas.reduce((s, f) => s + f.pagadasConAviso, 0);
   // Buscar un productor que todavía no tiene movimientos (para registrarle un anticipo antes de liquidar).
   const buscar = (sp.buscar ?? '').trim().slice(0, 60);
   const patron = buscar.replace(/[%,()*"\\:]/g, ' ').trim();
@@ -55,7 +56,8 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
         <div><small>Por pagar</small><strong>{centavosTexto(total('USD', 'porPagar'), 'USD')}</strong><span>{centavosTexto(total('BOB', 'porPagar'), 'BOB')}</span></div>
         <div><small>Anticipos y pagos sin aplicar</small><strong>{centavosTexto(total('USD', 'aFavor'), 'USD')}</strong><span>{centavosTexto(total('BOB', 'aFavor'), 'BOB')}</span></div>
         <div><small>Liquidaciones vencidas</small><strong className={vencidas > 0 ? 'rojo' : undefined}>{vencidas}</strong><span>con saldo y pasada la fecha</span></div>
-        <div><small>Con avisos sin resolver</small><strong className={conAvisos > 0 ? 'rojo' : undefined}>{conAvisos}</strong><span>no se pagan hasta resolverlos</span></div>
+        <div><small>Con avisos sin resolver</small><strong className={conAvisos > 0 ? 'rojo' : undefined}>{conAvisos}</strong>
+          <span>{pagadasConAviso > 0 ? `${pagadasConAviso} ya pagada(s) con aviso; las demás no se pagan hasta resolverlos` : 'no se pagan hasta resolverlos'}</span></div>
       </div>
       <form className="rp-filtros" action="/acopio/cuentas">
         <div className="rp-filtros-derecha">
@@ -81,7 +83,7 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
                 <td className="numero">{centavosTexto(m.porPagar, m.moneda)}</td>
                 <td className="numero">{centavosTexto(m.aFavor, m.moneda)}</td>
                 <td className="numero"><strong>{centavosTexto(m.saldo, m.moneda)}</strong></td>
-                <td>{m.abiertas}{m.vencidas > 0 && <span className="rp-pildora rojo"> {m.vencidas} vencida(s)</span>}{m.conAvisos > 0 && <span className="rp-pildora rojo"> {m.conAvisos} con avisos</span>}</td>
+                <td>{m.abiertas}{m.vencidas > 0 && <span className="rp-pildora rojo"> {m.vencidas} vencida(s)</span>}{m.conAvisos > 0 && <span className="rp-pildora rojo"> {m.conAvisos} con avisos{m.pagadasConAviso > 0 ? ` (${m.pagadasConAviso} pagada(s))` : ''}</span>}</td>
                 <td>{m.ultimo ? fechaCorta(m.ultimo) : '—'}</td>
               </tr>
             )))}
@@ -102,7 +104,8 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
           <ul>{encontrados.map((p) => <li key={p.id}><Link href={`/acopio/cuentas/${p.id}`}>{p.nombre} ({p.codigo})</Link></li>)}</ul>
         ))}
       </form>
-      {decide && plazo !== undefined && <FormularioPlazo accion={guardarPlazo} plazo={plazo} />}
+      {decide && reglas !== undefined && <FormularioPlazo accion={guardarPlazo} plazo={reglas.plazo} />}
+      {decide && reglas !== undefined && <FormularioReglasPagos accion={guardarReglasPagos} toleranciaPct={reglas.toleranciaPct} atrasDias={reglas.atrasDias} />}
     </section>
   );
 }

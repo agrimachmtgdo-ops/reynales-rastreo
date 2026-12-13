@@ -29,8 +29,9 @@ update public.usuarios set activo = true, perfiles = '{gerencia}' where id = :'g
 
 -- 1 · Apagado, sin nada inventado.
 select pg_temp.verificar(not public.acopio_activo(), 'el módulo «acopio» sigue apagado');
-select pg_temp.verificar((select siguiente_pago = 1 and pago_plazo_dias is null from public.acopio_configuracion),
-  'comprobantes desde el 1 y sin plazo de pago (lo carga gerencia)');
+select pg_temp.verificar((select siguiente = 1 from public.acopio_pagos_numeracion)
+  and (select pago_plazo_dias is null and tc_manual_tolerancia_pct = 2 and pago_fecha_atras_dias = 7 from public.acopio_configuracion),
+  'comprobantes desde el 1 (contador propio), sin plazo de pago (lo carga gerencia), banda del tipo de cambio escrito ±2 % y 7 días atrás');
 select pg_temp.verificar((select count(*) from public.cuentas_pagar_acopio) = 0 and (select count(*) from public.pagos_acopio) = 0,
   'sin cuentas ni pagos (no hay liquidaciones aprobadas)');
 select pg_temp.como(:'adm');
@@ -70,8 +71,10 @@ select pg_temp.verificar(pg_temp.error_de(format($$select public.aplicar_pago_ac
 select pg_temp.verificar(pg_temp.error_de($$select public.guardar_plazo_pago_acopio('{"plazo_dias":30,"motivo":"Prueba 436"}')$$) like '42501 El acopio no está activo%'
   and pg_temp.error_de($$select * from public.saldos_productores_acopio()$$) like '42501 El acopio no está activo%'
   and pg_temp.error_de(format($$select * from public.cuentas_pagar_productor_acopio(%L)$$, :'prov')) like '42501 El acopio no está activo%'
-  and pg_temp.error_de($$select public.tipo_cambio_pago_acopio(current_date)$$) like '42501 El acopio no está activo%',
-  'el plazo de pago y las lecturas se niegan');
+  and pg_temp.error_de($$select public.tipo_cambio_pago_acopio(current_date)$$) like '42501 El acopio no está activo%'
+  and pg_temp.error_de($$select public.guardar_reglas_pagos_acopio('{"fecha_atras_dias":3,"motivo":"Prueba 436"}')$$) like '42501 El acopio no está activo%'
+  and pg_temp.error_de(format($$select public.fijar_tipo_cambio_pago_acopio(%L, '{"tipo_cambio":"6.96","motivo":"Prueba 436"}')$$, :'pago')) like '42501 El acopio no está activo%',
+  'el plazo de pago, las reglas, el tipo de cambio puesto después y las lecturas se niegan');
 select pg_temp.verificar(pg_temp.error_de(format($$select public.anular_liquidacion_acopio(%L, 'Prueba 436')$$, :'liq')) like '42501 El acopio no está activo%',
   'anular la liquidación se niega');
 reset role;
@@ -96,7 +99,10 @@ reset role;
 
 -- 5 · Las reglas de las tablas valen también con el módulo apagado.
 select pg_temp.verificar(pg_temp.error_de(format($$insert into public.pagos_acopio (numero, tipo, proveedor_id, fecha, moneda, monto_cts, medio)
-  values (99437, 'pago', %L, current_date, 'USD', 100, 'cheque')$$, :'prov')) like '23514 %pagos_acopio_referencia%', 'un cheque lleva su número');
+  values (99437, 'pago', %L, current_date, 'USD', 100, 'cheque')$$, :'prov')) like '23514 %pagos_acopio_referencia%'
+  and pg_temp.error_de(format($$insert into public.pagos_acopio (numero, tipo, proveedor_id, fecha, moneda, monto_cts, medio, referencia)
+  values (99437, 'pago', %L, current_date, 'USD', 100, 'transferencia', '--')$$, :'prov')) like '23514 %pagos_acopio_referencia%',
+  'un cheque lleva su número, y una referencia lleva al menos 2 letras o números («--» no vale)');
 select pg_temp.verificar(pg_temp.error_de(format($$insert into public.pagos_acopio (numero, tipo, proveedor_id, fecha, moneda, monto_cts, medio, referencia)
   values (99437, 'pago', %L, current_date, 'USD', 100, 'transferencia', 'trf 436')$$, :'prov')) like '23505%',
   'la misma referencia de un medio no se repite entre pagos sin anular');
@@ -109,7 +115,12 @@ select pg_temp.verificar(pg_temp.error_de(format($$insert into public.pagos_acop
 select pg_temp.verificar(pg_temp.error_de(format($$update public.pagos_acopio set anulado_en = now() where id = %L$$, :'pago'))
   like '23514 %pagos_acopio_anulado%', 'un pago anulado lleva motivo');
 select pg_temp.verificar(pg_temp.error_de(format($$update public.pagos_acopio set tipo_cambio = 6.96 where id = %L$$, :'pago'))
-  like '23514 %pagos_acopio_tipo_cambio%', 'el tipo de cambio lleva de dónde sale');
+  like '23514 %pagos_acopio_tipo_cambio%'
+  and pg_temp.error_de(format($$update public.pagos_acopio set tipo_cambio = 6.96, tipo_cambio_fuente = 'tipos_cambio', tipo_cambio_fecha = current_date,
+    tc_fuera_banda = true where id = %L$$, :'pago')) like '23514 %pagos_acopio_tipo_cambio%'
+  and pg_temp.error_de(format($$update public.pagos_acopio set tipo_cambio = 6.96, tipo_cambio_fuente = 'manual', tipo_cambio_motivo = 'Prueba 436',
+    tipo_cambio_oficial = 6.96 where id = %L$$, :'pago')) like '23514 %pagos_acopio_tipo_cambio%',
+  'el tipo de cambio lleva de dónde sale; «fuera de banda» solo con uno escrito; el oficial lleva su fecha');
 select pg_temp.verificar(pg_temp.error_de(format($$insert into public.cuentas_pagar_acopio (liquidacion_id, proveedor_id, numero, fecha, moneda, monto_cts, aprobada_en)
   values (%L, %L, 1, current_date, 'USD', 5, now())$$, :'liq', :'prov')) like '23505%', 'una cuenta por liquidación');
 select pg_temp.verificar(pg_temp.error_de(format($$update public.liquidaciones_acopio set estado = 'anulada', anulada_en = now(), anulada_motivo = 'Prueba 436' where id = %L$$, :'liq'))
@@ -124,6 +135,9 @@ select pg_temp.verificar(public.acopio_convertir_cts(10000, 'BOB', 'USD', 6.96) 
   and public.acopio_convertir_cts(87, 'BOB', 'USD', 6.96) = 13 and public.acopio_convertir_cts(86, 'BOB', 'USD', 6.96) = 12
   and public.acopio_convertir_cts(500, 'USD', 'USD', null) = 500,
   'conversión en centavos: 100 Bs → 14,37 USD; 14,37 USD → 100,02 Bs; 0,87 Bs = 12,5 ¢ → 13 ¢ (desde ,5 hacia arriba); 0,86 Bs → 12 ¢');
+select pg_temp.verificar(public.acopio_texto_comprobante(12) = 'CP-00012' and public.acopio_texto_comprobante(99999) = 'CP-99999'
+  and public.acopio_texto_comprobante(123456) = 'CP-123456' and public.acopio_texto_comprobante(12345678) = 'CP-12345678',
+  'número de comprobante con 5 cifras como mínimo, sin cortar los más largos (lpad cortaba CP-123456 en CP-12345)');
 
 -- Limpieza: lo puesto a mano se quita (la prueba 437 trabaja con el módulo prendido).
 delete from public.acopio_pagos_eventos where cuenta_id = :'cuenta' or pago_id = :'pago';
