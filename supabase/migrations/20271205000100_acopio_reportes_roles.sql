@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Fase 1 · Parte E · Acopio de maní en la Planta Monteagudo: reportes, respaldo en Excel y permisos en un solo lugar
 -- (plan aprobado por Ronald el 12-dic-2026; encargo «Fase 1 · acopio de maní en la Planta Monteagudo», PR 5).
--- Se apoya en las Partes A a D (20271006000100 … 20271009000100) y, como ellas, va detrás del módulo «acopio»: con el
+-- Se apoya en las Partes A a D (20271201000100 … 20271204000100) y, como ellas, va detrás del módulo «acopio»: con el
 -- módulo apagado (Yacuiba) todas las funciones nuevas se niegan. SOLO LEE: no crea tablas, no cambia datos ni las
 -- funciones de las Partes A a D.
 --
@@ -31,7 +31,7 @@
 --      moneda (acopio_ve_pagos). Cada parte sale solo para quien la puede ver.
 --  4 · Opciones de los filtros (opciones_reportes_acopio()): productores, zonas y calibres, para quien ve algún reporte.
 --
--- Reversión: supabase/revertir/20271010000100_acopio_reportes_roles.sql (solo quita estas funciones: no hay datos).
+-- Reversión: supabase/revertir/20271205000100_acopio_reportes_roles.sql (solo quita estas funciones: no hay datos).
 -- =============================================================================
 
 -- ---------------------------------------------------------------------------

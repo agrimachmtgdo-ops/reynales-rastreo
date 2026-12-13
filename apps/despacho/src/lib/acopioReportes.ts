@@ -1,7 +1,7 @@
 /**
  * Fase 1 · E · Reportes del acopio de maní: filtros, filas del detalle y resumen.
  *
- * La base arma todo (migración 20271010000100): cada reporte_acopio_* devuelve su detalle completo en una sola llamada
+ * La base arma todo (migración 20271205000100): cada reporte_acopio_* devuelve su detalle completo en una sola llamada
  * (un arreglo jsonb, con tope de filas) y resumen_reporte_acopio() calcula las agrupaciones, promedios ponderados y
  * totales sobre todas las filas, con las primeras filas del detalle (lo que muestra la pantalla). Aquí se leen y se
  * normalizan; las cifras las prueba supabase/tests/439_acopio_reportes_encendido.sql con cuentas hechas a mano, y la

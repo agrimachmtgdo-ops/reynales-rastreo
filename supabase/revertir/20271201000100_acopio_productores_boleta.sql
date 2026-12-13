@@ -1,4 +1,4 @@
--- Reversión de 20271006000100_acopio_productores_boleta.sql (Fase 1 · A · productores y boleta de acopio).
+-- Reversión de 20271201000100_acopio_productores_boleta.sql (Fase 1 · A · productores y boleta de acopio).
 -- Se detiene sin cambiar nada si ya hay boletas de acopio o productores con municipio (se perderían datos).
 -- Quita las boletas, sus pesadas, la configuración del acopio, la carga de productores y el municipio; guardar_proveedor
 -- vuelve a ser la de 20270311000100. El módulo «acopio» vuelve a quedar prendido donde nadie lo cambió a mano (como

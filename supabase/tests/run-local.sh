@@ -16,17 +16,21 @@ for f in migrations/*.sql; do
   # Ciudad del cliente: se aplica al final, junto con sus pruebas (cambia cliente_faltantes_contrato de E5).
   [[ "$f" == *20271004000100_cliente_ciudad.sql ]] && continue
   # Fase 1 · A · Acopio (productores y boleta): usa los módulos de la base nueva (que se aplica al final); va después de ella.
-  [[ "$f" == *20271006000100_acopio_productores_boleta.sql ]] && continue
+  [[ "$f" == *20271201000100_acopio_productores_boleta.sql ]] && continue
   # Fase 1 · B · Acopio (calidad, microlotes y aflatoxina): se apoya en la Parte A; va después de ella, al final.
-  [[ "$f" == *20271007000100_acopio_calidad_microlote.sql ]] && continue
+  [[ "$f" == *20271202000100_acopio_calidad_microlote.sql ]] && continue
   # Fase 1 · C · Acopio (precios y liquidación): se apoya en las Partes A y B; va después de ellas, al final.
-  [[ "$f" == *20271008000100_acopio_precios_liquidacion.sql ]] && continue
+  [[ "$f" == *20271203000100_acopio_precios_liquidacion.sql ]] && continue
   # Fase 1 · D · Acopio (cuentas por pagar a productores): se apoya en las Partes A, B y C; va después de ellas, al final.
-  [[ "$f" == *20271009000100_acopio_cuentas_productores.sql ]] && continue
+  [[ "$f" == *20271204000100_acopio_cuentas_productores.sql ]] && continue
   # Fase 1 · E · Acopio (reportes, tablero y permisos): lee las Partes A a D; va después de ellas, al final.
-  [[ "$f" == *20271010000100_acopio_reportes_roles.sql ]] && continue
+  [[ "$f" == *20271205000100_acopio_reportes_roles.sql ]] && continue
   # Horario de la SUNAT: cambia la lista de tareas de la base nueva (que se aplica al final); va después de ella.
   [[ "$f" == *20271005000100_mercado_sunat_horario.sql ]] && continue
+  # Atención comercial por WhatsApp (PR 1): se aplica al final, después de su prueba «antes» (corrección única de A1).
+  [[ "$f" == *20271006000100_whatsapp_atencion_comercial.sql ]] && continue
+  # Correcciones de la atención comercial: van después de la 20271006000100 y de sus pruebas.
+  [[ "$f" == *20271011000100_atencion_correcciones.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2129,87 +2133,111 @@ echo "→ ida y vuelta de la reversión de la ciudad del cliente"
 "${PSQL[@]}" -d "$DB" -f revertir/20271004000100_cliente_ciudad.sql
 "${PSQL[@]}" -d "$DB" -tAc "select not exists (select 1 from information_schema.columns where table_name = 'clientes' and column_name = 'ciudad') and position('después de una coma' in pg_get_functiondef('public.cliente_faltantes_contrato(uuid)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión no quitó la ciudad del cliente"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271004000100_cliente_ciudad.sql
+# Atención comercial por WhatsApp (PR 1): datos «antes», aplicar, probar, revertir (se detiene con llamadas) y reaplicar.
+echo "→ Atención comercial por WhatsApp"
+"${PSQL[@]}" -d "$DB" -f tests/425a_atencion_antes.sql
+ESCALAR_ANTES=$("${PSQL[@]}" -d "$DB" -tAc "select coalesce(valor::text, 'null') from public.configuracion where clave = 'whatsapp_escalar_min'")
+"${PSQL[@]}" -d "$DB" -f migrations/20271006000100_whatsapp_atencion_comercial.sql
+"${PSQL[@]}" -d "$DB" -f tests/425_atencion_respuesta.sql
+"${PSQL[@]}" -d "$DB" -f tests/426_atencion_solicitudes.sql
+"${PSQL[@]}" -d "$DB" -f tests/427_atencion_avisos.sql
+"${PSQL[@]}" -d "$DB" -f tests/428_atencion_llamadas_tablero.sql
+echo "→ ida y vuelta de la reversión de la atención comercial (se detiene si hay llamadas registradas)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.llamadas_comerciales (tipo, nombre) values ('recibida', 'Reversión 425')" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20271006000100_whatsapp_atencion_comercial.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.llamadas_comerciales where nombre = 'Reversión 425'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20271006000100_whatsapp_atencion_comercial.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.wa_solicitudes') is null and to_regclass('public.wa_aut_respaldo_tiempos') is null and to_regprocedure('public.wa_mi_turno(uuid)') is null and position('wa_control_apertura' in pg_get_functiondef('public.wa_revisar_alertas(timestamptz)'::regprocedure)) = 0 and (select pendiente_desde is null from public.wa_conversaciones where telefono = '59170425001') and (select count(*) = 3 from public.wa_tiempos t join public.wa_conversaciones w on w.id = t.conversacion_id where w.telefono in ('59170425001', '59170425002', '59170425003')) and (select coalesce(valor::text, 'null') = '$ESCALAR_ANTES' from public.configuracion where clave = 'whatsapp_escalar_min')" | grep -qx t || { echo "FALLÓ: la reversión no dejó la bandeja de WhatsApp como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271006000100_whatsapp_atencion_comercial.sql
+"${PSQL[@]}" -d "$DB" -tAc "select (select pendiente_desde is not null from public.wa_conversaciones where telefono = '59170425001') and to_regclass('public.wa_solicitudes') is not null" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar la atención comercial"; exit 1; }
+# Correcciones C1–C6 (20271011000100): aplicar, probar (429), revertir y reaplicar.
+echo "→ correcciones de la atención comercial"
+"${PSQL[@]}" -d "$DB" -f migrations/20271011000100_atencion_correcciones.sql
+"${PSQL[@]}" -d "$DB" -f tests/429_atencion_correcciones.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20271011000100_atencion_correcciones.sql
+"${PSQL[@]}" -d "$DB" -tAc "select has_function_privilege('authenticated', 'public.wa_solicitud_exigir(uuid)', 'execute') and position('Corrección' in pg_get_functiondef('public.alarmas_encolar_push()'::regprocedure)) = 0 and position('resuelta_en' in pg_get_indexdef('public.wa_alertas_precio'::regclass)) = 0 and position('pais text' in pg_get_function_result('public.wa_tablero_casos(date, date, uuid, text)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.wa_tablero_casos(date, date, uuid, text)', 'execute') and not has_function_privilege('anon', 'public.wa_tablero_casos(date, date, uuid, text)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de las correcciones no dejó todo como estaba"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271011000100_atencion_correcciones.sql
 # Fase 1 · A · Acopio de maní: productores y boleta de acopio. Aplicar, probar apagado (como en Yacuiba) y prendido,
 # revertir (se detiene con boletas o municipios; ida y vuelta) y reaplicar.
 echo "→ Fase 1 · A · Acopio: productores y boleta de acopio"
-"${PSQL[@]}" -d "$DB" -f migrations/20271006000100_acopio_productores_boleta.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271201000100_acopio_productores_boleta.sql
 "${PSQL[@]}" -d "$DB" -f tests/430_acopio_apagado.sql
 "${PSQL[@]}" -d "$DB" -f tests/431_acopio_encendido.sql
 echo "→ ida y vuelta de la reversión del acopio (se detiene si hay boletas o municipios)"
-if "${PSQL[@]}" -d "$DB" -f revertir/20271006000100_acopio_productores_boleta.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con boletas"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20271201000100_acopio_productores_boleta.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con boletas"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.boletas_acopio') is not null and (select count(*) from public.boletas_acopio) = 2 and exists (select 1 from information_schema.columns where table_name = 'proveedores' and column_name = 'municipio')" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió algo"; exit 1; }
 "${PSQL[@]}" -d "$DB" -c "delete from public.boletas_acopio" >/dev/null
-if "${PSQL[@]}" -d "$DB" -f revertir/20271006000100_acopio_productores_boleta.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con municipios"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20271201000100_acopio_productores_boleta.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con municipios"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -c "update public.proveedores set municipio = null" >/dev/null
-"${PSQL[@]}" -d "$DB" -f revertir/20271006000100_acopio_productores_boleta.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20271201000100_acopio_productores_boleta.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.boletas_acopio') is null and to_regclass('public.pesadas_boleta_acopio') is null and to_regclass('public.acopio_configuracion') is null and to_regprocedure('public.registrar_boleta_acopio(jsonb)') is null and to_regprocedure('public.acopio_activo()') is null and to_regprocedure('public.acopio_importar_productores(jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'proveedores' and column_name = 'municipio') and position('municipio' in pg_get_functiondef('public.guardar_proveedor(uuid,jsonb,uuid[])'::regprocedure)) = 0 and (select count(*) from public.proveedores where codigo in ('PM-0001', 'PR-X1')) = 2" | grep -qx t || { echo "FALLÓ: la reversión no quitó el acopio (o borró los productores cargados)"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20271006000100_acopio_productores_boleta.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271201000100_acopio_productores_boleta.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.boletas_acopio') is not null and (select count(*) from public.acopio_configuracion) = 1 and not public.acopio_activo()" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar el acopio"; exit 1; }
 # Fase 1 · B · Acopio de maní: calidad, microlotes y aflatoxina. Aplicar, probar apagado (como en Yacuiba) y prendido,
 # revertir (se detiene con análisis o microlotes; ida y vuelta) y reaplicar.
 echo "→ Fase 1 · B · Acopio: calidad, microlotes y aflatoxina"
-"${PSQL[@]}" -d "$DB" -f migrations/20271007000100_acopio_calidad_microlote.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271202000100_acopio_calidad_microlote.sql
 "${PSQL[@]}" -d "$DB" -f tests/432_acopio_calidad_apagado.sql
 "${PSQL[@]}" -d "$DB" -f tests/433_acopio_calidad_encendido.sql
 echo "→ ida y vuelta de la reversión de la calidad del acopio (se detiene si hay análisis o microlotes)"
-if "${PSQL[@]}" -d "$DB" -f revertir/20271007000100_acopio_calidad_microlote.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con análisis"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20271202000100_acopio_calidad_microlote.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con análisis"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.microlotes_acopio') is not null and (select count(*) from public.microlotes_acopio) = 6 and (select count(*) from public.analisis_calidad_acopio) = 5 and (select count(*) from public.resultados_aflatoxina_acopio) = 9 and (select count(*) from public.acopio_destinos) = 5 and exists (select 1 from information_schema.columns where table_name = 'acopio_configuracion' and column_name = 'aflatoxina_obligatoria')" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió algo"; exit 1; }
 "${PSQL[@]}" -d "$DB" -c "delete from public.analisis_calidad_acopio" >/dev/null
-if "${PSQL[@]}" -d "$DB" -f revertir/20271007000100_acopio_calidad_microlote.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con microlotes"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20271202000100_acopio_calidad_microlote.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con microlotes"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -c "delete from public.microlotes_acopio" >/dev/null
 # Antes de quitar los destinos avisa cuántos son (sus límites los vuelve a cargar el administrador).
-"${PSQL[@]}" -d "$DB" -f revertir/20271007000100_acopio_calidad_microlote.sql 2>&1 | grep "Se quitan 5 destino(s) con su límite de aflatoxina" >/dev/null || { echo "FALLÓ: la reversión no avisó cuántos destinos quita"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20271202000100_acopio_calidad_microlote.sql 2>&1 | grep "Se quitan 5 destino(s) con su límite de aflatoxina" >/dev/null || { echo "FALLÓ: la reversión no avisó cuántos destinos quita"; exit 1; }
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.microlotes_acopio') is null and to_regclass('public.microlotes_acopio_eventos') is null and to_regclass('public.analisis_calidad_acopio') is null and to_regclass('public.valores_calidad_acopio') is null and to_regclass('public.calibres_calidad_acopio') is null and to_regclass('public.acopio_destinos') is null and to_regclass('public.resultados_aflatoxina_acopio') is null and to_regclass('public.acopio_calidad_cambios') is null and to_regprocedure('public.acopio_decide()') is null and to_regprocedure('public.crear_microlotes_acopio(jsonb)') is null and to_regprocedure('public.registrar_calidad_acopio(jsonb)') is null and to_regprocedure('public.acopio_rubros(uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'acopio_configuracion' and column_name in ('aflatoxina_obligatoria', 'calibres_tolerancia_pct')) and position('microlotes' in pg_get_functiondef('public.anular_boleta_acopio(uuid,text)'::regprocedure)) = 0 and (select count(*) from public.boletas_acopio) = 2 and to_regprocedure('public.registrar_boleta_acopio(jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó la calidad del acopio (o tocó la Parte A)"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20271007000100_acopio_calidad_microlote.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271202000100_acopio_calidad_microlote.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.microlotes_acopio') is not null and (select aflatoxina_obligatoria and calibres_tolerancia_pct = 0 from public.acopio_configuracion) and position('microlotes' in pg_get_functiondef('public.anular_boleta_acopio(uuid,text)'::regprocedure)) > 0 and not public.acopio_activo()" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar la calidad del acopio"; exit 1; }
 # Fase 1 · C · Acopio de maní: precios de compra y liquidación a productores. Aplicar, probar apagado (como en Yacuiba) y
 # prendido, revertir (se detiene con liquidaciones, precios o historia de cambios; ida y vuelta) y reaplicar.
 echo "→ Fase 1 · C · Acopio: precios de compra y liquidación a productores"
-"${PSQL[@]}" -d "$DB" -f migrations/20271008000100_acopio_precios_liquidacion.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271203000100_acopio_precios_liquidacion.sql
 "${PSQL[@]}" -d "$DB" -f tests/434_acopio_liquidacion_apagado.sql
 "${PSQL[@]}" -d "$DB" -f tests/435_acopio_liquidacion_encendido.sql
 echo "→ ida y vuelta de la reversión de la liquidación del acopio (se detiene si hay liquidaciones, precios o historia de cambios)"
-if "${PSQL[@]}" -d "$DB" -f revertir/20271008000100_acopio_precios_liquidacion.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con liquidaciones"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20271203000100_acopio_precios_liquidacion.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con liquidaciones"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.liquidaciones_acopio') is not null and (select count(*) from public.liquidaciones_acopio) = 4 and (select count(*) from public.lineas_liquidacion_acopio) = 12 and (select count(*) from public.liquidaciones_acopio_alertas) = 4 and (select count(*) from public.acopio_precios) = 6 and (select count(*) from public.acopio_liquidacion_cambios) > 0 and position('liquidación' in pg_get_functiondef('public.anular_microlote_acopio(uuid,text)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió algo"; exit 1; }
 "${PSQL[@]}" -d "$DB" -c "delete from public.liquidaciones_acopio" >/dev/null
-if "${PSQL[@]}" -d "$DB" -f revertir/20271008000100_acopio_precios_liquidacion.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con precios"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20271203000100_acopio_precios_liquidacion.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con precios"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -c "delete from public.acopio_precios" >/dev/null
-if "${PSQL[@]}" -d "$DB" -f revertir/20271008000100_acopio_precios_liquidacion.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con historia de cambios"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20271203000100_acopio_precios_liquidacion.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con historia de cambios"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -c "delete from public.acopio_liquidacion_cambios" >/dev/null
 # Antes de quitar los límites de calibre y los descuentos avisa qué se pierde (los vuelve a cargar gerencia).
-"${PSQL[@]}" -d "$DB" -f revertir/20271008000100_acopio_precios_liquidacion.sql 2>&1 | grep "Se quitan 5 límite(s) de calibre y los descuentos por calidad (Daño mayor > 10 → 0,1 USD/kg; Daño menor > 5 → 0,05 USD/kg; Impurezas críticas > 1 → 0,3 BOB/kg)" >/dev/null || { echo "FALLÓ: la reversión no avisó qué reglas quita"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20271203000100_acopio_precios_liquidacion.sql 2>&1 | grep "Se quitan 5 límite(s) de calibre y los descuentos por calidad (Daño mayor > 10 → 0,1 USD/kg; Daño menor > 5 → 0,05 USD/kg; Impurezas críticas > 1 → 0,3 BOB/kg)" >/dev/null || { echo "FALLÓ: la reversión no avisó qué reglas quita"; exit 1; }
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.liquidaciones_acopio') is null and to_regclass('public.lineas_liquidacion_acopio') is null and to_regclass('public.liquidaciones_acopio_eventos') is null and to_regclass('public.acopio_precios') is null and to_regclass('public.acopio_descuentos') is null and to_regclass('public.acopio_calibres_liquidacion') is null and to_regclass('public.acopio_liquidacion_cambios') is null and to_regclass('public.acopio_precios_pactados') is null and to_regclass('public.liquidaciones_acopio_alertas') is null and to_regprocedure('public.acopio_alerta_liquidacion()') is null and not exists (select 1 from pg_trigger where tgname = 'acopio_alerta_liquidacion') and to_regprocedure('public.guardar_precio_pactado_acopio(uuid,jsonb)') is null and to_regprocedure('public.resolver_alerta_liquidacion_acopio(bigint,text)') is null and to_regprocedure('public.acopio_bloquear_para_calcular(uuid)') is null and to_regprocedure('public.preparar_liquidacion_acopio(jsonb)') is null and to_regprocedure('public.acopio_ve_liquidacion()') is null and to_regprocedure('public.acopio_redondeo_linea(numeric,numeric,text,numeric)') is null and to_regprocedure('public.acopio_precios_sin_solape()') is null and not exists (select 1 from information_schema.columns where table_name = 'acopio_configuracion' and column_name in ('reclasificacion_metodo', 'reclasificacion_tolerancia_pct', 'conteo_rubro', 'pendiente_bloquea', 'liquidacion_moneda', 'siguiente_liquidacion', 'tipo_cambio_max_dias')) and position('liquidación' in pg_get_functiondef('public.anular_microlote_acopio(uuid,text)'::regprocedure)) = 0 and (select count(*) from public.microlotes_acopio where codigo like 'ML-0030%') = 10 and (select count(*) from public.boletas_acopio where numero between 3001 and 3004) = 4 and to_regprocedure('public.crear_microlotes_acopio(jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó la liquidación del acopio (o tocó las Partes A y B)"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20271008000100_acopio_precios_liquidacion.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271203000100_acopio_precios_liquidacion.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.liquidaciones_acopio') is not null and (select reclasificacion_metodo = 'conteo' and conteo_rubro is null and pendiente_bloquea and siguiente_liquidacion = 1 and tipo_cambio_max_dias = 7 from public.acopio_configuracion) and (select count(*) from public.acopio_descuentos where activo) = 1 and position('liquidación' in pg_get_functiondef('public.anular_microlote_acopio(uuid,text)'::regprocedure)) > 0 and not public.acopio_activo()" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar la liquidación del acopio"; exit 1; }
 # Fase 1 · D · Acopio de maní: cuentas por pagar a productores, anticipos y pagos. Aplicar, probar apagado y prendido,
 # revertir (se detiene con pagos o anticipos, aunque estén anulados; ida y vuelta) y reaplicar (las cuentas vuelven a
 # nacer de las liquidaciones aprobadas).
 echo "→ Fase 1 · D · Acopio: cuentas por pagar a productores, anticipos y pagos"
-"${PSQL[@]}" -d "$DB" -f migrations/20271009000100_acopio_cuentas_productores.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271204000100_acopio_cuentas_productores.sql
 "${PSQL[@]}" -d "$DB" -f tests/436_acopio_pagos_apagado.sql
 "${PSQL[@]}" -d "$DB" -f tests/437_acopio_pagos_encendido.sql
 echo "→ ida y vuelta de la reversión de las cuentas de productores (se detiene si hay pagos o anticipos)"
-if "${PSQL[@]}" -d "$DB" -f revertir/20271009000100_acopio_cuentas_productores.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con pagos"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20271204000100_acopio_cuentas_productores.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con pagos"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.pagos_acopio') is not null and (select count(*) from public.pagos_acopio) = 11 and (select count(*) from public.aplicaciones_pago_acopio) = 9 and (select count(*) from public.cuentas_pagar_acopio) = 5 and exists (select 1 from pg_trigger where tgname = 'acopio_cuenta_de_liquidacion') and to_regclass('public.acopio_pagos_numeracion') is not null and position('aplicaciones_pago_acopio' in pg_get_functiondef('public.anular_liquidacion_acopio(uuid,text)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión detenida cambió algo"; exit 1; }
 "${PSQL[@]}" -d "$DB" -c "delete from public.acopio_pagos_eventos where pago_id is not null or aplicacion_id is not null" -c "delete from public.aplicaciones_pago_acopio" >/dev/null
-if "${PSQL[@]}" -d "$DB" -f revertir/20271009000100_acopio_cuentas_productores.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con pagos sin aplicar"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20271204000100_acopio_cuentas_productores.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con pagos sin aplicar"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -c "delete from public.pagos_acopio" >/dev/null
 # Antes de quitar las cuentas avisa cuántas son y el plazo de pago que se pierde.
-"${PSQL[@]}" -d "$DB" -f revertir/20271009000100_acopio_cuentas_productores.sql 2>&1 | grep "Se quitan 5 cuenta(s) por pagar sin pagos" >/dev/null || { echo "FALLÓ: la reversión no avisó cuántas cuentas quita"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f revertir/20271204000100_acopio_cuentas_productores.sql 2>&1 | grep "Se quitan 5 cuenta(s) por pagar sin pagos" >/dev/null || { echo "FALLÓ: la reversión no avisó cuántas cuentas quita"; exit 1; }
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.pagos_acopio') is null and to_regclass('public.aplicaciones_pago_acopio') is null and to_regclass('public.cuentas_pagar_acopio') is null and to_regclass('public.acopio_pagos_eventos') is null and not exists (select 1 from pg_trigger where tgname = 'acopio_cuenta_de_liquidacion') and to_regprocedure('public.acopio_cuenta_de_liquidacion()') is null and to_regprocedure('public.registrar_pago_acopio(jsonb)') is null and to_regprocedure('public.acopio_ve_pagos()') is null and to_regprocedure('public.acopio_convertir_cts(bigint,text,text,numeric)') is null and to_regprocedure('public.saldos_productores_acopio()') is null and to_regclass('public.acopio_pagos_numeracion') is null and to_regprocedure('public.acopio_tc_pago(date,text,numeric,text,boolean)') is null and to_regprocedure('public.fijar_tipo_cambio_pago_acopio(uuid,jsonb)') is null and to_regprocedure('public.guardar_reglas_pagos_acopio(jsonb)') is null and to_regprocedure('public.acopio_texto_comprobante(integer)') is null and not exists (select 1 from information_schema.columns where table_name = 'acopio_configuracion' and column_name in ('pago_plazo_dias', 'tc_manual_tolerancia_pct', 'pago_fecha_atras_dias')) and position('aplicaciones_pago_acopio' in pg_get_functiondef('public.anular_liquidacion_acopio(uuid,text)'::regprocedure)) = 0 and position('for no key update' in pg_get_functiondef('public.acopio_alerta_liquidacion()'::regprocedure)) = 0 and exists (select 1 from pg_trigger where tgname = 'acopio_alerta_liquidacion') and (select count(*) from public.liquidaciones_acopio where estado = 'aprobada') = 4 and to_regprocedure('public.preparar_liquidacion_acopio(jsonb)') is not null" | grep -qx t || { echo "FALLÓ: la reversión no quitó las cuentas de productores (o tocó la Parte C)"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20271009000100_acopio_cuentas_productores.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271204000100_acopio_cuentas_productores.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.pagos_acopio') is not null and (select siguiente = 1 from public.acopio_pagos_numeracion) and (select pago_plazo_dias is null and tc_manual_tolerancia_pct = 2 and pago_fecha_atras_dias = 7 from public.acopio_configuracion) and (select count(*) = 4 and sum(monto_cts) = 309530 and bool_and(vence_el is null and estado = 'vigente') from public.cuentas_pagar_acopio) and (select count(*) from public.acopio_pagos_eventos where evento = 'cuenta_creada' and detalle ->> 'al_migrar' = 'true') = 4 and position('for no key update of l' in pg_get_functiondef('public.acopio_alerta_liquidacion()'::regprocedure)) > 0 and position('aplicaciones_pago_acopio' in pg_get_functiondef('public.anular_liquidacion_acopio(uuid,text)'::regprocedure)) > 0 and not public.acopio_activo()" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar las cuentas de productores"; exit 1; }
 # Fase 1 · E · Acopio de maní: reportes, tablero y tabla de permisos (solo lecturas). Aplicar, probar apagado y prendido
 # (cifras contra datos hechos a mano), revertir (no hay datos propios: quita las funciones y deja las Partes A a D) y
 # reaplicar.
 echo "→ Fase 1 · E · Acopio: reportes, tablero y permisos por perfil"
-"${PSQL[@]}" -d "$DB" -f migrations/20271010000100_acopio_reportes_roles.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271205000100_acopio_reportes_roles.sql
 "${PSQL[@]}" -d "$DB" -f tests/438_acopio_reportes_apagado.sql
 "${PSQL[@]}" -d "$DB" -f tests/439_acopio_reportes_encendido.sql
 echo "→ ida y vuelta de la reversión de los reportes del acopio"
-"${PSQL[@]}" -d "$DB" -f revertir/20271010000100_acopio_reportes_roles.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20271205000100_acopio_reportes_roles.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.acopio_permisos()') is null and to_regprocedure('public.tablero_acopio()') is null and to_regprocedure('public.opciones_reportes_acopio()') is null and to_regprocedure('public.reporte_acopio_recepcion(date,date,uuid,text,uuid)') is null and to_regprocedure('public.reporte_acopio_calidad(date,date,uuid,text,uuid)') is null and to_regprocedure('public.reporte_acopio_microlotes(date,date,uuid,text,uuid)') is null and to_regprocedure('public.reporte_acopio_liquidaciones(date,date,uuid,text,uuid)') is null and to_regprocedure('public.reporte_acopio_pagos(date,date,uuid,text,uuid)') is null and to_regprocedure('public.reporte_acopio_saldos(uuid,text)') is null and to_regprocedure('public.acopio_ve_reporte(text)') is null and to_regprocedure('public.acopio_exigir_reporte(text,date,date)') is null and to_regprocedure('public.acopio_zona_normal(text)') is null and to_regprocedure('public.resumen_reporte_acopio(text,date,date,uuid,text,uuid,text,integer)') is null and not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('acopio_filas_recepcion', 'acopio_filas_microlotes', 'acopio_filas_calidad', 'acopio_filas_liquidaciones', 'acopio_filas_pagos', 'acopio_filas_saldos', 'acopio_filas_json', 'acopio_resumen_recepcion', 'acopio_resumen_calidad', 'acopio_resumen_microlotes', 'acopio_resumen_liquidaciones', 'acopio_resumen_saldos', 'acopio_resumen_pagos', 'acopio_reporte_completo', 'acopio_max_filas_reporte', 'acopio_tramo_antiguedad', 'acopio_vencimiento', 'acopio_texto_zona')) and to_regprocedure('public.saldos_productores_acopio()') is not null and to_regprocedure('public.acopio_ve_pagos()') is not null and (select count(*) from public.pagos_acopio where numero between 943901 and 943903) = 3 and (select count(*) from public.boletas_acopio where numero between 943901 and 943904) = 4" | grep -qx t || { echo "FALLÓ: la reversión no quitó los reportes del acopio (o tocó las Partes A a D)"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20271010000100_acopio_reportes_roles.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20271205000100_acopio_reportes_roles.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.acopio_permisos()') is not null and to_regprocedure('public.tablero_acopio()') is not null and to_regprocedure('public.reporte_acopio_saldos(uuid,text)') is not null and not public.acopio_activo() and not has_function_privilege('anon', 'public.reporte_acopio_recepcion(date,date,uuid,text,uuid)', 'execute') and not has_function_privilege('authenticated', 'public.acopio_exigir_reporte(text,date,date)', 'execute') and not has_function_privilege('authenticated', 'public.acopio_filas_recepcion(date,date,uuid,text,uuid)', 'execute') and not has_function_privilege('authenticated', 'public.acopio_reporte_completo(text,date,date,uuid,text,uuid)', 'execute') and has_function_privilege('authenticated', 'public.resumen_reporte_acopio(text,date,date,uuid,text,uuid,text,integer)', 'execute') and not has_function_privilege('anon', 'public.resumen_reporte_acopio(text,date,date,uuid,text,uuid,text,integer)', 'execute')" | grep -qx t || { echo "FALLÓ: no se pudo volver a aplicar los reportes del acopio"; exit 1; }
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.

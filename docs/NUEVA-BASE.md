@@ -367,7 +367,7 @@ select public.cambiar_modulo('whatsapp', true);    -- false para apagarlo
 Un módulo apagado no tiene tareas programadas ni aparece en el menú. Los módulos son: `despacho`, `planta`,
 `acopio`, `comercial`, `whatsapp`, `inteligencia_mercado` y `alarmas`.
 
-**Acopio de maní (Fase 1).** Viene apagado en toda base desde la migración `20271006000100_acopio_productores_boleta.sql`
+**Acopio de maní (Fase 1).** Viene apagado en toda base desde la migración `20271201000100_acopio_productores_boleta.sql`
 (en Yacuiba no cambia nada). En una planta que acopia maní (Monteagudo), el administrador lo prende con
 `select public.cambiar_modulo('acopio', true);` y después, en el panel, **Planta → Acopio de maní → Configuración**
 elige el tipo de proveedor de los productores (por ejemplo «Productor de maní», creado en Catálogos → Planta →
@@ -379,7 +379,7 @@ configuración; solo el administrador o gerencia escriben otro en una boleta, qu
 configuración». El acopio lo ven administrador, gerencia, almacén y producción. El panel solo lo muestra si la fila
 `acopio` de `configuracion_modulos` está prendida: publicar el panel antes de aplicar la migración no lo muestra.
 
-**Calidad y microlotes del acopio (Fase 1 · B).** Llegan con la migración `20271007000100_acopio_calidad_microlote.sql`
+**Calidad y microlotes del acopio (Fase 1 · B).** Llegan con la migración `20271202000100_acopio_calidad_microlote.sql`
 (también inerte con el módulo apagado). En **Acopio de maní → Configuración** el administrador carga los **destinos** con
 su **límite de aflatoxina en ppb** (total y, si el mercado lo pide, también de **B1**) y lo que corresponde fuera de
 límite (retener, rechazar, otro destino u otro precio): no hay límites por omisión. Ahí mismo elige si el **análisis de
@@ -395,17 +395,17 @@ microlote** (el destino lo cambian solo gerencia o el administrador, con motivo)
 el **peor** de la muestra. Un retenido lo decide gerencia o el administrador, con motivo: liberar (si la acción del
 destino es «rechazar» u «otro destino», no se libera; con «retener» u «otro precio», solo el administrador), cambiar de
 destino, tomar otra muestra o rechazar. Un microlote retenido, rechazado o con resultados no se anula. Para volver atrás:
-`supabase/revertir/20271007000100_acopio_calidad_microlote.sql` (se niega si ya hay análisis, microlotes o resultados, y
+`supabase/revertir/20271202000100_acopio_calidad_microlote.sql` (se niega si ya hay análisis, microlotes o resultados, y
 avisa cuántos destinos quita).
 
 **Lista para prender el acopio en una planta (Fase 1 · A a E).** La guía de uso del día a día y la tabla de quién ve
 y hace qué están en [ACOPIO.md](ACOPIO.md). Para dejarlo andando en una base nueva:
 
-1. **Migraciones**, en orden: `20271006000100_acopio_productores_boleta.sql` (A · productores y boleta),
-   `20271007000100_acopio_calidad_microlote.sql` (B · calidad, microlotes y aflatoxina),
-   `20271008000100_acopio_precios_liquidacion.sql` (C · precios y liquidación),
-   `20271009000100_acopio_cuentas_productores.sql` (D · cuentas y pagos a productores) y
-   `20271010000100_acopio_reportes_roles.sql` (E · reportes, tablero y permisos; solo lecturas). Todas quedan inertes
+1. **Migraciones**, en orden: `20271201000100_acopio_productores_boleta.sql` (A · productores y boleta),
+   `20271202000100_acopio_calidad_microlote.sql` (B · calidad, microlotes y aflatoxina),
+   `20271203000100_acopio_precios_liquidacion.sql` (C · precios y liquidación),
+   `20271204000100_acopio_cuentas_productores.sql` (D · cuentas y pagos a productores) y
+   `20271205000100_acopio_reportes_roles.sql` (E · reportes, tablero y permisos; solo lecturas). Todas quedan inertes
    con el módulo apagado.
 2. **Prender el módulo** (solo en la planta que acopia): `select public.cambiar_modulo('acopio', true);`.
 3. **Personas y perfiles** (Personal): no hay un perfil «acopio»; se usan los de hoy. Recepción y calidad → **almacén**
@@ -423,7 +423,7 @@ y hace qué están en [ACOPIO.md](ACOPIO.md). Para dejarlo andando en una base n
    municipio, teléfono). La comunidad o zona y el municipio son los que agrupan los reportes.
 9. **Revisar**: con una boleta de prueba, **Acopio de maní → Reportes** debe mostrar sus kg y el tablero de la página del
    acopio, «Acopio de hoy». Para volver atrás solo la Parte E:
-   `supabase/revertir/20271010000100_acopio_reportes_roles.sql` (quita las funciones de lectura; no toca datos).
+   `supabase/revertir/20271205000100_acopio_reportes_roles.sql` (quita las funciones de lectura; no toca datos).
 
 ## Paso 11. Configurar la recepción: productos, rubros y calibres
 

@@ -6,7 +6,7 @@
 import { veAcopio, veCuentasAcopio, type Modulo, type Perfil, type Permisos } from './perfiles.ts';
 
 export type NombreIcono =
-  | 'tablero' | 'pendientes' | 'cotizaciones' | 'pedidos' | 'prospectos' | 'compradores' | 'whatsapp' | 'tareas' | 'precios'
+  | 'tablero' | 'pendientes' | 'cotizaciones' | 'pedidos' | 'prospectos' | 'compradores' | 'whatsapp' | 'atencion' | 'tareas' | 'precios'
   | 'programa' | 'misiones' | 'almacen' | 'estiba' | 'bloqueos'
   | 'recepciones' | 'acopio' | 'produccion' | 'turnos' | 'lotes' | 'silos' | 'mantenimiento' | 'parte' | 'balance'
   | 'cobranzas' | 'cuentas' | 'tipoCambio' | 'reportes' | 'catalogos' | 'ajustes' | 'usuarios' | 'empresa';
@@ -33,6 +33,7 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/comercial/prospectos', modulo: 'comercial', texto: 'Prospectos', icono: 'prospectos', ver: (p) => p.vePrecios },
     { href: '/comercial/compradores', modulo: 'inteligencia_mercado', texto: 'Compradores', icono: 'compradores', ver: (p) => p.vePrecios },
     { href: '/comercial/whatsapp', modulo: 'whatsapp', texto: 'WhatsApp', icono: 'whatsapp', ver: (p) => p.vePrecios },
+    { href: '/comercial/atencion', modulo: 'whatsapp', texto: 'Atención', icono: 'atencion', nuevoHasta: NUEVO, ver: (p) => p.vePrecios },
     { href: '/comercial/tareas', modulo: 'comercial', texto: 'Mis tareas', corto: 'Tareas', icono: 'tareas', ver: (p) => p.vePrecios },
     { href: '/precios', modulo: 'comercial', texto: 'Precios', icono: 'precios', ver: (p) => p.vePrecios },
   ] },
@@ -93,6 +94,8 @@ const ALIAS: [RegExp, string][] = [
   [/^\/planta(\/|$)/, '/produccion/turnos'],
   [/^\/cumplimiento(\/|$)/, '/reportes'],
   [/^\/produccion\/materia-prima(\/|$)/, '/produccion/recepciones'],
+  // Atención comercial: Llamadas y Rescate son pestañas de «Atención».
+  [/^\/comercial\/(llamadas|rescate)(\/|$)/, '/comercial/atencion'],
 ];
 
 const coincide = (ruta: string, href: string) => (href === '/' ? ruta === '/' : ruta === href || ruta.startsWith(href + '/'));

@@ -8,7 +8,7 @@ type Error = { code?: string; message?: string } | null;
 
 /**
  * Fase 1 · E · Lecturas de los reportes del acopio. Todo sale de funciones de solo lectura de la base
- * (migración 20271010000100), que exigen el módulo prendido y el permiso de cada reporte. Cada lectura es UNA llamada:
+ * (migración 20271205000100), que exigen el módulo prendido y el permiso de cada reporte. Cada lectura es UNA llamada:
  * el resumen (agrupaciones y totales calculados en la base, con las primeras filas del detalle) para la pantalla, y
  * además el detalle completo (un arreglo jsonb, con tope de filas) para el Excel y el CSV. Sin la migración (panel
  * publicado antes), sinMigracion = true y la página lo avisa.

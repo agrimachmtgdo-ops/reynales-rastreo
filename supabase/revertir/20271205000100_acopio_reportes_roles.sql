@@ -1,4 +1,4 @@
--- Reversión de 20271010000100_acopio_reportes_roles.sql (Fase 1 · E · reportes del acopio, tablero y permisos en un solo
+-- Reversión de 20271205000100_acopio_reportes_roles.sql (Fase 1 · E · reportes del acopio, tablero y permisos en un solo
 -- lugar). Esa migración solo agregó funciones de lectura: no hay datos que perder. Quita los reportes, su resumen y sus ayudas
 -- internas, el tablero, las opciones de los filtros y acopio_permisos(). Las Partes A a D no se tocan (el panel sin estas funciones muestra
 -- «Los reportes del acopio no están disponibles en esta base» y la página del acopio sin tablero).

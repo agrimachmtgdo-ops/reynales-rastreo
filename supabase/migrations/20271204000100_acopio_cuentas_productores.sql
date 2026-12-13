@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Fase 1 · Parte D · Acopio de maní en la Planta Monteagudo: cuentas por pagar a productores, anticipos y pagos
 -- (plan aprobado por Ronald el 12-dic-2026; encargo «Fase 1 · acopio de maní en la Planta Monteagudo», PR 4).
--- Se apoya en las Partes A, B y C (20271006000100, 20271007000100, 20271008000100) y, como ellas, va detrás del módulo
+-- Se apoya en las Partes A, B y C (20271201000100, 20271202000100, 20271203000100) y, como ellas, va detrás del módulo
 -- «acopio»: con el módulo apagado (Yacuiba) las tablas no muestran filas y todas las funciones se niegan.
 -- Tablas PROPIAS de cuentas por pagar: no usa ni toca las cuentas por cobrar (cxc_*). La app registra pagos; no mueve
 -- dinero ni se conecta a bancos. No trae ningún monto, plazo ni pago real.
@@ -55,7 +55,7 @@
 -- anticipos y aplicaciones tesorería o el administrador; anulan gerencia o el administrador. Almacén, logística y
 -- comercial no ven nada. Tesorería ve lo que se debe por liquidación (número, fecha, monto), no los precios ni las
 -- líneas de la liquidación.
--- Reversión: supabase/revertir/20271009000100_acopio_cuentas_productores.sql (se detiene si hay pagos o anticipos,
+-- Reversión: supabase/revertir/20271204000100_acopio_cuentas_productores.sql (se detiene si hay pagos o anticipos,
 -- también anulados; devuelve acopio_alerta_liquidacion y anular_liquidacion_acopio a la Parte C).
 -- =============================================================================
 
@@ -349,7 +349,7 @@ select 'cuenta_creada', c.proveedor_id, c.id, jsonb_build_object('liquidacion', 
 -- ---------------------------------------------------------------------------
 -- 5 · Anular una liquidación: no con pagos o anticipos aplicados (el pendiente de la Parte C)
 -- ---------------------------------------------------------------------------
--- Copia de 20271008000100 con la negativa. Anular con motivo. En borrador o en revisión: quien prepara o quien
+-- Copia de 20271203000100 con la negativa. Anular con motivo. En borrador o en revisión: quien prepara o quien
 -- aprueba; aprobada: gerencia o el administrador, y solo si su cuenta no tiene pagos ni anticipos aplicados (su
 -- cuenta queda anulada). Sus microlotes quedan libres para otra liquidación y sus avisos, resueltos.
 create or replace function public.anular_liquidacion_acopio(p_id uuid, p_motivo text)
@@ -396,7 +396,7 @@ end $$;
 revoke all on function public.anular_liquidacion_acopio(uuid, text) from public, anon;
 grant execute on function public.anular_liquidacion_acopio(uuid, text) to authenticated;
 
--- Copia de acopio_alerta_liquidacion de 20271008000100 que bloquea la liquidación (for no key update, en orden) antes de
+-- Copia de acopio_alerta_liquidacion de 20271203000100 que bloquea la liquidación (for no key update, en orden) antes de
 -- dejar el aviso: un pago que la está aplicando (for share de la liquidación en acopio_aplicar) termina antes o ve el
 -- aviso y se niega; así no se paga una liquidación cuyo microlote acaba de cambiar. La reversión vuelve a la de la Parte C.
 create or replace function public.acopio_alerta_liquidacion()

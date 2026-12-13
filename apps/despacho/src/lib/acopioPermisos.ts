@@ -1,7 +1,7 @@
 /**
  * Fase 1 · E · Permisos del acopio en un solo lugar: qué ve y qué hace cada perfil en las Partes A a E.
  *
- * Es la misma tabla que arma acopio_permisos() en la base (migración 20271010000100) y la que está en docs/ACOPIO.md;
+ * Es la misma tabla que arma acopio_permisos() en la base (migración 20271205000100) y la que está en docs/ACOPIO.md;
  * apps/despacho/pruebas/acopioReportes.test.ts y supabase/tests/439_acopio_reportes_encendido.sql comparan las dos con
  * la misma lista. El panel la usa para mostrar u ocultar pestañas, botones, cifras del tablero y reportes; quien manda
  * es la base (cada función se niega con 42501 a quien no corresponde).

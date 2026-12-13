@@ -5,6 +5,7 @@ import FormularioAccion from '@/componentes/FormularioAccion';
 import BotonCopiar from '@/componentes/BotonCopiar';
 import { TIPOS_CONTACTO, cuentaMeta, dolares, fechaLaPaz, horaLaPaz, tramosDe, type EstadoAnalisis } from '@/lib/whatsapp';
 import ActivarAvisos from '../../../pendientes/ActivarAvisos';
+import TarjetaAtencion, { type DatosReglasAtencion } from './TarjetaAtencion';
 import { avisoPrueba, configurarAnalisis, guardarAvisos, guardarCambioTurno, guardarReglas, guardarRespuesta, leerPlantillas, quitarCambioTurno } from '../acciones';
 
 export const dynamic = 'force-dynamic';
@@ -45,6 +46,9 @@ export default async function PaginaReglas() {
     supabase.from('configuracion').select('valor').eq('clave', 'alarmas_silencio').maybeSingle(),
   ]);
   const avisos = (avisosData ?? null) as EstadoAvisos | null;
+  // B7: reglas de atención comercial (sin la migración 20271006000100 falla y no se muestra la tarjeta).
+  const { data: atencionData } = await supabase.rpc('wa_reglas_atencion');
+  const atencion = (atencionData ?? null) as DatosReglasAtencion | null;
   const silencio = { desde: '19:00', hasta: '07:00', ...((silencioData?.valor ?? {}) as { desde?: string; hasta?: string }) };
   if (errResp) {
     return <section className="tarjeta"><h1>Reglas de atención</h1><div className="mensaje-error">Falta aplicar en Supabase la migración W2d (20270427000100_whatsapp_w2d).</div></section>;
@@ -144,6 +148,8 @@ export default async function PaginaReglas() {
       </Envoltura>
 
       {analisis && <TarjetaAnalisis a={analisis} />}
+
+      {atencion && <TarjetaAtencion r={atencion} edita={edita} equipo={equipo} personas={avisos?.personas ?? null} />}
 
       {avisos && <TarjetaAvisos a={avisos} vapid={typeof vapid === 'string' && vapid ? vapid : null} silencio={silencio} edita={edita} analisis={analisis} nombre={nombre} />}
 

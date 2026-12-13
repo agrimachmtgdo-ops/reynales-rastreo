@@ -12,6 +12,7 @@ import { cuandoTarea } from '@/lib/tareas';
 import { crearTarea, posponerTarea } from '../../tareas/acciones';
 import CamposProspecto from '../CamposProspecto';
 import BotonCotizar from '../BotonCotizar';
+import RegistrarLlamada from '../../whatsapp/RegistrarLlamada';
 import { opcionesProspecto } from '../opciones';
 import { asignarProspecto, cambiarEtapa, guardarContacto, guardarDatos, marcarPerdido, quitarContacto, tomarProspecto } from '../acciones';
 
@@ -87,6 +88,9 @@ export default async function PaginaProspecto({ params }: { params: Promise<{ id
         </div>
         <div className="pros-cabecera-acciones">
           {p.conversacion_id && <Link className="boton secundario" href={`/comercial/whatsapp?c=${p.conversacion_id}`}>Abrir WhatsApp</Link>}
+          {/* B4: registrar una llamada de este prospecto (perdida → «Devolver llamada»; pidió precio → solicitud). */}
+          <RegistrarLlamada prospecto={p.id} conversacion={p.conversacion_id} nombre={principal?.nombre ?? p.empresa}
+            numero={principal?.telefono ? principal.telefono.replace(/\D/g, '') || null : null} />
           {!p.comercial_id && esAbierto(p.estado) && (
             <form action={tomarProspecto}><input type="hidden" name="id" value={p.id} /><button className="boton secundario">Tomar</button></form>
           )}
