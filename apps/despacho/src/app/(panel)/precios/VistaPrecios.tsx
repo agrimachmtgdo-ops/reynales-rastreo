@@ -6,6 +6,8 @@ import AvisoTipoCambio from '@/componentes/AvisoTipoCambio';
 import { formatoTc, type EstadoTipoCambio } from '@/lib/tipoCambio';
 import { formatoFecha, INCOTERMS } from '@/lib/pedidos';
 import AvisoPrecios from '@/componentes/AvisoPrecios';
+import AvisoPisoCosto from '@/componentes/AvisoPisoCosto';
+import type { PisoFrenteCosto } from '@/lib/costoCierre';
 import AvisoMercado from '@/componentes/AvisoMercado';
 import type { EstadoMercado } from '@/lib/mercado';
 import {
@@ -29,7 +31,7 @@ export type Producto = { id: string; nombre: string; presentacion: string | null
 export type { Lugar } from '@/lib/precios';
 
 /** Pantalla del módulo Precios con los datos ya leídos (la página los trae de Supabase). */
-export default function VistaPrecios({ productos, lugares = [], precios, propuestas = [], nombres, tc, mercado = null, edita, propone = false, esAdmin, hoy, sp }: {
+export default function VistaPrecios({ productos, lugares = [], precios, propuestas = [], nombres, tc, mercado = null, edita, propone = false, esAdmin, veCostoPlanta = false, pisoCosto = [], hoy, sp }: {
   productos: Producto[];
   /** Ubicaciones de Catálogos: el precio es por Incoterm y lugar de entrega. */
   lugares?: Lugar[];
@@ -46,6 +48,10 @@ export default function VistaPrecios({ productos, lugares = [], precios, propues
   /** El comercial propone precios (no los carga directo). */
   propone?: boolean;
   veCostos: boolean;
+  /** Etapa 2B: ve el costo de cierre (administración y gerencia). */
+  veCostoPlanta?: boolean;
+  /** Piso FCA en planta frente al último costo de cierre aprobado (vacío sin permiso). */
+  pisoCosto?: PisoFrenteCosto[];
   hoy: string;
   sp: Record<string, string | undefined>;
 }) {
@@ -120,7 +126,7 @@ export default function VistaPrecios({ productos, lugares = [], precios, propues
           {(edita || propone) && <Link className="boton" href={`${enlace({ p: null, i: null, nuevo: '1' })}#panel-precio`}>{edita ? '+ Cargar precio' : '+ Proponer precio'}</Link>}
         </div>
       </div>
-      <PestanasPrecios activa={ver === 'aprobar' ? 'aprobar' : 'lista'} porAprobar={pendientes.length} edita={edita} />
+      <PestanasPrecios activa={ver === 'aprobar' ? 'aprobar' : 'lista'} porAprobar={pendientes.length} edita={edita} veCosto={veCostoPlanta} />
 
       <div className="cifras-pedidos cifras-precios" role="status">
         {pendientes.length > 0 && (
@@ -154,6 +160,7 @@ export default function VistaPrecios({ productos, lugares = [], precios, propues
 
       <AvisoTipoCambio estado={tc} esAdmin={esAdmin} />
       {(edita || esAdmin) && <AvisoMercado estado={mercado} />}
+      {veCostoPlanta && <AvisoPisoCosto filas={pisoCosto} />}
       {(edita || propone) && <AvisoPrecios avisos={avisos} nombres={nombreProducto} accion={edita ? 'Cargar precio' : 'Proponer precio'} />}
 
       <div className="cuerpo-precios">

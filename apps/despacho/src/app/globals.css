@@ -10166,3 +10166,25 @@ details.en-linea { display: inline-block; margin-left: 8px; }
   .tn4-abrir-form > .tn4-nota, .tn4-abrir-form > button { grid-column: 1 / -1; }
   .tn4-abrir-form > button { width: 100%; justify-self: stretch; }
 }
+
+/* Etapa 2B · Precios → Costo de cierre (solo administración y gerencia) */
+.costo-cierre-columnas { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .costo-cierre-columnas { grid-template-columns: 1fr; } }
+.rejilla-costo-cabecera { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.costo-componentes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
+.costo-componentes legend { font-weight: 700; padding: 0 6px; }
+.costo-total { grid-column: 1 / -1; margin: 4px 0 0; font-size: 15px; }
+.costo-total strong { color: var(--verde-oscuro); font-size: 18px; }
+.costo-datos-mes { background: var(--crema); border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px; }
+.costo-datos-mes h3 { margin: 0 0 8px; font-size: 15px; }
+.aviso-suave { background: var(--ambar-suave); color: var(--aviso-texto); border-left: 3px solid var(--ambar-borde); padding: 6px 10px; border-radius: 6px; font-size: 14px; margin: 8px 0 0; }
+.tabla-costo-cierre .fila-apagada { opacity: 0.55; }
+.etiqueta-costo { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--superficie-suave, #f4f1ea); white-space: nowrap; }
+.etiqueta-costo-borrador, .etiqueta-costo-conciliado { background: var(--ambar-suave); color: var(--aviso-texto); }
+.etiqueta-costo-aprobado { background: var(--verde-suave); color: var(--verde-oscuro); }
+.etiqueta-costo-devuelto { background: var(--rojo-suave); color: var(--rojo); }
+.acciones-costo .piso-frente-costo { margin: 12px 0; }
+.acciones-costo .piso-frente-costo .netback-sobre { color: var(--verde-oscuro); font-weight: 600; }
+.acciones-costo .piso-frente-costo .netback-bajo { color: var(--rojo); font-weight: 600; }
+.aviso-piso-costo span + span { display: block; }
+.netback-costo-cierre { margin-top: 8px; }

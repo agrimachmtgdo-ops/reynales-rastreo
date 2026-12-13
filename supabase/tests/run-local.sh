@@ -43,6 +43,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271215000100_permiso_costo_planta.sql ]] && continue
   # Etapa 3 · Capacidad medida por línea: lee turnos y líneas de planta; va al final, con su prueba.
   [[ "$f" == *20271220000100_capacidad_medida.sql ]] && continue
+  # Etapa 2B · Costo de cierre: redefine capacidad_medida_lineas (Etapa 3) y lee cortes quincenales; va al final, con su prueba.
+  [[ "$f" == *20271223000100_costo_cierre.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2377,6 +2379,14 @@ echo "→ ida y vuelta de la reversión de la capacidad medida"
 "${PSQL[@]}" -d "$DB" -f revertir/20271220000100_capacidad_medida.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.capacidad_medida_lineas()') is null" | grep -qx t || { echo "FALLÓ: la reversión de la capacidad medida no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271220000100_capacidad_medida.sql
+# Etapa 2B · Costo de cierre mensual y piso con respaldo. Aplicar, probar (463, en transacción revertida), revertir y reaplicar.
+echo "→ Etapa 2B: costo de cierre"
+"${PSQL[@]}" -d "$DB" -f migrations/20271223000100_costo_cierre.sql
+"${PSQL[@]}" -d "$DB" -f tests/463_costo_cierre.sql
+echo "→ ida y vuelta de la reversión del costo de cierre"
+"${PSQL[@]}" -d "$DB" -f revertir/20271223000100_costo_cierre.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.costos_cierre') is null and to_regprocedure('public.cargar_costo_cierre(date,uuid,uuid,numeric,numeric,numeric,numeric,numeric,numeric,numeric,numeric,text)') is null and (select count(*) from information_schema.parameters where specific_schema = 'public' and specific_name like 'capacidad\_medida\_lineas\_%' and parameter_mode = 'OUT') = 9" | grep -qx t || { echo "FALLÓ: la reversión del costo de cierre no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271223000100_costo_cierre.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

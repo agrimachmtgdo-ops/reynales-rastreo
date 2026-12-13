@@ -220,8 +220,17 @@ export default async function PaginaCotizacion({ params }: { params: Promise<{ i
       }
       return null;
     };
+    // Etapa 2B · Costo de cierre aprobado en la planta de carga: solo administración y gerencia (puede_ver_costo_planta).
+    // A logística no se le pide: tampoco lo recibe del servidor (la función devuelve vacío sin permiso).
+    const costoCierre = async (producto: string) => {
+      const { data: v } = await supabase.rpc('costo_cierre_vigente', { p_producto: producto, p_lugar: carga }).maybeSingle();
+      const x = v as { mes: string; version: number; costo_usd_t: number } | null;
+      return x ? { mes: x.mes, costo: Number(x.costo_usd_t) } : null;
+    };
     const filas: FilaNetback[] = await Promise.all(lineas.map(async (l) => ({
       producto_id: l.producto_id, nombre: l.nombre, netoUsd: netoUsd(Number(l.neto), c!.moneda, tcNb), pisoPlanta: await pisoPlanta(l.producto_id),
+      toneladas: l.toneladas,
+      ...(permisos.veCostoPlanta ? { costoCierre: await costoCierre(l.producto_id) } : {}),
     })));
     return { filas, flete, fleteTexto, maritima, destino: destinoNombre };
   }
