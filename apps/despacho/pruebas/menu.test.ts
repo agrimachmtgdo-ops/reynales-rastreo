@@ -21,7 +21,7 @@ test('cantidad de enlaces por perfil (tabla del plan)', () => {
 });
 
 test('grupos en orden del proceso', () => {
-  assert.deepEqual(gruposPara(de('administrador')).map((g) => g.titulo), ['Inicio', 'Comercial', 'Despacho', 'Planta', 'Finanzas', 'Análisis', 'Configuración']);
+  assert.deepEqual(gruposPara(de('administrador')).map((g) => g.titulo), ['Inicio', 'Comercial', 'Despacho', 'Producción', 'Control', 'Mantenimiento', 'Materia prima', 'Finanzas', 'Análisis', 'Configuración']);
 });
 
 test('tesorería ve su trabajo y nada de planta', () => {
@@ -77,7 +77,7 @@ test('barra inferior según el perfil principal', () => {
 });
 
 test('grupos plegados por defecto solo con menú largo', () => {
-  assert.deepEqual(plegadosPorDefecto(gruposPara(de('administrador'))), ['Planta', 'Finanzas', 'Configuración']);
+  assert.deepEqual(plegadosPorDefecto(gruposPara(de('administrador'))), ['Control', 'Materia prima', 'Finanzas', 'Configuración']);
   // Con «Atención» comercial pasa de 14 a 15 enlaces: Finanzas empieza plegado en la computadora.
   assert.deepEqual(plegadosPorDefecto(gruposPara(de('comercial'))), ['Finanzas']);
   assert.deepEqual(plegadosPorDefecto(gruposPara(de('produccion'))), []);
@@ -129,7 +129,7 @@ test('un módulo apagado en esta base esconde sus enlaces (Fase 0 · parte C)', 
   const comercialSolo = gruposPara(permisosDe(['comercial'], ['comercial', 'whatsapp', 'inteligencia_mercado'])).map((g) => g.titulo);
   assert.ok(comercialSolo.includes('Comercial'), 'Pedidos sigue en Comercial');
   const produccion = gruposPara(permisosDe(['produccion'], ['planta'])).map((g) => g.titulo);
-  assert.ok(!produccion.includes('Planta') || gruposPara(permisosDe(['produccion'], ['planta'])).find((g) => g.titulo === 'Planta')!.enlaces.every((e) => e.href === '/lotes' || e.href === '/acopio'));
+  assert.ok(!produccion.includes('Producción') && !produccion.includes('Control') && !produccion.includes('Mantenimiento'));
 });
 
 test('acopio: cerrado salvo que su fila diga activo = true, como acopio_activo() en la base', () => {
@@ -161,8 +161,8 @@ test('acopio de maní: solo con el módulo «acopio» prendido (Fase 1 · A)', (
   // Prendido: lo ven quienes reciben en planta, gerencia y el administrador.
   for (const p of ['administrador', 'gerencia', 'almacen', 'produccion'] as Perfil[]) assert.equal(ve([], p), true, p);
   for (const p of ['logistica', 'comercial', 'tesoreria'] as Perfil[]) assert.equal(ve([], p), false, p);
-  // Va en Planta, junto a Recepciones.
-  const planta = gruposPara(permisosDe(['produccion'])).find((g) => g.titulo === 'Planta')!.enlaces.map((e) => e.href);
+  // Va en Materia prima, junto a Recepciones.
+  const planta = gruposPara(permisosDe(['produccion'])).find((g) => g.titulo === 'Materia prima')!.enlaces.map((e) => e.href);
   assert.equal(planta.indexOf('/acopio'), planta.indexOf('/produccion/recepciones') + 1);
   assert.equal(activoDe('/acopio/productores', gruposPara(permisosDe(['produccion'])).flatMap((g) => g.enlaces)), '/acopio');
 });

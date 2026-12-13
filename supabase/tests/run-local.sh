@@ -75,6 +75,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271225000100_turnos_e4_orden.sql ]] && continue
   # Harina: horómetro, energía por potencia, aditivos pesados y envasado desde silo: al final, con su prueba.
   [[ "$f" == *20271226000100_harina_horometro_envasado.sql ]] && continue
+  # Producción v2 · P1: resumen por período (solo lectura), al final con sus pruebas de cuadre.
+  [[ "$f" == *20271227000100_resumen_produccion.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2439,6 +2441,13 @@ echo "→ ida y vuelta de la reversión de horómetro y envasado desde silo"
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.envasar_desde_silo(jsonb)') is null and to_regclass('public.lecturas_horometro_turno') is null and to_regclass('public.envasados_silo') is null and not exists (select 1 from information_schema.columns where table_schema='public' and table_name='equipos_planta' and column_name in ('potencia_kw','horometro')) and position('lecturas_energia_turno' in pg_get_functiondef('public.calcular_balance_planta(uuid,uuid[],text)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión de horómetro y envasado no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271226000100_harina_horometro_envasado.sql
 "${PSQL[@]}" -d "$DB" -f tests/466_harina_horometro_envasado.sql
+# Producción v2 · P1: resumen por período y línea, con las pruebas de cuadre sobre los datos de todas las pruebas.
+echo "→ Producción: resumen por período y pruebas de cuadre"
+"${PSQL[@]}" -d "$DB" -f migrations/20271227000100_resumen_produccion.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20271227000100_resumen_produccion.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.resumen_produccion(date,date,uuid)') is null and to_regprocedure('public.resumen_produccion_linea(uuid,date,date)') is null" | grep -qx t || { echo "FALLÓ: la reversión del resumen de producción no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271227000100_resumen_produccion.sql
+"${PSQL[@]}" -d "$DB" -f tests/467_resumen_produccion.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

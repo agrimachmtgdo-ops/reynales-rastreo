@@ -44,17 +44,25 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
     { href: '/almacen/estiba', modulo: 'despacho', texto: 'Estiba', icono: 'estiba', nuevoHasta: NUEVO, ver: (p) => p.registraCarga || p.manejaDineroEstiba },
     { href: '/misiones/bloqueos', modulo: 'despacho', texto: 'Bloqueos de ruta', corto: 'Bloqueos', icono: 'bloqueos', ver: (p) => todo(p) || tiene(p, 'logistica') },
   ] },
-  { titulo: 'Planta', enlaces: [
+  // Producción v2 (plan aprobado 2026-12-13): el antiguo grupo «Planta» se parte en Producción, Control,
+  // Mantenimiento y Materia prima. Tablero de producción y Reportes de producción se suman en P2 y P3.
+  { titulo: 'Producción', enlaces: [
+    { href: '/produccion/turnos', modulo: 'planta', texto: 'Turnos', icono: 'turnos', ver: (p) => todo(p) || tiene(p, 'produccion') },
+    { href: '/produccion', modulo: 'planta', texto: 'Plan de producción', corto: 'Plan', icono: 'produccion', ver: (p) => todo(p) || tiene(p, 'produccion') },
+  ] },
+  { titulo: 'Control', enlaces: [
+    { href: '/produccion/parte', modulo: 'planta', texto: 'Parte diario', corto: 'Parte', icono: 'parte', ver: (p) => p.veBalance },
+    { href: '/produccion/balance', modulo: 'planta', texto: 'Balance oficial', corto: 'Balance', icono: 'balance', ver: (p) => p.veBalance },
+    { href: '/produccion/silos', modulo: 'planta', texto: 'Conteo de silos', corto: 'Silos', icono: 'silos', ver: (p) => p.veBalance },
+  ] },
+  { titulo: 'Mantenimiento', enlaces: [
+    { href: '/produccion/mantenimiento', modulo: 'planta', texto: 'Mantenimiento', icono: 'mantenimiento', ver: (p) => p.veBalance },
+  ] },
+  { titulo: 'Materia prima', enlaces: [
     { href: '/produccion/recepciones', modulo: 'planta', texto: 'Recepciones', corto: 'Recepción', icono: 'recepciones', ver: (p) => todo(p) || tiene(p, 'almacen', 'produccion') },
     // Fase 1 · A · boletas de acopio y productores de maní (solo donde el módulo «acopio» está prendido: Monteagudo).
     { href: '/acopio', modulo: 'acopio', texto: 'Acopio de maní', corto: 'Acopio', icono: 'acopio', ver: veAcopio },
-    { href: '/produccion', modulo: 'planta', texto: 'Plan de producción', corto: 'Plan', icono: 'produccion', ver: (p) => todo(p) || tiene(p, 'produccion') },
-    { href: '/produccion/turnos', modulo: 'planta', texto: 'Turnos', icono: 'turnos', ver: (p) => todo(p) || tiene(p, 'produccion') },
     { href: '/lotes', texto: 'Lotes', icono: 'lotes', ver: (p) => todo(p) || tiene(p, 'logistica', 'comercial', 'almacen', 'produccion') },
-    { href: '/produccion/silos', modulo: 'planta', texto: 'Conteo de silos', corto: 'Silos', icono: 'silos', ver: (p) => p.veBalance },
-    { href: '/produccion/mantenimiento', modulo: 'planta', texto: 'Mantenimiento', icono: 'mantenimiento', ver: (p) => p.veBalance },
-    { href: '/produccion/parte', modulo: 'planta', texto: 'Parte diario', corto: 'Parte', icono: 'parte', ver: (p) => p.veBalance },
-    { href: '/produccion/balance', modulo: 'planta', texto: 'Balance oficial', corto: 'Balance', icono: 'balance', ver: (p) => p.veBalance },
   ] },
   { titulo: 'Finanzas', enlaces: [
     { href: '/cobranzas', texto: 'Cobranzas', icono: 'cobranzas', ver: (p) => p.veCobranzas },
@@ -78,7 +86,7 @@ const DEFINICION: { titulo: string; enlaces: Def[] }[] = [
 
 /** Grupos que ve el usuario. La cuenta «planta» (tableta de una línea) solo registra turnos. */
 export function gruposPara(p: Permisos): Grupo[] {
-  if (p.soloPlanta) return [{ titulo: 'Planta', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }] }];
+  if (p.soloPlanta) return [{ titulo: 'Producción', enlaces: [{ href: '/planta', texto: 'Turnos', icono: 'turnos' }] }];
   return DEFINICION
     .map((g) => ({
       titulo: g.titulo,
@@ -142,7 +150,7 @@ export function esNuevo(e: Enlace, hoy: string) {
 export function plegadosPorDefecto(grupos: Grupo[]): string[] {
   const total = grupos.reduce((n, g) => n + g.enlaces.length, 0);
   if (total <= 14) return [];
-  return grupos.filter((g) => ['Planta', 'Finanzas', 'Configuración'].includes(g.titulo) && g.enlaces.length > 1).map((g) => g.titulo);
+  return grupos.filter((g) => ['Control', 'Materia prima', 'Finanzas', 'Configuración'].includes(g.titulo) && g.enlaces.length > 1).map((g) => g.titulo);
 }
 
 /** Texto sin acentos ni mayúsculas, para buscar («cobr» encuentra «Cobranzas», «almacen» encuentra «Almacén»). */
