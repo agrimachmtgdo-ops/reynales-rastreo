@@ -33,7 +33,7 @@ create temp table conf_antes as select clave, valor from public.configuracion
  where clave in ('whatsapp_horario', 'whatsapp_plazo_precio_min', 'whatsapp_relevo_min', 'whatsapp_relevo_a', 'whatsapp_textos_automaticos',
                  'whatsapp_numeros_prueba', 'whatsapp_push_bandeja', 'whatsapp_atencion_util', 'whatsapp_solicitudes_activo',
                  'whatsapp_apertura_control', 'whatsapp_apertura_antes_min', 'cotizacion_seguimiento_dias', 'whatsapp_aviso_unico');
-update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","23:59"]]'::jsonb) from generate_series(1, 7) d)
+update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","24:00"]]'::jsonb) from generate_series(1, 7) d)
  where clave = 'whatsapp_horario';
 insert into auth.users (email, raw_user_meta_data) values ('isa428@reynales.test', '{"nombre": "Isabel 428"}') returning id as isa \gset
 insert into auth.users (email, raw_user_meta_data) values ('ros428@reynales.test', '{"nombre": "Rosalía 428"}') returning id as ros \gset

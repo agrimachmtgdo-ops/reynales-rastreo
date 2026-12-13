@@ -53,7 +53,7 @@ select pg_temp.verificar(public.minutos_laborales(pg_temp.lp('2027-03-02 11:50')
                          'sumar y contar minutos de atención son inversos');
 
 -- De aquí en adelante, horario de 24 h para que las pruebas no dependan de la hora en que corren.
-update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","23:59"]]'::jsonb) from generate_series(1, 7) d)
+update public.configuracion set valor = (select jsonb_object_agg(d::text, '[["00:00","24:00"]]'::jsonb) from generate_series(1, 7) d)
  where clave = 'whatsapp_horario';
 
 -- ── A1 · El automático del celular ──────────────────────────────────────────────────────────
