@@ -5,7 +5,7 @@ import { moduloActivo } from '@/lib/perfiles';
 import CabeceraCatalogo, { type PestanaCatalogo } from '@/componentes/CabeceraCatalogo';
 import FormularioCatalogo from '@/componentes/FormularioCatalogo';
 import { Req } from '@/componentes/Obligatorio';
-import { guardarBalanceLinea, guardarCapacidadLinea, guardarJefeTurno, guardarPlanta, guardarTablaAltura, guardarTeorico } from './acciones';
+import { guardarBalanceLinea, guardarCapacidadLinea, guardarEstimadoLinea, guardarJefeTurno, guardarPlanta, guardarTablaAltura, guardarTeorico } from './acciones';
 import { alturaTexto, type FilaAltura } from '@/lib/conteoSilos';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { desbloquearPin } from '@/app/planta/acciones';
@@ -22,6 +22,8 @@ interface Linea extends Fila {
   tolerancia_balance_pct?: number; tolerancia_turno_pct?: number; tolerancia_dia_pct?: number;
   /** T2c: capacidad de envasado (kg/h) para el OEE. */
   capacidad_kg_h?: number | null;
+  /** E3a: producción pesada o estimada por horas de extrusora, factor de ajuste y receta de aditivos. */
+  registro_produccion?: 'pesado' | 'estimado'; factor_capacidad?: number; aditivos_receta_pct?: number | null;
 }
 interface Etapa extends Fila { linea_id: string; orden: number; medicion: string; humedad_salida?: boolean; humedad_entrada?: boolean }
 
@@ -368,6 +370,29 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                         <label>Kg por hora <input name="capacidad_kg_h" inputMode="decimal" placeholder="Ej. 1.200"
                           defaultValue={l.capacidad_kg_h != null ? String(l.capacidad_kg_h).replace('.', ',') : ''} />
                           <small className="ayuda-campo">Capacidad de envasado de producto terminado. Desempeño = kg envasados ÷ (capacidad × horas en marcha). Vacío = sin capacidad.</small></label>
+                      </FormularioCatalogo>
+                    </details>
+                  )}
+                  {l.registro_produccion != null && (
+                    <p className="ayuda bl-linea-param">Producción {l.registro_produccion === 'estimado'
+                      ? `estimada por horas de extrusora × su capacidad × factor ${Number(l.factor_capacidad ?? 1).toLocaleString('es-BO', { minimumFractionDigits: 2 })}${l.aditivos_receta_pct != null ? ` · receta: ${Number(l.aditivos_receta_pct).toLocaleString('es-BO')} % de aditivos` : ''}`
+                      : 'pesada en cada turno'}</p>
+                  )}
+                  {l.registro_produccion != null && permisos.apruebaTurnos && (
+                    <details className="agregar">
+                      <summary>Estimación de la producción de {l.nombre}</summary>
+                      <FormularioCatalogo accion={guardarEstimadoLinea.bind(null, l.id)} boton="Guardar estimación">
+                        <label>Cómo se registra
+                          <select name="registro_produccion" defaultValue={l.registro_produccion}>
+                            <option value="pesado">Pesada en cada turno</option>
+                            <option value="estimado">Estimada por horas de extrusora</option>
+                          </select>
+                          <small className="ayuda-campo">Estimada: producción = horas de marcha de cada equipo con capacidad (Equipos) × su capacidad × el factor. La materia prima sale de la receta.</small></label>
+                        <label>Factor de ajuste <input name="factor_capacidad" inputMode="decimal" required defaultValue={String(l.factor_capacidad ?? 1).replace('.', ',')} />
+                          <small className="ayuda-campo">1,00 = capacidad de placa. Se corrige con los cierres de lote y el corte quincenal.</small></label>
+                        <label>Aditivos de la receta (%) <input name="aditivos_receta_pct" inputMode="decimal" placeholder="Ej. 10"
+                          defaultValue={l.aditivos_receta_pct != null ? String(l.aditivos_receta_pct).replace('.', ',') : ''} />
+                          <small className="ayuda-campo">Proporción fija de la mezcla, en % de la producción. Sirve de control frente a lo pesado.</small></label>
                       </FormularioCatalogo>
                     </details>
                   )}

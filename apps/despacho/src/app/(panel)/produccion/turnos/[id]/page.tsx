@@ -20,6 +20,8 @@ import TarjetaOee from '../TarjetaOee';
 import type { Oee } from '@/lib/oee';
 import DatosCostoBloque from '@/componentes/DatosCosto';
 import type { DatosCosto } from '@/lib/datosCosto';
+import type { EstimadoTurno } from '@/lib/estimado';
+import TarjetaEstimado from './TarjetaEstimado';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,6 +83,10 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   // Turnos · E1: en una línea con cierre del día, el turno se aprueba con el día.
   const { data: lineaDia } = await supabase.from('lineas_planta').select('registro_consumo, cierre_dia_desde').eq('id', t.linea_id).maybeSingle();
   const porDia = cierraPorDia(lineaDia as LineaCierre | null, t.fecha);
+  // Turnos · E3a: en una línea estimada (harina integral), la producción del turno por horas de extrusora.
+  // Sin la migración 20271211000100 la función no existe: el bloque no se muestra.
+  const { data: est3 } = await supabase.rpc('estimado_turno', { p_turno: t.id });
+  const estimado = (est3 as EstimadoTurno | null)?.aplica ? (est3 as EstimadoTurno) : null;
   const hrefDia = `/produccion/turnos/cierre?linea=${t.linea_id}&fecha=${t.fecha}`;
   const rendRevisar = t.estado !== 'abierto' && !!rendimiento?.pide_motivo;
   const pideMotivo = dif.fuera || propio || rendRevisar;
@@ -194,6 +200,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       </div>
 
       {balance && <TarjetaBalance b={balance} referencia="Referencia: el balance oficial es el del día." enCurso={t.estado === 'abierto'} eventos={r.eventos} />}
+      {estimado && <TarjetaEstimado e={estimado} />}
       {oee && <TarjetaOee o={oee} desde={t.abierto_en} hasta={t.cerrado_en} />}
 
       <div className="rp-dos">

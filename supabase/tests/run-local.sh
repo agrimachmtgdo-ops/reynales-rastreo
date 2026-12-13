@@ -58,6 +58,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271208000100_cierre_dia_soya.sql ]] && continue
   # Turnos · E2 (medida por altura y cierre de lote): redefine conteo_silos de T3a; se aplica al final, con su prueba.
   [[ "$f" == *20271209000100_silos_altura_cierre_lote.sql ]] && continue
+  # Turnos · E3a (harina estimada por horas de extrusora): se aplica al final, con su prueba.
+  [[ "$f" == *20271211000100_harina_estimado_e3a.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2314,6 +2316,13 @@ echo "→ ida y vuelta de la reversión de los datos para el costo"
 "${PSQL[@]}" -d "$DB" -f revertir/20271210000100_datos_costo.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turno_datos_costo(uuid)') is null and to_regprocedure('public.lote_datos_costo(uuid)') is null and to_regprocedure('public.datos_costo_turnos(uuid[])') is null and to_regprocedure('public.rendimiento_turno(uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'lineas_planta' and column_name in ('rendimiento_min_pct', 'rendimiento_max_pct')) and position('rendimiento' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) = 0 and position('Cierre del día' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) > 0 and position('rendimiento' in pg_get_functiondef('public.aprobar_parte_diario(date,text[],jsonb)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.aprobar_turno(uuid,text)', 'execute') and not has_function_privilege('anon', 'public.aprobar_parte_diario(date,text[],jsonb)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de los datos para el costo no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271210000100_datos_costo.sql
+# Turnos · E3a: harina estimada por horas de extrusora (solo cálculo). Aplicar, probar, revertir y reaplicar.
+echo "→ Turnos · E3a: harina estimada por horas de extrusora"
+"${PSQL[@]}" -d "$DB" -f migrations/20271211000100_harina_estimado_e3a.sql
+"${PSQL[@]}" -d "$DB" -f tests/447_harina_estimado_e3a.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20271211000100_harina_estimado_e3a.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.estimado_turno(uuid)') is null and to_regprocedure('public.guardar_estimado_linea(uuid,text,numeric,numeric)') is null and not exists (select 1 from information_schema.columns where table_name = 'lineas_planta' and column_name in ('registro_produccion', 'factor_capacidad', 'aditivos_receta_pct'))" | grep -qx t || { echo "FALLÓ: la reversión de E3a no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271211000100_harina_estimado_e3a.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
