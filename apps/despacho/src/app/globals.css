@@ -10629,3 +10629,9 @@ a.tb-dia:hover { background: #f8faf8; }
   .teso-pie { flex-direction: column; align-items: stretch; }
   .teso-excel { margin-left: 0; }
 }
+
+/* Tesorería: campo de comprobante legible (el nombre del archivo no se corta) y aviso de inicio del libro */
+.teso-archivo { width: 100%; min-width: 0; padding: 8px; font-size: 14px; color: var(--gris); background: var(--blanco); border: 1px dashed var(--borde-control); border-radius: 10px; cursor: pointer; white-space: normal; }
+.teso-archivo::file-selector-button { margin-right: 10px; padding: 8px 14px; font: inherit; font-weight: 600; color: var(--verde-oscuro); background: var(--verde-suave); border: 1px solid var(--verde-oscuro); border-radius: 8px; cursor: pointer; }
+.teso-aviso-inicio h2 { margin: 0 0 8px; }
+.teso-aviso-inicio p { margin: 0 0 8px; }
