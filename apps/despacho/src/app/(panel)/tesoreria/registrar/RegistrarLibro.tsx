@@ -36,21 +36,21 @@ function Mensaje({ estado }: { estado: Estado }) {
  * E2a · Registrar en el libro (diseño «Tesorería - E2 registrar movimiento y transferencia»).
  * Izquierda: cobro o pago manual. Derecha: transferencia entre cuentas propias (misma moneda o cambio de moneda).
  */
-export default function RegistrarLibro({ cuentas, conceptos, centros, terceros, hoy, tcHoy, limites, enfoque }: {
+export default function RegistrarLibro({ cuentas, conceptos, centros, terceros, hoy, minFecha, tcHoy, limites, enfoque }: {
   cuentas: CuentaOpcion[]; conceptos: ConceptoOpcion[]; centros: CentroOpcion[]; terceros: TerceroOpcion[];
-  hoy: string; tcHoy: number | null; limites: Limites; enfoque: 'movimiento' | 'transferencia';
+  hoy: string; minFecha: string | null; tcHoy: number | null; limites: Limites; enfoque: 'movimiento' | 'transferencia';
 }) {
   return (
     <div className="teso-registrar">
-      <Movimiento cuentas={cuentas} conceptos={conceptos} centros={centros} terceros={terceros} hoy={hoy} tcHoy={tcHoy} limites={limites} />
-      <Transferencia cuentas={cuentas} hoy={hoy} tcHoy={tcHoy} limites={limites} enfoque={enfoque === 'transferencia'} />
+      <Movimiento cuentas={cuentas} conceptos={conceptos} centros={centros} terceros={terceros} hoy={hoy} minFecha={minFecha} tcHoy={tcHoy} limites={limites} />
+      <Transferencia cuentas={cuentas} hoy={hoy} minFecha={minFecha} tcHoy={tcHoy} limites={limites} enfoque={enfoque === 'transferencia'} />
     </div>
   );
 }
 
-function Movimiento({ cuentas, conceptos, centros, terceros, hoy, tcHoy, limites }: {
+function Movimiento({ cuentas, conceptos, centros, terceros, hoy, minFecha, tcHoy, limites }: {
   cuentas: CuentaOpcion[]; conceptos: ConceptoOpcion[]; centros: CentroOpcion[]; terceros: TerceroOpcion[];
-  hoy: string; tcHoy: number | null; limites: Limites;
+  hoy: string; minFecha: string | null; tcHoy: number | null; limites: Limites;
 }) {
   const router = useRouter();
   const [clave, setClave] = useState(() => crypto.randomUUID());
@@ -114,7 +114,7 @@ function Movimiento({ cuentas, conceptos, centros, terceros, hoy, tcHoy, limites
             <option value="">Elija…</option>
             {cuentas.map((x) => <option key={x.id} value={x.id}>{nombreCuenta(x)}</option>)}
           </select></label>
-        <label>Fecha en el banco o caja<input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required /></label>
+        <label>Fecha en el banco o caja<input type="date" value={fecha} min={minFecha ?? undefined} max={hoy} onChange={(e) => setFecha(e.target.value)} required /></label>
         <label>Monto{c ? ` (${CORTA[c.moneda]})` : ''}<input inputMode="decimal" value={montoTxt} onChange={(e) => setMontoTxt(e.target.value)} placeholder="Ej. 1.250,00" required /></label>
         <label>{direccion === 'entra' ? 'De quién (tercero)' : 'A quién (tercero)'}
           <select value={tercero} onChange={(e) => setTercero(e.target.value)}>
@@ -134,7 +134,7 @@ function Movimiento({ cuentas, conceptos, centros, terceros, hoy, tcHoy, limites
             </select></label>
         )}
         <label>Referencia (n.º de transacción, recibo o factura)<input value={referencia} maxLength={120} onChange={(e) => setReferencia(e.target.value)} /></label>
-        <label>Comprobante (foto o PDF)<input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} /></label>
+        <label>Comprobante (foto o PDF)<input className="teso-archivo" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} /></label>
         <label className="teso-ancho">Nota<input value={nota} maxLength={500} onChange={(e) => setNota(e.target.value)} placeholder="Opcional: lo que ayude a reconocerlo" /></label>
       </div>
       {control && control.aprobaciones > 0 && (
@@ -155,8 +155,8 @@ function Movimiento({ cuentas, conceptos, centros, terceros, hoy, tcHoy, limites
   );
 }
 
-function Transferencia({ cuentas, hoy, tcHoy, limites, enfoque }: {
-  cuentas: CuentaOpcion[]; hoy: string; tcHoy: number | null; limites: Limites; enfoque: boolean;
+function Transferencia({ cuentas, hoy, minFecha, tcHoy, limites, enfoque }: {
+  cuentas: CuentaOpcion[]; hoy: string; minFecha: string | null; tcHoy: number | null; limites: Limites; enfoque: boolean;
 }) {
   const router = useRouter();
   const [clave, setClave] = useState(() => crypto.randomUUID());
@@ -234,7 +234,7 @@ function Transferencia({ cuentas, hoy, tcHoy, limites, enfoque }: {
             {cuentas.filter((x) => x.id !== origen).map((x) => <option key={x.id} value={x.id}>{nombreCuenta(x)}</option>)}
           </select>
           {b && recibe ? <span className="ayuda-campo">Recibe {dinero(recibe, b.moneda)}</span> : null}</label>
-        <label>Fecha de salida<input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required /></label>
+        <label>Fecha de salida<input type="date" value={fecha} min={minFecha ?? undefined} max={hoy} onChange={(e) => setFecha(e.target.value)} required /></label>
         <label>Monto enviado{a ? ` (${CORTA[a.moneda]})` : ''}<input inputMode="decimal" value={montoTxt} onChange={(e) => setMontoTxt(e.target.value)} placeholder="Ej. 20.000,00" required /></label>
         {cambio && (
           <>
@@ -261,7 +261,7 @@ function Transferencia({ cuentas, hoy, tcHoy, limites, enfoque }: {
             <span className="ayuda-campo">Mientras tanto queda en «Fondos en tránsito». Si no llega en esa fecha, se marca «Demorada».</span></label>
         )}
         <label>Referencia<input value={referencia} maxLength={120} onChange={(e) => setReferencia(e.target.value)} placeholder="N.º de transacción o SWIFT" /></label>
-        <label>Comprobante (foto o PDF)<input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} /></label>
+        <label>Comprobante (foto o PDF)<input className="teso-archivo" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} /></label>
       </div>
       <div className="teso-aviso teso-aviso-verde" role="note"><p>
         No es ingreso ni gasto: el dinero sigue siendo de la empresa. Se guarda como un solo hecho con dos líneas

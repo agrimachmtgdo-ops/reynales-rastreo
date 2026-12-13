@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  avisoTipoCambio, controlSalida, fechaCorta, filtrarLibro, filtroLibroValido, leerMonto, monto, montoRecibido, resumenLibro,
+  avisoTipoCambio, controlSalida, fechaCorta, filtrarLibro, filtroLibroValido, leerMonto, monto, montoRecibido, periodoLibro, resumenLibro, sumarDias,
   textoAprobaciones, textoCuentas, textoFaltan, totalEnBs, totalesPorMoneda, vistaValida, type FilaLibro,
 } from '../src/lib/tesoreria.ts';
 
@@ -110,4 +110,13 @@ test('E2a · control de una salida según los límites (Bs 1.000 / 20.000 / 100.
   assert.equal(textoAprobaciones(1, 2, true), '2.ª aprobación · propietario');
   assert.equal(textoAprobaciones(0, 1, false), 'Aprobar');
   assert.equal(textoAprobaciones(0, 0, false), 'Revisar');
+});
+
+test('periodo del libro: antes del corte no se registra y abre en el primer día', () => {
+  assert.equal(sumarDias('2026-12-31', 1), '2027-01-01');
+  assert.deepEqual(periodoLibro('2026-12-13', '2026-12-31'), { inicio: '2027-01-01', abierto: false, desde: '2027-01-01', hasta: '2027-01-01' });
+  assert.deepEqual(periodoLibro('2027-01-20', '2026-12-31'), { inicio: '2027-01-01', abierto: true, desde: '2027-01-01', hasta: '2027-01-20' });
+  assert.deepEqual(periodoLibro('2027-03-05', '2026-12-31'), { inicio: '2027-01-01', abierto: true, desde: '2027-03-01', hasta: '2027-03-05' });
+  assert.equal(periodoLibro('2027-03-05', null).abierto, true);
+  assert.equal(periodoLibro('2027-03-05', '2026-12-31', '2027-02-01', '2027-02-28').desde, '2027-02-01');
 });

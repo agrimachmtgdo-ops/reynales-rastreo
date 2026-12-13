@@ -266,3 +266,23 @@ export function textoAprobaciones(hay: number, requeridas: number, propietario: 
 
 /** Primer día del mes de una fecha AAAA-MM-DD. */
 export const inicioMes = (iso: string) => `${iso.slice(0, 7)}-01`;
+
+/** Suma días a una fecha AAAA-MM-DD. */
+export function sumarDias(iso: string, n: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Período del libro: el primer día que acepta es el siguiente al corte.
+ * Antes de esa fecha no se puede registrar (abierto = false) y el período por defecto es el del primer día.
+ */
+export function periodoLibro(hoy: string, corte: string | null, desde?: string | null, hasta?: string | null) {
+  const inicio = corte ? sumarDias(corte, 1) : null;
+  const abierto = !inicio || hoy >= inicio;
+  const h = hasta ?? (abierto ? hoy : inicio!);
+  const porMes = inicioMes(h);
+  const d = desde ?? (inicio && porMes < inicio ? inicio : porMes);
+  return { inicio, abierto, desde: d, hasta: h };
+}
