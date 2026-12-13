@@ -66,6 +66,9 @@ export default function FormularioAbono({
   // «Queda debiendo» por moneda de la cuota (no se mezclan USD y Bs).
   const monedasCuotas = [...new Set(abiertas.map((q) => q.moneda))];
   const debeDespues = monedasCuotas.map((m) => ({ m, n: abiertas.filter((q) => q.moneda === m).reduce((s, q) => s + Math.max(q.saldo - (aplicado[q.id] ?? 0), 0), 0) }));
+  // K2 · «Así queda el cliente»: lo que debe hoy (confirmado en banco) y lo que deberá cuando Tesorería confirme.
+  const debeHoy = monedasCuotas.map((m) => ({ m, n: cuotas.filter((q) => q.cliente_id === cliente && q.moneda === m).reduce((s, q) => s + Math.max(q.saldo_confirmado ?? q.saldo, 0), 0) }));
+  const nombreElegido = clientes.find((c) => c.id === cliente)?.nombre ?? '';
   const conBanco = medio !== 'efectivo' && medio !== 'cheque';
   const cuentasMoneda = cuentas.filter((c) => c.moneda === moneda);
   const fmt = (f: string | null) => (f ? formatoFecha(f) : '');
@@ -247,6 +250,23 @@ export default function FormularioAbono({
           {cliente && debeDespues.map((d) => <div key={d.m}><span>Queda debiendo en {d.m === 'USD' ? 'USD' : 'Bs'}</span><b>{cifra(d.n)}</b></div>)}
           {moneda === 'BOB' && tc > 0 && <small>Se guarda con el T/C BCB de la fecha del depósito: {tc.toLocaleString('es-BO')}.</small>}
         </div>
+        {cliente && debeHoy.some((d) => d.n > 0) && (
+          <div className="tarjeta cob-asi-queda">
+            <h3>Así queda {nombreElegido}</h3>
+            {debeHoy.map((d) => {
+              const despues = debeDespues.find((x) => x.m === d.m)?.n ?? d.n;
+              const mon = d.m === 'USD' ? 'USD' : 'Bs';
+              return (
+                <dl key={d.m} className="cob-ficha-cifras">
+                  <div><dt>Debe hoy ({mon})</dt><dd>{cifra(d.n)}</dd></div>
+                  <div><dt>Avisado por confirmar (con este abono)</dt><dd className="cob-ambar">− {cifra(Math.max(d.n - despues, 0))}</dd></div>
+                  <div className="total"><dt>Debe al confirmar</dt><dd className={despues <= 0.004 ? 'cob-verde' : undefined}>{mon} {cifra(despues)}</dd></div>
+                </dl>
+              );
+            })}
+            <small className="ayuda">Mientras no se confirme en el banco, la deuda sigue igual y el semáforo del pedido muestra «por confirmar».</small>
+          </div>
+        )}
         <div className="tarjeta cob-controles">
           <h3>Controles</h3>
           <p className={operacion.trim() ? 'ok' : 'neutro'}>{operacion.trim() ? '✓ Se revisa que el n.º de operación no esté registrado' : '· Sin n.º de operación: anótelo si figura en el comprobante'}</p>

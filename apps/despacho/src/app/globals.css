@@ -10629,3 +10629,67 @@ a.tb-dia:hover { background: #f8faf8; }
   .teso-pie { flex-direction: column; align-items: stretch; }
   .teso-excel { margin-left: 0; }
 }
+
+/* K2 · Cobranzas: Inicio, clientes y cartera, ficha de la cuota (diseño «Cobranzas - K2») */
+.cob-cifras-inicio { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cob-cifras-inicio strong { font-size: 26px; }
+.franja-cifras > div.aviso { background: #fff8e1; }
+.franja-cifras > div.aviso span, .franja-cifras > div.aviso small { color: var(--aviso-texto); }
+.franja-cifras > div.cob-cifra-tenue strong { color: #5f6b66; }
+.cob-inicio { display: grid; grid-template-columns: minmax(0, 1fr) 384px; gap: 24px; align-items: start; }
+.cob-inicio .cob-lateral .tarjeta { margin: 0; }
+.cob-inicio .cob-sin-cuotas li { flex-direction: column; align-items: flex-start; gap: 8px; }
+.cob-agenda { display: flex; flex-direction: column; gap: 16px; }
+.cob-agenda-grupo h3 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5f6b66; }
+.cob-agenda-grupo.alerta h3 { color: #a3271a; }
+.cob-agenda-grupo.aviso h3 { color: var(--aviso-texto); }
+.cob-agenda-grupo ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cob-agenda-grupo li { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-radius: 8px; border: 1px dashed #b9c3be; background: #fff; }
+.cob-agenda-grupo.alerta li { border: 0; border-left: 4px solid #a3271a; background: #fdecea; }
+.cob-agenda-grupo.aviso li { border: 0; border-left: 4px solid #e2a900; background: #fff8e1; }
+.cob-agenda-grupo li > div { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.cob-agenda-grupo li small { font-size: 13px; color: #5b6660; }
+.cob-agenda-grupo li a strong { color: #1f2a24; }
+.cob-agenda-monto { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cob-agenda-grupo.alerta .cob-agenda-monto { color: #a3271a; }
+.cob-inicio-caja h3 { margin: 0 0 6px; font-size: 15px; color: var(--cafe); }
+.cob-inicio-caja p { margin: 0 0 8px; }
+.cob-preparar ul { margin: 0 0 10px; padding-left: 18px; color: #a3271a; font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+.cob-filtros-cartera { display: flex; flex-direction: column; gap: 12px; }
+.cob-buscar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cob-buscar input[type="search"] { width: 280px; max-width: 100%; min-height: 44px; }
+.cob-buscar select { min-height: 44px; }
+.cob-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cob-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 14px; border-radius: 999px; border: 1px solid #b9c3be; color: #5b6660; font-size: 14px; font-weight: 600; text-decoration: none; }
+.cob-chip.alerta { border-color: #a3271a; color: #a3271a; }
+.cob-chip.aviso { border-color: #e2a900; color: var(--aviso-texto); }
+.cob-chip.activo { background: var(--verde-oscuro); border-color: var(--verde-oscuro); color: #fff; }
+.cob-chip:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.cob-tabla-cartera tr.cob-fila-vencida td { background: #fdecea; }
+.cob-rojo { color: #a3271a; }
+.cob-ambar { color: var(--aviso-texto); }
+.cob-cargar-saldos summary { cursor: pointer; font-weight: 600; color: var(--cafe); }
+.cob-volver { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 8px; border: 1px solid #dfe5e2; color: var(--cafe); text-decoration: none; font-size: 20px; flex: none; }
+.cob-lista-cuotas li.cob-cuota-elegida { outline: 2px solid var(--verde-oscuro); background: #eef8f2; border-radius: 8px; }
+.cob-ficha-cuota { border: 2px solid var(--verde-oscuro); }
+.cob-ficha-cuota h3 { margin: 0; font-size: 16px; color: var(--cafe); }
+.cob-ficha-cifras { margin: 12px 0; display: flex; flex-direction: column; gap: 6px; }
+.cob-ficha-cifras > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.cob-ficha-cifras dt { color: #5b6660; }
+.cob-ficha-cifras dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cob-ficha-cifras > div.total { border-top: 1px solid #dfe5e2; padding-top: 8px; font-size: 16px; }
+.cob-ficha-cifras > div.total dd { font-size: 18px; font-weight: 700; }
+.cob-aviso-chico { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: #fff8e1; color: var(--aviso-texto); font-size: 13px; }
+.cob-historial { margin-top: 12px; border-top: 1px solid #dfe5e2; padding-top: 10px; }
+.cob-historial h4 { margin: 0 0 6px; font-size: 14px; color: var(--cafe); }
+.cob-historial ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #5b6660; }
+.cob-vista-ajuste { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; padding: 10px 14px; border: 1px dashed #e2a900; border-radius: 8px; background: #fff8e1; color: var(--aviso-texto); font-size: 14px; }
+@media (max-width: 1100px) {
+  .cob-inicio { grid-template-columns: 1fr; }
+  .cob-cifras-inicio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .cob-cifras-inicio { grid-template-columns: 1fr; }
+  .cob-agenda-grupo li { flex-wrap: wrap; }
+}
+.cob-asi-queda h3 { margin: 0 0 6px; font-size: 15px; color: var(--cafe); }
