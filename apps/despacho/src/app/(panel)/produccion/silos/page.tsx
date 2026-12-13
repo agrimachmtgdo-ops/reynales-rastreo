@@ -151,7 +151,7 @@ export default async function PaginaConteoSilos() {
           {silosProducto.some((x) => x.ahora) && (
             <div className="tarjeta st-harina">
               <h2>Harina: estimado frente a real</h2>
-              <p className="ayuda">Cada silo de producto recibe lo estimado por horas de extrusora y baja con lo envasado. Al vaciarlo, el cierre de lote da la producción real del llenado y el factor de capacidad que resultaría (se aprueba en el corte quincenal).</p>
+              <p className="ayuda">Cada silo de producto recibe lo estimado por horas de extrusora y baja con lo envasado. Al vaciarlo, el cierre de lote da la producción real del llenado y el factor de capacidad que resultaría (se aprueba en el <Link href="/produccion/balance/corte">corte quincenal</Link>).</p>
               <div className="tabla-desplazable"><table className="tabla-catalogo tabla-tarjetas">
                 <thead><tr><th>Silo</th><th className="num">Estimado</th><th className="num">Envasado</th><th className="num">Último cierre: estimado → real</th><th className="num">Factor resultante</th></tr></thead>
                 <tbody>

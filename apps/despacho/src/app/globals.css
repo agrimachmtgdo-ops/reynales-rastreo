@@ -9904,6 +9904,29 @@ details.en-linea { display: inline-block; margin-left: 8px; }
 @media (max-width: 900px) { .he-dos { grid-template-columns: 1fr; } }
 .st-harina { margin-top: 16px; } .st-harina td small { display: block; color: var(--gris); font-size: 12.5px; } .st-harina .rojo { color: #a3261b; }
 
+/* Turnos · E4: corte quincenal de la harina (diseño D4). */
+.cq-pagina { display: flex; flex-direction: column; gap: 16px; }
+.cq-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cq-cifra { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; margin: 0; }
+.cq-cifra small { color: var(--gris); font-size: 13px; font-weight: 600; }
+.cq-cifra strong { font-size: 24px; color: var(--tinta); }
+.cq-cifra span { color: var(--gris); font-size: 13px; }
+.cq-cifra.cq-mal { background: var(--rojo-suave); border-color: var(--rojo-borde); }
+.cq-cifra.cq-mal small, .cq-cifra.cq-mal strong, .cq-cifra.cq-mal span { color: var(--rojo); }
+.cq-cifra.cq-bien strong { color: var(--verde-oscuro); }
+.cq-cifra.cq-factor { border-top: 4px solid #e2a900; }
+.cq-tabla td .cs-kg { max-width: 140px; }
+.cq-tabla td input[name^="motivo_"] { width: 100%; min-width: 160px; }
+.cq-tabla .casilla { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 4px; }
+.cq-corregir { margin-top: 12px; }
+.cq-corregir summary { cursor: pointer; font-weight: 600; color: var(--verde-oscuro); }
+.cq-aprobar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; margin: 0; }
+.cq-aprobar h2 { margin: 0 0 4px; font-size: 16px; }
+.cq-botones { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.cq-reglas { display: flex; flex-direction: column; gap: 4px; border: 1px dashed #e2a900; background: #fff8e6; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #5c4300; }
+.cq-reglas strong { color: #8a5a00; }
+@media (max-width: 900px) { .cq-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cq-aprobar { flex-direction: column; align-items: stretch; } }
+@media (max-width: 520px) { .cq-cifras { grid-template-columns: 1fr; } }
 /* Etapa 3 · Toneladas libres a 30 días (Plan de producción, Cotizador y panel «Mercado») */
 .libres-plan { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 10px 12px; border-radius: 8px; background: #f6f3ec; }
 .cifra-libres-plan { display: grid; gap: 1px; justify-items: start; }
