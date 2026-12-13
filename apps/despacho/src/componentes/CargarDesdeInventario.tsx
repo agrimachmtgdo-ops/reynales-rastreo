@@ -4,6 +4,8 @@ import Link from 'next/link';
 import FormularioAccion from './FormularioAccion';
 import { Req } from './Obligatorio';
 import type { Resultado } from '@/app/(panel)/misiones/acciones';
+import { repartir, saldoEnUnidad as saldoUnidad } from '@/lib/repartoLotes';
+import { leerKg } from '@/lib/pesos';
 
 export interface LoteDisponible {
   id: string; producto_id: string; producto_nombre: string; codigo: string; fecha_produccion: string; vence: string | null;
@@ -39,8 +41,9 @@ const sugeridoDe = (lotes: LoteDisponible[], hoy: string) =>
   lotes.find((l) => l.estado === 'liberado' && !(l.vence && l.vence < hoy)) ?? lotes[0];
 
 /**
- * B3: cargar un lote del inventario. Primero se elige el producto (marcado el del pedido) y luego el lote
- * de ese producto, primero el liberado que vence antes; el saldo baja solo.
+ * B3: cargar del inventario. Primero se elige el producto (marcado el del pedido). Por defecto se escribe
+ * cuánto sube y se reparte solo entre los lotes liberados, primero el que vence antes; «Elegir el lote a mano»
+ * carga un solo lote. El saldo baja solo.
  */
 export default function CargarDesdeInventario({
   lotes, delPedido, hoy, bloqueo, cargar,
@@ -70,6 +73,12 @@ export default function CargarDesdeInventario({
   const [loteElegido, setId] = useState(sugerido?.id ?? '');
   const id = grupo?.lotes.some((x) => x.id === loteElegido) ? loteElegido : (sugerido?.id ?? '');
   const [verTodos, setVerTodos] = useState(false);
+  const [modo, setModo] = useState<'auto' | 'manual'>('auto');
+  const [cantidadTxt, setCantidadTxt] = useState('');
+  // Tras cargar, el inventario cambia (bajan saldos): se limpia la cantidad escrita.
+  const firma = lotes.map((x) => `${x.id}:${x.saldo_kg}`).join('|');
+  const [firmaPrevia, setFirmaPrevia] = useState(firma);
+  if (firma !== firmaPrevia) { setFirmaPrevia(firma); setCantidadTxt(''); }
 
   if (lotes.length === 0) {
     return (
@@ -84,13 +93,20 @@ export default function CargarDesdeInventario({
     setId(sugeridoDe(g.lotes, hoy)?.id ?? '');
     setVerTodos(false);
   };
+  const cantidadNum = leerKg(cantidadTxt);
+  const reparto = grupo ? repartir(grupo.lotes, cantidadNum ?? 0, hoy) : null;
+  const tomaDe = new Map((reparto?.lineas ?? []).map((x) => [x.id, x.cantidad]));
+  const unidadAuto = reparto?.presentacion ? unidad(reparto.presentacion, 2) : 'sacos';
+  const auto = modo === 'auto';
   const l = grupo?.lotes.find((x) => x.id === id);
   const vencido = Boolean(l?.vence && l.vence < hoy);
   const problema = l && (l.estado !== 'liberado' || vencido);
   const fueraPedido = Boolean(grupo && !sinPedido && !delPedido.includes(grupo.id));
   const listaLotes = grupo ? (verTodos ? grupo.lotes : grupo.lotes.slice(0, VISIBLES)) : [];
-  // Si el lote elegido quedó fuera de los visibles, mostrarlo igual.
-  if (l && !listaLotes.includes(l)) listaLotes.push(l);
+  // Si el lote elegido (o uno del reparto) quedó fuera de los visibles, mostrarlo igual.
+  for (const x of grupo?.lotes ?? []) {
+    if (!listaLotes.includes(x) && ((!auto && x.id === l?.id) || (auto && tomaDe.has(x.id)))) listaLotes.push(x);
+  }
   const restantes = grupo ? grupo.lotes.length - listaLotes.length : 0;
 
   const mosaico = (g: GrupoProducto) => (
@@ -132,27 +148,61 @@ export default function CargarDesdeInventario({
           <p className="aviso-fuera" role="alert">{grupo!.nombre} no es el producto del pedido. Revise antes de cargar.</p>
         )}
       </fieldset>
+      {grupo && auto && (
+        <>
+          <input type="hidden" name="modo" value="auto" />
+          <label className="carga-inv-cantidad"><span className="etiqueta-campo">B · Cantidad que sube ({unidadAuto}) <Req /></span>
+            <input name="cantidad" inputMode="decimal" required autoComplete="off" value={cantidadTxt}
+              onChange={(e) => setCantidadTxt(e.target.value)} placeholder={reparto?.presentacion === 'granel' ? 'Ej. 12.500' : 'Ej. 580'} />
+            <span className="ayuda-campo">
+              Se descuenta solo de los lotes liberados, primero el que vence antes. Disponible: {(reparto?.disponible ?? 0).toLocaleString('es-BO')} {unidadAuto}.
+            </span>
+          </label>
+          {reparto && reparto.falta > 0 && (
+            <p className="aviso-fuera" role="alert">
+              Faltan {reparto.falta.toLocaleString('es-BO')} {unidadAuto}: solo hay {reparto.disponible.toLocaleString('es-BO')} liberados de {grupo.nombre}. Baje la cantidad o elija el lote a mano.
+            </p>
+          )}
+          {reparto && reparto.disponible === 0 && (
+            <p className="aviso-fuera" role="alert">No hay lotes liberados y sin vencer de {grupo.nombre}. Elija el lote a mano.</p>
+          )}
+        </>
+      )}
 
       {grupo && (
         <fieldset className="carga-inv-paso">
           <legend>
-            <span>B · Lote de {grupo.nombre} <Req /></span>
-            <small>Primero los liberados que vencen antes</small>
+            <span>{auto ? `C · Se descuenta de estos lotes` : <>B · Lote de {grupo.nombre} <Req /></>}</span>
+            <button type="button" className="boton-enlace" onClick={() => setModo(auto ? 'manual' : 'auto')}>
+              {auto ? 'Elegir el lote a mano' : 'Repartir solo entre los lotes'}
+            </button>
           </legend>
-          <div className="carga-inv-lotes">
+          <div className={`carga-inv-lotes${auto ? ' reparto' : ''}`}>
             {listaLotes.map((x) => {
               const venc = Boolean(x.vence && x.vence < hoy);
-              return (
-                <label key={x.id} className={x.id === id ? 'elegido' : undefined}>
-                  <input type="radio" name="lote_producido_id" value={x.id} required checked={x.id === id} onChange={() => setId(x.id)} />
+              const toma = tomaDe.get(x.id);
+              const dato = (
+                <>
                   <span className="carga-inv-lote-dato">
-                    <strong>{x.codigo}{x.id === sugerido?.id && <span className="etiqueta carga-inv-sugerido">Sugerido</span>}</strong>
+                    <strong>{x.codigo}{!auto && x.id === sugerido?.id && <span className="etiqueta carga-inv-sugerido">Sugerido</span>}</strong>
                     <small>Producción {fecha(x.fecha_produccion)} · vence {fecha(x.vence)}{x.nave ? ` · ${x.nave}` : ''}</small>
                   </span>
                   <span className={`etiqueta carga-inv-estado${x.estado === 'liberado' && !venc ? ' ok' : ''}`}>
                     {venc ? 'Vencido' : (ESTADO[x.estado] ?? x.estado)}
                   </span>
-                  <span className="carga-inv-saldo">{saldo(x)}</span>
+                  <span className="carga-inv-saldo">
+                    {auto && toma != null
+                      ? <>−{toma.toLocaleString('es-BO')}<small>queda {Math.max(0, saldoUnidad(x) - toma).toLocaleString('es-BO')}</small></>
+                      : saldo(x)}
+                  </span>
+                </>
+              );
+              return auto ? (
+                <div key={x.id} className={toma != null ? 'elegido' : undefined}>{dato}</div>
+              ) : (
+                <label key={x.id} className={x.id === id ? 'elegido' : undefined}>
+                  <input type="radio" name="lote_producido_id" value={x.id} required checked={x.id === id} onChange={() => setId(x.id)} />
+                  {dato}
                 </label>
               );
             })}
@@ -162,7 +212,7 @@ export default function CargarDesdeInventario({
               Ver {restantes === 1 ? 'el lote restante' : `los ${restantes} lotes restantes`} de {grupo.nombre}
             </button>
           )}
-          {problema && (
+          {!auto && problema && (
             <p className={bloqueo ? 'mensaje-error' : 'aviso-fuera'} role="alert">
               El lote {l.codigo} está {[l.estado !== 'liberado' ? (ESTADO[l.estado] ?? l.estado).toLowerCase() : null, vencido ? 'vencido' : null].filter(Boolean).join(' y ')}.
               {bloqueo ? ' El bloqueo está activo: no se puede cargar.' : ' Se puede cargar, pero quedará una alerta en la misión.'}
@@ -171,10 +221,13 @@ export default function CargarDesdeInventario({
         </fieldset>
       )}
 
-      <label className="carga-inv-cantidad"><span className="etiqueta-campo">C · Cantidad que sube ({l ? unidad(l.presentacion, 2) : 'sacos'}) <Req /></span>
-        <input name="cantidad" inputMode="decimal" required autoComplete="off" placeholder={l?.presentacion === 'granel' ? 'Ej. 12.500' : 'Ej. 580'} />
-        {l && <span className="ayuda-campo">Saldo del lote {l.codigo}: {saldo(l)}.{l.nave ? ` Está en ${l.nave}.` : ''}</span>}
-      </label>
+      {grupo && !auto && (
+        <label className="carga-inv-cantidad"><span className="etiqueta-campo">C · Cantidad que sube ({l ? unidad(l.presentacion, 2) : 'sacos'}) <Req /></span>
+          <input type="hidden" name="modo" value="manual" />
+          <input name="cantidad" inputMode="decimal" required autoComplete="off" placeholder={l?.presentacion === 'granel' ? 'Ej. 12.500' : 'Ej. 580'} />
+          {l && <span className="ayuda-campo">Saldo del lote {l.codigo}: {saldo(l)}.{l.nave ? ` Está en ${l.nave}.` : ''}</span>}
+        </label>
+      )}
     </FormularioAccion>
   );
 }

@@ -3896,10 +3896,23 @@ td[data-etiqueta="Documentos"] > .chip-mision:first-child { margin-top: 0; }
 .etiqueta.carga-inv-estado.ok { background: #eef8f2; color: var(--verde-oscuro); border-color: #b5dfc4; }
 .carga-inv-saldo { font-weight: 700; color: var(--cafe); text-align: right; white-space: nowrap; }
 .carga-inv-cantidad input { font-size: 22px; font-weight: 700; min-height: 52px; border: 2px solid var(--verde); }
+.carga-inv-paso legend .boton-enlace { min-height: 0; padding: 0; font-size: 13px; }
+.form-carga-inventario .carga-inv-lotes.reparto > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(6.5rem, auto); align-items: center; gap: 12px;
+  padding: 11px 14px; border-top: 1px solid var(--borde); border-left: 4px solid transparent; color: var(--gris);
+}
+.form-carga-inventario .carga-inv-lotes.reparto > div:first-child { border-top: 0; }
+.form-carga-inventario .carga-inv-lotes.reparto > div.elegido { background: #eef8f2; border-left-color: var(--verde); }
+.carga-inv-lotes.reparto > div:not(.elegido) .carga-inv-lote-dato strong { color: var(--gris); font-weight: 600; }
+.carga-inv-lotes.reparto .elegido .carga-inv-saldo { color: var(--verde-oscuro); font-size: 17px; }
+.carga-inv-saldo small { display: block; font-size: 12px; font-weight: 400; color: var(--gris); }
 @media (max-width: 640px) {
   .form-carga-inventario .carga-inv-lotes label { grid-template-columns: 22px minmax(0, 1fr) auto; }
   .carga-inv-lotes .carga-inv-estado { grid-column: 2; justify-self: start; }
   .carga-inv-saldo { grid-column: 3; grid-row: 1; }
+  .form-carga-inventario .carga-inv-lotes.reparto > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .carga-inv-lotes.reparto .carga-inv-estado { grid-column: 1; grid-row: 2; }
+  .carga-inv-lotes.reparto .carga-inv-saldo { grid-column: 2; grid-row: 1 / span 2; }
 }
 .cobertura-programa { border: 1px solid var(--borde); border-radius: 10px; background: var(--blanco); padding: 12px 16px; margin: 0 0 14px; }
 .cobertura-programa h2 { font-size: 15px; margin: 0 0 8px; color: var(--cafe); }
