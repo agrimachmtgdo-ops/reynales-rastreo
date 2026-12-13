@@ -23,8 +23,12 @@ function errorBase(error: { code?: string; message: string }): Resultado {
   if (error.code === 'PGRST202' || error.code === '42883') {
     return { ok: false, mensaje: 'Falta aplicar en Supabase la migración de turnos (20270312000100_turnos_planta.sql).' };
   }
-  if (error.code === '42501' || error.code === 'PGRST301' || error.code === 'PGRST303' || /jwt/i.test(error.message)) {
-    return { ok: false, mensaje: 'La sesión de la tableta venció o no tiene permiso: inicie sesión de nuevo.', sinSesion: true };
+  // Turnos · E0: un 42501 con texto propio de la base («Usted registró este turno…», «Solo producción…») es una
+  // regla del negocio y se muestra tal cual. Solo el rechazo genérico de Postgres («permission denied…», sesión
+  // vencida que llega como anónimo) o un JWT vencido se tratan como sesión.
+  const sinPermisoGenerico = error.code === '42501' && /^permission denied/i.test(error.message);
+  if (sinPermisoGenerico || error.code === 'PGRST301' || error.code === 'PGRST303' || /jwt/i.test(error.message)) {
+    return { ok: false, mensaje: 'La sesión venció o no tiene permiso: inicie sesión de nuevo.', sinSesion: true };
   }
   return { ok: false, mensaje: error.message.replace(/^.*?ERROR:\s*/, '') };
 }
@@ -151,9 +155,10 @@ export async function registrarMuestra(turnoId: string, datos: { uid: string; pr
 /** PRODUCCIÓN O ADMINISTRADOR: aprueba un turno cerrado. */
 export async function aprobarTurno(turnoId: string, _?: Resultado | null, f?: FormData): Promise<Resultado> {
   // Turnos v3: fuera de la tolerancia, la base exige el motivo (queda quién aprobó y por qué).
+  // Turnos E0: también cuando el administrador aprueba un turno que él mismo registró.
   const motivo = f ? texto(f, 'motivo') : null;
   if (f?.has('motivo') && (!motivo || motivo.length < 5)) {
-    return { ok: false, mensaje: 'Escriba por qué aprueba un turno fuera de la tolerancia.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
+    return { ok: false, mensaje: 'Escriba el motivo de la aprobación: queda con su nombre en el historial.', campo: 'motivo', errorCampo: 'Al menos 5 letras.' };
   }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.rpc('aprobar_turno', { p_turno: turnoId, p_motivo: motivo ? motivo.slice(0, 300) : null });

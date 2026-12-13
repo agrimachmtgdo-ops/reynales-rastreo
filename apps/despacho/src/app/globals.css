@@ -8602,6 +8602,10 @@ a.dia-14 { color: var(--cafe); font-weight: 600; }
 .t3-estado a { text-decoration: underline; }
 .t3-accion { flex-direction: row !important; align-items: center; justify-content: flex-end; gap: 6px; }
 .t3-accion form { margin: 0; }
+/* Turnos E0: el error al aprobar ocupa toda la fila, no la columna angosta de la acción. */
+.t3-fila .t3-accion:has(.mensaje-error) { grid-column: 1 / -1; justify-content: flex-start; }
+.t3-fila .t3-accion:has(.mensaje-error) form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; }
+.t3-fila .t3-accion:has(.mensaje-error) .mensaje-error { flex: 1 1 320px; margin: 0; }
 .t3-revisar { border-color: var(--verde) !important; color: #00632a !important; }
 .t3-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px 16px; font-size: 13px; background: #fbfbfa; border-radius: 0 0 12px 12px; }
 .t3-paginas { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--gris); }
