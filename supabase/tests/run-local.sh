@@ -51,6 +51,7 @@ for f in migrations/*.sql; do
   # Turnos por línea: se aplica al final, junto con sus pruebas (las anteriores crean turnos generales que se pisan).
   [[ "$f" == *20270815000100_turnos_por_linea.sql ]] && continue
   [[ "$f" == *20271206000100_turnos_aprobar_propio.sql ]] && continue
+  [[ "$f" == *20271207000100_cierre_dia_soya.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2269,6 +2270,17 @@ echo "→ ida y vuelta de la reversión de Turnos · E0"
 "${PSQL[@]}" -d "$DB" -f revertir/20271206000100_turnos_aprobar_propio.sql
 "${PSQL[@]}" -d "$DB" -tAc "select position('Aprobación propia' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) = 0 and position('quien registró el turno no lo aprueba' in lower(pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure))) > 0 and has_function_privilege('authenticated', 'public.aprobar_turno(uuid,text)', 'execute') and not has_function_privilege('anon', 'public.aprobar_turno(uuid,text)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de Turnos · E0 no restauró aprobar_turno"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271206000100_turnos_aprobar_propio.sql
+# Turnos · E1: Cierre del día (Soya para leche). Aplicar, probar, revertir (se detiene con cierres vigentes; ida y
+# vuelta) y reaplicar. Después de E0, que también redefine aprobar_turno.
+echo "→ Turnos · E1: cierre del día de la soya"
+"${PSQL[@]}" -d "$DB" -f migrations/20271207000100_cierre_dia_soya.sql
+"${PSQL[@]}" -d "$DB" -f tests/443_cierre_dia_soya.sql
+echo "→ ida y vuelta de la reversión del cierre del día (se detiene con cierres vigentes)"
+if "${PSQL[@]}" -d "$DB" -f revertir/20271207000100_cierre_dia_soya.sql 2>/dev/null; then echo "FALLÓ: la reversión debía detenerse con cierres vigentes"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "select set_config('request.jwt.claims', json_build_object('sub', (select id from auth.users where email = 'adm443@reynales.test'), 'role', 'authenticated')::text, false)" -c "set role authenticated" -c "select public.anular_cierre_dia(id, 'Prueba de reversión') from public.cierres_dia_planta where estado <> 'anulado'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20271207000100_cierre_dia_soya.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cierres_dia_planta') is null and to_regprocedure('public.linea_cierre_dia(uuid,date)') is null and to_regprocedure('public.registrar_cierre_dia(uuid,date,uuid,jsonb,uuid,text,text,uuid)') is null and not exists (select 1 from information_schema.columns where (table_name = 'lineas_planta' and column_name in ('registro_consumo', 'cierre_dia_desde')) or (table_name = 'eventos_turno' and column_name = 'cierre_dia_id')) and position('Aprobación propia' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) > 0 and position('Cierre del día' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión del cierre del día no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271207000100_cierre_dia_soya.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
