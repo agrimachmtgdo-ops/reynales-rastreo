@@ -8,7 +8,7 @@ import { Req } from '@/componentes/Obligatorio';
 import BotonImprimir from '@/componentes/BotonImprimir';
 import AutoImprimir from './AutoImprimir';
 import {
-  CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, diferenciaTurno, limitesTurno, mermaPct, hisExtPct, pctSigno,
+  CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, diferenciaTurno, limitesTurno, toleranciaTurno, turnoEstimado, mermaPct, hisExtPct, pctSigno,
   SELECT_EVENTO, SELECT_TURNO, ESTADO_TURNO, enCorreccion, horarioTurno, fechaLarga, finTexto, haceTexto, horaBolivia, horaConDia, kgTexto, kwh, limiteRegistros,
   presentacionTexto, resumenEventos, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
@@ -36,7 +36,7 @@ const ACCION_HISTORIAL: Record<string, string> = {
 
 /**
  * Ficha de un turno (diseño Subframe «Turnos v4 - ficha del turno (resumen primero)», aprobado 13-dic-2026):
- * 5 cifras con una sola tolerancia (Configuración), un solo aviso a la vez y 4 pestañas (Resumen, Lo registrado,
+ * 5 cifras con una sola tolerancia (la de la línea, Turnos · E2), un solo aviso a la vez y 4 pestañas (Resumen, Lo registrado,
  * Balance y OEE, Firmas e historial). Al imprimir salen todas. «Aprobar» es una barra fija abajo.
  */
 export default async function PaginaFichaTurno({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ imprimir?: string; corregir?: string; pestana?: string }> }) {
@@ -79,7 +79,8 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
     : correccion ? { texto: `En corrección hasta ${horaBolivia(t.correccion_hasta)}`, clase: 'oro' } : ESTADO_TURNO[t.estado];
   const eventos = (ev ?? []) as unknown as EventoTurno[];
   const r = resumenEventos(eventos);
-  const dif = diferenciaTurno(r, limites.toleranciaPct);
+  const tolPct = toleranciaTurno(t, limites);
+  const dif = diferenciaTurno(r, tolPct, turnoEstimado(t));
   const merma = mermaPct(r);
   const hisExt = hisExtPct(r);
   const mermaAlta = merma != null && merma > limites.mermaAlertaPct;
@@ -117,7 +118,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
   const pestana = ['registrado', 'balance', 'firmas'].includes(sp.pestana ?? '') ? sp.pestana as string : 'resumen';
   const urlPestana = (p: string) => `/produccion/turnos/${t.id}${p === 'resumen' ? '' : `?pestana=${p}`}`;
   const oculta = (p: string) => (pestana === p ? 't4-pestana' : 't4-pestana t4-pestana-oculta');
-  const tol = limites.toleranciaPct.toLocaleString('es-BO');
+  const tol = tolPct.toLocaleString('es-BO');
   const puedeAprobar = t.estado === 'cerrado' && !correccion && !porDia && permisos.apruebaTurnos && (!propio || permisos.reabreTurnos);
 
   // Un solo aviso a la vez (diseño «Turnos v4 - ficha»), el más urgente primero.
@@ -252,7 +253,7 @@ export default async function PaginaFichaTurno({ params, searchParams }: { param
       </div>
 
       <div className={oculta('balance')}>
-        {balance ? <TarjetaBalance b={balance} referencia="El balance oficial es el del día." enCurso={t.estado === 'abierto'} eventos={r.eventos} sinTolerancia={`La tolerancia del turno es la de Configuración: ±${tol} % (cifra «Diferencia» arriba).`} />
+        {balance ? <TarjetaBalance b={balance} referencia="El balance oficial es el del día." enCurso={t.estado === 'abierto'} eventos={r.eventos} sinTolerancia={`La tolerancia del turno es la de la línea: ±${tol} % (cifra «Diferencia» arriba).`} />
           : <p className="ayuda">El balance por punto de control lo ven administración, producción y gerencia.</p>}
         {rendimiento?.con_rango && t.estado !== 'abierto' && (
           <p className={`ayuda${rendRevisar ? ' rojo' : ''}`}>Rendimiento del turno (envasado ÷ consumo): {rendimiento.rendimiento_pct == null ? 'sin datos' : `${Number(rendimiento.rendimiento_pct).toLocaleString('es-BO')} %`} · rango de la línea {rendimiento.min_pct ?? 0} a {rendimiento.max_pct ?? 100} %.</p>

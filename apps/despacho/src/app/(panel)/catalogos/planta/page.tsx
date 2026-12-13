@@ -372,9 +372,11 @@ export default async function PaginaPlanta({ searchParams }: { searchParams: Pro
                       </FormularioCatalogo>
                     </details>
                   )}
-                  <p className="ayuda bl-linea-param">Capacidad de envasado: {l.capacidad_kg_h != null
-                    ? `${Number(l.capacidad_kg_h).toLocaleString('es-BO')} kg/h (desempeño del OEE)` : 'sin anotar (el turno muestra disponibilidad y calidad, pero no desempeño ni OEE)'}</p>
-                  {permisos.apruebaTurnos && (
+                  <p className="ayuda bl-linea-param">{l.registro_produccion === 'estimado' ? 'Capacidad de la línea' : 'Capacidad de envasado'}: {l.capacidad_kg_h != null
+                    ? `${Number(l.capacidad_kg_h).toLocaleString('es-BO')} kg/h (desempeño del OEE)` : 'sin anotar (el turno muestra disponibilidad y calidad, pero no desempeño ni OEE)'}
+                    {/* Turnos · E2 (M3): en una línea estimada es la suma de sus extrusoras activas y se actualiza sola. */}
+                    {l.registro_produccion === 'estimado' && ' · suma de las extrusoras activas (se cambia en los equipos de la línea)'}</p>
+                  {permisos.apruebaTurnos && l.registro_produccion !== 'estimado' && (
                     <details className="agregar">
                       <summary>Capacidad de {l.nombre}</summary>
                       <FormularioCatalogo accion={guardarCapacidadLinea.bind(null, l.id)} boton="Guardar capacidad">

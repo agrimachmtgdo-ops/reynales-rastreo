@@ -2,7 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import type { LineaCierre } from './cierreDia';
 import { hoyBolivia } from '@/lib/reportes';
 import {
-  CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, SELECT_TURNO, diferenciaTurno, esEstadoLista, estadoLista, limitesTurno, mermaPct, hisExtPct, presentacionesTurno, resumenEventos,
+  CLAVES_LIMITES_TURNO, CLAVE_PLAZO_REGISTRO, plazoTurnoH, SELECT_TURNO, diferenciaTurno, toleranciaTurno, turnoEstimado, esEstadoLista, estadoLista, limitesTurno, mermaPct, hisExtPct, presentacionesTurno, resumenEventos,
   type EstadoLista, type LimitesTurno, type Presentacion, type ResumenTurno, type TurnoPlanta,
 } from '@/lib/turnos';
 
@@ -71,6 +71,8 @@ export interface FilaTurno {
   presentaciones: string[]; lotes: string[]; productos: string[]; productoIds: string[];
   /** Diferencia del turno; null mientras está abierto («Al cerrar»). */
   diferenciaPct: number | null; sinDatos: boolean; fuera: boolean;
+  /** Turnos · E2 (M4): tolerancia de la línea del turno. */
+  tolPct: number;
   mermaPct: number | null; mermaAlta: boolean; paradaAlta: boolean;
   /** M3: HIS-EXT en % de lo que entró. */
   hisExtPct: number | null;
@@ -142,7 +144,8 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
     const r = resumenEventos(ev as never);
     const estado = estadoLista(t, ahora);
     const abierto = estado === 'abierto' || estado === 'vencido';
-    const d = diferenciaTurno(r, limites.toleranciaPct);
+    const tolPct = toleranciaTurno(t, limites);
+    const d = diferenciaTurno(r, tolPct, turnoEstimado(t));
     const envasados = ev.filter((e) => e.tipo === 'envasado');
     const p = presentacionesTurno(envasados);
     const mp = mermaPct(r);
@@ -151,7 +154,7 @@ export async function cargarTurnos(f: FiltrosTurnos): Promise<ListaTurnos> {
       t, estado, r, presentaciones: p.lineas, lotes: p.lotes, productos: p.productos,
       productoIds: [...new Set(envasados.filter((e) => !e.anulado_en && e.producto_id).map((e) => e.producto_id!))],
       diferenciaPct: abierto ? null : d.diferenciaPct, sinDatos: !abierto && d.diferenciaPct == null, fuera: !abierto && d.fuera,
-      mermaPct: mp, hisExtPct: hp, mermaAlta: mp != null && mp > limites.mermaAlertaPct, paradaAlta: r.paradaMin >= limites.paradaAmbarMin,
+      tolPct, mermaPct: mp, hisExtPct: hp, mermaAlta: mp != null && mp > limites.mermaAlertaPct, paradaAlta: r.paradaMin >= limites.paradaAmbarMin,
     };
   });
 

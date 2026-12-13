@@ -39,7 +39,7 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
   const obs = textoObservacion(b);
   const filas = filasBalance(b);
   const kgDif = b.diferencia_kg == null ? '—' : n0(Number(b.diferencia_kg));
-  const juzga = !enCurso && b.semaforo !== 'incompleto' && b.semaforo !== 'sin_datos' && b.semaforo !== 'error_datos';
+  const juzga = !enCurso && b.semaforo !== 'incompleto' && b.semaforo !== 'sin_datos' && b.semaforo !== 'error_datos' && b.semaforo !== 'estimado';
   // T1a: el balance de un turno es informativo (el aceite y la harina en proceso pasan de un turno a otro).
   const informativo = (b.periodo ?? 'turno') === 'turno';
   const aviso = b.avisos.find((a) => a.tipo === 'error_datos' || a.tipo === 'sin_consumo');
@@ -47,7 +47,7 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
   return (
     <div className="bl-balance">
       <div className={`bl-resumen bl-${sem.clase}`}>
-        <span className="bl-icono" aria-hidden="true">{enCurso ? '…' : b.semaforo === 'verde' ? '✓' : b.semaforo === 'incompleto' ? '?' : b.semaforo === 'sin_datos' ? '–' : '!'}</span>
+        <span className="bl-icono" aria-hidden="true">{enCurso ? '…' : b.semaforo === 'verde' ? '✓' : b.semaforo === 'incompleto' ? '?' : b.semaforo === 'sin_datos' || b.semaforo === 'estimado' ? '–' : '!'}</span>
         <div className="bl-resumen-texto">
           {enCurso ? (<>
             <p className="bl-titulo"><strong>En curso: el balance se juzga al cerrar</strong>{obs && <span className="bl-obs">{obs}</span>}</p>
@@ -56,6 +56,10 @@ export default function TarjetaBalance({ b, referencia, enCurso = false, eventos
           </>) : b.semaforo === 'error_datos' ? (<>
             <p className="bl-titulo"><strong>Error de datos: {textoDiferencia(b)}</strong>{obs && <span className="bl-obs">{obs}</span>}</p>
             <p>{aviso?.texto ?? 'Salió más de lo que entró.'} Corríjalo antes de aprobar: anule el registro duplicado o registre el consumo que falta.</p>
+          </>) : b.semaforo === 'estimado' ? (<>
+            {/* Turnos · E2 (A4): harina estimada por receta: no se juzga por turno ni por día. */}
+            <p className="bl-titulo"><strong>Estimado: entró {n0(entradas)} kg por receta · llenó el silo {n0(Number(b.llenado_kg ?? 0))} kg</strong>{obs && <span className="bl-obs">{obs}</span>}</p>
+            <p>Consumo y llenado salen de las horas de extrusora y de la receta, así que no se juzga la diferencia del turno. La diferencia real se revisa en el corte quincenal, con los silos medidos.</p>
           </>) : b.semaforo === 'incompleto' ? (<>
             <p className="bl-titulo"><strong>Incompleto: falta la humedad de {falta ?? 'entrada o de salida'}</strong>{obs && <span className="bl-obs">{obs}</span>}</p>
             <p>Sin la humedad {falta === 'salida' ? 'del producto que sale' : 'de la soya que entra'} no se puede descontar el agua que se evapora en la extrusora, así que no se juzga la diferencia.

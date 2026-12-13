@@ -122,7 +122,7 @@ export default async function PaginaParteDiario({ searchParams }: { searchParams
                 <div className="pd-linea-cabeza">
                   <h2>{b.linea}</h2>
                   <span className={`rp-pildora ${sem.clase === 'amarillo' ? 'oro' : sem.clase}`}>
-                    {b.semaforo === 'sin_datos' ? 'Balance sin datos' : b.semaforo === 'error_datos' ? 'Error de datos' : b.semaforo === 'incompleto' ? 'Balance incompleto' : `Balance ${pct(diferenciaReferencia(b))}`}
+                    {b.semaforo === 'sin_datos' ? 'Balance sin datos' : b.semaforo === 'error_datos' ? 'Error de datos' : b.semaforo === 'incompleto' ? 'Balance incompleto' : b.semaforo === 'estimado' ? 'Balance estimado (corte quincenal)' : `Balance ${pct(diferenciaReferencia(b))}`}
                   </span>
                 </div>
                 <div className="pd-cifras">

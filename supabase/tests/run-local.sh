@@ -70,6 +70,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271216000100_harina_corte_quincenal_e4.sql ]] && continue
   # Turnos · E1 de la prueba de punta a punta (existencias de harina y silos): después de E4, con su prueba.
   [[ "$f" == *20271221000100_turnos_e1_existencias.sql ]] && continue
+  [[ "$f" == *20271222000100_turnos_e2_balance_harina.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2390,6 +2391,15 @@ echo "→ ida y vuelta de la reversión de E1 de Turnos"
 "${PSQL[@]}" -d "$DB" -f revertir/20271221000100_turnos_e1_existencias.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.asentar_estimado_turno(uuid,boolean)') is null and to_regprocedure('public.asentar_estimado_turno(uuid)') is not null and position('asentar_estimado_turno' in pg_get_functiondef('public.envasar_turno(uuid,jsonb)'::regprocedure)) = 0 and position('Resuelto por el corte quincenal' in pg_get_functiondef('public.aprobar_corte_quincena(uuid,boolean,text)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de E1 de Turnos no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271221000100_turnos_e1_existencias.sql
+# Turnos · E2 (prueba de punta a punta 13-dic): balance de harina con el llenado, una sola tolerancia (la de la línea) y
+# capacidad de la línea estimada = suma de extrusoras. Después de E1. Aplicar, probar (462), revertir y reaplicar.
+echo "→ Turnos · E2: balance de harina"
+"${PSQL[@]}" -d "$DB" -f migrations/20271222000100_turnos_e2_balance_harina.sql
+"${PSQL[@]}" -d "$DB" -f tests/462_turnos_e2_balance_harina.sql
+echo "→ ida y vuelta de la reversión de E2 de Turnos"
+"${PSQL[@]}" -d "$DB" -f revertir/20271222000100_turnos_e2_balance_harina.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.capacidad_extrusoras(uuid)') is null and position('llenado' in pg_get_functiondef('public.diferencia_turno(uuid)'::regprocedure)) = 0 and position('v_llenado' in pg_get_functiondef('public.calcular_balance_planta(uuid,uuid[],text)'::regprocedure)) = 0 and not exists (select 1 from pg_trigger where tgname in ('lineas_planta_capacidad_estimada', 'equipos_planta_capacidad_linea'))" | grep -qx t || { echo "FALLÓ: la reversión de E2 de Turnos no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271222000100_turnos_e2_balance_harina.sql
 # Etapa 2B · Costo de cierre mensual y piso con respaldo. Aplicar, probar (463, en transacción revertida), revertir y reaplicar.
 echo "→ Etapa 2B: costo de cierre"
 "${PSQL[@]}" -d "$DB" -f migrations/20271223000100_costo_cierre.sql
