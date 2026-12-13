@@ -303,7 +303,8 @@ function CierreRegistrado({ cierre: c, lineaId, propio, permisos }: { cierre: Ci
           <summary><span className="si-cerrado">Aprobar el día</span><span className="si-abierto"><strong>{propio ? 'Aprobar un día que usted registró' : '¿Aprobar el día?'}</strong>
             <span>{propio ? 'Como administrador puede aprobarlo: escriba el motivo, quedará en el historial de cada turno.' : 'Se aprueban juntos el cierre y sus turnos. Después, solo el administrador puede anularlo, con motivo.'}</span></span></summary>
           <FormularioAccion accion={aprobarCierreDia.bind(null, c.id, lineaId, c.fecha)} boton={propio ? 'Aprobar con motivo' : 'Sí, aprobar el día'} cancelar>
-            {propio ? <label>Motivo<textarea name="motivo" required minLength={5} rows={2} maxLength={300} placeholder="Ej. Jefe de día ausente: registré el cierre con sus datos" /></label> : null}
+            {propio ? <label>Motivo<textarea name="motivo" required minLength={5} rows={2} maxLength={300} placeholder="Ej. Jefe de día ausente: registré el cierre con sus datos" /></label>
+              : <label>Motivo <small>(solo si la merma no explicada o el rendimiento están fuera de lo esperado)</small><textarea name="motivo_extra" rows={2} maxLength={300} placeholder="Ej. La soya del día vino más húmeda" /></label>}
           </FormularioAccion>
         </details>
       )}

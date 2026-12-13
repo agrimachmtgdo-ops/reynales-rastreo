@@ -86,6 +86,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280201000100_erp_e1_base.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
+  [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
   # E2 · Facultades de los contactos: se aplica al final, junto con sus pruebas.
   [[ "$f" == *20270816000100_contactos_facultades.sql ]] && continue
   [[ "$f" == *20270817000100_contrato_datos_completos.sql ]] && continue
@@ -2497,6 +2498,12 @@ echo "→ Producción · Fase 1: medir en lugar de deducir"
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.controles_produccion') is null and to_regprocedure('public.registrar_cierre_dia(uuid,date,uuid,jsonb,uuid,text,text,uuid)') is not null and to_regprocedure('public.registrar_cierre_dia(uuid,date,uuid,jsonb,uuid,text,text,uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name in ('cierres_dia_planta', 'turnos_planta', 'motivos_planta') and column_name in ('consumo_medido_kg', 'factor_capacidad', 'etapa_id') and table_name <> 'eventos_turno') and position('kg_t_con_aditivos' in pg_get_functiondef('public.calcular_balance_planta(uuid,uuid[],text)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.registrar_cierre_dia(uuid,date,uuid,jsonb,uuid,text,text,uuid)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de la fase 1 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280210000100_produccion_f1_medicion.sql
 "${PSQL[@]}" -d "$DB" -f tests/483_produccion_f1_medicion.sql
+echo "→ Producción · Fase 2: controles de turno, parte diario y cierre del día"
+"${PSQL[@]}" -d "$DB" -f migrations/20280211000100_produccion_f2_controles.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280211000100_produccion_f2_controles.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.alertas_turno(uuid)') is null and to_regprocedure('public.fin_ultimo_turno(uuid,date)') is null and to_regprocedure('public.control_valor(text,numeric)') is null and not exists (select 1 from information_schema.columns where (table_name = 'eventos_turno' and column_name = 'ocurrido_en') or (table_name = 'controles_produccion' and column_name in ('valor', 'unidad'))) and position('alertas_turno' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) = 0 and position('mp_cuarentena' in pg_get_functiondef('public.registrar_recepcion(jsonb)'::regprocedure)) = 0 and (select count(*) from public.controles_produccion) = 1" | grep -qx t || { echo "FALLÓ: la reversión de la fase 2 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280211000100_produccion_f2_controles.sql
+"${PSQL[@]}" -d "$DB" -f tests/484_produccion_f2_controles.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"

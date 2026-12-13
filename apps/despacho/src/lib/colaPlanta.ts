@@ -77,7 +77,9 @@ export function eventoParaEnviar(item: ItemCola): EventoEnCola {
   const marca = `Anotado sin señal a las ${horaLaPaz(item.creado)}`;
   if (item.evento.tipo === 'nota' || item.evento.tipo === 'cierre') return item.evento;
   const nota = item.evento.nota ? `${item.evento.nota} · ${marca}` : marca;
-  return { ...item.evento, nota: nota.slice(0, 500) };
+  // Producción · Fase 2: la hora real del evento es la hora en que se anotó (la base guarda aparte la de llegada).
+  const horaReal = item.evento.hora_real ?? (esEspecial(item.evento.tipo) || item.evento.tipo === 'parada' ? undefined : horaLaPaz(item.creado).replace(/^24/, '00'));
+  return { ...item.evento, nota: nota.slice(0, 500), ...(horaReal ? { hora_real: horaReal } : {}) };
 }
 
 /** ¿Falló por falta de señal (y no porque la base lo rechazó)? */
