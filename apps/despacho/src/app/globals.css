@@ -5247,6 +5247,10 @@ h1 .chip-prioridad { font-size: 13px; }
   .tabla-doc tr, .condiciones-doc > div, .clausulas-contrato > div { break-inside: avoid; }
   /* Proforma y contrato: una sola hoja tamaño carta (las fichas técnicas anexas van en hojas aparte). */
   .pagina-documento.carta { page: carta; }
+  /* Toda la página en la hoja «carta»: si algo queda fuera de la hoja (los botones Pendientes/WhatsApp de la cabecera o la insignia de Netlify), el cambio de
+     página con nombre forzaba una primera hoja en blanco al guardar en PDF. */
+  html:has(.pagina-documento.carta), body:has(.pagina-documento.carta) { page: carta; }
+  #nl-badge-frame, .avisos-cabecera { display: none !important; }
   .hoja-proforma, .hoja-contrato { font-size: 10.5px; line-height: 1.35; gap: 8px; }
   .hoja-proforma { font-size: 11px; gap: 10px; }
   .hoja-proforma .cabeza-documento, .hoja-contrato .cabeza-documento { padding-bottom: 6px; }
