@@ -37,6 +37,8 @@ for f in migrations/*.sql; do
   [[ "$f" == *20271013000100_mercado_contexto_conversacion.sql ]] && continue
   # Correcciones del panel Mercado: van después de la 20271013000100, con su prueba.
   [[ "$f" == *20271207000100_mercado_correcciones.sql ]] && continue
+  # Etapa 2 · Datos para el costo: redefine aprobar_turno; va al final, después de E0 y E1.
+  [[ "$f" == *20271210000100_datos_costo.sql ]] && continue
   # El envío completo (C3b) se aplica más abajo, junto con sus pruebas.
   [[ "$f" == *20261215000100_envio_completo.sql ]] && continue
   # Ubicaciones de cualquier país: cambia seguimiento_publico; se aplica al final, después de la reversión de Chile.
@@ -2303,6 +2305,15 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20271209000100_silos_altura_cierre_lote.sql
 "${PSQL[@]}" -d "$DB" -f revertir/20271209000100_silos_altura_cierre_lote.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cierres_lote_silo') is null and to_regclass('public.silos_tabla_altura') is null and to_regprocedure('public.kg_por_altura(uuid,numeric)') is null and to_regprocedure('public.registrar_cierre_lote_silo(uuid,text)') is null and not exists (select 1 from information_schema.columns where (table_name = 'conteos_silo' and column_name in ('altura_m', 'solo_anotar')) or (table_name = 'movimientos_lote' and column_name = 'cierre_lote_id')) and position('altura' in pg_get_functiondef('public.registrar_conteo_silo(uuid,jsonb)'::regprocedure)) = 0 and position('cierre' in pg_get_functiondef('public.conteo_silos(date)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.conteo_silos(date)', 'execute') and not has_function_privilege('anon', 'public.registrar_conteo_silo(uuid,jsonb)', 'execute') and (select sum(saldo_kg) from public.lotes_producidos l join public.silos s on s.id = l.silo_id where s.codigo = 'T445-A') = 90000" | grep -qx t || { echo "FALLÓ: la reversión de E2 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20271209000100_silos_altura_cierre_lote.sql
+# Etapa 2 · Datos para el costo: control de rendimiento al aprobar y resumen por turno y lote. Va después de E0 y
+# E1, que también redefinen aprobar_turno. Aplicar, probar, revertir (ida y vuelta) y reaplicar.
+echo "→ Etapa 2: datos para el costo (rendimiento al aprobar, turno_datos_costo, lote_datos_costo)"
+"${PSQL[@]}" -d "$DB" -f migrations/20271210000100_datos_costo.sql
+"${PSQL[@]}" -d "$DB" -f tests/446_datos_costo.sql
+echo "→ ida y vuelta de la reversión de los datos para el costo"
+"${PSQL[@]}" -d "$DB" -f revertir/20271210000100_datos_costo.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.turno_datos_costo(uuid)') is null and to_regprocedure('public.lote_datos_costo(uuid)') is null and to_regprocedure('public.datos_costo_turnos(uuid[])') is null and to_regprocedure('public.rendimiento_turno(uuid)') is null and not exists (select 1 from information_schema.columns where table_name = 'lineas_planta' and column_name in ('rendimiento_min_pct', 'rendimiento_max_pct')) and position('rendimiento' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) = 0 and position('Cierre del día' in pg_get_functiondef('public.aprobar_turno(uuid,text)'::regprocedure)) > 0 and position('rendimiento' in pg_get_functiondef('public.aprobar_parte_diario(date,text[],jsonb)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.aprobar_turno(uuid,text)', 'execute') and not has_function_privilege('anon', 'public.aprobar_parte_diario(date,text[],jsonb)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de los datos para el costo no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20271210000100_datos_costo.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
