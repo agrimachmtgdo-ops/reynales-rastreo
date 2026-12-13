@@ -367,7 +367,7 @@ select public.cambiar_modulo('whatsapp', true);    -- false para apagarlo
 Un módulo apagado no tiene tareas programadas ni aparece en el menú. Los módulos son: `despacho`, `planta`,
 `acopio`, `comercial`, `whatsapp`, `inteligencia_mercado` y `alarmas`.
 
-**Acopio de maní (Fase 1).** Viene apagado en toda base desde la migración `20271006000100_acopio_productores_boleta.sql`
+**Acopio de maní (Fase 1).** Viene apagado en toda base desde la migración `20271201000100_acopio_productores_boleta.sql`
 (en Yacuiba no cambia nada). En una planta que acopia maní (Monteagudo), el administrador lo prende con
 `select public.cambiar_modulo('acopio', true);` y después, en el panel, **Planta → Acopio de maní → Configuración**
 elige el tipo de proveedor de los productores (por ejemplo «Productor de maní», creado en Catálogos → Planta →

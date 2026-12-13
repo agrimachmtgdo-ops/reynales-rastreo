@@ -58,7 +58,7 @@ end
 $empresa$;
 
 -- 2 · Módulos de una planta.
--- Fase 1 · A: el acopio viene apagado en toda base (20271006000100); en la Planta Monteagudo se prende a mano con
+-- Fase 1 · A: el acopio viene apagado en toda base (20271201000100); en la Planta Monteagudo se prende a mano con
 -- select public.cambiar_modulo('acopio', true);
 select pg_temp.verificar((select string_agg(modulo, ',' order by modulo) from public.configuracion_modulos where not activo)
   = 'acopio,inteligencia_mercado,whatsapp', 'inteligencia de mercado, WhatsApp y acopio apagados');

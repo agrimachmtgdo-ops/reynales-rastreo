@@ -5,6 +5,8 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { MENSAJE_TELEFONO, normalizarTelefono } from '@/lib/tipos';
 import type { DatosDocumento } from '@/lib/documentos';
 import { leerKg, leerToneladas } from '@/lib/pesos';
+import { repartir, type LoteReparto } from '@/lib/repartoLotes';
+import { hoyBolivia } from '@/lib/reportes';
 import { revisarNumeros } from '@/lib/numeros';
 import { mensajeError, SIN_PERMISO_CAMBIO } from '@/lib/errores';
 import { mensajeEnvioCompleto } from '@/lib/controlDespacho';
@@ -443,6 +445,49 @@ export async function cargarLoteInventario(asignacionId: string, misionId: strin
   revalidatePath('/almacen', 'layout');
   revalidatePath('/lotes', 'layout');
   return { ok: true, mensaje: 'Lote cargado. El saldo del inventario ya bajó.' };
+}
+
+/**
+ * Carga del inventario con reparto automático: se escribe cuánto sube del producto y se descuenta
+ * de los lotes liberados en orden FEFO (primero el que vence antes). Con «modo=manual» carga un solo lote.
+ */
+export async function cargarInventario(asignacionId: string, misionId: string, previo: Resultado | null, f: FormData): Promise<Resultado> {
+  if (texto(f, 'modo') !== 'auto') return cargarLoteInventario(asignacionId, misionId, previo, f);
+  const producto = texto(f, 'producto_inventario');
+  if (!producto) return { ok: false, mensaje: 'Elija el producto.' };
+  const cantidad = leerKg(texto(f, 'cantidad') ?? '');
+  if (cantidad === null || Number.isNaN(cantidad) || cantidad <= 0) {
+    return { ok: false, mensaje: 'Escriba cuánto sube al camión.', campo: 'cantidad', errorCampo: 'Un número mayor que cero.' };
+  }
+  const supabase = await crearClienteServidor();
+  const { data, error: errLotes } = await supabase.from('lotes_producidos')
+    .select('id, codigo, vence, fecha_produccion, presentacion, estado, saldo_unidades, saldo_kg')
+    .eq('producto_id', producto).eq('clase', 'terminado').gt('saldo_kg', 0).limit(500);
+  if (errLotes) return { ok: false, mensaje: mensajeError(errLotes) };
+  const reparto = repartir((data ?? []) as LoteReparto[], cantidad, hoyBolivia());
+  if (reparto.lineas.length === 0) {
+    return { ok: false, mensaje: 'No hay lotes liberados y sin vencer de este producto. Elija el lote a mano.' };
+  }
+  if (reparto.falta > 0) {
+    const msg = `Solo hay ${reparto.disponible.toLocaleString('es-BO')} ${reparto.presentacion === 'granel' ? 'kg' : 'sacos'} liberados de este producto. Baje la cantidad o elija el lote a mano.`;
+    return { ok: false, mensaje: msg, campo: 'cantidad', errorCampo: msg };
+  }
+  const hechos: string[] = [];
+  for (const l of reparto.lineas) {
+    const { error } = await supabase.rpc('cargar_lote_producido', { p_asignacion: asignacionId, p_lote: l.id, p_cantidad: l.cantidad });
+    if (error) {
+      revalidatePath(`/misiones/${misionId}`);
+      revalidatePath('/almacen', 'layout');
+      revalidatePath('/lotes', 'layout');
+      const previos = hechos.length ? ` Ya se cargaron: ${hechos.join(', ')}.` : '';
+      return { ok: false, mensaje: `No se pudo cargar el lote ${l.codigo}: ${error.message}.${previos}` };
+    }
+    hechos.push(`${l.codigo} (${l.cantidad.toLocaleString('es-BO')})`);
+  }
+  revalidatePath(`/misiones/${misionId}`);
+  revalidatePath('/almacen', 'layout');
+  revalidatePath('/lotes', 'layout');
+  return { ok: true, mensaje: `Cargado de ${hechos.length === 1 ? 'el lote' : `${hechos.length} lotes`}: ${hechos.join(', ')}. El saldo del inventario ya bajó.` };
 }
 
 /** Quita un lote cargado por error (queda en el historial del camión). */
