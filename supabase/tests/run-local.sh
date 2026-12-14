@@ -98,6 +98,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280206000100_erp_e4b_credito_gestion.sql ]] && continue
   # ERP · E5a (cuentas por pagar generales): después de E4b, con su prueba y la ida y vuelta de su reversión.
   [[ "$f" == *20280207000100_erp_e5a_cxp.sql ]] && continue
+  [[ "$f" == *20280208000100_erp_e5b_pagos_cxp.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2593,6 +2594,18 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20280207000100_erp_e5a_cxp.sql 2>/dev/null;
 "${PSQL[@]}" -d "$DB" -f revertir/20280207000100_erp_e5a_cxp.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cxp_documentos') is null and to_regclass('public.cxp_cuotas') is null and to_regprocedure('public.cxp_antiguedad(date,uuid)') is null and not exists (select 1 from public.configuracion where clave like 'cxp_%')" | grep -qx t || { echo "FALLÓ: la reversión de E5a no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280207000100_erp_e5a_cxp.sql
+# ERP · E5b: propuesta de pagos y pago agrupado (un pago y un hecho del libro por tercero).
+echo "→ ERP · E5b pagos de cuentas por pagar"
+"${PSQL[@]}" -d "$DB" -f migrations/20280208000100_erp_e5b_pagos_cxp.sql
+"${PSQL[@]}" -d "$DB" -f tests/499_erp_e5b_pagos_cxp.sql
+"${PSQL[@]}" -d "$DB" -f tests/498_erp_e5a_cxp.sql
+echo "→ ida y vuelta de la reversión de E5b (se detiene si ya hay pagos)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.tesoreria_bitacora (entidad, entidad_id, accion) values ('cxp_pago', gen_random_uuid(), 'prueba')" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20280208000100_erp_e5b_pagos_cxp.sql 2>/dev/null; then echo "FALLÓ: la reversión de E5b debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.tesoreria_bitacora where entidad = 'cxp_pago'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280208000100_erp_e5b_pagos_cxp.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cxp_pagos') is null and to_regprocedure('public.pagar_cuotas_cxp(jsonb)') is null and position('cxp_aplicaciones' in pg_get_functiondef('public.cxp_pagado_cuota(uuid)'::regprocedure)) = 0 and position('cxp' in pg_get_functiondef('public.tesoreria_origenes(uuid[])'::regprocedure)) = 0 and not exists (select 1 from public.conceptos_financieros where clave_sistema = 'retenciones_sin')" | grep -qx t || { echo "FALLÓ: la reversión de E5b no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280208000100_erp_e5b_pagos_cxp.sql
 # Producción · Fase 1 (revisión crítica): consumo medido en el cierre del día, punto de rechazo, factor fijo por turno,
 # kg/t sin aditivos e interruptores de control (nacen apagados).
 echo "→ Producción · Fase 1: medir en lugar de deducir"

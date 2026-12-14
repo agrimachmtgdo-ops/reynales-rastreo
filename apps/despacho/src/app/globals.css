@@ -10711,6 +10711,7 @@ a.tb-dia:hover { background: #f8faf8; }
 .teso-origen-cobranzas { background: #e6f4ec; color: #00632a; }
 .teso-origen-acopio { background: #fbf3d6; color: #6b5100; }
 .teso-origen-estiba { background: #efe7df; color: #5A371B; }
+.teso-origen-cxp { background: #e8eef7; color: #1f3f6b; }
 .teso-reclasificar { margin-top: 8px; }
 .teso-reclasificar > summary { cursor: pointer; color: var(--gris); font-size: 14px; min-height: 32px; display: flex; align-items: center; }
 .teso-reclasificar .teso-form { margin-top: 8px; }
@@ -10863,3 +10864,19 @@ a.tb-dia:hover { background: #f8faf8; }
   .cxp-registrar { grid-template-columns: 1fr; }
   .cxp-lateral { position: static; }
 }
+/* E5b · Propuesta de pagos */
+.cxp-hasta { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.cxp-hasta input { min-height: 44px; }
+.cxp-propuesta input[type="checkbox"] { width: 24px; height: 24px; }
+.cxp-propuesta td.num input { min-height: 44px; width: 130px; text-align: right; }
+.cxp-elegida td { background: var(--verde-suave); }
+.cxp-cuenta-saldo { margin: 12px 0; display: flex; flex-direction: column; gap: 6px; }
+.cxp-cuenta-saldo div { display: flex; justify-content: space-between; gap: 12px; }
+.cxp-cuenta-saldo dt { color: var(--texto-suave, #5c5c5c); }
+.cxp-cuenta-saldo dd { margin: 0; font-weight: 700; }
+.cxp-negativo dd { color: var(--rojo); }
+.cxp-grupos { list-style: none; margin: 6px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cxp-grupos li { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--borde); }
+.cxp-problemas { margin: 8px 0; padding-left: 20px; }
+.teso-fila-anulada td { color: var(--texto-suave, #5c5c5c); text-decoration: line-through; }
+.teso-fila-anulada td:last-child, .teso-fila-anulada td:first-child { text-decoration: none; }

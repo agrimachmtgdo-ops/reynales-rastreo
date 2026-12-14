@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   antiguedadPorTercero, calcularRetencion, leerCuotasSaldo, leerRetenciones, quienAprueba, repartirCuotas, requiereBancarizar,
-  resumenDeuda, sumaCuotas, tramoDe, venceRetencion,
+  resumenDeuda, sumaCuotas, tramoDe, venceRetencion, propuestaOrdenada, pagosPorTercero, problemasPago, type CuotaSaldo,
 } from '../src/lib/cxp.ts';
 
 test('quién aprueba: por debajo de Bs 1.000 basta registrar; luego 1, 2 y propietario', () => {
@@ -83,4 +83,50 @@ test('antigüedad por tercero: la retención va aparte y lo vencido primero', ()
   assert.equal(a[0]!.tramos.por_vencer, 2000);
   assert.equal(a[0]!.total, 2800);
   assert.ok(a.some((x) => x.destino === 'retencion' && x.total === 40));
+});
+
+// --- E5b · propuesta de pagos --------------------------------------------------
+const cuota = (x: Partial<CuotaSaldo>): CuotaSaldo => ({
+  cuota_id: 'c', documento_id: 'd', documento: 'CXP-2027-0001', tercero_id: 't1', tercero: 'Alfa', destino: 'proveedor', moneda: 'BOB',
+  monto: 1000, saldo: 1000, vence_contractual: '2027-01-10', vence_el: '2027-01-10', reprogramada: false, prioridad: 'normal',
+  en_disputa: false, requiere_bancarizar: false, concepto: 'Servicios', centro: null, ...x,
+});
+
+test('propuesta: sin disputa, filtra por «vence hasta», vencido y prioridad alta primero', () => {
+  const l = propuestaOrdenada([
+    cuota({ cuota_id: 'a', vence_el: '2027-01-20' }),
+    cuota({ cuota_id: 'b', vence_el: '2027-01-05', prioridad: 'baja' }),
+    cuota({ cuota_id: 'c', vence_el: '2027-01-05', prioridad: 'alta' }),
+    cuota({ cuota_id: 'd', vence_el: '2027-01-01', en_disputa: true }),
+  ], null);
+  assert.deepEqual(l.map((c) => c.cuota_id), ['c', 'b', 'a']);
+  assert.deepEqual(propuestaOrdenada([cuota({ cuota_id: 'a', vence_el: '2027-01-20' }), cuota({ cuota_id: 'b', vence_el: '2027-01-05' })], '2027-01-10').map((c) => c.cuota_id), ['b']);
+});
+
+test('pago agrupado: un pago por tercero y la retención aparte', () => {
+  const g = pagosPorTercero([
+    { cuota: cuota({ cuota_id: 'a', documento: 'CXP-1' }), monto: 600 },
+    { cuota: cuota({ cuota_id: 'b', documento: 'CXP-2' }), monto: 500.5 },
+    { cuota: cuota({ cuota_id: 'c', documento: 'CXP-2', destino: 'retencion' }), monto: 80 },
+    { cuota: cuota({ cuota_id: 'e', tercero_id: 't2', tercero: 'Beta', documento: 'CXP-3' }), monto: 100 },
+  ]);
+  assert.equal(g.length, 3);
+  const alfa = g.find((x) => x.tercero === 'Alfa' && x.destino === 'proveedor')!;
+  assert.equal(alfa.monto, 1100.5);
+  assert.deepEqual(alfa.documentos, ['CXP-1', 'CXP-2']);
+  assert.equal(g.find((x) => x.destino === 'retencion')!.monto, 80);
+});
+
+test('problemas del pago: moneda, medio y caja, bancarización y montos', () => {
+  const banco = { moneda: 'BOB' as const, clase: 'banco' as const };
+  const caja = { moneda: 'BOB' as const, clase: 'caja' as const };
+  assert.deepEqual(problemasPago([{ cuota: cuota({}), monto: 1000 }], banco, 'transferencia'), []);
+  assert.ok(problemasPago([], banco, 'transferencia').includes('Elija al menos una cuota.'));
+  assert.ok(problemasPago([{ cuota: cuota({}), monto: 10 }], null, 'transferencia').some((p) => p.includes('cuenta o caja')));
+  assert.ok(problemasPago([{ cuota: cuota({ moneda: 'USD' }), monto: 10 }], banco, 'transferencia').some((p) => p.includes('otra moneda')));
+  assert.ok(problemasPago([{ cuota: cuota({}), monto: 10 }], banco, 'efectivo').some((p) => p.includes('caja')));
+  assert.ok(problemasPago([{ cuota: cuota({}), monto: 10 }], caja, 'cheque').some((p) => p.includes('banco')));
+  assert.ok(problemasPago([{ cuota: cuota({ requiere_bancarizar: true }), monto: 10 }], caja, 'efectivo').some((p) => p.includes('bancarización')));
+  assert.ok(problemasPago([{ cuota: cuota({}), monto: 1000.5 }], banco, 'transferencia').some((p) => p.includes('montos')));
+  assert.ok(problemasPago([{ cuota: cuota({}), monto: 0 }], banco, 'transferencia').some((p) => p.includes('montos')));
 });
