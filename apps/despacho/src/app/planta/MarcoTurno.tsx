@@ -8,11 +8,13 @@ import {
   leerPlazoRegistroH, limiteRegistros, plazoTurnoH, resumenEventos, turnoAdmiteEventos, unidadesTexto, vencimientoTurno, type EventoTurno, type TurnoPlanta,
 } from '@/lib/turnos';
 import FormularioAccion from '@/componentes/FormularioAccion';
+import { horasCortas, type EstimadoTurno } from '@/lib/estimado';
 import { horasTexto, metaTurno, turnosDeLinea, type PlantillaTurno } from '@/lib/turnosLinea';
 import { terminarCorreccion } from './acciones';
 import ListaEventos from './ListaEventos';
 import { jefesParaAnular } from '@/lib/anulacionFirma';
 import { PendientesTurno } from './PendientesTurno';
+import { duracionTexto, horaLaPaz, textoApertura, type DuracionTurno } from '@/lib/turnoPlanta';
 
 export type TurnoConLinea = TurnoPlanta & { linea_producto: { producto_id: string | null; codigo: string; registro_consumo?: RegistroConsumo | null; cierre_dia_desde?: string | null; registro_produccion?: 'pesado' | 'estimado' | null } | null };
 export interface DatosTurno {
@@ -25,6 +27,49 @@ export interface DatosTurno {
   pinDesbloqueado?: { jefe: string; por: string | null; en: string } | null;
   /** Producción fase 3: jefes que firman una anulación (solo con el control encendido). */
   jefesAnula?: { id: string; nombre: string }[] | null;
+  /** Observaciones de Ronald: duración desde la apertura real (duracion_turno). Sin la migración, null. */
+  duracion?: DuracionTurno | null;
+  /** Línea estimada (harina): producción estimada en vivo, horómetro al abrir de cada extrusora y silos de la materia prima. */
+  vivo?: VivoHarina | null;
+}
+export interface VivoHarina {
+  est: EstimadoTurno | null;
+  extrusoras: { id: string; nombre: string; apertura: number | null }[];
+  /** Silos de donde sale la materia prima por receta: primero el de HIS-EXT, luego el de la línea. */
+  siloHis: string | null; siloMp: string | null;
+}
+
+/** Obs. 23: solo las etapas de la línea que guardan producto en proceso (etapas_planta.en_proceso). Sin la columna, todas. */
+export async function etapasEnProceso(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, lineaId: string) {
+  const q = await supabase.from('etapas_planta').select('id, nombre, en_proceso').eq('linea_id', lineaId).eq('activo', true).order('orden');
+  if (!q.error) return ((q.data ?? []) as { id: string; nombre: string; en_proceso: boolean | null }[]).filter((e) => e.en_proceso !== false).map(({ id, nombre }) => ({ id, nombre }));
+  const { data } = await supabase.from('etapas_planta').select('id, nombre').eq('linea_id', lineaId).eq('activo', true).order('orden');
+  return (data ?? []) as { id: string; nombre: string }[];
+}
+
+/** Horómetro al abrir de cada extrusora de la línea: la lectura de cierre del turno anterior. */
+export async function horometrosAlAbrir(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, lineaId: string, turnoId: string) {
+  const { data: equ } = await supabase.from('equipos_planta').select('id, nombre').eq('linea_id', lineaId).eq('activo', true).eq('horometro', true).order('nombre');
+  return Promise.all(((equ ?? []) as { id: string; nombre: string }[]).map(async (e) => {
+    const { data: ult } = await supabase.from('lecturas_horometro_turno').select('cierre')
+      .eq('equipo_id', e.id).neq('turno_id', turnoId).order('registrado_en', { ascending: false }).limit(1).maybeSingle();
+    return { id: e.id, nombre: e.nombre, apertura: ult ? Number((ult as { cierre: number }).cierre) : null };
+  }));
+}
+
+/** Producción estimada y materia prima de una línea estimada, hasta ahora. */
+export async function cargarVivoHarina(supabase: Awaited<ReturnType<typeof crearClienteServidor>>, t: TurnoPlanta): Promise<VivoHarina> {
+  const [{ data: e }, extrusoras, { data: his }, { data: li }] = await Promise.all([
+    supabase.rpc('estimado_turno', { p_turno: t.id }),
+    horometrosAlAbrir(supabase, t.linea_id, t.id),
+    supabase.from('motivos_planta').select('silo:silos(codigo)').eq('destino', 'his_ext').eq('activo', true).not('silo_id', 'is', null).limit(1).maybeSingle(),
+    supabase.from('lineas_planta').select('silo_mp:silos!lineas_planta_silo_materia_prima_id_fkey(codigo)').eq('id', t.linea_id).maybeSingle(),
+  ]);
+  return {
+    est: (e ?? null) as EstimadoTurno | null, extrusoras,
+    siloHis: (his as unknown as { silo: { codigo: string } | null } | null)?.silo?.codigo ?? null,
+    siloMp: (li as unknown as { silo_mp: { codigo: string } | null } | null)?.silo_mp?.codigo ?? null,
+  };
 }
 /** Qué está abierto en «Registrar»: nada (inicio), un tipo de evento, envasado o transferir. */
 export type Activo = 'inicio' | (typeof BOTONES_EVENTO)[number]['id'] | 'envasado' | 'transferir';
@@ -40,11 +85,14 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
   const t = data as unknown as TurnoConLinea;
   t.plazo_h = await leerPlazoRegistroH(supabase);
   // T3b: sin la migración de mantenimiento, no hay aviso.
-  const [{ data: mv }, { data: pd }, jefesAnula] = await Promise.all([
+  const estimada = t.linea_producto?.registro_produccion === 'estimado';
+  const [{ data: mv }, { data: pd }, jefesAnula, { data: du }, vivo] = await Promise.all([
     supabase.rpc('mantenimiento_vencido_linea', { p_linea: t.linea_id }),
     // T3c: sin la migración, no hay aviso.
     supabase.rpc('pin_desbloqueado_turno', { p_turno: t.id }),
     jefesParaAnular(supabase),
+    supabase.rpc('duracion_turno', { p_turno: t.id }),
+    estimada ? cargarVivoHarina(supabase, t) : Promise.resolve(null),
   ]);
   // Turnos por línea: la meta es el plan del día × horas del turno ÷ horas de los turnos activos de su línea.
   const turnosLinea = turnosDeLinea((pla ?? []) as PlantillaTurno[], t.linea_id);
@@ -70,7 +118,8 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
     }
   }
   return { t, eventos: (ev ?? []) as unknown as EventoTurno[], meta, metaKg, metaParte, mantVencido: Array.isArray(mv) ? mv : [],
-    pinDesbloqueado: pd && typeof pd === 'object' && 'jefe' in pd ? pd as DatosTurno['pinDesbloqueado'] : null, jefesAnula };
+    pinDesbloqueado: pd && typeof pd === 'object' && 'jefe' in pd ? pd as DatosTurno['pinDesbloqueado'] : null, jefesAnula,
+    duracion: du && typeof du === 'object' && 'desde' in du ? du as DuracionTurno : null, vivo };
 }
 
 /** Íconos de los tipos de registro (trazo de 24 px, como el menú). */
@@ -104,7 +153,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   extra?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado, jefesAnula = null } = datos;
+  const { t, eventos, meta, metaKg, metaParte, mantVencido = [], pinDesbloqueado, jefesAnula = null, duracion = null, vivo = null } = datos;
   const abierto = t.estado === 'abierto';
   const venc = vencimientoTurno(t);
   const vencido = venc.estado === 'vencido';
@@ -123,13 +172,14 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   const estimada = t.linea_producto?.registro_produccion === 'estimado';
   const delDia = new Set(['soya', 'aditivo', 'merma']);
   const todos = [
-    // Harina: se envasa del silo de producto, con o sin turno abierto (sale el lote más antiguo primero).
-    { id: 'envasado', href: estimada ? `/planta/envasar-silo?linea=${t.linea_id}` : `${base}/envasar` },
+    // Harina (obs. 5 y 17): no se envasa en el turno; se envasa del silo después de cerrar (enlace aparte, abajo).
+    ...(estimada ? [] : [{ id: 'envasado', href: `${base}/envasar` }]),
     ...BOTONES_EVENTO.map((b) => ({ id: b.id as string, href: `${base}/registrar?tipo=${b.id}` })),
   ].filter((x) => !(porDia && delDia.has(x.id)));
   // Botones grandes solo para lo que la línea registra por turno; lo demás, en «Más».
-  // Harina: los aditivos (expeller de maní, poroto, sésamo…) se pesan en cada turno y van a la vista.
-  const visibles = new Set(['envasado', 'parada', 'nota', ...(!porDia && !estimada ? ['soya', 'aditivo', 'merma'] : []), ...(estimada ? ['aditivo'] : [])]);
+  // Harina: humedad (entrada y salida de extrusora), parada, merma, aditivos pesados y nota a la vista.
+  const visibles = new Set(estimada ? ['humedad', 'parada', 'merma', 'aditivo', 'nota']
+    : ['envasado', 'parada', 'nota', ...(!porDia ? ['soya', 'aditivo', 'merma'] : [])]);
   const tipos = todos.filter((x) => visibles.has(x.id)).map((x) => ({ ...x, principal: x.id === 'envasado' }));
   const mas = todos.filter((x) => !visibles.has(x.id));
   // T2c: parada abierta (la línea sigue parada).
@@ -153,6 +203,12 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
   const prefijo = nombres.length > 1 ? nombres.reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i += 1; return a.slice(0, i); }) : '';
   const corto = (n: string) => (prefijo.includes(' ') ? n.slice(prefijo.lastIndexOf(' ') + 1) : n);
   const ultimaParada = [...eventos].reverse().find((e) => e.tipo === 'parada' && !e.anulado_en);
+  // Obs. 22: la apertura real, marcada si quedó fuera del horario de la plantilla (el turno conserva su nombre).
+  const apertura = duracion ? textoApertura(duracion) : { texto: t.abierto_en ? `Abierto a las ${horaLaPaz(t.abierto_en)}` : '', fuera: false };
+  const materiaPrimaDe = vivo?.est ? [
+    Number(vivo.est.his_ext_kg ?? 0) > 0 ? `${kgTexto(Number(vivo.est.his_ext_kg))} de ${vivo.siloHis ?? 'HIS-EXT'}` : null,
+    Number(vivo.est.soya_kg ?? 0) > 0 ? `${kgTexto(Number(vivo.est.soya_kg))} de ${vivo.siloMp ?? 'el silo de la línea'}` : null,
+  ].filter(Boolean).join(' · ') : '';
 
   // Turnos v4 (V3): un solo aviso a la vista (el más urgente) y «N avisos más». Rojo solo para lo que bloquea.
   const avisos: React.ReactNode[] = [];
@@ -203,7 +259,7 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
     </div>);
 
   return (
-    <div className={`tn-turno${conForm ? ' con-form' : ''}`}>
+    <div className={`tn-turno pt${conForm ? ' con-form' : ''}`}>
       {conForm && (
         <div className="tn-movil-form">
           <Link href={base} className="tn-cerrar-x" aria-label="Volver al turno">×</Link>
@@ -215,15 +271,17 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
         <div>
           <p className="rp-migas"><Link href={turnos}>Turnos</Link> › <span>{nombre}</span></p>
           <div className="tn-titulo"><h1>{nombre}</h1><span className={`rp-pildora ${pildora.clase}`}>{pildora.texto}</span></div>
-          <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())}{horarioTurnoTexto(t) ? ` · ${horarioTurnoTexto(t)}` : ''} · Jefe de turno {t.jefe_apertura?.nombre}</p>
+          <p className="rp-bajada">{fechaLarga(t.fecha).replace(/^./, (c) => c.toUpperCase())}{horarioTurnoTexto(t) ? ` · ${horarioTurnoTexto(t)}` : ''} · Jefe de turno {t.jefe_apertura?.nombre}
+            {apertura.texto ? <> · <span className={apertura.fuera ? 'pt-fuera-horario' : undefined}>{apertura.texto}</span></> : null}
+            {duracion && abierto ? ` · lleva ${duracionTexto(duracion.minutos)}` : ''}</p>
         </div>
         <div className="rp-acciones">
           {!soloPlanta && veBalance && <Link href={`/produccion/turnos/${t.id}`} className="boton secundario">Ver ficha</Link>}
-          {abierto && <Link href={`${base}/cerrar`} className={vencido ? 'boton peligro' : 'boton'}>Cerrar y entregar</Link>}
+          {abierto && <Link href={`${base}/cerrar`} className={vencido ? 'boton peligro' : 'boton'}>Cerrar turno</Link>}
         </div>
       </div>
 
-      {ok && <div role="status" className="mensaje-ok">Registrado: {ok}.</div>}
+      {ok && <div role="status" className="mensaje-ok">{/[.!]$/.test(ok) ? ok : `Registrado: ${ok}.`}</div>}
       {avisos[0]}
       {avisos.length > 1 && (
         <details className="t4-mas-avisos">
@@ -238,30 +296,46 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
         </dl>
       )}
 
-      <div className={`tn-cifras t4-cifras-turno${!porDia && !estimada ? ' con-mp' : ''}`}>
-        <div><small>Envasado{meta ? ` · meta ${meta}` : ''}</small>
-          <strong className="verde">{unidadesTexto(r) ? `${unidadesTexto(r)} · ` : ''}{(r.envasadoKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t</strong>
-          {metaKg > 0 ? <span className="tn-avance" aria-label={`${Math.round((r.envasadoKg / metaKg) * 100)} % de la meta`}><i style={{ width: `${Math.min(100, (r.envasadoKg / metaKg) * 100)}%` }} /></span>
-            : <span>{t.linea_producto?.producto_id ? (metaParte ?? 'Sin meta en el plan') : 'La línea no tiene producto asignado (Catálogos → Planta → Líneas).'}</span>}
-          {r.transferidoKg > 0 && <span>Subproducto a silo {kgTexto(r.transferidoKg)}</span>}</div>
-        <div><small>{nombres.length > 1 ? 'Por calibre' : 'Producto'}</small>
-          <strong className="t4-chico">{nombres.length ? nombres.map((n) => `${nombres.length > 1 ? corto(n) : n} ${porProducto.get(n)}`).join(' · ') : '—'}</strong>
-          <span>{nombres.length ? (r.bigBags && !r.sacos ? 'big bags' : 'sacos') : 'Todavía sin envasado'}</span></div>
-        {!porDia && !estimada && (
-          <div><small>Materia prima</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong>
-            <span>Merma {kgTexto(r.descarteKg)} · HIS-EXT {kgTexto(r.hisExtKg)}</span></div>
-        )}
-        <div><small>Paradas</small><strong className={paradaAbierta ? 'oro' : undefined}>{r.paradaMin} min</strong>
-          <span>{r.paradas ? `${r.paradas} parada${r.paradas === 1 ? '' : 's'}${ultimaParada?.motivo?.nombre ? ` · ${ultimaParada.motivo.nombre.toLowerCase()}` : ''}` : 'Sin paradas'}</span></div>
-      </div>
+      {estimada ? (
+        <div className="tn-cifras t4-cifras-turno pt-cifras">
+          <div className="pt-cifra-marca"><small>Producción estimada a silo{vivo?.est?.silo_llenado ? ` · ${vivo.est.silo_llenado.codigo}` : ''}</small>
+            <strong className="verde">{kgTexto(Number(vivo?.est?.total_kg ?? 0))}</strong>
+            <span>{duracion ? `Por ${horasCortas(Number(vivo?.est?.turno_h ?? duracion.horas))} de turno desde las ${horaLaPaz(duracion.desde)}` : 'Por horas de extrusora'} · se asienta al cerrar</span></div>
+          <div><small>Materia prima usada</small>
+            <strong>{vivo?.est?.materia_prima_kg != null ? kgTexto(Number(vivo.est.materia_prima_kg)) : '—'}</strong>
+            <span>{materiaPrimaDe || 'Por receta, al cerrar'}</span></div>
+          <div><small>Extrusoras · horómetro al abrir</small>
+            {(vivo?.extrusoras ?? []).length ? (vivo!.extrusoras.map((x) => (
+              <span key={x.id} className="pt-extrusora"><b>{x.nombre}</b> {x.apertura != null ? `${x.apertura.toLocaleString('es-BO', { maximumFractionDigits: 1 })} h` : 'sin lectura'}</span>
+            ))) : <span>Sin extrusoras con horómetro</span>}</div>
+          <div><small>Paradas y mermas</small><strong className={paradaAbierta ? 'oro' : undefined}>{r.paradaMin} min</strong>
+            <span>{r.paradas ? `${r.paradas} parada${r.paradas === 1 ? '' : 's'}` : 'Sin paradas'} · merma {kgTexto(r.descarteKg)}{r.reprocesoKg > 0 ? ` · reproceso ${kgTexto(r.reprocesoKg)}` : ''}</span></div>
+        </div>
+      ) : (
+        <div className={`tn-cifras t4-cifras-turno${!porDia && !estimada ? ' con-mp' : ''}`}>
+          <div><small>Envasado{meta ? ` · meta ${meta}` : ''}</small>
+            <strong className="verde">{unidadesTexto(r) ? `${unidadesTexto(r)} · ` : ''}{(r.envasadoKg / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} t</strong>
+            {metaKg > 0 ? <span className="tn-avance" aria-label={`${Math.round((r.envasadoKg / metaKg) * 100)} % de la meta`}><i style={{ width: `${Math.min(100, (r.envasadoKg / metaKg) * 100)}%` }} /></span>
+              : <span>{t.linea_producto?.producto_id ? (metaParte ?? 'Sin meta en el plan') : 'La línea no tiene producto asignado (Catálogos → Planta → Líneas).'}</span>}
+            {r.transferidoKg > 0 && <span>Subproducto a silo {kgTexto(r.transferidoKg)}</span>}</div>
+          <div><small>{nombres.length > 1 ? 'Por calibre' : 'Producto'}</small>
+            <strong className="t4-chico">{nombres.length ? nombres.map((n) => `${nombres.length > 1 ? corto(n) : n} ${porProducto.get(n)}`).join(' · ') : '—'}</strong>
+            <span>{nombres.length ? (r.bigBags && !r.sacos ? 'big bags' : 'sacos') : 'Todavía sin envasado'}</span></div>
+          {!porDia && !estimada && (
+            <div><small>Materia prima</small><strong>{kgTexto(r.soyaKg + r.subproductoKg + r.aditivosKg)}</strong>
+              <span>Merma {kgTexto(r.descarteKg)} · HIS-EXT {kgTexto(r.hisExtKg)}</span></div>
+          )}
+          <div><small>Paradas</small><strong className={paradaAbierta ? 'oro' : undefined}>{r.paradaMin} min</strong>
+            <span>{r.paradas ? `${r.paradas} parada${r.paradas === 1 ? '' : 's'}${ultimaParada?.motivo?.nombre ? ` · ${ultimaParada.motivo.nombre.toLowerCase()}` : ''}` : 'Sin paradas'}</span></div>
+        </div>
+      )}
 
       {extra}
 
       <div className="tn-cuerpo">
         <section className="tarjeta tn-registrar" aria-labelledby="tn-registrar-titulo">
           <div className="tn-tarjeta-cabeza">
-            <h2 id="tn-registrar-titulo">{vencido ? 'Registro bloqueado: cierre el turno vencido' : '¿Qué pasó?'}</h2>
-            {admite && <small>Elija qué pasó y anote el número</small>}
+            <h2 id="tn-registrar-titulo">{vencido ? 'Registro bloqueado: cierre el turno vencido' : 'Registrar en el turno'}</h2>
           </div>
           {admite || vencido ? (
             <nav className={`tn-tipos${vencido ? ' bloqueado' : ''}`} aria-label="Tipo de registro" aria-hidden={vencido || undefined}>
@@ -288,20 +362,24 @@ export default function MarcoTurno({ datos, activo, ok, soloPlanta, veBalance = 
             <p className="t4-cierre-dia-nota">La salida de soya y las mermas se registran una vez al día, en el{' '}
               <Link href={`/produccion/turnos/cierre?linea=${t.linea_id}&fecha=${t.fecha}`}>Cierre del día</Link>.</p>
           )}
+          {estimada && (
+            <p className="pt-envasar-nota">La harina se envasa del silo después de cerrar el turno.{' '}
+              <Link href={`/planta/envasar-silo?linea=${t.linea_id}`}>Envasar del silo</Link></p>
+          )}
           {conForm ? <div className="tn-form">{children}</div>
-            : admite && <p className="ayuda tn-elija">Elija arriba qué pasó. El formulario se abre aquí mismo; lo registrado aparece a la derecha.</p>}
+            : null}
         </section>
 
         <aside className="tarjeta tn-registrado" aria-labelledby="tn-registrado-titulo">
           <div className="tn-tarjeta-cabeza">
-            <h2 id="tn-registrado-titulo">Lo registrado</h2>
+            <h2 id="tn-registrado-titulo">Bitácora del turno</h2>
             <small>{r.eventos} evento{r.eventos === 1 ? '' : 's'}{r.anulados ? ` · ${r.anulados} anulado${r.anulados === 1 ? '' : 's'}` : ''}</small>
           </div>
           <PendientesTurno turnoId={t.id} />
           <ListaEventos eventos={eventos} turnoId={t.id} anula={admite} fecha={t.fecha} jefesAnula={jefesAnula} />
         </aside>
       </div>
-      {abierto && <Link href={`${base}/cerrar`} className={`boton ${vencido ? 'peligro' : ''} tn-cerrar-movil`}>Cerrar y entregar</Link>}
+      {abierto && <div className="pt-pie-movil"><Link href={`${base}/cerrar`} className={`boton ${vencido ? 'peligro' : ''} tn-cerrar-movil`}>Cerrar el turno</Link></div>}
     </div>
   );
 }

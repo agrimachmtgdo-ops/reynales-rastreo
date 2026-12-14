@@ -6,6 +6,7 @@ import { esFaltaDeSenal, pendientesDe } from '@/lib/colaPlanta';
 import { cerrarTurno } from './acciones';
 import { encolar, guardarPin, useCola } from './cola';
 import { nuevoUid } from './Teclado';
+import CierreVivo, { type DatosCierre } from './CierreVivo';
 
 const esRedireccion = (e: unknown) =>
   !!e && typeof e === 'object' && 'digest' in e && String((e as { digest: unknown }).digest).startsWith('NEXT_REDIRECT');
@@ -16,8 +17,13 @@ const esRedireccion = (e: unknown) =>
  * cola, detrás de esos registros, y se envía solo al volver la señal. El PIN queda solo en la memoria de
  * la pantalla, nunca en el equipo.
  */
-export default function CierreConCola({ turnoId, titulo, children }: { turnoId: string; titulo: string; children: React.ReactNode }) {
+export default function CierreConCola({ turnoId, titulo, datos, aditivos, enProceso, novedades, firma, extra }: {
+  turnoId: string; titulo: string; datos: DatosCierre;
+  aditivos?: React.ReactNode; enProceso?: React.ReactNode; novedades: React.ReactNode; firma: React.ReactNode; extra?: React.ReactNode;
+}) {
   const [uid, setUid] = useState(nuevoUid);
+  // Obs. 27: horómetro con más horas que el turno abierto → el botón queda apagado (la base también lo rechaza).
+  const [bloqueo, setBloqueo] = useState(false);
   const esperan = pendientesDe(useCola(), turnoId).filter((x) => !x.error);
   const cierreEnCola = esperan.some((x) => x.evento.tipo === 'cierre');
   const otros = esperan.filter((x) => x.evento.tipo !== 'cierre').length;
@@ -61,13 +67,13 @@ export default function CierreConCola({ turnoId, titulo, children }: { turnoId: 
     );
   }
   return (
-    <FormularioAccion accion={accion} boton="Cerrar y firmar" claseBoton="boton" clase="tarjeta tn-form-cierre">
+    <FormularioAccion accion={accion} boton="Cerrar y entregar el turno" claseBoton="boton pt-boton-cerrar" clase="tn-form-cierre pt-cierre-form" botonApagado={bloqueo}>
       {otros > 0 && (
         <p role="status" className="mensaje-ok pl-guardado-tableta">
           Hay {otros} registro{otros === 1 ? '' : 's'} de este turno esperando señal. Puede cerrar igual: el cierre se guarda en este equipo y se envía después de ellos.
         </p>
       )}
-      {children}
+      <CierreVivo datos={datos} onBloqueo={setBloqueo} aditivos={aditivos} enProceso={enProceso} novedades={novedades} firma={firma} extra={extra} />
     </FormularioAccion>
   );
 }

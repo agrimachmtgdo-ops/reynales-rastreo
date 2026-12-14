@@ -6,6 +6,7 @@ import MarcoPanel from '@/componentes/MarcoPanel';
 import ColaPlanta from './ColaPlanta';
 import { empresaPublica } from '@/lib/empresa';
 import { tituloPagina } from '@/lib/empresaDatos';
+import './turnoPlanta.css';
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: tituloPagina(await empresaPublica(), 'Turnos') };

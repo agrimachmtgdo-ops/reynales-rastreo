@@ -117,7 +117,7 @@ export default async function LineasAhora({ linea, cerrado, base, compacta = fal
                 return (
                   <li key={l.id} className="t3-linea abierta">
                     <span className="t3-punto" aria-hidden="true" /><strong>{l.nombre}</strong>
-                    <span>{[abierto.turno?.nombre?.split(' - ')[0], abierto.jefe_apertura?.nombre, r.envasadoKg > 0 ? unidadesTexto(r) || kgTexto(r.envasadoKg) : null].filter(Boolean).join(' · ')}</span>
+                    <span>{[abierto.turno?.nombre?.split(' - ')[0], `abrió ${horaBolivia(abierto.abierto_en)}`, abierto.jefe_apertura?.nombre, r.envasadoKg > 0 ? unidadesTexto(r) || kgTexto(r.envasadoKg) : null].filter(Boolean).join(' · ')}</span>
                     {opera && <Link href={`/planta/${abierto.id}`}>Registrar ›</Link>}
                   </li>
                 );
