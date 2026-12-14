@@ -1,0 +1,143 @@
+/*
+ * Turno en planta (observaciones de Ronald, dic-2026; Subframe «Turno en marcha», «Formularios», «Cerrar el turno»,
+ * escritorio y celular): compacto, texto de 13 px, títulos de 18 a 22 px y botones de 32 px. Solo para .pt.
+ */
+.pt { font-size: 13px; line-height: 18px; display: flex; flex-direction: column; gap: 12px; }
+.pt h1 { font-size: 22px; line-height: 28px; margin: 0; }
+.pt h2 { font-size: 15px; line-height: 20px; margin: 0; }
+.pt .rp-bajada { font-size: 13px; line-height: 18px; margin: 2px 0 0; }
+.pt .rp-migas { font-size: 12px; }
+.pt .boton { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.pt .mensaje-ok, .pt .mensaje-error, .pt .mensaje-aviso { font-size: 13px; padding: 8px 12px; }
+.pt-fuera-horario { color: var(--aviso-texto); font-weight: 700; }
+
+/* Cifras de arriba: cuatro tarjetas; en harina, la producción estimada a silo va en verde. */
+.pt .tn-cifras { gap: 10px; }
+.pt .tn-cifras > div { padding: 10px 14px; gap: 2px; border-radius: 10px; }
+.pt .tn-cifras small { font-size: 12px; line-height: 16px; }
+.pt .tn-cifras strong { font-size: 20px; line-height: 26px; }
+.pt .tn-cifras span { font-size: 12px; line-height: 16px; }
+.pt-cifras .pt-cifra-marca { background: var(--verde-suave); border-color: var(--verde-borde); }
+.pt-extrusora b { font-weight: 600; color: var(--tinta); }
+
+/* Registrar y bitácora. */
+.pt .tn-cuerpo { grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; }
+.pt .tn-tarjeta-cabeza h2 { font-size: 15px; }
+.pt .tn-tipos { padding: 10px 14px; gap: 6px; }
+.pt .tn-tipo { min-height: 32px; font-size: 13px; padding: 0 10px; gap: 6px; }
+.pt .tn-tipo svg { width: 16px; height: 16px; }
+/* Obs. 3: «Más» se abre debajo, en su propia fila, sin tapar los botones de etapa ni el formulario. */
+.pt .t4-tipos-mas[open] { flex-basis: 100%; grid-column: 1 / -1; }
+.pt .t4-tipos-mas > div { position: static; flex-direction: row; flex-wrap: wrap; min-width: 0; margin-top: 6px; padding: 0; background: none; border: 0; box-shadow: none; }
+.pt-envasar-nota { margin: 0; padding: 0 14px 12px; color: var(--gris); }
+.pt-envasar-nota a { font-weight: 600; color: var(--verde-oscuro); }
+.pt .pl-registro .pl-evento { padding: 8px 14px; grid-template-columns: 52px minmax(0, 1fr); }
+.pt .pl-registro .pl-evento strong { font-size: 13px; }
+.pt .pl-registro .pl-evento span, .pt .pl-registro .pl-evento > .pl-evento-hora { font-size: 12px; }
+
+/* Formularios (parada, merma, humedad, nota…). */
+.pt .tn-form { padding: 14px; gap: 10px; }
+.pt .tn-form .pl-paso { font-size: 13px; }
+.pt .tn-form .pl-paso small { font-weight: 500; color: var(--gris); margin-left: 4px; }
+.pt .tn-form .pl-chips { gap: 6px; }
+.pt .tn-form .pl-chips button { min-height: 32px; font-size: 13px; padding: 4px 10px; }
+.pt .tn-form .pl-chips button.activo { padding: 3px 9px; }
+.pt .tn-form .ayuda { font-size: 12px; margin: 0; }
+.pt .tn-form .pl-grupo-titulo strong { font-size: 12px; }
+.pt .tn-form .pl-va-a { padding: 8px 12px; font-size: 13px; }
+.pt .tn-form textarea { font-size: 13px; }
+.pt .tn-numero-caja { min-height: 40px; }
+.pt .tn-numero-caja input { font-size: 18px; }
+.pt .tn-numero label { font-size: 13px; }
+.pt .tn-form .pl-teclado > .pl-boton-grande { min-height: 32px; font-size: 13px; padding: 0 16px; }
+.pt .tn-form .pl-horas-parada { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+.pt .tn-form .pl-horas-parada input { min-height: 32px; }
+.pt .tn-form .pl-horas-parada > p { flex-basis: 100%; margin: 0; }
+.pt-puntos button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 180px; }
+.pt-puntos small { font-size: 12px; color: var(--gris); font-weight: 500; }
+.pt-puntos button.activo small { color: inherit; }
+.pt-otro-motivo { display: flex; flex-direction: column; gap: 4px; font-weight: 600; max-width: 360px; }
+.pt-otro-motivo select { min-height: 32px; font-size: 13px; }
+.pt-aviso-oro { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--ambar-suave); border: 1px solid var(--ambar-borde); color: var(--aviso-texto); font-size: 12px; }
+.pt-minutos { display: inline-flex; align-self: center; padding: 2px 8px; border-radius: 99px; background: var(--verde-suave); color: #00632a; font-weight: 700; font-size: 12px; }
+
+/* Cerrar el turno: dos columnas (datos a la izquierda, resumen en vivo a la derecha). */
+.pt-cierre-form { display: flex; flex-direction: column; gap: 12px; }
+.pt-cierre-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 384px; gap: 16px; align-items: start; }
+.pt-cierre-izq { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pt-cierre-der { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; }
+.pt-seccion { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.pt-seccion h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 20px; color: var(--tinta); }
+.pt-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--verde-suave); color: #00632a; font-size: 12px; font-weight: 700; }
+.pt-sub { margin: 0; color: var(--gris); font-size: 12px; }
+.pt-tabla-horometro { display: flex; flex-direction: column; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
+.pt-fila { display: grid; grid-template-columns: minmax(110px, 1.3fr) 1fr 1fr 1fr 0.9fr; gap: 8px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--borde); }
+.pt-fila:first-child { border-top: 0; }
+.pt-fila-cabeza { background: #faf8f4; font-size: 12px; font-weight: 700; color: var(--gris); }
+.pt-fila input { min-height: 32px; width: 100%; font-size: 13px; padding: 0 8px; }
+.pt-fila input.pt-previo { color: var(--gris); background: #faf8f4; }
+.pt-fila.mal { background: var(--rojo-suave); }
+.pt-fila .rojo { color: var(--rojo); font-weight: 700; }
+.pt-fila .verde { color: #00632a; font-weight: 700; }
+.pt-fila small { display: block; font-weight: 500; color: var(--gris); font-size: 11px; }
+.pt-alerta { margin: 0; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.pt-alerta.rojo { background: var(--rojo-suave); border: 1px solid var(--rojo-borde); color: #8a1f14; }
+.pt-alerta.oro { background: var(--ambar-suave); border: 1px solid var(--ambar-borde); color: var(--aviso-texto); }
+.pt-marcha summary { cursor: pointer; font-weight: 600; color: var(--verde-oscuro); }
+.pt-marcha label { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.pt-marcha input { min-height: 32px; }
+.pt-marcha small { color: var(--gris); font-size: 12px; }
+.pt-resumen-marca { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 10px; background: var(--verde-suave); border: 1px solid var(--verde-borde); }
+.pt-resumen-marca strong { font-size: 22px; line-height: 28px; color: #00632a; font-variant-numeric: tabular-nums; }
+.pt-resumen-marca small, .pt-resumen-marca span { font-size: 12px; color: var(--gris); }
+.pt-resumen-lista { margin: 0; display: flex; flex-direction: column; }
+.pt-resumen-lista > div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--borde); }
+.pt-resumen-lista dt { color: var(--gris); }
+.pt-resumen-lista dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pt-resumen-lista dd small { display: block; font-weight: 500; color: var(--gris); font-size: 12px; }
+.pt-resumen-lista dd.oro { color: var(--aviso-texto); }
+.pt-antes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pt-antes li { position: relative; padding-left: 18px; }
+.pt-antes li::before { content: ''; position: absolute; left: 2px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--gris); }
+.pt-antes li.rojo { color: #8a1f14; font-weight: 600; }
+.pt-antes li.rojo::before { background: var(--rojo); }
+.pt-antes li.oro::before { background: var(--dorado); }
+.pt-antes li.verde::before { background: var(--verde); }
+.pt-cierre-form > .pt-boton-cerrar { align-self: flex-end; width: 384px; min-height: 40px; font-size: 14px; }
+.pt-cierre-form > .pt-boton-cerrar:disabled { opacity: .5; cursor: not-allowed; }
+.pt-seccion .pl-en-proceso { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border: 0; padding: 0; }
+.pt-seccion .pl-en-proceso > h2, .pt-seccion .pl-en-proceso > p { grid-column: 1 / -1; margin: 0; }
+.pt-seccion .pl-en-proceso-fila { flex-direction: column; align-items: stretch; gap: 4px; border: 1px solid var(--borde); border-radius: 8px; padding: 8px 10px; }
+.pt-seccion .pl-en-proceso-campo input { width: 100%; min-height: 32px; font-size: 13px; border-width: 1px; border-radius: 8px; }
+.pt-seccion .pl-novedades textarea { width: 100%; font-size: 13px; }
+.pt-seccion .pl-firma { max-width: 520px; }
+
+@media (max-width: 1100px) {
+  .pt-cierre-cuerpo { grid-template-columns: 1fr; }
+  .pt-cierre-der { position: static; }
+  .pt-cierre-form > .pt-boton-cerrar { width: 100%; }
+}
+
+/* El panel pasa a celular en 900 px (barra inferior fija de 64 px): los botones fijos van encima de ella. */
+@media (max-width: 900px) {
+  .pt-pie-movil { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1100; padding: 8px 0; background: var(--fondo, #f6f4ef); }
+  .pt .tn-cerrar-movil { width: 100%; min-height: 44px; }
+  .pt .tn-form .pl-teclado > .pl-boton-grande { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 1100; min-height: 44px; }
+  .pt-cierre-form > .pt-boton-cerrar { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 1100; min-height: 48px; }
+  .tn-turno.con-form .pt-pie-movil { display: none; }
+  .pt .tn-tipos > .t4-tipos-mas { grid-column: span 2; }
+  .pt .tn-tipos > .t4-tipos-mas > summary { width: 100%; }
+}
+
+/* Celular: una columna, controles de 40 px o más y campos de 16 px (el iPhone no acerca la pantalla al tocarlos). */
+@media (max-width: 767px) {
+  .pt .boton, .pt .tn-tipo, .pl-chips button, .pt .tn-tipos > .t4-tipos-mas > summary { min-height: 40px; }
+  .pt input, .pt select, .pt textarea, .pt-fila input, .pt-seccion input, .pt-seccion select { min-height: 44px; font-size: 16px; }
+  .pt-fila > span[data-etiqueta]::before { content: attr(data-etiqueta); display: block; font-size: 12px; color: var(--gris); }
+  .pt h1 { font-size: 18px; line-height: 24px; }
+  .pt .tn-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pt-fila { grid-template-columns: 1fr 1fr; }
+  .pt-fila-cabeza { display: none; }
+  .pt-fila > strong:first-child { grid-column: 1 / -1; }
+  .pt-seccion .pl-en-proceso { grid-template-columns: 1fr 1fr; }
+}

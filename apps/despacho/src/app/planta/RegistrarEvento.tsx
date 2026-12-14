@@ -11,10 +11,11 @@ import ParadasTurno from './ParadasTurno';
 import Teclado from './Teclado';
 import { GRUPOS_MERMA, grupoDeDestino, nombreDestino } from '@/lib/balance';
 import { CATEGORIAS, equipoObligatorio } from '@/lib/reportesProduccion';
+import { avisoParadaApertura, avisoRangoHumedad, destinoCorto, motivosPorUso, puntosHumedad, type EtapaHumedad, type PuntoHumedad } from '@/lib/turnoPlanta';
 
 export interface LoteSilo { id: string; codigo: string; clase: 'materia_prima' | 'aditivo' | 'subproducto'; estado: string; saldo_kg: number; producto: string; producto_id?: string; proveedor: string | null; lineas?: string[] }
 export interface SiloConsumo { id: string; codigo: string; nombre: string | null; lotes: LoteSilo[] }
-interface Opcion { id: string; nombre: string; destino?: string | null; silo_id?: string | null; silo?: { codigo: string } | null; categoria?: string | null; parada_tipo?: TipoParada | null }
+interface Opcion { id: string; nombre: string; destino?: string | null; silo_id?: string | null; silo?: { codigo: string } | null; categoria?: string | null; parada_tipo?: TipoParada | null; etapa_id?: string | null }
 
 const UNIDAD: Record<BotonEvento, { etiqueta: string; sufijo: string; decimales: boolean }> = {
   soya: { etiqueta: 'Kilos', sufijo: 'kg', decimales: false },
@@ -38,9 +39,17 @@ const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? cry
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));
 
 /** Registrar un evento del turno (diseño «Registro de turnos - v2»): opciones, campo numérico del equipo y lo que va a registrar. */
-export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, motivos, etapas, equipos, paradas = [], silosDescarte = [] }: {
+export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, motivos, etapas, equipos, paradas = [], silosDescarte = [], usos = {}, desde = null, harina = false, etapaObligatoria = false }: {
   turnoId: string; tipo: BotonEvento; linea: string; lineaId?: string;
-  silos: SiloConsumo[]; motivos: Opcion[]; etapas: Opcion[]; equipos: Opcion[];
+  silos: SiloConsumo[]; motivos: Opcion[]; etapas: EtapaHumedad[]; equipos: Opcion[];
+  /** Obs. 8: veces que se usó cada motivo de parada en la línea (los más usados van como botones). */
+  usos?: Record<string, number>;
+  /** Obs. 14: desde cuándo cuenta el turno (apertura real o marcha anotada); una parada anterior se recorta. */
+  desde?: string | null;
+  /** Línea estimada (harina): humedad de entrada y salida de extrusora. */
+  harina?: boolean;
+  /** Control «merma_etapa_obligatoria» encendido. */
+  etapaObligatoria?: boolean;
   /** T2c: paradas del turno (con «Terminar parada» en la abierta). */
   paradas?: ParadaTurno[];
   /** M2: silos que guardan descarte; el jefe elige uno o «No entra a silo». */
@@ -62,13 +71,24 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
     setSiloDescarte(m?.silo_id ?? '');
     // P3: el tipo de la parada sale del tipo habitual del motivo (el jefe puede cambiarlo).
     if (tipo === 'parada' && m?.parada_tipo) setTipoParada(m.parada_tipo);
+    // Obs. 12: la etapa de la merma sale del motivo, si la tiene (el jefe puede cambiarla).
+    if (tipo === 'merma' && m?.etapa_id && etapas.some((x) => x.id === m.etapa_id)) setEtapaId(m.etapa_id);
   };
   const destinoElegido = motivos.find((m) => m.id === motivoId)?.destino ?? 'descarte';
   const grupoElegido = grupoDeDestino(destinoElegido);
   const siloElegido = grupoElegido === 'descarte'
     ? (silosDescarte.find((s) => s.id === siloDescarte)?.codigo ?? null)
     : (motivos.find((m) => m.id === motivoId)?.silo?.codigo ?? null);
-  const [etapaId, setEtapaId] = useState('');
+  const [etapaId, setEtapaId] = useState(() => {
+    const e = tipo === 'merma' ? motivos.find((m) => m.id === motivoId)?.etapa_id : null;
+    return e && etapas.some((x) => x.id === e) ? e : '';
+  });
+  // Obs. 1 y 2: humedad por punto (entrada / salida de extrusora), cada uno con su etapa del balance y su rango.
+  const puntos = tipo === 'humedad' ? puntosHumedad(etapas, harina) : [];
+  const [punto, setPunto] = useState<PuntoHumedad | null>(null);
+  const puntoSel = puntos.find((p) => p.punto === punto) ?? null;
+  // Obs. 8: motivos de parada más usados como botones; el resto en una lista.
+  const { frecuentes, resto } = motivosPorUso(motivos, usos, 5);
   const [equipoId, setEquipoId] = useState(tipo === 'energia' && equipos.length === 1 ? equipos[0]!.id : '');
   const [estimada, setEstimada] = useState(false);
   // T2c: parada con tipo, hora de inicio y de fin (vacío = la línea sigue parada).
@@ -76,6 +96,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
   const [inicio, setInicio] = useState(() => (tipo === 'parada' ? horaAhoraBolivia() : ''));
   const [fin, setFin] = useState('');
   const hayAbierta = paradas.some((x) => x.inicio && !x.fin);
+  const antesApertura = tipo === 'parada' ? avisoParadaApertura(inicio, fin, desde, Date.now()) : null;
   const [nota, setNota] = useState('');
   // Producción · Fase 2: hora real del hecho si se carga después (la hora de carga la pone la base).
   const [horaReal, setHoraReal] = useState('');
@@ -119,12 +140,15 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
       if (!/^\d{1,2}:\d{2}$/.test(inicio)) return 'Escriba la hora de inicio (ej. 09:15).';
       if (fin && !/^\d{1,2}:\d{2}$/.test(fin)) return 'Escriba la hora de fin (ej. 09:40) o déjela vacía.';
       if (!fin && hayAbierta) return 'Ya hay una parada abierta: termínela abajo antes de abrir otra, o escriba la hora de fin.';
+      if (antesApertura?.estado === 'rechaza') return antesApertura.texto;
       return null;
     }
     if (esConsumo && !silo) return 'Elija el silo.';
     if (!n || n <= 0) return `Escriba ${u.etiqueta.toLowerCase()}.`;
     if (esConsumo && n > (loteId ? Number(usables.find((l) => l.id === loteId)?.saldo_kg ?? 0) : disponible)) return `Máximo ${kg(loteId ? Number(usables.find((l) => l.id === loteId)?.saldo_kg ?? 0) : disponible)}.`;
     if (tipo === 'merma' && !motivoId) return 'Elija el motivo.';
+    if (tipo === 'merma' && etapaObligatoria && !etapaId) return 'Indique la etapa donde salió la merma.';
+    if (tipo === 'humedad' && puntos.length && !puntoSel) return '¿Dónde midió? Elija entrada o salida.';
     if (tipo === 'humedad' && !etapaId) return 'Elija la etapa.';
     if (tipo === 'humedad' && (n < 2 || n > 30)) return 'La humedad va de 2 a 30 %.';
     if (tipo === 'energia' && !equipoId) return 'Elija el equipo.';
@@ -137,7 +161,7 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
       ? { uid: id, tipo: 'consumo', kg: n, silo_id: silo!.id, lote_id: loteId || null, clase }
       : tipo === 'merma' ? { uid: id, tipo: 'merma', kg: n, motivo_id: motivoId, etapa_id: etapaId || null, estimada, ...(grupoElegido === 'descarte' ? { silo_id: siloDescarte || null } : {}) }
       : tipo === 'parada' ? { uid: id, tipo: 'parada', motivo_id: motivoId, equipo_id: equipoId || null, parada_tipo: tipoParada, inicio, fin: fin || null }
-      : tipo === 'humedad' ? { uid: id, tipo: 'humedad', valor: n, etapa_id: etapaId }
+      : tipo === 'humedad' ? { uid: id, tipo: 'humedad', valor: n, etapa_id: puntoSel?.etapa.id ?? etapaId }
       : tipo === 'energia' ? { uid: id, tipo: 'energia', valor: n, equipo_id: equipoId }
       : { uid: id, tipo: 'nota', nota: nota.trim() };
     if (nota.trim() && tipo !== 'nota') evento.nota = nota.trim();
@@ -159,9 +183,10 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
     if (typeof navigator !== 'undefined' && !navigator.onLine) return guardarSinSenal();
     iniciar(async () => {
       try {
-        const r = await registrarEvento(turnoId, evento);
+        const r = await registrarEvento(turnoId, evento, { linea, punto: puntoSel ? `${puntoSel.titulo.toLowerCase()}, ${puntoSel.material}` : null });
         if (!r.ok) return setError(r.mensaje);
-        router.push(`/planta/${turnoId}?ok=${encodeURIComponent(resumen)}`);
+        // Obs. 15: el aviso completo (qué, cuánto, motivo, dónde y lote) lo arma el servidor con lo que guardó la base.
+        router.push(`/planta/${turnoId}?ok=${encodeURIComponent(r.mensaje && r.mensaje !== 'Registrado.' ? r.mensaje : resumen)}`);
       } catch (e) {
         if (esFaltaDeSenal(e, typeof navigator === 'undefined' || navigator.onLine)) return guardarSinSenal();
         setError('No se pudo registrar. Vuelva a intentar; no se duplica.');
@@ -228,13 +253,13 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
         </>)}
 
         {tipo === 'merma' && (<>
-          <h2 className="pl-paso">1. Motivo de la merma <small>el grupo es fijo por motivo</small></h2>
+          <h2 className="pl-paso">1. Motivo <small>solo los de {linea || 'la línea'}</small></h2>
           <div className="pl-grupos-merma">
             {GRUPOS_MERMA.map((g) => {
               const lista = motivos.filter((m) => grupoDeDestino(m.destino) === g.id);
               return (
                 <div key={g.id} className={`pl-grupo-merma pl-grupo-${g.id}`}>
-                  <p className="pl-grupo-titulo"><strong>{g.nombre}</strong><small>{g.ayuda}</small></p>
+                  <p className="pl-grupo-titulo"><strong>{g.nombre}</strong></p>
                   {lista.map((m) => (
                     <button key={m.id} type="button" className={motivoId === m.id ? 'activo' : undefined} aria-pressed={motivoId === m.id}
                       onClick={() => { setError(null); setMotivoId(m.id); }}>
@@ -242,13 +267,13 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
                       {m.silo?.codigo && <small>{g.id === 'aprovechado' ? `${nombreDestino(m.destino)} · ` : ''}{m.silo.codigo}</small>}
                     </button>
                   ))}
-                  {lista.length === 0 && <p className="ayuda">Sin motivos en este grupo.</p>}
+
                 </div>
               );
             })}
             {motivos.length === 0 && <p className="ayuda">No hay motivos cargados en Catálogos → Planta.</p>}
           </div>
-          {opciones('2. Etapa', etapas, etapaId, setEtapaId, true)}
+          {opciones(etapaObligatoria ? '2. Etapa *' : '2. Etapa', etapas, etapaId, setEtapaId, !etapaObligatoria)}
           {motivoId && grupoElegido === 'descarte' && (<>
             <h2 className="pl-paso">3. Silo de descarte <small>(opcional)</small></h2>
             <div className="pl-chips">
@@ -262,31 +287,47 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
           </>)}
           {motivoId && (
             <p className={`pl-va-a pl-grupo-${grupoElegido}`} role="status">
-              <small>Va a</small>
-              <strong>{grupoElegido === 'descarte' ? (siloElegido ? `Merma (pérdida) · Silo ${siloElegido}, lote del turno` : 'Merma (pérdida): se bota')
-                : grupoElegido === 'reproceso' ? 'Reproceso: vuelve a la línea, no suma'
-                : siloElegido ? `Silo ${siloElegido} · lote ${nombreDestino(destinoElegido)} del turno` : `Aprovechado · ${nombreDestino(destinoElegido)}`}</strong>
-              {grupoElegido !== 'reproceso' && siloElegido && <small>Suma al lote del turno en ese silo. Anular el registro lo descuenta, si no se usó.</small>}
+              <strong>{destinoCorto(grupoElegido === 'aprovechado' ? 'aprovechado' : grupoElegido === 'reproceso' ? 'reproceso' : 'descarte', siloElegido)}</strong>
             </p>
           )}
           <label className="pl-casilla"><input type="checkbox" checked={estimada} onChange={(e) => setEstimada(e.target.checked)} /> No se pesó: es una estimación</label>
         </>)}
         {tipo === 'parada' && (<>
-          {opciones('1. Motivo de la parada', motivos, motivoId, setMotivoId)}
+          {opciones('1. Motivo', frecuentes, motivoId, setMotivoId)}
+          {resto.length > 0 && (
+            <label className="pt-otro-motivo">Otro motivo
+              <select value={resto.some((m) => m.id === motivoId) ? motivoId : ''} onChange={(e) => { setError(null); setMotivoId(e.target.value); }}>
+                <option value="">— Elegir de la lista —</option>
+                {resto.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+              </select>
+            </label>
+          )}
           {categoriaParada && <p className="ayuda">Categoría: <strong>{CATEGORIAS[categoriaParada] ?? categoriaParada}</strong> (sale del motivo)</p>}
-          <h2 className="pl-paso">2. Tipo</h2>
+          <h2 className="pl-paso">2. Tipo <small>sale del motivo; puede cambiarlo</small></h2>
           <div className="pl-chips">
             {TIPOS_PARADA.map((x) => (
               <button key={x.id} type="button" className={tipoParada === x.id ? 'activo' : undefined} aria-pressed={tipoParada === x.id}
                 onClick={() => { setError(null); setTipoParada(x.id); }}>{x.texto}</button>
             ))}
           </div>
-          <p className="ayuda">{tipoParada === 'planificada' ? 'Limpieza, cambio de producto o mantenimiento programado: no resta disponibilidad.'
-            : tipoParada === 'externa' ? 'Corte de luz, falta de agua o de materia prima: resta disponibilidad, pero se muestra aparte.'
-            : 'Falla de un equipo u otra parada que no estaba prevista: resta disponibilidad.'}</p>
+          <p className="ayuda">{tipoParada === 'planificada' ? 'No resta disponibilidad.'
+            : tipoParada === 'externa' ? 'Resta disponibilidad; se muestra aparte.'
+            : 'Resta disponibilidad.'}</p>
           {opciones(pideEquipo ? '3. Equipo que falló *' : '3. Equipo', equipos, equipoId, setEquipoId, !pideEquipo)}
         </>)}
-        {tipo === 'humedad' && opciones('1. ¿En qué etapa midió?', etapas, etapaId, setEtapaId)}
+        {tipo === 'humedad' && (puntos.length ? (<>
+          <h2 className="pl-paso">1. ¿Dónde midió?</h2>
+          <div className="pl-chips pt-puntos">
+            {puntos.map((p) => (
+              <button key={p.punto} type="button" className={punto === p.punto ? 'activo' : undefined} aria-pressed={punto === p.punto}
+                onClick={() => { setError(null); setPunto(p.punto); setEtapaId(p.etapa.id); }}>
+                <span>{p.titulo}</span>
+                <small>{p.material} · {p.min.toLocaleString('es-BO')} a {p.max.toLocaleString('es-BO')} %</small>
+              </button>
+            ))}
+          </div>
+          {avisoRangoHumedad(n, puntoSel) && <p role="status" className="pt-aviso-oro">{avisoRangoHumedad(n, puntoSel)}</p>}
+        </>) : opciones('1. ¿En qué etapa midió?', etapas, etapaId, setEtapaId))}
         {tipo === 'energia' && opciones('1. ¿Qué medidor?', equipos, equipoId, setEquipoId)}
 
         {tipo === 'nota' ? (
@@ -327,7 +368,9 @@ export default function RegistrarEvento({ turnoId, tipo, linea, lineaId, silos, 
             <label>Fin <small>(vacío si sigue parada)</small>
               <input type="time" value={fin} onChange={(e) => { setError(null); setGuardado(null); setFin(e.target.value); }} />
             </label>
-            <p className="ayuda">Si la línea sigue parada, deje el fin vacío y use «Terminar parada» cuando arranque. Puede anotarla al final del turno: la hora de inicio es libre (si es anterior a la apertura, igual entra); no puede estar en el futuro, durar más de 12 horas ni cruzarse con otra parada.</p>
+            {antesApertura?.minutos != null && antesApertura.estado !== 'rechaza' && <span className="pt-minutos">{antesApertura.minutos} min</span>}
+            {antesApertura?.texto && <p role="status" className={antesApertura.estado === 'rechaza' ? 'mensaje-error' : 'pt-aviso-oro'}>{antesApertura.texto}</p>}
+            <p className="ayuda">Sin fin, la línea queda parada hasta «Terminar parada». No puede empezar antes de la apertura ni cruzarse con otra parada.</p>
           </div>
         )}
         {tipo !== 'nota' && tipo !== 'parada' && (

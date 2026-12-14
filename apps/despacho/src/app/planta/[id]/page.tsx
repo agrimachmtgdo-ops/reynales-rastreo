@@ -2,7 +2,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { consultarPermisos } from '@/lib/permisosServidor';
 import FormularioAccion from '@/componentes/FormularioAccion';
 import { kgTexto, turnoAdmiteEventos } from '@/lib/turnos';
-import MarcoTurno, { cargarTurno } from '../MarcoTurno';
+import MarcoTurno, { cargarTurno, etapasEnProceso } from '../MarcoTurno';
 import CamposEnProceso from '../CamposEnProceso';
 import { guardarEnProcesoApertura } from '../acciones';
 
@@ -24,13 +24,12 @@ export default async function PaginaTurno({ params, searchParams }: { params: Pr
 
   let extra: React.ReactNode = null;
   if (turnoAdmiteEventos(t)) {
-    const [{ data: eta }, { data: ape }, { data: prev }] = await Promise.all([
-      supabase.from('etapas_planta').select('id, nombre').eq('linea_id', t.linea_id).eq('activo', true).order('orden'),
+    const [etapas, { data: ape }, { data: prev }] = await Promise.all([
+      etapasEnProceso(supabase, t.linea_id),
       supabase.from('en_proceso_turno').select('etapa_id, kg').eq('turno_id', id).eq('momento', 'apertura'),
       supabase.from('turnos_planta').select('id').eq('linea_id', t.linea_id).lt('abierto_en', t.abierto_en)
         .order('abierto_en', { ascending: false }).limit(1).maybeSingle(),
     ]);
-    const etapas = (eta ?? []) as { id: string; nombre: string }[];
     let filas = (ape ?? []) as Fila[];
     let origen: 'anotado' | 'anterior' | 'nada' = filas.length ? 'anotado' : 'nada';
     if (!filas.length && prev) {

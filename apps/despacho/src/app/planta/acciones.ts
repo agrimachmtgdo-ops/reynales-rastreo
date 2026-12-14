@@ -12,7 +12,8 @@ import type { ResultadoFormulario } from '@/componentes/errorCampo';
  */
 type Resultado = ResultadoFormulario & { pidePin?: boolean; sinSesion?: boolean };
 import { COOKIE_FIRMA_JEFE, leerFirmaVigente } from '@/lib/firmaJefe';
-import { kgTexto, leerEnProceso, leerHorometros, leerLecturas, mensajePin, type RespuestaPin } from '@/lib/turnos';
+import { SELECT_EVENTO, kgTexto, leerEnProceso, leerHorometros, leerLecturas, mensajePin, type EventoTurno, type RespuestaPin } from '@/lib/turnos';
+import { avisoRegistro } from '@/lib/turnoPlanta';
 import { textoCascada, type AsientoCierre } from '@/lib/estimado';
 import { leerKg } from '@/lib/pesos';
 
@@ -257,14 +258,31 @@ export interface EventoNuevo {
 }
 
 /** TABLETA, PRODUCCIÓN O ADMINISTRADOR: registra un evento del turno. Un envío repetido (mismo uid) no se duplica. */
-export async function registrarEvento(turnoId: string, evento: EventoNuevo): Promise<Resultado> {
+export async function registrarEvento(turnoId: string, evento: EventoNuevo, contexto?: { linea?: string | null; punto?: string | null }): Promise<Resultado> {
   if (!/^[0-9a-f-]{36}$/i.test(evento.uid)) return { ok: false, mensaje: 'Falta el identificador del evento. Recargue la pantalla.' };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.rpc('registrar_evento_turno', { p_turno: turnoId, p_evento: evento });
+  const { data, error } = await supabase.rpc('registrar_evento_turno', { p_turno: turnoId, p_evento: evento });
   if (error) return errorBase(error);
   revalidatePath(`/planta/${turnoId}`);
   revalidatePath('/produccion/turnos');
-  return { ok: true, mensaje: 'Registrado.' };
+  // Aviso completo (observación 15): qué, cuánto, motivo, dónde y en qué lote quedó, leído de lo que guardó la base.
+  let mensaje = 'Registrado.';
+  const eventoId = (data as { evento_id?: string } | null)?.evento_id;
+  if (eventoId) {
+    const { data: e } = await supabase.from('eventos_turno').select(SELECT_EVENTO).eq('id', eventoId).maybeSingle();
+    const ev = e as unknown as (EventoTurno & { lote_id?: string | null }) | null;
+    if (ev) {
+      const hora = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hour12: false }) : null);
+      mensaje = avisoRegistro({
+        tipo: ev.tipo, kg: ev.kg, valor: ev.valor, minutos: ev.minutos, clase: ev.clase, destino: ev.destino,
+        motivo: ev.motivo?.nombre, etapa: ev.etapa?.nombre, equipo: ev.equipo?.nombre, silo: ev.silo?.codigo,
+        lote: ev.tipo === 'consumo' ? (ev.detalle ?? []).map((d) => d.codigo).join(' y ') || null : ev.lote_id ? ev.detalle?.[0]?.codigo ?? null : null,
+        linea: contexto?.linea, punto: contexto?.punto,
+        inicio: hora(ev.parada_inicio), fin: hora(ev.parada_fin), inicioPedido: evento.tipo === 'parada' && evento.inicio ? evento.inicio.padStart(5, '0') : null,
+      });
+    }
+  }
+  return { ok: true, mensaje };
 }
 
 /** T2c: termina una parada abierta a la hora escrita («09:15») o ahora. */

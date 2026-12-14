@@ -6,6 +6,7 @@ import { esBotonEvento, turnoAdmiteEventos } from '@/lib/turnos';
 import RegistrarEvento, { type SiloConsumo } from '../../RegistrarEvento';
 import type { ParadaTurno } from '@/lib/oee';
 import MarcoTurno, { cargarTurno } from '../../MarcoTurno';
+import { motivoDeLinea, type EtapaHumedad } from '@/lib/turnoPlanta';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,9 +32,20 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
     const { data: s } = await supabase.rpc('silos_para_consumo');
     silos = ((s ?? []) as SiloConsumo[]).filter((x) => x.lotes.some((l) => (tipo === 'aditivo' ? l.clase === 'aditivo' : l.clase !== 'aditivo')));
   }
+  const usos: Record<string, number> = {};
   if (tipo === 'merma' || tipo === 'parada') {
-    const { data: m } = await supabase.from('motivos_planta').select(tipo === 'merma' ? 'id, nombre, destino, silo_id, silo:silos(codigo)' : 'id, nombre, categoria, parada_tipo').eq('tipo', tipo).eq('activo', true).order('orden').order('nombre');
-    motivos = (m ?? []) as unknown as Opcion[];
+    // Obs. 10 y 12: solo los motivos de la línea (motivos_planta.lineas vacío = todas); la merma trae su etapa.
+    const campos = tipo === 'merma' ? 'id, nombre, destino, silo_id, silo:silos(codigo)' : 'id, nombre, categoria, parada_tipo';
+    const q = await supabase.from('motivos_planta').select(`${campos}, etapa_id, lineas`).eq('tipo', tipo).eq('activo', true).order('orden').order('nombre');
+    const m = q.error ? (await supabase.from('motivos_planta').select(campos).eq('tipo', tipo).eq('activo', true).order('orden').order('nombre')).data : q.data;
+    motivos = ((m ?? []) as unknown as (Opcion & { lineas?: string[] | null })[]).filter((x) => motivoDeLinea(x, t.linea_id));
+  }
+  if (tipo === 'parada') {
+    // Obs. 8: los motivos más usados en la línea (últimos 90 días) van como botones.
+    const { data: u } = await supabase.from('eventos_turno').select('motivo_id, turno:turnos_planta!inner(linea_id)')
+      .eq('tipo', 'parada').eq('turno.linea_id', t.linea_id).is('anulado_en', null)
+      .gte('registrado_en', new Date(Date.now() - 90 * 86_400_000).toISOString()).limit(2000);
+    for (const x of (u ?? []) as { motivo_id: string | null }[]) if (x.motivo_id) usos[x.motivo_id] = (usos[x.motivo_id] ?? 0) + 1;
   }
   // M2: silos que guardan descarte (el jefe elige uno o «No entra a silo»).
   let silosDescarte: { id: string; codigo: string; nombre: string | null }[] = [];
@@ -47,15 +59,21 @@ export default async function PaginaRegistrar({ params, searchParams }: { params
     paradas = (p ?? []) as ParadaTurno[];
   }
   const qEquipos = supabase.from('equipos_planta').select('id, nombre').eq('linea_id', t.linea_id).eq('activo', true);
-  const [{ data: etapas }, { data: equipos }] = await Promise.all([
-    supabase.from('etapas_planta').select('id, nombre').eq('linea_id', t.linea_id).eq('activo', true).order('orden'),
+  const [{ data: eta }, { data: equipos }, { data: etapaObligatoria }] = await Promise.all([
+    supabase.from('etapas_planta').select('id, nombre, humedad_entrada, humedad_salida, humedad_min, humedad_max').eq('linea_id', t.linea_id).eq('activo', true).order('orden'),
     (tipo === 'energia' ? qEquipos.eq('medidor_energia', true) : qEquipos).order('nombre'),
+    tipo === 'merma' ? supabase.rpc('control_activo', { p_clave: 'merma_etapa_obligatoria' }) : Promise.resolve({ data: false }),
   ]);
+  // Sin las columnas de rango (migración 20280216000100), las etapas igual llegan.
+  const etapas = eta ?? (await supabase.from('etapas_planta').select('id, nombre').eq('linea_id', t.linea_id).eq('activo', true).order('orden')).data ?? [];
+  const desde = datos.duracion?.desde ?? t.abierto_en;
+  const harina = t.linea_producto?.registro_produccion === 'estimado';
 
   return (
     <MarcoTurno datos={datos} activo={tipo} soloPlanta={permisos.soloPlanta} veBalance={permisos.veBalance}>
       <RegistrarEvento key={tipo} turnoId={id} tipo={tipo} linea={t.linea?.nombre ?? ''} lineaId={t.linea_id} silos={silos} motivos={motivos}
-        etapas={(etapas ?? []) as Opcion[]} equipos={(equipos ?? []) as Opcion[]} paradas={paradas} silosDescarte={silosDescarte} />
+        etapas={etapas as EtapaHumedad[]} equipos={(equipos ?? []) as Opcion[]} paradas={paradas} silosDescarte={silosDescarte}
+        usos={usos} desde={desde} harina={harina} etapaObligatoria={etapaObligatoria === true} />
     </MarcoTurno>
   );
 }
