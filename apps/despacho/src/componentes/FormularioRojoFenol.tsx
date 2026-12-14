@@ -7,7 +7,7 @@ import type { Resultado } from '@/app/(panel)/misiones/acciones';
 
 const MAXIMO = 4;
 
-/** Prueba de rojo fenol desde el celular: foto de la placa (obligatoria), resultado y nota. */
+/** Prueba de rojo fenol desde el celular: foto de la placa (opcional), resultado y nota. */
 export default function FormularioRojoFenol({
   loteId, registrar,
 }: {
@@ -32,7 +32,6 @@ export default function FormularioRojoFenol({
 
   async function guardar() {
     setEstado(null);
-    if (fotos.length === 0) return setEstado({ tipo: 'error', texto: 'Saque la foto de la placa.' });
     if (!resultado) return setEstado({ tipo: 'error', texto: 'Elija el resultado: Adecuado, Revisar o Crudo.' });
     setOcupado(true);
     try {
@@ -64,7 +63,7 @@ export default function FormularioRojoFenol({
   return (
     <div className="form-calidad">
       {estado && <div role={estado.tipo === 'error' ? 'alert' : 'status'} className={estado.tipo === 'error' ? 'mensaje-error' : 'mensaje-ok'}>{estado.texto}</div>}
-      <span className="etiqueta-campo">1. Foto de la placa <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
+      <span className="etiqueta-campo">1. Foto de la placa <span className="opcional">(opcional)</span></span>
       <div className="botones-fotos">
         <button type="button" className="boton" onClick={() => camara.current?.click()} disabled={ocupado || fotos.length >= MAXIMO}>Sacar foto de la placa</button>
         <button type="button" className="boton secundario" onClick={() => galeria.current?.click()} disabled={ocupado || fotos.length >= MAXIMO}>Elegir foto</button>

@@ -103,9 +103,10 @@ for f in migrations/*.sql; do
   # ERP · E6b (fondos por rendir y caja chica): después de E6a, con su prueba y la ida y vuelta de su reversión.
   [[ "$f" == *20280220000100_erp_e6b_fondos_caja_chica.sql ]] && continue
   # Finanzas · F1 (tercero obligatorio y libro de partidas): después de E6b, con su prueba y la ida y vuelta de su reversión.
-  [[ "$f" == *20280221000100_fin_f1_partidas.sql ]] && continue
-  [[ "$f" == *20280221000200_fin_f1_consultas.sql ]] && continue
-  [[ "$f" == *20280222000100_fin_f2_compras.sql ]] && continue
+  [[ "$f" == *20280225000100_fin_f1_partidas.sql ]] && continue
+  [[ "$f" == *20280225000200_fin_f1_consultas.sql ]] && continue
+  [[ "$f" == *20280226000100_fin_f2_compras.sql ]] && continue
+  [[ "$f" == *20280221000100_analisis_fotos_opcionales.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2644,8 +2645,8 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20280220000100_erp_e6b_fondos_caja_chica.sq
 "${PSQL[@]}" -d "$DB" -f migrations/20280220000100_erp_e6b_fondos_caja_chica.sql
 # Finanzas · F1: tercero obligatorio y libro único de partidas (lo que nos deben y lo que debemos, por tercero).
 echo "→ Finanzas · F1 tercero único y libro de partidas"
-"${PSQL[@]}" -d "$DB" -f migrations/20280221000100_fin_f1_partidas.sql >/dev/null
-"${PSQL[@]}" -d "$DB" -f tests/503_fin_f1_partidas.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280225000100_fin_f1_partidas.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -f tests/508_fin_f1_partidas.sql
 echo "→ los módulos siguen funcionando con el libro sincronizándose (sin errores de sincronización)"
 for t in 481_cobranzas_k1 495_erp_e4a_facturas 496_erp_e4b_credito_gestion 498_erp_e5a_cxp 499_erp_e5b_pagos_cxp 500_erp_e6a_anticipos 502_erp_e6b_fondos_caja_chica; do
   "${PSQL[@]}" -d "$DB" -f "tests/$t.sql" >/dev/null
@@ -2654,32 +2655,32 @@ done
 echo "→ ida y vuelta de la reversión de F1 (se detiene si ya hay partidas)"
 "${PSQL[@]}" -d "$DB" -tAc "select public.fin_resincronizar()" >/dev/null
 "${PSQL[@]}" -d "$DB" -tAc "select count(*) > 0 from public.partidas" | grep -qx t || { echo "FALLÓ: la base de prueba debía tener partidas"; exit 1; }
-if "${PSQL[@]}" -d "$DB" -f revertir/20280221000100_fin_f1_partidas.sql 2>/dev/null; then echo "FALLÓ: la reversión de F1 debía detenerse"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20280225000100_fin_f1_partidas.sql 2>/dev/null; then echo "FALLÓ: la reversión de F1 debía detenerse"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -c "truncate public.compensacion_lineas, public.compensaciones, public.partidas, public.fin_sinc_errores" >/dev/null
-"${PSQL[@]}" -d "$DB" -f revertir/20280221000100_fin_f1_partidas.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280225000100_fin_f1_partidas.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.partidas') is null and to_regprocedure('public.fin_resincronizar()') is null and not exists (select 1 from pg_attribute where attrelid = 'public.clientes'::regclass and attname = 'tercero_id' and attnotnull) and not exists (select 1 from pg_attribute where attrelid = 'public.terceros'::regclass and attname = 'sistema' and not attisdropped) and position('cxp_documentos' in pg_get_functiondef('public.unir_terceros(uuid,uuid,text)'::regprocedure)) = 0 and not exists (select 1 from pg_trigger where tgname = 'fin_sinc')" | grep -qx t || { echo "FALLÓ: la reversión de F1 no dejó todo como antes"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20280221000100_fin_f1_partidas.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -f migrations/20280225000100_fin_f1_partidas.sql >/dev/null
 
 # Finanzas · F1 (B): consultas de Posición y Terceros (saldos, estado de cuenta, antigüedad).
 echo "→ Finanzas · F1 consultas de Posición y Terceros"
-"${PSQL[@]}" -d "$DB" -f migrations/20280221000200_fin_f1_consultas.sql >/dev/null
-"${PSQL[@]}" -d "$DB" -f tests/504_fin_f1_consultas.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280225000200_fin_f1_consultas.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -f tests/509_fin_f1_consultas.sql
 echo "→ ida y vuelta de la reversión de las consultas de F1"
-"${PSQL[@]}" -d "$DB" -f revertir/20280221000200_fin_f1_consultas.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280225000200_fin_f1_consultas.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.fin_terceros_saldos(text,text)') is null and to_regprocedure('public.fin_estado_cuenta(uuid,date,date)') is null and to_regprocedure('public.fin_antiguedad(text)') is null and to_regprocedure('public.fin_tercero_roles(uuid)') is null" | grep -qx t || { echo "FALLÓ: la reversión de las consultas de F1 no las quitó"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20280221000200_fin_f1_consultas.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -f migrations/20280225000200_fin_f1_consultas.sql >/dev/null
 
 # Finanzas · F2: orden de compra → recepción → factura con cotejo de tres vías; recibido sin facturar.
 echo "→ Finanzas · F2 compras con orden de compra"
-"${PSQL[@]}" -d "$DB" -f migrations/20280222000100_fin_f2_compras.sql >/dev/null
-"${PSQL[@]}" -d "$DB" -f tests/505_fin_f2_compras.sql
+"${PSQL[@]}" -d "$DB" -f migrations/20280226000100_fin_f2_compras.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -f tests/510_fin_f2_compras.sql
 echo "→ ida y vuelta de la reversión de F2 (se detiene si ya hay órdenes de compra)"
 "${PSQL[@]}" -d "$DB" -c "insert into public.ordenes_compra (numero, tercero_id, categoria, fecha, moneda, concepto_id, total, equivalente_bs, firmas_requeridas, estado) select 'OC-PRUEBA', (select id from public.terceros where sistema is null limit 1), 'otro', current_date, 'BOB', (select id from public.conceptos_financieros where tipo = 'egreso' limit 1), 1, 1, 0, 'aprobada'" >/dev/null
-if "${PSQL[@]}" -d "$DB" -f revertir/20280222000100_fin_f2_compras.sql 2>/dev/null; then echo "FALLÓ: la reversión de F2 debía detenerse"; exit 1; fi
+if "${PSQL[@]}" -d "$DB" -f revertir/20280226000100_fin_f2_compras.sql 2>/dev/null; then echo "FALLÓ: la reversión de F2 debía detenerse"; exit 1; fi
 "${PSQL[@]}" -d "$DB" -c "delete from public.ordenes_compra where numero = 'OC-PRUEBA'" >/dev/null
-"${PSQL[@]}" -d "$DB" -f revertir/20280222000100_fin_f2_compras.sql
+"${PSQL[@]}" -d "$DB" -f revertir/20280226000100_fin_f2_compras.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.ordenes_compra') is null and to_regprocedure('public.registrar_factura_oc(uuid,jsonb)') is null and not exists (select 1 from information_schema.columns where table_name = 'cxp_documentos' and column_name in ('orden_id', 'cotejo'))" | grep -qx t || { echo "FALLÓ: la reversión de F2 no dejó todo como antes"; exit 1; }
-"${PSQL[@]}" -d "$DB" -f migrations/20280222000100_fin_f2_compras.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -f migrations/20280226000100_fin_f2_compras.sql >/dev/null
 # Producción · Fase 1 (revisión crítica): consumo medido en el cierre del día, punto de rechazo, factor fijo por turno,
 # kg/t sin aditivos e interruptores de control (nacen apagados).
 echo "→ Producción · Fase 1: medir en lugar de deducir"
@@ -2734,6 +2735,14 @@ echo "→ Producción · Envasado desde silo con tope, código PT y origen del l
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.tope_envasado_silo(uuid)') is null and to_regprocedure('public.codigo_lote_pt(text)') is null and not exists (select 1 from information_schema.columns where (table_name = 'lotes_producidos' and column_name = 'lote_origen_id') or (table_name = 'envasados_silo' and column_name = 'nave')) and position('envasado_tope_silo' in pg_get_functiondef('public.envasar_desde_silo(jsonb)'::regprocedure)) = 0 and position('envasados_silo' in pg_get_functiondef('public.lotes_entrada_lote(uuid)'::regprocedure)) = 0 and not exists (select 1 from public.controles_produccion where clave like 'envasado_%')" | grep -qx t || { echo "FALLÓ: la reversión del envasado con tope no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280218000100_produccion_envasado_lotes.sql
 "${PSQL[@]}" -d "$DB" -f tests/500_produccion_envasado_lotes.sql
+# Lotes · análisis: fotos opcionales en rojo fenol y control en planta (certificado del laboratorio sigue obligatorio).
+echo "→ Lotes · fotos opcionales en los análisis"
+"${PSQL[@]}" -d "$DB" -f migrations/20280221000100_analisis_fotos_opcionales.sql
+"${PSQL[@]}" -d "$DB" -f tests/503_analisis_fotos_opcionales.sql
+echo "→ ida y vuelta de la reversión (fotos opcionales)"
+"${PSQL[@]}" -d "$DB" -f revertir/20280221000100_analisis_fotos_opcionales.sql
+"${PSQL[@]}" -d "$DB" -tAc "select position('Saque la foto de la placa' in pg_get_functiondef('public.registrar_rojo_fenol(uuid,text,text[],text)'::regprocedure)) > 0 and position('Saque la foto de la muestra' in pg_get_functiondef('public.registrar_analisis(uuid,text,jsonb)'::regprocedure)) > 0" | grep -qx t || { echo "FALLÓ: la reversión de fotos opcionales no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280221000100_analisis_fotos_opcionales.sql
 # Fase 0 · A · Guardia de seguridad (al final, con TODAS las migraciones aplicadas): RLS en toda tabla de public,
 # search_path en toda SECURITY DEFINER, nada ejecutable por anon fuera de la lista permitida y comentada.
 echo "→ guardia de seguridad (base de prueba)"
