@@ -84,6 +84,9 @@ drop function if exists public.guardar_parametros_plan(uuid, numeric, integer, n
 drop trigger if exists productos_plan_historial on public.productos;
 drop function if exists public.trg_productos_plan_historial();
 drop table if exists public.productos_plan_historial;
+drop policy if exists paradas_planta_crear on public.paradas_planta;
+create policy paradas_planta_crear on public.paradas_planta for insert to authenticated
+  with check (public.puede_registrar_lotes() or public.es_administrador());
 drop index if exists public.paradas_planta_dia_linea;
 alter table public.paradas_planta drop column if exists linea_id, drop column if exists horas;
 alter table public.paradas_planta add constraint paradas_planta_fecha_key unique (fecha);

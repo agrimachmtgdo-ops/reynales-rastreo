@@ -100,22 +100,23 @@ begin
   if not public.puede_editar_planta() then
     raise exception 'Solo producción, gerencia o el administrador aprueban el plan.' using errcode = '42501';
   end if;
-  if jsonb_typeof(p_dias) is distinct from 'array' or jsonb_array_length(p_dias) = 0 then
-    raise exception 'El plan no tiene días.';
+  if jsonb_typeof(p_dias) is distinct from 'array'
+     or not exists (select 1 from jsonb_to_recordset(p_dias) x(fecha date) where x.fecha >= hoy) then
+    raise exception 'El plan no tiene días de hoy en adelante.';
   end if;
   if exists (select 1 from jsonb_to_recordset(p_dias) x(fecha date, linea_id uuid, kg numeric)
-              where x.fecha is null or x.linea_id is null or x.kg is null or x.kg < 0 or x.fecha < hoy or x.fecha > hoy + 90) then
-    raise exception 'Cada día del plan lleva fecha (de hoy a 90 días), línea y kg (0 o más).';
+              where x.fecha is null or x.linea_id is null or x.kg is null or x.kg < 0 or x.fecha > hoy + 90) then
+    raise exception 'Cada día del plan lleva fecha (hasta 90 días adelante), línea y kg (0 o más).';
   end if;
   if exists (select 1 from jsonb_to_recordset(p_dias) x(fecha date, linea_id uuid, kg numeric)
-              left join public.lineas_planta l on l.id = x.linea_id and l.activo where l.id is null) then
+              left join public.lineas_planta l on l.id = x.linea_id and l.activo where l.id is null and x.fecha >= hoy) then
     raise exception 'El plan nombra una línea que no existe o está inactiva.';
   end if;
 
   perform pg_advisory_xact_lock(hashtext('aprobar_plan_produccion'));
   select id into v_prev from public.planes_produccion where estado = 'vigente' for update;
   select coalesce(max(version), 0) + 1 into v_version from public.planes_produccion;
-  select max(x.fecha) into v_hasta from jsonb_to_recordset(p_dias) x(fecha date);
+  select max(x.fecha) into v_hasta from jsonb_to_recordset(p_dias) x(fecha date) where x.fecha >= hoy;
   update public.planes_produccion set estado = 'reemplazado' where id = v_prev;
   insert into public.planes_produccion (version, desde, hasta, nota, aprobado_por)
   values (v_version, hoy, greatest(v_hasta, hoy), nullif(btrim(coalesce(p_nota, '')), ''), auth.uid())
@@ -128,12 +129,23 @@ begin
    where d.plan_id = v_prev and d.fecha between hoy and hoy + 3;
   get diagnostics v_cong = row_count;
 
+  -- Lo nuevo: días desde hoy (un día que ya pasó por el cambio de las 03:00 se ignora). Si hay plan anterior, los días
+  -- congelados no se toman de aquí aunque falten en el plan anterior: se cambian solo con cambiar_dia_plan().
   insert into public.plan_produccion_dias (plan_id, fecha, linea_id, producto_id, kg)
   select v_id, x.fecha, x.linea_id, l.producto_id, round(sum(x.kg), 1)
     from jsonb_to_recordset(p_dias) x(fecha date, linea_id uuid, kg numeric)
     join public.lineas_planta l on l.id = x.linea_id
-   where not exists (select 1 from public.plan_produccion_dias d where d.plan_id = v_id and d.fecha = x.fecha and d.linea_id = x.linea_id)
+   where x.fecha >= hoy
+     and (v_prev is null or x.fecha > hoy + 3)
+     and not exists (select 1 from public.plan_produccion_dias d where d.plan_id = v_id and d.fecha = x.fecha and d.linea_id = x.linea_id)
    group by x.fecha, x.linea_id, l.producto_id;
+
+  -- Un día y línea que el plan anterior tenía y el nuevo no nombra queda en 0, para que no siga valiendo el plan viejo
+  -- (por ejemplo, si una línea se desactivó o un producto dejó de planificarse).
+  insert into public.plan_produccion_dias (plan_id, fecha, linea_id, producto_id, kg)
+  select v_id, d.fecha, d.linea_id, d.producto_id, 0
+    from public.plan_dias_vigentes(hoy + 4, hoy + 90) d
+   where not exists (select 1 from public.plan_produccion_dias n where n.plan_id = v_id and n.fecha = d.fecha and n.linea_id = d.linea_id);
 
   return jsonb_build_object('plan_id', v_id, 'version', v_version, 'congelados', v_cong, 'congelado_hasta', hoy + 3);
 end $$;
@@ -152,9 +164,10 @@ begin
     raise exception 'Solo producción, gerencia o el administrador cambian el plan.' using errcode = '42501';
   end if;
   if coalesce(length(btrim(p_motivo)), 0) < 3 then raise exception 'Escriba por qué cambia el plan.'; end if;
-  if p_fecha is null or p_fecha < hoy then raise exception 'Solo se cambian días de hoy en adelante.'; end if;
+  if p_fecha is null or p_fecha < hoy or p_fecha > hoy + 90 then raise exception 'Solo se cambian días de hoy a 90 días adelante.'; end if;
   if p_kg is null or p_kg < 0 then raise exception 'Los kg van de 0 en adelante.'; end if;
   if not exists (select 1 from public.lineas_planta where id = p_linea and activo) then raise exception 'La línea no existe o está inactiva.'; end if;
+  perform pg_advisory_xact_lock(hashtext('aprobar_plan_produccion'));
   select id into v_plan from public.planes_produccion where estado = 'vigente' for update;
   if v_plan is null then raise exception 'Todavía no hay un plan aprobado.'; end if;
   select kg into v_antes from public.plan_produccion_dias where plan_id = v_plan and fecha = p_fecha and linea_id = p_linea;
@@ -238,6 +251,10 @@ alter table public.paradas_planta drop constraint paradas_planta_fecha_key;
 create unique index paradas_planta_dia_linea on public.paradas_planta (fecha, coalesce(linea_id, '00000000-0000-0000-0000-000000000000'::uuid));
 comment on column public.paradas_planta.linea_id is 'Línea que para; vacío = toda la planta.';
 comment on column public.paradas_planta.horas is 'Horas de parada ese día; vacío = todo el día.';
+-- Quien carga una parada queda como su autor (el plan muestra el nombre): no se puede poner a otro.
+drop policy if exists paradas_planta_crear on public.paradas_planta;
+create policy paradas_planta_crear on public.paradas_planta for insert to authenticated
+  with check ((public.puede_registrar_lotes() or public.es_administrador()) and creado_por is not distinct from auth.uid());
 
 -- 5 · Parámetros del plan por Producción, con historial -------------------------------------------------------------
 create table public.productos_plan_historial (

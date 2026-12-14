@@ -72,3 +72,14 @@ test('resumenCumplimiento: % por día, totales solo con días cerrados y por sem
   assert.equal(r.semanas[0]!.desde, '2027-01-04');
   assert.equal(Math.round(r.totalPct!), 95);
 });
+
+test('repartirPorLinea: una línea parada ese día no recibe kg; la otra lleva todo', () => {
+  const plan = { producto: { producto_id: 'harina', nombre: 'harina' },
+    horizonte: [{ fecha: '2027-01-03', producirKg: 15_000, metaKg: 15_000 }, { fecha: '2027-01-04', producirKg: 20_000, metaKg: 20_000 }] } as unknown as PlanProducto;
+  const r = repartirPorLinea({
+    planes: [plan], lineas: [linea('a', 15_000), linea('b', 15_000)], productos: [{ id: 'harina', base: 'harina' }],
+    paradas: [{ id: '1', fecha: '2027-01-03', motivo: 'Mant.', linea_id: 'a' }, { id: '2', fecha: '2027-01-04', motivo: 'Mant.', linea_id: 'b', horas: 12 }],
+  });
+  assert.deepEqual(r.dias.filter((d) => d.fecha === '2027-01-03').map((d) => d.kg), [0, 15_000]);
+  assert.deepEqual(r.dias.filter((d) => d.fecha === '2027-01-04').map((d) => Math.round(d.kg)), [13_333, 6_667], 'media jornada de B: A lleva 2/3');
+});

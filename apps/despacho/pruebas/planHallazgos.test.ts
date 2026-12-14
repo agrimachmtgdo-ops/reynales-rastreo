@@ -47,10 +47,14 @@ test('H5 · libres a 30 días no promete lo que hace falta para pedidos posterio
   assert.equal(l.libresKg, 0, `libres = ${l.libresKg! / 1000} t, pero a capacidad el día 38 faltan ${-pl.aCapacidad![38]!.stockKg / 1000} t`);
 });
 
-test('H6 · libres a 30 días es 0 si hay faltante dentro del plazo', () => {
+test('H6 · con un atraso dentro del plazo, avisa y lo libre solo se entrega después de ponerse al día', () => {
   const pl = calcularPlan(P(), { liberadoKg: 0, enProcesoKg: 0 }, [{ producto_id: 'h', kg: 400_000, fecha: sumarDias(HOY, 2) }], HOY, sinParadas);
   const l = toneladasLibres(pl, 30);
-  assert.equal(l.libresKg, 0, `libres = ${l.libresKg! / 1000} t con ${pl.tardeKg / 1000} t que no llegan a tiempo el ${sumarDias(HOY, 2)}`);
+  assert.equal(l.conAtraso, true);
+  const ultimoNegativo = l.serie.map((d, i) => (d.stockKg < 0 ? i : -1)).filter((i) => i >= 0).pop()!;
+  assert.ok(l.libresKg! > 0 && l.libresKg! <= l.serie[29]!.stockKg - l.seguridadKg, `libres = ${l.libresKg! / 1000} t`);
+  const desde = l.entregaDesde(l.libresKg!)!;
+  assert.ok(desde > l.serie[ultimoNegativo]!.fecha, `entrega ${desde} después del atraso (${l.serie[ultimoNegativo]!.fecha})`);
 });
 
 test('H7 · libres a 30 días no cuenta lo en proceso que se libera después del día 30', () => {
@@ -98,7 +102,7 @@ test('cotizador: avisa si la fecha de despacho llega antes de poder entregar', (
   assert.equal(pideMasDeLoLibre(l, 100_000, sumarDias(HOY, 5)), true);
   assert.equal(pideMasDeLoLibre(l, 100_000, sumarDias(HOY, 12)), false);
   assert.equal(pideMasDeLoLibre(l, 180_000, sumarDias(HOY, 30)), true);
-  assert.match(textoLibres(l, 100_000, sumarDias(HOY, 5)), /no llega para el 18\/12/);
+  assert.match(textoLibres(l, 100_000, sumarDias(HOY, 5)), /no está listo para el despacho del 18\/12/);
   assert.match(textoLibres({ ...l, libresKg: 0, conAtraso: true }, 0), /salen tarde/);
 });
 
@@ -146,4 +150,36 @@ test('paradas de una línea o por horas bajan la capacidad de ese día', () => {
   const pl = calcularPlan(P({ capacidadPorFecha: { [sumarDias(HOY, 2)]: 20_000 } }), { liberadoKg: 0, enProcesoKg: 0 }, dem, HOY, sinParadas);
   assert.ok(pl.dias[2]!.producirKg <= 20_000);
   assert.equal(pl.tardeKg, 0);
+});
+
+test('Prueba de especialistas · lo congelado no pasa la capacidad del día: una parada nueva queda como conflicto', () => {
+  const dia2 = sumarDias(HOY, 2);
+  const pl = calcularPlan(P({ capacidadKg: 30_000, seguridadKg: 0, fijo: { [dia2]: 30_000 } }), { liberadoKg: 0, enProcesoKg: 0 },
+    [{ producto_id: 'h', kg: 60_000, fecha: sumarDias(HOY, 4) }], HOY, new Set([dia2]));
+  assert.equal(pl.horizonte[2]!.producirKg, 0, 'nada en el día parado');
+  assert.deepEqual(pl.conflictosAprobado, [{ fecha: dia2, aprobadoKg: 30_000, posibleKg: 0 }]);
+  assert.equal(pl.aCapacidad![3]!.stockKg, 60_000, 'a capacidad cuenta los días 0 y 1, no lo congelado del día parado');
+});
+
+test('Prueba de especialistas · lo que vence después del horizonte se cuenta el último día (plan y libres)', () => {
+  const pl = calcularPlan(P({ capacidadKg: 10_000, seguridadKg: 0 }), { liberadoKg: 300_000, enProcesoKg: 0 },
+    [{ producto_id: 'h', kg: 800_000, fecha: sumarDias(HOY, 75) }], HOY, sinParadas);
+  assert.equal(pl.fueraHorizonteKg, 800_000);
+  const l = toneladasLibres(pl, 30);
+  assert.ok(l.libresKg! < 300_000, `libres ${l.libresKg! / 1000} t: el pedido del día 75 descuenta`);
+  assert.ok(pl.horizonte.some((d) => d.producirKg > 0), 'el plan ya produce para ese pedido');
+});
+
+test('Prueba de especialistas · un pedido sin plazo también descuenta lo libre', () => {
+  const pl = calcularPlan(P({ capacidadKg: 1_000, seguridadKg: 0 }), { liberadoKg: 500_000, enProcesoKg: 0 },
+    [{ producto_id: 'h', kg: 300_000, fecha: null, hasta: null }], HOY, sinParadas);
+  const l = toneladasLibres(pl, 30);
+  const sin = calcularPlan(P({ capacidadKg: 1_000, seguridadKg: 0 }), { liberadoKg: 500_000, enProcesoKg: 0 }, [], HOY, sinParadas);
+  assert.ok(toneladasLibres(sin, 30).libresKg! - l.libresKg! > 200_000, `sin pedido ${toneladasLibres(sin, 30).libresKg! / 1000} t, con pedido ${l.libresKg! / 1000} t`);
+});
+
+test('Prueba de especialistas · el texto de libres redondea hacia abajo', () => {
+  const serie = Array.from({ length: 40 }, (_, i) => ({ fecha: sumarDias(HOY, i), stockKg: 600 }));
+  const l: LibresProducto = { libresKg: 600, faltaDesde: null, conAtraso: false, seguridadKg: 0, serie, producto_id: 'h', nombre: 'H', sinMedir: false };
+  assert.match(textoLibres(l, 0), /Libres a 30 días: 0 t/);
 });

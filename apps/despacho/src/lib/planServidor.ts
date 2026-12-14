@@ -63,11 +63,11 @@ export function armarPlan(hoy: string, d: DatosCrudos, error: string | null): Da
   const lineas = (d.lineas ?? []).map((l) => ({ ...l, horas_dia: Number(l.horas_dia) || 0,
     nominal_kg_dia: l.nominal_kg_dia == null ? null : Number(l.nominal_kg_dia), medida_kg_dia: l.medida_kg_dia == null ? null : Number(l.medida_kg_dia) }));
   const listaParadas = d.paradas ?? [];
-  const hasta = sumarDias(hoy, DIAS_PLAN + SEMANAS_PLAN * 7);
 
   const demanda: DemandaPlan[] = (d.demanda ?? []).flatMap((x) => {
     const kg = Number(x.kg);
-    if (!x.producto_id || !(kg > 0) || (x.fecha && x.fecha >= hasta)) return [];
+    // Lo que vence después del horizonte también entra: el plan lo cuenta el último día.
+    if (!x.producto_id || !(kg > 0)) return [];
     return [{ producto_id: baseDe(x.producto_id), kg, fecha: x.fecha, hasta: x.hasta, origen: x.origen }];
   });
 

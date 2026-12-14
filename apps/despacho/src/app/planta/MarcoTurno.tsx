@@ -60,7 +60,8 @@ export async function cargarTurno(supabase: Awaited<ReturnType<typeof crearClien
     const p = plan.planes.find((x) => x.producto.producto_id === productoId);
     const dia = p?.horizonte.find((d) => d.fecha === t.fecha);
     const aprobada = metaAprobada(plan.aprobado, t.fecha, t.linea_id);
-    const paradaPlanta = plan.paradas.some((x) => x.fecha === t.fecha && !x.linea_id && x.horas == null);
+    // Parada de toda la planta o de esta línea el día entero: meta 0 aunque el plan aprobado diga otra cosa.
+    const paradaPlanta = plan.paradas.some((x) => x.fecha === t.fecha && (!x.linea_id || x.linea_id === t.linea_id) && x.horas == null);
     const diaKg = aprobada ?? (dia?.parada ? 0 : dia?.metaKg ?? 0);
     metaKg = paradaPlanta ? 0 : metaTurno(diaKg, horarioTurno(t), turnosLinea).kg;
     if (p || aprobada != null) {

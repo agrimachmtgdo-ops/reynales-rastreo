@@ -232,8 +232,8 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
           </div>
           <div className="detalle-libres-plan">
             <small>
-              {libres.libresKg == null ? 'Sin capacidad cargada en Catálogos → Productos' : `Ya descuenta ${t(p.producto.seguridadKg)} de seguridad · ${textoEntrega(libres, 0)}`}
-              {libres.conAtraso ? ' · hay pedidos que salen tarde aun a capacidad, no hay nada libre'
+              {libres.libresKg == null ? 'Sin capacidad cargada en Catálogos → Productos' : `Ya descuenta ${t(p.producto.seguridadKg)} de seguridad · 1 t ${textoEntrega(libres, 1000)}`}
+              {libres.conAtraso ? ' · hay pedidos que salen tarde aun a capacidad; lo libre es para después de ponerse al día'
                 : libres.faltaDesde ? ` · aun a capacidad baja del stock de seguridad desde el ${fechaCorta(libres.faltaDesde)}` : ''}
             </small>
             {lineas.map((l) => (
@@ -241,6 +241,14 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
             ))}
           </div>
         </div>
+      )}
+      {p.conflictosAprobado.length > 0 && (
+        <p className="tarde-plan">
+          El plan aprobado pide más de lo que se puede: {p.conflictosAprobado.map((c) => `${fechaCorta(c.fecha)} ${t(c.aprobadoKg)} (se puede ${t(c.posibleKg)})`).join(', ')}. Cambie esos días con motivo en el plan aprobado.
+        </p>
+      )}
+      {p.fueraHorizonteKg > 0 && (
+        <p className="nota-semanas">Hay {t(p.fueraHorizonteKg)} de pedidos que vencen después de los {p.horizonte.length} días del plan: se cuentan el último día.</p>
       )}
       {p.tardeKg > 0 && (
         <p className="tarde-plan">

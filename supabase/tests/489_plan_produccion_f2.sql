@@ -80,7 +80,7 @@ select pg_temp.como(:'pro');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de('select public.aprobar_plan_produccion(''[]''::jsonb)') like 'El plan no tiene días%', 'un plan vacío no se aprueba');
 select pg_temp.verificar(pg_temp.error_de(format('select public.aprobar_plan_produccion(%L::jsonb)',
-  jsonb_build_array(jsonb_build_object('fecha', date :'hoy' - 1, 'linea_id', :'la', 'kg', 1)))) like 'Cada día del plan%', 'no se aprueban días pasados');
+  jsonb_build_array(jsonb_build_object('fecha', date :'hoy' - 1, 'linea_id', :'la', 'kg', 1)))) like 'El plan no tiene días%', 'un plan solo con días pasados no se aprueba');
 select pg_temp.verificar(pg_temp.error_de(format('select public.aprobar_plan_produccion(%L::jsonb)',
   jsonb_build_array(jsonb_build_object('fecha', :'hoy', 'linea_id', :'la', 'kg', -5)))) like 'Cada día del plan%', 'no se aprueban kg negativos');
 select pg_temp.verificar(pg_temp.error_de(format('select public.aprobar_plan_produccion(%L::jsonb)',
@@ -113,6 +113,7 @@ select pg_temp.como(:'pro');
 set role authenticated;
 select pg_temp.verificar(pg_temp.error_de(format('select public.cambiar_dia_plan(%L, %L, 1000, ''x'')', :'hoy', :'la')) like 'Escriba por qué%', 'un cambio sin motivo no se guarda');
 select pg_temp.verificar(pg_temp.error_de(format('select public.cambiar_dia_plan(%L, %L, 1000, ''Falta soya'')', date :'hoy' - 1, :'la')) like 'Solo se cambian días%', 'no se cambian días pasados');
+select pg_temp.verificar(pg_temp.error_de(format('select public.cambiar_dia_plan(%L, %L, 1000, ''Falta soya'')', date :'hoy' + 400, :'la')) like 'Solo se cambian días%', 'no se cambian días más allá de 90 días');
 select public.cambiar_dia_plan((date :'hoy' + 1), :'la', 12000, 'Falta soya en silo');
 reset role;
 select pg_temp.verificar((select kg from public.plan_dias_vigentes((date :'hoy' + 1), (date :'hoy' + 1)) where linea_id = :'la') = 12000, 'el cambio se aplica al día congelado');
@@ -173,6 +174,31 @@ select pg_temp.verificar(exists (select 1 from jsonb_array_elements((:'d')::json
 select pg_temp.verificar(exists (select 1 from jsonb_array_elements((:'d')::jsonb -> 'paradas') x
                                   where x ->> 'motivo' = 'Mantenimiento 489' and x ->> 'linea' = 'Línea 489 A' and (x ->> 'horas')::numeric = 8 and x ->> 'creado_por' = 'Producción 489'),
                          'la parada trae línea, horas y quién la marcó');
+
+-- Versión 3 con solo la línea A: la línea B queda en 0 desde hoy + 4 (no sigue la versión vieja) y el plan nuevo no
+-- pisa un día congelado aunque lo nombre; un día que ya pasó (el cambio de las 03:00) se ignora.
+select jsonb_agg(jsonb_build_object('fecha', date :'hoy' + g, 'linea_id', :'la', 'kg', 1000)) as p3 from generate_series(-1, 9) g \gset
+select (:'p3')::jsonb || jsonb_build_array(jsonb_build_object('fecha', date :'hoy' + 1, 'linea_id', :'lb', 'kg', 9999)) as p3 \gset
+select pg_temp.como(:'pro');
+set role authenticated;
+select public.aprobar_plan_produccion(:'p3'::jsonb) as r3 \gset
+reset role;
+select pg_temp.verificar((:'r3')::jsonb ->> 'version' = '3', 'la versión 3 se aprueba aunque traiga un día que ya pasó');
+select pg_temp.verificar((select kg from public.plan_dias_vigentes((date :'hoy' + 1), (date :'hoy' + 1)) where linea_id = :'lb') = 20000, 'el plan nuevo no cambia un día congelado');
+select pg_temp.verificar((select kg from public.plan_dias_vigentes((date :'hoy' + 1), (date :'hoy' + 1)) where linea_id = :'la') = 12000, 'el cambio con motivo del día congelado sigue');
+select pg_temp.verificar((select kg from public.plan_dias_vigentes((date :'hoy' + 5), (date :'hoy' + 5)) where linea_id = :'lb') = 0
+                     and (select kg from public.plan_dias_vigentes((date :'hoy' + 5), (date :'hoy' + 5)) where linea_id = :'la') = 1000, 'la línea que el plan nuevo no nombra queda en 0');
+select pg_temp.verificar(not exists (select 1 from public.plan_produccion_dias d join public.planes_produccion p on p.id = d.plan_id
+                                      where p.version = 3 and d.fecha < date :'hoy'), 'el día que ya pasó no se guarda');
+
+-- Quien carga una parada queda como su autor.
+select pg_temp.como(:'adm');
+set role authenticated;
+select pg_temp.verificar(pg_temp.error_de(format('insert into public.paradas_planta (fecha, motivo, creado_por) values (%L, ''Falso 489'', %L)', date :'hoy' + 7, :'pro')) is not null,
+                         'no se carga una parada a nombre de otro');
+insert into public.paradas_planta (fecha, motivo) values ((date :'hoy' + 7), 'Propia 489');
+reset role;
+select pg_temp.verificar((select creado_por from public.paradas_planta where motivo = 'Propia 489') = :'adm', 'la parada queda a nombre de quien la cargó');
 
 -- Parámetros con motivo e historial.
 select pg_temp.como(:'com');

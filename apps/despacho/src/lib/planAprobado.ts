@@ -64,8 +64,15 @@ export function metaAprobada(aprobado: PlanAprobado | null, fecha: string, linea
  * Reparte lo que sugiere el plan de cada producto entre sus líneas (en proporción a su capacidad; iguales si no
  * tienen) para aprobarlo. Productos sin líneas quedan fuera (no hay dónde producir) y se devuelven aparte.
  */
-export function repartirPorLinea(datos: { planes: PlanProducto[]; lineas: LineaPlan[]; productos: { id: string; base: string }[] }): { dias: { fecha: string; linea_id: string; kg: number }[]; sinLinea: string[] } {
+export function repartirPorLinea(datos: { planes: PlanProducto[]; lineas: LineaPlan[]; productos: { id: string; base: string }[]; paradas?: Parada[] }): { dias: { fecha: string; linea_id: string; kg: number }[]; sinLinea: string[] } {
   const baseDe = new Map(datos.productos.map((p) => [p.id, p.base]));
+  // Parte del día que trabaja cada línea (1 = todo el día; 0 = parada): una línea parada no recibe kg ese día.
+  const trabaja = (l: LineaPlan, fecha: string) => {
+    const horasLinea = l.horas_dia > 0 ? l.horas_dia : 24;
+    let horas = 0;
+    for (const p of datos.paradas ?? []) if (p.fecha === fecha && (!p.linea_id || p.linea_id === l.linea_id)) horas += p.horas ?? horasLinea;
+    return Math.max(0, 1 - horas / horasLinea);
+  };
   const dias: { fecha: string; linea_id: string; kg: number }[] = [];
   const sinLinea: string[] = [];
   for (const plan of datos.planes) {
@@ -75,7 +82,12 @@ export function repartirPorLinea(datos: { planes: PlanProducto[]; lineas: LineaP
     const total = peso.reduce((a, b) => a + b, 0);
     for (const d of plan.horizonte) {
       const kg = d.metaKg;
-      suyas.forEach((l, i) => dias.push({ fecha: d.fecha, linea_id: l.linea_id, kg: Math.round((total > 0 ? kg * peso[i]! / total : kg / suyas.length) * 10) / 10 }));
+      const hoy = suyas.map((l, i) => (total > 0 ? peso[i]! : 1) * trabaja(l, d.fecha));
+      const suma = hoy.reduce((a, b) => a + b, 0);
+      // Si todas paran (no debería haber kg ese día), se reparte como siempre para no perder lo aprobado.
+      const w = suma > 0 ? hoy : suyas.map((_, i) => (total > 0 ? peso[i]! : 1));
+      const sw = w.reduce((a, b) => a + b, 0);
+      suyas.forEach((l, i) => dias.push({ fecha: d.fecha, linea_id: l.linea_id, kg: Math.round((sw > 0 ? kg * w[i]! / sw : kg / suyas.length) * 10) / 10 }));
     }
   }
   return { dias, sinLinea };
