@@ -66,6 +66,10 @@ update public.turnos_planta set duracion_unica = true where id = :'t';
 -- 2. Parada que empieza antes de abrir: se recorta a la apertura. Una que terminó antes de abrir, se rechaza.
 --    El control nace apagado; con el turno abierto tarde en el sistema (sin hora de marcha) no se toca la parada.
 update public.controles_produccion set activo = true where clave = 'paradas_desde_apertura';
+--    El horario del turno empieza 2 h antes de abrir, para que la prueba no dependa de la hora del día
+--    (cerca de la medianoche, una plantilla de las 00:00 haría que el turno pareciera abierto a tiempo).
+update public.turnos_planta set fecha = ((:'abre'::timestamptz - interval '2 hours') at time zone 'America/La_Paz')::date,
+  hora_inicio = ((:'abre'::timestamptz - interval '2 hours') at time zone 'America/La_Paz')::time where id = :'t';
 insert into public.motivos_planta (tipo, nombre, orden, lineas, categoria) values ('parada', 'Espera 489', 489, array[:'lin'::uuid], 'operacion') returning id as mpar \gset
 select set_config('request.jwt.claims', json_build_object('sub', :'tab', 'role', 'authenticated')::text, false) \gset
 set role authenticated;
@@ -78,7 +82,7 @@ select pg_temp.verificar((select parada_inicio = date_trunc('minute', :'abre'::t
   'turno abierto tarde (plantilla 00:00): la parada anterior a la apertura se acepta tal cual');
 update public.eventos_turno set anulado_en = now(), motivo_anulacion = 'prueba 494' where id = (:'p0'::jsonb ->> 'evento_id')::uuid;
 -- Plantilla que empieza a la hora de apertura: el turno se abrió a tiempo y la regla se aplica.
-update public.turnos_planta set hora_inicio = (:'abre'::timestamptz at time zone 'America/La_Paz')::time where id = :'t';
+update public.turnos_planta set fecha = :'fecha', hora_inicio = (:'abre'::timestamptz at time zone 'America/La_Paz')::time where id = :'t';
 set role authenticated;
 select public.registrar_evento_turno(:'t', jsonb_build_object('uid', gen_random_uuid(), 'tipo', 'parada',
   'motivo_id', :'mpar',
