@@ -6,6 +6,7 @@ import { hoyLaPaz } from '@/lib/cotizaciones';
 import { fechaCorta, monto } from '@/lib/tesoreria';
 import { CLASE_PARTIDA, ROLES, desdePorDefecto, diasAtraso, leerEstadoCuenta, textoSaldo, type Moneda } from '@/lib/finanzas';
 import PestanasFinanzas from '../../Pestanas';
+import { guardarCuentaTercero } from '../../pagos/acciones';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +18,13 @@ interface PartidaAbierta {
 }
 
 /** Finanzas › Terceros › ficha (F1): partidas abiertas y estado de cuenta de un tercero, con Excel. */
+interface CuentaTercero {
+  id: string; banco: string; numero: string; titular: string | null; moneda: Moneda; vigente: boolean;
+  registrado_por: string | null; registrado_en: string; reemplazada_en: string | null;
+}
+
 export default async function PaginaTercero({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ desde?: string; hasta?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ desde?: string; hasta?: string; ok?: string; error?: string }>;
 }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
@@ -31,17 +37,21 @@ export default async function PaginaTercero({ params, searchParams }: {
   const hoy = hoyLaPaz();
   const hasta = fechaValida(sp.hasta) ?? hoy;
   const desde = fechaValida(sp.desde) ?? desdePorDefecto(hasta);
-  const [ter, roles, abiertas, ec] = await Promise.all([
+  const [ter, roles, abiertas, ec, cts] = await Promise.all([
     supabase.from('terceros').select('id, nombre, documento').eq('id', id).maybeSingle(),
     supabase.rpc('fin_tercero_roles', { p_tercero: id }),
     supabase.from('partidas').select('id, lado, clase, documento, descripcion, fecha, vence_el, moneda, monto, saldo, estado')
       .eq('tercero_id', id).in('estado', ['abierta', 'parcial']).order('vence_el', { ascending: true, nullsFirst: false }).order('fecha'),
     supabase.rpc('fin_estado_cuenta', { p_tercero: id, p_desde: desde, p_hasta: hasta }),
+    supabase.rpc('fin_tercero_cuentas', { p_tercero: id }),
   ]);
   if (!ter.data) notFound();
   const t = ter.data as { id: string; nombre: string; documento: string | null };
   const partidas = ((abiertas.data ?? []) as PartidaAbierta[]).map((p) => ({ ...p, monto: Number(p.monto), saldo: Number(p.saldo) }));
   const movimientos = leerEstadoCuenta(ec.data);
+  // F4: cuenta bancaria a la que se le paga (con historial). Si la migración de pagos falta, no se muestra.
+  const cuentas = cts.error ? null : ((cts.data ?? []) as CuentaTercero[]);
+  const vigente = cuentas?.find((c) => c.vigente) ?? null;
   const monedas = [...new Set([...partidas.map((p) => p.moneda), ...movimientos.map((m) => m.moneda)])].sort();
   const saldoMoneda = (m: Moneda) => Math.round(partidas.filter((p) => p.moneda === m)
     .reduce((a, p) => a + (p.lado === 'cobrar' ? p.saldo : -p.saldo), 0) * 100) / 100;
@@ -60,6 +70,8 @@ export default async function PaginaTercero({ params, searchParams }: {
       </div>
       <PestanasFinanzas activa="terceros" />
       {(abiertas.error || ec.error) && <div className="mensaje-error">No se pudo leer todo el estado de cuenta. Vuelva a intentar.</div>}
+      {sp.ok && <div className="teso-aviso" role="status">{sp.ok}</div>}
+      {sp.error && <div className="mensaje-error" role="alert">{sp.error}</div>}
 
       <section className="cxp-tarjetas" aria-label="Saldo">
         {monedas.length === 0 && <div className="tarjeta cxp-cifra"><span className="ayuda">Saldo</span><strong>Al día</strong><span className="ayuda">Sin deudas abiertas</span></div>}
@@ -132,6 +144,32 @@ export default async function PaginaTercero({ params, searchParams }: {
         )}
         <p className="ayuda" style={{ padding: '8px 20px 16px' }}>Debe sube lo que el tercero nos debe; haber lo baja. Saldo positivo: nos debe; negativo: le debemos.</p>
       </section>
+
+      {cuentas && (
+        <section className="tarjeta teso-panel">
+          <h2>Cuenta bancaria para pagarle</h2>
+          {vigente
+            ? <p><strong>{vigente.banco}</strong> · {vigente.numero} ({vigente.moneda}){vigente.titular ? ` · a nombre de ${vigente.titular}` : ''}<br />
+                <span className="ayuda">Registrada el {fechaCorta(vigente.registrado_en.slice(0, 10))}{vigente.registrado_por ? ` por ${vigente.registrado_por}` : ''}</span></p>
+            : <p className="ayuda">Sin cuenta registrada: no se le puede pagar por transferencia desde la propuesta semanal.</p>}
+          <form action={guardarCuentaTercero} className="teso-form teso-form-2">
+            <input type="hidden" name="tercero_id" value={t.id} />
+            <label>Banco<input name="banco" required maxLength={80} defaultValue={vigente?.banco ?? ''} /></label>
+            <label>Número de cuenta<input name="numero" required maxLength={40} defaultValue={vigente?.numero ?? ''} /></label>
+            <label>A nombre de<input name="titular" maxLength={160} defaultValue={vigente?.titular ?? ''} /></label>
+            <label>Moneda<select name="moneda" defaultValue={vigente?.moneda ?? 'BOB'}><option value="BOB">Bs</option><option value="USD">USD</option></select></label>
+            <div className="teso-ancho">
+              <p className="ayuda">Cambiar el banco o el número anula las firmas de las propuestas de pago abiertas con este tercero: hay que volver a firmar. Confirme el cambio con el proveedor por teléfono antes de guardarlo.</p>
+              <button className="boton secundario">{vigente ? 'Guardar cambios' : 'Registrar la cuenta'}</button>
+            </div>
+          </form>
+          {cuentas.filter((c) => !c.vigente).length > 0 && (
+            <ul className="ayuda">
+              {cuentas.filter((c) => !c.vigente).map((c) => <li key={c.id}>Antes: {c.banco} · {c.numero} ({c.moneda}), reemplazada el {fechaCorta((c.reemplazada_en ?? '').slice(0, 10))}</li>)}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -107,6 +107,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280221000200_fin_f1_consultas.sql ]] && continue
   [[ "$f" == *20280222000100_fin_f2_compras.sql ]] && continue
   [[ "$f" == *20280223000100_fin_f3_ventas.sql ]] && continue
+  [[ "$f" == *20280224000100_fin_f4_pagos.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2687,6 +2688,16 @@ echo "→ Finanzas F3: la deuda del cliente nace con la factura; anticipos de cl
 "${PSQL[@]}" -d "$DB" -f revertir/20280223000100_fin_f3_ventas.sql >/dev/null
 "${PSQL[@]}" -d "$DB" -tAc "select to_regprocedure('public.fin_partidas_abiertas()') is null and to_regprocedure('public.fin_anticipos()') is null and not exists (select 1 from public.partidas where clase = 'venta_por_facturar') and position('venta_por_facturar' in pg_get_functiondef('public.fin_sinc_cxc_cuota(uuid)'::regprocedure)) = 0" | grep -qx t || { echo "FALLÓ: la reversión de F3 no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280223000100_fin_f3_ventas.sql >/dev/null
+echo "→ Finanzas F4: propuesta de pagos semanal con firmas y control de cambio de cuenta"
+"${PSQL[@]}" -d "$DB" -f migrations/20280224000100_fin_f4_pagos.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -f tests/507_fin_f4_pagos.sql
+echo "→ ida y vuelta de la reversión de F4 (se detiene si ya hay cuentas de terceros)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.terceros_cuentas (tercero_id, banco, numero, moneda) select id, 'Banco', '1234', 'BOB' from public.terceros where sistema is null limit 1" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20280224000100_fin_f4_pagos.sql 2>/dev/null; then echo "FALLÓ: la reversión de F4 debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.terceros_cuentas where numero = '1234' and banco = 'Banco'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280224000100_fin_f4_pagos.sql >/dev/null
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.propuestas_pago') is null and to_regclass('public.terceros_cuentas') is null and to_regprocedure('public.fin_propuesta_pagar(uuid,jsonb)') is null" | grep -qx t || { echo "FALLÓ: la reversión de F4 no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280224000100_fin_f4_pagos.sql >/dev/null
 # Producción · Fase 1 (revisión crítica): consumo medido en el cierre del día, punto de rechazo, factor fijo por turno,
 # kg/t sin aditivos e interruptores de control (nacen apagados).
 echo "→ Producción · Fase 1: medir en lugar de deducir"
