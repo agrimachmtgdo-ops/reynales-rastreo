@@ -144,10 +144,11 @@ export function leerMonto(texto: string | null | undefined): number | null {
 // ---------------------------------------------------------------------------
 
 /** Pestañas de Tesorería: el libro y lo pendiente tienen página propia; el resto va con ?ver=. */
-export type PestanaTesoreria = 'libro' | 'revisar' | 'arqueo' | 'conciliar' | VistaTesoreria;
+export type PestanaTesoreria = 'libro' | 'revisar' | 'pagar' | 'arqueo' | 'conciliar' | VistaTesoreria;
 export const PESTANAS: { clave: PestanaTesoreria; texto: string; href: string }[] = [
   { clave: 'libro', texto: 'Libro', href: '/tesoreria/libro' },
   { clave: 'revisar', texto: 'Por revisar', href: '/tesoreria/revisar' },
+  { clave: 'pagar', texto: 'Por pagar', href: '/tesoreria/pagar' },
   { clave: 'arqueo', texto: 'Arqueo de caja', href: '/tesoreria/arqueo' },
   { clave: 'conciliar', texto: 'Conciliación', href: '/tesoreria/conciliar' },
   ...VISTAS.map((v) => ({ clave: v.clave, texto: v.texto, href: `/tesoreria?ver=${v.clave}` })),
