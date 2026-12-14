@@ -109,6 +109,7 @@ export default async function PaginaCobranzas({ searchParams }: { searchParams: 
         <Link href="/cobranzas?ver=clientes" aria-current={ver === 'clientes' || ver === 'estados' ? 'page' : undefined}>Clientes</Link>
         <Link href="/cobranzas?ver=abonos" aria-current={ver === 'abonos' ? 'page' : undefined}>Abonos{declarados > 0 && <span className="conteo-pestana" aria-label={`${declarados} por confirmar`}>{declarados}</span>}</Link>
         <Link href="/cobranzas/facturas">Facturas</Link>
+        <Link href={`/cobranzas/gestion${elegido ? `?cliente=${elegido}` : ''}`}>Gestión y crédito</Link>
         {permisos.gestionaCobranzas && <Link href="/cobranzas?ver=cierre" aria-current={ver === 'cierre' ? 'page' : undefined}>Cierre de mes</Link>}
       </nav>
       {rechazados.length > 0 && ver !== 'cierre' && (

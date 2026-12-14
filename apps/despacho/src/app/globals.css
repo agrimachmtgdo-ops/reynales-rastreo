@@ -10800,3 +10800,32 @@ a.tb-dia:hover { background: #f8faf8; }
 .ven-por-aprobar ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
 .ven-por-aprobar li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #f0e9dd; }
 .ven-por-aprobar li small { display: block; color: #6b5a48; }
+
+/* ERP E4b: gestión de cobranza, antigüedad y límite de crédito (diseño «Ventas - E4 gestión de cobranza», aprobado 2026-12-13). */
+.pagina-ventas .ven-filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 16px 0; }
+.pagina-ventas .ven-filtros label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+.gc-antiguedad td.gc-vencido { color: var(--aviso-texto); font-weight: 700; }
+.gc-antiguedad tr.gc-total td { font-weight: 700; border-top: 2px solid var(--borde); }
+.gc-tramos { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin: 12px 0; }
+.gc-tramo { background: var(--crema); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.gc-tramo span { font-size: 13px; font-weight: 700; color: #6b5a48; }
+.gc-tramo strong { font-size: 17px; color: var(--tinta); }
+.gc-tramo.gc-tramo-alerta { background: #fdf6e0; }
+.gc-tramo.gc-tramo-alerta span { color: var(--aviso-texto); }
+.gc-rejilla { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.gc-lateral { display: flex; flex-direction: column; gap: 16px; }
+@media (max-width: 900px) { .gc-rejilla { grid-template-columns: 1fr; } }
+.gc-lista { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; }
+.gc-gestion { display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid #f0e9dd; }
+.gc-gestion small { display: block; color: #6b5a48; font-size: 13px; }
+.gc-gestion-estado { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+@media (max-width: 640px) { .gc-gestion { grid-template-columns: 1fr; } .gc-gestion-estado { align-items: flex-start; } }
+.credito-cuentas { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.credito-cuentas div { display: flex; justify-content: space-between; gap: 12px; }
+.credito-cuentas dt { color: #6b5a48; }
+.credito-cuentas dd { margin: 0; font-variant-numeric: tabular-nums; }
+.credito-cuentas .credito-libre { border-top: 1px solid var(--borde); padding-top: 6px; font-weight: 700; }
+.credito-cuentas .credito-libre dd { color: var(--verde-oscuro); }
+.credito-cuentas dd.gc-negativo { color: var(--rojo); }
+.credito-pedido.credito-pasa { border-left: 4px solid var(--rojo); }
+.credito-aviso { margin: 8px 0; padding: 10px 14px; border-radius: 8px; background: var(--rojo-suave); border: 1px solid #f3c7c1; color: var(--tinta); }

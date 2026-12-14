@@ -95,6 +95,7 @@ for f in migrations/*.sql; do
   [[ "$f" == *20280204000100_erp_e3_arqueo_conciliacion.sql ]] && continue
   # ERP · E4a (facturas, notas de crédito y libro de ventas): después de E3, con su prueba y la ida y vuelta de su reversión.
   [[ "$f" == *20280205000100_erp_e4a_facturas.sql ]] && continue
+  [[ "$f" == *20280206000100_erp_e4b_credito_gestion.sql ]] && continue
   # Producción · Fase 1 (medir en lugar de deducir): consumo medido, punto de rechazo, factor por turno. Al final, con su prueba.
   [[ "$f" == *20280210000100_produccion_f1_medicion.sql ]] && continue
   [[ "$f" == *20280211000100_produccion_f2_controles.sql ]] && continue
@@ -2568,6 +2569,17 @@ if "${PSQL[@]}" -d "$DB" -f revertir/20280205000100_erp_e4a_facturas.sql 2>/dev/
 "${PSQL[@]}" -d "$DB" -f revertir/20280205000100_erp_e4a_facturas.sql
 "${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.ventas_documentos') is null and not exists (select 1 from information_schema.columns where (table_name = 'cxc_cuotas' and column_name = 'factura_id') or (table_name = 'cxc_ajustes' and column_name = 'documento_id')) and not exists (select 1 from pg_trigger where tgname in ('cxc_cuota_factura', 'cxc_cuota_factura_monto')) and position('documento_id' in pg_get_functiondef('public.cxc_cuadrar_pedido(uuid)'::regprocedure)) = 0 and position('documento_id' in pg_get_functiondef('public.guardar_cuotas_pedido(uuid,jsonb)'::regprocedure)) = 0 and position('documento_id' in pg_get_functiondef('public.resolver_ajuste_cxc(uuid,boolean,text)'::regprocedure)) = 0 and has_function_privilege('authenticated', 'public.resolver_ajuste_cxc(uuid,boolean,text)', 'execute')" | grep -qx t || { echo "FALLÓ: la reversión de E4a no dejó todo como antes"; exit 1; }
 "${PSQL[@]}" -d "$DB" -f migrations/20280205000100_erp_e4a_facturas.sql
+# ERP · E4b: límite de crédito, aprobación de gerencia, seguimiento de cobranza y antigüedad.
+echo "→ ERP · E4b límite de crédito, gestión de cobranza y antigüedad"
+"${PSQL[@]}" -d "$DB" -f migrations/20280206000100_erp_e4b_credito_gestion.sql
+"${PSQL[@]}" -d "$DB" -f tests/496_erp_e4b_credito_gestion.sql
+echo "→ ida y vuelta de la reversión de E4b (se detiene si ya hay gestiones o límites)"
+"${PSQL[@]}" -d "$DB" -c "insert into public.cxc_bitacora (entidad, entidad_id, accion) values ('gestion', gen_random_uuid(), 'prueba')" >/dev/null
+if "${PSQL[@]}" -d "$DB" -f revertir/20280206000100_erp_e4b_credito_gestion.sql 2>/dev/null; then echo "FALLÓ: la reversión de E4b debía detenerse"; exit 1; fi
+"${PSQL[@]}" -d "$DB" -c "delete from public.cxc_bitacora where entidad = 'gestion'" >/dev/null
+"${PSQL[@]}" -d "$DB" -f revertir/20280206000100_erp_e4b_credito_gestion.sql
+"${PSQL[@]}" -d "$DB" -tAc "select to_regclass('public.cxc_limites_credito') is null and to_regclass('public.cxc_gestiones') is null and to_regclass('public.cxc_credito_aprobaciones') is null and not exists (select 1 from pg_trigger where tgname = 'cxc_credito_al_confirmar') and to_regprocedure('public.cxc_antiguedad(date,uuid)') is null" | grep -qx t || { echo "FALLÓ: la reversión de E4b no dejó todo como antes"; exit 1; }
+"${PSQL[@]}" -d "$DB" -f migrations/20280206000100_erp_e4b_credito_gestion.sql
 # Producción · Fase 1 (revisión crítica): consumo medido en el cierre del día, punto de rechazo, factor fijo por turno,
 # kg/t sin aditivos e interruptores de control (nacen apagados).
 echo "→ Producción · Fase 1: medir en lugar de deducir"
