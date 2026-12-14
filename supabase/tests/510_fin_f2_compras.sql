@@ -1,4 +1,4 @@
--- Finanzas · F2 (20280222000100): orden de compra → recepción → factura con cotejo de tres vías.
+-- Finanzas · F2 (20280226000100): orden de compra → recepción → factura con cotejo de tres vías.
 -- Firmas por monto (gerencia desde Bs 20.000; el propietario firma último desde Bs 100.000), recepción con tolerancia,
 -- factura que cuadra queda aprobada y en el libro; la que no cuadra queda por aprobar con la causa; recibido sin facturar.
 -- Todo dentro de una transacción que se deshace.

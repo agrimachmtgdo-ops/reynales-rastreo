@@ -1,4 +1,4 @@
--- Finanzas · F1 (20280221000200): saldos por tercero, estado de cuenta con saldo corrido, antigüedad y quién ve qué.
+-- Finanzas · F1 (20280225000200): saldos por tercero, estado de cuenta con saldo corrido, antigüedad y quién ve qué.
 -- Todo dentro de una transacción que se deshace.
 \set QUIET on
 \pset tuples_only on

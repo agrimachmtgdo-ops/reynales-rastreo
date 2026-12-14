@@ -81,7 +81,7 @@ export default function FormularioAnalisis({
     const malos = parametros.filter((p) => p.tipo === 'numero' && Number.isNaN(valorDe(p) as number));
     if (malos.length) return setEstado({ tipo: 'error', texto: `Revise el número de: ${malos.map((p) => p.nombre).join(', ')}.` });
     if (suma > 100) return setEstado({ tipo: 'error', texto: `La composición por tamaño suma ${pct(suma)}: no puede pasar de 100 %.` });
-    if (archivos.length === 0) return setEstado({ tipo: 'error', texto: lab ? 'Adjunte la foto o el PDF del certificado.' : 'Saque la foto de la muestra.' });
+    if (lab && archivos.length === 0) return setEstado({ tipo: 'error', texto: 'Adjunte la foto o el PDF del certificado.' });
     setOcupado(true);
     try {
       const { prepararArchivo } = await import('@/lib/comprimir');
@@ -198,7 +198,9 @@ export default function FormularioAnalisis({
       {fuera.length > 0 && <div className="aviso-fuera" role="status">Fuera de límite: {fuera.map((p) => p.nombre).join(', ')}. {fuera.some((p) => p.retiene) ? 'El lote quedará retenido al guardar.' : 'Para liberar habrá que escribir el motivo.'}</div>}
 
       <div>
-        <span className="etiqueta-campo">{lab ? 'Certificado (foto o PDF, varias páginas)' : 'Foto de la muestra'} <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
+        {lab
+          ? <span className="etiqueta-campo">Certificado (foto o PDF, varias páginas) <span className="obligatorio" aria-hidden="true">*</span><span className="solo-lector"> (obligatorio)</span></span>
+          : <span className="etiqueta-campo">Foto de la muestra <span className="opcional">(opcional)</span></span>}
         <div className="botones-fotos">
           <button type="button" className="boton secundario" onClick={() => camara.current?.click()} disabled={ocupado || archivos.length >= MAXIMO}>Sacar foto</button>
           <button type="button" className="boton secundario" onClick={() => elegir.current?.click()} disabled={ocupado || archivos.length >= MAXIMO}>{lab ? 'Adjuntar foto o PDF' : 'Elegir foto'}</button>

@@ -14,8 +14,8 @@
 --    fin_terceros_saldos, fin_antiguedad y fin_estado_cuenta pasan a leer lo abierto con esta regla.
 --  * No se toca Cobranzas ni se borra nada: solo cambia cómo el libro clasifica lo que ya existe.
 --
--- Prueba:    supabase/tests/506_fin_f3_ventas.sql
--- Reversión: supabase/revertir/20280223000100_fin_f3_ventas.sql
+-- Prueba:    supabase/tests/511_fin_f3_ventas.sql
+-- Reversión: supabase/revertir/20280227000100_fin_f3_ventas.sql
 -- =============================================================================
 set search_path = public, extensions;
 

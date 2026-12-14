@@ -1,6 +1,6 @@
 /**
  * Finanzas · F3 · Ventas en el libro (replanteo aprobado 2026-12-14): la deuda del cliente nace con la factura.
- * La regla vive en 20280223000100_fin_f3_ventas.sql; aquí solo se leen y suman las filas para las pantallas.
+ * La regla vive en 20280227000100_fin_f3_ventas.sql; aquí solo se leen y suman las filas para las pantallas.
  */
 import type { Moneda } from './finanzas';
 

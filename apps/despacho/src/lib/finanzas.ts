@@ -1,7 +1,7 @@
 /**
  * Finanzas · F1 (replanteo del módulo de finanzas con SAP como referencia, aprobado 2026-12-14).
  * Textos y cálculos puros de Finanzas › Posición y Finanzas › Terceros. El libro de partidas, sus permisos y sus
- * reglas viven en la base (20280221000100_fin_f1_partidas.sql y 20280221000200_fin_f1_consultas.sql).
+ * reglas viven en la base (20280225000100_fin_f1_partidas.sql y 20280225000200_fin_f1_consultas.sql).
  */
 
 export type Moneda = 'USD' | 'BOB';

@@ -19,7 +19,7 @@
 --  * No se borra ni se cambia nada de los módulos. Los saldos de apertura de Tesorería son por cuenta de dinero,
 --    no por tercero: no entran aquí (Ronald dejó la apertura con saldos reales para después).
 --
--- Reversión: supabase/revertir/20280221000100_fin_f1_partidas.sql (se detiene si ya hay partidas).
+-- Reversión: supabase/revertir/20280225000100_fin_f1_partidas.sql (se detiene si ya hay partidas).
 -- =============================================================================
 set search_path = public, extensions;
 
