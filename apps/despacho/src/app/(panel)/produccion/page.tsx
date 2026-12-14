@@ -9,7 +9,8 @@ import { celdaT, claseStock, fechaCorta, nombreDia, sumarDias, type PlanProducto
 import { armarLibres, cargarCapacidadLineas } from '@/lib/libresServidor';
 import { textoCapacidad, textoEntrega, type CapacidadLinea, type LibresProducto } from '@/lib/libres';
 import type { PlanAprobado } from '@/lib/planAprobado';
-import { aprobarPlan, guardarParametrosPlan, marcarParada, quitarParada } from './acciones';
+import { aprobarPlan, guardarModoPlan, guardarParametrosPlan, marcarParada, quitarParada } from './acciones';
+import { BloqueClases, BloqueMateriaPrima } from './BloquesMateriaPrima';
 
 export const dynamic = 'force-dynamic';
 
@@ -122,6 +123,11 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
 
       {!semanal && planes.map((p) => <TablaDias key={p.producto.producto_id} plan={p} aprobado={aprobado ? aprobadoDe(p.producto.producto_id) : null} />)}
 
+      {planes.length > 0 && (
+        <BloqueMateriaPrima hoy={hoy} mp={datos.materiaPrima} arribos={datos.arribos} catalogo={datos.catalogo} lineas={datos.lineas} editaPlan={editaPlan} />
+      )}
+      <BloqueClases clases={datos.clases} />
+
       <div className="paradas-plan">
         <div className="titulo-paradas">
           <strong>Paradas de planta</strong>
@@ -169,7 +175,11 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
           {planes.map((p) => (
             <dl key={p.producto.producto_id}>
               <dt>{p.producto.nombre}</dt>
-              <dd>{capTexto(p)} · libera en {diasTexto(p.producto.diasLiberacion)} · seguridad {t(p.producto.seguridadKg)}</dd>
+              <dd>
+                {capTexto(p)} · libera en {diasTexto(p.producto.diasLiberacion)} · seguridad {t(p.producto.seguridadKg)}
+                {` · ${p.producto.nivelado ? `plan nivelado${p.ritmoNiveladoKg ? ` (${t(p.ritmoNiveladoKg)}/día)` : ''}` : 'lo más tarde posible'}`}
+                {p.producto.loteMinimoKg ? ` · lote mínimo ${t(p.producto.loteMinimoKg)}` : ''}
+              </dd>
             </dl>
           ))}
           {editaPlan && planes.map((p) => (
@@ -185,8 +195,25 @@ export default async function PaginaPlanProduccion({ searchParams }: { searchPar
               </FormularioAccion>
             </details>
           ))}
+          {editaPlan && planes.map((p) => (
+            <details key={`modo-${p.producto.producto_id}`} className="marcar-parada no-imprimir">
+              <summary className="boton-claro-plan">Cambiar modo del plan de {p.producto.nombre}</summary>
+              <FormularioAccion accion={guardarModoPlan.bind(null, p.producto.producto_id)} boton="Guardar modo" cancelar>
+                <label>Modo
+                  <select name="modo" defaultValue={p.producto.nivelado ? 'nivelado' : 'tarde'}>
+                    <option value="tarde">Lo más tarde posible (menos stock)</option>
+                    <option value="nivelado">Nivelado (ritmo parejo desde hoy)</option>
+                  </select>
+                </label>
+                <label>Lote mínimo por día (t, vacío = sin mínimo)
+                  <input name="lote_minimo_t" inputMode="decimal" defaultValue={p.producto.loteMinimoKg ? String(p.producto.loteMinimoKg / 1000) : ''} />
+                </label>
+                <label>Motivo del cambio<input name="motivo" maxLength={300} placeholder="Ej. Turnos parejos, arranque de línea caro" required /></label>
+              </FormularioAccion>
+            </details>
+          ))}
           <dl><dt>Días de trabajo</dt><dd>Todos, menos las paradas marcadas</dd></dl>
-          <p className="nota-parametros">La capacidad es la menor entre la del producto y la de sus líneas (kg/h × factor × horas de los turnos; la medida si la línea ya está medida). Los valores se cambian en Catálogos → Productos y Líneas.</p>
+          <p className="nota-parametros">La capacidad es la menor entre la del producto y la de sus líneas (kg/h × factor × horas de los turnos; la medida si la línea ya está medida). Los valores se cambian en Catálogos → Productos y Líneas. Lo más tarde posible deja menos stock; nivelado reparte parejo desde hoy y adelanta producción, sin atrasar nada.</p>
           {permisos.esAdmin && !editaPlan && <Link href="/catalogos?pestana=productos">Editar en Productos ›</Link>}
         </div>
       </div>
@@ -233,6 +260,7 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
           <div className="detalle-libres-plan">
             <small>
               {libres.libresKg == null ? 'Sin capacidad cargada en Catálogos → Productos' : `Ya descuenta ${t(p.producto.seguridadKg)} de seguridad · 1 t ${textoEntrega(libres, 1000)}`}
+              {libres.limitaMateriaPrima ? ' · limitado por la materia prima que hay y la que llega' : ''}
               {libres.conAtraso ? ' · hay pedidos que salen tarde aun a capacidad; lo libre es para después de ponerse al día'
                 : libres.faltaDesde ? ` · aun a capacidad baja del stock de seguridad desde el ${fechaCorta(libres.faltaDesde)}` : ''}
             </small>
@@ -249,6 +277,12 @@ function TarjetaResumen({ plan: p, libres, lineas }: { plan: PlanProducto; libre
       )}
       {p.fueraHorizonteKg > 0 && (
         <p className="nota-semanas">Hay {t(p.fueraHorizonteKg)} de pedidos que vencen después de los {p.horizonte.length} días del plan: se cuentan el último día.</p>
+      )}
+      {(p.ritmoNiveladoKg != null || p.extraPorLoteKg > 0) && (
+        <p className="nota-parametros">
+          {p.ritmoNiveladoKg != null ? `Plan nivelado: ${t(p.ritmoNiveladoKg)} por día desde hoy, sin atrasar ningún pedido.` : ''}
+          {p.extraPorLoteKg > 0 ? ` El lote mínimo agrega ${t(p.extraPorLoteKg)} al stock.` : ''}
+        </p>
       )}
       {p.tardeKg > 0 && (
         <p className="tarde-plan">

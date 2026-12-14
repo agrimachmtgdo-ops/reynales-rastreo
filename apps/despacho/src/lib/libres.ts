@@ -13,6 +13,8 @@ export interface LibresProducto extends ResumenLibres {
   nombre: string;
   /** Ninguna línea de ese producto tiene 10 turnos aprobados medidos. */
   sinMedir: boolean;
+  /** Lo libre está limitado por la materia prima (no por la capacidad). */
+  limitaMateriaPrima?: boolean;
 }
 
 /**
@@ -55,6 +57,7 @@ export function textoLibres(l: LibresProducto, kg: number, hasta?: string | null
   if (l.libresKg == null) return `Libres a ${DIAS_LIBRES} días: sin capacidad cargada`;
   const partes = [`Libres a ${DIAS_LIBRES} días: ${toneladasTexto(l.libresKg)}`];
   if (l.conAtraso) partes.push('hay pedidos ya tomados que salen tarde');
+  if (l.limitaMateriaPrima) partes.push('limitado por la materia prima');
   const entrega = textoEntrega(l, kg);
   if (entrega) partes.push(entrega);
   if (hasta) {

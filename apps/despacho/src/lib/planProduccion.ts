@@ -29,6 +29,10 @@ export interface ParametrosProducto {
   capacidadPorFecha?: Record<string, number>;
   /** Producción fija (plan aprobado y congelado): fecha → kg. El cálculo no la mueve. */
   fijo?: Record<string, number>;
+  /** Plan nivelado: reparte parejo desde hoy (el ritmo diario más bajo que llega a todo) en vez de lo más tarde posible. */
+  nivelado?: boolean;
+  /** Lote mínimo de un día con producción: los días más chicos se juntan con uno anterior o se suben al mínimo. */
+  loteMinimoKg?: number | null;
 }
 
 export interface DemandaPlan {
@@ -113,6 +117,10 @@ export interface PlanProducto {
   semanas: SemanaPlan[];
   /** Serie diaria «a capacidad» de todo el horizonte; null sin límite de capacidad. */
   aCapacidad: DiaCapacidad[] | null;
+  /** Plan nivelado: ritmo diario (kg) con que se reparte; null si el producto va «lo más tarde posible». */
+  ritmoNiveladoKg: number | null;
+  /** Kilos de más que pide el lote mínimo (días que se subieron al mínimo). */
+  extraPorLoteKg: number;
 }
 
 /** Capacidad diaria de una línea según sus turnos: nominal (kg/h × factor × horas) y medida (kg/h medidos × horas). */
@@ -123,6 +131,13 @@ export interface LineaPlan {
   horas_dia: number;
   nominal_kg_dia: number | null;
   medida_kg_dia: number | null;
+  /** Fase 3: materia prima que consume, rendimiento para planificar y rechazo que pasa a otra línea. */
+  materia_prima_id?: string | null;
+  rendimiento_plan_pct?: number | null;
+  rendimiento_min_pct?: number | null;
+  rendimiento_max_pct?: number | null;
+  rechazo_pct?: number | null;
+  rechazo_a_linea_id?: string | null;
 }
 
 /**
@@ -289,6 +304,60 @@ export function calcularPlan(
     for (let p = Math.max(0, t - lib + 1); p < T && falta > EPS; p++) falta -= programar(p, falta);
   }
 
+  // Plan nivelado y lote mínimo (fase 3): solo adelantan producción (nunca la atrasan), así que lo que llegaba a
+  // tiempo sigue llegando. Los días congelados no se tocan.
+  const flexible = (p: number) => fijo[p] == null;
+  let ritmoNiveladoKg: number | null = null;
+  let extraPorLoteKg = 0;
+  const loteMin = Math.max(0, Number(producto.loteMinimoKg) || 0);
+  if (producto.nivelado || loteMin > 0) {
+    if (producto.nivelado) {
+      const necesario: number[] = [];
+      let total = 0;
+      for (let p = 0; p < T; p++) { if (flexible(p)) total += producir[p]!; necesario.push(total); }
+      if (total > EPS) {
+        const repartir = (r: number) => {
+          const q = new Array<number>(T).fill(0);
+          let resta = total;
+          for (let p = 0; p < T && resta > EPS; p++) {
+            if (!flexible(p)) continue;
+            q[p] = Math.max(0, Math.min(capDia[p]!, r, resta));
+            resta -= q[p]!;
+          }
+          return q;
+        };
+        const alcanza = (r: number) => {
+          const q = repartir(r);
+          let c = 0;
+          for (let p = 0; p < T; p++) { c += q[p]!; if (c + EPS < necesario[p]!) return false; }
+          return true;
+        };
+        // Repartir lo antes posible (r = total) siempre llega: es lo que más adelanta. Se busca el ritmo más bajo.
+        let lo = 0, hi = total;
+        for (let k = 0; k < 50 && hi - lo > 1; k++) { const m = (lo + hi) / 2; if (alcanza(m)) hi = m; else lo = m; }
+        let r = Math.min(total, Math.ceil(hi / 100) * 100);
+        while (r > 100 && alcanza(r - 100)) r -= 100;
+        const q = repartir(r);
+        for (let p = 0; p < T; p++) if (flexible(p)) producir[p] = q[p]!;
+        ritmoNiveladoKg = r;
+      }
+    }
+    if (loteMin > 0) {
+      for (let p = T - 1; p >= 0; p--) {
+        if (!flexible(p) || producir[p]! <= EPS || producir[p]! + EPS >= loteMin) continue;
+        let juntado = false;
+        for (let d = p - 1; d >= 0; d--) {
+          if (flexible(d) && producir[d]! > EPS && capDia[d]! - producir[d]! + EPS >= producir[p]!) {
+            producir[d]! += producir[p]!; producir[p] = 0; juntado = true; break;
+          }
+        }
+        if (!juntado && capDia[p]! + EPS >= loteMin) { extraPorLoteKg += loteMin - producir[p]!; producir[p] = loteMin; }
+      }
+    }
+    for (let i = 0; i < n; i++) libera[i] = enProceso[i]!;
+    for (let p = 0; p < T; p++) libera[p + lib]! += producir[p]!;
+  }
+
   const horizonte: DiaPlan[] = [];
   let quiebre: PlanProducto['quiebre'] = null;
   let tardeKg = 0;
@@ -336,7 +405,7 @@ export function calcularPlan(
     pedidosKg: pedido.slice(0, dias).reduce((a, b) => a + b, 0),
     producirKg, producirHasta: ultimo == null ? null : fechas[ultimo]!,
     diasPlanta: Number.isFinite(cap) && cap > 0 ? producirKg / cap : null, producidoHoyKg: hoyProducido,
-    quiebre, tardeKg, tardeDesde, dias: dias14, horizonte, semanas: listaSemanas, aCapacidad,
+    quiebre, tardeKg, tardeDesde, dias: dias14, horizonte, semanas: listaSemanas, aCapacidad, ritmoNiveladoKg, extraPorLoteKg,
   };
 }
 

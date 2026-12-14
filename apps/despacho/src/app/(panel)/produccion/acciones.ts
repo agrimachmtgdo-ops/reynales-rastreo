@@ -128,3 +128,72 @@ export async function quitarParada(id: string, _previo?: Resultado | null, _f?: 
   revalidatePath('/produccion');
   return { ok: true, mensaje: 'Parada quitada.' };
 }
+
+/** PRODUCCIÓN, GERENCIA O ADMINISTRADOR: plan nivelado o lo más tarde posible, y lote mínimo por día, con motivo. */
+export async function guardarModoPlan(productoId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const nivelado = String(f.get('modo') ?? '') === 'nivelado';
+  const loteTxt = String(f.get('lote_minimo_t') ?? '').trim().replace(',', '.');
+  const lote = loteTxt === '' ? null : Number(loteTxt);
+  const motivo = String(f.get('motivo') ?? '').trim();
+  if (lote != null && (!Number.isFinite(lote) || lote < 0 || lote > 5000)) return { ok: false, mensaje: 'El lote mínimo va en t, de 0 a 5.000 (vacío o 0 = sin lote mínimo).', campo: 'lote_minimo_t' };
+  if (motivo.length < 3) return { ok: false, mensaje: 'Escriba por qué cambia el modo del plan.', campo: 'motivo', errorCampo: 'Ej. Turnos parejos, arranque de línea caro.' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_modo_plan', {
+    p_producto: productoId, p_nivelado: nivelado, p_lote_minimo_kg: lote == null ? null : Math.round(lote * 1000), p_motivo: motivo.slice(0, 300),
+  });
+  if (error) return { ok: false, mensaje: error.code === '42501' ? 'Solo producción, gerencia o el administrador cambian el modo del plan.' : error.message };
+  revalidatePath('/produccion');
+  return { ok: true, mensaje: `Modo guardado: ${nivelado ? 'plan nivelado' : 'lo más tarde posible'}. El cambio queda en el historial con su motivo.` };
+}
+
+/** PRODUCCIÓN, GERENCIA O ADMINISTRADOR: materia prima de una línea, rendimiento para planificar y destino del rechazo. */
+export async function guardarMateriaPrimaLinea(lineaId: string, _: Resultado | null, f: FormData): Promise<Resultado> {
+  const mp = String(f.get('materia_prima_id') ?? '').trim() || null;
+  const num = (k: string) => { const v = String(f.get(k) ?? '').trim().replace(',', '.'); return v === '' ? null : Number(v); };
+  const rend = num('rendimiento_pct');
+  const rechazo = num('rechazo_pct');
+  const destino = String(f.get('rechazo_a_linea_id') ?? '').trim() || null;
+  if (rend != null && (!Number.isFinite(rend) || rend < 1 || rend > 100)) return { ok: false, mensaje: 'El rendimiento va de 1 a 100 % (vacío = el medio del rango de la línea).', campo: 'rendimiento_pct' };
+  if (rechazo != null && (!Number.isFinite(rechazo) || rechazo < 0 || rechazo > 99)) return { ok: false, mensaje: 'El rechazo va de 0 a 99 %.', campo: 'rechazo_pct' };
+  if ((rechazo ?? 0) > 0 && !destino) return { ok: false, mensaje: 'Elija la línea que aprovecha el rechazo.', campo: 'rechazo_a_linea_id' };
+  if (rend != null && rechazo != null && rend + rechazo > 100) return { ok: false, mensaje: 'Rendimiento más rechazo no pueden pasar del 100 %.', campo: 'rechazo_pct' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc('guardar_materia_prima_linea', {
+    p_linea: lineaId, p_materia_prima: mp, p_rendimiento_pct: rend, p_rechazo_pct: rechazo, p_rechazo_a_linea: destino,
+  });
+  if (error) return { ok: false, mensaje: error.code === '42501' ? 'Solo producción, gerencia o el administrador cambian la materia prima de una línea.' : error.message };
+  revalidatePath('/produccion');
+  return { ok: true, mensaje: 'Materia prima de la línea guardada. El plan ya muestra cuántos días alcanza.' };
+}
+
+/** PRODUCCIÓN, GERENCIA O ADMINISTRADOR: programa un arribo de materia prima (fecha y toneladas). */
+export async function agregarArribo(_: Resultado | null, f: FormData): Promise<Resultado> {
+  const producto = String(f.get('producto_id') ?? '').trim();
+  const fecha = String(f.get('fecha') ?? '').trim();
+  const tTxt = String(f.get('toneladas') ?? '').trim().replace(',', '.');
+  const t = Number(tTxt);
+  const proveedor = String(f.get('proveedor') ?? '').trim();
+  const nota = String(f.get('nota') ?? '').trim();
+  if (!producto) return { ok: false, mensaje: 'Elija la materia prima.', campo: 'producto_id', errorCampo: 'Dato obligatorio.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { ok: false, mensaje: 'Elija el día en que llega.', campo: 'fecha', errorCampo: 'Dato obligatorio.' };
+  if (!tTxt || !Number.isFinite(t) || t <= 0 || t > 5000) return { ok: false, mensaje: 'Escriba las toneladas (más de 0).', campo: 'toneladas', errorCampo: 'Ej. 30' };
+  if (proveedor && proveedor.length < 2) return { ok: false, mensaje: 'El proveedor lleva al menos 2 letras.', campo: 'proveedor' };
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.from('arribos_mp_programados').insert({
+    producto_id: producto, fecha, kg: Math.round(t * 1000), proveedor: proveedor ? proveedor.slice(0, 80) : null, nota: nota ? nota.slice(0, 300) : null,
+  });
+  if (error) return { ok: false, mensaje: error.code === '42501' ? 'Solo producción, gerencia o el administrador programan arribos.' : error.message };
+  revalidatePath('/produccion');
+  return { ok: true, mensaje: 'Arribo programado. El plan lo suma a la materia prima ese día.' };
+}
+
+/** Marca un arribo como recibido o cancelado: deja de contarse como «por llegar». */
+export async function cerrarArribo(id: string, estado: 'recibido' | 'cancelado', _previo?: Resultado | null, _f?: FormData): Promise<Resultado> {
+  if (estado !== 'recibido' && estado !== 'cancelado') return { ok: false, mensaje: 'Estado no válido.' };
+  const supabase = await crearClienteServidor();
+  const { error, count } = await supabase.from('arribos_mp_programados').update({ estado }, { count: 'exact' }).eq('id', id).eq('estado', 'programado');
+  if (error) return { ok: false, mensaje: error.message };
+  if (!count) return { ok: false, mensaje: 'No tiene permiso o el arribo ya estaba cerrado.' };
+  revalidatePath('/produccion');
+  return { ok: true, mensaje: estado === 'recibido' ? 'Arribo marcado como recibido (la materia prima ya entra por recepción).' : 'Arribo cancelado.' };
+}

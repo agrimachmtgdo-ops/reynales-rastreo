@@ -1,17 +1,23 @@
 import { formatoFecha } from '@/lib/pedidos';
 import { libroXlsx } from '@/lib/xlsx';
 import { cargarPlan } from '@/lib/planServidor';
-import { fechaCorta, nombreDia } from '@/lib/planProduccion';
+import { entregaDesde, fechaCorta, nombreDia } from '@/lib/planProduccion';
 import { empresaPublica } from '@/lib/empresa';
+import { armarLibres, cargarCapacidadLineas } from '@/lib/libresServidor';
+import { DIAS_LIBRES } from '@/lib/libres';
+import { crearClienteServidor } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
 const t = (kg: number) => Math.round(kg / 100) / 10;
 
-/** Plan de producción en Excel: 14 días, horizonte completo (70 días), 8 semanas y resumen. */
+/** Plan de producción en Excel: 14 días, horizonte completo (70 días), 8 semanas, resumen, libres, faltantes, materia prima y clases. */
 export async function GET() {
-  const { hoy, planes, paradas, error } = await cargarPlan();
+  const supabase = await crearClienteServidor();
+  const [datos, lineas] = await Promise.all([cargarPlan(supabase), cargarCapacidadLineas(supabase)]);
+  const { hoy, planes, paradas, error } = datos;
   if (error) return new Response(`No se pudo exportar: ${error}`, { status: 500 });
+  const libres = error ? {} : armarLibres(datos, lineas);
   const titulo = [`${(await empresaPublica()).nombre_corto} · Plan de producción`, `Generado el ${formatoFecha(hoy)} · toneladas`];
   const libro = libroXlsx([
     {
@@ -54,6 +60,49 @@ export async function GET() {
         ]),
         ...paradas.map((pa) => [`Parada: ${pa.motivo}`, formatoFecha(pa.fecha)]),
       ],
+    },
+    {
+      nombre: `Libres ${DIAS_LIBRES} días`,
+      titulo,
+      encabezado: ['Producto', `Libres a ${DIAS_LIBRES} días (t)`, 'Entrega desde (1 t)', 'Limitado por materia prima', 'Pedidos que salen tarde aun a capacidad', 'Baja del stock de seguridad desde', 'Capacidad sin medir'],
+      anchos: [22, 14, 14, 14, 18, 18, 12],
+      filas: planes.map((p) => {
+        const l = libres[p.producto.producto_id];
+        const desde = l && l.libresKg != null ? entregaDesde(l, 1000) : null;
+        return [p.producto.nombre, l?.libresKg == null ? 'Sin capacidad' : t(l.libresKg), desde ? formatoFecha(desde) : '',
+          l?.limitaMateriaPrima ? 'Sí' : '', l?.conAtraso ? 'Sí' : '', l?.faltaDesde ? formatoFecha(l.faltaDesde) : '', l?.sinMedir ? 'Sí' : ''];
+      }),
+    },
+    {
+      nombre: 'Faltantes y riesgos',
+      titulo,
+      encabezado: ['Qué', 'Producto o materia prima', 'Desde', 'Toneladas', 'Detalle'],
+      anchos: [22, 26, 12, 12, 50],
+      filas: [
+        ...planes.filter((p) => p.atrasadoKg > 0).map((p) => ['Pedidos atrasados', p.producto.nombre, formatoFecha(hoy), t(p.atrasadoKg), 'Fecha de carga o plazo ya pasado: cuentan hoy']),
+        ...planes.filter((p) => p.quiebre).map((p) => ['Quiebre sin producir', p.producto.nombre, formatoFecha(p.quiebre!.fecha), t(p.quiebre!.faltaKg), 'Si no se produce nada']),
+        ...planes.filter((p) => p.tardeKg > 0).map((p) => ['Pedidos en riesgo', p.producto.nombre, formatoFecha(p.tardeDesde!), t(p.tardeKg), 'Aun con el plan no se llega a tiempo: revisar el Programa con comercial']),
+        ...planes.filter((p) => p.sinFechaKg > 0).map((p) => ['Sin fecha de carga', p.producto.nombre, p.sinFechaHasta ? formatoFecha(p.sinFechaHasta) : '', t(p.sinFechaKg), 'Contados en su fecha límite de entrega']),
+        ...datos.materiaPrima.materias.filter((m) => m.faltaDesde).map((m) => ['Falta materia prima', m.nombre, formatoFecha(m.faltaDesde!), t(m.faltaKg), `Líneas: ${m.lineas.join(', ')}`]),
+        ...datos.materiaPrima.materias.flatMap((m) => m.atrasados.map((a) => ['Arribo atrasado', m.nombre, formatoFecha(a.fecha), t(a.kg), a.proveedor ?? ''])),
+        ...datos.clases.flatMap((c) => c.clases.filter((k) => k.saldoKg < -0.5).map((k) => ['Clase que no alcanza', k.nombre, '', t(-k.saldoKg), `${c.nombre}: stock + esperado menos pedidos de 14 días`])),
+        ...datos.materiaPrima.lineasSinMP.map((l) => ['Línea sin materia prima', l, '', '', 'No se controla si alcanza la materia prima']),
+      ],
+    },
+    {
+      nombre: 'Materia prima',
+      titulo,
+      encabezado: ['Materia prima', 'Fecha', 'Entra (t)', 'Rechazo de otra línea (t)', 'Consume (t)', 'Queda (t)'],
+      anchos: [26, 12, 12, 14, 12, 12],
+      filas: datos.materiaPrima.materias.flatMap((m) => m.dias.map((d) => [m.nombre, formatoFecha(d.fecha), t(d.entradaKg), t(d.rechazoKg), t(d.consumoKg), t(d.stockKg)])),
+    },
+    {
+      nombre: 'Clases',
+      titulo,
+      encabezado: ['Producto', 'Clase', 'Liberado (t)', 'En proceso (t)', 'Sale del grano (%)', 'Esperado 14 días (t)', 'Pedidos 14 días (t)', 'Saldo (t)'],
+      anchos: [22, 18, 12, 12, 12, 14, 14, 12],
+      filas: datos.clases.flatMap((c) => c.clases.map((k) => [c.nombre, k.nombre, t(k.liberadoKg), t(k.enProcesoKg),
+        k.participacion == null ? '' : Math.round(k.participacion * 1000) / 10, t(k.esperadoKg), t(k.pedidosKg), t(k.saldoKg)])),
     },
   ]);
   return new Response(new Uint8Array(libro), {

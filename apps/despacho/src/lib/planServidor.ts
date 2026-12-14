@@ -3,6 +3,7 @@ import { crearClienteServidor } from '@/lib/supabase/server';
 import { mapaBase } from '@/lib/lotesProducidos';
 import { calcularPlan, capacidadProducto, diaPlanta, sumarDias, type DemandaPlan, type ExistenciasPlan, type LineaPlan, type PlanProducto } from '@/lib/planProduccion';
 import { capacidadConParadas, type Parada, type PlanAprobado } from '@/lib/planAprobado';
+import { coberturaMateriaPrima, planPorClase, type ArriboMP, type ClasesProducto, type FilaMateria, type ResumenMP } from '@/lib/planMateriaPrima';
 
 export type { LineaPlan, Parada, PlanAprobado };
 export { metaAprobada, repartirPorLinea } from '@/lib/planAprobado';
@@ -24,11 +25,20 @@ export interface DatosPlan {
   lineas: LineaPlan[];
   /** Plan aprobado vigente (null si todavía no se aprobó ninguno). */
   aprobado: PlanAprobado | null;
+  /** Fase 3: cobertura de materia prima con el plan, y tope de libres por materia prima. */
+  materiaPrima: ResumenMP;
+  /** Fase 3: plan por clase (C-1, C-2…) de los productos con clases. */
+  clases: ClasesProducto[];
+  /** Arribos de materia prima programados (desde hace 30 días). */
+  arribos: ArriboMP[];
+  /** Productos que pueden ser materia prima (para el formulario de arribos y de líneas). */
+  catalogo: { id: string; nombre: string; base: string; activo: boolean }[];
   error: string | null;
 }
 
 export type FilaProducto = { id: string; nombre: string; producto_base_id: string | null; activo: boolean; se_planifica: boolean;
-  capacidad_kg_dia: number | null; dias_liberacion: number; stock_seguridad_kg: number };
+  capacidad_kg_dia: number | null; dias_liberacion: number; stock_seguridad_kg: number;
+  plan_nivelado?: boolean; lote_minimo_kg?: number | null };
 export type FilaExistencia = { producto_id: string; estado: string; fecha_produccion: string | null; kg: number };
 export type FilaDemanda = { producto_id: string; fecha: string | null; hasta: string | null; origen: 'envio' | 'pedido'; kg: number };
 
@@ -40,6 +50,9 @@ export interface DatosCrudos {
   demanda?: FilaDemanda[];
   paradas?: Parada[];
   plan?: PlanAprobado | null;
+  materias?: FilaMateria[];
+  arribos?: ArriboMP[];
+  producido?: { producto_id: string; kg: number }[];
 }
 
 /**
@@ -60,8 +73,11 @@ export const cargarPlanPlanta = cargarPlan;
 export function armarPlan(hoy: string, d: DatosCrudos, error: string | null): DatosPlan {
   const lista = d.productos ?? [];
   const baseDe = mapaBase(lista);
+  const num = (x: unknown) => (x == null ? null : Number(x));
   const lineas = (d.lineas ?? []).map((l) => ({ ...l, horas_dia: Number(l.horas_dia) || 0,
-    nominal_kg_dia: l.nominal_kg_dia == null ? null : Number(l.nominal_kg_dia), medida_kg_dia: l.medida_kg_dia == null ? null : Number(l.medida_kg_dia) }));
+    nominal_kg_dia: num(l.nominal_kg_dia), medida_kg_dia: num(l.medida_kg_dia),
+    rendimiento_plan_pct: num(l.rendimiento_plan_pct), rendimiento_min_pct: num(l.rendimiento_min_pct),
+    rendimiento_max_pct: num(l.rendimiento_max_pct), rechazo_pct: num(l.rechazo_pct) }));
   const listaParadas = d.paradas ?? [];
 
   const demanda: DemandaPlan[] = (d.demanda ?? []).flatMap((x) => {
@@ -106,6 +122,7 @@ export function armarPlan(hoy: string, d: DatosCrudos, error: string | null): Da
     return calcularPlan(
       { producto_id: p.id, nombre: p.nombre, capacidadKg: cap.kg, capacidadFuente: cap.fuente, capacidadPorFecha, fijo,
         capacidadCatalogoKg: p.capacidad_kg_dia == null ? null : Number(p.capacidad_kg_dia),
+        nivelado: p.plan_nivelado === true, loteMinimoKg: p.lote_minimo_kg == null ? null : Number(p.lote_minimo_kg),
         diasLiberacion: Number(p.dias_liberacion) || 0, seguridadKg: Number(p.stock_seguridad_kg) || 0 },
       { ...(existencias.get(p.id) ?? { liberadoKg: 0, enProcesoKg: 0, enProceso: [] }), producidoHoyKg: producidoHoy.get(p.id) ?? 0 },
       demanda, hoy, fechasParada, DIAS_PLAN, SEMANAS_PLAN,
@@ -120,5 +137,13 @@ export function armarPlan(hoy: string, d: DatosCrudos, error: string | null): Da
   const sinPlanificar = [...kgSin].map(([id, kg]) => ({ id, nombre: lista.find((p) => p.id === id)?.nombre ?? 'Producto', kg }));
 
   const productos = lista.filter((p) => p.activo).map((p) => ({ id: p.id, nombre: p.nombre, base: baseDe(p.id) }));
-  return { hoy, planes, paradas: listaParadas, sinPlanificar, productos, lineas, aprobado, error };
+  const nombreDe = (id: string) => lista.find((p) => p.id === id)?.nombre ?? 'Producto';
+  const arribos = (d.arribos ?? []).map((a) => ({ ...a, kg: Number(a.kg) || 0 }));
+  const materiaPrima = coberturaMateriaPrima({ hoy, planes, lineas, baseDe, nombreDe, materias: d.materias ?? [], arribos });
+  const clases = planPorClase({
+    hoy, planes, productos: lista, existencias: (d.existencias ?? []).map((x) => ({ ...x, kg: Number(x.kg) || 0 })),
+    demanda: (d.demanda ?? []).map((x) => ({ ...x, kg: Number(x.kg) || 0 })), producido: d.producido ?? [], dias: DIAS_PLAN,
+  });
+  const catalogo = lista.map((p) => ({ id: p.id, nombre: p.nombre, base: baseDe(p.id), activo: p.activo }));
+  return { hoy, planes, paradas: listaParadas, sinPlanificar, productos, lineas, aprobado, materiaPrima, clases, arribos, catalogo, error };
 }
