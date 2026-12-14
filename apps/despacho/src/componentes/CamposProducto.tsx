@@ -149,7 +149,7 @@ export default function CamposProducto({ f, bases = [] }: { f?: Fila; bases?: { 
           </label>
           <label className="casilla casilla-secundaria">
             <input type="checkbox" name="control_fisico" defaultChecked={f?.control_fisico === true} />
-            <span>Control físico en planta, con foto
+            <span>Control físico en planta
               <span className="ayuda-campo">Para Soya en grano: humedad, materias extrañas, dañados, insectos. Obligatorio para liberar.</span>
             </span>
           </label>

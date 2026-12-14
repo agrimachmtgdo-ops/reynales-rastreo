@@ -115,7 +115,7 @@ export default async function PlantillasAnalisis({ searchParams }: { searchParam
 
       {elegido && (
         <p className="detalle">
-          Controles en planta de {elegido.nombre}: {[elegido.control_rojo_fenol && 'rojo fenol', elegido.control_fisico && 'control físico con foto'].filter(Boolean).join(' y ') || 'ninguno'}.{' '}
+          Controles en planta de {elegido.nombre}: {[elegido.control_rojo_fenol && 'rojo fenol', elegido.control_fisico && 'control físico'].filter(Boolean).join(' y ') || 'ninguno'}.{' '}
           <Link href="/catalogos?pestana=productos">Cambiar en Catálogos → Productos</Link>
         </p>
       )}
