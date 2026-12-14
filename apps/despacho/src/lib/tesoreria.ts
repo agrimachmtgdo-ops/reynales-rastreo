@@ -144,10 +144,12 @@ export function leerMonto(texto: string | null | undefined): number | null {
 // ---------------------------------------------------------------------------
 
 /** Pestañas de Tesorería: el libro y lo pendiente tienen página propia; el resto va con ?ver=. */
-export type PestanaTesoreria = 'libro' | 'revisar' | VistaTesoreria;
+export type PestanaTesoreria = 'libro' | 'revisar' | 'arqueo' | 'conciliar' | VistaTesoreria;
 export const PESTANAS: { clave: PestanaTesoreria; texto: string; href: string }[] = [
   { clave: 'libro', texto: 'Libro', href: '/tesoreria/libro' },
   { clave: 'revisar', texto: 'Por revisar', href: '/tesoreria/revisar' },
+  { clave: 'arqueo', texto: 'Arqueo de caja', href: '/tesoreria/arqueo' },
+  { clave: 'conciliar', texto: 'Conciliación', href: '/tesoreria/conciliar' },
   ...VISTAS.map((v) => ({ clave: v.clave, texto: v.texto, href: `/tesoreria?ver=${v.clave}` })),
 ];
 
@@ -302,4 +304,46 @@ export const nombreCuentaPago = (c: CuentaPago) =>
 /** Ruta de origen de cada módulo, para enlazar desde el libro y la bandeja. */
 export const VER_EN_MODULO: Record<string, string> = {
   acopio: 'Ver en Acopio', estiba: 'Ver en Estiba', cobranzas: 'Ver en Cobranzas',
+};
+
+/** E3 · Billetes que se cuentan en un arqueo (las monedas se anotan como un total). */
+export const BILLETES: Record<Moneda, number[]> = { BOB: [200, 100, 50, 20, 10], USD: [100, 50, 20, 10, 5, 2, 1] };
+
+/** Total contado: billete × cantidad + monedas. Cantidades vacías o inválidas cuentan como cero. */
+export function totalContado(cantidades: Record<string, string | number | undefined>, monedas: string | number | null | undefined): number {
+  let total = 0;
+  for (const [billete, v] of Object.entries(cantidades)) {
+    const n = typeof v === 'number' ? v : Number(String(v ?? '').trim() || 0);
+    if (Number.isInteger(n) && n > 0) total += Number(billete) * n;
+  }
+  const m = typeof monedas === 'number' ? monedas : leerMonto(String(monedas ?? ''));
+  if (m && m > 0) total += m;
+  return Math.round(total * 100) / 100;
+}
+
+/** Diferencia de un arqueo (contado − debería haber) y su nombre. */
+export function resultadoArqueo(contado: number, esperado: number): { diferencia: number; texto: 'Cuadra' | 'Faltante' | 'Sobrante' } {
+  const diferencia = Math.round((contado - esperado) * 100) / 100;
+  return { diferencia, texto: Math.abs(diferencia) < 0.005 ? 'Cuadra' : diferencia < 0 ? 'Faltante' : 'Sobrante' };
+}
+
+export interface LineaConciliar { id: string; direccion: 'entra' | 'sale'; monto: number }
+export interface PartidaConciliar { direccion: 'entra' | 'sale'; monto: number }
+
+/**
+ * Cuadre de una conciliación: libro + lo que está en el libro y no en el banco (con signo contrario)
+ * + lo que está en el banco y no en el libro = lo que el extracto debería decir.
+ */
+export function cuadreConciliacion(saldoLibro: number, lineas: LineaConciliar[], marcados: Set<string>, partidas: PartidaConciliar[], extracto: number | null) {
+  const r = (n: number) => Math.round(n * 100) / 100;
+  const abiertas = lineas.filter((l) => !marcados.has(l.id));
+  const libroNoBanco = r(abiertas.reduce((s, l) => s + (l.direccion === 'sale' ? l.monto : -l.monto), 0));
+  const bancoNoLibro = r(partidas.reduce((s, p) => s + (p.direccion === 'entra' ? p.monto : -p.monto), 0));
+  const debeDecir = r(saldoLibro + libroNoBanco + bancoNoLibro);
+  const diferencia = extracto === null ? null : r(extracto - debeDecir);
+  return { abiertas: abiertas.length, libroNoBanco, bancoNoLibro, debeDecir, diferencia, cuadra: diferencia !== null && Math.abs(diferencia) < 0.005 };
+}
+
+export const MOTIVO_ARQUEO: Record<string, string> = {
+  cierre_dia: 'Cierre del día', cambio_custodio: 'Cambio de custodio', sorpresa: 'Arqueo sorpresa', otro: 'Otro',
 };

@@ -10716,6 +10716,87 @@ a.tb-dia:hover { background: #f8faf8; }
 .teso-reclasificar .teso-form { margin-top: 8px; }
 .teso-reclasificar select { max-width: 280px; }
 
+/* ERP · E3 · arqueo de caja, conciliación de banco y control */
+.teso-arqueo { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; gap: 20px; align-items: start; margin-bottom: 20px; }
+.teso-arqueo-col, .teso-arqueo-lado { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.teso-arqueo .tarjeta { margin: 0; }
+.teso-arqueo h2 { font-size: 18px; margin: 0 0 12px; }
+.teso-form-columna { grid-template-columns: 1fr; }
+.teso-form textarea { padding: 8px 10px; border: 1px solid var(--borde-control); border-radius: 8px; font: inherit; font-weight: 400; resize: vertical; }
+.teso-billetes { display: flex; flex-direction: column; }
+.teso-billetes-fila { display: grid; grid-template-columns: 10rem 8rem 1fr; gap: 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid #eef0ef; }
+.teso-billetes-fila label { font-weight: 600; }
+.teso-billetes-fila input { min-height: 44px; padding: 0 10px; border: 1px solid var(--borde-control); border-radius: 8px; font: inherit; font-size: 16px; }
+.teso-billetes-fila .num { text-align: right; }
+.teso-billetes-total { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; margin-top: 8px; border-radius: 8px; background: var(--verde-suave); font-weight: 700; }
+.teso-billetes-total strong { font-size: 20px; }
+.teso-cuadre { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.teso-cuadre > div { display: flex; justify-content: space-between; gap: 12px; }
+.teso-cuadre dt { color: var(--gris); }
+.teso-cuadre dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.teso-cuadre-total { border-top: 1px solid #e3e6e4; padding-top: 8px; font-weight: 700; }
+.teso-cuadre-total dt { color: inherit; }
+.teso-resultado { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 8px; font-weight: 700; margin: 0 0 8px; }
+.teso-resultado strong { font-size: 20px; }
+.teso-resultado.cuadra { background: var(--verde-suave); color: var(--verde-oscuro); }
+.teso-resultado.diferencia { background: var(--rojo-suave); color: var(--rojo); }
+.teso-resolver-lista { display: flex; flex-direction: column; }
+.teso-resolver { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid #eef0ef; }
+.teso-resolver:last-child { border-bottom: 0; }
+.teso-resolver > div:first-child { display: flex; flex-direction: column; min-width: 0; }
+.teso-chip-gris { background: #eeeeee; color: #444; }
+.teso-control { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 12px; margin-bottom: 20px; }
+.teso-control-tarjeta { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 12px; border: 1px solid #e3e6e4; background: #fff; color: inherit; text-decoration: none; }
+.teso-control-tarjeta:hover { box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
+.teso-control-tarjeta strong { font-size: 17px; }
+.teso-control-tarjeta small { font-size: 13px; color: var(--verde-oscuro); }
+.teso-control-cuenta { font-size: 13px; font-weight: 700; color: var(--gris); }
+.teso-control-tarjeta.atrasada { background: var(--rojo-suave); border-color: #f3c7c0; }
+.teso-control-tarjeta.atrasada strong, .teso-control-tarjeta.atrasada small { color: var(--rojo); }
+.teso-control-tarjeta.atencion { background: var(--ambar-suave); border-color: #e0b93a; }
+.teso-control-tarjeta.atencion small { color: var(--aviso-texto); }
+.teso-control-tarjeta.sin_datos small { color: var(--gris); }
+.teso-sin-marcar { background: var(--ambar-suave); }
+.teso-marca { width: 22px; height: 22px; accent-color: var(--verde); }
+@media (max-width: 900px) {
+  .teso-arqueo { grid-template-columns: 1fr; }
+  .teso-billetes-fila { grid-template-columns: 1fr 7rem 1fr; }
+}
+
 /* Cobranzas K3: cobro del pedido en Almacén y Misiones, sin montos (aprobado 2026-12-13). */
 .lista-almacen .semaforo-pago, .por-llegar-datos .semaforo-pago, .ruta-ficha .semaforo-pago { font-size: 12px; padding: 2px 8px; vertical-align: middle; }
 .aviso-anticipado { display: block; margin: 6px 0; padding: 8px 12px; border-radius: 8px; background: #fdecea; border-left: 4px solid #b3261e; color: #7a1a14; font-size: 14px; font-weight: 600; }
+
+/* ERP E4a: facturas del pedido, notas de crédito y libro de ventas (diseño «Ventas - E4», aprobado 2026-12-13). */
+.pagina-ventas .ven-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 16px 0; }
+.pagina-ventas .ven-cifra { background: #fff; border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(16, 40, 30, .06); display: flex; flex-direction: column; gap: 4px; }
+.pagina-ventas .ven-cifra span { font-size: 13px; color: #6b5a48; font-weight: 600; }
+.pagina-ventas .ven-cifra strong { font-size: 20px; color: #2b1d10; }
+.pagina-ventas .ven-cifra small { font-size: 13px; color: #6b5a48; }
+.pagina-ventas .ven-cifra.ven-ambar { border-left: 4px solid #e2a900; background: #fffaf0; }
+.pagina-ventas .ven-mes { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.pagina-ventas .ven-mes strong { font-size: 17px; color: #5a371b; }
+.ven-tabla td small { display: block; font-size: 13px; color: #6b5a48; }
+.ven-tabla td.num, .ven-tabla th.num { text-align: right; white-space: nowrap; }
+.ven-tabla tr.ven-apagada td { color: #9a8b7a; }
+.ven-tabla tr.ven-apagada td strong { text-decoration: line-through; }
+.ven-tabla tr.ven-alerta td:first-child { box-shadow: inset 4px 0 0 #e2a900; }
+.ven-acciones { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ven-estado { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.ven-estado.ven-verde { background: #ecf7f0; color: #00692c; }
+.ven-estado.ven-ambar { background: #fdf6e0; color: var(--aviso-texto); }
+.ven-estado.ven-rojo { background: #fbecea; color: #b3261e; }
+.ven-estado.ven-gris { background: #efe8dc; color: #6b5a48; }
+.ven-form { display: flex; flex-direction: column; gap: 12px; }
+.ven-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+.ven-form-fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.ven-elegir { border: 1px solid #e8dfd0; border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.ven-elegir legend { font-weight: 700; padding: 0 4px; }
+.ven-elegir small { color: #6b5a48; }
+.ven-form .ven-check { flex-direction: row; align-items: center; gap: 10px; font-weight: 500; min-height: 44px; }
+.ven-check input { width: 20px; height: 20px; }
+.ven-plegable summary { cursor: pointer; color: var(--verde-oscuro); font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.ven-por-aprobar { border-left: 4px solid #e2a900; }
+.ven-por-aprobar ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.ven-por-aprobar li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #f0e9dd; }
+.ven-por-aprobar li small { display: block; color: #6b5a48; }

@@ -27,7 +27,7 @@ export function leerAbonos(data: unknown): AbonoCxc[] {
 /** Cuotas, abonos, aplicaciones y ajustes visibles (de un cliente o de todos). Sin la migración, error = true. */
 export async function leerCuentaCliente(supabase: ClienteServidor, cliente: string | null) {
   const abonosQ = supabase.from('cxc_abonos').select(COLUMNAS_ABONO).order('fecha_valor', { ascending: false }).limit(2000);
-  const ajustesQ = supabase.from('cxc_ajustes').select('id, cliente_id, cuota_id, tipo, monto, motivo, estado, propuesto_en, resuelto_en').order('propuesto_en', { ascending: false });
+  const ajustesQ = supabase.from('cxc_ajustes').select('id, cliente_id, cuota_id, tipo, monto, motivo, estado, propuesto_en, resuelto_en, documento_id').order('propuesto_en', { ascending: false });
   const altasQ = supabase.from('cxc_cuotas').select('id, creado_en');
   const [cq, ab, ap, aj, al] = await Promise.all([
     supabase.rpc('cuotas_cxc', { p_cliente: cliente, p_pedido: null }),
